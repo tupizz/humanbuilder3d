@@ -534,7 +534,8 @@ export class Mover {
       // the last step on this floor: toes just short of the riser going up, over the edge going down with the ball still on it
       const lastFloor = up ? -(this.foot.toe + 0.035) : -this.foot.ball - 0.01
       const left = lastFloor - now
-      if (left > 0.04) place(now + left / Math.max(1, Math.round(left / length)))
+      // rather one more short step than one that is more than 15 % too long
+      if (left > 0.04) place(now + left / Math.max(1, Math.ceil(left / (1.15 * length))))
       else place(rest(0))
       return
     }
