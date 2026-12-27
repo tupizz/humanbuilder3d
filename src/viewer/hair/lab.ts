@@ -9,6 +9,7 @@ import type { Person } from '../../person/person.ts'
 import { fromQuery } from '../../person/url.ts'
 import { bodyMesh } from '../../render/bodyMesh.ts'
 import { hairObject, pictureHeight, type HairObject } from '../../render/hair.ts'
+import { LENS, skullOf } from '../../render/light.ts'
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import * as ours from '../../hair/build.ts'
 import * as ourSkin from '../../hair/skin.ts'
@@ -33,7 +34,7 @@ const look = createLook()
 stage.controls.enabled = false
 stage.controls.enableDamping = false
 stage.controls.minDistance = 0.01
-const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight)!
+stage.rig.lock(true)
 
 const base = prepareBase(await unpack(await bytes(new URL('../../head/data/head-1.bin', import.meta.url))))
 const headOf = (p: Person, blink = 0) => buildBaseHead(base, p, { eyes_closed_l: blink, eyes_closed_r: blink })
@@ -71,7 +72,9 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   shown?.dispose()
   if (shown) stage.scene.remove(shown.root)
   stage.scene.add(mesh.object)
-  const object = hair && hairObject(hair)
+  const object = hair && hairObject(hair, undefined, skullOf(head))
+  look.skin.material.skull.wear(skullOf(head))
+  look.skin.material.haired.value = hair && hair.spec.top > 6 ? 1 : 0
   if (object) face.add(object.object)
   if (hair) tintRoots(look, hair)
   shown = { root: mesh.object, hair: object, dispose: () => (mesh.dispose(), object?.dispose(), face.children.forEach((c) => c instanceof THREE.Mesh && c.geometry.dispose())) }
@@ -106,22 +109,26 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
 
 const SPANS: Record<string, number> = { head: 0.32, bust: 0.66, person: 2.0, floor: 1.3, hairline: 0.085, parting: 0.085, temple: 0.1, tip: 0.1, brow: 0.07, brows: 0.15, eye: 0.05, mouth: 0.09, crown: 0.2 }
 
+/** degrees that the rig is turned from its place beside the camera */
+const LIGHTS = { studio: 0, side: -50, back: 180 }
+
 function aim({ azimuth = 0, elevation = 0, focus = 'head', light = 'studio' }: Shot) {
-  const camera = stage.camera
-  const target = anchors[focus]
-  const half = Math.tan((camera.fov * Math.PI) / 360)
+  const { camera, controls } = stage, target = anchors[focus]
+  // The stage picks lens and shadow for a picture of this height; only the lab looks from above and below.
+  stage.reframe()
+  stage.look(target, SPANS[focus], azimuth)
+  controls.target.set(...target)
+  const half = Math.tan((LENS.face * Math.PI) / 360)
   const distance = Math.max(SPANS[focus], (SPANS[focus] * 0.78) / camera.aspect) / (2 * half)
   const a = (azimuth * Math.PI) / 180, e = (elevation * Math.PI) / 180
+  camera.fov = LENS.face
   camera.near = Math.max(0.01, distance - 1.5)
   camera.updateProjectionMatrix()
-  stage.controls.target.set(...target)
   camera.position.set(target[0] + distance * Math.sin(a) * Math.cos(e), target[1] + distance * Math.sin(e), target[2] + distance * Math.cos(a) * Math.cos(e))
   camera.lookAt(...target)
-  // studio from the front left, hard from one side, or from behind for the light through the edges
-  const from = { studio: [-2.2, 3.0, 2.8], side: [-3.2, 0.9, 0.4], back: [1.2, 2.0, -3] }[light]
-  key.position.set(from[0], target[1] + from[1] - 0.6, from[2])
-  key.target.position.set(0, target[1], 0)
-  key.intensity = light === 'side' ? 3.4 : light === 'back' ? 4 : 2.4
+  stage.rig.lock(false)
+  stage.rig.face(LIGHTS[light])
+  stage.rig.lock(true)
 }
 
 const frames = (n: number) => new Promise<void>((done) => {
@@ -197,6 +204,20 @@ async function flicker(shot: Shot, count = 60, turn = 0.5, fine = 3) {
   return { error: error / still, flicker: change / seen, worstFrame: worst, motion: motion / seen, jumpingPixels: jumps / seen }
 }
 
+/** L* of the pixels that hair fills as the picture is aimed now: tenth, half and nine tenths of them, and the share under 6. */
+function lightness() {
+  const { x, y } = stage.renderer.getSize(new THREE.Vector2()), hair = shown!.hair!.object, w = x | 0, h = y | 0
+  hair.visible = false
+  const bare = read(w, h)
+  hair.visible = true
+  const l = [...read(w, h)].filter((v, i) => Math.abs(v - bare[i]) > 0.02).map((v) => {
+    const lit = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    return lit > 0.008856 ? 116 * Math.cbrt(lit) - 16 : 903.3 * lit
+  }).sort((a, b) => a - b)
+  const at = (share: number) => l[Math.floor(l.length * share)]
+  return { low: at(0.1), median: at(0.5), high: at(0.9), under6: l.filter((v) => v < 6).length / l.length }
+}
+
 /** Milliseconds to grow the hair of one person, several times over. */
 function grow(query: string, times = 9) {
   const p = fromQuery(query)
@@ -211,7 +232,7 @@ function grow(query: string, times = 9) {
 
 Object.assign(window, {
   LAB: {
-    gpu, flicker, grow,
+    gpu, flicker, grow, lightness,
     person, aim, frames,
     pictureHeight: (h: number) => (pictureHeight.value = h),
     stats: () => stage.stats,

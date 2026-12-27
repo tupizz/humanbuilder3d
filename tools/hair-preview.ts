@@ -13,6 +13,7 @@ import { bodyShift, fitted, withBody } from '../src/hair/under.ts'
 import { buildBaseHead, prepareBase } from '../src/head/base/face.ts'
 import { unpack } from '../src/head/base/file.ts'
 import { measure } from '../src/person/measure.ts'
+import { skullOf } from '../src/render/light.ts'
 import { vertexNormals } from '../src/person/part.ts'
 import { fromQuery } from '../src/person/url.ts'
 import { paintSkin } from '../src/skin/paint.ts'
@@ -70,6 +71,7 @@ for (const query of values.query) {
     if (Math.hypot(eye.positions[i] - c[0], eye.positions[i + 1] - c[1]) < 0.0058 && eye.positions[i + 2] > c[2]) eye.colors.set([0.03, 0.016, 0.009], i)
   }
   solids.push(eye)
+  const skull = skullOf(head)
   const o = head.origin, l = head.landmarks
   const frames: Record<string, [[number, number, number], number]> = {
     head: [[0, o[1] + 0.005, o[2]], 0.36], bust: [[0, o[1] - 0.12, o[2]], 0.66], hairline: [[0.02, l.tr[1] - 0.004, l.tr[2]], 0.1],
@@ -82,11 +84,13 @@ for (const query of values.query) {
   }
   const size = Number(values.size)
   // One build, every view: "--views 0,90,temple:20" mixes whole heads with details.
-  rows.push(values.views.split(',').map((view) => {
+  const row = values.views.split(',').map((view) => {
     const [focus, azimuth] = view.includes(':') ? view.split(':') : [values.focus, view]
     const [target, span] = frames[focus]
-    return picture(solids, hair, { target, span, azimuth: Number(azimuth), elevation: focus === 'crown' ? 50 : Number(values.elevation), light: values.light as View['light'] }, size, Math.round(size * 1.1), Number(values.samples))
-  }))
+    return picture(solids, hair, { target, span, azimuth: Number(azimuth), elevation: focus === 'crown' ? 50 : Number(values.elevation), light: values.light as View['light'], skull }, size, Math.round(size * 1.1), Number(values.samples))
+  })
+  rows.push(row)
+  if (hair) console.log('  L* median, share under 6:', row.map(({ lightness: l }) => `${l.sort((a, b) => a - b)[l.length >> 1]?.toFixed(0)} ${((100 * l.filter((v) => v < 6).length) / l.length).toFixed(0)}%`).join(', '))
 }
 const out = sheet(rows)
 writePng(values.out, out.width, out.height, out.rgb)

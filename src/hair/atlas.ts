@@ -119,17 +119,16 @@ function coils(random: Rng, count: number, spread: number): Hair[] {
   })
 }
 
-/** A curl: hairs that wind together as one band, front and back in turn, and a few that left it. Stands for 10 by 50 mm and repeats. */
+/** A curl: every hair winds on its own, most of them nearly in step, so that it shows threads and gaps and never a flat band. Stands for 10 by 50 mm and repeats. */
 function curl(random: Rng, count: number): Hair[] {
-  return Array.from({ length: count }, (_, i) => {
-    const loose = i % 8 === 0, phase = (random.next() + random.next() - 1) * (loose ? 3 : 1.5), z = random.next()
-    const radius = (loose ? 0.38 : 0.28) * (0.8 + 0.3 * random.next()), x0 = 0.5 + random.normal() * 0.03, bob = random.range(0, 6.283)
+  return Array.from({ length: count }, () => {
+    const phase = random.normal() * 1.15, radius = 0.17 + 0.2 * random.next(), x0 = 0.5 + random.normal() * 0.05, bob = random.range(0, 6.283), z = random.next()
     return {
-      whole: true, samples: 2200, half: 0.0075, shade: random.next(),
+      whole: true, samples: 2200, half: 0.0065, shade: random.next(),
       at(t, out) {
-        const a = t * 6.283 * 4 + phase + 0.5 * Math.sin(t * 6.283 + bob)
+        const a = t * 6.283 * 2 + phase + 0.7 * Math.sin(t * 6.283 + bob)
         out[0] = x0 + radius * Math.sin(a) + 0.05 * Math.sin(t * 6.283)
-        out[1] = 0.45 + 0.4 * Math.cos(a) + 0.12 * z
+        out[1] = 0.3 + 0.28 * Math.cos(a) + 0.4 * z
         out[2] = t * 0.9999
       },
     }
@@ -214,6 +213,6 @@ export function lockAtlas(): Mips {
   bake(data, Column.sparse, stubble(random, 24))
   bake(data, Column.braid, braid(random, 90))
   bake(data, Column.loc, loc(random, 110))
-  bake(data, Column.curl, curl(random, 54))
+  bake(data, Column.curl, curl(random, 40))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }

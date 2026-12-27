@@ -57,6 +57,7 @@ async function sheets(list: Sheet[], query = '') {
       for (const cell of sheet.cells) {
         shots.push({ png: await take(page, cell, last), label: cell.label })
         report[`${sheet.name} ${cell.label ?? cell.query}`] = last.info
+        if (!cell.build?.bald) report[`L* ${sheet.name} ${cell.label ?? cell.query} ${JSON.stringify(cell.shot)}`] = await page.evaluate(() => (window as any).LAB.lightness())
       }
       await contact(b.browser, shots, sheet.columns, sheet.cell, `out/hair/${sheet.name}${query ? '-gl' : ''}.png`)
     }
@@ -86,7 +87,8 @@ async function numbers(query: string) {
       const near = await measure('head'), far = await measure('person')
       await page.evaluate((q) => (window as any).LAB.person(q, { bald: true }), who)
       const bald = await page.evaluate(() => ((window as any).LAB.aim({ focus: 'head', azimuth: 10 }), (window as any).LAB.gpu()))
-      report[name] = { triangles: made.triangles, megabytes: made.megabytes, grow, near, far, baldGpuMs: bald }
+      const l = await page.evaluate(() => ((window as any).LAB.aim({ azimuth: 10 }), (window as any).LAB.lightness()))
+      report[name] = { lightness: l, triangles: made.triangles, megabytes: made.megabytes, grow, near, far, baldGpuMs: bald }
     }
   } finally {
     report.problems = [...new Set(b.problems)].slice(0, 12)

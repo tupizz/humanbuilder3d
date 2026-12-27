@@ -7,6 +7,7 @@ import type { LidMoves } from '../../person/whole.ts'
 import { folding, skinMesh } from '../../render/bodyMesh.ts'
 import { hairObject } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
+import { skullOf } from '../../render/light.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
 import { tintRoots } from '../hair/wear.ts'
@@ -47,10 +48,10 @@ export function figure({ whole, person, plan, mark, folds, hair, atlas }: Built)
   bone.add(skull)
   look.dress(skull, whole.head, whole.parts, person, whole.irisPlane, whole.size)
   for (const part of skull.children) part.frustumCulled = false
-  const grown = hairObject({ ...hair, atlas }, { skeleton: body.mesh.skeleton, bindMatrix: body.mesh.bindMatrix })
+  const grown = hairObject({ ...hair, atlas }, { skeleton: body.mesh.skeleton, bindMatrix: body.mesh.bindMatrix }, skullOf(whole.head))
   body.object.add(grown.object)
   tintRoots(look, hair)
-  look.skin.material.haired.value = hair.spec.style && hair.spec.cut !== 'shaved' ? 1 : 0
+  look.skin.material.haired.value = hair.spec.top > 6 ? 1 : 0
   const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z })), moving: THREE.Mesh[] = [], openLid = look.eyes.lid.value
   const teach = (mesh: THREE.Mesh, { position, normal }: LidMoves) => {
     // the renderer reads the moves only when it first meets a geometry
