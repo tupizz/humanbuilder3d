@@ -6,6 +6,7 @@ import type { Person } from '../../person/person.ts'
 import { createRng } from '../../person/rng.ts'
 import { hairColor, moles } from '../../skin/paint.ts'
 import { eyeMaterials } from '../../render/eye.ts'
+import { skullOf } from '../../render/light.ts'
 import { skinMaterial } from '../../render/skin.ts'
 
 const irisColors = [0x321b0f, 0x412617, 0x5b3c22, 0x675631, 0x596243, 0x526776]
@@ -31,16 +32,6 @@ function eyeballs({ positions, indices }: Part, eyes: Head['eyes']): Part[] {
     const side = Math.sign(eye[0])
     return { positions: positions.map((v, i) => v - eye[i % 3]), indices: indices.filter((_, i) => positions[indices[i - (i % 3)] * 3] * side > 0) }
   })
-}
-
-/** Where the neck stands below the jaw: how far forward its axis is, its radius, the height it reaches. */
-function neckOf({ positions, landmarks }: Head): [number, number, number] {
-  const top = landmarks.go[1]
-  let radius = 0, forward = 0
-  for (let i = 0; i < positions.length; i += 3) {
-    if (Math.abs(positions[i + 1] - top + 0.045) < 0.006 && positions[i] > radius) [radius, forward] = [positions[i], positions[i + 2]]
-  }
-  return [forward, radius, top]
 }
 
 export function createLook() {
@@ -90,7 +81,9 @@ export function createLook() {
       const random = createRng(person.seed, 'face.lines')
       skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())
       skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
-      skin.neck.value.set(...neckOf(head))
+      const worn = skullOf(head)
+      skin.neck.value.set(worn.neck[1], worn.breadth, worn.top)
+      skin.material.skull.wear(worn)
       const outer = head.lashes[0][head.lashes[0].length - 1]
       skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
       const marks = moles(head, person)

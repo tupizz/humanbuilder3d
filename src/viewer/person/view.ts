@@ -18,22 +18,21 @@ export const view: View = {
     // For pictures: ?focus=head|neck, ?az=, ?do=walk, ?ui=0.
     const query = new URLSearchParams(location.search), focus = query.get('focus')
     const first = ACTIONS.find((a) => a.id === query.get('do')) ?? ACTIONS[0]
-    const sheet = document.querySelector<HTMLElement>('#sheet')!, fov = stage.camera.fov, nearest = stage.controls.minDistance
+    const sheet = document.querySelector<HTMLElement>('#sheet')!, nearest = stage.controls.minDistance
     sheet.hidden = query.get('ui') === '0'
     stage.controls.minDistance = 0.3
-    if (focus) (stage.camera.fov = 11), stage.camera.updateProjectionMatrix()
 
     const actor = createActor({
       stage, command: first.command,
       enter({ person }, _, middle, before) {
         const [y, tall] = { head: [middle.y - 0.02, 0.4], neck: [middle.y - 0.1, 0.5] }[focus ?? ''] ?? [person.height * 0.52, person.height * 1.2]
-        if (!before) stage.look(focus ? [middle.x, y, middle.z] : [0, y, 0], tall, Number(query.get('az') ?? 25))
+        if (before?.seed !== person.seed) stage.look(focus ? [middle.x, y, middle.z] : [0, y, 0], tall, Number(query.get('az') ?? 25))
         else if (before.height !== person.height) stage.follow(y, tall)
         Object.assign(window, { PERSON: true })
       },
       failed: (why) => panel.replaceChildren(`A pessoa não carregou (${why}).`),
     })
-    Object.assign(window, { PERSONVIEW: actor.report })
+    Object.assign(window, { PERSONVIEW: Object.assign(actor.report, { stage }) })
     choices(panel, ACTIONS, first.id, (id) => actor.command(ACTIONS.find((a) => a.id === id)!.command))
     const controls = bodyControls(panel, store)
     anotherPerson(panel, store)
@@ -44,8 +43,6 @@ export const view: View = {
       unsubscribe()
       actor.dispose()
       stage.controls.minDistance = nearest
-      stage.camera.fov = fov
-      stage.camera.updateProjectionMatrix()
       sheet.hidden = false
       panel.replaceChildren()
     }
