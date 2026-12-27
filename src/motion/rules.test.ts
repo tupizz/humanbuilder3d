@@ -76,7 +76,7 @@ describe('the neck of somebody standing', () => {
     const person = createPerson(1, { age }), rig = createRig(measure(person))
     const { world, pose } = record(rig, person, [], 1).at(-1)!.frame
     const rotations = pose.rotations.map((q, i) => (i === bone('neck_01') ? mul(q, rx(bow)) : q))
-    return neckAngle(rig, forward(rig.rest, { rotations: still, translation: [0, 0, 0] })) - neckAngle(rig, bow ? forward(rig.rest, { ...pose, rotations }) : world)
+    return neckAngle(forward(rig.rest, { rotations: still, translation: [0, 0, 0] })) - neckAngle(bow ? forward(rig.rest, { ...pose, rotations }) : world)
   }
   test('a young adult holds the head as the body at rest', () => expect(Math.abs(lost(25))).toBeLessThan(0.5))
   test('a neck three degrees further ahead is caught', () => expect(lost(25, 3 * deg)).toBeGreaterThan(1.5))

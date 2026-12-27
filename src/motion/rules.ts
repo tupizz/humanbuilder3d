@@ -193,7 +193,7 @@ export function seam(rig: Rig, poses: Posed[], fps = 240) {
 const NAPE: Vec3 = [0, 0.08, -0.048], EAR: Vec3 = [0, 0.054, 0.01]
 
 /** Degrees between level and the line from the seventh vertebra to the ear: the smaller, the further the head is carried ahead. */
-export function neckAngle(rig: Rig, { position, rotation }: Pick<Posed, 'position' | 'rotation'>): number {
+export function neckAngle({ position, rotation }: Pick<Posed, 'position' | 'rotation'>): number {
   const at = (name: string, p: Vec3) => add(position[bone(name)], rotate(rotation[bone(name)], p))
   const nape = at('neck_01', NAPE), ear = at('head', EAR), ahead = rotate(rotation[bone('spine_03')], [0, 0, 1])
   return Math.atan2(ear[1] - nape[1], ((ear[0] - nape[0]) * ahead[0] + (ear[2] - nape[2]) * ahead[2]) / Math.hypot(ahead[0], ahead[2])) * 180 / Math.PI
