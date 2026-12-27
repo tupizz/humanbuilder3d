@@ -13,7 +13,7 @@ Nobody is copied: each head is a seeded draw, no photo goes in.
 - README_HEAD.md: "This project is licensed under the Apache License, Version 2.0."
 - Model card: "The model is released under the **Apache 2.0 permissive license**, suitable for both academic research and commercial applications."
 - LICENSE, third party: "A portion of this repository, specifically the tongue animation meshes ... was adapted from work by Salvador Medina, which is licensed under the MIT License".
-- Shipping the data means shipping the Apache licence text, a note that we changed the files, and the MIT notice for the tongue (Copyright (c) 2022 Salvador Medina).
+- Whoever ships the data ships `docs/licences/gnm-head.txt` with it: the Apache text, the note that we changed the files, and the MIT notice for the tongue.
 - Limit stated by the model card: "trained on datasets using binary gender categories and four broad demographic groups".
 
 ## Run it
@@ -37,6 +37,13 @@ Brotli at quality 7.
 The expressions stay at 8 bits in every row.
 On a busy Mac, in Node, one person takes 22 to 73 ms and opening the file 42 ms.
 No phone has been measured.
+
+## The 52 names of ARKit
+
+`src/head/base/arkit.ts` gives every ARKit name as a mix of our expressions, so a clip captured with those names can drive this head.
+All 52 were looked at in clay on one person.
+Not one to one: `mouthSmile`, `cheekPuff`, `mouthClose` and `mouthShrugUpper` are held under full strength, because at full strength the inside of the mouth comes through the lips or teeth show where ARKit shows none.
+The weights were set by eye and never compared with a real capture.
 
 ## Who the person is
 
