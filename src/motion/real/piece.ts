@@ -169,7 +169,8 @@ export class Piece {
   }
   at(name: string, t: number): number {
     const v = this.rows[name], x = clamp(t / this.dt, 0, v.length - 1), i = Math.min(v.length - 2, Math.floor(x)), u = x - i
-    const a = v[Math.max(0, i - 1)], b = v[i], c = v[i + 1], d = v[Math.min(v.length - 1, i + 2)]
+    // past the ends it goes on as it was going: a piece begins and ends at speed
+    const b = v[i], c = v[i + 1], a = i > 0 ? v[i - 1] : 2 * b - c, d = i + 2 < v.length ? v[i + 2] : 2 * c - b
     return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)))
   }
 }

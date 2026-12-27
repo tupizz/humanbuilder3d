@@ -24,7 +24,7 @@ import { deg, follow, G, heelLift, lower, SIDES, smooth, stretch, TAU, wrap, typ
 /** Hips up and ahead of the plan, shares of the leg: a steady part and, in the walk, one that comes and goes with every step.
  *  A run has none: with both feet off the floor nothing can hurry the body or hold it back.
  *  It is what makes hip and knee bend as in the recordings once feet and mass are the engine's; found by fit.ts. */
-export const FIT = { walk: { up: 0.0036, ahead: 0.0157, cos: 0.0052, sin: -0.03 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 } }
+export const FIT = { walk: { up: 0.0036, ahead: 0.0157 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 } }
 
 /** Height, speed and acceleration at `t` on the way from one state to another, `T` seconds later. */
 function between(a: Fall, b: Fall, T: number, t: number): Fall {
@@ -194,6 +194,9 @@ export class Learned {
     this.frame = { ...this.frame, world: { ...world, position: world.position.map(move) }, com: move(com), feet, contact, time: this.time }
     this.mover.adopt(this.frame, dt)
   }
+
+  /** the step each foot left before its time */
+  private readonly early: Partial<Record<Side, Step>> = {}
 
   /** Brings the body to a planted foot its leg does not reach: the way the foot lies, and never far. With the other foot
    *  down already this one may leave a little early instead of pulling the body down. */
@@ -376,7 +379,7 @@ export class Learned {
     // --- where the pelvis would be, to know what the legs can reach
     const plan = this.inner.com as [number, number]
     // the plan knows a mass on a stick; measured hips travel a little ahead of where that puts them
-    const f = FIT.walk, lead = (mix(f.ahead * swing, FIT.run.ahead, this.leads.x) + (f.cos * Math.cos(2 * TAU * p) + f.sin * Math.sin(2 * TAU * p)) * swing * (1 - q)) * L * flat
+    const lead = mix(FIT.walk.ahead * swing, FIT.run.ahead, this.leads.x) * L * flat
     this.held = this.held.map((v) => v * Math.exp(-10 * dt)) as [number, number]
     const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead + this.held[0], plan[1] + Math.cos(e.heading) * lead + this.held[1]]
     const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')]
@@ -401,7 +404,7 @@ export class Learned {
     // --- feet
     const goals = {} as Record<Side, FootGoal>
     // the engine may take a foot off the floor a tick before it knows where that foot goes; it stays down until then
-    const contact = { l: e.contact.l || !feet.l.next, r: e.contact.r || !feet.r.next }
+    const contact = { l: (e.contact.l && this.early.l !== feet.l.current) || !feet.l.next, r: (e.contact.r && this.early.r !== feet.r.current) || !feet.r.next }
     let drop = 0
     for (const side of SIDES) {
       const foot = feet[side], st = this.state[side], c = foot.current
@@ -555,8 +558,15 @@ export class Learned {
         again = true
         // a foot missed to the side wants the body over it, not a higher heel
         if (climb > 0 && Math.abs((got[0] - a[0]) * Math.cos(e.heading) - (got[2] - a[2]) * Math.sin(e.heading)) > 0.7 * miss) this.carry(a, got, com, position, false)
-        else if (e.phase[side] > late && goals[side].pitch > highest) goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, goals[side].pitch - Math.min(6 * deg, miss * 9))
+        else if (e.phase[side] > late && goals[side].pitch > highest) goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, Math.max(highest, goals[side].pitch - Math.min(6 * deg, miss * 9)))
         else if (e.phase[side] > late) {
+          // about to leave, or with the other foot down already, it leaves the floor a few ticks early: nobody lets it hold the body back
+          if (c.lift - this.time < (contact.l && contact.r ? 0.09 : caught ? 0.02 : 0.055)) {
+            this.early[side] = c
+            contact[side] = false
+            goals[side] = { ...goals[side], ankle: [...got] }
+            continue
+          }
           // the hip gives no more extension: the pelvis tips, and beyond that the body waits for the foot; going down would not help
           if (this.tip < 9 * deg) {
             const by = Math.min(miss / L, 9 * deg - this.tip)

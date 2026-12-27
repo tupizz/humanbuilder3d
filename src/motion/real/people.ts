@@ -441,6 +441,11 @@ export class People {
     return solved
   }
 
+  /** Whether the legs of two poses are one to the eye: only then one of them stops being solved. */
+  private same(a: Solved, b: Frame) {
+    return SIDES.every((s) => (['flex', 'knee'] as const).every((n) => Math.abs(((a.angles[s]?.leg?.[n] ?? 0) as number) - ((b.angles[s]?.leg?.[n] ?? 0) as number)) < 0.3 * deg))
+  }
+
   private pose(dt: number): Frame {
     const look = this.source.look(), b = (this.body = this.blend(look.body)), L = this.leg, level = this.level()
     const pelvis = { tilt: b.tilt, list: b.list, turn: b.turn }, spine = { flex: b.flex, side: b.side, twist: b.twist }
@@ -489,7 +494,7 @@ export class People {
           st.slow = now.goal.ankle.map((k, i) => ((q.ankle[i] - k) / dt) * bent) as Vec3
           st.fix = { p: [0, 1, 2].map((k) => g.ankle[k] - q.ankle[k]) as Vec3, yaw: wrap(g.yaw - q.yaw), pitch: g.pitch - q.pitch, toes: (g.toes ?? 0) - (q.toes ?? 0) }
         }
-        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.04) * (1 - u)
+        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.05) * (1 - u)
         const goal: FootGoal = {
           ankle: now.goal.ankle.map((k, i) => k + st.fix.p[i] * w + st.rate[i] * run + (st.slow?.[i] ?? 0) * lag) as Vec3,
           pitch: now.goal.pitch + st.fix.pitch * quick, yaw: now.goal.yaw + st.fix.yaw * w, toes: (now.goal.toes ?? 0) + st.fix.toes * quick,
@@ -564,7 +569,7 @@ export class People {
     solved = this.hands(solved, look)
     for (const side of SIDES) this.feet[side].goal = goals[side]
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
-    if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3) this.own = false
+    if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || this.same(solved, base))) this.own = false
     this.fall.rise = (com[1] - old[1]) / dt
     const heading = this.source === this.walking ? base.heading : this.facing()
     return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }
