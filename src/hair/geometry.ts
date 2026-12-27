@@ -119,7 +119,7 @@ export interface RibbonOptions {
   centre: V3
   depth: Depth
   weights: ReturnType<typeof weightsBelow>
-  /** a strand may be drawn with fewer points as long as it moves less than this, metres; 0 keeps them all */
+  /** a strand may be drawn with fewer points as long as it moves less than this, metres, a single hair less than three times this; 0 keeps them all */
   close?: number
   /** single hairs count as much as locks from afar */
   mixed?: boolean
@@ -182,7 +182,7 @@ function fair(strands: Strand[], mixed: boolean): Strand[] {
 }
 
 export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false }: RibbonOptions): Ribbons {
-  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, close, turns[i]))
+  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? close * 3 : close, turns[i]))
   let points = 0
   for (const k of kept) points += k.length
   const verts = points * 2
@@ -270,7 +270,7 @@ function align({ positions, tangents, hair }: Ribbons) {
     }
     return corners
   }
-  const lies = (v: number) => hair[v * 4 + 1] <= Column.wisp
+  const lies = (v: number) => hair[v * 4 + 1] <= Column.hair
   // Both edges of a ribbon are the same point.
   for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) for (const [cell, share] of near(v)) {
     const sum = around.get(cell) ?? [0, 0, 0], w = share * Math.abs(hair[v * 4])

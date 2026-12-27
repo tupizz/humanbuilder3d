@@ -33,13 +33,17 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const density = spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * smoothstep(-1 + 2 * bare, 10 + 6 * bare, d)
     const beard = beardShare(places, spec, p, i, person.seed)
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length), beard * (spec.beard === 'none' ? shaven : 0.45))
+    const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
-    const under = 0.8 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(smoothstep(12, 40, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    let under = 0.8 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(smoothstep(12, 40, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    // At the whorl the hair parts, and one looks right down between it.
+    const parts = density * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl)
+    under += (0.95 - under) * parts
     // White hair hands the light on from hair to hair.
-    paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.45 * spec.grey))
+    paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.45 * spec.grey * smoothstep(15, 35, fromWhorl)))
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
     const soft = spec.cut === 'short' ? 0.4 * smoothstep(-5, 11, d) * smoothstep(1, 0.4, spec.crown) : 0
     const shade = Math.max(under, soft, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
-    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - shade * (1 - Math.min(1, cast[k] / paint.color[to * 3 + k]))
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - shade * (1 - Math.min(1, (cast[k] * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))
   }
 }
