@@ -19,6 +19,7 @@ import type { Person } from '../../src/person/person.ts'
 import { clamp, mix } from '../../src/person/person.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import { ARM, BEND, deg, G, other, Piece, Playing, put, SIDES, smooth, wrap, type Body, type Hold, type Kind, type Library, type Look, type Place, type Recorded, type Side, type Source, type Stand } from './piece.ts'
+import type { PreviewMesh } from '../preview/raster.ts'
 import { Acting, type Thing } from './acts.ts'
 import { handFrame, wristAngles } from './hand.ts'
 import { squatLeg } from './squat.ts'
@@ -274,8 +275,10 @@ export class People {
 
   // --- what is done standing
 
+  /** what is drawn besides the person */
+  props?: () => PreviewMesh[]
   /** Gets an action ready without starting it, so that its thing lies where it will be taken. */
-  prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing): Acting {
+  prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false): Acting {
     const all = this.lib.pieces.filter((p) => p.kind === kind), r = all[(this.only?.piece ?? this.count++) % all.length], piece = new Piece(this.lib.names, r, this.leg, false, 1)
     const prints = this.prints(), free = this.ease.free, heading = this.facing(), { l, r: right } = piece.stands
     // a box is taken straight ahead, also by somebody who had theirs a little to the side
@@ -299,7 +302,7 @@ export class People {
     // on both feet the weight is in the middle; back in the own stance it is where this person has it
     const own = kind === 'pick', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
-    return (this.next = new Acting({ piece, at, leg: this.leg, shape: this.shape, hands: this.body, rest, rig: this.rig, thing, free: own ? undefined : free, hand: 'r' }))
+    return (this.next = new Acting({ piece, at, leg: this.leg, shape: this.shape, hands: this.body, rest, rig: this.rig, thing, up, free: own ? undefined : free, hand: 'r' }))
   }
   private next?: Acting
   /** Starts what was prepared. */
@@ -441,7 +444,8 @@ export class People {
           world = forward(rig.rest, { rotations: localRotations(m, angles), translation })
           const miss = sub(aim, world.position[bone(`hand_${side}`)])
           if (Math.hypot(...miss) < 2e-4) break
-          target = target.map((v, k) => v + miss[k]) as Vec3
+          // a joint at the end of its way cannot be helped by asking for more
+          target = target.map((v, k) => aim[k] + clamp(v + miss[k] - aim[k], -0.06, 0.06)) as Vec3
         }
         const { pronation, wrist, deviation } = wristAngles(side, world.rotation[bone(`lowerarm_${side}`)], turn)
         full = { ...arm, pronation: within(pronation, L.pronation), wrist: within(wrist, L.wrist), deviation: within(deviation, L.deviation), fist: hold.fist }
@@ -546,8 +550,9 @@ export class People {
         again = true
       }
       if (again) solved = run()
-      const miss = missed(), by = Math.min(miss * 1.2, 0.12 * L - this.sag)
-      if (miss < 0.001 || by <= 0) break
+      const miss = missed(), by = Math.min(miss * 1.05, 0.12 * L - this.sag)
+      // to a tenth of a millimetre: a nearly straight knee trembles by degrees when this is let go by one
+      if (miss < 1e-4 || by <= 0) break
       position[1] -= by
       solved = run()
       // a leg at the end of what its hip and knee give is not helped by going down

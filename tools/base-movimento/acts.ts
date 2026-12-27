@@ -25,6 +25,23 @@ const ROOM = 0.03
 const HANDS = 0.41
 /** forearms come down to the box from above it: they need room between knees and box that much higher than its top, metres */
 const OVER = 0.15
+/**
+ * The box onto the shoulder: no recording we may use shows it, so this part is ours, times included, in seconds after the box is held.
+ * Knees give, knees and arms send it up while it turns lengthways between the hands, it comes down on the shoulder and the left hand lets go.
+ */
+export const HOIST = {
+  // [begins, lasts]: the box goes up, to the side, turns, goes back over the shoulder, comes down; the right hand slides to its lower corner, the left one leaves
+  dip: 0.4, up: [0.33, 0.66], across: [0.67, 0.63], turn: [0.83, 0.67], back: [0.89, 0.69], land: [1.14, 0.37], lower: [0.37, 0.56], near: [0.65, 0.28], leave: [1.12, 0.53],
+  // metres: the right palm over the lower edge, the skin over the shoulder joint, where a box beside the head begins, how far over its place it passes, how much further ahead of chest and face
+  low: 0.03, shoulder: 0.055, beside: 0.091, over: 0.08, ahead: 0.049,
+  // degrees: the head makes room, the trunk turns with the arm that holds on; the fingers' slope at the end, right and left; how far the right palm turns round the outer edge of the front
+  roll: 14, twist: 14, slope: 90, left: 90, grab: 35,
+  // how much of the length of the arm the right palm may be away
+  reach: 0.843,
+  // the right elbow, out, down and back: while the box passes over the arm, and at the end
+  pass: [1.57, 0.2, 0.31], hold: [1.1, 1.26, 0.59],
+}
+const during = (t: number, [from, long]: readonly number[]) => gentle((t - from) / long)
 /** Where the elbows go down there, out, down and back: over the knees of somebody who squats, nearly hanging for somebody who stoops. Higher up they hang. */
 const SQUAT = [0.95, -0.2, 0.05], STOOP = [0.62, 0.28, 0.38]
 /** a small round thing between thumb and fingers: its middle along the fingers, off the palm and towards the thumb, in palms, and how closed the hand is. Found on the skin. */
@@ -98,7 +115,7 @@ export class Room {
   }
 }
 
-export interface Act { piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side }
+export interface Act { piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean }
 
 /** A recorded piece done with our own feet and hands. */
 export class Acting extends Playing {
@@ -119,9 +136,12 @@ export class Acting extends Playing {
   private readonly way?: { from: number; to: number; x: number; y: number[]; z: number[]; grip: number }
   private high = 0
   private off?: Vec3
+  private left?: Vec3
   /** when the hands begin to go for the box, and when they are beside it */
   private readonly come: { begin: number; side: number } = { begin: 0, side: 0 }
   private readonly spot?: Vec3
+  /** where the middle of the box is when it lies on the shoulder, in the frame of the piece, and when it sets off for there */
+  private readonly top?: { at: Vec3; shoulder: Vec3; from: number }
 
   constructor(a: Act) {
     super(a.piece, a.at, a.leg, a.shape, a.hands, a.rest, a.piece.kind === 'pick' ? { from: a.piece.seconds - 0.7, long: 1 } : { from: a.piece.seconds - 0.4, long: 0.9 })
@@ -161,7 +181,21 @@ export class Acting extends Playing {
       while (side > 0 && high(side) < a.thing.size[1] - this.way!.grip + 0.14) side -= 0.01
       this.come = { begin: Math.max(-0.4, side - 0.75), side: Math.max(side, 0.1) }
     }
+    if (a.up && this.way && a.thing) {
+      const [w, h, d] = a.thing.size, S = this.room.joints(this.stood(), this.ankles(), { l: 0, r: 0 }).shoulder.r, x = this.way.x
+      // lengthways beside the head, its middle over the shoulder or a little behind so that the hand reaches its front
+      this.top = { shoulder: S, from: this.way.to - 0.35, at: [x - HOIST.beside - d / 2, S[1] + HOIST.shoulder + h / 2, S[2] - Math.max(0, w / 2 - 0.19)] }
+    }
     if (a.thing) this.carry()
+  }
+  /** seconds since the box set off for the shoulder */
+  get on() {
+    return this.top ? this.t - this.top.from : -1
+  }
+  /** the body at rest, in the frame of the piece */
+  private stood(): Body {
+    const c = Math.cos(this.at.heading), s = Math.sin(this.at.heading), e = this.rest!.body, x = e.x - this.at.x, z = e.z - this.at.z
+    return { ...e, x: x * c - z * s, z: x * s + z * c, y: e.y - this.at.y, turn: e.turn - this.at.heading }
   }
   get done() {
     return this.over
@@ -173,6 +207,8 @@ export class Acting extends Playing {
   override advance(dt: number) {
     const low = this.piece.low, u = smooth((this.t - low + 0.05) / 0.25)
     let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.piece.seconds) / 0.2)))
+    // up to the shoulder a heavy box is slow too
+    if (this.on > 0) rate = mix(rate, 1 / this.slow, gentle(this.on / 0.3) * (1 - smooth((this.on - 1.9) / 0.4)))
     // down there the clock stops softly, where the body hardly moves anyway
     if (this.hold) rate *= clamp((low - this.t) / 0.12, 0, 1)
     this.t += dt * rate
@@ -224,10 +260,9 @@ export class Acting extends Playing {
     const from = low + 0.06, y0 = h / 2, y1 = Math.max(this.rest!.body.y - this.at.y + 0.1 * L + h / 2 - grip, h), z0 = spot(deep, extra, back), span = Math.max(to + 0.25, this.rest!.from + this.rest!.long) - from, m = 24, n = Math.ceil((m * span) / (to + 0.25 - from))
     const soft = (v: number[]) => v.map((_, i) => (v[Math.max(0, i - 1)] + 2 * v[i] + v[Math.min(n, i + 1)]) / 4), wide = (v: number[]) => v.map((_, i) => Math.max(...v.slice(Math.max(0, i - 1), i + 2)))
     // the body comes to rest while it holds the box, and leans back for it
-    const c = Math.cos(this.at.heading), s = Math.sin(this.at.heading), e = this.rest!.body
-    const ex = e.x - this.at.x, ez = e.z - this.at.z, stood: Record<string, number> = { x: ex * c - ez * s, z: ex * s + ez * c, y: e.y - this.at.y, tilt: e.tilt, flex: e.flex }
+    const stood = this.stood()
     const part = box.mass / (box.mass + room.weightOf)
-    const bodies = times(from, from + span, n).map((t) => { const b = this.bodyAt(t, deep, extra, back), k = gentle((t - this.rest!.from) / this.rest!.long); for (const q of Object.keys(stood)) b[q] = mix(b[q], stood[q], k); return b }), y = times(from, from + span, n).map((t) => mix(y0, y1, gentle((t - from) / (to - from))))
+    const bodies = times(from, from + span, n).map((t) => { const b = this.bodyAt(t, deep, extra, back), k = gentle((t - this.rest!.from) / this.rest!.long); for (const q of ['x', 'y', 'z', 'tilt', 'flex']) b[q] = mix(b[q], stood[q], k); return b }), y = times(from, from + span, n).map((t) => mix(y0, y1, gentle((t - from) / (to - from))))
     let z = y.map(() => z0), end = y1
     const leant: number[] = []
     // the body leaves room for the box and stretched arms take it along: each asks something of the other
@@ -253,16 +288,39 @@ export class Acting extends Playing {
     const { y } = this.way!
     return clamp((this.high - y[0]) / (y.at(-1)! - y[0]), 0, 1)
   }
+  /** from the middle of the box to the right palm in the frame of the piece, for a box turned by `turn`: it slides to the outer lower corner of what becomes the front, from where the forearm passes beside the box and short arms reach it */
+  private corner(turn: number): Vec3 {
+    const [w, h, d] = this.thing!.size, c = Math.cos(turn), s = Math.sin(turn), low = during(this.on, HOIST.lower), aside = -(d / 2 - 0.06 * (1 - smooth(HOIST.grab / 25))) * during(this.on, HOIST.turn)
+    return [(-w / 2) * c + aside * s, mix(this.way!.grip, HOIST.low, low) - h / 2, (w / 2) * s + aside * c]
+  }
+  /** how far the knees have given before the box is sent up */
+  private get dip() {
+    return gentle(this.on / HOIST.dip) * (1 - during(this.on, HOIST.up))
+  }
   /** moves the thing to where it is now */
   private carry() {
     const o = this.at, thing = this.thing!
     if (this.way) {
       const q = this.way, n = q.z.length - 1, u = clamp((this.t - q.from) / (q.to - q.from), 0, 1) * n, i = Math.min(n - 1, Math.floor(u)), k = u - i
       const at = (v: number[]) => { const [a, b, c, e] = [i - 1, i, i + 1, i + 2].map((j) => v[clamp(j, 0, n)]); return b + 0.5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - e + k * (3 * (b - c) + e - a))) }
-      const [X, Z] = put(o, q.x, at(q.z))
       this.high = at(q.y)
-      thing.at = [X, o.y + this.high, Z]
-      thing.yaw = o.heading
+      let x = q.x, y = this.high, z = at(q.z), turn = 0
+      if (this.top) {
+        const t = this.on, to = this.top.at
+        x += (to[0] - x) * during(t, HOIST.across)
+        y += (to[1] + HOIST.over - y) * during(t, HOIST.up) - HOIST.over * during(t, HOIST.land) - 0.05 * this.dip
+        z += (to[2] - z) * during(t, HOIST.back) + HOIST.ahead * during(t, HOIST.up) * (1 - during(t, HOIST.back))
+        turn = (Math.PI / 2) * during(t, HOIST.turn)
+        // the right hand keeps hold: where its arm would not reach, the box passes nearer
+        const S = this.top.shoulder, [px, py, pz] = this.corner(turn), arm = HOIST.reach * this.room.reach, firm = during(t, HOIST.near)
+        for (let i = 0; i < 8; i++) {
+          const way = [x + px - S[0], y + py - S[1], z + pz - S[2]], long = Math.hypot(...way), over = Math.max(0, long - arm + 0.03), pull = (firm * over * over) / (over + 0.03) / Math.hypot(way[0], way[2])
+          z -= way[2] * pull
+        }
+      }
+      const [X, Z] = put(o, x, z)
+      thing.at = [X, o.y + y, Z]
+      thing.yaw = o.heading + turn
     } else if (this.spot && this.t <= this.piece.low) {
       const [X, Z] = put(o, this.spot[0], this.spot[2])
       thing.at = [X, o.y + this.spot[1], Z]
@@ -298,9 +356,28 @@ export class Acting extends Playing {
     now.state = this.over ? 'stand' : 'crouch'
     // a step to the side is lifted, not pushed
     if (t < 0) for (const s of SIDES) if (!now.feet[s].stand) now.feet[s].goal.ankle[1] += 0.035 * Math.sin(Math.PI * clamp((t + (s === this.free ? 0.98 : 0.52)) / 0.38, 0, 1))
+    if (this.top) this.hoist(now)
     if (this.way) this.holdBox(now)
     else if (this.spot) this.holdLight(now)
     return now
+  }
+
+  /** what the body does for a box that goes onto the shoulder */
+  private hoist(now: Look) {
+    const { dip } = this, b = now.body, on = during(this.on, HOIST.back)
+    b.y -= 0.075 * this.leg * dip
+    b.z -= 0.03 * dip * Math.cos(this.at.heading)
+    b.x -= 0.03 * dip * Math.sin(this.at.heading)
+    b.tilt += 9 * deg * dip
+    // the left shoulder goes along with its hand
+    b.twist -= -HOIST.twist * deg * during(this.on, HOIST.across) * (1 - during(this.on, HOIST.leave))
+    // the arm that is done sinks in front of the body, not through it
+    const go = clamp((this.on - HOIST.leave[0]) / (HOIST.leave[1] + 0.45), 0, 1), round = gentle(go * 3) * (1 - gentle((go - 0.35) / 0.65))
+    b['l.flex'] += 48 * deg * round
+    b['l.elbow'] += 55 * deg * round
+    b['r.shrug'] += 6 * deg * on
+    // the head makes room
+    b.roll += HOIST.roll * deg * on
   }
 
   private holdBox(now: Look) {
@@ -318,7 +395,34 @@ export class Acting extends Playing {
       const palm = [0, 1, 2].map((k) => box.at[k] + out[k] * (w / 2 + away) + (k === 1 ? q.grip - h / 2 + above : 0) + ahead[k] * behind) as Vec3
       now.hands[s] = { palm, out, along, weight, fist: -HANDS * weight, elbow: [0.45, 0.6, 0.7].map((v, k) => mix(mix(STOOP[k], SQUAT[k], squat), v, gentle(this.up * 1.6))) as Vec3 } satisfies Hold
     }
+    if (this.top && this.on > 0) this.shoulderHands(now.hands as Record<Side, Hold>)
     now.load = { at: box.at, mass: box.mass, share: smooth((t - low + 0.02) / 0.14) }
+  }
+
+  /** The right hand turns on its side of the box, which becomes the front. The left palm stays as it is in the world: the box turns under it, from its side by way of an edge to its front, and it leaves before that comes beside the head. */
+  private shoulderHands(hands: Record<Side, Hold>) {
+    const t = this.on, box = this.thing!, [w, h, d] = box.size, o = this.at.heading, turn = during(t, HOIST.turn), { l, r } = hands, a = box.yaw - o
+    const my: Vec3 = [Math.cos(o), 0, -Math.sin(o)], front: Vec3 = [Math.sin(o), 0, Math.cos(o)], ahead: Vec3 = [Math.sin(box.yaw), 0, Math.cos(box.yaw)]
+    const fingers = (way: Vec3, slope: number) => way.map((v, k) => v * Math.cos(slope * deg) + (k === 1 ? Math.sin(slope * deg) : 0)) as Vec3
+    r.along = fingers(ahead, mix(-34, HOIST.slope, turn))
+    const [x, y, z] = this.corner(a)
+    r.palm = [0, 1, 2].map((k) => box.at[k] + my[k] * x + front[k] * z + (k === 1 ? y : 0)) as Vec3
+    // the palm closes round the outer edge
+    const round = HOIST.grab * deg * turn
+    r.out = r.out.map((v, k) => v * Math.cos(round) - ahead[k] * Math.sin(round)) as Vec3
+    const into = r.along.reduce((q, v, k) => q + v * r.out[k], 0), flat = r.along.map((v, k) => v - into * r.out[k]), long = Math.hypot(...flat)
+    r.along = flat.map((v) => v / long) as Vec3
+    // the elbow goes out beside the box as it passes over the arm, and then ahead
+    r.elbow = r.elbow.map((v, k) => mix(mix(v, HOIST.pass[k], during(t, HOIST.up)), HOIST.hold[k], during(t, HOIST.back))) as Vec3
+    const go = during(t, HOIST.leave), wide = (w / 2) * Math.cos(a) + (d / 2) * Math.sin(a), edge = ((d / 2) * Math.cos(a) - (w / 2) * Math.sin(a)) * (1 - (1 - Math.sin(2 * a)) ** 2)
+    l.along = fingers(front, mix(-34, HOIST.left, during(t, HOIST.up)))
+    l.out = my
+    l.palm = [0, 1, 2].map((k) => box.at[k] + my[k] * wide + front[k] * edge + (k === 1 ? mix(this.way!.grip - h / 2, 0, turn) : 0)) as Vec3
+    // where it lets go it stays in the air while the arm sinks back to the side
+    if (go > 0) l.palm = (this.left ??= l.palm).map((v, k) => v + my[k] * 0.06 * go) as Vec3
+    l.elbow = l.elbow.map((v, k) => mix(v, [0.5, 0.9, 0.1][k], turn)) as Vec3
+    l.weight = 1 - gentle((t - HOIST.leave[0]) / (HOIST.leave[1] + 0.2))
+    l.fist = mix(l.fist, 0.05, go)
   }
 
   /** how a hand goes to something on the floor: the way of its fingers and of its back, for somebody who faces `heading` */
