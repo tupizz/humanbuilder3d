@@ -20,7 +20,7 @@ The same input gives the same bytes.
 
 - **Rest pose.** MHR's arms, straight legs, feet ahead and flat, a relaxed hand. All angles at zero give exactly this pose, so a person at zero stands on a level foot.
 - **Columns.** The average body and 31 columns added to it: 20 body shapes, one from a woman's face to a man's, 9 bone lengths, and one of ours that stretches the foot forward from the ankle.
-- **Marks.** Every triangle is body, head, shirt, shorts, shoe, sole or palm, or hidden. Hems are cut into the net. The clothes are the skin itself, moved out and marked. The shoe takes no folds and bends at the ball only. The band of neck above the cut stays in the data, hidden.
+- **Marks.** Every triangle is body, head, shirt, shorts, shoe, sole or palm, or hidden. Hems are cut into the net. The clothes are the skin itself, moved out and marked. The band of neck above the cut stays in the data, hidden.
 - **Folds.** MHR's net of pose correctives. It reads how each joint is turned and answers with an offset that is exactly zero at rest.
 - **Table.** `bodyTable.ts` carries what the person needs without the mesh: joints, volume, tape rings, crown, sole and the notch of the neck.
 
@@ -30,8 +30,9 @@ The same input gives the same bytes.
 2. `solve.ts` sets the bones in closed form, then takes a fixed count of Newton steps to the body nearest to the seed's own with those sizes. Volume and stature are closed last.
    The breadths of hips and waist are asked as well as the tapes: with the tapes alone the hips of women came out 42 mm too wide.
 3. `learned.ts` answers with the same `Measures` the movement already reads, taken from the solved body.
-4. `skin.ts` adds the columns up and puts shoes on.
-5. `folds.ts` runs in every frame.
+4. `skin.ts` adds the columns up, hides the feet and puts on the shoes of `shoe.ts`: rings of their own from sole to collar, sized by the foot, that bend at the ball only.
+   Their vertices and triangles come after those of the data file, so the numbers of the skin never change; `worn` holds the whole net with its marks.
+5. `folds.ts` runs in every frame, and `relax.ts` after it evens out the corners that the bones leave around the shoulder and in the armpit.
 
 The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men and 16 to 48 % for women.
 

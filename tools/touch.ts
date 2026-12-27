@@ -19,7 +19,7 @@ try {
   await page.goto(`${server.resolvedUrls!.local[0]}?view=body&s=3&sx=1&a=30&h=1.76&f=0.2&m=20.5`)
   await page.waitForFunction('window.PERSON === true', undefined, { timeout: 120000 })
   const picture = () => page.locator('canvas').screenshot()
-  const state = async () => ({ weight: await page.locator('.readout strong').textContent(), values: await page.locator('.row output').allTextContents(), stats: await page.evaluate('({ ...window.STATS })') })
+  const state = async () => ({ values: await page.locator('.row output').allTextContents(), stats: await page.evaluate('({ ...window.STATS })') })
 
   const first = await picture()
   await page.waitForTimeout(400)
@@ -33,12 +33,12 @@ try {
     const after = await state()
     results.push({ control: label, changed: JSON.stringify(before.values) !== JSON.stringify(after.values), ...after })
   }
-  for (const [label, share] of [['Altura', 0.85], ['Idade', 0.7], ['Gordura', 0.75], ['Músculo', 0.8], ['Sexo', 0.05], ['Velocidade', 0.9]] as const) await tap(label, share)
+  for (const [label, share] of [['Altura', 0.85], ['Peso', 0.7], ['Gordura', 0.75], ['Sexo', 0.05], ['Velocidade', 0.9]] as const) await tap(label, share)
 
   const before = await state()
   await page.locator('button', { hasText: 'Outra pessoa' }).tap()
   await page.waitForTimeout(1500)
-  results.push({ control: 'Outra pessoa', changed: before.weight !== (await state()).weight, ...(await state()) })
+  results.push({ control: 'Outra pessoa', changed: JSON.stringify(before.values) !== JSON.stringify((await state()).values), ...(await state()) })
   await page.screenshot({ path: 'out/touch.png' })
   results.push({ control: 'errors', changed: problems.length === 0, problems })
 } finally {
@@ -46,5 +46,5 @@ try {
   await browser.close()
   await server.close()
 }
-for (const r of results) console.log(r.changed ? 'ok  ' : 'FAIL', r.control, r.weight ?? '', JSON.stringify(r.stats ?? r.problems ?? ''))
+for (const r of results) console.log(r.changed ? 'ok  ' : 'FAIL', r.control, JSON.stringify(r.values ?? ''), JSON.stringify(r.stats ?? r.problems ?? ''))
 process.exit(results.every((r) => r.changed) ? 0 : 1)

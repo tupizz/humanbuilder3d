@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { attribute, normalLocal, positionLocal } from 'three/tsl'
 import { fold, type FoldData } from '../body/folds.ts'
 import { relight, shoulderPatches, sumShapes, type Patch, type Shape } from '../body/live.ts'
+import { relax, relaxed } from '../body/relax.ts'
 import { restJoints } from '../body/rig.ts'
 import { forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { BONES, PARENTS } from '../body/skeleton.ts'
@@ -171,7 +172,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
 
-  const offset = new Float32Array(count * 3), bent = new Float32Array(count * 3), normals = new Float32Array(count * 3)
+  const offset = new Float32Array(count * 3), bent = new Float32Array(count * 3), normals = new Float32Array(count * 3), area = relaxed(joined.positions, joined.indices, rest, scale)
   let shown = ''
   return {
     object, mesh, live, hide,
@@ -180,7 +181,9 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
       const key = pose.rotations.join()
       if (key === shown) return
       shown = key
-      fold(folds, forward(rest, pose), scale, offset)
+      const world = forward(rest, pose)
+      fold(folds, world, scale, offset)
+      relax(area, joined.positions, joined.skinIndex, joined.skinWeight, skinMatrices(rest, world), offset)
       for (let i = 0; i < bent.length; i++) bent[i] = joined.positions[i] + offset[i]
       vertexNormals(bent, joined.indices, normals)
       const out = live.array as Float32Array
