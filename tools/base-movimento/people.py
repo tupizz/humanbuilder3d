@@ -101,7 +101,7 @@ def van_criekinge():
             if seen.sum() < 60:
                 continue
             a, b = np.flatnonzero(seen)[[0, -1]]
-            q = {k: smooth(fill(v[a:b + 1]) @ np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]]) / 1000, d['rate'], 10) for k, v in p.items() if k in NEEDED and np.isfinite(v[a:b + 1, 0]).sum() > 30}
+            q = {k: smooth(fill(v[a:b + 1]) @ np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]]) / 1000, d['rate'], 10) for k, v in p.items() if (k in NEEDED or k[1:] == 'HNO') and np.isfinite(v[a:b + 1, 0]).sum() > 30}
             if any(k not in q for k in NEEDED if not k.endswith('FIN')):
                 continue
             R = lambda n: frame(q[n + 'L'] - q[n + 'O'], q[n + 'P'] - q[n + 'O'])
@@ -110,6 +110,9 @@ def van_criekinge():
             rec = {'rate': d['rate'], 'pelvis': q['PELO'], 'R_pelvis': R('PEL'), 'R_chest': frame(q['TRXO'] - q['TRXL'], q['TRXO'] - q['TRXP']), 'R_head': R('HED'),
                    'hip': two('FEO'), 'knee': two('FEO'), 'ankle': two('TIO'), 'heel': two('HEE'), 'toe': two('TOE'),
                    'shoulder': two('CLO'), 'elbow': two('HUO'), 'wrist': two('RAO')}
+            rec['head'] = q['HEDO']
+            hand = [q.get(k + 'HNO') for k in 'LR']
+            rec['hand'] = np.stack(hand) if all(h is not None for h in hand) else None
             rec['hip'] = hip_centres(rec['R_pelvis'], rec['pelvis'], rec['knee'], along)
             rec['pelvis'] = rec['hip'].mean(0)
             start = a / d['rate']
@@ -209,7 +212,7 @@ def bvh(name):
     scale = 2.54 / 0.45 / 100
     two = lambda n: smooth(np.stack([P['Left' + n], P['Right' + n]], 1) * scale, rate, 10).transpose(1, 0, 2)
     rec = {'rate': rate, 'hip': two('UpLeg'), 'knee': two('Leg'), 'ankle': two('Foot'), 'toe': two('ToeBase'), 'shoulder': two('Arm'), 'elbow': two('ForeArm'), 'wrist': two('Hand'),
-           'finger': two('HandIndex1') if 'LeftHandIndex1' in P else two('Hand'), 'R_pelvis': R['Hips'], 'R_chest': R['Spine1'], 'R_head': R['Head'], 'source': 'cmu', 'who': 'cmu' + name.split('_')[0], 'name': name}
+           'finger': two('HandIndex1') if 'LeftHandIndex1' in P else two('Hand'), 'R_pelvis': R['Hips'], 'R_chest': R['Spine1'], 'R_head': R['Head'], 'head': smooth(P['Head'] * scale, rate, 10), 'source': 'cmu', 'who': 'cmu' + name.split('_')[0], 'name': name}
     foot = unit(rec['toe'] - rec['ankle'])
     rec['heel'] = rec['ankle'] - 0.25 * (rec['toe'] - rec['ankle']) * [1, 0, 1]
     rec['foot'] = foot
