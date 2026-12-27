@@ -166,6 +166,9 @@ function parted(s: Strand): number {
   return 0
 }
 
+/** share of a lock's rise out of the hair that the light does not see */
+const LIES = 0.85
+
 /** Every part of the list holds a fair share of the locks, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
 function fair(strands: Strand[], mixed: boolean): Strand[] {
   const turn = (i: number) => (i * 0.6180339887) % 1
@@ -205,6 +208,9 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       nx = (nx / nl) * 0.7 - d[1]; ny = (ny / nl) * 0.7 - d[2]; nz = (nz / nl) * 0.7 - d[3]
       nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
+      // One lock rises over another, but light runs over the hair as over one surface: what lies on the head shines along that.
+      const rise = (tx * nx + ty * ny + tz * nz) / tl, flat = s.column <= Column.wisp ? LIES * Math.max(0, Math.min(1, (0.85 - Math.abs(rise)) / 0.35)) * rise * tl : 0
+      const fx = tx - nx * flat, fy = ty - ny * flat, fz = tz - nz * flat, fl = Math.hypot(fx, fy, fz) || 1
       // Stubs stand among others that no grid sees.
       if (s.normal) ([nx, ny, nz] = s.normal), (d[0] = 1.6)
       const along = whole ? gone[i] / whole : i / (n - 1)
@@ -215,7 +221,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       for (let side = -1; side <= 1; side += 2) {
         const v3 = v * 3, v4 = v * 4
         out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
-        out.tangents[v3] = tx / tl; out.tangents[v3 + 1] = ty / tl; out.tangents[v3 + 2] = tz / tl
+        out.tangents[v3] = fx / fl; out.tangents[v3 + 1] = fy / fl; out.tangents[v3 + 2] = fz / fl
         out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random
         out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = start + stretch * place; out.hair[v4 + 3] = along
         out.depth[v * 2] = d[0]; out.depth[v * 2 + 1] = less
