@@ -107,7 +107,6 @@ The lids move by six shapes made once per person after the person is on screen.
 
 - No phone has been measured.
 - Children: only adults here.
-- Lashes of a shut eye pointed upwards before they grew anew on each pose; not looked at since.
 
 ## Judged: tag face-base-1
 
