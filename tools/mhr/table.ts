@@ -33,10 +33,10 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
     if (j < 0) throw new Error(`no joint for ${name}`)
     return j
   }
-  const bones = new Float32Array(BONES.length * 11 * 3)
+  const bones = new Float32Array(BONES.length * (baked.sizes.length + 1) * 3)
   BONES.forEach((name, b) => {
     const j = joint(name)
-    if (j >= 0) [baked.joints, ...baked.jointSizes].forEach((list, c) => bones.set(list[j], (b * 11 + c) * 3))
+    if (j >= 0) [baked.joints, ...baked.jointSizes].forEach((list, c) => bones.set(list[j], (b * (baked.sizes.length + 1) + c) * 3))
   })
 
   // ---- volume, one number for every set of three columns
@@ -68,13 +68,13 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
     for (let k = v * 4; k < v * 4 + 4; k++) sum[limbOf[m.skinIndex[k]]] += m.skinWeight[k]
     return sum.indexOf(Math.max(...sum))
   })
-  const ring = (parts: number[], from: V3, normal: V3) => {
+  const ring = (parts: number[], from: V3, normal: V3, skip?: Set<number>) => {
     const z = frame(normal, Math.abs(normal[1]) > 0.8 * Math.hypot(...normal) ? [1, 0, 0] : [0, 1, 0]), n: V3 = [z[2], z[5], z[8]], X: V3 = [z[0], z[3], z[6]], Y: V3 = [z[1], z[4], z[7]]
     const off = (v: number) => average[v * 3] * n[0] + average[v * 3 + 1] * n[1] + average[v * 3 + 2] * n[2] - (from[0] * n[0] + from[1] * n[1] + from[2] * n[2])
     const points: Float64Array[] = []
     for (let t = 0; t < indices.length; t++) {
       const a = indices[t], b = indices[t % 3 === 2 ? t - 2 : t + 1]
-      if (a > b || !parts.includes(limb[indices[t - (t % 3)]])) continue
+      if (a > b || !parts.includes(limb[indices[t - (t % 3)]]) || skip?.has(a) || skip?.has(b)) continue
       const da = off(a), db = off(b)
       if (da > 0 === db > 0) continue
       const s = da / (da - db), point = new Float64Array(C * 2)
@@ -93,6 +93,7 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
   const hip = at('l_upleg'), knee = at('l_lowleg'), ankle = at('l_foot'), shoulder = at('l_uparm'), elbow = at('l_lowarm'), wrist = at('l_wrist'), neck = at('c_neck'), head = at('c_head')
   const trunk = (s: number): V3 => [0, hip[1] + (shoulder[1] - hip[1]) * s, 0], up: V3 = [0, 1, 0]
   const between = (a: V3, b: V3, s: number) => add(a, sub(b, a).map((v) => v * s))
+  const thumb = new Set(Array.from(limb.keys()).filter((v) => [0, 1, 2, 3].some((k) => /_thumb[123_]/.test(m.joints[m.skinIndex[v * 4 + k]]) && m.skinWeight[v * 4 + k] > 0.3)))
   const rings: Record<string, Float64Array[]> = {
     neck: ring([0], between(neck, head, 0.7), sub(head, neck)),
     chest: ring([0], trunk(0.74), up),
@@ -106,6 +107,7 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
     forearm: ring([1], between(elbow, wrist, 0.18), sub(wrist, elbow)),
     wrist: ring([1], between(elbow, wrist, 0.9), sub(wrist, elbow)),
     ankle: ring([3], between(knee, ankle, 0.88), sub(ankle, knee)),
+    palm: ring([1], between(wrist, at('l_middle1'), 0.88), sub(at('l_middle1'), wrist), thumb),
   }
 
   // ---- single places
@@ -181,7 +183,7 @@ const column = (r: M3, k: number): V3 => [r[k], r[k + 3], r[k + 6]]
 function samples(columns: number, sizes: number, forms: number): Float64Array[] {
   let q = 11
   const next = () => (q = (Math.imul(q, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff
-  return Array.from({ length: 1500 }, () => Float64Array.from({ length: columns }, (_, c) => (c === 0 ? 1 : c === sizes - 1 ? next() : c < sizes ? (next() + next() + next() - 1.5) * 4 : c >= forms ? (next() - 0.5) * (FORMS[c - forms] === 'seat' || FORMS[c - forms] === 'waist' || FORMS[c - forms] === 'knee' ? 1 : 0.06) : c === forms - 1 ? next() * 0.4 - 0.1 : next() * 1.6 - 0.8)))
+  return Array.from({ length: 1500 }, () => Float64Array.from({ length: columns }, (_, c) => (c === 0 ? 1 : c === sizes - 1 ? next() : c < sizes ? (next() + next() + next() - 1.5) * 4 : c >= forms ? (next() - 0.5) * (FORMS[c - forms] === 'seat' || FORMS[c - forms] === 'waist' || FORMS[c - forms] === 'knee' ? 1 : 0.06) : c === sizes + 9 ? next() * 0.4 - 0.1 : c > sizes + 9 ? next() * 0.2 - 0.1 : next() * 1.6 - 0.8)))
 }
 
 function outside(points: [number, number][]): number[] {

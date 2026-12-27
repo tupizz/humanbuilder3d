@@ -24,7 +24,7 @@ export interface Solution {
 const read = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer)
 const T = BODY_TABLE, C = T.columns, BODY = 20, FACE = 21, S = T.sizes
 /** places of the sizes among the numbers */
-const SPINE = S, NECK = S + 1, SHOULDER = S + 2, UPPER = S + 3, LOWER = S + 4, HIP = S + 5, THIGH = S + 6, CALF = S + 7, FOOT = S + 9
+const SPINE = S, NECK = S + 1, SHOULDER = S + 2, UPPER = S + 3, LOWER = S + 4, HIP = S + 5, THIGH = S + 6, CALF = S + 7, FOOT = S + 9, HANDS = S + 10, FINGERS = S + 11
 
 const BONE = { shoulder: bone('upperarm_l'), elbow: bone('lowerarm_l'), wrist: bone('hand_l'), hip: bone('thigh_l'), knee: bone('calf_l'), ankle: bone('foot_l') }
 const FORM = T.forms, FIRST = Math.min(...Object.values(FORM))
@@ -131,6 +131,8 @@ const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumfe
 const GIVE = { breadth: 0.006, depth: 0.004, seat: 0.006, front: 0.008, ribs: 0.008, shoulder: 0.008 }
 /** the arm hangs 7 degrees out, so the deltoid stands this much further out than the joint and the flesh beside it; and the least flesh there */
 const HANG = 0.01, LEAN = 0.036
+/** the survey measures the hand from the crease of the wrist, this far above the joint, metres */
+const CREASE = 0.009
 /** half the distance between the thighs under which they close up, metres */
 const TOUCH = 0.012
 /** how far under the navel the waistband lies, a share of the stature */
@@ -160,7 +162,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -183,8 +185,15 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   x[3] *= 0.5
   x[SEX] += mix(WOMAN, MAN, p.sex)
   x[FORM.droop] = (1 - p.sex) * clamp(0.012 * rng.normal() + 0.04 * (p.fat - 0.3), -0.02, 0.025)
+  const lean = mix(0.3, 0.2, p.sex) - p.fat
   // fat softens the cap of the knee
-  x[FORM.knee] = clamp(mix(0.3, 0.2, p.sex) - p.fat, -0.12, 0.08) * 5 + 0.12 * rng.normal()
+  x[FORM.knee] = clamp(lean, -0.12, 0.08) * 5 + 0.12 * rng.normal()
+  // a lean hand shows its knuckles and cords, a heavy one thick fingers
+  x[FORM.knuckles] = clamp(lean * 6 - 0.15 * (1 - p.sex) + 0.15 * rng.normal(), -0.9, 0.5)
+  x[FORM.flesh] = clamp(-lean * 0.012 + mix(-0.0002, 0.0002, p.sex) + 0.0002 * rng.normal(), -0.0009, 0.0022)
+  x[FORM.handTaper] = clamp(rng.normal(), -2, 2)
+  x[FORM.handHeel] = clamp(rng.normal(), -2, 2)
+  x[FINGERS] = 0.025 * clamp(rng.normal(), -2, 2)
 }
 
 /** Height of the notch over the breastbone that this person is asked to have; the neck above it is longer when it is lower. */
@@ -225,6 +234,15 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   upright()
   bodyOfSeed(p, x)
 
+  const grip = 1 + 0.02 * clamp(createRng(p.seed, 'hand').normal(), -2, 2)
+  const FINGER = ['hand_l', 'middle_01_l', 'middle_02_l', 'middle_03_l'].map(bone)
+  const hands = () => {
+    const at = [...FINGER.map((b) => bonePlace(b, x)), point('fingertip', x)], long = [0, 1, 2, 3].reduce((sum, k) => sum + Math.hypot(...[0, 1, 2].map((c) => at[k + 1][c] - at[k][c])), 0)
+    x[HANDS] = (1 + x[HANDS]) * ((asked.length.hand - CREASE) / scale / long) - 1
+    const { girth } = tape('palm', x, slope.fill(0)), size = (m: Measure) => m.fit[0] + m.fit[1] * p.height + (m.fit[2] ?? 0) * Math.sqrt(asked.weight / p.height)
+    const want = mix(size(female.handcircumference), size(male.handcircumference), p.sex) * grip
+    x[FORM.hand] = clamp(x[FORM.hand] + (want / scale - girth) / slope[FORM.hand], -4, 4)
+  }
   const seed = x.slice(), goals = askedSizes(p), wanted = asked.volume / scale ** 3, slope = new Float64Array(C), widening = new Float64Array(C), deepening = new Float64Array(C)
   const N = FREE.length, A = new Float64Array(N * N), r = new Float64Array(N)
   const pull = (error: number, give: number, slope: ArrayLike<number>) => {
@@ -255,6 +273,7 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   }
   for (let round = 0; round < 4; round++) {
     belt()
+    hands()
     A.fill(0)
     for (let a = 0; a < N; a++) {
       const w = 1 / freedom(FREE[a]) ** 2

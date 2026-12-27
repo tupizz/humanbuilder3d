@@ -1,7 +1,9 @@
 /** The dressed model in our rest pose: an average body and what each number of a person adds, metres. */
 import { skin, type M3, type V3 } from './algebra.ts'
+import { MARK } from '../../src/body/skin.ts'
 import { dress } from './dress.ts'
 import { FORMS, forms, iron, line } from './forms.ts'
+import { hand } from './hand.ts'
 import { mhrMatrices, type Mhr } from './mhr.ts'
 import { localTurns, restPose, SIZES, type Rest } from './rest.ts'
 import { settle } from './settle.ts'
@@ -11,6 +13,8 @@ export const NOTCH = 1295
 /** The makers' five numbers that change the head most, as an average woman and an average man have them (our own choice, by eye). */
 export const FACE = { female: [-1.2, -0.5, 0, 0.6, 0.9], male: [0.3, 0.4, 0, 0, -0.7] }
 export const BODY_NUMBERS = 20
+/** where the makers' numbers of the hand begin; the first says how broad and thick it is */
+const HAND_NUMBERS = 40
 
 export function features(turns: M3[]): Float32Array {
   const out = new Float32Array(750)
@@ -72,8 +76,16 @@ export function bake(m: Mhr) {
   jointSizes.push(joints.map((p, j): V3 => (/_ball$/.test(m.joints[j]) ? [0, 0, p[2] - ankle[2]] : [0, 0, 0])))
 
   const share = (names: RegExp) => Float32Array.from({ length: count }, (_, v) => [0, 1, 2, 3].reduce((sum, k) => sum + (names.test(m.joints[m.skinIndex[v * 4 + k]]) ? m.skinWeight[v * 4 + k] : 0), 0))
+  const hands = hand(learned, at, (name) => rest.rotation[m.joints.indexOf(name)], share)
+  hands.sizes.forEach((size, i) => (sizes.push(size), jointSizes.push(m.joints.map((name): V3 => hands.joints[i].get(name) ?? [0, 0, 0]))))
+  mark.forEach((k, t) => m.triangles.subarray(t * 3, t * 3 + 3).every((v) => hands.nail[v]) && (k === MARK.body || k === MARK.palm) && (mark[t] = MARK.nail))
+
   const hip = at('l_upleg')[1], arm = share(/uparm|lowarm|wrist|thumb|index|middle|ring|pinky/)
-  const ours = iron([learned, ...shapes], learned.slice(), hip, arm, m.triangles), own = forms(learned, at, share)
+  const ours = iron([learned, ...shapes], learned.slice(), hip, arm, m.triangles), own = forms(learned, at, share), column = (name: (typeof FORMS)[number]) => own.columns[FORMS.indexOf(name)]
+  ;(['hand', 'handTaper', 'handHeel'] as const).forEach((name, c) => column(name).set(carry(m.identity.subarray((HAND_NUMBERS + c) * n, (HAND_NUMBERS + c + 1) * n))))
+  column('knuckles').set(hands.knuckles)
+  column('flesh').set(hands.flesh)
+  for (let i = 0; i < n; i++) own.average[i] += hands.plate[i] + hands.knuckles[i]
 
   // the forms slid the skin and the hems with it: the hems go back to where they were cut, on the new shape
   const band = line([-0.3, 0], [-0.24, 1], [-0.18, 1], [-0.13, 0]), belt = line([0, 0], [0.06, 1], [0.12, 1], [0.24, 0]), trunk = (t: number) => [0, 1, 2].every((k) => arm[m.triangles[t * 3 + k]] < 0.3)
@@ -86,6 +98,6 @@ export function bake(m: Mhr) {
   // a person's own waist: the same way along the skin, a centimetre more, even and more in front than behind
   move(up(0.01), [own.average])[0].forEach((v, i) => ((hem[i] = (v - settled[0][i]) / 0.01), (tilt[i] = (hem[i] * settled[0][i - (i % 3) + 2]) / 0.1)))
 
-  return { rest, still, mark, learned, ours: ours.map((v, i) => v || lift[i]), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
+  return { rest, still, mark, learned, ours: ours.map((v, i) => +(!!v || !!lift[i] || [0, 1, 2].some((k) => hands.plate[i * 3 + k] || hands.knuckles[i * 3 + k]))), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
 }
 export type Baked = ReturnType<typeof bake>

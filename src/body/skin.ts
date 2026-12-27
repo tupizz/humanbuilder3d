@@ -99,6 +99,7 @@ export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
   }
   mark.forEach((k, t) => {
     if (k === MARK.shirt || k === MARK.shorts || k === MARK.shoe || k === MARK.sole) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] = garment
+    if (k === MARK.nail) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] = regionId('nail')
     if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] ||= regionId('palm')
   })
   return { positions, indices, normals: vertexNormals(positions, indices), uvs, skinIndex, skinWeight, region, morphs: {}, headVertex: new Uint32Array(0) }
