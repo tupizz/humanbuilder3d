@@ -57,6 +57,9 @@ export const LIMITS = {
   arm: { flex: [-60, 180], abd: [-20, 180], rot: [-90, 90], elbow: [0, 145], pronation: [-85, 85], wrist: [-70, 80], deviation: [-30, 20], fist: [0, 1], shrug: [-10, 30] },
   leg: { flex: [-20, 130], abd: [-25, 45], rot: [-45, 45], knee: [0, 150], dorsi: [-55, 38], inversion: [-20, 35], toes: [-30, 70] },
   spine: { flex: [-25, 80], side: [-35, 35], twist: [-45, 45] },
+  // head on trunk measured whole: 58 forward, 59 back, 42 to a side, 71 round (docs/SOURCES.md); each takes half
+  neck: { flex: [-29.5, 29], side: [-21, 21], twist: [-35.5, 35.5] },
+  head: { flex: [-29.5, 29], side: [-21, 21], twist: [-35.5, 35.5] },
 } as const
 
 const trunkRotation = (t: Trunk, share: number) => mul(ry((t.twist ?? 0) * share), rx((t.flex ?? 0) * share), rz(-(t.side ?? 0) * share))

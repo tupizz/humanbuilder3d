@@ -1,0 +1,33 @@
+// A strand as every way of drawing takes it: one hair, or a lock of hairs that run together.
+export interface Strand {
+  /** xyz per point, metres, root first */
+  points: number[]
+  /** half width at the root, metres */
+  width: number
+  /** width at the tip as a share of the root */
+  tip: number
+  /** column of the lock atlas */
+  column: number
+  /** where the root sits in the atlas, 0..1; the tip is always at 1 */
+  from: number
+  /** metres before the tip where its hairs begin to end; left out, they end all along its outer part, as the atlas has them */
+  ends?: number
+  /** 0..1, its own shade */
+  random: number
+  /** the skin's way out, for patches that lie flat */
+  normal?: [number, number, number]
+  /** for a lash: the lid it stands on (index in `lashes` of the head) and how far along that edge, 0..1 from the inner corner */
+  edge?: [number, number]
+}
+
+/** Columns of the lock atlas. */
+export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, frizz: 6, clipped: 7, stubble: 8, sparse: 9, braid: 10, loc: 11, curl: 12 } as const
+
+/** Patches that lie flat on the skin; everything else turns to the camera. */
+export const isFlat = (column: number) => column === Column.stubble || column === Column.sparse
+
+/** A braid or a loc: few and thick, so each one counts from any distance. */
+export const isRope = (column: number) => column === Column.braid || column === Column.loc
+
+/** Share of the ribbon that hair covers, by column: what the atlas really has (checked in the tests). */
+export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.74, 0.47]

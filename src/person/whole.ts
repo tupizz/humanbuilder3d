@@ -1,0 +1,117 @@
+/** One whole person at rest: the learned body, the head on its neck, and one paint over both. */
+import { restJoints } from '../body/rig.ts'
+import { bone } from '../body/skeleton.ts'
+import { learnedSkin, MARK, type SkinData } from '../body/skin.ts'
+import { lashesOn } from '../hair/build.ts'
+import type { Ribbons } from '../hair/geometry.ts'
+import { paintRoots } from '../hair/skin.ts'
+import { headJoint, LIDS, poser, type Base, type Built, type Lid } from '../head/base/face.ts'
+import type { Head } from '../head/head.ts'
+import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
+import type { Part } from '../head/parts.ts'
+import { paintSkin, paintWhole, type SkinPaint } from '../skin/paint.ts'
+import type { Surface } from '../hair/surface.ts'
+import { fitNeck, neckNormals, placed, placeHead, wearHead, type JoinedPerson, type NeckPlan } from './join.ts'
+import { learnedMeasures } from './learned.ts'
+import { vertexNormals } from './part.ts'
+import type { Person } from './person.ts'
+import { solve } from './solve.ts'
+import { targets, type Measures } from './targets.ts'
+
+export interface Whole {
+  body: JoinedPerson
+  measures: Measures
+  /** metres per unit of the learned body, for its folds */
+  scale: number
+  /** the skin of the head as it is worn, in the order of the plan */
+  worn: { positions: Float32Array; normals: Float32Array }
+  head: Head
+  parts: Record<string, Part>
+  /** how much larger than the model this head is */
+  size: number
+  irisPlane: number
+  paint: { body: SkinPaint; head: SkinPaint }
+}
+
+export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Whole {
+  const asked = targets(person), solution = solve(person, asked), body = learnedSkin(data, solution), measures = learnedMeasures(person, asked, solution)
+  const rest = restJoints(measures), low = rest[bone('neck_01')], high = rest[bone('head')]
+  fitNeck(body.positions, plan, low, high, asked.girth.neck)
+  body.normals = vertexNormals(body.positions, body.indices)
+  let crown = -Infinity
+  for (let i = 1; i < body.positions.length; i += 3) crown = Math.max(crown, body.positions[i])
+
+  const built = poser(base, person)(), at = placeHead(built.head.positions, asked.head, person.sex, headJoint(base, person), high, crown)
+  const place = (p: ArrayLike<number>) => placed(p, at), point = (p: V3) => [...place(p)] as V3
+  const skin = place(built.head.positions), positions = wearHead(plan, skin, body.positions), first = plan.cut.length
+  plan.own.forEach((v, i) => skin.set(positions.subarray((first + i) * 3, (first + i) * 3 + 3), v * 3))
+  const normals = vertexNormals(positions, plan.indices)
+  neckNormals(plan, positions, body.normals, normals)
+
+  const { head, parts } = settle(built, skin, place, point)
+  roundLip(base, plan, head, positions, normals)
+  const own = paintSkin(head, person)
+  paintRoots(own, head, person, undefined)
+  const palm = new Uint8Array(body.positions.length / 3)
+  data.worn.mark.forEach((k, t) => { if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) palm[body.indices[i]] = 1 })
+  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, own, head, person, body.positions, palm, low[1]) }
+}
+
+/**
+ * The head has a row of points every four millimetres on the lower lip, and light breaks at each row.
+ * Its slope is drawn straight across the lip instead, so that it shines once, in the middle of its volume.
+ */
+function roundLip(base: Base, plan: NeckPlan, { landmarks: { sto, li, ch } }: Head, positions: Float32Array, normals: Float32Array) {
+  const height = sto[1] - li[1], below = new Set(base.seal.below)
+  plan.own.forEach((own, i) => {
+    const v = (plan.cut.length + i) * 3, x = positions[v] / ch[0], down = (sto[1] + (ch[1] - sto[1]) * Math.min(1, x * x) - positions[v + 1]) / height
+    if (!below.has(own) || normals[v + 2] < 0) return
+    const much = smoothstep(0.95, 0.5, Math.abs(x)) * smoothstep(0.85, 0.45, down)
+    const slope = normalize([1.1 * x, 0.75 - 0.94 * Math.max(0, down), 1])
+    normals.set(normalize(slope.map((s, k) => lerp(normals[v + k], s, much)) as V3), v)
+  })
+}
+
+/** How far each move of the lids carries a surface: metres, and the change of its normals. `half` is what half a blink adds to half of a whole one. */
+export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<Lid, Float32Array> }
+
+/** What the hair rests on: the skin of the head as it is worn and the body below it. */
+export function underHair(plan: NeckPlan, { body, worn }: Whole): Surface {
+  const both = (a: Float32Array, b: Float32Array) => {
+    const all = new Float32Array(a.length + b.length)
+    all.set(a)
+    all.set(b, a.length)
+    return all
+  }
+  const first = body.positions.length / 3, indices = [...body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0]), ...plan.indices.map((v) => v + first)]
+  return { positions: both(body.positions, worn.positions), normals: both(body.normals, worn.normals), indices: Uint32Array.from(indices) }
+}
+
+/** The lids of this person, for the skin of the head as it is worn and for what grows on the lids; the lashes grow anew on each pose. */
+export function lidMoves(base: Base, plan: NeckPlan, person: Person, { worn, head, parts, size }: Whole): { skin: LidMoves; parts: Record<string, LidMoves>; lashes: Ribbons[] } {
+  const make = poser(base, person), rest = make(), names = Object.keys(LIDS) as Lid[], poses = names.map((lid) => make(LIDS[lid]))
+  const moves = (positions: Float32Array, indices: Uint32Array, start: Float32Array, ends: Float32Array[], at: (v: number) => number): LidMoves => {
+    const flat = vertexNormals(positions, indices), position = {} as LidMoves['position'], normal = {} as LidMoves['normal']
+    names.forEach((lid, i) => {
+      const move = (position[lid] = new Float32Array(positions.length))
+      for (let v = 0; v < move.length / 3; v++) for (let k = 0, from = at(v) * 3; from >= 0 && k < 3; k++) move[v * 3 + k] = (ends[i][from + k] - start[from + k]) * size
+      normal[lid] = vertexNormals(positions.map((p, k) => p + move[k]), indices).map((n, k) => n - flat[k])
+    })
+    for (const all of [position, normal]) all.half = all.half.map((v, k) => v - all.shut[k] / 2)
+    return { position, normal }
+  }
+  const point = (p: V3) => p.map((v, k) => head.origin[k] + (v - rest.head.origin[k]) * size) as V3, place = (p: ArrayLike<number>) => Float32Array.from(p, (v, i) => head.origin[i % 3] + (v - rest.head.origin[i % 3]) * size)
+  return {
+    lashes: poses.map((p) => lashesOn(person, settle(p, place(p.head.positions), place, point).head)),
+    skin: moves(worn.positions, plan.indices, rest.head.positions, poses.map((p) => p.head.positions), (v) => plan.own[v - plan.cut.length] ?? -1),
+    parts: Object.fromEntries(['tear', 'caruncle'].map((name) => [name, moves(parts[name].positions, parts[name].indices, rest.parts[name].positions, poses.map((p) => p.parts[name].positions), (v) => v)])),
+  }
+}
+
+function settle({ head: h, parts }: Built, positions: Float32Array, place: (p: ArrayLike<number>) => Float32Array, point: (p: V3) => V3): { head: Head; parts: Record<string, Part> } {
+  const head = {
+    ...h, positions, origin: point(h.origin), eyes: h.eyes.map(point) as Head['eyes'], lashes: h.lashes.map((line) => line.map(point)),
+    landmarks: Object.fromEntries(Object.entries(h.landmarks).map(([name, p]) => [name, point(p)])),
+  } as Head
+  return { head, parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, { ...part, positions: place(part.positions) }])) }
+}

@@ -27,6 +27,8 @@ export interface Traits {
   /** forward bend of the upper back, degrees, and knee bend when standing */
   stoop: number
   standKnee: number
+  /** degrees the neck is carried further ahead than at 25 */
+  neck: number
   /** furthest the shin can lean over a planted foot, degrees */
   dorsi: number
   /** how fast the person changes posture, 1 a young adult */
@@ -65,6 +67,9 @@ export function traits(person: Person, m: Measures): Traits {
     chestTurn: byAge(age, [[50, 6.8], [63, 6.6], [74, 5.5], [83, 4.9]]),
     // arm swing amplitude at usual speed by decade: PMC4549059 (dominant arm)
     armSwing: byAge(age, [[33, 50], [45, 42], [56, 42], [65, 37], [85, 30]]),
+    // the angle from the seventh vertebra to the ear closes by 1.6 degrees a decade (doi 10.3390/app14198639);
+    // a degree of the neck moves it by 0.73
+    neck: 0.22 * Math.max(0, person.age - 25),
     stoop: 14 * older + clamp(-strong, 0, 1) * 3,
     standKnee: 3 + 5 * older + 0.12 * heavy,
     dorsi: 36 - 9 * older - 0.45 * heavy,
