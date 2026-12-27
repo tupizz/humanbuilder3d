@@ -1,0 +1,168 @@
+/** What a developer may say about a person, with its range and unit: the checks, `describe()` and the documentation all read this. */
+import { BEARDS, CURLS, CUTS, SHADE_NAMES } from '../hair/spec.ts'
+import { READY, STYLE_NAMES, type StyleName } from '../hair/styles.ts'
+import { clamp, createPerson as fill, limits, ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, weightOf, type Origins, type Person, type Proportions, type Range, type Skin } from '../person/person.ts'
+import { weightRange, withSex, withWeight } from '../person/range.ts'
+
+export interface HairOptions {
+  /** how the hair grows */
+  type?: (typeof CURLS)[number]
+  /** a cut by name; `describe().hair.style` lists them. It decides the length. */
+  style?: StyleName
+  /** used when no `style` is given */
+  length?: (typeof CUTS)[number]
+  colour?: (typeof SHADE_NAMES)[number]
+  /** men only */
+  beard?: (typeof BEARDS)[number]
+}
+
+export interface PersonOptions {
+  /** Any whole number from 0 to 4294967295. Everything you leave out is drawn from it, and the same options always give the same person. */
+  seed?: number
+  /** `'female'`, `'male'`, or anything from 0 (female) to 1 (male) */
+  sex?: 'female' | 'male' | number
+  /** years, 18 to 90 */
+  age?: number
+  /** barefoot, in metres: 1.40 to 1.92 for women, 1.50 to 2.08 for men */
+  height?: number
+  /** kilograms. The range follows from the height; the error names it. */
+  weight?: number
+  /** share of the weight that is fat: 0.16 to 0.48 for women, 0.08 to 0.42 for men */
+  fat?: number
+  /** fat-free mass index in kg/m2: 14 to 19.5 for women, 17 to 24 for men */
+  muscle?: number
+  /** where the fat goes, from 0 (hips and thighs) to 1 (belly) */
+  fatPattern?: number
+  /** standard deviations from the usual proportion, -2.5 to 2.5; shoulders -1.5 to 1.5 */
+  proportions?: Partial<Proportions>
+  /** `melanin` is how dark, from 0 to 1; `blood`, `tan` and `freckles` also go from 0 to 1 */
+  skin?: Partial<Skin>
+  /** weights of the blend of face shapes. Given at all, it replaces the whole blend; only the proportion between the numbers counts. */
+  origins?: Partial<Origins>
+  hair?: HairOptions
+}
+
+export interface Field { name: string; about: string; unit?: string; female?: Range; male?: Range; values?: readonly string[] }
+
+const HAIR = { type: CURLS, style: STYLE_NAMES, length: CUTS, colour: SHADE_NAMES, beard: BEARDS } as const
+const SEEDS: Range = [0, 0xffffffff], SHARE: Range = [0, 1]
+const women = limits(30, 0), men = limits(30, 1)
+
+const FIELDS: Field[] = [
+  { name: 'seed', about: 'Everything left out is drawn from it.', unit: 'whole number', female: SEEDS, male: SEEDS },
+  { name: 'sex', about: "'female', 'male', or a number between: 0 is female, 1 is male.", female: SHARE, male: SHARE },
+  { name: 'age', about: 'Age. Adults only.', unit: 'years', female: women.age, male: men.age },
+  { name: 'height', about: 'Barefoot height.', unit: 'm', female: women.height, male: men.height },
+  { name: 'weight', about: 'Weight. Fat and muscle follow from it; give two of weight, fat and muscle at most.', unit: 'kg, range from the height' },
+  { name: 'fat', about: 'Share of the weight that is fat.', unit: 'share', female: women.fat, male: men.fat },
+  { name: 'muscle', about: 'Fat-free mass index.', unit: 'kg/m2', female: women.muscle, male: men.muscle },
+  { name: 'fatPattern', about: 'Where the fat goes: 0 hips and thighs, 1 belly.', female: SHARE, male: SHARE },
+  ...PROPORTION_KEYS.map((key): Field => { const range: Range = key === 'shoulders' ? women.shoulders : [-2.5, 2.5]; return { name: `proportions.${key}`, about: `Larger or smaller ${key} than people of this size usually have.`, unit: 'standard deviations', female: range, male: range } }),
+  { name: 'skin.melanin', about: 'How dark the skin is.', female: SHARE, male: SHARE },
+  { name: 'skin.blood', about: 'How red it is.', female: SHARE, male: SHARE },
+  { name: 'skin.tan', about: 'How much sun it had.', female: SHARE, male: SHARE },
+  { name: 'skin.freckles', about: 'How many freckles.', female: SHARE, male: SHARE },
+  ...ORIGIN_KEYS.map((key): Field => ({ name: `origins.${key}`, about: 'Weight of this group in the blend of face shapes.', unit: '0 or more' })),
+  { name: 'hair.type', about: 'How the hair grows.', values: CURLS },
+  { name: 'hair.style', about: 'A cut by name.', values: STYLE_NAMES },
+  { name: 'hair.length', about: 'A length, when no style is given.', values: CUTS },
+  { name: 'hair.colour', about: 'Colour of the hair.', values: SHADE_NAMES },
+  { name: 'hair.beard', about: 'Beard, men only.', values: BEARDS },
+]
+
+/** Every option of a person with its range, as plain data. `finishedStyles` are the cuts that look right today; the others can be asked for and are still rough. */
+export const describe = (): { person: Field[]; finishedStyles: string[] } => structuredClone({ person: FIELDS, finishedStyles: [...READY] })
+
+const list = (names: readonly string[]) => names.map((n) => `'${n}'`).join(', ')
+const show = (v: number) => String(Math.round(v * 1000) / 1000)
+
+function known(given: object, names: readonly string[], where: string): void {
+  if (typeof given !== 'object' || given === null || Array.isArray(given)) throw new TypeError(`${where} must be an object, for example { ${names[0]}: ... }.`)
+  for (const key of Object.keys(given)) if (!names.includes(key)) throw new TypeError(`${where} has no "${key}". It takes ${names.join(', ')}.`)
+}
+
+function inside(name: string, value: number | undefined, [least, most]: Range, hint = ''): void {
+  if (value === undefined) return
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`${name} must be a number, not ${JSON.stringify(value) ?? String(value)}.`)
+  // what the ranges themselves round away is not worth an error
+  if (value < least - 1e-6 || value > most + 1e-6) throw new RangeError(`${name} is ${show(value)}, outside ${show(least)} to ${show(most)}.${hint}`)
+}
+
+const THREE_GIVEN = 'Give two of weight, fat and muscle, not all three: the third follows from them.'
+const OPTIONS = ['seed', 'sex', 'age', 'height', 'weight', 'fat', 'muscle', 'fatPattern', 'proportions', 'skin', 'origins', 'hair'] as const
+
+/**
+ * Makes the plain record of a person. Everything you leave out is drawn from `seed`, with values that go together.
+ * @example createPerson({ seed: 7, sex: 'female', age: 34, height: 1.68, weight: 64 })
+ */
+export function createPerson(options: PersonOptions = {}): Person {
+  known(options, OPTIONS, 'A person')
+  const { seed = 1, weight, fat, muscle, proportions = {}, skin = {}, origins, hair = {} } = options
+  inside('seed', seed, SEEDS)
+  if (!Number.isInteger(seed)) throw new TypeError(`seed is ${seed}, and must be a whole number.`)
+  const sex = options.sex === 'female' ? 0 : options.sex === 'male' ? 1 : options.sex
+  if (typeof sex === 'string') throw new TypeError(`sex is '${sex}'. Use 'female', 'male' or a number from 0 to 1.`)
+  inside('sex', sex, SHARE)
+  const own = fill(seed, { sex }).sex, range = limits(30, own), who = options.sex === undefined ? ` This seed gives a ${own ? 'man' : 'woman'}; say sex to choose.` : ''
+  inside('age', options.age, range.age)
+  inside('height', options.height, range.height, ` Heights are in metres.${who}`)
+  inside('fat', fat, range.fat, ` Fat is a share of the weight.${who}`)
+  inside('muscle', muscle, range.muscle, who)
+  inside('fatPattern', options.fatPattern, SHARE)
+  known(proportions, PROPORTION_KEYS, 'proportions')
+  for (const key of PROPORTION_KEYS) inside(`proportions.${key}`, proportions[key], key === 'shoulders' ? range.shoulders : [-2.5, 2.5])
+  known(skin, SKIN_KEYS, 'skin')
+  for (const key of SKIN_KEYS) inside(`skin.${key}`, skin[key], SHARE)
+  if (origins) {
+    known(origins, ORIGIN_KEYS, 'origins')
+    for (const key of ORIGIN_KEYS) inside(`origins.${key}`, origins[key], [0, Infinity])
+    if (!ORIGIN_KEYS.some((key) => origins[key])) throw new RangeError('origins needs at least one weight above 0, for example { africa: 1 }.')
+  }
+  known(hair, Object.keys(HAIR), 'hair')
+  for (const [key, names] of Object.entries(HAIR)) {
+    const value = hair[key as keyof typeof HAIR]
+    if (value !== undefined && !(names as readonly string[]).includes(value)) throw new RangeError(`hair.${key} is ${JSON.stringify(value)}. It can be ${list(names)}.`)
+  }
+
+  const person = fill(seed, { sex, age: options.age, height: options.height, fat, muscle, fatPattern: options.fatPattern, proportions, skin, origins, hair: { ...hair } })
+  return weight === undefined ? person : weighing(person, weight, fat, muscle, who)
+}
+
+function weighing(person: Person, weight: number, fat?: number, muscle?: number, who = ''): Person {
+  const range = limits(30, person.sex)
+  if (fat !== undefined && muscle !== undefined) throw new TypeError(THREE_GIVEN)
+  const square = person.height ** 2, all = `${show(person.height)} m tall`
+  if (fat !== undefined) {
+    inside('weight', weight, [(range.muscle[0] * square) / (1 - fat), (range.muscle[1] * square) / (1 - fat)], ` That is for ${all} with ${show(fat)} fat.`)
+    return { ...person, muscle: (weight * (1 - fat)) / square }
+  }
+  if (muscle !== undefined) {
+    inside('weight', weight, [(muscle * square) / (1 - range.fat[0]), (muscle * square) / (1 - range.fat[1])], ` That is for ${all} with muscle ${show(muscle)}.`)
+    return { ...person, fat: 1 - (muscle * square) / weight }
+  }
+  inside('weight', weight, weightRange(person), ` That is for somebody ${all}.${who}`)
+  return withWeight(person, weight)
+}
+
+/**
+ * The same person with something changed: what you do not name stays as it was. Fat and muscle stay when the height changes, so the weight follows.
+ * @example changePerson(ana, { weight: 72 })
+ */
+export function changePerson(person: Person, { weight, ...what }: Omit<PersonOptions, 'seed'>): Person {
+  if ('seed' in what) throw new TypeError('Another seed is another person. Make them with createPerson or people.add.')
+  // what is asked for is checked by itself first, so that the error speaks of it
+  const sex = createPerson({ seed: person.seed, sex: what.sex ?? person.sex }).sex, now = sex === person.sex ? person : withSex(person, sex), range = limits(30, sex)
+  const { seed, age, height, fat, muscle, fatPattern, proportions, skin, origins, hair } = now
+  const next = createPerson({
+    seed, age, height: clamp(height, ...range.height), fat: clamp(fat, ...range.fat), muscle: clamp(muscle, ...range.muscle), fatPattern, origins, ...what, sex,
+    proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...(hair as HairOptions), ...what.hair },
+  })
+  if (weight === undefined) return next
+  if (what.fat !== undefined && what.muscle !== undefined) throw new TypeError(THREE_GIVEN)
+  return weighing(next, weight, what.fat, what.muscle)
+}
+
+/** The weight of a person in kilograms. */
+export const weigh = (person: Person): number => weightOf(person)
+/** The lightest and the heaviest somebody of this sex and height can be here, in kilograms. */
+export const weightLimits = (person: Person): Range => weightRange(person)

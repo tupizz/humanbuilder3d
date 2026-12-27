@@ -1,0 +1,198 @@
+/** One person moving, without anything that draws: orders in, a pose out. The clock runs in sixtieths of a second. */
+import type { Pose } from '../body/pose.ts'
+import { bone } from '../body/skeleton.ts'
+import { Mover, type Command, type Frame } from '../motion/mover.ts'
+import { createRig } from '../motion/solver.ts'
+import type { Measures } from '../person/measure.ts'
+import type { Person } from '../person/person.ts'
+import { createRng } from '../person/rng.ts'
+import type { Action, Actions, Flight, Job, Spot, Target, Vec3 } from './act.ts'
+
+export const TICK = 1 / 60
+const HEAD = bone('head'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], stop: [] }
+/** metres from the goal at which somebody stops, and how much of the way left they walk in a second */
+const NEAR = 0.3, EASE = 0.75, SLOWEST = 0.35
+
+/** Told apart as an array, because arrays have a method called `at`. */
+export const placeOf = (target: Target): Vec3 => (Array.isArray(target) ? (target as Vec3) : (target as { at: Vec3 }).at)
+function checked(at: Vec3, name: string): Vec3 {
+  if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite)) throw new TypeError(`${name} must be [x, y, z] in metres, or something with an \`at\` like that.`)
+  return at
+}
+function number(value: number | undefined, name: string, least: number, most: number): void {
+  if (value !== undefined && !(value >= least && value <= most)) throw new RangeError(`${name} must be a number from ${least} to ${most}, not ${value}.`)
+}
+
+interface Running extends Job { status: Job['status']; end(how: 'done' | 'interrupted'): void; follow?: () => void }
+
+export class Mind {
+  readonly person: Person
+  private readonly measures: Measures
+  private readonly pace: number
+  private mover!: Mover
+  private before!: Frame
+  private now!: Frame
+  private origin!: Vec3
+  private turn = 0
+  private job?: Running
+  private breath: number
+  private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
+
+  constructor(person: Person, measures: Measures, spot: Spot = {}) {
+    this.person = person
+    this.measures = measures
+    const lungs = createRng(person.seed, 'human.breath')
+    this.pace = lungs.range(12, 16) / 60
+    this.breath = lungs.next()
+    this.place(spot)
+  }
+
+  /** A cut to another place: standing, with nothing left to do. */
+  place({ at = [0, 0, 0], facing = 0 }: Spot): void {
+    checked(at, 'at')
+    if (!Number.isFinite(facing)) throw new TypeError(`facing must be a number of radians, not ${facing}.`)
+    this.job?.end('interrupted')
+    this.origin = [...at]
+    this.turn = facing
+    this.mover = new Mover(createRig(this.measures), this.person)
+    this.before = this.now = this.mover.advance(0)
+  }
+
+  /** Where the frame that the pose is written in stands in the world. */
+  get root(): { at: Vec3; facing: number } { return { at: this.origin, facing: this.turn } }
+  get at(): Vec3 {
+    const { l, r } = this.now.step, x = this.now.com[0], z = this.now.com[2], y = this.mover.ground((l.x + r.x) / 2, (l.z + r.z) / 2)
+    return this.outside(x, y, z)
+  }
+  get facing(): number { return wrap(this.turn + this.now.heading) }
+  get speed(): number { return this.now.speed }
+  get doing(): Frame['state'] { return this.now.state }
+  get stairs(): readonly Flight[] { return this.mover.flights.map((f) => ({ at: this.outside(f.x, this.mover.ground(f.x - 0.01 * Math.sin(f.heading), f.z - 0.01 * Math.cos(f.heading)), f.z), facing: wrap(this.turn + f.heading), riser: f.riser, tread: f.tread, count: f.count })) }
+  /** The middle of the head in the frame of the pose. */
+  get head(): Vec3 { return this.now.world.position[HEAD] }
+
+  inside([x, y, z]: Vec3): [number, number, number] {
+    const s = Math.sin(this.turn), c = Math.cos(this.turn), dx = x - this.origin[0], dz = z - this.origin[2]
+    return [dx * c - dz * s, y - this.origin[1], dx * s + dz * c]
+  }
+  private outside(x: number, y: number, z: number): Vec3 {
+    const s = Math.sin(this.turn), c = Math.cos(this.turn)
+    return [this.origin[0] + x * c + z * s, this.origin[1] + y, this.origin[2] - x * s + z * c]
+  }
+
+  do<A extends Action>(action: A, how: Actions[A]): Job {
+    const takes = TAKES[action], given = how as Record<string, unknown>
+    if (!takes) throw new TypeError(`Nobody knows how to "${action}". They can ${Object.keys(TAKES).join(', ')}.`)
+    for (const key of Object.keys(given)) if (!takes.includes(key)) throw new TypeError(`"${action}" does not take "${key}".${takes.length ? ` It takes ${takes.join(', ')}.` : ''}`)
+    const run = this.order(action, given as never)
+    this.job?.end('interrupted')
+    let tell!: (how: 'done' | 'interrupted') => void
+    const job: Running = {
+      action, status: 'running', done: new Promise((resolve) => (tell = resolve)), follow: run(() => job.end('done')),
+      end: (how) => {
+        if (job.status !== 'running') return
+        job.status = how
+        if (this.job === job) this.job = undefined
+        tell(how)
+      },
+      stop: () => {
+        if (job.status !== 'running') return
+        this.mover.command({ action: 'stop' })
+        job.end('interrupted')
+      },
+    }
+    if (job.status === 'running') this.job = job
+    return job
+  }
+
+  /** Checks an order and gives back what starts it, which gives back what goes on in every tick. */
+  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: () => void) => (() => void) | undefined {
+    const say = (c: Command) => this.mover.command(c), { to } = how
+    if (to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
+    const heading = (at: Vec3) => { const [x, , z] = this.inside(at); return Math.atan2(x - this.now.com[0], z - this.now.com[2]) }
+    switch (action) {
+      case 'walk':
+      case 'run': {
+        number(how.speed, 'speed', 0.2, action === 'run' ? 7 : 2.5)
+        number(how.heading, 'heading', -Infinity, Infinity)
+        if (to === undefined) return () => { say({ action, speed: how.speed, heading: how.heading === undefined ? undefined : how.heading - this.turn }); return undefined }
+        if (typeof to === 'number') throw new TypeError(`"${action}" goes to a place. For a direction use heading: ${to}.`)
+        if (how.heading !== undefined) throw new TypeError('Give `to` or `heading`, not both.')
+        return (finish) => {
+          let stopping = false, facing = false, top = how.speed ?? 0
+          say({ action, speed: how.speed, heading: heading(placeOf(to)) })
+          return () => {
+            const [x, , z] = this.inside(placeOf(to)), far = Math.hypot(x - this.now.com[0], z - this.now.com[2])
+            top = Math.max(top, this.now.speed)
+            if (stopping) return void (this.now.state === 'stand' && this.now.speed < 0.05 && finish())
+            if (far < NEAR) return (stopping = true), say({ action: 'stop' })
+            const calm = Math.max(SLOWEST, far * EASE), way = heading(placeOf(to))
+            // a place close by and off to the side is faced first, or they would walk round it for ever
+            const off = Math.abs(wrap(way - this.now.heading))
+            if (far < 2 && off > (facing ? 0.3 : 0.8)) {
+              if (!facing) say({ action: 'stop' })
+              facing = true
+              return say({ action: 'turn', heading: way })
+            }
+            facing = false
+            // the last metres of a run are walked
+            if (calm < top || (action === 'run' && far < 1.6 * top)) say({ action: 'walk', speed: Math.min(calm, 1.6), heading: way })
+            else say({ action, speed: how.speed, heading: way })
+          }
+        }
+      }
+      case 'turn': {
+        if (to === undefined || (typeof to === 'number' && !Number.isFinite(to))) throw new TypeError('"turn" needs `to`: a place, or a direction in radians.')
+        return (finish) => {
+          const goal = typeof to === 'number' ? to - this.turn : heading(placeOf(to))
+          say({ action: 'stop' })
+          say({ action: 'turn', heading: goal })
+          return () => void (this.now.state === 'stand' && Math.abs(wrap(this.now.heading - goal)) < 0.05 && this.now.contact.l && this.now.contact.r && finish())
+        }
+      }
+      case 'crouch':
+        number(how.depth, 'depth', 0, 1)
+        return () => { say({ action: 'crouch', depth: how.depth }); return undefined }
+      case 'stairs': {
+        if (how.direction !== 'up' && how.direction !== 'down') throw new TypeError('"stairs" needs `direction`: \'up\' or \'down\'.')
+        number(how.riser, 'riser', 0.05, 0.22)
+        number(how.count, 'count', 1, 100)
+        return (finish) => {
+          say({ action: 'stairs', direction: how.direction!, riser: how.riser, count: how.count })
+          let begun = false
+          return () => {
+            const on = this.now.state === 'up' || this.now.state === 'down'
+            if (on) begun = true
+            else if (begun) finish()
+          }
+        }
+      }
+      case 'stop':
+        return (finish) => { say({ action: 'stop' }); return () => void (this.now.state === 'stand' && this.now.speed < 0.05 && finish()) }
+    }
+  }
+
+  tick(): void {
+    this.job?.follow?.()
+    this.breath = (this.breath + TICK * this.pace) % 1
+    this.before = this.now
+    this.now = this.mover.advance(TICK, { breath: { phase: this.breath, depth: 1 } })
+  }
+
+  /** The pose between the last two ticks, and how far the chest is raised. The same object every time. */
+  pose(share: number): { pose: Pose; breath: number } {
+    const a = this.before.pose, b = this.now.pose, out = this.between
+    b.rotations.forEach((q, i) => {
+      const p = a.rotations[i], to = (out.rotations[i] ??= [0, 0, 0, 1]), same = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0 ? -1 : 1
+      let size = 0
+      for (let k = 0; k < 4; k++) size += (to[k] = p[k] * same * (1 - share) + q[k] * share) ** 2
+      for (let k = 0; k < 4; k++) to[k] /= Math.sqrt(size)
+    })
+    for (let k = 0; k < 3; k++) out.translation[k] = a.translation[k] * (1 - share) + b.translation[k] * share
+    // each shape is a whole breath in, and the person was made half way
+    return { pose: out, breath: (this.before.breath * (1 - share) + this.now.breath * share) / 2 }
+  }
+
+  end(): void { this.job?.end('interrupted') }
+}
