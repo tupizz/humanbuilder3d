@@ -35,7 +35,7 @@ export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
     for (let k = v * 4; k < v * 4 + 4; k++) skinWeight[k] = weights[k] / sum
   }
   const mark = Uint8Array.from(file.array('mark'))
-  const columns = [...file.rows('average', count), ...file.rows('shapes', count), ...file.rows('sizes', count)]
+  const columns = [...file.rows('average', count), ...file.rows('shapes', count), ...file.rows('sizes', count), ...file.rows('forms', count)]
   const skinIndex = Uint16Array.from(file.array('skinIndex'))
   return { count, indices, mark, skinIndex, skinWeight, columns, ...dress(count, indices, mark, skinIndex, columns[0]) }
 }
@@ -46,7 +46,7 @@ function dress(count: number, indices: Uint32Array, mark: Uint8Array, skinIndex:
   const all = Array.from({ length: count }, (_, v) => v).filter((v) => covered[v]), sides = [1, -1].map((side) => all.filter((v) => average[v * 3] * side > 0))
   // a band of the foot stays under the collar, so nothing is open when the heel leans out of it
   const at = (v: number): [number, number, number] => [average[v * 3], average[v * 3 + 1], average[v * 3 + 2]], cut = level(all.filter((v) => leg[v]).map(at))
-  const gone = (t: number) => hides(t) && indices.subarray(t * 3, t * 3 + 3).some((v) => at(v)[1] < cut(at(v)[2]) - 0.022)
+  const gone = (t: number) => hides(t) && indices.subarray(t * 3, t * 3 + 3).some((v) => at(v)[1] < cut(at(v)[2]) - 0.012)
   // the shoe of the right foot is the left one seen in a mirror
   const shoes = sides.flatMap((_, f) => SHOE.indices.map((_, i) => count + f * SHOE_VERTICES + SHOE.indices[f ? i - (i % 3) + 2 - (i % 3) : i]))
   const bones = ['l', 'r'].flatMap((side) => Array.from({ length: SHOE_VERTICES }, () => [bone(`foot_${side}`), bone(`ball_${side}`), 0, 0]).flat())

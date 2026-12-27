@@ -93,7 +93,7 @@ export function targets(person: Person): Measures {
   const leg = crotch / get('crotchheight')
 
   const headScale = 1 + 0.04 * p.head + child * 0.22
-  const headHeight = mix(0.218, 0.234, sex) * (adultH / mix(female.stature.mean, male.stature.mean, sex)) ** 0.3 * shrink * headScale
+  const headHeight = mix(0.218, 0.232, sex) * (adultH / mix(female.stature.mean, male.stature.mean, sex)) ** 0.3 * shrink * headScale
   const heights: Measures['heights'] = {
     acromion: Math.min(up(get('acromialheight')), h - headHeight - 0.045),
     axilla: up(get('axillaheight')),
