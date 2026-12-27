@@ -1,0 +1,203 @@
+// A head drawn from a statistical model of real people (GNM Head by Google, Apache 2.0), in the shape the skin, brows
+// and lashes of this project expect.
+import { createRng, type Rng } from '../../person/rng.ts'
+import { measure } from '../../person/measure.ts'
+import { neckRing } from '../../person/neck.ts'
+import type { Person } from '../../person/person.ts'
+import { Region } from '../cage.ts'
+import type { Head } from '../head.ts'
+import { clamp, distance, dot, mix, smoothstep, sub, type V3 } from '../math.ts'
+import { brows, lashes, wetEye, type Part } from '../parts.ts'
+import type { Table, Tables } from './file.ts'
+
+const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: [10], gums: [11], tongue: [12] } as const
+type Surface = { vertices: Uint32Array; indices: Uint32Array }
+
+export type Base = { tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[] }
+
+export function prepareBase(tables: Tables): Base {
+  const zone = tables.zone.data, corners = tables.triangles.data
+  const cut = (zones: readonly number[]): Surface => {
+    const index = new Int32Array(zone.length).fill(-1), vertices: number[] = [], indices: number[] = []
+    for (let t = 0; t < corners.length; t += 3) {
+      const face = corners.subarray(t, t + 3)
+      if (!zones.includes(Math.max(zone[face[0]], zone[face[1]], zone[face[2]]))) continue
+      for (const v of face) indices.push(index[v] < 0 ? (index[v] = vertices.push(v) - 1) : index[v])
+    }
+    return { vertices: Uint32Array.from(vertices), indices: Uint32Array.from(indices) }
+  }
+  const cuts = Object.fromEntries(Object.entries(surfaces).map(([name, zones]) => [name, cut(zones)])) as Base['surfaces']
+  return {
+    tables, surfaces: cuts, zone: Uint8Array.from(cuts.skin.vertices, (v) => zone[v]),
+    expressions: new TextDecoder().decode(tables.names.data as Uint8Array).split(' '),
+    ears: [...zone.keys()].filter((v) => zone[v] === Region.ear),
+  }
+}
+
+/** Shares of the four groups the model knows. No field of a person holds ancestry yet: it is drawn to go with the skin. */
+function ancestry(person: Person, random: Rng): number[] {
+  const dark = clamp(person.skin.melanin + 0.16 * random.normal(), 0, 1)
+  const african = smoothstep(0.25, 0.95, dark), indigenous = 0.45 * random.next() ** 2 * smoothstep(0.1, 0.4, dark), levant = 0.35 * random.next() ** 2
+  const total = 1 + indigenous + levant
+  return [levant, indigenous, 1 - african, african].map((share) => share / total)
+}
+
+/** How far this person lies from the average along each direction the model learned. */
+export function identityOf({ tables }: Base, person: Person): Float32Array {
+  const random = createRng(person.seed, 'face.identity')
+  const latent = Array.from({ length: 64 }, () => random.normal())
+  let x = Float32Array.from([...latent, 1 - person.sex, person.sex, ...ancestry(person, createRng(person.seed, 'face.ancestry'))])
+  for (let n = 0; n < 5; n++) {
+    const { data, scale } = tables[`kernel${n}`], next = Float32Array.from(tables[`bias${n}`].data), width = next.length
+    for (let i = 0; i < x.length; i++) if (x[i]) for (let j = 0; j < width; j++) next[j] += x[i] * scale![0] * data[i * width + j]
+    x = n < 4 ? next.map((v) => Math.max(0, v)) : next
+  }
+  // The net was trained to please on average and keeps close to the middle; real heads scatter further.
+  const own = createRng(person.seed, 'face.own')
+  const sexes = tables.sexes.data
+  return x.map((v, k) => (k < 170 ? clamp(v + SCATTER * clamp(own.normal(), -2, 2) + SEXES * (person.sex - 0.5) * sexes[k], -2.8, 2.8) : v))
+}
+const SCATTER = 0.45
+// It also draws men and women closer to each other than measured faces are.
+const SEXES = 0.9
+
+function add(out: Float32Array, { data, scale }: Table, row: number, weight: number) {
+  const w = weight * scale![row]
+  if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
+}
+
+// The average face of the model rests with corners of the mouth that hang; at ease they lift a little.
+const REST = { lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14 }
+
+/** The model gives everybody much the same neck; the body knows this person's girth. Below the jaw it takes that size. */
+function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, V3>) {
+  const at = gn[1] - 0.03, own = [Infinity, -Infinity, 0]
+  for (let i = 0; i < skin.length; i += 3) {
+    if (Math.abs(skin[i + 1] - at) > 0.004) continue
+    own[0] = Math.min(own[0], skin[i + 2])
+    own[1] = Math.max(own[1], skin[i + 2])
+    own[2] = Math.max(own[2], Math.abs(skin[i]))
+  }
+  const ring = neckRing(measure(person)).positions
+  const wide = Math.max(...ring.filter((_, i) => i % 3 === 0)), size = clamp(wide / own[2], 0.82, 1.12), middle = (own[0] + own[1]) / 2
+  for (let i = 0; i < skin.length; i += 3) {
+    const [x, y, z] = skin.subarray(i, i + 3), t = (z - go[2]) / (gn[2] - go[2])
+    const jaw = go[1] + (t > 0 ? t * (gn[1] - go[1]) : -0.35 * t * (gn[2] - go[2]))
+    const share = smoothstep(0, 0.05, jaw - y), k = 1 + (size - 1) * share
+    skin[i] = x * k
+    skin[i + 2] = middle + (z - middle) * (1 + (size - 1) * share * 0.8)
+  }
+}
+
+/**
+ * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
+ * back: the upper lid covers the top of the iris, the lower one touches it, and no brow presses on the eye.
+ */
+function awake(tables: Tables, all: Float32Array, eyes: Float32Array): Expression {
+  const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data
+  let from = 0
+  for (const [eye, side] of ['l', 'r'].entries()) {
+    const heights = [0, 1].map((k) => Array.from(data.subarray(from, (from += shape[eye * 2 + k])), (v) => (all[v * 3 + 1] - eyes[eye * 3 + 1]) * 1000))
+    const upper = Math.max(...heights[0]), lower = Math.min(...heights[1])
+    // Millimetres each expression moves the edge at full strength, measured on the average head.
+    pose[`upper_lid_raiser_${side}`] = (0.75 * (3.1 - upper)) / 3.45
+    pose[`lid_tightener_${side}`] = Math.max(0, -5.1 - lower) / 3.45
+    const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
+    pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((18 - above) / 7.2, 0, 0.3)
+  }
+  return pose
+}
+
+/** Lifts a shut lid off the eyeball and off the dome of the cornea, which stands further out. */
+function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, shut: number) {
+  skin.forEach((v, i) => {
+    const d: V3 = [all[v * 3] - eye[0], all[v * 3 + 1] - eye[1], all[v * 3 + 2] - eye[2]], far = Math.hypot(...d)
+    if (d[2] < 0.006 || far > 0.02 || far < 0.011 || (zone[i] !== Region.skin && zone[i] !== Region.lid)) return
+    const globe = 0.0147 + 0.0021 * smoothstep(0.008, 0.001, Math.hypot(d[0], d[1])) + (zone[i] === Region.skin ? 0.0007 : 0.0001)
+    const grow = 1 + shut * Math.max(0, globe / far - 1)
+    for (let k = 0; k < 3; k++) all[v * 3 + k] = eye[k] + d[k] * grow
+  })
+}
+
+/** The closest point of a line. */
+function nearest(p: V3, line: V3[]): V3 {
+  let best = line[0]
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], along = sub(line[i], a), on = mix(a, line[i], clamp(dot(sub(p, a), along) / dot(along, along), 0, 1))
+    if (distance(p, on) < distance(p, best)) best = on
+  }
+  return best
+}
+
+export type Expression = Record<string, number>
+
+export function buildBaseHead(base: Base, person: Person, expression: Expression = {}): { head: Head; parts: Record<string, Part>; irisPlane: number } {
+  const { tables } = base, identity = identityOf(base, person), { data, scale } = tables.template
+  const all = Float32Array.from(data, (v) => v * scale![0])
+  const eyes = Float32Array.from(tables.eyes.data.subarray(0, 6))
+  tables.kept.data.forEach((mode, row) => {
+    add(all, tables.identity, row, identity[mode])
+    for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
+  })
+  const pose: Expression = { ...REST, ...awake(tables, all, eyes) }
+  for (const side of 'lr') {
+    // A closing lid gives back what it was moved at rest.
+    const open = 1 - (expression[`eyes_closed_${side}`] ?? 0)
+    pose[`upper_lid_raiser_${side}`] *= open
+    pose[`lid_tightener_${side}`] *= open
+  }
+  for (const [name, weight] of Object.entries(expression)) pose[name] = (pose[name] ?? 0) + weight
+  for (const [name, weight] of Object.entries(pose)) add(all, tables.expression, base.expressions.indexOf(name), weight)
+
+  const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
+  const mark = (m: number): V3 => {
+    const p: V3 = [0, 0, 0]
+    for (let j = m * 3; j < m * 3 + 3; j++) for (let k = 0; k < 3; k++) p[k] += tables.markWeights.data[j] * all[tables.marks.data[j] * 3 + k]
+    return p
+  }
+  const part = ({ vertices, indices }: Surface): Part => {
+    const positions = new Float32Array(vertices.length * 3)
+    vertices.forEach((v, i) => positions.set(all.subarray(v * 3, v * 3 + 3), i * 3))
+    return { positions, indices }
+  }
+  let from = 0
+  const edges = tables.lines.shape.map((n) => tables.lines.data.subarray(from, (from += n)))
+  // Learned from open and shut eyes one by one, a shut pair of lids can miss by half a millimetre: the edges are brought together.
+  for (const [eye, side] of ['l', 'r'].entries()) {
+    const shut = smoothstep(0.5, 1, pose[`eyes_closed_${side}`] ?? 0), low = Array.from(edges[eye * 2 + 1], at)
+    if (shut) cover(all, base.surfaces.skin.vertices, base.zone, eyes.subarray(eye * 3, eye * 3 + 3), shut)
+    if (shut) for (const v of edges[eye * 2]) all.set(mix(at(v), nearest(at(v), low), shut), v * 3)
+  }
+  const lines = edges.map((edge) => Array.from(edge, at))
+
+  const skin = part(base.surfaces.skin)
+  const [n, prn, sn, gn, al, en, ex, ch, li, ls] = [27, 30, 33, 8, 35, 42, 45, 54, 57, 51].map(mark)
+  // The furthest forward the middle of the face reaches between two heights.
+  const foremost = (low: number, high: number) => {
+    let best: V3 = [0, low, -1]
+    for (let i = 0; i < skin.positions.length; i += 3) {
+      const [x, y, z] = skin.positions.subarray(i, i + 3)
+      if (Math.abs(x) < 0.004 && y > low && y < high && z > best[2]) best = [0, y, z]
+    }
+    return best
+  }
+  const middle = (a: V3, b: V3): V3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]
+  const ear = base.ears.reduce((sum, v) => [sum[0] + Math.abs(all[v * 3]) / base.ears.length, sum[1] + all[v * 3 + 1] / base.ears.length, sum[2] + all[v * 3 + 2] / base.ears.length], [0, 0, 0])
+  const landmarks: Record<string, V3> = {
+    n, prn, sn, gn, al, en, ex, ch, li, ls, sto: middle(mark(62), mark(66)), go: middle(mark(12), mark(13)),
+    pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: foremost(n[1] + 0.064, n[1] + 0.07),
+    t: [ear[0], ear[1], ear[2] + 0.012],
+  }
+  fitNeck(skin.positions, person, landmarks)
+  const eyeY = (en[1] + ex[1]) / 2, browStart = mark(22)[1], browTop = Math.max(mark(24)[1], mark(23)[1])
+  const head = {
+    ...skin, zone: base.zone, landmarks, origin: [0, ear[1], ear[2] + 0.012],
+    eyes: [[...eyes.subarray(0, 3)], [...eyes.subarray(3, 6)]], lashes: lines, wet: lines,
+    shape: { ageing: clamp((person.age - 28) / 48, 0, 1.1), mouthWidth: 2000 * ch[0], browHeight: ((browStart - eyeY) * 1000 - 2) / 0.62, browArch: ((browTop - browStart) * 1000) / 3.2 },
+  } as unknown as Head
+  const { cornea, upper, lower, gums, tongue } = base.surfaces
+  return {
+    head, irisPlane: 13.1,
+    parts: { cornea: part(cornea), upper: part(upper), lower: part(lower), gums: part(gums), tongue: part(tongue), ...wetEye(head, 0.9), brows: brows(head, person), lashes: lashes(head, person) },
+  }
+}

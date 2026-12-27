@@ -62,12 +62,15 @@ const zones: Record<Zone, Pigment> = {
   palm: { melanin: 0, blood: 0.15 },
 }
 
-export function zoneColor(person: Pigment & { tan?: number }, zone: Zone): Rgb {
+/** The person's pigment as it is in one zone. */
+export function zoneOffset(person: Pigment & { tan?: number }, zone: Zone): Pigment {
   const offset = zones[zone]
   const tan = (person.tan ?? 0) * 0.08
-  return skinColor({
+  return {
     // Palms and soles make far less pigment and hardly tan.
     melanin: zone === 'palm' ? person.melanin * 0.45 : person.melanin + offset.melanin + (zone === 'lid' || zone === 'lip' ? 0 : tan),
     blood: person.blood + offset.blood,
-  })
+  }
 }
+
+export const zoneColor = (person: Pigment & { tan?: number }, zone: Zone): Rgb => skinColor(zoneOffset(person, zone))

@@ -44,17 +44,18 @@ export const IRIS_RADIUS = 5.5
 export function eyeballs(head: Head) {
   const sclera = builder(), iris = builder(), pupil = builder(), cornea = builder()
   for (const centre of head.eyes) {
-    turned(sclera, centre, arc(12, 180, 29.2, 14))
-    // The opening is longer than the globe is wide: a wall behind it closes the corners.
-    const middle = sclera.vertex(add(centre, [0, 0, 0.002]))
-    const wall = Array.from({ length: 16 }, (_, i) => {
-      const a = (i / 16) * 2 * Math.PI
-      return sclera.vertex(add(centre, [Math.cos(a) * 0.017, Math.sin(a) * 0.007, 0.002]))
+    turned(sclera, centre, arc(12, 180, 29.2, 12), 24)
+    // The opening is longer than the globe is wide: towards the nose the white runs on, almost flat, into the corner.
+    const nose = -Math.sign(centre[0])
+    const rim = (x: number, y: number, z: number) => Array.from({ length: 16 }, (_, i) => {
+      const a = (i / 16) * 2 * Math.PI, c = Math.cos(a)
+      return sclera.vertex(add(centre, [nose * c * (c > 0 ? x : 0.009), Math.sin(a) * y, z - 0.004 * (c > 0 ? 0 : 1)]))
     })
-    wall.forEach((v, i) => sclera.triangle(middle, v, wall[(i + 1) % 16]))
+    const near = rim(0.0092, 0.0078, 0.0077), far = rim(0.0155, 0.0085, 0.0092)
+    near.forEach((v, i) => (nose > 0 ? sclera.quad(v, far[i], far[(i + 1) % 16], near[(i + 1) % 16]) : sclera.quad(near[(i + 1) % 16], far[(i + 1) % 16], far[i], v)))
     turned(iris, centre, [[IRIS_RADIUS, 10.47], [4.4, 10.15], [3, 10.05], [1.9, 10.05]])
     turned(pupil, centre, [[1.9, 10.05], [1, 10.02], [0.01, 10]])
-    turned(cornea, centre, arc(7.8, 49.5, 0.1, 8, 5.3))
+    turned(cornea, centre, arc(7.8, 49.5, 0.1, 7, 5.3), 24)
   }
   return { sclera: sclera.done(), iris: iris.done(), pupil: pupil.done(), cornea: cornea.done() }
 }
@@ -110,8 +111,8 @@ export function mouthParts(head: Head) {
         const thick = i < 2 ? 1.6 : i < 3 ? 2.6 : 3.8
         const y = lowerJaw ? -tall - 0.4 : tall - 1.6
         const centre = add(sto, scale([p[0] * side, y, p[2]], mm))
-        blob(b, centre, [scale(tangent, w * mm), [0, tall * mm, 0], scale(out, thick * mm)], 0.55, 5)
-        blob(gums, add(centre, [0, (lowerJaw ? -tall : tall) * mm, -0.6 * mm]), [scale(tangent, (w + 0.7) * mm), [0, 2.8 * mm, 0], scale(out, (thick + 0.9) * mm)], 0.8, 4)
+        blob(b, centre, [scale(tangent, w * mm), [0, tall * mm, 0], scale(out, thick * mm)], 0.55, 4)
+        blob(gums, add(centre, [0, (lowerJaw ? -tall : tall) * mm, -0.6 * mm]), [scale(tangent, (w + 0.7) * mm), [0, 2.8 * mm, 0], scale(out, (thick + 0.9) * mm)], 0.8, 3)
       }
     }
   }
@@ -218,19 +219,19 @@ export function brows(head: Head, person: Person): Part {
 }
 
 // The wet line that stands on the lower lid margin, and the pink body in the inner corner.
-export function wetEye(head: Head) {
+export function wetEye(head: Head, sunk = 2.5) {
   const tear = builder(), caruncle = builder()
   const mm = 0.001
-  head.lashes.forEach((line, index) => {
+  head.wet.forEach((line, index) => {
     const centre = head.eyes[index < 2 ? 0 : 1]
     if (index % 2 === 0) return
-    // Just behind the margin, towards the eyeball, thinning into both corners.
+    // In the angle between the wet edge and the eyeball, thinning into both corners.
     const rings = line.map((p, i) => {
       const inward = normalize(sub(centre, p))
-      const at = add(p, scale(inward, 0.35 * mm))
+      const at = add(add(p, scale(inward, 0.1 * mm)), [0, 0.16 * mm, 0])
       const along = normalize(sub(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]))
       const up = normalize(cross(along, inward))
-      const radius = (0.08 + 0.18 * Math.sin((Math.PI * i) / (line.length - 1))) * mm
+      const radius = (0.05 + 0.12 * Math.sin((Math.PI * i) / (line.length - 1))) * mm
       return Array.from({ length: 6 }, (_, k) => {
         const a = (k / 6) * 2 * Math.PI
         return tear.vertex(add(at, add(scale(up, Math.cos(a) * radius), scale(inward, Math.sin(a) * radius))))
@@ -239,10 +240,9 @@ export function wetEye(head: Head) {
     for (let i = 1; i < rings.length; i++) {
       for (let k = 0; k < 6; k++) tear.quad(rings[i - 1][k], rings[i][k], rings[i][(k + 1) % 6], rings[i - 1][(k + 1) % 6])
     }
-    const inner = line[0], next = line[1]
-    const towards = normalize(sub(next, inner))
-    const at = add(add(inner, scale(towards, 1.6 * mm)), scale(normalize(sub(centre, inner)), 2.1 * mm))
-    blob(caruncle, at, [scale(towards, 1.3 * mm), [0, 0.6 * mm, 0], [0, 0, 0.35 * mm]], 1, 8)
+    // The pink body lies in the corner, half sunk behind the lids, and a fold of the white rises beside it.
+    const inner = line[0], towards = normalize(sub(line[3], inner))
+    blob(caruncle, add(inner, add(scale(towards, 1.9 * mm), [0, 0, -sunk * mm])), [scale(towards, 2.6 * mm), [0, 1.9 * mm, 0], [0, 0, 1.4 * mm]], 1, 6)
   })
   return { tear: tear.done(), caruncle: caruncle.done() }
 }

@@ -7,39 +7,48 @@ export function eyeMaterials() {
   const centre = mix(right, left, step(0, positionLocal.x))
   const iris = uniform(new THREE.Color(0x3a2314))
   const lid = uniform(5) // height of the upper lid margin above the eyeball centre, mm
+  const plane = uniform(10.2) // how far the iris lies ahead of the eyeball centre, mm
   const local = positionLocal.sub(centre).mul(1000) // millimetres from the eyeball centre
 
   // The upper lid throws its shadow on the globe, and the globe turns away into the corners.
-  const lidShade = () => smoothstep(lid.add(0.3), lid.sub(4.5), local.y).mul(0.6).add(0.4)
+  const lidShade = () => smoothstep(lid.add(0.4), lid.sub(4.2), local.y).mul(0.78).add(0.22).mul(smoothstep(-7.5, -4, local.y).mul(0.25).add(0.75))
   const white = () => {
-    const corner = smoothstep(4, 11, local.x.abs())
-    const veins = smoothstep(0.45, 0.62, mx_noise_float(local.mul(vec3(0.5, 1.6, 0.7))).abs()).mul(corner)
-    const base = mix(vec3(0.36, 0.31, 0.29), vec3(0.2, 0.11, 0.1), corner)
-    return mix(base, vec3(0.3, 0.07, 0.055), veins.mul(0.25)).mul(lidShade())
+    const corner = smoothstep(5, 10.8, local.x.abs())
+    // A few thin branches that come in from the corners and are gone before the iris.
+    const bend = mx_noise_float(local.mul(0.9)).mul(0.9)
+    const branch = (scale: number, thin: number) => mx_noise_float(vec3(local.x.mul(0.16 * scale), local.y.add(bend).mul(0.62 * scale), scale)).abs().mul(thin).oneMinus().max(0)
+    const veins = branch(1, 22).mul(0.75).add(branch(2.3, 16).mul(0.4)).mul(smoothstep(6.5, 11, local.x.abs()))
+    const base = mix(vec3(0.42, 0.37, 0.32), vec3(0.3, 0.16, 0.125), corner)
+    return mix(base, vec3(0.46, 0.13, 0.1), veins.mul(0.42)).mul(lidShade())
   }
 
   const sclera = new THREE.MeshPhysicalNodeMaterial()
   sclera.colorNode = white()
-  sclera.roughness = 0.22
+  sclera.roughness = 0.45
+  sclera.clearcoat = 0.4
+  sclera.clearcoatRoughness = 0.22
 
   const cornea = new THREE.MeshPhysicalNodeMaterial()
   const view = positionLocal.sub(cameraPosition).normalize()
   const bent = refract(view, normalLocal.normalize(), float(1 / 1.376))
-  // Walk the refracted ray to the plane of the iris, 10.2 mm ahead of the centre.
-  const travel = float(10.2).sub(local.z).div(bent.z.min(-0.2))
+  // Walk the refracted ray to the plane of the iris.
+  const travel = plane.sub(local.z).div(bent.z.min(-0.2))
   const onEye = vec2(local.x.add(bent.x.mul(travel)), local.y.add(bent.y.mul(travel)))
   const r = onEye.length()
   const angle = atan(onEye.y, onEye.x)
-  const fibres = mx_noise_float(vec3(angle.mul(14), r.mul(0.9), 0)).mul(0.45).add(mx_noise_float(vec3(angle.mul(31), r.mul(2.4), 3)).mul(0.3))
-  const collar = smoothstep(3.4, 2.0, r)
-  const ring = smoothstep(4.2, 5.4, r)
-  const tint = iris.mul(fibres.add(1)).mul(mix(float(1), float(1.7), collar)).mul(ring.mul(-0.75).add(1))
-  const pupil = smoothstep(1.95, 1.65, r)
-  const inside = mix(tint, vec3(0.004), pupil).mul(lidShade())
-  cornea.colorNode = mix(inside, white(), smoothstep(5.2, 5.7, r))
+  // Threads run from the pupil outwards, parted here and there by darker gaps; a paler ruff lies round the pupil.
+  const round = vec2(angle.cos(), angle.sin())
+  const fibres = mx_noise_float(vec3(round.mul(9), r.mul(0.45))).mul(0.55).add(mx_noise_float(vec3(round.mul(21), r.mul(1.1).add(3))).mul(0.4))
+  const gaps = smoothstep(0.25, 0.6, mx_noise_float(vec3(round.mul(4.5), r.mul(0.9).add(9)))).mul(smoothstep(2.4, 3.2, r))
+  const ruff = smoothstep(3.3, 2.2, r.add(fibres.mul(0.5)))
+  const ring = smoothstep(4.3, 5.5, r)
+  const tint = iris.mul(fibres.add(1.05)).mul(mix(vec3(1), vec3(1.75, 1.5, 1.2), ruff)).mul(gaps.mul(-0.45).add(1)).mul(ring.mul(-0.8).add(1))
+  const pupil = smoothstep(1.9, 1.66, r)
+  const inside = mix(tint, vec3(0.0015), pupil).mul(lidShade())
+  cornea.colorNode = mix(inside, white(), smoothstep(5.1, 5.95, r))
   cornea.roughness = 0.6
   cornea.clearcoat = 1
   cornea.clearcoatRoughness = 0.03
   cornea.ior = 1.376
-  return { sclera, cornea, left, right, iris, lid }
+  return { sclera, cornea, left, right, iris, lid, plane }
 }

@@ -12,7 +12,7 @@ import { measure } from '../../person/measure.ts'
 import type { Person } from '../../person/person.ts'
 import { bodyMesh, floorMarks, type BodyMesh } from '../../render/bodyMesh.ts'
 import { bounceLight } from '../../render/skin.ts'
-import { skinMarks, type SkinPaint } from '../../skin/paint.ts'
+import { skinAttributes, type SkinPaint } from '../../skin/paint.ts'
 import { faceControls } from '../face/controls.ts'
 import type { HairData } from '../../hair/build.ts'
 import { hairObject, type HairObject } from '../../render/hair.ts'
@@ -21,7 +21,7 @@ import { createLook } from '../face/look.ts'
 import type { View } from '../shell/view.ts'
 
 interface Grown { hairFor: Person; hair: HairData; hairMs: number }
-interface Built { person: Person; joined: JoinedPerson; cloth: Uint8Array; head: Head; parts: Record<string, Part>; paint: SkinPaint; buildMs: number }
+interface Built { person: Person; joined: JoinedPerson; cloth: Uint8Array; head: Head; parts: Record<string, Part>; paint: SkinPaint; newBody: boolean; buildMs: number }
 
 export const view: View = {
   id: 'person',
@@ -43,12 +43,15 @@ export const view: View = {
     const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight)!
     const before = { position: key.position.clone(), near: stage.controls.minDistance }
     stage.controls.minDistance = 0.3
+    // Close on head or neck, take the portrait lens of the face view.
+    const fov = stage.camera.fov
+    if (focus) (stage.camera.fov = 11), stage.camera.updateProjectionMatrix()
 
     const sync = faceControls({ store, panel })
 
     let shown: { mesh: BodyMesh; rig: Rig; person: Person; face: THREE.Group; surface: THREE.SkinnedMesh; hair?: HairObject } | undefined
     let framed = 0
-    const report = { stats: stage.stats, buildMs: 0, changeMs: 0, hairMs: 0, hairTriangles: 0 }
+    const report = { stats: stage.stats, buildMs: 0, changeMs: 0, newBody: true, hairMs: 0, hairTriangles: 0 }
     Object.assign(window, { PERSONVIEW: report })
 
     const drop = () => {
@@ -88,8 +91,7 @@ export const view: View = {
       const mesh = bodyMesh(joined, data.cloth, measures)
       // The body hands over flat colours: bare skin takes the material of the face, on the same data.
       const surface = mesh.object.children.find((c): c is THREE.SkinnedMesh => c instanceof THREE.SkinnedMesh)!
-      surface.geometry.setAttribute('color', new THREE.BufferAttribute(paint.color, 3))
-      surface.geometry.setAttribute('marks', new THREE.BufferAttribute(skinMarks(paint), 4))
+      for (const [name, [values, size]] of Object.entries(skinAttributes(paint))) surface.geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
       surface.geometry.deleteAttribute('uv')
       surface.material = [look.skin.material, (surface.material as THREE.Material[])[1]]
       // Eyes, teeth, brows and lashes ride on the head bone, in the coordinates they were made in.
@@ -102,6 +104,7 @@ export const view: View = {
       shown = { mesh, rig, person, face, surface }
       previous = undefined
       report.buildMs = data.buildMs
+      report.newBody = data.newBody
       report.changeMs = performance.now() - asked
 
       if (framed !== person.height) {
@@ -150,6 +153,8 @@ export const view: View = {
       stage.scene.remove(bounce, marks.object)
       key.position.copy(before.position)
       stage.controls.minDistance = before.near
+      stage.camera.fov = fov
+      stage.camera.updateProjectionMatrix()
       sheet.hidden = false
       panel.replaceChildren()
     }

@@ -13,7 +13,7 @@ import { bounceLight } from '../../render/skin.ts'
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { buildHair } from '../../hair/build.ts'
 import { paintRoots } from '../../hair/skin.ts'
-import { paintPerson, skinMarks } from '../../skin/paint.ts'
+import { paintPerson, skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
 
 export interface Shot {
@@ -51,8 +51,7 @@ function person(query: string, options: { bald?: boolean } = {}) {
   const measures = measure(p)
   const mesh = bodyMesh(joined, body.cloth, measures)
   const surface = mesh.object.children.find((c): c is THREE.SkinnedMesh => c instanceof THREE.SkinnedMesh)!
-  surface.geometry.setAttribute('color', new THREE.BufferAttribute(paint.color, 3))
-  surface.geometry.setAttribute('marks', new THREE.BufferAttribute(skinMarks(paint), 4))
+  for (const [name, [data, size]] of Object.entries(skinAttributes(paint))) surface.geometry.setAttribute(name, new THREE.BufferAttribute(data, size))
   surface.geometry.deleteAttribute('uv')
   surface.material = [look.skin.material, (surface.material as THREE.Material[])[1]]
   const face = new THREE.Group()

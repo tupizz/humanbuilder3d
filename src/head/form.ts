@@ -50,7 +50,7 @@ function boneShapes(s: Shape): Push[] {
   const male = clamp(s.maleness, 0, 1), old = s.ageing
   return [
     // brow ridge and glabella
-    [[25, 39, 94], [24, 8, 24], [0, -0.3 * s.browRidge, 1.25 * s.browRidge]],
+    [[25, 39, 94], [24, 8, 24], [0, 0, 1.1 * s.browRidge]],
     [[0, 44, 96], [11, 10, 20], [0, 0, 0.85 * s.browRidge]],
     // eye socket: the skin falls in under the brow, the outer rim stays
     [[29, 27, 90], [15, 8, 22], [0, 0, -0.7 * s.socket]],
@@ -60,6 +60,8 @@ function boneShapes(s: Shape): Push[] {
     [[7, -11, 111], [6, 8, 10], [0.9, 0, 2.8]],
     // temple, cheekbone and its arch, the hollow below
     [[62, 37, 46], [17, 21, 27], [-s.temple - 1.5 * old, 0, -0.4 * s.temple]],
+    [[63, 34, 48], [15, 18, 25], [-1.8, 0, 0]],
+    [[67, -27, 42], [14, 13, 24], [-1.6, 0, 0]],
     [[68, -3, 42], [14, 10, 30], [1.15 * s.cheekbone, 0, 0]],
     [[46, -6, 80], [17, 14, 24], [0.45 * s.cheekbone, 0, 0.65 * s.cheekbone]],
     [[47, -37, 68], [14, 20, 22], [-0.55 * s.buccal, 0, -0.45 * s.buccal]],
@@ -82,31 +84,16 @@ function boneShapes(s: Shape): Push[] {
     // age: the eye sinks above and bags below, the cheek slides down into a jowl, the throat sags
     [[30, 27, 91], [14, 6, 18], [0, -2 * old, -2.6 * old]],
     [[52, 30, 76], [9, 9, 16], [-2 * old, -3.2 * old, 0]],
-    [[29, 6, 91], [13, 4.5, 16], [0, -1.6 * old, 4 * old]],
-    [[29, -1, 89], [15, 3.5, 16], [0, 0, -3 * old]],
-    [[62, 37, 46], [15, 18, 25], [-2.5 * old, 0, -1 * old]],
-    [[40, -86, 66], [16, 16, 24], [2.5 * old, -7 * old, 1.5 * old]],
+    [[62, 37, 46], [15, 18, 25], [-3.5 * old, 0, -1.4 * old]],
+    [[40, -86, 66], [16, 16, 24], [4 * old, -8 * old, 2 * old]],
     [[27, -81, 82], [6, 11, 14], [-2 * old, 0, -3 * old]],
-    [[45, -32, 76], [15, 13, 18], [-1.6 * old, -3 * old, -4.5 * old]],
-    [[46, -56, 68], [14, 12, 20], [1.5 * old, -5 * old, 1.5 * old]],
+    [[45, -32, 76], [15, 13, 18], [-2.4 * old, -3 * old, -5.6 * old]],
+    [[46, -56, 68], [14, 12, 20], [3 * old, -5 * old, 2 * old]],
     [[0, -108, 50], [18, 16, 24], [0, -9 * old, 4 * old]],
     [[0, -16, 112], [10, 9, 14], [0.8 * old, -2 * old, 0]],
     // men carry a fuller muzzle and a squarer lower face
     [[50, -55, 45], [16, 24, 30], [1.6 * male, 0, 0]],
   ]
-}
-
-// Skin folds: from the wing of the nose to past the corner of the mouth, and on from the corner to the chin.
-const fold: [V3, V3] = [[21, -17, 98], [35, -55, 87]]
-const marionette: [V3, V3] = [[27, -49, 93], [31, -76, 84]]
-
-// A groove along a fold with the fat heaped on its outer side.
-function crease([a, b]: [V3, V3], ax: number, y: number, z: number, depth: number) {
-  const along = clamp(((ax - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), 0, 1)
-  const dx = ax - a[0] - (b[0] - a[0]) * along, dy = y - a[1] - (b[1] - a[1]) * along
-  const across = dx * 0.86 + dy * 0.4
-  const near = Math.exp(-(((z - a[2] - (b[2] - a[2]) * along) / 25) ** 2) - (dy / 12) ** 2) * Math.sin(Math.PI * (0.12 + 0.76 * along))
-  return near * depth * (Math.exp(-(((across - 3.5) / 3.5) ** 2)) - Math.exp(-((across / 2.4) ** 2)))
 }
 
 export function formOf(s: Shape, marks: ReturnType<typeof landmarks>): (p: V3) => V3 {
@@ -165,7 +152,6 @@ export function formOf(s: Shape, marks: ReturnType<typeof landmarks>): (p: V3) =
     }
     // forehead slope tips the whole upper face back
     z -= s.foreheadSlope * 1.1 * smoothstep(48, 105, p[1]) * smoothstep(20, 70, p[2])
-    z += crease(fold, ax, p[1], p[2], s.nasolabial) + crease(marionette, ax, p[1], p[2], 4 * s.ageing)
 
     // soft tissue over the bone
     let sum = 0.25, change = 0
@@ -196,7 +182,7 @@ export function formOf(s: Shape, marks: ReturnType<typeof landmarks>): (p: V3) =
     const ahead = smoothstep(-10, 30, p[2])
     // The nose and forehead differ from the template in a narrow strip; the whole muzzle moves as one,
     // or its sides stand out round the lips like a moustache.
-    const strip = Math.exp(-((ax / (19 + 14 * smoothstep(20, 50, p[1]))) ** 2)), muzzle = Math.exp(-((ax / 46) ** 4))
+    const strip = Math.exp(-((ax / (19 + 14 * smoothstep(20, 50, p[1]))) ** 2)), muzzle = 1 - smoothstep(14, 66, ax)
     const mouth = smoothstep(-21, -33, p[1]) * smoothstep(-102, -76, p[1])
     const onProfile = strip * (1 - mouth) + muzzle * mouth
     const back = (z + 14) * (-(op[2] + 14) / 89) - 14

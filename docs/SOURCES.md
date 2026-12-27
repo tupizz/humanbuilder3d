@@ -24,6 +24,9 @@ One row per source. Each session adds its own rows.
 | Share of women with pattern loss by age (12 % in their 20s to 57 % past 80) | Gan and Sinclair 2005, doi 10.1111/j.1087-0024.2005.10102.x, Table IV read in full | (c) SID; published values | `src/hair/spec.ts` |
 | Share of people with grey hair at 45-65 (74 %) and how much of it (27 %) | Panhard, Lozano and Loussouarn 2012, doi 10.1111/j.1365-2133.2012.11095.x, abstract | (c) BAD; published values | `src/hair/spec.ts` |
 | Eyelash length, upper and lower, women and men | Kikuchi et al. 2015, 50 Japanese adults, https://www.oatext.com/A-study-of-normal-eyelashes-in-Japanese-individuals.php, read in full | CC BY | `src/hair/facial.ts` |
+| Ear length of 17-24 and 45-59 year olds, as a test | ANSUR II public release, `earlength` by age | https://www.openlab.psu.edu/ansur2/ (public release) | `src/head/outside.test.ts` |
+| Angle between nose and upper lip, as a test | Celebi et al. 2013, Turkish adults | https://pmc.ncbi.nlm.nih.gov/articles/PMC3606791/ (CC BY 3.0) | `src/head/outside.test.ts` |
+| Height of the red of both lips by sex, as a test: Italian and Sudanese young adults as the two ends | Children 2021, 8, 574, tables 4 and 5 | https://pmc.ncbi.nlm.nih.gov/articles/PMC8304677/ (CC BY 4.0) | `src/head/outside.test.ts` |
 
 ## Assumptions of our own, not measurements
 

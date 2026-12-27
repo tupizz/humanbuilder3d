@@ -1,9 +1,12 @@
 // The control cage of one head: fixed topology, positions from the person's landmarks.
-import { add, clamp, lerp, mix, normalize, scale, smoothstep, sub, type V3 } from './math.ts'
+import { add, clamp, distance, lerp, mix, normalize, scale, smoothstep, sub, type V3 } from './math.ts'
 import { formOf } from './form.ts'
 import { landmarks } from './landmarks.ts'
 import type { Shape } from './shape.ts'
-import { COLUMNS, FRONT, SIDE, backPoint, crown, front, sidePoint } from './sculpt.ts'
+import { COLUMNS, FRONT, SIDE, backPoint, bridgeEdge, crown, front, sidePoint } from './sculpt.ts'
+import { CORNER, POINTS, mouthCurves } from './mouth.ts'
+import { SPOKES, attached, earRings } from './ear.ts'
+import { WIDEST, noseCurves } from './nose.ts'
 
 export const Region = { skin: 0, scalp: 1, lip: 2, lid: 3, ear: 4, nostril: 5, mouth: 6 } as const
 
@@ -37,26 +40,29 @@ export function insideEye(eye: Eye, p: V3, clearance: number): V3 {
 export type Cage = {
   points: V3[]
   region: number[]
+  plain: boolean[] // low on the vault, where the surface is nearly flat and can stay a level coarser
   jaw: number[] // share of the jaw bone, 0..1
   faces: number[][]
   named: Record<string, number>
   targets: Record<string, V3>
   eye: Eye
-  lashes: number[][]
+  lashes: number[][] // along each lid where the lashes stand, upper and lower, inner corner to outer
+  wet: number[][] // the same along the edge that touches the globe
 }
 
-export function buildCage(shape: Shape, ring: V3[]): Cage {
+export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   const marks = landmarks(shape)
   const form = formOf(shape, marks)
 
-  const points: V3[] = [], region: number[] = [], jaw: number[] = [], faces: number[][] = []
+  const points: V3[] = [], region: number[] = [], jaw: number[] = [], faces: number[][] = [], plain: boolean[] = []
   // The jaw carries what is below the mouth line and in front of the hinge.
   const jawAt = (p: V3) => smoothstep(marks.sto[1] + 4, marks.sto[1] - 22, p[1]) * smoothstep(5, 55, p[2]) *
     smoothstep(marks.gn[1] - 22, marks.gn[1] - 2, p[1])
   const named: Record<string, number> = {}
-  const vertex = (p: V3, r: number = Region.skin) => {
+  const vertex = (p: V3, r: number = Region.skin, flat = false) => {
     points.push(p)
     region.push(r)
+    plain.push(flat)
     jaw.push(jawAt(p))
     return points.length - 1
   }
@@ -71,19 +77,31 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
     if (v === undefined) {
       const p = templateAt(u, j)
       const hair = j === 0 || (u > FRONT + 1 && j <= 2) || (u >= FRONT + SIDE - 1 && j <= 11)
-      v = vertex(onMidline(form(p)), hair ? Region.scalp : Region.skin)
+      v = vertex(onMidline(form(p)), hair ? Region.scalp : Region.skin, hair && p[1] < 82)
       grid.set(key, v)
     }
     return v
   }
   const inHole = (u: number, j: number) =>
-    (u >= 1 && u < 5 && j >= 3 && j < 5) || (u < 3 && j >= 9 && j < 11) || (u === 1 && j === 7) ||
+    (u >= 1 && u < 5 && j >= 3 && j < 5) || (u < 3 && j >= 5 && j < 11) || (u === 0 && j >= 3 && j < 5) ||
     (u >= 8 && u < 10 && j >= 3 && j < 8)
   const ROWS = front.length
   for (let j = 0; j < ROWS - 1; j++) {
     for (let u = 0; u < COLUMNS - 1; u++) {
       if (!inHole(u, j)) faces.push([at(u, j), at(u, j + 1), at(u + 1, j + 1), at(u + 1, j)])
     }
+  }
+
+  // Bone and fat are drawn finer than the rows of the cheek can carry: even them out before the features are cut in.
+  for (let pass = 0; pass < 3; pass++) {
+    const moved: [number, V3][] = []
+    for (let j = 5; j <= 12; j++) for (let u = 2; u <= FRONT + 1; u++) {
+      const ring = [[u - 1, j], [u + 1, j], [u, j - 1], [u, j + 1]].map(([a, b]) => grid.get(b * COLUMNS + a))
+      const v = grid.get(j * COLUMNS + u)
+      if (v === undefined || ring.some((n) => n === undefined)) continue
+      moved.push([v, mix(points[v], ring.reduce((c, n) => add(c, scale(points[n!], 0.25)), [0, 0, 0] as V3), 0.35)])
+    }
+    for (const [v, p] of moved) points[v] = p
   }
 
   // Top of the skull: a grid between the hairline loop and the sagittal curve.
@@ -100,16 +118,16 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
       else {
         const s = a / FRONT
         let p: V3
-        // A round dome from the sagittal curve down to the side: an elliptic arc, a little fuller than round.
+        // A round dome from the sagittal curve down to the side: an elliptic arc.
         const side = rim(FRONT + b)
         const high = mid(b)
         const angle = (s * Math.PI) / 2
         p = a === 0 ? high : [
-          side[0] * Math.sin(angle) ** 0.85,
-          side[1] + (high[1] - side[1]) * Math.cos(angle) ** 0.9,
+          side[0] * Math.sin(angle) ** 0.95,
+          side[1] + (high[1] - side[1]) * Math.cos(angle) ** 0.98,
           lerp(high[2], side[2], s * s),
         ]
-        cap[a][b] = vertex(onMidline(form(p)), Region.scalp)
+        cap[a][b] = vertex(onMidline(form(p)), Region.scalp, p[1] < 82)
       }
     }
   }
@@ -118,29 +136,30 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   }
 
   // Neck: the lowest rows run from the jaw line, or the base of the skull, into whatever ring the body hands over.
-  const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
-  const ringAt = (angle: number): V3 => {
-    const half = ring.slice(0, ring.length / 2 + 1)
-    const angles = half.map((p, i) => (i === 0 ? 0 : i === half.length - 1 ? Math.PI : Math.atan2(p[0] - centre[0], p[2] - centre[2])))
-    let i = 1
-    while (i < half.length - 1 && angles[i] < angle) i++
-    return mix(half[i - 1], half[i], clamp((angle - angles[i - 1]) / (angles[i] - angles[i - 1] || 1), 0, 1))
+  // Every column has its own place on the ring, the same on everybody.
+  const ringAt = (u: number): [point: V3, up: V3] => {
+    const s = (u / (COLUMNS - 1)) * (ring.length / 2), i = Math.min(ring.length / 2 - 1, Math.floor(s))
+    return [mix(ring[i], ring[i + 1], s - i), normalize(mix(ups[i], ups[i + 1], s - i))]
   }
   // Row where each column lets go of the sculpt, changing gradually so no crease shows where it does.
-  const anchors = [15, 15, 15, 15, 14.8, 14.4, 13.9, 13.3, 12.7, 12.1, 11.5, 11.1, 11, 11, 11, 11, 11, 11]
+  const anchors = [15, 15, 15, 15, 14.8, 14.4, 13.9, 13.3, 12.6, 11.8, 10.9, 10.1, 9.6, 9.4, 9.3, 9.3, 9.3, 9.3]
+  const ringY = (u: number) => lerp(ring[0][1], ring[ring.length / 2][1], smoothstep(0, COLUMNS - 1, u))
   for (let u = 0; u < COLUMNS; u++) {
-    const anchor = anchors[u]
-    const above = mix(points[at(u, Math.floor(anchor))], points[at(u, Math.ceil(anchor))], anchor % 1)
-    const angle = u === 0 ? 0 : u === COLUMNS - 1 ? Math.PI : Math.atan2(above[0], above[2] - centre[2])
-    // The last row lands just above the ring, so the edge has nothing to fold over.
-    const end = add(ringAt(angle), [0, 6, 0])
-    for (let row = Math.floor(anchor) + 1; row < ROWS; row++) {
-      const t = (row - anchor) / (ROWS - 1 - anchor)
-      const p = mix(above, end, t)
-      // The nape and the sides of the neck curve inwards on the way down.
-      const pinch = 1 - smoothstep(4, 8, u) * 0.07 * Math.sin(Math.PI * t)
+    // A short neck starts higher up the skull, so that the nape always has room to turn in.
+    let anchor = anchors[u]
+    const height = (a: number) => lerp(points[at(u, Math.floor(a))][1], points[at(u, Math.floor(a) + 1)][1], a % 1)
+    while (anchor > 7 && height(anchor) - ringY(u) < 72 * smoothstep(6, 14, u)) anchor -= 0.1
+    const from = Math.floor(anchor)
+    const above = mix(points[at(u, from)], points[at(u, from + 1)], anchor % 1)
+    // The last row lands just above the ring, so the edge has nothing to fold over, and arrives the way the neck runs.
+    const [point, up] = ringAt(u)
+    const end = add(point, scale(up, 6)), long = distance(above, end)
+    const leave = scale(normalize(sub(above, points[at(u, from - 1)])), long * lerp(0.55, 0.2, smoothstep(3, 6, u))), arrive = scale(up, -long * lerp(1.1, 0.7, smoothstep(8, 13, u)))
+    for (let row = from + 1; row < ROWS; row++) {
+      const t = (row - anchor) / (ROWS - 1 - anchor), s = 1 - t
+      const p = add(add(scale(above, (1 + 2 * t) * s * s), scale(leave, t * s * s)), add(scale(end, t * t * (3 - 2 * t)), scale(arrive, t * t * (t - 1))))
       const v = at(u, row)
-      points[v] = [u === 0 || u === COLUMNS - 1 ? 0 : p[0] * pinch, p[1], centre[2] + (p[2] - centre[2]) * pinch]
+      points[v] = [u === 0 || u === COLUMNS - 1 ? 0 : p[0], p[1], p[2]]
       jaw[v] = 0
     }
   }
@@ -155,7 +174,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const bare = new Set<number>()
   for (const [key, v] of grid) {
     const u = key % COLUMNS, j = Math.floor(key / COLUMNS)
-    if (j <= 1 || (j === 2 && u > FRONT) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3) || (j >= 14 && j < ROWS - 1 && u >= 3) || (j >= 12 && j < ROWS - 1 && u >= 5) || (j >= 15 && j < ROWS - 1)) bare.add(v)
+    if (j <= 1 || (j === 2 && u > 3) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3) || (j >= 14 && j < ROWS - 1 && u >= 3) || (j >= 12 && j < ROWS - 1 && u >= 5) || (j >= 15 && j < ROWS - 1)) bare.add(v)
   }
   for (const line of cap) for (const v of line) bare.add(v)
   const onSeam = (v: number) => points[v][0] === 0
@@ -168,6 +187,13 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
       const p = mix(points[v], mean, step)
       return [v, onSeam(v) ? [0, p[1], p[2]] : p]
     })
+    for (const [v, p] of moved) points[v] = p
+  }
+
+  // Where the forehead turns into the temple nothing but the turn itself shows.
+  const turn = [3, 4, 5, 6, 7].flatMap((u) => [cap[Math.min(u, FRONT)][u > FRONT ? u - FRONT : 1], at(u, 0), at(u, 1), at(u, 2)])
+  for (let pass = 0; pass < 4; pass++) {
+    const moved = turn.map((v): [number, V3] => [v, mix(points[v], [...neighbours[v]].reduce((c, n) => add(c, scale(points[n], 1 / neighbours[v].size)), [0, 0, 0] as V3), 0.4)])
     for (const [v, p] of moved) points[v] = p
   }
 
@@ -186,210 +212,210 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const boundary = [
     at(1, 3), at(1, 4), at(1, 5), at(2, 5), at(3, 5), at(4, 5), at(5, 5), at(5, 4), at(5, 3), at(4, 3), at(3, 3), at(2, 3),
   ]
-  // [position along the fissure from the inner corner, upper lid?]
+  // Along the fissure from the inner corner (0) to the outer (1), in the order of the boundary, twice as fine.
+  const lowT = [0.035, 0.1, 0.19, 0.29, 0.4, 0.52, 0.64, 0.75, 0.84, 0.91, 0.97], highT = [0.96, 0.9, 0.82, 0.72, 0.6, 0.49, 0.38, 0.27, 0.18]
   const along: [number, boolean][] = [
-    [0.1, true], [0, true], [0.1, false], [0.29, false], [0.52, false], [0.75, false], [0.91, false], [1, false],
-    [0.9, true], [0.72, true], [0.49, true], [0.27, true],
+    [0.1, true], [0.035, true], [0, true], ...lowT.map((v): [number, boolean] => [v, false]), [1, false], ...highT.map((v): [number, boolean] => [v, true]),
   ]
   const margin = along.map(([t, upper]): V3 => {
-    const x = lerp(en[0], ex[0], t)
-    const arc = upper ? Math.pow(Math.sin(Math.PI * Math.pow(t, 0.82)), 0.75) : -Math.pow(Math.sin(Math.PI * Math.pow(t, 1.2)), 0.85)
-    const y = lerp(en[1], ex[1], t) + arc * shape.eyeHeight * (upper ? 0.5 : 0.37)
-    return [x, y, lerp(en[2], ex[2], t)]
+    const arc = upper ? Math.pow(Math.sin(Math.PI * Math.pow(t, 0.84)), 0.92 - 0.14 * smoothstep(0.1, 0.5, t)) : -Math.pow(Math.sin(Math.PI * Math.pow(t, 1.12)), 0.78)
+    const y = lerp(en[1], ex[1], t) + arc * shape.eyeHeight * (upper ? 0.5 : 0.41)
+    return [lerp(en[0], ex[0], t), y, lerp(en[2], ex[2], t)]
   })
   const corner = along.map(([t]) => t === 0 || t === 1)
-  const onEye = (x: number, y: number, clearance: number, floor: number) =>
-    Math.max(eyeSurface(eye, x, y, clearance) ?? floor, floor)
-  const ringOf = (r: number, build: (i: number, upper: boolean, t: number) => V3, kind: number = Region.skin) =>
-    boundary.map((_, i) => vertex(build(i, along[i][1], along[i][0]), r === 0 ? Region.lid : kind))
+  // Where the globe turns away the lid leaves it in one soft arc.
+  const onEye = (x: number, y: number, clearance: number, floor: number) => {
+    const globe = eyeSurface(eye, x, y, clearance) ?? floor - 4
+    return Math.max(globe, (globe + floor + Math.hypot(globe - floor, 1.2)) / 2)
+  }
   // A hooded lid lets the skin above the crease hang over it; an inner fold covers the corner by the nose.
-  const hood = clamp(shape.lidHood, 0, 2), inner = clamp(shape.innerFold, 0, 1)
-  const hang = (upper: boolean, t: number) => (upper ? hood * Math.sin(Math.PI * clamp(t * 0.85 + 0.15, 0, 1)) : 0)
+  const hood = clamp(shape.lidHood, 0, 2.6), inner = clamp(shape.innerFold, 0, 1)
+  const hang = (upper: boolean, t: number) => (upper ? hood * Math.sin(Math.PI * clamp(t * 0.72 + 0.12, 0, 1)) : 0)
   const veil = (t: number, upper: boolean) => (upper || t === 0 ? inner * Math.max(0, 1 - t / 0.3) : 0)
   const away = (i: number): V3 => normalize([margin[i][0] - eye.centre[0], (margin[i][1] - eye.centre[1]) * 1.8, 0])
-  const crease = (upper: boolean, t: number) =>
-    upper ? shape.creaseHeight * (0.55 + 0.45 * Math.sin(Math.PI * t)) : 3.6
+  // Above the upper margin the crease; under the lower one a shallow line where the lid ends.
+  const lidCrease = (upper: boolean, t: number) => (upper ? shape.creaseHeight * (0.6 + 0.4 * Math.sin(Math.PI * t)) : 4.4)
+  const open = along.map(([t]) => Math.pow(Math.sin(Math.PI * t), 0.5))
+  /** A place on the lid: `out` across the skin from its edge, `clearance` in front of the globe. */
   const fissure = (i: number, clearance: number, out: number): V3 => {
-    const d = away(i), x = margin[i][0] + d[0] * out, y = margin[i][1] + d[1] * out
-    return [x, y, onEye(x, y, clearance, margin[i][2] - (corner[i] ? 0 : 1))]
+    const t = along[i][0], upright = smoothstep(0, 0.24, Math.min(t, 1 - t))
+    const n = normalize([(t < 0.5 ? -1 : 1) * (1 - upright), (along[i][1] ? 1 : -1) * upright, 0])
+    const x = margin[i][0] + n[0] * out, y = margin[i][1] + n[1] * out
+    return [x, y, onEye(x, y, clearance, margin[i][2] - 0.6 + clearance * 0.35)]
   }
-  const e2 = ringOf(2, (i, upper, t) => {
-    const b = points[boundary[i]], s = upper ? 1 : -1
-    const up = crease(upper, t) + 3.4 - hang(upper, t) * 0.9
-    const x = margin[i][0] + (corner[i] ? away(i)[0] * 4 : 0), y = margin[i][1] + (corner[i] ? 0 : s * up)
-    const z = Math.max(onEye(x, y, upper ? 3.6 : 2.6, margin[i][2]), lerp(margin[i][2], b[2], 0.4))
-    return [lerp(x, b[0], 0.12), y, Math.min(z, b[2] + 4)]
+  const lidRing = (build: (i: number, upper: boolean, t: number) => V3, kind: number = Region.skin) =>
+    along.map(([t, upper], i) => vertex(build(i, upper, t), kind, true))
+  const rimOf = (i: number) => (i % 2 ? mix(points[boundary[(i - 1) / 2]], points[boundary[((i + 1) / 2) % 12]], 0.5) : points[boundary[i / 2]])
+  // Beyond the outer corner the lids run out into flat skin with a fine groove, not a cord.
+  const runOut = (i: number, p: V3): V3 => {
+    const t = along[i][0], b = rimOf(i), share = clamp(distance(p, margin[i]) / distance(b, margin[i]), 0, 1)
+    const flat = lerp(margin[i][2] + 0.7, b[2], share) - 0.5 * Math.sin(Math.PI * share)
+    return [p[0], p[1], lerp(p[2], Math.min(p[2], flat), smoothstep(0.86, 0.98, t))]
+  }
+  // Over the crease the skin rolls forward; in old eyes it hangs, over sunken ones it falls in.
+  const full = clamp(2.3 - 0.35 * shape.socket - 0.5 * shape.ageing, 0.2, 2.6)
+  const foldAt = (i: number, upper: boolean, t: number): V3 => {
+    const b = rimOf(i), p = fissure(i, upper ? 2.9 : 2.5, corner[i] ? (t ? 4.4 : 3.2) : lidCrease(upper, t) + (upper ? 1.9 : 2.2))
+    const z = clamp(p[2], lerp(margin[i][2], b[2], 0.45), b[2] + 4)
+    const low = upper ? Math.max(p[1] - hang(upper, t) * 1.9, margin[i][1] + 1.6) : p[1]
+    return runOut(i, [lerp(p[0], b[0], 0.1), low, z + hang(upper, t) * 0.9 + (upper ? full * open[i] : 0)])
+  }
+  const fold = along.map(([t, upper], i) => foldAt(i, upper, t))
+  const lidLoops = [
+    lidRing((i, upper) => add(mix(rimOf(i), fold[i], 0.52), [0, 0, upper ? 0.6 * full * open[i] : 0])),
+    lidRing((i) => fold[i]),
+    lidRing((i, upper, t) => {
+      const p = fissure(i, upper ? 1.3 - shape.creaseHeight * 0.1 : 2.0, corner[i] ? 2.7 : lidCrease(upper, t))
+      return runOut(i, [p[0], p[1] - hang(upper, t) * 0.5, p[2]])
+    }),
+    lidRing((i, upper, t) => add(runOut(i, fissure(i, upper ? 2.3 : 2.35, corner[i] ? 1.7 : lidCrease(upper, t) * 0.55)), [veil(t, upper) * 1.6, -veil(t, upper) * 0.6, veil(t, upper) * 1.1])),
+    lidRing((i, upper, t) => add(fissure(i, 2.1, 0.9), [veil(t, upper) * 1.3, 0, veil(t, upper) * 0.8]), Region.lid),
+    lidRing((i) => fissure(i, 1.75, 0.25), Region.lid), // where the lashes stand
+    lidRing((i) => fissure(i, 0.35, 0), Region.lid), // the wet edge rests on the globe
+    lidRing((i) => {
+      const d = away(i), p = fissure(i, 0.2, 0)
+      return [p[0] + d[0] * 2.4, p[1] + d[1] * 2.4, p[2] - 2.4]
+    }, Region.lid),
+  ]
+  boundary.forEach((v, i) => {
+    const k = (i + 1) % boundary.length
+    faces.push([v, boundary[k], lidLoops[0][(2 * i + 2) % along.length], lidLoops[0][2 * i + 1], lidLoops[0][2 * i]])
   })
-  const e1 = boundary.map((b, i) => vertex(mix(points[b], points[e2[i]], 0.5)))
-  const e3 = ringOf(3, (i, upper, t) => {
-    const s = upper ? 1 : -1
-    const x = margin[i][0] + (corner[i] ? away(i)[0] * 2.6 : 0)
-    const y = margin[i][1] + (corner[i] ? 0 : s * (crease(upper, t) - hang(upper, t) * 1.3))
-    const fold = shape.creaseHeight * 0.3
-    return [x, y, onEye(x, y, upper ? 2.9 - fold * 0.9 : 1.9, margin[i][2] - 1.5) + hang(upper, t) * 0.8]
+  for (let i = 1; i < lidLoops.length; i++) bridge(lidLoops[i - 1], lidLoops[i], true)
+  const lashLine = lidLoops[5], wetEdge = lidLoops[6]
+
+  // Between two loops with the same ends: the inner one has a point more on every edge of the outer one.
+  const refine = (outer: number[], inner: number[]) => {
+    for (let i = 0; i + 1 < outer.length; i++) faces.push([outer[i], outer[i + 1], inner[2 * i + 2], inner[2 * i + 1], inner[2 * i]])
+  }
+
+  // ---- bridge of the nose: one more column between the midline and the inner corner of the eye
+  const edgeHigh = vertex(form(bridgeEdge[0])), edgeLow = vertex(form(bridgeEdge[1]))
+  faces.push([at(0, 3), at(0, 4), edgeHigh], [at(0, 3), edgeHigh, at(1, 4), at(1, 3)])
+  faces.push([at(0, 4), at(0, 5), edgeLow, edgeHigh], [edgeHigh, edgeLow, at(1, 5), at(1, 4)])
+
+  // ---- skin round the mouth
+  const mouth = mouthCurves(shape, marks)
+  const lipEdge = [at(0, 11), at(1, 11), at(2, 11), at(3, 11), at(3, 10), at(3, 9), at(2, 9), at(1, 9), at(0, 9)]
+  const near = mouth.loop('near')
+  // The skin round the mouth starts from the lips, so that they never sit on it like a patch.
+  // Outside it, half of the change is handed on to the cheek and the chin.
+  const slope = [0.05, 0.08, 0.14, 0.36, 0.42, 0.38]
+  const beyond = [[at(0, 12)], [at(1, 12)], [at(2, 12)], [at(3, 12), at(4, 11)], [at(4, 10)], [at(4, 9), at(3, 8)]]
+  lipEdge.forEach((v, i) => {
+    const p = points[v], q = near[2 * i]
+    // Between nose and lip the skin is one gentle plane.
+    // On it the two ridges of the philtrum run from the foot of the columella to the peaks of the lip.
+    if (i > 6) points[v] = [i === 7 ? shape.philtrumWidth * 0.42 : 0, lerp(marks.sn[1], q[1], 0.52), lerp(marks.sn[2] - 0.6, near[14][2], 0.5) + (i === 8 ? -0.9 : 1.2)]
+    else if (i === 6) points[v] = [p[0], lerp(marks.sn[1] - 3, q[1], 0.5), lerp(marks.sn[2] - 6, q[2], 0.55)]
+    else {
+      const change = (q[2] - slope[i] * Math.hypot(p[0] - q[0], p[1] - q[1]) - p[2]) * 0.85
+      points[v] = [p[0], i < 3 ? Math.min(p[1], q[1] - 3.2) : p[1], p[2] + change]
+      for (const w of beyond[i]) points[w] = add(points[w], [0, 0, change * 0.5])
+    }
   })
-  const e4 = ringOf(4, (i, upper, t) => {
-    const p = fissure(i, 2.1, upper ? 2.2 : 1.8), v = veil(t, upper)
-    return [p[0] + v * 1.6, p[1] - v * 0.6, p[2] + v * 1.1 + hang(upper, t) * 0.9]
-  })
-  const e5 = ringOf(5, (i, upper, t) => add(fissure(i, 1.7, 0.55), [veil(t, upper) * 1.3, 0, veil(t, upper) * 0.8]), Region.lid)
-  const e6 = ringOf(6, (i) => fissure(i, 0.3, 0), Region.lid)
-  const e7 = ringOf(7, (i) => {
-    const d = away(i), p = fissure(i, 0.2, 0)
-    return [p[0] + d[0] * 2.4, p[1] + d[1] * 2.4, p[2] - 2.4]
-  }, Region.lid)
-  const eyeLoops = [boundary, e1, e2, e3, e4, e5, e6, e7]
-  for (let i = 1; i < eyeLoops.length; i++) bridge(eyeLoops[i - 1], eyeLoops[i], true)
+
+  // ---- lower nose: loops from the lip over the wing to the bridge, then rings into the nostril
+  const nose = noseCurves(shape, marks, points[at(0, 5)])
+  const noseEdge = [
+    at(0, 5), edgeLow, at(1, 5), at(2, 5), at(3, 5), at(3, 6), at(3, 7), at(3, 8), at(3, 9), at(2, 9), at(1, 9), at(0, 9),
+  ].reverse()
+  const crease = nose.loop('crease').reverse()
+  // The cheek stands a little proud of the crease it meets.
+  const proud = [0, 0, 0, 0.5, 1.6, 1.9, 1.7, 1, 0.4, 0, 0, 0]
+  const inside = nose.loop('inside').reverse()
+  // Under the nostrils there is no crease: the sill runs straight on into the lip.
+  for (let k = 0; k < 4; k++) {
+    crease[k] = mix(crease[k], mix(inside[k], points[noseEdge[k]], 0.36), k < 3 ? 1 : 0.5)
+  }
+  const noseLoops = [noseEdge, crease.map((p, k) => vertex(onMidline(add(mix(p, points[noseEdge[k]], k < 3 ? 0.5 : 0.4), [0, 0, proud[k]]))))]
+  for (const p of [crease, inside, nose.loop('wing').reverse(), nose.loop('rim').reverse()]) noseLoops.push(p.map((q) => vertex(q)))
+  for (let i = 1; i < noseLoops.length; i++) bridge(noseLoops[i - 1], noseLoops[i], false)
+  let ringOfNose = noseLoops[noseLoops.length - 1]
+  for (const [size, up, back] of [[1, 0, 0], [0.97, 1.5, 0], [0.92, 5, 1.5], [0.5, 9, 4]]) {
+    const next = nose.tube(size, up, back).reverse().map((p) => vertex(p, Region.nostril))
+    bridge(ringOfNose, next, true)
+    ringOfNose = next
+  }
+  faces.push([...ringOfNose])
+  const [, , , baseLoop, wingLoop] = noseLoops
 
   // ---- mouth: open loops from the lower midline round the corner to the upper midline
-  const { sto } = marks
-  const hw = shape.mouthWidth / 2, phil = shape.philtrumWidth / 2 / hw
-  const lipLoop = [at(0, 11), at(1, 11), at(2, 11), at(3, 11), at(3, 10), at(3, 9), at(2, 9), at(1, 9), at(0, 9)]
-  const fx = [0, 0.36, 0.68, 0.9, 1, 0.88, 0.6, phil, 0]
-  const bow = [1, 0.96, 0.74, 0.34, 0, 0.36, 0.82, 1.16, 1]
-  const upperSide = (k: number) => k > 4
-  const contact = (k: number): V3 => {
-    const f = fx[k]
-    const dip = upperSide(k) ? (k === 8 ? -0.7 * shape.cupidBow : 0) : 0
-    return [hw * f, sto[1] + (shape.cornerLift - 0.5) * f * f + dip, sto[2] - 13 * Math.pow(f, 2.2) - (k === 4 ? 1 : 0)]
-  }
-  const border = (k: number): V3 => {
-    const c = contact(k)
-    const up = upperSide(k)
-    const peak = k === 7 ? 1 + 0.16 * shape.cupidBow : k === 8 ? 1.16 - 0.16 * shape.cupidBow : bow[k]
-    const height = (up ? shape.upperVermilion : shape.lowerVermilion) * peak
-    return [c[0], sto[1] + (shape.cornerLift - 0.5) * fx[k] ** 2 + (up ? height : -height), c[2] + (up ? 0.6 : -0.7) * bow[k]]
-  }
-  const fullness = (k: number, base: number) => (base + shape.lipProtrusion * 0.18) * Math.sqrt(bow[k] / 1.16)
-  const loop = (build: (k: number) => V3, kind: number = Region.skin) =>
-    lipLoop.map((_, k) => {
-      const p = build(k)
-      return vertex(k === 0 || k === 8 ? [0, p[1], p[2]] : p, kind)
-    })
-  const side = (k: number) => (k === 4 ? 0 : upperSide(k) ? 1 : -1)
-  // Philtrum: two ridges beside a shallow groove, strongest near the lip.
-  const groove = (k: number) => (k === 8 ? -0.9 : k === 7 ? 0.8 : 0)
-  const m2 = loop((k) => {
-    const b = border(k)
-    return [b[0], b[1] + side(k) * 1.4, b[2] - 0.5 + groove(k) - (k === 4 ? 0.8 : 0)]
+  const lay = (loop: V3[], kind: number = Region.skin) => loop.map((p) => vertex(p, kind, true))
+  const far = near.map((p, k): V3 => {
+    const e = k % 2 ? mix(points[lipEdge[(k - 1) / 2]], points[lipEdge[(k + 1) / 2]], k === POINTS - 2 ? 0.15 : 0.5) : points[lipEdge[k / 2]]
+    return onMidline(mix(p, e, 0.45))
   })
-  const m1 = loop((k) => {
-    const p = mix(points[lipLoop[k]], points[m2[k]], 0.5)
-    return [p[0], p[1], p[2] + groove(k) - (k < 3 ? 0.3 : 0)]
-  })
-  const m3 = loop((k) => add(border(k), [0, 0, 0.1 + groove(k) * 0.4]), Region.lip)
-  const m4 = loop((k) => {
-    const b = border(k), c = contact(k), up = upperSide(k)
-    return [lerp(c[0], b[0], 0.5), lerp(c[1], b[1], up ? 0.5 : 0.56), Math.max(b[2], c[2]) + fullness(k, up ? 0.5 : 0.95)]
-  }, Region.lip)
-  const m5 = loop((k) => add(contact(k), [0, k === 0 || k === 8 ? 0 : -side(k) * 0.35, k === 4 ? -1.2 : upperSide(k) ? 0.6 : 0.1]), Region.lip)
-  const inside = (spread: number, open: number, back: number) => (k: number): V3 => {
-    const c = contact(k)
-    return [c[0] * spread, c[1] + side(k) * open, c[2] - back]
-  }
-  const m6 = loop(inside(0.97, 0.15, 4.5), Region.mouth)
-  const m7 = loop(inside(1.0, 7, 12), Region.mouth)
-  const m8 = loop(inside(0.8, 8, 30), Region.mouth)
-  const lipLoops = [lipLoop, m1, m2, m3, m4, m5, m6, m7, m8]
-  for (const ringOfLip of lipLoops.slice(3)) ringOfLip.forEach((v, k) => (jaw[v] = k < 4 ? 1 : k === 4 ? 0.5 : 0))
+  const [border, wetLine, seam] = [lay(mouth.loop('border'), Region.lip), lay(mouth.loop('wet'), Region.lip), lay(mouth.loop('seam'), Region.lip)]
+  const lipLoops = [
+    lay(far), lay(near), lay(mouth.loop('roll')), border, lay(mouth.loop('upperThird'), Region.lip), lay(mouth.loop('crest'), Region.lip),
+    wetLine, seam, lay(mouth.behind(0.97, 0.4, 4.5), Region.mouth), lay(mouth.behind(1, 7, 12), Region.mouth), lay(mouth.behind(0.8, 8, 30), Region.mouth),
+  ]
+  for (const ringOfLip of lipLoops.slice(3)) ringOfLip.forEach((v, k) => (jaw[v] = k < CORNER ? 1 : k === CORNER ? 0.5 : 0))
+  refine(lipEdge, lipLoops[0])
   for (let i = 1; i < lipLoops.length; i++) bridge(lipLoops[i - 1], lipLoops[i], false)
-  for (let k = 0; k < 3; k++) faces.push([m8[k], m8[k + 1], m8[7 - k], m8[8 - k]])
-  faces.push([m8[3], m8[4], m8[5]])
+  const end = lipLoops[lipLoops.length - 1]
+  for (let k = 0; k + 1 < CORNER; k++) faces.push([end[k], end[k + 1], end[POINTS - 2 - k], end[POINTS - 1 - k]])
+  faces.push([end[CORNER - 1], end[CORNER], end[CORNER + 1]])
 
-  // The skin round the lips never stands in front of the lips beside it, or a full muzzle reads as a moustache.
-  const lipDepth = (x: number) => sto[2] - 13 * Math.pow(Math.min(1.2, Math.abs(x) / hw), 2.2)
-  for (let k = 1; k < lipLoop.length; k++) {
-    // Looser further from the lip, so the step into the cheek is soft and not a fold.
-    for (const [v, room] of [[lipLoop[k], 2.6], [m1[k], 1.4], [m2[k], 0.3]]) {
-      const p = points[v]
-      points[v] = [p[0], p[1], Math.min(p[2], lipDepth(p[0]) + room - (upperSide(k) ? 0 : 0.8))]
-    }
-  }
-
-  // Ease the cheek into the muzzle, or the step between them reads as a deep fold on a young face.
-  for (const [u, j] of [[3, 8], [4, 8], [4, 9], [4, 10], [3, 12]]) {
-    const around = [at(u - 1, j), at(u + 1, j), at(u, j - 1), at(u, j + 1)].reduce((c, v) => add(c, scale(points[v], 0.25)), [0, 0, 0] as V3)
-    points[at(u, j)] = mix(points[at(u, j)], around, 0.55)
-  }
-
-  // ---- nostril: a rim and a short tube up into the nose
-  const hole = [at(1, 7), at(1, 8), at(2, 8), at(2, 7)]
-  const mouthOfNostril = hole.reduce((c, v) => add(c, scale(points[v], 0.25)), [0, 0, 0] as V3)
-  let previous = hole
-  for (const [shrink, rise, deep] of [[0.14, 0.3, 0], [0.28, 1.4, -0.5], [0.36, 7, -3], [0.55, 12, -7]]) {
-    const next = hole.map((v) => {
-      const p = mix(points[v], mouthOfNostril, shrink)
-      return vertex([p[0], p[1] + rise, p[2] + deep], rise > 0 ? Region.nostril : Region.skin)
+  // Between nose, mouth and cheek three patches of the cage meet: even them out, or they show as a raised shelf.
+  const between = [...lipLoops[0].slice(1, POINTS - 3), ...lipLoops[1].slice(4, POINTS - 3), ...lipEdge.slice(1, 7), at(3, 8), at(4, 8), at(4, 9), at(4, 10), at(4, 11), at(3, 12), at(5, 9), at(5, 10), ...noseLoops[1].slice(2, 5), noseLoops[2][3]]
+  const touching = new Map(between.map((v) => [v, new Set<number>()]))
+  for (const f of faces) f.forEach((v, i) => touching.get(v)?.add(f[(i + 1) % f.length]).add(f[(i + f.length - 1) % f.length]))
+  for (let pass = 0; pass < 9; pass++) {
+    const moved = [...touching].map(([v, set]): [number, V3] => {
+      const mean = [...set].reduce((c, n) => add(c, scale(points[n], 1 / set.size)), [0, 0, 0] as V3)
+      return [v, mix(points[v], mean, 0.5)]
     })
-    bridge(previous, next, true)
-    previous = next
+    for (const [v, p] of moved) points[v] = p
   }
-  faces.push([...previous])
 
   // ---- ears
   const earLoop = [
     at(8, 3), at(8, 4), at(8, 5), at(8, 6), at(8, 7), at(8, 8), at(9, 8), at(10, 8),
     at(10, 7), at(10, 6), at(10, 5), at(10, 4), at(10, 3), at(9, 3),
   ]
-  // Outline of a left ear seen from the side: [backwards, up] from the tragion, matching the loop.
-  const outline: [number, number][] = [
-    [3, 20], [0, 14], [-2.5, 7], [-3, 0], [-2, -9], [1, -19], [6, -30],
-    [13, -31], [17, -23], [22, -12], [28, 2], [31, 17], [27, 29], [14, 33],
-  ]
-  const along_u = shape.earBreadth / 35, along_v = shape.earLength / 64, out = shape.earProtrusion / 21
-  const tilt = (shape.earLean * Math.PI) / 180
-  const attached = 1 - clamp(shape.earLobe, 0, 1)
-  const hub: [number, number] = [11, -1]
   const base = earLoop.reduce((s, v) => s + points[v][0], 0) / earLoop.length
-  const rimOut = (u: number) => lerp(3, 17.5, smoothstep(-3, 29, u)) * out
-  const earPoint = (u: number, v: number, w: number): V3 => {
-    const su = u * along_u, sv = v * along_v
-    return [
-      base + w,
-      sv * Math.cos(tilt) - su * Math.sin(tilt),
-      -(su * Math.cos(tilt) + sv * Math.sin(tilt)),
-    ]
+  const relief = earRings(shape)
+  // Where the ear runs into the cheek it goes on from the skin that would lie there without an ear.
+  const column = (u: number, y: number): V3 => {
+    let j = 3
+    while (j < 7 && points[at(u, j + 1)][1] > y) j++
+    const [a, b] = [points[at(u, j)], points[at(u, j + 1)]]
+    return mix(a, b, clamp((a[1] - y) / (a[1] - b[1]), 0, 1))
   }
-  const earRings: number[][] = [earLoop]
-  const earRing = (size: number, centre: [number, number], w: (i: number, u: number) => number) => {
-    const loop = outline.map(([u, v], i) => {
-      // An attached lobe ends higher and runs into the cheek; a free one hangs.
-      const held = lobe(i) * attached
-      const su = centre[0] + (u - hub[0]) * size, sv = centre[1] + (v + held * 6 - hub[1]) * size
-      return vertex(earPoint(su, sv, lerp(w(i, u), 2.2, held * 0.8)), Region.ear)
-    })
-    earRings.push(loop)
+  const skinAt = (y: number, z: number) => {
+    const [a, b] = [column(8, y), column(10, y)]
+    return lerp(a[0], b[0], clamp((a[2] - z) / (a[2] - b[2]), 0, 1))
   }
-  const tragus = (i: number) => (i >= 2 && i <= 4 ? 1 : 0)
-  const lobe = (i: number) => (i >= 5 && i <= 7 ? 1 : 0)
-  earRing(0.66, hub, (_, u) => 2 + rimOut(u) * 0.3) // neck of the ear
-  earRing(0.9, hub, (i, u) => lerp(rimOut(u) - 4.5, 3, tragus(i))) // back of the rim
-  earRing(1.0, hub, (i, u) => lerp(rimOut(u), 3.5, tragus(i))) // helix edge
-  earRing(0.87, hub, (i, u) => lerp(rimOut(u) + 1.8 - lobe(i) * 1.8, 5.5, tragus(i))) // helix crest
-  earRing(0.73, [11.5, -0.5], (i, u) => lerp(rimOut(u) - 4.5 + lobe(i) * 4, 6, tragus(i))) // scapha
-  earRing(0.56, [11, 0], (i, u) => lerp(rimOut(u) - 0.8 - lobe(i) * 1.5, 2, tragus(i))) // antihelix
-  earRing(0.38, [8, -2], (i, u) => lerp(rimOut(u) * 0.35 - 3, 0, tragus(i))) // wall of the concha
-  earRing(0.15, [5, -2], () => -4) // canal
-  for (let i = 1; i < earRings.length; i++) bridge(earRings[i - 1], earRings[i], true)
-  const canal = earRings[earRings.length - 1]
-  for (let k = 0; k < 6; k++) faces.push([canal[k], canal[k + 1], canal[12 - k], canal[13 - k]])
+  const own = [1, 1, 1, 0.95, 0.8, 0.6, 0.4, 0.2]
+  const ears = relief.rings.map((ring, i) => ring.map((p, k) => vertex([p[0] + lerp(base, skinAt(p[1], p[2]), attached[k] * (own[i] ?? 0)), p[1], p[2]], i >= relief.canalFrom ? Region.nostril : Region.ear, true)))
+  earLoop.forEach((v, i) => {
+    const k = (i + 1) % earLoop.length
+    faces.push([v, earLoop[k], ears[0][(2 * i + 2) % SPOKES], ears[0][2 * i + 1], ears[0][2 * i]])
+  })
+  for (let i = 1; i < ears.length; i++) bridge(ears[i - 1], ears[i], true)
+  const canal = ears[ears.length - 1], halfway = SPOKES / 2
+  for (let k = 0; k < halfway - 1; k++) faces.push([canal[k], canal[k + 1], canal[SPOKES - 2 - k], canal[SPOKES - 1 - k]])
+  const earEdge = ears[3]
 
   // Lash lines, inner corner to outer corner.
-  const lashes = [true, false].map((upper) =>
-    along.map(([t, up], i) => ({ t, up, v: e5[i] })).filter((p) => p.t === 0 || p.t === 1 || p.up === upper)
+  const lidLines = (loop: number[]) => [true, false].map((upper) =>
+    along.map(([t, up], i) => ({ t, up, v: loop[i] })).filter((p) => p.t === 0 || p.t === 1 || p.up === upper)
       .sort((a, b) => a.t - b.t).map((p) => p.v))
+  const lashes = lidLines(lashLine), wet = lidLines(wetEdge)
 
   Object.assign(named, {
-    n: at(0, 3), g: at(0, 2), prn: at(0, 6), sn: at(0, 8), sl: at(0, 11), pg: at(0, 12), gn: at(0, 13), tr: at(0, 0),
-    v: cap[0][2], op: at(U, 2), eu: at(9, 2), ft: at(5, 2), zy: at(7, 5), go: at(7, 11), al: at(2, 7),
-    en: e6[1], ex: e6[7], ch: m5[4], sto: m5[8], stoLow: m5[0], ls: m3[8], li: m3[0], cph: m3[7],
-    t: earRings[3][3], earTop: earRings[3][13], earBottom: earRings[3][6], earFront: earRings[3][3], earBack: earRings[3][11],
+    n: at(0, 3), g: at(0, 2), prn: wingLoop[11], sn: baseLoop[0], sl: at(0, 11), pg: at(0, 12), gn: at(0, 13), tr: at(0, 0),
+    v: cap[0][2], op: at(U, 2), eu: at(9, 2), ft: at(5, 2), zy: at(7, 5), go: at(7, 11), angle: at(7, 13), al: wingLoop[11 - WIDEST],
+    en: wetEdge[2], ex: wetEdge[14], ch: border[CORNER], sto: seam[POINTS - 1], stoLow: seam[0], ls: border[POINTS - 1], li: border[0], cph: border[POINTS - 2],
+    t: ears[5][5], earTop: earEdge[26], earBottom: earEdge[13], earFront: earEdge[5], earBack: earEdge[22],
   })
   const targets: Record<string, V3> = {
     n: marks.n, g: marks.g, prn: marks.prn, sn: marks.sn, pg: marks.pg, gn: marks.gn,
     zy: marks.zy, go: marks.go, ft: marks.ft, al: marks.al, op: marks.op, eu: [shape.headBreadth / 2, points[at(9, 2)][1], points[at(9, 2)][2]],
-    tr: points[at(0, 0)], sl: marks.sl, v: [0, shape.headHeight, points[cap[0][2]][2]],
-    en, ex, ch: contact(4), sto, stoLow: sto, ls: border(8), li: border(0), cph: border(7), t: marks.t,
+    tr: points[at(0, 0)], sl: marks.sl, v: [0, shape.headHeight - 1.3, points[cap[0][2]][2]], // the vault peaks a little behind this point
+    en, ex, ch: [shape.mouthWidth / 2, points[border[CORNER]][1], points[border[CORNER]][2]], sto: points[seam[POINTS - 1]], stoLow: points[seam[0]], ls: points[border[POINTS - 1]], li: points[border[0]], cph: points[border[POINTS - 2]], t: marks.t,
   }
-  return { points, region, jaw, faces, named, targets, eye, lashes }
+  return { points, region, plain, jaw, faces, named, targets, eye, lashes, wet }
 }

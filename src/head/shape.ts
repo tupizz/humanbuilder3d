@@ -2,7 +2,7 @@
 import { createRng } from '../person/rng.ts'
 import { measure } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
-import { clamp, lerp } from './math.ts'
+import { clamp, lerp, smoothstep } from './math.ts'
 import { tissue, type TissuePoint } from './form.ts'
 
 // [female mean, female sd, male mean, male sd, loadings on size, breadth, length, fat]
@@ -39,28 +39,28 @@ export const table = {
   // Forms that the sources above do not measure: means and spreads are our own, by sex.
   eyeHeight: [10.6, 1.1, 10.2, 1.1],
   canthalTilt: [5, 3, 3, 3],
-  creaseHeight: [4.8, 1.8, 3.8, 1.7],
+  creaseHeight: [5.8, 1.7, 4.8, 1.6],
   lidHood: [0.2, 0.8, 0.5, 0.9],
   innerFold: [-0.3, 0.7, -0.3, 0.7],
-  eyeSet: [-0.3, 1.8, 1, 2],
+  eyeSet: [-0.3, 1.6, 0.2, 1.7],
   browHeight: [14, 2.4, 10.5, 2.2],
   browArch: [1.3, 0.6, 0.3, 0.6],
-  browRidge: [0, 0.9, 4, 1.5],
-  socket: [1.4, 1.5, 3, 1.6],
-  orbitRim: [0.3, 1.3, 1.2, 1.4],
+  browRidge: [-0.7, 0.8, 2.6, 1.3],
+  socket: [1.2, 1.4, 2, 1.5],
+  orbitRim: [-0.3, 1.3, 1.2, 1.4],
   foreheadSlope: [-0.6, 1.8, 3.2, 2.4],
-  foreheadRound: [1.4, 1.5, -0.2, 1.5],
+  foreheadRound: [2, 1.5, -0.2, 1.5],
   temple: [1.4, 1.6, 2, 1.7],
   cheekbone: [0.6, 2.8, 0.6, 2.8],
   buccal: [0.2, 2.2, 2.2, 2.4, 0, 0, 0, -1],
-  cheekFullness: [1.2, 1.6, -0.2, 1.6, 0, 0, 0, 0.8],
-  jawFlare: [-1.8, 2.6, 2.4, 2.8, 0, 0.4, 0, 0.3],
+  cheekFullness: [1.9, 1.6, -0.2, 1.6, 0, 0, 0, 0.8],
+  jawFlare: [-3, 2.4, 2.4, 2.8, 0, 0.4, 0, 0.3],
   jawDrop: [-1, 2.5, 2, 2.5],
   jawCrisp: [0.1, 1, 0.6, 1, 0, 0, 0, -0.8],
   chinProjection: [-0.6, 3, 1.2, 3.2],
-  chinSquare: [-0.6, 0.6, 0.6, 0.6],
+  chinSquare: [-0.9, 0.6, 0.6, 0.6],
   chinCleft: [-0.4, 0.8, 0.1, 1],
-  chinWidth: [34, 4, 43, 4.5, 0.2, 0.4, 0, 0.2],
+  chinWidth: [31, 3.6, 43, 4.5, 0.2, 0.4, 0, 0.2],
   ramusHeight: [55, 5, 67, 5.8, 0.4, 0, 0.35, 0],
   occiput: [0, 4.5, 0, 4.5],
   vault: [0, 2.5, 0, 2.5],
@@ -74,16 +74,25 @@ export const table = {
   wingHeight: [0, 1.5, 0, 1.5],
   lipProtrusion: [0, 2, 0, 2],
   cupidBow: [1.1, 0.55, 0.7, 0.5],
-  cornerLift: [0.4, 1.4, -0.4, 1.4],
-  earLean: [15, 6, 17, 6],
+  cornerLift: [2.4, 0.9, 2.3, 0.9],
+  earLean: [9, 5, 11, 5],
   earLobe: [0, 1, 0, 1],
   neckGirth: [329.8, 19.2, 397.6, 25.8, 0.3, 0.2, 0, 0.75],
 } satisfies Record<string, Row>
 
-export type ShapeName = keyof typeof table
+// Kinds of ear, drawn apart from the rest: how broad the top is, how far the rim rolls, how high the inner ridge stands.
+const earKinds = {
+  earTop: [0, 1, 0, 1], helixRoll: [0, 1, 0, 1], antihelix: [0, 1, 0, 1], conchaDepth: [0, 1, 0, 1], tragus: [0, 1, 0, 1],
+  // how much the seam of the lips waves, and how low the upper lip hangs in the middle
+  seamWave: [0, 1, 0, 1], tubercle: [0, 1, 0, 1],
+  // how strongly age shows under the eyes and on the throat
+  bags: [0, 1, 0, 1], bands: [0, 1, 0, 1],
+} satisfies Record<string, Row>
+
+export type ShapeName = keyof typeof table | keyof typeof earKinds
 export type Shape = Record<ShapeName, number> & Record<`depth_${TissuePoint}`, number> & {
   maleness: number
-  ageing: number // 0 at 35 and younger, 1 at 80
+  ageing: number // 0 at 28 and younger, 1 at 76
   nasolabial: number // depth of the fold, mm
 }
 
@@ -129,7 +138,7 @@ export function shapeOf(person: Person): Shape {
   const old = clamp((age - 30) / 45, 0, 1)
   const shape = {} as Shape
   const body = measure(person)
-  for (const name of Object.keys(table) as ShapeName[]) {
+  for (const name of Object.keys(table) as (keyof typeof table)[]) {
     const [fm, fs, mm, ms, ls = 0, lb = 0, ll = 0, lf = 0] = table[name] as Row
     const own = Math.sqrt(Math.max(0.15, 1 - ls * ls - lb * lb - ll * ll))
     let z = ls * size + lb * breadth + ll * long + own * random.normal()
@@ -149,35 +158,47 @@ export function shapeOf(person: Person): Shape {
     if (name === 'headLength') shape[name] = body.head.length * 1000 + clamp(drawn * 0.6 + byHand, -2, 2) * sd
     if (name === 'headBreadth') shape[name] = body.head.breadth * 1000 + clamp(drawn * 0.6 + byHand, -2, 2) * sd
   }
+  const ear = createRng(person.seed, 'face.ear')
+  for (const name of Object.keys(earKinds) as (keyof typeof earKinds)[]) shape[name] = clamp(ear.normal(), -1.8, 1.8)
+  shape.bags = 1 + 0.3 * shape.bags
+  shape.bands = 1 + 0.35 * shape.bands
   // Chin and nose base sit on the same skull: drawn apart, some chins fall far behind.
   const usualGap = lerp(table.depthChin[0] - table.depthSubnasale[0], table.depthChin[2] - table.depthSubnasale[2], male)
-  shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 6)
+  shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 4)
+  // The skull is widest on the parietal bones, never just over the ears.
+  shape.parietal = Math.max(shape.parietal, -0.8)
   shape.headHeight = (person.height - body.head.tragionY) * 1000
   shape.neckGirth = body.girth.neck * 1000
   // Long and narrow skulls to short and broad ones.
   const round = clamp(random.normal(), -2, 2)
   shape.headBreadth += 3.4 * round
   shape.headLength -= 4 * round
+  // The cheekbones follow the skull and stay inside it: bizygomatic is about 0.93 of head breadth.
+  const skull = lerp(table.headBreadth[0], table.headBreadth[2], male)
+  shape.faceBreadth = Math.min(shape.faceBreadth + 0.5 * (shape.headBreadth - skull), shape.headBreadth * 0.955)
+  // So does the jaw inside the cheekbones; as wide as they are it makes a box.
+  shape.jawBreadth = Math.min(shape.jawBreadth, shape.faceBreadth * 0.87)
+  shape.jawFlare = Math.min(shape.jawFlare, 2)
   // Young adult -> 41-65, Brazilian women (Tab. in docs/SOURCES.md); applied to both sexes.
   shape.eyeHeight -= 1.3 * old
   shape.noseWidth += 1.8 * old
   shape.mouthWidth += 1.8 * old
   shape.upperLip += 2.1 * old
-  shape.upperVermilion -= 2.8 * old
-  shape.lowerVermilion -= 3.6 * old
+  shape.upperVermilion -= 2.8 * old + 1.4 * smoothstep(55, 75, age)
+  shape.lowerVermilion -= 3.6 * old + 1 * smoothstep(55, 75, age)
   shape.maleness = male
-  shape.ageing = clamp((age - 35) / 45, 0, 1)
-  shape.nasolabial = Math.max(0, 4 * shape.ageing + 0.25 * fat + 0.3 * random.normal())
+  shape.ageing = clamp((age - 28) / 48, 0, 1.1)
+  shape.nasolabial = Math.max(0.25, 0.5 + 3.6 * shape.ageing + 0.3 * fat + 0.3 * random.normal())
   // With age the brow and the tip of the nose come down and the upper lid folds over.
   shape.browHeight -= 2 * shape.ageing
   shape.lidHood += 2 * shape.ageing
   shape.tipRotation -= 5 * shape.ageing
-  shape.cornerLift -= 2.4 * shape.ageing
+  shape.cornerLift -= 0.8 * shape.ageing
   shape.jawCrisp -= 1.6 * shape.ageing
   for (const [name, [, female, male_, sd, perFat]] of Object.entries(tissue)) {
     shape[`depth_${name as TissuePoint}`] = lerp(female, male_, male) + sd * 0.6 * clamp(random.normal(), -2, 2) + perFat * clamp(fat, -1.2, 2.5)
   }
   // Ears keep growing in adult life (ANSUR II correlation with age).
-  shape.earLength += (age - 29) * 0.16
+  shape.earLength += (age - 29) * 0.07
   return shape
 }

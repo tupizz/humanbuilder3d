@@ -1,5 +1,5 @@
 // Person record -> one closed head down to the neck ring, plus the fixed subdivision that smooths it.
-import { add, mix, scale, smoothstep, sub, type V3 } from './math.ts'
+import { add, clamp, lerp, mix, scale, smoothstep, sub, type V3 } from './math.ts'
 import { createWarp } from './rbf.ts'
 import { shapeOf, type Shape } from './shape.ts'
 import { createRng } from '../person/rng.ts'
@@ -8,6 +8,8 @@ import { neckRing, type NeckRing } from '../person/neck.ts'
 import type { Person } from '../person/person.ts'
 import { regionId, type SkinnedPart } from '../person/part.ts'
 import { bone } from '../body/skeleton.ts'
+import { across, foldsOf, type P2 } from './folds.ts'
+import { landmarks } from './landmarks.ts'
 import { Region, buildCage, insideEye, type Cage } from './cage.ts'
 import { applyRow, compile, subdivide, type Matrix, type Subdivision } from './subdivide.ts'
 
@@ -43,7 +45,9 @@ function buildTopology(cage: Cage): Topology {
   // Vertices keep their index through a subdivision, so coarse edges join vertices of the fine mesh.
   if (coarse.faces === faces) coarse = mesh
   const flow = new Uint32Array(coarse.faces.flatMap((f) => f.flatMap((v, i) => [v, f[(i + 1) % f.length]])))
-  const { triangles, used } = thin(coarse, mesh)
+  const flat = new Array<boolean>(full)
+  cage.plain.forEach((v, i) => (flat[i] = flat[mirror[i]] = v))
+  const { triangles, used } = thin(coarse, mesh, flat)
   const index = new Map(used.map((v, i) => [v, i]))
   return {
     mirror, halfCount,
@@ -55,10 +59,11 @@ function buildTopology(cage: Cage): Topology {
   }
 }
 
-// The vault carries no features and hair will cover it: keep it one subdivision level lower.
+// The low vault is nearly flat and hair covers it: keep it one subdivision level coarser.
 // Face k of the coarse mesh became faces 4k..4k+3 of the fine one, one at each of its corners.
-function thin(coarse: Subdivision, fine: Subdivision) {
-  const plain = coarse.faces.map((f) => f.every((v) => coarse.region[v] === Region.scalp))
+function thin(coarse: Subdivision, fine: Subdivision, flat: boolean[]) {
+  const share = (v: number) => [...coarse.stencil[v]].reduce((sum, [i, w]) => sum + (flat[i] ? w : 0), 0)
+  const plain = coarse.faces.map((f) => f.every((v) => share(v) > 0.5))
   const owner = new Map<string, number[]>()
   const key = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`)
   coarse.faces.forEach((f, k) => f.forEach((a, i) => {
@@ -75,7 +80,7 @@ function thin(coarse: Subdivision, fine: Subdivision) {
     // Keep an edge midpoint only where the neighbour is fine, so no crack opens.
     const rim = f.flatMap((v, i) => {
       const beside = owner.get(key(v, f[(i + 1) % f.length]))!
-      return beside.length === 2 && beside.every((n) => plain[n]) ? [v] : [v, quads[i][1]]
+      return beside.every((n) => plain[n]) ? [v] : [v, quads[i][1]]
     })
     if (rim.length === 4) triangles.push(rim[0], rim[1], rim[2], rim[0], rim[2], rim[3])
     else rim.forEach((v, i) => triangles.push(quads[0][2], v, rim[(i + 1) % rim.length]))
@@ -96,10 +101,15 @@ function cageBuffer(cage: Cage, top: Topology): Float32Array {
 
 // Subdivision rounds everything off; pull the cage until the measured points sit where the person's sizes say.
 const smooth = ['v', 'n', 'g', 'prn', 'sn', 'sl', 'pg', 'gn', 'zy', 'go', 'ft', 'al', 'op', 'eu', 'tr']
-const local = ['en', 'ex', 'ch', 'sto', 'stoLow', 'ls', 'li', 'cph', 't']
+const local = ['en', 'ex', 'ch', 'sto', 'stoLow']
 
-function correct(cage: Cage, top: Topology) {
-  const limit = (name: string) => applyRow(top.matrix, cage.named[name], cageBuffer(cage, top))
+function correct(cage: Cage, top: Topology, ring: V3[]) {
+  // The neck already ends on the ring: what moves the face must not move it off again.
+  const front = ring[0], back = ring[RING / 2]
+  const free = (p: V3) => {
+    const ahead = (p[2] - back[2]) / (front[2] - back[2])
+    return smoothstep(4, lerp(90, 36, clamp(ahead, 0, 1)), p[1] - lerp(back[1], front[1], ahead))
+  }
   for (let pass = 0; pass < 2; pass++) {
     const buffer = cageBuffer(cage, top)
     const from: V3[] = [], to: V3[] = []
@@ -119,18 +129,32 @@ function correct(cage: Cage, top: Topology) {
     }
     const warp = createWarp(from, to, 2)
     cage.points.forEach((p, i) => {
-      const q = warp(p)
+      const q = mix(p, warp(p), free(p))
+      cage.points[i] = p[0] === 0 ? [0, q[1], q[2]] : q
+    })
+    cage.eye = { centre: [cage.eye.centre[0], ...(warp(cage.eye.centre).slice(1) as [number, number])] } // the globe goes where its lids go
+  }
+  // Corners and lip borders are small: move what is around each one with it, or a single point stands out as a spike.
+  for (let pass = 0; pass < 4; pass++) {
+    const buffer = cageBuffer(cage, top)
+    const moves = local.map((name) => ({ at: cage.points[cage.named[name]], miss: sub(cage.targets[name], applyRow(top.matrix, cage.named[name], buffer)) }))
+    cage.points.forEach((p, i) => {
+      let q = p, sum = 0, move: V3 = [0, 0, 0]
+      for (const { at, miss } of moves) {
+        const w = Math.exp(-(((p[0] - at[0]) / 7) ** 2) - ((p[1] - at[1]) / 5) ** 2 - ((p[2] - at[2]) / 9) ** 2)
+        sum += w
+        move = add(move, scale(miss, w))
+      }
+      if (sum > 1e-4) q = add(p, scale(move, 1 / Math.max(1, sum)))
       cage.points[i] = p[0] === 0 ? [0, q[1], q[2]] : q
     })
   }
-  for (let pass = 0; pass < 5; pass++) {
-    for (const name of local) {
-      const v = cage.named[name]
-      const miss = sub(cage.targets[name], limit(name))
-      const p = add(cage.points[v], scale(miss, 1.3))
-      cage.points[v] = cage.points[v][0] === 0 ? [0, p[1], p[2]] : p
-    }
-  }
+}
+
+/** Height over the plane the neck ring lies in, mm. */
+const overRing = (ring: V3[]) => {
+  const front = ring[0], back = ring[RING / 2]
+  return (p: V3) => p[1] - lerp(back[1], front[1], clamp((p[2] - back[2]) / (front[2] - back[2]), 0, 1))
 }
 
 export type Head = SkinnedPart & {
@@ -143,6 +167,7 @@ export type Head = SkinnedPart & {
   flow: Uint32Array // edge flow, for the preview
   origin: V3 // head frame origin, metres
   lashes: V3[][] // per eye and lid: upper left, lower left, upper right, lower right
+  wet: V3[][] // the same, along the edge that touches the globe
 }
 
 const ringPoints = (ring: NeckRing): V3[] =>
@@ -153,14 +178,15 @@ function prepare(person: Person) {
   const body = measure(person)
   const neck = neckRing(body)
   const ring = ringPoints(neck)
-  // Head frame: y = 0 at the ear canals; in depth, the eyeballs sit where the body puts the eye joints.
-  const eyeDepth = shape.depthNasion ** 2 - (shape.headBreadth * 0.476) ** 2 - (shape.noseHeight * 0.57) ** 2
-  const origin: V3 = [0, body.head.tragionY, body.joints.eye[2] - (Math.sqrt(Math.max(400, eyeDepth)) - 20.5) / 1000]
+  // Head frame: y = 0 at the ear canals; in depth the skull is centred over the neck where the body puts it.
+  const marks = landmarks(shape), { g, op } = marks
+  const origin: V3 = [0, body.head.tragionY, body.head.centreZ - (g[2] + op[2]) / 2000]
   const local = ring.map((p) => scale(sub(p, origin), 1000))
-  const cage = buildCage(shape, local)
+  const ups = ring.map((_, i): V3 => [neck.tangents[i * 3], neck.tangents[i * 3 + 1], neck.tangents[i * 3 + 2]])
+  const cage = buildCage(shape, local, ups)
   topology ??= buildTopology(cage)
-  correct(cage, topology)
-  return { shape, cage, neck, ring, origin, top: topology }
+  correct(cage, topology, local)
+  return { shape, cage, neck, ring, local, origin, marks, top: topology }
 }
 
 // No face is a mirror image: small odd fields, the same for skin and eyeballs.
@@ -193,23 +219,29 @@ export function headLandmarks(person: Person): Record<string, V3> {
 }
 
 export function buildHead(person: Person): Head {
-  const { shape, cage, neck, ring, origin, top } = prepare(person)
+  const { shape, cage, neck, ring, local, origin, marks, top } = prepare(person)
   const buffer = cageBuffer(cage, top)
+  const fold = foldsOf(shape, marks), under = neckForms(shape, marks, local)
   const total = top.count + RING
   const positions = new Float32Array(total * 3)
-  const local: V3[] = []
   const field = asymmetryField(person.seed)
   const eyes = [cage.eye, { centre: [-cage.eye.centre[0], cage.eye.centre[1], cage.eye.centre[2]] as V3 }]
-  for (let i = 0; i < top.count; i++) {
-    let p = applyRow(top.matrix, i, buffer)
-    p = neckMuscles(p, shape, person.sex)
-    for (const eye of eyes) p = insideEye(eye, p, 0.2)
-    local.push(p)
-    positions.set(add(origin, scale(field(p), 0.001)), i * 3)
-  }
+  for (let i = 0; i < top.count; i++) positions.set(add(origin, scale(applyRow(top.matrix, i, buffer), 0.001)), i * 3)
   ring.forEach((p, i) => positions.set(p, (top.count + i) * 3))
+  const above = overRing(local)
   const indices = stitch(positions, top, ring)
-  settle(positions, neck, ring, top.count)
+  settle(positions, neck, ring)
+  relax(positions, indices, top.count, [cage.named.angle, top.mirror[cage.named.angle]])
+  // Folds and muscles go on last, so that nothing evens them out again.
+  const bare = Array.from({ length: top.count }, (_, i): V3 => scale(sub([positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]], origin), 1000))
+  const push = even(bare.map((p) => fold(p) + under(p)), top.indices)
+  bare.forEach((p, i) => {
+    const out = Math.hypot(p[0], p[2] + 10) || 1
+    p = [p[0] + (p[0] / out) * push[i], p[1], p[2] + ((p[2] + 10) / out) * push[i]]
+    for (const eye of eyes) p = insideEye(eye, p, 0.2)
+    // The bottom edge already sits on the ring.
+    positions.set(add(origin, scale(mix(p, field(p), smoothstep(5, 30, above(p))), 0.001)), i * 3)
+  })
 
   const zone = new Uint8Array(total)
   zone.set(top.region)
@@ -235,7 +267,7 @@ export function buildHead(person: Person): Head {
       skinWeight.set([0, 0, neck.weights[k * 2], neck.weights[k * 2 + 1]], i * 4)
       continue
     }
-    const jaw = applyRow(top.matrix, i, jawFull)[0]
+    const jaw = clamp(applyRow(top.matrix, i, jawFull)[0], 0, 1)
     // Above the ring the neck gives way to the head over four centimetres.
     const t = Math.max(-1, Math.min(1, (z - centreZ) / halfDepth))
     const above = y - (ringBack + (ringFront - ringBack) * (t + 1) / 2)
@@ -246,9 +278,9 @@ export function buildHead(person: Person): Head {
   const landmarks: Record<string, V3> = {}
   for (const [name, v] of Object.entries(cage.named)) landmarks[name] = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
   const limit = (v: number): V3 => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
-  const lashes = [...cage.lashes.map((line) => line.map(limit)), ...cage.lashes.map((line) => line.map((v) => limit(top.mirror[v])))]
+  const bothEyes = (lines: number[][]) => [...lines.map((line) => line.map(limit)), ...lines.map((line) => line.map((v) => limit(top.mirror[v])))]
   return {
-    shape, positions, indices, uvs, skinIndex, skinWeight, region, zone, landmarks, origin, lashes,
+    shape, positions, indices, uvs, skinIndex, skinWeight, region, zone, landmarks, origin, lashes: bothEyes(cage.lashes), wet: bothEyes(cage.wet),
     morphs: {},
     flow: top.flow,
     seam: Uint32Array.from({ length: RING }, (_, i) => top.count + i),
@@ -256,23 +288,49 @@ export function buildHead(person: Person): Head {
   }
 }
 
-// Sternocleidomastoid from behind the ear to beside the notch of the chest, and the larynx.
-function neckMuscles(p: V3, shape: Shape, sex: number): V3 {
-  if (p[1] > -40) return p
-  const lean = 1 - smoothstep(380, 440, shape.neckGirth) * 0.6
-  const top: V3 = [50, -38, -24], bottom: V3 = [14, -175, 34]
-  const x = Math.abs(p[0])
-  const d = sub(bottom, top)
-  const t = Math.max(0, Math.min(1, ((x - top[0]) * d[0] + (p[1] - top[1]) * d[1] + (p[2] - top[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)))
-  // Distance measured across the neck surface, ignoring depth so the band follows the skin.
-  const near = Math.hypot(x - (top[0] + d[0] * t), (p[2] - (top[2] + d[2] * t)) * 0.55)
-  const under = smoothstep(-55, -100, p[1])
-  const band = Math.exp(-((near / 10) ** 2)) * 3.2 * lean * under
-  const hollow = Math.exp(-(((near - 19) / 9) ** 2)) * 1.2 * lean * under
-  const radial = Math.hypot(p[0], p[2] + 14) || 1
-  const push = band - hollow
-  const larynx = Math.exp(-((p[0] / 9) ** 2) - (((p[1] + 122) / 10) ** 2)) * (p[2] > 0 ? 1 : 0) * sex * 3.5 * lean
-  return [p[0] + (p[0] / radial) * push, p[1], p[2] + ((p[2] + 14) / radial) * push + larynx]
+/** Values on the vertices, evened out with their neighbours: a line that crosses the mesh aslant leaves no teeth. */
+function even(values: number[], indices: Uint32Array): number[] {
+  for (let pass = 0; pass < 2; pass++) {
+    const sum = values.slice(), count = new Uint8Array(values.length).fill(1)
+    for (let t = 0; t < indices.length; t += 3) for (let e = 0; e < 3; e++) {
+      const a = indices[t + e], b = indices[t + ((e + 1) % 3)]
+      sum[a] += values[b]
+      count[a]++
+    }
+    values = sum.map((v, i) => v / count[i])
+  }
+  return values
+}
+
+// What moves under the skin of jaw and neck: the corner of the jaw with the hollow behind it, the long muscle from
+// behind the ear to the notch of the chest, the larynx, and the two columns of the nape with a furrow between them.
+function neckForms(s: Shape, { go, gn }: ReturnType<typeof landmarks>, ring: V3[]): (p: V3) => number {
+  const front = ring[0], back = ring[RING / 2], base: V3 = [0, -58, -20]
+  const foot = scale(add(front, back), 0.5), above = overRing(ring)
+  const slim = 1 - smoothstep(0.24, 0.36, s.neckGirth / 1200) * 0.5
+  const jaw: P2[] = [[-5, -30], [0, -44], [go[2] - 9, go[1] + 9], [go[2] - 3, go[1] - 1], [go[2] + 11, go[1] - 8], [go[2] + 34, lerp(go[1], gn[1], 0.55)]]
+  const crisp = clamp(1 + 0.3 * s.jawCrisp, 0.35, 1.5) * lerp(0.8, 1.15, s.maleness)
+  const hill = (d: number, width: number) => Math.exp(-((d / width) ** 2))
+  return (p) => {
+    if (p[1] > -26) return 0
+    const x = Math.abs(p[0])
+    const free = smoothstep(3, 24, above(p))
+    // Round the axis of the neck: 0 in front, half a turn at the nape.
+    const down = clamp((base[1] - p[1]) / (base[1] - foot[1]), -0.4, 1), axis = lerp(base[2], foot[2], down)
+    const turn = Math.atan2(x, p[2] - axis), radius = Math.hypot(x, p[2] - axis) || 1
+    const low = clamp((-32 - p[1]) / 128, 0, 1), under = smoothstep(-34, -62, p[1])
+    const beside = (turn - lerp(2.05, 0.3, low)) * radius
+    let push = under * slim * (4.8 * hill(beside, 7) - 2.6 * hill(beside + 16, 8) - 0.8 * hill(beside - 18, 9))
+    const nape = smoothstep(-30, -60, p[1]) * smoothstep(-20, -45, p[2])
+    push += nape * (2.2 * hill(x - 17, 9) - 1.6 * hill(x, 6))
+    const throat = lerp(gn[1] - 10, front[1], 0.42)
+    push += lerp(1.5, 11, s.maleness) * (0.4 + 0.6 * slim) * hill(x, 8) * hill(p[1] - throat, 10) * smoothstep(axis, axis + 20, p[2])
+    // Under the ear and along the jaw, seen from the side.
+    const [d, along] = across(jaw, p[2], p[1])
+    const side = smoothstep(26, 42, x) * smoothstep(0, 0.12, along) * smoothstep(1, 0.6, along)
+    push += crisp * side * (2.2 * hill(d - 6, 6) - 2.6 * hill(d + 7, 7))
+    return push * free
+  }
 }
 
 // The open edge at the bottom of the subdivided head, in order round the neck from the front.
@@ -303,13 +361,11 @@ function stitch(positions: Float32Array, top: Topology, ring: V3[]): Uint32Array
   })
   edge = [...loop.slice(start), ...loop.slice(0, start)]
   const rim = Array.from({ length: RING }, (_, i) => top.count + i)
-  // Both loops are walked by their angle round the neck, so no triangle leans across the others.
-  const turn = (a: number) => (a + 2 * Math.PI) % (2 * Math.PI)
-  const along = (list: number[], k: number) => (k === 0 ? 0 : k >= list.length ? 2 * Math.PI : turn(angle(list[k])))
+  // Both loops are walked by their share of the way round, so no triangle leans across the others on anybody.
   const triangles: number[] = []
   let i = 0, j = 0
   while (i < edge.length || j < rim.length) {
-    const takeEdge = j >= rim.length || (i < edge.length && along(edge, i + 1) <= along(rim, j + 1))
+    const takeEdge = j >= rim.length || (i < edge.length && (i + 1) / edge.length <= (j + 1) / rim.length)
     if (takeEdge) {
       triangles.push(edge[i % edge.length], rim[j % rim.length], edge[(i + 1) % edge.length])
       i++
@@ -322,34 +378,45 @@ function stitch(positions: Float32Array, top: Topology, ring: V3[]): Uint32Array
   return stitched
 }
 
-// Lay the bottom edge on the ring, 6 mm up the neck, each vertex keeping its own angle round it, and let the
-// two centimetres above it run into the ring, so no flange or fold stays where head meets body.
-function settle(positions: Float32Array, neck: NeckRing, ring: V3[], count: number) {
-  const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
-  const angleOf = (x: number, z: number) => (Math.atan2(x - centre[0], z - centre[2]) + 2 * Math.PI) % (2 * Math.PI)
-  const angles = ring.map((p, i) => (i === 0 ? 0 : angleOf(p[0], p[2])))
+// Lay the bottom edge on the ring, 6 mm up the neck, each vertex at its own share of the way round.
+function settle(positions: Float32Array, neck: NeckRing, ring: V3[]) {
   const tangent = (j: number): V3 => [neck.tangents[j * 3], neck.tangents[j * 3 + 1], neck.tangents[j * 3 + 2]]
-  const ringAt = (angle: number) => {
-    let k = 0
-    while (k < RING - 1 && angles[k + 1] < angle) k++
-    const next = (k + 1) % RING, end = next === 0 ? 2 * Math.PI : angles[next]
-    const f = Math.max(0, Math.min(1, (angle - angles[k]) / (end - angles[k])))
-    return { point: mix(ring[k], ring[next], f), up: mix(tangent(k), tangent(next), f) }
+  edge.forEach((v, i) => {
+    const s = (i / edge.length) * RING, k = Math.floor(s), next = (k + 1) % RING
+    positions.set(add(mix(ring[k], ring[next], s - k), scale(mix(tangent(k), tangent(next), s - k), 0.006)), v * 3)
+  })
+}
+
+// The rows above the edge relax between it and the neck, more the nearer they are, so no fold runs along the seam.
+let band: { v: number; around: number[]; share: number }[] | undefined
+function relax(positions: Float32Array, indices: Uint32Array, count: number, angles: number[]) {
+  if (!band) {
+    const neighbours = Array.from({ length: count + RING }, () => new Set<number>())
+    for (let t = 0; t < indices.length; t += 3) for (let e = 0; e < 3; e++) {
+      const a = indices[t + e], b = indices[t + ((e + 1) % 3)]
+      neighbours[a].add(b)
+      neighbours[b].add(a)
+    }
+    band = []
+    const seen = new Set(edge)
+    // The same where the border of the jaw runs out into the neck.
+    for (const [from, deep] of [[edge, 14], [angles, 9]] as const) {
+      let front: readonly number[] = from
+      for (let depth = 1; depth < deep; depth++) {
+        const next = [...new Set(front.flatMap((v) => [...neighbours[v]]))].filter((v) => v < count && !seen.has(v))
+        for (const v of next) seen.add(v), band.push({ v, around: [...neighbours[v]], share: 0.6 * (1 - depth / deep) })
+        front = next
+      }
+    }
   }
-  for (let v = 0; v < count; v++) {
-    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2]
-    const { point } = ringAt(angleOf(x, z))
-    const share = smoothstep(0.004, 0.024, y - point[1])
-    if (y - point[1] >= 0.024) continue
-    const radius = Math.hypot(x - centre[0], z - centre[2]), goal = Math.hypot(point[0] - centre[0], point[2] - centre[2])
-    const k = (goal + (radius - goal) * share) / (radius || 1)
-    // Heights are squeezed into the room above the edge, keeping their order, so no two rows pile up.
-    const h = y - point[1]
-    positions.set([centre[0] + (x - centre[0]) * k, point[1] + 0.009 + Math.max(0, h) * 0.625, centre[2] + (z - centre[2]) * k], v * 3)
-  }
-  for (const v of edge) {
-    const { point, up } = ringAt(angleOf(positions[v * 3], positions[v * 3 + 2]))
-    positions.set(add(point, scale(up, 0.006)), v * 3)
+  for (let pass = 0; pass < 10; pass++) {
+    for (const { v, around, share } of band) {
+      for (let k = 0; k < 3; k++) {
+        let sum = 0
+        for (const n of around) sum += positions[n * 3 + k]
+        positions[v * 3 + k] += (sum / around.length - positions[v * 3 + k]) * share
+      }
+    }
   }
 }
 
