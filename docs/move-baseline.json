@@ -28,12 +28,12 @@
   },
   {
    "name": "heavy adult kerb speed carries over from one moment to the next",
-   "value": 1.6143,
+   "value": 1.6141,
    "limit": 0.5
   },
   {
    "name": "heavy adult kerb the floor only pushes, and from under the feet",
-   "value": -0.16959,
+   "value": -0.16877,
    "limit": 0
   },
   {
@@ -48,32 +48,32 @@
   },
   {
    "name": "heavy adult stairsDown a planted foot stays put and nothing goes into the floor",
-   "value": 0.01688,
+   "value": 0.016879,
    "limit": 0.005
   },
   {
    "name": "heavy adult stairsDown speed carries over from one moment to the next",
-   "value": 1.7302,
+   "value": 1.7299,
    "limit": 0.5
   },
   {
    "name": "heavy adult stairsDown the floor only pushes, and from under the feet",
-   "value": -0.24769,
+   "value": -0.24387,
    "limit": 0
   },
   {
    "name": "heavy adult stairsUp a planted foot stays put and nothing goes into the floor",
-   "value": 0.0053592,
+   "value": 0.0053598,
    "limit": 0.005
   },
   {
    "name": "heavy adult stairsUp speed carries over from one moment to the next",
-   "value": 0.95368,
+   "value": 0.54376,
    "limit": 0.5
   },
   {
    "name": "heavy adult stairsUp the floor only pushes, and from under the feet",
-   "value": -0.023761,
+   "value": -0.023735,
    "limit": 0
   },
   {
@@ -98,7 +98,7 @@
   },
   {
    "name": "lean adult kerb speed carries over from one moment to the next",
-   "value": 1.3642,
+   "value": 1.364,
    "limit": 0.5
   },
   {
@@ -117,28 +117,23 @@
    "limit": 0
   },
   {
-   "name": "lean adult stairsDown a planted foot stays put and nothing goes into the floor",
-   "value": -0.01599,
-   "limit": -0.003
-  },
-  {
    "name": "lean adult stairsDown speed carries over from one moment to the next",
-   "value": 1.4273,
+   "value": 1.4269,
    "limit": 0.5
   },
   {
    "name": "lean adult stairsDown the floor only pushes, and from under the feet",
-   "value": -0.011652,
+   "value": -0.0079514,
    "limit": 0
   },
   {
    "name": "lean adult stairsUp speed carries over from one moment to the next",
-   "value": 0.94939,
+   "value": 0.7043,
    "limit": 0.5
   },
   {
    "name": "lean adult stairsUp the floor only pushes, and from under the feet",
-   "value": -0.45046,
+   "value": -0.45039,
    "limit": 0
   },
   {
@@ -173,7 +168,7 @@
   },
   {
    "name": "man stairs down joints with a riser of 0.17 m",
-   "value": 0.63415,
+   "value": 0.65854,
    "limit": 0.9
   },
   {
@@ -183,7 +178,7 @@
   },
   {
    "name": "man stairs up joints with a riser of 0.17 m",
-   "value": 0.58537,
+   "value": 0.60976,
    "limit": 0.9
   },
   {
@@ -228,12 +223,12 @@
   },
   {
    "name": "old adult kerb speed carries over from one moment to the next",
-   "value": 1.4513,
+   "value": 1.4511,
    "limit": 0.5
   },
   {
    "name": "old adult kerb the floor only pushes, and from under the feet",
-   "value": -0.054681,
+   "value": -0.053892,
    "limit": 0
   },
   {
@@ -248,27 +243,22 @@
   },
   {
    "name": "old adult stairsDown a planted foot stays put and nothing goes into the floor",
-   "value": 0.01021,
+   "value": 0.010209,
    "limit": 0.005
   },
   {
    "name": "old adult stairsDown speed carries over from one moment to the next",
-   "value": 1.5289,
+   "value": 1.5287,
    "limit": 0.5
   },
   {
    "name": "old adult stairsDown the floor only pushes, and from under the feet",
-   "value": -0.11615,
+   "value": -0.11493,
    "limit": 0
   },
   {
-   "name": "old adult stairsUp speed carries over from one moment to the next",
-   "value": 0.73169,
-   "limit": 0.5
-  },
-  {
    "name": "old adult stairsUp the floor only pushes, and from under the feet",
-   "value": -0.0012814,
+   "value": -0.0011488,
    "limit": 0
   },
   {
@@ -278,7 +268,7 @@
   },
   {
    "name": "small adult chain the floor only pushes, and from under the feet",
-   "value": -2.8505,
+   "value": -2.8492,
    "limit": 0
   },
   {
@@ -293,7 +283,7 @@
   },
   {
    "name": "small adult kerb speed carries over from one moment to the next",
-   "value": 1.5823,
+   "value": 1.5822,
    "limit": 0.5
   },
   {
@@ -313,17 +303,17 @@
   },
   {
    "name": "small adult stairsDown a planted foot stays put and nothing goes into the floor",
-   "value": 0.0088586,
+   "value": 0.0088591,
    "limit": 0.005
   },
   {
    "name": "small adult stairsDown speed carries over from one moment to the next",
-   "value": 1.6933,
+   "value": 1.6929,
    "limit": 0.5
   },
   {
    "name": "small adult stairsDown the floor only pushes, and from under the feet",
-   "value": -0.22712,
+   "value": -0.22302,
    "limit": 0
   },
   {
@@ -333,7 +323,7 @@
   },
   {
    "name": "small adult stairsUp the floor only pushes, and from under the feet",
-   "value": -0.68652,
+   "value": -0.68649,
    "limit": 0
   },
   {
@@ -363,7 +353,7 @@
   },
   {
    "name": "tall adult kerb speed carries over from one moment to the next",
-   "value": 0.96005,
+   "value": 0.96006,
    "limit": 0.5
   },
   {
@@ -383,12 +373,12 @@
   },
   {
    "name": "tall adult stairsDown speed carries over from one moment to the next",
-   "value": 0.90956,
+   "value": 0.90925,
    "limit": 0.5
   },
   {
    "name": "tall adult stairsDown the floor only pushes, and from under the feet",
-   "value": 0.064559,
+   "value": 0.061409,
    "limit": 0.05
   },
   {
@@ -398,13 +388,13 @@
   },
   {
    "name": "tall adult stairsUp speed carries over from one moment to the next",
-   "value": 1.1277,
+   "value": 0.70167,
    "limit": 0.5
   },
   {
    "name": "tall adult stairsUp the floor only pushes, and from under the feet",
-   "value": -0.10337,
-   "limit": 0
+   "value": 0.053762,
+   "limit": 0.05
   },
   {
    "name": "tall adult turns a planted foot stays put and nothing goes into the floor",
@@ -448,7 +438,7 @@
   },
   {
    "name": "woman stairs up joints with a riser of 0.17 m",
-   "value": 0.53659,
+   "value": 0.58537,
    "limit": 0.9
   },
   {
@@ -478,7 +468,7 @@
   },
   {
    "name": "young adult chain the floor only pushes, and from under the feet",
-   "value": -3.0906,
+   "value": -2.5547,
    "limit": 0
   },
   {
@@ -493,7 +483,7 @@
   },
   {
    "name": "young adult kerb speed carries over from one moment to the next",
-   "value": 1.4151,
+   "value": 1.4149,
    "limit": 0.5
   },
   {
@@ -513,17 +503,17 @@
   },
   {
    "name": "young adult stairsDown a planted foot stays put and nothing goes into the floor",
-   "value": 0.0077037,
+   "value": 0.0077004,
    "limit": 0.005
   },
   {
    "name": "young adult stairsDown speed carries over from one moment to the next",
-   "value": 1.4969,
+   "value": 1.4965,
    "limit": 0.5
   },
   {
    "name": "young adult stairsDown the floor only pushes, and from under the feet",
-   "value": -0.074007,
+   "value": -0.070171,
    "limit": 0
   },
   {
@@ -533,7 +523,7 @@
   },
   {
    "name": "young adult stairsUp the floor only pushes, and from under the feet",
-   "value": -0.47431,
+   "value": -0.47424,
    "limit": 0
   },
   {

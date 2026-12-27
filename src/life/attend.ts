@@ -5,6 +5,7 @@ import type { Frame } from '../motion/mover.ts'
 import { clamp } from '../person/person.ts'
 import { createChance, deg, wrap, type Chance } from './chance.ts'
 import { isMoving, type Seen } from './notice.ts'
+import { EYES_ALONE } from './look.ts'
 
 export type Gaze = Pick<Ask, 'face' | 'lead' | 'look'>
 
@@ -21,6 +22,9 @@ export class Attend {
   private readonly draw: Chance
   private readonly attention: number
   private readonly hipsLate: number
+  private readonly neck: number
+  /** share of a look to the side that the back takes */
+  private readonly spine: number
   private aim: Aim
   private held = 0
   private hold = 0
@@ -37,7 +41,9 @@ export class Attend {
   private back = Infinity
   private readonly leads: { chest: number; hips: number }[] = []
 
-  constructor(seed: number, id: string, age: number, attention: number) {
+  constructor(seed: number, id: string, age: number, attention: number, neck: number) {
+    this.neck = neck
+    this.spine = age > 65 ? 0.42 : 0.36
     this.draw = createChance(seed, `${id}/look`)
     this.attention = attention
     this.hipsLate = age > 65 ? 0.09 : 0.06
@@ -115,20 +121,21 @@ export class Attend {
     this.leads.unshift(
       this.turning
         ? { chest: feet + way * Math.min(Math.abs(left) + 10 * deg, 90 * deg), hips: feet + way * Math.min(Math.abs(left), 90 * deg) }
-        : { chest: feet + (g > 25 * deg ? way * Math.min(g / 4, 20 * deg) : 0), hips: feet + (g > 45 * deg ? way * Math.min(g / 8, 12 * deg) : 0) },
+        : { chest: feet + way * clamp((g - 8 * deg) * this.spine, 0, 36 * deg), hips: feet + way * clamp((g - 35 * deg) * 0.12, 0, 6 * deg) },
     )
     const late = (seconds: number) => this.leads[Math.min(this.leads.length - 1, Math.round(seconds / TICK))]
-    const lead = { chest: late(0.04).chest, hips: late(this.hipsLate).hips }
+    const lead = { chest: late(0.07).chest, hips: late(this.hipsLate).hips }
     if (this.leads.length > 8) this.leads.pop()
 
-    // the head goes at most 60 degrees beyond the chest, and round the same way as the body
+    // the head goes only so far beyond the chest, less on the way round, and round the same way as the body
     const chest = frame.angles.pelvis!.turn! + (frame.angles.spine?.twist ?? 0)
     let over = wrap(this.aim.yaw - chest)
     if (this.turning && Math.abs(over) > 120 * deg && Math.sign(over) !== way) over += way * 2 * Math.PI
+    const most = this.turning ? this.neck : 60 * deg
     return {
       face: this.face,
       lead,
-      look: { yaw: chest + clamp(over, -60 * deg, 60 * deg), pitch: this.aim.pitch, tilt: s ? this.tilt : 0 },
+      look: { yaw: chest + clamp(over, -most, most), pitch: this.aim.pitch, tilt: s ? this.tilt : 0 },
     }
   }
 
@@ -136,7 +143,7 @@ export class Attend {
   private follow(dt: number, frame: Frame, s: Seen) {
     const to = aimAt(frame, [s.at[0] + s.velocity[0] * 0.27, s.at[1], s.at[2] + s.velocity[2] * 0.27])
     const off = Math.max(Math.abs(wrap(to.yaw - this.aim.yaw)), Math.abs(to.pitch - this.aim.pitch))
-    if (off > 6 * deg && (this.held > this.hold || off > 25 * deg && this.held > 0.25)) {
+    if (off > 6 * deg && (this.held > this.hold || off > EYES_ALONE && this.held > 0.25)) {
       this.aim = to
       this.held = 0
       this.hold = this.draw.range(0.5, 1.1)

@@ -1,5 +1,5 @@
 /** Which leg somebody rests on, for how long, and what feet and hands do when that changes. */
-import type { ArmRest, FreeFoot } from '../motion/ask.ts'
+import type { ArmRest, FreeFoot, Hand } from '../motion/ask.ts'
 import type { Frame, Side } from '../motion/mover.ts'
 import { createChance, deg, ease, wrap, type Chance } from './chance.ts'
 
@@ -20,6 +20,8 @@ export class Stance {
   private readonly pick: Chance
   private readonly hands: Chance
   private readonly drift: Chance
+  /** the hands that hang now come first: left, right, and those not in use */
+  private readonly grips: Hand[]
   private left = 0.5
   private from = 0.5
   private to = 0.5
@@ -32,14 +34,17 @@ export class Stance {
   private slow: [number, number] = [0, 0]
   private sway: [number, number] = [0, 0]
 
-  constructor(seed: number, id: string, age: number) {
+  constructor(seed: number, id: string, age: number, grips: Hand[]) {
     this.old = age > 65
+    this.grips = [...grips]
     this.pick = createChance(seed, `${id}/stance`)
     this.hands = createChance(seed, `${id}/hands`)
     this.drift = createChance(seed, `${id}/sway`)
     const loose = this.hands.next()
     this.arms = { l: { kind: 'side', loose }, r: { kind: 'side', loose: (loose + this.hands.range(0.3, 0.7)) % 1 } }
     if (this.hands.chance(0.4)) this.arms[this.hands.chance(0.5) ? 'l' : 'r'].kind = 'front'
+    this.arms.l.hand = this.grips[0]
+    this.arms.r.hand = this.grips[1]
     this.fidget = this.hands.long(HAND)
     // somebody met in the middle of their wait: as likely on a leg as they are over a long time
     if (this.pick.chance(this.old ? 0.1 : 0.42)) this.change(this.pick.chance(0.5) ? 'l' : 'r', 'the leg they rest on')
@@ -73,8 +78,10 @@ export class Stance {
   settle(frame: Frame, face: number) {
     const behind = (s: Side) => Math.abs(wrap(frame.step[s].heading - face))
     const side: Side = behind('l') > behind('r') ? 'l' : 'r'
-    if (behind(side) < 6 * deg) return
-    this.change(other(side), 'one foot was left behind by the turn')
+    // having arrived, most people drop onto a leg even with both feet in place
+    const left = behind(side) >= 6 * deg
+    if (!left && !this.pick.chance(this.old ? 0.4 : 0.8)) return
+    this.change(other(side), left ? 'one foot was left behind by the turn' : 'they had come round and let themselves rest')
     this.crossing = 0.8
     if (this.old) this.wait = this.crossing + LEAST
   }
@@ -132,6 +139,9 @@ export class Stance {
   private moveHand(side: Side) {
     const { hands, arms } = this
     const front = arms[side].kind === 'side' && arms[other(side)].kind === 'side' && hands.chance(0.4)
-    arms[side] = { kind: front ? 'front' : 'side', loose: (arms[other(side)].loose + hands.range(0.25, 0.75)) % 1 }
+    const at = side === 'l' ? 0 : 1, spare = this.grips.splice(2, 1)[0]
+    this.grips.push(this.grips[at])
+    this.grips[at] = spare
+    arms[side] = { kind: front ? 'front' : 'side', loose: (arms[other(side)].loose + hands.range(0.25, 0.75)) % 1, hand: spare }
   }
 }

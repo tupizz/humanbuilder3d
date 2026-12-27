@@ -1,6 +1,6 @@
 /** What waiting people must and must not do, with a stub in place of the engine where time is long. */
 import { describe, expect, test } from 'vitest'
-import { slide, type Moment } from '../motion/analyse.ts'
+import { slip, type Moment } from '../motion/analyse.ts'
 import { Mover } from '../motion/mover.ts'
 import { createRig } from '../motion/solver.ts'
 import { measure } from '../person/measure.ts'
@@ -110,7 +110,7 @@ describe('the first three, on the engine', () => {
   const moments = run(24, 1)
 
   test('no planted foot slides, at rest or turning', () => {
-    for (const all of moments) expect(slide(all)).toBeLessThan(0.005)
+    for (const all of moments) expect(slip(all)).toBeLessThan(0.001)
   })
   test('they turn to a ball that rolled behind them', () => {
     // at least the attentive ones, by more than a quarter turn

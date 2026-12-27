@@ -35,6 +35,11 @@ export class Waiting {
       const mover = new Mover(rig, m.person)
       return { ...m, rig, mover, life: alive ? new Life(m.person, measures, { id: m.id, attention: m.attention }) : undefined, frame: mover.current, before: mover.current }
     })
+    // people side by side do not set off with the same foot
+    this.people.forEach(({ life }, k) => {
+      const beside = this.people[k - 1]?.life
+      if (life && beside) life.manner.turn.first = beside.manner.turn.first === 'near' ? 'far' : 'near'
+    })
   }
 
   /** From the world into the frame one person moves in. */

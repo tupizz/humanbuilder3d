@@ -16,6 +16,8 @@ export interface Ask {
     free?: FreeFoot
   }
   rest?: Record<Side, ArmRest>
+  /** how this person turns round on the spot */
+  turn?: TurnWay
   /** phase from 0 to 1, the breath going in first */
   breath?: { phase: number; depth: number }
 }
@@ -24,7 +26,13 @@ export interface Ask {
 export interface FreeFoot { ahead: number; out: number; turn: number }
 
 /** A named place for an arm to rest; `loose` from 0 to 1 is how far it hangs open. */
-export interface ArmRest { kind: 'side' | 'front'; loose: number }
+export interface ArmRest { kind: 'side' | 'front'; loose: number; hand?: Hand }
+
+/** How a hand hangs: fingers from open 0 to a fist 1, the rest in radians on top of what the arm already does. */
+export interface Hand { curl: number; wrist: number; deviation: number; turn: number }
+
+/** Shares of what anybody does: how far one step goes round, how long it takes and how much the arms trail. */
+export interface TurnWay { wide: number; pace: number; arms: number; first: 'near' | 'far' }
 
 export interface Told {
   /** standing, and facing the way that was asked */

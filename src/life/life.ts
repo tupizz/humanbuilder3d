@@ -5,6 +5,7 @@ import type { Measures } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
 import { Attend } from './attend.ts'
 import { createChance, type Chance } from './chance.ts'
+import { mannerOf, type Manner } from './manner.ts'
 import { Notice, type Seen } from './notice.ts'
 import { Stance, type Resting } from './stance.ts'
 
@@ -17,6 +18,7 @@ export class Life {
   now: { resting: Resting; looking: string; why: string }
   /** what began in this tick, for tests and films */
   began?: string
+  readonly manner: Manner
   private readonly stance: Stance
   private readonly notice: Notice
   private readonly attend: Attend
@@ -26,10 +28,11 @@ export class Life {
   private sinceEvent = 0
   private sinceLook = 0
 
-  constructor(person: Person, _measures: Measures, { id, attention = 0.7 }: { id: string; attention?: number }) {
-    this.stance = new Stance(person.seed, id, person.age)
+  constructor(person: Person, measures: Measures, { id, attention = 0.7 }: { id: string; attention?: number }) {
+    this.manner = mannerOf(person, measures, id, attention)
+    this.stance = new Stance(person.seed, id, person.age, this.manner.hands)
     this.notice = new Notice(person.seed, id, person.age, attention)
-    this.attend = new Attend(person.seed, id, person.age, attention)
+    this.attend = new Attend(person.seed, id, person.age, attention, this.manner.neck)
     this.lungs = createChance(person.seed, `${id}/breath`)
     this.breaths = this.lungs.range(12, 16) / 60
     this.breath = { phase: this.lungs.next(), depth: 1, rate: this.breaths }
@@ -71,7 +74,7 @@ export class Life {
     this.breath.phase += dt * this.breath.rate
     if (this.breath.phase >= 1) this.breath = { phase: this.breath.phase - 1, depth: this.lungs.range(0.85, 1.15), rate: this.breaths * this.lungs.range(0.9, 1.1) }
     this.now = { resting: stance.resting, looking: attend.looking, why: this.now.why }
-    return { ...gaze, stand, rest: arms, breath: { phase: this.breath.phase, depth: this.breath.depth } }
+    return { ...gaze, stand, rest: arms, turn: this.manner.turn, breath: { phase: this.breath.phase, depth: this.breath.depth } }
   }
 
   private start(why: string, look = false) {
