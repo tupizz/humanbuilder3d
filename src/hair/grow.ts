@@ -24,6 +24,8 @@ interface Patch { draw(random: Rng): Root; area: number }
 interface Lock { root: Root; q: V3; length: number; rank: number; points: V3[]; width: number; column: number }
 
 const mm = 0.001
+/** mm that hanging hair may be pushed clear of the skin, within what the field knows */
+const FREE = 14
 
 /** So many are single hairs, which may fall anywhere. */
 const FINE = 10000
@@ -159,7 +161,8 @@ function hang(g: Growth, root: Root, length: number, height: number, segments: n
     const turn = 1 - Math.exp(-ds / 16)
     d = normalize(add(scale(d, 1 - turn), scale(goal, turn)))
     p = add(p, scale(d, ds / 1000))
-    field.clear(p, (0.6 + 0.6 * want * smoothstep(20, 90, s)) / 1000)
+    // Further out than the field reaches there is no way out to push it, and it would hang still.
+    field.clear(p, Math.min(FREE, 0.6 + 0.6 * want * smoothstep(20, 90, s)) / 1000)
     if (i % inner === 0) out.push(p)
   }
   return out
@@ -330,6 +333,12 @@ function growLong(g: Growth): Strand[] {
     cutBelow(points, cutLine(q))
     if (astray(points, q)) continue
     push(points, width, curly ? Column.coil : random.next() < 0.5 ? Column.full : Column.lock, 0, 0.4, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5))
+  }
+  // Combed away from the edge it would leave a strip of skin between the first hairs and the locks.
+  if (!curly) for (const { root, q } of spread(g, 9000, 'hair.edge', (q) => { const d = scalp.inside(q); return q[2] > 5 && !scalp.bangs(q) ? smoothstep(3, 7, d) * smoothstep(26, 16, d) * (1 - whisker(spec, q)) : 0 }, g.edge)) {
+    const points = hang(g, root, 45 + 40 * random.next(), 0.6 + 1.6 * random.next(), 5, 0.15 * random.normal(), q[2] > reach)
+    cutBelow(points, cutLine(q))
+    if (!astray(points, q) && !overEar(g, points)) push(round(points), 2 + 2 * random.next(), random.next() < 0.5 ? Column.lock : Column.thin, 0, 0.3, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5), undefined, 20)
   }
   // Combed off the face the hairline is all one sees of the front, so it is made of hairs, not of locks.
   const bared = spec.way === 'back' ? 1 : 0.8
