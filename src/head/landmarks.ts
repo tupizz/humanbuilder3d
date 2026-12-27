@@ -1,7 +1,7 @@
 // Shape values -> where the anatomical landmarks of this head sit, in the head frame, mm.
 import type { V3 } from './math.ts'
 import type { Shape } from './shape.ts'
-import { clamp, lerp } from './math.ts'
+import { clamp, lerp, smoothstep } from './math.ts'
 
 export function landmarks(s: Shape) {
   const tx = s.headBreadth * 0.476
@@ -45,7 +45,7 @@ export function landmarks(s: Shape) {
   const ex: V3 = [exX, enY + Math.tan((s.canthalTilt * Math.PI) / 180) * (exX - en[0]), n[2] - 13.5 - s.eyeSet]
   const al: V3 = [s.noseWidth / 2, ySn + 6.5, sn[2] - 3]
   // The fold under the lower lip stays under the lip, however full.
-  const sl: V3 = [0, Math.min(gn[1] + s.chinHeight, sto[1] - 1.12 * s.lowerVermilion - 5.5), sto[2] - 6 + (pg[2] - sto[2]) * 0.3]
+  const sl: V3 = [0, Math.min(gn[1] + s.chinHeight, sto[1] - 1.12 * s.lowerVermilion - 5.5), sto[2] - 6 + 4 * smoothstep(8.5, 3.5, s.lowerVermilion) + (pg[2] - sto[2]) * 0.3]
   const go: V3 = [s.jawBreadth / 2, -s.ramusHeight * 0.93, 14 * (s.depthChin / 146.6)]
   const zy: V3 = [s.faceBreadth / 2, -2, depth(s.depthSubnasale, 0) * 0.37]
   const ft: V3 = [s.foreheadBreadth / 2, yN + 16, n[2] * 0.66]

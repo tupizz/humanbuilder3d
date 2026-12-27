@@ -326,7 +326,7 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   for (let i = 1; i < noseLoops.length; i++) bridge(noseLoops[i - 1], noseLoops[i], false)
   let ringOfNose = noseLoops[noseLoops.length - 1]
   for (const [size, up, back] of [[1, 0, 0], [0.97, 1.5, 0], [0.92, 5, 1.5], [0.5, 9, 4]]) {
-    const next = nose.tube(size, up, back).reverse().map((p) => vertex(p, up > 0 ? Region.nostril : Region.skin))
+    const next = nose.tube(size, up, back).reverse().map((p) => vertex(p, Region.nostril))
     bridge(ringOfNose, next, true)
     ringOfNose = next
   }
@@ -350,6 +350,18 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   const end = lipLoops[lipLoops.length - 1]
   for (let k = 0; k + 1 < CORNER; k++) faces.push([end[k], end[k + 1], end[POINTS - 2 - k], end[POINTS - 1 - k]])
   faces.push([end[CORNER - 1], end[CORNER], end[CORNER + 1]])
+
+  // Between nose, mouth and cheek three patches of the cage meet: even them out, or they show as a raised shelf.
+  const upperSkin = [...lipLoops[0].slice(3, POINTS - 3), ...lipLoops[1].slice(5, POINTS - 3), ...lipEdge.slice(3, 7), at(3, 8), at(4, 8), at(4, 9), at(4, 10), at(4, 11), at(5, 9), at(5, 10), ...noseLoops[1].slice(2, 5), noseLoops[2][3]]
+  const touching = new Map(upperSkin.map((v) => [v, new Set<number>()]))
+  for (const f of faces) f.forEach((v, i) => touching.get(v)?.add(f[(i + 1) % f.length]).add(f[(i + f.length - 1) % f.length]))
+  for (let pass = 0; pass < 4; pass++) {
+    const moved = [...touching].map(([v, set]): [number, V3] => {
+      const mean = [...set].reduce((c, n) => add(c, scale(points[n], 1 / set.size)), [0, 0, 0] as V3)
+      return [v, mix(points[v], mean, 0.5)]
+    })
+    for (const [v, p] of moved) points[v] = p
+  }
 
   // ---- ears
   const earLoop = [

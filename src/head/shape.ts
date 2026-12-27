@@ -164,7 +164,7 @@ export function shapeOf(person: Person): Shape {
   shape.bands = 1 + 0.35 * shape.bands
   // Chin and nose base sit on the same skull: drawn apart, some chins fall far behind.
   const usualGap = lerp(table.depthChin[0] - table.depthSubnasale[0], table.depthChin[2] - table.depthSubnasale[2], male)
-  shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 6)
+  shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 4)
   shape.headHeight = (person.height - body.head.tragionY) * 1000
   shape.neckGirth = body.girth.neck * 1000
   // Long and narrow skulls to short and broad ones.
@@ -188,7 +188,7 @@ export function shapeOf(person: Person): Shape {
   shape.browHeight -= 2 * shape.ageing
   shape.lidHood += 2 * shape.ageing
   shape.tipRotation -= 5 * shape.ageing
-  shape.cornerLift -= 1.4 * shape.ageing
+  shape.cornerLift -= 0.8 * shape.ageing
   shape.jawCrisp -= 1.6 * shape.ageing
   for (const [name, [, female, male_, sd, perFat]] of Object.entries(tissue)) {
     shape[`depth_${name as TissuePoint}`] = lerp(female, male_, male) + sd * 0.6 * clamp(random.normal(), -2, 2) + perFat * clamp(fat, -1.2, 2.5)

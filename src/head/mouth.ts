@@ -18,10 +18,12 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
   const at = [...LOWER, 1, ...UPPER, peak, 0]
   const upper = (k: number) => k > CORNER
 
+  // A thin lower lip hardly stands out over the hollow under it.
+  const thick = clamp(s.lowerVermilion / 9, 0.3, 1)
   // The seam follows the arch of the teeth; a small tubercle hangs in the middle of the upper lip.
-  const wrap = (f: number) => -12 * Math.pow(f, 2.15)
+  const wrap = (f: number) => -11 * Math.pow(f, 2)
   const seamY = (f: number) =>
-    s.cornerLift * f * f + (0.4 + 0.35 * s.seamWave) * Math.sin(Math.PI * smoothstep(0, 0.75, f)) - (0.3 + 0.25 * s.cupidBow + 0.25 * s.tubercle) * Math.exp(-((f / 0.14) ** 2))
+    s.cornerLift * f * f + (0.4 + 0.35 * s.seamWave) * (0.4 + 0.6 * thick) * Math.sin(Math.PI * smoothstep(0, 0.75, f)) - (0.3 + 0.25 * s.cupidBow + 0.25 * s.tubercle) * (0.4 + 0.6 * thick) * Math.exp(-((f / 0.14) ** 2))
   // Height of the red over the seam as a share of its height in the middle.
   const redAbove = (f: number, k: number) => {
     const bow = 0.3 * s.cupidBow
@@ -37,7 +39,7 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
 
   // Along each loop at the corner: how far out and how deep, so that the corner sinks into a small pit.
   const pit: Record<Exclude<LipLoop, 'far'>, [number, number]> = {
-    near: [5, -0.4], roll: [2.6, -1.9], border: [1.1, -3], upperThird: [0.5, -3.4], crest: [-0.2, -3.8], wet: [-0.8, -4.4], seam: [-1.4, -5.2],
+    near: [5, 0.6], roll: [2.6, -1.4], border: [1.1, -3], upperThird: [0.5, -3.4], crest: [-0.2, -3.8], wet: [-0.8, -4.4], seam: [-1.4, -5.2],
   }
   // Across the lips: share of the way from border to seam, share of the full bulge of the upper and of the lower lip.
   // The lower lip is a roll, fullest well below the seam; the upper one is fullest near it.
@@ -56,10 +58,10 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
     const up = upper(k), near = taper(f)
     // The lower lip runs up a little behind the upper one, so no gap opens along the seam.
     const tucked = !up && loop === 'seam'
-    const seam: V3 = [x, sto[1] + seamY(f) + (tucked ? 1.2 * near : 0), sto[2] + wrap(f) - (tucked ? 0.5 * near : 0) - (up ? 0 : 1.3 * near)]
+    const seam: V3 = [x, sto[1] + seamY(f) + (tucked ? 1.2 * near : 0), sto[2] + wrap(f) - (tucked ? 0.5 * near : 0) - (up ? 0 : (1.3 + 1.8 * (1 - thick)) * near)]
     const height = up ? 0.81 * s.upperVermilion * redAbove(f, k) : 1.12 * s.lowerVermilion * redBelow(f)
     // Seen from the side the upper lip leans over the lower one.
-    const edge: V3 = [x, sto[1] + s.cornerLift * f * f + (up ? height : -height), seam[2] + (up ? 1.7 : 1.5) * near + 1.2 * (1 - near)]
+    const edge: V3 = [x, sto[1] + s.cornerLift * f * f + (up ? height : -height), seam[2] + (up ? 1.7 : 1.5 * thick) * near + 1.2 * (1 - near)]
     const place = across[loop]
     if (place) {
       const p = mix(edge, seam, place[0])
@@ -69,7 +71,7 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
     const side = up ? 1 : -1
     const ridge = up ? (k === POINTS - 1 ? -1.1 : k === POINTS - 2 ? 1 : k === POINTS - 3 ? -0.2 : 0) : 0
     if (loop === 'roll') return add(edge, [0.02 * x, side * (up ? 1.3 * room : 1.3), (up ? 0.5 : -0.1) * near + ridge * 0.7])
-    return add(edge, [0.07 * x, side * (up ? 3.8 * room : 3.6), (up ? -0.25 : -2.2) * near + ridge])
+    return add(edge, [0.07 * x, side * (up ? 3.8 * room : 3.6), (up ? -0.25 : -2.2 * thick) * near + ridge])
   }
   const loop = (name: Exclude<LipLoop, 'far'>) => at.map((_, k): V3 => {
     const p = point(name, k)
