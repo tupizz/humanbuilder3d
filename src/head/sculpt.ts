@@ -35,7 +35,7 @@ export const cranium: [number, number, number, number][] = [
 ]
 
 // Sagittal curve from the hairline over the crown to the back, same count as the side columns minus one.
-export const crown: V3[] = [[0, 114, 68], [0, 132.3, 28], [0, 131.2, -26], [0, 110, -80]]
+export const crown: V3[] = [[0, 112, 58], [0, 130.5, 14], [0, 128.5, -40], [0, 107, -77]]
 
 export const COLUMNS = 18
 export const SIDE = 5
