@@ -1,7 +1,6 @@
-# Gente 3D: the plan
+# humanbuilder3d: the plan
 
 3D people made from scratch by our own code, seen in three.js, who move as close as possible to real people.
-The name is provisional. "Gente" is the everyday Brazilian word for people.
 
 ## What can be adjusted
 
