@@ -7,7 +7,7 @@ import type { Measures } from '../person/measure.ts'
 import { cross, normalize, sub, type Vec3 } from '../person/vec.ts'
 import { mirrorX, SIDES, type Side } from './cage.ts'
 import { handLayout } from './extremities.ts'
-import { axisAngle, between, IDENTITY, inverse, mul, rx, ry, rz, type Quat } from './quat.ts'
+import { axisAngle, between, IDENTITY, inverse, mul, rotate, rx, ry, rz, type Quat } from './quat.ts'
 import { bone, BONES } from './skeleton.ts'
 
 export interface Trunk { flex?: number; side?: number; twist?: number }
@@ -91,10 +91,17 @@ export function localRotations(m: Measures, a: Angles): Quat[] {
     const scapula = rz(sign * girdle * 0.68)
     set(`clavicle_${side}`, clavicle)
     set(`scapula_${side}`, scapula)
-    set(`upperarm_${side}`, mul(inverse(mul(clavicle, scapula)), target, inverse(rest)))
+    const upper = mul(inverse(mul(clavicle, scapula)), target, inverse(rest))
+    set(`upperarm_${side}`, upper)
 
+    // the skin near the shoulder follows the swing of the arm but only a little of its turn about itself
     const upperAxis = normalize(sub(elbow, shoulder))
-    set(`upperarm_twist_01_${side}`, axisAngle(upperAxis, sign * (arm.rot ?? 0) * 0.55))
+    const swing = between(upperAxis, rotate(upper, upperAxis))
+    const turned = mul(inverse(swing), upper)
+    let about = 2 * Math.atan2(turned[0] * upperAxis[0] + turned[1] * upperAxis[1] + turned[2] * upperAxis[2], turned[3])
+    if (about > Math.PI) about -= 2 * Math.PI
+    if (about < -Math.PI) about += 2 * Math.PI
+    set(`upperarm_twist_01_${side}`, axisAngle(upperAxis, -about * 0.65))
 
     const foreAxis = normalize(sub(wrist, elbow))
     const restBend = Math.acos(Math.min(1, upperAxis[0] * foreAxis[0] + upperAxis[1] * foreAxis[1] + upperAxis[2] * foreAxis[2]))

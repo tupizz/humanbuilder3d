@@ -144,7 +144,7 @@ function trunkWeights(m: Measures, p: Vec3): Weights {
   const out = step(0.025, j.shoulder[0] * 0.85, x)
   if (p[2] < -0.02) blend(`scapula_${side}`, 0.75 * out * step(j.spine_03[1] - 0.06, j.spine_03[1] + 0.07, p[1]))
   else blend(`clavicle_${side}`, 0.8 * out * high)
-  blend(`upperarm_${side}`, 0.55 * step(j.shoulder[0] * 0.62, j.shoulder[0] * 1.05, x) * step(j.shoulder[1] - 0.17, j.shoulder[1] - 0.04, p[1]))
+  blend(`upperarm_twist_01_${side}`, 0.5 * step(j.shoulder[0] * 0.62, j.shoulder[0] * 1.05, x) * step(j.shoulder[1] - 0.17, j.shoulder[1] - 0.04, p[1]))
   // the buttocks, groin and hips follow the thigh
   const low = step(j.hip[1] + 0.085, j.hip[1] - 0.06, p[1])
   blend(`thigh_${side}`, low * (0.32 + 0.42 * step(0.01, 0.1, x)))
@@ -341,7 +341,7 @@ function arm(cage: Cage, person: Person, m: Measures, side: Side, rim: number[],
     const w = frame.w(ring.s)
     const ids = limbRing(cage, centre, u, w, ring.a, ring.b, angles, (p, o) => {
       const near = ring.s < 0.3
-      return { p, o, groups: near ? (['trunk', `arm_${side}`] as Group[]) : [`arm_${side}` as Group], weights: near ? [[`upperarm_${side}`, 0.85], [`scapula_${side}`, 0.1], [`upperarm_twist_01_${side}`, 0.3]] : armWeights(ring.s, side), garment: false }
+      return { p, o, groups: near ? (['trunk', `arm_${side}`] as Group[]) : [`arm_${side}` as Group], weights: near ? [[`upperarm_twist_01_${side}`, 0.8], [`scapula_${side}`, 0.2]] : armWeights(ring.s, side), garment: false }
     })
     cage.bridge(previous, ids)
     if (ring.s === 0.5 || ring.s === 1.2 || ring.s === 2) cage.stations.push({ name: `${ring.s === 0.5 ? 'biceps' : ring.s === 1.2 ? 'forearm' : 'wrist'}_${side}`, ids })

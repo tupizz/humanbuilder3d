@@ -132,6 +132,25 @@ function calibrate(cage: Cage, topo: Topology, measures: Measures, positions: Fl
   }
 }
 
+/** Widens the blend between bones on the trunk and limbs; hands and feet keep their crisp joints. */
+function soften(weights: Float32Array, stride: number, near: Uint32Array[], groups: Float32Array, rounds: number) {
+  const next = new Float32Array(weights.length)
+  for (let round = 0; round < rounds; round++) {
+    next.set(weights)
+    for (let i = 0; i < near.length; i++) {
+      let follow = 0
+      for (let g = 0; g < GROUPS.length; g++) follow += groups[i * GROUPS.length + g]
+      if (follow < 0.5) continue
+      for (let b = 0; b < stride; b++) {
+        let sum = 0
+        for (const j of near[i]) sum += weights[j * stride + b]
+        next[i * stride + b] = (weights[i * stride + b] + sum / near[i].length) / 2
+      }
+    }
+    weights.set(next)
+  }
+}
+
 let cageNear: Uint32Array[] | undefined
 const cageNeighbours = (cage: Cage) => (cageNear ??= neighbours(cage.faces, cage.vertices.length))
 
@@ -184,6 +203,7 @@ export function buildBody(person: Person, options: { anatomy?: boolean } = {}): 
   for (let i = 0; i < count; i++) if (worn[i]) for (let c = 0; c < 3; c++) positions[i * 3 + c] += normals[i * 3 + c] * 0.0018
 
   const dense = sub.apply(denseWeights(cage), BONES.length)
+  soften(dense, BONES.length, topo.near, groups, 6)
   const skinIndex = new Uint16Array(count * 4)
   const skinWeight = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) {
