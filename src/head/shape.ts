@@ -123,6 +123,9 @@ export function shapeOf(person: Person): Shape {
     if (name === 'headLength') shape[name] = body.head.length * 1000 + clamp(drawn * 0.6 + byHand, -2, 2) * sd
     if (name === 'headBreadth') shape[name] = body.head.breadth * 1000 + clamp(drawn * 0.6 + byHand, -2, 2) * sd
   }
+  // Chin and nose base sit on the same skull: drawn apart, some chins fall far behind.
+  const usualGap = lerp(table.depthChin[0] - table.depthSubnasale[0], table.depthChin[2] - table.depthSubnasale[2], male)
+  shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 6)
   shape.headHeight = (person.height - body.head.tragionY) * 1000
   shape.neckGirth = body.girth.neck * 1000
   // Young adult -> 41-65, Brazilian women (Tab. in docs/SOURCES.md); applied to both sexes.
