@@ -128,7 +128,9 @@ def strides(rec, zero):
             # a stride ends as it began
             body -= (body[:, -1:] - body[:, :1]) * (np.linspace(0, 1, N + 1) - 0.5)
             sole = rec['toe'][s] - rec['heel'][s]
-            pitch = np.arctan2(sole[:, 1], np.hypot(sole[:, 0], sole[:, 2]))
+            # along the way of travel, so that a foot swung up behind may point past straight down
+            pitch = np.arctan2(sole[:, 1], sole[:, 2])
+            pitch = np.where(pitch > 2, pitch - 2 * np.pi, pitch)
             pitch = pitch - resample(pitch, i0 + 0.3 * (io - i0), i0 + 0.5 * (io - i0), 5).mean()
             w = resample(lead, io, i1, M)
             u = (w - w[0]) / L

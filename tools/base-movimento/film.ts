@@ -36,8 +36,8 @@ export const SCENES: Record<string, Scene> = {
     actors: [{ patch: MAN, aside: -0.72 }, { patch: { sex: 0, age: 45, fat: 0.33, height: 1.65 }, seed: 3, aside: 0 }, { patch: { sex: 1, age: 75, fat: 0.28, height: 1.7 }, seed: 8, aside: 0.72 }],
     script: [[0, { action: 'walk', speed: 1.1 }]], from: 2.5, to: 8, views: [{ azimuth: 28, span: 3.5 }],
   },
-  run: { actors: [{ patch: MAN }], script: [[0, { action: 'run' }]], from: 3, to: 6.5, views: [SIDE] },
-  'run-front': { actors: [{ patch: WOMAN, seed: 5 }], script: [[0, { action: 'run' }]], from: 3, to: 6, views: [FRONT] },
+  run: { actors: [{ patch: MAN }], script: [[0, { action: 'run' }]], from: 3.5, to: 7, views: [SIDE] },
+  'run-front': { actors: [{ patch: WOMAN, seed: 5 }], script: [[0, { action: 'run' }]], from: 3.5, to: 6.5, views: [FRONT] },
   stop: { actors: [{ patch: MAN }], script: [[0, { action: 'run' }], [4, { action: 'stop' }]], from: 2.8, to: 7.6, views: [SIDE] },
 }
 
@@ -131,7 +131,7 @@ if (import.meta.main) {
     writePng(`${OUT}/strip-${args[0]}.png`, s.width, s.height, s.rgb)
   } else {
     // --blind: no names, and the sides swapped where the letters of the scene say so
-    const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 2 === 1
+    const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, +(process.env.SHUFFLE ?? 7)) % 2 === 1
     const kinds: ('engine' | 'learned')[] = swap ? ['learned', 'engine'] : ['engine', 'learned']
     let out: ReturnType<typeof spawn> | undefined
     for (const shots of play(args[0], kinds)) {

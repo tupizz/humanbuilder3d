@@ -1,4 +1,4 @@
-"""Many people to a mean, what steers it, and how people differ. venv/bin/python learn.py  ->  data/curves.json
+"""Many people to a mean, what steers it, and how people differ. python -I -B learn.py  ->  data/curves.json
 
 A row is one person at one speed: 16 body curves as Fourier terms, 5 foot curves sampled along stance and swing,
 5 numbers of rhythm. A ridge regression on speed, age, build, sex and stature gives the mean; the main variations
@@ -7,9 +7,11 @@ of what is left between people are the draw that makes one person walk unlike th
 import json
 import os
 import re
+import sys
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves it out
 import people
 import strides as S
 
@@ -128,8 +130,10 @@ def quiet(x):
 
 
 # Somebody standing with hanging arms reads 30 degrees at the elbow and -8 at the shoulder in both archives, because the
-# markers sit on the skin; part of it is taken back. The 4 degrees less of width in the walk and the 3 of tilt are our own choice, by eye.
-MARKERS = {'walk': {'elbow': -10, 'armFlex': 4, 'armAbd': -4, 'tilt': 3}, 'run': {'elbow': -10, 'armFlex': 4}}
+# markers sit on the skin; part of it is taken back. The pelvis is tipped 3 degrees, or a leg behind the body would need more
+# than our hip gives, and the trunk gives them back. The other 2 of the trunk and the width of the arms are our own
+# choice, by eye. Degrees.
+MARKERS = {'walk': {'elbow': -10, 'armFlex': 2, 'armAbd': -2, 'tilt': 3, 'flex': -5}, 'run': {'elbow': -10, 'armFlex': 8}}
 
 
 def learn(rows, columns, lab, keep, ridge, markers):

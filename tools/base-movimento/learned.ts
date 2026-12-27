@@ -20,12 +20,13 @@ const G = 9.81, deg = Math.PI / 180, TAU = Math.PI * 2
 const SIDES = ['l', 'r'] as const
 type Side = 'l' | 'r'
 const smooth = (t: number) => ((t = clamp(t, 0, 1)), t * t * (3 - 2 * t))
-const SHIFT = +(process.env.SHIFT ?? 0.035)
+/** Hips up and ahead, shares of the leg: what makes hip and knee bend as in the recordings (fit.ts) once feet and mass are the engine's. */
+export const FIT = { walk: { up: 0.008, ahead: 0.05 }, run: { up: 0, ahead: 0.12 } }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** How long a leg lets itself be pulled: it never comes quite straight, and gets there without a corner. */
 export const stretch = (d: number, L: number) => {
-  const soft = 0.982 * L, room = 0.0165 * L
+  const soft = 0.992 * L, room = 0.0072 * L
   return d < soft ? d : soft + room * (1 - Math.exp(-(d - soft) / room))
 }
 
@@ -187,6 +188,7 @@ export class Learned {
   private runs = 0
   private struck: Record<Side, number> = { l: -1e9, r: -1e9 }
   private sag = 0
+  private held: [number, number] = [0, 0]
   private beat = { p: 0, rate: 0 }
   readonly clear: Clearance
   private frame: Frame
@@ -298,12 +300,12 @@ export class Learned {
     // --- where the pelvis would be, to know what the legs can reach
     const plan = this.inner.com as [number, number]
     // the plan knows a mass on a stick; measured hips travel a little ahead of where that puts them
-    const lead = SHIFT * L * g * (1 - q)
+    const lead = mix(FIT.walk.ahead, FIT.run.ahead, q) * L * g
     const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead, plan[1] + Math.cos(e.heading) * lead]
     const level = this.inner.floorLevel().y as number
     const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')]
     const middle = rotate(local, this.hips)
-    const high = level + this.shape.ankle + both('height') * L - middle[1]
+    const high = level + this.shape.ankle + (both('height') + mix(FIT.walk.up, FIT.run.up, q)) * L - middle[1]
     const position: Vec3 = [com[0] + this.offset[0], mix(e.world.position[bone('pelvis')][1], high, g), com[1] + this.offset[1]]
     const hipOf = (side: Side): Vec3 => {
       const h = rotate(local, [0, 1, 2].map((c) => this.rig.rest[bone(`thigh_${side}`)][c] - this.rig.rest[bone('pelvis')][c]) as Vec3)
@@ -374,7 +376,10 @@ export class Learned {
       }
     }
     this.sag = Math.max(drop * 1.05, this.sag * Math.exp(-(q > 0.5 ? 12 : 8) * dt))
+    this.held = this.held.map((v) => v * Math.exp(-10 * dt)) as [number, number]
+    position[0] += this.held[0]
     position[1] -= this.sag
+    position[2] += this.held[1]
 
     // --- arms
     const arm = (side: Side): ArmGoal => {
@@ -400,7 +405,14 @@ export class Learned {
         if (miss < 0.001) continue
         again = true
         if (e.phase[side] > 0.3 && goals[side].pitch > -60 * deg) goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, goals[side].pitch - Math.min(6 * deg, miss * 9))
-        else (position[1] -= miss * 1.2), (this.sag += miss * 1.2)
+        else if (e.phase[side] > 0.3) {
+          // the hip gives no more extension: going down would not help, so the body waits for the foot
+          for (const [k, axis] of [[0, 0], [1, 2]]) (position[axis] += a[axis] - got[axis]), (this.held[k] += a[axis] - got[axis])
+          // with the other foot down already, this one may leave a little early
+          const down = e.contact.l && e.contact.r ? 0 : Math.max(0, got[1] - a[1])
+          position[1] -= down
+          this.sag += down
+        } else (position[1] -= miss * 1.2), (this.sag += miss * 1.2)
       }
       if (!again) break
       solved = run()

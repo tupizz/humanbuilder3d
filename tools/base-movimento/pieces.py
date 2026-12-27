@@ -1,12 +1,14 @@
-"""Road C: short real pieces in our own angles, 30 times a second.  venv/bin/python pieces.py  ->  data/pieces.json
+"""Road C: short real pieces in our own angles, 30 times a second.  python -I -B pieces.py  ->  data/pieces.json
 
 Lengths are shares of the leg (thigh + shin) and times are divided by sqrt(leg / g), so that a piece fits another body.
 """
 import json
 import os
+import sys
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves it out
 import people
 import strides as S
 
