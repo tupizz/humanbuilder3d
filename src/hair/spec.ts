@@ -21,6 +21,8 @@ export interface HairSpec {
   shade: Shade
   beard: Beard
   color: Rgb
+  /** as it grows, which shows at the roots, in brows and in the beard when the rest is dyed */
+  natural: Rgb
   white: Rgb
   /** share of hairs that are white */
   grey: number
@@ -113,7 +115,7 @@ export function hairSpec(person: Person): HairSpec {
   const cut: Cut = style ? STYLES[style].cut : 'bald'
 
   // Blond, red and light brown on dark skin come out of a bottle: rare unless they are asked for.
-  const fair = clamp01((0.7 - person.skin.melanin) / 0.45), light = 0.05 + 1.8 * fair ** 1.5
+  const fair = clamp01((0.7 - person.skin.melanin) / 0.45), light = 0.03 + 1.82 * fair ** 3
   const shadeDraw = weighted<Shade>(random, { black: 0.42, darkbrown: 0.3, brown: 0.05 + 0.13 * fair, lightbrown: 0.07 * light, blond: 0.04 * light, red: 0.02 * light, grey: 0 })
   const shade = pick(wanted.colour, SHADE_NAMES, shadeDraw)
   // Greying (Panhard et al. 2012): more people and more of each head with the years, men a little earlier.
@@ -122,6 +124,9 @@ export function hairSpec(person: Person): HairSpec {
   const grey = shade === 'grey' ? 0.85 : clamp01(greyShare)
   const [eu, pheo] = SHADES[shade === 'grey' ? 'darkbrown' : shade]
   const jitter = Math.exp(random.normal() * 0.15)
+  // Then brows, beard and the roots keep what grows there by itself.
+  const dyed = ['lightbrown', 'blond', 'red'].includes(shade) && person.skin.melanin > 0.5
+  const [ownEu, ownPheo] = dyed ? SHADES.darkbrown : [eu, pheo]
 
   const [radius, pitch] = COIL[curl]
   const coil = Math.exp(random.normal() * 0.12)
@@ -143,6 +148,7 @@ export function hairSpec(person: Person): HairSpec {
   return {
     curl, cut, style, shade, beard,
     color: pigmentColor(eu * jitter, pheo * jitter),
+    natural: pigmentColor(ownEu * jitter, ownPheo * jitter),
     white: pigmentColor(...SHADES.grey).map((c) => c * 0.62) as Rgb,
     grey,
     // Hairs per cm2 and diameter of Brazilians of 18 to 35 (Loussouarn et al. 2016); the fall with age is a guess.

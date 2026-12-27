@@ -40,3 +40,6 @@ export const glossOf = ({ curl, top, beardLength }: { curl: 'straight' | 'wavy' 
   part === 'head' ? { straight: 1, wavy: 0.55, curly: 0.55, coily: 0.5 }[curl] * Math.min(0.75, 0.08 + top / 260) : part === 'beard' ? (beardLength < 2 ? 0 : 0.05) : 0.12
 /** Light that crossed many hairs is never quite black. Only black hair needs it: on brown it would lay a grey over the colour. Brows and beard are too thin for much of it. */
 export const floorOf = (part: string, color: Rgb) => (part === 'head' ? 0.004 + 0.024 * Math.exp(-color[0] / 0.015) : 0.004)
+
+/** Share of the length over which dyed hair has grown out, for hair of `top` mm. */
+export const grownOut = (top: number) => Math.min(0.5, 18 / top)

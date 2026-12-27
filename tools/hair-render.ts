@@ -4,7 +4,7 @@
  */
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
-import { floorOf, glossOf } from '../src/hair/color.ts'
+import { floorOf, glossOf, grownOut } from '../src/hair/color.ts'
 import { drawnAt, farOf, LASH_END } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
@@ -312,7 +312,8 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const white = single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far
         const grey = hair!.colors.white
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
-        const base = color.map((x, k) => (x + (grey[k] - x) * white) ** p) as V
+        const reach = grownOut(hair!.spec.top), dye = step(reach * 0.3, reach, along), roots = parts[id - 100].name === 'head' ? hair!.colors.root : color
+        const base = color.map((c, k) => { const x = roots[k] + (c - roots[k]) * dye; return (x + (grey[k] - x) * white) ** p }) as V
         const shine = glossOf(hair!.spec, parts[id - 100].name) * (1 - WORN * step(0.35, 0.9, along)), floor = floorOf(parts[id - 100].name, color)
         const front = 0.22 + 0.78 * near, seenThrough = BEHIND * Math.max(0, mean - less * dot(n0, V_))
         for (const [to, light] of [[L, key], [rimAt, rim]] as const) {
