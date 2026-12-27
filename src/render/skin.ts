@@ -1,6 +1,6 @@
 // Skin in TSL: light wraps under the surface, shine by region, and a relief of pores, furrows and lines of age.
 import * as THREE from 'three/webgpu'
-import { Fn, atan, attribute, cameraPosition, diffuseColor, faceDirection, float, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalView, normalWorld, positionGeometry, positionView, positionViewDirection, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { Fn, atan, attribute, diffuseColor, faceDirection, float, mix, mx_noise_float, normalGeometry, normalView, positionGeometry, positionView, positionViewDirection, reflect, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { blocker } from './light.ts'
 import { COARSE_TILE, FINE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
 
@@ -68,19 +68,6 @@ const raised = Fn(([dx, dy]: [Float, Float]) => {
   return det.abs().mul(normalView).sub(det.sign().mul(dx.mul(r1).add(dy.mul(r2)))).normalize()
 })
 
-/**
- * How much of what the skin would mirror is hidden by the neck, taken as an upright column.
- * Without it the lower edge of the jaw, seen at a grazing angle, mirrors a room that the neck stands in front of.
- * `neck`: how far forward its axis is, its radius, and the height it reaches, from the chest up; radius 0 is no neck.
- */
-function behindNeck(neck: THREE.Node<'vec3'>) {
-  const at = modelWorldMatrixInverse.mul(vec4(positionWorld, 1)).xyz.sub(vec3(0, 0, neck.x))
-  const ray = modelWorldMatrixInverse.mul(vec4(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld), 0)).xyz
-  const travel = at.xz.dot(ray.xz).negate().div(ray.xz.dot(ray.xz).max(1e-4))
-  const nearest = at.add(ray.mul(travel))
-  return smoothstep(neck.y.mul(1.15), neck.y.mul(0.25), nearest.xz.length()).mul(smoothstep(0, 0.04, travel)).mul(smoothstep(neck.z.add(0.04), neck.z.sub(0.03), nearest.y)).mul(smoothstep(neck.z.sub(0.2), neck.z.sub(0.12), nearest.y)).mul(step(0.001, neck.y))
-}
-
 export function skinMaterial() {
   const material = new SkinMaterial()
   const hair = uniform(new THREE.Color(0x201510))
@@ -89,7 +76,7 @@ export function skinMaterial() {
   const p = positionGeometry // the rest pose, so nothing swims when the body moves
   // Lines of age: the head frame's origin with how old the skin is, the outer corner of the left eye, what is this person's own.
   const frame = uniform(new THREE.Vector4()), corner = uniform(new THREE.Vector3()), own = uniform(new THREE.Vector4())
-  const mouth = uniform(new THREE.Vector3()), neck = uniform(new THREE.Vector3())
+  const mouth = uniform(new THREE.Vector3())
   const q = p.sub(frame.xyz), old = frame.w
 
   // stubble, thin, cavity, lip; then pores, lines, oil, uneven
@@ -156,12 +143,15 @@ export function skinMaterial() {
   const cover = marks.x.mul(blotch.mul(0.25).add(pore.mul(0.5)).add(0.62)).clamp(0, 1)
   material.colorNode = mix(mix(skin, shadow, cover), albedo.mul(vec3(0.2, 0.12, 0.09)), mole).mul(marks.z.mul(-0.38).add(1))
 
-  material.roughnessNode = float(0.6).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.15))
-  const open = behindNeck(neck).oneMinus()
+  // Below the jaw the skin has little oil: it is duller there than on the face.
+  const dull = smoothstep(0.15, 0.05, grain.z)
+  material.roughnessNode = float(0.6).add(dull.mul(0.1)).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.15))
+  // What the head and the neck stand in front of is not mirrored: the lower edge of the jaw, seen at a grazing angle, would shine.
+  const open = material.skull.open(reflect(positionViewDirection.negate(), normalView) as Vec3)
   material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.1)).mul(marks.z.oneMinus()).mul(open)
   material.clearcoatRoughness = 0.35
-  material.specularIntensityNode = marks.z.mul(-0.95).add(1).mul(pore.mul(grain.x).mul(-0.5).add(1)).mul(open)
+  material.specularIntensityNode = marks.z.mul(-0.95).add(1).mul(pore.mul(grain.x).mul(-0.5).add(1)).mul(dull.mul(-0.45).add(1)).mul(open)
   material.ior = 1.4
   material.aoNode = marks.z.mul(-0.6).add(1)
-  return { material, hair, moles, frame, corner, own, mouth, neck }
+  return { material, hair, moles, frame, corner, own, mouth }
 }

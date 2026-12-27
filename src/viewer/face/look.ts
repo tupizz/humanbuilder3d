@@ -81,9 +81,7 @@ export function createLook() {
       const random = createRng(person.seed, 'face.lines')
       skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())
       skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
-      const worn = skullOf(head)
-      skin.neck.value.set(worn.neck[1], worn.breadth, worn.top)
-      skin.material.skull.wear(worn)
+      skin.material.skull.wear(skullOf(head))
       const outer = head.lashes[0][head.lashes[0].length - 1]
       skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
       const marks = moles(head, person)
