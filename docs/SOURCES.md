@@ -16,6 +16,9 @@ One row per source. Each session adds its own rows.
 | Colour matching functions and daylight | CIE 1931 2 degree observer, illuminant D65 | https://cie.co.at | Standard tables | `src/skin/tone/spectra.ts` |
 | Subdivision surfaces | Catmull and Clark, 1978 | https://doi.org/10.1016/0010-4485(78)90110-0 | Method | `src/head/subdivide.ts` |
 | Soft tissue depth at 14 places of the face, female and male means of Brazilian adults | Moritsugui et al. 2022, PLOS ONE, Table 3 | https://pmc.ncbi.nlm.nih.gov/articles/PMC9286276/ (CC BY 4.0) | `src/head/form.ts` |
+| Ear length of 17-24 and 45-59 year olds, as a test | ANSUR II public release, `earlength` by age | https://www.openlab.psu.edu/ansur2/ (public release) | `src/head/outside.test.ts` |
+| Angle between nose and upper lip, as a test | Celebi et al. 2013, Turkish adults | https://pmc.ncbi.nlm.nih.gov/articles/PMC3606791/ (CC BY 3.0) | `src/head/outside.test.ts` |
+| Height of the red of both lips by sex, as a test: Italian and Sudanese young adults as the two ends | Children 2021, 8, 574, tables 4 and 5 | https://pmc.ncbi.nlm.nih.gov/articles/PMC8304677/ (CC BY 4.0) | `src/head/outside.test.ts` |
 
 ## Assumptions of our own, not measurements
 

@@ -196,7 +196,7 @@ export function formOf(s: Shape, marks: ReturnType<typeof landmarks>): (p: V3) =
     const ahead = smoothstep(-10, 30, p[2])
     // The nose and forehead differ from the template in a narrow strip; the whole muzzle moves as one,
     // or its sides stand out round the lips like a moustache.
-    const strip = Math.exp(-((ax / (19 + 14 * smoothstep(20, 50, p[1]))) ** 2)), muzzle = Math.exp(-((ax / 46) ** 4))
+    const strip = Math.exp(-((ax / (19 + 14 * smoothstep(20, 50, p[1]))) ** 2)), muzzle = 1 - smoothstep(14, 66, ax)
     const mouth = smoothstep(-21, -33, p[1]) * smoothstep(-102, -76, p[1])
     const onProfile = strip * (1 - mouth) + muzzle * mouth
     const back = (z + 14) * (-(op[2] + 14) / 89) - 14

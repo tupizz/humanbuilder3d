@@ -41,6 +41,9 @@ const ears = { women: [58.57, 61.45], men: [62.68, 67.13] }
 // Turkish adults, columella-subnasale-labrale superius, degrees: mean and SD (PMC3606791).
 const noseLip = { women: [108.4, 7.4], men: [105.7, 9.5] }
 
+// Red of both lips, border to border on the midline, millimetres: Italian and Sudanese young adults (PMC8304677).
+const lipHeight = { women: [15.8, 19.7], men: [15.2, 20.7] }
+
 describe.each([['women', 0], ['men', 1]] as const)('%s against outside numbers', (name, sex) => {
   let young: Head[], middle: Head[], old: Head[]
   beforeAll(() => {
@@ -57,6 +60,12 @@ describe.each([['women', 0], ['men', 1]] as const)('%s against outside numbers',
     const got = mean(young.map(nasolabialAngle))
     const [table, sd] = noseLip[name]
     expect(Math.abs(got - table), `${got.toFixed(1)} degrees, table ${table}`).toBeLessThan(sd)
+  })
+
+  it('the red of the lips is as high as measured', () => {
+    const got = mean(young.map((h) => (h.landmarks.ls[1] - h.landmarks.li[1]) * 1000))
+    expect(got).toBeGreaterThan(lipHeight[name][0])
+    expect(got).toBeLessThan(lipHeight[name][1])
   })
 
   // Direction from the literature, size of the margin our own.

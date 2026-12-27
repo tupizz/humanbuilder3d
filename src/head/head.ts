@@ -99,10 +99,9 @@ function cageBuffer(cage: Cage, top: Topology): Float32Array {
 
 // Subdivision rounds everything off; pull the cage until the measured points sit where the person's sizes say.
 const smooth = ['v', 'n', 'g', 'prn', 'sn', 'sl', 'pg', 'gn', 'zy', 'go', 'ft', 'al', 'op', 'eu', 'tr']
-const local = ['en', 'ex', 'ch', 'sto', 'stoLow', 'ls', 'li', 'cph', 't']
+const local = ['en', 'ex', 'ch', 'sto', 'stoLow']
 
 function correct(cage: Cage, top: Topology) {
-  const limit = (name: string) => applyRow(top.matrix, cage.named[name], cageBuffer(cage, top))
   for (let pass = 0; pass < 2; pass++) {
     const buffer = cageBuffer(cage, top)
     const from: V3[] = [], to: V3[] = []
@@ -125,14 +124,22 @@ function correct(cage: Cage, top: Topology) {
       const q = warp(p)
       cage.points[i] = p[0] === 0 ? [0, q[1], q[2]] : q
     })
+    cage.eye = { centre: warp(cage.eye.centre) } // the globe goes where its lids go
   }
-  for (let pass = 0; pass < 5; pass++) {
-    for (const name of local) {
-      const v = cage.named[name]
-      const miss = sub(cage.targets[name], limit(name))
-      const p = add(cage.points[v], scale(miss, 1.3))
-      cage.points[v] = cage.points[v][0] === 0 ? [0, p[1], p[2]] : p
-    }
+  // Corners and lip borders are small: move what is around each one with it, or a single point stands out as a spike.
+  for (let pass = 0; pass < 4; pass++) {
+    const buffer = cageBuffer(cage, top)
+    const moves = local.map((name) => ({ at: cage.points[cage.named[name]], miss: sub(cage.targets[name], applyRow(top.matrix, cage.named[name], buffer)) }))
+    cage.points.forEach((p, i) => {
+      let q = p, sum = 0, move: V3 = [0, 0, 0]
+      for (const { at, miss } of moves) {
+        const w = Math.exp(-(((p[0] - at[0]) / 7) ** 2) - ((p[1] - at[1]) / 5) ** 2 - ((p[2] - at[2]) / 9) ** 2)
+        sum += w
+        move = add(move, scale(miss, w))
+      }
+      if (sum > 1e-4) q = add(p, scale(move, 1 / Math.max(1, sum)))
+      cage.points[i] = p[0] === 0 ? [0, q[1], q[2]] : q
+    })
   }
 }
 
@@ -146,6 +153,7 @@ export type Head = SkinnedPart & {
   flow: Uint32Array // edge flow, for the preview
   origin: V3 // head frame origin, metres
   lashes: V3[][] // per eye and lid: upper left, lower left, upper right, lower right
+  wet: V3[][] // the same, along the edge that touches the globe
 }
 
 const ringPoints = (ring: NeckRing): V3[] =>
@@ -249,9 +257,9 @@ export function buildHead(person: Person): Head {
   const landmarks: Record<string, V3> = {}
   for (const [name, v] of Object.entries(cage.named)) landmarks[name] = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
   const limit = (v: number): V3 => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
-  const lashes = [...cage.lashes.map((line) => line.map(limit)), ...cage.lashes.map((line) => line.map((v) => limit(top.mirror[v])))]
+  const bothEyes = (lines: number[][]) => [...lines.map((line) => line.map(limit)), ...lines.map((line) => line.map((v) => limit(top.mirror[v])))]
   return {
-    shape, positions, indices, uvs, skinIndex, skinWeight, region, zone, landmarks, origin, lashes,
+    shape, positions, indices, uvs, skinIndex, skinWeight, region, zone, landmarks, origin, lashes: bothEyes(cage.lashes), wet: bothEyes(cage.wet),
     morphs: {},
     flow: top.flow,
     seam: Uint32Array.from({ length: RING }, (_, i) => top.count + i),

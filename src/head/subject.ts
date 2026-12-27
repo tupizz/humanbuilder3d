@@ -23,7 +23,7 @@ export function clayMeshes({ head, parts }: HeadScene, bare = false): PreviewMes
     if (z === Region.mouth) skin.set([0.12, 0.08, 0.07], i * 3)
   })
   const meshes = [{ positions: head.positions, indices: head.indices, colors: skin, edges: head.flow }, ...Object.entries(parts)
-    .filter(([name]) => name !== 'cornea' && !(bare && (name === 'brows' || name === 'lashes')))
+    .filter(([name]) => name !== 'cornea' && name !== 'tear' && !(bare && (name === 'brows' || name === 'lashes')))
     .map(([name, p]) => ({ ...p, colors: paint(p.positions.length / 3, (bare ? undefined : tints[name]) ?? (bare && (name === 'iris' || name === 'pupil') ? [0.2, 0.19, 0.18] : clay)) }))]
   return meshes
 }

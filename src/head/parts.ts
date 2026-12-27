@@ -221,16 +221,16 @@ export function brows(head: Head, person: Person): Part {
 export function wetEye(head: Head) {
   const tear = builder(), caruncle = builder()
   const mm = 0.001
-  head.lashes.forEach((line, index) => {
+  head.wet.forEach((line, index) => {
     const centre = head.eyes[index < 2 ? 0 : 1]
     if (index % 2 === 0) return
-    // Just behind the margin, towards the eyeball, thinning into both corners.
+    // In the angle between the wet edge and the eyeball, thinning into both corners.
     const rings = line.map((p, i) => {
       const inward = normalize(sub(centre, p))
-      const at = add(p, scale(inward, 0.35 * mm))
+      const at = add(add(p, scale(inward, 0.1 * mm)), [0, 0.16 * mm, 0])
       const along = normalize(sub(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]))
       const up = normalize(cross(along, inward))
-      const radius = (0.08 + 0.18 * Math.sin((Math.PI * i) / (line.length - 1))) * mm
+      const radius = (0.05 + 0.12 * Math.sin((Math.PI * i) / (line.length - 1))) * mm
       return Array.from({ length: 6 }, (_, k) => {
         const a = (k / 6) * 2 * Math.PI
         return tear.vertex(add(at, add(scale(up, Math.cos(a) * radius), scale(inward, Math.sin(a) * radius))))
@@ -239,10 +239,9 @@ export function wetEye(head: Head) {
     for (let i = 1; i < rings.length; i++) {
       for (let k = 0; k < 6; k++) tear.quad(rings[i - 1][k], rings[i][k], rings[i][(k + 1) % 6], rings[i - 1][(k + 1) % 6])
     }
-    const inner = line[0], next = line[1]
-    const towards = normalize(sub(next, inner))
-    const at = add(add(inner, scale(towards, 1.6 * mm)), scale(normalize(sub(centre, inner)), 2.1 * mm))
-    blob(caruncle, at, [scale(towards, 1.3 * mm), [0, 0.6 * mm, 0], [0, 0, 0.35 * mm]], 1, 4)
+    // The pink body lies in the corner, half sunk behind the lids, and a fold of the white rises beside it.
+    const inner = line[0], towards = normalize(sub(line[3], inner))
+    blob(caruncle, add(inner, add(scale(towards, 2.6 * mm), [0, 0.1 * mm, -2 * mm])), [scale(towards, 3 * mm), [0, 2 * mm, 0], [0, 0, 1.5 * mm]], 1, 6)
   })
   return { tear: tear.done(), caruncle: caruncle.done() }
 }

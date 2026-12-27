@@ -45,7 +45,7 @@ export const table = {
   eyeSet: [-0.3, 1.8, 1, 2],
   browHeight: [14, 2.4, 10.5, 2.2],
   browArch: [1.3, 0.6, 0.3, 0.6],
-  browRidge: [0, 0.9, 4, 1.5],
+  browRidge: [0, 0.8, 2.6, 1.3],
   socket: [1.4, 1.5, 3, 1.6],
   orbitRim: [0.3, 1.3, 1.2, 1.4],
   foreheadSlope: [-0.6, 1.8, 3.2, 2.4],
@@ -74,13 +74,18 @@ export const table = {
   wingHeight: [0, 1.5, 0, 1.5],
   lipProtrusion: [0, 2, 0, 2],
   cupidBow: [1.1, 0.55, 0.7, 0.5],
-  cornerLift: [0.4, 1.4, -0.4, 1.4],
+  cornerLift: [0.9, 0.9, 0.6, 0.9],
   earLean: [15, 6, 17, 6],
   earLobe: [0, 1, 0, 1],
   neckGirth: [329.8, 19.2, 397.6, 25.8, 0.3, 0.2, 0, 0.75],
 } satisfies Record<string, Row>
 
-export type ShapeName = keyof typeof table
+// Kinds of ear, drawn apart from the rest: how broad the top is, how far the rim rolls, how high the inner ridge stands.
+const earKinds = {
+  earTop: [0, 1, 0, 1], helixRoll: [0, 1, 0, 1], antihelix: [0, 1, 0, 1], conchaDepth: [0, 1, 0, 1], tragus: [0, 1, 0, 1],
+} satisfies Record<string, Row>
+
+export type ShapeName = keyof typeof table | keyof typeof earKinds
 export type Shape = Record<ShapeName, number> & Record<`depth_${TissuePoint}`, number> & {
   maleness: number
   ageing: number // 0 at 35 and younger, 1 at 80
@@ -129,7 +134,7 @@ export function shapeOf(person: Person): Shape {
   const old = clamp((age - 30) / 45, 0, 1)
   const shape = {} as Shape
   const body = measure(person)
-  for (const name of Object.keys(table) as ShapeName[]) {
+  for (const name of Object.keys(table) as (keyof typeof table)[]) {
     const [fm, fs, mm, ms, ls = 0, lb = 0, ll = 0, lf = 0] = table[name] as Row
     const own = Math.sqrt(Math.max(0.15, 1 - ls * ls - lb * lb - ll * ll))
     let z = ls * size + lb * breadth + ll * long + own * random.normal()
@@ -149,6 +154,8 @@ export function shapeOf(person: Person): Shape {
     if (name === 'headLength') shape[name] = body.head.length * 1000 + clamp(drawn * 0.6 + byHand, -2, 2) * sd
     if (name === 'headBreadth') shape[name] = body.head.breadth * 1000 + clamp(drawn * 0.6 + byHand, -2, 2) * sd
   }
+  const ear = createRng(person.seed, 'face.ear')
+  for (const name of Object.keys(earKinds) as (keyof typeof earKinds)[]) shape[name] = clamp(ear.normal(), -1.8, 1.8)
   // Chin and nose base sit on the same skull: drawn apart, some chins fall far behind.
   const usualGap = lerp(table.depthChin[0] - table.depthSubnasale[0], table.depthChin[2] - table.depthSubnasale[2], male)
   shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 6)
@@ -175,7 +182,7 @@ export function shapeOf(person: Person): Shape {
   shape.browHeight -= 2 * shape.ageing
   shape.lidHood += 2 * shape.ageing
   shape.tipRotation -= 5 * shape.ageing
-  shape.cornerLift -= 2.4 * shape.ageing
+  shape.cornerLift -= 1.4 * shape.ageing
   shape.jawCrisp -= 1.6 * shape.ageing
   for (const [name, [, female, male_, sd, perFat]] of Object.entries(tissue)) {
     shape[`depth_${name as TissuePoint}`] = lerp(female, male_, male) + sd * 0.6 * clamp(random.normal(), -2, 2) + perFat * clamp(fat, -1.2, 2.5)
