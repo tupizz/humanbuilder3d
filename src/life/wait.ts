@@ -280,9 +280,9 @@ export class Wait {
     const { hold, travel } = this, under = other(hold.over), over = hold[hold.over], below = hold[under], ahead = travel / 2
     for (const s of SIDES) for (const w of WAYS) {
       let to = Number(this.way(s, ahead) === w)
-      // one arm lies on the body first and the other passes over it; the same way back
+      // one arm lies on the body first and the other passes over it; the same way back, unless it is already on its way
       if (PAIRS.includes(w) && s === hold.over && this.way(under, ahead) === w && below[w] < 0.45) to = 0
-      if (PAIRS.includes(w) && s === under && !to && over[w] > 0.5 && this.way(hold.over, ahead) !== w) to = 1
+      if (PAIRS.includes(w) && s === under && !to && below[w] > 0.9 && over[w] > 0.5 && this.way(hold.over, ahead) !== w) to = 1
       hold[s][w] = to ? Math.min(1, hold[s][w] + dt / travel) : Math.max(0, hold[s][w] - dt / travel)
     }
   }
