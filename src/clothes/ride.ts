@@ -121,7 +121,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
 }
 
 /** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn. */
-export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): (top: Float32Array, low: Float32Array, down: Vec3, share: number) => void {
+export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): (top: Float32Array, low: Float32Array, down: Vec3, share: (v: number) => number) => void {
   const n = over.outer, P = over.positions, Q = below.positions, outer = over.indices.slice(0, over.outerIndices), drawn = [...new Set(worn)].filter((o) => o < below.outer), who: number[] = [], near: number[] = [], far = new Float64Array(NEAR), found = new Uint32Array(NEAR)
   for (let v = 0; v < n; v++) {
     if (!covers(v)) continue
@@ -147,7 +147,6 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
   let push = new Float32Array(who.length), next = push.slice()
   let way = new Float32Array(who.length * 3), turned = way.slice()
   return (top, low, down, share) => {
-    if (!share) return
     const face = vertexNormals(top.subarray(0, n * 3), outer), l = Math.hypot(...down)
     who.forEach((v, i) => {
       const fall = (face[v * 3] * down[0] + face[v * 3 + 1] * down[1] + face[v * 3 + 2] * down[2]) / (l * l)
@@ -170,7 +169,7 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
       for (let k = i * NEAR; k < (i + 1) * NEAR; k++) {
         const o = near[k], dx = low[o] - x, dy = low[o + 1] - y, dz = low[o + 2] - z, up = dx * a + dy * b + dz * c, aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up))
         // what lies further to the side matters less
-        most = Math.max(most, Math.min(0.06, up + 0.013) - 0.4 * Math.max(0, aside - 0.02))
+        most = Math.max(most, Math.min(0.06, up + 0.016) - 0.4 * Math.max(0, aside - 0.02))
       }
       need[i] = push[i] = most
     })
@@ -178,7 +177,7 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
       beside.forEach((list, i) => { let s = 0; for (const j of list) s += push[j]; next[i] = Math.max(need[i], list.length ? s / list.length : 0) })
       ;[push, next] = [next, push]
     }
-    who.forEach((v, i) => { for (let k = 0; k < 3; k++) top[v * 3 + k] += share * push[i] * way[i * 3 + k] })
+    who.forEach((v, i) => { const much = share(v); for (let k = 0; k < 3; k++) top[v * 3 + k] += much * push[i] * way[i * 3 + k] })
   }
 }
 
@@ -251,6 +250,11 @@ function angle(from: Vec3, to: Vec3, down: Vec3): number {
 /** In a deep bend of the hip, beyond any walk, a shirt lies down on the seat: 0 up to 45 degrees, 1 from 90. */
 export function bent(hip: Vec3, knee: Vec3, down: Vec3): number {
   return smooth(Math.PI / 4, Math.PI / 2, angle(hip, knee, down))
+}
+
+/** A thigh that comes up, as on stairs, takes the front of the shirt along: 0 up to 30 degrees, 1 from 75. */
+export function raised(hip: Vec3, knee: Vec3, down: Vec3): number {
+  return smooth(0.52, 1.31, angle(hip, knee, down))
 }
 
 /** A calf that comes up against the thigh takes the back of a short leg with it: 0 up to 75 degrees, 1 from 120. */

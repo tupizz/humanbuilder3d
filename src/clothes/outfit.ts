@@ -6,7 +6,7 @@ import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { at, smooth, type Body, type Garment } from './drape.ts'
 import { unroll, type Folds, type Live, type Relief } from './relief.ts'
-import { bent, clear, flexed, gathered, lifted, resting, rider, tucked } from './ride.ts'
+import { bent, clear, flexed, gathered, lifted, raised, resting, rider, tucked } from './ride.ts'
 import { drapeShirt, shirtPattern, type Shirt } from './shirt.ts'
 import { drapeTrousers, trouserPattern, type Trousers } from './trousers.ts'
 
@@ -136,8 +136,9 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     const side = (v: number) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * l + (1 - left) * r }
     free.forEach((f, v) => (grip[v] = f ? Math.max(l, r) : 1))
     const high = overSkin.fit(draw(put(shirt, 0, offset, matrices), J as Vec3[], down), skinned, normals, (v) => smooth(top + 0.08, top - 0.08, P[v * 3 + 1]) * side(v))
-    lap(high, side)
-    makeRoom(high, low, down, 1 - Math.max(l, r))
+    const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
+    lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
+    makeRoom(high, low, down, (v) => 1 - side(v))
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high), folds: creased(J as Vec3[], down) }
   }
 }
