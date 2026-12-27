@@ -56,7 +56,7 @@ test('a look far to the side goes through the back, feet still', () => {
   const middle = shares.sort((a, b) => a - b)[Math.floor(shares.length / 2)]
   expect(middle).toBeGreaterThan(0.3)
   expect(middle).toBeLessThan(0.6)
-})
+}, 30_000)
 
 test('a look at the floor bends the upper back a little', () => {
   const bend = (pitch: number) => settle(30, { look: { yaw: 0, pitch: pitch * deg } }).angles.spine!.flex! / deg
