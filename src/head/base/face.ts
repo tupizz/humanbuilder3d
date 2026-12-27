@@ -2,6 +2,7 @@
 // and lashes of this project expect.
 import { createRng } from '../../person/rng.ts'
 import { measure } from '../../person/measure.ts'
+import { vertexNormals } from '../../person/part.ts'
 import { neckRing } from '../../person/neck.ts'
 import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
@@ -14,7 +15,9 @@ import { findEars, shapeOwn, type Ear } from './own.ts'
 const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: [10], gums: [11], tongue: [12] } as const
 type Surface = { vertices: Uint32Array; indices: Uint32Array }
 
-export type Base = { tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[]; earSides: Ear[] }
+/** Where the lips of the average head touch: pairs of an upper and a lower vertex with the step between them, and how each vertex around goes with them. */
+type Seal = { pairs: { upper: number; lower: number; step: V3; home: [V3, V3] }[]; around: { vertex: number; side: number; inside: boolean; home: V3; near: [pair: number, share: number][] }[] }
+export type Base = { seal: Seal; tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[]; earSides: Ear[] }
 
 export function prepareBase(tables: Tables): Base {
   const zone = tables.zone.data, corners = tables.triangles.data
@@ -28,11 +31,51 @@ export function prepareBase(tables: Tables): Base {
     return { vertices: Uint32Array.from(vertices), indices: Uint32Array.from(indices) }
   }
   const cuts = Object.fromEntries(Object.entries(surfaces).map(([name, zones]) => [name, cut(zones)])) as Base['surfaces']
+  const skinZone = Uint8Array.from(cuts.skin.vertices, (v) => zone[v])
   return {
-    tables, surfaces: cuts, zone: Uint8Array.from(cuts.skin.vertices, (v) => zone[v]),
+    seal: sealOf(tables.template, cuts.skin, skinZone), tables, surfaces: cuts, zone: skinZone,
     expressions: new TextDecoder().decode(tables.names.data as Uint8Array).split(' '),
     ears: [...zone.keys()].filter((v) => zone[v] === Region.ear),
     earSides: findEars(tables.template.data, cuts.skin.vertices, cuts.skin.indices, (v) => zone[v] === Region.ear),
+  }
+}
+
+function sealOf({ data, scale }: Table, { vertices, indices }: Surface, zone: Uint8Array): Seal {
+  const at = (i: number): V3 => [0, 1, 2].map((k) => data[vertices[i] * 3 + k] * scale![0]) as V3
+  const normals = vertexNormals(Float32Array.from([...vertices.keys()].flatMap(at)), indices)
+  const lips = [...vertices.keys()].filter((i) => zone[i] === Region.lip), lower = lips.filter((i) => normals[i * 3 + 1] > 0.3)
+  const pairs = lips.filter((i) => normals[i * 3 + 1] < -0.3).flatMap((upper) => {
+    const best = lower.reduce((a, b) => (distance(at(upper), at(a)) < distance(at(upper), at(b)) ? a : b))
+    return distance(at(upper), at(best)) < 0.0007 ? [{ upper, lower: best, step: sub(at(upper), at(best)), home: [at(upper), at(best)] as [V3, V3] }] : []
+  })
+  // One for the upper lip, minus one for the lower, fading over the skin around both and into the mouth.
+  const near = Array.from(vertices, () => new Set<number>())
+  for (let t = 0; t < indices.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) near[indices[t + a]].add(indices[t + b]), near[indices[t + b]].add(indices[t + a])
+  let side = new Float32Array(vertices.length)
+  for (let pass = 0; pass <= 24; pass++) {
+    if (pass) side = side.map((_, i) => ([...near[i]].reduce((sum, j) => sum + side[j], 0) / near[i].size) * 0.97)
+    for (const { upper, lower } of pairs) (side[upper] = 1), (side[lower] = -1)
+  }
+  const around = [...vertices.keys()].filter((i) => Math.abs(side[i]) > 0.01).map((i) => {
+    const x = at(i)[0], shares = pairs.map(({ upper }, p): [number, number] => [p, Math.exp(-(((x - at(upper)[0]) / 0.0015) ** 2)) + 1e-9 / (1e-6 + Math.abs(x - at(upper)[0]))])
+    const best = shares.sort((a, b) => b[1] - a[1]).slice(0, 5), sum = best.reduce((s, b) => s + b[1], 0)
+    return { vertex: vertices[i], side: side[i], inside: zone[i] === Region.mouth, home: at(i), near: best.map(([p, w]): [number, number] => [p, w / sum]) }
+  })
+  return { pairs: pairs.map((p) => ({ ...p, upper: vertices[p.upper], lower: vertices[p.lower] })), around }
+}
+
+/** Heads drawn far from the average can rest with torn lips. Along the whole line the lips meet as those of the average head do. */
+function seal(all: Float32Array, { pairs, around }: Seal) {
+  const apart = pairs.map(({ upper, lower, step }) => step.map((s, k) => all[upper * 3 + k] - all[lower * 3 + k] - s))
+  for (const { vertex, side, near } of around) for (let k = 0; k < 3; k++) all[vertex * 3 + k] -= (side / 2) * near.reduce((sum, [p, share]) => sum + share * apart[p][k], 0)
+  // The lining goes with the lip in front of it, or it stands out through a thin one.
+  for (const { vertex, side, inside, home, near } of around) {
+    if (!inside) continue
+    const lip = side > 0 ? 0 : 1, much = smoothstep(0.02, 0.3, Math.abs(side))
+    for (let k = 0; k < 3; k++) {
+      const carried = home[k] + near.reduce((sum, [p, share]) => sum + share * (all[(lip ? pairs[p].lower : pairs[p].upper) * 3 + k] - pairs[p].home[lip][k]), 0)
+      all[vertex * 3 + k] += much * (carried - all[vertex * 3 + k])
+    }
   }
 }
 
@@ -171,6 +214,7 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
   const at = (m: number): V3 => markOf(tables, calm, m), [high, low] = [at(62), at(66)]
   shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, at(24)[1])
+  seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
   const resting: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old) }
   return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
@@ -224,11 +268,21 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
     }
     return best
   }
+  // The middle of the forehead at one height, between the vertices above and below it: a band of its own can be empty.
+  const forehead = (height: number): V3 => {
+    const line: V3[] = []
+    for (let i = 0; i < skin.positions.length; i += 3) {
+      const [x, y, z] = skin.positions.subarray(i, i + 3)
+      if (Math.abs(x) < 0.004 && Math.abs(y - height) < 0.02 && z > n[2] - 0.05) line.push([0, y, z])
+    }
+    const [below, above] = [-1, 1].map((way) => line.filter((p) => (p[1] - height) * way >= 0).reduce((a, b) => (Math.abs(a[1] - height) < Math.abs(b[1] - height) ? a : b)))
+    return above[1] - below[1] < 1e-6 ? above : mix(below, above, (height - below[1]) / (above[1] - below[1]))
+  }
   const middle = (a: V3, b: V3): V3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]
   const ear = base.ears.reduce((sum, v) => [sum[0] + Math.abs(all[v * 3]) / base.ears.length, sum[1] + all[v * 3 + 1] / base.ears.length, sum[2] + all[v * 3 + 2] / base.ears.length], [0, 0, 0])
   const landmarks: Record<string, V3> = {
     n, prn, sn, gn, al, en, ex, ch, li, ls, sto: middle(mark(62), mark(66)), go: middle(mark(12), mark(13)),
-    pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: foremost(n[1] + 0.064, n[1] + 0.07),
+    pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: forehead(n[1] + 0.067),
     t: [ear[0], ear[1], ear[2] + 0.012],
   }
   fitNeck(skin.positions, person, landmarks)
