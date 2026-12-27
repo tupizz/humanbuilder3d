@@ -133,7 +133,7 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
       const part = spec.parting === null ? Infinity : parting(q)
       const side = part === Infinity ? smoothstep(-25, 25, q[0]) * 2 - 1 : Math.sign(part)
       const sweep = smoothstep(-30, 50, q[2])
-      d = [side * (0.5 + 0.7 * sweep), -0.45, -0.3 - 0.75 * sweep + (1 - sweep) * -0.2]
+      d = [side * (0.18 + 1.0 * sweep), -0.55, -0.35 - 0.55 * sweep]
       if (spec.fringe && q[2] > 40 && q[1] > tr - 25) d = [side * 0.25, -0.5, 1]
     } else {
       const away = sub(q, whorl)

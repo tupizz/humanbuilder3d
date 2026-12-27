@@ -122,7 +122,7 @@ export function hairSpec(person: Person): HairSpec {
     parting = coily ? null : b < 0.4 ? 0 : (c < 0.5 ? -1 : 1) * 30
   }
   if (cut === 'long') {
-    top = coily ? 150 + a * 80 : 360 + a * 170
+    top = coily ? 150 + a * 80 : 290 + a * 160
     side = top
     parting = b < 0.45 ? 0 : (c < 0.5 ? -1 : 1) * (22 + a * 16)
   }

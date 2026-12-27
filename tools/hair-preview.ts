@@ -9,6 +9,7 @@ import { buildHair } from '../src/hair/build.ts'
 import { paintRoots } from '../src/hair/skin.ts'
 import { buildHeadScene } from '../src/head/scene.ts'
 import { joinPerson } from '../src/person/join.ts'
+import { measure } from '../src/person/measure.ts'
 import { vertexNormals } from '../src/person/part.ts'
 import { fromQuery } from '../src/person/url.ts'
 import { paintPerson } from '../src/skin/paint.ts'
@@ -49,6 +50,9 @@ for (const query of values.query) {
   const paint = paintPerson(joined, head, person)
   if (values.bald) paint.stubble.fill(0)
   else paintRoots(paint, head, person, joined.headVertex)
+  // A plain dark top, only here, so that the hair is what one looks at.
+  const chest = measure(person).heights.suprasternale - 0.035
+  for (let i = 0; i < joined.positions.length; i += 3) if (joined.positions[i + 1] < chest) paint.color.set([0.024, 0.03, 0.044], i)
   const solids: Solid[] = [{ positions: joined.positions, indices: joined.indices, normals: joined.normals, colors: paint.color, stubble: paint.stubble }]
   if (parts.sclera) {
     // The iris is drawn by a shader on the page; here a dark disc stands for it.
