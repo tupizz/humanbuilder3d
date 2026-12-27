@@ -3,11 +3,11 @@
  * solved to reach them, and the trunk and arms answer. Nothing is played back from a clip.
  */
 import { localRotations, type Angles } from '../body/joints.ts'
-import { forward } from '../body/pose.ts'
+import { forward, type World } from '../body/pose.ts'
 import { rx, rotate } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import { clamp, type Person } from '../person/person.ts'
-import { add, lerp, sub, type Vec3 } from '../person/vec.ts'
+import { add, length, lerp, sub, type Vec3 } from '../person/vec.ts'
 import { ANKLE, curve, HIP, KNEE, PELVIS_TILT } from './gaitData.ts'
 import { solve, type FootGoal, type Rig, type Solved } from './solver.ts'
 
@@ -18,17 +18,19 @@ export const SPEED_RANGE = [0.5, 1.9] as const
 /** Shape constants of the gait, tuned against the measured joint angles (tools/gait-tune.ts). */
 export const SHAPE = {
   /** the ankle lands this share of a stride ahead of the pelvis */
-  lead: 0.27,
+  lead: 0.26,
   /** foot angle at heel strike, degrees, at rest and per m/s */
   strike: 13,
   strikeSpeed: 6,
-  /** forward lean of the pelvis, degrees, at rest and per m/s */
-  tilt: 1,
-  tiltSpeed: 1.6,
-  /** share of the stance when the foot is flat */
-  flat: 0.16,
+  /** share of the stance until the foot is flat */
+  flat: 0.15,
+  /** share of the stride when the heel starts to rise, and how far it has risen at toe-off, degrees */
+  heelOff: 0.24,
+  rise: 21,
+  /** share of the stride until which the landing leg carries the height of the pelvis */
+  carry: 0.5,
   /** the support leg is held this much straighter or more bent than the mean knee, degrees */
-  support: 0,
+  support: 3,
 }
 
 export interface Gait {
@@ -86,7 +88,7 @@ function planted(rig: Rig, g: Gait, x: number, z: number, side: number, pitch: n
   const pivot = pitch >= 0 ? heel : ball
   const offset: Vec3 = sub(pivot, rotate(rx(-pitch), pivot))
   const heading: Vec3 = [offset[2] * Math.sin(yaw), offset[1], offset[2] * Math.cos(yaw)]
-  return { ankle: add([x, height, z], heading), pitch, yaw, toes: pitch < 0 ? -pitch * 0.92 : 0 }
+  return { ankle: add([x, height, z], heading), pitch, yaw, toes: pitch < 0 ? -pitch : 0 }
 }
 
 /** Distance from hip to ankle of a leg bent by `bend` radians. */
@@ -95,6 +97,26 @@ function legLength(rig: Rig, bend: number): number {
   const thigh = Math.hypot(j.knee[0] - j.hip[0], j.knee[1] - j.hip[1], j.knee[2] - j.hip[2])
   const shin = Math.hypot(j.ankle[0] - j.knee[0], j.ankle[1] - j.knee[1], j.ankle[2] - j.knee[2])
   return Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(bend))
+}
+
+/** Heel, ball and toe of a posed foot, on the sole. */
+export function sole(rig: Rig, world: World, side: 'l' | 'r'): { heel: Vec3; ball: Vec3; toe: Vec3 } {
+  const j = rig.measures.joints
+  const at = (name: string, from: Vec3): Vec3 => {
+    const k = bone(`${name}_${side}`)
+    // contact points are given in the rest frame of the left foot
+    const rest = rig.rest[k]
+    const d: Vec3 = [0, from[1] - rest[1], from[2] - rest[2]]
+    const turned = rotate(world.rotation[k], d)
+    const p = world.position[k]
+    return [p[0] + turned[0], p[1] + turned[1], p[2] + turned[2]]
+  }
+  const ankle = j.ankle
+  return {
+    heel: at('foot', [ankle[0], 0, j.heel[2] + 0.018]),
+    ball: at('foot', [ankle[0], 0, j.ball[2]]),
+    toe: at('ball', [ankle[0], 0, j.toe[2]]),
+  }
 }
 
 interface Body { position: Vec3; tilt: number; list: number; turn: number; spineTwist: number }
@@ -107,7 +129,7 @@ function trunk(g: Gait, t: number): Omit<Body, 'position'> & { x: number; z: num
   return {
     x: (0.03 - 0.008 * v) * Math.sin(TAU * (phase + 0.02)),
     z: v * t,
-    tilt: (SHAPE.tilt + SHAPE.tiltSpeed * v) * deg + 0.8 * deg * Math.cos(2 * TAU * phase),
+    tilt: (1 + 1.6 * v) * deg + 0.8 * deg * Math.cos(2 * TAU * phase),
     list: (2.8 + 1.8 * v) * deg * Math.sin(TAU * (phase + 0.1)),
     turn,
     // the rib cage turns against the pelvis, a little past facing forward
@@ -138,8 +160,8 @@ export function walk(rig: Rig, person: Person, speed: number, time: number, prev
     return { sign, shift, k, phase: cycle - k, z, x: sign * g.halfWidth }
   }
   const strike = (SHAPE.strike + SHAPE.strikeSpeed * g.speed) * deg
-  /** heel rocker, then flat; the heel leaves the floor later, when the leg asks for it */
-  const landing = (phase: number) => strike * (1 - smooth(phase / g.stance / SHAPE.flat))
+  /** heel rocker, flat, then the heel rises; late in the stance the leg may ask for more (stanceFoot) */
+  const landing = (phase: number) => strike * (1 - smooth(phase / g.stance / SHAPE.flat)) - SHAPE.rise * deg * clamp((phase - SHAPE.heelOff) / (g.stance - SHAPE.heelOff), 0, 1) ** 2
 
   /** where each hip joint is from the pelvis position, and where the pelvis is across and along */
   const hips = (t: number) => {
@@ -157,8 +179,7 @@ export function walk(rig: Rig, person: Person, speed: number, time: number, prev
     let sum = 0, total = 0, highest = Infinity
     for (const side of ['l', 'r'] as const) {
       const s = step(side, t)
-      const overlap = g.stance - 0.5
-      const load = smooth(s.phase / overlap + 0.05) * smooth((g.stance - s.phase) / overlap + 0.05)
+      const load = smooth(s.phase / 0.12 + 0.05) * smooth((SHAPE.carry - s.phase) / 0.12)
       if (load <= 0) continue
       const foot = planted(rig, g, s.x, s.z(s.k), s.sign, landing(s.phase))
       const d = legLength(rig, Math.max(3, curve(KNEE, g.speed, s.phase) + SHAPE.support) * deg)
@@ -187,7 +208,8 @@ export function walk(rig: Rig, person: Person, speed: number, time: number, prev
     const wanted = Math.min(longest, legLength(rig, Math.max(3, curve(KNEE, g.speed, phase)) * deg))
     const far = (f: FootGoal) => Math.hypot(f.ankle[0] - hip[0], f.ankle[1] - hip[1], f.ankle[2] - hip[2])
     if (far(foot) <= wanted) return foot
-    let low = -80 * deg, high = 0
+    // but no heel stands higher than about 50 degrees at toe-off
+    let low = Math.min(foot.pitch, -(38 + 10 * g.speed) * deg), high = foot.pitch
     for (let i = 0; i < 24; i++) {
       const middle = (low + high) / 2
       if (far(planted(rig, g, x, z, step(side, t).sign, middle)) > wanted) high = middle
@@ -233,12 +255,13 @@ export function walk(rig: Rig, person: Person, speed: number, time: number, prev
     const endError = sub(on.ankle, add(hipAt(land), last.offset))
     const ankle = add(free, lerp(startError, endError, ease))
     ankle[0] = s.x + (free[0] - hip[0]) * 0.1
-    const pitch = here.pitch + (off.pitch - first.pitch) * (1 - ease) + (on.pitch - last.pitch) * ease
+    // the angle the foot left with is forgotten early in the swing
+    const pitch = here.pitch + (off.pitch - first.pitch) * (1 - smooth(share * 3)) + (on.pitch - last.pitch) * ease
     feet[side] = { ankle, pitch, yaw: s.sign * g.toeOut, toes: (off.toes ?? 0) * (1 - smooth(share * 3)) }
     // neither end of the sole goes through the floor in mid swing
     const ends = soles(rig)
     const lowest = Math.min(ankle[1] + rotate(rx(-pitch), ends.heel)[1], ankle[1] + rotate(rx(-pitch), [0, -j.ankle[1], j.toe[2] - j.ankle[2]])[1])
-    const clear = 0.012 * smooth(share * 5) * smooth((1 - share) * 5)
+    const clear = 0.014 * smooth(share * 5) * smooth((1 - share) * 5)
     if (lowest < clear) ankle[1] += clear - lowest
   }
 
@@ -248,10 +271,10 @@ export function walk(rig: Rig, person: Person, speed: number, time: number, prev
     const swing = -Math.cos(TAU * (phase - 0.04 + (side === 'l' ? 0 : 0.5)))
     const wide = clamp(rig.measures.bmi - 24, 0, 20) * 0.55
     // hands hang half closed, as a relaxed hand does
-    return { flex: -2 * deg + swing * g.armSwing * 0.75, abd: (7 + wide) * deg, rot: 4 * deg, elbow: (12 + 3 * g.speed) * deg + Math.max(0, swing) * g.armSwing * 0.45, wrist: 2 * deg, fist: 0.22 }
+    return { flex: -2 * deg + swing * g.armSwing * 0.75, abd: (11 + wide) * deg, rot: 4 * deg, elbow: (12 + 3 * g.speed) * deg + Math.max(0, swing) * g.armSwing * 0.45, wrist: 2 * deg, fist: 0.22 }
   }
 
-  const solved = solve(
+  const attempt = () => solve(
     rig,
     {
       pelvis: { position, tilt: body.tilt, list: body.list, turn: body.turn },
@@ -262,5 +285,25 @@ export function walk(rig: Rig, person: Person, speed: number, time: number, prev
     },
     previous,
   )
+  // what the plan could not know: a sole that would sink is raised, and a leg that cannot reach lowers the pelvis
+  let solved = attempt()
+  for (let pass = 0; pass < 10; pass++) {
+    let drop = 0, again = false
+    for (const side of ['l', 'r'] as const) {
+      const points = sole(rig, solved.world, side)
+      const low = Math.min(points.heel[1], points.ball[1], points.toe[1])
+      if (low < -0.001) {
+        feet[side] = { ...feet[side], ankle: add(feet[side].ankle, [0, -low * 1.25, 0]) }
+        again = true
+      }
+      const miss = length(sub(solved.world.position[bone(`foot_${side}`)], feet[side].ankle))
+      // a trailing foot is about to leave the floor, so a few millimetres short just lifts it early
+      const trailing = step(side, time).phase > 0.52
+      if (contact[side] && miss > (trailing ? 0.007 : 0.002)) drop = Math.max(drop, trailing ? miss - 0.005 : miss * 1.5)
+    }
+    position[1] -= drop
+    if (!again && !drop) break
+    solved = attempt()
+  }
   return { ...solved, feet, contact, phase: phase - Math.floor(phase), travelled: g.speed * time }
 }
