@@ -288,7 +288,7 @@ function growLong(g: Growth): Strand[] {
     const left = cutBelow(points, line)
     return { root, q, length: length * left, rank, points, width: 0, column: 0 }
   }
-  let locks = spread(g, curly ? (springs ? 390 : 1300) : spec.cut === 'long' ? 450 : 530, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
+  let locks = spread(g, curly ? (springs ? 320 : 1300) : spec.cut === 'long' ? 450 : 530, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
   if (spec.bangs !== 'none') for (const r of spread(g, 3400, 'hair.bangs', (q) => (scalp.bangs(q) ? smoothstep(-1, 6, scalp.inside(q)) : 0))) locks.push(lockOf(r, 0))
   // It runs away from the whorl on every side, so more of it starts there.
   if (spec.way !== 'back' && !curly) for (const r of spread(g, 1500, 'hair.whorl', (q) => 0.9 * smoothstep(48, 26, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
@@ -306,10 +306,10 @@ function growLong(g: Growth): Strand[] {
     if (springs && (edge < 0.7 || (l.rank <= 0.3 && l.q[2] > 10))) continue
     if (springs && l.rank > 0.3) {
       const wide = 5 + 6 * random.next()
-      const points = coiled(l.points, wide, 19 + 2.9 * wide * (0.7 + 0.6 * random.next()), 6.28 * random.next(), random.next() < 0.5 ? -1 : 1, 80, 8)
+      const points = coiled(l.points, wide, 21 + 3 * wide * (0.7 + 0.6 * random.next()), 6.28 * random.next(), random.next() < 0.5 ? -1 : 1, 80, l.rank > 0.55 ? 13 : 6)
       for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
       if (astray(points, l.q)) continue
-      push(points, 7 + 4 * random.next(), random.next() < 0.7 ? Column.full : Column.lock, 0, 0.5, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.4 * (random.next() - 0.5), undefined, 40)
+      push(points, 8 + 4 * random.next(), random.next() < 0.75 ? Column.full : Column.lock, 0, 0.5, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.4 * (random.next() - 0.5), undefined, 40)
       out[out.length - 1].wound = true
       continue
     }

@@ -9,7 +9,7 @@ import {
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { floorOf, glossOf, grownOut, type Rgb } from '../hair/color.ts'
-import { drawnAt, farOf, LASH_END } from '../hair/far.ts'
+import { drawnAt, farOf, LASH_END, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
@@ -144,7 +144,7 @@ const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
-function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number, { gloss, floor }: { gloss: number; floor: number }, skull: ReturnType<typeof blocker>) {
+function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number, { gloss, floor, soft }: { gloss: number; floor: number; soft: boolean }, skull: ReturnType<typeof blocker>) {
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
@@ -171,9 +171,10 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const lamp = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(3).element(3)
   const pixel = view.length().mul(2).div(focal.mul(tall)).mul(lamp.oneMinus())
   const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.loc + 0.5))
-  const real = abs(hair.x).mul(mix(wide, 1, rope)), drawn = real.max(pixel.mul(0.62))
+  const ends = soft ? smoothstep(0.35, 0.9, hair.w).mul(step(hair.y, Column.wisp + 0.5)) : float(0)
+  const real = abs(hair.x).mul(mix(wide, 1, rope.max(ends))), drawn = real.max(pixel.mul(0.62))
   material.positionNode = positionLocal.add(side.mul(sign(hair.x)).mul(drawn))
-  const thin = varying(real.div(drawn))
+  const thin = varying(real.div(drawn).mul(mix(1, wide.reciprocal(), ends)))
 
   const uv = varying(vec2(hair.y.add(sign(hair.x).mul(0.49)).add(0.5).div(ATLAS_COLUMNS), hair.z))
   const lock = texture(atlas(), uv)
@@ -245,7 +246,7 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
     const wide = uniform(1), far = farOf[name]
-    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], { color: name === 'head' ? data.colors.root : data.colors[name], reach: grownOut(data.spec.top) }, data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name, data.colors[name]) }, skull)
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], { color: name === 'head' ? data.colors.root : data.colors[name], reach: grownOut(data.spec.top) }, data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name, data.colors[name]), soft: softEnds(data.spec, name) }, skull)
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`

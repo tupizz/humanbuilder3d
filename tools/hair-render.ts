@@ -5,7 +5,7 @@
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
 import { floorOf, glossOf, grownOut } from '../src/hair/color.ts'
-import { drawnAt, farOf, LASH_END } from '../src/hair/far.ts'
+import { drawnAt, farOf, LASH_END, softEnds } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
 import { Column, isFlat, isRope } from '../src/hair/strand.ts'
@@ -124,7 +124,7 @@ const eyeAt = (at: V, target: V, focal: number, flat = false): Eye => {
 }
 
 /** Corners of the ribbons turned to this eye, never thinner than `thin` pixels. */
-function turned(r: Ribbons, eye: Eye, thin: number, wide: number) {
+function turned(r: Ribbons, eye: Eye, thin: number, wide: number, soft: boolean) {
   const P = r.positions, T = r.tangents, n = P.length / 3
   const positions = new Float32Array(n * 3), share = new Float32Array(n)
   for (let i = 0; i < n; i++) {
@@ -140,7 +140,7 @@ function turned(r: Ribbons, eye: Eye, thin: number, wide: number) {
     }
     let sx = T[a + 1] * vz - T[a + 2] * vy, sy = T[a + 2] * vx - T[a] * vz, sz = T[a] * vy - T[a + 1] * vx
     const l = Math.hypot(sx, sy, sz) || 1
-    const real = r.hair[i * 4] * (isRope(r.hair[i * 4 + 1]) ? 1 : wide)
+    const real = r.hair[i * 4] * (isRope(r.hair[i * 4 + 1]) ? 1 : soft && r.hair[i * 4 + 1] <= Column.wisp ? wide + (1 - wide) * step(0.35, 0.9, r.hair[i * 4 + 3]) : wide)
     const pixel = eye.flat ? 1 / eye.focal : away / eye.focal
     const drawn = Math.max(Math.abs(real), pixel * thin)
     share[i] = Math.abs(real) / drawn
@@ -207,7 +207,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const middle = shown(BACKDROP.middle), corner = shown(BACKDROP.corner)
   const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => {
     const { share, wide } = farOf[name](view.span / height), whole = hair.parts[name]
-    return { name, wide, ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
+    return { name, wide, soft: softEnds(hair.spec, name), ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
   }).filter((p) => p.ribbons.indices.length) : []
 
   const greyOf = parts.map((p) => GREY[p.name])
@@ -217,14 +217,15 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const solidMap = new Float32Array(S * S).fill(Infinity), hairMap = new Float32Array(S * S).fill(Infinity)
   for (const s of solids) raster(s.positions, s.indices, lamp, S, S, solidMap, (i, _t, _u, _v, z) => (solidMap[i] = z))
   const texel = new Float32Array(4)
-  const cover = (r: Ribbons, share: Float32Array, t: number, u: number, v: number, level: number, least = 0) => {
+  const cover = (r: Ribbons, share: Float32Array, t: number, u: number, v: number, level: number, least = 0, wide = 1) => {
     const A = r.indices[t], B = r.indices[t + 1], C = r.indices[t + 2], o = 1 - u - v
     const side = o * Math.sign(r.hair[A * 4]) + u * Math.sign(r.hair[B * 4]) + v * Math.sign(r.hair[C * 4])
     const along = o * r.hair[A * 4 + 2] + u * r.hair[B * 4 + 2] + v * r.hair[C * 4 + 2]
     sample((r.hair[A * 4 + 1] + 0.5 + side * 0.49) / ATLAS_COLUMNS, along, level, texel)
     // Faint coverage would show as an even grey rim; what is left of it gets firmer.
     const thin = o * share[A] + u * share[B] + v * share[C]
-    return thin < least ? 0 : Math.max(0, texel[0] * 1.45 - 0.17) * thin
+    const gone = wide > 1 && r.hair[A * 4 + 1] <= Column.wisp ? step(0.35, 0.9, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]) : 0
+    return thin < least ? 0 : Math.max(0, texel[0] * 1.45 - 0.17) * thin * (1 + (1 / wide - 1) * gone)
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
   const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)
@@ -235,7 +236,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   }
   for (const p of parts) {
     if (p.name !== 'head') continue
-    const t = turned(p.ribbons, lamp, 0.5, p.wide)
+    const t = turned(p.ribbons, lamp, 0.5, p.wide, p.soft)
     raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > dither(i, S, 1)) hairMap[i] = z })
   }
 
@@ -244,14 +245,14 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const mark = (id: number) => (i: number, t: number, u: number, v: number, z: number) => { depth[i] = z; who[i] = id; tri[i] = t; bu[i] = u; bv[i] = v }
   solids.forEach((s, id) => raster(s.positions, s.indices, eye, w, h, depth, mark(id)))
   const turnedParts = parts.map((p, id) => {
-    const t = turned(p.ribbons, eye, 0.62 * ss, p.wide)
+    const t = turned(p.ribbons, eye, 0.62 * ss, p.wide, p.soft)
     const put = mark(100 + id)
     // Nine samples share one reading of the texture's level, as a pixel does on the card.
     const levelOf = (k: number) => {
       const half = Math.abs(p.ribbons.hair[p.ribbons.indices[k] * 4])
       return Math.max(0, Math.round(Math.log2((128 / ((half * p.wide * 2 * eye.focal) / ss / far)) * 0.7)))
     }
-    raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { const c = cover(p.ribbons, t.share, k, u, v, levelOf(k), p.name === 'lashes' ? LASH_END : 0); if (c > 0.004 && c + grain(i, p.ribbons.mass[p.ribbons.indices[k] * 4 + 3]) > dither(i, w)) put(i, k, u, v, z) })
+    raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { const c = cover(p.ribbons, t.share, k, u, v, levelOf(k), p.name === 'lashes' ? LASH_END : 0, p.soft ? p.wide : 1); if (c > 0.004 && c + grain(i, p.ribbons.mass[p.ribbons.indices[k] * 4 + 3]) > dither(i, w)) put(i, k, u, v, z) })
     return { ...t, levelOf }
   })
 

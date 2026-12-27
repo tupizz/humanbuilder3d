@@ -82,6 +82,8 @@ export default function sets(name: string): Sheet[] {
     case 'tied': return [{ name, columns: 4, cell: 480, cells: [
       who(125, { hair: { style: 'ponytail' } }), who(1465, { sex: 0, hair: { style: 'hightail' } }), who(875, { sex: 1, hair: { style: 'bun' } }), who(361, { sex: 0, hair: { style: 'puff' } }),
     ].flatMap((query) => around(query, [0, 40, 90, 160])) }]
+    // Short cuts as wide as a phone shows a whole person: the fringe must not turn into teeth.
+    case 'far': return [{ name, columns: 6, cell: 780, size: [390, 844], cells: (['crop', 'brushed', 'crewcut', 'quiff', 'sidepart', 'curlytop'] as const).map((style, i): Cell => ({ query: who(498 + i, { sex: 1, age: 30, hair: { style, beard: 'none', type: style === 'curlytop' ? 'curly' : 'straight' } }), shot: { focus: 'person', azimuth: 25 } })) }]
     case 'long': return [{ name, columns: 4, cell: 480, cells: [
       who(101, { sex: 0, age: 22, hair: { style: 'long', type: 'curly' } }), who(125, { hair: { style: 'long' } }), who(361, { sex: 0, hair: { style: 'boxbraids' } }),
     ].flatMap((query) => around(query, [0, 40, 90, 160])) }]
