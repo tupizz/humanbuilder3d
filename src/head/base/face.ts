@@ -64,6 +64,9 @@ function sealOf({ data, scale }: Table, { vertices, indices }: Surface, zone: Ui
   return { pairs: pairs.map((p) => ({ ...p, upper: vertices[p.upper], lower: vertices[p.lower] })), around }
 }
 
+/** How far the lining stands back from the lips, so that none of it shows between them. */
+const BEHIND = 0.0008
+
 /** Heads drawn far from the average can rest with torn lips. Along the whole line the lips meet as those of the average head do. */
 function seal(all: Float32Array, { pairs, around }: Seal) {
   const apart = pairs.map(({ upper, lower, step }) => step.map((s, k) => all[upper * 3 + k] - all[lower * 3 + k] - s))
@@ -74,7 +77,7 @@ function seal(all: Float32Array, { pairs, around }: Seal) {
     const lip = side > 0 ? 0 : 1, much = smoothstep(0.01, 0.1, Math.abs(side))
     for (let k = 0; k < 3; k++) {
       const carried = home[k] + near.reduce((sum, [p, share]) => sum + share * (all[(lip ? pairs[p].lower : pairs[p].upper) * 3 + k] - pairs[p].home[lip][k]), 0)
-      all[vertex * 3 + k] += much * (carried - all[vertex * 3 + k])
+      all[vertex * 3 + k] += much * (carried - (k === 2 ? BEHIND : 0) - all[vertex * 3 + k])
     }
   }
 }
