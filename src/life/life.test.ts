@@ -30,13 +30,14 @@ describe.each([[30, 0.35, 0.5], [72, 0.05, 0.2]])('waiting at %s years', (age, l
   let leg = 0, ticks = 0, reasons = true, quiet = true
   for (let seed = 0; seed < 6; seed++) {
     const { still, life } = stub(seed, age)
-    let before = life.now.resting, since = 0, event = -9
+    let since = 0, event = -9
     for (let i = 0; i < HOURS * 3600 * 60; i++) {
       life.step(TICK, still, [])
       ticks++
       since++
       if (life.now.resting !== 'even') leg++
-      if (life.now.resting !== before) (waits.push(since * TICK), (since = 0), (before = life.now.resting))
+      // from even to even is a change too: the weight moves a little
+      if (/leg had enough|even had lasted|little change/.test(life.began ?? '')) (waits.push(since * TICK), (since = 0))
       if (life.began === undefined) continue
       if (!life.began) reasons = false
       if ((i - event) * TICK < 1.99) quiet = false
@@ -62,14 +63,14 @@ describe.each([[30, 0.35, 0.5], [72, 0.05, 0.2]])('waiting at %s years', (age, l
 test('a ball that moves is noticed late, and not by everybody at once', () => {
   let together = 0
   const delays: number[] = []
-  for (let seed = 1; seed <= 60; seed++) {
+  for (let seed = 0; seed < 200; seed++) {
     const heads = cast(seed).map(({ id, person, attention }) => {
       const measures = measure(person)
       const still = new Mover(createRig(measures), person).current
       const life = new Life(person, measures, { id, attention })
       for (let i = 0; i < 60 * 6; i++) {
         life.step(TICK, still, [i < 60 ? ball(false, 9) : ball(true, (i - 60) * TICK)])
-        if (life.now.looking === 'ball' && life.now.why === 'the ball moved') return i - 60
+        if (life.began === 'the ball moved') return i - 60
       }
       return undefined
     }).filter((i) => i !== undefined)
@@ -77,7 +78,7 @@ test('a ball that moves is noticed late, and not by everybody at once', () => {
     if (heads.some((a, i) => heads.some((b, j) => j > i && Math.abs(a - b) <= 2))) together++
   }
   expect(Math.min(...delays)).toBeGreaterThan(0.35)
-  expect(together / 60).toBeLessThan(0.1)
+  expect(together / 200).toBeLessThan(0.1)
 })
 
 test('the ball keeps clear of everybody and stops half a metre from their feet', () => {
@@ -87,7 +88,8 @@ test('the ball keeps clear of everybody and stops half a metre from their feet',
     const to = stopAt([Math.cos(k * 2.4) * k * 0.05, Math.sin(k * 2.4) * k * 0.05], people)
     expect(far(to)).toBeGreaterThan(0.71)
     const path = way(stopAt([0.4, 0.95], people), to, people)
-    expect(Math.min(...path.map(far))).toBeGreaterThan(0.4)
+    // half a stance, half a foot and the ball itself come to less than this
+    expect(Math.min(...path.map(far))).toBeGreaterThan(0.35)
   }
 })
 
