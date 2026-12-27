@@ -23,6 +23,8 @@ export const view: View = {
   mount({ stage, panel }) {
     const query = new URLSearchParams(location.search)
     const measuring = query.has('measure'), blind = query.has('prova'), frozen = query.has('t')
+    // ?roupa=pintada: clothes that cost nothing, for measuring
+    const clothes = query.get('roupa') === 'pintada' ? 'painted' : 'fitted'
     let number = Number(query.get('n') ?? 0), alive = query.get('lado') !== 'antes'
     let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = []
     const world = new THREE.Group()
@@ -45,7 +47,7 @@ export const view: View = {
       const mine = ++asked
       let built: Built[]
       try {
-        built = await Promise.all(people.map((m) => build(m.person)))
+        built = await Promise.all(people.map((m) => build(m.person, clothes)))
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren('As pessoas não carregaram.')
