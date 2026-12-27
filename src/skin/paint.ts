@@ -5,7 +5,7 @@ import type { Head } from '../head/head.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import { regionId } from '../person/part.ts'
 import { Region } from '../head/cage.ts'
-import { clamp, lerp, smoothstep, vertexNormals, type V3 } from '../head/math.ts'
+import { clamp, distance, lerp, smoothstep, vertexNormals, type V3 } from '../head/math.ts'
 import { skinColor, zoneColor, zoneOffset, type Rgb } from './tone/tone.ts'
 
 export type SkinPaint = {
@@ -209,8 +209,14 @@ export function moles(head: Head, person: Person): Mole[] {
   for (let i = 0; i < head.zone.length; i++) {
     if (head.zone[i] === Region.skin && head.positions[i * 3 + 2] > head.origin[2] + 0.04) face.push(i)
   }
+  // On a lid, a nostril or the border of the lips a mole reads as a hole.
+  const { al, sn } = head.landmarks, place = (v: number): V3 => [head.positions[v * 3], head.positions[v * 3 + 1], head.positions[v * 3 + 2]]
+  const edges = [...head.lashes.flat(), sn, al, [-al[0], al[1], al[2]] as V3], lips = [...head.zone.keys()].filter((v) => head.zone[v] === Region.lip).map(place)
+  const clear = (p: V3) => edges.every((q) => distance(p, q) > 0.011) && lips.every((q) => distance(p, q) > 0.005)
   return Array.from({ length: count }, () => {
-    const v = face[Math.floor(random.next() * face.length)]
+    let v = 0
+    do v = face[Math.floor(random.next() * face.length)]
+    while (!clear(place(v)))
     const nudge = () => (random.next() - 0.5) * 0.002
     return {
       place: [head.positions[v * 3] + nudge(), head.positions[v * 3 + 1] + nudge(), head.positions[v * 3 + 2]],
