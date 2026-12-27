@@ -48,7 +48,7 @@ The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men an
 
 ## Limits
 
-The breadth of the hips is held at a price: seat and thigh leave their tapes by 3.4 and 1.8 cm rms, and one person in ten has a body number above 3, the worst of 200 at 4.3.
+The breadth of the hips is held at a price: seat and thigh leave their tapes by 3.4 and 1.7 cm rms, and one person in ten has a body number above 3, the worst of 200 at 4.3.
 Nobody is flatter or narrower at the navel than the leanest people of the survey were: 0.1455 and 0.103 of the stature for women, 0.1475 and 0.097 for men.
 Of 500 women this holds back 26, all under a body mass index of 21.4, and of 500 men 5, all under 20.7.
 In the very lean the shoulder joints also stand closer together, so flesh is left over the bone.
@@ -56,7 +56,7 @@ Where heavy thighs meet under the seat a small dark pit is left at the fork, see
 MHR has no toes, so everybody wears closed shoes.
 The clothes are paint on the skin: they have no thickness, no fold and no hem that stands off, and the armhole looks jagged from close by when the arm goes up.
 With both arms straight up a notch stays between shoulder and neck.
-In a crouch the worst of 40 people has 25 folded edges, most of them hidden in the crease of the armpit.
+In a crouch the worst of 40 people has 26 folded edges, most of them hidden in the crease of the armpit.
 The waistband moves the net a little, not the shape: 95 % of the breadths and depths around it change by less than 0.5 mm, the worst, at a crease in the flank of a heavy person, by 3 mm.
 The bow of a leg moves the skin of the knee and leaves its joint in place, 17 mm off at the most.
 The low back of a heavy person rounds too much in a crouch, a woman's chest hardly rises with the arms, and muscles keep their shape when a joint bends.
