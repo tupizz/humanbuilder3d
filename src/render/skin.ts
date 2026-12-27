@@ -115,7 +115,7 @@ export function skinMaterial() {
   const purse = groove(q.x.mul(2100).add(wander.mul(2)), 4).mul(smoothstep(0.0195, 0.016, q.y.sub(mouth.y).abs())).mul(smoothstep(0.024, 0.017, q.x.abs())).mul(smoothstep(0.05, 0.08, q.z)).mul(lip.oneMinus()).mul(0.1)
   const collar = groove(q.y.mul(310).add(q.x.mul(q.x).mul(500)).add(wander.mul(1.3)).add(own.x), 26).mul(smoothstep(-0.112, -0.122, q.y)).mul(smoothstep(-0.02, 0.03, q.z)).mul(0.8)
   const lines = forehead.mul(own.z).add(crow.mul(own.w)).add(frown.mul(0.8)).add(under).add(purse.mul(smoothstep(0.45, 0.9, old))).add(collar).mul(broken).mul(smoothstep(0.05, 0.85, old))
-  const depth = lines.mul(-0.00042)
+  const depth = lines.mul(-0.00028)
 
   const ragged = blotch.mul(0.00045)
   const spots = moles.map(({ place, tone }) => smoothstep(place.w, place.w.mul(0.5), p.distance(place.xyz).add(ragged)).mul(step(0.00001, place.w)).mul(tone))
@@ -127,7 +127,7 @@ export function skinMaterial() {
   const flush = blotch.mul(grain.w.mul(0.5).add(0.5))
   const skin = albedo
     .mul(vec3(flush.mul(0.05).add(1), flush.mul(-0.1).add(1), flush.mul(-0.09).add(1)))
-    .mul(pore.mul(grain.x).mul(-0.3).add(1)).mul(lines.mul(vec3(-0.12, -0.2, -0.22)).add(1))
+    .mul(pore.mul(grain.x).mul(-0.3).add(1)).mul(lines.mul(vec3(-0.08, -0.13, -0.15)).add(1))
     .mul(mix(vec3(1), upright.w.abs().mul(-0.25).add(1).mul(mix(vec3(1), vec3(0.92, 0.72, 0.74), wet)), lip))
   // Cut hair under the skin: a cool tone, a little denser at the pores.
   const shadow = mix(skin.mul(vec3(0.62, 0.66, 0.72)), hair, 0.25)

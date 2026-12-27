@@ -66,8 +66,8 @@ function add(out: Float32Array, { data, scale }: Table, row: number, weight: num
   if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
 }
 
-// The average face of the model rests with heavy lids, a low brow and corners of the mouth that hang; awake and at ease, all three lift a little.
-const REST = { upper_lid_raiser_l: 0.2, upper_lid_raiser_r: 0.2, lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14, inner_brow_raiser_l: 0.24, inner_brow_raiser_r: 0.24, outer_brow_raiser_l: 0.1, outer_brow_raiser_r: 0.1 }
+// The average face of the model rests with corners of the mouth that hang; at ease they lift a little.
+const REST = { lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14 }
 
 /** The model gives everybody much the same neck; the body knows this person's girth. Below the jaw it takes that size. */
 function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, V3>) {
@@ -87,6 +87,36 @@ function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, 
     skin[i] = x * k
     skin[i + 2] = middle + (z - middle) * (1 + (size - 1) * share * 0.8)
   }
+}
+
+/**
+ * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
+ * back: the upper lid covers the top of the iris, the lower one touches it, and no brow presses on the eye.
+ */
+function awake(tables: Tables, all: Float32Array, eyes: Float32Array): Expression {
+  const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data
+  let from = 0
+  for (const [eye, side] of ['l', 'r'].entries()) {
+    const heights = [0, 1].map((k) => Array.from(data.subarray(from, (from += shape[eye * 2 + k])), (v) => (all[v * 3 + 1] - eyes[eye * 3 + 1]) * 1000))
+    const upper = Math.max(...heights[0]), lower = Math.min(...heights[1])
+    // Millimetres each expression moves the edge at full strength, measured on the average head.
+    pose[`upper_lid_raiser_${side}`] = (0.75 * (3.1 - upper)) / 3.45
+    pose[`lid_tightener_${side}`] = Math.max(0, -5.1 - lower) / 3.45
+    const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
+    pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((18 - above) / 7.2, 0, 0.3)
+  }
+  return pose
+}
+
+/** Lifts a shut lid off the eyeball and off the dome of the cornea, which stands further out. */
+function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, shut: number) {
+  skin.forEach((v, i) => {
+    const d: V3 = [all[v * 3] - eye[0], all[v * 3 + 1] - eye[1], all[v * 3 + 2] - eye[2]], far = Math.hypot(...d)
+    if (d[2] < 0.006 || far > 0.02 || far < 0.011 || (zone[i] !== Region.skin && zone[i] !== Region.lid)) return
+    const globe = 0.0147 + 0.0021 * smoothstep(0.008, 0.001, Math.hypot(d[0], d[1])) + (zone[i] === Region.skin ? 0.0007 : 0.0001)
+    const grow = 1 + shut * Math.max(0, globe / far - 1)
+    for (let k = 0; k < 3; k++) all[v * 3 + k] = eye[k] + d[k] * grow
+  })
 }
 
 /** The closest point of a line. */
@@ -109,10 +139,14 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
     add(all, tables.identity, row, identity[mode])
     for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
   })
-  const pose: Expression = { ...REST }
+  const pose: Expression = { ...REST, ...awake(tables, all, eyes) }
+  for (const side of 'lr') {
+    // A closing lid gives back what it was moved at rest.
+    const open = 1 - (expression[`eyes_closed_${side}`] ?? 0)
+    pose[`upper_lid_raiser_${side}`] *= open
+    pose[`lid_tightener_${side}`] *= open
+  }
   for (const [name, weight] of Object.entries(expression)) pose[name] = (pose[name] ?? 0) + weight
-  // A closing lid gives back what it was lifted at rest.
-  for (const side of 'lr') pose[`upper_lid_raiser_${side}`] *= 1 - (pose[`eyes_closed_${side}`] ?? 0)
   for (const [name, weight] of Object.entries(pose)) add(all, tables.expression, base.expressions.indexOf(name), weight)
 
   const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
@@ -131,6 +165,7 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
   // Learned from open and shut eyes one by one, a shut pair of lids can miss by half a millimetre: the edges are brought together.
   for (const [eye, side] of ['l', 'r'].entries()) {
     const shut = smoothstep(0.5, 1, pose[`eyes_closed_${side}`] ?? 0), low = Array.from(edges[eye * 2 + 1], at)
+    if (shut) cover(all, base.surfaces.skin.vertices, base.zone, eyes.subarray(eye * 3, eye * 3 + 3), shut)
     if (shut) for (const v of edges[eye * 2]) all.set(mix(at(v), nearest(at(v), low), shut), v * 3)
   }
   const lines = edges.map((edge) => Array.from(edge, at))
