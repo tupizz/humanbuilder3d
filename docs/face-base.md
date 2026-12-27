@@ -75,9 +75,19 @@ Below the jaw the skin of the head lies on the neck of the body: each of its 2,5
 The learned body has a thinner neck than people of the same size, so the neck is widened to the girth that was asked.
 Over 120 people: no hole, no gap, no colour step, no edge folded back, and with the head turned 60 degrees the worst edge near the neck grows to twice its length.
 
-The head is worn about 5% larger than the model makes it, because the model's skull is short: before that, women have 208 mm from crown to chin where 219 are asked, men 219 where 235 are asked.
-From the root of the nose to the chin the model is right, so the step makes eyes, nose and mouth 5% larger than the tables say.
-The asked heights in `src/person/targets.ts` name no source.
+The face keeps the size the model gives it, times how much larger than usual this person's skull is; a face follows 0.7 of that, the slope of face length, cheek width and pupil distance on head size in ANSUR II (0.57 to 0.89).
+The skull of the model is short, so `src/head/base/own.ts` raises it above the brows (6.2 mm in women, 8 in men) and pushes the back out behind the ears (2.2 and 4.6 mm).
+
+| millimetres, 60 women / 60 men of 20 to 40, unscaled | before | now | measured people |
+| --- | --- | --- | --- |
+| top of the head over the middle of the ear, against the tragion of ANSUR II | 120.5 / 124.5 | 126.7 / 132.5 | 126.5 / 131.1 |
+| glabella to the back of the head, ANSUR II | 187.6 / 194.9 | 189.8 / 199.5 | 189.8 / 199.5 |
+| breadth above the ears, ANSUR II | 149.1 / 155.2 | 149.1 / 155.2 | 147.8 / 154.3 |
+| top of the head to the chin, ANSUR 1988 | 206.4 / 217.4 | 212.6 / 225.4 | 217.6 / 232.0 |
+| root of the nose to the top of the head, ANSUR 1988 | 97.4 / 101.4 | 103.6 / 109.4 | 105.3 / 112.0 |
+
+What still lacks from top to chin is mostly face, about 3 to 4 mm between the root of the nose and the chin.
+The lids of the model meet 3 mm before the inner corner of the eye, which made every eye short. The slit now ends 33.1 mm apart in women and 33.7 in men, where 39.6 and 41.2 was, and the table has 32.3 and 32.9.
 
 ## Somebody in there
 

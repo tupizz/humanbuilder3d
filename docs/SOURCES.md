@@ -29,6 +29,7 @@ One row per source. Each session adds its own rows.
 | What one unit of body mass index and one year do to face, jaw arcs, ears and pupils | Own regression on the ANSUR II public CSVs, 1,986 women and 4,082 men, 17 to 58 years, with stature held | public release, as above | `tools/gnm/steer.ts` |
 | What the years do to nose, lips, lids and eye opening | 84 Brazilian women, 20-40 against 41-65, tables read in full text through Europe PMC (PMC11552454) | CC BY 4.0 | `tools/gnm/steer.ts` |
 | Average ancestry in Brazil: 60 % European, 27 % African, 13 % Indigenous | Nunes et al. 2025, Science, doi 10.1126/science.adl3564; the three shares were read in FAPESP's news report, not in the paper | facts quoted | `src/person/person.ts` |
+| Top of the head to the chin and to the root of the nose | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, headboard measures H30 and H37, 1,774 men and 2,208 women: 232.0 (SD 8.8) and 217.6 mm (8.5); 112.0 (6.9) and 105.3 mm (6.6) | US government work, https://archive.org/details/DTIC_ADA225094 | `src/head/base/own.ts` |
 | Shape of the head | GNM Head 4.0, Google | Apache 2.0, tongue MIT; see `docs/face-base.md` | `src/head/base`, `tools/gnm` |
 | Shape, joints, skin weights and pose folds of the learned body | MHR 1.2.2, Meta, github.com/facebookresearch/MHR | Apache 2.0, text and our changes in `docs/licences/mhr.txt` | `src/body/data`, `src/person/bodyTable.ts`, `src/body/skin.ts`, `src/body/folds.ts`, `tools/mhr` |
 
