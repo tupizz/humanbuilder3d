@@ -269,7 +269,7 @@ function growLong(g: Growth): Strand[] {
   // Long curls hang as springs that one can count, over a dark mass of others.
   const springs = curly && spec.cut === 'long'
   // Hair of the whole crown passes over the sides: its solid section spread round the head, loosely packed.
-  const mass = thickness(spec, 130) * (curly ? (spec.cut === 'medium' ? 2.3 : 1.6) : spec.curl === 'wavy' ? 1.1 : 0.7)
+  const mass = thickness(spec, 130) * (curly ? (spec.cut === 'medium' ? 2.3 : 2.1) : spec.curl === 'wavy' ? 1.1 : 0.7)
   // How far back the hair that hangs in front of the shoulders starts.
   const reach = spec.way === 'back' ? -99 : random.range(-25, 35)
   const chin = at.chin[1], brow = at.brow[2][1]
@@ -288,7 +288,7 @@ function growLong(g: Growth): Strand[] {
     const left = cutBelow(points, line)
     return { root, q, length: length * left, rank, points, width: 0, column: 0 }
   }
-  let locks = spread(g, curly ? (springs ? 680 : 1300) : spec.cut === 'long' ? 450 : 530, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
+  let locks = spread(g, curly ? (springs ? 1000 : 1300) : spec.cut === 'long' ? 450 : 530, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
   if (spec.bangs !== 'none') for (const r of spread(g, 3400, 'hair.bangs', (q) => (scalp.bangs(q) ? smoothstep(-1, 6, scalp.inside(q)) : 0))) locks.push(lockOf(r, 0))
   // It runs away from the whorl on every side, so more of it starts there.
   if (spec.way !== 'back' && !curly) for (const r of spread(g, 1500, 'hair.whorl', (q) => 0.9 * smoothstep(48, 26, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
@@ -305,19 +305,31 @@ function growLong(g: Growth): Strand[] {
     if (springs) {
       // One by itself at the edge would lie on the skin like a string.
       if (edge < 0.7 || (l.q[2] > 10 && l.rank <= 0.3)) continue
-      const wide = 12 + 12 * random.next()
-      let points = wave(l.points, l.length, 2 + 2 * random.next(), 90 + 60 * random.next(), 6.28 * random.next(), centre)
-      const clear = () => { for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008 + wide / 5000) }
+      const points = wave(l.points, l.length, 2 + 2 * random.next(), 90 + 60 * random.next(), 6.28 * random.next(), centre)
+      const clear = () => { for (let i = 1; i < points.length; i++) field.clear(points[i], 0.003) }
       clear()
       // Turned aside by neck and shoulder it bends slowly.
       smooth(points), smooth(points)
       clear()
-      points = round(points)
       if (astray(points, l.q)) continue
+      const shade = 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.3 * (random.next() - 0.5)
+      // Its own weight draws it straight over the head; from the eyes down it springs back.
+      const level = brow + random.range(-0.03, 0.045), from = Math.max(0, points.findIndex((p) => p[1] < level) - 1)
+      if (from > 1) push(round(points.slice(0, from + 4)), 9 * (0.35 + 0.9 * random.next()), random.next() < 0.5 ? Column.full : Column.lock, 0, 0.4, shade, undefined, random.range(25, 45))
+      const loose = points.slice(from).filter((_, i, all) => i % 2 === 0 || i === all.length - 1)
+      if (loose.length < 3 || (l.rank < 0.3 && overEar(g, loose))) continue
+      // What the shoulder turns aside would lie on it like a string.
+      const last = loose[loose.length - 1], bend = loose[Math.floor(loose.length * 0.6)]
+      if (Math.hypot(last[0] - bend[0], last[2] - bend[2]) > 0.8 * (bend[1] - last[1])) continue
+      // Springs keep each other apart.
+      loose.forEach((p, i) => {
+        const x = p[0] - centre[0], z = p[2] - centre[2], far = Math.hypot(x, z) || 1, by = (0.013 * l.rank * smoothstep(0, 0.7, i / (loose.length - 1))) / far
+        p[0] += x * by
+        p[2] += z * by
+      })
+      push(loose, 9 + 8 * random.next(), drift(noise + 15, l.q, 40) > 0 ? Column.ringlet : Column.mirrored, 0, 0.12, shade)
       // Neighbours wind together, or each would hide the turns of the next and leave only leaves of hair.
-      const repeat = 88 * (1 + 0.15 * drift(noise + 17, l.q, 45)), end = points[points.length - 1][1] * 1000
-      push(points, wide, drift(noise + 15, l.q, 40) > 0 ? Column.ringlet : Column.mirrored, 1 - l.length / repeat, 0.06, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.3 * (random.next() - 0.5))
-      out[out.length - 1].phase = -end / repeat + 1.2 * drift(noise + 5, l.q, 30) + 0.05 * random.normal()
+      out[out.length - 1].phase = (-1000 * points[points.length - 1][1]) / 70 + 1.2 * drift(noise + 5, l.q, 30) + 0.08 * random.normal()
       continue
     }
     const column = curly && edge > 0.35 ? (roll < 0.82 ? Column.curl : roll < 0.94 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.45 ? Column.full : roll < 0.8 ? Column.lock : Column.thin

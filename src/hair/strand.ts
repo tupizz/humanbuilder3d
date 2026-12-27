@@ -10,7 +10,7 @@ export interface Strand {
   column: number
   /** where the root sits in the atlas, 0..1; the tip is always at 1 */
   from: number
-  /** where the tip sits in a column that repeats, in repeats; left out, anywhere */
+  /** for a spring: where its tip sits in its column, in repeats */
   phase?: number
   /** metres before the tip where its hairs begin to end; left out, they end all along its outer part, as the atlas has them */
   ends?: number
@@ -32,4 +32,4 @@ export const isFlat = (column: number) => column === Column.stubble || column ==
 export const isRope = (column: number) => column === Column.braid || column === Column.loc
 
 /** Share of the ribbon that hair covers, by column: what the atlas really has (checked in the tests). */
-export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.74, 0.47, 0.32, 0.36]
+export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.74, 0.47, 0.31, 0.33]

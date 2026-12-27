@@ -145,7 +145,7 @@ function ringlet(random: Rng, count: number, hand: number): Hair[] {
       whole: true, samples: 3000, half: alone ? 0.0045 : 0.006, shade: 0.6 * bunch.shade + 0.4 * random.next(),
       at(t, out) {
         const a = t * 6.283 * 2 + 0.55 * beside + 0.13 * Math.sin(t * 6.283 + bunch.phase) + 0.08 * Math.sin(t * 12.566 + bob)
-        out[0] = 0.5 + hand * Math.max(-0.47, Math.min(0.47, 0.78 * radius * Math.sin(a) + 0.17 * beside))
+        out[0] = 0.5 + hand * Math.max(-0.47, Math.min(0.47, 0.92 * radius * Math.sin(a) + 0.13 * beside))
         out[1] = 0.57 + 0.28 * Math.cos(a) + 0.15 * z
         out[2] = t * 0.9999
       },
