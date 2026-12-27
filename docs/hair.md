@@ -5,7 +5,7 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 
 ## From the record to the picture
 
-1. `styles.ts` lists the cuts people wear now, as numbers: lengths on top, at the sides and low at the back, fade, parting, bangs, the line where the ends are cut, layers, how much the ends break up, and the tie.
+1. `styles.ts` lists the cuts people wear now, as numbers: lengths on top, at the sides and low at the back, fade, parting, bangs, the line where the ends are cut, layers, how much the ends break up, and the tie. `READY` holds the ones a person gets without asking; the rest, and full beard, moustache and goatee, only come when asked for.
    `spec.ts` draws the kind of hair, cut, colour, density and loss from the seed, sex and age. The skin only makes a drawn blond, red or light brown rare on dark skin; a colour that is asked for is always given.
 2. `places.ts` finds the places on the head. It is the one file to change when the head is built another way.
 3. `scalp.ts` holds the maps of the scalp: hairline, density, length, parting, whorl and combing.
@@ -64,6 +64,8 @@ The lock ribbons were kept and the other two deleted.
 - A point that is seen has little hair before it, whatever the grid says. `before` takes most of that away, and without it the median of black hair is L* 2 to 4 and the head is a cut-out.
 - Locks are rolled about their own axis (`ROLL`). Two ribbons that both face the camera would cross at a square cut; rolled, one comes out of the other along a wedge. Near the root they lie flat, or one edge sinks into the skin.
 - `glossOf` and `floorOf` in `color.ts` say how much a part shines and how dark it may get. Brows, lashes and beard take the shadow of chin and fringe, the hair of the head shades itself.
+- Light takes the direction of a lock softened over two centimetres and laid along the surface of the hair (`SOFT`, `LIES` in `geometry.ts`), so the shine is one band and not a patch for each lock. Ends shine less than roots (`WORN`).
+- On a shaved head `shavedShare` gives both the stubs and the tint of the skin, by the true distance to the hairline.
 - The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
 
 ## Measured in the page

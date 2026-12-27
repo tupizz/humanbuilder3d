@@ -36,7 +36,7 @@ describe('hair', () => {
       const [dark, pale] = [0.85, 0.12].map((melanin) => hairSpec({ ...person, skin: { ...person.skin, melanin } }))
       curls.add(dark.curl)
       shades.add(pale.shade)
-      expect({ ...dark, shade: 0, color: 0 }).toEqual({ ...pale, shade: 0, color: 0 })
+      expect({ ...dark, shade: 0, color: 0, natural: 0 }).toEqual({ ...pale, shade: 0, color: 0, natural: 0 })
       if (light.includes(dark.shade)) found.dark++
       if (light.includes(pale.shade)) found.pale++
       expect(hairSpec({ ...person, skin: { ...person.skin, melanin: 0.9 }, hair: { colour: 'blond' } }).shade).toBe('blond')

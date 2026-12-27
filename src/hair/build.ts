@@ -22,7 +22,7 @@ export interface HairData {
   parts: { head: Ribbons; brows: Ribbons; lashes: Ribbons; beard: Ribbons }
   /** the texture of the ribbons, sent along by a worker the first time so that the page need not bake it */
   atlas?: Mips
-  colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb }
+  colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb; root: Rgb }
 }
 
 const centreOf = (at: Places): V3 => add(at.origin, [0, 0.03, -0.008])
@@ -70,7 +70,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const inBeard = spec.beardLength > 4 ? depthOf(strands.beard, field) : open
   const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
   const parts = {
-    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: long ? 0.0008 : 0.0005 }),
+    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: long ? 0.0008 : 0.0005, sleek: spec.curl === 'straight' || spec.curl === 'wavy' }),
     brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.0001 }),
     lashes: lashRibbons(at, strands.lashes, weights),
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),
@@ -80,6 +80,6 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     spec,
     strands,
     parts,
-    colors: { head: spec.color, brows: darker(spec.color, 0.6), lashes: darker(spec.color, 0.25), beard: darker(spec.color, 1.1), white: spec.white },
+    colors: { head: spec.color, brows: darker(spec.natural, 0.6), lashes: darker(spec.natural, 0.25), beard: darker(spec.natural, 1.1), white: spec.white, root: spec.natural },
   }
 }

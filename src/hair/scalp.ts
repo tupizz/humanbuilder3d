@@ -53,6 +53,9 @@ export interface Scalp {
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
 export const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
+/** Share of the stubs that stand where the density of a shaved head is `v`: what is drawn and what tints the skin. */
+export const shavedShare = (v: number) => v ** 1.6
+
 export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const random = createRng(seed, 'hair.scalp')
   const [ox, oy, oz] = places.origin
@@ -65,7 +68,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   // The short hair of a woman closes round the ear, that of a man is cut free of it.
   if (!spec.male && spec.cut === 'short') (ear.ry -= 6), (ear.rz -= 5)
 
-  const back = spec.recession
+  // A shaved head hides how far the hair went back.
+  const back = spec.recession * (spec.cut === 'shaved' ? 0.6 : 1)
   const male = spec.male && spec.adult > 0.5
   // Height of the hairline by the angle round the head: 0 front, 180 nape.
   const front = tr - 5 + (male ? 0 : -4) + random.normal() * 3
@@ -86,13 +90,18 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   ]
   // Looked up for every root that is tried, so once for each half degree.
   const height = Float32Array.from({ length: 367 }, (_, i) => curve(line, i / 2))
+  /** the same line as points on the skull */
+  const border = Array.from({ length: 61 }, (_, i): V3 => {
+    const turn = (i * Math.PI) / 60, y = height[i * 6], r = y > 0 ? Math.sqrt(Math.max(0, 1 - (y / SKULL.top) ** 2)) : 1
+    return [Math.sin(turn) * SKULL.half * r, y, Math.cos(turn) * (i < 30 ? SKULL.front : SKULL.back) * r]
+  })
   const phase = random.range(0, 100)
   /** mm from the bare skin round the ear */
   const earGap = (q: V3) => (Math.abs(q[0]) > 55 ? (Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry) - 1) * Math.min(ear.rz, ear.ry) : Infinity)
   const inside = (q: V3) => {
     const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
     const side = q[0] < 0 ? 57 : 0
-    const ragged = wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9
+    const ragged = (wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9) * (spec.cut === 'shaved' ? 0.4 : 1)
     // The line climbs steeply at the temples, where the way straight down to it is far longer than the way across.
     const mm = (Math.hypot(q[0], q[2] + 5) * Math.PI) / 180, at = Math.round(angle * 2), slope = (height[Math.min(366, at + 6)] - height[Math.max(0, at - 6)]) / 6 / Math.max(mm, 1) * smoothstep(-5, 20, q[1]) * smoothstep(0, 15, q[2])
     // Only near the line, though: higher up it would leave a bare stripe from the temple to the crown.
@@ -109,6 +118,12 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const density = (q: V3) => {
     const d = inside(q)
     if (d <= 0) return 0
+    if (spec.cut === 'shaved') {
+      // Nothing hides the skin here, so it thins out evenly over two centimetres and a half, by the true way to the line.
+      let near = Infinity
+      for (const l of border) near = Math.min(near, (Math.abs(q[0]) - l[0]) ** 2 + (q[1] - l[1]) ** 2 + (q[2] - l[2]) ** 2)
+      return smoothstep(0, 26 - 10 * smoothstep(-5, -30, q[2]), Math.min(Math.sqrt(near) + 1.5 * wobble(seed, (q[0] + q[1]) / 11), 1.2 * d, 1.6 * earGap(q)))
+    }
     // Clipped hair has no edge: it thins out over two centimetres of nape and sideburn.
     const low = spec.fade > 0 ? smoothstep(20, -5, q[1]) : 0
     // At the temples the hair gets sparse over a finger's breadth, and where the hairline has gone back it left single hairs behind.
@@ -121,7 +136,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       // With heavy loss the whole top goes and only the horseshoe stays.
       if (spec.crown > 0.55) v *= 1 - smoothstep(0.55, 0.95, spec.crown) * 0.97 * smoothstep(62, 92, q[1] + wobble(seed, q[0] / 14) * 6 + q[2] * 0.12)
     }
-    if (spec.thinning > 0) v *= 1 - spec.thinning * 0.55 * smoothstep(55, 100, q[1]) * smoothstep(60, 15, Math.abs(q[0]))
+    if (spec.thinning > 0) v *= 1 - Math.min(0.35, spec.thinning) * 0.55 * smoothstep(3, 14, Math.abs(parting(q))) * smoothstep(55, 100, q[1]) * smoothstep(60, 15, Math.abs(q[0]))
     if (spec.cut === 'bald') v *= 0.9 * smoothstep(78, 38, q[1] + q[2] * 0.12 + 5 * wobble(seed + 7, q[0] / 12 + q[2] / 17))
     return v
   }
