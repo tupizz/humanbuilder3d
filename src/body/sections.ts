@@ -61,18 +61,11 @@ export function legSections(person: Person, m: Measures): LimbSection[] {
   const calf = m.girth.calf / turn
   const ankle = m.girth.ankle / turn
   const above = m.girth.lowerThigh / turn
-  const j = m.joints
-  // the fold of the groin, where the leg leaves the trunk
-  const fold = (j.hip[1] - (m.heights.crotch - 0.028 * (m.stature / 1.7))) / (j.hip[1] - j.knee[1])
   const mu = 0.045 * c.muscle * (0.4 + 0.6 * c.defined)
   const d = c.defined
   const soft = clamp(c.low * 2, 0, 0.5)
   const list: [string, number, number, number[]][] = [
-    ['groin', fold * 0.72, thigh, reach(0.62, 0.92, 1.3, 0.92 + soft * 0.1)],
-    ['thighTop', fold * 1.1, thigh, reach(0.72, 1.0 + 0.2 * soft * c.female, 1.16, 1.0 + soft * 0.3)],
-    ['thighHigh', 0.34, thigh, reach(1.02 + mu, 0.99 + soft * 0.25 * c.female, 0.91 + mu * 0.5, 0.94 + soft * 0.3)],
-    ['thighMiddle', 0.5, thigh, reach(0.99 + mu, 0.9 + mu, 0.85 + mu * 0.5, 0.82 + soft * 0.3)],
-    ['thighLow', 0.66, thigh, reach(0.84 + mu * 0.5, 0.77 + mu * 0.7, 0.73, 0.73 + soft * 0.2)],
+    ['thighLow', 0.67, thigh, reach(0.85 + mu * 0.5, 0.79 + mu * 0.7, 0.87, 0.74 + soft * 0.2)],
     ['teardrop', 0.8, above, reach(1.0, 0.98, 0.95, 1.02 + soft * 0.3, [0.96, 0.95, 0.96, 1.08 + 0.07 * d + mu])],
     ['abovePatella', 0.9, knee, reach(1.04, 0.95, 0.92, 1.02 + soft * 0.4, [0.96, 0.93, 0.93, 1.05])],
     ['patella', 0.99, knee, reach(1.15 - soft * 0.2, 0.99, 0.82 + soft * 0.3, 1.06 + soft * 0.4, [0.93, 0.99, 0.99, 0.95])],

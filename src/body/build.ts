@@ -101,15 +101,15 @@ function fitted(person: Person, m: Measures) {
   const fit = neutralFit()
   for (let round = 0; ; round++) {
     const drawn = buildCage(person, m, fit)
-    formCage(drawn, person, m)
+    if (STAGE.form) formCage(drawn, person, m)
     const flat = cageArray(drawn.cage, 3, (v) => v.p)
     const topo = topology(drawn.cage, (sub) => sub.apply(flat, 3))
     const positions = topo.sub.apply(flat, 3)
-    if (round === FIT_STEPS) return { cage: drawn.cage, topo, positions }
+    if (round === STAGE.fit) return { cage: drawn.cage, topo, positions }
     turn(fit, m, positions, topo.indices)
   }
 }
-const FIT_STEPS = 3
+export const STAGE = { form: true, fit: 3, volume: true }
 
 function turn(fit: Fit, m: Measures, positions: Float32Array, indices: Uint32Array): void {
   const h = m.heights, j = m.joints
@@ -154,7 +154,7 @@ export function buildBody(person: Person): Body {
     return signedVolume(positions, topo.indices) + signedVolume(head.positions, head.indices)
   }
   const v0 = thicken(0), v1 = thicken(0.005)
-  const thickness = clamp(((measures.volume - v0) * 0.005) / (v1 - v0), -0.012, 0.025)
+  const thickness = !STAGE.volume ? 0 : clamp(((measures.volume - v0) * 0.005) / (v1 - v0), -0.012, 0.025)
   thicken(thickness)
 
   const region = topo.region.slice()

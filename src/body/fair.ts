@@ -1,15 +1,14 @@
 /**
- * The smoothest correction that meets the named curves. Over the drawn regions it solves
- * min |L d|^2 + PULL |d_c - e_c|^2 + REST |d|^2 for the displacement d, where L is the umbrella operator and
- * e_c the offset each curve vertex asks for. The matrix depends on the connectivity alone, so it is factored
- * once; a person is one back substitution.
+ * The smoothest skin through the named curves. Over the drawn regions it solves
+ * min |L x|^2 + PULL |x_c - curve_c|^2 + rest |x - drawn|^2, where L is the umbrella operator weighted by the
+ * edge lengths of one reference body. The matrix is the same for everybody, so it is factored once; a person
+ * is one back substitution.
  */
 const PULL = 400
-const REST = 0.004
 
 export interface Fair {
-  /** adds the displacement to `positions` (xyz per cage vertex); `offsets` is indexed like the curve list */
-  apply(positions: Float32Array, offsets: ArrayLike<number>): void
+  /** smooths `positions` (xyz per cage vertex) in place; `targets` is indexed like the curve list */
+  apply(positions: Float32Array, targets: ArrayLike<number>): void
 }
 
 /** Reverse Cuthill-McKee over the patch, which keeps the matrix a narrow band. */
@@ -31,32 +30,35 @@ function ordering(patch: number[], near: ArrayLike<ArrayLike<number>>): number[]
   return order.reverse()
 }
 
-export function fair(near: ArrayLike<ArrayLike<number>>, patch: number[], curves: number[]): Fair {
+export function fair(near: ArrayLike<ArrayLike<number>>, reference: Float32Array, patch: number[], curves: number[], rest: (v: number) => number): Fair {
   const order = ordering(patch, near)
   const n = order.length
   const at = new Map(order.map((v, i) => [v, i]))
-  // rows of L: each patch vertex and its neighbours; vertices outside the patch do not move
-  const rows: [number, number][][] = []
+  // rows of L for each patch vertex and its neighbours; vertices outside the patch do not move
+  const rows: { all: [number, number][]; free: [number, number][] }[] = []
   const touched = new Set<number>(order)
   for (const v of order) for (const u of Array.from(near[v])) touched.add(u)
   for (const v of touched) {
-    const row: [number, number][] = []
-    const i = at.get(v)
-    if (i !== undefined) row.push([i, -1])
+    const all: [number, number][] = []
+    let sum = 0
     for (const u of Array.from(near[v])) {
-      const j = at.get(u)
-      if (j !== undefined) row.push([j, 1 / near[v].length])
+      const w = 1 / (0.004 + Math.hypot(reference[u * 3] - reference[v * 3], reference[u * 3 + 1] - reference[v * 3 + 1], reference[u * 3 + 2] - reference[v * 3 + 2]))
+      all.push([u, w])
+      sum += w
     }
-    rows.push(row)
+    for (const entry of all) entry[1] /= sum
+    all.push([v, -1])
+    rows.push({ all, free: all.filter(([u]) => at.has(u)).map(([u, w]): [number, number] => [at.get(u)!, w]) })
   }
   let band = 0
-  for (const row of rows) for (const [a] of row) for (const [b] of row) band = Math.max(band, a - b)
+  for (const { free } of rows) for (const [a] of free) for (const [b] of free) band = Math.max(band, a - b)
   const w = band + 1
   // A[i][i - j] for j <= i
   const A = new Float64Array(n * w)
-  for (const row of rows) for (const [a, va] of row) for (const [b, vb] of row) if (b <= a) A[a * w + a - b] += va * vb
+  for (const { free } of rows) for (const [a, va] of free) for (const [b, vb] of free) if (b <= a) A[a * w + a - b] += va * vb
   const pulled = curves.map((v) => at.get(v)!)
-  for (let i = 0; i < n; i++) A[i * w] += REST
+  const hold = order.map((v) => rest(v))
+  for (let i = 0; i < n; i++) A[i * w] += hold[i]
   for (const i of pulled) A[i * w] += PULL
   for (let j = 0; j < n; j++) {
     let d = A[j * w]
@@ -71,10 +73,16 @@ export function fair(near: ArrayLike<ArrayLike<number>>, patch: number[], curves
   }
   const x = new Float64Array(n)
   return {
-    apply(positions, offsets) {
+    apply(positions, targets) {
       for (let c = 0; c < 3; c++) {
         x.fill(0)
-        for (let q = 0; q < pulled.length; q++) x[pulled[q]] += PULL * offsets[q * 3 + c]
+        // solved as a displacement from the drawn positions
+        for (const { all, free } of rows) {
+          let bend = 0
+          for (const [u, weight] of all) bend += weight * positions[u * 3 + c]
+          for (const [i, weight] of free) x[i] -= weight * bend
+        }
+        pulled.forEach((i, q) => (x[i] += PULL * (targets[q * 3 + c] - positions[curves[q] * 3 + c])))
         for (let i = 0; i < n; i++) {
           let s = x[i]
           for (let k = Math.max(0, i - band); k < i; k++) s -= A[i * w + i - k] * x[k]

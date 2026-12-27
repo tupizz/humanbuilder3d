@@ -12,7 +12,8 @@ import { lerp, type Vec3 } from '../person/vec.ts'
 import { bone, BONES } from './skeleton.ts'
 import { handAndFoot } from './extremities.ts'
 import { armFrame, legFrame, limbFrame, mirrorX, SIDES, type LimbFrame, type Side } from './frames.ts'
-import { armOf, armpitHeight, curve, legOf, neutralFit, Trunk, trunkProfile, type Fit, type Limb } from './surface.ts'
+import { drawHip } from './hip.ts'
+import { armOf, armpitHeight, legOf, neutralFit, thighTop, Trunk, trunkProfile, type Fit, type Limb } from './surface.ts'
 
 export { armFrame, legFrame, limbFrame, mirrorX, SIDES, type LimbFrame, type Side }
 
@@ -149,30 +150,17 @@ export interface Drawn {
   arm: Limb
 }
 
-/** Height of the ring the trunk starts from, going round from the front: it is the upper end of the groin line. */
-export function baseRing(m: Measures): [number, number][] {
-  const s = m.stature / 1.7
-  const h = m.heights
-  return [
-    [0, h.crotch + 0.115 * s],
-    [4, h.iliocristale - 0.085 * s],
-    [9, h.trochanter + 0.06 * s],
-    [14, h.buttock + 0.065 * s],
-    [18, h.buttock + 0.085 * s],
-  ]
-}
-
 export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()): Drawn {
   const cage = new Cage()
   const s = m.stature / 1.7
   const h = m.heights
   const j = m.joints
-  const trunk = new Trunk(trunkProfile(person, m), fit)
-  const leg = legOf(person, m, fit)
+  const trunk = new Trunk(trunkProfile(person, m), fit, m, person)
+  const thigh = thighTop(person, m, trunk, fit)
+  const leg = legOf(person, m, fit, thigh)
   const arm = armOf(person, m, fit)
   const holeY = armpitHeight(m)
   const topY = j.shoulder[1] + 0.022 * s
-  const female = 1 - person.sex
   const mirrorColumn = (c: number) => (TRUNK - c) % TRUNK
   const half = (c: number) => Math.min(c, TRUNK - c)
   const at = (y: number, c: number) => {
@@ -180,12 +168,10 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     if (c === 0 || c === TRUNK / 2) p[0] = 0
     return p
   }
-  const ring = baseRing(m)
-  const y0 = (c: number) => curve(ring, half(c))
-  const rowY = (k: number, c: number) => {
-    const low = mix(h.waist, h.iliocristale, 0.4)
-    return k <= 4 ? y0(c) + ((low - y0(c)) * k) / 4 : low + ((holeY - low) * (k - 4)) / (RISE - 4)
-  }
+  const low = mix(h.waist, h.iliocristale, 0.4)
+  const hip = drawHip(person, m, trunk, thigh, low)
+  const side = (p: Vec3, c: number): Vec3 => (c > TRUNK / 2 ? mirrorX(p) : p)
+  const place = (k: number, c: number) => (k <= 4 ? side(hip.trunk(k, half(c)), c) : at(low + ((holeY - low) * (k - 4)) / (RISE - 4), c))
 
   const spine = (k: number): Weights => chain(k, [[1, 'pelvis'], [4, 'spine_01'], [7, 'spine_02'], [11, 'spine_03']])
   /** the shoulder girdle takes the skin near the arm: clavicle in front, scapula behind */
@@ -203,7 +189,7 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
       const col = half(c)
       const lift = step(RISE - 5, RISE + HOLE, k)
       const soft = k < 9 ? (col < 14 ? 1 : 0.7) * step(10, 6, k) : col < 5 ? 0.35 : 0.15
-      return cage.add({ p: at(rowY(k, c), c), weights: girdle(spine(k), c, 0.55 * lift), garment: k <= 2 || k >= 10, soft })
+      return cage.add({ p: place(k, c), weights: girdle(spine(k), c, 0.55 * lift), garment: k <= 2 || k >= 10, soft })
     }))
   }
 
@@ -254,40 +240,11 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
 
   // the strip: its edges are the groin line in front and run up over the buttocks behind
   const stripIds: number[][] = [Array.from({ length: 9 }, (_, i) => trunkIds[0][(i - 4 + TRUNK) % TRUNK])]
-  const front = (y: number, x: number) => surfaceZ(trunk, y, x, 1)
-  const back = (y: number, x: number) => surfaceZ(trunk, y, x, -1)
-  const asis = cage.vertices[trunkIds[0][4]].p
-  const hollow = cage.vertices[trunkIds[0][14]].p
-  const f0 = y0(0), b0 = y0(18)
-  const pubic: Vec3 = [0.03 * s, h.crotch + 0.028 * s, 0.062 * s]
-  const centre: Vec3[] = [], edge: Vec3[] = []
-  for (let r = 1; r < STRIP; r++) {
-    if (r <= 5) {
-      const t = r / 5
-      const y = mix(f0, h.crotch + 0.03 * s, t)
-      centre[r] = [0, y, mix(front(f0, 0), 0.078 * s, t * t)]
-      const e = lerp(asis, pubic, t)
-      edge[r] = [e[0], mix(asis[1], pubic[1], t ** 0.9), mix(asis[2], front(e[1], e[0]) - 0.012 * s, Math.min(1, t * 3))]
-    } else if (r <= 8) {
-      const t = (r - 5) / 4
-      const z = mix(0.078 * s, -0.052 * s, t)
-      centre[r] = [0, h.crotch - 0.002 * s, z]
-      edge[r] = [(0.022 + 0.004 * female) * s, h.crotch - 0.008 * s, z]
-    } else {
-      // up the back: the cleft in the middle, the buttock's own loop at the side
-      const i = r - 9
-      const cy = mix(h.crotch, b0, [0.12, 0.28, 0.45, 0.63, 0.82][i])
-      centre[r] = [0, cy, back(cy, 0)]
-      const x = hollow[0] * [0.22, 0.42, 0.6, 0.77, 0.9][i]
-      const y = mix(h.crotch, hollow[1], [0.07, 0.22, 0.4, 0.6, 0.8][i])
-      edge[r] = [x, y, back(y, x)]
-    }
-  }
   for (let r = 1; r < STRIP; r++) {
     stripIds.push(Array.from({ length: 9 }, (_, i) => {
       const u = (i - 4) / 4, a = Math.abs(u)
-      const c = centre[r], e = edge[r]
-      const p: Vec3 = [e[0] * u, c[1] + (e[1] - c[1]) * a ** 1.5, c[2] + (e[2] - c[2]) * a * a]
+      const p = u < 0 ? mirrorX(hip.strip(r, 4 * a)) : hip.strip(r, 4 * a)
+      if (i === 4) p[0] = 0
       const share = r >= 9 ? [0.3, 0.3, 0.2, 0.08, 0][r - 9] * a * a : r >= 6 ? 0.3 * a : 0
       const side: Side = u >= 0 ? 'l' : 'r'
       const soft = r >= 9 ? 0.9 * step(0, 0.5, a) : r <= 3 ? 0.9 : 0.1
@@ -304,7 +261,6 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     const strip = side === 'l' ? 8 : 0
     return [...Array.from({ length: 11 }, (_, i) => trunkIds[0][column(4 + i)]), ...Array.from({ length: 13 }, (_, i) => stripIds[13 - i][strip])]
   })
-  const level = Array.from({ length: RING }, (_, k) => leg.at(0.36, legAngle(k)))
   /** share of the thigh by loop: in front of the groin line, behind the fold, and at the outer side */
   const ahead = [0.06, 0.4, 0.72, 0.9, 0.98, 1, 1, 1, 1, 1]
   const behind = [0.02, 0.1, 0.2, 0.36, 0.54, 0.72, 0.86, 0.95, 1, 1]
@@ -328,7 +284,7 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     previous.forEach((v, k) => (cage.vertices[v].weights = hipWeights(hipShare(0, k), side)))
     for (let loop = 1; loop <= LOOPS; loop++) {
       const t = loop / LOOPS
-      const ids = Array.from({ length: RING }, (_, k) => put(clear(lerp(cage.vertices[groin[0][k]].p, level[k], t)), hipWeights(hipShare(loop, k), side), true, 0.7 - 0.3 * t))
+      const ids = Array.from({ length: RING }, (_, k) => put(hip.leg(loop, k, cage.vertices[groin[0][k]].p), hipWeights(hipShare(loop, k), side), true, 0.7 - 0.3 * t))
       cage.bridge(previous, ids)
       legIds[n].push((previous = ids))
     }
@@ -405,12 +361,4 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
 
   const layout: Layout = { trunk: trunkIds, girdle: girdleIds, neck: neckIds, strip: stripIds, leg: legIds, arm: armIds }
   return { cage, layout, trunk, leg, arm }
-}
-
-/** z of the trunk's outline at height `y` and breadth `x`, in front (`side` 1) or behind (-1). */
-export function surfaceZ(trunk: Trunk, y: number, x: number, side: 1 | -1): number {
-  const { a, front, back, e } = trunk.get(y)
-  const zc = (front + back) / 2
-  const reach = (1 - Math.min(0.999, Math.abs(x) / a) ** e) ** (1 / e)
-  return zc + (side > 0 ? front - zc : back - zc) * reach
 }
