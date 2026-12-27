@@ -191,6 +191,8 @@ const GREY = { head: 1, brows: 0.8, lashes: 0, beard: 1.25 }
 
 export interface HairObject {
   object: THREE.Group
+  /** Teaches the lashes the poses of the lids; gives back the mesh, whose influences then move them. */
+  blink(poses: Ribbons[]): THREE.Mesh | undefined
   triangles: number
   bytes: number
   dispose(): void
@@ -228,17 +230,34 @@ export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton
     geometry.computeBoundingSphere()
     mesh.onBeforeRender = (renderer, _scene, camera) => {
       if (!(camera instanceof THREE.PerspectiveCamera)) return
-      const away = middle.copy(geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position)
+      const away = middle.copy(mesh.geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position)
       const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
       const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
       wide.value = drawn.wide
-      geometry.setDrawRange(0, drawnAt(data.parts[name], drawn.share))
+      mesh.geometry.setDrawRange(0, drawnAt(data.parts[name], drawn.share))
     }
     object.add(mesh)
     triangles += geometry.index!.count / 3
     for (const a of Object.values(geometry.attributes)) bytes += (a as THREE.BufferAttribute).array.byteLength
     bytes += geometry.index!.array.byteLength
-    disposals.push(() => (geometry.dispose(), material.dispose()))
+    disposals.push(() => (mesh.geometry.dispose(), material.dispose()))
   }
-  return { object, triangles, bytes, dispose: () => disposals.forEach((d) => d()) }
+  const blink = (poses: Ribbons[]) => {
+    const mesh = object.getObjectByName('hair-lashes') as THREE.Mesh | undefined, rest = data.parts.lashes
+    if (!mesh || poses.some((p) => p.positions.length !== rest.positions.length)) return
+    const moves = (all: Float32Array[], from: Float32Array) => {
+      const by = all.map((values) => values.map((v, i) => v - from[i]))
+      // The first is shut, the second half shut, which comes on top of half the first.
+      by[1] = by[1].map((v, i) => v - by[0][i] / 2)
+      return by.map((values) => new THREE.BufferAttribute(values, 3))
+    }
+    const old = mesh.geometry
+    mesh.geometry = old.clone()
+    old.dispose()
+    mesh.geometry.morphAttributes = { position: moves(poses.map((p) => p.positions), rest.positions), normal: moves(poses.map((p) => p.tangents), rest.tangents) }
+    mesh.geometry.morphTargetsRelative = true
+    mesh.updateMorphTargets()
+    return mesh
+  }
+  return { object, triangles, bytes, blink, dispose: () => disposals.forEach((d) => d()) }
 }

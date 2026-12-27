@@ -2,6 +2,7 @@
 // hair of this project expect.
 import { createRng } from '../../person/rng.ts'
 import { measure } from '../../person/measure.ts'
+import { vertexNormals } from '../../person/part.ts'
 import { neckRing } from '../../person/neck.ts'
 import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
@@ -9,11 +10,14 @@ import type { Head } from '../head.ts'
 import { clamp, distance, dot, mix, smoothstep, sub, type V3 } from '../math.ts'
 import { wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
+import { findEars, shapeOwn, type Ear } from './own.ts'
 
 const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: [10], gums: [11], tongue: [12] } as const
 type Surface = { vertices: Uint32Array; indices: Uint32Array }
 
-export type Base = { tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[] }
+/** Where the lips of the average head touch: pairs of an upper and a lower vertex with the step between them, and how each vertex around goes with them. */
+type Seal = { pairs: { upper: number; lower: number; step: V3; home: [V3, V3] }[]; around: { vertex: number; side: number; inside: boolean; home: V3; near: [pair: number, share: number][] }[] }
+export type Base = { seal: Seal; tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[]; earSides: Ear[] }
 
 export function prepareBase(tables: Tables): Base {
   const zone = tables.zone.data, corners = tables.triangles.data
@@ -27,16 +31,63 @@ export function prepareBase(tables: Tables): Base {
     return { vertices: Uint32Array.from(vertices), indices: Uint32Array.from(indices) }
   }
   const cuts = Object.fromEntries(Object.entries(surfaces).map(([name, zones]) => [name, cut(zones)])) as Base['surfaces']
+  const skinZone = Uint8Array.from(cuts.skin.vertices, (v) => zone[v])
   return {
-    tables, surfaces: cuts, zone: Uint8Array.from(cuts.skin.vertices, (v) => zone[v]),
+    seal: sealOf(tables.template, cuts.skin, skinZone), tables, surfaces: cuts, zone: skinZone,
     expressions: new TextDecoder().decode(tables.names.data as Uint8Array).split(' '),
     ears: [...zone.keys()].filter((v) => zone[v] === Region.ear),
+    earSides: findEars(tables.template.data, cuts.skin.vertices, cuts.skin.indices, (v) => zone[v] === Region.ear),
+  }
+}
+
+function sealOf({ data, scale }: Table, { vertices, indices }: Surface, zone: Uint8Array): Seal {
+  const at = (i: number): V3 => [0, 1, 2].map((k) => data[vertices[i] * 3 + k] * scale![0]) as V3
+  const normals = vertexNormals(Float32Array.from([...vertices.keys()].flatMap(at)), indices)
+  const lips = [...vertices.keys()].filter((i) => zone[i] === Region.lip), lower = lips.filter((i) => normals[i * 3 + 1] > 0.3)
+  const pairs = lips.filter((i) => normals[i * 3 + 1] < -0.3).flatMap((upper) => {
+    const best = lower.reduce((a, b) => (distance(at(upper), at(a)) < distance(at(upper), at(b)) ? a : b))
+    return distance(at(upper), at(best)) < 0.0007 ? [{ upper, lower: best, step: sub(at(upper), at(best)), home: [at(upper), at(best)] as [V3, V3] }] : []
+  })
+  // One for the upper lip, minus one for the lower, fading over the skin around both and into the mouth.
+  const near = Array.from(vertices, () => new Set<number>())
+  for (let t = 0; t < indices.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) near[indices[t + a]].add(indices[t + b]), near[indices[t + b]].add(indices[t + a])
+  let side = new Float32Array(vertices.length)
+  for (let pass = 0; pass <= 24; pass++) {
+    if (pass) side = side.map((_, i) => ([...near[i]].reduce((sum, j) => sum + side[j], 0) / near[i].size) * 0.97)
+    for (const { upper, lower } of pairs) (side[upper] = 1), (side[lower] = -1)
+  }
+  const around = [...vertices.keys()].filter((i) => Math.abs(side[i]) > 0.01).map((i) => {
+    const x = at(i)[0], shares = pairs.map(({ upper }, p): [number, number] => [p, Math.exp(-(((x - at(upper)[0]) / 0.0015) ** 2)) + 1e-9 / (1e-6 + Math.abs(x - at(upper)[0]))])
+    const best = shares.sort((a, b) => b[1] - a[1]).slice(0, 5), sum = best.reduce((s, b) => s + b[1], 0)
+    return { vertex: vertices[i], side: side[i], inside: zone[i] === Region.mouth, home: at(i), near: best.map(([p, w]): [number, number] => [p, w / sum]) }
+  })
+  return { pairs: pairs.map((p) => ({ ...p, upper: vertices[p.upper], lower: vertices[p.lower] })), around }
+}
+
+/** How far the lining stands back from the lips, so that none of it shows between them. */
+const BEHIND = 0.0008
+
+/** Heads drawn far from the average can rest with torn lips. Along the whole line the lips meet as those of the average head do. */
+function seal(all: Float32Array, { pairs, around }: Seal) {
+  const apart = pairs.map(({ upper, lower, step }) => step.map((s, k) => all[upper * 3 + k] - all[lower * 3 + k] - s))
+  for (const { vertex, side, near } of around) for (let k = 0; k < 3; k++) all[vertex * 3 + k] -= (side / 2) * near.reduce((sum, [p, share]) => sum + share * apart[p][k], 0)
+  // The lining goes with the lip in front of it, or it stands out through a thin one.
+  for (const { vertex, side, inside, home, near } of around) {
+    if (!inside) continue
+    const lip = side > 0 ? 0 : 1, much = smoothstep(0.01, 0.1, Math.abs(side))
+    for (let k = 0; k < 3; k++) {
+      const carried = home[k] + near.reduce((sum, [p, share]) => sum + share * (all[(lip ? pairs[p].lower : pairs[p].upper) * 3 + k] - pairs[p].home[lip][k]), 0)
+      all[vertex * 3 + k] += much * (carried - (k === 2 ? BEHIND : 0) - all[vertex * 3 + k])
+    }
   }
 }
 
 const MODES = 170
 /** Rows of the `steer` table; the first six come in pairs, women then men. */
 const YOUNG = 0, BMI = 2, YEAR = 4, SPREAD = 6
+
+/** How many modes hold the large forms, and how much of the small ones a young face shows. */
+const LARGE = 12, CALM = 0.4
 
 /** What the face is told about the body and the years. */
 function lifeOf(person: Person) {
@@ -58,11 +109,23 @@ export function identityOf({ tables }: Base, person: Person): Float32Array {
   }
   const own = createRng(person.seed, 'face.own'), steer = tables.steer.data, { bmi, years } = lifeOf(person)
   const by = (row: number, k: number) => steer[row * MODES + k] * (1 - person.sex) + steer[(row + 1) * MODES + k] * person.sex
-  return x.map((v, k) => {
+  const drawn = x.map((v, k) => {
     if (k >= MODES) return v
     const missing = Math.sqrt(Math.max(0, OPEN ** 2 - steer[SPREAD * MODES + k] ** 2))
     return clamp(v + missing * clamp(own.normal(), -2.2, 2.2), -2.8, 2.8) + by(YOUNG, k) + bmi * by(BMI, k) + years * by(YEAR, k)
   })
+  // Years write themselves into the small forms of a face. The first modes are its large ones, by which people are told apart, and stay;
+  // of the others the young show less.
+  const young = smoothstep(42, 26, person.age)
+  for (let k = LARGE; k < MODES; k++) drawn[k] += young * (CALM - 1) * (drawn[k] - by(YOUNG, k))
+  // Bags, folds and heavy cheeks come with the draw at any age. `looks` reads the years strangers see in a face (docs/face-base.md);
+  // where they see more than there are, the young go back along that direction by as much as it takes.
+  const w = Array.from(tables.looks.data), way = w.slice(0, MODES), read = way.reduce((sum, v, k) => sum + v * drawn[k], w[MODES + person.sex]) - Math.log(person.age)
+  if (young && read > 0) {
+    const long = way.reduce((sum, v) => sum + v * v, 0)
+    way.forEach((v, k) => (drawn[k] -= (young * read * v) / long))
+  }
+  return drawn
 }
 // The net draws everybody at about half the spread of real heads along the large directions. The rest is added until
 // lengths and widths spread as in the tables of tools/gnm/steer.ts.
@@ -115,13 +178,13 @@ function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: numbe
   return pose
 }
 
-/** Lifts a shut lid off the eyeball and off the dome of the cornea, which stands further out. */
-function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, shut: number) {
+/** Lifts a moved lid off the eyeball and off the dome of the cornea, which stands further out where the eye looks. */
+function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, gaze: V3, much: number) {
   skin.forEach((v, i) => {
     const d: V3 = [all[v * 3] - eye[0], all[v * 3 + 1] - eye[1], all[v * 3 + 2] - eye[2]], far = Math.hypot(...d)
     if (d[2] < 0.006 || far > 0.02 || far < 0.011 || (zone[i] !== Region.skin && zone[i] !== Region.lid)) return
-    const globe = 0.0147 + 0.0021 * smoothstep(0.008, 0.001, Math.hypot(d[0], d[1])) + (zone[i] === Region.skin ? 0.0007 : 0.0001)
-    const grow = 1 + shut * Math.max(0, globe / far - 1)
+    const globe = 0.0147 + 0.0021 * smoothstep(0.008, 0.001, Math.sqrt(Math.max(0, far * far - Math.max(0, dot(d, gaze)) ** 2))) + (zone[i] === Region.skin ? 0.0007 : 0.0001)
+    const grow = 1 + much * Math.max(0, globe / far - 1)
     for (let k = 0; k < 3; k++) all[v * 3 + k] = eye[k] + d[k] * grow
   })
 }
@@ -137,23 +200,53 @@ function nearest(p: V3, line: V3[]): V3 {
 }
 
 export type Expression = Record<string, number>
+export type Built = { head: Head; parts: Record<string, Part>; irisPlane: number }
 
-export function buildBaseHead(base: Base, person: Person, expression: Expression = {}): { head: Head; parts: Record<string, Part>; irisPlane: number } {
+/** What the lids do for a face that looks around, each at its full reach. The eyeballs turn by themselves. */
+const both = (pose: Expression): Expression => Object.fromEntries(Object.entries(pose).flatMap(([name, weight]) => [[`${name}_l`, weight], [`${name}_r`, weight]]))
+export const LIDS = {
+  shut: both({ eyes_closed: 1 }), half: both({ eyes_closed: 0.5 }),
+  up: both({ eyes_look_up: 1, upper_lid_raiser: 1.1 }), down: both({ eyes_look_down: 1 }),
+  left: both({ eyes_look_left: 1 }), right: both({ eyes_look_right: 1 }),
+}
+export type Lid = keyof typeof LIDS
+/** Degrees the eye has turned when the lids have made their whole move. */
+export const LID_REACH = { up: 25, down: 25, left: 30, right: 30 }
+
+export const buildBaseHead = (base: Base, person: Person, expression: Expression = {}): Built => poser(base, person)(expression)
+
+/** One person, ready to be built with any expression; every build has the same vertices in the same order. */
+export function poser(base: Base, person: Person): (expression?: Expression) => Built {
   const { tables } = base, identity = identityOf(base, person), { data, scale } = tables.template
-  const all = Float32Array.from(data, (v) => v * scale![0])
+  const calm = Float32Array.from(data, (v) => v * scale![0])
   const eyes = Float32Array.from(tables.eyes.data.subarray(0, 6))
   tables.kept.data.forEach((mode, row) => {
-    add(all, tables.identity, row, identity[mode])
+    add(calm, tables.identity, row, identity[mode])
     for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
   })
   const { bmi, old } = lifeOf(person), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
-  // Fat fills the hollows and weighs on the jowl.
-  add(all, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6))
-  add(all, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi))
-  add(all, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4))
-  add(all, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
+  // Fat fills the hollows and weighs on the jowl. The average head is of no age: the young are fuller and smoother than it.
+  const young = smoothstep(42, 24, person.age)
+  add(calm, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6) - 0.35 * young)
+  add(calm, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi) - 0.15 * young)
+  add(calm, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4) - 0.5 * young)
+  add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
+  const at = (m: number): V3 => markOf(tables, calm, m), [high, low] = [at(62), at(66)]
+  shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, at(24)[1])
+  seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
-  const pose: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, all, eyes, old) }
+  const resting: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old) }
+  return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
+}
+
+function markOf(tables: Tables, all: Float32Array, m: number): V3 {
+  const p: V3 = [0, 0, 0]
+  for (let j = m * 3; j < m * 3 + 3; j++) for (let k = 0; k < 3; k++) p[k] += tables.markWeights.data[j] * all[tables.marks.data[j] * 3 + k]
+  return p
+}
+
+function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, resting: Expression, expression: Expression): Built {
+  const { tables } = base, all = calm.slice(), pose = { ...resting }
   for (const side of 'lr') {
     // A closing lid gives back what it was moved at rest.
     const open = 1 - (expression[`eyes_closed_${side}`] ?? 0)
@@ -164,11 +257,7 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
   for (const [name, weight] of Object.entries(pose)) add(all, tables.expression, base.expressions.indexOf(name), weight)
 
   const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
-  const mark = (m: number): V3 => {
-    const p: V3 = [0, 0, 0]
-    for (let j = m * 3; j < m * 3 + 3; j++) for (let k = 0; k < 3; k++) p[k] += tables.markWeights.data[j] * all[tables.marks.data[j] * 3 + k]
-    return p
-  }
+  const mark = (m: number) => markOf(tables, all, m)
   const part = ({ vertices, indices }: Surface): Part => {
     const positions = new Float32Array(vertices.length * 3)
     vertices.forEach((v, i) => positions.set(all.subarray(v * 3, v * 3 + 3), i * 3))
@@ -178,8 +267,11 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
   const edges = tables.lines.shape.map((n) => tables.lines.data.subarray(from, (from += n)))
   // Learned from open and shut eyes one by one, a shut pair of lids can miss by half a millimetre: the edges are brought together.
   for (const [eye, side] of ['l', 'r'].entries()) {
-    const shut = smoothstep(0.5, 1, pose[`eyes_closed_${side}`] ?? 0), low = Array.from(edges[eye * 2 + 1], at)
-    if (shut) cover(all, base.surfaces.skin.vertices, base.zone, eyes.subarray(eye * 3, eye * 3 + 3), shut)
+    const amount = (name: string) => pose[`${name}_${side}`] ?? 0
+    const shut = smoothstep(0.5, 1, amount('eyes_closed')), moved = Math.max(smoothstep(0, 0.3, amount('eyes_closed')), ...['up', 'down', 'left', 'right'].map((way) => amount(`eyes_look_${way}`)))
+    const yaw = (LID_REACH.left * (amount('eyes_look_left') - amount('eyes_look_right')) * Math.PI) / 180, pitch = (LID_REACH.up * (amount('eyes_look_up') - amount('eyes_look_down')) * Math.PI) / 180
+    const gaze: V3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], low = Array.from(edges[eye * 2 + 1], at)
+    if (moved) cover(all, base.surfaces.skin.vertices, base.zone, eyes.subarray(eye * 3, eye * 3 + 3), gaze, moved)
     if (shut) for (const v of edges[eye * 2]) all.set(mix(at(v), nearest(at(v), low), shut), v * 3)
   }
   const lines = edges.map((edge) => Array.from(edge, at))
@@ -195,11 +287,21 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
     }
     return best
   }
+  // The middle of the forehead at one height, between the vertices above and below it: a band of its own can be empty.
+  const forehead = (height: number): V3 => {
+    const line: V3[] = []
+    for (let i = 0; i < skin.positions.length; i += 3) {
+      const [x, y, z] = skin.positions.subarray(i, i + 3)
+      if (Math.abs(x) < 0.004 && Math.abs(y - height) < 0.02 && z > n[2] - 0.05) line.push([0, y, z])
+    }
+    const [below, above] = [-1, 1].map((way) => line.filter((p) => (p[1] - height) * way >= 0).reduce((a, b) => (Math.abs(a[1] - height) < Math.abs(b[1] - height) ? a : b)))
+    return above[1] - below[1] < 1e-6 ? above : mix(below, above, (height - below[1]) / (above[1] - below[1]))
+  }
   const middle = (a: V3, b: V3): V3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]
   const ear = base.ears.reduce((sum, v) => [sum[0] + Math.abs(all[v * 3]) / base.ears.length, sum[1] + all[v * 3 + 1] / base.ears.length, sum[2] + all[v * 3 + 2] / base.ears.length], [0, 0, 0])
   const landmarks: Record<string, V3> = {
     n, prn, sn, gn, al, en, ex, ch, li, ls, sto: middle(mark(62), mark(66)), go: middle(mark(12), mark(13)),
-    pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: foremost(n[1] + 0.064, n[1] + 0.07),
+    pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: forehead(n[1] + 0.067),
     t: [ear[0], ear[1], ear[2] + 0.012],
     // Along the brow, from the nose outwards.
     b0: mark(22), b1: mark(23), b2: mark(24), b3: mark(25), b4: mark(26),

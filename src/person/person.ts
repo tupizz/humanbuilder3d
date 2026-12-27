@@ -88,9 +88,10 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const skin: Skin = { melanin: round(rng.next(), 2), blood: round(rng.range(0.3, 0.7), 2), tan: round(rng.next() * 0.5, 2), freckles: round(rng.next() ** 4, 2) }
 
   const given = partial.origins, origins = given ? (Object.fromEntries(ORIGIN_KEYS.map((k) => [k, given[k] ?? 0])) as Origins) : blendOf(seed)
-  // Skin follows the origins with a wide spread, as in any mixed people; the draw above keeps its place.
+  // The tone leans on the origins, and one blend still gives light and dark people; the draw above keeps its place.
   const all = ORIGIN_KEYS.reduce((sum, k) => sum + origins[k], 0) || 1
-  skin.melanin = round(clamp((0.14 * origins.europe + 0.86 * origins.africa + 0.48 * origins.americas + 0.26 * origins.eastAsia + 0.34 * origins.westAsia) / all + 0.3 * (skin.melanin - 0.5), 0, 1), 2)
+  const lean = (0.14 * origins.europe + 0.86 * origins.africa + 0.48 * origins.americas + 0.26 * origins.eastAsia + 0.34 * origins.westAsia) / all, draw = clamp(skin.melanin, 0.005, 0.995)
+  skin.melanin = round(1 / (1 + ((1 - lean) / lean) * ((1 - draw) / draw) ** 0.8), 2)
 
   const sex = clamp(partial.sex ?? (coin < 0.5 ? 0 : 1), 0, 1)
   const age = clamp(partial.age ?? Math.round(18 + 57 * ageDraw), 4, 90)

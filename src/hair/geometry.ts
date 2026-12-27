@@ -119,7 +119,7 @@ export interface RibbonOptions {
   centre: V3
   depth: Depth
   weights: ReturnType<typeof weightsBelow>
-  /** a strand may be drawn with fewer points as long as it moves less than this, metres */
+  /** a strand may be drawn with fewer points as long as it moves less than this, metres; 0 keeps them all */
   close?: number
   /** single hairs count as much as locks from afar */
   mixed?: boolean
@@ -127,6 +127,7 @@ export interface RibbonOptions {
 
 /** The points of a strand that its shape needs: leaving out the others moves it by less than `close`. */
 function shaped(p: number[], close: number): number[] {
+  if (!close) return Array.from({ length: p.length / 3 }, (_, i) => i)
   const kept = [0]
   const split = (a: number, b: number) => {
     const dx = p[b * 3] - p[a * 3], dy = p[b * 3 + 1] - p[a * 3 + 1], dz = p[b * 3 + 2] - p[a * 3 + 2], l = dx * dx + dy * dy + dz * dz || 1

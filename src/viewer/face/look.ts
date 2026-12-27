@@ -8,7 +8,7 @@ import { hairColor, moles } from '../../skin/paint.ts'
 import { eyeMaterials } from '../../render/eye.ts'
 import { skinMaterial } from '../../render/skin.ts'
 
-const irisColors = [0x44230f, 0x5c3418, 0x764a22, 0x7d6630, 0x6d7a4c, 0x66849d]
+const irisColors = [0x321b0f, 0x412617, 0x5b3c22, 0x675631, 0x596243, 0x526776]
 
 function irisColor(person: Person) {
   const draw = createRng(person.seed, 'face.iris').next() * (1 - 0.7 * person.skin.melanin)
@@ -23,6 +23,24 @@ export function geometry(part: Part, attributes: Record<string, [Float32Array, n
   g.setIndex(new THREE.BufferAttribute(part.indices, 1))
   g.computeVertexNormals()
   return g
+}
+
+/** The two eyeballs of one part, each around its own centre. */
+function eyeballs({ positions, indices }: Part, eyes: Head['eyes']): Part[] {
+  return eyes.map((eye) => {
+    const side = Math.sign(eye[0])
+    return { positions: positions.map((v, i) => v - eye[i % 3]), indices: indices.filter((_, i) => positions[indices[i - (i % 3)] * 3] * side > 0) }
+  })
+}
+
+/** Where the neck stands below the jaw: how far forward its axis is, its radius, the height it reaches. */
+function neckOf({ positions, landmarks }: Head): [number, number, number] {
+  const top = landmarks.go[1]
+  let radius = 0, forward = 0
+  for (let i = 0; i < positions.length; i += 3) {
+    if (Math.abs(positions[i + 1] - top + 0.045) < 0.006 && positions[i] > radius) [radius, forward] = [positions[i], positions[i + 2]]
+  }
+  return [forward, radius, top]
 }
 
 export function createLook() {
@@ -49,13 +67,16 @@ export function createLook() {
       for (const [name, part] of Object.entries(parts)) {
         // The cornea dome draws the iris itself.
         if (!materials[name]) continue
-        const mesh = new THREE.Mesh(geometry(part), materials[name])
-        mesh.receiveShadow = true
-        mesh.castShadow = materials[name] !== eyes.cornea
-        group.add(mesh)
+        const eyeball = name === 'cornea' || name === 'sclera'
+        for (const [i, one] of (eyeball ? eyeballs(part, head.eyes) : [part]).entries()) {
+          const mesh = new THREE.Mesh(geometry(one), materials[name])
+          mesh.name = eyeball ? `eye${i}` : name
+          if (eyeball) mesh.position.set(...head.eyes[i])
+          mesh.receiveShadow = true
+          mesh.castShadow = name !== 'cornea'
+          group.add(mesh)
+        }
       }
-      eyes.left.value.set(...head.eyes[0])
-      eyes.right.value.set(...head.eyes[1])
       eyes.iris.value.set(irisColor(person))
       eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000
       const [ox, oy, oz] = head.origin
@@ -64,6 +85,7 @@ export function createLook() {
       const random = createRng(person.seed, 'face.lines')
       skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())
       skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
+      skin.neck.value.set(...neckOf(head))
       const outer = head.lashes[0][head.lashes[0].length - 1]
       skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
       const marks = moles(head, person)

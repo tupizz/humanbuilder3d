@@ -7,7 +7,7 @@ import type { Person } from '../person/person.ts'
 import type { Rgb } from './color.ts'
 import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
-import { placesOf } from './places.ts'
+import { placesOf, type Places } from './places.ts'
 import { ribbons, depthOf, weightsBelow, type Depth, type Ribbons } from './geometry.ts'
 import { growHead, hangs } from './grow.ts'
 import { scalpOf } from './scalp.ts'
@@ -23,6 +23,17 @@ export interface HairData {
   /** the texture of the ribbons, sent along by a worker the first time so that the page need not bake it */
   atlas?: Mips
   colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb }
+}
+
+const centreOf = (at: Places): V3 => add(at.origin, [0, 0.03, -0.008])
+
+/** Every point is kept, so that the lashes of the same face with moved lids match these one for one. */
+const lashRibbons = (at: Places, strands: Strand[], weights: ReturnType<typeof weightsBelow>) => ribbons(strands, { centre: centreOf(at), depth: depthOf([], undefined), weights, close: 0 })
+
+/** Only the lashes, on a head whose lids may have moved. */
+export function lashesOn(person: Person, head: Head): Ribbons {
+  const at = placesOf(head)
+  return lashRibbons(at, lashes(at, hairSpec(person), person.seed, vertexNormals(at.positions, at.indices)), weightsBelow(measure(person), at.chin[1]))
 }
 
 export function buildHair(person: Person, head: Head, body: Surface): HairData {
@@ -50,7 +61,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     lashes: lashes(at, spec, person.seed, normals),
     beard: beard(at, spec, person.seed, skin, field),
   }
-  const centre: V3 = add(at.origin, [0, 0.03, -0.008])
+  const centre = centreOf(at)
   const weights = weightsBelow(measures, at.chin[1])
   const open = depthOf([], undefined)
   // Too thin for the grid; hairs of a brow lie half in the shade of their neighbours.
@@ -61,7 +72,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const parts = {
     head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: long ? 0.0008 : 0.0005 }),
     brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.0001 }),
-    lashes: ribbons(strands.lashes, { centre, depth: open, weights, close: 0.00015 }),
+    lashes: lashRibbons(at, strands.lashes, weights),
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),
   }
   const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]

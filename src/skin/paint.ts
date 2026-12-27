@@ -63,10 +63,10 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
   const out: SkinPaint = {
     color: new Float32Array(count * 3), stubble: field(), thin: field(), cavity: field(), lip: field(), pores: field(), lines: field(), oil: field(), uneven: field(),
   }
-  const old = head.shape.ageing, male = person.sex * smoothstep(16, 24, person.age)
+  const old = head.shape.ageing, young = smoothstep(42, 24, person.age), male = person.sex * smoothstep(16, 24, person.age)
   const colour = palette(person)
   const lipColour = zoneColor(person.skin, 'lip'), neck = zoneOffset({ melanin: 0, blood: 0 }, 'neck')
-  const ruddy = 0.6 + 0.8 * random.next(), rings = (0.1 + 0.9 * random.next() ** 1.5) * (0.6 - 0.3 * person.skin.melanin)
+  const ruddy = 0.6 + 0.8 * random.next(), rings = (0.1 + 0.9 * random.next() ** 1.5) * (0.6 - 0.3 * person.skin.melanin) * (1 - 0.7 * young)
   const redness = patches(person.seed, 'face.redness', 0.034), tan = patches(person.seed, 'face.tan', 0.05), spots = patches(person.seed, 'face.spots', 0.02)
 
   const near = (p: V3, c: V3, rx: number, ry: number, rz: number) => {
@@ -121,9 +121,9 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
 
     const bald = red || zone === Region.lid || zone === Region.nostril || zone === Region.mouth ? 0 : 1 - onLid
     out.pores[i] = bald * clamp(0.16 + 0.95 * onNose + 0.45 * bridge + 0.75 * innerCheek + 0.35 * onCheek + 0.14 * forehead + 0.35 * chin + 0.2 * old - 0.1 * throat, 0, 1) * (ear || scalp > 0.5 ? 0.25 : 1)
-    out.lines[i] = red ? 0 : clamp(0.35 + 0.3 * forehead + 0.45 * onLid + 0.35 * throat + 0.4 * old - 0.5 * onNose, 0, 1) * (ear ? 0.4 : 1)
+    out.lines[i] = red ? 0 : clamp(0.35 + 0.3 * forehead + 0.45 * onLid + 0.35 * throat + 0.4 * old - 0.5 * onNose, 0, 1) * (ear ? 0.4 : 1) * (1 - 0.45 * young)
     out.oil[i] = clamp(0.25 + 0.55 * onNose + 0.35 * bridge + 0.35 * forehead * smoothstep(0.045, 0.015, ax) + 0.2 * chin + 0.15 * onCheek - 0.25 * old - 0.2 * throat, 0, 1)
-    out.uneven[i] = red ? 0.3 : clamp(0.45 + 0.35 * onCheek + 0.35 * innerCheek + 0.3 * chin + 0.4 * old - 0.3 * onLid, 0, 1) * smoothstep(1, 0.4, scalp) * (y < -0.2 ? 0 : 1)
+    out.uneven[i] = red ? 0.3 : clamp(0.45 + 0.35 * onCheek + 0.35 * innerCheek + 0.3 * chin + 0.4 * old - 0.3 * onLid, 0, 1) * (1 - 0.5 * young) * smoothstep(1, 0.4, scalp) * (y < -0.2 ? 0 : 1)
   }
   return out
 }
@@ -171,7 +171,7 @@ function spread(head: Head, { near, start }: Around, zones: number[], passes: nu
 /** The red of the lips, 0..1: it goes over into the skin within two millimetres and pales towards the corners. */
 function lipFade(head: Head, around: Around): Float32Array {
   const corner = head.landmarks.ch[0]
-  return spread(head, around, [Region.lip, Region.mouth], 3).map((red, i) => smoothstep(0.08, 0.8, red) * (1 - 0.6 * smoothstep(0.7, 1.02, Math.abs(head.positions[i * 3]) / corner)))
+  return spread(head, around, [Region.lip, Region.mouth], 2).map((red, i) => smoothstep(0.15, 0.72, red) * (1 - 0.45 * smoothstep(0.7, 1.02, Math.abs(head.positions[i * 3]) / corner)))
 }
 
 /** How deep each vertex lies in a crease (`small`) and in a broad hollow such as the bowl of the ear (`wide`), 0..1. */

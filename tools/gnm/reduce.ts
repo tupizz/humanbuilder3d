@@ -5,6 +5,7 @@ import { pack, small, type Tables } from '../../src/head/base/file.ts'
 import { Region } from '../../src/head/cage.ts'
 import { ownFields } from './fields.ts'
 import { readModel, readNet, VERTICES, type Model } from './model.ts'
+import looks from './looks.json' with { type: 'json' }
 import { MODES, readMarks, steering } from './steer.ts'
 
 const TEETH_MODES = 6
@@ -77,6 +78,7 @@ export function reduce(model: Model, modes: number, bits: 8 | 16): Tables {
     lines: { data: Uint16Array.from(lines.flat()), shape: lines.map((l) => l.length) },
     eyes: { data: Float32Array.from([...model.joints.subarray(6, 12), ...joints.flatMap((j) => [...j])]), shape: [kept.length + 1, 6] },
     steer: { data: steering(model), shape: [7, MODES] },
+    looks: { data: Float32Array.from([...looks.w, looks.women, looks.men]), shape: [MODES + 2] },
     own: small(ownFields(model), 8, [4, VERTICES, 3]),
     ...Object.fromEntries(readNet().flatMap(({ kernel, bias }, i) => [
       [`kernel${i}`, small([kernel], 16, [kernel.length / bias.length, bias.length])],
