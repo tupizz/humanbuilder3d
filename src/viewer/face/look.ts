@@ -62,7 +62,7 @@ export function createLook() {
   return {
     skin, eyes, materials, browMaterial, lashMaterial,
     /** The parts of the head as meshes, and every uniform that is this person's own. */
-    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, irisPlane = 10.2) {
+    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, irisPlane = 10.2, size = 1) {
       eyes.plane.value = irisPlane
       for (const [name, part] of Object.entries(parts)) {
         // The cornea dome draws the iris itself.
@@ -71,14 +71,19 @@ export function createLook() {
         for (const [i, one] of (eyeball ? eyeballs(part, head.eyes) : [part]).entries()) {
           const mesh = new THREE.Mesh(geometry(one), materials[name])
           mesh.name = eyeball ? `eye${i}` : name
-          if (eyeball) mesh.position.set(...head.eyes[i])
+          // The eye is drawn in the millimetres of the model, so a larger head carries a larger mesh of the same eye.
+          if (eyeball) {
+            mesh.position.set(...head.eyes[i])
+            mesh.geometry.scale(1 / size, 1 / size, 1 / size)
+            mesh.scale.setScalar(size)
+          }
           mesh.receiveShadow = true
           mesh.castShadow = name !== 'cornea'
           group.add(mesh)
         }
       }
       eyes.iris.value.set(irisColor(person))
-      eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000
+      eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000 / size
       const [ox, oy, oz] = head.origin
       skin.frame.value.set(ox, oy, oz, head.shape.ageing)
       // Where the lines of the face start, how far apart they lie, how deep they run on the forehead and beside the eyes.
@@ -99,6 +104,9 @@ export function createLook() {
       hairMaterial.color.setRGB(r, g, b)
       browMaterial.color.setRGB(r * 0.9, g * 0.9, b * 0.9)
       lashMaterial.color.setRGB(r * 0.45, g * 0.45, b * 0.45)
+    },
+    dispose() {
+      for (const material of new Set([skin.material, hairMaterial, ...Object.values(materials)])) material.dispose()
     },
   }
 }

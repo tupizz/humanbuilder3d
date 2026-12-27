@@ -1,27 +1,28 @@
-/** Builds body and head off the main thread and welds them, so the one on screen keeps walking meanwhile. */
-import { buildBody } from '../../body/build.ts'
-import { buildHeadScene } from '../../head/scene.ts'
-import { joinPerson } from '../../person/join.ts'
+/** Builds whole people off the main thread, so the one on screen keeps moving meanwhile. */
+import { readSkin } from '../../body/skin.ts'
+import { prepareBase } from '../../head/base/face.ts'
+import { unpack } from '../../head/base/file.ts'
+import { planNeck, type NeckPlan } from '../../person/join.ts'
 import type { Person } from '../../person/person.ts'
-import { paintPerson } from '../../skin/paint.ts'
+import { buildWhole, type Whole } from '../../person/whole.ts'
+import { bytes } from '../body/bytes.ts'
 
-// The body on screen: a new face, skin, hair or eyes goes on the same one.
-let kept: { key: string; body: ReturnType<typeof buildBody> } | undefined
+export type Answer = { plan: NeckPlan; mark: Uint8Array } | { id: number; person: Person; whole: Whole; buildMs: number } | { error: string }
+const answer = (message: Answer) => postMessage(message)
 
-function bodyOf(person: Person) {
-  const key = JSON.stringify({ ...person, face: 0, skin: 0, hair: 0, eyes: 0 })
-  if (kept?.key !== key) kept = { key, body: buildBody(person) }
-  return kept.body
-}
+const files = Promise.all([
+  bytes(new URL('../../body/data/person-2.bin', import.meta.url)).then(readSkin),
+  bytes(new URL('../../head/data/head-1.bin', import.meta.url)).then(unpack).then(prepareBase),
+  bytes(new URL('../../person/data/neck-1.bin', import.meta.url)).then(unpack),
+])
+const ready = files.then(([body, base, neck]) => {
+  const plan = planNeck(neck, base.surfaces.skin, body)
+  answer({ plan, mark: body.mark })
+  return { body, base, plan }
+})
+ready.catch((error) => answer({ error: String(error) }))
 
-self.onmessage = ({ data }: MessageEvent<Person>) => {
-  const start = performance.now()
-  const before = kept?.body
-  const body = bodyOf(data)
-  const { head, parts } = buildHeadScene(data)
-  const joined = joinPerson(body, head)
-  const paint = paintPerson(joined, head, data)
-  const { morphs, ...arrays } = joined
-  const moved = [...Object.values(arrays), ...Object.values(morphs), ...Object.values(paint)].map((a) => a.buffer as ArrayBuffer)
-  postMessage({ person: data, joined, cloth: body.cloth, head, parts, paint, newBody: before !== body, buildMs: performance.now() - start }, { transfer: moved })
+self.onmessage = async ({ data: { id, person } }: MessageEvent<{ id: number; person: Person }>) => {
+  const { body, base, plan } = await ready, start = performance.now(), whole = buildWhole(body, base, plan, person)
+  answer({ id, person, whole, buildMs: performance.now() - start })
 }

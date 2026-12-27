@@ -1,0 +1,51 @@
+/** The head on the skeleton of the body: its neck bends and folds with the skin below it. */
+import * as THREE from 'three/webgpu'
+import { neckMoves, neckNormals, type NeckPlan } from '../person/join.ts'
+import type { Whole } from '../person/whole.ts'
+import type { SkinMesh } from './bodyMesh.ts'
+
+export interface HeadMesh {
+  mesh: THREE.SkinnedMesh
+  /** after the body has taken its pose */
+  follow(): void
+}
+
+export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: SkinMesh, material: THREE.Material, attributes: Record<string, [Float32Array, number]>): HeadMesh {
+  const geometry = new THREE.BufferGeometry(), { positions, normals } = worn, count = positions.length / 3
+  geometry.setIndex(new THREE.BufferAttribute(plan.indices, 1))
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(plan.skinIndex, 4))
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(plan.skinWeight, 4))
+  for (const [name, [values, size]] of Object.entries(attributes)) geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
+  const live = new THREE.InterleavedBuffer(new Float32Array(count * 6), 6)
+  live.setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
+  geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))
+
+  const mesh = new THREE.SkinnedMesh(geometry, material)
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  mesh.bind(body.mesh.skeleton, body.mesh.bindMatrix)
+
+  const moving = [...plan.cut.keys(), ...plan.neck.map((n) => n.vertex)], offset = new Float32Array(count * 3), bent = positions.slice(), turned = normals.slice()
+  const under = body.live.array as Float32Array, uncut = new Float32Array(joined.normals.length)
+  let seen = -1
+  return {
+    mesh,
+    follow() {
+      if (seen === body.live.version) return
+      seen = body.live.version
+      for (let v = 0; v < uncut.length / 3; v++) for (let k = 0; k < 3; k++) uncut[v * 3 + k] = joined.normals[v * 3 + k] + under[v * 6 + 3 + k]
+      neckMoves(plan, (v, k) => under[v * 6 + k], offset)
+      for (const v of moving) for (let k = v * 3; k < v * 3 + 3; k++) bent[k] = positions[k] + offset[k]
+      neckNormals(plan, bent, uncut, turned)
+      const out = live.array as Float32Array
+      for (const v of moving) for (let k = 0; k < 3; k++) {
+        out[v * 6 + k] = offset[v * 3 + k]
+        out[v * 6 + 3 + k] = turned[v * 3 + k] - normals[v * 3 + k]
+      }
+      live.needsUpdate = true
+    },
+  }
+}
