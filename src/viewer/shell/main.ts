@@ -1,0 +1,25 @@
+import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
+import { choices } from './controls.ts'
+import './style.css'
+import { createStore } from './store.ts'
+import type { View } from './view.ts'
+
+const modules = import.meta.glob<{ view: View }>('../*/view.ts', { eager: true })
+const views = Object.values(modules).map((m) => m.view).sort((a, b) => a.order - b.order)
+
+const canvas = document.querySelector('canvas')!
+const panel = document.querySelector<HTMLElement>('#panel')!
+const tabs = document.querySelector<HTMLElement>('#tabs')!
+const stage = await createStage(canvas, stageOptionsFromUrl(location.search))
+const store = createStore()
+
+let unmount: (() => void) | undefined
+const show = (id: string) => {
+  unmount?.()
+  panel.replaceChildren()
+  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel })
+}
+const wanted = new URLSearchParams(location.search).get('view')
+const first = views.find((v) => v.id === wanted) ?? views[0]
+if (views.length > 1) choices(tabs, views, first.id, show)
+if (first) show(first.id)
