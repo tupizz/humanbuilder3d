@@ -239,7 +239,7 @@ export function footLayout(m: Measures, side: Side): FootLayout {
 function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: number[]) {
   const f = footLayout(m, side)
   const k = f.length / 0.265
-  const wide = (m.breadth.foot / 0.098) * (1 + 0.25 * (person.fat - 0.24))
+  const wide = (m.breadth.foot / (0.105 * k)) * (1 + 0.25 * (person.fat - 0.24))
   // ring index 0..6 top from the big toe side, 7 outer side, 8..14 sole from the outer side, 15 inner side;
   // the leg's ankle ring is one step behind it
   const fromLeg = Array.from({ length: 16 }, (_, i) => ankleRing[(i + 15) % 16])

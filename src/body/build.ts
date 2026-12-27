@@ -190,6 +190,12 @@ export function buildBody(person: Person, options: { anatomy?: boolean } = {}): 
   const k = clamp(k0 + ((measures.volume - v0) * (k1 - k0)) / (v1 - v0), 0.9, 1.12)
   swell(k)
   topo.seam.forEach((v, i) => positions.set(ring.positions.subarray(i * 3, i * 3 + 3), v * 3))
+  // thighs that meet press against each other at the middle instead of passing through
+  for (let i = 0; i < sub.vertexCount; i++) {
+    const left = groups[i * GROUPS.length + GROUPS.indexOf('leg_l')], right = groups[i * GROUPS.length + GROUPS.indexOf('leg_r')]
+    if (left > 0.5 && !right) positions[i * 3] = Math.max(positions[i * 3], 0.0015)
+    if (right > 0.5 && !left) positions[i * 3] = Math.min(positions[i * 3], -0.0015)
+  }
 
   const count = sub.vertexCount
   const region = topo.region.slice()
@@ -201,6 +207,11 @@ export function buildBody(person: Person, options: { anatomy?: boolean } = {}): 
   smooth(positions, topo.near, worn, 6)
   const normals = vertexNormals(positions, topo.indices)
   for (let i = 0; i < count; i++) if (worn[i]) for (let c = 0; c < 3; c++) positions[i * 3 + c] += normals[i * 3 + c] * 0.0018
+  // rays of the vertices between the legs can run down an inner thigh; the middle stays at crotch height
+  for (let i = 0; i < sub.vertexCount; i++) {
+    const x = positions[i * 3], y = positions[i * 3 + 1]
+    if (Math.abs(x) < 0.001 && y > person.height * 0.25 && y < measures.heights.crotch - 0.006) positions[i * 3 + 1] = measures.heights.crotch - 0.006
+  }
 
   const dense = sub.apply(denseWeights(cage), BONES.length)
   soften(dense, BONES.length, topo.near, groups, 6)

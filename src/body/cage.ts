@@ -99,7 +99,7 @@ export function trunkLevels(m: Measures): Level[] {
   const holeY = Math.min(h.axilla - 0.004 * s, topY - 0.075 * s)
   return [
     { name: 'root', y: h.crotch + 0.028 * s, a: hip * 0.93, front: 0.077 * s, back: -bd * 0.56, e: 2.3, garment: true },
-    { name: 'buttock', y: h.buttock + 0.012 * s, a: hip, front: 0.087 * s, back: -bd * 0.63, e: 2.4, garment: true },
+    { name: 'buttock', y: h.buttock + 0.012 * s, a: hip * 0.97, front: 0.087 * s, back: -bd * 0.63, e: 2.4, garment: true },
     { name: 'hip', y: h.trochanter + 0.047 * s, a: hip * 0.96, front: 0.092 * s, back: -bd * 0.54, e: 2.35, garment: true },
     { name: 'belly', y: h.iliocristale - 0.04 * s, a: (hip * 0.45 + waist * 0.55) * 0.97, front: wd * 0.46, back: -wd * 0.45, e: 2.3, garment: true },
     { name: 'waist', y: h.waist - 0.004 * s, a: waist * 0.96, front: wd * 0.51, back: -wd * 0.45, e: 2.3 },

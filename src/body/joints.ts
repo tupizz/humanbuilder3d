@@ -54,7 +54,7 @@ export interface Angles {
 /** Range of each angle, degrees. Solvers and sliders stay inside. */
 export const LIMITS = {
   arm: { flex: [-60, 180], abd: [-20, 180], rot: [-90, 90], elbow: [0, 145], pronation: [-85, 85], wrist: [-70, 80], deviation: [-30, 20], fist: [0, 1], shrug: [-10, 30] },
-  leg: { flex: [-20, 130], abd: [-25, 45], rot: [-45, 45], knee: [0, 150], dorsi: [-50, 25], inversion: [-20, 35], toes: [-30, 70] },
+  leg: { flex: [-20, 130], abd: [-25, 45], rot: [-45, 45], knee: [0, 150], dorsi: [-55, 38], inversion: [-20, 35], toes: [-30, 70] },
   spine: { flex: [-25, 80], side: [-35, 35], twist: [-45, 45] },
 } as const
 
