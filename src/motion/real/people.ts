@@ -82,7 +82,7 @@ export class People {
   private walking: Walking
   protected source: Source
   /** a gait that is brought to its full stride while the first steps are played */
-  private spare?: { gait: Learned; ready: boolean; foot: Side }
+  private spare?: { gait: Learned; seen: boolean; ready: boolean; foot: Side }
   protected waiting = false
   protected readonly later: Command[] = []
   protected count = 0
@@ -182,14 +182,12 @@ export class People {
     return this.frame
   }
 
-  /** The gait of the coming walk is walked out of sight, three ticks for each one shown, until it strikes with the right foot. */
+  /** The gait of the coming walk is walked out of sight until it strikes with the right foot: first in the plan alone, and its last stride
+   *  with a body, a tick for each one shown. */
   private warm() {
-    const s = this.spare!
-    for (let i = 0; i < 3 && !s.ready; i++) {
-      const down = s.gait.current.contact[s.foot]
-      s.gait.advance(1 / 60)
-      s.ready = s.gait.time > 2.6 && !down && s.gait.current.contact[s.foot]
-    }
+    const s = this.spare!, lands = (go: () => void) => { const down = s.gait.current.contact[s.foot]; go(); return !down && s.gait.current.contact[s.foot] }
+    for (let i = 0; i < 10 && !s.seen; i++) s.seen = lands(() => s.gait.glide(1 / 60)) && s.gait.time > 1.8
+    if (s.seen && !s.ready) s.ready = lands(() => s.gait.advance(1 / 60))
   }
 
   // --- the three changes of source
@@ -259,7 +257,7 @@ export class People {
     piece.enter(Math.max(0, piece.stands[free][0].to - LEAN))
     // the gait takes over at the very moment the last foot is down
     piece.seconds = piece.stands[foot].at(-1)!.from
-    this.spare = { gait, ready: false, foot }
+    this.spare = { gait, seen: false, ready: false, foot }
     this.change(new Playing(piece, at, this.leg, this.shape, this.body), 1 / 60)
   }
 

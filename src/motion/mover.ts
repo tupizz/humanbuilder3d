@@ -194,6 +194,34 @@ export interface Frame extends Solved {
   state: 'stand' | 'walk' | 'run' | 'up' | 'down' | 'crouch'
 }
 
+/** What the plan of one tick says to whoever makes the body for it. */
+export interface Moment {
+  dt: number
+  phases: Record<Side, { phase: number; stance: number }>
+  contact: Record<Side, boolean>
+  state: Frame['state']
+  speed: number
+  heading: number
+  /** the chest, -1 to 1 */
+  breath: number
+  /** where the eyes go */
+  look: number
+  running: boolean
+  /** how much somebody is on the way at all, and how much of a full walk it is */
+  moving: number
+  walkness: number
+  crouch: number
+  /** 1 going up, -1 going down */
+  stairs: number
+  lead?: { chest: number; hips: number }
+  /** the hip of a leg that rests hangs by this much, radians */
+  hang?: number
+  oscTurn: number
+  list: number
+  lean: number
+  tilt: number
+}
+
 /** the measured swing gives way to the footprints in this share of its time at either end, one part in ENDS */
 const ENDS = 14
 /** the heel of a foot left behind rises this far; nearer to its point a foot no longer keeps its heading */
@@ -345,12 +373,17 @@ export class Mover {
 
   /** Advances the movement and returns the pose at the new time. An empty `ask` changes nothing. */
   advance(dt: number, ask: Ask = {}): Frame {
-    this.ask = ask
-    this.answer = { arrived: false, missed: { l: 0, r: 0 }, landed: [], refused: [] }
-    if (ask.face !== undefined) this.goal.heading = ask.face
+    this.hear(ask)
     const steps = Math.max(1, Math.ceil(dt / (1 / 60) - 1e-6))
     for (let i = 0; i < steps; i++) this.tick(dt / steps)
     return this.frame
+  }
+
+  /** What is asked for from now on. */
+  hear(ask: Ask) {
+    this.ask = ask
+    this.answer = { arrived: false, missed: { l: 0, r: 0 }, landed: [], refused: [] }
+    if (ask.face !== undefined) this.goal.heading = ask.face
   }
 
   get current(): Frame {
@@ -1136,6 +1169,11 @@ export class Mover {
   }
 
   private tick(dt: number) {
+    this.pose(this.decide(dt))
+  }
+
+  /** The plan of one tick without a body: steps, balance, the way to go. A pose made elsewhere (real/learned.ts) comes back through `adopt`. */
+  decide(dt: number): Moment {
     this.time += dt
     this.dt = dt
     this.schedule()
@@ -1181,14 +1219,54 @@ export class Mover {
     const comHeight = this.frame ? this.frame.com[1] : this.pelvisY
     this.moveMass(dt, comHeight)
 
+    const { look } = this.ask
+    const ahead = look ? look.yaw : this.standing ? this.goal.heading : heading + clamp(wrap(this.goal.heading - heading), -0.6, 0.6)
+    follow(this.look, this.look.x + wrap(ahead - this.look.x), look ? 8 : 6, dt)
+    const contact = { l: !(this.feet.l.next && this.time >= this.feet.l.current.lift), r: !(this.feet.r.next && this.time >= this.feet.r.current.lift) }
+    const state = this.standing ? (crouch > 0.03 ? 'crouch' : 'stand') : last.kind
+    const breath = this.ask.breath ? breathing(this.ask.breath) : Math.sin(this.time * TAU * (running || speed > 2 ? 0.55 : 0.25))
+    return { dt, phases, contact, state, speed, heading, breath, look: this.look.x, running, moving, walkness, crouch, stairs, lead, hang, oscTurn, list, lean, tilt }
+  }
+
+  /** The frame of a plan that somebody else makes the body for: what is known of it before there is one, on top of the last body. */
+  outline(m: Moment): Frame {
+    const { dt, phases, contact, speed, heading, state, breath } = m, f = this.frame
+    const own = this.armGoals(dt, speed, m.walkness, m.running, m.crouch, breath, heading, { pitch: m.tilt, roll: m.list * 0.3 })
+    const angles = { ...f.angles, l: { ...f.angles.l, arm: own.l }, r: { ...f.angles.r, arm: own.r } }
+    return { ...f, angles, time: this.time, contact: { ...contact }, phase: { l: phases.l.phase, r: phases.r.phase }, step: { l: this.feet.l.next ?? this.feet.l.current, r: this.feet.r.next ?? this.feet.r.current }, cop: [...this.cop], speed, heading, breath: this.ask.breath ? breath : 0, state }
+  }
+
+  /** The pose somebody else made of the last plan: the next one goes on from it. */
+  adopt(frame: Frame, dt: number) {
+    const at = frame.world.position[bone('pelvis')], speed = (at[1] - this.pelvisY) / dt
+    this.pelvisAy = (speed - this.pelvisVy) / dt
+    this.pelvisVy = speed
+    this.pelvisY = this.heightGeom = at[1]
+    this.height = { x: at[1], v: speed }
+    this.arc = this.flight = undefined
+    this.sag = 0
+    this.offset = [at[0] - frame.com[0], at[2] - frame.com[2]]
+    this.angles = frame.angles
+    for (const side of ['l', 'r'] as const) {
+      const foot = this.feet[side], goal = frame.feet[side]
+      foot.velocity = goal.ankle.map((v, k) => (v - foot.goal.ankle[k]) / dt) as Vec3
+      foot.pitchRate = (goal.pitch - foot.goal.pitch) / dt
+      foot.goal = goal
+      foot.takeoff = undefined
+    }
+    this.frame = frame
+  }
+
+  /** The body for the plan of this tick. */
+  pose(m: Moment): Frame {
+    const { dt, phases, running, speed, heading, crouch, hang, walkness, stairs, lead, oscTurn, list, lean, tilt, contact, breath } = m
+    const t = this.traits
     // --- feet, against the pelvis as it was a moment ago
     const offset3: Vec3 = [this.offset[0], this.pelvisY, this.offset[1]]
     const pelvis: Vec3 = [this.com[0] + this.offset[0], offset3[1], this.com[1] + this.offset[1]]
     const goals = {} as Record<Side, FootGoal>
-    const contact = {} as Record<Side, boolean>
     for (const side of ['l', 'r'] as const) {
       const foot = this.feet[side]
-      contact[side] = !(foot.next && this.time >= foot.current.lift)
       let goal = contact[side]
         ? this.stanceFoot(foot, phases[side].phase, phases[side].stance, this.hip(side, pelvis))
         : this.swingFoot(foot, phases[side].stance, pelvis)
@@ -1207,7 +1285,6 @@ export class Mover {
 
     // --- upper body
     const chest = -oscTurn * (t.chestTurn / t.pelvisTurn)
-    const breath = this.ask.breath ? breathing(this.ask.breath) : Math.sin(this.time * TAU * (running || speed > 2 ? 0.55 : 0.25))
     const spine = {
       twist: this.smoothed('twist', chest - oscTurn, 24, dt),
       side: list * 0.7,
@@ -1226,11 +1303,9 @@ export class Mover {
     // looking at the floor takes the upper back along
     const bow = this.eased('bow', look && 0.28 * clamp(-look.pitch - 6 * deg, 0, 30 * deg), 4, dt)
     if (bow !== undefined) spine.flex += bow
-    const ahead = look ? look.yaw : this.standing ? this.goal.heading : heading + clamp(wrap(this.goal.heading - heading), -0.6, 0.6)
-    const lookAt = follow(this.look, this.look.x + wrap(ahead - this.look.x), look ? 8 : 6, dt)
     const down = stairs !== 0 ? (stairs > 0 ? 16 : 28) : 4 * walkness + crouch * 14
     const pitch = look ? this.smoothed('gaze', clamp(look.pitch, -40 * deg, 25 * deg), 6, dt) : this.smoothed('gaze', -down * deg, 4, dt)
-    const gaze = { yaw: lookAt, pitch, tilt: this.eased('tilt', look?.tilt, 4, dt), forward: t.neck * deg }
+    const gaze = { yaw: this.look.x, pitch, tilt: this.eased('tilt', look?.tilt, 4, dt), forward: t.neck * deg }
 
     const arms = this.armGoals(dt, speed, walkness, running, crouch, breath, shoulderTurn, { pitch: tilt + spine.flex, roll: this.pelvisNow.list - spine.side })
 
@@ -1314,8 +1389,9 @@ export class Mover {
       speed,
       heading,
       breath: this.ask.breath ? breath : 0,
-      state: this.standing ? (crouch > 0.03 ? 'crouch' : 'stand') : last.kind,
+      state: m.state,
     }
+    return this.frame
   }
 
   /** The highest the pelvis can be for the leg to reach a step that is still to land. */

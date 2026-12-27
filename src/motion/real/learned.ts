@@ -11,6 +11,7 @@ import { handLayout } from '../../body/extremities.ts'
 import { axisAngle, inverse, mul, rotate, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { footShape, goalSole, planted, type FootShape } from '../feet.ts'
+import type { Ask } from '../ask.ts'
 import { Mover, type Command, type Frame, type Step } from '../mover.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig } from '../solver.ts'
 import type { Person } from '../../person/person.ts'
@@ -48,7 +49,7 @@ const lowest = (shape: FootShape, goal: FootGoal) => {
   return Math.min(s.heel[1], s.ball[1], s.toe[1])
 }
 
-interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3; /** higher and further back than the recorded path, for the edges of the steps */ raised: number; rate: number; back: number; /** the lowest point of the sole as it left */ low: number }; goal: FootGoal; strike: number }
+interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3; /** higher and further back than the recorded path, for the edges of the steps */ raised: number; rate: number; back: number; /** the lowest point of the sole as it left */ low: number }; goal: FootGoal }
 
 export class Learned {
   readonly mover: Mover
@@ -115,7 +116,7 @@ export class Learned {
     this.stairs = { up: new Gait(curves, 'up', person, m.bmi, m.stature, draw), down: new Gait(curves, 'down', person, m.bmi, m.stature, draw) }
     this.frame = this.mover.current
     const f = this.frame
-    this.state = { l: { goal: f.feet.l, strike: -1e9 }, r: { goal: f.feet.r, strike: -1e9 } }
+    this.state = { l: { goal: f.feet.l }, r: { goal: f.feet.r } }
     const p = f.world.position[bone('pelvis')]
     this.offset = [p[0] - f.com[0], p[2] - f.com[2]]
     // rhythm of a run: the share of the stride on the floor is the measured one
@@ -160,10 +161,27 @@ export class Learned {
     return (s.side === 'l' ? 0 : 0.5) + u * 0.5
   }
 
-  advance(dt: number): Frame {
+  advance(dt: number, ask: Ask = {}): Frame {
+    this.mover.hear(ask)
     const steps = Math.max(1, Math.ceil(dt * 60 - 1e-6))
     for (let i = 0; i < steps; i++) this.tick(dt / steps)
     return this.frame
+  }
+
+  /** On by `dt` in the plan alone: where the feet go and the body travels, for a gait nobody sees yet. */
+  glide(dt: number) {
+    const from = this.inner.com as [number, number], was = [...from]
+    this.goes(dt)
+    const by = [this.inner.com[0] - was[0], 0, this.inner.com[1] - was[1]], move = (p: Vec3) => p.map((v, k) => v + by[k]) as Vec3
+    const { world, com } = this.frame, feet = { ...this.frame.feet }, contact = { l: true, r: true }
+    for (const side of SIDES) {
+      const { current: c, next } = this.inner.feet[side] as { current: Step; next?: Step }
+      contact[side] = !next || this.time < c.lift
+      if (contact[side]) feet[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, 0)
+      this.state[side] = { goal: feet[side] }
+    }
+    this.frame = { ...this.frame, world: { ...world, position: world.position.map(move) }, com: move(com), feet, contact, time: this.time }
+    this.mover.adopt(this.frame, dt)
   }
 
   /** Brings the body to a planted foot its leg does not reach: the way the foot lies, and never far. With the other foot
@@ -259,9 +277,10 @@ export class Learned {
     return true
   }
 
-  private tick(dt: number) {
+  /** The plan of one tick, and where in which gait that is. */
+  private goes(dt: number) {
     this.rhythm()
-    const e = this.mover.advance(dt)
+    const e = this.mover.decide(dt)
     this.time = this.mover.time
     const feet = this.inner.feet as Record<Side, { current: Step; next?: Step }>
     const L = this.leg, unit = Math.sqrt(G * L)
@@ -292,12 +311,20 @@ export class Learned {
       const to = this.phase()
       this.beat = { p: to, rate: dt > 0 ? clamp((to - this.beat.p - Math.round(to - this.beat.p)) / dt, 0, 1.5) : 0 }
     }
+    follow(this.leads, running ? 1 : 0, 3.5, dt)
+    follow(this.straight, Math.max(0, 1 - 4 * g), 9, dt)
+    return { moment: e, feet, way, running, w, r, under, over, climb, steps, flat, g, stair, swing, q }
+  }
+
+  private tick(dt: number) {
+    const { moment, feet, way, running, w, r, under, over, climb, steps, flat, g, stair, swing, q } = this.goes(dt), L = this.leg
+    // the engine makes a body only where some of it is left to see: solving two of them for one frame is dear
+    const whole = g >= 1 && climb < 1e-3, e = whole ? this.mover.outline(moment) : this.mover.pose(moment)
     const p = this.beat.p
     const level2 = (name: string, at: number, side: Side) => (q < 1 ? w.body(name, at, swing, side) * (1 - q) : 0) + (q > 0 ? r.body(name, at, 1, side) * q : 0)
     const both = (name: string, at = p, side: Side = 'l') => (stair < 1 ? level2(name, at, side) * (1 - stair) : 0) + (stair > 0 ? steps.body(name, at, 1, side) * stair : 0)
     const onto = (name: string, engine: number) => mix(engine, both(name), g)
 
-    follow(this.straight, Math.max(0, 1 - 4 * g), 9, dt)
     // nothing learned is left in it: the engine stands, waits, crouches and turns round by itself
     if (g < 1e-3 && this.idle(e)) return
     // --- pelvis, trunk, head
@@ -309,16 +336,14 @@ export class Learned {
     this.tip *= Math.exp(-7 * dt)
     pelvis.tilt += lean * 0.6 + this.tip
     const spine = { flex: onto('flex', at.spine!.flex!) + lean * 0.35 - this.tip, side: onto('side', at.spine!.side!), twist: onto('twist', at.spine!.twist!) }
-    const engineYaw = at.pelvis!.turn! + at.spine!.twist! + at.neck!.twist! + at.head!.twist!
     const enginePitch = -(at.pelvis!.tilt! + at.spine!.flex! + at.neck!.flex! + at.head!.flex!)
     const engineTilt = -at.pelvis!.list! + at.spine!.side! + at.neck!.side! + at.head!.side!
     // the recordings on stairs have no head: there the engine says where the eyes look
-    const gaze = { yaw: engineYaw + level2('face', p, 'l') * flat, pitch: mix(enginePitch, -4 * deg - (level2('look', p, 'l') - mix(w.mean('look'), r.mean('look'), q)), flat), tilt: mix(engineTilt, level2('roll', p, 'l'), flat), forward: this.mover.traits.neck * deg }
+    const gaze = { yaw: moment.look + level2('face', p, 'l') * flat, pitch: mix(enginePitch, -4 * deg - (level2('look', p, 'l') - mix(w.mean('look'), r.mean('look'), q)), flat), tilt: mix(engineTilt, level2('roll', p, 'l'), flat), forward: this.mover.traits.neck * deg }
 
     // --- where the pelvis would be, to know what the legs can reach
     const plan = this.inner.com as [number, number]
     // the plan knows a mass on a stick; measured hips travel a little ahead of where that puts them
-    follow(this.leads, running ? 1 : 0, 3.5, dt)
     const f = FIT.walk, lead = (mix(f.ahead * swing, FIT.run.ahead, this.leads.x) + (f.cos * Math.cos(2 * TAU * p) + f.sin * Math.sin(2 * TAU * p)) * swing * (1 - q)) * L * flat
     this.held = this.held.map((v) => v * Math.exp(-10 * dt)) as [number, number]
     const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead + this.held[0], plan[1] + Math.cos(e.heading) * lead + this.held[1]]
@@ -525,5 +550,6 @@ export class Learned {
     else for (const side of SIDES) if (contact[side] !== this.frame.contact[side]) this.above[contact[side] ? 'lands' : 'leaves'] = c[1] - po[1]
     this.offset = [po[0] - c[0], po[2] - c[2]]
     this.frame = { ...e, ...solved, contact, feet: goals, com: c }
+    if (whole) this.mover.adopt(this.frame, dt)
   }
 }
