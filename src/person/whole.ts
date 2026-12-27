@@ -1,0 +1,59 @@
+/** One whole person at rest: the learned body, the head on its neck, and one paint over both. */
+import { restJoints } from '../body/rig.ts'
+import { bone } from '../body/skeleton.ts'
+import { learnedSkin, MARK, type SkinData } from '../body/skin.ts'
+import { headJoint, poser, type Base, type Built } from '../head/base/face.ts'
+import type { Head } from '../head/head.ts'
+import type { V3 } from '../head/math.ts'
+import type { Part } from '../head/parts.ts'
+import { paintSkin, paintWhole, type SkinPaint } from '../skin/paint.ts'
+import { fitNeck, neckNormals, placed, placeHead, wearHead, type JoinedPerson, type NeckPlan } from './join.ts'
+import { learnedMeasures } from './learned.ts'
+import { vertexNormals } from './part.ts'
+import type { Person } from './person.ts'
+import { solve } from './solve.ts'
+import { targets, type Measures } from './targets.ts'
+
+export interface Whole {
+  body: JoinedPerson
+  measures: Measures
+  /** metres per unit of the learned body, for its folds */
+  scale: number
+  /** the skin of the head as it is worn, in the order of the plan */
+  worn: { positions: Float32Array; normals: Float32Array }
+  head: Head
+  parts: Record<string, Part>
+  /** how much larger than the model this head is */
+  size: number
+  irisPlane: number
+  paint: { body: SkinPaint; head: SkinPaint }
+}
+
+export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Whole {
+  const asked = targets(person), solution = solve(person, asked), body = learnedSkin(data, solution), measures = learnedMeasures(person, asked, solution)
+  const rest = restJoints(measures), low = rest[bone('neck_01')], high = rest[bone('head')]
+  fitNeck(body.positions, plan, low, high, asked.girth.neck)
+  body.normals = vertexNormals(body.positions, body.indices)
+  let crown = -Infinity
+  for (let i = 1; i < body.positions.length; i += 3) crown = Math.max(crown, body.positions[i])
+
+  const built = poser(base, person)(), at = placeHead(built.head.positions, built.head.landmarks, asked.head, headJoint(base, person), high, crown)
+  const place = (p: ArrayLike<number>) => placed(p, at), point = (p: V3) => [...place(p)] as V3
+  const skin = place(built.head.positions), positions = wearHead(plan, skin, body.positions), first = plan.cut.length
+  plan.own.forEach((v, i) => skin.set(positions.subarray((first + i) * 3, (first + i) * 3 + 3), v * 3))
+  const normals = vertexNormals(positions, plan.indices)
+  neckNormals(plan, positions, body.normals, normals)
+
+  const { head, parts } = settle(built, skin, place, point)
+  const palm = new Uint8Array(data.count)
+  data.mark.forEach((k, t) => { if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) palm[data.indices[i]] = 1 })
+  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, paintSkin(head, person), head, person, body.positions, palm, low[1]) }
+}
+
+function settle({ head: h, parts }: Built, positions: Float32Array, place: (p: ArrayLike<number>) => Float32Array, point: (p: V3) => V3): { head: Head; parts: Record<string, Part> } {
+  const head = {
+    ...h, positions, origin: point(h.origin), eyes: h.eyes.map(point) as Head['eyes'], lashes: h.lashes.map((line) => line.map(point)),
+    landmarks: Object.fromEntries(Object.entries(h.landmarks).map(([name, p]) => [name, point(p)])),
+  } as Head
+  return { head, parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, { ...part, positions: place(part.positions) }])) }
+}

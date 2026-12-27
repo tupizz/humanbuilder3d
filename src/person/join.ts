@@ -1,5 +1,9 @@
-/** Welds head and body at the neck ring into one surface with one set of normals. */
+/** Head and body as one surface with one set of normals. */
+import { bone } from '../body/skeleton.ts'
+import type { Tables } from '../head/base/file.ts'
+import { smoothstep } from '../head/math.ts'
 import { vertexNormals, type SkinnedPart } from './part.ts'
+import type { Vec3 } from './vec.ts'
 
 export interface JoinedPerson extends SkinnedPart {
   normals: Float32Array
@@ -44,5 +48,157 @@ export function joinPerson(body: SkinnedPart, head: SkinnedPart): JoinedPerson {
     region: grow(body.region, head.region, 1),
     morphs,
     headVertex,
+  }
+}
+
+/** How the neck of the head model lies on the learned body, written by tools/neck/build.ts. */
+export interface NeckPlan {
+  /** the ring where the body is cut, and that ring with the three above it */
+  cut: number[]
+  rings: number[][]
+  /** 1 for the triangles of the body that the head takes the place of */
+  hidden: Uint8Array
+  indices: Uint32Array
+  skinIndex: Uint16Array
+  skinWeight: Float32Array
+  /** for each vertex after the cut: its place in the skin of the head */
+  own: number[]
+  /** the neck: which vertices, how much the body rules each, and which vertices of the body it follows by which shares */
+  neck: { vertex: number; rule: number; ids: ArrayLike<number>; shares: ArrayLike<number> }[]
+  /** the triangles that touch the neck */
+  around: Uint32Array
+}
+
+/** One plan serves everybody. The skin of the head comes with the number each vertex has in the whole model. */
+export function planNeck(tables: Tables, skin: { vertices: Uint32Array; indices: Uint32Array }, body: { skinIndex: Uint16Array; skinWeight: Float32Array }): NeckPlan {
+  const list = (name: string) => Array.from(tables[name].data), cut = list('cut'), first = cut.length
+  const own = [...skin.vertices.keys()].filter((i) => tables.keep.data[skin.vertices[i]]), place = new Map(own.map((i, at) => [skin.vertices[i], first + at]))
+  const bottom = list('bottom').map((v) => place.get(v)!), indices: number[] = list('strip').map((i) => (i < first ? i : bottom[i - first]))
+  for (let t = 0; t < skin.indices.length; t += 3) {
+    const face = [0, 1, 2].map((k) => place.get(skin.vertices[skin.indices[t + k]]))
+    if (face.every((v) => v !== undefined)) indices.push(...(face as number[]))
+  }
+
+  let from = 0
+  const uses = tables.uses.data, rule = tables.rule.data, unit = tables.shares.scale![0]
+  const neck = list('neck').map((v, i) => {
+    const to = from + uses[i], shares = Array.from(tables.shares.data.subarray(from, to), (s) => s * unit), sum = shares.reduce((a, b) => a + b, 0)
+    const entry = { vertex: place.get(v)!, rule: rule[i], ids: tables.ids.data.subarray(from, to), shares: shares.map((s) => s / sum) }
+    from = to
+    return entry
+  })
+
+  // The bones of the body go over to the bone of the head under the jaw.
+  const count = first + own.length, skinIndex = new Uint16Array(count * 4), skinWeight = new Float32Array(count * 4), HEAD = bone('head'), JAW = bone('jaw')
+  cut.forEach((v, i) => (skinIndex.set(body.skinIndex.subarray(v * 4, v * 4 + 4), i * 4), skinWeight.set(body.skinWeight.subarray(v * 4, v * 4 + 4), i * 4)))
+  for (let v = first; v < count; v++) (skinIndex[v * 4] = HEAD), (skinWeight[v * 4] = 1)
+  for (const { vertex, rule, ids, shares } of neck) {
+    const follows = bends(rule), weights = new Map([[HEAD, 1 - follows]])
+    for (let j = 0; j < ids.length; j++) for (let k = ids[j] * 4; k < ids[j] * 4 + 4; k++) {
+      const b = body.skinIndex[k] === JAW ? HEAD : body.skinIndex[k]
+      weights.set(b, (weights.get(b) ?? 0) + follows * shares[j] * body.skinWeight[k])
+    }
+    const best = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = best.reduce((s, b) => s + b[1], 0)
+    skinWeight.fill(0, vertex * 4, vertex * 4 + 4)
+    best.forEach(([b, w], k) => ((skinIndex[vertex * 4 + k] = b), (skinWeight[vertex * 4 + k] = w / sum)))
+  }
+
+  const inNeck = new Set(neck.map((n) => n.vertex)), around: number[] = []
+  for (let t = 0; t < indices.length; t += 3) if (inNeck.has(indices[t]) || inNeck.has(indices[t + 1]) || inNeck.has(indices[t + 2])) around.push(indices[t], indices[t + 1], indices[t + 2])
+  const rings: number[][] = []
+  for (const n of tables.rings.shape) rings.push(list('rings').slice(rings.flat().length, rings.flat().length + n))
+  return { cut, rings, hidden: tables.hidden.data as Uint8Array, indices: Uint32Array.from(indices), skinIndex, skinWeight, own, neck, around: Uint32Array.from(around) }
+}
+
+/** How far a vertex of the neck bends and folds with the body: wholly but for the last stretch under the jaw. */
+const bends = (rule: number) => smoothstep(0, 0.35, rule)
+
+/** The learned bodies have thinner necks than people of the same size: up to the jaw it takes the girth that was asked. */
+export function fitNeck(positions: Float32Array, plan: NeckPlan, low: Vec3, high: Vec3, girth: number): void {
+  const axis = [high[1] - low[1], high[2] - low[2]], long = axis[0] ** 2 + axis[1] ** 2, first = positions.slice(), radius = girth / (2 * Math.PI)
+  const share = (p: Float32Array, v: number) => ((p[v * 3 + 1] - low[1]) * axis[0] + (p[v * 3 + 2] - low[2]) * axis[1]) / long
+  // the girth square to the neck, not along the leaning ring
+  const round = (ring: number[]) => {
+    const flat = ring.map((v): Vec3 => { const s = share(positions, v); return [positions[v * 3], positions[v * 3 + 1] - s * axis[0], positions[v * 3 + 2] - s * axis[1]] })
+    return flat.reduce((sum, a, i) => { const b = flat[(i + 1) % flat.length]; return sum + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) }, 0)
+  }
+  let grown = 1
+  for (let turn = 0; turn < 3; turn++) {
+    grown *= girth / Math.min(...plan.rings.map(round))
+    for (let v = 0; v < positions.length / 3; v++) {
+      const s = share(first, v)
+      if (s < -0.45 || s > 1.5) continue
+      const centre = [0, low[1] + s * axis[0], low[2] + s * axis[1]], out = [0, 1, 2].map((k) => first[v * 3 + k] - centre[k])
+      const much = smoothstep(-0.45, 0.35, s) * (1 - smoothstep(0.95, 1.5, s)) * (1 - smoothstep(1.25, 2.4, Math.hypot(...out) / radius))
+      for (let k = 0; k < 3; k++) positions[v * 3 + k] = centre[k] + out[k] * (1 + (grown - 1) * much)
+    }
+  }
+}
+
+/** Where points of the head model go on this person: its joint on the joint of the body, the crown at the stature. */
+export interface HeadPlace { scale: number; joint: Vec3; to: Vec3 }
+export const placed = (points: ArrayLike<number>, { scale, joint, to }: HeadPlace): Float32Array => Float32Array.from(points, (v, i) => to[i % 3] + (v - joint[i % 3]) * scale)
+
+/** So large that its length and its height miss the asked ones by the same share. */
+export function placeHead(skin: Float32Array, landmarks: Record<string, ArrayLike<number>>, asked: { length: number; height: number }, joint: Vec3, on: Vec3, crown: number): HeadPlace {
+  let high = -Infinity, front = -Infinity, back = Infinity
+  for (let i = 0; i < skin.length; i += 3) {
+    high = Math.max(high, skin[i + 1])
+    if (Math.abs(skin[i]) < 0.004 && skin[i + 1] > landmarks.n[1] + 0.03) (front = Math.max(front, skin[i + 2])), (back = Math.min(back, skin[i + 2]))
+  }
+  const scale = Math.sqrt((asked.length / (front - back)) * (asked.height / (high - landmarks.gn[1])))
+  return { scale, joint, to: [on[0], crown - (high - joint[1]) * scale, on[2]] }
+}
+
+/** The head as it is worn: the cut ring of the body, then the skin of the head with its neck laid on that body. `skin` is already placed. */
+export function wearHead(plan: NeckPlan, skin: Float32Array, body: Float32Array): Float32Array {
+  const first = plan.cut.length, out = new Float32Array((first + plan.own.length) * 3)
+  plan.cut.forEach((v, i) => out.set(body.subarray(v * 3, v * 3 + 3), i * 3))
+  plan.own.forEach((v, i) => out.set(skin.subarray(v * 3, v * 3 + 3), (first + i) * 3))
+  for (const { vertex, rule, ids, shares } of plan.neck) {
+    const much = smoothstep(0, 1, rule)
+    for (let k = vertex * 3, c = 0; c < 3; c++) {
+      let on = 0
+      for (let j = 0; j < ids.length; j++) on += shares[j] * body[ids[j] * 3 + c]
+      out[k + c] += much * (on - out[k + c])
+    }
+  }
+  return out
+}
+
+/** The normals of the cut and the neck, 3 per vertex in `out`: at the cut those of the uncut body, further up its own. */
+export function neckNormals(plan: NeckPlan, positions: Float32Array, body: ArrayLike<number>, out: Float32Array): void {
+  const { around } = plan, add = new Float32Array(out.length)
+  for (let i = 0; i < around.length; i += 3) {
+    const a = around[i] * 3, b = around[i + 1] * 3, c = around[i + 2] * 3
+    const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2]
+    const vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2]
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx
+    for (const k of [a, b, c]) (add[k] += x), (add[k + 1] += y), (add[k + 2] += z)
+  }
+  plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = body[v * 3 + k] })
+  for (const { vertex, rule, ids, shares } of plan.neck) {
+    const at = vertex * 3, l = Math.hypot(add[at], add[at + 1], add[at + 2]) || 1, much = smoothstep(0.86, 0.98, rule), n = [add[at] / l, add[at + 1] / l, add[at + 2] / l]
+    if (much) {
+      const on = [0, 0, 0]
+      for (let j = 0; j < ids.length; j++) for (let k = 0; k < 3; k++) on[k] += shares[j] * body[ids[j] * 3 + k]
+      const m = Math.hypot(...on) || 1
+      for (let k = 0; k < 3; k++) n[k] += much * (on[k] / m - n[k])
+    }
+    const whole = Math.hypot(...n) || 1
+    for (let k = 0; k < 3; k++) out[at + k] = n[k] / whole
+  }
+}
+
+/** How far each vertex of the head moves with the folds of the body, 3 per vertex; only the cut and the neck do. */
+export function neckMoves(plan: NeckPlan, body: (v: number, k: number) => number, out: Float32Array): void {
+  plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = body(v, k) })
+  for (const { vertex, rule, ids, shares } of plan.neck) {
+    const follows = bends(rule)
+    for (let k = 0; k < 3; k++) {
+      let sum = 0
+      for (let j = 0; j < ids.length; j++) sum += shares[j] * body(ids[j], k)
+      out[vertex * 3 + k] = follows * sum
+    }
   }
 }
