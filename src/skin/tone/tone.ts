@@ -56,7 +56,7 @@ const zones: Record<Zone, Pigment> = {
   nose: { melanin: 0.03, blood: 0.12 },
   ear: { melanin: 0.05, blood: 0.16 },
   lid: { melanin: 0.07, blood: 0.05 },
-  lip: { melanin: 0.1, blood: 0.5 },
+  lip: { melanin: 0.1, blood: 0.75 },
   scalp: { melanin: 0.02, blood: -0.03 },
   neck: { melanin: -0.02, blood: -0.18 },
   palm: { melanin: 0, blood: 0.15 },
