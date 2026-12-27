@@ -2,8 +2,6 @@ import { measure, type Measures } from '../person/measure.ts'
 import { NECK_RING, neckRing } from '../person/neck.ts'
 import { regionId, vertexNormals, type SkinnedPart } from '../person/part.ts'
 import type { Person } from '../person/person.ts'
-import { anatomy } from './anatomy.ts'
-import { fit } from './fit.ts'
 import { headStandin } from './headStandin.ts'
 import { clamp } from '../person/person.ts'
 import { girth, targets } from './calibrate.ts'
@@ -100,20 +98,23 @@ function cageArray(cage: Cage, stride: number, value: (v: Cage['vertices'][numbe
   return out
 }
 
-/** Scales each vertex's ray so that every taped ring reads its target; between rings the factor is spread smoothly. */
+/**
+ * Brings each measured ring to its targets: the tape sets the girth, on a ring with calipers only by filling
+ * or hollowing its diagonals, and then the calipers set breadth and depth, which have the last word. Between rings the factors are
+ * spread smoothly.
+ */
 function calibrate(cage: Cage, topo: Topology, measures: Measures, positions: Float32Array, origins: Float32Array, groups: Float32Array): void {
   const goal = targets(measures)
-  for (let pass = 0; pass < 2; pass++) {
-    const factor = new Float32Array(cage.vertices.length).fill(1)
+  const near = cageNeighbours(cage)
+  const count = positions.length / 3
+  const follow = new Float32Array(count)
+  for (let i = 0; i < count; i++) for (let g = 0; g < GROUPS.length; g++) follow[i] = Math.min(1, follow[i] + groups[i * GROUPS.length + g])
+
+  const spread = (set: (factor: Float32Array, held: Uint8Array) => void, rest: number) => {
+    const factor = new Float32Array(cage.vertices.length).fill(rest)
     const held = new Uint8Array(cage.vertices.length)
     cage.vertices.forEach((v, i) => (held[i] = v.groups.length ? 0 : 1))
-    topo.stations.forEach((station, s) => {
-      const target = goal[station.name.replace(/_[lr]$/, '')]
-      if (!target) return
-      const ratio = clamp(target / girth(positions, station.ids), 0.7, 1.4)
-      for (const id of cage.stations[s].ids) (factor[id] = ratio), (held[id] = 1)
-    })
-    const near = cageNeighbours(cage)
+    set(factor, held)
     for (let round = 0; round < 60; round++) {
       for (let i = 0; i < factor.length; i++) {
         if (held[i]) continue
@@ -122,12 +123,63 @@ function calibrate(cage: Cage, topo: Topology, measures: Measures, positions: Fl
         factor[i] = sum / near[i].length
       }
     }
-    const fine = topo.sub.apply(factor, 1)
-    for (let i = 0; i < fine.length; i++) {
-      let follow = 0
-      for (let g = 0; g < GROUPS.length; g++) follow += groups[i * GROUPS.length + g]
-      const k = 1 + (fine[i] - 1) * Math.min(1, follow)
+    return topo.sub.apply(factor, 1)
+  }
+  const extent = (ids: number[], c: number) => {
+    let low = Infinity, high = -Infinity
+    for (const id of ids) (low = Math.min(low, positions[id * 3 + c])), (high = Math.max(high, positions[id * 3 + c]))
+    return [low, high]
+  }
+
+  for (let pass = 0; pass < 4; pass++) {
+    // girth
+    const tape = spread((factor, held) => {
+      topo.stations.forEach((station, s) => {
+        const target = goal[station.name.replace(/_[lr]$/, '')]
+        if (!target) return
+        const ratio = target / girth(positions, station.ids) - 1
+        const fixed = cage.stations[s].width !== undefined
+        for (const id of cage.stations[s].ids) (factor[id] = 1 + clamp(ratio * (fixed ? 2.6 : 1), -0.3, 0.4)), (held[id] = 1)
+      })
+    }, 1)
+    const corner = spread((factor, held) => {
+      factor.fill(0)
+      cage.stations.forEach((station) => {
+        for (const id of station.ids) (factor[id] = station.width === undefined ? 0 : 1), (held[id] = 1)
+      })
+    }, 0)
+    for (let i = 0; i < count; i++) {
+      const x = positions[i * 3] - origins[i * 3], z = positions[i * 3 + 2] - origins[i * 3 + 2]
+      const diagonal = (2 * x * z / (x * x + z * z || 1)) ** 2
+      const k = 1 + (tape[i] - 1) * follow[i] * (1 - corner[i] + corner[i] * diagonal)
       for (let c = 0; c < 3; c++) positions[i * 3 + c] = origins[i * 3 + c] + (positions[i * 3 + c] - origins[i * 3 + c]) * k
+    }
+    // breadth and depth
+    for (const [c, key] of [[0, 'width'], [2, 'depth']] as const) {
+      const move = spread((factor, held) => {
+        factor.fill(0)
+        cage.stations.forEach((station, s) => {
+          const target = station[key]
+          if (!target) return
+          const [low, high] = extent(topo.stations[s].ids, c)
+          const change = clamp(target / (high - low), 0.75, 1.3) - 1
+          for (const id of cage.stations[s].ids) (factor[id] = change), (held[id] = 1)
+        })
+        // rings without calipers, away from the trunk, stay as drawn
+        for (let i = 0; i < cage.vertices.length; i++) if (!cage.vertices[i].groups.includes('trunk')) held[i] = 1
+      }, 0)
+      const holds = spread((factor, held) => {
+        factor.fill(0)
+        cage.stations.forEach((station, s) => {
+          if (c !== 2 || !station.hold) return
+          const [low, high] = extent(topo.stations[s].ids, 2)
+          for (const id of cage.stations[s].ids) (factor[id] = ((station.hold === 'back' ? low : high) - cage.vertices[id].o[2]) || 1e-9), (held[id] = 1)
+        })
+      }, 0)
+      for (let i = 0; i < count; i++) {
+        const from = c === 0 ? 0 : origins[i * 3 + 2] + holds[i]
+        positions[i * 3 + c] = from + (positions[i * 3 + c] - from) * (1 + move[i] * follow[i])
+      }
     }
   }
 }
@@ -154,7 +206,7 @@ function soften(weights: Float32Array, stride: number, near: Uint32Array[], grou
 let cageNear: Uint32Array[] | undefined
 const cageNeighbours = (cage: Cage) => (cageNear ??= neighbours(cage.faces, cage.vertices.length))
 
-export function buildBody(person: Person, options: { anatomy?: boolean } = {}): Body {
+export function buildBody(person: Person): Body {
   const measures = measure(person)
   const cage = buildCage(person, measures)
   const flat = cageArray(cage, 3, (v) => v.p)
@@ -163,12 +215,6 @@ export function buildBody(person: Person, options: { anatomy?: boolean } = {}): 
   const positions = sub.apply(flat, 3)
   const origins = sub.apply(cageArray(cage, 3, (v) => v.o), 3)
   const groups = sub.apply(cageArray(cage, GROUPS.length, (v) => GROUPS.map((g) => (v.groups.includes(g) ? 1 : 0))), GROUPS.length)
-  if (options.anatomy !== false) {
-    fit(positions, origins, groups, anatomy(person, measures))
-    const fitted = new Float32Array(sub.vertexCount)
-    for (let i = 0; i < fitted.length; i++) for (let g = 0; g < GROUPS.length; g++) fitted[i] = Math.max(fitted[i], groups[i * GROUPS.length + g])
-    smooth(positions, topo.near, fitted, 3)
-  }
   calibrate(cage, topo, measures, positions, origins, groups)
 
   const ring = neckRing(measures)
