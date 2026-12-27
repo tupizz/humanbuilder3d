@@ -111,14 +111,15 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
 
   // cloth is taut between what holds it: each vertex goes to the middle of its neighbours, but never into the skin
   const onEdge = new Map<number, [number, number]>(); for (const ring of [...hems.map((h) => h.ring), ...seams]) ring.forEach((v, i) => onEdge.set(v, [ring[(i + ring.length - 1) % ring.length], ring[(i + 1) % ring.length]]))
-  const q = goal.slice(), next = goal.slice()
+  const q = goal.slice(), next = goal.slice(), around = near.map((s, i) => onEdge.get(i) ?? [...s])
   for (let round = 0; round < 40; round++) {
     for (let i = 0; i < n; i++) {
-      const list = onEdge.get(i) ?? [...near[i]], o = [0, 0, 0]
-      for (const j of list) for (let k = 0; k < 3; k++) o[k] += q[j * 3 + k] / list.length
-      for (let k = 0; k < 3; k++) o[k] = o[k] * (1 - hold[i]) + goal[i * 3 + k] * hold[i]
-      const inside = GAP - ((o[0] - skin[i * 3]) * normal[i * 3] + (o[1] - skin[i * 3 + 1]) * normal[i * 3 + 1] + (o[2] - skin[i * 3 + 2]) * normal[i * 3 + 2])
-      for (let k = 0; k < 3; k++) next[i * 3 + k] = o[k] + (inside > 0 ? inside * normal[i * 3 + k] : 0)
+      const list = around[i], many = list.length, at = i * 3, own = hold[i]
+      let x = 0, y = 0, z = 0
+      for (let j = 0; j < many; j++) { const o = list[j] * 3; x += q[o] / many; y += q[o + 1] / many; z += q[o + 2] / many }
+      x = x * (1 - own) + goal[at] * own; y = y * (1 - own) + goal[at + 1] * own; z = z * (1 - own) + goal[at + 2] * own
+      const inside = Math.max(0, GAP - ((x - skin[at]) * normal[at] + (y - skin[at + 1]) * normal[at + 1] + (z - skin[at + 2]) * normal[at + 2]))
+      next[at] = x + inside * normal[at]; next[at + 1] = y + inside * normal[at + 1]; next[at + 2] = z + inside * normal[at + 2]
       if (side && side[i] * next[i * 3] < 0.001) next[i * 3] = side[i] * 0.001 || next[i * 3]
     }
     q.set(next)
@@ -139,26 +140,33 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
 
   // hems turned in
   const facing = vertexNormals(q, Uint32Array.from(corners)), tris = corners.length / 3
-  const spot = (at: number[], ring: Set<number>, along: number): Anchor => {
-    let best = Infinity, found: Anchor = []
+  // the triangles at a ring, and those a hem turned in from it may lie on
+  const nearby = (ring: number[]) => {
+    const on = new Set(ring), touching: number[] = [], close: number[] = []
     for (let t = 0; t < tris; t++) {
       const i = corners[t * 3] * 3
+      if (ring.some((v) => Math.abs(q[i] - q[v * 3]) + Math.abs(q[i + 1] - q[v * 3 + 1]) + Math.abs(q[i + 2] - q[v * 3 + 2]) < 0.14)) close.push(t)
+      if (on.has(corners[t * 3]) || on.has(corners[t * 3 + 1]) || on.has(corners[t * 3 + 2])) touching.push(t)
+    }
+    return { touching, close }
+  }
+  const spot = (at: number[], { touching, close }: ReturnType<typeof nearby>, along: number): Anchor => {
+    let best = Infinity, found: Anchor = []
+    for (const t of along > -0.003 ? touching : close) {
+      const i = corners[t * 3] * 3
       if (Math.abs(q[i] - at[0]) + Math.abs(q[i + 1] - at[1]) + Math.abs(q[i + 2] - at[2]) > 0.09) continue
-      const c = corners.slice(t * 3, t * 3 + 3)
-      if (along > -0.003 && !c.some((v) => ring.has(v))) continue
-      const [a, b, d] = c.map((v) => v * 3)
-      const u = [0, 1, 2].map((k) => q[b + k] - q[a + k]), w = [0, 1, 2].map((k) => q[d + k] - q[a + k]), e = [0, 1, 2].map((k) => at[k] - q[a + k]), dot = (x: number[], y: number[]) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
-      const uu = dot(u, u), ww = dot(w, w), uw = dot(u, w), D = uu * ww - uw * uw
+      const b = corners[t * 3 + 1] * 3, d = corners[t * 3 + 2] * 3
+      const u0 = q[b] - q[i], u1 = q[b + 1] - q[i + 1], u2 = q[b + 2] - q[i + 2], w0 = q[d] - q[i], w1 = q[d + 1] - q[i + 1], w2 = q[d + 2] - q[i + 2], e0 = at[0] - q[i], e1 = at[1] - q[i + 1], e2 = at[2] - q[i + 2]
+      const uu = u0 * u0 + u1 * u1 + u2 * u2, ww = w0 * w0 + w1 * w1 + w2 * w2, uw = u0 * w0 + u1 * w1 + u2 * w2, eu = e0 * u0 + e1 * u1 + e2 * u2, ew = e0 * w0 + e1 * w1 + e2 * w2, D = uu * ww - uw * uw
       if (D < 1e-14) continue
-      const s = (ww * dot(e, u) - uw * dot(e, w)) / D, r = (uu * dot(e, w) - uw * dot(e, u)) / D, off = e.map((v, k) => v - s * u[k] - r * w[k])
-      const cost = Math.hypot(...off) + 0.05 * Math.max(0, -s, -r, s + r - 1)
-      if (cost < best) (best = cost), (found = [[c[0], 1 - s - r], [c[1], s], [c[2], r]])
+      const s = (ww * eu - uw * ew) / D, r = (uu * ew - uw * eu) / D, cost = Math.hypot(e0 - s * u0 - r * w0, e1 - s * u1 - r * w1, e2 - s * u2 - r * w2) + 0.05 * Math.max(0, -s, -r, s + r - 1)
+      if (cost < best) (best = cost), (found = [[i / 3, 1 - s - r], [b / 3, s], [d / 3, r]])
     }
     return found
   }
   for (const { ring, rows } of hems) {
     let last = ring
-    const edge = new Set(ring)
+    const edge = nearby(ring)
     for (const [along, inward] of rows) {
       const row = ring.map((v, i) => {
         const a = ring[(i + ring.length - 1) % ring.length], b = ring[(i + 1) % ring.length], e = [0, 1, 2].map((k) => q[b * 3 + k] - q[a * 3 + k]), m = facing.subarray(v * 3, v * 3 + 3)
@@ -179,7 +187,7 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
     for (const v of triangles) indices.push(copy(v))
     // round edges: down to the cloth at the seam, over and in at the neck
     for (const [ring, rows] of [[seam, [[0.0012, -proud * 0.75], [0.0016, -proud * 0.25], [0.0012, 0.0005]]], [edge, [[0.0014, -proud * 0.7], [0.0018, -proud * 0.1], [0.0008, 0.0012], [-0.012, 0.0016]]]] as [number[], [number, number][]][]) {
-      const rim = new Set(ring)
+      const rim = nearby(ring)
       let last = ring.map(copy)
       for (const [along, inward] of rows) {
         const row = ring.map((v, i) => {
@@ -192,14 +200,18 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
       }
     }
   }
-  const lines = hems.filter((h) => h.seamed).map((h) => h.ring), fromEdge = Float32Array.from({ length: from.length }, (_, i) => {
+  const lines = hems.filter((h) => h.seamed).flatMap(({ ring }) => ring.map((v, j) => {
+    const a = v * 3, b = ring[(j + 1) % ring.length] * 3, x = q[b] - q[a], y = q[b + 1] - q[a + 1], z = q[b + 2] - q[a + 2]
+    return { a, x, y, z, long: x ** 2 + y ** 2 + z ** 2 }
+  }))
+  const fromEdge = Float32Array.from({ length: from.length }, (_, i) => {
     if (i >= n) return 0
     let best = 1
-    for (const ring of lines) for (let j = 0; j < ring.length; j++) {
-      const a = ring[j] * 3, b = ring[(j + 1) % ring.length] * 3, e = [0, 1, 2].map((k) => q[b + k] - q[a + k]), o = [0, 1, 2].map((k) => q[i * 3 + k] - q[a + k]), t = Math.min(1, Math.max(0, (o[0] * e[0] + o[1] * e[1] + o[2] * e[2]) / (e[0] ** 2 + e[1] ** 2 + e[2] ** 2)))
-      best = Math.min(best, Math.hypot(o[0] - t * e[0], o[1] - t * e[1], o[2] - t * e[2]))
+    for (const { a, x, y, z, long } of lines) {
+      const u = q[i * 3] - q[a], v = q[i * 3 + 1] - q[a + 1], w = q[i * 3 + 2] - q[a + 2], t = Math.min(1, Math.max(0, (u * x + v * y + w * z) / long))
+      best = Math.min(best, (u - t * x) ** 2 + (v - t * y) ** 2 + (w - t * z) ** 2)
     }
-    return best
+    return Math.sqrt(best)
   })
   const total = from.length, skinIndex = new Uint16Array(total * 4), skinWeight = new Float32Array(total * 4)
   bones.forEach((sum, i) => { const best = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = best.reduce((s, b) => s + b[1], 0); best.forEach(([b, w], k) => { skinIndex[i * 4 + k] = b; skinWeight[i * 4 + k] = w / all }) })
@@ -207,7 +219,7 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
   // the skin more than 30 mm inside every hem and the neckline is not drawn
   const covered = new Float32Array(p.length / 3), border = [...hems.flatMap((h) => h.ring), ...(overlay?.edge ?? [])]
   const own = new Set<number>(); anchors.forEach((a) => { if (a.length === 1) own.add(a[0][0]) })
-  for (const v of own) { let far = 9; for (const b of border) far = Math.min(far, Math.hypot(p[v * 3] - skin[b * 3], p[v * 3 + 1] - skin[b * 3 + 1], p[v * 3 + 2] - skin[b * 3 + 2])); covered[v] = far > 0.03 ? 1 : 0 }
+  for (const v of own) covered[v] = +border.every((b) => (p[v * 3] - skin[b * 3]) ** 2 + (p[v * 3 + 1] - skin[b * 3 + 1]) ** 2 + (p[v * 3 + 2] - skin[b * 3 + 2]) ** 2 > 0.03 ** 2)
   const hidden = Uint8Array.from({ length: joined.indices.length / 3 }, (_, t) => covered[joined.indices[t * 3]] && covered[joined.indices[t * 3 + 1]] && covered[joined.indices[t * 3 + 2]])
   return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), skinIndex, skinWeight, band: Uint8Array.from(band), from, turnedIn, hidden, under: Uint8Array.from(covered, (_, v) => +own.has(v)), outer: n, outerIndices: corners.length, fromEdge, arm }
 }
