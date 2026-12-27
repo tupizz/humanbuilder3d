@@ -4,13 +4,13 @@
  */
 import type { V3 } from './algebra.ts'
 
-export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh'] as const
+export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh', 'hem', 'tilt'] as const
 export type Form = (typeof FORMS)[number]
 /** How much of each is already in the average body; its number says how much more or less a person has. */
 const TYPICAL: Partial<Record<Form, number>> = { seat: 0.82, waist: 1, knee: 1 }
 
 /** a smooth line through given places, level at both ends and flat beyond them */
-const line = (...knots: [at: number, value: number][]) => (v: number) => {
+export const line = (...knots: [at: number, value: number][]) => (v: number) => {
   if (v <= knots[0][0]) return knots[0][1]
   const i = knots.findIndex(([at]) => at >= v)
   if (i < 0) return knots.at(-1)![1]

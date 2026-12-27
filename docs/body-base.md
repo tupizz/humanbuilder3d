@@ -19,10 +19,11 @@ The same input gives the same bytes.
 ## What is baked
 
 - **Rest pose.** MHR's arms, straight legs, feet ahead and flat, a relaxed hand. All angles at zero give exactly this pose, so a person at zero stands on a level foot.
-- **Columns.** The average body and 45 columns added to it: 20 body shapes, one from a woman's face to a man's, 9 bone lengths, one of ours that stretches the foot forward from the ankle, and 14 forms of our own.
+- **Columns.** The average body and 47 columns added to it: 20 body shapes, one from a woman's face to a man's, 9 bone lengths, one of ours that stretches the foot forward from the ankle, 14 forms of our own, and 2 that move the waistband.
 - **Forms of our own** (`tools/mhr/forms.ts`). Smooth fields of offsets, drawn on the average body after the seam and the shoes are cut, so counts, marks, hems, neck band, bones and weights stay as they were.
   They are the seat, the waist, the front of the ribs, the belly, the bust and its height, the upper arm, the shoulder, the flank, the hip, the back, the square corners of the waist, the knee and the inner thigh.
   The part everybody shares is already in the average: the seat 6 cm lower, its two halves, a navel less deep, a kneecap and the hollow behind it.
+- **Hems.** The forms slide the skin down and the hems with it. `settle.ts` moves the vertices around them back up along the finished skin, without changing its shape. The numbers `hem` and `tilt` then bring the waistband level to 1.5 % of the stature under the person's own navel; that share is our choice.
 - **The crease of the underwear.** The makers scanned people in underwear, whose band prints a fold under the belly. `iron` rubs it out of the average and of the 20 shapes.
 - **Marks.** Every triangle is body, head, shirt, shorts, shoe, sole or palm, or hidden. Hems are cut into the net. The clothes are the skin itself, moved out and marked. The band of neck above the cut stays in the data, hidden.
 - **Folds.** MHR's net of pose correctives. It reads how each joint is turned and answers with an offset that is exactly zero at rest.

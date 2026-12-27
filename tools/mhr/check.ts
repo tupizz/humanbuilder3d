@@ -67,10 +67,10 @@ const poses: Record<string, Angles> = { ...POSES, neck: { neck: { twist: 1.05, f
 const all: number[] = []
 // shoes bend at the ball only and are not the foot of the model
 const seen = new Uint8Array(DATA.count)
-// our own shapes are not in the model either: they are taken off, and the places where the band was rubbed out are left out
-const { learned, ironed } = bake(loadMhr(2)), makers = { ...DATA, columns: [learned, ...DATA.columns.slice(1, -FORMS.length)] }
+// our own shapes are not in the model either: they are taken off, and the places that were smoothed or moved are left out
+const { learned, ours } = bake(loadMhr(2)), makers = { ...DATA, columns: [learned, ...DATA.columns.slice(1, -FORMS.length)] }
 DATA.mark.forEach((k, t) => k !== MARK.sole && k !== MARK.shoe && DATA.indices.subarray(t * 3, t * 3 + 3).forEach((v) => (seen[v] = 1)))
-const compared = Array.from({ length: m.base.length / 3 }, (_, v) => v).filter((v) => seen[v] && !ironed[v])
+const compared = Array.from({ length: m.base.length / 3 }, (_, v) => v).filter((v) => seen[v] && !ours[v])
 for (const seed of [201, 202, 203, 204]) {
   const person = createPerson(seed), body = solve(person), measures = learnedMeasures(person)
   body.numbers[31] = 0 // our own stretch of the foot is not in the model

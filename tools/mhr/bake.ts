@@ -1,9 +1,10 @@
 /** The dressed model in our rest pose: an average body and what each number of a person adds, metres. */
 import { skin, type M3, type V3 } from './algebra.ts'
 import { dress } from './dress.ts'
-import { forms, iron } from './forms.ts'
+import { FORMS, forms, iron, line } from './forms.ts'
 import { mhrMatrices, type Mhr } from './mhr.ts'
 import { localTurns, restPose, SIZES, type Rest } from './rest.ts'
+import { settle } from './settle.ts'
 
 /** the vertex of the model in the notch over the breastbone */
 export const NOTCH = 1295
@@ -71,8 +72,20 @@ export function bake(m: Mhr) {
   jointSizes.push(joints.map((p, j): V3 => (/_ball$/.test(m.joints[j]) ? [0, 0, p[2] - ankle[2]] : [0, 0, 0])))
 
   const share = (names: RegExp) => Float32Array.from({ length: count }, (_, v) => [0, 1, 2, 3].reduce((sum, k) => sum + (names.test(m.joints[m.skinIndex[v * 4 + k]]) ? m.skinWeight[v * 4 + k] : 0), 0))
-  const ironed = iron([learned, ...shapes], learned.slice(), at('l_upleg')[1], share(/uparm|lowarm|wrist|thumb|index|middle|ring|pinky/), m.triangles), own = forms(learned, at, share)
+  const hip = at('l_upleg')[1], arm = share(/uparm|lowarm|wrist|thumb|index|middle|ring|pinky/)
+  const ours = iron([learned, ...shapes], learned.slice(), hip, arm, m.triangles), own = forms(learned, at, share)
 
-  return { rest, still, mark, learned, ironed, average: own.average, forms: own.columns, shapes: [...shapes, carry(face)], sizes, joints, jointSizes, carry, turn }
+  // the forms slid the skin and the hems with it: the hems go back to where they were cut, on the new shape
+  const band = line([-0.3, 0], [-0.24, 1], [-0.18, 1], [-0.13, 0]), belt = line([0, 0], [0.06, 1], [0.12, 1], [0.24, 0]), trunk = (t: number) => [0, 1, 2].every((k) => arm[m.triangles[t * 3 + k]] < 0.3)
+  const up = (more: number) => Float32Array.from({ length: count }, (_, v) => {
+    const y = own.average[v * 3 + 1] - hip, held = arm[v] < 0.3 ? 1 : 0
+    return held * ((band(y) + belt(y)) * (learned[v * 3 + 1] - own.average[v * 3 + 1]) + belt(y) * more)
+  })
+  const rows = [own.average, ...own.columns, ...shapes, carry(face), ...sizes], lift = up(0), move = (by: Float32Array, of: Float32Array[]) => settle(of, own.average, m.triangles, by, hip - 0.02, at('l_upleg')[0], trunk)
+  const settled = move(lift, rows), columns = settled.slice(1, 1 + FORMS.length), hem = columns[FORMS.indexOf('hem')], tilt = columns[FORMS.indexOf('tilt')]
+  // a person's own waist: the same way along the skin, a centimetre more, even and more in front than behind
+  move(up(0.01), [own.average])[0].forEach((v, i) => ((hem[i] = (v - settled[0][i]) / 0.01), (tilt[i] = (hem[i] * settled[0][i - (i % 3) + 2]) / 0.1)))
+
+  return { rest, still, mark, learned, ours: ours.map((v, i) => v || lift[i]), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
 }
 export type Baked = ReturnType<typeof bake>

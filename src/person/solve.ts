@@ -133,6 +133,8 @@ const GIVE = { breadth: 0.006, depth: 0.004, seat: 0.006, front: 0.008, ribs: 0.
 const HANG = 0.01, LEAN = 0.036
 /** half the distance between the thighs under which they close up, metres */
 const TOUCH = 0.012
+/** how far under the navel the waistband lies, a share of the stature */
+const BAND = 0.015
 /** how much wider and deeper the body is close by than at its tapes, metres */
 const HIP_BELOW = 0.016, WAIST_BELOW = 0.005, FURROW = 0.006
 /** the waist leaves what this height and weight usually carry by no more than this, metres */
@@ -158,7 +160,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -243,7 +245,16 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   const leaves = tummy(asked)
   // the leanest people of the survey are never narrower or flatter at the navel than this
   const waist = { wide: Math.max(asked.breadth.waist, p.height * mix(0.1455, 0.1475, p.sex)), deep: Math.max(asked.depth.waist, p.height * mix(0.103, 0.097, p.sex)) }
+  // the waistband lies level under the person's own navel
+  const belt = () => {
+    const sole = along(most(SOLE, -1, x), 1, x), want = (asked.heights.waist - BAND * p.height) / scale + sole, [f, b] = [POINTS.hemFront, POINTS.hemBack], y = (row: Float32Array, c: number) => row[c * 3 + 1]
+    x[FORM.hem] = x[FORM.tilt] = 0
+    const front = want - along(f, 1, x), back = want - along(b, 1, x), whole = y(f, FORM.hem) * y(b, FORM.tilt) - y(f, FORM.tilt) * y(b, FORM.hem)
+    x[FORM.hem] = clamp((front * y(b, FORM.tilt) - back * y(f, FORM.tilt)) / whole, -0.03, 0.03)
+    x[FORM.tilt] = clamp((back * y(f, FORM.hem) - front * y(b, FORM.hem)) / whole, -0.015, 0.015)
+  }
   for (let round = 0; round < 4; round++) {
+    belt()
     A.fill(0)
     for (let a = 0; a < N; a++) {
       const w = 1 / freedom(FREE[a]) ** 2
@@ -287,6 +298,7 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   for (let round = 0; round < 5; round++) {
     foot()
     upright()
+    belt()
     const now = volume(x, slope)
     x[1] += (wanted - now) / slope[1]
   }
