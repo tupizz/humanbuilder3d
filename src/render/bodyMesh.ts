@@ -1,5 +1,7 @@
 /** A generated person as a three.js skinned mesh, and the floor marks that show it moving. */
 import * as THREE from 'three/webgpu'
+import { attribute, normalLocal, positionLocal } from 'three/tsl'
+import { sumShapes, type Shape } from '../body/live.ts'
 import { restJoints } from '../body/rig.ts'
 import type { Pose } from '../body/pose.ts'
 import { BONES, PARENTS } from '../body/skeleton.ts'
@@ -10,7 +12,20 @@ export interface BodyMesh {
   object: THREE.Group
   /** `travelled` is taken off the root, so the person walks on the spot */
   pose(pose: Pose, travelled: number, weights: Record<string, number>): void
+  /** the pose shapes of this person, which may arrive after the mesh is on screen */
+  shape(shapes: Record<string, Shape>): void
   dispose(): void
+}
+
+/** Adds the live pose offset to position and normal before the skeleton moves them. */
+function folding<T extends THREE.NodeMaterial>(material: T): T {
+  const inherited = material.setupPosition.bind(material)
+  material.setupPosition = (builder) => {
+    positionLocal.addAssign(attribute('liveOffset', 'vec3'))
+    normalLocal.addAssign(attribute('liveNormal', 'vec3'))
+    return inherited(builder)
+  }
+  return material
 }
 
 export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Measures): BodyMesh {
@@ -25,13 +40,15 @@ export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Meas
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joined.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
-  const names = Object.keys(joined.morphs)
-  geometry.morphAttributes.position = names.map((name) => new THREE.BufferAttribute(joined.morphs[name], 3))
-  geometry.morphTargetsRelative = true
+  // offset and normal share one vertex buffer, so the mesh stays well inside the eight WebGPU allows
+  const live = new THREE.InterleavedBuffer(new Float32Array((joined.positions.length / 3) * 6), 6)
+  live.setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
+  geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))
 
   const materials = [
-    new THREE.MeshPhysicalNodeMaterial({ color: 0xb98a72, roughness: 0.58, sheen: 0.25, sheenColor: 0xffc9b0, sheenRoughness: 0.5 }),
-    new THREE.MeshStandardNodeMaterial({ color: 0x2b303b, roughness: 0.85 }),
+    folding(new THREE.MeshPhysicalNodeMaterial({ color: 0xb98a72, roughness: 0.58, sheen: 0.25, sheenColor: 0xffc9b0, sheenRoughness: 0.5 })),
+    folding(new THREE.MeshStandardNodeMaterial({ color: 0x2b303b, roughness: 0.85 })),
   ]
   const mesh = new THREE.SkinnedMesh(geometry, materials)
   mesh.castShadow = mesh.receiveShadow = true
@@ -52,12 +69,23 @@ export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Meas
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
 
+  let shapes: Record<string, Shape> = {}
+  let shown = ''
   return {
     object,
+    shape(next) {
+      shapes = next
+      shown = ''
+    },
     pose(pose, travelled, weights) {
       pose.rotations.forEach((q, i) => bones[i].quaternion.set(q[0], q[1], q[2], q[3]))
       bones[pelvis].position.set(pelvisRest.x + pose.translation[0], pelvisRest.y + pose.translation[1], pelvisRest.z + pose.translation[2] - travelled)
-      names.forEach((name, i) => (mesh.morphTargetInfluences![i] = weights[name] ?? 0))
+      const key = Object.keys(shapes).map((name) => (weights[name] ?? 0).toFixed(3)).join()
+      if (key !== shown) {
+        sumShapes(shapes, weights, live.array as Float32Array)
+        live.needsUpdate = true
+        shown = key
+      }
     },
     dispose() {
       geometry.dispose()

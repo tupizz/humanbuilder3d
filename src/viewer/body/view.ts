@@ -1,4 +1,7 @@
 /** The body tab: a person walking, shaped by touch. */
+import { correctiveWeights } from '../../body/correctives.ts'
+import type { Shape } from '../../body/live.ts'
+import { grounded, POSES } from '../../body/poses.ts'
 import { measure } from '../../person/measure.ts'
 import { limits, weightOf, type Person, type PersonPatch } from '../../person/person.ts'
 import type { JoinedPerson } from '../../person/join.ts'
@@ -9,6 +12,7 @@ import { slider } from '../shell/controls.ts'
 import type { View } from '../shell/view.ts'
 
 interface Built { person: Person; joined: JoinedPerson; cloth: Uint8Array; buildMs: number }
+interface Shaped { person: Person; shapes: Record<string, Shape>; shapesMs: number }
 
 const number = (v: number, digits = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 const sexName = (v: number) => (v === 0 ? 'mulher' : v === 1 ? 'homem' : `${number(v * 100)}%`)
@@ -66,7 +70,12 @@ export const view: View = {
       worker.postMessage(p)
     }
     const info = ((window as unknown as { STATS: Record<string, number> }).STATS = {} as Record<string, number>)
-    worker.onmessage = ({ data }: MessageEvent<Built>) => {
+    worker.onmessage = ({ data }: MessageEvent<Built | Shaped>) => {
+      if ('shapes' in data) {
+        if (shown && JSON.stringify(shown.person) === JSON.stringify(data.person)) shown.mesh.shape(data.shapes)
+        info.shapesMs = Math.round(data.shapesMs)
+        return
+      }
       busy = false
       const rig = createRig(measure(data.person))
       const mesh = bodyMesh(data.joined, data.cloth, rig.measures)
@@ -100,7 +109,10 @@ export const view: View = {
       if (query.has('t')) (phase = time / g.period), (distance = going * time)
       else (phase += delta / g.period), (distance += going * delta)
       previous = walk(shown.rig, shown.person, going, phase * g.period, previous?.angles)
-      shown.mesh.pose(previous.pose, previous.travelled, {})
+      // ?pose= holds a hard pose instead, to look at the folds on the real page
+      const held = POSES[query.get('pose') ?? '']
+      const angles = held ?? previous.angles
+      shown.mesh.pose(held ? grounded(shown.rig.measures, held) : previous.pose, held ? 0 : previous.travelled, correctiveWeights(angles))
       marks.move(distance)
       Object.assign(info, { frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })
     })
