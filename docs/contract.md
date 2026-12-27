@@ -24,10 +24,15 @@ Allowed:
 
 Numbers from a source whose licence forbids commercial use do not enter the code.
 
+One exception, asked for by the owner on 2026-12-27 after seeing heads drawn by formula: the **shape of the head** may come from a statistical model learned from real people.
+Its licence must allow commercial use, its notices go with the product, and the download stays outside git: only our own reduced file enters.
+No generated person copies a real one: no photograph is fitted and no face is made to look like somebody.
+Skin, eyes, hair and movement keep the rule. The body keeps it too until the owner decides otherwise.
+
 ## 2. Target
 
 Three.js first, on a phone.
-Other engines come later, so `src/person`, `src/body`, `src/head`, `src/motion` and `src/skin/tone` are plain TypeScript with typed arrays and never import three.js.
+Other engines come later, so `src/person`, `src/body`, `src/head`, `src/hair`, `src/motion`, `src/life`, `src/world`, `src/human` and `src/skin/tone` are plain TypeScript with typed arrays and never import three.js.
 Only `src/render` and `src/viewer` do.
 
 - `three` pinned to 0.188.0, `WebGPURenderer` with TSL materials, one set of shaders. `?gl=1` forces WebGL 2 and both must look the same.
@@ -143,6 +148,7 @@ A changed slider shows the new person in under 100 ms.
 | `src/motion`, `src/viewer/move`, `tools/gait*`, `tools/move*`, `docs/movement.md` | movement session |
 | `src/head`, `src/skin`, `src/eyes`, `src/viewer/face`, `src/viewer/person`, `src/render/skin*`, `src/render/eye*` | face session |
 | `src/hair`, `src/viewer/hair`, `src/render/hair*`, `tools/hair*`, `docs/hair.md` | hair session |
+| `src/life`, `src/world`, `src/human`, `src/three`, `src/worker`, `src/viewer/life`, `src/index.ts`, `tools/life*`, `docs/life.md` | behaviour session |
 | `docs/contract.md` | coordinator |
 
 Joint names, axes and limits (`src/body/skeleton.ts`, `src/body/joints.ts`, `src/body/rig.ts`) are the border between body and movement.
@@ -167,3 +173,27 @@ Until the other half exists, use a stand-in that respects this contract, kept in
 
 `npm run preview` draws clay pictures of any person, pose and angle straight from Node, with no browser, in seconds.
 It is the daily tool. The browser is for materials, light and movement on the real page.
+
+## 11. Behaviour
+
+**One door.** `src/motion/ask.ts` defines `Ask`, what a person wishes in this tick, and `Told`, what really happened. Movement owns the file. Only behaviour fills an `Ask`. A new field is asked for, never added by the other side.
+
+**Movement promises.** An empty `Ask` gives the same bytes as no `Ask`, and a test holds it. It alone decides footsteps, balance, root and limits. It may give less than was asked, never something else, and says so in `Told`. Contacts and arrivals are read from the finished pose, not from the clock. The old commands keep working.
+
+**Behaviour promises.** It asks for headings, places, shares of weight and named rests. It never writes a joint angle, bone, footstep, vertex or shape. Each field has one writer in each tick, and each wish has a reason in words. It never reads the camera, the level of detail or a clock.
+
+**Body promises.** Bone names, angle meanings and `measure()` stay. `joints.ts` alone turns angles into bones; it gains eye angles and limits for neck, head and eyes. It gives two breathing shapes, belly and ribs, as `Shape` of `src/body/live.ts`.
+
+**Head promises.** Whatever head is chosen, it gives eye centres, shut lids, lids looking down and up, and eight face shapes as `Shape`, plus one mouth opening from 0 to 1. Whether a bone or a shape opens the mouth stays inside the head. The `jaw` bone keeps its name. The head never moves by itself.
+
+**Hair promises.** It follows the bones. Behaviour never speaks to it.
+
+**One mixer.** `src/three/mixer.ts` sums folds, breath and face into the one live offset of section 7. Nobody else writes it.
+
+**One tick.** 1/60 s for everybody: orders, feelings, noticing, will, `Ask`, movement, eyes and breath, events. The page blends the last two poses.
+
+**Files on loan.** When a stage needs behaviour to edit a file of another owner, the order names the functions and the time. The owner does not touch them meanwhile, and takes them back with the merge.
+
+**Failures only shrink.** `docs/move-baseline.json` lists the failing movement checks with their values. A join may not add a name or make a value worse by more than 2 %.
+
+**Pages use the doors.** From stage 3, `src/viewer` imports only `src/index.ts` and `src/three`.
