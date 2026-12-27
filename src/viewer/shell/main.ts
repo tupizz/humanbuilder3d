@@ -10,6 +10,7 @@ const views = Object.values(modules).flatMap((m) => (m.view ? [m.view] : [])).so
 
 const canvas = document.querySelector('canvas')!
 const panel = document.querySelector<HTMLElement>('#panel')!
+const sheet = document.querySelector<HTMLElement>('#sheet')!
 const tabs = document.querySelector<HTMLElement>('#tabs')!
 const stage = await createStage(canvas, stageOptionsFromUrl(location.search))
 const store = createStore()
@@ -20,12 +21,17 @@ store.subscribe((person) => {
   seed = person.seed
 })
 
+// the person stands above the tallest sheet, on every tab
+const cover = () => stage.cover(sheet.hidden ? 0 : parseFloat(getComputedStyle(sheet).maxHeight))
+addEventListener('resize', cover)
+
 let unmount: (() => void) | undefined
 const show = (id: string) => {
   unmount?.()
   panel.replaceChildren()
   stage.reframe()
   unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel })
+  cover()
 }
 const wanted = new URLSearchParams(location.search).get('view')
 const first = views.find((v) => v.id === wanted) ?? views[0]

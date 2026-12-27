@@ -20,6 +20,7 @@ export function slider(panel: HTMLElement, options: { label: string; min: number
   row.append(name, range, value)
   panel.append(row)
   return {
+    row,
     set(v: number, min = Number(range.min), max = Number(range.max)) {
       range.min = String(min)
       range.max = String(max)
@@ -39,11 +40,15 @@ export function choices(panel: HTMLElement, options: { id: string; label: string
     button.setAttribute('aria-pressed', String(o.id === value))
     button.addEventListener('click', () => {
       for (const b of buttons) b.setAttribute('aria-pressed', String(b === button))
+      button.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
       pick(o.id)
     })
     row.append(button)
     return button
   })
   panel.append(row)
+  // the chosen one is in sight from the start
+  const chosen = buttons.find((b) => b.getAttribute('aria-pressed') === 'true')
+  if (chosen) row.scrollLeft = chosen.offsetLeft + chosen.offsetWidth / 2 - row.clientWidth / 2
   return row
 }
