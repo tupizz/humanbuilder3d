@@ -218,8 +218,8 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
     [0.1, true], [0.035, true], [0, true], ...lowT.map((v): [number, boolean] => [v, false]), [1, false], ...highT.map((v): [number, boolean] => [v, true]),
   ]
   const margin = along.map(([t, upper]): V3 => {
-    const arc = upper ? Math.pow(Math.sin(Math.PI * Math.pow(t, 0.84)), 0.92 - 0.14 * smoothstep(0.1, 0.5, t)) : -Math.pow(Math.sin(Math.PI * Math.pow(t, 1.2)), 0.88)
-    const y = lerp(en[1], ex[1], t) + arc * shape.eyeHeight * (upper ? 0.5 : 0.37)
+    const arc = upper ? Math.pow(Math.sin(Math.PI * Math.pow(t, 0.84)), 0.92 - 0.14 * smoothstep(0.1, 0.5, t)) : -Math.pow(Math.sin(Math.PI * Math.pow(t, 1.12)), 0.78)
+    const y = lerp(en[1], ex[1], t) + arc * shape.eyeHeight * (upper ? 0.5 : 0.41)
     return [lerp(en[0], ex[0], t), y, lerp(en[2], ex[2], t)]
   })
   const corner = along.map(([t]) => t === 0 || t === 1)

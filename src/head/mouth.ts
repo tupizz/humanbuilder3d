@@ -23,7 +23,7 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
   // The seam follows the arch of the teeth; a small tubercle hangs in the middle of the upper lip.
   const wrap = (f: number) => -11 * Math.pow(f, 2)
   const seamY = (f: number) =>
-    s.cornerLift * f * f + (0.25 + 0.3 * s.seamWave) * (0.4 + 0.6 * thick) * Math.sin(Math.PI * smoothstep(0, 0.75, f)) - (0.3 + 0.25 * s.cupidBow + 0.25 * s.tubercle) * (0.4 + 0.6 * thick) * Math.exp(-((f / 0.14) ** 2))
+    s.cornerLift * f * f + (0.25 + 0.3 * s.seamWave) * (0.4 + 0.6 * thick) * Math.sin(Math.PI * smoothstep(0, 0.75, f)) - Math.max(0, 0.1 + 0.2 * s.cupidBow + 0.25 * s.tubercle) * (0.4 + 0.6 * thick) * Math.exp(-((f / 0.14) ** 2))
   // Height of the red over the seam as a share of its height in the middle.
   const redAbove = (f: number, k: number) => {
     const bow = 0.3 * s.cupidBow
@@ -44,7 +44,7 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
   // Across the lips: share of the way from border to seam, share of the full bulge of the upper and of the lower lip.
   // The lower lip is a roll, fullest well below the seam; the upper one is fullest near it.
   const across: Partial<Record<LipLoop, [number, number, number]>> = {
-    border: [0, 0, 0], upperThird: [0.3, 0.78, 1], crest: [0.6, 1, 1.12], wet: [0.88, 0.62, 0.78], seam: [1, 0, 0],
+    border: [0, 0, 0], upperThird: [0.3, 0.78, 0.8], crest: [0.6, 1, 1.12], wet: [0.88, 0.62, 0.78], seam: [1, 0, 0],
   }
 
   // A short upper lip has less room between the red and the nose.
@@ -53,9 +53,9 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
     const f = at[k], x = half * f
     if (k === CORNER) {
       const [out, deep] = pit[loop]
-      return [half + out, sto[1] + s.cornerLift + 0.1 * out, sto[2] + 3 + wrap(1 + out / half) + deep]
+      return [half + out, sto[1] + s.cornerLift + 0.7 + 0.1 * out, sto[2] + 3 + wrap(1 + out / half) + deep]
     }
-    const up = upper(k), near = taper(f)
+    const up = upper(k), near = up ? taper(f) : taper(f) * (1 - 0.35 * smoothstep(0.3, 0.9, f))
     // The lower lip runs up a little behind the upper one, so no gap opens along the seam.
     const tucked = !up && loop === 'seam'
     const seam: V3 = [x, sto[1] + seamY(f) + (tucked ? 1.2 * near : 0), sto[2] + wrap(f) - (tucked ? 0.5 * near : 0) - (up ? 0 : (1.3 + 1.8 * (1 - thick)) * near)]

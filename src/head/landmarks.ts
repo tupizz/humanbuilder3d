@@ -30,13 +30,14 @@ export function landmarks(s: Shape) {
   // The tip turns up or down on top of the published distances.
   prn[1] += Math.tan(((s.tipRotation - 2) * Math.PI) / 180) * s.noseProtrusion * 0.6
   // However the distances add up, no tip droops into a beak or looks at the sky.
-  const reach = Math.hypot(prn[1] - sn[1], prn[2] - sn[2]), rises = clamp(Math.atan2(prn[1] - sn[1], prn[2] - sn[2]), 0.42 - 0.14 * s.ageing, 0.78 - 0.1 * s.ageing)
+  const reach = Math.hypot(prn[1] - sn[1], prn[2] - sn[2]), rises = clamp(Math.atan2(prn[1] - sn[1], prn[2] - sn[2]), 0.36 - 0.14 * s.ageing, 0.62 - 0.1 * s.ageing)
   prn[1] = sn[1] + reach * Math.sin(rises)
-  prn[2] = sn[2] + reach * Math.cos(rises)
+  // Nor does the bridge stand off the face like a stick: it leaves it at up to 39 degrees.
+  prn[2] = Math.min(sn[2] + reach * Math.cos(rises), n[2] + (n[1] - prn[1]) * 0.8)
   // Profile of the bridge: its departure from the straight line between nasion and tip.
   const bridge = (t: number, offset: number): V3 => [0, lerp(n[1], prn[1], t), lerp(n[2], prn[2], t) + offset]
-  const upperBridge = bridge(0.34, Math.max(-3.6, -1 + s.bridgeHeight + s.noseHump * 0.5))
-  const lowerBridge = bridge(0.71, Math.max(-3, -1.8 + s.bridgeHeight * 0.6 + s.noseHump * 1.6))
+  const upperBridge = bridge(0.34, Math.max(-2, -0.4 + s.bridgeHeight + s.noseHump * 0.5))
+  const lowerBridge = bridge(0.71, Math.max(-0.8, -0.5 + s.bridgeHeight * 0.6 + s.noseHump * 1.6))
   const glabella: V3 = [0, yN + 14, n[2] + 2.5 + s.browRidge * 0.5 - s.foreheadSlope * 0.1]
   const t: V3 = [tx, 0, 0]
   const enY = yN - 12.2

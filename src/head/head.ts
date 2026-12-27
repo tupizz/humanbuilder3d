@@ -328,7 +328,7 @@ function neckForms(s: Shape, { go, gn }: ReturnType<typeof landmarks>, ring: V3[
     // Under the ear and along the jaw, seen from the side.
     const [d, along] = across(jaw, p[2], p[1])
     const side = smoothstep(26, 42, x) * smoothstep(0, 0.12, along) * smoothstep(1, 0.6, along)
-    push += crisp * side * (1.3 * hill(d - 6, 6) - 3 * hill(d + 6, 6))
+    push += crisp * side * (1.3 * hill(d - 6, 6) - 1.8 * hill(d + 7, 8))
     return push * free
   }
 }

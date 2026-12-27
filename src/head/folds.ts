@@ -46,7 +46,7 @@ export function foldsOf(s: Shape, { al, sn, sto, en, ex, gn }: ReturnType<typeof
   const folds: Fold[] = [
     // from the wing of the nose, outwards and down past the corner of the mouth
     { line: curve([[al[0] + 0.5, al[1] + 5], [al[0] + 5, sn[1] - 3], [corner + 6.5, sto[1] + 8], [corner + 9.5, sto[1] - 8], [corner + 8, sto[1] - 20]]),
-      width: 4.2, deep: s.nasolabial * 0.85, full: s.nasolabial * 0.7, reach: 8, ends: [0.2, 0.35] },
+      width: 4.2, deep: s.nasolabial * 0.75, full: s.nasolabial * 0.7, reach: 8, ends: [0.32, 0.35] },
     // from the corner of the mouth towards the jaw
     { line: curve([[corner + 3.5, sto[1] - 4], [corner + 5.5, sto[1] - 13], [corner + 6.5, sto[1] - 28]]),
       width: 4.2, deep: 2.2 * old, full: 1.8 * old, reach: 6, ends: [0.35, 0.5] },
