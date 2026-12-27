@@ -158,6 +158,9 @@ export function shapeOf(person: Person): Shape {
   const round = clamp(random.normal(), -2, 2)
   shape.headBreadth += 3.4 * round
   shape.headLength -= 4 * round
+  // The cheekbones follow the skull and stay inside it: bizygomatic is about 0.93 of head breadth.
+  const skull = lerp(table.headBreadth[0], table.headBreadth[2], male)
+  shape.faceBreadth = Math.min(shape.faceBreadth + 0.5 * (shape.headBreadth - skull), shape.headBreadth * 0.955)
   // Young adult -> 41-65, Brazilian women (Tab. in docs/SOURCES.md); applied to both sexes.
   shape.eyeHeight -= 1.3 * old
   shape.noseWidth += 1.8 * old

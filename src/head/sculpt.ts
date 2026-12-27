@@ -27,14 +27,15 @@ export const front: V3[][] = [
 
 // Per row: side height, side half width, back depth, back height.
 export const cranium: [number, number, number, number][] = [
-  [70, 67, -97, 72], [58, 72, -102, 56], [43, 74, -103, 40], [29, 75.5, -101, 24], [16, 75.5, -97, 12],
-  [2, 73, -91, 0], [-13, 69, -82, -14], [-26, 66, -74, -27], [-36, 63, -68, -39], [-46, 61, -64, -49],
+  // Widest on the parietal bones, well above the ears, and still wide where the vault starts to turn over.
+  [70, 75.5, -97, 72], [58, 76.5, -102, 56], [43, 75.5, -103, 40], [29, 72, -101, 24], [16, 68.5, -97, 12],
+  [2, 66, -91, 0], [-13, 64.5, -82, -14], [-26, 63.5, -74, -27], [-36, 63, -68, -39], [-46, 61, -64, -49],
   [-55, 60, -62, -58], [-64, 59, -61, -66], [-72, 57, -61, -75], [-78, 55, -61, -83], [-87, 53, -62, -91],
   [-96, 52, -64, -99], [-108, 53, -66, -108], [-124, 55, -69, -118],
 ]
 
 // Sagittal curve from the hairline over the crown to the back, same count as the side columns minus one.
-export const crown: V3[] = [[0, 118, 48], [0, 132.5, 12], [0, 130.5, -35], [0, 108, -82]]
+export const crown: V3[] = [[0, 114, 68], [0, 132.3, 28], [0, 131.2, -26], [0, 110, -80]]
 
 export const COLUMNS = 18
 export const SIDE = 5
@@ -50,7 +51,8 @@ export function sidePoint(row: number, k: number): V3 {
   const z = (1 - neck) * even[k] + neck * (face[2] + (-44 - face[2]) * t)
   // The vault is widest above and behind the ears and narrows towards the temples.
   const upper = Math.max(0, Math.min(1, (y + 5) / 35))
-  const bulge = [0, 0.975, 1, 1, 0.99, 0.955][k] * (1 - upper) + [0, 0.93, 0.975, 1, 1.025, 1.01][k] * upper
+  // Lower down the arch of the cheekbone stays inside the line of the cheekbone itself.
+  const bulge = [0, 0.93, 0.965, 0.99, 0.99, 0.955][k] * (1 - upper) + [0, 0.93, 0.975, 1, 1.025, 1.01][k] * upper
   const high = row >= 12 ? face[1] + (y - face[1]) * Math.min(1, t * 1.6) : face[1] + (y - face[1]) * Math.min(1, t * 2)
   return [width * bulge, high, z]
 }

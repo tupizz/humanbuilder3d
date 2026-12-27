@@ -37,6 +37,7 @@ export function insideEye(eye: Eye, p: V3, clearance: number): V3 {
 export type Cage = {
   points: V3[]
   region: number[]
+  plain: boolean[] // low on the vault, where the surface is nearly flat and can stay a level coarser
   jaw: number[] // share of the jaw bone, 0..1
   faces: number[][]
   named: Record<string, number>
@@ -49,14 +50,15 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const marks = landmarks(shape)
   const form = formOf(shape, marks)
 
-  const points: V3[] = [], region: number[] = [], jaw: number[] = [], faces: number[][] = []
+  const points: V3[] = [], region: number[] = [], jaw: number[] = [], faces: number[][] = [], plain: boolean[] = []
   // The jaw carries what is below the mouth line and in front of the hinge.
   const jawAt = (p: V3) => smoothstep(marks.sto[1] + 4, marks.sto[1] - 22, p[1]) * smoothstep(5, 55, p[2]) *
     smoothstep(marks.gn[1] - 22, marks.gn[1] - 2, p[1])
   const named: Record<string, number> = {}
-  const vertex = (p: V3, r: number = Region.skin) => {
+  const vertex = (p: V3, r: number = Region.skin, flat = false) => {
     points.push(p)
     region.push(r)
+    plain.push(flat)
     jaw.push(jawAt(p))
     return points.length - 1
   }
@@ -71,7 +73,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
     if (v === undefined) {
       const p = templateAt(u, j)
       const hair = j === 0 || (u > FRONT + 1 && j <= 2) || (u >= FRONT + SIDE - 1 && j <= 11)
-      v = vertex(onMidline(form(p)), hair ? Region.scalp : Region.skin)
+      v = vertex(onMidline(form(p)), hair ? Region.scalp : Region.skin, hair && p[1] < 82)
       grid.set(key, v)
     }
     return v
@@ -105,11 +107,11 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
         const high = mid(b)
         const angle = (s * Math.PI) / 2
         p = a === 0 ? high : [
-          side[0] * Math.sin(angle) ** 0.85,
-          side[1] + (high[1] - side[1]) * Math.cos(angle) ** 0.9,
+          side[0] * Math.sin(angle) ** 0.86,
+          side[1] + (high[1] - side[1]) * Math.cos(angle) ** 0.92,
           lerp(high[2], side[2], s * s),
         ]
-        cap[a][b] = vertex(onMidline(form(p)), Region.scalp)
+        cap[a][b] = vertex(onMidline(form(p)), Region.scalp, p[1] < 82)
       }
     }
   }
@@ -388,8 +390,8 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const targets: Record<string, V3> = {
     n: marks.n, g: marks.g, prn: marks.prn, sn: marks.sn, pg: marks.pg, gn: marks.gn,
     zy: marks.zy, go: marks.go, ft: marks.ft, al: marks.al, op: marks.op, eu: [shape.headBreadth / 2, points[at(9, 2)][1], points[at(9, 2)][2]],
-    tr: points[at(0, 0)], sl: marks.sl, v: [0, shape.headHeight, points[cap[0][2]][2]],
+    tr: points[at(0, 0)], sl: marks.sl, v: [0, shape.headHeight - 1.3, points[cap[0][2]][2]], // the vault peaks a little behind this point
     en, ex, ch: contact(4), sto, stoLow: sto, ls: border(8), li: border(0), cph: border(7), t: marks.t,
   }
-  return { points, region, jaw, faces, named, targets, eye, lashes }
+  return { points, region, plain, jaw, faces, named, targets, eye, lashes }
 }

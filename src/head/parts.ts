@@ -44,7 +44,7 @@ export const IRIS_RADIUS = 5.5
 export function eyeballs(head: Head) {
   const sclera = builder(), iris = builder(), pupil = builder(), cornea = builder()
   for (const centre of head.eyes) {
-    turned(sclera, centre, arc(12, 180, 29.2, 14))
+    turned(sclera, centre, arc(12, 180, 29.2, 12), 24)
     // The opening is longer than the globe is wide: a wall behind it closes the corners.
     const middle = sclera.vertex(add(centre, [0, 0, 0.002]))
     const wall = Array.from({ length: 16 }, (_, i) => {
@@ -54,7 +54,7 @@ export function eyeballs(head: Head) {
     wall.forEach((v, i) => sclera.triangle(middle, v, wall[(i + 1) % 16]))
     turned(iris, centre, [[IRIS_RADIUS, 10.47], [4.4, 10.15], [3, 10.05], [1.9, 10.05]])
     turned(pupil, centre, [[1.9, 10.05], [1, 10.02], [0.01, 10]])
-    turned(cornea, centre, arc(7.8, 49.5, 0.1, 8, 5.3))
+    turned(cornea, centre, arc(7.8, 49.5, 0.1, 7, 5.3), 24)
   }
   return { sclera: sclera.done(), iris: iris.done(), pupil: pupil.done(), cornea: cornea.done() }
 }
@@ -110,8 +110,8 @@ export function mouthParts(head: Head) {
         const thick = i < 2 ? 1.6 : i < 3 ? 2.6 : 3.8
         const y = lowerJaw ? -tall - 0.4 : tall - 1.6
         const centre = add(sto, scale([p[0] * side, y, p[2]], mm))
-        blob(b, centre, [scale(tangent, w * mm), [0, tall * mm, 0], scale(out, thick * mm)], 0.55, 5)
-        blob(gums, add(centre, [0, (lowerJaw ? -tall : tall) * mm, -0.6 * mm]), [scale(tangent, (w + 0.7) * mm), [0, 2.8 * mm, 0], scale(out, (thick + 0.9) * mm)], 0.8, 4)
+        blob(b, centre, [scale(tangent, w * mm), [0, tall * mm, 0], scale(out, thick * mm)], 0.55, 4)
+        blob(gums, add(centre, [0, (lowerJaw ? -tall : tall) * mm, -0.6 * mm]), [scale(tangent, (w + 0.7) * mm), [0, 2.8 * mm, 0], scale(out, (thick + 0.9) * mm)], 0.8, 3)
       }
     }
   }
@@ -242,7 +242,7 @@ export function wetEye(head: Head) {
     const inner = line[0], next = line[1]
     const towards = normalize(sub(next, inner))
     const at = add(add(inner, scale(towards, 1.6 * mm)), scale(normalize(sub(centre, inner)), 2.1 * mm))
-    blob(caruncle, at, [scale(towards, 1.3 * mm), [0, 0.6 * mm, 0], [0, 0, 0.35 * mm]], 1, 8)
+    blob(caruncle, at, [scale(towards, 1.3 * mm), [0, 0.6 * mm, 0], [0, 0, 0.35 * mm]], 1, 4)
   })
   return { tear: tear.done(), caruncle: caruncle.done() }
 }

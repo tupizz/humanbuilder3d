@@ -43,7 +43,9 @@ function buildTopology(cage: Cage): Topology {
   // Vertices keep their index through a subdivision, so coarse edges join vertices of the fine mesh.
   if (coarse.faces === faces) coarse = mesh
   const flow = new Uint32Array(coarse.faces.flatMap((f) => f.flatMap((v, i) => [v, f[(i + 1) % f.length]])))
-  const { triangles, used } = thin(coarse, mesh)
+  const flat = new Array<boolean>(full)
+  cage.plain.forEach((v, i) => (flat[i] = flat[mirror[i]] = v))
+  const { triangles, used } = thin(coarse, mesh, flat)
   const index = new Map(used.map((v, i) => [v, i]))
   return {
     mirror, halfCount,
@@ -55,10 +57,11 @@ function buildTopology(cage: Cage): Topology {
   }
 }
 
-// The vault carries no features and hair will cover it: keep it one subdivision level lower.
+// The low vault is nearly flat and hair covers it: keep it one subdivision level coarser.
 // Face k of the coarse mesh became faces 4k..4k+3 of the fine one, one at each of its corners.
-function thin(coarse: Subdivision, fine: Subdivision) {
-  const plain = coarse.faces.map((f) => f.every((v) => coarse.region[v] === Region.scalp))
+function thin(coarse: Subdivision, fine: Subdivision, flat: boolean[]) {
+  const share = (v: number) => [...coarse.stencil[v]].reduce((sum, [i, w]) => sum + (flat[i] ? w : 0), 0)
+  const plain = coarse.faces.map((f) => f.every((v) => share(v) > 0.5))
   const owner = new Map<string, number[]>()
   const key = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`)
   coarse.faces.forEach((f, k) => f.forEach((a, i) => {
@@ -345,7 +348,7 @@ function settle(positions: Float32Array, neck: NeckRing, ring: V3[], count: numb
     const k = (goal + (radius - goal) * share) / (radius || 1)
     // Heights are squeezed into the room above the edge, keeping their order, so no two rows pile up.
     const h = y - point[1]
-    positions.set([centre[0] + (x - centre[0]) * k, point[1] + 0.009 + Math.max(0, h) * 0.625, centre[2] + (z - centre[2]) * k], v * 3)
+    positions.set([centre[0] + (x - centre[0]) * k, point[1] + 0.009 + (h > 0 ? h * 0.625 : h * 0.12), centre[2] + (z - centre[2]) * k], v * 3)
   }
   for (const v of edge) {
     const { point, up } = ringAt(angleOf(positions[v * 3], positions[v * 3 + 2]))
