@@ -37,9 +37,9 @@ export const HOIST = {
   // [begins, lasts]: the box goes up, to the side, turns, goes back over the shoulder, comes down; the right hand slides to its lower corner, the left one leaves
   dip: 0.4, up: [0.33, 0.66], across: [0.67, 0.63], turn: [0.83, 0.67], back: [0.89, 0.69], land: [1.14, 0.37], lower: [0.37, 0.56], near: [0.65, 0.28], leave: [1.12, 0.53],
   // metres: the right palm over the lower edge, the skin over the shoulder joint, where a box beside the head begins, how far over its place it passes, how much further ahead of chest and face
-  low: 0.03, shoulder: 0.055, beside: 0.091, over: 0.08, ahead: 0.049,
-  // degrees: the head makes room, the trunk turns with the arm that holds on; the fingers' slope at the end, right and left; how far the right palm turns round the outer edge of the front
-  roll: 14, twist: 14, slope: 90, left: 90, grab: 35,
+  low: 0.03, shoulder: 0.055, beside: 0.091, over: 0.08, ahead: 0.08,
+  // degrees: the head makes room, the chest leans back, the trunk turns with the arm that holds on; the fingers' slope at the end, right and left; how far the right palm turns round the outer edge of the front
+  roll: 14, lean: 6, twist: 14, slope: 90, left: 90, grab: 35,
   // how much of the length of the arm the right palm may be away
   reach: 0.843,
   // the right elbow, out, down and back: while the box passes over the arm, and at the end
@@ -380,6 +380,8 @@ export class Acting extends Playing {
     b['l.flex'] += 48 * deg * round
     b['l.elbow'] += 55 * deg * round
     b['r.shrug'] += 6 * deg * on
+    // chest and face go back while the box passes before them
+    b.flex -= HOIST.lean * deg * during(this.on, HOIST.up) * (1 - on)
     // the head makes room
     b.roll += HOIST.roll * deg * on
   }

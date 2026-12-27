@@ -94,6 +94,8 @@ export class People {
   private feet!: Record<Side, Held>
   private frame: Frame
   private before: Frame
+  /** which of the two ways to tell one direction of the upper arm is in use */
+  private readonly halfTurn: Record<Side, number> = { l: 0, r: 0 }
   private sag = 0
   private readonly clear: Clearance
   /** this person at ease, standing at the origin */
@@ -417,6 +419,7 @@ export class People {
       const hold = holds[side], L = LIMITS.arm
       if (!hold) continue
       if (hold.weight <= 0) {
+        this.halfTurn[side] = 0
         angles[side] = { ...solved.angles[side], arm: { ...solved.angles[side]!.arm!, fist: hold.fist } }
         continue
       }
@@ -439,7 +442,13 @@ export class People {
           const elbow = u.map((v, k) => v * along + (q[k] / n) * high) as Vec3, into = (v: Vec3) => rotate(inverse(chest), v.map((x) => x / Math.hypot(...v)) as Vec3)
           const a = into(elbow), f = into(u.map((v, k) => v * far - elbow[k]) as Vec3), flex = Math.atan2(a[2], -a[1]), abd = Math.asin(clamp(a[0], -1, 1))
           const w = rotate(mul(rz(-abd), rx(flex)), f), rot = -sign * Math.atan2(w[0], w[2]), bend = Math.acos(clamp(-w[1], -1, 1))
-          arm = { ...before, flex: within(flex, L.flex), abd: within(sign * abd, L.abd), rot: within(rot, L.rot), elbow: within(bend, L.elbow) }
+          // an elbow out to the side can be told in two ways, half a turn apart: the one that keeps to the joint
+          const told = [[flex, sign * abd, rot], [wrap(flex - Math.PI), Math.PI - sign * abd, wrap(rot - Math.PI)]].map(([x, y, z]) => ({ asked: [x, y, z], kept: [within(x, L.flex), within(y, L.abd), within(z, L.rot)] }))
+          const lost = told.map((v) => v.asked.reduce((sum, x, k) => sum + Math.abs(x - v.kept[k]), 0)), now = this.halfTurn[side]
+          // an arm that is still coming, or already leaving, is a mix of angles, and those must not change their name halfway; a few degrees lost at the end of a joint are not worth it either
+          if (hold.weight >= 1 && lost[1 - now] < lost[now] - 10 * deg) this.halfTurn[side] = 1 - now
+          const [x, y, z] = told[this.halfTurn[side]].kept
+          arm = { ...before, flex: x, abd: y, rot: z, elbow: within(bend, L.elbow) }
           angles[side] = { ...solved.angles[side], arm }
           world = forward(rig.rest, { rotations: localRotations(m, angles), translation })
           const miss = sub(aim, world.position[bone(`hand_${side}`)])
@@ -460,6 +469,15 @@ export class People {
     }
     const pose = { translation, rotations: localRotations(m, angles) }
     return { angles, pose, world: forward(rig.rest, pose) }
+  }
+
+  /** Where the eyes look, as far as neck and head turn: somebody bent double looked at the wall by arching the upper back too, which our trunk does not have. */
+  private sight(b: Body, pelvis: { tilt: number; list: number }, spine: { flex: number; side: number }) {
+    const bow = pelvis.tilt + spine.flex, level = pelvis.list - spine.side
+    const within = (v: number, from: number, to: number) => (Math.abs(v) < from ? v : Math.sign(v) * (from + (to - from) * Math.tanh((Math.abs(v) - from) / (to - from))))
+    const down = bow + within(b.look - bow, 35 * deg, 52 * deg)
+    // the neck takes half of a deep look down, on top of how far it is carried ahead
+    return { yaw: b.face, pitch: -down, tilt: within(level + b.roll, 24 * deg, 40 * deg) - level, forward: Math.min(this.gait.mover.traits.neck * deg, 27 * deg - Math.max(0, down) / 2) }
   }
 
   private pose(dt: number): Frame {
@@ -522,7 +540,7 @@ export class People {
     this.sag = Math.max(Math.min(drop, 0.12 * L), this.sag * Math.exp(-8 * dt))
     position[1] -= this.sag
     const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
-    const hands = { l: arm('l'), r: arm('r') }, gaze = { yaw: b.face, pitch: -b.look, tilt: b.roll, forward: this.gait.mover.traits.neck * deg }
+    const hands = { l: arm('l'), r: arm('r') }, gaze = this.sight(b, pelvis, spine)
     const arms = (s: Side): ArmGoal => this.clear.free(hands[s], s)
     if (look.load) {
       // whoever holds something heavy leans back until both weights together are where the own one was

@@ -52,6 +52,10 @@ export interface Curves {
 /** curves that do the same on the left and on the right step, and those that change sides */
 const EVEN = ['height', 'ahead', 'tilt', 'flex', 'look'], ODD = ['aside', 'list', 'turn', 'side', 'twist', 'roll', 'face']
 
+/** Share of the recorded unevenness that a stride gets. All of it, on top of what the planner adds, set one stride 40 mm and
+ *  7 degrees apart from the next; 1503 pairs of strides of 137 people differ by 29 mm and 3.9 degrees (raw.py). */
+const UNEVEN = 0.6
+
 /** One gait of one person: a row of numbers for any speed, and its curves. */
 export class Gait {
   private readonly c: Curves
@@ -92,7 +96,7 @@ export class Gait {
     const { changes, strides } = this.gait
     if (!changes || !strides) return
     const by = strides[this.stride++ % strides.length], to = this.next[side].fill(0)
-    changes.forEach((r, k) => r.forEach((v, i) => (to[i] += v * by[k])))
+    changes.forEach((r, k) => r.forEach((v, i) => (to[i] += v * by[k] * UNEVEN)))
   }
   settle(dt: number) {
     const k = 1 - Math.exp(-9 * dt)
@@ -408,7 +412,8 @@ export class Learned {
         goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, pitch)
       } else {
         const to = foot.next!
-        if (!st.takeoff) st.takeoff = { goal: st.goal, time: this.time - dt, from: this.fromHip(st.goal.ankle, hipOf(side), to.heading) }
+        // seen from where the hip was in that last tick on the floor, or the foot starts a step's worth of a tick too far back
+        if (!st.takeoff) st.takeoff = { goal: st.goal, time: this.time - dt, from: this.fromHip(st.goal.ankle, this.frame.world.position[bone(`thigh_${side}`)], to.heading) }
         const off = st.takeoff, u = clamp((this.time - off.time) / Math.max(0.08, to.strike - off.time), 0, 1)
         const landing = model.foot('stancePitch', 0, side) * smooth(to.gait * 1.1)
         const on = planted(this.shape, to.x, to.y, to.z, to.yaw, landing)
