@@ -28,17 +28,23 @@ describe('hair', () => {
     }
   })
 
-  it('every curl, both sexes and all the shades turn up, whatever the skin', () => {
+  it('every curl turns up whatever the skin; light hair is rare on dark skin, but never refused', () => {
     const curls = new Set<string>(), shades = new Set<string>()
-    for (let seed = 1; seed <= 600; seed++) {
+    const light = ['blond', 'red', 'lightbrown'], found = { dark: 0, pale: 0 }
+    for (let seed = 1; seed <= 1000; seed++) {
       const person = createPerson(seed)
-      const spec = hairSpec(person)
-      curls.add(spec.curl)
-      shades.add(spec.shade)
-      expect(hairSpec({ ...person, skin: { ...person.skin, melanin: 1 - person.skin.melanin } })).toEqual(spec)
+      const [dark, pale] = [0.85, 0.12].map((melanin) => hairSpec({ ...person, skin: { ...person.skin, melanin } }))
+      curls.add(dark.curl)
+      shades.add(pale.shade)
+      expect({ ...dark, shade: 0, color: 0 }).toEqual({ ...pale, shade: 0, color: 0 })
+      if (light.includes(dark.shade)) found.dark++
+      if (light.includes(pale.shade)) found.pale++
+      expect(hairSpec({ ...person, skin: { ...person.skin, melanin: 0.9 }, hair: { colour: 'blond' } }).shade).toBe('blond')
     }
     expect(curls.size).toBe(4)
     expect(shades.size).toBeGreaterThanOrEqual(6)
+    expect(found.dark).toBeLessThan(20)
+    expect(found.pale).toBeGreaterThan(120)
   })
 
   it('pattern loss and grey grow with age', () => {

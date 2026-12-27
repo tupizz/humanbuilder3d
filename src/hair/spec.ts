@@ -1,4 +1,4 @@
-// Person record -> what grows on this head. Every draw is from the seed; skin is never read.
+// Person record -> what grows on this head. Every draw is from the seed; the skin only says how likely a light colour is.
 import { createRng, type Rng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import { SHADES, pigmentColor, type Rgb, type Shade } from './color.ts'
@@ -93,7 +93,7 @@ export function hairSpec(person: Person): HairSpec {
   const lossDraw = random.next()
   const depthDraw = random.next()
   const chance = male ? clamp01((age - 14) * 0.0165) : 0
-  const loss = male && lossDraw < chance ? clamp01(0.15 + depthDraw * 0.6 + Math.max(0, age - 40) * 0.008) : 0
+  const loss = male && lossDraw < chance ? clamp01(0.15 + depthDraw * 0.6 * clamp01((age - 14) / 30) + Math.max(0, age - 40) * 0.008) : 0
   const thinning = !male && age >= 18 && random.next() < clamp01(0.12 + (age - 25) * 0.0085) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
 
   const older = clamp01((age - 30) / 40)
@@ -111,7 +111,9 @@ export function hairSpec(person: Person): HairSpec {
   const style = bare ? null : pick(wanted.style, STYLE_NAMES, drawn)
   const cut: Cut = style ? STYLES[style].cut : 'bald'
 
-  const shadeDraw = weighted<Shade>(random, { black: 0.42, darkbrown: 0.3, brown: 0.15, lightbrown: 0.07, blond: 0.04, red: 0.02, grey: 0 })
+  // Blond, red and light brown on dark skin come out of a bottle: rare unless they are asked for.
+  const fair = clamp01((0.7 - person.skin.melanin) / 0.45), light = 0.05 + 1.8 * fair ** 1.5
+  const shadeDraw = weighted<Shade>(random, { black: 0.42, darkbrown: 0.3, brown: 0.05 + 0.13 * fair, lightbrown: 0.07 * light, blond: 0.04 * light, red: 0.02 * light, grey: 0 })
   const shade = pick(wanted.colour, SHADE_NAMES, shadeDraw)
   // Greying (Panhard et al. 2012): more people and more of each head with the years, men a little earlier.
   const greyHas = random.next() < clamp01((age - 25 + (male ? 3 : 0)) / 45)
