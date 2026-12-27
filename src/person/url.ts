@@ -1,4 +1,4 @@
-import { createPerson, PROPORTION_KEYS, SKIN_KEYS, type Person, type PersonPatch } from './person.ts'
+import { createPerson, ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, type Person, type PersonPatch } from './person.ts'
 
 /** Short query form: the seed plus only what differs from what the seed would give. */
 const NUMBERS = [['sex', 'sx'], ['age', 'a'], ['height', 'h'], ['fat', 'f'], ['muscle', 'm'], ['fatPattern', 'fp']] as const
@@ -14,9 +14,12 @@ export function toQuery(person: Person): string {
       held[key] = person[key]
     }
   }
-  const base = createPerson(person.seed, held)
+  // The skin follows the origins, so they are held as well.
+  const own = createPerson(person.seed, held)
+  const base = createPerson(person.seed, { ...held, origins: person.origins })
   for (const key of PROPORTION_KEYS) if (person.proportions[key] !== base.proportions[key]) query.set(`p.${key}`, String(person.proportions[key]))
   for (const key of SKIN_KEYS) if (person.skin[key] !== base.skin[key]) query.set(`k.${key}`, String(person.skin[key]))
+  if (ORIGIN_KEYS.some((key) => person.origins[key] !== own.origins[key])) query.set('o', ORIGIN_KEYS.map((key) => person.origins[key]).join('_'))
   for (const [group, prefix] of GROUPS) {
     for (const key of Object.keys(person[group]).sort()) query.set(prefix + key, String(person[group][key]))
   }
@@ -43,6 +46,8 @@ export function fromQuery(text: string, fallbackSeed = 1): Person {
     const value = number(`k.${key}`)
     if (value !== undefined) patch.skin![key] = value
   }
+  const origins = query.get('o')?.split('_').map(Number)
+  if (origins?.length === ORIGIN_KEYS.length && origins.every((v) => v >= 0)) patch.origins = Object.fromEntries(ORIGIN_KEYS.map((key, i) => [key, origins[i]]))
   for (const [name, raw] of query) {
     if (name.startsWith('fc.') && Number.isFinite(Number(raw))) patch.face![name.slice(3)] = Number(raw)
     if (name.startsWith('hr.')) patch.hair![name.slice(3)] = raw
