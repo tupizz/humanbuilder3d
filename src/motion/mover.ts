@@ -498,7 +498,7 @@ export class Mover {
     const support = this.feet[other(lead)].current
     this.feet[lead].current.lift = this.time + 0.32
     // the standing foot is treated as the step before the first one
-    Object.assign(support, { strike: this.time - 0.25, time: 0.32 + 0.45 / this.traits.agility - 0.25, speed: 0, gait: 0, cx: (this.feet.l.current.x + this.feet.r.current.x) / 2, cz: (this.feet.l.current.z + this.feet.r.current.z) / 2 })
+    Object.assign(support, { kind: 'walk', closing: false, riser: 0, strike: this.time - 0.25, time: 0.32 + 0.45 / this.traits.agility - 0.25, speed: 0, gait: 0, cx: (this.feet.l.current.x + this.feet.r.current.x) / 2, cz: (this.feet.l.current.z + this.feet.r.current.z) / 2 })
     this.last = support
   }
 
