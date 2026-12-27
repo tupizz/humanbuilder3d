@@ -925,10 +925,10 @@ export class Mover {
     let need = 0
     for (const p of [points.heel, points.ball, points.toe]) {
       let floor = ground(this.flights, p[0], p[2])
-      // look a few centimetres ahead and behind for an edge
+      // look a few centimetres ahead and behind for an edge; one beside a foot just leaving counts little yet
       for (const d of [0.02, 0.05]) {
         const near = Math.max(ground(this.flights, p[0] + forwardX * d, p[2] + forwardZ * d), ground(this.flights, p[0] - forwardX * d, p[2] - forwardZ * d))
-        floor = Math.max(floor, near - d * 1.6 - (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5)
+        floor = Math.max(floor, near - d * 1.6 - (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5 - (1 - smooth(u * 3)) * 0.25)
       }
       need = Math.max(need, floor + clear - p[1])
     }
@@ -1035,7 +1035,8 @@ export class Mover {
     const position: Vec3 = [this.com[0] + this.offset[0], this.pelvisY, this.com[1] + this.offset[1]]
     const run = () => solve(this.rig, { pelvis: { position: [...position] as Vec3, ...this.pelvisNow }, spine, feet: goals, hands: arms, gaze, balance }, this.angles)
     // what a stretched leg took off the pelvis comes back gently, never in one frame
-    this.sag *= Math.exp(-7 * dt)
+    // a body held up by its folded legs stays up, so the next frame starts from the answer
+    this.sag *= Math.exp(-(this.sag < 0 && this.crouch.x > 0.3 ? 0.7 : 7) * dt)
     position[1] -= this.sag
     let solved = run()
     // what the plan could not know: a leg that cannot reach its planted foot lowers the pelvis
@@ -1131,7 +1132,7 @@ export class Mover {
         const ahead = (this.last.speed * this.contactTime(this.last)) / 2 - 0.03
         let level = contactStep.y + this.foot.ankle + Math.sqrt(Math.max(d * d - ahead * ahead, 0.3 * d * d)) + (this.rig.rest[bone('pelvis')][1] - this.rig.measures.joints.hip[1]) + SHAPE.runLevel
         // the flight ends at this height: no higher than the leg that lands can reach from there
-        if (next) level = Math.min(level, this.reachAt(next, 0.35))
+        if (next) level = Math.min(level, this.reachAt(next, 0.35) + (next.kind === 'run' ? 0.04 : 0))
         const t0 = Math.max(contactStep.strike, this.time - dt)
         this.arc = { step: contactStep, t0, t1: Math.max(contactStep.lift, t0 + 0.08), y0: this.pelvisY + this.pelvisVy * (t0 - this.time), v0: this.pelvisVy, a0: this.flight ? -G : this.pelvisAy, y1: level, v1: (G * flight) / 2, a1: -G }
         this.flight = undefined
@@ -1263,18 +1264,20 @@ export class Mover {
     const out = {} as { l: ArmGoal; r: ArmGoal }
     for (const side of ['l', 'r'] as const) {
       // each arm swings with the leg of the other side
-      const drive = clamp((thigh(other(side)) - thigh(side)) / (running ? 70 * deg : 42 * deg), -1, 1)
-      const amplitude = (mix(t.armSwing * clamp(0.3 + 0.55 * speed, 0.3, 1.3), 68 * t.agility, runness) / 2) * deg
-      const flex = this.smoothed(`sh_${side}`, (mix(-3, -6, runness) * deg + drive * amplitude) * walkness, 17, dt)
+      const climbing = this.last.kind === 'up' || this.last.kind === 'down' ? 1 : 0
+      const drive = clamp((thigh(other(side)) - thigh(side)) / (running ? 48 * deg : 42 * deg), -1, 1)
+      const amplitude = (mix(t.armSwing * clamp(0.3 + 0.55 * speed, 0.3, 1.3), 84 * t.agility, runness) / 2) * deg
+      const flex = this.smoothed(`sh_${side}`, (mix(-3, 6, runness) * deg + drive * amplitude) * Math.max(walkness, 0.7 * climbing * (this.standing ? 0 : 1)), mix(17, 32, runness), dt)
       const swingSpeed = this.springs.get(`sh_${side}`)!.v
       // the elbow is loose: it bends more as the arm comes forward, and late
-      const elbowTarget = mix(13 + 5 * walkness, 86, runness) * deg + Math.max(0, flex) * mix(0.9, 0.5, runness) + swingSpeed * 0.035
+      // running, the elbow closes as the hand comes up in front and opens as it goes back
+      const elbowTarget = mix(13 + 5 * walkness, 82, runness) * deg + mix(Math.max(0, flex) * 0.9, flex * 0.6, runness) + swingSpeed * 0.035
       const elbow = this.smoothed(`el_${side}`, elbowTarget, 13, dt)
       const wrist = this.smoothed(`wr_${side}`, -swingSpeed * 0.09 + 3 * deg, 10, dt)
       const reaching = crouch * (1 - smooth((crouch - 0.75) / 0.2))
       out[side] = {
         flex: mix(flex, 55 * deg, reaching) - this.lean.x * 0.55 * runness + crouch * smooth((crouch - 0.75) / 0.2) * 55 * deg,
-        abd: clear + runness * 4 * deg + crouch * 8 * deg,
+        abd: clear + runness * 10 * deg + crouch * 8 * deg,
         rot: mix(4, 14, runness) * deg,
         elbow: clamp(mix(elbow, 25 * deg, crouch), 0, 2.4),
         wrist,
