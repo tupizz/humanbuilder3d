@@ -123,6 +123,8 @@ export interface RibbonOptions {
   close?: number
   /** single hairs count as much as locks from afar */
   mixed?: boolean
+  /** neighbours lie side by side and shine as one */
+  sleek?: boolean
 }
 
 /** The points of a strand that its shape needs: leaving out the others moves it by less than `close`. */
@@ -170,6 +172,8 @@ function parted(s: Strand): number {
 const LIES = 0.85
 /** metres to either side over which the direction of a lock is taken */
 const SOFT = 0.022
+/** metres over which neighbouring locks shine as one, and how much of the direction they share */
+const AROUND = 0.012, TOGETHER = 0.7
 
 /** Every part of the list holds a fair share of the locks, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
 function fair(strands: Strand[], mixed: boolean): Strand[] {
@@ -177,7 +181,7 @@ function fair(strands: Strand[], mixed: boolean): Strand[] {
   return strands.map((s, i) => ({ s, at: turn(i) + (s.edge ? s.edge[0] % 2 : s.column === Column.hair && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false }: RibbonOptions): Ribbons {
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false }: RibbonOptions): Ribbons {
   const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, close, turns[i]))
   let points = 0
   for (const k of kept) points += k.length
@@ -245,5 +249,39 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     if (isRope(s.column)) out.ropes = t
     if (isRope(s.column) || isFlat(s.column)) out.stubble = t
   }
+  if (sleek) align(out)
   return out
+}
+
+/** Turns the direction each lock shines in towards that of the hair around it, so that none lights up by itself. */
+function align({ positions, tangents, hair }: Ribbons) {
+  const around = new Map<number, [number, number, number]>(), corners: [number, number][] = []
+  /** the eight cells round a point, each with its share of it */
+  const near = (v: number) => {
+    const at = [0, 1, 2].map((k) => positions[v * 3 + k] / AROUND + 512), low = at.map(Math.floor)
+    for (let c = 0; c < 8; c++) {
+      let cell = 0, share = 1
+      for (let k = 0; k < 3; k++) {
+        const up = (c >> k) & 1, f = at[k] - low[k]
+        cell = cell * 1024 + low[k] + up
+        share *= up ? f : 1 - f
+      }
+      corners[c] = [cell, share]
+    }
+    return corners
+  }
+  const lies = (v: number) => hair[v * 4 + 1] <= Column.wisp
+  // Both edges of a ribbon are the same point.
+  for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) for (const [cell, share] of near(v)) {
+    const sum = around.get(cell) ?? [0, 0, 0], w = share * Math.abs(hair[v * 4])
+    for (let k = 0; k < 3; k++) sum[k] += w * tangents[v * 3 + k]
+    around.set(cell, sum)
+  }
+  for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) {
+    const sum = [0, 0, 0]
+    for (const [cell, share] of near(v)) for (let k = 0; k < 3; k++) sum[k] += share * around.get(cell)![k]
+    const l = Math.hypot(...sum) || 1
+    const d = sum.map((x, k) => (x / l) * TOGETHER + tangents[v * 3 + k] * (1 - TOGETHER)), m = Math.hypot(...d) || 1
+    for (let k = 0; k < 3; k++) tangents[v * 3 + k] = tangents[v * 3 + 3 + k] = d[k] / m
+  }
 }
