@@ -4,9 +4,10 @@ import './style.css'
 import { createStore } from './store.ts'
 import type { View } from './view.ts'
 
-const modules = import.meta.glob<{ view: View }>('../*/view.ts', { eager: true })
-// the shell's own view.ts only declares the type
-const views = Object.values(modules).flatMap((m) => (m.view ? [m.view] : [])).sort((a, b) => a.order - b.order)
+// The page shows the tabs where people are complete. An address with ?view= shows the others beside them.
+const complete = import.meta.glob<{ view: View }>('../person/view.ts', { eager: true }), rest = import.meta.glob<{ view: View }>(['../*/view.ts', '!../person/view.ts', '!./view.ts'])
+const wanted = new URLSearchParams(location.search).get('view'), others = wanted ? await Promise.all(Object.values(rest).map((load) => load())) : []
+const views = [...Object.values(complete), ...others].map((m) => m.view).sort((a, b) => a.order - b.order)
 
 const canvas = document.querySelector('canvas')!
 const panel = document.querySelector<HTMLElement>('#panel')!
@@ -33,7 +34,6 @@ const show = (id: string) => {
   unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel })
   cover()
 }
-const wanted = new URLSearchParams(location.search).get('view')
 const first = views.find((v) => v.id === wanted) ?? views[0]
 if (views.length > 1) choices(tabs, views, first.id, show)
 if (first) show(first.id)

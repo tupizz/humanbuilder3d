@@ -4,8 +4,10 @@ import { skin, skinMatrices } from '../../src/body/pose.ts'
 import type { Angles } from '../../src/body/joints.ts'
 import { grounded, POSES } from '../../src/body/poses.ts'
 import { record } from '../../src/motion/analyse.ts'
+import { usual } from '../../src/clothes/usual.ts'
 import { createRig } from '../../src/motion/solver.ts'
-import { cutOut, MIDDLE, outfit, wearing } from '../../src/clothes/outfit.ts'
+import { learning, moving } from '../../src/clothes/moves.ts'
+import { creased, cutOut, MIDDLE, outfit, wearing } from '../../src/clothes/outfit.ts'
 import { smooth, type Garment } from '../../src/clothes/drape.ts'
 import { breakAt, foldAt, seamAt, shareAt, type Folds, type Live } from '../../src/clothes/relief.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
@@ -25,7 +27,7 @@ const r = Math.PI / 180
 /** the longest moment of a walking step */
 const step: Angles = { l: { leg: { flex: 27 * r, knee: 6 * r }, arm: { flex: -20 * r, abd: 8 * r, elbow: 12 * r } }, r: { leg: { flex: -16 * r, knee: 18 * r, dorsi: 6 * r }, arm: { flex: 18 * r, abd: 8 * r, elbow: 22 * r } } }
 /** five moments of one walking stride, of a run, and a stair up and down, from the engine itself */
-function moving(f: ReturnType<typeof figure>, name: string) {
+function filmed(f: ReturnType<typeof figure>, name: string) {
   const [, kind, at] = /^(walk|run|up|down)(\d)$/.exec(name)!, command = kind === 'walk' || kind === 'run' ? { action: kind } as const : { action: 'stairs', direction: kind as 'up' | 'down' } as const
   const film = record(createRig(f.measures), f.person, [{ at: 0, command }], 4, 30), from = film.findIndex((m, i) => i > 60 && m.frame.phase.l < film[i - 1].frame.phase.l), next = film.findIndex((m, i) => i > from && m.frame.phase.l < film[i - 1].frame.phase.l)
   const { pose } = film[Math.round(from + ((next < 0 ? film.length - 1 : next) - from) * Number(at) / 5)].frame
@@ -52,12 +54,20 @@ const middle = figure(createPerson(1, MIDDLE))
 const cut = cutOut(middle.joined, middle.measures, !!process.env.SPORT)
 export function dress(query: string) {
   const f = figure(fromQuery(query)), started = performance.now(), worn = outfit(cut, f.joined, f.measures), ms = performance.now() - started, live = new Float32Array(f.joined.positions.length), area = relaxed(f.joined.positions, f.joined.indices, f.rest, f.body.scale), fit = wearing(worn, f.joined)
-  return { ...worn, f, ms, pose(name: string) {
-    const held = { ...POSES, step }[name], at = held ? grounded(f.measures, held) : moving(f, name), world = forward(f.rest, at), m = skinMatrices(f.rest, world)
+  let known: ReturnType<typeof learn> | undefined
+  /** what the page lets the clothes learn */
+  const learn = () => { const steps = learning(worn, f.joined, f.measures, FOLDS, f.body.scale, usual(f.measures, f.person)); for (;;) { const { done, value } = steps.next(); if (done) return value } }, learnt = () => (known ??= learn())
+  return { ...worn, f, ms, learnt, pose(name: string) {
+    const held = { ...POSES, step }[name], at = held ? grounded(f.measures, held) : filmed(f, name), world = forward(f.rest, at), m = skinMatrices(f.rest, world)
     fold(FOLDS, world, f.body.scale, live)
     relax(area, f.joined.positions, f.joined.skinIndex, f.joined.skinWeight, m, live)
     const bare = skin(f.joined.positions.map((v, i) => v + live[i]), f.joined.skinIndex, f.joined.skinWeight, m)
-    return { bare, ...fit(bare, vertexNormals(bare, DATA.worn.indices), live, m, world), world }
+    if (process.env.LEARNT) {
+      const u = new Float32Array(learnt().mean.length), first = worn.shirt.positions.length
+      moving(learnt())(at, u)
+      return { bare, shirt: skin(u.subarray(0, first), worn.shirt.skinIndex, worn.shirt.skinWeight, m), trousers: skin(u.subarray(first), worn.trousers.skinIndex, worn.trousers.skinWeight, m), folds: creased(world.position as Vec3[]), world }
+    }
+    return { bare, folds: creased(world.position as Vec3[]), ...fit(bare, vertexNormals(bare, DATA.worn.indices), live, m, world), world }
   } }
 }
 if (process.argv[1].endsWith('clay.ts')) {

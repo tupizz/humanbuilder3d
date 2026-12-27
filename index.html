@@ -10,6 +10,11 @@
   <body>
     <div id="stage">
       <canvas></canvas>
+      <img id="poster" src="/src/viewer/shell/first.webp" alt="" fetchpriority="high" />
+      <script>
+        // another person, another tab or a still moment has no picture
+        if (location.search.replace(/^\?(gl=1)?$/, '')) document.querySelector('#poster').remove()
+      </script>
       <div id="tabs"></div>
     </div>
     <div id="sheet"><div id="panel"></div></div>

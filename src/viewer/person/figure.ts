@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import type { Pose } from '../../body/pose.ts'
 import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
+import type { Moves } from '../../clothes/moves.ts'
 import type { Look } from '../../head/gaze.ts'
 import type { LidMoves } from '../../person/whole.ts'
 import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
@@ -30,6 +31,8 @@ export interface Figure {
   look(look: Look): void
   /** from here on the lids move with the eyes and blink */
   learn(lids: Lids): void
+  /** from here on the clothes go with the pose at next to no cost */
+  wear(moves: Moves): void
   dispose(): void
 }
 
@@ -40,7 +43,7 @@ const onStage = ((globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE ??= {})
 export function figure(built: Built): Figure {
   const { whole, person, breaths, plan, mark, folds, hair, atlas, outfit } = built, look = createLook(), skin = folding(look.skin.material), bare = skinMesh(whole.body, mark, whole.measures, folds, whole.scale, { ...breaths })
   bare.hide(plan.hidden)
-  const body = outfit ? clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, whole.measures, coloursOf(person.seed)) : bare
+  const dressed = outfit && clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, whole.measures, coloursOf(person.seed)), body = dressed ?? bare
   const materials = body.mesh.material as THREE.Material[]
   materials[0].dispose()
   materials[0] = skin
@@ -100,6 +103,7 @@ export function figure(built: Built): Figure {
       const lashes = grown.blink(lids.lashes)
       if (lashes) moving.push(lashes)
     },
+    wear: (moves) => dressed?.learn(moves),
     dispose() {
       if (onStage[person.seed]?.body === body) delete onStage[person.seed]
       for (const part of skull.children as THREE.Mesh[]) part.geometry.dispose()

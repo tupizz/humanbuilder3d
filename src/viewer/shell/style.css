@@ -3,15 +3,18 @@
   --ink: #1d1c1a;
   --paper: #f7f6f3;
   --line: #dedbd5;
-  --sheet: min(324px + max(12px, env(safe-area-inset-bottom)), 42dvh);
+  --sheet: min(278px + max(12px, env(safe-area-inset-bottom)), 42dvh);
   font: 15px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   color: var(--ink);
 }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2826; }
 body { position: relative; height: 100dvh; }
 /* the backdrop of src/render/light.ts, there before the first frame */
-#stage { position: absolute; inset: 0; background: radial-gradient(85% calc(100% - var(--sheet)) at 50% calc((100% - var(--sheet)) * 0.36), #46423e, #2b2826); }
+#stage { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(85% calc(100% - var(--sheet)) at 50% calc((100% - var(--sheet)) * 0.36), #46423e, #2b2826); }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+/* the first person as this page draws them, there before the page can; it stands exactly where they will */
+#poster { position: absolute; top: 0; left: 50%; height: calc(100% - var(--sheet)); aspect-ratio: 0.9; transform: translateX(-50%); pointer-events: none; transition: opacity 0.35s; }
+#poster.gone { opacity: 0; }
 #tabs { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; padding: 0 8px; pointer-events: none; }
 #tabs .choices { margin: 0; gap: 2px; pointer-events: auto; background: rgb(247 246 243 / 0.85); border-radius: 999px; padding: 3px; }
 #tabs button { border-color: transparent; padding: 0 clamp(7px, 2.6vw, 14px); }
@@ -27,6 +30,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .choices::-webkit-scrollbar { display: none; }
 button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 999px; min-height: 44px; padding: 0 14px; flex: none; white-space: nowrap; }
 .choices button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.choices > :not([aria-pressed]):last-child { margin-left: auto; }
 .another { justify-content: center; margin-bottom: 0; }
 .meter { position: absolute; left: 12px; top: 68px; padding: 8px 10px; background: rgb(247 246 243 / 0.85); border-radius: 12px; }
 .meter pre { margin: 0 0 6px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }

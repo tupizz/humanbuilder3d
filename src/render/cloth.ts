@@ -1,10 +1,10 @@
-/** Shirt and trousers on a person: fitted on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
+/** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
-import { forward, skin, skinMatrices, type Pose } from '../body/pose.ts'
-import { BONES } from '../body/skeleton.ts'
+import { forward, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
-import { wearing, type Outfit } from '../clothes/outfit.ts'
+import { BENDING, fitter, moving, type Moves } from '../clothes/moves.ts'
+import { creased, type Outfit } from '../clothes/outfit.ts'
 import { BREAK, HIGH, SEAM, STILL, WIDE, type Live, type Relief } from '../clothes/relief.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
@@ -95,50 +95,53 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   mesh.bind(skeleton, new THREE.Matrix4())
   return {
     mesh,
-    move(posed: Float32Array) {
-      position.array.set(posed)
-      vertexNormals(posed, g.indices, normal.array as Float32Array<ArrayBuffer>)
+    move(cloth: Float32Array) {
+      position.array.set(cloth)
+      vertexNormals(cloth, g.indices, normal.array as Float32Array<ArrayBuffer>)
       position.needsUpdate = normal.needsUpdate = true
     },
   }
 }
 
-/** The bones that bend cloth; how the hands hold and where the head turns leaves it alone. */
-const BENDING = [...BONES.keys()].filter((i) => i && !/^(neck|head|hand|thumb|index|middle|ring|pinky)/.test(BONES[i]))
 /** The cosine of half a degree: one that a joint turns before the cloth is fitted again. In between it goes with the bones, less than a millimetre off. */
 const SAME = Math.cos(Math.PI / 360), BREATH = 0.2
 const alike = (a: Pose, b: Pose) => BENDING.every((i) => { const p = a.rotations[i], q = b.rotations[i]; return Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]) > SAME })
 
+export interface Clothed extends SkinMesh {
+  /** from here on the clothes move as they learnt, without being fitted */
+  learn(moves: Moves): void
+}
+
 /** The body with its clothes on, the skin beneath them left out; it is used and disposed like the bare one. */
-export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }): SkinMesh {
+export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }): Clothed {
   const live = living(), folds = folded(worn.relief, live), materials = [woven(colors.shirt, folds.height), woven(colors.trousers, broken(worn.ankle, live))]
-  // the bones of the body, counted from the pose the cloth was fitted in
-  const skeleton = new THREE.Skeleton(body.mesh.skeleton.bones, body.mesh.skeleton.bones.map(() => new THREE.Matrix4()))
-  const shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton)
-  const fit = wearing(worn, joined), rest = measures.rest as Vec3[], count = joined.positions.length, one = new THREE.Vector3(1, 1, 1)
-  const offset = new Float32Array(count), bent = new Float32Array(count), skinned = new Float32Array(count), normals = new Float32Array(count)
+  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton)
+  const fit = fitter(worn, joined, measures), offset = new Float32Array(joined.positions.length), first = worn.shirt.positions.length
   body.object.add(shirt.mesh, trousers.mesh)
   body.hide(worn.hidden)
-  let last: { pose: Pose; weights: Record<string, number> } | undefined
+  let last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
+  const fitted = (pose: Pose) => {
+    const from = body.live.array
+    for (let i = 0, v = 0; i < offset.length; i += 3, v += 6) for (let k = 0; k < 3; k++) offset[i + k] = from[v + k]
+    return fit(pose, offset)
+  }
   return {
     ...body,
     pose(pose, travelled, weights = {}) {
       body.pose(pose, travelled, weights)
       if (last && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return
       last = { pose: { ...pose, rotations: pose.rotations.slice() }, weights: { ...weights } }
-      const offsets = body.live.array, world = forward(rest, pose), matrices = skinMatrices(rest, world)
-      for (let i = 0, v = 0; i < count; i += 3, v += 6) for (let k = 0; k < 3; k++) bent[i + k] = joined.positions[i + k] + (offset[i + k] = offsets[v + k])
-      skin(bent, joined.skinIndex, joined.skinWeight, matrices, skinned)
-      vertexNormals(skinned, joined.indices, normals)
-      const q = fit(skinned, normals, offset, matrices, world)
-      live.set(q.folds)
-      shirt.move(q.shirt)
-      trousers.move(q.trousers)
-      skeleton.boneInverses.forEach((m, i) => m.compose(new THREE.Vector3(...world.position[i]), new THREE.Quaternion(...world.rotation[i]), one).invert())
+      const cloth = (learnt ?? fitted)(pose)
+      live.set(creased(forward(measures.rest as Vec3[], pose).position as Vec3[]))
+      shirt.move(cloth.subarray(0, first))
+      trousers.move(cloth.subarray(first))
+    },
+    learn(moves) {
+      const move = moving(moves), out = new Float32Array(moves.mean.length)
+      learnt = (pose) => (move(pose, out), out)
     },
     dispose() {
       body.dispose()
-      skeleton.dispose()
       folds.dispose()
       for (const s of [shirt, trousers]) s.mesh.geometry.dispose()
       for (const m of materials) m.dispose()

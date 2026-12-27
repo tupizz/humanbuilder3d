@@ -54,7 +54,8 @@ function closed(J: Vec3[], side: string): number {
 }
 
 /** What a pose does to the folds: a hanging arm presses them into the armpit, a raised one pulls them flat, and the waist creases where the trunk leans, bends or turns. */
-function creased(J: Vec3[], down: Vec3): Live {
+export function creased(J: Vec3[]): Live {
+  const down = [0, 1, 2].map((k) => J[at('pelvis')][k] - J[at('spine_03')][k])
   const way = (a: string, b: string): Vec3 => { const d = [0, 1, 2].map((k) => J[at(b)][k] - J[at(a)][k]), l = Math.hypot(...d); return [d[0] / l, d[1] / l, d[2] / l] }
   const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
   const l = Math.hypot(...down), up: Vec3 = [-down[0] / l, -down[1] / l, -down[2] / l], aside = way('thigh_r', 'thigh_l'), ahead = cross(aside, up), clip = (v: number, most = 2) => Math.min(most, Math.max(0, v))
@@ -140,6 +141,6 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
     // above the waistband the shirt finds its way back to the body
     makeRoom(high, low, down, (v) => (1 - side(v)) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]))
-    return { trousers: beneath.finish(low), shirt: overSkin.finish(high), folds: creased(J as Vec3[], down) }
+    return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
