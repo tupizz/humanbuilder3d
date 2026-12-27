@@ -37,7 +37,7 @@ The lock ribbons were kept and the other two deleted.
 - A ribbon turns to the camera and is never drawn thinner than 0.62 of a pixel; what it gains in width it loses in coverage.
 - Coverage picks samples of the pixel (alpha to coverage), so nothing is sorted. A fine grain keeps what covers less than one sample of four.
 - The material leaves the alpha of the canvas alone. Without that the page behind shines through every partly covered pixel.
-- The indices are ordered so that any start of the list is an even choice of the locks. From afar only a part is drawn, wider: about a sixth with the whole person on a phone, and three in a hundred far away in place of a cap.
+- The indices are ordered so that any start of the list is an even choice of the locks. From afar only a part is drawn, wider: about a quarter with the whole person on a phone (some 11,000 triangles against the 6,000 aimed at, because fewer let the scalp through), and three in a hundred far away in place of a cap.
 - The light follows three paths through a hair, plus what has crossed many hairs. `tools/hair-render.ts` holds the same formulas for Node: change both together.
 
 ## Measured in the page

@@ -125,10 +125,10 @@ class HairMaterial extends THREE.MeshStandardNodeMaterial {
 const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
 /**
- * Share of the strands drawn when a pixel spans so many metres: all of them close by, about a sixth with the whole
+ * Share of the strands drawn when a pixel spans so many metres: all of them close by, about a quarter with the whole
  * person on a phone, and a last few that are no more than a cap far away. Those that stay are drawn wider.
  */
-export const shareAt = (pixel: number) => Math.min(1, Math.max(0.03, (0.0003 / pixel) ** 1.5))
+export const shareAt = (pixel: number) => Math.min(1, Math.max(0.03, (0.0004 / pixel) ** 1.3))
 export const widthAt = (share: number) => Math.min(3, share ** -0.4)
 
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
