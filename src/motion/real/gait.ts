@@ -15,7 +15,10 @@ const EVEN = ['height', 'ahead', 'tilt', 'flex', 'look'], ODD = ['aside', 'list'
 
 /** Share of the recorded unevenness that a stride gets. All of it, on top of what the planner adds, set one stride 40 mm and
  *  7 degrees apart from the next; 1503 pairs of strides of 137 people differ by 29 mm and 3.9 degrees (raw.py). */
-const UNEVEN = 0.6
+const UNEVEN = 0.45
+/** the same for how long a foot stands: from one stride to the next people change that by 10 thousandths of a second, and
+ *  the planner brings most of it */
+const TIMING = 0.2
 
 const BENT = (5 * Math.PI) / 180
 /** One gait of one person: a row of numbers for any speed, and its curves. */
@@ -43,6 +46,7 @@ export class Gait {
     const lands = c.body.length * (2 * c.harmonics + 1) + (c.foot.indexOf('swingKnee') + 1) * c.samples - 1
     const bent = this.gait.people.reduce((a, r, k) => a + r[lands] * (draw[k] ?? 0), 0), kept = Math.min(1, BENT / Math.max(1e-6, bent))
     this.gait.people.forEach((r, k) => r.forEach((v, i) => (this.fixed[i] += v * (draw[k] ?? 0) * (name === 'walk' && bent > 0 ? kept : 1))))
+    this.standing = n - c.scale.length + c.scale.indexOf('stance')
     this.half = new Float64Array(n)
     this.gait.sides?.forEach((r, k) => r.forEach((v, i) => (this.half[i] += v * (draw[k + 5] ?? 0))))
     this.now = { l: new Float64Array(n), r: new Float64Array(n) }
@@ -55,13 +59,15 @@ export class Gait {
   /** the speed this person takes when nobody asks for one, metres a second */
   readonly chosen: number = 1.26
   private froude = 0.43
+  /** where the row says how long a foot stands */
+  private readonly standing: number
   private stride: number
   /** A new stride of one side begins: the next of the measured ones, in the order somebody walked them. */
   begin(side: Side) {
     const { changes, strides } = this.gait
     if (!changes || !strides) return
     const by = strides[this.stride++ % strides.length], to = this.next[side].fill(0)
-    changes.forEach((r, k) => r.forEach((v, i) => (to[i] += v * by[k] * UNEVEN)))
+    changes.forEach((r, k) => r.forEach((v, i) => (to[i] += v * by[k] * (i === this.standing ? TIMING : UNEVEN))))
   }
   settle(dt: number) {
     const k = 1 - Math.exp(-9 * dt)
