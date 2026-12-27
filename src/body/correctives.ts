@@ -82,7 +82,9 @@ function list(): Corrective[] {
         weight: (a) => fold(a[s]?.leg?.flex ?? 0, 45 * deg, 115 * deg),
         bones: [`thigh_${s}`, `thigh_twist_01_${s}`, 'pelvis', 'spine_01'],
         hinge: { joint: `thigh_${s}`, above: 'spine_02', below: `calf_${s}`, far: `thigh_${s}`, soft: 0.16 },
-        relax: 10,
+        // blended as rotations the buttock swells into a ball; a bent hip stretches it flat
+        volume: 0.15,
+        relax: 22,
       },
       {
         name: `knee_flexion_${s}`,
