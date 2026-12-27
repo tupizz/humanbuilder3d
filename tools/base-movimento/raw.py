@@ -67,6 +67,34 @@ def judge(rec, like, t0=0.0, t1=1e9):
     return out
 
 
+def cycle(rec):
+    """One stride against the next at the same moment of it, as `seam` does: place, speed and angle of the worst joint."""
+    rate, unit, worst = rec['rate'], people.unit, []
+    at = lambda v, t: np.array([np.interp(t * rate, np.arange(len(v)), v[:, k]) for k in range(v.shape[1])])
+    def places(t):
+        p = at(rec['pelvis'], t)
+        return np.array([[0, p[1], 0]] + [at(rec[k][s], t) - p for k in PARTS for s in range(2)])
+    def angles(t):
+        out = []
+        for s in range(2):
+            hip, knee, ankle, shoulder, elbow, wrist, heel, toe = (at(rec[k][s], t) for k in (*PARTS, 'heel', 'toe'))
+            i = min(len(rec['pelvis']) - 1, int(round(t * rate)))
+            out += [rec['R_pelvis'][i].T @ unit(knee - hip), rec['R_chest'][i].T @ unit(elbow - shoulder)]
+            out += [np.array([np.cos(a), np.sin(a)]) for a in (np.arccos(np.clip(unit(u) @ unit(v), -1, 1)) for u, v in ((knee - hip, ankle - knee), (ankle - knee, toe - heel), (elbow - shoulder, wrist - elbow)))]
+        return out
+    end = (len(rec['pelvis']) - 2) / rate
+    for s in range(2):
+        for t0, t1 in zip(rec['strikes'][s], rec['strikes'][s][1:]):
+            if not 0.6 < t1 - t0 < 1.8 or t1 + 0.125 > end:
+                continue
+            a, tries = places(t0 + 1 / 12), [t1 + 1 / 12 + d for d in np.arange(-0.025, 0.0251, 0.0025)]
+            t = min(tries, key=lambda x: ((places(x) - a) ** 2).sum())
+            speed = lambda x: (places(x + 1 / 120) - places(x - 1 / 120)) * 60
+            angle = max(np.degrees(np.arccos(np.clip(u @ v, -1, 1))) for u, v in zip(angles(t0 + 1 / 12), angles(t)))
+            worst.append({'place mm': np.linalg.norm(places(t) - a, axis=1).max() * 1000, 'speed m/s': np.linalg.norm(speed(t) - speed(t0 + 1 / 12), axis=1).max(), 'angle deg': angle})
+    return worst
+
+
 def gather():
     rows = {}
     add = lambda what, who, q: q and rows.setdefault(what, {}).setdefault(who, []).append(q)
@@ -74,6 +102,8 @@ def gather():
         if not r['still'] and r['strikes'][0] and r['strikes'][1]:
             t = sorted(r['strikes'][0] + r['strikes'][1])
             add('walk', r['who'], judge(r, 'walk', t[0], t[-1]))
+            for q in cycle(r):
+                add('one stride into the next', r['who'], q)
     for n in RUNS:
         add('run', n.split('_')[0], judge(people.bvh(n), 'run'))
     like = {'start': 'walk', 'stop': 'walk', 'halt': 'run'}
@@ -89,12 +119,12 @@ if __name__ == '__main__':
         people.smooth = SMOOTH if how == 'filtered' else lambda a, rate, cut=8.0: a
         for what, who in gather().items():
             cell = out.setdefault(what, {'people': len(who)}).setdefault(how, {})
-            for k in ('jolt g', 'speed x', 'trembles a second', 'slide mm'):
+            for k in ('jolt g', 'speed x', 'trembles a second', 'slide mm', 'place mm', 'speed m/s', 'angle deg'):
                 v = [np.nanmedian([q[k] for q in rows]) for rows in who.values() if all(k in q for q in rows)]
                 if v:
-                    cell[k] = [round(float(x), 2) for x in np.nanpercentile(v, [50, 95, 100])]
+                    cell[k] = [round(float(x), 2) for x in np.nanpercentile(v, [50, 95, 100, 5])]
     os.makedirs(f'{HERE}/../../out/base-movimento', exist_ok=True)
     json.dump(out, open(f'{HERE}/../../out/base-movimento/raw.json', 'w'), indent=1)
     for what, cell in out.items():
         for how in ('as tracked', 'filtered'):
-            print(f"{what:17s} {cell['people']:3d} people {how:10s}", ' '.join(f'{k} {v[0]}/{v[1]}/{v[2]}' for k, v in cell[how].items()))
+            print(f"{what:24s} {cell['people']:3d} people {how:10s}", ' '.join(f'{k} {v[0]}/{v[1]}/{v[2]}' for k, v in cell[how].items()))
