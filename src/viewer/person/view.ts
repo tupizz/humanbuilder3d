@@ -2,6 +2,7 @@
 import type { Command } from '../../motion/mover.ts'
 import { bodyControls } from '../body/controls.ts'
 import { choices, slider } from '../shell/controls.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { createActor } from './actor.ts'
 import { prepare } from './builder.ts'
@@ -39,16 +40,16 @@ export const view: View = {
         if (!before) uncover()
         Object.assign(window, { PERSON: true })
       },
-      failed: (why) => panel.replaceChildren(`A pessoa não carregou (${why}).`),
+      failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
     Object.assign(window, { PERSONVIEW: Object.assign(actor.report, { stage }) })
     const another = document.createElement('button')
     another.type = 'button'
-    another.textContent = 'Outra pessoa'
+    another.textContent = say('Outra pessoa')
     another.addEventListener('click', () => store.shuffle())
     choices(panel, ACTIONS, first.id, (id) => actor.command(ACTIONS.find((a) => a.id === id)!.command)).append(another)
     const controls = bodyControls(panel, store)
-    const age = slider(panel, { label: 'Idade', min: 18, max: 90, step: 1, value: store.get().age, show: (v) => `${v} anos`, input: (v) => store.set({ age: v }) })
+    const age = slider(panel, { label: 'Idade', min: 18, max: 90, step: 1, value: store.get().age, show: (v) => `${v} ${say('anos')}`, input: (v) => store.set({ age: v }) })
     const unsubscribe = store.subscribe((p) => {
       age.set(p.age)
       actor.ask(controls.show(p))

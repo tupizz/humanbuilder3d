@@ -2,6 +2,7 @@
 import { CURLS, hairSpec, type Curl, type Cut } from '../../hair/spec.ts'
 import { STYLES, type Style, type StyleName } from '../../hair/styles.ts'
 import type { Person } from '../../person/person.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 
 const TYPES: Record<Curl, string> = { straight: 'Liso', wavy: 'Ondulado', curly: 'Cacheado', coily: 'Crespo' }
@@ -22,7 +23,7 @@ export function hairControls({ store, panel }: Pick<Parameters<View['mount']>[0]
   row.className = 'choices'
   const add = (label: string, change: (value: string, hair: Person['hair']) => Person['hair']) => {
     const select = document.createElement('select')
-    select.setAttribute('aria-label', label)
+    select.setAttribute('aria-label', say(label))
     select.style.cssText = 'flex:1;min-width:0;min-height:40px;font:inherit;border-radius:8px;padding:0 6px'
     select.addEventListener('change', () => store.set({ hair: change(select.value, store.get().hair) }))
     row.append(select)
@@ -33,20 +34,20 @@ export function hairControls({ store, panel }: Pick<Parameters<View['mount']>[0]
   const cut = add('Corte', (value, { style: _style, length: _length, ...hair }) => ({ ...hair, ...(value === 'bald' ? { length: value } : { style: value }) }))
   // The names of the cuts are long, so they get a row of their own.
   cut.style.flex = '1 0 100%'
-  for (const curl of CURLS) type.add(new Option(TYPES[curl], curl))
-  for (const [value, text] of Object.entries(COLOURS)) colour.add(new Option(text, value))
+  for (const curl of CURLS) type.add(new Option(say(TYPES[curl]), curl))
+  for (const [value, text] of Object.entries(COLOURS)) colour.add(new Option(say(text), value))
   panel.append(row)
 
   const sync = (person: Person) => {
     const spec = hairSpec(person)
     type.value = spec.curl
     colour.value = spec.shade
-    cut.replaceChildren(new Option('Careca', 'bald'), ...Object.entries(LENGTHS).flatMap(([length, label]) => {
+    cut.replaceChildren(new Option(say('Careca'), 'bald'), ...Object.entries(LENGTHS).flatMap(([length, label]) => {
       const names = (Object.keys(CUTS) as StyleName[]).filter((name) => STYLES[name].cut === length && (suits(name, spec.curl) || name === spec.style))
       if (!names.length) return []
       const group = document.createElement('optgroup')
-      group.label = label
-      group.append(...names.map((name) => new Option(CUTS[name], name)))
+      group.label = say(label)
+      group.append(...names.map((name) => new Option(say(CUTS[name]), name)))
       return [group]
     }))
     cut.value = spec.style ?? 'bald'

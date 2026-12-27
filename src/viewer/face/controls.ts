@@ -1,6 +1,7 @@
 // The controls of a face: eight sliders and the button.
 import type { Person } from '../../person/person.ts'
 import { slider } from '../shell/controls.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { hairControls } from '../hair/controls.ts'
 
@@ -11,7 +12,7 @@ const silent = () => ''
 export function faceControls({ store, panel }: Pick<Parameters<View['mount']>[0], 'store' | 'panel'>): (p: Person) => void {
   const button = document.createElement('button')
   button.type = 'button'
-  button.textContent = 'Outra pessoa'
+  button.textContent = say('Outra pessoa')
   button.addEventListener('click', () => store.shuffle())
   const bar = document.createElement('div')
   bar.className = 'choices'
@@ -29,8 +30,8 @@ export function faceControls({ store, panel }: Pick<Parameters<View['mount']>[0]
     })
   const sliders = {
     melanin: share('Pele', person.skin.melanin, 0, 1, (v) => store.set({ skin: { melanin: v } }), silent),
-    sex: share('Sexo', person.sex, 0, 1, (v) => store.set({ sex: v }), (v) => (v < 0.3 ? 'mulher' : v > 0.7 ? 'homem' : 'meio')),
-    age: slider(panel, { label: 'Idade', min: 18, max: 90, step: 1, value: person.age, input: (v) => store.set({ age: v }), show: (v) => `${v} anos` }),
+    sex: share('Sexo', person.sex, 0, 1, (v) => store.set({ sex: v }), (v) => say(v < 0.3 ? 'mulher' : v > 0.7 ? 'homem' : 'meio')),
+    age: slider(panel, { label: 'Idade', min: 18, max: 90, step: 1, value: person.age, input: (v) => store.set({ age: v }), show: (v) => `${v} ${say('anos')}` }),
     fat: share('Gordura', person.fat, 0.08, 0.45, (v) => store.set({ fat: v }), silent),
     width: faceSlider('Rosto', 'width'),
     jaw: faceSlider('Mandíbula', 'jaw'),

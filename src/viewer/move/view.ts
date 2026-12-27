@@ -8,6 +8,7 @@ import { builder } from '../body/builder.ts'
 import { anotherPerson, bodyControls } from '../body/controls.ts'
 import { choices } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { terrain } from './terrain.ts'
 
@@ -66,7 +67,7 @@ export const view: View = {
       costs?.add('person', changeMs)
       ;(window as unknown as { PERSON: boolean }).PERSON = true
     }, (why) => {
-      panel.replaceChildren(`O corpo não carregou (${why}).`)
+      panel.replaceChildren(`${say('O corpo não carregou')} (${why}).`)
     })
 
     let moved = 0

@@ -1,43 +1,42 @@
-# Gente 3D: plano
+# humanbuilder3d: the plan
 
-Pessoas 3D geradas do zero por código nosso, vistas no Three.js, que se movem o mais perto possível de gente de verdade.
-O nome é provisório.
+3D people made from scratch by our own code, seen in three.js, who move as close as possible to real people.
 
-## O que dá para ajustar
+## What can be adjusted
 
-Altura, idade, sexo, gordura, músculo, onde a gordura fica, proporções, tom de pele e rosto.
-O peso em quilos aparece sozinho, calculado a partir do resto.
+Height, age, sex, fat, muscle, where the fat sits, proportions, skin tone and face.
+Weight in kilos has no control of its own: it is worked out from the rest.
 
-## Duas sessões
+## Two sessions
 
-### 1. Corpo e movimento
+### 1. Body and movement
 
-1. **Um corpo de verdade parado.** Adultos de qualquer altura e composição, com esqueleto, sem amassar em seis poses difíceis. Primeiros passos.
-2. **Andar, correr, agachar e escada.** Em qualquer velocidade e degrau, com o pé firme no chão, começando, parando e virando.
-3. **Pegar e carregar.** Com um braço, com os dois, do chão e da mesa, pôr no ombro, andar e subir escada com a carga, devolver. O peso muda a postura.
-4. **Idades.** Crianças e idosos com proporção, postura e passo próprios.
-5. **Muita gente.** Uma pessoa de perto, dez por perto e duzentas ao longe, medido no celular.
+1. **A real body standing still.** Adults of any height and build, with a skeleton, that do not crumple in six difficult poses. First steps.
+2. **Walking, running, crouching and stairs.** At any speed and on any step, with the foot firm on the floor, starting, stopping and turning.
+3. **Picking up and carrying.** With one arm, with both, from the floor and from a table, onto the shoulder, walking and climbing stairs with the load, putting it back. The weight changes the posture.
+4. **Ages.** Children and old people with their own proportions, posture and gait.
+5. **Many people.** One person close up, ten nearby and two hundred far away, measured on a phone.
 
-### 2. Rostos e pele
+### 2. Faces and skin
 
-1. **Uma cabeça de verdade.** Forma, olhos, boca, nariz e orelhas convincentes em argila cinza, antes de pele e cabelo. Doze pessoas diferentes na forma.
-2. **Pele e olhos.** Qualquer tom, com brilho, poros e luz que entra na pele. Olhos vivos.
-3. **Cabelo, sobrancelha, cílios e barba.** Do liso ao crespo.
-4. **Expressão.** Piscar, olhar, sorrir, falar.
-5. **Idade e corpo no rosto.** O rosto acompanha idade, gordura e sexo do corpo.
+1. **A real head.** Convincing shape, eyes, mouth, nose and ears in grey clay, before skin and hair. Twelve people who differ in shape.
+2. **Skin and eyes.** Any tone, with shine, pores and light that enters the skin. Eyes that look alive.
+3. **Hair, brows, lashes and beard.** From straight to coily.
+4. **Expression.** Blinking, looking, smiling, speaking.
+5. **Age and body in the face.** The face follows the age, fat and sex of the body.
 
-### Juntas
+### Together
 
-Pescoço sem emenda, a mesma pele no corpo todo, uma página em que se mexe nos ajustes e a pessoa muda e anda.
+A neck without a seam, the same skin over the whole body, and one page where moving a control changes the person, who keeps walking.
 
-## Como sabemos que ficou bom
+## How we know it is good
 
-- Primeiro em argila cinza: se a forma não convence sem pele, a pele só esconde.
-- Medidas do corpo e do rosto comparadas com tabelas públicas de gente de verdade.
-- Pé e mão que não escorregam, medidos em milímetros.
-- Passo, joelho e quadril comparados com curvas publicadas de pessoas andando, correndo e subindo escada.
-- Imagens vistas em tamanho cheio, de perto e na distância do jogo, e na tela do celular.
+- Grey clay first: if the shape does not convince without skin, skin only hides it.
+- Sizes of body and face compared with public tables of real people.
+- Feet and hands that do not slide, measured in millimetres.
+- Step, knee and hip compared with published curves of people walking, running and climbing stairs.
+- Pictures seen at full size, close up and at game distance, and on a phone screen.
 
-## Depois
+## Later
 
-Roupas, outras ações e outras engines.
+Clothes, other actions and other engines.

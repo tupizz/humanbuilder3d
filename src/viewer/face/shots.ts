@@ -41,7 +41,7 @@ try {
   await open(page, man)
   const times: number[] = []
   for (let i = 0; i < 6; i++) {
-    await page.getByRole('button', { name: 'Outra pessoa' }).tap()
+    await page.getByRole('button', { name: 'Another person' }).tap()
     await page.waitForTimeout(500)
     times.push(await page.evaluate('window.FACE.buildMs'))
   }
