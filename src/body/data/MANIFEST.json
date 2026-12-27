@@ -10,16 +10,16 @@
   "bones": 97,
   "files": {
     "person-2.bin": {
-      "bytes": 469248,
-      "sha256": "58852cdf45e25778fd8588761f2ebdd45dc0e381fa1e5af45eac28eff083ec4d"
+      "bytes": 471184,
+      "sha256": "e1f9f152830b6139c9e5c722de1cbf86d33cdf1a75167f09540ceffb3009fb52"
     },
     "folds-2.bin": {
       "bytes": 1807980,
       "sha256": "b25a8791520777e97dfb2a8d0e69639f103b129027891cd077370157c3621922"
     },
     "../../person/bodyTable.ts": {
-      "bytes": 816812,
-      "sha256": "6f0cab6d0ef6d3bf203608f7678c7f9ed617d5f57d7760570ace1091cf2e7e3c"
+      "bytes": 832656,
+      "sha256": "563c03d80040ff13cf5880b9be048ddf011438273b4cdd8f91a13b9349ef42e0"
     }
   }
 }

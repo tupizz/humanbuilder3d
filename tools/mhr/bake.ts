@@ -95,11 +95,12 @@ export function bake(m: Mhr) {
   const thin = bones(learned, m.triangles, at, share, NOTCH), drawn = Float32Array.from(hands.plate, (d, i) => d + hands.knuckles[i] + thin.relief[i] + thin.throat[i] + thin.forearm[i])
   column('relief').set(thin.relief)
   column('throat').set(thin.throat)
-  const strong = muscles(own.average, m.triangles, at, share), sag = hanging(own.average, at, share), trained = Float32Array.from(sag, (d, i) => Math.abs(d) + Math.abs(strong.bulk[i]) + Math.abs(strong.chest[i]) + Math.abs(strong.cut[i]))
+  const strong = muscles(own.average, m.triangles, at, share), sag = hanging(own.average, at, share), trained = Float32Array.from(sag, (d, i) => Math.abs(d) + Math.abs(strong.bulk[i]) + Math.abs(strong.chest[i]) + Math.abs(strong.cut[i]) + Math.abs(strong.soft[i]))
   column('muscle').set(strong.bulk)
   column('chest').set(strong.chest)
   column('cut').set(strong.cut)
   column('hang').set(sag)
+  column('soft').set(strong.soft)
   const leg = legs(own.average, at, arm)
   ;(['bow', 'calfUp', 'calfBack', 'thighFront', 'kneeFore'] as const).forEach((name) => column(name).set(leg[name]))
   for (let i = 0; i < n; i++) own.average[i] += drawn[i]
