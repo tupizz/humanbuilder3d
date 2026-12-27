@@ -8,7 +8,7 @@ import { hairColor, moles } from '../../skin/paint.ts'
 import { eyeMaterials } from '../../render/eye.ts'
 import { skinMaterial } from '../../render/skin.ts'
 
-const irisColors = [0x23150e, 0x2a1a12, 0x43301f, 0x53472f, 0x474c3c, 0x424b52]
+const irisColors = [0x321b0f, 0x412617, 0x5b3c22, 0x675631, 0x596243, 0x526776]
 
 function irisColor(person: Person) {
   const draw = createRng(person.seed, 'face.iris').next() * (1 - 0.7 * person.skin.melanin)
