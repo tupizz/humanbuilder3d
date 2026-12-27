@@ -65,7 +65,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const weights = weightsBelow(measures, at.chin[1])
   const open = depthOf([], undefined)
   // Too thin for the grid; hairs of a brow lie half in the shade of their neighbours.
-  const among: Depth = (_x, _y, _z, out) => void (out.fill(0), (out[0] = 1.2))
+  const among: Depth = (_x, _y, _z, out) => void (out.fill(0), (out[0] = 1.7))
   // A beard lies as close as a brow; lit from outside its hairs would all shine grey.
   const inBeard = spec.beardLength > 4 ? depthOf(strands.beard, field) : open
   const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
@@ -80,6 +80,6 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     spec,
     strands,
     parts,
-    colors: { head: spec.color, brows: darker(spec.color, 0.5), lashes: darker(spec.color, 0.25), beard: darker(spec.color, 1.1), white: spec.white },
+    colors: { head: spec.color, brows: darker(spec.color, 0.36), lashes: darker(spec.color, 0.25), beard: darker(spec.color, 1.1), white: spec.white },
   }
 }
