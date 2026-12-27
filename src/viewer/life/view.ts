@@ -7,7 +7,7 @@ import { TICK, Waiting, type Someone } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
 import type { View } from '../shell/view.ts'
 import type { Sight } from '../../head/gaze.ts'
-import { build, lidsOf, type Built } from '../person/builder.ts'
+import { build, lidsOf, movesOf, type Built } from '../person/builder.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
 import { measureBar } from './measure.ts'
@@ -73,6 +73,11 @@ export const view: View = {
         const { lids } = await lidsOf(b)
         if (gone || mine !== asked) return
         figures[i].learn(lids)
+      }
+      for (const [i, b] of built.entries()) {
+        const worn = await movesOf(b)
+        if (gone || mine !== asked) return
+        if (worn?.moves) figures[i].wear(worn.moves)
       }
     }
     const clear = () => {

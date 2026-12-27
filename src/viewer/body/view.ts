@@ -62,6 +62,7 @@ export const view: View = {
         Object.assign(window, { PERSON: true })
       },
       lids: (lids) => shown?.figure.learn(lids),
+      moves: (moves) => shown?.figure.wear(moves),
       failed: (why) => panel.replaceChildren(`A pessoa não carregou (${why}).`),
     })
 

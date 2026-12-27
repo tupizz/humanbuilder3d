@@ -6,7 +6,7 @@ import type { Built } from '../person/builder.ts'
 import { figure as whole, type Figure as Whole } from '../person/figure.ts'
 import { createPresence } from '../person/presence.ts'
 
-export interface Figure extends Pick<Whole, 'object' | 'learn' | 'dispose'> {
+export interface Figure extends Pick<Whole, 'object' | 'learn' | 'wear' | 'dispose'> {
   /** the pose between two ticks, `share` of the way from the first to the second; `sight` is in the frame the person moves in */
   pose(before: Frame, now: Frame, share: number, delta: number, sight: Sight): void
 }
@@ -15,7 +15,7 @@ export function figure(built: Built): Figure {
   const between: Pose = { rotations: [], translation: [0, 0, 0] }, shown = whole(built), presence = createPresence()
   presence.meet(built, shown)
   return {
-    object: shown.object, learn: shown.learn, dispose: shown.dispose,
+    object: shown.object, learn: shown.learn, wear: shown.wear, dispose: shown.dispose,
     pose(before, now, share, delta, sight) {
       const a = before.pose, b = now.pose
       b.rotations.forEach((q, i) => {
