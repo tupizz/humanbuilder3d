@@ -39,7 +39,9 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
       for (let v = 0; v < uncut.length / 3; v++) for (let k = 0; k < 3; k++) uncut[v * 3 + k] = joined.normals[v * 3 + k] + under[v * 6 + 3 + k]
       neckMoves(plan, (v, k) => under[v * 6 + k], offset)
       for (const v of moving) for (let k = v * 3; k < v * 3 + 3; k++) bent[k] = positions[k] + offset[k]
-      neckNormals(plan, bent, uncut, turned)
+      body.object.updateMatrixWorld()
+      body.mesh.skeleton.update()
+      neckNormals(plan, bent, uncut, turned, body.mesh.skeleton.boneMatrices!)
       const out = live.array as Float32Array
       for (const v of moving) for (let k = 0; k < 3; k++) {
         out[v * 6 + k] = offset[v * 3 + k]
