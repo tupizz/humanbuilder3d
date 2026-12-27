@@ -123,7 +123,7 @@ export const view: View = {
     })
 
     page.LIFE = () => waiting
-    stage.look([0, 0.88, 0], 3.3, 12)
+    stage.look([0, 0.88, 0], 3.8, 12)
     void gather(measuring ? crowd(Number(query.get('measure')) || 3) : cast(number))
 
     return () => {
