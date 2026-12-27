@@ -142,6 +142,9 @@ const HIP_BELOW = 0.016, WAIST_BELOW = 0.005, FURROW = 0.006
 /** the waist leaves what this height and weight usually carry by no more than this, metres */
 const SOFT = 0.16
 
+/** what a kilo of muscle in the place of a kilo of fat adds to the tape, metres */
+const PER_KILO: Partial<Record<Ring, number>> = { chest: 0.0035, upperArm: 0.0026, forearm: 0.001, calf: 0.001 }
+
 export function askedSizes(p: Person): { ring: Ring; want: number; give: number }[] {
   const weight = weightOf(p), root = Math.sqrt(weight / p.height), extraKg = (p.fat - usualFat(weight / p.height ** 2, p.sex)) * weight, pattern = p.fatPattern - mix(0.25, 0.75, p.sex)
   return ASK.map(([ring, name, factor, tight]) => {
@@ -151,6 +154,7 @@ export function askedSizes(p: Person): { ring: Ring; want: number; give: number 
     // and the leanest of the survey are never slimmer than the share of their height
     if (ring === 'waist') want = Math.max(want + SOFT * Math.tanh((extraKg * 0.014 + pattern * 0.14) / SOFT), p.height * mix(0.411, 0.4, p.sex))
     if (ring === 'seat') want -= pattern * 0.08
+    want -= extraKg * (PER_KILO[ring] ?? 0)
     return { ring, want, give: mix(female[name].res, male[name].res, p.sex) * tight }
   })
 }
@@ -162,7 +166,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -194,6 +198,11 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   // bones and cords under thin skin: elbow, wrist, ankle and throat
   x[FORM.relief] = clamp(lean * 5 - 0.1, -0.85, 0.35)
   x[FORM.throat] = clamp(lean * 7 - 0.2, -0.95, 0.5)
+  // standard deviations of muscle over the usual, half hidden under the fat of heavy people
+  const strong = (p.muscle - mix(16.2, 19.8, p.sex)) / mix(1.3, 1.8, p.sex), bare = clamp((mix(0.36, 0.26, p.sex) - p.fat) / 0.14, 0, 1)
+  x[FORM.muscle] = clamp(strong * 0.5, -0.6, 1.4) * mix(0.5, 1, bare)
+  x[FORM.chest] = clamp(strong * 0.5, -0.4, 1.4) * mix(0.35, 1, p.sex) * mix(0.4, 1, bare)
+  x[FORM.cut] = clamp(0.35 + strong * 0.45, 0, 1.4) * bare
   x[FORM.handTaper] = clamp(rng.normal(), -2, 2)
   x[FORM.handHeel] = clamp(rng.normal(), -2, 2)
   x[FINGERS] = 0.025 * clamp(rng.normal(), -2, 2)
@@ -262,7 +271,8 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     pull(want / scale - now, give / scale, slope)
   }
   const woman = 1 - p.sex, size = woman * clamp(createRng(p.seed, 'bust').normal(), -1.6, 1.6)
-  const joint = place('shoulder'), beside = asked.breadth.bideltoid / 2 - (joint[0] + HANG) * scale
+  // the cap of a trained shoulder stands out by its own thickness over the survey's man of this weight
+  const joint = place('shoulder'), beside = asked.breadth.bideltoid / 2 + 0.009 * Math.max(0, x[FORM.muscle]) - (joint[0] + HANG) * scale
   const leaves = tummy(asked)
   // the leanest people of the survey are never narrower or flatter at the navel than this
   const waist = { wide: Math.max(asked.breadth.waist, p.height * mix(0.1455, 0.1475, p.sex)), deep: Math.max(asked.depth.waist, p.height * mix(0.103, 0.097, p.sex)) }
