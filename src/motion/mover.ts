@@ -39,6 +39,9 @@ const HIP_TO_FOOT = (37 * Math.PI) / 180
 /** what a resting hand changes more slowly than its arm */
 const HAND_KEYS = new Set(['pronation', 'wrist', 'deviation', 'fist'])
 
+/** how far the tip of a shoe stays from the next riser, metres: our choice */
+const TIP = 0.02
+
 /** Shape constants of the gait, fitted to the measured joint angles by tools/gait-tune.ts. */
 export const SHAPE = {
   /** step length: this many leg lengths times Froude number to the 0.6 */
@@ -496,15 +499,31 @@ export class Mover {
     return undefined
   }
 
+  /** How much of the eyes the steps get. People look five steps ahead going up and two going down, and fix on about half of
+   *  them (Ghiani et al. 2023): here all of it on the way to a flight, on its first two steps and before its last two. That
+   *  the eyes come up in between, and how far, is our choice. */
+  private minding(stairs: number): number {
+    const at = this.nextFlight
+    if (!at) return stairs ? 1 : 0
+    const s = along(at.f, this.com[0], this.com[1]) / Math.min(1, at.f.tread)
+    if (s < 0) return s * Math.min(1, at.f.tread) > -1.2 ? 1 : 0
+    return s < 2 || s > at.f.count - 3 ? 1 : stairs > 0 ? 0.25 : 0.4
+  }
+  private get nextFlight() {
+    return this.standing ? undefined : this.pendingFlight(this.last)
+  }
+
   /** Fits the steps to a flight: shortened or stretched on the way there, then one tread each. */
   private onStairs(step: Step, from: Step, { f }: { f: Flight }, length: number, width: number) {
     if (length <= 0) return
     const up = f.riser > 0
-    // where the ankle stands on a tread, from its near edge: up, on the ball; down, heel just clear of the riser
+    // where the ankle stands on a tread, from its near edge. Up, on the ball: the tip stops short of the next riser, and of a
+    // shoe longer than the tread the heel stays out. Down, the heel is just clear of the riser and a long shoe passes the edge,
+    // but never with its ball
     const rest = (k: number) => {
-      const free = f.tread > 1 ? 0.3 : f.tread
-      if (up) return k * f.tread + clamp(free / 2 - this.foot.ball * 0.6, -0.02, 0.1) + SHAPE.upTread
-      return k * f.tread + this.foot.heel + SHAPE.downTread
+      const free = f.tread > 1 ? 0.3 : f.tread, next = k + 1 < f.count ? f.tread : Infinity
+      if (up) return k * f.tread + Math.min(clamp(free / 2 - this.foot.ball * 0.6, -0.02, 0.1) + SHAPE.upTread, next - this.foot.toe - TIP)
+      return k * f.tread + Math.min(this.foot.heel + SHAPE.downTread, next - this.foot.ball - 0.01)
     }
     const now = along(f, from.x, from.z)
     const place = (s: number) => this.place(step, step.cx + Math.sin(f.heading) * (s - along(f, step.cx, step.cz)), step.cz + Math.cos(f.heading) * (s - along(f, step.cx, step.cz)), width)
@@ -512,8 +531,8 @@ export class Mover {
     step.yaw = f.heading + signOf(step.side) * this.traits.toeOut
     step.closing = false
     if (now < 0) {
-      // the last step on this floor: toes just short of the riser going up, over the edge going down
-      const lastFloor = up ? -(this.foot.toe + 0.035) : -this.foot.ball + 0.015
+      // the last step on this floor: toes just short of the riser going up, over the edge going down with the ball still on it
+      const lastFloor = up ? -(this.foot.toe + 0.035) : -this.foot.ball - 0.01
       const left = lastFloor - now
       if (left > 0.04) place(now + left / Math.max(1, Math.round(left / length)))
       else place(rest(0))
@@ -1317,7 +1336,7 @@ export class Mover {
     // looking at the floor takes the upper back along
     const bow = this.eased('bow', look && 0.28 * clamp(-look.pitch - 6 * deg, 0, 30 * deg), 4, dt)
     if (bow !== undefined) spine.flex += bow
-    const down = stairs !== 0 ? (stairs > 0 ? 16 : 28) : 4 * walkness + crouch * 14
+    const down = mix(4 * walkness + crouch * 14, stairs < 0 || this.nextFlight?.f.riser! < 0 ? 28 : 16, this.minding(stairs))
     const pitch = look ? this.smoothed('gaze', clamp(look.pitch, -40 * deg, 25 * deg), 6, dt) : this.smoothed('gaze', -down * deg, 4, dt)
     const gaze = { yaw: this.look.x, pitch, tilt: this.eased('tilt', look?.tilt, 4, dt), forward: t.neck * deg }
 
