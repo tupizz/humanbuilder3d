@@ -1,6 +1,7 @@
 /** The dressed model in our rest pose: an average body and what each number of a person adds, metres. */
 import { skin, type M3, type V3 } from './algebra.ts'
 import { dress } from './dress.ts'
+import { forms, iron } from './forms.ts'
 import { mhrMatrices, type Mhr } from './mhr.ts'
 import { localTurns, restPose, SIZES, type Rest } from './rest.ts'
 
@@ -42,7 +43,7 @@ export function bake(m: Mhr) {
   const onFloor = (p: Float32Array) => p.map((v, i) => (i % 3 === 1 ? v - floor : v))
   const mark = dress(m, () => onFloor(draw(rest)), at, NOTCH)
 
-  const average = onFloor(draw(rest)), n = average.length, count = n / 3, mats = matrices(m, rest)
+  const learned = onFloor(draw(rest)), n = learned.length, count = n / 3, mats = matrices(m, rest)
   // how the bones turn each vertex at rest, to carry shapes over
   const turn = new Float32Array(count * 9)
   for (let v = 0; v < count; v++) for (let k = v * 4; k < v * 4 + 4; k++) for (let i = 0; i < 9; i++) turn[v * 9 + i] += m.skinWeight[k] * mats[m.skinIndex[k] * 12 + ((i / 3) | 0) * 4 + (i % 3)]
@@ -60,15 +61,18 @@ export function bake(m: Mhr) {
     const one = zero.slice()
     one[c] = STEP
     const r = restPose(m, one), p = onFloor(draw(r))
-    sizes.push(p.map((v, i) => (v - average[i]) / STEP))
+    sizes.push(p.map((v, i) => (v - learned[i]) / STEP))
     jointSizes.push(place(r).map((q, j) => q.map((v, k) => (v - joints[j][k]) / STEP) as V3))
   }
   // the model cannot reach real lengths of foot, so this column stretches it ahead of the ankle
   const foot = new Float32Array(n), ankle = at('l_foot')
-  for (let v = 0; v < count; v++) for (let k = v * 4; k < v * 4 + 4; k++) if (/foot|talocrural|subtalar|transversetarsal|ball/.test(m.joints[m.skinIndex[k]])) foot[v * 3 + 2] += m.skinWeight[k] * Math.max(0, average[v * 3 + 2] - ankle[2])
+  for (let v = 0; v < count; v++) for (let k = v * 4; k < v * 4 + 4; k++) if (/foot|talocrural|subtalar|transversetarsal|ball/.test(m.joints[m.skinIndex[k]])) foot[v * 3 + 2] += m.skinWeight[k] * Math.max(0, learned[v * 3 + 2] - ankle[2])
   sizes.push(foot)
   jointSizes.push(joints.map((p, j): V3 => (/_ball$/.test(m.joints[j]) ? [0, 0, p[2] - ankle[2]] : [0, 0, 0])))
 
-  return { rest, still, mark, average, shapes: [...shapes, carry(face)], sizes, joints, jointSizes, carry, turn }
+  const share = (names: RegExp) => Float32Array.from({ length: count }, (_, v) => [0, 1, 2, 3].reduce((sum, k) => sum + (names.test(m.joints[m.skinIndex[v * 4 + k]]) ? m.skinWeight[v * 4 + k] : 0), 0))
+  const ironed = iron(shapes, learned, at('l_upleg')[1], share(/uparm|lowarm|wrist|thumb|index|middle|ring|pinky/), m.triangles), own = forms(learned, at, share)
+
+  return { rest, still, mark, learned, ironed, average: own.average, forms: own.columns, shapes: [...shapes, carry(face)], sizes, joints, jointSizes, carry, turn }
 }
 export type Baked = ReturnType<typeof bake>

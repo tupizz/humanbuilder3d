@@ -15,8 +15,9 @@ import { createPerson } from '../../src/person/person.ts'
 import { bonePlace, solve } from '../../src/person/solve.ts'
 import { DATA, FOLDS } from '../preview/subjects/learned.ts'
 import { EYE, fromEuler, fromQuat, mulM, mulV, skin, transpose, type M3, type V3 } from './algebra.ts'
-import { acts, BODY_NUMBERS, FACE, features } from './bake.ts'
+import { acts, bake, BODY_NUMBERS, FACE, features } from './bake.ts'
 import { BASES } from './flat.ts'
+import { FORMS } from './forms.ts'
 import { loadMhr, mhrCorrect, mhrMatrices, mhrMesh, mhrShape } from './mhr.ts'
 import { boneOf, restPose } from './rest.ts'
 
@@ -66,12 +67,14 @@ const poses: Record<string, Angles> = { ...POSES, neck: { neck: { twist: 1.05, f
 const all: number[] = []
 // shoes bend at the ball only and are not the foot of the model
 const seen = new Uint8Array(DATA.count)
+// our own shapes are not in the model either: they are taken off, and the places where the band was rubbed out are left out
+const { learned, ironed } = bake(loadMhr(2)), makers = { ...DATA, columns: [learned, ...DATA.columns.slice(1, -FORMS.length)] }
 DATA.mark.forEach((k, t) => k !== MARK.sole && k !== MARK.shoe && DATA.indices.subarray(t * 3, t * 3 + 3).forEach((v) => (seen[v] = 1)))
-const compared = Array.from({ length: m.base.length / 3 }, (_, v) => v).filter((v) => seen[v])
+const compared = Array.from({ length: m.base.length / 3 }, (_, v) => v).filter((v) => seen[v] && !ironed[v])
 for (const seed of [201, 202, 203, 204]) {
   const person = createPerson(seed), body = solve(person), measures = learnedMeasures(person)
   body.numbers[31] = 0 // our own stretch of the foot is not in the model
-  const rest = BONES.map((_, i) => bonePlace(i, body.numbers)), still = bare(DATA, body.numbers)
+  const rest = BONES.map((_, i) => bonePlace(i, body.numbers)), still = bare(makers, body.numbers)
   for (const [name, angles] of Object.entries(poses)) {
     const world = forward(rest, { rotations: localRotations(measures, angles), translation: [0, 0, 0] }), live = fold(FOLDS, world, 1, new Float32Array(still.length))
     const ours = skinOurs(still.map((v, i) => v + live[i]), DATA.skinIndex, DATA.skinWeight, skinMatrices(rest, world)), model = exact(body.numbers, world.rotation.map((q) => fromQuat(q))), pelvis = world.position[bone('pelvis')]
