@@ -1,4 +1,5 @@
 // Which pictures tools/hair-shots.ts takes.
+import { CAST } from '../src/person/cast.ts'
 import { createPerson, type PersonPatch } from '../src/person/person.ts'
 import { toQuery } from '../src/person/url.ts'
 import type { StyleName } from '../src/hair/styles.ts'
@@ -28,8 +29,10 @@ const cuts = (sex: 0 | 1, rows: [number, StyleName][]) => rows.map(([seed, style
 const MEN = cuts(1, [[498, 'crop'], [305, 'sidepart'], [532, 'slickback'], [626, 'quiff'], [762, 'curlytop'], [662, 'curtains'], [5441, 'flow'], [851, 'mullet'], [1131, 'twists'], [2748, 'coilfade'], [4766, 'locs'], [875, 'bun']])
 const WOMEN = cuts(0, [[33, 'bob'], [165, 'frenchbob'], [565, 'lob'], [775, 'shag'], [58, 'wolf'], [1403, 'layers'], [171, 'pixie'], [4582, 'bixie'], [120, 'rounded'], [361, 'afro'], [4728, 'cornrows'], [1465, 'hightail']])
 
-/** The cast of src/person/cast.ts in the other sessions: a woman with short hair and two men. */
-const FILM = [who(125, { hair: { style: 'pixie' } }), who(108, { fat: 0.35136, muscle: 20.488, hair: { length: 'short' } }), who(100, { fat: 0.12954, muscle: 18.829, hair: { length: 'short' } })]
+/** The cast, the woman in the two cuts she may wear. */
+const FILM = [who(CAST.woman.seed, { hair: { style: 'bob' } }), who(CAST.woman.seed, { hair: { style: 'lob' } }), toQuery(CAST.leanMan.person), toQuery(CAST.heavyMan.person)]
+/** Hair that was hard to get right: long curls, short grey curls, a bald crown, straight black hair. */
+const HARD = [who(101, { sex: 0, age: 22 }), who(106, { sex: 1, age: 51 }), who(112, { sex: 1, age: 47 }), who(33, { sex: 0, age: 27, hair: { style: 'bob', colour: 'black', type: 'straight' } })]
 export const BLACK = [who(33, { sex: 0, age: 27, hair: { style: 'bob', colour: 'black', type: 'straight' } }), who(361, { sex: 0, hair: { style: 'afro', colour: 'black' } }), who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short', style: 'coils', colour: 'black' } })]
 
 /** Twelve people as the seed makes them, six women and six men of all ages. */
@@ -69,7 +72,11 @@ export default function sets(name: string): Sheet[] {
     // One woman under the cuts she may wear, all the way round.
     case 'choice': return [{ name, columns: 4, cell: 480, cells: (['pixie', 'bob', 'frenchbob', 'lob', 'shag', 'layers'] as const).flatMap((style) => around(who(33, { sex: 0, age: 27, hair: { style } }))) }]
     // The three people of every sheet of every session, in the hair of the film.
-    case 'cast': return [{ name, columns: 4, cell: 480, cells: FILM.flatMap((query) => around(query)) }]
+    case 'cast': return [
+      { name, columns: 4, cell: 480, cells: FILM.flatMap((query) => around(query, [0, 35, 90, 180])) },
+      { name: 'hard', columns: 4, cell: 480, cells: HARD.flatMap((query) => around(query, [0, 35, 90, 180])) },
+      { name: 'cast-brows', columns: 4, cell: 480, size: [390, 280], cells: [...FILM.slice(1), ...TWELVE.slice(0, 9)].map((query): Cell => ({ query, shot: { focus: 'brows' } })) },
+    ]
     // Black hair must show its form: a band of light on the bob, a round afro, coils that are not a cut-out.
     case 'black': return [{ name, columns: 4, cell: 480, cells: BLACK.flatMap((query) => around(query, [0, 20, 40, 90])) }]
     case 'shades': return [{ name, columns: 6, cell: 390, cells: (['black', 'darkbrown', 'brown', 'lightbrown', 'blond', 'red'] as const).map((colour): Cell => ({ query: who(33, { sex: 0, age: 27, hair: { style: 'bob', colour } }), label: colour, shot: { azimuth: 30 } })) }]
