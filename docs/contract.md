@@ -60,6 +60,7 @@ One plain object describes a person. It serialises to a short URL.
 | `muscle` | fat-free mass index, kg/m2 | limits follow age and sex |
 | `fatPattern` | where fat goes, 0 hips and thighs, 1 belly | 0 to 1 |
 | `proportions` | `legs`, `arms`, `shoulders`, `hips`, `neck`, `hands`, `feet`, `head` | -2.5 to 2.5 standard deviations |
+| `origins` | `europe`, `africa`, `americas`, `eastAsia`, `westAsia`: weights of the blend of face shapes, only the proportion counts | 0 and up |
 | `skin` | `melanin`, `blood`, `tan`, `freckles` | 0 to 1 |
 | `face` | named face shape values, owned by the face session | -2.5 to 2.5 standard deviations |
 | `eyes` | owned by the face session | named values |
@@ -67,6 +68,8 @@ One plain object describes a person. It serialises to a short URL.
 
 Weight is not a slider: it follows from height, fat and muscle, `weight = muscle * height^2 / (1 - fat)`, and the page shows it.
 The closed body mesh must have the matching volume, using the density of a body with that share of fat. This is a test, not a wish.
+
+`origins` is owned by the face session. Without it the seed draws a blend around the Brazilian average. It moves the default skin tone, with wide scatter: the same blend must give light and dark people. A tone set by hand always wins. The names never appear on screen, and the docs say where the model has no group of its own and which one stands in.
 
 `createPerson(seed, partial)` fills the rest with values that go together: a 7-year-old gets the height, head and limbs of a 7-year-old, not a small adult.
 
