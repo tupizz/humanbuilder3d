@@ -5,10 +5,13 @@ import { createRig, type Rig } from '../motion/solver.ts'
 import { measure } from '../person/measure.ts'
 import { Ball, RADIUS } from './ball.ts'
 import type { Member } from './cast.ts'
-import type { Fit } from './touch.ts'
+import type { Ball as Round } from './shape.ts'
+import { ROUND, type Fit } from './touch.ts'
 import { Life, type Seen } from './life.ts'
 
 export const TICK = 1 / 60
+/** metres from a hand within which other people matter to it */
+const CLOSE = 0.35
 
 export interface Someone extends Member {
   rig: Rig
@@ -75,6 +78,15 @@ export class Waiting {
     }
   }
 
+  /** What other people have close to somebody's hands, in the frame that person moves in. */
+  private near(p: Someone): Round[] {
+    const hands = (['hand_l', 'hand_r'] as const).map((n) => p.frame.world.position[bone(n)])
+    return this.people.flatMap((other) => (other === p ? [] : ROUND.flatMap(([name, radius]) => {
+      const [x, y, z] = other.frame.world.position[bone(name)], [ax, az] = this.inside(p, ...this.outside(other, x, z))
+      return hands.some((h) => Math.hypot(h[0] - ax, h[1] - y, h[2] - az) < CLOSE + radius) ? [{ at: [ax, y, az] as [number, number, number], radius }] : []
+    })))
+  }
+
   step() {
     const { ball, clock } = this
     this.time += TICK
@@ -99,11 +111,11 @@ export class Waiting {
       const claimed = this.people.slice(0, i).some(({ life }) => life?.soon)
       return p.life.step(TICK, p.frame, seen, claimed || beside.some((l) => l.stirred), beside.map((l) => l.rest), beside.some((l) => l.stepping))
     })
-    const middle = clock?.() ?? 0
+    const middle = clock?.() ?? 0, near = this.people.map((p) => this.near(p))
     this.people.forEach((p, i) => {
       p.before = p.frame
       const frame = p.mover.advance(TICK, asks[i])
-      p.frame = p.life?.finish(TICK, p.rig, frame) ?? frame
+      p.frame = p.life?.finish(TICK, p.rig, frame, near[i]) ?? frame
     })
     if (clock) {
       this.cost.life += (middle - start - this.cost.life) * 0.05

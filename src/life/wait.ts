@@ -20,10 +20,14 @@ const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
 const SAY: Record<Rest, string> = { hang: 'hanging', crossed: 'folded', behind: 'behind the back', front: 'held in front', hips: 'on the hips', 'hip l': 'on the left hip', 'hip r': 'on the right hip' }
 /** seconds a pose left behind takes to be forgotten: trunk and weight, and arms */
 const SETTLE = 1.6, ARMS = 1.1
+/** seconds the recorded arms are softened over */
+const UNHURRIED = 0.5
 /** seconds a foot needs to find another place */
 const STEP = 2
 /** pieces a person does not come back to at once */
 const FRESH = 8
+/** seconds without a change of leg or arms that nobody minds, and how many more make a piece about three times less likely */
+const CALM = 8, DULL = 3
 /** the holds of two hands */
 const PAIRS: Way[] = ['cross', 'front', 'behind']
 /** samples within which two hands leave together */
@@ -46,6 +50,12 @@ const CHEST = 18
 
 /** The share of a piece with two thirds of the weight on one leg. */
 const loaded = ({ curves: [left] }: Piece) => left.filter((v) => v > 66 || v < 34).length / left.length
+
+/** Samples of a piece until the weight goes over to the other leg or a hand to another place. */
+const calm = ({ curves: [left], holds }: Piece) => {
+  const over = left.findIndex((v, i) => i > 0 && (left[0] > 50 ? v < 42 : v > 58))
+  return Math.min(over < 0 ? left.length : over, ...SIDES.flatMap((s) => holds[s].slice(1).map(([, i]) => i)))
+}
 
 /** Both hands hang from the first to the last. */
 const bare = ({ holds }: Piece) => [...holds.l, ...holds.r].every(([way]) => way === '')
@@ -110,7 +120,11 @@ export class Wait {
   private readonly hold: Hold = { l: free(), r: free(), over: 'l' }
   /** how fast the piece goes on: nearly not at all while somebody beside is moving and this person was about to */
   private readonly flow = new Soft(1, 0.6)
+  /** the recorded arms, without the haste of a hand that goes up to the face in a third of a second */
+  private readonly follow: Record<Side, Record<'flex' | 'abd' | 'rot' | 'elbow', Soft>>
   private beside: Rest[] = []
+  /** seconds since the weight went to the other leg or a hand to another place */
+  private idle = 0
   private from: Rest = 'hang'
 
   constructor(person: Person, id: string, beside: Rest[] = []) {
@@ -136,6 +150,8 @@ export class Wait {
     this.time = this.length * draw.range(0, 0.6)
     this.last = this.before = this.sample(this.time)
     for (const s of SIDES) for (const w of WAYS) this.hold[s][w] = this.way(s, 0) === w ? 1 : 0
+    const start = (s: Side, k: string) => new Soft(this.last[library.keys.indexOf(`${s} ${k}`)] * deg, UNHURRIED), arm = (s: Side) => ({ flex: start(s, 'flex'), abd: start(s, 'abd'), rot: start(s, 'rot'), elbow: start(s, 'elbow') })
+    this.follow = { l: arm('l'), r: arm('r') }
   }
 
   /** Something happens in the arms right now. */
@@ -194,7 +210,7 @@ export class Wait {
       // how far the arms and the trunk would have to jump
       const jump = first ? 0 : library.keys.reduce((s, k, i) => s + ((this.value(piece, mirrored, i, 0) - this.last[i]) * (k === 'left' || / rot$/.test(k) ? 0.5 : 1)) ** 2, 0) ** 0.5
       const legs = this.old ? loaded(piece) * 4 : 0
-      const score = -jump / 22 - legs - same - Math.abs(piece.lively - this.lively) * 5 + Math.log(this.fond[to]) - Math.log(-Math.log(draw.next() || 1e-9))
+      const score = -jump / 22 - legs - same - Math.abs(piece.lively - this.lively) * 5 + Math.log(this.fond[to]) + (this.old ? 0 : Math.min(0, CALM - this.idle - calm(piece) * library.every) / DULL) - Math.log(-Math.log(draw.next() || 1e-9))
       if (score > top) (top = score), (best = { piece, mirrored })
     }
     if (!best) {
@@ -231,7 +247,7 @@ export class Wait {
     if (this.began) this.next()
     this.time += dt * this.pace * this.flow.step(stirred && this.soon ? 0.1 : 1, dt)
     this.reach(dt)
-    const { keys } = this.library, now = this.sample(this.time)
+    const { keys } = this.library, now = this.sample(this.time), side = Number(this.last[keys.indexOf('left')] > 50)
     const c = Object.fromEntries(keys.map((k, i) => {
       // what is left over dies away like a spring that never swings back
       const l = this.left[i], w = 5.8 / (/^[lr] /.test(k) ? ARMS : SETTLE), pull = l.speed + w * l.gap, fade = Math.exp(-w * dt)
@@ -241,9 +257,10 @@ export class Wait {
     })) as Record<string, number>
     this.before = this.last
     this.last = keys.map((k) => c[k])
+    this.idle = this.moving || Number(c.left > 50) !== side ? 0 : this.idle + dt
     const leg = keys.indexOf('left'), share = (t: number) => this.sample(this.time + t)[leg] + this.left[leg].gap
     const steady = this.time + STEP < this.length && [0, 0.5, 1, 1.5, STEP].every((t) => (c.left > 50 ? share(t) > 70 : share(t) < 30))
-    const arm = (s: string): Arm => ({ flex: c[`${s} flex`] * deg, abd: c[`${s} abd`] * deg, rot: c[`${s} rot`] * deg, elbow: c[`${s} elbow`] * deg })
+    const arm = (s: Side): Arm => Object.fromEntries((['flex', 'abd', 'rot', 'elbow'] as const).map((k) => [k, this.follow[s][k].step(c[`${s} ${k}`] * deg, dt)]))
     // the trunk goes along with an arm on its way: that shoulder forward for what is ahead, back for what is behind
     let flex = 0, twist = 0
     for (const s of SIDES) for (const w of WAYS) {

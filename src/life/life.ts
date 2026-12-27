@@ -13,6 +13,7 @@ import { createChance, Soft, wrap, type Chance } from './chance.ts'
 import { lay } from './lay.ts'
 import { mannerOf, type Manner } from './manner.ts'
 import { Notice, type Seen } from './notice.ts'
+import type { Ball } from './shape.ts'
 import { Stance, type Resting } from './stance.ts'
 import { Touch, type Fit } from './touch.ts'
 import { Wait, type Moment, type Rest } from './wait.ts'
@@ -151,8 +152,8 @@ export class Life {
     return at > 0 ? Math.sin((Math.PI * at) / length) ** 2 : 0
   }
 
-  /** The pose the engine made of the wish, with the learned trunk, head and arms on it. */
-  finish(dt: number, rig: Rig, frame: Frame): Frame {
+  /** The pose the engine made of the wish, with the learned trunk, head and arms on it. `near`: what is close of other people. */
+  finish(dt: number, rig: Rig, frame: Frame, near: Ball[] = []): Frame {
     const { hold } = this.moment, [l, r] = this.manner.hands
     // the feet change their heading at once when one lifts; the back follows softly
     const facing = this.facing.step(this.facing.value + wrap(feetHeading(frame) - this.facing.value), dt)
@@ -165,7 +166,7 @@ export class Life {
     const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
     const hang = (arm: Arm, own: Hand, by: number): Arm => ({ ...arm, wrist: own.wrist! + SMALL.wrist * by, deviation: own.deviation, pronation: own.turn! + SMALL.turn * by, fist: SMALL.fist * by + 0.06 + 0.4 * own.curl + 0.1 * Math.min(1, (arm.elbow ?? 0) / 1.4) })
     const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, first = lay(rig, frame, own, facing, { ...taken, arms: 1 })
-    const arms = this.touch?.free(first.world, own.l, own.r, hold, dt) ?? own
+    const arms = this.touch?.free(first.world, own.l, own.r, hold, dt, near) ?? own
     const done = lay(rig, frame, { ...upper, l: arms.l, r: arms.r }, facing, taken)
     const x = done.com[0] - frame.com[0], z = done.com[2] - frame.com[2], sin = Math.sin(facing), cos = Math.cos(facing)
     // on the way round the engine has its own balance

@@ -9,7 +9,7 @@ import { bone } from '../body/skeleton.ts'
 import type { Side } from '../motion/mover.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { deg, ease } from './chance.ts'
-import { along, clamp, dot, FORE, HAND, less, long, QUARTER, formOf, Shape, type Form, type Limb, type Trunk } from './shape.ts'
+import { along, clamp, dot, FORE, HAND, less, long, QUARTER, formOf, Shape, type Ball, type Form, type Limb, type Trunk } from './shape.ts'
 import type { Skin } from './skin.ts'
 
 /** what a hand can lie on: the other arm, the hip, the chin, and the other hand in front or behind */
@@ -35,17 +35,27 @@ const EVERY = 3
 const SEAT = 0.9
 /** what is wrong with a pose, in square millimetres, from which on it may be caught on the wrong side of something */
 const CAUGHT = 100
+/** metres a hand keeps from other people */
+const APART = 0.09
+/** the round pieces of a body that somebody else's hand could meet, metres */
+export const ROUND: [string, number][] = [
+  ...(['l', 'r'] as const).flatMap((s): [string, number][] => [[`upperarm_${s}`, 0.06], [`lowerarm_${s}`, 0.045], [`hand_${s}`, 0.035], [`middle_01_${s}`, 0.03], [`middle_03_${s}`, 0.015], [`thigh_${s}`, 0.1]]),
+  ['spine_03', 0.15], ['spine_01', 0.14], ['pelvis', 0.15],
+]
 /** where the hand lies on the other upper arm, from the shoulder down */
 const GRIP = 0.8
 /** the pieces of an arm before those of its hand */
 const ARM = FORE.length
 /** room left between the two arms, for what the round forms do not know of the skin */
-const SPARE = 0.005
+const SPARE = 0.006
 const CHEST = bone('spine_03')
 const SIGN = [1, -1] as const, SIDES = ['l', 'r'] as const
 
 /** the pieces of the hand that are asked against the trunk: the ones that stick out */
 const OUTER = [HAND.palm, HAND.knuckle, HAND.finger, HAND.index, HAND.middle, HAND.small, HAND.thumb, HAND.root].map((i) => ARM + i)
+
+/** the pieces of an arm that are asked against other people */
+const OTHERS = [1, 3, ARM + HAND.palm, ARM + HAND.finger, ARM + HAND.middle]
 
 /** the ends of the fingers and of the thumb */
 const TIPS = [HAND.index, HAND.middle, HAND.ring, HAND.small, HAND.thumb].map((i) => ARM + i)
@@ -68,7 +78,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b))
 
 /** The body in one tick, and what the arms are near enough to for their skin to matter: the same during one search. */
-interface Scene { trunk: Trunk; chest: Quat; hold: Hold; arms: boolean; hands: boolean; head: boolean[] }
+interface Scene { trunk: Trunk; chest: Quat; hold: Hold; arms: boolean; hands: boolean; head: boolean[]; near: Ball[] }
 /** What is wrong with a pose, in millimetres: what each arm has with the body, and the two with each other. */
 interface Tried { limbs: Limb[]; own: number[][]; both: number[] }
 
@@ -128,8 +138,8 @@ export class Touch {
     this.pace.fill(0)
   }
 
-  private scene(world: World, q: number[], hold: Hold): Scene {
-    const scene: Scene = { trunk: this.shape.trunkOf(world), chest: world.rotation[CHEST], hold, arms: true, hands: true, head: [q[3] > 55 * deg, q[N + 3] > 55 * deg] }
+  private scene(world: World, q: number[], hold: Hold, near: Ball[] = []): Scene {
+    const scene: Scene = { trunk: this.shape.trunkOf(world), chest: world.rotation[CHEST], hold, arms: true, hands: true, head: [q[3] > 55 * deg, q[N + 3] > 55 * deg], near }
     const [a, b] = [this.limb(scene, q, 0), this.limb(scene, q, 1)]
     scene.hands = long(less(a.wrist, b.wrist)) < 0.34
     scene.arms = scene.hands || least([...this.shape.forearms(a, b), ...this.shape.forearms(b, a)]) < 0.15
@@ -169,6 +179,7 @@ export class Touch {
     // the upper arm rests against the ribs, soft on soft
     push(Math.min(0, shape.fromTrunk(trunk, along(limb.shoulder, limb.elbow, 0.6)) - balls[0].radius * 0.7))
     if (scene.head[i]) for (const k of [...OUTER, ARM - 1]) push(Math.min(0, shape.fromHead(trunk, balls[k].at) - balls[k].radius))
+    for (const other of scene.near) for (const k of OTHERS) push(Math.min(0, long(less(balls[k].at, other.at)) - balls[k].radius - other.radius - APART))
     const near = clamp(least(hand), 0, 0.15), palm = clamp(hand[0], 0, 0.15)
     const hip = touching(own.hip), cross = touching(own.cross), behind = touching(own.behind), over = hold.over === SIDES[i]
     if (hip) {
@@ -295,9 +306,9 @@ export class Touch {
     })
   }
 
-  /** The two arms, moved as little as the body asks for. `world` is the pose they would have had. */
-  free(world: World, l: Arm, r: Arm, hold: Hold, dt: number): { l: Arm; r: Arm } {
-    const wish = this.wish([l, r].flatMap((a) => PARTS.map((k) => (a[k] ?? 0) * (k === 'fist' ? QUARTER : 1))), hold), scene = this.scene(world, wish.map((v, i) => v + this.kept[i]), hold)
+  /** The two arms, moved as little as the body asks for. `world` is the pose they would have had, `near` what is close of other people. */
+  free(world: World, l: Arm, r: Arm, hold: Hold, dt: number, near: Ball[] = []): { l: Arm; r: Arm } {
+    const wish = this.wish([l, r].flatMap((a) => PARTS.map((k) => (a[k] ?? 0) * (k === 'fist' ? QUARTER : 1))), hold), scene = this.scene(world, wish.map((v, i) => v + this.kept[i]), hold, near)
     if (this.tick++ % EVERY === 0) {
       // the answer hardly moves from one time to the next: it goes on from there
       let best = this.settle(scene, wish, wish.map((v, i) => v + this.found[i]), ROOM, 1)

@@ -7,6 +7,7 @@ import type { Angles } from '../src/body/joints.ts'
 import { bone } from '../src/body/skeleton.ts'
 import { cast } from '../src/life/cast.ts'
 import { QUARTER } from '../src/life/shape.ts'
+import { ROUND } from '../src/life/touch.ts'
 import { Waiting } from '../src/life/waiting.ts'
 import { PEOPLE } from '../src/motion/scenarios.ts'
 import { createPerson } from '../src/person/person.ts'
@@ -57,9 +58,6 @@ function holds() {
   mkdirSync('out/life', { recursive: true })
   writePng('out/life/hands.png', s.width, s.height, s.rgb)
 }
-
-/** round pieces of a body that could meet somebody else's, metres */
-const ROUND: [string, number][] = [...['l', 'r'].flatMap((s): [string, number][] => [[`upperarm_${s}`, 0.06], [`lowerarm_${s}`, 0.045], [`hand_${s}`, 0.035], [`middle_01_${s}`, 0.03], [`middle_03_${s}`, 0.015], [`thigh_${s}`, 0.1]]), ['spine_03', 0.15], ['spine_01', 0.14], ['pelvis', 0.15]]
 
 function moving(group: number, seconds: number) {
   const members = cast(group), bodies = members.map((m) => figure(m.person)), waiting = new Waiting(members, true, undefined, bodies.map(fitted))

@@ -83,19 +83,36 @@ describe.each([0, 1, 2])('three people of group %i', (number) => {
   })
 })
 
+/** How often the weight went to the other leg or a hand came to rest somewhere else, read from the poses. */
+function changes(frames: Frame[]): number {
+  let count = 0, leg = 0
+  const share = (f: Frame) => { const l = at(f, 'foot_l'), r = at(f, 'foot_r'), w = less(l, r); return ((f.com[0] - r[0]) * w[0] + (f.com[2] - r[2]) * w[2]) / (w[0] ** 2 + w[2] ** 2) }
+  for (const f of frames) {
+    const now = share(f) > 0.6 ? 1 : share(f) < 0.4 ? -1 : leg
+    if (leg && now !== leg) count++
+    leg = now
+  }
+  for (const h of ['hand_l', 'hand_r']) {
+    const place = frames.map((f) => less(at(f, h), at(f, 'spine_03')))
+    let rest = place[0]
+    for (let i = 30; i < place.length; i++) if (Math.hypot(...less(place[i], place[i - 30])) < 0.02 && Math.hypot(...less(place[i], rest)) > 0.2) (rest = place[i]), count++
+  }
+  return count
+}
+
 test('in the first group the man changes legs or arms at least twice, and the old woman turns from hips and chest', () => {
   const waiting = new Waiting(cast(0), true, undefined, cast(0).map((m) => hands(m.person)))
   const chest: number[] = [], hips: number[] = []
-  const started = [0, 0, 0]
+  const man: Frame[] = []
   for (let i = 0; i < 26 * 60; i++) {
     waiting.step()
     if (i < 360) continue
-    waiting.people.forEach((p, k) => { if (p.life!.began?.startsWith('the arms')) started[k]++ })
+    man.push(waiting.people[1].frame)
     const a = waiting.people[0].frame.angles
     hips.push(a.pelvis!.turn! / deg)
     chest.push((a.pelvis!.turn! + a.spine!.twist!) / deg)
   }
-  expect(started[1]).toBeGreaterThanOrEqual(2)
+  expect(changes(man)).toBeGreaterThanOrEqual(2)
   expect(Math.max(...chest) - Math.min(...chest)).toBeGreaterThan(5)
   expect(Math.max(...hips) - Math.min(...hips)).toBeGreaterThan(3)
 }, 30_000)
