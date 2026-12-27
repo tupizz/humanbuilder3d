@@ -610,7 +610,7 @@ function growShort(g: Growth): Strand[] {
   const path = (root: Root, length: number, height: number, segments: number, stiff: number, lean: number) =>
     length > 90 && spec.way !== 'back' ? hang(g, root, length, height, segments, lean, false) : walk(g, root, length, height, segments, stiff, lean)
 
-  const locks: Lock[] = spread(g, curly ? 2000 : 3300, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q))).map(({ root, q }) => {
+  const locks: Lock[] = spread(g, curly ? 2700 : 3300, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q))).map(({ root, q }) => {
     const length = Math.max(CUT * 0.7, lengthAt(q) * (0.78 - 0.2 * spec.chop + (0.34 + 0.2 * spec.chop) * random.next()) * (0.6 + 0.4 * full(q))) * (curly ? 0.8 : 1)
     // Where few hairs are left they lie singly, not in tufts.
     const rank = random.next(), edge = full(q) * smoothstep(0.15, 0.75, scalp.density(q))
@@ -618,7 +618,7 @@ function growShort(g: Growth): Strand[] {
     const segments = curly ? 4 : length < 16 ? 2 : length < 32 ? 3 : length < 60 ? 4 : Math.round(length / 14)
     const roll = random.next()
     const column = curly && edge > 0.4 ? (roll < 0.75 ? Column.curl : roll < 0.92 ? Column.coil : Column.frizz) : edge < 0.5 ? (roll < 0.35 ? Column.thin : Column.wisp) : rank < 0.5 ? (roll < 0.8 ? Column.full : Column.lock) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp
-    const width = (curly ? 9 : rank < 0.5 ? 5.5 : 3.4) * Math.min(1, 0.35 + length / 45) * (0.55 + 0.9 * random.next()) * (0.45 + 0.55 * edge)
+    const width = (curly ? 7 : rank < 0.5 ? 5.5 : 3.4) * Math.min(1, 0.35 + length / 45) * (0.55 + 0.9 * random.next()) * (0.45 + 0.55 * edge)
     const points = path(root, length, tallAt(q, length) * (curly ? 1.7 : 1) * (0.15 + 0.95 * rank) * (0.45 + 0.55 * edge), segments, 0.45, lean)
     return { root, q, length, rank, points, width, column }
   })

@@ -5,13 +5,28 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 
 ## From the record to the picture
 
-1. `spec.ts` draws the kind of hair, cut, colour, density and loss from the seed, sex and age. Skin is never read.
+1. `styles.ts` lists the cuts people wear now, as numbers: lengths on top, at the sides and low at the back, fade, parting, bangs, the line where the ends are cut, layers, how much the ends break up, and the tie.
+   `spec.ts` draws the kind of hair, cut, colour, density and loss from the seed, sex and age. Skin is never read.
 2. `places.ts` finds the places on the head. It is the one file to change when the head is built another way.
 3. `scalp.ts` holds the maps of the scalp: hairline, density, length, parting, whorl and combing.
-4. `grow.ts` lays the locks: cut, hanging, coiled, tied, braided, locs, shaved and bald. `facial.ts` does brows, lashes and beard.
+4. `grow.ts` lays the locks: cut, hanging, coiled, tied or wound in a bun, braided, braided on the skin, locs, shaved and bald. `facial.ts` does brows, lashes and beard.
 5. `surface.ts` keeps them out of skin, ears, neck and shoulders with a grid of distances to the skin.
 6. `geometry.ts` turns strands into ribbons and measures how deep each point lies in the hair, which gives the shade inside the mass.
 7. `src/render/hair.ts` draws them, and `src/hair/skin.ts` darkens the skin at the roots.
+
+## Cuts
+
+`hr.style` in the address, or `hair.style` in the record, asks for one by name; without it the seed picks one that suits the curl, the sex, the age and the length that was asked for.
+To add a cut, add a row to `src/hair/styles.ts` and look at it with `node tools/hair-preview.ts --query "s=3&sx=1&hr.type=wavy&hr.style=mullet"`.
+
+| Length | Cuts |
+| --- | --- |
+| shaved | buzz |
+| short | crewcut, crop, brushed, sidepart, slickback, quiff, curlytop, coilfade, pixie, bixie, curlycrop, coils |
+| medium | curtains, flow, mullet, bob, frenchbob, lob, shag, rounded, afro |
+| long | long, layers, longbangs, wolf, bigafro |
+| tied | ponytail, hightail, bun, puff |
+| braids, locs | boxbraids, cornrows, locs, twists |
 
 ## Why ribbons of locks
 

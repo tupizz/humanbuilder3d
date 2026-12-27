@@ -66,7 +66,8 @@ export const STYLES = {
   rounded: { cut: 'medium', curls: ['curly'], men: 6, women: 22, top: [190, 240], way: 'parted', parting: [10, 34], level: [-35, -10], layers: 0.35 },
   afro: { cut: 'medium', curls: ['coily'], men: 6, women: 24, older: 0.6, top: [70, 130] },
 
-  long: { cut: 'long', curls: every, men: 3, women: 15, older: 0.35, top: [300, 440], way: 'parted', parting: [0, 34] },
+  bigafro: { cut: 'long', curls: ['coily'], men: 2, women: 5, older: 0.4, top: [150, 215] },
+  long: { cut: 'long', curls: loose, men: 3, women: 15, older: 0.35, top: [300, 440], way: 'parted', parting: [0, 34] },
   layers: { cut: 'long', curls: soft, men: 0, women: 13, older: 0.35, top: [340, 440], way: 'parted', parting: [0, 6], bangs: 'curtain', layers: 0.3, frame: 0.4 },
   longbangs: { cut: 'long', curls: soft, men: 0, women: 6, older: 0.3, top: [330, 440], way: 'parted', parting: [0, 5], bangs: 'full' },
   wolf: { cut: 'long', curls: soft, men: 2, women: 5, older: 0.1, top: [300, 350], way: 'parted', parting: [0, 6], bangs: 'curtain', layers: 0.85, frame: 0.5, chop: 1 },
