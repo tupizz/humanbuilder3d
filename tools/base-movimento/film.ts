@@ -1,0 +1,147 @@
+/**
+ * The film: our engine and the movement learned from people, side by side, same person, same camera, normal speed.
+ *   node tools/base-movimento/film.ts <scene> [--blind]     one scene  ->  out/base-movimento/film/<scene>.mp4
+ *   node tools/base-movimento/film.ts --join a,b,c <name>   scenes one after the other  ->  out/base-movimento/<name>.mp4
+ *   node tools/base-movimento/film.ts <scene> --strip <from> <step>   a dense strip of frames as one picture
+ */
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import type { Command, Frame } from '../../src/motion/mover.ts'
+import { Mover } from '../../src/motion/mover.ts'
+import type { PersonPatch } from '../../src/person/person.ts'
+import { writePng } from '../preview/png.ts'
+import { render, type Picture, type PreviewMesh } from '../preview/raster.ts'
+import { label, sheet } from '../preview/sheet.ts'
+import { CURVES, PIECES, someone } from './body.ts'
+import { drawOf } from './learned.ts'
+import { People } from './pieces.ts'
+
+const FPS = 30, W = 480, H = 620, OUT = 'out/base-movimento'
+
+export interface Moving { command(c: Command): void; advance(dt: number): Frame; ground(x: number, z: number): number; props?: () => PreviewMesh[] }
+interface Actor { patch: PersonPatch; seed?: number; aside?: number }
+interface Scene {
+  actors: Actor[]
+  script: [number, Command][]
+  from: number
+  to: number
+  views: { azimuth: number; span: number; high?: number }[]
+}
+const MAN: PersonPatch = { sex: 1, age: 30, fat: 0.2, height: 1.78 }, WOMAN: PersonPatch = { sex: 0, age: 33, fat: 0.26, height: 1.66 }
+const SIDE = { azimuth: 82, span: 2.25 }, FRONT = { azimuth: 8, span: 2.25 }
+export const SCENES: Record<string, Scene> = {
+  'walk-side': { actors: [{ patch: MAN }], script: [[0, { action: 'walk' }]], from: 2.5, to: 7, views: [SIDE] },
+  'walk-front': { actors: [{ patch: WOMAN, seed: 5 }], script: [[0, { action: 'walk' }]], from: 2.5, to: 7, views: [FRONT] },
+  ages: {
+    actors: [{ patch: MAN, aside: -0.72 }, { patch: { sex: 0, age: 45, fat: 0.33, height: 1.65 }, seed: 3, aside: 0 }, { patch: { sex: 1, age: 75, fat: 0.28, height: 1.7 }, seed: 8, aside: 0.72 }],
+    script: [[0, { action: 'walk', speed: 1.1 }]], from: 2.5, to: 8, views: [{ azimuth: 28, span: 3.5 }],
+  },
+  run: { actors: [{ patch: MAN }], script: [[0, { action: 'run' }]], from: 3, to: 6.5, views: [SIDE] },
+  'run-front': { actors: [{ patch: WOMAN, seed: 5 }], script: [[0, { action: 'run' }]], from: 3, to: 6, views: [FRONT] },
+  stop: { actors: [{ patch: MAN }], script: [[0, { action: 'run' }], [4, { action: 'stop' }]], from: 2.8, to: 7.6, views: [SIDE] },
+}
+
+function floorMesh(ground: (x: number, z: number) => number, z0: number, wide: number): PreviewMesh {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = []
+  const quad = (points: number[][], shade: number) => {
+    const n = positions.length / 3
+    for (const p of points) (positions.push(...p), colors.push(shade, shade, shade * 1.02))
+    indices.push(n, n + 1, n + 2, n, n + 2, n + 3)
+  }
+  const step = 0.02, from = Math.floor((z0 - 2.6) / 0.5) * 0.5
+  let level = ground(0, from), start = from
+  const flat = (a: number, b: number, y: number) => {
+    // slabs of half a metre, so that travel is seen
+    for (let z = a; z < b - 1e-6; ) {
+      const end = Math.min(b, (Math.floor(z / 0.5 + 1e-6) + 1) * 0.5)
+      quad([[-wide, y - 0.002, z], [-wide, y - 0.002, end], [wide, y - 0.002, end], [wide, y - 0.002, z]], Math.round(z / 0.5 - 0.499) % 2 ? 0.5 : 0.56)
+      if (y > 0.01) for (const x of [-wide, wide]) quad([[x, y - 0.002, z], [x, 0, z], [x, 0, end], [x, y - 0.002, end]], 0.36)
+      z = end
+    }
+  }
+  for (let z = from; z < from + 5.4; z += step) {
+    const y = ground(0, z + step / 2)
+    if (Math.abs(y - level) > 0.01) {
+      flat(start, z, level)
+      quad([[-wide, level, z], [wide, level, z], [wide, y, z], [-wide, y, z]], 0.42)
+      start = z
+      level = y
+    }
+  }
+  flat(start, from + 5.4, level)
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices), colors: new Float32Array(colors), edges: new Uint32Array() }
+}
+
+export function performer(kind: 'engine' | 'learned', who: ReturnType<typeof someone>, seed: number): Moving {
+  if (kind === 'engine') return new Mover(who.rig, who.person)
+  return new People(who.rig, who.person, CURVES, PIECES, drawOf(seed))
+}
+
+/** Pictures of one scene, one row of views for each side. */
+export function* play(name: string, kinds: ('engine' | 'learned')[], times?: number[], size: [number, number] = [W, H]): Generator<Picture[]> {
+  const scene = SCENES[name]
+  const people = scene.actors.map((a) => someone(a.patch, a.seed ?? 1))
+  const sides = kinds.map((k) => ({ next: 0, all: scene.actors.map((a, i) => ({ who: people[i], aside: a.aside ?? 0, m: performer(k, people[i], a.seed ?? 1), f: undefined as Frame | undefined })) }))
+  const end = times ? times.at(-1)! : scene.to
+  let shot = 0
+  const camera = kinds.map(() => undefined as [number, number] | undefined)
+  for (let i = 1; i <= Math.round(end * 60); i++) {
+    for (const side of sides) {
+      while (side.next < scene.script.length && scene.script[side.next][0] <= (i - 1) / 60 + 1e-9) {
+        for (const a of side.all) a.m.command(scene.script[side.next][1])
+        side.next++
+      }
+      for (const a of side.all) a.f = a.m.advance(1 / 60)
+    }
+    const t = i / 60
+    if (times ? shot >= times.length || t < times[shot] - 1e-6 : t <= scene.from || i % 2) continue
+    shot++
+    yield sides.flatMap((side, s) => {
+      const z = side.all.reduce((sum, a) => sum + a.f!.com[2], 0) / side.all.length, y = side.all[0].m.ground(0, z)
+      // the camera follows gently, so that no jerk of the body hides in it
+      const c = (camera[s] = camera[s] && !times ? [camera[s]![0] + (z - camera[s]![0]) * 0.35, camera[s]![1] + (y - camera[s]![1]) * 0.05] : [z, y])
+      const near = side.all.map((a) => {
+        const p = a.who.mesh(a.f!.angles, a.f!.world)
+        for (let k = 0; k < p.length; k += 3) p[k] += a.aside
+        return a.who.dressed(p)
+      })
+      const meshes = [...near, ...side.all.flatMap((a) => a.m.props?.() ?? []), floorMesh((x, at) => side.all[0].m.ground(x, at), c[0], side.all.length > 1 ? 1.5 : 0.8)]
+      return scene.views.map((v) => render(meshes, { azimuth: v.azimuth, elevation: 7, target: [0, c[1] + (v.high ?? v.span * 0.41), c[0]], span: v.span }, { width: size[0], height: size[1], supersample: 2, floor: false }))
+    })
+  }
+}
+
+const run = (args: string[]) => {
+  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { encoding: 'utf8' })
+  if (r.status) throw new Error(r.stderr)
+}
+const NAMES: Record<string, string> = { engine: 'OUR ENGINE', learned: 'LEARNED FROM PEOPLE' }
+
+if (import.meta.main) {
+  const args = process.argv.slice(2)
+  mkdirSync(`${OUT}/film`, { recursive: true })
+  if (args[0] === '--join') {
+    const list = args[1].split(',').map((n) => `file 'film/${n}.mp4'`).join('\n')
+    writeFileSync(`${OUT}/${args[2]}.txt`, list)
+    run(['-f', 'concat', '-safe', '0', '-i', `${OUT}/${args[2]}.txt`, '-c', 'copy', `${OUT}/${args[2]}.mp4`])
+  } else if (args[1] === '--strip') {
+    const from = +args[2], step = +args[3], times = Array.from({ length: +(args[4] ?? 10) }, (_, i) => from + i * step), rows: Picture[][] = []
+    for (const shots of play(args[0], ['engine', 'learned'], times, [200, 320])) shots.forEach((p, i) => (rows[i] ??= []).push(p))
+    const s = sheet(rows)
+    writePng(`${OUT}/strip-${args[0]}.png`, s.width, s.height, s.rgb)
+  } else {
+    // --blind: no names, and the sides swapped where the letters of the scene say so
+    const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 2 === 1
+    const kinds: ('engine' | 'learned')[] = swap ? ['learned', 'engine'] : ['engine', 'learned']
+    let out: ReturnType<typeof spawn> | undefined
+    for (const shots of play(args[0], kinds)) {
+      shots.forEach((p, i) => label(p, blind ? 'AB'[i] : NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))
+      if (!blind) shots.slice(0, 1).forEach((p) => label(p, args[0].replace('-', ' '), 14, p.height - 30, 3))
+      const s = sheet([shots])
+      out ??= spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${s.width}x${s.height}`, '-r', `${FPS}`, '-i', '-', '-c:v', 'libx264', '-threads', '1', '-crf', '19', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/film/${args[0]}${blind ? '-blind' : ''}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
+      if (!out.stdin!.write(s.rgb)) await new Promise((r) => out!.stdin!.once('drain', r))
+    }
+    out!.stdin!.end()
+    await new Promise((r) => out!.on('close', r))
+  }
+}
