@@ -36,9 +36,6 @@ function spread(g: Growth, count: number, stream: string, share: (q: V3) => numb
   const [ox, oy, oz] = g.head.origin
   for (let tries = 0; tries < most; tries++) {
     const root = patch.draw(random)
-    const q = g.scalp.local(root.p)
-    const want = share(q)
-    if (want <= 0 || random.next() > want) continue
     const x = root.p[0] - ox, y = root.p[1] - oy, z = root.p[2] - oz
     const i = Math.floor(x / cell), j = Math.floor(y / cell), k = Math.floor(z / cell)
     const reach = (apart * (1 - (0.35 * tries) / most)) ** 2
@@ -48,6 +45,9 @@ function spread(g: Growth, count: number, stream: string, share: (q: V3) => numb
       if (list) for (let m = 0; m < list.length; m += 3) if ((list[m] - x) ** 2 + (list[m + 1] - y) ** 2 + (list[m + 2] - z) ** 2 < reach) { free = false; break }
     }
     if (!free) continue
+    const q = g.scalp.local(root.p)
+    const want = share(q)
+    if (want <= 0 || random.next() > want) continue
     const at = key(i, j, k), list = cells.get(at)
     if (list) list.push(x, y, z)
     else cells.set(at, [x, y, z])
