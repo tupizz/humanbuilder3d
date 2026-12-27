@@ -2,7 +2,7 @@
 import { createRng, type Rng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import { SHADES, pigmentColor, type Rgb, type Shade } from './color.ts'
-import { STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
+import { READY, STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
 
 export const CURLS = ['straight', 'wavy', 'curly', 'coily'] as const
 export const CUTS = ['bald', 'shaved', 'short', 'medium', 'long', 'tied', 'braids', 'locs'] as const
@@ -97,14 +97,15 @@ export function hairSpec(person: Person): HairSpec {
   const thinning = !male && age >= 18 && random.next() < clamp01(0.12 + (age - 25) * 0.0085) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
 
   const older = clamp01((age - 30) / 40)
-  const bare = pick(wanted.length, CUTS, loss > 0.75 && random.next() < 0.4 ? 'bald' : 'short') === 'bald' && !wanted.style
+  const bare = wanted.length === 'bald' && !wanted.style
   const usual = (name: StyleName) => {
     const s: Style = STYLES[name]
     return s.curls.includes(curl) ? (male ? s.men : s.women) * (1 + ((s.older ?? 1) - 1) * older) : 0
   }
   // Of the length that was asked for; what nobody of this sex usually wears only if there is nothing else.
   const asked = STYLE_NAMES.filter((name) => STYLES[name].cut === wanted.length)
-  const from = asked.length ? asked : STYLE_NAMES
+  // A man who has lost much of it shaves the rest.
+  const from = asked.length ? asked : loss > 0.5 ? (['buzz'] as const) : STYLE_NAMES.filter((name) => READY.has(name))
   const some = from.some((name) => usual(name) > 0)
   const fits = from.some((name) => (STYLES[name].curls as Curl[]).includes(curl))
   const drawn = weighted(random, Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))) as StyleName
@@ -134,7 +135,8 @@ export function hairSpec(person: Person): HairSpec {
   const hand = random.next() < 0.5 ? -1 : 1, off = draw(shape.parting)
   const parting = way === 'parted' && off !== undefined ? off * hand : null
 
-  const beardDraw = weighted<Beard>(random, { none: 0.45, stubble: 0.25, short: 0.14, full: 0.08, moustache: 0.03, goatee: 0.05 })
+  // Full beard, moustache and goatee are not good enough yet and have to be asked for.
+  const beardDraw = weighted<Beard>(random, { none: 0.45, stubble: 0.25, short: 0.14, full: 0, moustache: 0, goatee: 0 })
   const beard = male && age >= 18 ? pick(wanted.beard, BEARDS, beardDraw) : 'none'
   const beardLength = { none: 0, stubble: 0.8, short: 6, full: 22, moustache: 9, goatee: 9 }[beard]
 
@@ -151,7 +153,7 @@ export function hairSpec(person: Person): HairSpec {
     top, side, nape, fade, way, parting, lift, level,
     bangs: shape.bangs ?? 'none', layers: shape.layers ?? 0, frame: shape.frame ?? 0, chop: shape.chop ?? 0, tie: shape.tie ?? null, bun: shape.bun ?? false,
     recession: male ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
-    crown: cut === 'bald' ? 1 : loss > 0.35 ? clamp01((loss - 0.35) * 1.8) : 0,
+    crown: cut === 'bald' ? 1 : cut === 'shaved' ? 0 : loss > 0.35 ? clamp01((loss - 0.35) * 1.8) : 0,
     thinning,
     male,
     adult: clamp01((age - 8) / 10),
