@@ -25,11 +25,14 @@ for (const [name, path] of [['rig.npz', 'mhr/common/rig.npz'], ['lod2.npz', 'mhr
 
 const m = loadMhr(2), baked = bake(m), count = baked.average.length / 3
 const triangles = Int16Array.from(m.triangles, (v, i) => v - (i > 2 ? m.triangles[i - 3] : 0))
+// a shoe bends at the ball only: it neither follows the shin nor creases like the skin of a foot
+const bareSkin = new Uint8Array(count)
+baked.mark.forEach((k, t) => k !== MARK.shoe && k !== MARK.sole && m.triangles.subarray(t * 3, t * 3 + 3).forEach((v) => (bareSkin[v] = 1)))
 const skinIndex = new Uint8Array(count * 4), skinWeight = new Uint16Array(count * 4)
 for (let v = 0; v < count; v++) {
   const sum = new Map<number, number>()
   for (let k = v * 4; k < v * 4 + 4; k++) if (m.skinWeight[k] > 0) {
-    const b = bone(boneOf(m.joints[m.skinIndex[k]]))
+    const name = boneOf(m.joints[m.skinIndex[k]]), b = bone(bareSkin[v] ? name : name.replace(/^calf\w*(?=_[lr]$)/, 'foot'))
     sum.set(b, (sum.get(b) ?? 0) + m.skinWeight[k])
   }
   ;[...sum].sort((a, b) => b[1] - a[1] || a[0] - b[0]).forEach(([b, w], k) => ((skinIndex[v * 4 + k] = b), (skinWeight[v * 4 + k] = Math.round(w * 65535))))
@@ -39,12 +42,10 @@ const person = pack(MAKERS, {
   average: steps([baked.average], 16), shapes: steps(baked.shapes, 8), sizes: steps(baked.sizes, 16),
 })
 
-// ---- folds; a sole does not crease like the skin under a foot, so those places are left out
-const creases = new Uint8Array(count)
-baked.mark.forEach((k, t) => k !== MARK.sole && m.triangles.subarray(t * 3, t * 3 + 3).forEach((v) => (creases[v] = 1)))
+// ---- folds
 const start = [0], kept: number[] = []
 for (let c = 0; c + 1 < m.start.length; c++) {
-  for (let i = m.start[c]; i < m.start[c + 1]; i++) if (creases[m.vertex[i]]) kept.push(i)
+  for (let i = m.start[c]; i < m.start[c + 1]; i++) if (bareSkin[m.vertex[i]]) kept.push(i)
   start.push(kept.length)
 }
 Object.assign(m, { start: Int32Array.from(start), vertex: Int32Array.from(kept, (i) => m.vertex[i]), delta: Float32Array.from(kept.flatMap((i) => [...m.delta.subarray(i * 3, i * 3 + 3)])) })

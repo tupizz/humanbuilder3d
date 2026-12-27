@@ -64,9 +64,9 @@ function exact(numbers: Float64Array, turns: M3[]): Float32Array {
 
 const poses: Record<string, Angles> = { ...POSES, neck: { neck: { twist: 1.05, flex: 0.2 } }, out: { l: { arm: { abd: 1.2, rot: -1.2, elbow: 1.5 } }, r: { arm: { abd: Math.PI } } } }
 const all: number[] = []
-// the underside of the feet is inside shoes and has no creases of its own here
+// shoes bend at the ball only and are not the foot of the model
 const seen = new Uint8Array(DATA.count)
-DATA.mark.forEach((k, t) => k !== MARK.sole && DATA.indices.subarray(t * 3, t * 3 + 3).forEach((v) => (seen[v] = 1)))
+DATA.mark.forEach((k, t) => k !== MARK.sole && k !== MARK.shoe && DATA.indices.subarray(t * 3, t * 3 + 3).forEach((v) => (seen[v] = 1)))
 const compared = Array.from({ length: m.base.length / 3 }, (_, v) => v).filter((v) => seen[v])
 for (const seed of [201, 202, 203, 204]) {
   const person = createPerson(seed), body = solve(person), measures = learnedMeasures(person)
