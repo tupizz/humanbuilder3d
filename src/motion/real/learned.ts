@@ -334,6 +334,8 @@ export class Learned {
     const [under, over] = feet.l.current.strike > feet.r.current.strike ? [feet.l.current, feet.r.next] : [feet.r.current, feet.l.next], kind = (over ?? under).kind, onStairs = !this.inner.standing && (kind === 'up' || kind === 'down')
     if (onStairs) this.way = kind
     this.climb += ((onStairs && this.stairs ? 1 : 0) - this.climb) * (1 - Math.exp(-(onStairs ? 6 : 9) * dt))
+    // what is left of the stairs ends, or the level gait after them would be held to their coarser rules
+    if (!onStairs && this.climb < 0.01) this.climb = 0
     const near = !this.stairs && !this.inner.standing && (this.edgeWithin(0.3 + 0.5 * speed * unit, e.heading) || Math.abs(feet.l.current.y - feet.r.current.y) > 0.01)
     this.yields = clamp(this.yields + ((onStairs && !this.stairs) || near ? dt : -dt) / YIELD, 0, 1)
     const climb = smooth(this.climb), alone = smooth(this.yields), steps = this.stairs?.[this.way] ?? w
