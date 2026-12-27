@@ -218,7 +218,7 @@ export class Playing implements Source {
   }
   /** near enough to rest to set off again */
   get quiet() {
-    return !!this.rest && this.t > this.rest.from + this.rest.long * 0.45
+    return !!this.rest && this.t > this.rest.from + this.rest.long * 0.1
   }
   advance(dt: number) {
     this.t += dt

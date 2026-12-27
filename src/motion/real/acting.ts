@@ -116,7 +116,7 @@ export class Room {
   }
 }
 
-export interface Act { piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
+export interface Act { /** years */ age: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
 
 /** A recorded piece done with our own feet and hands. */
 export class Acting extends Playing {
@@ -131,6 +131,8 @@ export class Acting extends Playing {
   private readonly before: number
   private readonly kind: Piece['kind']
   private readonly slow: number = 1
+  /** how much further ahead than recorded the arms go in a crouch */
+  private readonly arms: number = 0
   private readonly hand: Side
   private readonly free?: Side
   /** the way of the box in the frame of the piece: height and depth of its middle every so often */
@@ -154,8 +156,10 @@ export class Acting extends Playing {
     const { piece } = this, steps = a.free && piece.stands[a.free].length > 1
     this.before = steps ? 1.02 : 0.05
     this.t = -this.before
+    // nobody recorded was old: that people crouch less deep from 50 on is our choice
     // calf and thigh meet before the hips are as low as those of the slim people who were recorded
-    if (this.kind === 'crouch') this.deep = (0.8 - 0.3 * clamp((a.rig.measures.bmi - 24) / 12, 0, 1)) * (a.depth ?? 1)
+    if (this.kind === 'crouch') this.deep = (0.8 - 0.3 * clamp((a.rig.measures.bmi - 24) / 12, 0, 1) - 0.25 * clamp((a.age - 50) / 25, 0, 1)) * (a.depth ?? 1)
+    if (this.kind === 'crouch') this.arms = (8 + 32 * clamp((a.rig.measures.bmi - 22) / 10, 0, 1)) * deg
     if (this.kind === 'lift' && a.thing) {
       this.slow = 1 + 0.6 * smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.2)
       const plan = this.plan(a.thing)
@@ -357,6 +361,14 @@ export class Acting extends Playing {
     now.state = this.over ? 'stand' : 'crouch'
     // a step to the side is lifted, not pushed
     if (t < 0) for (const s of SIDES) if (!now.feet[s].stand) now.feet[s].goal.ankle[1] += 0.035 * Math.sin(Math.PI * clamp((t + (s === this.free ? 0.98 : 0.52)) / 0.38, 0, 1))
+    if (this.kind === 'crouch') {
+      // the feet are set while the body still stands: one of the two was recorded with knees already bent
+      const still = 1 - smooth((t + 0.4) / 0.6)
+      if (still > 0) for (const n of ['y', 'tilt', 'flex']) now.body[n] = mix(now.body[n], rest!.body[n], still)
+      // the two who were recorded kept their arms at their sides; whoever carries more behind has to bring them ahead: our choice
+      const { low } = this.piece, first = this.piece.at('height', 0), down = smooth((first - this.piece.at('height', Math.max(0, t))) / (first - this.piece.at('height', low))) * (1 - now.still)
+      for (const s of SIDES) now.body[`${s}.flex`] += this.arms * down
+    }
     if (this.top) this.hoist(now)
     if (this.way) this.holdBox(now)
     else if (this.spot) this.holdLight(now)

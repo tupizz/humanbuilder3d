@@ -17,7 +17,7 @@ import { squatLeg } from './squat.ts'
 const PALM = 0.36
 
 /** Who does it, and how they stand as they begin. */
-export interface Doer { prints: Record<Side, Stand>; heading: number; level: number; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape }
+export interface Doer { age: number; prints: Record<Side, Stand>; heading: number; level: number; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape }
 
 export class Doing {
   private readonly rig: Rig
@@ -51,7 +51,7 @@ export class Doing {
     // on both feet the weight is in the middle; back in the own stance it is where this person has it
     const own = kind === 'pick', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
-    return new Acting({ piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, free: own ? undefined : free, hand: 'r' })
+    return new Acting({ age: who.age, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, free: own ? undefined : free, hand: 'r' })
   }
 
   /** Legs that bend deeper than the solver of the engine can. */
