@@ -9,5 +9,5 @@ import { forPage } from './post.ts'
 
 self.onmessage = ({ data: { person, head } }: MessageEvent<{ person: Person; head: Head }>) => {
   // The body is only what long hair rests on.
-  postMessage({ person, hair: forPage(buildHair(person, head, withBody(person, placesOf(head), buildBody(person)))) })
+  postMessage({ hair: forPage(buildHair(person, head, withBody(person, placesOf(head), buildBody(person)))) })
 }

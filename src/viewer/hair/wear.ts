@@ -11,9 +11,16 @@ export function tintRoots(look: ReturnType<typeof createLook>, { colors, spec }:
   look.skin.hair.value.setRGB(...(colors.head.map((c, k) => c + (colors.white[k] - c) * spec.grey) as [number, number, number]))
 }
 
+type Wish = { person: Person; head: Pick<Head, 'positions' | 'indices' | 'zone' | 'landmarks' | 'origin' | 'eyes' | 'lashes' | 'shape'> }
+
 export function createWearer(look: ReturnType<typeof createLook>) {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-  let hair: HairObject | undefined, wanted = '', blink = () => {}
+  // While hair grows only the newest wish waits, or a slider would leave a queue behind it.
+  let hair: HairObject | undefined, growing = false, next: Wish | undefined, blink = () => {}
+  const grow = (wish: Wish) => {
+    growing = true
+    worker.postMessage(wish)
+  }
   const off = () => {
     hair?.object.removeFromParent()
     hair?.dispose()
@@ -21,18 +28,22 @@ export function createWearer(look: ReturnType<typeof createLook>) {
   }
   return {
     wear(group: THREE.Object3D, person: Person, { positions, indices, zone, landmarks, origin, eyes, lashes, shape }: Head) {
-      off()
+      // The hair that is there stays until the new one has grown.
+      if (hair) group.add(hair.object)
       blink = () => {}
-      wanted = JSON.stringify(person)
-      worker.onmessage = ({ data }: MessageEvent<{ person: Person; hair: HairData }>) => {
-        if (JSON.stringify(data.person) !== wanted) return
+      worker.onmessage = ({ data }: MessageEvent<{ hair: HairData }>) => {
         off()
         hair = hairObject(data.hair)
         tintRoots(look, data.hair)
         group.add(hair.object)
-        blink()
+        growing = false
+        if (next) grow(next)
+        else blink()
+        next = undefined
       }
-      worker.postMessage({ person, head: { positions, indices, zone, landmarks, origin, eyes, lashes, shape } })
+      const wish = { person, head: { positions, indices, zone, landmarks, origin, eyes, lashes, shape } }
+      if (growing) next = wish
+      else grow(wish)
     },
     /** The lashes learn to go with the lids, now or as soon as they are there. */
     blink(person: Person, poses: Head[], follow: (mesh: THREE.Mesh) => void) {
@@ -40,7 +51,7 @@ export function createWearer(look: ReturnType<typeof createLook>) {
         const mesh = hair?.blink(poses.map((head) => lashesOn(person, head)))
         if (mesh) follow(mesh)
       }
-      blink()
+      if (!growing) blink()
     },
     dispose() {
       off()
