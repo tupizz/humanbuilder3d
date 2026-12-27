@@ -114,7 +114,7 @@ export function iron(rows: Float32Array[], average: Float32Array, hip: number, a
   const band = Array.from(much.keys()).filter((v) => much[v] > 0)
   for (const row of rows) for (let round = 0; round < 24; round++) for (const k of [0, 1, 2]) {
     if (k < 2 && row === rows[0]) continue // the average keeps its breadth, and its hems straight
-    const hold = (v: number) => (k ? much[v] : much[v] * line([0.075, 0], [0.12, 1])(average[v * 3 + 1] - hip))
+    const hold = (v: number) => (k ? much[v] : much[v] * line([0.03, 0], [0.075, 1])(average[v * 3 + 1] - hip))
     const next = band.map((v) => {
       let sum = 0
       for (const u of near[v]) sum += row[u * 3 + k]
