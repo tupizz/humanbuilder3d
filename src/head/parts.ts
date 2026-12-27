@@ -186,6 +186,36 @@ export function brows(head: Head, person: Person): Part {
   return b.done()
 }
 
+// The wet line that stands on the lower lid margin, and the pink body in the inner corner.
+export function wetEye(head: Head) {
+  const tear = builder(), caruncle = builder()
+  const mm = 0.001
+  head.lashes.forEach((line, index) => {
+    const centre = head.eyes[index < 2 ? 0 : 1]
+    if (index % 2 === 0) return
+    // Just behind the margin, towards the eyeball, thinning into both corners.
+    const rings = line.map((p, i) => {
+      const inward = normalize(sub(centre, p))
+      const at = add(p, scale(inward, 0.35 * mm))
+      const along = normalize(sub(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]))
+      const up = normalize(cross(along, inward))
+      const radius = (0.12 + 0.28 * Math.sin((Math.PI * i) / (line.length - 1))) * mm
+      return Array.from({ length: 6 }, (_, k) => {
+        const a = (k / 6) * 2 * Math.PI
+        return tear.vertex(add(at, add(scale(up, Math.cos(a) * radius), scale(inward, Math.sin(a) * radius))))
+      })
+    })
+    for (let i = 1; i < rings.length; i++) {
+      for (let k = 0; k < 6; k++) tear.quad(rings[i - 1][k], rings[i][k], rings[i][(k + 1) % 6], rings[i - 1][(k + 1) % 6])
+    }
+    const inner = line[0], next = line[1]
+    const towards = normalize(sub(next, inner))
+    const at = add(add(inner, scale(towards, 1.9 * mm)), scale(normalize(sub(centre, inner)), 1.4 * mm))
+    blob(caruncle, at, [scale(towards, 1.7 * mm), [0, 1 * mm, 0], [0, 0, 0.8 * mm]], 1, 8)
+  })
+  return { tear: tear.done(), caruncle: caruncle.done() }
+}
+
 export function lashes(head: Head, person: Person): Part {
   const random = createRng(person.seed, 'face.lashes')
   const b = builder()
@@ -193,13 +223,13 @@ export function lashes(head: Head, person: Person): Part {
   head.lashes.forEach((line, index) => {
     const upper = index % 2 === 0
     const centre = head.eyes[index < 2 ? 0 : 1]
-    const count = upper ? 130 : 70
+    const count = upper ? 130 : 45
     for (let i = 0; i < count; i++) {
       const t = 0.06 + 0.9 * random.next()
       const at = t * (line.length - 1), k = Math.min(line.length - 2, Math.floor(at))
       const root = mix(line[k], line[k + 1], at - k)
       const out = normalize(sub(root, centre))
-      const length = (upper ? long : long * 0.5) * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, t * 0.85 + 0.1))) * (0.8 + random.next() * 0.4) * 0.001
+      const length = (upper ? long : long * 0.38) * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, t * 0.85 + 0.1))) * (0.8 + random.next() * 0.4) * 0.001
       const lid = upper ? 1 : -1
       const forward = normalize([out[0] * 0.5, out[1] * 0.4 + lid * 0.1, out[2]])
       const middle = add(root, scale(normalize(add(forward, [0, -lid * 0.3, 0])), length * 0.55))

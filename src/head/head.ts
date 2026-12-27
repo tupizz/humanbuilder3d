@@ -21,6 +21,7 @@ type Topology = {
   indices: Uint32Array
   region: Uint8Array
   count: number // head vertices before the ring
+  flow: Uint32Array // vertex pairs: the quad edges one level below the drawn mesh
 }
 
 let topology: Topology | undefined
@@ -34,12 +35,19 @@ function buildTopology(cage: Cage): Topology {
   cage.region.forEach((r, i) => (region[i] = region[mirror[i]] = r))
   const faces = [...cage.faces, ...cage.faces.map((f) => f.map((v) => mirror[v]).reverse())]
   let mesh: Subdivision = { faces, region, stencil: Array.from({ length: full }, (_, i) => new Map([[i, 1]])) }
-  for (let i = 0; i < LEVELS; i++) mesh = subdivide(mesh)
+  let coarse = mesh
+  for (let i = 0; i < LEVELS; i++) {
+    coarse = mesh
+    mesh = subdivide(mesh)
+  }
+  // Vertices keep their index through a subdivision, so coarse edges join vertices of the fine mesh.
+  if (coarse.faces === faces) coarse = mesh
+  const flow = new Uint32Array(coarse.faces.flatMap((f) => f.flatMap((v, i) => [v, f[(i + 1) % f.length]])))
   const matrix = compile(mesh.stencil)
   const count = mesh.stencil.length
   const triangles: number[] = []
   for (const [a, b, c, d] of mesh.faces) triangles.push(a, b, c, a, c, d)
-  return { mirror, halfCount, matrix, indices: new Uint32Array(triangles), region: Uint8Array.from(mesh.region), count }
+  return { mirror, halfCount, matrix, indices: new Uint32Array(triangles), region: Uint8Array.from(mesh.region), count, flow }
 }
 
 function cageBuffer(cage: Cage, top: Topology): Float32Array {
@@ -99,6 +107,7 @@ export type Head = SkinnedPart & {
   zone: Uint8Array
   landmarks: Record<string, V3> // metres
   eyes: V3[] // left, right eyeball centres, metres
+  flow: Uint32Array // edge flow, for the preview
   origin: V3 // head frame origin, metres
   lashes: V3[][] // per eye and lid: upper left, lower left, upper right, lower right
 }
@@ -207,6 +216,7 @@ export function buildHead(person: Person): Head {
   return {
     shape, positions, indices, uvs, skinIndex, skinWeight, region, zone, landmarks, origin, lashes,
     morphs: {},
+    flow: top.flow,
     seam: Uint32Array.from({ length: RING }, (_, i) => top.count + i),
     eyes: eyes.map((e) => add(origin, scale(field(e.centre), 0.001))),
   }

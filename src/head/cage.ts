@@ -163,7 +163,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const bare = new Set<number>()
   for (const [key, v] of grid) {
     const u = key % COLUMNS, j = Math.floor(key / COLUMNS)
-    if (j <= 1 || (j === 2 && u > FRONT) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3)) bare.add(v)
+    if (j <= 1 || (j === 2 && u > FRONT) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3) || (j >= 14 && j < ROWS - 1 && u >= 3)) bare.add(v)
   }
   for (const line of cap) for (const v of line) bare.add(v)
   const onSeam = (v: number) => points[v][0] === 0
@@ -251,14 +251,15 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const upperSide = (k: number) => k > 4
   const contact = (k: number): V3 => {
     const f = fx[k]
-    const dip = upperSide(k) ? (k === 8 ? -0.7 : 0) : 0
-    return [hw * f, sto[1] - 0.5 * f * f + dip, sto[2] - 13 * Math.pow(f, 2.2)]
+    const dip = upperSide(k) ? (k === 8 ? -0.7 * shape.cupidBow : 0) : 0
+    return [hw * f, sto[1] + (shape.cornerLift - 0.5) * f * f + dip, sto[2] - 13 * Math.pow(f, 2.2)]
   }
   const border = (k: number): V3 => {
     const c = contact(k)
     const up = upperSide(k)
-    const height = (up ? shape.upperVermilion : shape.lowerVermilion) * bow[k]
-    return [c[0], sto[1] - 0.5 * fx[k] ** 2 + (up ? height : -height), c[2] + (up ? 1.4 : -0.6) * bow[k]]
+    const peak = k === 7 ? 1 + 0.16 * shape.cupidBow : k === 8 ? 1.16 - 0.16 * shape.cupidBow : bow[k]
+    const height = (up ? shape.upperVermilion : shape.lowerVermilion) * peak
+    return [c[0], sto[1] + (shape.cornerLift - 0.5) * fx[k] ** 2 + (up ? height : -height), c[2] + (up ? 1.4 : -0.6) * bow[k]]
   }
   const fullness = (k: number, base: number) => (base + shape.lipProtrusion * 0.25) * Math.sqrt(bow[k] / 1.16)
   const loop = (build: (k: number) => V3, kind: number = Region.skin) =>
@@ -275,7 +276,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   })
   const m1 = loop((k) => {
     const p = mix(points[lipLoop[k]], points[m2[k]], 0.5)
-    return [p[0], p[1], p[2] + groove(k) - (k < 3 ? 1.2 : 0)]
+    return [p[0], p[1], p[2] + groove(k) - (k < 3 ? 0.3 : 0)]
   })
   const m3 = loop((k) => add(border(k), [0, 0, 0.3 + groove(k) * 0.4]), Region.lip)
   const m4 = loop((k) => {
@@ -300,7 +301,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const hole = [at(1, 7), at(1, 8), at(2, 8), at(2, 7)]
   const mouthOfNostril = hole.reduce((c, v) => add(c, scale(points[v], 0.25)), [0, 0, 0] as V3)
   let previous = hole
-  for (const [shrink, rise, deep] of [[0.2, -0.2, 0], [0.3, 0.5, 0], [0.36, 7, -3], [0.55, 12, -7]]) {
+  for (const [shrink, rise, deep] of [[0.14, 0.3, 0], [0.28, 1.4, -0.5], [0.36, 7, -3], [0.55, 12, -7]]) {
     const next = hole.map((v) => {
       const p = mix(points[v], mouthOfNostril, shrink)
       return vertex([p[0], p[1] + rise, p[2] + deep], rise > 0 ? Region.nostril : Region.skin)
@@ -324,7 +325,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const tilt = (16 * Math.PI) / 180
   const hub: [number, number] = [11, -1]
   const base = earLoop.reduce((s, v) => s + points[v][0], 0) / earLoop.length
-  const rimOut = (u: number) => lerp(3, 20, smoothstep(-3, 29, u)) * out
+  const rimOut = (u: number) => lerp(3, 17.5, smoothstep(-3, 29, u)) * out
   const earPoint = (u: number, v: number, w: number): V3 => {
     const su = u * along_u, sv = v * along_v
     return [

@@ -26,3 +26,4 @@ const what = process.argv[2] ?? 'quick'
 if (what === 'quick') save('quick', rows([adult(1, 1), adult(2, 0)], [[undefined, 0], [undefined, 38], [undefined, 90], [undefined, 150]], 450, 520))
 if (what === 'close') save('close', rows([adult(1, 1), adult(2, 0)], [['eye', 0], ['nose', 0], ['nose', 45], ['mouth', 25], ['ear', 90]], 420, 420))
 if (what === 'check') save('check', rows([adult(1, 1), adult(2, 0)], [['neck', 0], ['neck', 90], ['ear', 150], ['nose', 20, -30], [undefined, 180]], 420, 420))
+if (what === 'step1') save('step1-curves-first', rows([adult(1, 1), adult(2, 0)], [['mid', 0], ['mid', 35], ['mid', 90]], 420, 420))

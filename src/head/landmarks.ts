@@ -1,6 +1,7 @@
 // Shape values -> where the anatomical landmarks of this head sit, template and person side by side.
 import type { V3 } from './math.ts'
 import type { Shape } from './shape.ts'
+import { lerp } from './math.ts'
 
 export function landmarks(s: Shape) {
   const tx = s.headBreadth * 0.476
@@ -26,12 +27,19 @@ export function landmarks(s: Shape) {
   const dzGn = pg[2] - 5 - sn[2]
   const gn: V3 = [0, ySn - Math.sqrt(Math.max(900, s.lowerFace ** 2 - dzGn ** 2)), pg[2] - 5]
   const sto: V3 = [0, ySn - s.upperLip, sn[2] + 1 + s.lipProtrusion + (pg[2] - sn[2]) * 0.2]
+  // The tip turns up or down on top of the published distances.
+  prn[1] += Math.tan(((s.tipRotation - 2) * Math.PI) / 180) * s.noseProtrusion * 0.6
+  // Profile of the bridge: its departure from the straight line between nasion and tip.
+  const bridge = (t: number, offset: number): V3 => [0, lerp(n[1], prn[1], t), lerp(n[2], prn[2], t) + offset]
+  const upperBridge = bridge(0.34, -1 + s.bridgeHeight + s.noseHump * 0.5)
+  const lowerBridge = bridge(0.71, -1.8 + s.bridgeHeight * 0.6 + s.noseHump * 1.6)
+  const bridgeSide = (x: number, mid: V3): V3 => [x * (s.bridgeWidth / 15), mid[1] + 0.5, mid[2] - 9.5 - s.bridgeHeight * 0.4]
   const glabella: V3 = [0, yN + 14, n[2] + 2.5 + s.browRidge * 0.5 - s.foreheadSlope * 0.1]
   const t: V3 = [tx, 0, 0]
   const enY = yN - 12.2
-  const en: V3 = [s.intercanthal / 2, enY, n[2] - 9]
+  const en: V3 = [s.intercanthal / 2, enY, n[2] - 9 - s.eyeSet]
   const exX = s.biocular / 2
-  const ex: V3 = [exX, enY + Math.tan((s.canthalTilt * Math.PI) / 180) * (exX - en[0]), n[2] - 13.5]
+  const ex: V3 = [exX, enY + Math.tan((s.canthalTilt * Math.PI) / 180) * (exX - en[0]), n[2] - 13.5 - s.eyeSet]
   const al: V3 = [s.noseWidth / 2, ySn + 6.5, sn[2] - 3]
   const sl: V3 = [0, gn[1] + s.chinHeight, sto[2] - 6 + (pg[2] - sto[2]) * 0.3]
   const go: V3 = [s.jawBreadth / 2, -s.ramusHeight * 0.93, 14 * (s.depthChin / 146.6)]
@@ -54,6 +62,10 @@ export function landmarks(s: Shape) {
     ['t', [73.8, 0, 0], t], ['eu', [76.5, 40, -20], [s.headBreadth / 2, 40, -20 + (op[2] + 103) * 0.4]],
     ['zy', [72, -2, 42], zy], ['go', [60, -62, 15], go], ['ft', [59.5, 45, 63], ft],
     ['al', [18.5, -15, 102], al],
+    ['upperBridge', [0, 17, 101], upperBridge], ['lowerBridge', [0, 3, 110], lowerBridge],
+    ['upperBridgeSide', [8.5, 18, 92], bridgeSide(8.5, upperBridge)], ['lowerBridgeSide', [9, 3, 100], bridgeSide(9, lowerBridge)],
+    ['tipSide', [7.5, -8, 113], [s.tipWidth / 2, prn[1], prn[2] - 6.5]],
+    ['malar', [42, -12, 81], [42 * (s.faceBreadth / 144.5) + s.cheekbone * 0.7, -12 + s.cheekbone * 0.3, 81 + (zSn - 104.5) * 0.7 + s.cheekbone]],
     ['en', [16.4, 18, 85], en], ['ex', [44.4, 19, 80], ex],
     ['brow', [31, 38, 95], [(en[0] + ex[0]) / 2 + 0.5, enY + 7 + s.browHeight * 0.9, glabella[2] - 2]],
     ['ch', [26, -47, 92], [s.mouthWidth / 2, sto[1] - 0.5, sto[2] - 13]],
