@@ -1,12 +1,14 @@
 /** The life tab: three people waiting, and a ball that rolls where the floor is tapped. */
 import * as THREE from 'three/webgpu'
 import { cast, crowd, type Member } from '../../life/cast.ts'
+import type { Fit } from '../../life/touch.ts'
 import { TICK, Waiting } from '../../life/waiting.ts'
-import { people as workshop } from '../body/builder.ts'
+import { people as workshop, type Shown } from '../body/builder.ts'
 import { choices } from '../shell/controls.ts'
 import type { View } from '../shell/view.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
+import { fits } from './fits.ts'
 import { measureBar } from './measure.ts'
 import { proof } from './proof.ts'
 
@@ -21,7 +23,7 @@ export const view: View = {
     const query = new URLSearchParams(location.search)
     const measuring = query.has('measure'), blind = query.has('prova'), frozen = query.has('t')
     let number = Number(query.get('n') ?? 0), alive = query.get('lado') !== 'antes'
-    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = []
+    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], hands: Fit[] = [], groups: THREE.Group[] = []
     const world = new THREE.Group()
     const ball = ballMesh()
     world.add(ball.object)
@@ -34,25 +36,28 @@ export const view: View = {
 
     /** The same people from the start, on one side or the other. */
     const again = (story = 0) => {
-      waiting = new Waiting(story ? members.map((m) => ({ ...m, id: `${m.id}${story}` })) : members, alive, clock)
+      waiting = new Waiting(story ? members.map((m) => ({ ...m, id: `${m.id}${story}` })) : members, alive, clock, hands)
       while (waiting.time < BEFORE - TICK / 2) waiting.step()
       spare = 0
     }
 
     const gather = async (people: Member[]) => {
       const mine = ++asked
-      let built: Figure[]
+      let shown: Shown[], fitted: Fit[]
       try {
-        built = (await Promise.all(people.map((m) => factory.build(m.person)))).map(figure)
+        shown = await Promise.all(people.map((m) => factory.build(m.person)))
+        fitted = await fits(shown)
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren('Os corpos não carregaram.')
         return
       }
+      const built = shown.map(figure)
       if (gone || mine !== asked) return built.forEach((f) => f.dispose())
       clear()
       members = people
       figures = built
+      hands = fitted
       groups = people.map(({ spot }, i) => {
         const group = new THREE.Group()
         group.position.set(spot.x, 0, spot.z)

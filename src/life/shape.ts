@@ -1,0 +1,306 @@
+/** The skin of one person as a few round forms, near enough to say how far a hand is from it. Metres, from the skin at rest. */
+import { learnedRotations } from '../body/learnedJoints.ts'
+import { forward, type World } from '../body/pose.ts'
+import { mul, rotate, rx, ry, rz, IDENTITY, type Quat } from '../body/quat.ts'
+import { bone, BONES } from '../body/skeleton.ts'
+import type { Vec3 } from '../person/vec.ts'
+import type { Skin } from './skin.ts'
+
+const TURNS = 36, LEVEL = 0.02, HEAD = bone('head')
+const CLAVICLE = bone('clavicle_l'), SHOULDER = bone('upperarm_l')
+/** metres round the elbow where both halves of the arm share the skin */
+const ROUND = 0.055
+/** radians between two samples of how far the girdle goes up with the arm */
+const LIFT = 0.1
+export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+export const along = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+export const less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+export const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+export const long = (a: Vec3) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+const plus = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+
+/** The two nearest points of two straight pieces. */
+function nearest(a: Vec3, b: Vec3, c: Vec3, d: Vec3): [Vec3, Vec3] {
+  const u = less(b, a), v = less(d, c), w = less(a, c), uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), uw = dot(u, w), vw = dot(v, w)
+  let s = clamp((uv * vw - vv * uw) / (uu * vv - uv * uv || 1), 0, 1)
+  const t = clamp((uv * s + vw) / vv, 0, 1)
+  s = clamp((uv * t - uw) / uu, 0, 1)
+  return [along(a, b, s), along(c, d, t)]
+}
+
+/** Metres from a point to the skin of a hand, of which `balls` are the pieces from `first` on. */
+function outsideHand(p: Vec3, balls: Ball[], first = 0): number {
+  const far = long(less(p, balls[first].at))
+  if (far > 0.25) return far - 0.15
+  let best = 1
+  for (const [i, k] of JOINED) {
+    const a = balls[first + i], b = balls[first + k], way = less(b.at, a.at), t = clamp(dot(less(p, a.at), way) / dot(way, way), 0, 1)
+    best = Math.min(best, long(less(p, along(a.at, b.at, t))) - a.radius - (b.radius - a.radius) * t)
+  }
+  for (let k = first; k < balls.length; k++) best = Math.min(best, long(less(p, balls[k].at)) - balls[k].radius)
+  return best
+}
+
+/** The outline of an upright part, level by level, as far as the skin reaches in each direction. */
+interface Outline {
+  low: number
+  middle: number[]
+  reach: Float32Array[]
+  /** the furthest it reaches, and where its middle is on the whole */
+  most: number
+  centre: number
+}
+
+function outline(points: Vec3[], low: number, high: number): Outline {
+  const middle: number[] = [], reach: Float32Array[] = []
+  for (let y = low; y <= high + 1e-6; y += LEVEL) {
+    const near = points.filter((p) => Math.abs(p[1] - y) < LEVEL)
+    const zs = near.map((p) => p[2]), z = near.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : (middle.at(-1) ?? 0)
+    const out = new Float32Array(TURNS)
+    for (const p of near) {
+      const k = Math.round((Math.atan2(p[0], p[2] - z) / (2 * Math.PI)) * TURNS + TURNS) % TURNS
+      out[k] = Math.max(out[k], Math.hypot(p[0], p[2] - z))
+    }
+    if (near.length) for (let k = 0; k < TURNS; k++) if (!out[k]) {
+      let a = 1, b = 1
+      while (a < TURNS && !out[(k + TURNS - a) % TURNS]) a++
+      while (b < TURNS && !out[(k + b) % TURNS]) b++
+      out[k] = (out[(k + TURNS - a) % TURNS] * b + out[(k + b) % TURNS] * a) / (a + b)
+    }
+    middle.push(z)
+    reach.push(out)
+  }
+  return { low, middle, reach, most: Math.max(...reach.map((r) => Math.max(...r))), centre: middle.reduce((s, z) => s + z, 0) / middle.length }
+}
+
+/** Metres outside the outline, less than nothing inside. Above and below it: far away, or with `capped` round the end. */
+function outside({ low, middle, reach, most, centre }: Outline, p: Vec3, capped = false): number {
+  // well away from it, only how wide it can be matters
+  const round = Math.sqrt(p[0] * p[0] + (p[2] - centre) * (p[2] - centre))
+  if (capped && round > most + 0.03) return round - most
+  const last = reach.length - 1.001, wanted = (p[1] - low) / LEVEL, at = clamp(wanted, 0, last)
+  if (at !== wanted && !capped) return 1
+  const i = Math.floor(at), f = at - i, z = middle[i] * (1 - f) + middle[i + 1] * f
+  const turn = (Math.atan2(p[0], p[2] - z) / (2 * Math.PI)) * TURNS + TURNS, k = Math.floor(turn), g = turn - k
+  const row = (r: Float32Array) => r[k % TURNS] * (1 - g) + r[(k + 1) % TURNS] * g
+  const from = Math.sqrt(p[0] * p[0] + (p[2] - z) * (p[2] - z)), over = Math.abs(wanted - at) * LEVEL, wide = row(reach[i]) * (1 - f) + row(reach[i + 1]) * f
+  return over ? Math.hypot(Math.max(0, from - wide), over) : from - wide
+}
+
+/** a round piece of a hand, from the wrist of a left arm that hangs */
+export interface Ball { at: Vec3; radius: number }
+/** A turned place: takes points of the world into its own frame. */
+class Frame {
+  private readonly at: Vec3
+  private readonly x: Vec3
+  private readonly y: Vec3
+  private readonly z: Vec3
+  constructor(at: Vec3, turn: Quat) {
+    this.at = at
+    this.x = rotate(turn, [1, 0, 0])
+    this.y = rotate(turn, [0, 1, 0])
+    this.z = rotate(turn, [0, 0, 1])
+  }
+  local(p: Vec3): Vec3 {
+    const d = less(p, this.at)
+    return [dot(d, this.x), dot(d, this.y), dot(d, this.z)]
+  }
+  /** back into the world */
+  out([a, b, c]: Vec3): Vec3 {
+    const { at, x, y, z } = this
+    return [at[0] + a * x[0] + b * y[0] + c * z[0], at[1] + a * x[1] + b * y[1] + c * z[1], at[2] + a * x[2] + b * y[2] + c * z[2]]
+  }
+}
+
+/** Where each part of an arm is; `sign` is 1 on the left, `bend` the two looks it is between, `point` metres from the elbow to its point. */
+export interface Limb { sign: number; shoulder: Vec3; elbow: Vec3; wrist: Vec3; upper: Frame; fore: Frame; hand: Frame; bend: { looks: Form['arms']; share: number }; point: number; pronation: number; balls: Ball[] }
+/** Where trunk and head are. */
+export interface Trunk { spine: Frame[]; head: Frame }
+
+/** the pieces of a hand by name, in the order of `Shape.hand` */
+export const HAND = { palm: 0, knuckle: 1, finger: 2, index: 3, middle: 4, little: 5, small: 6, thumb: 7, root: 9, ring: 12 } as const
+/** the pieces that skin joins: the palm to each finger, then the finger to its end */
+const JOINED = [[18, 1], [18, 15], [18, 16], [18, 5], [20, 9], [1, 14], [14, 2], [2, 3], [15, 10], [10, 4], [16, 11], [11, 12], [5, 17], [17, 13], [13, 6], [18, 9], [9, 8], [8, 7]]
+/** where the skin of the forearm is asked, from the elbow */
+export const FORE = [0.1, 0.3, 0.5, 0.7, 0.92]
+/** The arm is looked at four times: how closed the hand was, and how bent the elbow, in radians. */
+const FISTS = [0, 0.3, 0.6, 0.9], BENDS = [0, 0.9, 1.7, 2.4]
+
+/** a fist counts as a quarter turn, so that it can stand among the angles */
+export const QUARTER = Math.PI / 2
+
+/** The skin of one person in numbers that go from one thread to another. */
+export interface Form {
+  rest: Vec3[]
+  chin: Vec3
+  /** how high a hand on the hip lies */
+  waist: number
+  trunk: Outline
+  head: Outline
+  upper: number
+  fore: number
+  /** how far the girdle turns up, for every `LIFT` the arm is raised */
+  girdle: number[]
+  /** the left arm each time it was looked at: its outlines, half its thickness at each place of `FORE`, from the elbow to its point, the pieces of the hand */
+  arms: { above: Outline; below: Outline; thick: number[]; point: number; hand: Ball[] }[]
+}
+
+export function formOf(rest: Vec3[], skin: Skin): Form {
+  const at = (n: string) => rest[bone(n)]
+  const names = Array.from({ length: skin.skinIndex.length / 4 }, (_, v) => {
+    let best = 0
+    for (let k = 1; k < 4; k++) if (skin.skinWeight[v * 4 + k] > skin.skinWeight[v * 4 + best]) best = k
+    return BONES[skin.skinIndex[v * 4 + best]]
+  })
+  const looks = FISTS.map((fist, i) => {
+    const arm = { elbow: BENDS[i], fist }, world = forward(rest, { rotations: learnedRotations({ l: { arm }, r: { arm } }, () => IDENTITY), translation: [0, 0, 0] }), all = skin.posed(world)
+    return { world, point: (v: number): Vec3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]] }
+  })
+  const [hanging] = looks, joint = (n: string) => hanging.world.position[bone(n)]
+  const pick = (what: RegExp, point: (v: number) => Vec3) => names.flatMap((n, v) => (what.test(n) ? [point(v)] : []))
+  const head = pick(/^(head|jaw)/, hanging.point), ys = head.map((p) => p[1])
+  // the chin is where the middle of the face is lowest and still well ahead
+  const nose = Math.max(...head.map((p) => p[2])), front = at('head')[2] + (nose - at('head')[2]) * 0.65
+  const upper = joint('upperarm_l')[1] - joint('lowerarm_l')[1], fore = joint('lowerarm_l')[1] - joint('hand_l')[1]
+
+  const own = names.flatMap((n, v) => (/^(hand|thumb|index|middle|ring|pinky).*_l$/.test(n) ? [v] : []))
+  const arms = looks.map(({ world, point }, i) => {
+    const elbow = world.position[bone('lowerarm_l')], wrist = world.position[bone('hand_l')], back = rx(BENDS[i])
+    /** as it would be with the forearm hanging */
+    const down = (p: Vec3, from: Vec3) => rotate(back, less(p, from))
+    /** a half of the arm, and round the elbow the skin of the other half too */
+    const half = (mine: RegExp, other: RegExp) => [...pick(mine, point), ...pick(other, point).filter((p) => long(less(p, elbow)) < ROUND)]
+    const under = half(/^lowerarm.*_l$/, /^upperarm.*_l$/).map((p) => down(p, elbow)), over = half(/^upperarm.*_l$/, /^lowerarm.*_l$/).map((p) => less(p, world.position[SHOULDER]))
+    const thick = FORE.map((t) => {
+      const near = under.filter((p) => Math.abs(p[1] + t * fore) < 0.02).map((p) => Math.hypot(p[0], p[2])).sort((a, b) => a - b)
+      return near[near.length >> 1] ?? 0.03
+    })
+    // the point of the elbow looks away from both halves of the arm
+    const tip: Vec3 = [0, -Math.sin(BENDS[i] / 2), -Math.cos(BENDS[i] / 2)]
+    const cone = pick(/^(upperarm|lowerarm).*_l$/, point).map((p) => less(p, elbow)).filter((p) => long(p) < 0.12 && dot(p, tip) > 0.9 * long(p)).map(long)
+    return { above: outline(over, -upper - 0.04, -0.1), below: outline(under, -fore + 0.01, 0.04), thick, point: cone.reduce((s, v) => s + v, 0) / cone.length, ...pieces((v) => down(point(v), wrist), (n) => down(world.position[bone(`${n}_l`)], wrist)) }
+  })
+
+  function pieces(point: (v: number) => Vec3, b: (n: string) => Vec3): { hand: Ball[]; skin: Vec3[] } {
+    const skin = own.map(point), none: Vec3 = [0, 0, 0], first = b('index_01'), last = b('pinky_01')
+    const middle = (name: string) => {
+      const mine = skin.filter((_, i) => names[own[i]] === `${name}_l`)
+      return mine.reduce(plus, none).map((v) => v / mine.length) as unknown as Vec3
+    }
+    const named = [along(none, along(first, last, 0.5), 0.6), first, middle('index_02'), middle('index_03'), middle('middle_03'), last, middle('pinky_03'), middle('thumb_03')]
+    const more = ['thumb_02', 'thumb_01', 'middle_02', 'ring_02', 'ring_03', 'pinky_02', 'index_01', 'middle_01', 'ring_01', 'pinky_01'].map(middle)
+    const palm = [none, along(none, along(first, last, 0.5), 0.25), along(none, first, 0.35), along(none, last, 0.35), along(none, first, 0.7), along(none, last, 0.7), along(first, last, 0.5)]
+    const hand = [...named, ...more, ...palm].map((at) => ({ at, radius: skin.map((p) => long(less(p, at))).sort((x, y) => x - y).slice(0, 8).reduce((s, v) => s + v, 0) / 8 }))
+    return { hand, skin }
+  }
+  const [open] = arms
+  // where the skin is furthest from all of them, one more just under it
+  for (let i = 0; i < 12; i++) {
+    const bare = open.skin.map((p) => outsideHand(p, open.hand)), v = bare.indexOf(Math.max(...bare)), gaps = open.hand.map((b) => long(less(open.skin[v], b.at)) - b.radius), next = gaps.indexOf(Math.min(...gaps))
+    for (const { hand, skin } of arms) {
+      const radius = clamp(hand[next].radius, 0.006, 0.014)
+      hand.push({ at: along(skin[v], hand[next].at, radius / long(less(hand[next].at, skin[v]))), radius })
+    }
+  }
+  return {
+    rest, upper, fore,
+    waist: at('spine_01')[1] - 0.02,
+    trunk: outline(pick(/^(pelvis|spine|hip_half|thigh)/, hanging.point), at('thigh_l')[1] - 0.2, at('upperarm_l')[1] - 0.06),
+    head: outline([...head, ...pick(/^neck/, hanging.point)], Math.min(...ys) - 0.05, Math.max(...ys)),
+    chin: head.filter((p) => Math.abs(p[0]) < 0.015 && p[2] > front).reduce((a, b) => (b[1] < a[1] ? b : a)),
+    girdle: Array.from({ length: 33 }, (_, i) => {
+      const [, , z, w] = learnedRotations({ l: { arm: { abd: i * LIFT } } }, () => IDENTITY)[CLAVICLE]
+      return 2 * Math.atan2(z, w)
+    }),
+    arms: arms.map(({ above, below, thick, point, hand }) => ({ above, below, thick, point, hand })),
+  }
+}
+
+const SPINE = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map(bone)
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+
+export class Shape {
+  readonly form: Form
+
+  constructor(form: Form) {
+    this.form = form
+  }
+
+  trunkOf(world: World): Trunk {
+    return { spine: SPINE.map((b) => new Frame(world.position[b], world.rotation[b])), head: new Frame(world.position[HEAD], world.rotation[HEAD]) }
+  }
+
+  /** Where the shoulder is once the arm is raised: the girdle goes up with it. */
+  private shoulderOf({ spine }: Trunk, flex: number, abd: number, sign: number): Vec3 {
+    const { rest, girdle } = this.form, at = Math.acos(clamp(Math.cos(flex) * Math.cos(abd), -1, 1)) / LIFT, i = Math.min(girdle.length - 2, Math.floor(at))
+    const up = girdle[i] + (girdle[i + 1] - girdle[i]) * (at - i), sin = Math.sin(up), cos = Math.cos(up)
+    const c = less(rest[CLAVICLE], rest[SPINE[3]]), [x, y, z] = less(rest[SHOULDER], rest[CLAVICLE])
+    return spine[3].out([sign * (c[0] + x * cos - y * sin), c[1] + x * sin + y * cos, c[2] + z])
+  }
+
+  /** `q` holds the angles of an arm from `at` on, in the order of `PARTS`. */
+  limb(trunk: Trunk, chest: Quat, q: number[], at: number, sign: number): Limb {
+    const shoulder = this.shoulderOf(trunk, q[at], q[at + 1], sign)
+    const upper = mul(chest, rx(-q[at]), rz(sign * q[at + 1]), ry(-sign * q[at + 2])), fore = mul(upper, rx(-q[at + 3])), pronation = q[at + 4]
+    const elbow = plus(shoulder, rotate(upper, [0, -this.form.upper, 0])), wrist = plus(elbow, rotate(fore, [0, -this.form.fore, 0]))
+    const hand = new Frame(wrist, mul(fore, ry(-sign * pronation), rz(-sign * q[at + 5]), rx(-q[at + 6])))
+    const bend = q[at + 3], k = BENDS.findLastIndex((b, i) => i < BENDS.length - 1 && (!i || bend >= b)), g = clamp((bend - BENDS[k]) / (BENDS[k + 1] - BENDS[k]), 0, 1), looks = [this.form.arms[k], this.form.arms[k + 1]]
+    const balls = FORE.map((t, i): Ball => ({ at: along(elbow, wrist, t), radius: mix(looks[0].thick[i], looks[1].thick[i], g) }))
+    const closed = clamp(q[at + 7] / QUARTER / FISTS[1], 0, FISTS.length - 1.001), i = Math.floor(closed), f = closed - i, [open, shut] = [this.form.arms[i].hand, this.form.arms[i + 1].hand]
+    open.forEach((b, k) => {
+      const p = along(b.at, shut[k].at, f)
+      balls.push({ at: hand.out([sign * p[0], p[1], p[2]]), radius: b.radius + (shut[k].radius - b.radius) * f })
+    })
+    return { sign, shoulder, elbow, wrist, upper: new Frame(shoulder, upper), fore: new Frame(elbow, fore), hand, bend: { looks, share: g }, point: mix(looks[0].point, looks[1].point, g), pronation, balls }
+  }
+
+  /** Metres from a point to the skin of the trunk, of the head, and of the parts of an arm. */
+  fromTrunk(trunk: Trunk, p: Vec3): number {
+    return outside(this.form.trunk, this.atRest(trunk, p))
+  }
+  fromHead(trunk: Trunk, p: Vec3): number {
+    return outside(this.form.head, plus(trunk.head.local(p), this.form.rest[HEAD]))
+  }
+  fromUpper(limb: Limb, p: Vec3): number {
+    const [x, y, z] = limb.upper.local(p)
+    return this.bent(limb, 'above', [limb.sign * x, y, z])
+  }
+  private bent({ bend: { looks: [a, b], share } }: Limb, part: 'above' | 'below', p: Vec3): number {
+    return mix(outside(a[part], p, true), outside(b[part], p, true), share)
+  }
+  fromFore(limb: Limb, p: Vec3): number {
+    const q = limb.fore.local(p), x = limb.sign * q[0]
+    // the skin of the forearm goes round with the hand, more and more towards the wrist
+    const a = limb.pronation * clamp(-q[1] / this.form.fore, 0, 1), sin = Math.sin(a), cos = Math.cos(a)
+    return this.bent(limb, 'below', [x * cos + q[2] * sin, q[1], q[2] * cos - x * sin])
+  }
+  /** The whole arm above the hand, with the elbow that no straight piece knows of. */
+  fromArm(limb: Limb, p: Vec3): number {
+    return Math.min(this.fromUpper(limb, p), this.fromFore(limb, p), long(less(p, limb.elbow)) - limb.point)
+  }
+  /** Metres from a point to the skin of the hand. */
+  fromHand({ balls }: Limb, p: Vec3): number {
+    return outsideHand(p, balls, FORE.length)
+  }
+  /** Metres between the skin of one forearm and that of the other upper arm and forearm, where they come nearest. */
+  forearms(a: Limb, b: Limb): [upper: number, fore: number] {
+    const gap = (c: Vec3, d: Vec3, from: (p: Vec3) => number) => {
+      const [p, q] = nearest(a.elbow, a.wrist, c, d), far = long(less(q, p)) || 1e-6
+      // as wide as the forearm is towards the other
+      return far > 0.2 ? far - 0.1 : from(p) - 0.01 + this.fromFore(a, along(p, q, 0.01 / far))
+    }
+    return [gap(b.shoulder, b.elbow, (p) => this.fromUpper(b, p)), gap(b.elbow, b.wrist, (p) => this.fromFore(b, p))]
+  }
+  /** The middle of something round of this radius that touches the chin from below and ahead. */
+  chinAt(trunk: Trunk, radius: number): Vec3 {
+    return trunk.head.out(less(plus(this.form.chin, [0, -0.8 * radius, 0.6 * radius]), this.form.rest[HEAD]))
+  }
+
+  /** From the world to where the point was on the trunk at rest. */
+  atRest({ spine }: Trunk, p: Vec3): Vec3 {
+    const { rest } = this.form, back = (i: number): Vec3 => plus(spine[i].local(p), rest[SPINE[i]])
+    let out = back(3)
+    for (let i = 2; i >= 0 && out[1] < rest[SPINE[i + 1]][1]; i--) out = along(out, back(i), clamp((rest[SPINE[i + 1]][1] - out[1]) / 0.08, 0, 1))
+    return out
+  }
+}

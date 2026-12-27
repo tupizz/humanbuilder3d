@@ -24,3 +24,19 @@ export const ease = (t: number) => {
   const x = Math.min(1, Math.max(0, t))
   return x * x * x * (x * (x * 6 - 15) + 10)
 }
+
+/** A value that starts and arrives softly, in about `seconds`; mostly a share between 0 and 1. */
+export class Soft {
+  value: number
+  private speed = 0
+  private readonly pace: number
+  constructor(value: number, seconds = 1) {
+    this.value = value
+    this.pace = 6 / seconds
+  }
+  step(to: number, dt: number): number {
+    const w = this.pace, gap = this.value - to, pull = this.speed + w * gap, fade = Math.exp(-w * dt)
+    this.speed = (this.speed - w * pull * dt) * fade
+    return (this.value = to + (gap + pull * dt) * fade)
+  }
+}

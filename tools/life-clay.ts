@@ -1,25 +1,11 @@
-/** Clay pictures of several people at once, from Node, each on their own spot. */
+/** The ball and the film file for pictures of several people at once, from Node. */
 import { spawnSync } from 'node:child_process'
-import type { Frame } from '../src/motion/mover.ts'
-import type { Person } from '../src/person/person.ts'
+import { skinOf } from '../src/life/skin.ts'
+import { fit, type Fit } from '../src/life/touch.ts'
 import type { Picture, PreviewMesh } from './preview/raster.ts'
-import { clay, figure as body } from './preview/subjects/learned.ts'
+import { FOLDS, type Figure } from './preview/subjects/learned.ts'
 
-export interface Spot { x: number; z: number; turn: number }
-
-/** The skin of one person in a pose, turned and carried to their spot. */
-export function figure(person: Person, spot: Spot, shade = 1) {
-  const { pose } = body(person), sin = Math.sin(spot.turn), cos = Math.cos(spot.turn)
-  return (frame: Frame): PreviewMesh[] => {
-    const { positions } = pose(frame.pose)
-    for (let i = 0; i < positions.length; i += 3) {
-      const [x, z] = [positions[i], positions[i + 2]]
-      positions[i] = spot.x + x * cos + z * sin
-      positions[i + 2] = spot.z - x * sin + z * cos
-    }
-    return clay(positions).map((m) => ({ ...m, colors: m.colors!.map((c) => c * shade) }))
-  }
-}
+export const fitted = ({ joined, rest, body }: Figure): Fit => fit(rest, skinOf(joined, rest, FOLDS, body.scale))
 
 export function ball(x: number, y: number, z: number, radius = 0.11): PreviewMesh {
   const positions: number[] = [], indices: number[] = []

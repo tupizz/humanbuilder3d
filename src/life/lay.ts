@@ -1,0 +1,52 @@
+/** Lays trunk, head and arms of a learned moment over the pose the engine made. The legs and the hips stay the engine's. */
+import { localRotations, type Angles, type Arm } from '../body/joints.ts'
+import { forward } from '../body/pose.ts'
+import type { Frame } from '../motion/mover.ts'
+import { centreOfMass, type Rig } from '../motion/solver.ts'
+import { clamp } from '../person/person.ts'
+import { deg } from './chance.ts'
+
+/** Radians. The trunk is told from upright and from where the feet face, the head and arms from the chest. */
+export interface Upper {
+  trunk: { flex: number; side: number; twist: number }
+  head: { yaw: number; pitch: number; side: number }
+  l: Arm
+  r: Arm
+}
+/** How much of the learned moment is taken, 0 to 1. `head` stands for the look: head, neck and how far the back goes round. */
+export interface Taken { trunk: number; head: number; arms: number }
+
+/** the furthest the head tilts on the neck, radians */
+const NOD = 27 * deg
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+export const mixArm = (own: Arm, learned: Arm, t: number): Arm => {
+  const out = { ...own }
+  for (const k of Object.keys(learned) as (keyof Arm)[]) out[k] = mix(own[k] ?? 0, learned[k] ?? 0, t)
+  return out
+}
+
+export function lay(rig: Rig, frame: Frame, upper: Upper, facing: number, taken: Taken): Frame {
+  const own = frame.angles, hips = own.pelvis ?? {}, back = own.spine ?? {}, neck = own.neck ?? {}, head = own.head ?? {}
+  const flex = upper.trunk.flex * taken.trunk
+  const side = mix(back.side ?? 0, upper.trunk.side + (hips.list ?? 0), taken.trunk)
+  const twist = mix(back.twist ?? 0, upper.trunk.twist - ((hips.turn ?? 0) - facing), taken.head)
+  // a look at something keeps its direction whatever the back does below it
+  const nod = mix(-flex, -upper.head.pitch, taken.head) / 2
+  const lean = (at: number) => mix(at - (side - (back.side ?? 0)) / 2, upper.head.side / 2, taken.head)
+  const round = (at: number) => mix(at - (twist - (back.twist ?? 0)) / 2, upper.head.yaw / 2, taken.head)
+  // looking down, the head tilts on top of the neck: the engine bends both, which carries the face ahead
+  const down = (hips.tilt ?? 0) + (back.flex ?? 0) + (neck.flex ?? 0) + (head.flex ?? 0)
+  const top = clamp((down - 8 * deg) * 0.8, 0, Math.max(0, NOD - (head.flex ?? 0))) * (1 - taken.head)
+  const angles: Angles = {
+    ...own,
+    spine: { flex: (back.flex ?? 0) + flex, side, twist },
+    neck: { flex: (neck.flex ?? 0) + nod - top, side: lean(neck.side ?? 0), twist: round(neck.twist ?? 0) },
+    head: { flex: (head.flex ?? 0) + nod + top, side: lean(head.side ?? 0), twist: round(head.twist ?? 0) },
+    l: { leg: own.l?.leg, arm: mixArm(own.l?.arm ?? {}, upper.l, taken.arms) },
+    r: { leg: own.r?.leg, arm: mixArm(own.r?.arm ?? {}, upper.r, taken.arms) },
+  }
+  const pose = { ...frame.pose, rotations: localRotations(rig.measures, angles) }
+  const world = forward(rig.rest, pose)
+  return { ...frame, angles, pose, world, com: centreOfMass(rig, world) }
+}

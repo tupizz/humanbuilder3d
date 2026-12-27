@@ -1,18 +1,28 @@
-/** One person waiting: decides what they want in this tick and says why. How the body does it is the engine's. */
-import type { Ask } from '../motion/ask.ts'
-import type { Frame } from '../motion/mover.ts'
+/**
+ * One person waiting: decides what they want in this tick and says why. Feet, hips and balance are the engine's;
+ * trunk, head and arms come from the learned wait and are laid over its pose.
+ */
+import type { Arm } from '../body/joints.ts'
+import type { Ask, Hand } from '../motion/ask.ts'
+import type { Frame, Side } from '../motion/mover.ts'
+import type { Rig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
-import { Attend } from './attend.ts'
-import { createChance, type Chance } from './chance.ts'
+import { Attend, feetHeading } from './attend.ts'
+import { createChance, Soft, wrap, type Chance } from './chance.ts'
+import { lay } from './lay.ts'
 import { mannerOf, type Manner } from './manner.ts'
 import { Notice, type Seen } from './notice.ts'
 import { Stance, type Resting } from './stance.ts'
+import { Touch, type Fit } from './touch.ts'
+import { Wait, type Moment, type Rest } from './wait.ts'
 
 export type { Seen } from './notice.ts'
 
-/** seconds between two things that nobody caused, and from a look to a change of weight */
-const QUIET = 2, AFTER_LOOK = 1.5
+/** seconds between two things that nobody caused, and in which somebody beside waits with their own */
+const QUIET = 2, STIRRED = 0.7
+/** a small adjustment while nothing happens: how far a loose hand closes and bends, the trunk straightens, radians, and the hips shift, metres */
+const SMALL = { fist: 0.25, wrist: 0.16, turn: 0.12, trunk: 0.022, sway: 0.012 }
 
 export class Life {
   now: { resting: Resting; looking: string; why: string }
@@ -26,66 +36,146 @@ export class Life {
   private readonly breaths: number
   private breath = { phase: 0, depth: 1, rate: 0 }
   private sinceEvent = 0
-  private sinceLook = 0
+  private sinceStep = 9
+  /** the small adjustment under way or the next one: seconds since it began, how long it takes, and which hand */
+  private small: { at: number; length: number; side: Side }
+  private readonly ease: Chance
+  private readonly wait: Wait
+  private moment: Moment
+  private readonly touch?: Touch
+  /** how much of the learned wait shows in trunk, look and arms */
+  private readonly trunk = new Soft(1)
+  private readonly look = new Soft(1, 0.5)
+  private readonly arms = new Soft(1)
+  /** the way the learned back takes for straight ahead */
+  private readonly facing = new Soft(0)
+  /** how far trunk and arms take the centre of mass from where the engine had it, metres to the left and ahead of the feet */
+  private readonly carried = [new Soft(0), new Soft(0)]
 
-  constructor(person: Person, measures: Measures, { id, attention = 0.7 }: { id: string; attention?: number }) {
-    this.manner = mannerOf(person, measures, id, attention)
-    this.stance = new Stance(person.seed, id, person.age, this.manner.hands)
+  constructor(person: Person, measures: Measures, { id, attention = 0.7, fit, beside = [] }: { id: string; attention?: number; fit?: Fit; beside?: Life[] }) {
+    this.manner = mannerOf(person, measures, id, attention, beside.map((b) => b.manner.turn))
+    this.stance = new Stance(person.seed, id, person.age)
+    this.wait = new Wait(person, id, beside.map((b) => b.rest))
+    this.moment = this.wait.step(0, false)
+    if (fit) this.touch = new Touch(fit)
     this.notice = new Notice(person.seed, id, person.age, attention)
     this.attend = new Attend(person.seed, id, person.age, attention, this.manner.neck)
+    this.ease = createChance(person.seed, `${id}/ease`)
+    this.small = this.nextSmall()
     this.lungs = createChance(person.seed, `${id}/breath`)
     this.breaths = this.lungs.range(12, 16) / 60
     this.breath = { phase: this.lungs.next(), depth: 1, rate: this.breaths }
-    this.now = { resting: this.stance.resting, looking: 'far', why: this.stance.why }
+    this.now = { resting: this.stance.resting, looking: 'far', why: this.wait.why }
   }
 
-  /** `seen` is in the frame the person moves in: the same as the poses of the engine. */
-  step(dt: number, frame: Frame, seen: Seen[]): Ask {
-    const { stance, attend } = this
+  /** This person has just begun something, or their arms are on the way. */
+  get stirred() {
+    return Math.min(this.sinceEvent, this.sinceStep) < STIRRED || this.wait.moving
+  }
+
+  /** This person is about to move an arm. */
+  get soon() {
+    return this.wait.soon
+  }
+
+  /** How their arms rest. */
+  get rest(): Rest {
+    return this.wait.rest
+  }
+
+  /** `seen` is in the frame the person moves in: the same as the poses. `crowded`: somebody beside has just begun something. `beside`: how they rest. */
+  step(dt: number, frame: Frame, seen: Seen[], crowded = false, beside: Rest[] = []): Ask {
+    const { stance, attend, wait } = this
     this.sinceEvent += dt
-    this.sinceLook += dt
+    this.sinceStep += dt
     this.began = undefined
-    const turning = attend.turning
+    const turning = attend.turning, quiet = this.sinceEvent > QUIET && !turning && !crowded
 
     const noticed = this.notice.step(dt, seen, (s) => attend.away(frame, s) > Math.PI / 2)
     const fresh = noticed.find((s) => s.id !== attend.looking || attend.glancing)
     if (fresh) {
       attend.watch(fresh, `the ${fresh.id} moved`)
-      this.start(attend.why, true)
-    } else if (this.sinceEvent > QUIET && !turning) {
-      if (stance.tired && this.sinceLook > AFTER_LOOK) {
-        stance.next()
-        this.start(stance.why)
-      } else if (attend.wander(frame, seen)) this.start(attend.why, true)
-      else if (stance.fidgets()) this.start('a hand had hung there long enough')
-    }
+      this.start(attend.why)
+    } else if (quiet && attend.wander(frame, seen)) this.start(attend.why)
 
     const watched = attend.looking
     const gaze = attend.step(dt, frame, seen)
-    if (watched !== 'far' && attend.looking === 'far') this.goOn(attend.why, true)
-    if (attend.turning) stance.turning()
-    else if (turning) {
-      stance.settle(frame, attend.face)
-      this.goOn(stance.why)
-    }
-    const { arms } = stance
-    const stand = stance.step(dt, frame)
+    if (watched !== 'far' && attend.looking === 'far') this.goOn(attend.why)
+    if (attend.turning && !turning) {
+      stance.turning()
+      wait.hang()
+    } else if (turning && !attend.turning) this.goOn(stance.settle(frame, attend.face))
+
+    this.moment = wait.step(dt, quiet && !this.began && !attend.busy && !attend.turning, beside, crowded)
+    if (wait.began) this.start(wait.why)
+    const stand = stance.step(dt, frame, this.moment, crowded)
+    if (stance.stepped) this.sinceStep = 0
+    // the hips make up for what the learned trunk and arms weigh
+    const sway: [number, number] = [stand.sway[0] - this.carried[0].value, stand.sway[1] - this.carried[1].value]
+    const still = attend.turning ? 0 : 1
+    this.trunk.step(still, dt)
+    // arms that lie on each other come apart before the engine has them
+    this.arms.step(wait.holding ? 1 : still, dt)
+    this.look.step(attend.busy ? 0 : still, dt)
 
     this.breath.phase += dt * this.breath.rate
     if (this.breath.phase >= 1) this.breath = { phase: this.breath.phase - 1, depth: this.lungs.range(0.85, 1.15), rate: this.breaths * this.lungs.range(0.9, 1.1) }
+    this.small.at += dt
+    if (this.small.at > this.small.length) this.small = this.nextSmall()
+    sway[0] += this.adjusting * SMALL.sway * (this.small.side === 'l' ? 1 : -1)
     this.now = { resting: stance.resting, looking: attend.looking, why: this.now.why }
-    return { ...gaze, stand, rest: arms, turn: this.manner.turn, breath: { phase: this.breath.phase, depth: this.breath.depth } }
+    const [l, r] = this.manner.hands
+    return {
+      ...gaze,
+      lead: { chest: gaze.lead!.chest, hips: gaze.lead!.hips + this.moment.hips * this.look.value },
+      stand: { ...stand, sway },
+      rest: { l: { kind: 'side', loose: 0.4, hand: l }, r: { kind: 'side', loose: 0.6, hand: r } },
+      turn: this.manner.turn,
+      breath: { phase: this.breath.phase, depth: this.breath.depth },
+    }
   }
 
-  private start(why: string, look = false) {
+  private nextSmall() {
+    return { at: -this.ease.range(3, 8), length: this.ease.range(1.3, 2.2), side: this.ease.chance(0.5) ? 'l' : 'r' } as const
+  }
+  /** How far the small adjustment is, 0 to 1 and back. */
+  private get adjusting() {
+    const { at, length } = this.small
+    return at > 0 ? Math.sin((Math.PI * at) / length) ** 2 : 0
+  }
+
+  /** The pose the engine made of the wish, with the learned trunk, head and arms on it. */
+  finish(dt: number, rig: Rig, frame: Frame): Frame {
+    const { hold } = this.moment, [l, r] = this.manner.hands
+    // the feet change their heading at once when one lifts; the back follows softly
+    const facing = this.facing.step(this.facing.value + wrap(feetHeading(frame) - this.facing.value), dt)
+    const taken = { trunk: this.trunk.value, head: this.look.value, arms: this.arms.value }
+    if (Math.max(taken.trunk, taken.head, taken.arms) < 0.001) {
+      this.touch?.forget()
+      return frame
+    }
+    // bent arms close the fingers a little
+    const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
+    const hang = (arm: Arm, own: Hand, by: number): Arm => ({ ...arm, wrist: own.wrist! + SMALL.wrist * by, deviation: own.deviation, pronation: own.turn! + SMALL.turn * by, fist: SMALL.fist * by + 0.06 + 0.4 * own.curl + 0.1 * Math.min(1, (arm.elbow ?? 0) / 1.4) })
+    const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, first = lay(rig, frame, own, facing, { ...taken, arms: 1 })
+    const arms = this.touch?.free(first.world, own.l, own.r, hold, dt) ?? own
+    const done = lay(rig, frame, { ...upper, l: arms.l, r: arms.r }, facing, taken)
+    const x = done.com[0] - frame.com[0], z = done.com[2] - frame.com[2], sin = Math.sin(facing), cos = Math.cos(facing)
+    // on the way round the engine has its own balance
+    const settled = taken.trunk ** 2
+    this.carried[0].step((x * cos - z * sin) * settled, dt)
+    this.carried[1].step((x * sin + z * cos) * settled, dt)
+    return done
+  }
+
+  private start(why: string) {
     this.began = why
-    this.goOn(why, look)
+    this.goOn(why)
   }
 
   /** the next part of what already began */
-  private goOn(why: string, look = false) {
+  private goOn(why: string) {
     this.now.why = why
     this.sinceEvent = 0
-    if (look) this.sinceLook = 0
   }
 }
