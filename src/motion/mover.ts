@@ -24,7 +24,7 @@ import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved
 import { along, ground, treadFor, type Flight } from './terrain.ts'
 import { breathing, FREE_STEP, smallStep } from './stand.ts'
 import { WALKING_BANDS } from './studies.ts'
-import { traits, type Traits } from './traits.ts'
+import { STANDS, traits, type Traits } from './traits.ts'
 
 const deg = Math.PI / 180
 const TAU = Math.PI * 2
@@ -255,7 +255,7 @@ export class Mover {
     }
     this.feet = { l: make('l'), r: make('r') }
     this.last = this.feet.r.current
-    this.com = [0, this.foot.ball * 0.45]
+    this.com = [0, this.foot.ball * STANDS.over]
     this.cop = [...this.com]
     this.pelvisY = this.standHeight()
     this.heightGeom = this.pelvisY
@@ -274,6 +274,11 @@ export class Mover {
     const hip = this.rig.measures.joints.hip
     const flat = Math.hypot(this.standWidth() - hip[0], 0.02)
     return this.foot.ankle + Math.sqrt(d * d - flat * flat) + (this.rig.rest[bone('pelvis')][1] - hip[1])
+  }
+
+  /** The most a planted leg is asked to stretch: a standing one keeps its knee from locking. */
+  private longest(): number {
+    return this.legLength(mix(this.traits.standKnee, 3, this.move.x) * deg)
   }
 
   /** Distance from hip to ankle of a leg bent by `bend` radians. */
@@ -737,7 +742,7 @@ export class Mover {
         // weight drifting from one leg to the other, never quite still
         const t = this.time
         const share = 0.5 + 0.3 * Math.sin(t * 0.53 + this.person.seed % 7) * smooth(Math.sin(t * 0.19 + 1) + 0.6) * (1 - this.crouch.x)
-        const ahead = this.foot.ball * 0.45 + 0.008 * Math.sin(t * 0.71)
+        const ahead = this.foot.ball * STANDS.over + 0.008 * Math.sin(t * 0.71)
         p = xi = [mix(a.x, b.x, share) + Math.sin(this.heading) * ahead, mix(a.z, b.z, share) + Math.cos(this.heading) * ahead]
         if (this.ask.stand) p = xi = this.restingOver(this.ask.stand.sway ?? [0, 0])
       } else ({ p, xi } = this.balanceReference(omega))
@@ -761,7 +766,7 @@ export class Mover {
         const far = Math.hypot(lost[0], lost[1])
         const turning = Math.abs(wrap(this.goal.heading - this.heading)) > 6 * deg
         const give = turning ? 0.025 : 0.09
-        if (far > give) for (const c of [0, 1] as const) this.velocity[c] -= lost[c] * (1 - give / far) * omega * 5 * dt
+        if (far > give) for (const c of [0, 1] as const) this.velocity[c] -= lost[c] * (1 - give / far) * omega * 5 * clamp(this.move.x / 0.3, 0, 1) * dt
       }
     }
     if (dt > 0) this.acceleration = [(this.velocity[0] - before[0]) / dt, (this.velocity[1] - before[1]) / dt]
@@ -770,7 +775,7 @@ export class Mover {
   /** The point of the floor somebody rests over: on the line between the feet by the share of each, a little ahead of it. */
   private restingOver([aside, along]: [number, number]): [number, number] {
     const a = this.feet.l.next ?? this.feet.l.current, b = this.feet.r.next ?? this.feet.r.current
-    const ahead = this.foot.ball * 0.45 + along
+    const ahead = this.foot.ball * STANDS.over + along
     const sin = Math.sin(this.heading), cos = Math.cos(this.heading)
     return [mix(b.x, a.x, this.left.x) + sin * ahead + cos * aside, mix(b.z, a.z, this.left.x) + cos * ahead - sin * aside]
   }
@@ -921,9 +926,12 @@ export class Mover {
     const following = foot.next
     let pitch = this.standing || s.lift === Infinity ? 0 : this.stancePitch(s, following, phase, stance)
     if (s.lift === Infinity && !this.standing) pitch = this.stancePitch(s, undefined, Math.min(phase, 0.24), stance)
+    // out of standing the heel comes up as the body gets going, not at once
+    const going = clamp(this.move.x / 0.3, 0, 1)
+    pitch *= going
     let goal = planted(this.foot, s.x, s.y, s.z, s.yaw, pitch)
     // late in the stance, a heel that stays down would ask the leg to be longer than it is: it rises instead
-    const longest = this.legLength(3 * deg)
+    const longest = this.longest()
     const far = (g: FootGoal) => Math.hypot(g.ankle[0] - hip[0], g.ankle[1] - hip[1], g.ankle[2] - hip[2])
     if (phase > stance * 0.45 && s.lift < Infinity) {
       const bend = this.reference(s, following, phase).knee
@@ -942,7 +950,7 @@ export class Mover {
         // as far as the measured foot would, and further only when the leg would otherwise be too short
         let high = rise(wanted, Math.min(goal.pitch, this.measuredPitch(s, following, phase, stance) - 4 * deg))
         const u = smooth((phase - stance * 0.45) / (stance * 0.3))
-        high = mix(pitch, high, u)
+        high = mix(pitch, high, u * going)
         if (far(planted(this.foot, s.x, s.y, s.z, s.yaw, high)) > longest) {
           let lo = -80 * deg, hi = high
           for (let i = 0; i < 18; i++) {
@@ -1119,8 +1127,9 @@ export class Mover {
   /** Height of the pelvis that bends the knee of this planted foot as the studies show. */
   private heightOver(s: Step, following: Step | undefined, phase: number, goal: FootGoal, offset: Vec3): number {
     const t = this.traits
-    let bend = this.standing || s.lift === Infinity ? t.standKnee : Math.max(t.standKnee * 0.7, this.reference(s, following, phase).knee)
-    bend = mix(t.standKnee, bend, Math.max(s.gait, following?.gait ?? 0))
+    const rest = mix(t.standKnee, t.softKnee, this.move.x)
+    let bend = this.standing || s.lift === Infinity ? rest : Math.max(t.softKnee * 0.7, this.reference(s, following, phase).knee)
+    bend = mix(rest, bend, Math.max(s.gait, following?.gait ?? 0))
     const d = this.legLength(bend * deg)
     const flat = Math.hypot(goal.ankle[0] - (this.com[0] + this.offset[0] + offset[0]), goal.ankle[2] - (this.com[1] + this.offset[1] - this.rig.rest[bone('pelvis')][2] + this.rig.rest[bone('pelvis')][2] + offset[2]))
     return goal.ankle[1] + Math.sqrt(Math.max(d * d - flat * flat, (d * 0.55) ** 2)) - offset[1]
@@ -1202,7 +1211,7 @@ export class Mover {
     const spine = {
       twist: this.smoothed('twist', chest - oscTurn, 24, dt),
       side: list * 0.7,
-      flex: lean * 0.4 - tilt * 0.25 + (t.stoop * 0.55) * deg + crouch * 14 * deg + breath * 0.5 * deg * (1 - walkness),
+      flex: lean * 0.4 - tilt * 0.25 + (t.stoop * 0.55) * deg - this.smoothed('back', STANDS.back * deg * (this.standing ? 1 - crouch : 0), 2.5, dt) + crouch * 14 * deg + breath * 0.5 * deg * (1 - walkness),
     }
     if (hang !== undefined) {
       // the spine curves back past level, a little late, and the chest turns away from the loaded leg
@@ -1371,7 +1380,7 @@ export class Mover {
         offset[0] = o[0]; offset[1] = o[1]; offset[2] = o[2]
         const y = this.heightOver(s, foot.next, phases[side].phase, goals[side], offset)
         const flat = Math.hypot(goals[side].ankle[0] - (this.com[0] + this.offset[0] + o[0]), goals[side].ankle[2] - (this.com[1] + this.offset[1] + o[2]))
-        const longest = this.legLength(3 * deg)
+        const longest = this.longest()
         const most = goals[side].ankle[1] + Math.sqrt(Math.max(longest * longest - flat * flat, 0.3)) - o[1]
         // weight comes onto a new foot over the double support, and leaves the old one as it does
         const mine = s.strike, theirs = this.feet[other(side)].current.strike
@@ -1406,7 +1415,7 @@ export class Mover {
           const speed = Math.hypot(this.velocity[0], this.velocity[1])
           const full = Math.max(this.feet.l.current.gait, this.feet.r.current.gait, this.last.gait)
           const rise = comRise(speed) * SHAPE.rise * (t.leg / 0.88) * full
-          const mid = this.foot.ankle + this.legLength(Math.max(t.standKnee, SHAPE.midKnee) * deg) + (this.rig.rest[bone('pelvis')][1] - this.rig.measures.joints.hip[1])
+          const mid = this.foot.ankle + this.legLength(Math.max(t.softKnee, SHAPE.midKnee) * deg) + (this.rig.rest[bone('pelvis')][1] - this.rig.measures.joints.hip[1])
           const floor = (this.feet.l.current.y + this.feet.r.current.y) / 2
           const arc = floor + mid - (rise * (1 + Math.cos(TAU * 2 * (phases.l.phase - SHAPE.low)))) / 2
           wanted = mix(wanted, arc, this.level)
@@ -1415,15 +1424,15 @@ export class Mover {
         const onStairs = carried.moving || Math.abs(this.feet.l.current.y - this.feet.r.current.y) > 0.03
         const share = this.smoothed('stairs', onStairs ? 1 : 0, 9, dt)
         if (share > 0.001) {
-          const mid = this.foot.ankle + this.legLength(Math.max(t.standKnee, this.last.kind === 'down' ? SHAPE.downKnee : SHAPE.upKnee) * deg) + (this.rig.rest[bone('pelvis')][1] - this.rig.measures.joints.hip[1])
+          const mid = this.foot.ankle + this.legLength(Math.max(t.softKnee, this.last.kind === 'down' ? SHAPE.downKnee : SHAPE.upKnee) * deg) + (this.rig.rest[bone('pelvis')][1] - this.rig.measures.joints.hip[1])
           wanted = mix(wanted, carried.y + mid, share)
         }
         // smooth minimum, 8 mm wide: no leg is asked to be longer than straight
         most = Math.min(most, landing)
         const k = clamp(0.5 + (most - wanted) / 0.016, 0, 1)
         this.heightGeom = most * (1 - k) + wanted * k - 0.008 * k * (1 - k)
-        // on a leg nearly straight, two millimetres of that softness are five degrees of knee
-        if (this.standing && this.ask.stand) this.heightGeom = Math.min(wanted, most)
+        // on a leg nearly straight, two millimetres of that softness are five degrees of knee: it comes with moving
+        this.heightGeom = mix(Math.min(wanted, most), this.heightGeom, this.standing ? 0 : this.move.x)
       }
       const down = crouch * t.leg * 0.56
       // back from a flight the height goes on from where the body is
@@ -1431,7 +1440,7 @@ export class Mover {
       // the mass of the body does not follow corners
       if (dt > 0) follow(this.height, this.heightGeom - down, this.standing ? 14 : 26, dt)
       else this.height.x = this.heightGeom - down
-      model = this.height.x + (this.standing ? 0 : this.height.v * (2 / 26))
+      model = this.height.x + (this.standing ? 0 : this.height.v * (2 / 26) * this.move.x)
       this.arc = undefined
       this.flight = undefined
     }
