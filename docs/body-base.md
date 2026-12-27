@@ -49,7 +49,7 @@ The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men an
 
 ## Limits
 
-The breadth of the hips is held at a price: seat and thigh leave their tapes by 3.5 and 2.3 cm rms, and one person in ten has a body number above 3, the worst of 200 at 4.3.
+The breadth of the hips is held at a price: seat and thigh leave their tapes by 3.4 and 1.8 cm rms. Of 200 people one has a body number above 3, at 3.2.
 Nobody is flatter or narrower at the navel than the leanest people of the survey were: 0.1455 and 0.103 of the stature for women, 0.1475 and 0.097 for men.
 Of 500 women this holds back 26, all under a body mass index of 21.4, and of 500 men 5, all under 20.7.
 In the very lean the shoulder joints also stand closer together, so flesh is left over the bone.

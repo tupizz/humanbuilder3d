@@ -52,9 +52,9 @@ function look(p: Person) {
 
 describe('people of the learned body', () => {
   for (const [name, people, size, number] of [
-    ['200 drawn', drawn, { chest: 3.8, waist: 3.3, seat: 3.6, thigh: 2.4 }, 3.7],
-    ['200 with the sliders anywhere', anywhere, { chest: 4.3, waist: 3.5, seat: 4, thigh: 2.3 }, 3.9],
-    ['64 corners', corners, {}, 4.5],
+    ['200 drawn', drawn, { chest: 2.5, waist: 1.4, seat: 3.5, thigh: 1.9 }, 2.8],
+    ['200 with the sliders anywhere', anywhere, { chest: 2.4, waist: 1.8, seat: 3.9, thigh: 1.9 }, 2.8],
+    ['64 corners', corners, {}, 3.7],
   ] as const) test(`${name}: stature, volume, foot, notch, tape and no strange body`, () => {
     const all = people.map(look), worst = (key: 'stature' | 'volume' | 'foot' | 'notch') => Math.max(...all.map((a) => a[key]))
     expect(worst('stature')).toBeLessThan(0.002)
