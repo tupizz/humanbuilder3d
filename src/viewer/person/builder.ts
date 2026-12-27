@@ -60,8 +60,9 @@ export const movesOf = async ({ person, whole, outfit }: Built): Promise<{ moves
 /**
  * For a tab with one person: while one is made only the newest wish waits. `ready` gets a person as soon as there is one,
  * `lids` how the lids of the last one move and `moves` how the clothes do, once nobody else is waited for.
+ * Clothes only know how to stand and walk: a tab that asks for more leaves `moves` out and they are fitted all along.
  */
-export function wholeBuilder({ ready, lids, moves, failed }: { ready(built: Built, changeMs: number): void; lids(lids: Lids, buildMs: number): void; moves(moves: Moves, buildMs: number): void; failed(why: string): void }): { ask(person: Person): void; stop(): void } {
+export function wholeBuilder({ ready, lids, moves, failed }: { ready(built: Built, changeMs: number): void; lids(lids: Lids, buildMs: number): void; moves?(moves: Moves, buildMs: number): void; failed(why: string): void }): { ask(person: Person): void; stop(): void } {
   let busy = false, waiting: Person | undefined, stopped = false, asked = 0
   const ask = async (person: Person): Promise<void> => {
     if (busy) return void (waiting = person)
@@ -78,6 +79,7 @@ export function wholeBuilder({ ready, lids, moves, failed }: { ready(built: Buil
       const learnt = await lidsOf(built)
       if (stopped || mine !== asked) return
       lids(learnt.lids, learnt.buildMs)
+      if (!moves) return
       const worn = await movesOf(built)
       if (worn?.moves && !stopped && mine === asked) moves(worn.moves, worn.buildMs)
     } catch (error) {
