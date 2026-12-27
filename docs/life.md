@@ -7,11 +7,14 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 
 | File | What it answers |
 | --- | --- |
-| `src/life/stance.ts` | Which leg carries, for how long, where the free foot and the hands go. |
+| `src/life/wait.ts`, `waits.json` | What somebody does while nothing happens: 113 short pieces of real people, chosen by this person's own habits. |
+| `src/life/lay.ts` | Puts trunk, head and arms of the wait on the pose the engine made. |
+| `src/life/touch.ts`, `shape.ts`, `skin.ts` | How the hands of one body hold in each rest, solved once on its folded skin (`fit`, in a thread of its own on the page), and in every tick the little that keeps the arms on the body and out of each other. |
+| `src/life/stance.ts` | Which leg carries, where the free foot goes, and the feet put in order after a turn. |
 | `src/life/notice.ts` | What somebody knows, and when they come to know it. |
 | `src/life/attend.ts` | Where they look, and how much of chest, hips and feet goes with the head. |
-| `src/life/life.ts` | Calls the three in order, fills the `Ask` and writes `now.why`. |
-| `src/life/manner.ts` | What stays the same in one person: how they turn, how stiff the neck is, which hands they have. |
+| `src/life/life.ts` | `step()` calls them in order, fills the `Ask` and writes `now.why`; `finish()` lays the learned part over the frame that comes back. |
+| `src/life/manner.ts` | What stays the same in one person: how they turn, how stiff the neck is, how the hands hang. |
 | `src/life/ease.ts` | `atEase(person)`: the angles of one still rest, for pages and sheets. It is solved once, without the engine: about 3 ms each here. |
 | `src/life/look.ts` | `EYES_ALONE`: the eyes turn at most 15 degrees, then the head comes along. |
 | `src/life/chance.ts` | Waits with a long tail, one stream of draws for each part of each person. |
@@ -19,25 +22,31 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | `src/motion/ask.ts`, `stand.ts`, `arms.ts` | The door to the engine, the small steps, the named rests of an arm. |
 | `src/viewer/body/builder.ts` | The only place where a page asks for a body, the same in every tab. `src/viewer/life/figure.ts` poses it between two ticks. |
 
-Life never names a joint, a bone or a footstep.
-It asks for headings, a share of weight, a place for the free foot and a named rest, and the engine does it or says why not in `Mover.told`.
+Legs, hips and balance are asked for, never named: headings, a share of weight, a place for the free foot and a named rest, and the engine does it or says why not in `Mover.told`.
 An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` holds that.
 
 ## Rules
 
 - Everybody answers to the tick before, so their order never matters.
-- One new thing in two seconds, and no change of weight within 1.5 s of a look. A ball may break in.
-- Every wait is a long-tailed draw. No noise on any joint: sway is 3 mm of the whole body, filtered.
-- The head takes the whole angle to the side while there are no eyes, and 0.8 of it downwards.
+- One new thing in two seconds, and nobody begins anything or lifts a foot within 0.7 s of somebody else. A ball may break in.
+- While somebody looks at something, the head and the turn of the back are the look's; on the way round everything is the engine's and the arms come down. The learned part comes and goes in about a second.
+- The hips make up for what the learned trunk and arms weigh.
+- Two forearms that cross stay on the same side of each other until they part: the lower arm lies on the body first and the other passes over it, and leaves in the reverse order. Whatever is left of one arm in the other is taken out in every tick by the one on top.
+- An arm takes 0.75 to 0.95 s from one place to another, 0.2 more past 65, and the trunk goes along a little.
+- Everybody has their own clock. Whoever is about to move an arm waits while somebody beside them moves, and people beside each other seldom rest the same way.
+- With nothing happening, a hand closes a little or the hips shift by a centimetre every 3 to 8 seconds (our choice).
+- No noise on any joint: sway is what was recorded.
+- The head takes the whole angle to the side while there are no eyes, up to 49 degrees from the chest; the chest takes over the rest.
+- Looking down, the eyes take the first 20 degrees, the head goes at most 24 and tilts on top of the neck, so the face does not travel ahead.
 - Half a turn is never asked for in full, only 165 degrees, so that head and feet always agree on the way round.
-- Resting on a leg, the spine curves back past level: shoulders 4.3 degrees against hips of 4.5, chest turned 2.7 away, head level.
-- A look to the side beyond 8 degrees goes 0.36 through the back (0.42 past 65), the hips joining a little from 35. A look at the floor bends the back by up to 7 degrees.
+- Moved by the engine alone, somebody resting on a leg curves the spine back past level: shoulders 4.3 degrees against hips of 4.5, chest turned 2.7 away, head level.
+- A look to the side beyond 8 degrees goes 0.36 through the back (0.42 past 65), the hips joining a little from 35. A look at the floor bends the back by up to 5 degrees.
 - Turning, no planted foot points more than 40 degrees from the hips: the foot left behind lifts its heel and turns on its ball.
 - People side by side set off with different feet, unless one of them rests on that foot: the free one always goes first.
-- Each person has three hands, two hanging at a time and never alike. They stay while walking.
+- The two hands of a person are never alike. They stay so while walking.
 - A foot that lands takes the load at 2 m/s across the floor, never at once.
 - Who cares less about the ball notices it later as a rule, not always.
-- Hands change their rest by themselves now and then, and in a turn the arms trail the chest.
+- In a turn the arms trail the chest.
 - After looking elsewhere for a while, somebody turned away from their first direction goes back to it.
 
 ## Numbers
@@ -45,22 +54,29 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 | What | Published | Ours |
 | --- | --- | --- |
 | Hips across when standing | 0 to 5.6 degrees, median 2 ([PMC10229507](https://pmc.ncbi.nlm.nih.gov/articles/PMC10229507/), on both feet) | 4.5 on one leg, 3.2 past 65 |
+| Two thirds of the weight on one leg | 47 % of the time, 50 people ([StayStill](https://zenodo.org/records/18741736), our own reading) | 42 % at 30 years, 14 % at 72 |
+| At least 15 % of the weight goes over | 4.3 to 26.4 times a minute, middle 11.9 (the same) | 15 at 30 years, 9 at 72 |
+| The arms change what they do | 3.4 to 20 times a minute, middle 10.5, every gesture counted (the same) | from one rest to another 2.3 times a minute at 30 years; gestures inside a piece are not counted |
 | Turning half round, 20 to 40 years | 2.95 to 4.31 steps, 1.7 to 3.1 s, head up to 17 to 22 degrees ahead of the chest ([PMC8074235](https://pmc.ncbi.nlm.nih.gov/articles/PMC8074235/), fast to slow) | see the report of `life-check.ts turns` |
 | The same past 65 | 3.38 to 4.81 steps, 2.2 to 3.2 s, 9 to 19 degrees | the same |
 | Upper back in a move of the neck | takes part in every direction, less than the neck ([Man Ther 2013](https://doi.org/10.1016/j.math.2013.03.002)) | 0.28 of a look down, 0.36 of a look aside |
 
 In a turn towards a ball behind, our heads go 33 to 62 degrees ahead of the chest, more than the study: held to its numbers, a blind judge saw heads carried round by the body.
 We found no published shoulder line for somebody resting on one leg, so the 4.3 degrees are our own choice.
-So are how long each rest lasts, every angle of arms and hands, the hold of a look, the small steps, and how much people care.
+So are the hold of a look, the shape of the hands, the small steps, and how much people care.
+How the old wait is our own choice too: nobody recorded was over 65. They take the calmest pieces and keep the weight on both feet, led by Prado 2011, which found four times fewer full shifts.
+How the pieces were made is in `tools/base-espera/README.md`.
 Reaction, order of the turn and 87/13 on one leg come from studies, by way of the plan.
 
 ## How to look at it
 
 ```sh
-node tools/life-film.ts wait            # a minute at four times the speed, out/life/wait.mp4
+node tools/life-film.ts wait            # twenty seconds with nothing happening, out/life/wait-0.mp4
 node tools/life-film.ts turn            # a ball behind them on one side, then the other
 node tools/life-film.ts turn --sheet 0.8,10,20   # the same as one picture of frames in order
-node tools/life-check.ts                # rests, order of the turn, feet, force
+node tools/life-check.ts                # rests, order of the turn, feet, force; the head moves by itself now, which blurs when it starts
+node tools/life-hands.ts                # every hold large on three bodies, with the gap of each fingertip, out/life/hands.png
+node tools/life-hands.ts wait 0         # the same in movement: one arm in the other, two people, the fastest hand
 node tools/life-touch.ts [gl]           # the page on a phone-sized screen
 ```
 
