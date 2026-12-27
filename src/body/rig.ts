@@ -6,6 +6,7 @@ import { handLayout } from './extremities.ts'
 import { bone, BONES } from './skeleton.ts'
 
 export function restJoints(m: Measures): Vec3[] {
+  if (m.rest) return m.rest.map((p) => [...p])
   const j = m.joints
   const out: Vec3[] = BONES.map(() => [0, 0, 0])
   const set = (name: string, p: Vec3) => (out[bone(name)] = p)
