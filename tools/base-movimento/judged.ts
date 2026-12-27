@@ -63,7 +63,7 @@ const worst = (all: Finding[]) => [...new Set(all.map((f) => f.check))].map((c) 
 function joins(s: Someone): Row[] {
   return (['walk', 'run'] as const).flatMap((action) => KINDS.map((kind): Row => {
     const got = seam(s.rig, play(performer(kind, s, 1), [{ at: 0.3, command: { action } }], 8.5, 240).slice(5 * 240))
-    return { movement: `one ${action} cycle into the next`, kind, findings: Object.entries(JOINS).map(([check, limit]) => ({ check: check as Finding['check'], value: got[check as keyof typeof JOINS], limit, at: `${got.cycles} cycles` })) }
+    return { movement: `one ${action} cycle into the next`, kind, findings: Object.entries(JOINS[action]).map(([check, limit]) => ({ check: check as Finding['check'], value: got[check as keyof typeof JOINS.walk], limit, at: `${got.cycles} cycles` })) }
   }))
 }
 

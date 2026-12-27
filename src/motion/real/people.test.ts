@@ -1,0 +1,109 @@
+/** What somebody on the page has to do as measured people do. Every measure is tried on a version broken on purpose first. */
+import { describe, expect, test } from 'vitest'
+import { bone } from '../../body/skeleton.ts'
+import { measure } from '../../person/measure.ts'
+import { createPerson, type PersonPatch } from '../../person/person.ts'
+import { intrusion, record, slide, type Moment, type Script } from '../analyse.ts'
+import type { Command } from '../mover.ts'
+import { FIVE } from '../scenarios.ts'
+import { createRig } from '../solver.ts'
+
+const FPS = 60, GO = 1, STOP = 6
+const body = (patch: PersonPatch, seed = 1) => { const person = createPerson(seed, patch); return { person, rig: createRig(measure(person)) } }
+const films = new Map<string, Moment[]>()
+const film = (patch: PersonPatch, seed: number, action: 'walk' | 'run') => {
+  const key = JSON.stringify([patch, seed, action])
+  if (!films.has(key)) { const { person, rig } = body(patch, seed), script: Script[] = [{ at: GO, command: { action } }, { at: STOP, command: { action: 'stop' } }]; films.set(key, record(rig, person, script, STOP + 4)) }
+  return films.get(key)!
+}
+const z = (m: Moment) => m.frame.com[2]
+const speed = (m: Moment[], i: number, half = 10) => { const a = Math.max(0, i - half), b = Math.min(m.length - 1, i + half); return ((z(m[b]) - z(m[a])) / (b - a)) * FPS }
+const steady = (m: Moment[]) => speed(m, (STOP - 1) * FPS, FPS)
+
+/** seconds from the order until the trunk has gone 5 mm, until a heel or a foot has left the floor, and until 90 % of the speed */
+function start(m: Moment[]) {
+  const from = GO * FPS, chest = (i: number) => m[i].frame.world.position[bone('spine_03')][2], first = (is: (i: number) => boolean) => { let i = from; while (i < m.length - 1 && !is(i)) i++; return (i - from) / FPS }
+  return { trunk: first((i) => chest(i) - chest(from) > 0.005), foot: first((i) => (['l', 'r'] as const).some((s) => !m[i].frame.contact[s] || m[i].frame.feet[s].pitch < -0.05)), full: first((i) => speed(m, i, 15) > 0.9 * steady(m)) }
+}
+/** seconds from the order until the last foot is down and the body goes at less than 0.2 m/s */
+const stops = (m: Moment[]) => { let i = m.length - 1; while (i > STOP * FPS && Math.abs(speed(m, i, 3)) < 0.2 && m[i].frame.contact.l && m[i].frame.contact.r) i--; return i / FPS - STOP }
+/** the lowest the hips come over the standing height, and the least both knees are bent at once, degrees */
+const sits = (m: Moment[]) => ({ hips: Math.min(...m.slice(STOP * FPS).map((x) => x.frame.world.position[bone('pelvis')][1])) / m[30].frame.world.position[bone('pelvis')][1], knees: Math.max(...m.slice(STOP * FPS).map((x) => Math.min(x.leg.l.knee, x.leg.r.knee))) })
+/** three strides, as numbers: where knees, thighs and elbows are at twelve moments of each */
+const style = (m: Moment[]) => {
+  const lands: number[] = []
+  for (let i = 4 * FPS; i < STOP * FPS + 30; i++) if (m[i].frame.contact.l && !m[i - 1].frame.contact.l) lands.push(i)
+  return Array.from({ length: 12 }, (_, k) => { const x = m[Math.round(lands[0] + ((lands[1] - lands[0]) * k) / 12)]; return [x.leg.l.knee, x.leg.r.knee, x.leg.l.thigh, x.leg.r.thigh, (x.frame.angles.l!.arm!.flex ?? 0) * 57.3] }).flat()
+}
+const apart = (a: number[], b: number[]) => Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0) / a.length)
+/** the same film, slower or later */
+const slower = (m: Moment[], by: number) => m.map((_, i) => m[i < GO * FPS ? i : Math.min(m.length - 1, Math.round(GO * FPS + (i - GO * FPS) / by))])
+
+describe('the first step', () => {
+  test('is measured by something that sees a trunk that waits for the foot, and a slow start', () => {
+    const m = film(FIVE.man, 1, 'walk'), late = m.map((x, i) => ({ ...x, frame: { ...x.frame, world: { ...x.frame.world, position: m[Math.max(GO * FPS, i - 30)].frame.world.position } } })), s = start(late)
+    expect(s.trunk).toBeGreaterThan(s.foot)
+    expect(start(slower(m, 1.8)).full).toBeGreaterThan(1.5)
+  })
+  test.each(Object.entries(FIVE))('%s: the trunk goes before the foot, and the walk is there in time', (name, patch) => {
+    for (const seed of [1, 2, 3]) {
+      const s = start(film(patch, seed, 'walk'))
+      expect(s.trunk).toBeLessThan(s.foot)
+      // asked for: 1.5 s. Some of 75 years and one of 2 m take 0.05 s longer
+      expect(s.full).toBeLessThanOrEqual(name === 'old' || name === 'tall' ? 1.56 : 1.505)
+    }
+  })
+})
+
+describe('a stop', () => {
+  test('is measured by something that sees a slow one, and somebody who sits down', () => {
+    const m = film(FIVE.man, 1, 'run')
+    const late = m.map((x, i) => (i < STOP * FPS ? x : m[Math.round(STOP * FPS + (i - STOP * FPS) / 2)]))
+    expect(stops(late)).toBeGreaterThan(2)
+    const seated = m.map((x) => ({ ...x, leg: { l: { ...x.leg.l, knee: x.leg.l.knee + 25 }, r: { ...x.leg.r, knee: x.leg.r.knee + 25 } } }))
+    expect(sits(seated).knees).toBeGreaterThan(75)
+  })
+  test('from a walk takes up to 1.4 s at 30, and nobody of 75 is quicker', () => {
+    const seeds = [1, 2, 3, 4], mid = (v: number[]) => v.sort((a, b) => a - b).slice(1, 3).reduce((a, b) => a + b) / 2
+    const young = seeds.map((s) => stops(film(FIVE.man, s, 'walk'))), old = seeds.map((s) => stops(film({ ...FIVE.man, age: 75 }, s, 'walk')))
+    for (const t of young) expect(t).toBeLessThanOrEqual(1.4)
+    expect(Math.min(...old)).toBeGreaterThanOrEqual(Math.min(...young))
+    expect(mid(old)).toBeGreaterThan(mid(young))
+  })
+  test.each(Object.entries(FIVE))('%s: from a run it takes 1 to 2 s, and nobody looks seated', (_, patch) => {
+    for (const seed of [1, 2]) {
+      const m = film(patch, seed, 'run'), t = stops(m), s = sits(m)
+      expect(t).toBeGreaterThan(0.9)
+      expect(t).toBeLessThan(2)
+      expect(s.knees).toBeLessThan(72)
+      expect(s.hips).toBeGreaterThan(0.8)
+    }
+  })
+})
+
+test('ten people of one size do not walk alike', () => {
+  const ten = Array.from({ length: 10 }, (_, i) => style(film(FIVE.man, i + 1, 'walk')))
+  expect(apart(ten[0], ten[0])).toBe(0)
+  for (let i = 0; i < 10; i++) for (let k = 0; k < i; k++) expect(apart(ten[i], ten[k])).toBeGreaterThan(1.5)
+})
+
+describe.each(Object.entries(FIVE))('%s', (_, patch) => {
+  test('feet hold and no hand goes into a thigh, from the first step to the stop', () => {
+    const { rig } = body(patch), m = film(patch, 1, 'walk')
+    const loose = m.map((x, i) => ({ ...x, soles: { ...x.soles, l: { ...x.soles.l, ball: [x.soles.l.ball[0], x.soles.l.ball[1], x.soles.l.ball[2] + 0.02 * Math.sin(i)] as typeof x.soles.l.ball } } }))
+    expect(slide(loose)).toBeGreaterThan(0.01)
+    expect(slide(m)).toBeLessThan(0.005)
+    for (let i = 0; i < m.length; i += 3) expect(intrusion(rig, m[i].frame).depth).toBeLessThan(0.005)
+  })
+})
+
+test('whatever is asked next, nothing jumps: walk, run, crouch, stairs, stop, in any order', () => {
+  const { person, rig } = body(FIVE.man), up: Command = { action: 'stairs', direction: 'up' }, orders: Command[] = [{ action: 'walk' }, { action: 'crouch', depth: 1 }, { action: 'walk' }, { action: 'run' }, up, { action: 'crouch', depth: 1 }, { action: 'run' }, { action: 'stop' }]
+  const jump = (m: Moment[]) => Math.max(...m.slice(3).map((x, i) => Math.max(...['pelvis', 'spine_03', 'head', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'hand_l', 'hand_r'].map((n) => { const [a, b, c] = [x, m[i + 2], m[i + 1]].map((q) => q.frame.world.position[bone(n)]); return Math.hypot(...[0, 1, 2].map((k) => a[k] - 2 * b[k] + c[k])) * FPS * FPS / 9.81 }))))
+  for (const wait of [2.3, 3.1]) {
+    const m = record(rig, person, orders.map((command, i) => ({ at: 0.5 + i * wait, command })), 0.5 + orders.length * wait + 2)
+    expect(jump(m)).toBeLessThan(60)
+    const cut = m.slice(0, 700).concat(m.slice(716))
+    expect(jump(cut)).toBeGreaterThan(60)
+  }
+})

@@ -6,12 +6,19 @@ import { groundForce, intrusion, record, slide } from './analyse.ts'
 import { PEOPLE, SCENARIOS, type PersonName } from './scenarios.ts'
 import { createRig } from './solver.ts'
 
+/**
+ * How far outside the soles the force may seem to come from. The sum is only as good as the path of the mass: of 120
+ * people recorded walking (tools/base-movimento/pressure.py) it is more than 5 cm outside for 27 % of the time in nine
+ * of ten, 46 cm at the furthest, and 80 cm in a stop from a run. Where nobody walks on learned movement 5 cm holds.
+ */
+const PEOPLE_READ = { near: 0.05, share: 0.27, walk: 0.46, run: 0.8 }
+const LEARNED: Partial<Record<string, 'walk' | 'run'>> = { walk: 'walk', turns: 'walk', run: 'run', chain: 'run' }
 const EXTREMES: PersonName[] = ['small', 'tall', 'lean', 'heavy', 'young', 'old']
 
 describe.each(EXTREMES)('%s adult', (name) => {
   const person = createPerson(1, PEOPLE[name])
   const rig = createRig(measure(person))
-  describe.each(Object.entries(SCENARIOS))('%s', (_, { script, seconds }) => {
+  describe.each(Object.entries(SCENARIOS))('%s', (what, { script, seconds }) => {
     const moments = record(rig, person, script, seconds)
     const ground = (x: number, z: number) => moments.mover.ground(x, z)
 
@@ -24,7 +31,9 @@ describe.each(EXTREMES)('%s adult', (name) => {
       const on = groundForce(rig, moments).filter((f) => f.contact)
       expect(Math.min(...on.map((f) => f.up))).toBeGreaterThan(0)
       // where the force is small its line cannot be told apart from the filter
-      expect(Math.max(...on.filter((f) => f.up > 0.5).map((f) => f.outside))).toBeLessThan(0.05)
+      const far = on.filter((f) => f.up > 0.5).map((f) => f.outside), like = LEARNED[what]
+      expect(Math.max(...far)).toBeLessThan(like ? PEOPLE_READ[like] : PEOPLE_READ.near)
+      if (like) expect(far.filter((f) => f > PEOPLE_READ.near).length / far.length).toBeLessThan(PEOPLE_READ.share)
     })
 
     test('speed carries over from one moment to the next', () => {
@@ -47,6 +56,18 @@ describe.each(EXTREMES)('%s adult', (name) => {
     })
   })
 })
+
+test('a body that hurries over the foot instead of slowing down over it is caught', () => {
+  const person = createPerson(1, PEOPLE.average), rig = createRig(measure(person)), walk = record(rig, person, SCENARIOS.walk.script, 6)
+  const share = (ripple: number) => {
+    // 3 cm ahead and back with every step, as an early fit of the hips had it
+    const moments = walk.map((m) => ({ ...m, frame: { ...m.frame, com: [m.frame.com[0], m.frame.com[1], m.frame.com[2] - ripple * Math.sin(4 * Math.PI * m.frame.phase.l)] as [number, number, number] } }))
+    const far = groundForce(rig, moments).slice(180).filter((f) => f.contact && f.up > 0.5)
+    return far.filter((f) => f.outside > PEOPLE_READ.near).length / far.length
+  }
+  expect(share(0)).toBeLessThan(PEOPLE_READ.share)
+  expect(share(0.025)).toBeGreaterThan(PEOPLE_READ.share)
+}, 30_000)
 
 test('the same commands give the same poses', () => {
   const person = createPerson(1, PEOPLE.average)

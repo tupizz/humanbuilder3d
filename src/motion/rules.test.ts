@@ -6,14 +6,15 @@ import { bone, BONES } from '../body/skeleton.ts'
 import { measure } from '../person/measure.ts'
 import { createPerson } from '../person/person.ts'
 import type { Vec3 } from '../person/vec.ts'
-import { posed, record } from './analyse.ts'
+import { engine, posed, record } from './analyse.ts'
 import { ALLOWED, FASTEST, judge, neckAngle, seam, type Check, type Posed, type Stretch } from './rules.ts'
 import { FIVE } from './scenarios.ts'
 import { createRig } from './solver.ts'
 
 const deg = Math.PI / 180
 const person = createPerson(1, FIVE.old), rig = createRig(measure(person))
-const good = posed(record(rig, person, [{ at: 0.3, command: { action: 'walk' } }], 6))
+// a walk of the engine alone: every stride like the last, so that whatever a rule finds is what was broken here
+const good = posed(record(rig, person, [{ at: 0.3, command: { action: 'walk' } }], 6, 60, engine))
 const copy = (poses: Posed[]): Posed[] => structuredClone(poses)
 const value = (poses: Posed[], check: Check, stretch: Stretch = {}) => judge(rig, poses, { from: 3, to: 5.9, like: 'walk', ...stretch }).find((f) => f.check === check)!.value
 const AT = 240
@@ -81,7 +82,7 @@ test('a joint that keeps to the recorded speed is not faster than itself', () =>
 })
 
 test('a cycle cut short is caught, a steady one is not', () => {
-  const steady = posed(record(rig, person, [{ at: 0.3, command: { action: 'walk' } }], 7.5, 240).slice(4 * 240))
+  const steady = posed(record(rig, person, [{ at: 0.3, command: { action: 'walk' } }], 7.5, 240, engine).slice(4 * 240))
   expect(seam(rig, steady).cycles).toBeGreaterThan(1)
   expect(seam(rig, steady)['angle deg']).toBeLessThan(1)
   // every second stride with the hand held further forward
