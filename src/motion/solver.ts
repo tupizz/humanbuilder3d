@@ -21,7 +21,12 @@ export interface FootGoal {
   toes?: number
 }
 
-export type ArmGoal = Arm & { /** where the wrist goes; flex, abd and elbow are then solved */ reach?: Vec3 }
+export type ArmGoal = Arm & {
+  /** where the wrist goes; flex, abd and elbow are then solved */
+  reach?: Vec3
+  /** how far the arm has given itself to the reach, 0 to 1 */
+  weight?: number
+}
 
 export interface Goals {
   pelvis: { position: Vec3; tilt?: number; list?: number; turn?: number }
@@ -217,7 +222,7 @@ export function solve(rig: Rig, goals: Goals, previous?: Angles): Solved {
   for (const side of ['l', 'r'] as const) {
     const hand = goals.hands?.[side]
     if (!hand?.reach) continue
-    const { reach: point, ...arm } = hand
+    const { reach: point, weight = 1, ...arm } = hand
     const start = previous?.[side]?.arm
     const found = reach(
       [start?.flex ?? 0.6, start?.abd ?? 0.2, start?.elbow ?? 0.9],
@@ -228,7 +233,8 @@ export function solve(rig: Rig, goals: Goals, previous?: Angles): Solved {
       },
       point,
     )
-    angles[side]!.arm = { ...arm, flex: found[0], abd: found[1], elbow: found[2] }
+    const [flex, abd, elbow] = [arm.flex ?? 0, arm.abd ?? 0, arm.elbow ?? 0].map((v, i) => v + (found[i] - v) * weight)
+    angles[side]!.arm = { ...arm, flex, abd, elbow }
   }
   const pose = { rotations: localRotations(measures, angles), translation }
   return { angles, pose, world: forward(rest, pose) }

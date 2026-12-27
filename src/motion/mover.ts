@@ -1028,7 +1028,7 @@ export class Mover {
     let solved = run()
     // what the plan could not know: a leg that cannot reach its planted foot lowers the pelvis
     for (let pass = 0; pass < 5; pass++) {
-      let drop = 0, lifted = false
+      let drop = 0, raise = 0, lifted = false
       for (const side of ['l', 'r'] as const) {
         if (!contact[side]) continue
         const got = solved.world.position[bone(`foot_${side}`)]
@@ -1037,7 +1037,11 @@ export class Mover {
         // lowering only helps a leg that is too short for the goal, not one folded too tight
         const hip = solved.world.position[bone(`thigh_${side}`)]
         const a = goals[side].ankle
-        if (Math.hypot(hip[0] - a[0], hip[1] - a[1], hip[2] - a[2]) < this.legLength(30 * deg)) continue
+        if (Math.hypot(hip[0] - a[0], hip[1] - a[1], hip[2] - a[2]) < this.legLength(30 * deg)) {
+          // folded past what the hip can bend: the body stays a little higher
+          if (this.crouch.x > 0.3) raise = Math.max(raise, miss)
+          continue
+        }
         // the leg left behind lifts its heel before it pulls the body down
         const trailing = contact[other(side)] && this.feet[side].current.strike < this.feet[other(side)].current.strike
         if (trailing && goals[side].pitch > -42 * deg) {
@@ -1045,7 +1049,8 @@ export class Mover {
           goals[side] = planted(this.foot, s.x, s.y, s.z, s.yaw, Math.min(0, goals[side].pitch) - Math.min(8 * deg, (miss - 0.0015) * 9))
           this.feet[side].goal = goals[side]
           lifted = true
-        } else drop = Math.max(drop, miss * 1.3)
+        } else if (!trailing || this.feet[side].current.lift - this.time > 0.15) drop = Math.max(drop, miss * 1.3)
+        // about to leave anyway: the toe comes off a moment early rather than pull the whole body down
       }
       // a shin that cannot lean further over the foot lifts the heel
       for (const side of ['l', 'r'] as const) {
@@ -1058,7 +1063,9 @@ export class Mover {
           lifted = true
         }
       }
-      if (!drop && !lifted) break
+      if (!drop && !lifted && !raise) break
+      position[1] += Math.min(raise, 0.05)
+      this.sag -= Math.min(raise, 0.05)
       position[1] -= Math.min(drop, 0.05)
       this.sag = Math.min(0.12, this.sag + Math.min(drop, 0.05))
       solved = run()
@@ -1133,6 +1140,19 @@ export class Mover {
         // a leg whose load is leaving no longer holds the body down: its heel rises instead
         heights.push({ y, w: w + 1e-4, most: most + (mine < theirs ? (1 - w) * 0.12 : 0) })
       }
+      // a foot about to land says in time how high the pelvis can be, so that it does not drop at the strike
+      let landing = Infinity
+      for (const side of ['l', 'r'] as const) {
+        const to = this.feet[side].next
+        const left = to ? to.strike - this.time : Infinity
+        if (!to || contact[side] || left > 0.25 || to.kind === 'run') continue
+        const q = localRotations(this.rig.measures, { pelvis: this.pelvisNow })[bone('pelvis')]
+        const o = rotate(q, sub(this.rig.rest[bone(`thigh_${side}`)], this.rig.rest[bone('pelvis')]))
+        const on = planted(this.foot, to.x, to.y, to.z, to.yaw, this.stancePitch(to, undefined, 0, 0.62))
+        const flat = Math.hypot(on.ankle[0] - (this.com[0] + this.velocity[0] * left + this.offset[0] + o[0]), on.ankle[2] - (this.com[1] + this.velocity[1] * left + this.offset[1] + o[2]))
+        const longest = this.legLength(3 * deg)
+        landing = Math.min(landing, on.ankle[1] + Math.sqrt(Math.max(longest * longest - flat * flat, 0.3)) - o[1] + 0.25 * Math.max(0, left))
+      }
       if (heights.length) {
         let sum = 0, total = 0, most = Infinity
         for (const h of heights) {
@@ -1162,6 +1182,7 @@ export class Mover {
           wanted = mix(wanted, carried.y + mid, share)
         }
         // smooth minimum, 8 mm wide: no leg is asked to be longer than straight
+        most = Math.min(most, landing)
         const k = clamp(0.5 + (most - wanted) / 0.016, 0, 1)
         this.heightGeom = most * (1 - k) + wanted * k - 0.008 * k * (1 - k)
       }
@@ -1233,13 +1254,14 @@ export class Mover {
       }
       // deep enough, the hands go down to the floor in front of the feet
       const floorward = smooth((crouch - 0.85) / 0.12)
-      if (floorward > 0 && this.frame) {
+      if (floorward > 0) {
         const y = (this.feet.l.current.y + this.feet.r.current.y) / 2
-        const hand = this.frame.world.position[bone(`hand_${side}`)]
         const f = [Math.sin(chest), Math.cos(chest)]
         const ankle = this.feet[side].current
-        const target: Vec3 = [ankle.x + f[0] * 0.3 + f[1] * signOf(side) * 0.07, y + m.length.hand * 0.75, ankle.z + f[1] * 0.3 - f[0] * signOf(side) * 0.07]
-        out[side].reach = [mix(hand[0], target[0], floorward), mix(hand[1], target[1], floorward), mix(hand[2], target[2], floorward)]
+        // outside the knees, so that no arm crosses a thigh
+        const out_ = 0.21 * m.stature / 1.75
+        out[side].reach = [ankle.x + f[0] * 0.28 + f[1] * signOf(side) * out_, y + m.length.hand * 0.75, ankle.z + f[1] * 0.28 - f[0] * signOf(side) * out_]
+        out[side].weight = floorward
       }
     }
     return out
