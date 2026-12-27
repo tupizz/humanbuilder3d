@@ -1,18 +1,29 @@
 // People and measuring tools the hair tests share.
+import { existsSync, readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { buildBody } from '../body/build.ts'
 import { buildHeadScene } from '../head/scene.ts'
-import { joinPerson } from '../person/join.ts'
-import { createPerson, type PersonPatch } from '../person/person.ts'
+import { buildBaseHead, prepareBase } from '../head/base/face.ts'
+import { unpack } from '../head/base/file.ts'
+import { createPerson, type Person, type PersonPatch } from '../person/person.ts'
 import { buildHair, type HairData } from './build.ts'
+import { placesOf } from './places.ts'
+import { withBody } from './under.ts'
 
 export type Case = [string, number, PersonPatch]
 
-export function make(seed: number, patch: PersonPatch) {
-  const person = createPerson(seed, patch)
-  const { head } = buildHeadScene(person)
-  const body = joinPerson(buildBody(person), head)
+// The heads from real people where their data is at hand (docs/face-base.md), the drawn ones where it is not.
+const FILE = 'out/base/head.bin'
+const base = existsSync(FILE) ? prepareBase(unpack(new Uint8Array(readFileSync(FILE)).buffer)) : undefined
+
+export function grow(person: Person) {
+  const { head } = base ? buildBaseHead(base, person) : buildHeadScene(person)
+  const body = withBody(person, placesOf(head), buildBody(person))
   return { person, head, body, hair: buildHair(person, head, body) }
+}
+
+export function make(seed: number, patch: PersonPatch) {
+  return grow(createPerson(seed, patch))
 }
 
 /** Distance into the skin of the points that are under it, by the triangles themselves. */

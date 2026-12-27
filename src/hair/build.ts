@@ -9,7 +9,7 @@ import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
 import { placesOf } from './places.ts'
 import { ribbons, depthOf, weightsBelow, type Depth, type Ribbons } from './geometry.ts'
-import { growHead, HANGS } from './grow.ts'
+import { growHead, hangs } from './grow.ts'
 import { scalpOf } from './scalp.ts'
 import { hairSpec, type HairSpec } from './spec.ts'
 import type { Strand } from './strand.ts'
@@ -33,7 +33,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const normals = vertexNormals(at.positions, at.indices)
   const skin: Surface = { positions: at.positions, indices: at.indices, normals }
   const [, oy] = at.origin
-  const long = spec.top > HANGS
+  const long = hangs(spec)
   const field = distanceField(body, [-0.24, oy - (long ? 0.55 : 0.2), at.origin[2] - 0.24], [0.24, oy + 0.21, at.origin[2] + 0.2])
 
   const scalpSkin = scatter(skin, (c, t) => {
@@ -47,7 +47,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const strands = {
     head: grown,
     brows: brows(at, spec, person.seed, normals),
-    lashes: lashes(at, spec, person.seed),
+    lashes: lashes(at, spec, person.seed, normals),
     beard: beard(at, spec, person.seed, skin, field),
   }
   const centre: V3 = add(at.origin, [0, 0.03, -0.008])

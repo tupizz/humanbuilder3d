@@ -1,22 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { buildBody } from '../body/build.ts'
-import { buildHeadScene } from '../head/scene.ts'
-import { joinPerson } from '../person/join.ts'
 import { createPerson } from '../person/person.ts'
 import { fromQuery, toQuery } from '../person/url.ts'
 import { ATLAS_COLUMNS, lockAtlas } from './atlas.ts'
-import { buildHair } from './build.ts'
 import { pigmentColor, SHADES } from './color.ts'
 import { hairSpec } from './spec.ts'
 import { COVER } from './strand.ts'
-import { make } from './testing.ts'
+import { grow, make } from './testing.ts'
 
 describe('hair', () => {
   it('the same record gives the same bytes, also through the address', () => {
     const a = make(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long' } })
-    const b = fromQuery(toQuery(a.person))
-    const { head } = buildHeadScene(b)
-    const again = buildHair(b, head, joinPerson(buildBody(b), head))
+    const again = grow(fromQuery(toQuery(a.person))).hair
     for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
       expect(Buffer.from(again.parts[name].positions.buffer).equals(Buffer.from(a.hair.parts[name].positions.buffer))).toBe(true)
       expect(Buffer.from(again.parts[name].mass.buffer).equals(Buffer.from(a.hair.parts[name].mass.buffer))).toBe(true)

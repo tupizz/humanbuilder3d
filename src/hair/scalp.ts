@@ -31,17 +31,23 @@ const SKULL = { half: 77, top: 128, front: 97, back: 103 }
 export interface Scalp {
   /** a point of the head as it would lie on that skull */
   local(p: V3): V3
+  /** and back */
+  world(q: V3): V3
   /** mm above the hairline; negative is bare skin */
   inside(q: V3): number
   /** 0..1 share of the full density here */
   density(q: V3): number
   /** mm of hair here */
   length(q: V3): number
-  /** unit direction along the surface */
-  comb(q: V3, n: V3): V3
+  /** unit direction along the surface; `fore` for hair of the bangs */
+  comb(q: V3, n: V3, fore?: boolean): V3
   /** distance from the parting line, mm, Infinity without one */
   parting(q: V3): number
   whorl: V3
+  /** where it is tied */
+  tie: V3
+  /** hair from here belongs to the bangs */
+  bangs(q: V3): boolean
 }
 
 export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
@@ -49,6 +55,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const [ox, oy, oz] = places.origin
   const { half, top, front: ahead, back: behind } = places.skull
   const local = (p: V3): V3 => [((p[0] - ox) * SKULL.half) / half, ((p[1] - oy) * SKULL.top) / top, p[2] > oz ? ((p[2] - oz) * SKULL.front) / ahead : ((p[2] - oz) * SKULL.back) / behind]
+  const world = (q: V3): V3 => [ox + (q[0] * half) / SKULL.half, oy + (q[1] * top) / SKULL.top, oz + (q[2] > 0 ? (q[2] * ahead) / SKULL.front : (q[2] * behind) / SKULL.back)]
   const tr = local(places.hairline)[1]
   const high = local([ox, places.ear.top, places.ear.front]), low = local([ox, places.ear.bottom, places.ear.back])
   const ear = { y: (high[1] + low[1]) / 2, z: (high[2] + low[2]) / 2, ry: (high[1] - low[1]) / 2 + 9, rz: (high[2] - low[2]) / 2 + 10 }
@@ -102,6 +109,14 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return v
   }
 
+  /** The front of the crown, a finger or two behind the hairline, in a blunt wedge. */
+  const bangs = (q: V3) => {
+    if (spec.bangs === 'none' || q[2] < 20) return false
+    const wide = spec.bangs === 'full' ? 56 : 44, deep = spec.bangs === 'full' ? 34 : 24
+    const x = Math.abs(q[0]) + 3 * wobble(seed + 4, q[2] / 9)
+    return x < wide && inside(q) + (8 * x) / wide < deep
+  }
+
   /** mm to the side of the parting, or of the middle of the back where it has ended */
   const across = (q: V3) => {
     // The line runs back from the front towards the whorl, and is never ruled straight.
@@ -109,52 +124,56 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     const x = (spec.parting ?? 0) * (1 - t * 0.8) + whorl[0] * t * t * 0.5 + wobble(seed + 2, q[2] / 16) * 1.8
     return q[0] - x
   }
-  const parting = (q: V3) => (spec.parting === null || q[1] < 60 || q[2] < -45 ? Infinity : across(q))
+  const parting = (q: V3) => (spec.parting === null || q[1] < 60 || q[2] < -45 || (spec.bangs === 'full' && bangs(q)) ? Infinity : across(q))
 
   const length = (q: V3) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
     const up = smoothstep(40, 95, q[1] + q[2] * 0.12)
-    let L = spec.side + (spec.top - spec.side) * up
+    const low = spec.side + (spec.nape - spec.side) * smoothstep(-25, -60, q[2])
+    let L = low + (spec.top - low) * up
+    L *= 1 - spec.layers * 0.55 * smoothstep(15, 95, inside(q)) - spec.frame * 0.5 * smoothstep(10, 50, q[2])
     if (spec.fade > 0) {
       const edge = -35 + spec.fade * 75
       L *= 0.04 + 0.96 * smoothstep(edge - 25, edge + 30, q[1] + wobble(seed + 3, q[2] / 25) * 3)
     }
-    // Sideburns and nape are always shorter.
-    if (spec.cut === 'short') L *= (0.55 + 0.45 * smoothstep(-30, 25, q[1])) * (spec.male ? 0.35 + 0.65 * smoothstep(0, 16, earGap(q)) : 1)
+    // Sideburns and nape of a short cut are shorter still.
+    if (spec.side < 60 && spec.cut !== 'shaved') {
+      if (spec.nape === spec.side) L *= 0.55 + 0.45 * smoothstep(-30, 25, q[1])
+      if (spec.male) L *= 0.35 + 0.65 * smoothstep(0, 16, earGap(q))
+    }
     return L
   }
 
-  const tie: V3 = [0, 30, -130]
-  const comb = (q: V3, n: V3): V3 => {
+  const tie: V3 = spec.tie ? [0, ...spec.tie] : [0, 40, -122]
+  const comb = (q: V3, n: V3, fore = false): V3 => {
     let d: V3
     if (spec.cut === 'tied') d = normalize(sub(tie, q))
-    else if (spec.cut === 'short' && spec.parting === null) {
-      // Out of the whorl in a spiral; forward on top, down at the sides and back.
-      const away = sub(q, whorl)
-      const spin = normalize(cross([0, 1, -0.6], away))
-      // Brushed forward, or over to one side at the front.
-      const over = spec.fringe ? 0.2 : 0.2 + 1.1 * smoothstep(0, 75, q[2])
-      const forward: V3 = [whorl[0] > 0 ? -over : over, spec.fringe ? -0.15 : 0.35, spec.fringe ? 1 : 0.8]
-      const flank = smoothstep(95, 55, q[1])
-      d = normalize(add(add(normalize(away), scale(spin, 0.45 * smoothstep(70, 20, Math.hypot(...away)))), add(scale(forward, (1 - flank) * 0.8), [0, -1.3 * flank, -0.15 * flank])))
-    } else if (spec.cut === 'long' || spec.cut === 'medium' || spec.cut === 'short' || spec.cut === 'braids' || spec.cut === 'locs') {
+    else if (spec.way === 'back') {
+      // Up from the forehead, over the head and down behind it; at the sides past the top of the ear.
+      d = [0.004 * q[0], -0.12 - 1.1 * smoothstep(-20, -75, q[2]) - 0.35 * smoothstep(70, 20, q[1]), -1]
+    } else if (spec.way === 'parted') {
       // Sharp along the parting; behind its end the two sides flow back together.
-      const soft = spec.parting === null ? 25 : 0.5 + 45 * smoothstep(-5, -50, q[2])
+      const soft = 0.5 + 45 * smoothstep(-5, -50, q[2])
       const side = smoothstep(-soft, soft, across(q)) * 2 - 1
       const sweep = smoothstep(-30, 50, q[2])
       d = [side * (0.18 + 1.0 * sweep), -0.55, -0.35 - 0.55 * sweep]
-      if (spec.fringe) {
-        // The front of the crown falls forward; the change of way is spread over three centimetres.
-        const f = smoothstep(15, 45, q[2] + 4 * wobble(seed + 4, q[0] / 9)) * smoothstep(58, 44, Math.abs(q[0]))
-        d = [d[0] * (1 - f) + side * 0.25 * f, -0.5, d[2] * (1 - f) + f]
-      }
+      // Beside bangs the hair of the temple falls straight down and closes the gap to them.
+      const down = spec.bangs === 'none' ? 0 : 0.85 * smoothstep(5, 30, q[2]) * smoothstep(38, 52, Math.abs(q[0])) * smoothstep(100, 80, q[1])
+      if (down) d = [d[0] * (1 - down) + side * 0.15 * down, d[1] - down, d[2] * (1 - down) + 0.12 * down]
+      if (fore) d = spec.bangs === 'full' ? [0.006 * q[0], -0.4, 1] : [side * 0.75, -0.4, 0.55]
     } else {
-      const away = sub(q, whorl)
-      d = normalize(add(normalize(away), [0, -0.4, 0.25]))
+      // Out of the whorl in a spiral; forward on top, down at the sides and back.
+      const ahead = spec.way === 'forward', away = sub(q, whorl)
+      const spin = normalize(cross([0, 1, -0.6], away))
+      // Brushed forward, or over to one side at the front.
+      const over = ahead ? 0.2 : 0.2 + 1.1 * smoothstep(0, 75, q[2])
+      const forward: V3 = [whorl[0] > 0 ? -over : over, ahead ? -0.15 : 0.35, ahead ? 1 : 0.8]
+      const flank = smoothstep(95, 55, q[1])
+      d = normalize(add(add(normalize(away), scale(spin, 0.45 * smoothstep(70, 20, Math.hypot(...away)))), add(scale(forward, (1 - flank) * 0.8), [0, -1.3 * flank, -0.15 * flank])))
     }
     const t = sub(d, scale(n, dot(d, n)))
     return Math.hypot(...t) < 1e-4 ? normalize(cross(n, [1, 0, 0])) : normalize(t)
   }
 
-  return { local, inside, density, length, comb, parting, whorl }
+  return { local, world, inside, density, length, comb, parting, whorl, tie, bangs }
 }

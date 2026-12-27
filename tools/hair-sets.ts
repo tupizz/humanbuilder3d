@@ -10,9 +10,9 @@ export interface Sheet { name: string; columns: number; cell: number; cells: Cel
 
 const who = (seed: number, patch: PersonPatch = {}) => toQuery(createPerson(seed, patch))
 
-const MAN = who(3, { sex: 1, age: 30, hair: { type: 'straight', length: 'short', beard: 'stubble' } })
-const WOMAN = who(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long', colour: 'darkbrown' } })
-const COIL = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short' } })
+const MAN = who(3, { sex: 1, age: 30, hair: { type: 'straight', length: 'short', style: 'brushed', beard: 'stubble' } })
+const WOMAN = who(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long', style: 'long', colour: 'darkbrown' } })
+const COIL = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short', style: 'coils' } })
 
 export const HEADS = { man: MAN, woman: WOMAN, coil: COIL }
 
@@ -21,6 +21,14 @@ const around = (query: string, azimuths = [0, 40, 90, 180], focus = 'head'): Cel
 /** Three very different skulls under the same cuts: a small one, a broad one, a long one. */
 const SKULLS = (cut: PersonPatch) => [who(14, { ...cut, age: 24 }), who(9, { ...cut, age: 45, fat: 0.42 }), who(27, { ...cut, age: 68 })]
 const CUTS: PersonPatch[] = [{ sex: 1, hair: { type: 'straight', length: 'short', beard: 'none' } }, { sex: 0, hair: { type: 'wavy', length: 'long' } }, { sex: 0, hair: { type: 'coily', length: 'short' } }]
+
+/** The cuts of now, each on somebody else: seed, age, hair, cut. */
+const cuts = (sex: 0 | 1, rows: string[]) => rows.map((row) => {
+  const [seed, age, type, style, colour] = row.split(' ')
+  return who(Number(seed), { sex, age: Number(age), hair: { type, style, ...(colour && { colour }), ...(sex && Number(seed) % 3 ? { beard: 'none' } : {}) } })
+})
+const MEN = cuts(1, ['3 27 straight crop darkbrown', '8 45 straight sidepart', '11 34 wavy slickback black', '14 25 wavy quiff brown', '9 22 curly curlytop', '16 24 wavy curtains lightbrown', '17 33 wavy flow blond', '20 24 wavy mullet darkbrown', '25 24 coily twists black', '28 29 coily coilfade black', '32 30 coily locs', '40 31 wavy bun darkbrown'])
+const WOMEN = cuts(0, ['4 30 straight bob black', '7 26 straight frenchbob brown', '11 35 wavy lob darkbrown', '12 30 wavy shag lightbrown', '18 25 wavy wolf red', '41 28 straight layers blond', '22 60 wavy pixie grey', '21 55 straight bixie', '24 28 curly rounded darkbrown', '29 33 coily afro black', '26 27 coily cornrows black', '43 23 wavy hightail brown'])
 
 /** Twelve people as the seed makes them, six women and six men of all ages. */
 const AGES = [22, 27, 33, 38, 44, 51, 58, 66, 74, 24, 30, 47]
@@ -56,6 +64,7 @@ export default function sets(name: string): Sheet[] {
     case 'twelve': return [0, 6].map((from) => ({ name: from ? 'twelve-b' : 'twelve-a', columns: 4, cell: 390, cells: TWELVE.slice(from, from + 6).flatMap((query) => around(query)) }))
     case 'before': return [{ name, columns: 6, cell: 300, cells: [0, 6].flatMap((from) => [true, false].flatMap((bald) => TWELVE.slice(from, from + 6).map((query): Cell => ({ query, build: { bald }, shot: { azimuth: 25 } })))) }]
     case 'lights': return [{ name, columns: 3, cell: 520, cells: [MAN, WOMAN, COIL].flatMap((query) => (['studio', 'side', 'back'] as const).map((light): Cell => ({ query, shot: { azimuth: 30, light } }))) }]
+    case 'cuts': return [MEN, WOMEN].map((people, i) => ({ name: i ? 'cuts-women' : 'cuts-men', columns: 6, cell: 390, cells: people.flatMap((query) => [30, i ? 100 : 90].map((azimuth): Cell => ({ query, shot: { azimuth } }))) }))
     case 'styles': return [{
       name, columns: 4, cell: 390, cells: [
         who(33, { sex: 0, age: 22, hair: { type: 'curly', length: 'long', colour: 'red' } }), who(34, { sex: 0, age: 26, hair: { type: 'coily', length: 'braids' } }),

@@ -2,6 +2,7 @@
 import { createRng, type Rng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import { SHADES, pigmentColor, type Rgb, type Shade } from './color.ts'
+import { STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
 
 export const CURLS = ['straight', 'wavy', 'curly', 'coily'] as const
 export const CUTS = ['bald', 'shaved', 'short', 'medium', 'long', 'tied', 'braids', 'locs'] as const
@@ -15,6 +16,8 @@ export type Beard = (typeof BEARDS)[number]
 export interface HairSpec {
   curl: Curl
   cut: Cut
+  /** which of the cuts of that length; 'bald' has none */
+  style: StyleName | null
   shade: Shade
   beard: Beard
   color: Rgb
@@ -30,11 +33,23 @@ export interface HairSpec {
   /** mm */
   top: number
   side: number
+  /** low at the back */
+  nape: number
   /** where the sides start to shorten to skin, 0 none */
   fade: number
   /** x of the parting in mm, or null */
   parting: number | null
-  fringe: boolean
+  way: NonNullable<Style['way']>
+  /** mm from the chin to where the ends are cut off, or null */
+  level: number | null
+  bangs: 'none' | 'full' | 'curtain'
+  /** how much shorter the hair of the crown and next to the face is, and how much the ends break up; 0..1 */
+  layers: number
+  frame: number
+  chop: number
+  /** height and depth on the skull of the place it is tied, mm */
+  tie: [number, number] | null
+  bun: boolean
   /** how far the front stands up, 0..1 */
   lift: number
   /** male pattern: how far the temples and the front went back, how bare the crown is; 0..1 */
@@ -81,11 +96,20 @@ export function hairSpec(person: Person): HairSpec {
   const loss = male && lossDraw < chance ? clamp01(0.15 + depthDraw * 0.6 + Math.max(0, age - 40) * 0.008) : 0
   const thinning = !male && age >= 18 && random.next() < clamp01(0.12 + (age - 25) * 0.0085) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
 
-  const older = clamp01((age - 40) / 35)
-  const cuts: Record<string, number> = male
-    ? { shaved: 0.1 + 0.15 * loss, short: 0.66, medium: 0.11, long: 0.04, tied: 0.02, braids: curl === 'coily' ? 0.06 : 0, locs: curl === 'coily' ? 0.05 : 0, bald: loss > 0.75 ? 0.5 : 0 }
-    : { shaved: 0.015, short: 0.07 + 0.3 * older, medium: 0.27, long: 0.48 - 0.3 * older, tied: 0.17, braids: curl === 'coily' ? 0.14 : 0.01, locs: curl === 'coily' ? 0.05 : 0 }
-  const cut = pick(wanted.length, CUTS, weighted(random, cuts) as Cut)
+  const older = clamp01((age - 30) / 40)
+  const bare = pick(wanted.length, CUTS, loss > 0.75 && random.next() < 0.4 ? 'bald' : 'short') === 'bald' && !wanted.style
+  const usual = (name: StyleName) => {
+    const s: Style = STYLES[name]
+    return s.curls.includes(curl) ? (male ? s.men : s.women) * (1 + ((s.older ?? 1) - 1) * older) : 0
+  }
+  // Of the length that was asked for; what nobody of this sex usually wears only if there is nothing else.
+  const asked = STYLE_NAMES.filter((name) => STYLES[name].cut === wanted.length)
+  const from = asked.length ? asked : STYLE_NAMES
+  const some = from.some((name) => usual(name) > 0)
+  const fits = from.some((name) => (STYLES[name].curls as Curl[]).includes(curl))
+  const drawn = weighted(random, Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))) as StyleName
+  const style = bare ? null : pick(wanted.style, STYLE_NAMES, drawn)
+  const cut: Cut = style ? STYLES[style].cut : 'bald'
 
   const shadeDraw = weighted<Shade>(random, { black: 0.42, darkbrown: 0.3, brown: 0.15, lightbrown: 0.07, blond: 0.04, red: 0.02, grey: 0 })
   const shade = pick(wanted.colour, SHADE_NAMES, shadeDraw)
@@ -99,49 +123,21 @@ export function hairSpec(person: Person): HairSpec {
   const [radius, pitch] = COIL[curl]
   const coil = Math.exp(random.normal() * 0.12)
   const coily = curl === 'coily'
-  let top = 0, side = 0, fade = 0, parting: number | null = null, fringe = false, lift = 0
-  const a = random.next(), b = random.next(), c = random.next()
-  if (cut === 'shaved') (top = 0.5 + a * 2), (side = top)
-  if (cut === 'short') {
-    if (male) {
-      top = coily ? 8 + a * 22 : 22 + a * 35
-      side = coily ? top * 0.5 : 8 + b * 8
-      fade = c < 0.7 ? 0.35 + b * 0.5 : 0
-      lift = coily ? 0 : a * 0.8
-      fringe = !coily && c > 0.75
-    } else {
-      top = coily ? 18 + a * 25 : 70 + a * 60
-      side = coily ? top * 0.85 : top * 0.7
-      parting = coily ? null : (b < 0.5 ? -1 : 1) * 28
-      fringe = !coily && c > 0.5
-    }
-  }
-  if (cut === 'medium') {
-    top = coily ? 70 + a * 60 : male ? 90 + a * 50 : 200 + a * 80
-    side = top
-    parting = coily ? null : b < 0.4 ? 0 : (c < 0.5 ? -1 : 1) * 30
-  }
-  if (cut === 'long') {
-    top = coily ? 150 + a * 80 : 290 + a * 160
-    side = top
-    parting = b < 0.45 ? 0 : (c < 0.5 ? -1 : 1) * (22 + a * 16)
-  }
-  if (cut === 'tied') {
-    top = coily ? 130 : 280 + a * 120
-    side = top
-  }
-  if (cut === 'braids' || cut === 'locs') {
-    top = male ? 60 + a * 120 : 200 + a * 220
-    side = top
-    parting = b < 0.6 ? 0 : (c < 0.5 ? -1 : 1) * 30
-  }
+  const shape: Style = style ? STYLES[style] : { cut: 'bald', curls: [], men: 0, women: 0, top: [6, 6] }
+  // Drawn one after the other, whether the cut uses them or not, so that a new cut leaves the rest of the person alone.
+  const draw = (range?: [number, number]) => { const t = random.next(); return range ? range[0] + (range[1] - range[0]) * t : undefined }
+  const way = shape.way ?? 'whorl'
+  const top = draw(shape.top)!, side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
+  const fade = draw(shape.fade) ?? 0, lift = draw(shape.lift) ?? 0, level = draw(shape.level) ?? null
+  const hand = random.next() < 0.5 ? -1 : 1, off = draw(shape.parting)
+  const parting = way === 'parted' && off !== undefined ? off * hand : null
 
   const beardDraw = weighted<Beard>(random, { none: 0.45, stubble: 0.25, short: 0.14, full: 0.08, moustache: 0.03, goatee: 0.05 })
   const beard = male && age >= 18 ? pick(wanted.beard, BEARDS, beardDraw) : 'none'
   const beardLength = { none: 0, stubble: 0.8, short: 6, full: 22, moustache: 9, goatee: 9 }[beard]
 
   return {
-    curl, cut, shade, beard,
+    curl, cut, style, shade, beard,
     color: pigmentColor(eu * jitter, pheo * jitter),
     white: pigmentColor(...SHADES.grey).map((c) => c * 0.62) as Rgb,
     grey,
@@ -150,7 +146,8 @@ export function hairSpec(person: Person): HairSpec {
     diameter: 69 + random.next() * 16 - (age > 60 ? 7 : 0),
     radius: radius * coil,
     pitch: pitch * coil,
-    top, side, fade, parting, fringe, lift,
+    top, side, nape, fade, way, parting, lift, level,
+    bangs: shape.bangs ?? 'none', layers: shape.layers ?? 0, frame: shape.frame ?? 0, chop: shape.chop ?? 0, tie: shape.tie ?? null, bun: shape.bun ?? false,
     recession: male ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
     crown: cut === 'bald' ? 1 : loss > 0.35 ? clamp01((loss - 0.35) * 1.8) : 0,
     thinning,

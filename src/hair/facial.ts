@@ -143,8 +143,9 @@ export function brows(at: Places, spec: HairSpec, seed: number, normals: Float32
   return out
 }
 
-export function lashes(at: Places, spec: HairSpec, seed: number): Strand[] {
+export function lashes(at: Places, spec: HairSpec, seed: number, normals: Float32Array): Strand[] {
   const random = createRng(seed, 'hair.lashes')
+  const eyeY = at.eye.centres[0][1], front = faceFront(at, normals, eyeY - 0.015, eyeY + 0.02)
   const out: Strand[] = []
   // Lengths of Japanese adults (docs/SOURCES.md); how many there are is by eye.
   const long = random.range(0.85, 1.12), curl = random.range(0.75, 1.3), thick = random.range(0.85, 1.15) * (1 - 0.25 * smoothstep(50, 80, spec.age))
@@ -180,13 +181,19 @@ export function lashes(at: Places, spec: HairSpec, seed: number): Strand[] {
       const from = (upper ? lerp(-0.12, -1.3, shut) : lerp(-0.72, -1.05, shut)) + random.normal() * 0.09
       const bend = (upper ? lerp(1.25, 0.8, shut) * curl : lerp(0.45, 0.3, shut)) * random.range(0.8, 1.2)
       const gather = (tip - t) * 0.5 * Math.abs(line[line.length - 1][0] - line[0][0])
-      const points: number[] = [...add(root, [0, 0, -0.15 * mm])]
-      let p = root
-      const steps = upper ? 5 : 3
-      for (let k = 1; k <= steps; k++) {
-        const a = from + bend * ((k - 0.5) / steps) ** 1.3, step = (length / steps) * mm
-        p = add(p, [Math.sin(fan) * Math.cos(a) * step + (side * gather) / steps, Math.sin(a) * step, Math.cos(fan) * Math.cos(a) * step])
-        points.push(...p)
+      const steps = upper ? 5 : 3, step = (length / steps) * mm
+      // A fold of skin that hangs over the lid pushes them down until they come out from under it.
+      let points: number[] = []
+      for (let low = 0; low < 6; low++) {
+        points = [...add(root, [0, 0, -0.15 * mm])]
+        let p = root, hidden = false
+        for (let k = 1; k <= steps; k++) {
+          const a = from - 0.22 * low + bend * ((k - 0.5) / steps) ** 1.3
+          p = add(p, [Math.sin(fan) * Math.cos(a) * step + (side * gather) / steps, Math.sin(a) * step, Math.cos(fan) * Math.cos(a) * step])
+          points.push(...p)
+          hidden ||= upper && k > 1 && p[2] < (front(p[0], p[1])?.p[2] ?? -1) + 0.2 * mm
+        }
+        if (!hidden) break
       }
       out.push({ points, width: (upper ? 0.052 : 0.036) * mm * random.range(0.8, 1.2), tip: 0.3, column: Column.hair, from: 0, random: random.next(), edge: [index, t] })
     }
