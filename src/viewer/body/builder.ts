@@ -28,7 +28,9 @@ export function people(): { build(person: Person): Promise<Shown>; stop(): void 
         waiting.push({ done, fail })
         worker.postMessage(person)
       })])
-      return { ...built, mesh: skinMesh(built.joined, built.mark, built.measures, known, built.scale, { ...built.breaths }) }
+      const shown = { ...built, mesh: skinMesh(built.joined, built.mark, built.measures, known, built.scale, { ...built.breaths }) }
+      ;((window as unknown as { BUILT?: Record<number, Shown> }).BUILT ??= {})[person.seed] = shown
+      return shown
     },
     stop: () => worker.terminate(),
   }
