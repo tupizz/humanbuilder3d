@@ -75,7 +75,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
   }
   const eye: V3 = [(l.en[0] + l.ex[0]) / 2, (l.en[1] + l.ex[1]) / 2, l.en[2]]
   const cheek: V3 = [0.042, l.sn[1] + 0.011, l.sn[2] - 0.02], wing: V3 = l.al, tip: V3 = [0, l.prn[1], l.prn[2]]
-  const around = neighbours(head), { small, wide } = hollows(head, around), fade = lipFade(head, around), inNose = spread(head, around, [Region.nostril], 3)
+  const around = neighbours(head), { small, wide } = hollows(head, around), fade = lipFade(head, around), inNose = spread(head, around, [Region.nostril], 5)
 
   for (let i = 0; i < count; i++) {
     const p: V3 = [head.positions[i * 3], head.positions[i * 3 + 1], head.positions[i * 3 + 2]]
@@ -90,12 +90,14 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     // Under the ear and behind the jaw lies a broad open hollow: no dirt gathers there.
     const open = ear ? 1 : 1 - smoothstep(l.go[1] + 0.022, l.go[1], p[1]) * smoothstep(l.go[2] + 0.04, l.go[2] + 0.015, p[2])
     const closed = open * (1 - 0.75 * Math.min(1, onLid + below))
+    // Broad hollows are dark only where light is caught: ear, wing of the nose, corner of the eye. A temple or a chin just curves.
+    const bowl = wide[i] * closed * (ear ? 1 : Math.min(1, near(p, l.t, 0.012, 0.03, 0.016) + near(p, wing, 0.011, 0.013, 0.016) + near(p, l.en, 0.01, 0.014, 0.014)))
     const throat = smoothstep(l.gn[1] + 0.004, l.gn[1] - 0.03, p[1])
 
     // Blood shows where skin is thin or the vessels lie close; the forehead and the lip skin look yellower beside it.
     let blood = ruddy * (0.17 * onCheek + 0.2 * onNose + 0.06 * bridge + 0.07 * chin) + 0.2 * (ear ? 1 : 0) + 0.06 * onLid - 0.07 * forehead - 0.05 * mouth
     blood += (0.045 + 0.05 * old) * redness(p) + 0.06 * old * onCheek
-    let melanin = 0.03 * onNose + 0.02 * forehead + 0.07 * rings * (onLid + 0.9 * below) + 0.035 * wide[i] * closed + (0.012 + 0.018 * old) * tan(p) + 0.02 * mouth * male
+    let melanin = 0.03 * onNose + 0.02 * forehead + 0.07 * rings * (onLid + 0.9 * below) + 0.035 * bowl + (0.012 + 0.018 * old) * tan(p) + 0.02 * mouth * male
     // Sun spots of age: a few, with an edge.
     if (old > 0.55) melanin += 0.05 * smoothstep(0.55, 1, old) * smoothstep(0.9, 1.15, spots(p) + 0.35 * tan(p)) * (1 - onLid)
     blood = lerp(blood, neck.blood, throat)
@@ -104,11 +106,11 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - 0.25 * old))
     // Into the nose the light dies away slowly, blue before red.
     const dark = smoothstep(0.12, 0.95, inNose[i]), deep = zone === Region.mouth ? 0.3 : 1
-    out.color.set([c[0] * deep * lerp(1, 0.13, dark), c[1] * deep * lerp(1, 0.05, dark), c[2] * deep * lerp(1, 0.035, dark)], i * 3)
+    out.color.set([c[0] * deep * lerp(1, 0.2, dark), c[1] * deep * lerp(1, 0.09, dark), c[2] * deep * lerp(1, 0.06, dark)], i * 3)
 
     // The join with the body is ruffled by its stitching, which is not a skin crease.
     const face = smoothstep(l.gn[1] - 0.05, l.gn[1] - 0.02, p[1])
-    out.cavity[i] = Math.max(dark, Math.max(small[i], 0.85 * wide[i]) * face * closed)
+    out.cavity[i] = Math.max(0.8 * dark, Math.max(small[i] * closed * (1 - 0.6 * chin), 0.85 * bowl) * face)
     out.thin[i] = ear ? 1 : 0.6 * near(p, wing, 0.007, 0.008, 0.01)
     out.lip[i] = 0.45 * fade[i] + (red ? 0.55 : 0) * near(p, [0, l.sto[1] + (l.ch[1] - l.sto[1]) * Math.min(1, ax / l.ch[0]) ** 2, p[2]], 1, 0.0032, 1)
 
