@@ -18,6 +18,10 @@ import { deg, gentle, Playing, put, SIDES, smooth, type Body, type Hold, type Lo
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
 export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; round?: boolean }
+/** what the lifts are made and judged with: a small light box and a big heavy one, a ball for one hand */
+export const BOXES: [Vec3, number][] = [[[0.32, 0.24, 0.24], 4], [[0.46, 0.34, 0.34], 15]]
+export const box = ([size, mass]: [Vec3, number]): Thing => ({ size, mass, at: [0, 0, 0], yaw: 0, roll: 0 })
+export const ball = (): Thing => ({ size: [0.07, 0.07, 0.07], mass: 0.1, at: [0, 0, 0], yaw: 0, roll: 0, round: true })
 
 const TAU = Math.PI * 2
 /** air between the body and what it carries, metres */

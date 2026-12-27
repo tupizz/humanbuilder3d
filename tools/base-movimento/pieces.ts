@@ -522,7 +522,7 @@ export class People {
     this.sag = Math.max(Math.min(drop, 0.12 * L), this.sag * Math.exp(-8 * dt))
     position[1] -= this.sag
     const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
-    const hands = { l: arm('l'), r: arm('r') }, gaze = { yaw: b.face, pitch: -b.look, tilt: b.roll }
+    const hands = { l: arm('l'), r: arm('r') }, gaze = { yaw: b.face, pitch: -b.look, tilt: b.roll, forward: this.gait.mover.traits.neck * deg }
     const arms = (s: Side): ArmGoal => this.clear.free(hands[s], s)
     if (look.load) {
       // whoever holds something heavy leans back until both weights together are where the own one was

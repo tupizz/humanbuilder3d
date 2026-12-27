@@ -6,7 +6,7 @@ import { rotate } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import type { Frame } from '../../src/motion/mover.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { HOIST, type Thing } from './acts.ts'
+import { ball, box, BOXES, HOIST, type Thing } from './acts.ts'
 import { CURVES, PIECES, someone } from './body.ts'
 import { handFrame } from './hand.ts'
 import { drawOf } from './learned.ts'
@@ -15,7 +15,6 @@ import { check, f, FASTEST, line, SIDES, sub, tick, WHO, type Body, type Tick } 
 
 type Side = 'l' | 'r'
 type Kind = 'crouch' | 'lift' | 'shoulder' | 'pick'
-const BOXES: [Vec3, number][] = [[[0.32, 0.24, 0.24], 4], [[0.46, 0.34, 0.34], 15]]
 /** one moment: the thing, the skin, and whether it is held by now */
 interface Moment { thing?: Thing; skin: Float32Array; held: boolean; /** seconds since the box set off for the shoulder */ on: number; com: Vec3; palm: Record<Side, Vec3> }
 interface Film { ticks: Tick[]; moments: Moment[]; hand: Record<Side, number[]> }
@@ -96,8 +95,6 @@ function holds({ ticks, moments, hand }: Film) {
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, typeof v === 'number' && k !== 'snap' ? v * 1000 : v])) as typeof out
 }
 const say = (h: ReturnType<typeof holds>) => `hand inside ${f(h.hand)} mm (${h.handAt}) | body inside ${f(h.body)} (${h.bodyAt}) | lets go ${f(h.gap)} (${h.gapAt}) | palm slips ${f(h.slip)} (${h.slipAt}) | under the floor ${f(h.sunk)} | air under it ${f(h.rest)} | box ${f(h.snap)} g | off balance ${f(h.lean)} (${h.leanAt})`
-const box = ([size, mass]: [Vec3, number]): Thing => ({ size, mass, at: [0, 0, 0], yaw: 0, roll: 0 })
-const ball = (): Thing => ({ size: [0.07, 0.07, 0.07], mass: 0.1, at: [0, 0, 0], yaw: 0, roll: 0, round: true })
 
 const [who = 'man', only] = process.argv.slice(2)
 if (who === 'broken') {

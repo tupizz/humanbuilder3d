@@ -352,7 +352,7 @@ export class Learned {
     const engineYaw = at.pelvis!.turn! + at.spine!.twist! + at.neck!.twist! + at.head!.twist!
     const enginePitch = -(at.pelvis!.tilt! + at.spine!.flex! + at.neck!.flex! + at.head!.flex!)
     const engineTilt = -at.pelvis!.list! + at.spine!.side! + at.neck!.side! + at.head!.side!
-    const gaze = { yaw: engineYaw + both('face') * g, pitch: mix(enginePitch, -4 * deg - (both('look') - mix(w.mean('look'), r.mean('look'), q)), g), tilt: mix(engineTilt, both('roll'), g) }
+    const gaze = { yaw: engineYaw + both('face') * g, pitch: mix(enginePitch, -4 * deg - (both('look') - mix(w.mean('look'), r.mean('look'), q)), g), tilt: mix(engineTilt, both('roll'), g), forward: this.mover.traits.neck * deg }
 
     // --- where the pelvis would be, to know what the legs can reach
     const plan = this.inner.com as [number, number]
@@ -373,12 +373,14 @@ export class Learned {
 
     // --- feet
     const goals = {} as Record<Side, FootGoal>
+    // the engine may take a foot off the floor a tick before it knows where that foot goes; it stays down until then
+    const contact = { l: e.contact.l || !feet.l.next, r: e.contact.r || !feet.r.next }
     let drop = 0
     for (const side of SIDES) {
       const foot = feet[side], st = this.state[side], c = foot.current
       const kindRun = (foot.next ?? c).kind === 'run' ? 1 : 0
       const model = kindRun ? r : w
-      if (e.contact[side]) {
+      if (contact[side]) {
         st.takeoff = undefined
         const nominal = c.strike + 2 * c.time * (c.kind === 'run' ? clamp(r.scale('stance'), 0.25, 0.45) : clamp(w.scale('stance'), 0.57, 0.7))
         const lift = c.lift < Infinity ? c.lift : nominal
@@ -466,7 +468,7 @@ export class Learned {
     for (let pass = 0; pass < 6; pass++) {
       let again = false
       for (const side of SIDES) {
-        if (!e.contact[side]) continue
+        if (!contact[side]) continue
         const c = feet[side].current, got = solved.world.position[bone(`foot_${side}`)], a = goals[side].ankle
         const miss = Math.hypot(got[0] - a[0], got[1] - a[1], got[2] - a[2]), lift = Math.abs(goals[side].pitch) < 60 * deg ? heelLift(solved.world, side, goals[side]) : 0
         if (miss < 0.001 && lift > 0.3 * deg) {
@@ -486,7 +488,7 @@ export class Learned {
             spine.flex -= by
             continue
           }
-          this.carry(a, got, com, position, !(e.contact.l && e.contact.r))
+          this.carry(a, got, com, position, !(contact.l && contact.r))
         } else this.carry(a, got, com, position, true)
       }
       if (!again) break
@@ -498,6 +500,6 @@ export class Learned {
     for (const side of SIDES) this.state[side].goal = goals[side]
     const c = centreOfMass(this.rig, solved.world), po = solved.world.position[bone('pelvis')]
     this.offset = [po[0] - c[0], po[2] - c[2]]
-    this.frame = { ...e, ...solved, feet: goals, com: c }
+    this.frame = { ...e, ...solved, contact, feet: goals, com: c }
   }
 }
