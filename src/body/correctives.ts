@@ -35,6 +35,8 @@ interface Corrective {
   relax: number
   /** how much of the volume-keeping blend to take, 1 if absent */
   volume?: number
+  /** side whose armpit opens between its two walls */
+  armpit?: 'l' | 'r'
   /** muscle that swells when the joint closes: along `from`-`to`, on the side facing the fold */
   bulge?: { from: string; to: string; amount: number }
 }
@@ -57,6 +59,7 @@ function list(): Corrective[] {
         // blending rotations bloats a shoulder, so this one only relaxes the pinch
         volume: 0.2,
         relax: 16,
+        armpit: s,
       },
       {
         name: `shoulder_abduction_${s}`,
@@ -66,6 +69,7 @@ function list(): Corrective[] {
         // blending rotations bloats a shoulder, so this one only relaxes the pinch
         volume: 0.2,
         relax: 16,
+        armpit: s,
       },
       {
         name: `elbow_flexion_${s}`,
@@ -181,6 +185,43 @@ function contact(body: Body, world: World, ids: number[], hinge: Hinge, target: 
   }
 }
 
+/**
+ * Pectoral in front, latissimus with teres behind: two strings from the ribs to the upper arm. A raised arm
+ * pulls them taut, so the skin stands up along both and sinks in between.
+ */
+function armpit(m: Measures, side: 'l' | 'r', matrices: Float64Array, ids: number[], reached: Float32Array, target: Float32Array) {
+  const s = m.stature / 1.7
+  const { shoulder, elbow } = m.joints
+  const half = m.breadth.chest / 2, front = m.depth.chest / 2
+  const through = (name: string, [x, y, z]: Vec3): Vec3 => {
+    const b = bone(name) * 12, px = side === 'l' ? x : -x
+    return [0, 1, 2].map((r) => matrices[b + r * 4] * px + matrices[b + r * 4 + 1] * y + matrices[b + r * 4 + 2] * z + matrices[b + r * 4 + 3]) as Vec3
+  }
+  const arm = (z: number): Vec3 => [shoulder[0] + (elbow[0] - shoulder[0]) * 0.3, shoulder[1] + (elbow[1] - shoulder[1]) * 0.3, shoulder[2] + z]
+  const ribs = (z: number, y: number) => through('spine_03', [half * 0.86, y, z])
+  const f0 = ribs(front * 0.62, m.heights.chest - 0.01 * s), f1 = through(`upperarm_${side}`, arm(0.035 * s))
+  const b0 = ribs(-front * 0.62, m.heights.chest - 0.05 * s), b1 = through(`upperarm_${side}`, arm(-0.035 * s))
+  const start = scale([f0[0] + b0[0], f0[1] + b0[1], f0[2] + b0[2]], 0.5), end = scale([f1[0] + b1[0], f1[1] + b1[1], f1[2] + b1[2]], 0.5)
+  const along = sub(end, start), size = dot(along, along)
+  const outward: Vec3 = [side === 'l' ? 1 : -1, 0, 0]
+  const hill = (v: number) => Math.max(0, 1 - v * v) ** 2
+  for (const v of ids) {
+    const p: Vec3 = [target[v * 3], target[v * 3 + 1], target[v * 3 + 2]]
+    const t = dot(sub(p, start), along) / size
+    if (t < -0.2 || t > 1.2) continue
+    const a = Math.max(0, Math.min(1, t))
+    const at = (q0: Vec3, q1: Vec3, c: number) => q0[c] + (q1[c] - q0[c]) * a
+    const back = at(b0, b1, 2), ahead = at(f0, f1, 2)
+    const middle = (ahead + back) / 2, reach = Math.max(0.03 * s, (ahead - back) / 2)
+    // only the skin that looks outwards
+    const out = ((p[0] - (at(f0, f1, 0) + at(b0, b1, 0)) / 2) * outward[0]) / s
+    const facing = Math.max(0, Math.min(1, (out + 0.05) / 0.04))
+    const u = (p[2] - middle) / reach
+    const push = (0.007 * (hill((u - 0.95) / 0.55) + hill((u + 0.95) / 0.55)) - 0.02 * hill(u / 0.85)) * s * hill((t - 0.5) / 0.7) * facing * Math.min(1, reached[v] * 2)
+    target[v * 3] += outward[0] * push
+  }
+}
+
 export interface Topology { near: Uint32Array[] }
 
 export function computeCorrectives(body: Body, m: Measures, near: Uint32Array[], names?: string[]): Record<string, Float32Array> {
@@ -239,6 +280,10 @@ export function computeCorrectives(body: Body, m: Measures, near: Uint32Array[],
       }
     }
     relax(corrective.relax)
+    if (corrective.armpit) {
+      armpit(m, corrective.armpit, matrices, ids, reach, target)
+      relax(8)
+    }
     if (corrective.hinge) {
       contact(body, world, ids, corrective.hinge, target)
       relax(2)

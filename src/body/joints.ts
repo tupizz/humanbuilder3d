@@ -89,8 +89,8 @@ export function localRotations(m: Measures, a: Angles): Quat[] {
     const shrug = arm.shrug ?? 0
     // reaching forward slides the whole girdle round the ribs
     const reach = Math.max(0, Math.sin(arm.flex ?? 0)) * Math.cos(arm.abd ?? 0)
-    const clavicle = mul(ry(-sign * reach * 0.3), rz(sign * (girdle * 0.36 + shrug)))
-    const scapula = rz(sign * girdle * 0.66)
+    const clavicle = mul(ry(-sign * reach * 0.3), rz(sign * (girdle * 0.52 + shrug)))
+    const scapula = rz(sign * girdle * 0.5)
     set(`clavicle_${side}`, clavicle)
     set(`scapula_${side}`, scapula)
     const upper = mul(inverse(mul(clavicle, scapula)), target, inverse(rest))
