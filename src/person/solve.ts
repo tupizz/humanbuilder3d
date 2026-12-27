@@ -19,6 +19,8 @@ export interface Solution {
   /** in units of the model, taken off so that the soles stand on the floor and the ankles over the origin */
   floor: number
   ankle: number
+  /** height of the line between shirt and shorts, metres */
+  waistband: number
 }
 
 const read = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer)
@@ -118,7 +120,7 @@ export function tape(name: Ring, x: Float64Array, slope?: Float64Array, widening
 const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumference' | 'thighcircumference' | 'lowerthighcircumference' | 'calfcircumference' | 'bicepscircumferenceflexed' | 'forearmcircumferenceflexed' | 'wristcircumference' | 'anklecircumference', number, number][] = [
   ['chest', 'chestcircumference', 1, 0.6],
   ['waist', 'waistcircumference', 1, 0.32],
-  ['seat', 'buttockcircumference', 1, 0.5],
+  ['seat', 'buttockcircumference', 1, 0.45],
   ['thigh', 'thighcircumference', 0.965, 1],
   ['lowerThigh', 'lowerthighcircumference', 1, 1],
   ['calf', 'calfcircumference', 0.97, 1],
@@ -143,7 +145,7 @@ const HIP_BELOW = 0.016, WAIST_BELOW = 0.005, FURROW = 0.006
 const SOFT = 0.16
 
 /** what a kilo of muscle in the place of a kilo of fat adds to the tape, metres */
-const PER_KILO: Partial<Record<Ring, number>> = { chest: 0.0035, upperArm: 0.0026, forearm: 0.001, calf: 0.001 }
+const PER_KILO: Partial<Record<Ring, number>> = { chest: 0.0035, upperArm: 0.002, forearm: 0.001, calf: 0.001 }
 
 export function askedSizes(p: Person): { ring: Ring; want: number; give: number }[] {
   const weight = weightOf(p), root = Math.sqrt(weight / p.height), extraKg = (p.fat - usualFat(weight / p.height ** 2, p.sex)) * weight, pattern = p.fatPattern - mix(0.25, 0.75, p.sex)
@@ -166,7 +168,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0, bow: 0, calfUp: 0, calfBack: 0, thighFront: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0, bow: 0, calfUp: 0, calfBack: 0, thighFront: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -284,16 +286,7 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   const leaves = tummy(asked)
   // the leanest people of the survey are never narrower or flatter at the navel than this
   const waist = { wide: Math.max(asked.breadth.waist, p.height * mix(0.1455, 0.1475, p.sex)), deep: Math.max(asked.depth.waist, p.height * mix(0.103, 0.097, p.sex)) }
-  // the waistband lies level under the person's own navel
-  const belt = () => {
-    const sole = along(most(SOLE, -1, x), 1, x), want = (asked.heights.waist - BAND * p.height) / scale + sole, [f, b] = [POINTS.hemFront, POINTS.hemBack], y = (row: Float32Array, c: number) => row[c * 3 + 1]
-    x[FORM.hem] = x[FORM.tilt] = 0
-    const front = want - along(f, 1, x), back = want - along(b, 1, x), whole = y(f, FORM.hem) * y(b, FORM.tilt) - y(f, FORM.tilt) * y(b, FORM.hem)
-    x[FORM.hem] = clamp((front * y(b, FORM.tilt) - back * y(f, FORM.tilt)) / whole, -0.03, 0.03)
-    x[FORM.tilt] = clamp((back * y(f, FORM.hem) - front * y(b, FORM.hem)) / whole, -0.015, 0.015)
-  }
   for (let round = 0; round < 4; round++) {
-    belt()
     hands()
     A.fill(0)
     for (let a = 0; a < N; a++) {
@@ -341,12 +334,11 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   for (let round = 0; round < 5; round++) {
     foot()
     upright()
-    belt()
     const now = volume(x, slope)
     x[1] += (wanted - now) / slope[1]
   }
   upright()
-  return { numbers: x, scale, height: p.height, floor: along(most(SOLE, -1, x), 1, x), ankle: bonePlace(BONE.ankle, x)[2] }
+  return { numbers: x, scale, height: p.height, floor: along(most(SOLE, -1, x), 1, x), ankle: bonePlace(BONE.ankle, x)[2], waistband: asked.heights.waist - BAND * p.height }
 }
 
 /** Cholesky; `A` holds the lower half and is used up, `r` becomes the answer. */

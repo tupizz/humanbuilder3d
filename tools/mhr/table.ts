@@ -6,7 +6,6 @@ import { BONES } from '../../src/body/skeleton.ts'
 import { add, cross, frame, mulM, sub, toQuat, transpose, type M3, type V3 } from './algebra.ts'
 import type { Baked } from './bake.ts'
 import { NOTCH } from './bake.ts'
-import { MARK } from '../../src/body/skin.ts'
 import { FORMS, type Form } from './forms.ts'
 import type { Mhr } from './mhr.ts'
 import { boneOf, HAND } from './rest.ts'
@@ -139,11 +138,6 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
     handIn: best(knuckles, (v) => -across(v)), handOut: best(knuckles, across), fingertip: best(all.filter((v) => limb[v] === 1), reach),
   }
 
-  // the hem over the waist, its front and its back
-  const wears = (kind: number) => new Set([...indices].filter((_, i) => baked.mark[(i / 3) | 0] === kind))
-  const shorts = wears(MARK.shorts), hem = [...wears(MARK.shirt)].filter((v) => shorts.has(v)), half = (list: number[]) => list.map(row).reduce((sum, r) => sum.map((v, i) => v + r[i])).map((v) => v / list.length)
-  const belt = { hemFront: half(hem.filter((v) => p(v, 2) > 0.03)), hemBack: half(hem.filter((v) => p(v, 2) < -0.03)) }
-
   // every place of one side that may be the furthest back
   const seat = all.filter((v) => p(v, 0) > 0.02 && p(v, 0) < 0.13 && p(v, 1) - hip[1] > -0.1 && p(v, 1) - hip[1] < 0.07 && p(v, 2) < -0.06)
 
@@ -169,7 +163,7 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
       columns: C, sizes: SIZE, forms: Object.fromEntries(FORMS.map((name, i) => [name, FORM + i])) as Record<Form, number>,
       bones: base64(bones), volume: base64(Float32Array.from(volume)),
       rings: Object.fromEntries(Object.entries(rings).map(([name, r]) => [name, flat(r)])),
-      points: { ...Object.fromEntries(Object.entries(points).map(([name, v]) => [name, flat([row(v)])])), hemFront: flat([belt.hemFront]), hemBack: flat([belt.hemBack]) },
+      points: Object.fromEntries(Object.entries(points).map(([name, v]) => [name, flat([row(v)])])),
       seat: seat.map((v) => flat([row(v)])), crown: extremes(1).map((v) => flat([row(v)])), sole: extremes(-1).map((v) => flat([row(v)])),
       neckAxis: round(column(R('c_neck'), 0)), limbs,
     },

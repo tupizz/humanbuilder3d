@@ -23,7 +23,7 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
       const q = sub(p(v), shoulder), t = dot(q, upper) / long, f = dot(q, front), o = dot(q, outer), r = Math.hypot(f, o) || 1, ahead = f / r, aside = o / r, held = Math.min(1, arm[v] * 1.3)
       if (t < -0.35 || t > 1.05) continue
       // the cap of the shoulder runs to a point halfway down the outside of the arm
-      const cap = line([-0.3, 0], [0.02, 0.8], [0.2, 1], [0.4, 0.35], [0.56, 0])(t) * line([Math.min(0.75, -0.35 + Math.max(0, t) * 2), 0], [Math.min(0.98, 0.35 + Math.max(0, t) * 1.3), 1])(aside)
+      const cap = line([-0.3, 0], [0.02, 0.8], [0.2, 1], [0.4, 0.35], [0.56, 0])(t) * line([Math.min(0.75, -0.05 + Math.max(0, t) * 2), 0], [Math.min(0.98, 0.5 + Math.max(0, t) * 1.3), 1])(aside)
       const biceps = line([0.3, 0], [0.62, 1], [0.92, 0])(t) * line([0.1, 0], [0.8, 1])(ahead), triceps = line([0.24, 0], [0.46, 1], [0.68, 0.6], [0.9, 0])(t) * line([0.1, 0], [0.75, 1])(-ahead)
       out(bulk, v, held * (0.012 * cap + 0.0115 * biceps + 0.0115 * triceps))
       const under = bell(t - 0.5, 0.07) * line([0.45, 0], [0.9, 1])(aside), between = line([0.4, 0], [0.55, 1], [0.8, 1], [0.95, 0])(t) * bell(ahead + 0.05, 0.28)
@@ -58,11 +58,11 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
     const [x, y0, z] = p(v), y = y0 - hip, wide = Math.abs(x), trunk = 1 - anyArm[v]
     if (y < 0.1 || trunk <= 0) continue
     // the plate of the chest: full over a clear lower edge that rises to the armpit, flat on the breastbone
-    const edge = 0.335 + 0.25 * Math.max(0, wide - 0.09), plate = line([edge - 0.022, 0], [edge + 0.016, 1], [0.43, 0.75], [0.51, 0])(y) * line([0.008, 0], [0.045, 1], [0.1, 1], [0.135, 0.3], [0.16, 0])(wide) * deep(z)
+    const edge = 0.335 + 0.25 * Math.max(0, wide - 0.09), plate = line([edge - 0.022, 0], [edge + 0.016, 1], [0.4, 0.7], [0.46, 0])(y) * line([0.008, 0], [0.045, 1], [0.1, 1], [0.135, 0.3], [0.16, 0])(wide) * deep(z)
     out(chest, v, trunk * 0.013 * plate)
     out(cut, v, trunk * deep(z) * (-0.002 * bell(x, 0.012) * line([0.1, 0], [0.18, 1], [0.44, 1], [0.5, 0])(y) - 0.0022 * bell(y - edge + 0.022, 0.014) * line([0.02, 0], [0.05, 1], [0.12, 1], [0.16, 0])(wide)))
     // the wide muscle of the back opens upwards to the armpit
-    const flank = line([0.15, 0], [0.31, 1], [0.35, 0.6], [0.395, 0])(y) * line([0.07, 0], [0.13, 1])(wide) * line([-0.05, 1], [0.04, 0])(z)
+    const flank = line([0.13, 0], [0.27, 1], [0.31, 0.6], [0.355, 0])(y) * line([0.07, 0], [0.13, 1])(wide) * line([-0.05, 1], [0.04, 0])(z)
     out(bulk, v, trunk * 0.0095 * flank)
     // two ropes beside the spine, and the furrow of the spine between them
     const rear = line([-0.06, 1], [-0.02, 0])(z)

@@ -20,6 +20,9 @@ export const BODY_NUMBERS = 20
 /** where the makers' numbers of the hand begin; the first says how broad and thick it is */
 const HAND_NUMBERS = 40
 
+/** The band of the shorts lies this much higher than the model wears it, as the middle one of our people asks, so few have to move it far. */
+const HEM = 0.012
+
 export function features(turns: M3[]): Float32Array {
   const out = new Float32Array(750)
   for (let j = 2; j < turns.length; j++) {
@@ -103,14 +106,11 @@ export function bake(m: Mhr) {
 
   // the forms slid the skin and the hems with it: the hems go back to where they were cut, on the new shape
   const band = line([-0.3, 0], [-0.24, 1], [-0.18, 1], [-0.13, 0]), belt = line([0, 0], [0.06, 1], [0.12, 1], [0.24, 0]), trunk = (t: number) => [0, 1, 2].every((k) => arm[m.triangles[t * 3 + k]] < 0.3)
-  const up = (more: number) => Float32Array.from({ length: count }, (_, v) => {
+  const lift = Float32Array.from({ length: count }, (_, v) => {
     const y = own.average[v * 3 + 1] - hip, held = arm[v] < 0.3 ? 1 : 0
-    return held * ((band(y) + belt(y)) * (learned[v * 3 + 1] - own.average[v * 3 + 1]) + belt(y) * more)
+    return held * ((band(y) + belt(y)) * (learned[v * 3 + 1] - own.average[v * 3 + 1]) + belt(y) * HEM)
   })
-  const rows = [own.average, ...own.columns, ...shapes, carry(face), ...sizes], lift = up(0), move = (by: Float32Array, of: Float32Array[]) => settle(of, own.average, m.triangles, by, hip - 0.02, at('l_upleg')[0], trunk)
-  const settled = move(lift, rows), columns = settled.slice(1, 1 + FORMS.length), hem = columns[FORMS.indexOf('hem')], tilt = columns[FORMS.indexOf('tilt')]
-  // a person's own waist: the same way along the skin, a centimetre more, even and more in front than behind
-  move(up(0.01), [own.average])[0].forEach((v, i) => ((hem[i] = (v - settled[0][i]) / 0.01), (tilt[i] = (hem[i] * settled[0][i - (i % 3) + 2]) / 0.1)))
+  const rows = [own.average, ...own.columns, ...shapes, carry(face), ...sizes], settled = settle(rows, own.average, m.triangles, lift, hip - 0.02, at('l_upleg')[0], trunk), columns = settled.slice(1, 1 + FORMS.length)
 
   return { rest, still, mark, learned, ours: ours.map((v, i) => +(!!v || !!lift[i] || [0, 1, 2].some((k) => drawn[i * 3 + k] || trained[i * 3 + k] || leg.bow[i * 3 + k]))), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
 }
