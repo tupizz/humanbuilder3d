@@ -30,6 +30,8 @@ const deg = Math.PI / 180
 const TAU = Math.PI * 2
 const G = 9.81
 
+/** how fast the point the floor pushes from can go from one foot to the other, metres a second */
+const LOADING = 2
 /** Shape constants of the gait, fitted to the measured joint angles by tools/gait-tune.ts. */
 export const SHAPE = {
   /** step length: this many leg lengths times Froude number to the 0.6 */
@@ -732,7 +734,13 @@ export class Mover {
       // a plan that changed further than the soles can answer is followed by leaning into it, never by falling
       if (!this.standing && !flying) {
         const lost = [this.com[0] + this.velocity[0] / omega - xi[0], this.com[1] + this.velocity[1] / omega - xi[1]]
+      const before = this.cop
         const far = Math.hypot(lost[0], lost[1])
+      if (this.standing && this.ask.stand) {
+        // a foot that has just landed takes the load over some hundredths of a second, never at once
+        const far = Math.hypot(this.cop[0] - before[0], this.cop[1] - before[1]), most = LOADING * dt
+        if (far > most) this.cop = this.support([mix(before[0], this.cop[0], most / far), mix(before[1], this.cop[1], most / far)])
+      }
         const turning = Math.abs(wrap(this.goal.heading - this.heading)) > 6 * deg
         const give = turning ? 0.025 : 0.09
         if (far > give) for (const c of [0, 1] as const) this.velocity[c] -= lost[c] * (1 - give / far) * omega * 5 * dt
