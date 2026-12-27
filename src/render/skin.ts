@@ -156,10 +156,10 @@ export function skinMaterial() {
   const cover = marks.x.mul(blotch.mul(0.25).add(pore.mul(0.5)).add(0.62)).clamp(0, 1)
   material.colorNode = mix(mix(skin, shadow, cover), albedo.mul(vec3(0.2, 0.12, 0.09)), mole).mul(marks.z.mul(-0.38).add(1))
 
-  material.roughnessNode = float(0.6).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.04)).sub(wet.mul(0.18))
+  material.roughnessNode = float(0.6).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.15))
   const open = behindNeck(neck).oneMinus()
-  material.clearcoatNode = grain.z.mul(0.1).add(wet.mul(0.18)).add(lip.mul(0.03)).mul(marks.z.oneMinus()).mul(open)
-  material.clearcoatRoughnessNode = mix(float(0.36), float(0.2), wet)
+  material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.1)).mul(marks.z.oneMinus()).mul(open)
+  material.clearcoatRoughness = 0.35
   material.specularIntensityNode = marks.z.mul(-0.95).add(1).mul(pore.mul(grain.x).mul(-0.5).add(1)).mul(open)
   material.ior = 1.4
   material.aoNode = marks.z.mul(-0.6).add(1)

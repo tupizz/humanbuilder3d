@@ -7,7 +7,7 @@ import type { Ribbons } from '../hair/geometry.ts'
 import { paintRoots } from '../hair/skin.ts'
 import { headJoint, LIDS, poser, type Base, type Built, type Lid } from '../head/base/face.ts'
 import type { Head } from '../head/head.ts'
-import type { V3 } from '../head/math.ts'
+import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
 import type { Part } from '../head/parts.ts'
 import { paintSkin, paintWhole, type SkinPaint } from '../skin/paint.ts'
 import type { Surface } from '../hair/surface.ts'
@@ -49,11 +49,27 @@ export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   neckNormals(plan, positions, body.normals, normals)
 
   const { head, parts } = settle(built, skin, place, point)
+  roundLip(base, plan, head, positions, normals)
   const own = paintSkin(head, person)
   paintRoots(own, head, person, undefined)
   const palm = new Uint8Array(body.positions.length / 3)
   data.worn.mark.forEach((k, t) => { if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) palm[body.indices[i]] = 1 })
   return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, own, head, person, body.positions, palm, low[1]) }
+}
+
+/**
+ * The head has a row of points every four millimetres on the lower lip, and light breaks at each row.
+ * Its slope is drawn straight across the lip instead, so that it shines once, in the middle of its volume.
+ */
+function roundLip(base: Base, plan: NeckPlan, { landmarks: { sto, li, ch } }: Head, positions: Float32Array, normals: Float32Array) {
+  const height = sto[1] - li[1], below = new Set(base.seal.below)
+  plan.own.forEach((own, i) => {
+    const v = (plan.cut.length + i) * 3, x = positions[v] / ch[0], down = (sto[1] + (ch[1] - sto[1]) * Math.min(1, x * x) - positions[v + 1]) / height
+    if (!below.has(own) || normals[v + 2] < 0) return
+    const much = smoothstep(0.95, 0.5, Math.abs(x)) * smoothstep(0.85, 0.45, down)
+    const slope = normalize([1.1 * x, 0.75 - 0.94 * Math.max(0, down), 1])
+    normals.set(normalize(slope.map((s, k) => lerp(normals[v + k], s, much)) as V3), v)
+  })
 }
 
 /** How far each move of the lids carries a surface: metres, and the change of its normals. `half` is what half a blink adds to half of a whole one. */
