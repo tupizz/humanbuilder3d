@@ -66,7 +66,7 @@ export function eyeMaterials() {
   const mirrored = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld)
   const ahead = mirrored.dot(paneAt(0, PANE)), across = mirrored.dot(paneAt(90, 0)).div(ahead.max(0.05)), along = mirrored.dot(paneAt(180, 90 - PANE)).div(ahead.max(0.05))
   const pane = (at: THREE.Node<'float'>, half: number) => smoothstep(half, half * 0.75, at.abs())
-  const window = pane(across, 0.13).mul(pane(along, 0.17)).mul(step(0.05, ahead)).mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(lid, lid.sub(0.4), height))
+  const window = pane(across, 0.27).mul(pane(along, 0.33)).mul(step(0.05, ahead)).mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(lid, lid.sub(0.4), height))
   cornea.emissiveNode = vec3(1, 0.97, 0.92).mul(window).mul(2.4)
   return { sclera, cornea, iris, lid, plane }
 }

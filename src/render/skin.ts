@@ -15,10 +15,8 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
 
   direct(input: Parameters<THREE.PhysicalLightingModel['direct']>[0], builder: THREE.NodeBuilder) {
     const toLamp = input.lightDirection as THREE.Node<'vec3'>
-    // hair takes light that comes in low over forehead and temples, and lets only what falls straight into a parting reach the scalp
-    const facing = normalView.dot(toLamp), scalp = smoothstep(0.35, 0.8, attribute<'vec4'>('marks', 'vec4').x)
-    const crowned = mix(float(1), smoothstep(0.2, 0.55, facing), this.skull.crown.mul(this.haired)), parted = mix(float(1), smoothstep(0.4, 0.85, facing), scalp.mul(this.haired))
-    const past = this.skull.open(toLamp).mul(crowned).mul(parted)
+    const marks = attribute<'vec4'>('marks', 'vec4')
+    const past = this.skull.onSkin({ direction: toLamp, facing: normalView.dot(toLamp), haired: this.haired, scalp: smoothstep(0.35, 0.8, marks.x), ear: smoothstep(0.7, 0.95, marks.y), cavity: marks.z })
     const light = { ...input, lightColor: (input.lightColor as THREE.Node<'vec3'>).mul(past) } as typeof input
     const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'> } }
     super.direct(light, builder)
