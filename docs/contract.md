@@ -81,6 +81,12 @@ Rest pose: standing, arms about 45 degrees from the body, palms towards the thig
 Movement code speaks in anatomical angles (flexion, abduction, axial rotation), with a table of limits.
 Only `src/body/joints.ts` knows how these become bone rotations.
 
+The girdle follows the arm: the clavicle and scapula rise and turn as the arm goes up, and slide forward around the ribs as it reaches forward.
+The skin over the tip of the shoulder belongs to them, not to the arm.
+
+The body session may append helper bones at the end of the list, such as a half-angle bone at hip, knee, shoulder and elbow.
+Movement never drives a helper: it follows from the joint beside it.
+
 At most four bones per vertex.
 
 ## 6. Where head and body meet
@@ -114,6 +120,8 @@ Edges follow the form: rings around every joint, loops around eyes, mouth, nostr
 
 Expressions use the 52 ARKit names, plus `jaw` as a real bone.
 Joint correctives are named after the pose that needs them, for example `knee_flexion_l`.
+They may be stored in any number. On screen they arrive as one live offset per vertex, position and normal together, added before skinning, so folds are lit as folds and the cost does not grow with their number.
+The page keeps to 8 vertex buffers per mesh, the default limit of WebGPU: interleave when a new attribute would pass it.
 
 ## 8. Budgets to aim for, to be corrected by measuring
 
