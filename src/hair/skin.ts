@@ -34,7 +34,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const beard = beardShare(places, spec, p, i, person.seed)
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length), beard * (spec.beard === 'none' ? shaven : 0.45))
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
-    const under = 0.8 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, 12, d) * smoothstep(1, 9, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    const under = 0.8 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(smoothstep(12, 40, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
     paint.cavity[to] = Math.max(paint.cavity[to], under)
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
     const soft = spec.cut === 'short' ? 0.4 * smoothstep(-5, 11, d) * smoothstep(1, 0.4, spec.crown) : 0
