@@ -5,21 +5,21 @@
     "rig.npz": "58edb549bda280c0f42a991b5d7f623cf5193c95afc524b252bf0c546de276b7",
     "lod2.npz": "01fb5ce8d5745c15663e39c488fea8217ed3ace63ff9dc8d8e8858d3e54e3ac7"
   },
-  "vertices": 11210,
-  "triangles": 22416,
+  "vertices": 11214,
+  "triangles": 22424,
   "bones": 97,
   "files": {
     "person-2.bin": {
-      "bytes": 303485,
-      "sha256": "6970a15ca77ab61657e9fb84c82ed476e4567ba44cdc6dfc95215fd362251cd7"
+      "bytes": 303496,
+      "sha256": "d9a1e22737a777611adf923a40fd2ee10dfdc088292ef93ae3b4fbfc75dcd0aa"
     },
     "folds-2.bin": {
-      "bytes": 1946889,
-      "sha256": "a59e8de23e5e72effe813349fc61d471e126c079ae8010dc9ff2670acc11942f"
+      "bytes": 1947774,
+      "sha256": "7cec84b221d1d2a3f37e8a866331773cb89d7eda0f4df717c2af792600b71add"
     },
     "../../person/bodyTable.ts": {
       "bytes": 273847,
-      "sha256": "a6f72d8a63b58be5cca8836dbefe6b5b742649317ffe5c08c965291eeeabbe3f"
+      "sha256": "57ebdb3a0a42d31fe57560c8ec2dec654ed31dc8fbf93768a1a474fc7486e323"
     }
   }
 }

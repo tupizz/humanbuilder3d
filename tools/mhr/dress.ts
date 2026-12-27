@@ -54,12 +54,22 @@ function grow(m: Mhr, made: Grown[]): void {
 }
 
 /** Splits every triangle of one mark where the field is zero; those on its positive side take the new mark. */
-function cut(m: Mhr, mark: Uint8Array, field: Float32Array, was: number, becomes: number): Uint8Array {
-  const n = m.base.length / 3, tri = m.triangles, value = field.slice(), nearest = new Float32Array(n).fill(1)
+function cut(m: Mhr, mark: Uint8Array, field: (from: number, to: number, share: number) => number, was: number, becomes: number): Uint8Array {
+  const n = m.base.length / 3, tri = m.triangles, value = Float32Array.from({ length: n }, (_, v) => field(v, v, 0)), nearest = new Float32Array(n).fill(1)
+  // the field bends between two vertices, so the place where it is zero is searched and not guessed from its ends
+  const zero = (from: number, to: number) => {
+    let low = 0, high = 1
+    for (let i = 0; i < 20; i++) {
+      const middle = (low + high) / 2
+      if (field(from, to, middle) > 0 === value[from] > 0) low = middle
+      else high = middle
+    }
+    return (low + high) / 2
+  }
   for (let t = 0; t < tri.length; t++) {
     const a = tri[t], b = tri[t % 3 === 2 ? t - 2 : t + 1]
-    if (value[a] > 0 === value[b] > 0) continue
-    const share = Math.abs(value[a] / (value[a] - value[b]))
+    if (mark[(t / 3) | 0] !== was || value[a] > 0 === value[b] > 0) continue
+    const share = zero(a, b)
     nearest[a] = Math.min(nearest[a], share)
     nearest[b] = Math.min(nearest[b], 1 - share)
   }
@@ -72,7 +82,7 @@ function cut(m: Mhr, mark: Uint8Array, field: Float32Array, was: number, becomes
     if (id === undefined) {
       id = n + made.length
       known.set(key, id)
-      made.push({ from, to, share: value[from] / (value[from] - value[to]) })
+      made.push({ from, to, share: zero(from, to) })
     }
     return id
   }
@@ -148,29 +158,27 @@ export function dress(m: Mhr, mesh: () => Float32Array, at: (joint: string) => V
     if (((normal[0] * side * palm[0] + normal[1] * palm[1] + normal[2] * palm[2]) * inward) / size > 0.35) mark[t] = MARK.palm
   })
 
-  const wear = (was: number, becomes: number, field: (x: number, y: number, z: number, v: number) => number) => {
-    const p = mesh()
-    mark = cut(m, mark, Float32Array.from({ length: p.length / 3 }, (_, v) => field(Math.abs(p[v * 3]), p[v * 3 + 1], p[v * 3 + 2], v)), was, becomes)
+  /** `worn` is a share of every vertex, read like the place on the way between two of them */
+  const wear = (was: number, becomes: number, field: (x: number, y: number, z: number, worn: number, other: number) => number, worn?: Float32Array, other?: Float32Array) => {
+    const p = mesh(), between = (row: Float32Array | undefined, a: number, b: number, s: number) => (row ? row[a] + (row[b] - row[a]) * s : 0)
+    mark = cut(m, mark, (a, b, s) => field(Math.abs(between(p, a * 3, b * 3, s)), between(p, a * 3 + 1, b * 3 + 1, s), between(p, a * 3 + 2, b * 3 + 2, s), between(worn, a, b, s), between(other, a, b, s)), was, becomes)
   }
   const hip = at('l_upleg'), knee = at('l_lowleg'), shoulder = at('l_uparm'), neck = at('c_neck'), ankle = at('l_foot')
   const level = (s: number) => hip[1] + (shoulder[1] - hip[1]) * s
 
-  const low = share(/foot|talocrural|subtalar|transversetarsal|ball|lowleg/)
-  wear(MARK.body, MARK.shoe, (_x, y, z, v) => (low[v] < 0.5 ? -1 : 0.07 + 0.12 * (z - ankle[2]) - y))
-  let arm = share(ARM)
-  wear(MARK.body, MARK.shorts, (_x, y, _z, v) => (arm[v] > 0.3 ? -1 : Math.min(level(0.2) - y, y - (hip[1] + knee[1]) / 2)))
+  wear(MARK.body, MARK.shoe, (_x, y, z, low) => (low < 0.5 ? -1 : 0.07 + 0.12 * (z - ankle[2]) - y), share(/foot|talocrural|subtalar|transversetarsal|ball|lowleg/))
+  wear(MARK.body, MARK.shorts, (_x, y, _z, arm) => (arm > 0.3 ? -1 : Math.min(level(0.2) - y, y - (hip[1] + knee[1]) / 2)), share(ARM))
   // the shirt: a round neckline from just under the notch to the seventh vertebra, armholes down from the end of the shoulder
-  arm = share(ARM)
-  const throat = share(HEAD), front = [first[notch * 3 + 1] - 0.012, first[notch * 3 + 2]], back = [neck[1] + 0.012, neck[2] - 0.065]
+  const front = [first[notch * 3 + 1] - 0.012, first[notch * 3 + 2]], back = [neck[1] + 0.012, neck[2] - 0.065]
   const middle = [(front[0] + back[0]) / 2, (front[1] + back[1]) / 2], half = Math.hypot(back[0] - front[0], back[1] - front[1]) / 2
   const along = [(back[0] - front[0]) / 2 / half, (back[1] - front[1]) / 2 / half], lean = 0.12
-  wear(MARK.body, MARK.shirt, (x, y, z, v) => {
-    if (y < level(0.1) || throat[v] > 0.3) return -1
+  wear(MARK.body, MARK.shirt, (x, y, z, arm, throat) => {
+    if (y < level(0.1) || throat > 0.3) return -1
     const t = ((y - middle[0]) * along[0] + (z - middle[1]) * along[1]) / half, up = (z - middle[1]) * along[0] - (y - middle[0]) * along[1]
-    const collar = Math.min(Math.max((Math.hypot(x / 0.078, t) - 1) * 0.07, -up - 0.04), 0.012 + 0.03 * Math.max(0, t) + 0.45 * x - up)
+    const collar = 0.012 + (t > 0 ? 0.03 : 0.018) * t + 0.45 * (Math.hypot(x, 0.05) - 0.05) - up
     const armhole = -((x - shoulder[0] + 0.004) * Math.cos(lean) + (y - shoulder[1]) * Math.sin(lean))
-    return Math.min(collar, Math.max(armhole, (0.12 - arm[v]) * 0.12))
-  })
+    return Math.min(collar, Math.max(armhole, (0.12 - arm) * 0.12))
+  }, share(ARM), share(HEAD))
   wear(MARK.shoe, MARK.sole, (_x, y) => 0.02 - y)
   return freeCollar(m, mark)
 }
