@@ -305,8 +305,14 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   const crease = nose.loop('crease').reverse()
   // The cheek stands a little proud of the crease it meets.
   const proud = [0, 0, 0.3, 0.8, 1.6, 1.9, 1.7, 1, 0.4, 0, 0, 0]
+  const inside = nose.loop('inside').reverse()
+  // Under the nostrils there is no crease: the sill runs straight on into the lip.
+  for (let k = 0; k < 4; k++) {
+    const [from, to] = [inside[k], points[noseEdge[k]]]
+    crease[k][2] = lerp(crease[k][2], lerp(from[2], to[2], (from[1] - crease[k][1]) / (from[1] - to[1])), k < 3 ? 1 : 0.5)
+  }
   const noseLoops = [noseEdge, crease.map((p, k) => vertex(onMidline(add(mix(p, points[noseEdge[k]], 0.4), [0, 0, proud[k]]))))]
-  for (const p of [crease, nose.loop('inside').reverse(), nose.loop('wing').reverse(), nose.loop('rim').reverse()]) noseLoops.push(p.map((q) => vertex(q)))
+  for (const p of [crease, inside, nose.loop('wing').reverse(), nose.loop('rim').reverse()]) noseLoops.push(p.map((q) => vertex(q)))
   for (let i = 1; i < noseLoops.length; i++) bridge(noseLoops[i - 1], noseLoops[i], false)
   let ringOfNose = noseLoops[noseLoops.length - 1]
   for (const [size, up, back] of [[1, 0, 0], [1.02, 1.5, 0], [1.12, 6, 1.5], [0.7, 12, 4]]) {

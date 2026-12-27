@@ -45,13 +45,13 @@ export function foldsOf(s: Shape, { al, sn, sto, en, ex, gn }: ReturnType<typeof
   const folds: Fold[] = [
     // from the wing of the nose, outwards and down past the corner of the mouth
     { line: curve([[al[0] + 0.5, al[1] + 5], [al[0] + 5, sn[1] - 3], [corner + 6.5, sto[1] + 8], [corner + 9.5, sto[1] - 8], [corner + 8, sto[1] - 20]]),
-      width: 3.1, deep: s.nasolabial * 0.75, full: s.nasolabial * 0.65, reach: 8, ends: [0.2, 0.35] },
+      width: 4.2, deep: s.nasolabial * 0.7, full: s.nasolabial * 0.65, reach: 8, ends: [0.2, 0.35] },
     // from the corner of the mouth towards the jaw
     { line: curve([[corner + 1.5, sto[1] - 3], [corner + 4.5, sto[1] - 13], [corner + 6, sto[1] - 28]]),
-      width: 3.3, deep: 2.4 * old, full: 1.8 * old, reach: 6, ends: [0.15, 0.5] },
+      width: 4.2, deep: 2.2 * old, full: 1.8 * old, reach: 6, ends: [0.15, 0.5] },
     // under the eye: the lower edge of the bag, then the cheek falling away from it
     { line: curve([[ex[0] - 1, en[1] - 9], [middle + 3, en[1] - 13.5], [middle - 7, en[1] - 13.5], [en[0] + 0.5, en[1] - 8]]),
-      width: 3.8, deep: 0.35 + 1.5 * old, full: -3 * old * s.bags, reach: 5.5, ends: [0.3, 0.25] },
+      width: 4.8, deep: 0.35 + 1.5 * old, full: -3 * old * s.bags, reach: 5.5, ends: [0.3, 0.25] },
     // the sinews of the throat
     { line: [[9, gn[1] - 8], [13, gn[1] - 36], [17, gn[1] - 70]], width: 4, deep: -3.4 * old * s.bands, full: 0, reach: 1, ends: [0.3, 0.3] },
   ]

@@ -35,8 +35,8 @@ export function landmarks(s: Shape) {
   prn[2] = sn[2] + reach * Math.cos(rises)
   // Profile of the bridge: its departure from the straight line between nasion and tip.
   const bridge = (t: number, offset: number): V3 => [0, lerp(n[1], prn[1], t), lerp(n[2], prn[2], t) + offset]
-  const upperBridge = bridge(0.34, -1 + s.bridgeHeight + s.noseHump * 0.5)
-  const lowerBridge = bridge(0.71, -1.8 + s.bridgeHeight * 0.6 + s.noseHump * 1.6)
+  const upperBridge = bridge(0.34, Math.max(-3.6, -1 + s.bridgeHeight + s.noseHump * 0.5))
+  const lowerBridge = bridge(0.71, Math.max(-3, -1.8 + s.bridgeHeight * 0.6 + s.noseHump * 1.6))
   const glabella: V3 = [0, yN + 14, n[2] + 2.5 + s.browRidge * 0.5 - s.foreheadSlope * 0.1]
   const t: V3 = [tx, 0, 0]
   const enY = yN - 12.2
