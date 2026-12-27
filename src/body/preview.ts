@@ -55,20 +55,23 @@ export const FOCUS: Record<string, (b: Body) => { target: [number, number, numbe
   torso: (b) => ({ target: [0, b.measures.heights.chest - 0.08, 0], span: 0.85 }),
 }
 
-/** The posed person, the way the page computes it: morphs on the rest shape, then linear skinning. */
-export function posed(body: Body, angles: Angles, correct = true): Float32Array {
+/** Poses one person the way the page does: morphs on the rest shape, then linear skinning. Each morph is computed once. */
+export function poser(body: Body) {
   const joined = joinPerson(body, headStandin(body.measures))
   const near = neighbours(triangles(body.indices), body.positions.length / 3)
-  const shape = joined.positions.slice()
-  if (correct) {
-    const weights = correctiveWeights(angles)
-    const morphs = computeCorrectives(body, body.measures, near, Object.keys(weights).filter((n) => weights[n] > 0.001))
-    for (const [name, delta] of Object.entries(morphs)) for (let i = 0; i < delta.length; i++) shape[i] += delta[i] * weights[name]
-  }
   const rest = restJoints(body.measures)
-  const matrices = skinMatrices(rest, forward(rest, grounded(body.measures, angles)))
-  return skin(shape, joined.skinIndex, joined.skinWeight, matrices)
+  const morphs: Record<string, Float32Array> = {}
+  return (angles: Angles, correct = true): Float32Array => {
+    const shape = joined.positions.slice()
+    const weights = correctiveWeights(angles), active = correct ? Object.keys(weights).filter((n) => weights[n] > 0.001) : []
+    const missing = active.filter((n) => !morphs[n])
+    if (missing.length) Object.assign(morphs, computeCorrectives(body, body.measures, near, missing))
+    for (const name of active) for (let i = 0; i < morphs[name].length; i++) shape[i] += morphs[name][i] * weights[name]
+    return skin(shape, joined.skinIndex, joined.skinWeight, skinMatrices(rest, forward(rest, grounded(body.measures, angles))))
+  }
 }
+
+export const posed = (body: Body, angles: Angles, correct = true) => poser(body)(angles, correct)
 
 const triangles = (indices: Uint32Array) => Array.from({ length: indices.length / 3 }, (_, t) => [indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]])
 

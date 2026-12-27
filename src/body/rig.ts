@@ -1,11 +1,12 @@
 /** Rest position of every bone for a measured person. */
 import type { Measures } from '../person/measure.ts'
 import { lerp, type Vec3 } from '../person/vec.ts'
-import { mirrorX, SIDES } from './cage.ts'
+import { mirrorX, SIDES } from './frames.ts'
 import { handLayout } from './extremities.ts'
 import { bone, BONES } from './skeleton.ts'
 
 export function restJoints(m: Measures): Vec3[] {
+  if (m.rest) return m.rest.map((p) => [...p])
   const j = m.joints
   const out: Vec3[] = BONES.map(() => [0, 0, 0])
   const set = (name: string, p: Vec3) => (out[bone(name)] = p)
@@ -24,6 +25,8 @@ export function restJoints(m: Measures): Vec3[] {
     s('lowerarm_twist_02', lerp(j.elbow, j.wrist, 0.7))
     s('hand', j.wrist)
     s('thigh', j.hip)
+    s('hip_half', j.hip)
+    s('shoulder_half', j.shoulder)
     s('thigh_twist_01', j.hip)
     s('calf', j.knee)
     s('calf_twist_01', lerp(j.knee, j.ankle, 0.55))

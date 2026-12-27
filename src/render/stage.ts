@@ -13,6 +13,8 @@ export interface Stage {
   onFrame(update: (time: number, delta: number) => void): () => void
   /** frames the camera on a point, showing `height` metres of the world */
   look(target: [number, number, number], height: number, azimuth?: number): void
+  /** looks at another height of the world, from the same side and as near as the hand has brought it */
+  follow(y: number, height: number): void
 }
 
 export interface StageOptions {
@@ -143,6 +145,13 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     onFrame(update) {
       updates.add(update)
       return () => updates.delete(update)
+    },
+    follow(y, height) {
+      const nearer = height / framed.height, [x, , z] = framed.target
+      framed = { ...framed, target: [x, y, z], height }
+      camera.position.sub(controls.target).multiplyScalar(nearer)
+      controls.target.y = y
+      camera.position.add(controls.target)
     },
     look(target, height, azimuth = framed.azimuth) {
       framed = { target, height, azimuth }

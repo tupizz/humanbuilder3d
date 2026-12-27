@@ -44,3 +44,11 @@ export function between(a: Vec3, b: Vec3): Quat {
   const l = Math.hypot(...q)
   return [q[0] / l, q[1] / l, q[2] / l, q[3] / l]
 }
+
+/** Half of the rotation `q`, the short way round. */
+export function halfOf(q: Quat): Quat {
+  const sign = q[3] < 0 ? -1 : 1
+  const [x, y, z, w] = [q[0] * sign, q[1] * sign, q[2] * sign, q[3] * sign + 1]
+  const l = Math.hypot(x, y, z, w)
+  return [x / l, y / l, z / l, w / l]
+}

@@ -1,13 +1,19 @@
-/** Builds a person off the main thread, so the one on screen keeps walking meanwhile. */
-import { buildBody } from '../../body/build.ts'
-import { headStandin } from '../../body/headStandin.ts'
-import { joinPerson } from '../../person/join.ts'
+/** Builds a person off the main thread, so the one on screen keeps moving meanwhile. */
+import { learnedSkin, readSkin } from '../../body/skin.ts'
+import type { JoinedPerson } from '../../person/join.ts'
+import { learnedMeasures } from '../../person/learned.ts'
 import type { Person } from '../../person/person.ts'
+import { solve } from '../../person/solve.ts'
+import { targets, type Measures } from '../../person/targets.ts'
+import { bytes } from './bytes.ts'
 
-// walking stays below the angles at which the joint correctives start, so none are computed here
-self.onmessage = ({ data }: MessageEvent<Person>) => {
-  const start = performance.now()
-  const body = buildBody(data)
-  const joined = joinPerson(body, headStandin(body.measures))
-  postMessage({ person: data, joined, cloth: body.cloth, buildMs: performance.now() - start })
+export interface Built { person: Person; joined: JoinedPerson; mark: Uint8Array; measures: Measures; scale: number; buildMs: number }
+
+const data = bytes(new URL('../../body/data/person-2.bin', import.meta.url)).then(readSkin)
+data.catch((error) => postMessage({ error: String(error) }))
+
+self.onmessage = async ({ data: person }: MessageEvent<Person>) => {
+  const skin = await data, start = performance.now(), asked = targets(person), body = solve(person, asked)
+  const joined = learnedSkin(skin, body), measures = learnedMeasures(person, asked, body)
+  postMessage({ person, joined, mark: skin.mark, measures, scale: body.scale, buildMs: performance.now() - start } satisfies Built)
 }
