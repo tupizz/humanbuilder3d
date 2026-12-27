@@ -1,7 +1,7 @@
 // The maps of one scalp, in the head frame (mm, origin between the ear canals): hairline, density,
 // length, parting, whorl and the direction the hair is combed or grows.
 import { cross, dot, normalize, smoothstep, sub, scale, add, type V3 } from '../head/math.ts'
-import type { Head } from '../head/head.ts'
+import type { Places } from './places.ts'
 import { createRng } from '../person/rng.ts'
 import type { HairSpec } from './spec.ts'
 
@@ -39,13 +39,12 @@ export interface Scalp {
   whorl: V3
 }
 
-export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
+export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const random = createRng(seed, 'hair.scalp')
-  const [ox, oy, oz] = head.origin
+  const [ox, oy, oz] = places.origin
   const local = (p: V3): V3 => [(p[0] - ox) * 1000, (p[1] - oy) * 1000, (p[2] - oz) * 1000]
-  const l = head.landmarks
-  const tr = local(l.tr)[1]
-  const earTop = local(l.earTop), earBottom = local(l.earBottom), earBack = local(l.earBack), earFront = local(l.earFront)
+  const tr = local(places.hairline)[1]
+  const earTop = local(places.ear.top), earBottom = local(places.ear.bottom), earBack = local(places.ear.back), earFront = local(places.ear.front)
   const ear = { y: (earTop[1] + earBottom[1]) / 2, z: (earFront[2] + earBack[2]) / 2, ry: (earTop[1] - earBottom[1]) / 2 + 9, rz: Math.abs(earFront[2] - earBack[2]) / 2 + 10 }
 
   const back = spec.recession

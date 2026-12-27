@@ -7,6 +7,7 @@ import type { Person } from '../person/person.ts'
 import type { Rgb } from './color.ts'
 import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
+import { placesOf } from './places.ts'
 import { ribbons, depthOf, weightsBelow, type Ribbons } from './geometry.ts'
 import { growHead, HANGS } from './grow.ts'
 import { scalpOf } from './scalp.ts'
@@ -27,29 +28,29 @@ export interface HairData {
 export function buildHair(person: Person, head: Head, body: Surface, change?: (locks: Strand[]) => Strand[]): HairData {
   const spec = hairSpec(person)
   const measures = measure(person)
-  const scalp = scalpOf(head, spec, person.seed)
-  const normals = vertexNormals(head.positions, head.indices)
-  const skin: Surface = { positions: head.positions, indices: head.indices, normals }
-  const [, oy] = head.origin
+  const at = placesOf(head)
+  const scalp = scalpOf(at, spec, person.seed)
+  const normals = vertexNormals(at.positions, at.indices)
+  const skin: Surface = { positions: at.positions, indices: at.indices, normals }
+  const [, oy] = at.origin
   const long = spec.top > HANGS
-  const field = distanceField(body, [-0.24, oy - (long ? 0.55 : 0.2), head.origin[2] - 0.24], [0.24, oy + 0.21, head.origin[2] + 0.2])
+  const field = distanceField(body, [-0.24, oy - (long ? 0.55 : 0.2), at.origin[2] - 0.24], [0.24, oy + 0.21, at.origin[2] + 0.2])
 
   const scalpSkin = scatter(skin, (c, t) => {
-    const zone = head.zone[head.indices[t * 3]]
-    return zone !== 4 && scalp.inside(scalp.local(c)) > -6
+    return !at.isEar(at.indices[t * 3]) && scalp.inside(scalp.local(c)) > -6
   })
   const edge = scatter(skin, (c, t) => {
-    const d = head.zone[head.indices[t * 3]] === 4 ? -99 : scalp.inside(scalp.local(c))
+    const d = at.isEar(at.indices[t * 3]) ? -99 : scalp.inside(scalp.local(c))
     return d > -7 && d < 18
   })
-  const grown = growHead({ head, spec, scalp, field, skin: scalpSkin, edge, seed: person.seed })
+  const grown = growHead({ at, spec, scalp, field, skin: scalpSkin, edge, seed: person.seed })
   const strands = {
     head: change ? change(grown) : grown,
-    brows: brows(head, spec, person.seed, normals),
-    lashes: lashes(head, spec, person.seed),
-    beard: beard(head, spec, person.seed, skin, field),
+    brows: brows(at, spec, person.seed, normals),
+    lashes: lashes(at, spec, person.seed),
+    beard: beard(at, spec, person.seed, skin, field),
   }
-  const centre: V3 = add(head.origin, [0, 0.03, -0.008])
+  const centre: V3 = add(at.origin, [0, 0.03, -0.008])
   const weights = weightsBelow(measures)
   const open = depthOf([], undefined)
   const parts = {

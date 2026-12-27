@@ -6,6 +6,7 @@ import { add, cross, normalize, scale, smoothstep as smooth, type V3 } from '../
 import { createRng } from '../../person/rng.ts'
 import { vertexNormals } from '../../person/part.ts'
 import { Column, type Strand } from '../../hair/strand.ts'
+import { placesOf } from '../../hair/places.ts'
 import { scalpOf } from '../../hair/scalp.ts'
 import type { HairSpec } from '../../hair/spec.ts'
 
@@ -36,7 +37,7 @@ export function fibres(locks: Strand[], each: number, width: number): Strand[] {
 
 /** Copies of the scalp one over another; each fibre is a dot that survives up to its own height. */
 export function shells(head: Head, spec: HairSpec, seed: number, count: number, height: number): { mesh: THREE.Mesh; triangles: number; bytes: number; dispose(): void } {
-  const scalp = scalpOf(head, spec, seed)
+  const scalp = scalpOf(placesOf(head), spec, seed)
   const normals = vertexNormals(head.positions, head.indices)
   const n = head.zone.length
   const share = new Float32Array(n), flow = new Float32Array(n * 3), place = new Float32Array(n * 2)

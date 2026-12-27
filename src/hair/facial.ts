@@ -1,8 +1,7 @@
-// Brows, lashes and beard: the same strands, short, laid on the face by its own landmarks.
+// Brows, lashes and beard: the same strands, short, laid on the places of the face.
 import { add, clamp, dot, lerp, mix, normalize, scale, smoothstep, sub, type V3 } from '../head/math.ts'
 import { createRng } from '../person/rng.ts'
-import { Region } from '../head/cage.ts'
-import type { Head } from '../head/head.ts'
+import type { Places } from './places.ts'
 import { wobble } from './scalp.ts'
 import { scatter, type Field, type Surface } from './surface.ts'
 import { Column, type Strand } from './strand.ts'
@@ -11,14 +10,14 @@ import type { HairSpec } from './spec.ts'
 const mm = 0.001
 
 /** Depth of the face at (x, y) seen from the front, and the normal there. */
-function faceFront(head: Head, normals: Float32Array, low: number, high: number) {
-  const { positions: P, indices: I } = head
+function faceFront(at: Places, normals: Float32Array, low: number, high: number) {
+  const { positions: P, indices: I } = at
   // Triangles by the square of the front view they touch.
   const cell = 0.004, cells = new Map<number, number[]>()
   const place = (v: number) => Math.floor(v / cell) + 1024
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3
-    if (!(P[a + 1] > low && P[a + 1] < high && P[a + 2] > head.origin[2])) continue
+    if (!(P[a + 1] > low && P[a + 1] < high && P[a + 2] > at.origin[2])) continue
     const x1 = place(Math.max(P[a], P[b], P[c])), y1 = place(Math.max(P[a + 1], P[b + 1], P[c + 1]))
     for (let i = place(Math.min(P[a], P[b], P[c])); i <= x1; i++) for (let j = place(Math.min(P[a + 1], P[b + 1], P[c + 1])); j <= y1; j++) {
       const list = cells.get(i * 4096 + j)
@@ -44,19 +43,18 @@ function faceFront(head: Head, normals: Float32Array, low: number, high: number)
   }
 }
 
-export function brows(head: Head, spec: HairSpec, seed: number, normals: Float32Array): Strand[] {
+export function brows(at: Places, spec: HairSpec, seed: number, normals: Float32Array): Strand[] {
   const random = createRng(seed, 'hair.brows')
-  const l = head.landmarks
-  const eyeY = (l.en[1] + l.ex[1]) / 2
-  const front = faceFront(head, normals, eyeY - 0.005, eyeY + 0.05)
+  const eyeY = (at.eye.inner[1] + at.eye.outer[1]) / 2
+  const front = faceFront(at, normals, eyeY - 0.005, eyeY + 0.05)
   const male = spec.male ? 1 : 0
   // Each person's own: where it peaks, how full its head is, how far the tail runs and how orderly it lies.
   const top = random.range(0.55, 0.78), full = random.range(0.05, 0.35), tail = random.range(0.55, 0.85), order = random.range(0.7, 1.7)
   const thick = (male ? 6.6 : 5) * spec.brow * spec.adult ** 0.3
-  const rise = head.shape.browArch * 3.2 + random.normal() * 1.1
-  const height = head.shape.browHeight
-  const inner = Math.abs(l.en[0]) - 0.0055 + random.normal() * 0.0015
-  const outer = Math.abs(l.ex[0]) + 0.007 + random.next() * 0.005
+  const rise = at.brow.arch * 3.2 + random.normal() * 1.1
+  const height = at.brow.height
+  const inner = Math.abs(at.eye.inner[0]) - 0.0055 + random.normal() * 0.0015
+  const outer = Math.abs(at.eye.outer[0]) + 0.007 + random.next() * 0.005
   const count = Math.round((male ? 520 : 400) * spec.brow * (0.5 + 0.5 * spec.adult))
   const out: Strand[] = []
   for (const side of [1, -1]) {
@@ -102,15 +100,15 @@ export function brows(head: Head, spec: HairSpec, seed: number, normals: Float32
   return out
 }
 
-export function lashes(head: Head, spec: HairSpec, seed: number): Strand[] {
+export function lashes(at: Places, spec: HairSpec, seed: number): Strand[] {
   const random = createRng(seed, 'hair.lashes')
   const out: Strand[] = []
   // Lengths of Japanese adults (docs/SOURCES.md); how many there are is by eye.
   const upperLength = (spec.male ? 7.3 : 8) * (0.9 + random.next() * 0.25)
   const lowerLength = spec.male ? 4.6 : 5.2
-  head.lashes.forEach((line, index) => {
+  at.lids.forEach((line, index) => {
     const upper = index % 2 === 0
-    const eye = head.eyes[index < 2 ? 0 : 1]
+    const eye = at.eye.centres[index < 2 ? 0 : 1]
     const lid = upper ? 1 : -1
     const onLine = (t: number) => {
       const at = t * (line.length - 1), k = Math.min(line.length - 2, Math.floor(at))
@@ -146,21 +144,20 @@ export function lashes(head: Head, spec: HairSpec, seed: number): Strand[] {
 interface BeardPlace { share: number; flow: V3; length: number }
 
 /** Where a beard grows: how dense, which way and how long at this point of the face. */
-function beardAt(head: Head, spec: HairSpec, p: V3, zone: number, seed: number): BeardPlace | undefined {
-  const l = head.landmarks
-  if (zone === Region.lip || zone === Region.mouth || zone === Region.nostril || zone === Region.ear || zone === Region.scalp) return
-  const x = p[0], ax = Math.abs(x), y = p[1], z = p[2] - head.origin[2]
-  const mouth = l.sto[1], half = Math.abs(l.ch[0])
+function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number): BeardPlace | undefined {
+  if (!at.isFace(vertex)) return
+  const x = p[0], ax = Math.abs(x), y = p[1], z = p[2] - at.origin[2]
+  const mouth = at.mouth[1], half = Math.abs(at.mouthCorner[0])
   const ragged = wobble(seed, x * 260) * 0.0022 + wobble(seed + 5, y * 240) * 0.0018
   // Cheek line: from the sideburn down to the corner of the mouth, then the moustache under the nose.
-  const cheek = ax < half ? l.sn[1] - 0.0035 : mouth + 0.002 + smoothstep(half + 0.006, 0.066, ax) * 0.036
-  const under = l.gn[1] - 0.038
+  const cheek = ax < half ? at.noseBase[1] - 0.0035 : mouth + 0.002 + smoothstep(half + 0.006, 0.066, ax) * 0.036
+  const under = at.chin[1] - 0.038
   let share = smoothstep(0.004, -0.006, y - cheek - ragged) * smoothstep(-0.008, 0.008, y - under - ragged) * smoothstep(0.002, 0.036, z + ragged * 2)
   if (share <= 0) return
   const moustache = y > mouth && ax < half + 0.006 && z > 0.06
-  const chin = !moustache && ax < half * 0.95 && y < mouth - 0.01 && y > l.gn[1] - 0.02 && z > 0.05
+  const chin = !moustache && ax < half * 0.95 && y < mouth - 0.01 && y > at.chin[1] - 0.02 && z > 0.05
   if (spec.beard === 'moustache' && !moustache) return
-  if (spec.beard === 'goatee' && !moustache && !chin && !(Math.abs(ax - half) < 0.008 && y > l.gn[1] && z > 0.05)) return
+  if (spec.beard === 'goatee' && !moustache && !chin && !(Math.abs(ax - half) < 0.008 && y > at.chin[1] && z > 0.05)) return
   // The philtrum and the patch under the lower lip stay thinner, as do the cheeks high up.
   if (moustache && ax < 0.003) share *= 0.6
   if (!moustache) share *= 1 - 0.65 * smoothstep(half + 0.004, half - 0.006, ax + ragged) * smoothstep(mouth - 0.02, mouth - 0.011, y + ragged) * smoothstep(0.003, 0.009, ax)
@@ -168,19 +165,19 @@ function beardAt(head: Head, spec: HairSpec, p: V3, zone: number, seed: number):
   const sign = Math.sign(x) || 1
   const flow: V3 = moustache
     ? [sign * (0.55 + ax / half), -0.75, 0.05]
-    : y < l.gn[1] - 0.004 ? [-sign * 0.3, -0.4, 0.5] : [sign * 0.12, -1, 0.1]
+    : y < at.chin[1] - 0.004 ? [-sign * 0.3, -0.4, 0.5] : [sign * 0.12, -1, 0.1]
   const length = spec.beardLength * (moustache ? (spec.beard === 'full' ? 0.6 : 0.9) : chin ? 1.2 : 0.8)
   return { share: share * spec.adult, flow, length }
 }
 
-export function beardShare(head: Head, spec: HairSpec, p: V3, zone: number, seed: number): number {
-  return beardAt(head, spec, p, zone, seed)?.share ?? 0
+export function beardShare(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number): number {
+  return beardAt(at, spec, p, vertex, seed)?.share ?? 0
 }
 
-export function beard(head: Head, spec: HairSpec, seed: number, skin: Surface, field: Field): Strand[] {
+export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, field: Field): Strand[] {
   if (spec.beard === 'none') return []
   const random = createRng(seed, 'hair.beard')
-  const mesh = scatter(skin, (c) => c[1] < head.landmarks.sn[1] + 0.03 && c[1] > head.landmarks.gn[1] - 0.05 && c[2] > head.origin[2])
+  const mesh = scatter(skin, (c) => c[1] < at.noseBase[1] + 0.03 && c[1] > at.chin[1] - 0.05 && c[2] > at.origin[2])
   const stubble = spec.beard === 'stubble'
   const coiled = spec.curl === 'coily' || spec.curl === 'curly'
   // Stubble is single hairs. Longer beards are patches of cut hair, then locks.
@@ -188,7 +185,7 @@ export function beard(head: Head, spec: HairSpec, seed: number, skin: Surface, f
   const out: Strand[] = []
   for (let tries = 0, made = 0; made < count && tries < count * 12; tries++) {
     const root = mesh.draw(random)
-    const place = beardAt(head, spec, root.p, head.zone[head.indices[root.triangle * 3]], seed)
+    const place = beardAt(at, spec, root.p, at.indices[root.triangle * 3], seed)
     if (!place || random.next() > place.share) continue
     made++
     const long = place.length > 8

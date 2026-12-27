@@ -6,10 +6,10 @@ import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
 import type { Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
-import type { Head } from '../head/head.ts'
+import type { Places } from './places.ts'
 
 export interface Growth {
-  head: Head
+  at: Places
   spec: HairSpec
   scalp: Scalp
   field: Field
@@ -33,7 +33,7 @@ function spread(g: Growth, count: number, stream: string, share: (q: V3) => numb
   const cells = new Map<number, number[]>()
   const key = (x: number, y: number, z: number) => (x + 512) + 1024 * ((y + 512) + 1024 * (z + 512))
   const out: { root: Root; q: V3 }[] = []
-  const [ox, oy, oz] = g.head.origin
+  const [ox, oy, oz] = g.at.origin
   for (let tries = 0; tries < most; tries++) {
     const root = patch.draw(random)
     const x = root.p[0] - ox, y = root.p[1] - oy, z = root.p[2] - oz
@@ -211,10 +211,10 @@ function wave(points: V3[], length: number, radius: number, pitch: number, phase
 
 /** Hair that hangs: what grows high on the head lies over what grows below it. */
 function growLong(g: Growth): Strand[] {
-  const { spec, scalp, field, head } = g
+  const { spec, scalp, field, at } = g
   const { random, out, push } = collector(g, 'hair.long')
   const noise = g.seed % 97
-  const centre = add(head.origin, [0, 0.03, -0.01])
+  const centre = add(at.origin, [0, 0.03, -0.01])
   const curly = spec.curl === 'curly'
   const radius = spec.curl === 'straight' ? 1.2 : curly ? 6.5 : spec.radius
   const pitch = spec.curl === 'straight' ? 160 : curly ? 45 : spec.pitch * 1.7
@@ -314,11 +314,11 @@ function growRopes(g: Growth): Strand[] {
 
 /** Hair drawn back over the skull to a tie, and what hangs or stands from it. */
 function growTied(g: Growth): Strand[] {
-  const { spec, scalp, field, head } = g
+  const { spec, scalp, field, at } = g
   const { random, out, push } = collector(g, 'hair.tied')
   const noise = g.seed % 97, coily = spec.curl === 'coily', curly = coily || spec.curl === 'curly'
-  const tie: V3 = add(head.origin, [0, 0.04, -0.118])
-  const centre = add(head.origin, [0, 0.03, -0.01])
+  const tie: V3 = add(at.origin, [0, 0.04, -0.118])
+  const centre = add(at.origin, [0, 0.03, -0.01])
   field.clear(tie, 0.011)
   for (const { root, q } of spread(g, 760, 'hair.locks', (q) => scalp.density(q) * (0.4 + 0.6 * smoothstep(0, 9, scalp.inside(q))))) {
     const points: V3[] = [add(root.p, scale(root.n, -0.0005))]
@@ -370,10 +370,10 @@ function growTied(g: Growth): Strand[] {
 
 /** Tight coils stand away from the head and hold each other up: tufts of coils on a rounded form. */
 function growCoils(g: Growth): Strand[] {
-  const { scalp, field, head } = g
+  const { scalp, field, at } = g
   const { random, out, push } = collector(g, 'hair.coils')
   const noise = g.seed % 97
-  const middle = add(head.origin, [0, 0.03, -0.01])
+  const middle = add(at.origin, [0, 0.03, -0.01])
   // A coil keeps under half of its hair's length, and the outside is an even surface with small lumps.
   const formAt = (q: V3) => scalp.length(q) * 0.42 * (0.12 + 0.88 * smoothstep(0, 18 + scalp.length(q) * 0.25, scalp.inside(q)) ** 0.8) * (0.55 + 0.45 * smoothstep(-45, 35, q[1])) * (1 + 0.2 * drift(noise, q, 6) + 0.08 * drift(noise + 2, q, 22))
   const tall = scalp.length([0, 130, 0]) * 0.42
