@@ -94,6 +94,10 @@ function cageArray(cage: Cage, stride: number, value: (v: Cage['vertices'][numbe
   return out
 }
 
+/** how near to the middle the inside of a thigh may come */
+const TOUCH = 0.0012
+const ROUNDS = 4
+
 /**
  * Draws the person, closes the volume with fat, measures the result the way the survey does and turns the
  * outlines until breadths, depths and girths meet. The volume is closed last, and only by thickening fat.
@@ -103,33 +107,33 @@ function fitted(person: Person, m: Measures) {
   const ring = neckRing(m)
   const head = headStandin(m)
   const headVolume = signedVolume(head.positions, head.indices)
-  let thickness = 0
+  let thickness = 0, beyond = 0
   for (let round = 0; ; round++) {
     const drawn = buildCage(person, m, fit)
     const { cage } = drawn
-    let flat = cageArray(cage, 3, (v) => v.p)
-    const topo = topology(cage, (sub) => sub.apply(flat, 3))
-    if (STAGE.form) flat = formCage(drawn, person, m, (q) => topo.sub.apply(q, 3))
+    const topo = topology(cage, (sub) => sub.apply(cageArray(cage, 3, (v) => v.p), 3))
+    const flat = formCage(drawn, person, m, (q) => topo.sub.apply(q, 3))
     const positions = topo.sub.apply(flat, 3)
     const soft = topo.sub.apply(cageArray(cage, 1, (v) => [v.soft ?? 0]), 1)
     const lean = positions.slice()
     const normals = vertexNormals(positions, topo.indices)
     const thicken = (t: number) => {
       for (let i = 0; i < soft.length; i++) for (let c = 0; c < 3; c++) positions[i * 3 + c] = lean[i * 3 + c] + normals[i * 3 + c] * soft[i] * t
+      // thighs meet at the middle, they do not pass through it
+      for (let i = 0; i < soft.length; i++) if (Math.abs(lean[i * 3]) > TOUCH) positions[i * 3] = Math.sign(lean[i * 3]) * Math.max(TOUCH, positions[i * 3] * Math.sign(lean[i * 3]))
       topo.seam.forEach((v, i) => positions.set(ring.positions.subarray(i * 3, i * 3 + 3), v * 3))
       return signedVolume(positions, topo.indices) + headVolume
     }
-    if (STAGE.volume) {
-      const other = thickness + 0.004
-      const v0 = thicken(thickness), v1 = thicken(other)
-      thickness = clamp(thickness + ((m.volume - v0) * 0.004) / (v1 - v0), -0.012, 0.025)
-    }
+    const other = thickness + 0.004
+    const v0 = thicken(thickness), v1 = thicken(other)
+    const asked = thickness + ((m.volume - v0) * 0.004) / (v1 - v0)
+    thickness = clamp(asked, -0.012, 0.025)
+    beyond += (asked - thickness) / 0.02
     thicken(thickness)
-    if (round === STAGE.fit) return { cage, topo, positions, thickness, ring }
-    turn(fit, person, m, positions, topo.indices, 0.45 * clamp(thickness / 0.012, -1, 1))
+    if (round === ROUNDS) return { cage, topo, positions, thickness, ring }
+    turn(fit, person, m, positions, topo.indices, 0.3 * clamp(thickness / 0.012, -1, 1) + beyond)
   }
 }
-export const STAGE = { form: true, fit: 3, volume: true }
 
 /**
  * `spare` moves every target by that many residual deviations of the survey: a person heavier than their sizes
@@ -148,16 +152,19 @@ function turn(fit: Fit, person: Person, m: Measures, positions: Float32Array, in
   ]
   for (const [at, y, breadth, depth, girth] of trunk) {
     const out = level(y)
-    toward(fit.wide, at, breadth / out.width)
+    toward(fit.wide, at, (breadth / out.width) ** 1.5)
     fit.square[at] = clamp(fit.square[at] * (girth / out.girth) ** 4, 0.9, 1.45)
     // the seat grows backwards only, the belly forwards, the chest both ways
     const ratio = depth / out.depth
     if (at !== 1) toward(fit.back, at, 1 + (ratio - 1) * (at === 0 ? 1.8 : 0.9))
     if (at !== 0) toward(fit.front, at, 1 + (ratio - 1) * (at === 1 ? 1.8 : 0.9))
   }
+  // the top of the back goes on from the chest
   fit.wide[3] = fit.wide[2]
+  fit.back[3] = fit.back[2]
+  fit.front[3] = Math.sqrt(fit.front[2])
   const limb = (list: number[], i: number, target: number, got: number) => toward(list, i, target / got)
-  limb(fit.leg, 0, m.girth.thigh + more('thighcircumference'), level(h.crotch - 0.025, j.knee[0]).girth)
+  toward(fit.leg, 0, ((m.girth.thigh + more('thighcircumference')) / level(h.crotch - 0.025, j.knee[0]).girth) ** 1.5)
   limb(fit.leg, 1, m.girth.lowerThigh + more('lowerthighcircumference'), level(h.knee + 0.065, j.knee[0]).girth)
   limb(fit.leg, 2, m.girth.calf + more('calfcircumference'), Math.max(...[0.66, 0.72, 0.78].map((k) => level(h.knee * k, j.knee[0]).girth)))
   limb(fit.leg, 3, m.girth.ankle, Math.min(...[0.03, 0.045, 0.06].map((k) => level(h.malleolus + k, j.ankle[0]).girth)))
@@ -166,19 +173,13 @@ function turn(fit: Fit, person: Person, m: Measures, positions: Float32Array, in
   limb(fit.arm, 2, m.girth.wrist, across(j.elbow, j.wrist, 0.94).girth)
 }
 
-export function buildBody(person: Person): Body {
-  const measures = measure(person)
-  const { cage, topo, positions, thickness, ring } = fitted(person, measures)
+let weights: { skinIndex: Uint16Array; skinWeight: Float32Array } | undefined
+
+/** Weights are drawn on the cage by row and column, the same for everybody, so they are spread over the skin once. */
+function skinning(cage: Cage, topo: Topology) {
+  if (weights) return { skinIndex: weights.skinIndex.slice(), skinWeight: weights.skinWeight.slice() }
   const { sub } = topo
   const count = sub.vertexCount
-
-  const region = topo.region.slice()
-  const worn = new Float32Array(count)
-  topo.indices.forEach((v, i) => topo.cloth[(i / 3) | 0] && (worn[v] = 1))
-  const skin = regionId('skin'), garment = regionId('garment')
-  for (let i = 0; i < count; i++) if (region[i] === skin && worn[i]) region[i] = garment
-
-  // weights are drawn on the cage, the same for everybody
   const dense = sub.apply(denseWeights(cage), BONES.length)
   const skinIndex = new Uint16Array(count * 4)
   const skinWeight = new Float32Array(count * 4)
@@ -199,6 +200,23 @@ export function buildBody(person: Person): Body {
       skinWeight[i * 4 + k] = weight[k] / total
     }
   }
+  weights = { skinIndex: skinIndex.slice(), skinWeight: skinWeight.slice() }
+  return { skinIndex, skinWeight }
+}
+
+export function buildBody(person: Person): Body {
+  const measures = measure(person)
+  const { cage, topo, positions, thickness, ring } = fitted(person, measures)
+  const { sub } = topo
+  const count = sub.vertexCount
+
+  const region = topo.region.slice()
+  const worn = new Float32Array(count)
+  topo.indices.forEach((v, i) => topo.cloth[(i / 3) | 0] && (worn[v] = 1))
+  const skin = regionId('skin'), garment = regionId('garment')
+  for (let i = 0; i < count; i++) if (region[i] === skin && worn[i]) region[i] = garment
+
+  const { skinIndex, skinWeight } = skinning(cage, topo)
   topo.seam.forEach((v, i) => {
     skinIndex.set([BONES.indexOf('neck_01'), BONES.indexOf('neck_02'), 0, 0], v * 4)
     skinWeight.set([ring.weights[i * 2], ring.weights[i * 2 + 1], 0, 0], v * 4)

@@ -55,7 +55,7 @@ export interface Level {
 
 /** The survey's breadth of the chest leaves out the muscles beside it, which its girth includes. */
 export const chestBreadth = (person: Person, m: Measures) =>
-  m.breadth.chest * (1.05 + 0.035 * clamp(composition(person).muscle, 0, 2) + 0.25 * clamp(composition(person).fat, 0, 0.25))
+  m.breadth.chest * (1.015 + 0.015 * clamp(composition(person).muscle, 0, 2) + 0.15 * clamp(composition(person).fat, 0, 0.25))
 
 export function trunkProfile(person: Person, m: Measures): Level[] {
   const c = composition(person)
@@ -66,7 +66,7 @@ export function trunkProfile(person: Person, m: Measures): Level[] {
   const topY = m.joints.shoulder[1] + 0.022 * s
   const holeY = armpitHeight(m)
   const mu = Math.max(-1, c.muscle)
-  const pad = 0.05 * clamp(c.fat, 0, 0.3) * s
+  const pad = 0.08 * clamp(c.fat, 0, 0.3) * s
   // a deeper waist grows forwards, a deeper seat backwards
   const waistBack = 0.088 * s + 0.18 * (m.depth.waist - 0.2 * s)
   const waistFront = m.depth.waist - waistBack
@@ -99,7 +99,7 @@ export const armpitHeight = (m: Measures) => {
 }
 
 /** Outline of the seat against a plain one: two masses fullest a third of the way out, hollow behind the hip joint. */
-const SEAT: [number, number][] = [[0, 0.93], [0.12, 0.95], [0.24, 0.99], [0.36, 1.035], [0.48, 1.065], [0.62, 1.055], [0.76, 1.0], [0.88, 0.9], [1, 0.82]]
+const SEAT: [number, number][] = [[0, 0.93], [0.12, 0.95], [0.24, 0.99], [0.36, 1.035], [0.48, 1.065], [0.62, 1.055], [0.76, 1.02], [0.88, 0.96], [1, 0.92]]
 
 type Part = 'a' | 'front' | 'back' | 'side' | 'e'
 
@@ -108,7 +108,7 @@ export interface Thigh { y: number; x: number; z: number; wide: number; deep: nu
 export const ROUND = 2.15
 
 /** How the thigh starts to taper under the hip: most behind, not at all in front. `down` is 0 at the crotch, 1 at the thigh's top ring. */
-export const under = (phi: number, down: number) => 1 - down * down * (Math.cos(phi) > 0 ? 0.012 * Math.sin(phi) ** 2 : 0.012 + 0.033 * Math.cos(phi) ** 2)
+export const under = (phi: number, down: number) => 1 - down * down * (Math.cos(phi) > 0 ? 0.012 * Math.sin(phi) ** 2 : 0.012 + 0.058 * Math.cos(phi) ** 2)
 
 /** Its outer side carries on the line of the hip and its girth is the surveyed one. */
 export function thighTop(person: Person, m: Measures, trunk: Trunk, fit: Fit): Thigh {
@@ -131,21 +131,29 @@ export class Trunk {
     const pick = (k: Part, factor: (l: Level) => number) => levels.map((l): [number, number] => [l.y, l[k] * factor(l)])
     this.keys = { a: pick('a', (l) => fit.wide[l.at]), front: pick('front', (l) => fit.front[l.at]), back: pick('back', (l) => fit.back[l.at]), side: pick('side', () => 1), e: pick('e', (l) => fit.square[l.at]) }
     const s = m.stature / 1.7
+    this.waist = this.get(m.heights.waist).front
     this.seat = { high: m.heights.iliocristale - 0.045 * s, full: m.heights.buttock + 0.012 * s, crotch: m.heights.crotch, s, cleft: 0.034 * s }
+    this.below = this.get(this.seat.full - 0.006 * s).front
     const t = Math.max(0, Math.min(1, (composition(person).belly - 0.02) / 0.16)), heavy = t * t * (3 - 2 * t)
-    this.belly = { low: m.heights.crotch + mix(0.05, 0.1, heavy) * s, high: m.heights.waist, heavy, power: mix(1.35, 2.2, heavy) }
+    this.belly = { low: m.heights.crotch + mix(0.05, 0.1, heavy) * s, high: m.heights.waist, heavy, power: mix(1.35, 2.8, heavy) }
   }
+  private last = { y: NaN, a: 0, front: 0, back: 0, side: 0, e: 0 }
+  private waist = 0
+  private below = 0
+  /** asked many times in a row for the same height */
   get(y: number) {
+    if (y === this.last.y) return this.last
     const k = this.keys
-    return { a: curve(k.a, y), front: curve(k.front, y), back: curve(k.back, y), side: curve(k.side, y), e: curve(k.e, y) }
+    return (this.last = { y, a: curve(k.a, y), front: curve(k.front, y), back: curve(k.back, y), side: curve(k.side, y), e: curve(k.e, y) })
   }
   /** reach in the middle; `lift` is how much higher the belly starts in the asked column */
   front(y: number, lift = 0): number {
     const { low, high, power } = this.belly
     if (y >= high) return this.get(y).front
-    const below = curve(this.keys.front, Math.min(y, this.seat.full - 0.006 * this.seat.s))
+    const top = this.seat.full - 0.006 * this.seat.s
+    const below = y <= top ? this.get(y).front : this.below
     const t = Math.max(0, (y - low - lift) / (high - low - lift))
-    return below + (this.get(high).front - below) * (1 - (1 - t) ** power) ** (1 / power)
+    return below + (this.waist - below) * (1 - (1 - t) ** power) ** (1 / power)
   }
   /** z of the outline at height `y` and distance `x` from the middle, in front (1) or behind (-1) */
   z(y: number, x: number, sign: 1 | -1, lift = 0): number {
@@ -231,8 +239,8 @@ export function legOf(person: Person, m: Measures, fit: Fit, thigh: Thigh): Limb
   })
   list.unshift(
     { name: 'thighTop', s, r, reach: top.map((v, i) => v * under((i * Math.PI) / 4, 1)) },
-    between(0.5, 'thighMiddle', (front) => 0.14 - 0.08 * front),
-    between(0.65, 'thighLow', (front) => 0.46 - 0.12 * front),
+    between(0.5, 'thighMiddle', (front) => 0.18 - 0.1 * front),
+    between(0.65, 'thighLow', (front) => 0.52 - 0.14 * front),
   )
   return new Limb(m, list, 'leg', [[0.3, fit.leg[0]], [0.9, fit.leg[1]], [1.3, fit.leg[2]], [1.85, fit.leg[3]]])
 }

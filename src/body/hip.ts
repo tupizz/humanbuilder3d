@@ -7,7 +7,6 @@
 import type { Measures } from '../person/measure.ts'
 import { clamp, mix, type Person } from '../person/person.ts'
 import type { Vec3 } from '../person/vec.ts'
-import { composition } from './sections.ts'
 import { curve, ROUND, type Thigh, type Trunk, under } from './surface.ts'
 
 type Keys = [number, number][]
@@ -18,7 +17,6 @@ export const ease = (a: number, b: number, v: number) => {
 }
 
 const DEG = Math.PI / 180
-const power = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e
 
 export interface Hip {
   /** trunk vertex of rows 0 to 4 at a column counted from the front, 0 to 18 */
@@ -30,12 +28,11 @@ export interface Hip {
 }
 
 export function drawHip(person: Person, m: Measures, trunk: Trunk, thigh0: Thigh, lowY: number): Hip {
-  const c = composition(person)
   const s = m.stature / 1.7
   const h = m.heights
   const yCrotch = h.crotch, ySeat = h.buttock
   const yBone = h.iliocristale - 0.085 * s
-  const yFold = yCrotch - mix(0.027, 0.023, person.sex)
+  const yFold = yCrotch - (mix(0.016, 0.014, person.sex) - 0.03 * clamp(person.fat - mix(0.3, 0.16, person.sex), 0, 0.3)) * s
   const yEnd = thigh0.y
 
   const { x: cx, z: cz, wide: hw, deep: hd } = thigh0
@@ -115,7 +112,7 @@ export function drawHip(person: Person, m: Measures, trunk: Trunk, thigh0: Thigh
   const at = (row: number, column: number): Vec3 => {
     const from = curve(y0, column)
     const { heavy, low } = trunk.belly
-    const ahead = heavy * ease(10.5, 4, column)
+    const ahead = heavy * ease(10.5, 2, column)
     // under a heavy belly the rows go round the dome, from the crease it rests on to its fullest height
     const even = row / 4, round = 1 - Math.cos((row / 4) * (Math.PI / 2))
     const y = from + (lowY - from) * mix(even, round, ahead)
@@ -135,8 +132,11 @@ export function drawHip(person: Person, m: Measures, trunk: Trunk, thigh0: Thigh
     while (from > target + Math.PI) from -= 2 * Math.PI
     const phi = mix(from, target, ease(0, 0.75, t) * 0.7 + 0.3 * t)
     const y = mix(start[1], yEnd, t)
-    const plain = shell(y, phi)
-    const amount = [0, 0, 0.32, 0.85, 1, 1, 0.9, 0.35][k - 9] ?? 0
+    // the thigh leaves the groin line where that line lies and finds its own outline further down
+    const own = shell(start[1], from), keep = 1 - ease(0, mix(0.22, 0.6, ease(-0.8, 0, Math.sin(from))), t)
+    const drawn = shell(y, phi)
+    const plain: Vec3 = [drawn[0] + (start[0] - own[0]) * keep, y, drawn[2] + (start[2] - own[2]) * keep]
+    const amount = [0, 0, 0.25, 0.8, 1, 1, 0.9, 0.35][k - 9] ?? 0
     if (amount <= 0) return plain
     // the rows here follow the roll: two on the buttock, upper lip, valley, lower lip, then the thigh
     const rise = yFold + 0.006 * s * clamp(12.5 - k, 0, 3)
@@ -153,11 +153,9 @@ export function drawHip(person: Person, m: Measures, trunk: Trunk, thigh0: Thigh
     } else z = shell(fy, target)[2] - (loop === 5 ? 0.0015 * s : 0)
     return [mix(plain[0], x, amount), mix(plain[1], fy, amount), mix(plain[2], z, amount)]
   }
-  void c
-  void power
   return { trunk: at, strip, leg: (loop, k, start) => {
     const p = leg(loop, k, start)
     const inner = ease(0.03 * s, 0, p[0]) * ease(0, 3, loop)
-    return [Math.max(0.0008, p[0] - press * inner), p[1], p[2]]
+    return [Math.max(0.0013, p[0] - press * inner), p[1], p[2]]
   } }
 }

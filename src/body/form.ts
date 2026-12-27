@@ -60,12 +60,16 @@ function prepare(): Solver {
   for (const side of layout.arm) side.slice(0, 11).forEach(take)
   // the lines one column wide: cleft, valley of the fold, groin, collarbone
   const narrow = new Set<number>()
-  for (const r of [9, 10, 11, 12, 13]) narrow.add(layout.strip[r][4])
+  for (const r of [11, 12, 13]) narrow.add(layout.strip[r][4])
   for (const side of layout.leg) for (const k of [13, 14, 15]) narrow.add(side[4][k])
   for (const side of layout.leg) for (const k of [20, 21, 22]) narrow.add(side[0][k])
   for (const c of [1, 2, 3, 4, 5]) for (const v of [layout.girdle[3][c], layout.girdle[3][36 - c]]) narrow.add(v)
+  // where two drawn surfaces meet the skin finds its own way: thigh into leg, chest into the top of the back
+  const loose = new Set<number>()
+  for (const side of layout.leg) for (const row of side.slice(LOOPS - 2, LOOPS + 5)) for (const v of row) loose.add(v)
+  for (const row of [...layout.trunk.slice(-3), layout.girdle[1], layout.girdle[2]]) for (const v of row.slice(13, 24)) loose.add(v)
   const order = [...patch].sort((a, b) => a - b)
-  return { fair: fair(neighbours(cage.faces, cage.vertices.length), flatten(cage), order, curves, () => REST), curves, narrow: curves.map((v) => (narrow.has(v) ? 0.8 : 0)) }
+  return { fair: fair(neighbours(cage.faces, cage.vertices.length), flatten(cage), order, curves, (v) => (loose.has(v) ? 0.006 : REST)), curves, narrow: curves.map((v) => (narrow.has(v) ? 0.8 : 0)) }
 }
 
 /** `refine` is one subdivision: it flattens what is one column wide, so those lines ask for that much more. */
@@ -112,7 +116,7 @@ function hip(drawn: Drawn, person: Person, m: Measures, asked: Asked) {
   const out = (v: number): Vec3 => normalize([P(v)[0] - 0.03 * s, 0, P(v)[2] - 0.01 * s])
 
   // the seat: cleft, its two masses, the roll and the three loops of the fold
-  for (const r of [9, 10, 11, 12, 13]) for (const i of [4, 5, 6, 7, 8]) hold(S[r][i])
+  for (const r of [9, 10, 11, 12, 13]) for (const i of [4, 5, 6, 7]) hold(S[r][i])
   for (const k of [11, 12, 13, 14, 15]) for (const loop of [1, 2, 3, 4, 5]) hold(L[loop][k])
   for (const k of [16, 17, 18]) for (const loop of [0, 1, 2, 3, 4]) hold(L[loop][k])
 
@@ -179,19 +183,20 @@ function shoulder(drawn: Drawn, person: Person, m: Measures, asked: Asked) {
   for (const [row, col] of [[10, 12], [9, 12], [8, 11], [7, 11]] as const) push(T[row][col], [0.005 * Math.max(0, mu), 0, -0.003 * wall])
 
   // back: the furrow of the spine, the spine of the shoulder blade and its inner border
-  for (const row of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
-    push(T[row][18], [0, 0, 0.006 - 0.003 * clamp(c.fat * 5, 0, 1)])
-    push(T[row][17], [0, 0, -0.002 - 0.002 * Math.max(0, mu)])
+  for (const [k, row] of [...T.slice(3), G[1]].entries()) {
+    const fade = smooth(-2, 3, k) * (1 - smooth(6, 13, k))
+    push(row[18], [0, 0, fade * (0.005 - 0.003 * clamp(c.fat * 5, 0, 1))])
+    push(row[17], [0, 0, fade * (-0.002 - 0.002 * Math.max(0, mu))])
   }
-  for (const [row, col] of [[1, 16], [2, 15], [2, 14], [3, 13], [3, 12]] as const) push(G[row][col], [0, 0, -0.006 * bony])
+  for (const [row, col, d] of [[1, 16, 0.001], [2, 15, 0.004], [2, 14, 0.006], [3, 13, 0.006], [3, 12, 0.006]] as const) push(G[row][col], [0, 0, -d * bony])
   for (const [v, d] of [[T[11][15], 0.003], [T[12][15], 0.005], [T[13][15], 0.005], [T[14][15], 0.004], [G[1][15], 0.003]] as const) push(v, [0, 0, -d * bony])
-  for (const v of [T[12][16], T[13][16], T[14][16]]) push(v, [0, 0, 0.004 * bony])
+  for (const [v, d] of [[T[11][16], 0.001], [T[12][16], 0.002], [T[13][16], 0.002], [T[14][16], 0.001]] as const) push(v, [0, 0, d * bony])
 
   // the opening of the arm: tip of the shoulder, the two walls of the armpit and its floor; then the deltoid
   // between chest and deltoid only the lower part is a crease: above it one form runs into the other
   A.slice(0, 9).forEach((ring, loop) => ring.forEach((v, k) => {
     const up = Math.cos((armAngle(k) * Math.PI) / 180)
-    if (loop > 2 || up < 0.1 || up > 0.95) push(v, [0, 0, 0])
+    if (loop > 2 || up < -0.35) push(v, [0, 0, 0])
   }))
   // trapezius: the slope from the neck to the tip of the shoulder
   for (const i of [5, 6, 7]) {

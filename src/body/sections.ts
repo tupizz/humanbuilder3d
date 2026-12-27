@@ -92,16 +92,17 @@ export function armSections(person: Person, m: Measures): LimbSection[] {
   const soft = clamp(c.fat * 1.5, 0, 0.3)
   const round = 0.05 * c.female + soft * 0.2
   // the deltoid stands out as far as the breadth across both arms asks
-  const cap = clamp((m.breadth.bideltoid / 2 - m.joints.shoulder[0]) / upper - 1.02, 0.16, 0.5)
+  // a broad shoulder is bone on a slight person and muscle on a strong one
+  const cap = mix(0.78, 1, clamp(0.4 + c.muscle * 0.4, 0, 1)) * clamp((m.breadth.bideltoid / 2 - m.joints.shoulder[0]) / upper - 1.16, 0.12, 0.42)
   // out, front, in, back
   const list: [string, number, number, [number, number, number, number]][] = [
     ['shoulderTip', -0.04, upper, [0.72, 1.12, 1.1, 1.14]],
-    ['shoulderCap', 0.05, upper, [1 + 0.1 * cap, 1.18, 1.05, 1.2]],
-    ['deltoidHigh', 0.12, upper, [1 + 0.75 * cap, 1.22 + mu * 0.5, 0.97, 1.2 + mu * 0.5]],
+    ['shoulderCap', 0.05, upper, [1 + 0.42 * cap, 1.18, 1.05, 1.2]],
+    ['deltoidHigh', 0.12, upper, [1 + 0.95 * cap, 1.22 + mu * 0.5, 0.97, 1.2 + mu * 0.5]],
     ['deltoid', 0.19, upper, [1 + cap, 1.18 + mu * 0.5, 0.93, 1.16 + mu * 0.5]],
     ['deltoidLow', 0.28, upper, [1 + 0.8 * cap, 1.11 + mu * 0.5, 0.92 + soft * 0.5, 1.09 + mu * 0.5]],
-    ['deltoidEnd', 0.37, upper, [1 + 0.46 * cap, 1.05, 0.93 + soft, 1.04 + soft]],
-    ['dip', 0.47, upper, [0.98 + 0.1 * cap + round, 1.05 + mu * 0.7, 0.94 + soft, 1.04 + soft]],
+    ['deltoidEnd', 0.37, upper, [1 + 0.54 * cap, 1.05, 0.93 + soft, 1.04 + soft]],
+    ['dip', 0.47, upper, [0.98 + 0.24 * cap + round, 1.05 + mu * 0.7, 0.94 + soft, 1.04 + soft]],
     ['biceps', 0.57, upper, [0.95 + round, 1.07 + mu, 0.94, 1.03 + mu + soft]],
     ['upperLow', 0.68, upper, [0.91, 0.99 + mu, 0.9, 0.99 + soft]],
     ['aboveElbow', 0.82, upper, [0.85, 0.86, 0.85, 0.87 + soft * 0.5]],

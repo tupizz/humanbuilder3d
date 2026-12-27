@@ -214,7 +214,7 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     return [ringPos.positions[k], ringPos.positions[k + 1], ringPos.positions[k + 2]]
   })
   const muscle = (person.muscle - (16 + 4 * person.sex)) / 4
-  const trapezius = 0.012 * s * (1 + muscle)
+  const trapezius = 0.018 * s * (1 + 0.7 * muscle)
   const neckIds: number[][] = [top]
   for (let row = 1; row < NECK; row++) {
     const inward = [0, 0.3, 0.55, 0.76, 0.93][row], rise = [0, 0.14, 0.29, 0.45, 0.65][row]
@@ -249,7 +249,7 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
       if (i === 4) p[0] = 0
       const share = r >= 9 ? [0.3, 0.3, 0.2, 0.08, 0][r - 9] * a * a : r >= 6 ? 0.3 * a : 0
       const side: Side = u >= 0 ? 'l' : 'r'
-      const soft = r >= 9 ? 0.9 * step(0, 0.5, a) : r <= 3 ? 0.9 : 0.1
+      const soft = r >= 9 ? [0.3, 0.5, 0.7, 0.75, 0.75][r - 9] * step(-0.25, 0.6, a) : [0.9, 0.9, 0.9, 0.9, 0.65, 0.4, 0.1, 0.1, 0.1][r]
       return cage.add({ p, weights: blend([['pelvis', 1]], [[`hip_half_${side}`, 1]], share), garment: true, soft })
     }))
   }
@@ -286,7 +286,7 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     previous.forEach((v, k) => (cage.vertices[v].weights = hipWeights(hipShare(0, k), side)))
     for (let loop = 1; loop <= LOOPS; loop++) {
       const t = loop / LOOPS
-      const ids = Array.from({ length: RING }, (_, k) => put(hip.leg(loop, k, cage.vertices[groin[0][k]].p), hipWeights(hipShare(loop, k), side), true, 0.7 - 0.1 * t))
+      const ids = Array.from({ length: RING }, (_, k) => put(hip.leg(loop, k, cage.vertices[groin[0][k]].p), hipWeights(hipShare(loop, k), side), true, mix(cage.vertices[groin[n][k]].soft ?? 0, [15, 16, 17, 18].includes(k) ? 0.3 : 0.6, step(0, 0.6, t))))
       cage.bridge(previous, ids)
       legIds[n].push((previous = ids))
     }
@@ -311,7 +311,7 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
   ]
   const shoulder = j.shoulder
   // front wall, back wall and floor of the armpit below; the tip of the shoulder on top
-  const tip = m.heights.acromion - 0.004 * s
+  const tip = m.heights.acromion - 0.009 * s
   const cy = mix(holeY, tip, 0.52)
   const opening = openingColumns.map((_, k): Vec3 => {
     const a = armAngle(k) * DEG

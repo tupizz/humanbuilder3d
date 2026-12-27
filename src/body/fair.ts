@@ -89,9 +89,8 @@ export function fair(near: ArrayLike<ArrayLike<number>>, reference: Float32Array
           x[i] = s / A[i * w]
         }
         for (let i = n - 1; i >= 0; i--) {
-          let s = x[i]
-          for (let k = i + 1; k < Math.min(n, i + w); k++) s -= A[k * w + k - i] * x[k]
-          x[i] = s / A[i * w]
+          const v = (x[i] /= A[i * w])
+          for (let k = Math.max(0, i - band); k < i; k++) x[k] -= A[i * w + i - k] * v
         }
         for (let i = 0; i < n; i++) positions[order[i] * 3 + c] += x[i]
       }
