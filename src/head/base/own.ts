@@ -25,6 +25,8 @@ export function findEars(positions: ArrayLike<number>, skin: Uint32Array, indice
 
 /** Millimetres, women then men: the spread of ANSUR II (docs/SOURCES.md). */
 const EAR = { length: [3.9, 4.5], out: [2.7, 3] }
+/** The model sets the ears lower than people wear them (docs/face-base.md). */
+const RAISE = 0.009
 
 export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], person: Person, mouth: { middle: V3; corner: V3 }, brow: number) {
   const random = createRng(person.seed, 'face.apart'), draw = (limit = 2) => clamp(random.normal(), -limit, limit)
@@ -53,6 +55,11 @@ export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], pers
       const x = p[0] * c - p[2] * s, z = p[2] * c + p[0] * s, moved = [x, p[1] * a - z * b, z * a + p[1] * b]
       for (let k = 0; k < 3; k++) all[v * 3 + k] += weights[i] * (root[k] + moved[k] - all[v * 3 + k])
     })
+    // All the skin around an ear goes up with it, or the lobe tears from the cheek.
+    for (const v of skin) {
+      const [x, y, z] = all.subarray(v * 3, v * 3 + 3), off = Math.hypot(Math.max(low - y, 0, y - high), Math.max(Math.abs(z - root[2] + 0.008) - 0.02, 0))
+      if (x * side > 0.03) all[v * 3 + 1] += RAISE * smoothstep(0.036, 0.008, off) * smoothstep(0.03, 0.055, x * side)
+    }
   }
 
   // Skulls differ in height twice as much as the model shows; and foreheads in how they lean.
