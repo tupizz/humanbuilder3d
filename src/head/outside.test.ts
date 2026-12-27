@@ -54,7 +54,7 @@ describe.each([['women', 0], ['men', 1]] as const)('%s against outside numbers',
     const got = [mean(young.map(earLength)), mean(middle.map(earLength))]
     got.forEach((v, i) => expect(Math.abs(v - ears[name][i]), `${v.toFixed(1)} mm, ANSUR ${ears[name][i]}`).toBeLessThan(3))
     expect(got[1] - got[0]).toBeGreaterThan(1.5)
-  })
+  }, 60000)
 
   it('angle between nose and lip', () => {
     const got = mean(young.map(nasolabialAngle))

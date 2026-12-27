@@ -1,6 +1,6 @@
 // A head drawn from a statistical model of real people (GNM Head by Google, Apache 2.0), in the shape the skin and the
 // hair of this project expect.
-import { createRng, type Rng } from '../../person/rng.ts'
+import { createRng } from '../../person/rng.ts'
 import { measure } from '../../person/measure.ts'
 import { neckRing } from '../../person/neck.ts'
 import type { Person } from '../../person/person.ts'
@@ -34,32 +34,39 @@ export function prepareBase(tables: Tables): Base {
   }
 }
 
-/** Shares of the four groups the model knows. No field of a person holds ancestry yet: it is drawn to go with the skin. */
-function ancestry(person: Person, random: Rng): number[] {
-  const dark = clamp(person.skin.melanin + 0.16 * random.normal(), 0, 1)
-  const african = smoothstep(0.25, 0.95, dark), indigenous = 0.45 * random.next() ** 2 * smoothstep(0.1, 0.4, dark), levant = 0.35 * random.next() ** 2
-  const total = 1 + indigenous + levant
-  return [levant, indigenous, 1 - african, african].map((share) => share / total)
+const MODES = 170
+/** Rows of the `steer` table; the first six come in pairs, women then men. */
+const YOUNG = 0, BMI = 2, YEAR = 4, SPREAD = 6
+
+/** What the face is told about the body and the years. */
+function lifeOf(person: Person) {
+  // The fat share that goes with the usual body mass index of each sex, and 1.2 points of fat for one more kg/m2 (docs/SOURCES.md).
+  const usual = 0.3 - 0.09 * person.sex + 0.06 * clamp((person.age - 30) / 40, 0, 1)
+  return { bmi: clamp((person.fat - usual) / 0.012, -9, 16), years: clamp(person.age - 30, -8, 55), old: Math.min(1.15, clamp((person.age - 32) / 48, 0, 2) ** 1.25) }
 }
 
 /** How far this person lies from the average along each direction the model learned. */
 export function identityOf({ tables }: Base, person: Person): Float32Array {
-  const random = createRng(person.seed, 'face.identity')
+  const random = createRng(person.seed, 'face.identity'), o = person.origins, total = o.europe + o.africa + o.americas + o.eastAsia + o.westAsia || 1
   const latent = Array.from({ length: 64 }, () => random.normal())
-  let x = Float32Array.from([...latent, 1 - person.sex, person.sex, ...ancestry(person, createRng(person.seed, 'face.ancestry'))])
+  // The model knows four groups; the peoples of the Americas are nearest to the one from East Asia.
+  let x = Float32Array.from([...latent, 1 - person.sex, person.sex, o.westAsia / total, (o.eastAsia + o.americas) / total, o.europe / total, o.africa / total])
   for (let n = 0; n < 5; n++) {
     const { data, scale } = tables[`kernel${n}`], next = Float32Array.from(tables[`bias${n}`].data), width = next.length
     for (let i = 0; i < x.length; i++) if (x[i]) for (let j = 0; j < width; j++) next[j] += x[i] * scale![0] * data[i * width + j]
     x = n < 4 ? next.map((v) => Math.max(0, v)) : next
   }
-  // The net was trained to please on average and keeps close to the middle; real heads scatter further.
-  const own = createRng(person.seed, 'face.own')
-  const sexes = tables.sexes.data
-  return x.map((v, k) => (k < 170 ? clamp(v + SCATTER * clamp(own.normal(), -2, 2) + SEXES * (person.sex - 0.5) * sexes[k], -2.8, 2.8) : v))
+  const own = createRng(person.seed, 'face.own'), steer = tables.steer.data, { bmi, years } = lifeOf(person)
+  const by = (row: number, k: number) => steer[row * MODES + k] * (1 - person.sex) + steer[(row + 1) * MODES + k] * person.sex
+  return x.map((v, k) => {
+    if (k >= MODES) return v
+    const missing = Math.sqrt(Math.max(0, OPEN ** 2 - steer[SPREAD * MODES + k] ** 2))
+    return clamp(v + missing * clamp(own.normal(), -2.2, 2.2), -2.8, 2.8) + by(YOUNG, k) + bmi * by(BMI, k) + years * by(YEAR, k)
+  })
 }
-const SCATTER = 0.45
-// It also draws men and women closer to each other than measured faces are.
-const SEXES = 0.9
+// The net draws everybody at about half the spread of real heads along the large directions. The rest is added until
+// lengths and widths spread as in the tables of tools/gnm/steer.ts.
+const OPEN = 0.85
 
 function add(out: Float32Array, { data, scale }: Table, row: number, weight: number) {
   const w = weight * scale![row]
@@ -93,17 +100,17 @@ function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, 
  * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
  * back: the upper lid covers the top of the iris, the lower one touches it, and no brow presses on the eye.
  */
-function awake(tables: Tables, all: Float32Array, eyes: Float32Array): Expression {
+function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number): Expression {
   const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data
   let from = 0
   for (const [eye, side] of ['l', 'r'].entries()) {
     const heights = [0, 1].map((k) => Array.from(data.subarray(from, (from += shape[eye * 2 + k])), (v) => (all[v * 3 + 1] - eyes[eye * 3 + 1]) * 1000))
     const upper = Math.max(...heights[0]), lower = Math.min(...heights[1])
     // Millimetres each expression moves the edge at full strength, measured on the average head.
-    pose[`upper_lid_raiser_${side}`] = (0.75 * (3.1 - upper)) / 3.45
+    pose[`upper_lid_raiser_${side}`] = (0.75 * (3.1 - 0.9 * old - upper)) / 3.45
     pose[`lid_tightener_${side}`] = Math.max(0, -5.1 - lower) / 3.45
     const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
-    pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((18 - above) / 7.2, 0, 0.3)
+    pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((18 - 2 * old - above) / 7.2, 0, 0.3)
   }
   return pose
 }
@@ -139,7 +146,14 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
     add(all, tables.identity, row, identity[mode])
     for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
   })
-  const pose: Expression = { ...REST, ...awake(tables, all, eyes) }
+  const { bmi, old } = lifeOf(person), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
+  // Fat fills the hollows and weighs on the jowl.
+  add(all, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6))
+  add(all, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi))
+  add(all, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4))
+  add(all, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
+  // Lips lose height with the years and would show the teeth.
+  const pose: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, all, eyes, old) }
   for (const side of 'lr') {
     // A closing lid gives back what it was moved at rest.
     const open = 1 - (expression[`eyes_closed_${side}`] ?? 0)

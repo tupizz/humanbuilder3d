@@ -13,7 +13,7 @@ Nobody is copied: each head is a seeded draw, no photo goes in.
 - README_HEAD.md: "This project is licensed under the Apache License, Version 2.0."
 - Model card: "The model is released under the **Apache 2.0 permissive license**, suitable for both academic research and commercial applications."
 - LICENSE, third party: "A portion of this repository, specifically the tongue animation meshes ... was adapted from work by Salvador Medina, which is licensed under the MIT License".
-- Shipping the data means shipping the Apache licence text, a note that we changed the files, and the MIT notice for the tongue (Copyright (c) 2022 Salvador Medina).
+- Whoever ships the data ships `docs/licences/gnm-head.txt` with it: the Apache text, the note that we changed the files, and the MIT notice for the tongue.
 - Limit stated by the model card: "trained on datasets using binary gender categories and four broad demographic groups".
 
 ## Run it
@@ -38,24 +38,42 @@ The expressions stay at 8 bits in every row.
 On a busy Mac, in Node, one person takes 22 to 73 ms and opening the file 42 ms.
 No phone has been measured.
 
-## What we set ourselves
+## The 52 names of ARKit
 
-- `SCATTER` 0.45 and `SEXES` 0.9: the net draws people close to the average and the sexes close to each other. Both numbers were chosen by eye.
-- Ancestry is guessed from the melanin of the person, because a person has no field for it.
+`src/head/base/arkit.ts` gives every ARKit name as a mix of our expressions, so a clip captured with those names can drive this head.
+All 52 were looked at in clay on one person.
+Not one to one: `mouthSmile`, `cheekPuff`, `mouthClose` and `mouthShrugUpper` are held under full strength, because at full strength the inside of the mouth comes through the lips or teeth show where ARKit shows none.
+The weights were set by eye and never compared with a real capture.
+
+## Who the person is
+
+- `OPEN` 0.85: the net draws people at about half the spread of real heads along the large directions, and at 1.2 to 1.4 times along small ones. What is missing up to 0.85 is drawn by our own seed. The number comes from comparing the spread of eleven lengths with ANSUR II and a Brazilian table; from 0.9 on they spread more than people do.
+- `tools/gnm/steer.ts` moves the average woman and the average man to measured sizes, and says what one more unit of body mass index and one more year do to the shape. Each measured distance is linear in the modes, so the move is the smallest one that gives the measured change.
+- Fat reaches the face through that index. ANSUR II does not measure fat: 1.2 points of fat for one unit is our assumption.
+- Years: the measured part covers ears, nose, lips, lids and the arcs under the jaw. ANSUR ends at 58 years and the Brazilian table at 65; beyond that the same slope goes on.
+- `tools/gnm/fields.ts` holds four fields of our own: sag, hollow, fold and full. Their places and sizes were set by eye. No table was found for them.
+- `person.origins` chooses the blend of the four groups the net knows. The peoples of the Americas have no group of their own and use the one from East Asia, which is an approximation.
 - At rest the lids are brought towards one natural opening and low brows are lifted, so a still face looks neither afraid nor angry.
 - Shut lids are joined and lifted off the cornea, which otherwise came through on one of twelve people.
 
 ## Open
 
-- Neck: its width follows the body, but it is not joined to the 48 points of the ring. Over twelve people the ring lies 10 to 14 mm from the nearest vertex on average, 25 mm at worst. The bust has to be cut above the ring and the gap bridged with a strip.
-- Age: only the skin ages. The model has no control for age, so sagging, hollow temples and longer ears and nose must be added as our own displacement fields.
-- Children: the model covers adults only here; head proportions from growth tables would have to drive the shape.
-- Face fat: `person.fat` does not reach the face yet.
+- Neck: its width follows the body, but it is not joined to the 48 points of the ring. Over twelve people the ring lies 10 to 14 mm from the nearest vertex on average, 25 mm at worst.
+- Children: only adults here.
 - Lashes of a shut eye still point upwards.
 
-## Judged
+## Judged: tag face-base-1
 
 Two fresh critics, each blind to which sheet was which, compared twelve heads of this proof with the same twelve people of tag `face-3`, same skin and light.
 The first chose the proof with 96% confidence, 6/10 against 3/10, and read fear in two heads; the opening of the eyes was corrected after that.
 The second chose it with 95%, 6/10 against 2.5/10, read nobody as angry or afraid (two stern, one wary) and guessed the sex of all twelve.
 Both name what still gives it away: brows like loose wires, soft cheeks shared by all twelve, age that is only drawn on the skin.
+
+## Judged: tag face-base-2
+
+One fresh critic, blind to which sheet was which, compared the twelve people of this tag with those of `face-base-1`.
+It chose this tag with 85% confidence, 5.5/10 against 4/10.
+Do they look like twelve unrelated people? "Cousins, not strangers", against "one large family" before: width, cheeks, jaw and age now differ, while skull, ears, spacing of the eyes and the line of the mouth still look shared.
+How old is each one? The guesses miss the true age by 5 years on average (11 at worst), against 16 (30 at worst) before.
+Sex was read right in eleven of twelve; the woman of 51 was taken for a man, without certainty.
+Worst first, what gives it away: brows and lashes, eyes without a bright glint and with too vivid a blue, pores that are the same everywhere, one straight closed mouth for everybody, one skull and neck for everybody.

@@ -1,10 +1,11 @@
 // GNM_DIR=... node tools/gnm/reduce.ts [modes] [bits] : writes out/base/head.bin, what a phone would load.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { brotliCompressSync } from 'node:zlib'
 import { pack, small, type Tables } from '../../src/head/base/file.ts'
 import { Region } from '../../src/head/cage.ts'
-import { readModel, readNet, readSampler, VERTICES, type Model } from './model.ts'
+import { ownFields } from './fields.ts'
+import { readModel, readNet, VERTICES, type Model } from './model.ts'
+import { MODES, readMarks, steering } from './steer.ts'
 
 const TEETH_MODES = 6
 
@@ -40,16 +41,6 @@ function lidLines(model: Model, corners: [inner: number, outer: number][]): numb
   })
 }
 
-/** What sets the average man apart from the average woman, along each mode. */
-function sexes(): Float32Array {
-  const sample = readSampler(), people = 400, out = new Float32Array(170)
-  for (let seed = 0; seed < people; seed++) for (const sex of [0, 1]) {
-    const identity = sample({ seed, sex, age: 40, blend: [0.1, 0.1, 1, 0.5] })
-    for (let k = 0; k < 170; k++) out[k] += ((sex ? 1 : -1) * identity[k]) / people
-  }
-  return out
-}
-
 export function reduce(model: Model, modes: number, bits: 8 | 16): Tables {
   const size = VERTICES * 3, g = model.group
   const row = (basis: Float32Array, k: number) => basis.subarray(k * size, (k + 1) * size)
@@ -70,7 +61,7 @@ export function reduce(model: Model, modes: number, bits: 8 | 16): Tables {
   put('lower_teeth_and_gums', 10)
   put('gums', 11)
   put('tongue', 12)
-  const marks = readFileSync(join(process.env.GNM_DIR ?? '', 'repo/gnm/shape/data/landmarks/head_sparse_68.txt'), 'utf8').trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number))
+  const marks = readMarks()
   const lines = lidLines(model, [[marks[42][0], marks[45][0]], [marks[39][0], marks[36][0]]])
   const joints = kept.map((k) => Float32Array.from(model.jointIdentity.subarray(k * 12 + 6, k * 12 + 12)))
   return {
@@ -85,7 +76,8 @@ export function reduce(model: Model, modes: number, bits: 8 | 16): Tables {
     markWeights: { data: Float32Array.from(marks.flatMap((m) => [m[1], m[3], m[5]])), shape: [68, 3] },
     lines: { data: Uint16Array.from(lines.flat()), shape: lines.map((l) => l.length) },
     eyes: { data: Float32Array.from([...model.joints.subarray(6, 12), ...joints.flatMap((j) => [...j])]), shape: [kept.length + 1, 6] },
-    sexes: { data: sexes(), shape: [170] },
+    steer: { data: steering(model), shape: [7, MODES] },
+    own: small(ownFields(model), 8, [4, VERTICES, 3]),
     ...Object.fromEntries(readNet().flatMap(({ kernel, bias }, i) => [
       [`kernel${i}`, small([kernel], 16, [kernel.length / bias.length, bias.length])],
       [`bias${i}`, { data: bias, shape: [bias.length] }],
