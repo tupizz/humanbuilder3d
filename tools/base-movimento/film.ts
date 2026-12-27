@@ -41,6 +41,15 @@ export const SCENES: Record<string, Scene> = {
   'run-front': { actors: [{ patch: WOMAN, seed: 5 }], script: [[0, { action: 'run' }]], from: 3.5, to: 6.5, views: [FRONT] },
   stop: { actors: [{ patch: MAN }], script: [[0, { action: 'run' }], [4, { action: 'stop' }]], from: 2.8, to: 7.6, views: [SIDE] },
 }
+/** A first step, a walk and a stop, seen from the side and from ahead, for five people. */
+const GO: [number, Command][] = [[0.8, { action: 'walk' }], [4.6, { action: 'stop' }]]
+const FIVE: [PersonPatch, number][] = [[MAN, 1], [{ sex: 0, age: 25, fat: 0.24, height: 1.6 }, 12], [{ sex: 0, age: 45, fat: 0.33, height: 1.65 }, 3], [{ sex: 1, age: 45, fat: 0.42, height: 1.72 }, 14], [{ sex: 1, age: 75, fat: 0.28, height: 1.7 }, 8]]
+FIVE.forEach(([patch, seed], i) => {
+  SCENES[`go${i + 1}`] = { actors: [{ patch, seed }], script: GO, from: 0.2, to: 8.6, views: [SIDE] }
+  SCENES[`halt${i + 1}`] = { actors: [{ patch, seed }], script: [[0, { action: 'run' }], [4, { action: 'stop' }]], from: 2.8, to: 7.8, views: [SIDE] }
+})
+/** Five people who set off and stop together, each in their own way. */
+SCENES.together = { actors: FIVE.map(([patch, seed], i) => ({ patch, seed, aside: (i - 2) * 0.8 })), script: [[0.8, { action: 'walk', speed: 1.2 }], [4.6, { action: 'stop' }]], from: 0.2, to: 8.6, views: [{ azimuth: 24, span: 4.6 }] }
 /** Five people for the blind critics, both sides at the same speed: the one people of that age choose. */
 const JUDGED: [PersonPatch, number, number][] = [[MAN, 1.28, 1], [{ sex: 0, age: 25, fat: 0.24, height: 1.6 }, 1.28, 12], [{ sex: 0, age: 45, fat: 0.33, height: 1.65 }, 1.2, 3], [{ sex: 1, age: 45, fat: 0.42, height: 1.72 }, 1.15, 14], [{ sex: 1, age: 75, fat: 0.28, height: 1.7 }, 1.1, 8]]
 JUDGED.forEach(([patch, speed, seed], i) => {

@@ -1,5 +1,6 @@
 /** Rule 7 on the learned run and the stop, the changes between movements included.
- *  node checks.ts <body> [learned|engine]   every check first has to catch a version broken on purpose: node checks.ts broken */
+ *  node checks.ts <body> [learned|engine] [scene]   every check first has to catch a version broken on purpose: node checks.ts broken
+ *  node checks.ts <body> piece <start|stop|halt> <number> <speed> ...   one recorded piece, bent on purpose to that speed */
 import { LIMITS } from '../../src/body/joints.ts'
 import { inverse, rotate, type Quat } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
@@ -8,8 +9,10 @@ import { sole, type Sole } from '../../src/motion/feet.ts'
 import type { Command, Frame } from '../../src/motion/mover.ts'
 import type { PersonPatch } from '../../src/person/person.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { someone } from './body.ts'
-import { performer } from './film.ts'
+import { CURVES, PIECES, someone } from './body.ts'
+import { drawOf } from './learned.ts'
+import { People } from './pieces.ts'
+import { performer, type Moving } from './film.ts'
 
 const WHO: Record<string, PersonPatch> = {
   man: { sex: 1, age: 30, fat: 0.2, height: 1.78 }, small: { sex: 0, age: 25, fat: 0.2, height: 1.5 }, tall: { sex: 1, age: 35, fat: 0.14, height: 2.0 },
@@ -19,6 +22,7 @@ const WHO: Record<string, PersonPatch> = {
 const SCENES: Record<string, { script: [number, Command][]; parts: Record<string, [number, number]> }> = {
   run: { script: [[0.3, { action: 'run' }], [5, { action: 'stop' }]], parts: { 'stand to run': [0.3, 2.5], run: [2.5, 5], 'run to stop': [5, 9] } },
   walk: { script: [[0.3, { action: 'walk' }], [5, { action: 'stop' }]], parts: { 'stand to walk': [0.3, 2.5], walk: [2.5, 5], 'walk to stand': [5, 8] } },
+  go: { script: [[0.3, { action: 'walk' }], [4.2, { action: 'stop' }], [8.6, { action: 'walk' }]], parts: { 'first steps': [0.3, 3.2], 'a stop': [4.2, 8.6], 'walks on': [8.6, 11] } },
   'walk-turn': { script: [[0.3, { action: 'walk' }], [3, { action: 'turn', heading: Math.PI / 2 }]], parts: { 'walk, turning': [3, 7] } },
   gaits: { script: [[0.3, { action: 'walk' }], [3, { action: 'run' }], [7, { action: 'walk' }]], parts: { 'walk to run': [3, 5], 'run to walk': [7, 9] } },
   turn: { script: [[0.3, { action: 'run' }], [4, { action: 'turn', heading: Math.PI / 2 }]], parts: { 'run, turning': [4, 7] } },
@@ -32,8 +36,8 @@ const SIDES = ['l', 'r'] as const, deg = Math.PI / 180
 interface Tick { p: Vec3[]; q: Quat[]; soles: Record<'l' | 'r', Sole>; goal: Record<'l' | 'r', Vec3>; contact: { l: boolean; r: boolean }; angles: Frame['angles']; inside: number; ground: (x: number, z: number) => number }
 type Body = ReturnType<typeof someone>
 
-function record(kind: 'engine' | 'learned', s: Body, script: [number, Command][], seconds: number, fps = 60): Tick[] {
-  const m = performer(kind, s, 1), out: Tick[] = []
+function record(kind: 'engine' | 'learned' | Moving, s: Body, script: [number, Command][], seconds: number, fps = 60): Tick[] {
+  const m = typeof kind === 'string' ? performer(kind, s, 1) : kind, out: Tick[] = []
   let next = 0
   for (let i = 0; i < seconds * fps; i++) {
     while (next < script.length && script[next][0] <= i / fps + 1e-9) m.command(script[next++][1])
@@ -64,11 +68,11 @@ const apart = (a: Vec3 | number, b: Vec3 | number) => (typeof a === 'number' ? M
 
 function check(all: Tick[], from: number, to: number, fastest = FASTEST) {
   const a = Math.max(3, Math.round(from * 60)), b = Math.min(all.length - 1, Math.round(to * 60))
-  let slide = 0, sunk = 0, snap = 0, snapAt = '', over = 0, overAt = '', flips = 0, flipAt = '', beyond = 0, beyondAt = '', same = 0, inside = 0, early = 0, away = 0
+  let slide = 0, slideAt = '', sunk = 0, sunkAt = '', insideAt = '', snap = 0, snapAt = '', over = 0, overAt = '', flips = 0, flipAt = '', beyond = 0, beyondAt = '', same = 0, inside = 0, early = 0, away = 0
   const held: Record<string, Vec3> = {}, J = all.map(joints), leaving = { l: 0, r: 0 }
   for (let i = a; i < b; i++) {
     const t = all[i], when = (i / 60).toFixed(2)
-    inside = Math.max(inside, t.inside)
+    if (t.inside > inside) (inside = t.inside), (insideAt = when)
     for (const s of SIDES) {
       const gap = Math.hypot(...sub(t.p[bone(`foot_${s}`)], t.goal[s]))
       if (t.contact[s]) {
@@ -78,10 +82,13 @@ function check(all: Tick[], from: number, to: number, fastest = FASTEST) {
       } else leaving[s] = 0
       for (const part of ['heel', 'ball', 'toe'] as const) {
         const q = t.soles[s][part], high = q[1] - t.ground(q[0], q[2]), key = s + part
-        sunk = Math.max(sunk, -high)
+        if (-high > sunk) (sunk = -high), (sunkAt = `${key} ${when}`)
         if (!t.contact[s] || high > 0.004) delete held[key]
         else if (!held[key]) held[key] = q
-        else slide = Math.max(slide, Math.hypot(q[0] - held[key][0], q[2] - held[key][2]))
+        else {
+          const by = Math.hypot(q[0] - held[key][0], q[2] - held[key][2])
+          if (by > slide) (slide = by), (slideAt = `${key} ${when}`)
+        }
       }
     }
     let moved = 0
@@ -112,7 +119,7 @@ function check(all: Tick[], from: number, to: number, fastest = FASTEST) {
     for (const s of SIDES) inspect(t.angles[s]?.arm, LIMITS.arm as never, `arm_${s}`), inspect(t.angles[s]?.leg, LIMITS.leg as never, `leg_${s}`)
     inspect(t.angles.spine, LIMITS.spine as never, 'spine')
   }
-  return { slide: slide * 1000, sunk: sunk * 1000, snap, snapAt, over, overAt, flips, flipAt, beyond, beyondAt, same, inside: inside * 1000, away: away * 1000, early: (early / 60) * 1000 }
+  return { slide: slide * 1000, slideAt, sunk: sunk * 1000, sunkAt, insideAt, snap, snapAt, over, overAt, flips, flipAt, beyond, beyondAt, same, inside: inside * 1000, away: away * 1000, early: (early / 60) * 1000 }
 }
 
 /** The pose a whole cycle later against the first: place, speed and angle of the worst joint. At 240 a second, the length of the cycle found between ticks. */
@@ -144,7 +151,7 @@ function seam(all: Tick[], fps = 240) {
   return { place: place * 1000, speed, turn, period: period / n, cycles: n }
 }
 const f = (v: number, d = 0) => v.toFixed(d)
-const line = (c: ReturnType<typeof check>) => `slide ${f(c.slide)} mm | sunk ${f(c.sunk)} | inside ${f(c.inside)} | snap ${f(c.snap)} g (${c.snapAt}) | speed ${f(c.over, 2)} x (${c.overAt}) | reversals ${c.flips} ${c.flipAt} | over a limit ${f(c.beyond, 1)} ${c.beyondAt} | same pose ${c.same} | leaves ${f(c.away)} mm, ${f(c.early)} ms early`
+const line = (c: ReturnType<typeof check>) => `slide ${f(c.slide)} mm${c.slide > 5 ? ` (${c.slideAt})` : ''} | sunk ${f(c.sunk)}${c.sunk > 3 ? ` (${c.sunkAt})` : ''} | inside ${f(c.inside)}${c.inside > 5 ? ` (${c.insideAt})` : ''} | snap ${f(c.snap)} g (${c.snapAt}) | speed ${f(c.over, 2)} x (${c.overAt}) | reversals ${c.flips} ${c.flipAt} | over a limit ${f(c.beyond, 1)} ${c.beyondAt} | same pose ${c.same} | leaves ${f(c.away)} mm, ${f(c.early)} ms early`
 
 const [who = 'man', kind = 'learned'] = process.argv.slice(2)
 if (who === 'broken') {
@@ -172,14 +179,26 @@ if (who === 'broken') {
   const cut = fine.slice(5 * 240).map((x) => ({ ...x, p: x.p.map((v) => [...v] as Vec3) }))
   let count = 0; cut.forEach((x, k) => { if (k && x.contact.l && !cut[k - 1].contact.l) count++; if (count % 2) x.p[hand][1] += 0.03 })
   const c = seam(cut); console.log(c.turn > 1 && w.turn <= 1 ? 'caught ' : 'MISSED ', 'cut cycle'.padEnd(28), 'whole', JSON.stringify(w), 'cut', JSON.stringify(c))
+} else if (kind === 'piece') {
+  const [sort, number, ...speeds] = process.argv.slice(4), s = someone(WHO[who])
+  for (const speed of speeds.map(Number)) {
+    const m = new People(s.rig, s.person, CURVES, PIECES, drawOf(1)), start = sort === 'start'
+    const r = PIECES.pieces.filter((p: { kind: string }) => p.kind === sort)[+number], bend = speed / (r.froude * Math.sqrt(9.81 * m.gait.leg))
+    m.only = { kind: sort as 'stop', piece: +number, bend }
+    const script: [number, Command][] = start ? [[0.1, { action: 'walk', speed }]] : [[0, { action: sort === 'halt' ? 'run' : 'walk', speed }], [2.5, { action: 'stop' }]]
+    const all = record(m, s, script, start ? 3.2 : 5.6)
+    console.log(`${who.padEnd(6)}${sort} ${number} at ${speed} m/s, bend ${f(bend, 2)}`.padEnd(38), line(check(all, start ? 0.1 : 2.5, start ? 3.2 : 5.6, sort === 'halt' ? FASTEST : FASTEST_WALK)))
+  }
 } else {
   const only = process.argv[4]
   const s = someone(WHO[who])
   for (const [name, scene] of Object.entries(SCENES)) {
     if (only && name !== only) continue
     const end = Math.max(...Object.values(scene.parts).map((v) => v[1])), all = record(kind as 'learned', s, scene.script, end)
-    for (const [part, [from, to]] of Object.entries(scene.parts)) console.log(`${who.padEnd(6)}${part.padEnd(14)}`, line(check(all, from, to, name.startsWith('walk') ? FASTEST_WALK : FASTEST)))
+    for (const [part, [from, to]] of Object.entries(scene.parts)) console.log(`${who.padEnd(6)}${part.padEnd(14)}`, line(check(all, from, to, name.startsWith('walk') || name === 'go' ? FASTEST_WALK : FASTEST)))
   }
-  const c = seam(record(kind as 'learned', s, [[0.3, { action: 'run' }]], 8, 240).slice(5 * 240))
-  console.log(`${who.padEnd(6)}${'seam of run'.padEnd(14)} place ${f(c.place, 1)} mm | speed ${f(c.speed, 2)} m/s | turn ${f(c.turn, 2)} degrees | ${c.cycles} cycles of ${f(c.period, 3)} s`)
+  if (!only || only === 'seam') {
+    const c = seam(record(kind as 'learned', s, [[0.3, { action: 'run' }]], 8, 240).slice(5 * 240))
+    console.log(`${who.padEnd(6)}${'seam of run'.padEnd(14)} place ${f(c.place, 1)} mm | speed ${f(c.speed, 2)} m/s | turn ${f(c.turn, 2)} degrees | ${c.cycles} cycles of ${f(c.period, 3)} s`)
+  }
 }
