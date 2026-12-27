@@ -5,14 +5,7 @@ import { createServer } from 'vite'
 import { createPerson } from '../../person/person.ts'
 import { toQuery } from '../../person/url.ts'
 
-// Until the shell skips its own type-only view.ts (the body branch does), do it here for the pictures.
-const skipNonViews = {
-  name: 'skip-non-views',
-  enforce: 'pre' as const,
-  transform: (code: string, id: string) =>
-    id.endsWith('viewer/shell/main.ts') ? code.replace('.map((m) => m.view)', '.flatMap((m) => (m.view ? [m.view] : []))') : undefined,
-}
-const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error', plugins: [skipNonViews] })
+const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 await server.listen()
 const base = server.resolvedUrls!.local[0]
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
@@ -71,6 +64,20 @@ try {
     await open(page, `${man}&ui=0&focus=${focus}&az=${focus === 'ear' ? 80 : focus === 'eye' ? 0 : 25}`)
     await page.screenshot({ path: `out/close-skin-${focus}.png` })
   }
+
+  // The whole person on a phone: walking, the neck from the side in raking light, the head turned.
+  const person = async (name: string, query: string) => {
+    await page.goto(`${base}?view=person&${man}&${query}`)
+    await page.waitForFunction('window.PERSON === true', undefined, { timeout: 90000 })
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: `out/${name}.png` })
+  }
+  await person('person-walking', 't=0.3&az=35')
+  await person('person-page', 'az=35')
+  report.person = await page.evaluate('({ buildMs: window.PERSONVIEW.buildMs, changeMs: window.PERSONVIEW.changeMs, ...window.PERSONVIEW.stats })')
+  await person('person-neck-raking', 't=0.3&ui=0&focus=neck&az=90&light=rake')
+  await person('person-turned', 't=0.3&ui=0&focus=head&az=0&turn=60')
+  await person('person-turned-side', 't=0.3&ui=0&focus=neck&az=30&turn=60&light=rake')
 
   // The twelve people, with skin and eyes.
   const small = await browser.newPage({ viewport: { width: 300, height: 380 }, deviceScaleFactor: 1.5 })
