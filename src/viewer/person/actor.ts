@@ -27,8 +27,8 @@ interface Options {
   /** eyes follow one finger on the glass */
   finger?: boolean
   command: Command
-  /** a new person is about to stand there; `before` is the one who leaves */
-  enter(built: Built, figure: Figure, before: Person | undefined): void
+  /** a new person is about to stand there; `middle` is where the head is between the ears, `before` the one who leaves */
+  enter(built: Built, figure: Figure, middle: THREE.Vector3, before: Person | undefined): void
   failed(why: string): void
 }
 
@@ -48,10 +48,15 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
       const { person, whole } = built, mover = new Mover(createRig(whole.measures), person), next = figure(built)
       mover.command(command)
       sight.meet(person, whole.head)
-      enter(built, next, shown?.person)
       drop()
       world.add(next.object)
+      const frame = mover.advance(0)
+      next.pose(frame.pose)
+      world.position.set(-frame.com[0], 0, -frame.com[2])
+      const middle = next.skull.localToWorld(new THREE.Vector3(...whole.head.origin))
+      enter(built, next, middle, shown?.person)
       shown = { figure: next, mover, person }
+      Object.assign(report, { built, figure: next })
       report.buildMs = built.buildMs
       report.changeMs = changeMs
       report.firstMs ||= performance.now()

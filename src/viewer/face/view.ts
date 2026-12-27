@@ -54,7 +54,7 @@ export const view: View = {
     const clay = query.get('clay') === '1' ? folding(new THREE.MeshStandardNodeMaterial({ color: 0xb8b0a8, roughness: 0.75 })) : undefined
     const actor = createActor({
       stage, finger: true, command: { action: 'stop' },
-      enter({ person, whole: { head } }, figure, before) {
+      enter({ person, whole: { head } }, figure, middle, before) {
         if (clay) figure.object.traverse((o) => { if (o instanceof THREE.SkinnedMesh && !Array.isArray(o.material)) o.material = clay })
         const y = head.origin[1] - 0.012, l = head.landmarks
         key.target.position.set(0, y, 0)
@@ -75,7 +75,7 @@ export const view: View = {
           ear: [[l.t[0], l.t[1], l.t[2] - 0.012], 0.095],
         }
         const [target, height] = close[query.get('focus') ?? ''] ?? [[0, y, head.origin[2]] as [number, number, number], 0.34]
-        stage.look(target, height, Number(query.get('az') ?? 0))
+        stage.look(middle.clone().add(new THREE.Vector3(...target)).sub(new THREE.Vector3(...head.origin)).toArray(), height, Number(query.get('az') ?? 0))
       },
       failed: (why) => panel.replaceChildren(`O rosto não carregou (${why}).`),
     })

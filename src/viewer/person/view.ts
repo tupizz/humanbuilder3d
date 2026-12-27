@@ -25,9 +25,9 @@ export const view: View = {
 
     const actor = createActor({
       stage, command: first.command,
-      enter({ person, whole: { head } }, _, before) {
-        const [y, tall] = { head: [head.origin[1] - 0.02, 0.4], neck: [head.origin[1] - 0.1, 0.5] }[focus ?? ''] ?? [person.height * 0.52, person.height * 1.2]
-        if (!before) stage.look([0, y, 0], tall, Number(query.get('az') ?? 25))
+      enter({ person }, _, middle, before) {
+        const [y, tall] = { head: [middle.y - 0.02, 0.4], neck: [middle.y - 0.1, 0.5] }[focus ?? ''] ?? [person.height * 0.52, person.height * 1.2]
+        if (!before) stage.look(focus ? [middle.x, y, middle.z] : [0, y, 0], tall, Number(query.get('az') ?? 25))
         else if (before.height !== person.height) stage.follow(y, tall)
         Object.assign(window, { PERSON: true })
       },
