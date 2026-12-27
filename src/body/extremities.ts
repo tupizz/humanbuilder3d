@@ -145,7 +145,7 @@ function hand(cage: Cage, person: Person, m: Measures, side: Side, wrist: number
   }
   const p1 = section(0.36, breadth * 0.45, [0.013, 0.017, 0.0175, 0.0165, 0.012], [0.0215, 0.0175, 0.0135, 0.016, 0.018], handWeights)
   const p2 = section(0.68, breadth * 0.5, [0.012, 0.0145, 0.0148, 0.014, 0.0115], [0.0155, 0.0135, 0.0125, 0.0135, 0.014], [[`hand_${side}`, 0.6], [`middle_metacarpal_${side}`, 0.4]])
-  const p3 = section(0.93, breadth * 0.515, [0.0125, 0.0145, 0.0145, 0.0138, 0.0112], [0.0108, 0.011, 0.011, 0.0108, 0.0102], handWeights)
+  const p3 = section(0.93, breadth * 0.515, [0.0135, 0.0168, 0.0165, 0.0155, 0.0122], [0.0108, 0.011, 0.011, 0.0108, 0.0102], handWeights)
   // the knuckle row follows each finger's metacarpal
   for (let k = 0; k < 12; k++) {
     const column = k <= 4 ? k : k === 5 ? 4 : k <= 10 ? 10 - k : 0
@@ -195,7 +195,7 @@ function hand(cage: Cage, person: Person, m: Measures, side: Side, wrist: number
   const rim = [fromArm[0], fromArm[11], fromArm[10], p1[10], p1[11], p1[0]]
   const line = [cmc, mcp, ip, tip]
   const r = (breadth / 0.084) * plump
-  const stations: [number, number, number][] = [[0.55, 0.0175, 0.016], [1.0, 0.0138, 0.0142], [1.4, 0.0118, 0.012], [2.0, 0.0122, 0.0128], [2.35, 0.0105, 0.0112], [2.75, 0.0092, 0.01], [2.95, 0.0062, 0.007]]
+  const stations: [number, number, number][] = [[0.55, 0.0215, 0.0195], [1.0, 0.0156, 0.0158], [1.4, 0.0118, 0.012], [2.0, 0.0122, 0.0128], [2.35, 0.0105, 0.0112], [2.75, 0.0092, 0.01], [2.95, 0.0062, 0.007]]
   const up = normalize(add(scale(w, 0.55), scale(u, 0.83)))
   const path = stations.map(([x, a, b]) => ({ c: along(line, x), t: normalize(sub(along(line, Math.min(3, x + 0.2)), along(line, Math.max(0, x - 0.2)))), a: a * r, b: b * r }))
   const last = tube(
@@ -239,7 +239,8 @@ export function footLayout(m: Measures, side: Side): FootLayout {
 function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: number[]) {
   const f = footLayout(m, side)
   const k = f.length / 0.265
-  const wide = (m.breadth.foot / (0.105 * k)) * (1 + 0.25 * (person.fat - 0.24))
+  const wide = (m.breadth.foot / (0.11 * k)) * (1 + 0.25 * (person.fat - 0.24))
+  const heel = (0.975 * m.breadth.heel) / (0.0605 * k) / wide
   // ring index 0..6 top from the big toe side, 7 outer side, 8..14 sole from the outer side, 15 inner side;
   // the leg's ankle ring is one step behind it
   const fromLeg = Array.from({ length: 16 }, (_, i) => ankleRing[(i + 15) % 16])
@@ -267,7 +268,7 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
       const c = Math.cos(phi), sn = Math.sin(phi)
       // the heel is round, the forefoot flatter
       const square = row <= 2 ? 1 : 0.8
-      let across = Math.sign(sn) * Math.abs(sn) ** square * s.a * wide
+      let across = Math.sign(sn) * Math.abs(sn) ** square * s.a * wide * (row === 1 || row === 2 ? heel : 1)
       let lift = Math.sign(c) * Math.abs(c) ** square * (c > 0 ? s.top : s.bottom)
       let push = 0
       if (row >= 5 && i !== 7 && i !== 15) {
@@ -306,7 +307,7 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
   toes.forEach((toe, t) => {
     const base = toe.rim.reduce<Vec3>((c, id) => add(c, scale(cage.vertices[id].p, 1 / toe.rim.length)), [0, 0, 0])
     const forward = normalize(f.dir(toe.splay, 0, 1))
-    const r = toe.r * k * Math.min(1.12, wide)
+    const r = 1.14 * toe.r * k * Math.min(1.12, wide)
     const stations: [number, number, number][] = t === 0 ? [[0.3, 1.0, 0.92], [0.6, 1.04, 0.9], [0.84, 0.98, 0.8], [0.98, 0.66, 0.55]] : [[0.3, 0.98, 0.95], [0.58, 1.05, 1.0], [0.82, 0.98, 0.9], [0.97, 0.66, 0.6]]
     const path = stations.map(([x, a, b]) => {
       const c = add(base, scale(forward, x * toe.length * k))
