@@ -6,6 +6,8 @@ import { BONES } from '../../src/body/skeleton.ts'
 import { add, cross, frame, mulM, sub, toQuat, transpose, type M3, type V3 } from './algebra.ts'
 import type { Baked } from './bake.ts'
 import { NOTCH } from './bake.ts'
+import { MARK } from '../../src/body/skin.ts'
+import { FORMS, type Form } from './forms.ts'
 import type { Mhr } from './mhr.ts'
 import { boneOf, HAND } from './rest.ts'
 
@@ -14,10 +16,10 @@ const base64 = (data: Float32Array) => Buffer.from(data.buffer, data.byteOffset,
 
 /** `columns` as the file gives them back, so people are solved on what is shipped. */
 export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Uint32Array) {
-  const C = columns.length, average = columns[0], count = average.length / 3, SIZE = C - baked.sizes.length
+  const C = columns.length, average = columns[0], count = average.length / 3, FORM = C - baked.forms.length, SIZE = FORM - baked.sizes.length
   const at = (name: string) => baked.joints[m.joints.indexOf(name)]
   const row = (v: number) => columns.flatMap((c) => [c[v * 3], c[v * 3 + 1], c[v * 3 + 2]])
-  const people = samples(C, SIZE)
+  const people = samples(C, SIZE, FORM)
   const place = (x: Float64Array, v: number, k: number) => columns.reduce((s, c, i) => s + x[i] * c[v * 3 + k], 0)
 
   // ---- bones: where each stands on the average body, then what each size adds
@@ -46,7 +48,7 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
       if (!bx && !by && !bz) continue
       for (let r = 0; r < C; r++) {
         const D = columns[r], x = (by * D[c + 2] - bz * D[c + 1]) / 6, y = (bz * D[c] - bx * D[c + 2]) / 6, z = (bx * D[c + 1] - by * D[c]) / 6
-        for (let p = 0, o = q * C + r; p < C; p++) T[p * C * C + o] += columns[p][a] * x + columns[p][a + 1] * y + columns[p][a + 2] * z
+        if (x || y || z) for (let p = 0, o = q * C + r; p < C; p++) T[p * C * C + o] += columns[p][a] * x + columns[p][a + 1] * y + columns[p][a + 2] * z
       }
     }
   }
@@ -94,8 +96,9 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
   const rings: Record<string, Float64Array[]> = {
     neck: ring([0], between(neck, head, 0.7), sub(head, neck)),
     chest: ring([0], trunk(0.74), up),
-    waist: ring([0, 3, 4], trunk(0.29), up),
-    seat: ring([0, 3, 4], trunk(-0.02), up),
+    flank: ring([0], trunk(0.39), up),
+    waist: ring([0, 3, 4], trunk(0.262), up),
+    seat: ring([0, 3, 4], trunk(-0.045), up),
     thigh: ring([3], between(hip, knee, 0.24), sub(knee, hip)),
     lowerThigh: ring([3], between(hip, knee, 0.88), sub(knee, hip)),
     calf: ring([3], between(knee, ankle, 0.3), sub(ankle, knee)),
@@ -120,14 +123,27 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
   const knuckles = hand.filter((v) => Math.abs(reach(v) / Math.hypot(...sub(middle, wrist)) - 0.88) < 0.12)
   const level = (s: number) => hip[1] + (shoulder[1] - hip[1]) * s
   // chest depth of a woman: the tip of the bust and the back at the same height
-  const womanly = (v: number, k: number) => average[v * 3 + k] + 1.4 * columns[2][v * 3 + k]
+  const womanly = (v: number, k: number) => average[v * 3 + k] + 1.4 * columns[2][v * 3 + k] + 0.03 * columns[FORM + FORMS.indexOf('bust')][v * 3 + k]
   const bust = best(all.filter((v) => womanly(v, 0) > 0.04 && womanly(v, 0) < 0.13 && womanly(v, 1) > level(0.62) && womanly(v, 1) < level(0.8)), (v) => womanly(v, 2))
   const back = best(all.filter((v) => womanly(v, 0) > 0 && womanly(v, 0) < 0.13 && Math.abs(womanly(v, 1) - womanly(bust, 1)) < 0.012), (v) => -womanly(v, 2))
+  // the front of the trunk on the midline, and the end of the shoulder outside its joint
+  const midline = (y: number) => best(all.filter((v) => limb[v] !== 1 && limb[v] !== 2 && p(v, 2) > 0.03 && p(v, 1) > 0.6), (v) => -Math.hypot(p(v, 0) * 3, p(v, 1) - hip[1] - y))
+  const outward = (v: number) => p(v, 0) + p(v, 1)
   const points: Record<string, number> = {
-    notch: NOTCH, bust, back,
+    notch: NOTCH, bust, back, chestFront: midline(0.36), ribsFront: midline(0.235), navelFront: midline(0.13), groinFront: midline(0.07),
+    innerThigh: best(all.filter((v) => limb[v] === 3 && Math.abs(p(v, 1) - hip[1] + 0.16) < 0.015), (v) => -p(v, 0)),
+    deltoid: best(all.filter((v) => limb[v] === 1 && Math.abs(p(v, 2) - shoulder[2]) < 0.02 && Math.abs(p(v, 0) - p(v, 1) - shoulder[0] + shoulder[1] - 0.12) < 0.03), outward),
     heel: best(foot, (v) => -p(v, 2)), toe: best(foot, (v) => p(v, 2)), footIn: best(foot, (v) => -p(v, 0)), footOut: best(foot, (v) => p(v, 0)), heelIn: best(heel, (v) => -p(v, 0)), heelOut: best(heel, (v) => p(v, 0)),
     handIn: best(knuckles, (v) => -across(v)), handOut: best(knuckles, across), fingertip: best(all.filter((v) => limb[v] === 1), reach),
   }
+
+  // the hem over the waist, its front and its back
+  const wears = (kind: number) => new Set([...indices].filter((_, i) => baked.mark[(i / 3) | 0] === kind))
+  const shorts = wears(MARK.shorts), hem = [...wears(MARK.shirt)].filter((v) => shorts.has(v)), half = (list: number[]) => list.map(row).reduce((sum, r) => sum.map((v, i) => v + r[i])).map((v) => v / list.length)
+  const belt = { hemFront: half(hem.filter((v) => p(v, 2) > 0.03)), hemBack: half(hem.filter((v) => p(v, 2) < -0.03)) }
+
+  // every place of one side that may be the furthest back
+  const seat = all.filter((v) => p(v, 0) > 0.02 && p(v, 0) < 0.13 && p(v, 1) - hip[1] > -0.1 && p(v, 1) - hip[1] < 0.07 && p(v, 2) < -0.06)
 
   // ---- how the bones lie at rest, for joints.ts
   const R = (name: string) => baked.rest.rotation[m.joints.indexOf(name)], pre = (name: string) => m.pre[m.joints.indexOf(name)], parent = (name: string) => m.joints[m.parents[m.joints.indexOf(name)]]
@@ -148,24 +164,24 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
   const flat = (rows: ArrayLike<number>[]) => base64(Float32Array.from(rows.flatMap((r) => Array.from(r))))
   return {
     data: {
-      columns: C, sizes: SIZE,
+      columns: C, sizes: SIZE, forms: Object.fromEntries(FORMS.map((name, i) => [name, FORM + i])) as Record<Form, number>,
       bones: base64(bones), volume: base64(Float32Array.from(volume)),
       rings: Object.fromEntries(Object.entries(rings).map(([name, r]) => [name, flat(r)])),
-      points: Object.fromEntries(Object.entries(points).map(([name, v]) => [name, flat([row(v)])])),
-      crown: extremes(1).map((v) => flat([row(v)])), sole: extremes(-1).map((v) => flat([row(v)])),
+      points: { ...Object.fromEntries(Object.entries(points).map(([name, v]) => [name, flat([row(v)])])), hemFront: flat([belt.hemFront]), hemBack: flat([belt.hemBack]) },
+      seat: seat.map((v) => flat([row(v)])), crown: extremes(1).map((v) => flat([row(v)])), sole: extremes(-1).map((v) => flat([row(v)])),
       neckAxis: round(column(R('c_neck'), 0)), limbs,
     },
-    report: { rings: Object.fromEntries(Object.entries(rings).map(([k, r]) => [k, r.length])), points },
+    report: { seat: seat.length, rings: Object.fromEntries(Object.entries(rings).map(([k, r]) => [k, r.length])), points },
   }
 }
 
 const column = (r: M3, k: number): V3 => [r[k], r[k + 3], r[k + 6]]
 
 /** People far wider than any the solver may give, always the same ones. */
-function samples(columns: number, sizes: number): Float64Array[] {
+function samples(columns: number, sizes: number, forms: number): Float64Array[] {
   let q = 11
   const next = () => (q = (Math.imul(q, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff
-  return Array.from({ length: 1500 }, () => Float64Array.from({ length: columns }, (_, c) => (c === 0 ? 1 : c === sizes - 1 ? next() : c < sizes ? (next() + next() + next() - 1.5) * 4 : c === columns - 1 ? next() * 0.4 - 0.1 : next() * 1.6 - 0.8)))
+  return Array.from({ length: 1500 }, () => Float64Array.from({ length: columns }, (_, c) => (c === 0 ? 1 : c === sizes - 1 ? next() : c < sizes ? (next() + next() + next() - 1.5) * 4 : c >= forms ? (next() - 0.5) * (FORMS[c - forms] === 'seat' || FORMS[c - forms] === 'waist' || FORMS[c - forms] === 'knee' ? 1 : 0.06) : c === forms - 1 ? next() * 0.4 - 0.1 : next() * 1.6 - 0.8)))
 }
 
 function outside(points: [number, number][]): number[] {

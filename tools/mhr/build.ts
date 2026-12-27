@@ -39,7 +39,7 @@ for (let v = 0; v < count; v++) {
 }
 const person = pack(MAKERS, {
   triangles, mark: baked.mark, skinIndex, skinWeight,
-  average: steps([baked.average], 16), shapes: steps(baked.shapes, 8), sizes: steps(baked.sizes, 16),
+  average: steps([baked.average], 16), shapes: steps(baked.shapes, 8), sizes: steps(baked.sizes, 16), forms: steps(baked.forms, 16),
 })
 
 // ---- folds
