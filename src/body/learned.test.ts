@@ -18,7 +18,8 @@ import type { Quat } from './quat.ts'
 import { relax, relaxed } from './relax.ts'
 import { restJoints } from './rig.ts'
 import { bone, BONES } from './skeleton.ts'
-import { bare, MARK, readSkin } from './skin.ts'
+import { bare, learnedSkin, MARK, readSkin } from './skin.ts'
+import { section } from './tape.ts'
 import { signedVolume } from './topology.ts'
 
 const d = Math.PI / 180, NOTCH = 1295
@@ -169,6 +170,25 @@ describe('the skin', () => {
     expect(moved.length).toBeGreaterThan(0)
     expect(Math.max(...moved.map(reach))).toBeLessThan(0.2)
   })
+
+  test('the waistband is level at its height, and the body under it is the same wherever it lies', () => {
+    const changes: number[] = []
+    let slope = 0
+    for (const p of drawn.slice(0, 24)) {
+      const body = solve(p, targets(p)), worn = learnedSkin(DATA, body).positions.subarray(0, DATA.count * 3), still = bare(DATA, body.numbers), low = still.reduce((a, v, i) => (i % 3 === 1 ? Math.min(a, v) : a), Infinity)
+      for (let i = 0; i < still.length; i++) still[i] = (still[i] - [0, low, body.ankle][i % 3]) * body.scale
+      slope = Math.max(slope, ...DATA.band.hem.map((v) => Math.abs(worn[v * 3 + 1] - body.waistband)))
+      for (let y = body.waistband - 0.08; y < body.waistband + 0.14; y += 0.01) {
+        const [a, b] = [still, worn].map((q) => section(q, DATA.indices, [0, y, 0.02], [0, 1, 0]))
+        changes.push(Math.abs(a.width - b.width) / 2, Math.abs(a.depth - b.depth) / 2)
+      }
+    }
+    changes.sort((a, b) => a - b)
+    expect(slope).toBeLessThan(0.001)
+    expect(changes[Math.floor(changes.length * 0.95)]).toBeLessThan(0.0005)
+    // a crease in the flank of a heavy person that lies between two rows
+    expect(changes.at(-1)).toBeLessThan(0.003)
+  }, 30_000)
 
   test('few edges fold over in the hard poses, worst of 40 drawn people', () => {
     const both = (part: NonNullable<Angles['l']>): Angles => ({ l: part, r: part })

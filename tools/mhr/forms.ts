@@ -4,7 +4,7 @@
  */
 import type { V3 } from './algebra.ts'
 
-export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh', 'hem', 'tilt'] as const
+export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh', 'hand', 'handTaper', 'handHeel', 'knuckles', 'flesh', 'relief', 'throat', 'muscle', 'chest', 'cut', 'hang', 'bow', 'calfUp', 'calfBack', 'thighFront'] as const
 export type Form = (typeof FORMS)[number]
 /** How much of each is already in the average body; its number says how much more or less a person has. */
 const TYPICAL: Partial<Record<Form, number>> = { seat: 0.82, waist: 1, knee: 1 }
@@ -102,7 +102,7 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
   return { average: typical, columns: FORMS.map((name) => made[name]) }
 }
 
-/** The people were scanned in underwear, whose band prints a crease under the belly. Rubs it out: forward and sideways only, so nothing moves up or down. */
+/** The people were scanned in underwear, whose band prints a crease under the belly. Rubs it out. */
 export function iron(rows: Float32Array[], average: Float32Array, hip: number, arm: Float32Array, triangles: ArrayLike<number>): Float32Array {
   const n = average.length / 3, near = Array.from({ length: n }, () => new Set<number>()), much = new Float32Array(n)
   for (let i = 0; i < triangles.length; i++) {
@@ -110,11 +110,11 @@ export function iron(rows: Float32Array[], average: Float32Array, hip: number, a
     near[a].add(b), near[b].add(a)
   }
   const height = line([-0.04, 0], [0.05, 1], [0.15, 1], [0.22, 0])
-  for (let v = 0; v < n; v++) much[v] = height(average[v * 3 + 1] - hip) * line([-0.05, 0], [0.03, 1])(average[v * 3 + 2]) * (1 - arm[v])
+  for (let v = 0; v < n; v++) much[v] = height(average[v * 3 + 1] - hip) * line([-0.09, 0], [-0.01, 1])(average[v * 3 + 2]) * (1 - arm[v])
   const band = Array.from(much.keys()).filter((v) => much[v] > 0)
-  for (const row of rows) for (let round = 0; round < 24; round++) for (const k of [0, 2]) {
-    if (k === 0 && row === rows[0]) continue // the average keeps its breadth
-    const hold = (v: number) => (k ? much[v] : much[v] * line([0.075, 0], [0.12, 1])(average[v * 3 + 1] - hip))
+  for (const row of rows) for (let round = 0; round < 24; round++) for (const k of [0, 1, 2]) {
+    if (k < 2 && row === rows[0]) continue // the average keeps its breadth, and its hems straight
+    const hold = (v: number) => (k ? much[v] : much[v] * line([0.03, 0], [0.075, 1])(average[v * 3 + 1] - hip))
     const next = band.map((v) => {
       let sum = 0
       for (const u of near[v]) sum += row[u * 3 + k]

@@ -19,11 +19,13 @@ The same input gives the same bytes.
 ## What is baked
 
 - **Rest pose.** MHR's arms, straight legs, feet ahead and flat, a relaxed hand. All angles at zero give exactly this pose, so a person at zero stands on a level foot.
-- **Columns.** The average body and 47 columns added to it: 20 body shapes, one from a woman's face to a man's, 9 bone lengths, one of ours that stretches the foot forward from the ankle, 14 forms of our own, and 2 that move the waistband.
+- **Columns.** The average body and 62 columns added to it: 20 body shapes, one from a woman's face to a man's, 9 bone lengths, one of ours that stretches the foot forward from the ankle, 2 for the length of the hand and of its fingers, and 29 forms.
 - **Forms of our own** (`tools/mhr/forms.ts`). Smooth fields of offsets, drawn on the average body after the seam and the shoes are cut, so counts, marks, hems, neck band, bones and weights stay as they were.
   They are the seat, the waist, the front of the ribs, the belly, the bust and its height, the upper arm, the shoulder, the flank, the hip, the back, the square corners of the waist, the knee and the inner thigh.
+  The build of the hand comes from the makers' own three numbers for it; `hand.ts` adds knuckles, soft flesh and nails, which are triangles marked `nail`.
+  `bones.ts` shows elbow, wrist, ankle and throat, `muscle.ts` the muscles, the plate of the chest and the furrows between them, `hang.ts` the flesh that hangs, `legs.ts` what makes one pair of legs differ from another.
   The part everybody shares is already in the average: the seat 6 cm lower, its two halves, a navel less deep, a kneecap and the hollow behind it.
-- **Hems.** The forms slide the skin down and the hems with it. `settle.ts` moves the vertices around them back up along the finished skin, without changing its shape. The numbers `hem` and `tilt` then bring the waistband level to 1.5 % of the stature under the person's own navel; that share is our choice.
+- **Hems.** The forms slide the skin down and the hems with it. `settle.ts` moves the vertices around them back up along the finished skin, without changing its shape. In the finished person `waistband.ts` slides the band level to 1.5 % of the stature under their own navel; that share is our choice.
 - **The crease of the underwear.** The makers scanned people in underwear, whose band prints a fold under the belly. `iron` rubs it out of the average and of the 20 shapes.
 - **Marks.** Every triangle is body, head, shirt, shorts, shoe, sole or palm, or hidden. Hems are cut into the net. The clothes are the skin itself, moved out and marked. The band of neck above the cut stays in the data, hidden.
 - **Folds.** MHR's net of pose correctives. It reads how each joint is turned and answers with an offset that is exactly zero at rest.
@@ -35,7 +37,8 @@ The same input gives the same bytes.
 2. `solve.ts` sets the bones in closed form, then takes a fixed count of Newton steps to the body nearest to the seed's own with those sizes. Volume and stature are closed last.
    The breadths of hips and waist are asked as well as the tapes: with the tapes alone the hips of women came out 42 mm too wide.
    The side view is asked too: the height of the seat, the depths of navel and seat, the line of the front from chest to groin, and the bust ahead of the belly.
-   Knee, inner thigh and height of the bust are set directly, the other forms are free numbers of the solver.
+   Knee, inner thigh and height of the bust are set directly, and so are bone, muscle, hanging flesh and legs; the other forms are free numbers of the solver.
+   Muscle is how far the person's fat-free mass index lies from the usual one of their sex, and fat hides half of it. A kilo of muscle in the place of a kilo of fat also adds to the tapes of chest, arm and calf.
 3. `learned.ts` answers with the same `Measures` the movement already reads, taken from the solved body.
 4. `skin.ts` adds the columns up, hides the feet and puts on the shoes of `shoe.ts`: rings of their own from sole to collar, sized by the foot, that bend at the ball only.
    Their vertices and triangles come after those of the data file, so the numbers of the skin never change; `worn` holds the whole net with its marks.
@@ -45,7 +48,7 @@ The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men an
 
 ## Limits
 
-The breadth of the hips is held at a price: seat and thigh leave their tapes by 3.5 and 2.3 cm rms, and one person in ten has a body number above 3, the worst of 200 at 4.3.
+The breadth of the hips is held at a price: seat and thigh leave their tapes by 3.4 and 1.7 cm rms, and one person in ten has a body number above 3, the worst of 200 at 4.3.
 Nobody is flatter or narrower at the navel than the leanest people of the survey were: 0.1455 and 0.103 of the stature for women, 0.1475 and 0.097 for men.
 Of 500 women this holds back 26, all under a body mass index of 21.4, and of 500 men 5, all under 20.7.
 In the very lean the shoulder joints also stand closer together, so flesh is left over the bone.
@@ -53,7 +56,8 @@ Where heavy thighs meet under the seat a small dark pit is left at the fork, see
 MHR has no toes, so everybody wears closed shoes.
 The clothes are paint on the skin: they have no thickness, no fold and no hem that stands off, and the armhole looks jagged from close by when the arm goes up.
 With both arms straight up a notch stays between shoulder and neck.
-In a crouch the worst of 40 people has 33 folded edges, most of them hidden in the crease of the armpit.
-Elbows, ankles and throat show little bone, and the hands have neither nails nor knuckles.
-The low back of a heavy person rounds too much in a crouch, a woman's chest hardly rises with the arms, and no muscle shows.
+In a crouch the worst of 40 people has 26 folded edges, most of them hidden in the crease of the armpit.
+The waistband moves the net a little, not the shape: 95 % of the breadths and depths around it change by less than 0.5 mm, the worst, at a crease in the flank of a heavy person, by 3 mm.
+The bow of a leg moves the skin of the knee and leaves its joint in place, 17 mm off at the most.
+The low back of a heavy person rounds too much in a crouch, a woman's chest hardly rises with the arms, and muscles keep their shape when a joint bends.
 The toe joint lies further ahead of the ankle than in the formula body, and the movement, tuned on that one, slides more on the way down a stair.
