@@ -1,7 +1,7 @@
 /** A T-shirt: the skin under it, let hang from what stands out. No simulation, once per person. */
 import { shirtFolds, type Folds } from './relief.ts'
 import type { Vec3 } from '../person/vec.ts'
-import { cut, largest, rings, whole, type Anchor, type Pattern } from './cut.ts'
+import { cut, largest, refine, rings, whole, type Anchor, type Pattern } from './cut.ts'
 import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
 
 export const CUTOFF = { sleeve: 0.52, hem: 0.03, collar: 0.02, proud: 0.003 }
@@ -35,6 +35,7 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
     const [x, y, z] = place(a), t = ((y - mid[0]) * ty + (z - mid[1]) * tz) / half, up = (z - mid[1]) * ty - (y - mid[0]) * tz
     return Math.min(Math.max((Math.hypot(x / 0.074, t) - 1) * 0.07, -up - 0.05), 0.03 + 0.03 * Math.max(0, t) + 0.45 * Math.abs(x) - up)
   }
+  m = refine(m, (a, b) => { const [u, v] = [place(a), place(b)]; return Math.min(Math.abs(collar(a)), Math.abs(collar(b))) < 0.03 && Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) > 0.011 })
   m = cut(m, collar)
   m = largest(cut(m, (a) => place(a)[1] - (hip - CUTOFF.hem)))
   // the band is as wide everywhere, measured from the neckline
@@ -98,7 +99,7 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Garment & { 
   for (let i = 0; i < n; i++) {
     const [x, y, z] = skin.subarray(i * 3, i * 3 + 3)
     for (let k = 0; k < 3; k++) (goal[i * 3 + k] = skin[i * 3 + k] + normal[i * 3 + k] * (shirt.seam[i] ? 0.0055 : isBand[i] ? 0.007 : 0.007))
-    if (isBand[i]) { hold[i] = onNeck.has(i) ? 0.02 : shirt.seam[i] ? 0.02 : 0.03; continue }
+    if (isBand[i]) { hold[i] = onNeck.has(i) || shirt.seam[i] ? 0.006 : 0.02; continue }
     const hang = (1 - smooth(pit - 0.07, pit + 0.08, y)) * (1 - smooth(0.02, 0.3, arm[i])), r = Math.hypot(x, z - zc), R = Math.max(r + GAP, read(trunk, Math.atan2(x, z - zc) / (2 * Math.PI), (y - y0) / dy))
     const q = inArm(x, y, z), sleeve = smooth(0.55, 0.95, arm[i]) * smooth(0.12, 0.3, q.t / long), ra = Math.hypot(q.a, q.b), Ra = Math.max(ra + GAP, read(tube, Math.atan2(q.a, q.b) / (2 * Math.PI), NY - 1 - (q.t - t0) / dt)), k = Ra / ra
     const out = [(Math.sign(x) || 1) * (S[0] + d[0] * q.t + g[0] * q.a * k + f[0] * q.b * k), S[1] + d[1] * q.t + g[1] * q.a * k + f[1] * q.b * k, S[2] + d[2] * q.t + g[2] * q.a * k + f[2] * q.b * k], away = [(x * R) / r, y, zc + ((z - zc) * R) / r]

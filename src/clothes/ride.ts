@@ -75,11 +75,12 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   place(restSkin, restNormals)
   const rest = Float32Array.from({ length: n }, (_, v) => off(g.positions, v * 3))
   // where the cloth spans a fold, the skin it was cut from may lie beside it
-  const least = Float32Array.from(keep, (k, v) => Math.min(k, rest[v])), most = Float32Array.from(keep, (k, v) => Math.max(k, rest[v]) + SLACK)
+  const close = Float32Array.from(keep, (k, v) => Math.min(k, rest[v])), least = close.slice(), most = Float32Array.from(keep, (k, v) => Math.max(k, rest[v]) + SLACK)
 
-  /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin. */
-  const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number) => {
+  /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin; `apart`, 0 to 1, how far thighs that touch at rest have parted and need cloth between them. */
+  const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number, apart = 0) => {
     place(skin, normals)
+    for (let v = 0; v < n; v++) least[v] = close[v] + apart * (keep[v] - close[v])
     if (settle) for (let v = 0; v < n; v++) {
       const share = settle(v), i = v * 3
       if (share) for (let k = i; k < i + 3; k++) posed[k] += share * (at[k] + out[k] * Math.min(loft, Math.max(keep[v], rest[v])) - posed[k])
