@@ -80,6 +80,6 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     spec,
     strands,
     parts,
-    colors: { head: spec.color, brows: darker(spec.color, 0.36), lashes: darker(spec.color, 0.25), beard: darker(spec.color, 1.1), white: spec.white },
+    colors: { head: spec.color, brows: darker(spec.color, 0.6), lashes: darker(spec.color, 0.25), beard: darker(spec.color, 1.1), white: spec.white },
   }
 }

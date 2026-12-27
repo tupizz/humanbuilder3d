@@ -119,18 +119,16 @@ function coils(random: Rng, count: number, spread: number): Hair[] {
   })
 }
 
-/** A curl: strands that wind together, each of a few hairs, so that every winding shows threads and gaps and not one flat band. Stands for 10 by 50 mm and repeats. */
+/** A curl: every hair winds on its own, most of them nearly in step, so that it shows threads and gaps and never a flat band. Stands for 10 by 50 mm and repeats. */
 function curl(random: Rng, count: number): Hair[] {
-  const threads = Array.from({ length: 9 }, () => ({ phase: random.normal() * 0.7, radius: 0.22 + 0.14 * random.next(), bob: random.range(0, 6.283), z: random.next(), shade: random.next() }))
-  return Array.from({ length: count }, (_, i) => {
-    const loose = i % 9 === 0, own = threads[i % threads.length]
-    const phase = loose ? random.normal() * 2 : own.phase + random.normal() * 0.16, radius = (loose ? 0.38 : own.radius) * (0.9 + 0.2 * random.next()), x0 = 0.5 + random.normal() * 0.035, bob = own.bob + random.normal() * 0.3
+  return Array.from({ length: count }, () => {
+    const phase = random.normal() * 1.15, radius = 0.17 + 0.2 * random.next(), x0 = 0.5 + random.normal() * 0.05, bob = random.range(0, 6.283), z = random.next()
     return {
-      whole: true, samples: 2200, half: 0.006, shade: 0.6 * own.shade + 0.4 * random.next(),
+      whole: true, samples: 2200, half: 0.0065, shade: random.next(),
       at(t, out) {
-        const a = t * 6.283 * 2 + phase + 0.55 * Math.sin(t * 6.283 + bob)
+        const a = t * 6.283 * 2 + phase + 0.7 * Math.sin(t * 6.283 + bob)
         out[0] = x0 + radius * Math.sin(a) + 0.05 * Math.sin(t * 6.283)
-        out[1] = 0.42 + 0.34 * Math.cos(a) + 0.22 * own.z
+        out[1] = 0.3 + 0.28 * Math.cos(a) + 0.4 * z
         out[2] = t * 0.9999
       },
     }
@@ -215,6 +213,6 @@ export function lockAtlas(): Mips {
   bake(data, Column.sparse, stubble(random, 24))
   bake(data, Column.braid, braid(random, 90))
   bake(data, Column.loc, loc(random, 110))
-  bake(data, Column.curl, curl(random, 72))
+  bake(data, Column.curl, curl(random, 40))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }
