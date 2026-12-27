@@ -2,7 +2,7 @@
 import { createRng } from '../person/rng.ts'
 import { measure } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
-import { clamp, lerp } from './math.ts'
+import { clamp, lerp, smoothstep } from './math.ts'
 import { tissue, type TissuePoint } from './form.ts'
 
 // [female mean, female sd, male mean, male sd, loadings on size, breadth, length, fat]
@@ -39,7 +39,7 @@ export const table = {
   // Forms that the sources above do not measure: means and spreads are our own, by sex.
   eyeHeight: [10.6, 1.1, 10.2, 1.1],
   canthalTilt: [5, 3, 3, 3],
-  creaseHeight: [4.8, 1.8, 3.8, 1.7],
+  creaseHeight: [5.8, 1.7, 4.8, 1.6],
   lidHood: [0.2, 0.8, 0.5, 0.9],
   innerFold: [-0.3, 0.7, -0.3, 0.7],
   eyeSet: [-0.3, 1.6, 0.2, 1.7],
@@ -83,6 +83,8 @@ export const table = {
 // Kinds of ear, drawn apart from the rest: how broad the top is, how far the rim rolls, how high the inner ridge stands.
 const earKinds = {
   earTop: [0, 1, 0, 1], helixRoll: [0, 1, 0, 1], antihelix: [0, 1, 0, 1], conchaDepth: [0, 1, 0, 1], tragus: [0, 1, 0, 1],
+  // how much the seam of the lips waves, and how low the upper lip hangs in the middle
+  seamWave: [0, 1, 0, 1], tubercle: [0, 1, 0, 1],
   // how strongly age shows under the eyes and on the throat
   bags: [0, 1, 0, 1], bands: [0, 1, 0, 1],
 } satisfies Record<string, Row>
@@ -177,8 +179,8 @@ export function shapeOf(person: Person): Shape {
   shape.noseWidth += 1.8 * old
   shape.mouthWidth += 1.8 * old
   shape.upperLip += 2.1 * old
-  shape.upperVermilion -= 2.8 * old
-  shape.lowerVermilion -= 3.6 * old
+  shape.upperVermilion -= 2.8 * old + 1.4 * smoothstep(55, 75, age)
+  shape.lowerVermilion -= 3.6 * old + 1 * smoothstep(55, 75, age)
   shape.maleness = male
   shape.ageing = clamp((age - 28) / 48, 0, 1.1)
   shape.nasolabial = Math.max(0.25, 0.5 + 3.6 * shape.ageing + 0.3 * fat + 0.3 * random.normal())

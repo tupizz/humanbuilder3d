@@ -1,5 +1,5 @@
 // Person record -> one closed head down to the neck ring, plus the fixed subdivision that smooths it.
-import { add, lerp, mix, scale, smoothstep, sub, type V3 } from './math.ts'
+import { add, clamp, lerp, mix, scale, smoothstep, sub, type V3 } from './math.ts'
 import { createWarp } from './rbf.ts'
 import { shapeOf, type Shape } from './shape.ts'
 import { createRng } from '../person/rng.ts'
@@ -8,7 +8,7 @@ import { neckRing, type NeckRing } from '../person/neck.ts'
 import type { Person } from '../person/person.ts'
 import { regionId, type SkinnedPart } from '../person/part.ts'
 import { bone } from '../body/skeleton.ts'
-import { foldsOf } from './folds.ts'
+import { across, foldsOf, type P2 } from './folds.ts'
 import { landmarks } from './landmarks.ts'
 import { Region, buildCage, insideEye, type Cage } from './cage.ts'
 import { applyRow, compile, subdivide, type Matrix, type Subdivision } from './subdivide.ts'
@@ -106,7 +106,10 @@ const local = ['en', 'ex', 'ch', 'sto', 'stoLow']
 function correct(cage: Cage, top: Topology, ring: V3[]) {
   // The neck already ends on the ring: what moves the face must not move it off again.
   const front = ring[0], back = ring[RING / 2]
-  const free = (p: V3) => smoothstep(4, 34, p[1] - lerp(back[1], front[1], (p[2] - back[2]) / (front[2] - back[2])))
+  const free = (p: V3) => {
+    const ahead = (p[2] - back[2]) / (front[2] - back[2])
+    return smoothstep(4, lerp(90, 36, clamp(ahead, 0, 1)), p[1] - lerp(back[1], front[1], ahead))
+  }
   for (let pass = 0; pass < 2; pass++) {
     const buffer = cageBuffer(cage, top)
     const from: V3[] = [], to: V3[] = []
@@ -148,6 +151,12 @@ function correct(cage: Cage, top: Topology, ring: V3[]) {
   }
 }
 
+/** Height over the plane the neck ring lies in, mm. */
+const overRing = (ring: V3[]) => {
+  const front = ring[0], back = ring[RING / 2]
+  return (p: V3) => p[1] - lerp(back[1], front[1], clamp((p[2] - back[2]) / (front[2] - back[2]), 0, 1))
+}
+
 export type Head = SkinnedPart & {
   seam: Uint32Array
   shape: Shape
@@ -177,7 +186,7 @@ function prepare(person: Person) {
   const cage = buildCage(shape, local, ups)
   topology ??= buildTopology(cage)
   correct(cage, topology, local)
-  return { shape, cage, neck, ring, origin, marks, top: topology }
+  return { shape, cage, neck, ring, local, origin, marks, top: topology }
 }
 
 // No face is a mirror image: small odd fields, the same for skin and eyeballs.
@@ -210,25 +219,29 @@ export function headLandmarks(person: Person): Record<string, V3> {
 }
 
 export function buildHead(person: Person): Head {
-  const { shape, cage, neck, ring, origin, marks, top } = prepare(person)
+  const { shape, cage, neck, ring, local, origin, marks, top } = prepare(person)
   const buffer = cageBuffer(cage, top)
-  const fold = foldsOf(shape, marks)
+  const fold = foldsOf(shape, marks), under = neckForms(shape, marks, local)
   const total = top.count + RING
   const positions = new Float32Array(total * 3)
-  const local: V3[] = []
   const field = asymmetryField(person.seed)
   const eyes = [cage.eye, { centre: [-cage.eye.centre[0], cage.eye.centre[1], cage.eye.centre[2]] as V3 }]
-  for (let i = 0; i < top.count; i++) {
-    let p = applyRow(top.matrix, i, buffer)
-    p = fold(neckMuscles(p, shape, person.sex))
-    for (const eye of eyes) p = insideEye(eye, p, 0.2)
-    local.push(p)
-    positions.set(add(origin, scale(field(p), 0.001)), i * 3)
-  }
+  for (let i = 0; i < top.count; i++) positions.set(add(origin, scale(applyRow(top.matrix, i, buffer), 0.001)), i * 3)
   ring.forEach((p, i) => positions.set(p, (top.count + i) * 3))
+  const above = overRing(local)
   const indices = stitch(positions, top, ring)
   settle(positions, neck, ring)
-  relax(positions, indices, top.count)
+  relax(positions, indices, top.count, [cage.named.angle, top.mirror[cage.named.angle]])
+  // Folds and muscles go on last, so that nothing evens them out again.
+  const bare = Array.from({ length: top.count }, (_, i): V3 => scale(sub([positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]], origin), 1000))
+  const push = even(bare.map((p) => fold(p) + under(p)), top.indices)
+  bare.forEach((p, i) => {
+    const out = Math.hypot(p[0], p[2] + 10) || 1
+    p = [p[0] + (p[0] / out) * push[i], p[1], p[2] + ((p[2] + 10) / out) * push[i]]
+    for (const eye of eyes) p = insideEye(eye, p, 0.2)
+    // The bottom edge already sits on the ring.
+    positions.set(add(origin, scale(mix(p, field(p), smoothstep(5, 30, above(p))), 0.001)), i * 3)
+  })
 
   const zone = new Uint8Array(total)
   zone.set(top.region)
@@ -275,23 +288,49 @@ export function buildHead(person: Person): Head {
   }
 }
 
-// Sternocleidomastoid from behind the ear to beside the notch of the chest, and the larynx.
-function neckMuscles(p: V3, shape: Shape, sex: number): V3 {
-  if (p[1] > -40) return p
-  const lean = 1 - smoothstep(380, 440, shape.neckGirth) * 0.6
-  const top: V3 = [50, -38, -24], bottom: V3 = [14, -175, 34]
-  const x = Math.abs(p[0])
-  const d = sub(bottom, top)
-  const t = Math.max(0, Math.min(1, ((x - top[0]) * d[0] + (p[1] - top[1]) * d[1] + (p[2] - top[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)))
-  // Distance measured across the neck surface, ignoring depth so the band follows the skin.
-  const near = Math.hypot(x - (top[0] + d[0] * t), (p[2] - (top[2] + d[2] * t)) * 0.55)
-  const under = smoothstep(-55, -100, p[1])
-  const band = Math.exp(-((near / 10) ** 2)) * 3.2 * lean * under
-  const hollow = Math.exp(-(((near - 19) / 9) ** 2)) * 1.2 * lean * under
-  const radial = Math.hypot(p[0], p[2] + 14) || 1
-  const push = band - hollow
-  const larynx = Math.exp(-((p[0] / 9) ** 2) - (((p[1] + 122) / 10) ** 2)) * (p[2] > 0 ? 1 : 0) * sex * 3.5 * lean
-  return [p[0] + (p[0] / radial) * push, p[1], p[2] + ((p[2] + 14) / radial) * push + larynx]
+/** Values on the vertices, evened out with their neighbours: a line that crosses the mesh aslant leaves no teeth. */
+function even(values: number[], indices: Uint32Array): number[] {
+  for (let pass = 0; pass < 2; pass++) {
+    const sum = values.slice(), count = new Uint8Array(values.length).fill(1)
+    for (let t = 0; t < indices.length; t += 3) for (let e = 0; e < 3; e++) {
+      const a = indices[t + e], b = indices[t + ((e + 1) % 3)]
+      sum[a] += values[b]
+      count[a]++
+    }
+    values = sum.map((v, i) => v / count[i])
+  }
+  return values
+}
+
+// What moves under the skin of jaw and neck: the corner of the jaw with the hollow behind it, the long muscle from
+// behind the ear to the notch of the chest, the larynx, and the two columns of the nape with a furrow between them.
+function neckForms(s: Shape, { go, gn }: ReturnType<typeof landmarks>, ring: V3[]): (p: V3) => number {
+  const front = ring[0], back = ring[RING / 2], base: V3 = [0, -58, -20]
+  const foot = scale(add(front, back), 0.5), above = overRing(ring)
+  const slim = 1 - smoothstep(0.24, 0.36, s.neckGirth / 1200) * 0.5
+  const jaw: P2[] = [[-5, -30], [0, -44], [go[2] - 9, go[1] + 9], [go[2] - 3, go[1] - 1], [go[2] + 11, go[1] - 8], [go[2] + 34, lerp(go[1], gn[1], 0.55)]]
+  const crisp = clamp(1 + 0.3 * s.jawCrisp, 0.35, 1.5) * lerp(0.8, 1.15, s.maleness)
+  const hill = (d: number, width: number) => Math.exp(-((d / width) ** 2))
+  return (p) => {
+    if (p[1] > -26) return 0
+    const x = Math.abs(p[0])
+    const free = smoothstep(3, 24, above(p))
+    // Round the axis of the neck: 0 in front, half a turn at the nape.
+    const down = clamp((base[1] - p[1]) / (base[1] - foot[1]), -0.4, 1), axis = lerp(base[2], foot[2], down)
+    const turn = Math.atan2(x, p[2] - axis), radius = Math.hypot(x, p[2] - axis) || 1
+    const low = clamp((-32 - p[1]) / 128, 0, 1), under = smoothstep(-34, -62, p[1])
+    const beside = (turn - lerp(2.05, 0.3, low)) * radius
+    let push = under * slim * (3.6 * hill(beside, 8) - 2.2 * hill(beside + 17, 8) - 0.8 * hill(beside - 18, 9))
+    const nape = smoothstep(-30, -60, p[1]) * smoothstep(-20, -45, p[2])
+    push += nape * (2.2 * hill(x - 17, 9) - 1.6 * hill(x, 6))
+    const throat = lerp(gn[1] - 10, front[1], 0.42)
+    push += lerp(1, 7, s.maleness) * (0.4 + 0.6 * slim) * hill(x, 9) * hill(p[1] - throat, 11) * smoothstep(axis, axis + 20, p[2])
+    // Under the ear and along the jaw, seen from the side.
+    const [d, along] = across(jaw, p[2], p[1])
+    const side = smoothstep(26, 42, x) * smoothstep(0, 0.12, along) * smoothstep(1, 0.6, along)
+    push += crisp * side * (1.3 * hill(d - 6, 6) - 3 * hill(d + 6, 6))
+    return push * free
+  }
 }
 
 // The open edge at the bottom of the subdivided head, in order round the neck from the front.
@@ -350,7 +389,7 @@ function settle(positions: Float32Array, neck: NeckRing, ring: V3[]) {
 
 // The rows above the edge relax between it and the neck, more the nearer they are, so no fold runs along the seam.
 let band: { v: number; around: number[]; share: number }[] | undefined
-function relax(positions: Float32Array, indices: Uint32Array, count: number) {
+function relax(positions: Float32Array, indices: Uint32Array, count: number, angles: number[]) {
   if (!band) {
     const neighbours = Array.from({ length: count + RING }, () => new Set<number>())
     for (let t = 0; t < indices.length; t += 3) for (let e = 0; e < 3; e++) {
@@ -360,12 +399,14 @@ function relax(positions: Float32Array, indices: Uint32Array, count: number) {
     }
     band = []
     const seen = new Set(edge)
-    let front = edge
-    const DEEP = 14
-    for (let depth = 1; depth < DEEP; depth++) {
-      const next = [...new Set(front.flatMap((v) => [...neighbours[v]]))].filter((v) => v < count && !seen.has(v))
-      for (const v of next) seen.add(v), band.push({ v, around: [...neighbours[v]], share: 0.6 * (1 - depth / DEEP) })
-      front = next
+    // The same where the border of the jaw runs out into the neck.
+    for (const [from, deep] of [[edge, 14], [angles, 9]] as const) {
+      let front: readonly number[] = from
+      for (let depth = 1; depth < deep; depth++) {
+        const next = [...new Set(front.flatMap((v) => [...neighbours[v]]))].filter((v) => v < count && !seen.has(v))
+        for (const v of next) seen.add(v), band.push({ v, around: [...neighbours[v]], share: 0.6 * (1 - depth / deep) })
+        front = next
+      }
     }
   }
   for (let pass = 0; pass < 10; pass++) {
