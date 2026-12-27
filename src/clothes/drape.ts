@@ -134,9 +134,11 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
   const facing = vertexNormals(q, Uint32Array.from(corners)), tris = corners.length / 3
   // the triangles at a ring, and those a hem turned in from it may lie on
   const nearby = (ring: number[]) => {
-    const on = new Set(ring), touching: number[] = [], close: number[] = []
+    const along = ring.reduce((s, v) => s + q[v * 3], 0) / ring.length, middle = Math.abs(along) > 0.03 ? along : 0, on = new Set(ring), touching: number[] = [], close: number[] = []
     for (let t = 0; t < tris; t++) {
       const i = corners[t * 3] * 3
+      // never the other leg, which may touch
+      if ([0, 1, 2].some((k) => q[corners[t * 3 + k] * 3] * middle < 0)) continue
       if (ring.some((v) => Math.abs(q[i] - q[v * 3]) + Math.abs(q[i + 1] - q[v * 3 + 1]) + Math.abs(q[i + 2] - q[v * 3 + 2]) < 0.14)) close.push(t)
       if (on.has(corners[t * 3]) || on.has(corners[t * 3 + 1]) || on.has(corners[t * 3 + 2])) touching.push(t)
     }

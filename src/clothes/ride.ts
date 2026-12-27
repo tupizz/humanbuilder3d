@@ -75,7 +75,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   place(restSkin, restNormals)
   const rest = Float32Array.from({ length: n }, (_, v) => off(g.positions, v * 3))
   // where the cloth spans a fold, the skin it was cut from may lie beside it
-  const least = Float32Array.from(keep, (k, v) => Math.min(k, rest[v]))
+  const least = Float32Array.from(keep, (k, v) => Math.min(k, rest[v])), most = Float32Array.from(keep, (k, v) => Math.max(k, rest[v]) + SLACK)
 
   /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin. */
   const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number) => {
@@ -93,7 +93,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
         let x = 0, y = 0, z = 0
         for (let j = from; j < to; j++) { const o = list[j]; x += push[o]; y += push[o + 1]; z += push[o + 2] }
         x /= to - from; y /= to - from; z /= to - from
-        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(least[v] - gap, Math.min(0, rest[v] + SLACK - gap))
+        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(least[v] - gap, Math.min(0, most[v] - gap))
         next[i] = x + short * out[i]; next[i + 1] = y + short * out[i + 1]; next[i + 2] = z + short * out[i + 2]
       }
       ;[push, next] = [next, push]
@@ -168,6 +168,29 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
   }
 }
 
+/** Draws cloth up along itself by `by` metres at each vertex, as a hem that gives way to the lap. */
+export function gathered(g: Garment, by: Float32Array): (posed: Float32Array, share: (v: number) => number) => void {
+  const P = g.positions, moved = [...by.keys()].filter((v) => by[v] > 0.001), tris = g.indices.subarray(0, g.outerIndices)
+  const onto = moved.map((v) => {
+    const at = [P[v * 3], P[v * 3 + 1] + by[v], P[v * 3 + 2]]
+    let best = Infinity, found: Anchor = []
+    for (let t = 0; t < tris.length; t += 3) {
+      const [a, b, c] = [tris[t] * 3, tris[t + 1] * 3, tris[t + 2] * 3]
+      if (Math.abs(P[a] - at[0]) + Math.abs(P[a + 1] - at[1]) + Math.abs(P[a + 2] - at[2]) > 0.09) continue
+      const u = [0, 1, 2].map((k) => P[b + k] - P[a + k]), w = [0, 1, 2].map((k) => P[c + k] - P[a + k]), e = [0, 1, 2].map((k) => at[k] - P[a + k]), dot = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+      const uu = dot(u, u), ww = dot(w, w), uw = dot(u, w), D = uu * ww - uw * uw || 1e-14, s = (ww * dot(e, u) - uw * dot(e, w)) / D, r = (uu * dot(e, w) - uw * dot(e, u)) / D
+      const cost = Math.hypot(...e.map((c, k) => c - s * u[k] - r * w[k])) + Math.max(0, -s, -r, s + r - 1)
+      if (cost < best) (best = cost), (found = [[a / 3, 1 - s - r], [b / 3, s], [c / 3, r]])
+    }
+    return found
+  })
+  const from = flat(onto), to = new Float32Array(moved.length * 3)
+  return (posed, share) => {
+    gather(from, posed, to)
+    moved.forEach((v, i) => { const s = share(v); if (s) for (let k = 0; k < 3; k++) posed[v * 3 + k] += s * (to[i * 3 + k] - posed[v * 3 + k]) })
+  }
+}
+
 function angle(from: Vec3, to: Vec3, down: Vec3): number {
   const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(...d) * Math.hypot(...down)
   return Math.acos(Math.max(-1, Math.min(1, (d[0] * down[0] + d[1] * down[1] + d[2] * down[2]) / l)))
@@ -183,7 +206,8 @@ export function lifted(shoulder: Vec3, elbow: Vec3, down: Vec3): number {
   return smooth(1.4, 2.88, angle(shoulder, elbow, down))
 }
 
-/** Triangles of the garment beneath that lie more than 90 mm inside the hem of the one above, which rises with the arms. */
+/** Triangles of the garment beneath that lie well inside the hem of the one above, which rises with the arms and, in front, on the lap. */
 export function tucked(below: Garment, hem: number): Uint8Array {
-  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => below.positions[below.indices[t * 3 + k] * 3 + 1] > hem + 0.09))
+  const P = below.positions
+  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.09 + 0.11 * smooth(-0.09, 0.03, P[v + 2]) }))
 }

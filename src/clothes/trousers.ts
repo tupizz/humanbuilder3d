@@ -1,6 +1,7 @@
 /** Trousers, or shorts when they end above the knee: a curtain round the hips, and one round each leg. */
+import { BONES } from '../body/skeleton.ts'
 import { cut, largest, rings, whole, type Anchor, type Pattern } from './cut.ts'
-import { ARM, at, curtain, dots, HEM, LEG, NY, read, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
+import { ARM, at, curtain, dots, HEM, LEG, mean, NY, read, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
 
 export interface Trousers { pattern: Pattern; waist: number[]; legs: number[][] }
 
@@ -63,12 +64,14 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Garment
     const fallen = -union(-(Math.hypot(a, z) - calm(turnOf(a, z), (y - t0) / dt) + Math.max(0, y - fork) * 0.3 * smooth(0.02, axis, Math.abs(x))), s * x - 0.0015, 0.04)
     return union(hung, fallen, 0.08)
   }
+  // thighs that press on each other cross the middle, so the bones tell left from right
+  const [ofLeft, ofRight] = ['l', 'r'].map((s) => mean(plan.pattern, shareOf(joined, new Set([...LEG].filter((b) => BONES[b].endsWith(`_${s}`))))))
   const near: Set<number>[] = Array.from({ length: n }, () => new Set()), corners = plan.pattern.corners, rim = new Set([plan.waist, ...plan.legs].flat())
   corners.forEach((a, i) => { const b = corners[i % 3 === 2 ? i - 2 : i + 1]; near[a].add(b); near[b].add(a) })
   for (let i = 0; i < n; i++) {
     const [x, y, z] = skin.subarray(i * 3, i * 3 + 3), own = 0.02 + 0.1 * smooth(middle - 0.03, middle + 0.03, z), apart = Math.max(smooth(0.06, 0.12, Math.abs(x)), smooth(0.14, 0.22, Math.abs(y - low)))
     for (let k = 0; k < 3; k++) goal[i * 3 + k] = skin[i * 3 + k] + normal[i * 3 + k] * 0.007
-    side[i] = Math.abs(x) < 1e-3 ? 0 : Math.sign(x)
+    side[i] = Math.abs(ofLeft[i] - ofRight[i]) > 0.1 ? Math.sign(ofLeft[i] - ofRight[i]) : Math.abs(x) < 1e-3 ? 0 : Math.sign(x)
     hold[i] = own + (0.3 - own) * apart; keep[i] = own * (1 - apart)
   }
   const first = goal.slice(), e = 0.002, FREE = 30
