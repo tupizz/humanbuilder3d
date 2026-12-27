@@ -4,6 +4,7 @@ import { cast, crowd, type Member } from '../../life/cast.ts'
 import { TICK, Waiting } from '../../life/waiting.ts'
 import { people as workshop } from '../body/builder.ts'
 import { choices } from '../shell/controls.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
@@ -46,7 +47,7 @@ export const view: View = {
         built = (await Promise.all(people.map((m) => factory.build(m.person)))).map(figure)
       } catch (error) {
         console.error(error)
-        if (!gone) panel.replaceChildren('Os corpos não carregaram.')
+        if (!gone) panel.replaceChildren(`${say('Os corpos não carregaram')}.`)
         return
       }
       if (gone || mine !== asked) return built.forEach((f) => f.dispose())
@@ -81,7 +82,7 @@ export const view: View = {
       choices(panel, [{ id: 'antes', label: 'Antes' }, { id: 'depois', label: 'Depois' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
       const other = document.createElement('button')
       other.type = 'button'
-      other.textContent = 'Outras três'
+      other.textContent = say('Outras três')
       other.addEventListener('click', () => void gather(cast(++number)))
       panel.querySelector('.choices')!.append(other)
     }

@@ -1,9 +1,21 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
-    <title>Gente 3D</title>
+    <title>Gente 3D: 3D people for three.js</title>
+    <meta name="description" content="Code-made 3D people whose height, weight, age, face and hair you can change. They run in the browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Gente 3D: 3D people for three.js" />
+    <meta property="og:description" content="Code-made 3D people whose height, weight, age, face and hair you can change. They run in the browser." />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="pt_BR" />
+    <!-- sites that show a link want this address whole: put the domain in front once there is one -->
+    <meta property="og:image" content="/src/viewer/shell/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Three people made by Gente 3D, seen close up" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:," />
     <link rel="license" href="/docs/licences/mhr.txt" />
   </head>
@@ -13,9 +25,10 @@
       <img id="poster" src="/src/viewer/shell/first.webp" alt="" fetchpriority="high" />
       <script>
         // another person, another tab or a still moment has no picture
-        if (location.search.replace(/^\?(gl=1)?$/, '')) document.querySelector('#poster').remove()
+        if (location.search.replace(/^\?(gl=1|lang=\w+)?$/, '')) document.querySelector('#poster').remove()
       </script>
       <div id="tabs"></div>
+      <button id="language" type="button"></button>
     </div>
     <div id="sheet"><div id="panel"></div></div>
     <script type="module" src="/src/viewer/shell/main.ts"></script>

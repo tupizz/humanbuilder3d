@@ -1,9 +1,11 @@
-/** The few controls every view uses. */
+/** The few controls every view uses. They put the labels in the language of the page. */
+import { say } from './language.ts'
+
 export function slider(panel: HTMLElement, options: { label: string; min: number; max: number; step: number; value: number; show?: (v: number) => string; input: (v: number) => void }) {
   const row = document.createElement('label')
   row.className = 'row'
   const name = document.createElement('span')
-  name.textContent = options.label
+  name.textContent = say(options.label)
   const range = document.createElement('input')
   range.type = 'range'
   range.min = String(options.min)
@@ -36,7 +38,7 @@ export function choices(panel: HTMLElement, options: { id: string; label: string
   const buttons = options.map((o) => {
     const button = document.createElement('button')
     button.type = 'button'
-    button.textContent = o.label
+    button.textContent = say(o.label)
     button.setAttribute('aria-pressed', String(o.id === value))
     button.addEventListener('click', () => {
       for (const b of buttons) b.setAttribute('aria-pressed', String(b === button))

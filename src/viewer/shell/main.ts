@@ -1,5 +1,6 @@
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { choices } from './controls.ts'
+import { languageButton } from './language.ts'
 import './style.css'
 import { createStore } from './store.ts'
 import type { View } from './view.ts'
@@ -26,8 +27,9 @@ store.subscribe((person) => {
 const cover = () => stage.cover(sheet.hidden ? 0 : parseFloat(getComputedStyle(sheet).maxHeight))
 addEventListener('resize', cover)
 
-let unmount: (() => void) | undefined
+let unmount: (() => void) | undefined, current = ''
 const show = (id: string) => {
+  current = id
   unmount?.()
   panel.replaceChildren()
   stage.reframe()
@@ -35,5 +37,10 @@ const show = (id: string) => {
   cover()
 }
 const first = views.find((v) => v.id === wanted) ?? views[0]
-if (views.length > 1) choices(tabs, views, first.id, show)
-if (first) show(first.id)
+const draw = (id: string) => {
+  tabs.replaceChildren()
+  if (views.length > 1) choices(tabs, views, id, show)
+  show(id)
+}
+languageButton(document.querySelector<HTMLElement>('#language')!, () => draw(current))
+if (first) draw(first.id)

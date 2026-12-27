@@ -1,4 +1,6 @@
 /** &prova=1: eight pairs of the same scene, before and after in an order nobody is told. The answers stay on this page. */
+import { say } from '../shell/language.ts'
+
 interface Scene {
   /** the same people from the start, in one of many stories */
   side(alive: boolean, story: number): void
@@ -51,27 +53,27 @@ export function proof(panel: HTMLElement, scene: Scene) {
   }
   const draw = () => {
     const both = seen[0] && seen[1] && !playing
-    heading.textContent = both ? `${pair + 1} de ${PAIRS} - Qual parece gente de verdade?` : `${pair + 1} de ${PAIRS}`
+    heading.textContent = both ? `${pair + 1} ${say('de')} ${PAIRS} - ${say('Qual parece gente de verdade?')}` : `${pair + 1} ${say('de')} ${PAIRS}`
     row.replaceChildren(...[0, 1].map((which) => {
-      const b = button(`Ver ${which + 1}`, () => play(which))
+      const b = button(`${say('Ver')} ${which + 1}`, () => play(which))
       b.setAttribute('aria-pressed', String(playing && clip === which))
       return b
     }))
-    if (both) row.append(button('É a 1', () => answer(0)), button('É a 2', () => answer(1)))
+    if (both) row.append(button(`${say('É a')} 1`, () => answer(0)), button(`${say('É a')} 2`, () => answer(1)))
   }
   const finish = () => {
     scene.run(false)
     const right = answers.filter(Boolean).length
-    const text = `Depois: ${right} de ${PAIRS}${marks.length ? ` | incomodou: ${marks.join(', ')}` : ''}`
+    const text = `${say('Depois')}: ${right} ${say('de')} ${PAIRS}${marks.length ? ` | ${say('incomodou')}: ${marks.join(', ')}` : ''}`
     heading.textContent = text
-    row.replaceChildren(button('Copiar', () => void navigator.clipboard.writeText(text)))
+    row.replaceChildren(button(say('Copiar'), () => void navigator.clipboard.writeText(text)))
   }
 
   return {
     /** the people are there */
     begin: () => play(0),
     mark() {
-      if (pair < PAIRS && playing) marks.push(`par ${pair + 1} ${isAfter(clip) ? 'depois' : 'antes'} ${scene.marked().toFixed(1)} s`)
+      if (pair < PAIRS && playing) marks.push(`${say('par')} ${pair + 1} ${say(isAfter(clip) ? 'depois' : 'antes')} ${scene.marked().toFixed(1)} s`)
     },
     tick(seconds: number) {
       if (pair >= PAIRS || !playing) return
