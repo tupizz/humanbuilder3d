@@ -39,7 +39,7 @@ const UNFOLD = 25
 /** the arm and the ribs keep this far apart, and only look for each other this near */
 const GAP = 0.002, REACH = 0.045
 /** cosine between neighbouring triangles under which the skin counts as folded */
-const FOLDED = -0.3
+const FOLDED = -0.1
 
 export function sheet(count: number, at: (v: number) => Vec3, faces: number[][], firm: (v: number) => number): Sheet {
   const index = new Map<number, number>(), free: number[] = []

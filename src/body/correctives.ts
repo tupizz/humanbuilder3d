@@ -5,6 +5,7 @@
  */
 import type { Measures } from '../person/measure.ts'
 import { cross, dot, length, normalize, scale, sub, type Vec3 } from '../person/vec.ts'
+import { vertexNormals } from '../person/part.ts'
 import type { Body } from './build.ts'
 import { SIDES } from './cage.ts'
 import { localRotations, type Angles } from './joints.ts'
@@ -89,6 +90,8 @@ function list(): Corrective[] {
   return out
 }
 
+/** how far the deltoid swells, in metres, on an average arm */
+const CAP = 0.007
 /** Heights of the arm, in degrees, at which the shoulder is solved. */
 const HEIGHTS = [60, 90, 120, 150, 178]
 /** Raised in front, at the side, and at the side with the arm turned outwards, as when a hand goes behind the head. */
@@ -288,8 +291,21 @@ function raisedShoulders(body: Body, m: Measures, near: Uint32Array[], way: Way,
     return { arm: under.filter((v) => share(v, pick) > 0.5), ribs: under.filter((v) => share(v, pick) <= 0.5) }
   }
   const meet = { l: walls('l'), r: walls('r') }
+  // the deltoid bunches into a thick cap as it shortens
+  const cap = (which: 'l' | 'r') => {
+    const joint = rest[bone(`upperarm_${which}`)], axis = sub(rest[bone(`lowerarm_${which}`)], joint), reach = dot(axis, axis)
+    const out = normalize([Math.sign(joint[0]) * -axis[1], Math.abs(axis[0]), 0])
+    return [...new Set(patch[which].triangles)].flatMap((v) => {
+      const p = sub(at(v), joint), along = dot(p, axis) / reach, round = sub(p, scale(axis, along)), side = dot(round, out) / (length(round) || 1)
+      const much = ease(-0.25, 0.05, along) * (1 - ease(0.15, 0.55, along)) * ease(-0.3, 0.6, side)
+      return much > 0.01 ? [{ v, much }] : []
+    })
+  }
+  const caps = { l: cap('l'), r: cap('r') }
   const settle = (moved: Float32Array, linear: Float32Array, matrices: Float64Array, which: 'l' | 'r', height: number) => {
     const skinned = refine(moved, 3).map((d, i) => d + linear[i])
+    const normals = vertexNormals(skinned, body.indices), swell = CAP * (m.girth.biceps / 0.32) * ease(50, 150, height)
+    for (const { v, much } of caps[which]) for (let c = 0; c < 3; c++) skinned[v * 3 + c] += swell * much * normals[v * 3 + c]
     relieve(skinned, body.positions, patch[which].triangles)
     unfold(skinned, patch[which].triangles, patch[which].edges, near)
     if (height <= 90) press(skinned, meet[which].arm, meet[which].ribs, body.indices, near)
