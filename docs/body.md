@@ -27,3 +27,7 @@ So the pose correctives are not refits: each is computed from the skinned surfac
 
 Muscles change the shape at rest but slide under the skin only as far as the bones carry them.
 Skin does not crease, fat does not jiggle, and self contact is handled only at elbow, knee and hip folds.
+
+The correctives wait for a deep bend (knee past 70 degrees, hip past 45, elbow past 60): a correction computed for a closed joint dented the skin when a part of it was applied half way. Walking stays below that, so the page computes none.
+
+The trunk is still too wide and deep where the arms join it (average man: chest breadth 35.8 cm against a surveyed 28.9 ± 1.8). The tests carry this as an expected failure.

@@ -12,6 +12,11 @@
 - Pelvis height is solved so the stance knee bends as measured knees do; the swing leg follows the measured hip, knee and ankle curves, bent to leave and land on the planned steps.
 - Pelvis turn, drop and sway, the rib cage turning against the pelvis, arm swing opposite to the leg and a gaze held ahead complete it.
 
+The shape constants of the walk are fitted by `node tools/gait-tune.ts`, which writes them back into `walk.ts`.
+After solving, a sole that would sink is raised and a leg that cannot reach its foot lowers the pelvis.
+
+Where it stands against the 42 adults of the data: the hip stays within two standard deviations; knee and ankle are on average within about one, but leave the band around toe-off in most cases.
+
 ## How the next actions will use the same solver
 
 | Action | Goals it writes |
