@@ -15,6 +15,7 @@ export const POSES: Record<string, Angles> = {
   rest: both({ arm: { abd: d(45), elbow: d(11) } }),
   stand: both({ arm: { abd: d(7), elbow: d(14) } }),
   armsUp: both({ arm: { flex: d(172), rot: d(60), elbow: d(6) } }),
+  armsHigh: both({ arm: { abd: d(165), rot: d(-45), elbow: d(10) } }),
   armsSide: both({ arm: { abd: d(150), rot: d(-45), elbow: d(6) } }),
   handsBehindHead: both({ arm: { flex: d(30), abd: d(140), rot: d(-90), elbow: d(140) } }),
   armsForward: both({ arm: { flex: d(90), elbow: d(6) } }),
