@@ -7,6 +7,7 @@ import { wearing, type Outfit } from '../clothes/outfit.ts'
 import { BREAK, HIGH, SEAM, STILL, WIDE, type Live, type Relief } from '../clothes/relief.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
+import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { SkinMesh } from './bodyMesh.ts'
@@ -14,7 +15,12 @@ import type { SkinMesh } from './bodyMesh.ts'
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
 
-export const SHIRT = 0xb9bfc2, TROUSERS = 0x38445a
+const SHIRTS = [0xb9bfc2, 0x66756b, 0x8a5b50, 0x54677f, 0xc4b69e, 0x74616e], TROUSERS = [0x38445a, 0x45464a, 0x6e6252]
+/** What this person took from the wardrobe. */
+export function coloursOf(seed: number): { shirt: number; trousers: number } {
+  const rng = createRng(seed, 'wardrobe'), one = (from: number[]) => from[Math.floor(rng.next() * from.length)]
+  return { shirt: one(SHIRTS), trousers: one(TROUSERS) }
+}
 const TURN = 2 * Math.PI
 
 /** The shaded normal for a surface raised by a height whose change across the screen is known (Mikkelsen 2010). */
@@ -94,7 +100,7 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material) {
 }
 
 /** The body with its clothes on, the skin beneath them left out; it is used and disposed like the bare one. */
-export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRT, trousers: TROUSERS }): SkinMesh {
+export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }): SkinMesh {
   const live = living(), folds = folded(worn.relief, live), materials = [woven(colors.shirt, folds.height), woven(colors.trousers, broken(worn.ankle, live))]
   const shirt = sheet(worn.shirt, worn.shirt.indices, materials[0]), trousers = sheet(worn.trousers, worn.worn, materials[1])
   const object = new THREE.Group(), fit = wearing(worn, joined), rest = measures.rest as Vec3[], count = joined.positions.length
@@ -105,10 +111,11 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   let shown = ''
   return {
     ...body,
-    pose(pose, travelled) {
-      body.pose(pose, travelled)
+    pose(...asked) {
+      const [pose, travelled, ...shapes] = asked
+      body.pose(...asked)
       object.position.z = -travelled
-      const key = `${pose.translation}|${pose.rotations}`
+      const key = `${pose.translation}|${pose.rotations}|${JSON.stringify(shapes)}`
       if (key === shown) return
       shown = key
       const offsets = body.live.array, world = forward(rest, pose), matrices = skinMatrices(rest, world)
