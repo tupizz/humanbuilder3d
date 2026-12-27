@@ -4,10 +4,10 @@
  */
 import type { V3 } from './algebra.ts'
 
-export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop'] as const
+export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh'] as const
 export type Form = (typeof FORMS)[number]
 /** How much of each is already in the average body; its number says how much more or less a person has. */
-const TYPICAL: Partial<Record<Form, number>> = { seat: 0.82, waist: 1 }
+const TYPICAL: Partial<Record<Form, number>> = { seat: 0.82, waist: 1, knee: 1 }
 
 /** a smooth line through given places, level at both ends and flat beyond them */
 const line = (...knots: [at: number, value: number][]) => (v: number) => {
@@ -33,7 +33,7 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
   /** 1 on the back, 0 on the front, by the way round the trunk */
   const behind = (x: number, z: number) => line([-0.25, 0], [0.55, 1])(-(z - 0.012) / Math.hypot(x * 0.8, z - 0.012, 0.02))
   /** how far down the skin slides: the fullest point of the seat to where people have it, with a tight turn under it */
-  const seat = line([-0.27, 0], [-0.15, 0.016], [-0.08, 0.038], [-0.02, 0.06], [0.04, 0.07], [0.075, 0.049], [0.103, 0.026], [0.16, 0.014], [0.3, 0])
+  const seat = line([-0.3, 0], [-0.17, 0.018], [-0.09, 0.041], [-0.02, 0.06], [0.04, 0.07], [0.075, 0.049], [0.103, 0.026], [0.16, 0.014], [0.3, 0])
   /** the same for front and sides: the waist lies between ribs and hip bone and the belly is fullest at the navel */
   const waist = line([-0.08, 0], [0.03, 0.012], [0.103, 0.026], [0.15, 0.033], [0.2, 0.044], [0.26, 0.046], [0.32, 0.018], [0.36, 0])
   for (let v = 0; v < n; v++) {
@@ -42,22 +42,29 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
     made.waist[v * 3 + 1] = -waist(y) * (1 - back) * trunk
   }
   /** what the slide leaves too full between the small of the back and the seat, or too hollow under it */
-  const slope = line([-0.2, 0], [-0.12, -0.004], [-0.07, -0.003], [-0.02, 0], [0.04, 0.01], [0.085, 0.019], [0.13, 0.014], [0.2, 0])
+  const slope = line([-0.32, 0], [-0.16, -0.004], [-0.1, -0.003], [-0.055, 0.003], [-0.015, 0], [0.04, 0.013], [0.085, 0.019], [0.13, 0.014], [0.2, 0])
   /** the soft ground between the belly and the legs, where the model steps back */
-  const pubis = line([-0.12, 0], [-0.03, 0.007], [0.015, 0.014], [0.05, 0.006], [0.08, 0], [0.13, 0])
+  const pubis = line([-0.12, 0], [-0.03, 0.006], [0.015, 0.011], [0.05, 0.009], [0.08, 0.005], [0.12, 0])
+  /** two halves, each with its own round, and a cleft that cloth bridges */
+  const halves = (x: number, y: number) => 0.011 * Math.exp(-((x / 0.017) ** 2)) * line([-0.075, 0], [-0.03, 1], [0.02, 1], [0.1, 0])(y) - 0.005 * Math.exp(-(((Math.abs(x) - 0.075) / 0.035) ** 2) - ((y + 0.03) / 0.045) ** 2)
   const typical = average.slice()
   for (const [name, much] of Object.entries(TYPICAL)) made[name as Form].forEach((d, i) => (typical[i] += much * d))
 
   for (let v = 0; v < n; v++) {
     const y = typical[v * 3 + 1] - hip, back = behind(typical[v * 3], typical[v * 3 + 2])
-    typical[v * 3 + 2] += (slope(y) * back + pubis(y) * (1 - back) * line([0, 1], [0.1, 0])(Math.abs(typical[v * 3])) * line([0.04, 0], [0.09, 1])(typical[v * 3 + 2])) * (1 - arm[v])
+    typical[v * 3 + 2] += ((slope(y) + halves(typical[v * 3], y)) * back + pubis(y) * (1 - back) * line([0, 1], [0.1, 0])(Math.abs(typical[v * 3])) * line([0.04, 0], [0.09, 1])(typical[v * 3 + 2])) * (1 - arm[v])
   }
 
   // the knee from the side: a cap in front with the muscle over it and the knob of the shin under it, a hollow behind
   const knee = at('l_lowleg'), cap = line([-0.1, 0], [-0.065, 0.003], [-0.035, 0.001], [0.012, 0.0075], [0.05, 0.003], [0.11, 0.006], [0.2, 0]), hollow = line([-0.09, 0], [0.0, 0.007], [0.05, 0.004], [0.11, 0])
   for (let v = 0; v < n; v++) {
     const across = Math.abs(typical[v * 3]) - knee[0], y = typical[v * 3 + 1] - knee[1], deep = typical[v * 3 + 2] - knee[2]
-    if (Math.abs(across) < 0.12) typical[v * 3 + 2] += (deep > 0 ? cap(y) * line([0.005, 0], [0.035, 1])(deep) * line([0.012, 1], [0.05, 0])(Math.abs(across)) : hollow(y) * line([0.01, 0], [0.035, 1])(-deep) * line([0.015, 1], [0.055, 0])(Math.abs(across))) * (1 - arm[v])
+    if (Math.abs(across) < 0.12) made.knee[v * 3 + 2] = (deep > 0 ? cap(y) * line([0.005, 0], [0.035, 1])(deep) * line([0.012, 1], [0.05, 0])(Math.abs(across)) : hollow(y) * line([0.01, 0], [0.035, 1])(-deep) * line([0.015, 1], [0.055, 0])(Math.abs(across))) * (1 - arm[v])
+    typical[v * 3 + 2] += made.knee[v * 3 + 2]
+    // the inner side of the thigh, which lies against the other one in heavier people
+    made.thigh[v * 3] = -Math.sign(typical[v * 3]) * line([-0.36, 0], [-0.24, 1], [-0.08, 1], [-0.03, 0])(typical[v * 3 + 1] - hip) * line([0.3, 0], [0.9, 1])(1 - Math.abs(typical[v * 3]) / knee[0]) * (1 - arm[v])
+    // where they meet under the seat the skin comes back with them, so no pit is left
+    made.thigh[v * 3 + 2] = -0.6 * line([-0.16, 0], [-0.09, 1], [-0.06, 1], [-0.02, 0])(typical[v * 3 + 1] - hip) * line([0.012, 1], [0.045, 0])(Math.abs(typical[v * 3])) * behind(typical[v * 3], typical[v * 3 + 2]) * (1 - arm[v])
   }
 
   const axis = [0, 1, 2].map((k) => elbow[k] - shoulder[k]), long = Math.hypot(...axis)
@@ -97,16 +104,18 @@ export function iron(rows: Float32Array[], average: Float32Array, hip: number, a
     const a = triangles[i], b = triangles[i % 3 === 2 ? i - 2 : i + 1]
     near[a].add(b), near[b].add(a)
   }
-  const height = line([0.02, 0], [0.08, 1], [0.15, 1], [0.22, 0])
+  const height = line([-0.04, 0], [0.05, 1], [0.15, 1], [0.22, 0])
   for (let v = 0; v < n; v++) much[v] = height(average[v * 3 + 1] - hip) * line([-0.05, 0], [0.03, 1])(average[v * 3 + 2]) * (1 - arm[v])
   const band = Array.from(much.keys()).filter((v) => much[v] > 0)
   for (const row of rows) for (let round = 0; round < 24; round++) for (const k of [0, 2]) {
+    if (k === 0 && row === rows[0]) continue // the average keeps its breadth
+    const hold = (v: number) => (k ? much[v] : much[v] * line([0.075, 0], [0.12, 1])(average[v * 3 + 1] - hip))
     const next = band.map((v) => {
       let sum = 0
       for (const u of near[v]) sum += row[u * 3 + k]
       return sum / near[v].size
     })
-    band.forEach((v, i) => (row[v * 3 + k] += 0.5 * much[v] * (next[i] - row[v * 3 + k])))
+    band.forEach((v, i) => (row[v * 3 + k] += 0.5 * hold(v) * (next[i] - row[v * 3 + k])))
   }
   return much
 }

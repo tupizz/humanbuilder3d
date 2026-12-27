@@ -71,7 +71,7 @@ export function bake(m: Mhr) {
   jointSizes.push(joints.map((p, j): V3 => (/_ball$/.test(m.joints[j]) ? [0, 0, p[2] - ankle[2]] : [0, 0, 0])))
 
   const share = (names: RegExp) => Float32Array.from({ length: count }, (_, v) => [0, 1, 2, 3].reduce((sum, k) => sum + (names.test(m.joints[m.skinIndex[v * 4 + k]]) ? m.skinWeight[v * 4 + k] : 0), 0))
-  const ironed = iron(shapes, learned, at('l_upleg')[1], share(/uparm|lowarm|wrist|thumb|index|middle|ring|pinky/), m.triangles), own = forms(learned, at, share)
+  const ironed = iron([learned, ...shapes], learned.slice(), at('l_upleg')[1], share(/uparm|lowarm|wrist|thumb|index|middle|ring|pinky/), m.triangles), own = forms(learned, at, share)
 
   return { rest, still, mark, learned, ironed, average: own.average, forms: own.columns, shapes: [...shapes, carry(face)], sizes, joints, jointSizes, carry, turn }
 }

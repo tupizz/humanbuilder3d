@@ -115,11 +115,12 @@ export function tape(name: Ring, x: Float64Array, slope?: Float64Array, widening
  * What the tape should say: ring, the survey's name for it, what the flexed or lower tape of the survey adds, and how
  * tightly it holds, 1 being the spread that real people of one height and weight have.
  */
-const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumference' | 'thighcircumference' | 'calfcircumference' | 'bicepscircumferenceflexed' | 'forearmcircumferenceflexed' | 'wristcircumference' | 'anklecircumference', number, number][] = [
+const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumference' | 'thighcircumference' | 'lowerthighcircumference' | 'calfcircumference' | 'bicepscircumferenceflexed' | 'forearmcircumferenceflexed' | 'wristcircumference' | 'anklecircumference', number, number][] = [
   ['chest', 'chestcircumference', 1, 0.6],
   ['waist', 'waistcircumference', 1, 0.32],
   ['seat', 'buttockcircumference', 1, 0.5],
   ['thigh', 'thighcircumference', 0.965, 1],
+  ['lowerThigh', 'lowerthighcircumference', 1, 1],
   ['calf', 'calfcircumference', 0.97, 1],
   ['upperArm', 'bicepscircumferenceflexed', 0.95, 1],
   ['forearm', 'forearmcircumferenceflexed', 0.92, 1],
@@ -130,6 +131,8 @@ const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumfe
 const GIVE = { breadth: 0.006, depth: 0.004, seat: 0.006, front: 0.008, ribs: 0.008, shoulder: 0.008 }
 /** the arm hangs 7 degrees out, so the deltoid stands this much further out than the joint and the flesh beside it; and the least flesh there */
 const HANG = 0.01, LEAN = 0.036
+/** half the distance between the thighs under which they close up, metres */
+const TOUCH = 0.012
 /** how much wider and deeper the body is close by than at its tapes, metres */
 const HIP_BELOW = 0.016, WAIST_BELOW = 0.005, FURROW = 0.006
 /** the waist leaves what this height and weight usually carry by no more than this, metres */
@@ -155,8 +158,8 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.01, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0 }
-const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((c) => c !== FORM.droop)]
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0 }
+const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
 /** How far the soft weighted middle of the places furthest back is under the height asked, and how that height changes. */
@@ -179,6 +182,8 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   x[3] *= 0.5
   x[SEX] += mix(WOMAN, MAN, p.sex)
   x[FORM.droop] = (1 - p.sex) * clamp(0.012 * rng.normal() + 0.04 * (p.fat - 0.3), -0.02, 0.025)
+  // fat softens the cap of the knee
+  x[FORM.knee] = clamp(mix(0.3, 0.2, p.sex) - p.fat, -0.12, 0.08) * 5 + 0.12 * rng.normal()
 }
 
 /** Height of the notch over the breastbone that this person is asked to have; the neck above it is longer when it is lower. */
@@ -263,11 +268,11 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     const { wide } = tape('flank', x, undefined, widening)
     pull((waist.wide * mix(0.89, 1.02, p.sex)) / scale - wide, GIVE.ribs / scale, widening)
     hold([['bust', 0, 0, 1], ['back', 0, 0, -1]], chestDepth(p) + 0.01 * size, mix(0.007, 0.012, p.sex))
-    if (woman) hold([['bust', 0, 0, 1], ['chestFront', 0, 0, -1]], 0.016 + 0.004 * size, 0.004 / woman)
+    if (woman) hold([['bust', 0, 0, 1], ['chestFront', 0, 0, -1]], 0.019 + 0.004 * size, 0.003 / woman)
     // the line of the front: straight from the ribs to the navel, or hanging out below them
     hold([['ribsFront', 0, 0, 1], ['chestFront', 0, 0, -0.5], ['navelFront', 0, 0, -0.5]], leaves, GIVE.front)
     // under the navel it falls back, and a slim woman's bust stands ahead of all of it
-    hold([['navelFront', 0, 0, 1], ['groinFront', 0, 0, -1]], 0.004 + clamp((asked.bmi - 22) * 0.002, 0, 0.02), GIVE.front)
+    hold([['navelFront', 0, 0, 1], ['groinFront', 0, 0, -1]], 0.004 + clamp((asked.bmi - 22) * 0.001, 0, 0.01), GIVE.front)
     if (woman) hold([['bust', 0, 0, 1], ['groinFront', 0, 0, -1]], 0.02 + clamp((25 - asked.bmi) * 0.002, -0.03, 0.01), GIVE.front / woman)
     if (p.sex) hold([['chestFront', 0, 0, 1], ['navelFront', 0, 0, -1]], clamp((19 - asked.bmi) * 0.004, -0.05, 0.006), GIVE.front / p.sex)
     hold([['deltoid', Math.SQRT1_2, Math.SQRT1_2, 0]], beside + (joint[0] + joint[1]) * Math.SQRT1_2 * scale, GIVE.shoulder)
@@ -276,6 +281,9 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     solveInPlace(A, r)
     for (let a = 0; a < N; a++) x[FREE[a]] += r[a]
   }
+  // thighs a finger apart or less lie against each other, and never leave a thread of light
+  const gap = along(POINTS.innerThigh, 0, x) * scale
+  x[FORM.thigh] = clamp((TOUCH - gap) * 1.2, 0, 0.02) / scale
   // the last thousandths go to the foot, the neck, the trunk and plain size, in turn
   for (let round = 0; round < 5; round++) {
     foot()

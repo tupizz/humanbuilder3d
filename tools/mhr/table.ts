@@ -130,6 +130,7 @@ export function table(m: Mhr, baked: Baked, columns: Float32Array[], indices: Ui
   const outward = (v: number) => p(v, 0) + p(v, 1)
   const points: Record<string, number> = {
     notch: NOTCH, bust, back, chestFront: midline(0.36), ribsFront: midline(0.235), navelFront: midline(0.13), groinFront: midline(0.07),
+    innerThigh: best(all.filter((v) => limb[v] === 3 && Math.abs(p(v, 1) - hip[1] + 0.16) < 0.015), (v) => -p(v, 0)),
     deltoid: best(all.filter((v) => limb[v] === 1 && Math.abs(p(v, 2) - shoulder[2]) < 0.02 && Math.abs(p(v, 0) - p(v, 1) - shoulder[0] + shoulder[1] - 0.12) < 0.03), outward),
     heel: best(foot, (v) => -p(v, 2)), toe: best(foot, (v) => p(v, 2)), footIn: best(foot, (v) => -p(v, 0)), footOut: best(foot, (v) => p(v, 0)), heelIn: best(heel, (v) => -p(v, 0)), heelOut: best(heel, (v) => p(v, 0)),
     handIn: best(knuckles, (v) => -across(v)), handOut: best(knuckles, across), fingertip: best(all.filter((v) => limb[v] === 1), reach),
@@ -174,7 +175,7 @@ const column = (r: M3, k: number): V3 => [r[k], r[k + 3], r[k + 6]]
 function samples(columns: number, sizes: number, forms: number): Float64Array[] {
   let q = 11
   const next = () => (q = (Math.imul(q, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff
-  return Array.from({ length: 1500 }, () => Float64Array.from({ length: columns }, (_, c) => (c === 0 ? 1 : c === sizes - 1 ? next() : c < sizes ? (next() + next() + next() - 1.5) * 4 : c >= forms ? (next() - 0.5) * (FORMS[c - forms] === 'seat' || FORMS[c - forms] === 'waist' ? 1 : 0.06) : c === forms - 1 ? next() * 0.4 - 0.1 : next() * 1.6 - 0.8)))
+  return Array.from({ length: 1500 }, () => Float64Array.from({ length: columns }, (_, c) => (c === 0 ? 1 : c === sizes - 1 ? next() : c < sizes ? (next() + next() + next() - 1.5) * 4 : c >= forms ? (next() - 0.5) * (FORMS[c - forms] === 'seat' || FORMS[c - forms] === 'waist' || FORMS[c - forms] === 'knee' ? 1 : 0.06) : c === forms - 1 ? next() * 0.4 - 0.1 : next() * 1.6 - 0.8)))
 }
 
 function outside(points: [number, number][]): number[] {
