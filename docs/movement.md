@@ -103,17 +103,17 @@ These fail today, with the worst body and how many of the five fail. `node tools
 | stand to walk | speed 1.9 x (small, 5 of 5); trembles 4 (heavy, 5 of 5) |
 | walk | speed 1.8 x (small, 4 of 5); trembles 13 (small, 3 of 5) |
 | walk to stand | speed 1.6 x (man, 2 of 5); trembles 2 (small, 3 of 5) |
-| stand to run | trembles 5 (small, 5 of 5) |
-| run | jolt 138 g (man, 3 of 5); speed 2.2 x (man, 2 of 5); trembles 15 (old, 5 of 5) |
-| run to stand | jolt 209 g (tall, 3 of 5); speed 2.9 x (tall, 4 of 5); trembles 13 (heavy, 5 of 5) |
-| walk to run | jolt 79 g (heavy, 2 of 5); speed 1.6 x (heavy, 1 of 5); trembles 8 (small, 5 of 5) |
-| run to walk | jolt 238 g (small, 3 of 5); speed 4.4 x (small, 5 of 5); trembles 12 (heavy, 5 of 5) |
+| stand to run | trembles 4 (old, 5 of 5) |
+| run | jolt 137 g (man, 3 of 5); speed 2.2 x (man, 2 of 5); trembles 15 (old, 5 of 5); falls 0.8 g off (tall, 4 of 5) |
+| run to stand | jolt 211 g (tall, 3 of 5); speed 2.9 x (tall, 4 of 5); trembles 13 (heavy, 5 of 5); falls 2.0 g off (tall, 1 of 5) |
+| walk to run | jolt 79 g (heavy, 2 of 5); speed 1.6 x (heavy, 1 of 5); trembles 8 (small, 5 of 5); falls 0.8 g off (man, 4 of 5) |
+| run to walk | jolt 238 g (small, 3 of 5); speed 4.4 x (small, 5 of 5); trembles 12 (heavy, 5 of 5); falls 1.9 g off (tall, 1 of 5) |
 | walk, turning | speed 1.8 x (small, 4 of 5); trembles 16 (small, 5 of 5) |
 | stand, turning | nothing |
-| run, turning | slide 58 mm (man, 5 of 5); sinks 4 mm (man, 4 of 5); leaves its place 46 mm (man, 5 of 5); jolt 200 g (heavy, 5 of 5); speed 3.4 x (small, 5 of 5); trembles 28 (old, 5 of 5) |
+| run, turning | slide 58 mm (man, 5 of 5); sinks 4 mm (man, 4 of 5); leaves its place 46 mm (man, 5 of 5); jolt 200 g (heavy, 5 of 5); speed 3.4 x (small, 5 of 5); trembles 28 (old, 5 of 5); falls 2.8 g off (tall, 5 of 5); hurries 6.2 % (man, 2 of 5) |
 | crouch and up | nothing |
-| stairs up | sinks 5 mm (tall, 1 of 5); trembles 18 (old, 5 of 5) |
-| stairs down | slide 14 mm (heavy, 1 of 5); sinks 4 mm (small, 1 of 5); leaves its place 18 mm (heavy, 1 of 5); jolt 62 g (heavy, 1 of 5); trembles 25 (heavy, 5 of 5) |
+| stairs up | sinks 5 mm (tall, 1 of 5); trembles 20 (old, 5 of 5) |
+| stairs down | slide 14 mm (heavy, 1 of 5); sinks 4 mm (small, 1 of 5); leaves its place 18 mm (heavy, 1 of 5); jolt 63 g (heavy, 1 of 5); trembles 25 (heavy, 5 of 5); falls 1.2 g off (tall, 5 of 5) |
 | one walk cycle into the next | nothing |
 | one run cycle into the next | place 25 mm (tall, 3 of 5); speed 0.5 m/s (man, 1 of 5); angle 1.3 degrees (tall, 1 of 5) |
 
