@@ -44,7 +44,8 @@ export function createLook() {
   return {
     skin, eyes, materials, browMaterial, lashMaterial,
     /** The parts of the head as meshes, and every uniform that is this person's own. */
-    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person) {
+    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, irisPlane = 10.2) {
+      eyes.plane.value = irisPlane
       for (const [name, part] of Object.entries(parts)) {
         // The cornea dome draws the iris itself.
         if (!materials[name]) continue

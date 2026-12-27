@@ -7,6 +7,7 @@ export function eyeMaterials() {
   const centre = mix(right, left, step(0, positionLocal.x))
   const iris = uniform(new THREE.Color(0x3a2314))
   const lid = uniform(5) // height of the upper lid margin above the eyeball centre, mm
+  const plane = uniform(10.2) // how far the iris lies ahead of the eyeball centre, mm
   const local = positionLocal.sub(centre).mul(1000) // millimetres from the eyeball centre
 
   // The upper lid throws its shadow on the globe, and the globe turns away into the corners.
@@ -30,8 +31,8 @@ export function eyeMaterials() {
   const cornea = new THREE.MeshPhysicalNodeMaterial()
   const view = positionLocal.sub(cameraPosition).normalize()
   const bent = refract(view, normalLocal.normalize(), float(1 / 1.376))
-  // Walk the refracted ray to the plane of the iris, 10.2 mm ahead of the centre.
-  const travel = float(10.2).sub(local.z).div(bent.z.min(-0.2))
+  // Walk the refracted ray to the plane of the iris.
+  const travel = plane.sub(local.z).div(bent.z.min(-0.2))
   const onEye = vec2(local.x.add(bent.x.mul(travel)), local.y.add(bent.y.mul(travel)))
   const r = onEye.length()
   const angle = atan(onEye.y, onEye.x)
@@ -49,5 +50,5 @@ export function eyeMaterials() {
   cornea.clearcoat = 1
   cornea.clearcoatRoughness = 0.03
   cornea.ior = 1.376
-  return { sclera, cornea, left, right, iris, lid }
+  return { sclera, cornea, left, right, iris, lid, plane }
 }

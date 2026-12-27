@@ -1,5 +1,7 @@
 // The face tab: one head, turned by the finger, with a few controls.
 import * as THREE from 'three/webgpu'
+import { buildBaseHead, prepareBase } from '../../head/base/face.ts'
+import { unpack } from '../../head/base/file.ts'
 import { buildHeadScene } from '../../head/scene.ts'
 import type { Person } from '../../person/person.ts'
 import { paintSkin, skinAttributes } from '../../skin/paint.ts'
@@ -13,6 +15,15 @@ const lights = {
   warm: { key: 0xffc58f, intensity: 2.6, environment: 0.55, exposure: 1.1, position: [-1.6, 1.0, 1.6] },
   cold: { key: 0xc4d8ff, intensity: 2.3, environment: 0.75, exposure: 1.05, position: [1.8, 0.9, 1.4] },
   hard: { key: 0xffffff, intensity: 4.2, environment: 0.18, exposure: 1.0, position: [-2.4, 1.4, 0.5] },
+}
+
+// The proof of heads from real people: ?base=1, with ?smile= and ?blink= from 0 to 1. Its data is not in the repository.
+const proof = new URLSearchParams(location.search)
+const base = proof.get('base') === '1' ? prepareBase(unpack(await (await fetch('./out/base/head.bin')).arrayBuffer())) : undefined
+const smile = Number(proof.get('smile') ?? 0), blink = Number(proof.get('blink') ?? 0)
+const expression = {
+  lip_corner_puller_l: 0.14 + smile * 0.8, lip_corner_puller_r: 0.14 + smile * 0.8, cheek_raiser_l: smile * 0.6, cheek_raiser_r: smile * 0.6,
+  eyes_closed_l: blink, eyes_closed_r: blink,
 }
 
 export const view: View = {
@@ -64,7 +75,7 @@ export const view: View = {
       const start = performance.now()
       for (const mesh of group.children as THREE.Mesh[]) mesh.geometry.dispose()
       group.clear()
-      const { head, parts } = buildHeadScene(person)
+      const { head, parts, irisPlane } = base ? buildBaseHead(base, person, expression) : { ...buildHeadScene(person), irisPlane: undefined }
       const paint = paintSkin(head, person)
       const surface = new THREE.Mesh(
         geometry(head, skinAttributes(paint)),
@@ -72,7 +83,7 @@ export const view: View = {
       )
       surface.castShadow = surface.receiveShadow = true
       group.add(surface)
-      look.dress(group, head, parts, person)
+      look.dress(group, head, parts, person, irisPlane)
       for (const mesh of group.children as THREE.Mesh[]) {
         if (clay && ![eyes.cornea, eyes.sclera, browMaterial, lashMaterial].includes(mesh.material as never)) mesh.material = clay
       }
