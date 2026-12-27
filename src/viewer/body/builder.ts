@@ -28,7 +28,7 @@ export function people(): { build(person: Person): Promise<Shown>; stop(): void 
         waiting.push({ done, fail })
         worker.postMessage(person)
       })])
-      return { ...built, mesh: skinMesh(built.joined, built.mark, built.measures, known, built.scale) }
+      return { ...built, mesh: skinMesh(built.joined, built.mark, built.measures, known, built.scale, { ...built.breaths }) }
     },
     stop: () => worker.terminate(),
   }

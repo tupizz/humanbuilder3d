@@ -25,7 +25,9 @@ export function figure({ mesh }: Shown): Figure {
         for (let k = 0; k < 4; k++) out[k] /= Math.sqrt(size)
       })
       for (let k = 0; k < 3; k++) between.translation[k] = a.translation[k] * (1 - share) + b.translation[k] * share
-      mesh.pose(between, 0)
+      // each shape is a whole breath in, and the person was made half way
+      const breath = (before.breath * (1 - share) + now.breath * share) / 2
+      mesh.pose(between, 0, { belly: breath, ribs: breath })
     },
     dispose: mesh.dispose,
   }

@@ -189,6 +189,8 @@ export interface Frame extends Solved {
   cop: [number, number]
   speed: number
   heading: number
+  /** height of the chest over the breath that was asked for, from -1 to about 1; 0 when nobody asked */
+  breath: number
   state: 'stand' | 'walk' | 'run' | 'up' | 'down' | 'crouch'
 }
 
@@ -1285,6 +1287,7 @@ export class Mover {
       cop: [...this.cop],
       speed,
       heading,
+      breath: this.ask.breath ? breath : 0,
       state: this.standing ? (crouch > 0.03 ? 'crouch' : 'stand') : last.kind,
     }
   }
