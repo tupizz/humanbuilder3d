@@ -68,5 +68,7 @@ export function eyeMaterials() {
   const pane = (at: THREE.Node<'float'>, half: number) => smoothstep(half, half * 0.75, at.abs())
   const window = pane(across, 0.27).mul(pane(along, 0.33)).mul(step(0.05, ahead)).mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(lid, lid.sub(0.4), height))
   cornea.emissiveNode = vec3(1, 0.97, 0.92).mul(window).mul(2.4)
+  // The shade under the lid is painted above. The map of shadows is read in front of the lashes: so close, it would break the edge of the lid into dots.
+  sclera.receivedShadowPositionNode = cornea.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(0.009))
   return { sclera, cornea, iris, lid, plane }
 }
