@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { diffuseColor, Fn, float, max, min, mix, positionWorld, screenUV, select, smoothstep, sRGBTransferEOTF, uniform, uv, vec2, vec3 } from 'three/tsl'
-import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
+import { diffuseColor, Fn, float, interleavedGradientNoise, max, min, mix, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vogelDiskSample } from 'three/tsl'
+import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -95,6 +95,29 @@ function room(renderer: THREE.WebGPURenderer): THREE.Texture {
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(12, 48, 32), walls))
   return new THREE.PMREMGenerator(renderer).fromScene(scene, 0.02).texture
 }
+
+/** Metres from side to side and from near to far of what the shadow map holds. */
+const span = uniform(1), NEAR = 1, FAR = 12
+
+/**
+ * The shadow of a window. Every layer of `EDGE` counts only what stands between its own distance and that of the next,
+ * so no place is counted twice and a wide edge never finds the skin it falls on.
+ */
+const windowShadow = Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
+  const spin = interleavedGradientNoise(screenCoordinate.xy).mul(2 * Math.PI)
+  // where one layer ends and the next begins lies elsewhere for every reading, or a line of light would show there
+  const about = (t: number) => spin.div(2 * Math.PI).add(t * 0.618).fract().mul(1.2).add(0.4)
+  const dark = EDGE.reduce<F>((sum, { from, wide, taps }, i) => {
+    const next = EDGE[i + 1]
+    for (let t = 0; t < taps; t++) {
+      const at = shadowCoord.xy.add(vogelDiskSample(t, taps, spin).mul(wide).div(span))
+      const lit = (away: number) => texture(depthTexture, at).compare(shadowCoord.z.sub(about(t).mul(away / (FAR - NEAR)))) as unknown as F
+      sum = sum.add((next ? lit(next.from) : float(1)).sub(lit(from)).div(taps)) as F
+    }
+    return sum
+  }, float(0) as F)
+  return dark.oneMinus().clamp(0, 1)
+})
 
 /** How dark the shadow of the lamp lies on the floor, how far from a sole it has mostly gone, and the dark under a foot that stands on it. */
 const CAST = 0.6, REACH = 0.42, UNDER = 0.85, SPOTS = 12
@@ -199,8 +222,9 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   const key = lamp(KEY), rim = lamp(RIM)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
-  key.shadow.camera.near = 1
-  key.shadow.camera.far = 12
+  key.shadow.camera.near = NEAR
+  key.shadow.camera.far = FAR
+  key.shadow.filterNode = windowShadow as unknown as typeof key.shadow.filterNode
 
   const ground = new GroundMaterial()
   ground.opacityNode = smoothstep(0.5, 0.25, uv().sub(vec2(0.5)).length())
@@ -236,7 +260,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     view.updateProjectionMatrix()
     key.shadow.normalBias = box.offset
     key.shadow.bias = box.bias
-    key.shadow.radius = box.radius
+    span.value = 2 * half
     const distance = fit()
     controls.target.copy(goal)
     camera.position.set(goal.x + Math.sin(a) * distance, goal.y + distance * 0.07, goal.z + Math.cos(a) * distance)

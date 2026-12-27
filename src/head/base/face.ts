@@ -1,13 +1,11 @@
 // A head drawn from a statistical model of real people (GNM Head by Google, Apache 2.0), in the shape the skin and the
 // hair of this project expect.
 import { createRng } from '../../person/rng.ts'
-import { measure } from '../../person/measure.ts'
 import { vertexNormals } from '../../person/part.ts'
-import { neckRing } from '../../person/neck.ts'
 import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
 import type { Head } from '../head.ts'
-import { clamp, distance, dot, mix, smoothstep, sub, type V3 } from '../math.ts'
+import { clamp, distance, dot, mix, nearest, smoothstep, sub, type V3 } from '../math.ts'
 import { wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
 import { findEars, shapeOwn, type Ear } from './own.ts'
@@ -131,47 +129,40 @@ export function identityOf({ tables }: Base, person: Person): Float32Array {
 // lengths and widths spread as in the tables of tools/gnm/steer.ts.
 const OPEN = 0.85
 
+/** The joint this head turns on, in the coordinates of the model. */
+export function headJoint(base: Base, person: Person): V3 {
+  const { joint, kept } = base.tables, identity = identityOf(base, person), at: V3 = [joint.data[0], joint.data[1], joint.data[2]]
+  kept.data.forEach((mode, row) => { for (let k = 0; k < 3; k++) at[k] += identity[mode] * joint.data[(row + 1) * 3 + k] })
+  return at
+}
+
 function add(out: Float32Array, { data, scale }: Table, row: number, weight: number) {
   const w = weight * scale![row]
   if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
 }
 
-// The average face of the model rests with corners of the mouth that hang; at ease they lift a little.
-const REST = { lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14 }
-
-/** The model gives everybody much the same neck; the body knows this person's girth. Below the jaw it takes that size. */
-function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, V3>) {
-  const at = gn[1] - 0.03, own = [Infinity, -Infinity, 0]
-  for (let i = 0; i < skin.length; i += 3) {
-    if (Math.abs(skin[i + 1] - at) > 0.004) continue
-    own[0] = Math.min(own[0], skin[i + 2])
-    own[1] = Math.max(own[1], skin[i + 2])
-    own[2] = Math.max(own[2], Math.abs(skin[i]))
-  }
-  const ring = neckRing(measure(person)).positions
-  const wide = Math.max(...ring.filter((_, i) => i % 3 === 0)), size = clamp(wide / own[2], 0.82, 1.12), middle = (own[0] + own[1]) / 2
-  for (let i = 0; i < skin.length; i += 3) {
-    const [x, y, z] = skin.subarray(i, i + 3), t = (z - go[2]) / (gn[2] - go[2])
-    const jaw = go[1] + (t > 0 ? t * (gn[1] - go[1]) : -0.35 * t * (gn[2] - go[2]))
-    const share = smoothstep(0, 0.05, jaw - y), k = 1 + (size - 1) * share
-    skin[i] = x * k
-    skin[i + 2] = middle + (z - middle) * (1 + (size - 1) * share * 0.8)
-  }
+/** The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike. */
+function corners(seed: number): Expression {
+  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), apart = 0.015 * random.normal()
+  return { lip_corner_puller_l: Math.max(0, both + apart), lip_corner_puller_r: Math.max(0, both - apart) }
 }
 
 /**
  * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
- * back: the upper lid covers the top of the iris, the lower one touches it, and no brow presses on the eye.
+ * back: the upper lid covers the edge of the iris, the lower one touches it, and no brow presses on the eye.
  */
-function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number): Expression {
+function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number, seed: number): Expression {
   const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data
+  // Rested lids stand 3.5 to 5 mm above the middle of the pupil and touch the iris below; where between is each person's own.
+  const random = createRng(seed, 'face.lids'), own = () => clamp(random.normal(), -1.7, 1.7)
+  const rest = 4.4 - 0.2 * old + 0.42 * own(), below = -5.3 + 0.42 * own()
   let from = 0
   for (const [eye, side] of ['l', 'r'].entries()) {
     const heights = [0, 1].map((k) => Array.from(data.subarray(from, (from += shape[eye * 2 + k])), (v) => (all[v * 3 + 1] - eyes[eye * 3 + 1]) * 1000))
     const upper = Math.max(...heights[0]), lower = Math.min(...heights[1])
     // Millimetres each expression moves the edge at full strength, measured on the average head.
-    pose[`upper_lid_raiser_${side}`] = (0.75 * (3.1 - 0.9 * old - upper)) / 3.45
-    pose[`lid_tightener_${side}`] = Math.max(0, -5.1 - lower) / 3.45
+    pose[`upper_lid_raiser_${side}`] = (rest - upper) / 3.45
+    pose[`lid_tightener_${side}`] = Math.max(0, below - lower) / 3.45
     const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
     pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((18 - 2 * old - above) / 7.2, 0, 0.3)
   }
@@ -189,16 +180,6 @@ function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Floa
   })
 }
 
-/** The closest point of a line. */
-function nearest(p: V3, line: V3[]): V3 {
-  let best = line[0]
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1], along = sub(line[i], a), on = mix(a, line[i], clamp(dot(sub(p, a), along) / dot(along, along), 0, 1))
-    if (distance(p, on) < distance(p, best)) best = on
-  }
-  return best
-}
-
 export type Expression = Record<string, number>
 export type Built = { head: Head; parts: Record<string, Part>; irisPlane: number }
 
@@ -206,7 +187,7 @@ export type Built = { head: Head; parts: Record<string, Part>; irisPlane: number
 const both = (pose: Expression): Expression => Object.fromEntries(Object.entries(pose).flatMap(([name, weight]) => [[`${name}_l`, weight], [`${name}_r`, weight]]))
 export const LIDS = {
   shut: both({ eyes_closed: 1 }), half: both({ eyes_closed: 0.5 }),
-  up: both({ eyes_look_up: 1, upper_lid_raiser: 1.1 }), down: both({ eyes_look_down: 1 }),
+  up: both({ eyes_look_up: 1, upper_lid_raiser: 1 }), down: both({ eyes_look_down: 1 }),
   left: both({ eyes_look_left: 1 }), right: both({ eyes_look_right: 1 }),
 }
 export type Lid = keyof typeof LIDS
@@ -232,10 +213,14 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   add(calm, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4) - 0.5 * young)
   add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
   const at = (m: number): V3 => markOf(tables, calm, m), [high, low] = [at(62), at(66)]
-  shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, at(24)[1])
+  const slit = (line: number): V3 => {
+    const start = tables.lines.shape.slice(0, line).reduce((a, b) => a + b, 0), ends = [start, start + tables.lines.shape[line] - 1].map((i): V3 => { const v = tables.lines.data[i] * 3; return [calm[v], calm[v + 1], calm[v + 2]] })
+    return Math.abs(ends[0][0]) < Math.abs(ends[1][0]) ? ends[0] : ends[1]
+  }
+  shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, [{ slit: slit(0), corner: at(42) }, { slit: slit(2), corner: at(39) }], at(24)[1])
   seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
-  const resting: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old) }
+  const resting: Expression = { ...corners(person.seed), lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person.seed) }
   return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
 }
 
@@ -243,6 +228,21 @@ function markOf(tables: Tables, all: Float32Array, m: number): V3 {
   const p: V3 = [0, 0, 0]
   for (let j = m * 3; j < m * 3 + 3; j++) for (let k = 0; k < 3; k++) p[k] += tables.markWeights.data[j] * all[tables.marks.data[j] * 3 + k]
   return p
+}
+
+/**
+ * The middle of the brow from the nose outwards, millimetres below the highest mark, for women and for men. The marks of the
+ * model run along its lower edge at both ends, so only half of how a person differs there is kept.
+ */
+const BROW = { usual: [[7.5, 1.4, 0, 2.8, 10.5], [6.8, 1.2, 0, 2.7, 9.2]], below: [[3.5, 0.6, 0, 1, 5], [2, 0.4, 0, 1.2, 4.2]] }
+function browLine(marks: V3[], male: number, wing: V3, corner: V3): V3[] {
+  const top = marks[2][1], by = ([woman, man]: number[][], i: number) => (woman[i] + (man[i] - woman[i]) * male) / 1000
+  return marks.map((p, i) => {
+    const y = top - by(BROW.below, i) - 0.5 * (top - p[1] - by(BROW.usual, i))
+    // The head of the brow stands over the inner corner of the eye; the tail ends on the line from the wing of the nose past the outer one.
+    const x = i === 0 ? p[0] + 0.002 : i === 4 ? wing[0] + ((corner[0] - wing[0]) * (y - wing[1])) / (corner[1] - wing[1]) : p[0]
+    return [x, y, p[2]]
+  })
 }
 
 function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, resting: Expression, expression: Expression): Built {
@@ -303,10 +303,8 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
     n, prn, sn, gn, al, en, ex, ch, li, ls, sto: middle(mark(62), mark(66)), go: middle(mark(12), mark(13)),
     pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: forehead(n[1] + 0.067),
     t: [ear[0], ear[1], ear[2] + 0.012],
-    // Along the brow, from the nose outwards.
-    b0: mark(22), b1: mark(23), b2: mark(24), b3: mark(25), b4: mark(26),
+    ...Object.fromEntries(browLine([22, 23, 24, 25, 26].map(mark), person.sex, al, ex).map((p, i) => [`b${i}`, p])),
   }
-  fitNeck(skin.positions, person, landmarks)
   const eyeY = (en[1] + ex[1]) / 2, browStart = mark(22)[1], browTop = Math.max(mark(24)[1], mark(23)[1])
   const head = {
     ...skin, zone: base.zone, landmarks, origin: [0, ear[1], ear[2] + 0.012],

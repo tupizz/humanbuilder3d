@@ -1,5 +1,4 @@
 // The bench of the hair session: one person standing, any camera and light, driven by tools/hair-shots.ts.
-// It shows the head from real people, so it needs out/base/head.bin (docs/face-base.md).
 import * as THREE from 'three/webgpu'
 import { buildBody } from '../../body/build.ts'
 import { buildBaseHead, prepareBase } from '../../head/base/face.ts'
@@ -18,6 +17,7 @@ import { placesOf } from '../../hair/places.ts'
 import { bodyShift, fitted, withBody } from '../../hair/under.ts'
 import { paintSkin, skinAttributes } from '../../skin/paint.ts'
 import { zoneColor } from '../../skin/tone/tone.ts'
+import { bytes } from '../body/bytes.ts'
 import { createLook, geometry } from '../face/look.ts'
 import { tintRoots } from './wear.ts'
 
@@ -36,7 +36,7 @@ stage.controls.enableDamping = false
 stage.controls.minDistance = 0.01
 stage.rig.lock(true)
 
-const base = prepareBase(unpack(await (await fetch('/out/base/head.bin')).arrayBuffer()))
+const base = prepareBase(await unpack(await bytes(new URL('../../head/data/head-1.bin', import.meta.url))))
 const headOf = (p: Person, blink = 0) => buildBaseHead(base, p, { eyes_closed_l: blink, eyes_closed_r: blink })
 
 let shown: { root: THREE.Object3D; hair?: HairObject; dispose(): void } | undefined

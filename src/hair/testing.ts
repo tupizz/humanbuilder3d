@@ -1,8 +1,7 @@
 // People and measuring tools the hair tests share.
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { buildBody } from '../body/build.ts'
-import { buildHeadScene } from '../head/scene.ts'
 import { buildBaseHead, prepareBase } from '../head/base/face.ts'
 import { unpack } from '../head/base/file.ts'
 import { createPerson, type Person, type PersonPatch } from '../person/person.ts'
@@ -12,12 +11,10 @@ import { withBody } from './under.ts'
 
 export type Case = [string, number, PersonPatch]
 
-// The heads from real people where their data is at hand (docs/face-base.md), the drawn ones where it is not.
-const FILE = 'out/base/head.bin'
-const base = existsSync(FILE) ? prepareBase(unpack(new Uint8Array(readFileSync(FILE)).buffer)) : undefined
+const base = prepareBase(await unpack(readFileSync('src/head/data/head-1.bin')))
 
 export function grow(person: Person) {
-  const { head } = base ? buildBaseHead(base, person) : buildHeadScene(person)
+  const { head } = buildBaseHead(base, person)
   const body = withBody(person, placesOf(head), buildBody(person))
   return { person, head, body, hair: buildHair(person, head, body) }
 }

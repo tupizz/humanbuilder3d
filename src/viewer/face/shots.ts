@@ -20,7 +20,7 @@ const bare = (page: Page, query: string) => (query.includes('ui=0') ? page.addSt
 
 async function open(page: Page, query: string) {
   await page.goto(`${base}?view=face&${query}`)
-  await page.waitForFunction('window.READY === true', undefined, { timeout: 60000 })
+  await page.waitForFunction('window.READY === true && window.PERSON === true', undefined, { timeout: 60000 })
   await bare(page, query)
   await page.waitForTimeout(250)
   if (!(await page.evaluate('!!window.FACE'))) throw new Error(`The face view did not mount: ${problems.join('\n')}`)
@@ -57,12 +57,18 @@ try {
   report.frame = await page.evaluate('window.FACE.stats')
   report.webgpu = await page.evaluate('!!navigator.gpu')
 
-  // One face that fills a phone, in three lights.
-  for (const light of ['warm', 'cold', 'hard']) {
-    await open(page, `${man}&ui=0&light=${light}&az=20`)
-    await page.screenshot({ path: `out/large-skin-${light}.png` })
-    await open(page, `${man}&ui=0&light=${light}&az=20&clay=1`)
-    await page.screenshot({ path: `out/large-clay-${light}.png` })
+  // One face that fills a phone, with the light from three sides.
+  const lightFrom = async (view: string, degrees: number) => {
+    await page.evaluate(`window.${view}.stage.rig.face(${degrees}); window.${view}.stage.rig.lock(true)`)
+    await page.waitForTimeout(150)
+  }
+  for (const [name, degrees] of [['left', 0], ['right', 80], ['behind', 180]] as const) {
+    await open(page, `${man}&ui=0&az=20`)
+    await lightFrom('FACE', degrees)
+    await page.screenshot({ path: `out/large-skin-${name}.png` })
+    await open(page, `${man}&ui=0&az=20&clay=1`)
+    await lightFrom('FACE', degrees)
+    await page.screenshot({ path: `out/large-clay-${name}.png` })
   }
   for (const focus of ['eye', 'nose', 'mouth', 'ear']) {
     await open(page, `${man}&ui=0&focus=${focus}&az=${focus === 'ear' ? 80 : focus === 'eye' ? 0 : 25}`)
@@ -70,19 +76,20 @@ try {
   }
 
   // The whole person on a phone: walking, the neck from the side in raking light, the head turned.
-  const person = async (name: string, query: string) => {
+  const person = async (name: string, query: string, light = 0) => {
     await page.goto(`${base}?view=person&${man}&${query}`)
     await page.waitForFunction('window.PERSON === true', undefined, { timeout: 90000 })
     await bare(page, query)
+    if (light) await lightFrom('PERSONVIEW', light)
     await page.waitForTimeout(600)
     await page.screenshot({ path: `out/${name}.png` })
   }
   await person('person-walking', 't=0.3&az=35')
   await person('person-page', 'az=35')
   report.person = await page.evaluate('({ buildMs: window.PERSONVIEW.buildMs, changeMs: window.PERSONVIEW.changeMs, ...window.PERSONVIEW.stats })')
-  await person('person-neck-raking', 't=0.3&ui=0&focus=neck&az=90&light=rake')
+  await person('person-neck-raking', 't=0.3&ui=0&focus=neck&az=90', 60)
   await person('person-turned', 't=0.3&ui=0&focus=head&az=0&turn=60')
-  await person('person-turned-side', 't=0.3&ui=0&focus=neck&az=30&turn=60&light=rake')
+  await person('person-turned-side', 't=0.3&ui=0&focus=neck&az=30&turn=60', 60)
 
   // The twelve people, with skin and eyes.
   const small = await browser.newPage({ viewport: { width: 300, height: 380 }, deviceScaleFactor: 1.5 })

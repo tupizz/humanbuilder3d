@@ -2,10 +2,10 @@
 import { createRng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import type { Head } from '../head/head.ts'
-import type { JoinedPerson } from '../person/join.ts'
+import type { JoinedPerson, NeckPlan } from '../person/join.ts'
 import { regionId } from '../person/part.ts'
 import { Region } from '../head/cage.ts'
-import { clamp, lerp, smoothstep, vertexNormals, type V3 } from '../head/math.ts'
+import { clamp, distance, lerp, smoothstep, vertexNormals, type V3 } from '../head/math.ts'
 import { skinColor, zoneColor, zoneOffset, type Rgb } from './tone/tone.ts'
 
 export type SkinPaint = {
@@ -209,8 +209,14 @@ export function moles(head: Head, person: Person): Mole[] {
   for (let i = 0; i < head.zone.length; i++) {
     if (head.zone[i] === Region.skin && head.positions[i * 3 + 2] > head.origin[2] + 0.04) face.push(i)
   }
+  // On a lid, a nostril or the border of the lips a mole reads as a hole.
+  const { al, sn } = head.landmarks, place = (v: number): V3 => [head.positions[v * 3], head.positions[v * 3 + 1], head.positions[v * 3 + 2]]
+  const edges = [...head.lashes.flat(), sn, al, [-al[0], al[1], al[2]] as V3], lips = [...head.zone.keys()].filter((v) => head.zone[v] === Region.lip).map(place)
+  const clear = (p: V3) => edges.every((q) => distance(p, q) > 0.011) && lips.every((q) => distance(p, q) > 0.005)
   return Array.from({ length: count }, () => {
-    const v = face[Math.floor(random.next() * face.length)]
+    let v = 0
+    do v = face[Math.floor(random.next() * face.length)]
+    while (!clear(place(v)))
     const nudge = () => (random.next() - 0.5) * 0.002
     return {
       place: [head.positions[v * 3] + nudge(), head.positions[v * 3 + 1] + nudge(), head.positions[v * 3 + 2]],
@@ -246,6 +252,27 @@ export function paintPerson(joined: JoinedPerson, head: Head, person: Person): S
     for (const name of FIELDS) out[name][to] = lerp(own[name][from], body[name], near)
   })
   return out
+}
+
+/** The paint of the body and of the worn head: the head as painted, fading down the neck into the skin of the body. */
+export function paintWhole(plan: NeckPlan, own: SkinPaint, head: Head, person: Person, body: Float32Array, palm: Uint8Array, neckHeight: number): { body: SkinPaint; head: SkinPaint } {
+  const plain = zoneColor(person.skin, 'face'), neck = zoneColor(person.skin, 'neck'), hand = zoneColor(person.skin, 'palm')
+  const values = { stubble: 0, thin: 0, cavity: 0, lip: 0, pores: 0.12, lines: 0.5 + 0.4 * head.shape.ageing, oil: 0.12, uneven: 0.3 }
+  const bare = (count: number) => ({ color: new Float32Array(count * 3), ...Object.fromEntries(FIELDS.map((name) => [name, new Float32Array(count).fill(values[name])])) }) as SkinPaint
+  const below = bare(body.length / 3), first = plan.cut.length, above = bare(first + plan.own.length)
+  for (let v = 0; v < palm.length; v++) {
+    const down = smoothstep(neckHeight, neckHeight - 0.12, body[v * 3 + 1])
+    below.color.set(palm[v] ? hand : neck.map((c, k) => lerp(c, plain[k], down)), v * 3)
+  }
+  plan.cut.forEach((v, i) => above.color.set(below.color.subarray(v * 3, v * 3 + 3), i * 3))
+  const fade = new Float32Array(first + plan.own.length)
+  for (const { vertex, rule } of plan.neck) fade[vertex] = smoothstep(0.15, 0.95, rule)
+  plan.own.forEach((from, i) => {
+    const to = first + i, much = fade[to]
+    for (let k = 0; k < 3; k++) above.color[to * 3 + k] = lerp(own.color[from * 3 + k], neck[k], much)
+    for (const name of FIELDS) above[name][to] = lerp(own[name][from], values[name], much)
+  })
+  return { body: below, head: above }
 }
 
 // 1 on the hair bearing scalp: above a line that runs from the forehead, over the ear, down to the nape.

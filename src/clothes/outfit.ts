@@ -49,7 +49,11 @@ export function outfit(cut: Cut, joined: JoinedPerson, measures: Measures): Outf
 /** Where shirt and trousers are, given the bent and skinned body: `offset` is what its folds added to each vertex at rest. */
 export function wearing({ shirt, trousers, worn, relief, neck, hips }: Outfit, joined: JoinedPerson) {
   const P = shirt.positions, top = hips + 0.1
-  const collar = neck.map((v) => P.subarray(v * 3, v * 3 + 3)), firm = Float32Array.from({ length: shirt.outer }, (_, v) => smooth(0.09, 0.03, Math.min(...collar.map((c) => Math.hypot(c[0] - P[v * 3], c[1] - P[v * 3 + 1], c[2] - P[v * 3 + 2])))))
+  const collar = neck.map((v) => P.subarray(v * 3, v * 3 + 3)), firm = Float32Array.from({ length: shirt.outer }, (_, v) => {
+    const [x, y, z] = P.subarray(v * 3, v * 3 + 3), round = smooth(0.09, 0.03, Math.min(...collar.map((c) => Math.hypot(c[0] - x, c[1] - y, c[2] - z))))
+    // over the seat the cloth bridges the cleft
+    return Math.max(round, smooth(0.09, 0.05, Math.abs(x)) * smooth(top + 0.02, top - 0.03, y) * smooth(0, -0.04, z))
+  })
   const room = new Float32Array(shirt.outer).fill(0.005)
   const overSkin = rider(shirt, joined.positions, joined.normals, room, firm), beneath = rider(trousers, joined.positions, joined.normals, new Float32Array(trousers.outer).fill(0.005), undefined, 0.01)
   const makeRoom = clear(shirt, trousers, worn, (v) => P[v * 3 + 1] < top + 0.1, beneath.stand, room)

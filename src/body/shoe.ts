@@ -9,7 +9,7 @@ const UPPER = [0, 0.07, 0.17, 0.3, 0.44, 0.58, 0.72, 0.86, 1]
 /** what is sole and what is upper; between two strips the vertices are doubled, so the edge stays sharp */
 const STRIPS: { rings: number[]; sole: boolean }[] = [
   { rings: [1, 2], sole: true },
-  { rings: [3, 4], sole: true },
+  { rings: [3, 4], sole: false },
   { rings: UPPER.map((_, i) => 5 + i), sole: false },
   { rings: [5 + UPPER.length, 6 + UPPER.length], sole: false },
   { rings: [7 + UPPER.length, 8 + UPPER.length], sole: false },
@@ -64,7 +64,7 @@ function outline(points: Flat[]): Flat[] {
   return line
 }
 
-/** The radius of a ring of points around its middle in three waves, wide enough to go around all of them. */
+/** The radius of a ring of points around its middle in five waves, wide enough to go around all of them. */
 function round(ring: Flat[], middle: Flat): (angle: number) => number {
   const polar = ring.map(([x, z]) => [Math.atan2(x - middle[0], z - middle[1]), Math.hypot(x - middle[0], z - middle[1])]).sort((a, b) => a[0] - b[0])
   // evenly spaced around, so that a crowd of points on one side does not pull
@@ -74,7 +74,7 @@ function round(ring: Flat[], middle: Flat): (angle: number) => number {
     return [angle, mix(a[1], b[1], ((angle - a[0] + 2 * Math.PI) % (2 * Math.PI)) / gap)]
   })
   const wave = (f: (a: number) => number) => even.reduce((sum, [a, r]) => sum + r * f(a), 0) / 24
-  const parts = [1, 2, 3].map((n) => [n, wave((a) => Math.cos(n * a)), wave((a) => Math.sin(n * a))]), mean = wave(() => 0.5)
+  const parts = [1, 2, 3, 4, 5].map((n) => [n, wave((a) => Math.cos(n * a)), wave((a) => Math.sin(n * a))]), mean = wave(() => 0.5)
   const at = (angle: number) => parts.reduce((sum, [n, c, s]) => sum + c * Math.cos(n * angle) + s * Math.sin(n * angle), mean), out = Math.max(...polar.map(([angle, r]) => r - at(angle)))
   return (angle) => at(angle) + out
 }
@@ -104,18 +104,21 @@ export function shoe(foot: Point[], hem: Point[], ball: number, s: number): { po
     const t = i < BACK ? i / BACK : (i - BACK) / FRONT, eased = (1 - Math.cos(Math.PI * t)) / 2
     return i < BACK ? mix(heel, ball, eased) : mix(ball, tip, eased)
   }
-  // no toe shows in the line from the ball to the front
+  // no toe shows in the line from the ball to the front, and the heel has no corner
   const even = (ring: Flat[]) => {
-    for (let lap = 0; lap < 12; lap++) ring = ring.map((p, k) => (Math.abs(k - SIDE) > FRONT + 3 ? p : [0, 1].map((c) => p[c] / 2 + (ring[(k + RING - 1) % RING][c] + ring[(k + 1) % RING][c]) / 4) as Flat))
-    return ring
+    const long = ring[0][1]
+    for (let lap = 0; lap < 12; lap++) ring = ring.map((p, k) => (Math.abs(k - SIDE) > FRONT + 3 && Math.abs(k - SIDE) < SIDE - 6 ? p : [0, 1].map((c) => p[c] / 2 + (ring[(k + RING - 1) % RING][c] + ring[(k + 1) % RING][c]) / 4) as Flat))
+    // evening out draws the heel in; it goes back to where it was
+    const short = ring[0][1] - long
+    return ring.map(([x, z]): Flat => [x, z - short * (1 - smooth(long, ball, z))])
   }
   // where every place of the ring stands on the outline, `out` metres outside the foot
   const edge = (out: number): Flat[] => even(Array.from({ length: RING }, (_, k) => {
     const i = k <= SIDE ? k : RING - k, z = station(i), wide = mix(heel - out, tip + 0.005 * s + out, (z - heel) / (tip - heel))
     if (i === 0) return [back, wide]
-    // the front closes in an arc, whatever the toes do
-    const [a, b] = across(Math.min(z, tip - 0.05 * s)), front = Math.max(0, 1 - (tip - z) / (0.075 * s))
-    return [(a + b) / 2 + (k < SIDE ? 1 : -1) * ((b - a) / 2 + out) * Math.sqrt(1 - front ** 2.4), wide]
+    // both ends close in an arc, whatever the toes do
+    const [a, b] = across(Math.min(Math.max(z, heel + 0.03 * s), tip - 0.05 * s)), end = Math.max(0, 1 - (tip - z) / (0.075 * s), 1 - (z - heel) / (0.03 * s))
+    return [(a + b) / 2 + (k < SIDE ? 1 : -1) * ((b - a) / 2 + out) * Math.sqrt(1 - end ** 2.4), wide]
   }))
 
   const middle: Flat = [hem.reduce((n, p) => n + p[0], 0) / hem.length, (Math.min(...hem.map((p) => p[2])) + Math.max(...hem.map((p) => p[2]))) / 2]
@@ -127,23 +130,23 @@ export function shoe(foot: Point[], hem: Point[], ball: number, s: number): { po
     return [x, cut(z) + up, z]
   }
 
-  const positions = new Float32Array(SHOE_VERTICES * 3), sole = edge(around), upper = edge(around - 0.0025 * s)
+  const positions = new Float32Array(SHOE_VERTICES * 3), sole = edge(around), under = edge(around - 0.003 * s), upper = edge(around - 0.002 * s)
   const put = (ring: number, k: number, p: Point) => positions.set(p, (ring * RING + k) * 3)
   for (let k = 0; k < RING; k++) {
     const [x, z] = sole[k], [u, w] = upper[k], thick = mix(0.028, 0.022, smooth(heel, ball, z)) * s
-    put(0, k, [x, 0, z])
-    put(1, k, [x, 0, z])
+    put(0, k, [under[k][0], 0, under[k][1]])
+    put(1, k, [under[k][0], 0, under[k][1]])
     put(2, k, [x, thick, z])
     put(3, k, [x, thick, z])
     put(4, k, [u, thick, w])
-    const top = collar(k, 0.0055 * s, 0.006 * s), far = smooth(0.02 * s, 0.1 * s, Math.hypot(top[0] - u, top[2] - w))
+    const top = collar(k, 0.0045 * s, 0.003 * s), far = smooth(0.02 * s, 0.1 * s, Math.hypot(top[0] - u, top[2] - w))
     // over the toes it first goes up and then back, at the heel straight up
-    const first = [mix(0.33, 0, far), mix(mix(thick, top[1], 0.33), 0.048 * s, far)], second = [mix(0.67, 0.5, far), mix(mix(thick, top[1], 0.67), 0.055 * s, far)]
+    const first = [mix(-0.1, 0, far), mix(mix(thick, top[1], 0.33), 0.048 * s, far)], second = [mix(0.3, 0.5, far), mix(mix(thick, top[1], 0.67), 0.055 * s, far)]
     UPPER.forEach((t, i) => {
       const a = (1 - t) ** 3, b = 3 * t * (1 - t) ** 2, c = 3 * t * t * (1 - t), d = t ** 3, on = b * first[0] + c * second[0] + d
       put(5 + i, k, [mix(u, top[0], on), a * thick + b * first[1] + c * second[1] + d * top[1], mix(w, top[2], on)])
     })
-    const at = 5 + UPPER.length, inner = collar(k, 0.0015 * s, 0.006 * s)
+    const at = 5 + UPPER.length, inner = collar(k, 0.0005 * s, 0.003 * s)
     put(at, k, top)
     put(at + 1, k, inner)
     put(at + 2, k, inner)

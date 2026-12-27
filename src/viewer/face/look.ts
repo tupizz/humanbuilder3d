@@ -6,6 +6,7 @@ import type { Person } from '../../person/person.ts'
 import { createRng } from '../../person/rng.ts'
 import { hairColor, moles } from '../../skin/paint.ts'
 import { eyeMaterials } from '../../render/eye.ts'
+import { skullOf } from '../../render/light.ts'
 import { skinMaterial } from '../../render/skin.ts'
 
 const irisColors = [0x321b0f, 0x412617, 0x5b3c22, 0x675631, 0x596243, 0x526776]
@@ -33,16 +34,6 @@ function eyeballs({ positions, indices }: Part, eyes: Head['eyes']): Part[] {
   })
 }
 
-/** Where the neck stands below the jaw: how far forward its axis is, its radius, the height it reaches. */
-function neckOf({ positions, landmarks }: Head): [number, number, number] {
-  const top = landmarks.go[1]
-  let radius = 0, forward = 0
-  for (let i = 0; i < positions.length; i += 3) {
-    if (Math.abs(positions[i + 1] - top + 0.045) < 0.006 && positions[i] > radius) [radius, forward] = [positions[i], positions[i + 2]]
-  }
-  return [forward, radius, top]
-}
-
 export function createLook() {
   const skin = skinMaterial()
   const eyes = eyeMaterials()
@@ -62,7 +53,7 @@ export function createLook() {
   return {
     skin, eyes, materials, browMaterial, lashMaterial,
     /** The parts of the head as meshes, and every uniform that is this person's own. */
-    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, irisPlane = 10.2) {
+    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, irisPlane = 10.2, size = 1) {
       eyes.plane.value = irisPlane
       for (const [name, part] of Object.entries(parts)) {
         // The cornea dome draws the iris itself.
@@ -71,21 +62,28 @@ export function createLook() {
         for (const [i, one] of (eyeball ? eyeballs(part, head.eyes) : [part]).entries()) {
           const mesh = new THREE.Mesh(geometry(one), materials[name])
           mesh.name = eyeball ? `eye${i}` : name
-          if (eyeball) mesh.position.set(...head.eyes[i])
+          // The eye is drawn in the millimetres of the model, so a larger head carries a larger mesh of the same eye.
+          if (eyeball) {
+            mesh.position.set(...head.eyes[i])
+            mesh.geometry.scale(1 / size, 1 / size, 1 / size)
+            mesh.scale.setScalar(size)
+          }
           mesh.receiveShadow = true
           mesh.castShadow = name !== 'cornea'
           group.add(mesh)
         }
       }
       eyes.iris.value.set(irisColor(person))
-      eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000
+      eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000 / size
       const [ox, oy, oz] = head.origin
       skin.frame.value.set(ox, oy, oz, head.shape.ageing)
       // Where the lines of the face start, how far apart they lie, how deep they run on the forehead and beside the eyes.
       const random = createRng(person.seed, 'face.lines')
       skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())
       skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
-      skin.neck.value.set(...neckOf(head))
+      const worn = skullOf(head)
+      skin.neck.value.set(worn.neck[1], worn.breadth, worn.top)
+      skin.material.skull.wear(worn)
       const outer = head.lashes[0][head.lashes[0].length - 1]
       skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
       const marks = moles(head, person)
@@ -99,6 +97,9 @@ export function createLook() {
       hairMaterial.color.setRGB(r, g, b)
       browMaterial.color.setRGB(r * 0.9, g * 0.9, b * 0.9)
       lashMaterial.color.setRGB(r * 0.45, g * 0.45, b * 0.45)
+    },
+    dispose() {
+      for (const material of new Set([skin.material, hairMaterial, ...Object.values(materials)])) material.dispose()
     },
   }
 }

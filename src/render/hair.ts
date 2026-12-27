@@ -226,7 +226,7 @@ function ribbonGeometry(r: Ribbons) {
 }
 
 /** The meshes of one person's hair. `skeleton` makes them follow the body; without it they are a rigid part of what holds them. */
-export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton; bindMatrix: THREE.Matrix4 }, head?: Skull): HairObject {
+export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleton: THREE.Skeleton; bindMatrix: THREE.Matrix4 }, head?: Skull): HairObject {
   const skull = blocker()
   if (head) skull.wear(head)
   atlas(data.atlas)

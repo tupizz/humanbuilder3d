@@ -1,4 +1,4 @@
-# Heads from real people: the proof
+# Heads from real people
 
 The shape of the head comes from GNM Head, a statistical model that Google learned from scans.
 Skin, eyes, brows and lashes are ours.
@@ -18,8 +18,10 @@ Nobody is copied: each head is a seeded draw, no photo goes in.
 
 ## Run it
 
-`GNM_DIR=<download> node tools/gnm/reduce.ts 170 8` writes `out/base/head.bin`; the face tab shows it with `?view=face&base=1`, and `smile=1` or `blink=1`.
+`GNM_DIR=<download> node tools/gnm/reduce.ts` writes `src/head/data/head-1.bin`: 100 modes at 8 bits, 3.58 MB compressed.
 `tools/gnm/cuts.ts <modes> <bits>` measures one cut.
+`node tools/neck/build.ts` writes `src/person/data/neck-1.bin`, 190 kB, from that head and the learned body. Run it again when the net of either changes.
+`node tools/neck/check.ts [people] [first seed]` looks for holes, gaps, folds and colour steps at the neck, at rest and with the head turned 60 degrees each way.
 
 ## Size and error
 
@@ -36,7 +38,7 @@ Brotli at quality 7.
 
 The expressions stay at 8 bits in every row.
 100 and 170 modes were put side by side in the page, same four people and same light, whole head and close up: the faces look the same, and only a mole or two lands on another spot.
-100 modes at 8 bits is the cut we recommend.
+The page carries 100 modes at 8 bits.
 On a busy Mac, in Node, one person takes 22 to 73 ms and opening the file 42 ms.
 No phone has been measured.
 
@@ -60,20 +62,44 @@ The weights were set by eye and never compared with a real capture.
 - `tools/gnm/fields.ts` holds four fields of our own: sag, hollow, fold and full. Their places and sizes were set by eye. No table was found for them.
 - `person.origins` chooses the blend of the four groups the net knows. The peoples of the Americas have no group of their own and use the one from East Asia, which is an approximation.
 - `src/head/base/own.ts` gives each person what the model gives everybody alike. Ears have their own length and set, with the spread of ANSUR II (3.9 and 4.5 mm in length, 2.7 and 3.0 mm in how far they stand out, women and men). The skull has up to 8 mm more or less height, which brings its spread from 4 mm to 5.4 and 6.2, against 6.2 and 6.5 in ANSUR II. The model sets the ears low: in ANSUR II the notch before the ear is 17.5 mm below the outer corner of the eye, here it was about 30 mm (read off the average head by eye). They go up 9 mm, so the top lies 9 to 10 mm above the pupil and the lobe 3 mm below the base of the nose. How the ear leans, how the forehead leans and how the mouth line curves were set by eye.
-- At rest the lids are brought towards one natural opening and low brows are lifted, so a still face looks neither afraid nor angry.
+- At rest everybody has lids of their own: the upper one 4.4 mm above the middle of the pupil, a little lower with age, the lower one 5.3 mm below it, both with a spread of 0.42 mm. One target for everybody had left the lower lid within 0.02 mm of the same place in every head.
+- The corners of the mouth rest 0.1 mm above the middle of the lips on average, with a spread of 1 mm, and the two sides differ. Until then everybody carried the same small smile.
 - Shut lids are joined and lifted off the cornea, which otherwise came through on one of twelve people.
+
+## On the body
+
+`src/person/whole.ts` builds one person from the learned body and this head, off the main thread.
+The head stands on the joint of the body and its crown at the stature.
+Body and head stay two meshes that share a ring of 24 points; the ring has the same place, bones, folds, normal and colour on both sides.
+Below the jaw the skin of the head lies on the neck of the body: each of its 2,529 points follows a few points of the body, wholly at the ring and not at all under the jaw.
+The learned body has a thinner neck than people of the same size, so the neck is widened to the girth that was asked.
+Over 120 people: no hole, no gap, no colour step, no edge folded back, and with the head turned 60 degrees the worst edge near the neck grows to twice its length.
+
+The face keeps the size the model gives it, times how much larger than usual this person's skull is; a face follows 0.7 of that, the slope of face length, cheek width and pupil distance on head size in ANSUR II (0.57 to 0.89).
+The skull of the model is short, so `src/head/base/own.ts` raises it above the brows (6.2 mm in women, 8 in men) and pushes the back out behind the ears (2.2 and 4.6 mm).
+
+| millimetres, 60 women / 60 men of 20 to 40, unscaled | before | now | measured people |
+| --- | --- | --- | --- |
+| top of the head over the middle of the ear, against the tragion of ANSUR II | 120.5 / 124.5 | 126.7 / 132.5 | 126.5 / 131.1 |
+| glabella to the back of the head, ANSUR II | 187.6 / 194.9 | 189.8 / 199.5 | 189.8 / 199.5 |
+| breadth above the ears, ANSUR II | 149.1 / 155.2 | 149.1 / 155.2 | 147.8 / 154.3 |
+| top of the head to the chin, ANSUR 1988 | 206.4 / 217.4 | 212.6 / 225.4 | 217.6 / 232.0 |
+| root of the nose to the top of the head, ANSUR 1988 | 97.4 / 101.4 | 103.6 / 109.4 | 105.3 / 112.0 |
+
+What still lacks from top to chin is mostly face, about 3 to 4 mm between the root of the nose and the chin.
+The lids of the model meet 3 mm before the inner corner of the eye, which made every eye short. The slit now ends 33.1 mm apart in women and 33.7 in men, where 39.6 and 41.2 was, and the table has 32.3 and 32.9.
 
 ## Somebody in there
 
-`src/head/gaze.ts` decides where the person looks and when they blink, from the seed alone; `src/viewer/face/life.ts` carries it to the portrait.
+`src/head/gaze.ts` decides where the person looks and when they blink, from the seed alone; `src/viewer/person/actor.ts` carries it to the person on the stage, and the neck takes the turn of the head.
 The eyes jump and rest, the head comes after them, and while the head turns the eyes hold their place.
-One finger on the picture is looked at; two fingers turn and zoom.
+On the face tab one finger on the picture is looked at; two fingers turn and zoom.
 The clock runs in fixed steps, so the same seed gives the same looks and blinks at any frame rate.
-The lids move by six shapes made once per person after the face is on screen, in about 75 ms on a Mac.
+The lids move by six shapes made once per person after the person is on screen.
 
 ## Open
 
-- Neck: its width follows the body, but it is not joined to the 48 points of the ring. Over twelve people the ring lies 10 to 14 mm from the nearest vertex on average, 25 mm at worst.
+- No phone has been measured.
 - Children: only adults here.
 - Lashes of a shut eye still point upwards.
 

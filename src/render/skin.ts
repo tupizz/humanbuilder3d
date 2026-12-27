@@ -1,6 +1,6 @@
 // Skin in TSL: light wraps under the surface, shine by region, and a relief of pores, furrows and lines of age.
 import * as THREE from 'three/webgpu'
-import { Fn, atan, attribute, cameraPosition, diffuseColor, faceDirection, float, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalLocal, normalView, normalWorld, positionGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { Fn, atan, attribute, cameraPosition, diffuseColor, faceDirection, float, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalView, normalWorld, positionGeometry, positionView, positionViewDirection, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { blocker } from './light.ts'
 import { COARSE_TILE, FINE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
 
@@ -15,10 +15,8 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
 
   direct(input: Parameters<THREE.PhysicalLightingModel['direct']>[0], builder: THREE.NodeBuilder) {
     const toLamp = input.lightDirection as THREE.Node<'vec3'>
-    // hair takes light that comes in low over forehead and temples, and lets only what falls straight into a parting reach the scalp
-    const facing = normalView.dot(toLamp), scalp = smoothstep(0.35, 0.8, attribute<'vec4'>('marks', 'vec4').x)
-    const crowned = mix(float(1), smoothstep(0.2, 0.55, facing), this.skull.crown.mul(this.haired)), parted = mix(float(1), smoothstep(0.4, 0.85, facing), scalp.mul(this.haired))
-    const past = this.skull.open(toLamp).mul(crowned).mul(parted)
+    const marks = attribute<'vec4'>('marks', 'vec4')
+    const past = this.skull.onSkin({ direction: toLamp, facing: normalView.dot(toLamp), haired: this.haired, scalp: smoothstep(0.35, 0.8, marks.x), ear: smoothstep(0.7, 0.95, marks.y), cavity: marks.z })
     const light = { ...input, lightColor: (input.lightColor as THREE.Node<'vec3'>).mul(past) } as typeof input
     const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'> } }
     super.direct(light, builder)
@@ -41,9 +39,6 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
     return new SkinLightingModel(this.skull, this.haired)
   }
 }
-
-// Sky from above and light bounced off the floor, so the side away from the lamp keeps its form.
-export const bounceLight = () => new THREE.Group()
 
 type Float = THREE.Node<'float'>
 type Vec3 = THREE.Node<'vec3'>
@@ -72,27 +67,6 @@ const raised = Fn(([dx, dy]: [Float, Float]) => {
   const det = across.dot(r1).mul(faceDirection)
   return det.abs().mul(normalView).sub(det.sign().mul(dx.mul(r1).add(dy.mul(r2)))).normalize()
 })
-
-/**
- * Turns the head on a bust that stays: the whole angle above the jaw, less and less down the neck.
- * `turn` is yaw, pitch and roll in radians; `jaw` the height and depth of the angle of the jaw, then of the chin.
- */
-export function bendNeck(material: THREE.MeshPhysicalNodeMaterial) {
-  const turn = uniform(new THREE.Vector3()), pivot = uniform(new THREE.Vector3()), jaw = uniform(new THREE.Vector4())
-  material.positionNode = Fn(() => {
-    const top = mix(jaw.x, jaw.z, smoothstep(jaw.y, jaw.w, positionGeometry.z)).sub(0.004)
-    const a = turn.mul(smoothstep(top.sub(0.085), top, positionGeometry.y))
-    const c = a.cos().toVar(), s = a.sin().toVar()
-    const around = (v: Vec3) => {
-      const x = v.x.mul(c.z).sub(v.y.mul(s.z)), y = v.x.mul(s.z).add(v.y.mul(c.z))
-      const y1 = y.mul(c.y).sub(v.z.mul(s.y)), z = v.z.mul(c.y).add(y.mul(s.y))
-      return vec3(x.mul(c.x).add(z.mul(s.x)), y1, z.mul(c.x).sub(x.mul(s.x)))
-    }
-    normalLocal.assign(around(normalLocal))
-    return around(positionLocal.sub(pivot)).add(pivot)
-  })()
-  return { turn, pivot, jaw }
-}
 
 /**
  * How much of what the skin would mirror is hidden by the neck, taken as an upright column.

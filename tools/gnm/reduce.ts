@@ -1,6 +1,6 @@
-// GNM_DIR=... node tools/gnm/reduce.ts [modes] [bits] : writes out/base/head.bin, what a phone would load.
+// GNM_DIR=... node tools/gnm/reduce.ts [modes] [bits] : writes src/head/data/head-1.bin, what a phone loads.
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { brotliCompressSync } from 'node:zlib'
+import { gzipSync } from 'node:zlib'
 import { pack, small, type Tables } from '../../src/head/base/file.ts'
 import { Region } from '../../src/head/cage.ts'
 import { ownFields } from './fields.ts'
@@ -77,6 +77,7 @@ export function reduce(model: Model, modes: number, bits: 8 | 16): Tables {
     markWeights: { data: Float32Array.from(marks.flatMap((m) => [m[1], m[3], m[5]])), shape: [68, 3] },
     lines: { data: Uint16Array.from(lines.flat()), shape: lines.map((l) => l.length) },
     eyes: { data: Float32Array.from([...model.joints.subarray(6, 12), ...joints.flatMap((j) => [...j])]), shape: [kept.length + 1, 6] },
+    joint: { data: Float32Array.from([...model.joints.subarray(3, 6), ...kept.flatMap((k) => [...model.jointIdentity.subarray(k * 12 + 3, k * 12 + 6)])]), shape: [kept.length + 1, 3] },
     steer: { data: steering(model), shape: [7, MODES] },
     looks: { data: Float32Array.from([...looks.w, looks.women, looks.men]), shape: [MODES + 2] },
     own: small(ownFields(model), 8, [4, VERTICES, 3]),
@@ -88,8 +89,9 @@ export function reduce(model: Model, modes: number, bits: 8 | 16): Tables {
 }
 
 if (process.argv[1].endsWith('reduce.ts')) {
-  const bytes = pack(reduce(readModel(), Number(process.argv[2] ?? 170), process.argv[3] === '16' ? 16 : 8))
-  mkdirSync('out/base', { recursive: true })
-  writeFileSync('out/base/head.bin', bytes)
-  console.log('MB', (bytes.length / 1e6).toFixed(2), 'compressed', process.argv[4] ? (brotliCompressSync(bytes, { params: { 1: 9 } }).length / 1e6).toFixed(2) : '-')
+  const bytes = gzipSync(pack(reduce(readModel(), Number(process.argv[2] ?? 100), process.argv[3] === '16' ? 16 : 8)), { level: 9 })
+  bytes[9] = 255 // the system that packed it does not matter
+  mkdirSync('src/head/data', { recursive: true })
+  writeFileSync('src/head/data/head-1.bin', bytes)
+  console.log('MB', (bytes.length / 1e6).toFixed(2))
 }

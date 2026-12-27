@@ -1,7 +1,7 @@
 /**
  * node tools/hair-preview.ts [--query "s=3&hr.length=long"]... [--views 0,40,90,180] [--views 0,temple:20,crown:180] [--focus head|bust|hairline|crown|temple] [--samples 2] [--light studio|side|back] [--blink 1] [--bald] [--out out/hair/preview.png]
  * People with skin and hair straight from Node, drawn as the page draws them. For the daily work; the page has the last word.
- * Needs out/base/head.bin (docs/face-base.md). The eyes are plain discs here, so these pictures are for judging hair, never for showing a person.
+ * The eyes are plain discs here, so these pictures are for judging hair, never for showing a person.
  */
 import { mkdirSync, readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -43,8 +43,7 @@ const flat = (part: { positions: Float32Array; indices: Uint32Array }, color: [n
 })
 
 mkdirSync('out/hair', { recursive: true })
-const file = readFileSync('out/base/head.bin')
-const base = prepareBase(unpack(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer))
+const base = prepareBase(await unpack(readFileSync('src/head/data/head-1.bin')))
 const blink = { eyes_closed_l: Number(values.blink), eyes_closed_r: Number(values.blink) }
 const rows: Picture[][] = []
 for (const query of values.query) {
