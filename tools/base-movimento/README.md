@@ -8,9 +8,8 @@ Both sides of every film have the same person, the same learned body, the same c
 | --- | --- | --- |
 | A. Walk, any age (`move-base-2a`) | learned curves of 165 people | beats our engine in ten pairs of ten, for both critics |
 | Run | learned curves, 7 people and 17 stretches | preferred in film 1; changed since and not judged again; weak on how people differ |
-| Run to stop | one real piece of 1.7 s | preferred in film 1 |
-| B. Settling, first step, stop from a walk | | not done |
-| C. Crouch, box, shoulder, one arm | | not done |
+| B. First step, stop from a walk and from a run, settling (`move-base-2b`) | 16 real pieces of 7 people | done; not judged blind |
+| C. Crouch, box, shoulder, one arm | real pieces, hands and feet solved by us | under way |
 | D. Stairs | | waits for `life-2` |
 
 ## Part A: the walk
@@ -55,6 +54,30 @@ The recordings say 8 cm and 3.7 cm, and ours are 8.8 and 3.5, so I left them.
 
 So the data shows little, and nothing was exaggerated by hand. These were healthy people in a laboratory.
 
+**Width of the steps.** From the front our feet seemed to land on one line, and Tadeu's coordinator asked for the width of real people.
+137 of them put their ankles 8.6 cm apart (median; 1.9 to 16.1 cm holds 96 % of the steps), and 0.8 % of their steps cross.
+Ours are 8.3 cm apart (3.5 to 14.3) and none crosses, so the plan of the steps stays.
+The front camera was turned by 8 degrees, which moves the far foot 4 cm towards the near one. It now looks straight.
+Width hardly grows with age (0.4 cm in 20 years) or weight (0.3 cm for 5 points of BMI), and both are within the error.
+Apart from speed, people past 55 sway a little more, stand on both feet 12 ms longer in 20 years and turn the toes out 2.4 degrees more; heavy people differ in nothing we can trust.
+
+## Part B: first step, stop and settling
+
+Sixteen pieces: five first steps, five stops from a walk and six from a run, of seven people in the Carnegie Mellon archive.
+A person takes the next of the pieces nearest to the speed, so nobody stops twice alike, and a piece is mirrored when the other foot leads.
+
+- A stop ends with the small sway that was recorded and then goes over into `atEase`. The body stands still at the end, 5 to 6 degrees off in the ankles.
+- What the body did before a change dies away in 0.45 s, with its place and its speed, so there is no jump.
+- From standing, the foot that carries less goes first, and the learned walk takes over as a foot lands.
+
+**How far a piece can be bent.** Times the recorded speed, on a man of 1.78 m, with feet sliding 7 mm at most and nothing above 60 g:
+
+| | Clean | In m/s | What breaks beyond |
+| --- | --- | --- | --- |
+| First steps | 0.6 to 1.2 | 0.6 to 1.6 | a toe sinks 12 mm at 1.3 |
+| Stop from a walk | 0.6 to 1.35 | 0.55 to 1.4 | a toe sinks 8 to 15 mm |
+| Stop from a run | 0.85 to 1.2 | recorded at 1.8 to 5.0 | slides 29 to 60 mm, or snaps at 66 to 91 g |
+
 ## How it works
 
 Our engine still decides where and when each foot lands, how the centre of mass travels and where the person is going.
@@ -63,42 +86,41 @@ Our solver joins the two, so a planted foot stays where the engine put it.
 Each person gets a steady draw of ten ways in which measured people differ.
 The left differs from the right by what 135 people showed, and each step differs from the one before by real strides, replayed in the order they were walked.
 The run has neither yet: too few strides.
-`pieces.ts` starts the stop when a foot lands and keeps the speed the body had; the piece is mirrored when the other foot lands first.
+`pieces.ts` switches between the learned gait and the pieces of `piece.ts`, and one place turns either into a pose.
 
 ## What it needs in the engine
 
 - In `src/motion`: a file for the curves, one for the pieces, and `tick` split in two, so that the plan of the steps runs without the old pose.
 - What stays: steps, centre of mass, directions, stairs, balance, `planted`, the solver and the joint limits.
 - What goes: the formulas for the angles of pelvis, trunk, arms and swing foot in walk and run.
-- After a stop the proof only stands there. Walking on again needs the engine to take the state back.
+- After a stop our person walks on with a first step of the recordings. A run still starts as the engine does it.
 
 ## Checks of rule 7
 
 `checks.ts` runs them on five people (1.50 m, 1.78 m, 2.00 m, 45 % fat, 75 years), during the changes too.
-`checks.ts broken` breaks the movement on purpose in eight ways, and every one is caught.
-Worst value of the learned side:
+`checks.ts broken` breaks the movement on purpose in nine ways, and every one is caught.
+Worst value of the learned side, on the learned body with its shoe:
 
-| | Wanted | Walk, its start and stop | Walk, turning | Run, its start and stop | Run, turning |
-| --- | --- | --- | --- | --- | --- |
-| Planted foot slides, mm | 5, turning 8 | **6** (45 % fat) | 4 | **6** (75 years) | **71** |
-| Foot under the floor, mm | 3 | 0 | 0 | 0 | **10** |
-| Trailing foot leaves early, mm | 15 | 2 | 2 | 4 | **53** |
-| Snap, g | 60 | 31 | 29 | 50 | **139** |
-| Joint speed against the fastest measured | 1.5 | **2.0** (knee, 1.50 m) | 1.3 | 1.5 | **2.3** |
-| Limb inside the body, mm | 5 | 0 | 0 | 0 | **64** |
-| Over a joint limit | 0 | 0 | 0 | 0 | 0 |
-| Seam of the cycle, degrees | 1 | not measured | | 0.8 | |
+| | Wanted | First steps, walk, stop, walking on | Walk, turning | Run and its stop | Between walk and run | Run, turning |
+| --- | --- | --- | --- | --- | --- | --- |
+| Planted foot slides, mm | 5, turning 8 | **7** (1.78 m) | **14** (1.50 m) | **6** (75 years) | **10** | **68** |
+| Foot under the floor, mm | 3 | **6** (1.50 m) | 0 | **5** (2.00 m) | 2 | **12** |
+| Trailing foot leaves its place, mm | 15 | 3 | 4 | 4 | 5 | **50** |
+| Snap, g | 60 | 35 | 39 | 50 | 50 | **139** |
+| Joint speed against the fastest measured | 1.5 | **1.8** (knee, 1.50 m) | **2.3** | 1.5 | **1.7** | **2.3** |
+| Limb inside the body, mm | 5 | 0 | 0 | 0 | 4 | **60** |
+| Over a joint limit | 0 | 0 | 0 | 0 | 0 | 0 |
+| Seam of the cycle, degrees | 1 | | | 0.7 | | |
 
-- Turning while running fails in our engine as well (65 mm on the man of 1.78 m): its plan crosses the legs. The plan belongs to `src/motion`.
+- Turning while running fails in our engine as well (65 mm on the man of 1.78 m, measured on the older body): its plan crosses the legs. The plan belongs to `src/motion`.
 - A joint reverses for a single frame up to 8 times in a stretch, mostly the knee as it straightens. The rule wants none.
 - The walk has no cycle to join: every stride differs. The measure was not made for it.
-- From walk to run and back, five people: 4 mm, 50 g, 1.5 times, and 6 mm of one leg in the other on the person of 1.50 m.
 - Forearm in the body at 45 % fat: 28 mm in film 1, 0 now.
 
 | Cost | |
 | --- | --- |
 | Curves | 99 kB |
-| The stop | 13 kB |
+| The pieces | 200 kB, with those of part C |
 | One tick | not measured again since film 1, when it was 1.6 ms with the engine underneath |
 
 **No phone was measured.**
@@ -110,7 +132,7 @@ Limbs are measured with capsules around the bones, not with the skin.
 | --- | --- | --- |
 | [Van Criekinge 2023](https://springernature.figshare.com/articles/dataset/24192480), 138 adults | Walk | "CC0" |
 | [Lencioni 2019](https://doi.org/10.6084/m9.figshare.c.4494755.v1), 28 adults used | Walk at other speeds | "CC0" |
-| [CMU](http://mocap.cs.cmu.edu), 7 people used | Run, stop | "You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form." |
+| [CMU](http://mocap.cs.cmu.edu), 7 people for the run and 7 for the pieces | Run, first steps, stops | "You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form." |
 
 CMU did not answer, so I read its page in the 2025 copy at web.archive.org.
 We may ship the stop inside the product, but must not offer it as a file of movement for sale.
@@ -120,7 +142,7 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 ## Limits
 
 - Walk: adults of 20 to 86, 48 to 157 kg, 1.42 to 1.92 m, barefoot, in a laboratory. No children, and nobody of 2.00 m: there the nearest measured person is used.
-- Run and stop: 7 people of Carnegie Mellon's archive, which gives no ages or weights. An old or heavy person runs like them.
+- Run, first steps and stops: 7 people for the run and 7 for the pieces, of Carnegie Mellon's archive, which gives no ages or weights. An old or heavy person runs like them.
 - Markers sit on the skin. I took back 10 degrees at the elbow and 2 to 8 at the shoulder, tipped the pelvis by 3 to 4 and stood the walking trunk up by 2. Part of that is by eye.
 - The amplitudes were matched on five people of ours, the same five as in the table above. Another five were not tried.
 - The hand is learned for the walk only. In the run the archive has it for two people and they disagree, so the wrist stays quiet.
@@ -131,10 +153,12 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 - Walk: the knee lands 4 degrees too bent, and fingers keep one spread pose.
 - Walk: a heavy man lands as lightly as a slim one, say both critics.
 - Run: hands meet in front of the body, and the ball of the foot passes lower than in the recordings (4 cm against 11, from 3 people).
-- The stop goes from the last braking step to feet together at once, with no sway afterwards. That is part B.
+- After the settling a person stands without moving at all. Waiting belongs to `life`.
+- First steps on the person of 1.50 m: the knee turns faster than anyone measured.
+- A person of 75 stops with the vigour of the younger people in the archive.
 
 ## Run again
 
 Run Python with `-I -B`; it needs numpy and scipy, and `MOTION_DATA` with the folder of the recordings.
 `get_cmu.py`, then `learn.py` (9 s) and `pieces.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`.
-`body.ts` reads the learned body from `out/base-movimento/corpo`: the scripts of tag `body-base-1`, and `probe/` of the plan of the learned body.
+`body.ts` takes the learned body and its shoe from `tools/preview/subjects/learned.ts`.
