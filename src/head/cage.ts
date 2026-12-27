@@ -1,5 +1,5 @@
 // The control cage of one head: fixed topology, positions from the person's landmarks.
-import { add, clamp, lerp, mix, normalize, scale, smoothstep, sub, type V3 } from './math.ts'
+import { add, clamp, distance, lerp, mix, normalize, scale, smoothstep, sub, type V3 } from './math.ts'
 import { formOf } from './form.ts'
 import { landmarks } from './landmarks.ts'
 import type { Shape } from './shape.ts'
@@ -50,7 +50,7 @@ export type Cage = {
   wet: number[][] // the same along the edge that touches the globe
 }
 
-export function buildCage(shape: Shape, ring: V3[]): Cage {
+export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   const marks = landmarks(shape)
   const form = formOf(shape, marks)
 
@@ -136,29 +136,30 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   }
 
   // Neck: the lowest rows run from the jaw line, or the base of the skull, into whatever ring the body hands over.
-  const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
-  const ringAt = (angle: number): V3 => {
-    const half = ring.slice(0, ring.length / 2 + 1)
-    const angles = half.map((p, i) => (i === 0 ? 0 : i === half.length - 1 ? Math.PI : Math.atan2(p[0] - centre[0], p[2] - centre[2])))
-    let i = 1
-    while (i < half.length - 1 && angles[i] < angle) i++
-    return mix(half[i - 1], half[i], clamp((angle - angles[i - 1]) / (angles[i] - angles[i - 1] || 1), 0, 1))
+  // Every column has its own place on the ring, the same on everybody.
+  const ringAt = (u: number): [point: V3, up: V3] => {
+    const s = (u / (COLUMNS - 1)) * (ring.length / 2), i = Math.min(ring.length / 2 - 1, Math.floor(s))
+    return [mix(ring[i], ring[i + 1], s - i), normalize(mix(ups[i], ups[i + 1], s - i))]
   }
   // Row where each column lets go of the sculpt, changing gradually so no crease shows where it does.
-  const anchors = [15, 15, 15, 15, 14.8, 14.4, 13.9, 13.3, 12.7, 12.1, 11.5, 11.1, 11, 11, 11, 11, 11, 11]
+  const anchors = [15, 15, 15, 15, 14.8, 14.4, 13.9, 13.3, 12.6, 11.8, 10.9, 10.1, 9.6, 9.4, 9.3, 9.3, 9.3, 9.3]
+  const ringY = (u: number) => lerp(ring[0][1], ring[ring.length / 2][1], smoothstep(0, COLUMNS - 1, u))
   for (let u = 0; u < COLUMNS; u++) {
-    const anchor = anchors[u]
-    const above = mix(points[at(u, Math.floor(anchor))], points[at(u, Math.ceil(anchor))], anchor % 1)
-    const angle = u === 0 ? 0 : u === COLUMNS - 1 ? Math.PI : Math.atan2(above[0], above[2] - centre[2])
-    // The last row lands just above the ring, so the edge has nothing to fold over.
-    const end = add(ringAt(angle), [0, 6, 0])
-    for (let row = Math.floor(anchor) + 1; row < ROWS; row++) {
-      const t = (row - anchor) / (ROWS - 1 - anchor)
-      const p = mix(above, end, t)
-      // The nape and the sides of the neck curve inwards on the way down.
-      const pinch = 1 - smoothstep(4, 8, u) * 0.07 * Math.sin(Math.PI * t)
+    // A short neck starts higher up the skull, so that the nape always has room to turn in.
+    let anchor = anchors[u]
+    const height = (a: number) => lerp(points[at(u, Math.floor(a))][1], points[at(u, Math.floor(a) + 1)][1], a % 1)
+    while (anchor > 7 && height(anchor) - ringY(u) < 46 * smoothstep(6, 13, u)) anchor -= 0.1
+    const from = Math.floor(anchor)
+    const above = mix(points[at(u, from)], points[at(u, from + 1)], anchor % 1)
+    // The last row lands just above the ring, so the edge has nothing to fold over, and arrives the way the neck runs.
+    const [point, up] = ringAt(u)
+    const end = add(point, scale(up, 6)), long = distance(above, end)
+    const leave = scale(normalize(sub(above, points[at(u, from - 1)])), long * 0.55), arrive = scale(up, -long * 1.1)
+    for (let row = from + 1; row < ROWS; row++) {
+      const t = (row - anchor) / (ROWS - 1 - anchor), s = 1 - t
+      const p = add(add(scale(above, (1 + 2 * t) * s * s), scale(leave, t * s * s)), add(scale(end, t * t * (3 - 2 * t)), scale(arrive, t * t * (t - 1))))
       const v = at(u, row)
-      points[v] = [u === 0 || u === COLUMNS - 1 ? 0 : p[0] * pinch, p[1], centre[2] + (p[2] - centre[2]) * pinch]
+      points[v] = [u === 0 || u === COLUMNS - 1 ? 0 : p[0], p[1], p[2]]
       jaw[v] = 0
     }
   }

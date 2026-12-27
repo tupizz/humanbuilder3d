@@ -1,5 +1,5 @@
 // Person record -> one closed head down to the neck ring, plus the fixed subdivision that smooths it.
-import { add, mix, scale, smoothstep, sub, type V3 } from './math.ts'
+import { add, lerp, mix, scale, smoothstep, sub, type V3 } from './math.ts'
 import { createWarp } from './rbf.ts'
 import { shapeOf, type Shape } from './shape.ts'
 import { createRng } from '../person/rng.ts'
@@ -8,6 +8,7 @@ import { neckRing, type NeckRing } from '../person/neck.ts'
 import type { Person } from '../person/person.ts'
 import { regionId, type SkinnedPart } from '../person/part.ts'
 import { bone } from '../body/skeleton.ts'
+import { landmarks } from './landmarks.ts'
 import { Region, buildCage, insideEye, type Cage } from './cage.ts'
 import { applyRow, compile, subdivide, type Matrix, type Subdivision } from './subdivide.ts'
 
@@ -101,7 +102,10 @@ function cageBuffer(cage: Cage, top: Topology): Float32Array {
 const smooth = ['v', 'n', 'g', 'prn', 'sn', 'sl', 'pg', 'gn', 'zy', 'go', 'ft', 'al', 'op', 'eu', 'tr']
 const local = ['en', 'ex', 'ch', 'sto', 'stoLow']
 
-function correct(cage: Cage, top: Topology) {
+function correct(cage: Cage, top: Topology, ring: V3[]) {
+  // The neck already ends on the ring: what moves the face must not move it off again.
+  const front = ring[0], back = ring[RING / 2]
+  const free = (p: V3) => smoothstep(4, 34, p[1] - lerp(back[1], front[1], (p[2] - back[2]) / (front[2] - back[2])))
   for (let pass = 0; pass < 2; pass++) {
     const buffer = cageBuffer(cage, top)
     const from: V3[] = [], to: V3[] = []
@@ -121,7 +125,7 @@ function correct(cage: Cage, top: Topology) {
     }
     const warp = createWarp(from, to, 2)
     cage.points.forEach((p, i) => {
-      const q = warp(p)
+      const q = mix(p, warp(p), free(p))
       cage.points[i] = p[0] === 0 ? [0, q[1], q[2]] : q
     })
     cage.eye = { centre: [cage.eye.centre[0], ...(warp(cage.eye.centre).slice(1) as [number, number])] } // the globe goes where its lids go
@@ -164,13 +168,14 @@ function prepare(person: Person) {
   const body = measure(person)
   const neck = neckRing(body)
   const ring = ringPoints(neck)
-  // Head frame: y = 0 at the ear canals; in depth, the eyeballs sit where the body puts the eye joints.
-  const eyeDepth = shape.depthNasion ** 2 - (shape.headBreadth * 0.476) ** 2 - (shape.noseHeight * 0.57) ** 2
-  const origin: V3 = [0, body.head.tragionY, body.joints.eye[2] - (Math.sqrt(Math.max(400, eyeDepth)) - 20.5) / 1000]
+  // Head frame: y = 0 at the ear canals; in depth the skull is centred over the neck where the body puts it.
+  const { g, op } = landmarks(shape)
+  const origin: V3 = [0, body.head.tragionY, body.head.centreZ - (g[2] + op[2]) / 2000]
   const local = ring.map((p) => scale(sub(p, origin), 1000))
-  const cage = buildCage(shape, local)
+  const ups = ring.map((_, i): V3 => [neck.tangents[i * 3], neck.tangents[i * 3 + 1], neck.tangents[i * 3 + 2]])
+  const cage = buildCage(shape, local, ups)
   topology ??= buildTopology(cage)
-  correct(cage, topology)
+  correct(cage, topology, local)
   return { shape, cage, neck, ring, origin, top: topology }
 }
 
@@ -220,7 +225,8 @@ export function buildHead(person: Person): Head {
   }
   ring.forEach((p, i) => positions.set(p, (top.count + i) * 3))
   const indices = stitch(positions, top, ring)
-  settle(positions, neck, ring, top.count)
+  settle(positions, neck, ring)
+  relax(positions, indices, top.count)
 
   const zone = new Uint8Array(total)
   zone.set(top.region)
@@ -314,13 +320,11 @@ function stitch(positions: Float32Array, top: Topology, ring: V3[]): Uint32Array
   })
   edge = [...loop.slice(start), ...loop.slice(0, start)]
   const rim = Array.from({ length: RING }, (_, i) => top.count + i)
-  // Both loops are walked by their angle round the neck, so no triangle leans across the others.
-  const turn = (a: number) => (a + 2 * Math.PI) % (2 * Math.PI)
-  const along = (list: number[], k: number) => (k === 0 ? 0 : k >= list.length ? 2 * Math.PI : turn(angle(list[k])))
+  // Both loops are walked by their share of the way round, so no triangle leans across the others on anybody.
   const triangles: number[] = []
   let i = 0, j = 0
   while (i < edge.length || j < rim.length) {
-    const takeEdge = j >= rim.length || (i < edge.length && along(edge, i + 1) <= along(rim, j + 1))
+    const takeEdge = j >= rim.length || (i < edge.length && (i + 1) / edge.length <= (j + 1) / rim.length)
     if (takeEdge) {
       triangles.push(edge[i % edge.length], rim[j % rim.length], edge[(i + 1) % edge.length])
       i++
@@ -333,34 +337,43 @@ function stitch(positions: Float32Array, top: Topology, ring: V3[]): Uint32Array
   return stitched
 }
 
-// Lay the bottom edge on the ring, 6 mm up the neck, each vertex keeping its own angle round it, and let the
-// two centimetres above it run into the ring, so no flange or fold stays where head meets body.
-function settle(positions: Float32Array, neck: NeckRing, ring: V3[], count: number) {
-  const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
-  const angleOf = (x: number, z: number) => (Math.atan2(x - centre[0], z - centre[2]) + 2 * Math.PI) % (2 * Math.PI)
-  const angles = ring.map((p, i) => (i === 0 ? 0 : angleOf(p[0], p[2])))
+// Lay the bottom edge on the ring, 6 mm up the neck, each vertex at its own share of the way round.
+function settle(positions: Float32Array, neck: NeckRing, ring: V3[]) {
   const tangent = (j: number): V3 => [neck.tangents[j * 3], neck.tangents[j * 3 + 1], neck.tangents[j * 3 + 2]]
-  const ringAt = (angle: number) => {
-    let k = 0
-    while (k < RING - 1 && angles[k + 1] < angle) k++
-    const next = (k + 1) % RING, end = next === 0 ? 2 * Math.PI : angles[next]
-    const f = Math.max(0, Math.min(1, (angle - angles[k]) / (end - angles[k])))
-    return { point: mix(ring[k], ring[next], f), up: mix(tangent(k), tangent(next), f) }
+  edge.forEach((v, i) => {
+    const s = (i / edge.length) * RING, k = Math.floor(s), next = (k + 1) % RING
+    positions.set(add(mix(ring[k], ring[next], s - k), scale(mix(tangent(k), tangent(next), s - k), 0.006)), v * 3)
+  })
+}
+
+// The rows above the edge relax between it and the neck, more the nearer they are, so no fold runs along the seam.
+let band: { v: number; around: number[]; share: number }[] | undefined
+function relax(positions: Float32Array, indices: Uint32Array, count: number) {
+  if (!band) {
+    const neighbours = Array.from({ length: count + RING }, () => new Set<number>())
+    for (let t = 0; t < indices.length; t += 3) for (let e = 0; e < 3; e++) {
+      const a = indices[t + e], b = indices[t + ((e + 1) % 3)]
+      neighbours[a].add(b)
+      neighbours[b].add(a)
+    }
+    band = []
+    const seen = new Set(edge)
+    let front = edge
+    const DEEP = 14
+    for (let depth = 1; depth < DEEP; depth++) {
+      const next = [...new Set(front.flatMap((v) => [...neighbours[v]]))].filter((v) => v < count && !seen.has(v))
+      for (const v of next) seen.add(v), band.push({ v, around: [...neighbours[v]], share: 0.6 * (1 - depth / DEEP) })
+      front = next
+    }
   }
-  for (let v = 0; v < count; v++) {
-    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2]
-    const { point } = ringAt(angleOf(x, z))
-    const share = smoothstep(0.004, 0.024, y - point[1])
-    if (y - point[1] >= 0.024) continue
-    const radius = Math.hypot(x - centre[0], z - centre[2]), goal = Math.hypot(point[0] - centre[0], point[2] - centre[2])
-    const k = (goal + (radius - goal) * share) / (radius || 1)
-    // Heights are squeezed into the room above the edge, keeping their order, so no two rows pile up.
-    const h = y - point[1]
-    positions.set([centre[0] + (x - centre[0]) * k, point[1] + 0.009 + (h > 0 ? h * 0.625 : h * 0.12), centre[2] + (z - centre[2]) * k], v * 3)
-  }
-  for (const v of edge) {
-    const { point, up } = ringAt(angleOf(positions[v * 3], positions[v * 3 + 2]))
-    positions.set(add(point, scale(up, 0.006)), v * 3)
+  for (let pass = 0; pass < 10; pass++) {
+    for (const { v, around, share } of band) {
+      for (let k = 0; k < 3; k++) {
+        let sum = 0
+        for (const n of around) sum += positions[n * 3 + k]
+        positions[v * 3 + k] += (sum / around.length - positions[v * 3 + k]) * share
+      }
+    }
   }
 }
 
