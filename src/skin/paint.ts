@@ -2,6 +2,8 @@
 import { createRng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import type { Head } from '../head/head.ts'
+import type { JoinedPerson } from '../person/join.ts'
+import { regionId } from '../person/part.ts'
 import { Region } from '../head/cage.ts'
 import { smoothstep, vertexNormals, type V3 } from '../head/math.ts'
 import { zoneColor, type Rgb, type Zone } from './tone/tone.ts'
@@ -88,6 +90,43 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     stubble[i] = Math.max(scalp, beard * 0.3)
   }
   return { color, stubble, thin, cavity, lip }
+}
+
+/** Up to five moles on the face: each its own place and size, and many faces with none. [x, y, z, radius] m. */
+export function moles(head: Head, person: Person): [number, number, number, number][] {
+  const random = createRng(person.seed, 'face.moles')
+  const count = Math.max(0, Math.floor(random.next() * 9) - 4)
+  const face: number[] = []
+  for (let i = 0; i < head.zone.length; i++) {
+    if (head.zone[i] === Region.skin && head.positions[i * 3 + 2] > head.origin[2] + 0.04) face.push(i)
+  }
+  return Array.from({ length: count }, () => {
+    const v = face[Math.floor(random.next() * face.length)]
+    const nudge = () => (random.next() - 0.5) * 0.002
+    return [head.positions[v * 3] + nudge(), head.positions[v * 3 + 1] + nudge(), head.positions[v * 3 + 2], 0.0006 + 0.0011 * random.next() ** 2]
+  })
+}
+
+/** The same skin data for a whole person: the head as painted, the body from the same pigment. */
+export function paintPerson(joined: JoinedPerson, head: Head, person: Person): SkinPaint {
+  const own = paintSkin(head, person)
+  const count = joined.positions.length / 3
+  const out: SkinPaint = {
+    color: new Float32Array(count * 3), stubble: new Float32Array(count), thin: new Float32Array(count),
+    cavity: new Float32Array(count), lip: new Float32Array(count),
+  }
+  const plain = zoneColor(person.skin, 'face'), neck = zoneColor(person.skin, 'neck'), palm = zoneColor(person.skin, 'palm')
+  const pale = [regionId('palm'), regionId('sole')]
+  const ringLow = Math.min(...Array.from(head.seam!, (v) => head.positions[v * 3 + 1]))
+  for (let i = 0; i < count; i++) {
+    const down = smoothstep(ringLow, ringLow - 0.09, joined.positions[i * 3 + 1])
+    out.color.set(pale.includes(joined.region[i]) ? palm : neck.map((c, k) => c + (plain[k] - c) * down), i * 3)
+  }
+  joined.headVertex.forEach((to, from) => {
+    out.color.set(own.color.subarray(from * 3, from * 3 + 3), to * 3)
+    for (const name of ['stubble', 'thin', 'cavity', 'lip'] as const) out[name][to] = own[name][from]
+  })
+  return out
 }
 
 // 1 on the hair bearing scalp: above a line that runs from the forehead, over the ear, down to the nape.

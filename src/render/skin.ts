@@ -1,6 +1,6 @@
 // Skin in TSL: light wraps under the surface, two layers of shine, pores, stubble.
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, diffuseColor, float, mix, mx_noise_float, mx_worley_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, smoothstep, uniform, vec3, bumpMap } from 'three/tsl'
+import { attribute, cameraPosition, diffuseColor, float, mix, mx_noise_float, mx_worley_noise_float, normalView, positionGeometry, positionViewDirection, positionWorld, smoothstep, step, uniform, vec3, bumpMap } from 'three/tsl'
 
 
 class SkinLightingModel extends THREE.PhysicalLightingModel {
@@ -13,11 +13,11 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
     super.direct(light, builder)
     const nl = normalView.dot(lightDirection)
     // Red travels furthest below the surface, so the shade line turns warm instead of grey.
-    const wrap = vec3(0.42, 0.2, 0.1)
+    const wrap = vec3(0.17, 0.09, 0.05)
     const soft = vec3(nl).add(wrap).div(wrap.add(1)).clamp(0, 1).pow(vec3(1.25))
     const scattered = soft.sub(nl.clamp(0, 1)).max(0)
     const through = positionViewDirection.dot(lightDirection.negate()).clamp(0, 1).pow(3).add(nl.negate().clamp(0, 1).mul(0.35))
-    const blood = vec3(0.9, 0.22, 0.1).mul(attribute<'float'>('thin', 'float')).mul(through).mul(0.55)
+    const blood = vec3(0.9, 0.22, 0.1).mul(attribute<'float'>('thin', 'float')).mul(through).mul(0.35)
     reflectedLight.directDiffuse.addAssign(lightColor.mul(diffuseColor.rgb).mul(scattered.add(blood)).mul(1 / Math.PI))
   }
 }
@@ -28,38 +28,46 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
   }
 }
 
+// Sky from above and light bounced off the floor, so the side away from the lamp keeps its form.
+export const bounceLight = () => new THREE.HemisphereLight(0xcfd9ea, 0x9a8774, 0.9)
+
 export function skinMaterial() {
   const material = new SkinMaterial()
   const hair = uniform(new THREE.Color(0x201510))
-  const p = positionLocal
+  // A person's own dark marks: x, y, z and radius in metres; radius 0 is none.
+  const moles = Array.from({ length: 5 }, () => uniform(new THREE.Vector4()))
+  const p = positionGeometry // the rest pose, so nothing swims when the body moves
   const stubble = attribute<'float'>('stubble', 'float'), cavity = attribute<'float'>('cavity', 'float')
   const albedo = attribute<'vec3'>('color', 'vec3')
 
   // Pores and hair dots are smaller than a pixel from afar: fade them out before they shimmer.
   const close = smoothstep(0.9, 0.35, cameraPosition.distance(positionWorld))
-  const mottle = mx_noise_float(p.mul(520)).mul(0.05).add(mx_noise_float(p.mul(220)).mul(0.06)).add(mx_noise_float(p.mul(60)).mul(0.06))
-  const flush = mx_noise_float(p.mul(130)).mul(0.06).add(mx_noise_float(p.mul(45)).mul(0.05))
-  // A scatter of small dark marks, a few to a face.
-  const mole = smoothstep(0.16, 0.08, mx_worley_noise_float(p.mul(130))).mul(smoothstep(0.3, 0.45, mx_noise_float(p.mul(55))))
+  const mottle = mx_noise_float(p.mul(520)).mul(0.04).add(mx_noise_float(p.mul(220)).mul(0.045)).add(mx_noise_float(p.mul(60)).mul(0.05))
+  const flush = mx_noise_float(p.mul(130)).mul(0.05).add(mx_noise_float(p.mul(45)).mul(0.05))
+  const ragged = mx_noise_float(p.mul(1400)).mul(0.00035)
+  const mole = moles.reduce<THREE.Node<'float'>>((sum, m) => sum.max(smoothstep(m.w, m.w.mul(0.45), p.distance(m.xyz).add(ragged)).mul(step(0.00001, m.w))), float(0))
   // Follicles sit unevenly: the cells are bent by noise and differ in strength.
   const bend = vec3(mx_noise_float(p.mul(400)), mx_noise_float(p.mul(400).add(7)), mx_noise_float(p.mul(400).add(13)))
-  const dots = smoothstep(0.55, 0.2, mx_worley_noise_float(p.mul(1300).add(bend))).mul(mx_noise_float(p.mul(300)).add(0.8).clamp(0, 1))
-  const cover = mix(float(0.45), dots, close)
-  const skin = albedo.mul(vec3(mottle.add(1).add(flush), mottle.add(1).sub(flush.mul(0.5)), mottle.add(1).sub(flush.mul(0.3))))
-  material.colorNode = mix(skin.mul(mole.mul(-0.45).add(1)), hair, stubble.mul(cover).mul(0.75)).mul(cavity.mul(-0.3).add(1))
+  const dots = smoothstep(0.6, 0.15, mx_worley_noise_float(p.mul(1700).add(bend))).mul(mx_noise_float(p.mul(300)).add(0.9).clamp(0, 1))
+  const cover = mix(float(0.4), dots.mul(0.65).add(0.15), close)
+  const pore = smoothstep(0.0, 0.5, mx_worley_noise_float(p.mul(620).add(bend.mul(0.6))))
+  const skin = albedo
+    .mul(vec3(mottle.add(1).add(flush), mottle.add(1).sub(flush.mul(0.5)), mottle.add(1).sub(flush.mul(0.3))))
+    .mul(float(1).sub(pore.oneMinus().mul(close).mul(0.1)))
+  material.colorNode = mix(skin.mul(mole.mul(-0.6).add(1)), hair, stubble.mul(cover).mul(0.75)).mul(cavity.mul(-0.3).add(1))
 
-  const pore = smoothstep(0.0, 0.55, mx_worley_noise_float(p.mul(750))).add(mx_noise_float(p.mul(320)).mul(0.6))
-  const stipple = dots.mul(stubble).mul(-0.6)
+  const relief = pore.add(mx_noise_float(p.mul(320)).mul(0.5)).add(mole.mul(0.8))
+  const stipple = dots.mul(stubble).mul(-0.35)
   // Lips carry fine upright furrows in place of pores.
   const lip = attribute<'float'>('lip', 'float')
   const furrow = mx_noise_float(p.mul(vec3(1500, 220, 220))).abs().mul(1.4)
-  material.normalNode = bumpMap(mix(pore.add(stipple), furrow, lip).mul(close), float(0.55))
+  material.normalNode = bumpMap(mix(relief.add(stipple), furrow, lip).mul(close), float(0.8))
 
-  material.roughnessNode = float(0.6).add(mx_noise_float(p.mul(90)).mul(0.14)).add(stubble.mul(0.2)).sub(lip.mul(0.18))
+  material.roughnessNode = float(0.56).add(mx_noise_float(p.mul(90)).mul(0.12)).add(stubble.mul(0.2)).sub(lip.mul(0.16)).add(pore.oneMinus().mul(0.1))
   material.clearcoatNode = float(0.07).mul(cavity.oneMinus()).mul(stubble.oneMinus())
   material.clearcoatRoughnessNode = float(0.28)
   material.specularIntensityNode = cavity.mul(-0.8).add(1)
   material.ior = 1.4
   material.aoNode = cavity.mul(-0.5).add(1)
-  return { material, hair }
+  return { material, hair, moles }
 }

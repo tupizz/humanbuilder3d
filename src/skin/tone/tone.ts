@@ -46,7 +46,7 @@ export function linearRgb(spectrum: number[]): Rgb {
 
 export const skinColor = (pigment: Pigment): Rgb => linearRgb(reflectance(pigment))
 
-export type Zone = 'face' | 'cheek' | 'nose' | 'ear' | 'lid' | 'lip' | 'scalp' | 'neck'
+export type Zone = 'face' | 'cheek' | 'nose' | 'ear' | 'lid' | 'lip' | 'scalp' | 'neck' | 'palm'
 
 // Offsets from the person's own pigment. Cheek, nose, ear and neck follow the site means of ISSA;
 // lids and lips have no spectra there and are guessed.
@@ -59,13 +59,15 @@ const zones: Record<Zone, Pigment> = {
   lip: { melanin: 0.1, blood: 0.5 },
   scalp: { melanin: 0.02, blood: -0.03 },
   neck: { melanin: -0.02, blood: -0.18 },
+  palm: { melanin: 0, blood: 0.15 },
 }
 
 export function zoneColor(person: Pigment & { tan?: number }, zone: Zone): Rgb {
   const offset = zones[zone]
   const tan = (person.tan ?? 0) * 0.08
   return skinColor({
-    melanin: person.melanin + offset.melanin + (zone === 'lid' || zone === 'lip' ? 0 : tan),
+    // Palms and soles make far less pigment and hardly tan.
+    melanin: zone === 'palm' ? person.melanin * 0.45 : person.melanin + offset.melanin + (zone === 'lid' || zone === 'lip' ? 0 : tan),
     blood: person.blood + offset.blood,
   })
 }

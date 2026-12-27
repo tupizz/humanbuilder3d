@@ -1,0 +1,45 @@
+// The controls of a face: eight sliders and the button.
+import type { Person } from '../../person/person.ts'
+import { slider } from '../shell/controls.ts'
+import type { View } from '../shell/view.ts'
+
+// Only age reads as a number; the rest is judged by looking at the face.
+const silent = () => ''
+
+/** Fills the panel; returns the function that moves the controls to another person. */
+export function faceControls({ store, panel }: Pick<Parameters<View['mount']>[0], 'store' | 'panel'>): (p: Person) => void {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = 'Outra pessoa'
+  button.addEventListener('click', () => store.shuffle())
+  const bar = document.createElement('div')
+  bar.className = 'choices'
+  bar.append(button)
+  panel.append(bar)
+
+  const person = store.get()
+  const share = (label: string, value: number, min: number, max: number, input: (v: number) => void, show: (v: number) => string) =>
+    slider(panel, { label, min, max, step: 0.01, value, input, show })
+  const faceSlider = (label: string, name: string) =>
+    slider(panel, {
+      label, min: -2.5, max: 2.5, step: 0.1, value: person.face[name] ?? 0, show: silent,
+      input: (v) => store.set({ face: { ...store.get().face, [name]: v } }),
+    })
+  const sliders = {
+    melanin: share('Pele', person.skin.melanin, 0, 1, (v) => store.set({ skin: { melanin: v } }), silent),
+    sex: share('Sexo', person.sex, 0, 1, (v) => store.set({ sex: v }), (v) => (v < 0.3 ? 'mulher' : v > 0.7 ? 'homem' : 'meio')),
+    age: slider(panel, { label: 'Idade', min: 18, max: 90, step: 1, value: person.age, input: (v) => store.set({ age: v }), show: (v) => `${v} anos` }),
+    fat: share('Gordura', person.fat, 0.08, 0.45, (v) => store.set({ fat: v }), silent),
+    width: faceSlider('Rosto', 'width'),
+    jaw: faceSlider('Mandíbula', 'jaw'),
+    noseWidth: faceSlider('Nariz', 'noseWidth'),
+    eyes: faceSlider('Olhos', 'eyes'),
+  }
+  return (p: Person) => {
+    sliders.melanin.set(p.skin.melanin)
+    sliders.sex.set(p.sex)
+    sliders.age.set(p.age)
+    sliders.fat.set(p.fat)
+    for (const name of ['width', 'jaw', 'noseWidth', 'eyes'] as const) sliders[name].set(p.face[name] ?? 0)
+  }
+}

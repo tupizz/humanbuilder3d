@@ -1,0 +1,69 @@
+// What a head is dressed in: the materials of its parts, and the values that change with the person.
+import * as THREE from 'three/webgpu'
+import type { Head } from '../../head/head.ts'
+import type { Part } from '../../head/parts.ts'
+import type { Person } from '../../person/person.ts'
+import { createRng } from '../../person/rng.ts'
+import { hairColor, moles } from '../../skin/paint.ts'
+import { eyeMaterials } from '../../render/eye.ts'
+import { skinMaterial } from '../../render/skin.ts'
+
+const irisColors = [0x44230f, 0x5c3418, 0x764a22, 0x7d6630, 0x6d7a4c, 0x66849d]
+
+function irisColor(person: Person) {
+  const draw = createRng(person.seed, 'face.iris').next() * (1 - 0.7 * person.skin.melanin)
+  const at = [0.45, 0.68, 0.79, 0.86, 0.92].findIndex((limit) => draw < limit)
+  return irisColors[at < 0 ? irisColors.length - 1 : at]
+}
+
+export function geometry(part: Part, attributes: Record<string, [Float32Array, number]> = {}) {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(part.positions, 3))
+  for (const [name, [data, size]] of Object.entries(attributes)) g.setAttribute(name, new THREE.BufferAttribute(data, size))
+  g.setIndex(new THREE.BufferAttribute(part.indices, 1))
+  g.computeVertexNormals()
+  return g
+}
+
+export function createLook() {
+  const skin = skinMaterial()
+  const eyes = eyeMaterials()
+  const hairMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, side: THREE.DoubleSide })
+  const browMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
+  const lashMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
+  const tooth = new THREE.MeshPhysicalNodeMaterial({ color: 0xcfc3a8, roughness: 0.18 })
+  const gum = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a3b3b, roughness: 0.3 })
+  const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0xa4584f, roughness: 0.25 })
+  const tear = new THREE.MeshPhysicalNodeMaterial({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.22 })
+  const materials: Record<string, THREE.Material> = {
+    caruncle, tear,
+    sclera: eyes.sclera, cornea: eyes.cornea, brows: browMaterial, lashes: lashMaterial,
+    upper: tooth, lower: tooth, gums: gum, tongue: gum,
+  }
+
+  return {
+    skin, eyes, materials, browMaterial, lashMaterial,
+    /** The parts of the head as meshes, and every uniform that is this person's own. */
+    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person) {
+      for (const [name, part] of Object.entries(parts)) {
+        // The cornea dome draws the iris itself.
+        if (!materials[name]) continue
+        const mesh = new THREE.Mesh(geometry(part), materials[name])
+        mesh.receiveShadow = true
+        mesh.castShadow = materials[name] !== eyes.cornea
+        group.add(mesh)
+      }
+      eyes.left.value.set(...head.eyes[0])
+      eyes.right.value.set(...head.eyes[1])
+      eyes.iris.value.set(irisColor(person))
+      eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000
+      const marks = moles(head, person)
+      skin.moles.forEach((m, i) => m.value.set(...(marks[i] ?? ([0, 0, 0, 0] as const))))
+      const [r, g, b] = hairColor(person)
+      skin.hair.value.setRGB(r, g, b)
+      hairMaterial.color.setRGB(r, g, b)
+      browMaterial.color.setRGB(r * 0.9, g * 0.9, b * 0.9)
+      lashMaterial.color.setRGB(r * 0.45, g * 0.45, b * 0.45)
+    },
+  }
+}

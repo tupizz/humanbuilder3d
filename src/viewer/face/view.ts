@@ -1,31 +1,12 @@
 // The face tab: one head, turned by the finger, with a few controls.
 import * as THREE from 'three/webgpu'
 import { buildHeadScene } from '../../head/scene.ts'
-import type { Part } from '../../head/parts.ts'
-import { createRng } from '../../person/rng.ts'
 import type { Person } from '../../person/person.ts'
-import { hairColor, paintSkin } from '../../skin/paint.ts'
-import { eyeMaterials } from '../../render/eye.ts'
-import { skinMaterial } from '../../render/skin.ts'
-import { slider } from '../shell/controls.ts'
+import { paintSkin } from '../../skin/paint.ts'
+import { bounceLight } from '../../render/skin.ts'
 import type { View } from '../shell/view.ts'
-
-const irisColors = [0x2b1709, 0x3a2110, 0x4c2e14, 0x5a4320, 0x55603a, 0x4a6275]
-
-function irisColor(person: Person) {
-  const draw = createRng(person.seed, 'face.iris').next() * (1 - 0.7 * person.skin.melanin)
-  const at = [0.45, 0.68, 0.79, 0.86, 0.92].findIndex((limit) => draw < limit)
-  return irisColors[at < 0 ? irisColors.length - 1 : at]
-}
-
-function geometry(part: Part, attributes: Record<string, [Float32Array, number]> = {}) {
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(part.positions, 3))
-  for (const [name, [data, size]] of Object.entries(attributes)) g.setAttribute(name, new THREE.BufferAttribute(data, size))
-  g.setIndex(new THREE.BufferAttribute(part.indices, 1))
-  g.computeVertexNormals()
-  return g
-}
+import { faceControls } from './controls.ts'
+import { createLook, geometry } from './look.ts'
 
 // Studio set-ups for checking skin under different light: ?light=warm|cold|hard
 const lights = {
@@ -34,30 +15,16 @@ const lights = {
   hard: { key: 0xffffff, intensity: 4.2, environment: 0.18, exposure: 1.0, position: [-2.4, 1.4, 0.5] },
 }
 
-const percent = (v: number) => `${Math.round(v * 100)} %`
-const signed = (v: number) => (v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1))
-
 export const view: View = {
   id: 'face',
   label: 'Rosto',
   order: 2,
   mount({ stage, store, panel }) {
     const group = new THREE.Group()
-    stage.scene.add(group)
-    const skin = skinMaterial()
-    const eyes = eyeMaterials()
-    const hairMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, side: THREE.DoubleSide })
-    const browMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
-    const lashMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
-    const tooth = new THREE.MeshPhysicalNodeMaterial({ color: 0xcfc3a8, roughness: 0.18 })
-    const gum = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a3b3b, roughness: 0.3 })
-    const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0xa4584f, roughness: 0.25 })
-    const tear = new THREE.MeshPhysicalNodeMaterial({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.22 })
-    const materials: Record<string, THREE.Material> = {
-      caruncle, tear,
-      sclera: eyes.sclera, cornea: eyes.cornea, brows: browMaterial, lashes: lashMaterial,
-      upper: tooth, lower: tooth, gums: gum, tongue: gum,
-    }
+    const bounce = bounceLight()
+    stage.scene.add(group, bounce)
+    const look = createLook()
+    const { skin, eyes, browMaterial, lashMaterial } = look
 
     // The stage lights a whole body; for a head the shadow map must be far finer.
     const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight)!
@@ -99,24 +66,12 @@ export const view: View = {
         geometry(head, { color: [paint.color, 3], stubble: [paint.stubble, 1], thin: [paint.thin, 1], cavity: [paint.cavity, 1], lip: [paint.lip, 1] }),
         skin.material,
       )
+      surface.castShadow = surface.receiveShadow = true
       group.add(surface)
-      for (const [name, part] of Object.entries(parts)) {
-        // The cornea dome draws the iris itself.
-        if (materials[name]) group.add(new THREE.Mesh(geometry(part), materials[name]))
-      }
+      look.dress(group, head, parts, person)
       for (const mesh of group.children as THREE.Mesh[]) {
         if (clay && ![eyes.cornea, eyes.sclera, browMaterial, lashMaterial].includes(mesh.material as never)) mesh.material = clay
-        mesh.receiveShadow = true
-        mesh.castShadow = mesh.material !== eyes.cornea
       }
-      eyes.left.value.set(...head.eyes[0])
-      eyes.right.value.set(...head.eyes[1])
-      eyes.iris.value.set(irisColor(person))
-      const [r, g, b] = hairColor(person)
-      skin.hair.value.setRGB(r, g, b)
-      hairMaterial.color.setRGB(r, g, b)
-      browMaterial.color.setRGB(r * 0.9, g * 0.9, b * 0.9)
-      lashMaterial.color.setRGB(r * 0.45, g * 0.45, b * 0.45)
 
       const y = head.origin[1] - 0.012
       key.target.position.set(0, y, 0)
@@ -151,46 +106,12 @@ export const view: View = {
       sync(person)
     })
 
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = 'Outra pessoa'
-    button.addEventListener('click', () => store.shuffle())
-    const bar = document.createElement('div')
-    bar.className = 'choices'
-    bar.append(button)
-    panel.append(bar)
-
-    const person = store.get()
-    const share = (label: string, value: number, min: number, max: number, input: (v: number) => void, show: (v: number) => string) =>
-      slider(panel, { label, min, max, step: 0.01, value, input, show })
-    const faceSlider = (label: string, name: string) =>
-      slider(panel, {
-        label, min: -2.5, max: 2.5, step: 0.1, value: person.face[name] ?? 0, show: signed,
-        input: (v) => store.set({ face: { ...store.get().face, [name]: v } }),
-      })
-    const sliders = {
-      melanin: share('Pele', person.skin.melanin, 0, 1, (v) => store.set({ skin: { melanin: v } }), percent),
-      sex: share('Sexo', person.sex, 0, 1, (v) => store.set({ sex: v }), (v) => (v < 0.3 ? 'mulher' : v > 0.7 ? 'homem' : 'meio')),
-      age: slider(panel, { label: 'Idade', min: 18, max: 90, step: 1, value: person.age, input: (v) => store.set({ age: v }), show: (v) => `${v}` }),
-      fat: share('Gordura', person.fat, 0.08, 0.45, (v) => store.set({ fat: v }), percent),
-      width: faceSlider('Rosto', 'width'),
-      jaw: faceSlider('Mandíbula', 'jaw'),
-      noseWidth: faceSlider('Nariz', 'noseWidth'),
-      eyes: faceSlider('Olhos', 'eyes'),
-      mouth: faceSlider('Boca', 'mouth'),
-    }
-    function sync(p: Person) {
-      sliders.melanin.set(p.skin.melanin)
-      sliders.sex.set(p.sex)
-      sliders.age.set(p.age)
-      sliders.fat.set(p.fat)
-      for (const name of ['width', 'jaw', 'noseWidth', 'eyes', 'mouth'] as const) sliders[name].set(p.face[name] ?? 0)
-    }
+    const sync = faceControls({ store, panel })
 
     return () => {
       unsubscribe()
       cancelAnimationFrame(waiting)
-      stage.scene.remove(group)
+      stage.scene.remove(group, bounce)
       sheet.hidden = false
       for (const mesh of group.children as THREE.Mesh[]) mesh.geometry.dispose()
       key.position.copy(before.position)
