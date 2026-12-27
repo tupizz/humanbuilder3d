@@ -302,7 +302,7 @@ function growLong(g: Growth): Strand[] {
       const length = 25 + 75 * random.next() ** 2
       const points = hang(g, root, length, 1.5 + mass * 0.5 * random.next(), 4, 0.35 * random.normal(), q[2] > reach)
       cutBelow(points, cutLine(q))
-      if (!astray(points, q)) push(points, 0.1, Column.hair, 0, 0.25)
+      if (!astray(points, q)) push(round(points), 0.1, Column.hair, 0, 0.25)
     }
   }
   // The hair runs apart from the parting, so more of it starts there.
@@ -315,7 +315,7 @@ function growLong(g: Growth): Strand[] {
   }
   // Combed off the face the hairline is all one sees of the front, so it is made of hairs, not of locks.
   const bared = spec.way === 'back' ? 1 : 0.8
-  single(12000 + 8000 * bared, 'hair.front', (q) => { const d = scalp.inside(q); return d > -2 && d < 14 ? bared * smoothstep(-2, 6, d) * (1 - whisker(spec, q)) : 0 }, g.edge)
+  single(12000 + 8000 * bared, 'hair.front', (q) => { const d = scalp.inside(q); return d > -1 && d < 14 ? bared * smoothstep(-1, 7, d) * (1 - whisker(spec, q)) : 0 }, g.edge)
   if (spec.way === 'back') sideburns(g, push, random)
   fineHairs(g, push, random)
   return out

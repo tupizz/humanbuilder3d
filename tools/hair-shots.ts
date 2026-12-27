@@ -57,6 +57,7 @@ async function sheets(list: Sheet[], query = '') {
       for (const cell of sheet.cells) {
         shots.push({ png: await take(page, cell, last), label: cell.label })
         report[`${sheet.name} ${cell.label ?? cell.query}`] = last.info
+        if (!cell.build?.bald) report[`L* ${sheet.name} ${cell.label ?? cell.query} ${JSON.stringify(cell.shot)}`] = await page.evaluate(() => (window as any).LAB.lightness())
       }
       await contact(b.browser, shots, sheet.columns, sheet.cell, `out/hair/${sheet.name}${query ? '-gl' : ''}.png`)
     }
