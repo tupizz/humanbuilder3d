@@ -9,7 +9,7 @@ import { bone } from '../../src/body/skeleton.ts'
 import { legChain, type FootGoal, type Rig } from '../../src/motion/solver.ts'
 import { clamp } from '../../src/person/person.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { deg } from './piece.ts'
+import { deg } from '../../src/motion/real/legs.ts'
 
 const within = (v: number, [a, b]: readonly [number, number]) => clamp(v, a * deg, b * deg)
 const over = (v: number, [a, b]: readonly [number, number]) => Math.max(0, a * deg - v, v - b * deg)

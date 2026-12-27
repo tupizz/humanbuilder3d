@@ -1,21 +1,14 @@
 /** One recorded piece, fitted to a leg, a side and a speed; and what a source of movement says at one moment. */
-import { planted, type FootShape } from '../../src/motion/feet.ts'
-import type { Frame } from '../../src/motion/mover.ts'
-import type { FootGoal } from '../../src/motion/solver.ts'
-import { clamp, mix } from '../../src/person/person.ts'
-import type { Vec3 } from '../../src/person/vec.ts'
-import { lower } from './learned.ts'
+import { planted, type FootShape } from '../feet.ts'
+import type { Frame } from '../mover.ts'
+import type { FootGoal, Rig } from '../solver.ts'
+import { clamp, mix } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
+import { deg, G, gentle, lower, other, SIDES, smooth, wrap, type Side } from './legs.ts'
 
 export type Kind = 'stop' | 'halt' | 'start' | 'crouch' | 'lift' | 'pick'
 export interface Recorded { kind: Kind; foot: Side; /** when the hand is lowest, for what is done standing */ low?: number; froude: number; seconds: number; step: number; rows: number[][] }
 export interface Library { names: string[]; pieces: Recorded[] }
-export type Side = 'l' | 'r'
-export const SIDES = ['l', 'r'] as const, deg = Math.PI / 180, G = 9.81
-export const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
-export const smooth = (t: number) => ((t = clamp(t, 0, 1)), t * t * (3 - 2 * t))
-/** starts and ends without a push */
-export const gentle = (t: number) => ((t = clamp(t, 0, 1)), t * t * t * (10 + t * (6 * t - 15)))
-export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const MIRRORED = ['x', 'list', 'turn', 'side', 'twist', 'roll', 'face', 'wristX']
 export const ARM = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation', 'fist', 'shrug'] as const
 /** How much faster or slower than recorded a piece may be played, half of it in the steps and half in their time: as far as
@@ -31,7 +24,7 @@ export interface Stand { x: number; z: number; yaw: number }
 export interface Foot { stand?: Stand; goal: FootGoal; left: number }
 export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number } }
 export interface Place { x: number; y: number; z: number; heading: number }
-export interface Source { at: Place; look(): Look; advance(dt: number): void }
+export interface Source { at: Place; look(): Look; advance(dt: number): void; /** learns the pose that came of it */ follow?(frame: Frame, rig: Rig): void }
 
 export const put = (o: Place, x: number, z: number): [number, number] => {
   const c = Math.cos(o.heading), s = Math.sin(o.heading)

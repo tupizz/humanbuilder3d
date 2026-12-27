@@ -1,4 +1,4 @@
-"""Road C: short real pieces in our own angles, 30 times a second.  python -I -B pieces.py  ->  data/pieces.json
+"""Road C: short real pieces in our own angles, 30 times a second.  python -I -B pieces.py  ->  src/motion/real/data/steps.json and data/pieces.json
 
 Lengths are shares of the leg (thigh + shin) and times are divided by sqrt(leg / g), so that a piece fits another body.
 Lengths and angles (radians) are written as whole thousandths.
@@ -149,7 +149,8 @@ def piece(kind, name, t0, t1, zero):
 
 if __name__ == '__main__':
     zero = S.zero_of([people.bvh(n) for n in STANDING])
-    out = {'names': BODY + FOOT + HAND, 'pieces': [piece(*v, zero) for v in PIECES]}
-    text = json.dumps(out, separators=(',', ':'))
-    open(f'{HERE}/data/pieces.json', 'w').write(text)
-    print(len(text) / 1000, 'kB')
+    done = [piece(*v, zero) for v in PIECES]
+    for path, names, still in ((f'{HERE}/../../src/motion/real/data/steps.json', BODY + FOOT, False), (f'{HERE}/data/pieces.json', BODY + FOOT + HAND, True)):
+        text = json.dumps({'names': names, 'pieces': [p for p in done if (p['kind'] in STILL) == still]}, separators=(',', ':'))
+        open(path, 'w').write(text)
+        print(os.path.basename(path), len(text) / 1000, 'kB')

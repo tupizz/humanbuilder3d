@@ -14,7 +14,8 @@ import { centreOfMass, type Rig } from '../../src/motion/solver.ts'
 import { clamp, mix } from '../../src/person/person.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import { handFrame } from './hand.ts'
-import { deg, gentle, Playing, put, SIDES, smooth, type Body, type Hold, type Look, type Piece, type Place, type Side } from './piece.ts'
+import { deg, gentle, SIDES, smooth, type Side } from '../../src/motion/real/legs.ts'
+import { Playing, put, type Body, type Hold, type Look, type Piece, type Place } from '../../src/motion/real/piece.ts'
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
 export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; round?: boolean }

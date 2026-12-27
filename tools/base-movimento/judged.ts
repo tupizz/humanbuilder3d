@@ -7,7 +7,7 @@ import { FIVE, SCENES } from '../../src/motion/scenarios.ts'
 import { ball, box, BOXES } from './acts.ts'
 import { CURVES, PIECES, someone, type Someone } from './body.ts'
 import { performer, type Moving } from './film.ts'
-import { drawOf } from './learned.ts'
+import { drawOf } from '../../src/motion/real/gait.ts'
 import { People } from './pieces.ts'
 
 const OUT = 'out/base-movimento/judged', KINDS = ['engine', 'learned'] as const

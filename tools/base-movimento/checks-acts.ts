@@ -9,7 +9,7 @@ import type { Vec3 } from '../../src/person/vec.ts'
 import { ball, box, BOXES, HOIST, type Thing } from './acts.ts'
 import { CURVES, PIECES, someone } from './body.ts'
 import { handFrame } from './hand.ts'
-import { drawOf } from './learned.ts'
+import { drawOf } from '../../src/motion/real/gait.ts'
 import { People } from './pieces.ts'
 import { check, f, FASTEST, line, SIDES, sub, tick, WHO, type Body, type Tick } from './rules.ts'
 

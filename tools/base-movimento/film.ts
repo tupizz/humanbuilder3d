@@ -14,7 +14,7 @@ import { render, type Picture, type PreviewMesh } from '../preview/raster.ts'
 import { label, sheet } from '../preview/sheet.ts'
 import { CURVES, PIECES, someone } from './body.ts'
 import type { Thing } from './acts.ts'
-import { drawOf } from './learned.ts'
+import { drawOf } from '../../src/motion/real/gait.ts'
 import { People } from './pieces.ts'
 
 const FPS = 30, W = 480, H = 620, OUT = 'out/base-movimento'

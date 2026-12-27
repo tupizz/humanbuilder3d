@@ -29,6 +29,7 @@ export function someone(patch: PersonPatch, seed = 1): Someone {
   }
 }
 
-const read = (name: string) => JSON.parse(readFileSync(new URL(`./data/${name}.json`, import.meta.url), 'utf8'))
-export const CURVES = { ...read('curves'), ...read('stairs') }
-export const PIECES = read('pieces')
+const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+const REAL = '../../src/motion/real/data/', steps = read(`${REAL}steps.json`), done = read('./data/pieces.json')
+export const CURVES = { ...read(`${REAL}gait.json`), ...read('./data/stairs.json') }
+export const PIECES = { names: done.names, pieces: [...steps.pieces, ...done.pieces] }

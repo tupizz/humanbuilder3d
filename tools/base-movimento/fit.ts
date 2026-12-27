@@ -1,7 +1,7 @@
 /** How high and how far ahead the hips have to be for thigh and knee to do what they did in the recordings. */
 import { legAngles, stride, type Moment } from '../../src/motion/analyse.ts'
 import { CURVES, someone } from './body.ts'
-import { FIT, Learned } from './learned.ts'
+import { FIT, Learned } from '../../src/motion/real/learned.ts'
 
 /** Thigh and knee every tenth of a stride: 125 strides of adults under 50 (Van Criekinge), and the runs of four people (CMU). */
 const REAL = {

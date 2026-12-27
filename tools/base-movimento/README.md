@@ -188,14 +188,14 @@ Worst values of the five people in each stretch:
 ## How it works
 
 Our engine still decides where and when each foot lands, how the centre of mass travels and where the person is going.
-`learned.ts` reads speed, age, weight, height and sex, and gives the pelvis, trunk, head, arms, wrists, roll of the planted foot and swing of the leg.
+`src/motion/real/learned.ts` reads speed, age, weight, height and sex, and gives the pelvis, trunk, head, arms, wrists, roll of the planted foot and swing of the leg.
 Our solver joins the two, so a planted foot stays where the engine put it.
 Each person gets a steady draw of ten ways in which measured people differ.
 The left differs from the right by what 135 people showed, and each step differs from the one before by real strides, replayed in the order they were walked.
 They get 60 % of the recorded unevenness, because the planner adds its own: one stride is then 22 to 24 mm and 4.0 to 4.4 degrees from the next (median; 73 mm and 15 degrees at most), against 29 mm and 3.9 degrees in 137 people (66 mm and 10 degrees for 95 of 100 pairs).
 Up to `move-base-2b` our strides were twice as uneven as people's.
 The run has neither yet: too few strides.
-`pieces.ts` switches between the learned gait and the pieces of `piece.ts`, and one place turns either into a pose.
+`src/motion/real/people.ts` switches between the learned gait and the pieces of `piece.ts` beside it, and one place turns either into a pose.
 
 ## What it needs in the engine
 

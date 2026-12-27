@@ -6,7 +6,7 @@ import { atEase } from '../../src/life/ease.ts'
 import type { Command } from '../../src/motion/mover.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import { CURVES, PIECES, someone } from './body.ts'
-import { drawOf } from './learned.ts'
+import { drawOf } from '../../src/motion/real/gait.ts'
 import { People } from './pieces.ts'
 import { apart, check, f, FASTEST, FASTEST_WALK, JOINTS, joints, line, record, SIDES, sub, WHO, type Tick } from './rules.ts'
 
