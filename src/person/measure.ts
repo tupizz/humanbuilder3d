@@ -1,2 +1,3 @@
-/** Measurements of the body in metres. The face session reads the head and neck part. */
-export { bodyDensity, targets as measure, type Joints, type Measures } from './targets.ts'
+/** Measurements of the finished body in metres. The face session reads the head and neck part. */
+export { learnedMeasures as measure } from './learned.ts'
+export { bodyDensity, type Joints, type Measures } from './targets.ts'
