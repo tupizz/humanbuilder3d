@@ -9,11 +9,12 @@ import type { Head } from '../head.ts'
 import { clamp, distance, dot, mix, smoothstep, sub, type V3 } from '../math.ts'
 import { brows, lashes, wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
+import { findEars, shapeOwn, type Ear } from './own.ts'
 
 const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: [10], gums: [11], tongue: [12] } as const
 type Surface = { vertices: Uint32Array; indices: Uint32Array }
 
-export type Base = { tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[] }
+export type Base = { tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[]; earSides: Ear[] }
 
 export function prepareBase(tables: Tables): Base {
   const zone = tables.zone.data, corners = tables.triangles.data
@@ -31,6 +32,7 @@ export function prepareBase(tables: Tables): Base {
     tables, surfaces: cuts, zone: Uint8Array.from(cuts.skin.vertices, (v) => zone[v]),
     expressions: new TextDecoder().decode(tables.names.data as Uint8Array).split(' '),
     ears: [...zone.keys()].filter((v) => zone[v] === Region.ear),
+    earSides: findEars(tables.template.data, cuts.skin.vertices, cuts.skin.indices, (v) => zone[v] === Region.ear),
   }
 }
 
@@ -115,13 +117,13 @@ function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: numbe
   return pose
 }
 
-/** Lifts a shut lid off the eyeball and off the dome of the cornea, which stands further out. */
-function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, shut: number) {
+/** Lifts a moved lid off the eyeball and off the dome of the cornea, which stands further out where the eye looks. */
+function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Float32Array, gaze: V3, much: number) {
   skin.forEach((v, i) => {
     const d: V3 = [all[v * 3] - eye[0], all[v * 3 + 1] - eye[1], all[v * 3 + 2] - eye[2]], far = Math.hypot(...d)
     if (d[2] < 0.006 || far > 0.02 || far < 0.011 || (zone[i] !== Region.skin && zone[i] !== Region.lid)) return
-    const globe = 0.0147 + 0.0021 * smoothstep(0.008, 0.001, Math.hypot(d[0], d[1])) + (zone[i] === Region.skin ? 0.0007 : 0.0001)
-    const grow = 1 + shut * Math.max(0, globe / far - 1)
+    const globe = 0.0147 + 0.0021 * smoothstep(0.008, 0.001, Math.sqrt(Math.max(0, far * far - Math.max(0, dot(d, gaze)) ** 2))) + (zone[i] === Region.skin ? 0.0007 : 0.0001)
+    const grow = 1 + much * Math.max(0, globe / far - 1)
     for (let k = 0; k < 3; k++) all[v * 3 + k] = eye[k] + d[k] * grow
   })
 }
@@ -137,23 +139,51 @@ function nearest(p: V3, line: V3[]): V3 {
 }
 
 export type Expression = Record<string, number>
+export type Built = { head: Head; parts: Record<string, Part>; irisPlane: number }
 
-export function buildBaseHead(base: Base, person: Person, expression: Expression = {}): { head: Head; parts: Record<string, Part>; irisPlane: number } {
+/** What the lids do for a face that looks around, each at its full reach. The eyeballs turn by themselves. */
+const both = (pose: Expression): Expression => Object.fromEntries(Object.entries(pose).flatMap(([name, weight]) => [[`${name}_l`, weight], [`${name}_r`, weight]]))
+export const LIDS = {
+  shut: both({ eyes_closed: 1 }), half: both({ eyes_closed: 0.5 }),
+  up: both({ eyes_look_up: 1, upper_lid_raiser: 1.1 }), down: both({ eyes_look_down: 1 }),
+  left: both({ eyes_look_left: 1 }), right: both({ eyes_look_right: 1 }),
+}
+export type Lid = keyof typeof LIDS
+/** Degrees the eye has turned when the lids have made their whole move. */
+export const LID_REACH = { up: 25, down: 25, left: 30, right: 30 }
+
+export const buildBaseHead = (base: Base, person: Person, expression: Expression = {}): Built => poser(base, person)(expression)
+
+/** One person, ready to be built with any expression; every build has the same vertices in the same order. */
+export function poser(base: Base, person: Person): (expression?: Expression) => Built {
   const { tables } = base, identity = identityOf(base, person), { data, scale } = tables.template
-  const all = Float32Array.from(data, (v) => v * scale![0])
+  const calm = Float32Array.from(data, (v) => v * scale![0])
   const eyes = Float32Array.from(tables.eyes.data.subarray(0, 6))
   tables.kept.data.forEach((mode, row) => {
-    add(all, tables.identity, row, identity[mode])
+    add(calm, tables.identity, row, identity[mode])
     for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
   })
   const { bmi, old } = lifeOf(person), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
   // Fat fills the hollows and weighs on the jowl.
-  add(all, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6))
-  add(all, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi))
-  add(all, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4))
-  add(all, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
+  add(calm, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6))
+  add(calm, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi))
+  add(calm, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4))
+  add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
+  const at = (m: number): V3 => markOf(tables, calm, m), [high, low] = [at(62), at(66)]
+  shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, at(24)[1])
   // Lips lose height with the years and would show the teeth.
-  const pose: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, all, eyes, old) }
+  const resting: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old) }
+  return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
+}
+
+function markOf(tables: Tables, all: Float32Array, m: number): V3 {
+  const p: V3 = [0, 0, 0]
+  for (let j = m * 3; j < m * 3 + 3; j++) for (let k = 0; k < 3; k++) p[k] += tables.markWeights.data[j] * all[tables.marks.data[j] * 3 + k]
+  return p
+}
+
+function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, resting: Expression, expression: Expression): Built {
+  const { tables } = base, all = calm.slice(), pose = { ...resting }
   for (const side of 'lr') {
     // A closing lid gives back what it was moved at rest.
     const open = 1 - (expression[`eyes_closed_${side}`] ?? 0)
@@ -164,11 +194,7 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
   for (const [name, weight] of Object.entries(pose)) add(all, tables.expression, base.expressions.indexOf(name), weight)
 
   const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
-  const mark = (m: number): V3 => {
-    const p: V3 = [0, 0, 0]
-    for (let j = m * 3; j < m * 3 + 3; j++) for (let k = 0; k < 3; k++) p[k] += tables.markWeights.data[j] * all[tables.marks.data[j] * 3 + k]
-    return p
-  }
+  const mark = (m: number) => markOf(tables, all, m)
   const part = ({ vertices, indices }: Surface): Part => {
     const positions = new Float32Array(vertices.length * 3)
     vertices.forEach((v, i) => positions.set(all.subarray(v * 3, v * 3 + 3), i * 3))
@@ -178,8 +204,11 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
   const edges = tables.lines.shape.map((n) => tables.lines.data.subarray(from, (from += n)))
   // Learned from open and shut eyes one by one, a shut pair of lids can miss by half a millimetre: the edges are brought together.
   for (const [eye, side] of ['l', 'r'].entries()) {
-    const shut = smoothstep(0.5, 1, pose[`eyes_closed_${side}`] ?? 0), low = Array.from(edges[eye * 2 + 1], at)
-    if (shut) cover(all, base.surfaces.skin.vertices, base.zone, eyes.subarray(eye * 3, eye * 3 + 3), shut)
+    const amount = (name: string) => pose[`${name}_${side}`] ?? 0
+    const shut = smoothstep(0.5, 1, amount('eyes_closed')), moved = Math.max(smoothstep(0, 0.3, amount('eyes_closed')), ...['up', 'down', 'left', 'right'].map((way) => amount(`eyes_look_${way}`)))
+    const yaw = (LID_REACH.left * (amount('eyes_look_left') - amount('eyes_look_right')) * Math.PI) / 180, pitch = (LID_REACH.up * (amount('eyes_look_up') - amount('eyes_look_down')) * Math.PI) / 180
+    const gaze: V3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], low = Array.from(edges[eye * 2 + 1], at)
+    if (moved) cover(all, base.surfaces.skin.vertices, base.zone, eyes.subarray(eye * 3, eye * 3 + 3), gaze, moved)
     if (shut) for (const v of edges[eye * 2]) all.set(mix(at(v), nearest(at(v), low), shut), v * 3)
   }
   const lines = edges.map((edge) => Array.from(edge, at))
