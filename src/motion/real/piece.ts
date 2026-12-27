@@ -40,12 +40,13 @@ export class Piece {
   private readonly leg: number
   readonly kind: Kind
   readonly low: number
-  constructor(names: string[], r: Recorded, leg: number, mirror: boolean, bend: number) {
-    const long = Math.sqrt(bend)
+  /** `long` times as far as recorded and `bend` times as fast: half of the speed is in the steps unless told otherwise */
+  constructor(names: string[], r: Recorded, leg: number, mirror: boolean, bend: number, long = Math.sqrt(bend)) {
+    const quick = bend / long
     this.kind = r.kind
     this.leg = leg
-    this.dt = (r.step * Math.sqrt(leg / G)) / long
-    this.seconds = (r.seconds * Math.sqrt(leg / G)) / long
+    this.dt = (r.step * Math.sqrt(leg / G)) / quick
+    this.seconds = (r.seconds * Math.sqrt(leg / G)) / quick
     names.forEach((n, i) => {
       if (!r.rows[i]) return
       const last = n.at(-1), own = last === 'L' || last === 'R', base = own ? n.slice(0, -1) : n
@@ -58,7 +59,7 @@ export class Piece {
     this.rows.face = face.map((v) => 14 * deg * Math.tanh((v - usual) / (14 * deg)))
     const still = r.low !== undefined, calm = r.kind === 'lift' || r.kind === 'start' ? this.rows.look[0] : this.rows.look.at(-1)!
     this.rows.look = this.rows.look.map((v) => 4 * deg + (v - calm) * (still ? 1 : 0.6))
-    this.low = (r.low ?? 0) * Math.sqrt(leg / G)
+    this.low = ((r.low ?? 0) * Math.sqrt(leg / G)) / quick
     this.stands = { l: this.standsOf('L'), r: this.standsOf('R') }
   }
   /** where each foot stood, from the part of its contact when it was flat */
@@ -76,6 +77,35 @@ export class Piece {
       i = j
     }
     return out
+  }
+  /** The skeletons of the recordings read a knee too bent: where 28 people on a laboratory's markers land with 14 degrees, theirs says 31.
+   *  The hips come up until the leg that carries is straighter by `by`. */
+  straighten(shape: FootShape, half: number, by: number) {
+    const { height, x, z, turn } = this.rows, L = this.leg, known: [number, number][] = []
+    height.forEach((h, i) => {
+      let up = Infinity
+      for (const s of SIDES) {
+        const t = i * this.dt, on = this.stands[s].find((q) => t >= q.from && t <= q.to), c = s === 'l' ? half : -half
+        if (!on) continue
+        const a = planted(shape, on.x, 0, on.z, on.yaw, this.rows['pitch' + s.toUpperCase()][i]).ankle, hip: Vec3 = [x[i] * L + c * Math.cos(turn[i]), shape.ankle + h * L, z[i] * L - c * Math.sin(turn[i])]
+        // behind the body the heel rises and says nothing of the knee
+        if (hip[2] - a[2] > 0.15 * L) continue
+        const far = Math.hypot(a[0] - hip[0], a[1] - hip[1], a[2] - hip[2]) / L, knee = 2 * Math.acos(Math.min(1, far)), flat = Math.hypot(a[0] - hip[0], a[2] - hip[2]) / L
+        const straight = Math.cos(Math.max(Math.min(knee, 6 * deg), knee - by) / 2)
+        up = Math.min(up, Math.sqrt(Math.max(0, straight ** 2 - flat ** 2)) - (hip[1] - a[1]) / L)
+      }
+      if (up < Infinity) known.push([i, up])
+    })
+    if (!known.length) return
+    const at = (i: number) => {
+      const k = known.findIndex(([j]) => j >= i)
+      if (k <= 0) return known.at(k)![1]
+      const [a, u] = known[k - 1], [b, v] = known[k]
+      return mix(u, v, (i - a) / (b - a))
+    }
+    // without corners: over a fifth of a second
+    const w = Math.max(1, Math.round(0.1 / this.dt)), bell = Array.from({ length: 2 * w + 1 }, (_, k) => 1 + Math.cos((Math.PI * (k - w)) / (w + 1))), sum = bell.reduce((a, b) => a + b)
+    this.rows.height = height.map((h, i) => h + bell.reduce((a, b, k) => a + b * at(clamp(i + k - w, 0, height.length - 1)), 0) / sum)
   }
   /** Hips that would be too high for a foot to reach its print come down beforehand, not when the foot is already there. */
   bow(shape: FootShape, half: number) {
@@ -109,7 +139,7 @@ export class Piece {
     const need = height.map((_, i) => {
       let most = 0
       for (const s of SIDES) {
-        const t = i * this.dt, on = this.stands[s].find((q) => q.from >= 0 && t >= q.from - this.dt && t <= q.to)
+        const t = i * this.dt, on = this.stands[s].find((q) => q.from >= 0 && t >= q.from && t <= q.to)
         if (!on) continue
         const hip = hipAt(i, s)
         // behind the body the heel rises instead
@@ -120,6 +150,17 @@ export class Piece {
     })
     const span = 0.3 / this.dt
     this.rows.height = height.map((h, i) => h - need.reduce((most, n, k) => Math.max(most, n * gentle(1.1 - Math.abs(i - k) / span)), 0))
+  }
+  /** where it is taken up, seconds: feet that had left the floor by then never stood */
+  from = 0
+  enter(at: number) {
+    this.from = at
+    for (const s of SIDES) this.stands[s] = this.stands[s].filter((q) => q.to > at)
+  }
+  /** the last step, shares of the leg */
+  get step(): number {
+    const ends = SIDES.map((s) => this.stands[s].at(-1)!.z)
+    return Math.abs(ends[0] - ends[1]) / this.leg
   }
   /** Less of what turns and leans to a side, about the way it begins. */
   calm(names: string[], share: number) {
@@ -134,7 +175,7 @@ export class Piece {
 
 /** A recorded piece on the floor of the world; a stop goes over into the person's own rest. */
 export class Playing implements Source {
-  t = 0
+  t: number
   readonly at: Place
   readonly piece: Piece
   protected readonly shape: FootShape
@@ -143,6 +184,7 @@ export class Playing implements Source {
   protected readonly rest?: { body: Body; from: number; long: number }
   constructor(piece: Piece, at: Place, leg: number, shape: FootShape, hands: Body, rest?: Body, when?: { from: number; long: number }) {
     this.piece = piece
+    this.t = piece.from
     this.at = at
     this.leg = leg
     this.shape = shape
@@ -186,7 +228,7 @@ export class Playing implements Source {
         feet[s] = { stand: stand(on), goal: print(on, t), left: 0 }
         continue
       }
-      const next = list.find((q) => q.from > t), last = list.findLast((q) => q.to < t), t0 = last ? last.to : 0, t1 = next ? next.from : p.seconds
+      const next = list.find((q) => q.from > t), last = list.findLast((q) => q.to < t), t0 = last ? last.to : p.from, t1 = next ? next.from : p.seconds
       const u = clamp((t - t0) / Math.max(0.05, t1 - t0), 0, 1), w = smooth(u)
       const path = (when: number): Vec3 => { const [a, b] = put(o, p.at('footX' + S, when) * L, p.at('footZ' + S, when) * L); return [a, o.y + this.shape.ankle + p.at('footY' + S, when) * L, b] }
       // the recorded path, bent so that it leaves from and lands on our own footprints

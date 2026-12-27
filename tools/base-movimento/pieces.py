@@ -18,14 +18,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # a first step begins before the body leaves and ends as a foot lands, with a little more behind it to join from.
 PIECES = [
     ('stop', '104_02', 4.23, 7.2), ('stop', '104_19', 4.78, 7.6), ('stop', '136_21', 3.2, 4.95), ('stop', '16_33', 0.62, 2.4), ('stop', '16_34', 0.98, 2.95),
-    ('halt', '16_08', 0.27, 2.0), ('halt', '16_57', 0.65, 2.2), ('halt', '104_56', 0.78, 3.1), ('halt', '104_57', 0.78, 3.15), ('halt', '143_02', 0.37, 1.7), ('halt', '127_17', 0.37, 2.0),
+    ('halt', '16_08', 0.27, 2.0), ('halt', '16_57', 0.65, 2.2), ('halt', '104_56', 0.78, 3.1), ('halt', '104_57', 0.78, 3.15),
     # begun and ended standing: down, a moment low, up again. The last goes for a golf ball with the right hand
     ('crouch', '22_14', 0.8, 2.8), ('crouch', '23_14', 0.0, 1.7),
     ('lift', '115_07', 0.45, 1.75), ('lift', '26_10', 0.7, 3.8), ('lift', '115_02', 0.2, 1.5), ('lift', '115_09', 0.45, 1.8),
     ('pick', '64_27', 0.9, 4.6),
     ('start', '104_19', 0.8, 2.97), ('start', '16_31', 0.05, 2.17), ('start', '16_32', 0.45, 2.53), ('start', '69_01', 0.7, 2.8), ('start', '82_08', 8.4, 10.85),
 ]
-# left out: 10_04, whose shoe lands 40 degrees toes up; 104_22 and 113_20, who turn round as they stop; 133, who walks crouched as an act.
+# left out: 10_04, whose shoe lands 40 degrees toes up; 104_22 and 113_20, who turn round as they stop; 133, who walks crouched as an act;
+# 127_17 and 143_02, who stop out of a run within one step and sit down into it.
 STILL = ('crouch', 'lift', 'pick')
 STANDING = '16_15 16_16 16_21 16_31 35_01 35_02 69_01 69_02 26_01 104_02'.split()
 BODY = ['x', 'height', 'z', 'tilt', 'list', 'turn', 'flex', 'side', 'twist', 'look', 'roll', 'face'] + [f'{n}{s}' for s in 'LR' for n in ('armFlex', 'armAbd', 'armRot', 'elbow')]

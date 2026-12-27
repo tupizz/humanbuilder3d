@@ -18,12 +18,12 @@ import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { Clearance } from './clear.ts'
 import { drawOf, Gait, type Curves } from './gait.ts'
-import { deg, G, heelLift, lower, SIDES, smooth, stretch, TAU, wrap, type Side } from './legs.ts'
+import { deg, follow, G, heelLift, lower, SIDES, smooth, stretch, TAU, wrap, type Side } from './legs.ts'
 
 /** Hips up and ahead of the plan, shares of the leg: a steady part and, in the walk, one that comes and goes with every step.
  *  A run has none: with both feet off the floor nothing can hurry the body or hold it back.
  *  It is what makes hip and knee bend as in the recordings once feet and mass are the engine's; found by fit.ts. */
-export const FIT = { walk: { up: 0.0036, ahead: 0.0157, cos: 0.0052, sin: -0.03 }, run: { up: -0.006, ahead: 0.15 } }
+export const FIT = { walk: { up: 0.0036, ahead: 0.0157, cos: 0.0052, sin: -0.03 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 } }
 
 /** Height, speed and acceleration at `t` on the way from one state to another, `T` seconds later. */
 function between(a: Fall, b: Fall, T: number, t: number): Fall {
@@ -70,6 +70,8 @@ export class Learned {
   /** middle of the hip joints from the pelvis joint */
   readonly hips: Vec3
   private readonly state: Record<Side, FootState>
+  /** how straight a leg may be: somebody standing has straight ones, on the way none is pulled that far */
+  private readonly straight = { x: 1, v: 0 }
   private angles?: Angles
   private offset: [number, number]
   private pace = { x: 0, v: 0 }
@@ -80,6 +82,8 @@ export class Learned {
   private mass: Fall = { y: 0, v: 0, a: 0 }
   private push?: { step: Step; lift: number; t0: number; from: Fall; to: Fall }
   private bounces = false
+  /** the centre of mass over the pelvis joint as a foot of the run last landed and last left: a tucked leg lifts it */
+  private above: { lands?: number; leaves?: number } = {}
   private lands = 0
   /** what is left of a run in the height of the walk after it */
   private after = { e: 0, v: 0 }
@@ -89,7 +93,7 @@ export class Learned {
   private beat = { p: 0, rate: 0 }
   /** the pelvis tips forward when a hip gives no more: that is how people get the last of a long step */
   private tip = 0
-  private readonly palm: Record<Side, { wrist: number; deviation: number }> = { l: { wrist: 0, deviation: 0 }, r: { wrist: 0, deviation: 0 } }
+  private palm: Record<Side, { wrist: number; deviation: number }> = { l: { wrist: 0, deviation: 0 }, r: { wrist: 0, deviation: 0 } }
   private readonly segments: [thigh: number, shin: number]
   readonly clear: Clearance
   private frame: Frame
@@ -241,6 +245,20 @@ export class Learned {
     return true
   }
 
+  /** Hands the body back to the engine once the last of a walk has died away. */
+  private idle(e: Frame): boolean {
+    if (e.state !== 'stand' && e.state !== 'crouch') return false
+    const p = e.world.position[bone('pelvis')]
+    this.angles = e.angles
+    this.offset = [p[0] - e.com[0], p[2] - e.com[2]]
+    this.sag = this.tip = 0
+    this.held = [0, 0]
+    this.palm.l = this.palm.r = { wrist: 0, deviation: 0 }
+    for (const side of SIDES) this.state[side].goal = e.feet[side]
+    this.frame = e
+    return true
+  }
+
   private tick(dt: number) {
     this.rhythm()
     const e = this.mover.advance(dt)
@@ -250,9 +268,7 @@ export class Learned {
     // speed of travel, without the ripple of the single steps
     const way = this.inner.velocity as [number, number]
     const forward = e.state === 'stand' || e.state === 'crouch' ? 0 : way[0] * Math.sin(e.heading) + way[1] * Math.cos(e.heading)
-    const k = 6, a = this.pace.v + k * (this.pace.x - forward), fade = Math.exp(-k * dt), was = this.pace.x - forward
-    this.pace = { x: forward + (was + a * dt) * fade, v: (this.pace.v - k * a * dt) * fade }
-    const speed = Math.max(0, this.pace.x) / unit
+    const speed = Math.max(0, follow(this.pace, forward, 6, dt)) / unit
     const running = this.inner.running as boolean
     this.runs += ((running ? 1 : 0) - this.runs) * (1 - Math.exp(-9 * dt))
     for (const side of SIDES) {
@@ -281,6 +297,9 @@ export class Learned {
     const both = (name: string, at = p, side: Side = 'l') => (stair < 1 ? level2(name, at, side) * (1 - stair) : 0) + (stair > 0 ? steps.body(name, at, 1, side) * stair : 0)
     const onto = (name: string, engine: number) => mix(engine, both(name), g)
 
+    follow(this.straight, Math.max(0, 1 - 4 * g), 9, dt)
+    // nothing learned is left in it: the engine stands, waits, crouches and turns round by itself
+    if (g < 1e-3 && this.idle(e)) return
     // --- pelvis, trunk, head
     const at = e.angles
     const turning = at.pelvis!.turn! - e.heading
@@ -299,8 +318,7 @@ export class Learned {
     // --- where the pelvis would be, to know what the legs can reach
     const plan = this.inner.com as [number, number]
     // the plan knows a mass on a stick; measured hips travel a little ahead of where that puts them
-    const want = running ? 1 : 0, k2 = this.leads.v + 3.5 * (this.leads.x - want), fade2 = Math.exp(-3.5 * dt)
-    this.leads = { x: want + (this.leads.x - want + k2 * dt) * fade2, v: (this.leads.v - 3.5 * k2 * dt) * fade2 }
+    follow(this.leads, running ? 1 : 0, 3.5, dt)
     const f = FIT.walk, lead = (mix(f.ahead * swing, FIT.run.ahead, this.leads.x) + (f.cos * Math.cos(2 * TAU * p) + f.sin * Math.sin(2 * TAU * p)) * swing * (1 - q)) * L * flat
     this.held = this.held.map((v) => v * Math.exp(-10 * dt)) as [number, number]
     const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead + this.held[0], plan[1] + Math.cos(e.heading) * lead + this.held[1]]
@@ -310,16 +328,14 @@ export class Learned {
     if (this.ramp.to !== goal) this.ramp = { to: goal, y: this.ramp.now, at: this.time - dt, now: this.ramp.now }
     const share = over ? clamp((this.time - this.ramp.at) / Math.max(0.1, over.strike - this.ramp.at), 0, 1) : 1, tread = mix(this.ramp.y, goal.y, over ? share : smooth((this.time - this.ramp.at) / 0.2))
     this.ramp.now = tread
-    const e0 = this.carried.x - tread, k0 = this.carried.v + CARRY * e0, fade0 = Math.exp(-CARRY * dt)
-    this.carried = { x: tread + (e0 + k0 * dt) * fade0, v: (this.carried.v - CARRY * k0 * dt) * fade0 }
-    const level = this.carried.x + (2 / CARRY) * this.carried.v
+    const level = follow(this.carried, tread, CARRY, dt) + (2 / CARRY) * this.carried.v
     const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')]
     const middle = rotate(local, this.hips)
     const walked = level + this.shape.ankle + ((stair < 1 ? w.body('height', p, swing, 'l') + FIT.walk.up : 0) * (1 - stair) + (stair > 0 ? steps.body('height', p, 1, 'l') * stair : 0)) * L - middle[1]
     const last = this.frame.com[1] - this.frame.world.position[bone('pelvis')][1]
     const caught = this.throws(dt, feet, (at, onto) => {
       const left = onto ? Math.max(0, onto.strike - this.time) : 0, far = onto ? Math.sin(e.heading) * (onto.x - com[0] - way[0] * left) + Math.cos(e.heading) * (onto.z - com[1] - way[1] * left) : 0
-      return level + this.shape.ankle + Math.min(r.body('height', at, 1, 'l') + FIT.run.up, Math.sqrt(Math.max(0.6, 0.97 ** 2 - (far / L) ** 2))) * L - middle[1] + last
+      return level + this.shape.ankle + Math.min(r.body('height', at, 1, 'l') + FIT.run.up, Math.sqrt(Math.max(0.6, FIT.run.reach ** 2 - (far / L) ** 2))) * L - middle[1] + ((onto ? this.above.lands : this.above.leaves) ?? last)
     }, r.scale('stance'), running)
     if (!caught && this.bounces) this.after = { e: this.mass.y - last - walked, v: clamp(this.mass.v, -0.6, 0.6) }
     this.bounces = caught
@@ -352,7 +368,8 @@ export class Learned {
           const f = planted(this.shape, c.x, c.y, c.z, c.yaw, x), h = hipOf(side)
           return Math.hypot(f.ankle[0] - h[0], f.ankle[1] - h[1], f.ankle[2] - h[2])
         }
-        const wanted = stretch(reach(pitch), L)
+        // somebody standing has straight legs
+        const wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9996 * L), this.straight.x)
         if (wanted < reach(pitch) - 1e-5) {
           // late in the stance the heel rises for it, early on the pelvis comes down
           const heel = smooth((u - 0.35) / 0.2)
@@ -504,6 +521,8 @@ export class Learned {
     this.angles = solved.angles
     for (const side of SIDES) this.state[side].goal = goals[side]
     const c = centreOfMass(this.rig, solved.world), po = solved.world.position[bone('pelvis')]
+    if (!caught) this.above = {}
+    else for (const side of SIDES) if (contact[side] !== this.frame.contact[side]) this.above[contact[side] ? 'lands' : 'leaves'] = c[1] - po[1]
     this.offset = [po[0] - c[0], po[2] - c[2]]
     this.frame = { ...e, ...solved, contact, feet: goals, com: c }
   }

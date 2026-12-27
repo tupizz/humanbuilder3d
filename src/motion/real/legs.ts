@@ -15,6 +15,15 @@ export const smooth = (t: number) => ((t = clamp(t, 0, 1)), t * t * (3 - 2 * t))
 /** starts and ends without a push */
 export const gentle = (t: number) => ((t = clamp(t, 0, 1)), t * t * t * (10 + t * (6 * t - 15)))
 
+export interface Spring { x: number; v: number }
+/** Critically damped, solved exactly: any size of tick is stable and the speed never jumps. */
+export function follow(s: Spring, to: number, omega: number, dt: number): number {
+  const e = s.x - to, k = s.v + omega * e, fade = Math.exp(-omega * dt)
+  s.x = to + (e + k * dt) * fade
+  s.v = (s.v - omega * k * dt) * fade
+  return s.x
+}
+
 /** How long a leg lets itself be pulled: it never comes quite straight, and gets there without a corner. */
 export const stretch = (d: number, L: number) => {
   const soft = 0.992 * L, room = 0.0072 * L
