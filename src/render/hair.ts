@@ -47,7 +47,7 @@ interface Fibre {
   /** hair before the point as the eye sees it: it was seen, so little of what the grid counts there can be real */
   before: F
   /** what `glossOf` and `floorOf` tell */
-  gloss: number
+  gloss: F
   floor: number
   /** 0..1, how near the front of its lock */
   front: F
@@ -57,6 +57,8 @@ interface Fibre {
 
 /** Share of the hair before a seen point that is taken away. */
 const BEHIND = 0.7
+/** The ends are old and rough, and throw back less than the roots by this share. */
+const WORN = 0.65
 /** How far locks are rolled about their own axis, as a tangent, so that one comes out of another along a wedge and not at a square cut. Near the root they lie flat, or one edge would sink into the skin. */
 const ROLL = 0.7
 
@@ -137,7 +139,7 @@ const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
-function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number, { gloss, floor }: Pick<Fibre, 'gloss' | 'floor'>, skull: ReturnType<typeof blocker>) {
+function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number, { gloss, floor }: { gloss: number; floor: number }, skull: ReturnType<typeof blocker>) {
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
@@ -175,7 +177,7 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
   const mean = varying(depth.x), less = varying(depth.y)
   material.fibre = {
     tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
-    out: N as V3, mean, less, gloss, floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
+    out: N as V3, mean, less, gloss: smoothstep(0.35, 0.9, hair.w).mul(-WORN).add(1).mul(gloss), floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
     front: lock.g.mul(0.78).add(0.22), shift: lock.b.sub(0.5).mul(0.22),
   }
   material.normalNode = N
@@ -201,7 +203,7 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
 }
 
 /** How much of the head's grey each part shows. */
-const GREY = { head: 1, brows: 0.8, lashes: 0, beard: 1.25 }
+const GREY = { head: 1, brows: 0.4, lashes: 0, beard: 1.25 }
 
 export interface HairObject {
   object: THREE.Group
@@ -236,7 +238,7 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
     const wide = uniform(1), far = farOf[name]
-    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name) }, skull)
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name, data.colors[name]) }, skull)
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`

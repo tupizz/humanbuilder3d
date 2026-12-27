@@ -168,6 +168,8 @@ function parted(s: Strand): number {
 
 /** share of a lock's rise out of the hair that the light does not see */
 const LIES = 0.85
+/** metres to either side over which the direction of a lock is taken */
+const SOFT = 0.022
 
 /** Every part of the list holds a fair share of the locks, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
 function fair(strands: Strand[], mixed: boolean): Strand[] {
@@ -197,7 +199,13 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     // Columns that repeat start anywhere, or neighbours would wind in step.
     const start = s.from - (s.column >= Column.braid ? s.random * 7.3 % 1 : 0), stretch = 1 - s.from
     for (let i = 0; i < n; i++) {
-      const a = keep[Math.max(0, i - 1)] * 3, b = keep[Math.min(n - 1, i + 1)] * 3, c = keep[i] * 3
+      let from = Math.max(0, i - 1), to = Math.min(n - 1, i + 1)
+      // The hairs of a lock do not all bend at the same place, so it turns more softly than its middle line.
+      if (s.column <= Column.wisp) {
+        while (from > 0 && gone[i] - gone[from] < SOFT) from--
+        while (to < n - 1 && gone[to] - gone[i] < SOFT) to++
+      }
+      const a = keep[from] * 3, b = keep[to] * 3, c = keep[i] * 3
       const tx = p[b] - p[a], ty = p[b + 1] - p[a + 1], tz = p[b + 2] - p[a + 2]
       const tl = Math.hypot(tx, ty, tz) || 1
       // Out of the hair is away from the head, turned to where the hair is thinnest.
