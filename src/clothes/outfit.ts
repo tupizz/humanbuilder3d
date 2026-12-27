@@ -99,7 +99,7 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   const cuffs = short ? [] : [1, -1].map((s) => resting(trousers, [...Array(trousers.outer).keys()].filter((v) => Q[v * 3] * s > 0 && Q[v * 3 + 1] < bottom + 0.2), sole.filter((v) => joined.positions[v * 3] * s > 0)))
   // where the shin leans over the foot the front of a long leg slides up it
   const shin = [1, -1].map((s) => middleOf(Q, trousers.outer, (v) => Q[v * 3] * s > 0 && Q[v * 3 + 1] < bottom + 0.1))
-  const ride = gathered(trousers, Float32Array.from({ length: trousers.outer }, (_, v) => (short ? 0 : 0.07 * smooth(-0.05, 0.05, Q[v * 3 + 2] - shin[Q[v * 3] > 0 ? 0 : 1]) * Math.max(0, 1 - (Q[v * 3 + 1] - bottom) / 0.24))))
+  const ride = gathered(trousers, Float32Array.from({ length: trousers.outer }, (_, v) => (short ? 0 : 0.08 * Math.min(1, Math.max(0, 0.5 + (Q[v * 3 + 2] - shin[Q[v * 3] > 0 ? 0 : 1]) / 0.16)) * Math.max(0, 1 - (Q[v * 3 + 1] - bottom) / 0.24))))
   const makeRoom = clear(shirt, trousers, worn, (v) => P[v * 3 + 1] < hips + 0.22)
   const folded = [shirt, trousers].map((g) => new Float32Array(g.positions.length)), posed = folded.map((f) => new Float32Array(f.length))
   const put = (g: Garment, k: number, offset: Float32Array, matrices: Float64Array) => {
