@@ -56,7 +56,8 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
   return { pattern: m, edge: { hem: rest_[0].ring, neck: rest_[rest_.length - 1].ring, sleeves: sleeves.map((s) => s.ring), seam }, seam: cloth.map((c, v) => c & band[v]) }
 }
 
-export function drapeShirt(shirt: Shirt, body: Body): Garment & { folds: Folds } {
+/** `snug` cloth stays near the skin and shows the shape of the body. */
+export function drapeShirt(shirt: Shirt, body: Body, snug = false): Garment & { folds: Folds } {
   const { joined, rest } = body
   const { anchors, corners, part } = shirt.pattern, n = anchors.length, p = joined.positions
   const { skin, normal } = under(shirt.pattern, joined), armOf = shareOf(joined, ARM), arm = mean(shirt.pattern, armOf)
@@ -76,7 +77,8 @@ export function drapeShirt(shirt: Shirt, body: Body): Garment & { folds: Folds }
   const waist = { y: y0 + slim * dy, radius: around[slim] }, shape = smooth(1.1, 1.36, wide / around[slim])
   // over the trousers it hangs as on anybody
   const close = (l: number) => shape * smooth(hip + 0.08, hip + 0.14, y0 + l * dy)
-  const trunk = curtain(spread, (_, l) => 0.012 - 0.004 * close(l), (l) => 0.05 + 0.15 * close(l), dy)
+  const tight = (l: number) => +snug * smooth(hip + 0.1, hip + 0.16, y0 + l * dy)
+  const trunk = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy)
 
   // the sleeve hangs round the upper arm, on the left one; the right one is its mirror
   const long = Math.hypot(E[0] - S[0], E[1] - S[1], E[2] - S[2]), d: Vec3 = [(E[0] - S[0]) / long, (E[1] - S[1]) / long, (E[2] - S[2]) / long]
@@ -84,7 +86,7 @@ export function drapeShirt(shirt: Shirt, body: Body): Garment & { folds: Folds }
   const g: Vec3 = [f[1] * d[2] - f[2] * d[1], f[2] * d[0] - f[0] * d[2], f[0] * d[1] - f[1] * d[0]]
   const inArm = (x: number, y: number, z: number) => { const q = [Math.abs(x) - S[0], y - S[1], z - S[2]], dot = (e: Vec3) => q[0] * e[0] + q[1] * e[1] + q[2] * e[2]; return { t: dot(d), a: dot(g), b: dot(f) } }
   const t0 = 0.1 * long, t1 = (CUTOFF.sleeve + 0.06) * long, dt = (t1 - t0) / (NY - 1)
-  const tube = curtain(dots(joined, (v) => armOf[v] > 0.5 && p[v * 3] > 0, (x, y, z) => { const { t, a, b } = inArm(x, y, z); return [turnOf(a, b), NY - 1 - (t - t0) / dt, Math.hypot(a, b)] }), () => 0.015, 0.04, dt)
+  const tube = curtain(dots(joined, (v) => armOf[v] > 0.5 && p[v * 3] > 0, (x, y, z) => { const { t, a, b } = inArm(x, y, z); return [turnOf(a, b), NY - 1 - (t - t0) / dt, Math.hypot(a, b)] }), () => snug ? 0.006 : 0.015, snug ? 0.2 : 0.04, dt)
 
   const onNeck = new Set(shirt.edge.neck)
   const goal = new Float32Array(n * 3), hold = new Float32Array(n)

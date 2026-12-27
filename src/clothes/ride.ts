@@ -4,7 +4,7 @@ import type { Vec3 } from '../person/vec.ts'
 import type { Anchor } from './cut.ts'
 import { smooth, type Garment } from './drape.ts'
 
-const ROUNDS = 6
+const ROUNDS = 6, NEAR = 6
 /** how much further than at rest cloth may stand off before its weight brings it down */
 const SLACK = 0.02
 
@@ -75,8 +75,9 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   place(restSkin, restNormals)
   const rest = Float32Array.from({ length: n }, (_, v) => off(g.positions, v * 3))
 
+  const stand = new Float32Array(n)
   /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin. */
-  return (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number) => {
+  const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number) => {
     place(skin, normals)
     if (settle) for (let v = 0; v < n; v++) {
       const share = settle(v), i = v * 3
@@ -102,11 +103,33 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
       even(posed)
       firm.forEach((f, v) => { if (f > 0) { const i = v * 3, short = Math.max(0, share * keep[v] - off(posed, i)); for (let k = 0; k < 3; k++) posed[i + k] += short * out[i + k] } })
     }
+    for (let v = 0; v < n; v++) stand[v] = off(posed, v * 3)
     gather(hems, vertexNormals(posed.subarray(0, n * 3), outer), facing)
     gather(hems, posed, hem)
     for (let i = 0; i < hem.length; i++) posed[n * 3 + i] = hem[i] - inward[(i / 3) | 0] * facing[i]
     return posed
   }
+  return { fit, stand }
+}
+
+/** What lies over another garment keeps clear of it: sets `keep` from how far off the skin the one beneath stands near each vertex. */
+export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean, stand: Float32Array, keep: Float32Array): () => void {
+  const least = keep.slice(), who: number[] = [], near: number[] = [], share: number[] = [], P = over.positions, Q = below.positions, drawn = [...new Set(worn)].filter((o) => o < below.outer)
+  for (let v = 0; v < over.outer; v++) {
+    if (!covers(v)) continue
+    const all: [number, number][] = []
+    for (const o of drawn) { const d = (P[v * 3] - Q[o * 3]) ** 2 + (P[v * 3 + 1] - Q[o * 3 + 1]) ** 2 + (P[v * 3 + 2] - Q[o * 3 + 2]) ** 2; if (d < 0.09 ** 2) all.push([d, o]) }
+    if (!all.length) continue
+    all.sort((a, b) => a[0] - b[0])
+    who.push(v)
+    // beyond the edge of the one beneath it lets go little by little
+    for (let k = 0; k < NEAR; k++) { const [d, o] = all[Math.min(k, all.length - 1)]; near.push(o); share.push(smooth(0.09, 0.01, Math.sqrt(d))) }
+  }
+  return () => who.forEach((v, i) => {
+    let most = 0
+    for (let k = i * NEAR; k < (i + 1) * NEAR; k++) most = Math.max(most, share[k] * (stand[near[k]] + 0.008))
+    keep[v] = Math.max(least[v], most)
+  })
 }
 
 function angle(from: Vec3, to: Vec3, down: Vec3): number {

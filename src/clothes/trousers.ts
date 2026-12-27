@@ -26,9 +26,9 @@ export function trouserPattern(body: Body, length = 1): Trousers {
 /** how far the hem falls below the ankle it was cut at: onto the instep in front, further at the heel */
 const FALL = { front: 0.03, heel: 0.045 }
 
-/** Seen from the side the cloth falls from belly and seat in one line: it comes in by a fifth of the way down at most. */
-const SLOPE = 0.19, CELL = 0.02
-function hang(goal: Float32Array, lowest: number): void {
+/** Seen from the side the cloth falls from belly and seat in one line: it comes in by a fifth of the way down at most, snug cloth by more. */
+const SLOPE = { easy: 0.19, snug: 0.42 }, CELL = 0.02
+function hang(goal: Float32Array, lowest: number, slope: number): void {
   let top = 0
   for (let i = 1; i < goal.length; i += 3) top = Math.max(top, goal[i])
   const rows = Math.ceil((top - lowest) / CELL) + 2, level = (y: number) => Math.max(0, (top - y) / CELL)
@@ -37,8 +37,11 @@ function hang(goal: Float32Array, lowest: number): void {
     for (let i = 0; i < goal.length; i += 3) { const j = Math.min(rows - 1, Math.round(level(goal[i + 1]))); now[j] = Math.max(now[j], way * goal[i + 2]) }
     // a row without the frontmost vertex is no hollow
     const full = now.map((d, j) => Math.max(d, Math.min(now[Math.max(0, j - 1)], now[Math.min(rows - 1, j + 1)]))), line = full.slice()
-    for (let j = 1; j < rows; j++) line[j] = Math.max(line[j], line[j - 1] - SLOPE * CELL)
-    return full.map((d, j) => line[j] / d)
+    for (let j = 1; j < rows; j++) line[j] = Math.max(line[j], line[j - 1] - slope * CELL)
+    // where there is no cloth the row above speaks
+    const by = full.map((d, j) => line[j] / d)
+    for (let j = 1; j < rows; j++) if (full[j] <= 0.01) by[j] = by[j - 1]
+    return by
   })
   for (let i = 0; i < goal.length; i += 3) {
     const by = goal[i + 2] > 0 ? front : back, l = Math.min(rows - 1.001, level(goal[i + 1])), j = Math.floor(l)
@@ -46,10 +49,10 @@ function hang(goal: Float32Array, lowest: number): void {
   }
 }
 
-export function drapeTrousers(plan: Trousers, body: Body): Garment {
+export function drapeTrousers(plan: Trousers, body: Body, snug = false): Garment {
   const { joined, rest } = body, { anchors } = plan.pattern, n = anchors.length, p = joined.positions, armOf = shareOf(joined, ARM), legOf = shareOf(joined, LEG)
   const { skin, normal } = under(plan.pattern, joined), hip = rest[at('thigh_l')], fork = crotch(body), axis = hip[0]
-  const lowest = plan.legs.reduce((s, ring) => s + ring.reduce((t, v) => t + skin[v * 3 + 1], 0) / ring.length, 0) / plan.legs.length
+  const slope = snug ? SLOPE.snug : SLOPE.easy, lowest = plan.legs.reduce((s, ring) => s + ring.reduce((t, v) => t + skin[v * 3 + 1], 0) / ring.length, 0) / plan.legs.length
   const goal = new Float32Array(n * 3), hold = new Float32Array(n), side = new Float32Array(n)
 
   let zc = 0, many = 0
@@ -73,12 +76,12 @@ export function drapeTrousers(plan: Trousers, body: Body): Garment {
     hold[i] = 0.1 + 0.5 * Math.max(seat, down) + 0.35 * Math.max(groove, cleft) * seat
     side[i] = y < fork - 0.01 ? s : 0
   }
-  hang(goal, lowest)
+  hang(goal, lowest, slope)
   for (const v of plan.legs.flat()) goal[v * 3 + 1] = lowest
   // the shin gives the length, so that no single row is stretched
   if (lowest < rest[at('calf_l')][1] - 0.2) for (let i = 0; i < n; i++) {
     const share = Math.max(0, Math.min(1, 1 - (goal[i * 3 + 1] - lowest) / 0.2)), back = smooth(0.03, -0.05, goal[i * 3 + 2] - rest[at('foot_l')][2])
     goal[i * 3 + 1] -= share * share * (FALL.front + (FALL.heel - FALL.front) * back)
   }
-  return sew(plan.pattern, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: HEM, seamed: true }))], new Uint8Array(n), (b) => b, side, [], undefined, (hung) => hang(hung, lowest))
+  return sew(plan.pattern, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: HEM, seamed: true }))], new Uint8Array(n), (b) => b, side, [], undefined, (hung) => hang(hung, lowest, slope))
 }

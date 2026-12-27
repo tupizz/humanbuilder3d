@@ -45,7 +45,7 @@ function relief(g: Garment, posed: Float32Array, folds?: Folds, ankle?: [number,
 }
 export type Dressed = ReturnType<typeof dress>
 const middle = figure(createPerson(1, MIDDLE))
-const cut = cutOut(middle.joined, middle.measures, Number(process.env.LENGTH ?? 1))
+const cut = cutOut(middle.joined, middle.measures, !!process.env.SPORT)
 export function dress(query: string) {
   const f = figure(fromQuery(query)), started = performance.now(), worn = outfit(cut, f.joined, f.measures), ms = performance.now() - started, live = new Float32Array(f.joined.positions.length), fit = wearing(worn, f.joined)
   return { ...worn, f, ms, pose(name: string) {
