@@ -74,8 +74,8 @@ export function volume(x: Float64Array, slope?: Float64Array): number {
 }
 
 const px = new Float64Array(400), py = new Float64Array(400)
-/** Tape around a ring, how wide the ring is along both its axes and, if asked, how the tape changes with every number. */
-export function tape(name: Ring, x: Float64Array, slope?: Float64Array): { girth: number; wide: number; deep: number } {
+/** Tape around a ring, how wide the ring is along both its axes and, if asked, how the tape and the width change with every number. */
+export function tape(name: Ring, x: Float64Array, slope?: Float64Array, widening?: Float64Array): { girth: number; wide: number; deep: number } {
   const u = RINGS[name], count = u.length / (C * 2)
   for (let i = 0, o = 0; i < count; i++) {
     let a = 0, b = 0
@@ -104,7 +104,9 @@ export function tape(name: Ring, x: Float64Array, slope?: Float64Array): { girth
     high = Math.max(high, py[i])
     if (slope && length > 1e-12) for (let c = 0, a = i * C * 2, b = j * C * 2; c < C; c++, a += 2, b += 2) slope[c] += (dx * (u[b] - u[a]) + dy * (u[b + 1] - u[a + 1])) / length
   })
-  return { girth, wide: px[order[count - 1]] - px[order[0]], deep: high - low }
+  const first = order[0], last = order[count - 1]
+  if (widening) for (let c = 0; c < C; c++) widening[c] = u[(last * C + c) * 2] - u[(first * C + c) * 2]
+  return { girth, wide: px[last] - px[first], deep: high - low }
 }
 
 /**
@@ -122,6 +124,8 @@ const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumfe
   ['wrist', 'wristcircumference', 1, 1.5],
   ['ankle', 'anklecircumference', 1, 1.5],
 ]
+/** how tightly the breadths of hips and waist hold, and how much wider than at their tapes the body is close by, metres */
+const BREADTH_GIVE = 0.004, HIP_BELOW = 0.024, WAIST_BELOW = 0.015
 /** the waist leaves what this height and weight usually carry by no more than this, metres */
 const SOFT = 0.16
 
@@ -142,7 +146,7 @@ const chestDepth = (p: Person) => {
 }
 
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
-const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.4, MAN = -1
+const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 const freedom = (c: number) => (c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
 function bodyOfSeed(p: Person, x: Float64Array): void {
@@ -161,10 +165,10 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   const scale = (p.height / 1.725) ** 0.9, x = new Float64Array(C), j = asked.joints, span = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / scale
   x[0] = 1
   x[FACE] = p.sex
-  // the model's bones grow by 10 cm for each unit, its shoulders and hips by what the table says
+  // the model's bones grow by 10 cm for each unit, its shoulders by what the table says; its hips stay where the model has them
   const place = (name: keyof typeof BONE) => bonePlace(BONE[name], x)
   x[SHOULDER] = (j.shoulder[0] / scale - place('shoulder')[0]) / bones[(BONE.shoulder * BONE_COLUMNS + SHOULDER - S + 1) * 3]
-  x[HIP] = (j.hip[0] / scale - place('hip')[0]) / bones[(BONE.hip * BONE_COLUMNS + HIP - S + 1) * 3]
+  x[HIP] = (place('hip')[0] * 0.035 * p.proportions.hips) / bones[(BONE.hip * BONE_COLUMNS + HIP - S + 1) * 3]
   for (const [size, from, to] of [[UPPER, 'shoulder', 'elbow'], [LOWER, 'elbow', 'wrist'], [THIGH, 'hip', 'knee'], [CALF, 'knee', 'ankle']] as const) {
     const a = place(from), b = place(to)
     x[size] = (span(j[from], j[to]) - Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])) / 0.1
@@ -189,9 +193,9 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   upright()
   bodyOfSeed(p, x)
 
-  const seed = x.slice(), goals = askedSizes(p), wanted = asked.volume / scale ** 3, slope = new Float64Array(C)
+  const seed = x.slice(), goals = askedSizes(p), wanted = asked.volume / scale ** 3, slope = new Float64Array(C), widening = new Float64Array(C)
   const A = new Float64Array(BODY * BODY), r = new Float64Array(BODY)
-  const pull = (error: number, give: number) => {
+  const pull = (error: number, give: number, slope: Float64Array) => {
     for (let a = 0; a < BODY; a++) {
       const s = slope[1 + a] / give
       r[a] += (s * error) / give
@@ -207,15 +211,17 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     }
     for (const goal of goals) {
       slope.fill(0)
-      const { girth } = tape(goal.ring, x, slope)
-      pull(goal.want / scale - girth, goal.give / scale)
+      const { girth, wide } = tape(goal.ring, x, slope, widening)
+      pull(goal.want / scale - girth, goal.give / scale, slope)
+      if (goal.ring === 'seat') pull((asked.breadth.hip - HIP_BELOW) / scale - wide, BREADTH_GIVE / scale, widening)
+      if (goal.ring === 'waist') pull((asked.breadth.waist - WAIST_BELOW * (1 - p.sex)) / scale - wide, BREADTH_GIVE / scale, widening)
     }
     if (p.sex < 1) {
       let now = 0
       for (let c = 0; c < C; c++) now += x[c] * (slope[c] = POINTS.bust[c * 3 + 2] - POINTS.back[c * 3 + 2])
-      pull(chestDepth(p) / scale - now, 0.01 / scale / (1 - p.sex))
+      pull(chestDepth(p) / scale - now, 0.01 / scale / (1 - p.sex), slope)
     }
-    pull(wanted - volume(x, slope), wanted * 0.003)
+    pull(wanted - volume(x, slope), wanted * 0.003, slope)
     solveInPlace(A, r)
     for (let c = 0; c < BODY; c++) x[1 + c] += r[c]
   }

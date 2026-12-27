@@ -48,9 +48,9 @@ function look(p: Person) {
 
 describe('people of the learned body', () => {
   for (const [name, people, size, number] of [
-    ['200 drawn', drawn, { chest: 3.6, waist: 3.3, seat: 2.8, thigh: 1.8 }, 3],
-    ['200 with the sliders anywhere', anywhere, { chest: 4.3, waist: 3.5, seat: 3.7, thigh: 2.2 }, 3],
-    ['64 corners', corners, {}, 4.2],
+    ['200 drawn', drawn, { chest: 3.8, waist: 3.3, seat: 3.6, thigh: 2.4 }, 3.7],
+    ['200 with the sliders anywhere', anywhere, { chest: 4.3, waist: 3.5, seat: 4, thigh: 2.3 }, 3.9],
+    ['64 corners', corners, {}, 4.5],
   ] as const) test(`${name}: stature, volume, foot, notch, tape and no strange body`, () => {
     const all = people.map(look), worst = (key: 'stature' | 'volume' | 'foot' | 'notch') => Math.max(...all.map((a) => a[key]))
     expect(worst('stature')).toBeLessThan(0.002)
@@ -59,6 +59,22 @@ describe('people of the learned body', () => {
     expect(worst('notch')).toBeLessThan(0.003)
     for (const [ring, limit] of Object.entries(size)) expect(rms(all.map((a) => a.tapes[ring])), ring).toBeLessThan(limit)
     expect(all.filter((a) => a.most > number).length).toBeLessThanOrEqual(all.length * 0.01)
+  })
+
+  test('hips as wide as the survey says, narrower than the shoulders', () => {
+    const arm = new Set(BONES.flatMap((name, i) => (/arm|hand|thumb|index|middle|ring|pinky/.test(name) ? [i] : [])))
+    const trunk = Array.from({ length: DATA.count }, (_, v) => v).filter((v) => [0, 1, 2, 3].every((k) => DATA.skinWeight[v * 4 + k] < 0.05 || !arm.has(DATA.skinIndex[v * 4 + k])))
+    for (const sex of [0, 1]) {
+      const people = Array.from({ length: 30 }, (_, i) => createPerson(i + 1, { sex, age: 24 })).map((p) => {
+        const { joined, measures: { heights, breadth } } = figure(p), asked = targets(p)
+        const hip = 2 * Math.max(...trunk.filter((v) => joined.positions[v * 3 + 1] > heights.crotch - 0.01 && joined.positions[v * 3 + 1] < heights.iliocristale).map((v) => Math.abs(joined.positions[v * 3])))
+        return { over: hip - asked.breadth.hip, share: hip / breadth.bideltoid }
+      })
+      const mean = (key: 'over' | 'share') => people.reduce((s, p) => s + p[key], 0) / people.length
+      expect(Math.abs(mean('over'))).toBeLessThan(0.01)
+      expect(mean('share')).toBeLessThan(0.85)
+      if (sex === 0) expect(mean('share')).toBeGreaterThan(0.75)
+    }
   })
 
   test('three necks, 15 mm apart or more', () => {
