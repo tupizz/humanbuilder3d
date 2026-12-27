@@ -801,10 +801,12 @@ export class Mover {
       // a plan that changed further than the soles can answer is followed by leaning into it, never by falling
       if (!this.standing && !flying) {
         const lost = [this.com[0] + this.velocity[0] / omega - xi[0], this.com[1] + this.velocity[1] / omega - xi[1]]
-        const far = Math.hypot(lost[0], lost[1])
         const turning = Math.abs(wrap(this.goal.heading - this.heading)) > 6 * deg
-        const give = turning ? 0.025 : 0.09
-        if (far > give) for (const c of [0, 1] as const) this.velocity[c] -= lost[c] * (1 - give / far) * omega * 5 * clamp(this.move.x / 0.3, 0, 1) * dt
+        const sin = Math.sin(this.heading), cos = Math.cos(this.heading), over = (v: number, give: number) => Math.sign(v) * Math.max(0, Math.abs(v) - give)
+        // one sole is long and narrow: to the side it answers for much less than ahead
+        const along = over(lost[0] * sin + lost[1] * cos, turning ? 0.025 : 0.09), across = over(lost[0] * cos - lost[1] * sin, 0.025), quick = omega * 5 * clamp(this.move.x / 0.3, 0, 1) * dt
+        this.velocity[0] -= (along * sin + across * cos) * quick
+        this.velocity[1] -= (along * cos - across * sin) * quick
       }
     }
     if (dt > 0) this.acceleration = [(this.velocity[0] - before[0]) / dt, (this.velocity[1] - before[1]) / dt]
