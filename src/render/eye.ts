@@ -1,7 +1,7 @@
 // The eye: a shaded white, and a wet dome that draws the iris where the view ray meets it after refraction.
 // Each eyeball is a mesh of its own with the centre at zero, so it can turn and be carried anywhere.
 import * as THREE from 'three/webgpu'
-import { atan, cameraPosition, float, mix, modelWorldMatrixInverse, mx_noise_float, normalLocal, positionLocal, refract, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { atan, cameraPosition, float, mix, modelWorldMatrixInverse, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflect, refract, smoothstep, step, uniform, vec2, vec3, vec4 } from 'three/tsl'
 
 const turn = new THREE.Quaternion()
 
@@ -46,13 +46,21 @@ export function eyeMaterials() {
   const gaps = smoothstep(0.25, 0.6, mx_noise_float(vec3(round.mul(4.5), r.mul(0.9).add(9)))).mul(smoothstep(2.4, 3.2, r))
   const ruff = smoothstep(3.3, 2.2, r.add(fibres.mul(0.5)))
   const ring = smoothstep(4.3, 5.5, r)
-  const tint = iris.mul(fibres.add(1.05)).mul(mix(vec3(1), vec3(1.75, 1.5, 1.2), ruff)).mul(gaps.mul(-0.45).add(1)).mul(ring.mul(-0.8).add(1))
+  const tint = iris.mul(fibres.add(1.05)).mul(mix(vec3(1), vec3(1.25, 1.17, 1.08), ruff)).mul(gaps.mul(-0.45).add(1)).mul(ring.mul(-0.88).add(1))
   const pupil = smoothstep(1.9, 1.66, r)
   const inside = mix(tint, vec3(0.0015), pupil).mul(lidShade())
   cornea.colorNode = mix(inside, white(), smoothstep(5.1, 5.95, r))
   cornea.roughness = 0.6
-  cornea.clearcoat = 1
+  cornea.clearcoat = 0.35
   cornea.clearcoatRoughness = 0.03
   cornea.ior = 1.376
+  // The rough layer under the film would lay a grey veil over the pupil; the film mirrors the room, faintly.
+  cornea.specularIntensity = 0.15
+  // One window of the room, 24 degrees up and 40 aside, mirrored small and bright beside the pupil: without it an eye looks dry.
+  const mirrored = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld)
+  const ahead = mirrored.dot(vec3(-0.587, 0.407, 0.7)), across = mirrored.dot(vec3(0.766, 0, 0.643)).div(ahead.max(0.05)), along = mirrored.dot(vec3(0.262, 0.913, -0.312)).div(ahead.max(0.05))
+  const pane = (at: THREE.Node<'float'>, half: number) => smoothstep(half, half * 0.75, at.abs())
+  const window = pane(across, 0.13).mul(pane(along, 0.17)).mul(step(0.05, ahead)).mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(lid, lid.sub(0.4), height))
+  cornea.emissiveNode = vec3(1, 0.97, 0.92).mul(window).mul(2.4)
   return { sclera, cornea, iris, lid, plane }
 }
