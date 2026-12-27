@@ -6,6 +6,7 @@ import type { Cycle } from './curves.ts'
 import { sampleCurve } from './curves.ts'
 import { goalSole, footShape } from './feet.ts'
 import { convexHull, clampToHull, Mover, type Command, type Frame } from './mover.ts'
+import type { Posed } from './rules.ts'
 import type { Rig } from './solver.ts'
 
 const deg = Math.PI / 180
@@ -59,6 +60,23 @@ export function slide(moments: Moment[], ground: (x: number, z: number) => numbe
         else if (!anchors[key]) anchors[key] = p
         else worst = Math.max(worst, Math.hypot(p[0] - anchors[key]![0], p[2] - anchors[key]![2]))
       }
+    }
+  }
+  return worst
+}
+
+/** Like `slide`, for feet that may turn on the ball: heel and ball while the sole is flat, the ball alone with the heel up. */
+export function slip(moments: Moment[]): number {
+  const anchors: Partial<Record<string, Vec3>> = {}
+  let worst = 0
+  for (const { frame, soles } of moments) for (const side of ['l', 'r'] as const) {
+    const { heel, ball } = soles[side]
+    const down = { ball: frame.contact[side] && ball[1] < 0.003, heel: frame.contact[side] && ball[1] < 0.003 && heel[1] < 0.003 }
+    for (const part of ['heel', 'ball'] as const) {
+      const p = soles[side][part], at = anchors[side + part]
+      if (!down[part]) delete anchors[side + part]
+      else if (!at) anchors[side + part] = p
+      else worst = Math.max(worst, Math.hypot(p[0] - at[0], p[2] - at[2]))
     }
   }
   return worst
@@ -171,3 +189,7 @@ export function against(curves: { thigh: number[]; knee: number[]; ankle: number
   }
   return out
 }
+
+/** The finished poses of a recording, as `rules.ts` reads them. */
+export const posed = (moments: Moment[]): Posed[] =>
+  moments.map(({ frame: { world, angles, contact, feet } }) => ({ ...world, angles, plan: { l: contact.l ? feet.l.ankle : undefined, r: contact.r ? feet.r.ankle : undefined } }))
