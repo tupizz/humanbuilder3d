@@ -73,7 +73,7 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Garment
     const hung = [(x * R) / r, y, zc + (ahead * R) / r], fallen = [s * Math.max(0.0015, axis + (a * Ra) / ra), y, (z * Ra) / ra]
     for (let k = 0; k < 3; k++) goal[i * 3 + k] = skin[i * 3 + k] + normal[i * 3 + k] * 0.007
     for (let k = 0; k < 3; k++) goal[i * 3 + k] += seat * (hung[k] - goal[i * 3 + k]) + down * (fallen[k] - goal[i * 3 + k])
-    hold[i] = 0.1 + 0.5 * Math.max(seat, down) + 0.35 * Math.max(groove, cleft) * seat
+    hold[i] = 0.1 + 0.5 * Math.max(seat, down * smooth(fork - 0.35, fork - 0.1, y)) + 0.08 * down + 0.35 * Math.max(groove, cleft) * seat
     side[i] = y < fork - 0.01 ? s : 0
   }
   hang(goal, lowest, slope)
