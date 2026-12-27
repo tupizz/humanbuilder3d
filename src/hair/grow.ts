@@ -289,7 +289,7 @@ function growLong(g: Growth): Strand[] {
   let locks = spread(g, curly ? (spec.cut === 'medium' ? 1300 : 1050) : 540, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
   if (spec.bangs !== 'none') for (const r of spread(g, 3400, 'hair.bangs', (q) => (scalp.bangs(q) ? smoothstep(-1, 6, scalp.inside(q)) : 0))) locks.push(lockOf(r, 0))
   // It runs away from the whorl on every side, so more of it starts there.
-  if (spec.way !== 'back' && !curly) for (const r of spread(g, 2600, 'hair.whorl', (q) => 0.9 * smoothstep(48, 26, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
+  if (spec.way !== 'back' && !curly) for (const r of spread(g, 1500, 'hair.whorl', (q) => 0.9 * smoothstep(48, 26, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
   const astray = (points: V3[], q: V3) => !scalp.bangs(q) && overFace(g, points)
   // What is combed back past the ear must not lie across it.
   if (spec.way === 'back') locks = locks.filter((l) => !l.points.some((p, k) => { const q = scalp.local(p); return k > 1 && q[1] > -5 && q[2] > -35 && scalp.inside(q) < -2 }))
