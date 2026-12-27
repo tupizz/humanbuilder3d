@@ -1,9 +1,8 @@
 // Brows, lashes and beard: the same strands, short, laid on the face by its own landmarks.
-import { add, clamp, cross, dot, lerp, mix, normalize, scale, smoothstep, sub, type V3 } from '../head/math.ts'
-import { createRng, type Rng } from '../person/rng.ts'
+import { add, clamp, dot, lerp, mix, normalize, scale, smoothstep, sub, type V3 } from '../head/math.ts'
+import { createRng } from '../person/rng.ts'
 import { Region } from '../head/cage.ts'
 import type { Head } from '../head/head.ts'
-import { shrinkage } from './grow.ts'
 import { wobble } from './scalp.ts'
 import { scatter, type Field, type Surface } from './surface.ts'
 import { Column, type Strand } from './strand.ts'
@@ -180,48 +179,40 @@ export function beardShare(head: Head, spec: HairSpec, p: V3, zone: number, seed
 export function beard(head: Head, spec: HairSpec, seed: number, skin: Surface, field: Field): Strand[] {
   if (spec.beard === 'none') return []
   const random = createRng(seed, 'hair.beard')
-  const zoneOf = (t: number) => head.zone[head.indices[t * 3]]
-  // Roots only come from the face, so the head alone is scattered over.
-  const zones = new Map<string, number>()
-  const mesh = scatter(skin, (c, t) => {
-    const keep = c[1] < head.landmarks.sn[1] + 0.03 && c[1] > head.landmarks.gn[1] - 0.05 && c[2] > head.origin[2]
-    if (keep) zones.set(String(t), zoneOf(t))
-    return keep
-  })
+  const mesh = scatter(skin, (c) => c[1] < head.landmarks.sn[1] + 0.03 && c[1] > head.landmarks.gn[1] - 0.05 && c[2] > head.origin[2])
   const stubble = spec.beard === 'stubble'
-  const count = { none: 0, stubble: 3400, short: 4200, full: 3600, moustache: 900, goatee: 1600 }[spec.beard]
   const coiled = spec.curl === 'coily' || spec.curl === 'curly'
-  const radius = spec.curl === 'coily' ? 1.3 : spec.curl === 'curly' ? 2 : 0.5
-  const pitch = spec.curl === 'coily' ? 4 : spec.curl === 'curly' ? 9 : 14
-  const shrink = coiled ? shrinkage({ radius, pitch, curl: 'curly' }) : 1
+  // Stubble is single hairs. Longer beards are patches of cut hair, then locks.
+  const count = { none: 0, stubble: 2600, short: 2600, full: 2000, moustache: 420, goatee: 800 }[spec.beard]
   const out: Strand[] = []
-  const rough = (random: Rng) => [random.normal(), random.normal(), random.normal()] as V3
   for (let tries = 0, made = 0; made < count && tries < count * 12; tries++) {
     const root = mesh.draw(random)
-    const zone = nearestZone(head, root.p)
-    const place = beardAt(head, spec, root.p, zone, seed)
+    const place = beardAt(head, spec, root.p, nearestZone(head, root.p), seed)
     if (!place || random.next() > place.share) continue
     made++
-    const length = Math.max(0.4, place.length * (0.65 + random.next() * 0.7)) * shrink
+    const long = place.length > 8
+    // The edge stays short and thin, so the beard has no border.
+    const length = Math.max(0.4, place.length * (0.7 + random.next() * 0.6) * (stubble ? 1 : 0.35 + 0.65 * place.share)) * (coiled && long ? 0.62 : 1)
+    const reach = stubble ? length : long ? length : Math.max(4, length * 1.5)
     const along = sub(place.flow, scale(root.n, dot(place.flow, root.n)))
-    const flow = normalize(add(normalize(along), scale(rough(random), 0.25)))
-    const lift = stubble ? 0.8 : 0.45 + random.next() * 0.4
+    const flow = normalize(add(normalize(along), scale([random.normal(), random.normal(), random.normal()], 0.2)))
+    const lift = stubble ? 0.8 : 0.25 + random.next() * 0.45
     let d = normalize(add(scale(flow, Math.cos(lift)), scale(root.n, Math.sin(lift))))
-    const steps = stubble ? 1 : Math.min(8, Math.max(2, Math.round(length / 2)))
+    const steps = long ? 4 : 1
     let p: V3 = add(root.p, scale(root.n, -0.1 * mm))
     const points: number[] = [...p]
-    const phase = random.range(0, 6.283)
-    const side = normalize(cross(d, root.n)), other = cross(d, side)
     for (let k = 1; k <= steps; k++) {
-      d = normalize(add(d, [0, -0.12 * (length / steps / 3), 0]))
-      p = add(p, scale(d, (length / steps) * mm))
-      field.clear(p, 0.0003 + place.share * (k / steps) * Math.min(length * 0.22, 4) * random.next() * mm)
-      const a = (2 * Math.PI * k * (length / steps)) / pitch + phase
-      const r = stubble ? 0 : radius * mm * Math.min(1, k / 2)
-      points.push(...add(p, add(scale(side, r * Math.cos(a)), scale(other, r * Math.sin(a)))))
+      d = normalize(add(d, [0, -0.1 * (reach / steps / 3), 0.03]))
+      p = add(p, scale(d, (reach / steps) * mm))
+      field.clear(p, 0.0004)
+      points.push(...p)
     }
-    const width = stubble ? 0.13 : spec.beard === 'full' ? 0.2 : 0.14
-    out.push({ points, width: width * mm * (0.8 + random.next() * 0.4), tip: stubble ? 0.8 : 0.25, column: Column.hair, from: 0, random: random.next(), white: random.next() < spec.grey * 1.25 })
+    const roll = random.next()
+    const [column, width] = stubble ? [Column.hair, 0.13] : long ? [coiled ? (roll < 0.7 ? Column.coil : Column.frizz) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp, coiled ? 5 : 3.4] : [coiled ? Column.frizz : Column.clipped, coiled ? 2.6 : 3.4]
+    out.push({
+      points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (stubble ? 1 : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : 0.6,
+      column, from: coiled && long ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(), white: random.next() < spec.grey * 1.25,
+    })
   }
   return out
 }

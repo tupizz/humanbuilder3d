@@ -231,7 +231,7 @@ function growLong(g: Growth): Strand[] {
     for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
     push(points, width, column, curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, 0.45, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.55 * (random.next() - 0.5))
   }
-  for (const r of spread(g, 90, 'hair.stray', (q) => scalp.density(q))) {
+  for (const r of spread(g, 90, 'hair.stray', (q) => (scalp.inside(q) > 25 ? scalp.density(q) : 0))) {
     const l = lockOf(r, 2 + 5 * random.next())
     push(wave(l.points, l.length, radius * 1.3, pitch, 6.28 * random.next(), centre), 0.11, Column.hair, 0, 0.3)
   }
@@ -248,19 +248,19 @@ function growCoils(g: Growth): Strand[] {
   // A coil keeps under half of its hair's length, and the outside is an even surface with small lumps.
   const formAt = (q: V3) => scalp.length(q) * 0.42 * (0.3 + 0.7 * smoothstep(0, 22, scalp.inside(q))) * (1 + 0.16 * drift(noise, q, 9) + 0.07 * drift(noise + 2, q, 22))
   const tall = scalp.length([0, 130, 0]) * 0.42
-  const count = tall > 26 ? 5200 : 4600
+  const count = tall > 26 ? 6400 : 4600
   for (const { root, q } of spread(g, count, 'hair.locks', (q) => scalp.density(q))) {
     const form = formAt(q)
     const rank = random.next()
     const top = Math.max(1.2, form * (rank < 0.35 ? 0.72 : 0.86 + 0.2 * random.next()))
     // Only the outer part of tall hair is seen.
-    const start = Math.max(0, top - 24)
+    const start = Math.max(0, top - 26) * smoothstep(12, 40, scalp.inside(q))
     const out3 = normalize(add(root.n, scale(normalize([root.p[0] - middle[0], root.p[1] - middle[1], root.p[2] - middle[2]]), form > 20 ? 1.5 : 0.3)))
     const side = normalize(cross(out3, [random.normal(), random.normal(), random.normal()]))
     const lean = 0.35 + 0.5 * random.next(), bend = random.range(-0.5, 0.9)
     const long = top - start
     const points: V3[] = []
-    const steps = long > 10 ? 3 : 2
+    const steps = long > 14 ? 3 : 2
     for (let i = 0; i <= steps; i++) {
       const t = i / steps
       const p = add(root.p, add(scale(out3, (start + long * (t - 0.12 * bend * t * t)) / 1000), scale(side, (long * (lean * t + bend * t * t) * 0.6) / 1000)))
@@ -268,7 +268,7 @@ function growCoils(g: Growth): Strand[] {
       if (i > 0) field.clear(p, 0.0007)
       points.push(p)
     }
-    const width = (rank < 0.35 ? 9 : 6) * (0.75 + 0.5 * random.next()) * Math.min(1, 0.3 + form / 11) * (0.45 + 0.55 * smoothstep(0, 9, scalp.inside(q)))
+    const width = (rank < 0.35 ? 9 : 6) * (1 + 0.45 * smoothstep(20, 50, form)) * (0.75 + 0.5 * random.next()) * Math.min(1, 0.3 + form / 11) * (0.45 + 0.55 * smoothstep(0, 9, scalp.inside(q)))
     const real = Math.hypot(...[0, 1, 2].map((k) => points[steps][k] - points[0][k])) * 1000
     push(points, width, rank > 0.88 ? Column.frizz : Column.coil, Math.max(0, 1 - (real / 40) * (6 / width) * 1.4), 1, 0.5 + 0.3 * drift(noise + 9, q, 11) + 0.4 * (random.next() - 0.5))
   }
@@ -330,10 +330,4 @@ function growShort(g: Growth): Strand[] {
   }
   fineHairs(g, push, random)
   return out
-}
-
-/** Share of a hair's length that its path keeps once it winds. */
-export function shrinkage(spec: Pick<HairSpec, 'radius' | 'pitch' | 'curl'>): number {
-  const turn = (2 * Math.PI * spec.radius) / spec.pitch
-  return 1 / Math.sqrt(1 + turn * turn * (spec.curl === 'wavy' ? 0.5 : 1))
 }
