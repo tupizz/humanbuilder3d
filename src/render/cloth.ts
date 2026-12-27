@@ -108,7 +108,7 @@ const SAME = Math.cos(Math.PI / 360), BREATH = 0.2
 const alike = (a: Pose, b: Pose) => BENDING.every((i) => { const p = a.rotations[i], q = b.rotations[i]; return Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]) > SAME })
 
 export interface Clothed extends SkinMesh {
-  /** from here on the clothes move as they learnt, without being fitted */
+  /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
 }
 
@@ -138,7 +138,13 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     },
     learn(moves) {
       const move = moving(moves), out = new Float32Array(moves.mean.length)
-      learnt = (pose) => (move(pose, out), out)
+      learnt = (pose) => {
+        const strange = move(pose, out)
+        if (!strange) return out
+        const exact = fitted(pose)
+        if (strange < 1) for (let i = 0; i < out.length; i++) exact[i] += (1 - strange) * (out[i] - exact[i])
+        return exact
+      }
     },
     dispose() {
       body.dispose()

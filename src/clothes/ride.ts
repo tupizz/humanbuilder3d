@@ -186,20 +186,29 @@ export function resting(g: Garment, who: number[], solid: number[]): (posed: Flo
   const place = new Map(who.map((v, i) => [v, i])), kin = who.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
   tris.forEach((a, i) => { const x = place.get(a), y = place.get(tris[i % 3 === 2 ? i - 2 : i + 1]); if (x !== undefined && y !== undefined) (kin[x].add(y), kin[y].add(x)) })
   const start = new Uint32Array(who.length + 1), beside = Uint32Array.from(kin.flatMap((s, i) => ((start[i + 1] = start[i] + s.size), [...s].map((j) => j * 3)))), need = new Float32Array(who.length * 3), long = new Float32Array(who.length)
+  // a long edge of the cloth must clear it between its ends as well
+  const P = g.positions, spans = kin.flatMap((s, i) => [...s].filter((j) => i < j).map((j) => [i, j])).filter(([i, j]) => Math.hypot(...[0, 1, 2].map((k) => P[who[i] * 3 + k] - P[who[j] * 3 + k])) > 0.03)
+  const spots = [...who.map((_, i) => [i, i, 0]), ...spans.flatMap(([i, j]) => [0.25, 0.5, 0.75].map((t) => [i, j, t]))]
   let push = need.slice(), next = need.slice()
   return (posed, skin, normals) => {
     let any = false
     const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]
     for (const s of solid) for (let k = 0; k < 3; k++) { const c = skin[s * 3 + k]; if (c < low[k] + CLOSE) low[k] = c - CLOSE; if (c > high[k] - CLOSE) high[k] = c + CLOSE }
-    who.forEach((v, i) => {
-      const x = posed[v * 3], y = posed[v * 3 + 1], z = posed[v * 3 + 2]
+    need.fill(0)
+    long.fill(0)
+    for (const [i, j, t] of spots) {
+      const a = who[i] * 3, b = who[j] * 3, x = posed[a] + t * (posed[b] - posed[a]), y = posed[a + 1] + t * (posed[b + 1] - posed[a + 1]), z = posed[a + 2] + t * (posed[b + 2] - posed[a + 2])
       let best = CLOSE ** 2, near = -1
       if (x > low[0] && x < high[0] && y > low[1] && y < high[1] && z > low[2] && z < high[2]) for (const s of solid) { const d = (x - skin[s * 3]) ** 2 + (y - skin[s * 3 + 1]) ** 2 + (z - skin[s * 3 + 2]) ** 2; if (d < best) (best = d), (near = s * 3) }
-      const short = near < 0 ? 0 : Math.max(0, 0.01 - (x - skin[near]) * normals[near] - (y - skin[near + 1]) * normals[near + 1] - (z - skin[near + 2]) * normals[near + 2])
-      for (let k = 0; k < 3; k++) need[i * 3 + k] = push[i * 3 + k] = short ? short * normals[near + k] : 0
-      long[i] = Math.hypot(need[i * 3], need[i * 3 + 1], need[i * 3 + 2])
-      any ||= short > 0
-    })
+      const short = near < 0 ? 0 : 0.01 - (x - skin[near]) * normals[near] - (y - skin[near + 1]) * normals[near + 1] - (z - skin[near + 2]) * normals[near + 2]
+      if (short <= 0) continue
+      any = true
+      for (const e of [i, j]) if (short > long[e]) {
+        long[e] = short
+        for (let k = 0; k < 3; k++) need[e * 3 + k] = short * normals[near + k]
+      }
+    }
+    push.set(need)
     if (!any) return
     for (let round = 0; round < 3 * ROUNDS; round++) {
       for (let i = 0; i < who.length; i++) {

@@ -72,7 +72,7 @@ export function dress(query: string) {
 }
 if (process.argv[1].endsWith('clay.ts')) {
   const [out, who, poses, views, size = '360x620', focus] = process.argv.slice(2), [width, height] = size.split('x').map(Number), rows: Picture[][] = []
-  for (const name of who.split(',')) { const d = dress(PEOPLE[name]); console.log(name, 'drape ms', d.ms.toFixed(0), 'triangles', d.shirt.indices.length / 3)
+  for (const name of who.split(',')) { const d = dress(PEOPLE[name] ?? name); console.log(name, 'drape ms', d.ms.toFixed(0), 'triangles', d.shirt.indices.length / 3)
     const row: Picture[] = []
     for (const pose of poses.split(',')) { const q = d.pose(pose), normals = vertexNormals(q.shirt, d.shirt.indices), white = Float32Array.from(q.shirt, (_, i) => (d.shirt.band[(i / 3) | 0] ? 0.42 : 0.5))
       const seen = clay(q.bare).map((m) => m), hide = new Set<string>(); d.hidden.forEach((h, t) => h && hide.add(DATA.worn.indices.subarray(t * 3, t * 3 + 3).join()))
