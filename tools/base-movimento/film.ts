@@ -27,6 +27,8 @@ interface Scene {
   from: number
   to: number
   views: { azimuth: number; span: number; high?: number }[]
+  /** something our engine does not do: only the learned side is shown */
+  act?: { at: number; kind: 'lift' | 'pick'; piece: number; thing: Thing; up?: boolean }
 }
 const MAN: PersonPatch = { sex: 1, age: 30, fat: 0.2, height: 1.78 }, WOMAN: PersonPatch = { sex: 0, age: 33, fat: 0.26, height: 1.66 }
 // from the front means from the front: eight degrees aside already set the rear foot 4 cm over and made the feet cross
@@ -52,6 +54,14 @@ FIVE.forEach(([patch, seed], i) => {
 })
 /** Five people who set off and stop together, each in their own way. */
 SCENES.together = { actors: FIVE.map(([patch, seed], i) => ({ patch, seed, aside: (i - 2) * 0.68 })), script: [[0.8, { action: 'walk', speed: 1.2 }], [4.6, { action: 'stop' }]], from: 0.2, to: 8, views: [{ azimuth: 24, span: 4.7, high: 1 }] }
+/** Part C: a crouch beside the one of the engine, then boxes and a ball, which the engine does not have. */
+const SMALL = (): Thing => ({ size: [0.32, 0.24, 0.24], mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }), BIG = (): Thing => ({ ...SMALL(), size: [0.46, 0.34, 0.34], mass: 15 }), BALL = (): Thing => ({ ...SMALL(), size: [0.07, 0.07, 0.07], mass: 0.1, round: true })
+for (const i of [0, 3]) SCENES[`crouch${i + 1}`] = { actors: [{ patch: FIVE[i][0], seed: FIVE[i][1] }], script: [[0.6, { action: 'crouch' }], [2.8, { action: 'stop' }]], from: 0.2, to: 5, views: [SIDE] }
+const DONE: [string, number, NonNullable<Scene['act']>['kind'], number, () => Thing, number, boolean?][] = [
+  ['lift-legs', 0, 'lift', 0, SMALL, 4.4], ['lift-back', 0, 'lift', 2, BIG, 4.4], ['lift-slow', 1, 'lift', 1, BIG, 6.2], ['lift-heavy', 3, 'lift', 3, SMALL, 4.4],
+  ['shoulder-man', 0, 'lift', 2, BIG, 6, true], ['shoulder-woman', 1, 'lift', 0, SMALL, 6, true], ['shoulder-heavy', 3, 'lift', 2, BIG, 6, true], ['pick-man', 0, 'pick', 0, BALL, 4], ['pick-woman', 1, 'pick', 0, BALL, 4],
+]
+for (const [name, who, kind, piece, thing, to, up] of DONE) SCENES[name] = { actors: [{ patch: FIVE[who][0], seed: FIVE[who][1] }], script: [], from: 0.2, to, views: [{ ...SIDE, high: up ? 1.05 : undefined }, { azimuth: -38, span: 2.25, high: up ? 1.05 : undefined }], act: { at: 0.5, kind, piece, thing: thing(), up } }
 /** Five people for the blind critics, both sides at the same speed: the one people of that age choose. */
 const JUDGED: [PersonPatch, number, number][] = [[MAN, 1.28, 1], [{ sex: 0, age: 25, fat: 0.24, height: 1.6 }, 1.28, 12], [{ sex: 0, age: 45, fat: 0.33, height: 1.65 }, 1.2, 3], [{ sex: 1, age: 45, fat: 0.42, height: 1.72 }, 1.15, 14], [{ sex: 1, age: 75, fat: 0.28, height: 1.7 }, 1.1, 8]]
 JUDGED.forEach(([patch, speed, seed], i) => {
@@ -122,6 +132,14 @@ export function* play(name: string, kinds: ('engine' | 'learned')[], times?: num
   const scene = SCENES[name]
   const people = scene.actors.map((a) => someone(a.patch, a.seed ?? 1))
   const sides = kinds.map((k) => ({ next: 0, all: scene.actors.map((a, i) => ({ who: people[i], aside: a.aside ?? 0, m: performer(k, people[i], a.seed ?? 1), f: undefined as Frame | undefined })) }))
+  const { act } = scene
+  if (act) for (const a of sides.flatMap((side) => side.all)) {
+    if (!(a.m instanceof People)) throw new Error('our engine does not do this')
+    a.m.only = { piece: act.piece }
+    a.m.advance(1 / 60)
+    a.m.prepare(act.kind, act.thing, act.up)
+    a.m.props = () => [thingMesh(act.thing)]
+  }
   const end = times ? times.at(-1)! : scene.to
   let shot = 0
   const camera = kinds.map(() => undefined as [number, number] | undefined)
@@ -131,6 +149,7 @@ export function* play(name: string, kinds: ('engine' | 'learned')[], times?: num
         for (const a of side.all) a.m.command(scene.script[side.next][1])
         side.next++
       }
+      if (act && i === Math.round(act.at * 60)) for (const a of side.all) (a.m as People).act()
       for (const a of side.all) a.f = a.m.advance(1 / 60)
     }
     const t = i / 60
@@ -162,7 +181,7 @@ if (import.meta.main) {
     run(['-f', 'concat', '-safe', '0', '-i', `${OUT}/${args[2]}.txt`, '-c', 'copy', `${OUT}/${args[2]}.mp4`])
   } else if (args[1] === '--strip') {
     const from = +args[2], step = +args[3], times = Array.from({ length: +(args[4] ?? 10) }, (_, i) => from + i * step), rows: Picture[][] = []
-    for (const shots of play(args[0], ['engine', 'learned'], times, [200, 320])) shots.forEach((p, i) => (rows[i] ??= []).push(p))
+    for (const shots of play(args[0], SCENES[args[0]].act ? ['learned'] : ['engine', 'learned'], times, [200, 320])) shots.forEach((p, i) => (rows[i] ??= []).push(p))
     const s = sheet(rows)
     writePng(`${OUT}/strip-${args[0]}.png`, s.width, s.height, s.rgb)
   } else if (args[1] === '--judge') {
@@ -180,7 +199,7 @@ if (import.meta.main) {
   } else {
     // --blind: no names, and the sides swapped where the letters of the scene say so
     const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, +(process.env.SHUFFLE ?? 7)) % 2 === 1
-    const kinds: ('engine' | 'learned')[] = swap ? ['learned', 'engine'] : ['engine', 'learned']
+    const kinds: ('engine' | 'learned')[] = SCENES[args[0]].act ? ['learned'] : swap ? ['learned', 'engine'] : ['engine', 'learned']
     let out: ReturnType<typeof spawn> | undefined
     for (const shots of play(args[0], kinds)) {
       shots.forEach((p, i) => label(p, blind ? 'AB'[i] : NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))
