@@ -25,8 +25,8 @@ const CUTS: PersonPatch[] = [{ sex: 1, hair: { type: 'straight', length: 'short'
 
 /** The cuts of now, each on somebody the seed itself gives that cut, kind and colour of hair. */
 const cuts = (sex: 0 | 1, rows: [number, StyleName][]) => rows.map(([seed, style]) => who(seed, { sex, hair: { style } }))
-const MEN = cuts(1, [[498, 'crop'], [305, 'sidepart'], [532, 'slickback'], [626, 'quiff'], [680, 'curlytop'], [2073, 'curtains'], [5441, 'flow'], [851, 'mullet'], [1131, 'twists'], [2748, 'coilfade'], [4766, 'locs'], [875, 'bun']])
-const WOMEN = cuts(0, [[33, 'bob'], [165, 'frenchbob'], [565, 'lob'], [347, 'shag'], [58, 'wolf'], [518, 'layers'], [2303, 'pixie'], [41, 'bixie'], [120, 'rounded'], [361, 'afro'], [4728, 'cornrows'], [2063, 'hightail']])
+const MEN = cuts(1, [[498, 'crop'], [305, 'sidepart'], [532, 'slickback'], [626, 'quiff'], [762, 'curlytop'], [662, 'curtains'], [5441, 'flow'], [851, 'mullet'], [1131, 'twists'], [2748, 'coilfade'], [4766, 'locs'], [875, 'bun']])
+const WOMEN = cuts(0, [[33, 'bob'], [165, 'frenchbob'], [565, 'lob'], [775, 'shag'], [58, 'wolf'], [1403, 'layers'], [171, 'pixie'], [4582, 'bixie'], [120, 'rounded'], [361, 'afro'], [4728, 'cornrows'], [1465, 'hightail']])
 
 /** Twelve people as the seed makes them, six women and six men of all ages. */
 const AGES = [22, 27, 33, 38, 44, 51, 58, 66, 74, 24, 30, 47]
@@ -62,6 +62,9 @@ export default function sets(name: string): Sheet[] {
     case 'twelve': return [0, 6].map((from) => ({ name: from ? 'twelve-b' : 'twelve-a', columns: 4, cell: 390, cells: TWELVE.slice(from, from + 6).flatMap((query) => around(query)) }))
     // Where the hair throws its shadow: on the floor and on the neck. The last person has none.
     case 'shadow': return [{ name, columns: 4, cell: 480, cells: (['floor', 'head'] as const).flatMap((focus) => [...(['bob', 'pixie', 'hightail'] as const).map((style): Cell => ({ query: who(33, { sex: 0, age: 25, hair: { style } }), label: style, shot: { focus, azimuth: 35, elevation: focus === 'floor' ? 55 : 0 } })), { query: who(33, { sex: 0, age: 25 }), label: 'none', build: { bald: true }, shot: { focus, azimuth: 35, elevation: focus === 'floor' ? 55 : 0 } }]) }]
+    // One woman under the cuts she may wear, all the way round.
+    case 'choice': return [{ name, columns: 4, cell: 480, cells: (['pixie', 'bob', 'frenchbob', 'lob', 'shag', 'layers'] as const).flatMap((style) => around(who(33, { sex: 0, age: 27, hair: { style } }))) }]
+    case 'shaved': return [{ name, columns: 4, cell: 390, cells: [36, 7, 15, 19].flatMap((seed) => around(who(seed, { sex: 1, hair: { length: 'shaved', beard: 'none' } }))) }]
     case 'before': return [{ name, columns: 6, cell: 300, cells: [0, 6].flatMap((from) => [true, false].flatMap((bald) => TWELVE.slice(from, from + 6).map((query): Cell => ({ query, build: { bald }, shot: { azimuth: 25 } })))) }]
     case 'lights': return [{ name, columns: 3, cell: 520, cells: [MAN, WOMAN, COIL].flatMap((query) => (['studio', 'side', 'back'] as const).map((light): Cell => ({ query, shot: { azimuth: 30, light } }))) }]
     case 'cuts': return [MEN, WOMEN].map((people, i) => ({ name: i ? 'cuts-women' : 'cuts-men', columns: 6, cell: 390, cells: people.flatMap((query) => [30, i ? 100 : 90].map((azimuth): Cell => ({ query, shot: { azimuth } }))) }))

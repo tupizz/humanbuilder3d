@@ -1,6 +1,6 @@
 /**
  * node tools/hair-shots.ts <set>[,<set>] [--gl] [--dry] : pictures from the hair bench in headless Chromium on the GPU.
- * A set is one of tools/hair-sets.ts; contact sheets and a report land in out/hair/. The set `numbers` measures instead: growth, drawing, flicker.
+ * A set is one of tools/hair-sets.ts; contact sheets and a report land in out/hair/. The set `numbers` measures: growth, drawing, flicker.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright'
@@ -97,7 +97,9 @@ async function numbers(query: string) {
 }
 
 const backend = process.argv.includes('--gl') ? '?gl=1' : ''
-const list = process.argv[2] === 'numbers' ? [] : (process.argv[2] ?? 'first').split(',').flatMap(sets)
+const names = (process.argv[2] ?? 'first').split(','), list = names.filter((name) => name !== 'numbers').flatMap(sets)
 if (process.argv.includes('--dry')) console.log(list.map((s) => `${s.name}: ${s.cells.length}`).join('\n'))
-else if (process.argv[2] === 'numbers') await numbers(backend)
-else await sheets(list, backend)
+else {
+  if (list.length) await sheets(list, backend)
+  if (names.includes('numbers')) await numbers(backend)
+}
