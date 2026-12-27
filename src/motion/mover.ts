@@ -16,10 +16,13 @@ import { rotate } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import { clamp, mix, type Person } from '../person/person.ts'
 import { add, sub, type Vec3 } from '../person/vec.ts'
+import { restAngles } from './arms.ts'
+import type { Ask, FreeFoot, Told } from './ask.ts'
 import { legAt, runCycle, stairCycle, walkCycle, type Cycle, type Leg3 } from './curves.ts'
 import { footShape, goalSole, planted, sole, type FootShape } from './feet.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from './solver.ts'
 import { along, ground, treadFor, type Flight } from './terrain.ts'
+import { breathing, FREE_STEP, smallStep } from './stand.ts'
 import { WALKING_BANDS } from './studies.ts'
 import { traits, type Traits } from './traits.ts'
 
@@ -104,6 +107,8 @@ export interface Step {
   gait: number
   /** brings the feet side by side and ends there */
   closing?: boolean
+  /** a step of somebody who stays where they are (stand.ts) */
+  small?: boolean
 }
 
 interface Spring { x: number; v: number }
@@ -119,7 +124,7 @@ function follow(s: Spring, target: number, omega: number, dt: number): number {
   return s.x
 }
 
-interface Takeoff { time: number; ankle: Vec3; velocity: Vec3; pitch: number; pitchRate: number; hip: Vec3; yaw: number; toes: number }
+interface Takeoff { time: number; ankle: Vec3; velocity: Vec3; pitch: number; pitchRate: number; hip: Vec3; yaw: number; toes: number; goal: FootGoal }
 
 interface Foot {
   current: Step
@@ -212,6 +217,11 @@ export class Mover {
   private readonly person: Person
   private frame!: Frame
   private standing = true
+  private ask: Ask = {}
+  private answer: Told = { arrived: true, missed: { l: 0, r: 0 }, landed: [], refused: [] }
+  /** share of the weight on the left foot, and the foot that is about to be moved */
+  private left = spring(0.5)
+  private freeing?: Side
 
   constructor(rig: Rig, person: Person) {
     this.rig = rig
@@ -312,8 +322,11 @@ export class Mover {
     }
   }
 
-  /** Advances the movement and returns the pose at the new time. */
-  advance(dt: number): Frame {
+  /** Advances the movement and returns the pose at the new time. An empty `ask` changes nothing. */
+  advance(dt: number, ask: Ask = {}): Frame {
+    this.ask = ask
+    this.answer = { arrived: false, missed: { l: 0, r: 0 }, landed: [], refused: [] }
+    if (ask.face !== undefined) this.goal.heading = ask.face
     const steps = Math.max(1, Math.ceil(dt / (1 / 60) - 1e-6))
     for (let i = 0; i < steps; i++) this.tick(dt / steps)
     return this.frame
@@ -321,6 +334,15 @@ export class Mover {
 
   get current(): Frame {
     return this.frame
+  }
+
+  /** What became of the last `ask`. */
+  get told(): Told {
+    return this.answer
+  }
+
+  private refuse(what: keyof Ask, why: string) {
+    if (!this.answer.refused.some((r) => r.what === what)) this.answer.refused.push({ what, why })
   }
 
   private get heading() {
@@ -335,7 +357,9 @@ export class Mover {
     const side = other(from.side)
     // the foot on the side of the turn opens into it; the other follows without crossing in front
     const wanted = wrap(this.goal.heading - from.heading)
-    const turn = clamp(wanted, side === 'r' ? -40 * deg : -9 * deg, side === 'l' ? 40 * deg : 9 * deg)
+    const spot = this.ask.face !== undefined && this.goal.speed <= 0 && from.speed < 0.1
+    const [open, close] = spot ? [60 * deg, 35 * deg] : [40 * deg, 9 * deg]
+    const turn = clamp(wanted, side === 'r' ? -open : -close, side === 'l' ? open : close)
     const heading = from.heading + turn
     const pending = this.pendingFlight(from)
     const speedGoal = pending && pending.on ? Math.min(this.goal.speed, t.comfortable) : this.goal.speed
@@ -362,13 +386,13 @@ export class Mover {
       // step length follows leg length and Froude number, so short and tall people get different rhythms
       const froude = Math.max(speed, 0.45) / Math.sqrt(G * t.leg)
       length = SHAPE.step * t.leg * froude ** 0.6 * t.stepScale
-      time = speed > 0 ? clamp(length / Math.max(speed, 0.45), 0.34, 0.85) : 0.55 * (1 + 0.4 * older)
+      time = speed > 0 ? clamp(length / Math.max(speed, 0.45), 0.34, 0.85) : spot ? 0.44 * (1 + 0.2 * older) : 0.55 * (1 + 0.4 * older)
       if (speed <= 0) length = 0
     }
     const width = stop ? this.standWidth() : run ? t.halfWidth * 0.55 : speed > 0 ? t.halfWidth * mix(1.35, 1, smooth(speed / 0.9)) : this.standWidth()
     const step: Step = {
       side, x: 0, z: 0, y: 0, yaw: heading + signOf(side) * t.toeOut, cx: 0, cz: 0, heading, strike: 0, lift: Infinity, time,
-      kind: run ? 'run' : 'walk', speed, riser: 0, gait: clamp(length / (0.55 * t.leg), 0, 1), closing: stop,
+      kind: run ? 'run' : 'walk', speed, riser: 0, gait: clamp(length / (0.55 * t.leg), 0, 1), closing: stop, small: spot,
     }
     // the middle between the feet moves on along the way of travel; a closing step draws level with the other foot
     const cx = stop ? from.x - Math.cos(from.heading) * signOf(from.side) * this.lateral(from) : from.cx + Math.sin(heading) * length
@@ -491,21 +515,67 @@ export class Mover {
   private start() {
     const turned = wrap(this.goal.heading - this.heading)
     const wantsMove = this.goal.speed > 0 || Math.abs(turned) > 4 * deg
-    if (!wantsMove || this.crouch.x > 0.02) return
+    if (!wantsMove || this.crouch.x > 0.02 || this.feet.l.next || this.feet.r.next) return
+    const spot = this.ask.face !== undefined && this.goal.speed <= 0
     // the foot on the side of the turn leads; otherwise the one that carries less
     const { l: { current: a }, r: { current: b } } = this.feet
     const onLeft = (this.cop[0] - (a.x + b.x) / 2) * Math.cos(this.heading) - (this.cop[1] - (a.z + b.z) / 2) * Math.sin(this.heading) > 0
-    const lead: Side = Math.abs(turned) > 4 * deg ? (turned > 0 ? 'l' : 'r') : onLeft ? 'r' : 'l'
+    let lead: Side = Math.abs(turned) > 4 * deg ? (turned > 0 ? 'l' : 'r') : onLeft ? 'r' : 'l'
+    // resting on that foot, the other one is free to go first
+    if (spot && this.shareOf(lead) > 0.65) lead = other(lead)
     this.standing = false
     const support = this.feet[other(lead)].current
     this.feet[lead].current.lift = this.time + 0.32
     // the standing foot is treated as the step before the first one
-    Object.assign(support, { kind: 'walk', closing: false, riser: 0, strike: this.time - 0.25, time: 0.32 + 0.45 / this.traits.agility - 0.25, speed: 0, gait: 0, cx: (this.feet.l.current.x + this.feet.r.current.x) / 2, cz: (this.feet.l.current.z + this.feet.r.current.z) / 2 })
+    Object.assign(support, { kind: 'walk', closing: false, riser: 0, strike: this.time - 0.25, time: 0.32 + (spot ? 0.44 * (1 + 0.2 * (1 - this.traits.agility)) : 0.45 / this.traits.agility) - 0.25, speed: 0, gait: 0, cx: (this.feet.l.current.x + this.feet.r.current.x) / 2, cz: (this.feet.l.current.z + this.feet.r.current.z) / 2 })
     this.last = support
   }
 
+  private shareOf(side: Side) {
+    return side === 'l' ? this.left.x : 1 - this.left.x
+  }
+
+  /** Somebody resting on one leg finds a new place for the other foot, once nothing rests on it. */
+  private freeFoot() {
+    const flying = this.feet.l.next ? this.feet.l : this.feet.r.next ? this.feet.r : undefined
+    if (flying) {
+      const step = flying.next!
+      if (this.time < step.strike) return
+      Object.assign(step, { strike: -1e9, lift: Infinity })
+      Object.assign(flying, { current: step, next: undefined, takeoff: undefined })
+      this.answer.landed.push(step)
+      if (this.last.side === step.side) this.last = step
+    }
+    this.freeing = undefined
+    const { stand } = this.ask
+    if (!stand?.free) return
+    if (this.crouch.x > 0.02) return this.refuse('stand', 'crouched')
+    const side: Side = stand.left > 0.5 ? 'r' : 'l'
+    if (Math.abs(stand.left - 0.5) < 0.2) return this.refuse('stand', 'no foot is free')
+    const from = this.feet[side].current, to = this.freePlace(side, stand.free)
+    if (Math.hypot(to.x - from.x, to.z - from.z) < FREE_STEP.apart && Math.abs(wrap(to.yaw - from.yaw)) < FREE_STEP.turned) return
+    this.freeing = side
+    const over = this.feet[other(side)].current
+    const aside = (this.com[0] - over.x) * Math.cos(this.heading) - (this.com[1] - over.z) * Math.sin(this.heading)
+    if (Math.abs(aside) > 0.03) return this.refuse('stand', 'the foot still carries weight')
+    from.lift = this.time
+    this.feet[side].next = { ...from, ...to, strike: this.time + FREE_STEP.time, lift: Infinity, small: true }
+    this.feet[side].takeoff = undefined
+  }
+
+  private freePlace(side: Side, { ahead, out, turn }: FreeFoot) {
+    const over = this.feet[other(side)].current
+    const s = signOf(side), sin = Math.sin(this.heading), cos = Math.cos(this.heading)
+    const across = s * (2 * this.standWidth() + clamp(out, 0, 0.08)), along = clamp(ahead, -0.12, 0.12)
+    const x = over.x + cos * across + sin * along, z = over.z - sin * across + cos * along
+    return { x, z, y: ground(this.flights, x, z), yaw: this.heading + s * clamp(turn, 0, 30 * deg) }
+  }
+
   private schedule() {
-    if (this.standing) this.start()
+    if (this.standing) {
+      this.freeFoot()
+      this.start()
+    }
     if (this.standing) return
     for (const side of ['l', 'r'] as const) {
       const foot = this.feet[side]
@@ -517,6 +587,7 @@ export class Mover {
       const foot = this.feet[side]
       if (foot.next && this.time >= foot.next.strike) {
         foot.current = foot.next
+        this.answer.landed.push(foot.next)
         foot.next = undefined
         foot.takeoff = undefined
       }
@@ -648,6 +719,7 @@ export class Mover {
         const share = 0.5 + 0.3 * Math.sin(t * 0.53 + this.person.seed % 7) * smooth(Math.sin(t * 0.19 + 1) + 0.6) * (1 - this.crouch.x)
         const ahead = this.foot.ball * 0.45 + 0.008 * Math.sin(t * 0.71)
         p = xi = [mix(a.x, b.x, share) + Math.sin(this.heading) * ahead, mix(a.z, b.z, share) + Math.cos(this.heading) * ahead]
+        if (this.ask.stand) p = xi = this.restingOver(this.ask.stand.sway ?? [0, 0])
       } else ({ p, xi } = this.balanceReference(omega))
       const now = [this.com[0] + this.velocity[0] / omega, this.com[1] + this.velocity[1] / omega]
       const gain = this.standing ? 2.4 : 1.6
@@ -667,6 +739,14 @@ export class Mover {
       }
     }
     if (dt > 0) this.acceleration = [(this.velocity[0] - before[0]) / dt, (this.velocity[1] - before[1]) / dt]
+  }
+
+  /** The point of the floor somebody rests over: on the line between the feet by the share of each, a little ahead of it. */
+  private restingOver([aside, along]: [number, number]): [number, number] {
+    const a = this.feet.l.next ?? this.feet.l.current, b = this.feet.r.next ?? this.feet.r.current
+    const ahead = this.foot.ball * 0.45 + along
+    const sin = Math.sin(this.heading), cos = Math.cos(this.heading)
+    return [mix(b.x, a.x, this.left.x) + sin * ahead + cos * aside, mix(b.z, a.z, this.left.x) + cos * ahead - sin * aside]
   }
 
   private pushing(): Step | undefined {
@@ -862,7 +942,9 @@ export class Mover {
     const from = foot.current, to = foot.next!
     const side = to.side
     const hip = this.hip(side, pelvis)
-    if (!foot.takeoff) foot.takeoff = { time: this.time, ankle: [...foot.goal.ankle], velocity: [...foot.velocity], pitch: foot.goal.pitch, pitchRate: foot.pitchRate, hip, yaw: foot.goal.yaw, toes: foot.goal.toes ?? 0 }
+    if (to.small && foot.takeoff) return smallStep(this.foot, from, to, foot.takeoff.goal, (this.time - foot.takeoff.time) / Math.max(0.1, to.strike - foot.takeoff.time))
+    if (!foot.takeoff) foot.takeoff = { time: this.time, ankle: [...foot.goal.ankle], velocity: [...foot.velocity], pitch: foot.goal.pitch, pitchRate: foot.pitchRate, hip, yaw: foot.goal.yaw, toes: foot.goal.toes ?? 0, goal: foot.goal }
+    if (to.small) return smallStep(this.foot, from, to, foot.takeoff.goal, 0)
     const off = foot.takeoff
     const span = Math.max(0.1, to.strike - off.time)
     const u = clamp((this.time - off.time) / span, 0, 1)
@@ -947,6 +1029,22 @@ export class Mover {
     return follow(s, target, omega, dt)
   }
 
+  /** A wish that eases in, and back to nothing when it is no longer there. Undefined while nobody has wished for it. */
+  private eased(name: string, wish: number | undefined, omega: number, dt: number): number | undefined {
+    if (wish === undefined && !this.springs.has(name)) return undefined
+    if (!this.springs.has(name)) this.springs.set(name, spring())
+    return this.smoothed(name, wish ?? 0, omega, dt)
+  }
+
+  /** Where the hips turn to: from the way the feet point a little towards the wish, as far as the planted legs allow. */
+  private hipsTowards(wish: number): number {
+    const { l, r } = this.feet
+    const mean = ((l.next ?? l.current).heading + (r.next ?? r.current).heading) / 2
+    let to = mean + clamp(wrap(wish - mean), -18 * deg, 18 * deg)
+    for (const { current } of [l, r]) if (this.time < current.lift) to = current.yaw + clamp(wrap(to - current.yaw), -40 * deg, 40 * deg)
+    return mean + wrap(to - mean)
+  }
+
   private pelvisNow = { tilt: 0, list: 0, turn: 0 }
   private pelvisAngles() {
     return this.pelvisNow
@@ -972,8 +1070,18 @@ export class Mover {
     const speed = Math.hypot(this.velocity[0], this.velocity[1])
     const last = this.last
     const running = this.running
-    const heading = this.smoothed('heading', this.standing ? last.heading : (this.feet.l.next ?? this.feet.l.current).heading * 0.5 + (this.feet.r.next ?? this.feet.r.current).heading * 0.5, 7, dt)
+    const lead = this.goal.speed > 0 ? undefined : this.ask.lead
+    if (this.ask.lead && !lead) this.refuse('lead', 'on the way somewhere')
+    const hips = this.goal.speed > 0 ? undefined : lead?.hips ?? this.ask.face
+    const heading = this.smoothed('heading', hips !== undefined ? this.hipsTowards(hips) : this.standing ? last.heading : (this.feet.l.next ?? this.feet.l.current).heading * 0.5 + (this.feet.r.next ?? this.feet.r.current).heading * 0.5, hips !== undefined && !this.standing ? 10 : 7, dt)
     const crouch = follow(this.crouch, this.standing ? this.goal.crouch : 0, 3.6 * t.agility, dt)
+
+    const { stand } = this.ask
+    // a foot about to be lifted hands over all it carries
+    const share = this.freeing ? (this.freeing === 'r' ? 0.97 : 0.03) : (stand?.left ?? 0.5)
+    follow(this.left, this.standing ? mix(share, 0.5, crouch) : 0.5, 8, dt)
+    // the hip of the free leg hangs lower
+    const hang = this.eased('hang', stand && 4.5 * deg * (this.person.age > 65 ? 0.7 : 1) * clamp((this.left.x - 0.5) / 0.37, -1, 1), 4, dt)
 
     // --- pelvis and trunk angles, from where each leg is in its stride
     const pl = phases.l.phase
@@ -990,7 +1098,7 @@ export class Mover {
     const leanTarget = clamp(Math.atan(trend / G) * 0.55, -0.12, 0.2) + (running ? (4 + 2.2 * speed) * deg : (SHAPE.lean * speed) * deg * moving) + (stairs > 0 ? 9 * deg : stairs < 0 ? 1.5 * deg : 0) + crouch * 30 * deg
     const lean = follow(this.lean, leanTarget, 5, dt)
     const tilt = lean * 0.6 + 0.8 * deg * Math.cos(2 * TAU * pl) * walkness + crouch * 8 * deg
-    this.pelvisNow = { tilt, list, turn: heading + oscTurn }
+    this.pelvisNow = { tilt, list: hang === undefined ? list : list + hang, turn: heading + oscTurn }
 
     // --- centre of mass across the floor
     const comHeight = this.frame ? this.frame.com[1] : this.pelvisY
@@ -1020,19 +1128,24 @@ export class Mover {
 
     // --- upper body
     const chest = -oscTurn * (t.chestTurn / t.pelvisTurn)
-    const breath = Math.sin(this.time * TAU * (running || speed > 2 ? 0.55 : 0.25))
+    const breath = this.ask.breath ? breathing(this.ask.breath) : Math.sin(this.time * TAU * (running || speed > 2 ? 0.55 : 0.25))
     const spine = {
       twist: this.smoothed('twist', chest - oscTurn, 24, dt),
       side: list * 0.7,
       flex: lean * 0.4 - tilt * 0.25 + (t.stoop * 0.55) * deg + crouch * 14 * deg + breath * 0.5 * deg * (1 - walkness),
     }
+    if (hang !== undefined) spine.side += hang * 1.3
+    const chestLead = this.eased('chestLead', lead && clamp(wrap(lead.chest - heading), -25 * deg, 25 * deg), 6, dt)
+    if (chestLead !== undefined) spine.twist += chestLead
     const shoulderTurn = heading + chest
-    const ahead = this.standing ? this.goal.heading : heading + clamp(wrap(this.goal.heading - heading), -0.6, 0.6)
+    const { look } = this.ask
+    const ahead = look ? look.yaw : this.standing ? this.goal.heading : heading + clamp(wrap(this.goal.heading - heading), -0.6, 0.6)
     const lookAt = follow(this.look, this.look.x + wrap(ahead - this.look.x), 6, dt)
     const down = stairs !== 0 ? (stairs > 0 ? 16 : 28) : 4 + crouch * 14
-    const gaze = { yaw: lookAt, pitch: this.smoothed('gaze', -down * deg, 4, dt) }
+    const pitch = look ? this.smoothed('gaze', clamp(look.pitch, -40 * deg, 25 * deg), 6, dt) : this.smoothed('gaze', -down * deg, 4, dt)
+    const gaze = { yaw: lookAt, pitch, tilt: this.eased('tilt', look?.tilt, 4, dt) }
 
-    const arms = this.armGoals(dt, speed, walkness, running, crouch, breath, shoulderTurn)
+    const arms = this.armGoals(dt, speed, walkness, running, crouch, breath, shoulderTurn, { pitch: tilt + spine.flex, roll: this.pelvisNow.list - spine.side })
 
     const balance = { over: [this.com[0], this.com[1]] as [number, number] }
     const position: Vec3 = [this.com[0] + this.offset[0], this.pelvisY, this.com[1] + this.offset[1]]
@@ -1087,6 +1200,8 @@ export class Mover {
       solved = run()
     }
     this.angles = solved.angles
+    for (const side of ['l', 'r'] as const) this.answer.missed[side] = Math.hypot(...sub(solved.world.position[bone(`foot_${side}`)], goals[side].ankle))
+    this.answer.arrived = this.standing && Math.abs(wrap(this.goal.heading - heading)) < 4 * deg
     const com = centreOfMass(this.rig, solved.world)
     const at = solved.world.position[bone('pelvis')]
     // how the pelvis sits against the centre of mass, for the next moment's plan
@@ -1173,7 +1288,7 @@ export class Mover {
         // weight comes onto a new foot over the double support, and leaves the old one as it does
         const mine = s.strike, theirs = this.feet[other(side)].current.strike
         const double = Math.max(0.08, (phases[side].stance - 0.5) * 2 * s.time)
-        const w = !contact[other(side)] || this.standing ? 1 : mine > theirs ? smooth((this.time - mine) / double) : 1 - smooth((this.time - theirs) / double)
+        const w = !contact[other(side)] ? 1 : this.standing ? (this.ask.stand ? this.shareOf(side) ** 2 : 1) : mine > theirs ? smooth((this.time - mine) / double) : 1 - smooth((this.time - theirs) / double)
         // a leg whose load is leaving no longer holds the body down: its heel rises instead
         heights.push({ y, w: w + 1e-4, most: most + (mine < theirs ? (1 - w) * 0.12 : 0) })
       }
@@ -1256,7 +1371,7 @@ export class Mover {
   private arcShare = spring()
   private level = 0
 
-  private armGoals(dt: number, speed: number, walkness: number, running: boolean, crouch: number, breath: number, chest: number): { l: ArmGoal; r: ArmGoal } {
+  private armGoals(dt: number, speed: number, walkness: number, running: boolean, crouch: number, breath: number, chest: number, trunk: { pitch: number; roll: number }): { l: ArmGoal; r: ArmGoal } {
     const t = this.traits
     const m = this.rig.measures
     const thigh = (side: Side) => (this.angles?.[side]?.leg?.flex ?? 0) - this.pelvisNow.tilt
@@ -1265,6 +1380,10 @@ export class Mover {
     const wide = Math.max(m.breadth.hip / 2, m.breadth.waist / 2) + 0.035 - m.joints.shoulder[0]
     const clear = Math.max(7 * deg, Math.asin(clamp(wide / (m.length.upperArm + m.length.forearm), 0, 0.6)) + 3 * deg)
     const out = {} as { l: ArmGoal; r: ArmGoal }
+    const { rest } = this.ask
+    const resting = this.eased('rest', rest && 1, 3, dt)
+    // arms hang plumb whatever the trunk does, a little late
+    const plumb = resting === undefined ? trunk : { pitch: this.smoothed('plumbPitch', trunk.pitch, 5, dt), roll: this.smoothed('plumbRoll', trunk.roll, 5, dt) }
     for (const side of ['l', 'r'] as const) {
       // each arm swings with the leg of the other side
       const climbing = this.last.kind === 'up' || this.last.kind === 'down' ? 1 : 0
@@ -1286,6 +1405,15 @@ export class Mover {
         wrist,
         fist: mix(0.22, 0.45, runness) * (1 - crouch * 0.8),
         shrug: (breath * 0.012 + 0.02 * this.pelvisNow.list * signOf(side) * -3) * 1,
+      }
+      if (resting !== undefined) {
+        const share = resting * (1 - walkness) * (1 - crouch)
+        const wanted = restAngles(rest?.[side] ?? { kind: 'side', loose: 0.5 }, clear)
+        for (const key of Object.keys(wanted) as (keyof typeof wanted)[]) {
+          const plain = this.smoothed(`rest_${side}_${key}`, wanted[key], 3, dt)
+          const hung = key === 'flex' ? plain + plumb.pitch : key === 'abd' ? plain - signOf(side) * plumb.roll : plain
+          out[side][key] = mix(out[side][key] ?? 0, hung, share)
+        }
       }
       // deep enough, the hands go down to the floor in front of the feet
       const floorward = smooth((crouch - 0.85) / 0.12)

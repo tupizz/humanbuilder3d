@@ -1,0 +1,21 @@
+/** The named rests of an arm. The angles are our own choice, looked at and not measured. */
+import { mix } from '../person/person.ts'
+import type { ArmRest } from './ask.ts'
+
+const deg = Math.PI / 180
+
+export interface RestAngles { flex: number; abd: number; rot: number; elbow: number; pronation: number; wrist: number; fist: number }
+
+/** `clear` is how far an arm hangs from the body so that it clears the hips. */
+export function restAngles({ kind, loose }: ArmRest, clear: number): RestAngles {
+  if (kind === 'front') return { flex: 14 * deg, abd: clear, rot: 30 * deg, elbow: mix(26, 34, loose) * deg, pronation: 35 * deg, wrist: 5 * deg, fist: 0.35 }
+  return {
+    flex: mix(0, 5, loose) * deg,
+    abd: clear * 0.7,
+    rot: mix(20, 8, loose) * deg,
+    elbow: mix(12, 24, loose) * deg,
+    pronation: mix(30, 10, loose) * deg,
+    wrist: mix(3, 8, loose) * deg,
+    fist: mix(0.4, 0.28, loose),
+  }
+}
