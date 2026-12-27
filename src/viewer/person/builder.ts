@@ -5,13 +5,13 @@ import type { NeckPlan } from '../../person/join.ts'
 import type { Person } from '../../person/person.ts'
 import type { Whole } from '../../person/whole.ts'
 import { bytes } from '../body/bytes.ts'
-import type { Answer, Lids, Made } from './worker.ts'
+import type { Answer, Clothes, Lids, Made } from './worker.ts'
 
 type Fixed = { plan: NeckPlan; mark: Uint8Array; atlas: Mips }
 export type Built = Made & Fixed & { folds: FoldData }
 type Learnt = { lids: Lids; buildMs: number }
 
-interface Shop { ask<T>(question: { person: Person; lidsOf?: Whole }): Promise<T>; folds: Promise<FoldData>; fixed: Promise<Fixed> }
+interface Shop { ask<T>(question: { person: Person; clothes: Clothes } | { person: Person; lidsOf: Whole }): Promise<T>; folds: Promise<FoldData>; fixed: Promise<Fixed> }
 let shop: Shop | undefined
 
 function open(): Shop {
@@ -39,7 +39,7 @@ function open(): Shop {
   }
   return {
     folds, fixed,
-    ask: <T>(question: { person: Person; lidsOf?: Whole }) => new Promise<T>((done, failed) => {
+    ask: <T>(question: { person: Person; clothes: Clothes } | { person: Person; lidsOf: Whole }) => new Promise<T>((done, failed) => {
       if (broken) return failed(broken)
       waiting.set(++last, { done: done as (answer: unknown) => void, fail: failed })
       worker.postMessage({ ...question, id: last })
@@ -47,9 +47,12 @@ function open(): Shop {
   }
 }
 
+/** Opens the files before anybody is asked for. */
+export const prepare = (): void => void (shop ??= open())
+
 /** Somebody new, and later how the lids of that person move. */
-export async function build(person: Person): Promise<Built> {
-  const { ask, folds, fixed } = (shop ??= open()), [made, plan, net] = await Promise.all([ask<Made>({ person }), fixed, folds])
+export async function build(person: Person, clothes: Clothes = 'fitted'): Promise<Built> {
+  const { ask, folds, fixed } = (shop ??= open()), [made, plan, net] = await Promise.all([ask<Made>({ person, clothes }), fixed, folds])
   return { ...made, ...plan, folds: net }
 }
 export const lidsOf = ({ person, whole }: Built): Promise<Learnt> => (shop ??= open()).ask({ person, lidsOf: whole })

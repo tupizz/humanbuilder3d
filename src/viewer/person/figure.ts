@@ -5,6 +5,7 @@ import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
 import type { Look } from '../../head/gaze.ts'
 import type { LidMoves } from '../../person/whole.ts'
 import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
+import { clothe, coloursOf } from '../../render/cloth.ts'
 import { hairObject } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
 import { skullOf } from '../../render/light.ts'
@@ -37,8 +38,9 @@ export type OnStage = Record<number, { built: Built; body: SkinMesh }>
 const onStage = ((globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE ??= {})
 
 export function figure(built: Built): Figure {
-  const { whole, person, breaths, plan, mark, folds, hair, atlas } = built, look = createLook(), skin = folding(look.skin.material), body = skinMesh(whole.body, mark, whole.measures, folds, whole.scale, { ...breaths })
-  body.hide(plan.hidden)
+  const { whole, person, breaths, plan, mark, folds, hair, atlas, outfit } = built, look = createLook(), skin = folding(look.skin.material), bare = skinMesh(whole.body, mark, whole.measures, folds, whole.scale, { ...breaths })
+  bare.hide(plan.hidden)
+  const body = outfit ? clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, whole.measures, coloursOf(person.seed)) : bare
   const materials = body.mesh.material as THREE.Material[]
   materials[0].dispose()
   materials[0] = skin

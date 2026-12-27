@@ -26,7 +26,7 @@ export interface Stage {
   /** called every frame with the time and step in seconds; returns a function that removes it */
   onFrame(update: (time: number, delta: number) => void): () => void
   /**
-   * Shows `height` metres of the world around a point. The first call, and the first after `reframe`, sets the camera;
+   * Shows `height` metres of the world around a point. The first call, and the first after `reframe`, sets the camera, at `azimuth` until a hand has turned it;
    * any other only glides to the new point and keeps the angle and distance the visitor chose.
    */
   look(target: [number, number, number], height: number, azimuth?: number): void
@@ -202,11 +202,12 @@ function feet(scene: THREE.Scene, spots: GroundMaterial['spots'], floor: Stage['
   }
   return () => {
     let n = 0
-    const seen = new Set<THREE.Skeleton>()
+    const seen = new Set<THREE.Bone>()
     const visit = (o: THREE.Object3D) => {
       if (n === SPOTS || !o.visible || (o as THREE.Bone).isBone) return
-      if (o instanceof THREE.SkinnedMesh && !seen.has(o.skeleton)) {
-        seen.add(o.skeleton)
+      if (o instanceof THREE.SkinnedMesh && !seen.has(o.skeleton.bones[0])) {
+        // clothes hang on the bones of the body that stands before them
+        seen.add(o.skeleton.bones[0])
         for (const { bone, under, radius } of solesOf(o.skeleton)) {
           if (n === SPOTS) break
           at.copy(under).applyMatrix4(bone.matrixWorld)
@@ -270,6 +271,9 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   controls.minDistance = 0.4
   controls.maxDistance = 16
   controls.maxPolarAngle = Math.PI * 0.53
+  // from the first touch on the side belongs to the visitor, on every tab and for every person
+  let turned = false
+  controls.addEventListener('start', () => void (turned = true))
 
   const frozen = options.time !== undefined
   let shown = 2.05, fresh = true, side = 20
@@ -384,7 +388,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       if (!fresh) return
       fresh = false
       shown = height
-      frame((side = azimuth))
+      frame((side = turned ? controls.getAzimuthalAngle() / RAD : azimuth))
     },
     follow(y, height) {
       if (fresh) return stage.look([goal.x, y, goal.z], height, side)
