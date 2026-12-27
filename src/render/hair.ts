@@ -12,6 +12,7 @@ import type { Rgb } from '../hair/color.ts'
 import { drawnAt, farOf, LASH_END } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
+import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -82,25 +83,23 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   return light.mul(cosL.mul(vec3(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(f.mean.negate())))).add(many)) as V3
 }
 
-/** The bright windows of the studio in src/render/stage.ts, as directions and strengths. */
-const WINDOWS: [THREE.Vector3, [number, number, number]][] = [
-  [new THREE.Vector3(-4, 4, 4).normalize(), [0.9, 0.78, 0.69]],
-  [new THREE.Vector3(6, 1.5, 0).normalize(), [0.24, 0.27, 0.33]],
-  [new THREE.Vector3(0, 4, -6).normalize(), [0.36, 0.36, 0.36]],
-]
+/** The bright windows of the room, as directions and strengths; a hair sees less of a wide window than a plane does. */
+const PANES = WINDOWS.map((w) => ({ at: turned(towards(w)), light: new THREE.Color(w.color).multiplyScalar(0.64 * windowLight(w)) }))
 
 class HairLightingModel extends THREE.LightingModel {
   fibre: Fibre
-  constructor(fibre: Fibre) {
+  skull: ReturnType<typeof blocker>
+  constructor(fibre: Fibre, skull: ReturnType<typeof blocker>) {
     super()
     this.fibre = fibre
+    this.skull = skull
   }
 
   direct(light: unknown) {
     const { lightDirection, lightColor, reflectedLight } = light as { lightDirection: V3; lightColor: V3; reflectedLight: { directDiffuse: V3 } }
     const f = this.fibre
     const open = exp(max(f.mean.sub(f.less.mul(dot(f.out, lightDirection))), 0).mul(-0.75)).mul(f.front)
-    reflectedLight.directDiffuse.addAssign(scatter(f, lightDirection, lightColor, open, 1))
+    reflectedLight.directDiffuse.addAssign(scatter(f, lightDirection, lightColor.mul(this.skull.open(lightDirection)) as V3, open, 1))
   }
 
   indirect(builder: THREE.NodeBuilder) {
@@ -108,18 +107,19 @@ class HairLightingModel extends THREE.LightingModel {
     const f = this.fibre
     const sky = exp(max(f.mean.sub(f.less.mul(0.85)), 0).mul(-0.5)).mul(0.82).add(0.18).mul(f.front)
     reflectedLight.indirectDiffuse.addAssign(irradiance.mul(diffuseColor.rgb.pow(vec3(0.85))).mul(sky).div(Math.PI))
-    for (const [d, c] of WINDOWS) {
-      const L = cameraViewMatrix.mul(vec4(d, 0)).xyz as V3
-      reflectedLight.indirectDiffuse.addAssign(scatter(f, L, vec3(...c), sky, 1.6))
+    for (const { at, light } of PANES) {
+      const L = cameraViewMatrix.mul(vec4(at, 0)).xyz as V3
+      reflectedLight.indirectDiffuse.addAssign(scatter(f, L, vec3(light.r, light.g, light.b).mul(this.skull.open(L)) as V3, sky, 1.6))
     }
   }
 }
 
 class HairMaterial extends THREE.MeshStandardNodeMaterial {
   fibre!: Fibre
+  skull!: ReturnType<typeof blocker>
   setupLightingModel() {
     // The base class declares its own model; ours takes its place.
-    return new HairLightingModel(this.fibre) as unknown as THREE.PhysicalLightingModel
+    return new HairLightingModel(this.fibre, this.skull) as unknown as THREE.PhysicalLightingModel
   }
 }
 
@@ -127,8 +127,9 @@ const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
-function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number) {
+function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number, skull: ReturnType<typeof blocker>) {
   const material = new HairMaterial()
+  material.skull = skull
   material.side = THREE.DoubleSide
   material.alphaToCoverage = true
   // Opacity only picks samples. Written to the canvas it would let the page behind show through.
@@ -212,7 +213,9 @@ function ribbonGeometry(r: Ribbons) {
 }
 
 /** The meshes of one person's hair. `skeleton` makes them follow the body; without it they are a rigid part of what holds them. */
-export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton; bindMatrix: THREE.Matrix4 }): HairObject {
+export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton; bindMatrix: THREE.Matrix4 }, head?: Skull): HairObject {
+  const skull = blocker()
+  if (head) skull.wear(head)
   atlas(data.atlas)
   const object = new THREE.Group()
   let triangles = 0, bytes = 0
@@ -220,7 +223,7 @@ export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
     const wide = uniform(1), far = farOf[name]
-    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0)
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0, skull)
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`

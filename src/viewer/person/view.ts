@@ -11,6 +11,7 @@ import type { JoinedPerson } from '../../person/join.ts'
 import { measure } from '../../person/measure.ts'
 import type { Person } from '../../person/person.ts'
 import { bodyMesh, floorMarks, type BodyMesh } from '../../render/bodyMesh.ts'
+import { skullOf, type Skull } from '../../render/light.ts'
 import { bounceLight } from '../../render/skin.ts'
 import { skinAttributes, type SkinPaint } from '../../skin/paint.ts'
 import { faceControls } from '../face/controls.ts'
@@ -49,7 +50,7 @@ export const view: View = {
 
     const sync = faceControls({ store, panel })
 
-    let shown: { mesh: BodyMesh; rig: Rig; person: Person; face: THREE.Group; surface: THREE.SkinnedMesh; hair?: HairObject } | undefined
+    let shown: { mesh: BodyMesh; rig: Rig; person: Person; face: THREE.Group; surface: THREE.SkinnedMesh; skull: Skull; hair?: HairObject } | undefined
     let framed = 0
     const report = { stats: stage.stats, buildMs: 0, changeMs: 0, newBody: true, hairMs: 0, hairTriangles: 0 }
     Object.assign(window, { PERSONVIEW: report })
@@ -76,7 +77,7 @@ export const view: View = {
       if ('hair' in data) {
         // hair of someone who has already gone is dropped
         if (!shown || JSON.stringify(shown.person) !== JSON.stringify(data.hairFor)) return
-        shown.hair = hairObject(data.hair, { skeleton: shown.surface.skeleton, bindMatrix: shown.surface.bindMatrix })
+        shown.hair = hairObject(data.hair, { skeleton: shown.surface.skeleton, bindMatrix: shown.surface.bindMatrix }, shown.skull)
         shown.mesh.object.add(shown.hair.object)
         tintRoots(look, data.hair)
         report.hairMs = data.hairMs
@@ -101,7 +102,7 @@ export const view: View = {
       mesh.object.getObjectByName('head')!.add(face)
       drop()
       stage.scene.add(mesh.object)
-      shown = { mesh, rig, person, face, surface }
+      shown = { mesh, rig, person, face, surface, skull: skullOf(head) }
       previous = undefined
       report.buildMs = data.buildMs
       report.newBody = data.newBody

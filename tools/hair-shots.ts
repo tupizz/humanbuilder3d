@@ -86,7 +86,8 @@ async function numbers(query: string) {
       const near = await measure('head'), far = await measure('person')
       await page.evaluate((q) => (window as any).LAB.person(q, { bald: true }), who)
       const bald = await page.evaluate(() => ((window as any).LAB.aim({ focus: 'head', azimuth: 10 }), (window as any).LAB.gpu()))
-      report[name] = { triangles: made.triangles, megabytes: made.megabytes, grow, near, far, baldGpuMs: bald }
+      const l = await page.evaluate(() => ((window as any).LAB.aim({ azimuth: 10 }), (window as any).LAB.lightness()))
+      report[name] = { lightness: l, triangles: made.triangles, megabytes: made.megabytes, grow, near, far, baldGpuMs: bald }
     }
   } finally {
     report.problems = [...new Set(b.problems)].slice(0, 12)

@@ -1,14 +1,25 @@
 // Skin in TSL: light wraps under the surface, shine by region, and a relief of pores, furrows and lines of age.
 import * as THREE from 'three/webgpu'
 import { Fn, atan, attribute, cameraPosition, diffuseColor, faceDirection, float, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalLocal, normalView, normalWorld, positionGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { blocker } from './light.ts'
 import { COARSE_TILE, FINE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
 
 class SkinLightingModel extends THREE.PhysicalLightingModel {
-  constructor() {
+  skull: ReturnType<typeof blocker>
+  haired: THREE.Node<'float'>
+  constructor(skull: ReturnType<typeof blocker>, haired: THREE.Node<'float'>) {
     super(true)
+    this.skull = skull
+    this.haired = haired
   }
 
-  direct(light: Parameters<THREE.PhysicalLightingModel['direct']>[0], builder: THREE.NodeBuilder) {
+  direct(input: Parameters<THREE.PhysicalLightingModel['direct']>[0], builder: THREE.NodeBuilder) {
+    const toLamp = input.lightDirection as THREE.Node<'vec3'>
+    // hair takes light that comes in low over forehead and temples, and lets only what falls straight into a parting reach the scalp
+    const facing = normalView.dot(toLamp), scalp = smoothstep(0.35, 0.8, attribute<'vec4'>('marks', 'vec4').x)
+    const crowned = mix(float(1), smoothstep(0.2, 0.55, facing), this.skull.crown.mul(this.haired)), parted = mix(float(1), smoothstep(0.4, 0.85, facing), scalp.mul(this.haired))
+    const past = this.skull.open(toLamp).mul(crowned).mul(parted)
+    const light = { ...input, lightColor: (input.lightColor as THREE.Node<'vec3'>).mul(past) } as typeof input
     const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'> } }
     super.direct(light, builder)
     const nl = normalView.dot(lightDirection)
@@ -23,13 +34,16 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
 }
 
 export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
+  skull = blocker()
+  /** 1 when hair stands on the scalp */
+  haired = uniform(0)
   setupLightingModel() {
-    return new SkinLightingModel()
+    return new SkinLightingModel(this.skull, this.haired)
   }
 }
 
 // Sky from above and light bounced off the floor, so the side away from the lamp keeps its form.
-export const bounceLight = () => new THREE.HemisphereLight(0xcfd9ea, 0x9a8774, 0.9)
+export const bounceLight = () => new THREE.Group()
 
 type Float = THREE.Node<'float'>
 type Vec3 = THREE.Node<'vec3'>

@@ -4,6 +4,7 @@ import { lashesOn, type HairData } from '../../hair/build.ts'
 import type { Head } from '../../head/head.ts'
 import type { Person } from '../../person/person.ts'
 import { hairObject, type HairObject } from '../../render/hair.ts'
+import { skullOf } from '../../render/light.ts'
 import type { createLook } from '../face/look.ts'
 
 /** The roots on the skin take the colour of the hair, greyed as far as the hair is. */
@@ -33,7 +34,7 @@ export function createWearer(look: ReturnType<typeof createLook>) {
       blink = () => {}
       worker.onmessage = ({ data }: MessageEvent<{ hair: HairData }>) => {
         off()
-        hair = hairObject(data.hair)
+        hair = hairObject(data.hair, undefined, skullOf({ origin, positions, landmarks }))
         tintRoots(look, data.hair)
         group.add(hair.object)
         growing = false

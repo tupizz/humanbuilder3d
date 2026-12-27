@@ -6,11 +6,12 @@ import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
 import { drawnAt, farOf, LASH_END } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
+import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
 import { Column, isFlat, isRope } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
 
 export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array }
-export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back' }
+export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back'; skull?: Skull }
 
 type V = [number, number, number]
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -18,19 +19,45 @@ const unit = (a: V): V => { const l = Math.hypot(...a) || 1; return [a[0] / l, a
 const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x)
 const step = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 
-const KEY: V = [2.4, 2.4 * 0.88, 2.4 * 0.745]
-const panels: [V, V][] = [[unit([-4, 4, 4]), [1.5, 1.3, 1.15]], [unit([6, 1.5, 0]), [0.4, 0.45, 0.55]], [unit([0, 4, -6]), [0.6, 0.6, 0.6]]]
+const linear = (hex: number, by = 1) => [16, 8, 0].map((shift) => {
+  const v = ((hex >> shift) & 255) / 255
+  return by * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+}) as V
+const mixed = (a: V, b: V, t: number) => a.map((v, k) => v + (b[k] - v) * t) as V
 
-/** Light from everywhere but the lamp, on a surface facing n. */
-function around(n: ArrayLike<number>, out: V) {
-  const up = 0.5 + 0.5 * n[1]
-  out[0] = 0.9 * (0.32 + 0.31 * up) + 2.67 * (0.06 + 0.15 * up)
-  out[1] = 0.9 * (0.25 + 0.44 * up) + 2.67 * (0.055 + 0.18 * up)
-  out[2] = 0.9 * (0.18 + 0.64 * up) + 2.67 * (0.05 + 0.22 * up)
-  for (const [d, c] of panels) {
-    const k = Math.max(0, dot(n, d) * 0.7 + 0.3) ** 1.5
-    for (let i = 0; i < 3; i++) out[i] += c[i] * k * 0.85
+/** What the painted room of src/render/stage.ts gives a surface, as nine harmonics, before the rig is turned. */
+const bands = (n: ArrayLike<number>) => [0.282095, 0.488603 * n[1], 0.488603 * n[2], 0.488603 * n[0], 1.092548 * n[0] * n[1], 1.092548 * n[1] * n[2], 0.315392 * (3 * n[2] * n[2] - 1), 1.092548 * n[0] * n[2], 0.546274 * (n[0] * n[0] - n[1] * n[1])]
+const room = (() => {
+  const sum = Array.from({ length: 9 }, () => [0, 0, 0]), count = 20000
+  const panes = WINDOWS.map((w) => {
+    const to = towards(w), right = unit([to[2], 0, -to[0]])
+    return { to, right, up: [to[1] * right[2], to[2] * right[0] - to[0] * right[2], -to[1] * right[0]] as V, half: w.size.map((v) => v / 2 / w.away), light: linear(w.color, w.radiance) }
+  })
+  const [floor, wall, sky] = [ROOM.floor, ROOM.wall, ROOM.sky].map((c) => linear(c, ROOM.radiance))
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (2 * i + 1) / count, r = Math.sqrt(1 - y * y), t = i * 2.399963
+    const d: V = [r * Math.cos(t), y, r * Math.sin(t)]
+    const pane = panes.find((p) => { const k = dot(d, p.to); return k > 0 && Math.abs(dot(d, p.right)) < p.half[0] * k && Math.abs(dot(d, p.up)) < p.half[1] * k })
+    const c = pane?.light ?? mixed(mixed(floor, wall, step(-0.5, 0, y)), sky, step(0, 0.7, y))
+    bands(d).forEach((b, k) => c.forEach((v, ch) => (sum[k][ch] += (v * b * 4 * Math.PI) / count)))
   }
+  return sum.map((c, k) => c.map((v) => v * (k ? (k < 4 ? 2.094395 : 0.785398) : Math.PI)))
+})()
+
+/** Light from everywhere but the lamps on a surface facing n, with the rig turned by `turn` radians. */
+function around(n: ArrayLike<number>, turn: number, out: V) {
+  const c = Math.cos(turn), s = Math.sin(turn), b = bands([c * n[0] - s * n[2], n[1], s * n[0] + c * n[2]])
+  for (let k = 0; k < 3; k++) out[k] = Math.max(0, room.reduce((all, band, i) => all + band[k] * b[i], 0))
+}
+
+/** How much of a lamp towards L gets past head and neck: `blocker` of src/render/light.ts. */
+function past(skull: Skull | undefined, p: V, L: V): number {
+  if (!skull) return 1
+  const from: V = [skull.ball[0] - p[0], skull.ball[1] - p[1], skull.ball[2] - p[2]], along = dot(from, L), r = skull.radius
+  const head = step(-r * 1.1, -r * 0.75, -Math.hypot(from[0] - L[0] * along, from[1] - L[1] * along, from[2] - L[2] * along)) * step(0, r * 0.6 + 1e-5, along)
+  const x = skull.neck[0] - p[0], z = skull.neck[1] - p[2], travel = (x * L[0] + z * L[2]) / Math.max(L[0] ** 2 + L[2] ** 2, 1e-4)
+  const throat = step(-skull.breadth * 1.1, -skull.breadth * 0.6, -Math.hypot(travel * L[0] - x, travel * L[2] - z)) * step(0, 0.03, travel) * step(-skull.top - 0.03, -skull.top + 0.02, -(p[1] + L[1] * travel))
+  return (1 - head) * (1 - throat)
 }
 
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
@@ -60,22 +87,19 @@ export function fibre(T: V, N: V, V_: V, L: V, light: V, color: V, open: number,
   }
 }
 
-const IN = [0.856627153315983, 0.0951212405381588, 0.0482516061458583, 0.137318972929847, 0.761241990602591, 0.101439036467562, 0.11189821299995, 0.0767994186031903, 0.811302368396859]
-const OUT = [1.1271005818144368, -0.11060664309660323, -0.016493938717834573, -0.1413297634984383, 1.157823702216272, -0.016493938717834257, -0.14132976349843826, -0.11060664309660294, 1.2519364065950405]
-const TO2020 = [0.6274, 0.3293, 0.0433, 0.0691, 0.9195, 0.0113, 0.0164, 0.088, 0.8956]
-const TO709 = [1.6605, -0.5876, -0.0728, -0.1246, 1.1329, -0.0083, -0.0182, -0.1006, 1.1187]
-const times = (m: number[], c: V): V => [m[0] * c[0] + m[1] * c[1] + m[2] * c[2], m[3] * c[0] + m[4] * c[1] + m[5] * c[2], m[6] * c[0] + m[7] * c[1] + m[8] * c[2]]
-/** AgX as three.js has it, exposure 1.15, to sRGB bytes. */
-export function tone(c: V): V {
-  let v = times(IN, times(TO2020, [c[0] * 1.15, c[1] * 1.15, c[2] * 1.15]))
-  v = v.map((x) => {
-    const t = clamp((Math.log2(Math.max(x, 1e-10)) + 12.47393) / 16.5)
-    const t2 = t * t, t4 = t2 * t2
-    return 15.5 * t4 * t2 - 40.14 * t4 * t + 31.96 * t4 - 6.868 * t2 * t + 0.4298 * t2 + 0.1191 * t - 0.00232
-  }) as V
-  v = times(TO709, times(OUT, v).map((x) => Math.max(0, x) ** 2.2) as V)
-  return v.map((x) => (x = clamp(x), 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055))) as V
+/** The curve of src/render/stage.ts, to sRGB bytes. */
+export function tone(light: V): V {
+  const all = light.map((v) => Math.max(0, v * EXPOSURE)) as V, grey = dot(all, [0.2126, 0.7152, 0.0722])
+  const lit = all.map((v) => grey + (v - grey) * COLOUR), low = Math.min(...lit)
+  let c = lit.map((v) => v - (low < 0.08 ? low - 6.25 * low * low : 0.04) * TOE) as V
+  const peak = Math.max(...c)
+  if (peak >= 0.76) {
+    const top = 1 - 0.24 ** 2 / (peak + 0.24 - 0.76), t = 1 / (0.15 * (peak - top) + 1)
+    c = c.map((v) => top + ((v * top) / peak - top) * t) as V
+  }
+  return c.map((x) => (x = clamp(x), 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055))) as V
 }
+const shown = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)) as V
 
 let atlas: ReturnType<typeof lockAtlas> | undefined
 function sample(u: number, v: number, level: number, out: Float32Array) {
@@ -150,17 +174,21 @@ function raster(positions: Float32Array, indices: Uint32Array, eye: Eye, w: numb
 /** How much of the head's grey each part shows. */
 const GREY = { head: 1, brows: 0.8, lashes: 0, beard: 1.25 }
 
-export function picture(solids: Solid[], hair: HairData | undefined, view: View, width: number, height: number, ss = 3): Picture {
+export function picture(solids: Solid[], hair: HairData | undefined, view: View, width: number, height: number, ss = 3): Picture & { lightness: number[] } {
   atlas ??= lockAtlas()
   const w = width * ss, h = height * ss
-  const tan = Math.tan((13 * Math.PI) / 180)
+  const tan = Math.tan((LENS.face * Math.PI) / 360)
   const a = (view.azimuth * Math.PI) / 180, e = ((view.elevation ?? 0) * Math.PI) / 180
   const far = view.span / (2 * tan)
   const at: V = [view.target[0] + far * Math.sin(a) * Math.cos(e), view.target[1] + far * Math.sin(e), view.target[2] + far * Math.cos(a) * Math.cos(e)]
   const eye = eyeAt(at, view.target, h / (2 * tan))
-  const from: V = { studio: [-2.2, 2.4, 2.8] as V, side: [-3.2, 0.3, 0.4] as V, back: [1.2, 1.4, -3] as V }[view.light ?? 'studio']
-  const L = unit(from)
-  const key = KEY.map((v) => v * (view.light === 'side' ? 1.4 : view.light === 'back' ? 1.65 : 1)) as V
+  // The rig stands beside the camera, as on the page.
+  const rig = view.azimuth + { studio: 0, side: -50, back: 180 }[view.light ?? 'studio'], turn = (rig * Math.PI) / 180
+  const along = (l: { turn: number; up: number }) => towards({ turn: l.turn + rig, up: l.up })
+  const L = along(KEY), key = linear(KEY.color, KEY.intensity), rimAt = along(RIM), rim = linear(RIM.color, RIM.intensity)
+  // A hair sees less of a wide window than a plane does.
+  const panes = WINDOWS.map((w) => ({ at: along(w), light: linear(w.color, 0.64 * windowLight(w)) }))
+  const middle = shown(BACKDROP.middle), corner = shown(BACKDROP.corner)
   const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => {
     const { share, wide } = farOf[name](view.span / height), whole = hair.parts[name]
     return { name, wide, ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
@@ -210,7 +238,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     return { ...t, levelOf }
   })
 
-  const sum = new Float32Array(width * height * 3)
+  const sum = new Float32Array(width * height * 3), covered = new Uint8Array(width * height)
   const ambient: V = [0, 0, 0], N: V = [0, 0, 0], T: V = [0, 0, 0], P: V = [0, 0, 0]
   const shadowAt = (map: Float32Array, p: V, bias: number) => {
     const d: V = [p[0] - lamp.at[0], p[1] - lamp.at[1], p[2] - lamp.at[2]]
@@ -226,8 +254,11 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     const px = (((i / w) | 0) / ss | 0) * width + (((i % w) / ss) | 0)
     const c: V = [0, 0, 0]
     const id = who[i]
-    if (id < 0) c.fill(0.4)
-    else {
+    if (id < 0) {
+      const away = Math.hypot(((i % w) / w - BACKDROP.at[0]) / BACKDROP.reach[0], (((i / w) | 0) / h - BACKDROP.at[1]) / BACKDROP.reach[1])
+      mixed(middle, corner, step(0, 1, away)).forEach((v, k) => (sum[px * 3 + k] += v))
+      continue
+    } else {
       const source = id < 100 ? solids[id] : parts[id - 100].ribbons
       const t = tri[i], A = source.indices[t], B = source.indices[t + 1], C = source.indices[t + 2], u = bu[i], v = bv[i], o = 1 - u - v
       const pos = source.positions
@@ -241,14 +272,15 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const nl = dot(N, L)
         const lit = shadowAt(solidMap, P, 0.006) * shadowAt(hairMap, P, 0.003)
         const wrap = [0.17, 0.09, 0.05]
-        around(N, ambient)
+        around(N, turn, ambient)
+        const behind = past(view.skull, P, rimAt), nr = dot(N, rimAt)
         const root = s.stubble ? o * s.stubble[A] + u * s.stubble[B] + v * s.stubble[C] : 0
         const shine = 0.03 * clamp(dot(N, unit([L[0] + V_[0], L[1] + V_[1], L[2] + V_[2]]))) ** 14
         for (let k = 0; k < 3; k++) {
           let base = o * s.colors[A * 3 + k] + u * s.colors[B * 3 + k] + v * s.colors[C * 3 + k]
           if (hair) base += (hair.colors.head[k] - base) * Math.min(1, root * 0.3)
           const soft = clamp((nl + wrap[k]) / (1 + wrap[k])) ** 1.25
-          c[k] = (base / Math.PI) * (key[k] * soft * lit + ambient[k]) + key[k] * shine * lit * step(0, 0.2, nl)
+          c[k] = (base / Math.PI) * (key[k] * soft * lit + ambient[k]) + key[k] * shine * lit * step(0, 0.2, nl) + (base / Math.PI) * rim[k] * clamp((nr + wrap[k]) / (1 + wrap[k])) ** 1.25 * behind
         }
       } else {
         const { ribbons: r, color } = parts[id - 100], t2 = turnedParts[id - 100]
@@ -271,19 +303,29 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
         const base = color.map((x, k) => (x + (grey[k] - x) * white) ** p) as V
         const front = 0.22 + 0.78 * near
-        const open = Math.exp(-0.75 * Math.max(0, mean - less * dot(n0, L))) * front
-        fibre(dir, n0, V_, L, key, base, open, Math.exp(-mean), (own - 0.5) * 0.22, c)
-        // The room: its light through the hair, and its big window as a broad second shine.
-        around(n0, ambient)
+        for (const [to, light] of [[L, key], [rimAt, rim]] as const) {
+          const seen = past(view.skull, P, to)
+          if (seen) fibre(dir, n0, V_, to, light.map((v) => v * seen) as V, base, Math.exp(-0.75 * Math.max(0, mean - less * dot(n0, to))) * front, Math.exp(-mean), (own - 0.5) * 0.22, c)
+        }
+        // The room: its light through the hair, and its windows as broad second shines.
+        around(n0, turn, ambient)
         const sky = (0.18 + 0.82 * Math.exp(-0.5 * Math.max(0, mean - less * 0.85))) * front
         for (let k = 0; k < 3; k++) c[k] += (ambient[k] * base[k] ** 0.85 * sky) / Math.PI
-        for (const [d, light] of panels) fibre(dir, n0, V_, d, light.map((x) => x * 0.6) as V, base, sky, Math.exp(-mean), (own - 0.5) * 0.22, c, 1.6)
+        for (const { at, light } of panes) fibre(dir, n0, V_, at, light.map((x) => x * past(view.skull, P, at)) as V, base, sky, Math.exp(-mean), (own - 0.5) * 0.22, c, 1.6)
       }
     }
     const [r, g, b] = tone(c)
+    if (id === 100) covered[px]++
     sum[px * 3] += r; sum[px * 3 + 1] += g; sum[px * 3 + 2] += b
   }
   const rgb = new Uint8Array(sum.length)
   for (let i = 0; i < sum.length; i++) rgb[i] = sum[i] / (ss * ss)
-  return { width, height, rgb }
+  // L* of the pixels that the hair of the head fills.
+  const lightness: number[] = []
+  covered.forEach((n, i) => {
+    if (n < ss * ss) return
+    const y = dot(linear((rgb[i * 3] << 16) | (rgb[i * 3 + 1] << 8) | rgb[i * 3 + 2]), [0.2126, 0.7152, 0.0722])
+    lightness.push(y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y)
+  })
+  return { width, height, rgb, lightness }
 }

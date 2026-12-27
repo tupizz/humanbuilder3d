@@ -2,8 +2,11 @@
 // Each eyeball is a mesh of its own with the centre at zero, so it can turn and be carried anywhere.
 import * as THREE from 'three/webgpu'
 import { atan, cameraPosition, float, mix, modelWorldMatrixInverse, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflect, refract, smoothstep, step, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { KEY, towards, turned } from './light.ts'
 
 const turn = new THREE.Quaternion()
+// The window an eye mirrors stands where the key does, lower so that the lid does not hide it.
+const PANE = 24, paneAt = (turn: number, up: number) => turned(towards({ turn: KEY.turn + turn, up }))
 
 export function eyeMaterials() {
   const iris = uniform(new THREE.Color(0x3a2314))
@@ -59,9 +62,9 @@ export function eyeMaterials() {
   cornea.ior = 1.376
   // The rough layer under the film would lay a grey veil over the pupil; the film mirrors the room, faintly.
   cornea.specularIntensity = 0.15
-  // One window of the room, 24 degrees up and 40 aside, mirrored small and bright beside the pupil: without it an eye looks dry.
+  // One window of the room, mirrored small and bright beside the pupil: without it an eye looks dry.
   const mirrored = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld)
-  const ahead = mirrored.dot(vec3(-0.587, 0.407, 0.7)), across = mirrored.dot(vec3(0.766, 0, 0.643)).div(ahead.max(0.05)), along = mirrored.dot(vec3(0.262, 0.913, -0.312)).div(ahead.max(0.05))
+  const ahead = mirrored.dot(paneAt(0, PANE)), across = mirrored.dot(paneAt(90, 0)).div(ahead.max(0.05)), along = mirrored.dot(paneAt(180, 90 - PANE)).div(ahead.max(0.05))
   const pane = (at: THREE.Node<'float'>, half: number) => smoothstep(half, half * 0.75, at.abs())
   const window = pane(across, 0.13).mul(pane(along, 0.17)).mul(step(0.05, ahead)).mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(lid, lid.sub(0.4), height))
   cornea.emissiveNode = vec3(1, 0.97, 0.92).mul(window).mul(2.4)
