@@ -45,8 +45,8 @@ export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   neckNormals(plan, positions, body.normals, normals)
 
   const { head, parts } = settle(built, skin, place, point)
-  const palm = new Uint8Array(data.count)
-  data.mark.forEach((k, t) => { if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) palm[data.indices[i]] = 1 })
+  const palm = new Uint8Array(body.positions.length / 3)
+  data.worn.mark.forEach((k, t) => { if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) palm[body.indices[i]] = 1 })
   return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, paintSkin(head, person), head, person, body.positions, palm, low[1]) }
 }
 

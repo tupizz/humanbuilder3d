@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fold, readFolds } from '../../src/body/folds.ts'
 import { forward, skin, skinMatrices } from '../../src/body/pose.ts'
 import { axisAngle, type Quat } from '../../src/body/quat.ts'
+import { relax, relaxed } from '../../src/body/relax.ts'
 import { restJoints } from '../../src/body/rig.ts'
 import { BONES, bone } from '../../src/body/skeleton.ts'
 import { readSkin } from '../../src/body/skin.ts'
@@ -31,7 +32,7 @@ console.log('edges at the neck', atNeck.length, 'open', atNeck.filter(([, f]) =>
 const people = Number(process.argv[2] ?? 40), from = Number(process.argv[3] ?? 1), worst: Record<string, [number, number]> = {}
 const note = (what: string, value: number, seed: number) => { if (!worst[what] || value > worst[what][0]) worst[what] = [value, seed] }
 for (let seed = from; seed < from + people; seed++) {
-  const person = createPerson(seed), w = buildWhole(data, base, plan, person), rest = restJoints(w.measures)
+  const person = createPerson(seed), w = buildWhole(data, base, plan, person), rest = restJoints(w.measures), { positions, skinIndex, skinWeight } = w.body, area = relaxed(positions, w.body.indices, rest, w.scale)
   let crown = 0
   for (let i = 1; i < w.worn.positions.length; i += 3) crown = Math.max(crown, w.worn.positions[i])
   note('crown off the stature, mm', Math.abs(crown - person.height) * 1000, seed)
@@ -42,9 +43,10 @@ for (let seed = from; seed < from + people; seed++) {
   for (const turn of [0, 60, -60]) {
     const rotations = BONES.map((): Quat => [0, 0, 0, 1])
     for (const [b, share] of [['neck_01', 0.25], ['neck_02', 0.3], ['head', 0.45]] as const) rotations[bone(b)] = axisAngle([0, 1, 0], (turn * share * Math.PI) / 180)
-    const world = forward(rest, { rotations, translation: [0, 0, 0] }), matrices = skinMatrices(rest, world), live = fold(folds, world, w.scale, new Float32Array(count * 3)), moved = new Float32Array(w.worn.positions.length)
+    const world = forward(rest, { rotations, translation: [0, 0, 0] }), matrices = skinMatrices(rest, world), live = fold(folds, world, w.scale, new Float32Array(positions.length)), moved = new Float32Array(w.worn.positions.length)
+    relax(area, positions, skinIndex, skinWeight, matrices, live)
     neckMoves(plan, (v, k) => live[v * 3 + k], moved)
-    const below = skin(w.body.positions.map((v, i) => v + live[i]), w.body.skinIndex, w.body.skinWeight, matrices), above = skin(w.worn.positions.map((v, i) => v + moved[i]), plan.skinIndex, plan.skinWeight, matrices)
+    const below = skin(positions.subarray(0, count * 3).map((v, i) => v + live[i]), skinIndex, skinWeight, matrices), above = skin(w.worn.positions.map((v, i) => v + moved[i]), plan.skinIndex, plan.skinWeight, matrices)
     plan.cut.forEach((v, i) => note('gap at the cut, mm', Math.hypot(...[0, 1, 2].map((k) => below[v * 3 + k] - above[i * 3 + k])) * 1000, seed))
     const all = new Float32Array(below.length + above.length)
     all.set(below), all.set(above, below.length)

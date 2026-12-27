@@ -17,7 +17,7 @@ const files = Promise.all([
 ])
 const ready = files.then(([body, base, neck]) => {
   const plan = planNeck(neck, base.surfaces.skin, body)
-  answer({ plan, mark: body.mark })
+  answer({ plan, mark: body.worn.mark })
   return { body, base, plan }
 })
 ready.catch((error) => answer({ error: String(error) }))
