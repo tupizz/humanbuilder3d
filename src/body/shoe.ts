@@ -64,19 +64,22 @@ function outline(points: Flat[]): Flat[] {
   return line
 }
 
-/** The radius of a ring of points around its middle in five waves, wide enough to go around all of them. */
+/** The radius of a ring of points around its middle, as smooth as leather and never inside the ring. */
 function round(ring: Flat[], middle: Flat): (angle: number) => number {
   const polar = ring.map(([x, z]) => [Math.atan2(x - middle[0], z - middle[1]), Math.hypot(x - middle[0], z - middle[1])]).sort((a, b) => a[0] - b[0])
-  // evenly spaced around, so that a crowd of points on one side does not pull
-  const even = Array.from({ length: 48 }, (_, i) => {
-    const angle = -Math.PI + (i / 48) * 2 * Math.PI, next = polar.findIndex((p) => p[0] > angle), b = polar[next < 0 ? 0 : next], a = polar[next < 1 ? polar.length - 1 : next - 1]
+  const STEPS = 144, NEAR = [-2, -1, 0, 1, 2]
+  const even = Array.from({ length: STEPS }, (_, i) => {
+    const angle = -Math.PI + (i / STEPS) * 2 * Math.PI, next = polar.findIndex((p) => p[0] > angle), b = polar[next < 0 ? 0 : next], a = polar[next < 1 ? polar.length - 1 : next - 1]
     const gap = (b[0] - a[0] + 2 * Math.PI) % (2 * Math.PI) || 1
-    return [angle, mix(a[1], b[1], ((angle - a[0] + 2 * Math.PI) % (2 * Math.PI)) / gap)]
+    return mix(a[1], b[1], ((angle - a[0] + 2 * Math.PI) % (2 * Math.PI)) / gap)
   })
-  const wave = (f: (a: number) => number) => even.reduce((sum, [a, r]) => sum + r * f(a), 0) / 24
-  const parts = [1, 2, 3, 4, 5].map((n) => [n, wave((a) => Math.cos(n * a)), wave((a) => Math.sin(n * a))]), mean = wave(() => 0.5)
-  const at = (angle: number) => parts.reduce((sum, [n, c, s]) => sum + c * Math.cos(n * angle) + s * Math.sin(n * angle), mean), out = Math.max(...polar.map(([angle, r]) => r - at(angle)))
-  return (angle) => at(angle) + out
+  const around = (row: number[], i: number) => NEAR.map((k) => row[(i + k + STEPS) % STEPS])
+  // the widest place nearby, evened out over the same way, is nowhere less than the ring
+  const wide = even.map((_, i) => Math.max(...around(even, i))), soft = wide.map((_, i) => around(wide, i).reduce((sum, r) => sum + r, 0) / NEAR.length)
+  return (angle) => {
+    const at = ((angle + 3 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * STEPS, i = Math.floor(at)
+    return mix(soft[i % STEPS], soft[(i + 1) % STEPS], at - i)
+  }
 }
 
 /** The straight cut nearest to a hem: its height at every depth. */
@@ -139,14 +142,14 @@ export function shoe(foot: Point[], hem: Point[], ball: number, s: number): { po
     put(2, k, [x, thick, z])
     put(3, k, [x, thick, z])
     put(4, k, [u, thick, w])
-    const top = collar(k, 0.0045 * s, 0.003 * s), far = smooth(0.02 * s, 0.1 * s, Math.hypot(top[0] - u, top[2] - w))
+    const top = collar(k, 0.003 * s, 0.003 * s), far = smooth(0.02 * s, 0.1 * s, Math.hypot(top[0] - u, top[2] - w))
     // over the toes it first goes up and then back, at the heel straight up
     const first = [mix(-0.1, 0, far), mix(mix(thick, top[1], 0.33), 0.048 * s, far)], second = [mix(0.3, 0.5, far), mix(mix(thick, top[1], 0.67), 0.055 * s, far)]
     UPPER.forEach((t, i) => {
       const a = (1 - t) ** 3, b = 3 * t * (1 - t) ** 2, c = 3 * t * t * (1 - t), d = t ** 3, on = b * first[0] + c * second[0] + d
       put(5 + i, k, [mix(u, top[0], on), a * thick + b * first[1] + c * second[1] + d * top[1], mix(w, top[2], on)])
     })
-    const at = 5 + UPPER.length, inner = collar(k, 0.0005 * s, 0.003 * s)
+    const at = 5 + UPPER.length, inner = collar(k, -0.001 * s, 0.003 * s)
     put(at, k, top)
     put(at + 1, k, inner)
     put(at + 2, k, inner)
