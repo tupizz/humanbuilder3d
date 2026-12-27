@@ -27,13 +27,13 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
     const q = place(a)
     return CUTOFF.sleeve * long - ((Math.abs(q[0]) - S[0]) * (E[0] - S[0]) + (q[1] - S[1]) * (E[1] - S[1]) + (q[2] - S[2]) * (E[2] - S[2])) / long
   })
-  // an oval through a point under the notch and the seventh vertebra
+  // an oval through a point under the notch, whose pit it spans, and the seventh vertebra
   let front = 0
-  for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.012 && Math.abs(p[i + 1] - notch) < 0.02) front = Math.max(front, p[i + 2])
-  const F = [notch + 0.006, front - 0.004], N = [neck[1] + 0.018, neck[2] - 0.065], mid = [(F[0] + N[0]) / 2, (F[1] + N[1]) / 2], half = Math.hypot(N[0] - F[0], N[1] - F[1]) / 2, ty = (N[0] - mid[0]) / half, tz = (N[1] - mid[1]) / half
+  for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.04 && Math.abs(p[i + 1] - notch) < 0.02) front = Math.max(front, p[i + 2])
+  const F = [notch - 0.018, front - 0.004], N = [neck[1] + 0.018, neck[2] - 0.065], mid = [(F[0] + N[0]) / 2, (F[1] + N[1]) / 2], half = Math.hypot(N[0] - F[0], N[1] - F[1]) / 2, ty = (N[0] - mid[0]) / half, tz = (N[1] - mid[1]) / half
   const collar = (a: Anchor) => {
     const [x, y, z] = place(a), t = ((y - mid[0]) * ty + (z - mid[1]) * tz) / half, up = (z - mid[1]) * ty - (y - mid[0]) * tz
-    return Math.min(Math.max((Math.hypot(x / 0.074, t) - 1) * 0.07, -up - 0.05), 0.03 + 0.03 * Math.max(0, t) + 0.45 * Math.abs(x) - up)
+    return Math.min(Math.max((Math.hypot(x / 0.074, t) - 1) * 0.07, -up - 0.05), 0.002 + 0.028 * smooth(-1, -0.4, t) + 0.03 * Math.max(0, t) + 0.45 * Math.abs(x) - up)
   }
   m = refine(m, (a, b) => { const [u, v] = [place(a), place(b)]; return Math.min(Math.abs(collar(a)), Math.abs(collar(b))) < 0.03 && Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) > 0.011 })
   m = cut(m, collar)
