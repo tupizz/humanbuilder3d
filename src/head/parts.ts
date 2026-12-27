@@ -1,5 +1,5 @@
 // What sits in and on the head: eyeballs, corneas, teeth, tongue, brows and lashes. Metres.
-import { add, cross, lerp, mix, normalize, scale, sub, type V3 } from './math.ts'
+import { add, cross, dot, lerp, mix, normalize, scale, sub, type V3 } from './math.ts'
 import { createRng } from '../person/rng.ts'
 import type { Head } from './head.ts'
 import type { Person } from '../person/person.ts'
@@ -28,7 +28,7 @@ function turned(b: Builder, centre: V3, profile: [number, number][], segments = 
       const a = (i / segments) * 2 * Math.PI
       return b.vertex(add(centre, scale([Math.cos(a) * r, Math.sin(a) * r, z], 0.001)))
     })
-    if (previous) for (let i = 0; i < segments; i++) b.quad(previous[i], ring[i], ring[(i + 1) % segments], previous[(i + 1) % segments])
+    if (previous) for (let i = 0; i < segments; i++) b.quad(previous[i], previous[(i + 1) % segments], ring[(i + 1) % segments], ring[i])
     previous = ring
   }
 }
@@ -56,6 +56,9 @@ export function eyeballs(head: Head) {
 function blob(b: Builder, centre: V3, axes: [V3, V3, V3], squareness: number, segments = 10) {
   const power = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), squareness)
   const rings: number[][] = []
+  // Mirrored axes turn the surface inside out unless the winding turns with them.
+  const [u, v, w] = axes
+  const mirrored = dot(cross(u, v), w) < 0
   for (let j = 0; j <= segments; j++) {
     const lat = (j / segments - 0.5) * Math.PI
     rings.push(Array.from({ length: segments * 2 }, (_, i) => {
@@ -69,7 +72,8 @@ function blob(b: Builder, centre: V3, axes: [V3, V3, V3], squareness: number, se
   for (let j = 0; j < segments; j++) {
     for (let i = 0; i < segments * 2; i++) {
       const k = (i + 1) % (segments * 2)
-      b.quad(rings[j][i], rings[j][k], rings[j + 1][k], rings[j + 1][i])
+      if (mirrored) b.quad(rings[j][i], rings[j + 1][i], rings[j + 1][k], rings[j][k])
+      else b.quad(rings[j][i], rings[j][k], rings[j + 1][k], rings[j + 1][i])
     }
   }
 }

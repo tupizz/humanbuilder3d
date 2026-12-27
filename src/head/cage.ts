@@ -163,7 +163,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const bare = new Set<number>()
   for (const [key, v] of grid) {
     const u = key % COLUMNS, j = Math.floor(key / COLUMNS)
-    if (j <= 1 || (j === 2 && u > FRONT) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3) || (j >= 14 && j < ROWS - 1 && u >= 3)) bare.add(v)
+    if (j <= 1 || (j === 2 && u > FRONT) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3) || (j >= 14 && j < ROWS - 1 && u >= 3) || (j >= 12 && j < ROWS - 1 && u >= 5)) bare.add(v)
   }
   for (const line of cap) for (const v of line) bare.add(v)
   const onSeam = (v: number) => points[v][0] === 0
