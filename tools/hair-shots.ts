@@ -1,0 +1,82 @@
+/**
+ * node tools/hair-shots.ts <set> : pictures from the hair bench in headless Chromium on the GPU.
+ * A set is one of the lists below; contact sheets and a report land in out/hair/.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { chromium, type Page } from 'playwright'
+import { createServer } from 'vite'
+import { createPerson, type PersonPatch } from '../src/person/person.ts'
+import { toQuery } from '../src/person/url.ts'
+import type { Shot } from '../src/viewer/hair/lab.ts'
+
+export interface Cell { query: string; shot: Shot; label?: string; bald?: boolean }
+
+export const who = (seed: number, patch: PersonPatch = {}) => toQuery(createPerson(seed, patch))
+
+export async function bench(width = 390, height = 440, scale = 2) {
+  const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+  await server.listen()
+  const base = server.resolvedUrls!.local[0]
+  const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
+  const problems: string[] = []
+  const open = async (query = '', size = { width, height }, ratio = scale) => {
+    const page = await browser.newPage({ viewport: size, deviceScaleFactor: ratio })
+    page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && problems.push(m.text()))
+    page.on('pageerror', (e) => problems.push(String(e)))
+    await page.goto(`${base}src/viewer/hair/lab.html${query}`)
+    await page.waitForFunction('window.LAB && window.READY', undefined, { timeout: 90000 })
+    return page
+  }
+  return { base, browser, open, problems, close: async () => (await browser.close(), await server.close()) }
+}
+
+export async function take(page: Page, cell: Cell, last: { key: string; info?: unknown }) {
+  const key = `${cell.query}|${!!cell.bald}`
+  if (key !== last.key) {
+    last.info = await page.evaluate(([q, bald]) => (window as any).LAB.person(q, { bald }), [cell.query, !!cell.bald] as const)
+    last.key = key
+  }
+  await page.evaluate((shot) => ((window as any).LAB.aim(shot), (window as any).LAB.frames(3)), cell.shot)
+  return page.screenshot()
+}
+
+/** Puts pictures side by side, each with a small label. */
+export async function contact(browser: Awaited<ReturnType<typeof bench>>['browser'], cells: { png: Buffer; label?: string }[], columns: number, width: number, path: string) {
+  const page = await browser.newPage({ viewport: { width: columns * width, height: 200 } })
+  await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${columns},${width}px);font:13px sans-serif">${cells.map((c) => `<figure style="margin:0;position:relative"><img width="${width}" style="display:block" src="data:image/png;base64,${c.png.toString('base64')}"><figcaption style="position:absolute;left:6px;top:4px">${c.label ?? ''}</figcaption></figure>`).join('')}`)
+  await page.screenshot({ path, fullPage: true })
+  await page.close()
+}
+
+export interface Sheet { name: string; columns: number; cell: number; cells: Cell[]; size?: [number, number] }
+
+export async function sheets(list: Sheet[], query = '') {
+  mkdirSync('out/hair', { recursive: true })
+  const b = await bench()
+  const report: Record<string, unknown> = {}
+  try {
+    const page = await b.open(query)
+    report.backend = await page.evaluate('window.LAB.backend')
+    for (const sheet of list) {
+      if (sheet.size) await page.setViewportSize({ width: sheet.size[0], height: sheet.size[1] })
+      const last: { key: string; info?: unknown } = { key: '' }
+      const shots = []
+      for (const cell of sheet.cells) {
+        shots.push({ png: await take(page, cell, last), label: cell.label })
+        report[`${sheet.name} ${cell.label ?? ''}`] = last.info
+      }
+      await contact(b.browser, shots, sheet.columns, sheet.cell, `out/hair/${sheet.name}.png`)
+    }
+  } finally {
+    report.problems = [...new Set(b.problems)].slice(0, 12)
+    writeFileSync('out/hair/report.json', JSON.stringify(report, null, 1))
+    console.log(JSON.stringify(report.problems), report.backend)
+    await b.close()
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const set = process.argv[2] ?? 'quick'
+  const sets = await import('./hair-sets.ts')
+  await sheets(sets.default(set), process.argv[3] ?? '')
+}

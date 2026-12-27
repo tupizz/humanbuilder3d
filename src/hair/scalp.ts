@@ -1,0 +1,147 @@
+// The maps of one scalp, in the head frame (mm, origin between the ear canals): hairline, density,
+// length, parting, whorl and the direction the hair is combed or grows.
+import { cross, dot, normalize, smoothstep, sub, scale, add, type V3 } from '../head/math.ts'
+import type { Head } from '../head/head.ts'
+import { createRng } from '../person/rng.ts'
+import type { HairSpec } from './spec.ts'
+
+/** Smooth value noise in one variable, for edges that are never straight. */
+export function wobble(seed: number, x: number): number {
+  const at = (i: number) => {
+    const s = Math.sin(i * 127.1 + seed * 31.7) * 43758.5453
+    return (s - Math.floor(s)) * 2 - 1
+  }
+  const i = Math.floor(x), f = x - i
+  return at(i) + (at(i + 1) - at(i)) * f * f * (3 - 2 * f)
+}
+
+function curve(points: [number, number][], v: number): number {
+  if (v <= points[0][0]) return points[0][1]
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]]
+    if (v <= b[0]) return a[1] + (b[1] - a[1]) * smoothstep(0, 1, (v - a[0]) / (b[0] - a[0]))
+  }
+  return points[points.length - 1][1]
+}
+
+export interface Scalp {
+  local(p: V3): V3
+  /** mm above the hairline; negative is bare skin */
+  inside(q: V3): number
+  /** 0..1 share of the full density here */
+  density(q: V3): number
+  /** mm of hair here */
+  length(q: V3): number
+  /** unit direction along the surface */
+  comb(q: V3, n: V3): V3
+  /** distance from the parting line, mm, Infinity without one */
+  parting(q: V3): number
+  whorl: V3
+}
+
+export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
+  const random = createRng(seed, 'hair.scalp')
+  const [ox, oy, oz] = head.origin
+  const local = (p: V3): V3 => [(p[0] - ox) * 1000, (p[1] - oy) * 1000, (p[2] - oz) * 1000]
+  const l = head.landmarks
+  const tr = local(l.tr)[1]
+  const earTop = local(l.earTop), earBottom = local(l.earBottom), earBack = local(l.earBack), earFront = local(l.earFront)
+  const ear = { y: (earTop[1] + earBottom[1]) / 2, z: (earFront[2] + earBack[2]) / 2, ry: (earTop[1] - earBottom[1]) / 2 + 7, rz: Math.abs(earFront[2] - earBack[2]) / 2 + 8 }
+
+  const back = spec.recession
+  const male = spec.male && spec.adult > 0.5
+  // Height of the hairline by the angle round the head: 0 front, 180 nape.
+  const front = tr - 5 + (male ? 0 : -4) + random.normal() * 3
+  const temple = male ? 4 + 26 * back : -5
+  const line: [number, number][] = [
+    [0, front + back * back * 34],
+    [20, front - 1 + back * back * 26],
+    [38, front + temple],
+    [52, front - 24 + 8 * back],
+    [63, male ? 22 : 26],
+    [70, male ? -8 : 8],
+    [76, male ? -12 : 0],
+    [82, 24],
+    [105, 34],
+    [125, -8],
+    [145, -34],
+    [180, -40 + random.normal() * 4],
+  ]
+  const phase = random.range(0, 100)
+  const inside = (q: V3) => {
+    const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
+    const side = q[0] < 0 ? 57 : 0
+    const ragged = wobble(seed, angle / 9 + side + phase) * 2.6 + wobble(seed + 1, angle / 2.6 + side) * 1.3
+    let d = q[1] - curve(line, angle) - ragged
+    if (Math.abs(q[0]) > 55) {
+      const e = Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry)
+      d = Math.min(d, (e - 1) * Math.min(ear.rz, ear.ry))
+    }
+    return d
+  }
+
+  const whorl: V3 = [(random.next() < 0.5 ? -1 : 1) * random.range(5, 25), random.range(105, 120), random.range(-75, -60)]
+  const crownCentre: V3 = [0, 125, -55]
+  const density = (q: V3) => {
+    const d = inside(q)
+    if (d <= 0) return 0
+    let v = 0.3 + 0.7 * smoothstep(0, q[2] > 20 ? 9 : 5, d)
+    if (spec.crown > 0) {
+      const crown = Math.hypot(q[0] / 62, (q[1] - crownCentre[1]) / 62, (q[2] - crownCentre[2]) / 75)
+      v *= 1 - spec.crown * 0.96 * smoothstep(1.35, 0.65, crown)
+      // With heavy loss the whole top goes and only the horseshoe stays.
+      if (spec.crown > 0.55) v *= 1 - smoothstep(0.55, 0.95, spec.crown) * 0.97 * smoothstep(62, 92, q[1] + wobble(seed, q[0] / 14) * 6 + q[2] * 0.12)
+    }
+    if (spec.thinning > 0) v *= 1 - spec.thinning * 0.55 * smoothstep(55, 100, q[1]) * smoothstep(60, 15, Math.abs(q[0]))
+    if (spec.cut === 'bald') v *= 0.9 * smoothstep(70, 45, q[1] + q[2] * 0.12)
+    return v
+  }
+
+  const parting = (q: V3) => {
+    if (spec.parting === null || q[1] < 60 || q[2] < -55) return Infinity
+    // The line runs back from the front towards the whorl, and is never ruled straight.
+    const t = smoothstep(60, -55, q[2])
+    const x = spec.parting * (1 - t * 0.8) + whorl[0] * t * t * 0.5 + wobble(seed + 2, q[2] / 16) * 1.8
+    return q[0] - x
+  }
+
+  const length = (q: V3) => {
+    if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
+    const up = smoothstep(62, 92, q[1] + q[2] * 0.12)
+    let L = spec.side + (spec.top - spec.side) * up
+    if (spec.fade > 0) {
+      const edge = -35 + spec.fade * 75
+      L *= 0.04 + 0.96 * smoothstep(edge - 25, edge + 30, q[1] + wobble(seed + 3, q[2] / 25) * 3)
+    }
+    // Sideburns and nape are always shorter.
+    if (spec.cut === 'short') L *= 0.55 + 0.45 * smoothstep(-30, 25, q[1])
+    return L
+  }
+
+  const tie: V3 = [0, 30, -130]
+  const comb = (q: V3, n: V3): V3 => {
+    let d: V3
+    if (spec.cut === 'tied') d = normalize(sub(tie, q))
+    else if (spec.cut === 'short' && spec.parting === null) {
+      // Out of the whorl in a spiral; forward on top, down at the sides and back.
+      const away = sub(q, whorl)
+      const spin = normalize(cross([0, 1, -0.6], away))
+      const forward: V3 = [whorl[0] > 0 ? -0.25 : 0.25, spec.fringe ? -0.15 : 0.05, 1]
+      const flank = smoothstep(95, 55, q[1])
+      d = normalize(add(add(normalize(away), scale(spin, 0.45 * smoothstep(70, 20, Math.hypot(...away)))), add(scale(forward, (1 - flank) * 0.8), [0, -1.3 * flank, -0.15 * flank])))
+    } else if (spec.cut === 'long' || spec.cut === 'medium' || spec.cut === 'short' || spec.cut === 'braids' || spec.cut === 'locs') {
+      const part = spec.parting === null ? Infinity : parting(q)
+      const side = part === Infinity ? smoothstep(-25, 25, q[0]) * 2 - 1 : Math.sign(part)
+      const sweep = smoothstep(-30, 50, q[2])
+      d = [side * (0.5 + 0.7 * sweep), -0.45, -0.3 - 0.75 * sweep + (1 - sweep) * -0.2]
+      if (spec.fringe && q[2] > 40 && q[1] > tr - 25) d = [side * 0.25, -0.5, 1]
+    } else {
+      const away = sub(q, whorl)
+      d = normalize(add(normalize(away), [0, -0.4, 0.25]))
+    }
+    const t = sub(d, scale(n, dot(d, n)))
+    return Math.hypot(...t) < 1e-4 ? normalize(cross(n, [1, 0, 0])) : normalize(t)
+  }
+
+  return { local, inside, density, length, comb, parting, whorl }
+}

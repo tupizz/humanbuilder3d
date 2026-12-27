@@ -14,9 +14,13 @@ import { bodyMesh, floorMarks, type BodyMesh } from '../../render/bodyMesh.ts'
 import { bounceLight } from '../../render/skin.ts'
 import { skinMarks, type SkinPaint } from '../../skin/paint.ts'
 import { faceControls } from '../face/controls.ts'
+import type { HairData } from '../../hair/build.ts'
+import { hairObject, type HairObject } from '../../render/hair.ts'
+import { tintRoots } from '../hair/wear.ts'
 import { createLook } from '../face/look.ts'
 import type { View } from '../shell/view.ts'
 
+interface Grown { hairFor: Person; hair: HairData; hairMs: number }
 interface Built { person: Person; joined: JoinedPerson; cloth: Uint8Array; head: Head; parts: Record<string, Part>; paint: SkinPaint; buildMs: number }
 
 export const view: View = {
@@ -42,15 +46,16 @@ export const view: View = {
 
     const sync = faceControls({ store, panel })
 
-    let shown: { mesh: BodyMesh; rig: Rig; person: Person; face: THREE.Group } | undefined
+    let shown: { mesh: BodyMesh; rig: Rig; person: Person; face: THREE.Group; surface: THREE.SkinnedMesh; hair?: HairObject } | undefined
     let framed = 0
-    const report = { stats: stage.stats, buildMs: 0, changeMs: 0 }
+    const report = { stats: stage.stats, buildMs: 0, changeMs: 0, hairMs: 0, hairTriangles: 0 }
     Object.assign(window, { PERSONVIEW: report })
 
     const drop = () => {
       if (!shown) return
       stage.scene.remove(shown.mesh.object)
       for (const mesh of shown.face.children as THREE.Mesh[]) mesh.geometry.dispose()
+      shown.hair?.dispose()
       shown.mesh.dispose()
     }
 
@@ -64,7 +69,18 @@ export const view: View = {
       asked = performance.now()
       worker.postMessage(p)
     }
-    worker.onmessage = ({ data }: MessageEvent<Built>) => {
+    worker.onmessage = ({ data }: MessageEvent<Built | Grown>) => {
+      if ('hair' in data) {
+        // hair of someone who has already gone is dropped
+        if (!shown || JSON.stringify(shown.person) !== JSON.stringify(data.hairFor)) return
+        shown.hair = hairObject(data.hair, { skeleton: shown.surface.skeleton, bindMatrix: shown.surface.bindMatrix })
+        shown.mesh.object.add(shown.hair.object)
+        tintRoots(look, data.hair)
+        report.hairMs = data.hairMs
+        report.hairTriangles = shown.hair.triangles
+        ;(window as unknown as { HAIR: boolean }).HAIR = true
+        return
+      }
       busy = false
       const { person, joined, head, parts, paint } = data
       const measures = measure(person)
@@ -83,7 +99,7 @@ export const view: View = {
       mesh.object.getObjectByName('head')!.add(face)
       drop()
       stage.scene.add(mesh.object)
-      shown = { mesh, rig, person, face }
+      shown = { mesh, rig, person, face, surface }
       previous = undefined
       report.buildMs = data.buildMs
       report.changeMs = performance.now() - asked

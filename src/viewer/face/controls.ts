@@ -2,6 +2,7 @@
 import type { Person } from '../../person/person.ts'
 import { slider } from '../shell/controls.ts'
 import type { View } from '../shell/view.ts'
+import { hairControls } from '../hair/controls.ts'
 
 // Only age reads as a number; the rest is judged by looking at the face.
 const silent = () => ''
@@ -16,6 +17,7 @@ export function faceControls({ store, panel }: Pick<Parameters<View['mount']>[0]
   bar.className = 'choices'
   bar.append(button)
   panel.append(bar)
+  const hair = hairControls({ store, panel })
 
   const person = store.get()
   const share = (label: string, value: number, min: number, max: number, input: (v: number) => void, show: (v: number) => string) =>
@@ -36,6 +38,7 @@ export function faceControls({ store, panel }: Pick<Parameters<View['mount']>[0]
     eyes: faceSlider('Olhos', 'eyes'),
   }
   return (p: Person) => {
+    hair(p)
     sliders.melanin.set(p.skin.melanin)
     sliders.sex.set(p.sex)
     sliders.age.set(p.age)

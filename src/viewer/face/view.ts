@@ -7,6 +7,8 @@ import { bounceLight } from '../../render/skin.ts'
 import type { View } from '../shell/view.ts'
 import { faceControls } from './controls.ts'
 import { createLook, geometry } from './look.ts'
+import { skinRoots } from '../../hair/skin.ts'
+import { createWearer } from '../hair/wear.ts'
 
 // Studio set-ups for checking skin under different light: ?light=warm|cold|hard
 const lights = {
@@ -24,7 +26,8 @@ export const view: View = {
     const bounce = bounceLight()
     stage.scene.add(group, bounce)
     const look = createLook()
-    const { skin, eyes, browMaterial, lashMaterial } = look
+    const { skin, eyes } = look
+    const wearer = createWearer(look)
 
     // The stage lights a whole body; for a head the shadow map must be far finer.
     const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight)!
@@ -62,6 +65,7 @@ export const view: View = {
       group.clear()
       const { head, parts } = buildHeadScene(person)
       const paint = paintSkin(head, person)
+      paint.stubble.set(skinRoots(head, person))
       const surface = new THREE.Mesh(
         geometry(head, { color: [paint.color, 3], marks: [skinMarks(paint), 4] }),
         skin.material,
@@ -70,8 +74,10 @@ export const view: View = {
       group.add(surface)
       look.dress(group, head, parts, person)
       for (const mesh of group.children as THREE.Mesh[]) {
-        if (clay && ![eyes.cornea, eyes.sclera, browMaterial, lashMaterial].includes(mesh.material as never)) mesh.material = clay
+        if (clay && ![eyes.cornea, eyes.sclera].includes(mesh.material as never)) mesh.material = clay
       }
+
+      if (!clay) wearer.wear(group, person)
 
       const y = head.origin[1] - 0.012
       key.target.position.set(0, y, 0)
@@ -111,6 +117,7 @@ export const view: View = {
     return () => {
       unsubscribe()
       cancelAnimationFrame(waiting)
+      wearer.dispose()
       stage.scene.remove(group, bounce)
       sheet.hidden = false
       for (const mesh of group.children as THREE.Mesh[]) mesh.geometry.dispose()
