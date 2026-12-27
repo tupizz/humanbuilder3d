@@ -40,5 +40,9 @@ The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men an
 
 The breadth of the hips is held at a price: seat and thigh leave their tapes by 3.5 and 2.3 cm rms, and one person in ten has a body number above 3, the worst of 200 at 4.3.
 MHR has no toes, so everybody wears closed shoes.
+The clothes are paint on the skin: they have no thickness, no fold and no hem that stands off, and the armhole looks jagged from close by when the arm goes up.
+With both arms straight up a notch stays between shoulder and neck.
+In a crouch the worst of 40 people has 33 folded edges, most of them hidden in the crease of the armpit.
+Elbows, ankles and throat show little bone, and the hands have neither nails nor knuckles.
 The low back of a heavy person rounds too much in a crouch, a woman's chest hardly rises with the arms, and no muscle shows.
 The toe joint lies further ahead of the ankle than in the formula body, and the movement, tuned on that one, slides more on the way down a stair.
