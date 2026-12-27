@@ -19,7 +19,7 @@ import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig } from '../.
 import type { Person } from '../../src/person/person.ts'
 import { clamp, mix } from '../../src/person/person.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { Clearance, drawOf, Learned, lower, stretch, type Curves } from './learned.ts'
+import { Clearance, drawOf, heelLift, Learned, lower, stretch, type Curves } from './learned.ts'
 
 export interface Recorded { kind: 'stop' | 'halt' | 'start'; foot: Side; froude: number; seconds: number; step: number; rows: number[][] }
 export interface Library { names: string[]; pieces: Recorded[] }
@@ -591,7 +591,15 @@ export class People {
     const hands = { l: arm('l'), r: arm('r') }, gaze = { yaw: b.face, pitch: -b.look, tilt: b.roll }
     const run = () => solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: { l: this.clear.free(hands.l, 'l'), r: this.clear.free(hands.r, 'r') }, gaze }, this.frame.angles)
     let solved = run()
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < 6; pass++) {
+      let again = false
+      for (const side of SIDES) {
+        const lift = contact[side] && Math.abs(goals[side].pitch) < 60 * deg ? heelLift(solved.world, side, goals[side]) : 0, on = look.feet[side].stand, fix = this.feet[side].fix
+        if (lift < 0.3 * deg || !on) continue
+        goals[side] = planted(this.shape, on.x + fix.p[0], this.ground(on.x + fix.p[0], on.z + fix.p[2]), on.z + fix.p[2], on.yaw + fix.yaw, goals[side].pitch - lift * 1.1)
+        again = true
+      }
+      if (again) solved = run()
       const miss = Math.max(...SIDES.map((side) => (contact[side] ? Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])) : 0)))
       // a leg at the end of what its hip gives is not helped by going down for ever
       const by = Math.min(miss * 1.2, 0.12 * L - this.sag)

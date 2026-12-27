@@ -28,7 +28,8 @@ interface Scene {
   views: { azimuth: number; span: number; high?: number }[]
 }
 const MAN: PersonPatch = { sex: 1, age: 30, fat: 0.2, height: 1.78 }, WOMAN: PersonPatch = { sex: 0, age: 33, fat: 0.26, height: 1.66 }
-const SIDE = { azimuth: 82, span: 2.25 }, FRONT = { azimuth: 8, span: 2.25 }
+// from the front means from the front: eight degrees aside already set the rear foot 4 cm over and made the feet cross
+const SIDE = { azimuth: 82, span: 2.25 }, FRONT = { azimuth: 0, span: 2.25 }
 export const SCENES: Record<string, Scene> = {
   'walk-side': { actors: [{ patch: MAN }], script: [[0, { action: 'walk' }]], from: 2.5, to: 7, views: [SIDE] },
   'walk-front': { actors: [{ patch: WOMAN, seed: 5 }], script: [[0, { action: 'walk' }]], from: 2.5, to: 7, views: [FRONT] },
@@ -115,11 +116,7 @@ export function* play(name: string, kinds: ('engine' | 'learned')[], times?: num
       const z = side.all.reduce((sum, a) => sum + a.f!.com[2], 0) / side.all.length, y = side.all[0].m.ground(0, z)
       // the camera follows gently, so that no jerk of the body hides in it
       const c = (camera[s] = camera[s] && !times ? [camera[s]![0] + (z - camera[s]![0]) * 0.35, camera[s]![1] + (y - camera[s]![1]) * 0.05] : [z, y])
-      const near = side.all.map((a) => {
-        const p = a.who.mesh(a.f!.angles, a.f!.world)
-        for (let k = 0; k < p.length; k += 3) p[k] += a.aside
-        return a.who.dressed(p)
-      })
+      const near = side.all.flatMap((a) => a.who.mesh(a.f!.pose, a.aside))
       const meshes = [...near, ...side.all.flatMap((a) => a.m.props?.() ?? []), floorMesh((x, at) => side.all[0].m.ground(x, at), c[0], side.all.length > 1 ? 1.5 : 0.8)]
       return scene.views.map((v) => render(meshes, { azimuth: v.azimuth, elevation: 7, target: [0, c[1] + (v.high ?? v.span * 0.41), c[0]], span: v.span }, { width: size[0], height: size[1], supersample: 2, floor: false }))
     })

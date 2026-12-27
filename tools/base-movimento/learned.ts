@@ -23,7 +23,7 @@ type Side = 'l' | 'r'
 const smooth = (t: number) => ((t = clamp(t, 0, 1)), t * t * (3 - 2 * t))
 /** Hips up and ahead of the plan, shares of the leg: a steady part and a part that comes and goes with every step.
  *  It is what makes hip and knee bend as in the recordings once feet and mass are the engine's; found by fit.ts. */
-export const FIT = { walk: { up: 0.0026, ahead: 0.0111, cos: 0.0062, sin: -0.0339 }, run: { up: -0.0254, ahead: 0.194, cos: -0.0563, sin: 0.0638 } }
+export const FIT = { walk: { up: 0.0036, ahead: 0.0157, cos: 0.0052, sin: -0.03 }, run: { up: -0.0238, ahead: 0.201, cos: -0.0595, sin: 0.0562 } }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** How long a leg lets itself be pulled: it never comes quite straight, and gets there without a corner. */
@@ -37,6 +37,9 @@ export const lower = (ankle: Vec3, hip: Vec3, far: number) => {
   const flat = Math.hypot(ankle[0] - hip[0], ankle[2] - hip[2]), high = hip[1] - ankle[1]
   return Math.max(0, high - Math.sqrt(Math.max(0.2, far * far - flat * flat)))
 }
+
+/** How much further its toes point down than asked: a shin that leans more than the ankle bends lifts the heel. */
+export const heelLift = (world: Frame['world'], side: 'l' | 'r', goal: FootGoal) => goal.pitch - Math.asin(clamp(rotate(world.rotation[bone(`foot_${side}`)], [0, 0, 1])[1], -1, 1))
 
 export interface Curves {
   harmonics: number
@@ -465,7 +468,12 @@ export class Learned {
       for (const side of SIDES) {
         if (!e.contact[side]) continue
         const c = feet[side].current, got = solved.world.position[bone(`foot_${side}`)], a = goals[side].ankle
-        const miss = Math.hypot(got[0] - a[0], got[1] - a[1], got[2] - a[2])
+        const miss = Math.hypot(got[0] - a[0], got[1] - a[1], got[2] - a[2]), lift = Math.abs(goals[side].pitch) < 60 * deg ? heelLift(solved.world, side, goals[side]) : 0
+        if (miss < 0.001 && lift > 0.3 * deg) {
+          goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, goals[side].pitch - lift * 1.1)
+          again = true
+          continue
+        }
         if (miss < 0.001) continue
         again = true
         if (e.phase[side] > 0.3 && goals[side].pitch > -60 * deg) goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, goals[side].pitch - Math.min(6 * deg, miss * 9))
