@@ -12,7 +12,7 @@ export interface Fair {
 }
 
 /** Reverse Cuthill-McKee over the patch, which keeps the matrix a narrow band. */
-function ordering(patch: number[], near: ArrayLike<ArrayLike<number>>): number[] {
+export function ordering(patch: number[], near: ArrayLike<ArrayLike<number>>): number[] {
   const inside = new Set(patch)
   const degree = (v: number) => near[v].length
   const seen = new Set<number>()

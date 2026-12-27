@@ -2,10 +2,13 @@
  * What the critics named, measured on the finished mesh without knowing how it was drawn. Each one is a
  * permanent probe: a change may move a curve, never a tolerance.
  */
-import type { Vec3 } from '../person/vec.ts'
+import { cross, dot, length as size, sub, type Vec3 } from '../person/vec.ts'
 import type { Body } from './build.ts'
 import { POSES } from './poses.ts'
-import { posed } from './preview.ts'
+import { poser, posed } from './preview.ts'
+import { BONES } from './skeleton.ts'
+import { signedVolume } from './topology.ts'
+import type { Angles } from './joints.ts'
 
 /** where the mesh crosses the plane `axis` = value */
 export function slice(positions: Float32Array, indices: Uint32Array, axis: 0 | 1, value: number): Vec3[] {
@@ -128,4 +131,69 @@ export function shoulderProbes(body: Body) {
     deltoid: Math.max(radius(0.14), radius(0.2), radius(0.26)) / radius(0.47),
     swell: radius(0.56) / radius(0.47),
   }
+}
+
+/** Does an edge of one triangle pass through the other? */
+function pierces(p: Float32Array, a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  const at = (v: number): Vec3 => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]
+  const through = (from: Vec3, to: Vec3, t: ArrayLike<number>) => {
+    const o = at(t[0]), u = sub(at(t[1]), o), v = sub(at(t[2]), o), way = sub(to, from), h = cross(way, v), det = dot(u, h)
+    if (Math.abs(det) < 1e-16) return false
+    const s = sub(from, o), k = cross(s, u), x = dot(s, h) / det, y = dot(way, k) / det, z = dot(v, k) / det
+    return x >= 0 && y >= 0 && x + y <= 1 && z > 0 && z < 1
+  }
+  return [0, 1, 2].some((k) => through(at(a[k]), at(a[(k + 1) % 3]), b) || through(at(b[k]), at(b[(k + 1) % 3]), a))
+}
+
+const degrees = Math.PI / 180
+const turn = (height: number) => (Math.max(0, height - 60) / 2) * degrees
+/** the heights a raised arm is judged at, some of them between the solved ones, and a hand behind the head */
+export const RAISED: Record<string, NonNullable<NonNullable<Angles['l']>['arm']>> = {
+  ...Object.fromEntries([60, 75, 90, 120, 150, 165, 180].flatMap((h) => [
+    [`forward ${h}`, { flex: h * degrees, rot: turn(h), elbow: 11 * degrees }],
+    [`side ${h}`, { abd: h * degrees, rot: -turn(h), elbow: 11 * degrees }],
+  ])),
+  'behind the head': POSES.handsBehindHead.l!.arm!,
+}
+
+/** The left shoulder in each raised pose: worst stretch, folds, self crossings, and volume and outline against standing. */
+export function raisedProbes(body: Body) {
+  const pose = poser(body), rest = body.positions, m = body.measures, s = m.stature / 1.7, joint = m.joints.shoulder
+  const fore = BONES.map((b) => /lowerarm|hand|thumb|index|middle|ring|pinky/.test(b))
+  const isFore = (v: number) => [0, 1, 2, 3].reduce((sum, k) => sum + (fore[body.skinIndex[v * 4 + k]] ? body.skinWeight[v * 4 + k] : 0), 0)
+  const all = Array.from({ length: body.indices.length / 3 }, (_, t) => [...body.indices.subarray(t * 3, t * 3 + 3)])
+  const region = all.filter((f) => f.every((v) => rest[v * 3] > 0.02 && isFore(v) < 0.01 && Math.hypot(rest[v * 3] - joint[0], rest[v * 3 + 1] - joint[1], rest[v * 3 + 2] - joint[2]) < 0.3 * s))
+  const pairs: [number, number][] = [], open = new Map<string, number>()
+  region.forEach((f, i) => f.forEach((a, k) => {
+    const b = f[(k + 1) % 3], key = a < b ? `${a} ${b}` : `${b} ${a}`
+    if (open.has(key)) pairs.push([open.get(key)!, i])
+    open.set(key, i)
+  }))
+  const gap = (p: Float32Array, a: number, b: number) => Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2])
+  // half the trunk from the shoulder to below the chest, and the arm to its middle
+  const litres = ((Math.PI * m.breadth.chest * m.depth.chest) / 8) * (joint[1] - m.heights.chest + 0.06) + Math.PI * (m.girth.biceps / (2 * Math.PI)) ** 2 * 0.17
+  return Object.entries(RAISED).map(([name, arm]) => {
+    const p = pose({ l: { arm }, r: { arm } }), low = { arm: { abd: 7 * degrees, elbow: arm.elbow } }
+    const stretch = Math.max(...region.flatMap((f) => f.map((a, k) => gap(p, a, f[(k + 1) % 3]) / Math.max(0.004, gap(rest, a, f[(k + 1) % 3])))))
+    const at = (v: number): Vec3 => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]
+    const normals = region.map(([a, b, c]) => {
+      const n = cross(sub(at(b), at(a)), sub(at(c), at(a))), l = size(n)
+      return [n[0] / l, n[1] / l, n[2] / l] as Vec3
+    })
+    const folds = pairs.filter(([a, b]) => dot(normals[a], normals[b]) < -0.5).length
+    const cells = new Map<string, number[]>(), met = new Set<number>()
+    region.forEach((f, i) => {
+      const [lo, hi] = [Math.min, Math.max].map((pick) => [0, 1, 2].map((c) => Math.floor(pick(...f.map((v) => p[v * 3 + c])) / 0.02)))
+      for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) cells.set(`${x} ${y} ${z}`, [...(cells.get(`${x} ${y} ${z}`) ?? []), i])
+    })
+    let crossings = 0
+    for (const list of cells.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const key = list[i] * region.length + list[j], a = region[list[i]], b = region[list[j]]
+      if (met.has(key) || a.some((v) => b.includes(v))) continue
+      met.add(key)
+      if (pierces(p, a, b)) crossings++
+    }
+    const volume = Math.abs(signedVolume(p, body.indices) - signedVolume(pose({ l: low, r: low }), body.indices)) / 2 / litres
+    return { name, stretch, folds, crossings, volume }
+  })
 }

@@ -9,7 +9,7 @@ import { buildBody, type Body } from './build.ts'
 import { headStandin } from './headStandin.ts'
 import { POSES } from './poses.ts'
 import { posed } from './preview.ts'
-import { hipProbes, shoulderProbes } from './probes.ts'
+import { hipProbes, raisedProbes, shoulderProbes } from './probes.ts'
 import { section } from './tape.ts'
 import { signedVolume } from './topology.ts'
 
@@ -229,6 +229,13 @@ describe.each(SHOWN)('standing form of the %s', (name, patch) => {
     const { rise, forward } = shoulder()
     expect(rise).toBeGreaterThanOrEqual(0.06)
     expect(forward).toBeGreaterThan(0.02)
+  })
+  rule('a raised arm neither tears, folds, crosses itself nor loses volume', [], () => {
+    for (const { name, stretch, folds, crossings, volume } of raisedProbes(of(patch).body)) {
+      expect(stretch, name).toBeLessThanOrEqual(2.5)
+      expect([folds, crossings], name).toEqual([0, 0])
+      expect(volume, name).toBeLessThanOrEqual(0.05)
+    }
   })
   rule('the deltoid is fullest below the bone and dips by the middle of the arm', [], () => expect(shoulder().deltoid).toBeGreaterThan(1.05))
 })

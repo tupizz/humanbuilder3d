@@ -16,6 +16,7 @@ import { orient, signedVolume } from './topology.ts'
 
 interface Topology {
   sub: Subdivision
+  faces: number[][]
   indices: Uint32Array
   region: Uint8Array
   seam: Uint32Array
@@ -32,6 +33,7 @@ function topology(cage: Cage, positions: (sub: Subdivision) => Float32Array): To
   if (cached) return cached
   const flip = orient(cage.faces)
   const faces = cage.faces.map((f, i) => (flip[i] ? [...f].reverse() : f))
+  let turned = faces
   let sub = subdivision(faces, cage.vertices.length)
   const triangulate = () => {
     const out = new Uint32Array(sub.faces.length * 6)
@@ -40,7 +42,8 @@ function topology(cage: Cage, positions: (sub: Subdivision) => Float32Array): To
   }
   let indices = triangulate()
   if (signedVolume(positions(sub), indices) < 0) {
-    sub = subdivision(faces.map((f) => [...f].reverse()), cage.vertices.length)
+    turned = faces.map((f) => [...f].reverse())
+    sub = subdivision(turned, cage.vertices.length)
     indices = triangulate()
   }
 
@@ -75,7 +78,7 @@ function topology(cage: Cage, positions: (sub: Subdivision) => Float32Array): To
       if (!lines.has(key)) lines.add(key), edges.push(a, b)
     }
   }
-  cached = { sub, indices, region, seam, cloth: Uint8Array.from(cloth), edges: new Uint32Array(edges) }
+  cached = { sub, faces: turned, indices, region, seam, cloth: Uint8Array.from(cloth), edges: new Uint32Array(edges) }
   return cached
 }
 
@@ -86,6 +89,8 @@ export interface Body extends SkinnedPart {
   cloth: Uint8Array
   /** how far fat had to thicken, in metres, to hold the volume the weight asks for */
   thickness: number
+  /** the cage under the skin: its faces, and what one subdivision makes of values on its vertices, which keep their numbers */
+  cage: { count: number; faces: number[][]; refine(values: Float32Array, stride: number): Float32Array }
 }
 
 function cageArray(cage: Cage, stride: number, value: (v: Cage['vertices'][number]) => ArrayLike<number>): Float32Array {
@@ -227,5 +232,5 @@ export function buildBody(person: Person): Body {
     uvs[i * 2] = 0.5 + Math.atan2(positions[i * 3], positions[i * 3 + 2]) / (2 * Math.PI)
     uvs[i * 2 + 1] = positions[i * 3 + 1] / person.height
   }
-  return { positions, indices: topo.indices, uvs, skinIndex, skinWeight, region, morphs: {}, seam: topo.seam, measures, edges: topo.edges, cloth: topo.cloth, thickness }
+  return { positions, indices: topo.indices, uvs, skinIndex, skinWeight, region, morphs: {}, seam: topo.seam, measures, edges: topo.edges, cloth: topo.cloth, thickness, cage: { count: cage.vertices.length, faces: topo.faces, refine: topo.sub.apply } }
 }

@@ -85,12 +85,12 @@ export function localRotations(m: Measures, a: Angles): Quat[] {
     const rest = between([0, -1, 0], sub(elbow, shoulder))
     // the shoulder girdle takes about a third of the raise above 30 degrees
     const elevation = Math.acos(Math.max(-1, Math.min(1, Math.cos(arm.flex ?? 0) * Math.cos(arm.abd ?? 0))))
-    const girdle = Math.min(1, Math.max(0, elevation - 0.52) / 2.3) * 0.85
+    const girdle = Math.min(1, Math.max(0, elevation - 0.52) / 2.3)
     const shrug = arm.shrug ?? 0
     // reaching forward slides the whole girdle round the ribs
     const reach = Math.max(0, Math.sin(arm.flex ?? 0)) * Math.cos(arm.abd ?? 0)
-    const clavicle = mul(ry(-sign * reach * 0.3), rz(sign * (girdle * 0.52 + shrug)))
-    const scapula = rz(sign * girdle * 0.5)
+    const clavicle = mul(ry(-sign * reach * 0.3), rz(sign * (girdle * 0.56 + shrug)))
+    const scapula = rz(sign * girdle * 0.46)
     set(`clavicle_${side}`, clavicle)
     set(`scapula_${side}`, scapula)
     const upper = mul(inverse(mul(clavicle, scapula)), target, inverse(rest))

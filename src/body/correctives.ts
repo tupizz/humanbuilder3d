@@ -6,8 +6,10 @@
 import type { Measures } from '../person/measure.ts'
 import { cross, dot, length, normalize, scale, sub, type Vec3 } from '../person/vec.ts'
 import type { Body } from './build.ts'
+import { SIDES } from './cage.ts'
 import { localRotations, type Angles } from './joints.ts'
-import { forward, skin, skinMatrices, type World } from './pose.ts'
+import { forward as forwardOf, skin, skinMatrices, type World } from './pose.ts'
+import { press, relieve, sheet, soften, solve, unfold, type Start } from './raise.ts'
 import { restJoints } from './rig.ts'
 import { bone, BONES, PARENTS } from './skeleton.ts'
 
@@ -35,8 +37,6 @@ interface Corrective {
   relax: number
   /** how much of the volume-keeping blend to take, 1 if absent */
   volume?: number
-  /** side whose armpit opens between its two walls */
-  armpit?: 'l' | 'r'
   /** muscle that swells when the joint closes: along `from`-`to`, on the side facing the fold */
   bulge?: { from: string; to: string; amount: number }
 }
@@ -49,28 +49,7 @@ const fold = (v: number, from: number, to: number) => ramp(v, from, to) ** 1.5
 function list(): Corrective[] {
   const out: Corrective[] = []
   for (const s of ['l', 'r'] as const) {
-    const girdle = [`clavicle_${s}`, `scapula_${s}`, `upperarm_${s}`, `upperarm_twist_01_${s}`, 'spine_03']
     out.push(
-      {
-        name: `shoulder_flexion_${s}`,
-        pose: { [s]: { arm: { flex: 170 * deg, rot: 55 * deg } } },
-        weight: (a) => ramp(a[s]?.arm?.flex ?? 0, 30 * deg, 170 * deg),
-        bones: girdle,
-        // blending rotations bloats a shoulder, so this one only relaxes the pinch
-        volume: 0.2,
-        relax: 16,
-        armpit: s,
-      },
-      {
-        name: `shoulder_abduction_${s}`,
-        pose: { [s]: { arm: { abd: 165 * deg } } },
-        weight: (a) => ramp(a[s]?.arm?.abd ?? 0, 50 * deg, 165 * deg) * (1 - ramp(a[s]?.arm?.flex ?? 0, 20 * deg, 110 * deg)),
-        bones: girdle,
-        // blending rotations bloats a shoulder, so this one only relaxes the pinch
-        volume: 0.2,
-        relax: 16,
-        armpit: s,
-      },
       {
         name: `elbow_flexion_${s}`,
         pose: { [s]: { arm: { elbow: 140 * deg } } },
@@ -110,10 +89,52 @@ function list(): Corrective[] {
   return out
 }
 
+/** Heights of the arm, in degrees, at which the shoulder is solved. */
+const HEIGHTS = [60, 90, 120, 150, 178]
+/** Raised in front, at the side, and at the side with the arm turned outwards, as when a hand goes behind the head. */
+const WAYS = ['forward', 'side', 'turned'] as const
+type Way = (typeof WAYS)[number]
+const TURNED = 90
+
+interface Raise {
+  name: string
+  side: 'l' | 'r'
+  way: Way
+  height: number
+}
+const solved = (way: Way) => (way === 'turned' ? [90, 120, 150] : HEIGHTS)
+const RAISES: Raise[] = SIDES.flatMap((side) => WAYS.flatMap((way) => solved(way).map((height) => ({ name: `arm_${way}_${height}_${side}`, side, way, height }))))
+
+/** the upper arm turns inwards on its way up in front and outwards on its way up at the side */
+const usualTurn = (height: number) => 60 * Math.max(0, (height - 60) / 120)
+
+function raisedPose(way: Way, height: number): Angles {
+  const turn = usualTurn(height) * deg, up = height * deg
+  // an elbow beside the head also goes back a little
+  const back = way === 'turned' ? (25 * deg * (height - 60)) / 90 : 0
+  const arm = way === 'forward' ? { flex: up, rot: turn } : { flex: back, abd: Math.acos(Math.cos(up) / Math.cos(back)), rot: -(way === 'turned' && height > 60 ? TURNED * deg : turn) }
+  // hand and elbow as at rest, so that only the shoulder can change the volume
+  return { l: { arm: { ...arm, elbow: 11 * deg } } }
+}
+
+function raiseWeight({ side, way, height }: Raise, a: Angles): number {
+  const arm = a[side]?.arm ?? {}
+  const flex = Math.max(0, arm.flex ?? 0), abd = Math.max(0, arm.abd ?? 0)
+  if (flex + abd === 0) return 0
+  const up = Math.acos(Math.max(-1, Math.min(1, Math.cos(flex) * Math.cos(abd)))) / deg
+  const ahead = flex ** 2 / (flex ** 2 + abd ** 2)
+  const i = HEIGHTS.indexOf(height), below = i ? HEIGHTS[i - 1] : 35, above = HEIGHTS[i + 1] ?? Infinity
+  const near = up <= height ? Math.max(0, (up - below) / (height - below)) : above === Infinity ? 1 : Math.max(0, (above - up) / (above - height))
+  if (way === 'forward') return near * ahead
+  const usual = usualTurn(height)
+  const turned = solved('turned').includes(height) ? Math.max(0, Math.min(1, (-(arm.rot ?? 0) / deg - usual) / (TURNED - usual))) : 0
+  return near * (1 - ahead) * (way === 'turned' ? turned : 1 - turned)
+}
+
 export const CORRECTIVES = list()
 
 export function correctiveWeights(a: Angles): Record<string, number> {
-  return Object.fromEntries(CORRECTIVES.map((c) => [c.name, c.weight(a)]))
+  return Object.fromEntries([...CORRECTIVES.map((c) => [c.name, c.weight(a)]), ...RAISES.map((r) => [r.name, raiseWeight(r, a)])])
 }
 
 /** Dual quaternion skinning of some vertices: rotations blend as rotations, so twists keep their volume. */
@@ -185,44 +206,135 @@ function contact(body: Body, world: World, ids: number[], hinge: Hinge, target: 
   }
 }
 
-/**
- * Pectoral in front, latissimus with teres behind: two strings from the ribs to the upper arm. A raised arm
- * pulls them taut, so the skin stands up along both and sinks in between.
- */
-function armpit(m: Measures, side: 'l' | 'r', matrices: Float64Array, ids: number[], reached: Float32Array, target: Float32Array) {
-  const s = m.stature / 1.7
-  const { shoulder, elbow } = m.joints
-  const half = m.breadth.chest / 2, front = m.depth.chest / 2
-  const through = (name: string, [x, y, z]: Vec3): Vec3 => {
-    const b = bone(name) * 12, px = side === 'l' ? x : -x
-    return [0, 1, 2].map((r) => matrices[b + r * 4] * px + matrices[b + r * 4 + 1] * y + matrices[b + r * 4 + 2] * z + matrices[b + r * 4 + 3]) as Vec3
+/** Offsets from plain skinning taken back to the rest pose, through the inverse of each vertex's blended matrix. */
+function backToRest(body: Body, matrices: Float64Array, moved: Float32Array): Float32Array {
+  const delta = new Float32Array(moved.length)
+  for (let v = 0; v < moved.length / 3; v++) {
+    const d = [moved[v * 3], moved[v * 3 + 1], moved[v * 3 + 2]]
+    if (Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) < 1e-5) continue
+    const a = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for (let k = 0; k < 4; k++) {
+      const w = body.skinWeight[v * 4 + k]
+      const b = body.skinIndex[v * 4 + k] * 12
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) a[r * 3 + c] += w * matrices[b + r * 4 + c]
+    }
+    const inv = [a[4] * a[8] - a[5] * a[7], a[2] * a[7] - a[1] * a[8], a[1] * a[5] - a[2] * a[4], a[5] * a[6] - a[3] * a[8], a[0] * a[8] - a[2] * a[6], a[2] * a[3] - a[0] * a[5], a[3] * a[7] - a[4] * a[6], a[1] * a[6] - a[0] * a[7], a[0] * a[4] - a[1] * a[3]]
+    let det = a[0] * inv[0] + a[1] * inv[3] + a[2] * inv[6]
+    // a matrix blended across a very large turn collapses; then the correction is taken as it is
+    if (det < 0.25) {
+      delta.set(d, v * 3)
+      continue
+    }
+    for (let r = 0; r < 3; r++) delta[v * 3 + r] = (inv[r * 3] * d[0] + inv[r * 3 + 1] * d[1] + inv[r * 3 + 2] * d[2]) / det
   }
-  const arm = (z: number): Vec3 => [shoulder[0] + (elbow[0] - shoulder[0]) * 0.3, shoulder[1] + (elbow[1] - shoulder[1]) * 0.3, shoulder[2] + z]
-  const ribs = (z: number, y: number) => through('spine_03', [half * 0.86, y, z])
-  const f0 = ribs(front * 0.62, m.heights.chest - 0.01 * s), f1 = through(`upperarm_${side}`, arm(0.035 * s))
-  const b0 = ribs(-front * 0.62, m.heights.chest - 0.05 * s), b1 = through(`upperarm_${side}`, arm(-0.035 * s))
-  const start = scale([f0[0] + b0[0], f0[1] + b0[1], f0[2] + b0[2]], 0.5), end = scale([f1[0] + b1[0], f1[1] + b1[1], f1[2] + b1[2]], 0.5)
-  const along = sub(end, start), size = dot(along, along)
-  const outward: Vec3 = [side === 'l' ? 1 : -1, 0, 0]
-  const hill = (v: number) => Math.max(0, 1 - v * v) ** 2
-  for (const v of ids) {
-    const p: Vec3 = [target[v * 3], target[v * 3 + 1], target[v * 3 + 2]]
-    const t = dot(sub(p, start), along) / size
-    if (t < -0.2 || t > 1.2) continue
-    const a = Math.max(0, Math.min(1, t))
-    const at = (q0: Vec3, q1: Vec3, c: number) => q0[c] + (q1[c] - q0[c]) * a
-    const back = at(b0, b1, 2), ahead = at(f0, f1, 2)
-    const middle = (ahead + back) / 2, reach = Math.max(0.03 * s, (ahead - back) / 2)
-    // only the skin that looks outwards
-    const out = ((p[0] - (at(f0, f1, 0) + at(b0, b1, 0)) / 2) * outward[0]) / s
-    const facing = Math.max(0, Math.min(1, (out + 0.05) / 0.04))
-    const u = (p[2] - middle) / reach
-    const push = (0.007 * (hill((u - 0.95) / 0.55) + hill((u + 0.95) / 0.55)) - 0.02 * hill(u / 0.85)) * s * hill((t - 0.5) / 0.7) * facing * Math.min(1, reached[v] * 2)
-    target[v * 3] += outward[0] * push
-  }
+  return delta
 }
 
-export interface Topology { near: Uint32Array[] }
+/** The triangles within `reach` of a point at rest, and the pairs of them that share an edge, each by its first corner. */
+function around(body: Body, centre: Vec3, reach: number) {
+  const triangles: number[] = [], edges: number[] = [], open = new Map<number, number>()
+  const count = body.positions.length / 3
+  for (let t = 0; t < body.indices.length; t += 3) {
+    const f = body.indices.subarray(t, t + 3)
+    if (f.some((v) => Math.hypot(...sub([body.positions[v * 3], body.positions[v * 3 + 1], body.positions[v * 3 + 2]], centre)) > reach)) continue
+    for (let k = 0; k < 3; k++) {
+      const a = f[k], b = f[(k + 1) % 3], key = Math.min(a, b) * count + Math.max(a, b)
+      const other = open.get(key)
+      if (other === undefined) open.set(key, triangles.length)
+      else edges.push(other, triangles.length)
+    }
+    triangles.push(...f)
+  }
+  return { triangles: Uint32Array.from(triangles), edges: Uint32Array.from(edges) }
+}
+
+/** The solved shoulders of one way up, from the lowest arm up: each height starts from the answer below it. */
+function raisedShoulders(body: Body, m: Measures, near: Uint32Array[], way: Way, wanted: (name: string) => boolean, out: Record<string, Float32Array>) {
+  const { count, faces, refine } = body.cage, side = 'l'
+  const rest = restJoints(m), s = m.stature / 1.7
+  const at = (v: number): Vec3 => [body.positions[v * 3], body.positions[v * 3 + 1], body.positions[v * 3 + 2]]
+  const shoulder = rest[bone(`upperarm_${side}`)], upper = sub(rest[bone(`lowerarm_${side}`)], shoulder)
+  const own = [`clavicle_${side}`, `scapula_${side}`, `shoulder_half_${side}`, `upperarm_${side}`, `upperarm_twist_01_${side}`].map(bone)
+  const share = (v: number, bones: number[]) => [0, 1, 2, 3].reduce((sum, k) => sum + (bones.includes(body.skinIndex[v * 4 + k]) ? body.skinWeight[v * 4 + k] : 0), 0)
+  const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
+  const firm = (v: number): number => {
+    const p = sub(at(v), shoulder), along = dot(p, upper) / dot(upper, upper)
+    const away = length(p) / s
+    // the arm holds from the end of the deltoid on, the trunk from a hand's breadth round the joint
+    const arm = share(v, own.slice(2))
+    if (arm > 0.5 || along > 0.35) return along > 0.66 ? Infinity : 0.002 + 3 * ease(0.4, 0.66, along) ** 2
+    // the side of the ribs lets the skin slide a long way up
+    const down = Math.max(0, -p[1]) / s, wide = 0.27 + Math.min(0.12, down)
+    if (away > wide || Math.sign(at(v)[0]) !== Math.sign(shoulder[0]) || body.seam.includes(v)) return Infinity
+    return 0.01 + 3 * ease(0.1, wide, away) ** 2
+  }
+  const net = sheet(count, at, faces, firm)
+  const first = Float64Array.from(body.positions.subarray(0, count * 3))
+  const still = faces.filter((f) => f.every((v) => net.index[v] < 0))
+  const volume = (p: Float64Array, of: number[][]) => {
+    let six = 0
+    for (const f of of) for (let k = 1; k + 1 < f.length; k++) {
+      const a = f[0] * 3, b = f[k] * 3, c = f[k + 1] * 3
+      six += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) + p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])
+    }
+    return six / 6
+  }
+  // the fine skin round each shoulder, to open what the solve left folded
+  const patch = { l: around(body, shoulder, 0.3 * s), r: around(body, rest[bone('upperarm_r')], 0.3 * s) }
+  // the two walls that can meet under a low arm
+  const walls = (which: 'l' | 'r') => {
+    const joint = rest[bone(`upperarm_${which}`)], pick = [`shoulder_half_${which}`, `upperarm_${which}`, `upperarm_twist_01_${which}`].map(bone)
+    const under = [...new Set(patch[which].triangles)].filter((v) => at(v)[1] < joint[1] - 0.03 * s)
+    return { arm: under.filter((v) => share(v, pick) > 0.5), ribs: under.filter((v) => share(v, pick) <= 0.5) }
+  }
+  const meet = { l: walls('l'), r: walls('r') }
+  const settle = (moved: Float32Array, linear: Float32Array, matrices: Float64Array, which: 'l' | 'r', height: number) => {
+    const skinned = refine(moved, 3).map((d, i) => d + linear[i])
+    relieve(skinned, body.positions, patch[which].triangles)
+    unfold(skinned, patch[which].triangles, patch[which].edges, near)
+    if (height <= 90) press(skinned, meet[which].arm, meet[which].ribs, body.indices, near)
+    return backToRest(body, matrices, skinned.map((x, i) => x - linear[i]))
+  }
+  // The armpit is a crease only while the arm hangs. Raised, its floor stretches into a round hollow.
+  const floor: Vec3 = [shoulder[0] - 0.01 * s, shoulder[1] - 0.08 * s, shoulder[2]]
+  const pit = net.free.map((v) => 0.6 * Math.exp(-((length(sub(at(v), floor)) / (0.06 * s)) ** 2)))
+  const whole = volume(first, faces)
+  let before = first
+  let start: Start = { positions: Float64Array.from(net.free.flatMap(at)), turns: Float64Array.from({ length: net.free.length * 9 }, (_, i) => (i % 9 % 4 ? 0 : 1)) }
+  // the right side is the left one in the mirror
+  const twin = net.free.map((v) => {
+    const [x, y, z] = at(v)
+    let best = -1, near = Infinity
+    for (let u = 0; u < count; u++) {
+      const d = (body.positions[u * 3] + x) ** 2 + (body.positions[u * 3 + 1] - y) ** 2 + (body.positions[u * 3 + 2] - z) ** 2
+      if (d < near) (near = d), (best = u)
+    }
+    return best
+  })
+  const highest = Math.max(0, ...RAISES.filter((r) => r.way === way && wanted(r.name)).map((r) => r.height))
+  for (const height of HEIGHTS.filter((h) => h <= highest)) {
+    const pose = raisedPose(way, height)
+    const world = forwardOf(rest, { rotations: localRotations(m, pose), translation: [0, 0, 0] })
+    const matrices = skinMatrices(rest, world)
+    const linear = skin(body.positions, body.skinIndex, body.skinWeight, matrices)
+    const posed = Float64Array.from(linear.subarray(0, count * 3))
+    // the search begins with the last answer carried on by the bones
+    net.free.forEach((v, i) => { for (let c = 0; c < 3; c++) start.positions[i * 3 + c] += posed[v * 3 + c] - before[v * 3 + c] })
+    before = posed
+    start = solve(net, posed, start, whole - volume(posed, still))
+    const [name, other] = SIDES.map((s) => `arm_${way}_${height}_${s}`)
+    if (!solved(way).includes(height) || (!wanted(name) && !wanted(other))) continue
+    const smooth = soften(net, start.positions, pit, 20 * ((height - 60) / 120) ** 1.5)
+    const moved = new Float32Array(count * 3)
+    net.free.forEach((v, i) => { for (let c = 0; c < 3; c++) moved[v * 3 + c] = smooth[i * 3 + c] - linear[v * 3 + c] })
+    if (wanted(name)) out[name] = settle(moved, linear, matrices, 'l', height)
+    if (!wanted(other)) continue
+    const mirrored = new Float32Array(count * 3)
+    net.free.forEach((v, i) => { for (let c = 0; c < 3; c++) mirrored[twin[i] * 3 + c] = (c ? 1 : -1) * moved[v * 3 + c] })
+    const across = skinMatrices(rest, forwardOf(rest, { rotations: localRotations(m, { r: pose.l }), translation: [0, 0, 0] }))
+    out[other] = settle(mirrored, skin(body.positions, body.skinIndex, body.skinWeight, across), across, 'r', height)
+  }
+}
 
 export function computeCorrectives(body: Body, m: Measures, near: Uint32Array[], names?: string[]): Record<string, Float32Array> {
   const rest = restJoints(m)
@@ -230,7 +342,7 @@ export function computeCorrectives(body: Body, m: Measures, near: Uint32Array[],
   const out: Record<string, Float32Array> = {}
   for (const corrective of CORRECTIVES) {
     if (names && !names.includes(corrective.name)) continue
-    const world = forward(rest, { rotations: localRotations(m, corrective.pose), translation: [0, 0, 0] })
+    const world = forwardOf(rest, { rotations: localRotations(m, corrective.pose), translation: [0, 0, 0] })
     const matrices = skinMatrices(rest, world)
     const linear = skin(body.positions, body.skinIndex, body.skinWeight, matrices)
     const movers = new Set(corrective.bones.map(bone))
@@ -280,36 +392,15 @@ export function computeCorrectives(body: Body, m: Measures, near: Uint32Array[],
       }
     }
     relax(corrective.relax)
-    if (corrective.armpit) {
-      armpit(m, corrective.armpit, matrices, ids, reach, target)
-      relax(8)
-    }
     if (corrective.hinge) {
       contact(body, world, ids, corrective.hinge, target)
       relax(2)
       contact(body, world, ids, corrective.hinge, target)
     }
 
-    // back to the rest pose through the inverse of each vertex's blended matrix
-    const delta = new Float32Array(count * 3)
-    for (const v of ids) {
-      const a = [0, 0, 0, 0, 0, 0, 0, 0, 0]
-      for (let k = 0; k < 4; k++) {
-        const w = body.skinWeight[v * 4 + k]
-        const b = body.skinIndex[v * 4 + k] * 12
-        for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) a[r * 3 + c] += w * matrices[b + r * 4 + c]
-      }
-      const d = [target[v * 3] - linear[v * 3], target[v * 3 + 1] - linear[v * 3 + 1], target[v * 3 + 2] - linear[v * 3 + 2]]
-      const inv = [a[4] * a[8] - a[5] * a[7], a[2] * a[7] - a[1] * a[8], a[1] * a[5] - a[2] * a[4], a[5] * a[6] - a[3] * a[8], a[0] * a[8] - a[2] * a[6], a[2] * a[3] - a[0] * a[5], a[3] * a[7] - a[4] * a[6], a[1] * a[6] - a[0] * a[7], a[0] * a[4] - a[1] * a[3]]
-      let det = a[0] * inv[0] + a[1] * inv[3] + a[2] * inv[6]
-      // a matrix blended across a very large turn collapses; then the correction is taken as it is
-      if (det < 0.25) {
-        delta.set(d, v * 3)
-        continue
-      }
-      for (let r = 0; r < 3; r++) delta[v * 3 + r] = (inv[r * 3] * d[0] + inv[r * 3 + 1] * d[1] + inv[r * 3 + 2] * d[2]) / det
-    }
-    out[corrective.name] = delta
+    out[corrective.name] = backToRest(body, matrices, target.map((t, i) => t - linear[i]))
   }
+  const wanted = (name: string) => !names || names.includes(name)
+  for (const way of WAYS) if (RAISES.some((r) => r.way === way && wanted(r.name))) raisedShoulders(body, m, near, way, wanted, out)
   return out
 }
