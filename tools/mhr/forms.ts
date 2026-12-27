@@ -109,7 +109,7 @@ export function iron(rows: Float32Array[], average: Float32Array, hip: number, a
     const a = triangles[i], b = triangles[i % 3 === 2 ? i - 2 : i + 1]
     near[a].add(b), near[b].add(a)
   }
-  const height = line([-0.04, 0], [0.05, 1], [0.2, 1], [0.265, 0])
+  const height = line([-0.04, 0], [0.05, 1], [0.15, 1], [0.22, 0])
   for (let v = 0; v < n; v++) much[v] = height(average[v * 3 + 1] - hip) * line([-0.09, 0], [-0.01, 1])(average[v * 3 + 2]) * (1 - arm[v])
   const band = Array.from(much.keys()).filter((v) => much[v] > 0)
   for (const row of rows) for (let round = 0; round < 24; round++) for (const k of [0, 1, 2]) {
