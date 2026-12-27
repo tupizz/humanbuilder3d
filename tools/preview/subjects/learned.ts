@@ -37,7 +37,7 @@ export function figure(person: Person) {
 export type Figure = ReturnType<typeof figure>
 
 const CLAY = [0.52, 0.47, 0.43]
-const COLORS: Record<number, number[]> = { [MARK.shirt]: [0.4, 0.42, 0.45], [MARK.shorts]: [0.09, 0.1, 0.13], [MARK.shoe]: [0.12, 0.115, 0.11], [MARK.sole]: [0.55, 0.54, 0.52] }
+const COLORS: Record<number, number[]> = { [MARK.shirt]: [0.4, 0.42, 0.45], [MARK.shorts]: [0.09, 0.1, 0.13], [MARK.shoe]: [0.12, 0.115, 0.11], [MARK.sole]: [0.55, 0.54, 0.52], [MARK.nail]: [0.6, 0.5, 0.46] }
 
 /** One mesh per colour with the normals of the whole skin, so a painted hem casts no edge. */
 export function clay(positions: Float32Array): PreviewMesh[] {
