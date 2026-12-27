@@ -15,7 +15,7 @@ export interface Outline {
 export function section(positions: Float32Array, indices: Uint32Array, point: Vec3, normal: Vec3): Outline {
   const n = normalize(normal)
   const at = (v: number): Vec3 => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
-  const side = (v: number) => dot(sub(at(v), point), n)
+  const side = (v: number) => (positions[v * 3] - point[0]) * n[0] + (positions[v * 3 + 1] - point[1]) * n[1] + (positions[v * 3 + 2] - point[2]) * n[2]
   const cuts = new Map<string, Vec3>()
   const links = new Map<string, string[]>()
   const cut = (a: number, b: number): string => {
@@ -26,11 +26,13 @@ export function section(positions: Float32Array, indices: Uint32Array, point: Ve
     }
     return key
   }
+  const over = new Uint8Array(positions.length / 3)
+  for (let v = 0; v < over.length; v++) over[v] = +(side(v) > 0)
   for (let t = 0; t < indices.length; t += 3) {
+    if (over[indices[t]] === over[indices[t + 1]] && over[indices[t]] === over[indices[t + 2]]) continue
     const tri = [indices[t], indices[t + 1], indices[t + 2]]
-    const above = tri.map((v) => side(v) > 0)
     const keys: string[] = []
-    for (let k = 0; k < 3; k++) if (above[k] !== above[(k + 1) % 3]) keys.push(cut(tri[k], tri[(k + 1) % 3]))
+    for (let k = 0; k < 3; k++) if (over[tri[k]] !== over[tri[(k + 1) % 3]]) keys.push(cut(tri[k], tri[(k + 1) % 3]))
     if (keys.length !== 2) continue
     for (const [a, b] of [keys, [keys[1], keys[0]]]) links.set(a, [...(links.get(a) ?? []), b])
   }

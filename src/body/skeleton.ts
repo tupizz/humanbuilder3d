@@ -50,6 +50,17 @@ const LIST: [string, string | null][] = [
   ['eye_r', 'head'],
   ...side('l'),
   ...side('r'),
+  // helpers: half the turn of the joint beside them, never driven by movement
+  ['hip_half_l', 'pelvis'],
+  ['hip_half_r', 'pelvis'],
+  ['shoulder_half_l', 'scapula_l'],
+  ['shoulder_half_r', 'scapula_r'],
+  // helpers of the learned body: its skin shares the turn of a limb about itself between more places
+  ...(['l', 'r'] as const).flatMap((s): [string, string][] => [
+    ...['02', '03', '04'].map((n): [string, string] => [`upperarm_twist_${n}_${s}`, `upperarm_${s}`]),
+    ...['03', '04', '05'].map((n): [string, string] => [`lowerarm_twist_${n}_${s}`, `lowerarm_${s}`]),
+    ...['02', '03'].map((n): [string, string] => [`thigh_twist_${n}_${s}`, `thigh_${s}`]),
+  ]),
 ]
 
 export const BONES: readonly string[] = LIST.map(([name]) => name)

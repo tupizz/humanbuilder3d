@@ -1,0 +1,279 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { describe, expect, test } from 'vitest'
+import { DATA, figure, FOLDS } from '../../tools/preview/subjects/learned.ts'
+import { record } from '../motion/analyse.ts'
+import { SCENARIOS } from '../motion/scenarios.ts'
+import { createRig } from '../motion/solver.ts'
+import { learnedMeasures } from '../person/learned.ts'
+import { measure } from '../person/measure.ts'
+import { createPerson, weightOf, type Person } from '../person/person.ts'
+import { askedNotch, askedSizes, solve, tape } from '../person/solve.ts'
+import { bodyDensity, targets } from '../person/targets.ts'
+import { fold, readFolds } from './folds.ts'
+import { localRotations, type Angles } from './joints.ts'
+import { forward, skinMatrices } from './pose.ts'
+import { POSES } from './poses.ts'
+import type { Quat } from './quat.ts'
+import { relax, relaxed } from './relax.ts'
+import { restJoints } from './rig.ts'
+import { bone, BONES } from './skeleton.ts'
+import { bare, MARK, readSkin } from './skin.ts'
+import { signedVolume } from './topology.ts'
+
+const d = Math.PI / 180, NOTCH = 1295
+let q = 3
+const next = () => (q = (Math.imul(q, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff
+const drawn = Array.from({ length: 200 }, (_, i) => createPerson(i + 5000))
+const anywhere = Array.from({ length: 200 }, (_, i) => {
+  const sex = next() < 0.5 ? 0 : 1
+  return createPerson(i + 9000, { sex, age: 18 + 47 * next(), height: sex ? 1.55 + 0.48 * next() : 1.45 + 0.42 * next(), fat: sex ? 0.08 + 0.34 * next() : 0.16 + 0.32 * next(), muscle: sex ? 17 + 7 * next() : 14 + 5.5 * next(), fatPattern: next() })
+})
+const corners: Person[] = []
+for (const sex of [0, 1]) for (const height of sex ? [1.5, 2.08] : [1.4, 1.92]) for (const fat of sex ? [0.08, 0.42] : [0.16, 0.48]) for (const muscle of sex ? [17, 24] : [14, 19.5]) for (const fatPattern of [0, 1]) for (const s of [-1, 1])
+  corners.push(createPerson(77, { sex, age: 40, height, fat, muscle, fatPattern, proportions: { legs: 2.5 * s, arms: 2.5 * s, shoulders: 1.5 * s, hips: 2.5 * s, neck: 2.5 * s, hands: 0, feet: 2.5 * s, head: 0 } }))
+
+const rms = (list: number[]) => Math.sqrt(list.reduce((s, v) => s + v * v, 0) / list.length)
+/** the finished skin measured from outside, knowing nothing of how it was solved */
+function look(p: Person) {
+  const asked = targets(p), body = solve(p, asked), skin = bare(DATA, body.numbers), s = body.scale
+  let low = Infinity, high = -Infinity, heel = Infinity, toe = -Infinity
+  for (let i = 1; i < skin.length; i += 3) (low = Math.min(low, skin[i])), (high = Math.max(high, skin[i]))
+  for (let i = 0; i < skin.length; i += 3) if (skin[i] > 0 && skin[i + 1] - low < 0.05) (heel = Math.min(heel, skin[i + 2])), (toe = Math.max(toe, skin[i + 2]))
+  return {
+    stature: Math.abs((high - low) * s - p.height), foot: Math.abs((toe - heel) * s - asked.length.foot), notch: Math.abs((skin[NOTCH * 3 + 1] - low) * s - askedNotch(p, asked)),
+    volume: Math.abs((signedVolume(skin, DATA.indices) * s ** 3) / (weightOf(p) / bodyDensity(p.fat)) - 1),
+    most: Math.max(...Array.from(body.numbers.subarray(1, 21), Math.abs)),
+    tapes: Object.fromEntries(askedSizes(p).map(({ ring, want }) => [ring, (tape(ring, body.numbers).girth * s - want) * 100])),
+  }
+}
+
+describe('people of the learned body', () => {
+  for (const [name, people, size, number] of [
+    ['200 drawn', drawn, { chest: 3.8, waist: 3.3, seat: 3.6, thigh: 2.4 }, 3.7],
+    ['200 with the sliders anywhere', anywhere, { chest: 4.3, waist: 3.5, seat: 4, thigh: 2.3 }, 3.9],
+    ['64 corners', corners, {}, 4.5],
+  ] as const) test(`${name}: stature, volume, foot, notch, tape and no strange body`, () => {
+    const all = people.map(look), worst = (key: 'stature' | 'volume' | 'foot' | 'notch') => Math.max(...all.map((a) => a[key]))
+    expect(worst('stature')).toBeLessThan(0.002)
+    expect(worst('volume')).toBeLessThan(0.001)
+    expect(worst('foot')).toBeLessThan(0.001)
+    expect(worst('notch')).toBeLessThan(0.003)
+    for (const [ring, limit] of Object.entries(size)) expect(rms(all.map((a) => a.tapes[ring])), ring).toBeLessThan(limit)
+    expect(all.filter((a) => a.most > number).length).toBeLessThanOrEqual(all.length * 0.01)
+  })
+
+  test('hips as wide as the survey says, narrower than the shoulders', () => {
+    const arm = new Set(BONES.flatMap((name, i) => (/arm|hand|thumb|index|middle|ring|pinky/.test(name) ? [i] : [])))
+    const trunk = Array.from({ length: DATA.count }, (_, v) => v).filter((v) => [0, 1, 2, 3].every((k) => DATA.skinWeight[v * 4 + k] < 0.05 || !arm.has(DATA.skinIndex[v * 4 + k])))
+    for (const sex of [0, 1]) {
+      const people = Array.from({ length: 30 }, (_, i) => createPerson(i + 1, { sex, age: 24 })).map((p) => {
+        const { joined, measures: { heights, breadth } } = figure(p), asked = targets(p)
+        const hip = 2 * Math.max(...trunk.filter((v) => joined.positions[v * 3 + 1] > heights.crotch - 0.01 && joined.positions[v * 3 + 1] < heights.iliocristale).map((v) => Math.abs(joined.positions[v * 3])))
+        return { over: hip - asked.breadth.hip, share: hip / breadth.bideltoid }
+      })
+      const mean = (key: 'over' | 'share') => people.reduce((s, p) => s + p[key], 0) / people.length
+      expect(Math.abs(mean('over'))).toBeLessThan(0.01)
+      expect(mean('share')).toBeLessThan(0.85)
+      if (sex === 0) expect(mean('share')).toBeGreaterThan(0.75)
+    }
+  })
+
+  test('three necks, 15 mm apart or more', () => {
+    const notch = [-2.5, 0, 2.5].map((neck) => learnedMeasures(createPerson(201, { proportions: { neck } })).heights.suprasternale)
+    expect(notch[0] - notch[1]).toBeGreaterThan(0.015)
+    expect(notch[1] - notch[2]).toBeGreaterThan(0.015)
+  })
+
+  test('the sizes it reports are the sizes of the skin', () => {
+    for (const seed of [1, 2, 3]) {
+      const f = figure(createPerson(seed)), skin = bare(DATA, f.body.numbers), at = (name: string) => f.rest[bone(name)]
+      const knee = at('calf_l'), near: number[] = []
+      for (let i = 0; i < skin.length; i += 3) {
+        const y = (skin[i + 1] - f.body.floor) * f.body.scale
+        if (skin[i] > 0 && Math.abs(y - knee[1]) < 0.01) near.push(skin[i] * f.body.scale)
+      }
+      // the knee joint lies inside the knee
+      expect(knee[0]).toBeGreaterThan(Math.min(...near))
+      expect(knee[0]).toBeLessThan(Math.max(...near))
+      expect(at('foot_l')[2]).toBeCloseTo(0, 6)
+    }
+  })
+
+  test('same record, same bytes, in under 100 ms', () => {
+    const p = createPerson(31), a = figure(p), start = performance.now(), b = figure(p), took = performance.now() - start
+    expect(a.joined.positions).toEqual(b.joined.positions)
+    expect(a.joined.normals).toEqual(b.joined.normals)
+    expect(a.hold(POSES.squat).positions).toEqual(b.hold(POSES.squat).positions)
+    expect(took).toBeLessThan(100)
+  })
+})
+
+describe('the skin', () => {
+  test('is closed, weighted, dressed, and stands flat on the floor', () => {
+    const { joined, measures } = figure(createPerson(12)), edges = new Map<string, number>()
+    for (let i = 0; i < DATA.indices.length; i++) {
+      const a = joined.indices[i], b = joined.indices[i % 3 === 2 ? i - 2 : i + 1], key = a < b ? `${a}:${b}` : `${b}:${a}`
+      edges.set(key, (edges.get(key) ?? 0) + 1)
+    }
+    const open = [...edges.values()].filter((n) => n !== 2).length
+    // the model's own eyes and mouth are open shells inside the head
+    expect(open).toBe(bareOpenEdges)
+    for (let v = 0; v < DATA.count; v++) expect(joined.skinWeight[v * 4] + joined.skinWeight[v * 4 + 1] + joined.skinWeight[v * 4 + 2] + joined.skinWeight[v * 4 + 3]).toBeCloseTo(1, 5)
+    expect(joined.positions.every(Number.isFinite)).toBe(true)
+    // the shoes come after the skin and go with foot and toes alone
+    const worn = joined.positions.length / 3 - DATA.count
+    expect(worn).toBeGreaterThan(0)
+    for (let v = DATA.count; v < DATA.count + worn; v++) expect(joined.skinWeight[v * 4] + joined.skinWeight[v * 4 + 1]).toBeCloseTo(1, 5)
+    const under = (z: number) => {
+      let low = Infinity
+      for (let i = 0; i < joined.positions.length; i += 3) if (joined.positions[i] > 0 && Math.abs(joined.positions[i + 2] - z) < 0.02) low = Math.min(low, joined.positions[i + 1])
+      return Math.abs(low)
+    }
+    expect(under(measures.joints.heel[2] + 0.02)).toBeLessThan(0.003)
+    expect(under(measures.joints.ball[2])).toBeLessThan(0.003)
+  })
+
+  test('the hand hangs with the thumb beside the index finger', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const { joined, rest } = figure(createPerson(seed))
+      // the farthest skin from the last joint that this bone alone moves is the tip
+      const tip = (name: string) => {
+        let best = 0, at: number[] = []
+        for (let v = 0; v < DATA.count; v++) {
+          if (joined.skinIndex[v * 4] !== bone(name) || joined.skinWeight[v * 4] < 0.9) continue
+          const p = Array.from(joined.positions.subarray(v * 3, v * 3 + 3)), far = Math.hypot(...p.map((c, k) => c - rest[bone(name)][k]))
+          if (far > best) (best = far), (at = p)
+        }
+        return at
+      }
+      const thumb = tip('thumb_03_l')
+      const finger = ['index_01_l', 'index_02_l', 'index_03_l'].map((n) => rest[bone(n)])
+      expect(Math.min(...[...finger, tip('index_03_l')].map((p) => Math.hypot(...thumb.map((c, k) => c - p[k]))))).toBeLessThan(0.04)
+    }
+  })
+
+  test('folds are exactly zero at rest', () => {
+    const live = fold(FOLDS, { position: [], rotation: BONES.map(() => [0, 0, 0, 1]) }, 1, new Float32Array(DATA.count * 3).fill(1))
+    expect(live.every((v) => v === 0)).toBe(true)
+  })
+
+  test('evening out the shoulder does nothing at rest and moves only the skin around it', () => {
+    const f = figure(createPerson(3)), area = relaxed(f.joined.positions, f.joined.indices, f.rest, f.body.scale), offset = new Float32Array(DATA.count * 3)
+    const settle = (rotations: Quat[]) => relax(area, f.joined.positions, f.joined.skinIndex, f.joined.skinWeight, skinMatrices(f.rest, forward(f.rest, { rotations, translation: [0, 0, 0] })), offset.fill(0))
+    settle(BONES.map(() => [0, 0, 0, 1]))
+    expect(Math.max(...offset.map(Math.abs))).toBeLessThan(1e-6)
+    settle(localRotations(f.measures, POSES.armsUp))
+    const reach = (v: number) => Math.min(...['upperarm_l', 'upperarm_r'].map((name) => Math.hypot(...f.rest[bone(name)].map((c, k) => c - f.joined.positions[v * 3 + k]))))
+    const moved = Array.from({ length: DATA.count }, (_, v) => v).filter((v) => offset[v * 3] || offset[v * 3 + 1] || offset[v * 3 + 2])
+    expect(moved.length).toBeGreaterThan(0)
+    expect(Math.max(...moved.map(reach))).toBeLessThan(0.2)
+  })
+
+  test('few edges fold over in the hard poses, worst of 40 drawn people', () => {
+    const both = (part: NonNullable<Angles['l']>): Angles => ({ l: part, r: part })
+    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 14], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 34]]
+    const worst = poses.map(() => 0), people = drawn.slice(0, 40).map(figure)
+    for (const f of people) poses.forEach(([angles], i) => (worst[i] = Math.max(worst[i], folded(f.joined.positions, f.hold(angles).positions))))
+    console.log('folded edges, worst of 40:', worst.join(' '))
+    poses.forEach(([, limit], i) => expect(worst[i]).toBeLessThanOrEqual(limit))
+  }, 60_000)
+})
+
+const bareOpenEdges = (() => {
+  const seen = new Map<number, number>(), key = (a: number, b: number) => Math.min(a, b) * 65536 + Math.max(a, b)
+  DATA.indices.forEach((a, i) => seen.set(key(a, DATA.indices[i % 3 === 2 ? i - 2 : i + 1]), (seen.get(key(a, DATA.indices[i % 3 === 2 ? i - 2 : i + 1])) ?? 0) + 1))
+  return [...seen.values()].filter((n) => n !== 2).length
+})()
+
+/** Neighbours that face apart by more than 120 degrees now and did not lean apart before. The head is left out, and so is the shoe: the shin goes into its collar. */
+const across = (() => {
+  const open = new Map<number, number>(), pairs: [number, number][] = [], head = bone('head')
+  for (let i = 0; i < DATA.indices.length; i += 3) {
+    if (DATA.skinIndex[DATA.indices[i] * 4] === head || DATA.mark[i / 3] === MARK.shoe || DATA.mark[i / 3] === MARK.sole) continue
+    for (let k = 0; k < 3; k++) {
+      const a = DATA.indices[i + k], b = DATA.indices[i + ((k + 1) % 3)], key = Math.min(a, b) * 65536 + Math.max(a, b), other = open.get(key)
+      if (other === undefined) open.set(key, i)
+      else pairs.push([other, i])
+    }
+  }
+  return pairs
+})()
+function folded(still: Float32Array, now: Float32Array): number {
+  const face = (p: Float32Array, i: number) => {
+    const [a, b, c] = [DATA.indices[i] * 3, DATA.indices[i + 1] * 3, DATA.indices[i + 2] * 3]
+    const u = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], w = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1
+    return n.map((v) => v / l)
+  }
+  const lean = (p: Float32Array, i: number, j: number) => {
+    const a = face(p, i), b = face(p, j)
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  }
+  return across.filter(([i, j]) => lean(now, i, j) < -0.5 && lean(still, i, j) > 0).length
+}
+
+describe('angles', () => {
+  const along = (person: Person, learned: boolean, angles: Angles) => {
+    const m = learned ? learnedMeasures(person) : measure(person), rest = restJoints(m), world = forward(rest, { rotations: localRotations(m, angles), translation: [0, 0, 0] })
+    return ['l', 'r'].flatMap((s) => [['upperarm', 'lowerarm'], ['lowerarm', 'hand']].map(([a, b]) => {
+      const v = [0, 1, 2].map((k) => world.position[bone(`${b}_${s}`)][k] - world.position[bone(`${a}_${s}`)][k]), l = Math.hypot(...v)
+      return v.map((c) => c / l)
+    }))
+  }
+  test('the arms of both bodies point the same way', () => {
+    const angles: Angles[] = [{}, POSES.armsUp, POSES.handsBehindHead, { l: { arm: { flex: 1, abd: 0.4, rot: 0.5, elbow: 1, pronation: 0.7 } }, r: { arm: { flex: -0.4, abd: 1.2, rot: -0.7, elbow: 2 } } }]
+    for (const a of angles) {
+      const old = along(createPerson(5), false, a), now = along(createPerson(5), true, a)
+      old.forEach((v, i) => expect(Math.hypot(...v.map((c, k) => c - now[i][k]))).toBeLessThan(0.001))
+    }
+  })
+  test('that needs the learned rest: read with the rules of the old body, the elbow misses by more than 10 degrees', () => {
+    const p = createPerson(5), { rest: _, ...sizes } = learnedMeasures(p), rest = learnedMeasures(p).rest!, bent: Angles = { l: { arm: { elbow: 0.1 } } }
+    const world = forward(rest.map((v) => [...v]), { rotations: localRotations(sizes, bent), translation: [0, 0, 0] }), v = [0, 1, 2].map((k) => world.position[bone('hand_l')][k] - world.position[bone('lowerarm_l')][k]), right = along(p, true, bent)[1]
+    expect(Math.acos(v.reduce((s, c, k) => s + c * right[k], 0) / Math.hypot(...v)) / d).toBeGreaterThan(10)
+  })
+})
+
+describe('movement reads the finished body', () => {
+  test('no size that src/motion reads still comes from the formula', () => {
+    const person = createPerson(1), body = solve(person), read = new Set<string>()
+    // everything the formula says is made unusable; the bones and the skin must fill in what movement reads
+    const spoil = <T,>(v: T): T => (typeof v === 'number' ? NaN : Array.isArray(v) ? v.map(spoil) : Object.fromEntries(Object.entries(v as object).map(([k, w]) => [k, spoil(w)]))) as T
+    const asked = targets(person), kept = learnedMeasures(person, { ...spoil(asked), stature: person.height, weight: weightOf(person), bmi: asked.bmi }, body)
+    const watch = <T extends object>(o: T, path: string): T => new Proxy(o, {
+      get(t, k) {
+        const v = Reflect.get(t, k)
+        if (typeof k !== 'string') return v
+        if (typeof v === 'number') read.add(`${path}${k}`), expect(v, `${path}${k}`).not.toBeNaN()
+        return v !== null && typeof v === 'object' && path.split('.').length < 3 ? watch(v, `${path}${k}.`) : v
+      },
+    })
+    const rig = createRig(watch(kept, ''))
+    for (const name of Object.keys(SCENARIOS) as (keyof typeof SCENARIOS)[]) record(rig, person, SCENARIOS[name].script, 2)
+    expect([...read].some((k) => k.startsWith('joints.hip'))).toBe(true)
+    expect(read.size).toBeGreaterThan(10)
+  }, 60_000)
+})
+
+describe('the data files', () => {
+  const folder = new URL('./data/', import.meta.url), manifest = JSON.parse(readFileSync(new URL('MANIFEST.json', folder), 'utf8'))
+  test('are the ones in the manifest and carry their notice', () => {
+    expect(Object.keys(manifest.files)).toHaveLength(3)
+    for (const [name, { bytes, sha256 }] of Object.entries(manifest.files) as [string, { bytes: number; sha256: string }][]) {
+      const file = readFileSync(new URL(name, folder))
+      expect(file.length, name).toBe(bytes)
+      expect(createHash('sha256').update(file).digest('hex'), name).toBe(sha256)
+    }
+    expect(manifest.notice).toContain('Copyright (c) Meta Platforms, Inc. and affiliates')
+    expect(Object.keys(manifest.makers)).toEqual(['model', 'rig.npz', 'lod2.npz'])
+  })
+  test('the licence is complete', () => {
+    const text = readFileSync(new URL('../../docs/licences/mhr.txt', import.meta.url), 'utf8')
+    for (const part of ['Copyright (c) Meta Platforms, Inc. and affiliates.', 'Changes made here', 'Apache License', 'END OF TERMS AND CONDITIONS']) expect(text).toContain(part)
+  })
+  test('a file cut short is an error, never another body', async () => {
+    const whole = readFileSync(new URL('person-2.bin', folder))
+    await expect(readSkin(whole.subarray(0, whole.length >> 1))).rejects.toThrow()
+    await expect(readFolds(new Uint8Array())).rejects.toThrow()
+  })
+})
