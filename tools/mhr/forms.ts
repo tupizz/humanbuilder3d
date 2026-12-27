@@ -31,11 +31,11 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
 
   // everything below speaks of heights over the hip joint
   /** 1 on the back, 0 on the front, by the way round the trunk */
-  const behind = (x: number, z: number) => line([-0.25, 0], [0.55, 1])(-(z - 0.012) / Math.hypot(x * 0.8, z - 0.012, 0.02))
+  const behind = (x: number, z: number) => line([-0.4, 0], [0.55, 1])(-(z - 0.012) / Math.hypot(x * 0.8, z - 0.012, 0.02))
   /** how far down the skin slides: the fullest point of the seat to where people have it, with a tight turn under it */
   const seat = line([-0.3, 0], [-0.17, 0.018], [-0.09, 0.041], [-0.02, 0.06], [0.04, 0.07], [0.075, 0.049], [0.103, 0.026], [0.16, 0.014], [0.3, 0])
   /** the same for front and sides: the waist lies between ribs and hip bone and the belly is fullest at the navel */
-  const waist = line([-0.08, 0], [0.03, 0.012], [0.103, 0.026], [0.15, 0.033], [0.2, 0.044], [0.26, 0.046], [0.32, 0.018], [0.36, 0])
+  const waist = line([-0.15, 0], [0.03, 0.018], [0.103, 0.026], [0.15, 0.033], [0.2, 0.044], [0.26, 0.046], [0.32, 0.018], [0.36, 0])
   for (let v = 0; v < n; v++) {
     const x = average[v * 3], y = average[v * 3 + 1] - hip, z = average[v * 3 + 2], back = behind(x, z), trunk = 1 - arm[v]
     made.seat[v * 3 + 1] = -seat(y) * back * trunk
@@ -43,6 +43,7 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
   }
   /** what the slide leaves too full between the small of the back and the seat, or too hollow under it */
   const slope = line([-0.32, 0], [-0.16, -0.005], [-0.1, -0.009], [-0.06, -0.006], [-0.015, 0.002], [0.035, 0.003], [0.075, 0.013], [0.13, 0.013], [0.2, 0])
+  const saddle = line([-0.24, 0], [-0.12, 0.005], [-0.08, 0.005], [-0.03, 0])
   /** the soft ground between the belly and the legs, where the model steps back */
   const pubis = line([-0.12, 0], [-0.03, 0.006], [0.015, 0.011], [0.05, 0.009], [0.08, 0.005], [0.12, 0])
   /** two halves, each with its own round, and a cleft that cloth bridges */
@@ -52,6 +53,8 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
 
   for (let v = 0; v < n; v++) {
     const y = typical[v * 3 + 1] - hip, back = behind(typical[v * 3], typical[v * 3 + 2])
+    // the slide would leave the outside of the thigh wider than the hip
+    typical[v * 3] -= Math.sign(typical[v * 3]) * saddle(y) * line([0.1, 0], [0.16, 1])(Math.abs(typical[v * 3])) * (1 - arm[v])
     typical[v * 3 + 2] += ((slope(y) + halves(typical[v * 3], y)) * back + pubis(y) * (1 - back) * line([0, 1], [0.1, 0])(Math.abs(typical[v * 3])) * line([0.04, 0], [0.09, 1])(typical[v * 3 + 2])) * (1 - arm[v])
   }
 
@@ -90,7 +93,7 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
     // round the bone of the upper arm
     const side = Math.sign(x), q = [average[v * 3] * side - shoulder[0], average[v * 3 + 1] - shoulder[1], average[v * 3 + 2] - shoulder[2]]
     const s = q.reduce((sum, d, k) => sum + d * axis[k], 0) / long ** 2, off = q.map((d, k) => d - s * axis[k]), far = Math.hypot(...off)
-    const round = line([0.1, 0], [0.45, 1], [0.7, 1], [1.05, 0])(s) * limb[v], over = line([-0.25, 0], [0.12, 1], [0.3, 1], [0.6, 0])(s) * line([-0.03, 0], [0.03, 1])(off[1] + off[0]) * Math.min(1, limb[v] * 1.5)
+    const round = line([0.1, 0], [0.45, 1], [0.7, 1], [1.05, 0])(s) * limb[v], over = line([-0.25, 0], [0.12, 1], [0.3, 1], [0.6, 0])(s) * line([0, 0], [0.05, 1])(off[1] + off[0]) * Math.min(1, limb[v] * 1.5)
     for (let k = 0; k < 3; k++) {
       made.arm[v * 3 + k] = (off[k] / (far || 1)) * round * (k ? 1 : side)
       made.shoulder[v * 3 + k] = (off[k] / (far || 1)) * over * (k ? 1 : side)
