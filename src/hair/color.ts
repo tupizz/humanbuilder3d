@@ -39,4 +39,4 @@ export type Shade = keyof typeof SHADES
 export const glossOf = ({ curl, top, beardLength }: { curl: 'straight' | 'wavy' | 'curly' | 'coily'; top: number; beardLength: number }, part: string) =>
   part === 'head' ? { straight: 1, wavy: 0.9, curly: 0.7, coily: 0.55 }[curl] * Math.min(0.75, 0.25 + top / 200) : part === 'beard' && beardLength < 2 ? 0 : 0.25
 /** Light that crossed many hairs is never quite black, and has no colour; brows and beard are too thin for much of it. */
-export const floorOf = (part: string) => (part === 'head' ? 0.015 : 0.004)
+export const floorOf = (part: string) => (part === 'head' ? 0.028 : 0.004)
