@@ -333,7 +333,9 @@ export class Mover {
   private plan(from: Step, earliest: number): Step {
     const t = this.traits
     const side = other(from.side)
-    const turn = clamp(wrap(this.goal.heading - from.heading), -28 * deg, 28 * deg)
+    // the foot on the side of the turn opens into it; the other follows without crossing in front
+    const wanted = wrap(this.goal.heading - from.heading)
+    const turn = clamp(wanted, side === 'r' ? -40 * deg : -9 * deg, side === 'l' ? 40 * deg : 9 * deg)
     const heading = from.heading + turn
     const pending = this.pendingFlight(from)
     const speedGoal = pending && pending.on ? Math.min(this.goal.speed, t.comfortable) : this.goal.speed
@@ -648,7 +650,9 @@ export class Mover {
       if (!this.standing && !flying) {
         const lost = [this.com[0] + this.velocity[0] / omega - xi[0], this.com[1] + this.velocity[1] / omega - xi[1]]
         const far = Math.hypot(lost[0], lost[1])
-        if (far > 0.025) for (const c of [0, 1] as const) this.velocity[c] -= lost[c] * (1 - 0.025 / far) * omega * 5 * dt
+        const turning = Math.abs(wrap(this.goal.heading - this.heading)) > 6 * deg
+        const give = turning ? 0.025 : 0.09
+        if (far > give) for (const c of [0, 1] as const) this.velocity[c] -= lost[c] * (1 - give / far) * omega * 5 * dt
       }
     }
     if (dt > 0) this.acceleration = [(this.velocity[0] - before[0]) / dt, (this.velocity[1] - before[1]) / dt]
