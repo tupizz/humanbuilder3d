@@ -8,7 +8,7 @@ import type { JoinedPerson } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
-import type { Garment } from './drape.ts'
+import { smooth, type Garment } from './drape.ts'
 import { wearing, type Outfit } from './outfit.ts'
 
 /** The bones that bend cloth; how the hands hold and where the head turns leaves it alone. */
@@ -89,15 +89,22 @@ export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures
   return { mean, shapes, poses: known, weights: solved(rows).map((r) => Float32Array.from(r)) }
 }
 
-/** The cloth in a pose, in much less time than a fit. */
-export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, out: Float32Array) => void {
+/** How far a pose may lie from all the known ones, in radians over all joints, before the cloth no longer knows it, and where it has to be fitted. */
+const KNOWN = 0.5, STRANGE = 0.7
+
+/** The cloth in a pose, in much less time than a fit; answers how much of it has to come from a fit, 0 to 1. */
+export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, out: Float32Array) => number {
   const much = new Float64Array(shapes.length)
   return (pose, out) => {
     const at = read(pose)
+    let nearest = Infinity
     much.set(weights[poses.length])
-    poses.forEach((p, t) => { const far = apart(at, p); for (let k = 0; k < much.length; k++) much[k] += far * weights[t][k] })
+    poses.forEach((p, t) => { const far = apart(at, p); nearest = Math.min(nearest, far); for (let k = 0; k < much.length; k++) much[k] += far * weights[t][k] })
+    const strange = smooth(KNOWN, STRANGE, nearest)
+    if (strange === 1) return 1
     out.set(mean)
     shapes.forEach((s, k) => { const w = much[k]; for (let i = 0; i < out.length; i++) out[i] += w * s[i] })
+    return strange
   }
 }
 

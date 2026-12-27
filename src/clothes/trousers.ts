@@ -29,7 +29,7 @@ export function trouserPattern(body: Body, length = 1): Trousers {
 }
 
 /** a narrow one, that bends over the shoe with the cloth */
-const CUFF: typeof HEM = [...HEM.slice(0, -1), [-0.012, 0.0035]]
+const CUFF: typeof HEM = [...HEM.slice(0, -1), [-0.012, 0.0075]]
 /** how far the hem falls below the ankle it was cut at: onto the instep in front, further at the heel */
 const FALL = { front: 0.037, heel: 0.045 }
 
