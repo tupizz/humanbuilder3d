@@ -52,3 +52,10 @@ No phone has been measured.
 - Children: the model covers adults only here; head proportions from growth tables would have to drive the shape.
 - Face fat: `person.fat` does not reach the face yet.
 - Lashes of a shut eye still point upwards.
+
+## Judged
+
+Two fresh critics, each blind to which sheet was which, compared twelve heads of this proof with the same twelve people of tag `face-3`, same skin and light.
+The first chose the proof with 96% confidence, 6/10 against 3/10, and read fear in two heads; the opening of the eyes was corrected after that.
+The second chose it with 95%, 6/10 against 2.5/10, read nobody as angry or afraid (two stern, one wary) and guessed the sex of all twelve.
+Both name what still gives it away: brows like loose wires, soft cheeks shared by all twelve, age that is only drawn on the skin.
