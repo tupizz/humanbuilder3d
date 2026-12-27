@@ -10,6 +10,8 @@ import { EYES_ALONE } from './look.ts'
 export type Gaze = Pick<Ask, 'face' | 'lead' | 'look'>
 
 interface Aim { yaw: number; pitch: number }
+/** radians the eyes look down alone, and the furthest the head goes down with them */
+const EYES_DOWN = 20 * deg, HEAD_DOWN = 24 * deg
 /** ticks the chest and the hips start after the head */
 const TICK = 1 / 60
 
@@ -31,7 +33,6 @@ export class Attend {
   private until = 0
   private rest = 0
   private tilt = 0
-  private idle: number
   private glance: number
   private aside = 0
   /** only a passing look, for which nobody moves their feet */
@@ -48,7 +49,6 @@ export class Attend {
     this.attention = attention
     this.hipsLate = age > 65 ? 0.09 : 0.06
     this.aim = this.far(0)
-    this.idle = this.draw.long(7)
     this.glance = this.draw.long(30)
   }
 
@@ -91,16 +91,11 @@ export class Attend {
       this.glance = this.draw.long(30)
       return true
     }
-    if (this.idle > 0) return false
-    this.idle = this.draw.long(7)
-    this.aim = this.far(feetHeading(frame))
-    this.why = 'looking somewhere else'
-    return true
+    return false
   }
 
   step(dt: number, frame: Frame, seen: Seen[]): Gaze {
     const s = seen.find((s) => s.id === this.looking)
-    this.idle -= dt
     this.glance -= dt
     this.back -= dt
     this.held += dt
@@ -131,7 +126,7 @@ export class Attend {
     const chest = frame.angles.pelvis!.turn! + (frame.angles.spine?.twist ?? 0)
     let over = wrap(this.aim.yaw - chest)
     if (this.turning && Math.abs(over) > 120 * deg && Math.sign(over) !== way) over += way * 2 * Math.PI
-    const most = this.turning ? this.neck : 60 * deg
+    const most = this.turning ? this.neck : 49 * deg
     return {
       face: this.face,
       lead,
@@ -157,7 +152,6 @@ export class Attend {
     this.looking = 'far'
     this.why = 'it had been looked at enough'
     this.aim = this.far(this.turning ? this.face : feetHeading(frame))
-    this.idle = this.draw.long(7)
     if (Math.abs(wrap(this.face - this.home)) > 40 * deg) this.back = 2 + this.draw.long(6)
   }
 
@@ -168,8 +162,9 @@ export class Attend {
     this.turning = true
   }
 
+  /** straight ahead: where a head goes that looks at nothing is the learned wait's */
   private far(heading: number): Aim {
-    return { yaw: heading + clamp(this.draw.normal() * 13, -30, 30) * deg, pitch: this.draw.range(-9, 1) * deg }
+    return { yaw: heading, pitch: 0 }
   }
 }
 
@@ -182,7 +177,7 @@ export function feetHeading(frame: Frame): number {
 function aimAt(frame: Frame, at: readonly number[]): Aim {
   const head = frame.world.position[bone('head')]
   const x = at[0] - head[0], z = at[2] - head[2]
-  // the head goes most of the way down and the eyes would do the rest; a neck bent all the way looks broken
-  const down = Math.atan2(at[1] - head[1] - 0.06, Math.hypot(x, z)) * 0.8
-  return { yaw: Math.atan2(x, z), pitch: Math.max(-30 * deg, down) }
+  // the eyes go down first and take the most of it, then the head; the back hardly bends before 30 degrees in the recordings
+  const down = Math.atan2(at[1] - head[1] - 0.06, Math.hypot(x, z))
+  return { yaw: Math.atan2(x, z), pitch: clamp(down + Math.min(EYES_DOWN, -down / 2), -HEAD_DOWN, 25 * deg) }
 }
