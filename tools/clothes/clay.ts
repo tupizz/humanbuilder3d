@@ -17,6 +17,7 @@ import { render, type Picture } from '../preview/raster.ts'
 import { sheet } from '../preview/sheet.ts'
 import { clay, DATA, figure } from '../preview/subjects/learned.ts'
 import { fold } from '../../src/body/folds.ts'
+import { relax, relaxed } from '../../src/body/relax.ts'
 import { FOLDS } from '../preview/subjects/learned.ts'
 import { forward } from '../../src/body/pose.ts'
 export const PEOPLE: Record<string, string> = { lean: 's=1&sx=1&a=28&h=1.78&f=0.1&m=21', average: 's=1&sx=0&a=30&h=1.63&f=0.29&m=17', heavy: 's=1&sx=1&a=45&h=1.72&f=0.38&m=22', heavywoman: 's=16&sx=0&a=65&h=1.62&f=0.44&m=18.5&fp=0.35', muscular: 's=15&sx=1&a=35&h=1.74&f=0.13&m=24&p.shoulders=1.5' }
@@ -47,12 +48,13 @@ export type Dressed = ReturnType<typeof dress>
 const middle = figure(createPerson(1, MIDDLE))
 const cut = cutOut(middle.joined, middle.measures, !!process.env.SPORT)
 export function dress(query: string) {
-  const f = figure(fromQuery(query)), started = performance.now(), worn = outfit(cut, f.joined, f.measures), ms = performance.now() - started, live = new Float32Array(f.joined.positions.length), fit = wearing(worn, f.joined)
+  const f = figure(fromQuery(query)), started = performance.now(), worn = outfit(cut, f.joined, f.measures), ms = performance.now() - started, live = new Float32Array(f.joined.positions.length), area = relaxed(f.joined.positions, f.joined.indices, f.rest, f.body.scale), fit = wearing(worn, f.joined)
   return { ...worn, f, ms, pose(name: string) {
     const held = { ...POSES, step }[name], at = held ? grounded(f.measures, held) : moving(f, name), world = forward(f.rest, at), m = skinMatrices(f.rest, world)
     fold(FOLDS, world, f.body.scale, live)
+    relax(area, f.joined.positions, f.joined.skinIndex, f.joined.skinWeight, m, live)
     const bare = skin(f.joined.positions.map((v, i) => v + live[i]), f.joined.skinIndex, f.joined.skinWeight, m)
-    return { bare, ...fit(bare, vertexNormals(bare, DATA.indices), live, m, world), world }
+    return { bare, ...fit(bare, vertexNormals(bare, DATA.worn.indices), live, m, world), world }
   } }
 }
 if (process.argv[1].endsWith('clay.ts')) {
@@ -60,7 +62,7 @@ if (process.argv[1].endsWith('clay.ts')) {
   for (const name of who.split(',')) { const d = dress(PEOPLE[name]); console.log(name, 'drape ms', d.ms.toFixed(0), 'triangles', d.shirt.indices.length / 3)
     const row: Picture[] = []
     for (const pose of poses.split(',')) { const q = d.pose(pose), normals = vertexNormals(q.shirt, d.shirt.indices), white = Float32Array.from(q.shirt, (_, i) => (d.shirt.band[(i / 3) | 0] ? 0.42 : 0.5))
-      const seen = clay(q.bare).map((m) => m), hide = new Set<string>(); d.hidden.forEach((h, t) => h && hide.add(DATA.indices.subarray(t * 3, t * 3 + 3).join()))
+      const seen = clay(q.bare).map((m) => m), hide = new Set<string>(); d.hidden.forEach((h, t) => h && hide.add(DATA.worn.indices.subarray(t * 3, t * 3 + 3).join()))
       const painted = !!process.env.PAINTED
       if (painted) for (const m of seen) { if (m.colors && Math.abs(m.colors[0] - 0.4) < 0.01) m.colors = m.colors.map(() => 0.5); if (m.colors && Math.abs(m.colors[0] - 0.09) < 0.001) m.colors = m.colors.map((_, i) => [0.2, 0.23, 0.3][i % 3]) }
       else for (const m of seen) { const keep: number[] = []; for (let t = 0; t < m.indices.length; t += 3) if (!hide.has(m.indices.subarray(t, t + 3).join())) keep.push(m.indices[t], m.indices[t + 1], m.indices[t + 2]); m.indices = Uint32Array.from(keep)

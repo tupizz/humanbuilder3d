@@ -4,6 +4,7 @@
  */
 import { vertexNormals } from '../../src/person/part.ts'
 import { ARM, LEG, shareOf, type Garment } from '../../src/clothes/drape.ts'
+import { MARK } from '../../src/body/skin.ts'
 import { DATA } from '../preview/subjects/learned.ts'
 import { dress, PEOPLE } from './clay.ts'
 const [who = Object.keys(PEOPLE).join(), poses = 'stand,armsUp,squat,walk0,walk1,walk2,walk3,walk4'] = process.argv.slice(2)
@@ -42,13 +43,13 @@ for (const name of who.split(',')) {
   const d = dress(PEOPLE[name]), bodyArm = shareOf(d.f.joined, ARM), leg = shareOf(d.f.joined, LEG)
   // left and right leg are apart too
   const limb = (v: number) => bodyArm[v] + (leg[v] > 0.5 ? (d.f.joined.positions[v * 3] > 0 ? 3 : 6) : 0)
-  const limbs = Float32Array.from(bodyArm, (_, v) => limb(v)), shown = (g: Garment) => { const s = new Set<number>(); DATA.indices.forEach((v, i) => { const t = (i / 3) | 0; if (!d.shirt.hidden[t] && !d.trousers.hidden[t] && g.under[v]) s.add(v) }); return [...s] }
+  const limbs = Float32Array.from(bodyArm, (_, v) => limb(v)), shown = (g: Garment) => { const s = new Set<number>(); DATA.worn.indices.forEach((v, i) => { const t = (i / 3) | 0; if (DATA.worn.mark[t] !== MARK.hidden && !d.shirt.hidden[t] && !d.trousers.hidden[t] && g.under[v]) s.add(v) }); return [...s] }
   const sets = [['shirt', d.shirt, shown(d.shirt)], ['trousers', d.trousers, shown(d.trousers)]] as const
   for (const pose of poses.split(',')) {
-    const q = d.pose(pose), normals = vertexNormals(q.bare, DATA.indices), line = [name.padEnd(11), pose.padEnd(8)]
+    const q = d.pose(pose), normals = vertexNormals(q.bare, DATA.worn.indices), line = [name.padEnd(11), pose.padEnd(8)]
     for (const [label, g, seen] of sets) {
       const cloth = label === 'shirt' ? q.shirt : q.trousers, open = g.indices.subarray(0, g.outerIndices), own = Float32Array.from({ length: g.outer }, (_, v) => limb(g.from[v][0][0]))
-      const toSkin = surface(q.bare, DATA.indices, normals, limbs), gaps = Float64Array.from({ length: g.outer }, (_, v) => toSkin(cloth, v * 3, own[v])).sort()
+      const toSkin = surface(q.bare, DATA.worn.indices, normals, limbs), gaps = Float64Array.from({ length: g.outer }, (_, v) => toSkin(cloth, v * 3, own[v])).sort()
       const where: string[] = [], toCloth = surface(cloth, open, vertexNormals(cloth, open), own), through = seen.map((v) => { const o = toCloth(q.bare, v * 3, limbs[v]); if (process.env.WHERE && o > 0.5 && o < CELL * 1000 - 0.01) where.push([0, 1, 2].map((k) => d.f.joined.positions[v * 3 + k].toFixed(2)).join('/') + ' ' + o.toFixed(1)); return o }).filter((o) => o > 0.5 && o < CELL * 1000 - 0.01)
       line.push(`| ${label} least ${gaps[0].toFixed(1)} under 4: ${gaps.filter((v) => v < 3.95).length}/${g.outer} skin out ${through.length} ${Math.max(0, ...through).toFixed(1)}${where.length ? ' [' + where.slice(0, 6).join(', ') + ']' : ''}`)
     }
