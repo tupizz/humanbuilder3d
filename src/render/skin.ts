@@ -146,8 +146,9 @@ export function skinMaterial() {
   // Below the jaw the skin has little oil: it is duller there than on the face.
   const dull = smoothstep(0.15, 0.05, grain.z)
   material.roughnessNode = float(0.6).add(dull.mul(0.1)).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.15))
-  // What the head and the neck stand in front of is not mirrored: the lower edge of the jaw, seen at a grazing angle, would shine.
-  const open = material.skull.open(reflect(positionViewDirection.negate(), normalView) as Vec3)
+  // The lower edge of the jaw, seen at a grazing angle, does not mirror what the neck stands in front of. Skin that faces up has the open room before it.
+  const blocked = material.skull.open(reflect(positionViewDirection.negate(), normalView) as Vec3).oneMinus()
+  const open = blocked.mul(smoothstep(0, -0.3, normalGeometry.y)).oneMinus()
   material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.1)).mul(marks.z.oneMinus()).mul(open)
   material.clearcoatRoughness = 0.35
   material.specularIntensityNode = marks.z.mul(-0.95).add(1).mul(pore.mul(grain.x).mul(-0.5).add(1)).mul(dull.mul(-0.45).add(1)).mul(open)
