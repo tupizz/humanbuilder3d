@@ -180,6 +180,11 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
   const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)
+  // Grain between the few coverages a pixel can hold, as on the page.
+  const grain = (i: number) => {
+    const v = ((((i % w) / ss) | 0) * 0.06711056 + ((((i / w) | 0) / ss) | 0) * 0.00583715) % 1
+    return (((v * 52.9829189) % 1) - 0.5) / (ss * ss)
+  }
   for (const p of parts) {
     const t = turned(p.ribbons, lamp, 0.5, wide)
     raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > dither(i, S, 1)) hairMap[i] = z })
@@ -197,7 +202,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
       const half = Math.abs(p.ribbons.hair[p.ribbons.indices[k] * 4])
       return Math.max(0, Math.round(Math.log2((128 / ((half * 2 * eye.focal) / ss / far)) * 0.7)))
     }
-    raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, levelOf(k)) > dither(i, w)) put(i, k, u, v, z) })
+    raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { const c = cover(p.ribbons, t.share, k, u, v, levelOf(k)); if (c > 0.004 && c + grain(i) > dither(i, w)) put(i, k, u, v, z) })
     return { ...t, levelOf }
   })
 

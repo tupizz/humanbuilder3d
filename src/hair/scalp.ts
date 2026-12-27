@@ -73,7 +73,7 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
   const inside = (q: V3) => {
     const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
     const side = q[0] < 0 ? 57 : 0
-    const ragged = wobble(seed, angle / 9 + side + phase) * 2.6 + wobble(seed + 1, angle / 2.6 + side) * 1.3
+    const ragged = wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9
     const d = q[1] - curve(line, angle) - ragged
     return Math.min(d, earGap(q))
   }
@@ -85,7 +85,7 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
     if (d <= 0) return 0
     // Clipped hair has no edge: it thins out over two centimetres of nape and sideburn.
     const low = spec.fade > 0 ? smoothstep(20, -5, q[1]) : 0
-    let v = 0.3 * (1 - low) + (0.7 + 0.3 * low) * smoothstep(0, q[2] > 20 && low === 0 ? 9 : 5 + 17 * low, d)
+    let v = 0.12 * (1 - low) + (0.88 + 0.12 * low) * smoothstep(0, 11 + 11 * low, d)
     if (spec.crown > 0) {
       const crown = Math.hypot(q[0] / 62, (q[1] - crownCentre[1]) / 62, (q[2] - crownCentre[2]) / 75)
       v *= 1 - spec.crown * 0.96 * smoothstep(1.35, 0.65, crown)

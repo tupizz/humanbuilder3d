@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu'
 import {
   abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
-  normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
+  normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenCoordinate, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
@@ -181,7 +181,9 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
   material.colorNode = vec4(mix(colorNode(rgb), colorNode(white), isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const cover = lock.r.mul(1.45).sub(0.17).clamp(0, 1).mul(thin)
-  material.opacityNode = cover
+  // Four samples a pixel know five coverages; grain between them keeps stubble and single hairs that cover less than one.
+  const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189))
+  material.opacityNode = cover.add(grain.sub(0.5).mul(0.25)).mul(step(0.004, cover))
   material.maskShadowNode = cover.greaterThan(0.4)
   return material
 }

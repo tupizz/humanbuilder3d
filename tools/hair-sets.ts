@@ -28,12 +28,14 @@ const TWELVE = AGES.map((age, i) => who(101 + i, { sex: i % 2 as 0 | 1, age }))
 export default function sets(name: string): Sheet[] {
   switch (name) {
     // What the daily work looks at.
-    case 'quick': return [...sets('first'), ...sets('methods'), ...sets('close')]
+    case 'quick': return [...sets('first'), ...sets('methods'), ...sets('close'), ...sets('phone')]
     case 'first': return [{ name, columns: 4, cell: 390, cells: [...around(MAN), ...around(WOMAN, undefined, 'bust'), ...around(COIL)] }]
     case 'methods': return [
       { name, columns: METHODS.length, cell: 390, cells: Object.entries(HEADS).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who}: ${label}`, time: true, shot: { azimuth: 35, focus: who === 'woman' ? 'bust' : 'head' } }))) },
       { name: 'methods-close', columns: METHODS.length, cell: 390, cells: Object.entries(HEADS).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who} close: ${label}`, shot: { azimuth: 35, focus: 'temple' } }))) },
     ]
+    // A phone held upright, one screen each, in its own pixels.
+    case 'phone': return [{ name, columns: 6, cell: 780, size: [390, 844], cells: Object.values(HEADS).flatMap((query): Cell[] => [{ query, shot: { focus: 'person', azimuth: 25 } }, { query, shot: { focus: 'head', azimuth: 25 } }]) }]
     case 'close': return [{
       name, columns: 4, cell: 390, cells: [
         { query: MAN, label: 'hairline', shot: { focus: 'hairline', azimuth: 15 } }, { query: MAN, label: 'temple', shot: { focus: 'temple', azimuth: 70 } },

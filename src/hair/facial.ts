@@ -50,25 +50,27 @@ export function brows(head: Head, spec: HairSpec, seed: number, normals: Float32
   const eyeY = (l.en[1] + l.ex[1]) / 2
   const front = faceFront(head, normals, eyeY - 0.005, eyeY + 0.05)
   const male = spec.male ? 1 : 0
+  // Each person's own: where it peaks, how full its head is, how far the tail runs and how orderly it lies.
+  const top = random.range(0.55, 0.78), full = random.range(0.05, 0.35), tail = random.range(0.55, 0.85), order = random.range(0.7, 1.7)
   const thick = (male ? 6.6 : 5) * spec.brow * spec.adult ** 0.3
-  const rise = head.shape.browArch * 3.2 + random.normal() * 0.6
+  const rise = head.shape.browArch * 3.2 + random.normal() * 1.1
   const height = head.shape.browHeight
-  const inner = Math.abs(l.en[0]) - 0.0055
-  const outer = Math.abs(l.ex[0]) + 0.009
+  const inner = Math.abs(l.en[0]) - 0.0055 + random.normal() * 0.0015
+  const outer = Math.abs(l.ex[0]) + 0.007 + random.next() * 0.005
   const count = Math.round((male ? 520 : 400) * spec.brow * (0.5 + 0.5 * spec.adult))
   const out: Strand[] = []
   for (const side of [1, -1]) {
     const phase = random.range(0, 100)
     // The spine rises to two thirds of its length, then falls to the tail.
     const spine = (t: number): [number, number] => {
-      const peak = 0.68
+      const peak = top
       const lift = t < peak ? Math.sin((t / peak) * (Math.PI / 2)) : 1 - ((t - peak) / (1 - peak)) ** 2 * 0.75
       return [lerp(inner, outer, t), eyeY + (height * 0.62 + 2 + rise * lift) * mm]
     }
     for (let i = 0; i < count; i++) {
       const t = random.next() ** 1.05
       // Thin and sparse at the two ends, the inner one soft.
-      const body = smoothstep(-0.05, 0.22, t) * (1 - 0.72 * t ** 2.5)
+      const body = smoothstep(-0.05, full, t) * (1 - tail * t ** 2.5)
       if (random.next() > 0.3 + 0.7 * smoothstep(-0.02, 0.2, t)) continue
       const stray = random.next() < 0.08
       const where = clamp((random.next() + random.next() - 1) * (stray ? 1.9 : 1) + wobble(seed, t * 7 + phase) * 0.15, -1.6, 1.6)
@@ -79,7 +81,7 @@ export function brows(head: Head, spec: HairSpec, seed: number, normals: Float32
       if (!root) continue
       const lean = Math.atan2(y1 - y0, x1 - x0)
       // Upright at the head, then along the arch, the upper rows falling and the lower rising to meet.
-      const angle = lerp(1.45 - where * 0.15, lean - where * 0.42 + 0.06, smoothstep(0.02, 0.26, t)) + random.normal() * 0.11 - 0.25 * smoothstep(0.75, 1, t)
+      const angle = lerp(1.45 - where * 0.15, lean - where * 0.42 + 0.06, smoothstep(0.02, 0.26, t)) + random.normal() * 0.11 * order - 0.25 * smoothstep(0.75, 1, t)
       const length = lerp(5.5, 9.5, smoothstep(0, 0.35, t)) * (1 - 0.3 * smoothstep(0.7, 1, t)) * (0.6 + random.next() * 0.7) * (stray ? 0.6 : 1)
       let dir: V3 = [side * Math.cos(angle), Math.sin(angle), 0]
       const points: number[] = [...add(root.p, scale(root.n, -0.1 * mm))]

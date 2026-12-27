@@ -157,7 +157,7 @@ export function hairSpec(person: Person): HairSpec {
     male,
     adult: clamp01((age - 8) / 10),
     age,
-    brow: (male ? 1.12 : 0.9) * Math.exp(random.normal() * 0.18),
+    brow: (male ? 1.12 : 0.9) * Math.exp(random.normal() * 0.3),
     beardLength,
   }
 }
