@@ -320,15 +320,15 @@ function neckForms(s: Shape, { go, gn }: ReturnType<typeof landmarks>, ring: V3[
     const turn = Math.atan2(x, p[2] - axis), radius = Math.hypot(x, p[2] - axis) || 1
     const low = clamp((-32 - p[1]) / 128, 0, 1), under = smoothstep(-34, -62, p[1])
     const beside = (turn - lerp(2.05, 0.3, low)) * radius
-    let push = under * slim * (3.6 * hill(beside, 8) - 2.2 * hill(beside + 17, 8) - 0.8 * hill(beside - 18, 9))
+    let push = under * slim * (4.8 * hill(beside, 7) - 2.6 * hill(beside + 16, 8) - 0.8 * hill(beside - 18, 9))
     const nape = smoothstep(-30, -60, p[1]) * smoothstep(-20, -45, p[2])
     push += nape * (2.2 * hill(x - 17, 9) - 1.6 * hill(x, 6))
     const throat = lerp(gn[1] - 10, front[1], 0.42)
-    push += lerp(1, 7, s.maleness) * (0.4 + 0.6 * slim) * hill(x, 9) * hill(p[1] - throat, 11) * smoothstep(axis, axis + 20, p[2])
+    push += lerp(1.5, 11, s.maleness) * (0.4 + 0.6 * slim) * hill(x, 8) * hill(p[1] - throat, 10) * smoothstep(axis, axis + 20, p[2])
     // Under the ear and along the jaw, seen from the side.
     const [d, along] = across(jaw, p[2], p[1])
     const side = smoothstep(26, 42, x) * smoothstep(0, 0.12, along) * smoothstep(1, 0.6, along)
-    push += crisp * side * (1.3 * hill(d - 6, 6) - 1.8 * hill(d + 7, 8))
+    push += crisp * side * (2.2 * hill(d - 6, 6) - 2.6 * hill(d + 7, 7))
     return push * free
   }
 }

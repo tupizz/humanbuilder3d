@@ -57,16 +57,16 @@ export function earRings(s: Shape): { rings: V3[][]; canalFrom: number } {
     const [db] = nearest(bowl, u, v, true)
     const depth = inside(bowl, u, v) ? db : -db
     // The helix starts as a low bar inside the bowl, is highest over the top and fades out above the lobe.
-    const rim = (3.6 + 0.9 * s.helixRoll) * smoothstep(0, 0.12, ah) * lerp(1, 0.55, smoothstep(0.7, 1, ah))
+    const rim = (4.6 + 0.9 * s.helixRoll) * smoothstep(0, 0.12, ah) * lerp(1, 0.55, smoothstep(0.7, 1, ah))
     const along = Math.min(1, smoothstep(-0.02, 0.2, as) * 1.2) * smoothstep(1, 0.8, as)
     let w = plane(u) + rim * hill(dh, 2.5)
-    w -= (5.4 + 0.8 * s.helixRoll) * along * hill(ds, 2.9)
-    w += (4.4 + 1.3 * s.antihelix) * hill(depth + 2.9, 2.5) * smoothstep(2, 9, u) * smoothstep(-13, -5, v)
-    w -= 5.6 * hill(df, 2.7)
+    w -= (6.4 + 0.8 * s.helixRoll) * along * hill(ds, 2.6)
+    w += (6 + 1.3 * s.antihelix) * hill(depth + 2.9, 2.3) * smoothstep(2, 9, u) * smoothstep(-13, -5, v)
+    w -= 7 * hill(df, 2.6)
     w -= (plane(u) + 1.6 + 1.2 * s.conchaDepth) * smoothstep(-0.8, 3.2, depth)
     w += 3.6 * hill(nearest(helix.slice(0, 3), u, v)[0], 2) * smoothstep(0, 2, depth)
     w += (8.5 + 1.2 * s.tragus) * Math.exp(-(((u - 2) / 2.9) ** 2) - ((v + 1.6) / 5.2) ** 2)
-    w += (7.6 + 1.6 * s.antihelix) * Math.exp(-(((u - 14) / 4) ** 2) - ((v + 11) / 3.4) ** 2)
+    w += (9 + 1.6 * s.antihelix) * Math.exp(-(((u - 14) / 4) ** 2) - ((v + 11) / 3.4) ** 2)
     w -= 1.6 * smoothstep(-17, -25, v)
     return w
   }

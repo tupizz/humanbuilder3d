@@ -8,6 +8,8 @@ import { clayMeshes, frameHead } from './subject.ts'
 
 export const adult = (seed: number, sex = seed % 2) => createPerson(seed, { sex, age: 28, fat: sex ? 0.19 : 0.28 })
 
+const SIX = ([[2, 0, 24], [1, 1, 30], [12, 0, 41], [5, 1, 48], [8, 0, 66], [3, 1, 70]] as const).map(([seed, sex, age]) => createPerson(seed, { sex, age }))
+
 function rows(people: Person[], shots: [string | undefined, number, number?][], width: number, height: number): Picture[][] {
   return people.map((person) => {
     const scene = buildHeadScene(person)
@@ -37,6 +39,16 @@ if (what === 'study') {
   for (const focus of process.argv.slice(3)) {
     save(`study-${focus}`, scenes.map((scene) => studies[focus].map(([azimuth, elevation]) =>
       render(clayMeshes(scene, true), { azimuth, elevation, ...frameHead(scene, focus === 'head' ? undefined : focus) }, { width: 380, height: focus === 'head' ? 450 : 360, floor: false }))))
+  }
+}
+// parts: each feature large on six people, three of each sex and age, from two sides.
+if (what === 'parts') {
+  const sides: Record<string, [number, number][]> = { eye: [[0, 0], [45, 0]], nose: [[0, -15], [88, 0]], mouth: [[0, 0], [40, 0]], ear: [[90, 0], [45, 0]], neck: [[20, 0], [80, 0]] }
+  const scenes = SIX.map(buildHeadScene)
+  for (const focus of process.argv.slice(3)) {
+    const cells = scenes.map((scene) => sides[focus].map(([azimuth, elevation]) =>
+      render(clayMeshes(scene, true), { azimuth, elevation, ...frameHead(scene, focus) }, { width: 460, height: 460, floor: false })))
+    save(`parts-${focus}-clay`, [0, 2, 4].map((k) => [...cells[k], ...cells[k + 1]]))
   }
 }
 // ages: the same four people at 20, 45 and 70, side by side.

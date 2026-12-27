@@ -54,7 +54,7 @@ export function foldsOf(s: Shape, { al, sn, sto, en, ex, gn }: ReturnType<typeof
     { line: curve([[ex[0] - 1, en[1] - 9], [middle + 3, en[1] - 13.5], [middle - 7, en[1] - 13.5], [en[0] + 0.5, en[1] - 8]]),
       width: 4.8, deep: 0.35 + 2 * old, full: -4 * old * s.bags, reach: 5.5, ends: [0.3, 0.25] },
     // the sinews of the throat
-    { line: [[9, gn[1] - 8], [13, gn[1] - 36], [17, gn[1] - 70]], width: 4, deep: -3.4 * old * s.bands, full: 0, reach: 1, ends: [0.3, 0.3] },
+    { line: [[9, gn[1] - 8], [13, gn[1] - 36], [17, gn[1] - 70]], width: 4, deep: -4.6 * old * s.bands, full: 0, reach: 1, ends: [0.3, 0.3] },
   ]
   return (p) => {
     if (p[2] < 0 || p[1] > en[1]) return 0

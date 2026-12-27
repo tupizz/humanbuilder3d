@@ -253,7 +253,7 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
     return [p[0], p[1], lerp(p[2], Math.min(p[2], flat), smoothstep(0.86, 0.98, t))]
   }
   // Over the crease the skin rolls forward; in old eyes it hangs, over sunken ones it falls in.
-  const full = clamp(1.7 - 0.35 * shape.socket - 0.5 * shape.ageing, 0.2, 2.6)
+  const full = clamp(2.3 - 0.35 * shape.socket - 0.5 * shape.ageing, 0.2, 2.6)
   const foldAt = (i: number, upper: boolean, t: number): V3 => {
     const b = rimOf(i), p = fissure(i, upper ? 2.9 : 2.5, corner[i] ? (t ? 4.4 : 3.2) : lidCrease(upper, t) + (upper ? 1.9 : 2.2))
     const z = clamp(p[2], lerp(margin[i][2], b[2], 0.45), b[2] + 4)
@@ -265,7 +265,7 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
     lidRing((i, upper) => add(mix(rimOf(i), fold[i], 0.52), [0, 0, upper ? 0.6 * full * open[i] : 0])),
     lidRing((i) => fold[i]),
     lidRing((i, upper, t) => {
-      const p = fissure(i, upper ? 1.9 - shape.creaseHeight * 0.12 : 2.0, corner[i] ? 2.7 : lidCrease(upper, t))
+      const p = fissure(i, upper ? 1.3 - shape.creaseHeight * 0.1 : 2.0, corner[i] ? 2.7 : lidCrease(upper, t))
       return runOut(i, [p[0], p[1] - hang(upper, t) * 0.5, p[2]])
     }),
     lidRing((i, upper, t) => add(runOut(i, fissure(i, upper ? 2.3 : 2.35, corner[i] ? 1.7 : lidCrease(upper, t) * 0.55)), [veil(t, upper) * 1.6, -veil(t, upper) * 0.6, veil(t, upper) * 1.1])),
@@ -306,7 +306,7 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
     const p = points[v], q = near[2 * i]
     // Between nose and lip the skin is one gentle plane.
     // On it the two ridges of the philtrum run from the foot of the columella to the peaks of the lip.
-    if (i > 6) points[v] = [i === 7 ? shape.philtrumWidth * 0.42 : 0, lerp(marks.sn[1], q[1], 0.52), lerp(marks.sn[2] - 0.6, near[14][2], 0.5) + (i === 8 ? -0.6 : 0.8)]
+    if (i > 6) points[v] = [i === 7 ? shape.philtrumWidth * 0.42 : 0, lerp(marks.sn[1], q[1], 0.52), lerp(marks.sn[2] - 0.6, near[14][2], 0.5) + (i === 8 ? -0.9 : 1.2)]
     else if (i === 6) points[v] = [p[0], lerp(marks.sn[1] - 3, q[1], 0.5), lerp(marks.sn[2] - 6, q[2], 0.55)]
     else {
       const change = (q[2] - slope[i] * Math.hypot(p[0] - q[0], p[1] - q[1]) - p[2]) * 0.85
