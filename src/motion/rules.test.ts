@@ -36,6 +36,19 @@ const BROKEN: [what: string, check: Check, broken: () => Posed[], stretch?: Stre
   ['a stop cut off in the middle of a step', 'not still m/s', () => copy(good), { still: { end: true } }],
 ]
 
+/** Somebody flying for 0.13 s at 3 m/s and landing again, both feet moved with the body. */
+const flight = (along: (t: number) => number, fall = 9.81): Posed[] => Array.from({ length: 30 }, (_, i) => {
+  const p = structuredClone(good[200]), T = 8 / 60, t = Math.min(Math.max(0, (i - 10) / 60), T)
+  for (const at of p.position) { at[1] += (fall * t * (T - t)) / 2 + (t > 0 && t < T ? 0.02 : 0); at[2] += 3 * (i / 60) + along(t / T) }
+  return p
+})
+describe('both feet off the floor', () => {
+  const both = (poses: Posed[]) => (['hurries in the air %', 'fall off g'] as const).map((check) => judge(rig, poses, { from: 0, to: 0.5 }).find((f) => f.check === check)?.value)
+  test('thrown and let go it passes', () => { const [hurry, fall] = both(flight(() => 0)); expect(hurry).toBeLessThan(1); expect(fall).toBeLessThan(0.05) })
+  test('a body that speeds up and brakes is caught', () => expect(both(flight((u) => 0.02 * Math.sin(2 * Math.PI * u)))[0]).toBeGreaterThan(ALLOWED['hurries in the air %']))
+  test('one that glides without falling is caught', () => expect(both(flight(() => 0, 0))[1]).toBeGreaterThan(ALLOWED['fall off g']))
+})
+
 describe.each(BROKEN)('%s', (_, check, broken, stretch) => {
   test('is caught', () => expect(value(broken(), check, stretch)).toBeGreaterThan(ALLOWED[check]))
   if (!stretch) test('and the whole walk is not', () => expect(value(good, check)).toBeLessThanOrEqual(ALLOWED[check]))

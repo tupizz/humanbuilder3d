@@ -84,6 +84,8 @@ seam(rig, poses)                                                      // one cyc
 | past a limit | 0.5 degrees beyond `LIMITS` in `src/body/joints.ts` | studies, see `docs/SOURCES.md` |
 | same pose twice | never while the body travels | our target |
 | not still | 0.05 m/s where a movement begins or ends in standing | our target |
+| hurries in the air | 5 % of the speed between two landings, both feet off the floor | seven people running: 1.0 to 2.6 % |
+| fall off | 0.3 g away from a free fall, in the same moments | the same people: 0.7 to 1.1 g |
 | cycle into the next | 5 mm, 0.1 m/s, 1 degree | the degree was asked for, the others are our choice |
 
 `rules.test.ts` breaks a good walk on purpose, once for each check, and each check has to catch it.
@@ -97,13 +99,13 @@ These fail today, with the worst body and how many of the five fail. `node tools
 | walk | trembles 9 (man, 4 of 5); speed 1.7 x (man, 3 of 5) |
 | walk to stand | trembles 2 (man, 2 of 5) |
 | stand to run | trembles 5 (heavy, 5 of 5) |
-| run | trembles 14 (heavy, 5 of 5) |
-| run to stand | jolt 212 g (small, 3 of 5); trembles 22 (old, 5 of 5); speed 4.0 x (small, 4 of 5) |
-| walk to run | trembles 11 (small, 5 of 5) |
+| run | trembles 14 (heavy, 5 of 5); falls 0.8 g off (small, 4 of 5) |
+| run to stand | jolt 212 g (small, 3 of 5); trembles 22 (old, 5 of 5); speed 4.0 x (small, 4 of 5); falls 0.5 g off (tall, 1 of 5) |
+| walk to run | trembles 11 (small, 5 of 5); falls 0.8 g off (small, 4 of 5) |
 | run to walk | jolt 184 g (tall, 2 of 5); trembles 12 (small, 5 of 5); speed 3.1 x (tall, 3 of 5) |
 | walk, turning | trembles 8 (man, 5 of 5); speed 2.0 x (heavy, 5 of 5) |
 | stand, turning | trembles 5 (small, 3 of 5) |
-| run, turning | slide 72 mm (man, 5 of 5); sinks 6 mm (man, 5 of 5); leaves its place 58 mm (man, 5 of 5); jolt 210 g (tall, 5 of 5); trembles 33 (old, 5 of 5); speed 3.3 x (old, 5 of 5) |
+| run, turning | slide 72 mm (man, 5 of 5); sinks 6 mm (man, 5 of 5); leaves its place 58 mm (man, 5 of 5); jolt 210 g (tall, 5 of 5); trembles 33 (old, 5 of 5); speed 3.3 x (old, 5 of 5); falls 3.7 g off (small, 5 of 5); hurries 9 % (heavy, 1 of 5) |
 | crouch and up | nothing |
 | stairs up | sinks 16 mm (tall, 1 of 5); jolt 118 g (heavy, 2 of 5); trembles 65 (heavy, 5 of 5) |
 | stairs down | slide 11 mm (heavy, 1 of 5); sinks 8 mm (small, 1 of 5); trembles 24 (heavy, 5 of 5) |
