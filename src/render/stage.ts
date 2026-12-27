@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { diffuseColor, Fn, float, interleavedGradientNoise, max, min, mix, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vogelDiskSample } from 'three/tsl'
+import { diffuseColor, Fn, float, max, min, mix, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vogelDiskSample } from 'three/tsl'
 import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
 
 type F = THREE.Node<'float'>
@@ -101,14 +101,32 @@ function room(renderer: THREE.WebGPURenderer): THREE.Texture {
 /** Metres from side to side and from near to far of what the shadow map holds. */
 const span = uniform(1), NEAR = 1, FAR = 12
 
+/** A square of numbers from 0 to 1 in which near ones differ most: grain without lines. Each next number goes where the earlier ones are furthest. */
+const GRAIN = 48
+function grain(): THREE.DataTexture {
+  const many = GRAIN * GRAIN, value = new Float32Array(many), full = Float32Array.from({ length: many }, (_, i) => { const v = Math.sin((i + 1) * 12.9898) * 43758.5453; return (v - Math.floor(v)) * 1e-3 })
+  for (let n = 0; n < many; n++) {
+    let at = 0
+    for (let i = 1; i < many; i++) if (full[i] < full[at]) at = i
+    value[at] = (n + 0.5) / many
+    const x = at % GRAIN, y = (at - x) / GRAIN
+    for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) full[((y + j + GRAIN) % GRAIN) * GRAIN + ((x + i + GRAIN) % GRAIN)] += Math.exp(-(i * i + j * j) / 7.2)
+    full[at] = Infinity
+  }
+  const map = new THREE.DataTexture(Uint8Array.from(value, (v) => v * 256), GRAIN, GRAIN, THREE.RedFormat)
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.needsUpdate = true
+  return map
+}
+
 /**
  * The shadow of a window. Every layer of `EDGE` counts only what stands between its own distance and that of the next,
  * so no place is counted twice and a wide edge never finds the skin it falls on.
  */
-const windowShadow = (share: number) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
-  const spin = interleavedGradientNoise(screenCoordinate.xy).mul(2 * Math.PI)
+const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
+  const own = texture(noise, screenCoordinate.xy.div(GRAIN)).level(float(0)).x.toVar(), spin = own.mul(2 * Math.PI)
   // where one layer ends and the next begins lies elsewhere for every reading, or a line of light would show there
-  const about = (t: number) => spin.div(2 * Math.PI).add(t * 0.618).fract().mul(1.2).add(0.4)
+  const about = (t: number) => own.add(t * 0.618).fract().mul(1.2).add(0.4)
   const dark = EDGE.reduce<F>((sum, { from, wide, taps: all }, i) => {
     const next = EDGE[i + 1], taps = Math.max(3, Math.round(all * share))
     for (let t = 0; t < taps; t++) {
@@ -226,7 +244,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   key.shadow.mapSize.set(2048, 2048)
   key.shadow.camera.near = NEAR
   key.shadow.camera.far = FAR
-  key.shadow.filterNode = windowShadow(options.softness ?? 1) as unknown as typeof key.shadow.filterNode
+  key.shadow.filterNode = windowShadow(options.softness ?? 1, grain()) as unknown as typeof key.shadow.filterNode
 
   const ground = new GroundMaterial()
   ground.opacityNode = smoothstep(0.5, 0.25, uv().sub(vec2(0.5)).length())
