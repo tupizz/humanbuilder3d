@@ -7,6 +7,9 @@ import { createPerson, limits, type PersonPatch } from '../person/person.ts'
 import { sub, type Vec3 } from '../person/vec.ts'
 import { buildBody, type Body } from './build.ts'
 import { headStandin } from './headStandin.ts'
+import { POSES } from './poses.ts'
+import { posed } from './preview.ts'
+import { hipProbes, raisedProbes, shoulderProbes } from './probes.ts'
 import { section } from './tape.ts'
 import { signedVolume } from './topology.ts'
 
@@ -53,6 +56,14 @@ function tape(body: Body, sex: number) {
   for (const [x, z] of sole) (xx += (x - mx) ** 2), (xz += (x - mx) * (z - mz)), (zz += (z - mz) ** 2)
   const turn = 0.5 * Math.atan2(2 * xz, zz - xx)
   const extent = (values: number[]) => Math.max(...values) - Math.min(...values)
+  const heelEnd = Math.min(...sole.map(([x, z]) => x * Math.sin(turn) + z * Math.cos(turn)))
+  // the widest points of the two upper arms, whatever they are joined to
+  const hanging = posed(body, POSES.stand, false)
+  const arms = (y: number) => {
+    let low = 0, high = 0
+    for (let v = 0; v < hanging.length; v += 3) if (Math.abs(hanging[v + 1] - y) < 0.008) (low = Math.min(low, hanging[v])), (high = Math.max(high, hanging[v]))
+    return high - low
+  }
   return {
     chestcircumference: chest.girth,
     waistcircumference: waist.girth,
@@ -73,25 +84,45 @@ function tape(body: Body, sex: number) {
     handlength: hand,
     crotchheight: crotch,
     acromialheight: acromion,
+    bideltoidbreadth: Math.max(...Array.from({ length: 9 }, (_, k) => arms(t.acromialheight.mean - 0.02 - k * 0.008))),
+    heelbreadth: extent(sole.filter(([x, z]) => x * Math.sin(turn) + z * Math.cos(turn) < heelEnd + 0.04).map(([x, z]) => x * Math.cos(turn) - z * Math.sin(turn))),
+    bimalleolarbreadth: Math.max(...Array.from({ length: 6 }, (_, k) => level(t.lateralmalleolusheight.mean + 0.004 + k * 0.004, j.ankle[0]).width)),
   }
 }
 
-/**
- * Not met yet: the trunk is too wide and deep where the arms join it. Marked as expected failures, so that
- * the run says when one of them starts to pass.
- */
-const NOT_MET = ['man chestbreadth', 'man chestdepth', 'woman chestbreadth']
-
-describe.each([['man', 1], ['woman', 0]] as const)('average %s against ANSUR II', (who, sex) => {
+describe.each([['man', 1], ['woman', 0]] as const)('average %s against ANSUR II', (_, sex) => {
   const t = sex ? male : female
-  for (const name of Object.keys(tape(of(average(sex)).body, sex))) {
-    const expected = NOT_MET.includes(`${who} ${name}`) ? test.fails : test
-    expected(`${name} is within one standard deviation`, () => {
+  test.each(Object.keys(tape(of(average(sex)).body, sex)))('%s is within one standard deviation', (name) => {
     const measured = tape(of(average(sex)).body, sex)[name as 'chestdepth']
     const { mean, sd } = t[name as 'chestdepth']
     expect(Math.abs(measured - mean) / sd, `${name} ${(measured * 100).toFixed(1)} cm, survey ${(mean * 100).toFixed(1)} ± ${(sd * 100).toFixed(1)}`).toBeLessThanOrEqual(1)
+  })
+
+  // Where the leg and seat are widest. The calf is widest 25 to 35 % of the way down the shank (see SOURCES);
+  // ANSUR II gives the heights of the buttock's furthest point and of the waist.
+  test('the calf is widest a quarter to a third of the way down the shank', () => {
+    const { body } = of(average(sex))
+    const { knee, ankle } = body.measures.joints
+    const down = Array.from({ length: 40 }, (_, k) => {
+      const share = 0.02 + (k / 39) * 0.6
+      return { share, girth: section(body.positions, body.indices, [knee[0], knee[1] + (ankle[1] - knee[1]) * share, 0], [0, 1, 0]).girth }
     })
-  }
+    const widest = down.filter((d) => d.share > 0.1).reduce((a, b) => (b.girth > a.girth ? b : a))
+    expect(widest.share).toBeGreaterThanOrEqual(0.22)
+    expect(widest.share).toBeLessThanOrEqual(0.38)
+    // the hollow below the knee comes first: the leg is narrower just under the joint than at the calf
+    expect(down.find((d) => d.share >= 0.08)!.girth).toBeLessThan(widest.girth * 0.97)
+  })
+
+  test('the buttock reaches furthest back at its surveyed height', () => {
+    const { body } = of(average(sex))
+    let y = 0, back = 0
+    for (let v = 0; v < body.positions.length; v += 3) {
+      const h = body.positions[v + 1]
+      if (h > t.crotchheight.mean - 0.05 && h < t.iliocristaleheight.mean && body.positions[v + 2] < back) (back = body.positions[v + 2]), (y = h)
+    }
+    expect(Math.abs(y - t.buttockheight.mean)).toBeLessThanOrEqual(t.buttockheight.sd)
+  })
 })
 
 describe.each([['man', 1], ['woman', 0]] as const)('fat and muscle move a %s the right way', (_, sex) => {
@@ -159,6 +190,56 @@ describe.each(EXTREMES)('%s', (_, patch) => {
     const ring = neckRing(body.measures)
     for (let k = 0; k < NECK_RING; k++) expect([...body.positions.subarray(body.seam[k] * 3, body.seam[k] * 3 + 3)]).toEqual([...ring.positions.subarray(k * 3, k * 3 + 3)])
   })
+})
+
+// what the critics named, on the five bodies every picture shows; a rule may only be tightened
+const SHOWN: [string, PersonPatch][] = [
+  ['lean man', { sex: 1, age: 28, height: 1.78, fat: 0.11, muscle: 20 }],
+  ['average woman', { sex: 0, age: 30, height: 1.63, fat: 0.3, muscle: 17.6 }],
+  ['muscular man', { sex: 1, age: 35, height: 1.77, fat: 0.13, muscle: 25.5 }],
+  ['heavy man', { sex: 1, age: 45, height: 1.74, fat: 0.36, muscle: 22.5 }],
+  ['heavy woman', { sex: 0, age: 65, height: 1.6, fat: 0.43, muscle: 17.5 }],
+]
+describe.each(SHOWN)('standing form of the %s', (name, patch) => {
+  /** a rule the form does not meet yet: it fails here the day it is met, so the list below can only shrink */
+  const rule = (title: string, unmet: string[], check: () => void) => (unmet.includes(name) ? test.fails : test)(title, { timeout: 30_000 }, check)
+  const hip = () => hipProbes(of(patch).body), shoulder = () => shoulderProbes(of(patch).body)
+
+  rule('hip and thigh sizes lie within half a residual deviation', ['muscular man', 'heavy man'], () => {
+    const { body } = of(patch), m = body.measures, t = patch.sex ? male : female
+    const level = (y: number, x = 0) => section(body.positions, body.indices, [x, y, 0], [0, 1, 0])
+    const seat = level(m.heights.buttock)
+    expect(Math.abs(seat.width - m.breadth.hip) / t.hipbreadth.res).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(seat.depth - m.depth.buttock) / t.buttockdepth.res).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(level(m.heights.crotch - 0.025, m.joints.knee[0]).girth - m.girth.thigh) / t.thighcircumference.res).toBeLessThanOrEqual(0.5)
+  })
+  rule('the fold under the buttock lies at its height and is deep on its inner side', ['average woman', 'heavy man'], () => {
+    const { foldBelowCrotch, foldDepth } = hip()
+    expect(Math.abs(foldBelowCrotch - (patch.sex ? 0.023 : 0.027))).toBeLessThanOrEqual(0.005)
+    expect(foldDepth).toBeGreaterThanOrEqual(0.004)
+  })
+  rule('the fold is gone beyond two thirds of the thigh', ['muscular man', 'heavy man', 'heavy woman'], () => expect(hip().foldOutside).toBeLessThan(0.001))
+  rule('the seat is two masses', [], () => expect(hip().cleft).toBeGreaterThan(0.01))
+  rule('the front turns in below the belly without a plane or a corner', ['heavy man'], () => {
+    const { flat, corner } = hip()
+    expect(flat).toBeLessThan(0.03)
+    expect(corner).toBeLessThan(20)
+  })
+  // retired with the drawn body: it moves with the girdle that movement was tuned on, not the one its shoulder was drawn for,
+  // so three men rise 4.7 to 5.7 cm here, and the heavy man's skin crosses itself in the rule below
+  rule('the skin over the shoulder rises six centimetres with the arm and moves forward with it', ['average woman', 'heavy woman', 'lean man', 'muscular man', 'heavy man'], () => {
+    const { rise, forward } = shoulder()
+    expect(rise).toBeGreaterThanOrEqual(0.06)
+    expect(forward).toBeGreaterThan(0.02)
+  })
+  rule('a raised arm neither tears, folds, crosses itself nor loses volume', ['heavy man'], () => {
+    for (const { name, stretch, folds, crossings, volume } of raisedProbes(of(patch).body)) {
+      expect(stretch, name).toBeLessThanOrEqual(2.5)
+      expect([folds, crossings], name).toEqual([0, 0])
+      expect(volume, name).toBeLessThanOrEqual(0.05)
+    }
+  })
+  rule('the deltoid is fullest below the bone and dips by the middle of the arm', [], () => expect(shoulder().deltoid).toBeGreaterThan(1.05))
 })
 
 test('the same record gives the same bytes', () => {

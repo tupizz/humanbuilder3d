@@ -26,7 +26,9 @@ export interface Stage {
    * any other only glides to the new point and keeps the angle and distance the visitor chose.
    */
   look(target: [number, number, number], height: number, azimuth?: number): void
-  /** another tab or another person: the next `look` sets the camera */
+  /** looks at another height of the world, from the same side and as near as the hand has brought it */
+  follow(y: number, height: number): void
+  /** another tab or another person: the next `look` or `follow` sets the camera */
   reframe(): void
 }
 
@@ -219,7 +221,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   controls.maxPolarAngle = Math.PI * 0.53
 
   const frozen = options.time !== undefined
-  let shown = 2.05, fresh = true
+  let shown = 2.05, fresh = true, side = 20
   const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
   // a narrow screen must still fit a person's width, about half of the height asked for
   const fit = () => Math.max(shown, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
@@ -256,7 +258,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     if (!locked) turn = controls.getAzimuthalAngle() + further * RAD
     place()
   }
-  const follow = (seconds: number) => {
+  const trail = (seconds: number) => {
     if (!locked) {
       const off = THREE.MathUtils.euclideanModulo(controls.getAzimuthalAngle() - turn + Math.PI, 2 * Math.PI) - Math.PI
       const beyond = Math.sign(off) * Math.max(0, Math.abs(off) - SLACK * RAD)
@@ -298,7 +300,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     controls.target.add(step)
     camera.position.add(step)
     controls.update()
-    follow(passed)
+    trail(passed)
     stand()
     renderer.render(scene, camera)
     stats.frameMs += (performance.now() - start - stats.frameMs) * 0.05
@@ -307,7 +309,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     if (++frames === 4) (window as unknown as { READY: boolean }).READY = true
   })
 
-  return {
+  const stage: Stage = {
     renderer,
     scene,
     camera,
@@ -323,8 +325,17 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       if (!fresh) return
       fresh = false
       shown = height
-      frame(azimuth)
+      frame((side = azimuth))
+    },
+    follow(y, height) {
+      if (fresh) return stage.look([goal.x, y, goal.z], height, side)
+      const was = fit()
+      shown = height
+      camera.position.sub(controls.target).multiplyScalar(fit() / was)
+      goal.y = controls.target.y = y
+      camera.position.add(controls.target)
     },
     reframe: () => void (fresh = true),
   }
+  return stage
 }

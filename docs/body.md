@@ -1,33 +1,39 @@
 # Body surface: what was chosen and why
 
-## The experiment
+## The first experiment and why it was replaced
 
-Shoulder, chest, upper back and upper arm were built twice, for a lean and a heavy person, with the arm down and raised.
+The first surface fitted a fixed cage onto an anatomy field (muscles and fat as volumes) by casting a ray from inside each limb.
+Reviewed at full size the result was a mannequin: legs broke backwards behind the knee, the trunk was a box and the buttock a shelf.
+The cause was the method, not the numbers.
+A ray from a bone onto a smooth union of volumes, sampled by a coarse cage, gives tubes with lumps, and nothing in it says where a silhouette has to run.
 
-- **A, anatomy first.** An anatomy field (muscles as volumes from origin to insertion, fat as depots) is built for the person, and a fixed quad cage is fitted onto it.
-- **B, direct surface.** The cage is shaped directly from the girths, with no anatomy underneath.
+## The second, and why it was replaced
 
-## What the pictures showed
+Named cross-sections, scaled ring by ring to tape and calipers, gave the right numbers and the wrong person.
+A horizontal ring cannot hold a line that runs across it, so the hip was a pair of shorts on two legs, the belly a lampshade and the shoulder a coat hanger.
 
-At rest A wins clearly. B is a smooth mannequin whose lean and heavy versions differ only in size.
-A shows deltoid, chest, the furrow of the spine and the edge of the back muscles, and its heavy person has a different shape, not a bigger one.
+## What is built now
 
-For movement the hypothesis behind A was only half right. Fitting the surface again against posed anatomy tore and lumped the armpit of the heavy person with the arm up, because rays that start inside the trunk hit the arm in one pose and the flank in the next.
-So the pose correctives are not refits: each is computed from the skinned surface itself (volume-keeping blend, muscle bulge, relaxation and a contact plane at hinge folds) and stored as a morph with the joint angle that drives it.
+1. **Cage** (`cage.ts`). One quad cage for everybody. Its edges run where the body has lines: the loops of the leg start on the groin line, three close loops hold the fold under the buttock, and the arm starts from an opening between collarbone, shoulder blade and ribs. One Catmull-Clark subdivision refines it.
+2. **Base** (`hip.ts`, `surface.ts`, `sections.ts`). The pelvis is read as level outlines and the thigh as outlines round its own axis; the two pass into each other between the crotch and the hip bone. A heavy belly is a dome whose rows go round it, down to the crease it rests in.
+3. **Named curves** (`form.ts`). Groin, cleft, fold, collarbone, armpit walls, spine furrow and shoulder blade are chains of cage edges that ask to lie somewhere else than the base.
+4. **Smoothest skin through them** (`fair.ts`). A linear solve whose matrix is the same for everybody, factored once. Lines one column wide are asked for a little more, because subdivision flattens them.
+5. **Fit** (`build.ts`). Four times the finished mesh is measured the way the survey does, and breadths, depths, girths and squareness are turned until they meet. Volume is closed inside every round, only by thickening fat along the normals. A person much heavier or lighter than their sizes say moves by a share of the survey's residual deviation instead of growing a coat of fat.
+6. **Weights** are drawn on the cage by row and column, the same for everybody, and spread over the skin once.
+7. **Raised arm** (`raise.ts`, `correctives.ts`). Skin between the ribs and the middle of the upper arm is an elastic sheet round a fixed volume (as-rigid-as-possible with smooth rotations). It is solved on the cage for the arm going up in front, at the side, and at the side turned outwards, at 60, 90, 120, 150 and 178 degrees, each height from the answer below it. The floor of the armpit is then rounded, no edge is left stretched past twice its length and no fold is left closed. The difference to plain skinning is a pose shape, and poses in between mix the nearest ones. The deltoid swells as it shortens. Collarbone and shoulder blade take 47 degrees of a fully raised arm, less than the 60 of the textbook: with all 60 the joint moved four centimetres inwards and pressed the deltoid against the neck. In the last degrees of the forward raise the outline beside the neck still has a dip of up to 10 mm.
 
-## What is built
+   Where the skin stretches this much the screen cannot turn its normals with the bones, so `live.ts` takes them from the posed skin every frame, only round a raised shoulder.
 
-1. A quad cage of rings and junctions, one Catmull-Clark subdivision, always the same topology.
-2. Each vertex walks a ray from inside the body until it meets the anatomy field.
-3. The named rings are scaled until a tape (convex hull perimeter) reads the girth that `measure(person)` asks for.
-4. One small radial factor makes the closed volume match weight over density.
-5. Skin weights from the cage, softened, four bones per vertex; twist bones in the forearm and upper arm; eleven corrective morphs.
+   Before this, pectoral and latissimus were two strings the skin stood up along. Above 120 degrees the arm left the shoulder as a hook.
+
+`probes.ts` measures on the finished mesh what critics named. The rules a body does not meet yet are listed by name in `body.test.ts` and fail there the day they are met, so the list can only shrink.
 
 ## Limits
 
+An arm raised halfway between front and side mixes shapes solved for the two, and the floor of the armpit stretches there up to 2.9 times (arm forward and 60 degrees out).
 Muscles change the shape at rest but slide under the skin only as far as the bones carry them.
 Skin does not crease, fat does not jiggle, and self contact is handled only at elbow, knee and hip folds.
-
-The correctives wait for a deep bend (knee past 70 degrees, hip past 45, elbow past 60): a correction computed for a closed joint dented the skin when a part of it was applied half way. Walking stays below that, so the page computes none.
-
-The trunk is still too wide and deep where the arms join it (average man: chest breadth 35.8 cm against a surveyed 28.9 ± 1.8). The tests carry this as an expected failure.
+The buttock still reads as a plate in profile, and the lower end of the cleft as a square notch.
+The deltoid ends in a visible step on the outer arm.
+The survey's breadth of the chest leaves out the muscles beside it, so the outline is drawn two to six percent wider; that share is a guess.
+The stand-in head holds more litres than a head does; with a real one the body has to take them up.

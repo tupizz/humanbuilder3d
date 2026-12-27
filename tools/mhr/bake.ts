@@ -1,0 +1,74 @@
+/** The dressed model in our rest pose: an average body and what each number of a person adds, metres. */
+import { skin, type M3, type V3 } from './algebra.ts'
+import { dress } from './dress.ts'
+import { mhrMatrices, type Mhr } from './mhr.ts'
+import { localTurns, restPose, SIZES, type Rest } from './rest.ts'
+
+/** the vertex of the model in the notch over the breastbone */
+export const NOTCH = 1295
+/** The makers' five numbers that change the head most, as an average woman and an average man have them (our own choice, by eye). */
+export const FACE = { female: [-1.2, -0.5, 0, 0.6, 0.9], male: [0.3, 0.4, 0, 0, -0.7] }
+export const BODY_NUMBERS = 20
+
+export function features(turns: M3[]): Float32Array {
+  const out = new Float32Array(750)
+  for (let j = 2; j < turns.length; j++) {
+    const r = turns[j]
+    out.set([r[0] - 1, r[3], r[6], r[1], r[4] - 1, r[7]], (j - 2) * 6)
+  }
+  return out
+}
+
+export function acts(m: Mhr, heard: Float32Array): Float32Array {
+  const out = new Float32Array(3000)
+  for (let i = 0; i < m.mlpWeight.length; i++) out[m.mlpOut[i]] += m.mlpWeight[i] * heard[m.mlpIn[i]]
+  return out
+}
+
+const matrices = (m: Mhr, rest: Rest) => mhrMatrices(m, { rotation: rest.rotation, position: rest.position, scale: m.joints.map(() => 1), joint: new Float64Array() })
+
+export function bake(m: Mhr) {
+  const zero = new Float64Array(SIZES.length), rest = restPose(m, zero), still = acts(m, features(localTurns(m, rest.rotation)))
+  const draw = (at: Rest) => {
+    const shape = m.base.slice(), n = shape.length
+    for (let c = 0; c < 5; c++) for (let i = 0, o = (BODY_NUMBERS + c) * n; i < n; i++) shape[i] += FACE.female[c] * m.identity[o + i]
+    for (let c = 0; c < 3000; c++) if (still[c] > 0) for (let i = m.start[c]; i < m.start[c + 1]; i++) for (let k = 0; k < 3; k++) shape[m.vertex[i] * 3 + k] += still[c] * m.delta[i * 3 + k]
+    return skin(shape, matrices(m, at), m.skinIndex, m.skinWeight, 4)
+  }
+  let floor = Infinity
+  for (let first = draw(rest), i = 1; i < first.length; i += 3) floor = Math.min(floor, first[i])
+  const place = (r: Rest) => r.position.map((p): V3 => [p[0] / 100, p[1] / 100 - floor, p[2] / 100])
+  const joints = place(rest), at = (name: string) => joints[m.joints.indexOf(name)]
+  const onFloor = (p: Float32Array) => p.map((v, i) => (i % 3 === 1 ? v - floor : v))
+  const mark = dress(m, () => onFloor(draw(rest)), at, NOTCH)
+
+  const average = onFloor(draw(rest)), n = average.length, count = n / 3, mats = matrices(m, rest)
+  // how the bones turn each vertex at rest, to carry shapes over
+  const turn = new Float32Array(count * 9)
+  for (let v = 0; v < count; v++) for (let k = v * 4; k < v * 4 + 4; k++) for (let i = 0; i < 9; i++) turn[v * 9 + i] += m.skinWeight[k] * mats[m.skinIndex[k] * 12 + ((i / 3) | 0) * 4 + (i % 3)]
+  const carry = (d: ArrayLike<number>) => {
+    const out = new Float32Array(n)
+    for (let v = 0; v < count; v++) for (let r = 0; r < 3; r++) out[v * 3 + r] = turn[v * 9 + r * 3] * d[v * 3] + turn[v * 9 + r * 3 + 1] * d[v * 3 + 1] + turn[v * 9 + r * 3 + 2] * d[v * 3 + 2]
+    return out
+  }
+  const shapes = Array.from({ length: BODY_NUMBERS }, (_, c) => carry(m.identity.subarray(c * n, (c + 1) * n)))
+  const face = new Float32Array(n)
+  for (let c = 0; c < 5; c++) for (let i = 0, o = (BODY_NUMBERS + c) * n; i < n; i++) face[i] += (FACE.male[c] - FACE.female[c]) * m.identity[o + i]
+
+  const STEP = 0.05, sizes: Float32Array[] = [], jointSizes: V3[][] = []
+  for (let c = 0; c < SIZES.length; c++) {
+    const one = zero.slice()
+    one[c] = STEP
+    const r = restPose(m, one), p = onFloor(draw(r))
+    sizes.push(p.map((v, i) => (v - average[i]) / STEP))
+    jointSizes.push(place(r).map((q, j) => q.map((v, k) => (v - joints[j][k]) / STEP) as V3))
+  }
+  // the model cannot reach real lengths of foot, so this column stretches it ahead of the ankle
+  const foot = new Float32Array(n), ankle = at('l_foot')
+  for (let v = 0; v < count; v++) for (let k = v * 4; k < v * 4 + 4; k++) if (/foot|talocrural|subtalar|transversetarsal|ball/.test(m.joints[m.skinIndex[k]])) foot[v * 3 + 2] += m.skinWeight[k] * Math.max(0, average[v * 3 + 2] - ankle[2])
+  sizes.push(foot)
+  jointSizes.push(joints.map((p, j): V3 => (/_ball$/.test(m.joints[j]) ? [0, 0, p[2] - ankle[2]] : [0, 0, 0])))
+
+  return { rest, still, mark, average, shapes: [...shapes, carry(face)], sizes, joints, jointSizes, carry, turn }
+}
+export type Baked = ReturnType<typeof bake>
