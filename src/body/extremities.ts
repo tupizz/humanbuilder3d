@@ -247,7 +247,7 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
   interface Section { y: number; z: number; tilt: number; a: number; top: number; bottom: number; arch: number; weights: Weights }
   const sections: Section[] = [
     { y: m.joints.ankle[1] / k - 0.002, z: -0.002, tilt: 14, a: 0.0335, top: 0.034, bottom: 0.045, arch: 0, weights: [[`calf_twist_01_${side}`, 0.4], [footBone, 0.6]] },
-    { y: 0.051, z: -0.004, tilt: 46, a: 0.036, top: 0.04, bottom: 0.064, arch: 0, weights: [[footBone, 1]] },
+    { y: 0.051, z: -0.004, tilt: 46, a: 0.0335, top: 0.04, bottom: 0.064, arch: 0, weights: [[footBone, 1]] },
     { y: 0.043, z: 0.016, tilt: 74, a: 0.04, top: 0.036, bottom: 0.045, arch: 0.004, weights: [[footBone, 1]] },
     { y: 0.0345, z: 0.053, tilt: 90, a: 0.042, top: 0.033, bottom: 0.0335, arch: 0.014, weights: [[footBone, 1]] },
     { y: 0.028, z: 0.092, tilt: 90, a: 0.047, top: 0.027, bottom: 0.0275, arch: 0.012, weights: [[footBone, 1]] },
@@ -265,8 +265,10 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
     const ids = Array.from({ length: 16 }, (_, i) => {
       const phi = ((i - 3) * Math.PI) / 8
       const c = Math.cos(phi), sn = Math.sin(phi)
-      let across = Math.sign(sn) * Math.abs(sn) ** 0.8 * s.a * wide
-      let lift = Math.sign(c) * Math.abs(c) ** 0.8 * (c > 0 ? s.top : s.bottom)
+      // the heel is round, the forefoot flatter
+      const square = row <= 2 ? 1 : 0.8
+      let across = Math.sign(sn) * Math.abs(sn) ** square * s.a * wide
+      let lift = Math.sign(c) * Math.abs(c) ** square * (c > 0 ? s.top : s.bottom)
       let push = 0
       if (row >= 5 && i !== 7 && i !== 15) {
         const column = i <= 6 ? i : 14 - i

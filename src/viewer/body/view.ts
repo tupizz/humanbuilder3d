@@ -1,5 +1,4 @@
 /** The body tab: a person walking, shaped by touch. */
-import { correctiveWeights } from '../../body/correctives.ts'
 import { measure } from '../../person/measure.ts'
 import { limits, weightOf, type Person, type PersonPatch } from '../../person/person.ts'
 import type { JoinedPerson } from '../../person/join.ts'
@@ -101,7 +100,7 @@ export const view: View = {
       if (query.has('t')) (phase = time / g.period), (distance = going * time)
       else (phase += delta / g.period), (distance += going * delta)
       previous = walk(shown.rig, shown.person, going, phase * g.period, previous?.angles)
-      shown.mesh.pose(previous.pose, previous.travelled, correctiveWeights(previous.angles))
+      shown.mesh.pose(previous.pose, previous.travelled, {})
       marks.move(distance)
       Object.assign(info, { frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })
     })

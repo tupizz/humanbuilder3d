@@ -40,6 +40,9 @@ interface Corrective {
 }
 
 const ramp = (v: number, from: number, to: number) => Math.max(0, Math.min(1.1, (v - from) / (to - from)))
+// A fold computed for a fully closed joint dents the skin when a part of it is applied half way, so hinge
+// correctives wait until the joint is well bent and then ease in.
+const fold = (v: number, from: number, to: number) => ramp(v, from, to) ** 1.5
 
 function list(): Corrective[] {
   const out: Corrective[] = []
@@ -67,7 +70,7 @@ function list(): Corrective[] {
       {
         name: `elbow_flexion_${s}`,
         pose: { [s]: { arm: { elbow: 140 * deg } } },
-        weight: (a) => ramp(a[s]?.arm?.elbow ?? 0, 25 * deg, 140 * deg),
+        weight: (a) => fold(a[s]?.arm?.elbow ?? 0, 60 * deg, 140 * deg),
         bones: [`upperarm_${s}`, `lowerarm_${s}`, `lowerarm_twist_01_${s}`],
         hinge: { joint: `lowerarm_${s}`, above: `upperarm_${s}`, below: `hand_${s}`, far: `lowerarm_${s}`, soft: 0.1 },
         relax: 3,
@@ -76,7 +79,7 @@ function list(): Corrective[] {
       {
         name: `hip_flexion_${s}`,
         pose: { [s]: { leg: { flex: 115 * deg } } },
-        weight: (a) => ramp(a[s]?.leg?.flex ?? 0, 20 * deg, 115 * deg),
+        weight: (a) => fold(a[s]?.leg?.flex ?? 0, 45 * deg, 115 * deg),
         bones: [`thigh_${s}`, `thigh_twist_01_${s}`, 'pelvis', 'spine_01'],
         hinge: { joint: `thigh_${s}`, above: 'spine_02', below: `calf_${s}`, far: `thigh_${s}`, soft: 0.16 },
         relax: 10,
@@ -84,7 +87,7 @@ function list(): Corrective[] {
       {
         name: `knee_flexion_${s}`,
         pose: { [s]: { leg: { knee: 145 * deg } } },
-        weight: (a) => ramp(a[s]?.leg?.knee ?? 0, 30 * deg, 145 * deg),
+        weight: (a) => fold(a[s]?.leg?.knee ?? 0, 70 * deg, 145 * deg),
         bones: [`thigh_${s}`, `thigh_twist_01_${s}`, `calf_${s}`, `calf_twist_01_${s}`],
         hinge: { joint: `calf_${s}`, above: `thigh_${s}`, below: `foot_${s}`, far: `calf_${s}`, soft: 0.06 },
         relax: 4,
