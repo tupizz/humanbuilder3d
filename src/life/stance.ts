@@ -7,8 +7,8 @@ import type { Moment } from './wait.ts'
 export type Resting = 'even' | Side
 export interface StanceWish { left: number; sway: [number, number]; free?: FreeFoot }
 
-/** seconds the feet need for themselves after a turn, and seconds on a leg before the other foot moves */
-const SETTLED = 4.8, LOADED = 0.5
+/** seconds the feet need for themselves after a turn, and seconds on a leg before the other foot moves: from and to */
+const SETTLED = 5.6, LOADED = [0.35, 1.2] as const
 /** metres: nine of ten steps of people who wait are longer than 0.037, half of them than 0.08 */
 const WORTH = 0.05
 const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
@@ -26,6 +26,7 @@ export class Stance {
   private clock = SETTLED
   private over?: Side
   private held = 0
+  private loaded = 0.5
   private free?: FreeFoot
 
   constructor(seed: number, id: string, age: number) {
@@ -58,8 +59,8 @@ export class Stance {
     return left ? 'one foot was left behind by the turn' : 'they had come round and let themselves rest'
   }
 
-  /** `crowded`: somebody else is just moving, so the foot waits. */
-  step(dt: number, frame: Frame, now: Moment, crowded: boolean): StanceWish {
+  /** `stepping`: somebody beside has just moved a foot, so this one waits, even after a turn. `crowded`: they have just begun anything. */
+  step(dt: number, frame: Frame, now: Moment, crowded: boolean, stepping: boolean): StanceWish {
     this.clock += dt
     this.stepped = false
     const settling = this.clock < SETTLED, share = this.learned.step(this.round || settling ? 0 : 1, dt)
@@ -67,9 +68,12 @@ export class Stance {
     const left = own + (Math.min(0.87, Math.max(0.13, now.left)) - own) * share
     const over: Side | undefined = this.round ? undefined : left > 0.74 ? 'l' : left < 0.26 ? 'r' : undefined
     this.held = over && over === this.over ? this.held + dt : 0
-    if (over !== this.over) this.free = undefined
+    if (over !== this.over) {
+      this.free = undefined
+      this.loaded = this.pick.range(...LOADED)
+    }
     this.over = over
-    if (over && !this.free && this.held > LOADED && (settling || (now.steady && !crowded))) {
+    if (over && !this.free && this.held > this.loaded && !stepping && (settling || (now.steady && !crowded))) {
       this.free = this.place(frame, over)
       this.stepped = !!this.free
     }

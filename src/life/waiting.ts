@@ -97,7 +97,7 @@ export class Waiting {
       const beside = this.people.flatMap(({ life }, k) => (life && k !== i ? [life] : []))
       // of two who are about to move an arm, the first goes
       const claimed = this.people.slice(0, i).some(({ life }) => life?.soon)
-      return p.life.step(TICK, p.frame, seen, claimed || beside.some((l) => l.stirred), beside.map((l) => l.rest))
+      return p.life.step(TICK, p.frame, seen, claimed || beside.some((l) => l.stirred), beside.map((l) => l.rest), beside.some((l) => l.stepping))
     })
     const middle = clock?.() ?? 0
     this.people.forEach((p, i) => {

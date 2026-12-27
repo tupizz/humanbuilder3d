@@ -21,6 +21,8 @@ export type { Seen } from './notice.ts'
 
 /** seconds between two things that nobody caused, and in which somebody beside waits with their own */
 const QUIET = 2, STIRRED = 0.7
+/** seconds between the small steps of two people beside each other */
+const STEPS = 1.3
 /** a small adjustment while nothing happens: how far a loose hand closes and bends, the trunk straightens, radians, and the hips shift, metres */
 const SMALL = { fist: 0.25, wrist: 0.16, turn: 0.12, trunk: 0.022, sway: 0.012 }
 
@@ -73,6 +75,11 @@ export class Life {
     return Math.min(this.sinceEvent, this.sinceStep) < STIRRED || this.wait.moving
   }
 
+  /** This person has just put a foot somewhere else. */
+  get stepping() {
+    return this.sinceStep < STEPS
+  }
+
   /** This person is about to move an arm. */
   get soon() {
     return this.wait.soon
@@ -83,8 +90,8 @@ export class Life {
     return this.wait.rest
   }
 
-  /** `seen` is in the frame the person moves in: the same as the poses. `crowded`: somebody beside has just begun something. `beside`: how they rest. */
-  step(dt: number, frame: Frame, seen: Seen[], crowded = false, beside: Rest[] = []): Ask {
+  /** `seen` is in the frame the person moves in: the same as the poses. `crowded`: somebody beside has just begun something. `beside`: how they rest. `stepping`: one of them has just moved a foot. */
+  step(dt: number, frame: Frame, seen: Seen[], crowded = false, beside: Rest[] = [], stepping = false): Ask {
     const { stance, attend, wait } = this
     this.sinceEvent += dt
     this.sinceStep += dt
@@ -108,7 +115,7 @@ export class Life {
 
     this.moment = wait.step(dt, quiet && !this.began && !attend.busy && !attend.turning, beside, crowded)
     if (wait.began) this.start(wait.why)
-    const stand = stance.step(dt, frame, this.moment, crowded)
+    const stand = stance.step(dt, frame, this.moment, crowded, stepping)
     if (stance.stepped) this.sinceStep = 0
     // the hips make up for what the learned trunk and arms weigh
     const sway: [number, number] = [stand.sway[0] - this.carried[0].value, stand.sway[1] - this.carried[1].value]
