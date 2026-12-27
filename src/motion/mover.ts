@@ -493,7 +493,9 @@ export class Mover {
     const wantsMove = this.goal.speed > 0 || Math.abs(turned) > 4 * deg
     if (!wantsMove || this.crouch.x > 0.02) return
     // the foot on the side of the turn leads; otherwise the one that carries less
-    const lead: Side = Math.abs(turned) > 4 * deg ? (turned > 0 ? 'l' : 'r') : this.cop[0] > (this.feet.l.current.x + this.feet.r.current.x) / 2 ? 'r' : 'l'
+    const { l: { current: a }, r: { current: b } } = this.feet
+    const onLeft = (this.cop[0] - (a.x + b.x) / 2) * Math.cos(this.heading) - (this.cop[1] - (a.z + b.z) / 2) * Math.sin(this.heading) > 0
+    const lead: Side = Math.abs(turned) > 4 * deg ? (turned > 0 ? 'l' : 'r') : onLeft ? 'r' : 'l'
     this.standing = false
     const support = this.feet[other(lead)].current
     this.feet[lead].current.lift = this.time + 0.32
