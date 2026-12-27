@@ -12,6 +12,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # python -I leaves it out
 import people
+import stairs
 import strides as S
 from pieces import PIECES
 from rules import runs, speeds_walked, STANDING, straight, walks
@@ -19,6 +20,16 @@ from rules import runs, speeds_walked, STANDING, straight, walks
 GAIT = [('speed, m/s', 2), ('cadence, steps a minute', 0), ('step, m', 2), ('foot on the floor, % of the stride', 0), ('trunk ahead, degrees', 1), ('hips turn, degrees', 1), ('shoulders turn, degrees', 1),
         ('shoulders against hips, degrees', 1), ('elbow after shoulder, ms', 0), ('hand after shoulder, ms', 0)]
 DONE = [('seconds', 2), ('fastest, m/s', 2), ('steps', 0), ('step, m', 2), ('trunk ahead at most, degrees', 0), ('hips turn, degrees', 0), ('shoulders against hips, degrees', 0), ('knee at most, degrees', 0)]
+
+STAIRS = [('riser, m', 2), ('tread, m', 2), ('a step, seconds', 2), ('cadence, steps a minute', 0), ('foot on the floor, % of the stride', 0), ('trunk ahead, degrees', 1), ('hips turn, degrees', 1),
+          ('chest against hips, degrees', 1), ('knee of the swinging leg at most, degrees', 0)]
+
+
+def stair(r):
+    curve = lambda k: np.degrees(r['body'][S.BODY.index(k)])
+    return {'riser, m': abs(r['riser']), 'tread, m': r['tread'], 'a step, seconds': r['seconds'], 'cadence, steps a minute': 60 / r['seconds'], 'foot on the floor, % of the stride': 100 * r['scale'][1],
+            'trunk ahead, degrees': float((curve('tilt') + curve('flex')).mean()), 'hips turn, degrees': float(np.ptp(curve('turn'))), 'chest against hips, degrees': float(np.ptp(curve('twist'))),
+            'knee of the swinging leg at most, degrees': float(np.degrees(r['foot'][3]).max())}
 
 
 def gait(r):
@@ -85,4 +96,6 @@ if __name__ == '__main__':
     for kind, n, t0, t1 in PIECES:
         done.setdefault(names[kind], []).append((n.split('_')[0], piece(kind, n, t0, t1, zero)))
     out.update(table(done, DONE))
+    climbed, _ = stairs.learned()
+    out.update(table({name: [(r['who'], stair(r)) for r in climbed[task]] for task, name in (('StepUp', 'Stairs up'), ('StepDown', 'Stairs down'))}, STAIRS))
     json.dump(out, open(f'{HERE}/../../out/base-movimento/sheet.json', 'w'), indent=1)
