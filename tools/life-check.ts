@@ -10,7 +10,7 @@ import { cast } from '../src/life/cast.ts'
 import { wrap } from '../src/life/chance.ts'
 import { Life, type Seen } from '../src/life/life.ts'
 import { TICK, Waiting } from '../src/life/waiting.ts'
-import { groundForce, intrusion, slide, type Moment } from '../src/motion/analyse.ts'
+import { groundForce, intrusion, slip, type Moment } from '../src/motion/analyse.ts'
 import { Mover, type Frame } from '../src/motion/mover.ts'
 import { createRig } from '../src/motion/solver.ts'
 import { measure } from '../src/person/measure.ts'
@@ -163,6 +163,6 @@ if (wanted.includes('floor')) {
     })
     const outside = Math.max(...force.map((f) => f.outside))
     const f = p.frame.step, away = Math.hypot((f.l.x + f.r.x) / 2, (f.l.z + f.r.z) / 2)
-    say(`90 s ${p.person.sex ? 'man' : 'woman'} ${p.person.age}`, { 'slide mm': slide(all) * 1000, 'sinks mm': -1000 * Math.min(...all.flatMap((m) => [m.clearance.l, m.clearance.r])), 'force outside cm': outside * 100, 'at s': (force.findIndex((x) => x.outside === outside) + 3) / 60, jolt, 'limb inside cm': `${(hit.depth * 100).toFixed(1)} ${hit.where}`, 'head past chest deg': twist, 'drifted cm': away * 100 })
+    say(`90 s ${p.person.sex ? 'man' : 'woman'} ${p.person.age}`, { 'slide mm': slip(all) * 1000, 'sinks mm': -1000 * Math.min(...all.flatMap((m) => [m.clearance.l, m.clearance.r])), 'force outside cm': outside * 100, 'at s': (force.findIndex((x) => x.outside === outside) + 3) / 60, jolt, 'limb inside cm': `${(hit.depth * 100).toFixed(1)} ${hit.where}`, 'head past chest deg': twist, 'drifted cm': away * 100 })
   })
 }
