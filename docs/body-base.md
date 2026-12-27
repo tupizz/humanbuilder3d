@@ -19,7 +19,11 @@ The same input gives the same bytes.
 ## What is baked
 
 - **Rest pose.** MHR's arms, straight legs, feet ahead and flat, a relaxed hand. All angles at zero give exactly this pose, so a person at zero stands on a level foot.
-- **Columns.** The average body and 31 columns added to it: 20 body shapes, one from a woman's face to a man's, 9 bone lengths, and one of ours that stretches the foot forward from the ankle.
+- **Columns.** The average body and 45 columns added to it: 20 body shapes, one from a woman's face to a man's, 9 bone lengths, one of ours that stretches the foot forward from the ankle, and 14 forms of our own.
+- **Forms of our own** (`tools/mhr/forms.ts`). Smooth fields of offsets, drawn on the average body after the seam and the shoes are cut, so counts, marks, hems, neck band, bones and weights stay as they were.
+  They are the seat, the waist, the front of the ribs, the belly, the bust and its height, the upper arm, the shoulder, the flank, the hip, the back, the square corners of the waist, the knee and the inner thigh.
+  The part everybody shares is already in the average: the seat 6 cm lower, its two halves, a navel less deep, a kneecap and the hollow behind it.
+- **The crease of the underwear.** The makers scanned people in underwear, whose band prints a fold under the belly. `iron` rubs it out of the average and of the 20 shapes.
 - **Marks.** Every triangle is body, head, shirt, shorts, shoe, sole or palm, or hidden. Hems are cut into the net. The clothes are the skin itself, moved out and marked. The shoe takes no folds and bends at the ball only. The band of neck above the cut stays in the data, hidden.
 - **Folds.** MHR's net of pose correctives. It reads how each joint is turned and answers with an offset that is exactly zero at rest.
 - **Table.** `bodyTable.ts` carries what the person needs without the mesh: joints, volume, tape rings, crown, sole and the notch of the neck.
@@ -29,6 +33,8 @@ The same input gives the same bytes.
 1. `targets.ts` turns height, weight, fat, sex and proportions into the sizes the survey expects.
 2. `solve.ts` sets the bones in closed form, then takes a fixed count of Newton steps to the body nearest to the seed's own with those sizes. Volume and stature are closed last.
    The breadths of hips and waist are asked as well as the tapes: with the tapes alone the hips of women came out 42 mm too wide.
+   The side view is asked too: the height of the seat, the depths of navel and seat, the line of the front from chest to groin, and the bust ahead of the belly.
+   Knee, inner thigh and height of the bust are set directly, the other forms are free numbers of the solver.
 3. `learned.ts` answers with the same `Measures` the movement already reads, taken from the solved body.
 4. `skin.ts` adds the columns up and puts shoes on.
 5. `folds.ts` runs in every frame.
@@ -38,6 +44,10 @@ The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men an
 ## Limits
 
 The breadth of the hips is held at a price: seat and thigh leave their tapes by 3.5 and 2.3 cm rms, and one person in ten has a body number above 3, the worst of 200 at 4.3.
+Nobody is flatter or narrower at the navel than the leanest people of the survey were: 0.1455 and 0.103 of the stature for women, 0.1475 and 0.097 for men.
+Of 500 women this holds back 26, all under a body mass index of 21.4, and of 500 men 5, all under 20.7.
+In the very lean the shoulder joints also stand closer together, so flesh is left over the bone.
+Where heavy thighs meet under the seat a small dark pit is left at the fork, seen from the back.
 MHR has no toes, so everybody wears closed shoes.
 The low back of a heavy person rounds too much in a crouch, a woman's chest hardly rises with the arms, and no muscle shows.
 The toe joint lies further ahead of the ankle than in the formula body, and the movement, tuned on that one, slides more on the way down a stair.

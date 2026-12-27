@@ -42,7 +42,7 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
     made.waist[v * 3 + 1] = -waist(y) * (1 - back) * trunk
   }
   /** what the slide leaves too full between the small of the back and the seat, or too hollow under it */
-  const slope = line([-0.32, 0], [-0.16, -0.004], [-0.1, -0.003], [-0.055, 0.003], [-0.015, 0], [0.04, 0.013], [0.085, 0.019], [0.13, 0.014], [0.2, 0])
+  const slope = line([-0.32, 0], [-0.16, -0.005], [-0.1, -0.009], [-0.06, -0.006], [-0.015, 0.002], [0.035, 0.003], [0.075, 0.013], [0.13, 0.013], [0.2, 0])
   /** the soft ground between the belly and the legs, where the model steps back */
   const pubis = line([-0.12, 0], [-0.03, 0.006], [0.015, 0.011], [0.05, 0.009], [0.08, 0.005], [0.12, 0])
   /** two halves, each with its own round, and a cleft that cloth bridges */
@@ -62,9 +62,11 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
     if (Math.abs(across) < 0.12) made.knee[v * 3 + 2] = (deep > 0 ? cap(y) * line([0.005, 0], [0.035, 1])(deep) * line([0.012, 1], [0.05, 0])(Math.abs(across)) : hollow(y) * line([0.01, 0], [0.035, 1])(-deep) * line([0.015, 1], [0.055, 0])(Math.abs(across))) * (1 - arm[v])
     typical[v * 3 + 2] += made.knee[v * 3 + 2]
     // the inner side of the thigh, which lies against the other one in heavier people
-    made.thigh[v * 3] = -Math.sign(typical[v * 3]) * line([-0.36, 0], [-0.24, 1], [-0.08, 1], [-0.03, 0])(typical[v * 3 + 1] - hip) * line([0.3, 0], [0.9, 1])(1 - Math.abs(typical[v * 3]) / knee[0]) * (1 - arm[v])
+    // above the fork the skin of the two sides is one, and what lies near the middle stays there
+    const free = Math.max(line([-0.13, 1], [-0.09, 0])(typical[v * 3 + 1] - hip), line([0.004, 0], [0.035, 1])(Math.abs(typical[v * 3])))
+    made.thigh[v * 3] = -free * Math.sign(typical[v * 3]) * line([-0.36, 0], [-0.24, 1], [-0.08, 1], [-0.03, 0])(typical[v * 3 + 1] - hip) * line([0.3, 0], [0.9, 1])(1 - Math.abs(typical[v * 3]) / knee[0]) * (1 - arm[v])
     // where they meet under the seat the skin comes back with them, so no pit is left
-    made.thigh[v * 3 + 2] = -0.6 * line([-0.16, 0], [-0.09, 1], [-0.06, 1], [-0.02, 0])(typical[v * 3 + 1] - hip) * line([0.012, 1], [0.045, 0])(Math.abs(typical[v * 3])) * behind(typical[v * 3], typical[v * 3 + 2]) * (1 - arm[v])
+    made.thigh[v * 3 + 2] = -0.4 * line([-0.18, 0], [-0.1, 1], [-0.06, 1], [-0.02, 0])(typical[v * 3 + 1] - hip) * line([0.012, 1], [0.05, 0])(Math.abs(typical[v * 3])) * behind(typical[v * 3], typical[v * 3 + 2]) * (1 - arm[v])
   }
 
   const axis = [0, 1, 2].map((k) => elbow[k] - shoulder[k]), long = Math.hypot(...axis)

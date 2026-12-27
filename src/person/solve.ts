@@ -173,7 +173,6 @@ function seatHeight(x: Float64Array, slope: Float64Array, want: number): number 
 /** How far the front between ribs and navel leaves the straight line, metres: hollow in lean people, never a ball. */
 const tummy = (asked: Measures) => clamp((asked.bmi - 25) * 0.001, -0.002, 0.006)
 
-
 function bodyOfSeed(p: Person, x: Float64Array): void {
   const rng = createRng(p.seed, 'body-shape')
   for (let c = 1; c <= BODY; c++) x[c] = clamp(rng.normal(), -2.5, 2.5) * (c === SEX ? SEX_SPREAD : 1)
