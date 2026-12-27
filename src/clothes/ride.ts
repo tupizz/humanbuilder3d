@@ -4,7 +4,7 @@ import type { Vec3 } from '../person/vec.ts'
 import type { Anchor } from './cut.ts'
 import { smooth, type Garment } from './drape.ts'
 
-const ROUNDS = 6, NEAR = 6
+const ROUNDS = 6, NEAR = 24
 /** how much further than at rest cloth may stand off before its weight brings it down */
 const SLACK = 0.02
 
@@ -53,8 +53,8 @@ function evener(rest: Float32Array, firm: Float32Array) {
   }
 }
 
-/** Fits one garment to one person, frame by frame. `keep` is the least distance to the skin at each vertex, `firm` how much of its own shape it holds where the skin folds, `loft` the most it keeps off the skin where it settles. */
-export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Array, keep: Float32Array, firm = new Float32Array(g.outer), loft = Infinity) {
+/** Fits one garment to one person, frame by frame. `keep` is the least distance to the skin at each vertex, `firm` how much of its own shape it holds where the skin folds, `loft` the most it keeps off the skin where it settles, `grip` how much the skin has a say, read at every frame. */
+export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Array, keep: Float32Array, firm = new Float32Array(g.outer), loft = Infinity, grip = new Float32Array(g.outer).fill(1)) {
   const n = g.outer, anchors = flat(g.from.slice(0, n)), hems = flat(g.turnedIn.map((h) => h.on)), inward = Float32Array.from(g.turnedIn, (h) => h.inward), outer = g.indices.slice(0, g.outerIndices)
   const at = new Float32Array(n * 3), out = new Float32Array(n * 3), hem = new Float32Array(inward.length * 3), facing = new Float32Array(inward.length * 3)
   let push = new Float32Array(n * 3), next = new Float32Array(n * 3)
@@ -75,7 +75,6 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   place(restSkin, restNormals)
   const rest = Float32Array.from({ length: n }, (_, v) => off(g.positions, v * 3))
 
-  const stand = new Float32Array(n)
   /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin. */
   const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number) => {
     place(skin, normals)
@@ -92,7 +91,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
         let x = 0, y = 0, z = 0
         for (let j = from; j < to; j++) { const o = list[j]; x += push[o]; y += push[o + 1]; z += push[o + 2] }
         x /= to - from; y /= to - from; z /= to - from
-        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = Math.max(keep[v] - gap, Math.min(0, rest[v] + SLACK - gap))
+        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(keep[v] - gap, Math.min(0, rest[v] + SLACK - gap))
         next[i] = x + short * out[i]; next[i + 1] = y + short * out[i + 1]; next[i + 2] = z + short * out[i + 2]
       }
       ;[push, next] = [next, push]
@@ -103,33 +102,68 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
       even(posed)
       firm.forEach((f, v) => { if (f > 0) { const i = v * 3, short = Math.max(0, share * keep[v] - off(posed, i)); for (let k = 0; k < 3; k++) posed[i + k] += short * out[i + k] } })
     }
-    for (let v = 0; v < n; v++) stand[v] = off(posed, v * 3)
+    return posed
+  }
+  /** Turns the hems in again, once every vertex has found its place. */
+  const finish = (posed: Float32Array) => {
     gather(hems, vertexNormals(posed.subarray(0, n * 3), outer), facing)
     gather(hems, posed, hem)
     for (let i = 0; i < hem.length; i++) posed[n * 3 + i] = hem[i] - inward[(i / 3) | 0] * facing[i]
     return posed
   }
-  return { fit, stand }
+  return { fit, finish }
 }
 
-/** What lies over another garment keeps clear of it: sets `keep` from how far off the skin the one beneath stands near each vertex. */
-export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean, stand: Float32Array, keep: Float32Array): () => void {
-  const least = keep.slice(), who: number[] = [], near: number[] = [], share: number[] = [], P = over.positions, Q = below.positions, drawn = [...new Set(worn)].filter((o) => o < below.outer)
-  for (let v = 0; v < over.outer; v++) {
+/** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn. */
+export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): (top: Float32Array, low: Float32Array, down: Vec3, share: number) => void {
+  const n = over.outer, P = over.positions, Q = below.positions, outer = over.indices.slice(0, over.outerIndices), drawn = [...new Set(worn)].filter((o) => o < below.outer), who: number[] = [], near: number[] = []
+  for (let v = 0; v < n; v++) {
     if (!covers(v)) continue
-    const all: [number, number][] = []
-    for (const o of drawn) { const d = (P[v * 3] - Q[o * 3]) ** 2 + (P[v * 3 + 1] - Q[o * 3 + 1]) ** 2 + (P[v * 3 + 2] - Q[o * 3 + 2]) ** 2; if (d < 0.09 ** 2) all.push([d, o]) }
-    if (!all.length) continue
-    all.sort((a, b) => a[0] - b[0])
+    const all = drawn.map((o) => [Math.hypot(P[v * 3] - Q[o * 3], P[v * 3 + 1] - Q[o * 3 + 1], P[v * 3 + 2] - Q[o * 3 + 2]), o]).sort((a, b) => a[0] - b[0])
+    if (all[0][0] > 0.12) continue
     who.push(v)
-    // beyond the edge of the one beneath it lets go little by little
-    for (let k = 0; k < NEAR; k++) { const [d, o] = all[Math.min(k, all.length - 1)]; near.push(o); share.push(smooth(0.09, 0.01, Math.sqrt(d))) }
+    for (let k = 0; k < NEAR; k++) near.push(all[k][1] * 3)
   }
-  return () => who.forEach((v, i) => {
-    let most = 0
-    for (let k = i * NEAR; k < (i + 1) * NEAR; k++) most = Math.max(most, share[k] * (stand[near[k]] + 0.008))
-    keep[v] = Math.max(least[v], most)
-  })
+  const place = new Int32Array(n).fill(-1); who.forEach((v, i) => (place[v] = i))
+  const kin = who.map(() => new Set<number>())
+  outer.forEach((a, i) => { const b = outer[i % 3 === 2 ? i - 2 : i + 1]; if (place[a] >= 0 && place[b] >= 0) (kin[place[a]].add(place[b]), kin[place[b]].add(place[a])) })
+  const beside = kin.map((s) => [...s]), need = new Float32Array(who.length)
+  let push = new Float32Array(who.length), next = push.slice()
+  let way = new Float32Array(who.length * 3), turned = way.slice()
+  return (top, low, down, share) => {
+    if (!share) return
+    const face = vertexNormals(top.subarray(0, n * 3), outer), l = Math.hypot(...down)
+    who.forEach((v, i) => {
+      const fall = (face[v * 3] * down[0] + face[v * 3 + 1] * down[1] + face[v * 3 + 2] * down[2]) / (l * l)
+      for (let k = 0; k < 3; k++) way[i * 3 + k] = face[v * 3 + k] - fall * down[k]
+    })
+    // neighbours give way side by side and never cross
+    for (let round = 0; round < ROUNDS; round++) {
+      beside.forEach((list, i) => {
+        const at = i * 3
+        let x = way[at], y = way[at + 1], z = way[at + 2]
+        for (const j of list) { x += way[j * 3]; y += way[j * 3 + 1]; z += way[j * 3 + 2] }
+        const far = Math.sqrt(x * x + y * y + z * z) || 1
+        turned[at] = x / far; turned[at + 1] = y / far; turned[at + 2] = z / far
+      })
+      ;[way, turned] = [turned, way]
+    }
+    who.forEach((v, i) => {
+      const x = top[v * 3], y = top[v * 3 + 1], z = top[v * 3 + 2], a = way[i * 3], b = way[i * 3 + 1], c = way[i * 3 + 2]
+      let most = 0
+      for (let k = i * NEAR; k < (i + 1) * NEAR; k++) {
+        const o = near[k], dx = low[o] - x, dy = low[o + 1] - y, dz = low[o + 2] - z, up = dx * a + dy * b + dz * c, aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up))
+        // what lies further to the side matters less
+        most = Math.max(most, Math.min(0.06, up + 0.013) - 0.4 * Math.max(0, aside - 0.02))
+      }
+      need[i] = push[i] = most
+    })
+    for (let round = 0; round < 3 * ROUNDS; round++) {
+      beside.forEach((list, i) => { let s = 0; for (const j of list) s += push[j]; next[i] = Math.max(need[i], list.length ? s / list.length : 0) })
+      ;[push, next] = [next, push]
+    }
+    who.forEach((v, i) => { for (let k = 0; k < 3; k++) top[v * 3 + k] += share * push[i] * way[i * 3 + k] })
+  }
 }
 
 function angle(from: Vec3, to: Vec3, down: Vec3): number {

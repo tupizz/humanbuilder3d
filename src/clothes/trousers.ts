@@ -49,6 +49,23 @@ function hang(goal: Float32Array, lowest: number, slope: number): void {
   }
 }
 
+/** Over the seat the cloth goes straight from one side to the other, down to `fork`: what lies deeper than the row it is in comes out to it. */
+function bridge(goal: Float32Array, middle: number, fork: number): void {
+  const row = (y: number) => {
+    let deep = 0, all = 0
+    for (let i = 0; i < goal.length; i += 3) {
+      const near = goal[i + 2] < middle && Math.abs(goal[i]) > 0.03 && Math.abs(goal[i]) < 0.09 ? Math.exp(-(((goal[i + 1] - y) / 0.015) ** 2)) * Math.exp((middle - goal[i + 2]) * 150) : 0
+      deep += near * goal[i + 2]; all += near
+    }
+    return all ? deep / all : 0
+  }
+  const rows = Array.from({ length: 24 }, (_, j) => row(fork - 0.04 + j * 0.01))
+  for (let i = 0; i < goal.length; i += 3) {
+    const share = smooth(0.06, 0.03, Math.abs(goal[i])) * smooth(fork - 0.02, fork + 0.02, goal[i + 1]) * smooth(middle, middle - 0.03, goal[i + 2]), l = (goal[i + 1] - fork + 0.04) / 0.01, j = Math.floor(l)
+    if (share > 0 && j < rows.length - 1) goal[i + 2] += share * Math.min(0, rows[j] + (rows[j + 1] - rows[j]) * (l - j) + 0.002 - goal[i + 2])
+  }
+}
+
 export function drapeTrousers(plan: Trousers, body: Body, snug = false): Garment {
   const { joined, rest } = body, { anchors } = plan.pattern, n = anchors.length, p = joined.positions, armOf = shareOf(joined, ARM), legOf = shareOf(joined, LEG)
   const { skin, normal } = under(plan.pattern, joined), hip = rest[at('thigh_l')], fork = crotch(body), axis = hip[0]
@@ -83,5 +100,5 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Garment
     const share = Math.max(0, Math.min(1, 1 - (goal[i * 3 + 1] - lowest) / 0.2)), back = smooth(0.03, -0.05, goal[i * 3 + 2] - rest[at('foot_l')][2])
     goal[i * 3 + 1] -= share * share * (FALL.front + (FALL.heel - FALL.front) * back)
   }
-  return sew(plan.pattern, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: HEM, seamed: true }))], new Uint8Array(n), (b) => b, side, [], undefined, (hung) => hang(hung, lowest, slope))
+  return sew(plan.pattern, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: HEM, seamed: true }))], new Uint8Array(n), (b) => b, side, [], undefined, (hung) => { hang(hung, lowest, slope); bridge(hung, zc, fork) })
 }

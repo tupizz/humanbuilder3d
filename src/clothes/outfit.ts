@@ -54,9 +54,10 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips }: Outfit, j
     // over the seat the cloth bridges the cleft
     return Math.max(round, smooth(0.09, 0.05, Math.abs(x)) * smooth(top + 0.02, top - 0.03, y) * smooth(0, -0.04, z))
   })
-  const room = new Float32Array(shirt.outer).fill(0.005)
-  const overSkin = rider(shirt, joined.positions, joined.normals, room, firm), beneath = rider(trousers, joined.positions, joined.normals, new Float32Array(trousers.outer).fill(0.005), undefined, 0.01)
-  const makeRoom = clear(shirt, trousers, worn, (v) => P[v * 3 + 1] < top + 0.1, beneath.stand, room)
+  // under the hem the trousers hold the shirt, not the creases of the groin, until the hip bends deep
+  const free = Uint8Array.from({ length: shirt.outer }, (_, v) => +(P[v * 3 + 1] < hips + 0.03)), grip = new Float32Array(shirt.outer)
+  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.018 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, new Float32Array(trousers.outer).fill(0.005), undefined, 0.01)
+  const makeRoom = clear(shirt, trousers, worn, (v) => P[v * 3 + 1] < top + 0.1)
   const folded = [shirt, trousers].map((g) => new Float32Array(g.positions.length)), posed = folded.map((f) => new Float32Array(f.length))
   const put = (g: Garment, k: number, offset: Float32Array, matrices: Float64Array) => {
     const q = folded[k]
@@ -80,10 +81,9 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips }: Outfit, j
   return (skinned: Float32Array, normals: Float32Array, offset: Float32Array, matrices: Float64Array, { position: J }: World) => {
     const down: [number, number, number] = [J[pelvis][0] - J[chest][0], J[pelvis][1] - J[chest][1], J[pelvis][2] - J[chest][2]], [l, r] = legs.map(([hip, knee]) => bent(J[hip], J[knee], down))
     const low = beneath.fit(put(trousers, 1, offset, matrices), skinned, normals, (v) => { const [x, y] = trousers.positions.subarray(v * 3); return Math.min(l, r) * smooth(0.12, 0.05, Math.abs(x)) * smooth(top - 0.35, top - 0.22, y) })
-    makeRoom()
-    return {
-      trousers: low,
-      shirt: overSkin.fit(draw(put(shirt, 0, offset, matrices), J as Vec3[], down), skinned, normals, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return smooth(top + 0.08, top - 0.08, P[v * 3 + 1]) * (left * l + (1 - left) * r) }),
-    }
+    free.forEach((f, v) => (grip[v] = f ? Math.max(l, r) : 1))
+    const high = overSkin.fit(draw(put(shirt, 0, offset, matrices), J as Vec3[], down), skinned, normals, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return smooth(top + 0.08, top - 0.08, P[v * 3 + 1]) * (left * l + (1 - left) * r) })
+    makeRoom(high, low, down, 1 - Math.max(l, r))
+    return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
