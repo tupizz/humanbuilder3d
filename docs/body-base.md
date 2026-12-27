@@ -40,7 +40,7 @@ The same input gives the same bytes.
 4. `skin.ts` adds the columns up, hides the feet and puts on the shoes of `shoe.ts`: rings of their own from sole to collar, sized by the foot, that bend at the ball only.
    Their vertices and triangles come after those of the data file, so the numbers of the skin never change; `worn` holds the whole net with its marks.
 5. `folds.ts` runs in every frame, and `relax.ts` after it evens out the corners that the bones leave around the shoulder and in the armpit.
-6. `breath.ts` gives two shapes, belly and ribs, each the way of the skin from breathed out to breathed in. Their size follows from the air of a quiet breath, which comes to 2 to 4 mm at the front.
+6. `breath.ts` gives two shapes, belly and ribs, each the way of the skin from breathed out to breathed in. Their size follows from the air of a quiet breath, which comes to 2 to 4 mm each at the front, and to 6 mm where they overlap.
    Life asks for the breath, the movement answers with its height, and `src/three/mixer.ts` adds it to the folds. Nothing else writes the live offset. The clothes are the skin, so they breathe too.
 
 Corpo, Movimento and Vida all ask `src/viewer/body/builder.ts` for a person.
