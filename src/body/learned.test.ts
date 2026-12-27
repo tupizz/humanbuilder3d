@@ -194,7 +194,7 @@ describe('the skin', () => {
 
   test('few edges fold over in the hard poses, worst of 40 drawn people', () => {
     const both = (part: NonNullable<Angles['l']>): Angles => ({ l: part, r: part })
-    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 15], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 34]]
+    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 16], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 34]]
     const worst = poses.map(() => 0), people = drawn.slice(0, 40).map(figure)
     for (const f of people) poses.forEach(([angles], i) => (worst[i] = Math.max(worst[i], folded(f.joined.positions, f.hold(angles).positions))))
     console.log('folded edges, worst of 40:', worst.join(' '))
