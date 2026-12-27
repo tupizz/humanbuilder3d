@@ -38,22 +38,24 @@ The expressions stay at 8 bits in every row.
 On a busy Mac, in Node, one person takes 22 to 73 ms and opening the file 42 ms.
 No phone has been measured.
 
-## What we set ourselves
+## Who the person is
 
-- `SCATTER` 0.45 and `SEXES` 0.9: the net draws people close to the average and the sexes close to each other. Both numbers were chosen by eye.
-- Ancestry is guessed from the melanin of the person, because a person has no field for it.
+- `OPEN` 0.85: the net draws people at about half the spread of real heads along the large directions, and at 1.2 to 1.4 times along small ones. What is missing up to 0.85 is drawn by our own seed. The number comes from comparing the spread of eleven lengths with ANSUR II and a Brazilian table; from 0.9 on they spread more than people do.
+- `tools/gnm/steer.ts` moves the average woman and the average man to measured sizes, and says what one more unit of body mass index and one more year do to the shape. Each measured distance is linear in the modes, so the move is the smallest one that gives the measured change.
+- Fat reaches the face through that index. ANSUR II does not measure fat: 1.2 points of fat for one unit is our assumption.
+- Years: the measured part covers ears, nose, lips, lids and the arcs under the jaw. ANSUR ends at 58 years and the Brazilian table at 65; beyond that the same slope goes on.
+- `tools/gnm/fields.ts` holds four fields of our own: sag, hollow, fold and full. Their places and sizes were set by eye. No table was found for them.
+- `person.origins` chooses the blend of the four groups the net knows. The peoples of the Americas have no group of their own and use the one from East Asia, which is an approximation.
 - At rest the lids are brought towards one natural opening and low brows are lifted, so a still face looks neither afraid nor angry.
 - Shut lids are joined and lifted off the cornea, which otherwise came through on one of twelve people.
 
 ## Open
 
-- Neck: its width follows the body, but it is not joined to the 48 points of the ring. Over twelve people the ring lies 10 to 14 mm from the nearest vertex on average, 25 mm at worst. The bust has to be cut above the ring and the gap bridged with a strip.
-- Age: only the skin ages. The model has no control for age, so sagging, hollow temples and longer ears and nose must be added as our own displacement fields.
-- Children: the model covers adults only here; head proportions from growth tables would have to drive the shape.
-- Face fat: `person.fat` does not reach the face yet.
+- Neck: its width follows the body, but it is not joined to the 48 points of the ring. Over twelve people the ring lies 10 to 14 mm from the nearest vertex on average, 25 mm at worst.
+- Children: only adults here.
 - Lashes of a shut eye still point upwards.
 
-## Judged
+## Judged: tag face-base-1
 
 Two fresh critics, each blind to which sheet was which, compared twelve heads of this proof with the same twelve people of tag `face-3`, same skin and light.
 The first chose the proof with 96% confidence, 6/10 against 3/10, and read fear in two heads; the opening of the eyes was corrected after that.
