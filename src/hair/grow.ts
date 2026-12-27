@@ -412,17 +412,12 @@ function smooth(points: V3[]) {
 function growClipped(g: Growth): Strand[] {
   const { random, out, push } = collector(g, 'hair.clip')
   const shaved = g.spec.cut === 'shaved'
-  stubs(g, push, shaved ? (q) => smoothstep(0.8, 1, g.scalp.density(q)) : () => 1)
-  // A patch has an outline. Where the hair thins out every stub stands by itself, fewer and fewer.
-  if (shaved) for (const { root, q } of spread(g, 40000, 'hair.dots', (q) => { const v = g.scalp.density(q); return shavedShare(v) * smoothstep(1.02, 0.88, v) })) {
-    const u = normalize(cross(root.n, [0.3, 0.2, 0.93])), w = cross(root.n, u), full = 0.45 + 0.55 * g.scalp.density(q), long = Math.min(1.1, 0.6 + g.spec.top * 0.25) * full * mm
-    const comb = g.scalp.comb(g.scalp.local(root.p), root.n)
-    for (let i = 0; i < 2; i++) {
-      const from = add(root.p, add(scale(u, 3 * mm * random.normal()), scale(w, 3 * mm * random.normal()))), k = long * (0.6 + 0.6 * random.next())
-      g.field.clear(from, 0)
-      const to = add(from, add(scale(comb, 0.6 * k), add(scale(root.n, 0.7 * k), scale(u, 0.2 * k * random.normal()))))
-      push([from, to], 0.1 * full, Column.hair, 0, 0.6)
-    }
+  stubs(g, push, shaved ? (q) => Math.max(0, g.scalp.density(q) * 2 - 1) ** 2 : () => 1)
+  // Where it thins out the patches are small and hold few hairs, fewer and fewer of them, or their outline would show.
+  if (shaved) for (const { root, q } of spread(g, 24000, 'hair.dots', (q) => { const v = g.scalp.density(q); return shavedShare(v) * (1 - 0.9 * smoothstep(0.7, 1, v)) })) {
+    const u = normalize(cross(root.n, [random.normal(), random.normal(), random.normal()])), comb = g.scalp.comb(q, root.n), size = 6 * (0.8 + 0.4 * random.next())
+    const along = normalize(add(comb, scale(u, 0.4))), at = (s: number): V3 => add(root.p, add(scale(along, s * size * mm), scale(root.n, 0.0004)))
+    push([at(-0.5), at(0.5)], size, Column.sparse, 0, 1, undefined, root.n)
   }
   if (g.spec.cut === 'bald') for (const { root, q } of spread(g, 7500, 'hair.clipped', (q) => g.scalp.density(q))) {
     const hair = 8 + 4 * random.next()
