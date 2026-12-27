@@ -165,38 +165,41 @@ def from_markers(d):
     return turn(d, heading(d))
 
 
-def bvh(name):
-    """One trial of the CMU database, joints by forward kinematics."""
-    text = open(f'{DATA}/cmu-bvh/{name}.bvh', encoding='latin1').read()
-    head, motion = text.split('MOTION')
-    joints, stack, at = [], [], 0
-    for line in head.splitlines():
-        w = line.split()
-        if not w:
-            continue
-        if w[0] in ('ROOT', 'JOINT', 'End'):
-            joints.append({'name': w[1] if w[0] != 'End' else joints[stack[-1]]['name'] + 'End', 'parent': stack[-1] if stack else -1, 'order': []})
-            stack.append(len(joints) - 1)
-        elif w[0] == 'OFFSET':
-            joints[stack[-1]]['offset'] = np.array([float(v) for v in w[1:4]])
-        elif w[0] == 'CHANNELS':
-            joints[stack[-1]].update(order=w[2:], at=at)
-            at += int(w[1])
-        elif w[0] == '}':
-            stack.pop()
-    lines = motion.strip().splitlines()
-    rate = 1 / float(lines[1].split(':')[1])
-    # the first frame is a T-pose that the conversion added
-    v = np.array([[float(x) for x in l.split()] for l in lines[3:]])
-    step = max(1, round(rate / 60))
-    v, rate = v[::step], rate / step
+def skeleton(path, skip=0, t0=0, t1=1e9):
+    """Joint places and turns of a BVH file by forward kinematics, in its own units, at about 60 frames a second."""
+    joints, stack, at, lines, rate = [], [], 0, [], 0
+    with open(path, encoding='latin1') as f:
+        for line in f:
+            w = line.split()
+            if not w:
+                continue
+            if w[0] in ('ROOT', 'JOINT', 'End'):
+                joints.append({'name': w[1] if w[0] != 'End' else joints[stack[-1]]['name'] + 'End', 'parent': stack[-1] if stack else -1, 'order': []})
+                stack.append(len(joints) - 1)
+            elif w[0] == 'OFFSET':
+                joints[stack[-1]]['offset'] = np.array([float(v) for v in w[1:4]])
+            elif w[0] == 'CHANNELS':
+                joints[stack[-1]].update(order=w[2:], at=at)
+                at += int(w[1])
+            elif w[0] == '}':
+                stack.pop()
+            elif w[0] == 'Frame':
+                rate = 1 / float(w[-1])
+                break
+        step = max(1, round(rate / 60))
+        for i, line in enumerate(f):
+            t = (i - skip) / rate
+            if t > t1:
+                break
+            if i >= skip and t >= t0 and (i - skip) % step == 0 and line.strip():
+                lines.append([float(x) for x in line.split()])
+    v, rate = np.array(lines), rate / step
     P, R = {}, {}
     for j in joints:
         r, t = np.tile(np.eye(3), (len(v), 1, 1)), np.tile(j['offset'], (len(v), 1))
         for k, c in enumerate(j['order']):
             x = v[:, j['at'] + k]
             if c.endswith('position'):
-                t = t.copy()
                 t[:, 'XYZ'.index(c[0])] = x + (j['offset']['XYZ'.index(c[0])] if j['parent'] >= 0 else 0)
             else:
                 a, axis = np.radians(x), 'XYZ'.index(c[0])
@@ -209,13 +212,28 @@ def bvh(name):
         else:
             q = joints[j['parent']]['name']
             P[j['name']], R[j['name']] = P[q] + np.einsum('fij,fj->fi', R[q], t), R[q] @ r
+    return P, R, rate
+
+
+def bvh(name):
+    """One trial of the CMU database."""
+    P, R, rate = skeleton(f'{DATA}/cmu-bvh/{name}.bvh', 1)  # the first frame is a T-pose that the conversion added
     scale = 2.54 / 0.45 / 100
     two = lambda n: smooth(np.stack([P['Left' + n], P['Right' + n]], 1) * scale, rate, 10).transpose(1, 0, 2)
     rec = {'rate': rate, 'hip': two('UpLeg'), 'knee': two('Leg'), 'ankle': two('Foot'), 'toe': two('ToeBase'), 'shoulder': two('Arm'), 'elbow': two('ForeArm'), 'wrist': two('Hand'),
            'finger': two('HandIndex1') if 'LeftHandIndex1' in P else two('Hand'), 'R_pelvis': R['Hips'], 'R_chest': R['Spine1'], 'R_head': R['Head'], 'head': smooth(P['Head'] * scale, rate, 10), 'source': 'cmu', 'who': 'cmu' + name.split('_')[0], 'name': name}
-    foot = unit(rec['toe'] - rec['ankle'])
     rec['heel'] = rec['ankle'] - 0.25 * (rec['toe'] - rec['ankle']) * [1, 0, 1]
-    rec['foot'] = foot
-    rec['pelvis'] = rec['hip'].mean(0)
     rec['R_foot'] = np.stack([R['LeftFoot'], R['RightFoot']])
+    rec['pelvis'] = rec['hip'].mean(0)
+    return rec
+
+
+def andy(name, t0=0, t1=1e9):
+    """A part of one trial of AndyData-lab-onePerson, whose suit of inertial sensors writes centimetres and other names."""
+    P, R, rate = skeleton(glob.glob(f'{DATA}/andydata/bvh/*{name}*.bvh')[0], 0, t0, t1)
+    two = lambda n: smooth(np.stack([P['Left' + n], P['Right' + n]], 1) / 100, rate, 10).transpose(1, 0, 2)
+    rec = {'rate': rate, 'hip': two('Hip'), 'knee': two('Knee'), 'ankle': two('Ankle'), 'toe': two('Toe'), 'shoulder': two('Shoulder'), 'elbow': two('Elbow'), 'wrist': two('Wrist'), 'finger': two('WristEnd'),
+           'R_pelvis': R['Hips'], 'R_chest': R['Chest4'], 'R_head': R['Head'], 'head': smooth(P['Head'] / 100, rate, 10), 'source': 'andy', 'who': 'andy' + name.split('_')[0], 'name': name}
+    rec['heel'] = rec['ankle'] - 0.25 * (rec['toe'] - rec['ankle']) * [1, 0, 1]
+    rec['pelvis'] = rec['hip'].mean(0)
     return rec
