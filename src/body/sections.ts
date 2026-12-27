@@ -101,9 +101,9 @@ export function armSections(person: Person, m: Measures): LimbSection[] {
   const soft = clamp(c.fat * 1.5, 0, 0.3)
   // out, front, in, back
   const list: [string, number, number, [number, number, number, number]][] = [
-    ['shoulderCap', 0.05, upper, [1.28 + mu, 1.24 + mu, 0.85, 1.24 + mu]],
-    ['deltoid', 0.19, upper, [1.2 + mu, 1.1 + mu, 0.9, 1.1 + mu]],
-    ['deltoidEnd', 0.36, upper, [1.04 + mu * 0.5, 1.02, 0.95 + soft, 1.02 + soft]],
+    ['shoulderCap', 0.05, upper, [1.08 + mu, 1.14 + mu, 0.85, 1.14 + mu]],
+    ['deltoid', 0.19, upper, [1.1 + mu, 1.06 + mu, 0.9, 1.06 + mu]],
+    ['deltoidEnd', 0.36, upper, [1.0 + mu * 0.5, 1.02, 0.95 + soft, 1.02 + soft]],
     ['biceps', 0.52, upper, [0.95, 1.08 + mu, 0.94, 1.04 + mu + soft]],
     ['upperLow', 0.68, upper, [0.91, 0.99 + mu, 0.9, 0.99 + soft]],
     ['aboveElbow', 0.82, upper, [0.85, 0.86, 0.85, 0.87 + soft * 0.5]],
@@ -118,52 +118,4 @@ export function armSections(person: Person, m: Measures): LimbSection[] {
     ['wrist', 2.0, wrist, [0.77, 1.15, 0.75, 0.77]],
   ]
   return list.map(([name, s, r, [out, front, inner, back]]) => ({ name, s, r, reach: reach(out, front, inner, back) }))
-}
-
-/** One level of the trunk: its outline is a superellipse, pushed or pulled at named columns. */
-export interface TrunkLevel {
-  name: string
-  y: number
-  /** half breadth, and how far the front and back reach along z */
-  a: number
-  front: number
-  back: number
-  e: number
-  garment?: boolean
-  /** [angle in degrees from the front, metres outwards along the radius] */
-  marks: [number, number][]
-}
-
-/** Columns of the trunk ring, 15 degrees apart: how far a mark at `angle` reaches a column at `at`. */
-export const mark = (level: TrunkLevel, at: number): number =>
-  level.marks.reduce((sum, [angle, amount]) => sum + amount * Math.exp(-(((Math.abs(at) - angle) / 17) ** 2)), 0)
-
-export function trunkLevels(person: Person, m: Measures): TrunkLevel[] {
-  const c = composition(person)
-  const s = m.stature / 1.7
-  const h = m.heights
-  const hip = m.breadth.hip / 2, waist = m.breadth.waist / 2, chest = m.breadth.chest / 2
-  const shoulder = m.breadth.biacromial / 2
-  const topY = m.joints.shoulder[1] + 0.022 * s
-  const holeY = Math.max(h.chest + 0.028 * s, Math.min(h.axilla - 0.004 * s, topY - 0.075 * s))
-  const f = c.female, mu = Math.max(-1, c.muscle), d = c.defined
-  const belly = c.belly, low = c.low
-  const bust = f * clamp(0.55 + 2.6 * (c.fat + 0.02), 0.3, 1.5)
-  const pec = (1 - f) * (0.001 + 0.002 * Math.max(0, mu) + 0.02 * Math.max(0, c.fat))
-  type Row = Omit<TrunkLevel, 'marks' | 'a' | 'front' | 'back'> & { a: number; front: number; back: number; marks?: [number, number][] }
-  const rows: Row[] = [
-    // under the buttocks: tucked in behind, which makes the fold
-    { name: 'root', y: h.crotch + 0.012 * s, a: hip * 0.985, front: 0.092, back: -0.122 - 0.03 * low - 0.006 * f, e: 2.3, garment: true, marks: [[180, -0.028], [148, 0.012 + 0.006 * f]] },
-    { name: 'buttock', y: h.buttock, a: hip, front: 0.106 + 0.02 * belly, back: -0.132 - 0.045 * low - 0.006 * f, e: 2.35, garment: true, marks: [[180, -0.034], [148, 0.016 + 0.004 * f], [45, -0.004]] },
-    { name: 'hip', y: Math.max(h.buttock + 0.045 * s, h.trochanter + 0.045 * s), a: hip * 0.975, front: 0.104 + 0.05 * belly, back: -0.118 - 0.03 * low, e: 2.3, garment: true, marks: [[180, -0.018], [148, 0.008]] },
-    { name: 'belly', y: h.iliocristale - 0.035 * s, a: hip * mix(0.5, 0.42, f) + waist * mix(0.5, 0.58, f), front: 0.098 + 0.17 * belly, back: -0.09 - 0.02 * low, e: 2.3, garment: true, marks: [[180, -0.008], [155, 0.004], [105, 0.012 * low + 0.04 * belly]] },
-    { name: 'waist', y: h.waist, a: waist, front: 0.092 + 0.14 * belly, back: -0.086 - 0.012 * belly, e: 2.25, marks: [[180, -0.009 - 0.002 * mu], [155, 0.006], [0, -0.003], [105, 0.03 * belly]] },
-    { name: 'rib', y: h.tenthRib + 0.012 * s, a: waist * 0.45 + chest * 0.52, front: 0.1 + 0.07 * belly, back: -0.096, e: 2.3, marks: [[180, -0.007 - 0.002 * mu], [155, 0.005], [45, 0.004 * (1 - f)], [0, -0.004 * d], [90, 0.004 * Math.max(0, mu)]] },
-    { name: 'underchest', y: h.chest - 0.055 * s, a: chest * 0.95, front: 0.119 + 0.02 * c.fat, back: -0.108, e: 2.35, garment: true, marks: [[180, -0.006], [155, 0.004], [35, 0.004 * bust - 0.004 * f], [0, -0.0015]] },
-    { name: 'chest', y: h.chest, a: chest, front: 0.118 + 0.02 * c.fat, back: -0.115, e: 2.4, garment: true, marks: [[35, pec + 0.044 * bust], [0, -0.0015 - 0.006 * bust], [180, -0.005], [130, 0.003]] },
-    { name: 'axilla', y: holeY, a: chest * 1.0, front: 0.119 + 0.008 * mu + 0.008 * bust, back: -0.112, e: 2.45, garment: true, marks: [[30, pec + 0.008 * bust], [0, -0.002], [180, -0.005], [135, 0.006 + 0.004 * mu]] },
-    { name: 'upperChest', y: (holeY + topY) / 2, a: shoulder * 0.74, front: 0.104 + 0.004 * mu, back: -0.096, e: 2.4, garment: true, marks: [[180, -0.004], [135, 0.006], [0, -0.001]] },
-    { name: 'acromion', y: topY, a: shoulder * 0.8, front: 0.07, back: -0.068 - 0.004 * mu, e: 2.3, garment: true, marks: [[180, -0.004], [145, 0.008 + 0.005 * mu], [35, 0.01], [0, -0.008]] },
-  ]
-  return rows.map((r) => ({ ...r, front: r.front * s, back: r.back * s, marks: (r.marks ?? []).map(([at, v]) => [at, v * s]) }))
 }

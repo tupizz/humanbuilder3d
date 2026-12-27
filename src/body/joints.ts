@@ -7,7 +7,7 @@ import type { Measures } from '../person/measure.ts'
 import { cross, normalize, sub, type Vec3 } from '../person/vec.ts'
 import { mirrorX, SIDES, type Side } from './cage.ts'
 import { handLayout } from './extremities.ts'
-import { axisAngle, between, IDENTITY, inverse, mul, rotate, rx, ry, rz, type Quat } from './quat.ts'
+import { axisAngle, between, halfOf, IDENTITY, inverse, mul, rotate, rx, ry, rz, type Quat } from './quat.ts'
 import { bone, BONES } from './skeleton.ts'
 
 export interface Trunk { flex?: number; side?: number; twist?: number }
@@ -87,12 +87,15 @@ export function localRotations(m: Measures, a: Angles): Quat[] {
     const elevation = Math.acos(Math.max(-1, Math.min(1, Math.cos(arm.flex ?? 0) * Math.cos(arm.abd ?? 0))))
     const girdle = Math.min(1, Math.max(0, elevation - 0.52) / 2.3) * 0.85
     const shrug = arm.shrug ?? 0
-    const clavicle = rz(sign * (girdle * 0.32 + shrug))
-    const scapula = rz(sign * girdle * 0.68)
+    // reaching forward slides the whole girdle round the ribs
+    const reach = Math.max(0, Math.sin(arm.flex ?? 0)) * Math.cos(arm.abd ?? 0)
+    const clavicle = mul(ry(-sign * reach * 0.3), rz(sign * (girdle * 0.36 + shrug)))
+    const scapula = rz(sign * girdle * 0.66)
     set(`clavicle_${side}`, clavicle)
     set(`scapula_${side}`, scapula)
     const upper = mul(inverse(mul(clavicle, scapula)), target, inverse(rest))
     set(`upperarm_${side}`, upper)
+    set(`shoulder_half_${side}`, halfOf(upper))
 
     // the skin near the shoulder follows the swing of the arm but only a little of its turn about itself
     const upperAxis = normalize(sub(elbow, shoulder))
@@ -132,6 +135,7 @@ export function localRotations(m: Measures, a: Angles): Quat[] {
     }
 
     set(`thigh_${side}`, mul(rx(-(leg.flex ?? 0)), rz(sign * (leg.abd ?? 0)), ry(-sign * (leg.rot ?? 0))))
+    set(`hip_half_${side}`, halfOf(out[bone(`thigh_${side}`)]))
     set(`thigh_twist_01_${side}`, ry(sign * (leg.rot ?? 0) * 0.5))
     const thighDir = sub(j.knee, j.hip), shinDir = sub(j.ankle, j.knee)
     const restKnee = Math.atan2(thighDir[2], -thighDir[1]) - Math.atan2(shinDir[2], -shinDir[1])

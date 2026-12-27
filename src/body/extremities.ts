@@ -3,7 +3,8 @@ import type { Measures } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
 import type { Region } from '../person/part.ts'
 import { add, cross, dot, lerp, normalize, scale, sub, type Vec3 } from '../person/vec.ts'
-import { armFrame, chain, mirrorX, type Cage, type Side, type Weights } from './cage.ts'
+import { chain, type Cage, type Weights } from './cage.ts'
+import { armFrame, mirrorX, type Side } from './frames.ts'
 
 const sum = (...v: Vec3[]) => v.reduce(add)
 
@@ -109,7 +110,7 @@ function tube(
       const direction = add(scale(f1, Math.cos(phi)), scale(f2, Math.sin(phi)))
       directions.push(direction)
       const p = sum(ring.c, scale(f1, ring.a * Math.cos(phi)), scale(f2, ring.b * Math.sin(phi)))
-      return cage.add({ p, o: ring.c, groups: [], weights: vertex(p, ring.c, r) })
+      return cage.add({ p, weights: vertex(p, ring.c, r) })
     })
     cage.bridge(previous, ids, (i) => region(r, normalize(add(directions[i], directions[(i + 1) % n]))))
     previous = ids
@@ -136,7 +137,7 @@ function hand(cage: Cage, person: Person, m: Measures, side: Side, wrist: number
   const columns = [1, 0.5, 0, -0.5, -1]
   const section = (s: number, half: number, top: number[], bottom: number[], weights: Weights) => {
     const ids: number[] = []
-    const put = (p: Vec3) => ids.push(cage.add({ p, o: at(s * palm, 0, 0), groups: [], weights }))
+    const put = (p: Vec3) => ids.push(cage.add({ p, weights }))
     columns.forEach((c, i) => put(at(s * palm, c * half, top[i] * thick)))
     put(at(s * palm, -half * 1.1, -0.001))
     for (let i = 4; i >= 0; i--) put(at(s * palm, columns[i] * half, -bottom[i] * thick))
@@ -161,7 +162,7 @@ function hand(cage: Cage, person: Person, m: Measures, side: Side, wrist: number
   cage.bridge(p1, p2, (i) => (i >= 5 && i < 10 ? 'palm' : 'skin'))
   cage.bridge(p2, p3, (i) => (i >= 5 && i < 10 ? 'palm' : 'skin'))
 
-  const mid = [p3[11], ...[1, 2, 3].map((k) => cage.add({ p: at(0.985 * palm, columns[k] * breadth * 0.515, -0.0015), o: at(0.93 * palm, columns[k] * breadth * 0.515, 0), groups: [], weights: handWeights })), p3[5]]
+  const mid = [p3[11], ...[1, 2, 3].map((k) => cage.add({ p: at(0.985 * palm, columns[k] * breadth * 0.515, -0.0015), weights: handWeights })), p3[5]]
   layout.digits.slice(1).forEach((digit, f) => {
     const rim = [p3[f], p3[f + 1], mid[f + 1], p3[10 - (f + 1)], p3[10 - f], mid[f]]
     const [, knuckle, pip, dip, tip] = digit.joints
@@ -286,17 +287,16 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
         if (i === 7) (x += 0.0065), (y -= 0.006), (z -= 0.008)
       }
       const p = f.at(x * k, Math.max(0.0005, y * k), z * k)
-      return cage.add({ p, o: f.at(0, s.y * k, s.z * k), groups: [], weights: s.weights })
+      return cage.add({ p, weights: s.weights })
     })
     cage.bridge(previous, ids, (i) => (row >= 2 && i >= 8 && i < 14 ? 'sole' : 'skin'))
-    if (row === 5) cage.stations.push({ name: `ballOfFoot_${side}`, ids })
     previous = ids
   })
 
   const ring = previous
   const T = (c: number) => ring[c]
   const B = (c: number) => ring[14 - c]
-  const web = cage.add({ p: lerp(cage.vertices[T(2)].p, cage.vertices[B(2)].p, 0.5), o: f.at(0, 0.0165 * k, 0.14 * k), groups: [], weights: [[ball, 1]] })
+  const web = cage.add({ p: lerp(cage.vertices[T(2)].p, cage.vertices[B(2)].p, 0.5), weights: [[ball, 1]] })
   const toes = [
     { rim: [T(0), T(1), T(2), web, B(2), B(1), B(0), ring[15]], length: 0.06, r: 0.0148, splay: -0.04 },
     { rim: [T(2), T(3), B(3), B(2), web], length: 0.054, r: 0.0096, splay: 0.01 },

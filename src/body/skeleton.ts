@@ -50,6 +50,11 @@ const LIST: [string, string | null][] = [
   ['eye_r', 'head'],
   ...side('l'),
   ...side('r'),
+  // helpers: half the turn of the joint beside them, never driven by movement
+  ['hip_half_l', 'pelvis'],
+  ['hip_half_r', 'pelvis'],
+  ['shoulder_half_l', 'scapula_l'],
+  ['shoulder_half_r', 'scapula_r'],
 ]
 
 export const BONES: readonly string[] = LIST.map(([name]) => name)

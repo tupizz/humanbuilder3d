@@ -24,6 +24,8 @@ export function restJoints(m: Measures): Vec3[] {
     s('lowerarm_twist_02', lerp(j.elbow, j.wrist, 0.7))
     s('hand', j.wrist)
     s('thigh', j.hip)
+    s('hip_half', j.hip)
+    s('shoulder_half', j.shoulder)
     s('thigh_twist_01', j.hip)
     s('calf', j.knee)
     s('calf_twist_01', lerp(j.knee, j.ankle, 0.55))

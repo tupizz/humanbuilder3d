@@ -1,46 +1,36 @@
 /**
- * The body's quad cage: rings around the trunk and along each limb, joined at the shoulders, the crotch,
- * the palm and the ball of the foot. The topology is the same for everybody; only positions follow the measures.
+ * The body's quad cage, the same connectivity for everybody: a trunk of 36 columns, a pair-of-trousers strip
+ * under the crotch whose edge is the groin line in front, legs of 24, arms of 16 and a neck of 24. Its only
+ * irregular points on the trunk sit on bony landmarks: two per hip and four per shoulder, with five neighbours.
+ * Positions here are the drawn sections; form.ts then pulls the named curves into place.
  */
 import type { Measures } from '../person/measure.ts'
 import { NECK_RING, neckRing } from '../person/neck.ts'
-import type { Person } from '../person/person.ts'
+import { mix, type Person } from '../person/person.ts'
 import { regionId, type Region } from '../person/part.ts'
-import { add, cross, lerp, normalize, scale, sub, type Vec3 } from '../person/vec.ts'
+import { lerp, type Vec3 } from '../person/vec.ts'
 import { bone, BONES } from './skeleton.ts'
 import { handAndFoot } from './extremities.ts'
-import { around, armSections, legSections, mark, trunkLevels, type TrunkLevel } from './sections.ts'
+import { armFrame, legFrame, limbFrame, mirrorX, SIDES, type LimbFrame, type Side } from './frames.ts'
+import { armOf, armpitHeight, curve, legOf, neutralFit, Trunk, trunkProfile, type Fit, type Limb } from './surface.ts'
 
-/** Parts of the anatomy field a vertex is fitted to; none means the cage shape is kept. */
-export const GROUPS = ['trunk', 'arm_l', 'arm_r', 'leg_l', 'leg_r'] as const
-export type Group = (typeof GROUPS)[number]
+export { armFrame, legFrame, limbFrame, mirrorX, SIDES, type LimbFrame, type Side }
+
 export type Weights = [string, number][]
 
 export interface Vertex {
   p: Vec3
-  /** where the fitting ray starts */
-  o: Vec3
-  groups: Group[]
   weights: Weights
-  /** 0 shorts and top, else bare */
+  /** shorts and top */
   garment?: boolean
-}
-
-export interface Station {
-  name: string
-  ids: number[]
-  /** caliper targets, and which end of the depth stays where it was drawn */
-  width?: number
-  depth?: number
-  hold?: 'front' | 'back'
+  /** how readily fat thickens here, which is how the volume is closed */
+  soft?: number
 }
 
 export class Cage {
   vertices: Vertex[] = []
   faces: number[][] = []
   faceRegion: number[] = []
-  /** closed rings that a tape measure goes around */
-  stations: Station[] = []
   /** cage vertices of the open neck ring, front first, towards the person's left */
   neck: number[] = []
 
@@ -58,6 +48,32 @@ export class Cage {
       this.face([a[i], a[j], b[j], b[i]], region(i))
     }
   }
+  /** joins two rings of different length, each given with the angle of every vertex in degrees, ascending */
+  zip(a: number[], angleA: number[], b: number[], angleB: number[]) {
+    const turn = (x: number) => ((x % 360) + 360) % 360
+    const apart = (x: number) => Math.abs(turn(x - angleA[0] + 180) - 180)
+    const first = angleB.reduce((best, v, i) => (apart(v) < apart(angleB[best]) ? i : best), 0)
+    const unroll = (list: number[], from: number) => {
+      const out: number[] = []
+      for (let i = 0; i <= list.length; i++) {
+        let v = turn(list[(from + i) % list.length] - angleA[0])
+        if (i === 0 && v > 180) v -= 360
+        while (i && v <= out[i - 1]) v += 360
+        out.push(v)
+      }
+      return out
+    }
+    const ua = unroll(angleA, 0), ub = unroll(angleB, first)
+    const A = (i: number) => a[i % a.length], B = (j: number) => b[(first + j) % b.length]
+    const tolerance = 180 / Math.max(a.length, b.length)
+    let i = 0, j = 0
+    while (i < a.length || j < b.length) {
+      const na = i < a.length ? ua[i + 1] : Infinity, nb = j < b.length ? ub[j + 1] : Infinity
+      if (Math.abs(na - nb) < tolerance) this.face([A(i), A(i + 1), B(j + 1), B(j)]), i++, j++
+      else if (na < nb) this.face([A(i), A(i + 1), B(j)]), i++
+      else this.face([A(i), B(j + 1), B(j)]), j++
+    }
+  }
 }
 
 /** Blends linearly between bones along a coordinate: each entry is [coordinate, bone]. */
@@ -73,7 +89,7 @@ export function chain(x: number, knots: [number, string][]): Weights {
   return [[knots[knots.length - 1][1], 1]]
 }
 
-export const mirrorWeights = (w: Weights): Weights => w.map(([name, v]) => [name.replace(/_l$/, '_r'), v])
+const blend = (x: Weights, y: Weights, t: number): Weights => [...x.map(([name, w]): [string, number] => [name, w * (1 - t)]), ...y.map(([name, w]): [string, number] => [name, w * t])]
 
 export function denseWeights(cage: Cage): Float32Array {
   const out = new Float32Array(cage.vertices.length * BONES.length)
@@ -85,278 +101,316 @@ export function denseWeights(cage: Cage): Float32Array {
   return out
 }
 
-export const SIDES = ['l', 'r'] as const
-export type Side = (typeof SIDES)[number]
-export const mirrorX = (p: Vec3): Vec3 => [-p[0], p[1], p[2]]
+export const TRUNK = 36
+const RING = 24
+/** trunk rows above the groin line, rows the arm opening spans, rows of the neck */
+export const RISE = 14, HOLE = 4, NECK = 5
+/** columns that bound the arm opening on the left */
+export const ARM_FIRST = 5, ARM_LAST = 12
+/** leg loops from the groin line down to the first level ring */
+export const LOOPS = 9
+/** strip rows from the front, under the crotch, to the back */
+export const STRIP = 14
+const LEG_ROWS = [0.42, 0.46, 0.5, 0.58, 0.66, 0.73, 0.76, 0.8, 0.86, 0.9, 0.95, 0.99, 1.03, 1.07, 1.11, 1.14, 1.19, 1.25, 1.31, 1.36, 1.43, 1.5, 1.57, 1.65, 1.72, 1.79, 1.85]
+export const ARM_ROWS = [0.04, 0.09, 0.14, 0.2, 0.27, 0.34, 0.4, 0.46, 0.52, 0.6, 0.68, 0.75, 0.82, 0.88, 0.94, 0.97, 1.01, 1.06, 1.1, 1.21, 1.3, 1.38, 1.47, 1.56, 1.65, 1.74, 1.9]
+const DEG = Math.PI / 180
 
-const TRUNK = 24
-/** columns of the trunk ring that the arm opens, left side */
-const HOLE_FIRST = 4
-const HOLE_LAST = 8
+/** angle of a leg column: zero in front, ninety outwards */
+export const legAngle = (k: number) => 15 * (k + 1)
+/** angle of an arm column: zero outwards, ninety in front */
+export const armAngle = (k: number) => 101.25 + 22.5 * k
 
-function superellipse(t: number, a: number, front: number, back: number, e: number, zc: number): [number, number] {
-  const sin = Math.sin(t), cos = Math.cos(t)
-  const x = a * Math.sign(sin) * Math.abs(sin) ** (2 / e)
-  const half = cos >= 0 ? front - zc : zc - back
-  const z = zc + half * Math.sign(cos) * Math.abs(cos) ** (2 / e)
-  return [x, z]
+const step = (a: number, b: number, v: number) => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)))
+  return t * t * (3 - 2 * t)
 }
 
-function trunkWeights(m: Measures, p: Vec3): Weights {
-  const j = m.joints
-  const w = chain(p[1], [
-    [j.pelvis[1] + 0.02, 'pelvis'],
-    [j.spine_01[1] + 0.03, 'spine_01'],
-    [j.spine_02[1] + 0.02, 'spine_02'],
-    [j.spine_03[1] + 0.03, 'spine_03'],
-    [j.neck_01[1] + 0.02, 'neck_01'],
-  ])
-  const side: Side = p[0] >= 0 ? 'l' : 'r'
-  const x = Math.abs(p[0])
-  const step = (a: number, b: number, v: number) => {
-    const t = Math.max(0, Math.min(1, (v - a) / (b - a)))
-    return t * t * (3 - 2 * t)
-  }
-  const blend = (name: string, amount: number) => {
-    for (const entry of w) entry[1] *= 1 - amount
-    w.push([name, amount])
-  }
-  // shoulder girdle: clavicle in front and above, scapula behind, then the arm itself
-  const high = step(j.spine_03[1] - 0.02, j.shoulder[1], p[1])
-  const out = step(0.025, j.shoulder[0] * 0.85, x)
-  if (p[2] < -0.02) blend(`scapula_${side}`, 0.75 * out * step(j.spine_03[1] - 0.06, j.spine_03[1] + 0.07, p[1]))
-  else blend(`clavicle_${side}`, 0.8 * out * high)
-  blend(`upperarm_twist_01_${side}`, 0.5 * step(j.shoulder[0] * 0.62, j.shoulder[0] * 1.05, x) * step(j.shoulder[1] - 0.17, j.shoulder[1] - 0.04, p[1]))
-  // the buttocks, groin and hips follow the thigh
-  const low = step(j.hip[1] + 0.085, j.hip[1] - 0.06, p[1])
-  blend(`thigh_${side}`, low * (0.32 + 0.42 * step(0.01, 0.1, x)) * (1 - 0.45 * step(j.hip[2] - 0.02, j.hip[2] - 0.09, p[2])))
-  return w
+/** Vertex numbers by their place in the topology. Rows run upwards on the trunk and downwards on limbs. */
+export interface Layout {
+  /** [row 0..RISE][column 0..35] */
+  trunk: number[][]
+  /** [row 0..HOLE][column], -1 where the arm is */
+  girdle: number[][]
+  /** [row 0..NECK][0..23]; row 0 is the top of the girdle, the last one the seam */
+  neck: number[][]
+  /** [row 0..STRIP][0..8], from the right side to the left */
+  strip: number[][]
+  /** [left, right][loop or row][0..23]; row 0 is the groin line */
+  leg: number[][][]
+  /** [left, right][0 the opening, then down the arm][0..15] */
+  arm: number[][][]
 }
 
-export function buildCage(person: Person, m: Measures): Cage {
+export interface Drawn {
+  cage: Cage
+  layout: Layout
+  trunk: Trunk
+  leg: Limb
+  arm: Limb
+}
+
+/** Height of the ring the trunk starts from, going round from the front: it is the upper end of the groin line. */
+export function baseRing(m: Measures): [number, number][] {
+  const s = m.stature / 1.7
+  const h = m.heights
+  return [
+    [0, h.crotch + 0.115 * s],
+    [4, h.iliocristale - 0.085 * s],
+    [9, h.trochanter + 0.06 * s],
+    [14, h.buttock + 0.065 * s],
+    [18, h.buttock + 0.085 * s],
+  ]
+}
+
+export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()): Drawn {
   const cage = new Cage()
   const s = m.stature / 1.7
+  const h = m.heights
   const j = m.joints
-  const levels = trunkLevels(person, m)
-  const trunk: number[][] = []
-  const zc = (l: TrunkLevel) => (l.front + l.back) / 2
+  const trunk = new Trunk(trunkProfile(person, m), fit)
+  const leg = legOf(person, m, fit)
+  const arm = armOf(person, m, fit)
+  const holeY = armpitHeight(m)
+  const topY = j.shoulder[1] + 0.022 * s
+  const female = 1 - person.sex
+  const mirrorColumn = (c: number) => (TRUNK - c) % TRUNK
+  const half = (c: number) => Math.min(c, TRUNK - c)
+  const at = (y: number, c: number) => {
+    const p = trunk.at(y, c * 10 * DEG)
+    if (c === 0 || c === TRUNK / 2) p[0] = 0
+    return p
+  }
+  const ring = baseRing(m)
+  const y0 = (c: number) => curve(ring, half(c))
+  const rowY = (k: number, c: number) => {
+    const low = mix(h.waist, h.iliocristale, 0.4)
+    return k <= 4 ? y0(c) + ((low - y0(c)) * k) / 4 : low + ((holeY - low) * (k - 4)) / (RISE - 4)
+  }
 
-  levels.forEach((level, row) => {
-    const ids: number[] = []
-    const hole = level.name === 'upperChest'
-    for (let i = 0; i < TRUNK; i++) {
-      const t = (2 * Math.PI * i) / TRUNK
-      const column = Math.min(i, TRUNK - i)
-      if (hole && column > HOLE_FIRST && column < HOLE_LAST) {
-        ids.push(-1)
-        continue
-      }
-      let [x, z] = superellipse(t, level.a, level.front, level.back, level.e, zc(level))
-      const push = mark(level, column * 15), out = Math.hypot(x, z - zc(level)) || 1
-      x += (x / out) * push
-      z += ((z - zc(level)) / out) * push
-      const p: Vec3 = [i === 0 || i === TRUNK / 2 ? 0 : x, level.y, z]
-      const atArm = column >= HOLE_FIRST && column <= HOLE_LAST && row >= 8
-      let o: Vec3 = [0, level.y, zc(level)]
-      let groups: Group[] = ['trunk']
-      if (row === 0 && column > 0 && column < TRUNK / 2) groups = ['trunk', i < TRUNK / 2 ? 'leg_l' : 'leg_r']
-      if (atArm) {
-        const arm = i < TRUNK / 2 ? 'arm_l' : 'arm_r'
-        const joint = i < TRUNK / 2 ? j.shoulder : mirrorX(j.shoulder)
-        o = [joint[0] * 0.8, Math.min(level.y, joint[1]) - 0.012 * s, zc(level) * 0.5 + joint[2] * 0.5]
-        groups = level.name === 'axilla' ? ['trunk'] : ['trunk', arm]
-        if (level.name === 'axilla') o = [0, level.y, zc(level)]
-      }
-      ids.push(cage.add({ p, o, groups, weights: trunkWeights(m, p), garment: level.garment }))
+  const spine = (k: number): Weights => chain(k, [[1, 'pelvis'], [4, 'spine_01'], [7, 'spine_02'], [11, 'spine_03']])
+  /** the shoulder girdle takes the skin near the arm: clavicle in front, scapula behind */
+  const girdle = (base: Weights, c: number, amount: number): Weights => {
+    const col = half(c), side: Side = c <= TRUNK / 2 ? 'l' : 'r'
+    const front = col <= 9
+    const reach = front ? step(0.5, ARM_FIRST, col) : step(18, ARM_LAST + 0.5, col)
+    return blend(base, [[`${front ? 'clavicle' : 'scapula'}_${side}`, 1]], amount * reach)
+  }
+
+  // the trunk, from the ring of the groin's upper end to the armpit
+  const trunkIds: number[][] = []
+  for (let k = 0; k <= RISE; k++) {
+    trunkIds.push(Array.from({ length: TRUNK }, (_, c) => {
+      const col = half(c)
+      const lift = step(RISE - 5, RISE + HOLE, k)
+      const soft = k < 9 ? (col < 14 ? 1 : 0.7) * step(10, 6, k) : col < 5 ? 0.35 : 0.15
+      return cage.add({ p: at(rowY(k, c), c), weights: girdle(spine(k), c, 0.55 * lift), garment: k <= 2 || k >= 10, soft })
+    }))
+  }
+
+  // over the shoulder the two columns beside the arm come together
+  const girdleIds: number[][] = [trunkIds[RISE]]
+  for (let row = 1; row <= HOLE; row++) {
+    girdleIds.push(Array.from({ length: TRUNK }, (_, c) => {
+      const col = half(c)
+      if (col > ARM_FIRST && col < ARM_LAST) return -1
+      const p = at(holeY + ((topY - holeY) * row) / HOLE, c)
+      return cage.add({ p, weights: girdle(spine(RISE), c, 0.55 + 0.35 * (row / HOLE)), garment: true, soft: 0.15 })
+    }))
+  }
+
+  // the neck: the slope of the shoulder runs in before it runs up
+  const top = girdleIds[HOLE].filter((v) => v >= 0)
+  const ringPos = neckRing(m)
+  const seam: Vec3[] = Array.from({ length: RING }, (_, i) => {
+    const k = i * (NECK_RING / RING) * 3
+    return [ringPos.positions[k], ringPos.positions[k + 1], ringPos.positions[k + 2]]
+  })
+  const muscle = (person.muscle - (16 + 4 * person.sex)) / 4
+  const trapezius = 0.012 * s * (1 + muscle)
+  const neckIds: number[][] = [top]
+  for (let row = 1; row < NECK; row++) {
+    const inward = [0, 0.3, 0.55, 0.76, 0.93][row], rise = [0, 0.14, 0.29, 0.45, 0.65][row]
+    neckIds.push(seam.map((end, i) => {
+      const from = cage.vertices[top[i]].p
+      const t = (2 * Math.PI * i) / RING
+      const p: Vec3 = [from[0] + (end[0] - from[0]) * inward, from[1] + (end[1] - from[1]) * rise + trapezius * Math.abs(Math.sin(t)) * Math.sin(Math.PI * inward), from[2] + (end[2] - from[2]) * inward]
+      if (i === 0 || i === RING / 2) p[0] = 0
+      const hold = [0, 0.7, 0.45, 0.2, 0.05][row]
+      return cage.add({ p, weights: blend([['neck_01', 1]], cage.vertices[top[i]].weights, hold), garment: row === 1 })
+    }))
+  }
+  cage.neck = seam.map((p, i) => cage.add({ p, weights: [['neck_01', ringPos.weights[i * 4]], ['neck_02', ringPos.weights[i * 4 + 1]]] }))
+  neckIds.push(cage.neck)
+
+  for (let k = 0; k < RISE; k++) cage.bridge(trunkIds[k], trunkIds[k + 1])
+  for (let row = 0; row < HOLE; row++) {
+    for (let c = 0; c < TRUNK; c++) {
+      const d = (c + 1) % TRUNK
+      const open = (c >= ARM_FIRST && c < ARM_LAST) || (c >= TRUNK - ARM_LAST && c < TRUNK - ARM_FIRST)
+      if (!open) cage.face([girdleIds[row][c], girdleIds[row][d], girdleIds[row + 1][d], girdleIds[row + 1][c]])
     }
-    trunk.push(ids)
-    if (row < 8) {
-      const station: Station = { name: level.name, ids }
-      if (level.name === 'buttock') Object.assign(station, { width: m.breadth.hip, depth: m.depth.buttock, hold: 'front' })
-      if (level.name === 'waist') Object.assign(station, { width: m.breadth.waist, depth: m.depth.waist, hold: 'back' })
-      if (level.name === 'chest') Object.assign(station, { width: m.breadth.chest, depth: m.depth.chest })
-      cage.stations.push(station)
+  }
+  for (let row = 0; row < NECK; row++) cage.bridge(neckIds[row], neckIds[row + 1])
+
+  // the strip: its edges are the groin line in front and run up over the buttocks behind
+  const stripIds: number[][] = [Array.from({ length: 9 }, (_, i) => trunkIds[0][(i - 4 + TRUNK) % TRUNK])]
+  const front = (y: number, x: number) => surfaceZ(trunk, y, x, 1)
+  const back = (y: number, x: number) => surfaceZ(trunk, y, x, -1)
+  const asis = cage.vertices[trunkIds[0][4]].p
+  const hollow = cage.vertices[trunkIds[0][14]].p
+  const f0 = y0(0), b0 = y0(18)
+  const pubic: Vec3 = [0.03 * s, h.crotch + 0.028 * s, 0.062 * s]
+  const centre: Vec3[] = [], edge: Vec3[] = []
+  for (let r = 1; r < STRIP; r++) {
+    if (r <= 5) {
+      const t = r / 5
+      const y = mix(f0, h.crotch + 0.03 * s, t)
+      centre[r] = [0, y, mix(front(f0, 0), 0.078 * s, t * t)]
+      const e = lerp(asis, pubic, t)
+      edge[r] = [e[0], mix(asis[1], pubic[1], t ** 0.9), mix(asis[2], front(e[1], e[0]) - 0.012 * s, Math.min(1, t * 3))]
+    } else if (r <= 8) {
+      const t = (r - 5) / 4
+      const z = mix(0.078 * s, -0.052 * s, t)
+      centre[r] = [0, h.crotch - 0.002 * s, z]
+      edge[r] = [(0.022 + 0.004 * female) * s, h.crotch - 0.008 * s, z]
+    } else {
+      // up the back: the cleft in the middle, the buttock's own loop at the side
+      const i = r - 9
+      const cy = mix(h.crotch, b0, [0.12, 0.28, 0.45, 0.63, 0.82][i])
+      centre[r] = [0, cy, back(cy, 0)]
+      const x = hollow[0] * [0.22, 0.42, 0.6, 0.77, 0.9][i]
+      const y = mix(h.crotch, hollow[1], [0.07, 0.22, 0.4, 0.6, 0.8][i])
+      edge[r] = [x, y, back(y, x)]
     }
+  }
+  for (let r = 1; r < STRIP; r++) {
+    stripIds.push(Array.from({ length: 9 }, (_, i) => {
+      const u = (i - 4) / 4, a = Math.abs(u)
+      const c = centre[r], e = edge[r]
+      const p: Vec3 = [e[0] * u, c[1] + (e[1] - c[1]) * a ** 1.5, c[2] + (e[2] - c[2]) * a * a]
+      const share = r >= 9 ? [0.3, 0.3, 0.2, 0.08, 0][r - 9] * a * a : r >= 6 ? 0.3 * a : 0
+      const side: Side = u >= 0 ? 'l' : 'r'
+      const soft = r >= 9 ? 0.9 * step(0, 0.5, a) : r <= 3 ? 0.9 : 0.1
+      return cage.add({ p, weights: blend([['pelvis', 1]], [[`hip_half_${side}`, 1]], share), garment: true, soft })
+    }))
+  }
+  stripIds.push(Array.from({ length: 9 }, (_, i) => trunkIds[0][18 + 4 - i]))
+  for (let r = 0; r < STRIP; r++) for (let i = 0; i < 8; i++) cage.face([stripIds[r][i], stripIds[r][i + 1], stripIds[r + 1][i + 1], stripIds[r + 1][i]])
+
+  // the legs
+  const legIds: number[][][] = [[], []]
+  const groin = SIDES.map((side) => {
+    const column = side === 'l' ? (c: number) => c : mirrorColumn
+    const strip = side === 'l' ? 8 : 0
+    return [...Array.from({ length: 11 }, (_, i) => trunkIds[0][column(4 + i)]), ...Array.from({ length: 13 }, (_, i) => stripIds[13 - i][strip])]
+  })
+  const level = Array.from({ length: RING }, (_, k) => leg.at(0.36, legAngle(k)))
+  /** share of the thigh by loop: in front of the groin line, behind the fold, and at the outer side */
+  const ahead = [0.06, 0.4, 0.72, 0.9, 0.98, 1, 1, 1, 1, 1]
+  const behind = [0.02, 0.1, 0.2, 0.36, 0.54, 0.72, 0.86, 0.95, 1, 1]
+  const beside = [0.12, 0.3, 0.5, 0.68, 0.82, 0.92, 0.98, 1, 1, 1]
+  const hipShare = (loop: number, k: number): number => {
+    const angle = legAngle(k) * DEG
+    const b = Math.max(0, -Math.cos(angle)) ** 1.4
+    const f = Math.max(0, Math.cos(angle)) ** 1.4
+    return b * behind[loop] + f * ahead[loop] + Math.max(0, 1 - b - f) * beside[loop]
+  }
+  /** pelvis, half bone and thigh in turn, so a deep bend keeps its thickness */
+  const hipWeights = (share: number, side: Side): Weights =>
+    share < 0.5 ? [['pelvis', 1 - 2 * share], [`hip_half_${side}`, 2 * share]] : [[`hip_half_${side}`, 2 - 2 * share], [`thigh_${side}`, 2 * share - 1]]
+  const legChain = (row: number, side: Side): Weights =>
+    chain(row, [[0.86, 'thigh'], [1.13, 'calf'], [1.4, 'calf'], [1.8, 'calf_twist_01']]).map(([name, w]) => [`${name}_${side}`, w])
+  const clear = (p: Vec3): Vec3 => (p[0] < 0.004 ? [0.004 + Math.max(0, p[0] + 0.02) * 0.1, p[1], p[2]] : p)
+  SIDES.forEach((side, n) => {
+    const put = (p: Vec3, weights: Weights, garment: boolean, soft: number) => cage.add({ p: side === 'l' ? p : mirrorX(p), weights, garment, soft })
+    let previous = groin[n]
+    legIds[n].push(previous)
+    previous.forEach((v, k) => (cage.vertices[v].weights = hipWeights(hipShare(0, k), side)))
+    for (let loop = 1; loop <= LOOPS; loop++) {
+      const t = loop / LOOPS
+      const ids = Array.from({ length: RING }, (_, k) => put(clear(lerp(cage.vertices[groin[0][k]].p, level[k], t)), hipWeights(hipShare(loop, k), side), true, 0.7 - 0.3 * t))
+      cage.bridge(previous, ids)
+      legIds[n].push((previous = ids))
+    }
+    for (const row of LEG_ROWS) {
+      const ids = Array.from({ length: RING }, (_, k) => put(clear(leg.at(row, legAngle(k))), legChain(row, side), row < 0.45, row < 0.8 ? 0.35 : row < 1.6 ? 0.08 : 0))
+      cage.bridge(previous, ids)
+      legIds[n].push((previous = ids))
+    }
+    // the ankle the foot grows from has sixteen columns
+    const ankleAngle = Array.from({ length: 16 }, (_, i) => -45 + 22.5 * i)
+    const ankle = ankleAngle.map((phi) => put(leg.at(1.91, phi), legChain(1.91, side), false, 0))
+    cage.zip(previous, Array.from({ length: RING }, (_, k) => legAngle(k)), ankle, ankleAngle)
+    handAndFoot.foot(cage, person, m, side, ankle)
   })
 
-  // the base of the neck, halfway up to the seam, then the seam itself
-  const ring = neckRing(m)
-  const top = levels[levels.length - 1]
-  const seam: Vec3[] = []
-  for (let i = 0; i < TRUNK; i++) {
-    const k = i * (NECK_RING / TRUNK) * 3
-    seam.push([ring.positions[k], ring.positions[k + 1], ring.positions[k + 2]])
-  }
-  const trapezius = 0.011 * s * (1 + (person.muscle - (16 + 4 * person.sex)) / 4)
-  for (const [name, share] of [['neckBase', 0.52], ['neckRoot', 0.83]] as const) {
-    const ids = seam.map((end, i) => {
-      const t = (2 * Math.PI * i) / TRUNK
-      const [x, z] = superellipse(t, top.a, top.front, top.back, top.e, zc(top))
-      // the shoulder slope runs in before it runs up
-      const inward = share === 0.52 ? 0.55 : 0.93
-      const rise = share === 0.52 ? 0.3 : 0.62
-      const p: Vec3 = [x + (end[0] - x) * inward, top.y + (end[1] - top.y) * rise + trapezius * Math.abs(Math.sin(t)) * (share === 0.52 ? 1 : 0.3), z + (end[2] - z) * inward]
-      if (i === 0 || i === TRUNK / 2) p[0] = 0
-      // a plain tank top: its neckline is this ring, its armholes the rims of the arms
-      return cage.add({ p, o: p, groups: [], weights: trunkWeights(m, p), garment: share === 0.52 })
+  // the arms, from the opening between trunk, girdle and shoulder
+  const armIds: number[][][] = [[], []]
+  const openingColumns: [number, number][] = [
+    ...Array.from({ length: 8 }, (_, i): [number, number] => [0, ARM_FIRST + i]),
+    ...[1, 2, 3, 4].map((row): [number, number] => [row, ARM_LAST]),
+    ...[4, 3, 2, 1].map((row): [number, number] => [row, ARM_FIRST]),
+  ]
+  const shoulder = j.shoulder
+  const cy = (holeY + topY) / 2, rise = (topY - holeY) / 2
+  const opening = openingColumns.map((_, k): Vec3 => {
+    const a = armAngle(k) * DEG
+    const x = mix(shoulder[0] * 0.8, shoulder[0] + 0.006 * s, (Math.cos(a) + 1) / 2)
+    return [x, cy + rise * Math.cos(a), shoulder[2] + 0.06 * s * Math.sin(a)]
+  })
+  SIDES.forEach((side, n) => {
+    const rim = openingColumns.map(([row, c], k) => {
+      const id = girdleIds[row][side === 'l' ? c : mirrorColumn(c)]
+      const a = armAngle(k) * DEG
+      const v = cage.vertices[id]
+      v.p = side === 'l' ? opening[k] : mirrorX(opening[k])
+      const up = Math.max(0, Math.cos(a)), under = Math.max(0, -Math.cos(a))
+      const ahead = Math.max(0, Math.sin(a)), aft = Math.max(0, -Math.sin(a))
+      // the skin over the tip of the shoulder belongs to clavicle and scapula, not to the arm
+      v.weights = [
+        [`clavicle_${side}`, ahead + 0.5 * up],
+        [`scapula_${side}`, aft + 0.5 * up],
+        ['spine_03', 0.6 * under],
+        [`shoulder_half_${side}`, 0.4 * under + 0.2 * (ahead + aft)],
+      ]
+      v.garment = true
+      return id
     })
-    cage.stations.push({ name, ids })
-    trunk.push(ids)
-  }
-  cage.neck = seam.map((p, i) => cage.add({ p, o: p, groups: [], weights: [['neck_01', ring.weights[i * 4]], ['neck_02', ring.weights[i * 4 + 1]]] }))
-  trunk.push(cage.neck)
-
-  for (let row = 0; row + 1 < trunk.length; row++) {
-    const a = trunk[row], b = trunk[row + 1]
-    for (let i = 0; i < TRUNK; i++) {
-      const k = (i + 1) % TRUNK
-      const column = Math.min(i, TRUNK - 1 - i)
-      const inHole = (row === 8 || row === 9) && column >= HOLE_FIRST && column < HOLE_LAST
-      if (!inHole) cage.face([a[i], a[k], b[k], b[i]])
-    }
-  }
-
-  // perineum: a strip from the back to the front between the two thighs
-  const root = levels[0]
-  const perineum = [
-    [-0.62, -0.02],
-    [-0.02, -0.028],
-    [0.7, -0.004],
-  ].map(([along, drop]) => {
-    const z = zc(root) + along * (along < 0 ? zc(root) - root.back : root.front - zc(root))
-    const p: Vec3 = [0, root.y + drop * s, z]
-    return cage.add({ p, o: p, groups: [], weights: [['pelvis', 1]], garment: true })
-  })
-
-  for (const side of SIDES) {
-    const mirrored = side === 'r'
-    leg(cage, person, m, side, trunk[0], perineum)
-    // the arm starts from the twelve vertices around the hole
-    const column = (c: number) => (mirrored ? (TRUNK - c) % TRUNK : c)
-    const lower = trunk[8], middle = trunk[9], upper = trunk[10]
-    const rim = [
-      upper[column(6)], upper[column(5)], upper[column(4)], middle[column(4)], lower[column(4)], lower[column(5)],
-      lower[column(6)], lower[column(7)], lower[column(8)], middle[column(8)], upper[column(8)], upper[column(7)],
-    ]
-    const wrist = arm(cage, person, m, side, rim)
+    armIds[n].push(rim)
+    let previous = rim
+    ARM_ROWS.forEach((row, index) => {
+      const ids = Array.from({ length: 16 }, (_, k) => {
+        const a = armAngle(k) * DEG
+        const near = Math.max(0, 1 - (index + 1) / 5)
+        const p = lerp(arm.at(row, armAngle(k)), opening[k], near * near)
+        // the outer top stays with the girdle longest, the armpit lets go first
+        const u = Math.max(0, Math.min(1, (index + 1) / 6 - 0.2 * Math.cos(a)))
+        const base: Weights = Math.cos(a) < -0.3 ? [['spine_03', 1]] : [[`clavicle_${side}`, 0.5 + 0.4 * Math.sin(a)], [`scapula_${side}`, 0.5 - 0.4 * Math.sin(a)]]
+        const along = chain(row, [[0.3, 'upperarm_twist_01'], [0.6, 'upperarm'], [0.86, 'upperarm'], [1.14, 'lowerarm'], [1.38, 'lowerarm_twist_01'], [1.72, 'lowerarm_twist_02'], [1.95, 'lowerarm_twist_02'], [2.08, 'hand']]).map(([name, w]): [string, number] => [`${name}_${side}`, w])
+        const middle: Weights = [[`shoulder_half_${side}`, 1]]
+        const weights = u < 0.5 ? blend(base, middle, 2 * u) : blend(middle, along, 2 * u - 1)
+        return cage.add({ p: side === 'l' ? p : mirrorX(p), weights, soft: row < 0.8 ? 0.3 : 0.05 })
+      })
+      cage.bridge(previous, ids)
+      armIds[n].push((previous = ids))
+    })
+    const wristAngle = Array.from({ length: 12 }, (_, i) => 30 * i)
+    const wrist = wristAngle.map((phi) => {
+      const p = arm.at(2, phi)
+      return cage.add({ p: side === 'l' ? p : mirrorX(p), weights: [[`lowerarm_twist_02_${side}`, 0.4], [`hand_${side}`, 0.6]] })
+    })
+    cage.zip(previous, Array.from({ length: 16 }, (_, k) => armAngle(k)), wrist, wristAngle)
     handAndFoot.hand(cage, person, m, side, wrist)
-  }
-  return cage
-}
-
-export interface LimbFrame { at(s: number): Vec3; u(s: number): Vec3; w(s: number): Vec3 }
-
-/** Frame along a two-bone limb; `s` is 0 at the top joint, 1 at the middle one, 2 at the end. */
-export function limbFrame(top: Vec3, middle: Vec3, end: Vec3, front: Vec3): LimbFrame {
-  const d1 = normalize(sub(middle, top)), d2 = normalize(sub(end, middle))
-  const dir = (s: number) => normalize(lerp(d1, d2, Math.max(0, Math.min(1, (s - 0.82) / 0.36))))
-  const w = (s: number) => {
-    const d = dir(s)
-    const k = d[0] * front[0] + d[1] * front[1] + d[2] * front[2]
-    return normalize(sub(front, scale(d, k)))
-  }
-  return {
-    at: (s) => (s <= 1 ? lerp(top, middle, s) : lerp(middle, end, s - 1)),
-    u: (s) => normalize(cross(w(s), dir(s))),
-    w,
-  }
-}
-
-export function armFrame(m: Measures, side: Side): LimbFrame {
-  const flip = (p: Vec3) => (side === 'r' ? mirrorX(p) : p)
-  const f = limbFrame(flip(m.joints.shoulder), flip(m.joints.elbow), flip(m.joints.wrist), [0, 0, 1])
-  // angle zero points up and out (the back of the hand), ninety to the front (the thumb)
-  // the mirrored frame turns the other way round, so the outer direction flips back
-  return { at: f.at, u: (s) => (side === 'r' ? scale(f.u(s), -1) : f.u(s)), w: f.w }
-}
-
-function armWeights(s: number, side: Side): Weights {
-  const w = chain(s, [
-    [0.05, 'upperarm_twist_01'],
-    [0.6, 'upperarm'],
-    [0.86, 'upperarm'],
-    [1.14, 'lowerarm'],
-    [1.38, 'lowerarm_twist_01'],
-    [1.72, 'lowerarm_twist_02'],
-    [1.95, 'lowerarm_twist_02'],
-    [2.08, 'hand'],
-  ])
-  return w.map(([name, v]) => [`${name}_${side}`, v])
-}
-
-function arm(cage: Cage, person: Person, m: Measures, side: Side, rim: number[]): number[] {
-  const frame = armFrame(m, side)
-  const mirrored = side === 'r'
-  const angles = Array.from({ length: 12 }, (_, k) => (2 * Math.PI * k) / 12)
-  let previous = rim
-  for (const ring of armSections(person, m)) {
-    const centre = frame.at(ring.s)
-    const u = mirrored ? mirrorX(armFrame(m, 'l').u(ring.s)) : frame.u(ring.s)
-    const w = frame.w(ring.s)
-    const ids = angles.map((phi) => {
-      const radius = ring.r * around(ring.reach, phi / (2 * Math.PI))
-      const p = add(add(centre, scale(u, radius * Math.cos(phi))), scale(w, radius * Math.sin(phi)))
-      const near = ring.s < 0.3
-      return cage.add({ p, o: centre, groups: near ? (['trunk', `arm_${side}`] as Group[]) : [`arm_${side}` as Group], // the cap of the shoulder belongs as much to the girdle as to the arm, so that it stays a shoulder when the arm swings
-      weights: ring.s < 0.1 ? [[`upperarm_twist_01_${side}`, 0.5], [`scapula_${side}`, 0.25], [`clavicle_${side}`, 0.25]] : near ? [[`upperarm_twist_01_${side}`, 0.85], [`scapula_${side}`, 0.15]] : armWeights(ring.s, side), garment: false })
-    })
-    cage.bridge(previous, ids)
-    if (ring.name === 'biceps' || ring.name === 'forearmHigh' || ring.name === 'wrist') cage.stations.push({ name: `${ring.name === 'biceps' ? 'biceps' : ring.name === 'wrist' ? 'wrist' : 'forearm'}_${side}`, ids })
-    previous = ids
-  }
-  return previous
-}
-
-export function legFrame(m: Measures, side: Side): LimbFrame {
-  const flip = (p: Vec3) => (side === 'r' ? mirrorX(p) : p)
-  return limbFrame(flip(m.joints.hip), flip(m.joints.knee), flip(m.joints.ankle), [0, 0, 1])
-}
-
-function legWeights(s: number, side: Side): Weights {
-  const w = chain(s, [
-    [0.05, 'thigh_twist_01'],
-    [0.55, 'thigh'],
-    [0.86, 'thigh'],
-    [1.13, 'calf'],
-    [1.4, 'calf'],
-    [1.8, 'calf_twist_01'],
-  ])
-  return w.map(([name, v]) => [`${name}_${side}`, v])
-}
-
-function leg(cage: Cage, person: Person, m: Measures, side: Side, root: number[], perineum: number[]) {
-  const mirrored = side === 'r'
-  // front centre, round the outside to the back centre, then forward again between the legs
-  const rim = [...Array.from({ length: 13 }, (_, i) => root[mirrored ? (TRUNK - i) % TRUNK : i]), ...perineum]
-  const frame = legFrame(m, 'l')
-  const angles = Array.from({ length: 16 }, (_, i) => -Math.PI / 4 + (2 * Math.PI * i) / 16)
-  const flip = (p: Vec3) => (mirrored ? mirrorX(p) : p)
-  let previous = rim
-  let ankle: number[] = []
-  legSections(person, m).forEach((ring, row) => {
-    const centre = frame.at(ring.s)
-    // the outer side of a left leg is +x
-    const out = normalize(cross(sub(frame.at(Math.min(2, ring.s + 0.05)), frame.at(Math.max(0, ring.s - 0.05))), [0, 0, 1]))
-    const u: Vec3 = [0, 0, 1]
-    const w: Vec3 = out[0] >= 0 ? out : scale(out, -1)
-    const ids = angles.map((phi) => {
-      const radius = ring.r * around(ring.reach, phi / (2 * Math.PI))
-      const p = add(add(centre, scale(u, radius * Math.cos(phi))), scale(w, radius * Math.sin(phi)))
-      // high on the thigh the two legs must not cross the middle
-      if (p[0] < 0.004) p[0] = 0.004 + Math.max(0, p[0] + 0.02) * 0.1
-      const near = row < 2
-      // at the top the skin behind and in front stays with the pelvis more than the skin at the sides
-      const behind = Math.max(0, -Math.cos(phi)), ahead = Math.max(0, Math.cos(phi))
-      const share = row === 0 ? 0.72 - 0.34 * behind - 0.16 * ahead : 0.9 - 0.18 * behind - 0.08 * ahead
-      return cage.add({ p: flip(p), o: flip(centre), groups: near ? ['trunk', `leg_${side}`] : [`leg_${side}`], weights: near ? [[`thigh_${side}`, share], ['pelvis', 1 - share]] : legWeights(ring.s, side), garment: ring.s < 0.45 })
-    })
-    cage.bridge(previous, ids)
-    if (ring.name === 'thighTop') cage.stations.push({ name: `thigh_${side}`, ids })
-    if (ring.name === 'teardrop') cage.stations.push({ name: `lowerThigh_${side}`, ids })
-    if (ring.name === 'calfHead') cage.stations.push({ name: `calf_${side}`, ids })
-    if (ring.name === 'malleoli') cage.stations.push({ name: `ankle_${side}`, ids })
-    previous = ids
-    ankle = ids
   })
-  handAndFoot.foot(cage, person, m, side, ankle)
+
+  const layout: Layout = { trunk: trunkIds, girdle: girdleIds, neck: neckIds, strip: stripIds, leg: legIds, arm: armIds }
+  return { cage, layout, trunk, leg, arm }
+}
+
+/** z of the trunk's outline at height `y` and breadth `x`, in front (`side` 1) or behind (-1). */
+export function surfaceZ(trunk: Trunk, y: number, x: number, side: 1 | -1): number {
+  const { a, front, back, e } = trunk.get(y)
+  const zc = (front + back) / 2
+  const reach = (1 - Math.min(0.999, Math.abs(x) / a) ** e) ** (1 / e)
+  return zc + (side > 0 ? front - zc : back - zc) * reach
 }
