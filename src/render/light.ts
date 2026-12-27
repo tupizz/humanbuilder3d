@@ -78,11 +78,14 @@ export interface Skull { ball: Triple; radius: number; neck: [x: number, z: numb
 /** Where the ball and the column of a built head stand. */
 export function skullOf({ origin: [, y, z], positions: p, landmarks }: { origin: Triple; positions: Float32Array; landmarks: Record<string, Triple> }): Skull {
   const top = landmarks.go[1]
-  let breadth = 0, at = 0, wide = 0
+  let wide = 0
+  // the neck is where it is narrowest: higher up stands the jaw, lower down the trapezius
+  const rows = [0.025, 0.035, 0.045, 0.055].map((below) => ({ below, half: 0, at: 0 }))
   for (let i = 0; i < p.length; i += 3) {
-    if (Math.abs(p[i + 1] - top + 0.045) < 0.006 && p[i] > breadth) [breadth, at] = [p[i], p[i + 2]]
+    for (const row of rows) if (Math.abs(p[i + 1] - top + row.below) < 0.005 && p[i] > row.half) [row.half, row.at] = [p[i], p[i + 2]]
     if (Math.abs(p[i + 1] - y - 0.05) < 0.01) wide = Math.max(wide, p[i])
   }
+  const { half: breadth, at } = rows.filter((row) => row.half).reduce((a, b) => (b.half < a.half ? b : a))
   return { ball: [0, y + 0.03, z], radius: wide, neck: [0, at], breadth, top }
 }
 
