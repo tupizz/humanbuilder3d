@@ -75,8 +75,8 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const nl = dot(f.out, L)
   const facing = smoothstep(-0.3, 0.45, nl)
   const wrap = clamp(nl.add(0.35).div(1.35), 0, 1)
-  const many = color.pow(vec3(open.mul(-0.25).add(0.8))).mul(wrap).mul(open).mul(cosL.mul(0.55).add(0.45)).div(Math.PI)
-  return light.mul(cosL.mul(vec3(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open))).add(many)) as V3
+  const many = color.pow(vec3(open.mul(-0.15).add(0.85))).mul(wrap).mul(open).mul(cosL.mul(0.55).add(0.45)).div(Math.PI)
+  return light.mul(cosL.mul(vec3(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(f.mean.negate())))).add(many)) as V3
 }
 
 /** The bright windows of the studio in src/render/stage.ts, as directions and strengths. */
@@ -148,7 +148,7 @@ function ribbonMaterial(rgb: Rgb, white: Rgb) {
   material.fibre = {
     tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
     out: N as V3, mean: varying(depth.x), less: varying(depth.y),
-    front: lock.g.mul(0.65).add(0.35), shift: lock.b.sub(0.5).mul(0.22),
+    front: lock.g.mul(0.78).add(0.22), shift: lock.b.sub(0.5).mul(0.22),
   }
   material.normalNode = N
 
@@ -156,10 +156,12 @@ function ribbonMaterial(rgb: Rgb, white: Rgb) {
   const isWhite = step(1.5, shade)
   const own = shade.sub(isWhite.mul(2))
   // Each hair absorbs a little more or less, and the tip, which has seen most sun, the least.
-  const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.12)), 0.5, 1.5)
+  const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(colorNode(rgb), colorNode(white), isWhite).pow(vec3(absorb)), 1)
-  material.opacityNode = lock.r.mul(thin).mul(1.15).min(1)
-  material.maskShadowNode = lock.r.mul(thin).greaterThan(0.4)
+  // Faint coverage would show as an even grey rim; what is left of it gets firmer.
+  const cover = lock.r.mul(1.45).sub(0.17).clamp(0, 1).mul(thin)
+  material.opacityNode = cover
+  material.maskShadowNode = cover.greaterThan(0.4)
   return material
 }
 

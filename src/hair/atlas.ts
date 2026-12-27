@@ -105,7 +105,7 @@ function lock(random: Rng, count: number, half: number, shortest: number, wander
 function coils(random: Rng, count: number, spread: number): Hair[] {
   return Array.from({ length: count }, () => {
     const centre = 0.5 + (random.next() - 0.5) * spread, z = random.next()
-    const radius = 0.09 + random.next() * 0.1, turns = 6 + random.next() * 5, end = 0.55 + 0.45 * random.next()
+    const radius = 0.13 + random.next() * 0.14, turns = 7 + random.next() * 6, end = 0.55 + 0.45 * random.next()
     const phase = random.range(0, 6.283), hand = random.next() < 0.5 ? -1 : 1, sway = random.normal() * 0.09, bob = 0.6 + random.next()
     return {
       samples: 2600, half: 0.0085, shade: random.next(),
@@ -157,8 +157,8 @@ export function lockAtlas(): Mips {
   bake(data, Column.thin, lock(random, 20, 0.011, 0.35, 0.018))
   bake(data, Column.wisp, lock(random, 9, 0.01, 0.35, 0.03))
   bake(data, Column.hair, [{ samples: TALL * SY, half: 0.42, shade: 0.5, at: (t, out) => ((out[0] = 0.5), (out[1] = 0.8), (out[2] = t)) }])
-  bake(data, Column.coil, coils(random, 17, 0.6))
-  bake(data, Column.frizz, coils(random, 6, 0.6))
+  bake(data, Column.coil, coils(random, 18, 0.45))
+  bake(data, Column.frizz, coils(random, 6, 0.45))
   bake(data, Column.clipped, clipped(random, 46))
   bake(data, Column.stubble, stubble(random, 80))
   bake(data, Column.sparse, stubble(random, 24))
