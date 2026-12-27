@@ -80,7 +80,7 @@ function thin(coarse: Subdivision, fine: Subdivision, flat: boolean[]) {
     // Keep an edge midpoint only where the neighbour is fine, so no crack opens.
     const rim = f.flatMap((v, i) => {
       const beside = owner.get(key(v, f[(i + 1) % f.length]))!
-      return beside.length === 2 && beside.every((n) => plain[n]) ? [v] : [v, quads[i][1]]
+      return beside.every((n) => plain[n]) ? [v] : [v, quads[i][1]]
     })
     if (rim.length === 4) triangles.push(rim[0], rim[1], rim[2], rim[0], rim[2], rim[3])
     else rim.forEach((v, i) => triangles.push(quads[0][2], v, rim[(i + 1) % rim.length]))

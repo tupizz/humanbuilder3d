@@ -14,14 +14,14 @@ export type LipLoop = 'far' | 'near' | 'roll' | 'border' | 'upperThird' | 'crest
 
 export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
   const half = s.mouthWidth / 2
-  const peak = clamp(s.philtrumWidth / 2 / half, 0.16, 0.29)
+  const peak = clamp((s.philtrumWidth * 0.58) / half, 0.12, 0.35)
   const at = [...LOWER, 1, ...UPPER, peak, 0]
   const upper = (k: number) => k > CORNER
 
   // The seam follows the arch of the teeth; a small tubercle hangs in the middle of the upper lip.
   const wrap = (f: number) => -12 * Math.pow(f, 2.15)
   const seamY = (f: number) =>
-    s.cornerLift * f * f + (0.55 + 0.6 * s.seamWave) * Math.sin(Math.PI * smoothstep(0, 0.75, f)) - (0.35 + 0.35 * s.cupidBow + 0.3 * s.tubercle) * Math.exp(-((f / 0.14) ** 2))
+    s.cornerLift * f * f + (0.4 + 0.35 * s.seamWave) * Math.sin(Math.PI * smoothstep(0, 0.75, f)) - (0.3 + 0.25 * s.cupidBow + 0.25 * s.tubercle) * Math.exp(-((f / 0.14) ** 2))
   // Height of the red over the seam as a share of its height in the middle.
   const redAbove = (f: number, k: number) => {
     const bow = 0.3 * s.cupidBow
@@ -56,8 +56,8 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
     const up = upper(k), near = taper(f)
     // The lower lip runs up a little behind the upper one, so no gap opens along the seam.
     const tucked = !up && loop === 'seam'
-    const seam: V3 = [x, sto[1] + seamY(f) + (tucked ? 0.7 * near : 0), sto[2] + wrap(f) - (tucked ? 0.5 * near : 0) - (up ? 0 : 1.3 * near)]
-    const height = up ? s.upperVermilion * redAbove(f, k) : s.lowerVermilion * redBelow(f)
+    const seam: V3 = [x, sto[1] + seamY(f) + (tucked ? 1.2 * near : 0), sto[2] + wrap(f) - (tucked ? 0.5 * near : 0) - (up ? 0 : 1.3 * near)]
+    const height = up ? 0.81 * s.upperVermilion * redAbove(f, k) : 1.12 * s.lowerVermilion * redBelow(f)
     // Seen from the side the upper lip leans over the lower one.
     const edge: V3 = [x, sto[1] + s.cornerLift * f * f + (up ? height : -height), seam[2] + (up ? 1.7 : 1.5) * near + 1.2 * (1 - near)]
     const place = across[loop]

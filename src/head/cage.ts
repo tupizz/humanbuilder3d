@@ -154,7 +154,7 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
     // The last row lands just above the ring, so the edge has nothing to fold over, and arrives the way the neck runs.
     const [point, up] = ringAt(u)
     const end = add(point, scale(up, 6)), long = distance(above, end)
-    const leave = scale(normalize(sub(above, points[at(u, from - 1)])), long * (u > 4 && u < 10 ? 0.25 : 0.55)), arrive = scale(up, -long * 1.1)
+    const leave = scale(normalize(sub(above, points[at(u, from - 1)])), long * lerp(0.55, 0.2, smoothstep(3, 6, u))), arrive = scale(up, -long * lerp(1.1, 0.7, smoothstep(8, 13, u)))
     for (let row = from + 1; row < ROWS; row++) {
       const t = (row - anchor) / (ROWS - 1 - anchor), s = 1 - t
       const p = add(add(scale(above, (1 + 2 * t) * s * s), scale(leave, t * s * s)), add(scale(end, t * t * (3 - 2 * t)), scale(arrive, t * t * (t - 1))))
@@ -288,7 +288,6 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   faces.push([at(0, 4), at(0, 5), edgeLow, edgeHigh], [edgeHigh, edgeLow, at(1, 5), at(1, 4)])
 
   // ---- skin round the mouth
-  const { sto } = marks
   const mouth = mouthCurves(shape, marks)
   const lipEdge = [at(0, 11), at(1, 11), at(2, 11), at(3, 11), at(3, 10), at(3, 9), at(2, 9), at(1, 9), at(0, 9)]
   const near = mouth.loop('near')
@@ -391,13 +390,13 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
     n: at(0, 3), g: at(0, 2), prn: wingLoop[11], sn: baseLoop[0], sl: at(0, 11), pg: at(0, 12), gn: at(0, 13), tr: at(0, 0),
     v: cap[0][2], op: at(U, 2), eu: at(9, 2), ft: at(5, 2), zy: at(7, 5), go: at(7, 11), angle: at(7, 13), al: wingLoop[11 - WIDEST],
     en: wetEdge[2], ex: wetEdge[14], ch: border[CORNER], sto: seam[POINTS - 1], stoLow: seam[0], ls: border[POINTS - 1], li: border[0], cph: border[POINTS - 2],
-    t: earEdge[5], earTop: earEdge[26], earBottom: earEdge[13], earFront: earEdge[5], earBack: earEdge[22],
+    t: ears[5][5], earTop: earEdge[26], earBottom: earEdge[13], earFront: earEdge[5], earBack: earEdge[22],
   })
   const targets: Record<string, V3> = {
     n: marks.n, g: marks.g, prn: marks.prn, sn: marks.sn, pg: marks.pg, gn: marks.gn,
     zy: marks.zy, go: marks.go, ft: marks.ft, al: marks.al, op: marks.op, eu: [shape.headBreadth / 2, points[at(9, 2)][1], points[at(9, 2)][2]],
     tr: points[at(0, 0)], sl: marks.sl, v: [0, shape.headHeight - 1.3, points[cap[0][2]][2]], // the vault peaks a little behind this point
-    en, ex, ch: [shape.mouthWidth / 2, points[border[CORNER]][1], points[border[CORNER]][2]], sto, stoLow: sto, ls: points[border[POINTS - 1]], li: points[border[0]], cph: points[border[POINTS - 2]], t: marks.t,
+    en, ex, ch: [shape.mouthWidth / 2, points[border[CORNER]][1], points[border[CORNER]][2]], sto: points[seam[POINTS - 1]], stoLow: points[seam[0]], ls: points[border[POINTS - 1]], li: points[border[0]], cph: points[border[POINTS - 2]], t: marks.t,
   }
   return { points, region, plain, jaw, faces, named, targets, eye, lashes, wet }
 }

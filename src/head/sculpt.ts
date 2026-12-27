@@ -32,7 +32,7 @@ export const bridgeEdge: V3[] = [[4.2, 17.3, 99.2], [4.6, 3, 107.4]]
 export const cranium: [number, number, number, number][] = [
   // Widest on the parietal bones, well above the ears, and still wide where the vault starts to turn over.
   // The back stays full down to the middle of the ear, then turns in under itself to the nape.
-  [70, 74.8, -95, 72], [58, 76.4, -101, 56], [43, 76, -104, 40], [29, 73, -104, 25], [16, 69.5, -101, 12],
+  [70, 74.8, -95, 72], [58, 76.9, -101, 56], [43, 75.7, -104, 40], [29, 73, -104, 25], [16, 69.5, -101, 12],
   [2, 66, -96, -1], [-13, 64.5, -87, -14], [-26, 63.5, -76, -27], [-36, 63, -68, -39], [-46, 61, -63, -49],
   [-55, 60, -61, -58], [-64, 59, -61, -66], [-72, 57, -61, -75], [-78, 55, -61, -83], [-87, 53, -62, -91],
   [-96, 52, -64, -99], [-108, 53, -66, -108], [-124, 55, -69, -118],

@@ -74,9 +74,9 @@ export function earRings(s: Shape): { rings: V3[][]; canalFrom: number } {
   const edge = outline.map(([u, v], i): P2 => {
     const wide = 1 + 0.08 * s.earTop * smoothstep(5, 22, v)
     const low = lobe[i]
-    return [u * wide - low * (u - 6) * 0.12 * held, v + low * (held * 5 - hangs * 1.8 - 3.5 * s.ageing) + (u > 20 ? 1 : 0) * s.earTop * -0.5]
+    return [u * wide - low * (u - 6) * 0.12 * held, v + low * (held * 5 - hangs * 1.8 - 2.2 * s.ageing) + (u > 20 ? 1 : 0) * s.earTop * -0.5]
   })
-  const alongU = s.earBreadth / 34, alongV = s.earLength / 62, out = s.earProtrusion / 21
+  const alongU = s.earBreadth / 32.5, alongV = s.earLength / 61.6, out = s.earProtrusion / 21
   const tilt = (s.earLean * Math.PI) / 180, cos = Math.cos(tilt), sin = Math.sin(tilt)
   const place = (u: number, v: number, w: number): V3 => {
     const su = u * alongU, sv = v * alongV

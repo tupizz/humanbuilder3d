@@ -74,7 +74,7 @@ export const table = {
   wingHeight: [0, 1.5, 0, 1.5],
   lipProtrusion: [0, 2, 0, 2],
   cupidBow: [1.1, 0.55, 0.7, 0.5],
-  cornerLift: [0.9, 0.9, 0.6, 0.9],
+  cornerLift: [1.9, 0.9, 1.6, 0.9],
   earLean: [15, 6, 17, 6],
   earLobe: [0, 1, 0, 1],
   neckGirth: [329.8, 19.2, 397.6, 25.8, 0.3, 0.2, 0, 0.75],
@@ -194,6 +194,6 @@ export function shapeOf(person: Person): Shape {
     shape[`depth_${name as TissuePoint}`] = lerp(female, male_, male) + sd * 0.6 * clamp(random.normal(), -2, 2) + perFat * clamp(fat, -1.2, 2.5)
   }
   // Ears keep growing in adult life (ANSUR II correlation with age).
-  shape.earLength += (age - 29) * 0.16
+  shape.earLength += (age - 29) * 0.07
   return shape
 }
