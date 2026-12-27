@@ -27,6 +27,8 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - Every wait is a long-tailed draw. No noise on any joint: sway is 3 mm of the whole body, filtered.
 - The head takes the whole angle to the side while there are no eyes, and 0.8 of it downwards.
 - Half a turn is never asked for in full, only 165 degrees, so that head and feet always agree on the way round.
+- Who cares less about the ball notices it later as a rule, not always.
+- Hands change their rest by themselves now and then, and in a turn the arms trail the chest.
 - After looking elsewhere for a while, somebody turned away from their first direction goes back to it.
 
 ## Numbers
