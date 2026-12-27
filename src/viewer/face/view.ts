@@ -1,6 +1,6 @@
 // The face tab: one head, turned by the finger, with a few controls.
 import * as THREE from 'three/webgpu'
-import { buildBaseHead, prepareBase } from '../../head/base/face.ts'
+import { poser, prepareBase } from '../../head/base/face.ts'
 import { unpack } from '../../head/base/file.ts'
 import { buildHeadScene } from '../../head/scene.ts'
 import type { Person } from '../../person/person.ts'
@@ -8,6 +8,7 @@ import { paintSkin, skinAttributes } from '../../skin/paint.ts'
 import { bounceLight } from '../../render/skin.ts'
 import type { View } from '../shell/view.ts'
 import { faceControls } from './controls.ts'
+import { createLife } from './life.ts'
 import { createLook, geometry } from './look.ts'
 
 // Studio set-ups for checking skin under different light: ?light=warm|cold|hard
@@ -36,6 +37,9 @@ export const view: View = {
     stage.scene.add(group, bounce)
     const look = createLook()
     const { skin, eyes, browMaterial, lashMaterial } = look
+    const life = createLife(stage, look), skull = life.skull
+    group.add(life.neck)
+    const meshes = () => [...skull.children, ...group.children].filter((o): o is THREE.Mesh => o instanceof THREE.Mesh)
 
     // The stage lights a whole body; for a head the shadow map must be far finer.
     const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight)!
@@ -69,13 +73,20 @@ export const view: View = {
     const clay = query.get('clay') === '1' ? new THREE.MeshStandardNodeMaterial({ color: 0xb8b0a8, roughness: 0.75 }) : undefined
     let framed = 0
     // Read by src/viewer/face/shots.ts to report times and sizes.
-    const report = { stats: stage.stats, buildMs: 0 }
+    const report = { stage, look, store, stats: stage.stats, buildMs: 0, lidsMs: 0 }
     Object.assign(window, { FACE: report })
+    const clear = () => {
+      for (const mesh of meshes()) mesh.geometry.dispose()
+      group.clear()
+      skull.clear()
+      group.add(life.neck)
+    }
+    let resting = 0
     const build = (person: Person) => {
       const start = performance.now()
-      for (const mesh of group.children as THREE.Mesh[]) mesh.geometry.dispose()
-      group.clear()
-      const { head, parts, irisPlane } = base ? buildBaseHead(base, person, expression) : { ...buildHeadScene(person), irisPlane: undefined }
+      clear()
+      const make = base && poser(base, person)
+      const { head, parts, irisPlane } = make ? make(expression) : { ...buildHeadScene(person), irisPlane: undefined }
       const paint = paintSkin(head, person)
       const surface = new THREE.Mesh(
         geometry(head, skinAttributes(paint)),
@@ -83,8 +94,9 @@ export const view: View = {
       )
       surface.castShadow = surface.receiveShadow = true
       group.add(surface)
-      look.dress(group, head, parts, person, irisPlane)
-      for (const mesh of group.children as THREE.Mesh[]) {
+      look.dress(skull, head, parts, person, irisPlane)
+      life.meet(person, head)
+      for (const mesh of meshes()) {
         if (clay && ![eyes.cornea, eyes.sclera, browMaterial, lashMaterial].includes(mesh.material as never)) mesh.material = clay
       }
 
@@ -99,6 +111,13 @@ export const view: View = {
         stage.renderer.toneMappingExposure = light.exposure
       }
       report.buildMs = performance.now() - start
+      // The lids learn to move once the sliders rest.
+      clearTimeout(resting)
+      if (make) resting = window.setTimeout(() => {
+        const from = performance.now()
+        life.animate(surface, make, expression)
+        report.lidsMs = performance.now() - from
+      }, framed ? 180 : 0)
       if (framed !== person.height) {
         framed = person.height
         const l = head.landmarks
@@ -126,9 +145,11 @@ export const view: View = {
     return () => {
       unsubscribe()
       cancelAnimationFrame(waiting)
+      clearTimeout(resting)
+      life.dispose()
       stage.scene.remove(group, bounce)
       sheet.hidden = false
-      for (const mesh of group.children as THREE.Mesh[]) mesh.geometry.dispose()
+      clear()
       key.position.copy(before.position)
       key.target.position.copy(before.target)
       key.color.copy(before.color)

@@ -1,6 +1,6 @@
 // Skin in TSL: light wraps under the surface, shine by region, and a relief of pores, furrows and lines of age.
 import * as THREE from 'three/webgpu'
-import { Fn, atan, attribute, cameraPosition, diffuseColor, faceDirection, float, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalView, normalWorld, positionGeometry, positionView, positionViewDirection, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { Fn, atan, attribute, cameraPosition, diffuseColor, faceDirection, float, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalLocal, normalView, normalWorld, positionGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { COARSE_TILE, FINE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
 
 class SkinLightingModel extends THREE.PhysicalLightingModel {
@@ -58,6 +58,27 @@ const raised = Fn(([dx, dy]: [Float, Float]) => {
   const det = across.dot(r1).mul(faceDirection)
   return det.abs().mul(normalView).sub(det.sign().mul(dx.mul(r1).add(dy.mul(r2)))).normalize()
 })
+
+/**
+ * Turns the head on a bust that stays: the whole angle above the jaw, less and less down the neck.
+ * `turn` is yaw, pitch and roll in radians; `jaw` the height and depth of the angle of the jaw, then of the chin.
+ */
+export function bendNeck(material: THREE.MeshPhysicalNodeMaterial) {
+  const turn = uniform(new THREE.Vector3()), pivot = uniform(new THREE.Vector3()), jaw = uniform(new THREE.Vector4())
+  material.positionNode = Fn(() => {
+    const top = mix(jaw.x, jaw.z, smoothstep(jaw.y, jaw.w, positionGeometry.z)).sub(0.004)
+    const a = turn.mul(smoothstep(top.sub(0.085), top, positionGeometry.y))
+    const c = a.cos().toVar(), s = a.sin().toVar()
+    const around = (v: Vec3) => {
+      const x = v.x.mul(c.z).sub(v.y.mul(s.z)), y = v.x.mul(s.z).add(v.y.mul(c.z))
+      const y1 = y.mul(c.y).sub(v.z.mul(s.y)), z = v.z.mul(c.y).add(y.mul(s.y))
+      return vec3(x.mul(c.x).add(z.mul(s.x)), y1, z.mul(c.x).sub(x.mul(s.x)))
+    }
+    normalLocal.assign(around(normalLocal))
+    return around(positionLocal.sub(pivot)).add(pivot)
+  })()
+  return { turn, pivot, jaw }
+}
 
 /**
  * How much of what the skin would mirror is hidden by the neck, taken as an upright column.
