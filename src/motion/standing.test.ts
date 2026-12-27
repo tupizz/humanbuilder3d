@@ -7,6 +7,7 @@ import { record, slide, type Moment, type Script } from './analyse.ts'
 import { footShape } from './feet.ts'
 import { PEOPLE, type PersonName } from './scenarios.ts'
 import { createRig, type Rig } from './solver.ts'
+import { STANDS } from './traits.ts'
 
 const deg = Math.PI / 180
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -54,7 +55,7 @@ describe.each<PersonName>(['young', 'old', 'heavy'])('%s adult standing', (name)
     expect(Math.abs(wrap(facing(moments.at(-1)!, 'pelvis') - heading * deg)) / deg).toBeLessThan(5)
     // within a centimetre of the same place over the feet, whichever way they lie in the world
     const ball = footShape(rig.measures).ball
-    for (const m of still.slice(120)) expect(Math.abs(lean(m).ahead - ball * 0.45)).toBeLessThan(0.018)
+    for (const m of still.slice(120)) expect(Math.abs(lean(m).ahead - ball * STANDS.over)).toBeLessThan(0.018)
   })
 
   test('three full circles in thirds', () => {

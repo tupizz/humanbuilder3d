@@ -36,6 +36,19 @@ const BROKEN: [what: string, check: Check, broken: () => Posed[], stretch?: Stre
   ['a stop cut off in the middle of a step', 'not still m/s', () => copy(good), { still: { end: true } }],
 ]
 
+/** Somebody flying for 0.13 s at 3 m/s and landing again, both feet moved with the body. */
+const flight = (along: (t: number) => number, fall = 9.81): Posed[] => Array.from({ length: 30 }, (_, i) => {
+  const p = structuredClone(good[200]), T = 8 / 60, t = Math.min(Math.max(0, (i - 10) / 60), T)
+  for (const at of p.position) { at[1] += (fall * t * (T - t)) / 2 + (t > 0 && t < T ? 0.02 : 0); at[2] += 3 * (i / 60) + along(t / T) }
+  return p
+})
+describe('both feet off the floor', () => {
+  const both = (poses: Posed[]) => (['hurries in the air %', 'fall off g'] as const).map((check) => judge(rig, poses, { from: 0, to: 0.5 }).find((f) => f.check === check)?.value)
+  test('thrown and let go it passes', () => { const [hurry, fall] = both(flight(() => 0)); expect(hurry).toBeLessThan(1); expect(fall).toBeLessThan(0.05) })
+  test('a body that speeds up and brakes is caught', () => expect(both(flight((u) => 0.02 * Math.sin(2 * Math.PI * u)))[0]).toBeGreaterThan(ALLOWED['hurries in the air %']))
+  test('one that glides without falling is caught', () => expect(both(flight(() => 0, 0))[1]).toBeGreaterThan(ALLOWED['fall off g']))
+})
+
 describe.each(BROKEN)('%s', (_, check, broken, stretch) => {
   test('is caught', () => expect(value(broken(), check, stretch)).toBeGreaterThan(ALLOWED[check]))
   if (!stretch) test('and the whole walk is not', () => expect(value(good, check)).toBeLessThanOrEqual(ALLOWED[check]))
@@ -44,6 +57,14 @@ describe.each(BROKEN)('%s', (_, check, broken, stretch) => {
 test('somebody standing is still', () => {
   const standing = posed(record(rig, person, [], 3))
   expect(value(standing, 'not still m/s', { from: 1.5, to: 3, still: { start: true, end: true } })).toBeLessThan(ALLOWED['not still m/s'])
+})
+
+describe.each(Object.entries(FIVE))('%s standing', (_, patch) => {
+  const person = createPerson(1, patch), rig = createRig(measure(person)), standing = posed(record(rig, person, [], 3))
+  const fails = (poses: Posed[]) => judge(rig, poses, { from: 1.5, to: 3, still: { end: true } }).filter((f) => f.check.startsWith('stands') && f.value > f.limit).map((f) => f.check)
+  test('stands as people do', () => expect(fails(standing)).toEqual([]))
+  test('on bent knees is caught', () => expect(fails(copy(standing).map((p) => (move(p, ['calf_l', 'calf_r'], [0, 0, 0.04]), p)))).toContain('stands: knee bent deg'))
+  test('with the body over the toes is caught', () => expect(fails(copy(standing).map((p) => ((p.position = p.position.map((v): Vec3 => [v[0], v[1], v[2] + v[1] * 0.1])), p)))).toContain('stands: mass ahead %'))
 })
 
 test('a joint that keeps to the recorded speed is not faster than itself', () => {
