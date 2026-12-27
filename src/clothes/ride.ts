@@ -36,10 +36,20 @@ function evener(rest: Float32Array, firm: Float32Array) {
     const c = A.map((row, i) => row[4] / row[i])
     kin.push({ v: v * 3, from, share: g.map((w, k) => w * (c[0] + c[1] * d[k][0] + c[2] * d[k][1] + c[3] * d[k][2])) })
   })
-  const bow = kin.map(({ v, from, share }) => [0, 1, 2].map((k) => from.reduce((s, o, i) => s - share[i] * rest[o + k], rest[v + k]))), to = new Float32Array(kin.length * 3)
+  const who = Uint32Array.from(kin, (q) => q.v), ends = new Uint32Array(kin.length + 1), from = Uint32Array.from(kin.flatMap((q) => q.from)), share = Float32Array.from(kin.flatMap((q) => q.share)), bow = new Float32Array(kin.length * 3), to = bow.slice()
+  kin.forEach((q, n) => (ends[n + 1] = ends[n] + q.from.length))
+  const gathered = (p: Float32Array) => {
+    for (let n = 0; n < who.length; n++) {
+      let x = 0, y = 0, z = 0
+      for (let i = ends[n]; i < ends[n + 1]; i++) { const o = from[i], w = share[i]; x += w * p[o]; y += w * p[o + 1]; z += w * p[o + 2] }
+      to[n * 3] = x; to[n * 3 + 1] = y; to[n * 3 + 2] = z
+    }
+  }
+  gathered(rest)
+  for (let i = 0; i < bow.length; i++) bow[i] = rest[who[(i / 3) | 0] + (i % 3)] - to[i]
   return (p: Float32Array) => {
-    kin.forEach(({ v, from, share }, n) => { for (let k = 0; k < 3; k++) { let s = bow[n][k]; for (let i = 0; i < from.length; i++) s += share[i] * p[from[i] + k]; to[n * 3 + k] = p[v + k] + firm[v / 3] * (s - p[v + k]) } })
-    kin.forEach(({ v }, n) => { for (let k = 0; k < 3; k++) p[v + k] = to[n * 3 + k] })
+    gathered(p)
+    for (let n = 0; n < who.length; n++) for (let k = 0, v = who[n]; k < 3; k++) p[v + k] += firm[v / 3] * (to[n * 3 + k] + bow[n * 3 + k] - p[v + k])
   }
 }
 
