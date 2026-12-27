@@ -9,8 +9,8 @@ Both sides of every film have the same person, the same learned body, the same c
 | A. Walk, any age (`move-base-2a`) | learned curves of 165 people | beats our engine in ten pairs of ten, for both critics |
 | Run | learned curves, 7 people and 17 stretches | preferred in film 1; changed since and not judged again; weak on how people differ |
 | B. First step, stop from a walk and from a run, settling (`move-base-2b`) | 16 real pieces of 7 people | done; not judged blind |
-| C. Crouch, box, shoulder, one arm | real pieces, hands and feet solved by us | under way |
-| D. Stairs | | waits for `life-2` |
+| C. Crouch, box, shoulder, one arm (`move-base-2c`) | 7 real pieces of 5 people, hands and feet solved by us; the way onto the shoulder is our own | done; not judged blind |
+| D. Stairs | | under way |
 
 ## Part A: the walk
 
@@ -78,6 +78,55 @@ A person takes the next of the pieces nearest to the speed, so nobody stops twic
 | Stop from a walk | 0.6 to 1.35 | 0.55 to 1.4 | a toe sinks 8 to 15 mm |
 | Stop from a run | 0.85 to 1.2 | recorded at 1.8 to 5.0 | slides 29 to 60 mm, or snaps at 66 to 91 g |
 
+## Part C: crouch, box, something light
+
+Seven pieces of five people: two crouches, four lifts and one pick with one hand.
+The recording gives the body, its timing and its weight.
+Feet and hands are ours: the feet stay on their prints, the hands stay on the thing, and the body goes as deep as those hands need.
+
+**Measured before the first pose.** Duration is 5 to 95 % of the way of the shoulders, lean is the trunk from upright, height of the hips in leg lengths.
+
+| | Down, s | Low, s | Up, s | Lean, degrees | Hips |
+| --- | --- | --- | --- | --- | --- |
+| Crouch, 2 people | 0.52 to 0.63 | 0.18 to 0.20 | 0.65 to 0.70 | 25 to 29 | 0.24 to 0.26 |
+| Box, mostly with the back, 6 lifts of 1 person | 0.32 to 0.40 | 0.13 to 0.20 | 0.32 to 0.40 | 88 to 96 | 0.91 to 0.95 |
+| Box, mostly with the legs, 4 lifts of the same person | 0.32 to 0.40 | 0.13 to 0.18 | 0.35 to 0.40 | 39 to 43 | 0.46 to 0.52 |
+| Box, legs and back, 1 lift of another person | 1.07 | 0.73 | 0.85 | 80 | 0.53 |
+| Something light, one arm, 3 picks of 1 person | 0.72 to 0.77 | 0.22 to 0.28 | 0.70 to 0.82 | 89 to 99 | 0.94 |
+
+What studies say, for comparison:
+
+- [von Arx 2021](https://doi.org/10.3389/fbioe.2021.769117), 30 people and a box of 15 kg: a lift as they liked took 4.6 s, with the knees 4.9 s, with the back 5.9 s. That is the whole task, so our recorded lifts are quick ones.
+- Burgess-Limerick 1995, 39 people: left to themselves, people lift between stoop and squat, and nobody did either in its pure form.
+- AndyData-lab-onePerson, five of its people taking loads from shelves: trunk 45 to 80 degrees with nearly straight legs, hands 0.13 to 0.30 m apart.
+- I found no study with the times of a box going from the floor to the shoulder, nor of the pick on one leg.
+
+How it is fitted:
+
+- The box stands ahead of the toes, where shins, knees and belly leave room for it and for the forearms. Its way up is planned with the same body, and arms that would be too long pull it closer.
+- Weight of person and box together stays over the feet. A heavy box slows the way up, by at most 60 %: **that number is a guess.**
+- `squat.ts` solves the leg exactly, because the solver of the engine lost the foot by 14 cm in a deep squat.
+- `hand.ts` turns the hand by the bones of the learned body. `handLayout` in `src` is 16 degrees off there.
+- **The box onto the shoulder is our own movement.** Nothing I may use shows it. It starts from the measured lift, and its times and path (`HOIST` in `acts.ts`) were searched until hands, face and shoulder agreed with the box.
+
+**Checked on five people**, four lifts, two boxes (32 x 24 x 24 cm with 4 kg, 46 x 34 x 34 cm with 15 kg), the skin itself against the box. `checks-acts.ts broken` breaks a lift in eight ways, and every one is caught.
+Worst values; the woman of 1.50 m is on her own because the big box is too big for her:
+
+| | Lift, 4 kg | Lift, 15 kg | Shoulder, 4 kg | Shoulder, 15 kg | 1.50 m, shoulder, 15 kg |
+| --- | --- | --- | --- | --- | --- |
+| Hand inside the box, mm | 2 | 6 | 11 | 13 | 26 |
+| Face, forearm or trunk inside the box, mm | 0 | 0 | 8 | 27 | 32 |
+| Hand off the box while it holds, mm | 2 | 3 | 12 | 24 | 28 |
+| Planted foot slides, mm | 0 | 0 | 0 | 0 | 0 |
+| Snap, g | 22 | 22 | 22 | 22 | 32 |
+| Joint speed against the fastest measured in a run | 1.1 | 1.0 | 1.2 | 1.2 | 1.3 |
+| Weight outside the feet, mm | 0 | 0 | 0 | 0 | 0 |
+
+- **"Never lets go and never goes through" holds for the lift, not yet for the big box on the way to the shoulder:** the right forearm goes up to 27 mm into it for about a third of a second.
+- On the way to the shoulder the right palm slides 20 to 32 cm along the box on purpose, from its side to the lower corner.
+- Crouch: feet slide 2 mm, 7 mm at 1.50 m. Something light: the fingers close 13 mm into the ball.
+
+
 ## How it works
 
 Our engine still decides where and when each foot lands, how the centre of mass travels and where the person is going.
@@ -85,6 +134,8 @@ Our engine still decides where and when each foot lands, how the centre of mass 
 Our solver joins the two, so a planted foot stays where the engine put it.
 Each person gets a steady draw of ten ways in which measured people differ.
 The left differs from the right by what 135 people showed, and each step differs from the one before by real strides, replayed in the order they were walked.
+They get 60 % of the recorded unevenness, because the planner adds its own: one stride is then 22 to 24 mm and 4.0 to 4.4 degrees from the next (median; 73 mm and 15 degrees at most), against 29 mm and 3.9 degrees in 137 people (66 mm and 10 degrees for 95 of 100 pairs).
+Up to `move-base-2b` our strides were twice as uneven as people's.
 The run has neither yet: too few strides.
 `pieces.ts` switches between the learned gait and the pieces of `piece.ts`, and one place turns either into a pose.
 
@@ -93,28 +144,30 @@ The run has neither yet: too few strides.
 - In `src/motion`: a file for the curves, one for the pieces, and `tick` split in two, so that the plan of the steps runs without the old pose.
 - What stays: steps, centre of mass, directions, stairs, balance, `planted`, the solver and the joint limits.
 - What goes: the formulas for the angles of pelvis, trunk, arms and swing foot in walk and run.
+- Joints: the neck is not held to `LIMITS` by the solver (27 degrees too far in a deep stoop before I limited the look), `arm.abd` stops at -20 also with a raised arm, so no hand reaches across the chest, and `fist` cannot go below 0.
 - After a stop our person walks on with a first step of the recordings. A run still starts as the engine does it.
 
 ## Checks of rule 7
 
 `checks.ts` runs them on five people (1.50 m, 1.78 m, 2.00 m, 45 % fat, 75 years), during the changes too.
 `checks.ts broken` breaks the movement on purpose in nine ways, and every one is caught.
-Worst value of the learned side, on the learned body with its shoe:
+Worst value of the learned side, on the body of `body-real-1d`. The feet slide less than on the older body (7 mm) and nothing new passes a limit:
 
 | | Wanted | First steps, walk, stop, walking on | Walk, turning | Run and its stop | Between walk and run | Run, turning |
 | --- | --- | --- | --- | --- | --- | --- |
-| Planted foot slides, mm | 5, turning 8 | **7** (1.78 m) | **14** (1.50 m) | **6** (75 years) | **10** | **68** |
-| Foot under the floor, mm | 3 | **6** (1.50 m) | 0 | **5** (2.00 m) | 2 | **12** |
-| Trailing foot leaves its place, mm | 15 | 3 | 4 | 4 | 5 | **50** |
-| Snap, g | 60 | 35 | 39 | 50 | 50 | **139** |
-| Joint speed against the fastest measured | 1.5 | **1.8** (knee, 1.50 m) | **2.3** | 1.5 | **1.7** | **2.3** |
-| Limb inside the body, mm | 5 | 0 | 0 | 0 | 4 | **60** |
+| Planted foot slides, mm | 5, turning 8 | 4 | 7 | 4 | **6** (75 years) | **79** |
+| Foot under the floor, mm | 3 | **6** (1.50 m) | 0 | **5** (1.50 m) | 2 | **44** |
+| Trailing foot leaves its place, mm | 15 | 1 | 3 | 1 | 2 | **59** |
+| Snap, g | 60 | 22 | 34 | 43 | 46 | **188** |
+| Joint speed against the fastest measured | 1.5 | **1.8** (knee, 1.50 m) | **2.0** | 1.4 | **1.7** | **2.8** |
+| Limb inside the body, mm | 5 | 1 | 0 | 0 | 0 | **58** |
 | Over a joint limit | 0 | 0 | 0 | 0 | 0 | 0 |
 | Seam of the cycle, degrees | 1 | | | 0.7 | | |
 
 - Turning while running fails in our engine as well (65 mm on the man of 1.78 m, measured on the older body): its plan crosses the legs. The plan belongs to `src/motion`.
 - A joint reverses for a single frame up to 8 times in a stretch, mostly the knee as it straightens. The rule wants none.
-- The walk has no cycle to join: every stride differs. The measure was not made for it.
+- The walk has no cycle to join: every stride differs, as in people.
+- The engine and the learned movement by the rules of `src/motion/rules.ts`, side by side, and what real people do against the same rules: `docs/movement.md`.
 - Forearm in the body at 45 % fat: 28 mm in film 1, 0 now.
 
 | Cost | |
@@ -132,7 +185,8 @@ Limbs are measured with capsules around the bones, not with the skin.
 | --- | --- | --- |
 | [Van Criekinge 2023](https://springernature.figshare.com/articles/dataset/24192480), 138 adults | Walk | "CC0" |
 | [Lencioni 2019](https://doi.org/10.6084/m9.figshare.c.4494755.v1), 28 adults used | Walk at other speeds | "CC0" |
-| [CMU](http://mocap.cs.cmu.edu), 7 people for the run and 7 for the pieces | Run, first steps, stops | "You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form." |
+| [CMU](http://mocap.cs.cmu.edu), 7 people for the run, 7 for the first steps and stops, 5 for part C | Run, first steps, stops, crouch, box, something light | "You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form." |
+| [AndyData-lab-onePerson](https://zenodo.org/records/3254403), 5 of its people, by Pauline Maurice, Adrien Malaisé, Serena Ivaldi, Olivier Rochel, Clélie Amiot, Nicolas Paris, Guy-Junior Richard and Lars Fritzsche | Only measured, to compare the lifts; nothing of it is shipped | CC BY 4.0 |
 
 CMU did not answer, so I read its page in the 2025 copy at web.archive.org.
 We may ship the stop inside the product, but must not offer it as a file of movement for sale.
@@ -146,7 +200,9 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 - Markers sit on the skin. I took back 10 degrees at the elbow and 2 to 8 at the shoulder, tipped the pelvis by 3 to 4 and stood the walking trunk up by 2. Part of that is by eye.
 - The amplitudes were matched on five people of ours, the same five as in the table above. Another five were not tried.
 - The hand is learned for the walk only. In the run the archive has it for two people and they disagree, so the wrist stays quiet.
-- The engine under both sides is `life-1`, without the later repairs.
+- Lifts, crouch and pick: five people in all, one of them for most lifts, slim as far as the skeleton shows. Everybody of ours moves like them.
+- The box on the shoulder has no recording and no study behind it. Its times are ours, found by a search.
+- The weight of a box changes only the pace, the lean and the balance; no muscle or joint load is computed.
 
 ## What still looks wrong
 
@@ -155,10 +211,13 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 - Run: hands meet in front of the body, and the ball of the foot passes lower than in the recordings (4 cm against 11, from 3 people).
 - After the settling a person stands without moving at all. Waiting belongs to `life`.
 - First steps on the person of 1.50 m: the knee turns faster than anyone measured.
-- A person of 75 stops with the vigour of the younger people in the archive.
+- A person of 75 stops with the vigour of the younger people in the archive, and squats as deep as they did.
+- Box on the shoulder: the chest hardly gives under 15 kg, and the head tips aside like a hinge.
+- Something light: one leg rises straight behind, as that one person did it; most people would bend a knee.
+- Fingers lie flat on a box, because `fist` in `src` cannot open them backwards.
 
 ## Run again
 
 Run Python with `-I -B`; it needs numpy and scipy, and `MOTION_DATA` with the folder of the recordings.
-`get_cmu.py`, then `learn.py` (9 s) and `pieces.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`.
+`get_cmu.py`, then `learn.py` (9 s) and `pieces.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `checks-acts.ts <person>`, `checks-acts.ts broken`, `judged.ts <person>` and `judged.ts table`, `raw.py`, `sheet.py`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`.
 `body.ts` takes the learned body and its shoe from `tools/preview/subjects/learned.ts`.
