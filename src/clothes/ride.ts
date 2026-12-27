@@ -19,6 +19,30 @@ function gather({ at, share }: ReturnType<typeof flat>, from: Float32Array, to: 
   }
 }
 
+/** Evens out how cloth moved within some 2 cm, by `firm` at each vertex; what turns, slides or stretches as a whole passes unchanged. */
+function evener(rest: Float32Array, firm: Float32Array) {
+  const kin: { v: number; from: number[]; share: number[] }[] = []
+  firm.forEach((f, v) => {
+    if (f < 0.01) return
+    const from: number[] = [], g: number[] = [], d: Vec3[] = [], A: number[][] = Array.from({ length: 4 }, (_, i) => Array.from({ length: 5 }, (_, j) => (i && i === j ? 1e-6 : 0)))
+    for (let o = 0; o < rest.length; o += 3) {
+      const e: Vec3 = [rest[o] - rest[v * 3], rest[o + 1] - rest[v * 3 + 1], rest[o + 2] - rest[v * 3 + 2]], far = Math.hypot(...e)
+      if (far < 0.055) (from.push(o), d.push(e), g.push(Math.exp(-((far / 0.022) ** 2))))
+    }
+    // weights that sum to one round the vertex itself, also at an open edge
+    d.forEach((e, k) => { const row = [1, ...e]; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) A[i][j] += g[k] * row[i] * row[j] })
+    A[0][4] = 1
+    for (let i = 0; i < 4; i++) for (let r = 0; r < 4; r++) if (r !== i) { const q = A[r][i] / A[i][i]; for (let j = i; j < 5; j++) A[r][j] -= q * A[i][j] }
+    const c = A.map((row, i) => row[4] / row[i])
+    kin.push({ v: v * 3, from, share: g.map((w, k) => w * (c[0] + c[1] * d[k][0] + c[2] * d[k][1] + c[3] * d[k][2])) })
+  })
+  const bow = kin.map(({ v, from, share }) => [0, 1, 2].map((k) => from.reduce((s, o, i) => s - share[i] * rest[o + k], rest[v + k]))), to = new Float32Array(kin.length * 3)
+  return (p: Float32Array) => {
+    kin.forEach(({ v, from, share }, n) => { for (let k = 0; k < 3; k++) { let s = bow[n][k]; for (let i = 0; i < from.length; i++) s += share[i] * p[from[i] + k]; to[n * 3 + k] = p[v + k] + firm[v / 3] * (s - p[v + k]) } })
+    kin.forEach(({ v }, n) => { for (let k = 0; k < 3; k++) p[v + k] = to[n * 3 + k] })
+  }
+}
+
 /** Fits one garment to one person, frame by frame. `keep` is the least distance to the skin at each vertex, `firm` how much of its own shape it holds where the skin folds, `loft` the most it keeps off the skin where it settles. */
 export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Array, keep: Float32Array, firm = new Float32Array(g.outer), loft = Infinity) {
   const n = g.outer, anchors = flat(g.from.slice(0, n)), hems = flat(g.turnedIn.map((h) => h.on)), inward = Float32Array.from(g.turnedIn, (h) => h.inward), outer = g.indices.slice(0, g.outerIndices)
@@ -28,8 +52,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   outer.forEach((a, i) => { const b = outer[i % 3 === 2 ? i - 2 : i + 1]; near[a].add(b * 3); near[b].add(a * 3) })
   const start = new Uint32Array(n + 1); near.forEach((s, i) => (start[i + 1] = start[i] + s.size))
   const list = Uint32Array.from(near.flatMap((s) => [...s]))
-  const mean = (p: ArrayLike<number>, v: number, k: number) => { let s = 0; for (let j = start[v]; j < start[v + 1]; j++) s += p[list[j] + k]; return s / (start[v + 1] - start[v]) }
-  const stiff = [...firm.keys()].filter((v) => firm[v] > 0.01), bow = stiff.map((v) => [0, 1, 2].map((k) => g.positions[v * 3 + k] - mean(g.positions, v, k)))
+  const even = evener(g.positions.subarray(0, n * 3), firm)
   const place = (skin: Float32Array, normals: Float32Array) => {
     gather(anchors, skin, at)
     gather(anchors, normals, out)
@@ -49,7 +72,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
       const share = settle(v), i = v * 3
       if (share) for (let k = i; k < i + 3; k++) posed[k] += share * (at[k] + out[k] * Math.min(loft, Math.max(keep[v], rest[v])) - posed[k])
     }
-    for (let round = 0; round < 4; round++) stiff.forEach((v, i) => { for (let k = 0; k < 3; k++) posed[v * 3 + k] += 0.5 * firm[v] * (mean(posed, v, k) + bow[i][k] - posed[v * 3 + k]) })
+    even(posed)
     push.fill(0)
     for (let round = 0; round <= ROUNDS; round++) {
       // what one vertex gives way its neighbours follow, so that no single point sticks out
@@ -64,6 +87,11 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
       ;[push, next] = [next, push]
     }
     for (let i = 0; i < n * 3; i++) posed[i] += push[i]
+    // a collar that had to give way finds its line again
+    for (const share of [1, 1, 0.5]) {
+      even(posed)
+      firm.forEach((f, v) => { if (f > 0) { const i = v * 3, short = Math.max(0, share * keep[v] - off(posed, i)); for (let k = 0; k < 3; k++) posed[i + k] += short * out[i + k] } })
+    }
     gather(hems, vertexNormals(posed.subarray(0, n * 3), outer), facing)
     gather(hems, posed, hem)
     for (let i = 0; i < hem.length; i++) posed[n * 3 + i] = hem[i] - inward[(i / 3) | 0] * facing[i]
@@ -71,13 +99,22 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   }
 }
 
-/** In a deep bend of the hip, beyond any walk, a shirt lies down on the seat: 0 up to 45 degrees, 1 from 90. */
-export function bent(hip: Vec3, knee: Vec3, down: Vec3): number {
-  const d = [knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]], l = Math.hypot(...d) * Math.hypot(...down)
-  return smooth(Math.PI / 4, Math.PI / 2, Math.acos(Math.max(-1, Math.min(1, (d[0] * down[0] + d[1] * down[1] + d[2] * down[2]) / l))))
+function angle(from: Vec3, to: Vec3, down: Vec3): number {
+  const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(...d) * Math.hypot(...down)
+  return Math.acos(Math.max(-1, Math.min(1, (d[0] * down[0] + d[1] * down[1] + d[2] * down[2]) / l)))
 }
 
-/** Triangles of the garment beneath that lie more than 60 mm inside the hem of the one above. */
+/** In a deep bend of the hip, beyond any walk, a shirt lies down on the seat: 0 up to 45 degrees, 1 from 90. */
+export function bent(hip: Vec3, knee: Vec3, down: Vec3): number {
+  return smooth(Math.PI / 4, Math.PI / 2, angle(hip, knee, down))
+}
+
+/** An arm lifted beyond the shoulder takes the cloth along: 0 up to 80 degrees from hanging, 1 from 165. */
+export function lifted(shoulder: Vec3, elbow: Vec3, down: Vec3): number {
+  return smooth(1.4, 2.88, angle(shoulder, elbow, down))
+}
+
+/** Triangles of the garment beneath that lie more than 90 mm inside the hem of the one above, which rises with the arms. */
 export function tucked(below: Garment, hem: number): Uint8Array {
-  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => below.positions[below.indices[t * 3 + k] * 3 + 1] > hem + 0.06))
+  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => below.positions[below.indices[t * 3 + k] * 3 + 1] > hem + 0.09))
 }

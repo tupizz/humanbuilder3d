@@ -7,7 +7,7 @@ import { record } from '../../src/motion/analyse.ts'
 import { createRig } from '../../src/motion/solver.ts'
 import { cutOut, MIDDLE, outfit, wearing } from '../../src/clothes/outfit.ts'
 import { smooth, type Garment } from '../../src/clothes/drape.ts'
-import { foldAt, seamAt, type Folds } from '../../src/clothes/relief.ts'
+import { breakAt, foldAt, seamAt, type Folds } from '../../src/clothes/relief.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import { vertexNormals } from '../../src/person/part.ts'
 import { createPerson } from '../../src/person/person.ts'
@@ -31,8 +31,8 @@ function moving(f: ReturnType<typeof figure>, name: string) {
   return { ...pose, translation: [0, pose.translation[1], 0] as [number, number, number] }
 }
 /** The relief of a garment as the shader has it: its slope over the rest shape, carried to where the triangle now lies. */
-function relief(g: Garment, posed: Float32Array, folds?: Folds) {
-  const height = (p: Vec3, edge: number, trunk: number) => (folds ? foldAt(folds, p) * trunk : 0) + seamAt(edge)
+function relief(g: Garment, posed: Float32Array, folds?: Folds, ankle?: [number, number, number]) {
+  const height = (p: Vec3, edge: number, trunk: number) => (folds ? foldAt(folds, p) * trunk : 0) + (ankle ? breakAt(p, ...ankle) : 0) + seamAt(edge)
   return (normal: Float32Array, at: number, tri: [number, number, number], w: [number, number, number]) => {
     if (tri[0] >= g.outer || tri[1] >= g.outer || tri[2] >= g.outer) return
     const mix = (a: Float32Array, size: number, k: number) => a[tri[0] * size + k] * w[0] + a[tri[1] * size + k] * w[1] + a[tri[2] * size + k] * w[2]
@@ -44,7 +44,7 @@ function relief(g: Garment, posed: Float32Array, folds?: Folds) {
   }
 }
 export type Dressed = ReturnType<typeof dress>
-const plain = { legs: 0, arms: 0, shoulders: 0, hips: 0, neck: 0, hands: 0, feet: 0, head: 0 }, middle = figure(createPerson(1, { ...MIDDLE, proportions: plain }))
+const middle = figure(createPerson(1, MIDDLE))
 const cut = cutOut(middle.joined, middle.measures, Number(process.env.LENGTH ?? 1))
 export function dress(query: string) {
   const f = figure(fromQuery(query)), started = performance.now(), worn = outfit(cut, f.joined, f.measures), ms = performance.now() - started, live = new Float32Array(f.joined.positions.length), fit = wearing(worn, f.joined)
@@ -67,7 +67,7 @@ if (process.argv[1].endsWith('clay.ts')) {
         // the painted shirt is skin again
         if (m.colors && (Math.abs(m.colors[0] - 0.4) < 0.01 || Math.abs(m.colors[0] - 0.09) < 0.001)) m.colors = Float32Array.from(m.colors, (_, i) => [0.52, 0.47, 0.43][i % 3]) }
       const spine = q.world.position[bone(focus === 'shoulder' ? 'upperarm_r' : focus === 'hem' ? 'pelvis' : focus === 'neck' ? 'neck_01' : 'spine_03')], span = { neck: 0.24, shoulder: 0.5, hem: 0.5, all: 1.95, legs: 1.15 }[focus!] ?? (pose === 'armsUp' ? 1.15 : 0.95)
-      for (const v of views.split(',')) row.push(render(painted ? seen : [...seen, { positions: q.shirt, normals, indices: d.shirt.indices, colors: white, edges: new Uint32Array(), bend: relief(d.shirt, q.shirt, d.shirt.folds) }, { positions: q.trousers, normals: vertexNormals(q.trousers, d.trousers.indices), indices: d.worn, colors: Float32Array.from(q.trousers, (_, i) => [0.2, 0.23, 0.3][i % 3]), edges: new Uint32Array(), bend: relief(d.trousers, q.trousers) }], { azimuth: Number(v), elevation: 4, target: [spine[0], focus === 'all' ? 0.9 : focus === 'legs' ? 0.5 : spine[1] - (focus ? 0 : 0.12), spine[2]], span }, { width, height, floor: false })) }
+      for (const v of views.split(',')) row.push(render(painted ? seen : [...seen, { positions: q.shirt, normals, indices: d.shirt.indices, colors: white, edges: new Uint32Array(), bend: relief(d.shirt, q.shirt, d.shirt.folds) }, { positions: q.trousers, normals: vertexNormals(q.trousers, d.trousers.indices), indices: d.worn, colors: Float32Array.from(q.trousers, (_, i) => [0.2, 0.23, 0.3][i % 3]), edges: new Uint32Array(), bend: relief(d.trousers, q.trousers, undefined, d.ankle) }], { azimuth: Number(v), elevation: 4, target: [spine[0], focus === 'all' ? 0.9 : focus === 'legs' ? 0.5 : spine[1] - (focus ? 0 : 0.12), spine[2]], span }, { width, height, floor: false })) }
     rows.push(row) }
   const s = sheet(rows); writePng(out, s.width, s.height, s.rgb)
 }

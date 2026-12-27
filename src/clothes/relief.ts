@@ -45,6 +45,25 @@ export function foldAt({ strokes, axis, radius }: Folds, [x, y, z]: Vec3): numbe
   return h
 }
 
+/** The folds unrolled round the trunk, `WIDE` texels to a turn from the back on, `HIGH` from `low` to `high`: what a shader reads. */
+export const WIDE = 512, HIGH = 256
+export interface Relief { heights: Float32Array; low: number; high: number; axis: number }
+export function unroll(folds: Folds, low: number, high: number): Relief {
+  const heights = new Float32Array(WIDE * HIGH)
+  for (let j = 0; j < HIGH; j++) for (let i = 0; i < WIDE; i++) {
+    const a = ((i + 0.5) / WIDE - 0.5) * 2 * Math.PI
+    heights[j * WIDE + i] = foldAt(folds, [Math.sin(a), low + ((j + 0.5) / HIGH) * (high - low), folds.axis + Math.cos(a)])
+  }
+  return { heights, low, high, axis: folds.axis }
+}
+
+/** Trousers break once where they meet the shoe: a soft ridge in front, lower on the outer side, `hem` above the floor, the ankles at depth `ankle`. */
+export const BREAK = { up: 0.062, width: 0.013, depth: 0.0042, tilt: 0.16 }
+export function breakAt([x, y, z]: Vec3, hem: number, ankle: number, foot: number): number {
+  const q = (y - hem - BREAK.up + BREAK.tilt * (Math.abs(x) - foot)) / BREAK.width
+  return BREAK.depth * smooth(-0.02, 0.05, z - ankle) * (Math.exp(-q * q) - 0.7 * Math.exp(-((q + 1.6) ** 2) / 0.8))
+}
+
 /** One line of stitching 20 mm from the edge draws the cloth in. */
 export const SEAM = 0.02
 export const seamAt = (fromEdge: number) => -0.0011 * Math.exp(-(((fromEdge - SEAM) / 0.0016) ** 2)) + 0.0004 * smooth(SEAM + 0.001, SEAM - 0.002, fromEdge)
