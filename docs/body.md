@@ -1,33 +1,31 @@
 # Body surface: what was chosen and why
 
-## The experiment
+## The first experiment and why it was replaced
 
-Shoulder, chest, upper back and upper arm were built twice, for a lean and a heavy person, with the arm down and raised.
+The first surface fitted a fixed cage onto an anatomy field (muscles and fat as volumes) by casting a ray from inside each limb.
+Reviewed at full size the result was a mannequin: legs broke backwards behind the knee, the trunk was a box and the buttock a shelf.
+The cause was the method, not the numbers.
+A ray from a bone onto a smooth union of volumes, sampled by a coarse cage, gives tubes with lumps, and nothing in it says where a silhouette has to run.
 
-- **A, anatomy first.** An anatomy field (muscles as volumes from origin to insertion, fat as depots) is built for the person, and a fixed quad cage is fitted onto it.
-- **B, direct surface.** The cage is shaped directly from the girths, with no anatomy underneath.
+## What is built now
 
-## What the pictures showed
+The surface is drawn as named cross-sections (`src/body/sections.ts`).
 
-At rest A wins clearly. B is a smooth mannequin whose lean and heavy versions differ only in size.
-A shows deltoid, chest, the furrow of the spine and the edge of the back muscles, and its heavy person has a different shape, not a bigger one.
+- Each leg has sixteen levels from the groin to the ankle bones, and each arm fifteen. A level says how far the skin reaches from the bone in front, outside, behind and inside, and on the diagonals where anatomy needs it (beside the kneecap, the hollow behind the knee, the two heads of the calf, the Achilles tendon).
+- The trunk has eleven levels. Each is an outline with its own breadth, front and back, and marks for the spine furrow, chest, breasts, shoulder blades and trapezius. The front and back of the levels draw the curves of the spine.
+- Muscle and fat move these sections.
 
-For movement the hypothesis behind A was only half right. Fitting the surface again against posed anatomy tore and lumped the armpit of the heavy person with the arm up, because rays that start inside the trunk hit the arm in one pose and the flank in the next.
-So the pose correctives are not refits: each is computed from the skinned surface itself (volume-keeping blend, muscle bulge, relaxation and a contact plane at hinge folds) and stored as a morph with the joint angle that drives it.
+Then, for every person:
 
-## What is built
+1. A quad cage goes through the sections, and one Catmull-Clark subdivision refines it, always with the same topology.
+2. A tape (convex hull perimeter) scales the measured rings to the girths, and calipers set the breadth and depth of chest, waist and buttock.
+3. One small radial factor makes the closed volume match weight over density.
+4. Skin weights come from the cage, softened, four bones per vertex, with twist bones; corrective morphs are computed from the skinned surface itself.
 
-1. A quad cage of rings and junctions, one Catmull-Clark subdivision, always the same topology.
-2. Each vertex walks a ray from inside the body until it meets the anatomy field.
-3. The named rings are scaled until a tape (convex hull perimeter) reads the girth that `measure(person)` asks for.
-4. One small radial factor makes the closed volume match weight over density.
-5. Skin weights from the cage, softened, four bones per vertex; twist bones in the forearm and upper arm; eleven corrective morphs.
+The garment is a tank top and shorts. Their borders are rings of the cage, so they are clean curves.
 
 ## Limits
 
 Muscles change the shape at rest but slide under the skin only as far as the bones carry them.
 Skin does not crease, fat does not jiggle, and self contact is handled only at elbow, knee and hip folds.
-
-The correctives wait for a deep bend (knee past 70 degrees, hip past 45, elbow past 60): a correction computed for a closed joint dented the skin when a part of it was applied half way. Walking stays below that, so the page computes none.
-
-The trunk is still too wide and deep where the arms join it (average man: chest breadth 35.8 cm against a surveyed 28.9 ± 1.8). The tests carry this as an expected failure.
+The chest circumference can fall short of the survey's when its breadth and depth are held, since a tape there also rounds the back muscles.
