@@ -206,7 +206,8 @@ export function buildCage(person: Person, m: Measures): Cage {
       const rise = share === 0.52 ? 0.38 : 0.76
       const p: Vec3 = [x + (end[0] - x) * inward, top.y + (end[1] - top.y) * rise + trapezius * Math.abs(Math.sin(t)) * (share === 0.52 ? 1 : 0.3), z + (end[2] - z) * inward]
       if (i === 0 || i === TRUNK / 2) p[0] = 0
-      return cage.add({ p, o: p, groups: [], weights: trunkWeights(m, p), garment: share === 0.52 && (Math.abs(p[0]) > 0.03 * s || p[2] < -0.02) })
+      // a wide round neckline in front, shoulder straps beside it
+      return cage.add({ p, o: p, groups: [], weights: trunkWeights(m, p), garment: share === 0.52 && Math.min(i, TRUNK - i) >= 4 })
     })
     cage.stations.push({ name, ids })
     trunk.push(ids)

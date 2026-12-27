@@ -247,7 +247,8 @@ export function walk(rig: Rig, person: Person, speed: number, time: number, prev
     // each arm swings with the opposite leg, a little late
     const swing = -Math.cos(TAU * (phase - 0.04 + (side === 'l' ? 0 : 0.5)))
     const wide = clamp(rig.measures.bmi - 24, 0, 20) * 0.55
-    return { flex: 3 * deg + swing * g.armSwing, abd: (7 + wide) * deg, rot: 4 * deg, elbow: (17 + 3 * g.speed) * deg + Math.max(0, swing) * g.armSwing * 0.75, wrist: 4 * deg }
+    // hands hang half closed, as a relaxed hand does
+    return { flex: -2 * deg + swing * g.armSwing * 0.75, abd: (7 + wide) * deg, rot: 4 * deg, elbow: (12 + 3 * g.speed) * deg + Math.max(0, swing) * g.armSwing * 0.45, wrist: 2 * deg, fist: 0.22 }
   }
 
   const solved = solve(
