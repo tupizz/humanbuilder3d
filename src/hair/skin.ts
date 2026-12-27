@@ -36,7 +36,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     const under = 0.9 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(2, 16, d) * smoothstep(1, 9, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
     paint.cavity[to] = Math.max(paint.cavity[to], under)
-    const shade = Math.max(under, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.55 * brow(p) * (1 - 0.6 * spec.grey))
+    const shade = Math.max(under, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.65 * brow(p) * (1 - 0.6 * spec.grey))
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - shade * (1 - Math.min(1, cast[k] / paint.color[to * 3 + k]))
   }
 }

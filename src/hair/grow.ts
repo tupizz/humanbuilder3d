@@ -287,7 +287,8 @@ function growLong(g: Growth): Strand[] {
       for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
       relax(points, field, 0.0008)
     }
-    push(curly ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, spec.level !== null || scalp.bangs(l.q) ? 0.75 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.55 * (random.next() - 0.5))
+    if (edge < 0.6 && astray(points, l.q)) continue
+    push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, spec.level !== null || scalp.bangs(l.q) ? 0.75 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.55 * (random.next() - 0.5))
   }
   for (const r of spread(g, 90, 'hair.stray', (q) => (scalp.inside(q) > 25 ? scalp.density(q) : 0))) {
     const l = lockOf(r, 2 + 5 * random.next())
@@ -642,7 +643,7 @@ function growShort(g: Growth): Strand[] {
   })
   // A fringe ends on the forehead, and needs more hair than starts there.
   const over = at.hairline[1] * 0.45 + at.brow[2][1] * 0.55
-  if (spec.way === 'forward' && !curly) for (const { root, q } of spread(g, 9000, 'hair.fringe', (q) => (q[2] > 25 ? smoothstep(-1, 5, scalp.inside(q)) * smoothstep(30, 18, scalp.inside(q)) * smoothstep(48, 36, Math.abs(q[0])) * 0.6 * scalp.density(q) ** 2 : 0))) {
+  if (spec.way === 'forward' && !curly) for (const { root, q } of spread(g, 9000, 'hair.fringe', (q) => (q[2] > 25 ? smoothstep(-1, 5, scalp.inside(q)) * smoothstep(42, 26, scalp.inside(q)) * smoothstep(48, 36, Math.abs(q[0])) * 0.6 * scalp.density(q) ** 2 : 0))) {
     const length = 34 + 22 * random.next(), rank = random.next(), roll = random.next()
     const points = walk(g, root, length, 3 + 7 * rank, 5, 0.45, 0.45 * drift(noise + 3, q, 15) + 0.15 * random.normal())
     const left = cutBelow(points, over + 0.0035 * random.normal() + 0.004 * drift(noise + 6, q, 7))

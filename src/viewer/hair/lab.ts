@@ -81,7 +81,7 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   const l = head.landmarks, o = head.origin
   const [ex, ey] = [l.ex[0], l.en[1]]
   anchors = {
-    head: [0, o[1] + 0.012, o[2]],
+    head: [0, o[1] + 0.02, o[2]],
     bust: [0, o[1] - 0.12, o[2]],
     hairline: [0.025, l.tr[1] - 0.004, l.tr[2]],
     parting: [(hair?.spec.parting ?? 0) / 1000, o[1] + 0.125, o[2] + 0.01],
@@ -104,7 +104,7 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   }
 }
 
-const SPANS: Record<string, number> = { head: 0.36, bust: 0.66, person: 2.0, hairline: 0.085, parting: 0.085, temple: 0.1, tip: 0.1, brow: 0.07, brows: 0.15, eye: 0.05, mouth: 0.09, crown: 0.2 }
+const SPANS: Record<string, number> = { head: 0.32, bust: 0.66, person: 2.0, hairline: 0.085, parting: 0.085, temple: 0.1, tip: 0.1, brow: 0.07, brows: 0.15, eye: 0.05, mouth: 0.09, crown: 0.2 }
 
 function aim({ azimuth = 0, elevation = 0, focus = 'head', light = 'studio' }: Shot) {
   const camera = stage.camera

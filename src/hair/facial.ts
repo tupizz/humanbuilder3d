@@ -59,7 +59,7 @@ function browOf(at: Places, spec: HairSpec, seed: number, side: number): Brow {
   const male = spec.male ? 1 : 0, old = smoothstep(45, 80, spec.age)
   const start = own.range(-0.13, 0.03) - 0.04 * male, end = own.range(0.9, 1.05) - 0.1 * old
   const peak = own.range(0.5, 0.7), arch = (own.range(-0.6, 1.2) + (male ? -0.5 : 0.7)) * mm
-  const thick = ((male ? 5 : 3.9) * spec.brow ** 0.6 + own.range(-0.4, 0.4)) * spec.adult ** 0.3 * mm
+  const thick = ((male ? 5 : 4.6) * spec.brow ** 0.6 + own.range(-0.4, 0.4)) * spec.adult ** 0.3 * mm
   const blunt = own.range(0.62, 0.95), taper = own.range(0.62, 0.8), soft = own.range(0.1, 0.24), sparse = own.range(0, 0.35) + 0.35 * old
   const shift = apart.normal() * 0.35 * mm, phase = apart.range(0, 100)
   const along = (t: number): [number, number] => {
@@ -106,7 +106,7 @@ export function brows(at: Places, spec: HairSpec, seed: number, normals: Float32
   const front = faceFront(at, normals, Math.min(...heights) - 0.02, Math.max(...heights) + 0.025)
   const male = spec.male ? 1 : 0, old = smoothstep(45, 80, spec.age)
   const order = random.range(0.7, 1.6), long = random.range(0.85, 1.15)
-  const count = Math.round((male ? 620 : 500) * spec.brow ** 0.7 * (0.5 + 0.5 * spec.adult) * (1 - 0.3 * old))
+  const count = Math.round((male ? 620 : 580) * spec.brow ** 0.7 * (0.5 + 0.5 * spec.adult) * (1 - 0.3 * old))
   const out: Strand[] = []
   for (const side of [1, -1]) {
     const brow = browOf(at, spec, seed, side)

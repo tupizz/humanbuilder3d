@@ -94,7 +94,10 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     // The line climbs steeply at the temples, where the way straight down to it is far longer than the way across.
     const mm = (Math.hypot(q[0], q[2] + 5) * Math.PI) / 180, at = Math.round(angle * 2), slope = (height[Math.min(366, at + 6)] - height[Math.max(0, at - 6)]) / 6 / Math.max(mm, 0.3) * smoothstep(-5, 20, q[1]) * smoothstep(0, 15, q[2])
     const d = (q[1] - height[at]) / Math.sqrt(1 + slope * slope) - ragged
-    return Math.min(d, earGap(q))
+    // Over the forehead the skull turns away, and most of the way from the hairline is backwards.
+    const turn = (angle * Math.PI) / 180, edge = 1 / Math.hypot(Math.sin(turn) / SKULL.half, Math.cos(turn) / (SKULL.front - 5))
+    const back = d > 0 ? Math.max(0, edge - Math.hypot(q[0], q[2] + 5)) * smoothstep(0, 25, d) * smoothstep(-10, 30, q[2]) : 0
+    return Math.min(back ? Math.hypot(d, back) : d, earGap(q))
   }
 
   const whorl: V3 = [(random.next() < 0.5 ? -1 : 1) * random.range(5, 25), random.range(105, 120), random.range(-75, -60)]
@@ -122,7 +125,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   /** The front of the crown, a finger or two behind the hairline, in a blunt wedge. */
   const bangs = (q: V3) => {
     if (spec.bangs === 'none' || q[2] < 20) return false
-    const wide = spec.bangs === 'full' ? 58 : 44, deep = spec.bangs === 'full' ? 34 : 24
+    const wide = spec.bangs === 'full' ? 58 : 44, deep = spec.bangs === 'full' ? 46 : 34
     const x = Math.abs(q[0]) + 3 * wobble(seed + 4, q[2] / 9)
     return x < wide && inside(q) + (8 * x) / wide < deep
   }
