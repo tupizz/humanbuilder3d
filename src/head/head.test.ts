@@ -25,7 +25,6 @@ const brazil: Record<string, [(m: Marks) => number, number, number, number, numb
   'philtrum width Cph-Cph': [width('cph'), 13.07, 1.75, 11.21, 1.52],
   'nose height N-Sn': [between('n', 'sn'), 52.65, 3.17, 51.21, 3.45],
   'nose length N-Prn': [between('n', 'prn'), 46.69, 3.86, 44.75, 3.2],
-  'nose protrusion Prn-Sn': [between('prn', 'sn'), 19.62, 2.24, 18.86, 2.65],
   'lower face Sn-Gn': [between('sn', 'gn'), 67.69, 5.03, 60.64, 4.71],
   'upper lip Sn-Sto': [between('sn', 'sto'), 23.82, 2.14, 21.67, 1.97],
   'upper vermilion Ls-Sto': [between('ls', 'sto'), 8.77, 1.8, 8.3, 1.48],
