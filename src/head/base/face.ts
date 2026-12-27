@@ -1,5 +1,5 @@
-// A head drawn from a statistical model of real people (GNM Head by Google, Apache 2.0), in the shape the skin, brows
-// and lashes of this project expect.
+// A head drawn from a statistical model of real people (GNM Head by Google, Apache 2.0), in the shape the skin and the
+// hair of this project expect.
 import { createRng, type Rng } from '../../person/rng.ts'
 import { measure } from '../../person/measure.ts'
 import { neckRing } from '../../person/neck.ts'
@@ -7,7 +7,7 @@ import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
 import type { Head } from '../head.ts'
 import { clamp, distance, dot, mix, smoothstep, sub, type V3 } from '../math.ts'
-import { brows, lashes, wetEye, type Part } from '../parts.ts'
+import { wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
 
 const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: [10], gums: [11], tongue: [12] } as const
@@ -187,6 +187,8 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
     n, prn, sn, gn, al, en, ex, ch, li, ls, sto: middle(mark(62), mark(66)), go: middle(mark(12), mark(13)),
     pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: foremost(n[1] + 0.064, n[1] + 0.07),
     t: [ear[0], ear[1], ear[2] + 0.012],
+    // Along the brow, from the nose outwards.
+    b0: mark(22), b1: mark(23), b2: mark(24), b3: mark(25), b4: mark(26),
   }
   fitNeck(skin.positions, person, landmarks)
   const eyeY = (en[1] + ex[1]) / 2, browStart = mark(22)[1], browTop = Math.max(mark(24)[1], mark(23)[1])
@@ -198,6 +200,6 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
   const { cornea, upper, lower, gums, tongue } = base.surfaces
   return {
     head, irisPlane: 13.1,
-    parts: { cornea: part(cornea), upper: part(upper), lower: part(lower), gums: part(gums), tongue: part(tongue), ...wetEye(head, 0.9), brows: brows(head, person), lashes: lashes(head, person) },
+    parts: { cornea: part(cornea), upper: part(upper), lower: part(lower), gums: part(gums), tongue: part(tongue), ...wetEye(head, 0.9) },
   }
 }

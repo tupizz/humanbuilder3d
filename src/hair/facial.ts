@@ -43,58 +43,101 @@ function faceFront(at: Places, normals: Float32Array, low: number, high: number)
   }
 }
 
+/** One brow as a band along its spine: where it runs, how thick it is and how closely it grows. */
+interface Brow {
+  /** x away from the nose and y, by the way along from the nose to the tail, 0..1 */
+  spine(t: number): [number, number]
+  /** half its height there, metres */
+  half(t: number): number
+  /** share of the full growth at t, and `where` from -1 at the lower edge to 1 at the upper */
+  share(t: number, where: number): number
+}
+
+/** Each person's own brows. The two sides are close, never the same. */
+function browOf(at: Places, spec: HairSpec, seed: number, side: number): Brow {
+  const own = createRng(seed, 'hair.brows'), apart = createRng(seed, `hair.brow.${side}`)
+  const male = spec.male ? 1 : 0, old = smoothstep(45, 80, spec.age)
+  const start = own.range(-0.13, 0.03) - 0.04 * male, end = own.range(0.98, 1.16) - 0.12 * old
+  const peak = own.range(0.5, 0.7), arch = (own.range(-0.6, 1.2) + (male ? -0.5 : 0.7)) * mm
+  const thick = ((male ? 4.7 : 3.5) * spec.brow ** 0.6 + own.range(-0.4, 0.4)) * spec.adult ** 0.3 * mm
+  const blunt = own.range(0.62, 0.95), taper = own.range(0.75, 0.92), soft = own.range(0.1, 0.24), sparse = own.range(0, 0.35) + 0.35 * old
+  const shift = apart.normal() * 0.35 * mm, phase = apart.range(0, 100)
+  const along = (t: number): [number, number] => {
+    const f = clamp(t, 0, 1) * 4, k = Math.min(3, Math.floor(f)), u = f - k
+    const [a, b, c, d] = [Math.max(0, k - 1), k, k + 1, Math.min(4, k + 2)].map((i) => at.brow[i])
+    const curve = (n: 0 | 1) => 0.5 * (2 * b[n] + (c[n] - a[n]) * u + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * u * u + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * u ** 3)
+    // Past either end it runs straight on.
+    const over = t < 0 ? t * 4 : Math.max(0, t - 1) * 4, [e, g] = t < 0 ? [at.brow[0], at.brow[1]] : [at.brow[3], at.brow[4]]
+    return [curve(0) + (g[0] - e[0]) * over, curve(1) + (g[1] - e[1]) * over]
+  }
+  return {
+    spine(t) {
+      const [x, y] = along(lerp(start, end, t))
+      return [x, y + shift + arch * Math.max(0, 1 - ((t - peak) / (t < peak ? peak : 1 - peak)) ** 2)]
+    },
+    half: (t) => thick * lerp(blunt, 1, smoothstep(0, 0.3, t)) * (1 - taper * smoothstep(0.35, 1.05, t)),
+    share(t, where) {
+      const ends = smoothstep(-0.02, soft, t + 0.07 * wobble(seed + side, where * 5 + phase)) * (1 - sparse * smoothstep(0.6, 0.95, t))
+      return ends * (1 - smoothstep(0.35, 1.15, Math.abs(where) + 0.16 * wobble(seed + side, t * 17 + phase)))
+    },
+  }
+}
+
+/** How much of the skin at p a brow covers, for the shade under it. */
+export function browShade(at: Places, spec: HairSpec, seed: number): (p: V3) => number {
+  const sides = [1, -1].map((side) => {
+    const brow = browOf(at, spec, seed, side)
+    return Array.from({ length: 41 }, (_, i) => ({ at: brow.spine(i / 40), half: brow.half(i / 40), full: brow.share(i / 40, 0) }))
+  })
+  return (p) => {
+    if (p[2] < at.origin[2] + 0.03) return 0
+    let most = 0
+    for (const { at: [x, y], half, full } of sides[p[0] > 0 ? 0 : 1]) {
+      const d = Math.hypot(Math.abs(p[0]) - x, p[1] - y)
+      if (d < half * 1.5) most = Math.max(most, full * smoothstep(1.5, 0.3, d / half))
+    }
+    return most * Math.min(1, spec.brow) * spec.adult ** 0.3
+  }
+}
+
 export function brows(at: Places, spec: HairSpec, seed: number, normals: Float32Array): Strand[] {
-  const random = createRng(seed, 'hair.brows')
-  const eyeY = (at.eye.inner[1] + at.eye.outer[1]) / 2
-  const front = faceFront(at, normals, eyeY - 0.005, eyeY + 0.05)
-  const male = spec.male ? 1 : 0
-  // Each person's own: where it peaks, how full its head is, how far the tail runs and how orderly it lies.
-  const top = random.range(0.55, 0.78), full = random.range(0.05, 0.35), tail = random.range(0.55, 0.85), order = random.range(0.7, 1.7)
-  const thick = (male ? 6.6 : 5) * spec.brow * spec.adult ** 0.3
-  const rise = at.brow.arch * 3.2 + random.normal() * 1.1
-  const height = at.brow.height
-  const inner = Math.abs(at.eye.inner[0]) - 0.0055 + random.normal() * 0.0015
-  const outer = Math.abs(at.eye.outer[0]) + 0.007 + random.next() * 0.005
-  const count = Math.round((male ? 520 : 400) * spec.brow * (0.5 + 0.5 * spec.adult))
+  const random = createRng(seed, 'hair.brow.hairs')
+  const heights = at.brow.map((b) => b[1])
+  const front = faceFront(at, normals, Math.min(...heights) - 0.02, Math.max(...heights) + 0.025)
+  const male = spec.male ? 1 : 0, old = smoothstep(45, 80, spec.age)
+  const order = random.range(0.7, 1.6), long = random.range(0.85, 1.15)
+  const count = Math.round((male ? 620 : 500) * spec.brow ** 0.7 * (0.5 + 0.5 * spec.adult) * (1 - 0.3 * old))
   const out: Strand[] = []
   for (const side of [1, -1]) {
-    const phase = random.range(0, 100)
-    // The spine rises to two thirds of its length, then falls to the tail.
-    const spine = (t: number): [number, number] => {
-      const peak = top
-      const lift = t < peak ? Math.sin((t / peak) * (Math.PI / 2)) : 1 - ((t - peak) / (1 - peak)) ** 2 * 0.75
-      return [lerp(inner, outer, t), eyeY + (height * 0.62 + 2 + rise * lift) * mm]
-    }
-    for (let i = 0; i < count; i++) {
-      const t = random.next() ** 1.05
-      // Thin and sparse at the two ends, the inner one soft.
-      const body = smoothstep(-0.05, full, t) * (1 - tail * t ** 2.5)
-      if (random.next() > 0.3 + 0.7 * smoothstep(-0.02, 0.2, t)) continue
-      const stray = random.next() < 0.08
-      const where = clamp((random.next() + random.next() - 1) * (stray ? 1.9 : 1) + wobble(seed, t * 7 + phase) * 0.15, -1.6, 1.6)
-      const [x, y] = spine(t)
-      const [x1, y1] = spine(Math.min(1, t + 0.05))
-      const [x0, y0] = spine(Math.max(0, t - 0.05))
-      const root = front(side * (x + random.normal() * 0.4 * mm), y + where * thick * body * 0.5 * mm)
+    const brow = browOf(at, spec, seed, side)
+    for (let made = 0, tries = 0; made < count && tries < count * 8; tries++) {
+      const t = random.next(), where = random.range(-1.3, 1.3)
+      const share = brow.share(t, where) * (brow.half(t) / brow.half(0.35))
+      if (random.next() > share) continue
+      made++
+      const [x, y] = brow.spine(t), [x1, y1] = brow.spine(t + 0.04), [x0, y0] = brow.spine(t - 0.04)
+      const root = front(side * x, y + where * brow.half(t))
       if (!root) continue
       const lean = Math.atan2(y1 - y0, x1 - x0)
-      // Upright at the head, then along the arch, the upper rows falling and the lower rising to meet.
-      const angle = lerp(1.45 - where * 0.15, lean - where * 0.42 + 0.06, smoothstep(0.02, 0.26, t)) + random.normal() * 0.11 * order - 0.25 * smoothstep(0.75, 1, t)
-      const length = lerp(5.5, 9.5, smoothstep(0, 0.35, t)) * (1 - 0.3 * smoothstep(0.7, 1, t)) * (0.6 + random.next() * 0.7) * (stray ? 0.6 : 1)
-      let dir: V3 = [side * Math.cos(angle), Math.sin(angle), 0]
+      // The head of a brow stands up and fans out; further on the lower hairs rise and the upper ones fall to one ridge.
+      const upright = 1.3 - 0.25 * where + random.normal() * 0.14
+      const angle = lerp(upright, lean + 0.12 - 0.42 * where, smoothstep(0, 0.32, t + 0.05 * where)) + random.normal() * 0.13 * order
+      const edge = smoothstep(0.35, 1, Math.abs(where))
+      const wild = male && random.next() < 0.07 * old ? 1.7 : 1
+      const length = lerp(4.6, 7, smoothstep(0, 0.4, t)) * (1 - 0.35 * smoothstep(0.65, 1, t)) * (1 - 0.35 * edge) * long * wild * (0.55 + 0.65 * random.next()) * (0.7 + 0.3 * spec.adult)
+      const bow = -0.3 * where - 0.18 + 0.2 * random.normal()
+      const height = (0.12 + 0.4 * random.next()) * mm * wild
       const points: number[] = [...add(root.p, scale(root.n, -0.1 * mm))]
-      let p = root.p
-      const bow = (random.next() - 0.5) * 0.25 - where * 0.12
-      for (let k = 1; k <= 4; k++) {
-        const c = Math.cos(bow / 4), s = Math.sin(bow / 4) * side
-        dir = [dir[0] * c - dir[1] * s, dir[0] * s + dir[1] * c, 0]
-        const q = add(p, scale(dir, (length / 4) * mm))
+      let p = root.p, a = angle
+      for (let k = 1; k <= 3; k++) {
+        a += bow / 3
+        const q: V3 = [p[0] + side * Math.cos(a) * (length / 3) * mm, p[1] + Math.sin(a) * (length / 3) * mm, p[2]]
         const under = front(q[0], q[1])
-        const lift = (0.2 + 0.75 * Math.sin((Math.PI * k) / 5)) * (0.5 + random.next() * 0.3) * mm
-        p = [q[0], q[1], under ? under.p[2] : p[2]]
-        points.push(p[0], p[1], p[2] + lift / Math.max(0.5, under?.n[2] ?? 1))
+        p = under?.p ?? q
+        // Out of the skin at the root, then down along it to the tip.
+        points.push(...add(p, scale(under?.n ?? root.n, height * [1, 0.95, 0.45][k - 1])))
       }
-      out.push({ points, width: (0.075 + random.next() * 0.04) * mm * (0.7 + 0.3 * body), tip: 0.2, column: Column.hair, from: 0, random: random.next() })
+      out.push({ points, width: (0.034 + 0.02 * random.next()) * mm * (1 - 0.35 * edge) * (male ? 1.1 : 1), tip: 0.15, column: Column.hair, from: 0, random: random.next() })
     }
   }
   return out
@@ -104,38 +147,48 @@ export function lashes(at: Places, spec: HairSpec, seed: number): Strand[] {
   const random = createRng(seed, 'hair.lashes')
   const out: Strand[] = []
   // Lengths of Japanese adults (docs/SOURCES.md); how many there are is by eye.
-  const upperLength = (spec.male ? 7.3 : 8) * (0.9 + random.next() * 0.25)
-  const lowerLength = spec.male ? 4.6 : 5.2
+  const long = random.range(0.85, 1.12), curl = random.range(0.75, 1.3), thick = random.range(0.85, 1.15) * (1 - 0.25 * smoothstep(50, 80, spec.age))
   at.lids.forEach((line, index) => {
     const upper = index % 2 === 0
-    const eye = at.eye.centres[index < 2 ? 0 : 1]
-    const lid = upper ? 1 : -1
+    const eye = at.eye.centres[index < 2 ? 0 : 1], side = Math.sign(eye[0])
+    const middle = (l: V3[]) => l[l.length >> 1]
+    // The lids say themselves how far they are shut.
+    const shut = smoothstep(5, 1, (middle(at.lids[index & ~1])[1] - middle(at.lids[index | 1])[1]) * 1000)
     const onLine = (t: number) => {
-      const at = t * (line.length - 1), k = Math.min(line.length - 2, Math.floor(at))
+      const at = clamp(t, 0, 1) * (line.length - 1), k = Math.min(line.length - 2, Math.floor(at))
       return mix(line[k], line[k + 1], at - k)
     }
-    const groups = upper ? 19 : 13
-    for (let g = 0; g < groups; g++) {
-      const middle = 0.06 + (0.9 * (g + 0.5)) / groups + (random.next() - 0.5) * 0.02
-      const long = (upper ? upperLength : lowerLength) * (0.55 + 0.45 * Math.sin(Math.PI * clamp(middle * 0.85 + 0.15, 0, 1))) * (0.85 + random.next() * 0.3)
-      const members = upper ? 6 : 4
-      for (let i = 0; i < members; i++) {
-        const t = clamp(middle + ((random.next() - 0.5) * 1.1) / groups, 0.04, 0.98)
-        const root = onLine(t)
-        const radial = normalize(sub(root, eye))
-        const sideways = (t - 0.45) * 0.7 * Math.sign(eye[0])
-        const forward = normalize([radial[0] * 0.5 + sideways, radial[1] * 0.35 - lid * (upper ? 0.12 : 0.55), radial[2]])
-        const reach = long * (0.6 + random.next() * 0.45) * mm
-        const gather = sub(onLine(middle), root)
-        const points: number[] = []
-        for (let k = 0; k <= 5; k++) {
-          const s = k / 5
-          // Out of the lid, then curling away from the eye.
-          const p = add(add(root, scale(forward, reach * s)), [0, lid * reach * (upper ? 0.55 : 0.3) * s * s, -reach * 0.12 * s * s])
-          points.push(...add(p, scale(gather, 0.75 * s * s)))
-        }
-        out.push({ points, width: (upper ? 0.13 : 0.085) * mm, tip: 0.15, column: Column.hair, from: 0, random: random.next() })
+    const full = (upper ? (spec.male ? 7.3 : 8) : spec.male ? 4.4 : 5) * long
+    const count = Math.round((upper ? 125 : 62) * thick)
+    // Neighbours lean together in loose bundles of a few, with gaps between them.
+    let bundle = 0, tip = 0, reach = 1, turn = 0
+    for (let i = 0; i < count; i++) {
+      if (bundle-- <= 0) {
+        bundle = Math.floor(random.next() * (upper ? 5 : 3))
+        tip = 0.05 + 0.93 * random.next() ** 0.85
+        reach = random.range(0.78, 1.08)
+        turn = random.normal() * 0.1
       }
+      const t = clamp(tip + random.normal() * 0.017, 0.045, 0.985)
+      const inner = smoothstep(0, 0.4, t), outer = 1 - 0.3 * smoothstep(0.88, 1, t)
+      const length = full * (0.42 + 0.58 * inner) * outer * reach * (0.8 + 0.3 * random.next()) * (0.75 + 0.25 * spec.adult)
+      // They stand in two or three rows on the outer edge of the lid.
+      const row = random.next() * (upper ? 0.7 : 0.45) * mm
+      const root = add(onLine(t), [0, (upper ? 1 : -1) * row * 0.7, row * 0.35])
+      const fan = side * (lerp(-0.42, 0.85, t) + turn + random.normal() * 0.06)
+      // Up from level: an open upper lid sends them out and up, a shut one lets them rest downwards on the cheek side.
+      const from = (upper ? lerp(-0.12, -1.3, shut) : lerp(-0.72, -1.05, shut)) + random.normal() * 0.09
+      const bend = (upper ? lerp(1.25, 0.8, shut) * curl : lerp(0.45, 0.3, shut)) * random.range(0.8, 1.2)
+      const gather = (tip - t) * 0.5 * Math.abs(line[line.length - 1][0] - line[0][0])
+      const points: number[] = [...add(root, [0, 0, -0.15 * mm])]
+      let p = root
+      const steps = upper ? 5 : 3
+      for (let k = 1; k <= steps; k++) {
+        const a = from + bend * ((k - 0.5) / steps) ** 1.3, step = (length / steps) * mm
+        p = add(p, [Math.sin(fan) * Math.cos(a) * step + (side * gather) / steps, Math.sin(a) * step, Math.cos(fan) * Math.cos(a) * step])
+        points.push(...p)
+      }
+      out.push({ points, width: (upper ? 0.052 : 0.036) * mm * random.range(0.8, 1.2), tip: 0.3, column: Column.hair, from: 0, random: random.next(), edge: [index, t] })
     }
   })
   return out

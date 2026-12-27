@@ -3,7 +3,8 @@ import { createPerson, type PersonPatch } from '../src/person/person.ts'
 import { toQuery } from '../src/person/url.ts'
 import type { Shot } from '../src/viewer/hair/lab.ts'
 
-export interface Build { bald?: boolean }
+/** `from` is the address of another copy of src/hair, to see it on the same heads. */
+export interface Build { bald?: boolean; blink?: number; from?: string }
 export interface Cell { query: string; shot: Shot; label?: string; build?: Build }
 export interface Sheet { name: string; columns: number; cell: number; cells: Cell[]; size?: [number, number] }
 
@@ -16,6 +17,10 @@ const COIL = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short' } 
 export const HEADS = { man: MAN, woman: WOMAN, coil: COIL }
 
 const around = (query: string, azimuths = [0, 40, 90, 180], focus = 'head'): Cell[] => azimuths.map((azimuth) => ({ query, shot: { azimuth, focus } }))
+
+/** Three very different skulls under the same cuts: a small one, a broad one, a long one. */
+const SKULLS = (cut: PersonPatch) => [who(14, { ...cut, age: 24 }), who(9, { ...cut, age: 45, fat: 0.42 }), who(27, { ...cut, age: 68 })]
+const CUTS: PersonPatch[] = [{ sex: 1, hair: { type: 'straight', length: 'short', beard: 'none' } }, { sex: 0, hair: { type: 'wavy', length: 'long' } }, { sex: 0, hair: { type: 'coily', length: 'short' } }]
 
 /** Twelve people as the seed makes them, six women and six men of all ages. */
 const AGES = [22, 27, 33, 38, 44, 51, 58, 66, 74, 24, 30, 47]
@@ -37,6 +42,17 @@ export default function sets(name: string): Sheet[] {
         { query: who(21, { sex: 1, age: 34, hair: { type: 'coily', length: 'short', beard: 'short' } }), label: 'short beard', shot: { focus: 'mouth', azimuth: 25 } },
       ],
     }]
+    // Brows and lashes of several people, then of one eye that shuts.
+    case 'brows': return [{ name, columns: 4, cell: 480, size: [390, 280], cells: TWELVE.map((query): Cell => ({ query, shot: { focus: 'brows' } })) }]
+    case 'eyes': return [{ name, columns: 4, cell: 480, cells: [TWELVE[0], TWELVE[3], TWELVE[7]].flatMap((query): Cell[] => [
+      { query, shot: { focus: 'brow', azimuth: 15 } }, { query, shot: { focus: 'eye', azimuth: 25 } },
+      { query, build: { blink: 1 }, shot: { focus: 'brow', azimuth: 15 } }, { query, build: { blink: 1 }, shot: { focus: 'eye', azimuth: 65 } },
+    ]) }]
+    case 'skulls': return [{ name, columns: 6, cell: 320, cells: CUTS.flatMap((cut) => SKULLS(cut).flatMap((query): Cell[] => [0, 90].map((azimuth) => ({ query, shot: { azimuth } })))) }]
+    // What the coordinator looks at: every person from the front and from three quarters, now and with the version kept in out/hair2.
+    case 'hand': return [undefined, '/out/hair2'].flatMap((from) => [0, 6].map((at): Sheet => ({
+      name: `hand-${from ? 'old' : 'new'}-${at ? 'b' : 'a'}`, columns: 4, cell: 480, cells: TWELVE.slice(at, at + 6).flatMap((query) => [0, 40].map((azimuth): Cell => ({ query, build: { from }, shot: { azimuth } }))),
+    })))
     case 'twelve': return [0, 6].map((from) => ({ name: from ? 'twelve-b' : 'twelve-a', columns: 4, cell: 390, cells: TWELVE.slice(from, from + 6).flatMap((query) => around(query)) }))
     case 'before': return [{ name, columns: 6, cell: 300, cells: [0, 6].flatMap((from) => [true, false].flatMap((bald) => TWELVE.slice(from, from + 6).map((query): Cell => ({ query, build: { bald }, shot: { azimuth: 25 } })))) }]
     case 'lights': return [{ name, columns: 3, cell: 520, cells: [MAN, WOMAN, COIL].flatMap((query) => (['studio', 'side', 'back'] as const).map((light): Cell => ({ query, shot: { azimuth: 30, light } }))) }]

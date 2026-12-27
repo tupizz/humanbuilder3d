@@ -1,6 +1,7 @@
 /** Puts hair on a head shown by itself, a moment after the head appears. */
 import type * as THREE from 'three/webgpu'
 import type { HairData } from '../../hair/build.ts'
+import type { Head } from '../../head/head.ts'
 import type { Person } from '../../person/person.ts'
 import { hairObject, type HairObject } from '../../render/hair.ts'
 import type { createLook } from '../face/look.ts'
@@ -19,7 +20,7 @@ export function createWearer(look: ReturnType<typeof createLook>) {
     hair = undefined
   }
   return {
-    wear(group: THREE.Object3D, person: Person) {
+    wear(group: THREE.Object3D, person: Person, { positions, indices, zone, landmarks, origin, eyes, lashes, shape }: Head) {
       off()
       wanted = JSON.stringify(person)
       worker.onmessage = ({ data }: MessageEvent<{ person: Person; hair: HairData }>) => {
@@ -29,7 +30,7 @@ export function createWearer(look: ReturnType<typeof createLook>) {
         tintRoots(look, data.hair)
         group.add(hair.object)
       }
-      worker.postMessage(person)
+      worker.postMessage({ person, head: { positions, indices, zone, landmarks, origin, eyes, lashes, shape } })
     },
     dispose() {
       off()

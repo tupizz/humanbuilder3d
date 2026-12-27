@@ -92,7 +92,7 @@ export const view: View = {
         if (clay && ![eyes.cornea, eyes.sclera].includes(mesh.material as never)) mesh.material = clay
       }
 
-      if (!clay) wearer.wear(group, person)
+      if (!clay) wearer.wear(group, person, head)
 
       const y = head.origin[1] - 0.012
       key.target.position.set(0, y, 0)

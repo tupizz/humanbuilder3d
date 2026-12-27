@@ -8,7 +8,7 @@ import type { Rgb } from './color.ts'
 import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
 import { placesOf } from './places.ts'
-import { ribbons, depthOf, weightsBelow, type Ribbons } from './geometry.ts'
+import { ribbons, depthOf, weightsBelow, type Depth, type Ribbons } from './geometry.ts'
 import { growHead, HANGS } from './grow.ts'
 import { scalpOf } from './scalp.ts'
 import { hairSpec, type HairSpec } from './spec.ts'
@@ -51,12 +51,14 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     beard: beard(at, spec, person.seed, skin, field),
   }
   const centre: V3 = add(at.origin, [0, 0.03, -0.008])
-  const weights = weightsBelow(measures)
+  const weights = weightsBelow(measures, at.chin[1])
   const open = depthOf([], undefined)
+  // Too thin for the grid; hairs of a brow lie half in the shade of their neighbours.
+  const among: Depth = (_x, _y, _z, out) => void (out.fill(0), (out[0] = 0.8))
   const parts = {
-    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights }),
-    brows: ribbons(strands.brows, { centre, depth: open, weights }),
-    lashes: ribbons(strands.lashes, { centre, depth: open, weights }),
+    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: long ? 0.0008 : 0.0005 }),
+    brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.0001 }),
+    lashes: ribbons(strands.lashes, { centre, depth: open, weights, close: 0.00015 }),
     beard: ribbons(strands.beard, { centre, depth: spec.beardLength > 4 ? depthOf(strands.beard, field) : open, weights }),
   }
   const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]

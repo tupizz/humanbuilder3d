@@ -14,6 +14,8 @@ export interface Strand {
   random: number
   /** the skin's way out, for patches that lie flat */
   normal?: [number, number, number]
+  /** for a lash: the lid it stands on (index in `lashes` of the head) and how far along that edge, 0..1 from the inner corner */
+  edge?: [number, number]
 }
 
 /** Columns of the lock atlas. */

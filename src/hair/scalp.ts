@@ -24,7 +24,11 @@ function curve(points: [number, number][], v: number): number {
   return points[points.length - 1][1]
 }
 
+/** The skull these maps are drawn for, mm: half breadth, top, front, back. Every other head is measured in its shares. */
+const SKULL = { half: 77, top: 128, front: 97, back: 103 }
+
 export interface Scalp {
+  /** a point of the head as it would lie on that skull */
   local(p: V3): V3
   /** mm above the hairline; negative is bare skin */
   inside(q: V3): number
@@ -42,10 +46,11 @@ export interface Scalp {
 export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const random = createRng(seed, 'hair.scalp')
   const [ox, oy, oz] = places.origin
-  const local = (p: V3): V3 => [(p[0] - ox) * 1000, (p[1] - oy) * 1000, (p[2] - oz) * 1000]
+  const { half, top, front: ahead, back: behind } = places.skull
+  const local = (p: V3): V3 => [((p[0] - ox) * SKULL.half) / half, ((p[1] - oy) * SKULL.top) / top, p[2] > oz ? ((p[2] - oz) * SKULL.front) / ahead : ((p[2] - oz) * SKULL.back) / behind]
   const tr = local(places.hairline)[1]
-  const earTop = local(places.ear.top), earBottom = local(places.ear.bottom), earBack = local(places.ear.back), earFront = local(places.ear.front)
-  const ear = { y: (earTop[1] + earBottom[1]) / 2, z: (earFront[2] + earBack[2]) / 2, ry: (earTop[1] - earBottom[1]) / 2 + 9, rz: Math.abs(earFront[2] - earBack[2]) / 2 + 10 }
+  const high = local([ox, places.ear.top, places.ear.front]), low = local([ox, places.ear.bottom, places.ear.back])
+  const ear = { y: (high[1] + low[1]) / 2, z: (high[2] + low[2]) / 2, ry: (high[1] - low[1]) / 2 + 9, rz: (high[2] - low[2]) / 2 + 10 }
 
   const back = spec.recession
   const male = spec.male && spec.adult > 0.5

@@ -17,6 +17,8 @@ export interface Ribbons {
   depth: Float32Array
   /** any start of the list is an even choice of the strands */
   indices: Uint32Array
+  /** only on lashes: lid and place along its edge, so that they can follow a moving lid */
+  edge?: Float32Array
   skinIndex: Uint16Array
   skinWeight: Float32Array
 }
@@ -98,9 +100,9 @@ export function depthOf(strands: Strand[], field: Field | undefined): Depth {
 }
 
 /** Head hair follows the head; what hangs below the chin goes over to the neck and the chest. */
-export function weightsBelow(measures: Measures) {
+export function weightsBelow(measures: Measures, chin: number) {
   const head = bone('head'), neck2 = bone('neck_02'), neck1 = bone('neck_01'), chestBone = bone('spine_03')
-  const chin = measures.head.chinY, chest = measures.heights.suprasternale
+  const chest = chin - measures.head.chinY + measures.heights.suprasternale
   return (y: number, index: Uint16Array, weight: Float32Array, at: number) => {
     const t = Math.max(0, Math.min(1, (chin + 0.01 - y) / (chin - chest + 0.05))) * 3
     index[at] = head; index[at + 1] = neck2; index[at + 2] = neck1; index[at + 3] = chestBone
@@ -112,15 +114,16 @@ export interface RibbonOptions {
   centre: V3
   depth: Depth
   weights: ReturnType<typeof weightsBelow>
+  /** a strand may be drawn with fewer points as long as it moves less than this, metres */
+  close?: number
 }
 
-/** The points of a strand that its shape needs: leaving out the others moves it by less than `CLOSE`. */
-const CLOSE = 0.0005
-function shaped(p: number[]): number[] {
+/** The points of a strand that its shape needs: leaving out the others moves it by less than `close`. */
+function shaped(p: number[], close: number): number[] {
   const kept = [0]
   const split = (a: number, b: number) => {
     const dx = p[b * 3] - p[a * 3], dy = p[b * 3 + 1] - p[a * 3 + 1], dz = p[b * 3 + 2] - p[a * 3 + 2], l = dx * dx + dy * dy + dz * dz || 1
-    let far = CLOSE * CLOSE, at = 0
+    let far = close * close, at = 0
     for (let i = a + 1; i < b; i++) {
       const x = p[i * 3] - p[a * 3], y = p[i * 3 + 1] - p[a * 3 + 1], z = p[i * 3 + 2] - p[a * 3 + 2]
       const t = Math.max(0, Math.min(1, (x * dx + y * dy + z * dz) / l))
@@ -140,8 +143,8 @@ function fair(strands: Strand[]): Strand[] {
   return strands.map((s, i) => ({ s, at: turn(i) + (s.column === Column.hair ? 1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights }: RibbonOptions): Ribbons {
-  const strands = fair(grown), kept = strands.map((s) => shaped(s.points))
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005 }: RibbonOptions): Ribbons {
+  const strands = fair(grown), kept = strands.map((s) => shaped(s.points, close))
   let points = 0
   for (const k of kept) points += k.length
   const verts = points * 2
@@ -149,6 +152,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights }: RibbonOptio
     positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
     indices: new Uint32Array((points - strands.length) * 6), skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
   }
+  if (strands[0]?.edge) out.edge = new Float32Array(verts * 2)
   const d = new Float32Array(4)
   let v = 0, t = 0
   for (const [which, s] of strands.entries()) {
@@ -156,6 +160,8 @@ export function ribbons(grown: Strand[], { centre, depth, weights }: RibbonOptio
     let whole = 0
     const gone = keep.map((k, i) => (whole += i ? Math.hypot(p[k * 3] - p[keep[i - 1] * 3], p[k * 3 + 1] - p[keep[i - 1] * 3 + 1], p[k * 3 + 2] - p[keep[i - 1] * 3 + 2]) : 0))
     const single = s.column === Column.hair
+    // A lock gathers its hairs over its first millimetres; cut off square at the root it would show as a card.
+    const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : 1
     // Columns that repeat start anywhere, or neighbours would wind in step.
     const start = s.from - (s.column >= Column.braid ? s.random * 7.3 % 1 : 0), stretch = 1 - s.from
     for (let i = 0; i < n; i++) {
@@ -173,7 +179,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights }: RibbonOptio
       // Stubs stand among others that no grid sees.
       if (s.normal) ([nx, ny, nz] = s.normal), (d[0] = 1.6)
       const along = whole ? gone[i] / whole : i / (n - 1)
-      const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5)
+      const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5) * (roots + (1 - roots) * Math.min(1, gone[i] / 0.009))
       const less = -(d[1] * nx + d[2] * ny + d[3] * nz)
       for (let side = -1; side <= 1; side += 2) {
         const v3 = v * 3, v4 = v * 4
@@ -182,6 +188,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights }: RibbonOptio
         out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random
         out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = start + stretch * along; out.hair[v4 + 3] = along
         out.depth[v * 2] = d[0]; out.depth[v * 2 + 1] = less
+        if (s.edge) out.edge!.set(s.edge, v * 2)
         weights(p[c + 1], out.skinIndex, out.skinWeight, v4)
         v++
       }

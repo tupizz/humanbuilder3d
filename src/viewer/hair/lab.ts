@@ -1,25 +1,30 @@
 // The bench of the hair session: one person standing, any camera and light, driven by tools/hair-shots.ts.
+// It shows the head from real people, so it needs out/base/head.bin (docs/face-base.md).
 import * as THREE from 'three/webgpu'
 import { buildBody } from '../../body/build.ts'
-import { restJoints } from '../../body/rig.ts'
-import { BONES } from '../../body/skeleton.ts'
-import { buildHeadScene } from '../../head/scene.ts'
-import { joinPerson } from '../../person/join.ts'
+import { buildBaseHead, prepareBase } from '../../head/base/face.ts'
+import { unpack } from '../../head/base/file.ts'
 import { measure } from '../../person/measure.ts'
+import { vertexNormals } from '../../person/part.ts'
+import type { Person } from '../../person/person.ts'
 import { fromQuery } from '../../person/url.ts'
 import { bodyMesh } from '../../render/bodyMesh.ts'
 import { hairObject, pictureHeight, type HairObject } from '../../render/hair.ts'
 import { bounceLight } from '../../render/skin.ts'
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
-import { buildHair } from '../../hair/build.ts'
-import { paintRoots } from '../../hair/skin.ts'
-import { paintPerson, skinAttributes } from '../../skin/paint.ts'
-import { createLook } from '../face/look.ts'
+import * as ours from '../../hair/build.ts'
+import * as ourSkin from '../../hair/skin.ts'
+import { placesOf } from '../../hair/places.ts'
+import { bodyShift, fitted, withBody } from '../../hair/under.ts'
+import { paintSkin, skinAttributes } from '../../skin/paint.ts'
+import { zoneColor } from '../../skin/tone/tone.ts'
+import { createLook, geometry } from '../face/look.ts'
+import { tintRoots } from './wear.ts'
 
 export interface Shot {
   azimuth?: number
   elevation?: number
-  /** head, bust, person, hairline, parting, tip, brow, eye, mouth, crown, nape */
+  /** head, bust, person, hairline, parting, tip, brow, brows, eye, mouth, crown, nape */
   focus?: string
   light?: 'studio' | 'side' | 'back'
 }
@@ -32,57 +37,64 @@ stage.controls.enableDamping = false
 stage.controls.minDistance = 0.01
 const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight)!
 
+const base = prepareBase(unpack(await (await fetch('/out/base/head.bin')).arrayBuffer()))
+const headOf = (p: Person, blink = 0) => buildBaseHead(base, p, { eyes_closed_l: blink, eyes_closed_r: blink })
+
 let shown: { root: THREE.Object3D; hair?: HairObject; dispose(): void } | undefined
 let anchors: Record<string, [number, number, number]> = {}
 
-function person(query: string, options: { bald?: boolean } = {}) {
+/** `from` is the address of another copy of src/hair, to see two versions on the same head. */
+async function person(query: string, options: { bald?: boolean; blink?: number; from?: string } = {}) {
+  const [{ buildHair }, { paintRoots }]: [typeof ours, typeof ourSkin] = options.from ? await Promise.all([import(/* @vite-ignore */ `${options.from}/build.ts`), import(/* @vite-ignore */ `${options.from}/skin.ts`)]) : [ours, ourSkin]
   const started = performance.now()
   const p = fromQuery(query)
   const body = buildBody(p)
-  const { head, parts } = buildHeadScene(p)
-  const joined = joinPerson(body, head)
+  const { head, parts, irisPlane } = headOf(p, options.blink)
+  const at = placesOf(head), under = withBody(p, at, body), shift = bodyShift(p, at)
   const built = performance.now()
-  const hair = options.bald ? undefined : buildHair(p, head, joined)
+  const hair = options.bald ? undefined : buildHair(p, head, under)
   const grown = performance.now()
-  const paint = paintPerson(joined, head, p)
+  const paint = paintSkin(head, p)
   if (options.bald) paint.stubble.fill(0)
-  else paintRoots(paint, head, p, joined.headVertex)
+  else paintRoots(paint, head, p, undefined)
 
-  const measures = measure(p)
-  const mesh = bodyMesh(joined, body.cloth, measures)
+  const mesh = bodyMesh({ ...body, normals: vertexNormals(body.positions, body.indices), headVertex: new Uint32Array() }, body.cloth, measure(p))
   const surface = mesh.object.children.find((c): c is THREE.SkinnedMesh => c instanceof THREE.SkinnedMesh)!
-  for (const [name, [data, size]] of Object.entries(skinAttributes(paint))) surface.geometry.setAttribute(name, new THREE.BufferAttribute(data, size))
-  surface.geometry.deleteAttribute('uv')
-  surface.material = [look.skin.material, (surface.material as THREE.Material[])[1]]
+  ;(surface.material as THREE.MeshStandardMaterial[])[0].color.setRGB(...zoneColor(p.skin, 'neck'))
+  // The head stands where the head of this body would.
   const face = new THREE.Group()
-  face.position.fromArray(restJoints(measures)[BONES.indexOf('head')]).negate()
-  look.dress(face, head, parts, p)
-  mesh.object.getObjectByName('head')!.add(face)
+  face.position.set(-shift[0], -shift[1], -shift[2])
+  const skin = new THREE.Mesh(geometry(fitted(p, at), skinAttributes(paint)), look.skin.material)
+  skin.castShadow = skin.receiveShadow = true
+  face.add(skin)
+  look.dress(face, head, parts, p, irisPlane)
+  mesh.object.add(face)
 
   shown?.dispose()
   if (shown) stage.scene.remove(shown.root)
   stage.scene.add(mesh.object)
-  mesh.object.updateMatrixWorld(true)
-  const object = hair && hairObject(hair, { skeleton: surface.skeleton, bindMatrix: surface.bindMatrix })
-  if (object) mesh.object.add(object.object)
-  if (hair) look.skin.hair.value.setRGB(...(hair.colors.head.map((c, k) => c + (hair.colors.white[k] - c) * hair.spec.grey) as [number, number, number]))
-  shown = { root: mesh.object, hair: object, dispose: () => (mesh.dispose(), object?.dispose()) }
+  const object = hair && hairObject(hair)
+  if (object) face.add(object.object)
+  if (hair) tintRoots(look, hair)
+  shown = { root: mesh.object, hair: object, dispose: () => (mesh.dispose(), object?.dispose(), face.children.forEach((c) => c instanceof THREE.Mesh && c.geometry.dispose())) }
 
   const l = head.landmarks, o = head.origin
   const [ex, ey] = [l.ex[0], l.en[1]]
   anchors = {
     head: [0, o[1] + 0.012, o[2]],
     bust: [0, o[1] - 0.12, o[2]],
-    person: [0, p.height * 0.52, 0],
     hairline: [0.025, l.tr[1] - 0.004, l.tr[2]],
     parting: [(hair?.spec.parting ?? 0) / 1000, o[1] + 0.125, o[2] + 0.01],
     temple: [0.07, o[1] + 0.03, o[2] + 0.02],
     tip: [0.06, o[1] - (hair && hair.spec.top > 200 ? 0.2 : 0.01), o[2]],
     brow: [ex * 0.7, ey + 0.014, l.en[2]],
     eye: [ex * 0.72, ey, l.en[2]],
+    brows: [0, ey + 0.012, l.en[2]],
     mouth: [0, l.sto[1] - 0.01, l.sto[2]],
     crown: [0, o[1] + 0.12, o[2] - 0.04],
   }
+  for (const a of Object.values(anchors)) a.forEach((v, k) => (a[k] = v - shift[k]))
+  anchors.person = [0, p.height * 0.52, 0]
   const spec = hair?.spec
   return {
     height: p.height, sex: p.sex, age: p.age,
@@ -92,7 +104,7 @@ function person(query: string, options: { bald?: boolean } = {}) {
   }
 }
 
-const SPANS: Record<string, number> = { head: 0.36, bust: 0.66, person: 2.0, hairline: 0.085, parting: 0.085, temple: 0.1, tip: 0.1, brow: 0.07, eye: 0.05, mouth: 0.09, crown: 0.2 }
+const SPANS: Record<string, number> = { head: 0.36, bust: 0.66, person: 2.0, hairline: 0.085, parting: 0.085, temple: 0.1, tip: 0.1, brow: 0.07, brows: 0.15, eye: 0.05, mouth: 0.09, crown: 0.2 }
 
 function aim({ azimuth = 0, elevation = 0, focus = 'head', light = 'studio' }: Shot) {
   const camera = stage.camera
@@ -188,11 +200,10 @@ async function flicker(shot: Shot, count = 60, turn = 0.5, fine = 3) {
 /** Milliseconds to grow the hair of one person, several times over. */
 function grow(query: string, times = 9) {
   const p = fromQuery(query)
-  const { head } = buildHeadScene(p)
-  const joined = joinPerson(buildBody(p), head)
+  const { head } = headOf(p), body = buildBody(p)
   const ms = Array.from({ length: times }, () => {
     const start = performance.now()
-    buildHair(p, head, joined)
+    ours.buildHair(p, head, withBody(p, placesOf(head), body))
     return performance.now() - start
   })
   return { first: ms[0], median: ms.slice(1).sort((a, b) => a - b)[(times - 1) >> 1], least: Math.min(...ms) }
