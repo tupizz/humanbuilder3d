@@ -59,7 +59,7 @@ export function identityOf({ tables }: Base, person: Person): Float32Array {
 }
 const SCATTER = 0.45
 // It also draws men and women closer to each other than measured faces are.
-const SEXES = 1.1
+const SEXES = 0.9
 
 function add(out: Float32Array, { data, scale }: Table, row: number, weight: number) {
   const w = weight * scale![row]
@@ -67,7 +67,7 @@ function add(out: Float32Array, { data, scale }: Table, row: number, weight: num
 }
 
 // The average face of the model rests with heavy lids, a low brow and corners of the mouth that hang; awake and at ease, all three lift a little.
-const REST = { upper_lid_raiser_l: 0.2, upper_lid_raiser_r: 0.2, lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14, inner_brow_raiser_l: 0.12, inner_brow_raiser_r: 0.12 }
+const REST = { upper_lid_raiser_l: 0.2, upper_lid_raiser_r: 0.2, lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14, inner_brow_raiser_l: 0.24, inner_brow_raiser_r: 0.24, outer_brow_raiser_l: 0.1, outer_brow_raiser_r: 0.1 }
 
 /** The model gives everybody much the same neck; the body knows this person's girth. Below the jaw it takes that size. */
 function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, V3>) {

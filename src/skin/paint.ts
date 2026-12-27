@@ -66,7 +66,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
   const old = head.shape.ageing, male = person.sex * smoothstep(16, 24, person.age)
   const colour = palette(person)
   const lipColour = zoneColor(person.skin, 'lip'), neck = zoneOffset({ melanin: 0, blood: 0 }, 'neck')
-  const ruddy = 0.6 + 0.8 * random.next(), rings = (0.35 + 0.65 * random.next()) * (0.7 + 0.8 * person.skin.melanin)
+  const ruddy = 0.6 + 0.8 * random.next(), rings = (0.35 + 0.65 * random.next()) * (0.7 + 0.2 * person.skin.melanin)
   const redness = patches(person.seed, 'face.redness', 0.034), tan = patches(person.seed, 'face.tan', 0.05), spots = patches(person.seed, 'face.spots', 0.013)
 
   const near = (p: V3, c: V3, rx: number, ry: number, rz: number) => {
