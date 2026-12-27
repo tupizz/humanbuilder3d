@@ -1,9 +1,9 @@
 /** A generated person as a three.js skinned mesh, and the floor marks that show it moving. */
 import * as THREE from 'three/webgpu'
 import { attribute, normalLocal, positionLocal } from 'three/tsl'
-import { sumShapes, type Shape } from '../body/live.ts'
+import { relight, shoulderPatches, sumShapes, type Patch, type Shape } from '../body/live.ts'
 import { restJoints } from '../body/rig.ts'
-import type { Pose } from '../body/pose.ts'
+import { forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { BONES, PARENTS } from '../body/skeleton.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Measures } from '../person/measure.ts'
@@ -69,20 +69,26 @@ export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Meas
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
 
-  let shapes: Record<string, Shape> = {}
+  let shapes: Record<string, Shape> = {}, patches: Patch[] = []
   let shown = ''
   return {
     object,
     shape(next) {
       shapes = next
+      patches = shoulderPatches(joined, shapes)
       shown = ''
     },
     pose(pose, travelled, weights) {
       pose.rotations.forEach((q, i) => bones[i].quaternion.set(q[0], q[1], q[2], q[3]))
       bones[pelvis].position.set(pelvisRest.x + pose.translation[0], pelvisRest.y + pose.translation[1], pelvisRest.z + pose.translation[2] - travelled)
       const key = Object.keys(shapes).map((name) => (weights[name] ?? 0).toFixed(3)).join()
-      if (key !== shown) {
+      const raised = patches.filter((p) => p.shapes.some((name) => weights[name]))
+      if (key !== shown || raised.length) {
         sumShapes(shapes, weights, live.array as Float32Array)
+        if (raised.length) {
+          const matrices = skinMatrices(rest, forward(rest, pose))
+          for (const p of raised) relight(joined, p, weights, matrices, live.array as Float32Array)
+        }
         live.needsUpdate = true
         shown = key
       }
