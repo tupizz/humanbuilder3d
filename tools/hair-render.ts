@@ -63,7 +63,7 @@ function past(skull: Skull | undefined, p: V, L: V): number {
 
 /** As in src/render/hair.ts, where they are told. */
 const BEHIND = 0.7, ROLL = 0.7, ALONG = [0.6, 0.9] as const
-const WORN = 0.65
+const WORN = 0.78, TINT = 0.25
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
 
@@ -83,10 +83,11 @@ export function fibre(T: V, N: V, V_: V, L: V, light: V, color: V, open: number,
   const nl = dot(N, L)
   const facing = step(-0.3, 0.45, nl)
   const wrap = clamp((nl + 0.35) / 1.35)
+  const most = Math.max(...color)
   for (let k = 0; k < 3; k++) {
     const c = color[k]
     const through = c ** (Math.sqrt(1 - Math.min(0.95, h * h * 0.416)) * 0.35 / cosD), back = c ** (0.55 / cosD)
-    out[k] += light[k] * cosL * ((r + back * trt) * facing * open + through * tt * open * open * thin)
+    out[k] += light[k] * cosL * ((r * (1 - TINT + (TINT * c) / most) + back * trt) * facing * open + through * tt * open * open * thin)
     out[k] += (light[k] * (c ** (0.85 - 0.15 * open) + floor) * wrap * open * (0.45 + 0.55 * cosL)) / Math.PI
   }
 }

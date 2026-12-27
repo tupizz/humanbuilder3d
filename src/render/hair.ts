@@ -58,7 +58,9 @@ interface Fibre {
 /** Share of the hair before a seen point that is taken away. */
 const BEHIND = 0.7
 /** The ends are old and rough, and throw back less than the roots by this share. */
-const WORN = 0.65
+const WORN = 0.78
+/** How much the shine off the surface takes the colour of the hair: white as the light it would make the bright ends look grey. */
+const TINT = 0.25
 /** How far locks are rolled about their own axis, as a tangent, so that one comes out of another along a wedge and not at a square cut. Near the root they lie flat, or one edge would sink into the skin. */
 const ROLL = 0.7
 /** cosine between a lock and the line of sight from which it starts to lie down, and where it lies */
@@ -81,7 +83,8 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const cosPhi = clamp(dot(across, seen).mul(dot(across, across).mul(dot(seen, seen)).add(1e-4).inverseSqrt()), -1, 1).toVar()
   const half = sqrt(clamp(cosPhi.mul(0.5).add(0.5), 0, 1)).toVar()
   const x = sinL.add(sinV).add(f.shift).toVar()
-  // Off the cuticle: the colour of the light, moved towards the root.
+  // Off the cuticle, moved towards the root: the colour of the light, warmed by the hair it crosses on its way out of the lock.
+  const tint = mix(vec3(1), color.div(max(color.r, max(color.g, color.b))), TINT)
   const r = lobe(x.add(0.14), 0.13 * soft).mul(half).mul(fresnel(sqrt(clamp(dot(V, L).mul(0.5).add(0.5), 0, 1)))).mul(f.gloss)
   // Straight through: seen when the lamp is behind.
   const h = cosPhi.mul(-0.8).add(0.6).mul(half).add(1).mul(half).mul(0.6)
@@ -94,7 +97,7 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const facing = smoothstep(-0.3, 0.45, nl)
   const wrap = clamp(nl.add(0.35).div(1.35), 0, 1)
   const many = color.pow(vec3(open.mul(-0.15).add(0.85))).add(f.floor).mul(wrap).mul(open).mul(cosL.mul(0.55).add(0.45)).div(Math.PI)
-  return light.mul(cosL.mul(vec3(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(f.mean.negate())))).add(many)) as V3
+  return light.mul(cosL.mul(tint.mul(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(f.mean.negate())))).add(many)) as V3
 }
 
 /** The bright windows of the room, as directions and strengths; a hair sees less of a wide window than a plane does. */

@@ -82,6 +82,9 @@ export default function sets(name: string): Sheet[] {
     case 'tied': return [{ name, columns: 4, cell: 480, cells: [
       who(125, { hair: { style: 'ponytail' } }), who(1465, { sex: 0, hair: { style: 'hightail' } }), who(875, { sex: 1, hair: { style: 'bun' } }), who(361, { sex: 0, hair: { style: 'puff' } }),
     ].flatMap((query) => around(query, [0, 40, 90, 160])) }]
+    case 'long': return [{ name, columns: 4, cell: 480, cells: [
+      who(101, { sex: 0, age: 22, hair: { style: 'long', type: 'curly' } }), who(125, { hair: { style: 'long' } }), who(361, { sex: 0, hair: { style: 'boxbraids' } }),
+    ].flatMap((query) => around(query, [0, 40, 90, 160])) }]
     case 'shades': return [{ name, columns: 6, cell: 390, cells: (['black', 'darkbrown', 'brown', 'lightbrown', 'blond', 'red'] as const).map((colour): Cell => ({ query: who(33, { sex: 0, age: 27, hair: { style: 'bob', colour } }), label: colour, shot: { azimuth: 30 } })) }]
     case 'shaved': return [{ name, columns: 4, cell: 390, cells: [36, 7, 15, 19].flatMap((seed) => around(who(seed, { sex: 1, hair: { length: 'shaved', beard: 'none' } }))) }]
     case 'before': return [{ name, columns: 6, cell: 300, cells: [0, 6].flatMap((from) => [true, false].flatMap((bald) => TWELVE.slice(from, from + 6).map((query): Cell => ({ query, build: { bald }, shot: { azimuth: 25 } })))) }]
