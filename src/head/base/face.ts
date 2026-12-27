@@ -163,6 +163,6 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
   const { cornea, upper, lower, gums, tongue } = base.surfaces
   return {
     head, irisPlane: 13.1,
-    parts: { cornea: part(cornea), upper: part(upper), lower: part(lower), gums: part(gums), tongue: part(tongue), ...wetEye(head), brows: brows(head, person), lashes: lashes(head, person) },
+    parts: { cornea: part(cornea), upper: part(upper), lower: part(lower), gums: part(gums), tongue: part(tongue), ...wetEye(head, 0.9), brows: brows(head, person), lashes: lashes(head, person) },
   }
 }

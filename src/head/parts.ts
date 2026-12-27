@@ -219,7 +219,7 @@ export function brows(head: Head, person: Person): Part {
 }
 
 // The wet line that stands on the lower lid margin, and the pink body in the inner corner.
-export function wetEye(head: Head) {
+export function wetEye(head: Head, sunk = 2.5) {
   const tear = builder(), caruncle = builder()
   const mm = 0.001
   head.wet.forEach((line, index) => {
@@ -242,7 +242,7 @@ export function wetEye(head: Head) {
     }
     // The pink body lies in the corner, half sunk behind the lids, and a fold of the white rises beside it.
     const inner = line[0], towards = normalize(sub(line[3], inner))
-    blob(caruncle, add(inner, add(scale(towards, 1.9 * mm), [0, 0, -2.5 * mm])), [scale(towards, 2.6 * mm), [0, 1.9 * mm, 0], [0, 0, 1.4 * mm]], 1, 6)
+    blob(caruncle, add(inner, add(scale(towards, 1.9 * mm), [0, 0, -sunk * mm])), [scale(towards, 2.6 * mm), [0, 1.9 * mm, 0], [0, 0, 1.4 * mm]], 1, 6)
   })
   return { tear: tear.done(), caruncle: caruncle.done() }
 }
