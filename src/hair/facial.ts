@@ -210,7 +210,7 @@ export function lashes(at: Places, spec: HairSpec, seed: number, normals: Float3
   return out
 }
 
-interface BeardPlace { share: number; flow: V3; length: number }
+interface BeardPlace { share: number; /** how often a root is taken here, against the rest */ close: number; flow: V3; length: number }
 
 /** Where a beard grows: how dense, which way and how long at this point of the face. */
 function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number): BeardPlace | undefined {
@@ -219,7 +219,7 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   const mouth = at.mouth[1], half = Math.abs(at.mouthCorner[0])
   const ragged = wobble(seed, x * 260) * 0.0022 + wobble(seed + 5, y * 240) * 0.0018
   // Cheek line: from the sideburn down to the corner of the mouth, then the moustache under the nose.
-  const cheek = ax < half ? at.noseBase[1] - 0.0035 : mouth + 0.002 + smoothstep(half + 0.006, 0.066, ax) * 0.036 + smoothstep(0.05, 0.018, z) * 0.022
+  const cheek = ax < half ? at.noseBase[1] + 0.001 : mouth + 0.002 + smoothstep(half + 0.006, 0.066, ax) * 0.036 + smoothstep(0.05, 0.018, z) * 0.022
   const under = at.chin[1] - 0.038
   let share = smoothstep(0.004, -0.006, y - cheek - ragged) * smoothstep(-0.008, 0.008, y - under - ragged) * smoothstep(-0.004, 0.024, z + ragged * 2)
   if (share <= 0) return
@@ -233,10 +233,10 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   if (!moustache && !chin) share *= 0.75 + 0.25 * smoothstep(cheek - 0.004, cheek - 0.022, y)
   const sign = Math.sign(x) || 1
   const flow: V3 = moustache
-    ? [sign * (0.55 + ax / half), -0.75, 0.05]
+    ? [sign * (0.3 + ax / half), -0.85, 0.05]
     : y < at.chin[1] - 0.004 ? [-sign * 0.3, -0.4, 0.5] : [sign * 0.12, -1, 0.1]
   const length = spec.beardLength * (moustache ? (spec.beard === 'full' ? 0.6 : 0.9) : chin ? 1.2 : 0.8)
-  return { share: share * spec.adult, flow, length }
+  return { share: share * spec.adult, close: moustache ? 1 : 0.55, flow, length }
 }
 
 export function beardShare(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number): number {
@@ -250,12 +250,12 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
   const stubble = spec.beard === 'stubble'
   const coiled = spec.curl === 'coily' || spec.curl === 'curly'
   // Stubble is single hairs. Longer beards are patches of cut hair, then locks.
-  const count = { none: 0, stubble: 4200, short: 5200, full: 3600, moustache: 900, goatee: 1500 }[spec.beard]
+  const count = { none: 0, stubble: 4200, short: 5200, full: 3600, moustache: 900, goatee: 2300 }[spec.beard]
   const out: Strand[] = []
-  for (let tries = 0, made = 0; made < count && tries < count * 12; tries++) {
+  for (let tries = 0, made = 0; made < count && tries < count * 20; tries++) {
     const root = mesh.draw(random)
     const place = beardAt(at, spec, root.p, at.indices[root.triangle * 3], seed)
-    if (!place || random.next() > place.share) continue
+    if (!place || random.next() > place.share * place.close) continue
     made++
     const long = place.length > 8
     // Single hairs carry the edge, the moustache and the thin places, and cross the locks everywhere else.
@@ -284,10 +284,10 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
       points.push(...p)
     }
     const roll = random.next()
-    const [column, width] = alone ? [Column.hair, stubble ? 0.13 : 0.12] : long ? [coiled ? (roll < 0.7 ? Column.coil : Column.frizz) : roll < 0.3 ? Column.lock : roll < 0.7 ? Column.thin : Column.wisp, coiled ? 3.6 : 1.8] : [Column.lock, 1.1]
+    const [column, width] = alone ? [Column.hair, stubble ? 0.13 : 0.12] : long ? [coiled && roll < 0.3 ? Column.frizz : roll < 0.55 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp, coiled && roll < 0.3 ? 2.6 : 1.8] : [Column.lock, 1.1]
     out.push({
       points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 1 : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone || long ? 0.2 : 0.6,
-      column, from: coiled && long && !alone ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(),
+      column, from: column >= Column.coil ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(),
       ends: long && column < Column.hair ? 0.45 * reach * mm : undefined,
     })
   }
