@@ -44,4 +44,4 @@ try {
   await browser.close()
   await server.close()
 }
-for (const r of results) console.log(r.ok ? 'ok  ' : 'FAIL', r.control, `move ${Number(r.moveMs ?? 0).toFixed(1)} ms, frame ${Number(r.frameMs ?? 0).toFixed(1)} ms`, r.problems ?? '')
+for (const r of results) console.log(r.ok ? 'ok  ' : 'FAIL', r.control, `${r.state} at ${r.speed} m/s, t ${r.seconds} s, z ${r.z}: move ${Number(r.moveMs ?? 0).toFixed(1)} ms, frame ${Number(r.frameMs ?? 0).toFixed(1)} ms`, r.problems ?? '')

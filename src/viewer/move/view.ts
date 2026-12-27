@@ -76,7 +76,7 @@ export const view: View = {
       moving.mesh.dispose()
       moving.floor.dispose()
     }
-    const info = ((window as unknown as { STATS: Record<string, number> }).STATS = {} as Record<string, number>)
+    const info = ((window as unknown as { STATS: Record<string, number | string> }).STATS = {} as Record<string, number | string>)
 
     // one build at a time, and only the newest request after it
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -99,7 +99,7 @@ export const view: View = {
       world.add(mesh.object, floor.object)
       moving = { mesh, mover, floor, person: data.person, level: 0 }
       info.buildMs = Math.round(data.buildMs)
-      stage.look([0, data.person.height * 0.5, 0], data.person.height * 1.2, Number(query.get('az') ?? 65))
+      stage.look([0, data.person.height * 0.5, 0], data.person.height * 1.2, Number(query.get('az') ?? 82))
       ;(window as unknown as { PERSON: boolean }).PERSON = true
       if (waiting) {
         const next = waiting
@@ -124,7 +124,7 @@ export const view: View = {
       moving.level += (level - moving.level) * Math.min(1, delta * 4)
       world.position.set(-frame.com[0], -moving.level, -z)
       floor.update(z)
-      Object.assign(info, { moveMs: moved, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })
+      Object.assign(info, { speed: Number(frame.speed.toFixed(2)), seconds: Number(mover.time.toFixed(1)), state: frame.state, z: Number(frame.com[2].toFixed(2)), moveMs: moved, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })
     })
 
     const unsubscribe = store.subscribe(ask)

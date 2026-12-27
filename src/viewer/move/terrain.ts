@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu'
 import type { Flight } from '../../motion/terrain.ts'
 
-const WIDTH = 4, FAR = 200, SPACING = 0.5
+const WIDTH = 1.6, FAR = 200, SPACING = 0.5
 
 export function terrain(flights: () => readonly Flight[], ground: (x: number, z: number) => number) {
   const object = new THREE.Group()
