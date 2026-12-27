@@ -9,7 +9,7 @@ import {
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import type { Rgb } from '../hair/color.ts'
-import { browAt, drawnAt, locksAt } from '../hair/far.ts'
+import { drawnAt, farOf, LASH_END } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 
@@ -127,7 +127,7 @@ const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
-function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>) {
+function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number) {
   const material = new HairMaterial()
   material.side = THREE.DoubleSide
   material.alphaToCoverage = true
@@ -145,7 +145,9 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
   const side = cross(normalLocal.normalize(), mix(view, tangentLocal, flat)).normalize()
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
-  const pixel = view.length().mul(2).div(focal.mul(tall))
+  // Only a camera has pixels to fill. Widened for the map of a lamp, which looks without perspective, a lock would count as thin air.
+  const lamp = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(3).element(3)
+  const pixel = view.length().mul(2).div(focal.mul(tall)).mul(lamp.oneMinus())
   const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.loc + 0.5))
   const real = abs(hair.x).mul(mix(wide, 1, rope)), drawn = real.max(pixel.mul(0.62))
   material.positionNode = positionLocal.add(side.mul(sign(hair.x)).mul(drawn))
@@ -179,7 +181,7 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
   // Four samples a pixel know five coverages; grain between them keeps stubble and single hairs that cover less than one.
   // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
-  material.opacityNode = cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover))
+  material.opacityNode = cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
   material.maskShadowNode = cover.greaterThan(0.4)
   return material
 }
@@ -215,8 +217,8 @@ export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton
   const disposals: (() => void)[] = []
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
-    const wide = uniform(1), far = name === 'brows' ? browAt : locksAt
-    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide)
+    const wide = uniform(1), far = farOf[name]
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0)
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`

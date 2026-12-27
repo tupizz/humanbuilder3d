@@ -199,6 +199,13 @@ export function lashes(at: Places, spec: HairSpec, seed: number, normals: Float3
       }
       out.push({ points, width: (upper ? 0.052 : 0.036) * mm * random.range(0.8, 1.2), tip: 0.3, column: Column.hair, from: 0, random: random.next(), edge: [index, t] })
     }
+    // The roots stand so close that together they are a dark line along the edge of the upper lid.
+    const across = Math.abs(line[line.length - 1][0] - line[0][0]) || 1
+    if (upper) for (let i = 0; i < 90; i++) {
+      const t = 0.04 + (0.94 * (i + random.next())) / 90, lift: V3 = [0, 0.1 * mm * random.next(), 0.12 * mm]
+      const ends = [-1, 0, 1].map((s) => add(onLine(t + (s * 0.8 * mm) / across), lift))
+      out.push({ points: ends.flat(), width: 0.06 * mm, tip: 0.7, column: Column.hair, from: 0, random: random.next(), edge: [index, t] })
+    }
   })
   return out
 }
@@ -243,7 +250,7 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
   const stubble = spec.beard === 'stubble'
   const coiled = spec.curl === 'coily' || spec.curl === 'curly'
   // Stubble is single hairs. Longer beards are patches of cut hair, then locks.
-  const count = { none: 0, stubble: 4200, short: 4200, full: 3000, moustache: 900, goatee: 1500 }[spec.beard]
+  const count = { none: 0, stubble: 4200, short: 5200, full: 3600, moustache: 900, goatee: 1500 }[spec.beard]
   const out: Strand[] = []
   for (let tries = 0, made = 0; made < count && tries < count * 12; tries++) {
     const root = mesh.draw(random)
@@ -277,7 +284,7 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
       points.push(...p)
     }
     const roll = random.next()
-    const [column, width] = alone ? [Column.hair, stubble ? 0.13 : 0.12] : long ? [coiled ? (roll < 0.7 ? Column.coil : Column.frizz) : roll < 0.3 ? Column.lock : roll < 0.7 ? Column.thin : Column.wisp, coiled ? 5 : 3] : [coiled ? Column.frizz : Column.clipped, coiled ? 2 : 3.4]
+    const [column, width] = alone ? [Column.hair, stubble ? 0.13 : 0.12] : long ? [coiled ? (roll < 0.7 ? Column.coil : Column.frizz) : roll < 0.3 ? Column.lock : roll < 0.7 ? Column.thin : Column.wisp, coiled ? 3.6 : 1.8] : [Column.lock, 1.1]
     out.push({
       points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 1 : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone || long ? 0.2 : 0.6,
       column, from: coiled && long && !alone ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(),

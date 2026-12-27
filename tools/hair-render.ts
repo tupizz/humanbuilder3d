@@ -4,7 +4,7 @@
  */
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
-import { browAt, drawnAt, locksAt } from '../src/hair/far.ts'
+import { drawnAt, farOf, LASH_END } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { Column, isFlat, isRope } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
@@ -162,7 +162,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const L = unit(from)
   const key = KEY.map((v) => v * (view.light === 'side' ? 1.4 : view.light === 'back' ? 1.65 : 1)) as V
   const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => {
-    const { share, wide } = (name === 'brows' ? browAt : locksAt)(view.span / height), whole = hair.parts[name]
+    const { share, wide } = farOf[name](view.span / height), whole = hair.parts[name]
     return { name, wide, ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
   }).filter((p) => p.ribbons.indices.length) : []
 
@@ -173,13 +173,14 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const solidMap = new Float32Array(S * S).fill(Infinity), hairMap = new Float32Array(S * S).fill(Infinity)
   for (const s of solids) raster(s.positions, s.indices, lamp, S, S, solidMap, (i, _t, _u, _v, z) => (solidMap[i] = z))
   const texel = new Float32Array(4)
-  const cover = (r: Ribbons, share: Float32Array, t: number, u: number, v: number, level: number) => {
+  const cover = (r: Ribbons, share: Float32Array, t: number, u: number, v: number, level: number, least = 0) => {
     const A = r.indices[t], B = r.indices[t + 1], C = r.indices[t + 2], o = 1 - u - v
     const side = o * Math.sign(r.hair[A * 4]) + u * Math.sign(r.hair[B * 4]) + v * Math.sign(r.hair[C * 4])
     const along = o * r.hair[A * 4 + 2] + u * r.hair[B * 4 + 2] + v * r.hair[C * 4 + 2]
     sample((r.hair[A * 4 + 1] + 0.5 + side * 0.49) / ATLAS_COLUMNS, along, level, texel)
     // Faint coverage would show as an even grey rim; what is left of it gets firmer.
-    return Math.max(0, texel[0] * 1.45 - 0.17) * (o * share[A] + u * share[B] + v * share[C])
+    const thin = o * share[A] + u * share[B] + v * share[C]
+    return thin < least ? 0 : Math.max(0, texel[0] * 1.45 - 0.17) * thin
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
   const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)
@@ -205,7 +206,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
       const half = Math.abs(p.ribbons.hair[p.ribbons.indices[k] * 4])
       return Math.max(0, Math.round(Math.log2((128 / ((half * p.wide * 2 * eye.focal) / ss / far)) * 0.7)))
     }
-    raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { const c = cover(p.ribbons, t.share, k, u, v, levelOf(k)); if (c > 0.004 && c + grain(i, p.ribbons.mass[p.ribbons.indices[k] * 4 + 3]) > dither(i, w)) put(i, k, u, v, z) })
+    raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { const c = cover(p.ribbons, t.share, k, u, v, levelOf(k), p.name === 'lashes' ? LASH_END : 0); if (c > 0.004 && c + grain(i, p.ribbons.mass[p.ribbons.indices[k] * 4 + 3]) > dither(i, w)) put(i, k, u, v, z) })
     return { ...t, levelOf }
   })
 

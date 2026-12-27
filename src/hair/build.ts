@@ -57,18 +57,18 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const among: Depth = (_x, _y, _z, out) => void (out.fill(0), (out[0] = 1.2))
   // A beard lies as close as a brow; lit from outside its hairs would all shine grey.
   const inBeard = spec.beardLength > 4 ? depthOf(strands.beard, field) : open
-  const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1)))
+  const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
   const parts = {
     head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: long ? 0.0008 : 0.0005 }),
     brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.0001 }),
     lashes: ribbons(strands.lashes, { centre, depth: open, weights, close: 0.00015 }),
-    beard: ribbons(strands.beard, { centre, depth: close, weights }),
+    beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),
   }
   const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
   return {
     spec,
     strands,
     parts,
-    colors: { head: spec.color, brows: darker(spec.color, 0.5), lashes: darker(spec.color, 0.45), beard: darker(spec.color, 1.1), white: spec.white },
+    colors: { head: spec.color, brows: darker(spec.color, 0.5), lashes: darker(spec.color, 0.25), beard: darker(spec.color, 1.1), white: spec.white },
   }
 }

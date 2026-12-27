@@ -19,5 +19,29 @@ export function browAt(pixel: number): Far {
   return { share: 1 / wide, wide }
 }
 
-/** How many of the indices are drawn. A lost lock closes up behind its neighbours, a lost braid leaves a bare row. */
-export const drawnAt = ({ indices, ropes }: Ribbons, share: number) => ropes + Math.ceil(((indices.length - ropes) / 6) * share) * 6
+/** Lashes likewise, but more of them stay: together their roots are the dark line of the lid. */
+export function lashAt(pixel: number): Far {
+  const wide = Math.min(4, Math.max(1, pixel / 0.00012))
+  return { share: wide ** -0.7, wide }
+}
+
+/** A beard is single hairs and narrow locks alike, and both grow wider and fewer together: its wider locks alone would be clumps. */
+export function beardAt(pixel: number): Far {
+  const wide = Math.min(4, Math.max(1, pixel / 0.00012))
+  return { share: wide ** -0.8, wide }
+}
+
+export type Part = 'head' | 'brows' | 'lashes' | 'beard'
+export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }
+
+/** A lash ends where it covers less than this share of its pixels; thinner still it would only leave dots in the air. */
+export const LASH_END = 0.4
+
+/**
+ * How many of the indices are drawn. A lost lock closes up behind its neighbours, but a lost braid leaves a bare row,
+ * and stubble full of holes looks like spots until the whole head is a few pixels.
+ */
+export function drawnAt({ indices, ropes, stubble }: Ribbons, share: number) {
+  const always = share > 0.1 ? stubble : ropes
+  return always + Math.ceil(((indices.length - always) / 6) * share) * 6
+}
