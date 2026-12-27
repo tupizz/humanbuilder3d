@@ -24,5 +24,8 @@ export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, fr
 /** Patches that lie flat on the skin; everything else turns to the camera. */
 export const isFlat = (column: number) => column === Column.stubble || column === Column.sparse
 
+/** A braid or a loc: few and thick, so each one counts from any distance. */
+export const isRope = (column: number) => column === Column.braid || column === Column.loc
+
 /** Share of the ribbon that hair covers, by column: what the atlas really has (checked in the tests). */
 export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.74, 0.52]

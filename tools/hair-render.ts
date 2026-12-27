@@ -4,9 +4,9 @@
  */
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
-import { browAt, locksAt } from '../src/hair/far.ts'
+import { browAt, drawnAt, locksAt } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
-import { Column, isFlat } from '../src/hair/strand.ts'
+import { Column, isFlat, isRope } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
 
 export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array }
@@ -106,7 +106,7 @@ function turned(r: Ribbons, eye: Eye, thin: number, wide: number) {
     if (lies) { vx = r.mass[m]; vy = r.mass[m + 1]; vz = r.mass[m + 2] }
     let sx = T[a + 1] * vz - T[a + 2] * vy, sy = T[a + 2] * vx - T[a] * vz, sz = T[a] * vy - T[a + 1] * vx
     const l = Math.hypot(sx, sy, sz) || 1
-    const real = r.hair[i * 4] * wide
+    const real = r.hair[i * 4] * (isRope(r.hair[i * 4 + 1]) ? 1 : wide)
     const pixel = eye.flat ? 1 / eye.focal : away / eye.focal
     const drawn = Math.max(Math.abs(real), pixel * thin)
     share[i] = Math.abs(real) / drawn
@@ -163,7 +163,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const key = KEY.map((v) => v * (view.light === 'side' ? 1.4 : view.light === 'back' ? 1.65 : 1)) as V
   const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => {
     const { share, wide } = (name === 'brows' ? browAt : locksAt)(view.span / height), whole = hair.parts[name]
-    return { name, wide, ribbons: { ...whole, indices: whole.indices.subarray(0, Math.ceil((whole.indices.length / 6) * share) * 6) }, color: hair.colors[name] }
+    return { name, wide, ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
   }).filter((p) => p.ribbons.indices.length) : []
 
   const greyOf = parts.map((p) => GREY[p.name])

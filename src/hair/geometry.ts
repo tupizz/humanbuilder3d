@@ -2,7 +2,7 @@
 import type { V3 } from '../head/math.ts'
 import { bone } from '../body/skeleton.ts'
 import type { Measures } from '../person/measure.ts'
-import { COVER, Column, isFlat, type Strand } from './strand.ts'
+import { COVER, Column, isFlat, isRope, type Strand } from './strand.ts'
 import type { Field } from './surface.ts'
 
 export interface Ribbons {
@@ -15,8 +15,10 @@ export interface Ribbons {
   hair: Float32Array
   /** hair crossed on the way out: the mean over all directions, and how much less towards `mass` */
   depth: Float32Array
-  /** any start of the list is an even choice of the strands */
+  /** the ropes first; from there on any start of the list is an even choice of the strands */
   indices: Uint32Array
+  /** how many of the indices belong to ropes */
+  ropes: number
   /** only on lashes: lid and place along its edge, so that they can follow a moving lid */
   edge?: Float32Array
   skinIndex: Uint16Array
@@ -139,10 +141,10 @@ function shaped(p: number[], close: number): number[] {
   return kept
 }
 
-/** Every part of the list holds a fair share of the locks, single hairs last, so that drawing only its start thins the hair evenly. */
+/** Every part of the list holds a fair share of the locks, single hairs last, so that drawing only its start thins the hair evenly. Ropes come before all. */
 function fair(strands: Strand[]): Strand[] {
   const turn = (i: number) => (i * 0.6180339887) % 1
-  return strands.map((s, i) => ({ s, at: turn(i) + (s.column === Column.hair ? 1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
+  return strands.map((s, i) => ({ s, at: turn(i) + (s.column === Column.hair ? 1 : isRope(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
 }
 
 export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005 }: RibbonOptions): Ribbons {
@@ -152,7 +154,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
   const verts = points * 2
   const out: Ribbons = {
     positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
-    indices: new Uint32Array((points - strands.length) * 6), skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
+    indices: new Uint32Array((points - strands.length) * 6), ropes: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
   }
   if (strands[0]?.edge) out.edge = new Float32Array(verts * 2)
   const d = new Float32Array(4)
@@ -199,6 +201,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
         out.indices[t++] = v - 4; out.indices[t++] = v - 1; out.indices[t++] = v - 2
       }
     }
+    if (isRope(s.column)) out.ropes = t
   }
   return out
 }

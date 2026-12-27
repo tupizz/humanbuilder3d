@@ -9,7 +9,7 @@ import {
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import type { Rgb } from '../hair/color.ts'
-import { browAt, locksAt } from '../hair/far.ts'
+import { browAt, drawnAt, locksAt } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 
@@ -146,7 +146,8 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
   const pixel = view.length().mul(2).div(focal.mul(tall))
-  const real = abs(hair.x).mul(wide), drawn = real.max(pixel.mul(0.62))
+  const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.loc + 0.5))
+  const real = abs(hair.x).mul(mix(wide, 1, rope)), drawn = real.max(pixel.mul(0.62))
   material.positionNode = positionLocal.add(side.mul(sign(hair.x)).mul(drawn))
   const thin = varying(real.div(drawn))
 
@@ -223,14 +224,13 @@ export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton
     // It shades itself by depth; its shadow falls on the skin.
     mesh.castShadow = name === 'head'
     geometry.computeBoundingSphere()
-    const whole = geometry.index!.count / 6
     mesh.onBeforeRender = (renderer, _scene, camera) => {
       if (!(camera instanceof THREE.PerspectiveCamera)) return
       const away = middle.copy(geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position)
       const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
       const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
       wide.value = drawn.wide
-      geometry.setDrawRange(0, Math.ceil(whole * drawn.share) * 6)
+      geometry.setDrawRange(0, drawnAt(data.parts[name], drawn.share))
     }
     object.add(mesh)
     triangles += geometry.index!.count / 3
