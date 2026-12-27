@@ -3,6 +3,7 @@ import { vertexNormals } from '../person/part.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { Anchor } from './cut.ts'
 import { smooth, type Garment } from './drape.ts'
+import type { Tie } from './trousers.ts'
 
 const ROUNDS = 6, NEAR = 24
 /** how near a shoe has to be for a hem to rest on it */
@@ -22,7 +23,7 @@ function gather({ at, share }: ReturnType<typeof flat>, from: Float32Array, to: 
 }
 
 /** Evens out how cloth moved within some 2 cm, by `firm` at each vertex; what turns, slides or stretches as a whole passes unchanged. */
-function evener(rest: Float32Array, firm: Float32Array) {
+function evener(rest: Float32Array, firm: Float32Array, tie: Tie) {
   const kin: { v: number; from: number[]; share: number[] }[] = []
   firm.forEach((f, v) => {
     if (f < 0.01) return
@@ -30,7 +31,8 @@ function evener(rest: Float32Array, firm: Float32Array) {
     for (let o = 0; o < rest.length; o += 3) {
       if (Math.abs(rest[o + 1] - rest[v * 3 + 1]) > 0.055 || Math.abs(rest[o] - rest[v * 3]) > 0.055) continue
       const e: Vec3 = [rest[o] - rest[v * 3], rest[o + 1] - rest[v * 3 + 1], rest[o + 2] - rest[v * 3 + 2]], far = Math.hypot(...e)
-      if (far < 0.055) (from.push(o), d.push(e), g.push(Math.exp(-((far / 0.022) ** 2))))
+      const w = far < 0.055 ? tie(v, o / 3) * Math.exp(-((far / 0.022) ** 2)) : 0
+      if (w) (from.push(o), d.push(e), g.push(w))
     }
     // weights that sum to one round the vertex itself, also at an open edge
     d.forEach((e, k) => { const row = [1, ...e]; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) A[i][j] += g[k] * row[i] * row[j] })
@@ -56,8 +58,8 @@ function evener(rest: Float32Array, firm: Float32Array) {
   }
 }
 
-/** Fits one garment to one person, frame by frame. `keep` is the least distance to the skin at each vertex, `firm` how much of its own shape it holds where the skin folds, `loft` the most it keeps off the skin where it settles, `grip` how much the skin has a say, read at every frame. */
-export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Array, keep: Float32Array, firm = new Float32Array(g.outer), loft = Infinity, grip = new Float32Array(g.outer).fill(1)) {
+/** Fits one garment to one person, frame by frame. `keep` is the least distance to the skin at each vertex, `firm` how much of its own shape it holds where the skin folds, `loft` the most it keeps off the skin where it settles, `grip` how much the skin has a say, read at every frame; `tie` which vertices hold that shape together. */
+export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Array, keep: Float32Array, firm = new Float32Array(g.outer), loft = Infinity, grip = new Float32Array(g.outer).fill(1), tie: Tie = () => 1) {
   const n = g.outer, anchors = flat(g.from.slice(0, n)), hems = flat(g.turnedIn.map((h) => h.on)), inward = Float32Array.from(g.turnedIn, (h) => h.inward), outer = g.indices.slice(0, g.outerIndices)
   const at = new Float32Array(n * 3), out = new Float32Array(n * 3), hem = new Float32Array(inward.length * 3), facing = new Float32Array(inward.length * 3)
   let push = new Float32Array(n * 3), next = new Float32Array(n * 3)
@@ -65,7 +67,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   outer.forEach((a, i) => { const b = outer[i % 3 === 2 ? i - 2 : i + 1]; near[a].add(b * 3); near[b].add(a * 3) })
   const start = new Uint32Array(n + 1); near.forEach((s, i) => (start[i + 1] = start[i] + s.size))
   const list = Uint32Array.from(near.flatMap((s) => [...s]))
-  const even = evener(g.positions.subarray(0, n * 3), firm)
+  const even = evener(g.positions.subarray(0, n * 3), firm, tie)
   const place = (skin: Float32Array, normals: Float32Array) => {
     gather(anchors, skin, at)
     gather(anchors, normals, out)
@@ -169,7 +171,7 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
       for (let k = i * NEAR; k < (i + 1) * NEAR; k++) {
         const o = near[k], dx = low[o] - x, dy = low[o + 1] - y, dz = low[o + 2] - z, up = dx * a + dy * b + dz * c, aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up))
         // what lies further to the side matters less
-        most = Math.max(most, Math.min(0.06, up + 0.016) - 0.4 * Math.max(0, aside - 0.02))
+        most = Math.max(most, Math.min(0.06, up + 0.02) - 0.4 * Math.max(0, aside - 0.02))
       }
       need[i] = push[i] = most
     })

@@ -26,8 +26,10 @@ export const PEOPLE: Record<string, string> = { lean: 's=1&sx=1&a=28&h=1.78&f=0.
 const r = Math.PI / 180
 /** the longest moment of a walking step */
 const step: Angles = { l: { leg: { flex: 27 * r, knee: 6 * r }, arm: { flex: -20 * r, abd: 8 * r, elbow: 12 * r } }, r: { leg: { flex: -16 * r, knee: 18 * r, dorsi: 6 * r }, arm: { flex: 18 * r, abd: 8 * r, elbow: 22 * r } } }
-/** five moments of one walking stride, of a run, and a stair up and down, from the engine itself */
+/** the pose at rest, how the engine lets somebody stand, five moments of one walking stride, of a run, and a stair up and down, from the engine itself */
 function filmed(f: ReturnType<typeof figure>, name: string) {
+  if (name === 'ease') return usual(f.measures, f.person, [[1, { action: 'stop' }]]).at(-1)!
+  if (name === 'rest') return { rotations: f.rest.map(() => [0, 0, 0, 1] as [number, number, number, number]), translation: [0, 0, 0] as [number, number, number] }
   const [, kind, at] = /^(walk|run|up|down)(\d)$/.exec(name)!, command = kind === 'walk' || kind === 'run' ? { action: kind } as const : { action: 'stairs', direction: kind as 'up' | 'down' } as const
   const film = record(createRig(f.measures), f.person, [{ at: 0, command }], 4, 30), from = film.findIndex((m, i) => i > 60 && m.frame.phase.l < film[i - 1].frame.phase.l), next = film.findIndex((m, i) => i > from && m.frame.phase.l < film[i - 1].frame.phase.l)
   const { pose } = film[Math.round(from + ((next < 0 ? film.length - 1 : next) - from) * Number(at) / 5)].frame
@@ -81,8 +83,8 @@ if (process.argv[1].endsWith('clay.ts')) {
       else for (const m of seen) { const keep: number[] = []; for (let t = 0; t < m.indices.length; t += 3) if (!hide.has(m.indices.subarray(t, t + 3).join())) keep.push(m.indices[t], m.indices[t + 1], m.indices[t + 2]); m.indices = Uint32Array.from(keep)
         // the painted shirt is skin again
         if (m.colors && (Math.abs(m.colors[0] - 0.4) < 0.01 || Math.abs(m.colors[0] - 0.09) < 0.001)) m.colors = Float32Array.from(m.colors, (_, i) => [0.52, 0.47, 0.43][i % 3]) }
-      const spine = q.world.position[bone(focus === 'shoulder' ? 'upperarm_r' : focus === 'hem' ? 'pelvis' : focus === 'neck' ? 'neck_01' : focus === 'foot' ? 'foot_l' : 'spine_03')], span = { neck: 0.24, foot: 0.4, shoulder: 0.5, hem: 0.5, all: 1.95, legs: 1.15 }[focus!] ?? (pose === 'armsUp' ? 1.15 : 0.95)
-      for (const v of views.split(',')) row.push(render(painted ? seen : [...seen, { positions: q.shirt, normals, indices: d.shirt.indices, colors: white, edges: new Uint32Array(), bend: relief(d.shirt, q.shirt, q.folds, d.shirt.folds) }, { positions: q.trousers, normals: vertexNormals(q.trousers, d.trousers.indices), indices: d.worn, colors: Float32Array.from(q.trousers, (_, i) => [0.2, 0.23, 0.3][i % 3]), edges: new Uint32Array(), bend: relief(d.trousers, q.trousers, q.folds, undefined, d.ankle) }], { azimuth: Number(v), elevation: 4, target: [spine[0], focus === 'all' ? 0.9 : focus === 'legs' ? 0.5 : spine[1] - (focus ? 0 : 0.12), spine[2]], span }, { width, height, floor: false })) }
+      const spine = q.world.position[bone(focus === 'shoulder' ? 'upperarm_r' : focus === 'hem' || focus === 'waist' || focus === 'fork' ? 'pelvis' : focus === 'neck' ? 'neck_01' : focus === 'foot' ? 'foot_l' : 'spine_03')], span = { neck: 0.24, foot: 0.4, shoulder: 0.5, hem: 0.5, waist: 0.42, all: 1.95, legs: 1.15, fork: 0.42 }[focus!] ?? (pose === 'armsUp' ? 1.15 : 0.95)
+      for (const v of views.split(',')) row.push(render(painted ? seen : [...seen, { positions: q.shirt, normals, indices: d.shirt.indices, colors: white, edges: new Uint32Array(), bend: relief(d.shirt, q.shirt, q.folds, d.shirt.folds) }, { positions: q.trousers, normals: vertexNormals(q.trousers, d.trousers.indices), indices: d.worn, colors: Float32Array.from(q.trousers, (_, i) => [0.2, 0.23, 0.3][i % 3]), edges: new Uint32Array(), bend: relief(d.trousers, q.trousers, q.folds, undefined, d.ankle) }], { azimuth: Number(v), elevation: 4, target: [spine[0], focus === 'all' ? 0.9 : focus === 'legs' ? 0.5 : focus === 'fork' ? spine[1] - 0.15 : spine[1] - (focus ? 0 : 0.12), spine[2]], span }, { width, height, floor: false })) }
     rows.push(row) }
   const s = sheet(rows); writePng(out, s.width, s.height, s.rgb)
 }
