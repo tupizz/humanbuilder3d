@@ -463,7 +463,7 @@ export class Mover {
     const cz = stop ? from.z + Math.sin(from.heading) * signOf(from.side) * this.lateral(from) : from.cz + Math.cos(heading) * length
     this.place(step, cx, cz, width)
     if (pending) this.onStairs(step, from, pending, length, width)
-    step.y = this.ground(step.x, step.z)
+    step.y = this.under(step)
     const rise = step.y - from.y
     if (Math.abs(rise) > 0.02 && !stop) {
       step.kind = rise > 0 ? 'up' : 'down'
@@ -486,6 +486,12 @@ export class Mover {
     step.cz = cz
     step.x = cx + Math.cos(step.heading) * signOf(step.side) * width
     step.z = cz - Math.sin(step.heading) * signOf(step.side) * width
+  }
+
+  /** The floor that bears a foot: the one under the middle of its sole, for the heel of a long shoe stands out over the edge of a short tread. */
+  private under(step: Step) {
+    const ahead = this.foot.ball / 2
+    return this.ground(step.x + Math.sin(step.heading) * ahead, step.z + Math.cos(step.heading) * ahead)
   }
 
   /** The flight the person is approaching or on, if any. */
@@ -530,7 +536,9 @@ export class Mover {
     step.heading = f.heading
     step.yaw = f.heading + signOf(step.side) * this.traits.toeOut
     step.closing = false
-    if (now < 0) {
+    // the tread it stands on is told by the middle of the sole, as in `under`
+    const bears = now + this.foot.ball / 2
+    if (bears < 0) {
       // the last step on this floor: toes just short of the riser going up, over the edge going down with the ball still on it
       const lastFloor = up ? -(this.foot.toe + 0.035) : -this.foot.ball - 0.01
       const left = lastFloor - now
@@ -539,7 +547,7 @@ export class Mover {
       else place(rest(0))
       return
     }
-    const k = Math.floor(now / f.tread + 1e-6)
+    const k = Math.floor(bears / f.tread + 1e-6)
     if (k + 1 < f.count) {
       place(rest(k + 1))
       step.heading = f.heading
@@ -924,7 +932,7 @@ export class Mover {
     step.z = middle[1] + off[1] * k
     step.cx = step.x - Math.cos(step.heading) * side * this.traits.halfWidth
     step.cz = step.z + Math.sin(step.heading) * side * this.traits.halfWidth
-    step.y = this.ground(step.x, step.z)
+    step.y = this.under(step)
   }
 
   // --- feet --------------------------------------------------------------------------------------------------
