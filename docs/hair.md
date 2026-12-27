@@ -32,13 +32,29 @@ Drawing took between 0.7 and 2 ms a picture for all of them, no more apart than 
 The Mac was shared with other work, and no phone was measured.
 The lock ribbons were kept and the other two deleted.
 
-## Drawing without sorting or flicker
+## Drawing without sorting
 
 - A ribbon turns to the camera and is never drawn thinner than 0.62 of a pixel; what it gains in width it loses in coverage.
 - Coverage picks samples of the pixel (alpha to coverage), so nothing is sorted. A fine grain keeps what covers less than one sample of four.
 - The material leaves the alpha of the canvas alone. Without that the page behind shines through every partly covered pixel.
 - The indices are ordered so that any start of the list is an even choice of the locks. From afar only a part is drawn, wider: about a sixth with the whole person on a phone, and three in a hundred far away in place of a cap.
 - The light follows three paths through a hair, plus what has crossed many hairs. `tools/hair-render.ts` holds the same formulas for Node: change both together.
+
+## Measured in the page
+
+One run at `hair-1` or just after it, WebGPU, a head 390 by 440 points at two pixels a point, on a Mac loaded with other work.
+Triangles count brows, lashes and beard. Flicker is the error against the finer picture that changes from one frame to the next, as a share of full white; motion is what truly changes between two finer pictures.
+
+| | Triangles | Memory | Growth, median (least) | Drawing, with hair / bald | Flicker / motion | Pixels that jump by more than 0.15 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Man, short | 39,500 | 6.1 MB | 307 (259) ms | 1.0 / 0.7 ms | 0.028 / 0.024 | 2.6 % |
+| Woman, long | 47,600 | 5.5 MB | 373 (290) ms | 1.3 / 1.0 ms | 0.025 / 0.030 | 2.6 % |
+| Coils, short | 41,300 | 5.9 MB | 196 (166) ms | 0.9 / 0.7 ms | 0.034 / 0.028 | 3.1 % |
+
+Two aims are missed. Growth is over 100 ms, though it runs in a worker and the load makes the number too high by an unknown amount.
+Flicker is not gone: it is as large as the true motion.
+A trial in Node on the long hair, two samples each way against six, laid part of it to the grain, which was halved after this run.
+Wider ribbons and softer texture levels changed almost nothing. What is left comes from having four samples a pixel.
 
 ## Movement
 

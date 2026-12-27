@@ -183,7 +183,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   // Grain between the few coverages a pixel can hold, as on the page.
   const grain = (i: number, own: number) => {
     const v = ((((i % w) / ss) | 0) * 0.06711056 + ((((i / w) | 0) / ss) | 0) * 0.00583715) % 1
-    return ((((v * 52.9829189) % 1) + own * 97.31) % 1 - 0.5) / (ss * ss)
+    return ((((v * 52.9829189) % 1) + own * 97.31) % 1 - 0.5) / (2 * ss * ss)
   }
   for (const p of parts) {
     const t = turned(p.ribbons, lamp, 0.5, wide)
