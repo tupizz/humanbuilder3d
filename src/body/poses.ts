@@ -1,7 +1,7 @@
 /** The hard poses a body has to hold, and how to stand a posed skeleton on the floor. */
 import type { Measures } from '../person/measure.ts'
 import type { Vec3 } from '../person/vec.ts'
-import { mirrorX, SIDES } from './cage.ts'
+import { mirrorX, SIDES } from './frames.ts'
 import { localRotations, type Angles } from './joints.ts'
 import { forward, type Pose } from './pose.ts'
 import { rotate } from './quat.ts'
