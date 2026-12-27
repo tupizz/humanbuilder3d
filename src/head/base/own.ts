@@ -32,6 +32,17 @@ const SKULL = { up: [0.0062, 0.008], back: [0.0022, 0.0046] }
 /** The lids of the model meet before the inner corner: how far the end of the slit and the corner itself go towards the nose. */
 const CORNER = { slit: [0.0033, 0.0038], corner: [0.001, 0.0015] }
 
+/** The model ends every ear in a point at its lower front corner: that corner goes up and the edge behind it hangs lower, so the lobe is round. */
+function roundLobe(all: Float32Array, skin: Uint32Array, ear: Uint32Array, side: number) {
+  const tip = ear.reduce((low, v) => (all[v * 3 + 1] < all[low * 3 + 1] ? v : low)), [, low, front] = all.slice(tip * 3, tip * 3 + 3)
+  for (const v of skin) {
+    const behind = (front - all[v * 3 + 2]) * 1000, above = (all[v * 3 + 1] - low) * 1000
+    if (behind < -12 || behind > 24 || all[v * 3] * side < 0.03) continue
+    const up = 8.4 * Math.exp(-Math.max(0, behind) / 3.6) - 2.4
+    all[v * 3 + 1] += (up / 1000) * smoothstep(-12, -2, behind) * smoothstep(24, 12, behind) * smoothstep(20, 3, above) * smoothstep(-14, -1, above)
+  }
+}
+
 export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], person: Person, mouth: { middle: V3; corner: V3 }, eyes: { slit: V3; corner: V3 }[], brow: number) {
   const random = createRng(person.seed, 'face.apart'), draw = (limit = 2) => clamp(random.normal(), -limit, limit)
   const by = ([woman, man]: number[]) => woman + (man - woman) * person.sex
@@ -64,6 +75,7 @@ export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], pers
       const [x, y, z] = all.subarray(v * 3, v * 3 + 3), off = Math.hypot(Math.max(low - y, 0, y - high), Math.max(Math.abs(z - root[2] + 0.008) - 0.02, 0))
       if (x * side > 0.03) all[v * 3 + 1] += RAISE * smoothstep(0.036, 0.008, off) * smoothstep(0.03, 0.055, x * side)
     }
+    roundLobe(all, skin, vertices.filter((_, i) => weights[i] === 1), side)
   }
 
   for (const { slit, corner } of eyes) {
