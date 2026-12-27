@@ -294,7 +294,7 @@ function growLong(g: Growth): Strand[] {
   for (const r of spread(g, 90, 'hair.stray', (q) => (scalp.inside(q) > 25 ? scalp.density(q) : 0))) {
     const l = lockOf(r, 2 + 5 * random.next())
     if (astray(l.points, r.q)) continue
-    push(wave(l.points, l.length, radius * 1.3, pitch, 6.28 * random.next(), centre), 0.11, Column.hair, 0, 0.3)
+    push(round(wave(l.points, l.length, radius * 1.3, pitch, 6.28 * random.next(), centre)), 0.11, Column.hair, 0, 0.3)
   }
   // The first centimetres of single hairs open the hairline and the parting.
   const single = (count: number, stream: string, share: (q: V3) => number, patch?: Patch) => {

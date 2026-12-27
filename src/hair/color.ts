@@ -2,9 +2,12 @@
 
 export type Rgb = [number, number, number]
 
-/** Absorption per unit of pigment in red, green, blue (d'Eon et al. 2011, as used by Chiang et al. 2016). */
-const EUMELANIN: Rgb = [0.419, 0.697, 1.37]
-const PHEOMELANIN: Rgb = [0.187, 0.4, 1.05]
+/**
+ * Absorption per unit of pigment in red, green, blue (d'Eon et al. 2011, as used by Chiang et al. 2016). Blue is ours, less than their
+ * 1.37 and 1.05: the curve of the picture takes blue away first, and pale hair went olive.
+ */
+const EUMELANIN: Rgb = [0.419, 0.697, 1.1]
+const PHEOMELANIN: Rgb = [0.187, 0.43, 0.84]
 
 /** Azimuthal roughness of the colour mapping. */
 const BETA = 0.3
@@ -20,11 +23,18 @@ export function pigmentColor(eumelanin: number, pheomelanin: number): Rgb {
 export const SHADES = {
   black: [1.9, 0.25],
   darkbrown: [1.15, 0.3],
-  brown: [0.7, 0.28],
-  lightbrown: [0.38, 0.2],
-  blond: [0.13, 0.08],
-  red: [0.16, 0.75],
+  brown: [0.62, 0.36],
+  lightbrown: [0.27, 0.32],
+  blond: [0.085, 0.14],
+  red: [0.02, 0.95],
   grey: [0.02, 0.01],
 } satisfies Record<string, [number, number]>
 
 export type Shade = keyof typeof SHADES
+
+/**
+ * How much of the light the scales of a hair throw back as shine. Turned hairs scatter it, and so do the ends that short
+ * hair points everywhere; brows and beard have little. `top` in mm.
+ */
+export const glossOf = ({ curl, top }: { curl: 'straight' | 'wavy' | 'curly' | 'coily'; top: number }, part: string) =>
+  part === 'head' ? { straight: 1, wavy: 0.9, curly: 0.7, coily: 0.55 }[curl] * Math.min(1, 0.35 + top / 170) : 0.25
