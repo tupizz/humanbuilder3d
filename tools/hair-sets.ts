@@ -60,6 +60,8 @@ export default function sets(name: string): Sheet[] {
       name: `hand-${from ? 'old' : 'new'}-${at ? 'b' : 'a'}`, columns: 4, cell: 480, cells: TWELVE.slice(at, at + 6).flatMap((query) => [0, 40].map((azimuth): Cell => ({ query, build: { from }, shot: { azimuth } }))),
     })))
     case 'twelve': return [0, 6].map((from) => ({ name: from ? 'twelve-b' : 'twelve-a', columns: 4, cell: 390, cells: TWELVE.slice(from, from + 6).flatMap((query) => around(query)) }))
+    // Where the hair throws its shadow: on the floor and on the neck. The last person has none.
+    case 'shadow': return [{ name, columns: 4, cell: 480, cells: (['floor', 'head'] as const).flatMap((focus) => [...(['bob', 'pixie', 'hightail'] as const).map((style): Cell => ({ query: who(33, { sex: 0, age: 25, hair: { style } }), label: style, shot: { focus, azimuth: 35, elevation: focus === 'floor' ? 55 : 0 } })), { query: who(33, { sex: 0, age: 25 }), label: 'none', build: { bald: true }, shot: { focus, azimuth: 35, elevation: focus === 'floor' ? 55 : 0 } }]) }]
     case 'before': return [{ name, columns: 6, cell: 300, cells: [0, 6].flatMap((from) => [true, false].flatMap((bald) => TWELVE.slice(from, from + 6).map((query): Cell => ({ query, build: { bald }, shot: { azimuth: 25 } })))) }]
     case 'lights': return [{ name, columns: 3, cell: 520, cells: [MAN, WOMAN, COIL].flatMap((query) => (['studio', 'side', 'back'] as const).map((light): Cell => ({ query, shot: { azimuth: 30, light } }))) }]
     case 'cuts': return [MEN, WOMEN].map((people, i) => ({ name: i ? 'cuts-women' : 'cuts-men', columns: 6, cell: 390, cells: people.flatMap((query) => [30, i ? 100 : 90].map((azimuth): Cell => ({ query, shot: { azimuth } }))) }))

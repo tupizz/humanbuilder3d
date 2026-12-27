@@ -24,7 +24,7 @@ import { tintRoots } from './wear.ts'
 export interface Shot {
   azimuth?: number
   elevation?: number
-  /** head, bust, person, hairline, parting, tip, brow, brows, eye, mouth, crown, nape */
+  /** head, bust, person, floor, hairline, parting, tip, brow, brows, eye, mouth, crown, nape */
   focus?: string
   light?: 'studio' | 'side' | 'back'
 }
@@ -95,6 +95,8 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   }
   for (const a of Object.values(anchors)) a.forEach((v, k) => (a[k] = v - shift[k]))
   anchors.person = [0, p.height * 0.52, 0]
+  // where the studio light throws the shadow of the head
+  anchors.floor = [p.height * 0.73, 0, -p.height * 0.93]
   const spec = hair?.spec
   return {
     height: p.height, sex: p.sex, age: p.age,
@@ -104,7 +106,7 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   }
 }
 
-const SPANS: Record<string, number> = { head: 0.32, bust: 0.66, person: 2.0, hairline: 0.085, parting: 0.085, temple: 0.1, tip: 0.1, brow: 0.07, brows: 0.15, eye: 0.05, mouth: 0.09, crown: 0.2 }
+const SPANS: Record<string, number> = { head: 0.32, bust: 0.66, person: 2.0, floor: 1.3, hairline: 0.085, parting: 0.085, temple: 0.1, tip: 0.1, brow: 0.07, brows: 0.15, eye: 0.05, mouth: 0.09, crown: 0.2 }
 
 function aim({ azimuth = 0, elevation = 0, focus = 'head', light = 'studio' }: Shot) {
   const camera = stage.camera
