@@ -968,7 +968,7 @@ export class Mover {
     const from = foot.current, to = foot.next!
     const side = to.side
     const hip = this.hip(side, pelvis)
-    if (to.small && foot.takeoff) return smallStep(this.foot, from, to, foot.takeoff.goal, (this.time - foot.takeoff.time) / Math.max(0.1, to.strike - foot.takeoff.time))
+    if (to.small && foot.takeoff) return smallStep(this.foot, from, to, foot.takeoff.goal, (this.time - foot.takeoff.time) / Math.max(0.1, to.strike - foot.takeoff.time), this.freeing === side)
     const walking = from.kind === 'walk' && to.kind === 'walk'
     // the last place on the floor belongs to the tick before; the clearing of an edge below counts from now
     if (!foot.takeoff) foot.takeoff = { time: walking && from.y === to.y ? this.time - this.dt : this.time, ankle: [...foot.goal.ankle], velocity: [...foot.velocity], pitch: foot.goal.pitch, pitchRate: foot.pitchRate, hip, yaw: foot.goal.yaw, toes: foot.goal.toes ?? 0, goal: foot.goal, raised: 0, back: 0 }
