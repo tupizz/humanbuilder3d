@@ -115,7 +115,7 @@ function calibrate(cage: Cage, topo: Topology, measures: Measures, positions: Fl
     const held = new Uint8Array(cage.vertices.length)
     cage.vertices.forEach((v, i) => (held[i] = v.groups.length ? 0 : 1))
     set(factor, held)
-    for (let round = 0; round < 60; round++) {
+    for (let round = 0; round < 36; round++) {
       for (let i = 0; i < factor.length; i++) {
         if (held[i]) continue
         let sum = 0
@@ -131,7 +131,7 @@ function calibrate(cage: Cage, topo: Topology, measures: Measures, positions: Fl
     return [low, high]
   }
 
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < 3; pass++) {
     // girth
     const tape = spread((factor, held) => {
       topo.stations.forEach((station, s) => {
@@ -186,20 +186,39 @@ function calibrate(cage: Cage, topo: Topology, measures: Measures, positions: Fl
 
 /** Widens the blend between bones on the trunk and limbs; hands and feet keep their crisp joints. */
 function soften(weights: Float32Array, stride: number, near: Uint32Array[], groups: Float32Array, rounds: number) {
-  const next = new Float32Array(weights.length)
+  const count = near.length
+  const moving: number[] = []
+  for (let i = 0; i < count; i++) {
+    let follow = 0
+    for (let g = 0; g < GROUPS.length; g++) follow += groups[i * GROUPS.length + g]
+    if (follow >= 0.5) moving.push(i)
+  }
+  // only a few bones move any vertex, so each keeps the list of the ones it has
+  const held: number[][] = Array.from({ length: count }, (_, i) => {
+    const list: number[] = []
+    for (let b = 0; b < stride; b++) if (weights[i * stride + b]) list.push(b)
+    return list
+  })
+  const next = weights.slice()
+  const sum = new Float32Array(stride)
+  const lists = held.slice()
   for (let round = 0; round < rounds; round++) {
-    next.set(weights)
-    for (let i = 0; i < near.length; i++) {
-      let follow = 0
-      for (let g = 0; g < GROUPS.length; g++) follow += groups[i * GROUPS.length + g]
-      if (follow < 0.5) continue
-      for (let b = 0; b < stride; b++) {
-        let sum = 0
-        for (const j of near[i]) sum += weights[j * stride + b]
-        next[i * stride + b] = (weights[i * stride + b] + sum / near[i].length) / 2
+    for (const i of moving) {
+      const list: number[] = []
+      const add = (b: number, w: number) => {
+        if (!sum[b]) list.push(b)
+        sum[b] += w
       }
+      for (const b of held[i]) add(b, weights[i * stride + b] / 2)
+      const share = 0.5 / near[i].length
+      for (const j of near[i]) for (const b of held[j]) add(b, weights[j * stride + b] * share)
+      for (const b of list) (next[i * stride + b] = sum[b]), (sum[b] = 0)
+      lists[i] = list
     }
-    weights.set(next)
+    for (const i of moving) {
+      held[i] = lists[i]
+      for (const b of held[i]) weights[i * stride + b] = next[i * stride + b]
+    }
   }
 }
 
@@ -250,7 +269,7 @@ export function buildBody(person: Person): Body {
   const skin = regionId('skin'), garment = regionId('garment')
   for (let i = 0; i < count; i++) if (region[i] === skin && worn[i]) region[i] = garment
   // cloth bridges the small hollows and stands a little off the skin
-  smooth(positions, topo.near, worn, 6)
+  smooth(positions, topo.near, worn, 2)
   const normals = vertexNormals(positions, topo.indices)
   for (let i = 0; i < count; i++) if (worn[i]) for (let c = 0; c < 3; c++) positions[i * 3 + c] += normals[i * 3 + c] * 0.0018
   // rays of the vertices between the legs can run down an inner thigh; the middle stays at crotch height
@@ -261,6 +280,14 @@ export function buildBody(person: Person): Body {
 
   const dense = sub.apply(denseWeights(cage), BONES.length)
   soften(dense, BONES.length, topo.near, groups, 6)
+  // the hip turns furthest of all joints under the most skin, so its blend is the widest
+  const hips = new Float32Array(count * GROUPS.length)
+  const { joints, heights } = measures
+  for (let i = 0; i < count; i++) {
+    const y = positions[i * 3 + 1]
+    if (y > heights.crotch - 0.12 * person.height / 1.7 && y < joints.hip[1] + 0.09) hips[i * GROUPS.length] = 1
+  }
+  soften(dense, BONES.length, topo.near, hips, 14)
   const skinIndex = new Uint16Array(count * 4)
   const skinWeight = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) {
