@@ -668,7 +668,7 @@ function growShort(g: Growth): Strand[] {
   gather(locks, 260, 0.4 + 0.3 * spec.chop, 15, random, hold)
   for (const l of locks) {
     let points = l.points
-    if (spec.way !== 'forward' && !curly && full(l.q) < 0.9 && overFace(g, points)) continue
+    if (spec.way !== 'forward' && !curly && overFace(g, points)) continue
     if (curly) points = wave(points, l.length * 3, 3.5, 60 + 30 * random.next(), 6.28 * random.next(), centre)
     else if (spec.curl === 'wavy' && l.length > 26) points = wave(points, l.length * 1.6, spec.radius * 0.7, spec.pitch * 1.3, 2.4 * drift(noise + 5, l.q, 40) + 0.4 * random.normal(), centre)
     if (l.length > HANGS) relax(points, field, 0.0006)
