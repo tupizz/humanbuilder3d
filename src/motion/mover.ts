@@ -192,6 +192,11 @@ export interface Frame extends Solved {
   state: 'stand' | 'walk' | 'run' | 'up' | 'down' | 'crouch'
 }
 
+/** the measured swing gives way to the footprints in this share of its time at either end, one part in ENDS */
+const ENDS = 14
+/** the heel of a foot left behind rises this far; nearer to its point a foot no longer keeps its heading */
+const HIGHEST = -62 * deg
+
 export class Mover {
   time = 0
   readonly traits: Traits
@@ -962,7 +967,9 @@ export class Mover {
     const side = to.side
     const hip = this.hip(side, pelvis)
     if (to.small && foot.takeoff) return smallStep(this.foot, from, to, foot.takeoff.goal, (this.time - foot.takeoff.time) / Math.max(0.1, to.strike - foot.takeoff.time))
-    if (!foot.takeoff) foot.takeoff = { time: this.time, ankle: [...foot.goal.ankle], velocity: [...foot.velocity], pitch: foot.goal.pitch, pitchRate: foot.pitchRate, hip, yaw: foot.goal.yaw, toes: foot.goal.toes ?? 0, goal: foot.goal, raised: 0, back: 0 }
+    const walking = from.kind === 'walk' && to.kind === 'walk'
+    // the last place on the floor belongs to the tick before; the clearing of an edge below counts from now
+    if (!foot.takeoff) foot.takeoff = { time: walking && from.y === to.y ? this.time - this.dt : this.time, ankle: [...foot.goal.ankle], velocity: [...foot.velocity], pitch: foot.goal.pitch, pitchRate: foot.pitchRate, hip, yaw: foot.goal.yaw, toes: foot.goal.toes ?? 0, goal: foot.goal, raised: 0, back: 0 }
     if (to.small) return smallStep(this.foot, from, to, foot.takeoff.goal, 0)
     const off = foot.takeoff
     const span = Math.max(0.1, to.strike - off.time)
@@ -1020,8 +1027,9 @@ export class Mover {
     // the angle left with is forgotten early in the swing
     const early = 1 - smooth(u * SHAPE.forget)
     const late = smooth((u - 0.45) / 0.55)
-    const measuredPitch = here.pitch * to.gait * (to.kind === 'walk' ? SHAPE.swing : 1)
-    const pitch = measuredPitch + (off.pitch - first.pitch * to.gait) * early + clamp(off.pitchRate, -7, 7) * carry * 0.6 + (on.pitch - last.pitch * to.gait) * late
+    // the measured swing between two ends that are exactly the footprints
+    const swung = to.gait * (to.kind === 'walk' ? mix(1, SHAPE.swing, smooth(u * ENDS) * smooth((1 - u) * ENDS)) : 1)
+    const pitch = here.pitch * swung + (off.pitch - first.pitch * to.gait) * early + clamp(off.pitchRate, -7, 7) * carry * 0.6 + (on.pitch - last.pitch * to.gait) * late
     const goal: FootGoal = { ankle, pitch, yaw: off.yaw + wrap(to.yaw - off.yaw) * ease, toes: off.toes * early + Math.max(0, -landing) * smooth((u - 0.7) / 0.3) }
     // nothing of the sole goes through the floor or catches the edge of a step
     const points = goalSole(this.foot, goal)
@@ -1209,9 +1217,9 @@ export class Mover {
     if (bow !== undefined) spine.flex += bow
     const ahead = look ? look.yaw : this.standing ? this.goal.heading : heading + clamp(wrap(this.goal.heading - heading), -0.6, 0.6)
     const lookAt = follow(this.look, this.look.x + wrap(ahead - this.look.x), look ? 8 : 6, dt)
-    const down = stairs !== 0 ? (stairs > 0 ? 16 : 28) : 4 + crouch * 14
+    const down = stairs !== 0 ? (stairs > 0 ? 16 : 28) : 4 * walkness + crouch * 14
     const pitch = look ? this.smoothed('gaze', clamp(look.pitch, -40 * deg, 25 * deg), 6, dt) : this.smoothed('gaze', -down * deg, 4, dt)
-    const gaze = { yaw: lookAt, pitch, tilt: this.eased('tilt', look?.tilt, 4, dt) }
+    const gaze = { yaw: lookAt, pitch, tilt: this.eased('tilt', look?.tilt, 4, dt), forward: t.neck * deg }
 
     const arms = this.armGoals(dt, speed, walkness, running, crouch, breath, shoulderTurn, { pitch: tilt + spine.flex, roll: this.pelvisNow.list - spine.side })
 
@@ -1241,13 +1249,17 @@ export class Mover {
         }
         // the leg left behind lifts its heel before it pulls the body down
         const trailing = contact[other(side)] && this.feet[side].current.strike < this.feet[other(side)].current.strike
-        if (trailing && goals[side].pitch > -42 * deg) {
+        if (trailing && goals[side].pitch > HIGHEST) {
           const s = this.feet[side].current
-          goals[side] = planted(this.foot, s.x, s.y, s.z, s.yaw, Math.min(0, goals[side].pitch) - Math.min(8 * deg, (miss - 0.0015) * 9))
+          goals[side] = planted(this.foot, s.x, s.y, s.z, s.yaw, Math.max(HIGHEST, Math.min(0, goals[side].pitch) - Math.min(8 * deg, (miss - 0.0015) * 9)))
           this.feet[side].goal = goals[side]
           lifted = true
         } else if (!trailing || this.feet[side].current.lift - this.time > 0.15) drop = Math.max(drop, miss * 1.3)
-        // about to leave anyway: the toe comes off a moment early rather than pull the whole body down
+        // about to leave anyway: it leaves now rather than pull the whole body down
+        else {
+          this.feet[side].current.lift = this.time
+          contact[side] = false
+        }
       }
       // a shin that cannot lean further over the foot lifts the heel
       for (const side of ['l', 'r'] as const) {
@@ -1268,7 +1280,12 @@ export class Mover {
       solved = run()
     }
     this.angles = solved.angles
-    for (const side of ['l', 'r'] as const) this.answer.missed[side] = Math.hypot(...sub(solved.world.position[bone(`foot_${side}`)], goals[side].ankle))
+    for (const side of ['l', 'r'] as const) {
+      const at = solved.world.position[bone(`foot_${side}`)]
+      this.answer.missed[side] = Math.hypot(...sub(at, goals[side].ankle))
+      // a foot goes on from where it is, not from where it was wanted
+      if (this.answer.missed[side] > 0.0015) this.feet[side].goal = { ...goals[side], ankle: [...at] }
+    }
     this.answer.arrived = this.standing && Math.abs(wrap(this.goal.heading - this.heading)) < 4 * deg
     const com = centreOfMass(this.rig, solved.world)
     const at = solved.world.position[bone('pelvis')]

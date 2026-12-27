@@ -35,8 +35,11 @@ export interface Goals {
   head?: Trunk
   feet: { l: FootGoal; r: FootGoal }
   hands?: { l?: ArmGoal; r?: ArmGoal }
-  /** where the eyes look, as heading and elevation in the world; the neck and head follow, bent sideways by `tilt` */
-  gaze?: { yaw: number; pitch: number; tilt?: number }
+  /**
+   * where the eyes look, as heading and elevation in the world; the neck and head follow, bent sideways by `tilt`.
+   * `forward` is how far this person's neck is carried ahead, radians; the eyes stay where they look
+   */
+  gaze?: { yaw: number; pitch: number; tilt?: number; forward?: number }
   /** keep the centre of mass, loads included, above this floor point */
   balance?: { over: [number, number]; loads?: { at: Vec3; mass: number }[] }
 }
@@ -121,6 +124,8 @@ function solveLeg(rig: Rig, pelvisAt: Vec3, pelvis: Quat, pelvisTurn: number, si
   const sign = side === 'l' ? 1 : -1
   const leg: Leg = { rot: within(-sign * (goal.yaw - pelvisTurn), LIMITS.leg.rot), toes: goal.toes ?? 0 }
   const wanted = mul(ry(goal.yaw), rx(-goal.pitch))
+  // toes swung back past straight down face the other way
+  const facing = goal.pitch < -Math.PI / 2 ? goal.yaw + Math.PI : goal.yaw
   let found = [before?.flex ?? 0.2, before?.abd ?? 0, Math.max(0.15, before?.knee ?? 0.3)]
   // the ankle has no axis to turn the foot about the vertical; the hip does, so the two are solved in turns
   for (let turn = 0; turn < 4; turn++) {
@@ -132,7 +137,7 @@ function solveLeg(rig: Rig, pelvisAt: Vec3, pelvis: Quat, pelvisTurn: number, si
     leg.dorsi = within(-aboutX, LIMITS.leg.dorsi)
     leg.inversion = within(-sign * aboutZ, LIMITS.leg.inversion)
     const ahead = rotate(mul(shin, rx(-leg.dorsi), rz(-sign * leg.inversion)), [0, 0, 1])
-    const off = Math.atan2(Math.sin(goal.yaw - Math.atan2(ahead[0], ahead[2])), Math.cos(goal.yaw - Math.atan2(ahead[0], ahead[2])))
+    const off = Math.atan2(Math.sin(facing - Math.atan2(ahead[0], ahead[2])), Math.cos(facing - Math.atan2(ahead[0], ahead[2])))
     // a foot pointing nearly straight down has no heading to correct; the correction fades as it gets there
     const flatness = clamp((Math.hypot(ahead[0], ahead[2]) - 0.35) / 0.4, 0, 1)
     if (Math.abs(off * flatness) < 0.002) break
@@ -192,8 +197,12 @@ export function solve(rig: Rig, goals: Goals, previous?: Angles): Solved {
     const flex = -goals.gaze.pitch - (angles.pelvis!.tilt ?? 0) - (angles.spine!.flex ?? 0)
     const level = -(angles.spine!.side ?? 0) + (angles.pelvis!.list ?? 0)
     const side = goals.gaze.tilt === undefined ? level : level + goals.gaze.tilt
-    angles.neck = { twist: yaw * 0.5, flex: flex * 0.5, side: side * 0.5 }
-    angles.head = { twist: yaw * 0.5, flex: flex * 0.5, side: side * 0.5 }
+    // the neck stands the head up again over a bent trunk; a small nod is the head's alone, a deep one takes the neck along
+    const trunk = (angles.pelvis!.tilt ?? 0) + (angles.spine!.flex ?? 0), down = -goals.gaze.pitch, deep = clamp((Math.abs(down) - 0.09) / 0.26, 0, 1)
+    const neck = clamp(-trunk, -0.25, 0.25) + (goals.gaze.forward ?? 0) + down * 0.5 * deep * deep * (3 - 2 * deep)
+    const nod = clamp(flex - neck, -0.45, 0.45)
+    angles.neck = { twist: yaw * 0.5, flex: flex - nod, side: side * 0.5 }
+    angles.head = { twist: yaw * 0.5, flex: nod, side: side * 0.5 }
   }
   const translation: Vec3 = sub(goals.pelvis.position, rest[bone('pelvis')])
   const pelvisRotation = localRotations(measures, { pelvis: angles.pelvis })[bone('pelvis')]

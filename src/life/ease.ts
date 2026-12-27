@@ -60,7 +60,7 @@ export function atEase(person: Person): Angles {
     spine: { ...spine },
     feet,
     hands: { l: arm('l', before?.l?.leg), r: arm('r', before?.r?.leg) },
-    gaze: { yaw: 0, pitch: -3 * deg },
+    gaze: { yaw: 0, pitch: 0, forward: t.neck * deg },
     balance: { over },
   }, before)
   let solved = pose()

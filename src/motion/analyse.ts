@@ -6,6 +6,7 @@ import type { Cycle } from './curves.ts'
 import { sampleCurve } from './curves.ts'
 import { goalSole, footShape } from './feet.ts'
 import { convexHull, clampToHull, Mover, type Command, type Frame } from './mover.ts'
+import type { Posed } from './rules.ts'
 import type { Rig } from './solver.ts'
 
 const deg = Math.PI / 180
@@ -188,3 +189,7 @@ export function against(curves: { thigh: number[]; knee: number[]; ankle: number
   }
   return out
 }
+
+/** The finished poses of a recording, as `rules.ts` reads them. */
+export const posed = (moments: Moment[]): Posed[] =>
+  moments.map(({ frame: { world, angles, contact, feet } }) => ({ ...world, angles, plan: { l: contact.l ? feet.l.ankle : undefined, r: contact.r ? feet.r.ankle : undefined } }))
