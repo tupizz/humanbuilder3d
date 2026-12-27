@@ -165,7 +165,7 @@ export function lashes(at: Places, spec: HairSpec, seed: number): Strand[] {
     for (let i = 0; i < count; i++) {
       if (bundle-- <= 0) {
         bundle = Math.floor(random.next() * (upper ? 5 : 3))
-        tip = 0.05 + 0.93 * random.next() ** 0.85
+        tip = 0.04 + 0.94 * (i / count) ** 0.9 + 0.025 * random.normal()
         reach = random.range(0.78, 1.08)
         turn = random.normal() * 0.1
       }

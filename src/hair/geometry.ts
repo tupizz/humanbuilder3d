@@ -59,6 +59,8 @@ export function depthOf(strands: Strand[], field: Field | undefined): Depth {
     }
   }
   const depth = new Float32Array(area.length * 4)
+  // Whether a cell lies in the skin, looked up once: 0 not yet, 1 no, 2 yes.
+  const solid = new Uint8Array(area.length)
   for (let k = STEPS; k < nz - STEPS; k++) for (let j = STEPS; j < ny - STEPS; j++) for (let i = STEPS; i < nx - STEPS; i++) {
     const at = i + nx * (j + ny * k)
     if (!(area[at] || area[at + 1] || area[at - 1] || area[at + nx] || area[at - nx] || area[at + nx * ny] || area[at - nx * ny])) continue
@@ -66,9 +68,9 @@ export function depthOf(strands: Strand[], field: Field | undefined): Depth {
     for (const [dx, dy, dz] of DIRECTIONS) {
       let through = area[at] * 0.5
       for (let s = 1; s <= STEPS; s++) {
-        const x = i + 0.5 + dx * s, y = j + 0.5 + dy * s, z = k + 0.5 + dz * s
-        through += area[(x | 0) + nx * ((y | 0) + ny * (z | 0))]
-        if (field && field.distance(ox + x * CELL, oy + y * CELL, oz + z * CELL) < -0.004) {
+        const x = (i + 0.5 + dx * s) | 0, y = (j + 0.5 + dy * s) | 0, z = (k + 0.5 + dz * s) | 0, cell = x + nx * (y + ny * z)
+        through += area[cell]
+        if (field && (solid[cell] ||= field.distance(ox + (x + 0.5) * CELL, oy + (y + 0.5) * CELL, oz + (z + 0.5) * CELL) < -0.004 ? 2 : 1) === 2) {
           through += 4
           break
         }

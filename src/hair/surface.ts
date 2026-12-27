@@ -30,17 +30,14 @@ export function scatter(mesh: Surface, keep: (centre: V3, triangle: number) => b
     }
     const t = triangles[low]
     const s = Math.sqrt(random.next()), r = random.next()
-    const w = [1 - s, s * (1 - r), s * r]
-    const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0]
-    for (let k = 0; k < 3; k++) {
-      const v = I[t + k] * 3
-      for (let j = 0; j < 3; j++) {
-        p[j] += P[v + j] * w[k]
-        n[j] += N[v + j] * w[k]
-      }
+    const u = 1 - s, v = s * (1 - r), w = s * r
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3
+    const x = N[a] * u + N[b] * v + N[c] * w, y = N[a + 1] * u + N[b + 1] * v + N[c + 1] * w, z = N[a + 2] * u + N[b + 2] * v + N[c + 2] * w
+    const l = Math.sqrt(x * x + y * y + z * z) || 1
+    return {
+      p: [P[a] * u + P[b] * v + P[c] * w, P[a + 1] * u + P[b + 1] * v + P[c + 1] * w, P[a + 2] * u + P[b + 2] * v + P[c + 2] * w],
+      n: [x / l, y / l, z / l], triangle: t / 3,
     }
-    const l = Math.hypot(n[0], n[1], n[2]) || 1
-    return { p, n: [n[0] / l, n[1] / l, n[2] / l], triangle: t / 3 }
   }
   return { draw, area }
 }
@@ -65,7 +62,15 @@ export function distanceField(mesh: Surface, min: V3, max: V3): Field {
   const value = new Float32Array(nx * ny * nz).fill(FAR)
   const best = new Float32Array(nx * ny * nz).fill(Infinity)
   const { positions: P, normals: N, indices: I } = mesh
+  // Of points that face the same way within half a cell, one speaks for all.
+  const told = new Uint8Array(nx * ny * nz * 8)
   const splat = (px: number, py: number, pz: number, ax: number, ay: number, az: number) => {
+    const fx = ((px - min[0]) / CELL) * 2, fy = ((py - min[1]) / CELL) * 2, fz = ((pz - min[2]) / CELL) * 2
+    if (fx >= 0 && fy >= 0 && fz >= 0 && fx < nx * 2 && fy < ny * 2 && fz < nz * 2) {
+      const at = ((fx >> 1) + nx * ((fy >> 1) + ny * (fz >> 1))) * 8 + (fx & 1) + 2 * (fy & 1) + 4 * (fz & 1), way = 1 << ((ax > 0 ? 1 : 0) + (ay > 0 ? 2 : 0) + (az > 0 ? 4 : 0))
+      if (told[at] & way) return
+      told[at] |= way
+    }
     const ci = Math.round((px - min[0]) / CELL), cj = Math.round((py - min[1]) / CELL), ck = Math.round((pz - min[2]) / CELL)
     for (let k = Math.max(0, ck - REACH); k <= Math.min(nz - 1, ck + REACH); k++) {
       const dz = min[2] + k * CELL - pz
@@ -94,8 +99,9 @@ export function distanceField(mesh: Surface, min: V3, max: V3): Field {
       Math.hypot(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]),
     )
     if (longest < 0.0075) {
-      const n = [0, 1, 2].map((k) => (N[a + k] + N[b + k] + N[c + k]) / 3), l = Math.hypot(n[0], n[1], n[2]) || 1
-      splat((P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3, n[0] / l, n[1] / l, n[2] / l)
+      const mx = (P[a] + P[b] + P[c]) / 3, my = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, mz = (P[a + 2] + P[b + 2] + P[c + 2]) / 3
+      const ux = N[a] + N[b] + N[c], uy = N[a + 1] + N[b + 1] + N[c + 1], uz = N[a + 2] + N[b + 2] + N[c + 2], l = Math.hypot(ux, uy, uz) || 1
+      splat(mx, my, mz, ux / l, uy / l, uz / l)
       continue
     }
     const steps = Math.ceil(longest / 0.0075)

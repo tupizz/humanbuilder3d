@@ -23,35 +23,49 @@ interface Patch { draw(random: Rng): Root; area: number }
 
 interface Lock { root: Root; q: V3; length: number; rank: number; points: V3[]; width: number; column: number }
 
+/** So many are single hairs, which may fall anywhere. */
+const FINE = 10000
+const SLOTS = 1 << 14
+
 /** Roots spread evenly, closer together where `share` is high. `count` is what a full share over all the skin would give. */
 function spread(g: Growth, count: number, stream: string, share: (q: V3) => number, patch = g.skin): { root: Root; q: V3 }[] {
   const random = createRng(g.seed, stream)
+  if (count > FINE) {
+    const found: { root: Root; q: V3 }[] = []
+    for (let i = (count * 0.75 * patch.area) / g.skin.area; i > 0; i--) {
+      const root = patch.draw(random), q = g.scalp.local(root.p)
+      if (random.next() < share(q)) found.push({ root, q })
+    }
+    return found
+  }
   // Distance between neighbours in a loose even packing of that many points.
   const apart = Math.sqrt(g.skin.area / count) * 0.8
   const most = Math.round((count * 4 * patch.area) / g.skin.area)
-  const cell = apart
-  const cells = new Map<number, number[]>()
-  const key = (x: number, y: number, z: number) => (x + 512) + 1024 * ((y + 512) + 1024 * (z + 512))
+  // The roots so far, chained by the cell they fall in; cells that share a chain only cost a look.
+  const first = new Int32Array(SLOTS), next = new Int32Array(most + 1), found = new Float32Array((most + 1) * 3)
+  const slot = (i: number, j: number, k: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791)) & (SLOTS - 1)
   const out: { root: Root; q: V3 }[] = []
   const [ox, oy, oz] = g.at.origin
   for (let tries = 0; tries < most; tries++) {
     const root = patch.draw(random)
     const x = root.p[0] - ox, y = root.p[1] - oy, z = root.p[2] - oz
-    const i = Math.floor(x / cell), j = Math.floor(y / cell), k = Math.floor(z / cell)
+    const i = Math.floor(x / apart), j = Math.floor(y / apart), k = Math.floor(z / apart)
     const reach = (apart * (1 - (0.35 * tries) / most)) ** 2
     let free = true
     for (let a = -1; free && a <= 1; a++) for (let b = -1; free && b <= 1; b++) for (let c = -1; free && c <= 1; c++) {
-      const list = cells.get(key(i + a, j + b, k + c))
-      if (list) for (let m = 0; m < list.length; m += 3) if ((list[m] - x) ** 2 + (list[m + 1] - y) ** 2 + (list[m + 2] - z) ** 2 < reach) { free = false; break }
+      for (let m = first[slot(i + a, j + b, k + c)]; m; m = next[m]) if ((found[m * 3] - x) ** 2 + (found[m * 3 + 1] - y) ** 2 + (found[m * 3 + 2] - z) ** 2 < reach) { free = false; break }
     }
     if (!free) continue
     const q = g.scalp.local(root.p)
     const want = share(q)
     if (want <= 0 || random.next() > want) continue
-    const at = key(i, j, k), list = cells.get(at)
-    if (list) list.push(x, y, z)
-    else cells.set(at, [x, y, z])
     out.push({ root, q })
+    const at = slot(i, j, k), m = out.length
+    next[m] = first[at]
+    first[at] = m
+    found[m * 3] = x
+    found[m * 3 + 1] = y
+    found[m * 3 + 2] = z
   }
   return out
 }
@@ -476,7 +490,7 @@ function growShort(g: Growth): Strand[] {
   const shade = (q: V3) => 0.5 + 0.22 * drift(noise + 9, q, 10)
   const tallAt = (q: V3, length: number) => thickness(spec, length) * (1 + spec.lift * smoothstep(35, 80, q[2]) * smoothstep(40, 70, q[1]) * 1.6) * (1 + 0.3 * drift(noise, q, 14))
 
-  const locks: Lock[] = spread(g, 3300, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * behind(q))).map(({ root, q }) => {
+  const locks: Lock[] = spread(g, 3300, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * behind(q)) * smoothstep(1, 6, scalp.inside(q))).map(({ root, q }) => {
     const length = Math.max(CUT * 0.7, lengthAt(q) * (0.78 + 0.34 * random.next()) * (0.6 + 0.4 * behind(q)))
     // Where few hairs are left they lie singly, not in tufts.
     const rank = random.next(), edge = behind(q) * smoothstep(0.15, 0.75, scalp.density(q))

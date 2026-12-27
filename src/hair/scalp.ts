@@ -8,8 +8,9 @@ import type { HairSpec } from './spec.ts'
 /** Smooth value noise in one variable, for edges that are never straight. */
 export function wobble(seed: number, x: number): number {
   const at = (i: number) => {
-    const s = Math.sin(i * 127.1 + seed * 31.7) * 43758.5453
-    return (s - Math.floor(s)) * 2 - 1
+    let h = Math.imul(i + Math.imul(seed, 374761393), 668265263)
+    h = Math.imul(h ^ (h >>> 15), 1274126177)
+    return (h ^ (h >>> 13)) / 2 ** 31
   }
   const i = Math.floor(x), f = x - i
   return at(i) + (at(i + 1) - at(i)) * f * f * (3 - 2 * f)
