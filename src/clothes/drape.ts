@@ -220,7 +220,12 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
   // the skin more than 30 mm inside every hem and the neckline is not drawn
   const covered = new Float32Array(p.length / 3), border = [...hems.flatMap((h) => h.ring), ...(overlay?.edge ?? [])]
   const own = new Set<number>(); anchors.forEach((a) => { if (a.length === 1) own.add(a[0][0]) })
-  for (const v of own) covered[v] = +border.every((b) => (p[v * 3] - skin[b * 3]) ** 2 + (p[v * 3 + 1] - skin[b * 3 + 1]) ** 2 + (p[v * 3 + 2] - skin[b * 3 + 2]) ** 2 > 0.03 ** 2)
+  const lowest = Math.min(...border.map((b) => q[b * 3 + 1]))
+  for (const v of own) {
+    // where thighs press on each other the skin of one stands in the cloth of the other, down to the hem
+    const between = side && Math.abs(p[v * 3]) < 0.03 && p[v * 3 + 1] > lowest + 0.12 * Math.abs(p[v * 3])
+    covered[v] = +(between || border.every((b) => (p[v * 3] - skin[b * 3]) ** 2 + (p[v * 3 + 1] - skin[b * 3 + 1]) ** 2 + (p[v * 3 + 2] - skin[b * 3 + 2]) ** 2 > 0.03 ** 2))
+  }
   const hidden = Uint8Array.from({ length: joined.indices.length / 3 }, (_, t) => covered[joined.indices[t * 3]] && covered[joined.indices[t * 3 + 1]] && covered[joined.indices[t * 3 + 2]])
   return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), skinIndex, skinWeight, band: Uint8Array.from(band), from, turnedIn, hidden, under: Uint8Array.from(covered, (_, v) => +own.has(v)), outer: n, outerIndices: corners.length, fromEdge, arm }
 }
