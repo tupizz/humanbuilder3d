@@ -5,7 +5,7 @@ import { createStore } from './store.ts'
 import type { View } from './view.ts'
 
 const modules = import.meta.glob<{ view: View }>('../*/view.ts', { eager: true })
-const views = Object.values(modules).map((m) => m.view).sort((a, b) => a.order - b.order)
+// the shell's own view.ts only declares the type const views = Object.values(modules).flatMap((m) => (m.view ? [m.view] : [])).sort((a, b) => a.order - b.order)
 
 const canvas = document.querySelector('canvas')!
 const panel = document.querySelector<HTMLElement>('#panel')!
