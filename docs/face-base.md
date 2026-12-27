@@ -35,6 +35,8 @@ Brotli at quality 7.
 | 170 | 16 | 0.000 | 0.000 | 0.001 | 23.74 | 16.50 |
 
 The expressions stay at 8 bits in every row.
+100 and 170 modes were put side by side in the page, same four people and same light, whole head and close up: the faces look the same, and only a mole or two lands on another spot.
+100 modes at 8 bits is the cut we recommend.
 On a busy Mac, in Node, one person takes 22 to 73 ms and opening the file 42 ms.
 No phone has been measured.
 
@@ -53,8 +55,17 @@ The weights were set by eye and never compared with a real capture.
 - Years: the measured part covers ears, nose, lips, lids and the arcs under the jaw. ANSUR ends at 58 years and the Brazilian table at 65; beyond that the same slope goes on.
 - `tools/gnm/fields.ts` holds four fields of our own: sag, hollow, fold and full. Their places and sizes were set by eye. No table was found for them.
 - `person.origins` chooses the blend of the four groups the net knows. The peoples of the Americas have no group of their own and use the one from East Asia, which is an approximation.
+- `src/head/base/own.ts` gives each person what the model gives everybody alike. Ears have their own length and set, with the spread of ANSUR II (3.9 and 4.5 mm in length, 2.7 and 3.0 mm in how far they stand out, women and men). The skull has up to 8 mm more or less height, which brings its spread from 4 mm to 5.4 and 6.2, against 6.2 and 6.5 in ANSUR II. How the ear leans, how the forehead leans and how the mouth line curves were set by eye.
 - At rest the lids are brought towards one natural opening and low brows are lifted, so a still face looks neither afraid nor angry.
 - Shut lids are joined and lifted off the cornea, which otherwise came through on one of twelve people.
+
+## Somebody in there
+
+`src/head/gaze.ts` decides where the person looks and when they blink, from the seed alone; `src/viewer/face/life.ts` carries it to the portrait.
+The eyes jump and rest, the head comes after them, and while the head turns the eyes hold their place.
+One finger on the picture is looked at; two fingers turn and zoom.
+The clock runs in fixed steps, so the same seed gives the same looks and blinks at any frame rate.
+The lids move by six shapes made once per person after the face is on screen, in about 75 ms on a Mac.
 
 ## Open
 
