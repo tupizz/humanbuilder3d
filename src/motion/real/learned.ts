@@ -226,7 +226,8 @@ export class Learned {
     const quick = wanted > off.raised ? 60 : 22, e = off.raised - wanted, k = off.rate + quick * e, fade = Math.exp(-quick * dt)
     off.raised = Math.min(Math.max(0, wanted + (e + k * dt) * fade), Math.max(0.02, 2 * left))
     off.rate = (off.rate - quick * k * dt) * fade
-    const inside = (by: number) => points.some((p) => floor(p, -by) > p[1] + off.raised + 0.002)
+    // a sole a few millimetres under its own tread has no riser ahead of it: rising is enough
+    const inside = (by: number) => points.some((p) => floor(p, -by) > p[1] + off.raised + 0.02)
     let back = Math.max(0, off.back - most)
     while (back < 0.3 && inside(back)) back += 0.002
     // further back it is still inside: what is in the way is the step it is leaving, and only going higher helps
