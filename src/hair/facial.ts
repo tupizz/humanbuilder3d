@@ -60,7 +60,7 @@ function browOf(at: Places, spec: HairSpec, seed: number, side: number): Brow {
   const start = own.range(-0.13, 0.03) - 0.04 * male, end = own.range(0.9, 1.05) - 0.1 * old
   const peak = own.range(0.5, 0.7), arch = (own.range(0.9, 2) + (male ? 0 : 0.5)) * mm
   const thick = ((male ? 5 : 4.6) * spec.brow ** 0.6 + own.range(-0.4, 0.4)) * spec.adult ** 0.3 * mm
-  const blunt = own.range(0.82, 1), taper = own.range(0.5, 0.66), soft = own.range(0.16, 0.26), sparse = own.range(0, 0.35) + 0.35 * old
+  const blunt = own.range(0.82, 1), taper = own.range(0.5, 0.66), soft = own.range(0.24, 0.34), sparse = own.range(0, 0.35) + 0.35 * old
   const shift = apart.normal() * 0.35 * mm, phase = apart.range(0, 100)
   const along = (t: number): [number, number] => {
     const f = clamp(t, 0, 1) * 4, k = Math.min(3, Math.floor(f)), u = f - k
@@ -70,10 +70,16 @@ function browOf(at: Places, spec: HairSpec, seed: number, side: number): Brow {
     const over = t < 0 ? t * 4 : Math.max(0, t - 1) * 4, [e, g] = t < 0 ? [at.brow[0], at.brow[1]] : [at.brow[3], at.brow[4]]
     return [curve(0) + (g[0] - e[0]) * over, curve(1) + (g[1] - e[1]) * over]
   }
+  const line = (t: number): [number, number] => {
+    const [x, y] = along(lerp(start, end, t))
+    return [x, y + shift + arch * Math.max(0, 1 - ((t - peak) / (t < peak ? peak : 1 - peak)) ** 2)]
+  }
+  // The bone turns down into the nose; the hair hardly follows it, or the brow would end in a hook.
+  const knee = 0.32, [kneeX, kneeY] = line(knee)
   return {
     spine(t) {
-      const [x, y] = along(lerp(start, end, t))
-      return [x, y + shift + arch * Math.max(0, 1 - ((t - peak) / (t < peak ? peak : 1 - peak)) ** 2)]
+      const [x, y] = line(t)
+      return t < knee ? [x, Math.max(y, kneeY - 0.16 * (kneeX - x))] : [x, y]
     },
     half: (t) => thick * lerp(blunt, 1, smoothstep(0, 0.3, t)) * (1 - taper * smoothstep(0.35, 1.05, t)),
     share(t, where) {

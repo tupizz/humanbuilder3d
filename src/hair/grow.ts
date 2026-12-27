@@ -1,6 +1,6 @@
 // Head hair: every lock walks over the skin from its root, combed, resting on the hair below it,
 // pulled down by its weight and kept clear of head, ears, neck and shoulders. Then neighbours gather and curl.
-import { add, cross, dot, normalize, scale, smoothstep, type V3 } from '../head/math.ts'
+import { add, cross, dot, lerp, normalize, scale, smoothstep, type V3 } from '../head/math.ts'
 import { createRng, type Rng } from '../person/rng.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
@@ -289,7 +289,7 @@ function growLong(g: Growth): Strand[] {
   let locks = spread(g, curly ? (spec.cut === 'medium' ? 1300 : 1050) : 540, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
   if (spec.bangs !== 'none') for (const r of spread(g, 3400, 'hair.bangs', (q) => (scalp.bangs(q) ? smoothstep(-1, 6, scalp.inside(q)) : 0))) locks.push(lockOf(r, 0))
   // It runs away from the whorl on every side, so more of it starts there.
-  if (spec.way !== 'back' && !curly) for (const r of spread(g, 2600, 'hair.whorl', (q) => 0.9 * smoothstep(34, 14, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
+  if (spec.way !== 'back' && !curly) for (const r of spread(g, 2600, 'hair.whorl', (q) => 0.9 * smoothstep(48, 26, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
   const astray = (points: V3[], q: V3) => !scalp.bangs(q) && overFace(g, points)
   // What is combed back past the ear must not lie across it.
   if (spec.way === 'back') locks = locks.filter((l) => !l.points.some((p, k) => { const q = scalp.local(p); return k > 1 && q[1] > -5 && q[2] > -35 && scalp.inside(q) < -2 }))
@@ -308,6 +308,12 @@ function growLong(g: Growth): Strand[] {
       smooth(points)
       for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
       relax(points, field, 0.0008)
+      // Hair that hangs is drawn straight by its weight: turned aside by neck and shoulder it would lie across the rest.
+      for (let i = 2; i < points.length; i++) {
+        const p = points[i], o = points[i - 1], down = Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]), aside = Math.hypot(p[0] - o[0], p[2] - o[2]), most = down * lerp(1, 0.45, smoothstep(at.ear.top, at.ear.bottom, p[1]))
+        if (aside > most) for (let k = points.length - 1; k >= i; k--) (points[k][0] -= (p[0] - o[0]) * (1 - most / aside)), (points[k][2] -= (p[2] - o[2]) * (1 - most / aside))
+      }
+      for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
     }
     if (astray(points, l.q) || ((column === Column.thin || column === Column.wisp) && overEar(g, points))) continue
     push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : spec.level !== null || scalp.bangs(l.q) ? 0.5 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.55 * (random.next() - 0.5), undefined, scalp.bangs(l.q) ? random.range(6, 16) : spec.level !== null ? random.range(10, 32) : Math.min(0.3 * l.length, random.range(25, 80)))

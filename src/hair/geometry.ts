@@ -270,7 +270,7 @@ function align({ positions, tangents, hair }: Ribbons) {
     }
     return corners
   }
-  const lies = (v: number) => hair[v * 4 + 1] <= Column.wisp
+  const lies = (v: number) => hair[v * 4 + 1] <= Column.hair
   // Both edges of a ribbon are the same point.
   for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) for (const [cell, share] of near(v)) {
     const sum = around.get(cell) ?? [0, 0, 0], w = share * Math.abs(hair[v * 4])
