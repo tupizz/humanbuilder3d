@@ -10,7 +10,7 @@ Both sides of every film have the same person, the same learned body, the same c
 | Run | learned curves, 7 people and 17 stretches | preferred in film 1; changed since and not judged again; weak on how people differ |
 | B. First step, stop from a walk and from a run, settling (`move-base-2b`) | 16 real pieces of 7 people | done; not judged blind |
 | C. Crouch, box, shoulder, one arm (`move-base-2c`) | 7 real pieces of 5 people, hands and feet solved by us; the way onto the shoulder is our own | done; not judged blind |
-| D. Stairs | | under way |
+| D. Stairs (`move-base-2d`) | learned curves, 20 people up and 19 down | done; not judged blind |
 
 ## Part A: the walk
 
@@ -126,6 +126,38 @@ Worst values; the woman of 1.50 m is on her own because the big box is too big f
 - On the way to the shoulder the right palm slides 20 to 32 cm along the box on purpose, from its side to the lower corner.
 - Crouch: feet slide 2 mm, 7 mm at 1.50 m. Something light: the fingers close 13 mm into the ball.
 
+## Part D: stairs
+
+`stairs.py` learns going up from 20 people (64 of 92 recordings could be read) and going down from 19 (45 of 79), all from the walk's second source, Lencioni 2019.
+Their staircase has two steps, so nobody takes a steady stride on it.
+While one foot stands on the first step, though, the other goes from the floor to the second one, or back: one whole step of a longer flight.
+A cycle here is that step and its mirror image, made to meet; the way from the floor and onto the landing is blended by us.
+
+| | Up | Down |
+| --- | --- | --- |
+| Riser of the recordings, cm | 17 | 17 |
+| Tread, cm | 41 | 44 |
+| Seconds a step | 0.96 ± 0.11 | 0.77 ± 0.07 |
+
+- Legs, pelvis, trunk and arms are learned. The recordings have no head, so the engine still says where the eyes look.
+- Where each foot lands and how fast the person climbs stay with the engine: 76 steps a minute up and 93 down (PMC6897988), against 64 and 79 on this short staircase.
+- Our treads are 29 cm and theirs 41 to 44, so a foot is kept out of the edges by `clearEdges`, and does not go as far past its place as theirs did.
+- The last foot down has no recording of its own: it goes out past the edge first and then down, by a rule of ours.
+
+`checks-stairs.ts` judges five people by the rules of `src/motion/rules.ts`: from standing and from walking, up and down, onto the landing, steps of 20 cm and a kerb of 14 cm.
+`checks-stairs.ts broken` breaks it in eight ways, and every one is caught.
+Worst values of the five people in each stretch:
+
+| | Wanted | Up, 17 cm | Down, 17 cm | Up, 20 cm | Down, 20 cm | Kerb |
+| --- | --- | --- | --- | --- | --- | --- |
+| Planted foot slides, mm | 5 | 2 | 1 | 3 | 1 | 2 |
+| Foot inside a step, mm | 3 | **5** (2.00 m) | 1 | **30** (2.00 m), **16** (1.78 m) | 1 | 0 |
+| Snap, g | 60 | 44 | 35 | **74** (75 years) | 33 | 57 |
+| Joints that reverse for one frame | 0 | **4** | **2** | **4** | **9** (75 years) | **3** |
+
+- The foot inside a step is the tip of a long shoe in the next riser, and our engine does the same to the millimetre: it puts the foot too far in. The place belongs to `src/motion`.
+- Walking on at the top, the straight knee of the person of 75 reverses nine times in one stretch.
+- The walk and the run give the same numbers as before the stairs came in.
 
 ## How it works
 
@@ -172,7 +204,7 @@ Worst value of the learned side, on the body of `body-real-1d`. The feet slide l
 
 | Cost | |
 | --- | --- |
-| Curves | 99 kB |
+| Curves | 99 kB, and 22 kB for the stairs |
 | The pieces | 200 kB, with those of part C |
 | One tick | not measured again since film 1, when it was 1.6 ms with the engine underneath |
 
@@ -184,7 +216,7 @@ Limbs are measured with capsules around the bones, not with the skin.
 | Data | Used for | Licence on the source page, read on 2026-12-27 |
 | --- | --- | --- |
 | [Van Criekinge 2023](https://springernature.figshare.com/articles/dataset/24192480), 138 adults | Walk | "CC0" |
-| [Lencioni 2019](https://doi.org/10.6084/m9.figshare.c.4494755.v1), 28 adults used | Walk at other speeds | "CC0" |
+| [Lencioni 2019](https://doi.org/10.6084/m9.figshare.c.4494755.v1), 28 adults used in the walk, 20 on the stairs | Walk at other speeds, stairs | "CC0" |
 | [CMU](http://mocap.cs.cmu.edu), 7 people for the run, 7 for the first steps and stops, 5 for part C | Run, first steps, stops, crouch, box, something light | "You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form." |
 | [AndyData-lab-onePerson](https://zenodo.org/records/3254403), 5 of its people, by Pauline Maurice, Adrien Malaisé, Serena Ivaldi, Olivier Rochel, Clélie Amiot, Nicolas Paris, Guy-Junior Richard and Lars Fritzsche | Only measured, to compare the lifts; nothing of it is shipped | CC BY 4.0 |
 
@@ -201,6 +233,7 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 - The amplitudes were matched on five people of ours, the same five as in the table above. Another five were not tried.
 - The hand is learned for the walk only. In the run the archive has it for two people and they disagree, so the wrist stays quiet.
 - Lifts, crouch and pick: five people in all, one of them for most lifts, slim as far as the skeleton shows. Everybody of ours moves like them.
+- Stairs: one staircase of two steps with deep treads, and no head. Age changes nothing in our curves there, because 20 people are too few to say how.
 - The box on the shoulder has no recording and no study behind it. Its times are ours, found by a search.
 - The weight of a box changes only the pace, the lean and the balance; no muscle or joint load is computed.
 
@@ -214,10 +247,12 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 - A person of 75 stops with the vigour of the younger people in the archive, and squats as deep as they did.
 - Box on the shoulder: the chest hardly gives under 15 kg, and the head tips aside like a hinge.
 - Something light: one leg rises straight behind, as that one person did it; most people would bend a knee.
+- Stairs, up: the arms hang almost still, and the ankle twitches for one frame as the foot leaves.
+- Stairs, down: the swinging foot rises high behind before it goes down, as on the deep treads of the recordings.
 - Fingers lie flat on a box, because `fist` in `src` cannot open them backwards.
 
 ## Run again
 
 Run Python with `-I -B`; it needs numpy and scipy, and `MOTION_DATA` with the folder of the recordings.
-`get_cmu.py`, then `learn.py` (9 s) and `pieces.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `checks-acts.ts <person>`, `checks-acts.ts broken`, `judged.ts <person>` and `judged.ts table`, `raw.py`, `sheet.py`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`.
+`get_cmu.py`, then `learn.py` (9 s), `pieces.py` and `stairs.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `checks-acts.ts <person>`, `checks-acts.ts broken`, `checks-stairs.ts <person>`, `checks-stairs.ts broken`, `judged.ts <person>` and `judged.ts table`, `raw.py`, `sheet.py`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`.
 `body.ts` takes the learned body and its shoe from `tools/preview/subjects/learned.ts`.

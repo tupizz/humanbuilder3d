@@ -144,8 +144,8 @@ The learned movement lives in `tools/base-movimento` and is not in `src` yet.
 | a box from the floor | does not do it | trembles 1 (small, 1 of 5) |
 | a box onto the shoulder | does not do it | trembles 1 (heavy, 2 of 5) |
 | something light, one arm | does not do it | nothing |
-| stairs up | trembles 18 (old, 5 of 5); sinks 5.0 mm (tall, 1 of 5) | not learned yet |
-| stairs down | slide 15.9 mm (heavy, 1 of 5); trembles 24 (heavy, 5 of 5); leaves its place 21 mm (heavy, 1 of 5); sinks 4.3 mm (small, 1 of 5) | not learned yet |
+| stairs up | trembles 18 (old, 5 of 5); sinks 5.0 mm (tall, 1 of 5) | trembles 4 (old, 3 of 5); sinks 5.0 mm (tall, 1 of 5) |
+| stairs down | slide 15.9 mm (heavy, 1 of 5); trembles 24 (heavy, 5 of 5); leaves its place 21 mm (heavy, 1 of 5); sinks 4.3 mm (small, 1 of 5) | trembles 3 (small, 5 of 5) |
 | one walk cycle into the next | nothing | place 64 mm (heavy, 5 of 5); speed 0.5 m/s (tall, 5 of 5); angle 12.8 deg (heavy, 5 of 5) |
 | one run cycle into the next | place 25 mm (tall, 4 of 5); angle 1.3 deg (tall, 2 of 5); speed 0.5 m/s (man, 1 of 5) | speed 0.6 m/s (old, 2 of 5); place 6.8 mm (tall, 1 of 5) |
 
@@ -183,7 +183,7 @@ What follows for the limits. These are proposals; `ALLOWED` and `JOINS` are unch
 The recordings cannot judge the slide of the foot: a marker on the heel moves 12 mm in the median walk while the heel rolls.
 Nor can they judge what sinks, what leaves its place or what passes a limit.
 
-With the proposed limits the learned side still fails: trembling as the run begins (10 at 75 years), a toe up to 4.5 mm in the floor in stops, speed in the turning walk (2.1 x), the crouch at 1.50 m (6.7 mm), single trembles in the walk and with a box, and the run round a curve in everything.
+With the proposed limits the learned side still fails: trembling as the run begins (10 at 75 years), single trembles on stairs and the shoe of the tallest 5 mm in a riser, a toe up to 4.5 mm in the floor in stops, speed in the turning walk (2.1 x), the crouch at 1.50 m (6.7 mm), single trembles in the walk and with a box, and the run round a curve in everything.
 
 ## The sheet of every movement
 
@@ -220,7 +220,21 @@ The run has seven people, and its trunk and its delays are too uncertain to set 
 
 `seconds` is the length of the recorded piece with a little rest at its ends; how long going down, staying and coming up take is in `tools/base-movimento/README.md`.
 The box carried onto the shoulder has no sheet, because nothing we may use shows it: that movement is our own.
-Stairs have none yet.
+
+| | Stairs up | Stairs down |
+| --- | --- | --- |
+| riser, m | 0.17 ± 0.01 (20) | 0.17 ± 0.01 (19) |
+| tread, m | 0.41 ± 0.04 (20) | 0.44 ± 0.06 (19) |
+| a step, seconds | 0.96 ± 0.11 (20) | 0.77 ± 0.07 (19) |
+| cadence, steps a minute | 64 ± 7 (20) | 79 ± 7 (19) |
+| foot on the floor, % of the stride | 66 ± 9 (20) | 63 ± 10 (19) |
+| trunk ahead, degrees | 11.6 ± 7.1 (20) | 2.0 ± 7.6 (19) |
+| hips turn, degrees | 8.5 ± 3.5 (20) | 12.9 ± 4.4 (19) |
+| chest against hips, degrees | 9.5 ± 4.8 (20) | 7.0 ± 2.6 (19) |
+| knee of the swinging leg at most, degrees | 99 ± 7 (20) | 100 ± 6 (19) |
+
+These people had two steps with treads deeper than a common flight, so their cadence is slower than on a long one.
+The time of the foot on the floor is read from the markers alone.
 
 ## Where it stands
 
