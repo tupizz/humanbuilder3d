@@ -1,8 +1,7 @@
-# Gente 3D
+# humanbuilder3d
 
 A TypeScript library that makes 3D people for three.js, in the browser.
 You give it a seed, and optionally height, weight, age, sex, face and hair. It gives back a whole person who stands, walks, looks around and blinks.
-*Gente* is the everyday Brazilian word for people.
 
 ![Four people made by the library, their faces above and their whole bodies below](docs/people.jpg)
 

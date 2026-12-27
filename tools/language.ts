@@ -48,7 +48,7 @@ try {
     if (lang === 'en') {
       await open('', page)
       const first = await look(page)
-      check('opens in English with nothing chosen', first.lang === 'en' && first.title.includes('3D people') && first.button === 'Português', first)
+      check('opens in English with nothing chosen', first.lang === 'en' && first.title === 'humanbuilder3d: 3D people for three.js' && first.description.startsWith('humanbuilder3d makes') && first.button === 'Português', first)
     }
     for (const [tab, query] of Object.entries(TABS)) {
       await open([query, `lang=${lang}`].filter(Boolean).join('&'), page)
@@ -72,7 +72,7 @@ try {
     check('a moved slider keeps lang=en in the address', await has(['lang=en', 's=3', 'h=1.8']), page.url())
     await page.locator('#language').click()
     const turned = await look(page)
-    check('the button changes the words, keeps the tab and the person', turned.lang === 'pt-BR' && turned.title.includes('pessoas') && turned.button === 'English' && turned.words.includes('Altura') && turned.words.includes('180 cm') && !turned.words.includes('Height'), turned)
+    check('the button changes the words, keeps the tab and the person', turned.lang === 'pt-BR' && turned.title === 'humanbuilder3d: pessoas 3D para three.js' && turned.description.startsWith('humanbuilder3d faz') && turned.button === 'English' && turned.words.includes('Altura') && turned.words.includes('180 cm') && !turned.words.includes('Height'), turned)
     await page.getByRole('slider', { name: 'Altura', exact: true }).fill('176')
     check('a moved slider keeps lang=pt in the address', await has(['lang=pt', 's=3', 'h=1.76']), page.url())
     await open('', page)

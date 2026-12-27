@@ -4,8 +4,8 @@
  */
 const ENGLISH: Record<string, string> = {
   // the head of the page
-  'Gente 3D: pessoas 3D para three.js': 'Gente 3D: 3D people for three.js',
-  'Pessoas 3D feitas em código, com altura, peso, idade, rosto e cabelo que você ajusta. Rodam no navegador.': 'Code-made 3D people whose height, weight, age, face and hair you can change. They run in the browser.',
+  'humanbuilder3d: pessoas 3D para three.js': 'humanbuilder3d: 3D people for three.js',
+  'humanbuilder3d faz pessoas 3D em código. Você ajusta altura, peso, idade, rosto e cabelo, no navegador.': 'humanbuilder3d makes 3D people in code. You change their height, weight, age, face and hair, in the browser.',
   // tabs
   Pessoa: 'Person', Corpo: 'Body', Rosto: 'Face', Movimento: 'Movement', Vida: 'Life',
   // buttons
@@ -61,8 +61,8 @@ function speak(next: Language): void {
   language = next
   memory(next)
   document.documentElement.lang = next === 'pt' ? 'pt-BR' : 'en'
-  document.title = say('Gente 3D: pessoas 3D para three.js')
-  document.querySelector<HTMLMetaElement>('meta[name=description]')!.content = say('Pessoas 3D feitas em código, com altura, peso, idade, rosto e cabelo que você ajusta. Rodam no navegador.')
+  document.title = say('humanbuilder3d: pessoas 3D para three.js')
+  document.querySelector<HTMLMetaElement>('meta[name=description]')!.content = say('humanbuilder3d faz pessoas 3D em código. Você ajusta altura, peso, idade, rosto e cabelo, no navegador.')
 }
 
 /** The button names the other language, in that language. `redraw` writes the page again. */
