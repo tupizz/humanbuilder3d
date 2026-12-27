@@ -266,6 +266,10 @@ function growLong(g: Growth): Strand[] {
   }
   const locks = spread(g, curly ? (spec.cut === 'medium' ? 1300 : 900) : 540, 'hair.locks', (q) => scalp.density(q) * (1 - 0.92 * whisker(spec, q)) * (0.35 + 0.65 * smoothstep(0, 10, scalp.inside(q)))).map((r) => lockOf(r, 0))
   if (spec.bangs !== 'none') for (const r of spread(g, 3400, 'hair.bangs', (q) => (scalp.bangs(q) ? smoothstep(-1, 6, scalp.inside(q)) : 0))) locks.push(lockOf(r, 0))
+  // It runs away from the whorl on every side, so more of it starts there.
+  if (spec.way !== 'back') for (const r of spread(g, 2600, 'hair.whorl', (q) => 0.9 * smoothstep(34, 14, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
+  /** a loose hair that strayed over the face */
+  const astray = (points: V3[], q: V3) => !scalp.bangs(q) && points.some((p) => { const [x, y, z] = scalp.local(p); return Math.abs(x) < 56 && y < 72 && z > 55 })
   // A few large locks, and finer ones inside them; what lies on top stays looser.
   gather(locks, curly ? 40 : 26 + 30 * spec.chop, 0.45, 62, random)
   gather(locks.filter((l) => l.rank < 0.8), 150, 0.4 + 0.25 * spec.chop, 24, random)
@@ -286,6 +290,7 @@ function growLong(g: Growth): Strand[] {
   }
   for (const r of spread(g, 90, 'hair.stray', (q) => (scalp.inside(q) > 25 ? scalp.density(q) : 0))) {
     const l = lockOf(r, 2 + 5 * random.next())
+    if (astray(l.points, r.q)) continue
     push(wave(l.points, l.length, radius * 1.3, pitch, 6.28 * random.next(), centre), 0.11, Column.hair, 0, 0.3)
   }
   // The first centimetres of single hairs open the hairline and the parting.
@@ -294,7 +299,7 @@ function growLong(g: Growth): Strand[] {
       const length = 25 + 75 * random.next() ** 2
       const points = hang(g, root, length, 1.5 + mass * 0.5 * random.next(), 4, 0.35 * random.normal(), q[2] > reach)
       cutBelow(points, cutLine(q))
-      push(points, 0.1, Column.hair, 0, 0.25)
+      if (!astray(points, q)) push(points, 0.1, Column.hair, 0, 0.25)
     }
   }
   // The hair runs apart from the parting, so more of it starts there.

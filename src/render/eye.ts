@@ -1,6 +1,6 @@
 // The eye: a shaded white, and a wet dome that draws the iris where the view ray meets it after refraction.
 import * as THREE from 'three/webgpu'
-import { atan, cameraPosition, float, mix, mx_noise_float, normalLocal, positionLocal, refract, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl'
+import { atan, cameraPosition, float, mix, modelWorldMatrixInverse, mx_noise_float, normalLocal, positionLocal, refract, smoothstep, step, uniform, vec2, vec3, vec4 } from 'three/tsl'
 
 export function eyeMaterials() {
   const left = uniform(new THREE.Vector3()), right = uniform(new THREE.Vector3())
@@ -29,7 +29,7 @@ export function eyeMaterials() {
   sclera.clearcoatRoughness = 0.22
 
   const cornea = new THREE.MeshPhysicalNodeMaterial()
-  const view = positionLocal.sub(cameraPosition).normalize()
+  const view = positionLocal.sub(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz).normalize()
   const bent = refract(view, normalLocal.normalize(), float(1 / 1.376))
   // Walk the refracted ray to the plane of the iris.
   const travel = plane.sub(local.z).div(bent.z.min(-0.2))

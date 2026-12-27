@@ -10,7 +10,7 @@ import { scalpOf } from './scalp.ts'
 import { hairSpec } from './spec.ts'
 
 /** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
-export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
+export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
   const spec = hairSpec(person)
   const places = placesOf(head)
   const scalp = scalpOf(places, spec, person.seed)
@@ -33,7 +33,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble'>, head: He
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length), beard * (spec.beard === 'none' ? shaven : 0.45))
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     const under = 0.9 * density * smoothstep(2, 16, d) * smoothstep(1, 9, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
-    const shade = Math.max(under, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.42 * brow(p) * (1 - 0.6 * spec.grey))
+    paint.cavity[to] = Math.max(paint.cavity[to], under)
+    const shade = Math.max(under, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.62 * brow(p) * (1 - 0.6 * spec.grey))
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - shade * (1 - Math.min(1, cast[k] / paint.color[to * 3 + k]))
   }
 }

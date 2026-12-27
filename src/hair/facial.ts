@@ -182,7 +182,8 @@ export function lashes(at: Places, spec: HairSpec, seed: number, normals: Float3
       const bend = (upper ? lerp(1.25, 0.8, shut) * curl : lerp(0.45, 0.3, shut)) * random.range(0.8, 1.2)
       const gather = (tip - t) * 0.5 * Math.abs(line[line.length - 1][0] - line[0][0])
       const steps = upper ? 5 : 3, step = (length / steps) * mm
-      // A fold of skin that hangs over the lid pushes them down until they come out from under it.
+      // A fold of skin that hangs over an open lid pushes them down until they come out from under it;
+      // on a shut one they lie over the lower lid and the cheek.
       let points: number[] = []
       for (let low = 0; low < 6; low++) {
         points = [...add(root, [0, 0, -0.15 * mm])]
@@ -190,8 +191,9 @@ export function lashes(at: Places, spec: HairSpec, seed: number, normals: Float3
         for (let k = 1; k <= steps; k++) {
           const a = from - 0.22 * low + bend * ((k - 0.5) / steps) ** 1.3
           p = add(p, [Math.sin(fan) * Math.cos(a) * step + (side * gather) / steps, Math.sin(a) * step, Math.cos(fan) * Math.cos(a) * step])
+          if (upper && shut > 0.5) p[2] = Math.max(p[2], (front(p[0], p[1])?.p[2] ?? -1) + (0.15 + (0.9 * k) / steps) * mm)
           points.push(...p)
-          hidden ||= upper && k > 1 && p[2] < (front(p[0], p[1])?.p[2] ?? -1) + 0.2 * mm
+          hidden ||= upper && shut <= 0.5 && k > 1 && p[2] < (front(p[0], p[1])?.p[2] ?? -1) + 0.2 * mm
         }
         if (!hidden) break
       }
