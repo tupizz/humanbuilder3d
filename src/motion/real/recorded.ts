@@ -9,5 +9,6 @@ export type Mobile = (rig: Rig, person: Person) => People
 
 export const mobile = (gait: unknown, steps: unknown): Mobile => (rig, person) => new People(rig, person, gait as Curves, steps as Library, drawOf(person.seed))
 
+// without `with { type: 'json' }`: Vite hands a page a script, and a browser told to expect JSON refuses it
 let asked: Promise<Mobile> | undefined
-export const recorded = () => (asked ??= Promise.all([import('./data/gait.json', { with: { type: 'json' } }), import('./data/steps.json', { with: { type: 'json' } })]).then(([gait, steps]) => mobile(gait.default, steps.default)))
+export const recorded = () => (asked ??= Promise.all([import('./data/gait.json'), import('./data/steps.json')]).then(([gait, steps]) => mobile(gait.default, steps.default)))
