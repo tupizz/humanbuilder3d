@@ -13,11 +13,18 @@ const panel = document.querySelector<HTMLElement>('#panel')!
 const tabs = document.querySelector<HTMLElement>('#tabs')!
 const stage = await createStage(canvas, stageOptionsFromUrl(location.search))
 const store = createStore()
+// before the views listen, so that their next look sets the camera for the new person
+let { seed } = store.get()
+store.subscribe((person) => {
+  if (person.seed !== seed) stage.reframe()
+  seed = person.seed
+})
 
 let unmount: (() => void) | undefined
 const show = (id: string) => {
   unmount?.()
   panel.replaceChildren()
+  stage.reframe()
   unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel })
 }
 const wanted = new URLSearchParams(location.search).get('view')
