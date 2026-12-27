@@ -779,7 +779,7 @@ export class Mover {
         const a = this.feet.l.current, b = this.feet.r.current
         // weight drifting from one leg to the other, never quite still
         const t = this.time
-        const share = 0.5 + 0.3 * Math.sin(t * 0.53 + this.person.seed % 7) * smooth(Math.sin(t * 0.19 + 1) + 0.6) * (1 - this.crouch.x)
+        const share = 0.5 + 0.3 * Math.sin(t * 0.53 + this.person.seed % 7) * smooth(Math.sin(t * 0.19 + 1) + 0.6) * smooth(t / 4) * (1 - this.crouch.x)
         const ahead = this.foot.ball * STANDS.over + 0.008 * Math.sin(t * 0.71)
         p = xi = [mix(a.x, b.x, share) + Math.sin(this.heading) * ahead, mix(a.z, b.z, share) + Math.cos(this.heading) * ahead]
         if (this.ask.stand) p = xi = this.restingOver(this.ask.stand.sway ?? [0, 0])
@@ -808,6 +808,13 @@ export class Mover {
       }
     }
     if (dt > 0) this.acceleration = [(this.velocity[0] - before[0]) / dt, (this.velocity[1] - before[1]) / dt]
+  }
+
+  /** Weight that drifts to one leg moves the hips aside: the pelvis goes down on the other side, so that both legs stay as straight, radians. */
+  private evenLegs(heading: number): number {
+    const { l: { current: a }, r: { current: b } } = this.feet, half = this.rig.measures.joints.hip[0], cos = Math.cos(heading), sin = Math.sin(heading)
+    const aside = (this.com[0] - (a.x + b.x) / 2) * cos - (this.com[1] - (a.z + b.z) / 2) * sin, wide = Math.hypot(a.x - b.x, a.z - b.z) / 2 - half
+    return clamp((aside * wide) / (half * this.traits.leg), -4 * deg, 4 * deg)
   }
 
   /** The point of the floor somebody rests over: on the line between the feet by the share of each, a little ahead of it. */
@@ -1209,7 +1216,7 @@ export class Mover {
     const turnAmp = (t.pelvisTurn / 2) * deg * pace * walkness * (running ? 1.3 : 1)
     const listAmp = (t.pelvisList / 2) * deg * pace * walkness * (running ? 0.8 : stairs ? 0.8 : 1)
     const oscTurn = this.smoothed('turn', -turnAmp * Math.cos(TAU * pl), 30, dt)
-    const list = this.smoothed('list', listAmp * Math.sin(TAU * (pl + 0.1)), 30, dt)
+    const list = this.smoothed('list', listAmp * Math.sin(TAU * (pl + 0.1)), 30, dt) + (stand ? 0 : this.smoothed('settle', this.standing ? this.evenLegs(heading) * (1 - crouch) : 0, 4, dt))
     const forwardAcc = this.acceleration[0] * Math.sin(heading) + this.acceleration[1] * Math.cos(heading)
     const trend = this.smoothed('acc', forwardAcc, 3.5, dt)
     // forward lean: with the acceleration, with speed when running, more going up and with age

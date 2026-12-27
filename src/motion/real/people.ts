@@ -89,7 +89,7 @@ const SLOW = 0.4
 /** how much too bent the knees of the archive are */
 const TOO_BENT = 16 * deg
 
-interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; t: number; source: FootGoal }
+interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; slow?: Vec3; t: number; source: FootGoal }
 
 /** Learned gaits, with real pieces for what happens once. */
 export class People {
@@ -123,6 +123,8 @@ export class People {
   protected frame: Frame
   private before: Frame
   private sag = 0
+  /** how far the flight of a run took the body from the recorded height, and how fast its mass rises */
+  private readonly fall = { e: 0, v: 0, rise: 0 }
   /** as in the gait: 1 for the legs of somebody standing */
   private readonly straight = { x: 1, v: 0 }
   private readonly clear: Clearance
@@ -481,11 +483,15 @@ export class People {
           st.down = false
           st.t = dt
           st.rate = [0, 0, 0]
+          // a foot leaves the floor from rest: the recorded one was on its way before ours is allowed to lift
+          // on a straight leg it cannot wait: the hip is already pulling
+          const bent = smooth((1 - Math.hypot(...g.ankle.map((k, i) => k - h[i])) / L) / 0.005)
+          st.slow = now.goal.ankle.map((k, i) => ((q.ankle[i] - k) / dt) * bent) as Vec3
           st.fix = { p: [0, 1, 2].map((k) => g.ankle[k] - q.ankle[k]) as Vec3, yaw: wrap(g.yaw - q.yaw), pitch: g.pitch - q.pitch, toes: (g.toes ?? 0) - (q.toes ?? 0) }
         }
-        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3
+        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.04) * (1 - u)
         const goal: FootGoal = {
-          ankle: now.goal.ankle.map((k, i) => k + st.fix.p[i] * w + st.rate[i] * run) as Vec3,
+          ankle: now.goal.ankle.map((k, i) => k + st.fix.p[i] * w + st.rate[i] * run + (st.slow?.[i] ?? 0) * lag) as Vec3,
           pitch: now.goal.pitch + st.fix.pitch * quick, yaw: now.goal.yaw + st.fix.yaw * w, toes: (now.goal.toes ?? 0) + st.fix.toes * quick,
         }
         const q = goalSole(this.shape, goal), clear = 0.012 * smooth(u * 5) * smooth((1 - u) * 5)
@@ -513,7 +519,24 @@ export class People {
       return this.legs(out, position, local, goals)
     }
     const missed = () => Math.max(...SIDES.map((side) => (contact[side] ? Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])) : 0)))
+    // with both feet off the floor of a run the body falls as anything does: whoever was recorded had other legs and another weight
+    const flies = look.state === 'run' && !contact.l && !contact.r, { fall } = this
+    if (!flies) {
+      const k = fall.v + 14 * fall.e, fade = Math.exp(-14 * dt)
+      Object.assign(fall, { e: (fall.e + k * dt) * fade, v: (fall.v - 14 * k * dt) * fade })
+      position[1] += fall.e
+    }
     let solved = run()
+    if (flies) {
+      const from = position[1], wants = this.frame.com[1] + (fall.rise - G * dt) * dt
+      for (let pass = 0; pass < 3; pass++) {
+        const off = wants - centreOfMass(this.rig, solved.world)[1]
+        if (Math.abs(off) < 2e-4) break
+        position[1] += off
+        solved = run()
+      }
+      Object.assign(fall, { v: clamp((position[1] - from - fall.e) / dt, -0.5, 0.5), e: position[1] - from })
+    }
     for (let pass = 0; pass < 6; pass++) {
       let again = false
       for (const side of SIDES) {
@@ -542,6 +565,7 @@ export class People {
     for (const side of SIDES) this.feet[side].goal = goals[side]
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
     if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3) this.own = false
+    this.fall.rise = (com[1] - old[1]) / dt
     const heading = this.source === this.walking ? base.heading : this.facing()
     return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }
   }

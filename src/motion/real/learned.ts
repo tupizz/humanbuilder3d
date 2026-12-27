@@ -479,7 +479,7 @@ export class Learned {
         const its = e.feet[side]
         if (alone > 0) Object.assign(mine, { ankle: mine.ankle.map((v, k) => mix(v, its.ankle[k], alone)), pitch: mix(mine.pitch, its.pitch, alone), yaw: mine.yaw + wrap(its.yaw - mine.yaw) * alone, toes: mix(mine.toes ?? 0, its.toes ?? 0, alone) })
         // the sole stays clear of the floor
-        const s = goalSole(this.shape, mine), clear = 0.012 * smooth(u * 5) * smooth((1 - u) * 5)
+        const s = goalSole(this.shape, mine), clear = 0.012 * smooth(u * (to.kind === 'run' || q > 0.5 ? 10 : 5)) * smooth((1 - u) * 5)
         const need = Math.max(...[s.heel, s.ball, s.toe].map((x) => this.mover.ground(x[0], x[2]) + clear - x[1]))
         const soft = 0.015 * mix(1, smooth((1 - u) * 5), climb) + 1e-6
         if (need > -soft) mine.ankle[1] += (need > soft ? need : (need + soft) ** 2 / (4 * soft)) * (1 - alone)
