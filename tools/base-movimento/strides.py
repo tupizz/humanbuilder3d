@@ -6,7 +6,7 @@ from people import smooth
 N = 40          # samples of a stride
 M = 13          # samples of a stance and of a swing
 BODY = ['height', 'aside', 'ahead', 'tilt', 'list', 'turn', 'flex', 'side', 'twist', 'look', 'roll', 'face', 'armFlex', 'armAbd', 'armRot', 'elbow']
-FOOT = ['stancePitch', 'swingPitch', 'swingAhead', 'swingRise', 'swingAside']
+FOOT = ['stancePitch', 'swingPitch', 'swingThigh', 'swingKnee', 'swingAside']
 SCALE = ['time', 'stance', 'width', 'toeOut', 'step']
 G = 9.81
 
@@ -137,10 +137,20 @@ def strides(rec, zero):
             total = u[-1, 2]
             if total < 0.15:
                 continue
-            swing = [u[:, 2] / total, u[:, 1] - u[-1, 1] * np.linspace(0, 1, M), g * (u[:, 0] - u[-1, 0] * np.linspace(0, 1, M))]
+            # the returning leg hangs from the hip: its thigh from the vertical and the bend of its knee, seen from the side
+            lean = lambda a, b: np.arctan2(b[:, 2] - a[:, 2], a[:, 1] - b[:, 1])
+            thigh, shin = lean(rec['hip'][s], rec['knee'][s]), lean(rec['knee'][s], lead)
+            swing = [resample(thigh, io, i1, M), resample(thigh - shin, io, i1, M), g * (u[:, 0] - u[-1, 0] * np.linspace(0, 1, M))]
             foot = np.stack([resample(pitch, i0, io, M), resample(pitch, io, i1, M), *swing])
             across = g * (mid[0] - np.interp(0.5 * (i0 + i1), np.arange(len(trail)), trail[:, 0])) / 2 / L
             toe_out = g * np.arctan2(*resample(sole, i0 + 0.3 * (io - i0), i0 + 0.5 * (io - i0), 5).mean(0)[[0, 2]])
-            out.append({'who': rec['who'], 'side': s, 'speed': speed / np.sqrt(G * L), 'L': L, 'body': body[:, :-1], 'foot': foot,
+            hand = None
+            if rec.get('hand') is not None:
+                into = lambda v: np.einsum('fji,fj->fi', rec['R_chest'], v)
+                angle = lambda v: np.arctan2(v[:, 2], -v[:, 1])
+                forearm = rec['wrist'][s] - rec['elbow'][s]
+                hand = cut(np.unwrap(angle(into(rec['hand'][s] - rec['wrist'][s])) - angle(into(forearm))))
+                hand = (hand - (hand[-1] - hand[0]) * np.linspace(0, 1, N + 1))[:-1]
+            out.append({'hand': hand, 'who': rec['who'], 'side': s, 'speed': speed / np.sqrt(G * L), 'L': L, 'body': body[:, :-1], 'foot': foot,
                         'scale': np.array([(t1 - t0) * np.sqrt(G / L), (off[0] - t0) / (t1 - t0), across, toe_out, speed * (t1 - t0) / 2 / L])})
     return out

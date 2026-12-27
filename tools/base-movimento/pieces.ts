@@ -254,7 +254,8 @@ export class People {
       this.sag += miss * 1.2
       solved = run()
     }
-    this.clear.watch(solved, dt)
+    for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
+    this.clear.rest(dt)
     this.angles = solved.angles
     for (const side of SIDES) this.feet[side].goal = goals[side]
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com

@@ -110,6 +110,17 @@ def measure(rec, zero, speed_from=0.0):
             row.update(hips=np.ptp(hips), chest=np.ptp(chest), shoulders=np.ptp(shoulders), twist=np.ptp(chest - hips), shoulderTwist=np.ptp(shoulders - hips))
             row['against'] = np.degrees(np.angle(np.fft.rfft(shoulders)[1] * np.conj(np.fft.rfft(hips)[1])))
             row['lean'] = float(np.mean(cut(np.arctan2(-rec['R_chest'][:, 1, 2], rec['R_chest'][:, 1, 1])))) - zero['chest']
+            # the leg in the air, seen from the side: what it bends, how high the parts of the foot go, when the knee passes
+            swing = np.linspace(off[0], t1, 41) * rate
+            lift = lambda v: np.interp(swing, np.arange(len(v)), v)
+            hip, knee, ankle = rec['hip'][s], rec['knee'][s], rec['ankle'][s]
+            lean = lambda a, b: np.arctan2(b[:, 2] - a[:, 2], a[:, 1] - b[:, 1])
+            thigh, shin = lean(hip, knee), lean(knee, ankle)
+            row.update(thighBack=-cut(thigh).min(), thighAhead=cut(thigh).max(), hipBack=-cut(thigh + a['tilt']).min(), kneeMax=cut(thigh - shin).max(), kneeMaxAt=float(np.argmax(cut(thigh - shin))) / K,
+                       thighZeroAt=float((off[0] - t0 + (t1 - off[0]) * np.argmax(lift(thigh) > 0) / 40) / T), kneeLand=cut(thigh - shin)[0])
+            toe, heel = rec['toe'][s][:, 1], rec['heel'][s][:, 1]
+            toe0, heel0 = np.percentile(toe, 3), np.percentile(heel, 3)
+            row.update(toeLow=lift(toe)[14:30].min() * 100 - toe0 * 100, toeHigh=lift(toe).max() * 100 - toe0 * 100, heelHigh=lift(heel).max() * 100 - heel0 * 100)
             if 'head' in rec:
                 nod = lambda R: np.arctan2(-R[:, 1, 2], R[:, 1, 1])
                 roll = lambda R: np.arcsin(np.clip(R[:, 1, 0], -1, 1))
@@ -121,7 +132,7 @@ def measure(rec, zero, speed_from=0.0):
     return out
 
 
-ANGLES = 'shoulderRange elbowRange handRange bendRange sidewaysRange hips chest shoulders twist shoulderTwist lean headNod headRoll headTurn chestNod chestRoll hipSpeed kneeSpeed ankleSpeed shoulderSpeed elbowSpeed'.split()
+ANGLES = 'shoulderRange elbowRange handRange bendRange sidewaysRange hips chest shoulders twist shoulderTwist lean headNod headRoll headTurn chestNod chestRoll thighBack thighAhead hipBack kneeMax kneeLand hipSpeed kneeSpeed ankleSpeed shoulderSpeed elbowSpeed'.split()
 
 
 def table(rows, bands):
@@ -209,7 +220,34 @@ def stops(zero):
     return out
 
 
-if __name__ == '__main__':
+def compare(action, kinds=('engine', 'learned'), speed=''):
+    """Recorded people beside both sides on our body (dump.ts), measured by the same code."""
+    rows = walks() if action == 'walk' else runs(S.zero_of([people.bvh(n) for n in STANDING]))
+    sides = {}
+    for kind in kinds:
+        path = f'{HERE}/../../out/base-movimento/dump/{action}-{kind}{speed}.json'
+        q = []
+        for rec in json.load(open(path)):
+            for k, v in rec.items():
+                if isinstance(v, list) and k not in ('strikes', 'offs'):
+                    rec[k] = np.array(v)
+            rec['wrists'] = [{'hand': hand_angle(rec, s)} for s in range(2)]
+            q += measure(rec, {'tilt': 0, 'chest': 0, 'head': 0})
+        sides[kind] = q
+    v = [r['speed'] for q in sides.values() for r in q]
+    lo, hi = min(v) - 0.03, max(v) + 0.03
+    cells = [next(iter(table(q, [(lo, hi)]).values())) for q in (rows, *sides.values())]
+    print(action, f'{lo:.2f} to {hi:.2f} m/s;', cells[0]['people'], 'people recorded')
+    print(f"{'':15s} {'recorded':>8s} {'(quarters)':>18s}" + ''.join(f'{k:>10s}' for k in kinds))
+    for k in cells[0]:
+        if isinstance(cells[0][k], list) and not k.endswith(('First', 'Fit')) and k in cells[1]:
+            m, a, b, _ = cells[0][k]
+            print(f'{k:15s} {m:8} {f"{a} to {b}":>18s}' + ''.join(f"{c[k][0]:>9}{' ' if a <= c[k][0] <= b else '*'}" for c in cells[1:]))
+
+
+if __name__ == '__main__' and len(sys.argv) > 1:
+    compare(*sys.argv[1:2], speed=''.join(f'-{x}' for x in sys.argv[2:3]))
+elif __name__ == '__main__':
     zero = S.zero_of([people.bvh(n) for n in STANDING])
     walk, run = walks(), runs(zero)
     out = {'walk': table(walk, [(0.4, 1.0), (1.0, 1.25), (1.25, 1.5), (1.5, 2.2)]), 'walk, other laboratory': table(speeds_walked(), [(0.4, 0.8), (0.8, 1.2), (1.2, 1.6), (1.6, 2.6)]),

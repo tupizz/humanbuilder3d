@@ -2,7 +2,7 @@
  *  node checks.ts <body> [learned|engine]   every check first has to catch a version broken on purpose: node checks.ts broken */
 import { LIMITS } from '../../src/body/joints.ts'
 import { inverse, rotate, type Quat } from '../../src/body/quat.ts'
-import { BONES, bone } from '../../src/body/skeleton.ts'
+import { bone } from '../../src/body/skeleton.ts'
 import { intrusion } from '../../src/motion/analyse.ts'
 import { sole, type Sole } from '../../src/motion/feet.ts'
 import type { Command, Frame } from '../../src/motion/mover.ts'
@@ -170,8 +170,10 @@ if (who === 'broken') {
   let count = 0; cut.forEach((x, k) => { if (k && x.contact.l && !cut[k - 1].contact.l) count++; if (count % 2) x.p[hand][1] += 0.03 })
   const c = seam(cut); console.log(c.turn > 1 && w.turn <= 1 ? 'caught ' : 'MISSED ', 'cut cycle'.padEnd(28), 'whole', JSON.stringify(w), 'cut', JSON.stringify(c))
 } else {
+  const only = process.argv[4]
   const s = someone(WHO[who])
   for (const [name, scene] of Object.entries(SCENES)) {
+    if (only && name !== only) continue
     const end = Math.max(...Object.values(scene.parts).map((v) => v[1])), all = record(kind as 'learned', s, scene.script, end)
     for (const [part, [from, to]] of Object.entries(scene.parts)) console.log(`${who.padEnd(6)}${part.padEnd(14)}`, line(check(all, from, to)))
   }

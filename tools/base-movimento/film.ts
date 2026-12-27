@@ -5,7 +5,7 @@
  *   node tools/base-movimento/film.ts <scene> --strip <from> <step>   a dense strip of frames as one picture
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import type { Command, Frame } from '../../src/motion/mover.ts'
 import { Mover } from '../../src/motion/mover.ts'
 import type { PersonPatch } from '../../src/person/person.ts'
@@ -34,12 +34,18 @@ export const SCENES: Record<string, Scene> = {
   'walk-front': { actors: [{ patch: WOMAN, seed: 5 }], script: [[0, { action: 'walk' }]], from: 2.5, to: 7, views: [FRONT] },
   ages: {
     actors: [{ patch: MAN, aside: -0.72 }, { patch: { sex: 0, age: 45, fat: 0.33, height: 1.65 }, seed: 3, aside: 0 }, { patch: { sex: 1, age: 75, fat: 0.28, height: 1.7 }, seed: 8, aside: 0.72 }],
-    script: [[0, { action: 'walk', speed: 1.1 }]], from: 2.5, to: 8, views: [{ azimuth: 28, span: 3.5 }],
+    // each at the speed they choose: the old one falls behind
+    script: [[0, { action: 'walk' }]], from: 1.5, to: 6.5, views: [{ azimuth: 28, span: 3.7 }],
   },
   run: { actors: [{ patch: MAN }], script: [[0, { action: 'run' }]], from: 3.5, to: 7, views: [SIDE] },
   'run-front': { actors: [{ patch: WOMAN, seed: 5 }], script: [[0, { action: 'run' }]], from: 3.5, to: 6.5, views: [FRONT] },
   stop: { actors: [{ patch: MAN }], script: [[0, { action: 'run' }], [4, { action: 'stop' }]], from: 2.8, to: 7.6, views: [SIDE] },
 }
+/** Five people for the blind critics, both sides at the same speed: the one people of that age choose. */
+const JUDGED: [PersonPatch, number, number][] = [[MAN, 1.28, 1], [{ sex: 0, age: 25, fat: 0.24, height: 1.6 }, 1.28, 12], [{ sex: 0, age: 45, fat: 0.33, height: 1.65 }, 1.2, 3], [{ sex: 1, age: 45, fat: 0.42, height: 1.72 }, 1.15, 14], [{ sex: 1, age: 75, fat: 0.28, height: 1.7 }, 1.1, 8]]
+JUDGED.forEach(([patch, speed, seed], i) => {
+  for (const [view, where] of [['side', SIDE], ['front', FRONT]] as const) SCENES[`p${i + 1}-${view}`] = { actors: [{ patch, seed }], script: [[0, { action: 'walk', speed }]], from: 3, to: 7, views: [where] }
+})
 
 function floorMesh(ground: (x: number, z: number) => number, z0: number, wide: number): PreviewMesh {
   const positions: number[] = [], colors: number[] = [], indices: number[] = []
@@ -129,6 +135,18 @@ if (import.meta.main) {
     for (const shots of play(args[0], ['engine', 'learned'], times, [200, 320])) shots.forEach((p, i) => (rows[i] ??= []).push(p))
     const s = sheet(rows)
     writePng(`${OUT}/strip-${args[0]}.png`, s.width, s.height, s.rgb)
+  } else if (args[1] === '--judge') {
+    // two pictures of 32 moments, 15 a second: two whole strides. Which side is A comes from SHUFFLE and is told to nobody
+    const s0 = SCENES[args[0]], swap = [...args[0]].reduce((h, c) => (Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0), (+(process.env.SHUFFLE ?? 7) * 2654435761) >>> 0) % 7 < 3.5
+    const kinds: ('engine' | 'learned')[] = swap ? ['learned', 'engine'] : ['engine', 'learned'], grid: Picture[][][] = [[], []]
+    let n = 0
+    for (const shots of play(args[0], kinds, Array.from({ length: 32 }, (_, i) => s0.from + i / 15), [230, 300])) {
+      shots.forEach((p, i) => (grid[i][Math.floor(n / 8)] ??= []).push(p))
+      n++
+    }
+    mkdirSync('out/blind', { recursive: true })
+    grid.forEach((rows, i) => { const s = sheet(rows); writePng(`out/blind/${args[0]}-${'AB'[i]}.png`, s.width, s.height, s.rgb) })
+    appendFileSync(`${OUT}/key.txt`, `${args[0]} SHUFFLE ${process.env.SHUFFLE} learned=${swap ? 'A' : 'B'}\n`)
   } else {
     // --blind: no names, and the sides swapped where the letters of the scene say so
     const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, +(process.env.SHUFFLE ?? 7)) % 2 === 1

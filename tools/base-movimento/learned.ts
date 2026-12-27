@@ -7,7 +7,8 @@
  */
 import type { Angles } from '../../src/body/joints.ts'
 import { localRotations } from '../../src/body/joints.ts'
-import { rotate } from '../../src/body/quat.ts'
+import { handLayout } from '../../src/body/extremities.ts'
+import { axisAngle, inverse, mul, rotate, type Quat } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import { footShape, goalSole, planted, type FootShape } from '../../src/motion/feet.ts'
 import { Mover, type Command, type Frame, type Step } from '../../src/motion/mover.ts'
@@ -20,8 +21,9 @@ const G = 9.81, deg = Math.PI / 180, TAU = Math.PI * 2
 const SIDES = ['l', 'r'] as const
 type Side = 'l' | 'r'
 const smooth = (t: number) => ((t = clamp(t, 0, 1)), t * t * (3 - 2 * t))
-/** Hips up and ahead, shares of the leg: what makes hip and knee bend as in the recordings (fit.ts) once feet and mass are the engine's. */
-export const FIT = { walk: { up: 0.008, ahead: 0.05 }, run: { up: 0, ahead: 0.12 } }
+/** Hips up and ahead of the plan, shares of the leg: a steady part and a part that comes and goes with every step.
+ *  It is what makes hip and knee bend as in the recordings once feet and mass are the engine's; found by fit.ts. */
+export const FIT = { walk: { up: 0.0026, ahead: 0.0111, cos: 0.0062, sin: -0.0339 }, run: { up: -0.0254, ahead: 0.194, cos: -0.0563, sin: 0.0638 } }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** How long a leg lets itself be pulled: it never comes quite straight, and gets there without a corner. */
@@ -50,7 +52,7 @@ const EVEN = ['height', 'ahead', 'tilt', 'flex', 'look'], ODD = ['aside', 'list'
 /** One gait of one person: a row of numbers for any speed, and its curves. */
 export class Gait {
   private readonly c: Curves
-  private readonly gait: { steer: number[][]; people: number[][]; speeds: number[]; sides?: number[][]; changes?: number[][]; strides?: number[][] }
+  private readonly gait: { steer: number[][]; people: number[][]; speeds: number[]; sides?: number[][]; changes?: number[][]; strides?: number[][]; hand?: number[][]; pace?: { by: number[]; spread: number } }
   /** half of what the left does and the right does not */
   private readonly half: Float64Array
   /** how the present stride of each side differs from the usual one, and where that is going */
@@ -74,8 +76,13 @@ export class Gait {
     this.now = { l: new Float64Array(n), r: new Float64Array(n) }
     this.next = { l: new Float64Array(n), r: new Float64Array(n) }
     this.stride = Math.abs(Math.round((draw[0] ?? 0) * 40))
+    const pace = this.gait.pace
+    if (pace) this.chosen = clamp([1, by[3], old, by[5], by[6], by[7]].reduce((a, v, k) => a + v * pace.by[k], 0) + pace.spread * 0.6 * (draw[8] ?? 0), 0.7, 1.7)
     this.at(0.43)
   }
+  /** the speed this person takes when nobody asks for one, metres a second */
+  readonly chosen: number = 1.26
+  private froude = 0.43
   private stride: number
   /** A new stride of one side begins: the next of the measured ones, in the order somebody walked them. */
   begin(side: Side) {
@@ -95,6 +102,7 @@ export class Gait {
   /** `froude` = speed / sqrt(g * leg). Outside the measured speeds the nearest measured one is used. */
   at(froude: number) {
     const s = this.gait.steer, v = (clamp(froude, this.gait.speeds[0], this.gait.speeds[1]) - 0.43) / 0.1
+    this.froude = v
     for (let i = 0; i < this.row.length; i++) this.row[i] = this.fixed[i] + s[1][i] * v + (s[2] ? s[2][i] * v * v + s[8][i] * this.old * v : 0)
     return this
   }
@@ -110,6 +118,14 @@ export class Gait {
     const u = (i: number) => this.own(i, side) - this.row[i]
     y += swing * u(o)
     for (let h = 1; h <= H; h++) y += swing * (u(o + h) * Math.cos(TAU * h * phase) + u(o + H + h) * Math.sin(TAU * h * phase))
+    return y
+  }
+  /** how far the hand swings ahead of the line of the forearm, seen from the side */
+  hand(phase: number): number {
+    const H = this.c.harmonics, h = this.gait.hand
+    if (!h) return 0
+    let y = 0
+    for (let k = 1; k <= H; k++) y += (h[0][k] + h[1][k] * this.froude) * Math.cos(TAU * k * phase) + (h[0][H + k] + h[1][H + k] * this.froude) * Math.sin(TAU * k * phase)
     return y
   }
   mean(name: string): number {
@@ -139,8 +155,7 @@ export function drawOf(seed: number, n = 10): number[] {
 /** Keeps forearms and hands out of the trunk and the thighs of bodies unlike the measured ones, without a jerk. */
 export class Clearance {
   private readonly rig: Rig
-  private readonly out: Record<Side, number> = { l: 0, r: 0 }
-  private readonly want: Record<Side, number> = { l: 0, r: 0 }
+  readonly out: Record<Side, number> = { l: 0, r: 0 }
   constructor(rig: Rig) {
     this.rig = rig
   }
@@ -148,27 +163,33 @@ export class Clearance {
     const by = this.out[side]
     return { ...arm, abd: (arm.abd ?? 0) + by, rot: (arm.rot ?? 0) - by * 1.2 }
   }
-  watch(posed: { world: Frame['world'] }, dt: number) {
+  /** Lifts an arm that went in by as much as it takes; true if the pose has to be solved again. */
+  lift(posed: { world: Frame['world'] }): boolean {
     const m = this.rig.measures, at = (n: string) => posed.world.position[bone(n)]
     const r = (girth: number) => girth / TAU
+    let again = false
     for (const side of SIDES) {
-      const elbow = at(`lowerarm_${side}`), wrist = at(`hand_${side}`), tip = at(`middle_01_${side}`)
-      let deep = -1
-      const limbs: [Vec3, Vec3, number][] = [[at('pelvis'), at('spine_03'), Math.min(m.depth.waist, m.breadth.waist) / 2], [at(`thigh_${side}`), at(`calf_${side}`), r(m.girth.lowerThigh)]]
+      const shoulder = at(`upperarm_${side}`), elbow = at(`lowerarm_${side}`), wrist = at(`hand_${side}`), tip = at(`middle_01_${side}`)
+      let by = 0
+      const limbs: [Vec3, Vec3, number][] = [[at('pelvis'), at('spine_03'), Math.min(m.depth.waist, m.breadth.waist) / 2], ...SIDES.map((s): [Vec3, Vec3, number] => [at(`thigh_${s}`), at(`calf_${s}`), r(m.girth.lowerThigh)])]
       for (const [a, b, thick] of limbs)
         for (let i = 0; i <= 8; i++) {
           const u = i / 4, p = [0, 1, 2].map((k) => (u <= 1 ? mix(elbow[k], wrist[k], u) : mix(wrist[k], tip[k], u - 1)))
           const d = [0, 1, 2].map((k) => b[k] - a[k]), t = clamp(d.reduce((s, v, k) => s + v * (p[k] - a[k]), 0) / d.reduce((s, v) => s + v * v, 0), 0, 1)
-          deep = Math.max(deep, thick + r(m.girth.wrist) + 0.012 - Math.hypot(...p.map((v, k) => v - a[k] - d[k] * t)))
+          const deep = thick + r(m.girth.wrist) + 0.004 - Math.hypot(...p.map((v, k) => v - a[k] - d[k] * t))
+          if (deep > 0.001) by = Math.max(by, deep / Math.max(0.2, shoulder[1] - p[1]))
         }
-      // out as fast as it is needed, back slowly
-      this.want[side] = clamp(this.want[side] + (deep > 0 ? deep * 40 * dt : -0.25 * dt * Math.min(1, -deep * 20)), 0, 0.6)
-      this.out[side] += (this.want[side] - this.out[side]) * (1 - Math.exp(-14 * dt))
+      if (by > 0 && this.out[side] < 0.7) (this.out[side] = Math.min(0.7, this.out[side] + by)), (again = true)
     }
+    return again
+  }
+  /** back slowly, so that the arm does not flap once a stride */
+  rest(dt: number) {
+    for (const side of SIDES) this.out[side] *= Math.exp(-0.5 * dt)
   }
 }
 
-interface FootState { takeoff?: { goal: FootGoal; time: number }; goal: FootGoal; strike: number }
+interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3 }; goal: FootGoal; strike: number }
 
 export class Learned {
   readonly mover: Mover
@@ -190,6 +211,10 @@ export class Learned {
   private sag = 0
   private held: [number, number] = [0, 0]
   private beat = { p: 0, rate: 0 }
+  /** the pelvis tips forward when a hip gives no more: that is how people get the last of a long step */
+  private tip = 0
+  private readonly palm: Record<Side, { wrist: number; deviation: number }> = { l: { wrist: 0, deviation: 0 }, r: { wrist: 0, deviation: 0 } }
+  private readonly segments: [thigh: number, shin: number]
   readonly clear: Clearance
   private frame: Frame
   time = 0
@@ -202,7 +227,8 @@ export class Learned {
     this.shape = footShape(rig.measures)
     const m = rig.measures, r = rig.rest
     const gap = (a: string, b: string) => Math.hypot(...[0, 1, 2].map((k) => r[bone(a)][k] - r[bone(b)][k]))
-    this.leg = gap('thigh_l', 'calf_l') + gap('calf_l', 'foot_l')
+    this.segments = [gap('thigh_l', 'calf_l'), gap('calf_l', 'foot_l')]
+    this.leg = this.segments[0] + this.segments[1]
     this.hips = [0, r[bone('thigh_l')][1] - r[bone('pelvis')][1], r[bone('thigh_l')][2] - r[bone('pelvis')][2]]
     this.walk = new Gait(curves, 'walk', person, m.bmi, m.stature, draw)
     this.run = new Gait(curves, 'run', person, m.bmi, m.stature, draw.slice(0, 4).map((v) => v * 0.5))
@@ -217,7 +243,7 @@ export class Learned {
   }
 
   command(c: Command) {
-    this.mover.command(c)
+    this.mover.command(c.action === 'walk' && c.speed === undefined ? { ...c, speed: this.walk.chosen } : c)
   }
   get current() {
     return this.frame
@@ -248,6 +274,33 @@ export class Learned {
     const steps = Math.max(1, Math.ceil(dt * 60 - 1e-6))
     for (let i = 0; i < steps; i++) this.tick(dt / steps)
     return this.frame
+  }
+
+  /** Brings the body to a planted foot its leg does not reach: the way the foot lies, and never far. With the other foot
+   *  down already this one may leave a little early instead of pulling the body down. */
+  private carry(foot: Vec3, got: Vec3, com: [number, number], position: Vec3, down: boolean) {
+    const by = [foot[0] - got[0], foot[2] - got[2]], room = Math.max(0, 0.07 * this.leg - Math.hypot(...this.held)), part = Math.min(1, room / Math.max(1e-6, Math.hypot(...by)))
+    for (const [k, axis] of [[0, 0], [1, 2]]) (com[k] += by[k] * part), (this.held[k] += by[k] * part), (position[axis] += by[k] * part)
+    const low = down ? clamp(got[1] - foot[1], 0, Math.max(0, 0.12 * this.leg - this.sag)) : 0
+    position[1] -= low
+    this.sag += low
+  }
+
+  /** a point from a hip: to the left, up and ahead of the way of travel */
+  private fromHip(p: Vec3, hip: Vec3, heading: number): Vec3 {
+    const x = p[0] - hip[0], z = p[2] - hip[2], s = Math.sin(heading), c = Math.cos(heading)
+    return [x * c - z * s, p[1] - hip[1], x * s + z * c]
+  }
+
+  /** What the wrist has to do for the hand to swing by `by` against the forearm, seen from the side of the chest. */
+  private wristFor(world: Frame['world'], side: Side, by: number, pronation: number) {
+    const m = this.rig.measures, sign = side === 'l' ? 1 : -1, hand = handLayout(m, side), j = m.joints
+    const fore = [0, 1, 2].map((k) => (j.wrist[k] - j.elbow[k]) * (k === 0 ? sign : 1)) as Vec3, long = Math.hypot(...fore)
+    const chest = world.rotation[bone('spine_03')], turned: Quat = mul(world.rotation[bone(`lowerarm_${side}`)], axisAngle(fore.map((v) => v / long) as Vec3, sign * pronation))
+    const into = (v: Vec3) => rotate(inverse(chest), rotate(turned, v))
+    const d = into(hand.d), palm = into([-hand.u[0], -hand.u[1], -hand.u[2]]), w = into(hand.w), n = Math.hypot(d[1], d[2])
+    const on = (v: Vec3) => (v[1] * d[2] - v[2] * d[1]) / n
+    return { wrist: by * on(palm), deviation: by * on(w) }
   }
 
   private tick(dt: number) {
@@ -290,18 +343,21 @@ export class Learned {
     const pelvis = { tilt: onto('tilt', at.pelvis!.tilt!) , list: onto('list', at.pelvis!.list!), turn: e.heading + mix(turning, both('turn'), g) }
     // the engine leans with the acceleration; what it adds to its own steady lean is kept
     const lean = clamp(Math.atan((this.inner.springs.get('acc')?.x ?? 0) / G) * 0.55, -0.12, 0.2) * g
-    pelvis.tilt += lean * 0.6
-    const spine = { flex: onto('flex', at.spine!.flex!) + lean * 0.35, side: onto('side', at.spine!.side!), twist: onto('twist', at.spine!.twist!) }
+    this.tip *= Math.exp(-7 * dt)
+    pelvis.tilt += lean * 0.6 + this.tip
+    const spine = { flex: onto('flex', at.spine!.flex!) + lean * 0.35 - this.tip, side: onto('side', at.spine!.side!), twist: onto('twist', at.spine!.twist!) }
     const engineYaw = at.pelvis!.turn! + at.spine!.twist! + at.neck!.twist! + at.head!.twist!
     const enginePitch = -(at.pelvis!.tilt! + at.spine!.flex! + at.neck!.flex! + at.head!.flex!)
     const engineTilt = -at.pelvis!.list! + at.spine!.side! + at.neck!.side! + at.head!.side!
-    const gaze = { yaw: engineYaw + both('face') * g, pitch: mix(enginePitch, -4 * deg - (both('look') - mix(w.mean('look'), r.mean('look'), q)) * 0.8, g), tilt: mix(engineTilt, both('roll'), g) }
+    const gaze = { yaw: engineYaw + both('face') * g, pitch: mix(enginePitch, -4 * deg - (both('look') - mix(w.mean('look'), r.mean('look'), q)), g), tilt: mix(engineTilt, both('roll'), g) }
 
     // --- where the pelvis would be, to know what the legs can reach
     const plan = this.inner.com as [number, number]
     // the plan knows a mass on a stick; measured hips travel a little ahead of where that puts them
-    const lead = mix(FIT.walk.ahead, FIT.run.ahead, q) * L * g
-    const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead, plan[1] + Math.cos(e.heading) * lead]
+    const ahead = (f: typeof FIT.walk) => f.ahead + f.cos * Math.cos(2 * TAU * p) + f.sin * Math.sin(2 * TAU * p)
+    const lead = mix(ahead(FIT.walk) * swing, ahead(FIT.run), q) * L * g
+    this.held = this.held.map((v) => v * Math.exp(-10 * dt)) as [number, number]
+    const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead + this.held[0], plan[1] + Math.cos(e.heading) * lead + this.held[1]]
     const level = this.inner.floorLevel().y as number
     const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')]
     const middle = rotate(local, this.hips)
@@ -347,39 +403,44 @@ export class Learned {
         goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, pitch)
       } else {
         const to = foot.next!
-        if (!st.takeoff) st.takeoff = { goal: st.goal, time: this.time - dt }
+        if (!st.takeoff) st.takeoff = { goal: st.goal, time: this.time - dt, from: this.fromHip(st.goal.ankle, hipOf(side), to.heading) }
         const off = st.takeoff, u = clamp((this.time - off.time) / Math.max(0.08, to.strike - off.time), 0, 1)
         const landing = model.foot('stancePitch', 0, side) * smooth(to.gait * 1.1)
         const on = planted(this.shape, to.x, to.y, to.z, to.yaw, landing)
-        const along = model.foot('swingAhead', u, side), rise = model.foot('swingRise', u, side) * L, out = model.foot('swingAside', u, side) * L * (side === 'l' ? 1 : -1)
+        const out = model.foot('swingAside', u, side) * L * (side === 'l' ? 1 : -1)
         const span = Math.hypot(on.ankle[0] - off.goal.ankle[0], on.ankle[2] - off.goal.ankle[2])
         // a short step is a small copy of a full one
         const size = clamp(span / (2 * model.scale('step') * L), 0, 1.1)
         const yaw = off.goal.yaw + wrap(to.yaw - off.goal.yaw) * smooth(u)
         const first = model.foot('swingPitch', 0, side) * size, last = model.foot('swingPitch', 1, side) * size
         const pitch = model.foot('swingPitch', u, side) * size + (off.goal.pitch - first) * (1 - smooth(u * 1.6)) + (on.pitch - last) * smooth((u - 0.4) / 0.6)
+        // the leg swings from the hip as measured; where it left the floor and where it has to land bend that path
+        const chain = (x: number) => {
+          const thigh = model.foot('swingThigh', x, side) * size, shin = thigh - model.foot('swingKnee', x, side) * size
+          return [this.segments[0] * Math.sin(thigh) + this.segments[1] * Math.sin(shin), -this.segments[0] * Math.cos(thigh) - this.segments[1] * Math.cos(shin)]
+        }
+        const now = chain(u), begin = chain(0), last2 = chain(1), h = hipOf(side), left = Math.max(0, to.strike - this.time)
+        const there: Vec3 = [h[0] + way[0] * left, h[1] + (both('height', side === 'l' ? 0 : 0.5) - both('height')) * L * g, h[2] + way[1] * left]
+        const land = this.fromHip(on.ankle, there, to.heading), a0 = 1 - smooth(u / 0.7), a1 = smooth((u - 0.3) / 0.7)
+        const ahead = now[0] + (off.from[2] - begin[0]) * a0 + (land[2] - last2[0]) * a1
+        const up = now[1] + (off.from[1] - begin[1]) * a0 + (land[1] - last2[1]) * a1
+        const aside = mix(off.from[0], land[0], smooth(u)) + out * size
+        const sin = Math.sin(to.heading), cos = Math.cos(to.heading)
         const mine: FootGoal = {
-          ankle: [
-            mix(off.goal.ankle[0], on.ankle[0], along) + Math.cos(to.heading) * out * size,
-            mix(off.goal.ankle[1], on.ankle[1], u) + rise * size,
-            mix(off.goal.ankle[2], on.ankle[2], along) - Math.sin(to.heading) * out * size,
-          ],
+          ankle: [h[0] + sin * ahead + cos * aside, h[1] + up, h[2] + cos * ahead - sin * aside],
           pitch, yaw, toes: (off.goal.toes ?? 0) * (1 - smooth(u * 2.2)) + 0.12 * Math.sin(Math.PI * u) * size,
         }
         // the sole stays clear of the floor
         const s = goalSole(this.shape, mine), clear = 0.012 * smooth(u * 5) * smooth((1 - u) * 5)
         const need = Math.max(...[s.heel, s.ball, s.toe].map((x) => this.mover.ground(x[0], x[2]) + clear - x[1]))
         if (need > -0.015) mine.ankle[1] += need > 0.015 ? need : (need + 0.015) ** 2 / 0.06
-        const h = hipOf(side), far = Math.hypot(mine.ankle[0] - h[0], mine.ankle[1] - h[1], mine.ankle[2] - h[2])
+        const far = Math.hypot(mine.ankle[0] - h[0], mine.ankle[1] - h[1], mine.ankle[2] - h[2])
         drop = Math.max(drop, lower(mine.ankle, h, stretch(far, L)) * smooth((u - 0.5) / 0.3))
         goals[side] = mine
       }
     }
-    this.sag = Math.max(drop * 1.05, this.sag * Math.exp(-(q > 0.5 ? 12 : 8) * dt))
-    this.held = this.held.map((v) => v * Math.exp(-10 * dt)) as [number, number]
-    position[0] += this.held[0]
+    this.sag = Math.max(Math.min(drop * 1.05, 0.12 * L), this.sag * Math.exp(-(q > 0.5 ? 12 : 8) * dt))
     position[1] -= this.sag
-    position[2] += this.held[1]
 
     // --- arms
     const arm = (side: Side): ArmGoal => {
@@ -388,15 +449,18 @@ export class Learned {
         ...own,
         flex: onto2('armFlex', own.flex ?? 0, when, side), abd: onto2('armAbd', own.abd ?? 0, when, side),
         rot: onto2('armRot', own.rot ?? 0, when, side), elbow: onto2('elbow', own.elbow ?? 0, when, side),
+        wrist: mix(own.wrist ?? 0, 5 * deg, g) + this.palm[side].wrist, deviation: (own.deviation ?? 0) * (1 - g) + this.palm[side].deviation,
       }
     }
     const onto2 = (name: string, engine: number, when: number, side: Side) => mix(engine, both(name, when, side), g)
-    const hands = { l: this.clear.free(arm('l'), 'l'), r: this.clear.free(arm('r'), 'r') }
+    const arms = { l: arm('l'), r: arm('r') }
+    const free = () => ({ l: this.clear.free(arms.l, 'l'), r: this.clear.free(arms.r, 'r') })
+    this.clear.rest(dt)
 
-    const run = () => solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands, gaze, balance: { over: [com[0], com[1]] } }, this.angles)
+    const run = () => solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: free(), gaze, balance: { over: [com[0], com[1]] } }, this.angles)
     let solved = run()
     // a planted foot stays where it is: a leg that did not get there lifts its heel late in the stance, or brings the pelvis down
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < 6; pass++) {
       let again = false
       for (const side of SIDES) {
         if (!e.contact[side]) continue
@@ -406,18 +470,22 @@ export class Learned {
         again = true
         if (e.phase[side] > 0.3 && goals[side].pitch > -60 * deg) goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, goals[side].pitch - Math.min(6 * deg, miss * 9))
         else if (e.phase[side] > 0.3) {
-          // the hip gives no more extension: going down would not help, so the body waits for the foot
-          for (const [k, axis] of [[0, 0], [1, 2]]) (position[axis] += a[axis] - got[axis]), (this.held[k] += a[axis] - got[axis])
-          // with the other foot down already, this one may leave a little early
-          const down = e.contact.l && e.contact.r ? 0 : Math.max(0, got[1] - a[1])
-          position[1] -= down
-          this.sag += down
-        } else (position[1] -= miss * 1.2), (this.sag += miss * 1.2)
+          // the hip gives no more extension: the pelvis tips, and beyond that the body waits for the foot; going down would not help
+          if (this.tip < 9 * deg) {
+            const by = Math.min(miss / L, 9 * deg - this.tip)
+            this.tip += by
+            pelvis.tilt += by
+            spine.flex -= by
+            continue
+          }
+          this.carry(a, got, com, position, !(e.contact.l && e.contact.r))
+        } else this.carry(a, got, com, position, true)
       }
       if (!again) break
       solved = run()
     }
-    this.clear.watch(solved, dt)
+    for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
+    for (const side of SIDES) this.palm[side] = this.wristFor(solved.world, side, w.hand(side === 'l' ? p : p + 0.5) * g * (1 - q) * swing, arms[side].pronation ?? 0)
     this.angles = solved.angles
     for (const side of SIDES) this.state[side].goal = goals[side]
     const c = centreOfMass(this.rig, solved.world), po = solved.world.position[bone('pelvis')]
