@@ -60,6 +60,11 @@ The lock ribbons were kept and the other two deleted.
 - A lock thins out over a set length before its tip (`ends` of a strand): one to three centimetres on a bob, whatever the length of the hair. Stretched with the lock, as the texture has it, that would be a third of the hair, and the end of a bob would be a grey comb.
 - Brows have a rule of their own (`src/hair/far.ts`): their hairs are thinner than a pixel in a portrait, so fewer and wider ones are drawn from there on. All of them drawn faintly look like a pencil line.
 - The light follows three paths through a hair, plus what has crossed many hairs. `tools/hair-render.ts` holds the same formulas for Node: change both together.
+- Lamps, windows, curve and lens come from `src/render/light.ts`, on the page and in Node. `hairObject` takes the `Skull` of the head, or the lamp behind a person shines through it.
+- A point that is seen has little hair before it, whatever the grid says. `before` takes most of that away, and without it the median of black hair is L* 2 to 4 and the head is a cut-out.
+- Locks are rolled about their own axis (`ROLL`). Two ribbons that both face the camera would cross at a square cut; rolled, one comes out of the other along a wedge. Near the root they lie flat, or one edge sinks into the skin.
+- `glossOf` and `floorOf` in `color.ts` say how much a part shines and how dark it may get. Brows, lashes and beard take the shadow of chin and fringe, the hair of the head shades itself.
+- The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
 
 ## Measured in the page
 
