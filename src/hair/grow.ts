@@ -485,13 +485,17 @@ function growTied(g: Growth): Strand[] {
     relax(points, field, 0.001)
     return round(points)
   }
+  /** by the shortest way hair from the temple would cross the bare skin over the ear */
+  const bare = (points: V3[]) => points.some((p, i) => i > 1 && i < points.length - 2 && scalp.inside(scalp.local(p)) < 1)
   for (const { root, q } of spread(g, 760, 'hair.locks', (q) => scalp.density(q) * (1 - whisker(spec, q)) * smoothstep(3, 12, scalp.inside(q)))) {
     const edge = smoothstep(3, 18, scalp.inside(q))
-    push(drawn(root), (6 + 4 * random.next()) * (0.3 + 0.7 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
+    const points = drawn(root)
+    if (!bare(points)) push(points, (6 + 4 * random.next()) * (0.3 + 0.7 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
   }
   // The hairline is all one sees of the front, so it is made of many fine strands.
   for (const { root, q } of spread(g, 6800, 'hair.front', (q) => { const d = scalp.inside(q); return d > 0 && d < 18 ? (1 - whisker(spec, q)) * smoothstep(-1, lerp(7, 3, smoothstep(65, 45, q[1])), d) * smoothstep(18, 11, d) : 0 })) {
-    push(drawn(root), 1.2 + 1.8 * random.next(), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
+    const points = drawn(root)
+    if (!bare(points)) push(points, 1.2 + 1.8 * random.next(), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
   sideburns(g, push, random)
   if (spec.bun) {
@@ -512,18 +516,20 @@ function growTied(g: Growth): Strand[] {
     return out
   }
   const length = spec.top * (curly ? 0.6 : 0.85)
-  for (let i = 0; i < 130; i++) {
+  // From high up it falls down along the back of the head, from low down it stands off the neck.
+  const back = lerp(26, 14, smoothstep(50, 80, scalp.tie[1]))
+  for (let i = 0; i < (curly ? 130 : 190); i++) {
     const a = 2 * Math.PI * random.next(), r = Math.sqrt(random.next()), long = length * (0.65 + 0.38 * random.next())
     const steps = Math.round(long / (curly ? 10 : 15)), points: V3[] = []
     for (let k = 0; k <= steps; k++) {
       const s = (k / steps) * long
       // Out of the tie, over, and down, widest a hand below it.
       const wide = (5 + (curly ? 26 : 15) * smoothstep(0, 90, s) * (1 - 0.45 * smoothstep(90, length, s))) * r
-      const p = add(tie, [(Math.cos(a) * wide) / 1000, (12 * smoothstep(0, 25, s) - Math.max(0, s - 22) + Math.sin(a) * 4) / 1000, (-26 * smoothstep(0, 45, s) + Math.sin(a) * wide) / 1000])
+      const p = add(tie, [(Math.cos(a) * wide) / 1000, (12 * smoothstep(0, 25, s) - Math.max(0, s - 22) + Math.sin(a) * 4) / 1000, (-back * smoothstep(0, 45, s) + Math.sin(a) * wide) / 1000])
       field.clear(p, 0.002)
       points.push(p)
     }
-    const width = (curly ? 13 : 8) * (0.6 + 0.8 * random.next())
+    const width = (curly ? 13 : 5.5) * (0.6 + 0.8 * random.next())
     push(wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.5, centre), width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, 0.3)
   }
   fineHairs(g, push, random)
