@@ -6,6 +6,7 @@ import { dress } from './dress.ts'
 import { FORMS, forms, iron, line } from './forms.ts'
 import { hand } from './hand.ts'
 import { hanging } from './hang.ts'
+import { legs } from './legs.ts'
 import { muscles } from './muscle.ts'
 import { mhrMatrices, type Mhr } from './mhr.ts'
 import { localTurns, restPose, SIZES, type Rest } from './rest.ts'
@@ -96,6 +97,8 @@ export function bake(m: Mhr) {
   column('chest').set(strong.chest)
   column('cut').set(strong.cut)
   column('hang').set(sag)
+  const leg = legs(own.average, at, arm)
+  ;(['bow', 'calfUp', 'calfBack', 'thighFront'] as const).forEach((name) => column(name).set(leg[name]))
   for (let i = 0; i < n; i++) own.average[i] += drawn[i]
 
   // the forms slid the skin and the hems with it: the hems go back to where they were cut, on the new shape
@@ -109,6 +112,6 @@ export function bake(m: Mhr) {
   // a person's own waist: the same way along the skin, a centimetre more, even and more in front than behind
   move(up(0.01), [own.average])[0].forEach((v, i) => ((hem[i] = (v - settled[0][i]) / 0.01), (tilt[i] = (hem[i] * settled[0][i - (i % 3) + 2]) / 0.1)))
 
-  return { rest, still, mark, learned, ours: ours.map((v, i) => +(!!v || !!lift[i] || [0, 1, 2].some((k) => drawn[i * 3 + k] || trained[i * 3 + k]))), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
+  return { rest, still, mark, learned, ours: ours.map((v, i) => +(!!v || !!lift[i] || [0, 1, 2].some((k) => drawn[i * 3 + k] || trained[i * 3 + k] || leg.bow[i * 3 + k]))), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
 }
 export type Baked = ReturnType<typeof bake>

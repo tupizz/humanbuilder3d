@@ -166,7 +166,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0, bow: 0, calfUp: 0, calfBack: 0, thighFront: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -207,6 +207,12 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   x[FORM.hang] = clamp((p.fat - mix(0.345, 0.235, p.sex)) / 0.12, 0, 1.2) * clamp(0.85 + (p.age - 35) * 0.008 + 0.12 * rng.normal(), 0.5, 1.3)
   x[FORM.handTaper] = clamp(rng.normal(), -2, 2)
   x[FORM.handHeel] = clamp(rng.normal(), -2, 2)
+  // no two pairs of legs alike: a degree at the knee is 3.7 mm, and people spread by 2.3 degrees, men bowed a degree more than women
+  const legs = createRng(p.seed, 'legs'), spread = () => clamp(legs.normal(), -2, 2)
+  x[FORM.bow] = mix(-0.002, 0.002, p.sex) + 0.0085 * spread()
+  x[FORM.calfUp] = 0.012 * spread()
+  x[FORM.calfBack] = 0.0045 * spread()
+  x[FORM.thighFront] = 0.006 * spread()
   x[FINGERS] = 0.025 * clamp(rng.normal(), -2, 2)
 }
 
@@ -325,6 +331,9 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     solveInPlace(A, r)
     for (let a = 0; a < N; a++) x[FREE[a]] += r[a]
   }
+  // knees that lean in stop where they touch
+  const between = place('knee')[0] - tape('lowerThigh', x).wide / 2
+  x[FORM.bow] = Math.max(x[FORM.bow], -Math.max(0, between))
   // thighs a finger apart or less lie against each other, and never leave a thread of light
   const gap = along(POINTS.innerThigh, 0, x) * scale
   x[FORM.thigh] = clamp((TOUCH - gap) * 1.2, 0, 0.02) / scale
