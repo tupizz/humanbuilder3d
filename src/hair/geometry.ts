@@ -2,7 +2,7 @@
 import type { V3 } from '../head/math.ts'
 import { bone } from '../body/skeleton.ts'
 import type { Measures } from '../person/measure.ts'
-import { COVER, Column, type Strand } from './strand.ts'
+import { COVER, Column, FLAT, type Strand } from './strand.ts'
 import type { Field } from './surface.ts'
 
 export interface Ribbons {
@@ -41,6 +41,8 @@ export function depthOf(strands: Strand[], field: Field | undefined): Depth {
   const [nx, ny, nz] = max.map((v, k) => Math.ceil((v - min[k] + 2 * pad) / CELL) + 1)
   const area = new Float32Array(nx * ny * nz)
   for (const s of strands) {
+    // Clipped hair stands on its own roots and hardly shades itself.
+    if (s.column >= Column.clipped) continue
     const p = s.points
     const wide = s.width * 2 * COVER[s.column]
     for (let i = 0; i + 5 < p.length; i += 3) {
@@ -136,6 +138,7 @@ export function ribbons(strands: Strand[], { centre, depth, weights }: RibbonOpt
       nx = (nx / nl) * 0.7 - d[1]; ny = (ny / nl) * 0.7 - d[2]; nz = (nz / nl) * 0.7 - d[3]
       nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
+      if (s.column >= FLAT && s.normal) [nx, ny, nz] = s.normal
       const along = i / (n - 1)
       const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5)
       const less = -(d[1] * nx + d[2] * ny + d[3] * nz)

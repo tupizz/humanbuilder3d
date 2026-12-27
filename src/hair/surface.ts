@@ -4,7 +4,7 @@ import type { Rng } from '../person/rng.ts'
 
 export interface Surface { positions: Float32Array; normals: Float32Array; indices: Uint32Array }
 
-export interface Root { p: V3; n: V3 }
+export interface Root { p: V3; n: V3; triangle: number }
 
 /** Draws points evenly by area over the triangles that `keep` accepts (by their centre). */
 export function scatter(mesh: Surface, keep: (centre: V3, triangle: number) => boolean) {
@@ -40,7 +40,7 @@ export function scatter(mesh: Surface, keep: (centre: V3, triangle: number) => b
       }
     }
     const l = Math.hypot(n[0], n[1], n[2]) || 1
-    return { p, n: [n[0] / l, n[1] / l, n[2] / l] }
+    return { p, n: [n[0] / l, n[1] / l, n[2] / l], triangle: t / 3 }
   }
   return { draw, area }
 }
@@ -93,7 +93,12 @@ export function distanceField(mesh: Surface, min: V3, max: V3): Field {
       Math.hypot(P[b] - P[c], P[b + 1] - P[c + 1], P[b + 2] - P[c + 2]),
       Math.hypot(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]),
     )
-    const steps = Math.max(1, Math.ceil(longest / 0.0075))
+    if (longest < 0.0075) {
+      const n = [0, 1, 2].map((k) => (N[a + k] + N[b + k] + N[c + k]) / 3), l = Math.hypot(n[0], n[1], n[2]) || 1
+      splat((P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3, n[0] / l, n[1] / l, n[2] / l)
+      continue
+    }
+    const steps = Math.ceil(longest / 0.0075)
     for (let i = 0; i <= steps; i++) {
       for (let j = 0; j <= steps - i; j++) {
         const u = i / steps, v = j / steps, w = 1 - u - v

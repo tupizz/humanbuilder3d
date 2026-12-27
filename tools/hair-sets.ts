@@ -1,9 +1,17 @@
 // Which pictures tools/hair-shots.ts takes.
-import { who, type Build, type Cell, type Sheet } from './hair-shots.ts'
+import { createPerson, type PersonPatch } from '../src/person/person.ts'
+import { toQuery } from '../src/person/url.ts'
+import type { Shot } from '../src/viewer/hair/lab.ts'
 
-export const MAN = who(3, { sex: 1, age: 30, hair: { type: 'straight', length: 'short', beard: 'stubble' } })
-export const WOMAN = who(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long', colour: 'darkbrown' } })
-export const COIL = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short' } })
+export interface Build { bald?: boolean; fibres?: [number, number]; shells?: [number, number] }
+export interface Cell { query: string; shot: Shot; label?: string; build?: Build; time?: boolean }
+export interface Sheet { name: string; columns: number; cell: number; cells: Cell[]; size?: [number, number] }
+
+const who = (seed: number, patch: PersonPatch = {}) => toQuery(createPerson(seed, patch))
+
+const MAN = who(3, { sex: 1, age: 30, hair: { type: 'straight', length: 'short', beard: 'stubble' } })
+const WOMAN = who(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long', colour: 'darkbrown' } })
+const COIL = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short' } })
 
 const around = (query: string, azimuths = [0, 40, 90, 180], focus = 'head'): Cell[] => azimuths.map((azimuth) => ({ query, shot: { azimuth, focus } }))
 

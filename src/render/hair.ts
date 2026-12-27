@@ -10,6 +10,7 @@ import { ATLAS_COLUMNS, lockAtlas } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import type { Rgb } from '../hair/color.ts'
 import type { Ribbons } from '../hair/geometry.ts'
+import { FLAT } from '../hair/strand.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -129,7 +130,8 @@ function ribbonMaterial(rgb: Rgb, white: Rgb) {
   // `normal` carries the direction of the fibre and `tangent` the way out of the hair, so skinning turns both.
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
   const view = eye.sub(positionLocal)
-  const side = cross(normalLocal.normalize(), view).normalize()
+  const flat = step(FLAT - 0.5, hair.y)
+  const side = cross(normalLocal.normalize(), mix(view, tangentLocal, flat)).normalize()
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
   const pixel = view.length().mul(2).div(focal.mul(tall))

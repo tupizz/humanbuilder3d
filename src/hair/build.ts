@@ -35,7 +35,11 @@ export function buildHair(person: Person, head: Head, body: Surface, change?: (l
     const zone = head.zone[head.indices[t * 3]]
     return zone !== 4 && scalp.inside(scalp.local(c)) > -6
   })
-  const grown = growHead({ head, spec, scalp, field, draw: scalpSkin.draw, area: scalpSkin.area * 1e4, seed: person.seed })
+  const edge = scatter(skin, (c, t) => {
+    const d = head.zone[head.indices[t * 3]] === 4 ? -99 : scalp.inside(scalp.local(c))
+    return d > -7 && d < 18
+  })
+  const grown = growHead({ head, spec, scalp, field, skin: scalpSkin, edge, seed: person.seed })
   const strands = {
     head: change ? change(grown) : grown,
     brows: brows(head, spec, person.seed, normals),

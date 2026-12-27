@@ -83,7 +83,9 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
   const density = (q: V3) => {
     const d = inside(q)
     if (d <= 0) return 0
-    let v = 0.3 + 0.7 * smoothstep(0, q[2] > 20 ? 9 : 5, d)
+    // Clipped hair has no edge: it thins out over two centimetres of nape and sideburn.
+    const low = spec.fade > 0 ? smoothstep(20, -5, q[1]) : 0
+    let v = 0.3 * (1 - low) + (0.7 + 0.3 * low) * smoothstep(0, q[2] > 20 && low === 0 ? 9 : 5 + 17 * low, d)
     if (spec.crown > 0) {
       const crown = Math.hypot(q[0] / 62, (q[1] - crownCentre[1]) / 62, (q[2] - crownCentre[2]) / 75)
       v *= 1 - spec.crown * 0.96 * smoothstep(1.35, 0.65, crown)
@@ -105,7 +107,7 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
 
   const length = (q: V3) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
-    const up = smoothstep(62, 92, q[1] + q[2] * 0.12)
+    const up = smoothstep(40, 95, q[1] + q[2] * 0.12)
     let L = spec.side + (spec.top - spec.side) * up
     if (spec.fade > 0) {
       const edge = -35 + spec.fade * 75
@@ -124,7 +126,9 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
       // Out of the whorl in a spiral; forward on top, down at the sides and back.
       const away = sub(q, whorl)
       const spin = normalize(cross([0, 1, -0.6], away))
-      const forward: V3 = [whorl[0] > 0 ? -0.25 : 0.25, spec.fringe ? -0.15 : 0.05, 1]
+      // Brushed forward, or over to one side at the front.
+      const over = spec.fringe ? 0.2 : 0.2 + 1.1 * smoothstep(0, 75, q[2])
+      const forward: V3 = [whorl[0] > 0 ? -over : over, spec.fringe ? -0.15 : 0.35, spec.fringe ? 1 : 0.8]
       const flank = smoothstep(95, 55, q[1])
       d = normalize(add(add(normalize(away), scale(spin, 0.45 * smoothstep(70, 20, Math.hypot(...away)))), add(scale(forward, (1 - flank) * 0.8), [0, -1.3 * flank, -0.15 * flank])))
     } else if (spec.cut === 'long' || spec.cut === 'medium' || spec.cut === 'short' || spec.cut === 'braids' || spec.cut === 'locs') {

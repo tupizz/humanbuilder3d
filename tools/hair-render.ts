@@ -5,6 +5,7 @@
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
+import { FLAT } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
 
 export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array }
@@ -98,11 +99,14 @@ function turned(r: Ribbons, eye: Eye, thin: number) {
   const positions = new Float32Array(n * 3), share = new Float32Array(n)
   for (let i = 0; i < n; i++) {
     const a = i * 3
-    const vx = eye.flat ? -eye.to[0] : eye.at[0] - P[a], vy = eye.flat ? -eye.to[1] : eye.at[1] - P[a + 1], vz = eye.flat ? -eye.to[2] : eye.at[2] - P[a + 2]
+    const lies = r.hair[i * 4 + 1] >= FLAT, m = i * 4
+    let vx = eye.flat ? -eye.to[0] : eye.at[0] - P[a], vy = eye.flat ? -eye.to[1] : eye.at[1] - P[a + 1], vz = eye.flat ? -eye.to[2] : eye.at[2] - P[a + 2]
+    const away = Math.hypot(vx, vy, vz)
+    if (lies) { vx = r.mass[m]; vy = r.mass[m + 1]; vz = r.mass[m + 2] }
     let sx = T[a + 1] * vz - T[a + 2] * vy, sy = T[a + 2] * vx - T[a] * vz, sz = T[a] * vy - T[a + 1] * vx
     const l = Math.hypot(sx, sy, sz) || 1
     const real = r.hair[i * 4]
-    const pixel = eye.flat ? 1 / eye.focal : Math.hypot(vx, vy, vz) / eye.focal
+    const pixel = eye.flat ? 1 / eye.focal : away / eye.focal
     const drawn = Math.max(Math.abs(real), pixel * thin)
     share[i] = Math.abs(real) / drawn
     const w = (Math.sign(real) * drawn) / l

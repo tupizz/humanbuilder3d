@@ -5,7 +5,7 @@ import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
-export const ATLAS_COLUMNS = 8
+export const ATLAS_COLUMNS = 9
 const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
@@ -134,16 +134,32 @@ function clipped(random: Rng, count: number): Hair[] {
   })
 }
 
+/** Hair of one or two millimetres, with no border to the patch: the stubs thin out towards all its sides. Stands for 10 by 10 mm. */
+function stubble(random: Rng, count: number): Hair[] {
+  return Array.from({ length: count }, () => {
+    const x0 = 0.5 + (random.next() + random.next() - 1) * 0.47, from = 0.44 + (random.next() + random.next() - 1) * 0.44, long = 0.05 + random.next() * 0.07, lean = random.normal() * 0.025
+    return {
+      samples: 160, half: 0.0065, shade: random.next(),
+      at(t, out) {
+        out[0] = x0 + lean * t
+        out[1] = 0.6 + 0.3 * t
+        out[2] = from + long * t
+      },
+    }
+  })
+}
+
 export function lockAtlas(): Mips {
   const data = new Uint8Array(WIDE * ATLAS_COLUMNS * TALL * 4)
   const random = createRng(1, 'hair.atlas')
-  bake(data, Column.full, lock(random, 58, 0.011, 0.8, 0.02))
-  bake(data, Column.lock, lock(random, 34, 0.011, 0.6, 0.025))
-  bake(data, Column.thin, lock(random, 20, 0.011, 0.5, 0.03))
-  bake(data, Column.wisp, lock(random, 9, 0.01, 0.4, 0.05))
+  bake(data, Column.full, lock(random, 58, 0.011, 0.7, 0.012))
+  bake(data, Column.lock, lock(random, 34, 0.011, 0.5, 0.014))
+  bake(data, Column.thin, lock(random, 20, 0.011, 0.4, 0.018))
+  bake(data, Column.wisp, lock(random, 9, 0.01, 0.35, 0.03))
   bake(data, Column.hair, [{ samples: TALL * SY, half: 0.42, shade: 0.5, at: (t, out) => ((out[0] = 0.5), (out[1] = 0.8), (out[2] = t)) }])
   bake(data, Column.coil, coils(random, 17, 0.6))
   bake(data, Column.frizz, coils(random, 6, 0.6))
   bake(data, Column.clipped, clipped(random, 46))
+  bake(data, Column.stubble, stubble(random, 64))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }

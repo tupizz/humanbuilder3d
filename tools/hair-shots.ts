@@ -1,20 +1,15 @@
 /**
- * node tools/hair-shots.ts <set> : pictures from the hair bench in headless Chromium on the GPU.
+ * node tools/hair-shots.ts <set>[,<set>] [--gl] [--dry] : pictures from the hair bench in headless Chromium on the GPU.
  * A set is one of the lists below; contact sheets and a report land in out/hair/.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright'
 import { createServer } from 'vite'
-import { createPerson, type PersonPatch } from '../src/person/person.ts'
-import { toQuery } from '../src/person/url.ts'
-import type { Shot } from '../src/viewer/hair/lab.ts'
+import sets, { type Cell, type Sheet } from './hair-sets.ts'
 
-export interface Build { bald?: boolean; fibres?: [number, number]; shells?: [number, number] }
-export interface Cell { query: string; shot: Shot; label?: string; build?: Build; time?: boolean }
 
-export const who = (seed: number, patch: PersonPatch = {}) => toQuery(createPerson(seed, patch))
 
-export async function bench(width = 390, height = 440, scale = 2) {
+async function bench(width = 390, height = 440, scale = 2) {
   const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   await server.listen()
   const base = server.resolvedUrls!.local[0]
@@ -31,7 +26,7 @@ export async function bench(width = 390, height = 440, scale = 2) {
   return { base, browser, open, problems, close: async () => (await browser.close(), await server.close()) }
 }
 
-export async function take(page: Page, cell: Cell, last: { key: string; info?: unknown }) {
+async function take(page: Page, cell: Cell, last: { key: string; info?: unknown }) {
   const key = cell.query + JSON.stringify(cell.build ?? {})
   if (key !== last.key) {
     last.info = await page.evaluate(([q, build]) => (window as any).LAB.person(q, build), [cell.query, cell.build ?? {}] as const)
@@ -43,16 +38,15 @@ export async function take(page: Page, cell: Cell, last: { key: string; info?: u
 }
 
 /** Puts pictures side by side, each with a small label. */
-export async function contact(browser: Awaited<ReturnType<typeof bench>>['browser'], cells: { png: Buffer; label?: string }[], columns: number, width: number, path: string) {
+async function contact(browser: Awaited<ReturnType<typeof bench>>['browser'], cells: { png: Buffer; label?: string }[], columns: number, width: number, path: string) {
   const page = await browser.newPage({ viewport: { width: columns * width, height: 200 } })
   await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${columns},${width}px);font:13px sans-serif">${cells.map((c) => `<figure style="margin:0;position:relative"><img width="${width}" style="display:block" src="data:image/png;base64,${c.png.toString('base64')}"><figcaption style="position:absolute;left:6px;top:4px">${c.label ?? ''}</figcaption></figure>`).join('')}`)
   await page.screenshot({ path, fullPage: true })
   await page.close()
 }
 
-export interface Sheet { name: string; columns: number; cell: number; cells: Cell[]; size?: [number, number] }
 
-export async function sheets(list: Sheet[], query = '') {
+async function sheets(list: Sheet[], query = '') {
   mkdirSync('out/hair', { recursive: true })
   const b = await bench()
   const report: Record<string, unknown> = {}
@@ -77,8 +71,6 @@ export async function sheets(list: Sheet[], query = '') {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const set = process.argv[2] ?? 'quick'
-  const sets = await import('./hair-sets.ts')
-  await sheets(sets.default(set), process.argv[3] ?? '')
-}
+const list = (process.argv[2] ?? 'quick').split(',').flatMap(sets)
+if (process.argv.includes('--dry')) console.log(list.map((s) => `${s.name}: ${s.cells.length}`).join('\n'))
+else await sheets(list, process.argv.includes('--gl') ? '?gl=1' : '')

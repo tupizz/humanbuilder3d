@@ -187,7 +187,7 @@ export function beard(head: Head, spec: HairSpec, seed: number, skin: Surface, f
   const out: Strand[] = []
   for (let tries = 0, made = 0; made < count && tries < count * 12; tries++) {
     const root = mesh.draw(random)
-    const place = beardAt(head, spec, root.p, nearestZone(head, root.p), seed)
+    const place = beardAt(head, spec, root.p, head.zone[head.indices[root.triangle * 3]], seed)
     if (!place || random.next() > place.share) continue
     made++
     const long = place.length > 8
@@ -215,30 +215,4 @@ export function beard(head: Head, spec: HairSpec, seed: number, skin: Surface, f
     })
   }
   return out
-}
-
-/** Zone of the head vertex nearest to p, from a coarse grid made once per head. */
-const grids = new WeakMap<Head, Map<string, number[]>>()
-function nearestZone(head: Head, p: V3): number {
-  const size = 0.008
-  const key = (x: number, y: number, z: number) => `${Math.floor(x / size)},${Math.floor(y / size)},${Math.floor(z / size)}`
-  let grid = grids.get(head)
-  if (!grid) {
-    grid = new Map()
-    for (let i = 0; i < head.zone.length; i++) {
-      const k = key(head.positions[i * 3], head.positions[i * 3 + 1], head.positions[i * 3 + 2])
-      const list = grid.get(k)
-      if (list) list.push(i)
-      else grid.set(k, [i])
-    }
-    grids.set(head, grid)
-  }
-  let best = 0, least = Infinity
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
-    for (const v of grid.get(key(p[0] + i * size, p[1] + j * size, p[2] + k * size)) ?? []) {
-      const d = (head.positions[v * 3] - p[0]) ** 2 + (head.positions[v * 3 + 1] - p[1]) ** 2 + (head.positions[v * 3 + 2] - p[2]) ** 2
-      if (d < least) (least = d), (best = v)
-    }
-  }
-  return head.zone[best]
 }
