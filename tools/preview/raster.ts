@@ -9,6 +9,8 @@ export interface PreviewMesh {
   colors?: Float32Array
   /** pairs of vertex indices drawn in the edge view; default is every triangle edge */
   edges?: Uint32Array
+  /** bends the normal at a point, told by its triangle and its place in it */
+  bend?: (normal: Float32Array, at: number, triangle: [number, number, number], shares: [number, number, number]) => void
 }
 
 export interface Camera {
@@ -105,6 +107,7 @@ export function render(meshes: PreviewMesh[], camera: Camera, options: RenderOpt
         world[i * 3 + k] = w * mesh.positions[a * 3 + k] + u * mesh.positions[b * 3 + k] + v * mesh.positions[c * 3 + k]
         color[i * 3 + k] = mesh.colors ? w * mesh.colors[a * 3 + k] + u * mesh.colors[b * 3 + k] + v * mesh.colors[c * 3 + k] : CLAY[k]
       }
+      mesh.bend?.(normal, i * 3, [a, b, c], [w, u, v])
     })
   }
 

@@ -1,0 +1,213 @@
+/** What every garment shares: how cloth hangs round an axis, lies over the skin, ends in a hem and follows the bones. */
+import { BONES } from '../body/skeleton.ts'
+import type { JoinedPerson } from '../person/join.ts'
+import { vertexNormals } from '../person/part.ts'
+import type { Vec3 } from '../person/vec.ts'
+import type { Anchor, Pattern } from './cut.ts'
+
+export interface Body { joined: JoinedPerson; rest: Vec3[]; notch: number }
+
+export const at = (name: string) => BONES.indexOf(name)
+export const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
+export const ARM = new Set(BONES.flatMap((n, i) => (/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(n) ? [i] : [])))
+export const HEAD = new Set(['neck_02', 'head', 'jaw', 'eye_l', 'eye_r'].map(at))
+export const LEG = new Set(BONES.flatMap((n, i) => (/^(thigh|calf|foot|ball|hip_half)/.test(n) ? [i] : [])))
+
+export const shareOf = (j: JoinedPerson, set: Set<number>) => Float32Array.from({ length: j.skinIndex.length / 4 }, (_, v) => {
+  let w = 0
+  for (let k = v * 4; k < v * 4 + 4; k++) if (set.has(j.skinIndex[k])) w += j.skinWeight[k]
+  return w
+})
+
+export const NT = 72, NY = 56
+/** Largest radius by direction and level round an axis, its convex outline, ease, and never inwards faster than `fall` on the way down. */
+export function curtain(points: Float32Array, ease: (angle: number, level: number) => number, fall: number | ((level: number) => number), step: number): Float32Array {
+  const body = new Float32Array(NT * NY)
+  for (let i = 0; i < points.length; i += 3) {
+    const k = points[i + 1] * NT + points[i]
+    if (points[i + 2] > body[k]) body[k] = points[i + 2]
+  }
+  const dir = Array.from({ length: NT }, (_, i) => [Math.sin((i / NT) * 2 * Math.PI), Math.cos((i / NT) * 2 * Math.PI)]), out = new Float32Array(NT * NY)
+  for (let l = NY - 1; l >= 0; l--) {
+    const far = dir.map(([x, z]) => { let s = 0; for (let k = 0; k < NT; k++) s = Math.max(s, body[l * NT + k] * (dir[k][0] * x + dir[k][1] * z)); return s })
+    for (let i = 0; i < NT; i++) {
+      let r = 9
+      for (let k = 0; k < NT; k++) { const c = dir[i][0] * dir[k][0] + dir[i][1] * dir[k][1]; if (c > 0.05) r = Math.min(r, far[k] / c) }
+      r += ease(i / NT, l)
+      out[l * NT + i] = l === NY - 1 ? r : Math.max(r, out[(l + 1) * NT + i] - (typeof fall === 'number' ? fall : fall(l)) * step)
+    }
+  }
+  return out
+}
+export const read = (map: Float32Array, turn: number, level: number) => {
+  const a = ((turn % 1) + 1) % 1 * NT, i = Math.floor(a), u = a - i, l = Math.min(NY - 1.001, Math.max(0, level)), j = Math.floor(l), w = l - j, q = (x: number, y: number) => map[y * NT + (x % NT)]
+  return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - w) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * w
+}
+
+
+/** Points spread over the triangles whose three corners pass, as `to` files them: direction, level, radius. */
+export function dots({ positions: p, indices }: JoinedPerson, keep: (v: number) => boolean, to: (x: number, y: number, z: number) => [turn: number, level: number, radius: number]): Float32Array {
+  const out: number[] = []
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t], b = indices[t + 1], c = indices[t + 2]
+    if (!keep(a) || !keep(b) || !keep(c)) continue
+    for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5 - i; j++) {
+      const u = i / 5, w = j / 5, r = 1 - u - w, [turn, level, radius] = to(p[a * 3] * r + p[b * 3] * u + p[c * 3] * w, p[a * 3 + 1] * r + p[b * 3 + 1] * u + p[c * 3 + 1] * w, p[a * 3 + 2] * r + p[b * 3 + 2] * u + p[c * 3 + 2] * w), l = Math.round(level)
+      if (l >= 0 && l < NY) out.push(((Math.round(turn * NT) % NT) + NT) % NT, l, radius)
+    }
+  }
+  return Float32Array.from(out)
+}
+export const turnOf = (x: number, z: number) => Math.atan2(x, z) / (2 * Math.PI)
+
+export interface Garment {
+  positions: Float32Array
+  indices: Uint32Array
+  skinIndex: Uint16Array
+  skinWeight: Float32Array
+  /** 1 on the collar band */
+  band: Uint8Array
+  /** for each vertex, the body vertices whose folds it takes */
+  from: Anchor[]
+  /** each turned-in vertex, from `outer` on: a point of the outer cloth and how far inside it lies */
+  turnedIn: { on: Anchor; inward: number }[]
+  /** body triangles that lie well inside */
+  hidden: Uint8Array
+  /** body vertices that the cloth covers */
+  under: Uint8Array
+  /** the vertices and indices before the hems were turned in */
+  outer: number
+  outerIndices: number
+  /** metres to the nearest hem with a seam, at rest */
+  fromEdge: Float32Array
+  /** share of the arm at each vertex of the cloth */
+  arm: Float32Array
+}
+
+
+/** Cloth stays this far off the skin it was cut from. */
+export const GAP = 0.005
+
+/** The skin under each vertex of a pattern, and which way is out. */
+export function under(pattern: Pattern, joined: JoinedPerson) {
+  const n = pattern.anchors.length, skin = new Float32Array(n * 3), normal = new Float32Array(n * 3)
+  pattern.anchors.forEach((a, i) => { for (const [v, w] of a) for (let k = 0; k < 3; k++) (skin[i * 3 + k] += w * joined.positions[v * 3 + k]), (normal[i * 3 + k] += w * joined.normals[v * 3 + k]) })
+  for (let i = 0; i < n * 3; i += 3) { const l = Math.hypot(normal[i], normal[i + 1], normal[i + 2]); for (let k = 0; k < 3; k++) normal[i + k] /= l }
+  return { skin, normal }
+}
+export const mean = (pattern: Pattern, share: Float32Array) => Float32Array.from(pattern.anchors, (a) => a.reduce((s, [v, w]) => s + w * share[v], 0))
+
+export interface Hem { ring: number[]; rows: [along: number, inward: number][]; seamed?: boolean }
+/** Double cloth laid over triangles of the pattern, this much proud of it, from one ring to another. */
+export interface Overlay { triangles: number[]; seam: number[]; edge: number[]; proud: number }
+/** Cloth turned in by 25 mm over a soft edge. */
+export const HEM: Hem['rows'] = [[0.0014, 0.0008], [0.0016, 0.0026], [0, 0.0042], [-0.025, 0.0045]]
+
+/** `goal` is where each vertex would hang by itself and `hold` how much it insists. */
+export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold: Float32Array, skin: Float32Array, normal: Float32Array, hems: Hem[], isBand: Uint8Array, boneOf: (bone: number, vertex: number) => number, side?: Float32Array, seams: number[][] = [], overlay?: Overlay, last?: (hung: Float32Array) => void): Garment {
+  const { anchors, corners } = pattern, n = anchors.length, p = joined.positions, arm = mean(pattern, shareOf(joined, ARM))
+  const near: Set<number>[] = Array.from({ length: n }, () => new Set())
+  corners.forEach((a, i) => { const b = corners[i % 3 === 2 ? i - 2 : i + 1]; near[a].add(b); near[b].add(a) })
+
+  // cloth is taut between what holds it: each vertex goes to the middle of its neighbours, but never into the skin
+  const onEdge = new Map<number, [number, number]>(); for (const ring of [...hems.map((h) => h.ring), ...seams]) ring.forEach((v, i) => onEdge.set(v, [ring[(i + ring.length - 1) % ring.length], ring[(i + 1) % ring.length]]))
+  const q = goal.slice(), next = goal.slice()
+  for (let round = 0; round < 40; round++) {
+    for (let i = 0; i < n; i++) {
+      const list = onEdge.get(i) ?? [...near[i]], o = [0, 0, 0]
+      for (const j of list) for (let k = 0; k < 3; k++) o[k] += q[j * 3 + k] / list.length
+      for (let k = 0; k < 3; k++) o[k] = o[k] * (1 - hold[i]) + goal[i * 3 + k] * hold[i]
+      const inside = GAP - ((o[0] - skin[i * 3]) * normal[i * 3] + (o[1] - skin[i * 3 + 1]) * normal[i * 3 + 1] + (o[2] - skin[i * 3 + 2]) * normal[i * 3 + 2])
+      for (let k = 0; k < 3; k++) next[i * 3 + k] = o[k] + (inside > 0 ? inside * normal[i * 3 + k] : 0)
+      if (side && side[i] * next[i * 3] < 0.001) next[i * 3] = side[i] * 0.001 || next[i * 3]
+    }
+    q.set(next)
+  }
+  // what the last word leaves uneven is evened out between two of them
+  if (last) for (let round = 0; round < 4; round++) {
+    last(q)
+    next.set(q)
+    if (round < 3) for (let i = 0; i < n; i++) if (!onEdge.has(i)) { let z = 0; for (const j of near[i]) z += q[j * 3 + 2]; next[i * 3 + 2] = (q[i * 3 + 2] + z / near[i].size) / 2 }
+    q.set(next)
+  }
+
+  const positions = [...q], from = anchors.slice(), turnedIn: Garment['turnedIn'] = [], indices = corners.slice(), band = [...isBand], bones: Map<number, number>[] = anchors.map((a, i) => {
+    const sum = new Map<number, number>()
+    for (const [v, w] of a) for (let k = v * 4; k < v * 4 + 4; k++) { const b = boneOf(joined.skinIndex[k], i); sum.set(b, (sum.get(b) ?? 0) + w * joined.skinWeight[k]) }
+    return sum
+  })
+
+  // hems turned in
+  const facing = vertexNormals(q, Uint32Array.from(corners)), tris = corners.length / 3
+  const spot = (at: number[], ring: Set<number>, along: number): Anchor => {
+    let best = Infinity, found: Anchor = []
+    for (let t = 0; t < tris; t++) {
+      const i = corners[t * 3] * 3
+      if (Math.abs(q[i] - at[0]) + Math.abs(q[i + 1] - at[1]) + Math.abs(q[i + 2] - at[2]) > 0.09) continue
+      const c = corners.slice(t * 3, t * 3 + 3)
+      if (along > -0.003 && !c.some((v) => ring.has(v))) continue
+      const [a, b, d] = c.map((v) => v * 3)
+      const u = [0, 1, 2].map((k) => q[b + k] - q[a + k]), w = [0, 1, 2].map((k) => q[d + k] - q[a + k]), e = [0, 1, 2].map((k) => at[k] - q[a + k]), dot = (x: number[], y: number[]) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
+      const uu = dot(u, u), ww = dot(w, w), uw = dot(u, w), D = uu * ww - uw * uw
+      if (D < 1e-14) continue
+      const s = (ww * dot(e, u) - uw * dot(e, w)) / D, r = (uu * dot(e, w) - uw * dot(e, u)) / D, off = e.map((v, k) => v - s * u[k] - r * w[k])
+      const cost = Math.hypot(...off) + 0.05 * Math.max(0, -s, -r, s + r - 1)
+      if (cost < best) (best = cost), (found = [[c[0], 1 - s - r], [c[1], s], [c[2], r]])
+    }
+    return found
+  }
+  for (const { ring, rows } of hems) {
+    let last = ring
+    const edge = new Set(ring)
+    for (const [along, inward] of rows) {
+      const row = ring.map((v, i) => {
+        const a = ring[(i + ring.length - 1) % ring.length], b = ring[(i + 1) % ring.length], e = [0, 1, 2].map((k) => q[b * 3 + k] - q[a * 3 + k]), m = facing.subarray(v * 3, v * 3 + 3)
+        const o = [e[1] * m[2] - e[2] * m[1], e[2] * m[0] - e[0] * m[2], e[0] * m[1] - e[1] * m[0]], l = Math.hypot(...o) || 1
+        const on = spot([0, 1, 2].map((k) => q[v * 3 + k] + (o[k] / l) * along), edge, along)
+        for (let k = 0; k < 3; k++) positions.push(q[v * 3 + k] + (o[k] / l) * along - m[k] * inward)
+        from.push(from[v]); turnedIn.push({ on, inward }); bones.push(bones[v]); band.push(0)
+        return from.length - 1
+      })
+      ring.forEach((_, i) => { const j = (i + 1) % ring.length; indices.push(last[j], last[i], row[i], last[j], row[i], row[j]) })
+      last = row
+    }
+  }
+  if (overlay) {
+    const { triangles, seam, edge, proud } = overlay, over = new Map<number, number>()
+    const add = (v: number, at: number[], on: Anchor, inward: number) => { positions.push(...at.map((c, k) => c - inward * facing[v * 3 + k])); from.push(from[v]); turnedIn.push({ on, inward }); bones.push(bones[v]); band.push(1); return from.length - 1 }
+    const copy = (v: number) => { let i = over.get(v); if (i === undefined) over.set(v, (i = add(v, [...q.subarray(v * 3, v * 3 + 3)], [[v, 1]], -proud))); return i }
+    for (const v of triangles) indices.push(copy(v))
+    // round edges: down to the cloth at the seam, over and in at the neck
+    for (const [ring, rows] of [[seam, [[0.0012, -proud * 0.75], [0.0016, -proud * 0.25], [0.0012, 0.0005]]], [edge, [[0.0014, -proud * 0.7], [0.0018, -proud * 0.1], [0.0008, 0.0012], [-0.012, 0.0016]]]] as [number[], [number, number][]][]) {
+      const rim = new Set(ring)
+      let last = ring.map(copy)
+      for (const [along, inward] of rows) {
+        const row = ring.map((v, i) => {
+          const a = ring[(i + ring.length - 1) % ring.length], b = ring[(i + 1) % ring.length], e = [0, 1, 2].map((k) => q[b * 3 + k] - q[a * 3 + k]), m = facing.subarray(v * 3, v * 3 + 3)
+          const o = [e[1] * m[2] - e[2] * m[1], e[2] * m[0] - e[0] * m[2], e[0] * m[1] - e[1] * m[0]], l = Math.hypot(...o) || 1, at = [0, 1, 2].map((k) => q[v * 3 + k] + (o[k] / l) * along)
+          return add(v, at, spot(at, rim, along), inward)
+        })
+        ring.forEach((_, i) => { const j = (i + 1) % ring.length; indices.push(last[j], last[i], row[i], last[j], row[i], row[j]) })
+        last = row
+      }
+    }
+  }
+  const lines = hems.filter((h) => h.seamed).map((h) => h.ring), fromEdge = Float32Array.from({ length: from.length }, (_, i) => {
+    if (i >= n) return 0
+    let best = 1
+    for (const ring of lines) for (let j = 0; j < ring.length; j++) {
+      const a = ring[j] * 3, b = ring[(j + 1) % ring.length] * 3, e = [0, 1, 2].map((k) => q[b + k] - q[a + k]), o = [0, 1, 2].map((k) => q[i * 3 + k] - q[a + k]), t = Math.min(1, Math.max(0, (o[0] * e[0] + o[1] * e[1] + o[2] * e[2]) / (e[0] ** 2 + e[1] ** 2 + e[2] ** 2)))
+      best = Math.min(best, Math.hypot(o[0] - t * e[0], o[1] - t * e[1], o[2] - t * e[2]))
+    }
+    return best
+  })
+  const total = from.length, skinIndex = new Uint16Array(total * 4), skinWeight = new Float32Array(total * 4)
+  bones.forEach((sum, i) => { const best = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = best.reduce((s, b) => s + b[1], 0); best.forEach(([b, w], k) => { skinIndex[i * 4 + k] = b; skinWeight[i * 4 + k] = w / all }) })
+
+  // the skin more than 30 mm inside every hem is not drawn
+  const covered = new Float32Array(p.length / 3), border = hems.flatMap((h) => h.ring)
+  const own = new Set<number>(); anchors.forEach((a) => { if (a.length === 1) own.add(a[0][0]) })
+  for (const v of own) { let far = 9; for (const b of border) far = Math.min(far, Math.hypot(p[v * 3] - skin[b * 3], p[v * 3 + 1] - skin[b * 3 + 1], p[v * 3 + 2] - skin[b * 3 + 2])); covered[v] = far > 0.03 ? 1 : 0 }
+  const hidden = Uint8Array.from({ length: joined.indices.length / 3 }, (_, t) => covered[joined.indices[t * 3]] && covered[joined.indices[t * 3 + 1]] && covered[joined.indices[t * 3 + 2]])
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), skinIndex, skinWeight, band: Uint8Array.from(band), from, turnedIn, hidden, under: Uint8Array.from(covered, (_, v) => +own.has(v)), outer: n, outerIndices: corners.length, fromEdge, arm }
+}
