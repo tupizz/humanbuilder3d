@@ -81,7 +81,8 @@ export function hipProbes(body: Body) {
     }
   }
   const angle = (a: number) => Math.atan2(belly[a + 1][1] - belly[a][1], belly[a + 1][0] - belly[a][0])
-  for (let a = 0; a + 2 < belly.length; a++) corner = Math.max(corner, (Math.abs(angle(a + 1) - angle(a)) * 180) / Math.PI)
+  // the crease it rests in turns the other way and does not count
+  for (let a = 0; a + 2 < belly.length; a++) corner = Math.max(corner, ((angle(a) - angle(a + 1)) * 180) / Math.PI)
   return { foldBelowCrotch: crotch - inside.y, foldDepth: inside.depth, foldOutside: outside, cleft, flat, corner }
 }
 
