@@ -19,7 +19,7 @@ export const POSES: Record<string, Angles> = {
   handsBehindHead: both({ arm: { flex: d(30), abd: d(140), rot: d(-90), elbow: d(140) } }),
   armsForward: both({ arm: { flex: d(90), elbow: d(6) } }),
   squat: {
-    ...both({ leg: { flex: d(116), knee: d(128), dorsi: d(38), abd: d(14), rot: d(14) }, arm: { flex: d(85), elbow: d(12) } }),
+    ...both({ leg: { flex: d(116), knee: d(128), dorsi: d(38), inversion: d(14), abd: d(14), rot: d(14) }, arm: { flex: d(85), elbow: d(12) } }),
     pelvis: { tilt: d(26) },
     spine: { flex: d(12) },
     neck: { flex: d(-18) },
