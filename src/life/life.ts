@@ -61,7 +61,7 @@ export class Life {
     if (watched !== 'far' && attend.looking === 'far') this.goOn(attend.why, true)
     if (attend.turning) stance.turning()
     else if (turning) {
-      stance.settle(frame)
+      stance.settle(frame, attend.face)
       this.goOn(stance.why)
     }
     const { arms } = stance

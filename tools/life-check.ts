@@ -1,10 +1,10 @@
 /**
- * node tools/life-check.ts [--write]  -  the numbers of three people waiting, from the finished poses, in about a minute.
+ * node tools/life-check.ts [rests,turns,together,floor]  -  the numbers of people waiting, from the finished poses.
  *   rests     hours of standing with a stub in place of the engine: time on one leg, waits, no hidden beat
  *   turns     when head, chest, hips and feet start after the ball moved, over many people
+ *   together  how often two of three heads start as one
  *   floor     slide, sinking, force and limbs over ninety seconds of the real three, with taps
  */
-import { writeFileSync } from 'node:fs'
 import { bone } from '../src/body/skeleton.ts'
 import { cast } from '../src/life/cast.ts'
 import { wrap } from '../src/life/chance.ts'
@@ -17,9 +17,8 @@ import { measure } from '../src/person/measure.ts'
 import { createPerson } from '../src/person/person.ts'
 
 const deg = Math.PI / 180
-const report: Record<string, unknown> = {}
+const wanted = (process.argv[2] ?? 'rests,turns,together,floor').split(',')
 const say = (name: string, value: Record<string, unknown>) => {
-  report[name] = value
   console.log(name.padEnd(16), Object.entries(value).map(([k, v]) => `${k} ${typeof v === 'number' ? Number(v.toFixed(2)) : v}`).join(' | '))
 }
 const quantile = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(q * v.length))]
@@ -46,7 +45,7 @@ function beat(signal: number[], every: number): { share: number; period: number 
   return best
 }
 
-for (const [name, age] of [['young', 30], ['old', 72]] as const) {
+if (wanted.includes('rests')) for (const [name, age] of [['young', 30], ['old', 72]] as const) {
   const HOURS = 0.5
   const waits: number[] = []
   let leg = 0, ticks = 0, crowded = 0, silent = 0, large = 0, worst = 0
@@ -61,10 +60,8 @@ for (const [name, age] of [['young', 30], ['old', 72]] as const) {
       ticks++
       since += TICK
       if (life.now.resting !== 'even') leg++
-      if (life.now.resting !== before) {
-        waits.push(since)
-        ;(since = 0), (before = life.now.resting), large++
-      }
+      if (life.now.resting !== before) (before = life.now.resting), large++
+      if (/leg had enough|even had lasted|little change/.test(life.began ?? '')) waits.push(since), (since = 0)
       if (life.began !== undefined) {
         if (!life.began) silent++
         if (i * TICK - event < 1.99) crowded++
@@ -72,9 +69,9 @@ for (const [name, age] of [['young', 30], ['old', 72]] as const) {
       }
       if (i % 30 === 0) minute.push(ask.stand!.left)
     }
-    worst = Math.max(worst, beat(minute.slice(0, 240), 0.5).share)
+    worst = Math.max(worst, beat(minute, 0.5).share)
   }
-  say(`rests ${name}`, { 'on one leg %': (100 * leg) / ticks, 'mean wait s': waits.reduce((a, b) => a + b, 0) / waits.length, 'median s': quantile(waits, 0.5), 'changes an hour': large / 8 / HOURS, 'events under 2 s apart': crowded, 'without a reason': silent, 'strongest beat of 2 min': worst })
+  say(`rests ${name}`, { 'on one leg %': (100 * leg) / ticks, 'mean wait s': waits.reduce((a, b) => a + b, 0) / waits.length, 'median s': quantile(waits, 0.5), 'changes an hour': large / 8 / HOURS, 'events under 2 s apart': crowded, 'without a reason': silent, 'strongest beat share': worst })
 }
 
 interface Start { head: number; chest: number; hips: number; first: number; second: number; steps: number; seconds: number }
@@ -109,16 +106,17 @@ function noticing(seed: number, age: number, angle: number): Start | undefined {
     }
     down = { ...frame.contact }
   }
+  if (process.env.WHY) console.log(seed, at, lifts.length, arrived, life.now)
   if (at.head === undefined || at.chest === undefined || at.hips === undefined || !arrived) return undefined
   return { head: at.head, chest: at.chest - at.head, hips: at.hips - at.head, first: lifts[0] - at.head, second: lifts[1] - at.head, steps, seconds: arrived - at.head }
 }
-for (const [name, age] of [['young', 28], ['old', 72]] as const) {
+if (wanted.includes('turns')) for (const [name, age] of [['young', 28], ['old', 72]] as const) {
   const starts = Array.from({ length: 12 }, (_, k) => noticing(k + 1, age, (k % 2 ? 1 : -1) * (150 + 2 * k) * deg)).filter((s) => !!s)
   const spread = (key: keyof Start) => [0.1, 0.5, 0.9].map((q) => quantile(starts.map((s) => s[key]), q).toFixed(2)).join('/')
   say(`half turn ${name}`, { noticed: `${starts.length} of 12`, head: spread('head'), 'then chest': spread('chest'), hips: spread('hips'), 'first foot': spread('first'), 'second foot': spread('second'), steps: spread('steps'), seconds: spread('seconds') })
 }
 
-{
+if (wanted.includes('together')) {
   // two of three heads together, over many groups: only the noticing, no engine needed
   let together = 0
   const SEEDS = 200
@@ -138,7 +136,7 @@ for (const [name, age] of [['young', 28], ['old', 72]] as const) {
   say('not one machine', { 'groups with two heads within 2 ticks %': (100 * together) / SEEDS })
 }
 
-{
+if (wanted.includes('floor')) {
   const waiting = new Waiting(cast(0), true)
   const taps: [number, number, number][] = [[20, -0.9, -1.3], [28, 1.1, 0.9], [36, 0, 0], [37, 1.4, -1], [46, -1.2, 1.2], [47.2, -0.4, -1.6], [60, 0.5, 1.5]]
   const moments: Moment[][] = waiting.people.map(() => [])
@@ -168,5 +166,3 @@ for (const [name, age] of [['young', 28], ['old', 72]] as const) {
     say(`90 s ${p.person.sex ? 'man' : 'woman'} ${p.person.age}`, { 'slide mm': slide(all) * 1000, 'sinks mm': -1000 * Math.min(...all.flatMap((m) => [m.clearance.l, m.clearance.r])), 'force outside cm': outside * 100, 'at s': (force.findIndex((x) => x.outside === outside) + 3) / 60, jolt, 'limb inside cm': `${(hit.depth * 100).toFixed(1)} ${hit.where}`, 'head past chest deg': twist, 'drifted cm': away * 100 })
   })
 }
-
-if (process.argv.includes('--write')) writeFileSync('out/life-check.json', JSON.stringify(report, null, 1))

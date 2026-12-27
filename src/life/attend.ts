@@ -30,7 +30,8 @@ export class Attend {
   private idle: number
   private glance: number
   private aside = 0
-  private face = 0
+  /** the way the feet should end at */
+  face = 0
   private back = Infinity
   private readonly leads: { chest: number; hips: number }[] = []
 
@@ -103,7 +104,7 @@ export class Attend {
     // what is followed has gone on while the feet were moving
     else if (s && this.turning && Math.abs(wrap(this.aim.yaw - this.face)) > 30 * deg) this.turn(frame, this.aim.yaw)
     const left = wrap(this.face - feet)
-    if (this.turning && Math.abs(wrap(this.face - frame.heading)) < 4 * deg && frame.state === 'stand') this.turning = false
+    if (this.turning && frame.state === 'stand' && (['l', 'r'] as const).some((s) => Math.abs(wrap(this.face - frame.step[s].heading)) < 4 * deg)) this.turning = false
 
     const g = Math.abs(around), way = Math.sign(this.turning ? left : around)
     this.leads.unshift(

@@ -58,8 +58,8 @@ export class Stance {
   }
 
   /** Turned round, the foot that went first still points behind: the weight goes to the other one and it is brought round. */
-  settle(frame: Frame) {
-    const behind = (s: Side) => Math.abs(wrap(frame.step[s].heading - frame.heading))
+  settle(frame: Frame, face: number) {
+    const behind = (s: Side) => Math.abs(wrap(frame.step[s].heading - face))
     const side: Side = behind('l') > behind('r') ? 'l' : 'r'
     if (behind(side) < 6 * deg) return
     this.change(other(side), 'one foot was left behind by the turn')
@@ -103,7 +103,7 @@ export class Stance {
   /** Of a few places for the free foot, the one that brings the person back to where they began. */
   private place(frame: Frame, over: Side): FreeFoot {
     const { pick } = this
-    const foot = frame.step[over], sin = Math.sin(frame.heading), cos = Math.cos(frame.heading)
+    const foot = frame.step[over], sin = Math.sin(foot.heading), cos = Math.cos(foot.heading)
     const aside = over === 'l' ? -1 : 1
     const width = Math.abs((frame.step.l.x - frame.step.r.x) * cos - (frame.step.l.z - frame.step.r.z) * sin)
     let best: FreeFoot | undefined, far = Infinity

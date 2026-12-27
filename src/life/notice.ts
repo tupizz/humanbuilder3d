@@ -28,7 +28,8 @@ export class Notice {
       if (moving && (!before?.moving || s.since < before.since)) {
         const cares = !this.draw.chance(0.35 * (1 - this.attention))
         const tail = -Math.log(1 - this.draw.next()) * (this.attention < 0.5 ? 0.9 : 0.25)
-        state.due = cares ? 0.35 + 0.00055 * this.age + tail + (behind(s) ? 0.3 : 0) : undefined
+        // the less somebody attends, the later the ball gets through to them
+        state.due = cares ? 0.35 + 0.00055 * this.age + 1.2 * (1 - this.attention) + tail + (behind(s) ? 0.3 : 0) : undefined
       }
       if (state.due === undefined) return false
       state.due -= dt

@@ -20,11 +20,12 @@ export function cast(number: number): Member[] {
       { id: 'c', person: createPerson(13, { sex: 0, age: 24, height: 1.66, fat: 0.25 }), attention: 0.65, spot: SPOTS[2] },
     ]
   const rng = createRng(number, 'cast')
-  const first = Math.floor(rng.next() * 3)
+  const first = Math.floor(rng.next() * 3), shift = Math.floor(rng.next() * 3)
+  // one of each: quick, middling, absent-minded
   // the tallest stands behind, and at most one of the three is past 65
   return SPOTS.map((spot, i) => {
     const age = Math.round(i === first ? rng.range(60, 80) : rng.range(20, 55))
-    return { id: 'abc'[i], person: createPerson((number * 97 + i) >>> 0, { sex: i === 1 || rng.next() < 0.4 ? 1 : 0, age }), attention: rng.range(0.35, 0.95), spot }
+    return { id: 'abc'[i], person: createPerson((number * 97 + i) >>> 0, { sex: i === 1 || rng.next() < 0.4 ? 1 : 0, age }), attention: [0.4, 0.65, 0.9][(i + shift) % 3], spot }
   })
 }
 
