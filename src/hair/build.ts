@@ -5,6 +5,7 @@ import { vertexNormals } from '../person/part.ts'
 import { measure } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
 import type { Rgb } from './color.ts'
+import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
 import { ribbons, depthOf, weightsBelow, type Ribbons } from './geometry.ts'
 import { growHead, HANGS } from './grow.ts'
@@ -18,6 +19,8 @@ export interface HairData {
   /** the strands of the head, of the brows and lashes, and of the beard: the source of every drawing */
   strands: { head: Strand[]; brows: Strand[]; lashes: Strand[]; beard: Strand[] }
   parts: { head: Ribbons; brows: Ribbons; lashes: Ribbons; beard: Ribbons }
+  /** the texture of the ribbons, sent along by a worker the first time so that the page need not bake it */
+  atlas?: Mips
   colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb }
 }
 

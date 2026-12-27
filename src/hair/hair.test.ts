@@ -4,9 +4,11 @@ import { buildHeadScene } from '../head/scene.ts'
 import { joinPerson } from '../person/join.ts'
 import { createPerson } from '../person/person.ts'
 import { fromQuery, toQuery } from '../person/url.ts'
+import { ATLAS_COLUMNS, lockAtlas } from './atlas.ts'
 import { buildHair } from './build.ts'
 import { pigmentColor, SHADES } from './color.ts'
 import { hairSpec } from './spec.ts'
+import { COVER } from './strand.ts'
 import { make } from './testing.ts'
 
 describe('hair', () => {
@@ -56,6 +58,15 @@ describe('hair', () => {
     expect(share(55, (s) => s.grey > 0)).toBeGreaterThan(0.6)
     expect(share(55, (s) => s.grey > 0)).toBeLessThan(0.85)
     expect(share(25, (s) => s.grey > 0.05)).toBeLessThan(0.05)
+  })
+
+  it('the table of coverage is what the atlas holds', () => {
+    const { width, height, data } = lockAtlas().levels[0], w = width / ATLAS_COLUMNS
+    COVER.forEach((want, c) => {
+      let sum = 0
+      for (let y = 0; y < height; y++) for (let x = 0; x < w; x++) sum += data[(y * width + c * w + x) * 4]
+      expect(sum / 255 / w / height).toBeCloseTo(want, 1.5)
+    })
   })
 
   it('more melanin makes darker hair, and red comes from pheomelanin', () => {

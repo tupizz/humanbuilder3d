@@ -6,7 +6,7 @@ import {
   abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
   normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
-import { ATLAS_COLUMNS, lockAtlas } from '../hair/atlas.ts'
+import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import type { Rgb } from '../hair/color.ts'
 import type { Ribbons } from '../hair/geometry.ts'
@@ -16,9 +16,9 @@ type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
 
 let made: THREE.DataTexture | undefined
-function atlas(): THREE.DataTexture {
+function atlas(mips?: Mips): THREE.DataTexture {
   if (made) return made
-  const mips = lockAtlas()
+  mips ??= lockAtlas()
   const t = new THREE.DataTexture(mips.levels[0].data, mips.width, mips.height)
   t.mipmaps = mips.levels.map((l) => ({ data: l.data, width: l.width, height: l.height }))
   t.generateMipmaps = false
@@ -211,6 +211,7 @@ function ribbonGeometry(r: Ribbons) {
 
 /** The meshes of one person's hair. `skeleton` makes them follow the body; without it they are a rigid part of what holds them. */
 export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton; bindMatrix: THREE.Matrix4 }): HairObject {
+  atlas(data.atlas)
   const object = new THREE.Group()
   let triangles = 0, bytes = 0
   const wide = uniform(1)

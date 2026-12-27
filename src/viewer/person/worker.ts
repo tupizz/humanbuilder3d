@@ -5,6 +5,7 @@ import { paintRoots } from '../../hair/skin.ts'
 import { buildHeadScene } from '../../head/scene.ts'
 import { joinPerson } from '../../person/join.ts'
 import type { Person } from '../../person/person.ts'
+import { forPage } from '../hair/post.ts'
 import { paintPerson } from '../../skin/paint.ts'
 
 self.onmessage = ({ data }: MessageEvent<Person>) => {
@@ -18,5 +19,6 @@ self.onmessage = ({ data }: MessageEvent<Person>) => {
   // The hair comes after, so the person is not kept waiting for it.
   const before = performance.now()
   const hair = buildHair(data, head, joined)
-  postMessage({ hairFor: data, hair: { ...hair, strands: undefined }, hairMs: performance.now() - before })
+  const hairMs = performance.now() - before
+  postMessage({ hairFor: data, hair: forPage(hair), hairMs })
 }

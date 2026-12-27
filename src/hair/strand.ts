@@ -23,4 +23,4 @@ export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, fr
 export const isFlat = (column: number) => column === Column.stubble || column === Column.sparse
 
 /** Share of the ribbon that hair covers, by column: what the atlas really has (checked in the tests). */
-export const COVER = [0.59, 0.42, 0.29, 0.12, 0.8, 0.32, 0.14, 0.27, 0.05, 0.02, 0.75, 0.75, 0.4]
+export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.74, 0.52]

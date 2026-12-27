@@ -70,6 +70,11 @@ export function shells(head: Head, spec: HairSpec, seed: number, count: number, 
   g.setIndex(new THREE.BufferAttribute(index, 1))
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.6 })
   m.alphaToCoverage = true
+  m.blending = THREE.CustomBlending
+  m.blendSrc = THREE.OneFactor
+  m.blendDst = THREE.ZeroFactor
+  m.blendSrcAlpha = THREE.ZeroFactor
+  m.blendDstAlpha = THREE.OneFactor
   const s = attribute<'vec4'>('shell', 'vec4')
   const cell = s.zw.mul(spec.curl === 'coily' ? 0.9 : 1.5)
   const id = floor(cell), f = fract(cell).sub(0.5)
