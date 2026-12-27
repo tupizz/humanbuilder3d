@@ -12,11 +12,11 @@ import type { PersonPatch } from '../../src/person/person.ts'
 import { writePng } from '../preview/png.ts'
 import { render, type Picture, type PreviewMesh } from '../preview/raster.ts'
 import { label, sheet } from '../preview/sheet.ts'
-import { CURVES, PIECES, someone } from './body.ts'
-import type { Thing } from './acts.ts'
+import { someone } from './body.ts'
+import type { Thing } from '../../src/motion/real/acting.ts'
 import { drawOf } from '../../src/motion/real/gait.ts'
-import { moves } from '../../src/motion/analyse.ts'
-import { People } from './pieces.ts'
+import { known, moves } from '../../src/motion/analyse.ts'
+import { People } from '../../src/motion/real/people.ts'
 
 const FPS = 30, W = 480, H = 620, OUT = 'out/base-movimento'
 
@@ -141,7 +141,7 @@ export type Performer = 'engine' | 'learned' | 'page'
 export function performer(kind: Performer, who: ReturnType<typeof someone>, seed: number): Moving {
   if (kind === 'engine') return new Mover(who.rig, who.person)
   if (kind === 'page') return moves(who.rig, who.person)
-  return new People(who.rig, who.person, CURVES, PIECES, drawOf(seed))
+  return new People(who.rig, who.person, known, drawOf(seed))
 }
 
 /** Pictures of one scene, one row of views for each side. */
@@ -155,7 +155,7 @@ export function* play(name: string, kinds: Performer[], times?: number[], size: 
     a.m.only = { piece: act.piece }
     a.m.advance(1 / 60)
     a.m.prepare(act.kind, act.thing, act.up)
-    a.m.props = () => [thingMesh(act.thing)]
+    Object.assign(a.m, { props: () => [thingMesh(act.thing)] })
   }
   const end = times ? times.at(-1)! : scene.to
   let shot = 0

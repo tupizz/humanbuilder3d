@@ -175,9 +175,24 @@ export class Piece {
   }
 }
 
+/** a footprint of a piece goes where the foot already stands */
+export function pin(q: Stand, on: Stand, at: Place) {
+  const c = Math.cos(at.heading), s = Math.sin(at.heading), a = on.x - at.x, b = on.z - at.z
+  Object.assign(q, { x: a * c - b * s, z: a * s + b * c, yaw: wrap(on.yaw - at.heading) })
+}
+/** The last footprints of a piece become those of a person at ease, about where the recorded ones were. */
+export function settle(piece: Piece, ease: Record<Side, Stand>): [number, number] {
+  const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }
+  const mx = (ends.l.x + ends.r.x - ease.l.x - ease.r.x) / 2, mz = (ends.l.z + ends.r.z - ease.l.z - ease.r.z) / 2
+  for (const s of SIDES) Object.assign(ends[s], { x: ease[s].x + mx, z: ease[s].z + mz, yaw: ease[s].yaw })
+  return [mx, mz]
+}
+
 /** A recorded piece on the floor of the world; a stop goes over into the person's own rest. */
 export class Playing implements Source {
   t: number
+  /** what is done standing: whether somebody stays down until told to rise */
+  hold?: boolean
   readonly at: Place
   readonly piece: Piece
   protected readonly shape: FootShape

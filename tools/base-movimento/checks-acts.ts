@@ -6,11 +6,13 @@ import { rotate } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import type { Frame } from '../../src/motion/mover.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { ball, box, BOXES, HOIST, type Thing } from './acts.ts'
-import { CURVES, PIECES, someone } from './body.ts'
-import { handFrame } from './hand.ts'
+import { HOIST, type Thing } from '../../src/motion/real/acting.ts'
+import { ball, box, BOXES } from './things.ts'
+import { someone } from './body.ts'
+import { known } from '../../src/motion/analyse.ts'
+import { handFrame } from '../../src/motion/real/hand.ts'
 import { drawOf } from '../../src/motion/real/gait.ts'
-import { People } from './pieces.ts'
+import { People } from '../../src/motion/real/people.ts'
 import { check, f, FASTEST, line, SIDES, sub, tick, WHO, type Body, type Tick } from './rules.ts'
 
 type Side = 'l' | 'r'
@@ -20,7 +22,7 @@ interface Moment { thing?: Thing; skin: Float32Array; held: boolean; /** seconds
 interface Film { ticks: Tick[]; moments: Moment[]; hand: Record<Side, number[]> }
 
 function film(s: Body, kind: Kind, piece: number, thing?: Thing): Film {
-  const m = new People(s.rig, s.person, CURVES, PIECES, drawOf(1)), ticks: Tick[] = [], moments: Moment[] = []
+  const m = new People(s.rig, s.person, known, drawOf(1)), ticks: Tick[] = [], moments: Moment[] = []
   m.only = { piece }
   m.advance(1 / 60)
   const act = m.prepare(kind === 'shoulder' ? 'lift' : kind, thing, kind === 'shoulder'), hand: Film['hand'] = { l: [], r: [] }
@@ -121,7 +123,7 @@ if (who === 'broken') {
   x = copy(); x.ticks.forEach((t, i) => { if (i > late) for (const k of ['heel', 'ball', 'toe'] as const) t.soles.l[k][0] += 0.0004 * (i - late) })
   tell('foot creeps', x, (_, c) => c.slide > 10)
 } else {
-  const s = someone(WHO[who]), all = PIECES.pieces as { kind: string }[]
+  const s = someone(WHO[who]), all = known.lib.pieces as { kind: string }[]
   for (const kind of ['crouch', 'lift', 'shoulder', 'pick'] as const) {
     if (only && only !== kind) continue
     const boxed = kind === 'lift' || kind === 'shoulder'

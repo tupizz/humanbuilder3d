@@ -3,13 +3,13 @@
  * works for a leg that hangs; with the thigh level that turn swings the shin sideways, and the leg ran into its limits,
  * 14 cm off its footprint. Here knee, hip and turn come from the triangle of the leg, and the turn is searched.
  */
-import { LIMITS, type Leg } from '../../src/body/joints.ts'
-import { inverse, mul, rotate, rx, ry, rz, type Quat } from '../../src/body/quat.ts'
-import { bone } from '../../src/body/skeleton.ts'
-import { legChain, type FootGoal, type Rig } from '../../src/motion/solver.ts'
-import { clamp } from '../../src/person/person.ts'
-import type { Vec3 } from '../../src/person/vec.ts'
-import { deg } from '../../src/motion/real/legs.ts'
+import { LIMITS, type Leg } from '../../body/joints.ts'
+import { inverse, mul, rotate, rx, ry, rz, type Quat } from '../../body/quat.ts'
+import { bone } from '../../body/skeleton.ts'
+import { legChain, type FootGoal, type Rig } from '../solver.ts'
+import { clamp } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
+import { deg } from './legs.ts'
 
 const within = (v: number, [a, b]: readonly [number, number]) => clamp(v, a * deg, b * deg)
 const over = (v: number, [a, b]: readonly [number, number]) => Math.max(0, a * deg - v, v - b * deg)

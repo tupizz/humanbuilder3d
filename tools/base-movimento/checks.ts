@@ -5,9 +5,10 @@ import { bone } from '../../src/body/skeleton.ts'
 import { atEase } from '../../src/life/ease.ts'
 import type { Command } from '../../src/motion/mover.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { CURVES, PIECES, someone } from './body.ts'
+import { someone } from './body.ts'
+import { known } from '../../src/motion/analyse.ts'
 import { drawOf } from '../../src/motion/real/gait.ts'
-import { People } from './pieces.ts'
+import { People } from '../../src/motion/real/people.ts'
 import { apart, check, f, FASTEST, FASTEST_WALK, JOINTS, joints, line, record, SIDES, sub, WHO, type Tick } from './rules.ts'
 
 const deg = Math.PI / 180
@@ -74,7 +75,7 @@ if (who === 'broken') {
   const cut = fine.slice(5 * 240).map((x) => ({ ...x, p: x.p.map((v) => [...v] as Vec3) }))
   let count = 0; cut.forEach((x, k) => { if (k && x.contact.l && !cut[k - 1].contact.l) count++; if (count % 2) x.p[hand][1] += 0.03 })
   // a first step and a stop cut in hard: nothing of what the body did is carried over
-  const cutIn = new People(s.rig, s.person, CURVES, PIECES, drawOf(1))
+  const cutIn = new People(s.rig, s.person, known, drawOf(1))
   ;(cutIn as unknown as { blend: (b: object) => object }).blend = (b) => b
   const go = SCENES.go.script.slice(0, 2), hard = check(record(cutIn, s, go, 7), 0.3, 7), soft = check(record('learned', s, go, 7), 0.3, 7)
   console.log(hard.snap > 60 && soft.snap <= 60 ? 'caught ' : 'MISSED ', 'change without blending'.padEnd(28), line(hard))
@@ -82,8 +83,8 @@ if (who === 'broken') {
 } else if (kind === 'piece') {
   const [sort, number, ...speeds] = process.argv.slice(4), s = someone(WHO[who])
   for (const speed of speeds.map(Number)) {
-    const m = new People(s.rig, s.person, CURVES, PIECES, drawOf(1)), start = sort === 'start'
-    const r = PIECES.pieces.filter((p: { kind: string }) => p.kind === sort)[+number], bend = speed / (r.froude * Math.sqrt(9.81 * m.gait.leg))
+    const m = new People(s.rig, s.person, known, drawOf(1)), start = sort === 'start'
+    const r = known.lib.pieces.filter((p: { kind: string }) => p.kind === sort)[+number], bend = speed / (r.froude * Math.sqrt(9.81 * m.gait.leg))
     m.only = { kind: sort as 'stop', piece: +number, bend }
     const script: [number, Command][] = start ? [[0.1, { action: 'walk', speed }]] : [[0, { action: sort === 'halt' ? 'run' : 'walk', speed }], [2.5, { action: 'stop' }]]
     const all = record(m, s, script, start ? 3.2 : 5.6)

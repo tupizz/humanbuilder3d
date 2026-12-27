@@ -4,11 +4,12 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Frame } from '../../src/motion/mover.ts'
 import { failed, JOINS, judge, seam, type Finding, type Posed } from '../../src/motion/rules.ts'
 import { FIVE, SCENES } from '../../src/motion/scenarios.ts'
-import { ball, box, BOXES } from './acts.ts'
-import { CURVES, PIECES, someone, type Someone } from './body.ts'
+import { ball, box, BOXES } from './things.ts'
+import { someone, type Someone } from './body.ts'
+import { known } from '../../src/motion/analyse.ts'
 import { performer, type Moving } from './film.ts'
 import { drawOf } from '../../src/motion/real/gait.ts'
-import { People } from './pieces.ts'
+import { People } from '../../src/motion/real/people.ts'
 
 const OUT = 'out/base-movimento/judged', KINDS = ['engine', 'learned'] as const
 type Kind = (typeof KINDS)[number]
@@ -38,13 +39,13 @@ function scenes(s: Someone, only?: string): Row[] {
 
 /** what is done standing, every recording of it; the engine only crouches */
 function acts(s: Someone): Row[] {
-  const rows: Row[] = [], of = (kind: string) => PIECES.pieces.filter((p: { kind: string }) => p.kind === kind).length
+  const rows: Row[] = [], of = (kind: string) => known.lib.pieces.filter((p: { kind: string }) => p.kind === kind).length
   for (const [movement, kind, things, up] of [
     ['a box from the floor', 'lift', BOXES.map(box), false], ['a box onto the shoulder', 'lift', BOXES.map(box), true], ['something light, one arm', 'pick', [ball()], false],
   ] as const) {
     const all: Finding[] = []
     for (let piece = 0; piece < of(kind); piece++) for (const thing of things) {
-      const m = new People(s.rig, s.person, CURVES, PIECES, drawOf(1)), poses: Posed[] = []
+      const m = new People(s.rig, s.person, known, drawOf(1)), poses: Posed[] = []
       m.only = { piece }
       for (let i = 0; i < 6; i++) poses.push(pose(m.advance(1 / 60)))
       const act = m.prepare(kind, structuredClone(thing), up)

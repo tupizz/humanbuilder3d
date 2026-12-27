@@ -9,7 +9,7 @@
  */
 import { localRotations, type Angles, type Arm } from '../../body/joints.ts'
 import type { World } from '../../body/pose.ts'
-import { mul, rotate, ry, type Quat } from '../../body/quat.ts'
+import { mul, rotate, ry } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { clamp, mix, type Person } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
@@ -18,11 +18,14 @@ import { footShape, goalSole, planted, sole, type FootShape } from '../feet.ts'
 import type { Command, Frame } from '../mover.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../solver.ts'
 import { ground, type Flight } from '../terrain.ts'
+import type { Acting, Thing } from './acting.ts'
 import { Clearance } from './clear.ts'
-import { drawOf, type Curves } from './gait.ts'
+import type { Doing } from './doing.ts'
+import { drawOf } from './gait.ts'
 import { Learned } from './learned.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, wrap, type Side } from './legs.ts'
-import { ARM, BEND, Piece, Playing, put, type Body, type Kind, type Library, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
+import type { Known } from './known.ts'
+import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
 
 /** The gait, carried to where it goes on. */
 class Walking implements Source {
@@ -98,29 +101,28 @@ export class People {
   /** the stairs of the world */
   readonly flights: Flight[] = []
   private readonly person: Person
-  private readonly curves: Curves
-  protected readonly lib: Library
+  private readonly known: Known
   private readonly draw: number[]
-  protected readonly shape: FootShape
-  protected readonly leg: number
+  private readonly shape: FootShape
+  private readonly leg: number
   private readonly hips: Vec3
   private walking: Walking
-  protected source: Source
+  private source: Source
   /** a gait that is brought to its full stride while the first steps are played */
   private spare?: { gait: Learned; seen: boolean; ready: boolean; foot: Side }
-  protected waiting = false
-  protected readonly later: Command[] = []
-  protected count = 0
+  private waiting = false
+  private readonly later: Command[] = []
+  private count = 0
   /** time since the source changed, what is left of the change, and whether the pose has to be solved here */
   private t = 0
   private left: Body = {}
   private rate: Body = {}
   private fades = 0
   private own = false
-  protected body: Body
+  private body: Body
   private bodyWas: Body
   private feet!: Record<Side, Held>
-  protected frame: Frame
+  private frame: Frame
   private before: Frame
   private sag = 0
   /** how far the flight of a run took the body from the recorded height, and how fast its mass rises */
@@ -129,20 +131,18 @@ export class People {
   private readonly straight = { x: 1, v: 0 }
   private readonly clear: Clearance
   /** this person at ease, standing at the origin */
-  protected readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
+  private readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
   /** for trying one piece on purpose: its number among those of its kind and its bend */
   only?: { kind?: Kind; piece?: number; bend?: number }
 
-  constructor(rig: Rig, person: Person, curves: Curves, lib: Library, draw: number[] = drawOf(1)) {
-    Object.assign(this, { rig, person, curves, lib, draw })
+  constructor(rig: Rig, person: Person, known: Known, draw: number[] = drawOf(1)) {
     this.rig = rig
     this.person = person
-    this.curves = curves
-    this.lib = lib
+    this.known = known
     this.draw = draw
     this.clear = new Clearance(rig)
     this.shape = footShape(rig.measures)
-    const gait = new Learned(rig, person, curves, draw)
+    const gait = new Learned(rig, person, known.curves, draw)
     this.leg = gait.leg
     this.hips = gait.hips
     this.source = this.walking = new Walking(gait, (a, w) => this.read(a, w))
@@ -182,6 +182,29 @@ export class People {
   }
 
   command(c: Command) {
+    if (c.action !== 'turn') this.wanted = undefined
+    const load = c.action === 'stairs' ? this.known.need('stairs') : c.action === 'crouch' ? this.known.need('acts') : undefined
+    if (!load) return this.order(c)
+    // whoever asks for something else meanwhile gets that, and what cannot be fetched our engine does alone
+    this.wanted = c
+    const go = () => { if (this.wanted === c) (this.wanted = undefined), this.order(c) }
+    load.then(go, go)
+  }
+  /** an order whose curves are on the way */
+  private wanted?: Command
+
+  private order(c: Command) {
+    const { acting } = this
+    if (acting) {
+      // up first, then whatever comes next
+      if (c.action === 'crouch' && acting.hold) return
+      acting.hold = false
+      if (c.action === 'stop') return
+    } else if (c.action === 'crouch' && this.standing && this.known.Doing) {
+      this.waiting = false
+      this.prepare('crouch', undefined, false, c.depth).hold = true
+      return void this.act()
+    }
     const still = this.standing, plays = this.source !== this.walking, { state } = this.frame
     // the newest wish takes the place of one that still waits, unless it only says which way
     if (c.action !== 'turn') this.later.splice(0, Infinity, ...this.later.filter((q) => q.action === 'turn' && this.spare))
@@ -203,6 +226,28 @@ export class People {
       if (c.action === 'crouch') this.later.push(c)
     } else this.pass(c)
   }
+  /** Crouching, or with something in the hands. */
+  private get acting() {
+    return this.source instanceof Playing && this.source.hold !== undefined ? this.source : undefined
+  }
+  private doing?: Doing
+  private next?: Acting
+  /** Gets something done standing ready without starting it, so that its thing lies where it will be taken. `known.need('acts')` comes first. */
+  prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false, depth = 1): Acting {
+    const { lib, Doing } = this.known, all = lib.pieces.filter((p) => p.kind === kind)
+    if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
+    this.doing ??= new Doing(this.rig)
+    const who = { prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape }
+    return (this.next = this.doing.prepare(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth))
+  }
+  /** Starts what was prepared. */
+  act() {
+    if (!this.next || !this.standing) return false
+    this.waiting = false
+    this.change(this.next, 1 / 60)
+    this.next = undefined
+    return true
+  }
   /** An order goes to the gait, and through it to the engine. */
   private pass(c: Command) {
     const known = this.gait.mover.flights.length
@@ -213,7 +258,7 @@ export class People {
   private turned(c: Command): Command {
     return 'heading' in c && c.heading !== undefined ? { ...c, heading: c.heading - this.walking.at.heading } : c
   }
-  protected get standing() {
+  private get standing() {
     return this.source instanceof Playing ? this.source.quiet : this.frame.state === 'stand' && this.frame.contact.l && this.frame.contact.r
   }
 
@@ -240,9 +285,9 @@ export class People {
     if (this.waiting && was) for (const s of SIDES) if (this.gait.current.contact[s] && !was[s]) { this.halt(s, dt); break }
     if (this.source instanceof Playing) {
       if (this.spare?.ready && this.source.over) this.join(dt)
-      else if (this.later.length && !this.spare && this.source.quiet) this.command(this.later.shift()!)
+      else if (this.later.length && !this.spare && this.source.quiet) this.order(this.later.shift()!)
       else if (!this.spare && this.source.over) this.fresh()
-    } else if (this.later.length && !this.waiting && this.standing) this.command(this.later.shift()!)
+    } else if (this.later.length && !this.waiting && this.standing) this.order(this.later.shift()!)
   }
 
   /** The gait of the coming walk is walked out of sight until it strikes with the right foot: first in the plan alone, and its last stride
@@ -257,7 +302,7 @@ export class People {
 
   /** Which recording: of the four nearest in speed the next one of this person, so that nobody stops twice alike. */
   private choose(kind: Kind, speed: number): { r: Recorded; bend: number } {
-    const froude = speed / Math.sqrt(G * this.leg), all = this.lib.pieces.filter((p) => p.kind === kind)
+    const froude = speed / Math.sqrt(G * this.leg), all = this.known.lib.pieces.filter((p) => p.kind === kind)
     const off = (p: Recorded) => Math.abs(Math.log(froude / p.froude)), [lo, hi] = BEND[kind]
     const near = [...all].sort((a, b) => off(a) - off(b)).filter((p, i) => i === 0 || (i < 4 && froude / p.froude > lo && froude / p.froude < hi))
     const r = this.only?.piece !== undefined ? all[this.only.piece] : near[this.count++ % near.length]
@@ -271,7 +316,7 @@ export class People {
     const { r, bend } = this.choose(this.only?.kind ?? (f.state === 'run' ? 'halt' : 'stop'), step.speed || f.speed)
     // somebody young at a common speed needs one more step; older people and faster ones take two
     const lead = f.state !== 'run' && this.person.age < SURE && step.speed / Math.sqrt(G * this.leg) < QUICK * r.froude ? 1 : 0
-    const piece = new Piece(this.lib.names, r, this.leg, (side !== r.foot) === !lead, bend)
+    const piece = new Piece(this.known.lib.names, r, this.leg, (side !== r.foot) === !lead, bend)
     if (lead) piece.enter(piece.stands[side].find((q) => q.from > 0)!.from)
     const first = piece.stands[side].find((q) => q.to > piece.from)!
     const at: Place = { x: 0, y: this.ground(step.x, step.z), z: 0, heading: f.heading }
@@ -281,25 +326,19 @@ export class People {
     for (const s of SIDES) {
       const q = piece.stands[s][0], down = q.from < piece.from || s === side
       // a foot that is in the air stays there, whatever the recorded one still did
-      if (down && f.contact[s]) this.pin(q, f.step[s], at)
+      if (down && f.contact[s]) pin(q, f.step[s], at)
       else if (down) piece.stands[s].shift()
     }
     // the last footprints are those of this person at ease, about where the recorded ones were
-    const [mx, mz] = this.settle(piece)
+    const [mx, mz] = settle(piece, this.ease.feet)
     const [rx, rz] = put(at, mx, mz), b = this.ease.body, [px, pz] = put({ ...at, x: rx, z: rz }, b.x, b.z)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + at.heading, face: b.face + at.heading }
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
     this.change(new Playing(piece, at, this.leg, this.shape, this.body, rest), dt)
   }
-  /** a footprint of a piece goes where the foot already stands */
-  protected pin(q: Stand, on: Stand, at: Place) {
-    const c = Math.cos(at.heading), s = Math.sin(at.heading), a = on.x - at.x, b = on.z - at.z
-    Object.assign(q, { x: a * c - b * s, z: a * s + b * c, yaw: wrap(on.yaw - at.heading) })
-  }
-
   private setOff(c: { speed?: number; heading?: number }) {
-    const gait = new Learned(this.rig, this.person, this.curves, this.draw), speed = c.speed ?? gait.walk.chosen
+    const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), speed = c.speed ?? gait.walk.chosen
     gait.command({ action: 'walk', speed })
     if (c.heading !== undefined) this.later.push({ action: 'turn', heading: c.heading })
     // the foot that carries less goes first
@@ -307,14 +346,14 @@ export class People {
     const free: Side = Math.abs(near('l') - near('r')) < 0.02 ? this.ease.free : near('l') > near('r') ? 'l' : 'r'
     const { r, bend } = this.choose('start', speed)
     // the steps are as long as those of the walk they lead to: the legs of the recorded skeletons are too short for theirs
-    const long = clamp(gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') / new Piece(this.lib.names, r, this.leg, false, 1).step, 0.8, 1.15)
-    const lead = (mirror: boolean) => { const p = new Piece(this.lib.names, r, this.leg, mirror, bend, long); return { p, first: p.stands.l[0].to < p.stands.r[0].to ? 'l' : 'r' } }
+    const long = clamp(gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') / new Piece(this.known.lib.names, r, this.leg, false, 1).step, 0.8, 1.15)
+    const lead = (mirror: boolean) => { const p = new Piece(this.known.lib.names, r, this.leg, mirror, bend, long); return { p, first: p.stands.l[0].to < p.stands.r[0].to ? 'l' : 'r' } }
     const tried = lead(false), piece = tried.first === free ? tried.p : lead(true).p
     const foot: Side = tried.first === free ? r.foot : other(r.foot), stay = other(free), first = piece.stands[stay][0]
     const heading = this.facing(), at: Place = { x: 0, y: this.level(), z: 0, heading }, [x, z] = put(at, first.x, first.z)
     at.x = stands[stay].x - x
     at.z = stands[stay].z - z
-    for (const s of SIDES) this.pin(piece.stands[s][0], stands[s], at)
+    for (const s of SIDES) pin(piece.stands[s][0], stands[s], at)
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
     piece.enter(Math.max(0, piece.stands[free][0].to - LEAN))
@@ -333,32 +372,24 @@ export class People {
     this.spare = undefined
     this.walking = new Walking(gait, (a, w) => this.read(a, w), at).among(this.flights)
     this.change(this.walking, dt)
-    for (const c of this.later.splice(0)) this.command(c)
+    for (const c of this.later.splice(0)) this.order(c)
   }
 
   /** The engine stands where this person stands, for whatever has no recording yet. */
   private fresh() {
-    const gait = new Learned(this.rig, this.person, this.curves, this.draw), p = this.prints()
+    const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), p = this.prints()
     this.walking = new Walking(gait, (a, w) => this.read(a, w), { x: (p.l.x + p.r.x) / 2, y: this.level(), z: (p.l.z + p.r.z) / 2, heading: this.facing() }).among(this.flights)
     this.change(this.walking, 1 / 60)
   }
 
-  /** The last footprints of a piece become those of this person at ease, about where the recorded ones were. */
-  protected settle(piece: Piece): [number, number] {
-    const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, e = this.ease.feet
-    const mx = (ends.l.x + ends.r.x - e.l.x - e.r.x) / 2, mz = (ends.l.z + ends.r.z - e.l.z - e.r.z) / 2
-    for (const s of SIDES) Object.assign(ends[s], { x: e[s].x + mx, z: e[s].z + mz, yaw: e[s].yaw })
-    return [mx, mz]
-  }
-
-  protected facing() {
+  private facing() {
     return this.source instanceof Playing ? this.source.at.heading : this.frame.heading
   }
-  protected level() {
+  private level() {
     return this.source instanceof Playing ? this.source.at.y : this.frame.step.l.y
   }
   /** where the feet stand now */
-  protected prints(): Record<Side, Stand> {
+  private prints(): Record<Side, Stand> {
     const out = {} as Record<Side, Stand>, now = this.source.look()
     for (const s of SIDES) {
       const q = now.feet[s].stand ?? { x: now.feet[s].goal.ankle[0], z: now.feet[s].goal.ankle[2], yaw: now.feet[s].goal.yaw }, h = this.own && this.feet[s].down ? this.feet[s].fix : undefined
@@ -368,7 +399,7 @@ export class People {
   }
 
   /** From now on `source` leads. It says the present moment; what the body does differently dies away. */
-  protected change(source: Source, dt: number) {
+  private change(source: Source, dt: number) {
     const now = source.look(), stood = this.prints(), f = this.frame
     const back = source instanceof Playing ? (source.advance(0.02), source.look()) : undefined
     if (back) source.advance(-0.02)
@@ -431,14 +462,6 @@ export class People {
     const down = bow + within(b.look - bow, 35 * deg, 52 * deg)
     // the neck takes half of a deep look down, on top of how far it is carried ahead
     return { yaw: b.face, pitch: -down, tilt: within(level + b.roll, 24 * deg, 40 * deg) - level, forward: Math.min(this.gait.mover.traits.neck * deg, 27 * deg - Math.max(0, down) / 2) }
-  }
-
-  /** For whoever bends deeper or takes hold of something. */
-  protected legs(solved: Solved, _position: Vec3, _pelvis: Quat, _goals: Record<Side, FootGoal>): Solved {
-    return solved
-  }
-  protected hands(solved: Solved, _look: Look): Solved {
-    return solved
   }
 
   /** Whether the legs of two poses are one to the eye: only then one of them stops being solved. */
@@ -521,7 +544,7 @@ export class People {
     }
     const run = (): Solved => {
       const out = solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: { l: arms('l'), r: arms('r') }, gaze }, this.frame.angles)
-      return this.legs(out, position, local, goals)
+      return this.acting ? this.doing!.legs(out, position, local, goals, this.frame.angles) : out
     }
     const missed = () => Math.max(...SIDES.map((side) => (contact[side] ? Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])) : 0)))
     // with both feet off the floor of a run the body falls as anything does: whoever was recorded had other legs and another weight
@@ -566,7 +589,7 @@ export class People {
     }
     for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
     this.clear.rest(dt)
-    solved = this.hands(solved, look)
+    if (look.hands) solved = this.doing!.grip(solved, look.hands)
     for (const side of SIDES) this.feet[side].goal = goals[side]
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
     if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || this.same(solved, base))) this.own = false

@@ -5,24 +5,20 @@
  * their prints, hands stay on the thing. People and boxes differ from the recorded ones, so the body goes as deep as its
  * own hands need, by more or less of the recorded way down; and the box goes up where shins, knees and belly leave it room.
  */
-import { localRotations } from '../../src/body/joints.ts'
-import { forward, type World } from '../../src/body/pose.ts'
-import { rotate } from '../../src/body/quat.ts'
-import { bone } from '../../src/body/skeleton.ts'
-import type { FootShape } from '../../src/motion/feet.ts'
-import { centreOfMass, type Rig } from '../../src/motion/solver.ts'
-import { clamp, mix } from '../../src/person/person.ts'
-import type { Vec3 } from '../../src/person/vec.ts'
+import { localRotations } from '../../body/joints.ts'
+import { forward, type World } from '../../body/pose.ts'
+import { rotate } from '../../body/quat.ts'
+import { bone } from '../../body/skeleton.ts'
+import type { FootShape } from '../feet.ts'
+import { centreOfMass, type Rig } from '../solver.ts'
+import { clamp, mix } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
 import { handFrame } from './hand.ts'
-import { deg, gentle, SIDES, smooth, type Side } from '../../src/motion/real/legs.ts'
-import { Playing, put, type Body, type Hold, type Look, type Piece, type Place } from '../../src/motion/real/piece.ts'
+import { deg, gentle, SIDES, smooth, type Side } from './legs.ts'
+import { Playing, put, type Body, type Hold, type Look, type Piece, type Place } from './piece.ts'
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
 export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; round?: boolean }
-/** what the lifts are made and judged with: a small light box and a big heavy one, a ball for one hand */
-export const BOXES: [Vec3, number][] = [[[0.32, 0.24, 0.24], 4], [[0.46, 0.34, 0.34], 15]]
-export const box = ([size, mass]: [Vec3, number]): Thing => ({ size, mass, at: [0, 0, 0], yaw: 0, roll: 0 })
-export const ball = (): Thing => ({ size: [0.07, 0.07, 0.07], mass: 0.1, at: [0, 0, 0], yaw: 0, roll: 0, round: true })
 
 const TAU = Math.PI * 2
 /** air between the body and what it carries, metres */
@@ -120,13 +116,13 @@ export class Room {
   }
 }
 
-export interface Act { piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean }
+export interface Act { piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
 
 /** A recorded piece done with our own feet and hands. */
 export class Acting extends Playing {
   readonly thing?: Thing
   /** for somebody who stays down until told to rise */
-  hold = false
+  override hold = false
   private readonly room: Room
   private readonly deep: number = 1
   private readonly extra: number = 0
@@ -159,7 +155,7 @@ export class Acting extends Playing {
     this.before = steps ? 1.02 : 0.05
     this.t = -this.before
     // calf and thigh meet before the hips are as low as those of the slim people who were recorded
-    if (this.kind === 'crouch') this.deep = 0.8 - 0.3 * clamp((a.rig.measures.bmi - 24) / 12, 0, 1)
+    if (this.kind === 'crouch') this.deep = (0.8 - 0.3 * clamp((a.rig.measures.bmi - 24) / 12, 0, 1)) * (a.depth ?? 1)
     if (this.kind === 'lift' && a.thing) {
       this.slow = 1 + 0.6 * smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.2)
       const plan = this.plan(a.thing)

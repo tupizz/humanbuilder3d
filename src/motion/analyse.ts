@@ -8,8 +8,14 @@ import { goalSole, footShape } from './feet.ts'
 import { convexHull, clampToHull, Mover, type Command, type Frame } from './mover.ts'
 import type { Posed } from './rules.ts'
 import type { People } from './real/people.ts'
+import { Doing } from './real/doing.ts'
+import type { Curves } from './real/gait.ts'
+import { Known, type Stairs } from './real/known.ts'
+import type { Library } from './real/piece.ts'
 import { mobile } from './real/recorded.ts'
+import acts from './real/data/acts.json' with { type: 'json' }
 import gait from './real/data/gait.json' with { type: 'json' }
+import stairs from './real/data/stairs.json' with { type: 'json' }
 import steps from './real/data/steps.json' with { type: 'json' }
 import type { Rig } from './solver.ts'
 
@@ -36,7 +42,8 @@ export function legAngles(frame: Frame, side: 'l' | 'r') {
 }
 
 /** Whoever moves as the page shows it: measured movement wherever there is some, our engine for the rest. */
-export const moves = mobile(gait, steps)
+export const known = new Known(gait as Curves, steps as Library).climb(stairs as Stairs).act({ lib: acts as Library, Doing })
+export const moves = mobile(known)
 export const engine = (rig: Rig, person: Person) => new Mover(rig, person)
 
 export function record<M extends Mover | People = People>(rig: Rig, person: Person, script: Script[], seconds: number, fps = 60, make: (rig: Rig, person: Person) => M = moves as unknown as (rig: Rig, person: Person) => M): Moment[] & { mover: M } {

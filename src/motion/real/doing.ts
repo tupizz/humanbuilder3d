@@ -1,88 +1,65 @@
-/** What people do besides going from place to place: crouch, lift and pick up. It rests on the walking people of src/motion/real. */
-import { LIMITS, localRotations, type Angles, type Arm } from '../../src/body/joints.ts'
-import { forward } from '../../src/body/pose.ts'
-import { axisAngle, between, inverse, mul, rotate, rx, rz, type Quat } from '../../src/body/quat.ts'
-import { bone } from '../../src/body/skeleton.ts'
-import type { Command } from '../../src/motion/mover.ts'
-import { deg, SIDES, wrap, type Side } from '../../src/motion/real/legs.ts'
-import { People as Walking } from '../../src/motion/real/people.ts'
-import { ARM, Piece, put, type Hold, type Look, type Place } from '../../src/motion/real/piece.ts'
-import type { FootGoal, Solved } from '../../src/motion/solver.ts'
-import { clamp, mix } from '../../src/person/person.ts'
-import type { Vec3 } from '../../src/person/vec.ts'
-import type { PreviewMesh } from '../preview/raster.ts'
-import { Acting, type Thing } from './acts.ts'
+/** What people do besides going from place to place: crouch, lift and pick up. Fetched when somebody first does it. */
+import { LIMITS, localRotations, type Angles, type Arm } from '../../body/joints.ts'
+import { forward } from '../../body/pose.ts'
+import { axisAngle, between, inverse, mul, rotate, rx, rz, type Quat } from '../../body/quat.ts'
+import { bone } from '../../body/skeleton.ts'
+import { clamp, mix } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
+import type { FootShape } from '../feet.ts'
+import type { FootGoal, Rig, Solved } from '../solver.ts'
+import { Acting, type Thing } from './acting.ts'
 import { handFrame, wristAngles } from './hand.ts'
+import { deg, SIDES, wrap, type Side } from './legs.ts'
+import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Place, type Recorded, type Stand } from './piece.ts'
 import { squatLeg } from './squat.ts'
 
 /** the skin of the palm from the bones of the hand, share of the palm's length */
 const PALM = 0.36
 
-export class People extends Walking {
+/** Who does it, and how they stand as they begin. */
+export interface Doer { prints: Record<Side, Stand>; heading: number; level: number; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape }
+
+export class Doing {
+  private readonly rig: Rig
   /** which of the two ways to tell one direction of the upper arm is in use */
   private readonly halfTurn: Record<Side, number> = { l: 0, r: 0 }
-  override command(c: Command) {
-    const acting = this.source instanceof Acting ? this.source : undefined
-    if (c.action === 'stop' && acting) return void (acting.hold = false)
-    if (c.action === 'crouch' && this.standing) {
-      this.waiting = false
-      const down = this.prepare('crouch')
-      down.hold = true
-      this.act()
-    } else if (acting?.hold && c.action !== 'stop') (acting.hold = false), (this.waiting = false), this.later.push(c)
-    else super.command(c)
+  constructor(rig: Rig) {
+    this.rig = rig
   }
 
-  // --- what is done standing
-
-  /** what is drawn besides the person */
-  props?: () => PreviewMesh[]
-  /** Gets an action ready without starting it, so that its thing lies where it will be taken. */
-  prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false): Acting {
-    const all = this.lib.pieces.filter((p) => p.kind === kind), r = all[(this.only?.piece ?? this.count++) % all.length], piece = new Piece(this.lib.names, r, this.leg, false, 1)
-    const prints = this.prints(), free = this.ease.free, heading = this.facing(), { l, r: right } = piece.stands
+  /** One recorded act for this person, from where they stand. What it takes hold of now lies where it will be taken. */
+  prepare(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up = false, depth = 1): Acting {
+    const { kind } = r, piece = new Piece(names, r, who.leg, false, 1), { prints, heading, ease: e } = who, { free, body: b } = e, { l, r: right } = piece.stands
     // a box is taken straight ahead, also by somebody who had theirs a little to the side
     if (kind !== 'pick') piece.calm(['x', 'list', 'turn', 'side', 'twist', 'roll', 'face'], kind === 'lift' ? 0.15 : 0.5)
     // the middle of the recorded feet comes to the middle of these
-    const at: Place = { x: 0, y: this.level(), z: 0, heading }, [x, z] = put(at, (l[0].x + right[0].x) / 2, (l[0].z + right[0].z) / 2)
+    const at: Place = { x: 0, y: who.level, z: 0, heading }, [x, z] = put(at, (l[0].x + right[0].x) / 2, (l[0].z + right[0].z) / 2)
     at.x = (prints.l.x + prints.r.x) / 2 - x
     at.z = (prints.l.z + prints.r.z) / 2 - z
     if (kind === 'pick') {
-      for (const s of SIDES) this.pin(piece.stands[s][0], prints[s], at)
-      this.settle(piece)
+      for (const s of SIDES) pin(piece.stands[s][0], prints[s], at)
+      settle(piece, e.feet)
     } else {
       // the feet go as far apart as the recorded ones, by two small steps
       for (const s of SIDES) {
         const to = piece.stands[s][0], from = { ...to }, off = s === free ? 0 : 0.46
-        this.pin(from, prints[s], at)
+        pin(from, prints[s], at)
         piece.stands[s] = [{ ...from, from: -9, to: off - 0.98 }, { ...to, from: off - 0.6 }]
       }
     }
-    const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, mx = (ends.l.x + ends.r.x) / 2, mz = (ends.l.z + ends.r.z) / 2, e = this.ease, b = e.body
+    const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, mx = (ends.l.x + ends.r.x) / 2, mz = (ends.l.z + ends.r.z) / 2
     // on both feet the weight is in the middle; back in the own stance it is where this person has it
     const own = kind === 'pick', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
-    return (this.next = new Acting({ piece, at, leg: this.leg, shape: this.shape, hands: this.body, rest, rig: this.rig, thing, up, free: own ? undefined : free, hand: 'r' }))
-  }
-  private next?: Acting
-  /** Starts what was prepared. */
-  act() {
-    if (!this.next || !this.standing) return false
-    this.waiting = false
-    this.change(this.next, 1 / 60)
-    this.next = undefined
-    return true
+    return new Acting({ piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, free: own ? undefined : free, hand: 'r' })
   }
 
-  protected override legs(solved: Solved, position: Vec3, pelvis: Quat, goals: Record<Side, FootGoal>): Solved {
-    if (!(this.source instanceof Acting)) return solved
+  /** Legs that bend deeper than the solver of the engine can. */
+  legs(solved: Solved, position: Vec3, pelvis: Quat, goals: Record<Side, FootGoal>, before: Angles): Solved {
     const angles = { ...solved.angles }
-    for (const s of SIDES) angles[s] = { ...angles[s], leg: squatLeg(this.rig, position, pelvis, s, goals[s], this.frame.angles[s]?.leg?.rot) }
+    for (const s of SIDES) angles[s] = { ...angles[s], leg: squatLeg(this.rig, position, pelvis, s, goals[s], before[s]?.leg?.rot) }
     const pose = { translation: solved.pose.translation, rotations: localRotations(this.rig.measures, angles) }
     return { angles, pose, world: forward(this.rig.rest, pose) }
-  }
-  protected override hands(solved: Solved, look: Look): Solved {
-    return look.hands ? this.grip(solved, look.hands) : solved
   }
 
   /** Where the wrist is and how the hand is turned for its palm to lie on something. */
@@ -94,7 +71,7 @@ export class People extends Walking {
     return { at: [0, 1, 2].map((k) => hold.palm[k] - on[k]) as Vec3, turn }
   }
   /** Brings the palms to what they hold: the elbow from two bones, back and down, then forearm and wrist until the palm lies as asked. */
-  private grip(solved: Solved, holds: Partial<Record<Side, Hold>>): Solved {
+  grip(solved: Solved, holds: Partial<Record<Side, Hold>>): Solved {
     const { rig } = this, m = rig.measures, dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
     const angles: Angles = { ...solved.angles }, translation = solved.pose.translation, chest = solved.world.rotation[bone('spine_03')], wide = rotate(chest, [1, 0, 0])
     // from shoulder to shoulder: the front of the chest looks at the floor, or behind, when somebody is bent double

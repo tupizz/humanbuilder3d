@@ -1,4 +1,4 @@
-"""Stairs from people: python -I -B stairs.py  ->  data/stairs.json
+"""Stairs from people: python -I -B stairs.py  ->  src/motion/real/data/stairs.json
 
 The recordings (Lencioni et al. 2019) have a staircase of two steps, so nobody takes a steady stride on it. But while one
 foot stands on the first step, the other goes from the floor to the second, or back: that is one whole step of a longer
@@ -130,4 +130,4 @@ if __name__ == '__main__':
         age = np.corrcoef(one('age'), one('seconds'))[0, 1]
         print(name, len(who), 'people', len(rows[task]), 'of', seen[task], 'recordings; four ways to differ hold', share.sum().round(2), 'scale', x[:, -5:].mean(0).round(3), 'age and seconds r', age.round(2))
         out[name] = {'steer': [mean.round(5).tolist(), [0.0] * len(mean)], 'people': pcs.round(5).tolist(), 'speeds': [0.1, 0.43], 'riser': round(float(one('riser').mean()), 3)}
-    json.dump(out, open(f'{HERE}/data/stairs.json', 'w'), separators=(',', ':'))
+    json.dump(out, open(f'{HERE}/../../src/motion/real/data/stairs.json', 'w'), separators=(',', ':'))

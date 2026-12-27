@@ -1,11 +1,11 @@
 /** The hand of the learned body as its own bones lie: which way its fingers and its palm look, and the angles that turn it as asked. */
-import { handLayout } from '../../src/body/extremities.ts'
-import { inverse, mul, type Quat } from '../../src/body/quat.ts'
-import { bone } from '../../src/body/skeleton.ts'
-import type { Rig } from '../../src/motion/solver.ts'
-import { BODY_TABLE } from '../../src/person/bodyTable.ts'
-import { clamp } from '../../src/person/person.ts'
-import type { Vec3 } from '../../src/person/vec.ts'
+import { handLayout } from '../../body/extremities.ts'
+import { inverse, mul, type Quat } from '../../body/quat.ts'
+import { bone } from '../../body/skeleton.ts'
+import type { Rig } from '../solver.ts'
+import { BODY_TABLE } from '../../person/bodyTable.ts'
+import { clamp } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const unit = (a: Vec3): Vec3 => { const n = Math.hypot(...a); return [a[0] / n, a[1] / n, a[2] / n] }

@@ -60,7 +60,9 @@ export class Learned {
   private readonly shape: FootShape
   readonly walk: Gait
   readonly run: Gait
-  readonly stairs?: Record<'up' | 'down', Gait>
+  private readonly curves: Curves
+  private readonly gaitOf: (name: string) => Gait
+  private climbs?: Record<'up' | 'down', Gait>
   /** how much of the body is on stairs, and which way they go */
   private climb = 0
   /** how much of the body the engine moves by itself, 0 to 1: where nothing learned holds */
@@ -107,6 +109,10 @@ export class Learned {
   private frame: Frame
   time = 0
 
+  /** the gaits of stairs, once their curves are here */
+  get stairs() {
+    return (this.climbs ??= this.curves.up && this.curves.down && { up: this.gaitOf('up'), down: this.gaitOf('down') })
+  }
   constructor(rig: Rig, person: Person, curves: Curves, draw: number[] = drawOf(1)) {
     this.rig = rig
     this.mover = new Mover(rig, person)
@@ -120,7 +126,8 @@ export class Learned {
     this.hips = [0, r[bone('thigh_l')][1] - r[bone('pelvis')][1], r[bone('thigh_l')][2] - r[bone('pelvis')][2]]
     this.walk = new Gait(curves, 'walk', person, m.bmi, m.stature, draw)
     this.run = new Gait(curves, 'run', person, m.bmi, m.stature, draw.slice(0, 4).map((v) => v * 0.5))
-    if (curves.up && curves.down) this.stairs = { up: new Gait(curves, 'up', person, m.bmi, m.stature, draw), down: new Gait(curves, 'down', person, m.bmi, m.stature, draw) }
+    this.curves = curves
+    this.gaitOf = (name) => new Gait(curves, name, person, m.bmi, m.stature, draw)
     const { stepScale, stanceExtra, halfWidth } = this.mover.traits
     this.plain = { stepScale, stanceExtra, halfWidth }
     this.frame = this.mover.current
