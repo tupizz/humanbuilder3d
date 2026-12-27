@@ -52,9 +52,38 @@ export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   roundLip(base, plan, head, positions, normals)
   const own = paintSkin(head, person)
   paintRoots(own, head, person, undefined)
-  const palm = new Uint8Array(body.positions.length / 3)
-  data.worn.mark.forEach((k, t) => { if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) palm[body.indices[i]] = 1 })
-  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, own, head, person, body.positions, palm, low[1]) }
+  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, own, head, person, body.positions, palmsOf(data), low[1]) }
+}
+
+const palms = new WeakMap<SkinData, Float32Array>()
+
+/** How much of the palm's skin each point of the body has: it goes over into the skin of the back along the side of each finger, by where the hand faces there. */
+function palmsOf(data: SkinData): Float32Array {
+  const known = palms.get(data)
+  if (known) return known
+  const { count, indices, columns } = data, average = columns[0], normals = vertexNormals(average, indices)
+  let near = new Float32Array(count)
+  data.mark.forEach((k, t) => k === MARK.palm && indices.subarray(t * 3, t * 3 + 3).forEach((v) => (near[v] = 1)))
+  const facing = [-1, 1].map((side) => {
+    const sum: V3 = [0, 0, 0]
+    for (let v = 0; v < count; v++) if (near[v] && average[v * 3] * side > 0) for (let k = 0; k < 3; k++) sum[k] += normals[v * 3 + k]
+    return normalize(sum)
+  })
+  // a few steps beyond the marked skin, so that at the wrist it fades as well
+  for (let pass = 0; pass < 8; pass++) {
+    const sum = new Float32Array(count), times = new Uint8Array(count)
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = indices.subarray(i, i + 3), all = near[a] + near[b] + near[c]
+      for (const v of [a, b, c]) (sum[v] += all / 3), times[v]++
+    }
+    near = sum.map((s, v) => s / (times[v] || 1))
+  }
+  const palm = near.map((much, v) => {
+    const to = facing[average[v * 3] > 0 ? 1 : 0], along = to[0] * normals[v * 3] + to[1] * normals[v * 3 + 1] + to[2] * normals[v * 3 + 2]
+    return smoothstep(0.1, 0.42, much) * smoothstep(-0.1, 0.7, along)
+  })
+  palms.set(data, palm)
+  return palm
 }
 
 /**

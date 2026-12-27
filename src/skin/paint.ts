@@ -255,14 +255,14 @@ export function paintPerson(joined: JoinedPerson, head: Head, person: Person): S
 }
 
 /** The paint of the body and of the worn head: the head as painted, fading down the neck into the skin of the body. */
-export function paintWhole(plan: NeckPlan, own: SkinPaint, head: Head, person: Person, body: Float32Array, palm: Uint8Array, neckHeight: number): { body: SkinPaint; head: SkinPaint } {
+export function paintWhole(plan: NeckPlan, own: SkinPaint, head: Head, person: Person, body: Float32Array, palm: Float32Array, neckHeight: number): { body: SkinPaint; head: SkinPaint } {
   const plain = zoneColor(person.skin, 'face'), neck = zoneColor(person.skin, 'neck'), hand = zoneColor(person.skin, 'palm')
   const values = { stubble: 0, thin: 0, cavity: 0, lip: 0, pores: 0.12, lines: 0.5 + 0.4 * head.shape.ageing, oil: 0.12, uneven: 0.3 }
   const bare = (count: number) => ({ color: new Float32Array(count * 3), ...Object.fromEntries(FIELDS.map((name) => [name, new Float32Array(count).fill(values[name])])) }) as SkinPaint
   const below = bare(body.length / 3), first = plan.cut.length, above = bare(first + plan.own.length)
-  for (let v = 0; v < palm.length; v++) {
+  for (let v = 0; v < body.length / 3; v++) {
     const down = smoothstep(neckHeight, neckHeight - 0.12, body[v * 3 + 1])
-    below.color.set(palm[v] ? hand : neck.map((c, k) => lerp(c, plain[k], down)), v * 3)
+    below.color.set(neck.map((c, k) => lerp(lerp(c, plain[k], down), hand[k], palm[v] ?? 0)), v * 3)
   }
   plan.cut.forEach((v, i) => above.color.set(below.color.subarray(v * 3, v * 3 + 3), i * 3))
   const fade = new Float32Array(first + plan.own.length)
