@@ -74,6 +74,8 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   const off = (p: Float32Array, i: number) => (p[i] - at[i]) * out[i] + (p[i + 1] - at[i + 1]) * out[i + 1] + (p[i + 2] - at[i + 2]) * out[i + 2]
   place(restSkin, restNormals)
   const rest = Float32Array.from({ length: n }, (_, v) => off(g.positions, v * 3))
+  // where the cloth spans a fold, the skin it was cut from may lie beside it
+  const least = Float32Array.from(keep, (k, v) => Math.min(k, rest[v]))
 
   /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin. */
   const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number) => {
@@ -91,7 +93,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
         let x = 0, y = 0, z = 0
         for (let j = from; j < to; j++) { const o = list[j]; x += push[o]; y += push[o + 1]; z += push[o + 2] }
         x /= to - from; y /= to - from; z /= to - from
-        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(keep[v] - gap, Math.min(0, rest[v] + SLACK - gap))
+        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(least[v] - gap, Math.min(0, rest[v] + SLACK - gap))
         next[i] = x + short * out[i]; next[i + 1] = y + short * out[i + 1]; next[i + 2] = z + short * out[i + 2]
       }
       ;[push, next] = [next, push]
@@ -100,7 +102,7 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
     // a collar that had to give way finds its line again
     for (const share of [1, 1, 0.5]) {
       even(posed)
-      firm.forEach((f, v) => { if (f > 0) { const i = v * 3, short = Math.max(0, share * keep[v] - off(posed, i)); for (let k = 0; k < 3; k++) posed[i + k] += short * out[i + k] } })
+      firm.forEach((f, v) => { if (f > 0) { const i = v * 3, short = Math.max(0, share * least[v] - off(posed, i)); for (let k = 0; k < 3; k++) posed[i + k] += short * out[i + k] } })
     }
     return posed
   }

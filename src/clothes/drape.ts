@@ -103,8 +103,8 @@ export interface Overlay { triangles: number[]; seam: number[]; edge: number[]; 
 /** Cloth turned in by 25 mm over a soft edge. */
 export const HEM: Hem['rows'] = [[0.0014, 0.0008], [0.0016, 0.0026], [0, 0.0042], [-0.025, 0.0045]]
 
-/** `goal` is where each vertex would hang by itself and `hold` how much it insists. */
-export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold: Float32Array, skin: Float32Array, normal: Float32Array, hems: Hem[], isBand: Uint8Array, boneOf: (bone: number, vertex: number) => number, side?: Float32Array, seams: number[][] = [], overlay?: Overlay, last?: (hung: Float32Array) => void): Garment {
+/** `goal` is where each vertex would hang by itself and `hold` how much it insists; at 1 it is taken at its word, skin or no skin. */
+export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold: Float32Array, skin: Float32Array, normal: Float32Array, hems: Hem[], isBand: Uint8Array, boneOf: (bone: number, vertex: number) => number, side?: Float32Array, seams: number[][] = [], overlay?: Overlay): Garment {
   const { anchors, corners } = pattern, n = anchors.length, p = joined.positions, arm = mean(pattern, shareOf(joined, ARM))
   const near: Set<number>[] = Array.from({ length: n }, () => new Set())
   corners.forEach((a, i) => { const b = corners[i % 3 === 2 ? i - 2 : i + 1]; near[a].add(b); near[b].add(a) })
@@ -118,20 +118,12 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
       let x = 0, y = 0, z = 0
       for (let j = 0; j < many; j++) { const o = list[j] * 3; x += q[o] / many; y += q[o + 1] / many; z += q[o + 2] / many }
       x = x * (1 - own) + goal[at] * own; y = y * (1 - own) + goal[at + 1] * own; z = z * (1 - own) + goal[at + 2] * own
-      const inside = Math.max(0, GAP - ((x - skin[at]) * normal[at] + (y - skin[at + 1]) * normal[at + 1] + (z - skin[at + 2]) * normal[at + 2]))
+      const inside = own === 1 ? 0 : Math.max(0, GAP - ((x - skin[at]) * normal[at] + (y - skin[at + 1]) * normal[at + 1] + (z - skin[at + 2]) * normal[at + 2]))
       next[at] = x + inside * normal[at]; next[at + 1] = y + inside * normal[at + 1]; next[at + 2] = z + inside * normal[at + 2]
       if (side && side[i] * next[i * 3] < 0.001) next[i * 3] = side[i] * 0.001 || next[i * 3]
     }
     q.set(next)
   }
-  // what the last word leaves uneven is evened out between two of them
-  if (last) for (let round = 0; round < 4; round++) {
-    last(q)
-    next.set(q)
-    if (round < 3) for (let i = 0; i < n; i++) if (!onEdge.has(i)) { let z = 0; for (const j of near[i]) z += q[j * 3 + 2]; next[i * 3 + 2] = (q[i * 3 + 2] + z / near[i].size) / 2 }
-    q.set(next)
-  }
-
   const positions = [...q], from = anchors.slice(), turnedIn: Garment['turnedIn'] = [], indices = corners.slice(), band = [...isBand], bones: Map<number, number>[] = anchors.map((a, i) => {
     const sum = new Map<number, number>()
     for (const [v, w] of a) for (let k = v * 4; k < v * 4 + 4; k++) { const b = boneOf(joined.skinIndex[k], i); sum.set(b, (sum.get(b) ?? 0) + w * joined.skinWeight[k]) }
