@@ -1,5 +1,5 @@
 {
- "total": 241,
+ "total": 264,
  "failures": [
   {
    "name": "heavy adult chain speed carries over from one moment to the next",
@@ -78,7 +78,7 @@
   },
   {
    "name": "heavy adult turns the floor only pushes, and from under the feet",
-   "value": 0.11741,
+   "value": 0.101,
    "limit": 0.05
   },
   {
@@ -272,11 +272,6 @@
    "limit": 0
   },
   {
-   "name": "old adult turns the floor only pushes, and from under the feet",
-   "value": 0.095036,
-   "limit": 0.05
-  },
-  {
    "name": "small adult chain speed carries over from one moment to the next",
    "value": 2.4182,
    "limit": 0.5
@@ -343,7 +338,7 @@
   },
   {
    "name": "small adult turns the floor only pushes, and from under the feet",
-   "value": 0.095344,
+   "value": 0.069248,
    "limit": 0.05
   },
   {
