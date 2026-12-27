@@ -53,7 +53,7 @@ The lock ribbons were kept and the other two deleted.
 - Coverage picks samples of the pixel (alpha to coverage), so nothing is sorted. A fine grain keeps what covers less than one sample of four.
 - The material leaves the alpha of the canvas alone. Without that the page behind shines through every partly covered pixel.
 - The indices are ordered so that any start of the list is an even choice of the locks. From afar only a part is drawn, wider: about a quarter with the whole person on a phone (some 11,000 triangles against the 6,000 aimed at, because fewer let the scalp through), and three in a hundred far away in place of a cap.
-- Lashes and beard thin out from afar by rules of their own in `src/hair/far.ts`, all their hairs growing wider and fewer together. Stubble is always drawn whole: holes in it look like spots.
+- Lashes and beard thin out from afar by rules of their own in `src/hair/far.ts`, all their hairs growing wider and fewer together. A beard may hardly widen up to a portrait: its locks would look like grains of rice. Stubble is always drawn whole: holes in it look like spots.
 - The lashes learn the poses of the lids once (`blink`) and move with them.
 - Seen from a lamp a ribbon keeps its own width. Widened to a pixel there, every lock would count as thin air and throw no shadow.
 - Braids and locs come first in that list and are always drawn, at their own width: a lost lock closes up behind its neighbours, a lost braid leaves a bare row.

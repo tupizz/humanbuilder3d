@@ -222,6 +222,8 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   const cheek = ax < half ? at.noseBase[1] + 0.001 : mouth + 0.002 + smoothstep(half + 0.006, 0.066, ax) * 0.036 + smoothstep(0.05, 0.018, z) * 0.022
   const under = at.chin[1] - 0.038
   let share = smoothstep(0.004, -0.006, y - cheek - ragged) * smoothstep(-0.008, 0.008, y - under - ragged) * smoothstep(-0.004, 0.024, z + ragged * 2)
+  // Nothing grows on the nose or beside the nostrils.
+  if (ax < half) share *= smoothstep(0, -0.002, y - at.noseBase[1])
   if (share <= 0) return
   const moustache = y > mouth && ax < half + 0.006 && z > 0.06
   const chin = !moustache && ax < half * 0.95 && y < mouth - 0.01 && y > at.chin[1] - 0.02 && z > 0.05
