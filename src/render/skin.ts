@@ -37,18 +37,25 @@ export function skinMaterial() {
 
   // Pores and hair dots are smaller than a pixel from afar: fade them out before they shimmer.
   const close = smoothstep(0.9, 0.35, cameraPosition.distance(positionWorld))
-  const mottle = mx_noise_float(p.mul(220)).mul(0.05).add(mx_noise_float(p.mul(70)).mul(0.04))
-  const flush = mx_noise_float(p.mul(130)).mul(0.035)
-  const dots = smoothstep(0.55, 0.2, mx_worley_noise_float(p.mul(1100)))
-  const cover = mix(float(0.55), dots, close)
+  const mottle = mx_noise_float(p.mul(520)).mul(0.05).add(mx_noise_float(p.mul(220)).mul(0.06)).add(mx_noise_float(p.mul(60)).mul(0.06))
+  const flush = mx_noise_float(p.mul(130)).mul(0.06).add(mx_noise_float(p.mul(45)).mul(0.05))
+  // A scatter of small dark marks, a few to a face.
+  const mole = smoothstep(0.16, 0.08, mx_worley_noise_float(p.mul(130))).mul(smoothstep(0.3, 0.45, mx_noise_float(p.mul(55))))
+  // Follicles sit unevenly: the cells are bent by noise and differ in strength.
+  const bend = vec3(mx_noise_float(p.mul(400)), mx_noise_float(p.mul(400).add(7)), mx_noise_float(p.mul(400).add(13)))
+  const dots = smoothstep(0.55, 0.2, mx_worley_noise_float(p.mul(1300).add(bend))).mul(mx_noise_float(p.mul(300)).add(0.8).clamp(0, 1))
+  const cover = mix(float(0.45), dots, close)
   const skin = albedo.mul(vec3(mottle.add(1).add(flush), mottle.add(1).sub(flush.mul(0.5)), mottle.add(1).sub(flush.mul(0.3))))
-  material.colorNode = mix(skin, hair, stubble.mul(cover).mul(0.75)).mul(cavity.mul(-0.3).add(1))
+  material.colorNode = mix(skin.mul(mole.mul(-0.45).add(1)), hair, stubble.mul(cover).mul(0.75)).mul(cavity.mul(-0.3).add(1))
 
   const pore = smoothstep(0.0, 0.55, mx_worley_noise_float(p.mul(750))).add(mx_noise_float(p.mul(320)).mul(0.6))
   const stipple = dots.mul(stubble).mul(-0.6)
-  material.normalNode = bumpMap(pore.add(stipple).mul(close), float(0.55))
+  // Lips carry fine upright furrows in place of pores.
+  const lip = attribute<'float'>('lip', 'float')
+  const furrow = mx_noise_float(p.mul(vec3(1500, 220, 220))).abs().mul(1.4)
+  material.normalNode = bumpMap(mix(pore.add(stipple), furrow, lip).mul(close), float(0.55))
 
-  material.roughnessNode = float(0.6).add(mx_noise_float(p.mul(90)).mul(0.06)).add(stubble.mul(0.2))
+  material.roughnessNode = float(0.6).add(mx_noise_float(p.mul(90)).mul(0.14)).add(stubble.mul(0.2)).sub(lip.mul(0.18))
   material.clearcoatNode = float(0.07).mul(cavity.oneMinus()).mul(stubble.oneMinus())
   material.clearcoatRoughnessNode = float(0.28)
   material.specularIntensityNode = cavity.mul(-0.8).add(1)

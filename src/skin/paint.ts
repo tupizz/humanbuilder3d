@@ -11,6 +11,7 @@ export type SkinPaint = {
   stubble: Float32Array // share of short hair, 0..1
   thin: Float32Array // light shining through: ears, nose wings
   cavity: Float32Array // 0 open .. 1 deep crease
+  lip: Float32Array // 1 on the red of the lips
 }
 
 export type HairColor = Rgb
@@ -30,6 +31,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
   const count = head.zone.length
   const l = head.landmarks
   const color = new Float32Array(count * 3), stubble = new Float32Array(count), thin = new Float32Array(count), cavity = new Float32Array(count)
+  const lip = new Float32Array(count)
   const colors = {} as Record<Zone, Rgb>
   for (const zone of ['face', 'cheek', 'nose', 'ear', 'lid', 'lip', 'scalp', 'neck'] as Zone[]) colors[zone] = zoneColor(person.skin, zone)
 
@@ -69,6 +71,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     const c: Rgb = [...colors.face]
     for (const [name, w] of weights) for (let k = 0; k < 3; k++) c[k] += (colors[name][k] - c[k]) * Math.min(1, w)
     const deep = zone === Region.nostril ? 0.25 : zone === Region.mouth ? 0.35 : 1
+    lip[i] = zone === Region.lip ? 1 : 0
     color.set([c[0] * deep, c[1] * deep, c[2] * deep], i * 3)
 
     let hollow = 0
@@ -84,7 +87,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
       * smoothstep(l.go[2] - 0.01, l.go[2] + 0.03, p[2]) * (zone === Region.lip || zone === Region.mouth ? 0 : 1)
     stubble[i] = Math.max(scalp, beard * 0.3)
   }
-  return { color, stubble, thin, cavity }
+  return { color, stubble, thin, cavity, lip }
 }
 
 // 1 on the hair bearing scalp: above a line that runs from the forehead, over the ear, down to the nape.

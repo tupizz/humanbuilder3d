@@ -10,11 +10,11 @@ export function eyeMaterials() {
 
   const white = () => {
     const corner = smoothstep(4, 11, local.x.abs())
-    const veins = smoothstep(0.34, 0.5, mx_noise_float(local.mul(0.9)).abs()).mul(corner)
+    const veins = smoothstep(0.45, 0.62, mx_noise_float(local.mul(vec3(0.5, 1.6, 0.7))).abs()).mul(corner)
     const base = mix(vec3(0.56, 0.5, 0.46), vec3(0.42, 0.25, 0.21), corner.mul(0.75))
     // the upper lid shades the globe
     const shade = smoothstep(5, 1, local.y).mul(0.45).add(0.55)
-    return mix(base, vec3(0.3, 0.07, 0.055), veins.mul(0.5)).mul(shade)
+    return mix(base, vec3(0.3, 0.07, 0.055), veins.mul(0.25)).mul(shade)
   }
 
   const sclera = new THREE.MeshPhysicalNodeMaterial()

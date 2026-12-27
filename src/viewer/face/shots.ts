@@ -64,6 +64,8 @@ try {
   for (const light of ['warm', 'cold', 'hard']) {
     await open(page, `${man}&ui=0&light=${light}&az=20`)
     await page.screenshot({ path: `out/large-skin-${light}.png` })
+    await open(page, `${man}&ui=0&light=${light}&az=20&clay=1`)
+    await page.screenshot({ path: `out/large-clay-${light}.png` })
   }
   for (const focus of ['eye', 'nose', 'mouth', 'ear']) {
     await open(page, `${man}&ui=0&focus=${focus}&az=${focus === 'ear' ? 80 : focus === 'eye' ? 0 : 25}`)

@@ -83,6 +83,8 @@ export const view: View = {
     const sheet = document.querySelector<HTMLElement>('#sheet')!
     if (query.get('ui') === '0') sheet.hidden = true
 
+    // ?clay=1 shows the bare form, to judge it under the same lights as the skin.
+    const clay = query.get('clay') === '1' ? new THREE.MeshStandardNodeMaterial({ color: 0xb8b0a8, roughness: 0.75 }) : undefined
     let framed = 0
     // Read by src/viewer/face/shots.ts to report times and sizes.
     const report = { stats: stage.stats, buildMs: 0 }
@@ -94,7 +96,7 @@ export const view: View = {
       const { head, parts } = buildHeadScene(person)
       const paint = paintSkin(head, person)
       const surface = new THREE.Mesh(
-        geometry(head, { color: [paint.color, 3], stubble: [paint.stubble, 1], thin: [paint.thin, 1], cavity: [paint.cavity, 1] }),
+        geometry(head, { color: [paint.color, 3], stubble: [paint.stubble, 1], thin: [paint.thin, 1], cavity: [paint.cavity, 1], lip: [paint.lip, 1] }),
         skin.material,
       )
       group.add(surface)
@@ -103,6 +105,7 @@ export const view: View = {
         if (materials[name]) group.add(new THREE.Mesh(geometry(part), materials[name]))
       }
       for (const mesh of group.children as THREE.Mesh[]) {
+        if (clay && ![eyes.cornea, eyes.sclera, browMaterial, lashMaterial].includes(mesh.material as never)) mesh.material = clay
         mesh.receiveShadow = true
         mesh.castShadow = mesh.material !== eyes.cornea
       }
