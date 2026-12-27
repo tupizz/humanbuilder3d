@@ -7,7 +7,7 @@ import { neckRing } from '../../person/neck.ts'
 import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
 import type { Head } from '../head.ts'
-import { clamp, distance, dot, mix, smoothstep, sub, type V3 } from '../math.ts'
+import { clamp, distance, dot, mix, nearest, smoothstep, sub, type V3 } from '../math.ts'
 import { brows, lashes, wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
 import { findEars, shapeOwn, type Ear } from './own.ts'
@@ -161,16 +161,18 @@ function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, 
 
 /**
  * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
- * back: the upper lid covers the top of the iris, the lower one touches it, and no brow presses on the eye.
+ * back: the upper lid covers the edge of the iris, the lower one touches it, and no brow presses on the eye.
  */
-function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number): Expression {
+function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number, seed: number): Expression {
   const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data
+  // Rested lids stand 4 to 5 mm above the middle of the pupil, a little different in everybody.
+  const rest = 4.4 - 0.2 * old + 0.22 * clamp(createRng(seed, 'face.lids').normal(), -1.4, 1.4)
   let from = 0
   for (const [eye, side] of ['l', 'r'].entries()) {
     const heights = [0, 1].map((k) => Array.from(data.subarray(from, (from += shape[eye * 2 + k])), (v) => (all[v * 3 + 1] - eyes[eye * 3 + 1]) * 1000))
     const upper = Math.max(...heights[0]), lower = Math.min(...heights[1])
     // Millimetres each expression moves the edge at full strength, measured on the average head.
-    pose[`upper_lid_raiser_${side}`] = (0.75 * (3.1 - 0.9 * old - upper)) / 3.45
+    pose[`upper_lid_raiser_${side}`] = (rest - upper) / 3.45
     pose[`lid_tightener_${side}`] = Math.max(0, -5.1 - lower) / 3.45
     const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
     pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((18 - 2 * old - above) / 7.2, 0, 0.3)
@@ -189,16 +191,6 @@ function cover(all: Float32Array, skin: Uint32Array, zone: Uint8Array, eye: Floa
   })
 }
 
-/** The closest point of a line. */
-function nearest(p: V3, line: V3[]): V3 {
-  let best = line[0]
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1], along = sub(line[i], a), on = mix(a, line[i], clamp(dot(sub(p, a), along) / dot(along, along), 0, 1))
-    if (distance(p, on) < distance(p, best)) best = on
-  }
-  return best
-}
-
 export type Expression = Record<string, number>
 export type Built = { head: Head; parts: Record<string, Part>; irisPlane: number }
 
@@ -206,7 +198,7 @@ export type Built = { head: Head; parts: Record<string, Part>; irisPlane: number
 const both = (pose: Expression): Expression => Object.fromEntries(Object.entries(pose).flatMap(([name, weight]) => [[`${name}_l`, weight], [`${name}_r`, weight]]))
 export const LIDS = {
   shut: both({ eyes_closed: 1 }), half: both({ eyes_closed: 0.5 }),
-  up: both({ eyes_look_up: 1, upper_lid_raiser: 1.1 }), down: both({ eyes_look_down: 1 }),
+  up: both({ eyes_look_up: 1, upper_lid_raiser: 1 }), down: both({ eyes_look_down: 1 }),
   left: both({ eyes_look_left: 1 }), right: both({ eyes_look_right: 1 }),
 }
 export type Lid = keyof typeof LIDS
@@ -235,7 +227,7 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, at(24)[1])
   seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
-  const resting: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old) }
+  const resting: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person.seed) }
   return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
 }
 

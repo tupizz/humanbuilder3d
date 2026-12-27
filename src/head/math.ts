@@ -41,3 +41,13 @@ export function vertexNormals(positions: Float32Array, indices: Uint32Array): Fl
   }
   return n
 }
+
+/** The closest point of a line. */
+export function nearest(p: V3, line: V3[]): V3 {
+  let best = line[0]
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], along = sub(line[i], a), on = mix(a, line[i], clamp(dot(sub(p, a), along) / dot(along, along), 0, 1))
+    if (distance(p, on) < distance(p, best)) best = on
+  }
+  return best
+}

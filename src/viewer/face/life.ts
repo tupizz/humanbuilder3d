@@ -58,7 +58,7 @@ export function createLife(stage: Stage, look: ReturnType<typeof createLook>) {
     // Half-way through a blink the lid still rides on the globe instead of cutting through it.
     const weights: Record<Lid, number> = { shut, half: 4 * shut * open, up: reach(pitch, 'up'), down: reach(-pitch, 'down'), left: reach(yaw, 'left'), right: reach(-yaw, 'right') }
     for (const mesh of moving) lids.forEach((lid, i) => (mesh.morphTargetInfluences![i] = weights[lid]))
-    look.eyes.lid.value = openLid + (moving.length ? 3.8 * weights.up - 4.1 * weights.down - 9.5 * shut : 0)
+    look.eyes.lid.value = openLid + (moving.length ? 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut : 0)
   })
 
   const life = {
