@@ -240,15 +240,15 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
   const f = footLayout(m, side)
   const k = f.length / 0.265
   const wide = (m.breadth.foot / (0.11 * k)) * (1 + 0.25 * (person.fat - 0.24))
-  const heel = (0.975 * m.breadth.heel) / (0.0605 * k) / wide
+  const heel = (0.89 * m.breadth.heel) / (0.0605 * k) / wide
   // ring index 0..6 top from the big toe side, 7 outer side, 8..14 sole from the outer side, 15 inner side;
   // the leg's ankle ring is one step behind it
   const fromLeg = Array.from({ length: 16 }, (_, i) => ankleRing[(i + 15) % 16])
   const footBone = `foot_${side}`, ball = `ball_${side}`
   interface Section { y: number; z: number; tilt: number; a: number; top: number; bottom: number; arch: number; weights: Weights }
   const sections: Section[] = [
-    { y: m.joints.ankle[1] / k - 0.002, z: -0.002, tilt: 14, a: 0.0335, top: 0.034, bottom: 0.045, arch: 0, weights: [[`calf_twist_01_${side}`, 0.4], [footBone, 0.6]] },
-    { y: 0.051, z: -0.004, tilt: 46, a: 0.0335, top: 0.04, bottom: 0.064, arch: 0, weights: [[footBone, 1]] },
+    { y: m.joints.ankle[1] / k - 0.002, z: -0.002, tilt: 14, a: 0.0335, top: 0.03, bottom: 0.045, arch: 0, weights: [[`calf_twist_01_${side}`, 0.4], [footBone, 0.6]] },
+    { y: 0.04, z: 0.004, tilt: 46, a: 0.035, top: 0.045, bottom: 0.054, arch: 0, weights: [[footBone, 1]] },
     { y: 0.043, z: 0.016, tilt: 74, a: 0.04, top: 0.036, bottom: 0.045, arch: 0.004, weights: [[footBone, 1]] },
     { y: 0.0345, z: 0.053, tilt: 90, a: 0.042, top: 0.033, bottom: 0.0335, arch: 0.014, weights: [[footBone, 1]] },
     { y: 0.028, z: 0.092, tilt: 90, a: 0.047, top: 0.027, bottom: 0.0275, arch: 0.012, weights: [[footBone, 1]] },
