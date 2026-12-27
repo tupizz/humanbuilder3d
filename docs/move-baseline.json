@@ -1,0 +1,560 @@
+{
+ "total": 241,
+ "failures": [
+  {
+   "name": "heavy adult chain speed carries over from one moment to the next",
+   "value": 1.5823,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult chain the floor only pushes, and from under the feet",
+   "value": -1.7491,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult crouch speed carries over from one moment to the next",
+   "value": 0.79288,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult crouch the floor only pushes, and from under the feet",
+   "value": -0.46557,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult kerb a planted foot stays put and nothing goes into the floor",
+   "value": 0.0050055,
+   "limit": 0.005
+  },
+  {
+   "name": "heavy adult kerb speed carries over from one moment to the next",
+   "value": 1.6143,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult kerb the floor only pushes, and from under the feet",
+   "value": -0.16959,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult run speed carries over from one moment to the next",
+   "value": 1.4177,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult run the floor only pushes, and from under the feet",
+   "value": -1.6071,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": 0.01688,
+   "limit": 0.005
+  },
+  {
+   "name": "heavy adult stairsDown speed carries over from one moment to the next",
+   "value": 1.7302,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.24769,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult stairsUp a planted foot stays put and nothing goes into the floor",
+   "value": 0.0053592,
+   "limit": 0.005
+  },
+  {
+   "name": "heavy adult stairsUp speed carries over from one moment to the next",
+   "value": 0.95368,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.023761,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult turns the floor only pushes, and from under the feet",
+   "value": 0.11741,
+   "limit": 0.05
+  },
+  {
+   "name": "lean adult chain speed carries over from one moment to the next",
+   "value": 1.8849,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult chain the floor only pushes, and from under the feet",
+   "value": -2.5812,
+   "limit": 0
+  },
+  {
+   "name": "lean adult crouch speed carries over from one moment to the next",
+   "value": 0.52112,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult kerb speed carries over from one moment to the next",
+   "value": 1.3642,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult kerb the floor only pushes, and from under the feet",
+   "value": -0.10967,
+   "limit": 0
+  },
+  {
+   "name": "lean adult run speed carries over from one moment to the next",
+   "value": 2.3574,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult run the floor only pushes, and from under the feet",
+   "value": -2.8992,
+   "limit": 0
+  },
+  {
+   "name": "lean adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": -0.01599,
+   "limit": -0.003
+  },
+  {
+   "name": "lean adult stairsDown speed carries over from one moment to the next",
+   "value": 1.4273,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.011652,
+   "limit": 0
+  },
+  {
+   "name": "lean adult stairsUp speed carries over from one moment to the next",
+   "value": 0.94939,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.45046,
+   "limit": 0
+  },
+  {
+   "name": "lean adult turns the floor only pushes, and from under the feet",
+   "value": 0.23709,
+   "limit": 0.05
+  },
+  {
+   "name": "lean adult walk the floor only pushes, and from under the feet",
+   "value": 0.052996,
+   "limit": 0.05
+  },
+  {
+   "name": "man running at 2.5 m/s joints",
+   "value": 0.82927,
+   "limit": 0.9
+  },
+  {
+   "name": "man running at 3.5 m/s joints",
+   "value": 0.7561,
+   "limit": 0.9
+  },
+  {
+   "name": "man running at 3.5 m/s rise and fall of the centre of mass",
+   "value": 0.033437,
+   "limit": 0.024
+  },
+  {
+   "name": "man stairs down joints with a riser of 0.146 m",
+   "value": 0.87805,
+   "limit": 0.9
+  },
+  {
+   "name": "man stairs down joints with a riser of 0.17 m",
+   "value": 0.63415,
+   "limit": 0.9
+  },
+  {
+   "name": "man stairs up joints with a riser of 0.146 m",
+   "value": 0.70732,
+   "limit": 0.9
+  },
+  {
+   "name": "man stairs up joints with a riser of 0.17 m",
+   "value": 0.58537,
+   "limit": 0.9
+  },
+  {
+   "name": "man walking at 0.88 m/s joints",
+   "value": 0.82927,
+   "limit": 0.9
+  },
+  {
+   "name": "man walking at 0.88 m/s rise and fall of the centre of mass",
+   "value": 0.011335,
+   "limit": 0.0108
+  },
+  {
+   "name": "man walking at 1.26 m/s joints",
+   "value": 0.87805,
+   "limit": 0.9
+  },
+  {
+   "name": "man walking at 1.58 m/s joints",
+   "value": 0.60976,
+   "limit": 0.9
+  },
+  {
+   "name": "old adult chain speed carries over from one moment to the next",
+   "value": 1.1997,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult chain the floor only pushes, and from under the feet",
+   "value": -1.0621,
+   "limit": 0
+  },
+  {
+   "name": "old adult crouch speed carries over from one moment to the next",
+   "value": 0.57992,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult crouch the floor only pushes, and from under the feet",
+   "value": -0.069032,
+   "limit": 0
+  },
+  {
+   "name": "old adult kerb speed carries over from one moment to the next",
+   "value": 1.4513,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult kerb the floor only pushes, and from under the feet",
+   "value": -0.054681,
+   "limit": 0
+  },
+  {
+   "name": "old adult run speed carries over from one moment to the next",
+   "value": 1.2086,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult run the floor only pushes, and from under the feet",
+   "value": -1.1269,
+   "limit": 0
+  },
+  {
+   "name": "old adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": 0.01021,
+   "limit": 0.005
+  },
+  {
+   "name": "old adult stairsDown speed carries over from one moment to the next",
+   "value": 1.5289,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.11615,
+   "limit": 0
+  },
+  {
+   "name": "old adult stairsUp speed carries over from one moment to the next",
+   "value": 0.73169,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.0012814,
+   "limit": 0
+  },
+  {
+   "name": "old adult turns the floor only pushes, and from under the feet",
+   "value": 0.095036,
+   "limit": 0.05
+  },
+  {
+   "name": "small adult chain speed carries over from one moment to the next",
+   "value": 2.4182,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult chain the floor only pushes, and from under the feet",
+   "value": -2.8505,
+   "limit": 0
+  },
+  {
+   "name": "small adult crouch speed carries over from one moment to the next",
+   "value": 0.60601,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult crouch the floor only pushes, and from under the feet",
+   "value": -0.13299,
+   "limit": 0
+  },
+  {
+   "name": "small adult kerb speed carries over from one moment to the next",
+   "value": 1.5823,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult kerb the floor only pushes, and from under the feet",
+   "value": -0.28194,
+   "limit": 0
+  },
+  {
+   "name": "small adult run speed carries over from one moment to the next",
+   "value": 2.0831,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult run the floor only pushes, and from under the feet",
+   "value": -2.681,
+   "limit": 0
+  },
+  {
+   "name": "small adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": 0.0088586,
+   "limit": 0.005
+  },
+  {
+   "name": "small adult stairsDown speed carries over from one moment to the next",
+   "value": 1.6933,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.22712,
+   "limit": 0
+  },
+  {
+   "name": "small adult stairsUp speed carries over from one moment to the next",
+   "value": 0.70589,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.68652,
+   "limit": 0
+  },
+  {
+   "name": "small adult turns the floor only pushes, and from under the feet",
+   "value": 0.095344,
+   "limit": 0.05
+  },
+  {
+   "name": "tall adult chain speed carries over from one moment to the next",
+   "value": 1.8328,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult chain the floor only pushes, and from under the feet",
+   "value": -2.4859,
+   "limit": 0
+  },
+  {
+   "name": "tall adult crouch speed carries over from one moment to the next",
+   "value": 0.69829,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult crouch the floor only pushes, and from under the feet",
+   "value": -0.31192,
+   "limit": 0
+  },
+  {
+   "name": "tall adult kerb speed carries over from one moment to the next",
+   "value": 0.96005,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult kerb the floor only pushes, and from under the feet",
+   "value": 0.055213,
+   "limit": 0.05
+  },
+  {
+   "name": "tall adult run speed carries over from one moment to the next",
+   "value": 1.4836,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult run the floor only pushes, and from under the feet",
+   "value": -2.4018,
+   "limit": 0
+  },
+  {
+   "name": "tall adult stairsDown speed carries over from one moment to the next",
+   "value": 0.90956,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult stairsDown the floor only pushes, and from under the feet",
+   "value": 0.064559,
+   "limit": 0.05
+  },
+  {
+   "name": "tall adult stairsUp a planted foot stays put and nothing goes into the floor",
+   "value": -0.17004,
+   "limit": -0.003
+  },
+  {
+   "name": "tall adult stairsUp speed carries over from one moment to the next",
+   "value": 1.1277,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.10337,
+   "limit": 0
+  },
+  {
+   "name": "tall adult turns a planted foot stays put and nothing goes into the floor",
+   "value": 0.005525,
+   "limit": 0.005
+  },
+  {
+   "name": "tall adult turns the floor only pushes, and from under the feet",
+   "value": 0.11694,
+   "limit": 0.05
+  },
+  {
+   "name": "woman running at 2.5 m/s joints",
+   "value": 0.85366,
+   "limit": 0.9
+  },
+  {
+   "name": "woman running at 3.5 m/s joints",
+   "value": 0.70732,
+   "limit": 0.9
+  },
+  {
+   "name": "woman running at 3.5 m/s rise and fall of the centre of mass",
+   "value": 0.032229,
+   "limit": 0.024
+  },
+  {
+   "name": "woman stairs down joints with a riser of 0.146 m",
+   "value": 0.78049,
+   "limit": 0.9
+  },
+  {
+   "name": "woman stairs down joints with a riser of 0.17 m",
+   "value": 0.58537,
+   "limit": 0.9
+  },
+  {
+   "name": "woman stairs up joints with a riser of 0.146 m",
+   "value": 0.60976,
+   "limit": 0.9
+  },
+  {
+   "name": "woman stairs up joints with a riser of 0.17 m",
+   "value": 0.53659,
+   "limit": 0.9
+  },
+  {
+   "name": "woman walking at 0.88 m/s joints",
+   "value": 0.85366,
+   "limit": 0.9
+  },
+  {
+   "name": "woman walking at 0.88 m/s rise and fall of the centre of mass",
+   "value": 0.014426,
+   "limit": 0.0108
+  },
+  {
+   "name": "woman walking at 1.26 m/s joints",
+   "value": 0.85366,
+   "limit": 0.9
+  },
+  {
+   "name": "woman walking at 1.58 m/s joints",
+   "value": 0.65854,
+   "limit": 0.9
+  },
+  {
+   "name": "young adult chain speed carries over from one moment to the next",
+   "value": 2.6865,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult chain the floor only pushes, and from under the feet",
+   "value": -3.0906,
+   "limit": 0
+  },
+  {
+   "name": "young adult crouch speed carries over from one moment to the next",
+   "value": 0.72478,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult crouch the floor only pushes, and from under the feet",
+   "value": -0.35136,
+   "limit": 0
+  },
+  {
+   "name": "young adult kerb speed carries over from one moment to the next",
+   "value": 1.4151,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult kerb the floor only pushes, and from under the feet",
+   "value": -0.12864,
+   "limit": 0
+  },
+  {
+   "name": "young adult run speed carries over from one moment to the next",
+   "value": 2.0828,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult run the floor only pushes, and from under the feet",
+   "value": -2.7498,
+   "limit": 0
+  },
+  {
+   "name": "young adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": 0.0077037,
+   "limit": 0.005
+  },
+  {
+   "name": "young adult stairsDown speed carries over from one moment to the next",
+   "value": 1.4969,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.074007,
+   "limit": 0
+  },
+  {
+   "name": "young adult stairsUp speed carries over from one moment to the next",
+   "value": 0.68099,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.47431,
+   "limit": 0
+  },
+  {
+   "name": "young adult turns limbs do not pass through the body",
+   "value": 0.021553,
+   "limit": 0.02
+  },
+  {
+   "name": "young adult turns the floor only pushes, and from under the feet",
+   "value": 0.38022,
+   "limit": 0.05
+  },
+  {
+   "name": "young adult walk the floor only pushes, and from under the feet",
+   "value": 0.053501,
+   "limit": 0.05
+  }
+ ]
+}
