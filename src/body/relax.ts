@@ -17,16 +17,22 @@ export interface Relax {
   relief: Float32Array
 }
 
-function even(area: Relax, points: Float64Array): Float64Array {
-  let now = points.slice(), next = points.slice()
+/** Goes on in the two arrays by turns and says which one holds the end. */
+function even({ vertex, start, near }: Relax, now: Float64Array, next: Float64Array): Float64Array {
+  next.set(now)
   for (let round = 0; round < ROUNDS; round++) {
-    for (let i = 0; i < area.vertex.length; i++) {
-      const from = area.start[i], to = area.start[i + 1]
-      for (let k = 0; k < 3; k++) {
-        let sum = 0
-        for (let n = from; n < to; n++) sum += now[area.near[n] * 3 + k]
-        next[i * 3 + k] = now[i * 3 + k] * 0.5 + (sum / (to - from)) * 0.5
+    for (let i = 0, n = 0; i < vertex.length; i++) {
+      const to = start[i + 1], half = 0.5 / (to - n)
+      let x = 0, y = 0, z = 0
+      for (; n < to; n++) {
+        const o = near[n] * 3
+        x += now[o]
+        y += now[o + 1]
+        z += now[o + 2]
       }
+      next[i * 3] = now[i * 3] * 0.5 + x * half
+      next[i * 3 + 1] = now[i * 3 + 1] * 0.5 + y * half
+      next[i * 3 + 2] = now[i * 3 + 2] * 0.5 + z * half
     }
     ;[now, next] = [next, now]
   }
@@ -51,35 +57,46 @@ export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec
   const start = [0], near: number[] = []
   for (const v of vertex) near.push(...[...around.get(v)!].map((n) => place.get(n)!)), start.push(near.length)
   const area: Relax = { vertex: Uint32Array.from(vertex), share: Float32Array.from(vertex, (v) => share[v]), start: Uint32Array.from(start), near: Uint32Array.from(near), read: Uint32Array.from(read), relief: new Float32Array(vertex.length * 3) }
-  const points = Float64Array.from({ length: read.length * 3 }, (_, i) => positions[read[(i / 3) | 0] * 3 + (i % 3)]), smooth = even(area, points)
+  const points = Float64Array.from({ length: read.length * 3 }, (_, i) => positions[read[(i / 3) | 0] * 3 + (i % 3)]), smooth = even(area, points.slice(), points.slice())
   for (let i = 0; i < area.relief.length; i++) area.relief[i] = points[i] - smooth[i]
   return area
 }
 
+let points = new Float64Array(0), smoothed = [points, points], turns = new Float64Array(0)
+
 /** Adds to `offset`, which moves the skin before the bones do. */
 export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array): void {
-  const { read, vertex, share, relief } = area, points = new Float64Array(read.length * 3), turns = new Float64Array(vertex.length * 9)
+  const { read, vertex, share, relief } = area
+  if (points.length < read.length * 3) {
+    points = new Float64Array(read.length * 3)
+    smoothed = [new Float64Array(points.length), new Float64Array(points.length)]
+    turns = new Float64Array(read.length * 9)
+  }
+  const m = new Float64Array(12)
   for (let i = 0; i < read.length; i++) {
     const v = read[i], x = positions[v * 3] + offset[v * 3], y = positions[v * 3 + 1] + offset[v * 3 + 1], z = positions[v * 3 + 2] + offset[v * 3 + 2]
+    m.fill(0)
     for (let k = v * 4; k < v * 4 + 4; k++) {
       const w = skinWeight[k], b = skinIndex[k] * 12
-      if (!w) continue
-      for (let r = 0; r < 3; r++) {
-        points[i * 3 + r] += w * (matrices[b + r * 4] * x + matrices[b + r * 4 + 1] * y + matrices[b + r * 4 + 2] * z + matrices[b + r * 4 + 3])
-        if (i < vertex.length) for (let c = 0; c < 3; c++) turns[i * 9 + r * 3 + c] += w * matrices[b + r * 4 + c]
-      }
+      if (w) for (let c = 0; c < 12; c++) m[c] += w * matrices[b + c]
+    }
+    for (let r = 0; r < 3; r++) {
+      points[i * 3 + r] = m[r * 4] * x + m[r * 4 + 1] * y + m[r * 4 + 2] * z + m[r * 4 + 3]
+      for (let c = 0; c < 3; c++) turns[i * 9 + r * 3 + c] = m[r * 4 + c]
     }
   }
-  const smooth = even(area, points)
+  smoothed[0].set(points)
+  const smooth = even(area, smoothed[0], smoothed[1])
   for (let i = 0; i < vertex.length; i++) {
-    const m = turns.subarray(i * 9, i * 9 + 9)
+    const t = i * 9, a = turns[t], b = turns[t + 1], c = turns[t + 2], d = turns[t + 3], e = turns[t + 4], f = turns[t + 5], g = turns[t + 6], h = turns[t + 7], j = turns[t + 8]
     // back to before the bones; where they press the skin flat there is no way back, so the help fades out before that
-    const c = [m[4] * m[8] - m[5] * m[7], m[5] * m[6] - m[3] * m[8], m[3] * m[7] - m[4] * m[6]], whole = m[0] * c[0] + m[1] * c[1] + m[2] * c[2]
-    const help = share[i] * Math.min(1, Math.max(0, (whole - 0.05) / 0.2))
-    if (!help) continue
-    const d = [0, 1, 2].map((r) => (smooth[i * 3 + r] + m[r * 3] * relief[i * 3] + m[r * 3 + 1] * relief[i * 3 + 1] + m[r * 3 + 2] * relief[i * 3 + 2] - points[i * 3 + r]) * help)
-    offset[vertex[i] * 3] += (c[0] * d[0] + (m[2] * m[7] - m[1] * m[8]) * d[1] + (m[1] * m[5] - m[2] * m[4]) * d[2]) / whole
-    offset[vertex[i] * 3 + 1] += (c[1] * d[0] + (m[0] * m[8] - m[2] * m[6]) * d[1] + (m[2] * m[3] - m[0] * m[5]) * d[2]) / whole
-    offset[vertex[i] * 3 + 2] += (c[2] * d[0] + (m[1] * m[6] - m[0] * m[7]) * d[1] + (m[0] * m[4] - m[1] * m[3]) * d[2]) / whole
+    const p = e * j - f * h, q = f * g - d * j, r = d * h - e * g, whole = a * p + b * q + c * r
+    const help = (share[i] * Math.min(1, Math.max(0, (whole - 0.05) / 0.2))) / whole
+    if (!(help > 0)) continue
+    const l = i * 3, u = relief[l], v = relief[l + 1], w = relief[l + 2], o = vertex[i] * 3
+    const x = (smooth[l] + a * u + b * v + c * w - points[l]) * help, y = (smooth[l + 1] + d * u + e * v + f * w - points[l + 1]) * help, z = (smooth[l + 2] + g * u + h * v + j * w - points[l + 2]) * help
+    offset[o] += p * x + (c * h - b * j) * y + (b * f - c * e) * z
+    offset[o + 1] += q * x + (a * j - c * g) * y + (c * d - a * f) * z
+    offset[o + 2] += r * x + (b * g - a * h) * y + (a * e - b * d) * z
   }
 }
