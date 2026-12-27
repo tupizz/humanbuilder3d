@@ -1,6 +1,6 @@
 # Contract between the body session and the face session
 
-Two sessions build one person.
+Three sessions build one person: body, movement, and face with skin.
 This file is what lets them work at the same time.
 Change it only through the coordinator, and only with a reason that a picture or a number shows.
 
@@ -63,6 +63,7 @@ The closed body mesh must have the matching volume, using the density of a body 
 `createPerson(seed, partial)` fills the rest with values that go together: a 7-year-old gets the height, head and limbs of a 7-year-old, not a small adult.
 
 `measure(person)` returns the target measurements of the body in metres: joint centres, segment lengths, girths at named levels, head length, breadth and height, neck girth. The body session owns it. The face session reads the head and neck part.
+For the head it gives the size that goes with that body. The face session adds the individual difference in head length, breadth and form on top, as long as the crown stays at the stature and the neck ring does not change.
 
 ## 5. Skeleton
 
@@ -100,7 +101,7 @@ interface SkinnedPart {
   uvs: Float32Array
   skinIndex: Uint16Array    // 4 per vertex
   skinWeight: Float32Array  // 4 per vertex, sum 1
-  region: Uint8Array        // named regions: lip, ear, palm, sole, nail, scalp...
+  region: Uint8Array        // named regions: lip, ear, palm, sole, nail, scalp... either side may append a name at the end of the list, never reorder
   morphs: Record<string, Float32Array> // xyz deltas, only what must move live
 }
 ```
@@ -117,7 +118,7 @@ Joint correctives are named after the pose that needs them, for example `knee_fl
 
 | | Close, 1 person | Normal, up to 10 | Far, up to 200 |
 | --- | --- | --- | --- |
-| Triangles each | up to 80,000 | up to 16,000 | up to 1,500 |
+| Triangles each, head about half | up to 80,000 | up to 16,000 | up to 1,500 |
 | Bones | about 90 | about 55 | about 24 |
 | Live morphs | up to 52 on the head, up to 12 on the body | up to 8 | none |
 
@@ -128,10 +129,14 @@ A changed slider shows the new person in under 100 ms.
 
 | Path | Owner |
 | --- | --- |
-| `package.json`, configs, `src/person`, `src/render/stage.ts`, `src/viewer/shell`, `tools`, `docs/SOURCES.md` layout | body session |
-| `src/body`, `src/motion`, `src/viewer/body`, `src/render/body*` | body session |
+| `package.json`, configs, `src/person`, `src/body`, `src/render/stage.ts`, `src/render/body*`, `src/viewer/shell`, `src/viewer/body`, `tools`, `docs/SOURCES.md` layout | body session |
+| `src/motion`, `src/viewer/move`, `tools/gait*`, `tools/move*`, `docs/movement.md` | movement session |
 | `src/head`, `src/skin`, `src/hair`, `src/eyes`, `src/viewer/face`, `src/render/skin*`, `src/render/eye*`, `src/render/hair*` | face session |
 | `docs/contract.md` | coordinator |
+
+Joint names, axes and limits (`src/body/skeleton.ts`, `src/body/joints.ts`, `src/body/rig.ts`) are the border between body and movement.
+The body session may move joint centres and change the surface at will, but keeps these names and angle meanings.
+The movement session asks for a new limit or helper instead of writing one of its own.
 
 Each session adds rows to `docs/SOURCES.md` for its own numbers.
 Until the other half exists, use a stand-in that respects this contract, kept in your own folder.
