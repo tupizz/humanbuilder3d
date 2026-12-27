@@ -1,12 +1,16 @@
 /** A generated person as a three.js skinned mesh, and the floor marks that show it moving. */
 import * as THREE from 'three/webgpu'
 import { attribute, normalLocal, positionLocal } from 'three/tsl'
+import { fold, type FoldData } from '../body/folds.ts'
 import { relight, shoulderPatches, sumShapes, type Patch, type Shape } from '../body/live.ts'
 import { restJoints } from '../body/rig.ts'
 import { forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { BONES, PARENTS } from '../body/skeleton.ts'
+import { MARK } from '../body/skin.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Measures } from '../person/measure.ts'
+import { vertexNormals } from '../person/part.ts'
+import type { Vec3 } from '../person/vec.ts'
 
 export interface BodyMesh {
   object: THREE.Group
@@ -17,8 +21,8 @@ export interface BodyMesh {
   dispose(): void
 }
 
-/** Adds the live pose offset to position and normal before the skeleton moves them. */
-function folding<T extends THREE.NodeMaterial>(material: T): T {
+/** Adds the live offset, position and normal, before the skeleton moves them. Every material on a person goes through this. */
+export function folding<T extends THREE.NodeMaterial>(material: T): T {
   const inherited = material.setupPosition.bind(material)
   material.setupPosition = (builder) => {
     positionLocal.addAssign(attribute('liveOffset', 'vec3'))
@@ -26,6 +30,24 @@ function folding<T extends THREE.NodeMaterial>(material: T): T {
     return inherited(builder)
   }
   return material
+}
+
+function skeletonOf(rest: Vec3[]): { bones: THREE.Bone[]; move(pose: Pose, travelled: number): void } {
+  const bones = BONES.map((name) => Object.assign(new THREE.Bone(), { name }))
+  bones.forEach((b, i) => {
+    const p = PARENTS[i]
+    const from = p < 0 ? [0, 0, 0] : rest[p]
+    b.position.set(rest[i][0] - from[0], rest[i][1] - from[1], rest[i][2] - from[2])
+    if (p >= 0) bones[p].add(b)
+  })
+  const pelvis = bones[BONES.indexOf('pelvis')], stood = pelvis.position.clone()
+  return {
+    bones,
+    move(pose, travelled) {
+      pose.rotations.forEach((q, i) => bones[i].quaternion.set(q[0], q[1], q[2], q[3]))
+      pelvis.position.set(stood.x + pose.translation[0], stood.y + pose.translation[1], stood.z + pose.translation[2] - travelled)
+    },
+  }
 }
 
 export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Measures): BodyMesh {
@@ -54,16 +76,7 @@ export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Meas
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
 
-  const rest = restJoints(measures)
-  const bones = BONES.map((name) => Object.assign(new THREE.Bone(), { name }))
-  bones.forEach((b, i) => {
-    const p = PARENTS[i]
-    const from = p < 0 ? [0, 0, 0] : rest[p]
-    b.position.set(rest[i][0] - from[0], rest[i][1] - from[1], rest[i][2] - from[2])
-    if (p >= 0) bones[p].add(b)
-  })
-  const pelvis = BONES.indexOf('pelvis')
-  const pelvisRest = bones[pelvis].position.clone()
+  const rest = restJoints(measures), { bones, move } = skeletonOf(rest)
   const object = new THREE.Group()
   object.add(mesh, bones[0])
   object.updateMatrixWorld(true)
@@ -79,8 +92,7 @@ export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Meas
       shown = ''
     },
     pose(pose, travelled, weights) {
-      pose.rotations.forEach((q, i) => bones[i].quaternion.set(q[0], q[1], q[2], q[3]))
-      bones[pelvis].position.set(pelvisRest.x + pose.translation[0], pelvisRest.y + pose.translation[1], pelvisRest.z + pose.translation[2] - travelled)
+      move(pose, travelled)
       const key = Object.keys(shapes).map((name) => (weights[name] ?? 0).toFixed(3)).join()
       const raised = patches.filter((p) => p.shapes.some((name) => weights[name]))
       if (key !== shown || raised.length) {
@@ -95,6 +107,92 @@ export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Meas
     },
     dispose() {
       geometry.dispose()
+      for (const m of materials) m.dispose()
+    },
+  }
+}
+
+export interface SkinMesh {
+  object: THREE.Group
+  mesh: THREE.SkinnedMesh
+  /** offset and normal of every vertex, 6 numbers each, added before the bones move them; whatever is worn or joined reads the same */
+  live: THREE.InterleavedBuffer
+  /** leaves out the triangles whose entry is not zero, in the order of the data file; nothing given shows all again */
+  hide(mask?: Uint8Array): void
+  /** `travelled` is taken off the root, so the person walks on the spot */
+  pose(pose: Pose, travelled: number): void
+  dispose(): void
+}
+
+const CLAY = { color: 0xc2b5a8, roughness: 0.62 }
+/** What each mark of the data file is made of; marks without an entry are skin. */
+const WORN: Partial<Record<number, { color: number; roughness: number }>> = {
+  [MARK.shirt]: { color: 0x9aa0a6, roughness: 0.9 },
+  [MARK.shorts]: { color: 0x2b303b, roughness: 0.88 },
+  [MARK.shoe]: { color: 0x35322f, roughness: 0.7 },
+  [MARK.sole]: { color: 0xc9c6bf, roughness: 0.8 },
+}
+
+/** The learned body: bends by the rest frames of its measures and folds by the learned net. */
+export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number): SkinMesh {
+  const geometry = new THREE.BufferGeometry(), count = joined.positions.length / 3
+  geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
+  geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joined.skinIndex, 4))
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
+  const live = new THREE.InterleavedBuffer(new Float32Array(count * 6), 6)
+  live.setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
+  geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))
+
+  const kinds = [undefined, MARK.shirt, MARK.shorts, MARK.shoe, MARK.sole], group = (k: number) => Math.max(0, kinds.indexOf(k as never))
+  const materials = kinds.map((k) => folding(new THREE.MeshStandardNodeMaterial(k === undefined ? CLAY : WORN[k])))
+  const hide = (mask?: Uint8Array) => {
+    const lists: number[][] = kinds.map(() => [])
+    mark.forEach((k, t) => {
+      if (k !== MARK.hidden && !mask?.[t]) lists[group(k)].push(joined.indices[t * 3], joined.indices[t * 3 + 1], joined.indices[t * 3 + 2])
+    })
+    geometry.setIndex(lists.flat())
+    geometry.clearGroups()
+    let at = 0
+    lists.forEach((l, i) => {
+      if (l.length) geometry.addGroup(at, l.length, i)
+      at += l.length
+    })
+  }
+  hide()
+
+  const mesh = new THREE.SkinnedMesh(geometry, materials)
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  const rest = restJoints(measures), { bones, move } = skeletonOf(rest), object = new THREE.Group()
+  object.add(mesh, bones[0])
+  object.updateMatrixWorld(true)
+  mesh.bind(new THREE.Skeleton(bones))
+
+  const offset = new Float32Array(count * 3), bent = new Float32Array(count * 3), normals = new Float32Array(count * 3)
+  let shown = ''
+  return {
+    object, mesh, live, hide,
+    pose(pose, travelled) {
+      move(pose, travelled)
+      const key = pose.rotations.join()
+      if (key === shown) return
+      shown = key
+      fold(folds, forward(rest, pose), scale, offset)
+      for (let i = 0; i < bent.length; i++) bent[i] = joined.positions[i] + offset[i]
+      vertexNormals(bent, joined.indices, normals)
+      const out = live.array as Float32Array
+      for (let v = 0; v < count; v++) for (let k = 0; k < 3; k++) {
+        out[v * 6 + k] = offset[v * 3 + k]
+        out[v * 6 + 3 + k] = normals[v * 3 + k] - joined.normals[v * 3 + k]
+      }
+      live.needsUpdate = true
+    },
+    dispose() {
+      geometry.dispose()
+      mesh.skeleton.dispose()
       for (const m of materials) m.dispose()
     },
   }
