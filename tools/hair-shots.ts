@@ -9,7 +9,8 @@ import { createPerson, type PersonPatch } from '../src/person/person.ts'
 import { toQuery } from '../src/person/url.ts'
 import type { Shot } from '../src/viewer/hair/lab.ts'
 
-export interface Cell { query: string; shot: Shot; label?: string; bald?: boolean }
+export interface Build { bald?: boolean; fibres?: [number, number]; shells?: [number, number] }
+export interface Cell { query: string; shot: Shot; label?: string; build?: Build; time?: boolean }
 
 export const who = (seed: number, patch: PersonPatch = {}) => toQuery(createPerson(seed, patch))
 
@@ -31,12 +32,13 @@ export async function bench(width = 390, height = 440, scale = 2) {
 }
 
 export async function take(page: Page, cell: Cell, last: { key: string; info?: unknown }) {
-  const key = `${cell.query}|${!!cell.bald}`
+  const key = cell.query + JSON.stringify(cell.build ?? {})
   if (key !== last.key) {
-    last.info = await page.evaluate(([q, bald]) => (window as any).LAB.person(q, { bald }), [cell.query, !!cell.bald] as const)
+    last.info = await page.evaluate(([q, build]) => (window as any).LAB.person(q, build), [cell.query, cell.build ?? {}] as const)
     last.key = key
   }
   await page.evaluate((shot) => ((window as any).LAB.aim(shot), (window as any).LAB.frames(3)), cell.shot)
+  if (cell.time) last.info = { ...(last.info as object), gpuMs: await page.evaluate('window.LAB.gpu()') }
   return page.screenshot()
 }
 
@@ -63,7 +65,7 @@ export async function sheets(list: Sheet[], query = '') {
       const shots = []
       for (const cell of sheet.cells) {
         shots.push({ png: await take(page, cell, last), label: cell.label })
-        report[`${sheet.name} ${cell.label ?? ''}`] = last.info
+        report[`${sheet.name} ${cell.label ?? cell.query}`] = last.info
       }
       await contact(b.browser, shots, sheet.columns, sheet.cell, `out/hair/${sheet.name}.png`)
     }

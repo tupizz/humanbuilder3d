@@ -1,15 +1,21 @@
 // Which pictures tools/hair-shots.ts takes.
-import { who, type Cell, type Sheet } from './hair-shots.ts'
+import { who, type Build, type Cell, type Sheet } from './hair-shots.ts'
 
-const man = who(3, { sex: 1, age: 30, hair: { type: 'straight', length: 'short', beard: 'stubble' } })
-const woman = who(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long', colour: 'darkbrown' } })
-const coil = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short' } })
+export const MAN = who(3, { sex: 1, age: 30, hair: { type: 'straight', length: 'short', beard: 'stubble' } })
+export const WOMAN = who(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long', colour: 'darkbrown' } })
+export const COIL = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short' } })
 
-export const THREE_HEADS = [man, woman, coil]
+const around = (query: string, azimuths = [0, 40, 90, 180], focus = 'head'): Cell[] => azimuths.map((azimuth) => ({ query, shot: { azimuth, focus } }))
 
-const around = (query: string, azimuths = [0, 35, 90, 180]): Cell[] => azimuths.map((azimuth) => ({ query, shot: { azimuth, focus: 'head' } }))
+const METHODS: [string, Build][] = [
+  ['bald', { bald: true }], ['atlas', {}], ['hairs, same triangles', { fibres: [1, 0.35] }], ['hairs x12', { fibres: [12, 0.1] }], ['shells', { shells: [14, 9] }],
+]
 
 export default function sets(name: string): Sheet[] {
-  if (name === 'quick') return [{ name: 'quick', columns: 4, cell: 390, cells: [man, woman, coil].flatMap((q) => around(q)) }]
+  if (name === 'quick') return [
+    { name: 'quick', columns: 4, cell: 390, cells: [...around(MAN), ...around(WOMAN, undefined, 'bust'), ...around(COIL)] },
+    { name: 'methods', columns: METHODS.length, cell: 390, cells: Object.entries({ man: MAN, woman: WOMAN, coil: COIL }).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who}: ${label}`, time: true, shot: { azimuth: 35, focus: who === 'woman' ? 'bust' : 'head' } }))) },
+    { name: 'methods-close', columns: METHODS.length, cell: 390, cells: Object.entries({ man: MAN, woman: WOMAN, coil: COIL }).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who} close: ${label}`, shot: { azimuth: 35, focus: 'temple' } }))) },
+  ]
   throw new Error(`no set ${name}`)
 }

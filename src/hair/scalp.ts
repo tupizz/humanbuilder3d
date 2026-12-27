@@ -68,16 +68,14 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
     [180, -40 + random.normal() * 4],
   ]
   const phase = random.range(0, 100)
+  /** mm from the bare skin round the ear */
+  const earGap = (q: V3) => (Math.abs(q[0]) > 55 ? (Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry) - 1) * Math.min(ear.rz, ear.ry) : Infinity)
   const inside = (q: V3) => {
     const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
     const side = q[0] < 0 ? 57 : 0
     const ragged = wobble(seed, angle / 9 + side + phase) * 2.6 + wobble(seed + 1, angle / 2.6 + side) * 1.3
-    let d = q[1] - curve(line, angle) - ragged
-    if (Math.abs(q[0]) > 55) {
-      const e = Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry)
-      d = Math.min(d, (e - 1) * Math.min(ear.rz, ear.ry))
-    }
-    return d
+    const d = q[1] - curve(line, angle) - ragged
+    return Math.min(d, earGap(q))
   }
 
   const whorl: V3 = [(random.next() < 0.5 ? -1 : 1) * random.range(5, 25), random.range(105, 120), random.range(-75, -60)]
@@ -114,7 +112,7 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
       L *= 0.04 + 0.96 * smoothstep(edge - 25, edge + 30, q[1] + wobble(seed + 3, q[2] / 25) * 3)
     }
     // Sideburns and nape are always shorter.
-    if (spec.cut === 'short') L *= 0.55 + 0.45 * smoothstep(-30, 25, q[1])
+    if (spec.cut === 'short') L *= (0.55 + 0.45 * smoothstep(-30, 25, q[1])) * (spec.male ? 0.35 + 0.65 * smoothstep(0, 16, earGap(q)) : 1)
     return L
   }
 

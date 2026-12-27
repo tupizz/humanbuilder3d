@@ -248,7 +248,7 @@ function growCoils(g: Growth): Strand[] {
   // A coil keeps under half of its hair's length, and the outside is an even surface with small lumps.
   const formAt = (q: V3) => scalp.length(q) * 0.42 * (0.3 + 0.7 * smoothstep(0, 22, scalp.inside(q))) * (1 + 0.16 * drift(noise, q, 9) + 0.07 * drift(noise + 2, q, 22))
   const tall = scalp.length([0, 130, 0]) * 0.42
-  const count = tall > 26 ? 5200 : 4300
+  const count = tall > 26 ? 5200 : 4600
   for (const { root, q } of spread(g, count, 'hair.locks', (q) => scalp.density(q))) {
     const form = formAt(q)
     const rank = random.next()
@@ -268,9 +268,13 @@ function growCoils(g: Growth): Strand[] {
       if (i > 0) field.clear(p, 0.0007)
       points.push(p)
     }
-    const width = (rank < 0.35 ? 9 : 6) * (0.75 + 0.5 * random.next()) * Math.min(1, 0.45 + form / 14)
+    const width = (rank < 0.35 ? 9 : 6) * (0.75 + 0.5 * random.next()) * Math.min(1, 0.3 + form / 11) * (0.45 + 0.55 * smoothstep(0, 9, scalp.inside(q)))
     const real = Math.hypot(...[0, 1, 2].map((k) => points[steps][k] - points[0][k])) * 1000
     push(points, width, rank > 0.88 ? Column.frizz : Column.coil, Math.max(0, 1 - (real / 40) * (6 / width) * 1.4), 1, 0.5 + 0.3 * drift(noise + 9, q, 11) + 0.4 * (random.next() - 0.5))
+  }
+  for (const { root, q } of spread(g, 26000, 'hair.edge', (q) => { const d = scalp.inside(q); return d > -2.5 && d < 13 ? 0.2 + 0.8 * smoothstep(-2.5, 3, d) - 0.6 * smoothstep(6, 13, d) : 0 })) {
+    const long = 1.5 + 3 * random.next() + 0.25 * Math.max(0, scalp.inside(q))
+    push(walk(g, root, long, 0.8 + random.next() + long * 0.2, 1, 0.2, 1.4 * random.normal()), 1.6 + 1.4 * random.next(), Column.frizz, 0.8, 1, 0.5 * random.next() + 0.2 * drift(noise, q, 9))
   }
   return out
 }
@@ -278,9 +282,9 @@ function growCoils(g: Growth): Strand[] {
 /** Short fine hairs along the hairline. */
 function fineHairs(g: Growth, push: ReturnType<typeof collector>['push'], random: Rng) {
   const { scalp } = g
-  for (const { root, q } of spread(g, 5200, 'hair.fine', (q) => { const d = scalp.inside(q); return d > -3 && d < 6 && scalp.length(q) > 14 ? 0.4 : 0 })) {
+  for (const { root, q } of spread(g, 14000, 'hair.fine', (q) => { const d = scalp.inside(q); return d > -3 && d < 6 && scalp.length(q) > 14 ? 0.4 : 0 })) {
     const length = Math.min(scalp.length(q), 4 + 14 * random.next() ** 2)
-    push(walk(g, root, length, 1 + 2 * random.next(), 2, 0.4, 0.4 * random.normal()), 0.07, Column.hair, 0, 0.2)
+    push(walk(g, root, length, 1 + 2 * random.next(), 2, 0.4, 0.4 * random.normal()), 0.09, Column.hair, 0, 0.2)
   }
 }
 

@@ -32,7 +32,7 @@ function around(n: ArrayLike<number>, out: V) {
 }
 
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
-const fresnel = (c: number) => 0.047 + 0.953 * (1 - clamp(c)) ** 5
+const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
 
 /** One hair lit from L with the share `open` of the light arriving; adds to out. */
 export function fibre(T: V, N: V, V_: V, L: V, light: V, color: V, open: number, shift: number, out: V, soft = 1) {
@@ -252,7 +252,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         fibre(dir, n0, V_, L, key, base, open, (own - 0.5) * 0.22, c)
         // The room: its light through the hair, and its big window as a broad second shine.
         around(n0, ambient)
-        const sky = Math.exp(-0.6 * Math.max(0, mean - less * 0.75)) * front
+        const sky = (0.18 + 0.82 * Math.exp(-0.5 * Math.max(0, mean - less * 0.85))) * front
         for (let k = 0; k < 3; k++) c[k] += (ambient[k] * base[k] ** 0.85 * sky) / Math.PI
         for (const [d, light] of panels) fibre(dir, n0, V_, d, light.map((x) => x * 0.6) as V, base, sky, (own - 0.5) * 0.22, c, 1.6)
       }

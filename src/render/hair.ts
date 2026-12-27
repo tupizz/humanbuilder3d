@@ -46,7 +46,7 @@ interface Fibre {
 }
 
 const lobe = (x: F, width: number) => exp(x.mul(x).div(-2 * width * width)).div(width * Math.sqrt(2 * Math.PI))
-const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.953).add(0.047)
+const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.45).add(0.047)
 
 /**
  * The three paths of light through a hair of Marschner et al. 2003 (off the surface, through it, and once round
@@ -102,7 +102,7 @@ class HairLightingModel extends THREE.LightingModel {
   indirect(builder: THREE.NodeBuilder) {
     const { irradiance, reflectedLight } = (builder as unknown as { context: { irradiance: V3; reflectedLight: { indirectDiffuse: V3 } } }).context
     const f = this.fibre
-    const sky = exp(max(f.mean.sub(f.less.mul(0.75)), 0).mul(-0.6)).mul(f.front)
+    const sky = exp(max(f.mean.sub(f.less.mul(0.85)), 0).mul(-0.5)).mul(0.82).add(0.18).mul(f.front)
     reflectedLight.indirectDiffuse.addAssign(irradiance.mul(diffuseColor.rgb.pow(vec3(0.85))).mul(sky).div(Math.PI))
     for (const [d, c] of WINDOWS) {
       const L = cameraViewMatrix.mul(vec4(d, 0)).xyz as V3
