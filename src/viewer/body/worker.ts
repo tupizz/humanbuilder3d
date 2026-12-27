@@ -1,31 +1,19 @@
-/** Builds a person off the main thread, so the one on screen keeps walking meanwhile. */
-import { buildBody } from '../../body/build.ts'
-import { computeCorrectives, correctiveWeights } from '../../body/correctives.ts'
-import { headStandin } from '../../body/headStandin.ts'
-import { joinPerson } from '../../person/join.ts'
-import { liveShapes, type Shape } from '../../body/live.ts'
-import { neighbours } from '../../body/smooth.ts'
+/** Builds a person off the main thread, so the one on screen keeps moving meanwhile. */
+import { learnedSkin, readSkin } from '../../body/skin.ts'
+import type { JoinedPerson } from '../../person/join.ts'
+import { learnedMeasures } from '../../person/learned.ts'
 import type { Person } from '../../person/person.ts'
+import { solve } from '../../person/solve.ts'
+import { targets, type Measures } from '../../person/targets.ts'
+import { bytes } from './bytes.ts'
 
-const names = Object.keys(correctiveWeights({}))
-// the legs, elbows and back first, because walking needs them, then the raised arm in its three ways
-const PARTS = [names.filter((n) => !n.startsWith('arm_')), ...['forward', 'side', 'turned'].map((way) => names.filter((n) => n.startsWith(`arm_${way}_`)))]
-let next = 0
+export interface Built { person: Person; joined: JoinedPerson; mark: Uint8Array; measures: Measures; scale: number; buildMs: number }
 
-// the person goes to the screen first; the pose shapes follow, and a newer person interrupts them
-self.onmessage = ({ data }: MessageEvent<Person>) => {
-  clearTimeout(next)
-  const start = performance.now()
-  const body = buildBody(data)
-  const joined = joinPerson(body, headStandin(body.measures))
-  postMessage({ person: data, joined, cloth: body.cloth, buildMs: performance.now() - start })
-  const quads = Array.from({ length: body.indices.length / 3 }, (_, t) => [...body.indices.subarray(t * 3, t * 3 + 3)])
-  const near = neighbours(quads, body.positions.length / 3), shapes: Record<string, Shape> = {}
-  const shape = (part: number) => {
-    Object.assign(shapes, liveShapes(joined, computeCorrectives(body, body.measures, near, PARTS[part])))
-    const last = part + 1 === PARTS.length
-    postMessage({ person: data, shapes, shapesMs: last ? performance.now() - start : undefined })
-    if (!last) next = self.setTimeout(() => shape(part + 1))
-  }
-  next = self.setTimeout(() => shape(0))
+const data = bytes(new URL('../../body/data/person-2.bin', import.meta.url)).then(readSkin)
+data.catch((error) => postMessage({ error: String(error) }))
+
+self.onmessage = async ({ data: person }: MessageEvent<Person>) => {
+  const skin = await data, start = performance.now(), asked = targets(person), body = solve(person, asked)
+  const joined = learnedSkin(skin, body), measures = learnedMeasures(person, asked, body)
+  postMessage({ person, joined, mark: skin.mark, measures, scale: body.scale, buildMs: performance.now() - start } satisfies Built)
 }
