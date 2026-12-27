@@ -239,7 +239,8 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   const foldAt = (i: number, upper: boolean, t: number): V3 => {
     const b = rimOf(i), p = fissure(i, upper ? 2.9 : 2.5, corner[i] ? (t ? 4.4 : 3.2) : lidCrease(upper, t) + (upper ? 1.9 : 2.2))
     const z = clamp(p[2], lerp(margin[i][2], b[2], 0.45), b[2] + 4)
-    return [lerp(p[0], b[0], 0.1), p[1] - hang(upper, t) * 1.5, z + hang(upper, t) * 0.7 + (upper ? 0.5 * open[i] : 0)]
+    const low = upper ? Math.max(p[1] - hang(upper, t) * 1.9, margin[i][1] + 1.6) : p[1]
+    return [lerp(p[0], b[0], 0.1), low, z + hang(upper, t) * 0.7 + (upper ? 0.5 * open[i] : 0)]
   }
   const fold = along.map(([t, upper], i) => foldAt(i, upper, t))
   const lidLoops = [

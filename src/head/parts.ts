@@ -45,13 +45,14 @@ export function eyeballs(head: Head) {
   const sclera = builder(), iris = builder(), pupil = builder(), cornea = builder()
   for (const centre of head.eyes) {
     turned(sclera, centre, arc(12, 180, 29.2, 12), 24)
-    // The opening is longer than the globe is wide: a wall behind it closes the corners.
-    const middle = sclera.vertex(add(centre, [0, 0, 0.002]))
-    const wall = Array.from({ length: 16 }, (_, i) => {
-      const a = (i / 16) * 2 * Math.PI
-      return sclera.vertex(add(centre, [Math.cos(a) * 0.017, Math.sin(a) * 0.007, 0.002]))
+    // The opening is longer than the globe is wide: towards the nose the white runs on, almost flat, into the corner.
+    const nose = -Math.sign(centre[0])
+    const rim = (x: number, y: number, z: number) => Array.from({ length: 16 }, (_, i) => {
+      const a = (i / 16) * 2 * Math.PI, c = Math.cos(a)
+      return sclera.vertex(add(centre, [nose * c * (c > 0 ? x : 0.009), Math.sin(a) * y, z - 0.001 * (c > 0 ? 0 : 1)]))
     })
-    wall.forEach((v, i) => sclera.triangle(middle, v, wall[(i + 1) % 16]))
+    const near = rim(0.0092, 0.0078, 0.0077), far = rim(0.0165, 0.0085, 0.0066)
+    near.forEach((v, i) => (nose > 0 ? sclera.quad(v, far[i], far[(i + 1) % 16], near[(i + 1) % 16]) : sclera.quad(near[(i + 1) % 16], far[(i + 1) % 16], far[i], v)))
     turned(iris, centre, [[IRIS_RADIUS, 10.47], [4.4, 10.15], [3, 10.05], [1.9, 10.05]])
     turned(pupil, centre, [[1.9, 10.05], [1, 10.02], [0.01, 10]])
     turned(cornea, centre, arc(7.8, 49.5, 0.1, 7, 5.3), 24)
@@ -241,7 +242,7 @@ export function wetEye(head: Head) {
     }
     // The pink body lies in the corner, half sunk behind the lids, and a fold of the white rises beside it.
     const inner = line[0], towards = normalize(sub(line[3], inner))
-    blob(caruncle, add(inner, add(scale(towards, 2.6 * mm), [0, 0.1 * mm, -2 * mm])), [scale(towards, 3 * mm), [0, 2 * mm, 0], [0, 0, 1.5 * mm]], 1, 6)
+    blob(caruncle, add(inner, add(scale(towards, 2 * mm), [0, 0, -2.6 * mm])), [scale(towards, 3.6 * mm), [0, 2.4 * mm, 0], [0, 0, 1.5 * mm]], 1, 6)
   })
   return { tear: tear.done(), caruncle: caruncle.done() }
 }

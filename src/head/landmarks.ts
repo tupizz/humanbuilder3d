@@ -30,7 +30,7 @@ export function landmarks(s: Shape) {
   // The tip turns up or down on top of the published distances.
   prn[1] += Math.tan(((s.tipRotation - 2) * Math.PI) / 180) * s.noseProtrusion * 0.6
   // However the distances add up, no tip droops into a beak or looks at the sky.
-  const reach = Math.hypot(prn[1] - sn[1], prn[2] - sn[2]), rises = clamp(Math.atan2(prn[1] - sn[1], prn[2] - sn[2]), 0.42, 0.78)
+  const reach = Math.hypot(prn[1] - sn[1], prn[2] - sn[2]), rises = clamp(Math.atan2(prn[1] - sn[1], prn[2] - sn[2]), 0.42 - 0.14 * s.ageing, 0.78 - 0.1 * s.ageing)
   prn[1] = sn[1] + reach * Math.sin(rises)
   prn[2] = sn[2] + reach * Math.cos(rises)
   // Profile of the bridge: its departure from the straight line between nasion and tip.

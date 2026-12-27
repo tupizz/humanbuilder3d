@@ -82,11 +82,11 @@ function boneShapes(s: Shape): Push[] {
     // age: the eye sinks above and bags below, the cheek slides down into a jowl, the throat sags
     [[30, 27, 91], [14, 6, 18], [0, -2 * old, -2.6 * old]],
     [[52, 30, 76], [9, 9, 16], [-2 * old, -3.2 * old, 0]],
-    [[62, 37, 46], [15, 18, 25], [-2.5 * old, 0, -1 * old]],
-    [[40, -86, 66], [16, 16, 24], [2.5 * old, -7 * old, 1.5 * old]],
+    [[62, 37, 46], [15, 18, 25], [-3.5 * old, 0, -1.4 * old]],
+    [[40, -86, 66], [16, 16, 24], [4 * old, -8 * old, 2 * old]],
     [[27, -81, 82], [6, 11, 14], [-2 * old, 0, -3 * old]],
-    [[45, -32, 76], [15, 13, 18], [-1.6 * old, -3 * old, -4.5 * old]],
-    [[46, -56, 68], [14, 12, 20], [1.5 * old, -5 * old, 1.5 * old]],
+    [[45, -32, 76], [15, 13, 18], [-2.4 * old, -3 * old, -5.6 * old]],
+    [[46, -56, 68], [14, 12, 20], [3 * old, -5 * old, 2 * old]],
     [[0, -108, 50], [18, 16, 24], [0, -9 * old, 4 * old]],
     [[0, -16, 112], [10, 9, 14], [0.8 * old, -2 * old, 0]],
     // men carry a fuller muzzle and a squarer lower face
