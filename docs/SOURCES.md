@@ -1,6 +1,14 @@
-# Sources of the numbers
+# Sources of the numbers in the code
 
-Only published measurements, curves and methods. No meshes, clips, scans or textures.
+One row per source. Each session adds its own rows.
 
-| Used for | Source | Link | Licence | Used in |
-| --- | --- | --- | --- | --- |
+| What it feeds | Source | Licence / status | Where |
+| --- | --- | --- | --- |
+| Adult body sizes and their regressions on stature and weight | ANSUR II, U.S. Army Natick 2012, NATICK/TR-15/007, public CSVs from openlab.psu.edu/ansur2 | US Government; the report states "Approved for public release; distribution is unlimited" | `src/person/anthropometry.ts` |
+| Median stature by age, 4 to 19 | CDC growth charts 2000, statage.csv, cdc.gov/growthcharts | US Government work, public domain | `src/person/growth.ts` |
+| Fat and fat-free densities (900.7 and 1100 kg/m3) | Siri 1961, two-compartment model | published constants | `src/person/measure.ts` |
+
+## Assumptions of our own, not measurements
+
+- The fat share that comes with a given body mass index in the ANSUR sample (30 % at 25.6 for women, 21 % at 27.7 for men, 1.2 points per unit). ANSUR II does not measure fat.
+- How much each girth moves when fat or muscle departs from that usual share.
