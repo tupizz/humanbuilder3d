@@ -1,6 +1,6 @@
 # Contract between the body session and the face session
 
-Three sessions build one person: body, movement, and face with skin.
+Four sessions build one person: body, movement, face with skin, and hair.
 This file is what lets them work at the same time.
 Change it only through the coordinator, and only with a reason that a picture or a number shows.
 
@@ -55,7 +55,8 @@ One plain object describes a person. It serialises to a short URL.
 | `proportions` | `legs`, `arms`, `shoulders`, `hips`, `neck`, `hands`, `feet`, `head` | -2.5 to 2.5 standard deviations |
 | `skin` | `melanin`, `blood`, `tan`, `freckles` | 0 to 1 |
 | `face` | named face shape values, owned by the face session | -2.5 to 2.5 standard deviations |
-| `hair`, `eyes` | owned by the face session | named values |
+| `eyes` | owned by the face session | named values |
+| `hair` | owned by the hair session: head hair, brows, lashes, beard and body hair | named values |
 
 Weight is not a slider: it follows from height, fat and muscle, `weight = muscle * height^2 / (1 - fat)`, and the page shows it.
 The closed body mesh must have the matching volume, using the density of a body with that share of fat. This is a test, not a wish.
@@ -63,6 +64,7 @@ The closed body mesh must have the matching volume, using the density of a body 
 `createPerson(seed, partial)` fills the rest with values that go together: a 7-year-old gets the height, head and limbs of a 7-year-old, not a small adult.
 
 `measure(person)` returns the target measurements of the body in metres: joint centres, segment lengths, girths at named levels, head length, breadth and height, neck girth. The body session owns it. The face session reads the head and neck part.
+For the head it gives the size that goes with that body. The face session adds the individual difference in head length, breadth and form on top, as long as the crown stays at the stature and the neck ring does not change.
 
 ## 5. Skeleton
 
@@ -78,6 +80,12 @@ Rest pose: standing, arms about 45 degrees from the body, palms towards the thig
 
 Movement code speaks in anatomical angles (flexion, abduction, axial rotation), with a table of limits.
 Only `src/body/joints.ts` knows how these become bone rotations.
+
+The girdle follows the arm: the clavicle and scapula rise and turn as the arm goes up, and slide forward around the ribs as it reaches forward.
+The skin over the tip of the shoulder belongs to them, not to the arm.
+
+The body session may append helper bones at the end of the list, such as a half-angle bone at hip, knee, shoulder and elbow.
+Movement never drives a helper: it follows from the joint beside it.
 
 At most four bones per vertex.
 
@@ -100,7 +108,7 @@ interface SkinnedPart {
   uvs: Float32Array
   skinIndex: Uint16Array    // 4 per vertex
   skinWeight: Float32Array  // 4 per vertex, sum 1
-  region: Uint8Array        // named regions: lip, ear, palm, sole, nail, scalp...
+  region: Uint8Array        // named regions: lip, ear, palm, sole, nail, scalp... either side may append a name at the end of the list, never reorder
   morphs: Record<string, Float32Array> // xyz deltas, only what must move live
 }
 ```
@@ -112,15 +120,18 @@ Edges follow the form: rings around every joint, loops around eyes, mouth, nostr
 
 Expressions use the 52 ARKit names, plus `jaw` as a real bone.
 Joint correctives are named after the pose that needs them, for example `knee_flexion_l`.
+They may be stored in any number. On screen they arrive as one live offset per vertex, position and normal together, added before skinning, so folds are lit as folds and the cost does not grow with their number.
+The page keeps to 8 vertex buffers per mesh, the default limit of WebGPU: interleave when a new attribute would pass it.
 
 ## 8. Budgets to aim for, to be corrected by measuring
 
 | | Close, 1 person | Normal, up to 10 | Far, up to 200 |
 | --- | --- | --- | --- |
-| Triangles each | up to 80,000 | up to 16,000 | up to 1,500 |
+| Triangles each, head about half | up to 80,000 | up to 16,000 | up to 1,500 |
 | Bones | about 90 | about 55 | about 24 |
 | Live morphs | up to 52 on the head, up to 12 on the body | up to 8 | none |
 
+Hair is counted apart: aim for up to 40,000 triangles close, 6,000 at normal distance, and a plain cap far away.
 Quality comes first. These numbers say what to measure, not what to cut.
 A changed slider shows the new person in under 100 ms.
 
@@ -130,12 +141,16 @@ A changed slider shows the new person in under 100 ms.
 | --- | --- |
 | `package.json`, configs, `src/person`, `src/body`, `src/render/stage.ts`, `src/render/body*`, `src/viewer/shell`, `src/viewer/body`, `tools`, `docs/SOURCES.md` layout | body session |
 | `src/motion`, `src/viewer/move`, `tools/gait*`, `tools/move*`, `docs/movement.md` | movement session |
-| `src/head`, `src/skin`, `src/hair`, `src/eyes`, `src/viewer/face`, `src/render/skin*`, `src/render/eye*`, `src/render/hair*` | face session |
+| `src/head`, `src/skin`, `src/eyes`, `src/viewer/face`, `src/viewer/person`, `src/render/skin*`, `src/render/eye*` | face session |
+| `src/hair`, `src/viewer/hair`, `src/render/hair*`, `tools/hair*`, `docs/hair.md` | hair session |
 | `docs/contract.md` | coordinator |
 
 Joint names, axes and limits (`src/body/skeleton.ts`, `src/body/joints.ts`, `src/body/rig.ts`) are the border between body and movement.
 The body session may move joint centres and change the surface at will, but keeps these names and angle meanings.
 The movement session asks for a new limit or helper instead of writing one of its own.
+
+Hair grows from places on the scalp, brow and lid given by surface coordinates and named landmarks, never from vertex numbers: the head mesh may gain or lose vertices while hair is being made.
+A hair part is handed over like any other part of section 7, bound to the same bones, so it follows the head without a special case.
 
 Each session adds rows to `docs/SOURCES.md` for its own numbers.
 Until the other half exists, use a stand-in that respects this contract, kept in your own folder.
