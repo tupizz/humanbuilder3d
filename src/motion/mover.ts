@@ -644,7 +644,8 @@ export class Mover {
         // weight drifting from one leg to the other, never quite still
         const t = this.time
         const share = 0.5 + 0.3 * Math.sin(t * 0.53 + this.person.seed % 7) * smooth(Math.sin(t * 0.19 + 1) + 0.6) * (1 - this.crouch.x)
-        p = xi = [mix(a.x, b.x, share), (a.z + b.z) / 2 + this.foot.ball * 0.45 + 0.008 * Math.sin(t * 0.71)]
+        const ahead = this.foot.ball * 0.45 + 0.008 * Math.sin(t * 0.71)
+        p = xi = [mix(a.x, b.x, share) + Math.sin(this.heading) * ahead, mix(a.z, b.z, share) + Math.cos(this.heading) * ahead]
       } else ({ p, xi } = this.balanceReference(omega))
       const now = [this.com[0] + this.velocity[0] / omega, this.com[1] + this.velocity[1] / omega]
       const gain = this.standing ? 2.4 : 1.6
