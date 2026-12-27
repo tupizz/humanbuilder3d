@@ -1,18 +1,33 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { color, mix, smoothstep, uv, vec2 } from 'three/tsl'
+import { diffuseColor, Fn, float, max, min, mix, positionWorld, screenUV, select, smoothstep, sRGBTransferEOTF, uniform, uv, vec2, vec3 } from 'three/tsl'
+import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
+
+type F = THREE.Node<'float'>
+type V3 = THREE.Node<'vec3'>
 
 export interface Stage {
   renderer: THREE.WebGPURenderer
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   controls: OrbitControls
+  rig: {
+    /** holds the light where it is in the room, for films */
+    lock(on: boolean): void
+    /** puts the key at the camera's left again, at once, or `further` degrees round from there */
+    face(further?: number): void
+  }
   /** milliseconds of the last frame's update and render, on the CPU */
   stats: { frameMs: number; drawCalls: number; triangles: number }
   /** called every frame with the time and step in seconds; returns a function that removes it */
   onFrame(update: (time: number, delta: number) => void): () => void
-  /** frames the camera on a point, showing `height` metres of the world */
+  /**
+   * Shows `height` metres of the world around a point. The first call, and the first after `reframe`, sets the camera;
+   * any other only glides to the new point and keeps the angle and distance the visitor chose.
+   */
   look(target: [number, number, number], height: number, azimuth?: number): void
+  /** another tab or another person: the next `look` sets the camera */
+  reframe(): void
 }
 
 export interface StageOptions {
@@ -28,91 +43,243 @@ export function stageOptionsFromUrl(search: string): StageOptions {
   return { forceWebGL: query.get('gl') === '1', time: t === null ? undefined : Number(t) }
 }
 
-/** A studio made in code: sky gradient and soft boxes, turned into the environment light. */
-function studio(renderer: THREE.WebGPURenderer): THREE.Texture {
-  const scene = new THREE.Scene()
-  const panel = (w: number, h: number, position: [number, number, number], intensity: number, tint: number) => {
-    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
-    material.colorNode = color(tint).mul(intensity)
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material)
-    mesh.position.set(...position)
-    mesh.lookAt(0, 0, 0)
-    scene.add(mesh)
+const RAD = Math.PI / 180
+const OURS = 101 as THREE.ToneMapping
+
+/** Khronos Neutral, which keeps the colour of skin, with a share of its toe, so that black hair keeps its form. */
+const curve = Fn(([color, exposure]: [V3, F]) => {
+  const all = color.mul(exposure).max(0)
+  const lit = mix(vec3(all.dot(vec3(0.2126, 0.7152, 0.0722))), all, COLOUR).toVar()
+  const low = min(lit.r, min(lit.g, lit.b))
+  const c = lit.sub(select(low.lessThan(0.08), low.sub(low.mul(low).mul(6.25)), float(0.04)).mul(TOE)).toVar()
+  const start = 0.76, rest = 1 - start
+  const peak = max(c.r, max(c.g, c.b)).toVar()
+  const top = float(1).sub(float(rest * rest).div(peak.add(rest - start)))
+  return select(peak.lessThan(start), c, mix(vec3(top), c.mul(top.div(peak)), float(1).div(peak.sub(top).mul(0.15).add(1))))
+})
+
+/** What light gives this colour on the screen: the curve backwards, for colours below its shoulder. */
+function before(shown: V3): V3 {
+  const low = min(shown.r, min(shown.g, shown.b))
+  const dark = TOE ? low.mul(25 * TOE).add((1 - TOE) ** 2).sqrt().sub(1 - TOE).div(12.5 * TOE) : low
+  const lit = shown.add(select(low.lessThan(0.08 - 0.04 * TOE), dark.sub(low), float(0.04 * TOE))) as V3
+  return mix(vec3(lit.dot(vec3(0.2126, 0.7152, 0.0722))), lit, 1 / COLOUR).div(EXPOSURE) as V3
+}
+
+function backdrop(): V3 {
+  const shown = (hex: string) => {
+    const c = new THREE.Color(hex).convertLinearToSRGB()
+    return vec3(c.r, c.g, c.b)
   }
-  const sky = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
-  sky.colorNode = mix(color(0x4a4540), color(0xaab4c4), smoothstep(0.35, 0.8, uv().y)).mul(0.55)
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(12, 32, 16), sky))
-  panel(5, 5, [-4, 4, 4], 3.2, 0xfff2e4)
-  panel(3, 6, [6, 1.5, 0], 1.1, 0xdfe8ff)
-  panel(6, 2, [0, 4, -6], 2.0, 0xffffff)
+  const away = screenUV.sub(vec2(...BACKDROP.at)).div(vec2(...BACKDROP.reach)).length()
+  return before(sRGBTransferEOTF(mix(shown(BACKDROP.middle), shown(BACKDROP.corner), smoothstep(0, 1, away))) as V3)
+}
+
+/** The room made in code: walls and bright windows, turned into the light that comes from everywhere. */
+function room(renderer: THREE.WebGPURenderer): THREE.Texture {
+  const scene = new THREE.Scene()
+  const tint = (hex: number, radiance: number) => vec3(...new THREE.Color(hex).toArray()).mul(radiance)
+  for (const w of WINDOWS) {
+    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
+    material.colorNode = tint(w.color, w.radiance)
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(...w.size), material)
+    pane.position.set(...towards(w)).multiplyScalar(w.away)
+    pane.lookAt(0, 0, 0)
+    scene.add(pane)
+  }
+  const walls = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
+  const up = positionWorld.y.div(12), wall = tint(ROOM.wall, ROOM.radiance)
+  walls.colorNode = mix(mix(tint(ROOM.floor, ROOM.radiance), wall, smoothstep(-0.5, 0, up)), tint(ROOM.sky, ROOM.radiance), smoothstep(0, 0.7, up))
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(12, 48, 32), walls))
   return new THREE.PMREMGenerator(renderer).fromScene(scene, 0.02).texture
 }
+
+/** How dark the shadow of the lamp lies on the floor, how far from a sole it has mostly gone, and the dark under a foot that stands on it. */
+const CAST = 0.6, REACH = 0.42, UNDER = 0.85, SPOTS = 12
+
+/** The floor has no colour: the backdrop shows through it, darker where the light is kept out. */
+class GroundModel extends THREE.LightingModel {
+  shadow = float(1).toVar()
+  open: F
+  cast: F
+  constructor(open: F, cast: F) {
+    super()
+    this.open = open
+    this.cast = cast
+  }
+  direct({ lightNode }: Parameters<THREE.LightingModel['direct']>[0]) {
+    const { shadowNode } = lightNode as unknown as { shadowNode: F | null }
+    if (shadowNode) this.shadow.mulAssign(shadowNode)
+  }
+  finish(builder: THREE.NodeBuilder) {
+    const { outgoingLight } = builder.context as { outgoingLight: V3 }
+    const lit = this.shadow.oneMinus().mul(this.cast).oneMinus().mul(this.open)
+    diffuseColor.a.mulAssign(lit.oneMinus())
+    outgoingLight.assign(vec3(0))
+  }
+}
+class GroundMaterial extends THREE.ShadowNodeMaterial {
+  spots = Array.from({ length: SPOTS }, () => uniform(new THREE.Vector4(0, 0, 1, 0)))
+  setupLightingModel() {
+    // x, z, radius and strength of each heel and ball
+    const open = this.spots.reduce<F>((left, s) => {
+      const far = positionWorld.xz.sub(s.xy).div(s.z)
+      return left.mul(far.dot(far).negate().exp().mul(s.w).oneMinus()) as F
+    }, float(1) as F)
+    // the eye stays on the person: the shadow is spent before it leaves the picture
+    const near = this.spots.reduce<F>((least, s) => least.min(positionWorld.xz.distance(s.xy)) as F, float(100) as F).div(REACH)
+    return new GroundModel(open, near.mul(near).negate().exp().mul(CAST) as F) as unknown as ReturnType<THREE.ShadowNodeMaterial['setupLightingModel']>
+  }
+}
+
+interface Sole { bone: THREE.Bone; under: THREE.Vector3; radius: number }
+/** Where the heels and balls of the feet of everybody on the stage touch the floor, read from their bones. */
+function feet(scene: THREE.Scene, spots: GroundMaterial['spots']): () => void {
+  const known = new WeakMap<THREE.Skeleton, Sole[]>(), rest = new THREE.Matrix4(), at = new THREE.Vector3()
+  const solesOf = (skeleton: THREE.Skeleton) => {
+    let soles = known.get(skeleton)
+    if (soles) return soles
+    soles = ['foot_l', 'ball_l', 'foot_r', 'ball_r'].flatMap((name) => {
+      const i = skeleton.bones.findIndex((b) => b.name === name)
+      if (i < 0) return []
+      const height = at.setFromMatrixPosition(rest.copy(skeleton.boneInverses[i]).invert()).y, heel = name.startsWith('foot')
+      return [{ bone: skeleton.bones[i], under: new THREE.Vector3(0, -height, heel ? -0.03 : 0.01), radius: heel ? 0.05 : 0.06 }]
+    })
+    known.set(skeleton, soles)
+    return soles
+  }
+  return () => {
+    let n = 0
+    const seen = new Set<THREE.Skeleton>()
+    const visit = (o: THREE.Object3D) => {
+      if (n === SPOTS || !o.visible || (o as THREE.Bone).isBone) return
+      if (o instanceof THREE.SkinnedMesh && !seen.has(o.skeleton)) {
+        seen.add(o.skeleton)
+        for (const { bone, under, radius } of solesOf(o.skeleton)) {
+          if (n === SPOTS) break
+          at.copy(under).applyMatrix4(bone.matrixWorld)
+          // gone when the sole is 10 cm up, and wider and softer on the way
+          const up = Math.min(1, Math.max(0, at.y / 0.1))
+          spots[n++].value.set(at.x, at.z, radius * (1 + up), UNDER * (1 - up) ** 2)
+        }
+      }
+      o.children.forEach(visit)
+    }
+    visit(scene)
+    // without bones the middle of the stage is the best guess
+    while (n < SPOTS) spots[n].value.set(n ? 1000 : 0, 0, 1, 0), n++
+  }
+}
+
+type Framing = 'face' | 'person' | 'group'
+const framingOf = (height: number): Framing => (height < 0.8 ? 'face' : height < 2.7 ? 'person' : 'group')
 
 export async function createStage(canvas: HTMLCanvasElement, options: StageOptions = {}): Promise<Stage> {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: options.forceWebGL })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-  renderer.toneMapping = THREE.AgXToneMapping
-  renderer.toneMappingExposure = 1.15
+  ;(renderer.library as unknown as { addToneMapping(fn: unknown, id: number): void }).addToneMapping(curve, OURS)
+  renderer.toneMapping = OURS
+  renderer.toneMappingExposure = EXPOSURE
+  renderer.dithering = true
   renderer.shadowMap.enabled = true
   await renderer.init()
 
   const scene = new THREE.Scene()
-  const background = 0xb9b6b1
-  scene.background = new THREE.Color(background)
-  scene.environment = studio(renderer)
-  scene.environmentIntensity = 0.85
+  scene.backgroundNode = backdrop()
+  scene.environment = room(renderer)
 
-  const key = new THREE.DirectionalLight(0xfff1e0, 2.4)
-  key.position.set(-2.2, 4.2, 2.8)
+  const lamp = (l: Lamp) => {
+    const light = new THREE.DirectionalLight(l.color, l.intensity)
+    scene.add(light, light.target)
+    return light
+  }
+  // Views take the first directional light for the key.
+  const key = lamp(KEY), rim = lamp(RIM)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
-  key.shadow.camera.left = key.shadow.camera.bottom = -1.6
-  key.shadow.camera.right = key.shadow.camera.top = 1.6
   key.shadow.camera.near = 1
-  key.shadow.camera.far = 10
-  key.shadow.radius = 4
-  key.shadow.bias = -0.0002
-  key.shadow.normalBias = 0.012
-  key.target.position.set(0, 0.9, 0)
-  scene.add(key, key.target)
+  key.shadow.camera.far = 12
 
-  const floorMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
-  floorMaterial.colorNode = color(0x8f8b85)
-  floorMaterial.transparent = true
-  floorMaterial.opacityNode = smoothstep(0.5, 0.18, uv().sub(vec2(0.5)).length())
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), floorMaterial)
+  const ground = new GroundMaterial()
+  ground.opacityNode = smoothstep(0.5, 0.25, uv().sub(vec2(0.5)).length())
+  ground.depthWrite = false
+  // The walking view finds the floor by this shape.
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), ground)
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   scene.add(floor)
+  const stand = feet(scene, ground.spots)
 
-  const camera = new THREE.PerspectiveCamera(26, 1, 0.05, 60)
+  const camera = new THREE.PerspectiveCamera(LENS.person, 1, 0.05, 60)
   const controls = new OrbitControls(camera, canvas)
   controls.enableDamping = true
   controls.enablePan = false
   controls.minDistance = 0.4
-  controls.maxDistance = 9
+  controls.maxDistance = 16
   controls.maxPolarAngle = Math.PI * 0.53
 
-  let framed: { target: [number, number, number]; height: number; azimuth: number } = { target: [0, 0.9, 0], height: 2.05, azimuth: 20 }
-  const frame = () => {
-    const half = Math.tan((camera.fov * Math.PI) / 360)
-    // a narrow screen must still fit a person's width, about half of the height asked for
-    const distance = Math.max(framed.height / (2 * half), (framed.height * 0.5) / (2 * half * camera.aspect))
-    const a = (framed.azimuth * Math.PI) / 180
-    controls.target.set(...framed.target)
-    camera.position.set(framed.target[0] + Math.sin(a) * distance, framed.target[1] + distance * 0.07, framed.target[2] + Math.cos(a) * distance)
+  const frozen = options.time !== undefined
+  let shown = 2.05, fresh = true
+  const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
+  // a narrow screen must still fit a person's width, about half of the height asked for
+  const fit = () => Math.max(shown, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+  const frame = (azimuth: number) => {
+    const kind = framingOf(shown), box = SHADOW[kind === 'face' ? 'head' : kind], view = key.shadow.camera, a = azimuth * RAD
+    camera.fov = LENS[kind]
+    camera.updateProjectionMatrix()
+    // head and shoulders need more than a head
+    const half = Math.max(box.half, kind === 'face' ? shown * 0.62 : 0)
+    view.left = view.bottom = -half
+    view.right = view.top = half
+    view.updateProjectionMatrix()
+    key.shadow.normalBias = box.offset
+    key.shadow.bias = box.bias
+    key.shadow.radius = box.radius
+    const distance = fit()
+    controls.target.copy(goal)
+    camera.position.set(goal.x + Math.sin(a) * distance, goal.y + distance * 0.07, goal.z + Math.cos(a) * distance)
     controls.update()
+    face()
+  }
+
+  // ---- the light belongs to the picture
+  let locked = false, turn = 0
+  const place = () => {
+    rigTurn.value = turn
+    scene.environmentRotation.y = turn
+    for (const [light, l] of [[key, KEY], [rim, RIM]] as const) {
+      light.target.position.copy(controls.target)
+      light.position.set(...towards({ turn: l.turn + turn / RAD, up: l.up })).multiplyScalar(6).add(controls.target)
+    }
+  }
+  const face = (further = 0) => {
+    if (!locked) turn = controls.getAzimuthalAngle() + further * RAD
+    place()
+  }
+  const follow = (seconds: number) => {
+    if (!locked) {
+      const off = THREE.MathUtils.euclideanModulo(controls.getAzimuthalAngle() - turn + Math.PI, 2 * Math.PI) - Math.PI
+      const beyond = Math.sign(off) * Math.max(0, Math.abs(off) - SLACK * RAD)
+      turn += beyond * (1 - Math.exp(-4 * seconds))
+    }
+    place()
   }
 
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = canvas
+    if (!w || !h) return
+    const was = fit()
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
-    frame()
+    // as much of the person as before, from the same side
+    camera.position.sub(controls.target).multiplyScalar(fit() / was).add(controls.target)
   }
+  camera.position.set(0, 0.9, 8)
+  controls.target.copy(goal)
   new ResizeObserver(resize).observe(canvas)
   resize()
+  frame(20)
 
   const updates = new Set<(time: number, delta: number) => void>()
   const stats = { frameMs: 0, drawCalls: 0, triangles: 0 }
@@ -122,11 +289,17 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   renderer.setAnimationLoop((now) => {
     const start = performance.now()
     timer.update(now)
-    const frozen = options.time !== undefined
-    const delta = frozen ? 0 : Math.min(timer.getDelta(), 1 / 20)
+    const passed = Math.min(timer.getDelta(), 1 / 20)
+    const delta = frozen ? 0 : passed
     const time = frozen ? options.time! : timer.getElapsed()
     for (const update of updates) update(time, delta)
+    // a person who grew: the camera rises with the face, half a second long
+    step.copy(goal).sub(controls.target).multiplyScalar(frozen ? 1 : 1 - Math.exp(-8 * passed))
+    controls.target.add(step)
+    camera.position.add(step)
     controls.update()
+    follow(passed)
+    stand()
     renderer.render(scene, camera)
     stats.frameMs += (performance.now() - start - stats.frameMs) * 0.05
     stats.drawCalls = renderer.info.render.drawCalls
@@ -140,13 +313,18 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     camera,
     controls,
     stats,
+    rig: { lock: (on) => void (locked = on), face },
     onFrame(update) {
       updates.add(update)
       return () => updates.delete(update)
     },
-    look(target, height, azimuth = framed.azimuth) {
-      framed = { target, height, azimuth }
-      frame()
+    look(target, height, azimuth = 20) {
+      goal.set(...target)
+      if (!fresh) return
+      fresh = false
+      shown = height
+      frame(azimuth)
     },
+    reframe: () => void (fresh = true),
   }
 }

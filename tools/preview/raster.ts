@@ -1,4 +1,5 @@
 /** A small clay renderer: z-buffer, key light with shadow, sky fill, screen-space occlusion, edges. */
+import { KEY, RIM, WINDOWS } from '../../src/render/light.ts'
 
 export interface PreviewMesh {
   positions: Float32Array
@@ -108,16 +109,15 @@ export function render(meshes: PreviewMesh[], camera: Camera, options: RenderOpt
   }
 
   // Key light from the upper left of the camera, with its own depth map.
-  const keyAzimuth = camera.azimuth - 38
-  const light = basis(keyAzimuth, 42)
+  const light = basis(camera.azimuth + KEY.turn, KEY.up)
   const toLight = light.forward.map((v) => -v)
   const shadowSize = 1400
   const shadowPpm = shadowSize / (camera.span * 1.7)
   const shadowDepth = new Float32Array(shadowSize * shadowSize).fill(Infinity)
   for (const mesh of meshes) raster(project(mesh.positions, light, camera.target, shadowPpm, shadowSize, shadowSize), mesh.indices, shadowSize, shadowSize, shadowDepth, () => {})
 
-  const fillDir = basis(camera.azimuth + 55, 8).forward.map((v) => -v)
-  const rimDir = basis(camera.azimuth + 165, 30).forward.map((v) => -v)
+  const fillDir = basis(camera.azimuth + WINDOWS[1].turn, WINDOWS[1].up).forward.map((v) => -v)
+  const rimDir = basis(camera.azimuth + RIM.turn, RIM.up).forward.map((v) => -v)
   const shaded = new Float32Array(width * height * 3)
   const radius = 0.035 * ppm
   const offsets = Array.from({ length: 16 }, (_, k) => {
