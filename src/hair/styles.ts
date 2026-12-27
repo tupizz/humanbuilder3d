@@ -51,7 +51,7 @@ export const STYLES = {
   quiff: { cut: 'short', curls: soft, men: 7, women: 0, older: 0.4, top: [60, 74], side: [9, 14], fade: [0.35, 0.65], way: 'back', lift: [1.2, 1.7], chop: 0.6 },
   curlytop: { cut: 'short', curls: ['curly'], men: 34, women: 0, older: 0.5, top: [38, 56], side: [8, 13], fade: [0.35, 0.75], way: 'forward' },
   coilfade: { cut: 'short', curls: ['coily'], men: 50, women: 3, top: [9, 32], side: [5, 9], fade: [0.35, 0.8] },
-  pixie: { cut: 'short', curls: soft, men: 0, women: 5, older: 4, top: [48, 60], side: [20, 30], lift: [0.2, 0.6], chop: 0.6 },
+  pixie: { cut: 'short', curls: soft, men: 0, women: 5, older: 4, top: [50, 62], side: [24, 32], lift: [0, 0.2], chop: 0.45 },
   bixie: { cut: 'short', curls: soft, men: 0, women: 5, older: 3, top: [95, 125], side: [66, 85], way: 'parted', parting: [24, 34], bangs: 'curtain', layers: 0.2, chop: 0.6 },
   curlycrop: { cut: 'short', curls: ['curly'], men: 6, women: 9, older: 3, top: [45, 60], side: [28, 40] },
   coils: { cut: 'short', curls: ['coily'], men: 6, women: 16, older: 1.5, top: [20, 44], side: [17, 36] },

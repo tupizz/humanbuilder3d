@@ -62,6 +62,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const tr = local(places.hairline)[1]
   const high = local([ox, places.ear.top, places.ear.front]), low = local([ox, places.ear.bottom, places.ear.back])
   const ear = { y: (high[1] + low[1]) / 2, z: (high[2] + low[2]) / 2, ry: (high[1] - low[1]) / 2 + 9, rz: (high[2] - low[2]) / 2 + 10 }
+  // The short hair of a woman closes round the ear, that of a man is cut free of it.
+  if (!spec.male && spec.cut === 'short') (ear.ry -= 6), (ear.rz -= 5)
 
   const back = spec.recession
   const male = spec.male && spec.adult > 0.5
@@ -71,9 +73,9 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const line: [number, number][] = [
     [0, front + back * back * 34],
     [20, front - 1 + back * back * 26],
-    [38, front + temple],
-    [52, front - 24 + 8 * back],
-    [63, male ? 22 : 26],
+    [38, front + (male ? temple : -9)],
+    [52, front - (male ? 24 - 8 * back : 31)],
+    [63, male ? 22 : 24],
     [70, male ? -8 : 8],
     [76, male ? -12 : 0],
     [82, 24],
@@ -92,8 +94,10 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     const side = q[0] < 0 ? 57 : 0
     const ragged = wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9
     // The line climbs steeply at the temples, where the way straight down to it is far longer than the way across.
-    const mm = (Math.hypot(q[0], q[2] + 5) * Math.PI) / 180, at = Math.round(angle * 2), slope = (height[Math.min(366, at + 6)] - height[Math.max(0, at - 6)]) / 6 / Math.max(mm, 0.3) * smoothstep(-5, 20, q[1]) * smoothstep(0, 15, q[2])
-    const d = (q[1] - height[at]) / Math.sqrt(1 + slope * slope) - ragged
+    const mm = (Math.hypot(q[0], q[2] + 5) * Math.PI) / 180, at = Math.round(angle * 2), slope = (height[Math.min(366, at + 6)] - height[Math.max(0, at - 6)]) / 6 / Math.max(mm, 1) * smoothstep(-5, 20, q[1]) * smoothstep(0, 15, q[2])
+    // Only near the line, though: higher up it would leave a bare stripe from the temple to the crown.
+    const high = q[1] - height[at], near = 1 / Math.sqrt(1 + slope * slope)
+    const d = high * (near + (1 - near) * smoothstep(12, 45, high)) - ragged
     // Over the forehead the skull turns away, and most of the way from the hairline is backwards.
     const turn = (angle * Math.PI) / 180, edge = 1 / Math.hypot(Math.sin(turn) / SKULL.half, Math.cos(turn) / (SKULL.front - 5))
     const back = d > 0 ? Math.max(0, edge - Math.hypot(q[0], q[2] + 5)) * smoothstep(0, 25, d) * smoothstep(-10, 30, q[2]) : 0
@@ -153,6 +157,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     if (spec.side < 60 && spec.cut !== 'shaved') {
       if (spec.nape === spec.side) L *= 0.55 + 0.45 * smoothstep(-30, 25, q[1])
       if (spec.male) L *= 0.35 + 0.65 * smoothstep(0, 16, earGap(q))
+      else L *= 1 - 0.5 * whisker(spec, q)
     }
     const burns = spec.cut === 'tied' || (spec.way === 'back' && spec.side > 40) ? smoothstep(0, 0.3, whisker(spec, q)) : 0
     return burns ? L + (Math.min(L, 7) - L) * burns : L

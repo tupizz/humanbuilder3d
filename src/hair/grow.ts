@@ -629,7 +629,8 @@ function growShort(g: Growth): Strand[] {
   const full = (q: V3) => ((spec.way === 'forward' || spec.lift > 0.75) && q[2] > 30 && Math.abs(q[0]) < 46 ? smoothstep(-2, 5, scalp.inside(q)) : behind(q))
   const shade = (q: V3) => 0.5 + 0.22 * drift(noise + 9, q, 10)
   // Combed back it is pressed to the head.
-  const tallAt = (q: V3, length: number) => thickness(spec, length) * (spec.way === 'back' ? 0.5 : 1) * (1 + spec.lift * smoothstep(spec.way === 'back' ? 0 : 35, spec.way === 'back' ? 60 : 80, q[2]) * smoothstep(40, 70, q[1]) * (spec.way === 'back' ? 3.2 : 1.6)) * (1 + 0.3 * drift(noise, q, 14))
+  const most = spec.lift < 0.3 && spec.curl !== 'curly' ? 9.5 : Infinity
+  const tallAt = (q: V3, length: number) => Math.min(most, thickness(spec, length) * (spec.way === 'back' ? 0.5 : 1) * (1 + spec.lift * smoothstep(spec.way === 'back' ? 0 : 35, spec.way === 'back' ? 60 : 80, q[2]) * smoothstep(40, 70, q[1]) * (spec.way === 'back' ? 3.2 : 1.6)) * (1 + 0.3 * drift(noise, q, 14)))
 
   const curly = spec.curl === 'curly', centre = add(at.origin, [0, 0.03, -0.01])
   /** The path of a lock: what is long enough falls at the sides and at the back, unless it is combed over the head. */
@@ -684,7 +685,7 @@ function growShort(g: Growth): Strand[] {
   // Single hairs: they cross the locks, stray from the outline and open the hairline.
   for (const { root, q } of spread(g, 900, 'hair.stray', (q) => (lengthAt(q) < CUT ? 0 : scalp.density(q)))) {
     const length = lengthAt(q) * (0.7 + 0.4 * random.next())
-    push(path(root, length, tallAt(q, length) * (0.75 + 0.6 * random.next() ** 4), length > HANGS ? 7 : 3, 0.75, 0.6 * random.normal()), 0.11, Column.hair, 0, 0.3)
+    push(path(root, length, tallAt(q, length) * (0.6 + 0.5 * random.next() ** 4), length > HANGS ? 7 : 3, 0.6, 0.45 * random.normal()), 0.11, Column.hair, 0, 0.3)
   }
   for (const { root, q } of spread(g, 16000, 'hair.front', (q) => { const d = scalp.inside(q); return d > -2 && d < 14 && lengthAt(q) > CUT ? 0.55 * smoothstep(-2, 5, d) : 0 }, g.edge)) {
     const length = lengthAt(q) * (0.25 + 0.75 * random.next() * behind(q) + 0.2 * random.next())
@@ -697,7 +698,7 @@ function growShort(g: Growth): Strand[] {
 function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: Rng, share: (q: V3) => number) {
   const { scalp } = g, noise = g.seed % 97
   for (const { root, q } of spread(g, 5500, 'hair.clipped', (q) => scalp.density(q) * share(q) * (1 - burn(g, q)) * smoothstep(2.5, 6, scalp.length(q)))) {
-    const hair = scalp.length(q)
+    const hair = Math.min(14, scalp.length(q))
     // Where it is sparse a patch would float by itself.
     if (random.next() > smoothstep(0.35, 0.8, scalp.density(q)) * smoothstep(3, 9, scalp.inside(q))) {
       push(walk(g, root, hair, 1 + random.next(), 1, 0.2, 0.4 * random.normal()), 0.1, Column.hair, 0, 0.3)
@@ -707,13 +708,13 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
   }
 }
 
-/** The strip in front of the ear, where a man's hair stays short whatever the rest does. */
-const burn = (g: Growth, q: V3) => (g.spec.male ? smoothstep(56, 42, q[1]) * smoothstep(0, 12, q[2]) : 0)
+/** The strip in front of the ear, where a man's hair stays short whatever the rest does, and a woman's when it is cut short. */
+const burn = (g: Growth, q: V3) => (g.spec.male ? smoothstep(56, 42, q[1]) * smoothstep(0, 12, q[2]) : g.spec.cut === 'short' ? whisker(g.spec, q) : 0)
 
 /** So narrow a strip shows every patch, so it is made of a few hairs at a time. */
 function sideburns(g: Growth, push: ReturnType<typeof collector>['push'], random: Rng) {
   for (const { root, q } of spread(g, 60000, 'hair.burns', (q) => g.scalp.density(q) * burn(g, q))) {
-    const hair = Math.min(8, g.scalp.length(q)) * (0.6 + 0.6 * random.next())
+    const hair = Math.min(g.spec.male ? 8 : 11, g.scalp.length(q)) * (0.6 + 0.6 * random.next())
     push(walk(g, root, hair, 0.5 + 0.8 * random.next(), 1, 0.2, 0.3 * random.normal()), 1 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.7)
   }
 }
