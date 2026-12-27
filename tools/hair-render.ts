@@ -4,12 +4,13 @@
  */
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
+import { browAt, locksAt } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { Column, isFlat } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
 
 export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array }
-export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back'; /** share of the strands to draw */ share?: number }
+export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back' }
 
 type V = [number, number, number]
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -160,8 +161,10 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const from: V = { studio: [-2.2, 2.4, 2.8] as V, side: [-3.2, 0.3, 0.4] as V, back: [1.2, 1.4, -3] as V }[view.light ?? 'studio']
   const L = unit(from)
   const key = KEY.map((v) => v * (view.light === 'side' ? 1.4 : view.light === 'back' ? 1.65 : 1)) as V
-  const share = view.share ?? 1, wide = Math.min(3, share ** -0.4)
-  const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => ({ name, ribbons: { ...hair.parts[name], indices: hair.parts[name].indices.subarray(0, Math.ceil((hair.parts[name].indices.length / 6) * share) * 6) }, color: hair.colors[name] })).filter((p) => p.ribbons.indices.length) : []
+  const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => {
+    const { share, wide } = (name === 'brows' ? browAt : locksAt)(view.span / height), whole = hair.parts[name]
+    return { name, wide, ribbons: { ...whole, indices: whole.indices.subarray(0, Math.ceil((whole.indices.length / 6) * share) * 6) }, color: hair.colors[name] }
+  }).filter((p) => p.ribbons.indices.length) : []
 
   const greyOf = parts.map((p) => GREY[p.name])
   // Shadow of everything on the skin.
@@ -186,7 +189,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     return ((((v * 52.9829189) % 1) + own * 97.31) % 1 - 0.5) / (2 * ss * ss)
   }
   for (const p of parts) {
-    const t = turned(p.ribbons, lamp, 0.5, wide)
+    const t = turned(p.ribbons, lamp, 0.5, p.wide)
     raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > dither(i, S, 1)) hairMap[i] = z })
   }
 
@@ -195,12 +198,12 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const mark = (id: number) => (i: number, t: number, u: number, v: number, z: number) => { depth[i] = z; who[i] = id; tri[i] = t; bu[i] = u; bv[i] = v }
   solids.forEach((s, id) => raster(s.positions, s.indices, eye, w, h, depth, mark(id)))
   const turnedParts = parts.map((p, id) => {
-    const t = turned(p.ribbons, eye, 0.62 * ss, wide)
+    const t = turned(p.ribbons, eye, 0.62 * ss, p.wide)
     const put = mark(100 + id)
     // Nine samples share one reading of the texture's level, as a pixel does on the card.
     const levelOf = (k: number) => {
       const half = Math.abs(p.ribbons.hair[p.ribbons.indices[k] * 4])
-      return Math.max(0, Math.round(Math.log2((128 / ((half * 2 * eye.focal) / ss / far)) * 0.7)))
+      return Math.max(0, Math.round(Math.log2((128 / ((half * p.wide * 2 * eye.focal) / ss / far)) * 0.7)))
     }
     raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { const c = cover(p.ribbons, t.share, k, u, v, levelOf(k)); if (c > 0.004 && c + grain(i, p.ribbons.mass[p.ribbons.indices[k] * 4 + 3]) > dither(i, w)) put(i, k, u, v, z) })
     return { ...t, levelOf }

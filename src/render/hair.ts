@@ -9,6 +9,7 @@ import {
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import type { Rgb } from '../hair/color.ts'
+import { browAt, locksAt } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 
@@ -124,13 +125,6 @@ class HairMaterial extends THREE.MeshStandardNodeMaterial {
 
 const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
-/**
- * Share of the strands drawn when a pixel spans so many metres: all of them close by, about a quarter with the whole
- * person on a phone, and a last few that are no more than a cap far away. Those that stay are drawn wider.
- */
-export const shareAt = (pixel: number) => Math.min(1, Math.max(0.03, (0.0004 / pixel) ** 1.3))
-export const widthAt = (share: number) => Math.min(3, share ** -0.4)
-
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
 function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>) {
@@ -217,10 +211,10 @@ export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton
   atlas(data.atlas)
   const object = new THREE.Group()
   let triangles = 0, bytes = 0
-  const wide = uniform(1)
   const disposals: (() => void)[] = []
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
+    const wide = uniform(1), far = name === 'brows' ? browAt : locksAt
     const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide)
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
@@ -234,9 +228,9 @@ export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton
       if (!(camera instanceof THREE.PerspectiveCamera)) return
       const away = middle.copy(geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position)
       const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
-      const share = shareAt((2 * away) / (camera.projectionMatrix.elements[5] * tall))
-      wide.value = widthAt(share)
-      geometry.setDrawRange(0, Math.ceil(whole * share) * 6)
+      const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
+      wide.value = drawn.wide
+      geometry.setDrawRange(0, Math.ceil(whole * drawn.share) * 6)
     }
     object.add(mesh)
     triangles += geometry.index!.count / 3

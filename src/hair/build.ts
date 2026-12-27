@@ -54,7 +54,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const weights = weightsBelow(measures, at.chin[1])
   const open = depthOf([], undefined)
   // Too thin for the grid; hairs of a brow lie half in the shade of their neighbours.
-  const among: Depth = (_x, _y, _z, out) => void (out.fill(0), (out[0] = 0.8))
+  const among: Depth = (_x, _y, _z, out) => void (out.fill(0), (out[0] = 1.2))
   const parts = {
     head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: long ? 0.0008 : 0.0005 }),
     brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.0001 }),
