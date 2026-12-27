@@ -139,7 +139,7 @@ function calibrate(cage: Cage, topo: Topology, measures: Measures, positions: Fl
         if (!target) return
         const ratio = target / girth(positions, station.ids) - 1
         const fixed = cage.stations[s].width !== undefined
-        for (const id of cage.stations[s].ids) (factor[id] = 1 + clamp(ratio * (fixed ? 2.6 : 1), -0.3, 0.4)), (held[id] = 1)
+        for (const id of cage.stations[s].ids) (factor[id] = 1 + (fixed ? clamp(ratio * 1.2, -0.05, 0.035) : clamp(ratio, -0.3, 0.4))), (held[id] = 1)
       })
     }, 1)
     const corner = spread((factor, held) => {
