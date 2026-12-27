@@ -71,6 +71,6 @@ async function sheets(list: Sheet[], query = '') {
   }
 }
 
-const list = (process.argv[2] ?? 'quick').split(',').flatMap(sets)
+const list = (process.argv[2] ?? 'first').split(',').flatMap(sets)
 if (process.argv.includes('--dry')) console.log(list.map((s) => `${s.name}: ${s.cells.length}`).join('\n'))
 else await sheets(list, process.argv.includes('--gl') ? '?gl=1' : '')

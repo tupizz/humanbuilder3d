@@ -20,8 +20,8 @@ const METHODS: [string, Build][] = [
 ]
 
 export default function sets(name: string): Sheet[] {
-  if (name === 'quick') return [
-    { name: 'quick', columns: 4, cell: 390, cells: [...around(MAN), ...around(WOMAN, undefined, 'bust'), ...around(COIL)] },
+  if (name === 'first') return [{ name: 'first', columns: 4, cell: 390, cells: [...around(MAN), ...around(WOMAN, undefined, 'bust'), ...around(COIL)] }]
+  if (name === 'methods') return [
     { name: 'methods', columns: METHODS.length, cell: 390, cells: Object.entries({ man: MAN, woman: WOMAN, coil: COIL }).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who}: ${label}`, time: true, shot: { azimuth: 35, focus: who === 'woman' ? 'bust' : 'head' } }))) },
     { name: 'methods-close', columns: METHODS.length, cell: 390, cells: Object.entries({ man: MAN, woman: WOMAN, coil: COIL }).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who} close: ${label}`, shot: { azimuth: 35, focus: 'temple' } }))) },
   ]

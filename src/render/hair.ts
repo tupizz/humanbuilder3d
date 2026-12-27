@@ -137,6 +137,12 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
   const material = new HairMaterial()
   material.side = THREE.DoubleSide
   material.alphaToCoverage = true
+  // Opacity only picks samples. Written to the canvas it would let the page behind show through.
+  material.blending = THREE.CustomBlending
+  material.blendSrc = THREE.OneFactor
+  material.blendDst = THREE.ZeroFactor
+  material.blendSrcAlpha = THREE.ZeroFactor
+  material.blendDstAlpha = THREE.OneFactor
   const hair = attribute<'vec4'>('hair', 'vec4'), depth = attribute<'vec2'>('depth', 'vec2')
   // `normal` carries the direction of the fibre and `tangent` the way out of the hair, so skinning turns both.
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
