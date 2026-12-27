@@ -1,17 +1,16 @@
 /** A generated person as a three.js skinned mesh, and the floor marks that show it moving. */
 import * as THREE from 'three/webgpu'
 import { attribute, normalLocal, positionLocal } from 'three/tsl'
-import { fold, type FoldData } from '../body/folds.ts'
+import type { FoldData } from '../body/folds.ts'
 import { relight, shoulderPatches, sumShapes, type Patch, type Shape } from '../body/live.ts'
-import { relax, relaxed } from '../body/relax.ts'
 import { restJoints } from '../body/rig.ts'
 import { forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { BONES, PARENTS } from '../body/skeleton.ts'
 import { MARK } from '../body/skin.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Measures } from '../person/measure.ts'
-import { vertexNormals } from '../person/part.ts'
 import type { Vec3 } from '../person/vec.ts'
+import { mixer } from '../three/mixer.ts'
 
 export interface BodyMesh {
   object: THREE.Group
@@ -120,8 +119,8 @@ export interface SkinMesh {
   live: THREE.InterleavedBuffer
   /** leaves out the triangles whose entry is not zero, in the order of the data file; nothing given shows all again */
   hide(mask?: Uint8Array): void
-  /** `travelled` is taken off the root, so the person walks on the spot */
-  pose(pose: Pose, travelled: number): void
+  /** `travelled` is taken off the root, so the person walks on the spot; `weights` are those of the shapes */
+  pose(pose: Pose, travelled: number, weights?: Record<string, number>): void
   dispose(): void
 }
 
@@ -135,15 +134,14 @@ const WORN: Partial<Record<number, { color: number; roughness: number }>> = {
 }
 
 /** The learned body: bends by the rest frames of its measures and folds by the learned net. */
-export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number): SkinMesh {
-  const geometry = new THREE.BufferGeometry(), count = joined.positions.length / 3
+export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}): SkinMesh {
+  const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joined.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
-  const live = new THREE.InterleavedBuffer(new Float32Array(count * 6), 6)
-  live.setUsage(THREE.DynamicDrawUsage)
+  const rest = restJoints(measures), { live, mix } = mixer(joined, rest, folds, scale, shapes)
   geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
   geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))
 
@@ -167,31 +165,16 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   const mesh = new THREE.SkinnedMesh(geometry, materials)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
-  const rest = restJoints(measures), { bones, move } = skeletonOf(rest), object = new THREE.Group()
+  const { bones, move } = skeletonOf(rest), object = new THREE.Group()
   object.add(mesh, bones[0])
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
 
-  const offset = new Float32Array(count * 3), bent = new Float32Array(count * 3), normals = new Float32Array(count * 3), area = relaxed(joined.positions, joined.indices, rest, scale)
-  let shown = ''
   return {
     object, mesh, live, hide,
-    pose(pose, travelled) {
+    pose(pose, travelled, weights) {
       move(pose, travelled)
-      const key = pose.rotations.join()
-      if (key === shown) return
-      shown = key
-      const world = forward(rest, pose)
-      fold(folds, world, scale, offset)
-      relax(area, joined.positions, joined.skinIndex, joined.skinWeight, skinMatrices(rest, world), offset)
-      for (let i = 0; i < bent.length; i++) bent[i] = joined.positions[i] + offset[i]
-      vertexNormals(bent, joined.indices, normals)
-      const out = live.array as Float32Array
-      for (let v = 0; v < count; v++) for (let k = 0; k < 3; k++) {
-        out[v * 6 + k] = offset[v * 3 + k]
-        out[v * 6 + 3 + k] = normals[v * 3 + k] - joined.normals[v * 3 + k]
-      }
-      live.needsUpdate = true
+      mix(pose, weights)
     },
     dispose() {
       geometry.dispose()

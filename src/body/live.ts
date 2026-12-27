@@ -42,9 +42,13 @@ export function liveShapes(joined: JoinedPerson, morphs: Record<string, Float32A
 /** Sums the shapes by their weights into `out`, 6 per vertex. */
 export function sumShapes(shapes: Record<string, Shape>, weights: Record<string, number>, out: Float32Array): void {
   out.fill(0)
+  addShapes(shapes, weights, out)
+}
+
+export function addShapes(shapes: Record<string, Shape>, weights: Record<string, number>, out: Float32Array): void {
   for (const [name, shape] of Object.entries(shapes)) {
     const w = weights[name] ?? 0
-    if (w < 0.001) continue
+    if (Math.abs(w) < 0.001) continue
     shape.ids.forEach((v, i) => {
       for (let c = 0; c < 6; c++) out[v * 6 + c] += w * shape.delta[i * 6 + c]
     })

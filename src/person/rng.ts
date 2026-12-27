@@ -16,7 +16,11 @@ function splitmix(seed: number): () => number {
   }
 }
 
-/** `stream` separates independent draws of one seed, so adding one never shifts another. */
+/**
+ * `stream` separates independent draws of one seed, so adding one never shifts another. Names must differ after their
+ * first letter: seed and first letter meet in one xor, so "a/x" and "b/x" repeat between neighbouring seeds. This stays,
+ * because a mend would turn every person into somebody else; rng.test.ts holds the names to it.
+ */
 export function createRng(seed: number, stream = ''): Rng {
   let h = seed >>> 0
   for (let i = 0; i < stream.length; i++) h = Math.imul(h ^ stream.charCodeAt(i), 0x01000193) >>> 0

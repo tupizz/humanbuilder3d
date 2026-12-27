@@ -4,6 +4,8 @@ import { describe, expect, test } from 'vitest'
 import { DATA, figure, FOLDS } from '../../tools/preview/subjects/learned.ts'
 import { record } from '../motion/analyse.ts'
 import { SCENARIOS } from '../motion/scenarios.ts'
+import { Life } from '../life/life.ts'
+import { Mover } from '../motion/mover.ts'
 import { createRig } from '../motion/solver.ts'
 import { learnedMeasures } from '../person/learned.ts'
 import { measure } from '../person/measure.ts'
@@ -51,9 +53,9 @@ function look(p: Person) {
 
 describe('people of the learned body', () => {
   for (const [name, people, size, number] of [
-    ['200 drawn', drawn, { chest: 3.8, waist: 3.3, seat: 3.6, thigh: 2.4 }, 3.7],
-    ['200 with the sliders anywhere', anywhere, { chest: 4.3, waist: 3.5, seat: 4, thigh: 2.3 }, 3.9],
-    ['64 corners', corners, {}, 4.5],
+    ['200 drawn', drawn, { chest: 2.5, waist: 1.4, seat: 3.5, thigh: 1.9 }, 2.8],
+    ['200 with the sliders anywhere', anywhere, { chest: 2.4, waist: 1.8, seat: 3.9, thigh: 1.9 }, 2.8],
+    ['64 corners', corners, {}, 3.7],
   ] as const) test(`${name}: stature, volume, foot, notch, tape and no strange body`, () => {
     const all = people.map(look), worst = (key: 'stature' | 'volume' | 'foot' | 'notch') => Math.max(...all.map((a) => a[key]))
     expect(worst('stature')).toBeLessThan(0.002)
@@ -192,7 +194,7 @@ describe('the skin', () => {
 
   test('few edges fold over in the hard poses, worst of 40 drawn people', () => {
     const both = (part: NonNullable<Angles['l']>): Angles => ({ l: part, r: part })
-    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 14], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 34]]
+    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 15], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 34]]
     const worst = poses.map(() => 0), people = drawn.slice(0, 40).map(figure)
     for (const f of people) poses.forEach(([angles], i) => (worst[i] = Math.max(worst[i], folded(f.joined.positions, f.hold(angles).positions))))
     console.log('folded edges, worst of 40:', worst.join(' '))
@@ -255,7 +257,7 @@ describe('angles', () => {
 })
 
 describe('movement reads the finished body', () => {
-  test('no size that src/motion reads still comes from the formula', () => {
+  test('no size that src/motion and src/life read still comes from the formula', () => {
     const person = createPerson(1), body = solve(person), read = new Set<string>()
     // everything the formula says is made unusable; the bones and the skin must fill in what movement reads
     const spoil = <T,>(v: T): T => (typeof v === 'number' ? NaN : Array.isArray(v) ? v.map(spoil) : Object.fromEntries(Object.entries(v as object).map(([k, w]) => [k, spoil(w)]))) as T
@@ -270,6 +272,8 @@ describe('movement reads the finished body', () => {
     })
     const rig = createRig(watch(kept, ''))
     for (const name of Object.keys(SCENARIOS) as (keyof typeof SCENARIOS)[]) record(rig, person, SCENARIOS[name].script, 2)
+    const life = new Life(person, watch(kept, ''), { id: 'a' }), mover = new Mover(rig, person)
+    for (let i = 0; i < 120; i++) mover.advance(1 / 60, life.step(1 / 60, mover.current, []))
     expect([...read].some((k) => k.startsWith('joints.hip'))).toBe(true)
     expect(read.size).toBeGreaterThan(10)
   }, 60_000)

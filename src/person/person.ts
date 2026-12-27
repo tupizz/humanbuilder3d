@@ -43,13 +43,15 @@ export const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits
 
-export function limits(age: number, sex: number): { height: Range; fat: Range; muscle: Range; age: Range } {
+/** The bodies the learned model knows. */
+export function limits(age: number, sex: number): { height: Range; fat: Range; muscle: Range; age: Range; shoulders: Range } {
   const g = growthShare(age, sex)
   return {
-    age: [4, 90],
+    age: [18, 90],
     height: [round(mix(1.4, 1.5, sex) * g, 3), round(mix(1.92, 2.08, sex) * g, 3)],
-    fat: [mix(0.1, 0.04, sex), mix(0.5, 0.45, sex)],
-    muscle: [round(mix(12.5, 15.5, sex) * (0.45 + 0.55 * g ** 2), 1), round(mix(22, 27, sex) * (0.45 + 0.55 * g ** 2), 1)],
+    fat: [mix(0.16, 0.08, sex), mix(0.48, 0.42, sex)],
+    muscle: [mix(14, 17, sex), mix(19.5, 24, sex)],
+    shoulders: [-1.5, 1.5],
   }
 }
 
@@ -71,14 +73,13 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const skin: Skin = { melanin: round(rng.next(), 2), blood: round(rng.range(0.3, 0.7), 2), tan: round(rng.next() * 0.5, 2), freckles: round(rng.next() ** 4, 2) }
 
   const sex = clamp(partial.sex ?? (coin < 0.5 ? 0 : 1), 0, 1)
-  const age = clamp(partial.age ?? Math.round(18 + 57 * ageDraw), 4, 90)
+  const age = clamp(partial.age ?? Math.round(18 + 57 * ageDraw), ...limits(18, sex).age)
   const lim = limits(age, sex)
   const height = clamp(partial.height ?? round(mix(female.stature.mean + female.stature.sd * heightDraw, male.stature.mean + male.stature.sd * heightDraw, sex) * growthShare(age, sex), 3), ...lim.height)
   const older = clamp((age - 30) / 40, 0, 1)
-  const child = clamp((18 - age) / 8, 0, 1)
-  const fat = clamp(partial.fat ?? round(mix(mix(0.31, 0.2, sex) + 0.06 * older + 0.065 * fatDraw, 0.17, child), 3), ...lim.fat)
+  const fat = clamp(partial.fat ?? round(mix(0.31, 0.2, sex) + 0.06 * older + 0.065 * fatDraw, 3), ...lim.fat)
   const adultMuscle = mix(16.2, 19.8, sex) + mix(1.3, 1.8, sex) * muscleDraw - older * older * 1.2
-  const muscle = clamp(partial.muscle ?? round(mix(adultMuscle, 13.2, child), 1), ...lim.muscle)
+  const muscle = clamp(partial.muscle ?? round(adultMuscle, 1), ...lim.muscle)
   const fatPattern = clamp(partial.fatPattern ?? round(mix(0.25, 0.75, sex) + 0.15 * patternDraw, 2), 0, 1)
 
   return {
@@ -89,7 +90,7 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
     fat,
     muscle,
     fatPattern,
-    proportions: { ...proportions, ...partial.proportions },
+    proportions: { ...proportions, ...partial.proportions, shoulders: clamp(partial.proportions?.shoulders ?? proportions.shoulders, ...lim.shoulders) },
     skin: { ...skin, ...partial.skin },
     face: { ...partial.face },
     hair: { ...partial.hair },
