@@ -89,7 +89,17 @@ function onTop(piece: Piece, mirrored: boolean): Side | undefined | false {
   }
   return top
 }
-const TOPS = new Map(LIBRARY.pieces.map((p) => [p, [onTop(p, false), onTop(p, true)]]))
+/** One hand held out for longer than a second to an arm that is not there, seen from its samples: the hand would hang in the air. */
+const empty = (piece: Piece) => SIDES.some((s) => {
+  let run = 0
+  return piece.curves[0].some((_, i) => {
+    const way = wayAt(piece, false, s, i), beside = wayAt(piece, false, other(s), i)
+    run = (way === 'cross' && beside !== 'cross' && beside !== 'face') || (way === 'front' && beside !== 'front') ? run + 1 : 0
+    return run * LIBRARY.every > 1
+  })
+})
+const PIECES = LIBRARY.pieces.filter((p) => !empty(p))
+const TOPS = new Map(PIECES.map((p) => [p, [onTop(p, false), onTop(p, true)]]))
 
 export class Wait {
   rest: Rest
@@ -201,7 +211,7 @@ export class Wait {
     // with the arms joined, the one on top stays on top
     const joined = SIDES.some((s) => PAIRS.some((w) => this.hold[s][w] > 0))
     let best: { piece: Piece; mirrored: boolean } | undefined, top = -Infinity
-    for (const piece of library.pieces) for (const mirrored of [false, true]) {
+    for (const piece of PIECES) for (const mirrored of [false, true]) {
       const from = mirrored ? turned(piece.from) : piece.from, to = mirrored ? turned(piece.to) : piece.to
       if (from !== rest || seen.includes(piece) || (free && !bare(piece))) continue
       const over = TOPS.get(piece)![Number(mirrored)]

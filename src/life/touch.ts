@@ -29,6 +29,8 @@ const KEEP = [0.05, 0.05, 0.03, 0.05, 0.04, 0.05, 0.08, 0.04]
 const ROOM = [0, 1, 2, 3, N, N + 1, N + 2, N + 3], ALL = Array.from({ length: 2 * N }, (_, i) => i)
 /** the most the correction of a joint changes, radians a second, and how fast it gets there */
 const FASTEST = 2.5, PUSH = 25
+/** the most an arm turns, radians a second, the twist and the elbow counted half: an arm let go by the other does not spring away */
+const SWIFT = 4
 /** ticks between two searches; the correction is eased in between */
 const EVERY = 3
 /** how much the elbow asks for the middle of the palm */
@@ -131,11 +133,15 @@ export class Touch {
     }
   }
 
+  /** the arms of the tick before */
+  private last?: number[]
+
   /** The arms were somebody else's for a while: nothing is left of the last correction. */
   forget(): void {
     this.kept.fill(0)
     this.found = this.kept.map(() => 0)
     this.pace.fill(0)
+    this.last = undefined
   }
 
   private scene(world: World, q: number[], hold: Hold, near: Ball[] = []): Scene {
@@ -327,6 +333,12 @@ export class Touch {
       return v + this.pace[i] * dt
     })
     const q = this.part(scene, wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i))))
+    const { last } = this
+    if (last) for (const s of [0, N]) {
+      const most = Math.hypot(q[s] - last[s], q[s + 1] - last[s + 1]) + (Math.abs(q[s + 2] - last[s + 2]) + Math.abs(q[s + 3] - last[s + 3])) / 2, share = Math.min(1, (SWIFT * dt) / most)
+      if (share < 1) for (let k = s; k < s + N; k++) q[k] = mix(last[k], q[k], share)
+    }
+    this.last = q
     this.kept = q.map((v, i) => v - wish[i])
     return { l: { ...l, ...armOf(q, 0) }, r: { ...r, ...armOf(q, N) } }
   }

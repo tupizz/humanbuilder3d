@@ -35,6 +35,7 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - An arm takes 0.75 to 0.95 s from one place to another, 0.2 more past 65, and the trunk goes along a little.
 - Everybody has their own clock. Whoever is about to move an arm waits while somebody beside them moves, and people beside each other seldom rest the same way.
 - After 8 s without a change of leg or arms, the longer it lasts the likelier the next piece brings one; not for people over 65 (our choice).
+- Seven recorded pieces are left out because one hand would hold an arm that is not there.
 - A hand keeps about 9 cm from anybody else, and the recorded arms are softened over half a second (both our choice).
 - With nothing happening, a hand closes a little or the hips shift by a centimetre every 3 to 8 seconds (our choice).
 - No noise on any joint: sway is what was recorded.
