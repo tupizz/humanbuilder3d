@@ -193,8 +193,8 @@ export function buildCage(person: Person, m: Measures): Cage {
       const t = (2 * Math.PI * i) / TRUNK
       const [x, z] = superellipse(t, top.a, top.front, top.back, top.e, zc(top))
       // the shoulder slope runs in before it runs up
-      const inward = share === 0.52 ? 0.5 : 0.86
-      const rise = share === 0.52 ? 0.3 : 0.68
+      const inward = share === 0.52 ? 0.55 : 0.93
+      const rise = share === 0.52 ? 0.3 : 0.62
       const p: Vec3 = [x + (end[0] - x) * inward, top.y + (end[1] - top.y) * rise + trapezius * Math.abs(Math.sin(t)) * (share === 0.52 ? 1 : 0.3), z + (end[2] - z) * inward]
       if (i === 0 || i === TRUNK / 2) p[0] = 0
       // a plain tank top: its neckline is this ring, its armholes the rims of the arms
@@ -221,7 +221,7 @@ export function buildCage(person: Person, m: Measures): Cage {
   const perineum = [
     [-0.62, -0.02],
     [-0.02, -0.028],
-    [0.58, -0.012],
+    [0.7, -0.004],
   ].map(([along, drop]) => {
     const z = zc(root) + along * (along < 0 ? zc(root) - root.back : root.front - zc(root))
     const p: Vec3 = [0, root.y + drop * s, z]
