@@ -167,11 +167,11 @@ export class Clearance {
     return { ...arm, abd: (arm.abd ?? 0) + by, rot: (arm.rot ?? 0) - by * 1.2 }
   }
   /** Lifts an arm that went in by as much as it takes; true if the pose has to be solved again. */
-  lift(posed: { world: Frame['world'] }): boolean {
+  lift(posed: { world: Frame['world'] }, sides: readonly Side[] = SIDES): boolean {
     const m = this.rig.measures, at = (n: string) => posed.world.position[bone(n)]
     const r = (girth: number) => girth / TAU
     let again = false
-    for (const side of SIDES) {
+    for (const side of sides) {
       const shoulder = at(`upperarm_${side}`), elbow = at(`lowerarm_${side}`), wrist = at(`hand_${side}`), tip = at(`middle_01_${side}`)
       let by = 0
       const limbs: [Vec3, Vec3, number][] = [[at('pelvis'), at('spine_03'), Math.min(m.depth.waist, m.breadth.waist) / 2], ...SIDES.map((s): [Vec3, Vec3, number] => [at(`thigh_${s}`), at(`calf_${s}`), r(m.girth.lowerThigh)])]

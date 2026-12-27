@@ -13,6 +13,7 @@ import { writePng } from '../preview/png.ts'
 import { render, type Picture, type PreviewMesh } from '../preview/raster.ts'
 import { label, sheet } from '../preview/sheet.ts'
 import { CURVES, PIECES, someone } from './body.ts'
+import type { Thing } from './acts.ts'
 import { drawOf } from './learned.ts'
 import { People } from './pieces.ts'
 
@@ -85,6 +86,29 @@ function floorMesh(ground: (x: number, z: number) => number, z0: number, wide: n
     }
   }
   flat(start, from + 5.4, level)
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices), colors: new Float32Array(colors), edges: new Uint32Array() }
+}
+
+/** A cardboard box with dark seams, or a ball. */
+export function thingMesh(o: Thing): PreviewMesh {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [], c = Math.cos(o.yaw), s = Math.sin(o.yaw), cr = Math.cos(o.roll), sr = Math.sin(o.roll)
+  const put = (x: number, y: number, z: number) => { const a = x * cr - y * sr, b = x * sr + y * cr; positions.push(o.at[0] + a * c + z * s, o.at[1] + b, o.at[2] - a * s + z * c) }
+  const [w, h, d] = o.size.map((v) => v / 2)
+  if (o.round) {
+    const N = 14, M = 9
+    for (let i = 0; i <= M; i++) for (let j = 0; j <= N; j++) { const u = (i / M) * Math.PI, v = (j / N) * 2 * Math.PI; put(w * Math.sin(u) * Math.cos(v), h * Math.cos(u), d * Math.sin(u) * Math.sin(v)); colors.push(0.72, 0.25, 0.12) }
+    for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) { const a = i * (N + 1) + j, b = a + N + 1; indices.push(a, a + 1, b, a + 1, b + 1, b) }
+  } else {
+    const face = (at: (u: number, v: number) => [number, number, number]) => {
+      const cut = [-1, -0.94, -0.06, 0.06, 0.94, 1]
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+        const n = positions.length / 3, tape = i === 2, edge = i === 0 || i === 4 || j === 0 || j === 4, k = tape ? 1.18 : edge ? 0.86 : 1
+        for (const [u, v] of [[cut[i], cut[j]], [cut[i + 1], cut[j]], [cut[i + 1], cut[j + 1]], [cut[i], cut[j + 1]]]) put(...at(u, v)), colors.push(0.5 * k, 0.36 * k, 0.22 * k)
+        indices.push(n, n + 1, n + 2, n, n + 2, n + 3)
+      }
+    }
+    face((u, v) => [u * w, v * h, d]), face((u, v) => [-u * w, v * h, -d]), face((u, v) => [w, v * h, -u * d]), face((u, v) => [-w, v * h, u * d]), face((u, v) => [u * w, h, -v * d]), face((u, v) => [u * w, -h, v * d])
+  }
   return { positions: new Float32Array(positions), indices: new Uint32Array(indices), colors: new Float32Array(colors), edges: new Uint32Array() }
 }
 

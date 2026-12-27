@@ -19,13 +19,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PIECES = [
     ('stop', '104_02', 4.23, 7.2), ('stop', '104_19', 4.78, 7.6), ('stop', '136_21', 3.2, 4.95), ('stop', '16_33', 0.62, 2.4), ('stop', '16_34', 0.98, 2.95),
     ('halt', '16_08', 0.27, 2.0), ('halt', '16_57', 0.65, 2.2), ('halt', '104_56', 0.78, 3.1), ('halt', '104_57', 0.78, 3.15), ('halt', '143_02', 0.37, 1.7), ('halt', '127_17', 0.37, 2.0),
+    # begun and ended standing: down, a moment low, up again. The last goes for a golf ball with the right hand
+    ('crouch', '22_14', 0.8, 2.8), ('crouch', '23_14', 0.0, 1.7),
+    ('lift', '115_07', 0.45, 1.75), ('lift', '26_10', 0.7, 3.8), ('lift', '115_02', 0.2, 1.5), ('lift', '115_09', 0.45, 1.8),
+    ('pick', '64_27', 0.9, 4.6),
     ('start', '104_19', 0.8, 2.97), ('start', '16_31', 0.05, 2.17), ('start', '16_32', 0.45, 2.53), ('start', '69_01', 0.7, 2.8), ('start', '82_08', 8.4, 10.85),
 ]
 # left out: 10_04, whose shoe lands 40 degrees toes up; 104_22 and 113_20, who turn round as they stop; 133, who walks crouched as an act.
-# looked at and good for later: crouch 22_14 0.75-2.9, box with two hands 115_07 0.3-2.25, one arm 64_27 0.9-4.2
+STILL = ('crouch', 'lift', 'pick')
 STANDING = '16_15 16_16 16_21 16_31 35_01 35_02 69_01 69_02 26_01 104_02'.split()
 BODY = ['x', 'height', 'z', 'tilt', 'list', 'turn', 'flex', 'side', 'twist', 'look', 'roll', 'face'] + [f'{n}{s}' for s in 'LR' for n in ('armFlex', 'armAbd', 'armRot', 'elbow')]
 FOOT = [f'{n}{s}' for s in 'LR' for n in ('footX', 'footY', 'footZ', 'pitch', 'yaw', 'down')]
+BODY_FOOT = BODY + FOOT
+HAND = [f'wrist{c}{s}' for s in 'LR' for c in 'XYZ']  # only where the hands have something to do
 
 
 def piece(kind, name, t0, t1, zero):
@@ -45,12 +51,15 @@ def piece(kind, name, t0, t1, zero):
             for i, j in zip(edge[::2], edge[1::2]):
                 if j - i < 0.06 * rate and i > 0 and j < len(down[s]):
                     down[s][i:j] = not want
+    if kind in ('crouch', 'lift'):
+        # the heels may rise and the feet do not leave the floor
+        down = [np.ones(len(d), bool) for d in down]
     a, b = int(t0 * rate), min(int(t1 * rate), r['pelvis'].shape[0] - 1)
     hit = lambda k, w: next((s for s in range(2) for i in range(max(1, k - w), min(k + w, len(down[s]))) if down[s][i] and not down[s][i - 1]), None)
     p = r['pelvis']
     go = p[b] - p[a]
     sole = (r['toe'] - r['heel'])[:, a:a + 10].mean((0, 1))
-    way = go if np.hypot(go[0], go[2]) > 0.5 else sole
+    way = go if np.hypot(go[0], go[2]) > 0.5 and kind not in STILL else sole
     r = people.turn(r, np.arctan2(way[0], way[2]))
     q = S.angles(r, zero)
     sole = r['toe'] - r['heel']
@@ -87,6 +96,17 @@ def piece(kind, name, t0, t1, zero):
     for s in range(2):
         k = r['ankle'][s]
         rows += [(k[:, 0] - of[a, 0]) / L, (k[:, 1] - flat[2 * s + 1]) / L, (k[:, 2] - of[a, 2]) / L, pitch[s] - flat[2 * s], yaw[s], down[s].astype(float)]
+    if kind in ('crouch', 'lift'):
+        # deep down the foot of these skeletons flips over: between the last sure angles it keeps its heel as high as it was
+        for s in range(2):
+            v = rows[BODY_FOOT.index(f'pitch{"LR"[s]}')]
+            sure = np.flatnonzero(v < 0.06)
+            v[:] = np.minimum(0, np.interp(np.arange(len(v)), sure, v[sure]))
+    if kind in STILL:
+        for s in range(2):
+            k = r['wrist'][s]
+            rows += [(k[:, 0] - of[a, 0]) / L, (k[:, 1] - floor) / L, (k[:, 2] - of[a, 2]) / L]
+    names = BODY_FOOT + HAND[:6 if kind in STILL else 0]
     rows = np.stack(rows)
     # the pelvis of this skeleton reads too upright: a leg behind the body would need more than a hip gives
     rows[BODY.index('tilt')] += np.radians(4)
@@ -96,14 +116,18 @@ def piece(kind, name, t0, t1, zero):
     if kind == 'start':
         land = min([i for s in range(2) for i in range(a + 5, b) if down[s][i] and not down[s][i - 1]])
         rows[BODY.index('height')] += missing * (1 - up(np.clip((t - a) / (land - a), 0, 1)))
-    for i, n in enumerate(BODY + FOOT):
+    if kind in STILL:
+        # knees that are never straight in this skeleton are, on both sides of the crouch
+        h = rows[BODY.index('height')]
+        rows[BODY.index('height')] += missing * np.clip((h - h[a:b].min()) / (h[a] - h[a:b].min()), 0, 1)
+    for i, n in enumerate(names):
         if n in ('turn', 'face', 'list', 'twist', 'side', 'roll'):
             rows[i] = np.unwrap(rows[i])
             rows[i] -= 2 * np.pi * np.round(rows[i, a] / 2 / np.pi)
     # a stop is entered by the foot that lands first, a first step is left by the foot that lands last
     foot, tail = hit(a, 10) if kind != 'start' else hit(b, 10), 0.4 * rate if kind == 'start' else 0
     at = np.arange(a, min(b + tail, rows.shape[1] - 1), rate / 30)
-    rows = np.stack([v if n.startswith('down') else people.smooth(v[:, None], rate, 7)[:, 0] for n, v in zip(BODY + FOOT, rows)])
+    rows = np.stack([v if n.startswith('down') else people.smooth(v[:, None], rate, 7)[:, 0] for n, v in zip(names, rows)])
     out = np.stack([np.interp(at, np.arange(rows.shape[1]), v) for v in rows])
     # a run is braked within its first step, so its speed is the one it comes in with
     w = 0.2 if kind == 'halt' else 0.55
@@ -114,13 +138,18 @@ def piece(kind, name, t0, t1, zero):
     print(kind.ljust(6), name.ljust(7), 'leg', round(L, 2), 's', round((b - a) / rate, 2), 'foot', 'LR'[foot] if foot is not None else '?', 'speed', round(pace, 2), 'last', round(speed[-10:].mean(), 2),
           'aside', round(float(np.ptp(out[0])), 2), 'turn', *(f'{np.degrees(v):.0f}' for v in (rows[BODY.index('turn'), a:b].min(), rows[BODY.index('turn'), a:b].max())),
           'face', *(f'{v:.0f}' for v in (face.min(), face.max())), 'height', out[1].min().round(2), out[1].max().round(2), 'feet', ' '.join(f"{'LR'[s]}{'v' if down[s][i + 1] else '^'}{(i + 1 - a) / rate:.2f}" for i in range(a, b) for s in range(2) if down[s][i + 1] != down[s][i]))
-    return {'kind': kind, 'foot': 'lr'[foot or 0], 'froude': round(pace / np.sqrt(S.G * L), 3), 'seconds': round((b - a) / rate / np.sqrt(L / S.G), 3),
+    if kind in STILL:
+        # the moment the lower hand is lowest
+        low = {'low': round(int(np.argmin(r['wrist'][:, a:b, 1].min(0))) / rate / np.sqrt(L / S.G), 3)}
+    else:
+        low = {}
+    return {'kind': kind, **low, 'foot': 'lr'[foot or 0], 'froude': round(pace / np.sqrt(S.G * L), 3), 'seconds': round((b - a) / rate / np.sqrt(L / S.G), 3),
             'step': round(1 / 30 / np.sqrt(L / S.G), 5), 'rows': np.round(out * 1000).astype(int).tolist()}
 
 
 if __name__ == '__main__':
     zero = S.zero_of([people.bvh(n) for n in STANDING])
-    out = {'names': BODY + FOOT, 'pieces': [piece(*v, zero) for v in PIECES]}
+    out = {'names': BODY + FOOT + HAND, 'pieces': [piece(*v, zero) for v in PIECES]}
     text = json.dumps(out, separators=(',', ':'))
     open(f'{HERE}/data/pieces.json', 'w').write(text)
     print(len(text) / 1000, 'kB')

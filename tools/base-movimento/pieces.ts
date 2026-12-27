@@ -7,142 +7,22 @@
  * feet stand. One place turns that into a pose (`pose`). When the source changes, what the body did less what the new
  * source says dies away, place and speed; a planted foot stays where it is until it is lifted.
  */
-import type { Angles, Arm } from '../../src/body/joints.ts'
-import { localRotations } from '../../src/body/joints.ts'
+import { LIMITS, localRotations, type Angles, type Arm } from '../../src/body/joints.ts'
 import { forward, type World } from '../../src/body/pose.ts'
-import { mul, rotate, ry } from '../../src/body/quat.ts'
+import { axisAngle, between, inverse, mul, rotate, rx, ry, rz, type Quat } from '../../src/body/quat.ts'
+import { handLayout } from '../../src/body/extremities.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import { atEase } from '../../src/life/ease.ts'
 import { footShape, goalSole, planted, sole, type FootShape } from '../../src/motion/feet.ts'
 import type { Command, Frame } from '../../src/motion/mover.ts'
-import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig } from '../../src/motion/solver.ts'
+import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../../src/motion/solver.ts'
 import type { Person } from '../../src/person/person.ts'
 import { clamp, mix } from '../../src/person/person.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
+import { ARM, BEND, deg, G, other, Piece, Playing, put, SIDES, smooth, wrap, type Body, type Hold, type Kind, type Library, type Look, type Place, type Recorded, type Side, type Source, type Stand } from './piece.ts'
+import { Acting, type Thing } from './acts.ts'
+import { squatLeg } from './squat.ts'
 import { Clearance, drawOf, heelLift, Learned, lower, stretch, type Curves } from './learned.ts'
-
-export interface Recorded { kind: 'stop' | 'halt' | 'start'; foot: Side; froude: number; seconds: number; step: number; rows: number[][] }
-export interface Library { names: string[]; pieces: Recorded[] }
-type Side = 'l' | 'r'
-const SIDES = ['l', 'r'] as const, deg = Math.PI / 180, G = 9.81
-const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
-const smooth = (t: number) => ((t = clamp(t, 0, 1)), t * t * (3 - 2 * t))
-/** starts and ends without a push */
-const gentle = (t: number) => ((t = clamp(t, 0, 1)), t * t * t * (10 + t * (6 * t - 15)))
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-const MIRRORED = ['x', 'list', 'turn', 'side', 'twist', 'roll', 'face']
-const ARM = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation', 'fist', 'shrug'] as const
-/** How much faster or slower than recorded a piece may be played, half of it in the steps and half in their time: as far as
- *  no piece slid more than 6 mm or snapped above 60 g on a man of 1.78 m (README). */
-export const BEND: Record<Recorded['kind'], [number, number]> = { stop: [0.6, 1.35], halt: [0.85, 1.2], start: [0.6, 1.2] }
-
-/** hips, trunk, head and arms in the world, by name; angles in radians */
-type Body = Record<string, number>
-interface Stand { x: number; z: number; yaw: number }
-/** a foot of a source: its footprint while it is down, else how long until it lands */
-interface Foot { stand?: Stand; goal: FootGoal; left: number }
-interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number }
-interface Place { x: number; y: number; z: number; heading: number }
-interface Source { at: Place; look(): Look; advance(dt: number): void }
-
-const put = (o: Place, x: number, z: number): [number, number] => {
-  const c = Math.cos(o.heading), s = Math.sin(o.heading)
-  return [o.x + x * c + z * s, o.z - x * s + z * c]
-}
-
-/** One recording, for a leg of this length, mirrored if the other foot is needed and played at `bend` times its speed. */
-class Piece {
-  seconds: number
-  readonly stands: Record<Side, (Stand & { from: number; to: number })[]>
-  private readonly rows: Record<string, number[]> = {}
-  private readonly dt: number
-  private readonly leg: number
-  readonly kind: Recorded['kind']
-  constructor(names: string[], r: Recorded, leg: number, mirror: boolean, bend: number) {
-    const long = Math.sqrt(bend)
-    this.kind = r.kind
-    this.leg = leg
-    this.dt = (r.step * Math.sqrt(leg / G)) / long
-    this.seconds = (r.seconds * Math.sqrt(leg / G)) / long
-    names.forEach((n, i) => {
-      const last = n.at(-1), own = last === 'L' || last === 'R', base = own ? n.slice(0, -1) : n
-      const flip = mirror && (MIRRORED.includes(base) || base === 'footX' || base === 'yaw') ? -1 : 1
-      const size = base === 'z' || base === 'footZ' ? long : 1
-      this.rows[mirror && own ? base + (last === 'L' ? 'R' : 'L') : n] = r.rows[i].map((v) => (v * flip * size) / 1000)
-    })
-    // somebody who looked at something in the hall looks ahead now, and turns the head as they did
-    const face = this.rows.face, usual = [...face].sort((a, b) => a - b)[face.length >> 1]
-    this.rows.face = face.map((v) => 14 * deg * Math.tanh((v - usual) / (14 * deg)))
-    const calm = r.kind === 'start' ? this.rows.look[0] : this.rows.look.at(-1)!
-    this.rows.look = this.rows.look.map((v) => 4 * deg + (v - calm) * 0.6)
-    this.stands = { l: this.standsOf('L'), r: this.standsOf('R') }
-  }
-  /** where each foot stood, from the part of its contact when it was flat */
-  private standsOf(s: string) {
-    const down = this.rows['down' + s], out: (Stand & { from: number; to: number })[] = []
-    for (let i = 0; i < down.length; i++) {
-      if (down[i] < 0.5) continue
-      let j = i
-      while (j + 1 < down.length && down[j + 1] >= 0.5) j++
-      const flat: number[] = []
-      for (let k = i; k <= j; k++) if (Math.abs(this.rows['pitch' + s][k]) < 9 * deg) flat.push(k)
-      const use = flat.length ? flat : [Math.round((i + j) / 2)]
-      const mean = (n: string) => use.reduce((sum, k) => sum + this.rows[n + s][k], 0) / use.length
-      out.push({ from: i * this.dt < 0.08 ? -1 : i * this.dt, to: j === down.length - 1 ? Infinity : j * this.dt, x: mean('footX') * this.leg, z: mean('footZ') * this.leg, yaw: mean('yaw') })
-      i = j
-    }
-    return out
-  }
-  /** Hips that would be too high for a foot to reach its print come down beforehand, not when the foot is already there. */
-  bow(shape: FootShape, half: number) {
-    const { height, x, z, turn } = this.rows, L = this.leg
-    const hipAt = (i: number, s: Side): Vec3 => {
-      const c = s === 'l' ? half : -half
-      return [x[i] * L + c * Math.cos(turn[i]), shape.ankle + height[i] * L, z[i] * L - c * Math.sin(turn[i])]
-    }
-    // somebody who sets one foot almost before the other would run one shin through the other on wider legs
-    const steps = SIDES.flatMap((s) => this.stands[s].map((q) => ({ s, q }))).filter((o) => o.q.from >= 0 && o.q.to < Infinity).sort((a, b) => a.q.from - b.q.from)
-    for (const { s, q } of steps) {
-      const by = this.stands[other(s)].findLast((o) => o.from < q.from)
-      if (by) q.x = s === 'l' ? Math.max(q.x, by.x + 0.09) : Math.min(q.x, by.x - 0.09)
-    }
-    for (const s of SIDES)
-      for (const q of this.stands[s]) {
-        if (q.to === Infinity) continue
-        // a foot is off the floor a little before it is fast enough to be seen leaving, and no later than its leg lasts
-        q.to -= 0.04
-        const landed = Math.max(...this.stands[other(s)].filter((o) => o.from < q.to).map((o) => o.from))
-        for (let t = Math.max(q.from + 0.1, landed + 0.05); t < q.to; t += this.dt / 2) {
-          const i = Math.round(t / this.dt), hip = hipAt(i, s), pitch = Math.max(this.rows['pitch' + s.toUpperCase()][i] - 14 * deg, -58 * deg), a = planted(shape, q.x, 0, q.z, q.yaw, pitch).ankle
-          if (hip[2] > a[2] + 0.2 * L && Math.hypot(hip[0] - a[0], hip[1] - a[1], hip[2] - a[2]) > 0.998 * L) q.to = t
-        }
-      }
-    // a step too long for this leg is set down a little shorter: the body bows for it by 3 % of the leg at most
-    for (const { s, q } of steps) {
-      const i = Math.min(height.length - 1, Math.round(q.from / this.dt)), hip = hipAt(i, s), pitch = this.rows['pitch' + s.toUpperCase()][i]
-      while (hip[2] < q.z - 0.1 * L && lower(planted(shape, q.x, 0, q.z, q.yaw, pitch).ankle, hip, 0.993 * L) > 0.03 * L) q.z -= 0.005
-    }
-    const need = height.map((_, i) => {
-      let most = 0
-      for (const s of SIDES) {
-        const t = i * this.dt, on = this.stands[s].find((q) => q.from >= 0 && t >= q.from - this.dt && t <= q.to)
-        if (!on) continue
-        const hip = hipAt(i, s)
-        // behind the body the heel rises instead
-        if (hip[2] - on.z > 0.1 * L) continue
-        most = Math.max(most, lower(planted(shape, on.x, 0, on.z, on.yaw, this.rows['pitch' + s.toUpperCase()][i]).ankle, hip, 0.993 * L))
-      }
-      return most / L
-    })
-    const span = 0.3 / this.dt
-    this.rows.height = height.map((h, i) => h - need.reduce((most, n, k) => Math.max(most, n * gentle(1.1 - Math.abs(i - k) / span)), 0))
-  }
-  at(name: string, t: number): number {
-    const v = this.rows[name], x = clamp(t / this.dt, 0, v.length - 1), i = Math.min(v.length - 2, Math.floor(x)), u = x - i
-    const a = v[Math.max(0, i - 1)], b = v[i], c = v[i + 1], d = v[Math.min(v.length - 1, i + 2)]
-    return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)))
-  }
-}
 
 /** The gait, carried to where it goes on. */
 class Walking implements Source {
@@ -181,72 +61,8 @@ class Walking implements Source {
   }
 }
 
-/** A recorded piece on the floor of the world; a stop goes over into the person's own rest. */
-class Playing implements Source {
-  t = 0
-  readonly at: Place
-  readonly piece: Piece
-  private readonly shape: FootShape
-  private readonly leg: number
-  private readonly hands: Body
-  private readonly rest?: { body: Body; from: number; long: number }
-  constructor(piece: Piece, at: Place, leg: number, shape: FootShape, hands: Body, rest?: Body) {
-    this.piece = piece
-    this.at = at
-    this.leg = leg
-    this.shape = shape
-    this.hands = hands
-    if (rest) {
-      const last = Math.max(...SIDES.map((s) => piece.stands[s].at(-1)!.from))
-      const from = Math.max(last + 0.1, piece.seconds - 1.2)
-      this.rest = { body: rest, from, long: 1.5 }
-    }
-  }
-  /** the last foot has landed and the body is quiet */
-  get over() {
-    return this.rest ? this.t > this.rest.from + this.rest.long : this.t >= this.piece.seconds - 1e-6
-  }
-  /** near enough to rest to set off again */
-  get quiet() {
-    return !!this.rest && this.t > this.rest.from + this.rest.long * 0.45
-  }
-  advance(dt: number) {
-    this.t += dt
-  }
-  look(): Look {
-    const p = this.piece, t = this.t, o = this.at, L = this.leg, v = (n: string) => p.at(n, t)
-    const [x, z] = put(o, v('x') * L, v('z') * L)
-    const body: Body = { ...this.hands, x, z, y: o.y + this.shape.ankle + v('height') * L, turn: o.heading + v('turn'), face: o.heading + v('face') }
-    for (const n of ['tilt', 'list', 'flex', 'side', 'twist', 'look', 'roll']) body[n] = v(n)
-    for (const s of SIDES) for (const [n, name] of [['flex', 'armFlex'], ['abd', 'armAbd'], ['rot', 'armRot'], ['elbow', 'elbow']]) body[`${s}.${n}`] = v(name + s.toUpperCase())
-    let state: Frame['state'] = p.kind === 'halt' ? 'run' : 'walk'
-    const still = this.rest ? gentle((t - this.rest.from) / this.rest.long) : 0
-    if (this.rest) {
-      const w = still, to = this.rest.body
-      for (const n of Object.keys(body)) body[n] += (n === 'turn' || n === 'face' ? wrap(to[n] - body[n]) : to[n] - body[n]) * w
-      if (t > this.rest.from) state = 'stand'
-    }
-    const feet = {} as Look['feet']
-    for (const s of SIDES) {
-      const S = s.toUpperCase(), list = p.stands[s], on = list.find((q) => t >= q.from && t <= q.to)
-      const stand = (q: Stand): Stand => { const [a, b] = put(o, q.x, q.z); return { x: a, z: b, yaw: o.heading + q.yaw } }
-      const print = (q: Stand, when: number) => { const f = stand(q); return planted(this.shape, f.x, o.y, f.z, f.yaw, p.at('pitch' + S, when) * (1 - still)) }
-      if (on) {
-        feet[s] = { stand: stand(on), goal: print(on, t), left: 0 }
-        continue
-      }
-      const next = list.find((q) => q.from > t), last = list.findLast((q) => q.to < t), t0 = last ? last.to : 0, t1 = next ? next.from : p.seconds
-      const u = clamp((t - t0) / Math.max(0.05, t1 - t0), 0, 1), w = smooth(u)
-      const path = (when: number): Vec3 => { const [a, b] = put(o, p.at('footX' + S, when) * L, p.at('footZ' + S, when) * L); return [a, o.y + this.shape.ankle + p.at('footY' + S, when) * L, b] }
-      // the recorded path, bent so that it leaves from and lands on our own footprints
-      const here = path(t), a = path(t0), b = path(t1), off = last ? print(last, t0) : undefined, land = next ? print(next, t1) : undefined
-      const ankle = here.map((k, i) => k + (off ? (off.ankle[i] - a[i]) * (1 - w) : 0) + (land ? (land.ankle[i] - b[i]) * w : 0)) as Vec3
-      const yaw = o.heading + (off && land ? mix(last!.yaw, next!.yaw, w) : (last ?? next)!.yaw)
-      feet[s] = { goal: { ankle, pitch: p.at('pitch' + S, t), yaw, toes: (off?.toes ?? 0) * (1 - smooth(u * 2.2)) + (land?.toes ?? 0) * smooth(u * 3 - 2) }, left: Math.max(0, t1 - t) }
-    }
-    return { body, feet, state, still }
-  }
-}
+/** the skin of the palm from the bones of the hand, share of the palm's length */
+const PALM = 0.36
 
 interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; t: number; source: FootGoal }
 
@@ -282,7 +98,7 @@ export class People {
   /** this person at ease, standing at the origin */
   private readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
   /** for trying one piece on purpose: its number among those of its kind and its bend */
-  only?: { kind?: Recorded['kind']; piece?: number; bend?: number }
+  only?: { kind?: Kind; piece?: number; bend?: number }
 
   constructor(rig: Rig, person: Person, curves: Curves, lib: Library, draw: number[] = drawOf(1)) {
     Object.assign(this, { rig, person, curves, lib, draw })
@@ -320,12 +136,18 @@ export class People {
     }
     const still = this.standing
     if (c.action === 'stop') {
+      if (this.source instanceof Acting) return void (this.source.hold = false)
       this.waiting = this.source === this.walking && !still
       if (this.waiting && ['up', 'down', 'crouch'].includes(this.frame.state)) (this.waiting = false), this.gait.command(c)
       return
     }
     this.waiting = false
-    if (c.action === 'walk' && still) this.setOff(c)
+    if (c.action === 'crouch' && still) {
+      const down = this.prepare('crouch')
+      down.hold = true
+      this.act()
+    } else if (this.source instanceof Acting && this.source.hold) (this.source.hold = false), this.later.push(c)
+    else if (c.action === 'walk' && still) this.setOff(c)
     else if (this.source !== this.walking) {
       if (!still) this.later.push(c)
       else this.fresh(), this.gait.command(this.turned(c))
@@ -349,6 +171,7 @@ export class People {
       this.frame = this.walking.frame()
       this.body = this.read(this.frame.angles, this.frame.world)
     } else this.frame = this.pose(dt)
+    if (this.source instanceof Acting) this.source.follow(this.frame, this.rig)
     if (this.spare) this.warm()
     if (this.waiting && was) for (const s of SIDES) if (this.gait.current.contact[s] && !was[s]) { this.halt(s, dt); break }
     if (this.source instanceof Playing) {
@@ -371,7 +194,7 @@ export class People {
   // --- the three changes of source
 
   /** Which recording: of the four nearest in speed the next one of this person, so that nobody stops twice alike. */
-  private choose(kind: Recorded['kind'], speed: number): { r: Recorded; bend: number } {
+  private choose(kind: Kind, speed: number): { r: Recorded; bend: number } {
     const froude = speed / Math.sqrt(G * this.leg), all = this.lib.pieces.filter((p) => p.kind === kind)
     const off = (p: Recorded) => Math.abs(Math.log(froude / p.froude)), [lo, hi] = BEND[kind]
     const near = [...all].sort((a, b) => off(a) - off(b)).filter((p, i) => i === 0 || (i < 4 && froude / p.froude > lo && froude / p.froude < hi))
@@ -396,9 +219,7 @@ export class People {
       else if (q.from < 0) piece.stands[s].shift()
     }
     // the last footprints are those of this person at ease, about where the recorded ones were
-    const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, e = this.ease.feet
-    const mx = (ends.l.x + ends.r.x - e.l.x - e.r.x) / 2, mz = (ends.l.z + ends.r.z - e.l.z - e.r.z) / 2
-    for (const s of SIDES) Object.assign(ends[s], { x: e[s].x + mx, z: e[s].z + mz, yaw: e[s].yaw })
+    const [mx, mz] = this.settle(piece)
     const [rx, rz] = put(at, mx, mz), b = this.ease.body, [px, pz] = put({ ...at, x: rx, z: rz }, b.x, b.z)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + at.heading, face: b.face + at.heading }
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
@@ -449,6 +270,58 @@ export class People {
     const gait = new Learned(this.rig, this.person, this.curves, this.draw), p = this.prints()
     this.walking = new Walking(gait, (a, w) => this.read(a, w), { x: (p.l.x + p.r.x) / 2, y: this.level(), z: (p.l.z + p.r.z) / 2, heading: this.facing() })
     this.change(this.walking, 1 / 60)
+  }
+
+  // --- what is done standing
+
+  /** Gets an action ready without starting it, so that its thing lies where it will be taken. */
+  prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing): Acting {
+    const all = this.lib.pieces.filter((p) => p.kind === kind), r = all[(this.only?.piece ?? this.count++) % all.length], piece = new Piece(this.lib.names, r, this.leg, false, 1)
+    const prints = this.prints(), free = this.ease.free, heading = this.facing(), { l, r: right } = piece.stands
+    // a box is taken straight ahead, also by somebody who had theirs a little to the side
+    if (kind !== 'pick') piece.calm(['x', 'list', 'turn', 'side', 'twist', 'roll', 'face'], kind === 'lift' ? 0.15 : 0.5)
+    if (kind === 'lift') {
+      // knees and feet leave room for a box that fits between them; before a wider one people stand as they are
+      const between = thing!.size[0] / 2 + 0.085, middle = (l[0].x + right[0].x) / 2, half = between < 0.3 * this.leg ? Math.max(between, Math.abs(l[0].x - right[0].x) / 2) : Math.abs(l[0].x - right[0].x) / 2, z = (l[0].z + right[0].z) / 2
+      Object.assign(l[0], { x: middle + half, z: mix(z, l[0].z, 0.5), yaw: Math.max(l[0].yaw, 20 * deg) })
+      Object.assign(right[0], { x: middle - half, z: mix(z, right[0].z, 0.5), yaw: Math.min(right[0].yaw, -20 * deg) })
+    }
+    // the middle of the recorded feet comes to the middle of these
+    const at: Place = { x: 0, y: this.level(), z: 0, heading }, [x, z] = put(at, (l[0].x + right[0].x) / 2, (l[0].z + right[0].z) / 2)
+    at.x = (prints.l.x + prints.r.x) / 2 - x
+    at.z = (prints.l.z + prints.r.z) / 2 - z
+    if (kind === 'pick') {
+      for (const s of SIDES) this.pin(piece.stands[s][0], prints[s], at)
+      this.settle(piece)
+    } else {
+      // the feet go as far apart as the recorded ones, by two small steps
+      for (const s of SIDES) {
+        const to = piece.stands[s][0], from = { ...to }, off = s === free ? 0 : 0.46
+        this.pin(from, prints[s], at)
+        piece.stands[s] = [{ ...from, from: -9, to: off - 0.98 }, { ...to, from: off - 0.6 }]
+      }
+    }
+    const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, mx = (ends.l.x + ends.r.x) / 2, mz = (ends.l.z + ends.r.z) / 2, e = this.ease, b = e.body
+    // on both feet the weight is in the middle; back in the own stance it is where this person has it
+    const own = kind === 'pick', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
+    const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
+    return (this.next = new Acting({ piece, at, leg: this.leg, shape: this.shape, hands: this.body, rest, rig: this.rig, thing, free: own ? undefined : free, hand: 'r' }))
+  }
+  private next?: Acting
+  /** Starts what was prepared. */
+  act() {
+    if (!this.next || !this.standing) return false
+    this.waiting = false
+    this.change(this.next, 1 / 60)
+    this.next = undefined
+    return true
+  }
+  /** The last footprints of a piece become those of this person at ease, about where the recorded ones were. */
+  private settle(piece: Piece): [number, number] {
+    const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, e = this.ease.feet
+    const mx = (ends.l.x + ends.r.x - e.l.x - e.r.x) / 2, mz = (ends.l.z + ends.r.z - e.l.z - e.r.z) / 2
+    for (const s of SIDES) Object.assign(ends[s], { x: e[s].x + mx, z: e[s].z + mz, yaw: e[s].yaw })
+    return [mx, mz]
   }
 
   private facing() {
@@ -529,6 +402,53 @@ export class People {
     return out
   }
 
+  /** Where the wrist is and how the hand is turned for its palm to lie on something. */
+  private wristOf(hold: Hold, side: Side): { at: Vec3; turn: Quat } {
+    const h = handLayout(this.rig.measures, side), cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    // from the frame of the resting hand to the asked one, by way of the upright frame of a hand that points down
+    const first = between(h.d, hold.along), back = rotate(first, h.u), about = hold.along, sin = cross(back, hold.out).reduce((a, v, k) => a + v * about[k], 0), cos = back.reduce((a, v, k) => a + v * hold.out[k], 0)
+    const turn = mul(axisAngle(about, Math.atan2(sin, cos)), first), on = rotate(turn, [0, 1, 2].map((k) => h.d[k] * 0.62 * h.palm - h.u[k] * PALM * h.palm) as Vec3)
+    return { at: [0, 1, 2].map((k) => hold.palm[k] - on[k]) as Vec3, turn }
+  }
+  /** Brings the palms to what they hold: the elbow from two bones, back and down, then forearm and wrist until the palm lies as asked. */
+  private grip(solved: Solved, holds: Partial<Record<Side, Hold>>): Solved {
+    const { rig } = this, m = rig.measures, dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    const angles: Angles = { ...solved.angles }, translation = solved.pose.translation, chest = solved.world.rotation[bone('spine_03')], wide = rotate(chest, [1, 0, 0])
+    // from shoulder to shoulder: the front of the chest looks at the floor, or behind, when somebody is bent double
+    const ahead: Vec3 = [-wide[2], 0, wide[0]]
+    for (const side of SIDES) {
+      const hold = holds[side], L = LIMITS.arm
+      if (!hold || hold.weight <= 0) continue
+      const within = (v: number, [a, b]: readonly [number, number]) => clamp(v, a * deg, b * deg)
+      const sign = side === 'l' ? 1 : -1, h = handLayout(m, side), { at, turn } = this.wristOf(hold, side), before = solved.angles[side]!.arm!
+      const upper = Math.hypot(...sub(m.joints.elbow, m.joints.shoulder)), fore = Math.hypot(...sub(m.joints.wrist, m.joints.elbow)), flat = Math.hypot(ahead[0], ahead[2]) || 1
+      const pole: Vec3 = [(ahead[2] / flat) * sign * hold.elbow[0] - (ahead[0] / flat) * hold.elbow[2], -hold.elbow[1], (-ahead[0] / flat) * sign * hold.elbow[0] - (ahead[2] / flat) * hold.elbow[2]]
+      let world = solved.world, target = at, arm: Arm = before
+      // the shoulder gives way as the arm rises, so the target is corrected by what is missed
+      for (let pass = 0; pass < 5; pass++) {
+        const s = world.position[bone(`upperarm_${side}`)], to = sub(target, s), far = Math.min(Math.hypot(...to), 0.9995 * (upper + fore)), u = to.map((v) => v / Math.hypot(...to)) as Vec3
+        const along = (upper ** 2 - fore ** 2 + far ** 2) / (2 * far), high = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)), q = pole.map((v, k) => v - u[k] * dot(pole, u)) as Vec3, n = Math.hypot(...q)
+        const elbow = u.map((v, k) => v * along + (q[k] / n) * high) as Vec3, into = (v: Vec3) => rotate(inverse(chest), v.map((x) => x / Math.hypot(...v)) as Vec3)
+        const a = into(elbow), f = into(u.map((v, k) => v * far - elbow[k]) as Vec3), flex = Math.atan2(a[2], -a[1]), abd = Math.asin(clamp(a[0], -1, 1))
+        const w = rotate(mul(rz(-abd), rx(flex)), f), rot = -sign * Math.atan2(w[0], w[2]), bend = Math.acos(clamp(-w[1], -1, 1))
+        arm = { ...before, flex: within(flex, L.flex), abd: within(sign * abd, L.abd), rot: within(rot, L.rot), elbow: within(bend, L.elbow) }
+        angles[side] = { ...solved.angles[side], arm }
+        world = forward(rig.rest, { rotations: localRotations(m, angles), translation })
+        const miss = sub(at, world.position[bone(`hand_${side}`)])
+        if (Math.hypot(...miss) < 2e-4) break
+        target = target.map((v, k) => v + miss[k]) as Vec3
+      }
+      const local = mul(inverse(world.rotation[bone(`lowerarm_${side}`)]), turn), d = rotate(local, h.d), palmward = h.u.map((v) => -v) as Vec3
+      const wrist = Math.asin(clamp(dot(h.d, rotate(local, h.u)), -1, 1)), deviation = Math.atan2(-dot(h.d, rotate(local, h.w)), dot(h.d, d))
+      const bent = mul(axisAngle(cross(h.d, palmward), wrist), axisAngle(cross(h.d, h.w), deviation)), left = rotate(mul(local, inverse(bent)), h.w)
+      const full = { ...arm, pronation: within(sign * Math.atan2(dot(cross(h.d, h.w), left), dot(h.w, left)), L.pronation), wrist: within(wrist, L.wrist), deviation: within(deviation, L.deviation), fist: hold.fist }
+      angles[side] = { ...solved.angles[side], arm: Object.fromEntries(ARM.map((n) => [n, mix(before[n] ?? 0, full[n] ?? 0, n === 'fist' ? 1 : hold.weight)])) as Arm }
+    }
+    const pose = { translation, rotations: localRotations(m, angles) }
+    return { angles, pose, world: forward(rig.rest, pose) }
+  }
+
   private pose(dt: number): Frame {
     const look = this.source.look(), b = (this.body = this.blend(look.body)), L = this.leg, level = this.level()
     const pelvis = { tilt: b.tilt, list: b.list, turn: b.turn }, spine = { flex: b.flex, side: b.side, twist: b.twist }
@@ -590,7 +510,24 @@ export class People {
     position[1] -= this.sag
     const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
     const hands = { l: arm('l'), r: arm('r') }, gaze = { yaw: b.face, pitch: -b.look, tilt: b.roll }
-    const run = () => solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: { l: this.clear.free(hands.l, 'l'), r: this.clear.free(hands.r, 'r') }, gaze }, this.frame.angles)
+    const held = (s: Side) => look.hands?.[s], loose = SIDES.filter((s) => !(held(s) && held(s)!.weight > 0.2))
+    const arms = (s: Side): ArmGoal => (loose.includes(s) ? this.clear.free(hands[s], s) : hands[s])
+    if (look.load) {
+      // whoever holds something heavy leans back until both weights together are where the own one was
+      const { at, mass, share } = look.load, part = (share * mass) / (mass + this.rig.measures.weight), c = this.frame.com
+      position[0] -= part * clamp(at[0] - c[0], -0.45, 0.45)
+      position[2] -= part * clamp(at[2] - c[2], -0.45, 0.45)
+    }
+    const deep = this.source instanceof Acting
+    const run = (): Solved => {
+      const out = solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: { l: arms('l'), r: arms('r') }, gaze }, this.frame.angles)
+      if (!deep) return out
+      const angles = { ...out.angles }
+      for (const s of SIDES) angles[s] = { ...angles[s], leg: squatLeg(this.rig, position, local, s, goals[s], this.frame.angles[s]?.leg?.rot) }
+      const pose = { translation: out.pose.translation, rotations: localRotations(this.rig.measures, angles) }
+      return { angles, pose, world: forward(this.rig.rest, pose) }
+    }
+    const missed = () => Math.max(...SIDES.map((side) => (contact[side] ? Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])) : 0)))
     let solved = run()
     for (let pass = 0; pass < 6; pass++) {
       let again = false
@@ -601,16 +538,21 @@ export class People {
         again = true
       }
       if (again) solved = run()
-      const miss = Math.max(...SIDES.map((side) => (contact[side] ? Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])) : 0)))
-      // a leg at the end of what its hip gives is not helped by going down for ever
-      const by = Math.min(miss * 1.2, 0.12 * L - this.sag)
+      const miss = missed(), by = Math.min(miss * 1.2, 0.12 * L - this.sag)
       if (miss < 0.001 || by <= 0) break
       position[1] -= by
-      this.sag += by
       solved = run()
+      // a leg at the end of what its hip and knee give is not helped by going down
+      if (missed() > 0.9 * miss) {
+        position[1] += by
+        solved = run()
+        break
+      }
+      this.sag += by
     }
-    for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
+    for (let pass = 0; pass < 3 && this.clear.lift(solved, loose); pass++) solved = run()
     this.clear.rest(dt)
+    if (look.hands) solved = this.grip(solved, look.hands)
     for (const side of SIDES) this.feet[side].goal = goals[side]
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
     if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3) this.own = false
