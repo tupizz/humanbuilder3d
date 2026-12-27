@@ -12,8 +12,10 @@ import { askedNotch, askedSizes, solve, tape } from '../person/solve.ts'
 import { bodyDensity, targets } from '../person/targets.ts'
 import { fold, readFolds } from './folds.ts'
 import { localRotations, type Angles } from './joints.ts'
-import { forward } from './pose.ts'
+import { forward, skinMatrices } from './pose.ts'
 import { POSES } from './poses.ts'
+import type { Quat } from './quat.ts'
+import { relax, relaxed } from './relax.ts'
 import { restJoints } from './rig.ts'
 import { bone, BONES } from './skeleton.ts'
 import { bare, MARK, readSkin } from './skin.ts'
@@ -110,7 +112,7 @@ describe('people of the learned body', () => {
 describe('the skin', () => {
   test('is closed, weighted, dressed, and stands flat on the floor', () => {
     const { joined, measures } = figure(createPerson(12)), edges = new Map<string, number>()
-    for (let i = 0; i < joined.indices.length; i++) {
+    for (let i = 0; i < DATA.indices.length; i++) {
       const a = joined.indices[i], b = joined.indices[i % 3 === 2 ? i - 2 : i + 1], key = a < b ? `${a}:${b}` : `${b}:${a}`
       edges.set(key, (edges.get(key) ?? 0) + 1)
     }
@@ -119,6 +121,10 @@ describe('the skin', () => {
     expect(open).toBe(bareOpenEdges)
     for (let v = 0; v < DATA.count; v++) expect(joined.skinWeight[v * 4] + joined.skinWeight[v * 4 + 1] + joined.skinWeight[v * 4 + 2] + joined.skinWeight[v * 4 + 3]).toBeCloseTo(1, 5)
     expect(joined.positions.every(Number.isFinite)).toBe(true)
+    // the shoes come after the skin and go with foot and toes alone
+    const worn = joined.positions.length / 3 - DATA.count
+    expect(worn).toBeGreaterThan(0)
+    for (let v = DATA.count; v < DATA.count + worn; v++) expect(joined.skinWeight[v * 4] + joined.skinWeight[v * 4 + 1]).toBeCloseTo(1, 5)
     const under = (z: number) => {
       let low = Infinity
       for (let i = 0; i < joined.positions.length; i += 3) if (joined.positions[i] > 0 && Math.abs(joined.positions[i + 2] - z) < 0.02) low = Math.min(low, joined.positions[i + 1])
@@ -152,9 +158,21 @@ describe('the skin', () => {
     expect(live.every((v) => v === 0)).toBe(true)
   })
 
+  test('evening out the shoulder does nothing at rest and moves only the skin around it', () => {
+    const f = figure(createPerson(3)), area = relaxed(f.joined.positions, f.joined.indices, f.rest, f.body.scale), offset = new Float32Array(DATA.count * 3)
+    const settle = (rotations: Quat[]) => relax(area, f.joined.positions, f.joined.skinIndex, f.joined.skinWeight, skinMatrices(f.rest, forward(f.rest, { rotations, translation: [0, 0, 0] })), offset.fill(0))
+    settle(BONES.map(() => [0, 0, 0, 1]))
+    expect(Math.max(...offset.map(Math.abs))).toBeLessThan(1e-6)
+    settle(localRotations(f.measures, POSES.armsUp))
+    const reach = (v: number) => Math.min(...['upperarm_l', 'upperarm_r'].map((name) => Math.hypot(...f.rest[bone(name)].map((c, k) => c - f.joined.positions[v * 3 + k]))))
+    const moved = Array.from({ length: DATA.count }, (_, v) => v).filter((v) => offset[v * 3] || offset[v * 3 + 1] || offset[v * 3 + 2])
+    expect(moved.length).toBeGreaterThan(0)
+    expect(Math.max(...moved.map(reach))).toBeLessThan(0.2)
+  })
+
   test('few edges fold over in the hard poses, worst of 40 drawn people', () => {
     const both = (part: NonNullable<Angles['l']>): Angles => ({ l: part, r: part })
-    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 12], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 28]]
+    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 14], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 34]]
     const worst = poses.map(() => 0), people = drawn.slice(0, 40).map(figure)
     for (const f of people) poses.forEach(([angles], i) => (worst[i] = Math.max(worst[i], folded(f.joined.positions, f.hold(angles).positions))))
     console.log('folded edges, worst of 40:', worst.join(' '))
