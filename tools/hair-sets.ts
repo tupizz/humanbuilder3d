@@ -1,6 +1,7 @@
 // Which pictures tools/hair-shots.ts takes.
 import { createPerson, type PersonPatch } from '../src/person/person.ts'
 import { toQuery } from '../src/person/url.ts'
+import type { StyleName } from '../src/hair/styles.ts'
 import type { Shot } from '../src/viewer/hair/lab.ts'
 
 /** `from` is the address of another copy of src/hair, to see it on the same heads. */
@@ -22,13 +23,10 @@ const around = (query: string, azimuths = [0, 40, 90, 180], focus = 'head'): Cel
 const SKULLS = (cut: PersonPatch) => [who(14, { ...cut, age: 24 }), who(9, { ...cut, age: 45, fat: 0.42 }), who(27, { ...cut, age: 68 })]
 const CUTS: PersonPatch[] = [{ sex: 1, hair: { type: 'straight', length: 'short', beard: 'none' } }, { sex: 0, hair: { type: 'wavy', length: 'long' } }, { sex: 0, hair: { type: 'coily', length: 'short' } }]
 
-/** The cuts of now, each on somebody else: seed, age, hair, cut. */
-const cuts = (sex: 0 | 1, rows: string[]) => rows.map((row) => {
-  const [seed, age, type, style, colour] = row.split(' ')
-  return who(Number(seed), { sex, age: Number(age), hair: { type, style, ...(colour && { colour }), ...(sex && Number(seed) % 3 ? { beard: 'none' } : {}) } })
-})
-const MEN = cuts(1, ['3 27 straight crop darkbrown', '8 45 straight sidepart', '11 34 wavy slickback black', '14 25 wavy quiff brown', '9 22 curly curlytop', '16 24 wavy curtains lightbrown', '17 33 wavy flow blond', '20 24 wavy mullet darkbrown', '25 24 coily twists black', '28 29 coily coilfade black', '32 30 coily locs', '40 31 wavy bun darkbrown'])
-const WOMEN = cuts(0, ['4 30 straight bob black', '7 26 straight frenchbob brown', '11 35 wavy lob darkbrown', '12 30 wavy shag lightbrown', '18 25 wavy wolf red', '41 28 straight layers blond', '22 60 wavy pixie grey', '21 55 straight bixie', '24 28 curly rounded darkbrown', '29 33 coily afro black', '26 27 coily cornrows black', '43 23 wavy hightail brown'])
+/** The cuts of now, each on somebody the seed itself gives that cut, kind and colour of hair. */
+const cuts = (sex: 0 | 1, rows: [number, StyleName][]) => rows.map(([seed, style]) => who(seed, { sex, hair: { style } }))
+const MEN = cuts(1, [[498, 'crop'], [305, 'sidepart'], [532, 'slickback'], [626, 'quiff'], [680, 'curlytop'], [2073, 'curtains'], [5441, 'flow'], [851, 'mullet'], [1131, 'twists'], [2748, 'coilfade'], [4766, 'locs'], [875, 'bun']])
+const WOMEN = cuts(0, [[33, 'bob'], [165, 'frenchbob'], [565, 'lob'], [347, 'shag'], [58, 'wolf'], [518, 'layers'], [2303, 'pixie'], [41, 'bixie'], [120, 'rounded'], [361, 'afro'], [4728, 'cornrows'], [2063, 'hightail']])
 
 /** Twelve people as the seed makes them, six women and six men of all ages. */
 const AGES = [22, 27, 33, 38, 44, 51, 58, 66, 74, 24, 30, 47]
