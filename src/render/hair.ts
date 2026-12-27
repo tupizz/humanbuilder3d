@@ -182,7 +182,8 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const cover = lock.r.mul(1.45).sub(0.17).clamp(0, 1).mul(thin)
   // Four samples a pixel know five coverages; grain between them keeps stubble and single hairs that cover less than one.
-  const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189))
+  // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
+  const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
   material.opacityNode = cover.add(grain.sub(0.5).mul(0.25)).mul(step(0.004, cover))
   material.maskShadowNode = cover.greaterThan(0.4)
   return material
