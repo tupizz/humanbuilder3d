@@ -219,9 +219,9 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   const mouth = at.mouth[1], half = Math.abs(at.mouthCorner[0])
   const ragged = wobble(seed, x * 260) * 0.0022 + wobble(seed + 5, y * 240) * 0.0018
   // Cheek line: from the sideburn down to the corner of the mouth, then the moustache under the nose.
-  const cheek = ax < half ? at.noseBase[1] - 0.0035 : mouth + 0.002 + smoothstep(half + 0.006, 0.066, ax) * 0.036
+  const cheek = ax < half ? at.noseBase[1] - 0.0035 : mouth + 0.002 + smoothstep(half + 0.006, 0.066, ax) * 0.036 + smoothstep(0.05, 0.018, z) * 0.022
   const under = at.chin[1] - 0.038
-  let share = smoothstep(0.004, -0.006, y - cheek - ragged) * smoothstep(-0.008, 0.008, y - under - ragged) * smoothstep(0.002, 0.036, z + ragged * 2)
+  let share = smoothstep(0.004, -0.006, y - cheek - ragged) * smoothstep(-0.008, 0.008, y - under - ragged) * smoothstep(-0.004, 0.024, z + ragged * 2)
   if (share <= 0) return
   const moustache = y > mouth && ax < half + 0.006 && z > 0.06
   const chin = !moustache && ax < half * 0.95 && y < mouth - 0.01 && y > at.chin[1] - 0.02 && z > 0.05
@@ -246,7 +246,7 @@ export function beardShare(at: Places, spec: HairSpec, p: V3, vertex: number, se
 export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, field: Field): Strand[] {
   if (spec.beard === 'none') return []
   const random = createRng(seed, 'hair.beard')
-  const mesh = scatter(skin, (c) => c[1] < at.noseBase[1] + 0.03 && c[1] > at.chin[1] - 0.05 && c[2] > at.origin[2])
+  const mesh = scatter(skin, (c) => c[1] < at.noseBase[1] + 0.05 && c[1] > at.chin[1] - 0.05 && c[2] > at.origin[2])
   const stubble = spec.beard === 'stubble'
   const coiled = spec.curl === 'coily' || spec.curl === 'curly'
   // Stubble is single hairs. Longer beards are patches of cut hair, then locks.
@@ -288,6 +288,7 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
     out.push({
       points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 1 : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone || long ? 0.2 : 0.6,
       column, from: coiled && long && !alone ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(),
+      ends: long && column < Column.hair ? 0.45 * reach * mm : undefined,
     })
   }
   return out

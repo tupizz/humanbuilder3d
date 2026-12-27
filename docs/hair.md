@@ -54,6 +54,7 @@ The lock ribbons were kept and the other two deleted.
 - The material leaves the alpha of the canvas alone. Without that the page behind shines through every partly covered pixel.
 - The indices are ordered so that any start of the list is an even choice of the locks. From afar only a part is drawn, wider: about a quarter with the whole person on a phone (some 11,000 triangles against the 6,000 aimed at, because fewer let the scalp through), and three in a hundred far away in place of a cap.
 - Braids and locs come first in that list and are always drawn, at their own width: a lost lock closes up behind its neighbours, a lost braid leaves a bare row.
+- A lock thins out over a set length before its tip (`ends` of a strand): one to three centimetres on a bob, whatever the length of the hair. Stretched with the lock, as the texture has it, that would be a third of the hair, and the end of a bob would be a grey comb.
 - Brows have a rule of their own (`src/hair/far.ts`): their hairs are thinner than a pixel in a portrait, so fewer and wider ones are drawn from there on. All of them drawn faintly look like a pencil line.
 - The light follows three paths through a hair, plus what has crossed many hairs. `tools/hair-render.ts` holds the same formulas for Node: change both together.
 

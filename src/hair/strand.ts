@@ -10,6 +10,8 @@ export interface Strand {
   column: number
   /** where the root sits in the atlas, 0..1; the tip is always at 1 */
   from: number
+  /** metres before the tip where its hairs begin to end; left out, they end all along its outer part, as the atlas has them */
+  ends?: number
   /** 0..1, its own shade */
   random: number
   /** the skin's way out, for patches that lie flat */

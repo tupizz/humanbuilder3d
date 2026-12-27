@@ -126,7 +126,7 @@ export interface RibbonOptions {
 }
 
 /** The points of a strand that its shape needs: leaving out the others moves it by less than `close`. */
-function shaped(p: number[], close: number): number[] {
+function shaped(p: number[], close: number, turn: number): number[] {
   if (!close) return Array.from({ length: p.length / 3 }, (_, i) => i)
   const kept = [0]
   const split = (a: number, b: number) => {
@@ -141,8 +141,29 @@ function shaped(p: number[], close: number): number[] {
     if (at) split(a, at), split(at, b)
     else kept.push(b)
   }
-  split(0, p.length / 3 - 1)
+  if (turn) split(0, turn), split(turn, p.length / 3 - 1)
+  else split(0, p.length / 3 - 1)
   return kept
+}
+
+/** Where the atlas starts to thin out, for each lock that ends. */
+const WHOLE = [0.72, 0.55, 0.35, 0.35]
+
+/** Puts a point where the hairs of a lock begin to end, so that the atlas can turn there; gives its index, 0 if there is none. */
+function parted(s: Strand): number {
+  if (!s.ends) return 0
+  const p = s.points
+  let left = s.ends
+  for (let i = p.length - 3; i > 0; i -= 3) {
+    const long = Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2], p[i + 2] - p[i - 1])
+    if (long > left) {
+      const t = left / long, at = [0, 1, 2].map((k) => p[i + k] + (p[i + k - 3] - p[i + k]) * t)
+      p.splice(i, 0, ...at)
+      return i / 3
+    }
+    left -= long
+  }
+  return 0
 }
 
 /** Every part of the list holds a fair share of the locks, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
@@ -152,7 +173,7 @@ function fair(strands: Strand[], mixed: boolean): Strand[] {
 }
 
 export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false }: RibbonOptions): Ribbons {
-  const strands = fair(grown, mixed), kept = strands.map((s) => shaped(s.points, close))
+  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, close, turns[i]))
   let points = 0
   for (const k of kept) points += k.length
   const verts = points * 2
@@ -167,7 +188,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     const p = s.points, keep = kept[which], n = keep.length
     let whole = 0
     const gone = keep.map((k, i) => (whole += i ? Math.hypot(p[k * 3] - p[keep[i - 1] * 3], p[k * 3 + 1] - p[keep[i - 1] * 3 + 1], p[k * 3 + 2] - p[keep[i - 1] * 3 + 2]) : 0))
-    const single = s.column === Column.hair
+    const single = s.column === Column.hair, turn = gone[keep.indexOf(turns[which])] / whole
     // A lock gathers its hairs over its first millimetres; cut off square at the root it would show as a card.
     const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : s.column >= Column.braid ? 0.6 : 1
     // Columns that repeat start anywhere, or neighbours would wind in step.
@@ -187,14 +208,16 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       // Stubs stand among others that no grid sees.
       if (s.normal) ([nx, ny, nz] = s.normal), (d[0] = 1.6)
       const along = whole ? gone[i] / whole : i / (n - 1)
-      const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5) * (roots + (1 - roots) * Math.min(1, gone[i] / 0.009))
+      const past = turn ? Math.max(0, along - turn) / (1 - turn) : Math.max(0, (along - 0.5) / 0.5) ** 1.5
+      const place = !turn ? along : along < turn ? (along / turn) * WHOLE[s.column] : WHOLE[s.column] + (1 - WHOLE[s.column]) * past
+      const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (roots + (1 - roots) * Math.min(1, gone[i] / 0.009))
       const less = -(d[1] * nx + d[2] * ny + d[3] * nz)
       for (let side = -1; side <= 1; side += 2) {
         const v3 = v * 3, v4 = v * 4
         out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
         out.tangents[v3] = tx / tl; out.tangents[v3 + 1] = ty / tl; out.tangents[v3 + 2] = tz / tl
         out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random
-        out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = start + stretch * along; out.hair[v4 + 3] = along
+        out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = start + stretch * place; out.hair[v4 + 3] = along
         out.depth[v * 2] = d[0]; out.depth[v * 2 + 1] = less
         if (s.edge) out.edge!.set(s.edge, v * 2)
         weights(p[c + 1], out.skinIndex, out.skinWeight, v4)
