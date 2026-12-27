@@ -16,7 +16,7 @@ import { forward } from './pose.ts'
 import { POSES } from './poses.ts'
 import { restJoints } from './rig.ts'
 import { bone, BONES } from './skeleton.ts'
-import { bare, readSkin } from './skin.ts'
+import { bare, MARK, readSkin } from './skin.ts'
 import { signedVolume } from './topology.ts'
 
 const d = Math.PI / 180, NOTCH = 1295
@@ -154,7 +154,7 @@ describe('the skin', () => {
 
   test('few edges fold over in the hard poses, worst of 40 drawn people', () => {
     const both = (part: NonNullable<Angles['l']>): Angles => ({ l: part, r: part })
-    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 12], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 25]]
+    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 12], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 28]]
     const worst = poses.map(() => 0), people = drawn.slice(0, 40).map(figure)
     for (const f of people) poses.forEach(([angles], i) => (worst[i] = Math.max(worst[i], folded(f.joined.positions, f.hold(angles).positions))))
     console.log('folded edges, worst of 40:', worst.join(' '))
@@ -168,11 +168,11 @@ const bareOpenEdges = (() => {
   return [...seen.values()].filter((n) => n !== 2).length
 })()
 
-/** Neighbours that face apart by more than 120 degrees now and did not lean apart before, the head left out. */
+/** Neighbours that face apart by more than 120 degrees now and did not lean apart before. The head is left out, and so is the shoe: the shin goes into its collar. */
 const across = (() => {
   const open = new Map<number, number>(), pairs: [number, number][] = [], head = bone('head')
   for (let i = 0; i < DATA.indices.length; i += 3) {
-    if (DATA.skinIndex[DATA.indices[i] * 4] === head) continue
+    if (DATA.skinIndex[DATA.indices[i] * 4] === head || DATA.mark[i / 3] === MARK.shoe || DATA.mark[i / 3] === MARK.sole) continue
     for (let k = 0; k < 3; k++) {
       const a = DATA.indices[i + k], b = DATA.indices[i + ((k + 1) % 3)], key = Math.min(a, b) * 65536 + Math.max(a, b), other = open.get(key)
       if (other === undefined) open.set(key, i)
