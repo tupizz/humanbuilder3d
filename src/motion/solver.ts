@@ -35,8 +35,11 @@ export interface Goals {
   head?: Trunk
   feet: { l: FootGoal; r: FootGoal }
   hands?: { l?: ArmGoal; r?: ArmGoal }
-  /** where the eyes look, as heading and elevation in the world; the neck and head follow, bent sideways by `tilt` */
-  gaze?: { yaw: number; pitch: number; tilt?: number }
+  /**
+   * where the eyes look, as heading and elevation in the world; the neck and head follow, bent sideways by `tilt`.
+   * `forward` is how far this person's neck is carried ahead, radians; the eyes stay where they look
+   */
+  gaze?: { yaw: number; pitch: number; tilt?: number; forward?: number }
   /** keep the centre of mass, loads included, above this floor point */
   balance?: { over: [number, number]; loads?: { at: Vec3; mass: number }[] }
 }
@@ -194,8 +197,12 @@ export function solve(rig: Rig, goals: Goals, previous?: Angles): Solved {
     const flex = -goals.gaze.pitch - (angles.pelvis!.tilt ?? 0) - (angles.spine!.flex ?? 0)
     const level = -(angles.spine!.side ?? 0) + (angles.pelvis!.list ?? 0)
     const side = goals.gaze.tilt === undefined ? level : level + goals.gaze.tilt
-    angles.neck = { twist: yaw * 0.5, flex: flex * 0.5, side: side * 0.5 }
-    angles.head = { twist: yaw * 0.5, flex: flex * 0.5, side: side * 0.5 }
+    // the neck stands the head up again over a bent trunk; a small nod is the head's alone, a deep one takes the neck along
+    const trunk = (angles.pelvis!.tilt ?? 0) + (angles.spine!.flex ?? 0), down = -goals.gaze.pitch, deep = clamp((Math.abs(down) - 0.09) / 0.26, 0, 1)
+    const neck = clamp(-trunk, -0.25, 0.25) + (goals.gaze.forward ?? 0) + down * 0.5 * deep * deep * (3 - 2 * deep)
+    const nod = clamp(flex - neck, -0.45, 0.45)
+    angles.neck = { twist: yaw * 0.5, flex: flex - nod, side: side * 0.5 }
+    angles.head = { twist: yaw * 0.5, flex: nod, side: side * 0.5 }
   }
   const translation: Vec3 = sub(goals.pelvis.position, rest[bone('pelvis')])
   const pelvisRotation = localRotations(measures, { pelvis: angles.pelvis })[bone('pelvis')]

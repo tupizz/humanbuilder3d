@@ -1217,9 +1217,9 @@ export class Mover {
     if (bow !== undefined) spine.flex += bow
     const ahead = look ? look.yaw : this.standing ? this.goal.heading : heading + clamp(wrap(this.goal.heading - heading), -0.6, 0.6)
     const lookAt = follow(this.look, this.look.x + wrap(ahead - this.look.x), look ? 8 : 6, dt)
-    const down = stairs !== 0 ? (stairs > 0 ? 16 : 28) : 4 + crouch * 14
+    const down = stairs !== 0 ? (stairs > 0 ? 16 : 28) : 4 * walkness + crouch * 14
     const pitch = look ? this.smoothed('gaze', clamp(look.pitch, -40 * deg, 25 * deg), 6, dt) : this.smoothed('gaze', -down * deg, 4, dt)
-    const gaze = { yaw: lookAt, pitch, tilt: this.eased('tilt', look?.tilt, 4, dt) }
+    const gaze = { yaw: lookAt, pitch, tilt: this.eased('tilt', look?.tilt, 4, dt), forward: t.neck * deg }
 
     const arms = this.armGoals(dt, speed, walkness, running, crouch, breath, shoulderTurn, { pitch: tilt + spine.flex, roll: this.pelvisNow.list - spine.side })
 
