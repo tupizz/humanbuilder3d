@@ -67,6 +67,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const ear = { y: (high[1] + low[1]) / 2, z: (high[2] + low[2]) / 2, ry: (high[1] - low[1]) / 2 + 9, rz: (high[2] - low[2]) / 2 + 10 }
   // The short hair of a woman closes round the ear, that of a man is cut free of it.
   if (!spec.male && spec.cut === 'short') (ear.ry -= 6), (ear.rz -= 5)
+  // Pulled away it shows where it really grows, a centimetre from the ear.
+  else if (spec.cut === 'tied') (ear.ry -= 7), (ear.rz -= 7)
   // Nothing hangs over the edge of clipped hair, so it comes closer.
   else if (spec.cut === 'shaved') (ear.ry -= 6), (ear.rz -= 6)
   else if (spec.male && spec.cut === 'short') (ear.ry -= 3), (ear.rz -= 3)
@@ -101,8 +103,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     [70, male ? -8 : 8],
     [76, male ? -12 : 0],
     [82, 24],
-    [105, 34],
-    [125, -8],
+    ...(spec.cut === 'tied' ? [[104, 8], [116, -20]] : [[105, 34], [125, -8]]) as [number, number][],
     [145, -34],
     [180, -40 + random.normal() * 4],
   ]

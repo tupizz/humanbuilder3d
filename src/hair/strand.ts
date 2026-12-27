@@ -12,6 +12,8 @@ export interface Strand {
   from: number
   /** metres before the tip where its hairs begin to end; left out, they end all along its outer part, as the atlas has them */
   ends?: number
+  /** winds like a spring, so it shines anew at every turn */
+  wound?: boolean
   /** 0..1, its own shade */
   random: number
   /** the skin's way out, for patches that lie flat */

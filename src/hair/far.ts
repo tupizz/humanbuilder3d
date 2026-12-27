@@ -1,12 +1,13 @@
 // Which share of the strands is drawn, and how much wider, when a pixel spans so many metres.
 
 import type { Ribbons } from './geometry.ts'
+import type { HairSpec } from './spec.ts'
 
 export interface Far { share: number; wide: number }
 
-/** All of the locks close by, about a quarter with the whole person on a phone, and a last few that are no more than a cap far away. */
+/** All of the locks close by, about a fifth with the whole person on a phone, and a last few that are no more than a cap far away. */
 export function locksAt(pixel: number): Far {
-  const share = Math.min(1, Math.max(0.03, (0.0004 / pixel) ** 1.3))
+  const share = Math.min(1, Math.max(0.03, (0.00055 / pixel) ** 1.2))
   return { share, wide: Math.min(3, share ** -0.4) }
 }
 
@@ -30,6 +31,9 @@ export function beardAt(pixel: number): Far {
   const wide = Math.min(1.6, Math.max(1, pixel / 0.00012)) * Math.min(2.5, Math.max(1, pixel / 0.0005))
   return { share: 1 / wide, wide }
 }
+
+/** From afar the ends of short hair keep their own width and turn faint, or a fringe would be a row of teeth. Those of long hair close the line it is cut along. */
+export const softEnds = (spec: HairSpec, part: Part) => part === 'head' && spec.cut === 'short'
 
 export type Part = 'head' | 'brows' | 'lashes' | 'beard'
 export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }
