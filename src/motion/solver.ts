@@ -35,8 +35,8 @@ export interface Goals {
   head?: Trunk
   feet: { l: FootGoal; r: FootGoal }
   hands?: { l?: ArmGoal; r?: ArmGoal }
-  /** where the eyes look, as heading and elevation in the world; the neck and head follow */
-  gaze?: { yaw: number; pitch: number }
+  /** where the eyes look, as heading and elevation in the world; the neck and head follow, bent sideways by `tilt` */
+  gaze?: { yaw: number; pitch: number; tilt?: number }
   /** keep the centre of mass, loads included, above this floor point */
   balance?: { over: [number, number]; loads?: { at: Vec3; mass: number }[] }
 }
@@ -190,7 +190,8 @@ export function solve(rig: Rig, goals: Goals, previous?: Angles): Solved {
     const turned = goals.gaze.yaw - (angles.pelvis!.turn ?? 0) - (angles.spine!.twist ?? 0)
     const yaw = clamp(Math.atan2(Math.sin(turned), Math.cos(turned)), -1.2, 1.2)
     const flex = -goals.gaze.pitch - (angles.pelvis!.tilt ?? 0) - (angles.spine!.flex ?? 0)
-    const side = -(angles.spine!.side ?? 0) + (angles.pelvis!.list ?? 0)
+    const level = -(angles.spine!.side ?? 0) + (angles.pelvis!.list ?? 0)
+    const side = goals.gaze.tilt === undefined ? level : level + goals.gaze.tilt
     angles.neck = { twist: yaw * 0.5, flex: flex * 0.5, side: side * 0.5 }
     angles.head = { twist: yaw * 0.5, flex: flex * 0.5, side: side * 0.5 }
   }
