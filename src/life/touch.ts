@@ -31,6 +31,8 @@ const ROOM = [0, 1, 2, 3, N, N + 1, N + 2, N + 3], ALL = Array.from({ length: 2 
 const FASTEST = 2.5, PUSH = 25
 /** ticks between two searches; the correction is eased in between */
 const EVERY = 3
+/** how much the elbow asks for the middle of the palm */
+const SEAT = 0.9
 /** what is wrong with a pose, in square millimetres, from which on it may be caught on the wrong side of something */
 const CAUGHT = 100
 /** where the hand lies on the other upper arm, from the shoulder down */
@@ -218,7 +220,8 @@ export class Touch {
       if (!prop) continue
       // the point of the elbow sits in the palm, with the fingers round it
       const down = less(along(elbow, shoulder, -1 / long(less(shoulder, elbow))), along(elbow, wrist, 1 / long(less(wrist, elbow)))), seat = along(elbow, [elbow[0] + down[0], elbow[1] + down[1], elbow[2] + down[2]], (point + palm.radius) / long(down))
-      less(palm.at, seat).forEach((d) => push(d, 0.35 * prop))
+      less(palm.at, seat).forEach((d) => push(d, SEAT * prop))
+      push(shape.fromArm(limbs[1 - i], palm.at) - palm.radius, 1.2 * prop)
       grip(limbs[i], elbow, (p) => shape.fromArm(limbs[1 - i], p), prop)
     }
     const front = touching(l.front) * touching(r.front), behind = touching(l.behind) * touching(r.behind)

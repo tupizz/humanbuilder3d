@@ -22,6 +22,12 @@ const arm = (f: Figure, s: string) => part(f.joined, indices, new RegExp(`^(uppe
 const fore = (f: Figure, s: string) => part(f.joined, indices, new RegExp(`^(lowerarm|${HAND}).*_${s}$`))
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b), 60)
 
+/** The skin within 25 mm of the lowest point of the left elbow. */
+function underside(f: Figure, p: Float32Array): number[] {
+  const { vertices } = part(f.joined, indices, /^(upperarm|lowerarm).*_l$/), low = vertices.reduce((a, b) => (p[b * 3 + 1] < p[a * 3 + 1] ? b : a))
+  return vertices.filter((v) => Math.hypot(p[v * 3] - p[low * 3], p[v * 3 + 1] - p[low * 3 + 1], p[v * 3 + 2] - p[low * 3 + 2]) < 0.025)
+}
+
 function holds() {
   const people = [['medio', cast(0)[1].person], ['pesado', createPerson(1, PEOPLE.heavy)], ['mulher', cast(0)[2].person]] as const
   const rows: Picture[][] = []
@@ -40,6 +46,7 @@ function holds() {
       console.log(name.padEnd(7), what.padEnd(16), 'mm to the skin:', FINGERS.map((d, i) => `${d} ${tips[i].toFixed(0)}`).join(', '), '| nearest or deepest', deep.toFixed(0))
       const [x, y, z] = world.position[bone(`middle_01_${side}`)]
       const p = render(clay(positions), { azimuth, elevation, target: [x, y + 0.02, z], span: 0.3 }, { width: 420, height: 420, supersample: 2 })
+      if (what === 'apoiado') console.log(name.padEnd(7), 'the point of the elbow', least(gaps(positions, indices, { vertices: underside(f, positions), triangles: [] }, part(f.joined, indices, /^(hand|thumb_01|(index|middle|ring|pinky)_01).*_r$/))).toFixed(1), 'mm from the palm')
       label(p, `${name} ${what}`, 8, 8, 2)
       label(p, `mm ${tips.map((t) => t.toFixed(0)).join(' ')}`, 8, 400, 2)
       return p
