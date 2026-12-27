@@ -162,7 +162,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -191,6 +191,9 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   // a lean hand shows its knuckles and cords, a heavy one thick fingers
   x[FORM.knuckles] = clamp(lean * 6 - 0.15 * (1 - p.sex) + 0.15 * rng.normal(), -0.9, 0.5)
   x[FORM.flesh] = clamp(-lean * 0.012 + mix(-0.0002, 0.0002, p.sex) + 0.0002 * rng.normal(), -0.0009, 0.0022)
+  // bones and cords under thin skin: elbow, wrist, ankle and throat
+  x[FORM.relief] = clamp(lean * 5 - 0.1, -0.85, 0.35)
+  x[FORM.throat] = clamp(lean * 7 - 0.2, -0.95, 0.5)
   x[FORM.handTaper] = clamp(rng.normal(), -2, 2)
   x[FORM.handHeel] = clamp(rng.normal(), -2, 2)
   x[FINGERS] = 0.025 * clamp(rng.normal(), -2, 2)

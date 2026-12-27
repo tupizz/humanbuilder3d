@@ -1,6 +1,7 @@
 /** The dressed model in our rest pose: an average body and what each number of a person adds, metres. */
 import { skin, type M3, type V3 } from './algebra.ts'
 import { MARK } from '../../src/body/skin.ts'
+import { bones } from './bones.ts'
 import { dress } from './dress.ts'
 import { FORMS, forms, iron, line } from './forms.ts'
 import { hand } from './hand.ts'
@@ -85,7 +86,10 @@ export function bake(m: Mhr) {
   ;(['hand', 'handTaper', 'handHeel'] as const).forEach((name, c) => column(name).set(carry(m.identity.subarray((HAND_NUMBERS + c) * n, (HAND_NUMBERS + c + 1) * n))))
   column('knuckles').set(hands.knuckles)
   column('flesh').set(hands.flesh)
-  for (let i = 0; i < n; i++) own.average[i] += hands.plate[i] + hands.knuckles[i]
+  const thin = bones(learned, m.triangles, at, share, NOTCH), drawn = Float32Array.from(hands.plate, (d, i) => d + hands.knuckles[i] + thin.relief[i] + thin.throat[i] + thin.forearm[i])
+  column('relief').set(thin.relief)
+  column('throat').set(thin.throat)
+  for (let i = 0; i < n; i++) own.average[i] += drawn[i]
 
   // the forms slid the skin and the hems with it: the hems go back to where they were cut, on the new shape
   const band = line([-0.3, 0], [-0.24, 1], [-0.18, 1], [-0.13, 0]), belt = line([0, 0], [0.06, 1], [0.12, 1], [0.24, 0]), trunk = (t: number) => [0, 1, 2].every((k) => arm[m.triangles[t * 3 + k]] < 0.3)
@@ -98,6 +102,6 @@ export function bake(m: Mhr) {
   // a person's own waist: the same way along the skin, a centimetre more, even and more in front than behind
   move(up(0.01), [own.average])[0].forEach((v, i) => ((hem[i] = (v - settled[0][i]) / 0.01), (tilt[i] = (hem[i] * settled[0][i - (i % 3) + 2]) / 0.1)))
 
-  return { rest, still, mark, learned, ours: ours.map((v, i) => +(!!v || !!lift[i] || [0, 1, 2].some((k) => hands.plate[i * 3 + k] || hands.knuckles[i * 3 + k]))), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
+  return { rest, still, mark, learned, ours: ours.map((v, i) => +(!!v || !!lift[i] || [0, 1, 2].some((k) => drawn[i * 3 + k]))), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
 }
 export type Baked = ReturnType<typeof bake>
