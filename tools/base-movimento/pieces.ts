@@ -40,7 +40,7 @@ type Body = Record<string, number>
 interface Stand { x: number; z: number; yaw: number }
 /** a foot of a source: its footprint while it is down, else how long until it lands */
 interface Foot { stand?: Stand; goal: FootGoal; left: number }
-interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state'] }
+interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number }
 interface Place { x: number; y: number; z: number; heading: number }
 interface Source { at: Place; look(): Look; advance(dt: number): void }
 
@@ -176,7 +176,7 @@ class Walking implements Source {
   look(): Look {
     const f = this.frame(), feet = {} as Look['feet']
     for (const s of SIDES) feet[s] = { stand: f.contact[s] ? f.step[s] : undefined, goal: f.feet[s], left: f.contact[s] ? 0 : Math.max(0, f.step[s].strike - this.gait.time) }
-    return { body: this.read(f.angles, f.world), feet, state: f.state }
+    return { body: this.read(f.angles, f.world), feet, state: f.state, still: 0 }
   }
 }
 
@@ -219,8 +219,9 @@ class Playing implements Source {
     for (const n of ['tilt', 'list', 'flex', 'side', 'twist', 'look', 'roll']) body[n] = v(n)
     for (const s of SIDES) for (const [n, name] of [['flex', 'armFlex'], ['abd', 'armAbd'], ['rot', 'armRot'], ['elbow', 'elbow']]) body[`${s}.${n}`] = v(name + s.toUpperCase())
     let state: Frame['state'] = p.kind === 'halt' ? 'run' : 'walk'
+    const still = this.rest ? gentle((t - this.rest.from) / this.rest.long) : 0
     if (this.rest) {
-      const w = gentle((t - this.rest.from) / this.rest.long), to = this.rest.body
+      const w = still, to = this.rest.body
       for (const n of Object.keys(body)) body[n] += (n === 'turn' || n === 'face' ? wrap(to[n] - body[n]) : to[n] - body[n]) * w
       if (t > this.rest.from) state = 'stand'
     }
@@ -228,7 +229,7 @@ class Playing implements Source {
     for (const s of SIDES) {
       const S = s.toUpperCase(), list = p.stands[s], on = list.find((q) => t >= q.from && t <= q.to)
       const stand = (q: Stand): Stand => { const [a, b] = put(o, q.x, q.z); return { x: a, z: b, yaw: o.heading + q.yaw } }
-      const print = (q: Stand, when: number) => { const f = stand(q); return planted(this.shape, f.x, o.y, f.z, f.yaw, p.at('pitch' + S, when)) }
+      const print = (q: Stand, when: number) => { const f = stand(q); return planted(this.shape, f.x, o.y, f.z, f.yaw, p.at('pitch' + S, when) * (1 - still)) }
       if (on) {
         feet[s] = { stand: stand(on), goal: print(on, t), left: 0 }
         continue
@@ -242,7 +243,7 @@ class Playing implements Source {
       const yaw = o.heading + (off && land ? mix(last!.yaw, next!.yaw, w) : (last ?? next)!.yaw)
       feet[s] = { goal: { ankle, pitch: p.at('pitch' + S, t), yaw, toes: (off?.toes ?? 0) * (1 - smooth(u * 2.2)) + (land?.toes ?? 0) * smooth(u * 3 - 2) }, left: Math.max(0, t1 - t) }
     }
-    return { body, feet, state }
+    return { body, feet, state, still }
   }
 }
 
@@ -509,14 +510,15 @@ export class People {
   /** `atEase`, stood on the floor with both soles flat. */
   private restOf(): People['ease'] {
     const angles = atEase(this.person), { rig } = this, w = forward(rig.rest, { rotations: localRotations(rig.measures, angles), translation: [0, 0, 0] })
-    const feet = {} as Record<Side, Stand>, low = Math.min(...SIDES.map((s) => w.position[bone(`foot_${s}`)][1])) - this.shape.ankle
+    const feet = {} as Record<Side, Stand>
     for (const s of SIDES) {
       const p = w.position[bone(`foot_${s}`)], q = sole(rig, w, s)
       feet[s] = { x: p[0], z: p[2], yaw: Math.atan2(q.toe[0] - q.heel[0], q.toe[2] - q.heel[2]) }
     }
-    const body = this.read(angles, w)
-    body.y -= low
-    return { body, feet, free: Math.abs(body.x - feet.l.x) > Math.abs(body.x - feet.r.x) ? 'l' : 'r' }
+    const body = this.read(angles, w), free: Side = Math.abs(body.x - feet.l.x) > Math.abs(body.x - feet.r.x) ? 'l' : 'r'
+    // the leg that carries says how high the hips are
+    body.y -= w.position[bone(`foot_${other(free)}`)][1] - this.shape.ankle
+    return { body, feet, free }
   }
 
   /** What the source says plus what is left of the change: it starts with the value and the speed the body had. */
@@ -546,7 +548,7 @@ export class People {
         const { x, z, yaw } = now.stand, dead = st.fix.pitch * (1 - smooth(st.t / 0.15)), floor = this.ground(x + st.fix.p[0], z + st.fix.p[2])
         let pitch = now.goal.pitch + dead
         const set = (a: number) => planted(this.shape, x + st.fix.p[0], floor, z + st.fix.p[2], yaw + st.fix.yaw, a)
-        const reach = (a: number) => Math.hypot(...set(a).ankle.map((k, i) => k - h[i])), wanted = stretch(reach(pitch), L)
+        const reach = (a: number) => Math.hypot(...set(a).ankle.map((k, i) => k - h[i])), wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9996 * L), look.still)
         if (wanted < reach(pitch) - 1e-5) {
           // behind the body the heel rises for it, elsewhere the pelvis comes down
           const at = set(pitch).ankle, behind = (h[0] - at[0]) * Math.sin(b.turn) + (h[2] - at[2]) * Math.cos(b.turn), heel = look.state === 'stand' ? 0 : smooth((behind / L - 0.12) / 0.15)

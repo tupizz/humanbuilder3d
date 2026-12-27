@@ -4,6 +4,7 @@
 import { LIMITS } from '../../src/body/joints.ts'
 import { inverse, rotate, type Quat } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
+import { atEase } from '../../src/life/ease.ts'
 import { intrusion } from '../../src/motion/analyse.ts'
 import { sole, type Sole } from '../../src/motion/feet.ts'
 import type { Command, Frame } from '../../src/motion/mover.ts'
@@ -178,6 +179,11 @@ if (who === 'broken') {
   // a cycle cut short: every second stride begins with the elbow bent further
   const cut = fine.slice(5 * 240).map((x) => ({ ...x, p: x.p.map((v) => [...v] as Vec3) }))
   let count = 0; cut.forEach((x, k) => { if (k && x.contact.l && !cut[k - 1].contact.l) count++; if (count % 2) x.p[hand][1] += 0.03 })
+  // a first step and a stop cut in hard: nothing of what the body did is carried over
+  const cutIn = new People(s.rig, s.person, CURVES, PIECES, drawOf(1))
+  ;(cutIn as unknown as { blend: (b: object) => object }).blend = (b) => b
+  const go = SCENES.go.script.slice(0, 2), hard = check(record(cutIn, s, go, 7), 0.3, 7), soft = check(record('learned', s, go, 7), 0.3, 7)
+  console.log(hard.snap > 60 && soft.snap <= 60 ? 'caught ' : 'MISSED ', 'change without blending'.padEnd(28), line(hard))
   const c = seam(cut); console.log(c.turn > 1 && w.turn <= 1 ? 'caught ' : 'MISSED ', 'cut cycle'.padEnd(28), 'whole', JSON.stringify(w), 'cut', JSON.stringify(c))
 } else if (kind === 'piece') {
   const [sort, number, ...speeds] = process.argv.slice(4), s = someone(WHO[who])
@@ -196,6 +202,14 @@ if (who === 'broken') {
     if (only && name !== only) continue
     const end = Math.max(...Object.values(scene.parts).map((v) => v[1])), all = record(kind as 'learned', s, scene.script, end)
     for (const [part, [from, to]] of Object.entries(scene.parts)) console.log(`${who.padEnd(6)}${part.padEnd(14)}`, line(check(all, from, to, name.startsWith('walk') || name === 'go' ? FASTEST_WALK : FASTEST)))
+  }
+  if (kind === 'learned' && (!only || only === 'ease')) {
+    // a stop ends in the very pose of atEase: how far the worst angle is from it, how fast the body still is
+    const all = record('learned', s, SCENES.go.script.slice(0, 2), 9), last = all.at(-1)!, to = atEase(s.person), off: [number, string][] = []
+    const compare = (a: object, b: object, where: string) => { for (const [k, v] of Object.entries(b)) if (typeof v === 'number') off.push([Math.abs(((a as Record<string, number>)[k] ?? 0) - v) / deg, `${where}.${k}`]); else compare((a as Record<string, object>)[k] ?? {}, v, `${where}.${k}`) }
+    compare(last.angles, to, '')
+    off.sort((a, b) => b[0] - a[0])
+    console.log(`${who.padEnd(6)}${'against atEase'.padEnd(14)}  ${off.slice(0, 4).map(([v, n]) => `${n.slice(1)} ${f(v, 1)}`).join(', ')} degrees | moves ${f(Math.hypot(...sub(last.p[1], all.at(-2)!.p[1])) * 60000, 2)} mm/s`)
   }
   if (!only || only === 'seam') {
     const c = seam(record(kind as 'learned', s, [[0.3, { action: 'run' }]], 8, 240).slice(5 * 240))
