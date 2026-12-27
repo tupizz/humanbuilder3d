@@ -63,6 +63,15 @@ const DONE: [string, number, NonNullable<Scene['act']>['kind'], number, () => Th
   ['shoulder-man', 0, 'lift', 2, BIG, 6, true], ['shoulder-woman', 1, 'lift', 0, SMALL, 6, true], ['shoulder-heavy', 3, 'lift', 2, BIG, 6, true], ['pick-man', 0, 'pick', 0, BALL, 4], ['pick-woman', 1, 'pick', 0, BALL, 4],
 ]
 for (const [name, who, kind, piece, thing, to, up] of DONE) SCENES[name] = { actors: [{ patch: FIVE[who][0], seed: FIVE[who][1] }], script: [], from: 0.2, to, views: [{ ...SIDE, high: up ? 1.05 : undefined }, { azimuth: -38, span: 2.25, high: up ? 1.05 : undefined }], act: { at: 0.5, kind, piece, thing: thing(), up } }
+/** What the page does with all of it, one thing into the next, beside the engine alone. */
+const PAGE: [PersonPatch, number][] = [[MAN, 1], [{ sex: 0, age: 25, fat: 0.2, height: 1.5 }, 12], [{ sex: 0, age: 68, fat: 0.33, height: 1.6 }, 3], [{ sex: 1, age: 45, fat: 0.42, height: 1.72 }, 14], [{ sex: 1, age: 75, fat: 0.28, height: 1.7 }, 8]]
+PAGE.forEach(([patch, seed], i) => {
+  const actors = [{ patch, seed }]
+  SCENES[`page${i + 1}`] = { actors, script: [[0.8, { action: 'walk' }], [4.6, { action: 'stop' }]], from: 0.2, to: 7.6, views: [SIDE] }
+  SCENES[`page${i + 1}-run`] = { actors, script: [[0.3, { action: 'walk' }], [3, { action: 'run' }], [6.4, { action: 'stop' }]], from: 2.6, to: 9.2, views: [SIDE] }
+  SCENES[`page${i + 1}-crouch`] = { actors, script: [[0.3, { action: 'walk' }], [3, { action: 'crouch', depth: 1 }], [6.6, { action: 'walk' }]], from: 2.6, to: 11, views: [SIDE] }
+  SCENES[`page${i + 1}-stairs`] = { actors, script: [[0.3, { action: 'walk' }], [2, { action: 'stairs', direction: 'up' }], [9, { action: 'stairs', direction: 'down' }], [14.5, { action: 'stop' }]], from: 2, to: 17, views: [SIDE] }
+})
 /** Part D: up six steps of 17 cm and down again, from the side and from ahead. */
 FIVE.forEach(([patch, seed], i) => {
   for (const [way, script, from, to] of [['up', [[0.3, { action: 'stairs', direction: 'up' }]], 1, 8], ['down', [[0.3, { action: 'stairs', direction: 'down' }]], 1, 7.6]] as const)
@@ -178,7 +187,7 @@ const run = (args: string[]) => {
   const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { encoding: 'utf8' })
   if (r.status) throw new Error(r.stderr)
 }
-const NAMES: Record<string, string> = { engine: 'OUR ENGINE', learned: 'LEARNED FROM PEOPLE' }
+const NAMES: Record<string, string> = { engine: 'OUR ENGINE', learned: 'LEARNED FROM PEOPLE', page: 'THE PAGE NOW' }
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
@@ -189,7 +198,7 @@ if (import.meta.main) {
     run(['-f', 'concat', '-safe', '0', '-i', `${OUT}/${args[2]}.txt`, '-c', 'copy', `${OUT}/${args[2]}.mp4`])
   } else if (args[1] === '--strip') {
     const from = +args[2], step = +args[3], times = Array.from({ length: +(args[4] ?? 10) }, (_, i) => from + i * step), rows: Picture[][] = []
-    for (const shots of play(args[0], SCENES[args[0]].act ? ['learned'] : ['engine', 'learned'], times, [200, 320])) shots.forEach((p, i) => (rows[i] ??= []).push(p))
+    for (const shots of play(args[0], SCENES[args[0]].act ? ['learned'] : ['engine', args[0].startsWith('page') ? 'page' : 'learned'], times, [200, 320])) shots.forEach((p, i) => (rows[i] ??= []).push(p))
     const s = sheet(rows)
     writePng(`${OUT}/strip-${args[0]}.png`, s.width, s.height, s.rgb)
   } else if (args[1] === '--judge') {
@@ -207,7 +216,7 @@ if (import.meta.main) {
   } else {
     // --blind: no names, and the sides swapped where the letters of the scene say so
     const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, +(process.env.SHUFFLE ?? 7)) % 2 === 1
-    const kinds: Performer[] = SCENES[args[0]].act ? ['learned'] : swap ? ['learned', 'engine'] : ['engine', 'learned']
+    const ours: Performer = args[0].startsWith('page') ? 'page' : 'learned', kinds: Performer[] = SCENES[args[0]].act ? ['learned'] : swap ? [ours, 'engine'] : ['engine', ours]
     let out: ReturnType<typeof spawn> | undefined
     for (const shots of play(args[0], kinds)) {
       shots.forEach((p, i) => label(p, blind ? 'AB'[i] : NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))

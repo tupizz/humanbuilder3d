@@ -17,6 +17,7 @@ const EVEN = ['height', 'ahead', 'tilt', 'flex', 'look'], ODD = ['aside', 'list'
  *  7 degrees apart from the next; 1503 pairs of strides of 137 people differ by 29 mm and 3.9 degrees (raw.py). */
 const UNEVEN = 0.6
 
+const BENT = (5 * Math.PI) / 180
 /** One gait of one person: a row of numbers for any speed, and its curves. */
 export class Gait {
   private readonly c: Curves
@@ -38,7 +39,10 @@ export class Gait {
     this.old = old
     const by = [1, 0, 0, (person.age - 45) / 20, old, clamp((bmi - 24) / 5, -1.5, 4), person.sex - 0.5, clamp((stature - 1.7) / 0.1, -2.2, 2.2), 0]
     this.gait.steer.forEach((r, k) => r.forEach((v, i) => (this.fixed[i] += v * by[k])))
-    this.gait.people.forEach((r, k) => r.forEach((v, i) => (this.fixed[i] += v * (draw[k] ?? 0))))
+    // nobody is drawn who lands on a knee more bent than nine of ten people do: 5 degrees over the middle one
+    const lands = c.body.length * (2 * c.harmonics + 1) + (c.foot.indexOf('swingKnee') + 1) * c.samples - 1
+    const bent = this.gait.people.reduce((a, r, k) => a + r[lands] * (draw[k] ?? 0), 0), kept = Math.min(1, BENT / Math.max(1e-6, bent))
+    this.gait.people.forEach((r, k) => r.forEach((v, i) => (this.fixed[i] += v * (draw[k] ?? 0) * (name === 'walk' && bent > 0 ? kept : 1))))
     this.half = new Float64Array(n)
     this.gait.sides?.forEach((r, k) => r.forEach((v, i) => (this.half[i] += v * (draw[k + 5] ?? 0))))
     this.now = { l: new Float64Array(n), r: new Float64Array(n) }

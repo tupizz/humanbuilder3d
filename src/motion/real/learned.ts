@@ -95,6 +95,8 @@ export class Learned {
   private after = { e: 0, v: 0 }
   private struck: Record<Side, number> = { l: -1e9, r: -1e9 }
   private sag = 0
+  /** The hips of this body a little higher as a foot lands, share of the leg: learned from its own landings, so that the knee meets the floor as straight as the recorded ones. */
+  private readonly rise = { to: 0, x: 0, v: 0 }
   private held: [number, number] = [0, 0]
   private beat = { p: 0, rate: 0 }
   /** the pelvis tips forward when a hip gives no more: that is how people get the last of a long step */
@@ -379,7 +381,7 @@ export class Learned {
     const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead + this.held[0], plan[1] + Math.cos(e.heading) * lead + this.held[1]]
     const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')]
     const middle = rotate(local, this.hips)
-    const walked = level + this.shape.ankle + ((stair < 1 ? w.body('height', p, swing, 'l') + FIT.walk.up : 0) * (1 - stair) + (stair > 0 ? steps.body('height', p, 1, 'l') * stair : 0)) * L - middle[1]
+    const walked = level + this.shape.ankle + ((stair < 1 ? w.body('height', p, swing, 'l') + FIT.walk.up + follow(this.rise, this.rise.to, 4, dt) * (0.5 + 0.5 * Math.cos(2 * TAU * p)) * swing * (1 - q) : 0) * (1 - stair) + (stair > 0 ? steps.body('height', p, 1, 'l') * stair : 0)) * L - middle[1]
     const last = this.frame.com[1] - this.frame.world.position[bone('pelvis')][1]
     const caught = this.throws(dt, feet, (at, onto) => {
       const left = onto ? Math.max(0, onto.strike - this.time) : 0, far = onto ? Math.sin(e.heading) * (onto.x - com[0] - way[0] * left) + Math.cos(e.heading) * (onto.z - com[1] - way[1] * left) : 0
@@ -571,6 +573,10 @@ export class Learned {
     }
     for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
     for (const side of SIDES) this.palm[side] = this.wristFor(solved.world, side, w.hand(side === 'l' ? p : p + 0.5) * g * (1 - q) * swing, arms[side].pronation ?? 0)
+    if (q === 0 && g >= 1) for (const side of SIDES) if (contact[side] && !this.frame.contact[side]) {
+      const knee = solved.angles[side]!.leg!.knee!, like = w.foot('swingKnee', 1, side)
+      this.rise.to = clamp(this.rise.to + (knee * Math.abs(knee) - like * Math.abs(like)) / 16, 0, 0.012)
+    }
     this.angles = solved.angles
     for (const side of SIDES) this.state[side].goal = goals[side]
     const c = centreOfMass(this.rig, solved.world), po = solved.world.position[bone('pelvis')]

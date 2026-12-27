@@ -1,6 +1,8 @@
 /** The movement tab: the same person doing whatever is tapped, one thing into the next. */
 import * as THREE from 'three/webgpu'
-import { Mover, type Command } from '../../motion/mover.ts'
+import type { Command } from '../../motion/mover.ts'
+import type { People } from '../../motion/real/people.ts'
+import { recorded, type Mobile } from '../../motion/real/recorded.ts'
 import { createRig } from '../../motion/solver.ts'
 import type { Person } from '../../person/person.ts'
 import type { SkinMesh } from '../../render/bodyMesh.ts'
@@ -39,7 +41,7 @@ export const view: View = {
     const controls = bodyControls(panel, store)
     anotherPerson(panel, store)
 
-    let moving: { mesh: SkinMesh; mover: Mover; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
+    let moving: { mesh: SkinMesh; mover: People; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
     const drop = () => {
@@ -52,7 +54,7 @@ export const view: View = {
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
     const build = builder(({ person, measures, buildMs, mesh }, changeMs) => {
-      const mover = new Mover(createRig(measures), person)
+      const mover = moves!(createRig(measures), person)
       const floor = terrain(() => mover.flights, (x, z) => mover.ground(x, z))
       // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
       if (action.command.action !== 'stairs') mover.command(action.command)
@@ -87,15 +89,19 @@ export const view: View = {
       const level = (mover.ground(0, z - 0.4) + mover.ground(0, z + 0.4)) / 2
       moving.level += (level - moving.level) * Math.min(1, delta * 4)
       world.position.set(-frame.com[0], -moving.level, -z)
+      // real first steps and stops end some centimetres to one side: the strip has no marks along it, so it can come after
+      floor.object.position.x += (frame.com[0] - floor.object.position.x) * Math.min(1, delta * 0.3)
       floor.update(z)
       Object.assign(info, { speed: Number(frame.speed.toFixed(2)), seconds: Number(mover.time.toFixed(1)), state: frame.state, z: Number(frame.com[2].toFixed(2)), moveMs: moved, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })
     })
 
-    const ask = (p: Person) => build.ask(controls.show(p))
+    let moves: Mobile | undefined, gone = false
+    const ask = (p: Person) => { const shown = controls.show(p); if (moves) build.ask(shown) }
     const unsubscribe = store.subscribe(ask)
-    ask(store.get())
+    recorded().then((made) => { moves = made; if (!gone) ask(store.get()) }, (why: Error) => { if (!gone) panel.replaceChildren(`O movimento não carregou (${why.message}).`) })
 
     return () => {
+      gone = true
       stop()
       unsubscribe()
       build.stop()
