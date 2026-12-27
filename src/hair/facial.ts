@@ -263,10 +263,17 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
     const steps = long ? (alone ? 3 : 4) : 1
     let p: V3 = add(root.p, scale(root.n, -0.1 * mm))
     const points: number[] = [...p]
+    // A moustache is trimmed at the red of the lip.
+    const trim = root.p[1] > at.mouth[1] && Math.abs(root.p[0]) < Math.abs(at.mouthCorner[0]) ? at.mouth[1] + (6.5 + random.normal() * 0.8) * mm : -Infinity
     for (let k = 1; k <= steps; k++) {
+      const last = p
       d = normalize(add(d, [0, -0.1 * (reach / steps / 3), 0.03]))
       p = add(p, scale(d, (reach / steps) * mm))
       field.clear(p, 0.0004)
+      if (p[1] < trim && Math.abs(p[0]) < Math.abs(at.mouthCorner[0]) * 1.05) {
+        points.push(...mix(last, p, clamp((last[1] - trim) / (last[1] - p[1]), 0.05, 1)))
+        break
+      }
       points.push(...p)
     }
     const roll = random.next()

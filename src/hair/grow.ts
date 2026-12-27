@@ -245,7 +245,7 @@ function growLong(g: Growth): Strand[] {
   const pitch = spec.curl === 'straight' ? 160 : curly ? 45 : spec.pitch * 1.7
   const shrink = curly ? 0.62 : 1
   // Hair of the whole crown passes over the sides: its solid section spread round the head, loosely packed.
-  const mass = thickness(spec, 130) * (curly ? (spec.cut === 'medium' ? 2.3 : 1.9) : spec.curl === 'wavy' ? 1.1 : 0.7)
+  const mass = thickness(spec, 130) * (curly ? (spec.cut === 'medium' ? 2.3 : 1.6) : spec.curl === 'wavy' ? 1.1 : 0.7)
   // How far back the hair that hangs in front of the shoulders starts.
   const reach = spec.way === 'back' ? -99 : random.range(-25, 35)
   const chin = at.chin[1], brow = at.brow[2][1]
@@ -259,15 +259,15 @@ function growLong(g: Growth): Strand[] {
     const length = (front ? 170 : scalp.length(q) * (0.8 - 0.25 * spec.chop + (0.22 + 0.25 * spec.chop) * Math.sqrt(random.next())) * (1 - 0.12 * smoothstep(20, 80, q[2]))) * shrink
     const rank = Math.min(1, Math.max(0, scalp.inside(q) / 105 + 0.25 * (random.next() - 0.5)))
     const height = (front ? 3 + 7 * random.next() : mass * (0.12 + 0.88 * rank)) * (1 + 0.25 * drift(noise, q, 25)) + loose
-    const segments = Math.max(6, Math.round(length / (curly ? (rank < 0.35 ? 24 : 9) : spec.curl === 'wavy' ? (rank < 0.35 ? 17 : 12.5) : rank < 0.35 ? 24 : 15)))
+    const segments = Math.max(6, Math.round(length / (curly ? (rank < 0.35 ? 26 : 11.5) : spec.curl === 'wavy' ? (rank < 0.35 ? 17 : 12.5) : rank < 0.35 ? 24 : 15)))
     const points = hang(g, root, length, height, segments, 0.12 * drift(noise + 3, q, 30) + 0.06 * random.normal(), q[2] + 22 * drift(noise + 7, q, 28) + 10 * random.normal() > reach)
     const left = cutBelow(points, line)
     return { root, q, length: length * left, rank, points, width: 0, column: 0 }
   }
-  let locks = spread(g, curly ? (spec.cut === 'medium' ? 1300 : 900) : 540, 'hair.locks', (q) => scalp.density(q) * (1 - 0.92 * whisker(spec, q)) * (0.35 + 0.65 * smoothstep(0, 10, scalp.inside(q)))).map((r) => lockOf(r, 0))
+  let locks = spread(g, curly ? (spec.cut === 'medium' ? 1300 : 1050) : 540, 'hair.locks', (q) => scalp.density(q) * (1 - 0.92 * whisker(spec, q)) * (0.35 + 0.65 * smoothstep(0, 10, scalp.inside(q)))).map((r) => lockOf(r, 0))
   if (spec.bangs !== 'none') for (const r of spread(g, 3400, 'hair.bangs', (q) => (scalp.bangs(q) ? smoothstep(-1, 6, scalp.inside(q)) : 0))) locks.push(lockOf(r, 0))
   // It runs away from the whorl on every side, so more of it starts there.
-  if (spec.way !== 'back') for (const r of spread(g, 2600, 'hair.whorl', (q) => 0.9 * smoothstep(34, 14, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
+  if (spec.way !== 'back' && !curly) for (const r of spread(g, 2600, 'hair.whorl', (q) => 0.9 * smoothstep(34, 14, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
   /** a loose hair that strayed over the face */
   const astray = (points: V3[], q: V3) => !scalp.bangs(q) && points.some((p) => { const [x, y, z] = scalp.local(p); return Math.abs(x) < 56 && y < 72 && z > 55 })
   // What is combed back past the ear must not lie across it.
@@ -280,7 +280,7 @@ function growLong(g: Growth): Strand[] {
     const roll = random.next()
     const edge = smoothstep(0, 16, scalp.inside(l.q)) * smoothstep(1, 10, Math.abs(scalp.parting(l.q)))
     const column = curly && edge > 0.35 ? (roll < 0.82 ? Column.curl : roll < 0.94 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.45 ? Column.full : roll < 0.8 ? Column.lock : Column.thin
-    const width = (curly ? (spec.cut === 'medium' ? 10 : 13) : l.rank < 0.45 ? 12 : 9) * (0.35 + 1.1 * random.next()) * (0.25 + 0.75 * edge)
+    const width = (curly ? 9 : l.rank < 0.45 ? 12 : 9) * (0.35 + 1.1 * random.next()) * (0.25 + 0.75 * edge)
     const points = wave(l.points, l.length, radius * (0.4 + 0.5 * drift(noise + 11, l.q, 33) + 1.0 * random.next()), pitch * (1 + 0.18 * drift(noise + 13, l.q, 45) + 0.06 * random.normal()), 2.4 * drift(noise + 5, l.q, 55) + 0.35 * random.normal(), centre)
     for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
     if (!curly) {
