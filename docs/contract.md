@@ -1,6 +1,6 @@
 # Contract between the body session and the face session
 
-Two sessions build one person.
+Three sessions build one person: body, movement, and face with skin.
 This file is what lets them work at the same time.
 Change it only through the coordinator, and only with a reason that a picture or a number shows.
 
@@ -128,10 +128,14 @@ A changed slider shows the new person in under 100 ms.
 
 | Path | Owner |
 | --- | --- |
-| `package.json`, configs, `src/person`, `src/render/stage.ts`, `src/viewer/shell`, `tools`, `docs/SOURCES.md` layout | body session |
-| `src/body`, `src/motion`, `src/viewer/body`, `src/render/body*` | body session |
+| `package.json`, configs, `src/person`, `src/body`, `src/render/stage.ts`, `src/render/body*`, `src/viewer/shell`, `src/viewer/body`, `tools`, `docs/SOURCES.md` layout | body session |
+| `src/motion`, `src/viewer/move`, `tools/gait*`, `tools/move*`, `docs/movement.md` | movement session |
 | `src/head`, `src/skin`, `src/hair`, `src/eyes`, `src/viewer/face`, `src/render/skin*`, `src/render/eye*`, `src/render/hair*` | face session |
 | `docs/contract.md` | coordinator |
+
+Joint names, axes and limits (`src/body/skeleton.ts`, `src/body/joints.ts`, `src/body/rig.ts`) are the border between body and movement.
+The body session may move joint centres and change the surface at will, but keeps these names and angle meanings.
+The movement session asks for a new limit or helper instead of writing one of its own.
 
 Each session adds rows to `docs/SOURCES.md` for its own numbers.
 Until the other half exists, use a stand-in that respects this contract, kept in your own folder.
