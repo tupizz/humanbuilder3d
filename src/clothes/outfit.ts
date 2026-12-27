@@ -6,7 +6,7 @@ import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { at, smooth, type Body, type Garment } from './drape.ts'
 import { unroll, type Folds, type Live, type Relief } from './relief.ts'
-import { bent, clear, flexed, gathered, lifted, raised, resting, rider, tucked } from './ride.ts'
+import { bent, clear, flexed, gathered, lifted, onLap, raised, resting, rider, tucked } from './ride.ts'
 import { drapeShirt, shirtPattern, type Shirt } from './shirt.ts'
 import { drapeTrousers, trouserPattern, type Trousers } from './trousers.ts'
 
@@ -89,9 +89,9 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   })
   // under the hem the trousers hold the shirt, not the creases of the groin, until the hip bends deep
   const free = Uint8Array.from({ length: shirt.outer }, (_, v) => +(P[v * 3 + 1] < hips + 0.03)), grip = new Float32Array(shirt.outer)
-  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.018 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, new Float32Array(trousers.outer).fill(0.005), undefined, 0.01)
+  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, new Float32Array(trousers.outer).fill(0.005), undefined, 0.01)
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
-  const lap = gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * smooth(-0.09, 0.03, P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
+  const lap = gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
   const Q = trousers.positions, sole = shoes(joined), short = ankle[0] < 0
   let bottom = Infinity
   for (let v = 0; v < trousers.outer; v++) bottom = Math.min(bottom, Q[v * 3 + 1])
@@ -100,7 +100,7 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   // where the shin leans over the foot the front of a long leg slides up it
   const shin = [1, -1].map((s) => middleOf(Q, trousers.outer, (v) => Q[v * 3] * s > 0 && Q[v * 3 + 1] < bottom + 0.1))
   const ride = gathered(trousers, Float32Array.from({ length: trousers.outer }, (_, v) => (short ? 0 : 0.07 * smooth(-0.05, 0.05, Q[v * 3 + 2] - shin[Q[v * 3] > 0 ? 0 : 1]) * Math.max(0, 1 - (Q[v * 3 + 1] - bottom) / 0.24))))
-  const makeRoom = clear(shirt, trousers, worn, (v) => P[v * 3 + 1] < top + 0.1)
+  const makeRoom = clear(shirt, trousers, worn, (v) => P[v * 3 + 1] < hips + 0.22)
   const folded = [shirt, trousers].map((g) => new Float32Array(g.positions.length)), posed = folded.map((f) => new Float32Array(f.length))
   const put = (g: Garment, k: number, offset: Float32Array, matrices: Float64Array) => {
     const q = folded[k]
@@ -128,7 +128,7 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     const low = beneath.fit(put(trousers, 1, offset, matrices), skinned, normals, (v) => {
       const [x, y] = trousers.positions.subarray(v * 3), left = smooth(-0.06, 0.06, x)
       // between the legs, and where the shirt has to pass over
-      return Math.max(Math.min(l, r) * smooth(0.12, 0.05, Math.abs(x)) * smooth(top - 0.5, top - 0.4, y), (left * l + (1 - left) * r) * smooth(hem - 0.16, hem - 0.03, y))
+      return Math.max(Math.min(l, r) * smooth(0.12, 0.05, Math.abs(x)) * smooth(top - 0.5, top - 0.4, y), (left * l + (1 - left) * r) * Math.max(smooth(hem - 0.16, hem - 0.03, y), short ? 0.9 * smooth(hem - 0.08, hem - 0.2, y) : 0))
     }, apart)
     if (!short) ride(low, (v) => ankles[trousers.positions[v * 3] > 0 ? 0 : 1])
     cuffs.forEach((rest) => rest(low, skinned, normals))
@@ -138,7 +138,8 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     const high = overSkin.fit(draw(put(shirt, 0, offset, matrices), J as Vec3[], down), skinned, normals, (v) => smooth(top + 0.08, top - 0.08, P[v * 3 + 1]) * side(v))
     const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
-    makeRoom(high, low, down, (v) => 1 - side(v))
+    // above the waistband the shirt finds its way back to the body
+    makeRoom(high, low, down, (v) => (1 - side(v)) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]))
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high), folds: creased(J as Vec3[], down) }
   }
 }

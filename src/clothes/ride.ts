@@ -267,8 +267,11 @@ export function lifted(shoulder: Vec3, elbow: Vec3, down: Vec3): number {
   return smooth(1.4, 2.88, angle(shoulder, elbow, down))
 }
 
+/** How much a point of the shirt at depth `z` rides up with the lap: all in front, less and less round the side to the back. */
+export const onLap = (z: number) => smooth(-0.15, 0.09, z)
+
 /** Triangles of the garment beneath that lie well inside the hem of the one above, which rises with the arms and, in front, on the lap. */
 export function tucked(below: Garment, hem: number): Uint8Array {
   const P = below.positions
-  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.09 + 0.11 * smooth(-0.09, 0.03, P[v + 2]) }))
+  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.078 + 0.12 * smooth(-0.09, 0.03, P[v + 2]) }))
 }

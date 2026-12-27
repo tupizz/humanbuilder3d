@@ -1,6 +1,6 @@
 /** Trousers, or shorts when they end above the knee: a curtain round the hips, and one round each leg. */
 import { BONES } from '../body/skeleton.ts'
-import { cut, largest, rings, whole, type Anchor, type Pattern } from './cut.ts'
+import { cut, largest, refine, rings, whole, type Anchor, type Pattern } from './cut.ts'
 import { ARM, at, curtain, dots, HEM, LEG, mean, NY, read, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
 
 export interface Trousers { pattern: Pattern; waist: number[]; legs: number[][] }
@@ -19,6 +19,9 @@ export function trouserPattern(body: Body, length = 1): Trousers {
   const place = (a: Anchor, k: number) => a.reduce((s, [v, w]) => s + w * p[v * 3 + k], 0)
   const end = length ? knee + (ankle + 0.03 - knee) * length : knee + 0.06, top = hip + 0.09
   let m = whole(joined.indices, (a, b, c) => [a, b, c].every((v) => arm[v] < 0.1 && p[v * 3 + 1] > end - 0.08 && p[v * 3 + 1] < top + 0.08))
+  // the cloth turns sharply between the legs
+  const { low } = crotch(body), inside = (a: Anchor) => Math.abs(place(a, 0)) < 0.1 && Math.abs(place(a, 1) - low + 0.02) < 0.11
+  m = refine(m, (a, b) => inside(a) && inside(b) && Math.hypot(...[0, 1, 2].map((k) => place(a, k) - place(b, k))) > 0.012)
   m = largest(cut(cut(m, (a) => top - place(a, 1)), (a) => place(a, 1) - end))
   const height = (ring: number[]) => ring.reduce((s, v) => s + place(m.anchors[v], 1), 0) / ring.length
   const open = rings(m.corners).sort((a, b) => height(b) - height(a))
@@ -36,8 +39,8 @@ const SLOPE = { easy: 0.15, snug: 0.38 }
 /** The lower of two distances, rounded over `k` where they meet. */
 const union = (a: number, b: number, k: number) => { const h = Math.max(0, k - Math.abs(a - b)) / (k || 1); return Math.min(a, b) - (h * h * k) / 4 }
 
-/** `drop` is how far below the skin the legs part, `curve` how much higher the seam between them starts in front and behind. */
-const FORK = { drop: 0.022, curve: 0.075 }
+/** `drop` is how far below the skin the legs part, `front` and `seat` how much higher the seam between them starts there. */
+const FORK = { drop: 0.022, front: 0.035, seat: 0.045 }
 
 export function drapeTrousers(plan: Trousers, body: Body, snug = false): Garment {
   const { joined, rest } = body, { anchors } = plan.pattern, n = anchors.length, p = joined.positions, armOf = shareOf(joined, ARM), legOf = shareOf(joined, LEG)
@@ -57,7 +60,7 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Garment
   // one surface: what hangs from the hips, with a floor that curves up in front and behind, melts into the two legs
   const low = fork - FORK.drop
   const ahead = read(hips, 0, (fork - y0) / dy) + zc - middle, behind = read(hips, 0.5, (fork - y0) / dy) - zc + middle
-  const floor = (x: number, z: number) => { const half = z > middle ? ahead : behind; return low + FORK.curve * Math.min(1.5, Math.abs(z - middle) / half) ** 2.2 - 1.6 * Math.max(0, Math.abs(x) - 0.004) }
+  const floor = (x: number, z: number) => { const half = z > middle ? ahead : behind; return low + (z > middle ? FORK.front : FORK.seat) * Math.min(1.5, Math.abs(z - middle) / half) ** 2.2 - 1.6 * Math.max(0, Math.abs(x) - 0.004) }
   const calm = (turn: number, level: number) => (read(leg, turn, level - 3) + read(leg, turn, level) + read(leg, turn, level + 3)) / 3
   // starts without a kink
   const late = (d: number) => (d > 0 ? (slope * d * d) / (d + 0.1) : 0)

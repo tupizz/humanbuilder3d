@@ -101,7 +101,7 @@ export interface Hem { ring: number[]; rows: [along: number, inward: number][]; 
 /** Double cloth laid over triangles of the pattern, this much proud of it, from one ring to another. */
 export interface Overlay { triangles: number[]; seam: number[]; edge: number[]; proud: number }
 /** Cloth turned in by 25 mm over a soft edge. */
-export const HEM: Hem['rows'] = [[0.0014, 0.0008], [0.0016, 0.0026], [0, 0.0042], [-0.025, 0.0045]]
+export const HEM: Hem['rows'] = [[0.0014, 0.0008], [0.0016, 0.0026], [0, 0.0042], [-0.025, 0.0065]]
 
 /** `goal` is where each vertex would hang by itself and `hold` how much it insists; at 1 it is taken at its word, skin or no skin. */
 export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold: Float32Array, skin: Float32Array, normal: Float32Array, hems: Hem[], isBand: Uint8Array, boneOf: (bone: number, vertex: number) => number, side?: Float32Array, seams: number[][] = [], overlay?: Overlay): Garment {
