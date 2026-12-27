@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { diffuseColor, Fn, float, max, min, mix, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uv, vec2, vec3, vogelDiskSample } from 'three/tsl'
+import { diffuseColor, Fn, float, max, min, mix, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, vec2, vec3, vogelDiskSample } from 'three/tsl'
 import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
 
 type F = THREE.Node<'float'>
@@ -17,6 +17,10 @@ export interface Stage {
     /** puts the key at the camera's left again, at once, or `further` degrees round from there */
     face(further?: number): void
   }
+  /** how many pixels at the bottom something else covers: the person stands in the middle of the rest */
+  cover(pixels: number): void
+  /** the studio floor, whose material also suits other shapes, and how high the ground lies at a point where it is not flat */
+  floor: { mesh: THREE.Mesh; height: (x: number, z: number) => number }
   /** milliseconds of the last frame's update and render, on the CPU */
   stats: { frameMs: number; drawCalls: number; triangles: number }
   /** called every frame with the time and step in seconds; returns a function that removes it */
@@ -70,12 +74,15 @@ function before(shown: V3): V3 {
   return mix(vec3(lit.dot(vec3(0.2126, 0.7152, 0.0722))), lit, 1 / COLOUR).div(EXPOSURE) as V3
 }
 
+/** The share of the picture that nothing covers. */
+const open = uniform(1)
+
 function backdrop(): V3 {
   const shown = (hex: string) => {
     const c = new THREE.Color(hex).convertLinearToSRGB()
     return vec3(c.r, c.g, c.b)
   }
-  const away = screenUV.sub(vec2(...BACKDROP.at)).div(vec2(...BACKDROP.reach)).length()
+  const free = vec2(1, open), away = screenUV.div(free).sub(vec2(...BACKDROP.at)).div(vec2(...BACKDROP.reach)).length()
   return before(sRGBTransferEOTF(mix(shown(BACKDROP.middle), shown(BACKDROP.corner), smoothstep(0, 1, away))) as V3)
 }
 
@@ -179,7 +186,7 @@ class GroundMaterial extends THREE.ShadowNodeMaterial {
 
 interface Sole { bone: THREE.Bone; under: THREE.Vector3; radius: number }
 /** Where the heels and balls of the feet of everybody on the stage touch the floor, read from their bones. */
-function feet(scene: THREE.Scene, spots: GroundMaterial['spots']): () => void {
+function feet(scene: THREE.Scene, spots: GroundMaterial['spots'], floor: Stage['floor']): () => void {
   const known = new WeakMap<THREE.Skeleton, Sole[]>(), rest = new THREE.Matrix4(), at = new THREE.Vector3()
   const solesOf = (skeleton: THREE.Skeleton) => {
     let soles = known.get(skeleton)
@@ -204,7 +211,7 @@ function feet(scene: THREE.Scene, spots: GroundMaterial['spots']): () => void {
           if (n === SPOTS) break
           at.copy(under).applyMatrix4(bone.matrixWorld)
           // gone when the sole is 10 cm up, and wider and softer on the way
-          const up = Math.min(1, Math.max(0, at.y / 0.1))
+          const up = Math.min(1, Math.max(0, (at.y - floor.height(at.x, at.z)) / 0.1))
           spots[n++].value.set(at.x, at.z, radius * (1 + up), UNDER * (1 - up) ** 2)
         }
       }
@@ -247,14 +254,14 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   key.shadow.filterNode = windowShadow(options.softness ?? 1, grain()) as unknown as typeof key.shadow.filterNode
 
   const ground = new GroundMaterial()
-  ground.opacityNode = smoothstep(0.5, 0.25, uv().sub(vec2(0.5)).length())
+  ground.opacityNode = smoothstep(4, 2, positionWorld.xz.length())
   ground.depthWrite = false
   // The walking view finds the floor by this shape.
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), ground)
-  floor.rotation.x = -Math.PI / 2
-  floor.receiveShadow = true
-  scene.add(floor)
-  const stand = feet(scene, ground.spots)
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(4, 64), ground), floor: Stage['floor'] = { mesh: disc, height: () => 0 }
+  disc.rotation.x = -Math.PI / 2
+  disc.receiveShadow = true
+  scene.add(disc)
+  const stand = feet(scene, ground.spots, floor)
 
   const camera = new THREE.PerspectiveCamera(LENS.person, 1, 0.05, 60)
   const controls = new OrbitControls(camera, canvas)
@@ -268,7 +275,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   let shown = 2.05, fresh = true, side = 20
   const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
   // a narrow screen must still fit a person's width, about half of the height asked for
-  const fit = () => Math.max(shown, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+  let covered = 0
+  const fit = () => Math.max(shown / open.value, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
   const frame = (azimuth: number) => {
     const kind = framingOf(shown), box = SHADOW[kind === 'face' ? 'head' : kind], view = key.shadow.camera, a = azimuth * RAD
     camera.fov = LENS[kind]
@@ -317,7 +325,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     const was = fit()
     renderer.setSize(w, h, false)
     camera.aspect = w / h
-    camera.updateProjectionMatrix()
+    open.value = 1 - Math.min(covered / h, 0.8)
+    camera.setViewOffset(w, h, 0, ((1 - open.value) * h) / 2, w, h)
     // as much of the person as before, from the same side
     camera.position.sub(controls.target).multiplyScalar(fit() / was).add(controls.target)
   }
@@ -359,6 +368,12 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     camera,
     controls,
     stats,
+    floor,
+    cover(pixels) {
+      if (pixels === covered) return
+      covered = pixels
+      resize()
+    },
     rig: { lock: (on) => void (locked = on), face },
     onFrame(update) {
       updates.add(update)
