@@ -1,7 +1,7 @@
 // Somebody in there: the eyes look, the lids go with them, she blinks, and the head comes after.
 import * as THREE from 'three/webgpu'
 import { LID_REACH, LIDS, type Built, type Expression, type Lid } from '../../head/base/face.ts'
-import { createGaze, type Gaze, type Sight } from '../../head/gaze.ts'
+import { createGaze, type Gaze, type Look, type Sight } from '../../head/gaze.ts'
 import type { Head } from '../../head/head.ts'
 import type { V3 } from '../../head/math.ts'
 import type { Person } from '../../person/person.ts'
@@ -45,7 +45,7 @@ export function createLife(stage: Stage, look: ReturnType<typeof createLook>) {
 
   const stop = stage.onFrame((_, delta) => {
     if (!gaze) return
-    const { head, eyes: turns, shut } = gaze.advance(delta, sight())
+    const { head, eyes: turns, shut } = life.held ?? gaze.advance(delta, sight())
     neck.rotation.set(-head.pitch * DEG, head.yaw * DEG, head.roll * DEG)
     bend.turn.value.set(head.yaw, -head.pitch, head.roll).multiplyScalar(DEG)
     balls.forEach((ball, i) => {
@@ -61,8 +61,10 @@ export function createLife(stage: Stage, look: ReturnType<typeof createLook>) {
     look.eyes.lid.value = openLid + (moving.length ? 3.8 * weights.up - 4.1 * weights.down - 9.5 * shut : 0)
   })
 
-  return {
+  const life = {
     neck, skull,
+    /** For pictures: one look, held still. */
+    held: undefined as Look | undefined,
     /** A new head: the meshes are in `skull`, the skin beside it. */
     meet(person: Person, head: Head) {
       eyes = [0, head.eyes[0][1], head.eyes[0][2]]
@@ -120,4 +122,5 @@ export function createLife(stage: Stage, look: ReturnType<typeof createLook>) {
       Object.assign(stage.controls.touches, before)
     },
   }
+  return life
 }

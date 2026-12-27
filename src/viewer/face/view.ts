@@ -73,7 +73,7 @@ export const view: View = {
     const clay = query.get('clay') === '1' ? new THREE.MeshStandardNodeMaterial({ color: 0xb8b0a8, roughness: 0.75 }) : undefined
     let framed = 0
     // Read by src/viewer/face/shots.ts to report times and sizes.
-    const report = { stage, look, store, stats: stage.stats, buildMs: 0, lidsMs: 0 }
+    const report = { stage, look, life, store, stats: stage.stats, buildMs: 0, lidsMs: 0 }
     Object.assign(window, { FACE: report })
     const clear = () => {
       for (const mesh of meshes()) mesh.geometry.dispose()
