@@ -1,0 +1,85 @@
+// Person record + head (+ the body it stands on) -> all the hair of that person, as plain arrays.
+import { add, type V3 } from '../head/math.ts'
+import type { Head } from '../head/head.ts'
+import { vertexNormals } from '../person/part.ts'
+import { measure } from '../person/measure.ts'
+import type { Person } from '../person/person.ts'
+import type { Rgb } from './color.ts'
+import type { Mips } from './atlas.ts'
+import { beard, brows, lashes } from './facial.ts'
+import { placesOf, type Places } from './places.ts'
+import { ribbons, depthOf, weightsBelow, type Depth, type Ribbons } from './geometry.ts'
+import { growHead, hangs } from './grow.ts'
+import { scalpOf } from './scalp.ts'
+import { hairSpec, type HairSpec } from './spec.ts'
+import type { Strand } from './strand.ts'
+import { distanceField, scatter, type Surface } from './surface.ts'
+
+export interface HairData {
+  spec: HairSpec
+  /** the strands of the head, of the brows and lashes, and of the beard: the source of every drawing */
+  strands: { head: Strand[]; brows: Strand[]; lashes: Strand[]; beard: Strand[] }
+  parts: { head: Ribbons; brows: Ribbons; lashes: Ribbons; beard: Ribbons }
+  /** the texture of the ribbons, sent along by a worker the first time so that the page need not bake it */
+  atlas?: Mips
+  colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb }
+}
+
+const centreOf = (at: Places): V3 => add(at.origin, [0, 0.03, -0.008])
+
+/** Every point is kept, so that the lashes of the same face with moved lids match these one for one. */
+const lashRibbons = (at: Places, strands: Strand[], weights: ReturnType<typeof weightsBelow>) => ribbons(strands, { centre: centreOf(at), depth: depthOf([], undefined), weights, close: 0 })
+
+/** Only the lashes, on a head whose lids may have moved. */
+export function lashesOn(person: Person, head: Head): Ribbons {
+  const at = placesOf(head)
+  return lashRibbons(at, lashes(at, hairSpec(person), person.seed, vertexNormals(at.positions, at.indices)), weightsBelow(measure(person), at.chin[1]))
+}
+
+export function buildHair(person: Person, head: Head, body: Surface): HairData {
+  const spec = hairSpec(person)
+  const measures = measure(person)
+  const at = placesOf(head)
+  const scalp = scalpOf(at, spec, person.seed)
+  const normals = vertexNormals(at.positions, at.indices)
+  const skin: Surface = { positions: at.positions, indices: at.indices, normals }
+  const [, oy] = at.origin
+  const long = hangs(spec)
+  const field = distanceField(body, [-0.24, oy - (long ? 0.55 : 0.2), at.origin[2] - 0.24], [0.24, oy + 0.21, at.origin[2] + 0.2])
+
+  const scalpSkin = scatter(skin, (c, t) => {
+    return !at.isEar(at.indices[t * 3]) && scalp.inside(scalp.local(c)) > -6
+  })
+  const edge = scatter(skin, (c, t) => {
+    const d = at.isEar(at.indices[t * 3]) ? -99 : scalp.inside(scalp.local(c))
+    return d > -7 && d < 18
+  })
+  const grown = growHead({ at, spec, scalp, field, skin: scalpSkin, edge, seed: person.seed })
+  const strands = {
+    head: grown,
+    brows: brows(at, spec, person.seed, normals),
+    lashes: lashes(at, spec, person.seed, normals),
+    beard: beard(at, spec, person.seed, skin, field),
+  }
+  const centre = centreOf(at)
+  const weights = weightsBelow(measures, at.chin[1])
+  const open = depthOf([], undefined)
+  // Too thin for the grid; hairs of a brow lie half in the shade of their neighbours.
+  const among: Depth = (_x, _y, _z, out) => void (out.fill(0), (out[0] = 1.2))
+  // A beard lies as close as a brow; lit from outside its hairs would all shine grey.
+  const inBeard = spec.beardLength > 4 ? depthOf(strands.beard, field) : open
+  const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
+  const parts = {
+    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: long ? 0.0008 : 0.0005 }),
+    brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.0001 }),
+    lashes: lashRibbons(at, strands.lashes, weights),
+    beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),
+  }
+  const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
+  return {
+    spec,
+    strands,
+    parts,
+    colors: { head: spec.color, brows: darker(spec.color, 0.5), lashes: darker(spec.color, 0.25), beard: darker(spec.color, 1.1), white: spec.white },
+  }
+}

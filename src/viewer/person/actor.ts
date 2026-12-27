@@ -35,7 +35,7 @@ interface Options {
 export function createActor({ stage, finger = false, command, enter, failed }: Options) {
   // For pictures: ?turn=degrees of the head, ?t= a still moment.
   const query = new URLSearchParams(location.search), turn = Number(query.get('turn') ?? 0), still = query.has('t')
-  const world = new THREE.Group(), sight = createSight(stage, finger), report = { stats: stage.stats, buildMs: 0, changeMs: 0, firstMs: 0, lidsMs: 0 }
+  const world = new THREE.Group(), sight = createSight(stage, finger), report = { stats: stage.stats, buildMs: 0, hairMs: 0, changeMs: 0, firstMs: 0, lidsMs: 0 }
   stage.scene.add(world)
   let shown: { figure: Figure; mover: Mover; person: Person } | undefined
   const drop = () => {
@@ -58,6 +58,7 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
       shown = { figure: next, mover, person }
       Object.assign(report, { built, figure: next })
       report.buildMs = built.buildMs
+      report.hairMs = built.hairMs
       report.changeMs = changeMs
       report.firstMs ||= performance.now()
     },

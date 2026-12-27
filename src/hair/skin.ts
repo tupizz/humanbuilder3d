@@ -1,0 +1,42 @@
+// What the hair leaves on the skin itself: roots, the dark under a full head of hair, and the shadow of the beard.
+// It replaces the shaved scalp that the skin paint draws on everybody.
+import { smoothstep, type V3 } from '../head/math.ts'
+import type { Head } from '../head/head.ts'
+import type { Person } from '../person/person.ts'
+import type { SkinPaint } from '../skin/paint.ts'
+import { beardShare, browShade } from './facial.ts'
+import { placesOf } from './places.ts'
+import { scalpOf, whisker } from './scalp.ts'
+import { hairSpec } from './spec.ts'
+
+/** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
+export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
+  const spec = hairSpec(person)
+  const places = placesOf(head)
+  const scalp = scalpOf(places, spec, person.seed)
+  // What shines back from under white hair is white.
+  const cast = spec.color.map((c, k) => 1.5 * c ** 0.85 + (spec.white[k] * 0.75 - 1.5 * c ** 0.85) * spec.grey)
+  const brow = browShade(places, spec, person.seed)
+  const shaven = spec.male ? 0.2 * spec.adult : 0
+  for (let i = 0; i < places.positions.length / 3; i++) {
+    const to = at ? at[i] : i
+    if (places.isEar(i)) {
+      paint.stubble[to] = 0
+      continue
+    }
+    const p: V3 = [places.positions[i * 3], places.positions[i * 3 + 1], places.positions[i * 3 + 2]]
+    const q = scalp.local(p)
+    const d = scalp.inside(q)
+    const length = scalp.length(q)
+    // Over the forehead and the temples the roots fade in further back than the hair itself, or their edge would show as a painted one.
+    const bare = smoothstep(0, 40, q[2])
+    const density = scalp.density(q) * smoothstep(-1 + 3 * bare, 10 + 18 * bare, d)
+    const beard = beardShare(places, spec, p, i, person.seed)
+    paint.stubble[to] = Math.max(density * smoothstep(0, 2, length), beard * (spec.beard === 'none' ? shaven : 0.45))
+    // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
+    const under = 0.9 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(2, 16, d) * smoothstep(1, 9, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    paint.cavity[to] = Math.max(paint.cavity[to], under)
+    const shade = Math.max(under, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.65 * brow(p) * (1 - 0.6 * spec.grey))
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - shade * (1 - Math.min(1, cast[k] / paint.color[to * 3 + k]))
+  }
+}

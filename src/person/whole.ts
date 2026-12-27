@@ -2,11 +2,15 @@
 import { restJoints } from '../body/rig.ts'
 import { bone } from '../body/skeleton.ts'
 import { learnedSkin, MARK, type SkinData } from '../body/skin.ts'
+import { lashesOn } from '../hair/build.ts'
+import type { Ribbons } from '../hair/geometry.ts'
+import { paintRoots } from '../hair/skin.ts'
 import { headJoint, LIDS, poser, type Base, type Built, type Lid } from '../head/base/face.ts'
 import type { Head } from '../head/head.ts'
 import type { V3 } from '../head/math.ts'
 import type { Part } from '../head/parts.ts'
 import { paintSkin, paintWhole, type SkinPaint } from '../skin/paint.ts'
+import type { Surface } from '../hair/surface.ts'
 import { fitNeck, neckNormals, placed, placeHead, wearHead, type JoinedPerson, type NeckPlan } from './join.ts'
 import { learnedMeasures } from './learned.ts'
 import { vertexNormals } from './part.ts'
@@ -45,16 +49,30 @@ export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   neckNormals(plan, positions, body.normals, normals)
 
   const { head, parts } = settle(built, skin, place, point)
+  const own = paintSkin(head, person)
+  paintRoots(own, head, person, undefined)
   const palm = new Uint8Array(body.positions.length / 3)
   data.worn.mark.forEach((k, t) => { if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) palm[body.indices[i]] = 1 })
-  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, paintSkin(head, person), head, person, body.positions, palm, low[1]) }
+  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, own, head, person, body.positions, palm, low[1]) }
 }
 
 /** How far each move of the lids carries a surface: metres, and the change of its normals. `half` is what half a blink adds to half of a whole one. */
 export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<Lid, Float32Array> }
 
-/** The lids of this person, for the skin of the head as it is worn and for what grows on the lids. */
-export function lidMoves(base: Base, plan: NeckPlan, person: Person, { worn, parts, size }: Whole): { skin: LidMoves; parts: Record<string, LidMoves> } {
+/** What the hair rests on: the skin of the head as it is worn and the body below it. */
+export function underHair(plan: NeckPlan, { body, worn }: Whole): Surface {
+  const both = (a: Float32Array, b: Float32Array) => {
+    const all = new Float32Array(a.length + b.length)
+    all.set(a)
+    all.set(b, a.length)
+    return all
+  }
+  const first = body.positions.length / 3, indices = [...body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0]), ...plan.indices.map((v) => v + first)]
+  return { positions: both(body.positions, worn.positions), normals: both(body.normals, worn.normals), indices: Uint32Array.from(indices) }
+}
+
+/** The lids of this person, for the skin of the head as it is worn and for what grows on the lids; the lashes grow anew on each pose. */
+export function lidMoves(base: Base, plan: NeckPlan, person: Person, { worn, head, parts, size }: Whole): { skin: LidMoves; parts: Record<string, LidMoves>; lashes: Ribbons[] } {
   const make = poser(base, person), rest = make(), names = Object.keys(LIDS) as Lid[], poses = names.map((lid) => make(LIDS[lid]))
   const moves = (positions: Float32Array, indices: Uint32Array, start: Float32Array, ends: Float32Array[], at: (v: number) => number): LidMoves => {
     const flat = vertexNormals(positions, indices), position = {} as LidMoves['position'], normal = {} as LidMoves['normal']
@@ -66,9 +84,11 @@ export function lidMoves(base: Base, plan: NeckPlan, person: Person, { worn, par
     for (const all of [position, normal]) all.half = all.half.map((v, k) => v - all.shut[k] / 2)
     return { position, normal }
   }
+  const point = (p: V3) => p.map((v, k) => head.origin[k] + (v - rest.head.origin[k]) * size) as V3, place = (p: ArrayLike<number>) => Float32Array.from(p, (v, i) => head.origin[i % 3] + (v - rest.head.origin[i % 3]) * size)
   return {
+    lashes: poses.map((p) => lashesOn(person, settle(p, place(p.head.positions), place, point).head)),
     skin: moves(worn.positions, plan.indices, rest.head.positions, poses.map((p) => p.head.positions), (v) => plan.own[v - plan.cut.length] ?? -1),
-    parts: Object.fromEntries(['tear', 'caruncle', 'lashes'].map((name) => [name, moves(parts[name].positions, parts[name].indices, rest.parts[name].positions, poses.map((p) => p.parts[name].positions), (v) => v)])),
+    parts: Object.fromEntries(['tear', 'caruncle'].map((name) => [name, moves(parts[name].positions, parts[name].indices, rest.parts[name].positions, poses.map((p) => p.parts[name].positions), (v) => v)])),
   }
 }
 

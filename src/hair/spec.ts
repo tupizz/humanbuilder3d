@@ -1,0 +1,162 @@
+// Person record -> what grows on this head. Every draw is from the seed; the skin only says how likely a light colour is.
+import { createRng, type Rng } from '../person/rng.ts'
+import type { Person } from '../person/person.ts'
+import { SHADES, pigmentColor, type Rgb, type Shade } from './color.ts'
+import { STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
+
+export const CURLS = ['straight', 'wavy', 'curly', 'coily'] as const
+export const CUTS = ['bald', 'shaved', 'short', 'medium', 'long', 'tied', 'braids', 'locs'] as const
+export const SHADE_NAMES = Object.keys(SHADES) as Shade[]
+export const BEARDS = ['none', 'stubble', 'short', 'full', 'moustache', 'goatee'] as const
+
+export type Curl = (typeof CURLS)[number]
+export type Cut = (typeof CUTS)[number]
+export type Beard = (typeof BEARDS)[number]
+
+export interface HairSpec {
+  curl: Curl
+  cut: Cut
+  /** which of the cuts of that length; 'bald' has none */
+  style: StyleName | null
+  shade: Shade
+  beard: Beard
+  color: Rgb
+  white: Rgb
+  /** share of hairs that are white */
+  grey: number
+  /** follicles per cm2 and fibre diameter in micrometres */
+  density: number
+  diameter: number
+  /** helix or wave: radius and length of one turn, mm */
+  radius: number
+  pitch: number
+  /** mm */
+  top: number
+  side: number
+  /** low at the back */
+  nape: number
+  /** where the sides start to shorten to skin, 0 none */
+  fade: number
+  /** x of the parting in mm, or null */
+  parting: number | null
+  way: NonNullable<Style['way']>
+  /** mm from the chin to where the ends are cut off, or null */
+  level: number | null
+  bangs: 'none' | 'full' | 'curtain'
+  /** how much shorter the hair of the crown and next to the face is, and how much the ends break up; 0..1 */
+  layers: number
+  frame: number
+  chop: number
+  /** height and depth on the skull of the place it is tied, mm */
+  tie: [number, number] | null
+  bun: boolean
+  /** how far the front stands up, 0..1 */
+  lift: number
+  /** male pattern: how far the temples and the front went back, how bare the crown is; 0..1 */
+  recession: number
+  crown: number
+  /** thinning over the whole top (female pattern), 0..1 */
+  thinning: number
+  male: boolean
+  /** 0 a child, 1 an adult */
+  adult: number
+  age: number
+  /** how thick and dark the brows are, around 1 */
+  brow: number
+  beardLength: number
+}
+
+function weighted<T extends string>(random: Rng, table: Record<T, number>): T {
+  const entries = Object.entries(table) as [T, number][]
+  let draw = random.next() * entries.reduce((s, [, w]) => s + w, 0)
+  for (const [name, w] of entries) if ((draw -= w) <= 0) return name
+  return entries[entries.length - 1][0]
+}
+
+const pick = <T extends string>(value: string | undefined, allowed: readonly T[], drawn: T): T =>
+  allowed.includes(value as T) ? (value as T) : drawn
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
+
+/** Radius and turn length of each kind of hair, mm, by eye. */
+const COIL: Record<Curl, [number, number]> = { straight: [0, 100], wavy: [4.5, 55], curly: [6, 24], coily: [1.9, 5.5] }
+
+export function hairSpec(person: Person): HairSpec {
+  const random = createRng(person.seed, 'hair.spec')
+  const male = person.sex >= 0.5
+  const age = person.age
+  const wanted = person.hair
+
+  const curl = pick(wanted.type, CURLS, weighted<Curl>(random, { straight: 0.3, wavy: 0.32, curly: 0.23, coily: 0.15 }))
+
+  // Pattern loss: share of men and of women who show it by age (docs/SOURCES.md).
+  const lossDraw = random.next()
+  const depthDraw = random.next()
+  const chance = male ? clamp01((age - 14) * 0.0165) : 0
+  const loss = male && lossDraw < chance ? clamp01(0.15 + depthDraw * 0.6 * clamp01((age - 14) / 30) + Math.max(0, age - 40) * 0.008) : 0
+  const thinning = !male && age >= 18 && random.next() < clamp01(0.12 + (age - 25) * 0.0085) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
+
+  const older = clamp01((age - 30) / 40)
+  const bare = pick(wanted.length, CUTS, loss > 0.75 && random.next() < 0.4 ? 'bald' : 'short') === 'bald' && !wanted.style
+  const usual = (name: StyleName) => {
+    const s: Style = STYLES[name]
+    return s.curls.includes(curl) ? (male ? s.men : s.women) * (1 + ((s.older ?? 1) - 1) * older) : 0
+  }
+  // Of the length that was asked for; what nobody of this sex usually wears only if there is nothing else.
+  const asked = STYLE_NAMES.filter((name) => STYLES[name].cut === wanted.length)
+  const from = asked.length ? asked : STYLE_NAMES
+  const some = from.some((name) => usual(name) > 0)
+  const fits = from.some((name) => (STYLES[name].curls as Curl[]).includes(curl))
+  const drawn = weighted(random, Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))) as StyleName
+  const style = bare ? null : pick(wanted.style, STYLE_NAMES, drawn)
+  const cut: Cut = style ? STYLES[style].cut : 'bald'
+
+  // Blond, red and light brown on dark skin come out of a bottle: rare unless they are asked for.
+  const fair = clamp01((0.7 - person.skin.melanin) / 0.45), light = 0.05 + 1.8 * fair ** 1.5
+  const shadeDraw = weighted<Shade>(random, { black: 0.42, darkbrown: 0.3, brown: 0.05 + 0.13 * fair, lightbrown: 0.07 * light, blond: 0.04 * light, red: 0.02 * light, grey: 0 })
+  const shade = pick(wanted.colour, SHADE_NAMES, shadeDraw)
+  // Greying (Panhard et al. 2012): more people and more of each head with the years, men a little earlier.
+  const greyHas = random.next() < clamp01((age - 25 + (male ? 3 : 0)) / 45)
+  const greyShare = greyHas ? clamp01((age - 30) / 50) ** 1.3 * (0.35 + random.next() * 1.1) : 0
+  const grey = shade === 'grey' ? 0.85 : clamp01(greyShare)
+  const [eu, pheo] = SHADES[shade === 'grey' ? 'darkbrown' : shade]
+  const jitter = Math.exp(random.normal() * 0.15)
+
+  const [radius, pitch] = COIL[curl]
+  const coil = Math.exp(random.normal() * 0.12)
+  const coily = curl === 'coily'
+  const shape: Style = style ? STYLES[style] : { cut: 'bald', curls: [], men: 0, women: 0, top: [6, 6] }
+  // Drawn one after the other, whether the cut uses them or not, so that a new cut leaves the rest of the person alone.
+  const draw = (range?: [number, number]) => { const t = random.next(); return range ? range[0] + (range[1] - range[0]) * t : undefined }
+  const way = shape.way ?? 'whorl'
+  const top = draw(shape.top)!, side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
+  const fade = draw(shape.fade) ?? 0, lift = draw(shape.lift) ?? 0, level = draw(shape.level) ?? null
+  const hand = random.next() < 0.5 ? -1 : 1, off = draw(shape.parting)
+  const parting = way === 'parted' && off !== undefined ? off * hand : null
+
+  const beardDraw = weighted<Beard>(random, { none: 0.45, stubble: 0.25, short: 0.14, full: 0.08, moustache: 0.03, goatee: 0.05 })
+  const beard = male && age >= 18 ? pick(wanted.beard, BEARDS, beardDraw) : 'none'
+  const beardLength = { none: 0, stubble: 0.8, short: 6, full: 22, moustache: 9, goatee: 9 }[beard]
+
+  return {
+    curl, cut, style, shade, beard,
+    color: pigmentColor(eu * jitter, pheo * jitter),
+    white: pigmentColor(...SHADES.grey).map((c) => c * 0.62) as Rgb,
+    grey,
+    // Hairs per cm2 and diameter of Brazilians of 18 to 35 (Loussouarn et al. 2016); the fall with age is a guess.
+    density: (coily ? 194 : 231) * (1 - 0.0025 * Math.max(0, age - 35)) * (0.9 + random.next() * 0.2),
+    diameter: 69 + random.next() * 16 - (age > 60 ? 7 : 0),
+    radius: radius * coil,
+    pitch: pitch * coil,
+    top, side, nape, fade, way, parting, lift, level,
+    bangs: shape.bangs ?? 'none', layers: shape.layers ?? 0, frame: shape.frame ?? 0, chop: shape.chop ?? 0, tie: shape.tie ?? null, bun: shape.bun ?? false,
+    recession: male ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
+    crown: cut === 'bald' ? 1 : loss > 0.35 ? clamp01((loss - 0.35) * 1.8) : 0,
+    thinning,
+    male,
+    adult: clamp01((age - 8) / 10),
+    age,
+    brow: (male ? 1.12 : 0.9) * Math.exp(random.normal() * 0.3),
+    beardLength,
+  }
+}

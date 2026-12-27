@@ -1,0 +1,235 @@
+// Strands -> camera facing ribbons: what the renderer draws, with how deep each point lies in the hair.
+import type { V3 } from '../head/math.ts'
+import { bone } from '../body/skeleton.ts'
+import type { Measures } from '../person/measure.ts'
+import { COVER, Column, isFlat, isRope, type Strand } from './strand.ts'
+import type { Field } from './surface.ts'
+
+export interface Ribbons {
+  positions: Float32Array
+  /** unit, root to tip */
+  tangents: Float32Array
+  /** way out of the hair, and the strand's own shade */
+  mass: Float32Array
+  /** signed half width in metres, atlas column, place in the atlas, share of the length */
+  hair: Float32Array
+  /** hair crossed on the way out: the mean over all directions, and how much less towards `mass` */
+  depth: Float32Array
+  /** the ropes first, then the stubble; from there on any start of the list is an even choice of the strands */
+  indices: Uint32Array
+  /** how many of the indices belong to ropes, and to ropes and stubble */
+  ropes: number
+  stubble: number
+  /** only on lashes: lid and place along its edge, so that they can follow a moving lid */
+  edge?: Float32Array
+  skinIndex: Uint16Array
+  skinWeight: Float32Array
+}
+
+/** Optical depth at a point: [mean, gradient x, y, z]. */
+export type Depth = (x: number, y: number, z: number, out: Float32Array) => void
+
+const CELL = 0.008
+const STEPS = 5
+const DIRECTIONS = [1, -1].flatMap((s) => [[s, 0, 0], [0, s, 0], [0, 0, s]]).concat([1, -1].flatMap((x) => [1, -1].flatMap((y) => [1, -1].map((z) => [x, y, z].map((v) => v / Math.sqrt(3))))))
+
+/** How much hair stands around each point, from a grid of the area the strands cover. Skin counts as solid. */
+export function depthOf(strands: Strand[], field: Field | undefined): Depth {
+  if (!strands.length) return (_x, _y, _z, out) => out.fill(0)
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity]
+  for (const s of strands) for (let i = 0; i < s.points.length; i++) {
+    const v = s.points[i], k = i % 3
+    if (v < min[k]) min[k] = v
+    if (v > max[k]) max[k] = v
+  }
+  const pad = CELL * (STEPS + 1)
+  const [ox, oy, oz] = min.map((v) => v - pad)
+  const [nx, ny, nz] = max.map((v, k) => Math.ceil((v - min[k] + 2 * pad) / CELL) + 1)
+  const area = new Float32Array(nx * ny * nz)
+  for (const s of strands) {
+    // Clipped hair stands on its own roots and hardly shades itself.
+    if (s.column === Column.clipped || isFlat(s.column)) continue
+    const p = s.points
+    const wide = s.width * 2 * COVER[s.column]
+    for (let i = 0; i + 5 < p.length; i += 3) {
+      const length = Math.hypot(p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2])
+      const parts = Math.ceil(length / CELL)
+      for (let k = 0; k < parts; k++) {
+        const t = (k + 0.5) / parts
+        const x = (p[i] + (p[i + 3] - p[i]) * t - ox) / CELL, y = (p[i + 1] + (p[i + 4] - p[i + 1]) * t - oy) / CELL, z = (p[i + 2] + (p[i + 5] - p[i + 2]) * t - oz) / CELL
+        area[(x | 0) + nx * ((y | 0) + ny * (z | 0))] += (length * wide) / parts / (CELL * CELL)
+      }
+    }
+  }
+  const depth = new Float32Array(area.length * 4)
+  // Whether a cell lies in the skin, looked up once: 0 not yet, 1 no, 2 yes.
+  const solid = new Uint8Array(area.length)
+  for (let k = STEPS; k < nz - STEPS; k++) for (let j = STEPS; j < ny - STEPS; j++) for (let i = STEPS; i < nx - STEPS; i++) {
+    const at = i + nx * (j + ny * k)
+    if (!(area[at] || area[at + 1] || area[at - 1] || area[at + nx] || area[at - nx] || area[at + nx * ny] || area[at - nx * ny])) continue
+    let mean = 0, gx = 0, gy = 0, gz = 0
+    for (const [dx, dy, dz] of DIRECTIONS) {
+      let through = area[at] * 0.5
+      for (let s = 1; s <= STEPS; s++) {
+        const x = (i + 0.5 + dx * s) | 0, y = (j + 0.5 + dy * s) | 0, z = (k + 0.5 + dz * s) | 0, cell = x + nx * (y + ny * z)
+        through += area[cell]
+        if (field && (solid[cell] ||= field.distance(ox + (x + 0.5) * CELL, oy + (y + 0.5) * CELL, oz + (z + 0.5) * CELL) < -0.004 ? 2 : 1) === 2) {
+          through += 4
+          break
+        }
+      }
+      through = Math.min(through, 6)
+      mean += through
+      gx += through * dx
+      gy += through * dy
+      gz += through * dz
+    }
+    const n = DIRECTIONS.length
+    depth[at * 4] = mean / n
+    depth[at * 4 + 1] = (3 * gx) / n
+    depth[at * 4 + 2] = (3 * gy) / n
+    depth[at * 4 + 3] = (3 * gz) / n
+  }
+  return (x, y, z, out) => {
+    const fx = (x - ox) / CELL - 0.5, fy = (y - oy) / CELL - 0.5, fz = (z - oz) / CELL - 0.5
+    const i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz)
+    const tx = fx - i, ty = fy - j, tz = fz - k
+    out.fill(0)
+    for (let c = 0; c < 8; c++) {
+      const a = c & 1, b = (c >> 1) & 1, d = c >> 2
+      const w = (a ? tx : 1 - tx) * (b ? ty : 1 - ty) * (d ? tz : 1 - tz)
+      const at = (i + a + nx * (j + b + ny * (k + d))) * 4
+      for (let m = 0; m < 4; m++) out[m] += depth[at + m] * w
+    }
+  }
+}
+
+/** Head hair follows the head; what hangs below the chin goes over to the neck and the chest. */
+export function weightsBelow(measures: Measures, chin: number) {
+  const head = bone('head'), neck2 = bone('neck_02'), neck1 = bone('neck_01'), chestBone = bone('spine_03')
+  const chest = chin - measures.head.chinY + measures.heights.suprasternale
+  return (y: number, index: Uint16Array, weight: Float32Array, at: number) => {
+    const t = Math.max(0, Math.min(1, (chin + 0.01 - y) / (chin - chest + 0.05))) * 3
+    index[at] = head; index[at + 1] = neck2; index[at + 2] = neck1; index[at + 3] = chestBone
+    for (let k = 0; k < 4; k++) weight[at + k] = Math.max(0, 1 - Math.abs(t - k))
+  }
+}
+
+export interface RibbonOptions {
+  centre: V3
+  depth: Depth
+  weights: ReturnType<typeof weightsBelow>
+  /** a strand may be drawn with fewer points as long as it moves less than this, metres; 0 keeps them all */
+  close?: number
+  /** single hairs count as much as locks from afar */
+  mixed?: boolean
+}
+
+/** The points of a strand that its shape needs: leaving out the others moves it by less than `close`. */
+function shaped(p: number[], close: number, turn: number): number[] {
+  if (!close) return Array.from({ length: p.length / 3 }, (_, i) => i)
+  const kept = [0]
+  const split = (a: number, b: number) => {
+    const dx = p[b * 3] - p[a * 3], dy = p[b * 3 + 1] - p[a * 3 + 1], dz = p[b * 3 + 2] - p[a * 3 + 2], l = dx * dx + dy * dy + dz * dz || 1
+    let far = close * close, at = 0
+    for (let i = a + 1; i < b; i++) {
+      const x = p[i * 3] - p[a * 3], y = p[i * 3 + 1] - p[a * 3 + 1], z = p[i * 3 + 2] - p[a * 3 + 2]
+      const t = Math.max(0, Math.min(1, (x * dx + y * dy + z * dz) / l))
+      const d = (x - t * dx) ** 2 + (y - t * dy) ** 2 + (z - t * dz) ** 2
+      if (d > far) (far = d), (at = i)
+    }
+    if (at) split(a, at), split(at, b)
+    else kept.push(b)
+  }
+  if (turn) split(0, turn), split(turn, p.length / 3 - 1)
+  else split(0, p.length / 3 - 1)
+  return kept
+}
+
+/** Where the atlas starts to thin out, for each lock that ends. */
+const WHOLE = [0.72, 0.55, 0.35, 0.35]
+
+/** Puts a point where the hairs of a lock begin to end, so that the atlas can turn there; gives its index, 0 if there is none. */
+function parted(s: Strand): number {
+  if (!s.ends) return 0
+  const p = s.points
+  let left = s.ends
+  for (let i = p.length - 3; i > 0; i -= 3) {
+    const long = Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2], p[i + 2] - p[i - 1])
+    if (long > left) {
+      const t = left / long, at = [0, 1, 2].map((k) => p[i + k] + (p[i + k - 3] - p[i + k]) * t)
+      p.splice(i, 0, ...at)
+      return i / 3
+    }
+    left -= long
+  }
+  return 0
+}
+
+/** Every part of the list holds a fair share of the locks, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
+function fair(strands: Strand[], mixed: boolean): Strand[] {
+  const turn = (i: number) => (i * 0.6180339887) % 1
+  return strands.map((s, i) => ({ s, at: turn(i) + (s.edge ? s.edge[0] % 2 : s.column === Column.hair && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
+}
+
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false }: RibbonOptions): Ribbons {
+  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, close, turns[i]))
+  let points = 0
+  for (const k of kept) points += k.length
+  const verts = points * 2
+  const out: Ribbons = {
+    positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
+    indices: new Uint32Array((points - strands.length) * 6), ropes: 0, stubble: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
+  }
+  if (strands[0]?.edge) out.edge = new Float32Array(verts * 2)
+  const d = new Float32Array(4)
+  let v = 0, t = 0
+  for (const [which, s] of strands.entries()) {
+    const p = s.points, keep = kept[which], n = keep.length
+    let whole = 0
+    const gone = keep.map((k, i) => (whole += i ? Math.hypot(p[k * 3] - p[keep[i - 1] * 3], p[k * 3 + 1] - p[keep[i - 1] * 3 + 1], p[k * 3 + 2] - p[keep[i - 1] * 3 + 2]) : 0))
+    const single = s.column === Column.hair, turn = gone[keep.indexOf(turns[which])] / whole
+    // A lock gathers its hairs over its first millimetres; cut off square at the root it would show as a card.
+    const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : s.column >= Column.braid ? 0.6 : 1
+    // Columns that repeat start anywhere, or neighbours would wind in step.
+    const start = s.from - (s.column >= Column.braid ? s.random * 7.3 % 1 : 0), stretch = 1 - s.from
+    for (let i = 0; i < n; i++) {
+      const a = keep[Math.max(0, i - 1)] * 3, b = keep[Math.min(n - 1, i + 1)] * 3, c = keep[i] * 3
+      const tx = p[b] - p[a], ty = p[b + 1] - p[a + 1], tz = p[b + 2] - p[a + 2]
+      const tl = Math.hypot(tx, ty, tz) || 1
+      // Out of the hair is away from the head, turned to where the hair is thinnest.
+      let nx = p[c] - centre[0], ny = p[c + 1] - centre[1], nz = p[c + 2] - centre[2]
+      if (ny < 0) ny *= Math.max(0, 1 + ny / 0.09)
+      let nl = Math.hypot(nx, ny, nz) || 1
+      depth(p[c], p[c + 1], p[c + 2], d)
+      nx = (nx / nl) * 0.7 - d[1]; ny = (ny / nl) * 0.7 - d[2]; nz = (nz / nl) * 0.7 - d[3]
+      nl = Math.hypot(nx, ny, nz) || 1
+      nx /= nl; ny /= nl; nz /= nl
+      // Stubs stand among others that no grid sees.
+      if (s.normal) ([nx, ny, nz] = s.normal), (d[0] = 1.6)
+      const along = whole ? gone[i] / whole : i / (n - 1)
+      const past = turn ? Math.max(0, along - turn) / (1 - turn) : Math.max(0, (along - 0.5) / 0.5) ** 1.5
+      const place = !turn ? along : along < turn ? (along / turn) * WHOLE[s.column] : WHOLE[s.column] + (1 - WHOLE[s.column]) * past
+      const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (roots + (1 - roots) * Math.min(1, gone[i] / 0.009))
+      const less = -(d[1] * nx + d[2] * ny + d[3] * nz)
+      for (let side = -1; side <= 1; side += 2) {
+        const v3 = v * 3, v4 = v * 4
+        out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
+        out.tangents[v3] = tx / tl; out.tangents[v3 + 1] = ty / tl; out.tangents[v3 + 2] = tz / tl
+        out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random
+        out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = start + stretch * place; out.hair[v4 + 3] = along
+        out.depth[v * 2] = d[0]; out.depth[v * 2 + 1] = less
+        if (s.edge) out.edge!.set(s.edge, v * 2)
+        weights(p[c + 1], out.skinIndex, out.skinWeight, v4)
+        v++
+      }
+      if (i > 0) {
+        out.indices[t++] = v - 4; out.indices[t++] = v - 3; out.indices[t++] = v - 1
+        out.indices[t++] = v - 4; out.indices[t++] = v - 1; out.indices[t++] = v - 2
+      }
+    }
+    if (isRope(s.column)) out.ropes = t
+    if (isRope(s.column) || isFlat(s.column)) out.stubble = t
+  }
+  return out
+}

@@ -1,12 +1,12 @@
-// A head drawn from a statistical model of real people (GNM Head by Google, Apache 2.0), in the shape the skin, brows
-// and lashes of this project expect.
+// A head drawn from a statistical model of real people (GNM Head by Google, Apache 2.0), in the shape the skin and the
+// hair of this project expect.
 import { createRng } from '../../person/rng.ts'
 import { vertexNormals } from '../../person/part.ts'
 import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
 import type { Head } from '../head.ts'
 import { clamp, distance, dot, mix, nearest, smoothstep, sub, type V3 } from '../math.ts'
-import { brows, lashes, wetEye, type Part } from '../parts.ts'
+import { wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
 import { findEars, shapeOwn, type Ear } from './own.ts'
 
@@ -230,6 +230,21 @@ function markOf(tables: Tables, all: Float32Array, m: number): V3 {
   return p
 }
 
+/**
+ * The middle of the brow from the nose outwards, millimetres below the highest mark, for women and for men. The marks of the
+ * model run along its lower edge at both ends, so only half of how a person differs there is kept.
+ */
+const BROW = { usual: [[7.5, 1.4, 0, 2.8, 10.5], [6.8, 1.2, 0, 2.7, 9.2]], below: [[3.5, 0.6, 0, 1, 5], [2, 0.4, 0, 1.2, 4.2]] }
+function browLine(marks: V3[], male: number, wing: V3, corner: V3): V3[] {
+  const top = marks[2][1], by = ([woman, man]: number[][], i: number) => (woman[i] + (man[i] - woman[i]) * male) / 1000
+  return marks.map((p, i) => {
+    const y = top - by(BROW.below, i) - 0.5 * (top - p[1] - by(BROW.usual, i))
+    // The head of the brow stands over the inner corner of the eye; the tail ends on the line from the wing of the nose past the outer one.
+    const x = i === 0 ? p[0] + 0.002 : i === 4 ? wing[0] + ((corner[0] - wing[0]) * (y - wing[1])) / (corner[1] - wing[1]) : p[0]
+    return [x, y, p[2]]
+  })
+}
+
 function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, resting: Expression, expression: Expression): Built {
   const { tables } = base, all = calm.slice(), pose = { ...resting }
   for (const side of 'lr') {
@@ -288,6 +303,7 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
     n, prn, sn, gn, al, en, ex, ch, li, ls, sto: middle(mark(62), mark(66)), go: middle(mark(12), mark(13)),
     pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: forehead(n[1] + 0.067),
     t: [ear[0], ear[1], ear[2] + 0.012],
+    ...Object.fromEntries(browLine([22, 23, 24, 25, 26].map(mark), person.sex, al, ex).map((p, i) => [`b${i}`, p])),
   }
   const eyeY = (en[1] + ex[1]) / 2, browStart = mark(22)[1], browTop = Math.max(mark(24)[1], mark(23)[1])
   const head = {
@@ -298,6 +314,6 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
   const { cornea, upper, lower, gums, tongue } = base.surfaces
   return {
     head, irisPlane: 13.1,
-    parts: { cornea: part(cornea), upper: part(upper), lower: part(lower), gums: part(gums), tongue: part(tongue), ...wetEye(head, 0.9), brows: brows(head, person), lashes: lashes(head, person) },
+    parts: { cornea: part(cornea), upper: part(upper), lower: part(lower), gums: part(gums), tongue: part(tongue), ...wetEye(head, 0.9) },
   }
 }

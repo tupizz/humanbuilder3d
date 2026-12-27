@@ -5,9 +5,11 @@ import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
 import type { Look } from '../../head/gaze.ts'
 import type { LidMoves } from '../../person/whole.ts'
 import { folding, skinMesh } from '../../render/bodyMesh.ts'
+import { hairObject } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
+import { tintRoots } from '../hair/wear.ts'
 import type { Built } from './builder.ts'
 import type { Lids } from './worker.ts'
 
@@ -15,6 +17,8 @@ const names = Object.keys(LIDS) as Lid[], DEG = Math.PI / 180
 
 export interface Figure {
   object: THREE.Group
+  /** hair of the head, brows, lashes and beard, bending with the skeleton */
+  hair: THREE.Group
   /** hangs in the bone of the head, in the coordinates of the person at rest */
   skull: THREE.Group
   pose(pose: Pose): void
@@ -25,7 +29,7 @@ export interface Figure {
   dispose(): void
 }
 
-export function figure({ whole, person, plan, mark, folds }: Built): Figure {
+export function figure({ whole, person, plan, mark, folds, hair, atlas }: Built): Figure {
   const look = createLook(), skin = folding(look.skin.material), body = skinMesh(whole.body, mark, whole.measures, folds, whole.scale)
   body.hide(plan.hidden)
   const materials = body.mesh.material as THREE.Material[]
@@ -43,6 +47,10 @@ export function figure({ whole, person, plan, mark, folds }: Built): Figure {
   bone.add(skull)
   look.dress(skull, whole.head, whole.parts, person, whole.irisPlane, whole.size)
   for (const part of skull.children) part.frustumCulled = false
+  const grown = hairObject({ ...hair, atlas }, { skeleton: body.mesh.skeleton, bindMatrix: body.mesh.bindMatrix })
+  body.object.add(grown.object)
+  tintRoots(look, hair)
+  look.skin.material.haired.value = hair.spec.style && hair.spec.cut !== 'shaved' ? 1 : 0
   const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z })), moving: THREE.Mesh[] = [], openLid = look.eyes.lid.value
   const teach = (mesh: THREE.Mesh, { position, normal }: LidMoves) => {
     // the renderer reads the moves only when it first meets a geometry
@@ -57,7 +65,7 @@ export function figure({ whole, person, plan, mark, folds }: Built): Figure {
     moving.push(mesh)
   }
   return {
-    object: body.object, skull,
+    object: body.object, skull, hair: grown.object,
     pose(pose) {
       body.pose(pose, 0)
       head.follow()
@@ -79,10 +87,13 @@ export function figure({ whole, person, plan, mark, folds }: Built): Figure {
     learn(lids) {
       teach(head.mesh, lids.skin)
       for (const [name, moves] of Object.entries(lids.parts)) teach(skull.children.find((part) => part.name === name) as THREE.Mesh, moves)
+      const lashes = grown.blink(lids.lashes)
+      if (lashes) moving.push(lashes)
     },
     dispose() {
       for (const part of skull.children as THREE.Mesh[]) part.geometry.dispose()
       head.mesh.geometry.dispose()
+      grown.dispose()
       body.dispose()
       look.dispose()
     },

@@ -1,15 +1,16 @@
 /** Asks for whole people one at a time, and only for the newest after that. The worker stays, with the files it has opened. */
 import { readFolds, type FoldData } from '../../body/folds.ts'
+import type { Mips } from '../../hair/atlas.ts'
 import type { NeckPlan } from '../../person/join.ts'
 import type { Person } from '../../person/person.ts'
 import type { Whole } from '../../person/whole.ts'
 import { bytes } from '../body/bytes.ts'
-import type { Answer, Lids, Question } from './worker.ts'
+import type { Answer, Lids, Question, Worn } from './worker.ts'
 
-export interface Built { person: Person; whole: Whole; plan: NeckPlan; mark: Uint8Array; folds: FoldData; buildMs: number }
+export interface Built { person: Person; whole: Whole; plan: NeckPlan; mark: Uint8Array; atlas: Mips; hair: Worn; folds: FoldData; buildMs: number; hairMs: number }
 
 let last = 0
-let shared: { worker: Worker; folds: Promise<FoldData>; fixed?: { plan: NeckPlan; mark: Uint8Array } } | undefined
+let shared: { worker: Worker; folds: Promise<FoldData>; fixed?: Pick<Built, 'plan' | 'mark' | 'atlas'> } | undefined
 
 /** `ready` gets a person as soon as there is one, `lids` how the lids of the last one move, once nobody else is waited for. */
 export function wholeBuilder({ ready, lids, failed }: { ready(built: Built, changeMs: number): void; lids(lids: Lids, buildMs: number): void; failed(why: string): void }): { ask(person: Person): void; stop(): void } {

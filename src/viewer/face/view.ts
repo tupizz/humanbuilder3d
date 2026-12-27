@@ -23,6 +23,7 @@ export const view: View = {
     const actor = createActor({
       stage, finger: true, command: { action: 'stop' },
       enter({ whole: { head } }, figure, middle) {
+        if (clay) figure.hair.visible = false
         if (clay) figure.object.traverse((o) => { if (o instanceof THREE.SkinnedMesh && !Array.isArray(o.material)) o.material = clay })
         const y = head.origin[1] - 0.012, l = head.landmarks
         Object.assign(window, { PERSON: true })

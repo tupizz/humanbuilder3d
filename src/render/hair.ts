@@ -1,0 +1,263 @@
+// Hair in TSL: camera facing ribbons that never get thinner than a pixel, coverage instead of blending,
+// two shifted highlights along the fibre, light through thin parts, and shade from how deep a point lies in the hair.
+// tools/hair-render.ts writes the same formulas for Node; change both together.
+import * as THREE from 'three/webgpu'
+import {
+  abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
+  normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenCoordinate, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
+} from 'three/tsl'
+import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
+import type { HairData } from '../hair/build.ts'
+import type { Rgb } from '../hair/color.ts'
+import { drawnAt, farOf, LASH_END } from '../hair/far.ts'
+import type { Ribbons } from '../hair/geometry.ts'
+import { Column } from '../hair/strand.ts'
+
+type F = THREE.Node<'float'>
+type V3 = THREE.Node<'vec3'>
+
+let made: THREE.DataTexture | undefined
+function atlas(mips?: Mips): THREE.DataTexture {
+  if (made) return made
+  mips ??= lockAtlas()
+  const t = new THREE.DataTexture(mips.levels[0].data, mips.width, mips.height)
+  t.mipmaps = mips.levels.map((l) => ({ data: l.data, width: l.width, height: l.height }))
+  t.generateMipmaps = false
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
+  t.anisotropy = 8
+  // Braids repeat along their length.
+  t.wrapT = THREE.RepeatWrapping
+  t.needsUpdate = true
+  return (made = t)
+}
+
+/** Height of the picture in pixels, which sets how thin a ribbon may be drawn. 0 takes the screen's. */
+export const pictureHeight = uniform(0)
+
+/** What the light needs to know of a point of hair, in view space. */
+interface Fibre {
+  tangent: V3
+  /** way out of the hair */
+  out: V3
+  /** hair crossed on the way out: the mean, and how much less towards `out` */
+  mean: F
+  less: F
+  /** 0..1, how near the front of its lock */
+  front: F
+  /** each hair throws its light a little differently */
+  shift: F
+}
+
+const lobe = (x: F, width: number) => exp(x.mul(x).div(-2 * width * width)).div(width * Math.sqrt(2 * Math.PI))
+const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.45).add(0.047)
+
+/**
+ * The three paths of light through a hair of Marschner et al. 2003 (off the surface, through it, and once round
+ * inside), with fitted curves in place of the integrals across the fibre, plus light that has crossed many hairs.
+ */
+function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
+  const T = f.tangent, V = positionViewDirection as V3
+  const color = diffuseColor.rgb.max(0.0003)
+  const sinL = clamp(dot(T, L), -0.999, 0.999).toVar(), sinV = clamp(dot(T, V), -0.999, 0.999)
+  const cosL = sqrt(sinL.mul(sinL).oneMinus())
+  const cosD = max(cos(abs(asin(sinV).sub(asin(sinL))).mul(0.5)), 0.05).toVar()
+  const across = L.sub(T.mul(sinL)), seen = V.sub(T.mul(sinV))
+  const cosPhi = clamp(dot(across, seen).mul(dot(across, across).mul(dot(seen, seen)).add(1e-4).inverseSqrt()), -1, 1).toVar()
+  const half = sqrt(clamp(cosPhi.mul(0.5).add(0.5), 0, 1)).toVar()
+  const x = sinL.add(sinV).add(f.shift).toVar()
+  // Off the cuticle: the colour of the light, moved towards the root.
+  const r = lobe(x.add(0.14), 0.2 * soft).mul(half).mul(fresnel(sqrt(clamp(dot(V, L).mul(0.5).add(0.5), 0, 1)))).mul(0.4)
+  // Straight through: seen when the lamp is behind.
+  const h = cosPhi.mul(-0.8).add(0.6).mul(half).add(1).mul(half).mul(0.6)
+  const through = color.pow(vec3(sqrt(h.mul(h).mul(0.416).min(0.95).oneMinus()).mul(0.35).div(cosD)))
+  const tt = lobe(x.sub(0.07), 0.12).mul(exp(cosPhi.mul(-3.65).sub(3.98))).mul(0.7)
+  // Once round inside: the colour of the hair, moved towards the tip.
+  const back = color.pow(vec3(float(0.55).div(cosD)))
+  const trt = lobe(x.sub(0.2), 0.34 * soft).mul(exp(cosPhi.mul(17).sub(16.78)).mul(0.5).add(0.12)).mul(0.55)
+  const nl = dot(f.out, L)
+  const facing = smoothstep(-0.3, 0.45, nl)
+  const wrap = clamp(nl.add(0.35).div(1.35), 0, 1)
+  const many = color.pow(vec3(open.mul(-0.15).add(0.85))).mul(wrap).mul(open).mul(cosL.mul(0.55).add(0.45)).div(Math.PI)
+  return light.mul(cosL.mul(vec3(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(f.mean.negate())))).add(many)) as V3
+}
+
+/** The bright windows of the studio in src/render/stage.ts, as directions and strengths. */
+const WINDOWS: [THREE.Vector3, [number, number, number]][] = [
+  [new THREE.Vector3(-4, 4, 4).normalize(), [0.9, 0.78, 0.69]],
+  [new THREE.Vector3(6, 1.5, 0).normalize(), [0.24, 0.27, 0.33]],
+  [new THREE.Vector3(0, 4, -6).normalize(), [0.36, 0.36, 0.36]],
+]
+
+class HairLightingModel extends THREE.LightingModel {
+  fibre: Fibre
+  constructor(fibre: Fibre) {
+    super()
+    this.fibre = fibre
+  }
+
+  direct(light: unknown) {
+    const { lightDirection, lightColor, reflectedLight } = light as { lightDirection: V3; lightColor: V3; reflectedLight: { directDiffuse: V3 } }
+    const f = this.fibre
+    const open = exp(max(f.mean.sub(f.less.mul(dot(f.out, lightDirection))), 0).mul(-0.75)).mul(f.front)
+    reflectedLight.directDiffuse.addAssign(scatter(f, lightDirection, lightColor, open, 1))
+  }
+
+  indirect(builder: THREE.NodeBuilder) {
+    const { irradiance, reflectedLight } = (builder as unknown as { context: { irradiance: V3; reflectedLight: { indirectDiffuse: V3 } } }).context
+    const f = this.fibre
+    const sky = exp(max(f.mean.sub(f.less.mul(0.85)), 0).mul(-0.5)).mul(0.82).add(0.18).mul(f.front)
+    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(diffuseColor.rgb.pow(vec3(0.85))).mul(sky).div(Math.PI))
+    for (const [d, c] of WINDOWS) {
+      const L = cameraViewMatrix.mul(vec4(d, 0)).xyz as V3
+      reflectedLight.indirectDiffuse.addAssign(scatter(f, L, vec3(...c), sky, 1.6))
+    }
+  }
+}
+
+class HairMaterial extends THREE.MeshStandardNodeMaterial {
+  fibre!: Fibre
+  setupLightingModel() {
+    // The base class declares its own model; ours takes its place.
+    return new HairLightingModel(this.fibre) as unknown as THREE.PhysicalLightingModel
+  }
+}
+
+const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
+
+const middle = new THREE.Vector3(), screen = new THREE.Vector2()
+
+function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number) {
+  const material = new HairMaterial()
+  material.side = THREE.DoubleSide
+  material.alphaToCoverage = true
+  // Opacity only picks samples. Written to the canvas it would let the page behind show through.
+  material.blending = THREE.CustomBlending
+  material.blendSrc = THREE.OneFactor
+  material.blendDst = THREE.ZeroFactor
+  material.blendSrcAlpha = THREE.ZeroFactor
+  material.blendDstAlpha = THREE.OneFactor
+  const hair = attribute<'vec4'>('hair', 'vec4'), depth = attribute<'vec2'>('depth', 'vec2')
+  // `normal` carries the direction of the fibre and `tangent` the way out of the hair, so skinning turns both.
+  const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
+  const view = eye.sub(positionLocal)
+  const flat = step(Column.stubble - 0.5, hair.y).mul(step(hair.y, Column.sparse + 0.5))
+  const side = cross(normalLocal.normalize(), mix(view, tangentLocal, flat)).normalize()
+  const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
+  const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
+  // Only a camera has pixels to fill. Widened for the map of a lamp, which looks without perspective, a lock would count as thin air.
+  const lamp = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(3).element(3)
+  const pixel = view.length().mul(2).div(focal.mul(tall)).mul(lamp.oneMinus())
+  const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.loc + 0.5))
+  const real = abs(hair.x).mul(mix(wide, 1, rope)), drawn = real.max(pixel.mul(0.62))
+  material.positionNode = positionLocal.add(side.mul(sign(hair.x)).mul(drawn))
+  const thin = varying(real.div(drawn))
+
+  const uv = varying(vec2(hair.y.add(sign(hair.x).mul(0.49)).add(0.5).div(ATLAS_COLUMNS), hair.z))
+  const lock = texture(atlas(), uv)
+  const T = varying(modelViewMatrix.mul(vec4(normalLocal, 0)).xyz).normalize()
+  const N = varying(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz).normalize()
+  const lean = lock.a.sub(128 / 255).mul(Math.PI)
+  const over = cross(T, positionViewDirection).normalize()
+  material.fibre = {
+    tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
+    out: N as V3, mean: varying(depth.x), less: varying(depth.y),
+    front: lock.g.mul(0.78).add(0.22), shift: lock.b.sub(0.5).mul(0.22),
+  }
+  material.normalNode = N
+
+  const own = varying(attribute<'vec4'>('tangent', 'vec4').w)
+  // White hairs are whole hairs; from afar their share is what remains.
+  const share = clamp(own.mul(0.6).add(0.7).mul(grey), 0, 1)
+  const far = clamp(log2(max(fwidth(uv.x).mul(ATLAS_COLUMNS * 128), 1)).div(2.5), 0, 1)
+  const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
+  const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)
+  const isWhite = mix(among, smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), single)
+  // Each hair absorbs a little more or less, and the tip, which has seen most sun, the least.
+  const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
+  material.colorNode = vec4(mix(colorNode(rgb), colorNode(white), isWhite).pow(vec3(absorb)), 1)
+  // Faint coverage would show as an even grey rim; what is left of it gets firmer.
+  const cover = lock.r.mul(1.45).sub(0.17).clamp(0, 1).mul(thin)
+  // Four samples a pixel know five coverages; grain between them keeps stubble and single hairs that cover less than one.
+  // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
+  const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
+  material.opacityNode = cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
+  material.maskShadowNode = cover.greaterThan(0.4)
+  return material
+}
+
+/** How much of the head's grey each part shows. */
+const GREY = { head: 1, brows: 0.8, lashes: 0, beard: 1.25 }
+
+export interface HairObject {
+  object: THREE.Group
+  /** Teaches the lashes the poses of the lids; gives back the mesh, whose influences then move them. */
+  blink(poses: Ribbons[]): THREE.Mesh | undefined
+  triangles: number
+  bytes: number
+  dispose(): void
+}
+
+function ribbonGeometry(r: Ribbons) {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(r.positions, 3))
+  g.setAttribute('normal', new THREE.BufferAttribute(r.tangents, 3))
+  g.setAttribute('tangent', new THREE.BufferAttribute(r.mass, 4))
+  g.setAttribute('hair', new THREE.BufferAttribute(r.hair, 4))
+  g.setAttribute('depth', new THREE.BufferAttribute(r.depth, 2))
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(r.skinIndex, 4))
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(r.skinWeight, 4))
+  g.setIndex(new THREE.BufferAttribute(r.indices, 1))
+  return g
+}
+
+/** The meshes of one person's hair. `skeleton` makes them follow the body; without it they are a rigid part of what holds them. */
+export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleton: THREE.Skeleton; bindMatrix: THREE.Matrix4 }): HairObject {
+  atlas(data.atlas)
+  const object = new THREE.Group()
+  let triangles = 0, bytes = 0
+  const disposals: (() => void)[] = []
+  for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
+    if (!data.parts[name].indices.length) continue
+    const wide = uniform(1), far = farOf[name]
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0)
+    const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
+    if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
+    mesh.name = `hair-${name}`
+    mesh.frustumCulled = false
+    // It shades itself by depth; its shadow falls on the skin.
+    mesh.castShadow = name === 'head'
+    geometry.computeBoundingSphere()
+    mesh.onBeforeRender = (renderer, _scene, camera) => {
+      if (!(camera instanceof THREE.PerspectiveCamera)) return
+      const away = middle.copy(mesh.geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position)
+      const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
+      const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
+      wide.value = drawn.wide
+      mesh.geometry.setDrawRange(0, drawnAt(data.parts[name], drawn.share))
+    }
+    object.add(mesh)
+    triangles += geometry.index!.count / 3
+    for (const a of Object.values(geometry.attributes)) bytes += (a as THREE.BufferAttribute).array.byteLength
+    bytes += geometry.index!.array.byteLength
+    disposals.push(() => (mesh.geometry.dispose(), material.dispose()))
+  }
+  const blink = (poses: Ribbons[]) => {
+    const mesh = object.getObjectByName('hair-lashes') as THREE.Mesh | undefined, rest = data.parts.lashes
+    if (!mesh || poses.some((p) => p.positions.length !== rest.positions.length)) return
+    const moves = (all: Float32Array[], from: Float32Array) => {
+      const by = all.map((values) => values.map((v, i) => v - from[i]))
+      // The first is shut, the second half shut, which comes on top of half the first.
+      by[1] = by[1].map((v, i) => v - by[0][i] / 2)
+      return by.map((values) => new THREE.BufferAttribute(values, 3))
+    }
+    const old = mesh.geometry
+    mesh.geometry = old.clone()
+    old.dispose()
+    mesh.geometry.morphAttributes = { position: moves(poses.map((p) => p.positions), rest.positions), normal: moves(poses.map((p) => p.tangents), rest.tangents) }
+    mesh.geometry.morphTargetsRelative = true
+    mesh.updateMorphTargets()
+    return mesh
+  }
+  return { object, triangles, bytes, blink, dispose: () => disposals.forEach((d) => d()) }
+}
