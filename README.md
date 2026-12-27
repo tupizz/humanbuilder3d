@@ -1,7 +1,7 @@
 # Gente 3D
 
 Procedural 3D humans for three.js: configurable height, age and body composition, realistic movement, and generated faces.
-The shape of the body is learned from real people (MHR, Apache 2.0); movement, skin and clothes come from the code in this repository.
+The shape of the body is learned from real people (MHR, Apache 2.0), and so is how it walks, runs, sets off and stops (sources in `docs/SOURCES.md`); skin, clothes and all other movement come from the code in this repository.
 
 - `docs/contract.md`: how the body and the face fit together, and what may be used.
 - `docs/plano.md`: the plan, in Portuguese.

@@ -1,14 +1,15 @@
 # Movement learned from real people, beside our own engine
 
 Tadeu chose on 2026-12-27, after film 1: all movement is learned from real people.
-Everything here is still outside `src`; it enters when `life-2` and the learned body are joined.
+Since `move-real-1` the walk, the run, the first steps and the stops live in `src/motion/real` and the page moves on them.
+What is here now learns the curves, checks them, films them, and holds crouch, box and stairs, which are not in the page yet.
 Both sides of every film have the same person, the same learned body, the same camera and normal speed.
 
 | Part | Road | State |
 | --- | --- | --- |
 | A. Walk, any age (`move-base-2a`) | learned curves of 165 people | beats our engine in ten pairs of ten, for both critics |
 | Run | learned curves, 7 people and 17 stretches | preferred in film 1; changed since and not judged again; weak on how people differ |
-| B. First step, stop from a walk and from a run, settling (`move-base-2b`) | 16 real pieces of 7 people | done; not judged blind |
+| B. First step, stop from a walk and from a run, settling (`move-base-2b`) | 14 real pieces | in the page |
 | C. Crouch, box, shoulder, one arm (`move-base-2c`) | 7 real pieces of 5 people, hands and feet solved by us; the way onto the shoulder is our own | done; not judged blind |
 | D. Stairs (`move-base-2d`) | learned curves, 20 people up and 19 down | done; not judged blind |
 
@@ -23,7 +24,7 @@ In film 1 our engine had won the walk in three rounds.
 What changed since then:
 
 - The returning leg swings from the hip, with the measured thigh and knee, instead of following a path of the foot.
-- The hips come and go inside each step as the recordings need (`fit.ts`). Thigh and knee are 3.3 degrees from the recordings in the walk (5.1 before). The run is told below.
+- `fit.ts` sets how high and how far ahead the hips are. Until `move-real-1` it also let them come and go inside each step, which bent the knee well and made the body fastest where people are slowest. That part is gone, and thigh and knee are 0.2 degrees further from the recordings for it.
 - The hand swings against the forearm, learned from 130 people. Head, shoulders and hips turn as much as people do.
 - The pelvis tips when a hip gives no more, so a trailing foot stays until it leaves.
 - Without an order, a person walks at the speed that people of that age, sex, height and build choose.
@@ -63,10 +64,10 @@ Apart from speed, people past 55 sway a little more, stand on both feet 12 ms lo
 
 ## Part B: first step, stop and settling
 
-Sixteen pieces: five first steps, five stops from a walk and six from a run, of seven people in the Carnegie Mellon archive.
+Fourteen pieces: five first steps, five stops from a walk and four from a run, of the Carnegie Mellon archive.
 A person takes the next of the pieces nearest to the speed, so nobody stops twice alike, and a piece is mirrored when the other foot leads.
 
-- A stop ends with the small sway that was recorded and then goes over into `atEase`. The body stands still at the end, 5 to 6 degrees off in the ankles.
+- A stop ends with the small sway that was recorded and then goes over into the person's own rest.
 - What the body did before a change dies away in 0.45 s, with its place and its speed, so there is no jump.
 - From standing, the foot that carries less goes first, and the learned walk takes over as a foot lands.
 
@@ -192,18 +193,19 @@ Our engine still decides where and when each foot lands, how the centre of mass 
 Our solver joins the two, so a planted foot stays where the engine put it.
 Each person gets a steady draw of ten ways in which measured people differ.
 The left differs from the right by what 135 people showed, and each step differs from the one before by real strides, replayed in the order they were walked.
-They get 60 % of the recorded unevenness, because the planner adds its own: one stride is then 22 to 24 mm and 4.0 to 4.4 degrees from the next (median; 73 mm and 15 degrees at most), against 29 mm and 3.9 degrees in 137 people (66 mm and 10 degrees for 95 of 100 pairs).
-Up to `move-base-2b` our strides were twice as uneven as people's.
+They get 45 % of the recorded unevenness, and 20 % of it in how long a foot stands, because the planner adds its own.
+A foot then leaves the floor about 10 ms earlier or later than a stride before, as in the recordings.
+The largest difference between two strides in eight seconds is 28 to 36 mm and 6.5 to 10.4 degrees over the five people (66 mm and 10 degrees hold 95 of 100 recorded pairs).
 The run has neither yet: too few strides.
 `src/motion/real/people.ts` switches between the learned gait and the pieces of `piece.ts` beside it, and one place turns either into a pose.
 
-## What it needs in the engine
+## What the engine still does
 
-- In `src/motion`: a file for the curves, one for the pieces, and `tick` split in two, so that the plan of the steps runs without the old pose.
-- What stays: steps, centre of mass, directions, stairs, balance, `planted`, the solver and the joint limits.
-- What goes: the formulas for the angles of pelvis, trunk, arms and swing foot in walk and run.
+- `mover.ts` plans a tick without solving a body, so a learned gait costs one body and not two.
+- Steps, centre of mass, directions, balance, the planted foot, the solver and the joint limits stay with it.
+- It also makes the whole body wherever nothing is learned yet: standing, turning on the spot, crouching and stairs. Over the change the learned body fades into it in 0.35 s.
 - Joints: the neck is not held to `LIMITS` by the solver (27 degrees too far in a deep stoop before I limited the look), `arm.abd` stops at -20 also with a raised arm, so no hand reaches across the chest, and `fist` cannot go below 0.
-- After a stop our person walks on with a first step of the recordings. A run still starts as the engine does it.
+- After a stop our person walks on with a first step of the recordings. A run out of standing still starts as the engine does it.
 
 ## Checks of rule 7
 
