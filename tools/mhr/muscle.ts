@@ -74,7 +74,7 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
   for (let v = 0; v < count; v++) {
     const [x, y0, z] = p(v), y = y0 - corner[1], wide = Math.abs(x)
     if (!body[v] || y < -0.06 || wide < 0.03) continue
-    const slope = line([0.035, 0], [0.07, 1], [0.1, 0.85], [0.17, 0])(wide) * line([-0.03, 0], [0.01, 1], [0.05, 1], [0.085, 0])(y) * line([-0.11, 0.6], [-0.03, 1], [0.03, 0])(z)
+    const slope = line([0.035, 0], [0.07, 1], [0.1, 0.85], [0.17, 0])(wide) * line([-0.03, 0], [0.01, 1], [0.05, 1], [0.085, 0])(y) * line([-0.11, 0.6], [-0.05, 1], [0.05, 0])(z)
     bulk[v * 3 + 1] += body[v] * 0.017 * slope
     bulk[v * 3 + 2] -= body[v] * 0.004 * slope
   }
