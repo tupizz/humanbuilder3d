@@ -29,5 +29,6 @@ export function someone(patch: PersonPatch, seed = 1): Someone {
   }
 }
 
-export const CURVES = JSON.parse(readFileSync(new URL('./data/curves.json', import.meta.url), 'utf8'))
-export const PIECES = JSON.parse(readFileSync(new URL('./data/pieces.json', import.meta.url), 'utf8'))
+const read = (name: string) => JSON.parse(readFileSync(new URL(`./data/${name}.json`, import.meta.url), 'utf8'))
+export const CURVES = { ...read('curves'), ...read('stairs') }
+export const PIECES = read('pieces')

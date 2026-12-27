@@ -62,6 +62,11 @@ const DONE: [string, number, NonNullable<Scene['act']>['kind'], number, () => Th
   ['shoulder-man', 0, 'lift', 2, BIG, 6, true], ['shoulder-woman', 1, 'lift', 0, SMALL, 6, true], ['shoulder-heavy', 3, 'lift', 2, BIG, 6, true], ['pick-man', 0, 'pick', 0, BALL, 4], ['pick-woman', 1, 'pick', 0, BALL, 4],
 ]
 for (const [name, who, kind, piece, thing, to, up] of DONE) SCENES[name] = { actors: [{ patch: FIVE[who][0], seed: FIVE[who][1] }], script: [], from: 0.2, to, views: [{ ...SIDE, high: up ? 1.05 : undefined }, { azimuth: -38, span: 2.25, high: up ? 1.05 : undefined }], act: { at: 0.5, kind, piece, thing: thing(), up } }
+/** Part D: up six steps of 17 cm and down again, from the side and from ahead. */
+FIVE.forEach(([patch, seed], i) => {
+  for (const [way, script, from, to] of [['up', [[0.3, { action: 'stairs', direction: 'up' }]], 1, 8], ['down', [[0.3, { action: 'stairs', direction: 'down' }]], 1, 7.6]] as const)
+    for (const [view, where] of [['', SIDE], ['-front', { ...FRONT, azimuth: way === 'up' ? 180 : 0 }]] as const) SCENES[`${way}${i + 1}${view}`] = { actors: [{ patch, seed }], script: script as unknown as [number, Command][], from, to, views: [where] }
+})
 /** Five people for the blind critics, both sides at the same speed: the one people of that age choose. */
 const JUDGED: [PersonPatch, number, number][] = [[MAN, 1.28, 1], [{ sex: 0, age: 25, fat: 0.24, height: 1.6 }, 1.28, 12], [{ sex: 0, age: 45, fat: 0.33, height: 1.65 }, 1.2, 3], [{ sex: 1, age: 45, fat: 0.42, height: 1.72 }, 1.15, 14], [{ sex: 1, age: 75, fat: 0.28, height: 1.7 }, 1.1, 8]]
 JUDGED.forEach(([patch, speed, seed], i) => {

@@ -28,9 +28,7 @@ function scenes(s: Someone, only?: string): Row[] {
   const rows: Row[] = []
   for (const { script, stretches } of SCENES) {
     if (only && !Object.keys(stretches).includes(only)) continue
-    // stairs are not learned yet
     for (const kind of KINDS) {
-      if (kind === 'learned' && 'stairs up' in stretches) continue
       const m = performer(kind, s, 1), poses = play(m, script, Math.max(...Object.values(stretches).map((x) => x.to!)))
       for (const [movement, stretch] of Object.entries(stretches)) rows.push({ movement, kind, findings: judge(s.rig, poses, { ...stretch, ground: (x, z) => m.ground(x, z) }) })
     }
