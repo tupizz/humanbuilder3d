@@ -63,6 +63,7 @@ The closed body mesh must have the matching volume, using the density of a body 
 `createPerson(seed, partial)` fills the rest with values that go together: a 7-year-old gets the height, head and limbs of a 7-year-old, not a small adult.
 
 `measure(person)` returns the target measurements of the body in metres: joint centres, segment lengths, girths at named levels, head length, breadth and height, neck girth. The body session owns it. The face session reads the head and neck part.
+For the head it gives the size that goes with that body. The face session adds the individual difference in head length, breadth and form on top, as long as the crown stays at the stature and the neck ring does not change.
 
 ## 5. Skeleton
 
@@ -100,7 +101,7 @@ interface SkinnedPart {
   uvs: Float32Array
   skinIndex: Uint16Array    // 4 per vertex
   skinWeight: Float32Array  // 4 per vertex, sum 1
-  region: Uint8Array        // named regions: lip, ear, palm, sole, nail, scalp...
+  region: Uint8Array        // named regions: lip, ear, palm, sole, nail, scalp... either side may append a name at the end of the list, never reorder
   morphs: Record<string, Float32Array> // xyz deltas, only what must move live
 }
 ```
@@ -117,7 +118,7 @@ Joint correctives are named after the pose that needs them, for example `knee_fl
 
 | | Close, 1 person | Normal, up to 10 | Far, up to 200 |
 | --- | --- | --- | --- |
-| Triangles each | up to 80,000 | up to 16,000 | up to 1,500 |
+| Triangles each, head about half | up to 80,000 | up to 16,000 | up to 1,500 |
 | Bones | about 90 | about 55 | about 24 |
 | Live morphs | up to 52 on the head, up to 12 on the body | up to 8 | none |
 
