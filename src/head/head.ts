@@ -1,0 +1,228 @@
+// Person record -> one closed head down to the neck ring, plus the fixed subdivision that smooths it.
+import { add, distance, scale, smoothstep, sub, type V3 } from './math.ts'
+import { createRandom } from './random.ts'
+import { createWarp } from './rbf.ts'
+import { shapeOf, type HeadPerson, type Shape } from './shape.ts'
+import { Region, buildCage, insideEye, type Cage } from './cage.ts'
+import { applyRow, compile, subdivide, type Matrix, type Subdivision } from './subdivide.ts'
+import { neckRingStandin, RING } from './neck-standin.ts'
+
+const LEVELS = 2
+
+type Topology = {
+  mirror: Int32Array // full cage index of each half vertex's mirror image
+  halfCount: number
+  matrix: Matrix
+  indices: Uint32Array
+  region: Uint8Array
+  count: number // head vertices before the ring
+}
+
+let topology: Topology | undefined
+
+function buildTopology(cage: Cage): Topology {
+  const halfCount = cage.points.length
+  const mirror = new Int32Array(halfCount)
+  let full = halfCount
+  cage.points.forEach((p, i) => (mirror[i] = p[0] === 0 ? i : full++))
+  const region = new Array<number>(full)
+  cage.region.forEach((r, i) => (region[i] = region[mirror[i]] = r))
+  const faces = [...cage.faces, ...cage.faces.map((f) => f.map((v) => mirror[v]).reverse())]
+  let mesh: Subdivision = { faces, region, stencil: Array.from({ length: full }, (_, i) => new Map([[i, 1]])) }
+  for (let i = 0; i < LEVELS; i++) mesh = subdivide(mesh)
+  const matrix = compile(mesh.stencil)
+  const count = mesh.stencil.length
+  const triangles: number[] = []
+  for (const [a, b, c, d] of mesh.faces) triangles.push(a, b, c, a, c, d)
+  return { mirror, halfCount, matrix, indices: new Uint32Array(triangles), region: Uint8Array.from(mesh.region), count }
+}
+
+function cageBuffer(cage: Cage, top: Topology): Float32Array {
+  let full = top.halfCount
+  for (let i = 0; i < top.halfCount; i++) full = Math.max(full, top.mirror[i] + 1)
+  const out = new Float32Array(full * 3)
+  cage.points.forEach((p, i) => {
+    out.set(p, i * 3)
+    if (top.mirror[i] !== i) out.set([-p[0], p[1], p[2]], top.mirror[i] * 3)
+  })
+  return out
+}
+
+// Subdivision rounds everything off; pull the cage until the measured points sit where the person's sizes say.
+const smooth = ['n', 'g', 'prn', 'sn', 'sl', 'pg', 'gn', 'zy', 'go', 'ft', 'al', 'op', 'eu', 'tr']
+const local = ['en', 'ex', 'ch', 'sto', 'stoLow', 'ls', 'li', 'cph', 't']
+
+function correct(cage: Cage, top: Topology) {
+  const limit = (name: string) => applyRow(top.matrix, cage.named[name], cageBuffer(cage, top))
+  for (let pass = 0; pass < 2; pass++) {
+    const buffer = cageBuffer(cage, top)
+    const from: V3[] = [], to: V3[] = []
+    for (const name of smooth) {
+      const p = applyRow(top.matrix, cage.named[name], buffer)
+      const t = cage.targets[name]
+      const goal: V3 = [t[0] === 0 ? 0 : t[0], t[1], t[2]]
+      // Widths are what the tables measure; keep height and depth of side points as sculpted.
+      if (name === 'zy' || name === 'eu' || name === 'ft') goal.splice(1, 2, p[1], p[2])
+      from.push(p)
+      to.push(goal)
+      if (p[0] > 1) {
+        from.push([-p[0], p[1], p[2]])
+        to.push([-goal[0], goal[1], goal[2]])
+      }
+    }
+    const warp = createWarp(from, to, 2)
+    cage.points.forEach((p, i) => {
+      const q = warp(p)
+      cage.points[i] = p[0] === 0 ? [0, q[1], q[2]] : q
+    })
+  }
+  for (let pass = 0; pass < 5; pass++) {
+    for (const name of local) {
+      const v = cage.named[name]
+      const miss = sub(cage.targets[name], limit(name))
+      const p = add(cage.points[v], scale(miss, 1.3))
+      cage.points[v] = cage.points[v][0] === 0 ? [0, p[1], p[2]] : p
+    }
+  }
+}
+
+export type Head = {
+  shape: Shape
+  positions: Float32Array // metres, the ring's frame
+  indices: Uint32Array
+  region: Uint8Array
+  landmarks: Record<string, V3> // metres
+  eyes: V3[] // left, right eyeball centres, metres
+  origin: V3 // head frame origin, metres
+  lashes: V3[][] // per eye and lid: upper left, lower left, upper right, lower right
+}
+
+function prepare(person: HeadPerson, ringMetres?: V3[]) {
+  const shape = shapeOf(person)
+  const ring = ringMetres ?? neckRingStandin(shape.neckGirth)
+  const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
+  // Head frame origin, above and ahead of the ring's centre.
+  const origin: V3 = [centre[0], centre[1] + 0.000_69 * shape.lowerFace + 0.108, centre[2] + 0.02]
+  const local = ring.map((p) => scale(sub(p, origin), 1000))
+  const cage = buildCage(shape, local)
+  topology ??= buildTopology(buildCage(shape, local))
+  correct(cage, topology)
+  return { shape, cage, ring, origin, top: topology }
+}
+
+// No face is a mirror image: small odd fields, the same for skin and eyeballs.
+function asymmetryField(seed: number): (p: V3) => V3 {
+  const random = createRandom(seed ^ 0xa5a5)
+  const [a, b, c, d, e] = Array.from({ length: 5 }, () => random.normal())
+  return (p) => {
+    const face = smoothstep(-125, -60, p[1])
+    const side = Math.max(-1, Math.min(1, p[0] / 45))
+    const eyeBand = Math.exp(-(((p[1] - 18) / 28) ** 2))
+    const mouthBand = Math.exp(-(((p[1] + 48) / 24) ** 2))
+    const low = Math.exp(-(((p[1] + 45) / 55) ** 2))
+    return [
+      p[0] + face * (c * 1.1 * low + e * 0.5 * side * eyeBand),
+      p[1] + face * side * (a * 0.8 * eyeBand + b * 0.9 * mouthBand),
+      p[2] + face * side * d * 0.9,
+    ]
+  }
+}
+
+export function headLandmarks(person: HeadPerson, ring?: V3[]): Record<string, V3> {
+  const { cage, top, origin } = prepare(person, ring)
+  const buffer = cageBuffer(cage, top)
+  const out: Record<string, V3> = {}
+  for (const [name, v] of Object.entries(cage.named)) {
+    out[name] = add(origin, scale(applyRow(top.matrix, v, buffer), 0.001))
+  }
+  return out
+}
+
+export function buildHead(person: HeadPerson, ringMetres?: V3[]): Head {
+  const { shape, cage, ring, origin, top } = prepare(person, ringMetres)
+  const buffer = cageBuffer(cage, top)
+  const positions = new Float32Array((top.count + RING) * 3)
+  const field = asymmetryField(person.seed)
+  const eyes = [cage.eye, { centre: [-cage.eye.centre[0], cage.eye.centre[1], cage.eye.centre[2]] as V3 }]
+  for (let i = 0; i < top.count; i++) {
+    let p = applyRow(top.matrix, i, buffer)
+    p = neckMuscles(p, shape, person.sex)
+    for (const eye of eyes) p = insideEye(eye, p, 0.2)
+    positions.set(add(origin, scale(field(p), 0.001)), i * 3)
+  }
+  ring.forEach((p, i) => positions.set(p, (top.count + i) * 3))
+  const indices = stitch(positions, top, ring)
+  const region = new Uint8Array(top.count + RING)
+  region.set(top.region)
+  const landmarks: Record<string, V3> = {}
+  for (const [name, v] of Object.entries(cage.named)) landmarks[name] = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
+  const limit = (v: number): V3 => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
+  const lashes = [...cage.lashes.map((line) => line.map(limit)), ...cage.lashes.map((line) => line.map((v) => limit(top.mirror[v])))]
+  return {
+    shape, positions, indices, region, landmarks, origin, lashes,
+    eyes: eyes.map((e) => add(origin, scale(field(e.centre), 0.001))),
+  }
+}
+
+// Sternocleidomastoid from behind the ear to beside the notch of the chest, and the larynx.
+function neckMuscles(p: V3, shape: Shape, sex: number): V3 {
+  if (p[1] > -40) return p
+  const lean = 1 - smoothstep(380, 440, shape.neckGirth) * 0.6
+  const top: V3 = [50, -38, -24], bottom: V3 = [14, -175, 34]
+  const x = Math.abs(p[0])
+  const d = sub(bottom, top)
+  const t = Math.max(0, Math.min(1, ((x - top[0]) * d[0] + (p[1] - top[1]) * d[1] + (p[2] - top[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)))
+  // Distance measured across the neck surface, ignoring depth so the band follows the skin.
+  const near = Math.hypot(x - (top[0] + d[0] * t), (p[2] - (top[2] + d[2] * t)) * 0.55)
+  const under = smoothstep(-55, -100, p[1])
+  const band = Math.exp(-((near / 10) ** 2)) * 3.2 * lean * under
+  const hollow = Math.exp(-(((near - 19) / 9) ** 2)) * 1.2 * lean * under
+  const radial = Math.hypot(p[0], p[2] + 14) || 1
+  const push = band - hollow
+  const larynx = Math.exp(-((p[0] / 9) ** 2) - (((p[1] + 122) / 10) ** 2)) * (p[2] > 0 ? 1 : 0) * sex * 3.5 * lean
+  return [p[0] + (p[0] / radial) * push, p[1], p[2] + ((p[2] + 14) / radial) * push + larynx]
+}
+
+// Join the subdivided bottom edge to the 48 ring vertices.
+let stitched: Uint32Array | undefined
+function stitch(positions: Float32Array, top: Topology, ring: V3[]): Uint32Array {
+  if (stitched) return stitched
+  const edges = new Map<string, [number, number]>()
+  for (let t = 0; t < top.indices.length; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const a = top.indices[t + e], b = top.indices[t + ((e + 1) % 3)]
+      if (edges.has(`${b},${a}`)) edges.delete(`${b},${a}`)
+      else edges.set(`${a},${b}`, [a, b])
+    }
+  }
+  const next = new Map([...edges.values()].map(([a, b]) => [a, b]))
+  const loop: number[] = [next.keys().next().value!]
+  while (next.get(loop[loop.length - 1]) !== loop[0]) loop.push(next.get(loop[loop.length - 1])!)
+  const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
+  const angle = (i: number) => Math.atan2(positions[i * 3] - centre[0], positions[i * 3 + 2] - centre[2])
+  // Order the edge loop by angle, starting at the front and going towards +x like the ring.
+  if (Math.sin(angle(loop[1]) - angle(loop[0])) < 0) loop.reverse()
+  let start = 0
+  loop.forEach((v, i) => {
+    if (Math.abs(angle(v)) < Math.abs(angle(loop[start]))) start = i
+  })
+  const edge = [...loop.slice(start), ...loop.slice(0, start)]
+  const rim = Array.from({ length: RING }, (_, i) => top.count + i)
+  const fraction = (list: number[], i: number) => i / list.length
+  const triangles: number[] = []
+  let i = 0, j = 0
+  while (i < edge.length || j < rim.length) {
+    const takeEdge = j >= rim.length || (i < edge.length && fraction(edge, i + 1) <= fraction(rim, j + 1))
+    if (takeEdge) {
+      triangles.push(edge[i % edge.length], rim[j % rim.length], edge[(i + 1) % edge.length])
+      i++
+    } else {
+      triangles.push(edge[i % edge.length], rim[j % rim.length], rim[(j + 1) % rim.length])
+      j++
+    }
+  }
+  stitched = new Uint32Array([...top.indices, ...triangles])
+  return stitched
+}
+
+export { Region, distance }
