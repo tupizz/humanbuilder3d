@@ -246,7 +246,7 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
   const footBone = `foot_${side}`, ball = `ball_${side}`
   interface Section { y: number; z: number; tilt: number; a: number; top: number; bottom: number; arch: number; weights: Weights }
   const sections: Section[] = [
-    { y: m.joints.ankle[1] / k - 0.002, z: -0.002, tilt: 14, a: 0.036, top: 0.036, bottom: 0.045, arch: 0, weights: [[`calf_twist_01_${side}`, 0.4], [footBone, 0.6]] },
+    { y: m.joints.ankle[1] / k - 0.002, z: -0.002, tilt: 14, a: 0.0335, top: 0.034, bottom: 0.045, arch: 0, weights: [[`calf_twist_01_${side}`, 0.4], [footBone, 0.6]] },
     { y: 0.051, z: -0.004, tilt: 46, a: 0.036, top: 0.04, bottom: 0.064, arch: 0, weights: [[footBone, 1]] },
     { y: 0.043, z: 0.016, tilt: 74, a: 0.04, top: 0.036, bottom: 0.045, arch: 0.004, weights: [[footBone, 1]] },
     { y: 0.0345, z: 0.053, tilt: 90, a: 0.042, top: 0.033, bottom: 0.0335, arch: 0.014, weights: [[footBone, 1]] },

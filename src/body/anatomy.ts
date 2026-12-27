@@ -22,7 +22,7 @@ export interface Build {
 
 export function composition(person: Person): Build {
   const female = 1 - person.sex
-  const muscle = clamp((person.muscle - (16.3 + 3.7 * person.sex)) / (1.4 + 0.4 * person.sex), -2, 3.5)
+  const muscle = clamp((person.muscle - (16.3 + 3.7 * person.sex)) / (1.4 + 0.4 * person.sex), -2, 2.6)
   const fat = clamp(person.fat - (0.2 - 0.07 * person.sex), -0.1, 0.32)
   const soft = 0.014 + 0.13 * Math.max(0, fat) + 0.012 * female
   return { muscle, fat, soft, female, belly: Math.max(0, fat) * (0.45 + person.fatPattern), low: Math.max(0, fat) * (1.45 - person.fatPattern) }
@@ -87,7 +87,7 @@ function trunk(person: Person, m: Measures, j: Joints): Sdf {
     const seat = surface(h.buttock, 'back')
     parts.push({ f: ellipsoid([x(0.066), h.buttock + 0.008 * s, seat + 0.073 * s - 0.008 * c.low * s], [0.073 * s * (1 + 0.3 * c.low), 0.088 * s, (0.063 + 0.045 * c.low) * s], [0.22 * side, 1, -0.2], [1, -0.12 * side, 0.45 * side]), k: 0.022 + soft * 0.6 })
     // saddle and flank fat
-    if (c.low > 0.02) parts.push({ f: ellipsoid([side * (m.breadth.hip / 2 - 0.035 * s), h.trochanter - 0.03 * s, -0.02 * s], [(0.03 + 0.09 * c.low) * s, 0.1 * s, (0.05 + 0.09 * c.low) * s]), k: 0.05 })
+    if (c.low > 0.02) parts.push({ f: ellipsoid([side * (m.breadth.hip / 2 - 0.035 * s), h.trochanter - 0.03 * s, -0.02 * s], [(0.028 + 0.055 * c.low) * s, 0.12 * s, (0.05 + 0.08 * c.low) * s]), k: 0.07 })
     if (c.belly > 0.04) parts.push({ f: ellipsoid([side * waist * 0.66, h.iliocristale + 0.016 * s, -0.022 * s], [(0.022 + 0.11 * c.belly) * s, 0.062 * s, (0.05 + 0.14 * c.belly) * s], [0, 1, 0.2], [1, 0.25 * side, 0]), k: 0.045 })
     // lean, built people: the front of the belly in blocks, the ribs' edge
     const define = clamp((0.1 - c.fat) * 8, 0, 1) * clamp(0.4 + c.muscle * 0.6, 0, 1)
@@ -159,7 +159,7 @@ function legField(person: Person, m: Measures, j: Joints, side: Side): Sdf {
   const calf = m.girth.calf / (2 * Math.PI)
   const ankle = m.girth.ankle / (2 * Math.PI)
   const knee = low * 0.9 + 0.012 * person.fat
-  const bulk = 1 + 0.14 * c.muscle
+  const bulk = 1 + 0.07 * c.muscle
   const soft = c.soft
   const axis = normalize(sub(frame.at(1), frame.at(0)))
   const rings = legRings(person, m).map((r) => ({ s: r.s, a: r.b * 0.95, b: r.a * 0.95 }))
