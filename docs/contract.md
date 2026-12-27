@@ -6,12 +6,12 @@ Change it only through the coordinator, and only with a reason that a picture or
 
 ## 1. The rule that comes first: everything is generated here
 
-The people, their skeletons, faces, skin, hair and movements come out of code written in this repository.
+The people, their skeletons, faces, skin, hair and movements come out of code written in this repository, with the three exceptions named below.
 
 Not allowed, in the product or as a hidden starting point:
 
 - human meshes, rigs, blend shapes or parametric human models made by others (Anny, MakeHuman, MPFB, SMPL, MetaHuman, ICT, FLAME, Blender's human base meshes and similar), except the two named below;
-- recorded or purchased motion clips;
+- purchased motion clips, and recorded ones outside the third exception below;
 - scanned or downloaded skin, eye or hair textures;
 - meshes, textures or motions made by a generative AI service.
 
@@ -30,7 +30,17 @@ Until the real head is joined, MHR's own head stands in, in plain clay. After th
 The licence must allow commercial use, its notices go with the product, and the downloads stay outside git: only our own reduced files enter.
 No generated person copies a real one: no photograph or scan is fitted and nobody is made to look like somebody.
 What the models do not know stays our work: muscle, old age and children, as our own shapes on top of theirs.
-Skin, eyes, hair, clothes and movement keep the rule.
+Skin, eyes, hair and clothes keep the rule.
+
+Third exception, decided by the owner on 2026-12-27 after seeing film 1 of `move-base-1`: **movement is learned from real people**, for every action.
+
+- Two forms are allowed: curves reduced from many people (a mean and its main variations, steered by speed, height, weight, age and sex), and short pieces of one recording for what happens once, such as stopping from a run or lifting a box.
+- The source page must allow use in a commercial product. The sentence, link and date go to `docs/SOURCES.md`, and the notice each source asks for goes with the product. An unclear licence means the data stays out.
+- Only our own reduced files enter git. Recordings stay outside it, and the scripts that reduce them are in `tools/base-movimento`.
+- Nothing learned from the CMU library is offered as a file of movement, for sale or for download on its own. Its terms forbid reselling the data, even converted.
+- The engine keeps the last word: where and when a foot lands, balance, direction, contacts, joint limits, and the same bytes for the same person. What is learned passes through our angles.
+- Where no usable recording exists, our own movement stays, and `docs/movement.md` says so by name.
+- No movement is made to be recognised as one real person.
 
 ## 2. Target
 
