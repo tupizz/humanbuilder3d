@@ -3,10 +3,13 @@ import { describe, expect, test } from 'vitest'
 import { bone } from '../../body/skeleton.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type PersonPatch } from '../../person/person.ts'
-import { intrusion, record, slide, type Moment, type Script } from '../analyse.ts'
+import { intrusion, known, moves, record, slide, type Moment, type Script } from '../analyse.ts'
 import type { Command } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
 import { createRig } from '../solver.ts'
+import { Doing } from './doing.ts'
+import { Known, type Fetch } from './known.ts'
+import { mobile } from './recorded.ts'
 
 const FPS = 60, GO = 1, STOP = 6
 const body = (patch: PersonPatch, seed = 1) => { const person = createPerson(seed, patch); return { person, rig: createRig(measure(person)) } }
@@ -106,4 +109,70 @@ test('whatever is asked next, nothing jumps: walk, run, crouch, stairs, stop, in
     const cut = m.slice(0, 700).concat(m.slice(716))
     expect(jump(cut)).toBeGreaterThan(60)
   }
+})
+
+describe('stairs', () => {
+  // a shoe of 29 cm on a tread of 24: the heel has nowhere to stand but over the edge
+  const { person, rig } = body(FIVE.tall)
+  const sunk = (m: Moment[]) => Math.min(...m.flatMap((x) => [x.clearance.l, x.clearance.r]))
+  test('of 20 cm are climbed by somebody of 2 m, with no tip of a shoe in a step', () => {
+    const m = record(rig, person, [{ at: 0.3, command: { action: 'stairs', direction: 'up', riser: 0.2, count: 4 } }], 9)
+    expect(m.at(-1)!.frame.step.l.y).toBeCloseTo(0.8, 6)
+    expect(sunk(m)).toBeGreaterThan(-0.003)
+    // the measure sees a body that is 1 cm low
+    expect(Math.min(...m.map((x) => x.soles.l.toe[1] - 0.01 - m.mover.ground(x.soles.l.toe[0], x.soles.l.toe[2])))).toBeLessThan(-0.003)
+  })
+})
+
+describe('what is fetched on first use', () => {
+  const { person, rig } = body(FIVE.man), up: Command = { action: 'stairs', direction: 'up' }
+  const somebody = (fetch: Partial<Fetch>) => {
+    const few = new Known({ ...known.curves, up: undefined, down: undefined }, { ...known.lib, pieces: known.lib.pieces.filter((p) => p.low === undefined) }, { stairs: () => new Promise(() => {}), acts: () => new Promise(() => {}), ...fetch })
+    return mobile(few)(rig, person)
+  }
+  const later = () => new Promise((r) => setTimeout(r))
+  const height = (m: ReturnType<typeof moves>) => m.current.step.l.y
+  test('makes the order wait, and then stairs are climbed as people do', async () => {
+    let come!: () => void
+    const m = somebody({ stairs: () => new Promise((r) => (come = () => r({ up: known.curves.up, down: known.curves.down }))) }), ready = moves(rig, person)
+    m.command(up)
+    m.advance(1)
+    expect(m.flights).toHaveLength(0)
+    come()
+    await later()
+    expect(m.flights).toHaveLength(1)
+    ready.advance(1)
+    ready.command(up)
+    for (let i = 0; i < 480; i++) m.advance(1 / 60), ready.advance(1 / 60)
+    expect(height(m)).toBeGreaterThan(0.5)
+    expect(m.current.world.position).toEqual(ready.current.world.position)
+  })
+  test('gives way to a newer order', async () => {
+    let come!: () => void
+    const m = somebody({ stairs: () => new Promise((r) => (come = () => r({ up: known.curves.up, down: known.curves.down }))) })
+    m.command(up)
+    m.command({ action: 'walk' })
+    come()
+    await later()
+    for (let i = 0; i < 240; i++) m.advance(1 / 60)
+    expect(m.flights).toHaveLength(0)
+    expect(m.current.state).toBe('walk')
+  })
+  test('is done by the engine when it cannot be had, and asked for again the next time', async () => {
+    let asked = 0
+    const m = somebody({ stairs: () => (asked++, Promise.reject(new Error('offline'))), acts: () => Promise.resolve({ lib: { names: known.lib.names, pieces: known.lib.pieces.filter((p) => p.low !== undefined) }, Doing }) })
+    m.command(up)
+    await later()
+    for (let i = 0; i < 540; i++) m.advance(1 / 60)
+    expect(height(m)).toBeGreaterThan(1)
+    m.command(up)
+    await later()
+    expect(asked).toBe(2)
+    m.command({ action: 'stop' })
+    for (let i = 0; i < 180; i++) m.advance(1 / 60)
+    m.command({ action: 'crouch', depth: 1 })
+    await later()
+    for (let i = 0; i < 180; i++) m.advance(1 / 60)
+    expect(m.current.state).toBe('crouch')
+  })
 })
