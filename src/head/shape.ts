@@ -1,5 +1,7 @@
 // Person record -> named shape values in millimetres and degrees.
-import { createRandom } from './random.ts'
+import { createRng } from '../person/rng.ts'
+import { measure } from '../person/measure.ts'
+import type { Person } from '../person/person.ts'
 import { clamp, lerp } from './math.ts'
 
 // [female mean, female sd, male mean, male sd, loadings on size, breadth, length, fat]
@@ -69,15 +71,6 @@ export const faceControls = {
 
 export type FaceControl = keyof typeof faceControls
 
-export type HeadPerson = {
-  seed: number
-  sex: number
-  age: number
-  fat: number
-  face?: Partial<Record<FaceControl, number>>
-  skin?: { melanin?: number; blood?: number; tan?: number; freckles?: number }
-}
-
 // Four unnamed poles of the Brazilian mix; each person is a blend. Offsets are in standard
 // deviations, guessed from the direction of published group differences.
 const poles: Partial<Record<ShapeName, number>>[] = [
@@ -88,14 +81,14 @@ const poles: Partial<Record<ShapeName, number>>[] = [
 ]
 
 export function poleWeights(seed: number): number[] {
-  const random = createRandom(seed ^ 0x51a7)
+  const random = createRng(seed, 'face.mix')
   const raw = [0.44, 0.22, 0.08, 0.26].map((share) => Math.pow(-Math.log(1 - random.next()), 2.2) * share)
   const sum = raw.reduce((a, b) => a + b)
   return raw.map((w) => w / sum)
 }
 
-export function shapeOf(person: HeadPerson): Shape {
-  const random = createRandom(person.seed ^ 0xface)
+export function shapeOf(person: Person): Shape {
+  const random = createRng(person.seed, 'face.shape')
   const size = random.normal(), breadth = random.normal(), long = random.normal()
   const weights = poleWeights(person.seed)
   const average = [0.44, 0.22, 0.08, 0.26]
@@ -105,19 +98,29 @@ export function shapeOf(person: HeadPerson): Shape {
   const age = clamp(person.age, 18, 90)
   const old = clamp((age - 30) / 45, 0, 1)
   const shape = {} as Shape
+  const body = measure(person)
   for (const name of Object.keys(table) as ShapeName[]) {
     const [fm, fs, mm, ms, ls = 0, lb = 0, ll = 0, lf = 0] = table[name] as Row
     const own = Math.sqrt(Math.max(0.15, 1 - ls * ls - lb * lb - ll * ll))
     let z = ls * size + lb * breadth + ll * long + own * random.normal()
     let pole = 0
     for (let p = 0; p < 4; p++) pole += (weights[p] - average[p]) * (poles[p][name] ?? 0)
-    z = clamp(z * 0.95 + pole, -2.2, 2.2) + lf * clamp(fat, -1.5, 2.5) * 0.75
+    z = clamp(z * 0.95 + pole, -2.2, 2.2)
+    const drawn = z
+    z += lf * clamp(fat, -1.5, 2.5) * 0.75
+    let byHand = 0
     for (const [control, effects] of Object.entries(faceControls)) {
-      const amount = person.face?.[control as FaceControl] ?? 0
-      z += amount * ((effects as Partial<Record<ShapeName, number>>)[name] ?? 0)
+      const amount = clamp(person.face[control] ?? 0, -2.5, 2.5)
+      byHand += amount * ((effects as Partial<Record<ShapeName, number>>)[name] ?? 0)
     }
-    shape[name] = lerp(fm, mm, male) + clamp(z, -3, 3) * lerp(fs, ms, male)
+    shape[name] = lerp(fm, mm, male) + clamp(z + byHand, -3, 3) * lerp(fs, ms, male)
+    // The body decides the size of the head; the face only varies around it.
+    const sd = lerp(fs, ms, male)
+    if (name === 'headLength') shape[name] = body.head.length * 1000 + clamp(drawn * 0.6 + byHand, -2, 2) * sd
+    if (name === 'headBreadth') shape[name] = body.head.breadth * 1000 + clamp(drawn * 0.6 + byHand, -2, 2) * sd
   }
+  shape.headHeight = (person.height - body.head.tragionY) * 1000
+  shape.neckGirth = body.girth.neck * 1000
   // Young adult -> 41-65, Brazilian women (Tab. in docs/SOURCES.md); applied to both sexes.
   shape.eyeHeight -= 1.3 * old
   shape.noseWidth += 1.8 * old

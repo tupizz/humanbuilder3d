@@ -1,13 +1,18 @@
 // Person record -> one closed head down to the neck ring, plus the fixed subdivision that smooths it.
-import { add, distance, scale, smoothstep, sub, type V3 } from './math.ts'
-import { createRandom } from './random.ts'
+import { add, scale, smoothstep, sub, type V3 } from './math.ts'
 import { createWarp } from './rbf.ts'
-import { shapeOf, type HeadPerson, type Shape } from './shape.ts'
+import { shapeOf, type Shape } from './shape.ts'
+import { createRng } from '../person/rng.ts'
+import { measure } from '../person/measure.ts'
+import { neckRing, type NeckRing } from '../person/neck.ts'
+import type { Person } from '../person/person.ts'
+import { regionId, type SkinnedPart } from '../person/part.ts'
+import { bone } from '../body/skeleton.ts'
 import { Region, buildCage, insideEye, type Cage } from './cage.ts'
 import { applyRow, compile, subdivide, type Matrix, type Subdivision } from './subdivide.ts'
-import { neckRingStandin, RING } from './neck-standin.ts'
 
 const LEVELS = 2
+const RING = 48
 
 type Topology = {
   mirror: Int32Array // full cage index of each half vertex's mirror image
@@ -49,7 +54,7 @@ function cageBuffer(cage: Cage, top: Topology): Float32Array {
 }
 
 // Subdivision rounds everything off; pull the cage until the measured points sit where the person's sizes say.
-const smooth = ['n', 'g', 'prn', 'sn', 'sl', 'pg', 'gn', 'zy', 'go', 'ft', 'al', 'op', 'eu', 'tr']
+const smooth = ['v', 'n', 'g', 'prn', 'sn', 'sl', 'pg', 'gn', 'zy', 'go', 'ft', 'al', 'op', 'eu', 'tr']
 const local = ['en', 'ex', 'ch', 'sto', 'stoLow', 'ls', 'li', 'cph', 't']
 
 function correct(cage: Cage, top: Topology) {
@@ -63,6 +68,7 @@ function correct(cage: Cage, top: Topology) {
       const goal: V3 = [t[0] === 0 ? 0 : t[0], t[1], t[2]]
       // Widths are what the tables measure; keep height and depth of side points as sculpted.
       if (name === 'zy' || name === 'eu' || name === 'ft') goal.splice(1, 2, p[1], p[2])
+      if (name === 'v') goal[2] = p[2]
       from.push(p)
       to.push(goal)
       if (p[0] > 1) {
@@ -86,36 +92,41 @@ function correct(cage: Cage, top: Topology) {
   }
 }
 
-export type Head = {
+export type Head = SkinnedPart & {
+  seam: Uint32Array
   shape: Shape
-  positions: Float32Array // metres, the ring's frame
-  indices: Uint32Array
-  region: Uint8Array
+  /** finer than `region`: which zone of the face, for colour and material */
+  zone: Uint8Array
   landmarks: Record<string, V3> // metres
   eyes: V3[] // left, right eyeball centres, metres
   origin: V3 // head frame origin, metres
   lashes: V3[][] // per eye and lid: upper left, lower left, upper right, lower right
 }
 
-function prepare(person: HeadPerson, ringMetres?: V3[]) {
+const ringPoints = (ring: NeckRing): V3[] =>
+  Array.from({ length: RING }, (_, i): V3 => [ring.positions[i * 3], ring.positions[i * 3 + 1], ring.positions[i * 3 + 2]])
+
+function prepare(person: Person) {
   const shape = shapeOf(person)
-  const ring = ringMetres ?? neckRingStandin(shape.neckGirth)
-  const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
-  // Head frame origin, above and ahead of the ring's centre.
-  const origin: V3 = [centre[0], centre[1] + 0.000_69 * shape.lowerFace + 0.108, centre[2] + 0.02]
+  const body = measure(person)
+  const neck = neckRing(body)
+  const ring = ringPoints(neck)
+  // Head frame: y = 0 at the ear canals; in depth, the eyeballs sit where the body puts the eye joints.
+  const eyeDepth = shape.depthNasion ** 2 - (shape.headBreadth * 0.476) ** 2 - (shape.noseHeight * 0.57) ** 2
+  const origin: V3 = [0, body.head.tragionY, body.joints.eye[2] - (Math.sqrt(Math.max(400, eyeDepth)) - 20.5) / 1000]
   const local = ring.map((p) => scale(sub(p, origin), 1000))
   const cage = buildCage(shape, local)
-  topology ??= buildTopology(buildCage(shape, local))
+  topology ??= buildTopology(cage)
   correct(cage, topology)
-  return { shape, cage, ring, origin, top: topology }
+  return { shape, cage, neck, ring, origin, top: topology }
 }
 
 // No face is a mirror image: small odd fields, the same for skin and eyeballs.
 function asymmetryField(seed: number): (p: V3) => V3 {
-  const random = createRandom(seed ^ 0xa5a5)
+  const random = createRng(seed, 'face.asymmetry')
   const [a, b, c, d, e] = Array.from({ length: 5 }, () => random.normal())
   return (p) => {
-    const face = smoothstep(-125, -60, p[1])
+    const face = smoothstep(-105, -60, p[1])
     const side = Math.max(-1, Math.min(1, p[0] / 45))
     const eyeBand = Math.exp(-(((p[1] - 18) / 28) ** 2))
     const mouthBand = Math.exp(-(((p[1] + 48) / 24) ** 2))
@@ -128,8 +139,9 @@ function asymmetryField(seed: number): (p: V3) => V3 {
   }
 }
 
-export function headLandmarks(person: HeadPerson, ring?: V3[]): Record<string, V3> {
-  const { cage, top, origin } = prepare(person, ring)
+/** The measured points only, without building the mesh. Metres. */
+export function headLandmarks(person: Person): Record<string, V3> {
+  const { cage, top, origin } = prepare(person)
   const buffer = cageBuffer(cage, top)
   const out: Record<string, V3> = {}
   for (const [name, v] of Object.entries(cage.named)) {
@@ -138,28 +150,64 @@ export function headLandmarks(person: HeadPerson, ring?: V3[]): Record<string, V
   return out
 }
 
-export function buildHead(person: HeadPerson, ringMetres?: V3[]): Head {
-  const { shape, cage, ring, origin, top } = prepare(person, ringMetres)
+export function buildHead(person: Person): Head {
+  const { shape, cage, neck, ring, origin, top } = prepare(person)
   const buffer = cageBuffer(cage, top)
-  const positions = new Float32Array((top.count + RING) * 3)
+  const total = top.count + RING
+  const positions = new Float32Array(total * 3)
+  const local: V3[] = []
   const field = asymmetryField(person.seed)
   const eyes = [cage.eye, { centre: [-cage.eye.centre[0], cage.eye.centre[1], cage.eye.centre[2]] as V3 }]
   for (let i = 0; i < top.count; i++) {
     let p = applyRow(top.matrix, i, buffer)
     p = neckMuscles(p, shape, person.sex)
     for (const eye of eyes) p = insideEye(eye, p, 0.2)
+    local.push(p)
     positions.set(add(origin, scale(field(p), 0.001)), i * 3)
   }
   ring.forEach((p, i) => positions.set(p, (top.count + i) * 3))
   const indices = stitch(positions, top, ring)
-  const region = new Uint8Array(top.count + RING)
-  region.set(top.region)
+
+  const zone = new Uint8Array(total)
+  zone.set(top.region)
+  const region = new Uint8Array(total).fill(regionId('skin'))
+  const uvs = new Float32Array(total * 2)
+  const skinIndex = new Uint16Array(total * 4)
+  const skinWeight = new Float32Array(total * 4)
+  const bones = [bone('head'), bone('jaw'), bone('neck_01'), bone('neck_02')]
+  const jawFull = new Float32Array(cageBuffer(cage, top).length)
+  cage.jaw.forEach((w, i) => (jawFull[i * 3] = jawFull[top.mirror[i] * 3] = w))
+  const ringFront = ring[0][1], ringBack = ring[RING / 2][1], halfDepth = (ring[0][2] - ring[RING / 2][2]) / 2
+  const centreZ = (ring[0][2] + ring[RING / 2][2]) / 2
+  for (let i = 0; i < total; i++) {
+    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2]
+    if (zone[i] === Region.lip) region[i] = regionId('lip')
+    if (zone[i] === Region.ear) region[i] = regionId('ear')
+    if (zone[i] === Region.scalp) region[i] = regionId('scalp')
+    uvs[i * 2] = Math.abs(Math.atan2(x, z - centreZ)) / Math.PI
+    uvs[i * 2 + 1] = (y - ringFront) / (person.height - ringFront)
+    skinIndex.set(bones, i * 4)
+    if (i >= top.count) {
+      const k = i - top.count
+      skinWeight.set([0, 0, neck.weights[k * 2], neck.weights[k * 2 + 1]], i * 4)
+      continue
+    }
+    const jaw = applyRow(top.matrix, i, jawFull)[0]
+    // Above the ring the neck gives way to the head over four centimetres.
+    const t = Math.max(-1, Math.min(1, (z - centreZ) / halfDepth))
+    const above = y - (ringBack + (ringFront - ringBack) * (t + 1) / 2)
+    const head = Math.max(jaw, smoothstep(0, 0.045, above))
+    skinWeight.set([head * (1 - jaw), head * jaw, (1 - head) * 0.2, (1 - head) * 0.8], i * 4)
+  }
+
   const landmarks: Record<string, V3> = {}
   for (const [name, v] of Object.entries(cage.named)) landmarks[name] = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
   const limit = (v: number): V3 => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
   const lashes = [...cage.lashes.map((line) => line.map(limit)), ...cage.lashes.map((line) => line.map((v) => limit(top.mirror[v])))]
   return {
-    shape, positions, indices, region, landmarks, origin, lashes,
+    shape, positions, indices, uvs, skinIndex, skinWeight, region, zone, landmarks, origin, lashes,
+    morphs: {},
+    seam: Uint32Array.from({ length: RING }, (_, i) => top.count + i),
     eyes: eyes.map((e) => add(origin, scale(field(e.centre), 0.001))),
   }
 }
@@ -225,4 +273,4 @@ function stitch(positions: Float32Array, top: Topology, ring: V3[]): Uint32Array
   return stitched
 }
 
-export { Region, distance }
+export { Region }

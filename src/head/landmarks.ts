@@ -37,9 +37,8 @@ export function landmarks(s: Shape) {
   const go: V3 = [s.jawBreadth / 2, -s.ramusHeight * 0.93, 14 * (s.depthChin / 146.6)]
   const zy: V3 = [s.faceBreadth / 2, -2, depth(s.depthSubnasale, 0) * 0.37]
   const ft: V3 = [s.foreheadBreadth / 2, yN + 16, n[2] * 0.66]
-  const top: V3 = [0, s.headHeight + 2, -3]
+  const top: V3 = [0, s.headHeight, -3]
   const op: V3 = [0, 38, glabella[2] - s.headLength]
-  const neck = s.neckGirth / 397.6
   const jawZ = (gn[2] - 93) * 0.6
 
   // [name, template position, person position]
@@ -62,9 +61,6 @@ export function landmarks(s: Shape) {
     ['chinSide', [22, -89, 84], [s.chinWidth * 0.52, gn[1] + 1.5, gn[2] - 10]],
     ['jaw', [42, -80, 55], [go[0] * 0.7, (go[1] + gn[1]) * 0.53, 55 + jawZ]],
     ['submental', [0, -99, 54], [0, gn[1] - 9.5, 54 + jawZ]],
-    ['throat', [0, -122, 40], [0, gn[1] - 32, -18 + 58 * neck]],
-    ['neckSide', [55, -115, -14], [55 * neck, -115, -14]],
-    ['nape', [0, -105, -66], [0, -105, -14 - 52 * neck]],
     ['ear', [73, 28, -10], [s.headBreadth * 0.474, 28, -10]],
   ]
   return { list, n, prn, sn, pg, gn, g: glabella, sto, sl, t, en, ex, al, go, zy, ft, top, op }

@@ -37,6 +37,7 @@ export function insideEye(eye: Eye, p: V3, clearance: number): V3 {
 export type Cage = {
   points: V3[]
   region: number[]
+  jaw: number[] // share of the jaw bone, 0..1
   faces: number[][]
   named: Record<string, number>
   targets: Record<string, V3>
@@ -57,11 +58,15 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   }
   const warp = createWarp(from, to, 4)
 
-  const points: V3[] = [], region: number[] = [], faces: number[][] = []
+  const points: V3[] = [], region: number[] = [], jaw: number[] = [], faces: number[][] = []
+  // The jaw carries what is below the mouth line and in front of the hinge.
+  const jawAt = (p: V3) => smoothstep(marks.sto[1] + 4, marks.sto[1] - 22, p[1]) * smoothstep(5, 55, p[2]) *
+    smoothstep(marks.gn[1] - 22, marks.gn[1] - 2, p[1])
   const named: Record<string, number> = {}
   const vertex = (p: V3, r: number = Region.skin) => {
     points.push(p)
     region.push(r)
+    jaw.push(jawAt(p))
     return points.length - 1
   }
   const onMidline = (p: V3) => (Math.abs(p[0]) < 1e-6 ? ([0, p[1], p[2]] as V3) : p)
@@ -102,17 +107,17 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
       else if (a === FRONT) cap[a][b] = at(FRONT + b, 0)
       else if (b === SIDE) cap[a][b] = at(U - a, 0)
       else {
-        const s = a / FRONT, t = b / SIDE
-        let p: V3 = [0, 0, 0]
-        for (let d = 0; d < 3; d++) {
-          p[d] = lerp(rim(a)[d], rim(U - a)[d], t) + lerp(mid(b)[d], rim(FRONT + b)[d], s)
-            - lerp(lerp(rim(0)[d], rim(FRONT)[d], s), lerp(rim(U)[d], rim(FRONT + SIDE)[d], s), t)
-        }
-        // A round dome: height falls off slowly from the sagittal curve, fast near the sides.
-        const low = rim(FRONT + b)[1]
-        const high = mid(b)[1]
-        if (a === 0) p = mid(b)
-        else p = [p[0], Math.max(p[1], low + (high - low) * Math.sqrt(1 - Math.pow(s, 1.75))), p[2]]
+        const s = a / FRONT
+        let p: V3
+        // A round dome from the sagittal curve down to the side: an elliptic arc, a little fuller than round.
+        const side = rim(FRONT + b)
+        const high = mid(b)
+        const angle = (s * Math.PI) / 2
+        p = a === 0 ? high : [
+          side[0] * Math.pow(Math.sin(angle), 0.92),
+          side[1] + (high[1] - side[1]) * Math.pow(Math.cos(angle), 0.85),
+          lerp(high[2], side[2], s * s),
+        ]
         cap[a][b] = vertex(onMidline(warp(p)), Region.scalp)
       }
     }
@@ -121,25 +126,57 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
     for (let b = 0; b < SIDE; b++) faces.push([cap[a][b], cap[a + 1][b], cap[a + 1][b + 1], cap[a][b + 1]])
   }
 
-  // Neck: the last two rows run into whatever ring the body hands over.
+  // Neck: the lowest rows run from the jaw line, or the base of the skull, into whatever ring the body hands over.
   const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
   const ringAt = (angle: number): V3 => {
-    const around = ring.slice(0, ring.length / 2 + 1).map((p) => [Math.atan2(p[0] - centre[0], p[2] - centre[2]), p] as const)
-    for (let i = 1; i < around.length; i++) {
-      const [a1, p1] = around[i], [a0, p0] = around[i - 1]
-      const end = i === around.length - 1 ? Math.PI : a1
-      if (angle <= end) return mix(p0, p1, clamp((angle - a0) / (end - a0 || 1), 0, 1))
-    }
-    return around[around.length - 1][1]
+    const half = ring.slice(0, ring.length / 2 + 1)
+    const angles = half.map((p, i) => (i === 0 ? 0 : i === half.length - 1 ? Math.PI : Math.atan2(p[0] - centre[0], p[2] - centre[2])))
+    let i = 1
+    while (i < half.length - 1 && angles[i] < angle) i++
+    return mix(half[i - 1], half[i], clamp((angle - angles[i - 1]) / (angles[i] - angles[i - 1] || 1), 0, 1))
   }
+  // Row where each column lets go of the sculpt, changing gradually so no crease shows where it does.
+  const anchors = [15, 15, 15, 15, 14.8, 14.4, 13.9, 13.3, 12.7, 12.1, 11.5, 11.1, 11, 11, 11, 11, 11, 11]
   for (let u = 0; u < COLUMNS; u++) {
-    const above = points[at(u, ROWS - 3)]
+    const anchor = anchors[u]
+    const above = mix(points[at(u, Math.floor(anchor))], points[at(u, Math.ceil(anchor))], anchor % 1)
     const angle = u === 0 ? 0 : u === COLUMNS - 1 ? Math.PI : Math.atan2(above[0], above[2] - centre[2])
     const end = ringAt(angle)
-    for (const [row, t] of [[ROWS - 2, 0.38], [ROWS - 1, 0.74]]) {
+    for (let row = Math.floor(anchor) + 1; row < ROWS; row++) {
+      const t = (row - anchor) / (ROWS - anchor)
       const p = mix(above, end, t)
-      points[at(u, row)] = u === 0 || u === COLUMNS - 1 ? [0, p[1], p[2]] : p
+      // The nape and the sides of the neck curve inwards on the way down.
+      const pinch = 1 - smoothstep(4, 8, u) * 0.07 * Math.sin(Math.PI * t)
+      const v = at(u, row)
+      points[v] = [u === 0 || u === COLUMNS - 1 ? 0 : p[0] * pinch, p[1], centre[2] + (p[2] - centre[2]) * pinch]
+      jaw[v] = 0
     }
+  }
+
+  // The vault and the back of the neck carry no features: relax them so no seam of the grid shows.
+  const neighbours = points.map(() => new Set<number>())
+  for (const f of faces) f.forEach((a, i) => {
+    const b = f[(i + 1) % f.length]
+    neighbours[a].add(b)
+    neighbours[b].add(a)
+  })
+  const bare = new Set<number>()
+  for (const [key, v] of grid) {
+    const u = key % COLUMNS, j = Math.floor(key / COLUMNS)
+    if (j <= 1 || (j === 2 && u > FRONT) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3)) bare.add(v)
+  }
+  for (const line of cap) for (const v of line) bare.add(v)
+  const onSeam = (v: number) => points[v][0] === 0
+  for (let pass = 0; pass < 6; pass++) {
+    const step = pass % 2 ? -0.5 : 0.55 // alternate so the surface does not shrink
+    const moved = [...bare].map((v): [number, V3] => {
+      // A midline vertex sees its mirrored neighbours too.
+      const around = [...neighbours[v]].flatMap((n) => (onSeam(v) && !onSeam(n) ? [points[n], [-points[n][0], points[n][1], points[n][2]] as V3] : [points[n]]))
+      const mean = around.reduce((c, p) => add(c, scale(p, 1 / around.length)), [0, 0, 0] as V3)
+      const p = mix(points[v], mean, step)
+      return [v, onSeam(v) ? [0, p[1], p[2]] : p]
+    })
+    for (const [v, p] of moved) points[v] = p
   }
 
   // Loft from a hole boundary inwards: quads between consecutive loops.
@@ -174,7 +211,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const ringOf = (r: number, build: (i: number, upper: boolean, t: number) => V3, kind: number = Region.skin) =>
     boundary.map((_, i) => vertex(build(i, along[i][1], along[i][0]), r === 0 ? Region.lid : kind))
   const away = (i: number): V3 => normalize([margin[i][0] - eye.centre[0], (margin[i][1] - eye.centre[1]) * 1.8, 0])
-  const crease = (i: number, upper: boolean, t: number) =>
+  const crease = (upper: boolean, t: number) =>
     upper ? shape.creaseHeight * (0.55 + 0.45 * Math.sin(Math.PI * t)) : 3.6
   const fissure = (i: number, clearance: number, out: number): V3 => {
     const d = away(i), x = margin[i][0] + d[0] * out, y = margin[i][1] + d[1] * out
@@ -182,7 +219,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   }
   const e2 = ringOf(2, (i, upper, t) => {
     const b = points[boundary[i]], s = upper ? 1 : -1
-    const up = crease(i, upper, t) + 3.4
+    const up = crease(upper, t) + 3.4
     const x = margin[i][0] + (corner[i] ? away(i)[0] * 4 : 0), y = margin[i][1] + (corner[i] ? 0 : s * up)
     const z = Math.max(onEye(x, y, upper ? 3.6 : 2.6, margin[i][2]), lerp(margin[i][2], b[2], 0.4))
     return [lerp(x, b[0], 0.12), y, Math.min(z, b[2] + 4)]
@@ -191,7 +228,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const e3 = ringOf(3, (i, upper, t) => {
     const s = upper ? 1 : -1
     const x = margin[i][0] + (corner[i] ? away(i)[0] * 2.6 : 0)
-    const y = margin[i][1] + (corner[i] ? 0 : s * crease(i, upper, t))
+    const y = margin[i][1] + (corner[i] ? 0 : s * crease(upper, t))
     const fold = shape.creaseHeight * 0.3
     return [x, y, onEye(x, y, upper ? 2.9 - fold * 0.9 : 1.9, margin[i][2] - 1.5)]
   })
@@ -224,7 +261,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
     return [c[0], sto[1] - 0.5 * fx[k] ** 2 + (up ? height : -height), c[2] + (up ? 1.4 : -0.6) * bow[k]]
   }
   const fullness = (k: number, base: number) => (base + shape.lipProtrusion * 0.25) * Math.sqrt(bow[k] / 1.16)
-  const loop = (r: number, build: (k: number) => V3, kind: number = Region.skin) =>
+  const loop = (build: (k: number) => V3, kind: number = Region.skin) =>
     lipLoop.map((_, k) => {
       const p = build(k)
       return vertex(k === 0 || k === 8 ? [0, p[1], p[2]] : p, kind)
@@ -232,28 +269,29 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const side = (k: number) => (k === 4 ? 0 : upperSide(k) ? 1 : -1)
   // Philtrum: two ridges beside a shallow groove, strongest near the lip.
   const groove = (k: number) => (k === 8 ? -0.9 : k === 7 ? 0.8 : 0)
-  const m2 = loop(2, (k) => {
+  const m2 = loop((k) => {
     const b = border(k)
-    return [b[0], b[1] + side(k) * 1.5, b[2] - 0.5 + groove(k)]
+    return [b[0], b[1] + side(k) * 1.1, b[2] - 1.1 + groove(k)]
   })
-  const m1 = loop(1, (k) => {
+  const m1 = loop((k) => {
     const p = mix(points[lipLoop[k]], points[m2[k]], 0.5)
     return [p[0], p[1], p[2] + groove(k) - (k < 3 ? 1.2 : 0)]
   })
-  const m3 = loop(3, (k) => add(border(k), [0, 0, 0.3 + groove(k) * 0.4]), Region.lip)
-  const m4 = loop(4, (k) => {
+  const m3 = loop((k) => add(border(k), [0, 0, 0.3 + groove(k) * 0.4]), Region.lip)
+  const m4 = loop((k) => {
     const b = border(k), c = contact(k), up = upperSide(k)
-    return [lerp(c[0], b[0], 0.5), lerp(c[1], b[1], up ? 0.5 : 0.56), Math.max(b[2], c[2]) + fullness(k, up ? 1.6 : 2.6)]
+    return [lerp(c[0], b[0], 0.5), lerp(c[1], b[1], up ? 0.5 : 0.56), Math.max(b[2], c[2]) + fullness(k, up ? 1.0 : 1.9)]
   }, Region.lip)
-  const m5 = loop(5, (k) => add(contact(k), [0, side(k) * 0.12, k === 4 ? -1.2 : 0.4]), Region.lip)
+  const m5 = loop((k) => add(contact(k), [0, side(k) * 0.12, k === 4 ? -1.2 : 0.4]), Region.lip)
   const inside = (spread: number, open: number, back: number) => (k: number): V3 => {
     const c = contact(k)
     return [c[0] * spread, c[1] + side(k) * open, c[2] - back]
   }
-  const m6 = loop(6, inside(0.97, 0.3, 4.5), Region.mouth)
-  const m7 = loop(7, inside(1.0, 7, 12), Region.mouth)
-  const m8 = loop(8, inside(0.8, 8, 30), Region.mouth)
+  const m6 = loop(inside(0.97, 0.3, 4.5), Region.mouth)
+  const m7 = loop(inside(1.0, 7, 12), Region.mouth)
+  const m8 = loop(inside(0.8, 8, 30), Region.mouth)
   const lipLoops = [lipLoop, m1, m2, m3, m4, m5, m6, m7, m8]
+  for (const ringOfLip of lipLoops.slice(3)) ringOfLip.forEach((v, k) => (jaw[v] = k < 4 ? 1 : k === 4 ? 0.5 : 0))
   for (let i = 1; i < lipLoops.length; i++) bridge(lipLoops[i - 1], lipLoops[i], false)
   for (let k = 0; k < 3; k++) faces.push([m8[k], m8[k + 1], m8[7 - k], m8[8 - k]])
   faces.push([m8[3], m8[4], m8[5]])
@@ -262,10 +300,10 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   const hole = [at(1, 7), at(1, 8), at(2, 8), at(2, 7)]
   const mouthOfNostril = hole.reduce((c, v) => add(c, scale(points[v], 0.25)), [0, 0, 0] as V3)
   let previous = hole
-  for (const [shrink, rise, deep] of [[0.2, -0.2, 0], [0.3, 0.5, 0], [0.38, 6, -2], [0.6, 10, -4]]) {
+  for (const [shrink, rise, deep] of [[0.2, -0.2, 0], [0.3, 0.5, 0], [0.36, 7, -3], [0.55, 12, -7]]) {
     const next = hole.map((v) => {
       const p = mix(points[v], mouthOfNostril, shrink)
-      return vertex([p[0], p[1] + rise, p[2] + deep], rise > 1 ? Region.nostril : Region.skin)
+      return vertex([p[0], p[1] + rise, p[2] + deep], rise > 0 ? Region.nostril : Region.skin)
     })
     bridge(previous, next, true)
     previous = next
@@ -305,7 +343,7 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   }
   const tragus = (i: number) => (i >= 2 && i <= 4 ? 1 : 0)
   const lobe = (i: number) => (i >= 5 && i <= 7 ? 1 : 0)
-  earRing(0.58, hub, (i, u) => 2.5 + rimOut(u) * 0.12) // neck of the ear
+  earRing(0.66, hub, (_, u) => 2 + rimOut(u) * 0.3) // neck of the ear
   earRing(0.9, hub, (i, u) => lerp(rimOut(u) - 4.5, 3, tragus(i))) // back of the rim
   earRing(1.0, hub, (i, u) => lerp(rimOut(u), 3.5, tragus(i))) // helix edge
   earRing(0.87, hub, (i, u) => lerp(rimOut(u) + 1.8 - lobe(i) * 1.8, 5.5, tragus(i))) // helix crest
@@ -324,15 +362,15 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
 
   Object.assign(named, {
     n: at(0, 3), g: at(0, 2), prn: at(0, 6), sn: at(0, 8), sl: at(0, 11), pg: at(0, 12), gn: at(0, 13), tr: at(0, 0),
-    op: at(U, 2), eu: at(9, 2), ft: at(5, 2), zy: at(7, 5), go: at(7, 11), al: at(2, 7),
+    v: cap[0][2], op: at(U, 2), eu: at(9, 2), ft: at(5, 2), zy: at(7, 5), go: at(7, 11), al: at(2, 7),
     en: e6[1], ex: e6[7], ch: m5[4], sto: m5[8], stoLow: m5[0], ls: m3[8], li: m3[0], cph: m3[7],
     t: earRings[3][3], earTop: earRings[3][13], earBottom: earRings[3][6], earFront: earRings[3][3], earBack: earRings[3][11],
   })
   const targets: Record<string, V3> = {
     n: marks.n, g: marks.g, prn: marks.prn, sn: marks.sn, pg: marks.pg, gn: marks.gn,
     zy: marks.zy, go: marks.go, ft: marks.ft, al: marks.al, op: marks.op, eu: [shape.headBreadth / 2, points[at(9, 2)][1], points[at(9, 2)][2]],
-    tr: points[at(0, 0)], sl: marks.sl,
+    tr: points[at(0, 0)], sl: marks.sl, v: [0, shape.headHeight, points[cap[0][2]][2]],
     en, ex, ch: contact(4), sto, stoLow: sto, ls: border(8), li: border(0), cph: border(7), t: marks.t,
   }
-  return { points, region, faces, named, targets, eye, lashes }
+  return { points, region, jaw, faces, named, targets, eye, lashes }
 }

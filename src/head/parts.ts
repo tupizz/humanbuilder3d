@@ -1,8 +1,8 @@
 // What sits in and on the head: eyeballs, corneas, teeth, tongue, brows and lashes. Metres.
 import { add, cross, lerp, mix, normalize, scale, sub, type V3 } from './math.ts'
-import { createRandom } from './random.ts'
+import { createRng } from '../person/rng.ts'
 import type { Head } from './head.ts'
-import type { HeadPerson } from './shape.ts'
+import type { Person } from '../person/person.ts'
 
 export type Part = { positions: Float32Array; indices: Uint32Array }
 
@@ -143,8 +143,8 @@ function hair(b: Builder, root: V3, mid: V3, tip: V3, width: number) {
   b.triangle(d, e, f)
 }
 
-export function brows(head: Head, person: HeadPerson): Part {
-  const random = createRandom(person.seed ^ 0xb205)
+export function brows(head: Head, person: Person): Part {
+  const random = createRng(person.seed, 'face.brows')
   const b = builder()
   const eyeY = (head.landmarks.en[1] + head.landmarks.ex[1]) / 2
   const depth = frontDepth(head.positions, head.indices, eyeY, eyeY + 0.045)
@@ -186,10 +186,10 @@ export function brows(head: Head, person: HeadPerson): Part {
   return b.done()
 }
 
-export function lashes(head: Head, person: HeadPerson): Part {
-  const random = createRandom(person.seed ^ 0x1a54)
+export function lashes(head: Head, person: Person): Part {
+  const random = createRng(person.seed, 'face.lashes')
   const b = builder()
-  const long = lerp(9, 7.6, person.sex) * (0.85 + random.next() * 0.3)
+  const long = lerp(7.6, 6.4, person.sex) * (0.85 + random.next() * 0.3)
   head.lashes.forEach((line, index) => {
     const upper = index % 2 === 0
     const centre = head.eyes[index < 2 ? 0 : 1]
