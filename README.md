@@ -1,21 +1,23 @@
 # Gente 3D
 
-Procedural 3D humans for three.js: configurable height, age and body composition, realistic movement, and generated faces.
-The shape of the body is learned from real people (MHR, Apache 2.0); movement, skin and clothes come from the code in this repository.
+A TypeScript library that makes 3D people for three.js, in the browser.
+You give it a seed, and optionally height, weight, age, sex, face and hair. It gives back a whole person who stands, walks, looks around and blinks.
+*Gente* is the everyday Brazilian word for people.
 
-- `docs/contract.md`: how the body and the face fit together, and what may be used.
-- `docs/plano.md`: the plan, in Portuguese.
-- `docs/body-base.md`: the learned body, how its data is made and what it cannot do.
-- `docs/SOURCES.md`: every published number the code relies on.
+![Four people made by the library, their faces above and their whole bodies below](docs/people.jpg)
 
-## Run
+The page in this repository is the showcase. It opens in English, with a button for Portuguese.
 
 ```sh
 npm install
-npm run dev       # the page, also on the local network for a phone
-npm run check     # types and tests, no browser
-npm run preview -- --seed 3 --mode edges   # clay sheets in out/, from Node
-npm run shots -- --query "s=3&t=0"          # the real page at phone size
+npm run dev       # the page
+npm run check     # types and tests
 ```
 
-Page query: `?gl=1` forces WebGL 2, `?t=1.5` freezes the clock, `?view=` picks a tab, `?pose=squat` holds a pose, `?measure=1` shows milliseconds.
+Today it makes adults from 18 to 90. Children, carrying things and crowds are planned, and no phone has been measured yet.
+
+- [The plan](docs/plano.md)
+- [The contract](docs/contract.md): how the parts fit together, and what may be used
+- [Sources](docs/SOURCES.md): every published number the code relies on
+
+The shape of the body is learned from [MHR](docs/licences/mhr.txt) (Meta) and the shape of the head from [GNM Head](docs/licences/gnm-head.txt) (Google), both under Apache 2.0. No generated person copies a real one.
