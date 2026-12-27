@@ -85,7 +85,7 @@ def measure(rec, zero, speed_from=0.0):
             off = [t for t in rec['offs'][s] if t0 < t < t1]
             if len(off) != 1 or not 0.4 < t1 - t0 < 2.2 or t1 * rate > len(rec['pelvis']) - 1:
                 continue
-            cut = lambda v: S.resample(v, t0 * rate, t1 * rate, K + 1)
+            cut = lambda v: S.resample(v.reshape(len(v), -1), t0 * rate, t1 * rate, K + 1).reshape(K + 1, *v.shape[1:]) if v.ndim > 1 else S.resample(v, t0 * rate, t1 * rate, K + 1)
             p, T = cut(rec['pelvis']), t1 - t0
             speed = np.hypot(*(p[-1] - p[0])[[0, 2]]) / T
             if speed < speed_from:
@@ -121,6 +121,18 @@ def measure(rec, zero, speed_from=0.0):
             toe, heel = rec['toe'][s][:, 1], rec['heel'][s][:, 1]
             toe0, heel0 = np.percentile(toe, 3), np.percentile(heel, 3)
             row.update(toeLow=lift(toe)[14:30].min() * 100 - toe0 * 100, toeHigh=lift(toe).max() * 100 - toe0 * 100, heelHigh=lift(heel).max() * 100 - heel0 * 100)
+            # how far apart the feet stand, and how far the hips go from side to side, centimetres
+            o, mid = 1 - s, (off[0] + t0) / 2 * rate
+            other = [t for t in rec['strikes'][o] if t0 < t < t1]
+            if other:
+                side = 1 - 2 * s
+                a0, a1 = S.resample(rec['ankle'][s], t0 * rate + 0.15 * T * rate, t0 * rate + 0.4 * T * rate, 7).mean(0), S.resample(rec['ankle'][o], other[0] * rate + 0.15 * T * rate, min(len(rec['pelvis']) - 1, other[0] * rate + 0.4 * T * rate), 7).mean(0)
+                go = (p[-1] - p[0])[[0, 2]] / np.linalg.norm((p[-1] - p[0])[[0, 2]])
+                d = a0 - a1
+                row['width'] = side * (d[0] * go[1] - d[2] * go[0]) * 100
+                row['sway'] = np.ptp(closed(p[:, 0] * go[1] - p[:, 2] * go[0])) * 100
+                hp = cut(rec['R_pelvis'])
+                row['hipDrop'] = np.degrees(np.ptp(closed(np.arcsin(np.clip(hp[:, 1, 0], -1, 1)))))
             if 'head' in rec:
                 nod = lambda R: np.arctan2(-R[:, 1, 2], R[:, 1, 1])
                 roll = lambda R: np.arcsin(np.clip(R[:, 1, 0], -1, 1))

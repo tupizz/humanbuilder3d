@@ -18,11 +18,14 @@ const WHO: Record<string, PersonPatch> = {
 /** Script, and the stretches that are judged on their own, seconds. */
 const SCENES: Record<string, { script: [number, Command][]; parts: Record<string, [number, number]> }> = {
   run: { script: [[0.3, { action: 'run' }], [5, { action: 'stop' }]], parts: { 'stand to run': [0.3, 2.5], run: [2.5, 5], 'run to stop': [5, 9] } },
+  walk: { script: [[0.3, { action: 'walk' }], [5, { action: 'stop' }]], parts: { 'stand to walk': [0.3, 2.5], walk: [2.5, 5], 'walk to stand': [5, 8] } },
+  'walk-turn': { script: [[0.3, { action: 'walk' }], [3, { action: 'turn', heading: Math.PI / 2 }]], parts: { 'walk, turning': [3, 7] } },
   gaits: { script: [[0.3, { action: 'walk' }], [3, { action: 'run' }], [7, { action: 'walk' }]], parts: { 'walk to run': [3, 5], 'run to walk': [7, 9] } },
   turn: { script: [[0.3, { action: 'run' }], [4, { action: 'turn', heading: Math.PI / 2 }]], parts: { 'run, turning': [4, 7] } },
 }
 /** Highest turning speed in the recordings (rules.py), degrees a second. The ankle of the run is the upper quarter: its markers glitch. */
 const FASTEST = { hip: 667, knee: 882, ankle: 962, shoulder: 593, elbow: 498 }
+const FASTEST_WALK = { hip: 296, knee: 461, ankle: 474, shoulder: 154, elbow: 229 }
 const JOINTS = ['pelvis', 'spine_03', 'head', ...['l', 'r'].flatMap((s) => ['thigh', 'calf', 'foot', 'upperarm', 'lowerarm', 'hand'].map((n) => `${n}_${s}`))]
 const SIDES = ['l', 'r'] as const, deg = Math.PI / 180
 
@@ -59,7 +62,7 @@ function joints(t: Tick): Record<string, Vec3 | number> {
 }
 const apart = (a: Vec3 | number, b: Vec3 | number) => (typeof a === 'number' ? Math.abs(a - (b as number)) : angle(a, b as Vec3))
 
-function check(all: Tick[], from: number, to: number) {
+function check(all: Tick[], from: number, to: number, fastest = FASTEST) {
   const a = Math.max(3, Math.round(from * 60)), b = Math.min(all.length - 1, Math.round(to * 60))
   let slide = 0, sunk = 0, snap = 0, snapAt = '', over = 0, overAt = '', flips = 0, flipAt = '', beyond = 0, beyondAt = '', same = 0, inside = 0, early = 0, away = 0
   const held: Record<string, Vec3> = {}, J = all.map(joints), leaving = { l: 0, r: 0 }
@@ -91,7 +94,7 @@ function check(all: Tick[], from: number, to: number) {
     // the same pose twice while the body travels
     if (moved < 1e-4 && Math.hypot(...sub(all[i - 1].p[1], all[i - 2].p[1])) > 0.005) same++
     for (const [name, now] of Object.entries(J[i])) {
-      const speed = apart(now, J[i - 1][name]) * 60, share = speed / FASTEST[name.split('_')[0] as keyof typeof FASTEST]
+      const speed = apart(now, J[i - 1][name]) * 60, share = speed / fastest[name.split('_')[0] as keyof typeof FASTEST]
       if (share > over) (over = share), (overAt = `${name} ${when} ${speed.toFixed(0)}/s`)
       if (typeof now === 'number') {
         const v = [0, 1, 2].map((d) => (J[i - d][name] as number) - (J[i - d - 1][name] as number))
@@ -175,7 +178,7 @@ if (who === 'broken') {
   for (const [name, scene] of Object.entries(SCENES)) {
     if (only && name !== only) continue
     const end = Math.max(...Object.values(scene.parts).map((v) => v[1])), all = record(kind as 'learned', s, scene.script, end)
-    for (const [part, [from, to]] of Object.entries(scene.parts)) console.log(`${who.padEnd(6)}${part.padEnd(14)}`, line(check(all, from, to)))
+    for (const [part, [from, to]] of Object.entries(scene.parts)) console.log(`${who.padEnd(6)}${part.padEnd(14)}`, line(check(all, from, to, name.startsWith('walk') ? FASTEST_WALK : FASTEST)))
   }
   const c = seam(record(kind as 'learned', s, [[0.3, { action: 'run' }]], 8, 240).slice(5 * 240))
   console.log(`${who.padEnd(6)}${'seam of run'.padEnd(14)} place ${f(c.place, 1)} mm | speed ${f(c.speed, 2)} m/s | turn ${f(c.turn, 2)} degrees | ${c.cycles} cycles of ${f(c.period, 3)} s`)

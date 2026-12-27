@@ -1,48 +1,64 @@
 # Movement learned from real people, beside our own engine
 
-Film 1: run to stop, walk from the side and the front, three ages together, run from the side and the front.
-Both sides have the same person, the same learned body, the same camera and normal speed.
-Nothing in `src` changed.
-Section 1 of `docs/contract.md` forbids recorded clips in the product, so Tadeu chooses first.
+Tadeu chose on 2026-12-27, after film 1: all movement is learned from real people.
+Everything here is still outside `src`; it enters when `life-2` and the learned body are joined.
+Both sides of every film have the same person, the same learned body, the same camera and normal speed.
 
-My advice: take the learned run and the real stop, and keep our own walk for now.
-A blind critic preferred our walk by a little in all three rounds, although the learned legs are closer to the measured ones.
-
-| Action | Road | Why |
+| Part | Road | State |
 | --- | --- | --- |
-| Run to stop | C, one real piece of 1.7 s | Won every round; it happens once and has no cycle to learn |
-| Run | B, learned curves | Won the last round; only 7 people and 17 stretches, so it is weak on how people differ |
-| Walk, at any age | A for now | Nearly a draw; what the data adds is one leg unlike the other and steps that vary |
-| Stairs, crouch, box, one arm | not done | They wait for his answer; stairs also wait for `life-2` |
+| A. Walk, any age (`move-base-2a`) | learned curves of 165 people | beats our engine in ten pairs of ten, for both critics |
+| Run | learned curves, 7 people and 17 stretches | preferred in film 1; changed since and not judged again; weak on how people differ |
+| Run to stop | one real piece of 1.7 s | preferred in film 1 |
+| B. Settling, first step, stop from a walk | | not done |
+| C. Crouch, box, shoulder, one arm | | not done |
+| D. Stairs | | waits for `life-2` |
 
-## The blind critic
+## Part A: the walk
 
-Each round had a fresh critic, no names and shuffled sides.
-The critics saw strips of 24 stills, not the film, so rhythm was hardly judged.
-I corrected the learned side after rounds 1 and 2, so only round 3 is about this film, and nobody has repeated it.
+Two fresh critics judged five people from the side and the front, 32 moments at 15 a second, with sides shuffled and no names.
+Neither saw the other's answer.
+Both chose the learned side in all ten pairs: 60 to 78 % sure from the side, 55 to 65 % from the front.
+Both noted that the ten are not independent votes, because one kind of walk can be recognised from pair to pair.
+In film 1 our engine had won the walk in three rounds.
 
-| Preferred, and how sure | Round 1 | Round 2 | Round 3 |
+What changed since then:
+
+- The returning leg swings from the hip, with the measured thigh and knee, instead of following a path of the foot.
+- The hips come and go inside each step as the recordings need (`fit.ts`). Thigh and knee are 3.3 degrees from the recordings in the walk (5.1 before) and 4.2 in the run (8.3 before).
+- The hand swings against the forearm, learned from 130 people. Head, shoulders and hips turn as much as people do.
+- The pelvis tips when a hip gives no more, so a trailing foot stays until it leaves.
+- Without an order, a person walks at the speed that people of that age, sex, height and build choose.
+
+One ruler for people and for both sides (`dump.ts`, `rules.py walk`), five people of ours against 110 recorded at the same speeds, medians:
+
+| | Recorded (middle half) | Engine | Learned |
 | --- | --- | --- | --- |
-| Run to stop | learned 68 % | learned 62 % | learned 60 % |
-| Walk, side | engine 66 % | engine 80 % | engine 65 % |
-| Walk, front | engine 56 % | engine 57 % | engine 55 % |
-| Three ages | engine 60 % | learned 55 % | engine 55 % |
-| Run, side | engine 62 % | engine 77 % | learned 68 % |
-| Run, front | engine 55 % | engine 68 % | learned 60 % |
+| Arm swing at the shoulder, degrees | 27 (21 to 33) | 41 | 28 |
+| Elbow after shoulder, ms | 28 (13 to 48) | 50 | 31 |
+| Hand against forearm, degrees | 17 (10 to 32) | 2 | 11 |
+| Shoulders against hips, degrees | 14 (11 to 17) | 16 | 13 |
+| Head nod, turn, roll, degrees | 3.5, 3.6, 3.1 | 0.5, 0.2, 0.2 | 3.2, 3.5, 3.1 |
+| Greatest bend of the knee, degrees | 57 (54 to 63) | 66 | 60 |
+| Knee as the heel lands, degrees | 8 (5 to 12) | 12 | 12 |
+| Lowest ball of the foot in the air, cm | 2.1 (1.9 to 2.4) | 2.0 | 1.6 |
+| Feet apart, cm | 8.0 (7 to 10) | 9.9 | 8.8 |
 
-Against the cycles of other laboratories that `src/motion/curves.ts` already carries (`legs.ts`), root mean square in degrees:
+The critics call the feet too narrow and the weight shift too small.
+The recordings say 8 cm and 3.7 cm, and ours are 8.8 and 3.5, so I left them.
 
-| | Thigh | Knee | Ankle |
-| --- | --- | --- | --- |
-| Walk, engine | 4.5 | 8.2 | 5.5 |
-| Walk, learned | 2.8 | 7.6 | 3.8 |
-| Run, engine | 5.8 | 9.8 | 7.9 |
-| Run, learned | 4.7 | 9.3 | 10.1 |
+**What age really shows.** 138 adults, each at the speed they chose; 75 against 45 years with sex, height and build held equal:
+
+- They walk 0.05 m/s slower on a straight line through all ages. The learned speed bends at 55 and gives a person of 75 about 0.10 m/s less than one of 45.
+- Steps are 3 cm shorter, shoulders turn 2.4 degrees less against hips, hips turn 2.0 less and the knee bends 2.7 less.
+- At the same speed the differences are 1 cm, 2.0, 1.7 and 2.4.
+- Lean of the trunk, swing of the shoulder and clearance of the foot show no difference we can trust.
+
+So the data shows little, and nothing was exaggerated by hand. These were healthy people in a laboratory.
 
 ## How it works
 
 Our engine still decides where and when each foot lands, how the centre of mass travels and where the person is going.
-`learned.ts` reads speed, age, weight, height and sex, and gives the pelvis, trunk, head, arms, roll of the foot and path of the swing.
+`learned.ts` reads speed, age, weight, height and sex, and gives the pelvis, trunk, head, arms, wrists, roll of the planted foot and swing of the leg.
 Our solver joins the two, so a planted foot stays where the engine put it.
 Each person gets a steady draw of ten ways in which measured people differ.
 The left differs from the right by what 135 people showed, and each step differs from the one before by real strides, replayed in the order they were walked.
@@ -56,27 +72,36 @@ The run has neither yet: too few strides.
 - What goes: the formulas for the angles of pelvis, trunk, arms and swing foot in walk and run.
 - After a stop the proof only stands there. Walking on again needs the engine to take the state back.
 
-## Numbers
+## Checks of rule 7
 
-Five people (1.50 m, 1.78 m, 2.00 m, 45 % fat, 75 years), each walking, running, stopping and turning. The worst value of all of them:
+`checks.ts` runs them on five people (1.50 m, 1.78 m, 2.00 m, 45 % fat, 75 years), during the changes too.
+`checks.ts broken` breaks the movement on purpose in eight ways, and every one is caught.
+Worst value of the learned side:
 
-| | Engine | Learned |
-| --- | --- | --- |
-| Planted foot slides, straight on | 4 mm | 5 mm |
-| Planted foot slides, turning | 8 mm | 6 mm |
-| Sole under the floor | 0 mm | 0 mm |
-| Trailing foot leaves its place early | 35 mm | 55 mm |
-| Arm or leg inside the body | 2 mm | 28 mm (forearm, 45 % fat, running, 2 % of the time) |
-| Hardest snap of a joint, change of acceleration in one tick | 274 g (2.00 m, running) | 55 g |
+| | Wanted | Walk, its start and stop | Walk, turning | Run, its start and stop | Run, turning |
+| --- | --- | --- | --- | --- | --- |
+| Planted foot slides, mm | 5, turning 8 | **6** (45 % fat) | 4 | **6** (75 years) | **71** |
+| Foot under the floor, mm | 3 | 0 | 0 | 0 | **10** |
+| Trailing foot leaves early, mm | 15 | 2 | 2 | 4 | **53** |
+| Snap, g | 60 | 31 | 29 | 50 | **139** |
+| Joint speed against the fastest measured | 1.5 | **2.0** (knee, 1.50 m) | 1.3 | 1.5 | **2.3** |
+| Limb inside the body, mm | 5 | 0 | 0 | 0 | **64** |
+| Over a joint limit | 0 | 0 | 0 | 0 | 0 |
+| Seam of the cycle, degrees | 1 | not measured | | 0.8 | |
+
+- Turning while running fails in our engine as well (65 mm on the man of 1.78 m): its plan crosses the legs. The plan belongs to `src/motion`.
+- A joint reverses for a single frame up to 8 times in a stretch, mostly the knee as it straightens. The rule wants none.
+- The walk has no cycle to join: every stride differs. The measure was not made for it.
+- From walk to run and back, five people: 4 mm, 50 g, 1.5 times, and 6 mm of one leg in the other on the person of 1.50 m.
+- Forearm in the body at 45 % fat: 28 mm in film 1, 0 now.
 
 | Cost | |
 | --- | --- |
-| Curves | 99 kB, 32 kB zipped |
-| The stop | 13 kB, 5 kB zipped |
-| New person | 2.5 ms, engine included (engine alone 3.4 ms; the two are equal within the noise) |
-| One tick | 1.6 ms, of which 1.0 ms is the engine underneath, solved twice |
+| Curves | 99 kB |
+| The stop | 13 kB |
+| One tick | not measured again since film 1, when it was 1.6 ms with the engine underneath |
 
-Times are medians in Node on one core of a shared Mac. **No phone was measured.**
+**No phone was measured.**
 Limbs are measured with capsules around the bones, not with the skin.
 
 ## Licences
@@ -97,19 +122,19 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 - Walk: adults of 20 to 86, 48 to 157 kg, 1.42 to 1.92 m, barefoot, in a laboratory. No children, and nobody of 2.00 m: there the nearest measured person is used.
 - Run and stop: 7 people of Carnegie Mellon's archive, which gives no ages or weights. An old or heavy person runs like them.
 - Markers sit on the skin. I took back 10 degrees at the elbow and 2 to 8 at the shoulder, tipped the pelvis by 3 to 4 and stood the walking trunk up by 2. Part of that is by eye.
-- The hips sit 5 % of the leg further ahead in the walk and 12 % in the run than our plan puts them, fitted to the thighs and knees of the recordings (`fit.ts`).
+- The amplitudes were matched on five people of ours, the same five as in the table above. Another five were not tried.
+- The hand is learned for the walk only. In the run the archive has it for two people and they disagree, so the wrist stays quiet.
 - The engine under both sides is `life-1`, without the later repairs.
 
 ## What still looks wrong
 
-- Learned walk: small arm swing and a swing foot that passes low.
-- Learned run: elbows high behind, hands that meet in front of the body, little time in the air.
-- The stop goes from the last braking step to feet together at once, with no sway afterwards.
-- A person of 75 hardly looks older than one of 45, on either side.
-- Both sides: stiff spread fingers, a head that never moves on its own and a rigid trunk.
+- Walk: the knee lands 4 degrees too bent, and fingers keep one spread pose.
+- Walk: a heavy man lands as lightly as a slim one, say both critics.
+- Run: hands meet in front of the body, and the ball of the foot passes lower than in the recordings (4 cm against 11, from 3 people).
+- The stop goes from the last braking step to feet together at once, with no sway afterwards. That is part B.
 
 ## Run again
 
 Run Python with `-I -B`; it needs numpy and scipy, and `MOTION_DATA` with the folder of the recordings.
-`get_cmu.py`, then `learn.py` (9 s) and `pieces.py`, then `film.ts <scene>`, `film.ts --join`, `measure.ts`, `legs.ts` and `fit.ts`.
+`get_cmu.py`, then `learn.py` (9 s) and `pieces.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`.
 `body.ts` reads the learned body from `out/base-movimento/corpo`: the scripts of tag `body-base-1`, and `probe/` of the plan of the learned body.
