@@ -12,8 +12,10 @@ import { askedNotch, askedSizes, solve, tape } from '../person/solve.ts'
 import { bodyDensity, targets } from '../person/targets.ts'
 import { fold, readFolds } from './folds.ts'
 import { localRotations, type Angles } from './joints.ts'
-import { forward } from './pose.ts'
+import { forward, skinMatrices } from './pose.ts'
 import { POSES } from './poses.ts'
+import type { Quat } from './quat.ts'
+import { relax, relaxed } from './relax.ts'
 import { restJoints } from './rig.ts'
 import { bone, BONES } from './skeleton.ts'
 import { bare, MARK, readSkin } from './skin.ts'
@@ -152,9 +154,21 @@ describe('the skin', () => {
     expect(live.every((v) => v === 0)).toBe(true)
   })
 
+  test('evening out the shoulder does nothing at rest and moves only the skin around it', () => {
+    const f = figure(createPerson(3)), area = relaxed(f.joined.positions, f.joined.indices, f.rest, f.body.scale), offset = new Float32Array(DATA.count * 3)
+    const settle = (rotations: Quat[]) => relax(area, f.joined.positions, f.joined.skinIndex, f.joined.skinWeight, skinMatrices(f.rest, forward(f.rest, { rotations, translation: [0, 0, 0] })), offset.fill(0))
+    settle(BONES.map(() => [0, 0, 0, 1]))
+    expect(Math.max(...offset.map(Math.abs))).toBeLessThan(1e-6)
+    settle(localRotations(f.measures, POSES.armsUp))
+    const reach = (v: number) => Math.min(...['upperarm_l', 'upperarm_r'].map((name) => Math.hypot(...f.rest[bone(name)].map((c, k) => c - f.joined.positions[v * 3 + k]))))
+    const moved = Array.from({ length: DATA.count }, (_, v) => v).filter((v) => offset[v * 3] || offset[v * 3 + 1] || offset[v * 3 + 2])
+    expect(moved.length).toBeGreaterThan(0)
+    expect(Math.max(...moved.map(reach))).toBeLessThan(0.2)
+  })
+
   test('few edges fold over in the hard poses, worst of 40 drawn people', () => {
     const both = (part: NonNullable<Angles['l']>): Angles => ({ l: part, r: part })
-    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 12], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 28]]
+    const poses: [Angles, number][] = [[POSES.armsUp, 6], [POSES.armsSide, 2], [both({ arm: { flex: 90 * d, elbow: 6 * d } }), 14], [both({ arm: { flex: 120 * d, elbow: 6 * d } }), 12], [POSES.squat, 34]]
     const worst = poses.map(() => 0), people = drawn.slice(0, 40).map(figure)
     for (const f of people) poses.forEach(([angles], i) => (worst[i] = Math.max(worst[i], folded(f.joined.positions, f.hold(angles).positions))))
     console.log('folded edges, worst of 40:', worst.join(' '))

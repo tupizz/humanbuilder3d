@@ -31,7 +31,7 @@ The same input gives the same bytes.
    The breadths of hips and waist are asked as well as the tapes: with the tapes alone the hips of women came out 42 mm too wide.
 3. `learned.ts` answers with the same `Measures` the movement already reads, taken from the solved body.
 4. `skin.ts` adds the columns up and puts shoes on.
-5. `folds.ts` runs in every frame.
+5. `folds.ts` runs in every frame, and `relax.ts` after it evens out the corners that the bones leave around the shoulder and in the armpit.
 
 The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men and 16 to 48 % for women.
 
