@@ -13,15 +13,18 @@ export function eyeMaterials() {
   // The lids stay with the head while the eye turns under them.
   const up = uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => self.value.set(0, 1, 0).applyQuaternion(turn.copy(object!.quaternion).invert()))
   const height = local.dot(up)
+  const right = uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => self.value.set(1, 0, 0).applyQuaternion(turn.copy(object!.quaternion).invert()))
+  const aside = local.dot(right).abs()
 
   // The upper lid throws its shadow on the globe, and the globe turns away into the corners.
   const lidShade = () => smoothstep(lid.add(0.4), lid.sub(4.2), height).mul(0.78).add(0.22).mul(smoothstep(-7.5, -4, height).mul(0.25).add(0.75))
   const white = () => {
-    const corner = smoothstep(5, 10.8, local.x.abs())
+    // Pink is the light of the flesh at the corners of the lids, so it stays there when the eye turns.
+    const corner = smoothstep(9, 12.5, aside)
     // A few thin branches that come in from the corners and are gone before the iris.
     const bend = mx_noise_float(local.mul(0.9)).mul(0.9)
     const branch = (scale: number, thin: number) => mx_noise_float(vec3(local.x.mul(0.16 * scale), local.y.add(bend).mul(0.62 * scale), scale)).abs().mul(thin).oneMinus().max(0)
-    const veins = branch(1, 22).mul(0.75).add(branch(2.3, 16).mul(0.4)).mul(smoothstep(6.5, 11, local.x.abs()))
+    const veins = branch(1, 22).mul(0.75).add(branch(2.3, 16).mul(0.4)).mul(smoothstep(7.5, 11.5, local.x.abs()))
     const base = mix(vec3(0.42, 0.37, 0.32), vec3(0.3, 0.16, 0.125), corner)
     return mix(base, vec3(0.46, 0.13, 0.1), veins.mul(0.42)).mul(lidShade())
   }
