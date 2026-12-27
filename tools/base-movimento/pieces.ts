@@ -32,8 +32,9 @@ const gentle = (t: number) => ((t = clamp(t, 0, 1)), t * t * t * (10 + t * (6 * 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const MIRRORED = ['x', 'list', 'turn', 'side', 'twist', 'roll', 'face']
 const ARM = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation', 'fist', 'shrug'] as const
-/** How much faster or slower than recorded a piece may be played, half of it in the steps and half in their time. */
-export const BEND: Record<Recorded['kind'], [number, number]> = { stop: [0.7, 1.4], halt: [0.7, 1.4], start: [0.75, 1.35] }
+/** How much faster or slower than recorded a piece may be played, half of it in the steps and half in their time: as far as
+ *  no piece slid more than 6 mm or snapped above 60 g on a man of 1.78 m (README). */
+export const BEND: Record<Recorded['kind'], [number, number]> = { stop: [0.6, 1.35], halt: [0.85, 1.2], start: [0.6, 1.2] }
 
 /** hips, trunk, head and arms in the world, by name; angles in radians */
 type Body = Record<string, number>
