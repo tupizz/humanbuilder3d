@@ -212,10 +212,10 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   // no two pairs of legs alike: a degree at the knee is 3.7 mm, and people spread by 2.3 degrees, men bowed a degree more than women
   const legs = createRng(p.seed, 'legs'), spread = () => clamp(legs.normal(), -2, 2)
   x[FORM.bow] = mix(-0.002, 0.002, p.sex) + 0.0085 * spread()
-  x[FORM.calfUp] = 0.012 * spread()
+  x[FORM.calfUp] = 0.012 * spread() - (1 - p.sex) * 0.02
   x[FORM.calfBack] = 0.0045 * spread()
   x[FORM.thighFront] = 0.006 * spread()
-  x[FORM.kneeFore] = mix(0.016, 0.01, p.sex)
+  x[FORM.kneeFore] = mix(0.03, 0.01, p.sex)
   // a woman's shoulder falls to the arm without a ball at its end, until training gives her one
   x[FORM.soft] = (1 - p.sex) * clamp(1 - strong * 0.35, 0.2, 1.3)
   x[FINGERS] = 0.025 * clamp(rng.normal(), -2, 2)
