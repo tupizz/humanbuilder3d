@@ -5,7 +5,7 @@ import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
-export const ATLAS_COLUMNS = 10
+export const ATLAS_COLUMNS = 12
 const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
@@ -34,7 +34,7 @@ function mips(width: number, height: number, data: Uint8Array): Mips {
 }
 
 /** A hair in a lock: x across (0..1), z towards the viewer (0..1), and where it is along the lock (0..1), all by its own parameter. */
-interface Hair { at(t: number, out: Float32Array): void; samples: number; half: number; shade: number }
+interface Hair { at(t: number, out: Float32Array): void; samples: number; half: number; shade: number; /** no tip */ whole?: boolean }
 
 function bake(out: Uint8Array, column: number, hairs: Hair[]) {
   const w = WIDE * SX, h = TALL * SY
@@ -47,7 +47,7 @@ function bake(out: Uint8Array, column: number, hairs: Hair[]) {
       const dx = (q[0] - p[0]) * w, dy = (q[2] - p[2]) * h
       const slope = Math.atan2(dx / SX, Math.abs(dy) / SY + 1e-6) / Math.PI + 0.5
       const row = Math.floor(q[2] * h)
-      const half = hair.half * w * Math.min(1, (1 - i / hair.samples) * 6 + 0.25)
+      const half = hair.half * w * (hair.whole ? 1 : Math.min(1, (1 - i / hair.samples) * 6 + 0.25))
       // A strand running across is thin along the column instead.
       const flat = Math.abs(dx) > Math.abs(dy) * (SX / SY)
       const rows = flat ? Math.max(1, Math.round(half * (SY / SX))) : 0
@@ -149,6 +149,39 @@ function stubble(random: Rng, count: number): Hair[] {
   })
 }
 
+/** Three strands plaited, each of many hairs. Stands for 7 by 80 mm and repeats without a seam. */
+function braid(random: Rng, count: number): Hair[] {
+  return Array.from({ length: count }, (_, i) => {
+    const phase = ((i % 3) * 2 * Math.PI) / 3, across = (random.next() - 0.5) * 0.3, deep = random.next()
+    return {
+      whole: true, samples: 3000, half: 0.011, shade: random.next(),
+      at(t, out) {
+        const a = t * 6.283 * 7 + phase
+        out[0] = 0.5 + 0.24 * Math.sin(a) + across * (0.6 + 0.4 * Math.abs(Math.cos(a)))
+        // The strand coming over the middle lies in front.
+        out[1] = 0.42 + 0.35 * Math.sin(2 * a) + 0.18 * deep * (1 - Math.abs(across) * 5)
+        out[2] = t * 0.9999
+      },
+    }
+  })
+}
+
+/** A loc: matted hair wound round itself, with short ends standing off. Stands for 7 by 80 mm and repeats. */
+function loc(random: Rng, count: number): Hair[] {
+  return Array.from({ length: count }, (_, i) => {
+    const loose = i % 4 === 0, phase = random.range(0, 6.283), turns = 2 + Math.floor(random.next() * 5), r = 0.2 + random.next() * 0.17, hand = random.next() < 0.7 ? 1 : -1, from = random.next() * 0.93
+    return {
+      whole: !loose, samples: loose ? 300 : 2600, half: loose ? 0.007 : 0.013, shade: random.next(),
+      at(t, out) {
+        const a = hand * t * 6.283 * turns + phase
+        out[0] = loose ? 0.5 + hand * (0.28 + 0.2 * t * r * 4) : 0.5 + r * Math.sin(a) + 0.03 * Math.sin(t * 6.283 * 3)
+        out[1] = loose ? 0.2 : 0.45 + r * 1.1 * Math.cos(a)
+        out[2] = loose ? from + 0.05 * t : t * 0.9999
+      },
+    }
+  })
+}
+
 export function lockAtlas(): Mips {
   const data = new Uint8Array(WIDE * ATLAS_COLUMNS * TALL * 4)
   const random = createRng(1, 'hair.atlas')
@@ -162,5 +195,7 @@ export function lockAtlas(): Mips {
   bake(data, Column.clipped, clipped(random, 46))
   bake(data, Column.stubble, stubble(random, 80))
   bake(data, Column.sparse, stubble(random, 24))
+  bake(data, Column.braid, braid(random, 90))
+  bake(data, Column.loc, loc(random, 110))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }

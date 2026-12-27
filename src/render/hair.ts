@@ -3,14 +3,14 @@
 // tools/hair-render.ts writes the same formulas for Node; change both together.
 import * as THREE from 'three/webgpu'
 import {
-  abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, max, mix, modelViewMatrix, modelWorldMatrixInverse,
+  abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
   normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
 import { ATLAS_COLUMNS, lockAtlas } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import type { Rgb } from '../hair/color.ts'
 import type { Ribbons } from '../hair/geometry.ts'
-import { FLAT } from '../hair/strand.ts'
+import { Column } from '../hair/strand.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -25,6 +25,8 @@ function atlas(): THREE.DataTexture {
   t.minFilter = THREE.LinearMipmapLinearFilter
   t.magFilter = THREE.LinearFilter
   t.anisotropy = 8
+  // Braids repeat along their length.
+  t.wrapT = THREE.RepeatWrapping
   t.needsUpdate = true
   return (made = t)
 }
@@ -122,7 +124,7 @@ class HairMaterial extends THREE.MeshStandardNodeMaterial {
 
 const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
-function ribbonMaterial(rgb: Rgb, white: Rgb) {
+function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number) {
   const material = new HairMaterial()
   material.side = THREE.DoubleSide
   material.alphaToCoverage = true
@@ -130,7 +132,7 @@ function ribbonMaterial(rgb: Rgb, white: Rgb) {
   // `normal` carries the direction of the fibre and `tangent` the way out of the hair, so skinning turns both.
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
   const view = eye.sub(positionLocal)
-  const flat = step(FLAT - 0.5, hair.y)
+  const flat = step(Column.stubble - 0.5, hair.y).mul(step(hair.y, Column.sparse + 0.5))
   const side = cross(normalLocal.normalize(), mix(view, tangentLocal, flat)).normalize()
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
@@ -152,9 +154,13 @@ function ribbonMaterial(rgb: Rgb, white: Rgb) {
   }
   material.normalNode = N
 
-  const shade = varying(attribute<'vec4'>('tangent', 'vec4').w)
-  const isWhite = step(1.5, shade)
-  const own = shade.sub(isWhite.mul(2))
+  const own = varying(attribute<'vec4'>('tangent', 'vec4').w)
+  // White hairs are whole hairs; from afar their share is what remains.
+  const share = clamp(own.mul(0.6).add(0.7).mul(grey), 0, 1)
+  const far = clamp(log2(max(fwidth(uv.x).mul(ATLAS_COLUMNS * 128), 1)).div(2.5), 0, 1)
+  const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
+  const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)
+  const isWhite = mix(among, smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), single)
   // Each hair absorbs a little more or less, and the tip, which has seen most sun, the least.
   const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(colorNode(rgb), colorNode(white), isWhite).pow(vec3(absorb)), 1)
@@ -164,6 +170,9 @@ function ribbonMaterial(rgb: Rgb, white: Rgb) {
   material.maskShadowNode = cover.greaterThan(0.4)
   return material
 }
+
+/** How much of the head's grey each part shows. */
+const GREY = { head: 1, brows: 0.6, lashes: 0, beard: 1.25 }
 
 export interface HairObject {
   object: THREE.Group
@@ -192,7 +201,7 @@ export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton
   const disposals: (() => void)[] = []
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
-    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white)
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name])
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`

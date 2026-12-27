@@ -93,7 +93,7 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
       if (spec.crown > 0.55) v *= 1 - smoothstep(0.55, 0.95, spec.crown) * 0.97 * smoothstep(62, 92, q[1] + wobble(seed, q[0] / 14) * 6 + q[2] * 0.12)
     }
     if (spec.thinning > 0) v *= 1 - spec.thinning * 0.55 * smoothstep(55, 100, q[1]) * smoothstep(60, 15, Math.abs(q[0]))
-    if (spec.cut === 'bald') v *= 0.9 * smoothstep(70, 45, q[1] + q[2] * 0.12)
+    if (spec.cut === 'bald') v *= 0.9 * smoothstep(78, 38, q[1] + q[2] * 0.12 + 5 * wobble(seed + 7, q[0] / 12 + q[2] / 17))
     return v
   }
 

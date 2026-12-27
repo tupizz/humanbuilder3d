@@ -63,7 +63,7 @@ const pick = <T extends string>(value: string | undefined, allowed: readonly T[]
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
 
-/** Radius and turn length of each curl class, mm: between the classes of Loussouarn et al. 2007, by eye. */
+/** Radius and turn length of each kind of hair, mm, by eye. */
 const COIL: Record<Curl, [number, number]> = { straight: [0, 100], wavy: [4.5, 55], curly: [6, 24], coily: [1.9, 5.5] }
 
 export function hairSpec(person: Person): HairSpec {
@@ -74,12 +74,12 @@ export function hairSpec(person: Person): HairSpec {
 
   const curl = pick(wanted.type, CURLS, weighted<Curl>(random, { straight: 0.3, wavy: 0.32, curly: 0.23, coily: 0.15 }))
 
-  // Male pattern baldness: share of men with visible loss by age (docs/SOURCES.md).
+  // Pattern loss: share of men and of women who show it by age (docs/SOURCES.md).
   const lossDraw = random.next()
   const depthDraw = random.next()
-  const chance = male ? clamp01((age - 18) * 0.0105) : 0
+  const chance = male ? clamp01((age - 14) * 0.0165) : 0
   const loss = male && lossDraw < chance ? clamp01(0.15 + depthDraw * 0.6 + Math.max(0, age - 40) * 0.008) : 0
-  const thinning = !male && random.next() < clamp01((age - 35) * 0.007) ? 0.3 + random.next() * 0.5 : 0
+  const thinning = !male && age >= 18 && random.next() < clamp01(0.12 + (age - 25) * 0.0085) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
 
   const older = clamp01((age - 40) / 35)
   const cuts: Record<string, number> = male
@@ -143,7 +143,7 @@ export function hairSpec(person: Person): HairSpec {
   return {
     curl, cut, shade, beard,
     color: pigmentColor(eu * jitter, pheo * jitter),
-    white: pigmentColor(...SHADES.grey),
+    white: pigmentColor(...SHADES.grey).map((c) => c * 0.62) as Rgb,
     grey,
     // Hairs per cm2 and diameter of Brazilians of 18 to 35 (Loussouarn et al. 2016); the fall with age is a guess.
     density: (coily ? 194 : 231) * (1 - 0.0025 * Math.max(0, age - 35)) * (0.9 + random.next() * 0.2),

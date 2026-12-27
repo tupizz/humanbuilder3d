@@ -174,6 +174,9 @@ export function thickness(spec: HairSpec, length: number): number {
 
 export function growHead(g: Growth): Strand[] {
   const { spec } = g
+  if (spec.cut === 'braids' || spec.cut === 'locs') return growRopes(g)
+  if (spec.cut === 'shaved' || spec.cut === 'bald') return growClipped(g)
+  if (spec.cut === 'tied') return growTied(g)
   if (spec.curl === 'coily') return growCoils(g)
   return spec.top > 120 ? growLong(g) : growShort(g)
 }
@@ -182,7 +185,7 @@ function collector(g: Growth, stream: string) {
   const random = createRng(g.seed, stream)
   const out: Strand[] = []
   const push = (points: V3[], width: number, column: number, from = 0, tip = 0.6, shade = random.next(), normal?: V3) => {
-    out.push({ points: points.flat(), width: width / 2000, tip, column, from, random: Math.min(1, Math.max(0, shade)), white: random.next() < g.spec.grey, normal })
+    out.push({ points: points.flat(), width: width / 2000, tip, column, from, random: Math.min(1, Math.max(0, shade)), normal })
   }
   return { random, out, push }
 }
@@ -259,6 +262,89 @@ function smooth(points: V3[]) {
     const a = points[i - 1], b = points[i], c = points[i + 1]
     points[i] = [(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4, (a[2] + 2 * b[2] + c[2]) / 4]
   }
+}
+
+/** Nothing but stubs: a shaved head, or the ring that is left round a bald one. */
+function growClipped(g: Growth): Strand[] {
+  const { random, out, push } = collector(g, 'hair.clip')
+  stubs(g, push, () => 1)
+  if (g.spec.cut === 'bald') for (const { root } of spread(g, 5500, 'hair.clipped', (q) => g.scalp.density(q))) {
+    const hair = 8 + 4 * random.next()
+    push(walk(g, root, hair * 1.6, 1.5 + random.next(), 1, 0.2, 0.3 * random.normal()), 2.6 + 2.4 * random.next(), Column.clipped, 0, 1)
+  }
+  return out
+}
+
+/** Braids and locs: each rope hangs from its own square of skin, with the skin showing between them. */
+function growRopes(g: Growth): Strand[] {
+  const { spec, scalp, field } = g
+  const { random, out, push } = collector(g, 'hair.ropes')
+  const noise = g.seed % 97, locs = spec.cut === 'locs', reach = random.range(-25, 35)
+  for (const { root, q } of spread(g, locs ? 190 : 230, 'hair.locks', (q) => scalp.density(q))) {
+    const length = scalp.length(q) * (0.85 + 0.2 * random.next()), rank = Math.min(1, Math.max(0, scalp.inside(q) / 105))
+    const points = hang(g, root, length, 3 + 11 * rank, Math.max(5, Math.round(length / 15)), 0.12 * drift(noise + 3, q, 30) + 0.1 * random.normal(), q[2] + 14 * random.normal() > reach)
+    smooth(points)
+    for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0025)
+    const width = (locs ? 8.5 : 7) * (0.85 + 0.3 * random.next())
+    push(points, width, locs ? Column.loc : Column.braid, 1 - length / (80 * (width / 7)), locs ? 0.9 : 0.6)
+  }
+  stubs(g, push, (q) => 0.6 * smoothstep(0, 8, scalp.inside(q)))
+  return out
+}
+
+/** Hair drawn back over the skull to a tie, and what hangs or stands from it. */
+function growTied(g: Growth): Strand[] {
+  const { spec, scalp, field, head } = g
+  const { random, out, push } = collector(g, 'hair.tied')
+  const noise = g.seed % 97, coily = spec.curl === 'coily', curly = coily || spec.curl === 'curly'
+  const tie: V3 = add(head.origin, [0, 0.04, -0.118])
+  const centre = add(head.origin, [0, 0.03, -0.01])
+  field.clear(tie, 0.011)
+  for (const { root, q } of spread(g, 760, 'hair.locks', (q) => scalp.density(q) * (0.4 + 0.6 * smoothstep(0, 9, scalp.inside(q))))) {
+    const points: V3[] = [add(root.p, scale(root.n, -0.0005))]
+    const height = 1 + 2.5 * random.next()
+    const far = Math.hypot(root.p[0] - tie[0], root.p[1] - tie[1], root.p[2] - tie[2])
+    const steps = Math.max(3, Math.round(far / 0.02))
+    const end = add(tie, [0.006 * random.normal(), 0.006 * random.normal(), 0])
+    for (let i = 1; i <= steps; i++) {
+      const p = points[i - 1], left = steps - i + 1
+      const next: V3 = [p[0] + (end[0] - p[0]) / left, p[1] + (end[1] - p[1]) / left, p[2] + (end[2] - p[2]) / left]
+      if (i < steps) field.clear(next, (height * Math.min(1, i / 2) + 1.5) / 1000)
+      points.push(next)
+    }
+    smooth(points)
+    const edge = smoothstep(0, 12, scalp.inside(q))
+    push(points, (6 + 4 * random.next()) * (0.5 + 0.5 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
+  }
+  if (coily) {
+    // A puff: tufts all round the tie.
+    const size = Math.min(48, spec.top * 0.33), middle = add(tie, [0, 0.004, -size * 0.0008])
+    for (let i = 0; i < 1500; i++) {
+      const a = normalize([random.normal(), random.normal(), random.normal()]), side = normalize(cross(a, [random.normal(), random.normal(), random.normal()]))
+      const r = size * (0.55 + 0.25 * random.next()) / 1000
+      const points = [add(middle, scale(a, r)), add(middle, add(scale(a, r + 0.007), scale(side, 0.003))), add(middle, add(scale(a, r + 0.011), scale(side, 0.01)))]
+      for (const p of points) field.clear(p, 0.001)
+      push(points, 7 + 3 * random.next(), random.next() < 0.85 ? Column.coil : Column.frizz, 0.55, 1)
+    }
+    return out
+  }
+  const length = spec.top * (curly ? 0.6 : 0.85)
+  for (let i = 0; i < 130; i++) {
+    const a = 2 * Math.PI * random.next(), r = Math.sqrt(random.next()), long = length * (0.65 + 0.38 * random.next())
+    const steps = Math.round(long / (curly ? 10 : 15)), points: V3[] = []
+    for (let k = 0; k <= steps; k++) {
+      const s = (k / steps) * long
+      // Out of the tie, over, and down, widest a hand below it.
+      const wide = (5 + (curly ? 26 : 15) * smoothstep(0, 90, s) * (1 - 0.45 * smoothstep(90, length, s))) * r
+      const p = add(tie, [(Math.cos(a) * wide) / 1000, (12 * smoothstep(0, 25, s) - Math.max(0, s - 22) + Math.sin(a) * 4) / 1000, (-26 * smoothstep(0, 45, s) + Math.sin(a) * wide) / 1000])
+      field.clear(p, 0.002)
+      points.push(p)
+    }
+    const width = (curly ? 13 : 8) * (0.6 + 0.8 * random.next())
+    push(wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.5, centre), width, curly ? Column.coil : random.next() < 0.5 ? Column.lock : Column.full, curly ? Math.max(0, 1 - long / (width * 6.6)) : 0, 0.3)
+  }
+  fineHairs(g, push, random)
+  return out
 }
 
 /** Tight coils stand away from the head and hold each other up: tufts of coils on a rounded form. */

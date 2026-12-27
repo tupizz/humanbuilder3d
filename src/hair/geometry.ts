@@ -2,14 +2,14 @@
 import type { V3 } from '../head/math.ts'
 import { bone } from '../body/skeleton.ts'
 import type { Measures } from '../person/measure.ts'
-import { COVER, Column, FLAT, type Strand } from './strand.ts'
+import { COVER, Column, isFlat, type Strand } from './strand.ts'
 import type { Field } from './surface.ts'
 
 export interface Ribbons {
   positions: Float32Array
   /** unit, root to tip */
   tangents: Float32Array
-  /** way out of the hair, and the strand's own shade (+2 for a white hair) */
+  /** way out of the hair, and the strand's own shade */
   mass: Float32Array
   /** signed half width in metres, atlas column, place in the atlas, share of the length */
   hair: Float32Array
@@ -42,7 +42,7 @@ export function depthOf(strands: Strand[], field: Field | undefined): Depth {
   const area = new Float32Array(nx * ny * nz)
   for (const s of strands) {
     // Clipped hair stands on its own roots and hardly shades itself.
-    if (s.column >= Column.clipped) continue
+    if (s.column === Column.clipped || isFlat(s.column)) continue
     const p = s.points
     const wide = s.width * 2 * COVER[s.column]
     for (let i = 0; i + 5 < p.length; i += 3) {
@@ -138,7 +138,7 @@ export function ribbons(strands: Strand[], { centre, depth, weights }: RibbonOpt
       nx = (nx / nl) * 0.7 - d[1]; ny = (ny / nl) * 0.7 - d[2]; nz = (nz / nl) * 0.7 - d[3]
       nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
-      if (s.column >= FLAT && s.normal) [nx, ny, nz] = s.normal
+      if (s.normal) [nx, ny, nz] = s.normal
       const along = i / (n - 1)
       const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5)
       const less = -(d[1] * nx + d[2] * ny + d[3] * nz)
@@ -146,7 +146,7 @@ export function ribbons(strands: Strand[], { centre, depth, weights }: RibbonOpt
         const v3 = v * 3, v4 = v * 4
         out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
         out.tangents[v3] = tx / tl; out.tangents[v3 + 1] = ty / tl; out.tangents[v3 + 2] = tz / tl
-        out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random * 0.999 + (s.white ? 2 : 0)
+        out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random
         out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = s.from + (1 - s.from) * along; out.hair[v4 + 3] = along
         out.depth[v * 2] = d[0]; out.depth[v * 2 + 1] = less
         weights(p[c + 1], out.skinIndex, out.skinWeight, v4)

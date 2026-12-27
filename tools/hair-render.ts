@@ -5,7 +5,7 @@
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
-import { FLAT } from '../src/hair/strand.ts'
+import { Column, isFlat } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
 
 export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array }
@@ -79,7 +79,7 @@ export function tone(c: V): V {
 let atlas: ReturnType<typeof lockAtlas> | undefined
 function sample(u: number, v: number, level: number, out: Float32Array) {
   const l = atlas!.levels[Math.min(level, atlas!.levels.length - 1)]
-  const x = clamp(u * l.width - 0.5, 0, l.width - 1.001), y = clamp(v * l.height - 0.5, 0, l.height - 1.001)
+  const x = clamp(u * l.width - 0.5, 0, l.width - 1.001), y = clamp((v >= 0 && v <= 1 ? v : v - Math.floor(v)) * l.height - 0.5, 0, l.height - 1.001)
   const i = x | 0, j = y | 0, fx = x - i, fy = y - j
   const a = (j * l.width + i) * 4, down = j + 1 < l.height ? l.width * 4 : 0, right = i + 1 < l.width ? 4 : 0
   for (let k = 0; k < 4; k++) out[k] = ((l.data[a + k] * (1 - fx) + l.data[a + right + k] * fx) * (1 - fy) + (l.data[a + down + k] * (1 - fx) + l.data[a + down + right + k] * fx) * fy) / 255
@@ -99,7 +99,7 @@ function turned(r: Ribbons, eye: Eye, thin: number) {
   const positions = new Float32Array(n * 3), share = new Float32Array(n)
   for (let i = 0; i < n; i++) {
     const a = i * 3
-    const lies = r.hair[i * 4 + 1] >= FLAT, m = i * 4
+    const lies = isFlat(r.hair[i * 4 + 1]), m = i * 4
     let vx = eye.flat ? -eye.to[0] : eye.at[0] - P[a], vy = eye.flat ? -eye.to[1] : eye.at[1] - P[a + 1], vz = eye.flat ? -eye.to[2] : eye.at[2] - P[a + 2]
     const away = Math.hypot(vx, vy, vz)
     if (lies) { vx = r.mass[m]; vy = r.mass[m + 1]; vz = r.mass[m + 2] }
@@ -146,6 +146,9 @@ function raster(positions: Float32Array, indices: Uint32Array, eye: Eye, w: numb
   return { X, Y }
 }
 
+/** How much of the head's grey each part shows. */
+const GREY = { head: 1, brows: 0.6, lashes: 0, beard: 1.25 }
+
 export function picture(solids: Solid[], hair: HairData | undefined, view: View, width: number, height: number, ss = 3): Picture {
   atlas ??= lockAtlas()
   const w = width * ss, h = height * ss
@@ -157,8 +160,9 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const from: V = { studio: [-2.2, 2.4, 2.8] as V, side: [-3.2, 0.3, 0.4] as V, back: [1.2, 1.4, -3] as V }[view.light ?? 'studio']
   const L = unit(from)
   const key = KEY.map((v) => v * (view.light === 'side' ? 1.4 : view.light === 'back' ? 1.65 : 1)) as V
-  const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => ({ ribbons: hair.parts[name], color: hair.colors[name] })).filter((p) => p.ribbons.indices.length) : []
+  const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => ({ name, ribbons: hair.parts[name], color: hair.colors[name] })).filter((p) => p.ribbons.indices.length) : []
 
+  const greyOf = parts.map((p) => GREY[p.name])
   // Shadow of everything on the skin.
   const S = 1200, span = Math.max(0.45, view.span * 1.2)
   const lamp = eyeAt([view.target[0] + L[0] * 2, view.target[1] + L[1] * 2, view.target[2] + L[2] * 2], view.target, S / span, true)
@@ -248,11 +252,14 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const t0 = unit(T), n0 = unit(N)
         const dir = unit([t0[0] * Math.cos(lean) + side[0] * Math.sin(lean), t0[1] * Math.cos(lean) + side[1] * Math.sin(lean), t0[2] * Math.cos(lean) + side[2] * Math.sin(lean)])
         const mean = o * r.depth[A * 2] + u * r.depth[B * 2] + v * r.depth[C * 2], less = o * r.depth[A * 2 + 1] + u * r.depth[B * 2 + 1] + v * r.depth[C * 2 + 1]
-        const shade = r.mass[A * 4 + 3], white = shade > 1.5, lock = white ? shade - 2 : shade
+        const lock = r.mass[A * 4 + 3], single = r.hair[A * 4 + 1] === Column.hair
         const along = o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]
+        // White hairs are whole hairs; from afar their share is what remains.
+        const g = clamp(hair!.spec.grey * greyOf[id - 100] * (0.7 + 0.6 * lock)), far = clamp(t2.levelOf(t) / 2.5)
+        const white = single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far
         const grey = hair!.colors.white
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
-        const base = (white ? grey : color).map((x) => x ** p) as V
+        const base = color.map((x, k) => (x + (grey[k] - x) * white) ** p) as V
         const front = 0.22 + 0.78 * near
         const open = Math.exp(-0.75 * Math.max(0, mean - less * dot(n0, L))) * front
         fibre(dir, n0, V_, L, key, base, open, Math.exp(-mean), (own - 0.5) * 0.22, c)

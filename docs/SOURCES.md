@@ -16,6 +16,14 @@ One row per source. Each session adds its own rows.
 | Colour matching functions and daylight | CIE 1931 2 degree observer, illuminant D65 | https://cie.co.at | Standard tables | `src/skin/tone/spectra.ts` |
 | Subdivision surfaces | Catmull and Clark, 1978 | https://doi.org/10.1016/0010-4485(78)90110-0 | Method | `src/head/subdivide.ts` |
 | Soft tissue depth at 14 places of the face, female and male means of Brazilian adults | Moritsugui et al. 2022, PLOS ONE, Table 3 | https://pmc.ncbi.nlm.nih.gov/articles/PMC9286276/ (CC BY 4.0) | `src/head/form.ts` |
+| Hair pigments: absorption per unit of eumelanin and pheomelanin in red, green, blue | d'Eon, Francois, Hill, Letteri and Aubry 2011, Computer Graphics Forum 30(4), doi 10.1111/j.1467-8659.2011.01976.x, read in full | (c) the authors, Eurographics; published values | `src/hair/color.ts` |
+| Colour of a mass of hair from the absorption of its fibres | Chiang, Bitterli, Tappan and Burley 2016, Computer Graphics Forum 35(2), doi 10.1111/cgf.12830, read in full | (c) the authors, Eurographics; formula written again | `src/hair/color.ts` |
+| Three paths of light through a hair, their shifts and widths | Marschner, Jensen, Cammarano, Worley and Hanrahan 2003, doi 10.1145/882262.882345, Table 1 read in full | published values; our curves are fits by eye | `src/render/hair.ts` |
+| Hairs per cm2 and fibre diameter of adults in Rio de Janeiro, density by kind of curl | Loussouarn et al. 2016, Eur. J. Dermatol., doi 10.1684/ejd.2015.2726, read in full | no licence stated; published values | `src/hair/spec.ts` |
+| Share of men with pattern loss by age (16 % at 18-29, 53 % at 40-49) | Rhodes et al. 1998, doi 10.1111/j.1524-4725.1998.tb00009.x, abstract | published values | `src/hair/spec.ts` |
+| Share of women with pattern loss by age (12 % in their 20s to 57 % past 80) | Gan and Sinclair 2005, doi 10.1111/j.1087-0024.2005.10102.x, Table IV read in full | (c) SID; published values | `src/hair/spec.ts` |
+| Share of people with grey hair at 45-65 (74 %) and how much of it (27 %) | Panhard, Lozano and Loussouarn 2012, doi 10.1111/j.1365-2133.2012.11095.x, abstract | (c) BAD; published values | `src/hair/spec.ts` |
+| Eyelash length, upper and lower, women and men | Kikuchi et al. 2015, 50 Japanese adults, https://www.oatext.com/A-study-of-normal-eyelashes-in-Japanese-individuals.php, read in full | CC BY | `src/hair/facial.ts` |
 
 ## Assumptions of our own, not measurements
 
@@ -24,3 +32,4 @@ One row per source. Each session adds its own rows.
 - How age and body mass shorten the step, widen the base and lengthen the stance in `src/motion/walk.ts`: the direction follows the literature, the size of each factor is our own.
 - Arm swing size, pelvis drop, turn and sway, and the counter-turn of the rib cage in `src/motion/walk.ts`: chosen by eye and by typical textbook values, not fitted to a data set.
 - Guessed, with no source behind the numbers: the amplitudes of every bone shape (brow ridge, socket, temple, cheekbone, jaw, chin, vault), the fat gained per millimetre of tissue depth, the kinds of eyelid, nose, lip, chin and ear, what age does to them, eye height and tilt, brows, moles and iris colours.
+- Hair: the share of each kind of curl, cut and shade, the radius and turn of waves and coils, how loosely hair packs (5 % solid), how tall coils stand, the hairline, the number of brow hairs, lashes and beard hairs, and the fall of density with age. Published lash counts and beard densities were found only under non-commercial licences or second hand, so they are not used.

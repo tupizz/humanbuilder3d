@@ -12,6 +12,8 @@ import { hairSpec } from './spec.ts'
 export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
   const spec = hairSpec(person)
   const scalp = scalpOf(head, spec, person.seed)
+  // What shines back from under white hair is white.
+  const cast = spec.color.map((c, k) => c * 1.5 + (spec.white[k] * 0.75 - c * 1.5) * spec.grey)
   const shaven = spec.male ? 0.2 * spec.adult : 0
   for (let i = 0; i < head.zone.length; i++) {
     const to = at ? at[i] : i
@@ -28,6 +30,6 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble'>, head: He
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length), beard * (spec.beard === 'none' ? shaven : 0.45))
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     const under = 0.9 * density * smoothstep(2, 16, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
-    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - under * (1 - spec.color[k] * 1.5)
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - under * (1 - Math.min(1, cast[k] / paint.color[to * 3 + k]))
   }
 }

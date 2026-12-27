@@ -57,7 +57,6 @@ export function brows(head: Head, spec: HairSpec, seed: number, normals: Float32
   const outer = Math.abs(l.ex[0]) + 0.009
   const count = Math.round((male ? 520 : 400) * spec.brow * (0.5 + 0.5 * spec.adult))
   const out: Strand[] = []
-  const white = spec.grey * 0.6
   for (const side of [1, -1]) {
     const phase = random.range(0, 100)
     // The spine rises to two thirds of its length, then falls to the tail.
@@ -95,7 +94,7 @@ export function brows(head: Head, spec: HairSpec, seed: number, normals: Float32
         p = [q[0], q[1], under ? under.p[2] : p[2]]
         points.push(p[0], p[1], p[2] + lift / Math.max(0.5, under?.n[2] ?? 1))
       }
-      out.push({ points, width: (0.075 + random.next() * 0.04) * mm * (0.7 + 0.3 * body), tip: 0.2, column: Column.hair, from: 0, random: random.next(), white: random.next() < white })
+      out.push({ points, width: (0.075 + random.next() * 0.04) * mm * (0.7 + 0.3 * body), tip: 0.2, column: Column.hair, from: 0, random: random.next() })
     }
   }
   return out
@@ -104,7 +103,7 @@ export function brows(head: Head, spec: HairSpec, seed: number, normals: Float32
 export function lashes(head: Head, spec: HairSpec, seed: number): Strand[] {
   const random = createRng(seed, 'hair.lashes')
   const out: Strand[] = []
-  // Lengths of Japanese adults (Kikuchi et al. 2015), the nearest measured with an open licence.
+  // Lengths of Japanese adults (docs/SOURCES.md); how many there are is by eye.
   const upperLength = (spec.male ? 7.3 : 8) * (0.9 + random.next() * 0.25)
   const lowerLength = spec.male ? 4.6 : 5.2
   head.lashes.forEach((line, index) => {
@@ -135,7 +134,7 @@ export function lashes(head: Head, spec: HairSpec, seed: number): Strand[] {
           const p = add(add(root, scale(forward, reach * s)), [0, lid * reach * (upper ? 0.55 : 0.3) * s * s, -reach * 0.12 * s * s])
           points.push(...add(p, scale(gather, 0.75 * s * s)))
         }
-        out.push({ points, width: (upper ? 0.13 : 0.085) * mm, tip: 0.15, column: Column.hair, from: 0, random: random.next(), white: false })
+        out.push({ points, width: (upper ? 0.13 : 0.085) * mm, tip: 0.15, column: Column.hair, from: 0, random: random.next() })
       }
     }
   })
@@ -211,7 +210,7 @@ export function beard(head: Head, spec: HairSpec, seed: number, skin: Surface, f
     const [column, width] = stubble ? [Column.hair, 0.13] : long ? [coiled ? (roll < 0.7 ? Column.coil : Column.frizz) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp, coiled ? 5 : 3.4] : [coiled ? Column.frizz : Column.clipped, coiled ? 2.6 : 3.4]
     out.push({
       points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (stubble ? 1 : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : 0.6,
-      column, from: coiled && long ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(), white: random.next() < spec.grey * 1.25,
+      column, from: coiled && long ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(),
     })
   }
   return out
