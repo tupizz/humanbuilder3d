@@ -83,14 +83,14 @@ export function bendNeck(material: THREE.MeshPhysicalNodeMaterial) {
 /**
  * How much of what the skin would mirror is hidden by the neck, taken as an upright column.
  * Without it the lower edge of the jaw, seen at a grazing angle, mirrors a room that the neck stands in front of.
- * `neck`: how far forward its axis is, its radius, and the height it reaches; radius 0 is no neck.
+ * `neck`: how far forward its axis is, its radius, and the height it reaches, from the chest up; radius 0 is no neck.
  */
 function behindNeck(neck: THREE.Node<'vec3'>) {
   const at = modelWorldMatrixInverse.mul(vec4(positionWorld, 1)).xyz.sub(vec3(0, 0, neck.x))
   const ray = modelWorldMatrixInverse.mul(vec4(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld), 0)).xyz
   const travel = at.xz.dot(ray.xz).negate().div(ray.xz.dot(ray.xz).max(1e-4))
   const nearest = at.add(ray.mul(travel))
-  return smoothstep(neck.y.mul(1.15), neck.y.mul(0.25), nearest.xz.length()).mul(smoothstep(0, 0.04, travel)).mul(smoothstep(neck.z.add(0.04), neck.z.sub(0.03), nearest.y)).mul(step(0.001, neck.y))
+  return smoothstep(neck.y.mul(1.15), neck.y.mul(0.25), nearest.xz.length()).mul(smoothstep(0, 0.04, travel)).mul(smoothstep(neck.z.add(0.04), neck.z.sub(0.03), nearest.y)).mul(smoothstep(neck.z.sub(0.2), neck.z.sub(0.12), nearest.y)).mul(step(0.001, neck.y))
 }
 
 export function skinMaterial() {
