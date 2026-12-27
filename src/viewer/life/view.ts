@@ -1,10 +1,13 @@
 /** The life tab: three people waiting, and a ball that rolls where the floor is tapped. */
 import * as THREE from 'three/webgpu'
+import { bone } from '../../body/skeleton.ts'
+import { RADIUS } from '../../life/ball.ts'
 import { cast, crowd, type Member } from '../../life/cast.ts'
-import { TICK, Waiting } from '../../life/waiting.ts'
-import { people as workshop } from '../body/builder.ts'
+import { TICK, Waiting, type Someone } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
 import type { View } from '../shell/view.ts'
+import type { Sight } from '../../head/gaze.ts'
+import { build, lidsOf, type Built } from '../person/builder.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
 import { measureBar } from './measure.ts'
@@ -27,7 +30,6 @@ export const view: View = {
     world.add(ball.object)
     world.visible = false
     stage.scene.add(world)
-    const factory = workshop()
     let gone = false, asked = 0, running = false, spare = 0
     const page = window as unknown as { PERSON: boolean; STATS: Record<string, unknown>; LIFE: () => Waiting }
     const clock = measuring ? () => performance.now() : undefined
@@ -41,23 +43,23 @@ export const view: View = {
 
     const gather = async (people: Member[]) => {
       const mine = ++asked
-      let built: Figure[]
+      let built: Built[]
       try {
-        built = (await Promise.all(people.map((m) => factory.build(m.person)))).map(figure)
+        built = await Promise.all(people.map((m) => build(m.person)))
       } catch (error) {
         console.error(error)
-        if (!gone) panel.replaceChildren('Os corpos não carregaram.')
+        if (!gone) panel.replaceChildren('As pessoas não carregaram.')
         return
       }
-      if (gone || mine !== asked) return built.forEach((f) => f.dispose())
+      if (gone || mine !== asked) return
       clear()
       members = people
-      figures = built
+      figures = built.map(figure)
       groups = people.map(({ spot }, i) => {
         const group = new THREE.Group()
         group.position.set(spot.x, 0, spot.z)
         group.rotation.y = spot.turn
-        group.add(built[i].object)
+        group.add(figures[i].object)
         world.add(group)
         return group
       })
@@ -65,11 +67,25 @@ export const view: View = {
       world.visible = running = true
       test?.begin()
       page.PERSON = true
+      for (const [i, b] of built.entries()) {
+        const { lids } = await lidsOf(b)
+        if (gone || mine !== asked) return
+        figures[i].learn(lids)
+      }
     }
     const clear = () => {
       for (const g of groups) world.remove(g)
       for (const f of figures) f.dispose()
       figures = []
+    }
+
+    /** What this person was told to watch, in the frame they move in. */
+    const sight = ({ life }: Someone, group: THREE.Group): Sight => {
+      const id = life?.now.looking, other = waiting.people.findIndex((p) => p.id === id)
+      if (id === 'ball') return { finger: group.worldToLocal(new THREE.Vector3(waiting.ball.at[0], RADIUS, waiting.ball.at[1])).toArray() }
+      if (other < 0) return {}
+      const eyes = new THREE.Vector3(...waiting.people[other].frame.world.position[bone('head')]).add(new THREE.Vector3(0, 0.06, 0))
+      return { finger: group.worldToLocal(groups[other].localToWorld(eyes)).toArray() }
     }
 
     const side = (now: boolean, story = 0) => {
@@ -110,6 +126,7 @@ export const view: View = {
     canvas.addEventListener('pointerup', lift)
 
     const frames = Number(query.get('t') ?? 0)
+    let posing = 0
     const stop = stage.onFrame((_, delta) => {
       if (!figures.length) return
       if (frozen) while (waiting.time < BEFORE + frames) waiting.step()
@@ -120,13 +137,15 @@ export const view: View = {
         if (spare >= TICK) spare = 0
       }
       const share = frozen ? 1 : spare / TICK
-      waiting.people.forEach((p, i) => figures[i].pose(p.before, p.frame, share))
+      const before = performance.now()
+      waiting.people.forEach((p, i) => figures[i].pose(p.before, p.frame, share, frozen ? 0 : delta, sight(p, groups[i])))
+      posing += (performance.now() - before - posing) * 0.05
       const { at, velocity } = waiting.ball
       const late = (1 - share) * TICK
       ball.move(at[0] - velocity[0] * late, at[1] - velocity[1] * late)
       test?.tick(waiting.time - BEFORE)
       bar?.tick(waiting.cost, delta)
-      page.STATS = { seconds: waiting.time - BEFORE, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles }
+      page.STATS = { poseMs: posing, seconds: waiting.time - BEFORE, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles }
     })
 
     page.LIFE = () => waiting
@@ -138,7 +157,6 @@ export const view: View = {
       stop()
       canvas.removeEventListener('pointerdown', press)
       canvas.removeEventListener('pointerup', lift)
-      factory.stop()
       clear()
       ball.dispose()
       stage.scene.remove(world)
