@@ -37,6 +37,8 @@ export interface StageOptions {
   forceWebGL?: boolean
   /** freeze the clock at this many seconds (?t=) */
   time?: number
+  /** share of the readings that make the edge of a shadow soft, 1 all of them: less is cheaper and grainier */
+  softness?: number
 }
 
 export function stageOptionsFromUrl(search: string): StageOptions {
@@ -103,12 +105,12 @@ const span = uniform(1), NEAR = 1, FAR = 12
  * The shadow of a window. Every layer of `EDGE` counts only what stands between its own distance and that of the next,
  * so no place is counted twice and a wide edge never finds the skin it falls on.
  */
-const windowShadow = Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
+const windowShadow = (share: number) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
   const spin = interleavedGradientNoise(screenCoordinate.xy).mul(2 * Math.PI)
   // where one layer ends and the next begins lies elsewhere for every reading, or a line of light would show there
   const about = (t: number) => spin.div(2 * Math.PI).add(t * 0.618).fract().mul(1.2).add(0.4)
-  const dark = EDGE.reduce<F>((sum, { from, wide, taps }, i) => {
-    const next = EDGE[i + 1]
+  const dark = EDGE.reduce<F>((sum, { from, wide, taps: all }, i) => {
+    const next = EDGE[i + 1], taps = Math.max(3, Math.round(all * share))
     for (let t = 0; t < taps; t++) {
       const at = shadowCoord.xy.add(vogelDiskSample(t, taps, spin).mul(wide).div(span))
       const lit = (away: number) => texture(depthTexture, at).compare(shadowCoord.z.sub(about(t).mul(away / (FAR - NEAR)))) as unknown as F
@@ -224,7 +226,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   key.shadow.mapSize.set(2048, 2048)
   key.shadow.camera.near = NEAR
   key.shadow.camera.far = FAR
-  key.shadow.filterNode = windowShadow as unknown as typeof key.shadow.filterNode
+  key.shadow.filterNode = windowShadow(options.softness ?? 1) as unknown as typeof key.shadow.filterNode
 
   const ground = new GroundMaterial()
   ground.opacityNode = smoothstep(0.5, 0.25, uv().sub(vec2(0.5)).length())
