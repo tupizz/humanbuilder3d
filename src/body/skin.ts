@@ -35,7 +35,7 @@ export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
     for (let k = v * 4; k < v * 4 + 4; k++) skinWeight[k] = weights[k] / sum
   }
   const mark = Uint8Array.from(file.array('mark'))
-  const columns = [...file.rows('average', count), ...file.rows('shapes', count), ...file.rows('sizes', count)]
+  const columns = [...file.rows('average', count), ...file.rows('shapes', count), ...file.rows('sizes', count), ...file.rows('forms', count)]
   const skinIndex = Uint16Array.from(file.array('skinIndex'))
   return { count, indices, mark, skinIndex, skinWeight, columns, ...dress(count, indices, mark, skinIndex, columns[0]) }
 }
