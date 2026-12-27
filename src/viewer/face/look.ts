@@ -33,6 +33,16 @@ function eyeballs({ positions, indices }: Part, eyes: Head['eyes']): Part[] {
   })
 }
 
+/** Where the neck stands below the jaw: how far forward its axis is, its radius, the height it reaches. */
+function neckOf({ positions, landmarks }: Head): [number, number, number] {
+  const top = landmarks.go[1]
+  let radius = 0, forward = 0
+  for (let i = 0; i < positions.length; i += 3) {
+    if (Math.abs(positions[i + 1] - top + 0.045) < 0.006 && positions[i] > radius) [radius, forward] = [positions[i], positions[i + 2]]
+  }
+  return [forward, radius, top]
+}
+
 export function createLook() {
   const skin = skinMaterial()
   const eyes = eyeMaterials()
@@ -75,6 +85,7 @@ export function createLook() {
       const random = createRng(person.seed, 'face.lines')
       skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())
       skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
+      skin.neck.value.set(...neckOf(head))
       const outer = head.lashes[0][head.lashes[0].length - 1]
       skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
       const marks = moles(head, person)
