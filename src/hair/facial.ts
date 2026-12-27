@@ -137,7 +137,7 @@ export function brows(at: Places, spec: HairSpec, seed: number, normals: Float32
         // Out of the skin at the root, then down along it to the tip.
         points.push(...add(p, scale(under?.n ?? root.n, height * [1, 0.95, 0.45][k - 1])))
       }
-      out.push({ points, width: (0.034 + 0.02 * random.next()) * mm * (1 - 0.35 * edge) * (male ? 1.1 : 1), tip: 0.15, column: Column.hair, from: 0, random: random.next() })
+      out.push({ points, width: (0.04 + 0.022 * random.next()) * mm * (1 - 0.35 * edge) * (male ? 1.1 : 1), tip: 0.15, column: Column.hair, from: 0, random: random.next() })
     }
   }
   return out

@@ -232,7 +232,7 @@ function wave(points: V3[], length: number, radius: number, pitch: number, phase
 }
 
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
-const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-8, 8, q[2]) * smoothstep(75, 60, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
+export const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-8, 8, q[2]) * smoothstep(58, 44, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
 /** Hair that hangs: what grows high on the head lies over what grows below it. */
 function growLong(g: Growth): Strand[] {
@@ -264,12 +264,14 @@ function growLong(g: Growth): Strand[] {
     const left = cutBelow(points, line)
     return { root, q, length: length * left, rank, points, width: 0, column: 0 }
   }
-  const locks = spread(g, curly ? (spec.cut === 'medium' ? 1300 : 900) : 540, 'hair.locks', (q) => scalp.density(q) * (1 - 0.92 * whisker(spec, q)) * (0.35 + 0.65 * smoothstep(0, 10, scalp.inside(q)))).map((r) => lockOf(r, 0))
+  let locks = spread(g, curly ? (spec.cut === 'medium' ? 1300 : 900) : 540, 'hair.locks', (q) => scalp.density(q) * (1 - 0.92 * whisker(spec, q)) * (0.35 + 0.65 * smoothstep(0, 10, scalp.inside(q)))).map((r) => lockOf(r, 0))
   if (spec.bangs !== 'none') for (const r of spread(g, 3400, 'hair.bangs', (q) => (scalp.bangs(q) ? smoothstep(-1, 6, scalp.inside(q)) : 0))) locks.push(lockOf(r, 0))
   // It runs away from the whorl on every side, so more of it starts there.
   if (spec.way !== 'back') for (const r of spread(g, 2600, 'hair.whorl', (q) => 0.9 * smoothstep(34, 14, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
   /** a loose hair that strayed over the face */
   const astray = (points: V3[], q: V3) => !scalp.bangs(q) && points.some((p) => { const [x, y, z] = scalp.local(p); return Math.abs(x) < 56 && y < 72 && z > 55 })
+  // What is combed back past the ear must not lie across it.
+  if (spec.way === 'back') locks = locks.filter((l) => !l.points.some((p, k) => { const q = scalp.local(p); return k > 1 && q[1] > -5 && q[2] > -35 && scalp.inside(q) < -2 }))
   // A few large locks, and finer ones inside them; what lies on top stays looser.
   gather(locks, curly ? 40 : 26 + 30 * spec.chop, 0.45, 62, random)
   gather(locks.filter((l) => l.rank < 0.8), 150, 0.4 + 0.25 * spec.chop, 24, random)
@@ -605,7 +607,7 @@ function growShort(g: Growth): Strand[] {
   /** 0 at the hairline over the forehead, 1 a centimetre and a half behind it */
   const behind = (q: V3) => smoothstep(1, 15, scalp.inside(q))
   /** hair combed forward or stood up is as long and as thick at the front as behind it */
-  const full = (q: V3) => ((spec.way === 'forward' || spec.lift > 0.75) && q[2] > 30 ? smoothstep(-2, 5, scalp.inside(q)) : behind(q))
+  const full = (q: V3) => ((spec.way === 'forward' || spec.lift > 0.75) && q[2] > 30 && Math.abs(q[0]) < 46 ? smoothstep(-2, 5, scalp.inside(q)) : behind(q))
   const shade = (q: V3) => 0.5 + 0.22 * drift(noise + 9, q, 10)
   // Combed back it is pressed to the head.
   const tallAt = (q: V3, length: number) => thickness(spec, length) * (spec.way === 'back' ? 0.5 : 1) * (1 + spec.lift * smoothstep(spec.way === 'back' ? 0 : 35, spec.way === 'back' ? 60 : 80, q[2]) * smoothstep(40, 70, q[1]) * (spec.way === 'back' ? 3.2 : 1.6)) * (1 + 0.3 * drift(noise, q, 14))
@@ -629,7 +631,7 @@ function growShort(g: Growth): Strand[] {
   })
   // A fringe ends on the forehead, and needs more hair than starts there.
   const over = at.hairline[1] * 0.45 + at.brow[2][1] * 0.55
-  if (spec.way === 'forward' && !curly) for (const { root, q } of spread(g, 9000, 'hair.fringe', (q) => (q[2] > 25 ? smoothstep(-1, 5, scalp.inside(q)) * smoothstep(30, 18, scalp.inside(q)) * smoothstep(58, 46, Math.abs(q[0])) * 0.6 : 0))) {
+  if (spec.way === 'forward' && !curly) for (const { root, q } of spread(g, 9000, 'hair.fringe', (q) => (q[2] > 25 ? smoothstep(-1, 5, scalp.inside(q)) * smoothstep(30, 18, scalp.inside(q)) * smoothstep(48, 36, Math.abs(q[0])) * 0.6 : 0))) {
     const length = 34 + 22 * random.next(), rank = random.next(), roll = random.next()
     const points = walk(g, root, length, 3 + 7 * rank, 5, 0.45, 0.45 * drift(noise + 3, q, 15) + 0.15 * random.normal())
     const left = cutBelow(points, over + 0.0035 * random.normal() + 0.004 * drift(noise + 6, q, 7))
