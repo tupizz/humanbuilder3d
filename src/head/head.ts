@@ -267,7 +267,7 @@ export function buildHead(person: Person): Head {
       skinWeight.set([0, 0, neck.weights[k * 2], neck.weights[k * 2 + 1]], i * 4)
       continue
     }
-    const jaw = applyRow(top.matrix, i, jawFull)[0]
+    const jaw = clamp(applyRow(top.matrix, i, jawFull)[0], 0, 1)
     // Above the ring the neck gives way to the head over four centimetres.
     const t = Math.max(-1, Math.min(1, (z - centreZ) / halfDepth))
     const above = y - (ringBack + (ringFront - ringBack) * (t + 1) / 2)

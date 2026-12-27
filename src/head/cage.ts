@@ -174,7 +174,7 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   const bare = new Set<number>()
   for (const [key, v] of grid) {
     const u = key % COLUMNS, j = Math.floor(key / COLUMNS)
-    if (j <= 1 || (j === 2 && u > FRONT) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3) || (j >= 14 && j < ROWS - 1 && u >= 3) || (j >= 12 && j < ROWS - 1 && u >= 5) || (j >= 15 && j < ROWS - 1)) bare.add(v)
+    if (j <= 1 || (j === 2 && u > 3) || (j >= 9 && j < ROWS - 1 && u >= FRONT + 3) || (j >= 14 && j < ROWS - 1 && u >= 3) || (j >= 12 && j < ROWS - 1 && u >= 5) || (j >= 15 && j < ROWS - 1)) bare.add(v)
   }
   for (const line of cap) for (const v of line) bare.add(v)
   const onSeam = (v: number) => points[v][0] === 0
@@ -187,6 +187,13 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
       const p = mix(points[v], mean, step)
       return [v, onSeam(v) ? [0, p[1], p[2]] : p]
     })
+    for (const [v, p] of moved) points[v] = p
+  }
+
+  // Where the forehead turns into the temple nothing but the turn itself shows.
+  const turn = [3, 4, 5, 6, 7].flatMap((u) => [cap[Math.min(u, FRONT)][u > FRONT ? u - FRONT : 1], at(u, 0), at(u, 1), at(u, 2)])
+  for (let pass = 0; pass < 4; pass++) {
+    const moved = turn.map((v): [number, V3] => [v, mix(points[v], [...neighbours[v]].reduce((c, n) => add(c, scale(points[n], 1 / neighbours[v].size)), [0, 0, 0] as V3), 0.4)])
     for (const [v, p] of moved) points[v] = p
   }
 
@@ -352,10 +359,10 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
   faces.push([end[CORNER - 1], end[CORNER], end[CORNER + 1]])
 
   // Between nose, mouth and cheek three patches of the cage meet: even them out, or they show as a raised shelf.
-  const upperSkin = [...lipLoops[0].slice(3, POINTS - 3), ...lipLoops[1].slice(5, POINTS - 3), ...lipEdge.slice(3, 7), at(3, 8), at(4, 8), at(4, 9), at(4, 10), at(4, 11), at(5, 9), at(5, 10), ...noseLoops[1].slice(2, 5), noseLoops[2][3]]
-  const touching = new Map(upperSkin.map((v) => [v, new Set<number>()]))
+  const between = [...lipLoops[0].slice(1, POINTS - 3), ...lipLoops[1].slice(4, POINTS - 3), ...lipEdge.slice(1, 7), at(3, 8), at(4, 8), at(4, 9), at(4, 10), at(4, 11), at(3, 12), at(5, 9), at(5, 10), ...noseLoops[1].slice(2, 5), noseLoops[2][3]]
+  const touching = new Map(between.map((v) => [v, new Set<number>()]))
   for (const f of faces) f.forEach((v, i) => touching.get(v)?.add(f[(i + 1) % f.length]).add(f[(i + f.length - 1) % f.length]))
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < 9; pass++) {
     const moved = [...touching].map(([v, set]): [number, V3] => {
       const mean = [...set].reduce((c, n) => add(c, scale(points[n], 1 / set.size)), [0, 0, 0] as V3)
       return [v, mix(points[v], mean, 0.5)]

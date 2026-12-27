@@ -74,7 +74,7 @@ export const table = {
   wingHeight: [0, 1.5, 0, 1.5],
   lipProtrusion: [0, 2, 0, 2],
   cupidBow: [1.1, 0.55, 0.7, 0.5],
-  cornerLift: [1.9, 0.9, 1.6, 0.9],
+  cornerLift: [2.4, 0.9, 2.3, 0.9],
   earLean: [9, 5, 11, 5],
   earLobe: [0, 1, 0, 1],
   neckGirth: [329.8, 19.2, 397.6, 25.8, 0.3, 0.2, 0, 0.75],
@@ -165,6 +165,8 @@ export function shapeOf(person: Person): Shape {
   // Chin and nose base sit on the same skull: drawn apart, some chins fall far behind.
   const usualGap = lerp(table.depthChin[0] - table.depthSubnasale[0], table.depthChin[2] - table.depthSubnasale[2], male)
   shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 4)
+  // The skull is widest on the parietal bones, never just over the ears.
+  shape.parietal = Math.max(shape.parietal, -0.8)
   shape.headHeight = (person.height - body.head.tragionY) * 1000
   shape.neckGirth = body.girth.neck * 1000
   // Long and narrow skulls to short and broad ones.

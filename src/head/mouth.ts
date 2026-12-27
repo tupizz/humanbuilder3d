@@ -23,7 +23,7 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
   // The seam follows the arch of the teeth; a small tubercle hangs in the middle of the upper lip.
   const wrap = (f: number) => -11 * Math.pow(f, 2)
   const seamY = (f: number) =>
-    s.cornerLift * f * f + (0.4 + 0.35 * s.seamWave) * (0.4 + 0.6 * thick) * Math.sin(Math.PI * smoothstep(0, 0.75, f)) - (0.3 + 0.25 * s.cupidBow + 0.25 * s.tubercle) * (0.4 + 0.6 * thick) * Math.exp(-((f / 0.14) ** 2))
+    s.cornerLift * f * f + (0.25 + 0.3 * s.seamWave) * (0.4 + 0.6 * thick) * Math.sin(Math.PI * smoothstep(0, 0.75, f)) - (0.3 + 0.25 * s.cupidBow + 0.25 * s.tubercle) * (0.4 + 0.6 * thick) * Math.exp(-((f / 0.14) ** 2))
   // Height of the red over the seam as a share of its height in the middle.
   const redAbove = (f: number, k: number) => {
     const bow = 0.3 * s.cupidBow
@@ -59,7 +59,7 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
     // The lower lip runs up a little behind the upper one, so no gap opens along the seam.
     const tucked = !up && loop === 'seam'
     const seam: V3 = [x, sto[1] + seamY(f) + (tucked ? 1.2 * near : 0), sto[2] + wrap(f) - (tucked ? 0.5 * near : 0) - (up ? 0 : (1.3 + 1.8 * (1 - thick)) * near)]
-    const height = up ? 0.81 * s.upperVermilion * redAbove(f, k) : 1.12 * s.lowerVermilion * redBelow(f)
+    const height = up ? 0.81 * s.upperVermilion * redAbove(f, k) : 1.16 * s.lowerVermilion * redBelow(f)
     // Seen from the side the upper lip leans over the lower one.
     const edge: V3 = [x, sto[1] + s.cornerLift * f * f + (up ? height : -height), seam[2] + (up ? 1.7 : 1.5 * thick) * near + 1.2 * (1 - near)]
     const place = across[loop]
