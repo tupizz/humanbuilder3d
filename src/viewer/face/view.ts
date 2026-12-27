@@ -1,10 +1,10 @@
 // The face tab: one head, turned by the finger, with a few controls.
 import * as THREE from 'three/webgpu'
-import { poser, prepareBase } from '../../head/base/face.ts'
+import { poser, prepareBase, type Base } from '../../head/base/face.ts'
 import { unpack } from '../../head/base/file.ts'
-import { buildHeadScene } from '../../head/scene.ts'
 import type { Person } from '../../person/person.ts'
 import { paintSkin, skinAttributes } from '../../skin/paint.ts'
+import { bytes } from '../body/bytes.ts'
 import { bounceLight } from '../../render/skin.ts'
 import type { View } from '../shell/view.ts'
 import { faceControls } from './controls.ts'
@@ -18,9 +18,9 @@ const lights = {
   hard: { key: 0xffffff, intensity: 4.2, environment: 0.18, exposure: 1.0, position: [-2.4, 1.4, 0.5] },
 }
 
-// The proof of heads from real people: ?base=1, with ?smile= and ?blink= from 0 to 1. Its data is not in the repository.
+// For pictures: ?smile= and ?blink= from 0 to 1.
 const proof = new URLSearchParams(location.search)
-const base = proof.get('base') === '1' ? prepareBase(unpack(await (await fetch('./out/base/head.bin')).arrayBuffer())) : undefined
+let opened: Promise<Base> | undefined
 const smile = Number(proof.get('smile') ?? 0), blink = Number(proof.get('blink') ?? 0)
 const expression = Object.fromEntries(['l', 'r'].flatMap((side) => [
   [`lip_corner_puller_${side}`, 0.55 * smile], [`cheek_raiser_${side}`, 0.5 * smile], [`upper_lip_raiser_${side}`, 0.2 * smile],
@@ -82,11 +82,13 @@ export const view: View = {
       group.add(life.neck)
     }
     let resting = 0
+    let base: Base | undefined
     const build = (person: Person) => {
+      if (!base) return
       const start = performance.now()
       clear()
-      const make = base && poser(base, person)
-      const { head, parts, irisPlane } = make ? make(expression) : { ...buildHeadScene(person), irisPlane: undefined }
+      const make = poser(base, person)
+      const { head, parts, irisPlane } = make(expression)
       const paint = paintSkin(head, person)
       const surface = new THREE.Mesh(
         geometry(head, skinAttributes(paint)),
@@ -113,7 +115,7 @@ export const view: View = {
       report.buildMs = performance.now() - start
       // The lids learn to move once the sliders rest.
       clearTimeout(resting)
-      if (make) resting = window.setTimeout(() => {
+      resting = window.setTimeout(() => {
         const from = performance.now()
         life.animate(surface, make, expression)
         report.lidsMs = performance.now() - from
@@ -131,7 +133,15 @@ export const view: View = {
         stage.look(target, height, Number(query.get('az') ?? 0))
       }
     }
-    build(store.get())
+    let gone = false
+    opened ??= bytes(new URL('../../head/data/head-1.bin', import.meta.url)).then(unpack).then(prepareBase)
+    opened.then((ready) => {
+      base = ready
+      if (!gone) build(store.get())
+    }, (why) => {
+      opened = undefined
+      panel.replaceChildren(`O rosto não carregou (${why}).`)
+    })
 
     let waiting = 0
     const unsubscribe = store.subscribe((person) => {
@@ -143,6 +153,7 @@ export const view: View = {
     const sync = faceControls({ store, panel })
 
     return () => {
+      gone = true
       unsubscribe()
       cancelAnimationFrame(waiting)
       clearTimeout(resting)

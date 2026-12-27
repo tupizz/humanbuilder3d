@@ -1,9 +1,7 @@
 // A head drawn from a statistical model of real people (GNM Head by Google, Apache 2.0), in the shape the skin, brows
 // and lashes of this project expect.
 import { createRng } from '../../person/rng.ts'
-import { measure } from '../../person/measure.ts'
 import { vertexNormals } from '../../person/part.ts'
-import { neckRing } from '../../person/neck.ts'
 import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
 import type { Head } from '../head.ts'
@@ -131,6 +129,13 @@ export function identityOf({ tables }: Base, person: Person): Float32Array {
 // lengths and widths spread as in the tables of tools/gnm/steer.ts.
 const OPEN = 0.85
 
+/** The joint this head turns on, in the coordinates of the model. */
+export function headJoint(base: Base, person: Person): V3 {
+  const { joint, kept } = base.tables, identity = identityOf(base, person), at: V3 = [joint.data[0], joint.data[1], joint.data[2]]
+  kept.data.forEach((mode, row) => { for (let k = 0; k < 3; k++) at[k] += identity[mode] * joint.data[(row + 1) * 3 + k] })
+  return at
+}
+
 function add(out: Float32Array, { data, scale }: Table, row: number, weight: number) {
   const w = weight * scale![row]
   if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
@@ -138,26 +143,6 @@ function add(out: Float32Array, { data, scale }: Table, row: number, weight: num
 
 // The average face of the model rests with corners of the mouth that hang; at ease they lift a little.
 const REST = { lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14 }
-
-/** The model gives everybody much the same neck; the body knows this person's girth. Below the jaw it takes that size. */
-function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, V3>) {
-  const at = gn[1] - 0.03, own = [Infinity, -Infinity, 0]
-  for (let i = 0; i < skin.length; i += 3) {
-    if (Math.abs(skin[i + 1] - at) > 0.004) continue
-    own[0] = Math.min(own[0], skin[i + 2])
-    own[1] = Math.max(own[1], skin[i + 2])
-    own[2] = Math.max(own[2], Math.abs(skin[i]))
-  }
-  const ring = neckRing(measure(person)).positions
-  const wide = Math.max(...ring.filter((_, i) => i % 3 === 0)), size = clamp(wide / own[2], 0.82, 1.12), middle = (own[0] + own[1]) / 2
-  for (let i = 0; i < skin.length; i += 3) {
-    const [x, y, z] = skin.subarray(i, i + 3), t = (z - go[2]) / (gn[2] - go[2])
-    const jaw = go[1] + (t > 0 ? t * (gn[1] - go[1]) : -0.35 * t * (gn[2] - go[2]))
-    const share = smoothstep(0, 0.05, jaw - y), k = 1 + (size - 1) * share
-    skin[i] = x * k
-    skin[i + 2] = middle + (z - middle) * (1 + (size - 1) * share * 0.8)
-  }
-}
 
 /**
  * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
@@ -296,7 +281,6 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
     pg: foremost(gn[1] + 0.004, (gn[1] + li[1]) / 2), g: foremost(n[1] + 0.01, n[1] + 0.022), tr: forehead(n[1] + 0.067),
     t: [ear[0], ear[1], ear[2] + 0.012],
   }
-  fitNeck(skin.positions, person, landmarks)
   const eyeY = (en[1] + ex[1]) / 2, browStart = mark(22)[1], browTop = Math.max(mark(24)[1], mark(23)[1])
   const head = {
     ...skin, zone: base.zone, landmarks, origin: [0, ear[1], ear[2] + 0.012],
