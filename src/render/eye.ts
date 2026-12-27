@@ -1,17 +1,21 @@
 // The eye: a shaded white, and a wet dome that draws the iris where the view ray meets it after refraction.
+// Each eyeball is a mesh of its own with the centre at zero, so it can turn and be carried anywhere.
 import * as THREE from 'three/webgpu'
-import { atan, cameraPosition, float, mix, mx_noise_float, normalLocal, positionLocal, refract, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl'
+import { atan, cameraPosition, float, mix, modelWorldMatrixInverse, mx_noise_float, normalLocal, positionLocal, refract, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl'
+
+const turn = new THREE.Quaternion()
 
 export function eyeMaterials() {
-  const left = uniform(new THREE.Vector3()), right = uniform(new THREE.Vector3())
-  const centre = mix(right, left, step(0, positionLocal.x))
   const iris = uniform(new THREE.Color(0x3a2314))
   const lid = uniform(5) // height of the upper lid margin above the eyeball centre, mm
   const plane = uniform(10.2) // how far the iris lies ahead of the eyeball centre, mm
-  const local = positionLocal.sub(centre).mul(1000) // millimetres from the eyeball centre
+  const local = positionLocal.mul(1000) // millimetres from the eyeball centre
+  // The lids stay with the head while the eye turns under them.
+  const up = uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => self.value.set(0, 1, 0).applyQuaternion(turn.copy(object!.quaternion).invert()))
+  const height = local.dot(up)
 
   // The upper lid throws its shadow on the globe, and the globe turns away into the corners.
-  const lidShade = () => smoothstep(lid.add(0.4), lid.sub(4.2), local.y).mul(0.78).add(0.22).mul(smoothstep(-7.5, -4, local.y).mul(0.25).add(0.75))
+  const lidShade = () => smoothstep(lid.add(0.4), lid.sub(4.2), height).mul(0.78).add(0.22).mul(smoothstep(-7.5, -4, height).mul(0.25).add(0.75))
   const white = () => {
     const corner = smoothstep(5, 10.8, local.x.abs())
     // A few thin branches that come in from the corners and are gone before the iris.
@@ -29,7 +33,7 @@ export function eyeMaterials() {
   sclera.clearcoatRoughness = 0.22
 
   const cornea = new THREE.MeshPhysicalNodeMaterial()
-  const view = positionLocal.sub(cameraPosition).normalize()
+  const view = positionLocal.sub(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz).normalize()
   const bent = refract(view, normalLocal.normalize(), float(1 / 1.376))
   // Walk the refracted ray to the plane of the iris.
   const travel = plane.sub(local.z).div(bent.z.min(-0.2))
@@ -50,5 +54,5 @@ export function eyeMaterials() {
   cornea.clearcoat = 1
   cornea.clearcoatRoughness = 0.03
   cornea.ior = 1.376
-  return { sclera, cornea, left, right, iris, lid, plane }
+  return { sclera, cornea, iris, lid, plane }
 }

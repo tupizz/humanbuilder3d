@@ -25,6 +25,14 @@ export function geometry(part: Part, attributes: Record<string, [Float32Array, n
   return g
 }
 
+/** The two eyeballs of one part, each around its own centre. */
+function eyeballs({ positions, indices }: Part, eyes: Head['eyes']): Part[] {
+  return eyes.map((eye) => {
+    const side = Math.sign(eye[0])
+    return { positions: positions.map((v, i) => v - eye[i % 3]), indices: indices.filter((_, i) => positions[indices[i - (i % 3)] * 3] * side > 0) }
+  })
+}
+
 export function createLook() {
   const skin = skinMaterial()
   const eyes = eyeMaterials()
@@ -49,13 +57,16 @@ export function createLook() {
       for (const [name, part] of Object.entries(parts)) {
         // The cornea dome draws the iris itself.
         if (!materials[name]) continue
-        const mesh = new THREE.Mesh(geometry(part), materials[name])
-        mesh.receiveShadow = true
-        mesh.castShadow = materials[name] !== eyes.cornea
-        group.add(mesh)
+        const eyeball = name === 'cornea' || name === 'sclera'
+        for (const [i, one] of (eyeball ? eyeballs(part, head.eyes) : [part]).entries()) {
+          const mesh = new THREE.Mesh(geometry(one), materials[name])
+          mesh.name = eyeball ? `eye${i}` : name
+          if (eyeball) mesh.position.set(...head.eyes[i])
+          mesh.receiveShadow = true
+          mesh.castShadow = name !== 'cornea'
+          group.add(mesh)
+        }
       }
-      eyes.left.value.set(...head.eyes[0])
-      eyes.right.value.set(...head.eyes[1])
       eyes.iris.value.set(irisColor(person))
       eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000
       const [ox, oy, oz] = head.origin
