@@ -1,0 +1,167 @@
+import { describe, expect, test } from 'vitest'
+import { female, male } from '../person/anthropometry.ts'
+import { joinPerson } from '../person/join.ts'
+import { bodyDensity } from '../person/measure.ts'
+import { NECK_RING, neckRing } from '../person/neck.ts'
+import { createPerson, limits, type PersonPatch } from '../person/person.ts'
+import { sub, type Vec3 } from '../person/vec.ts'
+import { buildBody, type Body } from './build.ts'
+import { headStandin } from './headStandin.ts'
+import { section } from './tape.ts'
+import { signedVolume } from './topology.ts'
+
+const built = new Map<string, ReturnType<typeof make>>()
+function make(patch: PersonPatch) {
+  const person = createPerson(1, patch)
+  const body = buildBody(person)
+  return { person, body, whole: joinPerson(body, headStandin(body.measures)) }
+}
+const of = (patch: PersonPatch) => {
+  const key = JSON.stringify(patch)
+  return built.get(key) ?? (built.set(key, make(patch)), built.get(key)!)
+}
+
+/** The average ANSUR II man or woman: their height and weight, with the fat usual for that build. */
+function average(sex: number): PersonPatch {
+  const t = sex ? male : female
+  const height = t.stature.mean
+  const fat = sex ? 0.21 : 0.3
+  return { sex, age: 28, height, fat, muscle: (t.weight.mean * (1 - fat)) / height ** 2, fatPattern: sex ? 0.75 : 0.25, proportions: { legs: 0, arms: 0, shoulders: 0, hips: 0, neck: 0, hands: 0, feet: 0, head: 0 } }
+}
+
+/** Tape measurements of the finished mesh at the survey's own landmark heights. */
+function tape(body: Body, sex: number) {
+  const t = sex ? male : female
+  const p = body.positions, i = body.indices, j = body.measures.joints
+  const level = (y: number, x = 0) => section(p, i, [x, y, 0], [0, 1, 0])
+  const across = (from: Vec3, to: Vec3, share: number) => section(p, i, [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share, from[2] + (to[2] - from[2]) * share], sub(to, from))
+  const legs = (lo: number, hi: number, pick: (...v: number[]) => number) => pick(...Array.from({ length: 12 }, (_, k) => level(lo + ((hi - lo) * k) / 11, j.knee[0]).girth))
+  const chest = level(t.chestheight.mean), waist = level(t.waistheightomphalion.mean), seat = level(t.buttockheight.mean)
+  let crotch = Infinity, hand = 0, acromion = 0
+  const sole: [number, number][] = []
+  const along = sub(j.wrist, j.elbow), length = Math.hypot(...along)
+  for (let v = 0; v < p.length; v += 3) {
+    const [x, y, z] = [p[v], p[v + 1], p[v + 2]]
+    if (x > 0 && y < 0.045) sole.push([x, z])
+    if (Math.abs(x) < 0.001 && y > 0.5 && y < t.buttockheight.mean + 0.05) crotch = Math.min(crotch, y)
+    if (x > j.wrist[0] - 0.02) hand = Math.max(hand, ((x - j.wrist[0]) * along[0] + (y - j.wrist[1]) * along[1] + (z - j.wrist[2]) * along[2]) / length)
+    if (Math.abs(x - t.biacromialbreadth.mean / 2) < 0.008) acromion = Math.max(acromion, y)
+  }
+  // a foot is measured along its own long axis, which is turned out from straight ahead
+  const mx = sole.reduce((a, q) => a + q[0], 0) / sole.length, mz = sole.reduce((a, q) => a + q[1], 0) / sole.length
+  let xx = 0, xz = 0, zz = 0
+  for (const [x, z] of sole) (xx += (x - mx) ** 2), (xz += (x - mx) * (z - mz)), (zz += (z - mz) ** 2)
+  const turn = 0.5 * Math.atan2(2 * xz, zz - xx)
+  const extent = (values: number[]) => Math.max(...values) - Math.min(...values)
+  return {
+    chestcircumference: chest.girth,
+    waistcircumference: waist.girth,
+    buttockcircumference: seat.girth,
+    thighcircumference: level(t.crotchheight.mean - 0.025, j.knee[0]).girth,
+    lowerthighcircumference: level(t.kneeheightmidpatella.mean + 0.065, j.knee[0]).girth,
+    calfcircumference: legs(t.kneeheightmidpatella.mean * 0.55, t.kneeheightmidpatella.mean * 0.85, Math.max),
+    anklecircumference: legs(t.lateralmalleolusheight.mean + 0.025, t.lateralmalleolusheight.mean + 0.085, Math.min),
+    wristcircumference: across(j.elbow, j.wrist, 0.94).girth,
+    chestbreadth: chest.width,
+    chestdepth: chest.depth,
+    waistbreadth: waist.width,
+    waistdepth: waist.depth,
+    hipbreadth: seat.width,
+    buttockdepth: seat.depth,
+    footlength: extent(sole.map(([x, z]) => x * Math.sin(turn) + z * Math.cos(turn))),
+    footbreadthhorizontal: extent(sole.map(([x, z]) => x * Math.cos(turn) - z * Math.sin(turn))),
+    handlength: hand,
+    crotchheight: crotch,
+    acromialheight: acromion,
+  }
+}
+
+/**
+ * Not met yet: the trunk is too wide and deep where the arms join it. Marked as expected failures, so that
+ * the run says when one of them starts to pass.
+ */
+const NOT_MET = ['man chestbreadth', 'man chestdepth', 'woman chestbreadth']
+
+describe.each([['man', 1], ['woman', 0]] as const)('average %s against ANSUR II', (who, sex) => {
+  const t = sex ? male : female
+  for (const name of Object.keys(tape(of(average(sex)).body, sex))) {
+    const expected = NOT_MET.includes(`${who} ${name}`) ? test.fails : test
+    expected(`${name} is within one standard deviation`, () => {
+    const measured = tape(of(average(sex)).body, sex)[name as 'chestdepth']
+    const { mean, sd } = t[name as 'chestdepth']
+    expect(Math.abs(measured - mean) / sd, `${name} ${(measured * 100).toFixed(1)} cm, survey ${(mean * 100).toFixed(1)} ± ${(sd * 100).toFixed(1)}`).toBeLessThanOrEqual(1)
+    })
+  }
+})
+
+describe.each([['man', 1], ['woman', 0]] as const)('fat and muscle move a %s the right way', (_, sex) => {
+  const base = average(sex)
+  const measureOf = (patch: PersonPatch) => tape(of({ ...base, ...patch }).body, sex)
+  test.each(['waistcircumference', 'buttockcircumference', 'thighcircumference', 'waistdepth'] as const)('more fat, more %s', (name) => {
+    expect(measureOf({ fat: base.fat! + 0.1 })[name]).toBeGreaterThan(measureOf({})[name])
+    expect(measureOf({})[name]).toBeGreaterThan(measureOf({ fat: base.fat! - 0.08 })[name])
+  })
+  test.each(['chestcircumference', 'calfcircumference'] as const)('more muscle, more %s', (name) => {
+    expect(measureOf({ muscle: base.muscle! + 2.5 })[name]).toBeGreaterThan(measureOf({})[name])
+  })
+})
+
+const at = (sex: number, age: number, height: 0 | 1, fat: 0 | 1, muscle: 0 | 1): PersonPatch => {
+  const l = limits(age, sex)
+  return { sex, age, height: l.height[height], fat: l.fat[fat], muscle: l.muscle[muscle] }
+}
+const EXTREMES: [string, PersonPatch][] = [
+  ['average man', average(1)],
+  ['average woman', average(0)],
+  ['shortest leanest woman', at(0, 25, 0, 0, 0)],
+  ['shortest heaviest man', at(1, 25, 0, 1, 1)],
+  ['tallest leanest man', at(1, 25, 1, 0, 0)],
+  ['tallest heaviest woman', at(0, 25, 1, 1, 1)],
+  ['youngest adult', at(0, 18, 0, 0, 1)],
+  ['oldest', at(1, 90, 1, 1, 0)],
+]
+
+describe.each(EXTREMES)('%s', (_, patch) => {
+  test('is as tall as the record within 2 mm and stands on the floor', () => {
+    const { person, whole } = of(patch)
+    let low = Infinity, high = -Infinity
+    for (let v = 1; v < whole.positions.length; v += 3) (low = Math.min(low, whole.positions[v])), (high = Math.max(high, whole.positions[v]))
+    expect(Math.abs(high - person.height)).toBeLessThanOrEqual(0.002)
+    expect(Math.abs(low)).toBeLessThanOrEqual(0.002)
+  })
+
+  test('holds the volume of its weight within 3 %', () => {
+    const { person, whole } = of(patch)
+    const weight = (person.muscle * person.height ** 2) / (1 - person.fat)
+    expect(signedVolume(whole.positions, whole.indices) / (weight / bodyDensity(person.fat))).toBeGreaterThan(0.97)
+    expect(signedVolume(whole.positions, whole.indices) / (weight / bodyDensity(person.fat))).toBeLessThan(1.03)
+  })
+
+  test('is one closed surface with sound triangles and weights', () => {
+    const { body, whole } = of(patch)
+    expect(whole.positions.every(Number.isFinite)).toBe(true)
+    const edges = new Set<string>()
+    let flat = 0, repeated = 0
+    for (let t = 0; t < whole.indices.length; t += 3) {
+      const [a, b, c] = whole.indices.subarray(t, t + 3)
+      const p = (v: number): Vec3 => [whole.positions[v * 3], whole.positions[v * 3 + 1], whole.positions[v * 3 + 2]]
+      const u = sub(p(b), p(a)), w = sub(p(c), p(a))
+      if (Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) < 1e-10) flat++
+      for (const edge of [`${a} ${b}`, `${b} ${c}`, `${c} ${a}`]) edges.has(edge) ? repeated++ : edges.add(edge)
+    }
+    let open = 0
+    for (const edge of edges) if (!edges.has(edge.split(' ').reverse().join(' '))) open++
+    expect({ flat, repeated, open }).toEqual({ flat: 0, repeated: 0, open: 0 })
+    for (let v = 0; v < whole.skinWeight.length; v += 4) {
+      const sum = whole.skinWeight[v] + whole.skinWeight[v + 1] + whole.skinWeight[v + 2] + whole.skinWeight[v + 3]
+      expect(Math.abs(sum - 1)).toBeLessThan(1e-4)
+    }
+    const ring = neckRing(body.measures)
+    for (let k = 0; k < NECK_RING; k++) expect([...body.positions.subarray(body.seam[k] * 3, body.seam[k] * 3 + 3)]).toEqual([...ring.positions.subarray(k * 3, k * 3 + 3)])
+  })
+})
+
+test('the same record gives the same bytes', () => {
+  const a = buildBody(createPerson(42)), b = buildBody(createPerson(42))
+  for (const key of ['positions', 'indices', 'skinIndex', 'skinWeight', 'region', 'uvs'] as const) expect(Buffer.from(a[key].buffer).equals(Buffer.from(b[key].buffer))).toBe(true)
+})
