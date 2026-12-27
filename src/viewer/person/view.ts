@@ -12,7 +12,7 @@ import { measure } from '../../person/measure.ts'
 import type { Person } from '../../person/person.ts'
 import { bodyMesh, floorMarks, type BodyMesh } from '../../render/bodyMesh.ts'
 import { bounceLight } from '../../render/skin.ts'
-import type { SkinPaint } from '../../skin/paint.ts'
+import { skinMarks, type SkinPaint } from '../../skin/paint.ts'
 import { faceControls } from '../face/controls.ts'
 import { createLook } from '../face/look.ts'
 import type { View } from '../shell/view.ts'
@@ -73,7 +73,8 @@ export const view: View = {
       // The body hands over flat colours: bare skin takes the material of the face, on the same data.
       const surface = mesh.object.children.find((c): c is THREE.SkinnedMesh => c instanceof THREE.SkinnedMesh)!
       surface.geometry.setAttribute('color', new THREE.BufferAttribute(paint.color, 3))
-      for (const name of ['stubble', 'thin', 'cavity', 'lip'] as const) surface.geometry.setAttribute(name, new THREE.BufferAttribute(paint[name], 1))
+      surface.geometry.setAttribute('marks', new THREE.BufferAttribute(skinMarks(paint), 4))
+      surface.geometry.deleteAttribute('uv')
       surface.material = [look.skin.material, (surface.material as THREE.Material[])[1]]
       // Eyes, teeth, brows and lashes ride on the head bone, in the coordinates they were made in.
       const face = new THREE.Group()
@@ -90,8 +91,9 @@ export const view: View = {
       if (framed !== person.height) {
         framed = person.height
         const top = head.origin[1]
-        const close: Record<string, [number, number]> = { neck: [top - 0.09, 0.34], head: [top - 0.02, 0.36] }
-        const [y, height] = close[focus ?? ''] ?? [person.height * 0.5, person.height * 1.12]
+        // heights are in metres of the view; a phone held upright is less than half as wide
+        const close: Record<string, [number, number]> = { neck: [top - 0.08, 0.66], head: [top - 0.03, 0.62] }
+        const [y, height] = close[focus ?? ''] ?? [person.height * 0.54, person.height * 1.3]
         stage.look([0, y, 0], height, Number(query.get('az') ?? (focus ? 90 : 35)))
         if (query.get('light') === 'rake') key.position.set(-2.4, y + 0.9, 0.35), key.target.position.set(0, y, 0)
       }

@@ -14,7 +14,7 @@ export function eyeMaterials() {
   const white = () => {
     const corner = smoothstep(4, 11, local.x.abs())
     const veins = smoothstep(0.45, 0.62, mx_noise_float(local.mul(vec3(0.5, 1.6, 0.7))).abs()).mul(corner)
-    const base = mix(vec3(0.48, 0.43, 0.4), vec3(0.27, 0.15, 0.13), corner)
+    const base = mix(vec3(0.36, 0.31, 0.29), vec3(0.2, 0.11, 0.1), corner)
     return mix(base, vec3(0.3, 0.07, 0.055), veins.mul(0.25)).mul(lidShade())
   }
 

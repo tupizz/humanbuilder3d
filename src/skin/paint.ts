@@ -122,9 +122,15 @@ export function paintPerson(joined: JoinedPerson, head: Head, person: Person): S
     const down = smoothstep(ringLow, ringLow - 0.09, joined.positions[i * 3 + 1])
     out.color.set(pale.includes(joined.region[i]) ? palm : neck.map((c, k) => c + (plain[k] - c) * down), i * 3)
   }
+  // The ring leans: it is lower at the throat than at the nape.
+  const ends = Array.from(head.seam!, (v) => [head.positions[v * 3 + 1], head.positions[v * 3 + 2]])
+  const [front, back] = [ends[0], ends[ends.length / 2]]
+  const ringAt = (z: number) => back[0] + (front[0] - back[0]) * Math.max(0, Math.min(1, (z - back[1]) / (front[1] - back[1])))
   joined.headVertex.forEach((to, from) => {
-    out.color.set(own.color.subarray(from * 3, from * 3 + 3), to * 3)
-    for (const name of ['stubble', 'thin', 'cavity', 'lip'] as const) out[name][to] = own[name][from]
+    // Down at the ring the head takes the colour the body has there, so no line shows where they meet.
+    const near = smoothstep(0.05, 0.008, head.positions[from * 3 + 1] - ringAt(head.positions[from * 3 + 2]))
+    out.color.set(neck.map((c, k) => own.color[from * 3 + k] + (c - own.color[from * 3 + k]) * near), to * 3)
+    for (const name of ['stubble', 'thin', 'cavity', 'lip'] as const) out[name][to] = own[name][from] * (1 - near)
   })
   return out
 }
@@ -139,4 +145,11 @@ function hairline(p: V3, head: Head): number {
   const line = front * (1 - back) - 0.045 * back
   const temple = Math.abs(x) > 0.05 && z > -0.005 && y < 0.02 ? 0 : 1
   return smoothstep(line - 0.005, line + 0.007, y) * temple
+}
+
+/** The four masks as one vertex attribute: stubble, thin, cavity, lip. */
+export function skinMarks({ stubble, thin, cavity, lip }: SkinPaint): Float32Array {
+  const out = new Float32Array(stubble.length * 4)
+  for (let i = 0; i < stubble.length; i++) out.set([stubble[i], thin[i], cavity[i], lip[i]], i * 4)
+  return out
 }

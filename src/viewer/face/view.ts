@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { buildHeadScene } from '../../head/scene.ts'
 import type { Person } from '../../person/person.ts'
-import { paintSkin } from '../../skin/paint.ts'
+import { paintSkin, skinMarks } from '../../skin/paint.ts'
 import { bounceLight } from '../../render/skin.ts'
 import type { View } from '../shell/view.ts'
 import { faceControls } from './controls.ts'
@@ -63,7 +63,7 @@ export const view: View = {
       const { head, parts } = buildHeadScene(person)
       const paint = paintSkin(head, person)
       const surface = new THREE.Mesh(
-        geometry(head, { color: [paint.color, 3], stubble: [paint.stubble, 1], thin: [paint.thin, 1], cavity: [paint.cavity, 1], lip: [paint.lip, 1] }),
+        geometry(head, { color: [paint.color, 3], marks: [skinMarks(paint), 4] }),
         skin.material,
       )
       surface.castShadow = surface.receiveShadow = true

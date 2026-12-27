@@ -15,9 +15,13 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, has
 const problems: string[] = []
 const report: Record<string, unknown> = {}
 
+// Close pictures carry no page furniture.
+const bare = (page: Page, query: string) => (query.includes('ui=0') ? page.addStyleTag({ content: '#tabs { display: none }' }) : undefined)
+
 async function open(page: Page, query: string) {
   await page.goto(`${base}?view=face&${query}`)
   await page.waitForFunction('window.READY === true', undefined, { timeout: 60000 })
+  await bare(page, query)
   await page.waitForTimeout(250)
   if (!(await page.evaluate('!!window.FACE'))) throw new Error(`The face view did not mount: ${problems.join('\n')}`)
 }
@@ -69,6 +73,7 @@ try {
   const person = async (name: string, query: string) => {
     await page.goto(`${base}?view=person&${man}&${query}`)
     await page.waitForFunction('window.PERSON === true', undefined, { timeout: 90000 })
+    await bare(page, query)
     await page.waitForTimeout(600)
     await page.screenshot({ path: `out/${name}.png` })
   }
