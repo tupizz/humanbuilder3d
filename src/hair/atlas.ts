@@ -1,19 +1,31 @@
-// The textures of hair, drawn from our own strands when first needed: the lock atlas of the ribbons
-// and the tiling grain of coils and stubble. Each comes with its own mip levels.
+// The texture of the ribbons, baked from locks of our own strands when first needed, with its own mip levels.
+// Red: how much hair covers. Green: how near the front of the lock. Blue: the shade of that hair. Alpha: its lean.
 import { createRng, type Rng } from '../person/rng.ts'
+import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
+export const ATLAS_COLUMNS = 8
+const WIDE = 128, TALL = 512
+/** samples per texel, across and along */
+const SX = 3, SY = 2
+
+/** Halves the texture down to one texel; colour is weighed by coverage, and columns never mix while they are wider than one. */
 function mips(width: number, height: number, data: Uint8Array): Mips {
   const levels = [{ width, height, data }]
-  for (let w = width, h = height, from = data; w > 1 || h > 1; ) {
-    const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1)
+  for (let w = width, h = height, from = data; w > ATLAS_COLUMNS || h > 1; ) {
+    const nw = Math.max(ATLAS_COLUMNS, w >> 1), nh = Math.max(1, h >> 1)
+    const sx = w / nw, sy = h / nh
     const out = new Uint8Array(nw * nh * 4)
-    for (let y = 0; y < nh; y++) {
-      for (let x = 0; x < nw; x++) {
-        const at = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => (Math.min(h - 1, y * 2 + dy) * w + Math.min(w - 1, x * 2 + dx)) * 4)
-        for (let k = 0; k < 4; k++) out[(y * nw + x) * 4 + k] = (at.reduce((s, i) => s + from[i + k], 0) + 2) >> 2
+    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+      let cover = 0, g = 0, b = 0, a = 0
+      for (let dy = 0; dy < sy; dy++) for (let dx = 0; dx < sx; dx++) {
+        const i = ((y * sy + dy) * w + x * sx + dx) * 4
+        const c = from[i] + 0.5
+        cover += from[i]; g += from[i + 1] * c; b += from[i + 2] * c; a += from[i + 3] * c
       }
+      const n = sx * sy, o = (y * nw + x) * 4, sum = cover + 0.5 * n
+      out[o] = cover / n + 0.5; out[o + 1] = g / sum + 0.5; out[o + 2] = b / sum + 0.5; out[o + 3] = a / sum + 0.5
     }
     levels.push({ width: nw, height: nh, data: out })
     ;[w, h, from] = [nw, nh, out]
@@ -21,118 +33,117 @@ function mips(width: number, height: number, data: Uint8Array): Mips {
   return { width, height, levels }
 }
 
-export const ATLAS_COLUMNS = 8
-const WIDE = 64, TALL = 1024
+/** A hair in a lock: x across (0..1), z towards the viewer (0..1), and where it is along the lock (0..1), all by its own parameter. */
+interface Hair { at(t: number, out: Float32Array): void; samples: number; half: number; shade: number }
 
-/** One column per kind of lock. Red is how much is covered, green how near the front, blue the strand's shade. */
-export function lockAtlas(): Mips {
-  const width = WIDE * ATLAS_COLUMNS
-  const data = new Uint8Array(width * TALL * 4)
-  const depth = new Float32Array(width * TALL)
-  const random = createRng(1, 'hair.atlas')
-  const paint = (column: number, row: number, x: number, half: number, z: number, shade: number) => {
-    const from = Math.max(1, x - half), to = Math.min(WIDE - 1, x + half)
-    for (let px = Math.floor(from); px < to; px++) {
-      const cover = Math.min(to, px + 1) - Math.max(from, px)
-      if (cover <= 0) continue
-      const i = row * width + column * WIDE + px
-      const before = data[i * 4] / 255
-      if (z >= depth[i] || before < 0.5) {
-        depth[i] = z
-        data[i * 4 + 1] = z * 255
-        data[i * 4 + 2] = shade * 255
+function bake(out: Uint8Array, column: number, hairs: Hair[]) {
+  const w = WIDE * SX, h = TALL * SY
+  const z = new Float32Array(w * h), shade = new Uint8Array(w * h), lean = new Uint8Array(w * h)
+  const p = new Float32Array(3), q = new Float32Array(3)
+  for (const hair of hairs) {
+    hair.at(0, p)
+    for (let i = 1; i <= hair.samples; i++) {
+      hair.at(i / hair.samples, q)
+      const dx = (q[0] - p[0]) * w, dy = (q[2] - p[2]) * h
+      const slope = Math.atan2(dx / SX, Math.abs(dy) / SY + 1e-6) / Math.PI + 0.5
+      const row = Math.floor(q[2] * h)
+      const half = hair.half * w * Math.min(1, (1 - i / hair.samples) * 6 + 0.25)
+      // A strand running across is thin along the column instead.
+      const flat = Math.abs(dx) > Math.abs(dy) * (SX / SY)
+      const rows = flat ? Math.max(1, Math.round(half * (SY / SX))) : 0
+      for (let r = row - rows; r <= row + rows; r++) {
+        if (r < 0 || r >= h) continue
+        for (let x = Math.max(2, Math.round(q[0] * w - half)); x <= Math.min(w - 3, Math.round(q[0] * w + half)); x++) {
+          const k = r * w + x
+          // round, so its middle stands in front
+          const near = q[1] * 0.9 + 0.08 + 0.02 * (1 - Math.abs(x - q[0] * w) / (half + 1))
+          if (near <= z[k]) continue
+          z[k] = near
+          shade[k] = hair.shade * 255
+          lean[k] = Math.max(0, Math.min(1, slope)) * 255
+        }
       }
-      data[i * 4] = Math.min(255, (before + cover * (1 - before)) * 255)
+      p.set(q)
     }
   }
-  const strand = (column: number, x0: number, x1: number, end: number, start: number, wave: number, turns: number, half: number) => {
-    const z = random.next(), shade = random.next(), phase = random.range(0, 6.283)
-    for (let row = Math.floor(start * TALL); row < end * TALL; row++) {
-      const v = row / TALL
-      const x = x0 + (x1 - x0) * v * v + wave * Math.sin(v * turns * 6.283 + phase)
-      const taper = Math.min(1, (end - v) / 0.18)
-      paint(column, row, x, half * (0.35 + 0.65 * taper), z, shade)
+  for (let y = 0; y < TALL; y++) for (let x = 0; x < WIDE; x++) {
+    let n = 0, near = 0, s = 0, l = 0
+    for (let dy = 0; dy < SY; dy++) for (let dx = 0; dx < SX; dx++) {
+      const k = (y * SY + dy) * w + x * SX + dx
+      if (z[k] === 0) continue
+      n++; near += z[k]; s += shade[k]; l += lean[k]
     }
+    const o = (y * WIDE * ATLAS_COLUMNS + column * WIDE + x) * 4
+    out[o] = (n / (SX * SY)) * 255
+    out[o + 1] = n ? (near / n) * 255 : 60
+    out[o + 2] = n ? s / n : 128
+    out[o + 3] = n ? l / n : 128
   }
-  // Straight locks: full, medium, thin and a few loose hairs. Strands close towards the tip in small bunches.
-  const locks: [number, number, number, number][] = [[46, 0.82, 1.0, 1.3], [30, 0.68, 1.1, 1.5], [17, 0.55, 1.1, 1.2], [8, 0.4, 1.8, 0.9]]
-  locks.forEach(([count, shortest, wave, half], column) => {
-    const bunches = Array.from({ length: 5 }, () => random.range(10, 54))
-    for (let i = 0; i < count; i++) {
-      const x0 = 6 + random.next() * 52
-      const bunch = bunches.reduce((a, b) => (Math.abs(b - x0) < Math.abs(a - x0) ? b : a))
-      strand(column, x0, x0 + (bunch - x0) * random.next() * 0.9 + random.normal() * 2, shortest + (1 - shortest) * random.next(), 0, wave * (0.6 + random.next()), 1 + random.next() * 2, half)
+}
+
+/** Straight lock: hairs side by side in depth, closing on a few small bunches towards the tip, each ending on its own. */
+function lock(random: Rng, count: number, half: number, shortest: number, wander: number): Hair[] {
+  const bunches = Array.from({ length: 4 }, () => [0.2 + random.next() * 0.6, random.next()])
+  return Array.from({ length: count }, () => {
+    const x0 = 0.05 + random.next() * 0.9, z = random.next()
+    const bunch = bunches.reduce((a, b) => (Math.abs(b[0] - x0) < Math.abs(a[0] - x0) ? b : a))
+    const pull = 0.25 + random.next() * 0.6, end = shortest + (1 - shortest) * random.next(), phase = random.range(0, 6.283), turns = 1 + random.next() * 2.5
+    const w = wander * random.normal()
+    return {
+      samples: Math.ceil(TALL * SY * end), half, shade: random.next(),
+      at(t, out) {
+        const v = t * end, c = v * v * pull
+        out[0] = x0 + (bunch[0] - x0) * c + w * Math.sin(v * turns * 6.283 + phase) * Math.min(1, v * 4)
+        out[1] = z
+        out[2] = v
+      },
     }
   })
-  // One hair: solid across, soft at the edges.
-  for (let row = 0; row < TALL; row++) paint(4, row, 32, 27, 0.8, 0.5)
-  // A bundle of coils: each strand is a tight helix, seen from the side.
-  for (const [column, count, spread, loop, half] of [[5, 15, 18, 9, 1.9], [6, 6, 20, 13, 1.3]]) {
-    for (let i = 0; i < count; i++) {
-      const centre = 32 + (random.next() - 0.5) * 2 * spread
-      const r = loop * (0.6 + random.next() * 0.7), pitch = r * (2.2 + random.next()) * 4
-      const end = 0.6 + 0.4 * random.next(), phase = random.range(0, 6.283), z = random.next(), shade = random.next()
-      for (let step = 0; step < end * TALL * 3; step++) {
-        const v = step / (TALL * 3)
-        const a = (v * TALL * 6.283) / pitch + phase
-        const row = Math.round(v * TALL + r * 3.2 * Math.cos(a))
-        if (row >= 0 && row < TALL) paint(column, row, centre + r * Math.sin(a) + 5 * Math.sin(v * 9 + phase), half, z * 0.6 + 0.4 * (0.5 + 0.5 * Math.cos(a)), shade)
-      }
+}
+
+/** Tight coils: helices of a few millimetres, seen from the side. The column stands for 6 by 40 mm. */
+function coils(random: Rng, count: number, spread: number): Hair[] {
+  return Array.from({ length: count }, () => {
+    const centre = 0.5 + (random.next() - 0.5) * spread, z = random.next()
+    const radius = 0.09 + random.next() * 0.1, turns = 6 + random.next() * 5, end = 0.55 + 0.45 * random.next()
+    const phase = random.range(0, 6.283), hand = random.next() < 0.5 ? -1 : 1, sway = random.normal() * 0.09, bob = 0.6 + random.next()
+    return {
+      samples: 2600, half: 0.0085, shade: random.next(),
+      at(t, out) {
+        const a = t * end * turns * 6.283 + phase, r = radius * Math.min(1, t * 8 + 0.2)
+        out[0] = centre + hand * r * Math.sin(a) + sway * Math.sin(t * 7 * bob + phase)
+        out[1] = 0.5 * z + 0.25 + 0.25 * Math.cos(a)
+        out[2] = t * end + ((r * 6) / 40) * 0.8 * Math.cos(a + 0.6)
+      },
     }
-  }
-  // A braid or loc: a closed core with a knotted surface and fuzz round it.
-  for (let row = 0; row < TALL; row++) {
-    const knot = Math.sin((row / TALL) * 6.283 * 38)
-    paint(7, row, 32 + knot * 2, 22 + Math.abs(knot) * 3, 0.4, 0.5)
-  }
-  for (let i = 0; i < 260; i++) {
-    const row = random.next() * (TALL - 60), x = 8 + random.next() * 48, lean = (random.next() < 0.5 ? -1 : 1) * (0.25 + random.next() * 0.4), z = 0.45 + random.next() * 0.55, shade = random.next()
-    for (let k = 0; k < 50; k++) paint(7, Math.floor(row + k), x + lean * k * 0.7, 1.1, z, shade)
-  }
-  return mips(width, TALL, data)
+  })
 }
 
-const TILE = 256
-
-function dot(data: Uint8Array, channel: number, x: number, y: number, r: number) {
-  for (let py = Math.floor(y - r - 1); py <= y + r + 1; py++) {
-    for (let px = Math.floor(x - r - 1); px <= x + r + 1; px++) {
-      const cover = Math.max(0, Math.min(1, r + 0.5 - Math.hypot(px + 0.5 - x, py + 0.5 - y)))
-      const i = (((py % TILE) + TILE) % TILE) * TILE * 4 + (((px % TILE) + TILE) % TILE) * 4 + channel
-      data[i] = Math.max(data[i], cover * 255)
+/** Cut hair a few millimetres long: many roots all along the ribbon, nearly parallel. The column stands for 5 by 10 mm. */
+function clipped(random: Rng, count: number): Hair[] {
+  return Array.from({ length: count }, () => {
+    const x0 = 0.05 + random.next() * 0.9, from = random.next() * 0.78 - 0.08, long = Math.min(0.97 - from, 0.3 + random.next() * 0.25), lean = random.normal() * 0.09, z = random.next()
+    return {
+      samples: 900, half: 0.0085, shade: random.next(),
+      at(t, out) {
+        out[0] = x0 + lean * t + lean * 0.5 * t * t
+        out[1] = z * 0.7 + 0.3 * t
+        out[2] = from + long * t
+      },
     }
-  }
+  })
 }
 
-function curlLoop(data: Uint8Array, random: Rng, size: number, thick: number, heights: number) {
-  let x = random.next() * TILE, y = random.next() * TILE
-  let angle = random.range(0, 6.283)
-  const turn = (random.next() < 0.5 ? -1 : 1) / size
-  const drift = random.range(0, 6.283)
-  const length = size * 6.283 * (0.8 + random.next() * 1.4)
-  for (let s = 0; s < length; s++) {
-    angle += turn * (1 + 0.5 * Math.sin(s * 0.11))
-    x += Math.cos(angle) + Math.cos(drift) * 0.35
-    y += Math.sin(angle) + Math.sin(drift) * 0.35
-    for (let k = 0; k < 4; k++) if (k < heights) dot(data, k, x, y, thick)
-  }
-}
-
-/** A square of coils seen from above: channel k is what still stands at a quarter k of the height. */
-export function coilGrain(): Mips {
-  const data = new Uint8Array(TILE * TILE * 4)
-  const random = createRng(2, 'hair.coil')
-  for (let i = 0; i < 1500; i++) curlLoop(data, random, 5 + random.next() * 6, 1.05, 1 + Math.floor(random.next() ** 1.6 * 4))
-  return mips(TILE, TILE, data)
-}
-
-/** Cut hair seen from above: short dashes, the higher channels sparser. */
-export function stubbleGrain(): Mips {
-  const data = new Uint8Array(TILE * TILE * 4)
-  const random = createRng(3, 'hair.stubble')
-  for (let i = 0; i < 2600; i++) {
-    const x = random.next() * TILE, y = random.next() * TILE, a = 1.57 + random.normal() * 0.5, heights = 1 + Math.floor(random.next() * 4)
-    for (let s = 0; s < 9; s++) for (let k = 0; k < heights; k++) dot(data, k, x + Math.cos(a) * s, y + Math.sin(a) * s, 1.15 - s * 0.07)
-  }
-  return mips(TILE, TILE, data)
+export function lockAtlas(): Mips {
+  const data = new Uint8Array(WIDE * ATLAS_COLUMNS * TALL * 4)
+  const random = createRng(1, 'hair.atlas')
+  bake(data, Column.full, lock(random, 58, 0.011, 0.8, 0.02))
+  bake(data, Column.lock, lock(random, 34, 0.011, 0.6, 0.025))
+  bake(data, Column.thin, lock(random, 20, 0.011, 0.5, 0.03))
+  bake(data, Column.wisp, lock(random, 9, 0.01, 0.4, 0.05))
+  bake(data, Column.hair, [{ samples: TALL * SY, half: 0.42, shade: 0.5, at: (t, out) => ((out[0] = 0.5), (out[1] = 0.8), (out[2] = t)) }])
+  bake(data, Column.coil, coils(random, 17, 0.6))
+  bake(data, Column.frizz, coils(random, 6, 0.6))
+  bake(data, Column.clipped, clipped(random, 46))
+  return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }

@@ -1,28 +1,33 @@
-// What the hair leaves on the skin itself: the roots of the scalp and the shadow of the beard.
+// What the hair leaves on the skin itself: roots, the dark under a full head of hair, and the shadow of the beard.
 // It replaces the shaved scalp that the skin paint draws on everybody.
 import { smoothstep, type V3 } from '../head/math.ts'
 import type { Head } from '../head/head.ts'
 import type { Person } from '../person/person.ts'
+import type { SkinPaint } from '../skin/paint.ts'
 import { beardShare } from './facial.ts'
 import { scalpOf } from './scalp.ts'
 import { hairSpec } from './spec.ts'
 
-export function skinRoots(head: Head, person: Person): Float32Array {
+/** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
+export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
   const spec = hairSpec(person)
   const scalp = scalpOf(head, spec, person.seed)
-  const out = new Float32Array(head.zone.length)
   const shaven = spec.male ? 0.2 * spec.adult : 0
-  for (let i = 0; i < out.length; i++) {
-    if (head.zone[i] === 4) continue
+  for (let i = 0; i < head.zone.length; i++) {
+    const to = at ? at[i] : i
+    if (head.zone[i] === 4) {
+      paint.stubble[to] = 0
+      continue
+    }
     const p: V3 = [head.positions[i * 3], head.positions[i * 3 + 1], head.positions[i * 3 + 2]]
     const q = scalp.local(p)
     const d = scalp.inside(q)
     const length = scalp.length(q)
-    // Longer hair shades its own roots, cut hair shows them in proportion to what is left.
-    const hair = spec.cut === 'bald' && spec.crown >= 1 && q[1] > 65 ? 0.06 : 0.3 + 0.6 * smoothstep(0, 8, length)
-    const root = scalp.density(q) * smoothstep(-2, 12, d) * hair
-    const share = beardShare(head, spec, p, head.zone[i], person.seed)
-    out[i] = Math.max(root, share * (spec.beard === 'none' ? shaven : 0.45))
+    const density = scalp.density(q) * smoothstep(-1, 10, d)
+    const beard = beardShare(head, spec, p, head.zone[i], person.seed)
+    paint.stubble[to] = Math.max(density * smoothstep(0, 2, length), beard * (spec.beard === 'none' ? shaven : 0.45))
+    // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
+    const under = 0.9 * density * smoothstep(2, 16, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - under * (1 - spec.color[k] * 1.5)
   }
-  return out
 }

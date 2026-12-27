@@ -1,7 +1,7 @@
 /** Builds body and head off the main thread and welds them, so the one on screen keeps walking meanwhile. */
 import { buildBody } from '../../body/build.ts'
 import { buildHair } from '../../hair/build.ts'
-import { skinRoots } from '../../hair/skin.ts'
+import { paintRoots } from '../../hair/skin.ts'
 import { buildHeadScene } from '../../head/scene.ts'
 import { joinPerson } from '../../person/join.ts'
 import type { Person } from '../../person/person.ts'
@@ -13,8 +13,7 @@ self.onmessage = ({ data }: MessageEvent<Person>) => {
   const { head, parts } = buildHeadScene(data)
   const joined = joinPerson(body, head)
   const paint = paintPerson(joined, head, data)
-  const roots = skinRoots(head, data)
-  joined.headVertex.forEach((to, from) => (paint.stubble[to] = roots[from]))
+  paintRoots(paint, head, data, joined.headVertex)
   postMessage({ person: data, joined, cloth: body.cloth, head, parts, paint, buildMs: performance.now() - start })
   // The hair comes after, so the person is not kept waiting for it.
   const before = performance.now()

@@ -1,98 +1,157 @@
-// Strands -> camera facing ribbons: what the renderer draws, with the shade inside the mass baked in.
+// Strands -> camera facing ribbons: what the renderer draws, with how deep each point lies in the hair.
 import type { V3 } from '../head/math.ts'
 import { bone } from '../body/skeleton.ts'
 import type { Measures } from '../person/measure.ts'
-import type { Strand } from './strand.ts'
+import { COVER, Column, type Strand } from './strand.ts'
+import type { Field } from './surface.ts'
 
 export interface Ribbons {
   positions: Float32Array
   /** unit, root to tip */
   tangents: Float32Array
-  /** signed half width in metres, atlas column, share of the length, light that reaches in (0..1) */
-  hair: Float32Array
-  /** outward normal of the whole mass, and the strand's own shade (+2 for a white hair) */
+  /** way out of the hair, and the strand's own shade (+2 for a white hair) */
   mass: Float32Array
+  /** signed half width in metres, atlas column, place in the atlas, share of the length */
+  hair: Float32Array
+  /** hair crossed on the way out: the mean over all directions, and how much less towards `mass` */
+  depth: Float32Array
   indices: Uint32Array
   skinIndex: Uint16Array
   skinWeight: Float32Array
 }
 
-/** How much hair stands between a point and the sky, from a grid of where hair is. */
-export function shadeOf(strands: Strand[]) {
-  const size = 0.009
-  const key = (x: number, y: number, z: number) => (Math.floor(x / size) + 512) + 1024 * (Math.floor(y / size) + 512) + 1048576 * (Math.floor(z / size) + 512)
-  const grid = new Map<number, number>()
+/** Optical depth at a point: [mean, gradient x, y, z]. */
+export type Depth = (x: number, y: number, z: number, out: Float32Array) => void
+
+const CELL = 0.008
+const STEPS = 5
+const DIRECTIONS = [1, -1].flatMap((s) => [[s, 0, 0], [0, s, 0], [0, 0, s]]).concat([1, -1].flatMap((x) => [1, -1].flatMap((y) => [1, -1].map((z) => [x, y, z].map((v) => v / Math.sqrt(3))))))
+
+/** How much hair stands around each point, from a grid of the area the strands cover. Skin counts as solid. */
+export function depthOf(strands: Strand[], field: Field | undefined): Depth {
+  if (!strands.length) return (_x, _y, _z, out) => out.fill(0)
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity]
+  for (const s of strands) for (let i = 0; i < s.points.length; i++) {
+    const v = s.points[i], k = i % 3
+    if (v < min[k]) min[k] = v
+    if (v > max[k]) max[k] = v
+  }
+  const pad = CELL * (STEPS + 1)
+  const [ox, oy, oz] = min.map((v) => v - pad)
+  const [nx, ny, nz] = max.map((v, k) => Math.ceil((v - min[k] + 2 * pad) / CELL) + 1)
+  const area = new Float32Array(nx * ny * nz)
   for (const s of strands) {
     const p = s.points
+    const wide = s.width * 2 * COVER[s.column]
     for (let i = 0; i + 5 < p.length; i += 3) {
       const length = Math.hypot(p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2])
-      const k = key((p[i] + p[i + 3]) / 2, (p[i + 1] + p[i + 4]) / 2, (p[i + 2] + p[i + 5]) / 2)
-      grid.set(k, (grid.get(k) ?? 0) + (length * s.width * 2) / (size * size))
+      const parts = Math.ceil(length / CELL)
+      for (let k = 0; k < parts; k++) {
+        const t = (k + 0.5) / parts
+        const x = (p[i] + (p[i + 3] - p[i]) * t - ox) / CELL, y = (p[i + 1] + (p[i + 4] - p[i + 1]) * t - oy) / CELL, z = (p[i + 2] + (p[i + 5] - p[i + 2]) * t - oz) / CELL
+        area[(x | 0) + nx * ((y | 0) + ny * (z | 0))] += (length * wide) / parts / (CELL * CELL)
+      }
     }
   }
-  return (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
-    const l = Math.hypot(nx, ny + 0.9, nz) || 1
-    const dx = nx / l, dy = (ny + 0.9) / l, dz = nz / l
-    let through = 0
-    for (let k = 1; k <= 5; k++) through += grid.get(key(x + dx * size * k, y + dy * size * k, z + dz * size * k)) ?? 0
-    return Math.exp(-0.34 * through)
+  const depth = new Float32Array(area.length * 4)
+  for (let k = STEPS; k < nz - STEPS; k++) for (let j = STEPS; j < ny - STEPS; j++) for (let i = STEPS; i < nx - STEPS; i++) {
+    const at = i + nx * (j + ny * k)
+    if (!(area[at] || area[at + 1] || area[at - 1] || area[at + nx] || area[at - nx] || area[at + nx * ny] || area[at - nx * ny])) continue
+    let mean = 0, gx = 0, gy = 0, gz = 0
+    for (const [dx, dy, dz] of DIRECTIONS) {
+      let through = area[at] * 0.5
+      for (let s = 1; s <= STEPS; s++) {
+        const x = i + 0.5 + dx * s, y = j + 0.5 + dy * s, z = k + 0.5 + dz * s
+        through += area[(x | 0) + nx * ((y | 0) + ny * (z | 0))]
+        if (field && field.distance(ox + x * CELL, oy + y * CELL, oz + z * CELL) < -0.004) {
+          through += 4
+          break
+        }
+      }
+      through = Math.min(through, 6)
+      mean += through
+      gx += through * dx
+      gy += through * dy
+      gz += through * dz
+    }
+    const n = DIRECTIONS.length
+    depth[at * 4] = mean / n
+    depth[at * 4 + 1] = (3 * gx) / n
+    depth[at * 4 + 2] = (3 * gy) / n
+    depth[at * 4 + 3] = (3 * gz) / n
+  }
+  return (x, y, z, out) => {
+    const fx = (x - ox) / CELL - 0.5, fy = (y - oy) / CELL - 0.5, fz = (z - oz) / CELL - 0.5
+    const i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz)
+    const tx = fx - i, ty = fy - j, tz = fz - k
+    out.fill(0)
+    for (let c = 0; c < 8; c++) {
+      const a = c & 1, b = (c >> 1) & 1, d = c >> 2
+      const w = (a ? tx : 1 - tx) * (b ? ty : 1 - ty) * (d ? tz : 1 - tz)
+      const at = (i + a + nx * (j + b + ny * (k + d))) * 4
+      for (let m = 0; m < 4; m++) out[m] += depth[at + m] * w
+    }
   }
 }
 
 /** Head hair follows the head; what hangs below the chin goes over to the neck and the chest. */
 export function weightsBelow(measures: Measures) {
-  const bones = [bone('head'), bone('neck_02'), bone('neck_01'), bone('spine_03')]
+  const head = bone('head'), neck2 = bone('neck_02'), neck1 = bone('neck_01'), chestBone = bone('spine_03')
   const chin = measures.head.chinY, chest = measures.heights.suprasternale
-  return (y: number): { bones: number[]; weights: number[] } => {
-    const t = Math.max(0, Math.min(1, (chin + 0.01 - y) / (chin - chest + 0.05)))
-    const weights = t < 0.5 ? [1 - t * 2, t * 2, 0, 0] : [0, 0, 2 - t * 2, t * 2 - 1]
-    return { bones, weights }
+  return (y: number, index: Uint16Array, weight: Float32Array, at: number) => {
+    const t = Math.max(0, Math.min(1, (chin + 0.01 - y) / (chin - chest + 0.05))) * 3
+    index[at] = head; index[at + 1] = neck2; index[at + 2] = neck1; index[at + 3] = chestBone
+    for (let k = 0; k < 4; k++) weight[at + k] = Math.max(0, 1 - Math.abs(t - k))
   }
 }
 
 export interface RibbonOptions {
   centre: V3
-  shade: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number
-  weights: (y: number) => { bones: number[]; weights: number[] }
+  depth: Depth
+  weights: ReturnType<typeof weightsBelow>
 }
 
-export function ribbons(strands: Strand[], { centre, shade, weights }: RibbonOptions): Ribbons {
+export function ribbons(strands: Strand[], { centre, depth, weights }: RibbonOptions): Ribbons {
   let points = 0
   for (const s of strands) points += s.points.length / 3
   const verts = points * 2
   const out: Ribbons = {
-    positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), hair: new Float32Array(verts * 4), mass: new Float32Array(verts * 4),
+    positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
     indices: new Uint32Array((points - strands.length) * 6), skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
   }
+  const d = new Float32Array(4)
   let v = 0, t = 0
   for (const s of strands) {
     const p = s.points, n = p.length / 3
+    const single = s.column === Column.hair
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 1) * 3, b = Math.min(n - 1, i + 1) * 3, c = i * 3
       const tx = p[b] - p[a], ty = p[b + 1] - p[a + 1], tz = p[b + 2] - p[a + 2]
       const tl = Math.hypot(tx, ty, tz) || 1
+      // Out of the hair is away from the head, turned to where the hair is thinnest.
       let nx = p[c] - centre[0], ny = p[c + 1] - centre[1], nz = p[c + 2] - centre[2]
-      // Below the head the mass faces away from the body's axis, not from the middle of the skull.
       if (ny < 0) ny *= Math.max(0, 1 + ny / 0.09)
-      const nl = Math.hypot(nx, ny, nz) || 1
+      let nl = Math.hypot(nx, ny, nz) || 1
+      depth(p[c], p[c + 1], p[c + 2], d)
+      nx = (nx / nl) * 0.7 - d[1]; ny = (ny / nl) * 0.7 - d[2]; nz = (nz / nl) * 0.7 - d[3]
+      nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
       const along = i / (n - 1)
-      const taper = s.column === 4 || s.column === 7 ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.6) / 0.4)
-      const half = s.width * taper
-      const light = shade(p[c], p[c + 1], p[c + 2], nx, ny, nz)
-      const w = weights(p[c + 1])
-      for (const side of [-1, 1]) {
-        out.positions.set([p[c], p[c + 1], p[c + 2]], v * 3)
-        out.tangents.set([tx / tl, ty / tl, tz / tl], v * 3)
-        out.hair.set([side * half, s.column, along, light], v * 4)
-        out.mass.set([nx, ny, nz, s.random * 0.999 + (s.white ? 2 : 0)], v * 4)
-        out.skinIndex.set(w.bones, v * 4)
-        out.skinWeight.set(w.weights, v * 4)
+      const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5)
+      const less = -(d[1] * nx + d[2] * ny + d[3] * nz)
+      for (let side = -1; side <= 1; side += 2) {
+        const v3 = v * 3, v4 = v * 4
+        out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
+        out.tangents[v3] = tx / tl; out.tangents[v3 + 1] = ty / tl; out.tangents[v3 + 2] = tz / tl
+        out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random * 0.999 + (s.white ? 2 : 0)
+        out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = s.from + (1 - s.from) * along; out.hair[v4 + 3] = along
+        out.depth[v * 2] = d[0]; out.depth[v * 2 + 1] = less
+        weights(p[c + 1], out.skinIndex, out.skinWeight, v4)
         v++
       }
       if (i > 0) {
-        out.indices.set([v - 4, v - 3, v - 1, v - 4, v - 1, v - 2], t)
-        t += 6
+        out.indices[t++] = v - 4; out.indices[t++] = v - 3; out.indices[t++] = v - 1
+        out.indices[t++] = v - 4; out.indices[t++] = v - 1; out.indices[t++] = v - 2
       }
     }
   }

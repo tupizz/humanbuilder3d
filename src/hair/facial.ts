@@ -14,14 +14,22 @@ const mm = 0.001
 /** Depth of the face at (x, y) seen from the front, and the normal there. */
 function faceFront(head: Head, normals: Float32Array, low: number, high: number) {
   const { positions: P, indices: I } = head
-  const near: number[] = []
+  // Triangles by the square of the front view they touch.
+  const cell = 0.004, cells = new Map<number, number[]>()
+  const place = (v: number) => Math.floor(v / cell) + 1024
   for (let t = 0; t < I.length; t += 3) {
-    const a = I[t] * 3
-    if (P[a + 1] > low && P[a + 1] < high && P[a + 2] > head.origin[2]) near.push(t)
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3
+    if (!(P[a + 1] > low && P[a + 1] < high && P[a + 2] > head.origin[2])) continue
+    const x1 = place(Math.max(P[a], P[b], P[c])), y1 = place(Math.max(P[a + 1], P[b + 1], P[c + 1]))
+    for (let i = place(Math.min(P[a], P[b], P[c])); i <= x1; i++) for (let j = place(Math.min(P[a + 1], P[b + 1], P[c + 1])); j <= y1; j++) {
+      const list = cells.get(i * 4096 + j)
+      if (list) list.push(t)
+      else cells.set(i * 4096 + j, [t])
+    }
   }
   return (x: number, y: number): { p: V3; n: V3 } | undefined => {
     let best = -Infinity, normal: V3 = [0, 0, 1]
-    for (const t of near) {
+    for (const t of cells.get(place(x) * 4096 + place(y)) ?? []) {
       const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3
       const ax = P[a] - x, ay = P[a + 1] - y, bx = P[b] - x, by = P[b + 1] - y, cx = P[c] - x, cy = P[c + 1] - y
       const wa = bx * cy - by * cx, wb = cx * ay - cy * ax, wc = ax * by - ay * bx
@@ -88,7 +96,7 @@ export function brows(head: Head, spec: HairSpec, seed: number, normals: Float32
         p = [q[0], q[1], under ? under.p[2] : p[2]]
         points.push(p[0], p[1], p[2] + lift / Math.max(0.5, under?.n[2] ?? 1))
       }
-      out.push({ points, width: (0.075 + random.next() * 0.04) * mm * (0.7 + 0.3 * body), tip: 0.2, column: Column.hair, random: random.next(), white: random.next() < white })
+      out.push({ points, width: (0.075 + random.next() * 0.04) * mm * (0.7 + 0.3 * body), tip: 0.2, column: Column.hair, from: 0, random: random.next(), white: random.next() < white })
     }
   }
   return out
@@ -128,7 +136,7 @@ export function lashes(head: Head, spec: HairSpec, seed: number): Strand[] {
           const p = add(add(root, scale(forward, reach * s)), [0, lid * reach * (upper ? 0.55 : 0.3) * s * s, -reach * 0.12 * s * s])
           points.push(...add(p, scale(gather, 0.75 * s * s)))
         }
-        out.push({ points, width: (upper ? 0.13 : 0.085) * mm, tip: 0.15, column: Column.hair, random: random.next(), white: false })
+        out.push({ points, width: (upper ? 0.13 : 0.085) * mm, tip: 0.15, column: Column.hair, from: 0, random: random.next(), white: false })
       }
     }
   })
@@ -213,7 +221,7 @@ export function beard(head: Head, spec: HairSpec, seed: number, skin: Surface, f
       points.push(...add(p, add(scale(side, r * Math.cos(a)), scale(other, r * Math.sin(a)))))
     }
     const width = stubble ? 0.13 : spec.beard === 'full' ? 0.2 : 0.14
-    out.push({ points, width: width * mm * (0.8 + random.next() * 0.4), tip: stubble ? 0.8 : 0.25, column: Column.hair, random: random.next(), white: random.next() < spec.grey * 1.25 })
+    out.push({ points, width: width * mm * (0.8 + random.next() * 0.4), tip: stubble ? 0.8 : 0.25, column: Column.hair, from: 0, random: random.next(), white: random.next() < spec.grey * 1.25 })
   }
   return out
 }

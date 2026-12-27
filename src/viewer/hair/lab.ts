@@ -12,7 +12,7 @@ import { hairObject, pictureHeight, type HairObject } from '../../render/hair.ts
 import { bounceLight } from '../../render/skin.ts'
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { buildHair } from '../../hair/build.ts'
-import { skinRoots } from '../../hair/skin.ts'
+import { paintRoots } from '../../hair/skin.ts'
 import { paintPerson, skinMarks } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
 
@@ -35,18 +35,18 @@ const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c inst
 let shown: { root: THREE.Object3D; hair?: HairObject; dispose(): void } | undefined
 let anchors: Record<string, [number, number, number]> = {}
 
-function person(query: string, options: { bald?: boolean; detail?: number } = {}) {
+function person(query: string, options: { bald?: boolean } = {}) {
   const started = performance.now()
   const p = fromQuery(query)
   const body = buildBody(p)
   const { head, parts } = buildHeadScene(p)
   const joined = joinPerson(body, head)
   const built = performance.now()
-  const hair = options.bald ? undefined : buildHair(p, head, joined, { detail: options.detail })
-  const roots = options.bald ? new Float32Array(head.zone.length) : skinRoots(head, p)
+  const hair = options.bald ? undefined : buildHair(p, head, joined)
   const grown = performance.now()
   const paint = paintPerson(joined, head, p)
-  joined.headVertex.forEach((to, from) => (paint.stubble[to] = roots[from]))
+  if (options.bald) paint.stubble.fill(0)
+  else paintRoots(paint, head, p, joined.headVertex)
 
   const measures = measure(p)
   const mesh = bodyMesh(joined, body.cloth, measures)

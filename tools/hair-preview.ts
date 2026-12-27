@@ -1,73 +1,80 @@
 /**
- * node tools/hair-preview.ts [--query "s=3&hr.length=long"]... [--views 0,35,90,180] [--focus head|bust] [--out out/hair/preview.png]
- * Clay body and head with every strand drawn as a flat ribbon, to judge the form without a browser.
+ * node tools/hair-preview.ts [--query "s=3&hr.length=long"]... [--views 0,40,90,180] [--views 0,temple:20,crown:180] [--focus head|bust|hairline|crown|temple] [--samples 2] [--light studio|side|back] [--bald] [--out out/hair/preview.png]
+ * People with skin and hair straight from Node, drawn as the page draws them. For the daily work; the page has the last word.
  */
 import { mkdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { buildBody } from '../src/body/build.ts'
 import { buildHair } from '../src/hair/build.ts'
-import type { Strand } from '../src/hair/strand.ts'
+import { paintRoots } from '../src/hair/skin.ts'
 import { buildHeadScene } from '../src/head/scene.ts'
-import { clayMeshes } from '../src/head/subject.ts'
 import { joinPerson } from '../src/person/join.ts'
+import { vertexNormals } from '../src/person/part.ts'
 import { fromQuery } from '../src/person/url.ts'
+import { paintPerson } from '../src/skin/paint.ts'
+import { picture, type Solid, type View } from './hair-render.ts'
 import { writePng } from './preview/png.ts'
-import { render, type Picture, type PreviewMesh } from './preview/raster.ts'
+import type { Picture } from './preview/raster.ts'
 import { sheet } from './preview/sheet.ts'
 
 const { values } = parseArgs({
   options: {
     query: { type: 'string', multiple: true, default: ['s=3'] },
-    views: { type: 'string', default: '0,35,90,180' },
+    views: { type: 'string', default: '0,40,90,180' },
     focus: { type: 'string', default: 'head' },
+    light: { type: 'string', default: 'studio' },
+    elevation: { type: 'string', default: '0' },
+    size: { type: 'string', default: '420' },
+    samples: { type: 'string', default: '2' },
+    bald: { type: 'boolean', default: false },
     out: { type: 'string', default: 'out/hair/preview.png' },
   },
 })
 
-/** Flat ribbons facing a camera at this azimuth. */
-function ribbons(strands: Strand[], azimuth: number, color: number[], light: (s: Strand) => number): PreviewMesh {
-  const a = (azimuth * Math.PI) / 180
-  const view = [Math.sin(a), 0, Math.cos(a)]
-  const positions: number[] = [], colors: number[] = [], indices: number[] = [], normals: number[] = []
-  for (const s of strands) {
-    const p = s.points, n = p.length / 3
-    const shade = light(s)
-    for (let i = 0; i < n; i++) {
-      const b = Math.max(0, i - 1) * 3, c = Math.min(n - 1, i + 1) * 3
-      const t = [p[c] - p[b], p[c + 1] - p[b + 1], p[c + 2] - p[b + 2]]
-      let side = [t[1] * view[2] - t[2] * view[1], t[2] * view[0] - t[0] * view[2], t[0] * view[1] - t[1] * view[0]]
-      const l = Math.hypot(...side) || 1
-      const half = Math.max(0.00012, s.width * (s.column === 4 ? 0.8 : 0.3))
-      side = side.map((v) => (v / l) * half)
-      for (const sign of [-1, 1]) {
-        positions.push(p[i * 3] + side[0] * sign, p[i * 3 + 1] + side[1] * sign, p[i * 3 + 2] + side[2] * sign)
-        normals.push(view[0] * 0.5, 0.6, view[2] * 0.5)
-        colors.push(color[0] * shade, color[1] * shade, color[2] * shade)
-      }
-      if (i > 0) {
-        const v = positions.length / 3 - 4
-        indices.push(v, v + 1, v + 3, v, v + 3, v + 2)
-      }
-    }
-  }
-  return { positions: new Float32Array(positions), indices: new Uint32Array(indices), colors: new Float32Array(colors), normals: new Float32Array(normals), edges: new Uint32Array() }
-}
+const flat = (part: { positions: Float32Array; indices: Uint32Array }, color: [number, number, number]): Solid => ({
+  positions: part.positions, indices: part.indices, normals: vertexNormals(part.positions, part.indices),
+  colors: new Float32Array(part.positions.length).map((_, i) => color[i % 3]),
+})
 
 mkdirSync('out/hair', { recursive: true })
 const rows: Picture[][] = []
 for (const query of values.query) {
   const person = fromQuery(query)
-  const scene = buildHeadScene(person)
-  const body = joinPerson(buildBody(person), scene.head)
-  const hair = buildHair(person, scene.head, body)
-  const o = scene.head.origin
-  const frame = values.focus === 'bust' ? { target: [0, o[1] - 0.12, o[2]] as [number, number, number], span: 0.66 } : { target: [0, o[1] + 0.005, o[2]] as [number, number, number], span: 0.36 }
-  const skin: PreviewMesh = { positions: body.positions, indices: body.indices }
-  rows.push(values.views.split(',').map(Number).map((azimuth) => {
-    const strands = Object.values(hair.strands).map((list) => ribbons(list, azimuth, [0.11, 0.07, 0.045], (s) => (s.white ? 6 : 0.5 + s.random)))
-    return render([skin, ...clayMeshes(scene, true).slice(1), ...strands], { azimuth, elevation: 0, ...frame }, { width: 420, height: 460, floor: false })
+  const { head, parts } = buildHeadScene(person)
+  const body = buildBody(person)
+  const joined = joinPerson(body, head)
+  const start = performance.now()
+  const hair = values.bald ? undefined : buildHair(person, head, joined)
+  const ms = performance.now() - start
+  const paint = paintPerson(joined, head, person)
+  if (values.bald) paint.stubble.fill(0)
+  else paintRoots(paint, head, person, joined.headVertex)
+  const solids: Solid[] = [{ positions: joined.positions, indices: joined.indices, normals: joined.normals, colors: paint.color, stubble: paint.stubble }]
+  if (parts.sclera) {
+    // The iris is drawn by a shader on the page; here a dark disc stands for it.
+    const eye = flat(parts.sclera, [0.6, 0.57, 0.53])
+    for (let i = 0; i < eye.positions.length; i += 3) {
+      const c = head.eyes[eye.positions[i] > 0 ? 0 : 1]
+      if (Math.hypot(eye.positions[i] - c[0], eye.positions[i + 1] - c[1]) < 0.0058 && eye.positions[i + 2] > c[2]) eye.colors.set([0.03, 0.016, 0.009], i)
+    }
+    solids.push(eye)
+  }
+  const o = head.origin, l = head.landmarks
+  const frames: Record<string, [[number, number, number], number]> = {
+    head: [[0, o[1] + 0.005, o[2]], 0.36], bust: [[0, o[1] - 0.12, o[2]], 0.66], hairline: [[0.02, l.tr[1] - 0.004, l.tr[2]], 0.1],
+    temple: [[0.07, o[1] + 0.03, o[2] + 0.02], 0.12], crown: [[0, o[1] + 0.11, o[2] - 0.03], 0.2],
+  }
+  if (hair) {
+    const count = Object.entries(hair.parts).map(([k, r]) => `${k} ${hair.strands[k as 'head'].length}/${r.indices.length / 3}`)
+    console.log(query, `${hair.spec.curl} ${hair.spec.cut}`, `${ms.toFixed(0)} ms`, 'strands/triangles:', count.join(', '))
+  }
+  const size = Number(values.size)
+  // One build, every view: "--views 0,90,temple:20" mixes whole heads with details.
+  rows.push(values.views.split(',').map((view) => {
+    const [focus, azimuth] = view.includes(':') ? view.split(':') : [values.focus, view]
+    const [target, span] = frames[focus]
+    return picture(solids, hair, { target, span, azimuth: Number(azimuth), elevation: focus === 'crown' ? 50 : Number(values.elevation), light: values.light as View['light'] }, size, Math.round(size * 1.1), Number(values.samples))
   }))
 }
 const out = sheet(rows)
 writePng(values.out, out.width, out.height, out.rgb)
-console.log(values.out)

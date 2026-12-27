@@ -46,7 +46,7 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
   const l = head.landmarks
   const tr = local(l.tr)[1]
   const earTop = local(l.earTop), earBottom = local(l.earBottom), earBack = local(l.earBack), earFront = local(l.earFront)
-  const ear = { y: (earTop[1] + earBottom[1]) / 2, z: (earFront[2] + earBack[2]) / 2, ry: (earTop[1] - earBottom[1]) / 2 + 7, rz: Math.abs(earFront[2] - earBack[2]) / 2 + 8 }
+  const ear = { y: (earTop[1] + earBottom[1]) / 2, z: (earFront[2] + earBack[2]) / 2, ry: (earTop[1] - earBottom[1]) / 2 + 9, rz: Math.abs(earFront[2] - earBack[2]) / 2 + 10 }
 
   const back = spec.recession
   const male = spec.male && spec.adult > 0.5

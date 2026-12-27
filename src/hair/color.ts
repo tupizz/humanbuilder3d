@@ -16,14 +16,14 @@ export function pigmentColor(eumelanin: number, pheomelanin: number): Rgb {
   return EUMELANIN.map((e, k) => Math.exp(-Math.sqrt(eumelanin * e + pheomelanin * PHEOMELANIN[k]) * scale)) as Rgb
 }
 
-/** Pigment of the natural shades, [eumelanin, pheomelanin]. Black and blond from d'Eon; the rest between, by eye. */
+/** Pigment of the natural shades, [eumelanin, pheomelanin], by eye against how dark a whole head of that hair looks. */
 export const SHADES = {
-  black: [8, 0.4],
-  darkbrown: [3.6, 0.45],
-  brown: [1.7, 0.4],
-  lightbrown: [0.85, 0.3],
-  blond: [0.32, 0.12],
-  red: [0.35, 1.3],
+  black: [1.9, 0.25],
+  darkbrown: [1.15, 0.3],
+  brown: [0.7, 0.28],
+  lightbrown: [0.38, 0.2],
+  blond: [0.13, 0.08],
+  red: [0.16, 0.75],
   grey: [0.02, 0.01],
 } satisfies Record<string, [number, number]>
 

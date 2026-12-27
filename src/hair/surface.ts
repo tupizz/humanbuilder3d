@@ -45,8 +45,8 @@ export function scatter(mesh: Surface, keep: (centre: V3, triangle: number) => b
   return { draw, area }
 }
 
-const CELL = 0.006
-const REACH = 3
+const CELL = 0.008
+const REACH = 2
 /** What a cell far from any surface reads: clear of it. */
 const FAR = 0.02
 
@@ -54,6 +54,8 @@ export interface Field {
   distance(x: number, y: number, z: number): number
   /** moves p out until it is `height` clear of the skin; true if it had to */
   clear(p: V3, height: number): boolean
+  /** way out of the skin at p, or `otherwise` far from it */
+  normal(p: V3, otherwise: V3): V3
 }
 
 /** Signed distance to the skin inside a box, from points laid over the triangles. */
@@ -91,7 +93,7 @@ export function distanceField(mesh: Surface, min: V3, max: V3): Field {
       Math.hypot(P[b] - P[c], P[b + 1] - P[c + 1], P[b + 2] - P[c + 2]),
       Math.hypot(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]),
     )
-    const steps = Math.max(1, Math.ceil(longest / 0.0055))
+    const steps = Math.max(1, Math.ceil(longest / 0.0075))
     for (let i = 0; i <= steps; i++) {
       for (let j = 0; j <= steps - i; j++) {
         const u = i / steps, v = j / steps, w = 1 - u - v
@@ -115,24 +117,26 @@ export function distanceField(mesh: Surface, min: V3, max: V3): Field {
     const low = x0 + (x1 - x0) * ty, high = x2 + (x3 - x2) * ty
     return low + (high - low) * tz
   }
+  const normal = (p: V3, otherwise: V3): V3 => {
+    const e = CELL * 0.75
+    const gx = distance(p[0] + e, p[1], p[2]) - distance(p[0] - e, p[1], p[2])
+    const gy = distance(p[0], p[1] + e, p[2]) - distance(p[0], p[1] - e, p[2])
+    const gz = distance(p[0], p[1], p[2] + e) - distance(p[0], p[1], p[2] - e)
+    const l = Math.hypot(gx, gy, gz)
+    return l < CELL * 0.1 ? otherwise : [gx / l, gy / l, gz / l]
+  }
   const clear = (p: V3, height: number) => {
     let moved = false
     for (let pass = 0; pass < 3; pass++) {
       const d = distance(p[0], p[1], p[2])
       if (d >= height) break
-      const e = CELL * 0.75
-      const gx = distance(p[0] + e, p[1], p[2]) - distance(p[0] - e, p[1], p[2])
-      const gy = distance(p[0], p[1] + e, p[2]) - distance(p[0], p[1] - e, p[2])
-      const gz = distance(p[0], p[1], p[2] + e) - distance(p[0], p[1], p[2] - e)
-      const l = Math.hypot(gx, gy, gz)
-      if (l === 0) break
-      const push = (height - d) / l
-      p[0] += gx * push
-      p[1] += gy * push
-      p[2] += gz * push
+      const n = normal(p, [0, 0, 0])
+      p[0] += n[0] * (height - d)
+      p[1] += n[1] * (height - d)
+      p[2] += n[2] * (height - d)
       moved = true
     }
     return moved
   }
-  return { distance, clear }
+  return { distance, clear, normal }
 }

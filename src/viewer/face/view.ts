@@ -7,7 +7,7 @@ import { bounceLight } from '../../render/skin.ts'
 import type { View } from '../shell/view.ts'
 import { faceControls } from './controls.ts'
 import { createLook, geometry } from './look.ts'
-import { skinRoots } from '../../hair/skin.ts'
+import { paintRoots } from '../../hair/skin.ts'
 import { createWearer } from '../hair/wear.ts'
 
 // Studio set-ups for checking skin under different light: ?light=warm|cold|hard
@@ -65,7 +65,7 @@ export const view: View = {
       group.clear()
       const { head, parts } = buildHeadScene(person)
       const paint = paintSkin(head, person)
-      paint.stubble.set(skinRoots(head, person))
+      paintRoots(paint, head, person, undefined)
       const surface = new THREE.Mesh(
         geometry(head, { color: [paint.color, 3], marks: [skinMarks(paint), 4] }),
         skin.material,
