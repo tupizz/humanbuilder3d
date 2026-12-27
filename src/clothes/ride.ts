@@ -5,6 +5,8 @@ import type { Anchor } from './cut.ts'
 import { smooth, type Garment } from './drape.ts'
 
 const ROUNDS = 6, NEAR = 24
+/** how near a shoe has to be for a hem to rest on it */
+const CLOSE = 0.06
 /** how much further than at rest cloth may stand off before its weight brings it down */
 const SLACK = 0.02
 
@@ -26,6 +28,7 @@ function evener(rest: Float32Array, firm: Float32Array) {
     if (f < 0.01) return
     const from: number[] = [], g: number[] = [], d: Vec3[] = [], A: number[][] = Array.from({ length: 4 }, (_, i) => Array.from({ length: 5 }, (_, j) => (i && i === j ? 1e-6 : 0)))
     for (let o = 0; o < rest.length; o += 3) {
+      if (Math.abs(rest[o + 1] - rest[v * 3 + 1]) > 0.055 || Math.abs(rest[o] - rest[v * 3]) > 0.055) continue
       const e: Vec3 = [rest[o] - rest[v * 3], rest[o + 1] - rest[v * 3 + 1], rest[o + 2] - rest[v * 3 + 2]], far = Math.hypot(...e)
       if (far < 0.055) (from.push(o), d.push(e), g.push(Math.exp(-((far / 0.022) ** 2))))
     }
@@ -119,13 +122,23 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
 
 /** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn. */
 export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): (top: Float32Array, low: Float32Array, down: Vec3, share: number) => void {
-  const n = over.outer, P = over.positions, Q = below.positions, outer = over.indices.slice(0, over.outerIndices), drawn = [...new Set(worn)].filter((o) => o < below.outer), who: number[] = [], near: number[] = []
+  const n = over.outer, P = over.positions, Q = below.positions, outer = over.indices.slice(0, over.outerIndices), drawn = [...new Set(worn)].filter((o) => o < below.outer), who: number[] = [], near: number[] = [], far = new Float64Array(NEAR), found = new Uint32Array(NEAR)
   for (let v = 0; v < n; v++) {
     if (!covers(v)) continue
-    const all = drawn.map((o) => [Math.hypot(P[v * 3] - Q[o * 3], P[v * 3 + 1] - Q[o * 3 + 1], P[v * 3 + 2] - Q[o * 3 + 2]), o]).sort((a, b) => a[0] - b[0])
-    if (all[0][0] > 0.12) continue
+    // the nearest ones, kept in order as they are found
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]
+    far.fill(Infinity)
+    for (const o of drawn) {
+      const d = (x - Q[o * 3]) ** 2 + (y - Q[o * 3 + 1]) ** 2 + (z - Q[o * 3 + 2]) ** 2
+      if (d >= far[NEAR - 1]) continue
+      let k = NEAR - 1
+      for (; k && far[k - 1] > d; k--) (far[k] = far[k - 1]), (found[k] = found[k - 1])
+      far[k] = d
+      found[k] = o * 3
+    }
+    if (far[0] > 0.12 ** 2) continue
     who.push(v)
-    for (let k = 0; k < NEAR; k++) near.push(all[k][1] * 3)
+    near.push(...found)
   }
   const place = new Int32Array(n).fill(-1); who.forEach((v, i) => (place[v] = i))
   const kin = who.map(() => new Set<number>())
@@ -173,24 +186,32 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
 export function resting(g: Garment, who: number[], solid: number[]): (posed: Float32Array, skin: Float32Array, normals: Float32Array) => void {
   const place = new Map(who.map((v, i) => [v, i])), kin = who.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
   tris.forEach((a, i) => { const x = place.get(a), y = place.get(tris[i % 3 === 2 ? i - 2 : i + 1]); if (x !== undefined && y !== undefined) (kin[x].add(y), kin[y].add(x)) })
-  const beside = kin.map((s) => [...s]), need = new Float32Array(who.length * 3)
+  const start = new Uint32Array(who.length + 1), beside = Uint32Array.from(kin.flatMap((s, i) => ((start[i + 1] = start[i] + s.size), [...s].map((j) => j * 3)))), need = new Float32Array(who.length * 3), long = new Float32Array(who.length)
   let push = need.slice(), next = need.slice()
   return (posed, skin, normals) => {
+    let any = false
+    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]
+    for (const s of solid) for (let k = 0; k < 3; k++) { const c = skin[s * 3 + k]; if (c < low[k] + CLOSE) low[k] = c - CLOSE; if (c > high[k] - CLOSE) high[k] = c + CLOSE }
     who.forEach((v, i) => {
-      let best = 0.06 ** 2, near = -1
-      for (const s of solid) { const d = (posed[v * 3] - skin[s * 3]) ** 2 + (posed[v * 3 + 1] - skin[s * 3 + 1]) ** 2 + (posed[v * 3 + 2] - skin[s * 3 + 2]) ** 2; if (d < best) (best = d), (near = s) }
-      let short = 0
-      if (near >= 0) { short = 0.01; for (let k = 0; k < 3; k++) short -= (posed[v * 3 + k] - skin[near * 3 + k]) * normals[near * 3 + k] }
-      for (let k = 0; k < 3; k++) need[i * 3 + k] = push[i * 3 + k] = short > 0 ? short * normals[near * 3 + k] : 0
+      const x = posed[v * 3], y = posed[v * 3 + 1], z = posed[v * 3 + 2]
+      let best = CLOSE ** 2, near = -1
+      if (x > low[0] && x < high[0] && y > low[1] && y < high[1] && z > low[2] && z < high[2]) for (const s of solid) { const d = (x - skin[s * 3]) ** 2 + (y - skin[s * 3 + 1]) ** 2 + (z - skin[s * 3 + 2]) ** 2; if (d < best) (best = d), (near = s * 3) }
+      const short = near < 0 ? 0 : Math.max(0, 0.01 - (x - skin[near]) * normals[near] - (y - skin[near + 1]) * normals[near + 1] - (z - skin[near + 2]) * normals[near + 2])
+      for (let k = 0; k < 3; k++) need[i * 3 + k] = push[i * 3 + k] = short ? short * normals[near + k] : 0
+      long[i] = Math.hypot(need[i * 3], need[i * 3 + 1], need[i * 3 + 2])
+      any ||= short > 0
     })
+    if (!any) return
     for (let round = 0; round < 3 * ROUNDS; round++) {
-      beside.forEach((list, i) => {
-        const x = [0, 0, 0]
-        for (const j of list) for (let k = 0; k < 3; k++) x[k] += push[j * 3 + k] / list.length
+      for (let i = 0; i < who.length; i++) {
+        const at = i * 3, many = start[i + 1] - start[i], l = long[i]
+        let x = 0, y = 0, z = 0
+        for (let j = start[i]; j < start[i + 1]; j++) { const o = beside[j]; x += push[o]; y += push[o + 1]; z += push[o + 2] }
+        x /= many; y /= many; z /= many
         // no less than it needs itself
-        const own = need.subarray(i * 3, i * 3 + 3), l = Math.hypot(...own), short = l ? Math.max(0, l - (x[0] * own[0] + x[1] * own[1] + x[2] * own[2]) / l) / l : 0
-        for (let k = 0; k < 3; k++) next[i * 3 + k] = x[k] + short * own[k]
-      })
+        const short = l ? Math.max(0, l - (x * need[at] + y * need[at + 1] + z * need[at + 2]) / l) / l : 0
+        next[at] = x + short * need[at]; next[at + 1] = y + short * need[at + 1]; next[at + 2] = z + short * need[at + 2]
+      }
       ;[push, next] = [next, push]
     }
     who.forEach((v, i) => { for (let k = 0; k < 3; k++) posed[v * 3 + k] += push[i * 3 + k] })
@@ -200,12 +221,14 @@ export function resting(g: Garment, who: number[], solid: number[]): (posed: Flo
 /** Draws cloth up along itself by `by` metres at each vertex, as a hem that gives way to the lap. */
 export function gathered(g: Garment, by: Float32Array): (posed: Float32Array, share: (v: number) => number) => void {
   const P = g.positions, moved = [...by.keys()].filter((v) => by[v] > 0.001), tris = g.indices.subarray(0, g.outerIndices)
+  const REACH = 0.09, level = (y: number) => Math.floor(y / REACH), levels = new Map<number, number[]>()
+  for (let t = 0; t < tris.length; t += 3) { const l = level(P[tris[t] * 3 + 1]), row = levels.get(l); row ? row.push(t) : levels.set(l, [t]) }
   const onto = moved.map((v) => {
-    const at = [P[v * 3], P[v * 3 + 1] + by[v], P[v * 3 + 2]]
+    const at = [P[v * 3], P[v * 3 + 1] + by[v], P[v * 3 + 2]], l = level(at[1])
     let best = Infinity, found: Anchor = []
-    for (let t = 0; t < tris.length; t += 3) {
-      const [a, b, c] = [tris[t] * 3, tris[t + 1] * 3, tris[t + 2] * 3]
-      if (Math.abs(P[a] - at[0]) + Math.abs(P[a + 1] - at[1]) + Math.abs(P[a + 2] - at[2]) > 0.09) continue
+    for (let k = l - 1; k <= l + 1; k++) for (const t of levels.get(k) ?? []) {
+      const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3
+      if (Math.abs(P[a] - at[0]) + Math.abs(P[a + 1] - at[1]) + Math.abs(P[a + 2] - at[2]) > REACH) continue
       const u = [0, 1, 2].map((k) => P[b + k] - P[a + k]), w = [0, 1, 2].map((k) => P[c + k] - P[a + k]), e = [0, 1, 2].map((k) => at[k] - P[a + k]), dot = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
       const uu = dot(u, u), ww = dot(w, w), uw = dot(u, w), D = uu * ww - uw * uw || 1e-14, s = (ww * dot(e, u) - uw * dot(e, w)) / D, r = (uu * dot(e, w) - uw * dot(e, u)) / D
       const cost = Math.hypot(...e.map((c, k) => c - s * u[k] - r * w[k])) + Math.max(0, -s, -r, s + r - 1)

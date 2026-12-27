@@ -144,6 +144,16 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
     }
     return { touching, close }
   }
+  /** Which way the cloth ends at each point of a ring; where points crowd they take the way of those beside them. */
+  const outward = (ring: number[]) => {
+    const beside = (i: number, by: number) => (i + by + ring.length) % ring.length
+    let way = ring.map((v, i) => {
+      const a = ring[beside(i, -1)], b = ring[beside(i, 1)], e = [0, 1, 2].map((k) => q[b * 3 + k] - q[a * 3 + k]), m = facing.subarray(v * 3, v * 3 + 3)
+      return [e[1] * m[2] - e[2] * m[1], e[2] * m[0] - e[0] * m[2], e[0] * m[1] - e[1] * m[0]]
+    })
+    for (let round = 0; round < 3; round++) way = way.map((o, i) => { const sum = o.map((c, k) => way[beside(i, -1)][k] + 2 * c + way[beside(i, 1)][k]), l = Math.hypot(...sum) || 1; return round < 2 ? sum : sum.map((c) => c / l) })
+    return way
+  }
   const spot = (at: number[], { touching, close }: ReturnType<typeof nearby>, along: number): Anchor => {
     let best = Infinity, found: Anchor = []
     for (const t of along > -0.003 ? touching : close) {
@@ -160,13 +170,11 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
   }
   for (const { ring, rows } of hems) {
     let last = ring
-    const edge = nearby(ring)
+    const edge = nearby(ring), out = outward(ring)
     for (const [along, inward] of rows) {
       const row = ring.map((v, i) => {
-        const a = ring[(i + ring.length - 1) % ring.length], b = ring[(i + 1) % ring.length], e = [0, 1, 2].map((k) => q[b * 3 + k] - q[a * 3 + k]), m = facing.subarray(v * 3, v * 3 + 3)
-        const o = [e[1] * m[2] - e[2] * m[1], e[2] * m[0] - e[0] * m[2], e[0] * m[1] - e[1] * m[0]], l = Math.hypot(...o) || 1
-        const on = spot([0, 1, 2].map((k) => q[v * 3 + k] + (o[k] / l) * along), edge, along)
-        for (let k = 0; k < 3; k++) positions.push(q[v * 3 + k] + (o[k] / l) * along - m[k] * inward)
+        const m = facing.subarray(v * 3, v * 3 + 3), at = [0, 1, 2].map((k) => q[v * 3 + k] + out[i][k] * along), on = spot(at, edge, along)
+        for (let k = 0; k < 3; k++) positions.push(at[k] - m[k] * inward)
         from.push(from[v]); turnedIn.push({ on, inward }); bones.push(bones[v]); band.push(0)
         return from.length - 1
       })
@@ -181,12 +189,11 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
     for (const v of triangles) indices.push(copy(v))
     // round edges: down to the cloth at the seam, over and in at the neck
     for (const [ring, rows] of [[seam, [[0.0012, -proud * 0.75], [0.0016, -proud * 0.25], [0.0012, 0.0005]]], [edge, [[0.0014, -proud * 0.7], [0.0018, -proud * 0.1], [0.0008, 0.0012], [-0.012, 0.0016]]]] as [number[], [number, number][]][]) {
-      const rim = nearby(ring)
+      const rim = nearby(ring), out = outward(ring)
       let last = ring.map(copy)
       for (const [along, inward] of rows) {
         const row = ring.map((v, i) => {
-          const a = ring[(i + ring.length - 1) % ring.length], b = ring[(i + 1) % ring.length], e = [0, 1, 2].map((k) => q[b * 3 + k] - q[a * 3 + k]), m = facing.subarray(v * 3, v * 3 + 3)
-          const o = [e[1] * m[2] - e[2] * m[1], e[2] * m[0] - e[0] * m[2], e[0] * m[1] - e[1] * m[0]], l = Math.hypot(...o) || 1, at = [0, 1, 2].map((k) => q[v * 3 + k] + (o[k] / l) * along)
+          const at = [0, 1, 2].map((k) => q[v * 3 + k] + out[i][k] * along)
           return add(v, at, spot(at, rim, along), inward)
         })
         ring.forEach((_, i) => { const j = (i + 1) % ring.length; indices.push(last[j], last[i], row[i], last[j], row[i], row[j]) })
