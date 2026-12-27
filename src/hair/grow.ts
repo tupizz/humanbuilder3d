@@ -490,7 +490,7 @@ function growTied(g: Growth): Strand[] {
     push(drawn(root), (6 + 4 * random.next()) * (0.3 + 0.7 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
   }
   // The hairline is all one sees of the front, so it is made of many fine strands.
-  for (const { root, q } of spread(g, 5200, 'hair.front', (q) => { const d = scalp.inside(q); return d > 0 && d < 16 ? (1 - whisker(spec, q)) * smoothstep(-1, 7, d) * smoothstep(16, 9, d) : 0 })) {
+  for (const { root, q } of spread(g, 6800, 'hair.front', (q) => { const d = scalp.inside(q); return d > 0 && d < 18 ? (1 - whisker(spec, q)) * smoothstep(-1, lerp(7, 3, smoothstep(65, 45, q[1])), d) * smoothstep(18, 11, d) : 0 })) {
     push(drawn(root), 1.2 + 1.8 * random.next(), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
   sideburns(g, push, random)

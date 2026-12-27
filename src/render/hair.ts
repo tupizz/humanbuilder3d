@@ -61,6 +61,8 @@ const BEHIND = 0.7
 const WORN = 0.65
 /** How far locks are rolled about their own axis, as a tangent, so that one comes out of another along a wedge and not at a square cut. Near the root they lie flat, or one edge would sink into the skin. */
 const ROLL = 0.7
+/** cosine between a lock and the line of sight from which it starts to lie down, and where it lies */
+const ALONG = [0.6, 0.9] as const
 
 const lobe = (x: F, width: number) => exp(x.mul(x).div(-2 * width * width)).div(width * Math.sqrt(2 * Math.PI))
 const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.45).add(0.047)
@@ -155,7 +157,9 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
   const view = eye.sub(positionLocal)
   const flat = step(Column.stubble - 0.5, hair.y).mul(step(hair.y, Column.sparse + 0.5))
-  const across = cross(normalLocal.normalize(), mix(view, tangentLocal, flat)).normalize()
+  // Seen along its length a lock lies on the hair below, or it would stand up as a card.
+  const lying = smoothstep(...ALONG, abs(dot(normalLocal.normalize(), view.normalize()))).mul(step(hair.y, Column.wisp + 0.5)).max(flat)
+  const across = cross(normalLocal.normalize(), mix(view.normalize(), tangentLocal.xyz, lying)).normalize()
   const roll = fract(attribute<'vec4'>('tangent', 'vec4').w.mul(43.7)).sub(0.5).mul(2 * ROLL).mul(step(hair.y, Column.wisp + 0.5)).mul(smoothstep(0.08, 0.35, hair.w))
   const side = across.add(cross(across, normalLocal.normalize()).mul(roll))
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)

@@ -62,7 +62,7 @@ function past(skull: Skull | undefined, p: V, L: V): number {
 }
 
 /** As in src/render/hair.ts, where they are told. */
-const BEHIND = 0.7, ROLL = 0.7
+const BEHIND = 0.7, ROLL = 0.7, ALONG = [0.6, 0.9] as const
 const WORN = 0.65
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
@@ -132,6 +132,11 @@ function turned(r: Ribbons, eye: Eye, thin: number, wide: number) {
     let vx = eye.flat ? -eye.to[0] : eye.at[0] - P[a], vy = eye.flat ? -eye.to[1] : eye.at[1] - P[a + 1], vz = eye.flat ? -eye.to[2] : eye.at[2] - P[a + 2]
     const away = Math.hypot(vx, vy, vz)
     if (lies) { vx = r.mass[m]; vy = r.mass[m + 1]; vz = r.mass[m + 2] }
+    // Seen along its length a lock lies on the hair below, or it would stand up as a card.
+    else if (r.hair[m + 1] <= Column.wisp) {
+      const t = step(...ALONG, Math.abs(T[a] * vx + T[a + 1] * vy + T[a + 2] * vz) / away)
+      vx += (r.mass[m] * away - vx) * t; vy += (r.mass[m + 1] * away - vy) * t; vz += (r.mass[m + 2] * away - vz) * t
+    }
     let sx = T[a + 1] * vz - T[a + 2] * vy, sy = T[a + 2] * vx - T[a] * vz, sz = T[a] * vy - T[a + 1] * vx
     const l = Math.hypot(sx, sy, sz) || 1
     const real = r.hair[i * 4] * (isRope(r.hair[i * 4 + 1]) ? 1 : wide)
