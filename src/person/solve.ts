@@ -154,7 +154,7 @@ export function askedSizes(p: Person): { ring: Ring; want: number; give: number 
     // and the leanest of the survey are never slimmer than the share of their height
     if (ring === 'waist') want = Math.max(want + SOFT * Math.tanh((extraKg * 0.014 + pattern * 0.14) / SOFT), p.height * mix(0.411, 0.4, p.sex))
     if (ring === 'seat') want -= pattern * 0.08
-    want -= extraKg * (PER_KILO[ring] ?? 0)
+    want += Math.max(0, -extraKg) * (PER_KILO[ring] ?? 0)
     return { ring, want, give: mix(female[name].res, male[name].res, p.sex) * tight }
   })
 }
@@ -166,7 +166,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hem: 0, tilt: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -203,6 +203,8 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   x[FORM.muscle] = clamp(strong * 0.5, -0.6, 1.4) * mix(0.5, 1, bare)
   x[FORM.chest] = clamp(strong * 0.5, -0.4, 1.4) * mix(0.35, 1, p.sex) * mix(0.4, 1, bare)
   x[FORM.cut] = clamp(0.35 + strong * 0.45, 0, 1.4) * bare
+  // heavy flesh hangs, more with the years
+  x[FORM.hang] = clamp((p.fat - mix(0.345, 0.235, p.sex)) / 0.12, 0, 1.2) * clamp(0.85 + (p.age - 35) * 0.008 + 0.12 * rng.normal(), 0.5, 1.3)
   x[FORM.handTaper] = clamp(rng.normal(), -2, 2)
   x[FORM.handHeel] = clamp(rng.normal(), -2, 2)
   x[FINGERS] = 0.025 * clamp(rng.normal(), -2, 2)

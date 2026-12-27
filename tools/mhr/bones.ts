@@ -27,7 +27,7 @@ export function bones(skin: Float32Array, triangles: Uint32Array, at: (joint: st
       out(relief, v, arm[v] * (0.0035 * bell((t - 0.95) * long, 0.011) * bell(e + 0.019, 0.011) * line([0, 0], [0.01, 1])(o) + 0.0014 * bell((t - 0.97) * long, 0.012) * line([0.012, 0], [0.026, 1])(e)))
       // the belly of the muscle lies on both sides under the elbow, bone and cords go flat into the wrist
       const belly = line([0.02, 0], [0.24, 1], [0.42, 0.55], [0.68, -0.15], [0.9, 0])(t), flat = line([0.45, 0], [0.85, 1], [1.02, 0.5], [1.1, 0])(t)
-      for (let k = 0; k < 3; k++) forearm[v * 3 + k] += arm[v] * (ahead[k] * (e / r) * (0.007 * belly + 0.002 * flat) + outward[k] * (o / r) * (0.0015 * belly - 0.0035 * flat))
+      for (let k = 0; k < 3; k++) forearm[v * 3 + k] += arm[v] * (ahead[k] * (e / r) * (0.0045 * belly + 0.002 * flat) + outward[k] * (o / r) * (-0.004 * belly - 0.0035 * flat))
     }
 
     const ankle = at(`${side}_foot`), leg = share(new RegExp(`^${side}_(lowleg|foot|talocrural|subtalar)`))

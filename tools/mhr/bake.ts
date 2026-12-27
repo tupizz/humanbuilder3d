@@ -5,6 +5,7 @@ import { bones } from './bones.ts'
 import { dress } from './dress.ts'
 import { FORMS, forms, iron, line } from './forms.ts'
 import { hand } from './hand.ts'
+import { hanging } from './hang.ts'
 import { muscles } from './muscle.ts'
 import { mhrMatrices, type Mhr } from './mhr.ts'
 import { localTurns, restPose, SIZES, type Rest } from './rest.ts'
@@ -90,10 +91,11 @@ export function bake(m: Mhr) {
   const thin = bones(learned, m.triangles, at, share, NOTCH), drawn = Float32Array.from(hands.plate, (d, i) => d + hands.knuckles[i] + thin.relief[i] + thin.throat[i] + thin.forearm[i])
   column('relief').set(thin.relief)
   column('throat').set(thin.throat)
-  const strong = muscles(own.average, m.triangles, at, share), trained = Float32Array.from(strong.bulk, (d, i) => Math.abs(d) + Math.abs(strong.chest[i]) + Math.abs(strong.cut[i]))
+  const strong = muscles(own.average, m.triangles, at, share), sag = hanging(own.average, at, share), trained = Float32Array.from(sag, (d, i) => Math.abs(d) + Math.abs(strong.bulk[i]) + Math.abs(strong.chest[i]) + Math.abs(strong.cut[i]))
   column('muscle').set(strong.bulk)
   column('chest').set(strong.chest)
   column('cut').set(strong.cut)
+  column('hang').set(sag)
   for (let i = 0; i < n; i++) own.average[i] += drawn[i]
 
   // the forms slid the skin and the hems with it: the hems go back to where they were cut, on the new shape
