@@ -4,7 +4,7 @@
  * of the camera, `up` above the horizon. `rigTurn` turns all of it about the vertical at once.
  */
 import * as THREE from 'three/webgpu'
-import { cameraWorldMatrix, positionWorld, smoothstep, uniform, vec3, vec4 } from 'three/tsl'
+import { cameraWorldMatrix, float, mix, positionWorld, smoothstep, uniform, vec3, vec4 } from 'three/tsl'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -39,10 +39,19 @@ export const LENS = { face: 14, person: 14, group: 20 }
 
 /** Half the width that the shadow map covers and how far a point is pushed off its own skin, metres. */
 export const SHADOW = {
-  head: { half: 0.22, offset: 0.0015, bias: -0.0001, radius: 6 },
-  person: { half: 1.2, offset: 0.004, bias: -0.0002, radius: 4 },
-  group: { half: 2.2, offset: 0.007, bias: -0.0002, radius: 3 },
+  head: { half: 0.22, offset: 0.0015, bias: -0.0001 },
+  person: { half: 1.2, offset: 0.004, bias: -0.0002 },
+  group: { half: 2.2, offset: 0.007, bias: -0.0002 },
 }
+/**
+ * The key is a window, so its shadow is crisp where things touch and wide where they are apart: `wide` is half the edge
+ * that something at least `from` away casts, metres, and `taps` how often the map is read for it.
+ */
+export const EDGE = [
+  { from: 0, wide: 0.0022, taps: 5 },
+  { from: 0.012, wide: 0.007, taps: 6 },
+  { from: 0.035, wide: 0.022, taps: 14 },
+]
 /** The finger turns this far, in degrees, before the light comes along. */
 export const SLACK = 30
 
@@ -100,20 +109,35 @@ export function blocker() {
     place.set(skull.neck[0], skull.top, skull.neck[1]).applyMatrix4(carry(object!, 'neck_01'))
     self.value.set(place.x, place.y, place.z, skull.breadth)
   })
+  const crown = smoothstep(0.12, 0.45, positionWorld.y.sub(ball.y).div(ball.w)) as F
+  const rayOf = (direction: V3) => cameraWorldMatrix.mul(vec4(direction, 0)).xyz.normalize().toVar() as V3
+  /** `direction` leads to the lamp, in view space as the lighting models have it */
+  const open = (direction: V3): F => {
+    const ray = rayOf(direction)
+    const from = ball.xyz.sub(positionWorld), along = from.dot(ray)
+    const head = smoothstep(ball.w.mul(1.1), ball.w.mul(0.75), from.sub(ray.mul(along)).length()).mul(smoothstep(0, ball.w.mul(0.6).add(1e-5), along))
+    const flat = neck.xz.sub(positionWorld.xz), level = ray.xz.dot(ray.xz).max(1e-4), travel = flat.dot(ray.xz).div(level)
+    const near = positionWorld.add(ray.mul(travel))
+    const throat = smoothstep(neck.w.mul(1.1), neck.w.mul(0.6), near.xz.distance(neck.xz)).mul(smoothstep(0, 0.03, travel)).mul(smoothstep(neck.y.add(0.03), neck.y.sub(0.02), near.y))
+    return head.oneMinus().mul(throat.oneMinus()) as F
+  }
   return {
-    /** 1 on forehead, temples and scalp, 0 from the brows down: where standing hair takes the light that comes in low */
-    crown: smoothstep(0.12, 0.45, positionWorld.y.sub(ball.y).div(ball.w)) as F,
     /** whose head it is; until then nothing is blocked */
     wear: (worn: Skull) => void Object.assign(skull, worn),
-    /** `direction` leads to the lamp, in view space as the lighting models have it */
-    open(direction: V3): F {
-      const ray = cameraWorldMatrix.mul(vec4(direction, 0)).xyz.normalize().toVar() as V3
-      const from = ball.xyz.sub(positionWorld), along = from.dot(ray)
-      const head = smoothstep(ball.w.mul(1.1), ball.w.mul(0.75), from.sub(ray.mul(along)).length()).mul(smoothstep(0, ball.w.mul(0.6).add(1e-5), along))
-      const flat = neck.xz.sub(positionWorld.xz), level = ray.xz.dot(ray.xz).max(1e-4), travel = flat.dot(ray.xz).div(level)
-      const near = positionWorld.add(ray.mul(travel))
-      const throat = smoothstep(neck.w.mul(1.1), neck.w.mul(0.6), near.xz.distance(neck.xz)).mul(smoothstep(0, 0.03, travel)).mul(smoothstep(neck.y.add(0.03), neck.y.sub(0.02), near.y))
-      return head.oneMinus().mul(throat.oneMinus()) as F
+    open,
+    /**
+     * The same for skin. `facing` is the cosine to the lamp, `haired` 1 under standing hair, `scalp` 1 where hair grows,
+     * `ear` 1 on the ears, `cavity` 1 deep in a nostril or a crease.
+     */
+    onSkin({ direction, facing, haired, scalp, ear, cavity }: { direction: V3; facing: F; haired: F; scalp: F; ear: F; cavity: F }): F {
+      const rim = smoothstep(0.9, 0.99, rayOf(direction).dot(turned(towards(RIM))))
+      // hair takes light that comes in low over forehead and temples, and lets only what falls straight into a parting through
+      const crowned = mix(float(1), smoothstep(0.2, 0.55, facing), crown.mul(haired))
+      const parted = mix(float(1), smoothstep(0.55, 0.9, facing), scalp.mul(haired))
+      // the ear keeps the light behind it out of its own shell: only the top of its edge catches it
+      const shell = smoothstep(-0.1, -0.22, positionWorld.y.sub(ball.y).div(ball.w)).mul(ear).oneMinus().mul(smoothstep(0.4, 0.1, cavity))
+      const shaved = crown.mul(haired.oneMinus()).mul(0.5).oneMinus()
+      return open(direction).mul(crowned).mul(parted).mul(mix(float(1), shell.mul(shaved), rim)) as F
     },
   }
 }
