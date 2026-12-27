@@ -32,6 +32,8 @@ const G = 9.81
 
 /** how fast the point the floor pushes from can go from one foot to the other, metres a second */
 const LOADING = 2
+/** how fast a swinging foot is lifted over an edge, let down past it or goes on after waiting for it, metres a second */
+const CLEARING = 2
 /** furthest a planted foot may point away from the hips */
 const HIP_TO_FOOT = (37 * Math.PI) / 180
 /** what a resting hand changes more slowly than its arm */
@@ -131,7 +133,7 @@ function follow(s: Spring, target: number, omega: number, dt: number): number {
   return s.x
 }
 
-interface Takeoff { time: number; ankle: Vec3; velocity: Vec3; pitch: number; pitchRate: number; hip: Vec3; yaw: number; toes: number; goal: FootGoal }
+interface Takeoff { time: number; ankle: Vec3; velocity: Vec3; pitch: number; pitchRate: number; hip: Vec3; yaw: number; toes: number; goal: FootGoal; raised: number; back: number }
 
 interface Foot {
   current: Step
@@ -960,7 +962,7 @@ export class Mover {
     const side = to.side
     const hip = this.hip(side, pelvis)
     if (to.small && foot.takeoff) return smallStep(this.foot, from, to, foot.takeoff.goal, (this.time - foot.takeoff.time) / Math.max(0.1, to.strike - foot.takeoff.time))
-    if (!foot.takeoff) foot.takeoff = { time: this.time, ankle: [...foot.goal.ankle], velocity: [...foot.velocity], pitch: foot.goal.pitch, pitchRate: foot.pitchRate, hip, yaw: foot.goal.yaw, toes: foot.goal.toes ?? 0, goal: foot.goal }
+    if (!foot.takeoff) foot.takeoff = { time: this.time, ankle: [...foot.goal.ankle], velocity: [...foot.velocity], pitch: foot.goal.pitch, pitchRate: foot.pitchRate, hip, yaw: foot.goal.yaw, toes: foot.goal.toes ?? 0, goal: foot.goal, raised: 0, back: 0 }
     if (to.small) return smallStep(this.foot, from, to, foot.takeoff.goal, 0)
     const off = foot.takeoff
     const span = Math.max(0.1, to.strike - off.time)
@@ -1024,17 +1026,30 @@ export class Mover {
     // nothing of the sole goes through the floor or catches the edge of a step
     const points = goalSole(this.foot, goal)
     const clear = 0.016 * smooth(u * 5) * smooth((1 - u) * 5) * Math.max(to.gait, 0.6)
+    // the tread after the one it lands on is nothing to climb
+    const top = Math.max(from.y, to.y)
     let need = 0
     for (const p of [points.heel, points.ball, points.toe]) {
-      let floor = ground(this.flights, p[0], p[2])
-      // look a few centimetres ahead and behind for an edge; one beside a foot just leaving counts little yet
-      for (const d of [0.02, 0.05]) {
-        const near = Math.max(ground(this.flights, p[0] + forwardX * d, p[2] + forwardZ * d), ground(this.flights, p[0] - forwardX * d, p[2] - forwardZ * d))
-        floor = Math.max(floor, near - d * 1.6 - (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5 - (1 - smooth(u * 3)) * 0.25)
+      let floor = Math.min(top, ground(this.flights, p[0], p[2]))
+      // rise early for an edge ahead and leave one behind slowly; one beside a foot just leaving counts little yet
+      for (const d of [0.02, 0.05, 0.1, 0.15, 0.2]) {
+        const ahead = Math.min(top, ground(this.flights, p[0] + forwardX * d, p[2] + forwardZ * d)) - d * 0.8
+        const near = d > 0.05 ? ahead : Math.max(ahead, ground(this.flights, p[0] - forwardX * d, p[2] - forwardZ * d) - d * 1.6)
+        floor = Math.max(floor, near - (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5 - (1 - smooth(u * 3)) * 0.25)
       }
       need = Math.max(need, floor + clear - p[1])
     }
-    if (need > -0.02) goal.ankle[1] += need > 0.02 ? need : ((need + 0.02) ** 2) / 0.08
+    const wanted = need > 0.02 ? need : need > -0.02 ? ((need + 0.02) ** 2) / 0.08 : 0
+    const most = CLEARING * this.dt
+    off.raised = Math.min(clamp(wanted, off.raised - most, off.raised + most), Math.max(0.02, CLEARING * left))
+    // until it is above an edge the foot waits behind it
+    const inside = (back: number) => [points.heel, points.ball, points.toe].some((p) => ground(this.flights, p[0] - forwardX * back, p[2] - forwardZ * back) > p[1] + off.raised + 0.002)
+    let back = Math.max(0, off.back - most)
+    while (back < 0.3 && inside(back)) back += 0.002
+    off.back = back
+    goal.ankle[0] -= forwardX * back
+    goal.ankle[1] += off.raised
+    goal.ankle[2] -= forwardZ * back
     return goal
   }
 
