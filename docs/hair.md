@@ -72,10 +72,10 @@ Triangles count brows, lashes and beard. Flicker is the error against the finer 
 | Woman, long | 56,900 | 6.5 MB | 263 (221) ms | 0.9 / 0.5 ms | 0.030 / 0.038 | 2.6 % |
 | Coils, short | 42,400 | 5.7 MB | 96 (94) ms | 0.7 / 0.5 ms | 0.041 / 0.035 | 4.1 % |
 
-Three aims are missed. Triangles are over the 40,000 aimed at for a head close by: the point where the ends of a lock begin costs two for each lock, and lashes keep every point so that they can follow the lids.
+Three aims are missed. Triangles are over the 40,000 aimed at for a head close by. They grew by 2,000 to 7,000 since the run before it, probably by the point where the ends of a lock begin, more fine hairs at the hairline, and lashes that keep every point to follow the lids; the shares were not measured.
 Growth is over 100 ms but for coils, though it runs in a worker and the load makes the number too high by an unknown amount.
 Flicker is not gone: it is as large as the true motion.
-A trial in Node on the long hair, two samples each way against six, laid part of it to the grain, which was halved after this run.
+A trial in Node on the long hair, two samples each way against six, laid part of it to the grain, which has been halved since.
 Wider ribbons and softer texture levels changed almost nothing. What is left comes from having four samples a pixel.
 
 ## Movement
