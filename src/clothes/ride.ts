@@ -168,6 +168,34 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
   }
 }
 
+/** Hems that come down on something solid, as trousers on a shoe, lie on it: `solid` are vertices of the body, `who` those of the garment. */
+export function resting(g: Garment, who: number[], solid: number[]): (posed: Float32Array, skin: Float32Array, normals: Float32Array) => void {
+  const place = new Map(who.map((v, i) => [v, i])), kin = who.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
+  tris.forEach((a, i) => { const x = place.get(a), y = place.get(tris[i % 3 === 2 ? i - 2 : i + 1]); if (x !== undefined && y !== undefined) (kin[x].add(y), kin[y].add(x)) })
+  const beside = kin.map((s) => [...s]), need = new Float32Array(who.length * 3)
+  let push = need.slice(), next = need.slice()
+  return (posed, skin, normals) => {
+    who.forEach((v, i) => {
+      let best = 0.06 ** 2, near = -1
+      for (const s of solid) { const d = (posed[v * 3] - skin[s * 3]) ** 2 + (posed[v * 3 + 1] - skin[s * 3 + 1]) ** 2 + (posed[v * 3 + 2] - skin[s * 3 + 2]) ** 2; if (d < best) (best = d), (near = s) }
+      let short = 0
+      if (near >= 0) { short = 0.01; for (let k = 0; k < 3; k++) short -= (posed[v * 3 + k] - skin[near * 3 + k]) * normals[near * 3 + k] }
+      for (let k = 0; k < 3; k++) need[i * 3 + k] = push[i * 3 + k] = short > 0 ? short * normals[near * 3 + k] : 0
+    })
+    for (let round = 0; round < 3 * ROUNDS; round++) {
+      beside.forEach((list, i) => {
+        const x = [0, 0, 0]
+        for (const j of list) for (let k = 0; k < 3; k++) x[k] += push[j * 3 + k] / list.length
+        // no less than it needs itself
+        const own = need.subarray(i * 3, i * 3 + 3), l = Math.hypot(...own), short = l ? Math.max(0, l - (x[0] * own[0] + x[1] * own[1] + x[2] * own[2]) / l) / l : 0
+        for (let k = 0; k < 3; k++) next[i * 3 + k] = x[k] + short * own[k]
+      })
+      ;[push, next] = [next, push]
+    }
+    who.forEach((v, i) => { for (let k = 0; k < 3; k++) posed[v * 3 + k] += push[i * 3 + k] })
+  }
+}
+
 /** Draws cloth up along itself by `by` metres at each vertex, as a hem that gives way to the lap. */
 export function gathered(g: Garment, by: Float32Array): (posed: Float32Array, share: (v: number) => number) => void {
   const P = g.positions, moved = [...by.keys()].filter((v) => by[v] > 0.001), tris = g.indices.subarray(0, g.outerIndices)
@@ -199,6 +227,11 @@ function angle(from: Vec3, to: Vec3, down: Vec3): number {
 /** In a deep bend of the hip, beyond any walk, a shirt lies down on the seat: 0 up to 45 degrees, 1 from 90. */
 export function bent(hip: Vec3, knee: Vec3, down: Vec3): number {
   return smooth(Math.PI / 4, Math.PI / 2, angle(hip, knee, down))
+}
+
+/** A calf that comes up against the thigh takes the back of a short leg with it: 0 up to 75 degrees, 1 from 120. */
+export function flexed(hip: Vec3, knee: Vec3, ankle: Vec3): number {
+  return smooth(1.3, 2.1, angle(knee, ankle, [knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]]))
 }
 
 /** An arm lifted beyond the shoulder takes the cloth along: 0 up to 80 degrees from hanging, 1 from 165. */

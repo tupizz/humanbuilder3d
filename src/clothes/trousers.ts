@@ -25,8 +25,10 @@ export function trouserPattern(body: Body, length = 1): Trousers {
   return { pattern: m, waist: open[0], legs: open.slice(1, 3) }
 }
 
+/** a narrow one, that bends over the shoe with the cloth */
+const CUFF: typeof HEM = [...HEM.slice(0, -1), [-0.012, 0.0035]]
 /** how far the hem falls below the ankle it was cut at: onto the instep in front, further at the heel */
-const FALL = { front: 0.03, heel: 0.045 }
+const FALL = { front: 0.037, heel: 0.045 }
 
 /** The hips let go of the cloth towards the knee: it comes in by a fifth of the way down at most, snug cloth by more. */
 const SLOPE = { easy: 0.15, snug: 0.38 }
@@ -93,5 +95,5 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Garment
     const share = Math.max(0, Math.min(1, 1 - (goal[i * 3 + 1] - lowest) / 0.2)), back = smooth(0.03, -0.05, goal[i * 3 + 2] - rest[at('foot_l')][2])
     goal[i * 3 + 1] -= share * share * (FALL.front + (FALL.heel - FALL.front) * back)
   }
-  return sew(plan.pattern, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: HEM, seamed: true }))], new Uint8Array(n), (b) => b, side)
+  return sew(plan.pattern, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: CUFF, seamed: true }))], new Uint8Array(n), (b) => b, side)
 }

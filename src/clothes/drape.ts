@@ -153,7 +153,7 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
       const u0 = q[b] - q[i], u1 = q[b + 1] - q[i + 1], u2 = q[b + 2] - q[i + 2], w0 = q[d] - q[i], w1 = q[d + 1] - q[i + 1], w2 = q[d + 2] - q[i + 2], e0 = at[0] - q[i], e1 = at[1] - q[i + 1], e2 = at[2] - q[i + 2]
       const uu = u0 * u0 + u1 * u1 + u2 * u2, ww = w0 * w0 + w1 * w1 + w2 * w2, uw = u0 * w0 + u1 * w1 + u2 * w2, eu = e0 * u0 + e1 * u1 + e2 * u2, ew = e0 * w0 + e1 * w1 + e2 * w2, D = uu * ww - uw * uw
       if (D < 1e-14) continue
-      const s = (ww * eu - uw * ew) / D, r = (uu * ew - uw * eu) / D, cost = Math.hypot(e0 - s * u0 - r * w0, e1 - s * u1 - r * w1, e2 - s * u2 - r * w2) + 0.05 * Math.max(0, -s, -r, s + r - 1)
+      const s = (ww * eu - uw * ew) / D, r = (uu * ew - uw * eu) / D, cost = Math.hypot(e0 - s * u0 - r * w0, e1 - s * u1 - r * w1, e2 - s * u2 - r * w2) + 0.3 * Math.max(0, -s, -r, s + r - 1)
       if (cost < best) (best = cost), (found = [[i / 3, 1 - s - r], [b / 3, s], [d / 3, r]])
     }
     return found
