@@ -29,8 +29,10 @@ export function hairControls({ store, panel }: Pick<Parameters<View['mount']>[0]
     return select
   }
   const type = add('Tipo de cabelo', (value, { style, ...hair }) => ({ ...hair, type: value, ...(style && suits(style as StyleName, value as Curl) && { style }) }))
-  const cut = add('Corte', (value, { style: _style, length: _length, ...hair }) => ({ ...hair, ...(value === 'bald' ? { length: value } : { style: value }) }))
   const colour = add('Cor', (value, hair) => ({ ...hair, colour: value }))
+  const cut = add('Corte', (value, { style: _style, length: _length, ...hair }) => ({ ...hair, ...(value === 'bald' ? { length: value } : { style: value }) }))
+  // The names of the cuts are long, so they get a row of their own.
+  cut.style.flex = '1 0 100%'
   for (const curl of CURLS) type.add(new Option(TYPES[curl], curl))
   for (const [value, text] of Object.entries(COLOURS)) colour.add(new Option(text, value))
   panel.append(row)
