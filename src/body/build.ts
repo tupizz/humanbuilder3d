@@ -106,10 +106,10 @@ function fitted(person: Person, m: Measures) {
   let thickness = 0
   for (let round = 0; ; round++) {
     const drawn = buildCage(person, m, fit)
-    if (STAGE.form) formCage(drawn, person, m)
     const { cage } = drawn
-    const flat = cageArray(cage, 3, (v) => v.p)
+    let flat = cageArray(cage, 3, (v) => v.p)
     const topo = topology(cage, (sub) => sub.apply(flat, 3))
+    if (STAGE.form) flat = formCage(drawn, person, m, (q) => topo.sub.apply(q, 3))
     const positions = topo.sub.apply(flat, 3)
     const soft = topo.sub.apply(cageArray(cage, 1, (v) => [v.soft ?? 0]), 1)
     const lean = positions.slice()

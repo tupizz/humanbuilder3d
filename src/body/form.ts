@@ -20,7 +20,7 @@ const smooth = (a: number, b: number, v: number) => {
 /** where the curves ask their vertices to be, by cage vertex */
 type Asked = Map<number, Vec3>
 
-interface Solver { fair: Fair; curves: number[] }
+interface Solver { fair: Fair; curves: number[]; narrow: number[] }
 let solver: Solver | undefined
 
 function curvesOf(drawn: Drawn, person: Person, m: Measures): Asked {
@@ -58,19 +58,34 @@ function prepare(): Solver {
   layout.neck.slice(1, -1).forEach(take)
   for (const side of layout.leg) side.slice(0, LOOPS + 7).forEach(take)
   for (const side of layout.arm) side.slice(0, 11).forEach(take)
+  // the lines one column wide: cleft, valley of the fold, groin, collarbone
+  const narrow = new Set<number>()
+  for (const r of [9, 10, 11, 12, 13]) narrow.add(layout.strip[r][4])
+  for (const side of layout.leg) for (const k of [13, 14, 15]) narrow.add(side[4][k])
+  for (const side of layout.leg) for (const k of [20, 21, 22]) narrow.add(side[0][k])
+  for (const c of [1, 2, 3, 4, 5]) for (const v of [layout.girdle[3][c], layout.girdle[3][36 - c]]) narrow.add(v)
   const order = [...patch].sort((a, b) => a - b)
-  return { fair: fair(neighbours(cage.faces, cage.vertices.length), flatten(cage), order, curves, () => REST), curves }
+  return { fair: fair(neighbours(cage.faces, cage.vertices.length), flatten(cage), order, curves, () => REST), curves, narrow: curves.map((v) => (narrow.has(v) ? 0.8 : 0)) }
 }
 
-export function formCage(drawn: Drawn, person: Person, m: Measures): void {
+/** `refine` is one subdivision: it flattens what is one column wide, so those lines ask for that much more. */
+export function formCage(drawn: Drawn, person: Person, m: Measures, refine: (flat: Float32Array) => Float32Array): Float32Array {
   solver ??= prepare()
+  const { curves, fair, narrow } = solver
   const { cage } = drawn
   const asked = curvesOf(drawn, person, m)
-  const targets = new Float64Array(solver.curves.length * 3)
-  solver.curves.forEach((v, i) => targets.set(asked.get(v) ?? cage.vertices[v].p, i * 3))
-  const flat = flatten(cage)
-  solver.fair.apply(flat, targets)
-  cage.vertices.forEach((v, i) => (v.p = [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]]))
+  const goal = new Float64Array(curves.length * 3)
+  curves.forEach((v, i) => goal.set(asked.get(v) ?? cage.vertices[v].p, i * 3))
+  const targets = goal.slice()
+  const base = flatten(cage)
+  const first = base.slice()
+  fair.apply(first, targets)
+  const fine = refine(first)
+  curves.forEach((v, i) => {
+    for (let c = 0; c < 3; c++) targets[i * 3 + c] += narrow[i] * (goal[i * 3 + c] - fine[v * 3 + c])
+  })
+  fair.apply(base, targets)
+  return base
 }
 const REST = 0.08
 
@@ -128,8 +143,8 @@ function shoulder(drawn: Drawn, person: Person, m: Measures, asked: Asked) {
 
   // collarbone: a bar from the breastbone to the tip of the shoulder, a hollow above and under its outer half
   for (const [col, d] of [[1, 0.004], [2, 0.005], [3, 0.006], [4, 0.006], [5, 0.004]] as const) {
-    push(G[3][col], [0, 0, d * bony])
-    push(G[2][col], [0, 0, -0.0025 * bony])
+    push(G[3][col], [0, 0, d * bony * 1.3])
+    push(G[2][col], [0, 0, -0.004 * bony])
   }
   for (const i of [2, 3, 4]) push(layout.neck[1][i], [0, -0.006 * bony, -0.003 * bony])
   push(G[3][0], [0, -0.004, -0.007 * bony])

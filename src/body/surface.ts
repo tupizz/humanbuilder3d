@@ -86,8 +86,8 @@ export function trunkProfile(person: Person, m: Measures): Level[] {
     [h.tenthRib + 0.012 * s, waist * mix(0.5, 0.62, clamp(c.belly * 6, 0, 1)) + chest * mix(0.48, 0.36, clamp(c.belly * 6, 0, 1)), mix(waistFront, chestFront, mix(0.55, 0.35, clamp(c.belly * 6, 0, 1))), -mix(waistBack, chestBack, 0.5), 0.01 * s, 2.3, 1],
     [h.chest - 0.055 * s, chest * 1.0, mix(waistFront, chestFront, mix(0.92, 0.75, clamp(c.belly * 6, 0, 1))), -chestBack * 0.95, 0.004 * s, 2.35, 2],
     [h.chest, chest, chestFront, -chestBack, -0.004 * s, 2.6, 2],
-    [holeY, Math.max(chest * 1.06, m.joints.shoulder[0] * 0.9), chestFront * 0.97, -chestBack * 0.98, -0.01 * s, 2.6, 2],
-    [(holeY + topY) / 2, shoulder * 0.8 + pad, (0.1 + 0.004 * mu) * s + pad, -0.096 * s - pad, 0.003 * s, 2.4, 3],
+    [holeY, Math.max(chest * 1.07, m.joints.shoulder[0] * 0.95), chestFront * 0.96, -chestBack * 0.94, -0.01 * s, 2.6, 2],
+    [(holeY + topY) / 2, shoulder * 0.8 + pad, (0.1 + 0.004 * mu) * s + pad, -0.099 * s - pad, 0.003 * s, 2.4, 3],
     [topY, shoulder * 0.8, 0.07 * s + pad * 0.6, -(0.068 + 0.004 * mu) * s - pad * 0.6, 0, 2.3, 3],
   ]
   return rows.map(([y, a, front, back, side, e, at]) => ({ y, a, front, back, side, e, at }))
