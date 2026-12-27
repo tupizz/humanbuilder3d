@@ -141,8 +141,11 @@ function add(out: Float32Array, { data, scale }: Table, row: number, weight: num
   if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
 }
 
-// The average face of the model rests with corners of the mouth that hang; at ease they lift a little.
-const REST = { lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14 }
+/** The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike. */
+function corners(seed: number): Expression {
+  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), apart = 0.015 * random.normal()
+  return { lip_corner_puller_l: Math.max(0, both + apart), lip_corner_puller_r: Math.max(0, both - apart) }
+}
 
 /**
  * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
@@ -150,15 +153,16 @@ const REST = { lip_corner_puller_l: 0.14, lip_corner_puller_r: 0.14 }
  */
 function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number, seed: number): Expression {
   const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data
-  // Rested lids stand 4 to 5 mm above the middle of the pupil, a little different in everybody.
-  const rest = 4.4 - 0.2 * old + 0.22 * clamp(createRng(seed, 'face.lids').normal(), -1.4, 1.4)
+  // Rested lids stand 3.5 to 5 mm above the middle of the pupil and touch the iris below; where between is each person's own.
+  const random = createRng(seed, 'face.lids'), own = () => clamp(random.normal(), -1.7, 1.7)
+  const rest = 4.4 - 0.2 * old + 0.42 * own(), below = -5.3 + 0.42 * own()
   let from = 0
   for (const [eye, side] of ['l', 'r'].entries()) {
     const heights = [0, 1].map((k) => Array.from(data.subarray(from, (from += shape[eye * 2 + k])), (v) => (all[v * 3 + 1] - eyes[eye * 3 + 1]) * 1000))
     const upper = Math.max(...heights[0]), lower = Math.min(...heights[1])
     // Millimetres each expression moves the edge at full strength, measured on the average head.
     pose[`upper_lid_raiser_${side}`] = (rest - upper) / 3.45
-    pose[`lid_tightener_${side}`] = Math.max(0, -5.1 - lower) / 3.45
+    pose[`lid_tightener_${side}`] = Math.max(0, below - lower) / 3.45
     const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
     pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((18 - 2 * old - above) / 7.2, 0, 0.3)
   }
@@ -212,7 +216,7 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, at(24)[1])
   seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
-  const resting: Expression = { ...REST, lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person.seed) }
+  const resting: Expression = { ...corners(person.seed), lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person.seed) }
   return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
 }
 
