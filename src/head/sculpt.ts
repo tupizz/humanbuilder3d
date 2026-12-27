@@ -49,7 +49,7 @@ export function sidePoint(row: number, k: number): V3 {
   const [y, width] = cranium[row]
   const face = front[row][FRONT]
   const t = k / SIDE
-  const even: number[] = [0, 26, 6, -10, -26, -44]
+  const even: number[] = [0, 27, 10, -8, -26, -44]
   // Upper rows keep the ear columns at fixed depth; under the jaw they follow the neck.
   const neck = Math.min(1, Math.max(0, (row - 10) / 4))
   const z = (1 - neck) * even[k] + neck * (face[2] + (-44 - face[2]) * t)

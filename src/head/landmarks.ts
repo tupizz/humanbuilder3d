@@ -1,7 +1,7 @@
 // Shape values -> where the anatomical landmarks of this head sit, in the head frame, mm.
 import type { V3 } from './math.ts'
 import type { Shape } from './shape.ts'
-import { lerp } from './math.ts'
+import { clamp, lerp } from './math.ts'
 
 export function landmarks(s: Shape) {
   const tx = s.headBreadth * 0.476
@@ -29,6 +29,10 @@ export function landmarks(s: Shape) {
   const sto: V3 = [0, ySn - s.upperLip, sn[2] - 1 + s.lipProtrusion + (pg[2] - sn[2]) * 0.2]
   // The tip turns up or down on top of the published distances.
   prn[1] += Math.tan(((s.tipRotation - 2) * Math.PI) / 180) * s.noseProtrusion * 0.6
+  // However the distances add up, no tip droops into a beak or looks at the sky.
+  const reach = Math.hypot(prn[1] - sn[1], prn[2] - sn[2]), rises = clamp(Math.atan2(prn[1] - sn[1], prn[2] - sn[2]), 0.42, 0.78)
+  prn[1] = sn[1] + reach * Math.sin(rises)
+  prn[2] = sn[2] + reach * Math.cos(rises)
   // Profile of the bridge: its departure from the straight line between nasion and tip.
   const bridge = (t: number, offset: number): V3 => [0, lerp(n[1], prn[1], t), lerp(n[2], prn[2], t) + offset]
   const upperBridge = bridge(0.34, -1 + s.bridgeHeight + s.noseHump * 0.5)

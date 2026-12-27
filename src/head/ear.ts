@@ -8,12 +8,12 @@ type P2 = [back: number, up: number]
 // A left ear seen from the side, millimetres from the tragion, for an ear 62 long and 34 wide.
 // The outline starts where the helix leaves the head, runs down the front, round the lobe and up the back.
 const outline: P2[] = [
-  [2, 19], [-0.5, 14.5], [-2, 11], [-2.8, 7.5], [-3, 4], [-3, 0.5], [-2.8, -3], [-2, -7], [-1, -11], [0, -15.5], [1, -20], [2, -24.5],
-  [4, -28.5], [7.5, -31], [11.5, -30.5], [15, -27.5], [17.5, -23.5], [19.5, -19], [21.5, -14], [24, -8.5], [27, -2.5], [29.8, 4],
+  [2, 19], [-0.5, 14.5], [-2, 11], [-2.8, 7.5], [-3, 4], [-3, 0.5], [-2.8, -3], [-2, -7], [-1, -11], [0, -15.5], [1, -20], [1.6, -24.5],
+  [3.6, -28.8], [7.4, -31.2], [12.2, -31], [16.4, -28.4], [19.4, -24.2], [21.2, -19.2], [22.8, -13.8], [25, -8.2], [27.6, -2.2], [30, 4.2],
   [31.3, 10.5], [31, 17], [28.5, 23.5], [23.5, 28.6], [16.5, 30.8], [8.5, 27.5],
 ]
 // 1 where the ear runs straight into the cheek, 0 where its edge stands free.
-const attached = outline.map((_, i) => [0.35, 0.75, 1, 1, 1, 1, 1, 1, 1, 1, 0.95, 0.7, 0.3][i] ?? 0)
+export const attached = outline.map((_, i) => [0.35, 0.75, 1, 1, 1, 1, 1, 1, 1, 1, 0.95, 0.7, 0.3][i] ?? 0)
 const lobe = outline.map(([, v]) => smoothstep(-17, -27, v))
 
 const helix: P2[] = [[12, 4], [7, 6.5], [2.5, 10.5], [2.6, 16], [5.5, 22], [10.5, 26.2], [16.5, 27.9], [22.5, 25.9], [26.6, 21.4], [28.3, 16.2], [28.4, 10.4], [27, 4.4], [24.4, -1.8], [21.6, -8]]
@@ -57,16 +57,16 @@ export function earRings(s: Shape): { rings: V3[][]; canalFrom: number } {
     const [db] = nearest(bowl, u, v, true)
     const depth = inside(bowl, u, v) ? db : -db
     // The helix starts as a low bar inside the bowl, is highest over the top and fades out above the lobe.
-    const rim = (2.4 + 0.5 * s.helixRoll) * smoothstep(0, 0.12, ah) * smoothstep(1, 0.78, ah)
+    const rim = (3.2 + 0.6 * s.helixRoll) * smoothstep(0, 0.12, ah) * smoothstep(1, 0.78, ah)
     const along = Math.min(1, smoothstep(-0.02, 0.2, as) * 1.2) * smoothstep(1, 0.72, as)
     let w = plane(u) + rim * hill(dh, 2.5)
-    w -= (3.6 + 0.6 * s.helixRoll) * along * hill(ds, 2.9)
-    w += (1.1 + 0.9 * s.antihelix) * hill(depth + 3.2, 2.8) * smoothstep(2, 9, u) * smoothstep(-13, -5, v)
-    w -= 2.6 * hill(df, 2.6)
-    w -= (plane(u) - 1.2 + 1.2 * s.conchaDepth) * smoothstep(-0.6, 4.6, depth) * 0.92
+    w -= (5.4 + 0.8 * s.helixRoll) * along * hill(ds, 2.9)
+    w += (2.6 + 1.1 * s.antihelix) * hill(depth + 2.9, 2.5) * smoothstep(2, 9, u) * smoothstep(-13, -5, v)
+    w -= 4.2 * hill(df, 2.6)
+    w -= (plane(u) - 1.2 + 1.2 * s.conchaDepth) * smoothstep(-0.8, 3.2, depth)
     w += 3.6 * hill(nearest(helix.slice(0, 3), u, v)[0], 2) * smoothstep(0, 2, depth)
-    w += (5.6 + 0.8 * s.tragus) * Math.exp(-(((u - 1.7) / 2.7) ** 2) - ((v + 1.6) / 5.2) ** 2)
-    w += (2.2 + 0.8 * s.tragus) * Math.exp(-(((u - 13.2) / 3.4) ** 2) - ((v + 12.6) / 2.8) ** 2)
+    w += (8.5 + 1.2 * s.tragus) * Math.exp(-(((u - 2) / 2.9) ** 2) - ((v + 1.6) / 5.2) ** 2)
+    w += (4 + 1 * s.tragus) * Math.exp(-(((u - 13.2) / 3.4) ** 2) - ((v + 12.6) / 2.8) ** 2)
     w -= 1.6 * smoothstep(-17, -25, v)
     return w
   }
@@ -89,10 +89,10 @@ export function earRings(s: Shape): { rings: V3[][]; canalFrom: number } {
     return place(lerp(free[0], u - forward, a), lerp(free[1], v, a), lerp(w(u) * share, flat, a))
   })
   const rings = [
-    behind(0.6, 1, () => 0.6, 3.4, 0.4),
-    behind(0.74, 0.5, plane, 1.8, 1.2),
-    behind(0.94, 1, (u) => plane(u) - 4.6, 0.8, 2.2),
-    behind(0.998, 1, (u) => plane(u) - 1.6, 0.2, 2.9),
+    behind(0.6, 1, () => 0.6, 2.6, 0.1),
+    behind(0.74, 0.5, plane, 1.7, 0.5),
+    behind(0.94, 1, (u) => plane(u) - 4.6, 0.8, 1.2),
+    behind(0.998, 1, (u) => plane(u) - 1.6, 0.2, 2.1),
   ]
   for (const size of [0.965, 0.905, 0.84, 0.77, 0.69, 0.6, 0.51, 0.42, 0.33, 0.24, 0.16]) {
     rings.push(edge.map(([u, v]): V3 => {

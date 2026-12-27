@@ -63,8 +63,8 @@ export function mouthCurves(s: Shape, { sto }: ReturnType<typeof landmarks>) {
     // Skin beside the red: a thin roll, then a plane; under the lower lip the surface falls into a hollow.
     const side = up ? 1 : -1
     const ridge = up ? (k === POINTS - 1 ? -0.75 : k === POINTS - 2 ? 0.55 : k === POINTS - 3 ? -0.1 : 0) : 0
-    if (loop === 'roll') return add(edge, [0.02 * x, side * 1.3, (up ? 0.1 : -0.3) * near + ridge * 0.7])
-    return add(edge, [0.07 * x, side * (up ? 3.8 : 3.6), (up ? -0.25 : -1.5) * near + ridge])
+    if (loop === 'roll') return add(edge, [0.02 * x, side * 1.3, (up ? 0.35 : -0.3) * near + ridge * 0.7])
+    return add(edge, [0.07 * x, side * (up ? 3.8 : 3.6), (up ? -0.25 : -2) * near + ridge])
   }
   const loop = (name: Exclude<LipLoop, 'far'>) => at.map((_, k): V3 => {
     const p = point(name, k)

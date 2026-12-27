@@ -1,12 +1,16 @@
-// Biharmonic radial basis warp with an affine part: moves landmarks exactly, everything else smoothly.
+// Radial basis warp with an affine part: moves landmarks exactly, everything else smoothly.
+// The kernel is rounded at its centre, or every landmark would stand out as the tip of a small cone.
 import type { V3 } from './math.ts'
+
+const ROUND = 14
+const kernel = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z + ROUND * ROUND)
 
 export function createWarp(from: V3[], to: V3[], stiffness = 0): (p: V3) => V3 {
   const n = from.length, size = n + 4
   const a = Array.from({ length: size }, () => new Float64Array(size + 3))
   for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) a[i][j] = Math.hypot(from[i][0] - from[j][0], from[i][1] - from[j][1], from[i][2] - from[j][2])
-    a[i][i] = -stiffness
+    for (let j = 0; j < n; j++) a[i][j] = kernel(from[i][0] - from[j][0], from[i][1] - from[j][1], from[i][2] - from[j][2])
+    a[i][i] -= stiffness
     const row = [1, ...from[i]]
     for (let k = 0; k < 4; k++) a[i][n + k] = a[n + k][i] = row[k]
     for (let d = 0; d < 3; d++) a[i][size + d] = to[i][d] - from[i][d]
@@ -31,7 +35,7 @@ export function createWarp(from: V3[], to: V3[], stiffness = 0): (p: V3) => V3 {
   return (p) => {
     const out: V3 = [p[0], p[1], p[2]]
     for (let i = 0; i < n; i++) {
-      const r = Math.hypot(p[0] - from[i][0], p[1] - from[i][1], p[2] - from[i][2])
+      const r = kernel(p[0] - from[i][0], p[1] - from[i][1], p[2] - from[i][2])
       for (let d = 0; d < 3; d++) out[d] += solution[i][d] * r
     }
     for (let d = 0; d < 3; d++) {

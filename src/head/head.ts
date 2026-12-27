@@ -124,7 +124,7 @@ function correct(cage: Cage, top: Topology) {
       const q = warp(p)
       cage.points[i] = p[0] === 0 ? [0, q[1], q[2]] : q
     })
-    cage.eye = { centre: warp(cage.eye.centre) } // the globe goes where its lids go
+    cage.eye = { centre: [cage.eye.centre[0], ...(warp(cage.eye.centre).slice(1) as [number, number])] } // the globe goes where its lids go
   }
   // Corners and lip borders are small: move what is around each one with it, or a single point stands out as a spike.
   for (let pass = 0; pass < 4; pass++) {
