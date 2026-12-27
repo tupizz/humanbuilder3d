@@ -1,0 +1,50 @@
+/** The person tab: a whole person who stands, walks and can be turned. */
+import type { Command } from '../../motion/mover.ts'
+import { anotherPerson, bodyControls } from '../body/controls.ts'
+import { choices } from '../shell/controls.ts'
+import type { View } from '../shell/view.ts'
+import { createActor } from './actor.ts'
+
+const ACTIONS: { id: string; label: string; command: Command }[] = [
+  { id: 'stop', label: 'Parar', command: { action: 'stop' } },
+  { id: 'walk', label: 'Andar', command: { action: 'walk' } },
+]
+
+export const view: View = {
+  id: 'person',
+  label: 'Pessoa',
+  order: 0,
+  mount({ stage, store, panel }) {
+    // For pictures: ?focus=head|neck, ?az=, ?do=walk, ?ui=0.
+    const query = new URLSearchParams(location.search), focus = query.get('focus')
+    const first = ACTIONS.find((a) => a.id === query.get('do')) ?? ACTIONS[0]
+    const sheet = document.querySelector<HTMLElement>('#sheet')!, nearest = stage.controls.minDistance
+    sheet.hidden = query.get('ui') === '0'
+    stage.controls.minDistance = 0.3
+
+    const actor = createActor({
+      stage, command: first.command,
+      enter({ person }, _, middle, before) {
+        const [y, tall] = { head: [middle.y - 0.02, 0.4], neck: [middle.y - 0.1, 0.5] }[focus ?? ''] ?? [person.height * 0.52, person.height * 1.2]
+        if (before?.seed !== person.seed) stage.look(focus ? [middle.x, y, middle.z] : [0, y, 0], tall, Number(query.get('az') ?? 25))
+        else if (before.height !== person.height) stage.follow(y, tall)
+        Object.assign(window, { PERSON: true })
+      },
+      failed: (why) => panel.replaceChildren(`A pessoa não carregou (${why}).`),
+    })
+    Object.assign(window, { PERSONVIEW: Object.assign(actor.report, { stage }) })
+    choices(panel, ACTIONS, first.id, (id) => actor.command(ACTIONS.find((a) => a.id === id)!.command))
+    const controls = bodyControls(panel, store)
+    anotherPerson(panel, store)
+    const unsubscribe = store.subscribe((p) => actor.ask(controls.show(p)))
+    actor.ask(controls.show(store.get()))
+
+    return () => {
+      unsubscribe()
+      actor.dispose()
+      stage.controls.minDistance = nearest
+      sheet.hidden = false
+      panel.replaceChildren()
+    }
+  },
+}
