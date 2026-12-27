@@ -101,6 +101,8 @@ export function blocker() {
     self.value.set(place.x, place.y, place.z, skull.breadth)
   })
   return {
+    /** 1 on forehead, temples and scalp, 0 from the brows down: where standing hair takes the light that comes in low */
+    crown: smoothstep(0.12, 0.45, positionWorld.y.sub(ball.y).div(ball.w)) as F,
     /** whose head it is; until then nothing is blocked */
     wear: (worn: Skull) => void Object.assign(skull, worn),
     /** `direction` leads to the lamp, in view space as the lighting models have it */
