@@ -124,8 +124,8 @@ const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumfe
   ['thigh', 'thighcircumference', 0.965, 1],
   ['lowerThigh', 'lowerthighcircumference', 1, 1],
   ['calf', 'calfcircumference', 0.97, 1],
-  ['upperArm', 'bicepscircumferenceflexed', 0.95, 1],
-  ['forearm', 'forearmcircumferenceflexed', 0.92, 1],
+  ['upperArm', 'bicepscircumferenceflexed', 0.95, 0.4],
+  ['forearm', 'forearmcircumferenceflexed', 0.92, 0.5],
   ['wrist', 'wristcircumference', 1, 1.5],
   ['ankle', 'anklecircumference', 1, 1.5],
 ]
