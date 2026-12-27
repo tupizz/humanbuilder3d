@@ -9,7 +9,10 @@ const people = Array.from({ length: 20 }, (_, i) => i + 1)
 /** Everything one person does while `sight` says what there is to see. */
 function watch(seed: number, seconds: number, sight: (t: number) => Sight, fps = 120, old = 0) {
   const gaze = createGaze(seed, face, old), looks: (Look & { t: number })[] = []
-  for (let i = 1; i <= seconds * fps; i++) looks.push({ t: i / fps, ...structuredClone(gaze.advance(1 / fps, sight(i / fps))) })
+  for (let i = 1; i <= seconds * fps; i++) {
+    const { head, eyes: [left, right], shut } = gaze.advance(1 / fps, sight(i / fps))
+    looks.push({ t: i / fps, head: { ...head }, eyes: [{ ...left }, { ...right }], shut })
+  }
   return looks
 }
 const alone = () => ({ viewer })
