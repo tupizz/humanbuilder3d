@@ -24,10 +24,12 @@ Allowed:
 
 Numbers from a source whose licence forbids commercial use do not enter the code.
 
-One exception, asked for by the owner on 2026-12-27 after seeing heads drawn by formula: the **shape of the head** may come from a statistical model learned from real people.
-Its licence must allow commercial use, its notices go with the product, and the download stays outside git: only our own reduced file enters.
-No generated person copies a real one: no photograph is fitted and no face is made to look like somebody.
-Skin, eyes, hair and movement keep the rule. The body keeps it too until the owner decides otherwise.
+Two exceptions, both decided by the owner on 2026-12-27 after seeing pictures side by side: the **shape of the head** and the **shape of the body** may come from statistical models learned from real people.
+The head uses GNM Head (Google) and the body uses MHR (Meta), both Apache 2.0.
+The licence must allow commercial use, its notices go with the product, and the downloads stay outside git: only our own reduced files enter.
+No generated person copies a real one: no photograph or scan is fitted and nobody is made to look like somebody.
+What the models do not know stays our work: muscle, old age and children, as our own shapes on top of theirs.
+Skin, eyes, hair, clothes and movement keep the rule.
 
 ## 2. Target
 
