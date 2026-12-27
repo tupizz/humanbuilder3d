@@ -213,32 +213,32 @@ function growLong(g: Growth): Strand[] {
   const noise = g.seed % 97
   const centre = add(head.origin, [0, 0.03, -0.01])
   const curly = spec.curl === 'curly'
-  const radius = spec.curl === 'straight' ? 1.2 : curly ? 5 : spec.radius
+  const radius = spec.curl === 'straight' ? 1.2 : curly ? 6.5 : spec.radius
   const pitch = spec.curl === 'straight' ? 160 : curly ? 45 : spec.pitch * 1.25
   const shrink = curly ? 0.62 : 1
   // Hair of the whole crown passes over the sides: its solid section spread round the head, loosely packed.
-  const mass = thickness(spec, 130) * (curly ? 1.5 : spec.curl === 'wavy' ? 0.8 : 0.65)
+  const mass = thickness(spec, 130) * (curly ? 1.9 : spec.curl === 'wavy' ? 1.1 : 0.7)
   // How far back the hair that hangs in front of the shoulders starts.
   const reach = random.range(-25, 35)
   const lockOf = ({ root, q }: { root: Root; q: V3 }, loose: number): Lock => {
-    const length = scalp.length(q) * shrink * (0.68 + 0.34 * Math.sqrt(random.next())) * (1 - 0.12 * smoothstep(20, 80, q[2]))
+    const length = scalp.length(q) * shrink * (0.8 + 0.22 * Math.sqrt(random.next())) * (1 - 0.12 * smoothstep(20, 80, q[2]))
     const rank = Math.min(1, Math.max(0, scalp.inside(q) / 105 + 0.25 * (random.next() - 0.5)))
     const height = mass * (0.12 + 0.88 * rank) * (1 + 0.25 * drift(noise, q, 25)) + loose
     const segments = Math.max(6, Math.round(length / (rank < 0.35 ? 24 : curly ? 9 : spec.curl === 'wavy' ? 13 : 17)))
     const points = hang(g, root, length, height, segments, 0.12 * drift(noise + 3, q, 30) + 0.06 * random.normal(), q[2] + 22 * drift(noise + 7, q, 28) + 10 * random.normal() > reach)
     return { root, q, length, rank, points, width: 0, column: 0 }
   }
-  const locks = spread(g, 640, 'hair.locks', (q) => scalp.density(q) * (0.35 + 0.65 * smoothstep(0, 10, scalp.inside(q)))).map((r) => lockOf(r, 0))
-  gather(locks, 60, curly ? 0.7 : 0.55, 48, random)
+  const locks = spread(g, curly ? 900 : 640, 'hair.locks', (q) => scalp.density(q) * (0.35 + 0.65 * smoothstep(0, 10, scalp.inside(q)))).map((r) => lockOf(r, 0))
+  gather(locks, curly ? 110 : 60, 0.55, curly ? 34 : 48, random)
   for (const l of locks) smooth(l.points)
   for (const l of locks) {
     const roll = random.next()
     const edge = smoothstep(0, 14, scalp.inside(l.q)) * smoothstep(1, 10, Math.abs(scalp.parting(l.q)))
-    const column = curly ? (roll < 0.75 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.35 ? Column.full : roll < 0.75 ? Column.lock : Column.thin
-    const width = (curly ? 15 : l.rank < 0.45 ? 11 : 8) * (0.35 + 1.1 * random.next()) * (0.45 + 0.55 * edge)
+    const column = curly ? (roll < 0.82 ? Column.curl : roll < 0.94 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.45 ? Column.full : roll < 0.8 ? Column.lock : Column.thin
+    const width = (curly ? 13 : l.rank < 0.45 ? 11 : 8) * (0.35 + 1.1 * random.next()) * (0.45 + 0.55 * edge)
     const points = wave(l.points, l.length, radius * (0.4 + 0.5 * drift(noise + 11, l.q, 33) + 1.0 * random.next()), pitch * (1 + 0.3 * drift(noise + 13, l.q, 27) + 0.12 * random.normal()), 3.2 * drift(noise + 5, l.q, 24) + 0.6 * random.normal(), centre)
     for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
-    push(points, width, column, curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.55 * (random.next() - 0.5))
+    push(points, width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.55 * (random.next() - 0.5))
   }
   for (const r of spread(g, 90, 'hair.stray', (q) => (scalp.inside(q) > 25 ? scalp.density(q) : 0))) {
     const l = lockOf(r, 2 + 5 * random.next())
@@ -250,6 +250,12 @@ function growLong(g: Growth): Strand[] {
       const length = 25 + 75 * random.next() ** 2
       push(hang(g, root, length, 1.5 + mass * 0.5 * random.next(), 4, 0.35 * random.normal(), q[2] > reach), 0.1, Column.hair, 0, 0.25)
     }
+  }
+  // The hair runs apart from the parting, so more of it starts there.
+  for (const { root, q } of spread(g, 5200, 'hair.parted', (q) => (scalp.inside(q) < 8 ? 0 : 0.8 * scalp.density(q) * smoothstep(16, 5, Math.abs(scalp.parting(q)))))) {
+    const length = 45 + 40 * random.next(), width = (curly ? 7 : 5) * (0.6 + 0.8 * random.next())
+    const points = hang(g, root, length, mass * 0.3 * random.next(), 4, 0.3 * random.normal(), false)
+    push(points, width, curly ? Column.coil : random.next() < 0.5 ? Column.full : Column.lock, 0, 0.4, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5))
   }
   single(12000, 'hair.front', (q) => { const d = scalp.inside(q); return d > -2 && d < 12 ? 0.5 * smoothstep(-2, 4, d) : 0 }, g.edge)
   fineHairs(g, push, random)
@@ -313,6 +319,7 @@ function growTied(g: Growth): Strand[] {
       points.push(next)
     }
     smooth(points)
+    for (let i = 1; i < steps; i++) field.clear(points[i], (height * Math.min(1, i / 2) + 0.8) / 1000)
     const edge = smoothstep(0, 12, scalp.inside(q))
     push(points, (6 + 4 * random.next()) * (0.5 + 0.5 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
   }
@@ -341,7 +348,7 @@ function growTied(g: Growth): Strand[] {
       points.push(p)
     }
     const width = (curly ? 13 : 8) * (0.6 + 0.8 * random.next())
-    push(wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.5, centre), width, curly ? Column.coil : random.next() < 0.5 ? Column.lock : Column.full, curly ? Math.max(0, 1 - long / (width * 6.6)) : 0, 0.3)
+    push(wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.5, centre), width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, 0.3)
   }
   fineHairs(g, push, random)
   return out
@@ -356,7 +363,7 @@ function growCoils(g: Growth): Strand[] {
   // A coil keeps under half of its hair's length, and the outside is an even surface with small lumps.
   const formAt = (q: V3) => scalp.length(q) * 0.42 * (0.25 + 0.75 * smoothstep(0, 18 + scalp.length(q) * 0.25, scalp.inside(q))) * (0.55 + 0.45 * smoothstep(-45, 35, q[1])) * (1 + 0.2 * drift(noise, q, 6) + 0.08 * drift(noise + 2, q, 22))
   const tall = scalp.length([0, 130, 0]) * 0.42
-  const count = tall > 26 ? 6400 : 4600
+  const count = tall > 26 ? 5600 : 4600
   for (const { root, q } of spread(g, count, 'hair.locks', (q) => scalp.density(q))) {
     const form = formAt(q)
     const rank = random.next()
@@ -369,7 +376,7 @@ function growCoils(g: Growth): Strand[] {
     const side = normalize(cross(out3, [random.normal(), random.normal(), random.normal()]))
     // The end of each tuft winds back on itself, so the outside is made of curls and not of points.
     const long = top - start, wind = Math.min(long, 9 + 5 * random.next()), turn = 1.4 + 1.6 * random.next(), lean = 0.3 * random.normal()
-    const steps = long > 9 ? 4 : 3
+    const steps = 3
     const points: V3[] = [add(root.p, scale(out3, start / 1000))]
     let up = start, over = 0
     for (let i = 1; i <= steps; i++) {

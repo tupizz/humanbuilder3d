@@ -97,13 +97,14 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
     return v
   }
 
-  const parting = (q: V3) => {
-    if (spec.parting === null || q[1] < 60 || q[2] < -55) return Infinity
+  /** mm to the side of the parting, or of the middle of the back where it has ended */
+  const across = (q: V3) => {
     // The line runs back from the front towards the whorl, and is never ruled straight.
     const t = smoothstep(60, -55, q[2])
-    const x = spec.parting * (1 - t * 0.8) + whorl[0] * t * t * 0.5 + wobble(seed + 2, q[2] / 16) * 1.8
+    const x = (spec.parting ?? 0) * (1 - t * 0.8) + whorl[0] * t * t * 0.5 + wobble(seed + 2, q[2] / 16) * 1.8
     return q[0] - x
   }
+  const parting = (q: V3) => (spec.parting === null || q[1] < 60 || q[2] < -45 ? Infinity : across(q))
 
   const length = (q: V3) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
@@ -132,8 +133,9 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
       const flank = smoothstep(95, 55, q[1])
       d = normalize(add(add(normalize(away), scale(spin, 0.45 * smoothstep(70, 20, Math.hypot(...away)))), add(scale(forward, (1 - flank) * 0.8), [0, -1.3 * flank, -0.15 * flank])))
     } else if (spec.cut === 'long' || spec.cut === 'medium' || spec.cut === 'short' || spec.cut === 'braids' || spec.cut === 'locs') {
-      const part = spec.parting === null ? Infinity : parting(q)
-      const side = part === Infinity ? smoothstep(-25, 25, q[0]) * 2 - 1 : Math.sign(part)
+      // Sharp along the parting; behind its end the two sides flow back together.
+      const soft = spec.parting === null ? 25 : 0.5 + 45 * smoothstep(-5, -50, q[2])
+      const side = smoothstep(-soft, soft, across(q)) * 2 - 1
       const sweep = smoothstep(-30, 50, q[2])
       d = [side * (0.18 + 1.0 * sweep), -0.55, -0.35 - 0.55 * sweep]
       if (spec.fringe && q[2] > 40 && q[1] > tr - 25) d = [side * 0.25, -0.5, 1]

@@ -124,7 +124,16 @@ class HairMaterial extends THREE.MeshStandardNodeMaterial {
 
 const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
-function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number) {
+/**
+ * Share of the strands drawn when a pixel spans so many metres: all of them close by, about a sixth with the whole
+ * person on a phone, and a last few that are no more than a cap far away. Those that stay are drawn wider.
+ */
+export const shareAt = (pixel: number) => Math.min(1, Math.max(0.03, (0.0003 / pixel) ** 1.5))
+export const widthAt = (share: number) => Math.min(3, share ** -0.4)
+
+const middle = new THREE.Vector3(), screen = new THREE.Vector2()
+
+function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>) {
   const material = new HairMaterial()
   material.side = THREE.DoubleSide
   material.alphaToCoverage = true
@@ -137,7 +146,7 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number) {
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
   const pixel = view.length().mul(2).div(focal.mul(tall))
-  const real = abs(hair.x), drawn = real.max(pixel.mul(0.62))
+  const real = abs(hair.x).mul(wide), drawn = real.max(pixel.mul(0.62))
   material.positionNode = positionLocal.add(side.mul(sign(hair.x)).mul(drawn))
   const thin = varying(real.div(drawn))
 
@@ -198,16 +207,27 @@ function ribbonGeometry(r: Ribbons) {
 export function hairObject(data: HairData, skeleton?: { skeleton: THREE.Skeleton; bindMatrix: THREE.Matrix4 }): HairObject {
   const object = new THREE.Group()
   let triangles = 0, bytes = 0
+  const wide = uniform(1)
   const disposals: (() => void)[] = []
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
-    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name])
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], data.colors.white, data.spec.grey * GREY[name], wide)
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`
     mesh.frustumCulled = false
     // It shades itself by depth; its shadow falls on the skin.
     mesh.castShadow = name === 'head'
+    geometry.computeBoundingSphere()
+    const whole = geometry.index!.count / 6
+    mesh.onBeforeRender = (renderer, _scene, camera) => {
+      if (!(camera instanceof THREE.PerspectiveCamera)) return
+      const away = middle.copy(geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position)
+      const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
+      const share = shareAt((2 * away) / (camera.projectionMatrix.elements[5] * tall))
+      wide.value = widthAt(share)
+      geometry.setDrawRange(0, Math.ceil(whole * share) * 6)
+    }
     object.add(mesh)
     triangles += geometry.index!.count / 3
     for (const a of Object.values(geometry.attributes)) bytes += (a as THREE.BufferAttribute).array.byteLength

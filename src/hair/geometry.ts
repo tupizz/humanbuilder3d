@@ -15,6 +15,7 @@ export interface Ribbons {
   hair: Float32Array
   /** hair crossed on the way out: the mean over all directions, and how much less towards `mass` */
   depth: Float32Array
+  /** any start of the list is an even choice of the strands */
   indices: Uint32Array
   skinIndex: Uint16Array
   skinWeight: Float32Array
@@ -113,9 +114,36 @@ export interface RibbonOptions {
   weights: ReturnType<typeof weightsBelow>
 }
 
-export function ribbons(strands: Strand[], { centre, depth, weights }: RibbonOptions): Ribbons {
+/** The points of a strand that its shape needs: leaving out the others moves it by less than `CLOSE`. */
+const CLOSE = 0.0005
+function shaped(p: number[]): number[] {
+  const kept = [0]
+  const split = (a: number, b: number) => {
+    const dx = p[b * 3] - p[a * 3], dy = p[b * 3 + 1] - p[a * 3 + 1], dz = p[b * 3 + 2] - p[a * 3 + 2], l = dx * dx + dy * dy + dz * dz || 1
+    let far = CLOSE * CLOSE, at = 0
+    for (let i = a + 1; i < b; i++) {
+      const x = p[i * 3] - p[a * 3], y = p[i * 3 + 1] - p[a * 3 + 1], z = p[i * 3 + 2] - p[a * 3 + 2]
+      const t = Math.max(0, Math.min(1, (x * dx + y * dy + z * dz) / l))
+      const d = (x - t * dx) ** 2 + (y - t * dy) ** 2 + (z - t * dz) ** 2
+      if (d > far) (far = d), (at = i)
+    }
+    if (at) split(a, at), split(at, b)
+    else kept.push(b)
+  }
+  split(0, p.length / 3 - 1)
+  return kept
+}
+
+/** Every part of the list holds a fair share of the locks, single hairs last, so that drawing only its start thins the hair evenly. */
+function fair(strands: Strand[]): Strand[] {
+  const turn = (i: number) => (i * 0.6180339887) % 1
+  return strands.map((s, i) => ({ s, at: turn(i) + (s.column === Column.hair ? 1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
+}
+
+export function ribbons(grown: Strand[], { centre, depth, weights }: RibbonOptions): Ribbons {
+  const strands = fair(grown), kept = strands.map((s) => shaped(s.points))
   let points = 0
-  for (const s of strands) points += s.points.length / 3
+  for (const k of kept) points += k.length
   const verts = points * 2
   const out: Ribbons = {
     positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
@@ -123,11 +151,15 @@ export function ribbons(strands: Strand[], { centre, depth, weights }: RibbonOpt
   }
   const d = new Float32Array(4)
   let v = 0, t = 0
-  for (const s of strands) {
-    const p = s.points, n = p.length / 3
+  for (const [which, s] of strands.entries()) {
+    const p = s.points, keep = kept[which], n = keep.length
+    let whole = 0
+    const gone = keep.map((k, i) => (whole += i ? Math.hypot(p[k * 3] - p[keep[i - 1] * 3], p[k * 3 + 1] - p[keep[i - 1] * 3 + 1], p[k * 3 + 2] - p[keep[i - 1] * 3 + 2]) : 0))
     const single = s.column === Column.hair
+    // Columns that repeat start anywhere, or neighbours would wind in step.
+    const start = s.from - (s.column >= Column.braid ? s.random * 7.3 % 1 : 0), stretch = 1 - s.from
     for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 1) * 3, b = Math.min(n - 1, i + 1) * 3, c = i * 3
+      const a = keep[Math.max(0, i - 1)] * 3, b = keep[Math.min(n - 1, i + 1)] * 3, c = keep[i] * 3
       const tx = p[b] - p[a], ty = p[b + 1] - p[a + 1], tz = p[b + 2] - p[a + 2]
       const tl = Math.hypot(tx, ty, tz) || 1
       // Out of the hair is away from the head, turned to where the hair is thinnest.
@@ -139,7 +171,7 @@ export function ribbons(strands: Strand[], { centre, depth, weights }: RibbonOpt
       nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
       if (s.normal) [nx, ny, nz] = s.normal
-      const along = i / (n - 1)
+      const along = whole ? gone[i] / whole : i / (n - 1)
       const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5)
       const less = -(d[1] * nx + d[2] * ny + d[3] * nz)
       for (let side = -1; side <= 1; side += 2) {
@@ -147,7 +179,7 @@ export function ribbons(strands: Strand[], { centre, depth, weights }: RibbonOpt
         out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
         out.tangents[v3] = tx / tl; out.tangents[v3 + 1] = ty / tl; out.tangents[v3 + 2] = tz / tl
         out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random
-        out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = s.from + (1 - s.from) * along; out.hair[v4 + 3] = along
+        out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = start + stretch * along; out.hair[v4 + 3] = along
         out.depth[v * 2] = d[0]; out.depth[v * 2 + 1] = less
         weights(p[c + 1], out.skinIndex, out.skinWeight, v4)
         v++

@@ -9,7 +9,7 @@ import { Column, isFlat } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
 
 export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array }
-export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back' }
+export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back'; /** share of the strands to draw */ share?: number }
 
 type V = [number, number, number]
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -94,7 +94,7 @@ const eyeAt = (at: V, target: V, focal: number, flat = false): Eye => {
 }
 
 /** Corners of the ribbons turned to this eye, never thinner than `thin` pixels. */
-function turned(r: Ribbons, eye: Eye, thin: number) {
+function turned(r: Ribbons, eye: Eye, thin: number, wide: number) {
   const P = r.positions, T = r.tangents, n = P.length / 3
   const positions = new Float32Array(n * 3), share = new Float32Array(n)
   for (let i = 0; i < n; i++) {
@@ -105,7 +105,7 @@ function turned(r: Ribbons, eye: Eye, thin: number) {
     if (lies) { vx = r.mass[m]; vy = r.mass[m + 1]; vz = r.mass[m + 2] }
     let sx = T[a + 1] * vz - T[a + 2] * vy, sy = T[a + 2] * vx - T[a] * vz, sz = T[a] * vy - T[a + 1] * vx
     const l = Math.hypot(sx, sy, sz) || 1
-    const real = r.hair[i * 4]
+    const real = r.hair[i * 4] * wide
     const pixel = eye.flat ? 1 / eye.focal : away / eye.focal
     const drawn = Math.max(Math.abs(real), pixel * thin)
     share[i] = Math.abs(real) / drawn
@@ -160,7 +160,8 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const from: V = { studio: [-2.2, 2.4, 2.8] as V, side: [-3.2, 0.3, 0.4] as V, back: [1.2, 1.4, -3] as V }[view.light ?? 'studio']
   const L = unit(from)
   const key = KEY.map((v) => v * (view.light === 'side' ? 1.4 : view.light === 'back' ? 1.65 : 1)) as V
-  const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => ({ name, ribbons: hair.parts[name], color: hair.colors[name] })).filter((p) => p.ribbons.indices.length) : []
+  const share = view.share ?? 1, wide = Math.min(3, share ** -0.4)
+  const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => ({ name, ribbons: { ...hair.parts[name], indices: hair.parts[name].indices.subarray(0, Math.ceil((hair.parts[name].indices.length / 6) * share) * 6) }, color: hair.colors[name] })).filter((p) => p.ribbons.indices.length) : []
 
   const greyOf = parts.map((p) => GREY[p.name])
   // Shadow of everything on the skin.
@@ -180,7 +181,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
   const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)
   for (const p of parts) {
-    const t = turned(p.ribbons, lamp, 0.5)
+    const t = turned(p.ribbons, lamp, 0.5, wide)
     raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > dither(i, S, 1)) hairMap[i] = z })
   }
 
@@ -189,7 +190,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const mark = (id: number) => (i: number, t: number, u: number, v: number, z: number) => { depth[i] = z; who[i] = id; tri[i] = t; bu[i] = u; bv[i] = v }
   solids.forEach((s, id) => raster(s.positions, s.indices, eye, w, h, depth, mark(id)))
   const turnedParts = parts.map((p, id) => {
-    const t = turned(p.ribbons, eye, 0.62 * ss)
+    const t = turned(p.ribbons, eye, 0.62 * ss, wide)
     const put = mark(100 + id)
     // Nine samples share one reading of the texture's level, as a pixel does on the card.
     const levelOf = (k: number) => {

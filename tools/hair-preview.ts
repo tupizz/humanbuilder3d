@@ -27,6 +27,7 @@ const { values } = parseArgs({
     elevation: { type: 'string', default: '0' },
     size: { type: 'string', default: '420' },
     samples: { type: 'string', default: '2' },
+    share: { type: 'string', default: '1' },
     bald: { type: 'boolean', default: false },
     out: { type: 'string', default: 'out/hair/preview.png' },
   },
@@ -77,7 +78,7 @@ for (const query of values.query) {
   rows.push(values.views.split(',').map((view) => {
     const [focus, azimuth] = view.includes(':') ? view.split(':') : [values.focus, view]
     const [target, span] = frames[focus]
-    return picture(solids, hair, { target, span, azimuth: Number(azimuth), elevation: focus === 'crown' ? 50 : Number(values.elevation), light: values.light as View['light'] }, size, Math.round(size * 1.1), Number(values.samples))
+    return picture(solids, hair, { target, span, azimuth: Number(azimuth), elevation: focus === 'crown' ? 50 : Number(values.elevation), light: values.light as View['light'], share: Number(values.share) }, size, Math.round(size * 1.1), Number(values.samples))
   }))
 }
 const out = sheet(rows)

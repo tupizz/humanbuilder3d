@@ -5,7 +5,7 @@ import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
-export const ATLAS_COLUMNS = 12
+export const ATLAS_COLUMNS = 13
 const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
@@ -119,6 +119,23 @@ function coils(random: Rng, count: number, spread: number): Hair[] {
   })
 }
 
+/** A curl: hairs that wind together as one band, front and back in turn, and a few that left it. Stands for 10 by 50 mm and repeats. */
+function curl(random: Rng, count: number): Hair[] {
+  return Array.from({ length: count }, (_, i) => {
+    const loose = i % 8 === 0, phase = (random.next() + random.next() - 1) * (loose ? 3 : 1.5), z = random.next()
+    const radius = (loose ? 0.38 : 0.28) * (0.8 + 0.3 * random.next()), x0 = 0.5 + random.normal() * 0.03, bob = random.range(0, 6.283)
+    return {
+      whole: true, samples: 2200, half: 0.0075, shade: random.next(),
+      at(t, out) {
+        const a = t * 6.283 * 4 + phase + 0.5 * Math.sin(t * 6.283 + bob)
+        out[0] = x0 + radius * Math.sin(a) + 0.05 * Math.sin(t * 6.283)
+        out[1] = 0.45 + 0.4 * Math.cos(a) + 0.12 * z
+        out[2] = t * 0.9999
+      },
+    }
+  })
+}
+
 /** Cut hair a few millimetres long: many roots all along the ribbon, nearly parallel. The column stands for 5 by 10 mm. */
 function clipped(random: Rng, count: number): Hair[] {
   return Array.from({ length: count }, () => {
@@ -185,8 +202,8 @@ function loc(random: Rng, count: number): Hair[] {
 export function lockAtlas(): Mips {
   const data = new Uint8Array(WIDE * ATLAS_COLUMNS * TALL * 4)
   const random = createRng(1, 'hair.atlas')
-  bake(data, Column.full, lock(random, 58, 0.011, 0.55, 0.012))
-  bake(data, Column.lock, lock(random, 34, 0.011, 0.4, 0.014))
+  bake(data, Column.full, lock(random, 58, 0.011, 0.72, 0.012))
+  bake(data, Column.lock, lock(random, 34, 0.011, 0.55, 0.014))
   bake(data, Column.thin, lock(random, 20, 0.011, 0.35, 0.018))
   bake(data, Column.wisp, lock(random, 9, 0.01, 0.35, 0.03))
   bake(data, Column.hair, [{ samples: TALL * SY, half: 0.42, shade: 0.5, at: (t, out) => ((out[0] = 0.5), (out[1] = 0.8), (out[2] = t)) }])
@@ -197,5 +214,6 @@ export function lockAtlas(): Mips {
   bake(data, Column.sparse, stubble(random, 24))
   bake(data, Column.braid, braid(random, 90))
   bake(data, Column.loc, loc(random, 110))
+  bake(data, Column.curl, curl(random, 54))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }
