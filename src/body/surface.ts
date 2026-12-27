@@ -14,13 +14,15 @@ export interface Fit {
   wide: number[]
   front: number[]
   back: number[]
+  /** squareness of the outline, which gives the girth once breadth and depth are held */
+  square: number[]
   /** at thigh top, above the knee, calf, ankle */
   leg: number[]
   /** at biceps, forearm, wrist */
   arm: number[]
 }
 
-export const neutralFit = (): Fit => ({ wide: [1, 1, 1, 1], front: [1, 1, 1, 1], back: [1, 1, 1, 1], leg: [1, 1, 1, 1], arm: [1, 1, 1] })
+export const neutralFit = (): Fit => ({ wide: [1, 1, 1, 1], front: [1, 1, 1, 1], back: [1, 1, 1, 1], square: [1, 1, 1, 1], leg: [1, 1, 1, 1], arm: [1, 1, 1] })
 
 /** Smooth cubic through [x, value] keys, each slope taken from the two neighbours; clamped outside them. */
 export function curve(keys: [number, number][], x: number): number {
@@ -51,15 +53,20 @@ export interface Level {
   at: number
 }
 
+/** The survey's breadth of the chest leaves out the muscles beside it, which its girth includes. */
+export const chestBreadth = (person: Person, m: Measures) =>
+  m.breadth.chest * (1.05 + 0.035 * clamp(composition(person).muscle, 0, 2) + 0.25 * clamp(composition(person).fat, 0, 0.25))
+
 export function trunkProfile(person: Person, m: Measures): Level[] {
   const c = composition(person)
   const s = m.stature / 1.7
   const h = m.heights
-  const hip = m.breadth.hip / 2, waist = m.breadth.waist / 2, chest = m.breadth.chest / 2
+  const hip = m.breadth.hip / 2, waist = m.breadth.waist / 2, chest = chestBreadth(person, m) / 2
   const shoulder = m.breadth.biacromial / 2
   const topY = m.joints.shoulder[1] + 0.022 * s
   const holeY = armpitHeight(m)
   const mu = Math.max(-1, c.muscle)
+  const pad = 0.05 * clamp(c.fat, 0, 0.3) * s
   // a deeper waist grows forwards, a deeper seat backwards
   const waistBack = 0.088 * s + 0.18 * (m.depth.waist - 0.2 * s)
   const waistFront = m.depth.waist - waistBack
@@ -76,12 +83,12 @@ export function trunkProfile(person: Person, m: Measures): Level[] {
     [mix(h.buttock, crest, 0.5), mix(hip, waist, 0.2), seatFront, -mix(seatBack, waistBack, 0.26), 0.002 * s, 2.3, 0],
     [crest, mix(hip, waist, 0.62), waistFront, -mix(seatBack, waistBack, 0.72), 0.006 * s, 2.3, 1],
     [h.waist, waist, waistFront, -waistBack, 0.012 * s, 2.25, 1],
-    [h.tenthRib + 0.012 * s, waist * mix(0.5, 0.62, clamp(c.belly * 6, 0, 1)) + chest * mix(0.48, 0.36, clamp(c.belly * 6, 0, 1)), mix(waistFront, chestFront, 0.55), -mix(waistBack, chestBack, 0.5), 0.01 * s, 2.3, 1],
-    [h.chest - 0.055 * s, chest * 0.97, mix(waistFront, chestFront, 0.92), -chestBack * 0.95, 0.004 * s, 2.35, 2],
-    [h.chest, chest, chestFront, -chestBack, 0.002 * s, 2.4, 2],
-    [holeY, chest, chestFront * 0.96, -chestBack * 0.98, 0, 2.45, 2],
-    [(holeY + topY) / 2, shoulder * 0.74, (0.102 + 0.004 * mu) * s, -0.096 * s, 0.003 * s, 2.4, 3],
-    [topY, shoulder * 0.8, 0.07 * s, -(0.068 + 0.004 * mu) * s, 0, 2.3, 3],
+    [h.tenthRib + 0.012 * s, waist * mix(0.5, 0.62, clamp(c.belly * 6, 0, 1)) + chest * mix(0.48, 0.36, clamp(c.belly * 6, 0, 1)), mix(waistFront, chestFront, mix(0.55, 0.35, clamp(c.belly * 6, 0, 1))), -mix(waistBack, chestBack, 0.5), 0.01 * s, 2.3, 1],
+    [h.chest - 0.055 * s, chest * 1.0, mix(waistFront, chestFront, mix(0.92, 0.75, clamp(c.belly * 6, 0, 1))), -chestBack * 0.95, 0.004 * s, 2.35, 2],
+    [h.chest, chest, chestFront, -chestBack, -0.004 * s, 2.6, 2],
+    [holeY, Math.max(chest * 1.06, m.joints.shoulder[0] * 0.9), chestFront * 0.97, -chestBack * 0.98, -0.01 * s, 2.6, 2],
+    [(holeY + topY) / 2, shoulder * 0.8 + pad, (0.1 + 0.004 * mu) * s + pad, -0.096 * s - pad, 0.003 * s, 2.4, 3],
+    [topY, shoulder * 0.8, 0.07 * s + pad * 0.6, -(0.068 + 0.004 * mu) * s - pad * 0.6, 0, 2.3, 3],
   ]
   return rows.map(([y, a, front, back, side, e, at]) => ({ y, a, front, back, side, e, at }))
 }
@@ -122,7 +129,7 @@ export class Trunk {
   readonly belly: { low: number; high: number; heavy: number; power: number }
   constructor(levels: Level[], fit: Fit, m: Measures, person: Person) {
     const pick = (k: Part, factor: (l: Level) => number) => levels.map((l): [number, number] => [l.y, l[k] * factor(l)])
-    this.keys = { a: pick('a', (l) => fit.wide[l.at]), front: pick('front', (l) => fit.front[l.at]), back: pick('back', (l) => fit.back[l.at]), side: pick('side', () => 1), e: pick('e', () => 1) }
+    this.keys = { a: pick('a', (l) => fit.wide[l.at]), front: pick('front', (l) => fit.front[l.at]), back: pick('back', (l) => fit.back[l.at]), side: pick('side', () => 1), e: pick('e', (l) => fit.square[l.at]) }
     const s = m.stature / 1.7
     this.seat = { high: m.heights.iliocristale - 0.045 * s, full: m.heights.buttock + 0.012 * s, crotch: m.heights.crotch, s, cleft: 0.034 * s }
     const t = Math.max(0, Math.min(1, (composition(person).belly - 0.02) / 0.16)), heavy = t * t * (3 - 2 * t)
@@ -144,11 +151,13 @@ export class Trunk {
   z(y: number, x: number, sign: 1 | -1, lift = 0): number {
     const { a, back, side, e } = this.get(y)
     const u = Math.min(0.9999, Math.abs(x) / a)
-    const plain = (1 - u ** e) ** (1 / e)
-    if (sign > 0) return side + (this.front(y, lift) - side) * plain
+    if (sign > 0) return side + (this.front(y, lift) - side) * (1 - u ** e) ** (1 / e)
     const { high, full, crotch, s, cleft } = this.seat
     const t = Math.max(0, Math.min(1, (high - y) / (high - full)))
     const two = t * t * (3 - 2 * t)
+    // the seat keeps its round sides however square the hips are
+    const round = mix(e, 2.3 + 0.7 * (e - 2.3), two)
+    const plain = (1 - u ** round) ** (1 / round)
     const z = side + (back - side) * plain * (1 + two * (curve(SEAT, u) - 1))
     // the cleft opens under the flat of the sacrum and deepens towards the crotch; above it runs the furrow of the spine
     const down = Math.max(0, Math.min(1, (full + 0.055 * s - y) / (full + 0.055 * s - crotch)))
@@ -215,9 +224,16 @@ export function legOf(person: Person, m: Measures, fit: Fit, thigh: Thigh): Limb
     }
     return low / (r * fit.leg[0])
   })
-  // from there it narrows inwards and behind while the front keeps its fullness
-  const taper = [1.05, 1.02, 0.96, 0.905, 0.87, 0.905, 0.97, 1.02]
-  list.unshift({ name: 'thighTop', s, r, reach: top.map((v, i) => v * under((i * Math.PI) / 4, 1)) }, { name: 'thighMiddle', s: 0.52, r, reach: top.map((v, i) => v * taper[i]) })
+  // from there it narrows to the muscles above the knee, later in front than behind
+  const above = list[0]
+  const between = (at: number, name: string, share: (front: number) => number): LimbSection => ({
+    name, s: at, r, reach: top.map((v, i) => mix(v, (above.reach[i] * above.r) / r, share(Math.cos((i * Math.PI) / 4)))),
+  })
+  list.unshift(
+    { name: 'thighTop', s, r, reach: top.map((v, i) => v * under((i * Math.PI) / 4, 1)) },
+    between(0.5, 'thighMiddle', (front) => 0.14 - 0.08 * front),
+    between(0.65, 'thighLow', (front) => 0.46 - 0.12 * front),
+  )
   return new Limb(m, list, 'leg', [[0.3, fit.leg[0]], [0.9, fit.leg[1]], [1.3, fit.leg[2]], [1.85, fit.leg[3]]])
 }
 

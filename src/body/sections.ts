@@ -56,7 +56,6 @@ function reach(front: number, outer: number, back: number, inner: number, diagon
 export function legSections(person: Person, m: Measures): LimbSection[] {
   const c = composition(person)
   const turn = 2 * Math.PI
-  const thigh = m.girth.thigh / turn
   const knee = (m.girth.lowerThigh * mix(0.93, 0.92, person.sex)) / turn
   const calf = m.girth.calf / turn
   const ankle = m.girth.ankle / turn
@@ -65,7 +64,6 @@ export function legSections(person: Person, m: Measures): LimbSection[] {
   const d = c.defined
   const soft = clamp(c.low * 2, 0, 0.5)
   const list: [string, number, number, number[]][] = [
-    ['thighLow', 0.67, thigh, reach(0.85 + mu * 0.5, 0.79 + mu * 0.7, 0.87, 0.74 + soft * 0.2)],
     ['teardrop', 0.8, above, reach(1.0, 0.98, 0.95, 1.02 + soft * 0.3, [0.96, 0.95, 0.96, 1.08 + 0.07 * d + mu])],
     ['abovePatella', 0.9, knee, reach(1.04, 0.95, 0.92, 1.02 + soft * 0.4, [0.96, 0.93, 0.93, 1.05])],
     ['patella', 0.99, knee, reach(1.15 - soft * 0.2, 0.99, 0.82 + soft * 0.3, 1.06 + soft * 0.4, [0.93, 0.99, 0.99, 0.95])],
@@ -92,12 +90,19 @@ export function armSections(person: Person, m: Measures): LimbSection[] {
   const mu = 0.05 * c.muscle * (0.4 + 0.6 * c.defined)
   const d = c.defined
   const soft = clamp(c.fat * 1.5, 0, 0.3)
+  const round = 0.05 * c.female + soft * 0.2
+  // the deltoid stands out as far as the breadth across both arms asks
+  const cap = clamp((m.breadth.bideltoid / 2 - m.joints.shoulder[0]) / upper - 1.02, 0.16, 0.5)
   // out, front, in, back
   const list: [string, number, number, [number, number, number, number]][] = [
-    ['shoulderCap', 0.05, upper, [1.08 + mu, 1.14 + mu, 0.85, 1.14 + mu]],
-    ['deltoid', 0.19, upper, [1.1 + mu, 1.06 + mu, 0.9, 1.06 + mu]],
-    ['deltoidEnd', 0.36, upper, [1.0 + mu * 0.5, 1.02, 0.95 + soft, 1.02 + soft]],
-    ['biceps', 0.52, upper, [0.95, 1.08 + mu, 0.94, 1.04 + mu + soft]],
+    ['shoulderTip', -0.04, upper, [0.72, 1.12, 1.1, 1.14]],
+    ['shoulderCap', 0.05, upper, [1 + 0.1 * cap, 1.18, 1.05, 1.2]],
+    ['deltoidHigh', 0.12, upper, [1 + 0.75 * cap, 1.22 + mu * 0.5, 0.97, 1.2 + mu * 0.5]],
+    ['deltoid', 0.19, upper, [1 + cap, 1.18 + mu * 0.5, 0.93, 1.16 + mu * 0.5]],
+    ['deltoidLow', 0.28, upper, [1 + 0.72 * cap, 1.1 + mu * 0.5, 0.92 + soft * 0.5, 1.09 + mu * 0.5]],
+    ['deltoidEnd', 0.37, upper, [1 + 0.2 * cap, 1.04, 0.93 + soft, 1.04 + soft]],
+    ['dip', 0.45, upper, [0.95 + round, 1.05 + mu * 0.7, 0.94 + soft, 1.04 + soft]],
+    ['biceps', 0.52, upper, [0.95 + round, 1.08 + mu, 0.94, 1.04 + mu + soft]],
     ['upperLow', 0.68, upper, [0.91, 0.99 + mu, 0.9, 0.99 + soft]],
     ['aboveElbow', 0.82, upper, [0.85, 0.86, 0.85, 0.87 + soft * 0.5]],
     ['epicondyles', 0.94, elbow, [1.06, 0.93, 1.1, 0.96]],

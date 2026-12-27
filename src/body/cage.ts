@@ -8,7 +8,7 @@ import type { Measures } from '../person/measure.ts'
 import { NECK_RING, neckRing } from '../person/neck.ts'
 import { mix, type Person } from '../person/person.ts'
 import { regionId, type Region } from '../person/part.ts'
-import { lerp, type Vec3 } from '../person/vec.ts'
+import { distance, dot, lerp, normalize, sub, type Vec3 } from '../person/vec.ts'
 import { bone, BONES } from './skeleton.ts'
 import { handAndFoot } from './extremities.ts'
 import { armFrame, legFrame, limbFrame, mirrorX, SIDES, type LimbFrame, type Side } from './frames.ts'
@@ -113,6 +113,8 @@ export const LOOPS = 9
 /** strip rows from the front, under the crotch, to the back */
 export const STRIP = 14
 const LEG_ROWS = [0.42, 0.46, 0.5, 0.58, 0.66, 0.73, 0.76, 0.8, 0.86, 0.9, 0.95, 0.99, 1.03, 1.07, 1.11, 1.14, 1.19, 1.25, 1.31, 1.36, 1.43, 1.5, 1.57, 1.65, 1.72, 1.79, 1.85]
+/** from here down the arm its rows are square to the bone */
+const HAND_ON = 0.52
 export const ARM_ROWS = [0.04, 0.09, 0.14, 0.2, 0.27, 0.34, 0.4, 0.46, 0.52, 0.6, 0.68, 0.75, 0.82, 0.88, 0.94, 0.97, 1.01, 1.06, 1.1, 1.21, 1.3, 1.38, 1.47, 1.56, 1.65, 1.74, 1.9]
 const DEG = Math.PI / 180
 
@@ -188,7 +190,7 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     trunkIds.push(Array.from({ length: TRUNK }, (_, c) => {
       const col = half(c)
       const lift = step(RISE - 5, RISE + HOLE, k)
-      const soft = k < 9 ? (col < 14 ? 1 : 0.7) * step(10, 6, k) : col < 5 ? 0.35 : 0.15
+      const soft = (col < 14 ? 1 : 0.75) * mix(0.7, 1, step(11, 6, k))
       return cage.add({ p: place(k, c), weights: girdle(spine(k), c, 0.55 * lift), garment: k <= 2 || k >= 10, soft })
     }))
   }
@@ -200,7 +202,7 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
       const col = half(c)
       if (col > ARM_FIRST && col < ARM_LAST) return -1
       const p = at(holeY + ((topY - holeY) * row) / HOLE, c)
-      return cage.add({ p, weights: girdle(spine(RISE), c, 0.55 + 0.35 * (row / HOLE)), garment: true, soft: 0.15 })
+      return cage.add({ p, weights: girdle(spine(RISE), c, 0.55 + 0.35 * (row / HOLE)), garment: true, soft: 0.6 })
     }))
   }
 
@@ -284,12 +286,12 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     previous.forEach((v, k) => (cage.vertices[v].weights = hipWeights(hipShare(0, k), side)))
     for (let loop = 1; loop <= LOOPS; loop++) {
       const t = loop / LOOPS
-      const ids = Array.from({ length: RING }, (_, k) => put(hip.leg(loop, k, cage.vertices[groin[0][k]].p), hipWeights(hipShare(loop, k), side), true, 0.7 - 0.3 * t))
+      const ids = Array.from({ length: RING }, (_, k) => put(hip.leg(loop, k, cage.vertices[groin[0][k]].p), hipWeights(hipShare(loop, k), side), true, 0.7 - 0.1 * t))
       cage.bridge(previous, ids)
       legIds[n].push((previous = ids))
     }
     for (const row of LEG_ROWS) {
-      const ids = Array.from({ length: RING }, (_, k) => put(clear(leg.at(row, legAngle(k))), legChain(row, side), row < 0.45, row < 0.8 ? 0.35 : row < 1.6 ? 0.08 : 0))
+      const ids = Array.from({ length: RING }, (_, k) => put(clear(leg.at(row, legAngle(k))), legChain(row, side), row < 0.45, row < 1.75 ? 0.2 + 0.4 * step(0.95, 0.4, row) : 0))
       cage.bridge(previous, ids)
       legIds[n].push((previous = ids))
     }
@@ -308,12 +310,18 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     ...[4, 3, 2, 1].map((row): [number, number] => [row, ARM_FIRST]),
   ]
   const shoulder = j.shoulder
-  const cy = (holeY + topY) / 2, rise = (topY - holeY) / 2
+  // front wall, back wall and floor of the armpit below; the tip of the shoulder on top
+  const tip = m.heights.acromion - 0.004 * s
+  const cy = mix(holeY, tip, 0.52)
   const opening = openingColumns.map((_, k): Vec3 => {
     const a = armAngle(k) * DEG
-    const x = mix(shoulder[0] * 0.8, shoulder[0] + 0.006 * s, (Math.cos(a) + 1) / 2)
-    return [x, cy + rise * Math.cos(a), shoulder[2] + 0.06 * s * Math.sin(a)]
+    const cos = Math.cos(a), sin = Math.sin(a)
+    const wall = Math.abs(sin) ** 0.8 * Math.sign(sin)
+    const x = shoulder[0] + (cos > 0 ? mix(-0.012, 0.012, cos) : mix(-0.012, -0.02, -cos)) * s
+    return [x, cos > 0 ? cy + (tip - cy) * cos ** 0.9 : cy + (cy - holeY) * -((-cos) ** 0.8), shoulder[2] + (sin > 0 ? 0.062 : 0.076) * s * wall]
   })
+  const upperAxis = normalize(sub(j.elbow, shoulder)), upperLength = distance(j.elbow, shoulder)
+  const from = opening.map((p) => dot(sub(p, shoulder), upperAxis) / upperLength)
   SIDES.forEach((side, n) => {
     const rim = openingColumns.map(([row, c], k) => {
       const id = girdleIds[row][side === 'l' ? c : mirrorColumn(c)]
@@ -337,15 +345,17 @@ export function buildCage(person: Person, m: Measures, fit: Fit = neutralFit()):
     ARM_ROWS.forEach((row, index) => {
       const ids = Array.from({ length: 16 }, (_, k) => {
         const a = armAngle(k) * DEG
-        const near = Math.max(0, 1 - (index + 1) / 5)
-        const p = lerp(arm.at(row, armAngle(k)), opening[k], near * near)
+        // rows start from the opening, which lies further down the arm on its inner side
+        const along = from[k] + (HAND_ON - from[k]) * (row / HAND_ON)
+        const near = Math.max(0, 1 - (index + 1) / 4)
+        const p = lerp(arm.at(row < HAND_ON ? along : row, armAngle(k)), opening[k], near * near)
         // the outer top stays with the girdle longest, the armpit lets go first
         const u = Math.max(0, Math.min(1, (index + 1) / 6 - 0.2 * Math.cos(a)))
         const base: Weights = Math.cos(a) < -0.3 ? [['spine_03', 1]] : [[`clavicle_${side}`, 0.5 + 0.4 * Math.sin(a)], [`scapula_${side}`, 0.5 - 0.4 * Math.sin(a)]]
-        const along = chain(row, [[0.3, 'upperarm_twist_01'], [0.6, 'upperarm'], [0.86, 'upperarm'], [1.14, 'lowerarm'], [1.38, 'lowerarm_twist_01'], [1.72, 'lowerarm_twist_02'], [1.95, 'lowerarm_twist_02'], [2.08, 'hand']]).map(([name, w]): [string, number] => [`${name}_${side}`, w])
+        const bones = chain(row, [[0.3, 'upperarm_twist_01'], [0.6, 'upperarm'], [0.86, 'upperarm'], [1.14, 'lowerarm'], [1.38, 'lowerarm_twist_01'], [1.72, 'lowerarm_twist_02'], [1.95, 'lowerarm_twist_02'], [2.08, 'hand']]).map(([name, w]): [string, number] => [`${name}_${side}`, w])
         const middle: Weights = [[`shoulder_half_${side}`, 1]]
-        const weights = u < 0.5 ? blend(base, middle, 2 * u) : blend(middle, along, 2 * u - 1)
-        return cage.add({ p: side === 'l' ? p : mirrorX(p), weights, soft: row < 0.8 ? 0.3 : 0.05 })
+        const weights = u < 0.5 ? blend(base, middle, 2 * u) : blend(middle, bones, 2 * u - 1)
+        return cage.add({ p: side === 'l' ? p : mirrorX(p), weights, soft: (0.12 + 0.3 * step(1, 0.4, row)) * step(1.85, 1.5, row) })
       })
       cage.bridge(previous, ids)
       armIds[n].push((previous = ids))

@@ -3,11 +3,12 @@ import { NECK_RING, neckRing } from '../person/neck.ts'
 import { regionId, vertexNormals, type SkinnedPart } from '../person/part.ts'
 import type { Person } from '../person/person.ts'
 import { headStandin } from './headStandin.ts'
-import { clamp } from '../person/person.ts'
+import { clamp, mix } from '../person/person.ts'
+import { female, male, type Measure } from '../person/anthropometry.ts'
 import { buildCage, denseWeights, type Cage } from './cage.ts'
 import { formCage } from './form.ts'
 import { section } from './tape.ts'
-import { neutralFit, type Fit } from './surface.ts'
+import { chestBreadth, neutralFit, type Fit } from './surface.ts'
 import { lerp, sub, type Vec3 } from '../person/vec.ts'
 import { BONES } from './skeleton.ts'
 import { subdivision, type Subdivision } from './subdivide.ts'
@@ -94,32 +95,61 @@ function cageArray(cage: Cage, stride: number, value: (v: Cage['vertices'][numbe
 }
 
 /**
- * Draws the person, measures the drawing the way the survey does and turns the sections until breadths,
- * depths and girths meet. Three steps are enough: each factor moves its own measure almost alone.
+ * Draws the person, closes the volume with fat, measures the result the way the survey does and turns the
+ * outlines until breadths, depths and girths meet. The volume is closed last, and only by thickening fat.
  */
 function fitted(person: Person, m: Measures) {
   const fit = neutralFit()
+  const ring = neckRing(m)
+  const head = headStandin(m)
+  const headVolume = signedVolume(head.positions, head.indices)
+  let thickness = 0
   for (let round = 0; ; round++) {
     const drawn = buildCage(person, m, fit)
     if (STAGE.form) formCage(drawn, person, m)
-    const flat = cageArray(drawn.cage, 3, (v) => v.p)
-    const topo = topology(drawn.cage, (sub) => sub.apply(flat, 3))
+    const { cage } = drawn
+    const flat = cageArray(cage, 3, (v) => v.p)
+    const topo = topology(cage, (sub) => sub.apply(flat, 3))
     const positions = topo.sub.apply(flat, 3)
-    if (round === STAGE.fit) return { cage: drawn.cage, topo, positions }
-    turn(fit, m, positions, topo.indices)
+    const soft = topo.sub.apply(cageArray(cage, 1, (v) => [v.soft ?? 0]), 1)
+    const lean = positions.slice()
+    const normals = vertexNormals(positions, topo.indices)
+    const thicken = (t: number) => {
+      for (let i = 0; i < soft.length; i++) for (let c = 0; c < 3; c++) positions[i * 3 + c] = lean[i * 3 + c] + normals[i * 3 + c] * soft[i] * t
+      topo.seam.forEach((v, i) => positions.set(ring.positions.subarray(i * 3, i * 3 + 3), v * 3))
+      return signedVolume(positions, topo.indices) + headVolume
+    }
+    if (STAGE.volume) {
+      const other = thickness + 0.004
+      const v0 = thicken(thickness), v1 = thicken(other)
+      thickness = clamp(thickness + ((m.volume - v0) * 0.004) / (v1 - v0), -0.012, 0.025)
+    }
+    thicken(thickness)
+    if (round === STAGE.fit) return { cage, topo, positions, thickness, ring }
+    turn(fit, person, m, positions, topo.indices, 0.45 * clamp(thickness / 0.012, -1, 1))
   }
 }
 export const STAGE = { form: true, fit: 3, volume: true }
 
-function turn(fit: Fit, m: Measures, positions: Float32Array, indices: Uint32Array): void {
+/**
+ * `spare` moves every target by that many residual deviations of the survey: a person heavier than their sizes
+ * say is a little larger everywhere, not the usual size with fat laid on top.
+ */
+function turn(fit: Fit, person: Person, m: Measures, positions: Float32Array, indices: Uint32Array, spare: number): void {
   const h = m.heights, j = m.joints
+  const more = (key: keyof typeof male) => spare * mix((female[key] as Measure).res, (male[key] as Measure).res, person.sex)
   const level = (y: number, x = 0) => section(positions, indices, [x, y, 0], [0, 1, 0])
   const across = (from: Vec3, to: Vec3, share: number) => section(positions, indices, lerp(from, to, share), sub(to, from))
   const toward = (list: number[], i: number, ratio: number) => (list[i] *= clamp(ratio, 0.85, 1.18))
-  const trunk = [[0, h.buttock, m.breadth.hip, m.depth.buttock], [1, h.waist, m.breadth.waist, m.depth.waist], [2, h.chest, m.breadth.chest, m.depth.chest]]
-  for (const [at, y, breadth, depth] of trunk) {
+  const trunk = [
+    [0, h.buttock, m.breadth.hip + more('hipbreadth'), m.depth.buttock + more('buttockdepth'), m.girth.buttock + more('buttockcircumference')],
+    [1, h.waist, m.breadth.waist + more('waistbreadth'), m.depth.waist + more('waistdepth'), m.girth.waist + more('waistcircumference')],
+    [2, h.chest, chestBreadth(person, m) + more('chestbreadth'), m.depth.chest + more('chestdepth'), m.girth.chest + more('chestcircumference')],
+  ]
+  for (const [at, y, breadth, depth, girth] of trunk) {
     const out = level(y)
     toward(fit.wide, at, breadth / out.width)
+    fit.square[at] = clamp(fit.square[at] * (girth / out.girth) ** 4, 0.9, 1.45)
     // the seat grows backwards only, the belly forwards, the chest both ways
     const ratio = depth / out.depth
     if (at !== 1) toward(fit.back, at, 1 + (ratio - 1) * (at === 0 ? 1.8 : 0.9))
@@ -127,35 +157,20 @@ function turn(fit: Fit, m: Measures, positions: Float32Array, indices: Uint32Arr
   }
   fit.wide[3] = fit.wide[2]
   const limb = (list: number[], i: number, target: number, got: number) => toward(list, i, target / got)
-  limb(fit.leg, 0, m.girth.thigh, level(h.crotch - 0.025, j.knee[0]).girth)
-  limb(fit.leg, 1, m.girth.lowerThigh, level(h.knee + 0.065, j.knee[0]).girth)
-  limb(fit.leg, 2, m.girth.calf, Math.max(...[0.66, 0.72, 0.78].map((k) => level(h.knee * k, j.knee[0]).girth)))
+  limb(fit.leg, 0, m.girth.thigh + more('thighcircumference'), level(h.crotch - 0.025, j.knee[0]).girth)
+  limb(fit.leg, 1, m.girth.lowerThigh + more('lowerthighcircumference'), level(h.knee + 0.065, j.knee[0]).girth)
+  limb(fit.leg, 2, m.girth.calf + more('calfcircumference'), Math.max(...[0.66, 0.72, 0.78].map((k) => level(h.knee * k, j.knee[0]).girth)))
   limb(fit.leg, 3, m.girth.ankle, Math.min(...[0.03, 0.045, 0.06].map((k) => level(h.malleolus + k, j.ankle[0]).girth)))
-  limb(fit.arm, 0, m.girth.biceps * 0.915, across(j.shoulder, j.elbow, 0.55).girth)
-  limb(fit.arm, 1, m.girth.forearm * 0.93, across(j.elbow, j.wrist, 0.25).girth)
+  limb(fit.arm, 0, (m.girth.biceps + more('bicepscircumferenceflexed')) * 0.915, across(j.shoulder, j.elbow, 0.55).girth)
+  limb(fit.arm, 1, (m.girth.forearm + more('forearmcircumferenceflexed')) * 0.93, across(j.elbow, j.wrist, 0.25).girth)
   limb(fit.arm, 2, m.girth.wrist, across(j.elbow, j.wrist, 0.94).girth)
 }
 
 export function buildBody(person: Person): Body {
   const measures = measure(person)
-  const { cage, topo, positions } = fitted(person, measures)
+  const { cage, topo, positions, thickness, ring } = fitted(person, measures)
   const { sub } = topo
   const count = sub.vertexCount
-
-  const ring = neckRing(measures)
-  const head = headStandin(measures)
-  // the volume is closed last, and only by thickening the fat where it lies
-  const soft = sub.apply(cageArray(cage, 1, (v) => [v.soft ?? 0]), 1)
-  const lean = positions.slice()
-  const normals = vertexNormals(positions, topo.indices)
-  const thicken = (t: number) => {
-    for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) positions[i * 3 + c] = lean[i * 3 + c] + normals[i * 3 + c] * soft[i] * t
-    topo.seam.forEach((v, i) => positions.set(ring.positions.subarray(i * 3, i * 3 + 3), v * 3))
-    return signedVolume(positions, topo.indices) + signedVolume(head.positions, head.indices)
-  }
-  const v0 = thicken(0), v1 = thicken(0.005)
-  const thickness = !STAGE.volume ? 0 : clamp(((measures.volume - v0) * 0.005) / (v1 - v0), -0.012, 0.025)
-  thicken(thickness)
 
   const region = topo.region.slice()
   const worn = new Float32Array(count)

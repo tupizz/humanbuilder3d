@@ -5,8 +5,8 @@
  */
 import { measure, type Measures } from '../person/measure.ts'
 import { clamp, createPerson, type Person } from '../person/person.ts'
-import { add, normalize, scale, sub, type Vec3 } from '../person/vec.ts'
-import { ARM_ROWS, armAngle, buildCage, LOOPS, type Cage, type Drawn } from './cage.ts'
+import { add, normalize, scale, type Vec3 } from '../person/vec.ts'
+import { armAngle, buildCage, LOOPS, type Cage, type Drawn } from './cage.ts'
 import { fair, type Fair } from './fair.ts'
 import { composition } from './sections.ts'
 import { neighbours } from './smooth.ts'
@@ -113,7 +113,7 @@ function hip(drawn: Drawn, person: Person, m: Measures, asked: Asked) {
 }
 
 function shoulder(drawn: Drawn, person: Person, m: Measures, asked: Asked) {
-  const { cage, layout, arm } = drawn
+  const { cage, layout } = drawn
   const s = m.stature / 1.7
   const h = m.heights
   const c = composition(person)
@@ -155,10 +155,10 @@ function shoulder(drawn: Drawn, person: Person, m: Measures, asked: Asked) {
 
   // the two walls of the armpit and the hollow between them
   const wall = 1 + 0.5 * Math.max(0, mu)
-  for (const [row, d] of [[11, 0.004], [12, 0.008], [13, 0.011], [14, 0.012]] as const) {
+  for (const [row, d] of [[11, 0.001], [12, 0.003], [13, 0.005]] as const) {
     push(T[row][5], [0, 0, d * wall])
-    push(T[row][12], [0.003, 0, -d * wall])
-    for (const [col, share] of [[7, 0.6], [8, 1], [9, 1], [10, 0.6]] as const) push(T[row][col], [-0.009 * share * (row - 10) / 4, 0, 0])
+    push(T[row][12], [0.002, 0, -d * wall])
+    for (const [col, share] of [[7, 0.6], [8, 1], [9, 1], [10, 0.6]] as const) push(T[row][col], [-0.006 * share * (row - 10) / 3, 0, 0])
   }
   // latissimus draws a slanting line down to the waist
   for (const [row, col] of [[10, 12], [9, 12], [8, 11], [7, 11]] as const) push(T[row][col], [0.005 * Math.max(0, mu), 0, -0.003 * wall])
@@ -172,19 +172,12 @@ function shoulder(drawn: Drawn, person: Person, m: Measures, asked: Asked) {
   for (const [v, d] of [[T[11][15], 0.003], [T[12][15], 0.005], [T[13][15], 0.005], [T[14][15], 0.004], [G[1][15], 0.003]] as const) push(v, [0, 0, -d * bony])
   for (const v of [T[12][16], T[13][16], T[14][16]]) push(v, [0, 0, 0.004 * bony])
 
-  // deltoid: from the tip of the shoulder it swells past the bone, fullest below it, and ends almost half way down the arm
-  const swell: [number, number][] = [[0.04, 0.002], [0.09, 0.007], [0.14, 0.01], [0.2, 0.01], [0.27, 0.007], [0.34, 0.003], [0.4, 0], [0.46, -0.003], [0.52, -0.001]]
-  swell.forEach(([row, amount], index) => {
-    const ring = A[1 + ARM_ROWS.indexOf(row)]
-    const width = [150, 140, 125, 110, 90, 70, 45, 35, 40][index]
-    ring.forEach((v, k) => {
-      const phi = ((((armAngle(k) + 180) % 360) + 360) % 360) - 180
-      const fall = amount > 0 ? Math.max(0, Math.cos(clamp(phi / width, -1, 1) * (Math.PI / 2))) : Math.max(0, Math.cos(clamp(phi / 80, -1, 1) * (Math.PI / 2)))
-      const centre = arm.centre(row)
-      const n = normalize(sub(P(v), centre))
-      push(v, scale(n, amount * (1 + 0.5 * Math.max(-0.4, c.muscle)) * fall))
-    })
-  })
+  // the opening of the arm: tip of the shoulder, the two walls of the armpit and its floor; then the deltoid
+  // between chest and deltoid only the lower part is a crease: above it one form runs into the other
+  A.slice(0, 9).forEach((ring, loop) => ring.forEach((v, k) => {
+    const up = Math.cos((armAngle(k) * Math.PI) / 180)
+    if (loop > 2 || up < 0.1 || up > 0.95) push(v, [0, 0, 0])
+  }))
   // trapezius: the slope from the neck to the tip of the shoulder
   for (const i of [5, 6, 7]) {
     push(layout.neck[1][i], [0, 0.004 * Math.max(-0.5, mu), 0])
