@@ -64,6 +64,23 @@ export function slide(moments: Moment[], ground: (x: number, z: number) => numbe
   return worst
 }
 
+/** Like `slide`, for feet that may turn on the ball: heel and ball while the sole is flat, the ball alone with the heel up. */
+export function slip(moments: Moment[]): number {
+  const anchors: Partial<Record<string, Vec3>> = {}
+  let worst = 0
+  for (const { frame, soles } of moments) for (const side of ['l', 'r'] as const) {
+    const { heel, ball } = soles[side]
+    const down = { ball: frame.contact[side] && ball[1] < 0.003, heel: frame.contact[side] && ball[1] < 0.003 && heel[1] < 0.003 }
+    for (const part of ['heel', 'ball'] as const) {
+      const p = soles[side][part], at = anchors[side + part]
+      if (!down[part]) delete anchors[side + part]
+      else if (!at) anchors[side + part] = p
+      else worst = Math.max(worst, Math.hypot(p[0] - at[0], p[2] - at[2]))
+    }
+  }
+  return worst
+}
+
 /**
  * The force of the floor the posed body needs, from the path of its own centre of mass: upwards share of
  * weight, and how far outside the soles on the floor its line meets the ground.
