@@ -31,7 +31,6 @@ async function take(page: Page, cell: Cell, last: { key: string; info?: unknown 
     last.key = key
   }
   await page.evaluate((shot) => ((window as any).LAB.aim(shot), (window as any).LAB.frames(3)), cell.shot)
-  if (cell.time) last.info = { ...(last.info as object), gpuMs: await page.evaluate('window.LAB.gpu()') }
   return page.screenshot()
 }
 

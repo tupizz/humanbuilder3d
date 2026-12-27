@@ -1,6 +1,7 @@
 /**
  * node tools/hair-preview.ts [--query "s=3&hr.length=long"]... [--views 0,40,90,180] [--views 0,temple:20,crown:180] [--focus head|bust|hairline|crown|temple] [--samples 2] [--light studio|side|back] [--bald] [--out out/hair/preview.png]
  * People with skin and hair straight from Node, drawn as the page draws them. For the daily work; the page has the last word.
+ * The eyes are plain discs here, so these pictures are for judging hair, never for showing a person.
  */
 import { mkdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'

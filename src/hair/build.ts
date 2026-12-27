@@ -25,7 +25,7 @@ export interface HairData {
   colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb }
 }
 
-export function buildHair(person: Person, head: Head, body: Surface, change?: (locks: Strand[]) => Strand[]): HairData {
+export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const spec = hairSpec(person)
   const measures = measure(person)
   const at = placesOf(head)
@@ -45,7 +45,7 @@ export function buildHair(person: Person, head: Head, body: Surface, change?: (l
   })
   const grown = growHead({ at, spec, scalp, field, skin: scalpSkin, edge, seed: person.seed })
   const strands = {
-    head: change ? change(grown) : grown,
+    head: grown,
     brows: brows(at, spec, person.seed, normals),
     lashes: lashes(at, spec, person.seed),
     beard: beard(at, spec, person.seed, skin, field),

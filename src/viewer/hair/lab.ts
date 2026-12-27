@@ -14,7 +14,6 @@ import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { buildHair } from '../../hair/build.ts'
 import { paintRoots } from '../../hair/skin.ts'
 import { paintPerson, skinMarks } from '../../skin/paint.ts'
-import { fibres, shells } from './methods.ts'
 import { createLook } from '../face/look.ts'
 
 export interface Shot {
@@ -36,14 +35,14 @@ const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c inst
 let shown: { root: THREE.Object3D; hair?: HairObject; dispose(): void } | undefined
 let anchors: Record<string, [number, number, number]> = {}
 
-function person(query: string, options: { bald?: boolean; fibres?: [number, number]; shells?: [number, number] } = {}) {
+function person(query: string, options: { bald?: boolean } = {}) {
   const started = performance.now()
   const p = fromQuery(query)
   const body = buildBody(p)
   const { head, parts } = buildHeadScene(p)
   const joined = joinPerson(body, head)
   const built = performance.now()
-  const hair = options.bald ? undefined : buildHair(p, head, joined, options.fibres ? (l) => fibres(l, ...options.fibres!) : options.shells ? () => [] : undefined)
+  const hair = options.bald ? undefined : buildHair(p, head, joined)
   const grown = performance.now()
   const paint = paintPerson(joined, head, p)
   if (options.bald) paint.stubble.fill(0)
@@ -67,8 +66,6 @@ function person(query: string, options: { bald?: boolean; fibres?: [number, numb
   mesh.object.updateMatrixWorld(true)
   const object = hair && hairObject(hair, { skeleton: surface.skeleton, bindMatrix: surface.bindMatrix })
   if (object) mesh.object.add(object.object)
-  const layered = options.shells && hair && shells(head, hair.spec, p.seed, ...options.shells)
-  if (layered) mesh.object.add(layered.mesh)
   if (hair) look.skin.hair.value.setRGB(...(hair.colors.head.map((c, k) => c + (hair.colors.white[k] - c) * hair.spec.grey) as [number, number, number]))
   shown = { root: mesh.object, hair: object, dispose: () => (mesh.dispose(), object?.dispose()) }
 
@@ -91,7 +88,7 @@ function person(query: string, options: { bald?: boolean; fibres?: [number, numb
   return {
     height: p.height, sex: p.sex, age: p.age,
     spec: spec && { curl: spec.curl, cut: spec.cut, shade: spec.shade, beard: spec.beard, grey: spec.grey, top: spec.top },
-    triangles: (object?.triangles ?? 0) + (layered ? layered.triangles : 0), megabytes: ((object?.bytes ?? 0) + (layered ? layered.bytes : 0)) / 1e6,
+    triangles: object?.triangles ?? 0, megabytes: (object?.bytes ?? 0) / 1e6,
     bodyMs: built - started, hairMs: grown - built,
   }
 }
