@@ -6,7 +6,7 @@ import { neckRing } from '../../person/neck.ts'
 import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
 import type { Head } from '../head.ts'
-import { clamp, smoothstep, type V3 } from '../math.ts'
+import { clamp, distance, dot, mix, smoothstep, sub, type V3 } from '../math.ts'
 import { brows, lashes, wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
 
@@ -89,6 +89,16 @@ function fitNeck(skin: Float32Array, person: Person, { gn, go }: Record<string, 
   }
 }
 
+/** The closest point of a line. */
+function nearest(p: V3, line: V3[]): V3 {
+  let best = line[0]
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], along = sub(line[i], a), on = mix(a, line[i], clamp(dot(sub(p, a), along) / dot(along, along), 0, 1))
+    if (distance(p, on) < distance(p, best)) best = on
+  }
+  return best
+}
+
 export type Expression = Record<string, number>
 
 export function buildBaseHead(base: Base, person: Person, expression: Expression = {}): { head: Head; parts: Record<string, Part>; irisPlane: number } {
@@ -99,7 +109,11 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
     add(all, tables.identity, row, identity[mode])
     for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
   })
-  for (const [name, weight] of Object.entries({ ...REST, ...expression })) add(all, tables.expression, base.expressions.indexOf(name), weight)
+  const pose: Expression = { ...REST }
+  for (const [name, weight] of Object.entries(expression)) pose[name] = (pose[name] ?? 0) + weight
+  // A closing lid gives back what it was lifted at rest.
+  for (const side of 'lr') pose[`upper_lid_raiser_${side}`] *= 1 - (pose[`eyes_closed_${side}`] ?? 0)
+  for (const [name, weight] of Object.entries(pose)) add(all, tables.expression, base.expressions.indexOf(name), weight)
 
   const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
   const mark = (m: number): V3 => {
@@ -113,7 +127,13 @@ export function buildBaseHead(base: Base, person: Person, expression: Expression
     return { positions, indices }
   }
   let from = 0
-  const lines = tables.lines.shape.map((n) => Array.from(tables.lines.data.subarray(from, (from += n)), at))
+  const edges = tables.lines.shape.map((n) => tables.lines.data.subarray(from, (from += n)))
+  // Learned from open and shut eyes one by one, a shut pair of lids can miss by half a millimetre: the edges are brought together.
+  for (const [eye, side] of ['l', 'r'].entries()) {
+    const shut = smoothstep(0.5, 1, pose[`eyes_closed_${side}`] ?? 0), low = Array.from(edges[eye * 2 + 1], at)
+    if (shut) for (const v of edges[eye * 2]) all.set(mix(at(v), nearest(at(v), low), shut), v * 3)
+  }
+  const lines = edges.map((edge) => Array.from(edge, at))
 
   const skin = part(base.surfaces.skin)
   const [n, prn, sn, gn, al, en, ex, ch, li, ls] = [27, 30, 33, 8, 35, 42, 45, 54, 57, 51].map(mark)

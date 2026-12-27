@@ -21,10 +21,10 @@ const lights = {
 const proof = new URLSearchParams(location.search)
 const base = proof.get('base') === '1' ? prepareBase(unpack(await (await fetch('./out/base/head.bin')).arrayBuffer())) : undefined
 const smile = Number(proof.get('smile') ?? 0), blink = Number(proof.get('blink') ?? 0)
-const expression = {
-  lip_corner_puller_l: 0.14 + smile * 0.8, lip_corner_puller_r: 0.14 + smile * 0.8, cheek_raiser_l: smile * 0.6, cheek_raiser_r: smile * 0.6,
-  eyes_closed_l: blink, eyes_closed_r: blink,
-}
+const expression = Object.fromEntries(['l', 'r'].flatMap((side) => [
+  [`lip_corner_puller_${side}`, 0.55 * smile], [`cheek_raiser_${side}`, 0.5 * smile], [`upper_lip_raiser_${side}`, 0.2 * smile],
+  [`lower_lip_depressor_${side}`, 0.3 * smile], [`eyes_closed_${side}`, blink],
+]))
 
 export const view: View = {
   id: 'face',
