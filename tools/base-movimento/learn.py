@@ -97,7 +97,9 @@ def running():
         r.update(S.contacts(r, 0.05, 2.0))
         d = np.gradient(people.smooth(r['pelvis'], r['rate'], 2), axis=0)[:, [0, 2]] * r['rate']
         r = people.turn(r, np.median(np.unwrap(np.arctan2(d[:, 0], d[:, 1]))[np.hypot(*d.T) > 1]))
-        rows += [q for q in S.strides(r, zero) if q['scale'][1] < 0.45 and q['speed'] * np.sqrt(S.G * q['L']) > 2.2]
+        # some trials of one person read the sole upside down in mid-swing: no foot turns that far, nor so fast
+        sound = lambda f: f.min() > np.radians(-135) and f.max() < np.radians(45) and abs(np.diff(f)).max() < np.radians(60)
+        rows += [q for q in S.strides(r, zero) if q['scale'][1] < 0.45 and q['speed'] * np.sqrt(S.G * q['L']) > 2.2 and sound(q['foot'][1])]
     return grouped(rows, 0.12)
 
 

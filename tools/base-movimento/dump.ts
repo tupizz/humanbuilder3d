@@ -1,6 +1,6 @@
 /** What either side does on our body, written like a recording, so that rules.py measures both with one ruler.
  *  The marker both laboratories call toe sits on the ball of the foot, so the ball it is here.
- *  node dump.ts <walk|run> <engine|learned> [speed]  ->  out/base-movimento/dump/<action>-<kind>[-speed].json */
+ *  node dump.ts <walk|run> <engine|learned> [speed [number of the person]]  ->  out/base-movimento/dump/<action>-<kind>[-speed].json */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { rotate } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
@@ -13,9 +13,10 @@ import { performer } from './film.ts'
 const PEOPLE: PersonPatch[] = [
   { sex: 1, age: 30, fat: 0.2, height: 1.78 }, { sex: 0, age: 30, fat: 0.27, height: 1.65 }, { sex: 0, age: 45, fat: 0.33, height: 1.65 }, { sex: 1, age: 75, fat: 0.28, height: 1.7 }, { sex: 0, age: 75, fat: 0.33, height: 1.6 },
 ]
-const [action = 'walk', kind = 'learned', speed] = process.argv.slice(2), RATE = 60
+const [action = 'walk', kind = 'learned', speed, only] = process.argv.slice(2), RATE = 60
 const round = (v: number) => Math.round(v * 1e5) / 1e5
-const out = PEOPLE.map((patch, i) => {
+const out = PEOPLE.flatMap((patch, i) => {
+  if (only && i !== +only) return []
   const s = someone(patch), m = performer(kind as 'learned', s, i + 1)
   m.command({ action: action as 'walk', ...(speed ? { speed: +speed } : {}) })
   const rec: Record<string, any> = { who: `${kind}${i}`, age: patch.age, rate: RATE, strikes: [[], []], offs: [[], []] }
@@ -41,7 +42,7 @@ const out = PEOPLE.map((patch, i) => {
       rec[name].push([0, 1, 2].map((r) => x.map((c) => round(c[r]))))
     }
   }
-  return rec
+  return [rec]
 })
 const at = new URL('../../out/base-movimento/dump/', import.meta.url).pathname
 mkdirSync(at, { recursive: true })

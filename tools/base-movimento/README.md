@@ -23,7 +23,7 @@ In film 1 our engine had won the walk in three rounds.
 What changed since then:
 
 - The returning leg swings from the hip, with the measured thigh and knee, instead of following a path of the foot.
-- The hips come and go inside each step as the recordings need (`fit.ts`). Thigh and knee are 3.3 degrees from the recordings in the walk (5.1 before) and 4.2 in the run (8.3 before).
+- The hips come and go inside each step as the recordings need (`fit.ts`). Thigh and knee are 3.3 degrees from the recordings in the walk (5.1 before). The run is told below.
 - The hand swings against the forearm, learned from 130 people. Head, shoulders and hips turn as much as people do.
 - The pelvis tips when a hip gives no more, so a trailing foot stays until it leaves.
 - Without an order, a person walks at the speed that people of that age, sex, height and build choose.
@@ -77,6 +77,32 @@ A person takes the next of the pieces nearest to the speed, so nobody stops twic
 | First steps | 0.6 to 1.2 | 0.6 to 1.6 | a toe sinks 12 mm at 1.3 |
 | Stop from a walk | 0.6 to 1.35 | 0.55 to 1.4 | a toe sinks 8 to 15 mm |
 | Stop from a run | 0.85 to 1.2 | recorded at 1.8 to 5.0 | slides 29 to 60 mm, or snaps at 66 to 91 g |
+
+## The run, corrected
+
+Until `move-base-2d` the body of a run hurried and braked inside every step: its centre of mass changed speed by 73 % of the speed, and by half of it with both feet in the air, where nothing can push.
+The cause was ours: the hips came and went against the plan to make hip and knee bend as recorded.
+Now the centre of mass is thrown by the foot on the floor and falls freely until the next one lands, and only its height at leaving and landing comes from the recordings.
+In the change from walk to run the body leapt ahead for the same reason; the hips now move ahead over most of a second.
+
+`forward.py` measures one step of the seven people and of our five bodies by the same sums, at 3.1 m/s (people: 2.6 to 4.1). Medians, and the range of the people:
+
+| | People | Engine | Learned |
+| --- | --- | --- | --- |
+| Speed of the centre of mass changes by, % | 10 (7 to 10) | 7 | 8 |
+| The same with both feet in the air, % | 1.2 (1.0 to 2.6) | 0.2 | 0.9 |
+| It falls at, g | 1.0 (0.7 to 1.1) | **-0.2** | 1.0 |
+| It goes up and down by, cm | 8.4 (6.7 to 11.2) | **4.3** | 8.9 |
+| Head goes up and down by, cm | 8.8 (6.7 to 11.4) | **5.9** | 9.2 |
+| Foot ahead of it at landing, cm | 21 (15 to 36) | 29 | 20 |
+| Foot behind it at leaving, cm | 43 (32 to 50) | 36 | 43 |
+| Ankle above the floor as it passes the other leg, cm | 14 (13 to 21) | 17 | 16 |
+| Ball of that foot, cm | 11 (9 to 17) | **8** | **8** |
+| Knee bends to, degrees | 107 (85 to 119) | 110 | 98 |
+
+- The ball of the foot passes 1 cm below the lowest person. Our ankle is where theirs is; our foot in its shoe has 17 cm from ankle to ball, their markers 12.5.
+- One person's trials read the foot upside down in mid-swing in three strides of four. Those strides are left out.
+- `rules.ts` holds a flight to both: speed within 5 % and a fall within 0.3 g of free. The run before this correction fails it with 44 % and 0.7 g. Our engine fails the fall.
 
 ## Part C: crouch, box, something light
 
@@ -187,17 +213,17 @@ Worst value of the learned side, on the body of `body-real-1d`. The feet slide l
 
 | | Wanted | First steps, walk, stop, walking on | Walk, turning | Run and its stop | Between walk and run | Run, turning |
 | --- | --- | --- | --- | --- | --- | --- |
-| Planted foot slides, mm | 5, turning 8 | 4 | 7 | 4 | **6** (75 years) | **79** |
-| Foot under the floor, mm | 3 | **6** (1.50 m) | 0 | **5** (1.50 m) | 2 | **44** |
-| Trailing foot leaves its place, mm | 15 | 1 | 3 | 1 | 2 | **59** |
-| Snap, g | 60 | 22 | 34 | 43 | 46 | **188** |
-| Joint speed against the fastest measured | 1.5 | **1.8** (knee, 1.50 m) | **2.0** | 1.4 | **1.7** | **2.8** |
-| Limb inside the body, mm | 5 | 1 | 0 | 0 | 0 | **58** |
+| Planted foot slides, mm | 5, turning 8 | 4 | 7 | **10** (1.50 m, one tick) | 5 | **109** |
+| Foot under the floor, mm | 3 | **6** (1.50 m) | 0 | **5** (1.50 m) | 0 | **9** |
+| Trailing foot leaves its place, mm | 15 | 1 | 3 | 3 | 3 | **110** |
+| Snap, g | 60 | 22 | 33 | 32 | 36 | **192** |
+| Joint speed against the fastest measured | 1.5 | **1.8** (knee, 1.50 m) | **2.0** | 1.2 | 1.3 | **2.7** |
+| Limb inside the body, mm | 5 | 1 | 0 | 0 | 3 | **60** |
 | Over a joint limit | 0 | 0 | 0 | 0 | 0 | 0 |
-| Seam of the cycle, degrees | 1 | | | 0.7 | | |
+| Seam of the cycle, degrees | 1 | | | 1.0 | | |
 
 - Turning while running fails in our engine as well (65 mm on the man of 1.78 m, measured on the older body): its plan crosses the legs. The plan belongs to `src/motion`.
-- A joint reverses for a single frame up to 8 times in a stretch, mostly the knee as it straightens. The rule wants none.
+- A joint reverses for a single frame up to twice in a stretch, 8 times before the run was corrected. The rule wants none.
 - The walk has no cycle to join: every stride differs, as in people.
 - The engine and the learned movement by the rules of `src/motion/rules.ts`, side by side, and what real people do against the same rules: `docs/movement.md`.
 - Forearm in the body at 45 % fat: 28 mm in film 1, 0 now.
@@ -241,7 +267,7 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 
 - Walk: the knee lands 4 degrees too bent, and fingers keep one spread pose.
 - Walk: a heavy man lands as lightly as a slim one, say both critics.
-- Run: hands meet in front of the body, and the ball of the foot passes lower than in the recordings (4 cm against 11, from 3 people).
+- Run: hands meet in front of the body, and the first running step out of a walk is short, as the engine plans it.
 - After the settling a person stands without moving at all. Waiting belongs to `life`.
 - First steps on the person of 1.50 m: the knee turns faster than anyone measured.
 - A person of 75 stops with the vigour of the younger people in the archive, and squats as deep as they did.
@@ -254,5 +280,5 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 ## Run again
 
 Run Python with `-I -B`; it needs numpy and scipy, and `MOTION_DATA` with the folder of the recordings.
-`get_cmu.py`, then `learn.py` (9 s), `pieces.py` and `stairs.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `checks-acts.ts <person>`, `checks-acts.ts broken`, `checks-stairs.ts <person>`, `checks-stairs.ts broken`, `judged.ts <person>` and `judged.ts table`, `raw.py`, `sheet.py`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`.
+`get_cmu.py`, then `learn.py` (9 s), `pieces.py` and `stairs.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `checks-acts.ts <person>`, `checks-acts.ts broken`, `checks-stairs.ts <person>`, `checks-stairs.ts broken`, `judged.ts <person>` and `judged.ts table`, `raw.py`, `sheet.py`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`; `dump.ts run learned 3.2` with `forward.py 3.2`.
 `body.ts` takes the learned body and its shoe from `tools/preview/subjects/learned.ts`.
