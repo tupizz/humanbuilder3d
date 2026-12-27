@@ -5,7 +5,7 @@ import type { Head } from '../head/head.ts'
 import type { JoinedPerson, NeckPlan } from '../person/join.ts'
 import { regionId } from '../person/part.ts'
 import { Region } from '../head/cage.ts'
-import { clamp, distance, lerp, nearest, smoothstep, vertexNormals, type V3 } from '../head/math.ts'
+import { clamp, distance, lerp, smoothstep, vertexNormals, type V3 } from '../head/math.ts'
 import { skinColor, zoneColor, zoneOffset, type Rgb } from './tone/tone.ts'
 
 export type SkinPaint = {
@@ -104,12 +104,6 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     melanin = lerp(melanin, neck.melanin, throat)
     const c = colour(melanin, blood)
     if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - 0.25 * old))
-    // The roots of the lashes stand so close that from an arm's length they are one dark line, fullest towards the outer corner.
-    if (onLid > 0.1) for (const [row, edge] of head.lashes.entries()) {
-      const upper = row % 2 === 0, root = smoothstep(upper ? 0.0016 : 0.0011, 0.0003, distance(p, nearest(p, edge)))
-      const along = smoothstep(Math.abs(edge[0][0]), Math.abs(edge[edge.length - 1][0]), ax)
-      for (let k = 0; k < 3; k++) c[k] *= 1 - root * (upper ? 0.45 + 0.3 * along : 0.12 + 0.18 * along) * (1 - 0.4 * old)
-    }
     // Into the nose the light dies away slowly, blue before red.
     const dark = smoothstep(0.12, 0.95, inNose[i]), deep = zone === Region.mouth ? 0.3 : 1
     out.color.set([c[0] * deep * lerp(1, 0.2, dark), c[1] * deep * lerp(1, 0.09, dark), c[2] * deep * lerp(1, 0.06, dark)], i * 3)
