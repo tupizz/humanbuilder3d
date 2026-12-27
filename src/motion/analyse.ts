@@ -7,6 +7,10 @@ import { sampleCurve } from './curves.ts'
 import { goalSole, footShape } from './feet.ts'
 import { convexHull, clampToHull, Mover, type Command, type Frame } from './mover.ts'
 import type { Posed } from './rules.ts'
+import type { People } from './real/people.ts'
+import { mobile } from './real/recorded.ts'
+import gait from './real/data/gait.json' with { type: 'json' }
+import steps from './real/data/steps.json' with { type: 'json' }
 import type { Rig } from './solver.ts'
 
 const deg = Math.PI / 180
@@ -31,8 +35,12 @@ export function legAngles(frame: Frame, side: 'l' | 'r') {
   return { thigh, knee: thigh - ahead(k, a), ankle: frame.angles[side]!.leg!.dorsi! / deg }
 }
 
-export function record(rig: Rig, person: Person, script: Script[], seconds: number, fps = 60): Moment[] & { mover: Mover } {
-  const mover = new Mover(rig, person)
+/** Whoever moves as the page shows it: measured movement wherever there is some, our engine for the rest. */
+export const moves = mobile(gait, steps)
+export const engine = (rig: Rig, person: Person) => new Mover(rig, person)
+
+export function record<M extends Mover | People = People>(rig: Rig, person: Person, script: Script[], seconds: number, fps = 60, make: (rig: Rig, person: Person) => M = moves as unknown as (rig: Rig, person: Person) => M): Moment[] & { mover: M } {
+  const mover = make(rig, person)
   const out: Moment[] = []
   let next = 0
   for (let i = 0; i < seconds * fps; i++) {

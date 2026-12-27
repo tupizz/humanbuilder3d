@@ -13,9 +13,11 @@ import { mul, rotate, ry, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { clamp, mix, type Person } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
-import { footShape, goalSole, planted, type FootShape } from '../feet.ts'
+import type { Ask, Told } from '../ask.ts'
+import { footShape, goalSole, planted, sole, type FootShape } from '../feet.ts'
 import type { Command, Frame } from '../mover.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../solver.ts'
+import { ground, type Flight } from '../terrain.ts'
 import { Clearance } from './clear.ts'
 import { drawOf, type Curves } from './gait.ts'
 import { Learned } from './learned.ts'
@@ -32,11 +34,28 @@ class Walking implements Source {
     this.read = read
     this.at = at
   }
-  advance(dt: number) {
-    this.gait.advance(dt)
+  advance(dt: number, ask?: Ask) {
+    this.gait.advance(dt, ask)
   }
   get home() {
     return !this.at.x && !this.at.y && !this.at.z && !this.at.heading
+  }
+  /** a point of the world as the gait sees it */
+  into(x: number, z: number): [number, number] {
+    const o = this.at, c = Math.cos(o.heading), s = Math.sin(o.heading), a = x - o.x, b = z - o.z
+    return [a * c - b * s, a * s + b * c]
+  }
+  /** Tells the gait the stairs of the world. */
+  among(flights: readonly Flight[]) {
+    const { mover } = this.gait
+    mover.base = -this.at.y
+    mover.flights.length = 0
+    for (const f of flights) { const [x, z] = this.into(f.x, f.z); mover.flights.push({ ...f, x, z, heading: f.heading - this.at.heading }) }
+    return this
+  }
+  /** The stairs an order to the gait put into the world. */
+  added(known: number): Flight[] {
+    return this.gait.mover.flights.slice(known).map((f) => { const [x, z] = put(this.at, f.x, f.z); return { ...f, x, z, heading: f.heading + this.at.heading } })
   }
   /** the frame of the gait where it is in the world */
   frame(): Frame {
@@ -55,7 +74,7 @@ class Walking implements Source {
   look(): Look {
     const f = this.frame(), feet = {} as Look['feet']
     for (const s of SIDES) feet[s] = { stand: f.contact[s] ? f.step[s] : undefined, goal: f.feet[s], left: f.contact[s] ? 0 : Math.max(0, f.step[s].strike - this.gait.time) }
-    return { body: this.read(f.angles, f.world), feet, state: f.state, still: 0 }
+    return { body: this.read(f.angles, f.world), feet, state: f.state, still: f.state === 'stand' || f.state === 'crouch' ? 1 : 0 }
   }
 }
 
@@ -63,6 +82,9 @@ class Walking implements Source {
 const SURE = 60, QUICK = 1.5
 /** a first step begins this long before its foot leaves the floor, seconds: people lean before they step */
 const LEAN = 0.26
+
+/** below this nobody needs a recorded stop: somebody turning on the spot, or as good as there, metres a second */
+const SLOW = 0.4
 
 /** how much too bent the knees of the archive are */
 const TOO_BENT = 16 * deg
@@ -72,6 +94,9 @@ interface Held { goal: FootGoal; down: boolean; /** ours less the source's: wher
 /** Learned gaits, with real pieces for what happens once. */
 export class People {
   readonly rig: Rig
+  time = 0
+  /** the stairs of the world */
+  readonly flights: Flight[] = []
   private readonly person: Person
   private readonly curves: Curves
   protected readonly lib: Library
@@ -130,28 +155,57 @@ export class People {
   get current() {
     return this.frame
   }
+  get traits() {
+    return this.gait.mover.traits
+  }
+  get runSpeed() {
+    return this.gait.mover.runSpeed
+  }
+  /** What became of the last `ask`. */
+  get told(): Told {
+    return this.gait.mover.told
+  }
   ground(x: number, z: number) {
-    const o = this.walking.at, c = Math.cos(o.heading), s = Math.sin(o.heading), a = x - o.x, b = z - o.z
-    return this.gait.mover.ground(a * c - b * s, a * s + b * c) + o.y
+    return ground(this.flights, x, z)
+  }
+  /** Heel, ball and toe of both posed feet. */
+  soles(frame: Frame = this.frame) {
+    return { l: sole(this.rig, frame.world, 'l'), r: sole(this.rig, frame.world, 'r') }
+  }
+  /** no stairs for so many metres ahead */
+  private clearFor(far: number) {
+    const { com, heading } = this.frame, y = this.level()
+    for (let d = 0; d <= far; d += 0.1) if (Math.abs(this.ground(com[0] + Math.sin(heading) * d, com[2] + Math.cos(heading) * d) - y) > 1e-6) return false
+    return true
   }
 
   command(c: Command) {
-    if (this.spare) {
-      this.later.push(c)
-      return
-    }
-    const still = this.standing
-    if (c.action === 'stop') {
-      this.waiting = this.source === this.walking && !still
-      if (this.waiting && ['up', 'down', 'crouch'].includes(this.frame.state)) (this.waiting = false), this.gait.command(c)
-      return
-    }
+    const still = this.standing, plays = this.source !== this.walking, { state } = this.frame
+    // the newest wish takes the place of one that still waits, unless it only says which way
+    if (c.action !== 'turn') this.later.splice(0, Infinity, ...this.later.filter((q) => q.action === 'turn' && this.spare))
+    if (this.spare || (plays && !still)) return void (this.spare || c.action !== 'stop' ? this.later.push(c) : 0)
     this.waiting = false
-    if (c.action === 'walk' && still) this.setOff(c)
-    else if (this.source !== this.walking) {
-      if (!still) this.later.push(c)
-      else this.fresh(), this.gait.command(this.turned(c))
-    } else this.gait.command(this.turned(c))
+    if (still) {
+      if (c.action === 'stop' && plays) return
+      if (c.action === 'walk' && this.clearFor(4)) return this.setOff(c)
+      if (plays) this.fresh()
+      return this.pass(c)
+    }
+    const rests = c.action === 'stop' || c.action === 'crouch'
+    if (state === 'crouch' && !rests && c.action !== 'turn') {
+      // up first, then off
+      this.pass({ action: 'stop' })
+      this.later.push(c)
+    } else if (rests && (state === 'walk' || state === 'run') && this.frame.speed > SLOW && this.clearFor(state === 'run' ? 4 : 2.2)) {
+      this.waiting = true
+      if (c.action === 'crouch') this.later.push(c)
+    } else this.pass(c)
+  }
+  /** An order goes to the gait, and through it to the engine. */
+  private pass(c: Command) {
+    const known = this.gait.mover.flights.length
+    this.gait.command(this.turned(c))
+    this.flights.push(...this.walking.added(known))
   }
   /** a heading of the world for a gait that was carried and turned */
   private turned(c: Command): Command {
@@ -161,9 +215,17 @@ export class People {
     return this.source instanceof Playing ? this.source.quiet : this.frame.state === 'stand' && this.frame.contact.l && this.frame.contact.r
   }
 
-  advance(dt: number): Frame {
+  /** Advances the movement and returns the pose at the new time. */
+  advance(dt: number, ask: Ask = {}): Frame {
+    const ticks = Math.ceil(dt * 60 - 1e-6)
+    for (let i = 0; i < ticks; i++) this.tick(dt / ticks, ask)
+    return this.frame
+  }
+
+  private tick(dt: number, ask: Ask) {
     const was = this.source === this.walking ? { ...this.gait.current.contact } : undefined
-    this.source.advance(dt)
+    this.time += dt
+    this.source.advance(dt, ask)
     this.t += dt
     this.bodyWas = this.body
     this.before = this.frame
@@ -178,8 +240,7 @@ export class People {
       if (this.spare?.ready && this.source.over) this.join(dt)
       else if (this.later.length && !this.spare && this.source.quiet) this.command(this.later.shift()!)
       else if (!this.spare && this.source.over) this.fresh()
-    }
-    return this.frame
+    } else if (this.later.length && !this.waiting && this.standing) this.command(this.later.shift()!)
   }
 
   /** The gait of the coming walk is walked out of sight until it strikes with the right foot: first in the plan alone, and its last stride
@@ -268,7 +329,7 @@ export class People {
     at.x = print.x - x
     at.z = print.z - z
     this.spare = undefined
-    this.walking = new Walking(gait, (a, w) => this.read(a, w), at)
+    this.walking = new Walking(gait, (a, w) => this.read(a, w), at).among(this.flights)
     this.change(this.walking, dt)
     for (const c of this.later.splice(0)) this.command(c)
   }
@@ -276,7 +337,7 @@ export class People {
   /** The engine stands where this person stands, for whatever has no recording yet. */
   private fresh() {
     const gait = new Learned(this.rig, this.person, this.curves, this.draw), p = this.prints()
-    this.walking = new Walking(gait, (a, w) => this.read(a, w), { x: (p.l.x + p.r.x) / 2, y: this.level(), z: (p.l.z + p.r.z) / 2, heading: this.facing() })
+    this.walking = new Walking(gait, (a, w) => this.read(a, w), { x: (p.l.x + p.r.x) / 2, y: this.level(), z: (p.l.z + p.r.z) / 2, heading: this.facing() }).among(this.flights)
     this.change(this.walking, 1 / 60)
   }
 
@@ -482,6 +543,6 @@ export class People {
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
     if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3) this.own = false
     const heading = this.source === this.walking ? base.heading : this.facing()
-    return { ...base, ...solved, feet: goals, contact, com, time: this.frame.time + dt, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }
+    return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }
   }
 }

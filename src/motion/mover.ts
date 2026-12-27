@@ -194,6 +194,9 @@ export interface Frame extends Solved {
   state: 'stand' | 'walk' | 'run' | 'up' | 'down' | 'crouch'
 }
 
+/** How far one step of a run goes round, radians, the opening foot and the closing one: a push of a quarter of the weight to the side at 3 m/s. */
+const RUN_ROUND = [12 * deg, 9 * deg]
+
 /** What the plan of one tick says to whoever makes the body for it. */
 export interface Moment {
   dt: number
@@ -231,6 +234,8 @@ export class Mover {
   time = 0
   readonly traits: Traits
   readonly flights: Flight[] = []
+  /** height of the floor before any flight, for somebody who starts on another level, metres */
+  base = 0
   private readonly foot: FootShape
   private readonly feet: Record<Side, Foot>
   /** the latest committed step, struck or not */
@@ -414,7 +419,7 @@ export class Mover {
     const spot = this.ask.face !== undefined && this.goal.speed <= 0 && from.speed < 0.1
     const { wide = 1, pace = 1 } = this.ask.turn ?? {}
     // the foot that opens lands within what the hip has left, 24 degrees of pelvis and 37 of leg
-    const [open, close] = spot ? [Math.min(60 * deg * wide, 59 * deg - t.toeOut), 35 * deg * wide] : [40 * deg, 9 * deg]
+    const [open, close] = spot ? [Math.min(60 * deg * wide, 59 * deg - t.toeOut), 35 * deg * wide] : from.kind === 'run' ? RUN_ROUND : [40 * deg, 9 * deg]
     const turn = clamp(wanted, side === 'r' ? -open : -close, side === 'l' ? open : close)
     const heading = from.heading + turn
     const pending = this.pendingFlight(from)
@@ -455,7 +460,7 @@ export class Mover {
     const cz = stop ? from.z + Math.sin(from.heading) * signOf(from.side) * this.lateral(from) : from.cz + Math.cos(heading) * length
     this.place(step, cx, cz, width)
     if (pending) this.onStairs(step, from, pending, length, width)
-    step.y = ground(this.flights, step.x, step.z)
+    step.y = this.ground(step.x, step.z)
     const rise = step.y - from.y
     if (Math.abs(rise) > 0.02 && !stop) {
       step.kind = rise > 0 ? 'up' : 'down'
@@ -626,7 +631,7 @@ export class Mover {
     const s = signOf(side), sin = Math.sin(this.heading), cos = Math.cos(this.heading)
     const across = s * (2 * this.standWidth() + clamp(out, 0, 0.08)), along = clamp(ahead, -0.12, 0.12)
     const x = over.x + cos * across + sin * along, z = over.z - sin * across + cos * along
-    return { x, z, y: ground(this.flights, x, z), yaw: this.heading + s * clamp(turn, 0, 30 * deg), heading: this.heading }
+    return { x, z, y: this.ground(x, z), yaw: this.heading + s * clamp(turn, 0, 30 * deg), heading: this.heading }
   }
 
   private schedule() {
@@ -890,7 +895,7 @@ export class Mover {
     step.z = middle[1] + off[1] * k
     step.cx = step.x - Math.cos(step.heading) * side * this.traits.halfWidth
     step.cz = step.z + Math.sin(step.heading) * side * this.traits.halfWidth
-    step.y = ground(this.flights, step.x, step.z)
+    step.y = this.ground(step.x, step.z)
   }
 
   // --- feet --------------------------------------------------------------------------------------------------
@@ -1081,11 +1086,11 @@ export class Mover {
     const top = Math.max(from.y, to.y)
     let need = 0
     for (const p of [points.heel, points.ball, points.toe]) {
-      let floor = Math.min(top, ground(this.flights, p[0], p[2]))
+      let floor = Math.min(top, this.ground(p[0], p[2]))
       // rise early for an edge ahead and leave one behind slowly; one beside a foot just leaving counts little yet
       for (const d of [0.02, 0.05, 0.1, 0.15, 0.2]) {
-        const ahead = Math.min(top, ground(this.flights, p[0] + forwardX * d, p[2] + forwardZ * d)) - d * 0.8
-        const near = d > 0.05 ? ahead : Math.max(ahead, ground(this.flights, p[0] - forwardX * d, p[2] - forwardZ * d) - d * 1.6)
+        const ahead = Math.min(top, this.ground(p[0] + forwardX * d, p[2] + forwardZ * d)) - d * 0.8
+        const near = d > 0.05 ? ahead : Math.max(ahead, this.ground(p[0] - forwardX * d, p[2] - forwardZ * d) - d * 1.6)
         floor = Math.max(floor, near - (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5 - (1 - smooth(u * 3)) * 0.25)
       }
       need = Math.max(need, floor + clear - p[1])
@@ -1094,7 +1099,7 @@ export class Mover {
     const most = CLEARING * this.dt
     off.raised = Math.min(clamp(wanted, off.raised - most, off.raised + most), Math.max(0.02, CLEARING * left))
     // until it is above an edge the foot waits behind it
-    const inside = (back: number) => [points.heel, points.ball, points.toe].some((p) => ground(this.flights, p[0] - forwardX * back, p[2] - forwardZ * back) > p[1] + off.raised + 0.002)
+    const inside = (back: number) => [points.heel, points.ball, points.toe].some((p) => this.ground(p[0] - forwardX * back, p[2] - forwardZ * back) > p[1] + off.raised + 0.002)
     let back = Math.max(0, off.back - most)
     while (back < 0.3 && inside(back)) back += 0.002
     off.back = back
@@ -1625,7 +1630,7 @@ export class Mover {
   }
 
   ground(x: number, z: number) {
-    return ground(this.flights, x, z)
+    return this.base + ground(this.flights, x, z)
   }
 }
 

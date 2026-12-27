@@ -15,6 +15,7 @@ import { label, sheet } from '../preview/sheet.ts'
 import { CURVES, PIECES, someone } from './body.ts'
 import type { Thing } from './acts.ts'
 import { drawOf } from '../../src/motion/real/gait.ts'
+import { moves } from '../../src/motion/analyse.ts'
 import { People } from './pieces.ts'
 
 const FPS = 30, W = 480, H = 620, OUT = 'out/base-movimento'
@@ -127,13 +128,15 @@ export function thingMesh(o: Thing): PreviewMesh {
   return { positions: new Float32Array(positions), indices: new Uint32Array(indices), colors: new Float32Array(colors), edges: new Uint32Array() }
 }
 
-export function performer(kind: 'engine' | 'learned', who: ReturnType<typeof someone>, seed: number): Moving {
+export type Performer = 'engine' | 'learned' | 'page'
+export function performer(kind: Performer, who: ReturnType<typeof someone>, seed: number): Moving {
   if (kind === 'engine') return new Mover(who.rig, who.person)
+  if (kind === 'page') return moves(who.rig, who.person)
   return new People(who.rig, who.person, CURVES, PIECES, drawOf(seed))
 }
 
 /** Pictures of one scene, one row of views for each side. */
-export function* play(name: string, kinds: ('engine' | 'learned')[], times?: number[], size: [number, number] = [W, H]): Generator<Picture[]> {
+export function* play(name: string, kinds: Performer[], times?: number[], size: [number, number] = [W, H]): Generator<Picture[]> {
   const scene = SCENES[name]
   const people = scene.actors.map((a) => someone(a.patch, a.seed ?? 1))
   const sides = kinds.map((k) => ({ next: 0, all: scene.actors.map((a, i) => ({ who: people[i], aside: a.aside ?? 0, m: performer(k, people[i], a.seed ?? 1), f: undefined as Frame | undefined })) }))
@@ -192,7 +195,7 @@ if (import.meta.main) {
   } else if (args[1] === '--judge') {
     // two pictures of 32 moments, 15 a second: two whole strides. Which side is A comes from SHUFFLE and is told to nobody
     const s0 = SCENES[args[0]], swap = [...args[0]].reduce((h, c) => (Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0), (+(process.env.SHUFFLE ?? 7) * 2654435761) >>> 0) % 7 < 3.5
-    const kinds: ('engine' | 'learned')[] = swap ? ['learned', 'engine'] : ['engine', 'learned'], grid: Picture[][][] = [[], []]
+    const kinds: Performer[] = swap ? ['learned', 'engine'] : ['engine', 'learned'], grid: Picture[][][] = [[], []]
     let n = 0
     for (const shots of play(args[0], kinds, Array.from({ length: 32 }, (_, i) => s0.from + i / 15), [230, 300])) {
       shots.forEach((p, i) => (grid[i][Math.floor(n / 8)] ??= []).push(p))
@@ -204,7 +207,7 @@ if (import.meta.main) {
   } else {
     // --blind: no names, and the sides swapped where the letters of the scene say so
     const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, +(process.env.SHUFFLE ?? 7)) % 2 === 1
-    const kinds: ('engine' | 'learned')[] = SCENES[args[0]].act ? ['learned'] : swap ? ['learned', 'engine'] : ['engine', 'learned']
+    const kinds: Performer[] = SCENES[args[0]].act ? ['learned'] : swap ? ['learned', 'engine'] : ['engine', 'learned']
     let out: ReturnType<typeof spawn> | undefined
     for (const shots of play(args[0], kinds)) {
       shots.forEach((p, i) => label(p, blind ? 'AB'[i] : NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))

@@ -1,5 +1,6 @@
 /** One recorded piece, fitted to a leg, a side and a speed; and what a source of movement says at one moment. */
 import { planted, type FootShape } from '../feet.ts'
+import type { Ask } from '../ask.ts'
 import type { Frame } from '../mover.ts'
 import type { FootGoal, Rig } from '../solver.ts'
 import { clamp, mix } from '../../person/person.ts'
@@ -24,7 +25,7 @@ export interface Stand { x: number; z: number; yaw: number }
 export interface Foot { stand?: Stand; goal: FootGoal; left: number }
 export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number } }
 export interface Place { x: number; y: number; z: number; heading: number }
-export interface Source { at: Place; look(): Look; advance(dt: number): void; /** learns the pose that came of it */ follow?(frame: Frame, rig: Rig): void }
+export interface Source { at: Place; look(): Look; advance(dt: number, ask?: Ask): void; /** learns the pose that came of it */ follow?(frame: Frame, rig: Rig): void }
 
 export const put = (o: Place, x: number, z: number): [number, number] => {
   const c = Math.cos(o.heading), s = Math.sin(o.heading)
