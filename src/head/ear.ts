@@ -9,14 +9,14 @@ type P2 = [back: number, up: number]
 // The outline starts where the helix leaves the head, runs down the front, round the lobe and up the back.
 const outline: P2[] = [
   [2, 19], [-0.5, 14.5], [-2, 11], [-2.8, 7.5], [-3, 4], [-3, 0.5], [-2.8, -3], [-2, -7], [-1, -11], [0, -15.5], [1, -20], [1.6, -24.5],
-  [3.6, -28.8], [7.4, -31.2], [12.2, -31], [16.4, -28.4], [19.4, -24.2], [21.2, -19.2], [22.8, -13.8], [25, -8.2], [27.6, -2.2], [30, 4.2],
-  [31.3, 10.5], [31, 17], [28.5, 23.5], [23.5, 28.6], [16.5, 30.8], [8.5, 27.5],
+  [3.6, -28.8], [7.4, -31.2], [12.2, -31], [16.8, -28.8], [20.2, -24.9], [22.6, -19.8], [24.6, -14], [26.9, -8], [29.2, -1.8], [31, 4.6],
+  [31.8, 11.2], [31, 18], [28, 24.4], [22.6, 29], [15.6, 30.6], [8, 27],
 ]
 // 1 where the ear runs straight into the cheek, 0 where its edge stands free.
 export const attached = outline.map((_, i) => [0.35, 0.75, 1, 1, 1, 1, 1, 1, 1, 0.95, 0.8, 0.55, 0.25, 0.06][i] ?? 0)
 const lobe = outline.map(([, v]) => smoothstep(-17, -27, v))
 
-const helix: P2[] = [[12, 4], [7, 6.5], [2.5, 10.5], [2.6, 16], [5.5, 22], [10.5, 26.2], [16.5, 27.9], [22.5, 25.9], [26.6, 21.4], [28.3, 16.2], [28.4, 10.4], [27, 4.4], [24.4, -1.8], [21.6, -8]]
+const helix: P2[] = [[12, 4], [7, 6.5], [2.5, 10.5], [2.6, 16], [5.5, 22], [10.5, 26.2], [16.5, 27.9], [22.5, 25.9], [26.6, 21.4], [28.3, 16.2], [28.4, 10.4], [27.7, 4.4], [25.7, -2], [23.2, -8.4]]
 const scapha: P2[] = [[13.5, 23.8], [18.6, 23], [22.6, 19.2], [24, 13.6], [23.6, 7.6], [21.8, 1], [19.6, -5.4], [17.6, -11]]
 const bowl: P2[] = [[4, 9.8], [8.5, 13.6], [13.6, 13], [17, 8.4], [17.4, 1.2], [15, -5.6], [11, -9.4], [7.6, -13], [4.8, -11.6], [4.2, -6.5], [3.8, 0], [3.4, 5]]
 const fossa: P2[] = [[8.5, 19.2], [13, 18.4], [16.4, 16.4]]
@@ -66,13 +66,13 @@ export function earRings(s: Shape): { rings: V3[][]; canalFrom: number } {
     w -= (plane(u) + 1.6 + 1.2 * s.conchaDepth) * smoothstep(-0.8, 3.2, depth)
     w += 3.6 * hill(nearest(helix.slice(0, 3), u, v)[0], 2) * smoothstep(0, 2, depth)
     w += (8.5 + 1.2 * s.tragus) * Math.exp(-(((u - 2) / 2.9) ** 2) - ((v + 1.6) / 5.2) ** 2)
-    w += (7.6 + 1.6 * s.antihelix) * Math.exp(-(((u - 13.6) / 3.2) ** 2) - ((v + 11.8) / 2.9) ** 2)
+    w += (7.6 + 1.6 * s.antihelix) * Math.exp(-(((u - 14) / 4) ** 2) - ((v + 11) / 3.4) ** 2)
     w -= 1.6 * smoothstep(-17, -25, v)
     return w
   }
   const held = clamp(-s.earLobe, 0, 1), hangs = clamp(s.earLobe, 0, 2)
   const edge = outline.map(([u, v], i): P2 => {
-    const wide = 1 + 0.08 * s.earTop * smoothstep(5, 22, v)
+    const wide = 1 + 0.12 * s.earTop * smoothstep(5, 22, v)
     const low = lobe[i]
     return [u * wide - low * (u - 6) * 0.12 * held, v + low * (held * 5 - hangs * 1.8 - 2.2 * s.ageing) + (u > 20 ? 1 : 0) * s.earTop * -0.5]
   })

@@ -75,7 +75,7 @@ export const table = {
   lipProtrusion: [0, 2, 0, 2],
   cupidBow: [1.1, 0.55, 0.7, 0.5],
   cornerLift: [1.9, 0.9, 1.6, 0.9],
-  earLean: [15, 6, 17, 6],
+  earLean: [9, 5, 11, 5],
   earLobe: [0, 1, 0, 1],
   neckGirth: [329.8, 19.2, 397.6, 25.8, 0.3, 0.2, 0, 0.75],
 } satisfies Record<string, Row>
