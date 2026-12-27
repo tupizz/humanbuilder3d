@@ -26,4 +26,12 @@ const what = process.argv[2] ?? 'quick'
 if (what === 'quick') save('quick', rows([adult(1, 1), adult(2, 0)], [[undefined, 0], [undefined, 38], [undefined, 90], [undefined, 150]], 450, 520))
 if (what === 'close') save('close', rows([adult(1, 1), adult(2, 0)], [['eye', 0], ['nose', 0], ['nose', 45], ['mouth', 25], ['ear', 90]], 420, 420))
 if (what === 'check') save('check', rows([adult(1, 1), adult(2, 0)], [['neck', 0], ['neck', 90], ['ear', 150], ['nose', 20, -30], [undefined, 180]], 420, 420))
-if (what === 'step1') save('step1-curves-first', rows([adult(1, 1), adult(2, 0)], [['mid', 0], ['mid', 35], ['mid', 90]], 420, 420))
+// study: one region or the whole head on two men and two women, bare clay, always the same angles and light.
+if (what === 'study') {
+  const focus = process.argv[3]
+  const people = [1, 3, 2, 4].map((seed) => adult(seed, seed % 2))
+  save(`study-${focus ?? 'head'}`, people.map((person) => {
+    const scene = buildHeadScene(person)
+    return [0, 38, 90].map((azimuth) => render(clayMeshes(scene, true), { azimuth, elevation: 0, ...frameHead(scene, focus) }, { width: 320, height: focus ? 320 : 390, floor: false }))
+  }))
+}

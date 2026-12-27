@@ -3,6 +3,7 @@ import { createRng } from '../person/rng.ts'
 import { measure } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
 import { clamp, lerp } from './math.ts'
+import { tissue, type TissuePoint } from './form.ts'
 
 // [female mean, female sd, male mean, male sd, loadings on size, breadth, length, fat]
 type Row = [number, number, number, number, number?, number?, number?, number?]
@@ -35,38 +36,63 @@ export const table = {
   depthNasion: [113.52, 3.89, 122.31, 5.22, 0.75, 0, 0.1, 0.1],
   depthSubnasale: [118.39, 4.41, 129.73, 4.77, 0.7, 0, 0.1, 0.1],
   depthChin: [132.44, 6.23, 146.64, 6.16, 0.6, 0, 0.25, 0.15],
-  // not measured in the sources above: plausible values, guessed
-  eyeHeight: [10.6, 1.0, 10.2, 1.0],
-  canthalTilt: [5, 2, 4, 2],
-  creaseHeight: [4.6, 1.7, 3.9, 1.6],
-  browHeight: [13.5, 2.2, 11, 2.2],
-  browRidge: [0, 1.3, 3.2, 1.5],
-  foreheadSlope: [0, 1.8, 3, 2.2],
-  cheekbone: [0, 2.8, 0, 2.8],
-  cheekFullness: [1, 1.6, 0, 1.6, 0, 0, 0, 0.8],
-  bridgeHeight: [-0.6, 2.1, 0.4, 2.3],
-  bridgeWidth: [14, 2, 15.5, 2.2, 0.2, 0.2, 0, 0],
-  noseHump: [0, 1.2, 0.5, 1.6],
-  tipRotation: [3, 4, 0, 4],
-  lipProtrusion: [0, 2.2, 0, 2.2],
-  tipWidth: [14, 2.6, 16, 3],
-  cupidBow: [1, 0.55, 0.8, 0.5],
-  cornerLift: [0.3, 1.5, -0.3, 1.5],
-  eyeSet: [0, 1.6, 0.8, 1.8],
-  chinWidth: [34, 4, 42, 4.5, 0.2, 0.4, 0, 0.2],
+  // Forms that the sources above do not measure: means and spreads are our own, by sex.
+  eyeHeight: [10.6, 1.1, 10.2, 1.1],
+  canthalTilt: [5, 3, 3, 3],
+  creaseHeight: [4.8, 1.8, 3.8, 1.7],
+  lidHood: [0.2, 0.8, 0.5, 0.9],
+  innerFold: [-0.3, 0.7, -0.3, 0.7],
+  eyeSet: [-0.3, 1.8, 1, 2],
+  browHeight: [14, 2.4, 10.5, 2.2],
+  browArch: [1.3, 0.6, 0.3, 0.6],
+  browRidge: [0, 0.9, 4, 1.5],
+  socket: [1.4, 1.5, 3, 1.6],
+  orbitRim: [0.3, 1.3, 1.2, 1.4],
+  foreheadSlope: [-0.6, 1.8, 3.2, 2.4],
+  foreheadRound: [1.4, 1.5, -0.2, 1.5],
+  temple: [1.4, 1.6, 2, 1.7],
+  cheekbone: [0.6, 2.8, 0.6, 2.8],
+  buccal: [0.2, 2.2, 2.2, 2.4, 0, 0, 0, -1],
+  cheekFullness: [1.2, 1.6, -0.2, 1.6, 0, 0, 0, 0.8],
+  jawFlare: [-1.8, 2.6, 2.4, 2.8, 0, 0.4, 0, 0.3],
+  jawDrop: [-1, 2.5, 2, 2.5],
+  jawCrisp: [0.1, 1, 0.6, 1, 0, 0, 0, -0.8],
+  chinProjection: [-0.6, 3, 1.2, 3.2],
+  chinSquare: [-0.6, 0.6, 0.6, 0.6],
+  chinCleft: [-0.4, 0.8, 0.1, 1],
+  chinWidth: [34, 4, 43, 4.5, 0.2, 0.4, 0, 0.2],
   ramusHeight: [55, 5, 67, 5.8, 0.4, 0, 0.35, 0],
+  occiput: [0, 4.5, 0, 4.5],
+  vault: [0, 2.5, 0, 2.5],
+  parietal: [0, 2.2, 0, 2.2],
+  bridgeHeight: [-0.6, 2.2, 0.6, 2.4],
+  bridgeWidth: [14, 2.2, 16, 2.4, 0.2, 0.2, 0, 0],
+  noseHump: [-0.5, 1.4, 0.8, 1.7],
+  tipRotation: [6, 7, -1, 7],
+  tipWidth: [13.5, 2.8, 16.5, 3.2],
+  alarFlare: [0, 1.4, 0.5, 1.6],
+  wingHeight: [0, 1.5, 0, 1.5],
+  lipProtrusion: [0, 2, 0, 2],
+  cupidBow: [1.1, 0.55, 0.7, 0.5],
+  cornerLift: [0.4, 1.4, -0.4, 1.4],
+  earLean: [15, 6, 17, 6],
+  earLobe: [0, 1, 0, 1],
   neckGirth: [329.8, 19.2, 397.6, 25.8, 0.3, 0.2, 0, 0.75],
 } satisfies Record<string, Row>
 
 export type ShapeName = keyof typeof table
-export type Shape = Record<ShapeName, number>
+export type Shape = Record<ShapeName, number> & Record<`depth_${TissuePoint}`, number> & {
+  maleness: number
+  ageing: number // 0 at 35 and younger, 1 at 80
+  nasolabial: number // depth of the fold, mm
+}
 
 // What a person may set by hand, in standard deviations.
 export const faceControls = {
   width: { faceBreadth: 1, headBreadth: 0.7, foreheadBreadth: 0.7, headLength: -0.3, lowerFace: -0.5, noseHeight: -0.3 },
-  jaw: { jawBreadth: 1.2, chinWidth: 0.8, depthChin: 0.5, chinHeight: 0.5, ramusHeight: 0.5 },
-  cheeks: { cheekbone: 1.2, cheekFullness: 0.4 },
-  forehead: { browRidge: 1, foreheadSlope: 0.8, foreheadBreadth: 0.3 },
+  jaw: { jawFlare: 0.8, chinSquare: 0.6, jawBreadth: 1.2, chinWidth: 0.8, depthChin: 0.5, chinHeight: 0.5, ramusHeight: 0.5 },
+  cheeks: { cheekbone: 1.2, cheekFullness: 0.4, buccal: -0.3 },
+  forehead: { socket: 0.5, browRidge: 1, foreheadSlope: 0.8, foreheadBreadth: 0.3 },
   noseWidth: { noseWidth: 1.2, bridgeWidth: 0.7 },
   noseProfile: { bridgeHeight: 0.8, noseHump: 0.9, noseProtrusion: 0.7, tipRotation: -0.6 },
   eyes: { eyeHeight: 1, biocular: 0.4, canthalTilt: 0.8, creaseHeight: 0.5 },
@@ -78,10 +104,10 @@ export type FaceControl = keyof typeof faceControls
 // Four unnamed poles of the Brazilian mix; each person is a blend. Offsets are in standard
 // deviations, guessed from the direction of published group differences.
 const poles: Partial<Record<ShapeName, number>>[] = [
-  { noseWidth: -0.5, bridgeHeight: 0.6, noseProtrusion: 0.5, upperVermilion: -0.5, lowerVermilion: -0.4, headLength: -0.1, lipProtrusion: -0.5 },
-  { noseWidth: 1.1, bridgeHeight: -0.8, bridgeWidth: 0.7, noseProtrusion: -0.6, upperVermilion: 1.1, lowerVermilion: 0.9, headLength: 0.4, lipProtrusion: 1.2, intercanthal: 0.5, mouthWidth: 0.4, foreheadSlope: -0.2, cheekbone: 0.1 },
-  { faceBreadth: 0.5, cheekbone: 0.8, bridgeHeight: -0.7, intercanthal: 0.6, creaseHeight: -1.3, canthalTilt: 0.8, browRidge: -0.5, headLength: -0.5, noseProtrusion: -0.5, eyeHeight: -0.5 },
-  { noseWidth: 0.1, noseHump: 0.8, noseLength: 0.3, browRidge: 0.3, biocular: 0.2, eyeHeight: 0.4, lowerVermilion: 0.2, creaseHeight: 0.4 },
+  { noseWidth: -0.5, bridgeHeight: 0.6, occiput: -0.4, chinProjection: 0.2, noseProtrusion: 0.5, upperVermilion: -0.5, lowerVermilion: -0.4, headLength: -0.1, lipProtrusion: -0.5 },
+  { noseWidth: 1.1, bridgeHeight: -0.8, occiput: 0.8, tipWidth: 0.8, alarFlare: 0.6, bridgeWidth: 0.7, noseProtrusion: -0.6, upperVermilion: 1.1, lowerVermilion: 0.9, headLength: 0.4, lipProtrusion: 1.2, intercanthal: 0.5, mouthWidth: 0.4, foreheadSlope: -0.2, cheekbone: 0.1 },
+  { faceBreadth: 0.5, innerFold: 1.6, lidHood: 0.7, occiput: -0.9, socket: -0.8, cheekbone: 0.8, bridgeHeight: -0.7, intercanthal: 0.6, creaseHeight: -1.3, canthalTilt: 0.8, browRidge: -0.5, headLength: -0.5, noseProtrusion: -0.5, eyeHeight: -0.5 },
+  { noseWidth: 0.1, socket: 0.5, parietal: 0.5, noseHump: 0.8, noseLength: 0.3, browRidge: 0.3, biocular: 0.2, eyeHeight: 0.4, lowerVermilion: 0.2, creaseHeight: 0.4 },
 ]
 
 export function poleWeights(seed: number): number[] {
@@ -128,6 +154,10 @@ export function shapeOf(person: Person): Shape {
   shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 6)
   shape.headHeight = (person.height - body.head.tragionY) * 1000
   shape.neckGirth = body.girth.neck * 1000
+  // Long and narrow skulls to short and broad ones.
+  const round = clamp(random.normal(), -2, 2)
+  shape.headBreadth += 3.4 * round
+  shape.headLength -= 4 * round
   // Young adult -> 41-65, Brazilian women (Tab. in docs/SOURCES.md); applied to both sexes.
   shape.eyeHeight -= 1.3 * old
   shape.noseWidth += 1.8 * old
@@ -135,6 +165,18 @@ export function shapeOf(person: Person): Shape {
   shape.upperLip += 2.1 * old
   shape.upperVermilion -= 1.3 * old
   shape.lowerVermilion -= 2.0 * old
+  shape.maleness = male
+  shape.ageing = clamp((age - 35) / 45, 0, 1)
+  shape.nasolabial = Math.max(0, 0.35 + 2 * shape.ageing + 0.3 * fat + 0.3 * random.normal())
+  // With age the brow and the tip of the nose come down and the upper lid folds over.
+  shape.browHeight -= 2 * shape.ageing
+  shape.lidHood += 1.2 * shape.ageing
+  shape.tipRotation -= 5 * shape.ageing
+  shape.cornerLift -= 1.4 * shape.ageing
+  shape.jawCrisp -= 0.8 * shape.ageing
+  for (const [name, [, female, male_, sd, perFat]] of Object.entries(tissue)) {
+    shape[`depth_${name as TissuePoint}`] = lerp(female, male_, male) + sd * 0.6 * clamp(random.normal(), -2, 2) + perFat * clamp(fat, -1.2, 2.5)
+  }
   // Ears keep growing in adult life (ANSUR II correlation with age).
   shape.earLength += (age - 29) * 0.11
   return shape

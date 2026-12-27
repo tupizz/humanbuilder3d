@@ -14,7 +14,8 @@ const tints: Record<string, V3> = {
 
 const paint = (count: number, c: V3) => new Float32Array(Array.from({ length: count }, () => c).flat())
 
-export function clayMeshes({ head, parts }: HeadScene): PreviewMesh[] {
+// bare: form only, without the hair of brows and lashes or any painted colour, to judge and compare shape.
+export function clayMeshes({ head, parts }: HeadScene, bare = false): PreviewMesh[] {
   // The hollows of nose and mouth get no light; darken them as a renderer's occlusion would.
   const skin = paint(head.zone.length, clay)
   head.zone.forEach((z, i) => {
@@ -22,8 +23,8 @@ export function clayMeshes({ head, parts }: HeadScene): PreviewMesh[] {
     if (z === Region.mouth) skin.set([0.12, 0.08, 0.07], i * 3)
   })
   const meshes = [{ positions: head.positions, indices: head.indices, colors: skin, edges: head.flow }, ...Object.entries(parts)
-    .filter(([name]) => name !== 'cornea')
-    .map(([name, p]) => ({ ...p, colors: paint(p.positions.length / 3, tints[name] ?? clay) }))]
+    .filter(([name]) => name !== 'cornea' && !(bare && (name === 'brows' || name === 'lashes')))
+    .map(([name, p]) => ({ ...p, colors: paint(p.positions.length / 3, (bare ? undefined : tints[name]) ?? (bare && (name === 'iris' || name === 'pupil') ? [0.2, 0.19, 0.18] : clay)) }))]
   return meshes
 }
 

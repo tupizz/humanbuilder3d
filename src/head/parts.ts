@@ -1,5 +1,5 @@
 // What sits in and on the head: eyeballs, corneas, teeth, tongue, brows and lashes. Metres.
-import { add, cross, dot, lerp, mix, normalize, scale, sub, type V3 } from './math.ts'
+import { add, clamp, cross, dot, lerp, mix, normalize, scale, smoothstep, sub, type V3 } from './math.ts'
 import { createRng } from '../person/rng.ts'
 import type { Head } from './head.ts'
 import type { Person } from '../person/person.ts'
@@ -21,7 +21,7 @@ function builder() {
 type Builder = ReturnType<typeof builder>
 
 // Surface of revolution about the forward axis: profile of [radius, forward offset] pairs, in mm.
-function turned(b: Builder, centre: V3, profile: [number, number][], segments = 48) {
+function turned(b: Builder, centre: V3, profile: [number, number][], segments = 28) {
   let previous: number[] | undefined
   for (const [r, z] of profile) {
     const ring = Array.from({ length: segments }, (_, i) => {
@@ -39,15 +39,15 @@ const arc = (radius: number, from: number, to: number, steps: number, shift = 0)
     return [radius * Math.sin(a), shift + radius * Math.cos(a)]
   })
 
-export const IRIS_RADIUS = 5.85
+export const IRIS_RADIUS = 5.5
 
 export function eyeballs(head: Head) {
   const sclera = builder(), iris = builder(), pupil = builder(), cornea = builder()
   for (const centre of head.eyes) {
-    turned(sclera, centre, arc(12, 180, 29.2, 22))
+    turned(sclera, centre, arc(12, 180, 29.2, 14))
     turned(iris, centre, [[IRIS_RADIUS, 10.47], [4.4, 10.15], [3, 10.05], [1.9, 10.05]])
     turned(pupil, centre, [[1.9, 10.05], [1, 10.02], [0.01, 10]])
-    turned(cornea, centre, arc(7.8, 49.5, 0.1, 12, 5.3))
+    turned(cornea, centre, arc(7.8, 49.5, 0.1, 8, 5.3))
   }
   return { sclera: sclera.done(), iris: iris.done(), pupil: pupil.done(), cornea: cornea.done() }
 }
@@ -103,27 +103,38 @@ export function mouthParts(head: Head) {
         const thick = i < 2 ? 1.6 : i < 3 ? 2.6 : 3.8
         const y = lowerJaw ? -tall - 0.4 : tall - 1.6
         const centre = add(sto, scale([p[0] * side, y, p[2]], mm))
-        blob(b, centre, [scale(tangent, w * mm), [0, tall * mm, 0], scale(out, thick * mm)], 0.55, 8)
-        blob(gums, add(centre, [0, (lowerJaw ? -tall : tall) * mm, -0.6 * mm]), [scale(tangent, (w + 0.7) * mm), [0, 2.8 * mm, 0], scale(out, (thick + 0.9) * mm)], 0.8, 6)
+        blob(b, centre, [scale(tangent, w * mm), [0, tall * mm, 0], scale(out, thick * mm)], 0.55, 5)
+        blob(gums, add(centre, [0, (lowerJaw ? -tall : tall) * mm, -0.6 * mm]), [scale(tangent, (w + 0.7) * mm), [0, 2.8 * mm, 0], scale(out, (thick + 0.9) * mm)], 0.8, 4)
       }
     }
   }
   arch(upper, false)
   arch(lower, true)
-  blob(tongue, add(sto, [0, -7.5 * mm, -34 * mm]), [[16 * mm, 0, 0], [0, 5 * mm, 0], [0, 1.5 * mm, 21 * mm]], 0.85, 14)
+  blob(tongue, add(sto, [0, -7.5 * mm, -34 * mm]), [[16 * mm, 0, 0], [0, 5 * mm, 0], [0, 1.5 * mm, 21 * mm]], 0.85, 9)
   return { upper: upper.done(), lower: lower.done(), tongue: tongue.done(), gums: gums.done() }
 }
 
-// Depth of the face at (x, y), from the front, on a subset of triangles.
+// Depth of the face at (x, y), from the front. Triangles are filed by the 4 mm cells they cover.
 function frontDepth(positions: Float32Array, indices: Uint32Array, low: number, high: number) {
-  const near: number[] = []
+  const cell = 0.004
+  const cells = new Map<number, number[]>()
+  const at = (i: number, j: number) => i * 4096 + j
   for (let t = 0; t < indices.length; t += 3) {
-    const y = positions[indices[t] * 3 + 1], z = positions[indices[t] * 3 + 2]
-    if (y > low && y < high && z > 0) near.push(t)
+    const a = indices[t] * 3, b = indices[t + 1] * 3, c = indices[t + 2] * 3
+    const y = positions[a + 1]
+    if (y <= low || y >= high || positions[a + 2] <= 0) continue
+    const xs = [positions[a], positions[b], positions[c]], ys = [y, positions[b + 1], positions[c + 1]]
+    for (let i = Math.floor(Math.min(...xs) / cell); i <= Math.floor(Math.max(...xs) / cell); i++) {
+      for (let j = Math.floor(Math.min(...ys) / cell); j <= Math.floor(Math.max(...ys) / cell); j++) {
+        const list = cells.get(at(i, j))
+        if (list) list.push(t)
+        else cells.set(at(i, j), [t])
+      }
+    }
   }
   return (x: number, y: number) => {
     let best = -Infinity
-    for (const t of near) {
+    for (const t of cells.get(at(Math.floor(x / cell), Math.floor(y / cell))) ?? []) {
       const a = indices[t] * 3, b = indices[t + 1] * 3, c = indices[t + 2] * 3
       const ax = positions[a] - x, ay = positions[a + 1] - y, bx = positions[b] - x, by = positions[b + 1] - y
       const cx = positions[c] - x, cy = positions[c + 1] - y
@@ -137,14 +148,19 @@ function frontDepth(positions: Float32Array, indices: Uint32Array, low: number, 
   }
 }
 
-// One tapered hair bent along three points.
-function hair(b: Builder, root: V3, mid: V3, tip: V3, width: number) {
-  const side = scale(normalize(cross(sub(tip, root), [0, 0, 1])), width / 2)
+// One hair: a curve through root, bend and tip, thick at the root and ending in a point.
+function hair(b: Builder, root: V3, bend: V3, tip: V3, width: number) {
+  const along = sub(tip, root)
+  const side = scale(normalize(cross(along, [0, 0, 1])), width / 2)
+  const point = (t: number): V3 => mix(mix(root, bend, t), mix(bend, tip, t), t)
+  const p = point(0.35), q = point(0.7)
   const a = b.vertex(sub(root, side)), c = b.vertex(add(root, side))
-  const d = b.vertex(sub(mid, scale(side, 0.7))), e = b.vertex(add(mid, scale(side, 0.7)))
-  const f = b.vertex(tip)
+  const d = b.vertex(sub(p, scale(side, 0.85))), e = b.vertex(add(p, scale(side, 0.85)))
+  const f = b.vertex(sub(q, scale(side, 0.55))), g = b.vertex(add(q, scale(side, 0.55)))
+  const h = b.vertex(tip)
   b.quad(a, c, e, d)
-  b.triangle(d, e, f)
+  b.quad(d, e, g, f)
+  b.triangle(f, g, h)
 }
 
 export function brows(head: Head, person: Person): Part {
@@ -153,12 +169,13 @@ export function brows(head: Head, person: Person): Part {
   const eyeY = (head.landmarks.en[1] + head.landmarks.ex[1]) / 2
   const depth = frontDepth(head.positions, head.indices, eyeY, eyeY + 0.045)
   const male = person.sex
-  const thick = lerp(5.2, 7, male) * (0.75 + random.next() * 0.55)
-  const rise = lerp(5.2, 3, male) + random.normal() * 1.2
+  const thick = lerp(4.2, 6.5, male) * (0.7 + random.next() * 0.65)
+  const rise = head.shape.browArch * 3.2 + random.normal() * 0.6
   const height = head.shape.browHeight
   const inner = Math.abs(head.landmarks.en[0]) - 0.005
-  const outer = Math.abs(head.landmarks.ex[0]) + 0.006
-  const count = Math.round(lerp(330, 460, male) * (0.8 + random.next() * 0.4))
+  const outer = Math.abs(head.landmarks.ex[0]) + 0.007
+  const count = Math.round(lerp(190, 270, male) * (0.75 + random.next() * 0.5))
+  const full = 0.8 + random.next() * 0.35
   for (const side of [1, -1]) {
     // Brow spine: rises to two thirds of its length, then falls to the tail.
     const spine = (t: number): [number, number] => {
@@ -170,21 +187,24 @@ export function brows(head: Head, person: Person): Part {
       const t = Math.pow(random.next(), 1.1)
       const [x, y] = spine(t)
       const [x1, y1] = spine(Math.min(1, t + 0.05))
-      const spread = (random.next() + random.next() - 1) * thick * (1 - 0.65 * t * t) * 0.001
+      // Where across the brow this hair grows, -1 lower edge to 1 upper edge.
+      const where = random.next() + random.next() - 1
+      const spread = where * thick * (1 - 0.7 * t * t) * 0.001
       const root: V3 = [side * x, y + spread, 0]
-      // Hairs point up at the inner end, then along the brow.
+      // The hairs stand up at the inner end, then lie along the brow, upper ones falling and lower ones rising to meet.
       const lean = Math.atan2(y1 - y, x1 - x)
-      const angle = lerp(1.35, lean - (spread > 0 ? 0.35 : -0.25), Math.min(1, t * 3.2)) + random.normal() * 0.12
-      const length = lerp(4.2, 7.5, Math.min(1, t * 2)) * (0.7 + random.next() * 0.5) * 0.001
+      const angle = lerp(1.3, lean - where * 0.4 + 0.1, smoothstep(0.02, 0.3, t)) + random.normal() * 0.05
+      const length = lerp(4, 7.5, Math.min(1, t * 2.5)) * full * (0.8 + random.next() * 0.35) * 0.001
       const tip: V3 = [root[0] + side * Math.cos(angle) * length, root[1] + Math.sin(angle) * length, 0]
-      const middle = mix(root, tip, 0.5)
+      const bend = mix(root, tip, 0.5)
+      bend[1] += (where > 0 ? 0.16 : -0.05) * length
       let missed = false
-      for (const [p, lift] of [[root, 0.1], [middle, 0.55], [tip, 0.75]] as [V3, number][]) {
+      for (const [p, lift] of [[root, 0.05], [bend, 0.7], [tip, 0.35]] as [V3, number][]) {
         const z = depth(p[0], p[1])
         if (z === -Infinity) missed = true
         p[2] = z + lift * 0.001
       }
-      if (!missed) hair(b, root, middle, tip, 0.2 * 0.001)
+      if (!missed) hair(b, root, bend, tip, 0.17 * 0.001)
     }
   }
   return b.done()
@@ -214,8 +234,8 @@ export function wetEye(head: Head) {
     }
     const inner = line[0], next = line[1]
     const towards = normalize(sub(next, inner))
-    const at = add(add(inner, scale(towards, 1.9 * mm)), scale(normalize(sub(centre, inner)), 1.4 * mm))
-    blob(caruncle, at, [scale(towards, 1.7 * mm), [0, 1 * mm, 0], [0, 0, 0.8 * mm]], 1, 8)
+    const at = add(add(inner, scale(towards, 1.9 * mm)), scale(normalize(sub(centre, inner)), 1.7 * mm))
+    blob(caruncle, at, [scale(towards, 1.5 * mm), [0, 0.8 * mm, 0], [0, 0, 0.45 * mm]], 1, 8)
   })
   return { tear: tear.done(), caruncle: caruncle.done() }
 }
@@ -223,22 +243,31 @@ export function wetEye(head: Head) {
 export function lashes(head: Head, person: Person): Part {
   const random = createRng(person.seed, 'face.lashes')
   const b = builder()
-  const long = lerp(7.6, 6.4, person.sex) * (0.85 + random.next() * 0.3)
+  const long = lerp(8.4, 6.6, person.sex) * (0.85 + random.next() * 0.3)
   head.lashes.forEach((line, index) => {
     const upper = index % 2 === 0
     const centre = head.eyes[index < 2 ? 0 : 1]
-    const count = upper ? 130 : 45
-    for (let i = 0; i < count; i++) {
-      const t = 0.06 + 0.9 * random.next()
+    const onLine = (t: number) => {
       const at = t * (line.length - 1), k = Math.min(line.length - 2, Math.floor(at))
-      const root = mix(line[k], line[k + 1], at - k)
-      const out = normalize(sub(root, centre))
-      const length = (upper ? long : long * 0.38) * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, t * 0.85 + 0.1))) * (0.8 + random.next() * 0.4) * 0.001
-      const lid = upper ? 1 : -1
-      const forward = normalize([out[0] * 0.5, out[1] * 0.4 + lid * 0.1, out[2]])
-      const middle = add(root, scale(normalize(add(forward, [0, -lid * 0.3, 0])), length * 0.55))
-      const tip = add(middle, scale(normalize(add(forward, [0, lid * 0.9, 0])), length * 0.5))
-      hair(b, root, middle, tip, 0.17 * 0.001)
+      return mix(line[k], line[k + 1], at - k)
+    }
+    // Lashes gather in small groups whose tips lean together.
+    const groups = upper ? 17 : 9
+    for (let g = 0; g < groups; g++) {
+      const middle = 0.08 + (0.86 * (g + 0.5)) / groups
+      const length = (upper ? long : long * 0.4) * (0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, middle * 0.8 + 0.18))) * (0.8 + random.next() * 0.4) * 0.001
+      for (let i = 0; i < (upper ? 6 : 3); i++) {
+        const t = clamp(middle + (random.next() - 0.5) / groups, 0.04, 0.97)
+        const root = onLine(t)
+        const out = normalize(sub(root, centre))
+        const lid = upper ? 1 : -1
+        const forward = normalize([out[0] * 0.6 + (middle - 0.4) * 0.5 * Math.sign(centre[0]), out[1] * 0.3, out[2]])
+        const reach = length * (0.75 + random.next() * 0.4)
+        const bend = add(root, scale(normalize(add(forward, [0, -lid * 0.25, 0])), reach * 0.6))
+        const gathered = add(onLine(middle), sub(add(bend, scale(normalize(add(forward, [0, lid * 1.3, 0])), reach * 0.5)), root))
+        const tip = mix(add(bend, scale(normalize(add(forward, [0, lid * 1.3, 0])), reach * 0.5)), gathered, 0.6)
+        hair(b, root, bend, tip, 0.15 * 0.001)
+      }
     }
   })
   return b.done()

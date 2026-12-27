@@ -15,6 +15,7 @@ One row per source. Each session adds its own rows.
 | Skin absorbance by wavelength, melanin and blood axes, colour ranges | International Skin Spectra Archive, 9,195 face and neck spectra | https://doi.org/10.6084/m9.figshare.28228571 | CC BY 4.0 | `src/skin/tone`, `src/skin/fit_issa.py` |
 | Colour matching functions and daylight | CIE 1931 2 degree observer, illuminant D65 | https://cie.co.at | Standard tables | `src/skin/tone/spectra.ts` |
 | Subdivision surfaces | Catmull and Clark, 1978 | https://doi.org/10.1016/0010-4485(78)90110-0 | Method | `src/head/subdivide.ts` |
+| Soft tissue depth at 14 places of the face, female and male means of Brazilian adults | Moritsugui et al. 2022, PLOS ONE, Table 3 | https://pmc.ncbi.nlm.nih.gov/articles/PMC9286276/ (CC BY 4.0) | `src/head/form.ts` |
 
 ## Assumptions of our own, not measurements
 
@@ -22,4 +23,4 @@ One row per source. Each session adds its own rows.
 - How much each girth moves when fat or muscle departs from that usual share.
 - How age and body mass shorten the step, widen the base and lengthen the stance in `src/motion/walk.ts`: the direction follows the literature, the size of each factor is our own.
 - Arm swing size, pelvis drop, turn and sway, and the counter-turn of the rib cage in `src/motion/walk.ts`: chosen by eye and by typical textbook values, not fitted to a data set.
-- Guessed, with no source behind the numbers: eye height and tilt, lid crease, brow height and ridge, forehead slope, cheekbones, cheek fullness, nose bridge, hump and tip angle, lip protrusion, mouth corner lift, depth of the cupid bow, depth of the eyes, width of the nose tip, chin width, the four poles of the Brazilian mix, the correlation loadings beyond head and face breadth, and the colour offsets of lids and lips.
+- Guessed, with no source behind the numbers: the amplitudes of every bone shape (brow ridge, socket, temple, cheekbone, jaw, chin, vault), the fat gained per millimetre of tissue depth, the kinds of eyelid, nose, lip, chin and ear, what age does to them, eye height and tilt, brows, moles and iris colours.
