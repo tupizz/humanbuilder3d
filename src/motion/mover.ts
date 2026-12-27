@@ -343,9 +343,10 @@ export class Mover {
     const running = from.kind === 'run'
     let speed = from.speed + clamp(speedGoal - from.speed, running ? -0.7 : -0.45, running ? 0.55 : 0.4)
     const wantsRun = speedGoal > 0 && (this.goal.run || speedGoal > this.runSpeed * 1.02)
-    const run = running ? speed > this.runSpeed * 0.9 && (wantsRun || speedGoal > this.runSpeed * 0.8) : wantsRun && from.speed > this.runSpeed * 0.72
+    // a run slows down over running steps until a walk can take over
+    const run = running ? (wantsRun ? speed > this.runSpeed * 0.9 : from.speed > this.runSpeed * 0.9) : wantsRun && from.speed > this.runSpeed * 0.72
     if (!run && !wantsRun) speed = Math.min(speed, this.runSpeed * 0.98)
-    if (run) speed = Math.max(speed, this.runSpeed)
+    if (run) speed = Math.max(speed, this.runSpeed * (wantsRun ? 1 : 0.8))
     const stop = speedGoal <= 0 && from.speed <= 0.75 && Math.abs(wrap(this.goal.heading - heading)) < 3 * deg
     if (stop || speed < 0.02) speed = 0
     if (speedGoal > 0) speed = Math.max(speed, Math.min(speedGoal, 0.45))
@@ -457,9 +458,9 @@ export class Mover {
       const stance = step.kind === 'up' ? 0.63 : step.kind === 'down' ? 0.6 : clamp(0.62 - 0.035 * (step.speed - 1.26) + this.traits.stanceExtra, 0.57, 0.7)
       const double = (stance - 0.5) * 2 * step.time
       const lift = step.strike + double
-      // out of a run the other foot may not have landed yet: it is that landing that has to leave
+      // out of a run the last running contact stays as it was: one more flight onto the first step of walking
       const held = support.next ?? support.current
-      if (held.lift > this.time) held.lift = lift
+      if (held.kind !== 'run' && held.lift > this.time) held.lift = lift
     }
     foot.next = step
     foot.takeoff = undefined
@@ -610,10 +611,17 @@ export class Mover {
     return points.length ? clampToHull(p, points) : p
   }
 
+  /** Running lasts until a step of walking has landed: the flight before it is still a run's. */
+  private get running() {
+    if (this.standing) return false
+    const { l, r } = this.feet
+    return this.last.kind === 'run' || (l.current.strike > r.current.strike ? l : r).current.kind === 'run'
+  }
+
   private moveMass(dt: number, comHeight: number) {
     const floor = (this.feet.l.current.y + this.feet.r.current.y) / 2
     const h = Math.max(0.3, comHeight - floor)
-    const running = this.last.kind === 'run' && !this.standing
+    const running = this.running
     // running is planned ahead, with one height of the body
     if (!running) this.massHeight = h
     const before: [number, number] = [...this.velocity]
@@ -960,7 +968,7 @@ export class Mover {
     const moving = follow(this.move, this.standing ? 0 : 1, 5, dt)
     const speed = Math.hypot(this.velocity[0], this.velocity[1])
     const last = this.last
-    const running = last.kind === 'run' && !this.standing
+    const running = this.running
     const heading = this.smoothed('heading', this.standing ? last.heading : (this.feet.l.next ?? this.feet.l.current).heading * 0.5 + (this.feet.r.next ?? this.feet.r.current).heading * 0.5, 7, dt)
     const crouch = follow(this.crouch, this.standing ? this.goal.crouch : 0, 3.6 * t.agility, dt)
 
@@ -1094,12 +1102,25 @@ export class Mover {
     }
   }
 
+  /** The highest the pelvis can be for the leg to reach a step that is still to land. */
+  private reachAt(to: Step, stance: number): number {
+    const left = to.strike - this.time
+    const q = localRotations(this.rig.measures, { pelvis: this.pelvisNow })[bone('pelvis')]
+    const o = rotate(q, sub(this.rig.rest[bone(`thigh_${to.side}`)], this.rig.rest[bone('pelvis')]))
+    const on = planted(this.foot, to.x, to.y, to.z, to.yaw, this.stancePitch(to, undefined, 0, stance))
+    const flat = Math.hypot(on.ankle[0] - (this.com[0] + this.velocity[0] * left + this.offset[0] + o[0]), on.ankle[2] - (this.com[1] + this.velocity[1] * left + this.offset[1] + o[2]))
+    const longest = this.legLength(3 * deg)
+    return on.ankle[1] + Math.sqrt(Math.max(longest * longest - flat * flat, 0.3)) - o[1]
+  }
+
   private verticalMotion(dt: number, goals: Record<Side, FootGoal>, contact: Record<Side, boolean>, phases: Record<Side, { phase: number; stance: number }>, running: boolean, crouch: number) {
     const before = this.pelvisY, beforeV = this.pelvisVy
     const t = this.traits
     let model: number
     const pushing = this.pushing()
-    if (running && (this.arc || this.flight || pushing)) {
+    // a flight a run has started is ballistic to its end, whatever gait the next foot lands in
+    const ballistic = !!(this.arc || this.flight) && (running || !pushing) || running && !!pushing
+    if (ballistic) {
       // the last step of a walk into a run is pushed off into the first flight like any other
       const contactStep = pushing
       if (contactStep && (!this.arc || this.arc.step !== contactStep)) {
@@ -1108,7 +1129,9 @@ export class Mover {
         const bend = legAt(runCycle(this.last.speed), 0).knee
         const d = this.legLength(bend * deg)
         const ahead = (this.last.speed * this.contactTime(this.last)) / 2 - 0.03
-        const level = contactStep.y + this.foot.ankle + Math.sqrt(Math.max(d * d - ahead * ahead, 0.3 * d * d)) + (this.rig.rest[bone('pelvis')][1] - this.rig.measures.joints.hip[1]) + SHAPE.runLevel
+        let level = contactStep.y + this.foot.ankle + Math.sqrt(Math.max(d * d - ahead * ahead, 0.3 * d * d)) + (this.rig.rest[bone('pelvis')][1] - this.rig.measures.joints.hip[1]) + SHAPE.runLevel
+        // the flight ends at this height: no higher than the leg that lands can reach from there
+        if (next) level = Math.min(level, this.reachAt(next, 0.35))
         const t0 = Math.max(contactStep.strike, this.time - dt)
         this.arc = { step: contactStep, t0, t1: Math.max(contactStep.lift, t0 + 0.08), y0: this.pelvisY + this.pelvisVy * (t0 - this.time), v0: this.pelvisVy, a0: this.flight ? -G : this.pelvisAy, y1: level, v1: (G * flight) / 2, a1: -G }
         this.flight = undefined
@@ -1122,6 +1145,12 @@ export class Mover {
         }
         const u = this.time - this.flight.t0
         model = this.flight.y0 + this.flight.v0 * u - (G * u * u) / 2
+        // coming down on a leg that reaches less far than planned, the body is lower by the time it lands
+        for (const side of ['l', 'r'] as const) {
+          const to = this.feet[side].next
+          const left = to ? to.strike - this.time : Infinity
+          if (to && left < 0.15) model -= Math.max(0, model - this.reachAt(to, to.kind === 'run' ? 0.35 : 0.62)) * smooth(1 - left / 0.15)
+        }
       }
     } else {
       const offset: Vec3 = [0, 0, 0]
@@ -1149,13 +1178,8 @@ export class Mover {
       for (const side of ['l', 'r'] as const) {
         const to = this.feet[side].next
         const left = to ? to.strike - this.time : Infinity
-        if (!to || contact[side] || left > 0.25 || to.kind === 'run') continue
-        const q = localRotations(this.rig.measures, { pelvis: this.pelvisNow })[bone('pelvis')]
-        const o = rotate(q, sub(this.rig.rest[bone(`thigh_${side}`)], this.rig.rest[bone('pelvis')]))
-        const on = planted(this.foot, to.x, to.y, to.z, to.yaw, this.stancePitch(to, undefined, 0, 0.62))
-        const flat = Math.hypot(on.ankle[0] - (this.com[0] + this.velocity[0] * left + this.offset[0] + o[0]), on.ankle[2] - (this.com[1] + this.velocity[1] * left + this.offset[1] + o[2]))
-        const longest = this.legLength(3 * deg)
-        landing = Math.min(landing, on.ankle[1] + Math.sqrt(Math.max(longest * longest - flat * flat, 0.3)) - o[1] + 0.25 * Math.max(0, left))
+        if (!to || contact[side] || left > 0.25 || to.kind === 'run' || to.kind === 'down') continue
+        landing = Math.min(landing, this.reachAt(to, 0.62) + 0.25 * Math.max(0, left))
       }
       if (heights.length) {
         let sum = 0, total = 0, most = Infinity
@@ -1191,6 +1215,8 @@ export class Mover {
         this.heightGeom = most * (1 - k) + wanted * k - 0.008 * k * (1 - k)
       }
       const down = crouch * t.leg * 0.56
+      // back from a flight the height goes on from where the body is
+      if (this.source === 'run') this.height = { x: before, v: clamp(beforeV, -0.6, 0.6) }
       // the mass of the body does not follow corners
       if (dt > 0) follow(this.height, this.heightGeom - down, this.standing ? 14 : 26, dt)
       else this.height.x = this.heightGeom - down
@@ -1199,12 +1225,11 @@ export class Mover {
       this.flight = undefined
     }
     // when the model of height changes, the difference fades away instead of jumping
-    const source = running ? 'run' : 'walk'
+    const source = ballistic ? 'run' : 'walk'
     if (this.source && this.source !== source) {
       this.carried = { e: before + beforeV * dt - model, v: 0 }
       this.carried.v = beforeV - (model - before) / Math.max(dt, 1e-3)
       this.carried.v = clamp(this.carried.v, -0.6, 0.6)
-      if (source === 'walk') this.height = { x: model, v: beforeV }
     }
     this.source = source
     if (dt > 0) {
