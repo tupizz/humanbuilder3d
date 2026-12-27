@@ -1332,6 +1332,8 @@ export class Mover {
         most = Math.min(most, landing)
         const k = clamp(0.5 + (most - wanted) / 0.016, 0, 1)
         this.heightGeom = most * (1 - k) + wanted * k - 0.008 * k * (1 - k)
+        // on a leg nearly straight, two millimetres of that softness are five degrees of knee
+        if (this.standing && this.ask.stand) this.heightGeom = Math.min(wanted, most)
       }
       const down = crouch * t.leg * 0.56
       // back from a flight the height goes on from where the body is

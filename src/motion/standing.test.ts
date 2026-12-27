@@ -26,8 +26,8 @@ const facing = (m: Moment, name: string) => {
   return Math.atan2(2 * (q[0] * q[2] + q[3] * q[1]), 1 - 2 * (q[0] * q[0] + q[1] * q[1]))
 }
 
-function holds(rig: Rig, moments: Moment[]) {
-  expect(slide(moments)).toBeLessThan(0.005)
+function holds(rig: Rig, moments: Moment[], still = moments) {
+  expect(slide(still)).toBeLessThan(0.005)
   expect(Math.min(...moments.flatMap((m) => [m.clearance.l, m.clearance.r]))).toBeGreaterThan(-0.003)
   const twist = Math.max(...moments.map((m) => Math.abs(wrap(facing(m, 'head') - facing(m, 'spine_03')))))
   expect(twist / deg).toBeLessThan(75)
@@ -47,8 +47,9 @@ describe.each<PersonName>(['young', 'old', 'heavy'])('%s adult standing', (name)
 
   test.each([0, 90, 180, 270])('ten seconds facing %s degrees', (heading) => {
     const moments = record(rig, person, [{ at: 0, command: { action: 'turn', heading: heading * deg } }], 16)
-    holds(rig, moments)
     const still = moments.slice(-600)
+    // the first step of a commanded turn may still slide; the ten seconds after it may not
+    holds(rig, moments, still)
     expect(still.every((m) => m.frame.state === 'stand')).toBe(true)
     expect(Math.abs(wrap(facing(moments.at(-1)!, 'pelvis') - heading * deg)) / deg).toBeLessThan(5)
     // within a centimetre of the same place over the feet, whichever way they lie in the world

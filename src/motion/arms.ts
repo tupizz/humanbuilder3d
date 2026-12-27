@@ -8,12 +8,12 @@ export interface RestAngles { flex: number; abd: number; rot: number; elbow: num
 
 /** `clear` is how far an arm hangs from the body so that it clears the hips. */
 export function restAngles({ kind, loose }: ArmRest, clear: number): RestAngles {
-  if (kind === 'front') return { flex: 14 * deg, abd: clear, rot: 30 * deg, elbow: mix(26, 34, loose) * deg, pronation: 35 * deg, wrist: 5 * deg, fist: 0.35 }
+  if (kind === 'front') return { flex: mix(3, 6, loose) * deg, abd: clear, rot: 48 * deg, elbow: mix(20, 26, loose) * deg, pronation: 35 * deg, wrist: 8 * deg, fist: 0.35 }
   return {
-    flex: mix(0, 5, loose) * deg,
+    flex: mix(-3, 3, loose) * deg,
     abd: clear * 0.7,
     rot: mix(20, 8, loose) * deg,
-    elbow: mix(12, 24, loose) * deg,
+    elbow: mix(9, 20, loose) * deg,
     pronation: mix(30, 10, loose) * deg,
     wrist: mix(3, 8, loose) * deg,
     fist: mix(0.4, 0.28, loose),
