@@ -44,6 +44,10 @@ export const view: View = {
     key.shadow.bias = -0.0001
     key.shadow.radius = 6
     stage.controls.minDistance = 0.25
+    // A portrait lens: from a metre and a half or more, so nothing behind the nose shrinks.
+    const fov = stage.camera.fov
+    stage.camera.fov = 11
+    stage.camera.updateProjectionMatrix()
     // For pictures: ?az=degrees, ?focus=eye|nose|mouth|ear, ?ui=0 hides the controls.
     const query = new URLSearchParams(location.search)
     const light = lights[query.get('light') as keyof typeof lights]
@@ -123,6 +127,8 @@ export const view: View = {
       stage.scene.environmentIntensity = before.environment
       stage.renderer.toneMappingExposure = before.exposure
       stage.controls.minDistance = before.near
+      stage.camera.fov = fov
+      stage.camera.updateProjectionMatrix()
     }
   },
 }

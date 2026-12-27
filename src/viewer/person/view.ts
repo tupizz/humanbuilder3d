@@ -39,6 +39,9 @@ export const view: View = {
     const key = stage.scene.children.find((c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight)!
     const before = { position: key.position.clone(), near: stage.controls.minDistance }
     stage.controls.minDistance = 0.3
+    // Close on head or neck, take the portrait lens of the face view.
+    const fov = stage.camera.fov
+    if (focus) (stage.camera.fov = 11), stage.camera.updateProjectionMatrix()
 
     const sync = faceControls({ store, panel })
 
@@ -134,6 +137,8 @@ export const view: View = {
       stage.scene.remove(bounce, marks.object)
       key.position.copy(before.position)
       stage.controls.minDistance = before.near
+      stage.camera.fov = fov
+      stage.camera.updateProjectionMatrix()
       sheet.hidden = false
       panel.replaceChildren()
     }
