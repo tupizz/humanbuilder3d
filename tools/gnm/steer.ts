@@ -101,6 +101,16 @@ const perYear: Partial<Record<Name, [number, number, number]>> = {
   lowerFace: [0.009, 0.009, 0.01], faceBreadth: [-0.039, -0.006, 0.01], headBreadth: [-0.024, -0.048, 0.02], headLength: [-0.079, -0.026, 0.02], pupils: [0.026, 0.046, 0.01], chinArc: [0.045, 0.144, 0.03], throatArc: [0.172, 0.258, 0.03],
 }
 
+/** How much of the step between the sexes is added to each side: the share at which strangers tell the sex of capped heads; the step alone is about 0.6 mm. */
+const APART = 1.5
+
+/** From the mean woman to the mean man, with every size that is measured for each sex held still: brow ridge, angle of the jaw, cheeks and chin. */
+function apart(measures: ReturnType<typeof ruler>, [women, men]: Float64Array[]): Float32Array {
+  const step = men.map((v, m) => v - women[m])
+  const back = solve((Object.keys(young) as Name[]).map((name) => ({ slope: measures[name].slope, millimetres: -measures[name].slope.reduce((s, v, m) => s + v * step[m], 0), slack: 0.05 })))
+  return Float32Array.from(step, (v, m) => v + back[m])
+}
+
 /** Rows of modes: the average woman and man as measured, one more point of body mass index for each, one more year for each; then the spread the net gives by itself. */
 export function steering(model: Model, log = false): Float32Array {
   const measures = ruler(model), sample = readSampler(), people = 300
@@ -110,8 +120,9 @@ export function steering(model: Model, log = false): Float32Array {
     const { value, slope } = measures[name], now = from ? value + slope.reduce((s, v, m) => s + v * from[m], 0) : 0
     return { slope, millimetres: goal[name]![sex] - now, slack: goal[name]![2] }
   }))
+  const means: Float64Array[] = []
   for (const sex of [0, 1] as const) {
-    const mean = new Float64Array(MODES), square = new Float64Array(MODES)
+    const mean = (means[sex] = new Float64Array(MODES)), square = new Float64Array(MODES)
     for (let i = 0; i < people; i++) {
       const identity = sample({ seed: i, sex, age: 30, blend: [0.1, 0.1 * (i % 3), 1, 0.35 * (i % 5)] })
       for (let m = 0; m < MODES; m++) (mean[m] += identity[m] / people), (square[m] += identity[m] ** 2 / people)
@@ -126,6 +137,9 @@ export function steering(model: Model, log = false): Float32Array {
     if (log) console.log('size of the moves', moves.map((v) => Math.hypot(...v).toFixed(3)).join(' '))
   }
   add(6, Float32Array.from(spread))
+  const step = apart(measures, means)
+  for (const sex of [0, 1]) for (let m = 0; m < MODES; m++) out[sex * MODES + m] += (sex ? APART : -APART) * step[m]
+  if (log) console.log('step from the mean woman to the mean man', Math.hypot(...means[1].map((v, m) => v - means[0][m])).toFixed(3), 'without what is measured', Math.hypot(...step).toFixed(3))
   return out
 }
 
