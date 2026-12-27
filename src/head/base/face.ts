@@ -213,7 +213,11 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   add(calm, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4) - 0.5 * young)
   add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
   const at = (m: number): V3 => markOf(tables, calm, m), [high, low] = [at(62), at(66)]
-  shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, at(24)[1])
+  const slit = (line: number): V3 => {
+    const start = tables.lines.shape.slice(0, line).reduce((a, b) => a + b, 0), ends = [start, start + tables.lines.shape[line] - 1].map((i): V3 => { const v = tables.lines.data[i] * 3; return [calm[v], calm[v + 1], calm[v + 2]] })
+    return Math.abs(ends[0][0]) < Math.abs(ends[1][0]) ? ends[0] : ends[1]
+  }
+  shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, [{ slit: slit(0), corner: at(42) }, { slit: slit(2), corner: at(39) }], at(24)[1])
   seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
   const resting: Expression = { ...corners(person.seed), lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person.seed) }

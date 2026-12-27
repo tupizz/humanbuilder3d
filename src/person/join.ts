@@ -2,7 +2,9 @@
 import { bone } from '../body/skeleton.ts'
 import type { Tables } from '../head/base/file.ts'
 import { smoothstep } from '../head/math.ts'
+import { female, male } from './anthropometry.ts'
 import { vertexNormals, type SkinnedPart } from './part.ts'
+import { mix } from './person.ts'
 import type { Vec3 } from './vec.ts'
 
 export interface JoinedPerson extends SkinnedPart {
@@ -139,14 +141,12 @@ export function fitNeck(positions: Float32Array, plan: NeckPlan, low: Vec3, high
 export interface HeadPlace { scale: number; joint: Vec3; to: Vec3 }
 export const placed = (points: ArrayLike<number>, { scale, joint, to }: HeadPlace): Float32Array => Float32Array.from(points, (v, i) => to[i % 3] + (v - joint[i % 3]) * scale)
 
-/** So large that its length and its height miss the asked ones by the same share. */
-export function placeHead(skin: Float32Array, landmarks: Record<string, ArrayLike<number>>, asked: { length: number; height: number }, joint: Vec3, on: Vec3, crown: number): HeadPlace {
-  let high = -Infinity, front = -Infinity, back = Infinity
-  for (let i = 0; i < skin.length; i += 3) {
-    high = Math.max(high, skin[i + 1])
-    if (Math.abs(skin[i]) < 0.004 && skin[i + 1] > landmarks.n[1] + 0.03) (front = Math.max(front, skin[i + 2])), (back = Math.min(back, skin[i + 2]))
-  }
-  const scale = Math.sqrt((asked.length / (front - back)) * (asked.height / (high - landmarks.gn[1])))
+/** The model draws faces of the right size. A person whose skull is larger than usual has a face that follows by 0.7 of that, as in ANSUR II. */
+export function placeHead(skin: Float32Array, asked: { length: number; breadth: number }, sex: number, joint: Vec3, on: Vec3, crown: number): HeadPlace {
+  let high = -Infinity
+  for (let i = 1; i < skin.length; i += 3) high = Math.max(high, skin[i])
+  const usual = mix(female.headlength.mean, male.headlength.mean, sex) * mix(female.headbreadth.mean, male.headbreadth.mean, sex)
+  const scale = 1 + 0.7 * (Math.sqrt((asked.length * asked.breadth) / usual) - 1)
   return { scale, joint, to: [on[0], crown - (high - joint[1]) * scale, on[2]] }
 }
 

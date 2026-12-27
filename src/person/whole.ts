@@ -37,7 +37,7 @@ export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   let crown = -Infinity
   for (let i = 1; i < body.positions.length; i += 3) crown = Math.max(crown, body.positions[i])
 
-  const built = poser(base, person)(), at = placeHead(built.head.positions, built.head.landmarks, asked.head, headJoint(base, person), high, crown)
+  const built = poser(base, person)(), at = placeHead(built.head.positions, asked.head, person.sex, headJoint(base, person), high, crown)
   const place = (p: ArrayLike<number>) => placed(p, at), point = (p: V3) => [...place(p)] as V3
   const skin = place(built.head.positions), positions = wearHead(plan, skin, body.positions), first = plan.cut.length
   plan.own.forEach((v, i) => skin.set(positions.subarray((first + i) * 3, (first + i) * 3 + 3), v * 3))
