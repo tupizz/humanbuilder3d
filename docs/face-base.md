@@ -68,3 +68,12 @@ Two fresh critics, each blind to which sheet was which, compared twelve heads of
 The first chose the proof with 96% confidence, 6/10 against 3/10, and read fear in two heads; the opening of the eyes was corrected after that.
 The second chose it with 95%, 6/10 against 2.5/10, read nobody as angry or afraid (two stern, one wary) and guessed the sex of all twelve.
 Both name what still gives it away: brows like loose wires, soft cheeks shared by all twelve, age that is only drawn on the skin.
+
+## Judged: tag face-base-2
+
+One fresh critic, blind to which sheet was which, compared the twelve people of this tag with those of `face-base-1`.
+It chose this tag with 85% confidence, 5.5/10 against 4/10.
+Do they look like twelve unrelated people? "Cousins, not strangers", against "one large family" before: width, cheeks, jaw and age now differ, while skull, ears, spacing of the eyes and the line of the mouth still look shared.
+How old is each one? The guesses miss the true age by 5 years on average (11 at worst), against 16 (30 at worst) before.
+Sex was read right in eleven of twelve; the woman of 51 was taken for a man, without certainty.
+Worst first, what gives it away: brows and lashes, eyes without a bright glint and with too vivid a blue, pores that are the same everywhere, one straight closed mouth for everybody, one skull and neck for everybody.
