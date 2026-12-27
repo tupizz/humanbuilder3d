@@ -467,7 +467,8 @@ export class Learned {
         const pitch = model.foot('swingPitch', u, side) * size + (off.goal.pitch - first) * (1 - smooth(u * 1.6)) + (on.pitch - last) * smooth((u - 0.4) / 0.6)
         // the leg swings from the hip as measured; where it left the floor and where it has to land bend that path
         // the difference at the start is one of angles: the recorded shortening of a bent knee would snap a straight one
-        const a0 = 1 - smooth(u / 0.7), a1 = smooth((u - 0.3) / 0.7), [upper, lowerLeg] = this.segments
+        // on our treads, shorter than the recorded ones, the thigh begins steeper: kept on for long it would lift the knee to the hip
+        const a0 = 1 - smooth(u / (to.kind === 'down' ? 0.35 : 0.7)), a1 = smooth((u - 0.3) / 0.7), [upper, lowerLeg] = this.segments
         const chain = (thigh: number, knee: number) => [upper * Math.sin(thigh) + lowerLeg * Math.sin(thigh - knee), -upper * Math.cos(thigh) - lowerLeg * Math.cos(thigh - knee)]
         const recorded = (x: number) => [model.foot('swingThigh', x, side) * size, model.foot('swingKnee', x, side) * size]
         const long = Math.hypot(off.from[1], off.from[2]), knee0 = Math.PI - Math.acos(clamp((upper ** 2 + lowerLeg ** 2 - long ** 2) / (2 * upper * lowerLeg), -1, 1))
