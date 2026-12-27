@@ -60,7 +60,7 @@ export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], pers
   for (const v of skin) top = Math.max(top, all[v * 3 + 1])
   const taller = 0.0045 * draw(1.8), lean = 0.0028 * draw(1.8)
   // The line between the lips: corners up or down, a dip or a bow in the middle, a little askew.
-  const corners = 0.0009 + 0.0011 * draw(), bow = 0.00045 * draw(), askew = 0.0004 * draw()
+  const young = smoothstep(42, 24, person.age), corners = 0.0009 + 0.0005 * young + 0.0011 * draw() * (1 - 0.5 * young), bow = 0.00045 * draw(), askew = 0.0004 * draw()
   const { middle, corner } = mouth
   for (const v of skin) {
     const x = all[v * 3], y = all[v * 3 + 1], z = all[v * 3 + 2], up = clamp((y - brow - 0.008) / (top - brow - 0.008), 0, 1)

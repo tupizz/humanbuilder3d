@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { brotliCompressSync } from 'node:zlib'
 import { pack, small, type Tables } from '../../src/head/base/file.ts'
 import { Region } from '../../src/head/cage.ts'
-import { ownFields } from './fields.ts'
+import { ageSigns, ownFields } from './fields.ts'
 import { readModel, readNet, VERTICES, type Model } from './model.ts'
 import { MODES, readMarks, steering } from './steer.ts'
 
@@ -63,6 +63,7 @@ export function reduce(model: Model, modes: number, bits: 8 | 16): Tables {
   put('tongue', 12)
   const marks = readMarks()
   const lines = lidLines(model, [[marks[42][0], marks[45][0]], [marks[39][0], marks[36][0]]])
+  const signs = ageSigns(model, MODES)
   const joints = kept.map((k) => Float32Array.from(model.jointIdentity.subarray(k * 12 + 6, k * 12 + 12)))
   return {
     template: small([model.template], 16, [VERTICES, 3]),
@@ -77,6 +78,7 @@ export function reduce(model: Model, modes: number, bits: 8 | 16): Tables {
     lines: { data: Uint16Array.from(lines.flat()), shape: lines.map((l) => l.length) },
     eyes: { data: Float32Array.from([...model.joints.subarray(6, 12), ...joints.flatMap((j) => [...j])]), shape: [kept.length + 1, 6] },
     steer: { data: steering(model), shape: [7, MODES] },
+    signs: { data: signs.data, shape: [signs.rows, MODES] },
     own: small(ownFields(model), 8, [4, VERTICES, 3]),
     ...Object.fromEntries(readNet().flatMap(({ kernel, bias }, i) => [
       [`kernel${i}`, small([kernel], 16, [kernel.length / bias.length, bias.length])],

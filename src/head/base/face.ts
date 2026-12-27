@@ -71,7 +71,7 @@ function seal(all: Float32Array, { pairs, around }: Seal) {
   // The lining goes with the lip in front of it, or it stands out through a thin one.
   for (const { vertex, side, inside, home, near } of around) {
     if (!inside) continue
-    const lip = side > 0 ? 0 : 1, much = smoothstep(0.02, 0.3, Math.abs(side))
+    const lip = side > 0 ? 0 : 1, much = smoothstep(0.01, 0.1, Math.abs(side))
     for (let k = 0; k < 3; k++) {
       const carried = home[k] + near.reduce((sum, [p, share]) => sum + share * (all[(lip ? pairs[p].lower : pairs[p].upper) * 3 + k] - pairs[p].home[lip][k]), 0)
       all[vertex * 3 + k] += much * (carried - all[vertex * 3 + k])
@@ -103,11 +103,19 @@ export function identityOf({ tables }: Base, person: Person): Float32Array {
   }
   const own = createRng(person.seed, 'face.own'), steer = tables.steer.data, { bmi, years } = lifeOf(person)
   const by = (row: number, k: number) => steer[row * MODES + k] * (1 - person.sex) + steer[(row + 1) * MODES + k] * person.sex
-  return x.map((v, k) => {
+  const drawn = x.map((v, k) => {
     if (k >= MODES) return v
     const missing = Math.sqrt(Math.max(0, OPEN ** 2 - steer[SPREAD * MODES + k] ** 2))
     return clamp(v + missing * clamp(own.normal(), -2.2, 2.2), -2.8, 2.8) + by(YOUNG, k) + bmi * by(BMI, k) + years * by(YEAR, k)
   })
+  // Bags, hollows and folds come with the draw at any age. The young keep a sixth of what they got above the average.
+  const { data, shape } = tables.signs, signs = shape[0] / 2, young = smoothstep(42, 26, person.age)
+  if (young) for (let s = 0; s < signs; s++) {
+    let much = 0
+    for (let k = 0; k < MODES; k++) much += data[s * MODES + k] * drawn[k]
+    if (much > 0) for (let k = 0; k < MODES; k++) drawn[k] -= (5 / 6) * young * much * data[(signs + s) * MODES + k]
+  }
+  return drawn
 }
 // The net draws everybody at about half the spread of real heads along the large directions. The rest is added until
 // lengths and widths spread as in the tables of tools/gnm/steer.ts.
@@ -207,10 +215,11 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
     for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
   })
   const { bmi, old } = lifeOf(person), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
-  // Fat fills the hollows and weighs on the jowl.
-  add(calm, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6))
-  add(calm, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi))
-  add(calm, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4))
+  // Fat fills the hollows and weighs on the jowl. The average head is of no age: the young are fuller and smoother than it.
+  const young = smoothstep(42, 24, person.age)
+  add(calm, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6) - 0.35 * young)
+  add(calm, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi) - 0.15 * young)
+  add(calm, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4) - 0.5 * young)
   add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
   const at = (m: number): V3 => markOf(tables, calm, m), [high, low] = [at(62), at(66)]
   shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, at(24)[1])
