@@ -188,7 +188,12 @@ function hollows(head: Head, { near, start }: Around): { small: Float32Array; wi
       let deep = 0
       for (let k = 0; k < 3; k++) deep += (soft[i * 3 + k] - positions[i * 3 + k]) * normals[i * 3 + k]
       if (pass) wide[i] = smoothstep(0.0002, 0.0022, deep)
-      else small[i] = smoothstep(0.00005, 0.0007, deep)
+      else {
+        // Where the mesh is coarse, a gentle curve lies as far from its neighbours as a crease does where it is fine.
+        let edge = 0
+        for (let e = start[i]; e < start[i + 1]; e++) edge += Math.hypot(positions[near[e]] - positions[i * 3], positions[near[e] + 1] - positions[i * 3 + 1], positions[near[e] + 2] - positions[i * 3 + 2])
+        small[i] = smoothstep(0.00005, 0.0007, deep * Math.min(1, (0.0025 * (start[i + 1] - start[i])) / edge) ** 2)
+      }
     }
   }
   return { small, wide }
