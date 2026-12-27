@@ -6,8 +6,7 @@ import type { Person } from '../person/person.ts'
 import type { SkinPaint } from '../skin/paint.ts'
 import { beardShare, browShade } from './facial.ts'
 import { placesOf } from './places.ts'
-import { scalpOf } from './scalp.ts'
-import { whisker } from './grow.ts'
+import { scalpOf, whisker } from './scalp.ts'
 import { hairSpec } from './spec.ts'
 
 /** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
@@ -29,13 +28,15 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const q = scalp.local(p)
     const d = scalp.inside(q)
     const length = scalp.length(q)
-    const density = scalp.density(q) * smoothstep(-1, 10, d)
+    // Over the forehead and the temples the roots fade in further back than the hair itself, or their edge would show as a painted one.
+    const bare = smoothstep(0, 40, q[2])
+    const density = scalp.density(q) * smoothstep(-1 + 3 * bare, 10 + 18 * bare, d)
     const beard = beardShare(places, spec, p, i, person.seed)
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length), beard * (spec.beard === 'none' ? shaven : 0.45))
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     const under = 0.9 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(2, 16, d) * smoothstep(1, 9, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
     paint.cavity[to] = Math.max(paint.cavity[to], under)
-    const shade = Math.max(under, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
+    const shade = Math.max(under, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.55 * brow(p) * (1 - 0.6 * spec.grey))
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= 1 - shade * (1 - Math.min(1, cast[k] / paint.color[to * 3 + k]))
   }
 }

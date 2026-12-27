@@ -50,6 +50,9 @@ export interface Scalp {
   bangs(q: V3): boolean
 }
 
+/** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
+export const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-6, 2, q[2]) * smoothstep(54, 46, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
+
 export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const random = createRng(seed, 'hair.scalp')
   const [ox, oy, oz] = places.origin
@@ -86,7 +89,9 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
     const side = q[0] < 0 ? 57 : 0
     const ragged = wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9
-    const d = q[1] - curve(line, angle) - ragged
+    // The line climbs steeply at the temples, where the way straight down to it is far longer than the way across.
+    const mm = (Math.hypot(q[0], q[2] + 5) * Math.PI) / 180, slope = (curve(line, angle + 3) - curve(line, angle - 3)) / 6 / Math.max(mm, 0.3) * smoothstep(-5, 20, q[1]) * smoothstep(0, 15, q[2])
+    const d = (q[1] - curve(line, angle)) / Math.sqrt(1 + slope * slope) - ragged
     return Math.min(d, earGap(q))
   }
 
@@ -97,7 +102,10 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     if (d <= 0) return 0
     // Clipped hair has no edge: it thins out over two centimetres of nape and sideburn.
     const low = spec.fade > 0 ? smoothstep(20, -5, q[1]) : 0
-    let v = 0.12 * (1 - low) + (0.88 + 0.12 * low) * smoothstep(0, 11 + 11 * low, d)
+    // At the temples the hair gets sparse over a finger's breadth, and where the hairline has gone back it left single hairs behind.
+    const ahead = smoothstep(5, 45, q[2]) * smoothstep(10, 45, q[1])
+    const ramp = 11 + 11 * low + ahead * (8 * smoothstep(20, 50, Math.abs(q[0])) + 34 * back)
+    let v = 0.12 * (1 - low) + (0.88 + 0.12 * low) * smoothstep(0, ramp, d)
     if (spec.crown > 0) {
       const crown = Math.hypot(q[0] / 62, (q[1] - crownCentre[1]) / 62, (q[2] - crownCentre[2]) / 75)
       v *= 1 - spec.crown * 0.96 * smoothstep(1.35, 0.65, crown)
@@ -112,7 +120,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   /** The front of the crown, a finger or two behind the hairline, in a blunt wedge. */
   const bangs = (q: V3) => {
     if (spec.bangs === 'none' || q[2] < 20) return false
-    const wide = spec.bangs === 'full' ? 56 : 44, deep = spec.bangs === 'full' ? 34 : 24
+    const wide = spec.bangs === 'full' ? 58 : 44, deep = spec.bangs === 'full' ? 34 : 24
     const x = Math.abs(q[0]) + 3 * wobble(seed + 4, q[2] / 9)
     return x < wide && inside(q) + (8 * x) / wide < deep
   }
@@ -141,16 +149,20 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       if (spec.nape === spec.side) L *= 0.55 + 0.45 * smoothstep(-30, 25, q[1])
       if (spec.male) L *= 0.35 + 0.65 * smoothstep(0, 16, earGap(q))
     }
-    return L
+    const burns = spec.cut === 'tied' || (spec.way === 'back' && spec.side > 40) ? smoothstep(0, 0.3, whisker(spec, q)) : 0
+    return burns ? L + (Math.min(L, 7) - L) * burns : L
   }
 
   const tie: V3 = spec.tie ? [0, ...spec.tie] : [0, 40, -122]
   const comb = (q: V3, n: V3, fore = false): V3 => {
     let d: V3
-    if (spec.cut === 'tied') d = normalize(sub(tie, q))
+    if (spec.cut === 'tied') d = normalize(add(normalize(sub(tie, q)), scale([0, -2, 0.6], whisker(spec, q))))
     else if (spec.way === 'back') {
       // Up from the forehead, over the head and down behind it; at the sides past the top of the ear.
       d = [0.004 * q[0], -0.12 - 1.1 * smoothstep(-20, -75, q[2]) - 0.35 * smoothstep(70, 20, q[1]), -1]
+      // Sideburns grow down in front of the ear.
+      const burns = spec.side > 40 ? whisker(spec, q) : 0
+      d = [d[0], d[1] - 2 * burns, d[2] + 0.9 * burns]
     } else if (spec.way === 'parted') {
       // Sharp along the parting; behind its end the two sides flow back together.
       const soft = 0.5 + 45 * smoothstep(-5, -50, q[2])
@@ -159,8 +171,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       d = [side * (0.18 + 1.0 * sweep), -0.55, -0.35 - 0.55 * sweep]
       // Beside bangs the hair of the temple falls straight down and closes the gap to them.
       const down = spec.bangs === 'none' ? 0 : 0.85 * smoothstep(5, 30, q[2]) * smoothstep(38, 52, Math.abs(q[0])) * smoothstep(100, 80, q[1])
-      if (down) d = [d[0] * (1 - down) + side * 0.15 * down, d[1] - down, d[2] * (1 - down) + 0.12 * down]
-      if (fore) d = spec.bangs === 'full' ? [0.006 * q[0], -0.4, 1] : [side * 0.75, -0.4, 0.55]
+      if (down) d = [d[0] * (1 - down) + side * 0.15 * down, d[1] - down, d[2] * (1 - down) + (spec.bangs === 'full' ? 0.5 : 0.12) * down]
+      if (fore) d = spec.bangs === 'full' ? [0.017 * q[0], -0.6, 1] : [side * 0.95, -0.4, 0.5]
     } else {
       // Out of the whorl in a spiral; forward on top, down at the sides and back.
       const ahead = spec.way === 'forward', away = sub(q, whorl)
