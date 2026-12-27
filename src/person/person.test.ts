@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { female, male } from './anthropometry.ts'
 import { measure } from './measure.ts'
 import { NECK_RING, neckRing } from './neck.ts'
-import { createPerson, limits, weightOf } from './person.ts'
+import { createPerson, weightOf } from './person.ts'
+import { inRange } from './range.ts'
 import { fromQuery, toQuery } from './url.ts'
 
 describe('person record', () => {
@@ -21,12 +22,11 @@ describe('person record', () => {
     expect(weightOf({ height: 1.8, fat: 0.2, muscle: 64 / 3.24 })).toBeCloseTo(80, 6)
   })
 
-  it('gives a child a child stature', () => {
-    // CDC 2000 median at 7 years: girls 1.218 m, boys 1.220 m
-    for (const sex of [0, 1]) {
-      const heights = Array.from({ length: 200 }, (_, s) => createPerson(s, { age: 7, sex }).height)
-      expect(heights.reduce((a, b) => a + b) / heights.length).toBeCloseTo(1.22, 1)
-      expect(Math.max(...heights)).toBeLessThanOrEqual(limits(7, sex).height[1])
+  it('keeps everybody inside the bodies that the learned model knows', () => {
+    const wild = { fat: 0.7, muscle: 40, age: 7, proportions: { shoulders: 2.5 } }, thin = { fat: 0, muscle: 1, age: 120, proportions: { shoulders: -2.5 } }
+    for (let seed = 0; seed < 200; seed++) for (const patch of [{}, wild, thin]) {
+      const p = createPerson(seed, patch)
+      expect(inRange(p)).toEqual(p)
     }
   })
 

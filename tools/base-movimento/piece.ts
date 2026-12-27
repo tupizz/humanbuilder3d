@@ -1,0 +1,207 @@
+/** One recorded piece, fitted to a leg, a side and a speed; and what a source of movement says at one moment. */
+import { planted, type FootShape } from '../../src/motion/feet.ts'
+import type { Frame } from '../../src/motion/mover.ts'
+import type { FootGoal } from '../../src/motion/solver.ts'
+import { clamp, mix } from '../../src/person/person.ts'
+import type { Vec3 } from '../../src/person/vec.ts'
+import { lower } from './learned.ts'
+
+export type Kind = 'stop' | 'halt' | 'start' | 'crouch' | 'lift' | 'pick'
+export interface Recorded { kind: Kind; foot: Side; /** when the hand is lowest, for what is done standing */ low?: number; froude: number; seconds: number; step: number; rows: number[][] }
+export interface Library { names: string[]; pieces: Recorded[] }
+export type Side = 'l' | 'r'
+export const SIDES = ['l', 'r'] as const, deg = Math.PI / 180, G = 9.81
+export const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
+export const smooth = (t: number) => ((t = clamp(t, 0, 1)), t * t * (3 - 2 * t))
+/** starts and ends without a push */
+export const gentle = (t: number) => ((t = clamp(t, 0, 1)), t * t * t * (10 + t * (6 * t - 15)))
+export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const MIRRORED = ['x', 'list', 'turn', 'side', 'twist', 'roll', 'face', 'wristX']
+export const ARM = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation', 'fist', 'shrug'] as const
+/** How much faster or slower than recorded a piece may be played, half of it in the steps and half in their time: as far as
+ *  no piece slid more than 6 mm or snapped above 60 g on a man of 1.78 m (README). */
+export const BEND: Record<Kind, [number, number]> = { stop: [0.6, 1.35], halt: [0.85, 1.2], start: [0.6, 1.2], crouch: [1, 1], lift: [1, 1], pick: [1, 1] }
+
+/** a hand on something: where the palm touches, away from the thing, along the fingers; `weight` is how far the arm has given itself to it */
+export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3 }
+/** hips, trunk, head and arms in the world, by name; angles in radians */
+export type Body = Record<string, number>
+export interface Stand { x: number; z: number; yaw: number }
+/** a foot of a source: its footprint while it is down, else how long until it lands */
+export interface Foot { stand?: Stand; goal: FootGoal; left: number }
+export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number } }
+export interface Place { x: number; y: number; z: number; heading: number }
+export interface Source { at: Place; look(): Look; advance(dt: number): void }
+
+export const put = (o: Place, x: number, z: number): [number, number] => {
+  const c = Math.cos(o.heading), s = Math.sin(o.heading)
+  return [o.x + x * c + z * s, o.z - x * s + z * c]
+}
+
+/** One recording, for a leg of this length, mirrored if the other foot is needed and played at `bend` times its speed. */
+export class Piece {
+  seconds: number
+  readonly stands: Record<Side, (Stand & { from: number; to: number })[]>
+  private readonly rows: Record<string, number[]> = {}
+  private readonly dt: number
+  private readonly leg: number
+  readonly kind: Kind
+  readonly low: number
+  constructor(names: string[], r: Recorded, leg: number, mirror: boolean, bend: number) {
+    const long = Math.sqrt(bend)
+    this.kind = r.kind
+    this.leg = leg
+    this.dt = (r.step * Math.sqrt(leg / G)) / long
+    this.seconds = (r.seconds * Math.sqrt(leg / G)) / long
+    names.forEach((n, i) => {
+      if (!r.rows[i]) return
+      const last = n.at(-1), own = last === 'L' || last === 'R', base = own ? n.slice(0, -1) : n
+      const flip = mirror && (MIRRORED.includes(base) || base === 'footX' || base === 'yaw') ? -1 : 1
+      const size = base === 'z' || base === 'footZ' ? long : 1
+      this.rows[mirror && own ? base + (last === 'L' ? 'R' : 'L') : n] = r.rows[i].map((v) => (v * flip * size) / 1000)
+    })
+    // somebody who looked at something in the hall looks ahead now, and turns the head as they did
+    const face = this.rows.face, usual = [...face].sort((a, b) => a - b)[face.length >> 1]
+    this.rows.face = face.map((v) => 14 * deg * Math.tanh((v - usual) / (14 * deg)))
+    const still = r.low !== undefined, calm = r.kind === 'lift' || r.kind === 'start' ? this.rows.look[0] : this.rows.look.at(-1)!
+    this.rows.look = this.rows.look.map((v) => 4 * deg + (v - calm) * (still ? 1 : 0.6))
+    this.low = (r.low ?? 0) * Math.sqrt(leg / G)
+    this.stands = { l: this.standsOf('L'), r: this.standsOf('R') }
+  }
+  /** where each foot stood, from the part of its contact when it was flat */
+  private standsOf(s: string) {
+    const down = this.rows['down' + s], out: (Stand & { from: number; to: number })[] = []
+    for (let i = 0; i < down.length; i++) {
+      if (down[i] < 0.5) continue
+      let j = i
+      while (j + 1 < down.length && down[j + 1] >= 0.5) j++
+      const flat: number[] = []
+      for (let k = i; k <= j; k++) if (Math.abs(this.rows['pitch' + s][k]) < 9 * deg) flat.push(k)
+      const use = flat.length ? flat : [Math.round((i + j) / 2)]
+      const mean = (n: string) => use.reduce((sum, k) => sum + this.rows[n + s][k], 0) / use.length
+      out.push({ from: i * this.dt < 0.08 ? -1 : i * this.dt, to: j === down.length - 1 ? Infinity : j * this.dt, x: mean('footX') * this.leg, z: mean('footZ') * this.leg, yaw: mean('yaw') })
+      i = j
+    }
+    return out
+  }
+  /** Hips that would be too high for a foot to reach its print come down beforehand, not when the foot is already there. */
+  bow(shape: FootShape, half: number) {
+    const { height, x, z, turn } = this.rows, L = this.leg
+    const hipAt = (i: number, s: Side): Vec3 => {
+      const c = s === 'l' ? half : -half
+      return [x[i] * L + c * Math.cos(turn[i]), shape.ankle + height[i] * L, z[i] * L - c * Math.sin(turn[i])]
+    }
+    // somebody who sets one foot almost before the other would run one shin through the other on wider legs
+    const steps = SIDES.flatMap((s) => this.stands[s].map((q) => ({ s, q }))).filter((o) => o.q.from >= 0 && o.q.to < Infinity).sort((a, b) => a.q.from - b.q.from)
+    for (const { s, q } of steps) {
+      const by = this.stands[other(s)].findLast((o) => o.from < q.from)
+      if (by) q.x = s === 'l' ? Math.max(q.x, by.x + 0.09) : Math.min(q.x, by.x - 0.09)
+    }
+    for (const s of SIDES)
+      for (const q of this.stands[s]) {
+        if (q.to === Infinity) continue
+        // a foot is off the floor a little before it is fast enough to be seen leaving, and no later than its leg lasts
+        q.to -= 0.04
+        const landed = Math.max(...this.stands[other(s)].filter((o) => o.from < q.to).map((o) => o.from))
+        for (let t = Math.max(q.from + 0.1, landed + 0.05); t < q.to; t += this.dt / 2) {
+          const i = Math.round(t / this.dt), hip = hipAt(i, s), pitch = Math.max(this.rows['pitch' + s.toUpperCase()][i] - 14 * deg, -58 * deg), a = planted(shape, q.x, 0, q.z, q.yaw, pitch).ankle
+          if (hip[2] > a[2] + 0.2 * L && Math.hypot(hip[0] - a[0], hip[1] - a[1], hip[2] - a[2]) > 0.998 * L) q.to = t
+        }
+      }
+    // a step too long for this leg is set down a little shorter: the body bows for it by 3 % of the leg at most
+    for (const { s, q } of steps) {
+      const i = Math.min(height.length - 1, Math.round(q.from / this.dt)), hip = hipAt(i, s), pitch = this.rows['pitch' + s.toUpperCase()][i]
+      while (hip[2] < q.z - 0.1 * L && lower(planted(shape, q.x, 0, q.z, q.yaw, pitch).ankle, hip, 0.993 * L) > 0.03 * L) q.z -= 0.005
+    }
+    const need = height.map((_, i) => {
+      let most = 0
+      for (const s of SIDES) {
+        const t = i * this.dt, on = this.stands[s].find((q) => q.from >= 0 && t >= q.from - this.dt && t <= q.to)
+        if (!on) continue
+        const hip = hipAt(i, s)
+        // behind the body the heel rises instead
+        if (hip[2] - on.z > 0.1 * L) continue
+        most = Math.max(most, lower(planted(shape, on.x, 0, on.z, on.yaw, this.rows['pitch' + s.toUpperCase()][i]).ankle, hip, 0.993 * L))
+      }
+      return most / L
+    })
+    const span = 0.3 / this.dt
+    this.rows.height = height.map((h, i) => h - need.reduce((most, n, k) => Math.max(most, n * gentle(1.1 - Math.abs(i - k) / span)), 0))
+  }
+  /** Less of what turns and leans to a side, about the way it begins. */
+  calm(names: string[], share: number) {
+    for (const n of names) this.rows[n] = this.rows[n].map((v) => (n === 'x' ? this.rows.x[0] * (1 - share) : 0) + v * share)
+  }
+  at(name: string, t: number): number {
+    const v = this.rows[name], x = clamp(t / this.dt, 0, v.length - 1), i = Math.min(v.length - 2, Math.floor(x)), u = x - i
+    const a = v[Math.max(0, i - 1)], b = v[i], c = v[i + 1], d = v[Math.min(v.length - 1, i + 2)]
+    return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)))
+  }
+}
+
+/** A recorded piece on the floor of the world; a stop goes over into the person's own rest. */
+export class Playing implements Source {
+  t = 0
+  readonly at: Place
+  readonly piece: Piece
+  protected readonly shape: FootShape
+  protected readonly leg: number
+  private readonly hands: Body
+  protected readonly rest?: { body: Body; from: number; long: number }
+  constructor(piece: Piece, at: Place, leg: number, shape: FootShape, hands: Body, rest?: Body, when?: { from: number; long: number }) {
+    this.piece = piece
+    this.at = at
+    this.leg = leg
+    this.shape = shape
+    this.hands = hands
+    if (rest) {
+      const last = Math.max(...SIDES.map((s) => piece.stands[s].at(-1)!.from))
+      const from = Math.max(last + 0.1, piece.seconds - 1.2)
+      this.rest = { body: rest, from, long: 1.5, ...when }
+    }
+  }
+  /** the last foot has landed and the body is quiet */
+  get over() {
+    return this.rest ? this.t > this.rest.from + this.rest.long : this.t >= this.piece.seconds - 1e-6
+  }
+  /** near enough to rest to set off again */
+  get quiet() {
+    return !!this.rest && this.t > this.rest.from + this.rest.long * 0.45
+  }
+  advance(dt: number) {
+    this.t += dt
+  }
+  look(): Look {
+    const p = this.piece, t = this.t, o = this.at, L = this.leg, v = (n: string) => p.at(n, t)
+    const [x, z] = put(o, v('x') * L, v('z') * L)
+    const body: Body = { ...this.hands, x, z, y: o.y + this.shape.ankle + v('height') * L, turn: o.heading + v('turn'), face: o.heading + v('face') }
+    for (const n of ['tilt', 'list', 'flex', 'side', 'twist', 'look', 'roll']) body[n] = v(n)
+    for (const s of SIDES) for (const [n, name] of [['flex', 'armFlex'], ['abd', 'armAbd'], ['rot', 'armRot'], ['elbow', 'elbow']]) body[`${s}.${n}`] = v(name + s.toUpperCase())
+    let state: Frame['state'] = p.kind === 'halt' ? 'run' : 'walk'
+    const still = this.rest ? gentle((t - this.rest.from) / this.rest.long) : 0
+    if (this.rest) {
+      const w = still, to = this.rest.body
+      for (const n of Object.keys(body)) body[n] += (n === 'turn' || n === 'face' ? wrap(to[n] - body[n]) : to[n] - body[n]) * w
+      if (t > this.rest.from) state = 'stand'
+    }
+    const feet = {} as Look['feet']
+    for (const s of SIDES) {
+      const S = s.toUpperCase(), list = p.stands[s], on = list.find((q) => t >= q.from && t <= q.to)
+      const stand = (q: Stand): Stand => { const [a, b] = put(o, q.x, q.z); return { x: a, z: b, yaw: o.heading + q.yaw } }
+      const print = (q: Stand, when: number) => { const f = stand(q); return planted(this.shape, f.x, o.y, f.z, f.yaw, p.at('pitch' + S, when) * (1 - still)) }
+      if (on) {
+        feet[s] = { stand: stand(on), goal: print(on, t), left: 0 }
+        continue
+      }
+      const next = list.find((q) => q.from > t), last = list.findLast((q) => q.to < t), t0 = last ? last.to : 0, t1 = next ? next.from : p.seconds
+      const u = clamp((t - t0) / Math.max(0.05, t1 - t0), 0, 1), w = smooth(u)
+      const path = (when: number): Vec3 => { const [a, b] = put(o, p.at('footX' + S, when) * L, p.at('footZ' + S, when) * L); return [a, o.y + this.shape.ankle + p.at('footY' + S, when) * L, b] }
+      // the recorded path, bent so that it leaves from and lands on our own footprints
+      const here = path(t), a = path(t0), b = path(t1), off = last ? print(last, t0) : undefined, land = next ? print(next, t1) : undefined
+      const ankle = here.map((k, i) => k + (off ? (off.ankle[i] - a[i]) * (1 - w) : 0) + (land ? (land.ankle[i] - b[i]) * w : 0)) as Vec3
+      const yaw = o.heading + (off && land ? mix(last!.yaw, next!.yaw, w) : (last ?? next)!.yaw)
+      feet[s] = { goal: { ankle, pitch: p.at('pitch' + S, t), yaw, toes: (off?.toes ?? 0) * (1 - smooth(u * 2.2)) + (land?.toes ?? 0) * smooth(u * 3 - 2) }, left: Math.max(0, t1 - t) }
+    }
+    return { body, feet, state, still }
+  }
+}

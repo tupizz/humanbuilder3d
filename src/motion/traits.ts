@@ -27,6 +27,8 @@ export interface Traits {
   /** forward bend of the upper back, degrees, and knee bend when standing */
   stoop: number
   standKnee: number
+  /** the least a knee bends on the way, degrees */
+  softKnee: number
   /** degrees the neck is carried further ahead than at 25 */
   neck: number
   /** furthest the shin can lean over a planted foot, degrees */
@@ -34,6 +36,11 @@ export interface Traits {
   /** how fast the person changes posture, 1 a young adult */
   agility: number
 }
+
+/** Somebody standing. `over` is the place of the mass as a share of the way from the ankle to the ball of the foot, halfway
+ *  between 136 adults on X-rays and a force plate (48 mm, PMC5382592) and 114 adults with markers (8.1 % of the leg).
+ *  `back` is how far the trunk leans behind the hips so that ear and seventh vertebra come over the feet as theirs do, degrees. */
+export const STANDS = { over: 0.36, back: 4.5 }
 
 /** Piecewise line through (age, value) points. */
 const byAge = (age: number, points: [number, number][]) => {
@@ -71,7 +78,10 @@ export function traits(person: Person, m: Measures): Traits {
     // a degree of the neck moves it by 0.73
     neck: 0.22 * Math.max(0, person.age - 25),
     stoop: 14 * older + clamp(-strong, 0, 1) * 3,
-    standKnee: 3 + 5 * older + 0.12 * heavy,
+    // people stand on straight legs, 1.6 +- 4.5 degrees past straight at any age (PMC5382592); this much is left so that
+    // the leg does not tremble as the weight sways
+    standKnee: 4,
+    softKnee: 3 + 5 * older + 0.12 * heavy,
     dorsi: 36 - 9 * older - 0.45 * heavy,
     agility: (1 - 0.35 * older) * (1 - 0.012 * heavy) * (1 + 0.1 * strong),
   }

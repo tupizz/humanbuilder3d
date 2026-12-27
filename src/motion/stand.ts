@@ -12,17 +12,17 @@ const ease = (t: number) => {
   return x * x * x * (x * (x * 6 - 15) + 10)
 }
 
-/** the free foot moves again when its place differs by this much */
-export const FREE_STEP = { time: 0.42, apart: 0.03, turned: 8 * deg }
+/** The free foot moves again when its place differs by this much. People who wait take 0.7 to 1.6 s over it, 1.0 in the middle (tools/base-espera); the shorter end keeps it a small thing. */
+export const FREE_STEP = { time: 0.78, apart: 0.03, turned: 8 * deg }
 
 export interface Print { x: number; y: number; z: number; yaw: number }
 
-/** The foot `u` of the way from one footprint to the next: the heel leaves first, the sole lands flat. */
-export function smallStep(foot: FootShape, from: Print, to: Print, left: FootGoal, u: number): FootGoal {
-  const go = ease((u - 0.1) / 0.85)
+/** The foot `u` of the way from one footprint to the next: the heel leaves first, the sole lands flat. `calm`: nobody is turning, so the toes stay down until the heel is up. */
+export function smallStep(foot: FootShape, from: Print, to: Print, left: FootGoal, u: number, calm = false): FootGoal {
+  const go = ease((u - (calm ? 0.24 : 0.1)) / (calm ? 0.68 : 0.85))
   const far = Math.hypot(to.x - from.x, to.z - from.z)
-  const heel = -12 * deg * ease(u / 0.24) * (1 - ease((u - 0.3) / 0.5))
-  const height = (0.03 + 0.01 * clamp(far / 0.2, 0, 1)) * ease((u - 0.08) / 0.4) * (1 - ease((u - 0.48) / 0.52))
+  const heel = (calm ? -17 : -12) * deg * ease(u / (calm ? 0.34 : 0.24)) * (1 - ease((u - (calm ? 0.36 : 0.3)) / 0.5))
+  const height = ((calm ? 0.018 : 0.03) + 0.01 * clamp(far / 0.2, 0, 1)) * ease((u - (calm ? 0.22 : 0.08)) / 0.4) * (1 - ease((u - 0.48) / 0.52))
   const goal = planted(foot, from.x + (to.x - from.x) * go, from.y + (to.y - from.y) * go, from.z + (to.z - from.z) * go, from.yaw + wrap(to.yaw - from.yaw) * go, heel)
   goal.ankle[1] += height
   // whatever the foot was doing when it left dies away early
@@ -34,8 +34,8 @@ export function smallStep(foot: FootShape, from: Print, to: Print, left: FootGoa
   return goal
 }
 
-/** Height of the chest over the breath: in for 40 % of it, out for 50 %, then a pause. From -1 to 1. */
+/** Height of the chest over the breath: in for 40 % of it, out for 50 %, then a pause. From -1, where every breath ends, to 1 at depth 1. */
 export function breathing({ phase, depth }: NonNullable<Ask['breath']>): number {
   const u = phase - Math.floor(phase)
-  return depth * (u < 0.4 ? -Math.cos((Math.PI * u) / 0.4) : u < 0.9 ? Math.cos((Math.PI * (u - 0.4)) / 0.5) : -1)
+  return depth * (u < 0.4 ? 1 - Math.cos((Math.PI * u) / 0.4) : u < 0.9 ? 1 + Math.cos((Math.PI * (u - 0.4)) / 0.5) : 0) - 1
 }
