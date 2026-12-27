@@ -3,7 +3,7 @@
 The body people see is MHR 1.2.2 (Momentum Human Rig, Meta), a statistical model of real bodies under Apache 2.0.
 Only our own reduced files are in git, and `src/body/data/MANIFEST.json` holds their hashes and the hashes of the makers' files.
 The licence and the list of our changes are in `docs/licences/mhr.txt`.
-The formula body described in `docs/body.md` stays in the code until the last tab has left it.
+No page builds the formula body of `docs/body.md` any more; it stays in the repository for its tests and sheets.
 
 ## Making the data
 
