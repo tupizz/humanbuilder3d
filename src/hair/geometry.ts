@@ -182,7 +182,7 @@ function fair(strands: Strand[], mixed: boolean): Strand[] {
 }
 
 export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false }: RibbonOptions): Ribbons {
-  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close : s.wound ? close * 0.4 : close, turns[i]))
+  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close : close, turns[i]))
   let points = 0
   for (const k of kept) points += k.length
   const verts = points * 2
@@ -199,13 +199,13 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     const gone = keep.map((k, i) => (whole += i ? Math.hypot(p[k * 3] - p[keep[i - 1] * 3], p[k * 3 + 1] - p[keep[i - 1] * 3 + 1], p[k * 3 + 2] - p[keep[i - 1] * 3 + 2]) : 0))
     const single = s.column === Column.hair, turn = gone[keep.indexOf(turns[which])] / whole
     // A lock gathers its hairs over its first millimetres; cut off square at the root it would show as a card.
-    const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : s.column >= Column.braid ? 0.6 : 1
+    const roots = (s.column <= Column.wisp && s.from === 0) || s.column >= Column.ringlet ? 0.25 : s.column >= Column.braid ? 0.6 : 1
     // Columns that repeat start anywhere, or neighbours would wind in step.
-    const start = s.from - (s.column >= Column.braid ? s.random * 7.3 % 1 : 0), stretch = 1 - s.from
+    const stretch = 1 - s.from, start = s.phase !== undefined ? s.phase - stretch : s.from - (s.column >= Column.braid ? s.random * 7.3 % 1 : 0)
     for (let i = 0; i < n; i++) {
       let from = Math.max(0, i - 1), to = Math.min(n - 1, i + 1)
       // The hairs of a lock do not all bend at the same place, so it turns more softly than its middle line.
-      if (s.column <= Column.wisp && !s.wound) {
+      if (s.column <= Column.wisp) {
         while (from > 0 && gone[i] - gone[from] < SOFT) from--
         while (to < n - 1 && gone[to] - gone[i] < SOFT) to++
       }
@@ -221,7 +221,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
       // One lock rises over another, but light runs over the hair as over one surface: what lies on the head shines along that.
-      const rise = (tx * nx + ty * ny + tz * nz) / tl, flat = s.column <= Column.wisp && !s.wound ? LIES * Math.max(0, Math.min(1, (0.85 - Math.abs(rise)) / 0.35)) * rise * tl : 0
+      const rise = (tx * nx + ty * ny + tz * nz) / tl, flat = s.column <= Column.wisp ? LIES * Math.max(0, Math.min(1, (0.85 - Math.abs(rise)) / 0.35)) * rise * tl : 0
       const fx = tx - nx * flat, fy = ty - ny * flat, fz = tz - nz * flat, fl = Math.hypot(fx, fy, fz) || 1
       // Stubs stand among others that no grid sees.
       if (s.normal) ([nx, ny, nz] = s.normal), (d[0] = 1.6)

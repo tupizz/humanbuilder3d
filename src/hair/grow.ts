@@ -240,17 +240,17 @@ function wave(points: V3[], length: number, radius: number, pitch: number, phase
   })
 }
 
-/** Winds the path into a curl of its own; `radius` and `pitch` in mm. It opens at the root and closes to the full curl within one turn, or `open` mm. */
-function coiled(points: V3[], radius: number, pitch: number, phase: number, hand: number, open = pitch, turns = 5.5): V3[] {
+/** Winds the path into a curl of its own; `radius` and `pitch` in mm. It opens at the root and closes to the full curl within one turn. */
+function coiled(points: V3[], radius: number, pitch: number, phase: number, hand: number): V3[] {
   const gone = [0]
   for (let i = 1; i < points.length; i++) gone.push(gone[i - 1] + 1000 * Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1], points[i][2] - points[i - 1][2]))
-  const long = gone[points.length - 1], steps = Math.max(3, Math.round((long / pitch) * turns)), out: V3[] = [points[0]]
+  const long = gone[points.length - 1], steps = Math.max(3, Math.round((long / pitch) * 5.5)), out: V3[] = [points[0]]
   for (let k = 1, i = 1; k <= steps; k++) {
     const s = (long * k) / steps
     while (i < points.length - 1 && gone[i] < s) i++
     const a = points[i - 1], b = points[i], f = (s - gone[i - 1]) / Math.max(1e-6, gone[i] - gone[i - 1])
     const t = normalize([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), side = normalize(cross(t, Math.abs(t[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), up = cross(t, side)
-    const turn = hand * ((2 * Math.PI * s) / pitch) + phase, r = (radius * smoothstep(0, open, s)) / 1000
+    const turn = hand * ((2 * Math.PI * s) / pitch) + phase, r = (radius * smoothstep(0, pitch, s)) / 1000
     out.push(add(add(a, scale([b[0] - a[0], b[1] - a[1], b[2] - a[2]], f)), add(scale(side, r * Math.sin(turn)), scale(up, r * Math.cos(turn)))))
   }
   return out
@@ -288,7 +288,7 @@ function growLong(g: Growth): Strand[] {
     const left = cutBelow(points, line)
     return { root, q, length: length * left, rank, points, width: 0, column: 0 }
   }
-  let locks = spread(g, curly ? (springs ? 320 : 1300) : spec.cut === 'long' ? 450 : 530, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
+  let locks = spread(g, curly ? (springs ? 680 : 1300) : spec.cut === 'long' ? 450 : 530, 'hair.locks', (q) => scalp.density(q) * (1 - (spec.way === 'back' ? 1 : 0.92) * whisker(spec, q)) * smoothstep(2, 12, scalp.inside(q))).map((r) => lockOf(r, 0))
   if (spec.bangs !== 'none') for (const r of spread(g, 3400, 'hair.bangs', (q) => (scalp.bangs(q) ? smoothstep(-1, 6, scalp.inside(q)) : 0))) locks.push(lockOf(r, 0))
   // It runs away from the whorl on every side, so more of it starts there.
   if (spec.way !== 'back' && !curly) for (const r of spread(g, 1500, 'hair.whorl', (q) => 0.9 * smoothstep(48, 26, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) locks.push(lockOf(r, 0))
@@ -302,18 +302,25 @@ function growLong(g: Growth): Strand[] {
   for (const l of locks) {
     const roll = random.next()
     const edge = smoothstep(0, 16, scalp.inside(l.q)) * smoothstep(1, 10, Math.abs(scalp.parting(l.q)))
-    // A thin one by itself at the edge would lie on the skin like a string.
-    if (springs && (edge < 0.7 || (l.rank <= 0.3 && l.q[2] > 10))) continue
-    if (springs && l.rank > 0.3) {
-      const wide = 5 + 6 * random.next()
-      const points = coiled(l.points, wide, 21 + 3 * wide * (0.7 + 0.6 * random.next()), 6.28 * random.next(), random.next() < 0.5 ? -1 : 1, 80, l.rank > 0.55 ? 13 : 6)
-      for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
+    if (springs) {
+      // One by itself at the edge would lie on the skin like a string.
+      if (edge < 0.7 || (l.q[2] > 10 && l.rank <= 0.3)) continue
+      const wide = 12 + 12 * random.next()
+      let points = wave(l.points, l.length, 2 + 2 * random.next(), 90 + 60 * random.next(), 6.28 * random.next(), centre)
+      const clear = () => { for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008 + wide / 5000) }
+      clear()
+      // Turned aside by neck and shoulder it bends slowly.
+      smooth(points), smooth(points)
+      clear()
+      points = round(points)
       if (astray(points, l.q)) continue
-      push(points, 8 + 4 * random.next(), random.next() < 0.75 ? Column.full : Column.lock, 0, 0.5, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.4 * (random.next() - 0.5), undefined, 40)
-      out[out.length - 1].wound = true
+      // Neighbours wind together, or each would hide the turns of the next and leave only leaves of hair.
+      const repeat = 88 * (1 + 0.15 * drift(noise + 17, l.q, 45)), end = points[points.length - 1][1] * 1000
+      push(points, wide, drift(noise + 15, l.q, 40) > 0 ? Column.ringlet : Column.mirrored, 1 - l.length / repeat, 0.06, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + 0.3 * (random.next() - 0.5))
+      out[out.length - 1].phase = -end / repeat + 1.2 * drift(noise + 5, l.q, 30) + 0.05 * random.normal()
       continue
     }
-    const column = springs ? Column.coil : curly && edge > 0.35 ? (roll < 0.82 ? Column.curl : roll < 0.94 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.45 ? Column.full : roll < 0.8 ? Column.lock : Column.thin
+    const column = curly && edge > 0.35 ? (roll < 0.82 ? Column.curl : roll < 0.94 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.45 ? Column.full : roll < 0.8 ? Column.lock : Column.thin
     // Two wide locks that pass through each other meet along a square line.
     const width = Math.min(curly ? 13 : 9.5, (curly ? 9 : l.rank < 0.45 ? 12 : 9) * (0.35 + 1.1 * random.next())) * (spec.way === 'back' ? 0.12 + 0.88 * edge : 0.25 + 0.75 * edge)
     const points = wave(l.points, l.length, radius * (0.4 + 0.5 * drift(noise + 11, l.q, 33) + 1.0 * random.next()), pitch * (1 + 0.18 * drift(noise + 13, l.q, 45) + 0.06 * random.normal()), 2.4 * drift(noise + 5, l.q, 55) + 0.35 * random.normal(), centre)

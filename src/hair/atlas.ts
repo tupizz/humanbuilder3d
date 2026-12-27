@@ -5,7 +5,7 @@ import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
-export const ATLAS_COLUMNS = 13
+export const ATLAS_COLUMNS = 15
 const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
@@ -135,6 +135,24 @@ function curl(random: Rng, count: number): Hair[] {
   })
 }
 
+/** A spring of hair: five bunches that wind side by side, in front on the way down to the right and behind on the way back, and a few hairs that wind on their own. Stands for two turns and repeats; `hand` -1 winds the other way. */
+function ringlet(random: Rng, count: number, hand: number): Hair[] {
+  const bunches = Array.from({ length: 5 }, (_, i) => ({ beside: (i - 2) * 0.36 + random.range(-0.06, 0.06), radius: 0.33 + 0.05 * random.next(), shade: random.next(), phase: random.range(0, 6.283) }))
+  return Array.from({ length: count }, (_, i) => {
+    const bunch = bunches[i % 5], alone = random.next() < 0.12
+    const beside = bunch.beside + (alone ? 0.3 : 0.1) * random.normal(), radius = bunch.radius + (alone ? 0.06 : 0.018) * random.normal(), z = random.next(), bob = random.range(0, 6.283)
+    return {
+      whole: true, samples: 3000, half: alone ? 0.0045 : 0.006, shade: 0.6 * bunch.shade + 0.4 * random.next(),
+      at(t, out) {
+        const a = t * 6.283 * 2 + 0.55 * beside + 0.13 * Math.sin(t * 6.283 + bunch.phase) + 0.08 * Math.sin(t * 12.566 + bob)
+        out[0] = 0.5 + hand * Math.max(-0.47, Math.min(0.47, 0.78 * radius * Math.sin(a) + 0.17 * beside))
+        out[1] = 0.57 + 0.28 * Math.cos(a) + 0.15 * z
+        out[2] = t * 0.9999
+      },
+    }
+  })
+}
+
 /** Cut hair a few millimetres long: many roots all along the ribbon, nearly parallel. The column stands for 5 by 10 mm. */
 function clipped(random: Rng, count: number): Hair[] {
   return Array.from({ length: count }, () => {
@@ -214,5 +232,7 @@ export function lockAtlas(): Mips {
   bake(data, Column.braid, braid(random, 90))
   bake(data, Column.loc, loc(random, 110))
   bake(data, Column.curl, curl(random, 40))
+  bake(data, Column.ringlet, ringlet(random, 95, 1))
+  bake(data, Column.mirrored, ringlet(random, 95, -1))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }
