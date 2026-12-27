@@ -27,7 +27,7 @@ try {
     await page.screenshot({ path: file })
     results.push({ control: label, file, ok: problems.length === 0, ...(await stats()) })
   }
-  for (const [label, share] of [['Altura', 0.85], ['Gordura', 0.8], ['Idade', 0.85]] as const) {
+  for (const [label, share] of [['Altura', 0.85], ['Peso', 0.7], ['Gordura', 0.8]] as const) {
     const values = () => page.locator('.row output').allTextContents()
     const before = JSON.stringify(await values())
     const box = (await page.getByRole('slider', { name: label, exact: true }).boundingBox())!

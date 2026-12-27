@@ -62,6 +62,7 @@ export const view: View = {
       world.add(mesh.object, floor.object)
       moving = { mesh, mover, floor, person, level: 0 }
       info.buildMs = Math.round(buildMs)
+      info.changeMs = Math.round(changeMs)
       costs?.add('person', changeMs)
       ;(window as unknown as { PERSON: boolean }).PERSON = true
     }, (why) => {

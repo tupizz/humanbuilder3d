@@ -15,5 +15,5 @@ data.catch((error) => postMessage({ error: String(error) }))
 self.onmessage = async ({ data: person }: MessageEvent<Person>) => {
   const skin = await data, start = performance.now(), asked = targets(person), body = solve(person, asked)
   const joined = learnedSkin(skin, body), measures = learnedMeasures(person, asked, body)
-  postMessage({ person, joined, mark: skin.mark, measures, scale: body.scale, buildMs: performance.now() - start } satisfies Built)
+  postMessage({ person, joined, mark: skin.worn.mark, measures, scale: body.scale, buildMs: performance.now() - start } satisfies Built)
 }

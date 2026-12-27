@@ -4,6 +4,7 @@ import { fold, readFolds } from '../../../src/body/folds.ts'
 import type { Angles } from '../../../src/body/joints.ts'
 import { forward, skin, skinMatrices, type Pose, type World } from '../../../src/body/pose.ts'
 import { grounded, POSES } from '../../../src/body/poses.ts'
+import { relax, relaxed } from '../../../src/body/relax.ts'
 import { restJoints } from '../../../src/body/rig.ts'
 import { bone } from '../../../src/body/skeleton.ts'
 import { learnedSkin, MARK, readSkin } from '../../../src/body/skin.ts'
@@ -20,12 +21,15 @@ export const DATA = await readSkin(file('person-2.bin')), FOLDS = await readFold
 
 export function figure(person: Person) {
   const asked = targets(person), body = solve(person, asked), measures = learnedMeasures(person, asked, body), joined = learnedSkin(DATA, body), rest = restJoints(measures)
-  const live = new Float32Array(joined.positions.length)
+  const live = new Float32Array(joined.positions.length), area = relaxed(joined.positions, joined.indices, rest, body.scale)
   const pose = (at: Pose, folds = true): { positions: Float32Array; world: World } => {
     const world = forward(rest, at)
-    if (folds) fold(FOLDS, world, body.scale, live)
-    else live.fill(0)
-    return { positions: skin(joined.positions.map((v, i) => v + live[i]), joined.skinIndex, joined.skinWeight, skinMatrices(rest, world)), world }
+    const matrices = skinMatrices(rest, world)
+    if (folds) {
+      fold(FOLDS, world, body.scale, live)
+      relax(area, joined.positions, joined.skinIndex, joined.skinWeight, matrices, live)
+    } else live.fill(0)
+    return { positions: skin(joined.positions.map((v, i) => v + live[i]), joined.skinIndex, joined.skinWeight, matrices), world }
   }
   return { person, measures, joined, body, rest, pose, hold: (angles: Angles, folds = true) => pose(grounded(measures, angles), folds) }
 }
@@ -36,11 +40,12 @@ const COLORS: Record<number, number[]> = { [MARK.shirt]: [0.4, 0.42, 0.45], [MAR
 
 /** One mesh per colour with the normals of the whole skin, so a painted hem casts no edge. */
 export function clay(positions: Float32Array): PreviewMesh[] {
-  const normals = vertexNormals(positions, DATA.indices), sets = new Map<number[], number[]>()
-  DATA.mark.forEach((k, t) => {
+  const normals = vertexNormals(positions, DATA.worn.indices), sets = new Map<number[], number[]>()
+  DATA.worn.mark.forEach((k, t) => {
+    if (k === MARK.hidden) return
     const color = COLORS[k] ?? CLAY
     if (!sets.has(color)) sets.set(color, [])
-    sets.get(color)!.push(...DATA.indices.subarray(t * 3, t * 3 + 3))
+    sets.get(color)!.push(...DATA.worn.indices.subarray(t * 3, t * 3 + 3))
   })
   return [...sets].map(([color, own]) => ({ positions, normals, indices: Uint32Array.from(own), colors: Float32Array.from(positions, (_, i) => color[i % 3]), edges: new Uint32Array() }))
 }
