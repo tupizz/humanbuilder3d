@@ -163,7 +163,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     const gone = keep.map((k, i) => (whole += i ? Math.hypot(p[k * 3] - p[keep[i - 1] * 3], p[k * 3 + 1] - p[keep[i - 1] * 3 + 1], p[k * 3 + 2] - p[keep[i - 1] * 3 + 2]) : 0))
     const single = s.column === Column.hair
     // A lock gathers its hairs over its first millimetres; cut off square at the root it would show as a card.
-    const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : 1
+    const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : s.column >= Column.braid ? 0.6 : 1
     // Columns that repeat start anywhere, or neighbours would wind in step.
     const start = s.from - (s.column >= Column.braid ? s.random * 7.3 % 1 : 0), stretch = 1 - s.from
     for (let i = 0; i < n; i++) {

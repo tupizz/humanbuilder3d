@@ -82,6 +82,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     [145, -34],
     [180, -40 + random.normal() * 4],
   ]
+  // Looked up for every root that is tried, so once for each half degree.
+  const height = Float32Array.from({ length: 367 }, (_, i) => curve(line, i / 2))
   const phase = random.range(0, 100)
   /** mm from the bare skin round the ear */
   const earGap = (q: V3) => (Math.abs(q[0]) > 55 ? (Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry) - 1) * Math.min(ear.rz, ear.ry) : Infinity)
@@ -90,8 +92,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     const side = q[0] < 0 ? 57 : 0
     const ragged = wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9
     // The line climbs steeply at the temples, where the way straight down to it is far longer than the way across.
-    const mm = (Math.hypot(q[0], q[2] + 5) * Math.PI) / 180, slope = (curve(line, angle + 3) - curve(line, angle - 3)) / 6 / Math.max(mm, 0.3) * smoothstep(-5, 20, q[1]) * smoothstep(0, 15, q[2])
-    const d = (q[1] - curve(line, angle)) / Math.sqrt(1 + slope * slope) - ragged
+    const mm = (Math.hypot(q[0], q[2] + 5) * Math.PI) / 180, at = Math.round(angle * 2), slope = (height[Math.min(366, at + 6)] - height[Math.max(0, at - 6)]) / 6 / Math.max(mm, 0.3) * smoothstep(-5, 20, q[1]) * smoothstep(0, 15, q[2])
+    const d = (q[1] - height[at]) / Math.sqrt(1 + slope * slope) - ragged
     return Math.min(d, earGap(q))
   }
 

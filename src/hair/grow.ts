@@ -387,13 +387,13 @@ function growRopes(g: Growth): Strand[] {
   const { spec, scalp, field } = g
   const { random, out, push } = collector(g, 'hair.ropes')
   const noise = g.seed % 97, locs = spec.cut === 'locs', reach = random.range(-25, 35)
-  for (const { root, q } of spread(g, spec.fade > 0 ? 420 : locs ? 190 : 230, 'hair.locks', (q) => scalp.density(q) * smoothstep(20, 32, scalp.length(q)))) {
+  for (const { root, q } of spread(g, spec.fade > 0 ? 420 : locs ? 190 : 230, 'hair.locks', (q) => scalp.density(q) * smoothstep(20, 32, scalp.length(q)) * (spec.fade > 0 ? 1 : 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1])))) {
     const length = scalp.length(q) * (0.85 + 0.2 * random.next()), rank = Math.min(1, Math.max(0, scalp.inside(q) / 105))
     const points = hang(g, root, length, 3 + 11 * rank, Math.max(4, Math.round(length / 15)), 0.12 * drift(noise + 3, q, 30) + 0.1 * random.normal(), q[2] + 14 * random.normal() > reach)
     smooth(points)
     for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0025)
     const width = (spec.fade > 0 ? 5.5 : locs ? 8.5 : 7) * (0.85 + 0.3 * random.next())
-    push(points, width, locs ? Column.loc : Column.braid, 1 - length / (80 * (width / 7)), locs ? 0.9 : 0.6)
+    push(points, width, locs ? Column.loc : Column.braid, 1 - length / (80 * (width / 7)), spec.fade > 0 ? 0.8 : 0.45)
   }
   if (spec.fade > 0) clipped(g, push, random, (q) => smoothstep(28, 20, scalp.length(q)))
   stubs(g, push, (q) => 0.6 * smoothstep(0, 8, scalp.inside(q)))
