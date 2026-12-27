@@ -40,11 +40,12 @@ const COLORS: Record<number, number[]> = { [MARK.shirt]: [0.4, 0.42, 0.45], [MAR
 
 /** One mesh per colour with the normals of the whole skin, so a painted hem casts no edge. */
 export function clay(positions: Float32Array): PreviewMesh[] {
-  const normals = vertexNormals(positions, DATA.indices), sets = new Map<number[], number[]>()
-  DATA.mark.forEach((k, t) => {
+  const normals = vertexNormals(positions, DATA.worn.indices), sets = new Map<number[], number[]>()
+  DATA.worn.mark.forEach((k, t) => {
+    if (k === MARK.hidden) return
     const color = COLORS[k] ?? CLAY
     if (!sets.has(color)) sets.set(color, [])
-    sets.get(color)!.push(...DATA.indices.subarray(t * 3, t * 3 + 3))
+    sets.get(color)!.push(...DATA.worn.indices.subarray(t * 3, t * 3 + 3))
   })
   return [...sets].map(([color, own]) => ({ positions, normals, indices: Uint32Array.from(own), colors: Float32Array.from(positions, (_, i) => color[i % 3]), edges: new Uint32Array() }))
 }

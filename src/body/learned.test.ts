@@ -112,7 +112,7 @@ describe('people of the learned body', () => {
 describe('the skin', () => {
   test('is closed, weighted, dressed, and stands flat on the floor', () => {
     const { joined, measures } = figure(createPerson(12)), edges = new Map<string, number>()
-    for (let i = 0; i < joined.indices.length; i++) {
+    for (let i = 0; i < DATA.indices.length; i++) {
       const a = joined.indices[i], b = joined.indices[i % 3 === 2 ? i - 2 : i + 1], key = a < b ? `${a}:${b}` : `${b}:${a}`
       edges.set(key, (edges.get(key) ?? 0) + 1)
     }
@@ -121,6 +121,10 @@ describe('the skin', () => {
     expect(open).toBe(bareOpenEdges)
     for (let v = 0; v < DATA.count; v++) expect(joined.skinWeight[v * 4] + joined.skinWeight[v * 4 + 1] + joined.skinWeight[v * 4 + 2] + joined.skinWeight[v * 4 + 3]).toBeCloseTo(1, 5)
     expect(joined.positions.every(Number.isFinite)).toBe(true)
+    // the shoes come after the skin and go with foot and toes alone
+    const worn = joined.positions.length / 3 - DATA.count
+    expect(worn).toBeGreaterThan(0)
+    for (let v = DATA.count; v < DATA.count + worn; v++) expect(joined.skinWeight[v * 4] + joined.skinWeight[v * 4 + 1]).toBeCloseTo(1, 5)
     const under = (z: number) => {
       let low = Infinity
       for (let i = 0; i < joined.positions.length; i += 3) if (joined.positions[i] > 0 && Math.abs(joined.positions[i + 2] - z) < 0.02) low = Math.min(low, joined.positions[i + 1])
