@@ -8,6 +8,7 @@ import { neckRing, type NeckRing } from '../person/neck.ts'
 import type { Person } from '../person/person.ts'
 import { regionId, type SkinnedPart } from '../person/part.ts'
 import { bone } from '../body/skeleton.ts'
+import { foldsOf } from './folds.ts'
 import { landmarks } from './landmarks.ts'
 import { Region, buildCage, insideEye, type Cage } from './cage.ts'
 import { applyRow, compile, subdivide, type Matrix, type Subdivision } from './subdivide.ts'
@@ -169,14 +170,14 @@ function prepare(person: Person) {
   const neck = neckRing(body)
   const ring = ringPoints(neck)
   // Head frame: y = 0 at the ear canals; in depth the skull is centred over the neck where the body puts it.
-  const { g, op } = landmarks(shape)
+  const marks = landmarks(shape), { g, op } = marks
   const origin: V3 = [0, body.head.tragionY, body.head.centreZ - (g[2] + op[2]) / 2000]
   const local = ring.map((p) => scale(sub(p, origin), 1000))
   const ups = ring.map((_, i): V3 => [neck.tangents[i * 3], neck.tangents[i * 3 + 1], neck.tangents[i * 3 + 2]])
   const cage = buildCage(shape, local, ups)
   topology ??= buildTopology(cage)
   correct(cage, topology, local)
-  return { shape, cage, neck, ring, origin, top: topology }
+  return { shape, cage, neck, ring, origin, marks, top: topology }
 }
 
 // No face is a mirror image: small odd fields, the same for skin and eyeballs.
@@ -209,8 +210,9 @@ export function headLandmarks(person: Person): Record<string, V3> {
 }
 
 export function buildHead(person: Person): Head {
-  const { shape, cage, neck, ring, origin, top } = prepare(person)
+  const { shape, cage, neck, ring, origin, marks, top } = prepare(person)
   const buffer = cageBuffer(cage, top)
+  const fold = foldsOf(shape, marks)
   const total = top.count + RING
   const positions = new Float32Array(total * 3)
   const local: V3[] = []
@@ -218,7 +220,7 @@ export function buildHead(person: Person): Head {
   const eyes = [cage.eye, { centre: [-cage.eye.centre[0], cage.eye.centre[1], cage.eye.centre[2]] as V3 }]
   for (let i = 0; i < top.count; i++) {
     let p = applyRow(top.matrix, i, buffer)
-    p = neckMuscles(p, shape, person.sex)
+    p = fold(neckMuscles(p, shape, person.sex))
     for (const eye of eyes) p = insideEye(eye, p, 0.2)
     local.push(p)
     positions.set(add(origin, scale(field(p), 0.001)), i * 3)

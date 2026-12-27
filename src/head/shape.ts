@@ -42,11 +42,11 @@ export const table = {
   creaseHeight: [4.8, 1.8, 3.8, 1.7],
   lidHood: [0.2, 0.8, 0.5, 0.9],
   innerFold: [-0.3, 0.7, -0.3, 0.7],
-  eyeSet: [-0.3, 1.8, 1, 2],
+  eyeSet: [-0.3, 1.6, 0.2, 1.7],
   browHeight: [14, 2.4, 10.5, 2.2],
   browArch: [1.3, 0.6, 0.3, 0.6],
   browRidge: [0, 0.8, 2.6, 1.3],
-  socket: [1.4, 1.5, 3, 1.6],
+  socket: [1.2, 1.4, 2, 1.5],
   orbitRim: [0.3, 1.3, 1.2, 1.4],
   foreheadSlope: [-0.6, 1.8, 3.2, 2.4],
   foreheadRound: [1.4, 1.5, -0.2, 1.5],
@@ -83,12 +83,14 @@ export const table = {
 // Kinds of ear, drawn apart from the rest: how broad the top is, how far the rim rolls, how high the inner ridge stands.
 const earKinds = {
   earTop: [0, 1, 0, 1], helixRoll: [0, 1, 0, 1], antihelix: [0, 1, 0, 1], conchaDepth: [0, 1, 0, 1], tragus: [0, 1, 0, 1],
+  // how strongly age shows under the eyes and on the throat
+  bags: [0, 1, 0, 1], bands: [0, 1, 0, 1],
 } satisfies Record<string, Row>
 
 export type ShapeName = keyof typeof table | keyof typeof earKinds
 export type Shape = Record<ShapeName, number> & Record<`depth_${TissuePoint}`, number> & {
   maleness: number
-  ageing: number // 0 at 35 and younger, 1 at 80
+  ageing: number // 0 at 28 and younger, 1 at 76
   nasolabial: number // depth of the fold, mm
 }
 
@@ -156,6 +158,8 @@ export function shapeOf(person: Person): Shape {
   }
   const ear = createRng(person.seed, 'face.ear')
   for (const name of Object.keys(earKinds) as (keyof typeof earKinds)[]) shape[name] = clamp(ear.normal(), -1.8, 1.8)
+  shape.bags = 1 + 0.3 * shape.bags
+  shape.bands = 1 + 0.35 * shape.bands
   // Chin and nose base sit on the same skull: drawn apart, some chins fall far behind.
   const usualGap = lerp(table.depthChin[0] - table.depthSubnasale[0], table.depthChin[2] - table.depthSubnasale[2], male)
   shape.depthChin = shape.depthSubnasale + clamp(shape.depthChin - shape.depthSubnasale, usualGap - 4, usualGap + 6)
@@ -176,8 +180,8 @@ export function shapeOf(person: Person): Shape {
   shape.upperVermilion -= 2.8 * old
   shape.lowerVermilion -= 3.6 * old
   shape.maleness = male
-  shape.ageing = clamp((age - 35) / 45, 0, 1)
-  shape.nasolabial = Math.max(0, 4 * shape.ageing + 0.25 * fat + 0.3 * random.normal())
+  shape.ageing = clamp((age - 28) / 48, 0, 1.1)
+  shape.nasolabial = Math.max(0.25, 0.5 + 3.6 * shape.ageing + 0.3 * fat + 0.3 * random.normal())
   // With age the brow and the tip of the nose come down and the upper lid folds over.
   shape.browHeight -= 2 * shape.ageing
   shape.lidHood += 2 * shape.ageing

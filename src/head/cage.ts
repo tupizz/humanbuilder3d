@@ -148,7 +148,7 @@ export function buildCage(shape: Shape, ring: V3[], ups: V3[]): Cage {
     // A short neck starts higher up the skull, so that the nape always has room to turn in.
     let anchor = anchors[u]
     const height = (a: number) => lerp(points[at(u, Math.floor(a))][1], points[at(u, Math.floor(a) + 1)][1], a % 1)
-    while (anchor > 7 && height(anchor) - ringY(u) < 46 * smoothstep(6, 13, u)) anchor -= 0.1
+    while (anchor > 7 && height(anchor) - ringY(u) < 72 * smoothstep(6, 14, u)) anchor -= 0.1
     const from = Math.floor(anchor)
     const above = mix(points[at(u, from)], points[at(u, from + 1)], anchor % 1)
     // The last row lands just above the ring, so the edge has nothing to fold over, and arrives the way the neck runs.
