@@ -172,13 +172,16 @@ export function thickness(spec: HairSpec, length: number): number {
   return solid / 0.05
 }
 
+/** mm: longer hair falls by its weight, shorter hair stands as it was combed */
+export const HANGS = 62
+
 export function growHead(g: Growth): Strand[] {
   const { spec } = g
   if (spec.cut === 'braids' || spec.cut === 'locs') return growRopes(g)
   if (spec.cut === 'shaved' || spec.cut === 'bald') return growClipped(g)
   if (spec.cut === 'tied') return growTied(g)
   if (spec.curl === 'coily') return growCoils(g)
-  return spec.top > 120 ? growLong(g) : growShort(g)
+  return spec.top > HANGS ? growLong(g) : growShort(g)
 }
 
 function collector(g: Growth, stream: string) {
@@ -252,7 +255,7 @@ function growLong(g: Growth): Strand[] {
     }
   }
   // The hair runs apart from the parting, so more of it starts there.
-  for (const { root, q } of spread(g, 5200, 'hair.parted', (q) => (scalp.inside(q) < 8 ? 0 : 0.8 * scalp.density(q) * smoothstep(16, 5, Math.abs(scalp.parting(q)))))) {
+  for (const { root, q } of spread(g, 5200, 'hair.parted', (q) => (scalp.inside(q) < 8 ? 0 : 0.8 * scalp.density(q) * Math.max(smoothstep(16, 5, Math.abs(scalp.parting(q))), spec.fringe ? smoothstep(-10, 10, q[2]) * smoothstep(50, 30, q[2]) : 0)))) {
     const length = 45 + 40 * random.next(), width = (curly ? 7 : 5) * (0.6 + 0.8 * random.next())
     const points = hang(g, root, length, mass * 0.3 * random.next(), 4, 0.3 * random.normal(), false)
     push(points, width, curly ? Column.coil : random.next() < 0.5 ? Column.full : Column.lock, 0, 0.4, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5))
@@ -274,8 +277,13 @@ function smooth(points: V3[]) {
 function growClipped(g: Growth): Strand[] {
   const { random, out, push } = collector(g, 'hair.clip')
   stubs(g, push, () => 1)
-  if (g.spec.cut === 'bald') for (const { root } of spread(g, 5500, 'hair.clipped', (q) => g.scalp.density(q))) {
+  if (g.spec.cut === 'bald') for (const { root, q } of spread(g, 7500, 'hair.clipped', (q) => g.scalp.density(q))) {
     const hair = 8 + 4 * random.next()
+    // The border of the ring is single hairs.
+    if (random.next() > smoothstep(0.35, 0.8, g.scalp.density(q))) {
+      push(walk(g, root, hair, 1.5 + random.next(), 1, 0.2, 0.5 * random.normal()), 0.11, Column.hair, 0, 0.3)
+      continue
+    }
     push(walk(g, root, hair * 1.6, 1.5 + random.next(), 1, 0.2, 0.3 * random.normal()), 2.6 + 2.4 * random.next(), Column.clipped, 0, 1)
   }
   return out

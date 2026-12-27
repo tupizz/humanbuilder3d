@@ -10,7 +10,7 @@ import sets, { type Cell, type Sheet } from './hair-sets.ts'
 
 
 async function bench(width = 390, height = 440, scale = 2) {
-  const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+  const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
   await server.listen()
   const base = server.resolvedUrls!.local[0]
   const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })

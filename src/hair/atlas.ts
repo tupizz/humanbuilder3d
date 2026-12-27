@@ -10,11 +10,11 @@ const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
 
-/** Halves the texture down to one texel; colour is weighed by coverage, and columns never mix while they are wider than one. */
+/** Halves the texture until each column is one texel wide; colour is weighed by coverage, and columns never mix. */
 function mips(width: number, height: number, data: Uint8Array): Mips {
   const levels = [{ width, height, data }]
-  for (let w = width, h = height, from = data; w > ATLAS_COLUMNS || h > 1; ) {
-    const nw = Math.max(ATLAS_COLUMNS, w >> 1), nh = Math.max(1, h >> 1)
+  for (let w = width, h = height, from = data; w > ATLAS_COLUMNS; ) {
+    const nw = w >> 1, nh = h >> 1
     const sx = w / nw, sy = h / nh
     const out = new Uint8Array(nw * nh * 4)
     for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {

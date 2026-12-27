@@ -170,7 +170,8 @@ export function ribbons(grown: Strand[], { centre, depth, weights }: RibbonOptio
       nx = (nx / nl) * 0.7 - d[1]; ny = (ny / nl) * 0.7 - d[2]; nz = (nz / nl) * 0.7 - d[3]
       nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
-      if (s.normal) [nx, ny, nz] = s.normal
+      // Stubs stand among others that no grid sees.
+      if (s.normal) ([nx, ny, nz] = s.normal), (d[0] = 1.6)
       const along = whole ? gone[i] / whole : i / (n - 1)
       const half = s.width * (single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5)
       const less = -(d[1] * nx + d[2] * ny + d[3] * nz)

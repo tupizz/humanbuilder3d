@@ -7,7 +7,7 @@ import type { Person } from '../person/person.ts'
 import type { Rgb } from './color.ts'
 import { beard, brows, lashes } from './facial.ts'
 import { ribbons, depthOf, weightsBelow, type Ribbons } from './geometry.ts'
-import { growHead } from './grow.ts'
+import { growHead, HANGS } from './grow.ts'
 import { scalpOf } from './scalp.ts'
 import { hairSpec, type HairSpec } from './spec.ts'
 import type { Strand } from './strand.ts'
@@ -28,7 +28,7 @@ export function buildHair(person: Person, head: Head, body: Surface, change?: (l
   const normals = vertexNormals(head.positions, head.indices)
   const skin: Surface = { positions: head.positions, indices: head.indices, normals }
   const [, oy] = head.origin
-  const long = spec.top > 120
+  const long = spec.top > HANGS
   const field = distanceField(body, [-0.24, oy - (long ? 0.55 : 0.2), head.origin[2] - 0.24], [0.24, oy + 0.21, head.origin[2] + 0.2])
 
   const scalpSkin = scatter(skin, (c, t) => {

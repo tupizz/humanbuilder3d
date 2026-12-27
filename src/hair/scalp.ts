@@ -138,7 +138,11 @@ export function scalpOf(head: Head, spec: HairSpec, seed: number): Scalp {
       const side = smoothstep(-soft, soft, across(q)) * 2 - 1
       const sweep = smoothstep(-30, 50, q[2])
       d = [side * (0.18 + 1.0 * sweep), -0.55, -0.35 - 0.55 * sweep]
-      if (spec.fringe && q[2] > 40 && q[1] > tr - 25) d = [side * 0.25, -0.5, 1]
+      if (spec.fringe) {
+        // The front of the crown falls forward; the change of way is spread over three centimetres.
+        const f = smoothstep(15, 45, q[2] + 4 * wobble(seed + 4, q[0] / 9)) * smoothstep(58, 44, Math.abs(q[0]))
+        d = [d[0] * (1 - f) + side * 0.25 * f, -0.5, d[2] * (1 - f) + f]
+      }
     } else {
       const away = sub(q, whorl)
       d = normalize(add(normalize(away), [0, -0.4, 0.25]))
