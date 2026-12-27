@@ -1,17 +1,27 @@
 /** A whole person on the stage: body, head, and all that hangs on the bone of the head. */
 import * as THREE from 'three/webgpu'
 import type { Pose } from '../../body/pose.ts'
+import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
+import type { Look } from '../../head/gaze.ts'
+import type { LidMoves } from '../../person/whole.ts'
 import { folding, skinMesh } from '../../render/bodyMesh.ts'
 import { headMesh } from '../../render/headMesh.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
 import type { Built } from './builder.ts'
+import type { Lids } from './worker.ts'
+
+const names = Object.keys(LIDS) as Lid[], DEG = Math.PI / 180
 
 export interface Figure {
   object: THREE.Group
   /** hangs in the bone of the head, in the coordinates of the person at rest */
   skull: THREE.Group
   pose(pose: Pose): void
+  /** where the eyes point and how far the lids are shut; the turn of the head belongs to the pose */
+  look(look: Look): void
+  /** from here on the lids move with the eyes and blink */
+  learn(lids: Lids): void
   dispose(): void
 }
 
@@ -33,11 +43,42 @@ export function figure({ whole, person, plan, mark, folds }: Built): Figure {
   bone.add(skull)
   look.dress(skull, whole.head, whole.parts, person, whole.irisPlane, whole.size)
   for (const part of skull.children) part.frustumCulled = false
+  const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z })), moving: THREE.Mesh[] = [], openLid = look.eyes.lid.value
+  const teach = (mesh: THREE.Mesh, { position, normal }: LidMoves) => {
+    // the renderer reads the moves only when it first meets a geometry
+    const old = mesh.geometry, next = new THREE.BufferGeometry(), list = (moves: Record<Lid, Float32Array>) => names.map((lid) => new THREE.BufferAttribute(moves[lid], 3))
+    next.setIndex(old.index)
+    for (const [name, attribute] of Object.entries(old.attributes)) next.setAttribute(name, attribute)
+    next.morphAttributes = { position: list(position), normal: list(normal) }
+    next.morphTargetsRelative = true
+    mesh.geometry = next
+    old.dispose()
+    mesh.updateMorphTargets()
+    moving.push(mesh)
+  }
   return {
     object: body.object, skull,
     pose(pose) {
       body.pose(pose, 0)
       head.follow()
+    },
+    look({ eyes: turns, shut }) {
+      balls.forEach(({ ball, z }, i) => {
+        ball.rotation.set(-turns[i % 2].pitch * DEG, turns[i % 2].yaw * DEG, 0, 'YXZ')
+        // A blink draws the eyeball back a little, which also keeps the dome behind the lid when the eye looks aside.
+        ball.position.z = z - 0.0016 * whole.size * shut
+      })
+      if (!moving.length) return
+      const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
+      const reach = (angle: number, way: keyof typeof LID_REACH) => Math.min(1.2, Math.max(0, angle / LID_REACH[way])) * open
+      // Half-way through a blink the lid still rides on the globe instead of cutting through it.
+      const weights: Record<Lid, number> = { shut, half: 4 * shut * open, up: reach(pitch, 'up'), down: reach(-pitch, 'down'), left: reach(yaw, 'left'), right: reach(-yaw, 'right') }
+      for (const mesh of moving) names.forEach((lid, i) => (mesh.morphTargetInfluences![i] = weights[lid]))
+      look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut
+    },
+    learn(lids) {
+      teach(head.mesh, lids.skin)
+      for (const [name, moves] of Object.entries(lids.parts)) teach(skull.children.find((part) => part.name === name) as THREE.Mesh, moves)
     },
     dispose() {
       for (const part of skull.children as THREE.Mesh[]) part.geometry.dispose()

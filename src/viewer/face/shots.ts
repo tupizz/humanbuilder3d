@@ -20,7 +20,7 @@ const bare = (page: Page, query: string) => (query.includes('ui=0') ? page.addSt
 
 async function open(page: Page, query: string) {
   await page.goto(`${base}?view=face&${query}`)
-  await page.waitForFunction('window.READY === true', undefined, { timeout: 60000 })
+  await page.waitForFunction('window.READY === true && window.PERSON === true', undefined, { timeout: 60000 })
   await bare(page, query)
   await page.waitForTimeout(250)
   if (!(await page.evaluate('!!window.FACE'))) throw new Error(`The face view did not mount: ${problems.join('\n')}`)
