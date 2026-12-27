@@ -13,6 +13,8 @@ const MAN = who(3, { sex: 1, age: 30, hair: { type: 'straight', length: 'short',
 const WOMAN = who(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long', colour: 'darkbrown' } })
 const COIL = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short' } })
 
+export const HEADS = { man: MAN, woman: WOMAN, coil: COIL }
+
 const around = (query: string, azimuths = [0, 40, 90, 180], focus = 'head'): Cell[] => azimuths.map((azimuth) => ({ query, shot: { azimuth, focus } }))
 
 const METHODS: [string, Build][] = [
@@ -29,8 +31,8 @@ export default function sets(name: string): Sheet[] {
     case 'quick': return [...sets('first'), ...sets('methods'), ...sets('close')]
     case 'first': return [{ name, columns: 4, cell: 390, cells: [...around(MAN), ...around(WOMAN, undefined, 'bust'), ...around(COIL)] }]
     case 'methods': return [
-      { name, columns: METHODS.length, cell: 390, cells: Object.entries({ man: MAN, woman: WOMAN, coil: COIL }).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who}: ${label}`, time: true, shot: { azimuth: 35, focus: who === 'woman' ? 'bust' : 'head' } }))) },
-      { name: 'methods-close', columns: METHODS.length, cell: 390, cells: Object.entries({ man: MAN, woman: WOMAN, coil: COIL }).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who} close: ${label}`, shot: { azimuth: 35, focus: 'temple' } }))) },
+      { name, columns: METHODS.length, cell: 390, cells: Object.entries(HEADS).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who}: ${label}`, time: true, shot: { azimuth: 35, focus: who === 'woman' ? 'bust' : 'head' } }))) },
+      { name: 'methods-close', columns: METHODS.length, cell: 390, cells: Object.entries(HEADS).flatMap(([who, query]) => METHODS.map(([label, build]): Cell => ({ query, build, label: `${who} close: ${label}`, shot: { azimuth: 35, focus: 'temple' } }))) },
     ]
     case 'close': return [{
       name, columns: 4, cell: 390, cells: [

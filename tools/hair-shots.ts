@@ -1,13 +1,11 @@
 /**
  * node tools/hair-shots.ts <set>[,<set>] [--gl] [--dry] : pictures from the hair bench in headless Chromium on the GPU.
- * A set is one of the lists below; contact sheets and a report land in out/hair/.
+ * A set is one of tools/hair-sets.ts; contact sheets and a report land in out/hair/. The set `numbers` measures instead: growth, drawing, flicker.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright'
 import { createServer } from 'vite'
-import sets, { type Cell, type Sheet } from './hair-sets.ts'
-
-
+import sets, { HEADS, type Cell, type Sheet } from './hair-sets.ts'
 
 async function bench(width = 390, height = 440, scale = 2) {
   const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
@@ -61,7 +59,7 @@ async function sheets(list: Sheet[], query = '') {
         shots.push({ png: await take(page, cell, last), label: cell.label })
         report[`${sheet.name} ${cell.label ?? cell.query}`] = last.info
       }
-      await contact(b.browser, shots, sheet.columns, sheet.cell, `out/hair/${sheet.name}.png`)
+      await contact(b.browser, shots, sheet.columns, sheet.cell, `out/hair/${sheet.name}${query ? '-gl' : ''}.png`)
     }
   } finally {
     report.problems = [...new Set(b.problems)].slice(0, 12)
@@ -71,6 +69,36 @@ async function sheets(list: Sheet[], query = '') {
   }
 }
 
-const list = (process.argv[2] ?? 'first').split(',').flatMap(sets)
+/** Growth, drawing and flicker of the three heads in numbers. */
+async function numbers(query: string) {
+  mkdirSync('out/hair', { recursive: true })
+  const b = await bench()
+  const report: Record<string, unknown> = {}
+  try {
+    const page = await b.open(query)
+    report.backend = await page.evaluate('window.LAB.backend')
+    for (const [name, who] of Object.entries(HEADS)) {
+      const grow = await page.evaluate((q) => (window as any).LAB.grow(q), who)
+      const made = await page.evaluate((q) => (window as any).LAB.person(q), who)
+      const measure = async (focus: string) => ({
+        flicker: await page.evaluate((focus) => (window as any).LAB.flicker({ focus, azimuth: 10 }), focus),
+        gpuMs: await page.evaluate((focus) => ((window as any).LAB.aim({ focus, azimuth: 10 }), (window as any).LAB.gpu()), focus),
+      })
+      const near = await measure('head'), far = await measure('person')
+      await page.evaluate((q) => (window as any).LAB.person(q, { bald: true }), who)
+      const bald = await page.evaluate(() => ((window as any).LAB.aim({ focus: 'head', azimuth: 10 }), (window as any).LAB.gpu()))
+      report[name] = { triangles: made.triangles, megabytes: made.megabytes, grow, near, far, baldGpuMs: bald }
+    }
+  } finally {
+    report.problems = [...new Set(b.problems)].slice(0, 12)
+    writeFileSync(`out/hair/numbers${query ? '-gl' : ''}.json`, JSON.stringify(report, null, 1))
+    console.log(JSON.stringify(report, null, 1))
+    await b.close()
+  }
+}
+
+const backend = process.argv.includes('--gl') ? '?gl=1' : ''
+const list = process.argv[2] === 'numbers' ? [] : (process.argv[2] ?? 'first').split(',').flatMap(sets)
 if (process.argv.includes('--dry')) console.log(list.map((s) => `${s.name}: ${s.cells.length}`).join('\n'))
-else await sheets(list, process.argv.includes('--gl') ? '?gl=1' : '')
+else if (process.argv[2] === 'numbers') await numbers(backend)
+else await sheets(list, backend)

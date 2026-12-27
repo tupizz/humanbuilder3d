@@ -132,9 +132,79 @@ async function gpu(times = 40) {
   return (performance.now() - start) / times
 }
 
+/** Brightness of the picture as it is aimed now, brought down to w by h. */
+const paper = new OffscreenCanvas(1, 1)
+function read(w: number, h: number): Float32Array {
+  stage.renderer.render(stage.scene, stage.camera)
+  paper.width = w
+  paper.height = h
+  const ink = paper.getContext('2d', { willReadFrequently: true })!
+  ink.imageSmoothingQuality = 'high'
+  ink.drawImage(stage.renderer.domElement, 0, 0, w, h)
+  const { data } = ink.getImageData(0, 0, w, h)
+  return Float32Array.from({ length: w * h }, (_, i) => (0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2]) / 255)
+}
+
+/**
+ * Turns the camera a little each frame and compares every frame with a picture of itself drawn `fine` times larger and
+ * brought down. What flickers is the part of the error that changes from one frame to the next. In shares of full white,
+ * over the pixels that hair covers in the finer picture.
+ */
+async function flicker(shot: Shot, count = 60, turn = 0.5, fine = 3) {
+  const { renderer } = stage, size = renderer.getSize(new THREE.Vector2()), ratio = renderer.getPixelRatio()
+  const w = Math.round(size.x * ratio), h = Math.round(size.y * ratio)
+  pictureHeight.value = h
+  let before: { error: Float32Array; ref: Float32Array } | undefined
+  let still = 0, error = 0, change = 0, motion = 0, jumps = 0, seen = 0, worst = 0
+  for (let f = 0; f < count; f++) {
+    aim({ ...shot, azimuth: (shot.azimuth ?? 0) + f * turn })
+    renderer.setPixelRatio(ratio)
+    const frame = read(w, h)
+    renderer.setPixelRatio(ratio * fine)
+    const ref = read(w, h)
+    shown!.hair!.object.visible = false
+    const bare = read(w, h)
+    shown!.hair!.object.visible = true
+    const e = frame.map((v, i) => v - ref[i])
+    let here = 0, changeHere = 0
+    for (let i = 0; i < e.length; i++) {
+      if (Math.abs(ref[i] - bare[i]) < 0.02) continue
+      still++
+      error += Math.abs(e[i])
+      if (!before) continue
+      const d = Math.abs(e[i] - before.error[i])
+      here++
+      changeHere += d
+      motion += Math.abs(ref[i] - before.ref[i])
+      if (d > 0.15) jumps++
+    }
+    change += changeHere
+    seen += here
+    worst = Math.max(worst, here ? changeHere / here : 0)
+    before = { error: e, ref }
+    if (f % 10 === 9) await frames(1)
+  }
+  renderer.setPixelRatio(ratio)
+  pictureHeight.value = 0
+  return { error: error / still, flicker: change / seen, worstFrame: worst, motion: motion / seen, jumpingPixels: jumps / seen }
+}
+
+/** Milliseconds to grow the hair of one person, several times over. */
+function grow(query: string, times = 9) {
+  const p = fromQuery(query)
+  const { head } = buildHeadScene(p)
+  const joined = joinPerson(buildBody(p), head)
+  const ms = Array.from({ length: times }, () => {
+    const start = performance.now()
+    buildHair(p, head, joined)
+    return performance.now() - start
+  })
+  return { first: ms[0], median: ms.slice(1).sort((a, b) => a - b)[(times - 1) >> 1], least: Math.min(...ms) }
+}
+
 Object.assign(window, {
   LAB: {
-    gpu,
+    gpu, flicker, grow,
     person, aim, frames,
     pictureHeight: (h: number) => (pictureHeight.value = h),
     stats: () => stage.stats,
