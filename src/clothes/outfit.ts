@@ -5,7 +5,7 @@ import { regionId } from '../person/part.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { at, smooth, type Body, type Garment } from './drape.ts'
-import { unroll, type Folds, type Relief } from './relief.ts'
+import { unroll, type Folds, type Live, type Relief } from './relief.ts'
 import { bent, clear, flexed, gathered, lifted, resting, rider, tucked } from './ride.ts'
 import { drapeShirt, shirtPattern, type Shirt } from './shirt.ts'
 import { drapeTrousers, trouserPattern, type Trousers } from './trousers.ts'
@@ -17,7 +17,7 @@ export interface Outfit {
   worn: Uint32Array
   /** the triangles of the body that the clothes hide */
   hidden: Uint8Array
-  /** the still folds of the shirt */
+  /** the folds of the shirt */
   relief: Relief
   /** where the trousers break: height of the hem, far below the floor for shorts, depth of the ankle and how far out it is */
   ankle: [hem: number, z: number, x: number]
@@ -45,6 +45,17 @@ export function outfit(cut: Cut, joined: JoinedPerson, measures: Measures): Outf
   for (let i = 1; i < shirt.outer * 3; i += 3) top = Math.max(top, shirt.positions[i])
   for (let i = 1; i < trousers.outer * 3; i += 3) low = Math.min(low, trousers.positions[i])
   return { shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [cut.snug ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden: shirt.hidden.map((h, t) => h | trousers.hidden[t]), neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1] }
+}
+
+/** What a pose does to the folds: a hanging arm presses them into the armpit, a raised one pulls them flat, and the waist creases where the trunk leans, bends or turns. */
+function creased(J: Vec3[], down: Vec3): Live {
+  const way = (a: string, b: string): Vec3 => { const d = [0, 1, 2].map((k) => J[at(b)][k] - J[at(a)][k]), l = Math.hypot(...d); return [d[0] / l, d[1] / l, d[2] / l] }
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const l = Math.hypot(...down), up: Vec3 = [-down[0] / l, -down[1] / l, -down[2] / l], aside = way('thigh_r', 'thigh_l'), ahead = cross(aside, up), clip = (v: number, most = 2) => Math.min(most, Math.max(0, v))
+  const arms = ['l', 'r'].flatMap((s) => { const arm = way(`upperarm_${s}`, `lowerarm_${s}`), hang = 0.2 + 0.8 * smooth(0.25, 0.9, -dot(arm, up)), swing = 1.3 * dot(arm, ahead); return [clip(hang + swing), clip(hang - swing)] })
+  const lean = 5 * dot(up, aside), turn = 2 * dot(way('upperarm_r', 'upperarm_l'), ahead), bend = 1.5 * Math.acos(Math.min(1, dot(way('pelvis', 'spine_01'), way('spine_02', 'spine_03'))))
+  const shoes = ['l', 'r'].map((s) => clip(1 + 2.5 * (dot(way(`foot_${s}`, `ball_${s}`), way(`foot_${s}`, `calf_${s}`)) + 0.5), 1.7))
+  return [arms[0], arms[1], arms[2], arms[3], clip(0.8 + bend + lean + turn), clip(0.8 + bend - lean - turn), shoes[0], shoes[1]]
 }
 
 /** The vertices of the uppers of both shoes. */
@@ -108,6 +119,6 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     const high = overSkin.fit(draw(put(shirt, 0, offset, matrices), J as Vec3[], down), skinned, normals, (v) => smooth(top + 0.08, top - 0.08, P[v * 3 + 1]) * side(v))
     lap(high, side)
     makeRoom(high, low, down, 1 - Math.max(l, r))
-    return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
+    return { trousers: beneath.finish(low), shirt: overSkin.finish(high), folds: creased(J as Vec3[], down) }
   }
 }

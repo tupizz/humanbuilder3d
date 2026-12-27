@@ -80,6 +80,11 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Garment & { 
   const tight = (l: number) => +snug * smooth(hip + 0.1, hip + 0.16, y0 + l * dy)
   const trunk = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy)
 
+  // how far the cloth stands off the skin, and where the chest stands out
+  const bare = new Float32Array(NT * NY); for (let i = 0; i < spread.length; i += 3) { const k = spread[i + 1] * NT + spread[i]; bare[k] = Math.max(bare[k], spread[i + 2]) }
+  const loose = (turn: number, y: number) => { const l = Math.min(NY - 1, Math.max(0, (y - y0) / dy)), skin = read(bare, turn / 360, l); return skin > 0.05 ? read(trunk, turn / 360, l) - skin : 0 }
+  let bust = pit; for (let y = pit - 0.12, far = 0; y < pit + 0.02; y += 0.01) { const out = read(bare, 0.06, (y - y0) / dy); if (out > far) (far = out), (bust = y) }
+
   // the sleeve hangs round the upper arm, on the left one; the right one is its mirror
   const long = Math.hypot(E[0] - S[0], E[1] - S[1], E[2] - S[2]), d: Vec3 = [(E[0] - S[0]) / long, (E[1] - S[1]) / long, (E[2] - S[2]) / long]
   const f: Vec3 = [-d[2] * d[0], -d[2] * d[1], 1 - d[2] * d[2]], fl = Math.hypot(...f); f.forEach((v, k) => (f[k] = v / fl))
@@ -111,5 +116,5 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Garment & { 
   // no thigh ever pulls the shirt
   const all = corners.filter((_, i) => part[(i / 3) | 0] === Part.band)
   const garment = sew(shirt.pattern, body, goal, hold, skin, normal, [{ ring: hem, rows: HEM, seamed: true }, ...sleeves.map((ring) => ({ ring, rows: HEM, seamed: true }))], isBand, (b) => (LEG.has(b) ? PELVIS : b), undefined, [neck, shirt.edge.seam], { triangles: all, seam: shirt.edge.seam, edge: neck, proud: CUTOFF.proud })
-  return { ...garment, folds: shirtFolds(pit, waist.y, low, zc, waist.radius) }
+  return { ...garment, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
 }
