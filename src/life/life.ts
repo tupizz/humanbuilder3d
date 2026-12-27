@@ -45,7 +45,7 @@ export class Life {
     const turning = attend.turning
 
     const noticed = this.notice.step(dt, seen, (s) => attend.away(frame, s) > Math.PI / 2)
-    const fresh = noticed.find((s) => s.id !== attend.looking)
+    const fresh = noticed.find((s) => s.id !== attend.looking || attend.glancing)
     if (fresh) {
       attend.watch(fresh, `the ${fresh.id} moved`)
       this.start(attend.why, true)
@@ -54,6 +54,7 @@ export class Life {
         stance.next()
         this.start(stance.why)
       } else if (attend.wander(frame, seen)) this.start(attend.why, true)
+      else if (stance.fidgets()) this.start('a hand had hung there long enough')
     }
 
     const watched = attend.looking

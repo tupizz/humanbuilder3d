@@ -30,7 +30,8 @@ export class Attend {
   private idle: number
   private glance: number
   private aside = 0
-  private glancing = false
+  /** only a passing look, for which nobody moves their feet */
+  glancing = false
   /** the way the feet should end at */
   face = 0
   private back = Infinity
@@ -41,7 +42,7 @@ export class Attend {
     this.attention = attention
     this.hipsLate = age > 65 ? 0.09 : 0.06
     this.aim = this.far(0)
-    this.idle = this.draw.long(9)
+    this.idle = this.draw.long(7)
     this.glance = this.draw.long(30)
   }
 
@@ -85,7 +86,7 @@ export class Attend {
       return true
     }
     if (this.idle > 0) return false
-    this.idle = this.draw.long(9)
+    this.idle = this.draw.long(7)
     this.aim = this.far(feetHeading(frame))
     this.why = 'looking somewhere else'
     return true
@@ -140,15 +141,16 @@ export class Attend {
       this.held = 0
       this.hold = this.draw.range(0.5, 1.1)
     }
-    this.rest = isMoving(s) ? 0 : this.rest + dt
-    if (this.rest > this.until && !this.turning) this.letGo(frame)
+    // having turned round for it, they look before they let go
+    this.rest = isMoving(s) || this.turning ? 0 : this.rest + dt
+    if (this.rest > this.until) this.letGo(frame)
   }
 
   private letGo(frame: Frame) {
     this.looking = 'far'
     this.why = 'it had been looked at enough'
     this.aim = this.far(this.turning ? this.face : feetHeading(frame))
-    this.idle = this.draw.long(9)
+    this.idle = this.draw.long(7)
     if (Math.abs(wrap(this.face - this.home)) > 40 * deg) this.back = 2 + this.draw.long(6)
   }
 
@@ -160,7 +162,7 @@ export class Attend {
   }
 
   private far(heading: number): Aim {
-    return { yaw: heading + clamp(this.draw.normal() * 9, -20, 20) * deg, pitch: this.draw.range(-9, 1) * deg }
+    return { yaw: heading + clamp(this.draw.normal() * 13, -30, 30) * deg, pitch: this.draw.range(-9, 1) * deg }
   }
 }
 

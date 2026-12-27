@@ -1388,6 +1388,8 @@ export class Mover {
     const resting = this.eased('rest', rest && 1, 3, dt)
     // arms hang plumb whatever the trunk does, a little late
     const plumb = resting === undefined ? trunk : { pitch: this.smoothed('plumbPitch', trunk.pitch, 5, dt), roll: this.smoothed('plumbRoll', trunk.roll, 5, dt) }
+    // and trail behind when the body turns
+    const trail = resting === undefined ? 0 : this.smoothed('trail', this.springs.get('heading')!.v + (this.springs.get('chestLead')?.v ?? 0), 7, dt)
     for (const side of ['l', 'r'] as const) {
       // each arm swings with the leg of the other side
       const climbing = this.last.kind === 'up' || this.last.kind === 'down' ? 1 : 0
@@ -1418,7 +1420,7 @@ export class Mover {
         const wanted = restAngles(steady ? named : { ...named, kind: 'side' }, steady ? clear : clear * 1.5)
         for (const key of Object.keys(wanted) as (keyof typeof wanted)[]) {
           const plain = this.smoothed(`rest_${side}_${key}`, wanted[key], steady ? 3 : 8, dt)
-          const hung = key === 'flex' ? plain + plumb.pitch : key === 'abd' ? plain - signOf(side) * plumb.roll : plain
+          const hung = key === 'flex' ? plain + plumb.pitch + signOf(side) * trail * 0.085 : key === 'abd' ? plain - signOf(side) * plumb.roll + Math.abs(trail) * 0.025 : plain
           out[side][key] = mix(out[side][key] ?? 0, hung, share)
         }
       }

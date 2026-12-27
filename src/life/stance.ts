@@ -8,6 +8,8 @@ export interface StanceWish { left: number; sway: [number, number]; free?: FreeF
 
 /** seconds spent even and on one leg, and the least of either */
 const EVEN = 24, LEG = 14, LEAST = 4
+/** seconds until a hand finds another place by itself */
+const HAND = 15
 const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
 
 export class Stance {
@@ -24,6 +26,7 @@ export class Stance {
   private clock = 0
   private crossing = 0
   private wait: number
+  private fidget: number
   private free?: FreeFoot
   private placed = true
   private slow: [number, number] = [0, 0]
@@ -37,6 +40,7 @@ export class Stance {
     const loose = this.hands.next()
     this.arms = { l: { kind: 'side', loose }, r: { kind: 'side', loose: (loose + this.hands.range(0.3, 0.7)) % 1 } }
     if (this.hands.chance(0.4)) this.arms[this.hands.chance(0.5) ? 'l' : 'r'].kind = 'front'
+    this.fidget = this.hands.long(HAND)
     // somebody met in the middle of their wait: as likely on a leg as they are over a long time
     if (this.pick.chance(this.old ? 0.1 : 0.42)) this.change(this.pick.chance(0.5) ? 'l' : 'r', 'the leg they rest on')
     this.wait = this.crossing + Math.max(LEAST, this.pick.long(this.resting === 'even' ? EVEN : LEG) * this.pick.next())
@@ -57,6 +61,14 @@ export class Stance {
     for (const side of ['l', 'r'] as const) if (this.hands.chance(1 / 3)) this.moveHand(side)
   }
 
+  /** A hand that has hung long enough moves. Returns true when it does. */
+  fidgets(): boolean {
+    if (this.fidget > 0) return false
+    this.fidget = this.hands.long(HAND)
+    this.moveHand(this.hands.chance(0.5) ? 'l' : 'r')
+    return true
+  }
+
   /** Turned round, the foot that went first still points behind: the weight goes to the other one and it is brought round. */
   settle(frame: Frame, face: number) {
     const behind = (s: Side) => Math.abs(wrap(frame.step[s].heading - face))
@@ -75,6 +87,7 @@ export class Stance {
 
   step(dt: number, frame: Frame): StanceWish {
     this.clock += dt
+    this.fidget -= dt
     this.left = this.from + (this.to - this.from) * ease(this.clock / this.crossing)
     if (!this.placed && this.clock >= this.crossing && this.resting !== 'even') {
       this.free = this.place(frame, this.resting)
