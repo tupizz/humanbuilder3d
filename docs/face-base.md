@@ -75,6 +75,12 @@ Below the jaw the skin of the head lies on the neck of the body: each of its 2,5
 The learned body has a thinner neck than people of the same size, so the neck is widened to the girth that was asked.
 Over 120 people: no hole, no gap, no colour step, no edge folded back, and with the head turned 60 degrees the worst edge near the neck grows to twice its length.
 
+Hair, brows and lashes grow on the finished person, in the same worker, so they follow the skull as it is worn.
+The brow line comes from five landmarks of the head, and the lashes learn the same six shapes as the lids.
+The light is the one of `docs/light.md`; it gets the skull and the neck of each head through `skullOf`, for the shade under the jaw.
+On the lower lip the model has a row of points only every 4 mm, and light broke at each row.
+`roundLip` draws one slope across the lip instead; how steep it is was set by eye.
+
 The face keeps the size the model gives it, times how much larger than usual this person's skull is; a face follows 0.7 of that, the slope of face length, cheek width and pupil distance on head size in ANSUR II (0.57 to 0.89).
 The skull of the model is short, so `src/head/base/own.ts` raises it above the brows (6.2 mm in women, 8 in men) and pushes the back out behind the ears (2.2 and 4.6 mm).
 
@@ -101,7 +107,7 @@ The lids move by six shapes made once per person after the person is on screen.
 
 - No phone has been measured.
 - Children: only adults here.
-- Lashes of a shut eye still point upwards.
+- Lashes of a shut eye pointed upwards before they grew anew on each pose; not looked at since.
 
 ## Judged: tag face-base-1
 
