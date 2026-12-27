@@ -100,22 +100,22 @@ These fail today, with the worst body and how many of the five fail. `node tools
 | Movement | Fails |
 | --- | --- |
 | stand | nothing |
-| stand to walk | trembles 4 (old, 4 of 5); speed 1.9 x (small, 5 of 5) |
-| walk | trembles 9 (man, 4 of 5); speed 1.7 x (man, 3 of 5) |
-| walk to stand | trembles 2 (man, 2 of 5) |
-| stand to run | trembles 4 (old, 4 of 5) |
-| run | trembles 14 (heavy, 5 of 5); falls 0.8 g off (small, 4 of 5) |
-| run to stand | jolt 212 g (small, 3 of 5); trembles 22 (old, 5 of 5); speed 4.0 x (small, 4 of 5); falls 0.5 g off (tall, 1 of 5) |
-| walk to run | trembles 11 (small, 5 of 5); falls 0.8 g off (small, 4 of 5) |
-| run to walk | jolt 184 g (tall, 2 of 5); trembles 12 (small, 5 of 5); speed 3.1 x (tall, 3 of 5) |
-| walk, turning | trembles 8 (man, 5 of 5); speed 2.0 x (heavy, 5 of 5) |
-| stand, turning | trembles 5 (small, 3 of 5) |
-| run, turning | slide 72 mm (man, 5 of 5); sinks 6 mm (man, 5 of 5); leaves its place 58 mm (man, 5 of 5); jolt 210 g (tall, 5 of 5); trembles 33 (old, 5 of 5); speed 3.3 x (old, 5 of 5); falls 3.7 g off (small, 5 of 5); hurries 9 % (heavy, 1 of 5) |
+| stand to walk | trembles 4 (old, 5 of 5); speed 1.9 x (tall, 5 of 5) |
+| walk | trembles 13 (small, 3 of 5); speed 1.8 x (small, 4 of 5) |
+| walk to stand | trembles 2 (small, 3 of 5); speed 1.6 x (man, 2 of 5) |
+| stand to run | trembles 4 (old, 5 of 5) |
+| run | jolt 137.5 g (man, 3 of 5); trembles 15 (old, 5 of 5); falls 0.8 g off (tall, 4 of 5); speed 2.2 x (man, 2 of 5) |
+| run to stand | trembles 13 (heavy, 5 of 5); speed 2.9 x (tall, 4 of 5); jolt 209.3 g (tall, 3 of 5); falls 2 g off (tall, 1 of 5) |
+| walk to run | jolt 78.7 g (heavy, 2 of 5); trembles 8 (tall, 5 of 5); falls 0.8 g off (man, 4 of 5); speed 1.6 x (heavy, 1 of 5) |
+| run to walk | trembles 12 (heavy, 5 of 5); speed 4.4 x (small, 5 of 5); jolt 238.1 g (small, 3 of 5); falls 1.9 g off (tall, 1 of 5) |
+| walk, turning | trembles 16 (small, 5 of 5); speed 1.8 x (small, 4 of 5) |
+| stand, turning | nothing |
+| run, turning | slide 58.1 mm (man, 5 of 5); jolt 200.4 g (heavy, 5 of 5); trembles 28 (old, 5 of 5); hurries 6.2 % (man, 2 of 5); falls 2.8 g off (tall, 5 of 5); speed 3.4 x (small, 5 of 5); leaves its place 46.1 mm (man, 5 of 5); sinks 3.8 mm (man, 4 of 5) |
 | crouch and up | nothing |
-| stairs up | sinks 16 mm (tall, 1 of 5); jolt 118 g (heavy, 2 of 5); trembles 63 (heavy, 5 of 5) |
-| stairs down | slide 11 mm (heavy, 1 of 5); sinks 8 mm (small, 1 of 5); trembles 24 (heavy, 5 of 5); falls 1.3 g off (old, 5 of 5); hurries 5.3 % (man, 1 of 5) |
+| stairs up | trembles 20 (old, 5 of 5); sinks 5 mm (tall, 1 of 5) |
+| stairs down | slide 14 mm (heavy, 1 of 5); jolt 62.6 g (heavy, 1 of 5); trembles 25 (heavy, 5 of 5); falls 1.2 g off (tall, 5 of 5); leaves its place 17.8 mm (heavy, 1 of 5); sinks 4.3 mm (small, 1 of 5) |
 | one walk cycle into the next | nothing |
-| one run cycle into the next | place 39 mm (tall, 4 of 5); speed 1.4 m/s (tall, 3 of 5); angle 2.7 degrees (tall, 4 of 5) |
+| one run cycle into the next | place 25 mm (tall, 3 of 5); speed 0.5 m/s (man, 1 of 5); angle 1.3 degrees (tall, 1 of 5) |
 
 `neckAngle(pose)` tells how far the head is carried ahead, from bones alone; against the skin of the learned body its changes agree within a degree or so.
 Standing, a young adult keeps the angle of the body at rest and the head closes about 8.5 degrees by the age of 80. The study photographed people sitting, so only its slope with age is used, not its height.
@@ -247,7 +247,20 @@ The time of the foot on the floor is read from the markers alone.
 
 `src/motion/joints.test.ts` compares hip, knee and ankle with the published mean, two standard deviations, over 90 % of the cycle.
 `src/motion/safety.test.ts` checks foot slide, penetration, ground force, speed jumps and limbs for six extreme adults.
-Many of these still fail, and they are left failing:
+Every check that fails is written in `docs/move-baseline.json` with its value.
+`tools/known.ts` expects exactly those to fail: the suite is red when a new one fails, when one gets worse by more than 2 %, and when one passes and its name is still in the list.
+`KNOWN=off npx vitest run src/motion` judges them all plainly, and the first lines of `tools/move-baseline.ts` say how to write the list again.
+
+Counted check by check for tall, heavy, lean and old (four people, eight scenarios, six checks), 73 of 192 fail on the learned body. That is the ceiling.
+Three of them were followed to their cause, and it is the formula each time, not the heavy body: the formula body does the same or worse with the same 42 % of fat.
+
+- `heavy adult walk`, force 73 mm outside the feet: one moment while stopping, 7.5 s in. The steady walk stays inside. It grows with fat from 49 mm at 30 % and is gone above 43 %, where the last steps fall differently (formula body: 75 mm at 42 %, gone above 44 %).
+- `heavy adult stairsUp`, the floor would have to pull by 0.8 % of the weight: one moment on the way up, 2.9 s in (formula body: 8.5 %).
+- `heavy adult stairsDown`, 16 mm into the floor: the swinging foot cuts the edge of a tread. A little more or less fat moves the steps, and it comes and goes between 1 and 20 mm (formula body: up to 32 mm).
+
+A test stops at its first miss, so the list does not show these, which are known as well: `heavy adult stairsDown`, 16 mm into the floor; `lean adult stairsUp` and `old adult stairsDown`, force 50 mm outside the feet, on the limit itself, as is `lean adult walk`; and outside the 192, `small adult stairsDown`, force 59 mm outside (48 on the learned body of `body-real-1`).
+
+What still fails, by kind:
 
 - Joints: knee or ankle leave the band for 12 to 39 % of the walking cycle in several cases, running at 3.5 m/s for up to 29 %, and stairs for up to 54 %.
 - Stopping from a run: for about half a second the braking force passes up to 45 cm outside the foot, which a real body cannot do.

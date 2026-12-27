@@ -51,7 +51,7 @@ export const view: View = {
     const info = ((window as unknown as { STATS: Record<string, number | string> }).STATS = {} as Record<string, number | string>)
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
-    const build = builder(({ person, measures, buildMs }, mesh, changeMs) => {
+    const build = builder(({ person, measures, buildMs, mesh }, changeMs) => {
       const mover = new Mover(createRig(measures), person)
       const floor = terrain(() => mover.flights, (x, z) => mover.ground(x, z))
       // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs

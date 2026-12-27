@@ -34,8 +34,8 @@ export function smallStep(foot: FootShape, from: Print, to: Print, left: FootGoa
   return goal
 }
 
-/** Height of the chest over the breath: in for 40 % of it, out for 50 %, then a pause. From -1 to 1. */
+/** Height of the chest over the breath: in for 40 % of it, out for 50 %, then a pause. From -1, where every breath ends, to 1 at depth 1. */
 export function breathing({ phase, depth }: NonNullable<Ask['breath']>): number {
   const u = phase - Math.floor(phase)
-  return depth * (u < 0.4 ? -Math.cos((Math.PI * u) / 0.4) : u < 0.9 ? Math.cos((Math.PI * (u - 0.4)) / 0.5) : -1)
+  return depth * (u < 0.4 ? 1 - Math.cos((Math.PI * u) / 0.4) : u < 0.9 ? 1 + Math.cos((Math.PI * (u - 0.4)) / 0.5) : 0) - 1
 }

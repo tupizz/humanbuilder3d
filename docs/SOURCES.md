@@ -21,6 +21,7 @@ One row per source. Each session adds its own rows.
 | Standing seen from the side: places of hip, knee and mass and bend of the knee, 114 adults with markers | our own reading of the recordings in `tools/base-movimento` | see there | `src/motion/traits.ts`, `src/motion/rules.ts` |
 | Highest turning speed of each joint in walking and running | our own reading of the recordings in `tools/base-movimento` | CC0 and CMU, see there | `src/motion/rules.ts` |
 | Segment masses as shares of body mass | de Leva 1996, J. Biomech. 29:1223 | published values | `src/motion/solver.ts` |
+| Share of a breath that the ribs and the belly make room for, somebody standing: 63 % and 37 %, in women and in men | Respiratory function through chest wall movements, J. Biomed. Phys. Eng. 14(1):67 (2024), jbpe.sums.ac.ir/article_48938.html, tables 2 to 4 | Licence not confirmed; numbers only | `src/body/breath.ts` |
 | Shape, joints, skin weights and pose folds of the learned body | MHR 1.2.2, Meta, github.com/facebookresearch/MHR | Apache 2.0, text and our changes in `docs/licences/mhr.txt` | `src/body/data`, `src/person/bodyTable.ts`, `src/body/skin.ts`, `src/body/folds.ts`, `tools/mhr` |
 | Height of the head, chin to crown | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measure H30: men 232.0 mm (8.8, 1,774 people), women 217.6 (8.5, 2,208) | US Government | `src/person/targets.ts` |
 
@@ -39,4 +40,5 @@ One row per source. Each session adds its own rows.
 - The fold under the buttock is placed 23 mm (men) and 27 mm (women) below the crotch, give or take 5 mm.
 - The outline of the chest is drawn a few percent wider than the surveyed bony breadth, for the muscles beside it.
 - The raised arm (`src/body/raise.ts`, `src/body/joints.ts`): the usual textbook ratio is one degree of collarbone and shoulder blade for every two of the arm, and ours is less, chosen by eye; how it splits between them, how much the deltoid swells, how far the skin may stretch (twice before mixing, 2.5 on screen) and how round the armpit gets are our own choices. The method is as-rigid-as-possible deformation with smooth rotations (Sorkine and Alexa 2007; Levi and Gotsman 2015), written here from the idea, without their code.
+- The breath (`src/body/breath.ts`): 7 ml for each kilogram that the stature stands for is the usual textbook volume of a quiet breath (the weight after Devine 1974). Where on the trunk each shape begins, is largest and ends, and that the front moves most and the back not at all, is our own choice. How many millimetres the skin moves follows from the volume and was not compared with a measured person.
 - The amounts of movement listed as our own in `docs/movement.md`, under "Who changes what".

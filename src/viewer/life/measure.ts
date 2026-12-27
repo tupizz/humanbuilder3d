@@ -7,11 +7,6 @@ export function measureBar(panel: HTMLElement, stage: Stage, gather: (count: num
   if (![1, 3, 10].includes(count)) count = 3
   let life = 0, move = 0, every: number[] = [], shown = 0
   const row = choices(panel, [1, 3, 10].map((n) => ({ id: String(n), label: String(n) })), String(count), (id) => {
-    // ten are built without folds, which the page only decides when it opens
-    const query = new URLSearchParams(location.search)
-    query.set('measure', id)
-    query.set('view', 'life')
-    if ((id === '10') !== (count === 10)) return void (location.search = String(query))
     count = Number(id)
     every = []
     gather(count)
