@@ -58,9 +58,9 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
     const [x, y0, z] = p(v), y = y0 - hip, wide = Math.abs(x), trunk = 1 - anyArm[v]
     if (y < 0.1 || trunk <= 0) continue
     // the plate of the chest: full over a clear lower edge that rises to the armpit, flat on the breastbone
-    const edge = 0.335 + 0.25 * Math.max(0, wide - 0.09), plate = line([edge - 0.022, 0], [edge + 0.016, 1], [0.4, 0.7], [0.46, 0])(y) * line([0.008, 0], [0.045, 1], [0.1, 1], [0.135, 0.3], [0.16, 0])(wide) * deep(z)
-    out(chest, v, trunk * 0.013 * plate)
-    out(cut, v, trunk * deep(z) * (-0.002 * bell(x, 0.012) * line([0.1, 0], [0.18, 1], [0.44, 1], [0.5, 0])(y) - 0.0022 * bell(y - edge + 0.022, 0.014) * line([0.02, 0], [0.05, 1], [0.12, 1], [0.16, 0])(wide)))
+    const edge = 0.335 + 0.25 * Math.max(0, wide - 0.09), plate = line([edge - 0.04, 0], [edge + 0.024, 1], [0.4, 0.7], [0.46, 0])(y) * line([0, 0], [0.06, 1], [0.085, 1], [0.15, 0])(wide) * deep(z)
+    out(chest, v, trunk * 0.0115 * plate)
+    out(cut, v, trunk * deep(z) * (-0.001 * bell(x, 0.02) * line([0.1, 0], [0.18, 1], [0.44, 1], [0.5, 0])(y) - 0.0022 * bell(y - edge + 0.022, 0.014) * line([0.02, 0], [0.05, 1], [0.12, 1], [0.16, 0])(wide)))
     // the wide muscle of the back opens upwards to the armpit
     const flank = line([0.13, 0], [0.27, 1], [0.31, 0.6], [0.355, 0])(y) * line([0.07, 0], [0.13, 1])(wide) * line([-0.05, 1], [0.04, 0])(z)
     out(bulk, v, trunk * 0.0095 * flank)
