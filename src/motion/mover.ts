@@ -1027,8 +1027,8 @@ export class Mover {
       flex: lean * 0.4 - tilt * 0.25 + (t.stoop * 0.55) * deg + crouch * 14 * deg + breath * 0.5 * deg * (1 - walkness),
     }
     const shoulderTurn = heading + chest
-    this.look.x = this.look.x || heading
-    const lookAt = follow(this.look, this.standing ? this.goal.heading : heading + clamp(wrap(this.goal.heading - heading), -0.6, 0.6), 6, dt)
+    const ahead = this.standing ? this.goal.heading : heading + clamp(wrap(this.goal.heading - heading), -0.6, 0.6)
+    const lookAt = follow(this.look, this.look.x + wrap(ahead - this.look.x), 6, dt)
     const down = stairs !== 0 ? (stairs > 0 ? 16 : 28) : 4 + crouch * 14
     const gaze = { yaw: lookAt, pitch: this.smoothed('gaze', -down * deg, 4, dt) }
 
