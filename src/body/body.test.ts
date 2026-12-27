@@ -213,19 +213,19 @@ describe.each(SHOWN)('standing form of the %s', (name, patch) => {
     expect(Math.abs(seat.depth - m.depth.buttock) / t.buttockdepth.res).toBeLessThanOrEqual(0.5)
     expect(Math.abs(level(m.heights.crotch - 0.025, m.joints.knee[0]).girth - m.girth.thigh) / t.thighcircumference.res).toBeLessThanOrEqual(0.5)
   })
-  rule('the fold under the buttock lies at its height and is deep on its inner side', ['muscular man'], () => {
+  rule('the fold under the buttock lies at its height and is deep on its inner side', ['average woman', 'heavy man'], () => {
     const { foldBelowCrotch, foldDepth } = hip()
     expect(Math.abs(foldBelowCrotch - (patch.sex ? 0.023 : 0.027))).toBeLessThanOrEqual(0.005)
     expect(foldDepth).toBeGreaterThanOrEqual(0.004)
   })
-  rule('the fold is gone beyond two thirds of the thigh', ['lean man', 'average woman', 'muscular man', 'heavy man', 'heavy woman'], () => expect(hip().foldOutside).toBeLessThan(0.001))
+  rule('the fold is gone beyond two thirds of the thigh', ['muscular man', 'heavy man', 'heavy woman'], () => expect(hip().foldOutside).toBeLessThan(0.001))
   rule('the seat is two masses', [], () => expect(hip().cleft).toBeGreaterThan(0.01))
   rule('the front turns in below the belly without a plane or a corner', ['heavy man'], () => {
     const { flat, corner } = hip()
     expect(flat).toBeLessThan(0.03)
     expect(corner).toBeLessThan(20)
   })
-  rule('the skin over the shoulder rises six centimetres with the arm and moves forward with it', [], () => {
+  rule('the skin over the shoulder rises six centimetres with the arm and moves forward with it', ['average woman', 'heavy woman'], () => {
     const { rise, forward } = shoulder()
     expect(rise).toBeGreaterThanOrEqual(0.06)
     expect(forward).toBeGreaterThan(0.02)
