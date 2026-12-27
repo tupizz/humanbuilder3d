@@ -59,6 +59,14 @@ test('somebody standing is still', () => {
   expect(value(standing, 'not still m/s', { from: 1.5, to: 3, still: { start: true, end: true } })).toBeLessThan(ALLOWED['not still m/s'])
 })
 
+describe.each(Object.entries(FIVE))('%s standing', (_, patch) => {
+  const person = createPerson(1, patch), rig = createRig(measure(person)), standing = posed(record(rig, person, [], 3))
+  const fails = (poses: Posed[]) => judge(rig, poses, { from: 1.5, to: 3, still: { end: true } }).filter((f) => f.check.startsWith('stands') && f.value > f.limit).map((f) => f.check)
+  test('stands as people do', () => expect(fails(standing)).toEqual([]))
+  test('on bent knees is caught', () => expect(fails(copy(standing).map((p) => (move(p, ['calf_l', 'calf_r'], [0, 0, 0.04]), p)))).toContain('stands: knee bent deg'))
+  test('with the body over the toes is caught', () => expect(fails(copy(standing).map((p) => ((p.position = p.position.map((v): Vec3 => [v[0], v[1], v[2] + v[1] * 0.1])), p)))).toContain('stands: mass ahead %'))
+})
+
 test('a joint that keeps to the recorded speed is not faster than itself', () => {
   // the hinge of one knee turned at exactly the speed measured in the walk, one and a half times it, and twice
   for (const [times, passes] of [[1, true], [1.45, true], [2, false]] as const) {

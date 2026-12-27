@@ -41,13 +41,15 @@ From studies, used as numbers:
 | Pelvis turn and drop, chest turn | smaller with age, different by sex | PMC10828227 |
 | Arm swing | 53 degrees at 33, 36 at 65 | PMC4549059 |
 | Cadence on stairs | 76 steps a minute up, 93 down | PMC6897988 |
+| Standing: where the mass is and how far the trunk leans back | mass 0.36 of the way from ankle to ball, trunk 4.5 degrees behind the hips, for everybody | PMC5382592 and the 114 adults of `tools/base-movimento` |
 | Running step time and contact | at 2.5 and 3.5 m/s, scaled to the leg | Fukuchi 2017 |
 
 Our own choices, not measurements:
 
 - How the study amounts are spread between the ages and body mass indexes the studies report.
 - Wider base, more toe-out, less knee swing and less agility with weight.
-- Less ankle push, rounder back, softer knees and less shin lean with age.
+- Less ankle push, rounder back, softer knees on the way and less shin lean with age.
+- Knees bent 4 degrees while standing: people stand 1.6 past straight, and a leg that straight trembled as the weight swayed.
 - Muscle only changes posture and how fast posture changes.
 - Everything about crouching, turning, starting, stopping, standing idle, the head and the hands.
 - The running curves give the shank; the thigh is taken as the hip angle less 10 degrees of pelvis tilt, because the processed files have no pelvis.
@@ -86,6 +88,9 @@ seam(rig, poses)                                                      // one cyc
 | not still | 0.05 m/s where a movement begins or ends in standing | our target |
 | hurries in the air | 5 % of the speed between two landings, both feet off the floor | seven people running: 1.0 to 2.6 % |
 | fall off | 0.3 g away from a free fall, in the same moments | the same people: 0.7 to 1.1 g |
+| stands: knee bent | 6.8 degrees at most, where a movement begins or ends in standing | nine of ten among 114 adults standing: -8.3 to 6.8 |
+| stands: knee and hip ahead of the ankle | 9.2 and 15.5 % of the leg at most | the same adults: 1.7 to 9.2 and 6.0 to 15.5 |
+| stands: mass ahead of the ankle | 4.9 to 11 % of the leg | the same adults |
 | cycle into the next | 5 mm, 0.1 m/s, 1 degree | the degree was asked for, the others are our choice |
 
 `rules.test.ts` breaks a good walk on purpose, once for each check, and each check has to catch it.
@@ -95,10 +100,10 @@ These fail today, with the worst body and how many of the five fail. `node tools
 | Movement | Fails |
 | --- | --- |
 | stand | nothing |
-| stand to walk | trembles 4 (man, 5 of 5); speed 1.9 x (small, 4 of 5) |
+| stand to walk | trembles 4 (old, 4 of 5); speed 1.9 x (small, 5 of 5) |
 | walk | trembles 9 (man, 4 of 5); speed 1.7 x (man, 3 of 5) |
 | walk to stand | trembles 2 (man, 2 of 5) |
-| stand to run | trembles 5 (heavy, 5 of 5) |
+| stand to run | trembles 4 (old, 4 of 5) |
 | run | trembles 14 (heavy, 5 of 5); falls 0.8 g off (small, 4 of 5) |
 | run to stand | jolt 212 g (small, 3 of 5); trembles 22 (old, 5 of 5); speed 4.0 x (small, 4 of 5); falls 0.5 g off (tall, 1 of 5) |
 | walk to run | trembles 11 (small, 5 of 5); falls 0.8 g off (small, 4 of 5) |
@@ -107,8 +112,8 @@ These fail today, with the worst body and how many of the five fail. `node tools
 | stand, turning | trembles 5 (small, 3 of 5) |
 | run, turning | slide 72 mm (man, 5 of 5); sinks 6 mm (man, 5 of 5); leaves its place 58 mm (man, 5 of 5); jolt 210 g (tall, 5 of 5); trembles 33 (old, 5 of 5); speed 3.3 x (old, 5 of 5); falls 3.7 g off (small, 5 of 5); hurries 9 % (heavy, 1 of 5) |
 | crouch and up | nothing |
-| stairs up | sinks 16 mm (tall, 1 of 5); jolt 118 g (heavy, 2 of 5); trembles 65 (heavy, 5 of 5) |
-| stairs down | slide 11 mm (heavy, 1 of 5); sinks 8 mm (small, 1 of 5); trembles 24 (heavy, 5 of 5) |
+| stairs up | sinks 16 mm (tall, 1 of 5); jolt 118 g (heavy, 2 of 5); trembles 63 (heavy, 5 of 5) |
+| stairs down | slide 11 mm (heavy, 1 of 5); sinks 8 mm (small, 1 of 5); trembles 24 (heavy, 5 of 5); falls 1.3 g off (old, 5 of 5); hurries 5.3 % (man, 1 of 5) |
 | one walk cycle into the next | nothing |
 | one run cycle into the next | place 39 mm (tall, 4 of 5); speed 1.4 m/s (tall, 3 of 5); angle 2.7 degrees (tall, 4 of 5) |
 
