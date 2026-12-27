@@ -1414,9 +1414,10 @@ export class Mover {
         const share = resting * (1 - walkness) * (1 - crouch)
         // while the legs step the hands keep clear of the thighs
         const named = rest?.[side] ?? { kind: 'side', loose: 0.5 }
-        const wanted = restAngles(this.standing ? named : { ...named, kind: 'side' }, this.standing ? clear : clear * 1.5)
+        const steady = this.standing && this.freeing !== side
+        const wanted = restAngles(steady ? named : { ...named, kind: 'side' }, steady ? clear : clear * 1.5)
         for (const key of Object.keys(wanted) as (keyof typeof wanted)[]) {
-          const plain = this.smoothed(`rest_${side}_${key}`, wanted[key], this.standing ? 3 : 8, dt)
+          const plain = this.smoothed(`rest_${side}_${key}`, wanted[key], steady ? 3 : 8, dt)
           const hung = key === 'flex' ? plain + plumb.pitch : key === 'abd' ? plain - signOf(side) * plumb.roll : plain
           out[side][key] = mix(out[side][key] ?? 0, hung, share)
         }

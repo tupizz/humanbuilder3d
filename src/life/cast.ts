@@ -7,17 +7,17 @@ export interface Member { id: string; person: Person; attention: number; spot: {
 const deg = Math.PI / 180
 const SPOTS = [
   { x: -0.66, z: 0.12, turn: 24 * deg },
-  { x: -0.1, z: -0.5, turn: 8 * deg },
-  { x: 0.62, z: 0.2, turn: -18 * deg },
+  { x: -0.14, z: -0.5, turn: 8 * deg },
+  { x: 0.64, z: 0.2, turn: -18 * deg },
 ]
 
 /** The first three are always the same; every other number gives another three. */
 export function cast(number: number): Member[] {
   if (number === 0)
     return [
-      { id: 'a', person: createPerson(11, { sex: 0, age: 68, height: 1.58, fat: 0.34 }), attention: 0.4, spot: SPOTS[0] },
-      { id: 'b', person: createPerson(14, { sex: 1, age: 31, height: 1.82, fat: 0.17 }), attention: 0.9, spot: SPOTS[1] },
-      { id: 'c', person: createPerson(13, { sex: 0, age: 24, height: 1.66, fat: 0.25 }), attention: 0.65, spot: SPOTS[2] },
+      { id: 'a', person: createPerson(56, { sex: 0, age: 68, height: 1.58, fat: 0.34 }), attention: 0.4, spot: SPOTS[0] },
+      { id: 'b', person: createPerson(13, { sex: 1, age: 31, height: 1.82, fat: 0.17 }), attention: 0.9, spot: SPOTS[1] },
+      { id: 'c', person: createPerson(7, { sex: 0, age: 24, height: 1.66, fat: 0.25 }), attention: 0.65, spot: SPOTS[2] },
     ]
   const rng = createRng(number, 'cast')
   const first = Math.floor(rng.next() * 3), shift = Math.floor(rng.next() * 3)

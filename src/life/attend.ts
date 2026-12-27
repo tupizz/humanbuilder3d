@@ -30,6 +30,7 @@ export class Attend {
   private idle: number
   private glance: number
   private aside = 0
+  private glancing = false
   /** the way the feet should end at */
   face = 0
   private back = Infinity
@@ -54,6 +55,7 @@ export class Attend {
   }
 
   watch(s: Seen, why: string) {
+    this.glancing = false
     this.looking = s.id
     this.why = why
     this.hold = 0
@@ -73,11 +75,12 @@ export class Attend {
       this.why = 'back to the way they were waiting'
       return true
     }
-    const near = seen.filter((s) => !isMoving(s) && Math.abs(wrap(aimAt(frame, s.at).yaw - feetHeading(frame))) < 100 * deg)
+    const near = seen.filter((s) => !isMoving(s) && Math.abs(wrap(aimAt(frame, s.at).yaw - feetHeading(frame))) < 80 * deg)
     if (this.glance <= 0 && near.length) {
       const s = near[Math.floor(this.draw.next() * near.length)]
       this.watch(s, `a glance at ${s.id}`)
       this.until = this.draw.range(0.8, 1.3)
+      this.glancing = true
       this.glance = this.draw.long(30)
       return true
     }
@@ -100,7 +103,8 @@ export class Attend {
     const feet = feetHeading(frame)
     const around = wrap(this.aim.yaw - feet)
     this.aside = s && Math.abs(around) > 75 * deg ? this.aside + dt : 0
-    if (s && !this.turning && (Math.abs(around) > 110 * deg || (this.aside > 0.5 && this.attention > 0.55))) this.turn(frame, this.aim.yaw - Math.sign(around) * this.draw.range(0, 14) * deg)
+    // nobody moves their feet for a glance
+    if (s && !this.turning && !this.glancing && (Math.abs(around) > 110 * deg || (this.aside > 0.5 && this.attention > 0.55))) this.turn(frame, this.aim.yaw - Math.sign(around) * this.draw.range(0, 14) * deg)
     // what is followed has gone on while the feet were moving
     else if (s && this.turning && Math.abs(wrap(this.aim.yaw - this.face)) > 30 * deg) this.turn(frame, this.aim.yaw)
     const left = wrap(this.face - feet)

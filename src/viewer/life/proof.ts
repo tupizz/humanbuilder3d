@@ -9,7 +9,7 @@ interface Scene {
 
 const PAIRS = 8, LASTS = 15
 // each of these holds a change of weight in its first seconds
-const STORIES = [2, 3, 4, 5, 6, 7, 8, 11]
+const STORIES = [2, 7, 8, 12, 13, 14, 15, 16]
 const ROLLS: [number, number][] = [[-1.2, -1.4], [1.3, 0.8], [0.9, -1.6], [-1.2, 0.9], [0.2, 1.5], [1.6, -0.9], [-1.5, -0.6], [0, -1.7]]
 
 export function proof(panel: HTMLElement, scene: Scene) {
