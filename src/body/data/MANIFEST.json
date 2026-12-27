@@ -1,0 +1,25 @@
+{
+  "notice": "Based on MHR, Copyright (c) Meta Platforms, Inc. and affiliates, Apache License 2.0. Changed: posed anew, cut along hems, reduced. See docs/licences/mhr.txt.",
+  "makers": {
+    "model": "MHR 1.2.2, https://github.com/facebookresearch/MHR, commit 137525d1f27011afe65e475b9b3071518d43f954",
+    "rig.npz": "58edb549bda280c0f42a991b5d7f623cf5193c95afc524b252bf0c546de276b7",
+    "lod2.npz": "01fb5ce8d5745c15663e39c488fea8217ed3ace63ff9dc8d8e8858d3e54e3ac7"
+  },
+  "vertices": 11210,
+  "triangles": 22416,
+  "bones": 97,
+  "files": {
+    "person-2.bin": {
+      "bytes": 303485,
+      "sha256": "6970a15ca77ab61657e9fb84c82ed476e4567ba44cdc6dfc95215fd362251cd7"
+    },
+    "folds-2.bin": {
+      "bytes": 1946889,
+      "sha256": "a59e8de23e5e72effe813349fc61d471e126c079ae8010dc9ff2670acc11942f"
+    },
+    "../../person/bodyTable.ts": {
+      "bytes": 273847,
+      "sha256": "a6f72d8a63b58be5cca8836dbefe6b5b742649317ffe5c08c965291eeeabbe3f"
+    }
+  }
+}
