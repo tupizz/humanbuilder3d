@@ -148,7 +148,7 @@ function raster(positions: Float32Array, indices: Uint32Array, eye: Eye, w: numb
 }
 
 /** How much of the head's grey each part shows. */
-const GREY = { head: 1, brows: 0.6, lashes: 0, beard: 1.25 }
+const GREY = { head: 1, brows: 0.8, lashes: 0, beard: 1.25 }
 
 export function picture(solids: Solid[], hair: HairData | undefined, view: View, width: number, height: number, ss = 3): Picture {
   atlas ??= lockAtlas()

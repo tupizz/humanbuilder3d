@@ -51,7 +51,7 @@ export interface Scalp {
 }
 
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
-export const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-6, 2, q[2]) * smoothstep(54, 46, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
+export const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
 export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const random = createRng(seed, 'hair.scalp')

@@ -184,7 +184,7 @@ function ribbonMaterial(rgb: Rgb, white: Rgb, grey: number, wide: THREE.UniformN
 }
 
 /** How much of the head's grey each part shows. */
-const GREY = { head: 1, brows: 0.6, lashes: 0, beard: 1.25 }
+const GREY = { head: 1, brows: 0.8, lashes: 0, beard: 1.25 }
 
 export interface HairObject {
   object: THREE.Group

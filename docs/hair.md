@@ -6,7 +6,7 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 ## From the record to the picture
 
 1. `styles.ts` lists the cuts people wear now, as numbers: lengths on top, at the sides and low at the back, fade, parting, bangs, the line where the ends are cut, layers, how much the ends break up, and the tie.
-   `spec.ts` draws the kind of hair, cut, colour, density and loss from the seed, sex and age. Skin is never read.
+   `spec.ts` draws the kind of hair, cut, colour, density and loss from the seed, sex and age. The skin only makes a drawn blond, red or light brown rare on dark skin; a colour that is asked for is always given.
 2. `places.ts` finds the places on the head. It is the one file to change when the head is built another way.
 3. `scalp.ts` holds the maps of the scalp: hairline, density, length, parting, whorl and combing.
 4. `grow.ts` lays the locks: cut, hanging, coiled, tied or wound in a bun, braided, braided on the skin, locs, shaved and bald. `facial.ts` does brows, lashes and beard.
@@ -53,6 +53,7 @@ The lock ribbons were kept and the other two deleted.
 - Coverage picks samples of the pixel (alpha to coverage), so nothing is sorted. A fine grain keeps what covers less than one sample of four.
 - The material leaves the alpha of the canvas alone. Without that the page behind shines through every partly covered pixel.
 - The indices are ordered so that any start of the list is an even choice of the locks. From afar only a part is drawn, wider: about a quarter with the whole person on a phone (some 11,000 triangles against the 6,000 aimed at, because fewer let the scalp through), and three in a hundred far away in place of a cap.
+- Brows have a rule of their own (`src/hair/far.ts`): their hairs are thinner than a pixel in a portrait, so fewer and wider ones are drawn from there on. All of them drawn faintly look like a pencil line.
 - The light follows three paths through a hair, plus what has crossed many hairs. `tools/hair-render.ts` holds the same formulas for Node: change both together.
 
 ## Measured in the page

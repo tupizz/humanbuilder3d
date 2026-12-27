@@ -408,7 +408,8 @@ function growTied(g: Growth): Strand[] {
   const tie = scalp.world(scalp.tie)
   const centre = add(at.origin, [0, 0.03, -0.01])
   field.clear(tie, 0.011)
-  for (const { root, q } of spread(g, 760, 'hair.locks', (q) => scalp.density(q) * (1 - whisker(spec, q)) * (0.4 + 0.6 * smoothstep(0, 9, scalp.inside(q))))) {
+  /** over the skull to the tie */
+  const drawn = (root: Root): V3[] => {
     const points: V3[] = [add(root.p, scale(root.n, -0.0005))]
     const height = 1 + 2.5 * random.next()
     const far = Math.hypot(root.p[0] - tie[0], root.p[1] - tie[1], root.p[2] - tie[2])
@@ -423,8 +424,15 @@ function growTied(g: Growth): Strand[] {
     smooth(points)
     for (let i = 1; i < steps; i++) field.clear(points[i], (height * Math.min(1, i / 2) + 0.8) / 1000)
     relax(points, field, 0.001)
-    const edge = smoothstep(0, 12, scalp.inside(q))
-    push(round(points), (6 + 4 * random.next()) * (0.5 + 0.5 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
+    return round(points)
+  }
+  for (const { root, q } of spread(g, 760, 'hair.locks', (q) => scalp.density(q) * (1 - whisker(spec, q)) * smoothstep(3, 12, scalp.inside(q)))) {
+    const edge = smoothstep(3, 18, scalp.inside(q))
+    push(drawn(root), (6 + 4 * random.next()) * (0.3 + 0.7 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
+  }
+  // The hairline is all one sees of the front, so it is made of many fine strands.
+  for (const { root, q } of spread(g, 5200, 'hair.front', (q) => { const d = scalp.inside(q); return d > 0 && d < 16 ? (1 - whisker(spec, q)) * smoothstep(-1, 7, d) * smoothstep(16, 9, d) : 0 })) {
+    push(drawn(root), 1.2 + 1.8 * random.next(), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
   sideburns(g, push, random)
   if (spec.bun) {
@@ -689,8 +697,8 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
   }
 }
 
-/** What stays short in front of the ear when the rest is drawn back. */
-const sideburns = (g: Growth, push: ReturnType<typeof collector>['push'], random: Rng) => clipped(g, push, random, (q) => smoothstep(68, 56, q[1]) * smoothstep(2, 10, q[2]), 8)
+/** What stays short in front of the ear of a man when the rest is drawn back. */
+const sideburns = (g: Growth, push: ReturnType<typeof collector>['push'], random: Rng) => g.spec.male && clipped(g, push, random, (q) => smoothstep(58, 46, q[1]) * smoothstep(2, 10, q[2]), 8)
 
 /** Hair of a few millimetres: patches that lie on the skin. */
 function stubs(g: Growth, push: ReturnType<typeof collector>['push'], share: (q: V3) => number) {
