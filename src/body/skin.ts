@@ -68,7 +68,7 @@ export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
   return { positions, indices: data.indices, normals: vertexNormals(positions, data.indices), uvs, skinIndex: data.skinIndex, skinWeight: data.skinWeight, region, morphs: {}, headVertex: new Uint32Array(0) }
 }
 
-interface ShoePlan { feet: [number[], number[]]; edge: Uint8Array; near: number[][] }
+interface ShoePlan { feet: [number[], number[]]; edge: Uint8Array; under: Uint8Array; near: number[][] }
 
 function planShoe(count: number, indices: Uint32Array, mark: Uint8Array): ShoePlan {
   const leather = new Uint8Array(count), sole = new Uint8Array(count), skin = new Uint8Array(count)
@@ -86,7 +86,7 @@ function planShoe(count: number, indices: Uint32Array, mark: Uint8Array): ShoePl
   }
   const first = near.findIndex((l) => l.length), one = reach(first), rest = new Set(one)
   const other = reach(near.findIndex((l, v) => l.length > 0 && !rest.has(v)))
-  return { feet: [one, other], edge: Uint8Array.from({ length: count }, (_, v) => (leather[v] && sole[v] ? 1 : 0)), near }
+  return { feet: [one, other], edge: Uint8Array.from({ length: count }, (_, v) => (leather[v] && sole[v] ? 1 : 0)), under: Uint8Array.from({ length: count }, (_, v) => (sole[v] && !leather[v] ? 1 : 0)), near }
 }
 
 const smooth = (from: number, to: number, v: number) => {
@@ -126,7 +126,7 @@ const HOLD = 0.1
 
 /** Closed shoes over the bare feet: a flat sole along the outline of the foot, a round front, leather 4 mm out. */
 function wearShoes(data: SkinData, p: Float32Array, s: number): void {
-  const { feet, edge, near } = data.shoe, normals = vertexNormals(p, data.indices)
+  const { feet, edge, under: below, near } = data.shoe, normals = vertexNormals(p, data.indices)
   for (const foot of feet) {
     const hull = rounded(rounded(rounded(outline(foot.filter((v) => p[v * 3 + 1] < 0.045 * s).map((v) => [p[v * 3], p[v * 3 + 2]])))))
     const toe = Math.max(...hull.map((q) => q[1]))
@@ -143,11 +143,11 @@ function wearShoes(data: SkinData, p: Float32Array, s: number): void {
     const moved = new Map<number, [number, number, number]>()
     for (const v of foot) {
       const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2], ny = normals[v * 3 + 1], { inside, nx, nz } = border(x, z)
-      const below = y < SOLE * s, back = smooth(toe - 0.15 * s, toe - 0.21 * s, z)
+      const back = smooth(toe - 0.15 * s, toe - 0.21 * s, z)
       // how far the wall of the shoe goes out to the outline of the sole
-      const wall = below || edge[v] ? 1 - smooth(0.008, 0.02, inside) : (1 - smooth((0.02 + 0.02 * back) * s, (0.05 + 0.04 * back) * s, y)) * (1 - smooth(0.004 * s, (0.016 + 0.01 * back) * s, inside))
-      const out = (inside + 0.005 * s) * wall, leather = below && !edge[v] ? 0 : 0.004 * s * (1 - wall)
-      const height = edge[v] ? SOLE * s : below ? 0 : y + Math.max(0, ny) * 0.004 * s
+      const wall = below[v] || edge[v] ? 1 - smooth(0.008, 0.02, inside) : (1 - smooth((0.02 + 0.02 * back) * s, (0.05 + 0.04 * back) * s, y)) * (1 - smooth(0.004 * s, (0.016 + 0.01 * back) * s, inside))
+      const out = (inside + 0.005 * s) * wall, leather = below[v] ? 0 : 0.004 * s * (1 - wall)
+      const height = edge[v] ? SOLE * s : below[v] ? 0 : Math.max(SOLE * s, y + Math.max(0, ny) * 0.004 * s)
       moved.set(v, [x + nx * out + normals[v * 3] * leather, height, z + nz * out + normals[v * 3 + 2] * leather])
     }
     const smoothen = (free: number[], rounds: number) => {
@@ -160,15 +160,15 @@ function wearShoes(data: SkinData, p: Float32Array, s: number): void {
       }
     }
     // the bumps of the toes do not print through leather, and their undersides lie flat side by side
-    smoothen(foot.filter((v) => !edge[v] && near[v].length > 3 && p[v * 3 + 1] > SOLE * s && p[v * 3 + 1] < 0.06 * s && p[v * 3 + 2] > toe - 0.18 * s), 12)
-    const under = foot.filter((v) => !edge[v] && p[v * 3 + 1] < SOLE * s && !near[v].some((u) => edge[u])), stood = under.map((v) => [...moved.get(v)!])
+    smoothen(foot.filter((v) => !edge[v] && !below[v] && near[v].length > 3 && p[v * 3 + 1] < 0.06 * s && p[v * 3 + 2] > toe - 0.18 * s), 12)
+    const under = foot.filter((v) => below[v] && !near[v].some((u) => edge[u])), stood = under.map((v) => [...moved.get(v)!])
     for (let round = 0; round < 60; round++) under.forEach((v, i) => {
       const q = moved.get(v)!
       for (const k of [0, 2]) q[k] = HOLD * stood[i][k] + (1 - HOLD) * (near[v].reduce((sum, u) => sum + moved.get(u)![k], 0) / near[v].length)
     })
     // a round toe box, high enough for toes
     for (const [v, q] of moved) {
-      if (edge[v] || p[v * 3 + 1] < SOLE * s) continue
+      if (edge[v] || below[v]) continue
       const front = smooth(toe - 0.2 * s, toe - 0.08 * s, q[2]), across = Math.min(1, Math.max(0, (border(q[0], q[2]).inside + 0.005 * s) / (0.04 * s)))
       q[1] = Math.max(q[1], q[1] + front * ((SOLE + 0.029 * Math.cbrt(1 - (1 - across) ** 3)) * s - q[1]))
     }
