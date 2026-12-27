@@ -5,9 +5,10 @@
  */
 import type { Measures } from '../person/measure.ts'
 import { cross, normalize, sub, type Vec3 } from '../person/vec.ts'
-import { mirrorX, SIDES, type Side } from './cage.ts'
+import { mirrorX, SIDES, type Side } from './frames.ts'
 import { handLayout } from './extremities.ts'
-import { axisAngle, between, IDENTITY, inverse, mul, rotate, rx, ry, rz, type Quat } from './quat.ts'
+import { learnedRotations } from './learnedJoints.ts'
+import { axisAngle, between, halfOf, IDENTITY, inverse, mul, rotate, rx, ry, rz, type Quat } from './quat.ts'
 import { bone, BONES } from './skeleton.ts'
 
 export interface Trunk { flex?: number; side?: number; twist?: number }
@@ -61,6 +62,7 @@ export const LIMITS = {
 const trunkRotation = (t: Trunk, share: number) => mul(ry((t.twist ?? 0) * share), rx((t.flex ?? 0) * share), rz(-(t.side ?? 0) * share))
 
 export function localRotations(m: Measures, a: Angles): Quat[] {
+  if (m.rest) return learnedRotations(a, trunkRotation)
   const out: Quat[] = BONES.map(() => IDENTITY)
   const set = (name: string, q: Quat) => (out[bone(name)] = q)
   const j = m.joints
@@ -93,6 +95,7 @@ export function localRotations(m: Measures, a: Angles): Quat[] {
     set(`scapula_${side}`, scapula)
     const upper = mul(inverse(mul(clavicle, scapula)), target, inverse(rest))
     set(`upperarm_${side}`, upper)
+    set(`shoulder_half_${side}`, halfOf(upper))
 
     // the skin near the shoulder follows the swing of the arm but only a little of its turn about itself
     const upperAxis = normalize(sub(elbow, shoulder))
@@ -132,6 +135,7 @@ export function localRotations(m: Measures, a: Angles): Quat[] {
     }
 
     set(`thigh_${side}`, mul(rx(-(leg.flex ?? 0)), rz(sign * (leg.abd ?? 0)), ry(-sign * (leg.rot ?? 0))))
+    set(`hip_half_${side}`, halfOf(out[bone(`thigh_${side}`)]))
     set(`thigh_twist_01_${side}`, ry(sign * (leg.rot ?? 0) * 0.5))
     const thighDir = sub(j.knee, j.hip), shinDir = sub(j.ankle, j.knee)
     const restKnee = Math.atan2(thighDir[2], -thighDir[1]) - Math.atan2(shinDir[2], -shinDir[1])

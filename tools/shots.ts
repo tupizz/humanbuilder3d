@@ -27,7 +27,7 @@ try {
   page.on('pageerror', (e) => problems.push(String(e)))
   for (const [i, query] of values.query.entries()) {
     await page.goto(`${base}?${query}`)
-    await page.waitForFunction('window.READY === true && window.PERSON === true', undefined, { timeout: 120000 })
+    await page.waitForFunction("window.READY === true && window.PERSON === true", undefined, { timeout: 120000 })
     await page.waitForTimeout(1500)
     const path = `out/${values.name}${values.query.length > 1 ? `-${i + 1}` : ''}.png`
     await page.screenshot({ path })

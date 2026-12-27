@@ -3,7 +3,8 @@ import type { Measures } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
 import type { Region } from '../person/part.ts'
 import { add, cross, dot, lerp, normalize, scale, sub, type Vec3 } from '../person/vec.ts'
-import { armFrame, chain, mirrorX, type Cage, type Side, type Weights } from './cage.ts'
+import { chain, type Cage, type Weights } from './cage.ts'
+import { armFrame, mirrorX, type Side } from './frames.ts'
 
 const sum = (...v: Vec3[]) => v.reduce(add)
 
@@ -109,7 +110,7 @@ function tube(
       const direction = add(scale(f1, Math.cos(phi)), scale(f2, Math.sin(phi)))
       directions.push(direction)
       const p = sum(ring.c, scale(f1, ring.a * Math.cos(phi)), scale(f2, ring.b * Math.sin(phi)))
-      return cage.add({ p, o: ring.c, groups: [], weights: vertex(p, ring.c, r) })
+      return cage.add({ p, weights: vertex(p, ring.c, r) })
     })
     cage.bridge(previous, ids, (i) => region(r, normalize(add(directions[i], directions[(i + 1) % n]))))
     previous = ids
@@ -136,7 +137,7 @@ function hand(cage: Cage, person: Person, m: Measures, side: Side, wrist: number
   const columns = [1, 0.5, 0, -0.5, -1]
   const section = (s: number, half: number, top: number[], bottom: number[], weights: Weights) => {
     const ids: number[] = []
-    const put = (p: Vec3) => ids.push(cage.add({ p, o: at(s * palm, 0, 0), groups: [], weights }))
+    const put = (p: Vec3) => ids.push(cage.add({ p, weights }))
     columns.forEach((c, i) => put(at(s * palm, c * half, top[i] * thick)))
     put(at(s * palm, -half * 1.1, -0.001))
     for (let i = 4; i >= 0; i--) put(at(s * palm, columns[i] * half, -bottom[i] * thick))
@@ -145,7 +146,7 @@ function hand(cage: Cage, person: Person, m: Measures, side: Side, wrist: number
   }
   const p1 = section(0.36, breadth * 0.45, [0.013, 0.017, 0.0175, 0.0165, 0.012], [0.0215, 0.0175, 0.0135, 0.016, 0.018], handWeights)
   const p2 = section(0.68, breadth * 0.5, [0.012, 0.0145, 0.0148, 0.014, 0.0115], [0.0155, 0.0135, 0.0125, 0.0135, 0.014], [[`hand_${side}`, 0.6], [`middle_metacarpal_${side}`, 0.4]])
-  const p3 = section(0.93, breadth * 0.515, [0.0125, 0.0145, 0.0145, 0.0138, 0.0112], [0.0108, 0.011, 0.011, 0.0108, 0.0102], handWeights)
+  const p3 = section(0.93, breadth * 0.515, [0.0135, 0.0168, 0.0165, 0.0155, 0.0122], [0.0108, 0.011, 0.011, 0.0108, 0.0102], handWeights)
   // the knuckle row follows each finger's metacarpal
   for (let k = 0; k < 12; k++) {
     const column = k <= 4 ? k : k === 5 ? 4 : k <= 10 ? 10 - k : 0
@@ -161,7 +162,7 @@ function hand(cage: Cage, person: Person, m: Measures, side: Side, wrist: number
   cage.bridge(p1, p2, (i) => (i >= 5 && i < 10 ? 'palm' : 'skin'))
   cage.bridge(p2, p3, (i) => (i >= 5 && i < 10 ? 'palm' : 'skin'))
 
-  const mid = [p3[11], ...[1, 2, 3].map((k) => cage.add({ p: at(0.985 * palm, columns[k] * breadth * 0.515, -0.0015), o: at(0.93 * palm, columns[k] * breadth * 0.515, 0), groups: [], weights: handWeights })), p3[5]]
+  const mid = [p3[11], ...[1, 2, 3].map((k) => cage.add({ p: at(0.985 * palm, columns[k] * breadth * 0.515, -0.0015), weights: handWeights })), p3[5]]
   layout.digits.slice(1).forEach((digit, f) => {
     const rim = [p3[f], p3[f + 1], mid[f + 1], p3[10 - (f + 1)], p3[10 - f], mid[f]]
     const [, knuckle, pip, dip, tip] = digit.joints
@@ -195,7 +196,7 @@ function hand(cage: Cage, person: Person, m: Measures, side: Side, wrist: number
   const rim = [fromArm[0], fromArm[11], fromArm[10], p1[10], p1[11], p1[0]]
   const line = [cmc, mcp, ip, tip]
   const r = (breadth / 0.084) * plump
-  const stations: [number, number, number][] = [[0.55, 0.0175, 0.016], [1.0, 0.0138, 0.0142], [1.4, 0.0118, 0.012], [2.0, 0.0122, 0.0128], [2.35, 0.0105, 0.0112], [2.75, 0.0092, 0.01], [2.95, 0.0062, 0.007]]
+  const stations: [number, number, number][] = [[0.55, 0.0215, 0.0195], [1.0, 0.0156, 0.0158], [1.4, 0.0118, 0.012], [2.0, 0.0122, 0.0128], [2.35, 0.0105, 0.0112], [2.75, 0.0092, 0.01], [2.95, 0.0062, 0.007]]
   const up = normalize(add(scale(w, 0.55), scale(u, 0.83)))
   const path = stations.map(([x, a, b]) => ({ c: along(line, x), t: normalize(sub(along(line, Math.min(3, x + 0.2)), along(line, Math.max(0, x - 0.2)))), a: a * r, b: b * r }))
   const last = tube(
@@ -239,15 +240,16 @@ export function footLayout(m: Measures, side: Side): FootLayout {
 function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: number[]) {
   const f = footLayout(m, side)
   const k = f.length / 0.265
-  const wide = (m.breadth.foot / (0.105 * k)) * (1 + 0.25 * (person.fat - 0.24))
+  const wide = (m.breadth.foot / (0.11 * k)) * (1 + 0.25 * (person.fat - 0.24))
+  const heel = (0.89 * m.breadth.heel) / (0.0605 * k) / wide
   // ring index 0..6 top from the big toe side, 7 outer side, 8..14 sole from the outer side, 15 inner side;
   // the leg's ankle ring is one step behind it
   const fromLeg = Array.from({ length: 16 }, (_, i) => ankleRing[(i + 15) % 16])
   const footBone = `foot_${side}`, ball = `ball_${side}`
   interface Section { y: number; z: number; tilt: number; a: number; top: number; bottom: number; arch: number; weights: Weights }
   const sections: Section[] = [
-    { y: m.joints.ankle[1] / k - 0.002, z: -0.002, tilt: 14, a: 0.0335, top: 0.034, bottom: 0.045, arch: 0, weights: [[`calf_twist_01_${side}`, 0.4], [footBone, 0.6]] },
-    { y: 0.051, z: -0.004, tilt: 46, a: 0.0335, top: 0.04, bottom: 0.064, arch: 0, weights: [[footBone, 1]] },
+    { y: m.joints.ankle[1] / k - 0.002, z: -0.002, tilt: 14, a: 0.0335, top: 0.03, bottom: 0.045, arch: 0, weights: [[`calf_twist_01_${side}`, 0.4], [footBone, 0.6]] },
+    { y: 0.04, z: 0.004, tilt: 46, a: 0.035, top: 0.045, bottom: 0.054, arch: 0, weights: [[footBone, 1]] },
     { y: 0.043, z: 0.016, tilt: 74, a: 0.04, top: 0.036, bottom: 0.045, arch: 0.004, weights: [[footBone, 1]] },
     { y: 0.0345, z: 0.053, tilt: 90, a: 0.042, top: 0.033, bottom: 0.0335, arch: 0.014, weights: [[footBone, 1]] },
     { y: 0.028, z: 0.092, tilt: 90, a: 0.047, top: 0.027, bottom: 0.0275, arch: 0.012, weights: [[footBone, 1]] },
@@ -267,7 +269,7 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
       const c = Math.cos(phi), sn = Math.sin(phi)
       // the heel is round, the forefoot flatter
       const square = row <= 2 ? 1 : 0.8
-      let across = Math.sign(sn) * Math.abs(sn) ** square * s.a * wide
+      let across = Math.sign(sn) * Math.abs(sn) ** square * s.a * wide * (row === 1 || row === 2 ? heel : 1)
       let lift = Math.sign(c) * Math.abs(c) ** square * (c > 0 ? s.top : s.bottom)
       let push = 0
       if (row >= 5 && i !== 7 && i !== 15) {
@@ -285,17 +287,16 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
         if (i === 7) (x += 0.0065), (y -= 0.006), (z -= 0.008)
       }
       const p = f.at(x * k, Math.max(0.0005, y * k), z * k)
-      return cage.add({ p, o: f.at(0, s.y * k, s.z * k), groups: [], weights: s.weights })
+      return cage.add({ p, weights: s.weights })
     })
     cage.bridge(previous, ids, (i) => (row >= 2 && i >= 8 && i < 14 ? 'sole' : 'skin'))
-    if (row === 5) cage.stations.push({ name: `ballOfFoot_${side}`, ids })
     previous = ids
   })
 
   const ring = previous
   const T = (c: number) => ring[c]
   const B = (c: number) => ring[14 - c]
-  const web = cage.add({ p: lerp(cage.vertices[T(2)].p, cage.vertices[B(2)].p, 0.5), o: f.at(0, 0.0165 * k, 0.14 * k), groups: [], weights: [[ball, 1]] })
+  const web = cage.add({ p: lerp(cage.vertices[T(2)].p, cage.vertices[B(2)].p, 0.5), weights: [[ball, 1]] })
   const toes = [
     { rim: [T(0), T(1), T(2), web, B(2), B(1), B(0), ring[15]], length: 0.06, r: 0.0148, splay: -0.04 },
     { rim: [T(2), T(3), B(3), B(2), web], length: 0.054, r: 0.0096, splay: 0.01 },
@@ -306,7 +307,7 @@ function foot(cage: Cage, person: Person, m: Measures, side: Side, ankleRing: nu
   toes.forEach((toe, t) => {
     const base = toe.rim.reduce<Vec3>((c, id) => add(c, scale(cage.vertices[id].p, 1 / toe.rim.length)), [0, 0, 0])
     const forward = normalize(f.dir(toe.splay, 0, 1))
-    const r = toe.r * k * Math.min(1.12, wide)
+    const r = 1.14 * toe.r * k * Math.min(1.12, wide)
     const stations: [number, number, number][] = t === 0 ? [[0.3, 1.0, 0.92], [0.6, 1.04, 0.9], [0.84, 0.98, 0.8], [0.98, 0.66, 0.55]] : [[0.3, 0.98, 0.95], [0.58, 1.05, 1.0], [0.82, 0.98, 0.9], [0.97, 0.66, 0.6]]
     const path = stations.map(([x, a, b]) => {
       const c = add(base, scale(forward, x * toe.length * k))

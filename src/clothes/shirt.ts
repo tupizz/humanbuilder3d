@@ -1,0 +1,115 @@
+/** A T-shirt: the skin under it, let hang from what stands out. No simulation, once per person. */
+import { shirtFolds, type Folds } from './relief.ts'
+import type { Vec3 } from '../person/vec.ts'
+import { cut, largest, rings, whole, type Anchor, type Pattern } from './cut.ts'
+import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
+
+export const CUTOFF = { sleeve: 0.52, hem: 0.03, collar: 0.02, proud: 0.003 }
+const Part = { cloth: 0, band: 1 } as const
+
+export interface Shirt {
+  pattern: Pattern
+  /** vertices of each open edge */
+  edge: { hem: number[]; neck: number[]; sleeves: number[][]; seam: number[] }
+  seam: Uint8Array
+}
+
+/** Cut once, on a person of middle size. */
+export function shirtPattern({ joined, rest, notch }: Body): Shirt {
+  const p = joined.positions, arm = shareOf(joined, ARM), head = shareOf(joined, HEAD)
+  const S = rest[at('upperarm_l')], E = rest[at('lowerarm_l')], neck = rest[at('neck_01')], long = Math.hypot(E[0] - S[0], E[1] - S[1], E[2] - S[2])
+  const place = (a: Anchor) => [0, 1, 2].map((k) => a.reduce((s, [v, w]) => s + w * p[v * 3 + k], 0)) as Vec3
+  const weigh = (a: Anchor, w: Float32Array) => a.reduce((s, [v, q]) => s + q * w[v], 0)
+  const hip = rest[at('thigh_l')][1]
+  let m = whole(joined.indices, (a, b, c) => [a, b, c].every((v) => head[v] < 0.6 && p[v * 3 + 1] > hip - 0.12) && [a, b, c].some((v) => arm[v] < 0.98 || Math.abs(p[v * 3]) < E[0] + 0.02))
+  m = cut(m, (a) => {
+    if (weigh(a, arm) < 0.25) return 1
+    const q = place(a)
+    return CUTOFF.sleeve * long - ((Math.abs(q[0]) - S[0]) * (E[0] - S[0]) + (q[1] - S[1]) * (E[1] - S[1]) + (q[2] - S[2]) * (E[2] - S[2])) / long
+  })
+  // an oval through a point under the notch and the seventh vertebra
+  let front = 0
+  for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.012 && Math.abs(p[i + 1] - notch) < 0.02) front = Math.max(front, p[i + 2])
+  const F = [notch + 0.006, front - 0.004], N = [neck[1] + 0.018, neck[2] - 0.065], mid = [(F[0] + N[0]) / 2, (F[1] + N[1]) / 2], half = Math.hypot(N[0] - F[0], N[1] - F[1]) / 2, ty = (N[0] - mid[0]) / half, tz = (N[1] - mid[1]) / half
+  const collar = (a: Anchor) => {
+    const [x, y, z] = place(a), t = ((y - mid[0]) * ty + (z - mid[1]) * tz) / half, up = (z - mid[1]) * ty - (y - mid[0]) * tz
+    return Math.min(Math.max((Math.hypot(x / 0.074, t) - 1) * 0.07, -up - 0.05), 0.03 + 0.03 * Math.max(0, t) + 0.45 * Math.abs(x) - up)
+  }
+  m = cut(m, collar)
+  m = largest(cut(m, (a) => place(a)[1] - (hip - CUTOFF.hem)))
+  // the band is as wide everywhere, measured from the neckline
+  const height = (ring: Vec3[]) => ring.reduce((s, q) => s + q[1], 0) / ring.length
+  const line = rings(m.corners).map((r) => r.map((v) => place(m.anchors[v]))).sort((a, b) => height(b) - height(a))[0]
+  m = cut(m, (a) => {
+    const q = place(a)
+    return Math.min(...line.map((u, i) => {
+      const w = line[(i + 1) % line.length], e = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], d = [q[0] - u[0], q[1] - u[1], q[2] - u[2]]
+      const s = Math.min(1, Math.max(0, (d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) / (e[0] ** 2 + e[1] ** 2 + e[2] ** 2 + 1e-12)))
+      return Math.hypot(d[0] - e[0] * s, d[1] - e[1] * s, d[2] - e[2] * s)
+    })) - CUTOFF.collar
+  }, Part.band)
+  const open = rings(m.corners).map((ring) => ({ ring, c: [0, 1, 2].map((k) => ring.reduce((s, v) => s + place(m.anchors[v])[k], 0) / ring.length) }))
+  const sleeves = open.filter(({ c }) => Math.abs(c[0]) > 0.1), rest_ = open.filter(({ c }) => Math.abs(c[0]) <= 0.1).sort((a, b) => a.c[1] - b.c[1])
+  const cloth = new Uint8Array(m.anchors.length), band = new Uint8Array(m.anchors.length)
+  m.corners.forEach((v, i) => ((m.part[(i / 3) | 0] === Part.band ? band : cloth)[v] = 1))
+  const neckline = new Set(rest_[rest_.length - 1].ring), seam = rings(m.corners.filter((_, i) => m.part[(i / 3) | 0] === Part.band)).find((r) => !neckline.has(r[0]))!
+  return { pattern: m, edge: { hem: rest_[0].ring, neck: rest_[rest_.length - 1].ring, sleeves: sleeves.map((s) => s.ring), seam }, seam: cloth.map((c, v) => c & band[v]) }
+}
+
+/** `snug` cloth stays near the skin and shows the shape of the body. */
+export function drapeShirt(shirt: Shirt, body: Body, snug = false): Garment & { folds: Folds } {
+  const { joined, rest } = body
+  const { anchors, corners, part } = shirt.pattern, n = anchors.length, p = joined.positions
+  const { skin, normal } = under(shirt.pattern, joined), armOf = shareOf(joined, ARM), arm = mean(shirt.pattern, armOf)
+  const isBand = new Uint8Array(n); part.forEach((k, t) => { if (k === Part.band) for (let i = 0; i < 3; i++) isBand[corners[t * 3 + i]] = 1 })
+
+  // the trunk hangs round the vertical, below the armpits
+  const S = rest[at('upperarm_l')], E = rest[at('lowerarm_l')], hip = rest[at('thigh_l')][1]
+  let pit = 0; for (let v = 0; v < armOf.length; v++) if (armOf[v] > 0.4 && armOf[v] < 0.6 && p[v * 3] > 0) pit = pit ? Math.min(pit, p[v * 3 + 1]) : p[v * 3 + 1]
+  const y0 = hip - CUTOFF.hem - 0.04, y1 = pit + 0.09, dy = (y1 - y0) / (NY - 1)
+  let zc = 0, many = 0; for (let v = 0; v < armOf.length; v++) if (armOf[v] < 0.1 && p[v * 3 + 1] > y0 && p[v * 3 + 1] < y1) (zc += p[v * 3 + 2]), many++
+  zc /= many
+  const spread = dots(joined, (v) => armOf[v] < 0.2 && p[v * 3 + 1] > y0 - 0.05 && p[v * 3 + 1] < y1 + 0.05, (x, y, z) => [turnOf(x, z - zc), (y - y0) / dy, Math.hypot(x, z - zc)])
+  // who has a waist keeps some of it: cloth narrows faster on them
+  const around = Float32Array.from({ length: NY }, (_, l) => { let s = 0; const body = new Float32Array(NT); for (let i = 0; i < spread.length; i += 3) if (spread[i + 1] === l) body[spread[i]] = Math.max(body[spread[i]], spread[i + 2]); for (const r of body) s += r / NT; return s })
+  let slim = 0, wide = 0; for (let l = 0; l < NY; l++) { const y = y0 + l * dy; if (y > hip + 0.06 && y < hip + 0.55 * (pit - hip) && (!slim || around[l] < around[slim])) slim = l }
+  for (let l = 0; l < slim; l++) wide = Math.max(wide, around[l])
+  const waist = { y: y0 + slim * dy, radius: around[slim] }, shape = smooth(1.1, 1.36, wide / around[slim])
+  // over the trousers it hangs as on anybody
+  const close = (l: number) => shape * smooth(hip + 0.08, hip + 0.14, y0 + l * dy)
+  const tight = (l: number) => +snug * smooth(hip + 0.1, hip + 0.16, y0 + l * dy)
+  const trunk = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy)
+
+  // the sleeve hangs round the upper arm, on the left one; the right one is its mirror
+  const long = Math.hypot(E[0] - S[0], E[1] - S[1], E[2] - S[2]), d: Vec3 = [(E[0] - S[0]) / long, (E[1] - S[1]) / long, (E[2] - S[2]) / long]
+  const f: Vec3 = [-d[2] * d[0], -d[2] * d[1], 1 - d[2] * d[2]], fl = Math.hypot(...f); f.forEach((v, k) => (f[k] = v / fl))
+  const g: Vec3 = [f[1] * d[2] - f[2] * d[1], f[2] * d[0] - f[0] * d[2], f[0] * d[1] - f[1] * d[0]]
+  const inArm = (x: number, y: number, z: number) => { const q = [Math.abs(x) - S[0], y - S[1], z - S[2]], dot = (e: Vec3) => q[0] * e[0] + q[1] * e[1] + q[2] * e[2]; return { t: dot(d), a: dot(g), b: dot(f) } }
+  const t0 = 0.1 * long, t1 = (CUTOFF.sleeve + 0.06) * long, dt = (t1 - t0) / (NY - 1)
+  const tube = curtain(dots(joined, (v) => armOf[v] > 0.5 && p[v * 3] > 0, (x, y, z) => { const { t, a, b } = inArm(x, y, z); return [turnOf(a, b), NY - 1 - (t - t0) / dt, Math.hypot(a, b)] }), () => snug ? 0.006 : 0.015, snug ? 0.2 : 0.04, dt)
+
+  const onNeck = new Set(shirt.edge.neck)
+  const goal = new Float32Array(n * 3), hold = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = skin.subarray(i * 3, i * 3 + 3)
+    for (let k = 0; k < 3; k++) (goal[i * 3 + k] = skin[i * 3 + k] + normal[i * 3 + k] * (shirt.seam[i] ? 0.0055 : isBand[i] ? 0.007 : 0.007))
+    if (isBand[i]) { hold[i] = onNeck.has(i) ? 0.02 : shirt.seam[i] ? 0.02 : 0.03; continue }
+    const hang = (1 - smooth(pit - 0.07, pit + 0.08, y)) * (1 - smooth(0.02, 0.3, arm[i])), r = Math.hypot(x, z - zc), R = Math.max(r + GAP, read(trunk, Math.atan2(x, z - zc) / (2 * Math.PI), (y - y0) / dy))
+    const q = inArm(x, y, z), sleeve = smooth(0.55, 0.95, arm[i]) * smooth(0.12, 0.3, q.t / long), ra = Math.hypot(q.a, q.b), Ra = Math.max(ra + GAP, read(tube, Math.atan2(q.a, q.b) / (2 * Math.PI), NY - 1 - (q.t - t0) / dt)), k = Ra / ra
+    const out = [(Math.sign(x) || 1) * (S[0] + d[0] * q.t + g[0] * q.a * k + f[0] * q.b * k), S[1] + d[1] * q.t + g[1] * q.a * k + f[1] * q.b * k, S[2] + d[2] * q.t + g[2] * q.a * k + f[2] * q.b * k], away = [(x * R) / r, y, zc + ((z - zc) * R) / r]
+    for (let c = 0; c < 3; c++) goal[i * 3 + c] += hang * (away[c] - goal[i * 3 + c]) + sleeve * (out[c] - goal[i * 3 + c])
+    hold[i] = 0.12 + 0.5 * Math.max(hang, sleeve)
+  }
+  // the hem is level
+  const { hem, neck, sleeves } = shirt.edge, low = hem.reduce((s, v) => s + goal[v * 3 + 1], 0) / hem.length
+  const lift = new Float32Array(NT).fill(0), hits = new Float32Array(NT); for (const v of hem) { const i = Math.round(((Math.atan2(goal[v * 3], goal[v * 3 + 2] - zc) / (2 * Math.PI) + 1) % 1) * NT) % NT; lift[i] += low - goal[v * 3 + 1]; hits[i]++ }
+  const known = [...lift.keys()].filter((i) => hits[i]), liftAt = (turn: number) => { let s = 0, w = 0; for (const i of known) { const a = Math.abs(((turn * NT - i + NT * 1.5) % NT) - NT / 2), q = Math.exp(-a * a / 3); s += (q * lift[i]) / hits[i]; w += q } return w ? s / w : 0 }
+  for (let i = 0; i < n; i++) { const w = 1 - smooth(low, low + 0.12, goal[i * 3 + 1]); if (w > 0) goal[i * 3 + 1] += w * liftAt((Math.atan2(goal[i * 3], goal[i * 3 + 2] - zc) / (2 * Math.PI) + 1) % 1) }
+  for (const v of hem) goal[v * 3 + 1] = low
+
+  const PELVIS = at('pelvis')
+  // no thigh ever pulls the shirt
+  const all = corners.filter((_, i) => part[(i / 3) | 0] === Part.band)
+  const garment = sew(shirt.pattern, body, goal, hold, skin, normal, [{ ring: hem, rows: HEM, seamed: true }, ...sleeves.map((ring) => ({ ring, rows: HEM, seamed: true }))], isBand, (b) => (LEG.has(b) ? PELVIS : b), undefined, [neck, shirt.edge.seam], { triangles: all, seam: shirt.edge.seam, edge: neck, proud: CUTOFF.proud })
+  return { ...garment, folds: shirtFolds(pit, waist.y, low, zc, waist.radius) }
+}
