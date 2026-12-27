@@ -35,69 +35,33 @@ const folds: { line: V3[]; deep: number }[] = [
   { line: [[20, 294, 111], [28, 287, 112], [39, 286, 108]], deep: 0.7 },
 ]
 
-// How much of each sign a young face gives up, in the order above and then the lines. Height of the brow, tip of the nose and lobe are
-// people's own at any age, and the dip beside the chin is the shape of the chin: without it the jaw pinches. Hollow temples and cheeks are lean, not old: filled, they weigh on the jaw. A heavy throat and low cheek come from the weight of the body, not from the draw.
-const YIELD = [1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0.7, 1, 1, 1, 1, 1]
-
-/** Every push and every line by itself, in metres for each vertex, with the row it belongs to. */
-function patterns(model: Model): { row: number; field: Float32Array }[] {
-  const t = model.template, skin = model.group('skin'), normals = vertexNormals(t, model.triangles)
-  const over = (row: number, push: (p: V3, x: number, v: number) => V3) => {
-    const field = new Float32Array(VERTICES * 3)
-    for (let v = 0; v < VERTICES; v++) {
-      if (skin[v] < 0.5) continue
-      const x = t[v * 3] * 1000
-      field.set(push([Math.abs(x), t[v * 3 + 1] * 1000, t[v * 3 + 2] * 1000], x, v), v * 3)
-    }
-    return { row, field }
-  }
-  const pushes = [sag, hollow, [], full].flatMap((list, row) => list.map(([c, r, move]) => over(row, (p, x) => {
-    const w = Math.exp(-(((p[0] - c[0]) / r[0]) ** 2) - ((p[1] - c[1]) / r[1]) ** 2 - ((p[2] - c[2]) / r[2]) ** 2) / 1000
-    // Both halves meet without a crease.
-    return [w * move[0] * (Math.sign(x) || 1) * smoothstep(0, 3, p[0]), w * move[1], w * move[2]]
-  })))
-  const lines = folds.map(({ line, deep }) => over(2, (p, _, v) => {
-    let near = Infinity, across = 0, along = 0
-    for (let i = 1; i < line.length; i++) {
-      const [a, b] = [line[i - 1], line[i]], d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
-      const s = Math.min(1, Math.max(0, d.reduce((sum, u, k) => sum + u * (p[k] - a[k]), 0) / d.reduce((sum, u) => sum + u * u, 0)))
-      const off = p.map((u, k) => u - a[k] - s * d[k]), far = Math.hypot(...off)
-      // which side of the line, seen from the front: outwards is positive
-      if (far < near) (near = far), (across = Math.sign(off[0] * -d[1] + off[1] * d[0]) * far), (along = (i - 1 + s) / (line.length - 1))
-    }
-    const w = (deep / 1000) * smoothstep(0, 0.2, along) * smoothstep(1, 0.75, along)
-    const push = w * (0.75 * Math.exp(-(((across - 6) / 4.5) ** 2)) - Math.exp(-((near / 2.6) ** 2)))
-    return [push * normals[v * 3], push * normals[v * 3 + 1], push * normals[v * 3 + 2]]
-  }))
-  return [...pushes, ...lines]
-}
-
 /** Rows of metres for each vertex: sag, hollow, fold, full. */
 export function ownFields(model: Model): Float32Array[] {
-  const out = [0, 1, 2, 3].map(() => new Float32Array(VERTICES * 3))
-  for (const { row, field } of patterns(model)) field.forEach((v, i) => (out[row][i] += v))
-  return out
-}
-
-/**
- * The model draws bags, hollows and folds into heads of any age. For each sign of age a row that reads from the modes
- * how much of it a head carries, 1 being a whole old face; then as many rows with the move of the modes that adds as
- * much of it as a young face gives up and none of the others, while the head as a whole moves least.
- */
-export function ageSigns(model: Model, modes: number): { rows: number; data: Float32Array } {
-  const signs = patterns(model).map(({ field }) => field), n = signs.length, size = VERTICES * 3
-  const basis = Array.from({ length: modes }, (_, m) => model.identity.subarray(m * size, (m + 1) * size))
-  const dot = (a: Float32Array, b: Float32Array) => { let sum = 0; for (let i = 0; i < size; i++) if (a[i]) sum += a[i] * b[i]; return sum }
-  const read = signs.map((field) => { const whole = dot(field, field); return basis.map((mode) => dot(field, mode) / whole) })
-  const cheap = basis.map((mode) => 1 / dot(mode, mode))
-  const a = read.map((r, i) => [...read.map((q, j) => r.reduce((sum, v, m) => sum + v * q[m] * cheap[m], 0) * (i === j ? 1.02 : 1)), ...read.map((_, j) => +(i === j))])
-  for (let i = 0; i < n; i++) {
-    const pivot = a[i][i]
-    a[i] = a[i].map((v) => v / pivot)
-    for (let r = 0; r < n; r++) if (r !== i) { const f = a[r][i]; a[r] = a[r].map((v, c) => v - f * a[i][c]) }
+  const t = model.template, size = VERTICES * 3, out = [0, 1, 2, 3].map(() => new Float32Array(size))
+  const skin = model.group('skin'), normals = vertexNormals(t, model.triangles)
+  for (let v = 0; v < VERTICES; v++) {
+    if (skin[v] < 0.5) continue
+    const x = t[v * 3] * 1000, side = Math.sign(x) || 1, p: V3 = [Math.abs(x), t[v * 3 + 1] * 1000, t[v * 3 + 2] * 1000]
+    const middle = smoothstep(0, 3, p[0]) // both halves meet without a crease
+    for (const [row, pushes] of [sag, hollow, [], full].entries()) for (const [c, r, move] of pushes) {
+      const w = Math.exp(-(((p[0] - c[0]) / r[0]) ** 2) - ((p[1] - c[1]) / r[1]) ** 2 - ((p[2] - c[2]) / r[2]) ** 2) / 1000
+      out[row][v * 3] += w * move[0] * side * middle
+      out[row][v * 3 + 1] += w * move[1]
+      out[row][v * 3 + 2] += w * move[2]
+    }
+    for (const { line, deep } of folds) {
+      let near = Infinity, across = 0, along = 0
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [line[i - 1], line[i]], d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+        const s = Math.min(1, Math.max(0, d.reduce((sum, u, k) => sum + u * (p[k] - a[k]), 0) / d.reduce((sum, u) => sum + u * u, 0)))
+        const off = p.map((u, k) => u - a[k] - s * d[k]), far = Math.hypot(...off)
+        // which side of the line, seen from the front: outwards is positive
+        if (far < near) (near = far), (across = Math.sign(off[0] * -d[1] + off[1] * d[0]) * far), (along = (i - 1 + s) / (line.length - 1))
+      }
+      const w = (deep / 1000) * smoothstep(0, 0.2, along) * smoothstep(1, 0.75, along)
+      const push = w * (0.75 * Math.exp(-(((across - 6) / 4.5) ** 2)) - Math.exp(-((near / 2.6) ** 2)))
+      for (let k = 0; k < 3; k++) out[2][v * 3 + k] += push * normals[v * 3 + k]
+    }
   }
-  const data = new Float32Array(2 * n * modes)
-  read.forEach((r, i) => data.set(r, i * modes))
-  a.forEach((r, i) => { for (let m = 0; m < modes; m++) data[(n + i) * modes + m] = YIELD[i] * cheap[m] * read.reduce((sum, q, j) => sum + r[n + j] * q[m], 0) })
-  return { rows: 2 * n, data }
+  return out
 }

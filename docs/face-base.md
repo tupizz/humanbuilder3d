@@ -53,6 +53,10 @@ The weights were set by eye and never compared with a real capture.
 - `tools/gnm/steer.ts` moves the average woman and the average man to measured sizes, and says what one more unit of body mass index and one more year do to the shape. Each measured distance is linear in the modes, so the move is the smallest one that gives the measured change.
 - Fat reaches the face through that index. ANSUR II does not measure fat: 1.2 points of fat for one unit is our assumption.
 - Years: the measured part covers ears, nose, lips, lids and the arcs under the jaw. ANSUR ends at 58 years and the Brazilian table at 65; beyond that the same slope goes on.
+- The net knows no age: it draws bags, folds and heavy cheeks into heads of 20. `tools/gnm/looks.json` holds the direction along which a face looks older, one number for each mode and one start for each sex. It was fitted by ridge regression to the ages that three judges gave to 384 rendered heads, all of 24 years: 192 of two earlier versions with a tenth of the weight, 192 of this one. The judges were language models looking at pictures, not people. They agree with each other (r 0.91 to 0.95), and the direction predicts them on heads left out of the fit with r 0.6. Below 26 years a face goes back along it until it reads as old as it is; from 26 to 42 the step fades out.
+- Under 26 years the modes after the first twelve keep 40% of their distance from the average, fading out by 42. With both steps young women differ 6% less in shape than before (5.69 mm against 6.03 mm), young men 5%.
+- The step between women and men is 1.5 times the measured one. Blind judges read the sex of capped heads right in 20 of 24 without it, 24 of 24 and 23 of 24 with it.
+- Lips rest shut: the pairs of points that touch on the average head are brought to touch on every head, and the lining of the mouth goes with them.
 - `tools/gnm/fields.ts` holds four fields of our own: sag, hollow, fold and full. Their places and sizes were set by eye. No table was found for them.
 - `person.origins` chooses the blend of the four groups the net knows. The peoples of the Americas have no group of their own and use the one from East Asia, which is an approximation.
 - `src/head/base/own.ts` gives each person what the model gives everybody alike. Ears have their own length and set, with the spread of ANSUR II (3.9 and 4.5 mm in length, 2.7 and 3.0 mm in how far they stand out, women and men). The skull has up to 8 mm more or less height, which brings its spread from 4 mm to 5.4 and 6.2, against 6.2 and 6.5 in ANSUR II. How the ear leans, how the forehead leans and how the mouth line curves were set by eye.
@@ -88,3 +92,11 @@ Do they look like twelve unrelated people? "Cousins, not strangers", against "on
 How old is each one? The guesses miss the true age by 5 years on average (11 at worst), against 16 (30 at worst) before.
 Sex was read right in eleven of twelve; the woman of 51 was taken for a man, without certainty.
 Worst first, what gives it away: brows and lashes, eyes without a bright glint and with too vivid a blue, pores that are the same everywhere, one straight closed mouth for everybody, one skull and neck for everybody.
+
+## Judged: ages of the young
+
+Twelve people of 20 to 30 with a cap over the hair, one picture at a time, three fresh judges, none of the twelve in the fit.
+The guesses miss the true age by 4.1 years on average, the oldest guess is 37, and the sex was read right 36 times of 36.
+On 96 other heads of 24 years the step before the last brought the mean guess from 30.8 to 28.8 years and the oldest from 51 to 39.
+The women with a heavy lower cheek still read about ten years too old.
+These pictures come from our Node renderer, not from the page with its real skin.

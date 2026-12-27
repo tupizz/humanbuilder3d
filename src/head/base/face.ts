@@ -86,6 +86,9 @@ const MODES = 170
 /** Rows of the `steer` table; the first six come in pairs, women then men. */
 const YOUNG = 0, BMI = 2, YEAR = 4, SPREAD = 6
 
+/** How many modes hold the large forms, and how much of the small ones a young face shows. */
+const LARGE = 12, CALM = 0.4
+
 /** What the face is told about the body and the years. */
 function lifeOf(person: Person) {
   // The fat share that goes with the usual body mass index of each sex, and 1.2 points of fat for one more kg/m2 (docs/SOURCES.md).
@@ -111,12 +114,16 @@ export function identityOf({ tables }: Base, person: Person): Float32Array {
     const missing = Math.sqrt(Math.max(0, OPEN ** 2 - steer[SPREAD * MODES + k] ** 2))
     return clamp(v + missing * clamp(own.normal(), -2.2, 2.2), -2.8, 2.8) + by(YOUNG, k) + bmi * by(BMI, k) + years * by(YEAR, k)
   })
-  // Bags, hollows and folds come with the draw at any age. The young keep a sixth of what they got above the average.
-  const { data, shape } = tables.signs, signs = shape[0] / 2, young = smoothstep(42, 26, person.age)
-  if (young) for (let s = 0; s < signs; s++) {
-    let much = 0
-    for (let k = 0; k < MODES; k++) much += data[s * MODES + k] * drawn[k]
-    if (much > 0) for (let k = 0; k < MODES; k++) drawn[k] -= (5 / 6) * young * much * data[(signs + s) * MODES + k]
+  // Years write themselves into the small forms of a face. The first modes are its large ones, by which people are told apart, and stay;
+  // of the others the young show less.
+  const young = smoothstep(42, 26, person.age)
+  for (let k = LARGE; k < MODES; k++) drawn[k] += young * (CALM - 1) * (drawn[k] - by(YOUNG, k))
+  // Bags, folds and heavy cheeks come with the draw at any age. `looks` reads the years strangers see in a face (docs/face-base.md);
+  // where they see more than there are, the young go back along that direction by as much as it takes.
+  const w = Array.from(tables.looks.data), way = w.slice(0, MODES), read = way.reduce((sum, v, k) => sum + v * drawn[k], w[MODES + person.sex]) - Math.log(person.age)
+  if (young && read > 0) {
+    const long = way.reduce((sum, v) => sum + v * v, 0)
+    way.forEach((v, k) => (drawn[k] -= (young * read * v) / long))
   }
   return drawn
 }
