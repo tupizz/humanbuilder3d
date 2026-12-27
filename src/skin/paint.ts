@@ -73,7 +73,8 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
 
     let hollow = 0
     for (let k = 0; k < 3; k++) hollow += (sum[i * 3 + k] / (degree[i] || 1) - p[k]) * normals[i * 3 + k]
-    cavity[i] = smoothstep(0.00005, 0.0007, hollow)
+    // The join with the body is ruffled by its stitching, which is not a skin crease.
+    cavity[i] = smoothstep(0.00005, 0.0007, hollow) * smoothstep(l.gn[1] - 0.05, l.gn[1] - 0.02, p[1])
 
     thin[i] = zone === Region.ear ? 1 : 0.6 * near(p, [l.al[0], l.al[1], l.al[2]], 0.007, 0.008, 0.01)
 
