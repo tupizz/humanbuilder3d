@@ -1,19 +1,23 @@
-// Per-vertex skin data of a head: colour from pigment by zone, stubble, thinness and creases.
+// Per-vertex skin data of a head: pigment and blood by place, stubble, thinness, hollows, and how its grain lies.
 import { createRng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import type { Head } from '../head/head.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import { regionId } from '../person/part.ts'
 import { Region } from '../head/cage.ts'
-import { smoothstep, vertexNormals, type V3 } from '../head/math.ts'
-import { zoneColor, type Rgb, type Zone } from './tone/tone.ts'
+import { clamp, lerp, smoothstep, vertexNormals, type V3 } from '../head/math.ts'
+import { skinColor, zoneColor, zoneOffset, type Rgb } from './tone/tone.ts'
 
 export type SkinPaint = {
   color: Float32Array // linear RGB, diffuse albedo
   stubble: Float32Array // share of short hair, 0..1
   thin: Float32Array // light shining through: ears, nose wings
   cavity: Float32Array // 0 open .. 1 deep crease
-  lip: Float32Array // 1 on the red of the lips
+  lip: Float32Array // 0 skin, 0.5 at the border of the red .. 1 on its wet edge
+  pores: Float32Array // 0 none .. 1 open, as on the nose
+  lines: Float32Array // the fine net of furrows, 0..1
+  oil: Float32Array // 0 dry .. 1 shiny
+  uneven: Float32Array // how much the surface undulates, 0..1
 }
 
 export type HairColor = Rgb
@@ -29,71 +33,162 @@ export function hairColor(person: Person): HairColor {
   return [0.012, 0.01, 0.009]
 }
 
+/** Skin colour for a change of melanin and blood, read from a small table: the spectra are too slow for every vertex. */
+function palette(person: Person): (melanin: number, blood: number) => Rgb {
+  const N = 14, m0 = -0.12, m1 = 0.3, b0 = -0.4, b1 = 0.6
+  const base = zoneOffset(person.skin, 'face')
+  const table = Array.from({ length: N * N }, (_, i) =>
+    skinColor({ melanin: base.melanin + lerp(m0, m1, (i % N) / (N - 1)), blood: base.blood + lerp(b0, b1, Math.floor(i / N) / (N - 1)) }))
+  return (melanin, blood) => {
+    const u = clamp((melanin - m0) / (m1 - m0), 0, 0.9999) * (N - 1), v = clamp((blood - b0) / (b1 - b0), 0, 0.9999) * (N - 1)
+    const i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j
+    const [a, b, c, d] = [table[j * N + i], table[j * N + i + 1], table[(j + 1) * N + i], table[(j + 1) * N + i + 1]]
+    return [0, 1, 2].map((k) => (a[k] * (1 - s) + b[k] * s) * (1 - t) + (c[k] * (1 - s) + d[k] * s) * t) as Rgb
+  }
+}
+
+/** Soft patches in space, about `size` metres across, -1..1. */
+function patches(seed: number, stream: string, size: number): (p: V3) => number {
+  const random = createRng(seed, stream)
+  const waves = Array.from({ length: 7 }, () => {
+    const d: V3 = [random.normal(), random.normal(), random.normal()], l = Math.hypot(...d) || 1, k = ((0.6 + 0.8 * random.next()) * 2 * Math.PI) / size / l
+    return [d[0] * k, d[1] * k, d[2] * k, random.next() * 2 * Math.PI]
+  })
+  return (p) => waves.reduce((sum, [x, y, z, phase]) => sum + Math.sin(p[0] * x + p[1] * y + p[2] * z + phase), 0) / 3.2
+}
+
 export function paintSkin(head: Head, person: Person): SkinPaint {
-  const count = head.zone.length
-  const l = head.landmarks
-  const color = new Float32Array(count * 3), stubble = new Float32Array(count), thin = new Float32Array(count), cavity = new Float32Array(count)
-  const lip = new Float32Array(count)
-  const colors = {} as Record<Zone, Rgb>
-  for (const zone of ['face', 'cheek', 'nose', 'ear', 'lid', 'lip', 'scalp', 'neck'] as Zone[]) colors[zone] = zoneColor(person.skin, zone)
+  const count = head.zone.length, l = head.landmarks, random = createRng(person.seed, 'face.paint')
+  const field = () => new Float32Array(count)
+  const out: SkinPaint = {
+    color: new Float32Array(count * 3), stubble: field(), thin: field(), cavity: field(), lip: field(), pores: field(), lines: field(), oil: field(), uneven: field(),
+  }
+  const old = head.shape.ageing, male = person.sex * smoothstep(16, 24, person.age)
+  const colour = palette(person)
+  const lipColour = zoneColor(person.skin, 'lip'), neck = zoneOffset({ melanin: 0, blood: 0 }, 'neck')
+  const ruddy = 0.6 + 0.8 * random.next(), rings = (0.35 + 0.65 * random.next()) * (0.7 + 0.8 * person.skin.melanin)
+  const redness = patches(person.seed, 'face.redness', 0.034), tan = patches(person.seed, 'face.tan', 0.05), spots = patches(person.seed, 'face.spots', 0.013)
 
   const near = (p: V3, c: V3, rx: number, ry: number, rz: number) => {
     const dx = (Math.abs(p[0]) - Math.abs(c[0])) / rx, dy = (p[1] - c[1]) / ry, dz = (p[2] - c[2]) / rz
     return Math.exp(-(dx * dx + dy * dy + dz * dz))
   }
-  const cheek: V3 = [0.043, l.sn[1] + 0.012, l.sn[2] - 0.022]
-  const nose: V3 = [0, l.prn[1], l.prn[2]]
-  const male = person.sex * smoothstep(16, 24, person.age)
-
-  // Creases: how far each vertex sits below the mean of its neighbours.
-  const normals = vertexNormals(head.positions, head.indices)
-  const sum = new Float32Array(count * 3), degree = new Float32Array(count)
-  for (let t = 0; t < head.indices.length; t += 3) {
-    for (let e = 0; e < 3; e++) {
-      const a = head.indices[t + e], b = head.indices[t + ((e + 1) % 3)]
-      for (const [from, to] of [[a, b], [b, a]]) {
-        for (let k = 0; k < 3; k++) sum[from * 3 + k] += head.positions[to * 3 + k]
-        degree[from]++
-      }
-    }
-  }
+  const eye: V3 = [(l.en[0] + l.ex[0]) / 2, (l.en[1] + l.ex[1]) / 2, l.en[2]]
+  const cheek: V3 = [0.042, l.sn[1] + 0.011, l.sn[2] - 0.02], wing: V3 = l.al, tip: V3 = [0, l.prn[1], l.prn[2]]
+  const around = neighbours(head), { small, wide } = hollows(head, around), fade = lipFade(head, around)
 
   for (let i = 0; i < count; i++) {
     const p: V3 = [head.positions[i * 3], head.positions[i * 3 + 1], head.positions[i * 3 + 2]]
-    const zone = head.zone[i]
-    const weights: [Zone, number][] = [
-      ['cheek', near(p, cheek, 0.024, 0.02, 0.035)],
-      ['nose', near(p, nose, 0.017, 0.016, 0.02)],
-      ['neck', smoothstep(l.gn[1] + 0.004, l.gn[1] - 0.03, p[1])],
-      ['lid', near(p, [(l.en[0] + l.ex[0]) / 2, l.en[1], l.en[2]], 0.02, 0.013, 0.025)],
-      ['ear', zone === Region.ear ? 0.9 : 0],
-      ['scalp', zone === Region.scalp ? 1 : 0],
-      ['lip', zone === Region.lip ? 1 : zone === Region.mouth ? 1 : 0],
-    ]
-    const c: Rgb = [...colors.face]
-    for (const [name, w] of weights) for (let k = 0; k < 3; k++) c[k] += (colors[name][k] - c[k]) * Math.min(1, w)
-    const deep = zone === Region.nostril ? 0.25 : zone === Region.mouth ? 0.35 : 1
-    lip[i] = zone === Region.lip ? 1 : 0
-    color.set([c[0] * deep, c[1] * deep, c[2] * deep], i * 3)
+    const zone = head.zone[i], y = p[1] - head.origin[1], z = p[2] - head.origin[2], ax = Math.abs(p[0])
+    const red = zone === Region.lip, ear = zone === Region.ear, scalp = zone === Region.ear ? 0 : hairline(p, head)
+    const onNose = Math.max(near(p, tip, 0.015, 0.014, 0.018), near(p, wing, 0.009, 0.01, 0.014))
+    const bridge = near(p, [0, (l.n[1] + l.prn[1]) / 2, l.prn[2] - 0.01], 0.012, 0.022, 0.02)
+    const onCheek = near(p, cheek, 0.023, 0.017, 0.03), innerCheek = near(p, [0.026, l.al[1] + 0.006, l.al[2] - 0.006], 0.013, 0.018, 0.02)
+    const onLid = near(p, eye, 0.021, 0.011, 0.02), below = near(p, [eye[0] - 0.003, eye[1] - 0.012, eye[2]], 0.016, 0.006, 0.02)
+    const forehead = smoothstep(l.g[1] - 0.002, l.g[1] + 0.02, p[1]) * smoothstep(0.03, 0.06, z)
+    const chin = near(p, l.pg, 0.02, 0.014, 0.02), mouth = near(p, l.sto, 0.03, 0.019, 0.03)
+    // Under the ear and behind the jaw lies a broad open hollow: no dirt gathers there.
+    const open = ear ? 1 : 1 - smoothstep(l.go[1] + 0.022, l.go[1], p[1]) * smoothstep(l.go[2] + 0.04, l.go[2] + 0.015, p[2])
+    const throat = smoothstep(l.gn[1] + 0.004, l.gn[1] - 0.03, p[1])
 
-    let hollow = 0
-    for (let k = 0; k < 3; k++) hollow += (sum[i * 3 + k] / (degree[i] || 1) - p[k]) * normals[i * 3 + k]
+    // Blood shows where skin is thin or the vessels lie close; the forehead and the lip skin look yellower beside it.
+    let blood = ruddy * (0.17 * onCheek + 0.2 * onNose + 0.06 * bridge + 0.07 * chin) + 0.2 * (ear ? 1 : 0) + 0.06 * onLid - 0.07 * forehead - 0.05 * mouth
+    blood += (0.045 + 0.05 * old) * redness(p) + 0.06 * old * onCheek
+    let melanin = 0.03 * onNose + 0.02 * forehead + 0.07 * rings * (onLid + 0.9 * below) + 0.035 * wide[i] * open + (0.012 + 0.018 * old) * tan(p) + 0.02 * mouth * male
+    // Sun spots of age: a few, with an edge.
+    if (old > 0.55) melanin += 0.08 * smoothstep(0.55, 1, old) * smoothstep(0.9, 1.15, spots(p) + 0.35 * tan(p)) * (1 - onLid)
+    blood = lerp(blood, neck.blood, throat)
+    melanin = lerp(melanin, neck.melanin, throat)
+    const c = colour(melanin, blood)
+    if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - 0.25 * old))
+    const deep = zone === Region.nostril ? 0.04 : zone === Region.mouth ? 0.3 : 1
+    out.color.set([c[0] * deep, c[1] * deep, c[2] * deep], i * 3)
+
     // The join with the body is ruffled by its stitching, which is not a skin crease.
-    cavity[i] = smoothstep(0.00005, 0.0007, hollow) * smoothstep(l.gn[1] - 0.05, l.gn[1] - 0.02, p[1])
+    const face = smoothstep(l.gn[1] - 0.05, l.gn[1] - 0.02, p[1])
+    out.cavity[i] = zone === Region.nostril ? 1 : Math.max(small[i], 0.85 * wide[i]) * face * open
+    out.thin[i] = ear ? 1 : 0.6 * near(p, wing, 0.007, 0.008, 0.01)
+    out.lip[i] = 0.45 * fade[i] + (red ? 0.55 : 0) * near(p, [0, l.sto[1] + (l.ch[1] - l.sto[1]) * Math.min(1, ax / l.ch[0]) ** 2, p[2]], 1, 0.0032, 1)
 
-    thin[i] = zone === Region.ear ? 1 : 0.6 * near(p, [l.al[0], l.al[1], l.al[2]], 0.007, 0.008, 0.01)
-
-    // Shaved scalp with a soft hairline; on men the shadow of the beard.
-    const scalp = zone === Region.ear ? 0 : hairline(p, head)
+    // On men the shadow of the beard, on everybody a soft tone where the hair grows.
     const beard = male * smoothstep(l.sn[1] + 0.002, l.sn[1] - 0.008, p[1]) * smoothstep(l.gn[1] - 0.035, l.gn[1] - 0.005, p[1])
-      * smoothstep(l.go[2] - 0.01, l.go[2] + 0.03, p[2]) * (zone === Region.lip || zone === Region.mouth ? 0 : 1)
-    stubble[i] = Math.max(scalp, beard * 0.3)
+      * smoothstep(l.go[2] - 0.01, l.go[2] + 0.03, p[2]) * smoothstep(1, 0.4, onCheek + innerCheek) * (red || zone === Region.mouth ? 0 : 1)
+    out.stubble[i] = Math.max(scalp, 0.42 * beard)
+
+    const bald = red || zone === Region.lid || zone === Region.nostril || zone === Region.mouth ? 0 : 1 - onLid
+    out.pores[i] = bald * clamp(0.16 + 0.95 * onNose + 0.45 * bridge + 0.75 * innerCheek + 0.35 * onCheek + 0.14 * forehead + 0.35 * chin + 0.2 * old - 0.1 * throat, 0, 1) * (ear || scalp > 0.5 ? 0.25 : 1)
+    out.lines[i] = red ? 0 : clamp(0.35 + 0.3 * forehead + 0.45 * onLid + 0.35 * throat + 0.4 * old - 0.5 * onNose, 0, 1) * (ear ? 0.4 : 1)
+    out.oil[i] = clamp(0.25 + 0.55 * onNose + 0.35 * bridge + 0.35 * forehead * smoothstep(0.045, 0.015, ax) + 0.2 * chin + 0.15 * onCheek - 0.25 * old - 0.2 * throat, 0, 1)
+    out.uneven[i] = red ? 0.3 : clamp(0.45 + 0.35 * onCheek + 0.35 * innerCheek + 0.3 * chin + 0.4 * old - 0.3 * onLid, 0, 1) * smoothstep(1, 0.4, scalp) * (y < -0.2 ? 0 : 1)
   }
-  return { color, stubble, thin, cavity, lip }
+  return out
 }
 
-/** Up to five moles on the face: each its own place and size, and many faces with none. [x, y, z, radius] m. */
-export function moles(head: Head, person: Person): [number, number, number, number][] {
+/** One step of evening out: every vertex moves to the middle of its neighbours, listed in `near` from `start[i]` on. */
+function level(from: Float32Array, to: Float32Array, near: Uint32Array, start: Uint32Array) {
+  for (let i = 0; i < start.length - 1; i++) {
+    let x = 0, y = 0, z = 0
+    for (let e = start[i]; e < start[i + 1]; e++) {
+      const at = near[e]
+      x += from[at]
+      y += from[at + 1]
+      z += from[at + 2]
+    }
+    const n = 1 / (start[i + 1] - start[i] || 1)
+    to[i * 3] = x * n
+    to[i * 3 + 1] = y * n
+    to[i * 3 + 2] = z * n
+  }
+}
+
+type Around = { near: Uint32Array; start: Uint32Array }
+
+function neighbours({ zone: { length: count }, indices }: Head): Around {
+  // Each edge leaves its first corner once per triangle, so on a closed surface every neighbour is listed once.
+  const start = new Uint32Array(count + 1), near = new Uint32Array(indices.length)
+  for (const v of indices) start[v + 1]++
+  for (let i = 0; i < count; i++) start[i + 1] += start[i]
+  const next = start.slice()
+  for (let t = 0; t < indices.length; t++) near[next[indices[t]]++] = indices[t % 3 === 2 ? t - 2 : t + 1] * 3
+  return { near, start }
+}
+
+/** The red of the lips, 0..1: it goes over into the skin within two millimetres and pales towards the corners. */
+function lipFade(head: Head, { near, start }: Around): Float32Array {
+  const count = head.zone.length, corner = head.landmarks.ch[0]
+  let red = new Float32Array(count * 3), other = new Float32Array(count * 3)
+  head.zone.forEach((zone, i) => (red[i * 3] = zone === Region.lip || zone === Region.mouth ? 1 : 0))
+  for (let pass = 0; pass < 3; pass++) {
+    level(red, other, near, start)
+    ;[red, other] = [other, red]
+  }
+  return Float32Array.from({ length: count }, (_, i) => smoothstep(0.08, 0.8, red[i * 3]) * (1 - 0.6 * smoothstep(0.7, 1.02, Math.abs(head.positions[i * 3]) / corner)))
+}
+
+/** How deep each vertex lies in a crease (`small`) and in a broad hollow such as the bowl of the ear (`wide`), 0..1. */
+function hollows(head: Head, { near, start }: Around): { small: Float32Array; wide: Float32Array } {
+  const count = head.zone.length, { positions, indices } = head
+  const normals = vertexNormals(positions, indices)
+  let soft = Float32Array.from(positions), other = new Float32Array(count * 3)
+  const small = new Float32Array(count), wide = new Float32Array(count)
+  for (let pass = 0; pass < 14; pass++) {
+    level(soft, other, near, start)
+    ;[soft, other] = [other, soft]
+    if (pass && pass < 13) continue
+    for (let i = 0; i < count; i++) {
+      let deep = 0
+      for (let k = 0; k < 3; k++) deep += (soft[i * 3 + k] - positions[i * 3 + k]) * normals[i * 3 + k]
+      if (pass) wide[i] = smoothstep(0.0002, 0.0022, deep)
+      else small[i] = smoothstep(0.00005, 0.0007, deep)
+    }
+  }
+  return { small, wide }
+}
+
+export type Mole = { place: V3; radius: number; tone: number }
+
+/** A few moles, each with its own place, size and darkness; many faces have none. Metres. */
+export function moles(head: Head, person: Person): Mole[] {
   const random = createRng(person.seed, 'face.moles')
   const count = Math.max(0, Math.floor(random.next() * 9) - 4)
   const face: number[] = []
@@ -103,18 +198,22 @@ export function moles(head: Head, person: Person): [number, number, number, numb
   return Array.from({ length: count }, () => {
     const v = face[Math.floor(random.next() * face.length)]
     const nudge = () => (random.next() - 0.5) * 0.002
-    return [head.positions[v * 3] + nudge(), head.positions[v * 3 + 1] + nudge(), head.positions[v * 3 + 2], 0.0006 + 0.0011 * random.next() ** 2]
+    return {
+      place: [head.positions[v * 3] + nudge(), head.positions[v * 3 + 1] + nudge(), head.positions[v * 3 + 2]],
+      radius: 0.0005 + 0.0013 * random.next() ** 2.4, tone: 0.3 + 0.55 * random.next(),
+    }
   })
 }
+
+const FIELDS = ['stubble', 'thin', 'cavity', 'lip', 'pores', 'lines', 'oil', 'uneven'] as const
 
 /** The same skin data for a whole person: the head as painted, the body from the same pigment. */
 export function paintPerson(joined: JoinedPerson, head: Head, person: Person): SkinPaint {
   const own = paintSkin(head, person)
-  const count = joined.positions.length / 3
-  const out: SkinPaint = {
-    color: new Float32Array(count * 3), stubble: new Float32Array(count), thin: new Float32Array(count),
-    cavity: new Float32Array(count), lip: new Float32Array(count),
-  }
+  const count = joined.positions.length / 3, old = head.shape.ageing
+  const out = { color: new Float32Array(count * 3) } as SkinPaint
+  const body = { stubble: 0, thin: 0, cavity: 0, lip: 0, pores: 0.12, lines: 0.5 + 0.4 * old, oil: 0.12, uneven: 0.3 }
+  for (const name of FIELDS) out[name] = new Float32Array(count).fill(body[name])
   const plain = zoneColor(person.skin, 'face'), neck = zoneColor(person.skin, 'neck'), palm = zoneColor(person.skin, 'palm')
   const pale = [regionId('palm'), regionId('sole')]
   const ringLow = Math.min(...Array.from(head.seam!, (v) => head.positions[v * 3 + 1]))
@@ -125,12 +224,12 @@ export function paintPerson(joined: JoinedPerson, head: Head, person: Person): S
   // The ring leans: it is lower at the throat than at the nape.
   const ends = Array.from(head.seam!, (v) => [head.positions[v * 3 + 1], head.positions[v * 3 + 2]])
   const [front, back] = [ends[0], ends[ends.length / 2]]
-  const ringAt = (z: number) => back[0] + (front[0] - back[0]) * Math.max(0, Math.min(1, (z - back[1]) / (front[1] - back[1])))
+  const ringAt = (z: number) => back[0] + (front[0] - back[0]) * clamp((z - back[1]) / (front[1] - back[1]), 0, 1)
   joined.headVertex.forEach((to, from) => {
-    // Down at the ring the head takes the colour the body has there, so no line shows where they meet.
+    // Down at the ring the head takes what the body has there, so no line shows where they meet.
     const near = smoothstep(0.05, 0.008, head.positions[from * 3 + 1] - ringAt(head.positions[from * 3 + 2]))
-    out.color.set(neck.map((c, k) => own.color[from * 3 + k] + (c - own.color[from * 3 + k]) * near), to * 3)
-    for (const name of ['stubble', 'thin', 'cavity', 'lip'] as const) out[name][to] = own[name][from] * (1 - near)
+    out.color.set(neck.map((c, k) => lerp(own.color[from * 3 + k], c, near)), to * 3)
+    for (const name of FIELDS) out[name][to] = lerp(own[name][from], body[name], near)
   })
   return out
 }
@@ -144,12 +243,16 @@ function hairline(p: V3, head: Head): number {
   const back = smoothstep(0.05, -0.055, z)
   const line = front * (1 - back) - 0.045 * back
   const temple = Math.abs(x) > 0.05 && z > -0.005 && y < 0.02 ? 0 : 1
-  return smoothstep(line - 0.005, line + 0.007, y) * temple
+  return smoothstep(line - 0.007, line + 0.012, y) * temple
 }
 
-/** The four masks as one vertex attribute: stubble, thin, cavity, lip. */
-export function skinMarks({ stubble, thin, cavity, lip }: SkinPaint): Float32Array {
-  const out = new Float32Array(stubble.length * 4)
-  for (let i = 0; i < stubble.length; i++) out.set([stubble[i], thin[i], cavity[i], lip[i]], i * 4)
+const four = (a: Float32Array, b: Float32Array, c: Float32Array, d: Float32Array) => {
+  const out = new Float32Array(a.length * 4)
+  for (let i = 0; i < a.length; i++) out.set([a[i], b[i], c[i], d[i]], i * 4)
   return out
 }
+
+/** The masks as two vertex attributes: WebGPU allows eight vertex buffers. */
+export const skinAttributes = (p: SkinPaint): Record<'color' | 'marks' | 'grain', [Float32Array, number]> => ({
+  color: [p.color, 3], marks: [four(p.stubble, p.thin, p.cavity, p.lip), 4], grain: [four(p.pores, p.lines, p.oil, p.uneven), 4],
+})

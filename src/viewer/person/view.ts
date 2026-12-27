@@ -12,12 +12,12 @@ import { measure } from '../../person/measure.ts'
 import type { Person } from '../../person/person.ts'
 import { bodyMesh, floorMarks, type BodyMesh } from '../../render/bodyMesh.ts'
 import { bounceLight } from '../../render/skin.ts'
-import { skinMarks, type SkinPaint } from '../../skin/paint.ts'
+import { skinAttributes, type SkinPaint } from '../../skin/paint.ts'
 import { faceControls } from '../face/controls.ts'
 import { createLook } from '../face/look.ts'
 import type { View } from '../shell/view.ts'
 
-interface Built { person: Person; joined: JoinedPerson; cloth: Uint8Array; head: Head; parts: Record<string, Part>; paint: SkinPaint; buildMs: number }
+interface Built { person: Person; joined: JoinedPerson; cloth: Uint8Array; head: Head; parts: Record<string, Part>; paint: SkinPaint; newBody: boolean; buildMs: number }
 
 export const view: View = {
   id: 'person',
@@ -47,7 +47,7 @@ export const view: View = {
 
     let shown: { mesh: BodyMesh; rig: Rig; person: Person; face: THREE.Group } | undefined
     let framed = 0
-    const report = { stats: stage.stats, buildMs: 0, changeMs: 0 }
+    const report = { stats: stage.stats, buildMs: 0, changeMs: 0, newBody: true }
     Object.assign(window, { PERSONVIEW: report })
 
     const drop = () => {
@@ -75,8 +75,7 @@ export const view: View = {
       const mesh = bodyMesh(joined, data.cloth, measures)
       // The body hands over flat colours: bare skin takes the material of the face, on the same data.
       const surface = mesh.object.children.find((c): c is THREE.SkinnedMesh => c instanceof THREE.SkinnedMesh)!
-      surface.geometry.setAttribute('color', new THREE.BufferAttribute(paint.color, 3))
-      surface.geometry.setAttribute('marks', new THREE.BufferAttribute(skinMarks(paint), 4))
+      for (const [name, [values, size]] of Object.entries(skinAttributes(paint))) surface.geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
       surface.geometry.deleteAttribute('uv')
       surface.material = [look.skin.material, (surface.material as THREE.Material[])[1]]
       // Eyes, teeth, brows and lashes ride on the head bone, in the coordinates they were made in.
@@ -89,6 +88,7 @@ export const view: View = {
       shown = { mesh, rig, person, face }
       previous = undefined
       report.buildMs = data.buildMs
+      report.newBody = data.newBody
       report.changeMs = performance.now() - asked
 
       if (framed !== person.height) {

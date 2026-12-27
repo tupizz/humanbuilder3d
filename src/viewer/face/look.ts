@@ -58,11 +58,19 @@ export function createLook() {
       eyes.iris.value.set(irisColor(person))
       eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000
       const [ox, oy, oz] = head.origin
-      skin.frame.value.set(ox, oy, oz, Math.min(1, Math.max(0, (person.age - 35) / 40)))
+      skin.frame.value.set(ox, oy, oz, head.shape.ageing)
+      // Where the lines of the face start, how far apart they lie, how deep they run on the forehead and beside the eyes.
+      const random = createRng(person.seed, 'face.lines')
+      skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())
+      skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
       const outer = head.lashes[0][head.lashes[0].length - 1]
       skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
       const marks = moles(head, person)
-      skin.moles.forEach((m, i) => m.value.set(...(marks[i] ?? ([0, 0, 0, 0] as const))))
+      skin.moles.forEach((m, i) => {
+        const mark = marks[i]
+        m.place.value.set(...(mark?.place ?? ([0, 0, 0] as const)), mark?.radius ?? 0)
+        m.tone.value = mark?.tone ?? 0
+      })
       const [r, g, b] = hairColor(person)
       skin.hair.value.setRGB(r, g, b)
       hairMaterial.color.setRGB(r, g, b)
