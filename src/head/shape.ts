@@ -163,21 +163,21 @@ export function shapeOf(person: Person): Shape {
   shape.noseWidth += 1.8 * old
   shape.mouthWidth += 1.8 * old
   shape.upperLip += 2.1 * old
-  shape.upperVermilion -= 1.3 * old
-  shape.lowerVermilion -= 2.0 * old
+  shape.upperVermilion -= 2.8 * old
+  shape.lowerVermilion -= 3.6 * old
   shape.maleness = male
   shape.ageing = clamp((age - 35) / 45, 0, 1)
-  shape.nasolabial = Math.max(0, 0.35 + 2 * shape.ageing + 0.3 * fat + 0.3 * random.normal())
+  shape.nasolabial = Math.max(0, 4 * shape.ageing + 0.25 * fat + 0.3 * random.normal())
   // With age the brow and the tip of the nose come down and the upper lid folds over.
   shape.browHeight -= 2 * shape.ageing
-  shape.lidHood += 1.2 * shape.ageing
+  shape.lidHood += 2 * shape.ageing
   shape.tipRotation -= 5 * shape.ageing
-  shape.cornerLift -= 1.4 * shape.ageing
-  shape.jawCrisp -= 0.8 * shape.ageing
+  shape.cornerLift -= 2.4 * shape.ageing
+  shape.jawCrisp -= 1.6 * shape.ageing
   for (const [name, [, female, male_, sd, perFat]] of Object.entries(tissue)) {
     shape[`depth_${name as TissuePoint}`] = lerp(female, male_, male) + sd * 0.6 * clamp(random.normal(), -2, 2) + perFat * clamp(fat, -1.2, 2.5)
   }
   // Ears keep growing in adult life (ANSUR II correlation with age).
-  shape.earLength += (age - 29) * 0.11
+  shape.earLength += (age - 29) * 0.16
   return shape
 }

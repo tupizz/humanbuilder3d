@@ -296,13 +296,20 @@ export function buildCage(shape: Shape, ring: V3[]): Cage {
   for (let k = 0; k < 3; k++) faces.push([m8[k], m8[k + 1], m8[7 - k], m8[8 - k]])
   faces.push([m8[3], m8[4], m8[5]])
 
-  // The skin round the lips never stands in front of their border: a full muzzle would read as a moustache.
+  // The skin round the lips never stands in front of the lips beside it, or a full muzzle reads as a moustache.
+  const lipDepth = (x: number) => sto[2] - 13 * Math.pow(Math.min(1.2, Math.abs(x) / hw), 2.2)
   for (let k = 1; k < lipLoop.length; k++) {
-    const limit = k === 4 ? contact(k)[2] + 2 : border(k)[2] + (upperSide(k) ? 0.5 : 0)
-    const p = points[lipLoop[k]]
-    points[lipLoop[k]] = [p[0], p[1], Math.min(p[2], limit)]
-    const inner = points[m1[k]]
-    points[m1[k]] = [inner[0], inner[1], Math.min(inner[2], limit)]
+    // Looser further from the lip, so the step into the cheek is soft and not a fold.
+    for (const [v, room] of [[lipLoop[k], 2.6], [m1[k], 1.4], [m2[k], 0.3]]) {
+      const p = points[v]
+      points[v] = [p[0], p[1], Math.min(p[2], lipDepth(p[0]) + room - (upperSide(k) ? 0 : 0.8))]
+    }
+  }
+
+  // Ease the cheek into the muzzle, or the step between them reads as a deep fold on a young face.
+  for (const [u, j] of [[3, 8], [4, 8], [4, 9], [4, 10], [3, 12]]) {
+    const around = [at(u - 1, j), at(u + 1, j), at(u, j - 1), at(u, j + 1)].reduce((c, v) => add(c, scale(points[v], 0.25)), [0, 0, 0] as V3)
+    points[at(u, j)] = mix(points[at(u, j)], around, 0.55)
   }
 
   // ---- nostril: a rim and a short tube up into the nose

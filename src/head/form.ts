@@ -63,6 +63,8 @@ function boneShapes(s: Shape): Push[] {
     [[68, -3, 42], [14, 10, 30], [1.15 * s.cheekbone, 0, 0]],
     [[46, -6, 80], [17, 14, 24], [0.45 * s.cheekbone, 0, 0.65 * s.cheekbone]],
     [[47, -37, 68], [14, 20, 22], [-0.55 * s.buccal, 0, -0.45 * s.buccal]],
+    // the fat of the cheek
+    [[44, -30, 76], [18, 19, 22], [0.45 * s.cheekFullness, 0, 0.7 * s.cheekFullness]],
     // jaw: the angle flares or not, sits high or low, and the border is crisp or soft
     [[58, -62, 15], [15, 17, 24], [s.jawFlare, -s.jawDrop, 0]],
     [[40, -96, 34], [18, 9, 32], [-1.2 * s.jawCrisp, 1.8 * s.jawCrisp, 0]],
@@ -77,19 +79,35 @@ function boneShapes(s: Shape): Push[] {
     [[0, 24, -100], [55, 46, 36], [0, 0, -s.occiput]],
     [[0, 130, -15], [90, 45, 75], [0, 0.8 * s.vault, 0]],
     [[72, 45, -30], [22, 34, 40], [s.parietal, 0, 0]],
-    // age: bags under the eyes, sagging cheek and jowl, the folds beside the nose and mouth
-    [[29, 6, 91], [13, 4.5, 16], [0, -0.5 * old, 1.5 * old]],
-    [[29, 1, 89], [15, 3, 16], [0, 0, -0.9 * old]],
-    [[39, -82, 68], [11, 11, 20], [1.6 * old, -3.2 * old, 0.8 * old]],
-    [[30, -78, 80], [5, 10, 14], [-1.3 * old, 0, -1.3 * old]],
-    [[44, -38, 76], [15, 15, 18], [0, -2 * old, -0.8 * old]],
+    // age: the eye sinks above and bags below, the cheek slides down into a jowl, the throat sags
+    [[30, 27, 91], [14, 6, 18], [0, -2 * old, -2.6 * old]],
+    [[52, 30, 76], [9, 9, 16], [-2 * old, -3.2 * old, 0]],
+    [[29, 6, 91], [13, 4.5, 16], [0, -1.6 * old, 4 * old]],
+    [[29, -1, 89], [15, 3.5, 16], [0, 0, -3 * old]],
+    [[62, 37, 46], [15, 18, 25], [-2.5 * old, 0, -1 * old]],
+    [[40, -86, 66], [16, 16, 24], [2.5 * old, -7 * old, 1.5 * old]],
+    [[27, -81, 82], [6, 11, 14], [-2 * old, 0, -3 * old]],
+    [[45, -32, 76], [15, 13, 18], [-1.6 * old, -3 * old, -4.5 * old]],
+    [[46, -56, 68], [14, 12, 20], [1.5 * old, -5 * old, 1.5 * old]],
+    [[0, -108, 50], [18, 16, 24], [0, -9 * old, 4 * old]],
+    [[0, -16, 112], [10, 9, 14], [0.8 * old, -2 * old, 0]],
     // men carry a fuller muzzle and a squarer lower face
     [[50, -55, 45], [16, 24, 30], [1.6 * male, 0, 0]],
   ]
 }
 
-// The fold from the wing of the nose to past the corner of the mouth: [from, to] on the template.
+// Skin folds: from the wing of the nose to past the corner of the mouth, and on from the corner to the chin.
 const fold: [V3, V3] = [[21, -17, 98], [35, -55, 87]]
+const marionette: [V3, V3] = [[27, -49, 93], [31, -76, 84]]
+
+// A groove along a fold with the fat heaped on its outer side.
+function crease([a, b]: [V3, V3], ax: number, y: number, z: number, depth: number) {
+  const along = clamp(((ax - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), 0, 1)
+  const dx = ax - a[0] - (b[0] - a[0]) * along, dy = y - a[1] - (b[1] - a[1]) * along
+  const across = dx * 0.86 + dy * 0.4
+  const near = Math.exp(-(((z - a[2] - (b[2] - a[2]) * along) / 25) ** 2) - (dy / 12) ** 2) * Math.sin(Math.PI * (0.12 + 0.76 * along))
+  return near * depth * (Math.exp(-(((across - 3.5) / 3.5) ** 2)) - Math.exp(-((across / 2.4) ** 2)))
+}
 
 export function formOf(s: Shape, marks: ReturnType<typeof landmarks>): (p: V3) => V3 {
   const pushes = boneShapes(s)
@@ -147,11 +165,7 @@ export function formOf(s: Shape, marks: ReturnType<typeof landmarks>): (p: V3) =
     }
     // forehead slope tips the whole upper face back
     z -= s.foreheadSlope * 1.1 * smoothstep(48, 105, p[1]) * smoothstep(20, 70, p[2])
-    const [a, b] = fold
-    const along = clamp(((ax - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), 0, 1)
-    const across = (ax - a[0] - (b[0] - a[0]) * along) * 0.86 + (p[1] - a[1] - (b[1] - a[1]) * along) * 0.4
-    const near = Math.exp(-(((p[2] - a[2] - (b[2] - a[2]) * along) / 25) ** 2)) * Math.sin(Math.PI * (0.12 + 0.76 * along))
-    z += near * s.nasolabial * (Math.exp(-(((across - 3.5) / 3.5) ** 2)) - Math.exp(-((across / 2.4) ** 2)))
+    z += crease(fold, ax, p[1], p[2], s.nasolabial) + crease(marionette, ax, p[1], p[2], 4 * s.ageing)
 
     // soft tissue over the bone
     let sum = 0.25, change = 0
@@ -173,6 +187,8 @@ export function formOf(s: Shape, marks: ReturnType<typeof landmarks>): (p: V3) =
     // nose tip and wings have widths of their own
     const tip = bump(ax, p[1], p[2], [0, -9, 116], [14, 9, 14])
     x *= 1 + (s.tipWidth / 15 - 1) * tip * 0.5
+    const bridge = bump(ax, p[1], p[2], [7, 8, 101], [9, 15, 14])
+    x *= 1 + (s.bridgeWidth / 15 - 1) * bridge * 0.8
     const wing = bump(ax, p[1], p[2], [16, -17, 101], [8, 8, 12])
     x += s.alarFlare * wing * sign
     y += s.wingHeight * wing

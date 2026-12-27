@@ -209,7 +209,7 @@ export function buildHead(person: Person): Head {
   }
   ring.forEach((p, i) => positions.set(p, (top.count + i) * 3))
   const indices = stitch(positions, top, ring)
-  settle(positions, neck, ring)
+  settle(positions, neck, ring, top.count)
 
   const zone = new Uint8Array(total)
   zone.set(top.region)
@@ -322,19 +322,34 @@ function stitch(positions: Float32Array, top: Topology, ring: V3[]): Uint32Array
   return stitched
 }
 
-// Lay the bottom edge on the ring, 6 mm up the neck, each vertex keeping its own angle round it.
-function settle(positions: Float32Array, neck: NeckRing, ring: V3[]) {
+// Lay the bottom edge on the ring, 6 mm up the neck, each vertex keeping its own angle round it, and let the
+// two centimetres above it run into the ring, so no flange or fold stays where head meets body.
+function settle(positions: Float32Array, neck: NeckRing, ring: V3[], count: number) {
   const centre = ring.reduce((c, p) => add(c, scale(p, 1 / ring.length)), [0, 0, 0] as V3)
   const angleOf = (x: number, z: number) => (Math.atan2(x - centre[0], z - centre[2]) + 2 * Math.PI) % (2 * Math.PI)
   const angles = ring.map((p, i) => (i === 0 ? 0 : angleOf(p[0], p[2])))
   const tangent = (j: number): V3 => [neck.tangents[j * 3], neck.tangents[j * 3 + 1], neck.tangents[j * 3 + 2]]
-  for (const v of edge) {
-    const angle = angleOf(positions[v * 3], positions[v * 3 + 2])
+  const ringAt = (angle: number) => {
     let k = 0
     while (k < RING - 1 && angles[k + 1] < angle) k++
     const next = (k + 1) % RING, end = next === 0 ? 2 * Math.PI : angles[next]
     const f = Math.max(0, Math.min(1, (angle - angles[k]) / (end - angles[k])))
-    positions.set(add(mix(ring[k], ring[next], f), scale(mix(tangent(k), tangent(next), f), 0.006)), v * 3)
+    return { point: mix(ring[k], ring[next], f), up: mix(tangent(k), tangent(next), f) }
+  }
+  for (let v = 0; v < count; v++) {
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2]
+    const { point } = ringAt(angleOf(x, z))
+    const share = smoothstep(0.004, 0.024, y - point[1])
+    if (y - point[1] >= 0.024) continue
+    const radius = Math.hypot(x - centre[0], z - centre[2]), goal = Math.hypot(point[0] - centre[0], point[2] - centre[2])
+    const k = (goal + (radius - goal) * share) / (radius || 1)
+    // Heights are squeezed into the room above the edge, keeping their order, so no two rows pile up.
+    const h = y - point[1]
+    positions.set([centre[0] + (x - centre[0]) * k, point[1] + 0.009 + Math.max(0, h) * 0.625, centre[2] + (z - centre[2]) * k], v * 3)
+  }
+  for (const v of edge) {
+    const { point, up } = ringAt(angleOf(positions[v * 3], positions[v * 3 + 2]))
+    positions.set(add(point, scale(up, 0.006)), v * 3)
   }
 }
 

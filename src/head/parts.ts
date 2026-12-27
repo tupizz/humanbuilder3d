@@ -45,6 +45,13 @@ export function eyeballs(head: Head) {
   const sclera = builder(), iris = builder(), pupil = builder(), cornea = builder()
   for (const centre of head.eyes) {
     turned(sclera, centre, arc(12, 180, 29.2, 14))
+    // The opening is longer than the globe is wide: a wall behind it closes the corners.
+    const middle = sclera.vertex(add(centre, [0, 0, 0.002]))
+    const wall = Array.from({ length: 16 }, (_, i) => {
+      const a = (i / 16) * 2 * Math.PI
+      return sclera.vertex(add(centre, [Math.cos(a) * 0.017, Math.sin(a) * 0.007, 0.002]))
+    })
+    wall.forEach((v, i) => sclera.triangle(middle, v, wall[(i + 1) % 16]))
     turned(iris, centre, [[IRIS_RADIUS, 10.47], [4.4, 10.15], [3, 10.05], [1.9, 10.05]])
     turned(pupil, centre, [[1.9, 10.05], [1, 10.02], [0.01, 10]])
     turned(cornea, centre, arc(7.8, 49.5, 0.1, 8, 5.3))
@@ -223,7 +230,7 @@ export function wetEye(head: Head) {
       const at = add(p, scale(inward, 0.35 * mm))
       const along = normalize(sub(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]))
       const up = normalize(cross(along, inward))
-      const radius = (0.12 + 0.28 * Math.sin((Math.PI * i) / (line.length - 1))) * mm
+      const radius = (0.08 + 0.18 * Math.sin((Math.PI * i) / (line.length - 1))) * mm
       return Array.from({ length: 6 }, (_, k) => {
         const a = (k / 6) * 2 * Math.PI
         return tear.vertex(add(at, add(scale(up, Math.cos(a) * radius), scale(inward, Math.sin(a) * radius))))
@@ -234,8 +241,8 @@ export function wetEye(head: Head) {
     }
     const inner = line[0], next = line[1]
     const towards = normalize(sub(next, inner))
-    const at = add(add(inner, scale(towards, 1.9 * mm)), scale(normalize(sub(centre, inner)), 1.7 * mm))
-    blob(caruncle, at, [scale(towards, 1.5 * mm), [0, 0.8 * mm, 0], [0, 0, 0.45 * mm]], 1, 8)
+    const at = add(add(inner, scale(towards, 1.6 * mm)), scale(normalize(sub(centre, inner)), 2.1 * mm))
+    blob(caruncle, at, [scale(towards, 1.3 * mm), [0, 0.6 * mm, 0], [0, 0, 0.35 * mm]], 1, 8)
   })
   return { tear: tear.done(), caruncle: caruncle.done() }
 }
