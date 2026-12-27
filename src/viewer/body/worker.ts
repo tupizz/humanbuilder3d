@@ -23,8 +23,9 @@ self.onmessage = ({ data }: MessageEvent<Person>) => {
   const near = neighbours(quads, body.positions.length / 3), shapes: Record<string, Shape> = {}
   const shape = (part: number) => {
     Object.assign(shapes, liveShapes(joined, computeCorrectives(body, body.measures, near, PARTS[part])))
-    postMessage({ person: data, shapes, shapesMs: performance.now() - start })
-    if (part + 1 < PARTS.length) next = self.setTimeout(() => shape(part + 1))
+    const last = part + 1 === PARTS.length
+    postMessage({ person: data, shapes, shapesMs: last ? performance.now() - start : undefined })
+    if (!last) next = self.setTimeout(() => shape(part + 1))
   }
   next = self.setTimeout(() => shape(0))
 }

@@ -12,7 +12,7 @@ import { slider } from '../shell/controls.ts'
 import type { View } from '../shell/view.ts'
 
 interface Built { person: Person; joined: JoinedPerson; cloth: Uint8Array; buildMs: number }
-interface Shaped { person: Person; shapes: Record<string, Shape>; shapesMs: number }
+interface Shaped { person: Person; shapes: Record<string, Shape>; /** once the last ones are in */ shapesMs?: number }
 
 const number = (v: number, digits = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 const sexName = (v: number) => (v === 0 ? 'mulher' : v === 1 ? 'homem' : `${number(v * 100)}%`)
@@ -73,7 +73,7 @@ export const view: View = {
     worker.onmessage = ({ data }: MessageEvent<Built | Shaped>) => {
       if ('shapes' in data) {
         if (shown && JSON.stringify(shown.person) === JSON.stringify(data.person)) shown.mesh.shape(data.shapes)
-        info.shapesMs = Math.round(data.shapesMs)
+        if (data.shapesMs) info.shapesMs = Math.round(data.shapesMs)
         return
       }
       busy = false
