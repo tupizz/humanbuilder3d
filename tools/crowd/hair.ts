@@ -9,6 +9,10 @@ const AROUND = 14, DOWN = 7
 /** A tail: how many rings of four points it has. */
 const RINGS = 4
 const TAIL = 1 + AROUND * DOWN
+/** Meters that a point may move out for that. */
+const MOST = 0.004
+/** Places inside a triangle and on its sides, as shares of its corners. */
+const WITHIN = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]
 export const HAIR_POINTS = TAIL + RINGS * 4 + 1
 
 export const hairFaces: number[][] = (() => {
@@ -100,8 +104,14 @@ export function layHair(who: Near, skull: Skull, positions: Float32Array, head: 
   }
   const skinAt = (turn: number, down: number) => { const { from, way } = ray(turn, down); return hit(positions, head, from, way) }
   const last = (turn: number) => { let end = 0; for (let down = 0.05; down < 5; down += STEP) if (look(turn, down).cover > enough) end = down; return end }
-  // where hair that falls beside the face begins
-  const edge = (side: number) => { for (let a = 15; a < 100; a += 5) if (last(side * a * deg) > 1.6) return a; return 60 }
+  /** Where hair that falls beside the face begins; under short hair the corner of the temple, where its edge comes down half the way from the forehead to the ear. */
+  const edge = (side: number) => {
+    const from = (a: number) => last(side * a * deg), sides = Array.from({ length: 29 }, (_, i) => 15 + i * 3)
+    const falls = sides.find((a) => from(a) > 1.6)
+    if (falls) return falls
+    const front = from(20), low = Math.max(...sides.filter((a) => a < 80).map(from))
+    return low - front < 0.15 ? 60 : sides.find((a) => a > 20 && from(a) > (front + low) / 2)!
+  }
   const [l, right] = [edge(1), edge(-1)], half = (e: number) => [e * 0.5, e - 3, e + 4, ...[1, 2, 3].map((i) => e + 4 + ((176 - e) * i) / 4)]
   const turns = [0, ...half(l), 180, ...half(right).reverse().map((a) => -a)].map((a) => a * deg), ends = turns.map(last)
 
@@ -115,15 +125,26 @@ export function layHair(who: Near, skull: Skull, positions: Float32Array, head: 
     for (let row = 0; row < DOWN; row++) {
       const i = 1 + row * AROUND + c, tuck = row === DOWN - 1, down = tuck ? end + (long ? 0 : 0.03) : (end * (row + 1)) / (DOWN - 1)
       if (!end) { set(i, turn, 0.2 + row * 0.1, Math.max(0, skinAt(turn, 0.2 + row * 0.1) - 0.02)); continue }
-      const { cover, far } = look(turn, Math.min(down, end)), under = skinAt(turn, down)
+      const { cover, far } = look(turn, Math.min(down, end)), under = skinAt(turn, down), grows = cover > enough || long || (row > 0 && !!grown[i - AROUND]) // from where it begins down to its edge without a gap
       if (tuck) set(i, turn, down, long ? Math.min(far, Math.max(0.045, under)) * 0.9 : under - 0.004)
-      else set(i, turn, down, cover > enough || long ? Math.max(far, under + 0.004) : under - 0.012)
-      grown[i] = +(tuck || cover > enough || long)
+      else set(i, turn, down, grows ? Math.max(far, under + 0.004) : under - 0.012)
+      grown[i] = +(tuck || grows)
       if (tuck && !long) tucked.push([i, i - AROUND])
       // the locks lie light and dark side by side, darker towards the hem and under it
       tone[i] = (tuck ? 0.45 : 0.92 - 0.22 * (row / DOWN)) * (1 + 0.1 * Math.sin(c * 2.4 + row * 0.9))
     }
   })
+
+  // Flat triangles between far points cut into a round head: they move out until no skin comes through them. What stands out much further is an ear.
+  const out = new Float32Array(HAIR_POINTS), moved = new Float32Array(HAIR_POINTS), covering = hairFaces.filter((t) => t.every((i) => i < TAIL && grown[i] && !tucked.some(([v]) => v === i)))
+  for (let pass = 0; pass < 6; pass++) {
+    out.fill(0)
+    for (const t of covering) for (const w of WITHIN) {
+      const d = [0, 1, 2].map((k) => t.reduce((s, i, j) => s + w[j] * points[i * 3 + k], 0) - C[k]) as Vec3, far = Math.hypot(...d), cut = hit(positions, head, C, d.map((v) => v / far) as Vec3) + 0.002 - far
+      if (cut > 0 && cut < 0.01) t.forEach((i, j) => w[j] && (out[i] = Math.max(out[i], cut)))
+    }
+    for (let i = 0; i < TAIL; i++) if ((out[i] = Math.min(out[i], MOST - moved[i])) > 0) { moved[i] += out[i]; const d = [0, 1, 2].map((k) => points[i * 3 + k] - C[k]), far = Math.hypot(...d); d.forEach((v, k) => (points[i * 3 + k] += (v / far) * out[i])) }
+  }
 
   // short hair is as light at its edge as above it: a dark rim shows as black wedges on a gray head
   for (const [i, hem] of tucked) tone[i] = tone[hem]
@@ -136,8 +157,8 @@ export function layHair(who: Near, skull: Skull, positions: Float32Array, head: 
     const mids = groups.map((g, i) => [0, 1, 2].map((k) => g.reduce((s, p) => s + p.area * p.at[k], 0) / sums[i])), root = [0, from[1] - 0.01, Z + 0.02]
     groups.forEach((g, ring) => {
       const mid = mids[ring], before = ring ? mids[ring - 1] : root, after = mids[ring + 1] ?? mid, way = [after[1] - before[1], after[2] - before[2]], l = Math.hypot(...way) || 1, across = [0, way[1] / l, -way[0] / l]
-      // a round tail reaches twice as far as its hairs do on average
-      const spread = (d: number[]) => Math.max(0.014, 1.9 * Math.sqrt(g.reduce((s, p) => s + p.area * d.reduce((t, v, k) => t + v * (p.at[k] - mid[k]), 0) ** 2, 0) / sums[ring])), x = spread([1, 0, 0]), n = spread(across)
+      // a round tail reaches twice as far as its hairs do on average, and is nowhere thinner than where it leaves the head
+      const spread = (d: number[]) => Math.max(ring ? 0.014 : 0.024, 1.9 * Math.sqrt(g.reduce((s, p) => s + p.area * d.reduce((t, v, k) => t + v * (p.at[k] - mid[k]), 0) ** 2, 0) / sums[ring])), x = spread([1, 0, 0]), n = spread(across)
       // it begins inside the hair of the head, where it is tied
       const middle = ring ? mid : mid.map((v, k) => (v + root[k]) / 2)
       ;[[0, 1], [-1, 0], [0, -1], [1, 0]].forEach(([a, b], k) => { const i = TAIL + ring * 4 + k; points.set([middle[0] + a * x, middle[1] + b * n * across[1], middle[2] + b * n * across[2]], i * 3); tone[i] = across[2] * b < 0 || across[1] * b > 0.5 ? 0.88 : 0.68 })
