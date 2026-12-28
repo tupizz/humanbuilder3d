@@ -11,7 +11,7 @@ import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS
 import { Column, isFlat, isRope } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
 
-export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array }
+export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array; cavity?: Float32Array }
 export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back'; skull?: Skull }
 
 type V = [number, number, number]
@@ -296,12 +296,15 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         around(N, turn, ambient)
         const behind = past(view.skull, P, rimAt), nr = dot(N, rimAt)
         const root = s.stubble ? o * s.stubble[A] + u * s.stubble[B] + v * s.stubble[C] : 0
-        const shine = 0.03 * clamp(dot(N, unit([L[0] + V_[0], L[1] + V_[1], L[2] + V_[2]]))) ** 14
+        // As in src/render/skin.ts: what lies deep is darker, gets less of the sky and does not shine.
+        const deep = s.cavity ? o * s.cavity[A] + u * s.cavity[B] + v * s.cavity[C] : 0
+        const shine = 0.03 * (1 - 0.95 * deep) * clamp(dot(N, unit([L[0] + V_[0], L[1] + V_[1], L[2] + V_[2]]))) ** 14
         for (let k = 0; k < 3; k++) {
           let base = o * s.colors[A * 3 + k] + u * s.colors[B * 3 + k] + v * s.colors[C * 3 + k]
           if (hair) base += (hair.colors.head[k] - base) * Math.min(1, root * 0.3)
+          base *= 1 - 0.38 * deep
           const soft = clamp((nl + wrap[k]) / (1 + wrap[k])) ** 1.25
-          c[k] = (base / Math.PI) * (key[k] * soft * lit + ambient[k]) + key[k] * shine * lit * step(0, 0.2, nl) + (base / Math.PI) * rim[k] * clamp((nr + wrap[k]) / (1 + wrap[k])) ** 1.25 * behind
+          c[k] = (base / Math.PI) * (key[k] * soft * lit + ambient[k] * (1 - 0.6 * deep)) + key[k] * shine * lit * step(0, 0.2, nl) + (base / Math.PI) * rim[k] * clamp((nr + wrap[k]) / (1 + wrap[k])) ** 1.25 * behind
         }
       } else {
         const { ribbons: r, color } = parts[id - 100], t2 = turnedParts[id - 100]
