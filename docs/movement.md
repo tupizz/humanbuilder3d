@@ -48,6 +48,22 @@ Until its curves are here somebody stands, and an order given meanwhile is obeye
 When they cannot be had the order ends with an error that names the address, somebody stays standing, and the next order asks again.
 The old engine never takes over: it only holds whoever stands and waits.
 
+Somebody who is made again takes the clock of the one before as the last argument of `move`, and goes on shifting their weight from there.
+A walk made again needs about 3.5 s of its own before it is in step with the one before, and so does a run, whose arms take three strides to bend.
+
+Time to move everybody once, in milliseconds, median and 95th percentile, through `Mind` in Node, with this Mac busy with other work:
+
+| | Old, 1 person | New, 1 | Old, 3 | New, 3 | Old, 10 | New, 10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| standing | 0.11, 0.17 | 0.11, 0.18 | 0.35, 0.51 | 0.40, 0.54 | 0.90, 1.26 | 1.30, 1.80 |
+| walking | 0.35, 0.74 | 0.16, 0.33 | 1.15, 1.72 | 0.66, 1.05 | 3.35, 4.31 | 1.90, 3.54 |
+| running | 0.43, 0.85 | 0.34, 1.31 | 1.09, 1.83 | 1.81, 4.11 | 3.04, 5.41 | 4.53, 7.03 |
+| crouching | 0.50, 0.72 | 0.48, 0.78 | 1.59, 1.97 | 1.93, 2.41 | 4.13, 5.69 | 4.87, 5.65 |
+| stairs | 0.45, 0.67 | 0.64, 0.96 | 1.44, 2.23 | 2.76, 4.37 | 3.94, 5.27 | 6.55, 8.34 |
+
+Three people were meant to stay under 2 ms: on stairs they do not, and running they do in the median only.
+No phone was measured.
+
 Lifting, picking up and carrying are not in the library: no order of `do` puts weight in a hand.
 `src/motion/real/doing.ts` can lift and pick up, and only tests and films ask it to.
 
