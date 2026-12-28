@@ -3,7 +3,7 @@
 import type { Person } from '../../person/person.ts'
 import type { Rig } from '../solver.ts'
 import { drawOf, type Curves } from './gait.ts'
-import { Known, type Stairs } from './known.ts'
+import { Known, type Run, type Stairs } from './known.ts'
 import { People } from './people.ts'
 import type { Library } from './piece.ts'
 
@@ -16,4 +16,4 @@ const fetch = {
   acts: () => Promise.all([import('./data/acts.json'), import('./doing.ts')]).then(([lib, { Doing }]) => ({ lib: lib.default as Library, Doing })),
 }
 let asked: Promise<Mobile> | undefined
-export const recorded = () => (asked ??= Promise.all([import('./data/gait.json'), import('./data/steps.json')]).then(([gait, steps]) => mobile(new Known(gait.default as Curves, steps.default as Library, fetch))))
+export const recorded = () => (asked ??= Promise.all([import('./data/gait.json'), import('./data/run.json'), import('./data/steps.json')]).then(([gait, run, steps]) => mobile(new Known(gait.default as Curves, run.default as Run, steps.default as Library, fetch))))

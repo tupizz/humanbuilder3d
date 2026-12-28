@@ -127,7 +127,7 @@ describe('stairs', () => {
 describe('what is fetched on first use', () => {
   const { person, rig } = body(FIVE.man), up: Command = { action: 'stairs', direction: 'up' }
   const somebody = (fetch: Partial<Fetch>) => {
-    const few = new Known({ ...known.curves, up: undefined, down: undefined }, { ...known.lib, pieces: known.lib.pieces.filter((p) => p.low === undefined) }, { stairs: () => new Promise(() => {}), acts: () => new Promise(() => {}), ...fetch })
+    const few = new Known({ ...known.curves, up: undefined, down: undefined }, { run: known.curves.run }, { ...known.lib, pieces: known.lib.pieces.filter((p) => p.low === undefined) }, { stairs: () => new Promise(() => {}), acts: () => new Promise(() => {}), ...fetch })
     return mobile(few)(rig, person)
   }
   const later = () => new Promise((r) => setTimeout(r))

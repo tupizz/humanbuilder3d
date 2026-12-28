@@ -3,6 +3,8 @@ import type { Doing } from './doing.ts'
 import type { Curves } from './gait.ts'
 import type { Library } from './piece.ts'
 
+/** the curves of the run: a file of its own, because they come from another library, under its own terms (data/LICENSE-CMU.txt) */
+export type Run = Pick<Curves, 'run'>
 /** the curves of going up and down */
 export type Stairs = Pick<Curves, 'up' | 'down'>
 /** what is done standing: its pieces, and what makes hands and legs of them */
@@ -15,8 +17,8 @@ export class Known {
   Doing?: typeof Doing
   private readonly fetch?: Fetch
   private readonly asked: Partial<Record<keyof Fetch, Promise<void>>> = {}
-  constructor(curves: Curves, lib: Library, fetch?: Fetch) {
-    this.curves = { ...curves }
+  constructor(walk: Curves, { run }: Run, lib: Library, fetch?: Fetch) {
+    this.curves = { ...walk, run }
     this.lib = { ...lib }
     this.fetch = fetch
   }
