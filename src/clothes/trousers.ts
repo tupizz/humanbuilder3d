@@ -87,6 +87,9 @@ const FALL = { front: 0.037, heel: 0.045 }
 /** The hips let go of the cloth towards the knee: it comes in by a fifth of the way down at most, snug cloth by more. */
 const SLOPE = { easy: 0.15, snug: 0.38 }
 
+/** Where the thighs touch the cloth between the legs is round, by this over the square of the depth: a flat side would end in ridges, that show when the legs part. */
+const ROUND = 3.5
+
 /** How much two vertices have to do with each other, 0 to 1. */
 export type Tie = (a: number, b: number) => number
 /** `fly` is 1 where both legs meet, which moves as one piece; `leg` tells the left one, 1, from the right one, -1, and `fork` how high they part. */
@@ -126,7 +129,7 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Legs {
   const late = (d: number) => (d > 0 ? (slope * d * d) / (d + 0.1) : 0)
   const away = (x: number, y: number, z: number, s: number) => {
     const hung = -union(-(Math.hypot(x, z - zc) - read(hips, turnOf(x, z - zc), (y - y0) / dy) + late(fork + 0.1 - y)), y - floor(x, z), 0.05), a = (s || 1) * x - axis
-    const fallen = -union(-(Math.hypot(a, z) - calm(turnOf(a, z), (y - t0) / dt) + Math.max(0, y - fork) * 0.3 * smooth(0.02, axis, Math.abs(x))), (s || 1) * x - 0.0015 + Math.max(0, y - low), 0.04 + (snug ? 0 : 0.06) * smooth(low, low - 0.15, y))
+    const fallen = -union(-(Math.hypot(a, z) - calm(turnOf(a, z), (y - t0) / dt) + Math.max(0, y - fork) * 0.3 * smooth(0.02, axis, Math.abs(x))), (s || 1) * x - 0.0015 - ROUND * z * z * smooth(low, low - 0.15, y) + Math.max(0, y - low), 0.04 + (snug ? 0 : 0.06) * smooth(low, low - 0.15, y))
     return union(hung, fallen, 0.08)
   }
   const corners = plan.pattern.corners.slice()
