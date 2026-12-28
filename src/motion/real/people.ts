@@ -94,7 +94,7 @@ const SLOW = 0.4
 /** how much too bent the knees of the archive are */
 const TOO_BENT = 16 * deg
 
-interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; slow?: Vec3; t: number; source: FootGoal }
+interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; slow?: Vec3; /** how fast its ankle moves, metres a second */ goes?: Vec3; t: number; source: FootGoal }
 
 /** Learned gaits, with real pieces for what happens once. */
 export class People {
@@ -527,10 +527,10 @@ export class People {
           st.down = false
           st.t = dt
           st.rate = [0, 0, 0]
-          // a foot leaves the floor from rest: the recorded one was on its way before ours is allowed to lift
+          // a foot leaves the floor as fast as its heel was rolling: the recorded one was on its way before ours is allowed to lift
           // on a straight leg it cannot wait: the hip is already pulling
           const bent = smooth((1 - Math.hypot(g.ankle[0] - h[0], g.ankle[1] - h[1] + this.sag, g.ankle[2] - h[2]) / L) / 0.005)
-          st.slow = now.goal.ankle.map((k, i) => ((q.ankle[i] - k) / dt) * bent) as Vec3
+          st.slow = now.goal.ankle.map((k, i) => ((st.goes?.[i] ?? 0) - (k - q.ankle[i]) / dt) * bent) as Vec3
           st.fix = { p: [0, 1, 2].map((k) => g.ankle[k] - q.ankle[k]) as Vec3, yaw: wrap(g.yaw - q.yaw), pitch: g.pitch - q.pitch, toes: (g.toes ?? 0) - (q.toes ?? 0) }
         }
         const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.05) * (1 - u)
@@ -606,7 +606,11 @@ export class People {
     for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
     this.clear.rest(dt)
     if (look.hands) solved = this.doing!.grip(solved, look.hands)
-    for (const side of SIDES) this.feet[side].goal = goals[side]
+    for (const side of SIDES) {
+      const st = this.feet[side], was = st.goal.ankle
+      st.goes = goals[side].ankle.map((v, k) => (v - was[k]) / dt) as Vec3
+      st.goal = goals[side]
+    }
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
     if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || this.same(solved, base))) this.own = false
     this.fall.rise = (com[1] - old[1]) / dt
