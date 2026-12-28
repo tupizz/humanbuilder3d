@@ -106,7 +106,8 @@ function shareAt({ europe, westAsia, africa, eastAsia, americas }: Person['origi
 function lossOf(age: number, rank: number, origins: Person['origins']): number {
   const young = clamp01((age - 16) / 9), ring = young * shareAt(origins, BALD.ring, age), gone = young * shareAt(origins, BALD.gone, age)
   if (rank < ring) return 1 - 0.3 * (rank / ring)
-  if (rank < gone) return 0.7 - 0.55 * ((rank - ring) / (gone - ring))
+  // Type III is the most common of these: 39 of the 65 men of type III to V in Kano, and in Korea at every age up to 70 (abstract). The curve is a guess.
+  if (rank < gone) return 0.15 + 0.55 * (1 - (rank - ring) / (gone - ring)) ** 1.6
   return 0.15 * young * (1 - (rank - gone) / (1 - gone)) ** 2
 }
 
@@ -164,7 +165,9 @@ export function hairSpec(person: Person): HairSpec {
   // Drawn one after the other, whether the cut uses them or not, so that a new cut leaves the rest of the person alone.
   const draw = (range?: [number, number]) => { const t = random.next(); return range ? range[0] + (range[1] - range[0]) * t : undefined }
   const way = shape.way ?? 'whorl'
-  const top = draw(shape.top)!, side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
+  const crown = cut === 'bald' ? 1 : cut === 'shaved' ? 0 : loss > 0.35 ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0
+  // Over a crown that shows, long hair would stand up in spikes, so it is worn shorter.
+  const top = draw(shape.top)! * (cut === 'short' ? 1 - 0.5 * clamp01(crown * 2) : 1), side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
   const fade = draw(shape.fade) ?? 0, lift = draw(shape.lift) ?? 0, level = draw(shape.level) ?? null
   const hand = random.next() < 0.5 ? -1 : 1, off = draw(shape.parting)
   const parting = way === 'parted' && off !== undefined ? off * hand : null
@@ -188,7 +191,7 @@ export function hairSpec(person: Person): HairSpec {
     top, side, nape, fade, way, parting, lift, level,
     bangs: shape.bangs ?? 'none', layers: shape.layers ?? 0, frame: shape.frame ?? 0, chop: shape.chop ?? 0, tie: shape.tie ?? null, bun: shape.bun ?? false,
     recession: male ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
-    crown: cut === 'bald' ? 1 : cut === 'shaved' ? 0 : loss > 0.35 ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0,
+    crown,
     thinning,
     male,
     adult: clamp01((age - 8) / 10),
