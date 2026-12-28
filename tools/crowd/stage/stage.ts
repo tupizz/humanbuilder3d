@@ -11,7 +11,7 @@ const scene = get('scene', 'street'), COUNT = +get('count', '200'), BONES = file
 /** pixels of somebody of 1.70 m where the simple net takes over */
 const SWAP = +get('swap', '54')
 
-const renderer = new THREE.WebGPURenderer({ antialias: true, trackTimestamp: true } as never)
+const renderer = new THREE.WebGPURenderer({ antialias: true })
 await renderer.init()
 renderer.setPixelRatio(1)
 renderer.setSize(+get('width', '780'), +get('height', '1688'))
@@ -98,23 +98,33 @@ function pose(seconds: number): number {
 }
 const stage = {
   ready: true,
-  async draw(seconds: number) { pose(seconds); await renderer.renderAsync?.(world, camera) ?? renderer.render(world, camera) },
+  draw(seconds: number) { pose(seconds); renderer.render(world, camera) },
   /** Frames as fast as the screen asks for them: ms of the processor for the movement and for all of a frame, of the graphics chip, and between two frames. */
   async time(frames: number) {
     const gpu = new (THREE as unknown as { GPUTimer: new (r: unknown) => { begin(): void; end(): Promise<{ delta: number } | null> } }).GPUTimer(renderer), out = { move: [] as number[], cpu: [] as number[], gpu: [] as number[], between: [] as number[] }
-    let last = 0
+    let last = 0, triangles = 0, calls = 0
     for (let i = 0; i < frames + 30; i++) {
-      const now = await new Promise<number>(requestAnimationFrame), begun = performance.now()
+      await new Promise(requestAnimationFrame)
+      const begun = performance.now()
       gpu.begin()
       const move = pose((i / 60) % 18)
       renderer.render(world, camera)
+      // counted before the next frame sets them back to nothing
+      ;({ triangles, drawCalls: calls } = renderer.info.render)
       const cpu = performance.now() - begun, took = await gpu.end()
       // the first ones make the programs of the chip
-      if (i >= 30) { out.move.push(move); out.cpu.push(cpu); if (took) out.gpu.push(took.delta); out.between.push(now - last) }
+      if (i >= 30) { out.move.push(move); out.cpu.push(cpu); if (took) out.gpu.push(took.delta) }
+    }
+    // once more without asking the chip for its time, which holds every frame up
+    for (let i = 0; i < frames; i++) {
+      const now = await new Promise<number>(requestAnimationFrame)
+      pose((i / 60) % 18)
+      renderer.render(world, camera)
+      if (i > 1) out.between.push(now - last)
       last = now
     }
     const of = (a: number[]) => { const s = [...a].sort((x, y) => x - y), pick = (q: number) => (s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * q))].toFixed(2) : null); return { half: pick(0.5), most95: pick(0.95) } }
-    return { people: players.length, near: meshes[0].mesh.count, far: meshes[1].mesh.count, triangles: renderer.info.render.triangles, calls: renderer.info.render.drawCalls, move: of(out.move), cpu: of(out.cpu), gpu: of(out.gpu), between: of(out.between), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2' }
+    return { people: players.length, near: meshes[0].mesh.count, far: meshes[1].mesh.count, triangles, calls, move: of(out.move), cpu: of(out.cpu), gpu: of(out.gpu), between: of(out.between), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2' }
   },
 }
 declare global { interface Window { stage: typeof stage } }
