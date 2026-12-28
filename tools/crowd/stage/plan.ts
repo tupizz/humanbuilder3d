@@ -5,7 +5,7 @@ import { clipsOf, Player, type Part } from '../../../src/crowd/play.ts'
 export interface Actor { player: Player; person: number; shift: number }
 export interface Eye { at: [number, number, number]; to: [number, number, number]; fov: number }
 export interface Scene { eye: Eye; actors: Actor[] }
-/** Metres of a lane that belong to one person, and how many of them they may walk. */
+/** Meters of a lane that belong to one person, and how many of them they may walk. */
 const LANE = 12, WALK = 8.5
 
 /** `joints` are the resting places of the bones of each person. */
