@@ -808,7 +808,7 @@ function growCoils(g: Growth): Strand[] {
   const noise = g.seed % 97
   const middle = add(at.origin, [0, 0.03, -0.01])
   // A coil keeps under half of its hair's length, and the outside is an even surface with small lumps.
-  const formAt = (q: V3) => scalp.length(q) * 0.42 * (0.12 + 0.88 * smoothstep(0, (18 + scalp.length(q) * 0.25) * (1 - 0.6 * smoothstep(50, 62, Math.abs(q[0])) * smoothstep(12, -4, q[2])), scalp.inside(q)) ** 0.8) * (0.55 + 0.45 * smoothstep(-45, 35, q[1])) * (1 + 0.2 * drift(noise, q, 6) + 0.08 * drift(noise + 2, q, 22))
+  const formAt = (q: V3) => scalp.length(q) * 0.42 * (0.12 + 0.88 * smoothstep(0, (18 + scalp.length(q) * 0.25) * (1 + 1.1 * smoothstep(0, 60, q[2])) * (1 - 0.6 * smoothstep(50, 62, Math.abs(q[0])) * smoothstep(12, -4, q[2])), scalp.inside(q)) ** 0.8) * (0.55 + 0.45 * smoothstep(-45, 35, q[1])) * (1 + 0.2 * drift(noise, q, 6) + 0.08 * drift(noise + 2, q, 22))
   const tall = scalp.length([0, 130, 0]) * 0.42
   const count = tall > 26 ? 4500 : 3900
   for (const { root, q } of spread(g, count, 'hair.locks', (q) => scalp.density(q) * smoothstep(3, 9, scalp.inside(q)))) {
@@ -818,8 +818,10 @@ function growCoils(g: Growth): Strand[] {
     // Only the outer part of tall hair is seen.
     const start = Math.max(0, top - 26) * smoothstep(12, 40, scalp.inside(q))
     const out3 = normalize(add(root.n, scale(normalize([root.p[0] - middle[0], root.p[1] - middle[1], root.p[2] - middle[2]]), form > 20 ? 1.5 : 0.3)))
-    // Hair over the forehead stands up more than forward.
-    out3[1] += 0.55 * smoothstep(20, 80, q[2]) * smoothstep(0, 40, form)
+    // Hair over the forehead stands up and leans back, so the outline rounds off above it.
+    const front = smoothstep(20, 80, q[2]) * smoothstep(0, 40, form)
+    out3[1] += 0.35 * front
+    out3[2] -= 0.35 * front
     const side = normalize(cross(out3, [random.normal(), random.normal(), random.normal()]))
     // The end of each tuft winds back on itself, so the outside is made of curls and not of points.
     const long = top - start, wind = Math.min(long, 9 + 5 * random.next()), turn = 1.4 + 1.6 * random.next(), lean = 0.3 * random.normal()
