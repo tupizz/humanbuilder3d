@@ -7,7 +7,7 @@
  */
 import type { Angles } from '../../body/joints.ts'
 import { localRotations } from '../../body/joints.ts'
-import { handLayout } from '../../body/extremities.ts'
+import { armFrame, mirrorX } from '../../body/frames.ts'
 import { axisAngle, inverse, mul, rotate, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { footShape, goalSole, planted, type FootShape } from '../feet.ts'
@@ -266,11 +266,11 @@ export class Learned {
 
   /** What the wrist has to do for the hand to swing by `by` against the forearm, seen from the side of the chest. */
   private wristFor(world: Frame['world'], side: Side, by: number, pronation: number) {
-    const m = this.rig.measures, sign = side === 'l' ? 1 : -1, hand = handLayout(m, side), j = m.joints
+    const m = this.rig.measures, sign = side === 'l' ? 1 : -1, frame = armFrame(m, 'l'), hand = [frame.u(2), frame.w(2)].map((v) => (side === 'r' ? mirrorX(v) : v)), j = m.joints
     const fore = [0, 1, 2].map((k) => (j.wrist[k] - j.elbow[k]) * (k === 0 ? sign : 1)) as Vec3, long = Math.hypot(...fore)
     const chest = world.rotation[bone('spine_03')], turned: Quat = mul(world.rotation[bone(`lowerarm_${side}`)], axisAngle(fore.map((v) => v / long) as Vec3, sign * pronation))
     const into = (v: Vec3) => rotate(inverse(chest), rotate(turned, v))
-    const d = into(hand.d), palm = into([-hand.u[0], -hand.u[1], -hand.u[2]]), w = into(hand.w), n = Math.hypot(d[1], d[2])
+    const d = into(fore.map((v, k) => (v * (k === 0 ? sign : 1)) / long) as Vec3), palm = into(hand[0].map((v) => -v) as Vec3), w = into(hand[1]), n = Math.hypot(d[1], d[2])
     const on = (v: Vec3) => (v[1] * d[2] - v[2] * d[1]) / n
     return { wrist: by * on(palm), deviation: by * on(w) }
   }
