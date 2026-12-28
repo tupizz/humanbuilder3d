@@ -155,3 +155,18 @@ test('everybody shares one set of curves, stairs and crouching are fetched when 
   expect(s.asked).toHaveLength(5)
   expect(new Set(s.asked).size).toBe(5)
 })
+
+// a body made again in the middle of something goes on shifting its weight where the one before it was
+test('somebody can begin at the clock of who stood there before, and stands as they would have by then', async () => {
+  const from = curves(files, async (url) => read(url)), person = createPerson(1, FIVE.man), rig = createRig(measure(person))
+  await from.bring('walk')
+  const stands = (at: number, seconds: number) => {
+    const m = move(rig, person, from, at)
+    expect(m.time).toBe(at)
+    return go(m, seconds)
+  }
+  const off = (begins: (t: number) => number) => Math.max(...[6, 9, 14, 21].map((t) => apart(stands(begins(t), 3), stands(0, t))))
+  expect(off((t) => t - 3)).toBeLessThan(0.002)
+  // the measure sees a clock that began again
+  expect(off(() => 0)).toBeGreaterThan(0.004)
+})

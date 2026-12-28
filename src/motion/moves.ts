@@ -88,7 +88,8 @@ export function curves(files: Record<CurveFile, string>, read: Read = overNet): 
   }
 }
 
-export const move = (rig: Rig, person: Person, from: Shared): Moving => new Someone(rig, person, from)
+/** `at`: seconds on the clock somebody begins with. How they shift their weight goes by it, so whoever is made again takes over the `time` of the one before. */
+export const move = (rig: Rig, person: Person, from: Shared, at = 0): Moving => new Someone(rig, person, from, at)
 
 class Someone implements Moving {
   private readonly rig: Rig
@@ -101,11 +102,12 @@ class Someone implements Moving {
   private wanted?: Command
   private turned?: Command
   private facing?: number
-  constructor(rig: Rig, person: Person, from: Shared) {
+  constructor(rig: Rig, person: Person, from: Shared, at: number) {
     this.rig = rig
     this.person = person
     this.from = from
     this.rest = new Mover(rig, person)
+    this.rest.time = at
     // an order asks for them again and says why they do not come
     if (!this.begin()) from.bring('walk').then(() => this.begin(), () => {})
   }
