@@ -13,6 +13,7 @@ import type { Vec3 as Point } from '../person/vec.ts'
 import { coloursOf } from '../render/cloth.ts'
 import { figure, type Figure } from '../viewer/person/figure.ts'
 import { turnHead } from '../viewer/person/presence.ts'
+import { compiled, drawn } from './compiled.ts'
 import type { WorkshopOptions } from './options.ts'
 import { workshop, type Workshop } from './workshop.ts'
 
@@ -390,16 +391,10 @@ export class People {
       signal.throwIfAborted()
       tell('person', 0.6)
       if (!scene) return ready
-      const culled: THREE.Object3D[] = []
-      // wherever the camera looks now, all of them is compiled
-      object.traverse((part) => void (part.frustumCulled && culled.push(part)))
-      for (const part of culled) part.frustumCulled = false
-      await this.renderer.compileAsync(object, this.camera ?? new THREE.PerspectiveCamera(), scene, ({ loaded, total }: ProgressEvent) => tell('materials', 0.6 + (0.3 * loaded) / total))
-      for (const part of culled) part.frustumCulled = true
+      await compiled(this.renderer, object, this.camera ?? new THREE.PerspectiveCamera(), scene, (share) => tell('materials', 0.6 + 0.3 * share))
       signal.throwIfAborted()
       tell('upload', 0.9)
-      const { device } = this.renderer.backend as unknown as { device?: GPUDevice }
-      await device?.queue.onSubmittedWorkDone()
+      await drawn(this.renderer)
       return ready
     } catch (error) {
       ready.figure.dispose()
