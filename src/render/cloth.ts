@@ -72,9 +72,9 @@ function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
   const step = (d: 'dFdx' | 'dFdy') => height(at.add(at[d]()) as V3, edge.add(edge[d]()) as F, trunk.add(trunk[d]()) as F).sub(here) as F
   // the turned-in cloth has no relief
   material.normalNode = mix(normalView, raised(step('dFdx'), step('dFdy')) as V3, cut.z).normalize()
-  // threads far finer than a pixel only make the shade a little uneven, and less so from far away
-  const thread = at.mul(TURN / 0.0016), near = smoothstep(0.0003, 0.0009, at.fwidth().length()).oneMinus()
-  material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(thread.x.add(thread.z).sin().mul(thread.y.sin()).mul(0.06).mul(near)))
+  // the weave fades from four pixels a thread to two: finer than that it would draw waves that are not in the cloth
+  const thread = at.mul(TURN / 0.0016), warp = thread.x.add(thread.z), weft = thread.y, seen = smoothstep(TURN / 4, TURN / 2, warp.fwidth().add(weft.fwidth())).oneMinus()
+  material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(warp.sin().mul(weft.sin()).mul(0.06).mul(seen)))
   material.receivedShadowPositionNode = offSurface()
   return material
 }
