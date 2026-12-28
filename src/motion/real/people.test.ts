@@ -7,8 +7,11 @@ import { intrusion, known, moves, record, slide, type Moment, type Script } from
 import type { Command } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
 import { createRig } from '../solver.ts'
+import type { Thing } from './acting.ts'
 import { Doing } from './doing.ts'
+import { drawOf } from './gait.ts'
 import { Known, type Fetch } from './known.ts'
+import { People } from './people.ts'
 import { mobile } from './recorded.ts'
 
 const FPS = 60, GO = 1, STOP = 6
@@ -101,6 +104,21 @@ test('running, somebody of 75 takes the elbows back less than at 30, by as much 
   expect(old.range / young.range).toBeGreaterThan(0.58)
   expect(old.range / young.range).toBeLessThan(0.76)
   expect(old.furthest).toBeLessThan(young.furthest - 6)
+})
+
+test.each([['before the belly', false], ['on the shoulder', true]] as const)('a box held %s stays in the hands of somebody who then stands still', (_, up) => {
+  const { person, rig } = body(FIVE.man), m = new People(rig, person, known, drawOf(1)), box: Thing = { size: [0.32, 0.24, 0.24], mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }
+  m.advance(1 / FPS)
+  m.prepare('lift', box, up)
+  m.act()
+  let far = 0
+  for (let i = 0; i < 10 * FPS; i++) {
+    const { world } = m.advance(1 / FPS), palm = world.position[bone('hand_r')].map((v, k) => v - box.at[k])
+    if (i > 7 * FPS) far = Math.max(far, Math.hypot(...palm))
+  }
+  expect(box.at[1]).toBeGreaterThan(up ? 1.4 : 0.8)
+  // half of its diagonal and the length of a palm
+  expect(far).toBeLessThan(Math.hypot(...box.size) / 2 + 0.1)
 })
 
 describe('how long a crouch takes', () => {

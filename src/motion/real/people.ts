@@ -320,7 +320,7 @@ export class People {
     if (this.source instanceof Playing) {
       if (this.spare?.ready && this.source.over) this.join(dt)
       else if (this.later.length && !this.spare && (this.source.quiet || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
-      else if (!this.spare && this.source.over) this.fresh()
+      else if (!this.spare && this.source.over && !this.source.holding) this.fresh()
     } else if (this.later.length && !this.waiting && this.standing) this.order(this.later.shift()!)
   }
 

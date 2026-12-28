@@ -256,6 +256,9 @@ export class Acting extends Playing {
   override get landed() {
     return this.quiet
   }
+  override get holding() {
+    return !!this.way
+  }
   override get quiet() {
     return !this.way && super.quiet && !this.hold
   }
