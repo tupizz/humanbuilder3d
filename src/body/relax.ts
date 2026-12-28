@@ -4,7 +4,7 @@ import { blend } from './pose.ts'
 import { bone } from './skeleton.ts'
 
 /** how far round the joint the skin is evened out, metres, for a shoulder that stands THICK or less from the line of the arm */
-const REACH = 0.15, THICK = 0.055, ROUNDS = 12
+const REACH = 0.14, THICK = 0.055, ROUNDS = 12
 /** from the joint of the shoulder to the top of the armpit, and how far the pit goes in when the arm is up, metres; the depth is by eye */
 const TOP: Vec3 = [0.02, -0.107, 0], DEPTH = 0.02
 /** a raised arm keeps no more of the cap of the shoulder than this over the middle of the arm, metres, by eye */
