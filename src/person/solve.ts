@@ -10,7 +10,7 @@ import { bendOf, carried, type Bend } from './posture.ts'
 import { createRng } from './rng.ts'
 import { targets, usualFat, type Measures } from './targets.ts'
 import type { Vec3 } from './vec.ts'
-import { byAge, YEARS, YEARS_SHOW } from './years.ts'
+import { byAge, PULL, YEARS, YEARS_SHOW } from './years.ts'
 
 export interface Solution {
   /** 1, then what each column of the data is worth: body, face, sizes */
@@ -153,6 +153,9 @@ const PER_KILO: Partial<Record<Ring, number>> = { chest: 0.0035, upperArm: 0.002
 
 /** the years on each ring; low on the thigh there is less to lose */
 const AGED: Partial<Record<Ring, (p: Person) => number>> = { chest: YEARS.chest, waist: YEARS.waist, seat: YEARS.seat, thigh: YEARS.thigh, lowerThigh: (p) => YEARS.thigh(p) * 0.6, calf: YEARS.calf, upperArm: YEARS.upperArm }
+
+/** how far past its size each ring is pulled */
+const PULLED: typeof AGED = { waist: PULL.waist, seat: PULL.seat, thigh: PULL.thigh, lowerThigh: (p) => PULL.thigh(p) * 0.6 }
 
 export function askedSizes(p: Person): { ring: Ring; want: number; give: number }[] {
   const weight = weightOf(p), root = Math.sqrt(weight / p.height), extraKg = (p.fat - usualFat(weight / p.height ** 2, p.sex)) * weight, pattern = p.fatPattern - mix(0.25, 0.75, p.sex)
@@ -325,7 +328,7 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     for (const goal of goals) {
       slope.fill(0)
       const { girth, wide, deep } = tape(goal.ring, x, slope, widening, deepening)
-      pull(goal.want / scale - girth, goal.give / scale, slope)
+      pull((goal.want + (PULLED[goal.ring]?.(p) ?? 0)) / scale - girth, goal.give / scale, slope)
       if (goal.ring === 'seat') {
         pull((asked.breadth.hip - HIP_BELOW) / scale - wide, GIVE.breadth / scale, widening)
         pull(asked.depth.buttock / scale - deep, GIVE.depth / scale, deepening)

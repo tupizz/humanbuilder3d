@@ -1,7 +1,7 @@
 import { female, male, type Measure } from './anthropometry.ts'
 import { growthShare } from './growth.ts'
 import { clamp, mix, weightOf, type Person } from './person.ts'
-import { WAIST_GROWS, YEARS } from './years.ts'
+import { PULL, WAIST_GROWS, YEARS } from './years.ts'
 import { add, lerp, scale, type Vec3 } from './vec.ts'
 
 /** Siri's two-compartment densities, kg/m3. */
@@ -129,7 +129,7 @@ export function targets(person: Person): Measures {
 
   const shoulderScale = 1 + 0.045 * p.shoulders
   const hipScale = 1 + 0.05 * p.hips
-  const grown = YEARS.waist(person)
+  const grown = YEARS.waist(person) + PULL.waist(person)
   const muscleBonus = -fatExtra
   const belly = fatExtra * mix(0.6, 1.4, person.fatPattern)
   const low = fatExtra * mix(1.4, 0.6, person.fatPattern)
