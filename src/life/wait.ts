@@ -28,6 +28,15 @@ const STEP = 2
 const FRESH = 8
 /** seconds without a change of leg or arms that nobody minds, and how many more make a piece about three times less likely */
 const CALM = 8, DULL = 3
+/**
+ * Seconds both arms are left as they are, for the calm, the middle and the restless third of the fifty people:
+ * the shortest, nine that part each hundred of rests into ten, and the longest we take.
+ */
+const STAYS = [
+  [0.7, 1.4, 2.1, 3.1, 4.9, 8.2, 13.7, 17.2, 26.9, 48.2, 70],
+  [0.7, 1.3, 1.8, 2.3, 3.1, 5, 7, 10, 14.4, 22.8, 60],
+  [0.7, 1.1, 1.6, 2.2, 3.2, 4.8, 6.6, 9.6, 13.8, 24.9, 60],
+]
 /** the holds of two hands */
 const PAIRS: Way[] = ['cross', 'front', 'behind']
 /** samples within which two hands leave together */
@@ -51,10 +60,13 @@ const CHEST = 18
 /** The share of a piece with two thirds of the weight on one leg. */
 const loaded = ({ curves: [left] }: Piece) => left.filter((v) => v > 66 || v < 34).length / left.length
 
+/** Samples of a piece until a hand goes to another place, without end when none does. */
+const kept = ({ holds }: Piece) => Math.min(...SIDES.flatMap((s) => holds[s].slice(1).map(([, i]) => i)))
+
 /** Samples of a piece until the weight goes over to the other leg or a hand to another place. */
-const calm = ({ curves: [left], holds }: Piece) => {
-  const over = left.findIndex((v, i) => i > 0 && (left[0] > 50 ? v < 42 : v > 58))
-  return Math.min(over < 0 ? left.length : over, ...SIDES.flatMap((s) => holds[s].slice(1).map(([, i]) => i)))
+const calm = (piece: Piece) => {
+  const [left] = piece.curves, over = left.findIndex((v, i) => i > 0 && (left[0] > 50 ? v < 42 : v > 58))
+  return Math.min(over < 0 ? left.length : over, kept(piece))
 }
 
 /** Both hands hang from the first to the last. */
@@ -89,16 +101,27 @@ function onTop(piece: Piece, mirrored: boolean): Side | undefined | false {
   }
   return top
 }
-/** One hand held out for longer than a second to an arm that is not there, seen from its samples: the hand would hang in the air. */
-const empty = (piece: Piece) => SIDES.some((s) => {
-  let run = 0
-  return piece.curves[0].some((_, i) => {
-    const way = wayAt(piece, false, s, i), beside = wayAt(piece, false, other(s), i)
-    run = (way === 'cross' && beside !== 'cross' && beside !== 'face') || (way === 'front' && beside !== 'front') ? run + 1 : 0
-    return run * LIBRARY.every > 1
-  })
-})
-const PIECES = LIBRARY.pieces.filter((p) => !empty(p))
+/** seconds two hands need between them for one change, and seconds that make a place on the way a rest of its own */
+const CHANGE = 0.8, REST = 2.5
+/**
+ * A change that stops halfway: one hand alone where it takes two, in the air or behind the back, or a place on the way
+ * left again before it was a rest. A hand at the face is there for a moment by nature.
+ */
+const halfway = (piece: Piece) => {
+  const last = piece.curves[0].length - 1, hands = (i: number) => SIDES.map((s) => wayAt(piece, false, s, i))
+  for (let i = 0, from = 0; i <= last; i++) {
+    const [a, b] = hands(i), end = i === last || hands(i + 1).join() !== `${a},${b}`
+    if (!end) continue
+    const long = (i + 1 - from) * LIBRARY.every, inside = from > 0 && i < last, face = a === 'face' || b === 'face'
+    from = i + 1
+    if (long <= CHANGE) continue
+    if (PAIRS.some((w) => (a === w) !== (b === w) && !(w === 'cross' && face)) || (inside && !face && long < REST)) return true
+  }
+  return false
+}
+const PIECES = LIBRARY.pieces.filter((p) => !halfway(p))
+/** Every recorded way behind the back and out again stops halfway, so these two follow each other with the change made by `touch.ts` (our choice). */
+const joins = (a: Rest, b: Rest) => (a === 'behind' && b === 'hang') || (a === 'hang' && b === 'behind')
 const TOPS = new Map(PIECES.map((p) => [p, [onTop(p, false), onTop(p, true)]]))
 
 export class Wait {
@@ -135,6 +158,9 @@ export class Wait {
   private beside: Rest[] = []
   /** seconds since the weight went to the other leg or a hand to another place */
   private idle = 0
+  /** seconds the arms have been left as they are, and how long they are to be */
+  private rested = 0
+  private stay = 0
   private from: Rest = 'hang'
 
   constructor(person: Person, id: string, beside: Rest[] = []) {
@@ -160,6 +186,8 @@ export class Wait {
     this.time = this.length * draw.range(0, 0.6)
     this.last = this.before = this.sample(this.time)
     for (const s of SIDES) for (const w of WAYS) this.hold[s][w] = this.way(s, 0) === w ? 1 : 0
+    this.stay = this.long()
+    this.rested = this.stay * draw.next()
     const start = (s: Side, k: string) => new Soft(this.last[library.keys.indexOf(`${s} ${k}`)] * deg, UNHURRIED), arm = (s: Side) => ({ flex: start(s, 'flex'), abd: start(s, 'abd'), rot: start(s, 'rot'), elbow: start(s, 'elbow') })
     this.follow = { l: arm('l'), r: arm('r') }
   }
@@ -182,6 +210,12 @@ export class Wait {
   /** What a hand lies on, `ahead` seconds from now. */
   private way(side: Side, ahead: number): Way | '' {
     return wayAt(this.piece, this.mirrored, side, (this.time + ahead * this.pace) / this.library.every)
+  }
+
+  /** How long both arms are left alone this time. */
+  private long(): number {
+    const row = STAYS[Math.min(2, Math.floor(this.lively * 3))], at = this.draw.range(0, 10), i = Math.min(9, Math.floor(at))
+    return row[i] + (row[i + 1] - row[i]) * (at - i)
   }
 
   private get length() {
@@ -213,14 +247,18 @@ export class Wait {
     let best: { piece: Piece; mirrored: boolean } | undefined, top = -Infinity
     for (const piece of PIECES) for (const mirrored of [false, true]) {
       const from = mirrored ? turned(piece.from) : piece.from, to = mirrored ? turned(piece.to) : piece.to
-      if (from !== rest || seen.includes(piece) || (free && !bare(piece))) continue
+      if ((from !== rest && !joins(rest, from)) || seen.includes(piece) || (free && !bare(piece))) continue
       const over = TOPS.get(piece)![Number(mirrored)]
       if (over === false || (over && !first && joined && over !== this.hold.over)) continue
       const same = this.beside.filter((r) => r === to).length * (to === 'hang' ? SAME / 4 : SAME)
       // how far the arms and the trunk would have to jump
       const jump = first ? 0 : library.keys.reduce((s, k, i) => s + ((this.value(piece, mirrored, i, 0) - this.last[i]) * (k === 'left' || / rot$/.test(k) ? 0.5 : 1)) ** 2, 0) ** 0.5
-      const legs = this.old ? loaded(piece) * 4 : 0
-      const score = -jump / 22 - legs - same - Math.abs((piece.lively + 0.5) / 3 - this.lively) * 5 + Math.log(this.fond[to]) + (this.old ? 0 : Math.min(0, CALM - this.idle - calm(piece) * library.every) / DULL) - Math.log(-Math.log(draw.next() || 1e-9))
+      const legs = this.old ? loaded(piece) * 30 : 0
+      // the arms change when their time is over: too early is worse than too late
+      const change = from === rest ? kept(piece) : 0
+      const wait = Math.min(piece.curves[0].length, change) * library.every - (this.stay - this.rested)
+      const arms = change === Infinity ? Math.max(0, wait) / DULL : Math.max(-wait, wait / DULL)
+      const score = -jump / 22 - legs - (first ? 0 : arms) - same - Math.abs((piece.lively + 0.5) / 3 - this.lively) * 5 + Math.log(this.fond[to]) + (this.old ? 0 : Math.min(0, CALM - this.idle - calm(piece) * library.every) / DULL) - Math.log(-Math.log(draw.next() || 1e-9))
       if (score > top) (top = score), (best = { piece, mirrored })
     }
     if (!best) {
@@ -267,6 +305,9 @@ export class Wait {
     })) as Record<string, number>
     this.before = this.last
     this.last = keys.map((k) => c[k])
+    if (this.moving) this.rested = 0
+    else if (!this.rested) this.stay = this.long(), this.rested = dt
+    else this.rested += dt
     this.idle = this.moving || Number(c.left > 50) !== side ? 0 : this.idle + dt
     const leg = keys.indexOf('left'), share = (t: number) => this.sample(this.time + t)[leg] + this.left[leg].gap
     const steady = this.time + STEP < this.length && [0, 0.5, 1, 1.5, STEP].every((t) => (c.left > 50 ? share(t) > 70 : share(t) < 30))
