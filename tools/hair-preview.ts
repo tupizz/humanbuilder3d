@@ -41,7 +41,7 @@ for (const query of values.query) {
   const o = head.origin, l = head.landmarks
   const frames: Record<string, [[number, number, number], number]> = {
     head: [[0, o[1] + 0.005, o[2]], 0.36], bust: [[0, o[1] - 0.12, o[2]], 0.66], person: [[0, o[1] - 0.75, o[2]], 2.3], hairline: [[0.02, l.tr[1] - 0.004, l.tr[2]], 0.1],
-    temple: [[0.07, o[1] + 0.03, o[2] + 0.02], 0.12], crown: [[0, o[1] + 0.11, o[2] - 0.03], 0.2],
+    tie: [[0, o[1] + 0.04, o[2] - 0.12], 0.09], ear: [[0.07, o[1] + 0.03, o[2] - 0.012], 0.07], temple: [[0.07, o[1] + 0.03, o[2] + 0.02], 0.12], crown: [[0, o[1] + 0.11, o[2] - 0.03], 0.2],
     brow: [[Math.abs(l.ex[0]) * 0.75, l.en[1] + 0.008, l.en[2]], 0.075], eye: [[Math.abs(l.ex[0]) * 0.72, l.en[1], l.en[2]], 0.045], brows: [[0, l.en[1] + 0.012, l.en[2]], 0.15], mouth: [[0, l.sto[1] - 0.012, l.sto[2]], 0.13],
   }
   if (hair) {
