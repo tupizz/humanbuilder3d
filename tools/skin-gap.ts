@@ -25,28 +25,42 @@ export function part({ skinIndex, skinWeight }: { skinIndex: Numbers; skinWeight
   return { vertices: mine.flatMap((is, v) => (is ? [v] : [])), triangles }
 }
 
-/** For every vertex of `from` nearer than `far` metres to `to`: how far it is. */
-export function gaps(positions: Numbers, indices: Numbers, from: Part, to: Part, far = 0.06): number[] {
-  const grid = new Map<string, number[]>(), cell = (p: Vec3) => p.map((x) => Math.floor(x / CELL)), out: number[] = []
+interface Near { at: Vec3; gap: number; behind: boolean }
+
+/** Every vertex of `from` nearer than `far` metres to `to`, and a way to know whether one of them is really inside. */
+function close(positions: Numbers, indices: Numbers, from: Part, to: Part, far: number): { near: Near[]; inside(n: Near): boolean } {
+  const grid = new Map<number, number[]>(), cell = (x: number) => Math.floor(x / CELL) + 512, near: Near[] = []
   const corners = (t: number) => [0, 1, 2].map((k) => at(positions, indices[t + k])) as [Vec3, Vec3, Vec3]
   for (const t of to.triangles) {
-    const [a, b, c] = corners(t), key = cell([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]).join()
+    const [i, j, k] = [0, 1, 2].map((c) => cell((positions[indices[t] * 3 + c] + positions[indices[t + 1] * 3 + c] + positions[indices[t + 2] * 3 + c]) / 3)), key = (i * 1024 + j) * 1024 + k
     if (!grid.has(key)) grid.set(key, [])
     grid.get(key)!.push(t)
   }
   const reach = Math.ceil(far / CELL)
   let whole: [Vec3, Vec3, Vec3][] | undefined
   for (const v of from.vertices) {
-    const p = at(positions, v), [i, j, k] = cell(p)
+    const p = at(positions, v), [i, j, k] = p.map(cell)
     let best = far, behind = false
-    for (let x = -reach; x <= reach; x++) for (let y = -reach; y <= reach; y++) for (let z = -reach; z <= reach; z++) for (const t of grid.get([i + x, j + y, k + z].join()) ?? []) {
-      const near = triangle(p, ...corners(t))
-      if (near.gap < best) (best = near.gap), (behind = near.behind)
+    for (let x = -reach; x <= reach; x++) for (let y = -reach; y <= reach; y++) for (let z = -reach; z <= reach; z++) for (const t of grid.get(((i + x) * 1024 + j + y) * 1024 + k + z) ?? []) {
+      const found = triangle(p, ...corners(t))
+      if (found.gap < best) (best = found.gap), (behind = found.behind)
     }
-    // near an open edge the back of a triangle is not yet the inside
-    if (best < far) out.push(best * 1000 * (behind && round(p, (whole ??= to.triangles.map(corners))) > 0.5 ? -1 : 1))
+    if (best < far) near.push({ at: p, gap: best * 1000, behind })
   }
-  return out
+  // near an open edge the back of a triangle is not yet the inside
+  return { near, inside: (n) => n.behind && round(n.at, (whole ??= to.triangles.map(corners))) > 0.5 }
+}
+
+/** For every vertex of `from` nearer than `far` metres to `to`: how far it is. */
+export function gaps(positions: Numbers, indices: Numbers, from: Part, to: Part, far = 0.06): number[] {
+  const { near, inside } = close(positions, indices, from, to, far)
+  return near.map((n) => (inside(n) ? -n.gap : n.gap))
+}
+
+/** The least of them, or `far` in millimetres. */
+export function gap(positions: Numbers, indices: Numbers, from: Part, to: Part, far = 0.05): number {
+  const { near, inside } = close(positions, indices, from, to, far), deepest = near.filter((n) => n.behind).sort((a, b) => b.gap - a.gap).find(inside)
+  return deepest ? -deepest.gap : near.reduce((a, n) => Math.min(a, n.gap), far * 1000)
 }
 
 function triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3): { gap: number; behind: boolean } {
