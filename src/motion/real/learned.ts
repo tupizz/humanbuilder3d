@@ -42,6 +42,11 @@ interface Fall { y: number; v: number; a: number }
 const COMMON = { riser: 0.162, leaves: 0.62, share: 0.55 }
 /** how quickly the height of the body follows the treads, a second */
 const CARRY = 14
+/** a point this far ahead of a foot on a tread is on the next one, metres */
+const NEXT = 0.29
+/** how long the body takes to take up the way of stairs before the first riser, and to leave it behind the last, seconds: in half of it
+ *  the hips sprang 12 cm onto the landing, and the floor would have had to pull them back */
+const ONTO = 0.45
 /** how long the engine takes the body over, and hands it back, seconds */
 const YIELD = 0.35
 
@@ -339,9 +344,7 @@ export class Learned {
     // on stairs from the landing before the first riser to the landing after the last
     const [under, over] = feet.l.current.strike > feet.r.current.strike ? [feet.l.current, feet.r.next] : [feet.r.current, feet.l.next], kind = (over ?? under).kind, onStairs = !this.inner.standing && (kind === 'up' || kind === 'down')
     if (onStairs) this.way = kind
-    this.climb += ((onStairs && this.stairs ? 1 : 0) - this.climb) * (1 - Math.exp(-(onStairs ? 6 : 9) * dt))
-    // what is left of the stairs ends, or the level gait after them would be held to their coarser rules
-    if (!onStairs && this.climb < 0.01) this.climb = 0
+    this.climb = clamp(this.climb + ((onStairs && this.stairs ? 1 : -1) * dt) / ONTO, 0, 1)
     const near = !this.stairs && !this.inner.standing && (this.edgeWithin(0.3 + 0.5 * speed * unit, e.heading) || Math.abs(feet.l.current.y - feet.r.current.y) > 0.01)
     this.yields = clamp(this.yields + ((onStairs && !this.stairs) || near ? dt : -dt) / YIELD, 0, 1)
     const climb = smooth(this.climb), alone = smooth(this.yields), steps = this.stairs?.[this.way] ?? w
@@ -360,8 +363,20 @@ export class Learned {
     // on stairs the body rises evenly from one tread to the next; what it does besides is in the curve
     // from where it is as the next tread is known to that tread as the foot lands on it
     const goal = over ?? under
-    if (this.ramp.to !== goal) this.ramp = { to: goal, y: this.ramp.now, at: this.time - dt, now: this.ramp.now }
-    const share = over ? clamp((this.time - this.ramp.at) / Math.max(0.1, over.strike - this.ramp.at), 0, 1) : 1, tread = mix(this.ramp.y, goal.y, over ? share : smooth((this.time - this.ramp.at) / 0.2))
+    const planned = this.ramp.to === goal
+    let tread: number
+    if (under.kind === 'up') {
+      // people rise from the moment they land on a tread, before the other foot has left the one below: until that foot has a
+      // plan, the floor ahead says how high the next tread is
+      const ahead = over?.y ?? Math.max(under.y, this.mover.ground(under.x + Math.sin(e.heading) * NEXT, under.z + Math.cos(e.heading) * NEXT)), ends = over?.strike ?? under.strike + under.time
+      const line = mix(under.y, ahead, clamp((this.time - under.strike) / Math.max(0.1, ends - under.strike), 0, 1))
+      if (!planned) this.ramp = { to: goal, y: this.ramp.now - line, at: this.time - dt, now: this.ramp.now }
+      tread = line + this.ramp.y * Math.exp(-10 * (this.time - this.ramp.at))
+    } else {
+      if (!planned) this.ramp = { to: goal, y: this.ramp.now, at: this.time - dt, now: this.ramp.now }
+      const share = over ? clamp((this.time - this.ramp.at) / Math.max(0.1, over.strike - this.ramp.at), 0, 1) : 1
+      tread = mix(this.ramp.y, goal.y, over ? share : smooth((this.time - this.ramp.at) / 0.2))
+    }
     this.ramp.now = tread
     const level = follow(this.carried, tread, CARRY, dt) + (2 / CARRY) * this.carried.v
     return { moment: e, feet, way, running, w, r, climb, alone, steps, flat, g, stair, swing, q, tread, level }
@@ -564,7 +579,7 @@ export class Learned {
         if (!contact[side]) continue
         const c = feet[side].current, got = solved.world.position[bone(`foot_${side}`)], a = goals[side].ankle
         const miss = Math.hypot(got[0] - a[0], got[1] - a[1], got[2] - a[2]), lift = Math.abs(goals[side].pitch) < 60 * deg ? heelLift(solved.world, side, goals[side]) : 0
-        if (climb === 0 && e.phase[side] > late && goals[side].pitch > highest) {
+        if ((climb === 0 || this.way === 'up') && e.phase[side] > late && goals[side].pitch > highest) {
           // a leg this close to straight shakes at the knee over a millimetre: the heel rises until it is as long as it lets itself be
           const h = solved.world.position[bone(`thigh_${side}`)], over = (x: number) => {
             const f = planted(this.shape, c.x, c.y, c.z, c.yaw, x).ankle, far = Math.hypot(f[0] - h[0], f[1] - h[1], f[2] - h[2])
