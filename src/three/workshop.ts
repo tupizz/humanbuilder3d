@@ -1,6 +1,6 @@
 /** The worker that makes people, and where the data files are. */
 import type { Person } from '../person/person.ts'
-import type { Near } from '../worker/near.ts'
+import type { End, Near } from '../worker/near.ts'
 import type { Answer, Asked, FileName, Fixed, Lids, Made } from '../worker/people.ts'
 import type { Moves } from '../clothes/moves.ts'
 import type { WorkshopOptions } from './options.ts'
@@ -30,6 +30,8 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
   const folder = base === undefined ? undefined : new URL(String(base).replace(/\/?$/, '/'), document.baseURI)
   const files = Object.fromEntries(Object.entries(beside()).map(([name, url]) => [name, (folder ? new URL(name, folder) : url).href])) as Record<FileName, string>
   const worker = make(), waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
+  /** Whose lightest and heaviest are asked for or known; somebody who only got thinner has the same. */
+  let ends: { of: string; id: number; known?: End[] } | undefined
   let last = 0, broken: Error | undefined, know!: (fixed: Fixed) => void, refuse!: (why: Error) => void
   const fixed = new Promise<Fixed>((yes, no) => ((know = yes), (refuse = no)))
   fixed.catch(() => {})
@@ -46,6 +48,11 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
     if ('loaded' in data) return loading?.(data.loaded)
     if ('holds' in data) return
     if (data.id === undefined) return fail(('error' in data ? data.error : '') + HELP)
+    if ('ends' in data) {
+      if (data.id !== ends?.id) return
+      ends.known = data.ends
+      return second?.send({ lead: data.ends })
+    }
     const one = waiting.get(data.id)
     if (!one) return
     if ('made' in data) one.made(data.made)
@@ -87,9 +94,13 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
       return { built, forget: () => void (waiting.delete(id) && send({ forget: id })) }
     },
     /** From now on `near` can tell how this person would look a little different. */
-    hold({ whole, hair, outfit }: Built): void {
+    hold({ person, whole, hair, outfit }: Built): void {
       second ??= follower()
-      second.send({ hold: { whole, hair, outfit } })
+      second.send({ hold: { person, whole, hair, outfit } })
+      if (!outfit) return
+      const of = JSON.stringify({ ...person, fat: 0, muscle: 0, hair: 0 })
+      if (ends?.of !== of) send({ ends: person, id: (ends = { of, id: ++last }).id })
+      else if (ends.known) second.send({ lead: ends.known })
     },
     /** Whether `near` answers at once. */
     get follows(): boolean { return !!second?.ready },

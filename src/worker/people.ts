@@ -16,8 +16,8 @@ import { learnedMeasures } from '../person/learned.ts'
 import { createPerson, type Person } from '../person/person.ts'
 import { solve } from '../person/solve.ts'
 import { targets } from '../person/targets.ts'
-import { buildWhole, LAID, lidMoves, rootOn, underHair, type Roots, type Whole } from '../person/whole.ts'
-import { hold, nearby, type Held, type Near } from './near.ts'
+import { buildWhole, LAID, lidMoves, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
+import { endsOf, hold, lead, nearby, type End, type Held, type Near } from './near.ts'
 
 export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin'] as const
 export type FileName = (typeof FILES)[number]
@@ -25,11 +25,11 @@ export type Lids = ReturnType<typeof lidMoves>
 export interface Fixed { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: FoldData }
 export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: { beard: Roots; head?: Roots }; outfit?: Outfit; buildMs: number; hairMs: number; clothesMs: number }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
-export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
+export type Wearing = Pick<Made, 'person' | 'whole' | 'hair' | 'outfit'>
 /** `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. */
-export type Asked = { files: Record<FileName, string>; follows?: boolean } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { near: Person; id: number }
+export type Asked = { files: Record<FileName, string>; follows?: boolean } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { ends: Person; id: number } | { lead: End[] } | { near: Person; id: number }
 /** `loaded` is the share of the files that has come, 0 to 1. */
-export type Answer = { fixed: Fixed } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id?: number; error: string }
+export type Answer = { fixed: Fixed } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; ends: End[] } | { id?: number; error: string }
 
 const answer = (message: Answer) => postMessage(message)
 
@@ -56,7 +56,7 @@ async function open(files: Record<FileName, string>, follows = false) {
 }
 
 let shop: ReturnType<typeof open> | undefined
-const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Made; step: 'lids' | 'moves' }[] = [], gone = new Set<number>()
+const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Made; step: 'lids' | 'moves' }[] = [], ends: { id: number; people: Person[]; done: End[] }[] = [], gone = new Set<number>()
 const breathe = () => new Promise((next) => setTimeout(next))
 let busy = false
 
@@ -84,7 +84,20 @@ async function work(): Promise<void> {
         }
       } else {
         const task = later.shift()
-        if (!task) break
+        if (!task) {
+          const wish = ends[0], person = wish?.people.shift()
+          if (!person) break
+          const { body: skin, measures } = shapeWhole(body, base, plan, person), { shirt, trousers } = outfit(cut(), skin, measures), clothes = new Float32Array(shirt.positions.length + trousers.positions.length)
+          clothes.set(shirt.positions)
+          clothes.set(trousers.positions, shirt.positions.length)
+          wish.done.push({ person, skin: skin.positions, clothes })
+          if (!wish.people.length) {
+            ends.shift()
+            answer({ id: wish.id, ends: wish.done })
+          }
+          await breathe()
+          continue
+        }
         const { id, step, made: { person, whole, outfit: worn } } = task
         if (gone.delete(id)) continue
         if (step === 'lids') {
@@ -109,18 +122,19 @@ async function work(): Promise<void> {
 }
 
 let held: Held | undefined
-async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown }>) {
+async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown } | { lead: unknown }>) {
   const { body, base, plan } = await shop!
   if ('hold' in data) {
-    held = hold(data.hold.whole, data.hold.hair.parts, data.hold.outfit)
+    held = hold(data.hold.person, data.hold.whole, data.hold.hair.parts, data.hold.outfit)
     return answer({ holds: true })
   }
+  if ('lead' in data) return lead(held!, data.lead)
   const near = nearby(body, base, plan, held!, data.near), { shape, hair, clothes } = near
   postMessage({ id: data.id, near } satisfies Answer, { transfer: [shape.body.positions, shape.body.normals, shape.worn.positions, shape.worn.normals, ...Object.values(hair), ...(clothes ? [clothes] : [])].map((a) => a.buffer as ArrayBuffer) })
 }
 
 self.onmessage = ({ data }: MessageEvent<Asked>) => {
-  if ('hold' in data || 'near' in data) return void follow(data).catch((error) => answer({ id: 'near' in data ? data.id : undefined, error: String(error) }))
+  if ('hold' in data || 'near' in data || 'lead' in data) return void follow(data).catch((error) => answer({ id: 'near' in data ? data.id : undefined, error: String(error) }))
   if ('files' in data) {
     shop = open(data.files, data.follows)
     shop.catch((error) => answer({ error: error instanceof Error ? error.message : String(error) }))
@@ -128,6 +142,9 @@ self.onmessage = ({ data }: MessageEvent<Asked>) => {
     if (people.some((p) => p.id === data.forget)) people.splice(people.findIndex((p) => p.id === data.forget), 1)
     else if (later.some((l) => l.id === data.forget)) gone.add(data.forget)
     return
+  } else if ('ends' in data) {
+    // only the last one is on the stage
+    ends.splice(0, ends.length, { id: data.id, people: endsOf(data.ends), done: [] })
   } else people.push({ id: data.id, person: data.make, painted: data.painted })
   work().catch(() => {})
 }

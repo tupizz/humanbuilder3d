@@ -272,7 +272,6 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   controls.enableDamping = true
   controls.enablePan = false
   controls.minDistance = 0.4
-  controls.maxDistance = 16
   controls.maxPolarAngle = Math.PI * 0.53
   // from the first touch on the side belongs to the visitor, on every tab and for every person
   let turned = false
@@ -283,7 +282,12 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
   // a narrow screen must still fit a person's width, about half of the height asked for
   let covered = 0, topped = 0, free = 1
-  const fit = () => Math.max(shown / free, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+  const fit = () => {
+    const distance = Math.max(shown / free, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+    // a small screen shows somebody tall from further away than a finger may pull the camera elsewhere
+    controls.maxDistance = Math.max(16, distance)
+    return distance
+  }
   const frame = (azimuth: number) => {
     const kind = framingOf(shown), box = SHADOW[kind === 'face' ? 'head' : kind], view = key.shadow.camera, a = azimuth * RAD
     camera.fov = LENS[kind]
