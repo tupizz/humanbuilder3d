@@ -534,13 +534,17 @@ describe.each(['man', 'small', 'heavy', 'old'] as const)('%s who stays down with
   const at = (x: Moment, n: string) => x.frame.world.position[bone(n)]
   test('breathes and sways a little, and never trembles', () => {
     const lean = (x: Moment) => Math.atan2(at(x, 'spine_03')[2] - at(x, 'pelvis')[2], at(x, 'spine_03')[1] - at(x, 'pelvis')[1]) / (Math.PI / 180)
-    const sway = Math.max(range((x) => at(x, 'pelvis')[0]), range((x) => at(x, 'pelvis')[2]))
     expect(range(lean)).toBeGreaterThan(0.6)
     expect(range(lean)).toBeLessThan(4)
-    expect(sway).toBeGreaterThan(0.004)
-    expect(sway).toBeLessThan(0.03)
-    const fast = Math.max(...m.slice(1).map((x, i) => Math.hypot(...at(x, 'spine_03').map((v, k) => v - at(m[i], 'spine_03')[k])) * FPS))
-    expect(fast).toBeLessThan(0.05)
+    // half of the time 50 people who waited had two thirds of the weight on one leg: the hips a sixth of the way between the feet off their middle, to either side
+    const { l, r } = m[0].frame.feet, aside = range((x) => at(x, 'pelvis')[0]), ahead = range((x) => at(x, 'pelvis')[2])
+    expect(aside).toBeGreaterThan(0.004)
+    expect(aside).toBeLessThan((l.ankle[0] - r.ankle[0]) / 3)
+    expect(ahead).toBeLessThan(0.03)
+    // a tremble of a millimetre, 8 times a second, is 2.5 m/s2
+    const chest = m.map((x) => at(x, 'spine_03')), pull = (v: typeof chest) => Math.max(...v.slice(2).map((c, i) => Math.hypot(...[0, 1, 2].map((k) => c[k] - 2 * v[i + 1][k] + v[i][k])) * FPS * FPS))
+    expect(pull(chest.map(([x, y, z], i) => [x + 0.001 * Math.sin((i / FPS) * 8 * 2 * Math.PI), y, z]))).toBeGreaterThan(1.5)
+    expect(pull(chest)).toBeLessThan(1)
   })
   test('keeps feet and hands where they lie', () => {
     expect(slide(m)).toBeLessThan(0.001)
