@@ -123,9 +123,11 @@ export class Learned {
   get stairs() {
     return (this.climbs ??= this.curves.up && this.curves.down && { up: this.gaitOf('up'), down: this.gaitOf('down') })
   }
-  constructor(rig: Rig, person: Person, curves: Curves, draw: number[] = drawOf(1)) {
+  /** `mover` is somebody who already stands there. */
+  constructor(rig: Rig, person: Person, curves: Curves, draw: number[] = drawOf(1), mover = new Mover(rig, person)) {
     this.rig = rig
-    this.mover = new Mover(rig, person)
+    this.mover = mover
+    this.time = mover.time
     this.clear = new Clearance(rig)
     this.inner = this.mover
     this.shape = footShape(rig.measures)

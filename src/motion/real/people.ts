@@ -15,7 +15,7 @@ import { clamp, mix, type Person } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { Ask, Told } from '../ask.ts'
 import { footShape, goalSole, planted, sole, type FootShape } from '../feet.ts'
-import type { Command, Frame } from '../mover.ts'
+import type { Command, Frame, Mover } from '../mover.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../solver.ts'
 import { ground, type Flight } from '../terrain.ts'
 import type { Acting, Thing } from './acting.ts'
@@ -137,14 +137,16 @@ export class People {
   /** for trying one piece on purpose: its number among those of its kind and its bend */
   only?: { kind?: Kind; piece?: number; bend?: number }
 
-  constructor(rig: Rig, person: Person, known: Known, draw: number[] = drawOf(1)) {
+  /** `mover` is somebody who already stands there. */
+  constructor(rig: Rig, person: Person, known: Known, draw: number[] = drawOf(1), mover?: Mover) {
     this.rig = rig
     this.person = person
     this.known = known
     this.draw = draw
     this.clear = new Clearance(rig)
     this.shape = footShape(rig.measures)
-    const gait = new Learned(rig, person, known.curves, draw)
+    const gait = new Learned(rig, person, known.curves, draw, mover)
+    this.time = gait.time
     this.leg = gait.leg
     this.hips = gait.hips
     this.source = this.walking = new Walking(gait, (a, w) => this.read(a, w))
@@ -183,14 +185,15 @@ export class People {
     return true
   }
 
-  command(c: Command) {
+  /** A promise only when curves have to come first; it rejects when they cannot be had, and then nothing changes. */
+  command(c: Command): Promise<void> | undefined {
     if (c.action !== 'turn') this.wanted = undefined
     const load = c.action === 'stairs' ? this.known.need('stairs') : c.action === 'crouch' ? this.known.need('acts') : undefined
-    if (!load) return this.order(c)
-    // whoever asks for something else meanwhile gets that, and what cannot be fetched our engine does alone
+    if (!load) return void this.order(c)
+    // whoever asks for something else meanwhile gets that
     this.wanted = c
-    const go = () => { if (this.wanted === c) (this.wanted = undefined), this.order(c) }
-    load.then(go, go)
+    const mine = () => this.wanted === c && !(this.wanted = undefined)
+    return load.then(() => { if (mine()) this.order(c) }, (why) => { if (mine()) throw why })
   }
   /** an order whose curves are on the way */
   private wanted?: Command

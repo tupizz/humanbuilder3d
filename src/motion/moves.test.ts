@@ -1,0 +1,157 @@
+/**
+ * The one door to the movement of a person. What can go wrong with it, and is tried here:
+ * the curves are late, come in the middle of standing, never come, or come only at the second try; an order is given
+ * before they are here, and is replaced or taken back; what one order needs does not come and the next order does;
+ * and two people fetch twice.
+ */
+import { readFileSync } from 'node:fs'
+import { describe, expect, test } from 'vitest'
+import { measure } from '../person/measure.ts'
+import { createPerson } from '../person/person.ts'
+import { bone } from '../body/skeleton.ts'
+import { CURVE_FILES, curves, move, type CurveFile, type Moving } from './moves.ts'
+import type { Ask } from './ask.ts'
+import type { Frame } from './mover.ts'
+import { FIVE } from './scenarios.ts'
+import { createRig } from './solver.ts'
+
+const files = Object.fromEntries(CURVE_FILES.map((name) => [name, `https://elsewhere.example/moves/${name}`])) as Record<CurveFile, string>
+const read = (url: string) => JSON.parse(readFileSync(new URL(`./real/data/${url.split('/').at(-1)}`, import.meta.url), 'utf8')) as unknown
+
+/** a server of curves that answers when it is told to, and writes down what was asked of it */
+function server() {
+  const asked: string[] = [], held: (() => void)[] = [], broken = new Set<CurveFile>()
+  let open = false
+  const get = (url: string) => {
+    asked.push(url)
+    return new Promise<unknown>((yes, no) => {
+      const answer = () => ([...broken].some((name) => url.endsWith(name)) ? no(new Error('404')) : yes(read(url)))
+      if (open) answer()
+      else held.push(answer)
+    })
+  }
+  return { asked, broken, get, open: async () => { open = true; held.splice(0).forEach((answer) => answer()); await settled() } }
+}
+const settled = () => new Promise((r) => setTimeout(r, 30))
+const someone = (from: ReturnType<typeof curves>, who: keyof typeof FIVE = 'man') => {
+  const person = createPerson(1, FIVE[who])
+  return move(createRig(measure(person)), person, from)
+}
+const go = (m: Moving, seconds: number): Frame => { let f = m.current; for (let i = 0; i < seconds * 60; i++) f = m.advance(1 / 60); return f }
+const gone = (m: Moving) => Math.hypot(m.current.com[0], m.current.com[2])
+const apart = (a: Frame, b: Frame) => Math.max(...a.world.position.map((p, k) => Math.hypot(...p.map((v, c) => v - b.world.position[k][c]))))
+
+describe('while the curves are on their way', () => {
+  test('somebody stands at rest, and the order is obeyed when they come', async () => {
+    const s = server(), m = someone(curves(files, s.get))
+    m.command({ action: 'walk' })
+    go(m, 2)
+    expect(m.current.state).toBe('stand')
+    expect(gone(m)).toBeLessThan(0.1)
+    await s.open()
+    go(m, 3)
+    expect(m.current.state).toBe('walk')
+    expect(gone(m)).toBeGreaterThan(2)
+  })
+  test('they come without a jump, however long somebody stood', async () => {
+    const s = server(), late = someone(curves(files, s.get)), q = server()
+    await q.open()
+    const there = curves(files, q.get)
+    await there.bring('walk')
+    const early = someone(there)
+    for (let i = 0; i < 400; i++) {
+      if (i === 200) await s.open()
+      expect(apart(late.advance(1 / 60), early.advance(1 / 60))).toBeLessThan(1e-9)
+    }
+    late.command({ action: 'walk' })
+    early.command({ action: 'walk' })
+    expect(apart(go(late, 3), go(early, 3))).toBeLessThan(1e-9)
+  })
+  test('they come without a jump to somebody who shifts their weight, looks round and wants to turn, and who turns then', async () => {
+    const ask = (t: number): Ask => ({ face: 1.2, lead: { chest: 1.2, hips: 1.2 }, look: { yaw: 0.5 * Math.sin(t), pitch: 0.1 }, stand: { left: 0.5 + 0.3 * Math.sin(t * 0.8), sway: [0.01 * Math.sin(t), 0], free: { ahead: 0.05, out: 0.03, turn: 0.2 } }, breath: { phase: (t / 4) % 1, depth: 1 } })
+    for (const at of [150, 230, 310]) {
+      const s = server(), m = someone(curves(files, s.get))
+      let was = m.current, most = 0, before = 0
+      for (let i = 0; i < at + 400; i++) {
+        if (i === at) {
+          expect(m.told.arrived).toBe(false)
+          before = most
+          most = 0
+          await s.open()
+        }
+        const now = m.advance(1 / 60, ask(i / 60))
+        if (i > 1 && i < at + 3) most = Math.max(most, apart(now, was))
+        was = now
+      }
+      expect(most).toBeLessThan(Math.max(before, 0.004))
+      expect(m.current.heading).toBeCloseTo(1.2, 1)
+      expect(m.told.arrived).toBe(true)
+    }
+  })
+  test('the newest order is the one obeyed, and a stop takes it back', async () => {
+    const s = server(), from = curves(files, s.get), runs = someone(from), stays = someone(from)
+    runs.command({ action: 'walk' })?.catch(() => {})
+    runs.command({ action: 'run' })
+    stays.command({ action: 'walk' })
+    stays.command({ action: 'stop' })
+    await s.open()
+    go(runs, 4)
+    go(stays, 4)
+    expect(runs.current.state).toBe('run')
+    expect(gone(stays)).toBeLessThan(0.1)
+  })
+})
+
+describe('when curves cannot be had', () => {
+  test('it says which address failed, nobody moves by the old engine, and asking again is asking the server again', async () => {
+    const s = server(), from = curves(files, s.get), m = someone(from)
+    s.broken.add('run.json')
+    await s.open()
+    await expect(from.bring('walk')).rejects.toThrow(files['run.json'])
+    await expect(m.command({ action: 'walk' })).rejects.toThrow(files['run.json'])
+    go(m, 3)
+    expect(m.current.state).toBe('stand')
+    expect(gone(m)).toBeLessThan(0.1)
+    s.broken.clear()
+    await m.command({ action: 'walk' })
+    go(m, 3)
+    expect(gone(m)).toBeGreaterThan(2)
+  })
+  test.each([
+    ['stairs', 'stairs.json', { action: 'stairs', direction: 'up', riser: 0.17, count: 4 }],
+    ['crouch', 'acts.json', { action: 'crouch', depth: 1 }],
+  ] as const)('of the %s: somebody stays standing, hears why, and still walks', async (_, file, order) => {
+    const s = server(), from = curves(files, s.get), m = someone(from)
+    s.broken.add(file)
+    await s.open()
+    await from.bring('walk')
+    const height = m.current.world.position[bone('head')][1]
+    await expect(m.command(order)).rejects.toThrow(files[file])
+    go(m, 3)
+    expect(m.current.state).toBe('stand')
+    expect(m.flights).toHaveLength(0)
+    expect(Math.abs(m.current.world.position[bone('head')][1] - height)).toBeLessThan(0.01)
+    m.command({ action: 'walk' })
+    go(m, 3)
+    expect(m.current.state).toBe('walk')
+    s.broken.clear()
+    m.command({ action: 'stop' })
+    go(m, 3)
+    await m.command(order)
+    go(m, 2)
+    expect(m.current.state).not.toBe('stand')
+  })
+})
+
+test('everybody shares one set of curves, stairs and crouching are fetched when first asked for, or before', async () => {
+  const s = server()
+  await s.open()
+  const from = curves(files, s.get), people = (Object.keys(FIVE) as (keyof typeof FIVE)[]).map((who) => someone(from, who))
+  await Promise.all(people.map((m) => m.command({ action: 'walk' })))
+  expect(s.asked.sort()).toEqual(['gait.json', 'run.json', 'steps.json'].map((n) => files[n as CurveFile]).sort())
+  await from.bring('crouch')
+  await Promise.all(people.map((m) => m.command({ action: 'stairs', direction: 'up' })))
+  await from.bring('stairs')
+  expect(s.asked).toHaveLength(5)
+  expect(new Set(s.asked).size).toBe(5)
+})
