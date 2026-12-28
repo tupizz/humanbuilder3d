@@ -52,7 +52,7 @@ function thrown(from: Fall, T: number, leaves: number, lands: number, flight: nu
   if (best && most >= 0) for (let i = 0, by = best - Math.sign(best) * 0.004; i < 8; i++) { const half = (by + best) / 2; least(half) >= 0 ? (best = half) : (by = half) }
   return to(best)
 }
-/** going down a common flight, as Reznick et al. (2021) measured it: their highest riser, when the foot leaves, and how much of the swinging leg is theirs */
+/** going down a common flight, as Reznick et al. (2021) measured it: their highest riser, when the foot leaves, and how much of the swinging thigh and knee is theirs; the foot is all theirs */
 const COMMON = { riser: 0.162, leaves: 0.62, share: 0.55 }
 /** how quickly the hips may come down for a foot that is in the air or about to leave, metres a second */
 const SINK = 0.3
@@ -548,15 +548,20 @@ export class Learned {
         const rises = to.kind === 'up' || to.kind === 'down', from = off.goal.ankle[1] - this.shape.ankle
         const size = rises ? clamp(Math.abs(on.ankle[1] - off.goal.ankle[1]) / (2 * Math.max(0.05, to.riser)), 0.6, 1) : clamp(span / (2 * model.scale('step') * L), 0, 1.1)
         const yaw = off.goal.yaw + wrap(to.yaw - off.goal.yaw) * smooth(u)
-        const first = model.foot('swingPitch', 0, side) * size, last = model.foot('swingPitch', 1, side) * size
-        const pitch = model.foot('swingPitch', u, side) * size + (off.goal.pitch - first) * (1 - smooth(u * 1.6)) + (on.pitch - last) * smooth((u - 0.4) / 0.6)
+        // the people our curves come from went down treads of 44 cm: on common ones the thigh of another study rises 10 degrees less and sinks sooner, and the toes point down where theirs were nearly level
+        const common = to.kind === 'down' ? stairCycle('down', Math.min(to.riser, COMMON.riser)) : undefined
+        const points = (x: number) => {
+          if (!common) return model.foot('swingPitch', x, side) * size
+          const at = legAt(common, Math.min(0.9999, mix(COMMON.leaves, 1, x)))
+          return (at.thigh - at.knee + at.ankle) * deg * size
+        }
+        const first = points(0), last = points(1)
+        const pitch = points(u) + (off.goal.pitch - first) * (1 - smooth(u * 1.6)) + (on.pitch - last) * smooth((u - 0.4) / 0.6)
         // the leg swings from the hip as measured; where it left the floor and where it has to land bend that path
         // the difference at the start is one of angles: the recorded shortening of a bent knee would snap a straight one
         // on our treads, shorter than the recorded ones, the thigh begins steeper: kept on for long it would lift the knee to the hip
         const a0 = 1 - smooth(u / (to.kind === 'down' ? 0.35 : 0.7)), a1 = smooth((u - 0.3) / 0.7), [upper, lowerLeg] = this.segments
         const chain = (thigh: number, knee: number) => [upper * Math.sin(thigh) + lowerLeg * Math.sin(thigh - knee), -upper * Math.cos(thigh) - lowerLeg * Math.cos(thigh - knee)]
-        // the people our curves come from went down treads of 44 cm: on common ones the thigh of another study rises 10 degrees less and sinks sooner
-        const common = to.kind === 'down' ? stairCycle('down', Math.min(to.riser, COMMON.riser)) : undefined
         const recorded = (x: number) => {
           const own = [model.foot('swingThigh', x, side) * size, model.foot('swingKnee', x, side) * size]
           if (!common) return own

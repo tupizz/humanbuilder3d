@@ -295,6 +295,27 @@ describe('stairs', () => {
       }
     }
   })
+  // the recorded people went down treads of 44 cm with the foot nearly level, and on common ones a critic saw it held out flat over the edge
+  test('of common depth are gone down with the toes ahead, as far as people do', () => {
+    for (const patch of Object.values(FIVE)) {
+      const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), way = { l: [] as number[], r: [] as number[] }, points: number[] = []
+      m.command({ action: 'stairs', direction: 'down', count: 6 })
+      for (let i = 0; i < 7 * FPS; i++) {
+        const { contact, feet, step } = m.advance(1 / FPS)
+        for (const side of ['l', 'r'] as const) {
+          if (!contact[side]) way[side].push(-feet[side].pitch)
+          else if (way[side].length) {
+            // at 83 % of the stride people on common stairs point it down by 22 degrees at a riser of 15 cm and by 36 at one of 17
+            if (step[side].kind === 'down') points.push((way[side][Math.floor(way[side].length * 0.55)] * 180) / Math.PI)
+            way[side] = []
+          }
+        }
+      }
+      expect(points.length).toBeGreaterThan(4)
+      // the last one goes to the level floor
+      for (const p of points.slice(1, -1)) expect(p).toBeGreaterThan(18), expect(p).toBeLessThan(50)
+    }
+  })
   // a shoe of 29 cm on a tread of 24: the heel has nowhere to stand but over the edge
   const { person, rig } = body(FIVE.tall)
   const sunk = (m: Moment[]) => Math.min(...m.flatMap((x) => [x.clearance.l, x.clearance.r]))
