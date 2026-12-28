@@ -104,6 +104,9 @@ Our own choices, not measurements:
 - Knees bent 4 degrees while standing: people stand 1.6 past straight, and a leg that straight trembled as the weight swayed.
 - Muscle only changes posture and how fast posture changes.
 - Everything about turning on the spot, standing idle, and the hands on stairs.
+- In picking up something light: from 60 on, or with a body mass index of 30 or more, both feet stay down and the back stoops, after the two who were recorded lifting a box with their backs most bent. The others put a leg behind.
+- With a box on the shoulder: its whole way up, both hands on it, and the breath and sway of whoever holds it.
+- The small steps that set the feet lift the heel first.
 - In a crouch: how deep somebody goes, less from 50 on; the hips further back and the trunk further ahead than recorded, because our ankles give less than those of the two people who were recorded; and the hands on the thighs, where those two let their arms hang.
   The weight goes straight from where it is upright to where it is at the lowest, and the feet stay flat where they stand: the recorded heels came up on the way.
   One of the two bowed upright for 0.3 s and then dropped in two thirds of the time of the other, and we gave both the time to bow that only the other needs.
@@ -440,4 +443,8 @@ A test holds elbows and shoulders to the speed they reach in the run of the same
 The balance looks a few steps ahead over the soles, but there are no real dynamics: no joint torques, no muscles, no soft tissue.
 The fingers have no grasp goals.
 Lifting a box and picking up something light are in `src/motion/real`, and the page has no button for them: nobody can walk with a load yet.
+A box goes up to the shoulder along the body, turned round its own corners, and the right hand bears it from below.
+Hands stay within 5 mm of a box of 4 kg on eight people.
+Around one of 15 kg and 46 cm they are 6 to 7 mm off, and some fingers go up to 11 mm into it.
+A box that is too wide for the arms, or longer than 0.8 of the arm and meant for the shoulder, is refused before anybody moves, and the error says how large one may be.
 The box onto the shoulder is shown by `tools/base-movimento` alone.
