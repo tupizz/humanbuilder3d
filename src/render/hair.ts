@@ -72,7 +72,7 @@ const ALONG = [0.6, 0.9] as const
 /** how squarely one has to look at tied hair before its locks roll */
 const OUTLINE = [0.05, 0.4] as const
 /** share of the roll that is left on the outline, or a lock would come out from under another at a square cut */
-const EDGED = 0.25
+const EDGED = 0.2
 /** share of a tied lock over which its hairs begin, each at its own place, and over which one fades in */
 const BEGINS = 0.08, FADES = 0.03
 

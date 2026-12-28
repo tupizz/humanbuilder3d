@@ -234,10 +234,10 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
   if (strands[0]?.edge) out.edge = new Float32Array(verts * 2)
   const d = new Float32Array(4)
   let v = 0, t = 0
-  const pulled = new Float32Array(taut ? verts : 0)
+  const pulled = new Float32Array(taut ? verts : 0), strips = new Float32Array(taut ? verts : 0)
   for (const [which, s] of strands.entries()) {
     const p = s.points, keep = kept[which], n = keep.length
-    if (taut) pulled.fill(s.hangs ? taut * 0.3 : taut, v, v + 2 * n)
+    if (taut) pulled.fill(s.hangs ? taut * 0.3 : taut, v, v + 2 * n), strips.fill(s.strip ?? s.random * 127, v, v + 2 * n)
     let whole = 0
     const gone = keep.map((k, i) => (whole += i ? Math.hypot(p[k * 3] - p[keep[i - 1] * 3], p[k * 3 + 1] - p[keep[i - 1] * 3 + 1], p[k * 3 + 2] - p[keep[i - 1] * 3 + 2]) : 0))
     // Stubs between braids do not shine like the long hair of the braids.
@@ -301,15 +301,15 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     if (isRope(s.column) || isFlat(s.column)) out.stubble = t
   }
   if (sleek) align(out)
-  if (taut) ruffle(out, pulled)
+  if (taut) ruffle(out, pulled, strips)
   return out
 }
 
 /** Without it the light would run over hair that is pulled tight in one unbroken band. */
-function ruffle({ tangents, mass, hair }: Ribbons, taut: Float32Array) {
+function ruffle({ tangents, mass, hair }: Ribbons, taut: Float32Array, strips: Float32Array) {
   for (let v = 0; v < hair.length / 4; v++) {
     if (hair[v * 4 + 1] > Column.wisp) continue
-    const own = mass[v * 4 + 3], tilt = taut[v] * (0.6 * Math.sin(own * 127) + 0.55 * Math.sin(own * 311 + hair[v * 4 + 3] * (9 + 8 * own)))
+    const own = mass[v * 4 + 3], strip = strips[v], tilt = taut[v] * (0.5 * Math.sin(strip) + 0.6 * Math.sin(2.3 * strip + hair[v * 4 + 3] * (9 + 4 * Math.sin(0.7 * strip))) + 0.25 * Math.sin(own * 311))
     const t = [0, 1, 2].map((k) => tangents[v * 3 + k] + tilt * mass[v * 4 + k]), l = Math.hypot(...t)
     for (let k = 0; k < 3; k++) tangents[v * 3 + k] = t[k] / l
   }

@@ -16,6 +16,8 @@ export interface Strand {
   ends?: number
   /** how much further than others it may move to be drawn with fewer points */
   slack?: number
+  /** in a tied head: which strip of the comb it lies in, going round the tie; those of one strip shine alike */
+  strip?: number
   /** in a tied head: it hangs from the tie and is not pulled */
   hangs?: boolean
   /** 0..1, its own shade */
