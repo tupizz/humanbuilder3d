@@ -18,7 +18,8 @@ const drawn = () => new Promise((next) => requestAnimationFrame(() => requestAni
 const backdrop = scene.backgroundNode
 /** A second of life, so that they look into the camera, and then no more: nobody blinks or shifts in a picture. */
 const calm = () => {
-  for (let i = 0; i < 60; i++) people.step(1 / 60)
+  // nobody blinks in their first 0.6 s, so all eyes are open here
+  for (let i = 0; i < 34; i++) people.step(1 / 60)
   still = true
 }
 /** The middle of all heads, wherever age and stance have put them. */
