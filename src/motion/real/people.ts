@@ -18,6 +18,7 @@ import { footShape, goalSole, planted, sole, type FootShape } from '../feet.ts'
 import type { Command, Frame, Mover } from '../mover.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../solver.ts'
 import { ground, type Flight } from '../terrain.ts'
+import { checked, type Worn } from '../worn.ts'
 import type { Acting, Thing } from './acting.ts'
 import { Clearance } from './clear.ts'
 import type { Doing } from './doing.ts'
@@ -159,6 +160,7 @@ export class People {
   /** as in the gait: 1 for the legs of somebody standing */
   private readonly straight = { x: 1, v: 0 }
   private readonly clear: Clearance
+  private worn?: Worn
   /** this person at ease, standing at the origin */
   private readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
   /** for trying one piece on purpose: its number among those of its kind and its bend */
@@ -193,6 +195,10 @@ export class People {
   }
   get runSpeed() {
     return this.gait.mover.runSpeed
+  }
+  /** What this person wears; whoever is down in a crouch heeds it the next time. */
+  wear(worn?: Worn) {
+    this.worn = checked(worn)
   }
   /** What became of the last `ask`. */
   get told(): Told {
@@ -270,7 +276,7 @@ export class People {
     const { lib, Doing } = this.known, all = lib.pieces.filter((p) => p.kind === kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
-    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape }
+    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn }
     return (this.next = this.doing.prepare(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth))
   }
   /** Starts what was prepared. */

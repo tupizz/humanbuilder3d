@@ -12,6 +12,7 @@ import { bone } from '../../body/skeleton.ts'
 import type { Ask } from '../ask.ts'
 import { planted, type FootShape } from '../feet.ts'
 import { centreOfMass, type Rig } from '../solver.ts'
+import type { Worn } from '../worn.ts'
 import { breathing } from '../stand.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
@@ -35,12 +36,16 @@ const WAY = 0.85
 const ROUND: Vec3 = [45 * deg, 16 * deg, 0]
 /** how far down the thigh the palm lies: shorts reach that far too */
 const THIGH = 0.87
-/** How far over the line from hip to knee the palm lies on a bent thigh, in radii of the thigh, of its middle and of its lower end: 0.8, 0.9 and all of the way
- *  down. Trousers measured on four dressed bodies of the page (tools/base-movimento/lap.ts), less up to 1 cm the hand presses in, so that it does not hover over
- *  shorts; a tube of the girth of a straight leg was 5 cm lower. */
-const LAP = [1.36, 1.5, 1.7] as const
+/** For whoever is not told how high the cloth lies (src/motion/worn.ts): how far it is over the line from hip to knee, in radii of the thigh, of its middle and
+ *  of its lower end, twice: `Worn` says at how much of the way. Trousers measured on four dressed bodies of the page (tools/base-movimento/lap.ts), less up to
+ *  1 cm, so that no hand hovers high over shorts; a tube of the girth of a straight leg was 5 cm lower. */
+const LAP = [1.4, 1.55, 1.7, 1.4] as const, WAYS = [0.8, 0.9, 1, 1.1]
 /** how far aside of the top of the thigh the palm lies, degrees: the forearm comes from there */
 const ASIDE = 14
+/** the hand tips on its heel until the knuckles are down too, degrees, and how much higher its middle lies then, metres */
+const TIPS = 14, SINKS = 0.001
+/** how far off the thigh a hand on its way there or back is, metres, four times what it is halfway: it comes off before it goes */
+const OFF = 0.28
 /** the feet are set by two small steps before the piece begins: when each leaves, how long it is in the air, and when it all starts, seconds */
 export const SET = { begin: -0.72, first: -0.66, second: -0.32, long: 0.31 }
 /** as far as a knee bends in a crouch, the bones alone: our choice */
@@ -145,7 +150,7 @@ const TAKES = { each: 0.08, old: { down: 0.35, up: 0.18 } }
 /** One of the two recordings of a crouch begins with the hips already low, `bent` of the leg under their height at the end, and there somebody upright gets
  *  `bows` seconds more to come to it. The other begins upright, bows first and then went down in two thirds of the time of the first: it takes `slower` times as long. */
 const DROP = { bent: 0.16, bows: 0.5, slower: 1.35 }
-export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
+export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number; worn?: Worn }
 
 /** Somebody who stays down, our choice: seconds until they sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
 const DOWN = { after: 0.7, breath: 1.3, aside: 0.004, back: 0.005 }
@@ -166,6 +171,9 @@ export class Acting extends Playing {
   /** which leg has more of the weight, 1 the left one, and how much of it; when it goes over next, and how many times it did */
   private readonly weighs = { side: 1, on: 0, from: 0, next: 0, since: 0, count: 0 }
   private readonly age: number
+  /** tells one person from another, -1 to 1 */
+  private readonly own: number
+  private readonly worn?: Worn
   private readonly calm: number
   /** seconds each hand leaves early for its thigh, and late */
   private readonly lags: Record<Side, number> = { l: 0, r: 0 }
@@ -202,6 +210,8 @@ export class Acting extends Playing {
     // no two people sway in step
     this.alive.time = this.alive.breath = a.odd ?? 0
     this.age = a.age
+    this.own = clamp((a.odd ?? 0) / 30, -1, 1)
+    this.worn = a.worn
     this.calm = clamp((a.calm ?? 0) / 3.2 + 0.5, 0, 1)
     const lead = a.lead ?? 0, apart = mix(LAG[0], LAG[1], Math.min(1, Math.abs(lead) / 1.6)) / 2
     this.lags = lead < 0 ? { l: -apart, r: apart } : { l: apart, r: -apart }
@@ -524,10 +534,10 @@ export class Acting extends Playing {
       const weight = weights[s], sign = s === 'l' ? 1 : -1, to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), line = to.map((v) => v / long) as Vec3
       const up = line.map((v, k) => (k === 1 ? 1 : 0) - v * line[1]), n = Math.hypot(...up), top = up.map((v) => v / n) as Vec3, side = [top[1] * line[2] - top[2] * line[1], top[2] * line[0] - top[0] * line[2], top[0] * line[1] - top[1] * line[0]]
       const over = top.map((v, k) => v * Math.cos(ASIDE * deg) + side[k] * sign * Math.sin(ASIDE * deg)) as Vec3
-      // the thigh is thicker towards the hip, so the hand slopes down to the knee
-      const [back, middle, end] = [(LAP[0] * g.thigh) / TAU, (LAP[1] * (g.thigh + g.lowerThigh)) / 2 / TAU, (LAP[2] * g.lowerThigh) / TAU], slope = Math.atan2(back - end, 0.2 * long), thick = (THIGH < 0.9 ? mix(back, middle, (THIGH - 0.8) / 0.1) : mix(middle, end, (THIGH - 0.9) / 0.1)) + 0.06 * weight * (1 - weight)
+      // the thigh is thicker towards the hip, so the hand slopes down to the knee, by the part it lies on: the hem of a pair of shorts is a step
+      const high = this.worn?.lap ?? [LAP[0] * g.thigh, (LAP[1] * (g.thigh + g.lowerThigh)) / 2, LAP[2] * g.lowerThigh, LAP[3] * g.lowerThigh].map((v) => v / TAU), [back, middle] = high, slope = Math.atan2(back - middle, 0.1 * long) + TIPS * deg, off = OFF * weight * (1 - weight), thick = SINKS + mix(back, middle, (THIGH - 0.8) / 0.1) + off
       const along = line.map((v, k) => v * Math.cos(slope) - over[k] * Math.sin(slope)) as Vec3, out = over.map((v, k) => v * Math.cos(slope) + line[k] * Math.sin(slope)) as Vec3
-      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + over[k] * thick) as Vec3, out, along, weight, fist: -0.2 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: ROUND }
+      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + over[k] * thick) as Vec3, out, along, weight, fist: now.body[`${s}.fist`] * (1 - weight), elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: ROUND, over: { from: hip[s], line, at: WAYS.map((v) => v * long), high: high.map((v) => v + off), loose: sign * this.own } }
     }
   }
 

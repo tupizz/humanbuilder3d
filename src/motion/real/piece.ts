@@ -21,8 +21,10 @@ export const BEND: Record<Kind, [number, number]> = { stop: [0.6, 1.35], halt: [
  *  were recorded stopping sway by 14, the others by 5 to 7: the hip of the leg in the air came 4 cm down, and its knee bent to 79 to clear the floor */
 const LEANS = [5, 8] as const
 
+/** a bent thigh as fingers feel it: round about the line from `from` along `line`, and as far from it as `high` says at each `at`, metres; `loose` tells one hand from another, -1 to 1 */
+export interface Lap { from: Vec3; line: Vec3; at: number[]; high: number[]; loose: number }
 /** a hand on something: where the palm touches, away from the thing, along the fingers; `weight` is how far the arm has given itself to it */
-export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3 }
+export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3; /** what the fingers lie on */ over?: Lap }
 /** hips, trunk, head and arms in the world, by name; angles in radians */
 export type Body = Record<string, number>
 export interface Stand { x: number; z: number; yaw: number }
