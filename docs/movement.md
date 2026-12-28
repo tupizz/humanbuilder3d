@@ -387,6 +387,8 @@ From one tick of 1/60 s to the next, the way of the pelvis changes by at most 6 
 Somebody who stops from a run sinks no lower than the people we have: their hips came down by 7 to 11 % of the leg in four recorded stops, ours by 8 to 11 %.
 Before, it was 16 to 18 %, and for a moment they looked about to sit down; at 12 to 15 % a critic still said so of one of five.
 So their hips sink by 30 % less than the recorded ones do on our legs, and the leg that lands catches the fall of the flight within a quarter of a second: both are our choice.
+A critic who saw five stops with and without that 30 %, sides swapped and unnamed, chose it twice, chose the full sink twice and once could not tell; the gap was 2 cm for less than half a second.
+We keep it, because with it our hips come down as far as the recorded ones.
 The recordings have a sample every 0.035 s, about three in a flight, too few to show the push that begins it, so the body left the floor without one and fell.
 Now it gets the push, the arc and the speed ahead that the time in the air asks for.
 
@@ -396,6 +398,7 @@ Their trunk went back by 8 to 11 degrees against how they stood, ours by 7 to 11
 Four recordings of a few young people are all we have: nothing says how somebody old or heavy does it.
 In all four one forearm comes up a last time as the last foot lands, while the other goes down.
 Our arms now finish that swing and hang 0.8 s later; they used to sink from half of the speed on, up to 60 degrees below the recorded forearm.
+So a forearm is still out in front when the feet have come together, for about 0.3 s: the same critic took it for a mistake, but the recorded person does it at the same moment.
 
 The body of a runner who stops is further ahead of the foot that lands than the recorded one was.
 It used to be drawn back: four of seven people slowed down, one of them from 2.4 to 1.0 m/s in 0.15 s, and sped up again.
