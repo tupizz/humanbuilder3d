@@ -1,9 +1,11 @@
 /**
  * Writes the far version of many people: `node tools/crowd/build.ts --seeds 0-199 --out <folder>`, or `--street` for the twenty-four of street.ts (`--only 0,3` for some of them).
+ * `--keep <folder>` puts each person there as soon as they are made, and the same command goes on from there after it was stopped; empty it when the code changed.
  * crowd.json tells what is where, net.bin is shared by everybody, people.bin has a row for each person and moves.bin their movement.
  */
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { deserialize, serialize } from 'node:v8'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { FAR_BONES, FAR_PARENTS } from '../../src/crowd/skeleton.ts'
@@ -17,8 +19,9 @@ const CARRY = 2
 
 if (!isMainThread) {
   const { near } = await import('./near.ts'), { makeFar } = await import('./far.ts'), { moves } = await import('./moves.ts')
-  const { people, step, first } = workerData as { people: Person[]; step: number; first: number }
-  for (let index = first; index < people.length; index += step) {
+  const { people, step, first, todo } = workerData as { people: Person[]; step: number; first: number; todo: number[] }
+  for (let i = first; i < todo.length; i += step) {
+    const index = todo[i]
     const start = performance.now(), { far, file, near: who } = makeFar(near(people[index])), made = moves(who), written = made.map((m) => writeFrames(m.list))
     let at = 0
     const clips = made.map(({ list, ...clip }, i): Clip => { const here = { ...clip, at }; at += written[i].length; return here })
@@ -30,11 +33,15 @@ if (!isMainThread) {
   if (!out || (seeds === undefined && given('street') === undefined)) throw new Error('usage: node tools/crowd/build.ts --seeds 0-199 --out <folder> [--workers 4], or --street instead of --seeds')
   const only = given('only')?.split(',').map(Number)
   const [from, to] = (seeds ?? '').split('-').map(Number), people = seeds === undefined ? (only ? only.map((i) => STREET[i]) : STREET) : Array.from({ length: (to ?? from) - from + 1 }, (_, i) => createPerson(from + i))
-  const step = Math.min(people.length, Number(given('workers') ?? 4)), made: Made[] = [], started = performance.now()
+  const keep = given('keep'), kept = (name: string | number) => join(keep!, `${name}.v8`), save = (name: string | number, thing: unknown) => { writeFileSync(kept('half'), serialize(thing)); renameSync(kept('half'), kept(name)) }
+  if (keep) mkdirSync(keep, { recursive: true })
+  const made: Made[] = keep ? people.flatMap((_, i) => (existsSync(kept(i)) ? [deserialize(readFileSync(kept(i)))] : [])) : [], done = new Set(made.map((m) => m.index)), todo = people.flatMap((_, i) => (done.has(i) ? [] : [i]))
+  const step = Math.min(todo.length, Number(given('workers') ?? 4)), started = performance.now()
+  if (done.size) console.log(done.size, 'people were made before')
   const { levels, shared } = await import('./far.ts'), own = shared(CARRY), nets: CrowdFile['nets'] = own.map((n) => ({ points: n.zone.length, triangles: n.indices.length / 3 }))
   await Promise.all(Array.from({ length: step }, (_, first) => new Promise<void>((done, fail) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { people, step, first, levels } })
-    worker.on('message', (m: Made) => made.push(m)).on('error', fail).on('exit', (code) => (code ? fail(new Error(`a worker ended with ${code}`)) : done()))
+    const worker = new Worker(new URL(import.meta.url), { workerData: { people, step, first, todo, levels } })
+    worker.on('message', (m: Made) => { made.push(m); if (keep) save(m.index, m) }).on('error', fail).on('exit', (code) => (code ? fail(new Error(`a worker ended with ${code}`)) : done()))
   })))
   made.sort((a, b) => a.index - b.index)
   let at = 0

@@ -197,7 +197,7 @@ export function makeFar(who: Near): Far {
     far: { points, joints: Float32Array.from(FAR_BONES.flatMap((name) => rest[bone(name)])), colors: Uint8Array.from(PAINTS.flatMap((name) => colors[name])) },
     file: {
       seed: person.seed, sex: person.sex, age: person.age, height: person.height, weight: Math.round(weightOf(person) * 10) / 10,
-      hair: { cut: spec.cut, style: spec.style, curl: spec.curl, helmet: wide < 0.05, cap: wide < 0.05 },
+      hair: { cut: spec.cut, style: spec.style, curl: spec.curl, helmet: wide < 0.09, cap: wide < 0.09 },
       skull: { centre: skull.centre.map((v, k) => +(v - head[k]).toFixed(4)), radii: skull.radii.map((v) => +v.toFixed(4)) },
     },
   }

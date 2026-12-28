@@ -11,6 +11,8 @@ node tools/crowd/sheet.ts <folder> <picture.png> 130 9
 
 `--street` writes the twenty-four people of `tools/crowd/street.ts`.
 `--workers 4` says how many processes share the work.
+`--keep <folder>` puts each person there as soon as they are made, and the same command goes on from there after it was stopped.
+Empty that folder when the code changed.
 The clips need the movement engine, which is not in this branch yet: `CROWD_ENGINE` names a folder with a checkout of the tag `move-real-1`.
 Without it everybody gets a single clip, `pose`, of one frame.
 
@@ -98,6 +100,8 @@ Draw the material from both sides, because long hair is seen from inside too.
 `skull` gives the center and the three radii of the skull in meters, in the resting frame of the head bone.
 At rest the axes of every bone are those of the world, so the frame is only moved to the joint: x to the left of the person, y up, z ahead.
 To wear a helmet, take each point of the hair above its rim and move it towards the center of the skull until its room is 5 mm.
+Let that fade out over the 45 mm below the rim, going no nearer to the skull than 18 mm at the lower end, or a bob comes out over the brim.
+A dome 16 mm wider than the skull all round covered the hair of all twenty-four people of the street that way.
 `hair.helmet` and `hair.cap` say for each person whether the hair still looks right after that.
 
 ## The skeleton
