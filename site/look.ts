@@ -45,8 +45,8 @@ try {
     }
     await context.close()
   }
-  const film = async (name: string, address: string, slow: number, act: (page: Page) => Promise<void>) => {
-    const context = await browser.newContext(PHONE), page = await context.newPage(), dir = join(to, `${name}.frames`)
+  const film = async (name: string, address: string, slow: number, act: (page: Page) => Promise<void>, size = PHONE) => {
+    const context = await browser.newContext(size), page = await context.newPage(), dir = join(to, `${name}.frames`)
     listen(page, name)
     rmSync(dir, { recursive: true, force: true })
     mkdirSync(dir, { recursive: true })
@@ -58,7 +58,7 @@ try {
       void cdp.send('Page.screencastFrameAck', { sessionId })
     })
     if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow })
-    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 780, maxHeight: 1688 })
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1440, maxHeight: 1688 })
     await page.goto(base + address)
     await ready(page)
     console.log(name, 'load', loadavg()[0].toFixed(0), 'ready after', Math.round(await page.evaluate<number>('window.SHOWN')), 'ms', await page.evaluate('JSON.stringify(window.STEPS)'))
@@ -66,7 +66,7 @@ try {
     await cdp.send('Page.stopScreencast')
     const list = shots.map(({ file, at }, i) => `file '${file}'\nduration ${((shots[i + 1]?.at ?? at + 0.5) - at).toFixed(4)}`).join('\n')
     writeFileSync(join(dir, 'list.txt'), list)
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=60,scale=780:-2', '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(to, `${name}.mp4`)])
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=60,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(to, `${name}.mp4`)])
     const steps = shots.slice(1).map((s, i) => (s.at - shots[i].at) * 1000).sort((a, b) => b - a)
     console.log(name, shots.length, 'pictures; longest gaps', steps.slice(0, 5).map(Math.round).join(', '), 'ms')
     rmSync(dir, { recursive: true })
@@ -74,6 +74,7 @@ try {
   }
   // until they have blinked, some seconds after they came
   if (wants('making')) for (const slow of (process.env.SLOW ?? '1,4').split(',').map(Number)) await film(`making${slow > 1 ? '-slow' : ''}`, '/', slow, (page) => page.waitForTimeout(6000))
+  if (wants('making')) await film('making-desk', '/', 1, (page) => page.waitForTimeout(6000), DESK)
   if (wants('visit')) await film('visit', '/', 1, async (page) => {
     await page.waitForTimeout(700)
     await page.tap('#another')
