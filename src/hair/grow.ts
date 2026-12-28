@@ -1030,7 +1030,8 @@ function growShort(g: Growth): Strand[] {
 
   clipped(g, push, random, (q) => Math.max(whisker(spec, q), smoothstep(CUT * 2, CUT, lengthAt(q))))
   sideburns(g, push, random)
-  stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)))
+  // On the forehead each stub would be a dark dot; single fine hairs make the edge there.
+  stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 16, scalp.inside(q)) * smoothstep(0.4, 0.9, scalp.density(q)) : 1))
 
   // Where hair was lost it does not end at a line: single hairs stand on until none are left.
   if (spec.crown > 0) for (const { root, q } of spread(g, 40000, 'hair.last', (q) => { const v = scalp.density(q); return smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) }, g.skin)) {
@@ -1092,7 +1093,9 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
     const hair = Math.min(14, scalp.length(q))
     // Where it is sparse a patch would float by itself.
     if (random.next() > (g.spec.crown > 0 ? smoothstep(0.55, 0.95, scalp.density(q)) : smoothstep(0.35, 0.8, scalp.density(q))) * smoothstep(9, 20, scalp.inside(q))) {
-      for (let i = 0; i < 4; i++) push(walk(g, { ...root, p: add(root.p, [1.4 * mm * random.normal(), 1.4 * mm * random.normal(), 0]) }, hair * (g.spec.curl === 'curly' ? 0.45 : 1) * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal()), 0.1, Column.hair, 0, 0.3)
+      // The last ones are the finest, or they would be dark dots on the forehead.
+      const last = smoothstep(0, 9, scalp.inside(q)) * smoothstep(0.1, 0.6, scalp.density(q))
+      for (let i = 0; i < 4; i++) push(walk(g, { ...root, p: add(root.p, [1.4 * mm * random.normal(), 1.4 * mm * random.normal(), 0]) }, hair * (g.spec.curl === 'curly' ? 0.45 : 1) * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal()), 0.035 + 0.065 * last, Column.hair, 0, 0.3)
       continue
     }
     // The shortest are a few hairs at a time, or the first row of patches would draw a line round the head.
