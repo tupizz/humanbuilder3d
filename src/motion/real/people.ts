@@ -22,7 +22,7 @@ import type { Acting, Thing } from './acting.ts'
 import { Clearance } from './clear.ts'
 import type { Doing } from './doing.ts'
 import { drawOf } from './gait.ts'
-import { Learned } from './learned.ts'
+import { FIT, Learned } from './learned.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, wrap, type Side } from './legs.ts'
 import type { Known } from './known.ts'
 import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
@@ -83,13 +83,18 @@ class Walking implements Source {
 
 /** From this age on a stop takes the second step, years; and how much faster than recorded one step still stops a walk. */
 const SURE = 60, QUICK = 1.5
-/** The first two steps against those of the walk they lead to. The five recorded took a whole one at once, two of them deep into the knees, and
- *  on our longer legs that was a lunge: seen beside a softer start, nobody took it for a person. */
-const FIRST = 0.9, SECOND = 0.97
+/** The first two steps against those of the walk they lead to. The five recorded took a whole one at once, two of them deep into the knees, their
+ *  trunk 10 to 13 degrees ahead and their arms still. On our longer legs that was a lunge: seen beside a softer start without names, it lost
+ *  every time. So these steps, `BOWED` and the swing of the arms are judged by eye, against five recordings. */
+const FIRST = 0.72, SECOND = 0.92
 /** and in so much less time: a shorter step is a quicker one */
-const HASTE = 1.04
+const HASTE = 1.08
 /** somebody told to stop puts the foot that is in the air down nearer, as if walking this much slower */
 const BRAKE = 0.8
+/** how much of the recorded bow of the trunk is left in the first steps */
+const BOWED = 0.35
+/** how much deeper than in the walk the first steps may go into the knees, shares of the leg */
+const DEEPER = 0.006
 /** A foot that lands later than this after the order to stop comes down nearer and the other one beside it, seconds; one that is about to land
  *  lands, and one more step follows. The step before the last is at most `LAST` long, shares of the leg. */
 const SOON = 0.25, LAST = 0.55
@@ -392,8 +397,10 @@ export class People {
     piece.shorten(stay, SECOND * full)
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
+    piece.carried(gait.walk, free, FIT.walk.up - DEEPER)
     piece.roll(this.shape, this.rig.measures.joints.hip[0], TOO_BENT, said)
     piece.enter(Math.max(0, piece.stands[free][0].to - LEAN))
+    piece.walks(gait.walk, free, BOWED)
     // the gait takes over at the very moment the last foot is down
     piece.seconds = piece.stands[foot].at(-1)!.from
     this.spare = { gait, seen: false, ready: false, foot }

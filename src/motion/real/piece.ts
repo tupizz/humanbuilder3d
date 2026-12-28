@@ -3,6 +3,7 @@ import { planted, type FootShape } from '../feet.ts'
 import type { Ask } from '../ask.ts'
 import type { Frame } from '../mover.ts'
 import type { FootGoal, Rig } from '../solver.ts'
+import type { Gait } from './gait.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { deg, G, gentle, lower, other, SIDES, smooth, wrap, type Side } from './legs.ts'
@@ -200,6 +201,37 @@ export class Piece {
         })
       }
     }
+  }
+  /** As each foot lands the hips are no lower than in the walk that follows, `up` above its curves: some of the recorded sank 2 cm deeper into the
+   *  knee of the third step, and seen from the side that was a stumble. */
+  carried(gait: Gait, free: Side, up: number) {
+    const lands = SIDES.flatMap((s) => this.stands[s].filter((q) => q.from > 0).map((q) => q.from)).sort((a, b) => a - b), start = free === 'l' ? 0 : 0.5
+    const knots = [[this.stands[free][0].to, 0], ...lands.map((t, i) => [t, Math.max(0, gait.body('height', start + i / 2) + up - this.at('height', t))])]
+    this.rows.height = this.rows.height.map((h, i) => {
+      const t = i * this.dt, k = knots.findIndex(([m]) => m > t)
+      if (k === 0) return h
+      if (k < 0) return h + knots.at(-1)![1]
+      const [a, u] = knots[k - 1], [b, v] = knots[k]
+      return h + mix(u, v, smooth((t - a) / (b - a)))
+    })
+  }
+  /** The arms swing with the legs from the first step on, as in the walk that follows, and the trunk leans `bowed` of what it did in the
+   *  recording, over what it does in that walk. `free` steps first. */
+  walks(gait: Gait, free: Side, bowed: number) {
+    const lands = SIDES.flatMap((s) => this.stands[s].filter((q) => q.from > this.from).map((q) => ({ s, t: q.from }))).sort((a, b) => a.t - b.t)
+    const off = this.stands[free][0].to, start = free === 'l' ? 0 : 0.5
+    // where in a stride of the walk each moment is: a foot lands every half of it, and leaves the floor two fifths before
+    const marks = [[off - 0.5 * (lands[0].t - off), start - 0.5], [off, start - 0.4], ...lands.map((l, i) => [l.t, start + i / 2])]
+    const phase = (t: number) => {
+      const k = clamp(marks.findIndex(([m]) => m >= t), 1, marks.length - 1), [a, u] = marks[k - 1], [b, v] = marks[k]
+      return t > marks.at(-1)![0] ? marks.at(-1)![1] : mix(u, v, clamp((t - a) / (b - a), 0, 1))
+    }
+    const each = (name: string, f: (v: number, t: number) => number) => (this.rows[name] = this.rows[name].map((v, i) => f(v, i * this.dt)))
+    const grown = (t: number) => smooth((t - this.from) / (lands[0].t - this.from))
+    // one of the recorded turned the chest by 30 degrees towards the first foot, as somebody who creeps
+    for (const n of ['tilt', 'flex', 'turn', 'twist']) each(n, (v, t) => mix(gait.body(n, phase(t), grown(t)), v, bowed))
+    for (const s of SIDES) for (const n of ['armFlex', 'armAbd', 'armRot', 'elbow'])
+      each(n + s.toUpperCase(), (_, t) => gait.body(n, phase(t) + (s === 'l' ? 0 : 0.5), grown(t), s))
   }
   /** When somebody who stops is down to half of the speed they came with, and when they as good as stand. */
   slows(): [number, number] {
