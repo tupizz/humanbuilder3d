@@ -348,12 +348,15 @@ function growLong(g: Growth): Strand[] {
         const p = points[i], o = points[i - 1], down = Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]), aside = Math.hypot(p[0] - o[0], p[2] - o[2]), most = down * lerp(1, 0.45, smoothstep(at.ear.top, at.ear.bottom, p[1]))
         if (aside > most) for (let k = points.length - 1; k >= i; k--) (points[k][0] -= (p[0] - o[0]) * (1 - most / aside)), (points[k][2] -= (p[2] - o[2]) * (1 - most / aside))
       }
+      smooth(points)
       for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
     }
     if (astray(points, l.q) || ((column === Column.thin || column === Column.wisp) && overEar(g, points))) continue
     // What does not reach the line where the hair is cut runs out thin, or its end would show as a square.
     const cut = spec.level !== null && points[points.length - 1][1] < chin + (spec.level + 7) / 1000
     push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : cut || scalp.bangs(l.q) ? 0.5 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + (width > 6 ? 0.3 : 0.55) * (random.next() - 0.5), undefined, scalp.bangs(l.q) ? random.range(6, 16) : cut ? random.range(10, 32) : Math.min(0.4 * l.length, random.range(45, 90)))
+    // Bends show on the outside and beside the face; what lies under at the back needs fewer points.
+    if (!curly) out[out.length - 1].slack = l.rank > 0.55 || l.q[2] > 10 ? 0.45 : l.rank < 0.35 ? 2 : 1
   }
   if (spec.cut !== 'long') for (const r of spread(g, 90, 'hair.stray', (q) => (scalp.inside(q) > 25 && scalp.inside(q) < 70 ? scalp.density(q) : 0))) {
     const l = lockOf(r, 1 + 2 * random.next())
