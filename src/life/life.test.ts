@@ -7,7 +7,7 @@ import { measure } from '../person/measure.ts'
 import { createPerson } from '../person/person.ts'
 import { stopAt, way } from './ball.ts'
 import { cast } from './cast.ts'
-import { createChance } from './chance.ts'
+import { createChance, deg } from './chance.ts'
 import { Life, type Seen } from './life.ts'
 import { TICK, Waiting } from './waiting.ts'
 
@@ -129,4 +129,39 @@ describe('the first three, on the engine', () => {
     const last = (every: number) => run(14, every).map((all) => all.at(-1)!.frame.pose)
     expect(last(2)).toEqual(last(1))
   }, 60_000)
+})
+
+describe.each([0, 1, 2, 3, 4, 5, 6, 7])('a ball behind group %i', (number) => {
+  /** Of everybody's first turn: how many steps, and how many seconds after the hips the head has gone ten degrees, both read as from the recordings. */
+  const waiting = new Waiting(cast(number), true), seen = waiting.people.map(() => [] as { hips: number; head: number; lifted: boolean }[])
+  for (let i = 0; i < 9 * 60; i++) {
+    if (i === 60) waiting.roll(-1.2, -1.5)
+    waiting.step()
+    waiting.people.forEach(({ frame }, k) => {
+      const { pelvis, spine, neck, head } = frame.angles
+      seen[k].push({ hips: pelvis!.turn!, head: pelvis!.turn! + (spine?.twist ?? 0) + (neck?.twist ?? 0) + (head?.twist ?? 0), lifted: !frame.contact.l || !frame.contact.r })
+    })
+  }
+  const turns = seen.flatMap((all) => {
+    const start = all[60].hips, way = Math.sign(all.at(-1)!.hips - start), gone = (m: { hips: number }) => (m.hips - start) * way, most = Math.max(...all.slice(60).map(gone))
+    if (most < Math.PI / 2) return []
+    // from the last moment before the hips set off for good
+    const sure = all.findIndex((m, i) => i > 60 && gone(m) > 25 * deg), from = Math.max(0, sure - 66)
+    const off = (part: 'hips' | 'head') => {
+      const y = all.slice(from).map((m) => m[part] * way), low = y.indexOf(Math.min(...y.slice(0, 40)))
+      return y.findIndex((v, i) => i > low && v > y[low] + 10 * deg) / 60
+    }
+    const end = all.findIndex((m, i) => i > 60 && gone(m) > most * 0.95)
+    return [{ steps: all.filter((m, i) => i > 60 && i < end && m.lifted && !all[i - 1].lifted).length, late: off('head') - off('hips') }]
+  })
+  test('nobody turns in more steps than were counted, nor leaves the head behind for longer than recorded people do', () => {
+    for (const { steps, late } of turns) {
+      expect(steps).toBeGreaterThanOrEqual(2)
+      expect(steps).toBeLessThanOrEqual(5)
+      expect(late).toBeLessThan(0.4)
+    }
+  })
+  test('no two of them turn alike', () => {
+    turns.forEach((a, i) => turns.slice(0, i).forEach((b) => expect(Math.abs(a.steps - b.steps) + Math.abs(a.late - b.late) / 0.15).toBeGreaterThan(0.99)))
+  })
 })

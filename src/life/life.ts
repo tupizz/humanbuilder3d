@@ -62,7 +62,7 @@ export class Life {
     this.moment = this.wait.step(0, false)
     if (fit) this.touch = new Touch(fit)
     this.notice = new Notice(person.seed, id, person.age, attention)
-    this.attend = new Attend(person.seed, id, person.age, attention, this.manner.neck)
+    this.attend = new Attend(person.seed, id, person.age, attention, this.manner)
     this.ease = createChance(person.seed, `${id}/ease`)
     this.small = this.nextSmall()
     this.lungs = createChance(person.seed, `${id}/breath`)
