@@ -725,7 +725,7 @@ export class Learned {
       if (!again) break
       solved = run()
     }
-    this.clear.watch(solved, dt)
+    this.clear.watch(solved, dt, e.speed)
     for (const side of SIDES) this.palm[side] = this.wristFor(solved.world, side, w.hand(side === 'l' ? p : p + 0.5) * g * (1 - bent) * swing, arms[side].pronation ?? 0)
     if (q === 0 && g >= 1) for (const side of SIDES) if (contact[side] && !this.frame.contact[side]) {
       const knee = solved.angles[side]!.leg!.knee!, like = w.foot('swingKnee', 1, side)

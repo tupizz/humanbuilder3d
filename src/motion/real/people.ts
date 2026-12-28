@@ -470,6 +470,9 @@ export class People {
   /** From now on `source` leads, with a foot that lands in `lands` seconds if one is about to. It says the present moment; what the body does differently dies away. */
   private change(source: Source, dt: number, lands = 0) {
     const now = source.look(), stood = this.prints(), f = this.frame
+    // the arms of the gait are out of the body's way already: from here on that is ours to hold, and not to die away with the rest
+    if (this.source === this.walking) this.clear.take(this.gait.clear, this.own ? this.yields() : 0, this.body, this.bodyWas, dt)
+    else if (source === this.walking) this.clear.give(now.state === 'stand' ? undefined : this.gait.clear, this.body, this.bodyWas, now.body, dt)
     const back = source instanceof Playing ? (source.advance(0.02), source.look()) : undefined
     if (back) source.advance(-0.02)
     for (const n of Object.keys(this.body)) {
@@ -493,8 +496,6 @@ export class People {
     this.lands = lands
     this.fades = source instanceof Playing && source.piece.kind === 'start' ? 1.1 : 0.45
     this.caught = source instanceof Playing && source.piece.kind === 'halt'
-    if (this.source === this.walking) this.clear.take(this.gait.clear)
-    else if (source === this.walking) this.gait.clear.take(this.clear)
     this.source = source
     this.own = true
     this.t = 0
@@ -539,6 +540,11 @@ export class People {
     const down = bow + within(b.look - bow, 35 * deg, 52 * deg)
     // the neck takes half of a deep look down, on top of how far it is carried ahead
     return { yaw: b.face, pitch: -down, tilt: within(level + b.roll, 24 * deg, 40 * deg) - level, forward: Math.min(this.gait.mover.traits.neck * deg, 27 * deg - Math.max(0, down) / 2) }
+  }
+
+  /** how much of our own way out of the body the arms still take */
+  private yields() {
+    return this.source === this.walking ? 1 - smooth((this.t - 0.5) / 1.2) : 1
   }
 
   /** Whether the legs of two poses are one to the eye: only then one of them stops being solved. */
@@ -615,7 +621,7 @@ export class People {
     const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
     const hands = { l: arm('l'), r: arm('r') }, gaze = this.sight(b, pelvis, spine)
     // a pose of the gait keeps its hands out of the body by itself: once the change is over ours has nothing to add, and was a jump of 8 mm as it ended
-    const own = this.source === this.walking ? 1 - smooth((this.t - 0.5) / 1.2) : 1
+    const own = this.yields()
     const arms = (s: Side): ArmGoal => {
       const free = this.clear.free(hands[s], s)
       return own === 1 ? free : (Object.fromEntries(Object.entries(free).map(([n, v]) => [n, typeof v === 'number' ? mix((hands[s] as Record<string, number>)[n] ?? v, v, own) : v])) as ArmGoal)
@@ -674,7 +680,7 @@ export class People {
       }
       this.sag += by
     }
-    this.clear.watch(solved, dt)
+    this.clear.watch(solved, dt, this.frame.speed)
     if (look.hands) solved = this.doing!.grip(solved, look.hands)
     for (const side of SIDES) {
       const st = this.feet[side], was = st.goal.ankle

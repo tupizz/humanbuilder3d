@@ -17,7 +17,8 @@ describe.each(Object.entries(FIVE))('%s', (_, patch) => {
     })
   }
   describe.each(['walk', 'run'] as const)('one %s cycle into the next', (action) => {
-    const joined = seam(rig, posed(record(rig, person, [{ at: 0.3, command: { action } }], 8.5, 240).slice(5 * 240)))
+    // the arms take three strides to come to a run, and those are not to repeat
+    const joined = seam(rig, posed(record(rig, person, [{ at: 0.3, command: { action } }], 9.5, 240).slice(6 * 240)))
     test('has cycles to compare', () => expect(joined.cycles).toBeGreaterThan(1))
     test.each(Object.entries(JOINS[action]))('%s', (what, most) => expect(joined[what as keyof typeof JOINS.walk]).toBeLessThanOrEqual(most))
   })

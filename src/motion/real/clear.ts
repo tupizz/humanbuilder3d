@@ -3,14 +3,16 @@ import { mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { Frame } from '../mover.ts'
 import type { ArmGoal, Rig } from '../solver.ts'
-import { SIDES, TAU, type Side } from './legs.ts'
+import { SIDES, smooth, TAU, type Side } from './legs.ts'
 
 /** the belly lies ahead of the line from hips to chest, and the seat a little behind it, metres */
 const BELLY = 0.045, SEAT = -0.012
-/** how fast an arm makes room, 1/s, how fast it takes it back, and how far it goes at most, radians */
-const QUICK = 26, BACK = 0.12, MOST = 0.7
+/** how fast an arm makes room, 1/s, how much harder it goes than what it lacks asks for, how fast it comes back, and how far it goes at most, radians.
+ *  It lacks room for a moment of each stride only: going for just that, a runner's arms took five seconds to find their way past the belly.
+ *  Somebody who stands or turns on the spot has time: `CALM` */
+const QUICK = 16, CALM = 3, KEEN = 4, BACK = 0.03, MOST = 0.7
 /** room between arm and body at which it begins to give way, metres */
-const EARLY = 0.025
+const EARLY = 0.02
 /** how much of its way out an arm turns about itself, which carries a bent forearm along */
 const TURNS = 1.2
 
@@ -30,17 +32,32 @@ export class Clearance {
     return { ...arm, abd: (arm.abd ?? 0) + by, rot: (arm.rot ?? 0) - by * TURNS }
   }
   /** Looks at a posed body and moves the arms out as far as they need to go, over the next ticks. */
-  watch({ world }: { world: Frame['world'] }, dt: number) {
+  watch({ world }: { world: Frame['world'] }, dt: number, speed: number) {
     if (dt <= 0) return
+    const hurry = smooth(speed / 0.8), quick = mix(CALM, QUICK, hurry), keen = mix(1, KEEN, hurry)
     for (const side of SIDES) {
-      const need = this.needs(world, side), a = QUICK * QUICK * (need - 2 * (this.pace[side] / QUICK))
+      const a = quick * quick * (keen * this.needs(world, side) - 2 * (this.pace[side] / quick))
       this.pace[side] = Math.max(0, this.pace[side] + a * dt)
       this.out[side] = Math.min(MOST, this.out[side] * Math.exp(-BACK * dt) + this.pace[side] * dt)
     }
   }
-  /** goes on from where another one is */
-  take(from: Clearance) {
-    for (const side of SIDES) (this.out[side] = from.out[side]), (this.pace[side] = from.pace[side])
+  /** Goes on from where another one is, whose way out is in the arms of `body` already, now and `dt` earlier, with a `share` of what this one had. */
+  take(from: Clearance, share: number, body: Record<string, number>, was: Record<string, number>, dt: number) {
+    for (const side of SIDES) {
+      const by = from.out[side], pace = from.pace[side]
+      this.out[side] = this.out[side] * share + by
+      this.pace[side] = this.pace[side] * share + pace
+      for (const [b, out] of [[body, by], [was, by - pace * dt]] as const) (b[`${side}.abd`] -= out), (b[`${side}.rot`] += out * TURNS)
+    }
+  }
+  /** Leaves its way out to another one, whose own is in the arms of `there`; without one it dies away with whatever else `body` did. */
+  give(to: Clearance | undefined, body: Record<string, number>, was: Record<string, number>, there: Record<string, number>, dt: number) {
+    for (const side of SIDES) {
+      const by = this.out[side], pace = this.pace[side]
+      for (const [b, out] of [[body, by], [was, by - pace * dt], [there, to ? by - to.out[side] : 0]] as const) (b[`${side}.abd`] += out), (b[`${side}.rot`] -= out * TURNS)
+      if (to) (to.out[side] = by), (to.pace[side] = pace)
+      this.out[side] = this.pace[side] = 0
+    }
   }
   /** how much further out an arm has to be, radians */
   private needs(world: Frame['world'], side: Side): number {
