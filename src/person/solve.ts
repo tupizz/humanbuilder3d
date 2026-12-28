@@ -9,6 +9,7 @@ import { clamp, mix, weightOf, type Person } from './person.ts'
 import { createRng } from './rng.ts'
 import { targets, usualFat, type Measures } from './targets.ts'
 import type { Vec3 } from './vec.ts'
+import { YEARS } from './years.ts'
 
 export interface Solution {
   /** 1, then what each column of the data is worth: body, face, sizes */
@@ -147,6 +148,9 @@ const SOFT = 0.16
 /** what a kilo of muscle in the place of a kilo of fat adds to the tape, metres */
 const PER_KILO: Partial<Record<Ring, number>> = { chest: 0.0035, upperArm: 0.002, forearm: 0.001, calf: 0.001 }
 
+/** the years on each ring; low on the thigh there is less to lose */
+const AGED: Partial<Record<Ring, (p: Person) => number>> = { chest: YEARS.chest, waist: YEARS.waist, seat: YEARS.seat, thigh: YEARS.thigh, lowerThigh: (p) => YEARS.thigh(p) * 0.6, calf: YEARS.calf, upperArm: YEARS.upperArm }
+
 export function askedSizes(p: Person): { ring: Ring; want: number; give: number }[] {
   const weight = weightOf(p), root = Math.sqrt(weight / p.height), extraKg = (p.fat - usualFat(weight / p.height ** 2, p.sex)) * weight, pattern = p.fatPattern - mix(0.25, 0.75, p.sex)
   return ASK.map(([ring, name, factor, tight]) => {
@@ -157,12 +161,13 @@ export function askedSizes(p: Person): { ring: Ring; want: number; give: number 
     if (ring === 'waist') want = Math.max(want + SOFT * Math.tanh((extraKg * 0.014 + pattern * 0.14) / SOFT), p.height * mix(0.411, 0.4, p.sex))
     if (ring === 'seat') want -= pattern * 0.08
     want += Math.max(0, -extraKg) * (PER_KILO[ring] ?? 0)
+    want += AGED[ring]?.(p) ?? 0
     return { ring, want, give: mix(female[name].res, male[name].res, p.sex) * tight }
   })
 }
 const chestDepth = (p: Person) => {
   const root = Math.sqrt(weightOf(p) / p.height), size = (m: Measure) => m.fit[0] + m.fit[1] * p.height + (m.fit[2] ?? 0) * root
-  return mix(size(female.chestdepth), size(male.chestdepth), p.sex)
+  return mix(size(female.chestdepth), size(male.chestdepth), p.sex) + YEARS.chestDepth(p)
 }
 
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */

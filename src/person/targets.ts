@@ -1,6 +1,7 @@
 import { female, male, type Measure } from './anthropometry.ts'
 import { growthShare } from './growth.ts'
 import { clamp, mix, weightOf, type Person } from './person.ts'
+import { WAIST_GROWS, YEARS } from './years.ts'
 import { add, lerp, scale, type Vec3 } from './vec.ts'
 
 /** Siri's two-compartment densities, kg/m3. */
@@ -82,8 +83,11 @@ export function targets(person: Person): Measures {
     return mix(one(female), one(male), sex) * shrink
   }
 
+  // the limbs were made for the stature this person had before the years took some
+  const lost = YEARS.lost(person), before = (key: Key) => lost * mix((female[key] as Measure).fit[1], (male[key] as Measure).fit[1], sex)
+
   // Legs trade length with the trunk; the stature stays.
-  const legShift = (p.legs * mix(female.crotchheight.res, male.crotchheight.res, sex) - child * 0.05) * shrink
+  const legShift = (p.legs * mix(female.crotchheight.res, male.crotchheight.res, sex) - child * 0.05) * shrink + before('crotchheight')
   const crotch = get('crotchheight') + legShift
   const up = (y: number) => {
     // heights above the crotch keep their share of what is left below the fixed top of the head
@@ -114,34 +118,35 @@ export function targets(person: Person): Measures {
   const handScale = 1 + 0.045 * p.hands
   const footScale = 1 + 0.045 * p.feet
   const length = {
-    upperArm: get('acromionradialelength') * armScale,
-    forearm: get('radialestylionlength') * armScale,
-    hand: get('handlength') * handScale,
+    upperArm: (get('acromionradialelength') + before('acromionradialelength')) * armScale,
+    forearm: (get('radialestylionlength') + before('radialestylionlength')) * armScale,
+    hand: (get('handlength') + before('handlength')) * handScale,
     palm: get('palmlength') * handScale,
-    foot: get('footlength') * footScale,
+    foot: (get('footlength') + before('footlength')) * footScale,
     span: get('span') * armScale,
-    sitting: get('sittingheight'),
+    sitting: get('sittingheight') - before('crotchheight'),
   }
 
   const shoulderScale = 1 + 0.045 * p.shoulders
   const hipScale = 1 + 0.05 * p.hips
+  const grown = YEARS.waist(person)
   const muscleBonus = -fatExtra
   const belly = fatExtra * mix(0.6, 1.4, person.fatPattern)
   const low = fatExtra * mix(1.4, 0.6, person.fatPattern)
   const breadth = {
-    biacromial: get('biacromialbreadth') * shoulderScale,
-    bideltoid: get('bideltoidbreadth') * (1 + 0.035 * p.shoulders) * (1 + 0.12 * muscleBonus),
+    biacromial: get('biacromialbreadth') * shoulderScale + YEARS.shoulders(person),
+    bideltoid: get('bideltoidbreadth') * (1 + 0.035 * p.shoulders) * (1 + 0.12 * muscleBonus) + YEARS.shoulders(person),
     chest: get('chestbreadth') * (1 + 0.1 * fatExtra),
-    waist: get('waistbreadth') * (1 + 0.55 * belly),
+    waist: get('waistbreadth') * (1 + 0.55 * belly) + grown * mix(...WAIST_GROWS.wide, sex),
     hip: get('hipbreadth') * hipScale * (1 + 0.2 * low),
-    bicristal: get('bicristalbreadth') * hipScale,
+    bicristal: get('bicristalbreadth') * hipScale + YEARS.hipBones(person),
     hand: get('handbreadth') * handScale,
     foot: get('footbreadthhorizontal') * footScale,
     heel: get('heelbreadth') * footScale,
   }
   const depth = {
     chest: get('chestdepth') * (1 + 0.15 * fatExtra),
-    waist: get('waistdepth') * (1 + 1.0 * belly),
+    waist: get('waistdepth') * (1 + 1.0 * belly) + grown * mix(...WAIST_GROWS.deep, sex),
     buttock: get('buttockdepth') * (1 + 0.35 * low),
   }
   const girth = {
