@@ -148,17 +148,16 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   const kinds = [undefined, MARK.shirt, MARK.shorts, MARK.shoe, MARK.sole], group = (k: number) => Math.max(0, kinds.indexOf(k as never))
   const materials = kinds.map((k) => folding(new THREE.MeshStandardNodeMaterial(k === undefined ? CLAY : WORN[k])))
   const hide = (mask?: Uint8Array) => {
-    const lists: number[][] = kinds.map(() => [])
-    mark.forEach((k, t) => {
-      if (k !== MARK.hidden && !mask?.[t]) lists[group(k)].push(joined.indices[t * 3], joined.indices[t * 3 + 1], joined.indices[t * 3 + 2])
-    })
-    geometry.setIndex(lists.flat())
+    const { indices } = joined, sizes = kinds.map(() => 0), shown = (t: number) => mark[t] !== MARK.hidden && !mask?.[t]
+    for (let t = 0; t < mark.length; t++) if (shown(t)) sizes[group(mark[t])] += 3
+    const starts = sizes.map((_, i) => sizes.slice(0, i).reduce((sum, n) => sum + n, 0)), next = [...starts], list = new Uint32Array(starts.at(-1)! + sizes.at(-1)!)
+    for (let t = 0; t < mark.length; t++) if (shown(t)) {
+      const g = group(mark[t])
+      for (let c = 0; c < 3; c++) list[next[g]++] = indices[t * 3 + c]
+    }
+    geometry.setIndex(new THREE.BufferAttribute(list, 1))
     geometry.clearGroups()
-    let at = 0
-    lists.forEach((l, i) => {
-      if (l.length) geometry.addGroup(at, l.length, i)
-      at += l.length
-    })
+    sizes.forEach((n, i) => n && geometry.addGroup(starts[i], n, i))
   }
   hide()
 

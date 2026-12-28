@@ -75,7 +75,9 @@ export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec
   /** how far the outer side of an arm stands from its line, between two places along it, metres */
   const thick = (arm: Relax['arms'][number], from: number, to: number) => {
     let sum = 0, n = 0
+    const [x, y, z] = arm.joint, near = (0.151 * scale) ** 2 + (Math.max(Math.abs(from), Math.abs(to)) * arm.long * 1.001) ** 2
     for (let v = 0; v < count; v++) {
+      if ((positions[v * 3] - x) ** 2 + (positions[v * 3 + 1] - y) ** 2 + (positions[v * 3 + 2] - z) ** 2 > near) continue
       const { down, far, outer } = about(v, arm)
       if (outer > 0.7 && far < 0.15 * scale && down > from * arm.long && down < to * arm.long) (sum += far), n++
     }
