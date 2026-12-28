@@ -10,7 +10,7 @@ import {
 import { bone } from '../body/skeleton.ts'
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
-import { floorOf, glossOf, grownOut } from '../hair/color.ts'
+import { floorOf, glossOf, greyOf, grownOut } from '../hair/color.ts'
 import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
@@ -247,10 +247,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   return material
 }
 
-/** How much of the head's grey each part shows. */
-const GREY = { head: 1, brows: 0.4, lashes: 0, beard: 1.25 }
-
-type Name = keyof typeof GREY
+type Name = 'head' | 'brows' | 'lashes' | 'beard'
 /** The materials of one head of hair. They outlive its meshes, so that the same person can grow it anew without compiling a shader. */
 export interface HairDye { skull: ReturnType<typeof blocker>; parts: Partial<Record<Name, ReturnType<typeof dyed>>> }
 
@@ -259,15 +256,17 @@ function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typ
   const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, wide, firm, tied] = [1, 0, 1, 0, 1, 1, 0].map((v) => uniform(v))
   const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, wide, firm, tied }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
   const materials = kinds.map(make)
+  let worn: HairData['spec']
   return {
     materials, kinds, soft, wide, firm,
-    grey: (share: number) => void (grey.value = share * GREY[name]),
+    grey: (share: number) => void (grey.value = greyOf(name, worn, share)),
     wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>) {
+      worn = spec
       rgb.value.setRGB(...colors[name])
       root.value.setRGB(...(name === 'head' ? colors.root : colors[name]))
-      white.value.setRGB(...colors.white)
+      white.value.setRGB(...(name === 'beard' ? colors.grizzle : colors.white))
       reach.value = grownOut(spec.top)
-      grey.value = spec.grey * GREY[name]
+      grey.value = greyOf(name, spec, spec.grey)
       gloss.value = glossOf(spec, name)
       floor.value = floorOf(name, colors[name])
       tied.value = spec.cut === 'tied' ? 1 : 0

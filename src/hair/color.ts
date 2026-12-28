@@ -39,6 +39,9 @@ export type Shade = keyof typeof SHADES
  */
 export const glossOf = ({ cut, curl, top, beardLength, grey }: { cut: string; curl: 'straight' | 'wavy' | 'curly' | 'coily'; top: number; beardLength: number; grey: number }, part: string) =>
   part === 'head' ? (cut === 'locs' ? 0.15 : 1) * { straight: 1, wavy: 0.55, curly: top > 60 ? 0.2 : 0.55, coily: 0.5 }[curl] * Math.min(0.75, 0.08 + top / 260) * (1 - 0.5 * Math.min(1, 1.6 * grey)) : part === 'beard' ? (beardLength < 2 ? 0 : 0.05) : 0.12
+/** How much of the head's grey each part shows. Stubble is never all white: there each white hair would be a grain of salt on the skin. */
+export const greyOf = (part: string, { beardLength }: { beardLength: number }, share: number) =>
+  part === 'beard' ? Math.min(1.25 * share, beardLength < 2 ? 0.6 : 1) : part === 'head' ? share : part === 'brows' ? 0.4 * share : 0
 /** Light that crossed many hairs is never quite black. Only black hair needs it: on brown it would lay a grey over the colour. Brows and beard are too thin for much of it. */
 export const floorOf = (part: string, color: Rgb) => (part === 'head' ? 0.004 + 0.024 * Math.exp(-color[0] / 0.015) : 0.004)
 

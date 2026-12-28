@@ -4,6 +4,7 @@ import type { Head } from '../head/head.ts'
 import { vertexNormals } from '../person/part.ts'
 import { measure } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
+import { zoneColor } from '../skin/tone/tone.ts'
 import type { Rgb } from './color.ts'
 import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
@@ -22,7 +23,7 @@ export interface HairData {
   parts: { head: Ribbons; brows: Ribbons; lashes: Ribbons; beard: Ribbons }
   /** the texture of the ribbons, sent along by a worker the first time so that the page need not bake it */
   atlas?: Mips
-  colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb; root: Rgb }
+  colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb; /** the white hairs of the beard */ grizzle: Rgb; root: Rgb }
 }
 
 const centreOf = (at: Places): V3 => add(at.origin, [0, 0.03, -0.008])
@@ -80,6 +81,6 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     spec,
     strands,
     parts,
-    colors: { head: spec.color, brows: darker(spec.natural, 0.6), lashes: darker(spec.natural, 0.25), beard: darker(spec.natural, 1.1), white: spec.white, root: spec.natural },
+    colors: { head: spec.color, brows: darker(spec.natural, 0.6), lashes: darker(spec.natural, 0.25), beard: darker(spec.natural, 1.1), white: spec.white, grizzle: spec.beardLength < 2 ? (zoneColor(person.skin, 'face').map((c, k) => 0.62 * c ** 0.8 * spec.white[k] ** 0.2) as Rgb) : spec.white, root: spec.natural },
   }
 }

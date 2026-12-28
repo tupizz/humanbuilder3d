@@ -4,7 +4,7 @@
  */
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
-import { floorOf, glossOf, grownOut } from '../src/hair/color.ts'
+import { floorOf, glossOf, greyOf, grownOut } from '../src/hair/color.ts'
 import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
@@ -190,9 +190,6 @@ function raster(positions: Float32Array, indices: Uint32Array, eye: Eye, w: numb
   return { X, Y }
 }
 
-/** How much of the head's grey each part shows. */
-const GREY = { head: 1, brows: 0.4, lashes: 0, beard: 1.25 }
-
 export function picture(solids: Solid[], hair: HairData | undefined, view: View, width: number, height: number, ss = 3): Picture & { lightness: number[] } {
   atlas ??= lockAtlas()
   const w = width * ss, h = height * ss
@@ -213,7 +210,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     return { name, wide, soft: softEnds(hair.spec, name), firm: firmAt(hair.spec, name, wide), ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
   }).filter((p) => p.ribbons.indices.length) : []
 
-  const greyOf = parts.map((p) => GREY[p.name])
+  const greys = parts.map((p) => greyOf(p.name, hair!.spec, hair!.spec.grey))
   // Shadow of everything on the skin.
   const S = 1200, span = Math.max(0.45, view.span * 1.2)
   const lamp = eyeAt([view.target[0] + L[0] * 2, view.target[1] + L[1] * 2, view.target[2] + L[2] * 2], view.target, S / span, true)
@@ -326,10 +323,10 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const lock = r.mass[A * 4 + 3], single = r.hair[A * 4 + 1] === Column.hair
         const along = o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]
         // White hairs are whole hairs; from afar their share is what remains.
-        const g = clamp(hair!.spec.grey * greyOf[id - 100] * (0.7 + 0.6 * lock)), far = clamp(t2.levelOf(t) / 2.5)
+        const g = clamp(greys[id - 100] * (0.7 + 0.6 * lock)), far = clamp(t2.levelOf(t) / 2.5)
         const merged = step(...BLENDS, parts[id - 100].wide)
         const white = Math.min(1, g * 10) * (single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) * (1 - merged) + g * merged : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far)
-        const grey = hair!.colors.white
+        const grey = parts[id - 100].name === 'beard' ? hair!.colors.grizzle : hair!.colors.white
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
         const reach = grownOut(hair!.spec.top), dye = step(reach * 0.3, reach, along), roots = parts[id - 100].name === 'head' ? hair!.colors.root : color
         const base = color.map((c, k) => { const x = roots[k] + (c - roots[k]) * dye; return (x + (grey[k] - x) * white) ** p }) as V
