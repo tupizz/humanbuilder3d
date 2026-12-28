@@ -62,7 +62,7 @@ function past(skull: Skull | undefined, p: V, L: V): number {
 }
 
 /** As in src/render/hair.ts, where they are told. */
-const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const
+const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const, OUTLINE = [0.3, 0.8] as const
 const WORN = 0.78, TINT = 0.25
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
@@ -127,14 +127,14 @@ const eyeAt = (at: V, target: V, focal: number, flat = false): Eye => {
 }
 
 /** Corners of the ribbons turned to this eye, never thinner than `thin` pixels. */
-function turned(r: Ribbons, eye: Eye, thin: number, wide: number, soft: boolean) {
+function turned(r: Ribbons, eye: Eye, thin: number, wide: number, soft: boolean, tied: boolean) {
   const P = r.positions, T = r.tangents, n = P.length / 3
   const positions = new Float32Array(n * 3), share = new Float32Array(n)
   for (let i = 0; i < n; i++) {
     const a = i * 3
     const lies = isFlat(r.hair[i * 4 + 1]), m = i * 4
     let vx = eye.flat ? -eye.to[0] : eye.at[0] - P[a], vy = eye.flat ? -eye.to[1] : eye.at[1] - P[a + 1], vz = eye.flat ? -eye.to[2] : eye.at[2] - P[a + 2]
-    const away = Math.hypot(vx, vy, vz)
+    const away = Math.hypot(vx, vy, vz), [ex, ey, ez] = [vx, vy, vz]
     if (lies) { vx = r.mass[m]; vy = r.mass[m + 1]; vz = r.mass[m + 2] }
     // Seen along its length a lock lies on the hair below, or it would stand up as a card.
     else if (r.hair[m + 1] <= Column.wisp) {
@@ -150,7 +150,7 @@ function turned(r: Ribbons, eye: Eye, thin: number, wide: number, soft: boolean)
     const w = (Math.sign(real) * drawn) / l
     // Rolled about its own axis, one lock comes out of another along a wedge and not at a square cut.
     if (r.hair[m + 1] <= Column.wisp) {
-      const t = (((r.mass[m + 3] * 43.7) % 1) - 0.5) * 2 * ROLL * step(0.08, 0.35, r.hair[m + 3])
+      const t = (((r.mass[m + 3] * 43.7) % 1) - 0.5) * 2 * ROLL * step(0.08, 0.35, r.hair[m + 3]) * (tied ? step(...OUTLINE, Math.abs(r.mass[m] * ex + r.mass[m + 1] * ey + r.mass[m + 2] * ez) / away) : 1)
       const fx = sy * T[a + 2] - sz * T[a + 1], fy = sz * T[a] - sx * T[a + 2], fz = sx * T[a + 1] - sy * T[a]
       sx += fx * t; sy += fy * t; sz += fz * t
     }
@@ -243,7 +243,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   }
   for (const p of parts) {
     if (p.name !== 'head') continue
-    const t = turned(p.ribbons, lamp, 0.5, p.wide, p.soft)
+    const t = turned(p.ribbons, lamp, 0.5, p.wide, p.soft, hair!.spec.cut === 'tied')
     raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > dither(i, S, 1)) hairMap[i] = z })
   }
 
@@ -252,7 +252,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const mark = (id: number) => (i: number, t: number, u: number, v: number, z: number) => { depth[i] = z; who[i] = id; tri[i] = t; bu[i] = u; bv[i] = v }
   solids.forEach((s, id) => raster(s.positions, s.indices, eye, w, h, depth, mark(id)))
   const turnedParts = parts.map((p, id) => {
-    const t = turned(p.ribbons, eye, 0.62 * ss, p.wide, p.soft)
+    const t = turned(p.ribbons, eye, 0.62 * ss, p.wide, p.soft, hair!.spec.cut === 'tied')
     const put = mark(100 + id)
     // Nine samples share one reading of the texture's level, as a pixel does on the card.
     const levelOf = (k: number) => {

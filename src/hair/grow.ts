@@ -673,6 +673,8 @@ function growTied(g: Growth): Strand[] {
   }
   /** 1 low at the back, where the hair starts sparse and fine */
   const nape = (q: V3) => smoothstep(20, -15, q[1]) * smoothstep(-10, -35, q[2])
+  /** 1 in front of the ear and above the sideburn, where few whole locks find a way that is clear of the ear */
+  const temple = (q: V3) => smoothstep(-4, 6, q[2]) * smoothstep(48, 36, q[2]) * smoothstep(68, 56, q[1])
   /** by the shortest way hair from the temple would cross the bare skin over the ear */
   const bare = (points: V3[]) => points.some((p, i) => i > 1 && i < points.length - 2 && scalp.inside(scalp.local(p)) < 1)
   const pulled = (q: V3) => 1 - whisker(spec, q)
@@ -686,7 +688,7 @@ function growTied(g: Growth): Strand[] {
     if (!bare(points)) push(points, (6 + 4 * random.next()) * (0.3 + 0.7 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
   }
   // Before them ever finer ones, a few hairs at a time.
-  for (const { root, q } of spread(g, 9900, 'hair.front', (q) => { const d = scalp.inside(q), n = nape(q); return lerp(0.7, 1, scalp.fold(q)) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(2 + 7 * n, 12 + 16 * n, d) * smoothstep(26 + 10 * n, 15 + 10 * n, d) })) {
+  for (const { root, q } of spread(g, 9900, 'hair.front', (q) => { const d = scalp.inside(q), n = nape(q) + 1.6 * temple(q); return lerp(0.7, 1, Math.max(temple(q), scalp.fold(q))) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(2 + 7 * nape(q), 12 + 16 * nape(q), d) * smoothstep(26 + 10 * n, 15 + 10 * n, d) })) {
     const points = drawn(root, true), deep = smoothstep(2, 16, scalp.inside(q))
     if (!bare(points)) lay(points.slice(0, 6 + Math.floor(3 * random.next())), (0.5 + 0.6 * random.next()) * (1 + 2 * deep), random.next() < 0.7 * deep ? Column.thin : Column.wisp, 0, 0.08, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }

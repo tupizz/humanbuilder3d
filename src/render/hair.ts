@@ -69,6 +69,8 @@ const TINT = 0.25
 const ROLL = 0.7
 /** cosine between a lock and the line of sight from which it starts to lie down, and where it lies */
 const ALONG = [0.6, 0.9] as const
+/** how squarely one has to look at tied hair before its locks roll */
+const OUTLINE = [0.3, 0.8] as const
 
 const lobe = (x: F, width: number) => exp(x.mul(x).div(-2 * width * width)).div(width * Math.sqrt(2 * Math.PI))
 const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.45).add(0.047)
@@ -153,9 +155,9 @@ const HEAD = bone('head'), middle = new THREE.Vector3(), screen = new THREE.Vect
 const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) as unknown as { setInterpolation(type: string, sampling: string): T }).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID)
 
 /** What a drawing of hair knows of its person, in numbers that may change while it is shown. `soft` and `least` choose the shader itself. */
-interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number> }
+interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number>; tied: F }
 
-function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, firm }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>, blended: boolean) {
+function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, firm, tied }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>, blended: boolean) {
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
@@ -178,6 +180,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   const lying = smoothstep(...ALONG, abs(dot(normalLocal.normalize(), view.normalize()))).mul(step(hair.y, Column.wisp + 0.5)).max(flat)
   const across = cross(normalLocal.normalize(), mix(view.normalize(), tangentLocal.xyz, lying)).normalize()
   const roll = fract(attribute<'vec4'>('tangent', 'vec4').w.mul(43.7)).sub(0.5).mul(2 * ROLL).mul(step(hair.y, Column.wisp + 0.5)).mul(smoothstep(0.08, 0.35, hair.w))
+    // Hair pulled tight has a smooth outline, so there its locks stay flat.
+    .mul(mix(1, smoothstep(...OUTLINE, abs(dot(tangentLocal.xyz, view.normalize()))), tied))
   const side = across.add(cross(across, normalLocal.normalize()).mul(roll))
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
@@ -247,8 +251,8 @@ export interface HairDye { skull: ReturnType<typeof blocker>; parts: Partial<Rec
 
 /** `kinds` says of each material whether it is blended. */
 function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typeof blocker>) {
-  const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, wide, firm] = [1, 0, 1, 0, 1, 1].map((v) => uniform(v))
-  const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, wide, firm }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
+  const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, wide, firm, tied] = [1, 0, 1, 0, 1, 1, 0].map((v) => uniform(v))
+  const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, wide, firm, tied }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
   const materials = kinds.map(make)
   return {
     materials, kinds, soft, wide, firm,
@@ -261,6 +265,7 @@ function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typ
       grey.value = spec.grey * GREY[name]
       gloss.value = glossOf(spec, name)
       floor.value = floorOf(name, colors[name])
+      tied.value = spec.cut === 'tied' ? 1 : 0
     },
   }
 }
