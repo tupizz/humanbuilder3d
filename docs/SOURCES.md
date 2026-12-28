@@ -22,6 +22,7 @@ One row per source. Each session adds its own rows.
 | Share of a breath that the ribs and the belly make room for, somebody standing: 63 % and 37 %, in women and in men | Respiratory function through chest wall movements, J. Biomed. Phys. Eng. 14(1):67 (2024), jbpe.sums.ac.ir/article_48938.html, tables 2 to 4 | Licence not confirmed; numbers only | `src/body/breath.ts` |
 | Shape, joints, skin weights and pose folds of the learned body | MHR 1.2.2, Meta, github.com/facebookresearch/MHR | Apache 2.0, text and our changes in `docs/licences/mhr.txt` | `src/body/data`, `src/person/bodyTable.ts`, `src/body/skin.ts`, `src/body/folds.ts`, `tools/mhr` |
 | Height of the head, chin to crown | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measure H30: men 232.0 mm (8.8, 1,774 people), women 217.6 (8.5, 2,208) | US Government | `src/person/targets.ts` |
+| Slope of the shoulder, length from neck to its tip, girth of the arm at the armpit | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measures D32, 92 and 7, medians: women 25.8 degrees, 144.7 and 289.8 mm, men 26.4 degrees, 150.2 and 334.1 mm | US Government | checks in `docs/body-base.md` |
 
 ## Assumptions of our own, not measurements
 
