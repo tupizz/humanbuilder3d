@@ -173,3 +173,25 @@ describe('what is fetched on first use', () => {
     expect(m.current.state).toBe('crouch')
   })
 })
+
+describe.each(['man', 'small', 'heavy', 'old'] as const)('%s who stays down with the hands on the thighs', (name) => {
+  const { person, rig } = body(FIVE[name], 3), m = record(rig, person, [{ at: 0.5, command: { action: 'crouch', depth: 1 } }], 18).slice(5 * FPS)
+  const range = (of: (x: Moment) => number) => { const v = m.map(of); return Math.max(...v) - Math.min(...v) }
+  const at = (x: Moment, n: string) => x.frame.world.position[bone(n)]
+  test('breathes and sways a little, and never trembles', () => {
+    const lean = (x: Moment) => Math.atan2(at(x, 'spine_03')[2] - at(x, 'pelvis')[2], at(x, 'spine_03')[1] - at(x, 'pelvis')[1]) / (Math.PI / 180)
+    const sway = Math.max(range((x) => at(x, 'pelvis')[0]), range((x) => at(x, 'pelvis')[2]))
+    expect(range(lean)).toBeGreaterThan(0.6)
+    expect(range(lean)).toBeLessThan(4)
+    expect(sway).toBeGreaterThan(0.004)
+    expect(sway).toBeLessThan(0.03)
+    const fast = Math.max(...m.slice(1).map((x, i) => Math.hypot(...at(x, 'spine_03').map((v, k) => v - at(m[i], 'spine_03')[k])) * FPS))
+    expect(fast).toBeLessThan(0.05)
+  })
+  test('keeps feet and hands where they lie', () => {
+    expect(slide(m)).toBeLessThan(0.001)
+    for (const s of ['l', 'r']) {
+      expect(range((x) => Math.hypot(...at(x, `hand_${s}`).map((v, k) => v - at(x, `calf_${s}`)[k])))).toBeLessThan(0.006)
+    }
+  })
+})
