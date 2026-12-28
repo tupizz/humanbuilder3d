@@ -74,6 +74,8 @@ A change makes the body again and ends what the person was doing.
 They stand in the same place afterwards, so tell them to walk again if they should go on.
 What they look at stays.
 
+Pass a whole person instead of options, and somebody else stands there: `people.change(ana, createPerson({ seed: 8 }))`.
+
 ## Build sliders
 
 `describe()` returns the options as plain data, with name, range and unit:

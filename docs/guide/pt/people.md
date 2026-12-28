@@ -74,6 +74,8 @@ Uma mudança refaz o corpo e encerra o que a pessoa estava fazendo.
 Depois ela fica em pé no mesmo lugar, então mande andar de novo se ela deve continuar.
 O que ela olha continua o mesmo.
 
+Passe uma pessoa inteira no lugar das opções, e outra pessoa fica ali: `people.change(ana, createPerson({ seed: 8 }))`.
+
 ## Criar controles deslizantes
 
 `describe()` devolve as opções como dados simples, com nome, faixa e unidade:

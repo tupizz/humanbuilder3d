@@ -43,7 +43,16 @@ people.prepare([{ seed: 8 }, { seed: 9 }], { scene }).catch(console.error)
 
 Wait for the first person alone, and show the page.
 The other two are made in the worker while somebody already uses it.
-Give each a `seed`, and later the same options to `add` or `change`.
+Give each a `seed`, and later the same options to `add`.
+If you will add them with `clothes`, name the same `clothes` in `prepare`: otherwise they are made again.
+
+To put a prepared person in the place of somebody who is there, pass the whole person to `change`, because its options take no seed:
+
+```ts
+const next = createPerson({ seed: 8 })
+await people.prepare([next], { scene })
+await people.change(ana, next)
+```
 
 With `scene`, the graphics card is prepared too, and nothing stops for a moment when they appear.
 The last three are kept, or as many as you ask for in one call, and each is used once.

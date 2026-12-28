@@ -43,7 +43,16 @@ people.prepare([{ seed: 8 }, { seed: 9 }], { scene }).catch(console.error)
 
 Espere só pela primeira pessoa e mostre a página.
 As outras duas são criadas no worker enquanto alguém já usa a página.
-Dê uma `seed` a cada uma e, depois, as mesmas opções a `add` ou `change`.
+Dê uma `seed` a cada uma e, depois, as mesmas opções a `add`.
+Se for adicioná-las com `clothes`, informe as mesmas `clothes` em `prepare`: senão elas são criadas de novo.
+
+Para colocar uma pessoa preparada no lugar de alguém que já está na cena, passe a pessoa inteira a `change`, porque as opções dele não aceitam seed:
+
+```ts
+const next = createPerson({ seed: 8 })
+await people.prepare([next], { scene })
+await people.change(ana, next)
+```
 
 Com `scene`, a placa de vídeo também fica preparada, e nada trava por um momento quando elas aparecem.
 As três últimas ficam guardadas, ou quantas você pedir em uma chamada, e cada uma é usada uma vez.

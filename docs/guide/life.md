@@ -14,6 +14,7 @@ The seed gives each person their own rhythm.
 Two people with the same seed share that rhythm, so give each a seed of their own.
 
 Right after they appear, the eyelids stay open: how they close is worked out in the worker once everybody who waits has been made.
+Somebody made ahead with [`prepare`](many.md) blinks from the start.
 
 People do not speak, gesture or show feelings yet.
 

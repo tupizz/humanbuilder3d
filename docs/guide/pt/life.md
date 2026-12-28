@@ -14,6 +14,7 @@ A seed dá a cada pessoa um ritmo próprio.
 Duas pessoas com a mesma seed têm o mesmo ritmo, então dê uma seed a cada uma.
 
 Logo depois que elas aparecem, as pálpebras ficam abertas: o worker calcula como elas se fecham quando todos que estavam na fila já foram criados.
+Quem foi criado antes, com [`prepare`](many.md), pisca desde o começo.
 
 As pessoas ainda não falam, não gesticulam nem mostram sentimentos.
 

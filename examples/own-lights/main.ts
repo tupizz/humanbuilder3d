@@ -1,4 +1,4 @@
-import { People } from 'humanbuilder3d/three'
+import { People, type Vec3 } from 'humanbuilder3d/three'
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
@@ -48,4 +48,5 @@ const [ana, leo] = await Promise.all([
   people.add({ seed: 12, sex: 'male', height: 1.82, weight: 90 }, { at: [0.8, 0, 0] }),
 ])
 ana.do('walk', { to: [-0.2, 0, 0.6] })
-leo.look(ana)
+// the `at` of somebody is on the floor, so he looks as high above it as her eyes are
+leo.look({ get at(): Vec3 { return [ana.at[0], ana.person.height - 0.12, ana.at[2]] } })
