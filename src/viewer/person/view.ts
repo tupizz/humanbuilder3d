@@ -42,7 +42,7 @@ export const view: View = {
       },
       failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
-    Object.assign(window, { PERSONVIEW: Object.assign(actor.report, { stage }) })
+    Object.assign(window, { PERSONVIEW: Object.assign(actor.report, { stage, command: actor.command }) })
     const another = document.createElement('button')
     another.type = 'button'
     another.textContent = say('Outra pessoa')
