@@ -17,6 +17,9 @@ let stage: Stage | undefined
 /** Everybody is compiled for this stage. */
 export const standOn = (on: Stage): void => void (stage = on)
 
+/** the first person comes while the page is still covered, and nobody minds if it stops for a moment */
+let covered = true
+
 type Tell = (part: Progress['part'], share: number) => void
 
 async function stood(person: Person, painted: boolean, tell: Tell = () => {}): Promise<Stood> {
@@ -33,6 +36,8 @@ async function stood(person: Person, painted: boolean, tell: Tell = () => {}): P
     },
   }, painted).built
   shown = figure(built)
+  if (covered && !painted) shown.prepare()
+  covered = false
   tell('person', 0.4)
   await all
   tell('person', 0.6)

@@ -37,6 +37,8 @@ export interface Figure {
   look(look: Look): void
   /** from here on the lids move with the eyes and blink */
   learn(lids: Lids): void
+  /** makes the first squat or turn as cheap as the later ones, at the price of a moment now */
+  prepare(): void
   /** from here on the clothes go with the pose at next to no cost */
   wear(moves: Moves): void
   /** The same person in another shape, at once: hair and clothes only go along. It shows with the next pose. */
@@ -144,6 +146,7 @@ export function figure(built: Built, before?: Left): Figure {
       look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut
     },
     learn,
+    prepare: () => dressed?.prepare(),
     wear: (moves) => dressed?.learn(moves),
     reshape({ shape, hair: places, clothes, hangs }, grey) {
       if (taught) blink(names.map(() => 0))
