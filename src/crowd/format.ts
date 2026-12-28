@@ -34,11 +34,17 @@ export interface Clip {
   loops: boolean
   /** metres of ground in one turn of the clip */
   metres: number
+  /** metres it goes up or down in one turn: stairs */
+  rise?: number
+  /** metres ahead of the person, at the first frame, where the stair begins on which the left foot lands; a turn is two stairs */
+  edge?: number
   /** when each foot is on the floor: from and to, seconds */
   left: [number, number][]
   right: [number, number][]
   /** metres gone at each frame, for clips whose speed changes */
   gone?: number[]
+  /** what is lifted: breadth, height and depth, and where its middle is at each frame */
+  box?: { size: number[]; places: number[][] }
 }
 export interface PersonFile {
   seed: number

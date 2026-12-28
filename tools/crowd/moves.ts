@@ -1,10 +1,13 @@
-/** The movement of the near person, made by the engine on its own body and read on the bones of the far one. */
+/** The movement of the near person, made by the engine on its own body and read on the bones of the far one: one long film, cut into clips that fit each other. */
+import { rotate } from '../../src/body/quat.ts'
 import { forward, type World } from '../../src/body/pose.ts'
 import { grounded } from '../../src/body/poses.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import type { Clip, Frame } from '../../src/crowd/format.ts'
 import { FAR_BONES } from '../../src/crowd/skeleton.ts'
 import { atEase } from '../../src/life/ease.ts'
+import type { Measures } from '../../src/person/measure.ts'
+import type { Vec3 } from '../../src/person/vec.ts'
 import type { Near } from './near.ts'
 
 /** A checkout whose `src/motion` holds the recorded movement; without one people only stand still. */
@@ -13,62 +16,278 @@ const from = (path: string) => import(new URL(path, `file://${ENGINE}/`).href)
 const engine = ENGINE ? { ...(await from('src/motion/solver.ts')), ...(await from('src/motion/analyse.ts')) } : undefined
 
 type Turn = Frame['turn'][number]
-type Place = Frame['place'][number]
-const ids = FAR_BONES.map(bone)
-const frameOf = ({ rotation, position }: World): Frame => ({ turn: ids.map((b) => [...rotation[b]] as Turn), place: ids.map((b) => [...position[b]] as Place) })
-const mixed = (a: Frame, b: Frame, t: number): Frame => ({
+type Side = 'l' | 'r'
+const SIDES = ['l', 'r'] as const
+const ids = FAR_BONES.map(bone), far = (name: string) => FAR_BONES.indexOf(name), PELVIS = far('pelvis')
+const frameOf = ({ rotation, position }: World): Frame => ({ turn: ids.map((b) => [...rotation[b]] as Turn), place: ids.map((b) => [...position[b]] as Vec3) })
+
+export const mixed = (a: Frame, b: Frame, t: number): Frame => ({
   turn: a.turn.map((q, i) => {
     const r = b.turn[i], same = q[0] * r[0] + q[1] * r[1] + q[2] * r[2] + q[3] * r[3] < 0 ? -1 : 1, m = q.map((v, k) => v * (1 - t) + same * r[k] * t), l = Math.hypot(...m)
     return m.map((v) => v / l) as Turn
   }),
-  place: a.place.map((p, i) => p.map((v, k) => v + (b.place[i][k] - v) * t) as Place),
+  place: a.place.map((p, i) => p.map((v, k) => v + (b.place[i][k] - v) * t) as Vec3),
 })
-const moved = (f: Frame, x: number, z: number): Frame => ({ turn: f.turn, place: f.place.map((p) => [p[0] - x, p[1], p[2] - z]) })
+const less = (f: Frame, by: number[]): Frame => ({ turn: f.turn, place: f.place.map((p) => p.map((v, k) => v - by[k]) as Vec3) })
+const soft = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * u * (10 + u * (6 * u - 15)) }
 
-/** Finer than any clip, so that a clip may begin between two of its moments. */
-const FINE = 240
-interface Moment { frame: { world: World; contact: { l: boolean; r: boolean } } }
-interface Film { frames: Frame[]; down: Record<'l' | 'r', boolean[]> }
-const film = (who: Near, script: { at: number; command: object }[], seconds: number): Film => {
-  const moments = engine!.record(engine!.createRig(who.whole.measures), who.person, script, seconds, FINE) as Moment[]
-  return { frames: moments.map((m) => frameOf(m.frame.world)), down: { l: moments.map((m) => m.frame.contact.l), r: moments.map((m) => m.frame.contact.r) } }
-}
-const at = (film: Film, t: number) => { const i = Math.min(film.frames.length - 2, Math.floor(t * FINE)); return mixed(film.frames[i], film.frames[i + 1], t * FINE - i) }
-/** From and to, in seconds of the clip, that a foot is on the floor. */
-function stands(down: boolean[], start: number, end: number): [number, number][] {
-  const out: [number, number][] = []
-  for (let i = Math.round(start * FINE); i <= Math.round(end * FINE); i++) if (down[i]) { const t = i / FINE - start; if (out.length && down[i - 1]) out.at(-1)![1] = t; else out.push([t, t]) }
-  return out.filter(([a, b]) => b > a).map(([a, b]) => [+a.toFixed(3), +b.toFixed(3)])
+/** Ticks of the engine in a second. */
+const TICK = 60
+/** Seconds in which one clip runs over into the next. */
+const OVER = 0.45
+const BOX = { size: [0.32, 0.24, 0.24] as Vec3, mass: 4 }
+
+interface Tick { frame: Frame; down: Record<Side, boolean>; box?: Vec3 }
+interface Command { action: string; speed?: number; depth?: number; direction?: string; count?: number; riser?: number }
+interface Ask { stand?: { left: number; free?: { ahead: number; out: number; turn: number } }; rest?: Record<Side, { kind: string; loose: number }> }
+interface Flight { z: number; tread: number; riser: number }
+interface People { flights: Flight[]; command(c: Command): unknown; advance(dt: number, ask?: Ask): { world: World; contact: Record<Side, boolean> }; prepare(kind: string, thing: object): { thing: { at: Vec3 }; done: boolean }; act(): boolean }
+
+/** Somebody before the camera. */
+class Film {
+  readonly ticks: Tick[] = []
+  private readonly who: People
+  private thing?: { at: Vec3 }
+  constructor({ whole, person }: Near) { this.who = engine!.moves(engine!.createRig(whole.measures), person) }
+  get flight() { return this.who.flights[0] }
+  /** share of the flight behind them */
+  get climbed() { const y = (i: number) => this.ticks.at(i)!.frame.place[PELVIS][1]; return (y(-1) - y(0)) / (14 * this.flight.riser) }
+  get now() { return this.ticks.length / TICK }
+  go(seconds: number, ask?: Ask) {
+    for (let i = 0; i < Math.round(seconds * TICK); i++) {
+      const { world, contact } = this.who.advance(1 / TICK, ask)
+      this.ticks.push({ frame: frameOf(world), down: { ...contact }, box: this.thing && [...this.thing.at] })
+    }
+    return this
+  }
+  tell(c: Command) { this.who.command(c); return this }
+  take(size: Vec3, mass: number) { this.thing = this.who.prepare('lift', { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }).thing; this.who.act(); return this }
+  at(t: number): Frame {
+    const x = Math.min(this.ticks.length - 1.001, Math.max(0, t * TICK)), i = Math.floor(x)
+    return mixed(this.ticks[i].frame, this.ticks[i + 1].frame, x - i)
+  }
+  down(t: number, s: Side) { return this.ticks[Math.min(this.ticks.length - 1, Math.max(0, Math.round(t * TICK)))].down[s] }
+  /** when the left foot comes down for the first time after `t` */
+  lands(t: number): number {
+    for (let i = Math.max(1, Math.ceil(t * TICK)); i < this.ticks.length; i++) if (this.ticks[i].down.l && !this.ticks[i - 1].down.l) return i / TICK
+    return Infinity
+  }
 }
 
+/** A clip before it is written: places on the spot, and the way gone at each frame. */
+interface Cut { list: Frame[]; edge?: number; gone: Vec3[]; down: Record<Side, boolean[]>; seconds: number; loops: boolean; box?: Vec3[] }
 export type Made = Omit<Clip, 'at'> & { list: Frame[] }
-/** A stretch of a film as a loop: what its end has more than its beginning is taken away little by little. */
-function looped(name: string, film: Film, start: number, end: number, rate: number): Made {
-  const seconds = end - start, frames = Math.max(2, Math.round(seconds * rate)), a = at(film, start), b = at(film, end), metres = b.place[1][2] - a.place[1][2], side = b.place[1][0] - a.place[1][0]
-  const list = Array.from({ length: frames }, (_, i) => {
-    const t = i / frames, here = moved(at(film, start + t * seconds), a.place[1][0] + side * t, a.place[1][2] + metres * t), over = moved(b, a.place[1][0] + side, a.place[1][2] + metres), home = moved(a, a.place[1][0], a.place[1][2])
-    // the way from the end back to the beginning, a share of it at a time
-    return { turn: here.turn.map((q, k) => times(partly(over.turn[k], home.turn[k], t), q)), place: here.place.map((p, k) => p.map((v, c) => v + (home.place[k][c] - over.place[k][c]) * t) as Place) }
+
+/** How far two poses are apart, the way ahead aside. */
+const apart = (a: Frame, b: Frame) => a.place.reduce((s, p, i) => s + Math.hypot(...p.map((v, k) => v - a.place[PELVIS][k] - b.place[i][k] + b.place[PELVIS][k])), 0)
+
+/**
+ * One turn of a steady gait from the left foot's landing. Two strides one after the other run into each other: the turn begins as
+ * the second one does and ends as the first one did, which is the same moment of the film. So place and speed go on across the seam.
+ */
+function cycle(film: Film, from: number, to: number, rate: number, stairs?: Flight): Cut {
+  let best = { start: 0, turn: 0, off: Infinity }
+  for (let start = film.lands(from); ;) {
+    if (start === Infinity) break
+    const next = film.lands(start + 0.1), last = film.lands(next + 0.1)
+    if (!(last + 0.1 < to)) break
+    // it lands between two ticks
+    for (let d = -1; d <= 1; d += 0.1) { const off = apart(film.at(start), film.at(next + d / TICK)) + apart(film.at(next + d / TICK), film.at(last + (2 * d) / TICK)); if (off < best.off) best = { start, turn: next + d / TICK - start, off } }
+    start = next
+  }
+  if (!best.turn) throw new Error(`no steady stride from ${from.toFixed(1)} to ${to.toFixed(1)} s`)
+  const { start, turn } = best, seconds = turn, n = Math.max(8, Math.round(seconds * rate)), root = (t: number) => film.at(t).place[PELVIS], [a, b, c] = [root(start), root(start + turn), root(start + 2 * turn)]
+  // the middle of its sway, for a straight way ahead
+  const middle = Array.from({ length: 32 }, (_, i) => root(start + (turn * i) / 32)[0]).reduce((s, x) => s + x, 0) / 32 - (b[0] - a[0]) / 2
+  const ground = Array.from({ length: 32 }, (_, i) => root(start + (turn * i) / 32)[2] - ((b[2] - a[2]) * i) / 32).reduce((s, x) => s + x, 0) / 32
+  // on stairs a turn is two steps, no more and no less, and the left foot lands at height 0
+  const high = (t: number) => film.at(t).place[far('foot_l')][1], level = stairs ? Math.round((high(start + 0.2 * turn) - high(0)) / stairs.riser) : 0, floor = level * (stairs?.riser ?? 0), rise = 2 * (stairs?.riser ?? 0)
+  const first = stairs ? 2 * stairs.tread : b[2] - a[2], second = stairs ? 2 * stairs.tread : c[2] - b[2], way = [0, rise, (first + second) / 2], list: Frame[] = [], gone: Vec3[] = [], down = { l: [] as boolean[], r: [] as boolean[] }
+  for (let i = 0; i < n; i++) {
+    const u = i / n, t = start + u * turn, one = less(film.at(t), [middle + (b[0] - a[0]) * u, floor + rise * u, ground + first * u]), two = less(film.at(t + turn), [middle + b[0] - a[0] + (c[0] - b[0]) * u, floor + rise * (1 + u), ground + first + second * u])
+    list.push(mixed(two, one, soft(u)))
+    gone.push([0, way[1] * u, way[2] * u])
+    for (const s of SIDES) down[s].push(film.down(t, s))
+  }
+  return { list, gone, down, seconds, loops: true, edge: stairs && stairs.z + (level - 1) * stairs.tread - ground }
+}
+const wayOf = (c: Cut) => { const n = c.list.length, last = c.gone[n - 1]; return last.map((v) => (n > 1 ? (v * n) / (n - 1) : 0)) as Vec3 }
+
+/** A stretch of the film as it is, on the spot where it begins. */
+function stretch(film: Film, start: number, end: number, rate: number, origin: Vec3): Cut {
+  const n = Math.max(2, Math.round((end - start) * rate) + 1), at = (i: number) => start + ((end - start) * i) / (n - 1), times = Array.from({ length: n }, (_, i) => at(i))
+  const box = film.ticks[Math.round(start * TICK)].box ? times.map((t) => film.ticks[Math.min(film.ticks.length - 1, Math.round(t * TICK))].box!.map((v, k) => v - origin[k]) as Vec3) : undefined
+  return { list: times.map((t) => less(film.at(t), origin)), gone: times.map(() => [0, 0, 0]), down: { l: times.map((t) => film.down(t, 'l')), r: times.map((t) => film.down(t, 'r')) }, seconds: end - start, loops: false, box }
+}
+/** Somebody who stays where they are, as a loop: what little the end differs from the beginning goes bit by bit. */
+function stay(film: Film, start: number, end: number, rate: number, origin: Vec3): Cut {
+  const c = stretch(film, start, end, rate, origin), n = c.list.length - 1, first = c.list[0], last = c.list[n], half = mixed(last, first, 0.5)
+  // both ends meet halfway
+  const list = c.list.slice(0, n).map((f, i) => { const u = i / n, w = soft(1 - u / 0.5) * 0.5, z = soft((u - 0.5) / 0.5) * 0.5; return add(f, first, last, half, w, z) })
+  return { list, gone: c.gone.slice(0, n), down: { l: c.down.l.slice(0, n), r: c.down.r.slice(0, n) }, seconds: c.seconds, loops: true }
+}
+/** Moves a pose by a share of the way from one end to the other: at the beginning towards the end and at the end towards the beginning. */
+function add(f: Frame, first: Frame, last: Frame, _half: Frame, w: number, z: number): Frame {
+  const by = w - z
+  return {
+    turn: f.turn.map((q, i) => { const same = first.turn[i].reduce((s, v, k) => s + v * last.turn[i][k], 0) < 0 ? -1 : 1, m = q.map((v, k) => v + by * (same * last.turn[i][k] - first.turn[i][k])), l = Math.hypot(...m); return m.map((v) => v / l) as Turn }),
+    place: f.place.map((p, i) => p.map((v, k) => v + by * (last.place[i][k] - first.place[i][k])) as Vec3),
+  }
+}
+
+/** The pose of a loop at any time, before its beginning too, with the way gone. */
+const loopAt = (c: Cut, t: number): Frame => { const n = c.list.length, x = (((t / c.seconds) % 1) + 1) % 1 * n, i = Math.floor(x) % n; return mixed(c.list[i], c.list[(i + 1) % n], x - Math.floor(x)) }
+
+/** Lets a stretch begin as one loop goes on and end as another one comes to its beginning. What it covers of ground goes into `gone`. */
+function joined(c: Cut, before: Cut, after: Cut): Cut {
+  const n = c.list.length, step = c.seconds / (n - 1), first = before.list[0].place[PELVIS], end = after.list[0].place[PELVIS], speed = [before, after].map((l) => wayOf(l)[2] / l.seconds)
+  const root = c.list.map((f) => f.place[PELVIS]), still = Math.abs(speed[0]) < 0.01 && Math.abs(speed[1]) < 0.01, side = still ? [0, 0] : [root[0][0] - first[0], root[n - 1][0] - end[0]]
+  const gone: Vec3[] = [], list = c.list.map((f, i) => {
+    const t = i * step, left = c.seconds - t, w = soft(1 - t / OVER), z = soft(1 - left / OVER), here = loopAt(before, t), there = loopAt(after, -left)
+    // the body stays where the loop would have it, and the ground goes by
+    const own = first[2] + (end[2] - first[2]) * soft(t / c.seconds), at = own + (here.place[PELVIS][2] - own) * w + (there.place[PELVIS][2] - own) * z
+    gone.push([0, 0, still ? 0 : root[i][2] - at])
+    const f0 = less(f, [side[0] + (side[1] - side[0]) * soft(t / c.seconds), 0, gone[i][2]])
+    return mixed(mixed(f0, here, w), there, z)
   })
-  return { name, frames, seconds, loops: true, metres, left: stands(film.down.l, start, end), right: stands(film.down.r, start, end), list }
-}
-const times = (a: Turn, b: Turn): Turn => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]
-/** A share of the turn that leads from one to the other. */
-function partly(one: Turn, two: Turn, share: number): Turn {
-  const d = times(two, [-one[0], -one[1], -one[2], one[3]]), s = d[3] < 0 ? -1 : 1, q = [d[0] * s * share, d[1] * s * share, d[2] * s * share, 1 - share + d[3] * s * share], l = Math.hypot(...q)
-  return q.map((v) => v / l) as Turn
-}
-/** The moments when a foot comes down. */
-const lands = (down: boolean[], after: number) => down.flatMap((d, i) => (d && !down[i - 1] && i / FINE > after ? [i / FINE] : []))
-
-/** A stride of somebody who walks or runs at a steady speed. */
-function gait(name: string, who: Near, command: object, rate: number): Made {
-  const shot = film(who, [{ at: 0, command }], 7.2), [start, end] = lands(shot.down.l, 4)
-  return looped(name, shot, start, end, rate)
+  const start = gone[0][2]
+  for (const g of gone) g[2] -= start
+  return { ...c, list, gone }
 }
 
+type Rig = { measures: Measures; rest: Vec3[] }
+/** Heel, ball and toe on the sole of a far foot. */
+export function soleOf(rig: Rig, f: Frame, s: Side): Vec3[] {
+  const j = rig.measures.joints, at = (name: string, y: number, z: number) => { const k = far(`${name}_${s}`), r = rig.rest[bone(`${name}_${s}`)], q = rotate(f.turn[k], [0, y - r[1], z - r[2]]); return f.place[k].map((v, i) => v + q[i]) as Vec3 }, ball = f.place[far(`ball_${s}`)]
+  return [at('foot', 0, j.heel[2] + 0.018), [ball[0], ball[1] - j.ball[1], ball[2]], at('ball', 0, j.toe[2])]
+}
+/** Keeps every planted foot in its place: foot and toes go back by what they slid, the knee by half of it. */
+function pinned(c: Cut, rig: Rig): Cut {
+  const n = c.list.length, way = c.loops ? wayOf(c) : [0, 0, 0], list = c.list.map((f) => ({ turn: f.turn, place: f.place.map((p) => [...p] as Vec3) }))
+  for (const s of SIDES) {
+    const soles = c.list.map((f, i) => soleOf(rig, f, s).map((p) => p.map((v, k) => v + c.gone[i][k]) as Vec3)), lowest = (i: number) => soles[i].reduce((a, p, k) => (p[1] < soles[i][a][1] ? k : a), 0), down = c.down[s], by: ([number, number] | undefined)[] = Array(n).fill(undefined)
+    if (down.every(Boolean) && c.loops && Math.hypot(way[0], way[2]) > 0.01) continue
+    const begins = down.flatMap((d, i) => (d && (!down[(i + n - 1) % n] || (!c.loops && !i)) ? [i] : [])), starts = begins.length ? begins : down[0] ? [0] : []
+    for (const b of starts) {
+      const run: number[] = []
+      for (let i = b; run.length < n && (c.loops || i < n) && down[i % n]; i++) run.push(i)
+      // how far the point that carries has slid since the foot came down
+      const slid: [number, number][] = [[0, 0]]
+      for (let k = 1; k < run.length; k++) { const p = lowest(run[k] % n), here = soles[run[k] % n][p], was = soles[run[k - 1] % n][p], wrap = run[k] % n === 0 && run[k] ? way : [0, 0, 0]; slid.push([slid[k - 1][0] + here[0] + wrap[0] - was[0], slid[k - 1][1] + here[2] + wrap[2] - was[2]]) }
+      // who already stood there at the beginning, or still does at the end, stands as the clip beside this one has them
+      const open = !c.loops && b === 0, shut = !c.loops && run.at(-1) === n - 1, mid = slid[slid.length >> 1], still = open ? slid[0] : shut ? slid.at(-1)! : mid
+      run.forEach((i, k) => (by[i % n] = open && shut ? [0, 0] : [still[0] - slid[k][0], still[1] - slid[k][1]]))
+    }
+    if (by.every((v) => !v)) continue
+    // in the air it goes over softly from the one place to the next
+    for (let i = 0; i < n; i++) if (!by[i]) {
+      let a = 1, z = 1
+      while (a < n && (c.loops || i - a >= 0) && !down[(i - a + n) % n]) a++
+      while (z < n && (c.loops || i + z < n) && !down[(i + z) % n]) z++
+      const one = (c.loops || i - a >= 0 ? by[(i - a + n) % n] : undefined) ?? [0, 0], two = (c.loops || i + z < n ? by[(i + z) % n] : undefined) ?? [0, 0], u = soft(a / (a + z))
+      by[i] = [one[0] + (two[0] - one[0]) * u, one[1] + (two[1] - one[1]) * u]
+      down[i] = false
+    }
+    by.forEach((v, i) => { for (const [name, share] of [['calf', 0.5], ['foot', 1], ['ball', 1]] as const) { const p = list[i].place[far(`${name}_${s}`)]; p[0] += v![0] * share; p[2] += v![1] * share } })
+  }
+  return { ...c, list }
+}
+
+/** From and to, in seconds of the clip, that a foot is on the floor. */
+function stands(down: boolean[], seconds: number, loops: boolean): [number, number][] {
+  const out: [number, number][] = [], step = seconds / (loops ? down.length : down.length - 1)
+  down.forEach((d, i) => { if (d) { if (i && down[i - 1]) out.at(-1)![1] = Math.min(seconds, (i + 1) * step); else out.push([i * step, Math.min(seconds, (i + 1) * step)]) } })
+  return out.map(([a, b]) => [+a.toFixed(3), +b.toFixed(3)])
+}
+function finished(name: string, cut: Cut, rig: Rig): Made {
+  const c = pinned(cut, rig), way = c.loops ? wayOf(c) : c.gone.at(-1)!, round = (v: number) => +v.toFixed(4)
+  return {
+    name, frames: c.list.length, seconds: round(c.seconds), loops: c.loops, metres: round(way[2]), ...(c.edge === undefined ? {} : { rise: round(way[1]), edge: round(c.edge) }), left: stands(c.down.l, c.seconds, c.loops), right: stands(c.down.r, c.seconds, c.loops),
+    ...(!c.loops && Math.abs(way[2]) > 0.01 ? { gone: c.gone.map((g) => round(g[2])) } : {}), ...(c.box ? { box: { size: BOX.size, places: c.box.map((p) => p.map(round)) } } : {}), list: c.list,
+  }
+}
+const backwards = (c: Cut): Cut => ({ ...c, list: [...c.list].reverse(), gone: [...c.gone].reverse(), down: { l: [...c.down.l].reverse(), r: [...c.down.r].reverse() }, box: c.box && [...c.box].reverse() })
+
+/** The clips of one person. `rate` is frames in a second of what moves; who only breathes needs a third. */
 export function moves(who: Near, rate = 30): Made[] {
-  const { whole, person, rest } = who, still: Made = { name: 'pose', frames: 1, seconds: 0, loops: true, metres: 0, left: [[0, 0]], right: [[0, 0]], list: [frameOf(forward(rest, grounded(whole.measures, atEase(person))))] }
-  if (!engine) return [still]
-  return [still, gait('walk', who, { action: 'walk' }, rate)]
+  const { whole, person, rest } = who
+  if (!engine) return [{ name: 'pose', frames: 1, seconds: 0, loops: true, metres: 0, left: [[0, 0]], right: [[0, 0]], list: [frameOf(forward(rest, grounded(whole.measures, atEase(person))))] }]
+  const rig = engine.createRig(whole.measures) as Rig, slow = rate / 3, film = new Film(who), clips: [string, Cut][] = []
+  const foot = (t: number): Vec3 => { const f = film.at(t), [l, r] = SIDES.map((s) => f.place[far(`foot_${s}`)]); return [(l[0] + r[0]) / 2, 0, (l[2] + r[2]) / 2] }
+  const WAIT = 4, usual = (seconds: number) => { const a = film.now; film.go(seconds); return a }
+
+  // 1. stand, walk off, three speeds, a run, and stop from walk and run
+  film.go(1)
+  const a = usual(WAIT), rests = stay(film, a, a + WAIT, slow, foot(a))
+  const off = film.now
+  film.tell({ action: 'walk' }).go(8)
+  const walk = cycle(film, off + 3, film.now, rate), halt = film.now
+  film.tell({ action: 'stop' }).go(4.5)
+  const pace = wayOf(walk)[2] / walk.seconds, gaits: [string, Cut][] = [['walk', walk]]
+  let t = film.now
+  film.tell({ action: 'walk' }).go(3)
+  for (const [name, c, long] of [['walk-slow', { action: 'walk', speed: pace * 0.72 }, 7], ['walk-fast', { action: 'walk', speed: pace * 1.28 }, 6], ['run', { action: 'run' }, 6]] as const) {
+    t = film.now
+    film.tell(c).go(long)
+    gaits.push([name, cycle(film, t + 2.5, film.now, rate)])
+  }
+  const run = gaits.at(-1)![1], sprint = film.now
+  film.tell({ action: 'stop' }).go(5)
+  clips.push(['stand', rests], ...gaits)
+  const stop = (name: string, order: number, loop: Cut) => {
+    // from the last landing of the left foot before the word is given
+    let start = 0
+    for (let i = Math.floor(order * TICK); !start; i--) if (film.ticks[i].down.l && !film.ticks[i - 1].down.l) start = i / TICK
+    let end = order + 1
+    while (end < order + 4.3 && Math.hypot(...film.at(end).place[PELVIS].map((v, k) => v - film.at(end + 0.1).place[PELVIS][k])) > 0.0004) end += 0.05
+    clips.push([name, joined(stretch(film, start, end + OVER, rate, foot(start)), loop, rests)])
+  }
+  stop('stop', halt, walk)
+  stop('stop-run', sprint, run)
+
+  // 2. the first step, once with each foot: the weight goes to the other one first
+  const start = (name: string, begin: number) => {
+    // it ends at the landing of the left foot that looks most like the beginning of the walk
+    const lands = [film.lands(begin + 1.5)]
+    lands.push(film.lands(lands[0] + 0.1))
+    const end = lands.reduce((x, y) => (apart(film.at(y), walk.list[0]) < 0.8 * apart(film.at(x), walk.list[0]) ? y : x))
+    clips.push([name, joined(stretch(film, begin, end, rate, foot(begin)), rests, walk)])
+  }
+  for (const s of SIDES) {
+    const begin = film.now
+    film.go(1.2, { stand: { left: s === 'l' ? 0.1 : 0.9 } }).tell({ action: 'walk' }).go(4.5).tell({ action: 'stop' }).go(4.5)
+    const first = SIDES.reduce((x, y) => (film.ticks.findIndex((q, i) => i > (begin + 1) * TICK && !q.down[x]) <= film.ticks.findIndex((q, i) => i > (begin + 1) * TICK && !q.down[y]) ? x : y))
+    start(first === 'l' ? 'start-left' : 'start-right', begin + 0.6)
+  }
+
+  // 3. down on the haunches, there, and up again
+  const low = film.now
+  film.tell({ action: 'crouch' }).go(7)
+  let deep = low
+  while (deep < low + 2.5 && Math.abs(film.at(deep).place[PELVIS][1] - film.at(low + 3).place[PELVIS][1]) > 0.003) deep += 0.05
+  const crouch = stay(film, low + 3, low + 7, slow, foot(low)), up = film.now
+  film.tell({ action: 'stop' }).go(3.5)
+  clips.push(['crouch-down', joined(stretch(film, low, deep + OVER, rate, foot(low)), rests, crouch)], ['crouch', crouch], ['crouch-up', joined(stretch(film, up, up + 2.4, rate, foot(low)), crouch, rests)])
+
+  // 4. a box from the floor, and the same backwards to put it down
+  const grab = film.now
+  film.take(BOX.size, BOX.mass).go(5)
+  let held = grab + 2
+  while (held < grab + 4.6 && Math.hypot(...film.at(held).place[PELVIS].map((v, k) => v - film.at(held + 0.1).place[PELVIS][k])) > 0.0005) held += 0.05
+  const lift = stretch(film, grab, held, rate, foot(grab)), begun = joined(lift, rests, { ...rests, list: [lift.list.at(-1)!], gone: [[0, 0, 0]], down: { l: [true], r: [true] } })
+  clips.push(['lift', begun], ['put-down', backwards(begun)])
+
+  // 5. stairs
+  for (const direction of ['up', 'down']) {
+    const own = new Film(who).go(0.5).tell({ action: 'stairs', direction, riser: 0.17, count: 14 })
+    // some take their time
+    while (own.climbed < 0.9 && own.now < 60) own.go(1)
+    clips.push([`stairs-${direction}`, climb(own, rate)])
+  }
+  return clips.map(([name, c]) => finished(name, c, rig))
+}
+/** One turn on the stairs, from the middle of the flight. */
+function climb(film: Film, rate: number): Cut {
+  const y = film.ticks.map((t) => t.frame.place[PELVIS][1]), first = y[0], total = 14 * film.flight.riser, at = (share: number) => y.findIndex((v) => (v - first) / total > share) / TICK
+  return cycle(film, at(0.25), at(0.85), rate, film.flight)
 }
