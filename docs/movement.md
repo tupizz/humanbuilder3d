@@ -320,6 +320,10 @@ Before, it was 16 to 18 %, and for a moment they looked about to sit down.
 The recordings have a sample every 0.12 s, too few to show the push that begins a flight, so the body left the floor without one and fell.
 Now it gets the push, the arc and the speed ahead that the time in the air asks for.
 
+Hands and forearms keep off trunk and thighs, judged on the skin and not on a model of it.
+The shape they keep off was a tube, thinner than the belly, and the test had the same tube: on the skin a hand went 40 to 69 mm into the body of all five people.
+The trunk is now a stack of ellipses from hip to chest, and the test measures a walk, a run and a stop against the outline of the skin, with 12 mm allowed; ours reach 6 mm.
+
 Between a walk and a run the arms take longer than the legs.
 The elbows bend within a stride and a quarter and the swing of a run is there after three, because at once an elbow closed at 600 degrees a second, twice as fast as anywhere in the run itself.
 No recording shows that change, so its length is our choice.

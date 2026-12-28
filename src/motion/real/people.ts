@@ -474,6 +474,8 @@ export class People {
     // who sets off from rest stands otherwise than those in the hall did, and has the whole first step to lose it
     this.lands = lands
     this.fades = source instanceof Playing && source.piece.kind === 'start' ? 1.1 : 0.45
+    if (this.source === this.walking) this.clear.take(this.gait.clear)
+    else if (source === this.walking) this.gait.clear.take(this.clear)
     this.source = source
     this.own = true
     this.t = 0
@@ -653,8 +655,7 @@ export class People {
       }
       this.sag += by
     }
-    for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
-    this.clear.rest(dt)
+    this.clear.watch(solved, dt)
     if (look.hands) solved = this.doing!.grip(solved, look.hands)
     for (const side of SIDES) {
       const st = this.feet[side], was = st.goal.ankle

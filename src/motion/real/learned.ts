@@ -632,7 +632,6 @@ export class Learned {
     const onto2 = (name: string, engine: number, when: number, side: Side) => mix(engine, both(name, when, side), g)
     const arms = { l: arm('l'), r: arm('r') }
     const free = () => ({ l: this.clear.free(arms.l, 'l'), r: this.clear.free(arms.r, 'r') })
-    this.clear.rest(dt)
 
     const once = () => solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: free(), gaze, balance: { over: [com[0], com[1]] } }, this.angles)
     const run = () => {
@@ -726,7 +725,7 @@ export class Learned {
       if (!again) break
       solved = run()
     }
-    for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
+    this.clear.watch(solved, dt)
     for (const side of SIDES) this.palm[side] = this.wristFor(solved.world, side, w.hand(side === 'l' ? p : p + 0.5) * g * (1 - bent) * swing, arms[side].pronation ?? 0)
     if (q === 0 && g >= 1) for (const side of SIDES) if (contact[side] && !this.frame.contact[side]) {
       const knee = solved.angles[side]!.leg!.knee!, like = w.foot('swingKnee', 1, side)
