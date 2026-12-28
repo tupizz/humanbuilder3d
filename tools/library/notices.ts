@@ -13,7 +13,7 @@ export const notices = (withThree: boolean): string => `${[...(withThree ? ['LIC
 const LINK = `<a id="licences" href="./licences.txt"></a>
     <style>
       #licences { display: grid; place-items: center; width: max-content; min-height: 44px; margin: 0 auto; padding: 0 12px; font-size: 12px; color: inherit; opacity: 0.6; text-decoration: none; }
-      #licences::before { content: 'Licences'; }
+      #licences::before { content: 'Licenses'; }
       :lang(pt) #licences::before { content: 'Licenças'; }
       #licences:is(:hover, :focus-visible) { opacity: 1; text-decoration: underline; }
     </style>`

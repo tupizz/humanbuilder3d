@@ -19,6 +19,12 @@ Given to the public domain with CC0, named here with thanks
   Reznick and others 2021, stairs. https://doi.org/10.6084/m9.figshare.c.5175254
   Lencioni, Carpinella, Rabuffetti, Marzegan and Ferrarin 2019, walking and stairs. https://doi.org/10.6084/m9.figshare.c.4494755
 
+Under the MIT License, whose text has a file of its own
+
+  StayStill, Eneko Atxa Landa, Elena Lazkano, Igor Rodriguez Rodriguez and Taras Kucherenko 2026. https://zenodo.org/records/18741736
+  Its authors ask to be cited: "StayStill: A Large-Scale 3D Idle Animation Dataset", arXiv:2605.13693.
+  Changed: cut into short pieces of people waiting. Used where people wait.
+
 Works of the United States Government
 
   ANSUR II, U.S. Army Natick Soldier Research, Development and Engineering Center, 2012.

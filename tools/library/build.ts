@@ -1,13 +1,14 @@
-/** node tools/library/build.ts : writes dist-lib, the folder that npm packs. */
+/** node tools/library/build.ts [folder] : writes dist-lib, the folder that npm packs, or another empty folder. */
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { rolldown, type Plugin } from 'rolldown'
 import { filesOf, licences, notices } from './notices.ts'
 
-const root = join(import.meta.dirname, '../..'), out = join(root, 'dist-lib'), dist = join(out, 'dist')
+const root = join(import.meta.dirname, '../..'), out = resolve(root, process.argv[2] ?? 'dist-lib'), dist = join(out, 'dist')
 const NAME = 'humanbuilder3d'
 const DATA = ['src/body/data/person-2.bin', 'src/body/data/folds-2.bin', 'src/head/data/head-1.bin', 'src/person/data/neck-1.bin']
+if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'THIRD_PARTY_NOTICES.txt'))) throw new Error(`${out} holds something else: name an empty folder`)
 rmSync(out, { recursive: true, force: true })
 mkdirSync(join(dist, 'data'), { recursive: true })
 for (const file of DATA) copyFileSync(join(root, file), join(dist, 'data', basename(file)))

@@ -16,6 +16,7 @@ is drawn, and tables of our own were added for sex, body mass, age and the sprea
 The code was written again in TypeScript.
 
 The tongue was adapted by Google from work by Salvador Medina under the MIT License, whose text stands at the end.
+It comes from https://github.com/salmedina/SpeechDrivenTongueAnimation.
 Its author asks to be cited: Medina and others, "Speech Driven Tongue Animation", CVPR 2022, https://doi.org/10.1109/CVPR52688.2022.01976.
 
 --------------------------------------------------------------------------------
