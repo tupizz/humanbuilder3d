@@ -27,7 +27,7 @@ export const view: View = {
   id: 'life',
   label: 'Vida',
   order: 3,
-  mount({ stage, panel }) {
+  mount({ stage, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     const measuring = query.has('measure'), blind = query.has('prova'), frozen = query.has('t')
     // ?roupa=pintada: clothes that cost nothing, for measuring
@@ -92,6 +92,7 @@ export const view: View = {
       again()
       world.visible = running = true
       test?.begin()
+      arrived()
       page.PERSON = true
     }
     const clear = () => {

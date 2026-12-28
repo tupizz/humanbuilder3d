@@ -26,7 +26,7 @@ function own(): Worker {
 }
 const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }).'
 
-export function workshop({ base, worker: make = own }: WorkshopOptions) {
+export function workshop({ base, worker: make = own }: WorkshopOptions, loading?: (share: number) => void) {
   const folder = base === undefined ? undefined : new URL(String(base).replace(/\/?$/, '/'), document.baseURI)
   const files = Object.fromEntries(Object.entries(beside()).map(([name, url]) => [name, (folder ? new URL(name, folder) : url).href])) as Record<FileName, string>
   const worker = make(), waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
@@ -43,6 +43,7 @@ export function workshop({ base, worker: make = own }: WorkshopOptions) {
   worker.onerror = (e) => fail(`The worker of humanbuilder3d did not start${e.message ? `: ${e.message}` : ''}.${HELP}`)
   worker.onmessage = ({ data }: MessageEvent<Answer>) => {
     if ('fixed' in data) return know(data.fixed)
+    if ('loaded' in data) return loading?.(data.loaded)
     if ('holds' in data) return
     if (data.id === undefined) return fail(('error' in data ? data.error : '') + HELP)
     const one = waiting.get(data.id)
@@ -66,6 +67,7 @@ export function workshop({ base, worker: make = own }: WorkshopOptions) {
     helper.onmessage = ({ data }: MessageEvent<Answer>) => {
       if ('holds' in data) own.ready = true
       else if ('near' in data) own.answer?.(data.near)
+      else if ('loaded' in data) return
       else lost()
     }
     own.send({ files, follows: true })

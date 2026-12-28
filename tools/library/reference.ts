@@ -132,7 +132,7 @@ export function api(types: string): string {
   const isThing = (p: Part) => p.kind === 'class' || p.kind === 'function' || p.kind === 'const', used = new Set<string>()
   const section = (name: string, list: Part[]) => { for (const p of list) used.add(p.name); return `## ${name}\n\n${list.map(written).join('\n\n')}` }
   const body = [
-    section('People in a scene', ['People', 'Human', 'PeopleOptions', 'AddOptions', 'WorkshopOptions', 'Clothes', 'Look'].map(one)),
+    section('People in a scene', ['People', 'Human', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look'].map(one)),
     section('What people do', LATER.map(one)),
     section('A studio', ['createStudio', 'StudioOptions', 'Studio'].map(one)),
     section('The record of a person', record.filter((p) => !LATER.includes(p.name)).sort((a, b) => +isThing(b) - +isThing(a))),

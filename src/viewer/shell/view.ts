@@ -7,5 +7,5 @@ export interface View {
   label: string
   order: number
   /** builds the scene objects and controls; returns the function that removes them */
-  mount(context: { stage: Stage; store: PersonStore; panel: HTMLElement }): () => void
+  mount(context: { stage: Stage; store: PersonStore; panel: HTMLElement; /** call it when people come to stand on the stage */ arrived(): void }): () => void
 }

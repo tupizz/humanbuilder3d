@@ -28,7 +28,8 @@ export interface Made { id: number; person: Person; whole: Whole; breaths: Breat
 export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
 /** `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. */
 export type Asked = { files: Record<FileName, string>; follows?: boolean } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { near: Person; id: number }
-export type Answer = { fixed: Fixed } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id?: number; error: string }
+/** `loaded` is the share of the files that has come, 0 to 1. */
+export type Answer = { fixed: Fixed } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id?: number; error: string }
 
 const answer = (message: Answer) => postMessage(message)
 

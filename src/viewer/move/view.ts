@@ -26,7 +26,7 @@ export const view: View = {
   id: 'move',
   label: 'Movimento',
   order: 2,
-  mount({ stage, store, panel }) {
+  mount({ stage, store, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     let action = ACTIONS.find((a) => a.id === query.get('do')) ?? ACTIONS[0]
     // the studio floor would hide whatever is below the first level
@@ -72,6 +72,7 @@ export const view: View = {
         info.buildMs = Math.round(buildMs)
         info.changeMs = Math.round(changeMs)
         costs?.add('person', changeMs)
+        arrived()
         Object.assign(window, { PERSON: true })
       },
       near(near, person, grey, changeMs) {
