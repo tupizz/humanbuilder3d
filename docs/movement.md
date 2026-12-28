@@ -208,6 +208,7 @@ Each number is the median person, 95 of 100 people, and the highest.
 | Something light | 1 | 15 | | 0 | 4.6 | | 0 |
 
 One stride against the next, 1503 pairs of 137 people walking: place 29 mm (95 of 100 pairs under 66), speed 0.20 m/s (0.55), angle 3.9 degrees (10).
+Ours, 32 pairs of five people at their own pace: 22 mm, 0.20 m/s and 3.8 degrees, so strides are as uneven as measured but for place, and `UNEVEN` stays at 0.45: at 0.6 speed and angle are past the people.
 So nobody walks the same stride twice within 1 degree, and a cycle that repeats exactly is unlike people.
 
 What follows for the limits. The first is in `JOINS` since `move-real-1`; the others are proposals and `ALLOWED` is unchanged:
