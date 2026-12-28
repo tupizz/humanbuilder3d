@@ -6,7 +6,7 @@ import { rotate } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import type { Frame } from '../../src/motion/mover.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { HOIST, type Thing } from '../../src/motion/real/acting.ts'
+import { TooWide, HOIST, type Thing } from '../../src/motion/real/acting.ts'
 import { ball, box, BOXES } from './things.ts'
 import { someone } from './body.ts'
 import { known } from '../../src/motion/analyse.ts'
@@ -137,7 +137,13 @@ if (who === 'broken') {
     const boxed = kind === 'lift' || kind === 'shoulder'
     for (let k = 0; k < (process.env.ONE ? 1 : 9) && k < all.filter((p) => p.kind === (kind === 'shoulder' ? 'lift' : kind)).length; k++)
       for (const b of boxed ? BOXES.map(box) : [kind === 'pick' ? ball() : undefined]) {
-        const x = film(s, kind, k, b), name = `${who} ${kind} ${k}${boxed ? ` ${b!.mass} kg` : ''}`
+        const name = `${who} ${kind} ${k}${boxed ? ` ${b!.mass} kg` : ''}`
+        let x: Film
+        try { x = film(s, kind, k, b) } catch (e) {
+          if (!(e instanceof TooWide)) throw e
+          console.log(name.padEnd(20), e.message)
+          continue
+        }
         console.log(name.padEnd(20), line(check(x.ticks, 0, 9, FASTEST)))
         console.log(''.padEnd(20), say(holds(x)))
       }
