@@ -61,15 +61,25 @@ function outline(points: Vec3[], low: number, high: number): Outline {
       const k = Math.round((Math.atan2(p[0], p[2] - z) / (2 * Math.PI)) * TURNS + TURNS) % TURNS
       out[k] = Math.max(out[k], Math.hypot(p[0], p[2] - z))
     }
-    if (near.length) for (let k = 0; k < TURNS; k++) if (!out[k]) {
-      let a = 1, b = 1
-      while (a < TURNS && !out[(k + TURNS - a) % TURNS]) a++
-      while (b < TURNS && !out[(k + b) % TURNS]) b++
-      out[k] = (out[(k + TURNS - a) % TURNS] * b + out[(k + b) % TURNS] * a) / (a + b)
-    }
     middle.push(z)
     reach.push(out)
   }
+  // rows of skin lie up to 5 cm apart: a place without any is between the rows above and below, or else between its neighbours
+  const found = reach.map((r) => r.slice())
+  reach.forEach((out, i) => {
+    if (!found[i].some((v) => v)) return
+    for (let k = 0; k < TURNS; k++) if (!out[k]) {
+      const under = [1, 2].find((d) => found[i - d]?.[k]), over = [1, 2].find((d) => found[i + d]?.[k])
+      if (under && over) out[k] = (found[i - under][k] * over + found[i + over][k] * under) / (under + over)
+    }
+    const known = out.slice()
+    for (let k = 0; k < TURNS; k++) if (!out[k]) {
+      let a = 1, b = 1
+      while (a < TURNS && !known[(k + TURNS - a) % TURNS]) a++
+      while (b < TURNS && !known[(k + b) % TURNS]) b++
+      out[k] = (known[(k + TURNS - a) % TURNS] * b + known[(k + b) % TURNS] * a) / (a + b)
+    }
+  })
   return { low, middle, reach, most: Math.max(...reach.map((r) => Math.max(...r))), centre: middle.reduce((s, z) => s + z, 0) / middle.length }
 }
 
@@ -93,12 +103,12 @@ function spread(points: Vec3[], carried: number[], { low, middle }: Outline): Fl
   })
 }
 
-/** What an outline carries at a point. */
-function carriedAt({ low, middle }: Outline, rows: Float32Array[], p: Vec3): number {
-  const at = clamp((p[1] - low) / LEVEL, 0, rows.length - 1.001), i = Math.floor(at), f = at - i
+/** What an outline carries at a point, for each of the things it carries. */
+function carriedAt({ low, middle }: Outline, carry: Float32Array[][], p: Vec3): number[] {
+  const at = clamp((p[1] - low) / LEVEL, 0, middle.length - 1.001), i = Math.floor(at), f = at - i
   const turn = (Math.atan2(p[0], p[2] - middle[i]) / (2 * Math.PI)) * TURNS + TURNS, k = Math.floor(turn), g = turn - k
   const row = (r: Float32Array) => r[k % TURNS] * (1 - g) + r[(k + 1) % TURNS] * g
-  return row(rows[i]) * (1 - f) + row(rows[i + 1]) * f
+  return carry.map((rows) => row(rows[i]) * (1 - f) + row(rows[i + 1]) * f)
 }
 
 /** Metres outside the outline, less than nothing inside. Above and below it: far away, or with `capped` round the end. */
@@ -164,8 +174,8 @@ export interface Form {
   /** how high a hand on the hip lies */
   waist: number
   trunk: Outline
-  /** how much the skin of the trunk goes with the leg at each place of its outline, 0 to 1 */
-  legs: Float32Array[]
+  /** how much the skin of the trunk goes with each bone of the spine, from the pelvis up, and with the leg, at each place of its outline: shares that make one */
+  carry: Float32Array[][]
   head: Outline
   upper: number
   fore: number
@@ -237,18 +247,32 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
     cover(ends.reduce((a, i) => (long(less(open.skin[i], root)) > long(less(open.skin[a], root)) ? i : a)), by)
   }
   // where the skin is furthest from all of them, open or half closed
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 26; i++) {
     const bare = own.map((_, v) => Math.max(...arms.slice(0, 3).map(({ hand, skin }) => outsideHand(skin[v], hand)))), v = bare.indexOf(Math.max(...bare)), gaps = open.hand.map((b) => long(less(open.skin[v], b.at)) - b.radius)
     cover(v, gaps.indexOf(Math.min(...gaps)))
   }
   const body = /^(pelvis|spine|hip_half|thigh)/, trunk = outline(pick(body, hanging.point), at('thigh_l')[1] - 0.32, at('upperarm_l')[1] - 0.06)
-  // the bone between pelvis and thigh turns half as far
-  const leg = names.flatMap((n, v) => (body.test(n) ? [[0, 1, 2, 3].reduce((s, k) => s + skin.skinWeight[v * 4 + k] * (/^thigh/.test(BONES[skin.skinIndex[v * 4 + k]]) ? 1 : /^hip_half/.test(BONES[skin.skinIndex[v * 4 + k]]) ? 0.5 : 0), 0)] : []))
+  const parts = names.flatMap((n, v) => {
+    if (!body.test(n)) return []
+    const share = [0, 0, 0, 0, 0]
+    for (let k = v * 4; k < v * 4 + 4; k++) {
+      const by = BONES[skin.skinIndex[k]], w = skin.skinWeight[k]
+      // the bone between pelvis and thigh turns half as far
+      if (/^hip_half/.test(by)) (share[0] += w / 2), (share[4] += w / 2)
+      else share[/^thigh/.test(by) ? 4 : Math.max(0, SPINE.indexOf(bone(by)))] += /^(pelvis|spine|thigh)/.test(by) ? w : 0
+      if (!/^(pelvis|spine|thigh|hip_half)/.test(by)) share[3] += w
+    }
+    // when the leg bends the folds hold the skin above the joint back
+    const held = share[4] * (1 - FOLLOWS) * clamp((hanging.point(v)[1] - at('thigh_l')[1]) / 0.05 + 1, 0, 1)
+    share[0] += held
+    share[4] -= held
+    return [share]
+  })
   return {
     rest, upper, fore,
     waist: at('spine_01')[1] - 0.02,
     trunk,
-    legs: spread(pick(body, hanging.point), leg, trunk),
+    carry: [0, 1, 2, 3, 4].map((i) => spread(pick(body, hanging.point), parts.map((share) => share[i]), trunk)),
     head: outline([...head, ...pick(/^neck/, hanging.point)], Math.min(...ys) - 0.05, Math.max(...ys)),
     chin: head.filter((p) => Math.abs(p[0]) < 0.015 && p[2] > front).reduce((a, b) => (b[1] < a[1] ? b : a)),
     girdle: Array.from({ length: 33 }, (_, i) => {
@@ -259,10 +283,10 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
   }
 }
 
+/** how much of its weight to the leg the skin above the hip joint really follows, tried on three bodies: with all of it the outline was up to 12 mm off, with this 6 */
+const FOLLOWS = 0.3
 const THIGHS = ['thigh_l', 'thigh_r'].map(bone)
 const SPINE = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map(bone)
-/** metres above the hip joint where no skin goes with the leg any more */
-const HIP = 0.2
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 export class Shape {
@@ -345,17 +369,18 @@ export class Shape {
 
   /** From the world to where the point was on the trunk at rest. */
   atRest({ spine, thighs }: Trunk, p: Vec3): Vec3 {
-    const { rest } = this.form, back = (i: number): Vec3 => plus(spine[i].local(p), rest[SPINE[i]])
-    let out = back(3)
-    for (let i = 2; i >= 0 && out[1] < rest[SPINE[i + 1]][1]; i--) out = along(out, back(i), clamp((rest[SPINE[i + 1]][1] - out[1]) / 0.08, 0, 1))
-    // about the hip the skin goes partly with the leg
-    const side = Number(out[0] < 0), hip = rest[THIGHS[side]], still = out
-    if (out[1] < hip[1] + HIP) for (let i = 0; i < 2; i++) {
-      const share = carriedAt(this.form.trunk, this.form.legs, out)
-      if (!share) break
-      out = along(still, plus(thighs[side].local(p), hip), share)
-      // between two legs apart, the other half of the body is no part of this leg
-      if (Number(out[0] < 0) !== side) out[0] = 0
+    const { rest, trunk, carry } = this.form, ways = spine.map((frame, i) => plus(frame.local(p), rest[SPINE[i]]))
+    let out = ways[1]
+    for (let i = 0; i < 3; i++) {
+      const share = carriedAt(trunk, carry, out), side = Number(out[0] < 0), all: Vec3 = [0, 0, 0]
+      share.forEach((w, k) => {
+        if (w < 0.005) return
+        const way = k < 4 ? ways[k] : plus(thighs[side].local(p), rest[THIGHS[side]])
+        // between two legs apart, the other half of the body is no part of this leg
+        const across = k === 4 && Number(way[0] < 0) !== side ? 0 : way[0]
+        ;(all[0] += w * across), (all[1] += w * way[1]), (all[2] += w * way[2])
+      })
+      out = all
     }
     return out
   }
