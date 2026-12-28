@@ -77,7 +77,8 @@ async function work(): Promise<void> {
           if (worn) roots.head = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
           const made: Made = { id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: performance.now() - dressed, clothesMs: dressed - built }
           answer({ id, made })
-          later.push({ id, made, step: 'lids' })
+          // the last one asked for is the one who is waited for
+          later.unshift({ id, made, step: 'lids' })
         } catch (error) {
           answer({ id, error: String(error) })
         }
@@ -88,7 +89,7 @@ async function work(): Promise<void> {
         if (gone.delete(id)) continue
         if (step === 'lids') {
           answer({ id, lids: lidMoves(base, plan, person, whole) })
-          if (worn) later.push({ ...task, step: 'moves' })
+          if (worn) later.unshift({ ...task, step: 'moves' })
         } else if (worn) {
           const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, usual(whole.measures, person))
           for (let i = 1; ; i++) {

@@ -28,8 +28,8 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
   let shown: { figure: Figure; pace: Pace; person: Person } | undefined
   const middleOf = (figure: Figure, origin: number[]) => figure.skull.localToWorld(new THREE.Vector3(...origin))
   const build = wholeBuilder({
-    ready(built, changeMs, again) {
-      const { person, whole } = built, old = shown, pace = again && old ? old.pace : createPace(whole.measures, person, command), next = figure(built, again ? old?.figure.handOver() : undefined)
+    ready(built, changeMs, stood) {
+      const { person, whole } = built, old = shown, again = !stood, pace = again && old ? old.pace : createPace(whole.measures, person, command), next = stood ?? figure(built, old?.figure.handOver())
       if (again) pace.again(whole.measures, person)
       sight.meet(person, whole.head)
       replace(world, old?.figure, next)
@@ -79,9 +79,8 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
     },
     dispose() {
       stop()
-      build.stop()
+      build.stop(shown?.figure)
       sight.dispose()
-      shown?.figure.dispose()
       stage.scene.remove(world)
     },
   }
