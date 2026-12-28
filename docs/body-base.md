@@ -109,7 +109,12 @@ The clothes are paint on the skin: they have no thickness, no fold and no hem th
 With both arms straight up a notch stays between shoulder and neck.
 With the arm 60 degrees ahead its inner side lies up to 23 mm inside the chest of a heavy woman, hidden where the two touch.
 In a crouch the worst of 40 people has 26 folded edges, most of them hidden in the crease of the armpit.
-The waistband moves the net a little, not the shape: 95 % of the breadths and depths around it change by less than 0.5 mm, the worst, at a crease in the flank of a heavy person, by 3 mm.
+The waistband moves the net a little, not the shape: 95 % of the breadths and depths around it change by less than 0.5 mm on a straight body and 0.8 mm on a bent one, the worst, at a crease in the flank of a heavy person, by 3 mm.
+Age and posture turn triangles over: 156 more in 200 drawn people than in the same people at 25, 124 of them on the pelvis, between the legs.
+At the ends of the spread of posture a few more turn on both thumbs and on the right index, at most 2 square millimetres, open hand only; we did not see them at normal size.
+In hard folds the light is that of a smoother skin. The groin looks flatter than it is and the back of the knee a little: long trousers hide both, short clothes will show them. Inside the elbow the difference is slight, and in a closed hand there is none to see.
+The backs of men start 10 degrees flatter than X-rays, and nearly everybody carries the head a little ahead, because the model's own body does.
+What chest and calf do after 65 is a guess, and so is how much of the shapes of age somebody has.
 The bow of a leg moves the skin of the knee and leaves its joint in place, 17 mm off at the most.
 The low back of a heavy person rounds too much in a crouch, a woman's chest hardly rises with the arms, and muscles keep their shape when a joint bends.
 The toe joint lies further ahead of the ankle than in the formula body, and the movement, tuned on that one, slides more on the way down a stair.
