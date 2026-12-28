@@ -135,7 +135,9 @@ describe('the arms between a walk and a run', () => {
       // both elbows together, so that what each does within a stride does not count
       const a = mean[from], b = mean[to], share = (i: number) => (mean[i] - a) / (b - a), at = (x: number) => { let i = from; while (share(i) < x) i++; return i }
       expect(at(0.9) - at(0.1)).toBeGreaterThanOrEqual(step)
-      for (const k of [0, 1]) expect(turns(rows, 'arm', k, from, to)).toBeLessThanOrEqual(turns(rows, 'thigh', k, from, to))
+      // the stretch begins within a stride, and one leg may have turned just before it
+      const legs = Math.max(...[0, 1].map((k) => turns(rows, 'thigh', k, from, to)))
+      for (const k of [0, 1]) expect(turns(rows, 'arm', k, from, to)).toBeLessThanOrEqual(legs)
     }
   })
 })
