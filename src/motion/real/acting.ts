@@ -26,7 +26,8 @@ export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: 
 const TAU = Math.PI * 2
 /** air between the body and what it carries, metres */
 const ROOM = 0.03
-const HANDS = 0.41
+/** how open the hands are that lie on the sides of a box, of a fist */
+export const HANDS = 0.41
 /** as far as the shin leans with the heel down, and how far the weight stays ahead of the ankles, metres */
 const SHIN = 40 * deg
 const AHEAD = 0.045
@@ -197,7 +198,7 @@ const LAG = [0.09, 0.24] as const
 
 /** A recorded piece done with our own feet and hands. */
 export class Acting extends Playing {
-  readonly thing?: Thing
+  override readonly thing?: Thing
   /** for somebody who stays down until told to rise */
   override hold = false
   /** how much of breath and sway is there, how long somebody has been down, and how high the chest is */
@@ -363,6 +364,13 @@ export class Acting extends Playing {
     return this.quiet
   }
   override get holding() {
+    return !!this.way
+  }
+  /** With a box in both hands before the belly, come to rest: where it is held, metres over its lower face. */
+  override get laden(): number | undefined {
+    return this.way && !this.top && this.t >= this.way.to ? this.way.grip : undefined
+  }
+  override get boxed() {
     return !!this.way
   }
   override get quiet() {

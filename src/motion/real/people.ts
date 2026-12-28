@@ -22,8 +22,10 @@ import { checked, type Worn } from '../worn.ts'
 import type { Acting, Thing } from './acting.ts'
 import { Clearance } from './clear.ts'
 import type { Doing } from './doing.ts'
+import type { Laden } from './laden.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
+import { shorter } from './load.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, within, wrap, type Side } from './legs.ts'
 import type { Known } from './known.ts'
 import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
@@ -220,6 +222,8 @@ export class People {
 
   /** A promise only when curves have to come first; it rejects when they cannot be had, and then nothing changes. */
   command(c: Command): Promise<void> | undefined {
+    const full = this.laden || (this.source instanceof Playing && this.source.boxed)
+    if (full && c.action !== 'walk' && c.action !== 'turn' && c.action !== 'stop') throw new Error(`nobody can ${c.action === 'stairs' ? 'take the stairs' : c.action} with both hands full: put the box down first`)
     if (c.action !== 'turn') this.wanted = undefined
     const load = c.action === 'stairs' ? this.known.need('stairs') : c.action === 'crouch' ? this.known.need('acts') : undefined
     if (!load) return void this.order(c)
@@ -233,7 +237,12 @@ export class People {
 
   private order(c: Command) {
     const { acting } = this
-    if (acting) {
+    if (acting?.boxed) {
+      // a box is held before the belly by whoever has come to rest with it; one on the shoulder stays there
+      if (c.action === 'walk' && acting.laden === undefined) this.later.splice(0, Infinity, c)
+      if (c.action !== 'walk' || acting.laden === undefined) return
+      this.takes(acting.thing!, acting.laden)
+    } else if (acting) {
       // up first, then whatever comes next
       if (c.action === 'crouch' && acting.hold) return
       acting.hold = false
@@ -243,7 +252,7 @@ export class People {
       this.prepare('crouch', undefined, false, c.depth).hold = true
       return void this.act()
     }
-    const still = this.standing, plays = this.source !== this.walking, { state } = this.frame
+    const still = this.standing || !!this.laden && !!acting, plays = this.source !== this.walking, { state } = this.frame
     // the newest wish takes the place of one that still waits, unless it only says which way
     if (c.action !== 'turn') this.later.splice(0, Infinity, ...this.later.filter((q) => q.action === 'turn' && this.spare))
     if (this.spare || (plays && !still)) return void (this.spare || c.action !== 'stop' ? this.later.push(c) : 0)
@@ -268,6 +277,22 @@ export class People {
   /** Crouching, or with something in the hands. */
   private get acting() {
     return this.source instanceof Playing && this.source.hold !== undefined ? this.source : undefined
+  }
+  /** what is in both hands of somebody who goes about */
+  private laden?: Laden
+  private takes(thing: Thing, grip: number) {
+    this.laden = this.doing!.carries(thing, grip, this.shape, this.middle(this.frame), this.facing(), this.ease.body, this.gait.walk)
+  }
+  /** the middle of the hip joints of a pose */
+  private middle({ world }: Pick<Frame, 'world'>): Vec3 {
+    const p = world.position[bone('pelvis')], by = rotate(world.rotation[bone('pelvis')], this.hips)
+    return [p[0] + by[0], p[1] + by[1], p[2] + by[2]]
+  }
+  /** a gait of this person, with what they carry */
+  private newGait() {
+    const gait = new Learned(this.rig, this.person, this.known.curves, this.draw)
+    gait.burden = this.laden?.much ?? 0
+    return gait
   }
   private doing?: Doing
   private next?: Acting
@@ -335,7 +360,7 @@ export class People {
     }
     if (this.source instanceof Playing) {
       if (this.spare?.ready && this.source.over) this.join(dt)
-      else if (this.later.length && !this.spare && (this.source.quiet || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
+      else if (this.later.length && !this.spare && (this.source.quiet || this.source.laden !== undefined || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
       else if (!this.spare && this.source.over && !this.source.holding) this.fresh()
     } else if (this.later.length && !this.waiting && this.standing) this.order(this.later.shift()!)
   }
@@ -406,7 +431,7 @@ export class People {
     return (this.body.x - at.x) * Math.sin(at.heading) + (this.body.z - at.z) * Math.cos(at.heading)
   }
   private setOff(c: { speed?: number; heading?: number }) {
-    const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), speed = c.speed ?? gait.walk.chosen
+    const gait = this.newGait(), speed = c.speed ?? gait.chosen
     gait.command({ action: 'walk', speed })
     if (c.heading !== undefined) this.later.push({ action: 'turn', heading: c.heading })
     // the foot that carries less goes first
@@ -423,7 +448,7 @@ export class People {
     at.z = stands[stay].z - z
     for (const s of SIDES) pin(piece.stands[s][0], stands[s], at)
     const said = piece.said
-    const full = gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') * this.leg
+    const full = gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') * this.leg * shorter(gait.burden)
     piece.shorten(free, FIRST * full)
     piece.shorten(stay, SECOND * full)
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
@@ -454,7 +479,7 @@ export class People {
 
   /** The engine stands where this person stands, for whatever has no recording yet. */
   private fresh() {
-    const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), p = this.prints()
+    const gait = this.newGait(), p = this.prints()
     this.walking = new Walking(gait, (a, w) => this.read(a, w), { x: (p.l.x + p.r.x) / 2, y: this.level(), z: (p.l.z + p.r.z) / 2, heading: this.facing() }).among(this.flights)
     this.change(this.walking, 1 / 60)
   }
@@ -560,12 +585,14 @@ export class People {
   }
 
   private pose(dt: number): Frame {
-    const look = this.source.look(), b = (this.body = this.blend(look.body)), L = this.leg
+    const look = this.source.look(), L = this.leg, { laden } = this
+    this.body = this.blend(look.body)
+    const b = laden ? laden.bend(this.body, dt) : this.body
     // no higher than a leg from the floor: that of the higher foot, or the body fell by 12 cm as the other one set out for the step below
     const floor = this.source instanceof Playing ? this.level() : Math.max(this.frame.step.l.y, this.frame.step.r.y)
     const pelvis = { tilt: b.tilt, list: b.list, turn: b.turn }, spine = { flex: b.flex, side: b.side, twist: b.twist }
-    const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')], mid = rotate(local, this.hips)
-    const position: Vec3 = [b.x - mid[0], Math.min(b.y, floor + this.shape.ankle + 1.005 * L) - mid[1], b.z - mid[2]]
+    const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')], mid = rotate(local, this.hips), [aside, ahead] = laden?.shift(this.frame.com) ?? [0, 0]
+    const position: Vec3 = [b.x - mid[0] - aside, Math.min(b.y, floor + this.shape.ankle + 1.005 * L) - mid[1], b.z - mid[2] - ahead]
     const hipOf = (side: Side): Vec3 => {
       const h = rotate(local, [0, 1, 2].map((k) => this.rig.rest[bone(`thigh_${side}`)][k] - this.rig.rest[bone('pelvis')][k]) as Vec3)
       return [position[0] + h[0], position[1] + h[1], position[2] + h[2]]
@@ -705,10 +732,11 @@ export class People {
       this.sag += by
     }
     this.clear.watch(solved, dt, this.frame.speed)
+    if (laden) look.hands = laden.hold(this.middle(solved), this.source === this.walking ? this.walking.frame().heading : this.facing(), dt)
     if (look.hands) {
       solved = this.doing!.grip(solved, look.hands)
       // what comes next takes the arms over from where they are, not from where they would hang
-      for (const s of SIDES) if (look.hands[s]?.weight) for (const n of ARM) b[`${s}.${n}`] = solved.angles[s]!.arm![n] ?? 0
+      for (const s of SIDES) if (look.hands[s]?.weight) for (const n of ARM) this.body[`${s}.${n}`] = solved.angles[s]!.arm![n] ?? 0
     }
     for (const side of SIDES) {
       const st = this.feet[side], was = st.goal.ankle
@@ -716,7 +744,7 @@ export class People {
       st.goal = goals[side]
     }
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
-    if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || (own * Math.max(this.clear.out.l, this.clear.out.r) < 1e-3 && this.same(solved, base)))) this.own = false
+    if (this.source === this.walking && !laden && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || (own * Math.max(this.clear.out.l, this.clear.out.r) < 1e-3 && this.same(solved, base)))) this.own = false
     this.fall.goes = com.map((c, k) => (c - old[k]) / dt)
     const heading = this.source === this.walking ? base.heading : this.facing()
     return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }

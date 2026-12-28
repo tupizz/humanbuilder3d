@@ -6,6 +6,7 @@ import type { FootGoal, Rig } from '../solver.ts'
 import type { Gait } from './gait.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
+import type { Thing } from './acting.ts'
 import { deg, G, gentle, lower, other, SIDES, smooth, within, wrap, type Side } from './legs.ts'
 
 export type Kind = 'stop' | 'halt' | 'start' | 'crouch' | 'lift' | 'pick'
@@ -441,6 +442,14 @@ export class Playing implements Source {
   /** something is in the hands: the engine, which would let it go, does not take over */
   get holding() {
     return false
+  }
+  readonly thing?: Thing
+  /** a box is in both hands, or about to be; and how high it is held once somebody has come to rest with it */
+  get boxed() {
+    return false
+  }
+  get laden(): number | undefined {
+    return undefined
   }
   /** near enough to rest to set off again */
   get quiet() {

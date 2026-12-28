@@ -10,6 +10,8 @@ import type { FootGoal, Rig, Solved } from '../solver.ts'
 import type { Worn } from '../worn.ts'
 import { SET, Acting, TooWide, type Thing } from './acting.ts'
 import { draped, handFrame, wristAngles } from './hand.ts'
+import type { Gait } from './gait.ts'
+import { Laden } from './laden.ts'
 import { deg, SIDES, smooth, wrap, type Side } from './legs.ts'
 import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Place, type Recorded, type Stand } from './piece.ts'
 import { squatLeg } from './squat.ts'
@@ -79,6 +81,11 @@ export class Doing {
     const own = kind !== 'lift', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
     return new Acting({ age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, worn: who.worn, free: own ? undefined : free, hand: 'r' })
+  }
+
+  /** Somebody goes off with the box that is in their hands: `hips` where the middle of their hip joints is now. */
+  carries(...[thing, grip, shape, hips, heading, rest, walk]: [Thing, number, FootShape, Vec3, number, Body, Gait]): Laden {
+    return new Laden(this.rig, shape, thing, grip, hips, heading, rest, walk)
   }
 
   /** Legs that bend deeper than the solver of the engine can. */
