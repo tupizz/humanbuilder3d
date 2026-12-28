@@ -44,6 +44,12 @@ export const ROUND: [string, number][] = [
   ...(['l', 'r'] as const).flatMap((s): [string, number][] => [[`upperarm_${s}`, 0.06], [`lowerarm_${s}`, 0.045], [`hand_${s}`, 0.035], [`middle_01_${s}`, 0.03], [`middle_03_${s}`, 0.015], [`thigh_${s}`, 0.1]]),
   ['spine_03', 0.15], ['spine_01', 0.14], ['pelvis', 0.15],
 ]
+/** beside the hip, degrees: where a hand passes on its way to the back or from it */
+const BESIDE = [-4, 16, -8, 28]
+/** degrees further back for the second hand, which passes behind the first before it lies down on it */
+const BEYOND = 25
+/** metres past the middle of the back that a fingertip goes */
+const ACROSS = 0.09
 /** where the hand lies on the other upper arm, from the shoulder down */
 const GRIP = 0.8
 /** the pieces of an arm before those of its hand */
@@ -55,6 +61,11 @@ const SIGN = [1, -1] as const, SIDES = ['l', 'r'] as const
 
 /** the pieces of the hand that are asked against the trunk: the ones that stick out */
 const OUTER = [HAND.palm, HAND.knuckle, HAND.finger, HAND.index, HAND.middle, HAND.small, HAND.thumb, HAND.root].map((i) => ARM + i)
+
+/** metres a hand on its way keeps from the trunk: the skin of a hip that carries is not quite where the round forms have it */
+const PASSING = 0.015
+/** the pieces of an arm that never go into the trunk */
+const SUNK = [1, 2, 3, 4, ...OUTER]
 
 /** the pieces of an arm that are asked against other people */
 const OTHERS = [1, 3, ARM + HAND.palm, ARM + HAND.finger, ARM + HAND.middle]
@@ -201,7 +212,10 @@ export class Touch {
       push(near, 0.6 * under)
       push(palm, 0.5 * under)
     }
-    if (behind && !over) push(near, 0.6 * behind)
+    // seen from ahead, no fingertip looks out on the other side
+    if (behind) push(Math.max(0, -limb.sign * shape.atRest(trunk, balls[ARM + HAND.middle].at)[0] - ACROSS), 0.6 * behind)
+    const back = behind * (over ? 1 - touching(other.behind) : 1)
+    if (back) push(near, 0.6 * back)
     if (own.face) {
       const finger = balls[ARM + HAND.finger]
       push(long(less(finger.at, shape.chinAt(trunk, finger.radius))), touching(own.face))
@@ -308,7 +322,10 @@ export class Touch {
         behind[hold.over][s][k],
       ]
       const wide = (w: Way) => 4 * ease(me[w]) * (1 - ease(me[w])), round = over && k === 0 ? 14 * deg * (wide('cross') + wide('front') - wide('behind')) : 0
-      return (v * (all - sum) + at.reduce((t, a, w) => t + a * share[w], 0)) / all + round
+      const straight = (v * (all - sum) + at.reduce((t, a, w) => t + a * share[w], 0)) / all + round
+      // the straight way between back and front goes through the body
+      const back = share[4], second = over ? ease(other.behind) : 0, beside = back * (1 - back) * mix(4, 6.75 * (1 - back), second)
+      return (k < BESIDE.length ? mix(straight, BESIDE[k] * deg, beside) : straight) - (k ? 0 : BEYOND * deg * second * 6.75 * back * back * (1 - back))
     })
   }
 
@@ -332,7 +349,7 @@ export class Touch {
       this.pace[i] = clamp(pushed, -FASTEST, FASTEST)
       return v + this.pace[i] * dt
     })
-    const q = this.part(scene, wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i))))
+    const q = this.part(scene, this.clear(scene, wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i)))))
     const { last } = this
     if (last) for (const s of [0, N]) {
       const most = Math.hypot(q[s] - last[s], q[s + 1] - last[s + 1]) + (Math.abs(q[s + 2] - last[s + 2]) + Math.abs(q[s + 3] - last[s + 3])) / 2, share = Math.min(1, (SWIFT * dt) / most)
@@ -343,25 +360,40 @@ export class Touch {
     return { l: { ...l, ...armOf(q, 0) }, r: { ...r, ...armOf(q, N) } }
   }
 
+  /** How deep an arm is in the trunk, squared, over all its pieces. */
+  private sunk({ trunk, hold }: Scene, { balls }: Limb, i: number): number {
+    const own = hold[SIDES[i]], clear = PASSING * Math.min(1, 8 * Math.max(...WAYS.map((w) => own[w] * (1 - own[w]))))
+    return SUNK.reduce((s, k) => s + Math.max(0, clear + balls[k].radius * 0.95 - this.shape.fromTrunk(trunk, balls[k].at)) ** 2, 0)
+  }
+
+  /** In every tick, whatever is left of an arm inside the trunk is taken out. */
+  private clear(scene: Scene, q: number[]): number[] {
+    return [0, 1].reduce((v, i) => this.out(v, i, (w) => this.sunk(scene, this.limb(scene, w, i), i) ** 0.5, 0.002), q)
+  }
+
   /** In every tick, whatever is left of one arm inside the other is taken out by the arm on top. */
   private part(scene: Scene, q: number[]): number[] {
     if (!scene.arms) return q
     const top = scene.hold.over === 'l' ? 0 : 1, below = this.limb(scene, q, 1 - top)
-    const inside = (v: number[]) => {
+    return this.out(q, top, (v) => {
       const a = this.limb(scene, v, top)
-      return this.apart(scene, top ? [below, a] : [a, below]).reduce((s, gap) => s + Math.max(0, SPARE - 5e-4 - gap) ** 2, 0) ** 0.5
-    }
+      return (this.apart(scene, top ? [below, a] : [a, below]).reduce((s, gap) => s + Math.max(0, SPARE - 5e-4 - gap) ** 2, 0) + this.sunk(scene, a, top)) ** 0.5
+    }, 5e-4)
+  }
+
+  /** Shoulder and elbow of one arm, turned the shortest way until what is `inside` is less than `enough`. */
+  private out(q: number[], arm: number, inside: (q: number[]) => number, enough: number): number[] {
     let deep = inside(q)
-    for (let round = 0; round < 6 && deep > 5e-4; round++) {
+    for (let round = 0; round < 6 && deep > enough; round++) {
       const slope = [0, 1, 2, 3].map((k) => {
         const near = [...q]
-        near[top * N + k] += 0.5 * deg
+        near[arm * N + k] += 0.5 * deg
         return (inside(near) - deep) / (0.5 * deg)
       })
       const steep = slope.reduce((s, v) => s + v * v, 0)
       if (steep < 1e-8) break
       const next = [...q]
-      slope.forEach((v, k) => (next[top * N + k] = clamp(q[top * N + k] - clamp((v * deep) / steep, -6 * deg, 6 * deg), low(k), high(k))))
+      slope.forEach((v, k) => (next[arm * N + k] = clamp(q[arm * N + k] - clamp((v * deep) / steep, -6 * deg, 6 * deg), low(k), high(k))))
       const left = inside(next)
       if (left >= deep) break
       ;(q = next), (deep = left)

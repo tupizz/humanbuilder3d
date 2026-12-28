@@ -293,6 +293,9 @@ export class Wait {
       // one arm lies on the body first and the other passes over it; the same way back, unless it is already on its way
       if (PAIRS.includes(w) && s === hold.over && this.way(under, ahead) === w && below[w] < 0.45) to = 0
       if (PAIRS.includes(w) && s === under && !to && below[w] > 0.9 && over[w] > 0.5 && this.way(hold.over, ahead) !== w) to = 1
+      // from the back the hand comes round the hip before it goes anywhere else, and the same way there
+      if (w !== 'behind' && hold[s].behind > 0.3) to = 0
+      if (w === 'behind' && !hold[s].behind && WAYS.some((o) => o !== w && hold[s][o] > 0.3)) to = 0
       hold[s][w] = to ? Math.min(1, hold[s][w] + dt / travel) : Math.max(0, hold[s][w] - dt / travel)
     }
   }

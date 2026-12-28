@@ -14,6 +14,7 @@ import type { Frame } from '../motion/mover.ts'
 import { cast } from './cast.ts'
 import { deg } from './chance.ts'
 import { skinOf } from './skin.ts'
+import { Shape } from './shape.ts'
 import { fit } from './touch.ts'
 import { Waiting } from './waiting.ts'
 
@@ -39,7 +40,7 @@ function over(f: Frame): number | undefined {
 }
 
 describe.each([0, 1, 2])('three people of group %i', (number) => {
-  const waiting = new Waiting(cast(number), true, undefined, cast(number).map((m) => hands(m.person)))
+  const fits = cast(number).map((m) => hands(m.person)), waiting = new Waiting(cast(number), true, undefined, fits)
   const seen: Frame[][] = waiting.people.map(() => [])
   for (let i = 0; i < 26 * 60; i++) {
     waiting.step()
@@ -74,6 +75,15 @@ describe.each([0, 1, 2])('three people of group %i', (number) => {
     // a forearm is 7 cm thick; soft on soft they come closer for a moment
     const close = thin.filter((v) => v < 0.045).length / Math.max(1, thin.length)
     expect(close, `closest ${Math.min(...thin)}`).toBeLessThan(0.05)
+  })
+  test('no hand goes through trunk or hips on its way', () => {
+    seen.forEach((frames, k) => {
+      const shape = new Shape(fits[k].form)
+      for (const f of frames) for (const s of ['l', 'r']) {
+        const elbow = at(f, `lowerarm_${s}`), hand = at(f, `hand_${s}`), half = elbow.map((v, i) => (v + hand[i]) / 2) as Vec3
+        for (const p of [half, hand, at(f, `middle_01_${s}`)]) expect(shape.fromTrunk(shape.trunkOf(f.world), p)).toBeGreaterThan(-0.01)
+      }
+    })
   })
   test('no arm jumps', () => {
     for (const frames of seen) for (const h of ['hand_l', 'hand_r']) {

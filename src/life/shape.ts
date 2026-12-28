@@ -115,7 +115,7 @@ class Frame {
 /** Where each part of an arm is; `sign` is 1 on the left, `bend` the two looks it is between, `point` metres from the elbow to its point. */
 export interface Limb { sign: number; shoulder: Vec3; elbow: Vec3; wrist: Vec3; upper: Frame; fore: Frame; hand: Frame; bend: { looks: Form['arms']; share: number }; point: number; pronation: number; balls: Ball[] }
 /** Where trunk and head are. */
-export interface Trunk { spine: Frame[]; head: Frame }
+export interface Trunk { spine: Frame[]; thighs: Frame[]; head: Frame }
 
 /** the pieces of a hand by name, in the order of `Shape.hand` */
 export const HAND = { palm: 0, knuckle: 1, finger: 2, index: 3, middle: 4, little: 5, small: 6, thumb: 7, root: 9, ring: 12 } as const
@@ -216,6 +216,7 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
   }
 }
 
+const THIGHS = ['thigh_l', 'thigh_r'].map(bone)
 const SPINE = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map(bone)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -227,7 +228,8 @@ export class Shape {
   }
 
   trunkOf(world: World): Trunk {
-    return { spine: SPINE.map((b) => new Frame(world.position[b], world.rotation[b])), head: new Frame(world.position[HEAD], world.rotation[HEAD]) }
+    const frame = (b: number) => new Frame(world.position[b], world.rotation[b])
+    return { spine: SPINE.map(frame), thighs: THIGHS.map(frame), head: frame(HEAD) }
   }
 
   /** Where the shoulder is once the arm is raised: the girdle goes up with it. */
@@ -297,10 +299,13 @@ export class Shape {
   }
 
   /** From the world to where the point was on the trunk at rest. */
-  atRest({ spine }: Trunk, p: Vec3): Vec3 {
+  atRest({ spine, thighs }: Trunk, p: Vec3): Vec3 {
     const { rest } = this.form, back = (i: number): Vec3 => plus(spine[i].local(p), rest[SPINE[i]])
     let out = back(3)
     for (let i = 2; i >= 0 && out[1] < rest[SPINE[i + 1]][1]; i--) out = along(out, back(i), clamp((rest[SPINE[i + 1]][1] - out[1]) / 0.08, 0, 1))
+    // from a little above the hip joint down, the skin goes with the leg
+    const side = Number(out[0] < 0), hip = rest[THIGHS[side]], low = clamp((hip[1] + 0.04 - out[1]) / 0.08, 0, 1)
+    if (low) out = along(out, plus(thighs[side].local(p), hip), low)
     return out
   }
 }

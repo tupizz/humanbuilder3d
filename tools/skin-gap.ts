@@ -35,6 +35,7 @@ export function gaps(positions: Numbers, indices: Numbers, from: Part, to: Part,
     grid.get(key)!.push(t)
   }
   const reach = Math.ceil(far / CELL)
+  let whole: [Vec3, Vec3, Vec3][] | undefined
   for (const v of from.vertices) {
     const p = at(positions, v), [i, j, k] = cell(p)
     let best = far, behind = false
@@ -43,7 +44,7 @@ export function gaps(positions: Numbers, indices: Numbers, from: Part, to: Part,
       if (near.gap < best) (best = near.gap), (behind = near.behind)
     }
     // near an open edge the back of a triangle is not yet the inside
-    if (best < far) out.push(best * 1000 * (behind && round(p, to.triangles.map(corners)) > 0.5 ? -1 : 1))
+    if (best < far) out.push(best * 1000 * (behind && round(p, (whole ??= to.triangles.map(corners))) > 0.5 ? -1 : 1))
   }
   return out
 }
