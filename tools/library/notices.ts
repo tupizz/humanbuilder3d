@@ -8,7 +8,7 @@ export const filesOf = (dir: string): string[] => readdirSync(join(root, dir), {
 
 /** The texts in docs/licences, and every LICENSE-*.txt that lies beside data in src. three.js counts only where it is packed too. */
 export const licences = (withThree: boolean): string[] => [...filesOf('docs/licences').filter((f) => withThree || !f.endsWith('/three.txt')), ...filesOf('src').filter((f) => /\/LICENSE[^/]*\.txt$/.test(f))]
-export const notices = (withThree: boolean): string => `${[...(withThree ? ['LICENSE'] : []), 'NOTICE', ...licences(withThree)].map(text).join(`\n\n${'='.repeat(100)}\n\n`)}\n`
+export const notices = (withThree: boolean): string => `${[...(withThree ? ['LICENSE'] : []), 'NOTICE', ...(withThree ? ['THIRD_PARTY.md'] : []), ...licences(withThree)].map(text).join(`\n\n${'='.repeat(100)}\n\n`)}\n`
 
 const LINK = `<a id="licences" href="./licences.txt"></a>
     <style>
