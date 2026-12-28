@@ -265,7 +265,7 @@ function growLong(g: Growth): Strand[] {
   const curly = spec.curl === 'curly'
   // Behind the head hair comes to lie on back and shirt and goes on down; in front it would lie across the collarbone.
   const full = !curly && spec.cut === 'long'
-  const rests = (p: V3) => p[2] < at.origin[2] && field.distance(p[0], p[1], p[2]) < 0.012
+  const rests = (p: V3) => (full || p[2] < at.origin[2]) && field.distance(p[0], p[1], p[2]) < 0.012
   const radius = spec.curl === 'straight' ? 1.2 : curly ? 6.5 : spec.radius * 1.9
   const pitch = spec.curl === 'straight' ? 160 : curly ? 45 : spec.pitch * 1.7
   const shrink = curly ? 0.62 : 1
@@ -274,7 +274,7 @@ function growLong(g: Growth): Strand[] {
   // Hair of the whole crown passes over the sides: its solid section spread round the head, loosely packed.
   const mass = thickness(spec, 130) * (curly ? (spec.cut === 'medium' ? 2.3 : 2.1) : spec.curl === 'wavy' ? 1.1 : 0.7)
   // How far back the hair that hangs in front of the shoulders starts.
-  const reach = spec.way === 'back' ? -99 : random.range(-25, 35)
+  const reach = spec.way === 'back' ? -99 : random.range(-25, 35) * (full ? 0.3 : 1) - (full ? 48 : 0)
   const chin = at.chin[1], brow = at.brow[2][1]
   /** where the ends are cut: along a line round the head, or over the eyes */
   const cutLine = (q: V3): number => {
@@ -283,7 +283,7 @@ function growLong(g: Growth): Strand[] {
   }
   const lockOf = ({ root, q }: { root: Root; q: V3 }, loose: number): Lock => {
     const front = scalp.bangs(q), line = cutLine(q)
-    const length = (front ? 170 : scalp.length(q) * (curly ? 0.86 + 0.14 * random.next() : 0.8 - 0.25 * spec.chop + (0.22 + 0.25 * spec.chop) * Math.sqrt(random.next())) * (1 - 0.12 * smoothstep(20, 80, q[2]))) * shrink
+    const length = (front ? 170 : scalp.length(q) * (curly ? 0.86 + 0.14 * random.next() : 0.8 - 0.25 * spec.chop + (0.22 + 0.25 * spec.chop) * Math.sqrt(random.next())) * (1 - (full ? 0 : 0.12) * smoothstep(20, 80, q[2]))) * shrink
     const rank = Math.min(1, Math.max(0, scalp.inside(q) / 105 + 0.25 * (random.next() - 0.5)))
     const height = (front ? 3 + 7 * random.next() : mass * (0.12 + 0.88 * rank)) * (1 + 0.25 * drift(noise, q, 25)) + loose
     const segments = Math.max(6, Math.round(length / (curly ? (rank < 0.35 ? 26 : 11.5) : spec.curl === 'wavy' ? (rank < 0.35 ? 17 : 12.5) : rank < 0.35 ? 24 : 15)))
@@ -340,11 +340,13 @@ function growLong(g: Growth): Strand[] {
     const column = curly && edge > 0.35 ? (roll < 0.82 ? Column.curl : roll < 0.94 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.45 ? Column.full : roll < 0.8 ? Column.lock : Column.thin
     // Two wide locks that pass through each other meet along a square line.
     const width = Math.min(curly ? 13 : 9.5, (curly ? 9 : l.rank < 0.45 ? 12 : 9) * (0.35 + 1.1 * random.next())) * (spec.way === 'back' ? 0.12 + 0.88 * edge : 0.25 + 0.75 * edge)
+    // On back and chest the locks lie in layers, clear of the folds of a shirt.
+    const clear = () => { for (let i = 1; i < points.length; i++) field.clear(points[i], full ? 0.0008 + (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, points[i][1]) : 0.0008) }
     const points = wave(l.points, l.length, radius * (0.4 + 0.5 * drift(noise + 11, l.q, 33) + 1.0 * random.next()), pitch * (1 + 0.18 * drift(noise + 13, l.q, 45) + 0.06 * random.normal()), 2.4 * drift(noise + 5, l.q, 55) + 0.35 * random.normal(), centre)
-    for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
+    clear()
     if (!curly) {
       smooth(points)
-      for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
+      clear()
       relax(points, field, 0.0008)
       // Hair that hangs is drawn straight by its weight: turned aside by neck and shoulder it would lie across the rest.
       for (let i = 2; i < points.length; i++) {
@@ -352,17 +354,21 @@ function growLong(g: Growth): Strand[] {
         if (aside > most && !rests(p)) for (let k = points.length - 1; k >= i; k--) (points[k][0] -= (p[0] - o[0]) * (1 - most / aside)), (points[k][2] -= (p[2] - o[2]) * (1 - most / aside))
       }
       smooth(points)
-      for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
+      clear()
     }
     if (full) {
       // What the shoulder turns aside would lie on it, and seen along its length look sawn off.
       const turned = points.findIndex((p, i) => i > 2 && !rests(p) && p[1] < chin && Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2]) > 0.8 * (points[i - 1][1] - p[1]))
+      // Before the shoulder the cut end itself would be seen.
+      if (turned > 0 && points[turned][2] > at.origin[2]) continue
       if (turned > 0) points.length = turned
     }
     if (astray(points, l.q) || ((column === Column.thin || column === Column.wisp) && overEar(g, points))) continue
+    // On the chest each end is seen by itself.
+    const ahead = full && points[points.length - 1][2] > at.origin[2]
     // What does not reach the line where the hair is cut runs out thin, or its end would show as a square.
     const cut = spec.level !== null && points[points.length - 1][1] < chin + (spec.level + 7) / 1000
-    push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : cut || full || scalp.bangs(l.q) ? 0.5 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + (width > 6 ? 0.3 : 0.55) * (random.next() - 0.5), undefined, scalp.bangs(l.q) ? random.range(6, 16) : cut ? random.range(10, 32) : Math.min(0.4 * l.length, random.range(45, 90) * (full ? 0.5 : 1)))
+    push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : ahead ? 0.2 : cut || full || scalp.bangs(l.q) ? 0.5 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + (width > 6 ? 0.3 : 0.55) * (random.next() - 0.5), undefined, scalp.bangs(l.q) ? random.range(6, 16) : cut ? random.range(10, 32) : Math.min(0.4 * l.length, random.range(45, 90) * (full && !ahead ? 0.5 : 1)))
     // Bends show on the outside and beside the face; what lies under at the back needs fewer points.
     if (!curly) out[out.length - 1].slack = l.rank > 0.55 || l.q[2] > 10 ? 0.45 : l.rank < 0.35 ? 2 : 1
   }

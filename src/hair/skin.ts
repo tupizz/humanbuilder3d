@@ -19,6 +19,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   // What shines back from under white hair is white, and more than falls on the skin: the light the hairs hand on is not in the light of the scene.
   const cast = (k: number, deep: number) => lerp(1.5 * spec.color[k] ** 0.85, spec.white[k] * lerp(0.7, 2.6, deep), pale)
   const brow = browShade(places, spec, person.seed)
+  const hung = spec.cut === 'long' && spec.curl !== 'coily'
   const roped = spec.cut === 'braids' || (spec.cut === 'locs' && spec.fade === 0)
   // Through a gap in long hair one sees more hair, not a black slit.
   // Hair that falls or is drawn back leaves the scalp at its edge open to view.
@@ -67,7 +68,9 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     paint.cavity[to] += deeper
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
     const soft = spec.cut === 'short' ? 0.4 * smoothstep(-5, 11, d) * smoothstep(1, 0.4, spec.crown) : 0
+    // Where long hair lies in many layers a gap between the locks shows the layer below, lit nearly as they are.
+    const layers = hung ? smoothstep(25, 60, d) * smoothstep(12, 35, Math.abs(scalp.parting(q))) * (1 - parts) * (1 - pale) : 0
     const shade = Math.max(under, Math.min(1, tinted), soft, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
-    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + 14 * pale, (cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * (falls ? 1.6 : 1) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + 14 * Math.max(pale, layers), (cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * (falls ? 1.6 : 1) * (1 + 5 * layers) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
   }
 }
