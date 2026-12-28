@@ -1,5 +1,5 @@
 /** Holds the clips of people against the rules of the near engine, as a game plays them: `node tools/crowd/judge.ts 1,14 [30] [--spoiled]`, places in the street. */
-import { inverse, mul } from '../../src/body/quat.ts'
+import { inverse, mul, rotate } from '../../src/body/quat.ts'
 import { BONES, PARENTS } from '../../src/body/skeleton.ts'
 import type { Frame } from '../../src/crowd/format.ts'
 import { FAR_BONES, FAR_PARENTS } from '../../src/crowd/skeleton.ts'
@@ -64,6 +64,18 @@ function falling(rig: Parameters<typeof soleOf>[0], list: Frame[]): Finding {
   return f
 }
 
+/** Hands that hold a box go where it goes, from the frame in which it leaves the floor. */
+function holding({ rest }: Near, { box, list }: Made): Finding {
+  const f: Finding = { check: 'hand off box mm', value: 0, limit: 10, at: '' }, high = box!.places.map((p) => p[1]), low = Math.min(...high), up = high.flatMap((y, i) => (y > low + 0.003 ? [i] : []))
+  for (const name of ['hand_l', 'hand_r']) {
+    // the palm, 9 cm beyond the wrist, which turns above it
+    const k = FAR_BONES.indexOf(name), [wrist, elbow] = [name, name.replace('hand', 'lowerarm')].map((b) => rest[BONES.indexOf(b)]), arm = wrist.map((v, x) => v - elbow[x]), palm = arm.map((v) => (v * 0.09) / Math.hypot(...arm)) as Vec3
+    const beside = (i: number) => { const way = rotate(list[i].turn[k], palm); return list[i].place[k].map((v, x) => v + way[x] - box!.places[i][x]) }, one = beside(high[0] > low + 0.003 ? up.at(-1)! : up[0])
+    for (const i of up) { const off = Math.hypot(...beside(i).map((v, x) => v - one[x])) * 1000; if (off > f.value) { f.value = off; f.at = `${name} ${(i / 30).toFixed(2)}` } }
+  }
+  return f
+}
+
 /** What follows what in a game. */
 const FOLLOWS = [
   ...['stand', 'stand-other', 'walk-slow', 'walk', 'walk-fast', 'run', 'crouch', 'stairs-up', 'stairs-down'].map((n) => [n, n]),
@@ -122,6 +134,7 @@ export function judged(who: Near, made: Made[]) {
   see('crouch', [['stand', 1], ['crouch-down', 1], ['crouch', 1], ['crouch-up', 1], ['stand', 1]])
   see('lift', [['stand', 1], ['lift', 1]])
   see('put-down', [['put-down', 1], ['stand', 1]])
+  for (const n of ['lift', 'put-down']) out.find((o) => o.name === n)!.findings.push(holding(who, of(n)))
   for (const f of seams(made)) { const last = out.find((o) => o.name === 'seams') ?? out[out.push({ name: 'seams', findings: [] }) - 1], had = last.findings.find((x) => x.check === f.check); if (!had) last.findings.push(f); else if (f.value > had.value) Object.assign(had, f) }
   return out
 }
@@ -138,6 +151,7 @@ export const SPOILED: { check: string; in: string; how: (c: Made) => void }[] = 
     { check: 'same pose twice', in: 'stop', how: (c) => { for (const i of [7, 8]) { c.list[i] = structuredClone(c.list[6]); c.gone![i] = c.gone![6] } } },
     { check: 'speed x', in: 'walk', how: (c) => { c.list[9].place[k('lowerarm_l')][2] += 0.08 } },
     { check: 'fall off g', in: 'run', how: (c) => { const high = c.list.map((f) => f.place[k('pelvis')][1]), low = Math.min(...high); c.list.forEach((f, i) => f.place.forEach((p) => { p[1] += 0.8 * (high[i] - low) })) } },
+    { check: 'hand off box mm', in: 'lift', how: (c) => c.list.slice(-8).forEach((f, i) => { f.place[k('hand_r')][1] -= 0.02 * i }) },
     { check: 'seam place mm', in: 'walk', how: (c) => { c.list.splice(-2); c.frames -= 2 } },
     { check: 'seam speed m/s', in: 'run', how: (c) => { c.list.splice(-2); c.frames -= 2 } },
     { check: 'seam turn deg', in: 'stop', how: (c) => c.list.slice(0, 3).forEach((f) => turnBy(f, k('head'), 4)) },

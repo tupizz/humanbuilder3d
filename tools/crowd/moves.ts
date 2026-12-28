@@ -49,7 +49,7 @@ interface People { flights: Flight[]; command(c: Command): unknown; advance(dt: 
 class Film {
   readonly ticks: Tick[] = []
   private readonly who: People
-  private thing?: { at: Vec3 }
+  private doing?: { thing: { at: Vec3 }; done: boolean }
   constructor({ whole, person }: Near) { this.who = engine!.moves(engine!.createRig(whole.measures), person) }
   get flight() { return this.who.flights[0] }
   /** share of the flight behind them */
@@ -58,12 +58,12 @@ class Film {
   go(seconds: number, ask?: Ask) {
     for (let i = 0; i < Math.round(seconds * TICK); i++) {
       const { world, contact } = this.who.advance(1 / TICK, ask)
-      this.ticks.push({ frame: frameOf(world), down: { ...contact }, box: this.thing && [...this.thing.at] })
+      this.ticks.push({ frame: frameOf(world), down: { ...contact }, box: this.doing && !this.doing.done ? [...this.doing.thing.at] : undefined })
     }
     return this
   }
   tell(c: Command) { this.who.command(c); return this }
-  take(size: Vec3, mass: number) { this.thing = this.who.prepare('lift', { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }).thing; this.who.act(); return this }
+  take(size: Vec3, mass: number) { this.doing = this.who.prepare('lift', { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }); this.who.act(); return this }
   /** The pose at a time, calmed over a tick to each side: a clip of 30 frames would keep a jerk of one tick and lose the way out of it. */
   at(t: number): Frame { return mixed(this.tick(t), mixed(this.tick(t - 1 / TICK), this.tick(t + 1 / TICK), 0.5), 0.5) }
   private tick(t: number): Frame {
@@ -344,7 +344,8 @@ export function moves(who: Near, rate = 30): Made[] {
   const grab = film.now
   film.take(BOX.size, BOX.mass).go(5)
   let held = grab + 2
-  while (held < grab + 4.6 && Math.hypot(...film.at(held).place[PELVIS].map((v, k) => v - film.at(held + 0.1).place[PELVIS][k])) > 0.0005) held += 0.05
+  // the engine lets go of the box as soon as it is up
+  while (film.ticks[Math.round((held + 0.1) * TICK)].box && Math.hypot(...film.at(held).place[PELVIS].map((v, k) => v - film.at(held + 0.1).place[PELVIS][k])) > 0.0005) held += 0.05
   const lift = stretch(film, grab, held, rate, foot(grab)), begun = joined(lift, rests, { ...rests, list: [lift.list.at(-1)!], gone: [[0, 0, 0]], down: { l: [true], r: [true] } })
   clips.push(['lift', begun], ['put-down', backwards(begun)])
 
