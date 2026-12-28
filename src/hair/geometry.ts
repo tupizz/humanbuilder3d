@@ -20,6 +20,8 @@ export interface Ribbons {
   /** how many of the indices belong to ropes, and to ropes and stubble */
   ropes: number
   stubble: number
+  /** where the single hairs begin that follow all locks; the end of the list if they are mixed with them */
+  singles: number
   /** only on lashes: lid and place along its edge, so that they can follow a moving lid */
   edge?: Float32Array
   skinIndex: Uint16Array
@@ -200,7 +202,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
   const verts = points * 2
   const out: Ribbons = {
     positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
-    indices: new Uint32Array((points - strands.length) * 6), ropes: 0, stubble: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
+    indices: new Uint32Array((points - strands.length) * 6), ropes: 0, stubble: 0, singles: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
   }
   if (strands[0]?.edge) out.edge = new Float32Array(verts * 2)
   const d = new Float32Array(4)
@@ -265,6 +267,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
         out.indices[t++] = v - 4; out.indices[t++] = v - 1; out.indices[t++] = v - 2
       }
     }
+    if (mixed || s.column !== Column.hair) out.singles = t
     if (isRope(s.column)) out.ropes = t
     if (isRope(s.column) || isFlat(s.column)) out.stubble = t
   }

@@ -156,7 +156,7 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
-  // What lies flat on the skin and covers little of it is blended, in any order: picked by samples it would show as a grid from afar.
+  // What covers little of what is behind it is blended, in any order: picked by samples, stubble would show as a grid from afar and a single hair as a dotted line.
   material.transparent = material.forceSinglePass = blended
   material.depthWrite = !blended
   material.alphaToCoverage = !blended
@@ -191,7 +191,9 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   // The picture repeats for braids. Past its last row a lock that ends would read its own full root, and leave dashes in the air below the tip.
   const { width, height } = atlas().image as { width: number; height: number }, row = max(fwidth(uv.y), fwidth(uv.x).mul(width / height / atlas().anisotropy)).max(1 / height)
   const repeats = varying(step(Column.sparse + 0.5, hair.y))
-  const until = (rows: number) => vec2(uv.x, uv.y.min(row.mul(-rows).add(1).max(0.5).add(repeats.mul(9))))
+  // Nor may a patch of stubs seen from afar read the column beside its own.
+  const middle = varying(hair.y.add(0.5).div(ATLAS_COLUMNS)), edge = mix(1, fwidth(uv.x).mul(-ATLAS_COLUMNS).add(0.5).max(0.05), varying(flat)).div(ATLAS_COLUMNS)
+  const until = (rows: number) => vec2(uv.x.clamp(middle.sub(edge), middle.add(edge)), uv.y.min(row.mul(-rows).add(1).max(0.5).add(repeats.mul(9))))
   const read = texture(atlas(), until(1)), coarse = texture(atlas(), until(2 ** CLOSED.coarser)).bias(float(CLOSED.coarser))
   const body = varying(step(hair.y, Column.wisp + 0.5))
   // A gap that is closed takes the shade of the hairs around it, not the dark of the hole.
@@ -222,7 +224,9 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   material.colorNode = vec4(mix(mix(colorNode(root.color), colorNode(rgb), smoothstep(root.reach * 0.3, root.reach, hair.w)), colorNode(white), isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
-  const cover = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin)
+  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin)
+  // The stubs of a shaved head run together from afar. Made firmer only their peaks would be left, as dark dots in rows, and paler skin; as they are the tone stays the same.
+  const cover = mix(firmer, read.r, varying(flat))
   // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.
   // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
@@ -267,10 +271,10 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
     const wide = uniform(1), firm = uniform(1), far = farOf[name]
-    const geometry = ribbonGeometry(data.parts[name]), { ropes, stubble, indices } = data.parts[name]
+    const geometry = ribbonGeometry(data.parts[name]), { ropes, stubble, singles, indices } = data.parts[name]
     const material = (blended: boolean) => ribbonMaterial(data.colors[name], { color: name === 'head' ? data.colors.root : data.colors[name], reach: grownOut(data.spec.top) }, data.colors.white, data.spec.grey * GREY[name], wide, firm, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name, data.colors[name]), soft: softEnds(data.spec, name) }, skull, blended)
-    const materials = name === 'brows' ? [material(true)] : stubble > ropes ? [material(false), material(true)] : [material(false)]
-    if (materials.length > 1) for (const [start, end, which] of [[0, ropes, 0], [ropes, stubble, 1], [stubble, indices.length, 0]]) if (end > start) geometry.addGroup(start, end - start, which)
+    const materials = name === 'brows' ? [material(true)] : stubble > ropes || (name === 'head' && singles < indices.length) ? [material(false), material(true)] : [material(false)]
+    if (materials.length > 1) for (const [start, end, which] of [[0, ropes, 0], [ropes, stubble, 1], [stubble, singles, 0], [singles, indices.length, 1]]) if (end > start) geometry.addGroup(start, end - start, which)
     const worn = materials.length > 1 ? materials : materials[0]
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, worn) : new THREE.Mesh(geometry, worn)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
