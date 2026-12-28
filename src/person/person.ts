@@ -18,7 +18,7 @@ export interface Person {
   /** 0 female, 1 male, continuous */
   sex: number
   age: number
-  /** barefoot stature, metres */
+  /** barefoot stature, meters */
   height: number
   /** fat share of body mass */
   fat: number
@@ -30,9 +30,9 @@ export interface Person {
   proportions: Proportions
   skin: Skin
   origins: Origins
-  /** owned by the face session, standard deviations; absent names are zero */
+  /** what was set by hand in the face, in standard deviations; absent names are zero */
   face: Record<string, number>
-  /** owned by the face session */
+  /** what was asked for; the rest follows from the seed */
   hair: Record<string, string>
   eyes: Record<string, string>
 }

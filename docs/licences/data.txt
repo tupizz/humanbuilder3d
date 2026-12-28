@@ -9,7 +9,7 @@ Creative Commons Attribution 4.0 International, https://creativecommons.org/lice
   By Yan Lu, Kaida Xiao, Michael Pointer, Ruili He, Sicong Zhou, Ahmed Nasseraldin, Suchitra Sueeprasan, Cheng Gao,
   Changjun Li, Ali Sohaib, Yuanyuan He, Yoko Mizokomi, Mengmeng Wang, Esther Perales Romero, Faraedon Zardawi,
   Lesley Gill, Ningfang Liao and Sophie Wuerger.
-  Changed: we reduced 9,195 spectra to a mean and two axes, melanin and blood, and turned those into two short curves of colour.
+  Changed: we reduced 9,195 spectra to a mean and two axes, melanin and blood, and turned those into two short curves of color.
 
   A public data set of walking, 42 adults, 2018. https://doi.org/10.6084/m9.figshare.5722711
   By Claudiane Fukuchi, Reginaldo Fukuchi and Marcos Duarte.

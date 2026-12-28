@@ -1,0 +1,14 @@
+{
+  "name": "example-html",
+  "private": true,
+  "scripts": {
+    "start": "serve ."
+  },
+  "dependencies": {
+    "humanbuilder3d": "https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "serve": "^14.2.0"
+  }
+}
