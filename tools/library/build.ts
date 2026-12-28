@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { rolldown, type Plugin } from 'rolldown'
-import { filesOf, licences, notices } from './notices.ts'
+import { filesOf, licenses, notices } from './notices.ts'
 
 const root = join(import.meta.dirname, '../..'), out = resolve(root, process.argv[2] ?? 'dist-lib'), dist = join(out, 'dist')
 const NAME = 'humanbuilder3d'
@@ -76,16 +76,16 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
     './package.json': './package.json',
   },
   types: './types/index.d.ts', main: './dist/index.js', module: './dist/index.js',
-  files: ['dist', 'types', 'licences', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
+  files: ['dist', 'types', 'licenses', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
   peerDependencies, peerDependenciesMeta,
 }, null, 2)}\n`)
 for (const f of ['README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY.md']) copyFileSync(join(root, f), join(out, f))
 
 // ---- the terms of what others made: every text once by itself, and all in one file
-const texts = licences(false), told = readFileSync(join(root, 'THIRD_PARTY.md'), 'utf8')
+const texts = licenses(false), told = readFileSync(join(root, 'THIRD_PARTY.md'), 'utf8')
 for (const f of filesOf('src')) if (/\.(bin|json|pack)$/.test(f) && !told.includes(`\`${f}\``)) throw new Error(`THIRD_PARTY.md does not say where ${f} comes from`)
-mkdirSync(join(out, 'licences'))
-for (const f of texts) copyFileSync(join(root, f), join(out, 'licences', basename(f)))
+mkdirSync(join(out, 'licenses'))
+for (const f of texts) copyFileSync(join(root, f), join(out, 'licenses', basename(f)))
 writeFileSync(join(out, 'THIRD_PARTY_NOTICES.txt'), notices(false))
 
 const size = (dir: string): number => readdirSync(dir).reduce((n, f) => { const path = join(dir, f), s = statSync(path); if (s.isDirectory()) return n + size(path); console.log(`${(s.size / 1000).toFixed(0).padStart(6)} kB  ${relative(out, path)}`); return n + s.size }, 0)
