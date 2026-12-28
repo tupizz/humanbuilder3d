@@ -1,0 +1,111 @@
+/**
+ * The skin of a person at rest: an average body and columns added to it, learned from real people.
+ * Based on MHR, Copyright (c) Meta Platforms, Inc. and affiliates, Apache 2.0 (docs/licences/mhr.txt).
+ */
+import type { JoinedPerson } from '../person/join.ts'
+import { regionId, vertexNormals } from '../person/part.ts'
+import { bonePlace, type Solution } from '../person/solve.ts'
+import { unpack } from './packed.ts'
+import { level, shoe, SHOE, SHOE_VERTICES } from './shoe.ts'
+import { bone, BONES } from './skeleton.ts'
+import { moveWaistband, waistband, type Waistband } from './waistband.ts'
+
+/** What each triangle is. */
+export const MARK = { body: 0, hidden: 1, head: 2, shirt: 3, shorts: 4, shoe: 5, palm: 6, sole: 7, nail: 8 } as const
+
+export interface SkinData {
+  count: number
+  indices: Uint32Array
+  mark: Uint8Array
+  skinIndex: Uint16Array
+  skinWeight: Float32Array
+  /** the average body, then what one unit of each number of a person adds */
+  columns: Float32Array[]
+  /** the net as it is worn: the same triangles with the feet hidden, then two shoes, left and right */
+  worn: { indices: Uint32Array; mark: Uint8Array; skinIndex: Uint16Array }
+  feet: { foot: number[]; hem: number[] }[]
+  band: Waistband
+}
+
+export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
+  const file = await unpack(bytes)
+  const steps = file.array('triangles') as Int16Array, indices = new Uint32Array(steps.length)
+  for (let i = 0; i < steps.length; i++) indices[i] = (steps[i] + (i > 2 ? indices[i - 3] : 0)) & 0xffff
+  const weights = file.array('skinWeight') as Uint16Array, count = weights.length / 4, skinWeight = new Float32Array(weights.length)
+  for (let v = 0; v < count; v++) {
+    const sum = weights[v * 4] + weights[v * 4 + 1] + weights[v * 4 + 2] + weights[v * 4 + 3]
+    for (let k = v * 4; k < v * 4 + 4; k++) skinWeight[k] = weights[k] / sum
+  }
+  const mark = Uint8Array.from(file.array('mark'))
+  const columns = [...file.rows('average', count), ...file.rows('shapes', count), ...file.rows('sizes', count), ...file.rows('forms', count)]
+  const skinIndex = Uint16Array.from(file.array('skinIndex'))
+  const arm = BONES.map((name) => /upperarm|lowerarm|hand|thumb|index|middle|ring|pinky/.test(name))
+  const band = waistband(indices, columns[0], (v) => !arm[skinIndex[v * 4]], (t) => mark[t] === MARK.shirt, (t) => mark[t] === MARK.shorts)
+  return { count, indices, mark, skinIndex, skinWeight, columns, band, ...dress(count, indices, mark, skinIndex, columns[0]) }
+}
+
+function dress(count: number, indices: Uint32Array, mark: Uint8Array, skinIndex: Uint16Array, average: Float32Array): Pick<SkinData, 'worn' | 'feet'> {
+  const covered = new Uint8Array(count), leg = new Uint8Array(count), hides = (t: number) => mark[t] === MARK.shoe || mark[t] === MARK.sole
+  indices.forEach((v, i) => ((hides((i / 3) | 0) ? covered : leg)[v] = 1))
+  const all = Array.from({ length: count }, (_, v) => v).filter((v) => covered[v]), sides = [1, -1].map((side) => all.filter((v) => average[v * 3] * side > 0))
+  // a band of the foot stays under the collar, so nothing is open when the heel leans out of it
+  const at = (v: number): [number, number, number] => [average[v * 3], average[v * 3 + 1], average[v * 3 + 2]], cut = level(all.filter((v) => leg[v]).map(at))
+  const gone = (t: number) => hides(t) && indices.subarray(t * 3, t * 3 + 3).some((v) => at(v)[1] < cut(at(v)[2]) - 0.012)
+  // the shoe of the right foot is the left one seen in a mirror
+  const shoes = sides.flatMap((_, f) => SHOE.indices.map((_, i) => count + f * SHOE_VERTICES + SHOE.indices[f ? i - (i % 3) + 2 - (i % 3) : i]))
+  const bones = ['l', 'r'].flatMap((side) => Array.from({ length: SHOE_VERTICES }, () => [bone(`foot_${side}`), bone(`ball_${side}`), 0, 0]).flat())
+  return {
+    worn: {
+      indices: Uint32Array.from([...indices, ...shoes]),
+      mark: Uint8Array.from([...Array.from(mark, (k, t) => (gone(t) ? MARK.hidden : hides(t) ? MARK.body : k)), ...sides.flatMap(() => SHOE.sole.map((s) => (s ? MARK.sole : MARK.shoe)))]),
+      skinIndex: Uint16Array.from([...skinIndex, ...bones]),
+    },
+    feet: sides.map((foot) => ({ foot, hem: foot.filter((v) => leg[v]) })),
+  }
+}
+
+/** The bare body in the units of the model, before it is scaled to the person. */
+export function bare(data: SkinData, numbers: ArrayLike<number>, out = new Float32Array(data.count * 3)): Float32Array {
+  out.set(data.columns[0])
+  for (let c = 1; c < data.columns.length; c++) {
+    const w = numbers[c], column = data.columns[c]
+    if (w) for (let i = 0; i < out.length; i++) out[i] += w * column[i]
+  }
+  return out
+}
+
+/** The dressed person at rest: metres, soles on the floor, ankles over the origin. */
+export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
+  const total = data.count + 2 * SHOE_VERTICES, positions = new Float32Array(total * 3), skinWeight = new Float32Array(total * 4)
+  bare(data, person.numbers, positions.subarray(0, data.count * 3))
+  skinWeight.set(data.skinWeight)
+  let low = Infinity
+  for (let i = 1; i < data.count * 3; i += 3) low = Math.min(low, positions[i])
+  for (let i = 0; i < data.count * 3; i += 3) {
+    positions[i] *= person.scale
+    positions[i + 1] = (positions[i + 1] - low) * person.scale
+    positions[i + 2] = (positions[i + 2] - person.ankle) * person.scale
+  }
+  moveWaistband(data.band, data.indices, positions, person.waistband, -person.ankle * person.scale)
+  const ball = (bonePlace(bone('ball_l'), person.numbers)[2] - person.ankle) * person.scale, at = (v: number): [number, number, number] => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
+  data.feet.forEach(({ foot, hem }, f) => {
+    // both are made as a left shoe
+    const side = f ? -1 : 1, left = (v: number): [number, number, number] => [at(v)[0] * side, at(v)[1], at(v)[2]]
+    const made = shoe(foot.map(left), hem.map(left), ball, person.scale), first = data.count + f * SHOE_VERTICES
+    for (let v = 0; v < SHOE_VERTICES; v++) {
+      positions.set([made.positions[v * 3] * side, made.positions[v * 3 + 1], made.positions[v * 3 + 2]], (first + v) * 3)
+      skinWeight.set([1 - made.toe[v], made.toe[v]], (first + v) * 4)
+    }
+  })
+  const { indices, mark, skinIndex } = data.worn, uvs = new Float32Array(total * 2), region = new Uint8Array(total), garment = regionId('garment')
+  for (let v = 0; v < total; v++) {
+    uvs[v * 2] = 0.5 + Math.atan2(positions[v * 3], positions[v * 3 + 2]) / (2 * Math.PI)
+    uvs[v * 2 + 1] = positions[v * 3 + 1] / person.height
+  }
+  mark.forEach((k, t) => {
+    if (k === MARK.shirt || k === MARK.shorts || k === MARK.shoe || k === MARK.sole) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] = garment
+    if (k === MARK.nail) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] = regionId('nail')
+    if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] ||= regionId('palm')
+  })
+  return { positions, indices, normals: vertexNormals(positions, indices), uvs, skinIndex, skinWeight, region, morphs: {}, headVertex: new Uint32Array(0) }
+}
