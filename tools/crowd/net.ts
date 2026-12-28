@@ -10,16 +10,16 @@ import { areas, finder, lay, neighbours, type Laid } from './lay.ts'
 import { base, BODY, bone, covers, cut as clothes, data, headTriangles, MARK, middleNear as middle, ofHead, plan, skinIndex, skinWeight, type Near } from './near.ts'
 import { reduce } from './reduce.ts'
 
-/** Points once around the head, and how many such rows there are below the crown. */
-export const COLUMNS = 14, ROWS = 8
-/** Triangles of the body with its shoes; the head has about 220 more and the hair the rest. */
-const BUDGET = 1050
+/** Triangles of body and head without the hair, and the longest side of one, metres. */
+const FINE = 1975, LONG = 0.13
+/** The same of the body alone in the simple net, whose head has 63 more. */
+const SIMPLE = 270
 const deg = Math.PI / 180
 const { worn, rest, bare } = middle, joint = (name: string) => rest[bone(name)]
 export const spot = (p: ArrayLike<number>, a: Anchor) => [0, 1, 2].map((k) => a.reduce((s, [v, w]) => s + w * p[v * 3 + k], 0))
 export const spots = (p: ArrayLike<number>, anchors: Anchor[]) => Float32Array.from(anchors.flatMap((a) => spot(p, a)))
 const triples = (corners: number[]) => Array.from({ length: corners.length / 3 }, (_, t) => corners.slice(t * 3, t * 3 + 3))
-const SKIN = zoneOf('skin'), SHIRT = zoneOf('shirt'), TROUSERS = zoneOf('trousers'), FOREARM = zoneOf('forearm'), SHIN = zoneOf('shin')
+const SKIN = zoneOf('skin'), SHIRT = zoneOf('shirt'), TROUSERS = zoneOf('trousers'), FOREARM = zoneOf('forearm'), SHIN = zoneOf('shin'), LIPS = zoneOf('lips'), EYES = zoneOf('eyes'), BROWS = zoneOf('brows')
 
 /** The seen skin of trunk and limbs, cut where one thing ends and the next begins. */
 function parted(): Pattern {
@@ -66,16 +66,58 @@ function parted(): Pattern {
   return welded(p)
 }
 
-/** One point for each place, and no point that nobody uses. */
+const origin = new Map([...ofHead].map(([o, v]) => [v, o])), region = (v: number) => { const o = origin.get(v); return o === undefined ? Region.skin : base.zone[o] }
+/** the edges of the lids, upper and lower of the left eye and then of the right one, from the nose outwards */
+const lids: number[][] = (() => {
+  const place = new Map(Array.from(base.surfaces.skin.vertices, (v, i) => [v, i])), { data: list, shape } = base.tables.lines
+  let from = 0
+  return shape.map((n) => Array.from(list.subarray(from, (from += n)), (v) => ofHead.get(place.get(v)!)!))
+})()
+/** The head joined to the body, without what lies behind lids, lips and nostrils; lips and brows are parts of their own. */
+function faced(p: Pattern): Pattern {
+  const edge = new Set(lids.flat()), all = headTriangles.filter((t) => !t.some((v) => region(v) === Region.mouth || region(v) === Region.nostril)), sides = new Map<string, number>()
+  all.forEach((t, f) => t.forEach((a, k) => sides.set(`${a},${t[(k + 1) % 3]}`, f)))
+  // from the bottom of each socket up to the edges of its lids
+  const behind = new Set<number>()
+  for (const side of [1, -1]) {
+    let deep = -1
+    all.forEach((t, f) => { if (t.every((v) => region(v) === Region.lid && worn[v * 3] * side > 0) && (deep < 0 || worn[t[0] * 3 + 2] < worn[all[deep][0] * 3 + 2])) deep = f })
+    for (const open = [deep]; open.length;) {
+      const f = open.pop()!
+      if (behind.has(f)) continue
+      behind.add(f)
+      all[f].forEach((a, k) => { const b = all[f][(k + 1) % 3], next = sides.get(`${b},${a}`); if (next !== undefined && !(edge.has(a) && edge.has(b))) open.push(next) })
+    }
+  }
+  if (behind.size > 1400) throw new Error('the edges of the lids do not close')
+  const seen = all.filter((_, f) => !behind.has(f)), first = p.anchors.length, head: Pattern = { anchors: Array.from({ length: bare.length / 3 }, (_, v): Anchor => [[v, 1]]), corners: seen.flat(), part: seen.map((t) => (t.every((v) => region(v) === Region.lip) ? LIPS : SKIN)) }
+  const { data: marks } = base.tables.marks, place = new Map(Array.from(base.surfaces.skin.vertices, (v, i) => [v, i])), brows = [17, 22].map((m) => Array.from({ length: 5 }, (_, i) => spot(worn, [0, 1, 2].map((k): [number, number] => [ofHead.get(place.get(marks[(m + i) * 3 + k])!)!, 1 / 3]))))
+  const lined = cut(head, (a) => {
+    const q = spot(worn, a)
+    return Math.min(...brows.flatMap((line) => line.slice(1).map((b, i) => {
+      const c = line[i], e = b.map((v, k) => v - c[k]), s = Math.min(1, Math.max(0, e.reduce((t, v, k) => t + v * (q[k] - c[k]), 0) / e.reduce((t, v) => t + v * v, 0)))
+      return Math.hypot(...q.map((v, k) => v - c[k] - s * e[k]))
+    }))) - BROW
+  }, BROWS)
+  return welded({ anchors: [...p.anchors, ...lined.anchors], corners: [...p.corners, ...lined.corners.map((v) => v + first)], part: [...p.part, ...lined.part] })
+}
+/** half the height of a brow, metres */
+const BROW = 0.0036
+
+/** One point for each place, and no point that nobody uses. A cut that passes right beside a point goes through it, or it would leave splinters. */
 function welded(p: Pattern): Pattern {
-  const known = new Map<string, number>(), anchors: Anchor[] = []
-  const corners = p.corners.map((v) => {
-    const key = p.anchors[v].map(([u, w]) => `${u}:${w.toFixed(5)}`).sort().join()
+  const known = new Map<string, number>(), anchors: Anchor[] = [], out: Pattern = { anchors, corners: [], part: [] }
+  const at = (v: number) => {
+    const most = p.anchors[v].filter(([, w]) => w > 0.1), all = most.reduce((s, [, w]) => s + w, 0), a = most.map(([u, w]): [number, number] => [u, w / all]), key = a.map(([u, w]) => `${u}:${w.toFixed(5)}`).sort().join()
     let i = known.get(key)
-    if (i === undefined) known.set(key, (i = anchors.push(p.anchors[v]) - 1))
+    if (i === undefined) known.set(key, (i = anchors.push(a) - 1))
     return i
+  }
+  p.part.forEach((part, t) => {
+    const [a, b, c] = [0, 1, 2].map((k) => at(p.corners[t * 3 + k]))
+    if (a !== b && b !== c && c !== a) out.corners.push(a, b, c), out.part.push(part)
   })
-  return { anchors, corners, part: p.part }
+  return out
 }
 
 /** The body bent at every joint, so that points stay where the outline of a bent limb needs them. */
@@ -85,7 +127,7 @@ function bent(): Float32Array {
   return skin(worn, skinIndex, skinWeight, skinMatrices(rest, forward(rest, { rotations: turns, translation: [0, 0, 0] })))
 }
 
-const body = parted(), bodyFaces = triples(body.corners)
+const trunk = parted(), body = faced(trunk), bodyFaces = triples(body.corners), ofTrunk = trunk.part.length
 /** The points where one part meets another, or nothing. */
 const onBorder = (one: number, two: number | undefined) => {
   const parts = new Map<string, number>(), out = new Set<number>()
@@ -97,7 +139,8 @@ const onBorder = (one: number, two: number | undefined) => {
   return out
 }
 const beyond = new Map(bodyFaces.flatMap((t, f) => t.map((a, k): [string, number] => [`${a},${t[(k + 1) % 3]}`, body.part[f]])))
-const hem = onBorder(SHIRT, TROUSERS), cuffs = onBorder(SHIN, undefined)
+const hem = onBorder(SHIRT, TROUSERS), hemRing = rings(bodyFaces.filter((_, f) => body.part[f] === SHIRT)).find((r) => r.every((v) => hem.has(v)))!
+const cuffs = onBorder(SHIN, undefined)
 
 /** Where the points of the cut body lie on a person: the shirt ends level, and the trousers reach over the shoe. */
 export function placed(who: Near): Float32Array {
@@ -106,28 +149,81 @@ export function placed(who: Near): Float32Array {
   for (let i = 1; i < shirt.outer * 3; i += 3) low = Math.min(low, shirt.positions[i])
   const line = Math.min(...[...hem].map((v) => spot(who.bare, body.anchors[v])[1]))
   for (const v of below) p[v * 3 + 1] = Math.min(p[v * 3 + 1], low - 0.3 * Math.max(0, line - spot(who.bare, body.anchors[v])[1]))
-  for (const v of hem) p[v * 3 + 1] = low
+  // the hem is all shirt: its points stand off the skin as those of the shirt beside them, not halfway to the trousers, and the ring runs smoothly
+  let ring = hemRing.map((v) => {
+    const a = body.anchors[v], own = a.filter(([u]) => covers[u] === SHIRT), all = own.reduce((s, [, w]) => s + w, 0) || 1, skin = spot(who.bare, a)
+    return [0, 2].map((k) => skin[k] + own.reduce((s, [u, w]) => s + w * (who.worn[u * 3 + k] - who.bare[u * 3 + k]), 0) / all)
+  })
+  for (let pass = 0; pass < 30; pass++) ring = ring.map((q, i) => { const a = ring.at(i - 1)!, b = ring[(i + 1) % ring.length]; return q.map((v, k) => (a[k] + 2 * v + b[k]) / 4) })
+  hemRing.forEach((v, i) => p.set([ring[i][0], low, ring[i][1]], v * 3))
   for (const v of cuffs) p[v * 3 + 1] -= 0.035
   return p
 }
 const below = new Set(body.corners.filter((_, i) => body.part[(i / 3) | 0] === TROUSERS))
-function thinned() {
-  const count = body.anchors.length, shapes = [placed(middle), spots(bent(), body.anchors)], chains: [number, number][] = [], sides = new Map<string, number>()
-  bodyFaces.forEach((t, f) => t.forEach((a, k) => {
+const isShoe = (z: number) => z === zoneOf('shoe') || z === zoneOf('sole')
+const vertexAt = new Map(body.anchors.flatMap((a, i): [number, number][] => (a.length === 1 ? [[a[0][0], i]] : [])))
+/** Open rings, each in the order in which triangles that close it would run. */
+function rings(faces: number[][]): number[][] {
+  const there = new Set(faces.flatMap((t) => t.map((a, k) => `${a},${t[(k + 1) % 3]}`))), next = new Map<number, number>(), out: number[][] = []
+  for (const t of faces) t.forEach((a, k) => { const b = t[(k + 1) % 3]; if (!there.has(`${b},${a}`)) next.set(b, a) })
+  while (next.size) {
+    const ring: number[] = []
+    for (let v = next.keys().next().value; v !== undefined && next.has(v);) { ring.push(v); const to: number = next.get(v)!; next.delete(v); v = to }
+    out.push(ring)
+  }
+  return out
+}
+/** Closes a ring, always across its shortest side. */
+function closed(p: Float32Array, ring: number[]): number[][] {
+  const left = ring.slice(), out: number[][] = [], apart = (a: number, b: number) => Math.hypot(...[0, 1, 2].map((k) => p[a * 3 + k] - p[b * 3 + k]))
+  while (left.length > 2) {
+    const n = left.length, i = left.map((_, k) => k).reduce((a, b) => (apart(left[(b + n - 1) % n], left[(b + 1) % n]) < apart(left[(a + n - 1) % n], left[(a + 1) % n]) ? b : a))
+    out.push([left[(i + n - 1) % n], left[i], left[(i + 1) % n]])
+    left.splice(i, 1)
+  }
+  return out
+}
+function chained(faces: number[][], part: number[]): [number, number][] {
+  const sides = new Map<string, number>(), out: [number, number][] = []
+  faces.forEach((t, f) => t.forEach((a, k) => {
     const b = t[(k + 1) % 3], other = sides.get(`${b},${a}`)
-    if (other === undefined) sides.set(`${a},${b}`, body.part[f])
-    else if (other !== body.part[f]) chains.push([a, b])
+    if (other === undefined) sides.set(`${a},${b}`, part[f])
+    else if (other !== part[f]) out.push([a, b])
   }))
-  const [W] = [joint('hand_l')], weight = Float64Array.from({ length: count }, (_, v) => { const [x, y] = shapes[0].subarray(v * 3); return Math.abs(x) > Math.abs(W[0]) - 0.02 && y < W[1] + 0.02 ? 0.35 : 1 })
-  const { tri, kept, refused } = reduce({ tri: bodyFaces, count, shapes, weight, chains, chainWeight: 0.6, keep: new Set(), target: BUDGET, slim: 0.02, turn: 0.1 })
-  if (tri.length > BUDGET + 20) throw new Error(`the body stays at ${tri.length} triangles: ${JSON.stringify(refused)}`)
-  return { tri, zones: kept.map((f) => body.part[f]) }
+  return out
+}
+const settled = placed(middle), shapes = [settled, spots(bent(), body.anchors)], hand = joint('hand_l')
+const isHand = (v: number) => Math.abs(shapes[0][v * 3]) > Math.abs(hand[0]) - 0.02 && shapes[0][v * 3 + 1] < hand[1] + 0.02
+interface Thin { faces: number[][]; zone: number[] }
+
+/** Body and head in one piece. */
+function fineNet(): Thin {
+  const p = shapes[0], count = body.anchors.length, line = lids.map((l) => l.map((v) => vertexAt.get(v)!)), mouth = rings(bodyFaces).find((r) => r.every((v) => region(body.anchors[v][0][0]) === Region.lip))!, keep = new Set<number>()
+  line.forEach((l, i) => { for (const share of i % 2 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]) keep.add(l[Math.round(share * (l.length - 1))]) })
+  const most = (list: number[], value: (v: number) => number) => list.reduce((a, b) => (value(b) > value(a) ? b : a))
+  for (const s of [1, -1]) { keep.add(most(mouth, (v) => s * p[v * 3])); keep.add(most(mouth.filter((v) => Math.abs(p[v * 3]) < 0.004), (v) => s * p[v * 3 + 1])) }
+  const eyes = line.flat().map((v) => [...p.subarray(v * 3, v * 3 + 3)]).filter((_, i) => i % 4 === 0), lip = mouth.map((v) => [...p.subarray(v * 3, v * 3 + 3)]).filter((_, i) => i % 6 === 0), nose = middle.whole.head.landmarks.prn[2]
+  const weight = Float64Array.from({ length: count }, (_, v) => {
+    const q = p.subarray(v * 3, v * 3 + 3), own = body.anchors[v][0][0]
+    if (own < BODY) return isHand(v) ? 0.35 : 1
+    if (region(own) === Region.ear) return 6
+    const near = Math.min(...[...eyes, ...lip].map((e) => Math.hypot(e[0] - q[0], e[1] - q[1], e[2] - q[2])))
+    return near < 0.02 ? 50 : q[2] > nose - 0.06 ? 30 : 5
+  })
+  const { tri, kept, refused } = reduce({ tri: bodyFaces, count, shapes, weight, chains: chained(bodyFaces, body.part), chainWeight: 0.6, keep, target: FINE, slim: 0.02, turn: 0.1, long: LONG })
+  if (tri.length > FINE + 20) throw new Error(`the net stays at ${tri.length} triangles: ${JSON.stringify(refused)}`)
+  const zone = kept.map((f) => body.part[f]), faces = tri.slice(), lidded = new Set(line.flat())
+  for (const ring of rings(tri)) {
+    const lies = ring.every((v) => lidded.has(v)) ? EYES : ring.every((v) => region(body.anchors[v][0][0]) === Region.lip) ? LIPS : body.anchors[ring[0]][0][0] >= BODY ? SKIN : -1
+    if (lies >= 0) for (const t of closed(p, ring)) faces.push(t), zone.push(lies)
+  }
+  return { faces, zone }
 }
 
-/** The head as rows and columns around its middle, on places of the shared skin. */
-function headNet(): { anchors: Anchor[]; faces: number[][]; ring: number[]; eyes: number[] } {
-  const p = worn, marks = middle.whole.head.landmarks, own = new Map([...ofHead].map(([o, v]) => [v, o])), Z = marks.t[2] - 0.004
-  const open = headTriangles.filter((t) => t.every((v) => { const o = own.get(v); return o === undefined || (base.zone[o] !== Region.ear && base.zone[o] !== Region.mouth) })).map((t) => ({ t, q: t.map((v) => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]) }))
+/** The head of the simple net as rows and columns around its middle, on places of the shared skin. */
+function headNet(): { anchors: Anchor[]; faces: number[][]; ring: number[] } {
+  const p = worn, marks = middle.whole.head.landmarks, Z = marks.t[2] - 0.004
+  const open = headTriangles.filter((t) => t.every((v) => region(v) !== Region.ear && region(v) !== Region.mouth)).map((t) => ({ t, q: t.map((v) => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]) }))
   const hit = (y: number, az: number): Anchor | undefined => {
     const d = [Math.sin(az), 0, Math.cos(az)]
     let far = 0, best: Anchor | undefined
@@ -142,34 +238,26 @@ function headNet(): { anchors: Anchor[]; faces: number[][]; ring: number[]; eyes
     }
     return best
   }
-  const half = [0, 11, 23, 43, 72, 106, 146], columns = [...half, 180, ...half.slice(1).reverse().map((a) => -a)]
-  const { gn, sto, prn, b1, tr } = marks, eye = middle.whole.head.eyes[0]
+  const columns = [0, 23, 72, 146, -146, -72, -23], n = columns.length, { gn, prn, b1, tr } = marks
   // the height of each row in front, over the ear and behind
-  const rows = [[gn[1] - 0.014, gn[1] + 0.012, gn[1] + 0.024], [gn[1] + 0.007, gn[1] + 0.036, gn[1] + 0.052], [sto[1], sto[1] + 0.013, sto[1] + 0.03], [prn[1], prn[1] + 0.008, prn[1] + 0.02], [eye[1] - 0.001, eye[1] + 0.004, eye[1] + 0.012], [b1[1] + 0.001, b1[1] + 0.008, b1[1] + 0.02], [tr[1] - 0.008, tr[1] - 0.006, tr[1] - 0.004], [tr[1] + 0.024, tr[1] + 0.025, tr[1] + 0.025]]
-  const lines: number[][] = []
-  let from = 0
-  for (const n of base.tables.lines.shape) lines.push(Array.from(base.tables.lines.data.subarray(from, (from += n)) as ArrayLike<number>))
-  const place = new Map(Array.from(base.surfaces.skin.vertices, (v, i) => [v, i])), lid = (l: number, i: number) => ofHead.get(place.get(lines[l][i])!)!
-  const anchors: Anchor[] = [], eyes: number[] = []
-  rows.forEach(([f, m, b], r) => columns.forEach((az) => {
+  const rows = [[gn[1] - 0.014, gn[1] + 0.012, gn[1] + 0.024], [gn[1] + 0.007, gn[1] + 0.036, gn[1] + 0.052], [prn[1], prn[1] + 0.008, prn[1] + 0.02], [b1[1] + 0.001, b1[1] + 0.008, b1[1] + 0.02], [tr[1] + 0.024, tr[1] + 0.025, tr[1] + 0.025]]
+  const anchors: Anchor[] = rows.flatMap(([f, m, b]) => columns.map((az) => {
     const a = Math.abs(az), y = a < 90 ? f + (m - f) * Math.sin(a * deg) ** 2 : m + (b - m) * Math.cos(a * deg) ** 2
-    // no skin lies in the slit of the eye: the middle of the edges of the lids
-    if (r === 4 && a === 23) { eyes.push(anchors.length); anchors.push([[lid(az > 0 ? 0 : 2, 11), 0.5], [lid(az > 0 ? 1 : 3, 9), 0.5]]); return }
     let found: Anchor | undefined
     for (let step = 0; !found && step < 12; step++) found = hit(y + step * 0.001, az * deg) ?? hit(y - step * 0.001, az * deg)
     if (!found) throw new Error(`no skin at ${az} degrees, ${y} m`)
-    anchors.push(found)
+    return found
   }))
   let crown = headTriangles[0][0]
   for (const t of headTriangles) for (const v of t) if (p[v * 3 + 1] > p[crown * 3 + 1]) crown = v
   anchors.push([[crown, 1]])
-  const n = columns.length, q = spots(p, anchors), apart = (a: number, b: number) => Math.hypot(...[0, 1, 2].map((k) => q[a * 3 + k] - q[b * 3 + k])), faces: number[][] = []
+  const faces: number[][] = [], at = (r: number, c: number) => r * n + (c % n)
   for (let r = 0; r + 1 < rows.length; r++) for (let c = 0; c < n; c++) {
-    const a = r * n + c, b = r * n + ((c + 1) % n), d = b + n, e = a + n, one = Math.abs(apart(a, d) - apart(b, e)) < 1e-3 ? c < n / 2 : apart(a, d) < apart(b, e)
-    faces.push(...(one ? [[a, b, d], [a, d, e]] : [[a, b, e], [b, d, e]]))
+    const [a, b, d, e] = [at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c)]
+    faces.push(...(c < n / 2 ? [[a, b, d], [a, d, e]] : [[a, b, e], [b, d, e]]))
   }
-  for (let c = 0; c < n; c++) faces.push([(rows.length - 1) * n + c, (rows.length - 1) * n + ((c + 1) % n), anchors.length - 1])
-  return { anchors, faces, ring: columns.map((_, c) => c), eyes }
+  for (let c = 0; c < n; c++) faces.push([at(rows.length - 1, c), at(rows.length - 1, c + 1), rows.length * n])
+  return { anchors, faces, ring: columns.map((_, c) => c) }
 }
 
 /** The strip between two closed rings with the shortest sides; both run the same way round. */
@@ -193,11 +281,12 @@ export interface Net {
   starts: Anchor[]
   faces: number[][]
   zone: number[]
-  eyes: number[]
-  /** the triangles of neck and head */
+  /** the triangles of neck and head, without the ears */
   head: number[][]
-  /** the first point of the head, which goes round in COLUMNS and up in rows to the crown */
-  grid: number
+  /** the points of the hem of the shirt */
+  hem: number[]
+  /** the points of the trousers below it */
+  legs: number[]
   /** the seen points of the near net, and where each lies on this one */
   samples: Anchor[]
   rows: Laid[]
@@ -207,58 +296,63 @@ export interface Net {
   stiff: number
   /** the points on the body of middle size */
   middle: Float32Array
-  /** and with that body bent */
-  bent: Float32Array
 }
 
-const goals = (who: Near, samples: Anchor[]) => {
-  const p = spots(who.worn, samples)
-  p.set(placed(who))
-  return p
-}
 /** The way the near person faces at the points of the far one: large triangles alone would show creases where they meet. */
 export function facing(net: Net, who: Near): Float32Array {
-  const fine = vertexNormals(spots(who.worn, net.samples), Uint32Array.from(net.fine.flat()))
+  // at the hem the trousers go up under the shirt: each cloth faces its own way, and the hem goes with the shirt
+  const p = placed(who), [cloth, rest] = [true, false].map((own) => vertexNormals(p, Uint32Array.from(net.fine.filter((_, f) => (body.part[f] === TROUSERS) === own).flat())))
+  const fine = Float32Array.from(p, (_, i) => (below.has((i / 3) | 0) && !hem.has((i / 3) | 0) ? cloth : rest)[i])
   return lay(net.rows, net.near, fine, spots(fine, net.starts), 3, net.stiff * 0.3)
 }
 /** The points of the far person on somebody. */
 export function fit(net: Net, who: Near): Float32Array {
-  const goal = goals(who, net.samples)
-  return lay(net.rows, net.near, goal, spots(goal, net.starts), 3, net.stiff)
+  const goal = placed(who), out = lay(net.rows, net.near, goal, spots(goal, net.starts), 3, net.stiff)
+  // the hem is a ring: its points stay on it
+  for (const v of net.hem) out.set(spot(goal, net.starts[v]), v * 3)
+  const level = out[net.hem[0] * 3 + 1] - 0.004
+  for (const v of net.legs) out[v * 3 + 1] = Math.min(out[v * 3 + 1], level)
+  return out
 }
 
-export function makeNet(): Net {
-  const thin = thinned(), used = [...new Set(thin.tri.flat())], to = new Map(used.map((v, i) => [v, i])), head = headNet(), first = used.length
-  const samples = [...body.anchors, ...[...new Set(headTriangles.flat())].map((v): Anchor => [[v, 1]])]
-  const ids = new Map(samples.slice(body.anchors.length).map((a, i) => [a[0][0], body.anchors.length + i])), goal = goals(middle, samples)
-  const starts = [...used.map((v): Anchor => [[v, 1]]), ...head.anchors.map((a): Anchor => a.map(([v, w]) => [ids.get(v)!, w]))]
-  const faces = thin.tri.map((t) => t.map((v) => to.get(v)!)), zone = thin.zones
-  // the open ring of the neck, in the order its triangles run
-  const next = new Map<number, number>(), there = new Set(faces.flatMap((t) => t.map((a, k) => `${a},${t[(k + 1) % 3]}`))), at = spots(goal, starts)
-  for (const t of faces) t.forEach((a, k) => { const b = t[(k + 1) % 3]; if (!there.has(`${b},${a}`) && at[a * 3 + 1] > joint('neck_01')[1] - 0.12 && Math.abs(at[a * 3]) < 0.1) next.set(b, a) })
-  const low = [next.keys().next().value!]
-  for (let v = next.get(low[0])!; v !== low[0]; v = next.get(v)!) low.push(v)
-  const strip = zip(at, low, head.ring.map((v) => v + first))
-  const headFaces = head.faces.map((t) => t.map((v) => v + first))
-  faces.push(...strip, ...headFaces)
-  zone.push(...strip.map(() => SKIN), ...headFaces.map(() => SKIN))
+export function makeNet(simple: boolean): Net {
+  const goal = settled, starts: Anchor[] = [], id = new Map<number, number>(), take = (v: number) => { let i = id.get(v); if (i === undefined) id.set(v, (i = starts.push([[v, 1]]) - 1)); return i }
+  let faces: number[][], zone: number[]
+  if (simple) {
+    const own = bodyFaces.slice(0, ofTrunk), part = body.part.slice(0, ofTrunk), weight = Float64Array.from({ length: body.anchors.length }, (_, v) => (isHand(v) ? 0.35 : 1))
+    own.forEach((t, f) => { if (isShoe(part[f])) for (const v of t) weight[v] = 4 })
+    const { tri, kept, refused } = reduce({ tri: own, count: weight.length, shapes, weight, chains: chained(own, part), chainWeight: 0.3, keep: new Set(), target: SIMPLE, slim: 0.004, turn: -0.2 })
+    if (tri.length > SIMPLE + 10) throw new Error(`the simple body stays at ${tri.length} triangles: ${JSON.stringify(refused)}`)
+    faces = tri.map((t) => t.map(take)); zone = kept.map((f) => part[f])
+    const head = headNet(), first = starts.length
+    starts.push(...head.anchors.map((a): Anchor => a.map(([v, w]) => [vertexAt.get(v)!, w])))
+    const at = spots(goal, starts), low = rings(faces).find((r) => r.every((v) => at[v * 3 + 1] > joint('neck_01')[1] - 0.12 && Math.abs(at[v * 3]) < 0.1))!
+    const up = [...zip(at, low, head.ring.map((v) => v + first)), ...head.faces.map((t) => t.map((v) => v + first))]
+    faces.push(...up); zone.push(...up.map(() => SKIN))
+  } else {
+    const thin = fineNet()
+    faces = thin.faces.map((t) => t.map(take)); zone = thin.zone
+  }
+  const isEar = (a: Anchor) => a.every(([s]) => region(body.anchors[s][0][0]) === Region.ear), at = spots(goal, starts)
 
   // where every seen point of the near net lies on this one, found while this one settles on it
-  const fine = [...bodyFaces, ...headTriangles.map((t) => t.map((v) => ids.get(v)!))], area = areas(goal, fine, samples.length), fineNormals = vertexNormals(goal, Uint32Array.from(fine.flat()))
-  const own = new Map([...ofHead].map(([o, v]) => [v, o])), hidden = (v: number) => { const o = own.get(samples[v][0][0]); return o !== undefined && [Region.ear, Region.mouth, Region.nostril].includes(base.zone[o] as never) }
-  const group = new Int8Array(samples.length); bodyFaces.forEach((t, f) => t.forEach((v) => (group[v] = body.part[f] === zoneOf('shoe') || body.part[f] === zoneOf('sole') ? 1 : 0)))
-  const near = neighbours(starts.length, faces), stiff = (area.reduce((s, a) => s + a, 0) / starts.length) * 0.1, shoe = zone.map((z) => z === zoneOf('shoe') || z === zoneOf('sole'))
+  const samples = body.anchors, area = areas(goal, bodyFaces, samples.length), fineNormals = vertexNormals(goal, Uint32Array.from(bodyFaces.flat())), parts = samples.map(() => new Set<number>())
+  const faceOf = (z: number) => (simple && z >= LIPS ? SKIN : z)
+  bodyFaces.forEach((t, f) => t.forEach((v) => parts[v].add(faceOf(body.part[f]))))
+  const near = neighbours(starts.length, faces), stiff = (area.reduce((s, a) => s + a, 0) / starts.length) * 0.1, earFace = faces.map((t) => t.some((v) => isEar(starts[v])))
   let now: Float32Array = at, rows: Laid[] = []
   for (let round = 0; round < 4; round++) {
-    const normals = vertexNormals(now, Uint32Array.from(faces.flat())), find = finder(now, faces)
+    const normals = vertexNormals(now, Uint32Array.from(faces.flat())), find = finder(now, faces, simple ? 0.04 : 0.02)
     rows = []
-    for (let s = 0; s < samples.length; s++) {
-      if (hidden(s)) continue
-      const n = fineNormals.subarray(s * 3, s * 3 + 3), found = find([...goal.subarray(s * 3, s * 3 + 3)], 0.03, (f) => shoe[f] === !!group[s] && faces[f].reduce((d, v) => d + normals[v * 3] * n[0] + normals[v * 3 + 1] * n[1] + normals[v * 3 + 2] * n[2], 0) > 0.9)
-      if (found) rows.push({ corners: faces[found.triangle], shares: found.shares, sample: s, area: area[s] })
-    }
+    samples.forEach((a, s) => {
+      const ear = region(a[0][0]) === Region.ear
+      if (simple && ear) return
+      const n = fineNormals.subarray(s * 3, s * 3 + 3), found = find([...goal.subarray(s * 3, s * 3 + 3)], simple ? 0.08 : 0.03, (f) => parts[s].has(zone[f]) && (!earFace[f] || ear) && faces[f].reduce((d, v) => d + normals[v * 3] * n[0] + normals[v * 3 + 1] * n[1] + normals[v * 3 + 2] * n[2], 0) > (simple ? 0.3 : 0.9))
+      if (found) rows.push({ corners: faces[found.triangle], shares: found.shares, sample: s, area: area[s], triangle: found.triangle })
+    })
     now = lay(rows, near, goal, at, 3, stiff)
   }
-  const curved = spots(bent(), samples)
-  return { bent: lay(rows, near, curved, spots(curved, starts), 3, stiff), starts, faces, zone, grid: first, eyes: head.eyes.map((v) => v + first), head: [...strip, ...headFaces], samples, rows, fine, near, stiff, middle: now }
+  const isHead = (t: number[]) => t.every((v) => starts[v].every(([s]) => samples[s][0][0] >= BODY))
+  const ring = new Set(starts.flatMap((a, i) => (a.length === 1 && hem.has(a[0][0]) ? [i] : []))), legs = new Set(faces.filter((_, f) => zone[f] === TROUSERS).flat().filter((v) => !ring.has(v)))
+  return { starts, faces, zone, head: faces.filter((t, f) => isHead(t) && !earFace[f]), hem: [...ring], legs: [...legs], samples, rows, fine: bodyFaces, near, stiff, middle: now }
 }

@@ -1,5 +1,5 @@
 /** A coarse net laid on a fine surface: every fine point has its place on the coarse net, and the coarse points move until both meet. */
-export interface Laid { corners: number[]; shares: number[]; sample: number; area: number }
+export interface Laid { corners: number[]; shares: number[]; sample: number; area: number; triangle: number }
 
 export function neighbours(count: number, triangles: number[][]): Set<number>[] {
   const near = Array.from({ length: count }, () => new Set<number>())

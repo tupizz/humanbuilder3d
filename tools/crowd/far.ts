@@ -1,8 +1,9 @@
 /** One person as the far version: the shared net laid on them, with their tones and colours. */
+import { workerData } from 'node:worker_threads'
 import { FAR_BONES } from '../../src/crowd/skeleton.ts'
 import { PAINTS, zoneOf } from '../../src/crowd/zones.ts'
 import type { FarPerson, Net as Shared, PersonFile, Points } from '../../src/crowd/format.ts'
-import { base, BODY, bone, COUNT, headTriangles, plan, skinIndex, skinWeight, type Near } from './near.ts'
+import { base, BODY, bone, COUNT, headTriangles, ofHead, plan, skinIndex, skinWeight, type Near } from './near.ts'
 import { Region } from '../../src/head/cage.ts'
 import { vertexNormals } from '../../src/person/part.ts'
 import { weightOf, type Person } from '../../src/person/person.ts'
@@ -10,16 +11,14 @@ import { createRng } from '../../src/person/rng.ts'
 import { zoneColor } from '../../src/skin/tone/tone.ts'
 import { BONES, PARENTS } from '../../src/body/skeleton.ts'
 import { HAIR_POINTS, hairFaces, hit, layHair, simpleHair, skullOf, standoff, wider, type Skull } from './hair.ts'
-import { areas, finder, lay, neighbours, type Laid } from './lay.ts'
-import { COLUMNS, facing, fit, makeNet, ROWS, spots } from './net.ts'
-import { reduce } from './reduce.ts'
+import { areas, lay } from './lay.ts'
+import { facing, fit, makeNet, type Net } from './net.ts'
 
-export const net = makeNet()
-const FIRST = net.starts.length, PLACES = FIRST + HAIR_POINTS, HAIR = zoneOf('hair')
-const faces = [...net.faces, ...hairFaces.map((t) => t.map((v) => v + FIRST))], zones = [...net.zone, ...hairFaces.map(() => HAIR)]
-
-/** A point for each place and zone, so that no triangle has two zones. */
-function doubled(faces: number[][], zones: number[]) {
+const HAIR = zoneOf('hair'), LIPS = zoneOf('lips'), EYES = zoneOf('eyes'), BROWS = zoneOf('brows'), PELVIS = FAR_BONES.indexOf('pelvis')
+interface Level { net: Net; hair: number[][]; /** places of body and head; those of the hair follow */ first: number; indices: Uint16Array; place: number[]; zone: number[]; deep: Float32Array }
+function level(simple: boolean): Level {
+  const net = makeNet(simple), hair = simple ? simpleHair : hairFaces, first = net.starts.length, faces = [...net.faces, ...hair.map((t) => t.map((v) => v + first))], zones = [...net.zone, ...hair.map(() => HAIR)]
+  // a point for each place and zone, so that no triangle has two zones
   const known = new Map<string, number>(), place: number[] = [], zone: number[] = []
   const indices = Uint16Array.from(faces.flatMap((t, f) => t.map((v) => {
     const key = `${v},${zones[f]}`
@@ -27,51 +26,10 @@ function doubled(faces: number[][], zones: number[]) {
     if (i === undefined) known.set(key, (i = place.push(v) - 1)), zone.push(zones[f])
     return i
   })))
-  return { indices, place, zone }
+  return { net, hair, first, indices, place, zone, deep: shade(net) }
 }
-type Level = ReturnType<typeof doubled>
-const full = doubled(faces, zones)
-
-/** Triangles of the body in the simple net; head and hair have 115 more. */
-const SIMPLE = 280
-/** Its head: these rows and columns of the finer one. */
-const headRows = [0, 1, 3, 5, 7], headColumns = [0, 2, 4, 6, 8, 10, 12]
-/** The person from very far: some of the same places, moved so that the outline keeps its width. */
-const few = (() => {
-  const count = FIRST, chains: [number, number][] = [], sides = new Map<string, number>()
-  // the body is thinned down to the neck, where it meets the rows of the head
-  const own = net.faces.flatMap((t, f) => (t.some((v) => v >= net.grid + COLUMNS) ? [] : [f])), parts = own.map((f) => net.faces[f]), partZones = own.map((f) => net.zone[f])
-  parts.forEach((t, f) => t.forEach((a, k) => {
-    const b = t[(k + 1) % 3], other = sides.get(`${b},${a}`)
-    if (other === undefined) sides.set(`${a},${b}`, partZones[f])
-    else if (other !== partZones[f]) chains.push([a, b])
-  }))
-  const weight = new Float64Array(count).fill(1), ring = headColumns.map((c) => net.grid + c)
-  parts.forEach((t, f) => { if (partZones[f] === zoneOf('shoe') || partZones[f] === zoneOf('sole')) for (const v of t) weight[v] = 4 })
-  const { tri: thin, kept, refused } = reduce({ tri: parts, count, shapes: [net.middle, net.bent], weight, chains, chainWeight: 0.3, keep: new Set(ring), target: SIMPLE, slim: 0.004, turn: -0.2 })
-  if (thin.length > SIMPLE + 10 || thin.flat().some((v) => v >= net.grid && !ring.includes(v))) throw new Error(`the simple body stays at ${thin.length} triangles: ${JSON.stringify(refused)}`)
-  const n = headColumns.length, at = (r: number, c: number) => net.grid + headRows[r] * COLUMNS + headColumns[c % n], head: number[][] = []
-  for (let r = 0; r + 1 < headRows.length; r++) for (let c = 0; c < n; c++) {
-    const [a, b, d, e] = [at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c)]
-    head.push(...(c < n / 2 ? [[a, b, d], [a, d, e]] : [[a, b, e], [b, d, e]]))
-  }
-  for (let c = 0; c < n; c++) head.push([at(headRows.length - 1, c), at(headRows.length - 1, c + 1), net.grid + ROWS * COLUMNS])
-  const tri = [...thin, ...head], zone = [...kept.map((f) => partZones[f]), ...head.map(() => zoneOf('skin'))]
-  // the finer net speaks for the person: its corners, the middles of its sides and of its triangles
-  const samples = net.faces.flatMap((t): number[][] => [...t.map((a, k) => [a, t[(k + 1) % 3]]), t]), goalOf = (p: ArrayLike<number>) => Float32Array.from(samples.flatMap((s) => [0, 1, 2].map((k) => s.reduce((sum, v) => sum + p[v * 3 + k], 0) / s.length)))
-  const zoneOfSample = net.zone.flatMap((z) => [z, z, z, z]), third = areas(net.middle, net.faces.map((t) => t), count), goal = goalOf(net.middle), near = neighbours(count, tri), stiff = (third.reduce((s, a) => s + a, 0) / 170) * 0.06
-  const N = vertexNormals(net.middle, Uint32Array.from(net.faces.flat()))
-  let now: Float32Array = net.middle, rows: Laid[] = []
-  for (let round = 0; round < 4; round++) {
-    const find = finder(now, tri, 0.04), n = vertexNormals(now, Uint32Array.from(tri.flat()))
-    rows = samples.flatMap((s, i) => {
-      const own = [0, 1, 2].map((k) => s.reduce((sum, v) => sum + N[v * 3 + k], 0)), h = find([...goal.subarray(i * 3, i * 3 + 3)], 0.12, (f) => zone[f] === zoneOfSample[i] && tri[f].reduce((d, v) => d + n[v * 3] * own[0] + n[v * 3 + 1] * own[1] + n[v * 3 + 2] * own[2], 0) > 0)
-      return h ? [{ corners: tri[h.triangle], shares: h.shares, sample: i, area: s.reduce((sum, v) => sum + third[v], 0) / s.length / 4 }] : []
-    })
-    now = lay(rows, near, goal, net.middle, 3, stiff)
-  }
-  return { head, ...doubled([...tri, ...simpleHair.map((t) => t.map((v) => v + FIRST))], [...zone, ...simpleHair.map(() => HAIR)]), lay: (p: Float32Array) => lay(rows, near, goalOf(p), p.slice(0, FIRST * 3), 3, stiff) }
-})()
+/** The nets, the finest first; a worker is given those that the main thread made. */
+export const levels: Level[] = workerData?.levels ?? [level(false), level(true)]
 
 /** Which far bone carries what each bone of the near person carries: the closest one above it that is still there. */
 const above = BONES.map((name, b) => {
@@ -83,13 +41,15 @@ const above = BONES.map((name, b) => {
   if (name.startsWith('shoulder_half')) return FAR_BONES.indexOf(`upperarm${side}`)
   return FAR_BONES.indexOf(BONES[i])
 })
-const carry = ({ place }: Level, most: number): Pick<Shared, 'bone' | 'share'> => {
-  const sums = Array.from({ length: PLACES }, () => new Map<number, number>())
+const carry = ({ net, first, place }: Level, most: number): Pick<Shared, 'bone' | 'share'> => {
+  const sums = Array.from({ length: first + HAIR_POINTS }, () => new Map<number, number>())
   const add = (to: Map<number, number>, v: number, much: number) => { for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k]) { const b = above[skinIndex[k]]; to.set(b, (to.get(b) ?? 0) + skinWeight[k] * much) } }
   // the mean of the skin around each point, and a little of the very place it was taken from
   for (const { corners, shares, sample, area } of net.rows) corners.forEach((c, k) => { for (const [v, w] of net.samples[sample]) add(sums[c], v, w * area * shares[k] ** 2) })
   net.starts.forEach((a, i) => { for (const [s, w] of a) for (const [v, u] of net.samples[s]) add(sums[i], v, w * u * 1e-6) })
-  for (let i = FIRST; i < PLACES; i++) sums[i].set(FAR_BONES.indexOf('head'), 1)
+  // the hem hangs from the hips in one piece
+  for (const v of net.hem) sums[v] = new Map([[PELVIS, 1]])
+  for (let i = first; i < sums.length; i++) sums[i].set(FAR_BONES.indexOf('head'), 1)
   const bones = new Uint8Array(place.length * most), share = new Uint8Array(place.length * most)
   place.forEach((at, p) => {
     const best = [...sums[at]].sort((a, b) => b[1] - a[1]).slice(0, most), all = best.reduce((s, b) => s + b[1], 0), whole = best.map(([, w]) => Math.round((w / all) * 255))
@@ -98,21 +58,19 @@ const carry = ({ place }: Level, most: number): Pick<Shared, 'bone' | 'share'> =
   })
   return { bone: bones, share }
 }
-/** What everybody shares, the finest net first. */
-export const shared = (most: number): Shared[] => [full, few].map((level) => ({ indices: level.indices, zone: Uint8Array.from(level.zone), ...carry(level, most) }))
+/** What everybody shares, for each net. */
+export const shared = (most: number): Shared[] => levels.map((l) => ({ indices: l.indices, zone: Uint8Array.from(l.zone), ...carry(l, most) }))
 
 const LIGHT = [0.2126, 0.7152, 0.0722], bright = (c: ArrayLike<number>) => LIGHT.reduce((s, w, k) => s + w * c[k], 0)
-const headAt = new Map<number, number>()
-net.samples.forEach((a, s) => a.length === 1 && a[0][0] >= BODY && headAt.set(a[0][0], s))
 const headFaces = headTriangles.filter((t) => t.every((v) => v >= BODY))
 const seen = plan.own.map((o, i) => [o, BODY + plan.cut.length + i]).filter(([o]) => ![Region.mouth, Region.ear].includes(base.zone[o] as never)).map(([, v]) => v)
 
-/** What each place of the near net shows against the plain skin: paint, brows and beard. */
+/** What each point of the near net shows against the plain skin: paint, brows and beard. */
 function tones({ whole, hair, bare }: Near, plain: number): Float32Array {
-  const out = new Float32Array(net.samples.length).fill(1), { head: paint } = whole.paint, hairs = bright(hair.colors.head)
-  for (const [v, s] of headAt) {
+  const out = new Float32Array(COUNT).fill(1), { head: paint } = whole.paint, hairs = bright(hair.colors.head)
+  for (let v = BODY; v < COUNT; v++) {
     const i = v - BODY, own = bright(paint.color.subarray(i * 3, i * 3 + 3)), cover = Math.min(1, paint.stubble[i] * 0.66)
-    out[s] = ((own + (own * 0.5 + hairs * 0.25 - own) * cover) * (1 - 0.38 * paint.cavity[i])) / plain
+    out[v] = ((own + (own * 0.5 + hairs * 0.25 - own) * cover) * (1 - 0.38 * paint.cavity[i])) / plain
   }
   const CELL = 0.004, grid = new Map<string, number[]>(), key = (x: number, y: number, z: number) => `${x},${y},${z}`, cell = (p: ArrayLike<number>, at: number) => [0, 1, 2].map((k) => Math.floor(p[at + k] / CELL))
   for (const v of seen) { const [x, y, z] = cell(bare, v * 3), k = key(x, y, z); (grid.get(k) ?? grid.set(k, []).get(k)!).push(v) }
@@ -128,24 +86,23 @@ function tones({ whole, hair, bare }: Near, plain: number): Float32Array {
       if (sum > 1e-6) for (const [v, w] of near) cover.set(v, (cover.get(v) ?? 0) + (w / sum) * 2 * Math.abs(r.hair[i * 4]) * 0.6 * long * thick)
     }
     const own = bright(hair.colors[name]), tone = ((own + (white - own) * grey) * 0.8) / plain
-    for (const [v, much] of cover) { const s = headAt.get(v)!; out[s] += (tone - out[s]) * (1 - Math.exp(-much / area[v])) }
+    for (const [v, much] of cover) out[v] += (tone - out[v]) * (1 - Math.exp(-much / area[v]))
   }
   return out
 }
 
 const CLOTH = {
   shirt: ['#e8e4da', '#22304a', '#7b2d2b', '#3f6b57', '#c9a227', '#5b7fa6', '#1f1f22', '#a9b2b8', '#d98a5b', '#6d4a7c', '#f2f2f0', '#2f7f86'],
-  trousers: ['#27364f', '#3b4a63', '#2a2a2d', '#5a5347', '#8a7a5f', '#474d52', '#1d2433'],
+  trousers: ['#27364f', '#3b4a63', '#2a2a2d', '#5a5347', '#8a7a5f', '#474d52', '#1d2433', '#b9ad97', '#8d99a6', '#6b3f2e'],
   shoe: ['#2a2522', '#e6e3dd', '#5b4030', '#1b1c20', '#6f7378'], sole: ['#d9d5cb', '#b9b2a5', '#2b2b2b'],
 }
 const bytes = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
 const srgb = (c: ArrayLike<number>) => Array.from(c, (v) => Math.round(255 * Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)))
 
-const deep = shade()
 /** How open each place is to the sky, on the body of middle size: folds of the arm, the fork, under the chin. */
-function shade(): Float32Array {
-  const p = net.middle, n = vertexNormals(p, Uint32Array.from(net.faces.flat())), out = new Float32Array(PLACES).fill(1), RAYS = 48
-  for (let v = 0; v < FIRST; v++) {
+function shade(net: Net): Float32Array {
+  const p = net.middle, n = vertexNormals(p, Uint32Array.from(net.faces.flat())), first = net.starts.length, out = new Float32Array(first).fill(1), RAYS = 48
+  for (let v = 0; v < first; v++) {
     const N = n.subarray(v * 3, v * 3 + 3), from = [0, 1, 2].map((k) => p[v * 3 + k] + N[k] * 0.004) as [number, number, number]
     let open = 0, all = 0
     for (let i = 0; i < RAYS; i++) {
@@ -160,43 +117,84 @@ function shade(): Float32Array {
 }
 
 /** The scalp stays under the hair, whose flat triangles would cut into it. */
-function under({ centre }: Skull, body: Float32Array, head: number[][], hair: Float32Array, grown: number[][]) {
-  for (const v of new Set(head.flat())) {
+function under({ centre }: Skull, body: Float32Array, { starts, samples }: Net, hair: Float32Array, grown: number[][]) {
+  for (let v = 0; v < starts.length; v++) {
+    const own = samples[starts[v][0][0]][0][0]
+    if (own < BODY) continue
+    // further in than this it is no cut: the hair ends there, and what the line meets is its underside
+    const most = ears.has(own) ? 0.035 : 0.012
     const d = [0, 1, 2].map((k) => body[v * 3 + k] - centre[k]), far = Math.hypot(...d), roof = hit(hair, grown, centre, d.map((x) => x / far) as [number, number, number])
-    if (roof && far > roof - 0.005) for (let k = 0; k < 3; k++) body[v * 3 + k] = centre[k] + (d[k] * (roof - 0.005)) / far
+    if (roof && far > roof - 0.005 && far < roof + most) for (let k = 0; k < 3; k++) body[v * 3 + k] = centre[k] + (d[k] * (roof - 0.005)) / far
   }
 }
 
 export interface Far { person: Person; far: FarPerson; file: Omit<PersonFile, 'moves'>; near: Near }
-export function makeFar(who: Near): Far {
-  const { person, bare, worn, rest } = who, body = fit(net, who), skull = skullOf(who), skin = zoneColor(person.skin, 'face'), hair = layHair(who, skull, body, net.head, skin)
-  const all = new Float32Array(PLACES * 3), isGrown = (t: number[]) => t.every((v) => hair.grown[v]), grown = hairFaces.filter(isGrown)
-  under(skull, body, net.head, hair.points, grown)
-  all.set(body)
-  all.set(hair.points, FIRST * 3)
+/** The white of an eye in the shade of its lids. */
+const WHITE = [0.42, 0.39, 0.36]
+const valueAt = (a: [number, number][], of: ArrayLike<number>) => a.reduce((s, [v, w]) => s + w * of[v], 0)
+/** Tone of each point of an eye: white at both ends, the iris in the middle. */
+function eyeTones(net: Net): Map<number, number> {
+  const own = [...new Set(net.faces.filter((_, f) => net.zone[f] === EYES).flat())], out = new Map<number, number>()
+  for (const s of [1, -1]) {
+    const eye = own.filter((v) => net.middle[v * 3] * s > 0), x = eye.map((v) => net.middle[v * 3]), low = Math.min(...x), high = Math.max(...x)
+    eye.forEach((v, i) => out.set(v, 0.08 + 0.47 * Math.abs((2 * (x[i] - low)) / (high - low) - 1) ** 1.5))
+  }
+  return out
+}
+const mean = (list: number[][]) => [0, 1, 2].map((k) => list.reduce((s, c) => s + c[k], 0) / (list.length || 1))
+const apart = (a: number[], b: number[]) => Math.hypot(...a.map((v, k) => v - b[k]))
+const ears = new Set([...ofHead].flatMap(([o, v]) => (base.zone[o] === Region.ear ? [v] : []))), lipPoints = [...ofHead].flatMap(([o, v]) => (base.zone[o] === Region.lip ? [v] : []))
 
-  const plain = bright(skin), painted = tones(who, plain), start = spots(Float32Array.from({ length: painted.length * 3 }, (_, i) => painted[(i / 3) | 0]), net.starts).filter((_, i) => i % 3 === 0)
-  const tone = lay(net.rows, net.near, painted, start, 1, net.stiff * 0.3)
-  // white, iris, lashes and the shade of the lid together
-  for (const v of net.eyes) tone[v] = Math.min(0.62, 0.34 + 0.03 / plain)
-  const gap = spots(Float32Array.from({ length: COUNT * 3 }, (_, i) => { const v = ((i / 3) | 0) * 3; return Math.hypot(worn[v] - bare[v], worn[v + 1] - bare[v + 1], worn[v + 2] - bare[v + 2]) }), net.samples).filter((_, i) => i % 3 === 0), gaps = net.starts.map((a) => a.reduce((s, [v, w]) => s + w * gap[v], 0))
-  const joints = Float32Array.from(FAR_BONES.flatMap((name) => rest[bone(name)])), pick = createRng(person.seed, 'crowd.clothes'), one = (list: string[]) => bytes(list[Math.floor(pick.next() * list.length)])
-  const colors: Record<(typeof PAINTS)[number], number[]> = { skin: srgb(skin), shirt: one(CLOTH.shirt), trousers: one(CLOTH.trousers), shoe: one(CLOTH.shoe), sole: one(CLOTH.sole), hair: srgb(hair.color) }
-  const at = (v: number) => all.subarray(v * 3, v * 3 + 3), rim = skull.centre[1] + 0.005, beside = full.place.filter((v) => v >= FIRST && at(v)[1] < rim && at(v)[1] > rim - 0.07).map((v) => standoff(skull, at(v)))
-  const wide = Math.max(0, ...beside), { spec } = who.hair, head = rest[bone('head')]
-  const simple = all.slice()
-  simple.set(few.lay(all))
-  simple.set(wider(hair, skull), FIRST * 3)
-  under(skull, simple, few.head, simple.slice(FIRST * 3), simpleHair.filter(isGrown))
-  const ways = facing(net, who), strands = vertexNormals(hair.points, Uint32Array.from(hairFaces.flat())), both = (own: Float32Array) => { const n = new Float32Array(PLACES * 3); n.set(own); n.set(strands, FIRST * 3); return n }
-  const pointsOf = ({ place }: Level, p: Float32Array, n: Float32Array): Points => ({
-    positions: Float32Array.from(place.flatMap((v) => [...p.subarray(v * 3, v * 3 + 3)])), normals: Float32Array.from(place.flatMap((v) => [...n.subarray(v * 3, v * 3 + 3)])),
-    tone: Float32Array.from(place, (v) => (v < FIRST ? tone[v] * deep[v] : hair.tone[v - FIRST])),
-    room: Float32Array.from(place, (v) => (v < FIRST ? gaps[v] : Math.max(0, standoff(skull, at(v))))),
+export function makeFar(who: Near): Far {
+  const { person, bare, worn, rest } = who, skull = skullOf(who), skin = zoneColor(person.skin, 'face'), plain = bright(skin), fine = levels[0]
+  const bodies = levels.map(({ net }) => fit(net, who)), hair = layHair(who, skull, bodies[0], fine.net.head, skin), strands = vertexNormals(hair.points, Uint32Array.from(hairFaces.flat()))
+  const painted = tones(who, plain), widths = Float32Array.from({ length: COUNT }, (_, v) => Math.hypot(worn[v * 3] - bare[v * 3], worn[v * 3 + 1] - bare[v * 3 + 1], worn[v * 3 + 2] - bare[v * 3 + 2]))
+  const { color: paint } = who.whole.paint.head, lips = mean(lipPoints.map((v) => [...paint.subarray((v - BODY) * 3, (v - BODY) * 3 + 3)]))
+  // a brow is skin seen between its hairs: as dark as the two together
+  const browed = new Set(fine.net.rows.filter((r) => fine.net.zone[r.triangle] === BROWS).map((r) => r.sample)), thick = [...browed].reduce((s, i) => s + valueAt(fine.net.samples[i], painted), 0) / browed.size
+  const natural = who.hair.colors.brows, cover = Math.min(1, Math.max(0, (1 - thick) / (1 - Math.min(0.9, bright(natural) / plain)))), brow = skin.map((c, k) => c + (natural[k] - c) * cover), dark = (thick * plain) / bright(brow)
+  const pick = createRng(person.seed, 'crowd.clothes')
+  // cloth never has the tone of what it lies beside: one of the half of the list that is furthest from it
+  const one = (list: string[], beside?: number[]) => { const all = list.map(bytes), may = beside ? all.sort((a, b) => apart(b, beside) - apart(a, beside)).slice(0, Math.ceil(all.length / 2)) : all; return may[Math.floor(pick.next() * may.length)] }
+  const own = srgb(skin), shirt = one(CLOTH.shirt), trousers = one(CLOTH.trousers, shirt)
+  const colors: Record<(typeof PAINTS)[number], number[]> = { skin: own, shirt, trousers, shoe: one(CLOTH.shoe), sole: one(CLOTH.sole), hair: srgb(hair.color), lips: srgb(lips), eyes: srgb(WHITE), brows: srgb(brow.map((c) => Math.min(1, c * dark))) }
+
+  const points = levels.map(({ net, hair: strips, first, place, zone, deep }, l): Points => {
+    const all = new Float32Array((first + HAIR_POINTS) * 3), ways = new Float32Array(all.length), grown = strips.filter((t) => t.every((v) => hair.grown[v]))
+    all.set(bodies[l])
+    all.set(l ? wider(hair, skull) : hair.points, first * 3)
+    under(skull, all, net, all.slice(first * 3), grown)
+    ways.set(facing(net, who))
+    ways.set(strands, first * 3)
+    // skin, lips and brows are each laid from their own points, so that none bleeds into the next
+    const fields = new Map([0, LIPS, BROWS].map((z) => {
+      const rows = net.rows.filter((r) => { const own = net.zone[r.triangle]; return z ? own === z : own !== LIPS && own !== BROWS }), goal = net.samples.map((a) => valueAt(a, painted))
+      // between its darkest and its lightest, however sharp the edge of a beard
+      let low = Infinity, high = 0
+      for (const r of rows) { low = Math.min(low, goal[r.sample]); high = Math.max(high, goal[r.sample]) }
+      return [z, rows.length ? lay(rows, net.near, goal, Float32Array.from(net.starts, (a) => valueAt(a, goal)), 1, net.stiff * 0.3).map((v) => Math.min(high, Math.max(low, v))) : undefined]
+    }))
+    const gap = net.samples.map((a) => valueAt(a, widths)), gaps = net.starts.map((a) => valueAt(a, gap)), at = (v: number) => all.subarray(v * 3, v * 3 + 3)
+    const balls = who.whole.head.eyes, eyes = eyeTones(net)
+    const tone = place.map((v, i) => {
+      const z = zone[i]
+      if (z === HAIR) return hair.tone[v - first]
+      if (z === EYES) return eyes.get(v)!
+      if (z === LIPS) return (fields.get(LIPS)![v] * plain) / bright(lips) * deep[v]
+      if (z === BROWS) return fields.get(BROWS)![v] / thick
+      return fields.get(0)![v] * deep[v]
+    })
+    return {
+      positions: Float32Array.from(place.flatMap((v) => [...at(v)])), tone: Float32Array.from(tone),
+      normals: Float32Array.from(place.flatMap((v, i) => { if (zone[i] !== EYES) return [...ways.subarray(v * 3, v * 3 + 3)]; const q = at(v), c = balls[q[0] > 0 ? 0 : 1], d = c.map((x, k) => q[k] - x), far = Math.hypot(...d); return d.map((x) => x / far) })),
+      room: Float32Array.from(place, (v) => (v < first ? gaps[v] : Math.max(0, standoff(skull, at(v))))),
+    }
   })
+  const rim = skull.centre[1] + 0.005, beside = Array.from({ length: HAIR_POINTS }, (_, v) => hair.points.subarray(v * 3, v * 3 + 3)).filter((q) => q[1] < rim && q[1] > rim - 0.07).map((q) => standoff(skull, q))
+  const wide = Math.max(0, ...beside), { spec } = who.hair, head = rest[bone('head')]
   return {
     person, near: who,
-    far: { points: [pointsOf(full, all, both(ways)), pointsOf(few, simple, both(few.lay(ways)))], joints, colors: Uint8Array.from(PAINTS.flatMap((name) => colors[name])) },
+    far: { points, joints: Float32Array.from(FAR_BONES.flatMap((name) => rest[bone(name)])), colors: Uint8Array.from(PAINTS.flatMap((name) => colors[name])) },
     file: {
       seed: person.seed, sex: person.sex, age: person.age, height: person.height, weight: Math.round(weightOf(person) * 10) / 10,
       hair: { cut: spec.cut, style: spec.style, curl: spec.curl, helmet: wide < 0.05, cap: wide < 0.05 },

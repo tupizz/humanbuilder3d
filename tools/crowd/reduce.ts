@@ -11,9 +11,11 @@ export interface Job {
   /** collapses that go together: u -> v also does twin(u) -> twin(v) */
   target: number
   slim?: number
+  /** no edge gets longer than this on the first shape, metres */
+  long?: number
   turn?: number
 }
-export function reduce({ tri, count, shapes, weight, chains, chainWeight, keep, target, slim = 0.03, turn = 0.15 }: Job) {
+export function reduce({ tri, count, shapes, weight, chains, chainWeight, keep, target, slim = 0.03, turn = 0.15, long = Infinity }: Job) {
   const S = shapes.length, Q = new Float64Array(count * S * 10), faces = tri.map((t) => [...t]), alive = faces.map(() => true)
   const at: Set<number>[] = Array.from({ length: count }, () => new Set())
   faces.forEach((f, i) => f.forEach((v) => at[v].add(i)))
@@ -61,7 +63,8 @@ export function reduce({ tri, count, shapes, weight, chains, chainWeight, keep, 
         let m = 0, lm = 0; for (let c = 0; c < 3; c++) { const q = r[i * 3 + c] / (Math.hypot(r[i * 3], r[i * 3 + 1], r[i * 3 + 2]) || 1) + r[j * 3 + c] / (Math.hypot(r[j * 3], r[j * 3 + 1], r[j * 3 + 2]) || 1) + r[k * 3 + c] / (Math.hypot(r[k * 3], r[k * 3 + 1], r[k * 3 + 2]) || 1); m += q * n[c]; lm += q * q }
         if (m < turn * l * Math.sqrt(lm)) return say('away')
         const e = [[i, j], [j, k], [k, i]].reduce((q, [x, y]) => q + (p[x * 3] - p[y * 3]) ** 2 + (p[x * 3 + 1] - p[y * 3 + 1]) ** 2 + (p[x * 3 + 2] - p[y * 3 + 2]) ** 2, 0)
-        if (l < slim * e) return say('slim') } }
+        if (l < slim * e) return say('slim')
+        if (!s) for (const w of [i, j, k]) if (w !== v && Math.hypot(p[w * 3] - p[v * 3], p[w * 3 + 1] - p[v * 3 + 1], p[w * 3 + 2] - p[v * 3 + 2]) > long) return say('long') } }
     return true
   }
   while (left > target && heap.length) {
