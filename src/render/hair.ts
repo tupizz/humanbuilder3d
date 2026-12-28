@@ -9,7 +9,7 @@ import {
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { floorOf, glossOf, grownOut, type Rgb } from '../hair/color.ts'
-import { drawnAt, farOf, LASH_END, softEnds } from '../hair/far.ts'
+import { drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
@@ -145,7 +145,7 @@ const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
-function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number, { gloss, floor, soft }: { gloss: number; floor: number; soft: boolean }, skull: ReturnType<typeof blocker>) {
+function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, firm: THREE.UniformNode<'float', number>, least: number, { gloss, floor, soft }: { gloss: number; floor: number; soft: boolean }, skull: ReturnType<typeof blocker>) {
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
@@ -202,7 +202,7 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(mix(colorNode(root.color), colorNode(rgb), smoothstep(root.reach * 0.3, root.reach, hair.w)), colorNode(white), isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
-  const cover = lock.r.mul(1.45).sub(0.17).clamp(0, 1).mul(thin)
+  const cover = lock.r.mul(1.45).sub(0.17).mul(mix(1, firm, varying(step(hair.y, Column.wisp + 0.5)))).clamp(0, 1).mul(thin)
   // Four samples a pixel know five coverages; grain between them keeps stubble and single hairs that cover less than one.
   // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
@@ -246,8 +246,8 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
   const disposals: (() => void)[] = []
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
-    const wide = uniform(1), far = farOf[name]
-    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], { color: name === 'head' ? data.colors.root : data.colors[name], reach: grownOut(data.spec.top) }, data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name, data.colors[name]), soft: softEnds(data.spec, name) }, skull)
+    const wide = uniform(1), firm = uniform(1), far = farOf[name]
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], { color: name === 'head' ? data.colors.root : data.colors[name], reach: grownOut(data.spec.top) }, data.colors.white, data.spec.grey * GREY[name], wide, firm, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name, data.colors[name]), soft: softEnds(data.spec, name) }, skull)
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`
@@ -262,6 +262,7 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
       const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
       const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
       wide.value = drawn.wide
+      firm.value = firmAt(data.spec, name, drawn.wide)
       mesh.geometry.setDrawRange(0, drawnAt(data.parts[name], drawn.share))
     }
     object.add(mesh)
