@@ -100,6 +100,25 @@ Wider ribbons and softer texture levels changed almost nothing. What is left com
 
 Counted in Node for `hair-13`: short grey curls (`s=106&sx=1&a=51`) 43,800 triangles with brows and lashes, short brown curls (`s=101&sx=0&a=22`) 42,200. Both stay over the 40,000: with fewer points the outline of the curls had corners. With the lining of `hair-16` a shoulder cut has 42,000, a bob 37,600; an afro has 39,500.
 
+## What was filmed for `hair-34`
+
+A dot is a pixel of hair that stands out from the finer picture, as a share of full white; a blink is a dot that is there in one frame of the turn only.
+The limit is 0.20, and 0.25 for grey hair.
+All films are 1440 by 900 at one pixel a point.
+
+| Cut | WebGPU, standing | WebGPU, turning | WebGL 2, standing | WebGL 2, turning |
+| --- | --- | --- | --- | --- |
+| box braids | 877e676 | 877e676, no blink above 0.20 | 1fe8f37 | 1fe8f37, no blink above 0.20 |
+| locs | 877e676 | 877e676, no blink above 0.20 | 1fe8f37 | not filmed |
+| straight, long | 877e676 | 877e676, no blink above 0.20 | 1fe8f37 | not filmed |
+| ponytail, bun, rounded | 877e676 | 877e676, no blink above 0.20 | not filmed | not filmed |
+| grey afro | 1fe8f37 | 1fe8f37, one blink of 0.206 | 1fe8f37 | 1fe8f37, one blink of 0.225 |
+| grey curls, twists | 1fe8f37 | not filmed | 1fe8f37 | not filmed |
+
+Known limit: the grey afro blinks once in a full turn in either mode, accepted under the limit for grey hair.
+Dots that stay for more than one frame reach 0.313 on the grey afro, 0.254 on the bun and 0.223 on the box braids.
+Every other cut was not filmed for this tag.
+
 ## Movement
 
 Hair follows the head, and what hangs below the chin follows neck and chest.
