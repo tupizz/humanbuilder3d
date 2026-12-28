@@ -1,0 +1,45 @@
+// Hair colour from its two pigments.
+
+export type Rgb = [number, number, number]
+
+/**
+ * Absorption per unit of pigment in red, green, blue (d'Eon et al. 2011, as used by Chiang et al. 2016). Blue is ours, less than their
+ * 1.37 and 1.05: the curve of the picture takes blue away first, and pale hair went olive.
+ */
+const EUMELANIN: Rgb = [0.419, 0.697, 1.1]
+const PHEOMELANIN: Rgb = [0.187, 0.43, 0.84]
+
+/** Azimuthal roughness of the colour mapping. */
+const BETA = 0.3
+
+/** Colour that a body of fibres with this absorption shows (Chiang et al. 2016, equation 9 inverted). */
+export function pigmentColor(eumelanin: number, pheomelanin: number): Rgb {
+  const b = BETA
+  const scale = 5.969 - 0.215 * b + 2.532 * b ** 2 - 10.73 * b ** 3 + 5.574 * b ** 4 + 0.245 * b ** 5
+  return EUMELANIN.map((e, k) => Math.exp(-Math.sqrt(eumelanin * e + pheomelanin * PHEOMELANIN[k]) * scale)) as Rgb
+}
+
+/** Pigment of the natural shades, [eumelanin, pheomelanin], by eye against how dark a whole head of that hair looks. */
+export const SHADES = {
+  black: [1.9, 0.25],
+  darkbrown: [1.15, 0.3],
+  brown: [0.62, 0.36],
+  lightbrown: [0.27, 0.32],
+  blond: [0.085, 0.14],
+  red: [0.02, 0.95],
+  grey: [0.02, 0.01],
+} satisfies Record<string, [number, number]>
+
+export type Shade = keyof typeof SHADES
+
+/**
+ * How much of the light the scales of a hair throw back as shine. Turned hairs scatter it, and so do the ends that short
+ * hair points everywhere; brows, beard and matted hair have little, stubble none. Lengths in mm.
+ */
+export const glossOf = ({ cut, curl, top, beardLength }: { cut: string; curl: 'straight' | 'wavy' | 'curly' | 'coily'; top: number; beardLength: number }, part: string) =>
+  part === 'head' ? (cut === 'locs' ? 0.15 : 1) * { straight: 1, wavy: 0.55, curly: 0.55, coily: 0.5 }[curl] * Math.min(0.75, 0.08 + top / 260) : part === 'beard' ? (beardLength < 2 ? 0 : 0.05) : 0.12
+/** Light that crossed many hairs is never quite black. Only black hair needs it: on brown it would lay a grey over the colour. Brows and beard are too thin for much of it. */
+export const floorOf = (part: string, color: Rgb) => (part === 'head' ? 0.004 + 0.024 * Math.exp(-color[0] / 0.015) : 0.004)
+
+/** Share of the length over which dyed hair has grown out, for hair of `top` mm. */
+export const grownOut = (top: number) => Math.min(0.5, 18 / top)

@@ -48,7 +48,7 @@ The same input gives the same bytes.
 6. `breath.ts` gives two shapes, belly and ribs, each the way of the skin from breathed out to breathed in. Their size follows from the air of a quiet breath, which comes to 2 to 4 mm each at the front, and to 6 mm where they overlap.
    Life asks for the breath, the movement answers with its height, and `src/three/mixer.ts` adds it to the folds. Nothing else writes the live offset. The clothes are the skin, so they breathe too.
 
-Corpo, Movimento and Vida all ask `src/viewer/body/builder.ts` for a person.
+The Body, Movement and Life tabs all ask `src/viewer/body/builder.ts` for a person.
 `measure()` answers with the finished body for movement and life, and `limits()` in `range.ts` holds every person inside what this body can be.
 The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men and 16 to 48 % for women.
 

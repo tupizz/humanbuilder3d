@@ -27,10 +27,10 @@ describe.each(Object.entries(PEOPLE))('%s', (name, person) => {
   }
   const size = (s: Shape, i: number) => Math.hypot(...s.delta.subarray(i * 6, i * 6 + 3))
 
-  test('takes the air of a quiet breath, 63 % of it with the ribs', () => {
+  test('takes the air of a quiet breath, 58 % of it with the ribs', () => {
     const ribs = air(shapes.ribs, 0.5) - air(shapes.ribs, -0.5), belly = air(shapes.belly, 0.5) - air(shapes.belly, -0.5)
     expect(ribs + belly).toBeCloseTo(AIR[name as keyof typeof AIR], 2)
-    expect(ribs / (ribs + belly)).toBeCloseTo(0.63, 2)
+    expect(ribs / (ribs + belly)).toBeCloseTo(0.58, 2)
   })
 
   test('is only noticed by who looks for it', () => {

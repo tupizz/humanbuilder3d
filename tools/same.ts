@@ -1,5 +1,5 @@
 /**
- * node tools/same.ts  -  one person opened in Corpo, Movimento and Vida: the same measures and the same skin, live folds in
+ * node tools/same.ts  -  one person opened in Body, Movement and Life: the same measures and the same skin, live folds in
  * the same deep crouch, the breath, and how long another person takes. Writes out/same.json; ends with 1 when one is off.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -9,9 +9,9 @@ import { grounded, POSES } from '../src/body/poses.ts'
 import { cast } from '../src/life/cast.ts'
 import type { Measures } from '../src/person/measure.ts'
 import { toQuery } from '../src/person/url.ts'
-import type { Shown } from '../src/viewer/body/builder.ts'
+import type { OnStage } from '../src/viewer/person/figure.ts'
 
-type Page = typeof globalThis & { BUILT: Record<number, Shown> }
+type Page = typeof globalThis & { ONSTAGE: OnStage }
 const person = cast(0)[2].person
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 await server.listen()
@@ -24,9 +24,9 @@ try {
     page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
     await page.goto(`${server.resolvedUrls!.local[0]}?view=${tab}&${toQuery(person)}`)
     await page.waitForFunction('window.PERSON === true && window.READY === true', undefined, { timeout: 180000 })
-    const measures = await page.evaluate((seed) => (window as unknown as Page).BUILT[seed].measures, person.seed)
+    const measures = await page.evaluate((seed) => (window as unknown as Page).ONSTAGE[seed].built.whole.measures, person.seed)
     tabs[tab] = await page.evaluate(({ seed, pose }) => {
-      const { measures, joined, mesh } = (window as unknown as Page).BUILT[seed]
+      const { built: { whole: { measures, body: joined } }, body: mesh } = (window as unknown as Page).ONSTAGE[seed]
       const live = mesh.live.array as Float32Array, sizes = (from: ArrayLike<number>, less?: ArrayLike<number>) => Array.from({ length: from.length / 6 }, (_, v) => Math.hypot(...[0, 1, 2].map((k) => from[v * 6 + k] - (less?.[v * 6 + k] ?? 0))))
       mesh.pose(pose, 0, { belly: -0.5, ribs: -0.5 })
       const out = live.slice()
@@ -39,7 +39,7 @@ try {
     if (tab !== 'life') {
       change[tab] = []
       for (let i = 0; i < 8; i++) {
-        await page.locator('button', { hasText: 'Outra pessoa' }).tap()
+        await page.locator('button', { hasText: 'Another person' }).tap()
         await page.waitForTimeout(700)
         change[tab].push(await page.evaluate('window.STATS.changeMs') as number)
       }

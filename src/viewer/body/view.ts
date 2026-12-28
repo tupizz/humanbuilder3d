@@ -5,11 +5,14 @@ import { atEase } from '../../life/ease.ts'
 import type { Person } from '../../person/person.ts'
 import { createRig, type Rig } from '../../motion/solver.ts'
 import { gait, SPEED_RANGE, walk, type Frame } from '../../motion/walk.ts'
-import { floorMarks, type SkinMesh } from '../../render/bodyMesh.ts'
+import { floorMarks } from '../../render/bodyMesh.ts'
 import { choices, slider } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
+import { locale, say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
-import { builder } from './builder.ts'
+import { wholeBuilder } from '../person/builder.ts'
+import { figure, type Figure } from '../person/figure.ts'
+import { createPresence } from '../person/presence.ts'
 import { anotherPerson, bodyControls } from './controls.ts'
 
 const SHOWN = [{ id: 'walk', label: 'Andar' }, { id: 'stand', label: 'Em pé' }, { id: 'armsHigh', label: 'Braços no alto' }, { id: 'squat', label: 'Agachar' }]
@@ -21,7 +24,7 @@ export const view: View = {
   mount({ stage, store, panel }) {
     const query = new URLSearchParams(location.search)
     let speed = Number(query.get('v') ?? 1.26), pose = query.get('pose') ?? 'walk'
-    let shown: { mesh: SkinMesh; rig: Rig; person: Person; stands: Pose } | undefined
+    let shown: { figure: Figure; rig: Rig; person: Person; stands: Pose } | undefined
 
     // from the soles to the crown, or to the hands, clear of the tabs above
     const view = (p: Person): [number, number] => {
@@ -33,29 +36,35 @@ export const view: View = {
       if (shown) stage.follow(...view(shown.person))
     })
     const controls = bodyControls(panel, store)
-    slider(panel, { label: 'Velocidade', min: SPEED_RANGE[0], max: SPEED_RANGE[1], step: 0.05, value: speed, show: (v) => `${(v * 3.6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`, input: (v) => (speed = v) })
+    slider(panel, { label: 'Velocidade', min: SPEED_RANGE[0], max: SPEED_RANGE[1], step: 0.05, value: speed, show: (v) => `${(v * 3.6).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`, input: (v) => (speed = v) })
     anotherPerson(panel, store)
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
     const info = ((window as unknown as { STATS: Record<string, number> }).STATS = {} as Record<string, number>)
-    const build = builder(({ person, measures, buildMs, mesh }, changeMs) => {
-      stage.scene.add(mesh.object)
-      if (shown) {
-        stage.scene.remove(shown.mesh.object)
-        shown.mesh.dispose()
-      }
-      // the camera stays where it was turned to and follows only the size of a new person
-      const [y, height] = view(person)
-      if (shown) stage.follow(y, height)
-      else stage.look([0, y, 0], height, Number(query.get('az') ?? 55))
-      shown = { mesh, rig: createRig(measures), person, stands: grounded(measures, atEase(person)) }
-      previous = undefined
-      costs?.add('person', changeMs)
-      info.buildMs = Math.round(buildMs)
-      info.changeMs = Math.round(changeMs)
-      ;(window as unknown as { PERSON: boolean }).PERSON = true
-    }, (why) => {
-      panel.replaceChildren(`O corpo não carregou (${why}).`)
+    const presence = createPresence()
+    const build = wholeBuilder({
+      ready(built, changeMs) {
+        const { person, whole: { measures }, buildMs } = built, next = figure(built)
+        stage.scene.add(next.object)
+        if (shown) {
+          stage.scene.remove(shown.figure.object)
+          shown.figure.dispose()
+        }
+        // the camera stays where it was turned to and follows only the size of a new person
+        const [y, height] = view(person)
+        if (shown) stage.follow(y, height)
+        else stage.look([0, y, 0], height, Number(query.get('az') ?? 55))
+        presence.meet(built, next)
+        shown = { figure: next, rig: createRig(measures), person, stands: grounded(measures, atEase(person)) }
+        previous = undefined
+        costs?.add('person', changeMs)
+        info.buildMs = Math.round(buildMs)
+        info.changeMs = Math.round(changeMs)
+        Object.assign(window, { PERSON: true })
+      },
+      lids: (lids) => shown?.figure.learn(lids),
+      moves: (moves) => shown?.figure.wear(moves),
+      failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
 
     const marks = floorMarks()
@@ -64,10 +73,10 @@ export const view: View = {
     let previous: Frame | undefined
     const stop = stage.onFrame((time, delta) => {
       if (!shown) return
-      const { mesh, rig, person } = shown, before = performance.now(), held = pose === 'stand' ? shown.stands : POSES[pose] && grounded(rig.measures, POSES[pose])
+      const { rig, person } = shown, before = performance.now(), held = pose === 'stand' ? shown.stands : POSES[pose] && grounded(rig.measures, POSES[pose])
       if (held) {
         const moved = performance.now()
-        mesh.pose(held, 0)
+        presence.show(held, delta, { viewer: stage.camera.position.toArray() })
         costs?.add('folds', performance.now() - moved)
         costs?.add('move', moved - before)
       } else {
@@ -78,7 +87,8 @@ export const view: View = {
         else (phase += delta / g.period), (distance += going * delta)
         previous = walk(rig, person, going, phase * g.period, previous?.angles)
         const moved = performance.now()
-        mesh.pose(previous.pose, previous.travelled)
+        const { rotations, translation: [x, y, z] } = previous.pose
+        presence.show({ rotations, translation: [x, y, z - previous.travelled] }, delta, { viewer: stage.camera.position.toArray() })
         costs?.add('folds', performance.now() - moved)
         costs?.add('move', moved - before)
         marks.move(distance)
@@ -95,7 +105,7 @@ export const view: View = {
       unsubscribe()
       build.stop()
       costs?.remove()
-      if (shown) (stage.scene.remove(shown.mesh.object), shown.mesh.dispose())
+      if (shown) (stage.scene.remove(shown.figure.object), shown.figure.dispose())
       stage.scene.remove(marks.object)
       panel.replaceChildren()
     }
