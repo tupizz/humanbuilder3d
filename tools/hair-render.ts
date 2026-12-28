@@ -4,7 +4,7 @@
  */
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
-import { floorOf, glossOf, greyOf, grownOut } from '../src/hair/color.ts'
+import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../src/hair/color.ts'
 import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
@@ -210,6 +210,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     return { name, wide, soft: softEnds(hair.spec, name), firm: firmAt(hair.spec, name, wide), ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
   }).filter((p) => p.ribbons.indices.length) : []
 
+  const shades = parts.map((p) => shadeOf(p.name, hair!.spec))
   const greys = parts.map((p) => greyOf(p.name, hair!.spec, hair!.spec.grey))
   // Shadow of everything on the skin.
   const S = 1200, span = Math.max(0.45, view.span * 1.2)
@@ -319,7 +320,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const side = unit([T[1] * V_[2] - T[2] * V_[1], T[2] * V_[0] - T[0] * V_[2], T[0] * V_[1] - T[1] * V_[0]])
         const t0 = unit(T), n0 = unit(N)
         const dir = unit([t0[0] * Math.cos(lean) + side[0] * Math.sin(lean), t0[1] * Math.cos(lean) + side[1] * Math.sin(lean), t0[2] * Math.cos(lean) + side[2] * Math.sin(lean)])
-        const mean = o * r.depth[A * 2] + u * r.depth[B * 2] + v * r.depth[C * 2], less = o * r.depth[A * 2 + 1] + u * r.depth[B * 2 + 1] + v * r.depth[C * 2 + 1]
+        const shade = shades[id - 100], mean = shade * (o * r.depth[A * 2] + u * r.depth[B * 2] + v * r.depth[C * 2]), less = shade * (o * r.depth[A * 2 + 1] + u * r.depth[B * 2 + 1] + v * r.depth[C * 2 + 1])
         const lock = r.mass[A * 4 + 3], single = r.hair[A * 4 + 1] === Column.hair
         const along = o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]
         // White hairs are whole hairs; from afar their share is what remains.

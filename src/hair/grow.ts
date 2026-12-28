@@ -433,12 +433,12 @@ function growLong(g: Growth): Strand[] {
     if (points.every((p) => scalp.inside(scalp.local(p)) > 0.5)) push(points, 3 + 2 * random.next(), Column.fringe, 0, 0.8, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.5 * (random.next() - 0.5))
   }
   // The first of them rise off the head and part in places; one looks in between them from the side.
-  for (const { root, q } of spread(g, curly ? 2200 : 6600, 'hair.lining', (q) => { const d = Math.abs(scalp.parting(q)); return d < 95 ? (curly ? smoothstep(8, 14, d) : lerp(1, 0.33, smoothstep(40, 60, d)) * smoothstep(6, 12, d)) * smoothstep(95, 75, d) * smoothstep(6, 16, scalp.inside(q)) * smoothstep(30, 45, q[1]) : 0 })) {
+  for (const { root, q } of spread(g, curly ? 2200 : 6600, 'hair.lining', (q) => { const d = Math.abs(scalp.parting(q)); return d < 95 ? (curly ? smoothstep(8, 14, d) : lerp(1, 0.6, smoothstep(40, 60, d)) * smoothstep(6, 12, d)) * smoothstep(95, 75, d) * smoothstep(6, 16, scalp.inside(q)) * smoothstep(30, 45, q[1]) : 0 })) {
     const points = hang(g, root, 34, 0.8, 2, 0.1 * random.normal(), false)
     // As under short hair: at the edge its end is seen.
     const seen = q[2] > 0 && scalp.inside(scalp.local(points[points.length - 1])) < 12
     // Narrow up there, where it would stand on the outline by half its width.
-    push(points, seen ? 4 : curly ? 13 : lerp(4.5, 13, smoothstep(40, 60, Math.abs(scalp.parting(q)))), seen ? Column.wisp : Column.full, 0, 0.8, 0.4 + 0.2 * drift(noise + 9, q, 16) + 0.2 * (random.next() - 0.5))
+    push(points, seen ? 4 : curly ? 13 : lerp(4.5, 8, smoothstep(40, 60, Math.abs(scalp.parting(q)))) * (0.7 + 0.6 * random.next()), seen ? Column.wisp : curly || random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, curly ? 0.4 + 0.2 * drift(noise + 9, q, 16) + 0.2 * (random.next() - 0.5) : 0.55 + 0.2 * drift(noise + 9, q, 16) + 0.5 * (random.next() - 0.5))
   }
   // Combed away from the edge it would leave a strip of skin between the first hairs and the locks.
   if (!curly) for (const { root, q } of spread(g, 9000, 'hair.edge', (q) => { const d = scalp.inside(q); return q[2] > 5 && !scalp.bangs(q) ? smoothstep(3, 7, d) * smoothstep(26, 16, d) * (1 - whisker(spec, q)) * smoothstep(0.8, LINE, Math.abs(scalp.parting(q))) : 0 }, g.edge)) {
