@@ -524,11 +524,11 @@ function growRopes(g: Growth): Strand[] {
   // Where they run apart, at the whorl and over the temple, more fill the scalp left bare.
   const first = roots.length
   const fromWhorl = (q: V3) => Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
-  const crown = (q: V3) => Math.max(smoothstep(60, 45, fromWhorl(q)), locs ? 0 : smoothstep(75, 85, q[1]) * smoothstep(9, 12, scalp.inside(q))) * smoothstep(2, 4, Math.abs(scalp.parting(q)))
+  const crown = (q: V3) => Math.max(smoothstep(60, 45, fromWhorl(q)), locs ? 0 : smoothstep(75, 85, q[1]) * smoothstep(5, 8, scalp.inside(q))) * smoothstep(2, 4, Math.abs(scalp.parting(q)))
   const bare = spread(g, 2600, 'hair.bare', (q) => scalp.density(q) * (short ? smoothstep(14, 20, scalp.length(q)) : crown(q)))
   if (short) roots.push(...bare)
   // Each stretch of the ropes so far, in the cells it can cover anything in.
-  const laid = new Map<number, V3[][]>(), COVERS = locs && !short ? 0.0045 : 0.0036, cell = (x: number, k: number) => Math.floor((x - at.origin[k]) / 0.01) + 512
+  const laid = new Map<number, V3[][]>(), COVERS = short ? 0.0028 : locs ? 0.0045 : 0.0036, cell = (x: number, k: number) => Math.floor((x - at.origin[k]) / 0.01) + 512
   const lay = (points: V3[]) => {
     for (let i = 1; i < points.length; i++) {
       const line = [points[i - 1], points[i]], [x, y, z] = [0, 1, 2].map((k) => [cell(Math.min(line[0][k], line[1][k]) - COVERS, k), cell(Math.max(line[0][k], line[1][k]) + COVERS, k)])
@@ -584,14 +584,14 @@ function growRopes(g: Growth): Strand[] {
         points.splice(1, 0, ...[0.08, 0.25, 0.5].map((left) => add(c, scale([d[0] - c[0], d[1] - c[1], d[2] - c[2]], Math.min(0.9, (left * width) / 1000 / far)))))
       }
     }
-    lay(points)
+    // A braid starts thin and hides little there.
+    lay(locs ? points : [scale(add(points[0], points[1]), 0.5), ...points.slice(1)])
     push(points, width, short ? Column.twist : locs ? Column.loc : Column.braid, 1 - length / (80 * (width / 7)), locs ? 0.85 : 0.45, locs && !short && scalp.inside(q) < 14 ? 0.4 + 0.3 * random.next() : undefined)
   }
   if (short) {
-    // Short ones lie over the middle of the whorl, from which all others run away.
-    const middle = scalp.world(scalp.whorl)
-    for (const { root } of spread(g, 3200, 'hair.over', (q) => smoothstep(24, 18, fromWhorl(q)) * smoothstep(3, 6, fromWhorl(q)))) {
-      const n = root.n, aim: V3 = [middle[0] - root.p[0], middle[1] - root.p[1], middle[2] - root.p[2]], to = normalize(add(aim, scale(n, -dot(aim, n)))), swirl = normalize(add(to, scale(cross(n, to), 0.5)))
+    // Short ones from just before the whorl lie back over its middle, from which all others run away.
+    for (const { root } of spread(g, 3600, 'hair.over', (q) => smoothstep(26, 20, fromWhorl(q)) * smoothstep(-6, 0, q[2] - scalp.whorl[2]))) {
+      const n = root.n, back = normalize(add([0.25 * random.normal(), 0, -1], scale(n, n[2]))), swirl = normalize(add(back, scale(cross(n, back), 0.3)))
       const length = 20 + 7 * random.next(), height = 3 + 2.5 * random.next()
       const points = [root.p, ...[0.2, 0.4, 0.6, 0.8, 0.92, 1].map((t) => {
         const p = add(root.p, scale(swirl, (length * t) / 1000)), off = field.distance(...p)

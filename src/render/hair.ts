@@ -9,7 +9,7 @@ import {
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { floorOf, glossOf, grownOut, type Rgb } from '../hair/color.ts'
-import { CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
+import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
@@ -100,7 +100,7 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const facing = smoothstep(-0.3, 0.45, nl)
   const wrap = clamp(nl.add(0.35).div(1.35), 0, 1)
   const many = color.pow(vec3(open.mul(-0.15).add(0.85))).add(f.floor).mul(wrap).mul(open).mul(cosL.mul(0.55).add(0.45)).div(Math.PI)
-  return light.mul(cosL.mul(tint.mul(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(f.mean.negate())))).add(many)) as V3
+  return light.mul(cosL.mul(tint.mul(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(max(f.mean, 0).negate())))).add(many)) as V3
 }
 
 /** The bright windows of the room, as directions and strengths; a hair sees less of a wide window than a plane does. */
@@ -149,6 +149,9 @@ const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
+/** a value along a triangle, taken where the triangle is and not at the middle of the pixel */
+const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) as unknown as { setInterpolation(type: string, sampling: string): T }).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID)
+
 function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, firm: THREE.UniformNode<'float', number>, least: number, { gloss, floor, soft }: { gloss: number; floor: number; soft: boolean }, skull: ReturnType<typeof blocker>) {
   const material = new HairMaterial()
   material.skull = skull
@@ -186,11 +189,12 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const body = varying(step(hair.y, Column.wisp + 0.5))
   // A gap that is closed takes the shade of the hairs around it, not the dark of the hole.
   const lock = soft ? read : mix(read, coarse, read.r.mul(2).min(1).oneMinus().mul(body)).toVar()
-  const T = varying(modelViewMatrix.mul(vec4(normalLocal, 0)).xyz).normalize()
-  const N = varying(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz).normalize()
+  // A lock thinner than a pixel is met beside its middle. Worked out at the middle, outside the triangle, the depth fell far under zero and the light through the hair grew without end: a white dot.
+  const T = inside(modelViewMatrix.mul(vec4(normalLocal, 0)).xyz as V3).normalize()
+  const N = inside(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz as V3).normalize()
   const lean = lock.a.sub(128 / 255).mul(Math.PI)
   const over = cross(T, positionViewDirection).normalize()
-  const mean = varying(depth.x), less = varying(depth.y)
+  const mean = inside(depth.x as F), less = inside(depth.y as F)
   material.fibre = {
     tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
     out: N as V3, mean, less, gloss: smoothstep(0.35, 0.9, hair.w).mul(-WORN).add(1).mul(gloss), floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
@@ -205,7 +209,7 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
   const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)
   // The soft edges of both choices reach past nothing: without grey there is no white hair.
-  const isWhite = mix(among, smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), single).mul(share.mul(10).min(1))
+  const isWhite = mix(among, mix(smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), share, smoothstep(...BLENDS, wide)), single).mul(share.mul(10).min(1))
   // Each hair absorbs a little more or less, and the tip, which has seen most sun, the least.
   const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(mix(colorNode(root.color), colorNode(rgb), smoothstep(root.reach * 0.3, root.reach, hair.w)), colorNode(white), isWhite).pow(vec3(absorb)), 1)
