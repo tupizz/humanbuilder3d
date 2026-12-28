@@ -393,7 +393,10 @@ function growLong(g: Growth): Strand[] {
   if (!curly) for (const { root, q } of spread(g, 9000, 'hair.edge', (q) => { const d = scalp.inside(q); return q[2] > 5 && !scalp.bangs(q) ? smoothstep(3, 7, d) * smoothstep(26, 16, d) * (1 - whisker(spec, q)) : 0 }, g.edge)) {
     const points = hang(g, root, 45 + 40 * random.next(), 0.6 + 1.6 * random.next(), 5, 0.15 * random.normal(), q[2] > reach)
     cutBelow(points, cutLine(q))
-    if (!astray(points, q) && !overEar(g, points)) push(round(points), 2 + 2 * random.next(), random.next() < 0.5 ? Column.lock : Column.thin, 0, 0.3, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5), undefined, 20)
+    const width = 2 + 2 * random.next(), column = random.next() < 0.5 ? Column.lock : Column.thin, shade = 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5)
+    // Along the hairline and out over the temple it would lie by itself on bare skin.
+    const alone = points.some((p, i) => { const b = scalp.local(p); return i > 1 && b[1] > 40 && b[2] > 15 && scalp.inside(b) < 2 })
+    if (!alone && !astray(points, q) && !overEar(g, points)) push(round(points), width, column, 0, 0.3, shade, undefined, 20)
   }
   // Combed off the face the hairline is all one sees of the front, so it is made of hairs, not of locks.
   const bared = spec.way === 'back' ? 1 : 0.8
