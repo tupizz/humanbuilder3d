@@ -263,6 +263,9 @@ function growLong(g: Growth): Strand[] {
   const noise = g.seed % 97
   const centre = add(at.origin, [0, 0.03, -0.01])
   const curly = spec.curl === 'curly'
+  // Behind the head hair comes to lie on back and shirt and goes on down; in front it would lie across the collarbone.
+  const full = !curly && spec.cut === 'long'
+  const rests = (p: V3) => full && p[2] < at.origin[2] && field.distance(p[0], p[1], p[2]) < 0.012
   const radius = spec.curl === 'straight' ? 1.2 : curly ? 6.5 : spec.radius * 1.9
   const pitch = spec.curl === 'straight' ? 160 : curly ? 45 : spec.pitch * 1.7
   const shrink = curly ? 0.62 : 1
@@ -346,15 +349,14 @@ function growLong(g: Growth): Strand[] {
       // Hair that hangs is drawn straight by its weight: turned aside by neck and shoulder it would lie across the rest.
       for (let i = 2; i < points.length; i++) {
         const p = points[i], o = points[i - 1], down = Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]), aside = Math.hypot(p[0] - o[0], p[2] - o[2]), most = down * lerp(1, 0.45, smoothstep(at.ear.top, at.ear.bottom, p[1]))
-        if (aside > most) for (let k = points.length - 1; k >= i; k--) (points[k][0] -= (p[0] - o[0]) * (1 - most / aside)), (points[k][2] -= (p[2] - o[2]) * (1 - most / aside))
+        if (aside > most && !rests(p)) for (let k = points.length - 1; k >= i; k--) (points[k][0] -= (p[0] - o[0]) * (1 - most / aside)), (points[k][2] -= (p[2] - o[2]) * (1 - most / aside))
       }
       smooth(points)
       for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
     }
-    const full = !curly && spec.cut === 'long'
     if (full) {
       // What the shoulder turns aside would lie on it, and seen along its length look sawn off.
-      const turned = points.findIndex((p, i) => i > 2 && p[1] < chin && Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2]) > 0.8 * (points[i - 1][1] - p[1]))
+      const turned = points.findIndex((p, i) => i > 2 && !rests(p) && p[1] < chin && Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2]) > 0.8 * (points[i - 1][1] - p[1]))
       if (turned > 0) points.length = turned
     }
     if (astray(points, l.q) || ((column === Column.thin || column === Column.wisp) && overEar(g, points))) continue
