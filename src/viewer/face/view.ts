@@ -11,7 +11,7 @@ export const view: View = {
   id: 'face',
   label: 'Rosto',
   order: 2,
-  mount({ stage, store, panel }) {
+  mount({ stage, store, panel, arrived }) {
     const near = stage.controls.minDistance
     stage.controls.minDistance = 0.2
     // For pictures: ?az=degrees, ?focus=eye|nose|mouth|ear, ?ui=0 hides the controls.
@@ -27,6 +27,7 @@ export const view: View = {
         if (clay) figure.hair.visible = false
         if (clay) figure.object.traverse((o) => { if (o instanceof THREE.SkinnedMesh && !Array.isArray(o.material)) o.material = clay })
         const y = head.origin[1] - 0.012, l = head.landmarks
+        arrived()
         Object.assign(window, { PERSON: true })
         const close: Record<string, [[number, number, number], number]> = {
           eye: [[(l.en[0] + l.ex[0]) / 2, l.en[1], l.en[2]], 0.055],

@@ -1,5 +1,6 @@
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { choices } from './controls.ts'
+import { createCurtain } from './curtain.ts'
 import { languageButton } from './language.ts'
 import './style.css'
 import { createStore } from './store.ts'
@@ -15,7 +16,7 @@ const panel = document.querySelector<HTMLElement>('#panel')!
 const sheet = document.querySelector<HTMLElement>('#sheet')!
 const tabs = document.querySelector<HTMLElement>('#tabs')!
 const stage = await createStage(canvas, stageOptionsFromUrl(location.search))
-const store = createStore()
+const store = createStore(), curtain = createCurtain(stage)
 // before the views listen, so that their next look sets the camera for the new person
 let { seed } = store.get()
 store.subscribe((person) => {
@@ -30,10 +31,11 @@ new ResizeObserver(cover).observe(sheet)
 let unmount: (() => void) | undefined, current = ''
 const show = (id: string) => {
   current = id
+  if (unmount) curtain.hold()
   unmount?.()
   panel.replaceChildren()
   stage.reframe()
-  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel })
+  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel, arrived: curtain.lift })
   cover()
 }
 const first = views.find((v) => v.id === wanted) ?? views[0]

@@ -24,7 +24,7 @@ export const view: View = {
   id: 'body',
   label: 'Corpo',
   order: 1,
-  mount({ stage, store, panel }) {
+  mount({ stage, store, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     let speed = Number(query.get('v') ?? 1.26), pose = query.get('pose') ?? 'walk'
     let shown: { figure: Figure; rig: Rig; measures: Measures; person: Person; stands: Pose } | undefined
@@ -59,6 +59,7 @@ export const view: View = {
         costs?.add('person', changeMs)
         info.buildMs = Math.round(buildMs)
         info.changeMs = Math.round(changeMs)
+        arrived()
         Object.assign(window, { PERSON: true })
       },
       near(near, person, grey, changeMs) {
