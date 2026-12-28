@@ -3,9 +3,10 @@ import * as THREE from 'three/webgpu'
 import { Mover, type Command } from '../../motion/mover.ts'
 import { createRig } from '../../motion/solver.ts'
 import type { Person } from '../../person/person.ts'
-import type { SkinMesh } from '../../render/bodyMesh.ts'
-import { builder } from '../body/builder.ts'
 import { anotherPerson, bodyControls } from '../body/controls.ts'
+import { wholeBuilder } from '../person/builder.ts'
+import { figure, type Figure } from '../person/figure.ts'
+import { createPresence } from '../person/presence.ts'
 import { choices } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
 import { say } from '../shell/language.ts'
@@ -40,47 +41,53 @@ export const view: View = {
     const controls = bodyControls(panel, store)
     anotherPerson(panel, store)
 
-    let moving: { mesh: SkinMesh; mover: Mover; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
+    let moving: { figure: Figure; mover: Mover; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
     const drop = () => {
       if (!moving) return
-      world.remove(moving.mesh.object, moving.floor.object)
-      moving.mesh.dispose()
+      world.remove(moving.figure.object, moving.floor.object)
+      moving.figure.dispose()
       moving.floor.dispose()
     }
     const info = ((window as unknown as { STATS: Record<string, number | string> }).STATS = {} as Record<string, number | string>)
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
-    const build = builder(({ person, measures, buildMs, mesh }, changeMs) => {
-      const mover = new Mover(createRig(measures), person)
-      const floor = terrain(() => mover.flights, (x, z) => mover.ground(x, z))
-      // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
-      if (action.command.action !== 'stairs') mover.command(action.command)
-      if (moving) stage.follow(person.height * 0.545, person.height * 1.25)
-      else stage.look([0, person.height * 0.545, 0], person.height * 1.25, Number(query.get('az') ?? 82))
-      drop()
-      world.add(mesh.object, floor.object)
-      moving = { mesh, mover, floor, person, level: 0 }
-      info.buildMs = Math.round(buildMs)
-      info.changeMs = Math.round(changeMs)
-      costs?.add('person', changeMs)
-      ;(window as unknown as { PERSON: boolean }).PERSON = true
-    }, (why) => {
-      panel.replaceChildren(`${say('O corpo não carregou')} (${why}).`)
+    const presence = createPresence()
+    const build = wholeBuilder({
+      ready(built, changeMs) {
+        const { person, whole: { measures }, buildMs } = built, next = figure(built)
+        const mover = new Mover(createRig(measures), person)
+        const floor = terrain(() => mover.flights, (x, z) => mover.ground(x, z))
+        // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
+        if (action.command.action !== 'stairs') mover.command(action.command)
+        if (moving) stage.follow(person.height * 0.545, person.height * 1.25)
+        else stage.look([0, person.height * 0.545, 0], person.height * 1.25, Number(query.get('az') ?? 82))
+        drop()
+        world.add(next.object, floor.object)
+        presence.meet(built, next)
+        moving = { figure: next, mover, floor, person, level: 0 }
+        info.buildMs = Math.round(buildMs)
+        info.changeMs = Math.round(changeMs)
+        costs?.add('person', changeMs)
+        Object.assign(window, { PERSON: true })
+      },
+      lids: (lids) => moving?.figure.learn(lids),
+      moves: (moves) => moving?.figure.wear(moves),
+      failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
 
     let moved = 0
     const stop = stage.onFrame((time, delta) => {
       if (!moving) return
-      const { mesh, mover, floor } = moving
+      const { mover, floor } = moving
       // ?t= shows one moment, reached in the same steps every time
       const before = performance.now()
       let frame = mover.advance(query.has('t') ? 0 : Math.min(delta, 0.05))
       if (query.has('t')) while (mover.time < time) frame = mover.advance(1 / 60)
       const done = performance.now()
       moved += (done - before - moved) * 0.05
-      mesh.pose(frame.pose, 0)
+      presence.show(frame.pose, delta, { viewer: stage.camera.position.clone().sub(world.position).toArray() })
       costs?.add('move', done - before)
       costs?.add('folds', performance.now() - done)
       // the camera goes with the person: the floor moves under them, and sinks or rises on stairs

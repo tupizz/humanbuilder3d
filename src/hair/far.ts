@@ -35,6 +35,12 @@ export function beardAt(pixel: number): Far {
 /** From afar the ends of short hair keep their own width and turn faint, or a fringe would be a row of teeth. Those of long hair close the line it is cut along. */
 export const softEnds = (spec: HairSpec, part: Part) => part === 'head' && spec.cut === 'short'
 
+/**
+ * How much firmer a lock covers what is behind it when it stands for `wide` as many. Close by, ten layers of locks that each
+ * let some light through close up; of the few that are left from afar the holes would line up as dots.
+ */
+export const firmAt = (spec: HairSpec, part: Part, wide: number) => (part === 'head' && !softEnds(spec, part) ? Math.min(2, wide) : 1)
+
 export type Part = 'head' | 'brows' | 'lashes' | 'beard'
 export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }
 
