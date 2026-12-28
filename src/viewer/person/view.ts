@@ -31,10 +31,18 @@ export const view: View = {
     sheet.hidden = query.get('ui') === '0'
     stage.controls.minDistance = 0.3
 
-    /** The picture of the first person goes once that person has been drawn below it. */
+    /** The picture of the first person goes once the graphics card has finished that person below it: a slow one is seconds behind the frames it is sent. */
     const uncover = () => {
+      const poster = document.querySelector('#poster'), { device, gl } = stage.renderer.backend as unknown as { device?: GPUDevice; gl?: WebGL2RenderingContext }
+      if (!poster) return
       let frames = 0
-      const stop = stage.onFrame(() => { if (++frames === 3) (stop(), document.querySelector('#poster')?.classList.add('gone')) })
+      const stop = stage.onFrame(() => {
+        if (++frames < 3) return
+        stop()
+        if (device) return void device.queue.onSubmittedWorkDone().then(() => poster.classList.add('gone'))
+        gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, new Uint8Array(4))
+        poster.classList.add('gone')
+      })
     }
     const actor = createActor({
       stage, command: first.command,
