@@ -16,8 +16,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const scalp = scalpOf(places, spec, person.seed)
   // Before white hair the skin itself is what a gap may show; a dark one would be a hole.
   const pale = Math.min(1, 1.6 * spec.grey)
-  // What shines back from under white hair is white, and more than falls on the skin: the light the hairs hand on is not in the light of the scene.
-  const cast = (k: number, deep: number) => lerp(1.5 * spec.color[k] ** 0.85, spec.white[k] * lerp(0.7, 2.6, deep), pale)
+  // What shines back from under white hair is white. It lies in the shade of the hair, so it is never lighter than that.
+  const cast = (k: number, deep: number) => lerp(1.5 * spec.color[k] ** 0.85, spec.white[k] * lerp(0.6, 0.85, deep), pale)
   const brow = browShade(places, spec, person.seed)
   const hung = spec.cut === 'long' && spec.curl !== 'coily'
   const roped = spec.cut === 'braids' || (spec.cut === 'locs' && spec.fade === 0)
@@ -79,6 +79,6 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // A white beard lights the skin as white hair does, and is thinner.
     const chin = 0.8 * pale * beard * smoothstep(1, 5, spec.beardLength)
     if (chin > 0) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] += (spec.white[k] * lerp(0.7, 1.5, lit) - paint.color[to * 3 + k]) * chin
-    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * pale, 14 * layers), (cast(k, lit * smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * (falls ? 1.6 : 1) * (1 + 5 * layers) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * pale, 14 * layers), (cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * (falls ? lerp(1.6, 1, pale) : 1) * (1 + 5 * layers) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
   }
 }
