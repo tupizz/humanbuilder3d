@@ -97,7 +97,9 @@ const THIN: Shares = { europe: [12, 17, 25, 28, 41, 54, 57], africa: [6, 10, 15,
 /** 0..1. The Americas count as East Asia, the west of Asia as Europe: guesses, nobody counted them by age. */
 function shareAt({ europe, westAsia, africa, eastAsia, americas }: Person['origins'], shares: Shares, age: number): number {
   const at = Math.max(0, Math.min(5.999, (age - 25) / 10)), i = Math.floor(at)
-  const of = (list: number[]) => list[i] + (list[i + 1] - list[i]) * (at - i)
+  // The counts fall by a point here and there; on one head nothing grows back.
+  const most = (list: number[], n: number) => Math.max(...list.slice(0, n + 1))
+  const of = (list: number[]) => most(list, i) + (most(list, i + 1) - most(list, i)) * (at - i)
   const all = europe + westAsia + africa + eastAsia + americas || 1
   return ((europe + westAsia) * of(shares.europe) + africa * of(shares.africa) + (eastAsia + americas) * of(shares.eastAsia)) / all / 100
 }
@@ -111,11 +113,15 @@ function lossOf(age: number, rank: number, origins: Person['origins']): number {
   return 0.15 * young * (1 - (rank - gone) / (1 - gone)) ** 2
 }
 
+/** The loss that can be asked for: bare temples, a thin crown as well, or only the ring at the sides. */
+const LOSSES = { none: 0, temples: 0.33, crown: 0.6, ring: 0.95 }
+
 /** Radius and turn length of each kind of hair, mm, by eye. */
 const COIL: Record<Curl, [number, number]> = { straight: [0, 100], wavy: [4.5, 55], curly: [6, 24], coily: [1.9, 5.5] }
 
 export function hairSpec(person: Person): HairSpec {
-  const random = createRng(person.seed, 'hair.spec')
+  // What only some people of some ages need comes from `aged`: drawn from `random` it would shift every draw after it, and a birthday would move the parting.
+  const random = createRng(person.seed, 'hair.spec'), aged = createRng(person.seed, 'hair.aged')
   const male = person.sex >= 0.5
   const age = person.age
   const wanted = person.hair
@@ -125,8 +131,11 @@ export function hairSpec(person: Person): HairSpec {
   // Pattern loss: share of men and of women who show it by age (docs/SOURCES.md).
   const lossDraw = random.next()
   const crownDraw = random.next()
-  const loss = male ? lossOf(age, lossDraw, person.origins) : 0
-  const thinning = !male && age >= 18 && random.next() < shareAt(person.origins, THIN, age) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
+  const thinDraw = male ? 0 : random.next(), thinDepth = aged.next(), greyDepth = aged.next()
+  const asks = Object.hasOwn(LOSSES, wanted.loss ?? '') ? LOSSES[wanted.loss as keyof typeof LOSSES] : undefined
+  const loss = male ? asks ?? lossOf(age, lossDraw, person.origins) : 0
+  // Women lose it evenly over the top, so of the loss that can be asked for they get that.
+  const thinning = male ? 0 : asks !== undefined ? asks && 0.45 : age >= 18 && thinDraw < shareAt(person.origins, THIN, age) ? 0.15 + thinDepth * 0.3 + Math.max(0, age - 45) * 0.01 : 0
 
   const older = clamp01((age - 30) / 40), late = clamp01((age - 45) / 20)
   const bare = wanted.length === 'bald' && !wanted.style
@@ -150,7 +159,7 @@ export function hairSpec(person: Person): HairSpec {
   const shade = pick(wanted.colour, SHADE_NAMES, shadeDraw)
   // Greying (Panhard et al. 2012): more people and more of each head with the years, men a little earlier.
   const greyHas = random.next() < clamp01((age - 25 + (male ? 3 : 0)) / 45)
-  const greyShare = greyHas ? clamp01((age - 30) / 50) ** 1.3 * (0.35 + random.next() * 1.1) : 0
+  const greyShare = greyHas ? clamp01((age - 30) / 50) ** 1.3 * (0.35 + greyDepth * 1.1) : 0
   const grey = shade === 'grey' ? 0.85 : clamp01(greyShare)
   const [eu, pheo] = SHADES[shade === 'grey' ? 'darkbrown' : shade]
   const jitter = Math.exp(random.normal() * 0.15)
@@ -167,7 +176,7 @@ export function hairSpec(person: Person): HairSpec {
   const way = shape.way ?? 'whorl'
   const crown = cut === 'bald' ? 1 : cut === 'shaved' ? 0 : loss > 0.35 ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0
   // Over a crown that shows, long hair would stand up in spikes, so it is worn shorter.
-  const top = draw(shape.top)! * (cut === 'short' ? 1 - 0.5 * clamp01(crown * 2) : 1), side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
+  const top = draw(shape.top)! * (cut === 'short' ? 1 - 0.5 * clamp01(crown * 1.3) : 1), side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
   const fade = draw(shape.fade) ?? 0, lift = draw(shape.lift) ?? 0, level = draw(shape.level) ?? null
   const hand = random.next() < 0.5 ? -1 : 1, off = draw(shape.parting)
   const parting = way === 'parted' && off !== undefined ? off * hand : null
@@ -190,7 +199,7 @@ export function hairSpec(person: Person): HairSpec {
     pitch: pitch * coil,
     top, side, nape, fade, way, parting, lift, level,
     bangs: shape.bangs ?? 'none', layers: shape.layers ?? 0, frame: shape.frame ?? 0, chop: shape.chop ?? 0, tie: shape.tie ?? null, bun: shape.bun ?? false,
-    recession: male ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
+    recession: male && asks !== 0 ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
     crown,
     thinning,
     male,

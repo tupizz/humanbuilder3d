@@ -19,6 +19,10 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 `hr.style` in the address, or `hair.style` in the record, asks for one by name; without it the seed picks one that suits the curl, the sex, the age and the length that was asked for.
 To add a cut, add a row to `src/hair/styles.ts` and look at it with `node tools/hair-preview.ts --query "s=3&sx=1&hr.type=wavy&hr.style=mullet"`.
 
+`hr.loss`, or `hair.loss`, asks for how much hair is lost: `none`, `temples` (bare temples), `crown` (the crown thin as well) or `ring` (only the ring at the sides).
+It then holds at every age. Women thin evenly over the top, so for them every value but `none` means that.
+Without it the seed draws the loss from how often it was counted at that age and origin (docs/SOURCES.md).
+
 | Length | Cuts |
 | --- | --- |
 | shaved | buzz |

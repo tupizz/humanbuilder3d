@@ -60,6 +60,38 @@ describe('hair', () => {
     expect(share(25, (s) => s.grey > 0.05)).toBeLessThan(0.05)
   })
 
+  it('a year more changes only what age explains', () => {
+    for (const [sex, style] of [[0, 'bob'], [1, 'sidepart']] as const) for (let seed = 1; seed <= 300; seed++) {
+      let before = hairSpec(createPerson(seed, { sex, age: 8, hair: { style } }))
+      for (let age = 9; age <= 90; age++) {
+        const now = hairSpec(createPerson(seed, { sex, age, hair: { style } })), who = `seed ${seed}, sex ${sex}, age ${age}`
+        for (const key of ['parting', 'side', 'nape', 'fade', 'level', 'lift', 'pitch', 'shade', 'brow'] as const) expect(now[key], `${key}, ${who}`).toEqual(before[key])
+        // Over a thinning crown a man wears it a little shorter each year; what he lost does not grow back.
+        expect(Math.abs(now.top - before.top), `top, ${who}`).toBeLessThan(8)
+        expect(now.crown, `crown, ${who}`).toBeGreaterThanOrEqual(before.crown)
+        if (age > 18) expect(now.beard, `beard, ${who}`).toBe(before.beard)
+        before = now
+      }
+    }
+  })
+
+  it('the loss of hair can be asked for at any age, and the rest of the person stays', () => {
+    for (let seed = 1; seed <= 60; seed++) for (const age of [22, 34, 75]) {
+      const of = (sex: number, loss?: string) => hairSpec(createPerson(seed, { sex, age, hair: { style: 'curlytop', ...(loss && { loss }) } }))
+      const [drawn, none, temples, crown, ring] = [undefined, 'none', 'temples', 'crown', 'ring'].map((loss) => of(1, loss))
+      expect([none.recession, none.crown]).toEqual([0, 0])
+      expect(temples.recession).toBeGreaterThan(0.3)
+      expect(temples.crown).toBe(0)
+      expect(crown.crown).toBeGreaterThan(0.25)
+      expect(crown.crown).toBeLessThan(0.56)
+      expect(ring.crown).toBeGreaterThan(0.8)
+      for (const s of [none, temples, crown, ring]) expect([s.shade, s.beard, s.curl, s.lift, s.grey]).toEqual([drawn.shade, drawn.beard, drawn.curl, drawn.lift, drawn.grey])
+      expect(of(1, 'nonsense')).toEqual(drawn)
+      expect(of(0, 'none').thinning).toBe(0)
+      expect(of(0, 'crown').thinning).toBeGreaterThan(0.3)
+    }
+  })
+
   it('the table of coverage is what the atlas holds', () => {
     const { width, height, data } = lockAtlas().levels[0], w = width / ATLAS_COLUMNS
     COVER.forEach((want, c) => {
