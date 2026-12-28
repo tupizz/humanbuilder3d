@@ -1418,7 +1418,7 @@ export class Mover {
           goals[side] = planted(this.foot, s.x, s.y, s.z, s.yaw, Math.max(HIGHEST, Math.min(0, goals[side].pitch) - Math.min(8 * deg, (miss - 0.0015) * 9)))
           this.feet[side].goal = goals[side]
           lifted = true
-        } else if (!trailing || this.feet[side].current.lift - this.time > 0.15) drop = Math.max(drop, miss * 1.3)
+        } else if (!trailing || this.feet[side].current.lift - this.time > 0.15) drop = Math.max(drop, (miss - 0.0013) * 1.3) // what is over, and no more: all of it at once was a fall of 3 mm in one tick
         // about to leave anyway: it leaves now rather than pull the whole body down
         else {
           this.feet[side].current.lift = this.time
