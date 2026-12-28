@@ -561,7 +561,12 @@ export class People {
     position[1] -= this.sag
     const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
     const hands = { l: arm('l'), r: arm('r') }, gaze = this.sight(b, pelvis, spine)
-    const arms = (s: Side): ArmGoal => this.clear.free(hands[s], s)
+    // a pose of the gait keeps its hands out of the body by itself: once the change is over ours has nothing to add, and was a jump of 8 mm as it ended
+    const own = this.source === this.walking ? 1 - smooth((this.t - 0.5) / 1.2) : 1
+    const arms = (s: Side): ArmGoal => {
+      const free = this.clear.free(hands[s], s)
+      return own === 1 ? free : (Object.fromEntries(Object.entries(free).map(([n, v]) => [n, typeof v === 'number' ? mix((hands[s] as Record<string, number>)[n] ?? v, v, own) : v])) as ArmGoal)
+    }
     if (look.load) {
       // whoever holds something heavy leans back until both weights together are where the own one was
       const { at, mass, share } = look.load, part = (share * mass) / (mass + this.rig.measures.weight), c = this.frame.com
@@ -622,7 +627,7 @@ export class People {
       st.goal = goals[side]
     }
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
-    if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || this.same(solved, base))) this.own = false
+    if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || (own * Math.max(this.clear.out.l, this.clear.out.r) < 1e-3 && this.same(solved, base)))) this.own = false
     this.fall.rise = (com[1] - old[1]) / dt
     const heading = this.source === this.walking ? base.heading : this.facing()
     return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }
