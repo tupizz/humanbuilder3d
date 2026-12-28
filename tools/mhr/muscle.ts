@@ -24,8 +24,8 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
       if (t < -0.35 || t > 1.05) continue
       // the cap of the shoulder runs to a point halfway down the outside of the arm
       const cap = line([-0.3, 0], [0.02, 0.8], [0.2, 1], [0.4, 0.35], [0.56, 0])(t) * line([Math.min(0.75, -0.05 + Math.max(0, t) * 2), 0], [Math.min(0.98, 0.5 + Math.max(0, t) * 1.3), 1])(aside)
-      // the ball at the end of the shoulder goes, in front and behind more than outside
-      out(soft, v, held * (-0.012 * line([-0.3, 0], [-0.02, 0.9], [0.14, 1], [0.34, 0.45], [0.5, 0])(t) * (0.5 + 0.5 * Math.abs(ahead)) * line([0, 0], [0.45, 1])(aside)))
+      // the ball at the end of the shoulder goes, in front and behind more than outside; the tip of the bone above it stays
+      out(soft, v, held * (-0.012 * line([-0.1, 0], [0.16, 1], [0.34, 0.45], [0.5, 0])(t) * (0.5 + 0.5 * Math.abs(ahead)) * line([0, 0], [0.45, 1])(aside)))
       const biceps = line([0.3, 0], [0.62, 1], [0.92, 0])(t) * line([0.1, 0], [0.8, 1])(ahead), triceps = line([0.24, 0], [0.46, 1], [0.68, 0.6], [0.9, 0])(t) * line([0.1, 0], [0.75, 1])(-ahead)
       out(bulk, v, held * (0.012 * cap + 0.0115 * biceps + 0.0115 * triceps))
       const under = bell(t - 0.5, 0.07) * line([0.45, 0], [0.9, 1])(aside), between = line([0.4, 0], [0.55, 1], [0.8, 1], [0.95, 0])(t) * bell(ahead + 0.05, 0.28)
