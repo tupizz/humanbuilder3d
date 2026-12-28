@@ -258,17 +258,20 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     x[FOOT] += (asked.length.foot / scale - now) / long(FOOT)
   }
   const bend = () => bendOf(p, (name) => bonePlace(bone(name), x), 1 / scale)
-  // what the round of the back takes off the stature, the trunk is longer
-  let sinks = 0
+  // what the round of the back takes off the stature and off the height of the notch, neck and trunk are longer
+  let sinks = 0, dips = 0
   // neck and trunk together close the stature and the height of the notch
   const upright = () => {
     x[SPINE] = x[NECK] = 0
     const top = most(CROWN, 1, x), sole = most(SOLE, -1, x), notch = POINTS.notch, y = (row: Float32Array, c: number) => row[c * 3 + 1] - sole[c * 3 + 1]
-    const tall = p.height / scale + sinks - (along(top, 1, x) - along(sole, 1, x)), low = askedNotch(p, asked) / scale + sinks - (along(notch, 1, x) - along(sole, 1, x))
+    const tall = p.height / scale + sinks - (along(top, 1, x) - along(sole, 1, x)), low = askedNotch(p, asked) / scale + dips - (along(notch, 1, x) - along(sole, 1, x))
     const [ts, tn, ns, nn] = [y(top, SPINE), y(top, NECK), y(notch, SPINE), y(notch, NECK)]
     x[NECK] = clamp((ts * low - ns * tall) / (ts * nn - tn * ns), 0, 0.9)
     x[SPINE] = (tall - tn * x[NECK]) / ts
-    sinks = -(bend()?.head[1] ?? 0)
+    const by = bend()
+    if (!by) return
+    sinks = -by.head[1]
+    dips = along(notch, 1, x) - carried(by, bone('spine_03'), point('notch', x))[1]
   }
   foot()
   upright()
