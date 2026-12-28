@@ -4,12 +4,12 @@ import { BONES, PARENTS } from '../../src/body/skeleton.ts'
 import type { Frame } from '../../src/crowd/format.ts'
 import { FAR_BONES, FAR_PARENTS } from '../../src/crowd/skeleton.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { mixed, moves, type Made } from './moves.ts'
+import { mixed, moves, soleOf, type Made } from './moves.ts'
 import { near, type Near } from './near.ts'
 import { STREET } from './street.ts'
 
 const from = (path: string) => import(new URL(path, `file://${process.env.CROWD_ENGINE}/`).href)
-const { judge } = await from('src/motion/rules.ts'), { createRig } = await from('src/motion/solver.ts')
+const { judge } = await from('src/motion/rules.ts'), { centreOfMass, createRig } = await from('src/motion/solver.ts')
 const FPS = 60, index = BONES.map((_, b) => { let i = b; while (!FAR_BONES.includes(BONES[i])) i = PARENTS[i]; return FAR_BONES.indexOf(BONES[i]) })
 
 /** Where a clip is after `t` seconds, with the ground it covered. */
@@ -46,6 +46,21 @@ function trembling(list: Frame[]): Finding {
       if (Math.min(...[a, b, c].map((v) => Math.hypot(...v))) > 2 && along(a, b) < 0 && along(b, c) < 0) { f.value++; f.at = `${FAR_BONES[i]} ${(k / 30).toFixed(2)}` }
     }
   })
+  return f
+}
+
+/** The body in the air falls as anything does. Between two frames it goes in a straight line, so the fall is read from the curve that fits the whole flight best, not from its first and last tick. */
+function falling(rig: Parameters<typeof soleOf>[0], list: Frame[]): Finding {
+  const f: Finding = { check: 'fall off g', value: 0, limit: 0.3, at: '' }, up = list.map((l) => (['l', 'r'] as const).every((s) => soleOf(rig, l, s).every((p) => p[1] >= 0.004)))
+  for (let k = 3; k < list.length; k++) if (up[k] && !up[k - 1]) {
+    let end = k
+    while (up[end]) end++
+    const high = end < list.length ? list.slice(k + 1, end - 1).map((l): number => centreOfMass(rig, posed(l))[1]) : [], n = high.length
+    if (n < 4) continue
+    // least squares on 1, t and t * t, with t counted from the middle
+    const t = high.map((_, i) => (i - (n - 1) / 2) / FPS), sum = (g: (t: number, i: number) => number) => t.reduce((s, x, i) => s + g(x, i), 0), two = sum((x) => x * x), four = sum((x) => x ** 4), bend = (n * sum((x, i) => x * x * high[i]) - two * sum((_, i) => high[i])) / (n * four - two * two), off = Math.abs((-2 * bend) / 9.81 - 1)
+    if (off > f.value) { f.value = off; f.at = `body ${(k / FPS).toFixed(2)}` }
+  }
   return f
 }
 
@@ -94,7 +109,7 @@ export function judged(who: Near, made: Made[]) {
   const see = (name: string, list: [string, number][], like?: string, ground?: (x: number, z: number) => number) => {
     const clips = list.map(([n, k]): [Made, number] => [of(n), k]), findings: Finding[] = judge(rig, row(clips).map(posed), { fps: FPS, like, ground })
     // between two frames of a clip nothing can tremble: that one is looked for frame by frame
-    out.push({ name, findings: findings.map((f) => (f.check === 'trembles' ? trembling(row(clips, 30)) : f)) })
+    out.push({ name, findings: findings.map((f) => (f.check === 'trembles' ? trembling(row(clips, 30)) : f.check === 'fall off g' ? falling(rig, row(clips)) : f)) })
   }
   see('stand', [['stand', 2]])
   see('stand-other', [['stand', 1], ['to-other', 1], ['stand-other', 2], ['from-other', 1], ['stand', 1]])
@@ -122,6 +137,7 @@ export const SPOILED: { check: string; in: string; how: (c: Made) => void }[] = 
     { check: 'knee forwards deg', in: 'stand', how: (c) => c.list.forEach((f) => { f.place[k('calf_l')][2] -= 0.08 }) },
     { check: 'same pose twice', in: 'stop', how: (c) => { c.list[9] = structuredClone(c.list[8]); c.gone![9] = c.gone![8] } },
     { check: 'speed x', in: 'walk', how: (c) => { c.list[9].place[k('lowerarm_l')][2] += 0.08 } },
+    { check: 'fall off g', in: 'run', how: (c) => c.list.forEach((f) => f.place.forEach((p) => { p[1] += 0.6 * (f.place[k('pelvis')][1] - 0.9) })) },
     { check: 'seam place mm', in: 'walk', how: (c) => { c.list.splice(-2); c.frames -= 2 } },
     { check: 'seam speed m/s', in: 'run', how: (c) => { c.list.splice(-2); c.frames -= 2 } },
     { check: 'seam turn deg', in: 'stop', how: (c) => c.list.slice(0, 3).forEach((f) => turnBy(f, k('head'), 4)) },

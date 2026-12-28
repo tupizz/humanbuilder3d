@@ -1,5 +1,5 @@
 /** The movement of the near person, made by the engine on its own body and read on the bones of the far one: one long film, cut into clips that fit each other. */
-import { rotate } from '../../src/body/quat.ts'
+import { mul, rotate } from '../../src/body/quat.ts'
 import { forward, type World } from '../../src/body/pose.ts'
 import { grounded } from '../../src/body/poses.ts'
 import { bone } from '../../src/body/skeleton.ts'
@@ -166,6 +166,23 @@ export function soleOf(rig: Rig, f: Frame, s: Side): Vec3[] {
   const j = rig.measures.joints, at = (name: string, y: number, z: number) => { const k = far(`${name}_${s}`), r = rig.rest[bone(`${name}_${s}`)], q = rotate(f.turn[k], [0, y - r[1], z - r[2]]); return f.place[k].map((v, i) => v + q[i]) as Vec3 }, ball = f.place[far(`ball_${s}`)]
   return [at('foot', 0, j.heel[2] + 0.018), [ball[0], ball[1] - j.ball[1], ball[2]], at('ball', 0, j.toe[2])]
 }
+/** Fastest that a knee may bend, degrees a second: what people were recorded to do, and a third more. */
+const KNEE = { walk: 432 * 1.33, run: 816 * 1.33 }
+/** Who takes the foot off with a straight knee bends it in a jerk: the frames around that share it out, for that leg alone. */
+function calmed(c: Cut, rate: number, most: number): Cut {
+  const list = c.list.map((f) => ({ turn: [...f.turn], place: [...f.place] })), n = list.length
+  for (const s of SIDES) {
+    const [hip, knee, foot, ball] = ['thigh', 'calf', 'foot', 'ball'].map((b) => far(`${b}_${s}`)), bend = ({ place: p }: Frame) => { const [a, b] = [[hip, knee], [knee, foot]].map(([x, y]) => p[y].map((v, k) => v - p[x][k])), l = Math.hypot(...a) * Math.hypot(...b); return (Math.acos(Math.min(1, a.reduce((t, v, k) => t + v * b[k], 0) / l)) * 180) / Math.PI }
+    for (let pass = 0; pass < 6; pass++) {
+      const bends = list.map(bend), near = new Set<number>()
+      for (let i = 1; i < n; i++) if (Math.abs(bends[i] - bends[i - 1]) * rate > most) for (let k = i - 3; k <= i + 2; k++) if (k > 0 && k < n - 1) near.add(k)
+      if (!near.size) break
+      const was = list.map((f) => ({ turn: [...f.turn], place: [...f.place] }))
+      for (const i of near) { const m = mixed(was[i], mixed(was[i - 1], was[i + 1], 0.5), 0.5); for (const b of [knee, foot, ball]) { list[i].turn[b] = m.turn[b]; list[i].place[b] = m.place[b] } }
+    }
+  }
+  return { ...c, list }
+}
 /** Height of the floor under a point: 0, or the tread it is over. */
 const floorOf = (c: Cut) => { const [, rise, way] = wayOf(c); return c.edge === undefined ? () => 0 : (z: number) => (rise / 2) * Math.floor((z - c.edge!) / (way / 2) + 1e-6) }
 /** A foot that skims the floor just before it lands counts as down: seen on the floor, it must not travel. */
@@ -178,11 +195,36 @@ function touching(c: Cut, heights: number[], s: Side): boolean[] {
   }
   return down
 }
-/** Keeps every planted foot in its place: foot and toes go back by what they slid, the knee by half of it. */
+/** While a foot is planted it points one way: turns it back around its ball, softly on the way there and off. */
+function unturned(c: Cut, list: Frame[], rig: Rig, s: Side) {
+  const n = list.length, down = c.down[s], [foot, ball] = ['foot', 'ball'].map((b) => far(`${b}_${s}`)), yaw = list.map((f) => { const [heel, front] = soleOf(rig, f, s); return Math.atan2(front[0] - heel[0], front[2] - heel[2]) }), by: (number | undefined)[] = Array(n).fill(undefined)
+  for (let b = 0; b < n; b++) if (down[b] && (!b || !down[b - 1])) {
+    let e = b
+    while (e + 1 < n && down[e + 1]) e++
+    // a run that goes over the seam of a loop, or on into the clip beside this one, keeps what it has there
+    const open = b === 0, shut = e === n - 1
+    for (let i = b; i <= e; i++) by[i] = open && shut ? 0 : (open ? yaw[0] : shut ? yaw[n - 1] : yaw[(b + e) >> 1]) - yaw[i]
+  }
+  for (let i = 0; i < n; i++) {
+    let v = by[i]
+    if (v === undefined) {
+      let a = i, z = i
+      while (a >= 0 && by[a] === undefined) a--
+      while (z < n && by[z] === undefined) z++
+      v = (by[a] ?? 0) + ((by[z] ?? 0) - (by[a] ?? 0)) * soft((i - a) / (z - a))
+    }
+    if (!v) continue
+    const q: Turn = [0, Math.sin(v / 2), 0, Math.cos(v / 2)], f = list[i], [x, , z] = f.place[ball], at = f.place[foot], [X, , Z] = rotate(q, [at[0] - x, 0, at[2] - z])
+    for (const b of [foot, ball]) f.turn[b] = mul(q, f.turn[b])
+    f.place[foot] = [x + X, at[1], z + Z]
+  }
+}
+/** Keeps every planted foot in its place: foot and toes go back by what they slid and turned, the knee by half of it. */
 function pinned(c: Cut, rig: Rig): Cut {
-  const n = c.list.length, way = c.loops ? wayOf(c) : [0, 0, 0], floor = floorOf(c), list = c.list.map((f) => ({ turn: f.turn, place: f.place.map((p) => [...p] as Vec3) }))
+  const n = c.list.length, way = c.loops ? wayOf(c) : [0, 0, 0], floor = floorOf(c), list = c.list.map((f) => ({ turn: [...f.turn], place: f.place.map((p) => [...p] as Vec3) }))
   for (const s of SIDES) {
-    const soles = c.list.map((f, i) => soleOf(rig, f, s).map((p) => p.map((v, k) => v + c.gone[i][k]) as Vec3)), lowest = (i: number) => soles[i].reduce((a, p, k) => (p[1] < soles[i][a][1] ? k : a), 0), heights = soles.map((f) => Math.min(...f.map((p) => p[1] - floor(p[2])))), bears = (i: number, k: number) => soles[i][k][1] < soles[i][lowest(i)][1] + 0.004, down = touching(c, heights, s), by: ([number, number] | undefined)[] = Array(n).fill(undefined)
+    unturned(c, list, rig, s)
+    const soles = list.map((f, i) => soleOf(rig, f, s).map((p) => p.map((v, k) => v + c.gone[i][k]) as Vec3)), lowest = (i: number) => soles[i].reduce((a, p, k) => (p[1] < soles[i][a][1] ? k : a), 0), heights = soles.map((f) => Math.min(...f.map((p) => p[1] - floor(p[2])))), bears = (i: number, k: number) => soles[i][k][1] < soles[i][lowest(i)][1] + 0.004, down = touching(c, heights, s), by: ([number, number] | undefined)[] = Array(n).fill(undefined)
     if (down.every(Boolean) && c.loops && Math.hypot(way[0], way[2]) > 0.01) continue
     const begins = down.flatMap((d, i) => (d && (!down[(i + n - 1) % n] || (!c.loops && !i)) ? [i] : [])), starts = begins.length ? begins : down[0] ? [0] : []
     for (const b of starts) {
@@ -313,7 +355,7 @@ export function moves(who: Near, rate = 30): Made[] {
     while (own.climbed < 0.9 && own.now < 60) own.go(1)
     clips.push([`stairs-${direction}`, climb(own, rate)])
   }
-  return clips.map(([name, c]) => finished(name, c, rig))
+  return clips.map(([name, c]) => finished(name, /^st(art|op)/.test(name) ? calmed(c, rate, name === 'stop-run' ? KNEE.run : KNEE.walk) : c, rig))
 }
 /** One turn on the stairs, from the middle of the flight. */
 function climb(film: Film, rate: number): Cut {
