@@ -508,7 +508,7 @@ function growClipped(g: Growth): Strand[] {
 
 /** Braids, locs and twists: each rope hangs from its own square of skin, with the skin showing between them. */
 function growRopes(g: Growth): Strand[] {
-  const { spec, scalp, field } = g
+  const { spec, scalp, field, at } = g
   const { random, out, push } = collector(g, 'hair.ropes')
   const noise = g.seed % 97, locs = spec.cut === 'locs', short = spec.fade > 0, reach = random.range(-25, 35)
   const roots = spread(g, short ? 520 : locs ? 190 : 230, 'hair.locks', (q) => scalp.density(q) * (short ? smoothstep(10, 16, scalp.length(q)) : smoothstep(20, 32, scalp.length(q))) * (short ? 1 : 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1])))
@@ -517,8 +517,19 @@ function growRopes(g: Growth): Strand[] {
   const crown = (q: V3) => smoothstep(60, 45, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])) * smoothstep(2, 4, Math.abs(scalp.parting(q)))
   const bare = spread(g, 2600, 'hair.bare', (q) => scalp.density(q) * (short ? smoothstep(14, 20, scalp.length(q)) : crown(q)))
   if (short) roots.push(...bare)
-  const laid: V3[][] = []
-  const covered = (p: V3) => laid.some((line) => distance(p, nearest(p, line)) < 0.0045)
+  // Each stretch of the ropes so far, in the cells it can cover anything in.
+  const laid = new Map<number, V3[][]>(), COVERS = 0.0045, cell = (x: number, k: number) => Math.floor((x - at.origin[k]) / 0.01) + 512
+  const lay = (points: V3[]) => {
+    for (let i = 1; i < points.length; i++) {
+      const line = [points[i - 1], points[i]], [x, y, z] = [0, 1, 2].map((k) => [cell(Math.min(line[0][k], line[1][k]) - COVERS, k), cell(Math.max(line[0][k], line[1][k]) + COVERS, k)])
+      for (let a = x[0]; a <= x[1]; a++) for (let b = y[0]; b <= y[1]; b++) for (let c = z[0]; c <= z[1]; c++) {
+        const key = (a * 1024 + b) * 1024 + c, held = laid.get(key)
+        if (held) held.push(line)
+        else laid.set(key, [line])
+      }
+    }
+  }
+  const covered = (p: V3) => laid.get((cell(p[0], 0) * 1024 + cell(p[1], 1)) * 1024 + cell(p[2], 2))?.some((line) => distance(p, nearest(p, line)) < COVERS)
   // One row stands on the hairline itself, or the forehead would run up between the first ones.
   if (!short) roots.push(...spread(g, 1100, 'hair.first', (q) => (q[1] > 60 && q[2] > 10 ? smoothstep(2, 4, scalp.inside(q)) * smoothstep(9, 7, scalp.inside(q)) : 0)))
   // And one on either side of the parting, from where they all run away.
@@ -546,14 +557,14 @@ function growRopes(g: Growth): Strand[] {
       const b = points.pop()!, a = points[points.length - 1], long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
       for (const left of [0.5, 0.25, 0.08, 0]) points.push(add(b, scale([a[0] - b[0], a[1] - b[1], a[2] - b[2]], Math.min(0.9, (left * width) / 1000 / long))))
     }
-    laid.push(points)
+    lay(points)
     push(points, width, short ? Column.twist : locs ? Column.loc : Column.braid, 1 - length / (80 * (width / 7)), locs ? 0.85 : 0.45)
   }
   if (short) {
     // One whose end lies over the face with no others beside it belongs to nothing.
     const ends = out.map((s) => s.points.slice(-3) as V3)
     const near = (a: V3, s: Strand) => { for (let i = 0; i < s.points.length; i += 3) if (Math.hypot(a[0] - s.points[i], a[1] - s.points[i + 1], a[2] - s.points[i + 2]) < 0.011) return true }
-    const alone = out.map((_, i) => scalp.local(ends[i])[2] > 35 && out.filter((s, k) => k !== i && near(ends[i], s)).length < 5)
+    const alone = out.map((_, i) => { let others = 0; return scalp.local(ends[i])[2] > 35 && !out.some((s, k) => k !== i && near(ends[i], s) && ++others === 5) })
     out.splice(0, out.length, ...out.filter((_, i) => !alone[i]))
   }
   // Few hairs before the first twists would lie on the temple like crumbs.
