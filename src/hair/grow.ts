@@ -133,14 +133,17 @@ function hang(g: Growth, root: Root, length: number, height: number, segments: n
   const locs = g.spec.style === 'locs', long = locs || (g.spec.cut === 'long' && g.spec.curl !== 'curly')
   let p: V3 = add(root.p, scale(root.n, -0.0005))
   let n = root.n
-  let d = normalize(add(scalp.comb(scalp.local(p), n, fore), scale(n, 0.18 + Math.min(0.5, height / 28))))
+  // At the parting hair lies on the head and fills out on its way to the side, or the outline from the front would have a notch there.
+  const flat = (g.spec.cut === 'medium' || g.spec.cut === 'long') && g.spec.curl !== 'curly'
+  const filled = (q: V3) => !flat ? 1 : 0.1 + 0.9 * Math.max(Math.min(1, Math.abs(scalp.parting(q)) / 85) ** 1.6, smoothstep(-20, -50, q[2]))
+  let d = normalize(add(scalp.comb(scalp.local(p), n, fore), scale(n, (0.18 + Math.min(0.5, height / 28)) * filled(scalp.local(p)))))
   const out: V3[] = [p]
   for (let i = 1; i <= segments * inner; i++) {
     const s = i * ds
     const q = scalp.local(p)
     const off = field.distance(p[0], p[1], p[2]) * 1000
     // It lies closer again where it rests on shoulder, chest and back.
-    const want = height * smoothstep(0, 32, s) * (1 - 0.75 * smoothstep(-70, -130, q[1]))
+    const want = height * smoothstep(0, 32, s) * filled(q) * (1 - 0.75 * smoothstep(-70, -130, q[1]))
     // Below the ears it falls straight, some of it brought forward, and spreads a little.
     const fall = smoothstep(10, -60, q[1]) * smoothstep(-190, -120, q[1])
     const inward = -0.16 * Math.sign(q[0]) * smoothstep(15, 45, Math.abs(q[0])) * smoothstep(30, -20, q[1]) * smoothstep(-130, -90, q[1]) * smoothstep(35, -10, q[2])
@@ -309,6 +312,8 @@ function growLong(g: Growth): Strand[] {
   gather(locks, curly ? 40 : 26 + 30 * spec.chop, full ? 0.25 : 0.45, 62, random)
   gather(locks.filter((l) => l.rank < 0.8), 150, (full ? 0.2 : 0.4) + 0.25 * spec.chop, 24, random)
   for (const l of locks) smooth(l.points)
+  // On the outline a lock shows half its width above its path, so beside the parting they are narrow.
+  const beside = (q: V3) => lerp(0.4, 1, Math.max(smoothstep(5, 55, Math.abs(scalp.parting(q))), smoothstep(-20, -50, q[2])))
   for (const l of locks) {
     const roll = random.next()
     const edge = smoothstep(0, 16, scalp.inside(l.q)) * smoothstep(1, 10, Math.abs(scalp.parting(l.q)))
@@ -346,7 +351,7 @@ function growLong(g: Growth): Strand[] {
     }
     const column = curly && edge > 0.35 ? (roll < 0.82 ? Column.curl : roll < 0.94 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.45 ? Column.full : roll < 0.8 ? Column.lock : Column.thin
     // Two wide locks that pass through each other meet along a square line.
-    const width = Math.min(curly ? 13 : 9.5, (curly ? 9 : l.rank < 0.45 ? 12 : 9) * (0.35 + 1.1 * random.next())) * (spec.way === 'back' ? 0.12 + 0.88 * edge : 0.25 + 0.75 * edge)
+    const width = Math.min(curly ? 13 : 9.5, (curly ? 9 : l.rank < 0.45 ? 12 : 9) * (0.35 + 1.1 * random.next())) * (spec.way === 'back' ? 0.12 + 0.88 * edge : 0.25 + 0.75 * edge) * (curly ? 1 : beside(l.q))
     // On back and chest the locks lie in layers, clear of the folds of a shirt.
     const clear = () => { for (let i = 1; i < points.length; i++) field.clear(points[i], full ? 0.0008 + (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, points[i][1]) : 0.0008) }
     const points = wave(l.points, l.length, radius * (0.4 + 0.5 * drift(noise + 11, l.q, 33) + 1.0 * random.next()), pitch * (1 + 0.18 * drift(noise + 13, l.q, 45) + 0.06 * random.normal()), 2.4 * drift(noise + 5, l.q, 55) + 0.35 * random.normal(), centre)
@@ -390,6 +395,7 @@ function growLong(g: Growth): Strand[] {
     // Bends show on the outside and beside the face; what lies under at the back needs fewer points.
     if (!curly) out[out.length - 1].slack = l.rank > 0.55 || l.q[2] > 10 ? 0.45 : l.rank < 0.35 ? 2 : 1
   }
+  if (full) evenEnds(g, out, random)
   if (spec.cut !== 'long') for (const r of spread(g, 90, 'hair.stray', (q) => (scalp.inside(q) > 25 && scalp.inside(q) < 70 ? scalp.density(q) : 0))) {
     const l = lockOf(r, 1 + 2 * random.next())
     if (astray(l.points, r.q)) continue
@@ -407,19 +413,20 @@ function growLong(g: Growth): Strand[] {
     }
   }
   // The hair runs apart from the parting, so more of it starts there.
-  for (const { root, q } of spread(g, 5200, 'hair.parted', (q) => (scalp.inside(q) < 8 ? 0 : 0.8 * scalp.density(q) * Math.max(smoothstep(16, 5, Math.abs(scalp.parting(q))), spec.bangs !== 'none' && q[2] > 20 ? smoothstep(20, 34, scalp.inside(q)) * smoothstep(60, 45, scalp.inside(q)) : 0)))) {
-    const length = 45 + 40 * random.next(), width = (curly ? 7 : 5) * (0.6 + 0.8 * random.next())
+  for (const { root, q } of spread(g, curly ? 5200 : 8000, 'hair.parted', (q) => (scalp.inside(q) < 8 ? 0 : 0.8 * scalp.density(q) * Math.max(smoothstep(16, 5, Math.abs(scalp.parting(q))), spec.bangs !== 'none' && q[2] > 20 ? smoothstep(20, 34, scalp.inside(q)) * smoothstep(60, 45, scalp.inside(q)) : 0)))) {
+    const length = 45 + 40 * random.next(), width = (curly ? 7 : 3) * (0.6 + 0.8 * random.next())
     const points = hang(g, root, length, mass * 0.3 * random.next(), 4, 0.3 * random.normal(), false)
     cutBelow(points, cutLine(q))
     if (astray(points, q)) continue
     push(springs ? wave(points, length, 5, 38, 6.28 * random.next(), centre) : points, width, curly && !springs ? Column.coil : random.next() < 0.5 ? Column.full : Column.lock, 0, 0.4, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5))
   }
   // The first of them rise off the head and part in places; one looks in between them from the side.
-  for (const { root, q } of spread(g, 2200, 'hair.lining', (q) => { const d = Math.abs(scalp.parting(q)); return d < 95 ? smoothstep(8, 14, d) * smoothstep(95, 75, d) * smoothstep(6, 16, scalp.inside(q)) * smoothstep(30, 45, q[1]) : 0 })) {
+  for (const { root, q } of spread(g, curly ? 2200 : 6600, 'hair.lining', (q) => { const d = Math.abs(scalp.parting(q)); return d < 95 ? (curly ? smoothstep(8, 14, d) : lerp(1, 0.33, smoothstep(40, 60, d)) * smoothstep(6, 12, d)) * smoothstep(95, 75, d) * smoothstep(6, 16, scalp.inside(q)) * smoothstep(30, 45, q[1]) : 0 })) {
     const points = hang(g, root, 34, 0.8, 2, 0.1 * random.normal(), false)
     // As under short hair: at the edge its end is seen.
     const seen = q[2] > 0 && scalp.inside(scalp.local(points[points.length - 1])) < 12
-    push(points, seen ? 4 : 13, seen ? Column.wisp : Column.full, 0, 0.8, 0.4 + 0.2 * drift(noise + 9, q, 16) + 0.2 * (random.next() - 0.5))
+    // Narrow up there, where it would stand on the outline by half its width.
+    push(points, seen ? 4 : curly ? 13 : lerp(4.5, 13, smoothstep(40, 60, Math.abs(scalp.parting(q)))), seen ? Column.wisp : Column.full, 0, 0.8, 0.4 + 0.2 * drift(noise + 9, q, 16) + 0.2 * (random.next() - 0.5))
   }
   // Combed away from the edge it would leave a strip of skin between the first hairs and the locks.
   if (!curly) for (const { root, q } of spread(g, 9000, 'hair.edge', (q) => { const d = scalp.inside(q); return q[2] > 5 && !scalp.bangs(q) ? smoothstep(3, 7, d) * smoothstep(26, 16, d) * (1 - whisker(spec, q)) : 0 }, g.edge)) {
@@ -436,6 +443,22 @@ function growLong(g: Growth): Strand[] {
   if (spec.way === 'back') sideburns(g, push, random)
   fineHairs(g, push, random)
   return curly || spec.bangs !== 'none' ? out : closed(g, out)
+}
+
+/** Long hair before the shoulders, cut to one length: every lock ends where most of them do, and stays full nearly to its end. */
+function evenEnds(g: Growth, strands: Strand[], random: Rng) {
+  const chest = g.at.chin[1] - 0.09
+  const before = [-1, 1].map((side) => strands.filter((s) => { const [x, y, z] = s.points.slice(-3); return s.column < Column.hair && x * side > 0 && y < chest && z > g.at.origin[2] }))
+  const lines = before.filter((l) => l.length > 3).map((l) => l.map((s) => s.points[s.points.length - 2]).sort((a, b) => b - a)[Math.floor(l.length * 0.55)])
+  if (!lines.length) return
+  // The same on both sides, so the side where it is shorter says how long.
+  const line = Math.max(...lines)
+  for (const s of before.flat()) {
+    const y = s.points[s.points.length - 2], points: V3[] = Array.from({ length: s.points.length / 3 }, (_, i) => [s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]])
+    cutBelow(points, line + 0.005 * random.normal())
+    s.points = points.flat()
+    if (y < line + 0.03) (s.tip = 0.6), (s.ends = random.range(12, 30) / 1000)
+  }
 }
 
 /** Without the few locks that hang by themselves before all others, with a slit of skin behind them. */
