@@ -8,7 +8,7 @@ One row per source. Each session adds its own rows.
 | Median stature by age, 4 to 19 | CDC growth charts 2000, statage.csv, cdc.gov/growthcharts | US Government work, public domain | `src/person/growth.ts` |
 | Fat and fat-free densities (900.7 and 1100 kg/m3) | Siri 1961, two-compartment model | published constants | `src/person/measure.ts` |
 | Joint angles of walking, mean and spread of 42 adults at 0.88, 1.26 and 1.58 m/s | Fukuchi, Fukuchi and Duarte, PeerJ 6:e4640 (2018); data set doi 10.6084/m9.figshare.5722711 | CC BY 4.0 (data set and article) | `src/motion/gaitData.ts` |
-| Joint angles of running at 2.5 and 3.5 m/s, contact time, step period, rise of the body | Fukuchi, Fukuchi and Duarte, PeerJ 5:e3298 (2017); data set figshare 4543435 | Article CC BY 4.0; the figshare record states no licence; used as numbers only | `src/motion/studies.ts` |
+| Joint angles of running at 2.5 and 3.5 m/s, contact time, step period, rise of the body | Fukuchi, Fukuchi and Duarte, PeerJ 5:e3298 (2017); data set doi 10.6084/m9.figshare.4543435 | CC BY 4.0 (data set, by its DOI record, and article) | `src/motion/studies.ts` |
 | Joint angles on stairs, risers 12, 14.6 and 16.2 cm | Reznick et al. 2021 (PMC8553836); data figshare 10.6084/m9.figshare.c.5175254 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/real/learned.ts` |
 | Walking speeds, stride, width, rise of the body by age; stair cadence | Lencioni et al. 2019 (PMC6897988); data figshare c.4494755; the code calls it `schreiber` by mistake | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/mover.ts` |
 | Arm swing by age | Mirelman et al. 2015 (PMC4549059) | CC BY | `src/motion/traits.ts` |
@@ -41,7 +41,7 @@ One row per source. Each session adds its own rows.
 | `tools/base-movimento/data/band-walk.json` | Van Criekinge and Lencioni; used by a test, not in the package | CC0 |
 | `src/motion/real/data/stairs.json` | Lencioni | CC0 |
 | `src/motion/gaitData.ts` | Fukuchi 2018 | CC BY 4.0 |
-| `src/motion/studies.ts` | Fukuchi 2017, Reznick 2021 and Lencioni 2019, numbers from the articles and their data | articles CC BY 4.0, data of the last two CC0 |
+| `src/motion/studies.ts` | Fukuchi 2017, Reznick 2021 and Lencioni 2019, numbers from the articles and their data | articles and the data of Fukuchi CC BY 4.0, data of the other two CC0 |
 
 The other data files, in `src/body/data`, come from MHR (Apache 2.0).
 `docs/*-baseline.json` and `src/motion/golden.json` are records of our own tests.
