@@ -76,11 +76,14 @@ export function unroll(folds: Folds, low: number, high: number): Relief {
   return { heights, low, high, axis: folds.axis }
 }
 
-/** Trousers break once where they meet the shoe: a soft ridge in front, lower on the outer side, `hem` above the floor, the ankles at depth `ankle`. */
-export const BREAK = { up: 0.062, width: 0.013, depth: 0.0042, tilt: 0.16 }
+/**
+ * Trousers break where they meet the shoe: a soft ridge in front that sags in the middle, `hem` above the floor, the ankles at depth `ankle`, and `over` it a weaker one.
+ * The left leg and the right one each fall in their own way.
+ */
+export const BREAK = { width: 0.013, left: { up: 0.055, tilt: 0.3, sag: 3, depth: 0.0044, over: 0.45 }, right: { up: 0.064, tilt: -0.1, sag: 4, depth: 0.0034, over: 0 } }
 export function breakAt([x, y, z]: Vec3, hem: number, ankle: number, foot: number): number {
-  const q = (y - hem - BREAK.up + BREAK.tilt * (Math.abs(x) - foot)) / BREAK.width
-  return BREAK.depth * smooth(-0.02, 0.05, z - ankle) * (Math.exp(-q * q) - 0.7 * Math.exp(-((q + 1.6) ** 2) / 0.8))
+  const leg = x > 0 ? BREAK.left : BREAK.right, out = Math.abs(x) - foot, q = (y - hem - leg.up + leg.tilt * out - leg.sag * out * out) / BREAK.width
+  return leg.depth * smooth(-0.02, 0.05, z - ankle) * (Math.exp(-q * q) - 0.7 * Math.exp(-((q + 1.6) ** 2) / 0.8) + leg.over * Math.exp(-((q - 3.2) ** 2) / 1.7))
 }
 
 /** One line of stitching 20 mm from the edge draws the cloth in. */

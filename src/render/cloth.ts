@@ -1,6 +1,6 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
-import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, type Moves } from '../clothes/moves.ts'
@@ -60,8 +60,9 @@ function folded({ heights, low, high, axis }: Relief, live: Living): { height: H
   return { height, dispose: () => map.dispose() }
 }
 const broken = ([hem, ankle, foot]: Vec3, live: Living): Height => (at, edge, trunk) => {
-  const q = at.y.sub(hem + BREAK.up).add(at.x.abs().sub(foot).mul(BREAK.tilt)).div(BREAK.width), below = q.add(1.6)
-  return smoothstep(-0.02, 0.05, at.z.sub(ankle)).mul(BREAK.depth).mul(q.mul(q).negate().exp().sub(below.mul(below).div(-0.8).exp().mul(0.7))).mul(live.shoe(at)).add(stitched(at, edge, trunk)) as F
+  const own = (k: keyof typeof BREAK.left) => mix(float(BREAK.right[k]), float(BREAK.left[k]), step(0, at.x)), out = at.x.abs().sub(foot)
+  const q = at.y.sub(hem).sub(own('up')).add(out.mul(own('tilt'))).sub(out.mul(out).mul(own('sag'))).div(BREAK.width), bell = (middle: number, wide: number) => q.sub(middle).pow2().div(-wide).exp()
+  return smoothstep(-0.02, 0.05, at.z.sub(ankle)).mul(own('depth')).mul(bell(0, 1).sub(bell(-1.6, 0.8).mul(0.7)).add(bell(3.2, 1.7).mul(own('over')))).mul(live.shoe(at)).add(stitched(at, edge, trunk)) as F
 }
 
 function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
