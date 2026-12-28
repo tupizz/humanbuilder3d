@@ -127,6 +127,8 @@ export interface RibbonOptions {
   mixed?: boolean
   /** neighbours lie side by side and shine as one */
   sleek?: boolean
+  /** pulled tight: each lock lies at a slightly different angle, which changes along it, as a tangent */
+  taut?: number
   /** the first locks of the list cover the whole head by themselves, wide ones before narrow ones */
   covers?: boolean
 }
@@ -220,7 +222,7 @@ function covering(strands: Strand[]): Map<number, number> {
   return turns
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, covers = false }: RibbonOptions): Ribbons {
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, taut = 0, covers = false }: RibbonOptions): Ribbons {
   const strands = fair(grown, mixed, covers), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
   let points = 0
   for (const k of kept) points += k.length
@@ -297,7 +299,18 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     if (isRope(s.column) || isFlat(s.column)) out.stubble = t
   }
   if (sleek) align(out)
+  if (taut) ruffle(out, taut)
   return out
+}
+
+/** Without it the light would run over hair that is pulled tight in one unbroken band. */
+function ruffle({ tangents, mass, hair }: Ribbons, taut: number) {
+  for (let v = 0; v < hair.length / 4; v++) {
+    if (hair[v * 4 + 1] > Column.wisp) continue
+    const own = mass[v * 4 + 3], tilt = taut * (0.6 * Math.sin(own * 127) + 0.55 * Math.sin(own * 311 + hair[v * 4 + 3] * (9 + 8 * own)))
+    const t = [0, 1, 2].map((k) => tangents[v * 3 + k] + tilt * mass[v * 4 + k]), l = Math.hypot(...t)
+    for (let k = 0; k < 3; k++) tangents[v * 3 + k] = t[k] / l
+  }
 }
 
 /** Turns the direction each lock shines in towards that of the hair around it, so that none lights up by itself. */

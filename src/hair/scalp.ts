@@ -60,13 +60,63 @@ export interface Scalp {
 }
 
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
-export const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
+export const whisker = (spec: HairSpec, q: V3) => (spec.cut === 'tied' ? smoothstep(0, 8, q[2]) * smoothstep(32, 20, q[1]) : spec.way === 'back' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
 /** Where long braids and locs grow, 0 over the temple in front of the ear. Cornrows run back over it. */
 export const planted = (spec: HairSpec, q: V3) => (spec.way === 'parted' ? 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1]) : 1)
 
 /** Share of the stubs that stand where the density of a shaved head is `v`: what is drawn and what tints the skin. */
 export const shavedShare = (v: number) => v ** 1.3
+
+/** mm along the skin for a degree round the head */
+const DEGREE = 1.31
+
+/** The whole hairline as it shows when the hair is tied back, round the ear and all, in mm above it: docs/hair-tied.md has its measures. */
+function baredLine(places: Places, local: (p: V3) => V3, front: number, male: boolean, spec: HairSpec, seed: number): (q: V3) => number {
+  const high = local([places.origin[0], places.ear.top, places.ear.front]), low = local([places.origin[0], places.ear.bottom, places.ear.back])
+  // The root of the ear reaches a little further than the ear stands out.
+  const ear = { top: high[1] + 5, front: high[2] + 5, back: low[2] + 1 }
+  const side = (z: number, y: number): [number, number] => [((Math.atan2(71, z + 5) * 180) / Math.PI) * DEGREE, y]
+  const foot = male ? (spec.beard === 'none' ? -8 : -30) : 2, wide = male ? 20 : 15, gone = male ? spec.recession : 0, corner = front - (male ? 2 : 9)
+  const marks: [number, number][] = [
+    [-20 * DEGREE, front], [0, front + 34 * gone * gone], [20 * DEGREE, front - 1 + 30 * gone * gone], [36 * DEGREE, corner + 26 * gone],
+    [43 * DEGREE, 66 + 8 * gone],
+    side(ear.front + wide + 20 - 8 * gone, 46), side(ear.front + wide + 4, 29), side(ear.front + wide + 3, 14), side(ear.front + wide + 1, foot),
+    side(ear.front + 2, foot), side(ear.front + 2, 14), side(ear.front - 2, ear.top - 5), side((ear.front + ear.back) / 2, ear.top - 1), side(ear.back + 2, ear.top - 6), side(ear.back - 1, 4),
+    [114 * DEGREE, -20], [125 * DEGREE, -43], [140 * DEGREE, -56], [158 * DEGREE, -52], [180 * DEGREE, -50], [202 * DEGREE, -52],
+  ]
+  const line: [number, number][] = [], steps = 6
+  for (let i = 1; i < marks.length - 2; i++) for (let k = 0; k < steps; k++) {
+    const t = k / steps, [a, b, c, d] = [marks[i - 1], marks[i], marks[i + 1], marks[i + 2]]
+    line.push([0, 1].map((j) => b[j] + (t / 2) * (c[j] - a[j] + t * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + t * (3 * (b[j] - c[j]) + d[j] - a[j])))) as [number, number])
+  }
+  line.push(marks[marks.length - 2])
+  // Looked up for every root that is tried, so it is worked out once on a grid for each half of the head.
+  const cell = 1.5, across = 160, rows = 150, bottom = -90
+  const maps = [0, 57].map((hand) => Float32Array.from({ length: across * rows }, (_, n) => {
+    const x = (n % across) * cell, y = bottom + Math.floor(n / across) * cell
+    let near = Infinity, at = 0, over = 0, long = 0
+    for (let i = 1; i < line.length; i++) {
+      const [ax, ay] = line[i - 1], dx = line[i][0] - ax, dy = line[i][1] - ay, l = Math.hypot(dx, dy)
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (l * l))), far = (ax + t * dx - x) ** 2 + (ay + t * dy - y) ** 2
+      if (far < near) (near = far), (at = long + t * l)
+      if (ax > x !== line[i][0] > x && ay + ((x - ax) / dx) * dy > y) over++
+      long += l
+    }
+    near = Math.sqrt(near)
+    // Small clusters with gaps between them, on one to three gentle bays; close to the ear there is no room for either.
+    const uneven = (wobble(seed, at / 26 + hand) * 2.4 + wobble(seed + 1, at / 6.5 + hand) * 2.2) * (1 - 0.7 * smoothstep(12, 2, y - 4) * smoothstep(60, 75, x)) * smoothstep(40, 15, near)
+    return (over % 2 ? -near : near) - uneven
+  }))
+  return (q) => {
+    const x = ((Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI) * DEGREE, map = maps[q[0] < 0 ? 1 : 0]
+    const u = Math.min(across - 1.001, x / cell), v = Math.max(0, Math.min(rows - 1.001, (q[1] - bottom) / cell)), i = Math.floor(u), j = Math.floor(v), n = j * across + i
+    const d = lerp(lerp(map[n], map[n + 1], u - i), lerp(map[n + across], map[n + across + 1], u - i), v - j)
+    // Over the forehead the skull turns away, and most of the way from the hairline is backwards.
+    const turn = x / DEGREE * (Math.PI / 180), edge = 1 / Math.hypot(Math.sin(turn) / SKULL.half, Math.cos(turn) / (SKULL.front - 5))
+    return d > 0 ? Math.hypot(d, Math.max(0, edge - Math.hypot(q[0], q[2] + 5)) * smoothstep(0, 25, d) * smoothstep(-10, 30, q[2])) : d
+  }
+}
 
 export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const random = createRng(seed, 'hair.scalp')
@@ -79,8 +129,6 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const ear = { y: (high[1] + low[1]) / 2, z: (high[2] + low[2]) / 2, ry: (high[1] - low[1]) / 2 + 9, rz: (high[2] - low[2]) / 2 + 10 }
   // The short hair of a woman closes round the ear, that of a man is cut free of it.
   if (!spec.male && spec.cut === 'short') (ear.ry -= 6), (ear.rz -= 5)
-  // Pulled away it shows where it really grows, a centimetre from the ear.
-  else if (spec.cut === 'tied') (ear.ry -= 7), (ear.rz -= 7)
   // Nothing hangs over the edge of clipped hair, so it comes closer.
   else if (spec.cut === 'shaved') (ear.ry -= 6), (ear.rz -= 6)
   else if (spec.male && spec.cut === 'short') (ear.ry -= 3), (ear.rz -= 3)
@@ -115,7 +163,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     // Between braids the skin shows the line itself, and it slopes down to the ear without a corner.
     ...(spec.cut === 'braids' && spec.way === 'back' ? [[50, front - 28], [60, 44], [68, 18], [76, 2]] : [[52, front - (male ? 24 - 8 * back : 31)], [63, male ? 22 : 24], [70, male ? -8 : 8], [76, male ? -12 : 0]]) as [number, number][],
     [82, 24],
-    ...(spec.cut === 'tied' ? [[104, 8], [116, -20]] : [[105, 34], [125, -8]]) as [number, number][],
+    [105, 34],
+    [125, -8],
     [145, -34],
     [180, -40 + random.normal() * 4],
   ]
@@ -129,7 +178,9 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const phase = random.range(0, 100)
   /** mm from the bare skin round the ear */
   const earGap = (q: V3) => (Math.abs(q[0]) > 55 ? (Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry) - 1) * Math.min(ear.rz, ear.ry) : Infinity)
+  const bared = spec.cut === 'tied' ? baredLine(places, local, front, male, spec, seed) : undefined
   const inside = kept((q) => {
+    if (bared) return bared(q)
     const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
     const side = q[0] < 0 ? 57 : 0
     const ragged = (wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9) * (spec.cut === 'shaved' ? 0.4 : 1)
@@ -148,7 +199,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const crownCentre: V3 = [0, 125, -55]
   const density = kept((q) => {
     const d = inside(q)
-    if (d <= 0) return 0
+    if (d <= (bared ? -2 : 0)) return 0
     if (spec.cut === 'shaved') {
       // Nothing hides the skin here, so it thins out evenly over two centimetres and a half, by the true way to the line.
       let near = Infinity
@@ -159,6 +210,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       return Math.min(1, Math.max(0, Math.min(Math.sqrt(near) + (uneven * wide) / 26 * smoothstep(0, 6, near), 2 * d, 4 * earGap(q)) / wide))
     }
     // Clipped hair has no edge: it thins out over two centimetres of nape and sideburn.
+    if (bared) return smoothstep(-2, 9 + 6 * smoothstep(10, -20, q[1]) + 30 * back * smoothstep(5, 45, q[2]) * smoothstep(10, 45, q[1]), d) * (spec.crown > 0 ? 1 - spec.crown * 0.96 * smoothstep(1.35, 0.65, Math.hypot(q[0] / 62, (q[1] - crownCentre[1]) / 62, (q[2] - crownCentre[2]) / 75)) : 1)
     const low = spec.fade > 0 ? smoothstep(20, -5, q[1]) : 0
     // At the temples the hair gets sparse over a finger's breadth, and where the hairline has gone back it left single hairs behind.
     const ahead = smoothstep(5, 45, q[2]) * smoothstep(10, 45, q[1])

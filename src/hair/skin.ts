@@ -39,8 +39,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Over the forehead and the temples the roots fade in further back than the hair itself, or their edge would show as a painted one.
     const bare = smoothstep(0, 40, q[2])
     // Under hair drawn up from the nape the skin is seen between the first hairs, and in front of the ear nothing but fine hair is left.
-    const nape = spec.cut === 'tied' ? smoothstep(35, 10, q[1]) * smoothstep(0, -20, q[2]) : 0, wisps = spec.cut === 'tied' && !spec.male ? 1 - whisker(spec, q) : 1
-    const density = spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * smoothstep(-1 + 2 * bare + 3 * nape, 10 + (roped ? 16 : 6) * bare + 12 * nape, d)
+    const tied = spec.cut === 'tied', nape = tied ? smoothstep(20, -15, q[1]) * smoothstep(-10, -35, q[2]) : 0, wisps = tied && !spec.male ? 1 - 0.55 * whisker(spec, q) : 1
+    const density = spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 7 * nape, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare, d))
     const beard = beardShare(places, spec, p, i, person.seed)
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density)
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
@@ -70,7 +70,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const kept = (1 - 0.38 * paint.cavity[to]) / (1 - 0.38 * (paint.cavity[to] + deeper))
     paint.cavity[to] += deeper
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
-    const soft = spec.cut === 'short' ? 0.4 * smoothstep(-5, 11, d) * smoothstep(1, 0.4, spec.crown) : 0
+    const soft = tied ? 0.62 * smoothstep(-6, 9, d) : spec.cut === 'short' ? 0.4 * smoothstep(-5, 11, d) * smoothstep(1, 0.4, spec.crown) : 0
     // Where long hair lies in many layers a gap between the locks shows the layer below, lit nearly as they are.
     const layers = hung ? smoothstep(25, 60, d) * smoothstep(12, 35, Math.abs(scalp.parting(q))) * (1 - parts) * (1 - pale) : 0
     // Curls that stand up shade each other, and the light of the page does not know that they shade the skin between them too.
