@@ -126,12 +126,13 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Legs {
   const late = (d: number) => (d > 0 ? (slope * d * d) / (d + 0.1) : 0)
   const away = (x: number, y: number, z: number, s: number) => {
     const hung = -union(-(Math.hypot(x, z - zc) - read(hips, turnOf(x, z - zc), (y - y0) / dy) + late(fork + 0.1 - y)), y - floor(x, z), 0.05), a = (s || 1) * x - axis
-    const fallen = -union(-(Math.hypot(a, z) - calm(turnOf(a, z), (y - t0) / dt) + Math.max(0, y - fork) * 0.3 * smooth(0.02, axis, Math.abs(x))), (s || 1) * x - 0.0015 + Math.max(0, y - low), 0.04)
+    const fallen = -union(-(Math.hypot(a, z) - calm(turnOf(a, z), (y - t0) / dt) + Math.max(0, y - fork) * 0.3 * smooth(0.02, axis, Math.abs(x))), (s || 1) * x - 0.0015 + Math.max(0, y - low), 0.04 + 0.06 * smooth(low, low - 0.15, y))
     return union(hung, fallen, 0.08)
   }
   const corners = plan.pattern.corners.slice()
   let near = beside(corners, n)
-  const rim = new Set([plan.waist, ...plan.legs].flat())
+  // each point of an edge and the two beside it
+  const rim = new Map([plan.waist, ...plan.legs].flatMap((ring) => ring.map((v, i) => [v, [ring.at(i - 1)!, ring[(i + 1) % ring.length]]] as const)))
   for (let i = 0; i < n; i++) {
     const [x, y] = skin.subarray(i * 3), apart = Math.max(smooth(0.06, 0.14, Math.abs(x)), smooth(low - 0.12, low - 0.22, y))
     for (let k = 0; k < 3; k++) goal[i * 3 + k] = skin[i * 3 + k] + normal[i * 3 + k] * 0.007
@@ -161,16 +162,14 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Legs {
     }
     for (let i = 0; i < n; i++) {
       if (seam.has(i)) continue
-      const v = i * 3, own = round < FREE ? hold[i] : 0, s = side[i]
-      if (!rim.has(i)) {
-        // the further a neighbour the more it pulls, which spreads them evenly
-        let all = 0, x = 0, y = 0, z = 0
-        for (const j of near[i]) { const o = j * 3, w = (goal[o] - goal[v]) ** 2 + (goal[o + 1] - goal[v + 1]) ** 2 + (goal[o + 2] - goal[v + 2]) ** 2 + 1e-8; all += w; x += w * goal[o]; y += w * goal[o + 1]; z += w * goal[o + 2] }
-        const to = [x / all, y / all, z / all]
-        for (let k = 0; k < 3; k++) goal[v + k] = own * first[v + k] + (1 - own) * (goal[v + k] + to[k]) / 2
-      }
-      if (round >= FREE) {
-        const [x, y, z] = goal.subarray(v, v + 3), f = away(x, y, z, s), gx = (away(x + e, y, z, s) - f) / e, gy = rim.has(i) ? 0 : (away(x, y + e, z, s) - f) / e, gz = (away(x, y, z + e, s) - f) / e, l = Math.max(0.3, gx * gx + gy * gy + gz * gz)
+      const v = i * 3, edge = rim.get(i), own = round < FREE && !edge ? hold[i] : 0, s = side[i]
+      // the further a neighbour the more it pulls, which spreads them evenly
+      let all = 0, x = 0, y = 0, z = 0
+      for (const j of edge ?? near[i]) { const o = j * 3, w = (goal[o] - goal[v]) ** 2 + (goal[o + 1] - goal[v + 1]) ** 2 + (goal[o + 2] - goal[v + 2]) ** 2 + 1e-8; all += w; x += w * goal[o]; y += w * goal[o + 1]; z += w * goal[o + 2] }
+      const to = [x / all, edge ? goal[v + 1] : y / all, z / all]
+      for (let k = 0; k < 3; k++) goal[v + k] = own * first[v + k] + (1 - own) * (goal[v + k] + to[k]) / 2
+      if (edge || round >= FREE) {
+        const [x, y, z] = goal.subarray(v, v + 3), f = away(x, y, z, s), gx = (away(x + e, y, z, s) - f) / e, gy = edge ? 0 : (away(x, y + e, z, s) - f) / e, gz = (away(x, y, z + e, s) - f) / e, l = Math.max(0.3, gx * gx + gy * gy + gz * gz)
         const go = Math.max(-0.02, Math.min(0.02, f)) / l
         goal[v] -= go * gx; goal[v + 1] -= go * gy; goal[v + 2] -= go * gz
       }
