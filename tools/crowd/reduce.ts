@@ -76,5 +76,5 @@ export function reduce({ tri, count, shapes, weight, chains, chainWeight, keep, 
     if (chain.has(u)) { const others = [...chain.get(u)!]; chain.delete(u); for (const w of others) { chain.get(w)?.delete(u); if (w !== v && others.includes(v)) link(w, v) } }
     stamp[v]++; offer(v); for (const w of around(v)) { stamp[w]++; offer(w) }
   }
-  return { tri: faces.filter((_, i) => alive[i]), kept: faces.map((_, i) => i).filter((i) => alive[i]), left, refused: Object.fromEntries(refused) }
+  return { onto, tri: faces.filter((_, i) => alive[i]), kept: faces.map((_, i) => i).filter((i) => alive[i]), left, refused: Object.fromEntries(refused) }
 }
