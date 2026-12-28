@@ -1,0 +1,1 @@
+{"name":"try-cdn","private":true,"dependencies":{"humanbuilder3d":"file:../pack/humanbuilder3d.tgz","three":"^0.188.0"}}

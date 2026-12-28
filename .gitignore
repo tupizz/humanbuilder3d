@@ -4,3 +4,7 @@ out/
 .DS_Store
 .env*
 *.local
+dist-lib/
+.next/
+next-env.d.ts
+*.tsbuildinfo

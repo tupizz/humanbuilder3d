@@ -1,0 +1,1 @@
+{"name":"try-vite","private":true,"type":"module","scripts":{"dev":"vite","build":"tsc && vite build && vite build --mode three-187 --outDir dist-187"},"dependencies":{"humanbuilder3d":"file:../pack/humanbuilder3d.tgz","three":"^0.188.0","three-187":"npm:three@~0.187.0"},"devDependencies":{"@types/three":"^0.188.0","typescript":"^7.1.2","vite":"^8.4.6"}}

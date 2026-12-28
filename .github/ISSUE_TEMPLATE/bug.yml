@@ -1,0 +1,32 @@
+name: Something is wrong
+description: A person looks wrong, or the library does not do what it says
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A picture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The code that shows it
+      description: The options of the person matter most, because the same options always make the same person.
+      render: ts
+      placeholder: "await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 })"
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Versions
+      placeholder: humanbuilder3d 0.1.0, three.js 0.188.0, Chrome on a Mac
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: What the console says
+      render: text

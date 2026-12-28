@@ -1,6 +1,7 @@
 // What a head is dressed in: the materials of its parts, and the values that change with the person.
 import * as THREE from 'three/webgpu'
 import type { Head } from '../../head/head.ts'
+import type { V3 } from '../../head/math.ts'
 import type { Part } from '../../head/parts.ts'
 import type { Person } from '../../person/person.ts'
 import { createRng } from '../../person/rng.ts'
@@ -17,12 +18,37 @@ function irisColor(person: Person) {
   return irisColors[at < 0 ? irisColors.length - 1 : at]
 }
 
+/** What computeVertexNormals of three.js gives, number by number, at a fraction of its time. */
+export function shade(g: THREE.BufferGeometry): void {
+  const at = g.getAttribute('position').array, index = g.getIndex()!.array, count = at.length
+  if (!g.hasAttribute('normal')) g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count), 3))
+  const normal = g.getAttribute('normal') as THREE.BufferAttribute, out = normal.array
+  out.fill(0)
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3, x = at[b], y = at[b + 1], z = at[b + 2]
+    const ux = at[c] - x, uy = at[c + 1] - y, uz = at[c + 2] - z, vx = at[a] - x, vy = at[a + 1] - y, vz = at[a + 2] - z
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+    for (const o of [a, b, c]) {
+      out[o] += nx
+      out[o + 1] += ny
+      out[o + 2] += nz
+    }
+  }
+  for (let o = 0; o < count; o += 3) {
+    const by = 1 / (Math.sqrt(out[o] * out[o] + out[o + 1] * out[o + 1] + out[o + 2] * out[o + 2]) || 1)
+    out[o] *= by
+    out[o + 1] *= by
+    out[o + 2] *= by
+  }
+  normal.needsUpdate = true
+}
+
 export function geometry(part: Part, attributes: Record<string, [Float32Array, number]> = {}) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(part.positions, 3))
   for (const [name, [data, size]] of Object.entries(attributes)) g.setAttribute(name, new THREE.BufferAttribute(data, size))
   g.setIndex(new THREE.BufferAttribute(part.indices, 1))
-  g.computeVertexNormals()
+  shade(g)
   return g
 }
 
@@ -42,7 +68,7 @@ export function createLook() {
   const lashMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
   const tooth = new THREE.MeshPhysicalNodeMaterial({ color: 0xb3a68a, roughness: 0.24 })
   const gum = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a3b3b, roughness: 0.3 })
-  const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a4a42, roughness: 0.35 })
+  const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0x6b362f, roughness: 0.35 })
   const tear = new THREE.MeshPhysicalNodeMaterial({ color: 0x9a8880, roughness: 0.08, transparent: true, opacity: 0.12 })
   const materials: Record<string, THREE.Material> = {
     caruncle, tear,
@@ -50,8 +76,53 @@ export function createLook() {
     upper: tooth, lower: tooth, gums: gum, tongue: gum,
   }
 
+  /** the point of the skin each mole sits on, and how far from it */
+  let moled: { on: number; by: V3 }[] | undefined
+
+  /** Everything the skin and the eyes are told about where this face lies. */
+  function place(head: Head, person: Person, size: number) {
+    eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000 / size
+    const [ox, oy, oz] = head.origin
+    skin.frame.value.set(ox, oy, oz, head.shape.ageing)
+    skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
+    skin.material.skull.wear(skullOf(head))
+    const outer = head.lashes[0][head.lashes[0].length - 1]
+    skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
+    // moles are drawn once and then stay on their skin while the face changes
+    moled ??= moles(head, person).map((mark, i) => {
+      const [x, y, z] = mark.place
+      let on = 0, best = Infinity
+      for (let v = 0; v < head.positions.length; v += 3) {
+        const far = (head.positions[v] - x) ** 2 + (head.positions[v + 1] - y) ** 2 + (head.positions[v + 2] - z) ** 2
+        if (far < best) (best = far), (on = v)
+      }
+      skin.moles[i].tone.value = mark.tone
+      skin.moles[i].place.value.w = mark.radius
+      return { on, by: [x - head.positions[on], y - head.positions[on + 1], z - head.positions[on + 2]] }
+    })
+    moled.forEach(({ on, by }, i) => {
+      const at = skin.moles[i].place.value
+      at.set(head.positions[on] + by[0], head.positions[on + 1] + by[1], head.positions[on + 2] + by[2], at.w)
+    })
+  }
+  const eyeOf = (positions: Float32Array, eye: V3, size: number) => positions.map((v, i) => (v - eye[i % 3]) / size)
+
   return {
     skin, eyes, materials, browMaterial, lashMaterial,
+    /** Moves the parts and all that hangs on them to another shape of the same face. */
+    reshape(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, size: number) {
+      place(head, person, size)
+      for (const mesh of group.children as THREE.Mesh[]) {
+        const part = parts[mesh.userData.part as string], eye = mesh.userData.eye as number | undefined, position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute
+        if (eye !== undefined) {
+          mesh.position.set(...head.eyes[eye])
+          mesh.scale.setScalar(size)
+        }
+        position.array.set(eye === undefined ? part.positions : eyeOf(part.positions, head.eyes[eye], size))
+        position.needsUpdate = true
+        shade(mesh.geometry)
+      }
+    },
     /** The parts of the head as meshes, and every uniform that is this person's own. */
     dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, irisPlane = 10.2, size = 1) {
       eyes.plane.value = irisPlane
@@ -62,6 +133,7 @@ export function createLook() {
         for (const [i, one] of (eyeball ? eyeballs(part, head.eyes) : [part]).entries()) {
           const mesh = new THREE.Mesh(geometry(one), materials[name])
           mesh.name = eyeball ? `eye${i}` : name
+          mesh.userData = eyeball ? { part: name, eye: i } : { part: name }
           // The eye is drawn in the millimetres of the model, so a larger head carries a larger mesh of the same eye.
           if (eyeball) {
             mesh.position.set(...head.eyes[i])
@@ -74,24 +146,10 @@ export function createLook() {
         }
       }
       eyes.iris.value.set(irisColor(person))
-      eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000 / size
-      const [ox, oy, oz] = head.origin
-      skin.frame.value.set(ox, oy, oz, head.shape.ageing)
+      place(head, person, size)
       // Where the lines of the face start, how far apart they lie, how deep they run on the forehead and beside the eyes.
       const random = createRng(person.seed, 'face.lines')
       skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())
-      skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
-      const worn = skullOf(head)
-      skin.neck.value.set(worn.neck[1], worn.breadth, worn.top)
-      skin.material.skull.wear(worn)
-      const outer = head.lashes[0][head.lashes[0].length - 1]
-      skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
-      const marks = moles(head, person)
-      skin.moles.forEach((m, i) => {
-        const mark = marks[i]
-        m.place.value.set(...(mark?.place ?? ([0, 0, 0] as const)), mark?.radius ?? 0)
-        m.tone.value = mark?.tone ?? 0
-      })
       const [r, g, b] = hairColor(person)
       skin.hair.value.setRGB(r, g, b)
       hairMaterial.color.setRGB(r, g, b)

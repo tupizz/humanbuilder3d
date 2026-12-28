@@ -37,7 +37,9 @@ Third exception, decided by the owner on 2026-12-27 after seeing film 1 of `move
 - Two forms are allowed: curves reduced from many people (a mean and its main variations, steered by speed, height, weight, age and sex), and short pieces of one recording for what happens once, such as stopping from a run or lifting a box.
 - The source page must allow use in a commercial product. The sentence, link and date go to `docs/SOURCES.md`, and the notice each source asks for goes with the product. An unclear licence means the data stays out.
 - Only our own reduced files enter git. Recordings stay outside it, and the scripts that reduce them are in `tools/base-movimento`.
-- Nothing learned from the CMU library is offered as a file of movement, for sale or for download on its own. Its terms forbid reselling the data, even converted.
+- Nothing learned from the CMU library is sold, or offered as a library of movement. Its terms allow free copies and use inside paid products, and forbid reselling the data, even converted.
+  In the open repository its reduced pieces travel free, as part of the engine. They stay in files of their own, with the CMU notice beside them.
+- Numbers under a share-alike licence never share a file with ours, and stay out of the package when a result computed from them is enough.
 - The engine keeps the last word: where and when a foot lands, balance, direction, contacts, joint limits, and the same bytes for the same person. What is learned passes through our angles.
 - Where no usable recording exists, our own movement stays, and `docs/movement.md` says so by name.
 - No movement is made to be recognised as one real person.
@@ -167,6 +169,10 @@ Hair is counted apart: aim for up to 40,000 triangles close, 6,000 at normal dis
 Clothes are counted apart too: aim for up to 20,000 triangles close and 6,000 at normal distance for the whole set. Skin hidden under a garment is not drawn.
 Quality comes first. These numbers say what to measure, not what to cut.
 A changed slider shows the new person in under 100 ms.
+While a finger moves, a second copy of the worker makes only the body and the face (`src/worker/near.ts`) and carries the hair and clothes that are there along with the skin.
+When it rests, the first copy makes the exact person, who takes that place in one picture with the materials of the one before, so no shader is compiled.
+What was made for an older wish is thrown away.
+There is one worker for the page and the library, `src/worker/people.ts`, and one way to it, `src/three/workshop.ts`.
 
 ## 9. Who owns which files
 

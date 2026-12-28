@@ -16,6 +16,11 @@ try {
   await page.waitForFunction('window.PERSON', undefined, { timeout: 60000 })
   const on = async (level: number) => {
     await page.evaluate(`{ const { scene } = PERSONVIEW.stage; scene.backgroundNode = null; scene.background = scene.children.find((o) => o.isLight).color.clone().setScalar(${level}) }`)
+    // a slow graphics card is seconds behind the frames it is sent
+    await page.evaluate(async () => {
+      for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+      await (window as any).PERSONVIEW.stage.renderer.backend.device.queue.onSubmittedWorkDone()
+    })
     await page.waitForTimeout(700)
     return (await page.screenshot()).toString('base64')
   }
