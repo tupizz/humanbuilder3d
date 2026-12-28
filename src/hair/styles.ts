@@ -12,6 +12,8 @@ export interface Style {
   women: number
   /** how much more often at seventy than at thirty; 1 the same */
   older?: number
+  /** what is left at sixty-five of how often it is worn up to forty-five; 1 the same */
+  late?: number
   /** mm of hair on top, at the sides (as the top if left out) and low at the back (as the sides) */
   top: Range
   side?: Range
@@ -71,7 +73,7 @@ export const STYLES = {
   afro: { cut: 'medium', curls: ['coily'], men: 6, women: 24, older: 0.6, top: [70, 130] },
 
   bigafro: { cut: 'long', curls: ['coily'], men: 2, women: 5, older: 0.4, top: [150, 215] },
-  long: { cut: 'long', curls: loose, men: 3, women: 15, older: 0.35, top: [370, 490], way: 'parted', parting: [0, 34], asked: ['curly'] },
+  long: { cut: 'long', curls: loose, men: 3, women: 15, late: 0.05, top: [370, 490], way: 'parted', parting: [0, 34], asked: ['curly'] },
   layers: { cut: 'long', curls: soft, men: 0, women: 13, older: 0.35, top: [340, 440], way: 'parted', parting: [0, 6], bangs: 'curtain', layers: 0.4, frame: 0.5, chop: 0.5 },
   longbangs: { cut: 'long', curls: soft, men: 0, women: 6, older: 0.3, top: [330, 440], way: 'parted', parting: [0, 5], bangs: 'full' },
   wolf: { cut: 'long', curls: soft, men: 2, women: 5, older: 0.1, top: [300, 350], way: 'parted', parting: [0, 6], bangs: 'curtain', layers: 0.85, frame: 0.5, chop: 1 },
@@ -81,9 +83,9 @@ export const STYLES = {
   bun: { cut: 'tied', curls: loose, men: 3, women: 7, older: 1.5, top: [300, 300], tie: [48, -116], bun: true },
   puff: { cut: 'tied', curls: ['coily'], men: 0, women: 14, older: 0.5, top: [130, 130], tie: [80, -104] },
 
-  boxbraids: { cut: 'braids', curls: ['coily'], men: 4, women: 16, older: 0.4, top: [180, 420], way: 'parted', parting: [0, 30], heaviest: 25 },
+  boxbraids: { cut: 'braids', curls: ['coily'], men: 4, women: 16, late: 0.05, top: [180, 420], way: 'parted', parting: [0, 30], heaviest: 25 },
   cornrows: { cut: 'braids', curls: ['coily'], men: 7, women: 7, older: 0.3, top: [60, 200], way: 'back' },
-  locs: { cut: 'locs', curls: ['coily'], men: 5, women: 6, older: 0.6, top: [215, 340], way: 'parted', parting: [0, 30], heaviest: 22 },
+  locs: { cut: 'locs', curls: ['coily'], men: 5, women: 6, late: 0.05, top: [215, 340], way: 'parted', parting: [0, 30], heaviest: 22 },
   twists: { cut: 'locs', curls: ['coily'], men: 7, women: 2, older: 0.2, top: [38, 58], side: [8, 12], fade: [0.4, 0.7], way: 'whorl' },
 } satisfies Record<string, Style>
 
