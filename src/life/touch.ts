@@ -30,8 +30,8 @@ const KEEP = [0.05, 0.05, 0.03, 0.05, 0.04, 0.05, 0.08, 0.04]
 const ROOM = [0, 1, 2, 3, N, N + 1, N + 2, N + 3], ALL = Array.from({ length: 2 * N }, (_, i) => i)
 /** the most the correction of a joint changes, radians a second, and how fast it gets there */
 const FASTEST = 2.5, PUSH = 25
-/** the most an arm turns, radians a second, the twist and the elbow counted half: an arm let go by the other does not spring away */
-const SWIFT = 4
+/** the most an arm turns, radians a second, the twist counted half: an arm let go by the other does not spring away, and no hand outruns the recorded ones in a turn */
+const SWIFT = 2.8
 /** ticks between two searches; the correction is eased in between */
 const EVERY = 2
 /** how much more an arm holds on to the pose solved for its body than while that is solved: else it creeps along the cloth to where the round forms are wrong */
@@ -463,7 +463,7 @@ export class Touch {
     const q = this.part(scene, this.clear(scene, wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i)))))
     const { last } = this
     if (last) for (const s of [0, N]) {
-      const most = Math.hypot(q[s] - last[s], q[s + 1] - last[s + 1]) + (Math.abs(q[s + 2] - last[s + 2]) + Math.abs(q[s + 3] - last[s + 3])) / 2, share = Math.min(1, (SWIFT * dt) / most)
+      const most = Math.hypot(q[s] - last[s], q[s + 1] - last[s + 1]) + Math.abs(q[s + 2] - last[s + 2]) / 2 + Math.abs(q[s + 3] - last[s + 3]), share = Math.min(1, (SWIFT * dt) / most)
       if (share < 1) for (let k = s; k < s + N; k++) q[k] = mix(last[k], q[k], share)
     }
     this.last = q

@@ -39,7 +39,7 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - Both arms are left alone for a time drawn from the recordings, longer in calm people. A change once begun ends in a rest: 25 of the 113 recorded pieces are left out because a hand stops halfway in them.
 - A hand on the hip, behind the back or in folded arms lies on the shirt, not on the skin 3 cm under it, by every part of it, palm, thumb and fingers. The shirt goes with arms and legs, so it is measured in each of these holds with the hips to either side, and the round forms are put right by how far the finished hand really is.
 - The hand at the chin goes with the head alone, and the arm that props it comes after.
-- A hand let go turns at most 4 rad/s at the shoulder.
+- An arm let go turns at most 2.8 radians a second at shoulder and elbow together.
 - A hand keeps about 9 cm from anybody else, and the recorded arms are softened over half a second (both our choice).
 - With nothing happening, a hand closes a little or the hips shift by a centimetre every 3 to 8 seconds (our choice).
 - No noise on any joint: sway is what was recorded, up to 3 cm forward or back: past the heels the engine cannot hold the mass and the person falls.
@@ -70,6 +70,7 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 | Three or more changes of arms in five seconds | 4 of 100 (the same) | 0.1 |
 | Turning half round, 20 to 40 years | 2.95 to 4.31 steps, 1.7 to 3.1 s, head up to 17 to 22 degrees ahead of the chest ([PMC8074235](https://pmc.ncbi.nlm.nih.gov/articles/PMC8074235/), fast to slow) | see the report of `life-check.ts turns` |
 | The same past 65 | 3.38 to 4.81 steps, 2.2 to 3.2 s, 9 to 19 degrees | the same |
+| Fastest hand in a turn, against shoulders and neck | 0.38 to 1.39 m/s, middle 0.62, most 1.98 (StayStill, 34 turns of 35 to 77 degrees by 13 people, our own reading) | most 1.95 in 8 groups turning up to 165 degrees |
 | Upper back in a move of the neck | takes part in every direction, less than the neck ([Man Ther 2013](https://doi.org/10.1016/j.math.2013.03.002)) | 0.28 of a look down, 0.36 of a look aside |
 
 In a turn towards a ball behind, our heads go 33 to 62 degrees ahead of the chest, more than the study: held to its numbers, a blind judge saw heads carried round by the body.
