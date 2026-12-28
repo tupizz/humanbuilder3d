@@ -46,7 +46,7 @@ export interface PersonOptions {
   fatPattern?: number
   /** standard deviations from the usual proportion, -2.5 to 2.5; shoulders -1.5 to 1.5 */
   proportions?: Partial<Proportions>
-  /** `melanin` is how dark, from 0 to 1; `blood`, `tan` and `freckles` also go from 0 to 1 */
+  /** `melanin` is how dark, from 0 to 1; `blood`, `tan` and `freckles` also go from 0 to 1, and freckles are not drawn yet */
   skin?: Partial<Skin>
   /** weights of the blend of face shapes. Given at all, it replaces the whole blend; only the proportion between the numbers counts. */
   origins?: Partial<Origins>
@@ -73,7 +73,7 @@ const FIELDS: Field[] = [
   { name: 'skin.melanin', about: 'How dark the skin is.', female: SHARE, male: SHARE },
   { name: 'skin.blood', about: 'How red it is.', female: SHARE, male: SHARE },
   { name: 'skin.tan', about: 'How much sun it had.', female: SHARE, male: SHARE },
-  { name: 'skin.freckles', about: 'How many freckles.', female: SHARE, male: SHARE },
+  { name: 'skin.freckles', about: 'Kept with the person, but not drawn yet.', female: SHARE, male: SHARE },
   ...ORIGIN_KEYS.map((key): Field => ({ name: `origins.${key}`, about: 'Weight of this group in the blend of face shapes.', unit: '0 or more' })),
   { name: 'hair.type', about: 'How the hair grows.', values: CURLS },
   { name: 'hair.style', about: 'A cut by name.', values: STYLE_NAMES },

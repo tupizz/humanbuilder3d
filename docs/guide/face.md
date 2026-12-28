@@ -10,7 +10,7 @@ const maria = await people.add(
     sex: 'female',
     age: 38,
     origins: { africa: 2, europe: 1 },
-    skin: { melanin: 0.6, freckles: 0.2 },
+    skin: { melanin: 0.6 },
     hair: { type: 'coily', style: 'afro', color: 'black' },
   },
   { at: [1, 0, 0], clothes: { shirt: '#c4b69e', trousers: '#38445a' } },
@@ -36,7 +36,8 @@ Age, sex and weight show in the face too.
 | `melanin` | How dark the skin is |
 | `blood` | How red it is |
 | `tan` | How much sun it had |
-| `freckles` | How many freckles |
+
+There is also `freckles`, from 0 to 1. It is kept with the person, but the skin does not show freckles yet.
 
 In `people.add`, the origins lean the tone toward lighter or darker when you do not give `melanin`.
 In `people.change` they do not: the person keeps their skin, and you change `skin` yourself.

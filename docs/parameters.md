@@ -29,7 +29,7 @@ What you leave out is drawn from the `seed`, with values that go together, so th
 | `skin.melanin` | How dark the skin is. | 0 to 1 |  | from the seed |
 | `skin.blood` | How red it is. | 0 to 1 |  | from the seed |
 | `skin.tan` | How much sun it had. | 0 to 1 |  | from the seed |
-| `skin.freckles` | How many freckles. | 0 to 1 |  | from the seed |
+| `skin.freckles` | Kept with the person, but not drawn yet. | 0 to 1 |  | from the seed |
 | `origins.europe` | Weight of this group in the blend of face shapes. | 0 or more |  | from the seed |
 | `origins.africa` | Weight of this group in the blend of face shapes. | 0 or more |  | from the seed |
 | `origins.americas` | Weight of this group in the blend of face shapes. | 0 or more |  | from the seed |

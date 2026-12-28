@@ -10,7 +10,7 @@ const maria = await people.add(
     sex: 'female',
     age: 38,
     origins: { africa: 2, europe: 1 },
-    skin: { melanin: 0.6, freckles: 0.2 },
+    skin: { melanin: 0.6 },
     hair: { type: 'coily', style: 'afro', color: 'black' },
   },
   { at: [1, 0, 0], clothes: { shirt: '#c4b69e', trousers: '#38445a' } },
@@ -36,7 +36,8 @@ Idade, sexo e peso também aparecem no rosto.
 | `melanin` | O quanto a pele é escura |
 | `blood` | O quanto é avermelhada |
 | `tan` | Quanto sol ela tomou |
-| `freckles` | A quantidade de sardas |
+
+Existe também `freckles`, de 0 a 1. O valor fica guardado com a pessoa, mas a pele ainda não mostra sardas.
 
 Em `people.add`, as origens puxam o tom para mais claro ou mais escuro quando você não informa `melanin`.
 Em `people.change`, não: a pessoa mantém a pele, e quem muda `skin` é você.

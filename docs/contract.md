@@ -74,7 +74,7 @@ One plain object describes a person. It serialises to a short URL.
 | `fatPattern` | where fat goes, 0 hips and thighs, 1 belly | 0 to 1 |
 | `proportions` | `legs`, `arms`, `shoulders`, `hips`, `neck`, `hands`, `feet`, `head` | -2.5 to 2.5 standard deviations |
 | `origins` | `europe`, `africa`, `americas`, `eastAsia`, `westAsia`: weights of the blend of face shapes, only the proportion counts | 0 and up |
-| `skin` | `melanin`, `blood`, `tan`, `freckles` | 0 to 1 |
+| `skin` | `melanin`, `blood`, `tan`, `freckles` (not drawn yet) | 0 to 1 |
 | `face` | named face shape values, owned by the face session | -2.5 to 2.5 standard deviations |
 | `eyes` | owned by the face session | named values |
 | `hair` | owned by the hair session: head hair, brows, lashes, beard and body hair | named values |
