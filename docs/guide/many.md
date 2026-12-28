@@ -29,9 +29,10 @@ for (const human of people.humans.values()) human.look(null)
 Without an `id` of your own they are called `human-1`, `human-2` and so on.
 An `id` that is taken throws an error.
 
-## Make somebody before you need them
+## A loading screen, and people made ahead
 
-`prepare` makes people without showing them, so that they stand there at once when you ask for them:
+`prepare` makes people without showing them, so that they stand there at once when you ask for them.
+Here `scene` is yours, or `studio.scene`:
 
 ```ts
 await people.prepare([{ seed: 7 }], { scene })
@@ -45,12 +46,17 @@ The other two are made in the worker while somebody already uses it.
 Give each a `seed`, and later the same options to `add` or `change`.
 
 With `scene`, the graphics card is prepared too, and nothing stops for a moment when they appear.
-At most three people are kept, and each is used once.
+The last three are kept, or as many as you ask for in one call, and each is used once.
 
-`progress` says how far it is, from 0 to 1, for a loading screen:
+`progress` says how far a call is, from 0 to 1.
+`People.create` takes one too, so both fit in one bar:
 
 ```ts
-await people.prepare([{ seed: 10 }], { scene, progress: ({ share }) => console.log(share) })
+const bar = document.querySelector('progress')!
+const people = await People.create({ renderer, camera, progress: ({ share }) => (bar.value = share / 2) })
+await people.prepare([{ seed: 7 }], { scene, progress: ({ share }) => (bar.value = 0.5 + share / 2) })
+await people.add({ seed: 7 })
+bar.remove()
 ```
 
 ## Change your mind

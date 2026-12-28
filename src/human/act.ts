@@ -1,5 +1,5 @@
 /** What a person can be told to do, and what came of it. */
-/** Meters to the left of the world's middle, up from the floor, and forward. */
+/** Meters along x, y and z. `y` is up from the floor. To a camera that stands at +Z, as the one of the studio does at first, +X is on the right, and +Z comes toward it. */
 export type Vec3 = readonly [x: number, y: number, z: number]
 /** A place in the world, or anything whose `at` is read again as it moves, such as another human. */
 export type Target = Vec3 | { readonly at: Vec3 }

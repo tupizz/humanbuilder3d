@@ -142,6 +142,7 @@ npx vite build
 ```
 
 The page is then in the folder `dist`.
+Vite warns that some chunks are larger than 500 kB. That is three.js and the library, and nothing is wrong.
 
 ## Where to go next
 

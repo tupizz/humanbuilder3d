@@ -9,6 +9,9 @@ const leo = await people.add({ seed: 12, sex: 'male', age: 52, height: 1.82, wei
 The first object says who they are.
 The second says where they stand, and can also hold `facing`, `clothes`, `id` and `signal`.
 
+The code here goes on from [Start in five minutes](start.md), where `people` and `ana` were made.
+The functions it uses, such as `describe`, `weightLimits` and `toQuery`, come from `humanbuilder3d/three` like `People`.
+
 Everybody is an adult, from 18 to 90 years old.
 [Options of a person](../parameters.md) lists every option with its range, and a value outside the range throws an error that names it.
 
@@ -69,6 +72,7 @@ Two consequences are easy to miss:
 
 A change makes the body again and ends what the person was doing.
 They stand in the same place afterwards, so tell them to walk again if they should go on.
+What they look at stays.
 
 ## Build sliders
 
@@ -88,11 +92,25 @@ for (const name of ['age', 'height', 'fat', 'muscle'] as const) {
 }
 ```
 
-`weight` has no range in this data, because it depends on the height. Take it from `weightLimits` and read it again after each change.
+If your canvas fills the window, give the sliders `position: fixed`, or they stand below it.
+
+`weight` has no range in this data, because it depends on the height. Take it from `weightLimits` and read it again after each change:
+
+```ts
+const weight = document.createElement('input')
+const range = () => {
+  const [min, max] = weightLimits(ana.person)
+  Object.assign(weight, { type: 'range', min: Math.ceil(min), max: Math.floor(max), step: 1 })
+  weight.value = String(Math.round(weigh(ana.person)))
+}
+range()
+weight.addEventListener('change', () => people.change(ana, { weight: weight.valueAsNumber }).then(range, console.error))
+document.body.append(weight)
+```
 
 The example listens to `change`, which comes when the slider is let go.
 Each change makes a whole person, so do not ask for one at every step of the finger.
-If you do, only the last one shows.
+If you do, only the last one shows, and the promises of the earlier ones resolve all the same.
 
 ## Save somebody in an address
 

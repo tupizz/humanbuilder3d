@@ -12,6 +12,7 @@ It only goes on while `people.update` or `people.step` runs.
 ## Places and directions
 
 A place is `[x, y, z]` in meters.
+The camera of the studio stands at +Z, a little to the side, so for the visitor +X is on the right and +Z comes closer.
 A direction is an angle in radians: 0 faces along +Z, and `Math.PI / 2` faces along +X.
 From one place to another, the angle is `Math.atan2(x2 - x1, z2 - z1)`.
 
@@ -48,6 +49,7 @@ ana.do('walk', { to: { get at(): Vec3 { return [leo.at[0] - 0.8, 0, leo.at[2]] }
 ```
 
 This walks to a place 0.8 m beside Leo.
+Keep at least that distance, because the last step may end up to 0.4 m from the place, and start further away than that.
 TypeScript needs the type here, and it comes from the same package: `import type { Vec3 } from 'humanbuilder3d/three'`.
 With `to: leo` Ana would walk into him, because people do not see each other, or walls and furniture.
 For a path around something, give them one place after the other.

@@ -8,6 +8,7 @@ Besides its code, the library loads five files when `People.create` runs:
 | `dist/data/*.bin`, four files | 6 MB | The shapes of the body and the head |
 
 Vite and Next.js find them by themselves and put them in your build.
+A build by Vite holds the worker twice. The browser loads one of the two: the other is for a library that comes from another address.
 Read on if yours does not, or if the files should come from a CDN.
 
 ## Data from a folder of yours

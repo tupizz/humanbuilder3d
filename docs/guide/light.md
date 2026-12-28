@@ -14,7 +14,8 @@ studio.look([0, 0.9, 0], 2.8, 30)
 `createStudio` makes the light that skin, hair and clothes were made under, a floor, and a camera that the visitor can turn.
 The light comes along when the camera goes round, so the face stays lit.
 
-`look` shows a place, here with 2.8 m of the world from top to bottom, seen from 30 degrees to the side.
+`look` shows a place, here with 2.8 m of the world from top to bottom, seen from 30 degrees to the right, where +X is.
+Left out, it is 20 degrees.
 The floor fades out from 2 m to 4 m around the middle of the scene.
 The shadow covers about 2.4 m, or 4.4 m when you show 2.7 m or more, and less when you show only a face.
 Use the studio for one person or a few who stand close together.
@@ -82,10 +83,12 @@ When people walk far, keep the shadow settings from above and move the light alo
 const sun = new THREE.DirectionalLight('#fff', 3)
 scene.add(sun, sun.target)
 
-studio.onFrame(() => {
+renderer.setAnimationLoop((ms) => {
+  people.update(ms)
   const [x, , z] = ana.at
   sun.target.position.set(x, 0, z)
   sun.position.set(x + 2, 4, z + 3)
+  renderer.render(scene, camera)
 })
 ```
 

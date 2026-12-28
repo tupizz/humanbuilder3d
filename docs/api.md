@@ -396,7 +396,7 @@ type Target = Vec3 | {
 
 ### Vec3
 
-Meters to the left of the world's middle, up from the floor, and forward.
+Meters along x, y and z. `y` is up from the floor. To a camera that stands at +Z, as the one of the studio does at first, +X is on the right, and +Z comes toward it.
 
 ```ts signature
 type Vec3 = readonly [x: number, y: number, z: number];
