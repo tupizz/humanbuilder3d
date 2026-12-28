@@ -1,11 +1,6 @@
 {
- "total": 1285,
+ "total": 1332,
  "failures": [
-  {
-   "name": "heavy adult run speed carries over from one moment to the next",
-   "value": 0.56427,
-   "limit": 0.5
-  },
   {
    "name": "man stairs down joints with a riser of 0.146 m",
    "value": 0.68293,

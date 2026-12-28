@@ -20,10 +20,10 @@ Everything was measured on a computer, and nothing on a phone.
 | The floor only pushes, and from under the feet | 42 | 0 | 24 | 0 |
 | Falls as a body falls, with both feet off the floor | 20 | 0 | 12 | 0 |
 | Joints against the measured bands | 18 | 6 | 18 | 0 |
-| Jolts, speed and hurry | 87 | 1 | 73 | 0 |
+| Jolts, speed and hurry | 87 | 0 | 73 | 0 |
 | One cycle into the next | 5 | 0 | 3 | 0 |
 | Everything else | 5 | 0 | 5 | 0 |
-| All | 260 | 7 | 197 | 0 |
+| All | 260 | 6 | 197 | 0 |
 
 On stairs and kerbs, whatever the kind, the page fails 6 of 67 names and the old engine 54.
 
@@ -31,7 +31,6 @@ On stairs and kerbs, whatever the kind, the page fails 6 of 67 names and the old
 
 | check | on the screen |
 | --- | --- |
-| heavy adult run speed carries over from one moment to the next | When the heavy runner is told to stop, the first foot down ends the fall in one frame, a little harder than the hardest landing of a run. |
 | man stairs down joints with a riser of 0.146 m | On a low step the knee of the leg that passes to the next tread comes up about 10 degrees higher than in people. |
 | man stairs down joints with a riser of 0.17 m | On a common step the leg that passes bends some 15 degrees more at the knee, as if to clear a higher edge. |
 | man stairs up joints with a riser of 0.17 m | On a common step the thigh is lifted about 10 degrees less as the foot lands on the next tread, and the toes point up more. |
@@ -234,7 +233,7 @@ On stairs and kerbs, whatever the kind, the page fails 6 of 67 names and the old
 | heavy adult chain speed carries over from one moment to the next | passes | fails: 1.91, limit 0.5 |
 | heavy adult crouch speed carries over from one moment to the next | passes | passes |
 | heavy adult kerb speed carries over from one moment to the next | passes | fails: 1.66, limit 0.5 |
-| heavy adult run speed carries over from one moment to the next | fails: 0.564, limit 0.5 | fails: 1.7, limit 0.5 |
+| heavy adult run speed carries over from one moment to the next | passes | fails: 1.7, limit 0.5 |
 | heavy adult stairsDown speed carries over from one moment to the next | passes | fails: 1.68, limit 0.5 |
 | heavy adult stairsUp speed carries over from one moment to the next | passes | fails: 0.631, limit 0.5 |
 | heavy run jolt g | passes | fails: 66.8, limit 60 |
