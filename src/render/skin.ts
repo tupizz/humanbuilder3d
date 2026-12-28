@@ -174,7 +174,8 @@ export function skinMaterial() {
   const mirrored = reflect(positionViewDirection.negate(), normalView).add(normalView).normalize() as Vec3
   const beneath = smoothstep(-0.5, -0.85, cameraWorldMatrix.mul(vec4(mirrored, 0)).y)
   const blocked = material.skull.open(mirrored).oneMinus().max(beneath)
-  const open = blocked.mul(smoothstep(0, -0.3, normalGeometry.y)).oneMinus()
+  // Neck, chest and shirt still give a little light back.
+  const open = blocked.mul(smoothstep(0, -0.3, normalGeometry.y)).mul(0.85).oneMinus()
   material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.1)).mul(marks.z.oneMinus()).mul(open)
   material.clearcoatRoughness = 0.35
   material.specularIntensityNode = marks.z.mul(-0.95).add(1).mul(pore.mul(grain.x).mul(-0.5).add(1)).mul(dull.mul(-0.45).add(1)).mul(open)
