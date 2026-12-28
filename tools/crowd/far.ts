@@ -13,7 +13,7 @@ import { zoneColor } from '../../src/skin/tone/tone.ts'
 import { BONES, PARENTS } from '../../src/body/skeleton.ts'
 import { HAIR_POINTS, hairFaces, hit, layHair, simpleHair, skullOf, standoff, wider, type Skull } from './hair.ts'
 import { areas, lay } from './lay.ts'
-import { facing, fit, makeNet, type Net } from './net.ts'
+import { facing, fit, makeNet, spot, type Net } from './net.ts'
 
 const HAIR = zoneOf('hair'), SHIRT = zoneOf('shirt'), LIPS = zoneOf('lips'), EYES = zoneOf('eyes'), BROWS = zoneOf('brows'), PELVIS = FAR_BONES.indexOf('pelvis')
 interface Level { net: Net; hair: number[][]; /** places of body and head; those of the hair follow */ first: number; indices: Uint16Array; place: number[]; zone: number[]; deep: Float32Array }
@@ -132,10 +132,11 @@ function shade(net: Net): Float32Array {
 }
 
 /** The scalp stays under the hair, whose flat triangles would cut into it. */
-function under({ centre }: Skull, body: Float32Array, { starts, samples }: Net, hair: Float32Array, grown: number[][]) {
+function under({ centre }: Skull, body: Float32Array, { starts, samples }: Net, hair: Float32Array, grown: number[][], short: boolean) {
   for (let v = 0; v < starts.length; v++) {
     const own = samples[starts[v][0][0]][0][0]
-    if (own < BODY) continue
+    // an ear stands out of short hair, and pressed under its edge it would be a dark hole
+    if (own < BODY || (short && ears.has(own))) continue
     // further in than this it is no cut: the hair ends there, and what the line meets is its underside
     const most = ears.has(own) ? 0.035 : 0.012
     const d = [0, 1, 2].map((k) => body[v * 3 + k] - centre[k]), far = Math.hypot(...d), roof = hit(hair, grown, centre, d.map((x) => x / far) as [number, number, number])
@@ -162,7 +163,8 @@ const ears = new Set([...ofHead].flatMap(([o, v]) => (base.zone[o] === Region.ea
 
 export function makeFar(who: Near): Far {
   const { person, bare, worn, rest } = who, skull = skullOf(who), skin = zoneColor(person.skin, 'face'), plain = bright(skin), fine = levels[0]
-  const bodies = levels.map(({ net }) => fit(net, who)), hair = layHair(who, skull, bodies[0], fine.net.head, skin), strands = vertexNormals(hair.points, Uint32Array.from(hairFaces.flat()))
+  const bodies = levels.map(({ net }) => fit(net, who)), hair = layHair(who, skull, bodies[0], fine.net.head, skin), turned = new Set(hair.tucked.map(([i]) => i)), strands = vertexNormals(hair.points, Uint32Array.from(hairFaces.filter((t) => !t.some((v) => turned.has(v))).flat()))
+  for (const [i, hem] of hair.tucked) strands.set(strands.subarray(hem * 3, hem * 3 + 3), i * 3)
   const painted = tones(who, plain), widths = Float32Array.from({ length: COUNT }, (_, v) => Math.hypot(worn[v * 3] - bare[v * 3], worn[v * 3 + 1] - bare[v * 3 + 1], worn[v * 3 + 2] - bare[v * 3 + 2]))
   const { color: paint } = who.whole.paint.head, lips = mean(lipPoints.map((v) => [...paint.subarray((v - BODY) * 3, (v - BODY) * 3 + 3)]))
   // a brow is skin seen between its hairs: as dark as the two together
@@ -178,7 +180,7 @@ export function makeFar(who: Near): Far {
     const all = new Float32Array((first + HAIR_POINTS) * 3), ways = new Float32Array(all.length), grown = strips.filter((t) => t.every((v) => hair.grown[v]))
     all.set(bodies[l])
     all.set(l ? wider(hair, skull) : hair.points, first * 3)
-    under(skull, all, net, all.slice(first * 3), grown)
+    under(skull, all, net, all.slice(first * 3), grown, hair.short)
     ways.set(facing(net, who))
     ways.set(strands, first * 3)
     // skin, lips and brows are each laid from their own points, so that none bleeds into the next
@@ -190,6 +192,8 @@ export function makeFar(who: Near): Far {
       return [z, rows.length ? lay(rows, net.near, goal, Float32Array.from(net.starts, (a) => valueAt(a, goal)), 1, net.stiff * 0.3).map((v) => Math.min(high, Math.max(low, v))) : undefined]
     }))
     const gap = net.samples.map((a) => valueAt(a, widths)), gaps = net.starts.map((a) => valueAt(a, gap)), at = (v: number) => all.subarray(v * 3, v * 3 + 3)
+    // the arm goes on up the sleeve: its skin does not reach out to the hem
+    const sleeve = new Set(net.sleeves), arm = (v: number) => spot(bare, net.starts[v].flatMap(([s, w]) => net.samples[s].map(([u, x]): [number, number] => [u, w * x])))
     const balls = who.whole.head.eyes, eyes = eyeTones(net)
     const tone = place.map((v, i) => {
       const z = zone[i]
@@ -200,7 +204,7 @@ export function makeFar(who: Near): Far {
       return fields.get(0)![v] * deep[v]
     })
     return {
-      positions: Float32Array.from(place.flatMap((v) => [...at(v)])), tone: Float32Array.from(tone),
+      positions: Float32Array.from(place.flatMap((v, i) => (sleeve.has(v) && zone[i] !== SHIRT ? arm(v) : [...at(v)]))), tone: Float32Array.from(tone),
       normals: Float32Array.from(place.flatMap((v, i) => { if (zone[i] !== EYES) return [...ways.subarray(v * 3, v * 3 + 3)]; const q = at(v), c = balls[q[0] > 0 ? 0 : 1], d = c.map((x, k) => q[k] - x), far = Math.hypot(...d); return d.map((x) => x / far) })),
       room: Float32Array.from(place, (v) => (v < first ? gaps[v] : Math.max(0, standoff(skull, at(v))))),
     }

@@ -58,7 +58,7 @@ export function standoff({ centre, radii }: Skull, p: ArrayLike<number>): number
   return far - far / (Math.hypot(...d.map((v, k) => v / radii[k])) || 1)
 }
 
-export interface FarHair { points: Float32Array; tone: Float32Array; color: [number, number, number]; share: number; tail: boolean; /** which points stand for hair, not for the lack of it */ grown: Uint8Array }
+export interface FarHair { points: Float32Array; tone: Float32Array; color: [number, number, number]; share: number; tail: boolean; /** which points stand for hair, not for the lack of it */ grown: Uint8Array; /** the points that turn in under short hair, each with the one at the hem above it */ tucked: [number, number][]; /** whether none of it falls beside the face */ short: boolean }
 
 /** `head` is the far head itself: the hair keeps clear of it where it grows and goes inside where it does not. */
 export function layHair(who: Near, skull: Skull, positions: Float32Array, head: number[][], skin: number[]): FarHair {
@@ -66,7 +66,7 @@ export function layHair(who: Near, skull: Skull, positions: Float32Array, head: 
   const inside: Vec3 = [C[0], C[1], C[2]], own = spec.color.map((c, k) => c + (spec.white[k] - c) * spec.grey)
   for (let i = 0; i < HAIR_POINTS; i++) points.set(inside, i * 3)
   const grown = new Uint8Array(HAIR_POINTS)
-  if (!r.indices.length) return { points, tone, color: own as FarHair['color'], share: 0, tail: false, grown }
+  if (!r.indices.length) return { points, tone, color: own as FarHair['color'], share: 0, tail: false, grown, tucked: [], short: true }
 
   // The way down: angles from the crown to level with the brows, then straight down. 1 is level, every further unit 15 cm.
   const FALL = 0.15, places: { turn: number; down: number; far: number; area: number; at: Vec3 }[] = []
@@ -105,6 +105,7 @@ export function layHair(who: Near, skull: Skull, positions: Float32Array, head: 
   const [l, right] = [edge(1), edge(-1)], half = (e: number) => [e * 0.5, e - 3, e + 4, ...[1, 2, 3].map((i) => e + 4 + ((176 - e) * i) / 4)]
   const turns = [0, ...half(l), 180, ...half(right).reverse().map((a) => -a)].map((a) => a * deg), ends = turns.map(last)
 
+  const tucked: FarHair['tucked'] = []
   const set = (i: number, turn: number, down: number, far: number) => { const { from, way } = ray(turn, down); points.set(from.map((v, k) => v + way[k] * far), i * 3) }
   const top = look(0, 0.02), crown = skinAt(0, 0.001)
   set(0, 0, 0, top.cover > enough ? Math.max(top.far, crown + 0.004) : crown - 0.012)
@@ -118,10 +119,14 @@ export function layHair(who: Near, skull: Skull, positions: Float32Array, head: 
       if (tuck) set(i, turn, down, long ? Math.min(far, Math.max(0.045, under)) * 0.9 : under - 0.004)
       else set(i, turn, down, cover > enough || long ? Math.max(far, under + 0.004) : under - 0.012)
       grown[i] = +(tuck || cover > enough || long)
+      if (tuck && !long) tucked.push([i, i - AROUND])
       // the locks lie light and dark side by side, darker towards the hem and under it
       tone[i] = (tuck ? 0.45 : 0.92 - 0.22 * (row / DOWN)) * (1 + 0.1 * Math.sin(c * 2.4 + row * 0.9))
     }
   })
+
+  // short hair is as light at its edge as above it: a dark rim shows as black wedges on a gray head
+  for (const [i, hem] of tucked) tone[i] = tone[hem]
 
   const weight = tail.reduce((s, p) => s + p.area, 0), tied = weight > 0.004
   if (tied) {
@@ -140,7 +145,7 @@ export function layHair(who: Near, skull: Skull, positions: Float32Array, head: 
     const end = mids[RINGS - 1], reach = Math.max(...groups[RINGS - 1].map((p) => p.d)), last = Math.hypot(...end.map((v, k) => v - from[k])) || 1
     points.set(end.map((v, k) => v + ((v - from[k]) / last) * (reach - last)), (TAIL + RINGS * 4) * 3)
   }
-  return { points, tone, color: own.map((c, k) => c * share + skin[k] * 0.75 * (1 - share)) as FarHair['color'], share, tail: tied, grown }
+  return { points, tone, color: own.map((c, k) => c * share + skin[k] * 0.75 * (1 - share)) as FarHair['color'], share, tail: tied, grown, tucked, short: ends.every((end) => end <= 1.7) }
 }
 
 /** How far out a line from inside leaves the net, or 0. */
