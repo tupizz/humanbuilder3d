@@ -359,6 +359,28 @@ test.each(['man', 'small'] as const)('%s: a box goes up to the shoulder along th
   expect(far).toBeLessThan(size[0] / 2 + rig.measures.depth.chest / 2 + 0.08)
 })
 
+test('the small steps that set the feet for a box begin with the heel', () => {
+  const { person, rig } = body(FIVE.man), m = new People(rig, person, known, drawOf(1)), box: Thing = { size: [0.32, 0.24, 0.24], mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }
+  m.advance(1 / FPS)
+  m.prepare('lift', box)
+  m.act()
+  const first: Partial<Record<'l' | 'r', number[]>> = {}
+  // on both feet again at the end, the foot lies flat
+  let f = m.advance(0)
+  for (let i = 0; i < 0.8 * FPS; i++) {
+    f = m.advance(1 / FPS)
+    // how much higher the ankle is than the ball of the foot, since the foot left the floor
+    for (const s of ['l', 'r'] as const) if (!f.contact[s]) (first[s] ??= []).push(f.world.position[bone(`foot_${s}`)][1] - f.world.position[bone(`ball_${s}`)][1])
+  }
+  expect(f.contact).toEqual({ l: true, r: true })
+  const flat = f.world.position[bone('foot_l')][1] - f.world.position[bone('ball_l')][1]
+  for (const s of ['l', 'r'] as const) {
+    const tip = first[s]!.map((v) => v - flat), half = tip.length >> 1
+    expect(Math.max(...tip.slice(0, half + 1))).toBeGreaterThan(0.02)
+    expect(Math.max(...tip.slice(0, half + 1))).toBeGreaterThan(Math.max(...tip.slice(half + 3)))
+  }
+})
+
 test('a box wider than the arms can hold is refused before anything moves, and the answer says how wide one may be', () => {
   const widest = (patch: PersonPatch) => {
     const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), of = (w: number): Thing => ({ size: [w, 0.3, 0.3], mass: 5, at: [0, 0, 0], yaw: 0, roll: 0 })

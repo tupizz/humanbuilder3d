@@ -554,7 +554,12 @@ export class Acting extends Playing {
     }
     now.state = this.over ? 'stand' : 'crouch'
     // a step to the side is lifted, not pushed
-    if (t < 0) for (const s of SIDES) if (!now.feet[s].stand) now.feet[s].goal.ankle[1] += 0.035 * Math.sin(Math.PI * clamp((t - (s === this.free ? SET.first : SET.second)) / SET.long, 0, 1))
+    if (t < 0) for (const s of SIDES) if (!now.feet[s].stand) {
+      const { goal } = now.feet[s], u = clamp((t - (s === this.free ? SET.first : SET.second)) / SET.long, 0, 1), heel = 16 * deg * smooth(u / 0.35) * (1 - smooth((u - 0.4) / 0.5))
+      // the heel goes first, about the ball of the foot
+      goal.pitch -= heel
+      goal.ankle[1] += this.shape.ball * Math.sin(heel) + 0.022 * Math.sin(Math.PI * u)
+    }
     if (this.kind === 'crouch') {
       // the recorded heels came up on the way down and on the way up; ours stay, as those of somebody whose weight is over the feet
       for (const q of SIDES) if (now.feet[q].stand) { const { x, z, yaw } = now.feet[q].stand!; now.feet[q].goal = planted(this.shape, x, o.y, z, yaw, 0) }
