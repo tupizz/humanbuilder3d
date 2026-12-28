@@ -176,7 +176,8 @@ export class Piece {
     this.rows['footZ' + S] = this.rows['footZ' + S].map(later(leaves, on.from))
     const O = 'footZ' + other(s).toUpperCase()
     this.rows[O] = this.rows[O].map(later(stay.to, next))
-    this.rows.z = this.rows.z.map(later(this.from, next))
+    // the body gives it back once the foot is down: before that nothing ahead of it could brake it
+    this.rows.z = this.rows.z.map(later(on.from, next))
     for (const o of SIDES) for (const q of this.stands[o]) if (q.from >= on.from) q.z -= by
   }
   /** On both feet the knee of the one behind bends as it did in the recording: its heel rises for that, however the hips lie now. */
