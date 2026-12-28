@@ -26,7 +26,7 @@ export interface SkinData {
   /** for each column the stretches of numbers that are not zero, as first and end */
   touches: Uint32Array[]
   /** the net as it is worn: the same triangles with the feet hidden, then two shoes, left and right */
-  worn: { indices: Uint32Array; mark: Uint8Array; skinIndex: Uint16Array }
+  worn: { indices: Uint32Array; mark: Uint8Array; skinIndex: Uint16Array; region: Uint8Array }
   feet: { foot: number[]; hem: number[] }[]
   /** the line between shirt and shorts of a straight body, and of a bent one, whose skin has further to go */
   band: Waistband
@@ -71,12 +71,15 @@ function dress(count: number, indices: Uint32Array, mark: Uint8Array, skinIndex:
   // the shoe of the right foot is the left one seen in a mirror
   const shoes = sides.flatMap((_, f) => SHOE.indices.map((_, i) => count + f * SHOE_VERTICES + SHOE.indices[f ? i - (i % 3) + 2 - (i % 3) : i]))
   const bones = ['l', 'r'].flatMap((side) => Array.from({ length: SHOE_VERTICES }, () => [bone(`foot_${side}`), bone(`ball_${side}`), 0, 0]).flat())
+  const net = Uint32Array.from([...indices, ...shoes]), marks = Uint8Array.from([...Array.from(mark, (k, t) => (gone(t) ? MARK.hidden : hides(t) ? MARK.body : k)), ...sides.flatMap(() => SHOE.sole.map((s) => (s ? MARK.sole : MARK.shoe)))])
+  const region = new Uint8Array(count + sides.length * SHOE_VERTICES), garment = regionId('garment')
+  marks.forEach((k, t) => {
+    if (k === MARK.shirt || k === MARK.shorts || k === MARK.shoe || k === MARK.sole) for (let i = t * 3; i < t * 3 + 3; i++) region[net[i]] = garment
+    if (k === MARK.nail) for (let i = t * 3; i < t * 3 + 3; i++) region[net[i]] = regionId('nail')
+    if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) region[net[i]] ||= regionId('palm')
+  })
   return {
-    worn: {
-      indices: Uint32Array.from([...indices, ...shoes]),
-      mark: Uint8Array.from([...Array.from(mark, (k, t) => (gone(t) ? MARK.hidden : hides(t) ? MARK.body : k)), ...sides.flatMap(() => SHOE.sole.map((s) => (s ? MARK.sole : MARK.shoe)))]),
-      skinIndex: Uint16Array.from([...skinIndex, ...bones]),
-    },
+    worn: { indices: net, mark: marks, skinIndex: Uint16Array.from([...skinIndex, ...bones]), region },
     feet: sides.map((foot) => ({ foot, hem: foot.filter((v) => leg[v]) })),
   }
 }
@@ -130,15 +133,10 @@ export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
       skinWeight.set([1 - made.toe[v], made.toe[v]], (first + v) * 4)
     }
   })
-  const { indices, mark, skinIndex } = data.worn, uvs = new Float32Array(total * 2), region = new Uint8Array(total), garment = regionId('garment')
+  const { indices, skinIndex } = data.worn, uvs = new Float32Array(total * 2)
   for (let v = 0; v < total; v++) {
     uvs[v * 2] = 0.5 + Math.atan2(positions[v * 3], positions[v * 3 + 2]) / (2 * Math.PI)
     uvs[v * 2 + 1] = positions[v * 3 + 1] / person.height
   }
-  mark.forEach((k, t) => {
-    if (k === MARK.shirt || k === MARK.shorts || k === MARK.shoe || k === MARK.sole) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] = garment
-    if (k === MARK.nail) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] = regionId('nail')
-    if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] ||= regionId('palm')
-  })
-  return { positions, indices, normals: vertexNormals(positions, indices), uvs, skinIndex, skinWeight, region, morphs: {}, headVertex: new Uint32Array(0) }
+  return { positions, indices, normals: vertexNormals(positions, indices), uvs, skinIndex, skinWeight, region: data.worn.region.slice(), morphs: {}, headVertex: new Uint32Array(0) }
 }
