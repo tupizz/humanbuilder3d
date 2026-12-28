@@ -34,10 +34,9 @@ function apart(a: Float32Array, b: Float32Array): number {
 
 /** The bones of each vertex mixed by their weights, twelve numbers a vertex. */
 function mixed({ skinIndex, skinWeight }: Garment, matrices: Float64Array, out: Float64Array): Float64Array {
-  out.fill(0)
-  for (let k = 0; k < skinWeight.length; k++) {
-    const w = skinWeight[k], at = (k >> 2) * 12, b = skinIndex[k] * 12
-    if (w) for (let c = 0; c < 12; c++) out[at + c] += w * matrices[b + c]
+  for (let k = 0, at = 0; k < skinWeight.length; k += 4, at += 12) {
+    const w = skinWeight[k], w1 = skinWeight[k + 1], w2 = skinWeight[k + 2], w3 = skinWeight[k + 3], b = skinIndex[k] * 12, b1 = skinIndex[k + 1] * 12, b2 = skinIndex[k + 2] * 12, b3 = skinIndex[k + 3] * 12
+    for (let c = 0; c < 12; c++) out[at + c] = w * matrices[b + c] + w1 * matrices[b1 + c] + w2 * matrices[b2 + c] + w3 * matrices[b3 + c]
   }
   return out
 }
@@ -64,10 +63,23 @@ export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array
     mixed(g, matrices, m)
     for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
       const x = cloth[v], y = cloth[v + 1], z = cloth[v + 2]
-      for (let k = 0; k < 3; k++) posed[v + k] = m[at + k * 4] * x + m[at + k * 4 + 1] * y + m[at + k * 4 + 2] * z + m[at + k * 4 + 3]
+      posed[v] = m[at] * x + m[at + 1] * y + m[at + 2] * z + m[at + 3]
+      posed[v + 1] = m[at + 4] * x + m[at + 5] * y + m[at + 6] * z + m[at + 7]
+      posed[v + 2] = m[at + 8] * x + m[at + 9] * y + m[at + 10] * z + m[at + 11]
     }
-    vertexNormals(posed, g.indices, normals)
-    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) back(m, at, normals[v], normals[v + 1], normals[v + 2], out, v)
+    normals.fill(0)
+    for (let i = 0; i < g.indices.length; i += 3) {
+      const a = g.indices[i] * 3, b = g.indices[i + 1] * 3, c = g.indices[i + 2] * 3, X = posed[a], Y = posed[a + 1], Z = posed[a + 2]
+      const ux = posed[b] - X, uy = posed[b + 1] - Y, uz = posed[b + 2] - Z, vx = posed[c] - X, vy = posed[c + 1] - Y, vz = posed[c + 2] - Z
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx
+      normals[a] += x; normals[a + 1] += y; normals[a + 2] += z
+      normals[b] += x; normals[b + 1] += y; normals[b + 2] += z
+      normals[c] += x; normals[c + 1] += y; normals[c + 2] += z
+    }
+    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
+      const x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+      back(m, at, l * x, l * y, l * z, out, v)
+    }
   }
 }
 
@@ -119,7 +131,7 @@ const KNOWN = 0.5, STRANGE = 0.7
 
 /** The cloth in a pose, in much less time than a fit; answers how much of it has to come from a fit, 0 to 1. */
 export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, out: Float32Array) => number {
-  const much = new Float64Array(shapes.length)
+  const much = new Float64Array(shapes.length), none = new Float32Array(mean.length)
   return (pose, out) => {
     const at = read(pose)
     let nearest = Infinity
@@ -127,8 +139,12 @@ export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, ou
     poses.forEach((p, t) => { const far = apart(at, p); nearest = Math.min(nearest, far); for (let k = 0; k < much.length; k++) much[k] += far * weights[t][k] })
     const strange = smooth(KNOWN, STRANGE, nearest)
     if (strange === 1) return 1
+    // four shapes at a time: the cloth is written a quarter as often
     out.set(mean)
-    shapes.forEach((s, k) => { const w = much[k]; for (let i = 0; i < out.length; i++) out[i] += w * s[i] })
+    for (let k = 0; k < shapes.length; k += 4) {
+      const a = shapes[k], b = shapes[k + 1] ?? none, c = shapes[k + 2] ?? none, d = shapes[k + 3] ?? none, p = much[k], q = much[k + 1] ?? 0, r = much[k + 2] ?? 0, s = much[k + 3] ?? 0
+      for (let i = 0; i < out.length; i++) out[i] += p * a[i] + q * b[i] + r * c[i] + s * d[i]
+    }
     return strange
   }
 }
