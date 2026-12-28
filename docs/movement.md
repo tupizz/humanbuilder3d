@@ -341,7 +341,10 @@ The steps themselves went 5, 0, 0, the approach 1, 1, 3, and the way off the sta
 Told to stop just after the stairs, two of the five sagged onto a bent knee, and it could be noticed.
 That was one of the five recorded stops, on the level too: its hips sway by 14 degrees where the others stay within 7, and the leg in the air had to fold up under them.
 The hips now lean by no more than 8 degrees in a stop and in the first steps.
-Hands still go out in parallel on the way into the crouch, the pose at the bottom is frozen, and arms hardly move on stairs.
+Hands still went out in parallel on the way into the crouch, the pose at the bottom was frozen, and arms hardly moved on stairs.
+One hand now sets off up to a quarter of a second before the other, each person with a time and a side of their own.
+Down there people breathe 12 to 16 times a minute, and the weight goes from one leg to the other after 1.8 to 3.7 seconds in the middle, as in 50 people recorded waiting on their feet; past 65 it moves four times less often.
+How far it goes, and that people who crouch keep the times of people who stand, is our guess.
 
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 6, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
@@ -365,6 +368,9 @@ On the way to a tread below the toes point down by 19 to 22 degrees, as in peopl
 At the foot of a flight down the landed knee gives in the first 0.2 seconds and straightens again, as in 79 recorded landings of 22 people (`leave.py`).
 Before, the hips went on sinking towards a next tread that was not there, and the knee was most bent half a second too late.
 None of the recorded people walks on from there, so how the walk is taken up again is ours.
+Arms go little on stairs because people's do: over one step the upper arm of the middle person of 22 goes through 8 degrees on the way up and 7 on the way down, and through 20 in a walk (`armstairs.py`).
+Ours go through 8 to 23 and 7 to 12, so they were left alone.
+The recorded flights have two steps; a few people on longer ones, in another collection, went through 5 to 15 degrees in most strides.
 The people our curves come from went down treads of 41 to 44 cm with the foot nearly level, and a critic saw ours held out flat over the edge.
 From one tick of 1/60 s to the next, the way of the pelvis changes by at most 6 mm going up and 8 mm going down, in 70 approaches of seven walkers; it was 13 and 17 mm, and in our old engine 14 and 41 mm.
 
