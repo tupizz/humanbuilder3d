@@ -10,6 +10,8 @@ const ROUNDS = 6, NEAR = 32
 const CLOSE = 0.06
 /** how much further than at rest cloth may stand off before its weight brings it down */
 const SLACK = 0.02
+/** rounds over which cloth that gives way to a garment beneath takes along the cloth above it */
+const SPREAD = 60
 
 /** Three points and their shares for each anchor, side by side. */
 const flat = (anchors: Anchor[]) => ({ at: Uint32Array.from(anchors.flatMap((a) => [0, 1, 2].map((k) => (a[k]?.[0] ?? 0) * 3))), share: Float32Array.from(anchors.flatMap((a) => [0, 1, 2].map((k) => a[k]?.[1] ?? 0))) })
@@ -188,8 +190,13 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
       }
       need[i] = push[i] = most
     })
-    for (let round = 0; round < 3 * ROUNDS; round++) {
+    for (let round = 0; round < SPREAD; round++) {
       beside.forEach((list, i) => { let s = 0; for (const j of list) s += push[j]; next[i] = Math.max(need[i], list.length ? s / list.length : 0) })
+      ;[push, next] = [next, push]
+    }
+    // eased, or the cloth would break in a line where the one beneath begins
+    for (let round = 0; round < 2 * ROUNDS; round++) {
+      beside.forEach((list, i) => { let s = push[i]; for (const j of list) s += push[j]; next[i] = s / (list.length + 1) })
       ;[push, next] = [next, push]
     }
     who.forEach((v, i) => { const much = share(v); for (let k = 0; k < 3; k++) top[v * 3 + k] += much * push[i] * way[i * 3 + k] })
