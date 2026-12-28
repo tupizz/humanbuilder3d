@@ -47,6 +47,9 @@ article img { border-radius: 14px; }
 table { border-collapse: collapse; min-width: 100%; font-size: 15px; line-height: 1.45; }
 th, td { padding: 10px 20px 10px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); min-width: 7em; }
 td:nth-child(2) { min-width: 15em; }
+tr:has(+ .seen) td { border-bottom: 0; }
+.seen td { padding-top: 0; }
+.seen img { border-radius: 10px; }
 th { font-weight: 650; }
 .after { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; max-width: 46rem; margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); }
 .after a { display: inline-flex; align-items: center; min-height: 44px; }

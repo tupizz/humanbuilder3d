@@ -25,11 +25,21 @@ export function lead(to: string, from: string, lang: Lang, md = false): string {
   return `${REPO}/blob/main/${file}${hash}`
 }
 
+/** Width and height of a WebP picture without alpha. */
+const size = (webp: Buffer) => [webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff]
+
 export interface Part { depth: number; id: string; text: string }
 export interface Page { title: string; about: string; html: string; parts: Part[]; /** what the search reads, by heading */ words: { id: string; text: string; body: string }[] }
 
 export function render(file: string, lang: Lang): Page {
   const parts: Part[] = [], copy = lang === 'pt' ? 'Copiar' : 'Copy', words: Page['words'] = []
+  /** What an option does, at both ends of it: made by site/media.ts. */
+  const seen = (option: string, range: string, columns: number) => {
+    const name = option.replace(/`/g, ''), picture = `site/media/option-${name}.webp`
+    if (!/^[\w.]+$/.test(name) || !file.endsWith('parameters.md') || !existsSync(join(root, picture))) return ''
+    const [width, height] = size(readFileSync(join(root, picture)))
+    return `<tr class="seen"><td colspan="${columns}"><img src="/${picture}" alt="${escape(`${name}: ${range.replace(/`/g, '')}`)}" width="${width / 2}" height="${height / 2}" loading="lazy" /></td></tr>`
+  }
   const marked = new Marked({
     renderer: {
       heading({ tokens, depth }) {
@@ -46,7 +56,7 @@ export function render(file: string, lang: Lang): Page {
       image: ({ href, text }) => `<img src="${/^https?:/.test(href) ? href : `/${relative(root, join(root, dirname(file), href))}`}" alt="${escape(text)}" loading="lazy" />`,
       table(token) {
         const row = (cells: typeof token.header, tag: string) => `<tr>${cells.map((c) => `<${tag}>${this.parser.parseInline(c.tokens)}</${tag}>`).join('')}</tr>`
-        return `<div class="table" tabindex="0"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((r) => row(r, 'td')).join('')}</tbody></table></div>`
+        return `<div class="table" tabindex="0"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((r) => row(r, 'td') + seen(r[0].text, r[2]?.text ?? '', token.header.length)).join('')}</tbody></table></div>`
       },
     },
   })

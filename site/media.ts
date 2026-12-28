@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { createServer } from 'vite'
+import { createPerson, describe, weightLimits, type PersonOptions } from '../src/index.ts'
 
 const wanted = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
 const out = join(import.meta.dirname, 'media')
@@ -115,6 +116,28 @@ try {
     webp(`${name}.webp`, execFileSync('cat', [join(dir, '0000.png')], { maxBuffer: 1e8 }))
     rmSync(dir, { recursive: true })
     await page.close()
+  }
+  // one person at both ends of every option, or with every value of it, side by side
+  if (wants('options')) {
+    const base = { seed: 7, sex: 'female', age: 34, height: 1.68, hair: { style: 'pixie' } } as const, man = { seed: 12, sex: 'male', age: 34, hair: { style: 'crop' } } as const
+    const HEAD = /^(age|proportions\.(head|neck)|skin|origins|hair)/
+    for (const { name, female, values } of describe().person as { name: string; female?: [number, number]; values?: string[] }[]) {
+      if (name === 'seed' || name === 'hair.style') continue
+      const [low, high] = weightLimits(createPerson(base)), ends: unknown[] = name === 'weight' ? [Math.ceil(low), Math.floor(high)] : (values ?? female ?? [0, 1])
+      const people = ends.map((value) => {
+        const [part, inner] = name.split('.'), who: Record<string, unknown> = { ...(name === 'hair.beard' ? man : base) }
+        if (part === 'origins') who.origins = value ? { [inner]: 1 } : Object.fromEntries(['europe', 'africa', 'americas', 'eastAsia', 'westAsia'].filter((o) => o !== inner).map((o) => [o, 1]))
+        else if (name === 'hair.color' || name === 'hair.beard') who.hair = { ...(who.hair as object), [inner]: value }
+        else who[part] = inner ? { [inner]: value } : value
+        return who
+      })
+      const head = HEAD.test(name), apart = head ? 0.27 : 0.86, wide = head ? 150 : 170, high_ = head ? 200 : 330, tall = (createPerson(people[0] as PersonOptions).height)
+      const page = await open(people.length * wide, high_)
+      await page.evaluate(`STUDIO.stand(${JSON.stringify(people.map((who, i) => [who, (i - (people.length - 1) / 2) * apart]))}, ${JSON.stringify(head ? [[0, tall * 0.915, 0], 0.36, 0] : [[0, name === 'height' ? 0.92 : 0.86, 0], 1.67 + (name === 'height' ? 0.33 : 0.1), 0])})`)
+      await page.waitForTimeout(1200)
+      webp(`option-${name}.webp`, await page.screenshot(), 78)
+      await page.close()
+    }
   }
   // the examples as they are, with the library of this checkout; REACT is a folder where react-three-fiber was installed, for the one that uses it
   if (wants('examples')) for (const name of ['vite', 'own-lights', 'react-three-fiber', 'next', 'html']) {
