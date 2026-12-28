@@ -33,7 +33,10 @@ export interface Whole {
   paint: { body: SkinPaint; head: SkinPaint }
 }
 
-export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Whole {
+/** Everything but the paint, which takes a third of the time and changes little from one body to the next. */
+export type Shape = Omit<Whole, 'paint'>
+
+export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Shape {
   const asked = targets(person), solution = solve(person, asked), body = learnedSkin(data, solution), measures = learnedMeasures(person, asked, solution)
   const rest = restJoints(measures), low = rest[bone('neck_01')], high = rest[bone('head')]
   fitNeck(body.positions, plan, low, high, asked.girth.neck)
@@ -50,9 +53,13 @@ export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
 
   const { head, parts } = settle(built, skin, place, point)
   roundLip(base, plan, head, positions, normals)
-  const own = paintSkin(head, person)
-  paintRoots(own, head, person, undefined)
-  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, own, head, person, body.positions, palmsOf(data), low[1]) }
+  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane }
+}
+
+export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Whole {
+  const shape = shapeWhole(data, base, plan, person), own = paintSkin(shape.head, person)
+  paintRoots(own, shape.head, person, undefined)
+  return { ...shape, paint: paintWhole(plan, own, shape.head, person, shape.body.positions, palmsOf(data), restJoints(shape.measures)[bone('neck_01')][1]) }
 }
 
 const palms = new WeakMap<SkinData, Float32Array>()
@@ -105,7 +112,7 @@ function roundLip(base: Base, plan: NeckPlan, { landmarks: { sto, li, ch } }: He
 export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<Lid, Float32Array> }
 
 /** What the hair rests on: the skin of the head as it is worn and the body below it. */
-export function underHair(plan: NeckPlan, { body, worn }: Whole): Surface {
+export function underHair(plan: NeckPlan, { body, worn }: Shape): Surface {
   const both = (a: Float32Array, b: Float32Array) => {
     const all = new Float32Array(a.length + b.length)
     all.set(a)
