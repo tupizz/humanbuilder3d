@@ -26,6 +26,12 @@ export interface Arm {
   deviation?: number
   /** 0 relaxed hand, 1 closed fist */
   fist?: number
+  /** how much more than the fist says one digit is closed */
+  thumb?: number
+  index?: number
+  middle?: number
+  ring?: number
+  pinky?: number
   /** shrug, on top of what raising the arm already does */
   shrug?: number
 }

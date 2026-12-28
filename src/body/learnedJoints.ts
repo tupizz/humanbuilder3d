@@ -23,7 +23,7 @@ const near = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2 * Ma
 
 const NECK_AXIS = v3(BODY_TABLE.neckAxis)
 const DOWN: Vec3 = [0, -1, 0]
-const DIGITS = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const
+export const DIGITS = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const
 /** how far each joint of a digit is bent in a fist */
 const FIST = { thumb: [0.55, 0.6, 0.85], finger: [1.45, 1.65, 1] }
 
@@ -71,8 +71,10 @@ export function learnedRotations(a: Angles, trunk: (t: Trunk, share: number) => 
     set(`hand_${side}`, mul(inverse(rest.lowerarm), pronation, rz(-sign * (arm.wrist ?? 0)), rx(-(arm.deviation ?? 0)), rest.hand))
     for (let i = 1; i <= 5; i++) set(`lowerarm_twist_0${i}_${side}`, axisAngle(rest.fore, 0.2 * i * (sign * (arm.pronation ?? 0) - rest.pronation)))
 
-    const fist = arm.fist ?? 0
-    if (fist) for (const digit of DIGITS) rest.fingers[digit].forEach(({ axis, bend }, k) => set(`${digit}_0${k + 1}_${side}`, axisAngle(v3(axis), fist * (FIST[digit === 'thumb' ? 'thumb' : 'finger'][k] - bend))))
+    for (const digit of DIGITS) {
+      const closed = (arm.fist ?? 0) + (arm[digit] ?? 0)
+      if (closed) rest.fingers[digit].forEach(({ axis, bend }, k) => set(`${digit}_0${k + 1}_${side}`, axisAngle(v3(axis), closed * (FIST[digit === 'thumb' ? 'thumb' : 'finger'][k] - bend))))
+    }
 
     const thigh = mul(rx(-(leg.flex ?? 0)), rz(sign * (leg.abd ?? 0)), ry(-sign * (leg.rot ?? 0)))
     set(`thigh_${side}`, thigh)
