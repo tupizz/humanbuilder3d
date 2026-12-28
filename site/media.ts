@@ -61,7 +61,7 @@ const SCENES: Record<string, { size: [number, number]; people: unknown[]; look: 
 const FACES = [
   { seed: 7, sex: 'female', height: 1.68, weight: 64 }, { seed: 118, sex: 'male', age: 68, origins: { africa: 1 }, hair: { style: 'coils', type: 'coily', color: 'gray' } }, { seed: 52, sex: 'female', age: 24, origins: { eastAsia: 1 }, hair: { style: 'bob', type: 'straight' } }, { seed: 91, sex: 'male', age: 36, origins: { americas: 1, europe: 1 }, hair: { style: 'curlytop', type: 'curly' } },
 ]
-const AGES = [20, 45, 68, 88].map((age) => ({ seed: 7, sex: 'female', height: 1.68, weight: 64, age, hair: { style: 'bob', type: 'straight' } }))
+const AGES = [22, 45, 75].map((age) => ({ seed: 7, sex: 'female', height: 1.68, weight: 64, age, hair: { style: 'bob', type: 'straight' } }))
 const SKINS = [[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'buzz', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type } }))
 const TYPE: Record<string, string> = { buzz: 'wavy', crop: 'straight', sidepart: 'straight', quiff: 'wavy', curlytop: 'curly', pixie: 'straight', curlycrop: 'curly', afro: 'coily', bob: 'straight', cornrows: 'coily' }
 const HAIR = ['buzz', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
@@ -96,7 +96,7 @@ try {
     webp(`${name}.webp`, await page.screenshot())
     await page.close()
   }
-  for (const [name, list, names] of [['face', FACES, [1, 2, 3, 4]], ['age', AGES, [20, 45, 68, 88]], ['skin', SKINS, [1, 2, 3, 4, 5]], ['hair', HAIR.map((style, i) => ({ seed: 60 + i, hair: { style, type: TYPE[style] }, age: 22 + i * 2 })), HAIR]] as const) if (wants(name)) {
+  for (const [name, list, names] of [['face', FACES, [1, 2, 3, 4]], ['age', AGES, [22, 45, 75]], ['skin', SKINS, [1, 2, 3, 4, 5]], ['hair', HAIR.map((style, i) => ({ seed: 60 + i, hair: { style, type: TYPE[style] }, age: 22 + i * 2 })), HAIR]] as const) if (wants(name)) {
     const page = await open(480, 600)
     for (const [i, who] of list.entries()) {
       await page.evaluate(`STUDIO.head(${JSON.stringify(who)}, ${name === 'hair' ? 34 : 18}, ${name === 'hair' ? 0.42 : 0.36})`)
