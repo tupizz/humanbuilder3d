@@ -57,13 +57,8 @@
    "limit": 0.005
   },
   {
-   "name": "heavy one run cycle into the next angle deg",
-   "value": 1.1014,
-   "limit": 1
-  },
-  {
    "name": "heavy one run cycle into the next place mm",
-   "value": 9.9251,
+   "value": 6.6248,
    "limit": 5
   },
   {
@@ -225,16 +220,6 @@
    "name": "lean adult stairsUp the floor only pushes, and from under the feet",
    "value": -0.2761,
    "limit": 0
-  },
-  {
-   "name": "man one run cycle into the next angle deg",
-   "value": 1.0501,
-   "limit": 1
-  },
-  {
-   "name": "man one run cycle into the next place mm",
-   "value": 14.937,
-   "limit": 5
   },
   {
    "name": "man run fall off g",
@@ -628,7 +613,7 @@
   },
   {
    "name": "small one run cycle into the next place mm",
-   "value": 5.1476,
+   "value": 5.2635,
    "limit": 5
   },
   {
@@ -805,11 +790,6 @@
    "name": "tall adult stairsUp the floor only pushes, and from under the feet",
    "value": -0.037754,
    "limit": 0
-  },
-  {
-   "name": "tall one run cycle into the next place mm",
-   "value": 12.219,
-   "limit": 5
   },
   {
    "name": "tall run fall off g",

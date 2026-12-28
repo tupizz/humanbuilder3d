@@ -56,8 +56,8 @@ function thrown(from: Fall, T: number, leaves: number, lands: number, flight: nu
 const COMMON = { riser: 0.162, leaves: 0.62, share: 0.55 }
 /** how quickly the hips may come down for a foot that is in the air or about to leave, metres a second */
 const SINK = 0.3
-/** and how fast hips that went down for a foot come up again: the rate of a spring that does not swing, a second */
-const EASES = 10
+/** and how fast hips that went down for a foot come up again, a second, before a flight and on it: a spring that does not swing. On a flight as slow as before it, knees left the published band. */
+const EASES = { comes: 10, climbs: 16 }
 /** halfway from one tread to the next above it people have risen less than half of a riser, by this share of one: the knee that carries them is still bent */
 const HEAVY = 0.22
 /** how quickly the height of the body follows the treads, a second */
@@ -620,7 +620,7 @@ export class Learned {
       else if (goes) goals[side] = { ...goals[side], ankle: goal.ankle.map((v, k) => v + goes.ankle[k]) as Vec3, pitch: goal.pitch + goes.pitch }
     }
     // hips that went down for a foot go on for a moment once it is there, and come up again: turned round in one tick they jolted by 16 mm on the way to stairs
-    const kept = this.sag, goes = this.sinks - EASES * (EASES * this.sag + 2 * this.sinks) * dt
+    const kept = this.sag, eases = mix(EASES.comes, EASES.climbs, climb), goes = this.sinks - eases * (eases * this.sag + 2 * this.sinks) * dt
     this.sag = clamp(Math.max(drop * 1.05, this.sag + goes * dt), 0, 0.12 * L)
     if (caught) this.sag = 0
     this.sinks = caught ? 0 : (this.sag - kept) / dt
