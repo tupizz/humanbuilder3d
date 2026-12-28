@@ -85,7 +85,7 @@ class Walking implements Source {
 const SURE = 60, QUICK = 1.5
 /** The first two steps against those of the walk they lead to. The five recorded took a whole one at once, two of them deep into the knees, and
  *  on our longer legs that was a lunge: seen beside a softer start, nobody took it for a person. */
-const FIRST = 0.88, SECOND = 0.95
+const FIRST = 0.9, SECOND = 0.97
 /** and in so much less time: a shorter step is a quicker one */
 const HASTE = 1.04
 /** somebody told to stop puts the foot that is in the air down nearer, as if walking this much slower */

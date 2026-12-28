@@ -593,7 +593,7 @@ export class Learned {
       if (feet[side].next) place(side)
       else if (goes) goals[side] = { ...goals[side], ankle: goal.ankle.map((v, k) => v + goes.ankle[k]) as Vec3, pitch: goal.pitch + goes.pitch }
     }
-    this.sag = Math.max(Math.min(drop * 1.05, 0.12 * L), this.sag * Math.exp(-(q > 0.5 ? 12 : 8) * dt))
+    this.sag = Math.max(Math.min(drop * 1.05, 0.12 * L), this.sag * Math.exp(-(q > 0.5 ? 12 : 5) * dt))
     if (caught) this.sag = 0
     position[1] -= this.sag
 
