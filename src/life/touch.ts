@@ -154,7 +154,7 @@ export function fit(rest: Vec3[], skin: Skin): Fit {
   // closing the fingers lifts the hand, and laying it down again moves them
   for (let i = 0; i < 3; i++) {
     known = { ...known, holds: new Touch(known).closed(gap) }
-    known = { ...known, worn: new Touch(known).lying(gap) }
+    known = { ...known, worn: { ...known.worn, hip: new Touch(known).lying(gap).hip } }
   }
   // the hand that holds the other wrist behind closes round it last, digit by digit
   return { ...known, clasp: new Touch(known).clasped(measured(skin, 'arm')) }
@@ -208,8 +208,8 @@ export class Touch {
     return { q: [...l, ...r], hold: { l: { ...free(), [way]: 1 }, r: { ...free(), [way]: 1 }, over: 'l' } }
   }
 
-  /** Standing on either leg and on both in a hold on the trunk, with the arms gone along. */
-  private standing(way: (typeof LYING)[number], leans = [-ASIDE, 0, ASIDE]): { world: World; q: number[]; hold: Hold; stand(q: number[], digits?: Arm): World }[] {
+  /** Standing on either leg in a hold on the trunk, with the arms gone along; with the hands on the hips, whose bones they feel most, on both too. */
+  private standing(way: (typeof LYING)[number], leans = way === 'hip' ? [-ASIDE, 0, ASIDE] : [-ASIDE, ASIDE]): { world: World; q: number[]; hold: Hold; stand(q: number[], digits?: Arm): World }[] {
     const { rest } = this.shape.form, { q: from, hold } = this.pairOf(way)
     return leans.map((lean) => {
       const stand = (q: number[], digits: Arm = {}) => forward(rest, { rotations: learnedRotations({ spine: { flex: STANDS.flex, side: -STANDS.side * lean }, l: { arm: armOf(q, 0), leg: { abd: lean } }, r: { arm: { ...armOf(q, N), ...digits }, leg: { abd: -lean } } }, trunkRotation), translation: [0, 0, 0] })

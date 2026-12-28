@@ -242,7 +242,7 @@ function fromTriangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3): { away: number; out: 
   return { away: long(way), out: dot(way, face) / (long(face) || 1) }
 }
 
-/** How far cloth and skin of the trunk reach while a hand lies on it, with the leg of that side in, straight and out: the sine of its lean, and the reach on the left and right each with its own leg. */
+/** How far cloth and skin of the trunk reach while a hand lies on it, with the leg of that side in and out, or straight in between too: the sine of its lean, and the reach on the left and right each with its own leg. */
 export type Reach = [lean: number, reach: Float32Array[]][]
 
 /** metres from the chin that its skin is known point by point, and between two of them */
@@ -389,9 +389,9 @@ export class Shape {
     const leans = [this.lean(trunk, 0), this.lean(trunk, 1)], { form } = this
     const cells = Array.from({ length: TURNS }, (_, k) => {
       const left = clamp(0.5 + 1.5 * Math.sin((2 * Math.PI * k) / TURNS), 0, 1), lean = mix(leans[1], leans[0], left)
-      return held.map(({ reach: [[a], [b], [c]], mirrored }) => {
-        const far = (lean - b) * (c - b) > 0
-        return { from: mirrored ? (TURNS - k) % TURNS : k, at: far ? 1 : 0, t: far ? clamp((lean - b) / (c - b), 0, 2) : clamp((lean - a) / (b - a), -1, 1) }
+      return held.map(({ reach: seen, mirrored }) => {
+        const last = seen.length - 2, at = last && (lean - seen[1][0]) * (seen[2][0] - seen[1][0]) > 0 ? 1 : 0, [[a], [b]] = seen.slice(at), over = (last + 1) / 2
+        return { from: mirrored ? (TURNS - k) % TURNS : k, at, t: clamp((lean - a) / (b - a), at ? 0 : -over, at === last ? 1 + over : 1) }
       })
     })
     const reach = form.trunk.reach.map((row, y) => row.map((v, k) => held.reduce((sum, { reach: seen, share }, i) => {
