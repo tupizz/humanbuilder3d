@@ -551,7 +551,7 @@ function growRopes(g: Growth): Strand[] {
     // One whose end lies over the face with no others beside it belongs to nothing.
     const ends = out.map((s) => s.points.slice(-3) as V3)
     const near = (a: V3, s: Strand) => { for (let i = 0; i < s.points.length; i += 3) if (Math.hypot(a[0] - s.points[i], a[1] - s.points[i + 1], a[2] - s.points[i + 2]) < 0.011) return true }
-    const alone = out.map((_, i) => scalp.local(ends[i])[2] > 35 && out.filter((s, k) => k !== i && near(ends[i], s)).length < 3)
+    const alone = out.map((_, i) => scalp.local(ends[i])[2] > 35 && out.filter((s, k) => k !== i && near(ends[i], s)).length < 5)
     out.splice(0, out.length, ...out.filter((_, i) => !alone[i]))
   }
   if (short) clipped(g, push, random, (q) => smoothstep(28, 20, scalp.length(q)))
