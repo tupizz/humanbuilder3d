@@ -261,10 +261,14 @@ Every check that fails is written in `docs/move-baseline.json` with its value.
 Our old engine alone is judged by a list of its own, `docs/engine-baseline.json`, with `npm run check:engine`: `src/life/waiting.ts` and `src/motion/walk.ts` still move people by it.
 `KNOWN=off npx vitest run src/motion` judges them all plainly, and the first lines of `tools/move-baseline.ts` say how to write the list again.
 
-The list holds 7 of 1277 checks, and it held 26 before the walk, the first steps and the stairs were repaired after a critic had preferred our old engine in every walk.
+The list holds 7 of 1285 checks, and it held 26 before the walk, the first steps and the stairs were repaired after a critic had preferred our old engine in every walk.
 Of those 26, 8 left with the band of the recorded people in place of the published one, for walk and run.
 One left because the check that breaks a walk on purpose now breaks the walk of the page, where it broke one of the old engine.
 The other 10 were repaired.
+A new critic then compared page and old engine on five people, without knowing which was which, setting off, walking on, stopping and crouching apart.
+The page moved better in 11 of 15 moments of the walk, our old engine in 1, and 3 were ties; of the crouch the page took 14 of 15 and 1 was a tie.
+In all five films of the walk the page happened to be on the same side, so a habit of that side would have helped it.
+The critic still found the crouch too still at the bottom and too quick on the way down for some of the five.
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 7, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
 
