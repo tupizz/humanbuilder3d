@@ -28,6 +28,34 @@ const WORDS = {
   },
 } satisfies Record<Lang, Record<string, string>>
 
+/** What a person can be, in pictures of people made by the library. A picture that is not there yet leaves its part out. */
+interface Show { id: string; to: string; files: string[]; en: [title: string, text: string]; pt: [title: string, text: string]; film?: [number, number] }
+const HAIR = ['buzz', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
+const SHOWS: Show[] = [
+  { id: 'body', to: '/docs/people', files: ['bodies.webp'], en: ['Body', '1.40 to 2.08 m, 18 to 90 years. Weight becomes fat and muscle in the places where people of that sex and age carry them.'], pt: ['Corpo', 'De 1,40 a 2,08 m, de 18 a 90 anos. O peso vira gordura e músculo nos lugares em que pessoas daquele sexo e daquela idade os têm.'] },
+  { id: 'face', to: '/docs/face', files: [1, 2, 3, 4].map((n) => `face-${n}.webp`), en: ['Face', 'The seed draws a face. You can say the age, the skin and where the ancestors lived.'], pt: ['Rosto', 'A semente sorteia um rosto. Você pode dizer a idade, a pele e de onde vieram os antepassados.'] },
+  { id: 'hair', to: '/docs/face', files: HAIR.map((h) => `hair-${h}.webp`), en: ['Hair', '35 cuts, straight to coily. These ten are among the 16 that are finished; the others work and still look rough.'], pt: ['Cabelo', '35 cortes, do liso ao crespo. Estes dez estão entre os 16 prontos; os outros funcionam, mas ainda têm defeitos à vista.'] },
+  { id: 'clothes', to: '/docs/face', files: ['clothes.webp'], en: ['Clothes', 'A shirt and trousers that fold with the body, in the colors you give.'], pt: ['Roupa', 'Camisa e calça que dobram com o corpo, nas cores que você der.'] },
+  { id: 'walk', to: '/docs/movement', files: ['walk.mp4', 'walk.webp'], film: [960, 720], en: ['Walk', 'To a place or in a direction, at their own pace or yours. No clip is played: each step is worked out for that body.'], pt: ['Andar', 'Até um lugar ou numa direção, no passo da pessoa ou no seu. Não há animação gravada: cada passo é calculado para aquele corpo.'] },
+  { id: 'look', to: '/docs/life', files: ['look.mp4', 'look.webp'], film: [720, 720], en: ['Look and blink', 'Eyes and head follow a point, an object or another person. Left alone, people look around and blink.'], pt: ['Olhar e piscar', 'Olhos e cabeça seguem um ponto, um objeto ou outra pessoa. Sem ordem nenhuma, a pessoa olha em volta e pisca.'] },
+]
+const show = ({ id, to, files, film, ...told }: Show, lang: Lang) => {
+  const [title, text] = told[lang], image = (file: string, w: number, h: number) => `<img src="/site/media/${file}" alt="${title}${files.length > 2 && !film ? ` ${file.replace(/^\w+-|\.webp/g, '')}` : ''}" width="${w}" height="${h}" loading="lazy" />`
+  const seen = film ? `<video src="/site/media/${files[0]}" poster="/site/media/${files[1]}" width="${film[0]}" height="${film[1]}" muted loop playsinline preload="none" aria-label="${title}"></video>` : files.length > 1 ? `<div class="heads" tabindex="0">${files.map((f) => image(f, 480, 600)).join('')}</div>` : image(files[0], 1440, 720)
+  return `<section class="show ${id}">${seen}<div><h2>${title}</h2><p>${text}</p><a href="${to}">${lang === 'pt' ? 'Como fazer' : 'How to'}</a></div></section>`
+}
+const NUMBERS: [value: Record<Lang, string>, en: string, pt: string][] = [
+  [{ en: '5.8 ms', pt: '5,8 ms' }, 'to draw one frame with two people at 1400 x 1600 pixels. Median of 240 frames in Chrome with WebGPU, on a Mac with an M5 Max.', 'para desenhar um quadro com duas pessoas em 1400 x 1600 pixels. Mediana de 240 quadros no Chrome com WebGPU, num Mac com M5 Max.'],
+]
+const LIMITS: Record<Lang, string[]> = {
+  en: ['Adults only, from 18 to 90.', 'The renderer must be a <code>WebGPURenderer</code>. It also runs in browsers that only have WebGL 2.', 'Nothing has been measured on a phone yet.', 'Carrying things and crowds are planned, not made.'],
+  pt: ['Só adultos, de 18 a 90 anos.', 'O renderizador precisa ser um <code>WebGPURenderer</code>. Ele também roda em navegadores que só têm WebGL 2.', 'Nada foi medido em celular ainda.', 'Carregar objetos e multidões estão planejados, não feitos.'],
+}
+const LICENSE: Record<Lang, string> = {
+  en: `<p>Our code is under the <a href="${REPO}/blob/main/LICENSE">MIT License</a>. The shape of the body is learned from MHR (Meta) and the shape of the head from GNM Head (Google), both under Apache 2.0. No generated person copies a real one.</p><p>Some movement data comes from the CMU motion capture database. You may use it in a product you sell, but you may not sell the data itself, even converted.</p><p><a href="/licenses">All licenses and credits</a></p>`,
+  pt: `<p>O nosso código está sob a <a href="${REPO}/blob/main/LICENSE">licença MIT</a>. A forma do corpo foi aprendida do MHR (Meta) e a da cabeça, do GNM Head (Google), os dois sob Apache 2.0. Nenhuma pessoa gerada copia uma pessoa real.</p><p>Parte dos dados de movimento vem do banco de captura da CMU. Você pode usá-los num produto que vende, mas não pode vender os dados em si, nem convertidos.</p><p><a href="/licenses">Todas as licenças e créditos</a></p>`,
+}
+
 const slider = (id: string, label: string, min: number, max: number, step: number, value: number, shown: string) => `<label class="row"><span>${label}</span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" aria-valuetext="${shown}" /><output for="${id}">${shown}</output></label>`
 
 export function homePage(lang: Lang): string {
@@ -69,8 +97,12 @@ export function homePage(lang: Lang): string {
         <div class="made"><h2>${w.code}</h2>${box(paint(program(person, FIRST), 'ts'), w.copy, ' id="made"')}<a href="/demo${lang === 'pt' ? '?lang=pt' : ''}">${w.more}</a></div>
       </section>
       <section class="get"><h2>${w.install}</h2>${box(paint(INSTALL, 'sh'), w.copy)}<a href="${lang === 'pt' ? '/pt/docs' : '/docs'}">${w.start}</a></section>
-      ${media('bodies.webp') ? '<!--does-->' : ''}
+      ${SHOWS.filter((one) => one.files.every((file) => media(file))).map((one) => show(one, lang)).join('')}
+      <section class="facts">
+        <div><h2>${w.numbers}</h2><dl>${NUMBERS.map(([value, en, pt]) => `<div><dt>${value[lang]}</dt><dd>${lang === 'pt' ? pt : en}</dd></div>`).join('')}</dl></div>
+        <div><h2>${w.limits}</h2><ul>${LIMITS[lang].map((l) => `<li>${l}</li>`).join('')}</ul></div>
+        <div><h2>${w.license}</h2>${LICENSE[lang]}</div>
+      </section>
     </main>`,
   })
 }
-void REPO

@@ -67,3 +67,42 @@
   .get h2 { margin: 0; font-size: 26px; }
   .get > a { margin: 0; }
 }
+
+/* what a person can be: pictures as wide as the page, with the words on them or beside them, no two parts alike */
+.show { position: relative; background: #2b2826; }
+.show + .show { margin-top: 2px; }
+.show > div:last-child { padding: 18px 16px 44px; }
+.show h2 { font-size: 30px; }
+.show p { margin-top: 8px; max-width: 32em; color: var(--soft); }
+.show a { display: inline-flex; align-items: center; min-height: 44px; }
+.show > :is(img, video) { width: 100%; }
+.show.body img { height: 62vw; object-fit: cover; }
+.show.clothes img { height: 80vw; object-fit: cover; }
+.heads { display: flex; gap: 2px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.heads img { flex: none; width: 58vw; scroll-snap-align: start; }
+.hair .heads img { width: 40vw; }
+.facts { display: grid; gap: 40px; padding: 56px 16px 72px; }
+.facts h2 { font-size: 22px; margin-bottom: 12px; }
+.facts dt { font-size: 40px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.facts dd { margin-top: 6px; }
+.facts dl > div + div { margin-top: 20px; }
+.facts ul { padding-left: 1.1em; }
+.facts li + li, .facts p + p { margin-top: 0.5em; }
+.facts code { font: 0.88em var(--mono); }
+.facts :is(dd, li, p) { color: var(--soft); }
+@media (min-width: 900px) {
+  .show > div:last-child { position: absolute; left: clamp(24px, 2.6vw, 40px); bottom: 24px; width: 300px; padding: 0; }
+  .show h2 { font-size: 44px; }
+  .show.body img, .show.clothes img { height: auto; }
+  .show.body > div:last-child, .show.clothes > div:last-child { position: static; display: flex; gap: 40px; align-items: baseline; width: auto; padding: 20px clamp(24px, 2.6vw, 40px) 56px; }
+  .show :is(p) { margin: 12px 0 4px; }
+  .show.body p, .show.clothes p { margin: 0; }
+  .show.face, .show.hair { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: end; padding-left: clamp(24px, 2.6vw, 40px); }
+  .show.face > div:last-child, .show.hair > div:last-child { position: static; order: -1; padding-bottom: 24px; }
+  .heads img { width: 25%; min-width: 230px; }
+  .hair .heads { flex-wrap: wrap; }
+  .hair .heads img { width: calc(20% - 2px); min-width: 0; }
+  .show.walk video { width: 62%; margin-left: auto; }
+  .show.look video { width: 46%; margin-left: auto; }
+  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 88px clamp(24px, 2.6vw, 40px) 96px; }
+}

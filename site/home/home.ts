@@ -32,3 +32,10 @@ requestAnimationFrame(() => setTimeout(async () => {
     give(why)
   }
 }))
+
+// films play while somebody can see them, and stand still for whoever asked for less movement
+const films = document.querySelectorAll('video')
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const seen = new IntersectionObserver((list) => { for (const { target, isIntersecting } of list) isIntersecting ? void (target as HTMLVideoElement).play().catch(() => {}) : (target as HTMLVideoElement).pause() }, { threshold: 0.3 })
+  films.forEach((film) => seen.observe(film))
+} else films.forEach((film) => (film.controls = true))

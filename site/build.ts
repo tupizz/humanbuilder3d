@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import { INSTALL, REPO } from './address.ts'
 import { docPage, searchIndex } from './docs/page.ts'
-import { examplesPage } from './examples/page.ts'
+import { examplesPage, MAIN } from './examples/page.ts'
 import { homePage } from './home/page.ts'
 import { plain, read, root } from './markdown.ts'
 import { addressOf, docs, DOCS, EXAMPLES } from './pages.ts'
@@ -18,11 +18,11 @@ const PAGES: Record<string, () => string> = {
 }
 const fileOf = (path: string) => (path === '/' ? 'index.html' : path === '/docs' || path === '/pt/docs' || path === '/pt' ? `${path.slice(1)}/index.html` : `${path.slice(1)}.html`)
 
-const example = (name: string) => `## ${name}\n\n${REPO}/tree/main/examples/${name}\n`
+const example = (name: (typeof EXAMPLES)[number]) => `## ${name}\n\n${REPO}/tree/main/examples/${name}\n\n${MAIN[name].map((f) => `\`${f}\`:\n\n\`\`\`${f.split('.').at(-1)}\n${read(`examples/${name}/${f}`).trimEnd()}\n\`\`\`\n`).join('\n')}`
 /** What agents read: every page as Markdown, and one list of them. */
 const TEXTS: Record<string, () => string> = {
   ...Object.fromEntries(docs.flatMap((d) => [[`${d.path}.md`, () => plain(d.file, 'en')], ...(d.pt ? [[`/pt${d.path}.md`, () => plain(d.pt!.file, 'pt')]] : [])])),
-  '/examples.md': () => `${read('examples/README.md').split('\n## ')[0]}\n\n${EXAMPLES.map(example).join('\n')}`,
+  '/examples.md': () => `${plain('examples/README.md', 'en')}\n${EXAMPLES.map(example).join('\n')}`,
   '/docs/search.json': () => JSON.stringify(searchIndex('en')),
   '/pt/docs/search.json': () => JSON.stringify(searchIndex('pt')),
   '/robots.txt': () => 'User-agent: *\nDisallow: /\n',

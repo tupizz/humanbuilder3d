@@ -7,7 +7,7 @@ import { EXAMPLES } from '../pages.ts'
 import { paint } from '../paint.ts'
 import { REPO } from '../address.ts'
 
-const MAIN: Record<(typeof EXAMPLES)[number], string[]> = { vite: ['main.ts', 'index.html'], 'own-lights': ['main.ts'], 'react-three-fiber': ['main.tsx', 'people.tsx'], next: ['app/scene.tsx', 'app/page.tsx'], html: ['index.html'] }
+export const MAIN: Record<(typeof EXAMPLES)[number], string[]> = { vite: ['main.ts', 'index.html'], 'own-lights': ['main.ts'], 'react-three-fiber': ['main.tsx', 'people.tsx'], next: ['app/scene.tsx', 'app/page.tsx'], html: ['index.html'] }
 const NAMES: Record<(typeof EXAMPLES)[number], string> = { vite: 'Vite', 'own-lights': 'Your own lights', 'react-three-fiber': 'React Three Fiber', next: 'Next.js', html: 'One HTML file' }
 
 export function examplesPage(): string {
