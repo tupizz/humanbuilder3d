@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { attributeArray, Fn, float, instanceIndex, normalize, transformNormalToView, uint, varying, vec3, vec4, vertexIndex } from 'three/tsl'
 import { NORMAL, POINT, netBytes, readNets, readPerson, type CrowdFile } from '../../../src/crowd/format.ts'
-import { clipsOf, Player, type Part } from '../../../src/crowd/play.ts'
+import { acts, street } from './plan.ts'
 
 const asked = new URLSearchParams(location.search), get = (n: string, or: string) => asked.get(n) ?? or
 const load = async (name: string) => (await fetch(`/${get('folder', '')}/${name}`)).arrayBuffer()
@@ -70,45 +70,12 @@ const meshes = nets.map((net) => {
   return { mesh, who }
 })
 
-// who does what, when: everybody has a time and a number of strides of their own
-let state = 7
-const chance = () => { state = (state * 1103515245 + 12345) % 2147483648; return state / 2147483648 }
-const players: { player: Player; person: number }[] = [], LONG = 24
-const add = (person: number, x: number, z: number, yaw: number, plan: (clips: ReturnType<typeof clipsOf>) => Part[]) => players.push({ person, player: new Player(moves, read[person].joints, plan(clipsOf(file, person)), { x, z, yaw }) })
-if (scene === 'acts') {
-  camera.position.set(0, 2.1, 9.4)
-  camera.lookAt(0, 0.78, 0)
-  for (let i = 0; i < Math.min(COUNT, 8); i++) add((+get('from', '0') + i) % file.people.length, ((i % 2) - 0.5) * 1.5 + (i % 4 > 1 ? 0.25 : 0), 2.6 - Math.floor(i / 2) * 2.2, 0.35 * (i % 2 ? -1 : 1), (c) => {
-    const one = (name: string, turns = 1) => ({ clip: c.get(name)!, turns }), low = [one('crouch-down'), one('crouch'), one('crouch-up')], box = [one('lift'), one('put-down')]
-    return i % 2 ? [...low, one('stand'), ...box, one('stand', 4)] : [...box, one('stand'), ...low, one('stand', 4)]
-  })
-} else {
-  const EYE = 9
-  camera.position.set(0, EYE, 0)
-  camera.lookAt(0, -5.5, -60)
-  const near = +get('near', '22'), spread = Math.tan((20 * Math.PI) / 180) * camera.aspect
-  // rows of lanes one behind the other, each lane with room for a walk of its own
-  for (let z = near, i = 0; players.length < COUNT; z += 5.2, i++) {
-    const wide = Math.min(38, 2 * z * spread * 0.92), lanes = Math.max(3, Math.floor(wide / 1.25))
-    for (let k = 0; k < lanes && players.length < COUNT; k++) add(players.length % file.people.length, (k + 0.5 - lanes / 2) * (wide / lanes) + (chance() - 0.5) * 0.3, -z + (chance() - 0.5) * 2, chance() < 0.55 ? 0 : Math.PI, (c) => {
-      const one = (name: string, turns = 1) => ({ clip: c.get(name)!, turns }), list: Part[] = [], total = () => list.reduce((s, p) => s + p.clip.seconds * p.turns, 0), kind = chance()
-      // the loop goes on to its end, so waits are whole turns; who begins in the middle of a walk was walking already
-      if (kind < 0.4) list.push(one('walk', 2 + Math.floor(chance() * 4)), one('stop'))
-      while (total() < LONG) {
-        list.push(chance() < 0.35 && c.has('to-other') ? one('to-other') : one('stand', 1))
-        if (list.at(-1)!.clip.name === 'to-other') list.push(one('stand-other'), one('from-other'))
-        const gait = chance()
-        list.push(one(chance() < 0.5 ? 'start-left' : 'start-right'), one('walk', 1 + Math.floor(chance() * 3)))
-        if (gait < 0.25) list.push(one('walk-fast', 2), one('walk', 1))
-        else if (gait < 0.45) list.push(one('walk-slow', 2), one('walk', 1))
-        list.push(one('stop'))
-      }
-      // everybody at a moment of their own
-      return list
-    })
-  }
-}
-const shift = players.map(() => (scene === 'acts' ? 0 : chance() * 5)), boxes = players.map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ color: 0xa9804f, roughness: 0.9 })); m.castShadow = m.receiveShadow = true; m.visible = false; if (scene === 'acts') world.add(m); return m })
+const { eye, actors: players } = scene === 'acts' ? acts(file, moves, read.map((p) => p.joints), COUNT, +get('from', '0')) : street(file, moves, read.map((p) => p.joints), COUNT, camera.aspect)
+camera.fov = eye.fov
+camera.updateProjectionMatrix()
+camera.position.set(...eye.at)
+camera.lookAt(...eye.to)
+const boxes = players.map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ color: 0xa9804f, roughness: 0.9 })); m.castShadow = m.receiveShadow = true; m.visible = false; if (scene === 'acts') world.add(m); return m })
 if (scene === 'acts') { sun.position.set(-6, 12, 9); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 }) }
 else { sun.position.set(-50, 90, -30); sun.target.position.set(0, 0, -75); Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, near: 10, far: 220 }) }
 
@@ -116,10 +83,10 @@ const matrices = bones.value.array as Float32Array, at = new THREE.Vector3(), si
 /** One moment of the scene. Gives back how long the processor took over the movement, in ms. */
 function pose(seconds: number): number {
   const begun = performance.now(), lists: number[][] = [[], []]
-  players.forEach(({ player, person }, i) => {
-    const { clip, share } = player.write(seconds + shift[i], matrices, i * BONES * 12)
-    at.set(matrices[i * BONES * 12 + 3 + 12], 0.9, matrices[i * BONES * 12 + 11 + 12])
-    const pixels = (1.7 * height) / (2 * Math.tan(Math.PI / 9) * at.distanceTo(camera.position))
+  players.forEach(({ player, person, shift }, i) => {
+    const { clip, share } = player.write(seconds + shift, matrices, i * BONES * 12)
+    at.set(matrices[i * BONES * 12 + 3], 0.9, matrices[i * BONES * 12 + 11])
+    const pixels = (1.7 * height) / (2 * Math.tan((eye.fov * Math.PI) / 360) * at.distanceTo(camera.position))
     // a little further out than in, so that nobody flickers between the two
     simple[i] = pixels < SWAP * (simple[i] ? 1.06 : 1)
     lists[+simple[i]].push(i, person)
@@ -133,7 +100,7 @@ function pose(seconds: number): number {
   return performance.now() - begun
 }
 const stage = {
-  ready: true, seconds: LONG - 5,
+  ready: true,
   async draw(seconds: number) { pose(seconds); await renderer.renderAsync?.(world, camera) ?? renderer.render(world, camera) },
   /** Frames as fast as the screen asks for them: ms of the processor for the movement and for all of a frame, of the graphics chip, and between two frames. */
   async time(frames: number) {
