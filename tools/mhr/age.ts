@@ -18,12 +18,12 @@ export function aged(skin: Float32Array, triangles: Uint32Array, at: (joint: str
     years[v * 3 + 2] += trunk * front * line([0.06, 1], [0.15, 0])(wide) * (0.012 * line([0.01, 0], [0.09, 1], [0.21, 1], [0.33, 0])(y) - 0.009 * line([-0.07, 0], [-0.015, 1], [0.025, 0])(y))
     years[v * 3] += Math.sign(x) * trunk * beside * (0.008 * line([0.1, 0], [0.19, 1], [0.24, 1], [0.34, 0])(y) + 0.006 * line([-0.14, 0], [-0.02, 1], [0.05, 1], [0.18, 0])(y))
     // the seat loses its round, and the small of the back stays where it was when the pelvis tips under it
-    years[v * 3 + 2] += trunk * rear * line([-0.13, 0], [-0.05, 0.02], [0.02, 0.022], [0.1, 0.03], [0.17, 0.03], [0.36, 0])(y) * mix(line([0, 0.6], [0.05, 1])(wide), 1, line([0, 0], [0.08, 1])(y))
+    years[v * 3 + 2] += trunk * rear * line([-0.13, 0], [-0.1, 0.002], [-0.03, 0.02], [0.02, 0.022], [0.1, 0.03], [0.17, 0.03], [0.36, 0])(y) * mix(line([0, 0.6], [0.05, 1])(wide), 1, line([0, 0], [0.08, 1])(y))
     // over the breastbone the lower edge of the chest runs out
     years[v * 3 + 2] += trunk * front * 0.005 * bell(x, 0.05) * bell(y - 0.32, 0.03)
     // above the fork the skin of both sides is one
-    const free = line([0.004, 0], [0.03, 1])(wide), up = (y + thigh) / thigh, ahead = (z - knee[2]) / (Math.hypot(wide - knee[0], z - knee[2]) || 1)
-    if (y < 0) out(v, trunk * free * (up > 0 ? -line([0.05, 0], [0.4, 1], [0.6, 1], [0.92, 0])(up) * (0.007 * line([-0.2, 0], [0.7, 1])(ahead) + 0.009 * line([-0.2, 0], [0.7, 1])(-ahead)) : 0) - trunk * 0.008 * line([0.02, 0], [0.25, 1], [0.45, 0.6], [0.7, 0])((-y - thigh) / shin) * line([-0.1, 0], [0.7, 1])(-ahead))
+    const free = line([0.012, 0], [0.05, 1])(wide), up = (y + thigh) / thigh, ahead = (z - knee[2]) / (Math.hypot(wide - knee[0], z - knee[2]) || 1)
+    if (y < 0) out(v, trunk * free * (up > 0 ? -line([0.05, 0], [0.4, 1], [0.6, 1], [0.84, 0])(up) * (0.007 * line([-0.2, 0], [0.7, 1])(ahead) + 0.009 * line([-0.2, 0], [0.7, 1])(-ahead)) : 0) - trunk * 0.008 * line([0.02, 0], [0.25, 1], [0.45, 0.6], [0.7, 0])((-y - thigh) / shin) * line([-0.1, 0], [0.7, 1])(-ahead))
     // the breast empties at the top and rounds out below; over the bone it stays
     const breast = trunk * front * line([0.012, 0], [0.05, 1], [0.12, 1], [0.165, 0])(wide)
     fall[v * 3 + 2] += breast * (0.011 * bell(y - 0.3, 0.035) - 0.012 * bell(y - 0.41, 0.045))
