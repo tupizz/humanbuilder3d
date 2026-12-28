@@ -1,0 +1,46 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+  projects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Install the package in every example, as a stranger would
+        run: sh tools/library/try/setup.sh "$RUNNER_TEMP/projects"
+      - name: Run every piece of code in the documentation
+        run: node "$RUNNER_TEMP/projects/drive/drive.mjs" snippets
+        env:
+          REPO: ${{ github.workspace }}
+          SOFT: 1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: found
+          path: ${{ runner.temp }}/projects/shots
