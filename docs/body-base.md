@@ -56,6 +56,29 @@ Corpo, Movimento and Vida all ask `src/viewer/body/builder.ts` for a person.
 `measure()` answers with the finished body for movement and life, and `limits()` in `range.ts` holds every person inside what this body can be.
 The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men and 16 to 48 % for women.
 
+## Age and posture
+
+- **Sizes** (`src/person/years.ts`). Up to 31 years nothing changes. Later the waist grows, thighs, calves and shoulders lose, and the stature lost has all come from the trunk, so the limbs belong to somebody taller. `height` is the height of today.
+- **Shapes** (`tools/mhr/age.ts`). Two columns of the data: `years` is what sinks and spreads (belly, its sides, under it, hip bones, seat, small of the back, thigh, calf, cap of the shoulder), `fall` what hangs lower (chest, under the arm). The solver sets them first and puts tapes, depths and volume back over them.
+- **Posture** (`src/person/posture.ts`). Skin and joints at rest are bent along a line through the trunk that keeps its length. Limbs and head only move along, so arms hang plumb, the eyes stay level and no pose knows about it.
+  `person.posture` holds back, pelvis and head in standard deviations from people of the same age. The seed draws them, `o.back`, `o.pelvis` and `o.head` in the address change them, and three zeros give somebody up to 31 years the straight body of the model.
+  The bend changes the volume by a hundredth at most, and `skin.ts` puts it back over the trunk.
+- **Movement must not bend old people a second time.** `stoop` and `neck` in `src/motion/traits.ts` still do, by age.
+- **Weight.** Whoever comes without a share of fat weighs what people of Brazil weigh. With one, the muscle is drawn as before.
+
+Change of the tapes since 25 years at the survey's mean height and weight, less the change in NHANES III, in cm, women / men:
+
+| age | waist | seat | thigh | upper arm |
+| --- | --- | --- | --- | --- |
+| 45 | 0.0 / 0.0 | -0.8 / -0.3 | +0.8 / +0.8 | -0.1 / -0.1 |
+| 65 | +0.2 / +0.2 | -0.7 / -0.8 | +1.7 / +1.6 | -0.1 / -0.2 |
+| 75 | +0.4 / +0.5 | -0.8 / -1.2 | +1.7 / +1.6 | 0.0 / 0.0 |
+| 85 | +0.1 / +0.2 | -1.6 / -1.4 | +1.7 / +2.0 | -0.2 / -0.3 |
+
+Round of the upper back on the finished skin, steepest slope to steepest slope over 5 cm, 16 people each, women / men: 33 / 24 degrees at 25, 36 / 26 at 45, 40 / 33 at 65, 42 / 37 at 85.
+X-rays give 34 degrees under 40 years, 40 up to 60 and 48 over 60, measured on the vertebrae and not on the skin.
+Men start 10 degrees under that because the model's own back does.
+
 ## Shoulder and neck against the surveys
 
 40 women and 40 men, standing, in mm; the survey's number is what it expects of somebody of the same height and weight. The slope comes from the 1988 survey.
