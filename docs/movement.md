@@ -61,7 +61,8 @@ Our own choices, not measurements:
 - Everything about turning on the spot, standing idle, and the hands on stairs.
 - In a crouch: how deep somebody goes, less from 50 on; the hips further back and the trunk further ahead than recorded, because our ankles give less than those of the two people who were recorded; and the hands on the thighs, where those two let their arms hang.
   The weight goes straight from where it is upright to where it is at the lowest, and the feet stay flat where they stand: the recorded heels came up on the way.
-- In the first step: no longer than 0.95 of a step of the walk, because the recorded people were longer in the leg than some of ours and stepped into a lunge with them.
+- In the first two steps: no longer than 0.9 and 0.97 of a step of the walk. The recorded people took a whole one at once, and on our legs that was a lunge.
+- In the step that ends a walk: the foot in the air comes down nearer, as if the walk were 0.8 times as fast.
 - At the end of a stop: the body comes to rest where this person stands, and the arms sink with the speed. The recorded people stopped with their hips 14 to 18 cm further ahead and let the arms swing on for about a second.
 - On stairs: how far the head follows the eyes. That people look at the steps as they begin and end a flight, and up in between, is measured (Ghiani et al. 2023).
 - The running curves give the shank; the thigh is taken as the hip angle less 10 degrees of pelvis tilt, because the processed files have no pelvis.
@@ -245,25 +246,23 @@ The time of the foot on the floor is read from the markers alone.
 
 ## Where it stands
 
-`src/motion/joints.test.ts` compares hip, knee and ankle with the published mean, two standard deviations, over 90 % of the cycle.
+`src/motion/joints.test.ts` asks hip, knee and ankle to stay within two standard deviations of a mean for 90 % of the cycle.
+For stairs that is the published band.
+For walk and run it is the band of the recorded people, because few of them keep inside the published one: 36 % of 61 people at 0.88 m/s, 30 % of 131 at 1.26, 9 % of 45 at 1.58, and none of the 4 and 5 who ran at 2.5 and 3.5.
+The band of the run is wide, with so few people behind it, but it still catches our run when it comes 8 % of the stride late, or with the legs of a walk.
+On stairs few of the recorded 22 keep inside the published band either, but their treads were 41 to 44 cm deep and ours are 29 to 34, so they cannot say what our stairs should be.
 `src/motion/safety.test.ts` checks foot slide, penetration, ground force, speed jumps and limbs for six extreme adults.
 Every check that fails is written in `docs/move-baseline.json` with its value.
 `tools/known.ts` expects exactly those to fail: the suite is red when a new one fails, when one gets worse by more than 2 %, and when one passes and its name is still in the list.
 Our old engine alone is judged by a list of its own, `docs/engine-baseline.json`, with `npm run check:engine`: `src/life/waiting.ts` and `src/motion/walk.ts` still move people by it.
 `KNOWN=off npx vitest run src/motion` judges them all plainly, and the first lines of `tools/move-baseline.ts` say how to write the list again.
 
-The list holds 26 of 1277 checks, and it held 135 before stairs and crouching were learned.
-It was written again for the body of `body-real-1h`, with the first step, the stop, the crouch, the landing of the foot, the run round a bend and the way a foot leaves the floor repaired on it.
-Since the 63 that body began with, 37 names left it and none came.
-For the six extreme adults of `safety.test.ts`, 8 of 192 checks fail: 3 while running, 5 in a chain of orders.
-[docs/move-failures.md](move-failures.md) puts the longer list of our old engine beside the page, name by name.
-Three of the 26 are worse than before stairs and crouching were learned, by more than 2 %:
-
-| check | before | now | limit |
-| --- | --- | --- | --- |
-| heavy adult, running, least push of the floor | -0.0068 | -0.0135 | 0 |
-| man, up a flight of 0.146 m, share of the cycle in the band | 0.83 | 0.76 | 0.9 |
-| woman, running at 3.5 m/s, share of the cycle in the band | 0.88 | 0.80 | 0.9 |
+The list holds 7 of 1277 checks, and it held 26 before the walk, the first steps and the stairs were repaired after a critic had preferred our old engine in every walk.
+Of those 26, 8 left with the band of the recorded people in place of the published one, for walk and run.
+One left because the check that breaks a walk on purpose now breaks the walk of the page, where it broke one of the old engine.
+The other 10 were repaired.
+[docs/move-failures.md](move-failures.md) says what somebody would see of each of the 7, and puts the longer list of our old engine beside the page, name by name.
+Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
 
 A test stops at its first miss, so the list can hide a second one behind it.
 
@@ -272,10 +271,8 @@ That angle is computed: none of the recordings runs round a bend.
 
 What still fails, by kind:
 
-- Joints, 16 checks: hip, knee or ankle leave the band for 12 to 37 % of the cycle, walking, running and on stairs.
-- Trembling, 1 check: one tick in the hip of the heavy adult as a walk becomes a run.
-- The floor would have to pull, or push from outside the sole, 7 checks: running, and a chain of orders given one on top of another.
-- Two of their own: a heavy runner's speed does not carry over in one moment, and a shin four ticks ahead reads 1.6 times the fastest reference.
+- Stairs, 6 checks: hip, knee or ankle leave the published band for 20 to 60 % of the stride, going down and on a common step up.
+- One of its own: when the heavy runner is told to stop, the first foot down ends the fall in one frame.
 
 One defect has no check yet: somebody of 2 m who runs straight into a flight of stairs can jolt by 90 to 95 g, because the hips drop about 25 cm.
 Everybody else tried stays at 40 g or less there.

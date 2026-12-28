@@ -2,134 +2,39 @@
  "total": 1277,
  "failures": [
   {
-   "name": "a shin four ticks ahead and the whole walk is not",
-   "value": 1.6016,
-   "limit": 1.5
-  },
-  {
-   "name": "heavy adult chain the floor only pushes, and from under the feet",
-   "value": -0.10612,
-   "limit": 0
-  },
-  {
    "name": "heavy adult run speed carries over from one moment to the next",
-   "value": 0.56979,
+   "value": 0.56427,
    "limit": 0.5
   },
   {
-   "name": "heavy adult run the floor only pushes, and from under the feet",
-   "value": -0.013499,
-   "limit": 0
-  },
-  {
-   "name": "heavy walk to run trembles",
-   "value": 1,
-   "limit": 0
-  },
-  {
-   "name": "lean adult chain the floor only pushes, and from under the feet",
-   "value": -0.67345,
-   "limit": 0
-  },
-  {
-   "name": "man running at 2.5 m/s joints",
-   "value": 0.87805,
-   "limit": 0.9
-  },
-  {
-   "name": "man running at 3.5 m/s joints",
-   "value": 0.80488,
-   "limit": 0.9
-  },
-  {
    "name": "man stairs down joints with a riser of 0.146 m",
-   "value": 0.7561,
+   "value": 0.68293,
    "limit": 0.9
   },
   {
    "name": "man stairs down joints with a riser of 0.17 m",
-   "value": 0.68293,
-   "limit": 0.9
-  },
-  {
-   "name": "man stairs up joints with a riser of 0.146 m",
-   "value": 0.7561,
+   "value": 0.80488,
    "limit": 0.9
   },
   {
    "name": "man stairs up joints with a riser of 0.17 m",
-   "value": 0.78049,
-   "limit": 0.9
-  },
-  {
-   "name": "man walking at 1.26 m/s joints",
-   "value": 0.70732,
-   "limit": 0.9
-  },
-  {
-   "name": "man walking at 1.58 m/s joints",
    "value": 0.63415,
-   "limit": 0.9
-  },
-  {
-   "name": "small adult chain the floor only pushes, and from under the feet",
-   "value": -0.60363,
-   "limit": 0
-  },
-  {
-   "name": "small adult run the floor only pushes, and from under the feet",
-   "value": -0.011168,
-   "limit": 0
-  },
-  {
-   "name": "tall adult chain the floor only pushes, and from under the feet",
-   "value": -0.69133,
-   "limit": 0
-  },
-  {
-   "name": "woman running at 2.5 m/s joints",
-   "value": 0.80488,
-   "limit": 0.9
-  },
-  {
-   "name": "woman running at 3.5 m/s joints",
-   "value": 0.80488,
    "limit": 0.9
   },
   {
    "name": "woman stairs down joints with a riser of 0.146 m",
-   "value": 0.82927,
-   "limit": 0.9
-  },
-  {
-   "name": "woman stairs down joints with a riser of 0.17 m",
    "value": 0.78049,
    "limit": 0.9
   },
   {
-   "name": "woman stairs up joints with a riser of 0.146 m",
-   "value": 0.87805,
+   "name": "woman stairs down joints with a riser of 0.17 m",
+   "value": 0.73171,
    "limit": 0.9
   },
   {
    "name": "woman stairs up joints with a riser of 0.17 m",
-   "value": 0.68293,
-   "limit": 0.9
-  },
-  {
-   "name": "woman walking at 1.26 m/s joints",
-   "value": 0.70732,
-   "limit": 0.9
-  },
-  {
-   "name": "woman walking at 1.58 m/s joints",
    "value": 0.63415,
    "limit": 0.9
-  },
-  {
-   "name": "young adult chain the floor only pushes, and from under the feet",
-   "value": -0.65916,
-   "limit": 0
   }
  ]
 }
