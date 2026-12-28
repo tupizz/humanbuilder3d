@@ -74,11 +74,9 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Where long hair lies in many layers a gap between the locks shows the layer below, lit nearly as they are.
     const layers = hung ? smoothstep(25, 60, d) * smoothstep(12, 35, Math.abs(scalp.parting(q))) * (1 - parts) * (1 - pale) : 0
     const shade = Math.max(under, Math.min(1, tinted), soft, 0.8 * beard * (1 - pale) * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
-    // Short hair hands on the light that the skin gives back, and dark skin gives little.
-    const lit = lerp(Math.min(1, (paint.color[to * 3] + paint.color[to * 3 + 1] + paint.color[to * 3 + 2]) / 0.75), 1, smoothstep(15, 70, length))
-    // A white beard lights the skin as white hair does, and is thinner.
-    const chin = 0.8 * pale * beard * smoothstep(1, 5, spec.beardLength)
-    if (chin > 0) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] += (spec.white[k] * lerp(0.7, 1.5, lit) - paint.color[to * 3 + k]) * chin
+    // Between the hairs of a white beard one sees the skin, a third of the way to their colour, and less towards its edge.
+    const chin = 0.33 * pale * beard ** 2 * smoothstep(1, 5, spec.beardLength)
+    if (chin > 0) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] += (spec.white[k] - paint.color[to * 3 + k]) * chin
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * pale, 14 * layers), (cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * (falls ? lerp(1.6, 1, pale) : 1) * (1 + 5 * layers) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
   }
 }
