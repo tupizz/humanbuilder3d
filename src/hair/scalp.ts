@@ -72,6 +72,8 @@ export const shavedShare = (v: number) => v ** 1.3
 
 /** mm along the skin for a degree round the head */
 const DEGREE = 1.31
+/** mm to either side of the edge of full bangs over which the hair turns from one way to the other */
+const SEAM = 16
 
 /** The whole hairline as it shows when the hair is tied back, round the ear and all, in mm above it: docs/hair-tied.md has its measures. */
 function baredLine(places: Places, local: (p: V3) => V3, front: number, male: boolean, spec: HairSpec, seed: number) {
@@ -236,11 +238,12 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   })
 
   /** The front of the crown, a finger or two behind the hairline, in a blunt wedge. */
-  const bangs = (q: V3) => {
-    if (spec.bangs === 'none' || q[2] < 20) return false
+  const bangs = (q: V3) => spec.bangs !== 'none' && q[2] >= 20 && within(q) > 0
+  /** mm from the edge of the bangs, inwards */
+  const within = (q: V3) => {
     const wide = spec.bangs === 'full' ? 58 : 44, deep = spec.bangs === 'full' ? 46 : 34
     const x = Math.abs(q[0]) + 3 * wobble(seed + 4, q[2] / 9)
-    return x < wide && inside(q) + (8 * x) / wide < deep
+    return Math.min(wide - x, deep - inside(q) - (8 * x) / wide)
   }
 
   /** mm to the side of the parting, or of the middle of the back where it has ended */
@@ -301,7 +304,11 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       // Beside bangs the hair of the temple falls straight down and closes the gap to them.
       const down = spec.bangs === 'none' ? 0 : 0.85 * smoothstep(5, 30, q[2]) * smoothstep(38, 52, Math.abs(q[0])) * smoothstep(100, 80, q[1])
       if (down) d = [d[0] * (1 - down) + side * 0.15 * down, d[1] - down, d[2] * (1 - down) + (spec.bangs === 'full' ? 0.5 : 0.12) * down]
-      if (fore) d = spec.bangs === 'full' ? [0.017 * q[0], -0.6, 1] : [side * 0.95, -0.4, 0.5]
+      // Full bangs and the hair beside them turn into each other, or they would shine apart along a line.
+      if (spec.bangs === 'full') {
+        const turn = smoothstep(-SEAM, SEAM, within(q)) * smoothstep(0, 20, q[2]), ahead = fore ? Math.max(0.5, turn) : Math.min(0.5, turn)
+        d = add(scale(normalize(d), 1 - ahead), scale(normalize([0.017 * q[0], -0.6, 1]), ahead))
+      } else if (fore) d = [side * 0.95, -0.4, 0.5]
     } else {
       // Out of the whorl in a spiral; forward on top, down at the sides and back.
       const ahead = spec.way === 'forward', away = sub(q, whorl)

@@ -360,7 +360,7 @@ function growLong(g: Growth): Strand[] {
     // On back and chest the locks lie in layers, clear of the folds of a shirt.
     // The field has cells of 8 mm and sees the narrow rim of the ear nearly 2 mm too low.
     const byEar = (p: V3) => { const q = scalp.local(p); return smoothstep(56, 64, Math.abs(q[0])) * smoothstep(-50, -30, q[1]) * smoothstep(50, 34, q[1]) * smoothstep(-50, -35, q[2]) * smoothstep(30, 15, q[2]) }
-    const clear = () => { for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008 + (curly ? 0 : 0.0042 * byEar(points[i])) + (full ? (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, points[i][1]) : 0)) }
+    const clear = () => { for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008 + (curly ? 0 : 0.006 * byEar(points[i])) + (full ? (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, points[i][1]) : 0)) }
     const points = wave(l.points, l.length, radius * (0.4 + 0.5 * drift(noise + 11, l.q, 33) + 1.0 * random.next()), pitch * (1 + 0.18 * drift(noise + 13, l.q, 45) + 0.06 * random.normal()), 2.4 * drift(noise + 5, l.q, 55) + 0.35 * random.normal(), centre)
     clear()
     if (!curly) {
