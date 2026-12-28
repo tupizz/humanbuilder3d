@@ -60,6 +60,8 @@ const SCENES: Record<string, { size: [number, number]; people: unknown[]; look: 
 const FACES = [
   { seed: 7, sex: 'female', height: 1.68, weight: 64 }, { seed: 118, sex: 'male', age: 68, origins: { africa: 1 }, hair: { style: 'coils', color: 'gray' } }, { seed: 52, sex: 'female', age: 24, origins: { eastAsia: 1 }, hair: { style: 'bob' } }, { seed: 91, sex: 'male', age: 36, origins: { americas: 1, europe: 1 }, hair: { style: 'curlytop' } },
 ]
+const AGES = [22, 45, 68, 88].map((age) => ({ seed: 64, sex: 'female', age, hair: { style: 'pixie' } }))
+const SKINS = [[0.03, 'europe', 'sidepart'], [0.2, 'eastAsia', 'bob'], [0.42, 'americas', 'crop'], [0.68, 'westAsia', 'pixie'], [0.95, 'africa', 'buzz']].map(([melanin, origin, style], i) => ({ seed: 80 + i, age: 30, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style } }))
 const HAIR = ['buzz', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
 
 try {
@@ -92,12 +94,12 @@ try {
     webp(`${name}.webp`, await page.screenshot())
     await page.close()
   }
-  for (const [name, list] of [['face', FACES], ['hair', HAIR.map((style, i) => ({ seed: 60 + i, hair: { style }, age: 22 + i * 2 }))]] as const) if (wants(name)) {
+  for (const [name, list, names] of [['face', FACES, [1, 2, 3, 4]], ['age', AGES, [22, 45, 68, 88]], ['skin', SKINS, [1, 2, 3, 4, 5]], ['hair', HAIR.map((style, i) => ({ seed: 60 + i, hair: { style }, age: 22 + i * 2 })), HAIR]] as const) if (wants(name)) {
     const page = await open(480, 600)
     for (const [i, who] of list.entries()) {
       await page.evaluate(`STUDIO.head(${JSON.stringify(who)}, ${name === 'hair' ? 42 : 18}, ${name === 'hair' ? 0.42 : 0.36})`)
       await page.waitForTimeout(1500)
-      webp(`${name}-${name === 'hair' ? HAIR[i] : i + 1}.webp`, await page.screenshot(), 80)
+      webp(`${name}-${names[i]}.webp`, await page.screenshot(), 80)
     }
     await page.close()
   }
@@ -113,6 +115,31 @@ try {
     webp(`${name}.webp`, execFileSync('cat', [join(dir, '0000.png')], { maxBuffer: 1e8 }))
     rmSync(dir, { recursive: true })
     await page.close()
+  }
+  // the examples as they are, with the library of this checkout; REACT is a folder where react-three-fiber was installed, for the one that uses it
+  if (wants('examples')) for (const name of ['vite', 'own-lights', 'react-three-fiber', 'next', 'html']) {
+    const react = process.env.REACT, reacts = name === 'react-three-fiber' || name === 'next', root = name === 'next' ? join(import.meta.dirname, '../out/next-picture') : join(import.meta.dirname, '../examples', name)
+    if (reacts && !react) continue
+    if (name === 'next') {
+      // its scene in an empty page, which is what Next.js gives it
+      mkdirSync(root, { recursive: true })
+      writeFileSync(join(root, 'index.html'), `<!doctype html><body style="margin:0"><div id="root"></div><script type="module">import { createElement } from 'react'; import { createRoot } from 'react-dom/client'; import Scene from '/@fs${join(import.meta.dirname, '../examples/next/app/scene.tsx')}'; createRoot(document.querySelector('#root')).render(createElement(Scene))</script>`)
+    }
+    const own = await createServer({
+      root, configFile: false, logLevel: 'error', cacheDir: join(import.meta.dirname, '../out/vite', name), server: { port: 0, host: '127.0.0.1', fs: { strict: false } },
+      resolve: { alias: [
+        { find: /^humanbuilder3d\/three$/, replacement: join(import.meta.dirname, '../src/three/index.ts') },
+        ...(reacts ? [{ find: /^(react|react-dom|@react-three\/fiber)(\/.*)?$/, replacement: `${react}/node_modules/$1$2` }] : []),
+      ], dedupe: ['three'] },
+    })
+    await own.listen()
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 }, deviceScaleFactor: 1.6 })
+    page.on('pageerror', (e) => console.error(name, e.message))
+    await page.goto(own.resolvedUrls!.local[0])
+    await page.waitForTimeout(9000)
+    webp(`example-${name}.webp`, await page.screenshot(), 80)
+    await page.close()
+    await own.close()
   }
 } finally {
   await browser.close()

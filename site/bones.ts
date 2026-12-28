@@ -2,26 +2,38 @@
 import * as THREE from 'three/webgpu'
 
 export interface Figure { width: number; height: number; top: number; feet: number; bones: string }
+type Point = readonly [number, number]
 export function bonesOf(scene: THREE.Object3D, camera: THREE.Camera, { clientWidth: width, clientHeight: height }: HTMLCanvasElement): Figure {
   const place = new THREE.Vector3(), lines: string[] = [], show = (n: number) => n.toFixed(1)
-  const at = (p: THREE.Vector3) => { p.project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height] as const }
-  let mesh: THREE.SkinnedMesh | undefined, crown = 0
+  const at = (p: THREE.Vector3): Point => { p.project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height] }
+  const line = (a: Point, b: Point) => void (Math.hypot(a[0] - b[0], a[1] - b[1]) > 1 && lines.push(`M${a.map(show).join(' ')}L${b.map(show).join(' ')}`))
+  const skins: THREE.SkinnedMesh[] = []
   scene.updateMatrixWorld(true)
-  scene.traverse((o) => {
-    if (!(o instanceof THREE.SkinnedMesh)) return
-    mesh ??= o
-    o.geometry.computeBoundingBox()
-    crown = Math.max(crown, o.geometry.boundingBox!.max.y)
-  })
-  const { bones } = mesh!.skeleton
+  scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh && !o.name.startsWith('hair')) skins.push(o) })
+  const { bones } = skins[0].skeleton, of = (name: string) => at(bones.find((b) => b.name === name)!.getWorldPosition(place))
+
+  // the head is an oval around the skin above the chin, wherever it is turned
+  const high: THREE.Vector3[] = []
+  for (const skin of skins) for (let i = 0; i < skin.geometry.getAttribute('position').count; i++) high.push(skin.localToWorld(skin.getVertexPosition(i, new THREE.Vector3())))
+  const crown = high.reduce((most, { y }) => Math.max(most, y), 0), seen = high.filter(({ y }) => y > crown - 0.2).map(at)
+  const [left, right, top, chin] = [0, 0, 1, 1].map((axis, i) => (i % 2 ? Math.max : Math.min)(...seen.map((p) => p[axis]).reduce(([low, most], v) => [Math.min(low, v), Math.max(most, v)], [Infinity, -Infinity])))
+  const cx = (left + right) / 2, cy = (top + chin) / 2, rx = (right - left) / 2, ry = (chin - top) / 2
+  lines.push(`M${show(left)} ${show(cy)}a${show(rx)} ${show(ry)} 0 1 1 ${show(2 * rx)} 0a${show(rx)} ${show(ry)} 0 1 1 ${show(-2 * rx)} 0`)
+
+  // the collar bones leave the spine together, and the neck ends under the skull
+  const inner = [of('clavicle_l'), of('clavicle_r')], collar: Point = [(inner[0][0] + inner[1][0]) / 2, (inner[0][1] + inner[1][1]) / 2]
+  for (const side of ['l', 'r']) line(collar, of(`upperarm_${side}`))
+  const neck = of('head'), out = (t: number) => ((collar[0] + (neck[0] - collar[0]) * t - cx) / rx) ** 2 + ((collar[1] + (neck[1] - collar[1]) * t - cy) / ry) ** 2 > 1
+  let t = 0
+  while (t < 1 && out(t)) t += 0.01
+  line(collar, [collar[0] + (neck[0] - collar[0]) * t, collar[1] + (neck[1] - collar[1]) * t])
+  const spine = bones.find((b) => b.name === 'clavicle_l')!.parent!.name
+  line(of(spine), collar)
   for (const bone of bones) {
     const parent = bone.parent as THREE.Bone | null
-    // eyes and jaw hang on the head, which is drawn round below
-    if (!parent?.isBone || !bones.includes(parent) || parent === bones[0] || parent.name === 'head') continue
-    const [ax, ay] = at(parent.getWorldPosition(place)), [bx, by] = at(bone.getWorldPosition(place))
-    if (Math.hypot(ax - bx, ay - by) > 1) lines.push(`M${show(ax)} ${show(ay)}L${show(bx)} ${show(by)}`)
+    // eyes and jaw hang on the head; collar and neck are drawn above
+    if (!parent?.isBone || !bones.includes(parent) || parent === bones[0] || parent.name === 'head' || /^(clavicle|scapula|shoulder_half|neck|head)/.test(bone.name) || /^upperarm_[lr]$/.test(bone.name)) continue
+    line(of(parent.name), of(bone.name))
   }
-  const head = bones.find((b) => b.name === 'head')!.getWorldPosition(new THREE.Vector3()), tall = 0.115, [cx, cy] = at(place.set(head.x, crown - tall, head.z + 0.02)), ry = Math.abs(at(place.set(head.x, crown, head.z + 0.02))[1] - cy), rx = ry * 0.76
-  lines.push(`M${show(cx - rx)} ${show(cy)}a${show(rx)} ${show(ry)} 0 1 1 ${show(2 * rx)} 0a${show(rx)} ${show(ry)} 0 1 1 ${show(-2 * rx)} 0`)
   return { width, height, top: at(place.set(0, crown, 0))[1], feet: at(place.set(0, 0, 0))[1], bones: lines.join('') }
 }

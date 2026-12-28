@@ -46,9 +46,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .foot a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .foot a:hover { color: var(--ink); text-decoration: underline; }
 
-.code { position: relative; background: var(--code); border-radius: 14px; }
+.code { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; background: var(--code); border-radius: 14px; }
 .code pre { overflow-x: auto; padding: 18px 20px; font: 14px/1.6 var(--mono); tab-size: 2; border-radius: inherit; }
-.code code { display: inline-block; min-width: 100%; padding-right: 76px; font: inherit; }
+.code code { font: inherit; }
 /* a command is read whole; code keeps its lines */
 .code[data-kind='sh'] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code i { font-style: normal; }
@@ -56,7 +56,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .code .text { color: var(--text); }
 .code .word { color: var(--word); }
 .code .number { color: var(--number); }
-.copy { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 14px; font-size: 14px; border: 0; border-radius: 999px; background: var(--paper); color: var(--on-paper); box-shadow: 0 0 0 8px var(--code), -14px 0 12px 8px var(--code); }
+.copy { position: relative; margin: 11px 10px 0 0; min-height: 36px; padding: 0 14px; font-size: 14px; border: 0; border-radius: 999px; background: var(--paper); color: var(--on-paper); }
+/* where there is no room beside the lines, the button has a line of its own */
+@media (max-width: 700px) {
+  .code:not([data-kind='sh']) { grid-template-columns: minmax(0, 1fr); }
+  .code:not([data-kind='sh']) .copy { order: -1; justify-self: end; margin-top: 10px; }
+  .code:not([data-kind='sh']) pre { padding-top: 2px; }
+}
 .copy::before { content: ''; position: absolute; inset: -4px; }
 .copy:hover { opacity: 0.88; }
 html:not(.live) .copy { display: none; }

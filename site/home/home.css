@@ -23,6 +23,9 @@
 .made, .get { padding: 28px 16px 0; }
 .made h2, .get h2 { font-size: 20px; margin-bottom: 12px; }
 .made > a, .get > a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; }
+.made #made { grid-template-columns: minmax(0, 1fr); }
+.made #made .copy { position: absolute; top: -44px; right: 0; margin: 0; }
+.made #made pre { padding: 16px; font-size: 12.5px; }
 .get { padding-block: 40px 64px; }
 
 /* on a phone the person stands between the words and the controls */
@@ -37,7 +40,7 @@
   .words p { margin-top: 20px; font-size: 19px; max-width: 19em; }
   .panel, .made { grid-column: 2; position: relative; }
   .made { grid-row: 1; align-self: end; padding: 80px 0 20px; }
-  .made .code pre { font-size: 13px; max-height: 300px; }
+  .made #made pre { font-size: 13px; max-height: max(200px, calc(100svh - 470px)); }
   .panel { grid-row: 2; border-radius: 18px; padding: 14px 18px 10px; }
   .figure .line { left: 18%; width: 64%; }
   .failed { grid-column: 2; margin: 0; }
@@ -58,7 +61,7 @@
 .show.clothes img { height: 80vw; object-fit: cover; }
 .heads { display: flex; gap: 2px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .heads img { flex: none; width: 58vw; scroll-snap-align: start; }
-.hair .heads img { width: 40vw; }
+:is(.hair, .skin) .heads img { width: 40vw; }
 .facts { display: grid; gap: 40px; padding: 56px 16px 72px; }
 .facts h2 { font-size: 22px; margin-bottom: 12px; }
 .facts dt { font-size: 40px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -75,10 +78,11 @@
   .show.body > div:last-child, .show.clothes > div:last-child { position: static; display: flex; gap: 40px; align-items: baseline; width: auto; padding: 20px clamp(24px, 2.6vw, 40px) 56px; }
   .show :is(p) { margin: 12px 0 4px; }
   .show.body p, .show.clothes p { margin: 0; }
-  .show.face, .show.hair { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: end; padding-left: clamp(24px, 2.6vw, 40px); }
-  .show.face > div:last-child, .show.hair > div:last-child { position: static; order: -1; padding-bottom: 24px; }
+  .show:is(.face, .hair, .age, .skin) { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: end; padding-left: clamp(24px, 2.6vw, 40px); }
+  .show:is(.face, .hair, .age, .skin) > div:last-child { position: static; order: -1; padding-bottom: 24px; }
   .heads img { width: 25%; min-width: 230px; }
   .hair .heads { flex-wrap: wrap; }
+  .skin .heads img { width: 20%; min-width: 0; }
   .hair .heads img { width: calc(20% - 2px); min-width: 0; }
   .show.walk video { width: 62%; margin-left: auto; }
   .show.look video { width: 46%; margin-left: auto; }
