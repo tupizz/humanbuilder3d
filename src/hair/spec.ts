@@ -98,16 +98,16 @@ export function hairSpec(person: Person): HairSpec {
   const loss = male && lossDraw < chance ? clamp01(0.15 + depthDraw * 0.6 * clamp01((age - 14) / 30) + Math.max(0, age - 40) * 0.008) : 0
   const thinning = !male && age >= 18 && random.next() < clamp01(0.12 + (age - 25) * 0.0085) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
 
-  const older = clamp01((age - 30) / 40)
+  const older = clamp01((age - 30) / 40), late = clamp01((age - 45) / 20)
   const bare = wanted.length === 'bald' && !wanted.style
   const usual = (name: StyleName) => {
     const s: Style = STYLES[name]
-    return s.curls.includes(curl) ? (male ? s.men : s.women) * (1 + ((s.older ?? 1) - 1) * older) : 0
+    return s.curls.includes(curl) ? (male ? s.men : s.women) * (1 + ((s.older ?? 1) - 1) * older) * (1 + ((s.late ?? 1) - 1) * late) : 0
   }
   // Of the length that was asked for; what nobody of this sex usually wears only if there is nothing else.
   const asked = STYLE_NAMES.filter((name) => STYLES[name].cut === wanted.length)
-  // A man who has lost much of it shaves the rest.
-  const from = asked.length ? asked : loss > 0.5 ? (['buzz'] as const) : STYLE_NAMES.filter((name) => READY.has(name))
+  // A man who has lost much of it keeps the rest short.
+  const from = asked.length ? asked : loss > 0.5 ? (['crewcut', 'coilfade'] as const) : STYLE_NAMES.filter((name) => READY.has(name) && !(STYLES[name] as Style).asked?.includes(curl) && person.muscle / (1 - person.fat) <= ((STYLES[name] as Style).heaviest ?? Infinity))
   const some = from.some((name) => usual(name) > 0)
   const fits = from.some((name) => (STYLES[name].curls as Curl[]).includes(curl))
   const drawn = weighted(random, Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))) as StyleName

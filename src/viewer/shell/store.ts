@@ -6,8 +6,13 @@ export interface PersonStore {
   set(patch: PersonPatch): void
   /** a new seed: another person */
   shuffle(): void
+  /** who comes with the next shuffles */
+  next(count: number): Person[]
   subscribe(listener: (person: Person) => void): () => void
 }
+
+// the seed moves on by a fixed step, so the same taps give the same people
+const after = ({ seed }: Person): Person => createPerson((Math.imul(seed, 1664525) + 1013904223) >>> 0)
 
 /** The person shown on the page, kept in the address. */
 export function createStore(): PersonStore {
@@ -33,9 +38,13 @@ export function createStore(): PersonStore {
       publish()
     },
     shuffle() {
-      // the seed moves on by a fixed step, so the same taps give the same people
-      person = createPerson((Math.imul(person.seed, 1664525) + 1013904223) >>> 0)
+      person = after(person)
       publish()
+    },
+    next(count) {
+      const people = [after(person)]
+      while (people.length < count) people.push(after(people.at(-1)!))
+      return people
     },
     subscribe(listener) {
       listeners.add(listener)

@@ -5,7 +5,7 @@ import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
-export const ATLAS_COLUMNS = 13
+export const ATLAS_COLUMNS = 16
 const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
@@ -135,6 +135,24 @@ function curl(random: Rng, count: number): Hair[] {
   })
 }
 
+/** A spring of hair: five bunches that wind side by side, in front on the way down to the right and behind on the way back, and a few hairs that wind on their own. Stands for two turns and repeats; `hand` -1 winds the other way. */
+function ringlet(random: Rng, count: number, hand: number): Hair[] {
+  const bunches = Array.from({ length: 5 }, (_, i) => ({ beside: (i - 2) * 0.36 + random.range(-0.06, 0.06), radius: 0.33 + 0.05 * random.next(), shade: random.next(), phase: random.range(0, 6.283) }))
+  return Array.from({ length: count }, (_, i) => {
+    const bunch = bunches[i % 5], alone = random.next() < 0.12
+    const beside = bunch.beside + (alone ? 0.3 : 0.1) * random.normal(), radius = bunch.radius + (alone ? 0.06 : 0.018) * random.normal(), z = random.next(), bob = random.range(0, 6.283)
+    return {
+      whole: true, samples: 3000, half: alone ? 0.0045 : 0.006, shade: 0.6 * bunch.shade + 0.4 * random.next(),
+      at(t, out) {
+        const a = t * 6.283 * 2 + 0.55 * beside + 0.13 * Math.sin(t * 6.283 + bunch.phase) + 0.08 * Math.sin(t * 12.566 + bob)
+        out[0] = 0.5 + hand * Math.max(-0.47, Math.min(0.47, 0.92 * radius * Math.sin(a) + 0.13 * beside))
+        out[1] = 0.57 + 0.28 * Math.cos(a) + 0.15 * z
+        out[2] = t * 0.9999
+      },
+    }
+  })
+}
+
 /** Cut hair a few millimetres long: many roots all along the ribbon, nearly parallel. The column stands for 5 by 10 mm. */
 function clipped(random: Rng, count: number): Hair[] {
   return Array.from({ length: count }, () => {
@@ -182,17 +200,36 @@ function braid(random: Rng, count: number): Hair[] {
   })
 }
 
-/** A loc: matted hair wound round itself, with short ends standing off. Stands for 7 by 80 mm and repeats. */
+/** A loc: hair matted to felt that runs along it in no order, thicker here and thinner there, with short ends standing off. Stands for 8 by 90 mm and repeats. */
 function loc(random: Rng, count: number): Hair[] {
   return Array.from({ length: count }, (_, i) => {
-    const loose = i % 4 === 0, phase = random.range(0, 6.283), turns = 2 + Math.floor(random.next() * 5), r = 0.2 + random.next() * 0.17, hand = random.next() < 0.7 ? 1 : -1, from = random.next() * 0.93
+    const loose = i % 5 === 0, phase = random.range(0, 6.283), r = 0.36 * Math.sqrt(random.next()), hand = random.next() < 0.5 ? 1 : -1, from = random.next() * 0.93
+    const own = random.range(0, 6.283), other = random.range(0, 6.283), slow = 1 + Math.floor(random.next() * 3), quick = 4 + Math.floor(random.next() * 6)
     return {
-      whole: !loose, samples: loose ? 300 : 2600, half: loose ? 0.007 : 0.013, shade: random.next(),
+      whole: !loose, samples: loose ? 300 : 2600, half: loose ? 0.006 : 0.012, shade: 0.3 + 0.4 * random.next(),
       at(t, out) {
-        const a = hand * t * 6.283 * turns + phase
-        out[0] = loose ? 0.5 + hand * (0.28 + 0.2 * t * r * 4) : 0.5 + r * Math.sin(a) + 0.03 * Math.sin(t * 6.283 * 3)
-        out[1] = loose ? 0.2 : 0.45 + r * 1.1 * Math.cos(a)
-        out[2] = loose ? from + 0.05 * t : t * 0.9999
+        const a = phase + 0.8 * Math.sin(t * 6.283 * slow + own) + 0.35 * Math.sin(t * 6.283 * quick + other)
+        const thick = 0.95 + 0.11 * Math.sin(t * 6.283 * 2 + 1) + 0.09 * Math.sin(t * 6.283 * 5) + 0.06 * Math.sin(t * 6.283 * 9 + 2)
+        out[0] = loose ? 0.5 + hand * (0.3 + 0.14 * t) : 0.5 + r * thick * Math.sin(a) + 0.03 * Math.sin(t * 6.283 * 3)
+        out[1] = loose ? 0.2 : 0.45 + r * 1.4 * Math.cos(a)
+        out[2] = loose ? from + 0.025 * t : t * 0.9999
+      },
+    }
+  })
+}
+
+/** Hair twisted round itself, with a few short ends standing off. Stands for 7 by 80 mm and repeats. */
+function twist(random: Rng, count: number): Hair[] {
+  return Array.from({ length: count }, (_, i) => {
+    const loose = i % 9 === 0, phase = random.range(0, 6.283), r = 0.1 + 0.26 * Math.sqrt(random.next()), hand = random.next() < 0.5 ? 1 : -1, from = random.next() * 0.93, own = random.range(0, 6.283)
+    return {
+      whole: !loose, samples: loose ? 300 : 2600, half: loose ? 0.006 : 0.014, shade: random.next(),
+      at(t, out) {
+        const a = t * 6.283 * 4 + phase + 0.5 * Math.sin(t * 6.283 * 3 + own)
+        const thick = 1 + 0.1 * Math.sin(t * 6.283 * 5) + 0.07 * Math.sin(t * 6.283 * 8 + 2)
+        out[0] = loose ? 0.5 + hand * (0.32 + 0.12 * t) : 0.5 + r * thick * Math.sin(a) + 0.025 * Math.sin(t * 6.283 * 3)
+        out[1] = loose ? 0.2 : 0.4 + r * 1.55 * Math.cos(a)
+        out[2] = loose ? from + 0.03 * t : t * 0.9999
       },
     }
   })
@@ -212,7 +249,10 @@ export function lockAtlas(): Mips {
   bake(data, Column.stubble, stubble(random, 80))
   bake(data, Column.sparse, stubble(random, 24))
   bake(data, Column.braid, braid(random, 90))
-  bake(data, Column.loc, loc(random, 110))
+  bake(data, Column.loc, loc(random, 170))
+  bake(data, Column.twist, twist(random, 130))
   bake(data, Column.curl, curl(random, 40))
+  bake(data, Column.ringlet, ringlet(random, 95, 1))
+  bake(data, Column.mirrored, ringlet(random, 95, -1))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }

@@ -1,6 +1,6 @@
 // The maps of one scalp, in the head frame (mm, origin between the ear canals): hairline, density,
 // length, parting, whorl and the direction the hair is combed or grows.
-import { cross, dot, normalize, smoothstep, sub, scale, add, type V3 } from '../head/math.ts'
+import { cross, dot, lerp, normalize, smoothstep, sub, scale, add, type V3 } from '../head/math.ts'
 import type { Places } from './places.ts'
 import { createRng } from '../person/rng.ts'
 import type { HairSpec } from './spec.ts'
@@ -23,6 +23,15 @@ function curve(points: [number, number][], v: number): number {
     if (v <= b[0]) return a[1] + (b[1] - a[1]) * smoothstep(0, 1, (v - a[0]) / (b[0] - a[0]))
   }
   return points[points.length - 1][1]
+}
+
+/** The maps ask each other about one point many times over, so the last answer is kept. */
+function kept(f: (q: V3) => number) {
+  let x = NaN, y = NaN, z = NaN, last = 0
+  return (q: V3) => {
+    if (q[0] !== x || q[1] !== y || q[2] !== z) (last = f(q)), ([x, y, z] = q)
+    return last
+  }
 }
 
 /** The skull these maps are drawn for, mm: half breadth, top, front, back. Every other head is measured in its shares. */
@@ -53,6 +62,9 @@ export interface Scalp {
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
 export const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
+/** Where long braids and locs grow, 0 over the temple in front of the ear. Cornrows run back over it. */
+export const planted = (spec: HairSpec, q: V3) => (spec.way === 'parted' ? 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1]) : 1)
+
 /** Share of the stubs that stand where the density of a shaved head is `v`: what is drawn and what tints the skin. */
 export const shavedShare = (v: number) => v ** 1.3
 
@@ -72,6 +84,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   // Nothing hangs over the edge of clipped hair, so it comes closer.
   else if (spec.cut === 'shaved') (ear.ry -= 6), (ear.rz -= 6)
   else if (spec.male && spec.cut === 'short') (ear.ry -= 3), (ear.rz -= 3)
+  // Coils stand out over the ear and hide where they start.
+  else if (spec.curl === 'coily' && spec.cut !== 'braids' && spec.cut !== 'locs') (ear.ry -= 7), (ear.rz -= 6)
 
   // A shaved head hides how far the hair went back.
   const shaved = spec.cut === 'shaved', back = spec.recession * (shaved ? 0.4 : 1)
@@ -86,9 +100,9 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     [32, front - 6 + 30 * back],
     [43, front - 30 + 14 * back],
     [52, 44],
-    [57, 34],
-    [61, -10],
-    [80, -13],
+    [60, 28],
+    [70, 6],
+    [77, 0],
     [84, 24],
     [105, 24],
     [125, -20],
@@ -98,10 +112,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     [0, front + back * back * 34],
     [20, front - 1 + back * back * 26],
     [38, front + (male ? temple : -9)],
-    [52, front - (male ? 24 - 8 * back : 31)],
-    [63, male ? 22 : 24],
-    [70, male ? -8 : 8],
-    [76, male ? -12 : 0],
+    // Between braids the skin shows the line itself, and it slopes down to the ear without a corner.
+    ...(spec.cut === 'braids' && spec.way === 'back' ? [[50, front - 28], [60, 44], [68, 18], [76, 2]] : [[52, front - (male ? 24 - 8 * back : 31)], [63, male ? 22 : 24], [70, male ? -8 : 8], [76, male ? -12 : 0]]) as [number, number][],
     [82, 24],
     ...(spec.cut === 'tied' ? [[104, 8], [116, -20]] : [[105, 34], [125, -8]]) as [number, number][],
     [145, -34],
@@ -117,7 +129,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const phase = random.range(0, 100)
   /** mm from the bare skin round the ear */
   const earGap = (q: V3) => (Math.abs(q[0]) > 55 ? (Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry) - 1) * Math.min(ear.rz, ear.ry) : Infinity)
-  const inside = (q: V3) => {
+  const inside = kept((q) => {
     const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
     const side = q[0] < 0 ? 57 : 0
     const ragged = (wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9) * (spec.cut === 'shaved' ? 0.4 : 1)
@@ -130,11 +142,11 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     const turn = (angle * Math.PI) / 180, edge = 1 / Math.hypot(Math.sin(turn) / SKULL.half, Math.cos(turn) / (SKULL.front - 5))
     const back = d > 0 ? Math.max(0, edge - Math.hypot(q[0], q[2] + 5)) * smoothstep(0, 25, d) * smoothstep(-10, 30, q[2]) : 0
     return Math.min(back ? Math.hypot(d, back) : d, earGap(q))
-  }
+  })
 
   const whorl: V3 = [(random.next() < 0.5 ? -1 : 1) * random.range(5, 25), random.range(105, 120), random.range(-75, -60)]
   const crownCentre: V3 = [0, 125, -55]
-  const density = (q: V3) => {
+  const density = kept((q) => {
     const d = inside(q)
     if (d <= 0) return 0
     if (spec.cut === 'shaved') {
@@ -142,7 +154,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       let near = Infinity
       for (const l of border) near = Math.min(near, (Math.abs(q[0]) - l[0]) ** 2 + (q[1] - l[1]) ** 2 + (q[2] - l[2]) ** 2)
       // In front of the ear there is no room for that.
-      const wide = 26 - 19 * smoothstep(45, 25, q[1]) * smoothstep(0, 15, q[2])
+      const wide = 26 - 13 * smoothstep(45, 25, q[1]) * smoothstep(0, 15, q[2])
       const uneven = 4 * wobble(seed + 5, (q[0] + q[1] + q[2]) / 9) + 1.6 * wobble(seed + 6, (q[0] - q[1] + q[2]) / 3.5)
       return Math.min(1, Math.max(0, Math.min(Math.sqrt(near) + (uneven * wide) / 26 * smoothstep(0, 6, near), 2 * d, 4 * earGap(q)) / wide))
     }
@@ -161,7 +173,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     if (spec.thinning > 0) v *= 1 - Math.min(0.35, spec.thinning) * 0.55 * smoothstep(3, 14, Math.abs(parting(q))) * smoothstep(55, 100, q[1]) * smoothstep(60, 15, Math.abs(q[0]))
     if (spec.cut === 'bald') v *= 0.9 * smoothstep(78, 38, q[1] + q[2] * 0.12 + 5 * wobble(seed + 7, q[0] / 12 + q[2] / 17))
     return v
-  }
+  })
 
   /** The front of the crown, a finger or two behind the hairline, in a blunt wedge. */
   const bangs = (q: V3) => {
@@ -180,7 +192,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   }
   const parting = (q: V3) => (spec.parting === null || q[1] < 60 || q[2] < -45 || (spec.bangs === 'full' && bangs(q)) ? Infinity : across(q))
 
-  const length = (q: V3) => {
+  const length = kept((q) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
     const up = smoothstep(40, 95, q[1] + q[2] * 0.12)
     const low = spec.side + (spec.nape - spec.side) * smoothstep(-25, -60, q[2])
@@ -190,6 +202,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       const edge = -35 + spec.fade * 75
       L *= 0.04 + 0.96 * smoothstep(edge - 25, edge + 30, q[1] + wobble(seed + 3, q[2] / 25) * 3)
     }
+    // Without a fade the hair of a man still gets shorter towards the neck, or it would end there in a step.
+    if (spec.male && spec.cut === 'short' && !spec.fade) L *= lerp(1, 0.12 + 0.88 * smoothstep(2, 48, inside(q)), smoothstep(10, -15, q[2]) * smoothstep(45, 15, q[1]))
     // Sideburns and nape of a short cut are shorter still.
     if (spec.side < 60 && spec.cut !== 'shaved') {
       if (spec.nape === spec.side) L *= 0.55 + 0.45 * smoothstep(-30, 25, q[1])
@@ -198,7 +212,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     }
     const burns = spec.cut === 'tied' || (spec.way === 'back' && spec.side > 40) ? smoothstep(0, 0.3, whisker(spec, q)) : 0
     return burns ? L + (Math.min(L, 7) - L) * burns : L
-  }
+  })
 
   const tie: V3 = spec.tie ? [0, ...spec.tie] : [0, 40, -122]
   const comb = (q: V3, n: V3, fore = false): V3 => {

@@ -1,0 +1,639 @@
+# API
+
+<!-- Written by tools/library/reference.ts from the code. Change the comments in src and run it again. -->
+
+`humanbuilder3d/three` has everything on this page.
+`humanbuilder3d` has only the record of a person. It draws nothing and also runs in a worker or in Node.
+
+The options of a person, with their ranges, are in [parameters.md](parameters.md).
+
+## People in a scene
+
+### People
+
+The people of one scene, and the worker that makes them.
+
+#### people.object
+
+Everybody. Add it to your scene.
+
+```ts signature
+readonly object: THREE.Group<THREE.Object3DEventMap>;
+```
+
+#### People.create
+
+Opens the data files, about 6 MB, and is ready to add people.
+
+```ts signature
+static create(options: PeopleOptions): Promise<People>;
+```
+
+```ts
+const people = await People.create({ renderer, camera }); scene.add(people.object)
+```
+
+#### people.humans
+
+Everybody here, by `id`.
+
+```ts signature
+get humans(): ReadonlyMap<string, Human>;
+```
+
+#### people.add
+
+Makes somebody and puts them in the scene. Without a `seed` everybody added is somebody else, in the same order every time.
+
+```ts signature
+add(who?: PersonOptions | Person, options?: AddOptions): Promise<Human>;
+```
+
+```ts
+const ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [1, 0, 0] })
+```
+
+#### people.prepare
+
+Makes people ahead of time, with their materials compiled and everything on the graphics card, so that `add` or `change` with the same person and clothes shows them at once.
+Each of them is used once. The last three are kept, or as many as you ask for in one call. Options need a `seed` here.
+
+```ts signature
+prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, progress, signal }?: PrepareOptions): Promise<void>;
+```
+
+```ts
+await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(`${Math.round(share * 100)}%`) })
+```
+
+#### people.change
+
+Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
+Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
+
+```ts signature
+change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes?: Clothes): Promise<void>;
+```
+
+```ts
+await people.change(ana, { weight: 72, hair: { style: 'bob' } }, { shirt: '#7a2e2e' })
+```
+
+#### people.update
+
+Moves everybody to this moment. Call it once a picture, before rendering, with the milliseconds that `setAnimationLoop` gives.
+After a long pause they go on from where they were.
+
+```ts signature
+update(ms: number): void;
+```
+
+#### people.step
+
+Moves everybody on by some seconds, for games that keep their own time. Use this or `update`, not both.
+
+```ts signature
+step(seconds: number): void;
+```
+
+#### people.remove
+
+Takes somebody out of the scene and frees what they used.
+
+```ts signature
+remove(human: Human): void;
+```
+
+#### people.dispose
+
+Removes everybody and ends the worker.
+
+```ts signature
+dispose(): void;
+```
+
+### Human
+
+Somebody in the scene. `people.add` makes them.
+
+#### human.id
+
+The name they were given, or `human-1`, `human-2` and so on.
+
+```ts signature
+readonly id: string;
+```
+
+#### human.object
+
+Moves with the person. Its own place is where they were put, so read `at` to know where they are.
+
+```ts signature
+readonly object: THREE.Group<THREE.Object3DEventMap>;
+```
+
+#### human.person
+
+The whole record of this person. Pass it to `people.add` or `toQuery` to have them again.
+
+```ts signature
+get person(): Person;
+```
+
+#### human.clothes
+
+The colors that were asked for.
+
+```ts signature
+get clothes(): Clothes;
+```
+
+#### human.at
+
+Where they are now, on the floor between their feet, in the space of `people.object`.
+
+```ts signature
+get at(): Vec3;
+```
+
+#### human.facing
+
+The way they face, in radians: 0 along +Z, a quarter turn along +X.
+
+```ts signature
+get facing(): number;
+```
+
+#### human.speed
+
+Meters a second.
+
+```ts signature
+get speed(): number;
+```
+
+#### human.doing
+
+What the body does: `'stand'`, `'walk'`, `'run'`, `'crouch'`, or `'up'` and `'down'` on stairs.
+
+```ts signature
+get doing(): Doing;
+```
+
+#### human.stairs
+
+Experimental. The flights that `do('stairs')` made, for drawing them.
+
+```ts signature
+get stairs(): readonly Flight[];
+```
+
+#### human.do
+
+Tells them to do something, in place of what they were doing.
+
+```ts signature
+do<A extends Action>(action: A, ...[how]: Args<Actions[A]>): Job;
+```
+
+```ts
+await ana.do('walk', { to: [2, 0, 3] }).done
+```
+
+#### human.look
+
+Eyes and head follow a target. `null` gives them back to the person.
+
+```ts signature
+look(at: Look | null): void;
+```
+
+#### human.place
+
+Puts them somewhere else at once, standing.
+
+```ts signature
+place(spot: Spot): void;
+```
+
+#### human.stop
+
+Stops walking and stands.
+
+```ts signature
+stop(): Job;
+```
+
+### PeopleOptions
+
+```ts signature
+interface PeopleOptions extends WorkshopOptions {
+  // The renderer that draws the scene. It must be a WebGPURenderer, which also runs on WebGL 2.
+  renderer: THREE.WebGPURenderer;
+  // People look at it now and then, as they do at somebody watching.
+  camera?: THREE.Camera;
+  // Told how far the files are.
+  progress?: (progress: Progress) => void;
+}
+```
+
+### AddOptions
+
+```ts signature
+interface AddOptions extends Spot {
+  // Name to find this human by in `people.humans`.
+  id?: string;
+  clothes?: Clothes;
+  // Stops the making of somebody nobody waits for any more.
+  signal?: AbortSignal;
+}
+```
+
+### PrepareOptions
+
+```ts signature
+interface PrepareOptions {
+  // The scene they will stand in, with its lights: materials are compiled for these and for the camera that `People.create` was given. Without it they are only made.
+  scene?: THREE.Scene;
+  // The clothes they will be added with.
+  clothes?: Clothes;
+  progress?: (progress: Progress) => void;
+  // Stops it, and drops whoever was not ready yet.
+  signal?: AbortSignal;
+}
+```
+
+### Progress
+
+How far something is that takes a while.
+
+```ts signature
+interface Progress {
+  // What is being done now: the files come, somebody is made, their materials are compiled, or the graphics card takes them in.
+  part: 'files' | 'person' | 'materials' | 'upload';
+  // Share of the whole call that is done, from 0 to 1. It never goes back.
+  share: number;
+}
+```
+
+### WorkshopOptions
+
+Where the worker and the data files come from, when not from the package itself.
+
+```ts signature
+interface WorkshopOptions {
+  // Address of a folder with the files of `humanbuilder3d/data`, when they are served from somewhere else.
+  base?: string | URL;
+  // Makes the worker yourself, for pages that only allow workers from an address of their own. The file is `humanbuilder3d/worker`.
+  worker?: () => Worker;
+}
+```
+
+### Clothes
+
+Colors of the clothes. What you leave out is drawn from the seed.
+
+```ts signature
+interface Clothes {
+  shirt?: THREE.ColorRepresentation;
+  trousers?: THREE.ColorRepresentation;
+}
+```
+
+### Look
+
+A place, somebody with an `at`, or an object of the scene.
+
+```ts signature
+type Look = Target | THREE.Object3D;
+```
+
+## What people do
+
+### Actions
+
+```ts signature
+interface Actions {
+  // Walks to a place and stops there, or in a direction until told otherwise. `speed` in meters a second; left out, this person's own pace.
+  walk: {
+      to?: Target;
+      heading?: number;
+      speed?: number;
+  };
+  // The same, running.
+  run: {
+      to?: Target;
+      heading?: number;
+      speed?: number;
+  };
+  // Turns on the spot toward a direction or a place.
+  turn: {
+      to: Target | number;
+  };
+  // Goes down and stays there until told otherwise. `depth` from 0 to 1.
+  crouch: {
+      depth?: number;
+  };
+  // Experimental. A flight begins ahead of the person; draw it from `human.stairs`.
+  stairs: {
+      direction: 'up' | 'down';
+      riser?: number;
+      count?: number;
+  };
+  // Stops and stands.
+  stop: Record<never, never>;
+}
+```
+
+### Action
+
+```ts signature
+type Action = keyof Actions;
+```
+
+### Job
+
+Something a person was told to do.
+
+```ts signature
+interface Job {
+  readonly action: Action;
+  readonly status: 'running' | 'done' | 'interrupted';
+  // Resolves with how it ended, and never rejects. Walking in a direction and crouching only end when something else begins.
+  readonly done: Promise<'done' | 'interrupted'>;
+  stop(): void;
+}
+```
+
+### Doing
+
+What the body does right now; `up` and `down` are on stairs.
+
+```ts signature
+type Doing = 'stand' | 'walk' | 'run' | 'up' | 'down' | 'crouch';
+```
+
+### Spot
+
+Where somebody stands: meters, and the way they face in radians, 0 along +Z and a quarter turn along +X.
+
+```ts signature
+interface Spot {
+  at?: Vec3;
+  facing?: number;
+}
+```
+
+### Target
+
+A place in the world, or anything whose `at` is read again as it moves, such as another human.
+
+```ts signature
+type Target = Vec3 | {
+  readonly at: Vec3;
+};
+```
+
+### Vec3
+
+Meters to the left of the world's middle, up from the floor, and forward.
+
+```ts signature
+type Vec3 = readonly [x: number, y: number, z: number];
+```
+
+### Flight
+
+A flight of stairs in the world: the foot of its first riser, the way it goes, and its measures in meters. A riser below 0 goes down.
+
+```ts signature
+interface Flight {
+  readonly at: Vec3;
+  readonly facing: number;
+  readonly riser: number;
+  readonly tread: number;
+  readonly count: number;
+}
+```
+
+## A studio
+
+### createStudio
+
+Fills a canvas with a lit studio and starts drawing. The size follows the canvas on the page.
+
+```ts signature
+function createStudio(canvas: HTMLCanvasElement, { forceWebGL }?: StudioOptions): Promise<Studio>;
+```
+
+### StudioOptions
+
+```ts signature
+interface StudioOptions {
+  // Uses WebGL 2 even where WebGPU is there.
+  forceWebGL?: boolean;
+}
+```
+
+### Studio
+
+```ts signature
+interface Studio {
+  renderer: THREE.WebGPURenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  // Calls `update` before every picture with the time in milliseconds, and returns what takes it out again.
+  onFrame(update: (ms: number) => void): () => void;
+  // Points the camera at a place and shows this many meters of the world from top to bottom.
+  look(at: readonly [number, number, number], height: number, degrees?: number): void;
+  dispose(): void;
+}
+```
+
+## The record of a person
+
+### changePerson
+
+The same person with something changed: what you do not name stays as it was. Fat and muscle stay when the height changes, so the weight follows.
+
+```ts
+changePerson(ana.person, { weight: 72 })
+```
+
+```ts signature
+function changePerson(person: Person, { weight, ...what }: Omit<PersonOptions, 'seed'>): Person;
+```
+
+### createPerson
+
+Makes the plain record of a person. Everything you leave out is drawn from `seed`, with values that go together.
+
+```ts
+createPerson({ seed: 7, sex: 'female', age: 34, height: 1.68, weight: 64 })
+```
+
+```ts signature
+function createPerson(options?: PersonOptions): Person;
+```
+
+### describe
+
+Every option of a person with its range, as plain data. `finishedStyles` are the cuts that look right today; the others can be asked for and are still rough.
+
+```ts signature
+const describe: () => {
+  person: Field[];
+  finishedStyles: string[];
+};
+```
+
+### weigh
+
+The weight of a person in kilograms.
+
+```ts signature
+const weigh: (person: Person) => number;
+```
+
+### weightLimits
+
+The lightest and the heaviest somebody of this sex and height can be here, in kilograms.
+
+```ts signature
+const weightLimits: (person: Person) => Range;
+```
+
+### toQuery
+
+A person as the short text of a web address: the seed, and only what differs from what the seed would give.
+
+```ts signature
+function toQuery(person: Person): string;
+```
+
+### fromQuery
+
+Makes the person again from what `toQuery` wrote. Whatever it does not understand it leaves out.
+
+```ts signature
+function fromQuery(text: string, fallbackSeed?: number): Person;
+```
+
+### Field
+
+One option of a person, as `describe` tells it.
+
+```ts signature
+interface Field {
+  name: string;
+  about: string;
+  unit?: string;
+  female?: Range;
+  male?: Range;
+  values?: readonly string[];
+}
+```
+
+### HairOptions
+
+```ts signature
+interface HairOptions {
+  // how the hair grows
+  type?: 'straight' | 'wavy' | 'curly' | 'coily';
+  // a cut by name; docs/parameters.md lists them. It decides the length.
+  style?: string;
+  // used when no `style` is given
+  length?: 'bald' | 'shaved' | 'short' | 'medium' | 'long' | 'tied' | 'braids' | 'locs';
+  // as it is now; `'gray'` is a head of gray hair
+  color?: 'black' | 'darkbrown' | 'brown' | 'lightbrown' | 'blond' | 'red' | 'gray';
+  // men only
+  beard?: 'none' | 'stubble' | 'short' | 'full' | 'mustache' | 'goatee';
+}
+```
+
+### PersonOptions
+
+```ts signature
+interface PersonOptions {
+  // Any whole number from 0 to 4294967295. Everything you leave out is drawn from it, and the same options always give the same person.
+  seed?: number;
+  // `'female'`, `'male'`, or anything from 0 (female) to 1 (male)
+  sex?: 'female' | 'male' | number;
+  // years, 18 to 90
+  age?: number;
+  // barefoot, in meters: 1.40 to 1.92 for women, 1.50 to 2.08 for men
+  height?: number;
+  // kilograms. The range follows from the height; the error names it.
+  weight?: number;
+  // share of the weight that is fat: 0.16 to 0.48 for women, 0.08 to 0.42 for men
+  fat?: number;
+  // fat-free mass index in kg/m2: 14 to 19.5 for women, 17 to 24 for men
+  muscle?: number;
+  // where the fat goes, from 0 (hips and thighs) to 1 (belly)
+  fatPattern?: number;
+  // standard deviations from the usual proportion, -2.5 to 2.5; shoulders -1.5 to 1.5
+  proportions?: Partial<Proportions>;
+  // `melanin` is how dark, from 0 to 1; `blood`, `tan` and `freckles` also go from 0 to 1
+  skin?: Partial<Skin>;
+  // weights of the blend of face shapes. Given at all, it replaces the whole blend; only the proportion between the numbers counts.
+  origins?: Partial<Origins>;
+  hair?: HairOptions;
+}
+```
+
+### Origins
+
+Where the ancestors lived before 1500, as weights; only their proportion counts.
+
+```ts signature
+type Origins = Record<'europe' | 'africa' | 'americas' | 'eastAsia' | 'westAsia', number>;
+```
+
+### Person
+
+The one plain object that describes a person. Weight follows from it.
+
+```ts signature
+interface Person {
+  seed: number;
+  // 0 female, 1 male, continuous
+  sex: number;
+  age: number;
+  // barefoot stature, meters
+  height: number;
+  // fat share of body mass
+  fat: number;
+  // fat-free mass index, kg/m2
+  muscle: number;
+  // 0 hips and thighs, 1 belly
+  fatPattern: number;
+  // standard deviations
+  proportions: Proportions;
+  skin: Skin;
+  origins: Origins;
+  // what was set by hand in the face, in standard deviations; absent names are zero
+  face: Record<string, number>;
+  // what was asked for; the rest follows from the seed
+  hair: Record<string, string>;
+  eyes: Record<string, string>;
+}
+```
+
+### Proportions
+
+```ts signature
+type Proportions = Record<'legs' | 'arms' | 'shoulders' | 'hips' | 'neck' | 'hands' | 'feet' | 'head', number>;
+```
+
+### Range
+
+```ts signature
+type Range = readonly [number, number];
+```
+
+### Skin
+
+```ts signature
+type Skin = Record<'melanin' | 'blood' | 'tan' | 'freckles', number>;
+```

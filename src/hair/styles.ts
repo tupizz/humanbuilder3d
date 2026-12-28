@@ -12,6 +12,8 @@ export interface Style {
   women: number
   /** how much more often at seventy than at thirty; 1 the same */
   older?: number
+  /** what is left at sixty-five of how often it is worn up to forty-five; 1 the same */
+  late?: number
   /** mm of hair on top, at the sides (as the top if left out) and low at the back (as the sides) */
   top: Range
   side?: Range
@@ -35,6 +37,10 @@ export interface Style {
   /** height and depth of the tie on the skull, mm */
   tie?: Range
   bun?: boolean
+  /** body-mass index, kg/m2, up to which it is given unasked: on broader shoulders it was not seen to hang well */
+  heaviest?: number
+  /** kinds of hair that get it only when it is asked for */
+  asked?: Curl[]
 }
 
 const soft: Curl[] = ['straight', 'wavy']
@@ -63,11 +69,11 @@ export const STYLES = {
   frenchbob: { cut: 'medium', curls: soft, men: 0, women: 5, top: [300, 300], way: 'parted', parting: [0, 4], level: [6, 22], bangs: 'full' },
   lob: { cut: 'medium', curls: soft, men: 0, women: 11, top: [380, 380], way: 'parted', parting: [18, 36], level: [-70, -40], frame: 0.1 },
   shag: { cut: 'medium', curls: soft, men: 1, women: 8, older: 0.6, top: [250, 300], way: 'parted', parting: [0, 8], bangs: 'curtain', layers: 0.7, frame: 0.5, chop: 0.9 },
-  rounded: { cut: 'medium', curls: ['curly'], men: 6, women: 22, top: [190, 240], way: 'parted', parting: [10, 34], level: [-35, -10], layers: 0.35 },
+  rounded: { cut: 'medium', curls: ['curly'], men: 0, women: 22, top: [290, 340], way: 'parted', parting: [10, 34], level: [-35, -10], layers: 0.35 },
   afro: { cut: 'medium', curls: ['coily'], men: 6, women: 24, older: 0.6, top: [70, 130] },
 
   bigafro: { cut: 'long', curls: ['coily'], men: 2, women: 5, older: 0.4, top: [150, 215] },
-  long: { cut: 'long', curls: loose, men: 3, women: 15, older: 0.35, top: [300, 440], way: 'parted', parting: [0, 34] },
+  long: { cut: 'long', curls: loose, men: 3, women: 15, late: 0.05, top: [370, 490], way: 'parted', parting: [0, 34], asked: ['curly'] },
   layers: { cut: 'long', curls: soft, men: 0, women: 13, older: 0.35, top: [340, 440], way: 'parted', parting: [0, 6], bangs: 'curtain', layers: 0.4, frame: 0.5, chop: 0.5 },
   longbangs: { cut: 'long', curls: soft, men: 0, women: 6, older: 0.3, top: [330, 440], way: 'parted', parting: [0, 5], bangs: 'full' },
   wolf: { cut: 'long', curls: soft, men: 2, women: 5, older: 0.1, top: [300, 350], way: 'parted', parting: [0, 6], bangs: 'curtain', layers: 0.85, frame: 0.5, chop: 1 },
@@ -77,13 +83,13 @@ export const STYLES = {
   bun: { cut: 'tied', curls: loose, men: 3, women: 7, older: 1.5, top: [300, 300], tie: [48, -116], bun: true },
   puff: { cut: 'tied', curls: ['coily'], men: 0, women: 14, older: 0.5, top: [130, 130], tie: [80, -104] },
 
-  boxbraids: { cut: 'braids', curls: ['coily'], men: 4, women: 16, older: 0.4, top: [180, 420], way: 'parted', parting: [0, 30] },
+  boxbraids: { cut: 'braids', curls: ['coily'], men: 4, women: 16, late: 0.05, top: [180, 420], way: 'parted', parting: [0, 30], heaviest: 25 },
   cornrows: { cut: 'braids', curls: ['coily'], men: 7, women: 7, older: 0.3, top: [60, 200], way: 'back' },
-  locs: { cut: 'locs', curls: ['coily'], men: 5, women: 6, older: 0.6, top: [150, 330], way: 'parted', parting: [0, 30] },
+  locs: { cut: 'locs', curls: ['coily'], men: 5, women: 6, late: 0.05, top: [215, 340], way: 'parted', parting: [0, 30], heaviest: 22 },
   twists: { cut: 'locs', curls: ['coily'], men: 7, women: 2, older: 0.2, top: [38, 58], side: [8, 12], fade: [0.4, 0.7], way: 'whorl' },
 } satisfies Record<string, Style>
 
 export type StyleName = keyof typeof STYLES
 /** The cuts a person is given who asks for none. The others are not good enough yet; each can still be asked for, by name or by length. */
-export const READY = new Set<StyleName>(['buzz', 'crewcut', 'crop', 'brushed', 'sidepart', 'slickback', 'quiff', 'curlytop', 'coilfade', 'pixie', 'curlycrop', 'coils', 'afro', 'bob', 'lob'])
+export const READY = new Set<StyleName>(['crewcut', 'crop', 'brushed', 'sidepart', 'slickback', 'quiff', 'curlytop', 'coilfade', 'pixie', 'curlycrop', 'coils', 'afro', 'bob', 'lob', 'rounded', 'long', 'boxbraids', 'cornrows', 'locs'])
 export const STYLE_NAMES = Object.keys(STYLES) as StyleName[]

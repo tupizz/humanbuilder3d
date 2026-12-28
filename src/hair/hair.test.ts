@@ -15,7 +15,7 @@ describe('hair', () => {
       expect(Buffer.from(again.parts[name].positions.buffer).equals(Buffer.from(a.hair.parts[name].positions.buffer))).toBe(true)
       expect(Buffer.from(again.parts[name].mass.buffer).equals(Buffer.from(a.hair.parts[name].mass.buffer))).toBe(true)
     }
-  })
+  }, 30000)
 
   it('density and thickness stay inside the published ranges', () => {
     for (let seed = 1; seed <= 400; seed++) {

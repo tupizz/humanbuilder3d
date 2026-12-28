@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { placeHead } from '../../person/join.ts'
 import { createPerson } from '../../person/person.ts'
+import { vertexNormals } from '../../person/part.ts'
 import { targets } from '../../person/targets.ts'
 import { brazil, type Marks } from '../brazil.ts'
 import { Region } from '../cage.ts'
@@ -18,7 +19,6 @@ const MISSING = ['forehead width Ft-Ft']
 const KNOWN: Record<string, Record<string, string>> = {
   men: {
     'jaw width Go-Go, mean': '115.3 for 120.06',
-    'mouth width Ch-Ch, mean': '53.8 for 51.76',
     'philtrum width Cph-Cph, mean': '21.5 for 13.07',
     'philtrum width Cph-Cph, range': '7.7 deviations out',
     'nose length N-Prn, mean': '42.8 for 46.69',
@@ -88,3 +88,20 @@ describe.each([['men', 1], ['women', 0]] as const)('%s on the learned body again
     test('range', (values) => expect(Math.max(...values.map((v) => Math.abs(v - mean))) / sd).toBeLessThan(4.5))
   }
 })
+
+// Seeds in which gums, teeth or the lining of the mouth once came through a hollow cheek.
+it.each([[1650, 61], [14, 73], [109, 72], [185, 68], [1086, 66], [1136, 52]])('the cheek of the woman of seed %i covers what is in her mouth', (seed, age) => {
+  const { head, parts } = poser(base, createPerson(seed, { sex: 0, age }))(), { positions: skin, indices, zone } = head, normals = vertexNormals(skin, indices)
+  const [, y, z] = head.landmarks.sto, near = (p: Float32Array, i: number) => Math.abs(p[i + 1] - y) < 0.03 && p[i + 2] > z - 0.045
+  const outer = [...zone.keys()].filter((v) => zone[v] === Region.skin || zone[v] === Region.lip), lining = Float32Array.from([...zone.keys()].filter((v) => zone[v] === Region.mouth).flatMap((v) => [...skin.subarray(v * 3, v * 3 + 3)]))
+  for (const inner of [parts.upper.positions, parts.lower.positions, parts.gums.positions, lining]) for (let i = 0; i < inner.length; i += 3) {
+    if (!near(inner, i)) continue
+    const from = (v: number) => [0, 1, 2].map((k) => inner[i + k] - skin[v * 3 + k])
+    let best = Infinity, at = 0
+    for (const v of outer) {
+      const d = (inner[i] - skin[v * 3]) ** 2 + (inner[i + 1] - skin[v * 3 + 1]) ** 2 + (inner[i + 2] - skin[v * 3 + 2]) ** 2
+      if (d < best) (best = d), (at = v)
+    }
+    if (zone[at] === Region.skin) expect(from(at).reduce((sum, d, k) => sum + d * normals[at * 3 + k], 0)).toBeLessThan(0)
+  }
+}, 20000)

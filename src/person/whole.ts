@@ -10,6 +10,7 @@ import type { Head } from '../head/head.ts'
 import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
 import type { Part } from '../head/parts.ts'
 import { paintSkin, paintWhole, type SkinPaint } from '../skin/paint.ts'
+import type { Outfit } from '../clothes/outfit.ts'
 import type { Surface } from '../hair/surface.ts'
 import { fitNeck, neckNormals, placed, placeHead, wearHead, type JoinedPerson, type NeckPlan } from './join.ts'
 import { learnedMeasures } from './learned.ts'
@@ -33,7 +34,10 @@ export interface Whole {
   paint: { body: SkinPaint; head: SkinPaint }
 }
 
-export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Whole {
+/** Everything but the paint, which takes a third of the time and changes little from one body to the next. */
+export type Shape = Omit<Whole, 'paint'>
+
+export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Shape {
   const asked = targets(person), solution = solve(person, asked), body = learnedSkin(data, solution), measures = learnedMeasures(person, asked, solution)
   const rest = restJoints(measures), low = rest[bone('neck_01')], high = rest[bone('head')]
   fitNeck(body.positions, plan, low, high, asked.girth.neck)
@@ -43,18 +47,51 @@ export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
 
   const built = poser(base, person)(), at = placeHead(built.head.positions, asked.head, person.sex, headJoint(base, person), high, crown)
   const place = (p: ArrayLike<number>) => placed(p, at), point = (p: V3) => [...place(p)] as V3
-  const skin = place(built.head.positions), positions = wearHead(plan, skin, body.positions), first = plan.cut.length
+  const skin = place(built.head.positions), positions = wearHead(plan, skin, body.positions, body.normals), first = plan.cut.length
   plan.own.forEach((v, i) => skin.set(positions.subarray((first + i) * 3, (first + i) * 3 + 3), v * 3))
   const normals = vertexNormals(positions, plan.indices)
   neckNormals(plan, positions, body.normals, normals)
 
   const { head, parts } = settle(built, skin, place, point)
   roundLip(base, plan, head, positions, normals)
-  const own = paintSkin(head, person)
-  paintRoots(own, head, person, undefined)
-  const palm = new Uint8Array(body.positions.length / 3)
-  data.worn.mark.forEach((k, t) => { if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) palm[body.indices[i]] = 1 })
-  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane, paint: paintWhole(plan, own, head, person, body.positions, palm, low[1]) }
+  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane }
+}
+
+export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Whole {
+  const shape = shapeWhole(data, base, plan, person), own = paintSkin(shape.head, person)
+  paintRoots(own, shape.head, person, undefined)
+  return { ...shape, paint: paintWhole(plan, own, shape.head, person, shape.body.positions, palmsOf(data), restJoints(shape.measures)[bone('neck_01')][1]) }
+}
+
+const palms = new WeakMap<SkinData, Float32Array>()
+
+/** How much of the palm's skin each point of the body has: it goes over into the skin of the back along the side of each finger, by where the hand faces there. */
+function palmsOf(data: SkinData): Float32Array {
+  const known = palms.get(data)
+  if (known) return known
+  const { count, indices, columns } = data, average = columns[0], normals = vertexNormals(average, indices)
+  let near = new Float32Array(count)
+  data.mark.forEach((k, t) => k === MARK.palm && indices.subarray(t * 3, t * 3 + 3).forEach((v) => (near[v] = 1)))
+  const facing = [-1, 1].map((side) => {
+    const sum: V3 = [0, 0, 0]
+    for (let v = 0; v < count; v++) if (near[v] && average[v * 3] * side > 0) for (let k = 0; k < 3; k++) sum[k] += normals[v * 3 + k]
+    return normalize(sum)
+  })
+  // a few steps beyond the marked skin, so that at the wrist it fades as well
+  for (let pass = 0; pass < 8; pass++) {
+    const sum = new Float32Array(count), times = new Uint8Array(count)
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = indices.subarray(i, i + 3), all = near[a] + near[b] + near[c]
+      for (const v of [a, b, c]) (sum[v] += all / 3), times[v]++
+    }
+    near = sum.map((s, v) => s / (times[v] || 1))
+  }
+  const palm = near.map((much, v) => {
+    const to = facing[average[v * 3] > 0 ? 1 : 0], along = to[0] * normals[v * 3] + to[1] * normals[v * 3 + 1] + to[2] * normals[v * 3 + 2]
+    return smoothstep(0.1, 0.42, much) * smoothstep(-0.1, 0.7, along)
+  })
+  palms.set(data, palm)
+  return palm
 }
 
 /**
@@ -75,16 +112,84 @@ function roundLip(base: Base, plan: NeckPlan, { landmarks: { sto, li, ch } }: He
 /** How far each move of the lids carries a surface: metres, and the change of its normals. `half` is what half a blink adds to half of a whole one. */
 export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<Lid, Float32Array> }
 
-/** What the hair rests on: the skin of the head as it is worn and the body below it. */
-export function underHair(plan: NeckPlan, { body, worn }: Whole): Surface {
-  const both = (a: Float32Array, b: Float32Array) => {
-    const all = new Float32Array(a.length + b.length)
-    all.set(a)
-    all.set(b, a.length)
-    return all
+/** What the hair rests on: the skin of the head as it is worn, the body below it, and the shirt over that. */
+export function underHair(plan: NeckPlan, { body, worn }: Shape, outfit?: Outfit): Surface {
+  const layers = [
+    { ...body, indices: body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0] && !outfit?.shirt.hidden[(i / 3) | 0]) },
+    { ...worn, indices: plan.indices },
+    ...(outfit ? [outside(outfit)] : []),
+  ]
+  const count = layers.reduce((sum, l) => sum + l.positions.length, 0), all: Surface = { positions: new Float32Array(count), normals: new Float32Array(count), indices: new Uint32Array(layers.reduce((sum, l) => sum + l.indices.length, 0)) }
+  let first = 0, at = 0
+  for (const { positions, normals, indices } of layers) {
+    all.positions.set(positions, first)
+    all.normals.set(normals, first)
+    indices.forEach((v, i) => (all.indices[at + i] = v + first / 3))
+    first += positions.length
+    at += indices.length
   }
-  const first = body.positions.length / 3, indices = [...body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0]), ...plan.indices.map((v) => v + first)]
-  return { positions: both(body.positions, worn.positions), normals: both(body.normals, worn.normals), indices: Uint32Array.from(indices) }
+  return all
+}
+
+/** The side of the shirt that is seen, lifted by the thickness of the cloth. */
+function outside({ shirt }: Outfit): Surface {
+  const count = shirt.outer, positions = shirt.positions.slice(0, count * 3), indices = shirt.indices.filter((_, i) => { const t = i - (i % 3); return [0, 1, 2].every((k) => shirt.indices[t + k] < count) }), normals = vertexNormals(positions, indices)
+  return { positions: positions.map((p, i) => p + THICK * normals[i]), normals, indices }
+}
+const THICK = 0.0015
+
+/** A ribbon is a row of pairs of points from the root down, each tied by triangles to the next. */
+function fade({ on, share }: Roots, positions: Float32Array, indices: Uint32Array, fades: number): void {
+  const pairs = positions.length / 6, tied = new Uint8Array(pairs), long = new Float32Array(pairs), gone = new Float32Array(pairs)
+  for (let t = 0; t < indices.length; t += 6) tied[indices[t] / 2] = 1
+  for (let p = 0; p < pairs - 1; p++) if (tied[p]) {
+    long[p] = Math.hypot(positions[p * 6 + 6] - positions[p * 6], positions[p * 6 + 7] - positions[p * 6 + 1], positions[p * 6 + 8] - positions[p * 6 + 2])
+    gone[p + 1] = gone[p] + long[p]
+  }
+  // how much hold is left of the place below, which wanes with the way up from it
+  let hold = 0, way = 0, from = 0
+  for (let p = pairs - 1; p >= 0; p--) {
+    if (!tied[p]) hold = 0
+    way += long[p]
+    const now = hold * smoothstep(fades, 0, way) * smoothstep(0, ROOT, gone[p])
+    if (share[p * 2] >= now) (hold = share[p * 2]), (way = 0), (from = on[p * 2])
+    else for (const v of [p * 2, p * 2 + 1]) (share[v] = now), (on[v] = from)
+  }
+}
+
+/** For each point of the hair the point of the skin or the cloth beside it, and how much it belongs to it. */
+export interface Roots { on: Uint16Array; share: Float32Array }
+
+type Weighed = Pick<Ribbons, 'positions' | 'skinIndex' | 'skinWeight'>
+/** So near to its root, metres, nothing but the head holds a lock. */
+const ROOT = 0.05
+/** How far hair may lie off the shirt and still go with it, metres: a whole head of it lies there in layers. Above the place where a lock first lies on it that hold fades along `fades` of the lock. */
+export const LAID = { close: 0.01, far: 0.025, fades: 0.12 }
+
+/** Hair that lies on something is carried by the bones as that is, up to `close`; from `far` out it keeps the bones it came with. */
+export function rootOn({ positions: skin, skinIndex: bones, skinWeight: weights }: Weighed, { positions, skinIndex, skinWeight, indices }: Weighed & Pick<Ribbons, 'indices'>, { close, far: CELL, fades }: { close: number; far: number; fades?: number } = { close: 0.005, far: 0.012 }): Roots {
+  const roots: Roots = { on: new Uint16Array(positions.length / 3), share: new Float32Array(positions.length / 3) }
+  const cells = new Map<number, number[]>(), at = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 200) * 1e6 + (Math.floor(y / CELL) + 200) * 1e3 + Math.floor(z / CELL) + 200
+  for (let v = 0; v < skin.length; v += 3) { const k = at(skin[v], skin[v + 1], skin[v + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(v) }
+  for (let i = 0; i < positions.length; i += 3) {
+    let near = -1, best = CELL ** 2
+    for (let c = 0; c < 27; c++) for (const v of cells.get(at(positions[i] + ((c % 3) - 1) * CELL, positions[i + 1] + ((((c / 3) | 0) % 3) - 1) * CELL, positions[i + 2] + (((c / 9) | 0) - 1) * CELL)) ?? []) {
+      const far = (skin[v] - positions[i]) ** 2 + (skin[v + 1] - positions[i + 1]) ** 2 + (skin[v + 2] - positions[i + 2]) ** 2
+      if (far < best) (best = far), (near = v)
+    }
+    if (near < 0) continue
+    roots.on[i / 3] = near / 3
+    roots.share[i / 3] = smoothstep(CELL, close, Math.sqrt(best))
+  }
+  if (fades) fade(roots, positions, indices, fades)
+  for (let i = 0; i < positions.length; i += 3) {
+    const much = roots.share[i / 3], from = roots.on[i / 3] * 4, to = (i / 3) * 4, sum = new Map<number, number>()
+    if (!much) continue
+    for (let k = 0; k < 4; k++) for (const [b, w] of [[bones[from + k], weights[from + k] * much], [skinIndex[to + k], skinWeight[to + k] * (1 - much)]]) sum.set(b, (sum.get(b) ?? 0) + w)
+    const most = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), all = most.reduce((t, x) => t + x[1], 0)
+    for (let k = 0; k < 4; k++) (skinIndex[to + k] = most[k]?.[0] ?? 0), (skinWeight[to + k] = (most[k]?.[1] ?? 0) / all)
+  }
+  return roots
 }
 
 /** The lids of this person, for the skin of the head as it is worn and for what grows on the lids; the lashes grow anew on each pose. */

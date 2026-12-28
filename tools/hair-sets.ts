@@ -16,6 +16,9 @@ const MAN = who(3, { sex: 1, age: 30, hair: { type: 'straight', length: 'short',
 const WOMAN = who(4, { sex: 0, age: 28, hair: { type: 'wavy', length: 'long', style: 'long', colour: 'darkbrown' } })
 const COIL = who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short', style: 'coils' } })
 
+/** Long straight hair, which falls over the clothes. */
+const STRAIGHT = who(35, { sex: 0, age: 30, hair: { type: 'straight', length: 'long', style: 'long' } })
+
 export const HEADS = { man: MAN, woman: WOMAN, coil: COIL }
 
 const around = (query: string, azimuths = [0, 40, 90, 180], focus = 'head'): Cell[] => azimuths.map((azimuth) => ({ query, shot: { azimuth, focus } }))
@@ -45,7 +48,7 @@ export default function sets(name: string): Sheet[] {
     case 'quick': return [...sets('first'), ...sets('close'), ...sets('phone')]
     case 'first': return [{ name, columns: 4, cell: 390, cells: [...around(MAN), ...around(WOMAN, undefined, 'bust'), ...around(COIL)] }]
     // A phone held upright, one screen each, in its own pixels.
-    case 'phone': return [{ name, columns: 6, cell: 780, size: [390, 844], cells: Object.values(HEADS).flatMap((query): Cell[] => [{ query, shot: { focus: 'person', azimuth: 25 } }, { query, shot: { focus: 'head', azimuth: 25 } }]) }]
+    case 'phone': return [{ name, columns: 6, cell: 780, size: [390, 844], cells: [...Object.values(HEADS), STRAIGHT].flatMap((query): Cell[] => [{ query, shot: { focus: 'person', azimuth: 25 } }, { query, shot: { focus: 'head', azimuth: 25 } }]) }]
     case 'close': return [{
       name, columns: 4, cell: 390, cells: [
         { query: MAN, label: 'hairline', shot: { focus: 'hairline', azimuth: 15 } }, { query: MAN, label: 'temple', shot: { focus: 'temple', azimuth: 70 } },
@@ -85,9 +88,20 @@ export default function sets(name: string): Sheet[] {
     // Short cuts as wide as a phone shows a whole person: the fringe must not turn into teeth.
     case 'far': return [{ name, columns: 6, cell: 780, size: [390, 844], cells: (['crop', 'brushed', 'crewcut', 'quiff', 'sidepart', 'curlytop'] as const).map((style, i): Cell => ({ query: who(498 + i, { sex: 1, age: 30, hair: { style, beard: 'none', type: style === 'curlytop' ? 'curly' : 'straight' } }), shot: { focus: 'person', azimuth: 25 } })) }]
     case 'long': return [{ name, columns: 4, cell: 480, cells: [
-      who(101, { sex: 0, age: 22, hair: { style: 'long', type: 'curly' } }), who(125, { hair: { style: 'long' } }), who(361, { sex: 0, hair: { style: 'boxbraids' } }),
+      who(101, { sex: 0, age: 22, hair: { style: 'long', type: 'curly' } }), who(125, { hair: { style: 'long' } }),
     ].flatMap((query) => around(query, [0, 40, 90, 160])) }]
-    case 'shades': return [{ name, columns: 6, cell: 390, cells: (['black', 'darkbrown', 'brown', 'lightbrown', 'blond', 'red'] as const).map((colour): Cell => ({ query: who(33, { sex: 0, age: 27, hair: { style: 'bob', colour } }), label: colour, shot: { azimuth: 30 } })) }]
+    case 'braids': return [{ name, columns: 4, cell: 480, cells: [
+      who(361, { sex: 0, hair: { style: 'boxbraids' } }), who(361, { sex: 0, hair: { style: 'cornrows' } }), who(361, { sex: 1, hair: { style: 'locs' } }), who(1131, { sex: 1, hair: { style: 'twists' } }),
+    ].flatMap((query) => around(query, [0, 40, 90, 160])) }]
+    // Long braids and locs on broader and broader shoulders.
+    case 'heavy': return [{ name, columns: 6, cell: 390, cells: (['boxbraids', 'locs'] as const).flatMap((style, i) => [22, 25, 30].flatMap((index) => [40, 90, 150].map((azimuth): Cell => ({ query: who(361, { sex: i as 0 | 1, fat: i ? 0.2 : 0.3, muscle: index * (i ? 0.8 : 0.7), hair: { style } }), label: `${index}`, shot: { azimuth, focus: 'bust' } })))) }]
+    // Both temples of twists, on light and on dark skin.
+    case 'temples': return [{ name, columns: 4, cell: 480, cells: [who(33, { sex: 1, hair: { style: 'twists', type: 'coily' } }), who(1131, { sex: 1, hair: { style: 'twists' } })].flatMap((query) => around(query, [-90, -45, 45, 90])) }]
+    // Grey hair must not show brown skin between its locks.
+    case 'grey': return [{ name, columns: 4, cell: 480, cells: [HARD[1], who(107, { age: 58, hair: { style: 'pixie' } })].flatMap((query) => around(query)) }]
+    case 'shades': return [{ name, columns: 4, cell: 480, cells: [...(['black', 'darkbrown', 'brown', 'lightbrown', 'blond', 'red'] as const).map((colour): Cell => ({ query: who(33, { sex: 0, age: 27, hair: { style: 'bob', colour } }), label: colour, shot: { azimuth: 30 } })), { query: who(33, { sex: 0, age: 74, hair: { style: 'bob' } }), label: 'grey', shot: { azimuth: 30 } }] }]
+    // A shaved head of a whole person on a phone, fair and dark: one even tone, no grid, the brows too.
+    case 'shavedfar': return [{ name, columns: 4, cell: 780, size: [390, 844], cells: [33, 16].flatMap((seed) => [0, 40].map((azimuth): Cell => ({ query: who(seed, { sex: 1, hair: { length: 'shaved', beard: 'none' } }), shot: { focus: 'person', azimuth } }))) }]
     case 'shaved': return [{ name, columns: 4, cell: 390, cells: [36, 7, 15, 19].flatMap((seed) => around(who(seed, { sex: 1, hair: { length: 'shaved', beard: 'none' } }))) }]
     case 'before': return [{ name, columns: 6, cell: 300, cells: [0, 6].flatMap((from) => [true, false].flatMap((bald) => TWELVE.slice(from, from + 6).map((query): Cell => ({ query, build: { bald }, shot: { azimuth: 25 } })))) }]
     case 'lights': return [{ name, columns: 3, cell: 520, cells: [MAN, WOMAN, COIL].flatMap((query) => (['studio', 'side', 'back'] as const).map((light): Cell => ({ query, shot: { azimuth: 30, light } }))) }]

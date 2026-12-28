@@ -17,7 +17,8 @@ export interface FoldData {
   rest: Float32Array
   /** joints that take the place of two or that share a turn: see `turns` */
   special: Map<number, 'hinge' | 'untwist'>
-  out: Uint16Array
+  /** the weights of each shape, one shape after the other, and which number of the joints each one hears */
+  first: Uint32Array
   heard: Uint16Array
   weight: Float32Array
   start: Uint32Array
@@ -25,20 +26,19 @@ export interface FoldData {
   delta: Int8Array
   unit: Float32Array
   /** what the net says at rest, and what it hears there */
-  still: { heard: Float32Array; acts: Float32Array }
+  still: { heard: Float32Array; acts: Float64Array }
 }
 
 const SHAPES = 3000
 
 export async function readFolds(bytes: Uint8Array): Promise<FoldData> {
   const file = await unpack(bytes), names = file.index.joints!
-  const add = (steps: ArrayLike<number>) => {
-    const all = new Uint16Array(steps.length)
-    for (let i = 0; i < all.length; i++) all[i] = (i ? all[i - 1] : 0) + steps[i]
-    return all
-  }
-  const counts = file.array('counts'), start = new Uint32Array(SHAPES + 1)
+  const counts = file.array('counts'), start = new Uint32Array(SHAPES + 1), first = new Uint32Array(SHAPES + 1)
   counts.forEach((n, c) => (start[c + 1] = start[c] + n))
+  // the shapes come in order, each as its distance from the one before
+  let shape = 0
+  for (const step of file.array('out')) first[(shape += step) + 1]++
+  for (let c = 0; c < SHAPES; c++) first[c + 1] += first[c]
   const vertex = Uint16Array.from(file.array('vertex')), unitOf = file.index.arrays.weight.units![0]
   for (let c = 0; c < SHAPES; c++) for (let i = start[c] + 1; i < start[c + 1]; i++) vertex[i] += vertex[i - 1]
   const planes = file.array('delta'), n = vertex.length, delta = new Int8Array(n * 3)
@@ -49,15 +49,15 @@ export async function readFolds(bytes: Uint8Array): Promise<FoldData> {
     fixed: file.array('fixed') as Float32Array,
     rest: file.array('rest') as Float32Array,
     special: new Map(names.flatMap((name, j): [number, 'hinge' | 'untwist'][] => (/_talocrural$/.test(name) ? [[j, 'hinge']] : name === 'c_neck_twist0_proc' ? [[j, 'untwist']] : []))),
-    out: add(file.array('out')),
+    first,
     heard: file.array('heard') as Uint16Array,
     weight: Float32Array.from(file.array('weight'), (w) => w * unitOf),
     start, vertex, delta,
     unit: file.array('unit') as Float32Array,
-    still: { heard: new Float32Array(0), acts: new Float32Array(SHAPES) },
+    still: { heard: new Float32Array(0), acts: new Float64Array(SHAPES) },
   }
   data.still.heard = hear(data, BONES.map((): Quat => [0, 0, 0, 1]))
-  for (let i = 0; i < data.weight.length; i++) data.still.acts[data.out[i]] += data.weight[i] * data.still.heard[data.heard[i]]
+  say(data, data.still.heard, data.still.acts)
   return data
 }
 
@@ -106,15 +106,40 @@ function hear(data: FoldData, turns: Quat[]): Float32Array {
 
 const transposed = (m: ArrayLike<number>, at: number) => [m[at], m[at + 3], m[at + 6], m[at + 1], m[at + 4], m[at + 7], m[at + 2], m[at + 5], m[at + 8]]
 
+/** What the net makes of what it hears, one number per shape. */
+function say({ first, heard: from, weight }: FoldData, heard: Float32Array, out: Float64Array): void {
+  for (let c = 0, i = 0; c < SHAPES; c++) {
+    const end = first[c + 1]
+    // four sums side by side: the machine does not wait for one to add to the next
+    let p = 0, q = 0, r = 0, s = 0
+    for (; i + 3 < end; i += 4) {
+      p += weight[i] * heard[from[i]]
+      q += weight[i + 1] * heard[from[i + 1]]
+      r += weight[i + 2] * heard[from[i + 2]]
+      s += weight[i + 3] * heard[from[i + 3]]
+    }
+    for (; i < end; i++) p += weight[i] * heard[from[i]]
+    out[c] = p + q + r + s
+  }
+}
+
+/** How strongly each shape acts in a pose, less how it acts at rest, in metres per unit of `delta`. */
+function shares(data: FoldData, world: World, scale: number, out: Float64Array): Float64Array {
+  const { still: { acts }, unit } = data
+  say(data, hear(data, world.rotation), out)
+  for (let c = 0; c < SHAPES; c++) out[c] = (Math.max(0, out[c]) - Math.max(0, acts[c])) * unit[c] * scale
+  return out
+}
+
+const now = new Float64Array(SHAPES)
+
 /** Metres that each vertex moves before the bones turn it, 3 per vertex: exactly zero at rest. */
 export function fold(data: FoldData, world: World, scale: number, out: Float32Array): Float32Array {
-  const heard = hear(data, world.rotation), acts = data.still.acts.slice()
-  for (let i = 0; i < heard.length; i++) heard[i] -= data.still.heard[i]
-  for (let i = 0; i < data.weight.length; i++) acts[data.out[i]] += data.weight[i] * heard[data.heard[i]]
+  const { start, vertex, delta } = data
+  shares(data, world, scale, now)
   out.fill(0)
-  const { start, vertex, delta, unit } = data
   for (let c = 0; c < SHAPES; c++) {
-    const share = (Math.max(0, acts[c]) - Math.max(0, data.still.acts[c])) * unit[c] * scale
+    const share = now[c]
     if (!share) continue
     for (let i = start[c]; i < start[c + 1]; i++) {
       const v = vertex[i] * 3
@@ -124,4 +149,29 @@ export function fold(data: FoldData, world: World, scale: number, out: Float32Ar
     }
   }
   return out
+}
+
+/** One step of a shape moves no vertex by more than 0.01 mm: `delta` ends at 127 on each axis. */
+export const STEP = 8e-8
+
+/** The folds of one person from picture to picture, in whole steps: they add up without a rest, so only what changed is added and the same pose always gives the same skin. */
+export interface Folding { steps: Int32Array; sum: Int32Array }
+
+export const folding = (count: number): Folding => ({ steps: new Int32Array(SHAPES), sum: new Int32Array(count * 3) })
+
+/** Brings `sum`, 3 per vertex and in steps, to this pose. */
+export function refold(data: FoldData, world: World, scale: number, { steps, sum }: Folding): void {
+  const { start, vertex, delta } = data
+  shares(data, world, scale, now)
+  for (let c = 0; c < SHAPES; c++) {
+    const step = Math.round(now[c] / STEP), more = step - steps[c]
+    if (!more) continue
+    steps[c] = step
+    for (let i = start[c], k = i * 3, end = start[c + 1]; i < end; i++, k += 3) {
+      const v = vertex[i] * 3
+      sum[v] += more * delta[k]
+      sum[v + 1] += more * delta[k + 1]
+      sum[v + 2] += more * delta[k + 2]
+    }
+  }
 }

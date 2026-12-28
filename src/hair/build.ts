@@ -70,7 +70,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const inBeard = spec.beardLength > 4 ? depthOf(strands.beard, field) : open
   const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
   const parts = {
-    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' ? 0.0012 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy' }),
+    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly') }),
     brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.00008 }),
     lashes: lashRibbons(at, strands.lashes, weights),
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),
