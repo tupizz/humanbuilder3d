@@ -46,7 +46,15 @@ export function lay(rig: Rig, frame: Frame, upper: Upper, facing: number, taken:
     l: { leg: own.l?.leg, arm: mixArm(own.l?.arm ?? {}, upper.l, taken.arms) },
     r: { leg: own.r?.leg, arm: mixArm(own.r?.arm ?? {}, upper.r, taken.arms) },
   }
+  return posed(rig, frame, angles)
+}
+
+/** The same moment in other angles. */
+function posed(rig: Rig, frame: Frame, angles: Angles): Frame {
   const pose = { ...frame.pose, rotations: localRotations(rig.measures, angles) }
   const world = forward(rig.rest, pose)
   return { ...frame, angles, pose, world, com: centreOfMass(rig, world) }
 }
+
+export const withArms = (rig: Rig, frame: Frame, { l, r }: { l: Arm; r: Arm }): Frame =>
+  posed(rig, frame, { ...frame.angles, l: { ...frame.angles.l, arm: l }, r: { ...frame.angles.r, arm: r } })

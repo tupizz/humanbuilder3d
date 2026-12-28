@@ -73,6 +73,34 @@ function outline(points: Vec3[], low: number, high: number): Outline {
   return { low, middle, reach, most: Math.max(...reach.map((r) => Math.max(...r))), centre: middle.reduce((s, z) => s + z, 0) / middle.length }
 }
 
+/** Per level and direction of an outline the middle of what its points carry; where there is none, that of the nearest direction. */
+function spread(points: Vec3[], carried: number[], { low, middle }: Outline): Float32Array[] {
+  return middle.map((z, i) => {
+    const sum = new Float32Array(TURNS), count = new Float32Array(TURNS), y = low + i * LEVEL
+    points.forEach((p, v) => {
+      if (Math.abs(p[1] - y) >= LEVEL) return
+      const k = Math.round((Math.atan2(p[0], p[2] - z) / (2 * Math.PI)) * TURNS + TURNS) % TURNS
+      sum[k] += carried[v]
+      count[k]++
+    })
+    return sum.map((_, k) => {
+      for (let d = 0; d <= TURNS / 2; d++) {
+        const a = (k + d) % TURNS, b = (k + TURNS - d) % TURNS, n = count[a] + count[b]
+        if (n) return (sum[a] + sum[b]) / n
+      }
+      return 0
+    })
+  })
+}
+
+/** What an outline carries at a point. */
+function carriedAt({ low, middle }: Outline, rows: Float32Array[], p: Vec3): number {
+  const at = clamp((p[1] - low) / LEVEL, 0, rows.length - 1.001), i = Math.floor(at), f = at - i
+  const turn = (Math.atan2(p[0], p[2] - middle[i]) / (2 * Math.PI)) * TURNS + TURNS, k = Math.floor(turn), g = turn - k
+  const row = (r: Float32Array) => r[k % TURNS] * (1 - g) + r[(k + 1) % TURNS] * g
+  return row(rows[i]) * (1 - f) + row(rows[i + 1]) * f
+}
+
 /** Metres outside the outline, less than nothing inside. Above and below it: far away, or with `capped` round the end. */
 function outside({ low, middle, reach, most, centre }: Outline, p: Vec3, capped = false): number {
   // well away from it, only how wide it can be matters
@@ -136,6 +164,8 @@ export interface Form {
   /** how high a hand on the hip lies */
   waist: number
   trunk: Outline
+  /** how much the skin of the trunk goes with the leg at each place of its outline, 0 to 1 */
+  legs: Float32Array[]
   head: Outline
   upper: number
   fore: number
@@ -194,18 +224,31 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
     return { hand, skin }
   }
   const [open] = arms
-  // where the skin is furthest from all of them, one more just under it
-  for (let i = 0; i < 12; i++) {
-    const bare = open.skin.map((p) => outsideHand(p, open.hand)), v = bare.indexOf(Math.max(...bare)), gaps = open.hand.map((b) => long(less(open.skin[v], b.at)) - b.radius), next = gaps.indexOf(Math.min(...gaps))
+  /** One more round piece just under this place of the skin, next to the piece `by`. */
+  const cover = (v: number, by: number) => {
     for (const { hand, skin } of arms) {
-      const radius = clamp(hand[next].radius, 0.006, 0.014)
-      hand.push({ at: along(skin[v], hand[next].at, radius / long(less(hand[next].at, skin[v]))), radius })
+      const radius = clamp(hand[by].radius, 0.006, 0.014)
+      hand.push({ at: along(skin[v], hand[by].at, radius / long(less(hand[by].at, skin[v]))), radius })
     }
   }
+  // the very end of every finger
+  for (const [name, by] of [['index', HAND.index], ['middle', HAND.middle], ['ring', HAND.ring], ['pinky', HAND.small], ['thumb', HAND.thumb]] as const) {
+    const ends = own.flatMap((v, i) => (names[v] === `${name}_03_l` ? [i] : [])), root = open.hand[HAND.palm].at
+    cover(ends.reduce((a, i) => (long(less(open.skin[i], root)) > long(less(open.skin[a], root)) ? i : a)), by)
+  }
+  // where the skin is furthest from all of them, open or half closed
+  for (let i = 0; i < 16; i++) {
+    const bare = own.map((_, v) => Math.max(...arms.slice(0, 3).map(({ hand, skin }) => outsideHand(skin[v], hand)))), v = bare.indexOf(Math.max(...bare)), gaps = open.hand.map((b) => long(less(open.skin[v], b.at)) - b.radius)
+    cover(v, gaps.indexOf(Math.min(...gaps)))
+  }
+  const body = /^(pelvis|spine|hip_half|thigh)/, trunk = outline(pick(body, hanging.point), at('thigh_l')[1] - 0.32, at('upperarm_l')[1] - 0.06)
+  // the bone between pelvis and thigh turns half as far
+  const leg = names.flatMap((n, v) => (body.test(n) ? [[0, 1, 2, 3].reduce((s, k) => s + skin.skinWeight[v * 4 + k] * (/^thigh/.test(BONES[skin.skinIndex[v * 4 + k]]) ? 1 : /^hip_half/.test(BONES[skin.skinIndex[v * 4 + k]]) ? 0.5 : 0), 0)] : []))
   return {
     rest, upper, fore,
     waist: at('spine_01')[1] - 0.02,
-    trunk: outline(pick(/^(pelvis|spine|hip_half|thigh)/, hanging.point), at('thigh_l')[1] - 0.2, at('upperarm_l')[1] - 0.06),
+    trunk,
+    legs: spread(pick(body, hanging.point), leg, trunk),
     head: outline([...head, ...pick(/^neck/, hanging.point)], Math.min(...ys) - 0.05, Math.max(...ys)),
     chin: head.filter((p) => Math.abs(p[0]) < 0.015 && p[2] > front).reduce((a, b) => (b[1] < a[1] ? b : a)),
     girdle: Array.from({ length: 33 }, (_, i) => {
@@ -218,6 +261,8 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
 
 const THIGHS = ['thigh_l', 'thigh_r'].map(bone)
 const SPINE = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map(bone)
+/** metres above the hip joint where no skin goes with the leg any more */
+const HIP = 0.2
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 export class Shape {
@@ -303,9 +348,15 @@ export class Shape {
     const { rest } = this.form, back = (i: number): Vec3 => plus(spine[i].local(p), rest[SPINE[i]])
     let out = back(3)
     for (let i = 2; i >= 0 && out[1] < rest[SPINE[i + 1]][1]; i--) out = along(out, back(i), clamp((rest[SPINE[i + 1]][1] - out[1]) / 0.08, 0, 1))
-    // from a little above the hip joint down, the skin goes with the leg
-    const side = Number(out[0] < 0), hip = rest[THIGHS[side]], low = clamp((hip[1] + 0.04 - out[1]) / 0.08, 0, 1)
-    if (low) out = along(out, plus(thighs[side].local(p), hip), low)
+    // about the hip the skin goes partly with the leg
+    const side = Number(out[0] < 0), hip = rest[THIGHS[side]], still = out
+    if (out[1] < hip[1] + HIP) for (let i = 0; i < 2; i++) {
+      const share = carriedAt(this.form.trunk, this.form.legs, out)
+      if (!share) break
+      out = along(still, plus(thighs[side].local(p), hip), share)
+      // between two legs apart, the other half of the body is no part of this leg
+      if (Number(out[0] < 0) !== side) out[0] = 0
+    }
     return out
   }
 }

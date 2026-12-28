@@ -10,7 +10,7 @@ import type { Measures } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
 import { Attend, feetHeading } from './attend.ts'
 import { createChance, Soft, wrap, type Chance } from './chance.ts'
-import { lay } from './lay.ts'
+import { lay, withArms } from './lay.ts'
 import { mannerOf, type Manner } from './manner.ts'
 import { Notice, type Seen } from './notice.ts'
 import type { Ball } from './shape.ts'
@@ -160,7 +160,7 @@ export class Life {
     const taken = { trunk: this.trunk.value, head: this.look.value, arms: this.arms.value }
     if (Math.max(taken.trunk, taken.head, taken.arms) < 0.001) {
       this.touch?.forget()
-      return frame
+      return this.clear(rig, frame)
     }
     // bent arms close the fingers a little
     const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
@@ -173,7 +173,13 @@ export class Life {
     const settled = taken.trunk ** 2
     this.carried[0].step((x * cos - z * sin) * settled, dt)
     this.carried[1].step((x * sin + z * cos) * settled, dt)
-    return done
+    return taken.arms > 0.999 ? done : this.clear(rig, done)
+  }
+
+  /** A leg that swings out in a turn meets the arm the engine lets hang. */
+  private clear(rig: Rig, frame: Frame): Frame {
+    const arms = this.touch?.outside(frame.world, frame.angles.l?.arm ?? {}, frame.angles.r?.arm ?? {}, this.moment.hold)
+    return arms ? withArms(rig, frame, arms) : frame
   }
 
   private start(why: string) {

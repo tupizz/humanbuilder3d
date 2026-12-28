@@ -94,6 +94,21 @@ describe.each([0, 1, 2])('three people of group %i', (number) => {
   })
 })
 
+test.each([1, 4])('no hand goes through a leg that swings out in a turn, group %i', (number) => {
+  const fits = cast(number).map((m) => hands(m.person)), waiting = new Waiting(cast(number), true, undefined, fits), shapes = fits.map((f) => new Shape(f.form))
+  let deepest = 1
+  for (let i = 0; i < 10 * 60; i++) {
+    if (i === 60) waiting.roll(-1.2, -1.5)
+    waiting.step()
+    waiting.people.forEach(({ frame }, k) => {
+      const trunk = shapes[k].trunkOf(frame.world)
+      for (const s of ['l', 'r']) for (const n of ['hand', 'middle_01', 'middle_03', 'index_03', 'pinky_03']) deepest = Math.min(deepest, shapes[k].fromTrunk(trunk, at(frame, `${n}_${s}`)))
+    })
+  }
+  // the bones of a finger lie at least 5 mm under its skin
+  expect(deepest).toBeGreaterThan(0.005)
+}, 30_000)
+
 /** How often the weight went to the other leg or a hand came to rest somewhere else, read from the poses. */
 function changes(frames: Frame[]): number {
   let count = 0, leg = 0
