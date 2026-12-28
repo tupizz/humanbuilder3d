@@ -111,7 +111,8 @@ In the change from walk to run the body leapt ahead for the same reason; the hip
 Seven pieces of five people: two crouches, four lifts and one pick with one hand.
 The recording gives the body, its timing and its weight.
 Feet and hands are ours: the feet stay on their prints, the hands stay on the thing, and the body goes as deep as those hands need.
-In a crouch without a thing the heels stay within 7 degrees of the floor at the lowest, the hands go to the thighs, and the weight goes over one foot while the other is set.
+In a crouch without a thing the heels stay within 7 degrees of the floor at the lowest, the hands go to the thighs, the weight stays over the feet, and the feet stay where they are.
+To lift a box from a wider stance they are still set by one step each before it.
 The two who were recorded sit lower, with arms that hang; our ankles do not bend that far, so the hips stay higher and further back.
 
 **Measured before the first pose.** Duration is 5 to 95 % of the way of the shoulders, lean is the trunk from upright, height of the hips in leg lengths.
