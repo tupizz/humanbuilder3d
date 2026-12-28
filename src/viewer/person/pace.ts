@@ -9,6 +9,7 @@ import { createRig } from '../../motion/solver.ts'
 import type { Person } from '../../person/person.ts'
 import type { Measures } from '../../person/targets.ts'
 import type { Vec3 } from '../../person/vec.ts'
+import type { Lap } from '../../worker/people.ts'
 
 const FEET = ['foot_l', 'foot_r'].map(bone), LEGS = ['thigh_l', 'calf_l', 'thigh_r', 'calf_r'].map(bone)
 /** seconds in which somebody made again goes over from how they stood to how they stand */
@@ -42,6 +43,7 @@ export function createPace(measures: Measures, person: Person, command: Command,
   let rig = createRig(measures), mover = move(rig, person, from), frame: Frame, lift = 0, other: Vec3[] | undefined
   /** the mover for the bones they have now, who catches up out of sight */
   let coming: { rig: typeof rig; mover: Moving; behind: number; seen: number; best: number } | undefined, slide = 0
+  let worn: Lap | undefined
   let ease: { turns: Quat[]; by: Vec3; left: number } | undefined
   tell(mover, command)
 
@@ -82,6 +84,13 @@ export function createPace(measures: Measures, person: Person, command: Command,
       if (next.action === 'stairs') coming = undefined
       else if (coming) tell(coming.mover, next)
     },
+    /** How high their clothes lie over a thigh, once that is known; somebody made again keeps the last one until then. */
+    wear(lap: Lap | undefined) {
+      if (!lap || lap === worn) return
+      worn = lap
+      mover.wear({ lap })
+      coming?.mover.wear({ lap })
+    },
     advance(delta: number): Frame {
       if (ease && (ease.left -= delta / EASE) <= 0) ease = undefined
       frame = eased(mover.advance(delta))
@@ -101,6 +110,7 @@ export function createPace(measures: Measures, person: Person, command: Command,
       const fresh = createRig(measures), behind = Math.min(LEAD, mover.time)
       // how somebody stands and shifts their weight goes by the clock
       const next = move(fresh, person, from, mover.time - behind)
+      if (worn) next.wear({ lap: worn })
       tell(next, command)
       coming = { rig: fresh, mover: next, behind, seen: 0, best: Infinity }
     },

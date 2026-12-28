@@ -16,7 +16,7 @@ import { figure, type Figure } from '../viewer/person/figure.ts'
 import { turnHead } from '../viewer/person/presence.ts'
 import { compiled, drawn } from './compiled.ts'
 import type { WorkshopOptions } from './options.ts'
-import { HELP, workshop, type Workshop } from './workshop.ts'
+import { HELP, workshop, type Built, type Workshop } from './workshop.ts'
 
 export interface PeopleOptions extends WorkshopOptions {
   /** The renderer that draws the scene. It must be a WebGPURenderer, which also runs on WebGL 2. */
@@ -83,7 +83,7 @@ export class Human {
   static {
     make = (id, first, spot, from) => {
       const human = new Human(id), here = new THREE.Vector3()
-      let shown: Figure, gaze: Gaze | undefined, rest: Point[]
+      let shown: Figure, dressed: Built, gaze: Gaze | undefined, rest: Point[]
       const settle = () => {
         const { at, facing } = human.mind.root
         human.object.position.set(...(at as [number, number, number]))
@@ -99,6 +99,7 @@ export class Human {
           rest = measures.rest as Point[]
           gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
           shown = next
+          dressed = built
           settle()
           if (old) {
             human.object.remove(old.object)
@@ -107,7 +108,10 @@ export class Human {
           human.object.add(next.object)
           body.draw(1, 0, undefined)
         },
-        tick: () => human.mind.tick(),
+        tick() {
+          human.mind.wear(dressed.lap)
+          human.mind.tick()
+        },
         draw(share, seconds, camera) {
           settle()
           const { pose, breath } = human.mind.pose(share), { position, rotation } = forward(rest, pose), from = position[HEAD], back = inverse(rotation[HEAD])

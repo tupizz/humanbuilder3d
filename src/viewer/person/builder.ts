@@ -128,7 +128,8 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
       stopped = true
       clearTimeout(rest)
       clearTimeout(holding)
-      forget()
+      // whoever is kept still learns how high their clothes lie
+      if (!settled || !figure) forget()
       if (!figure) return
       if (settled) leave({ built: whole!, figure })
       else (figure.object.removeFromParent(), figure.dispose())

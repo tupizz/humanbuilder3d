@@ -1,14 +1,14 @@
 /** The worker that makes people, and where the data files are. */
 import type { Person } from '../person/person.ts'
 import type { Fitted, Near } from '../worker/near.ts'
-import type { Answer, Asked, FileName, Fixed, Lids, Made } from '../worker/people.ts'
+import type { Answer, Asked, FileName, Fixed, Lap, Lids, Made } from '../worker/people.ts'
 import type { Moves } from '../clothes/moves.ts'
 import { beside as movementBeside, shared } from '../motion/files.ts'
 import { CURVE_FILES, curves, type CurveFile } from '../motion/moves.ts'
 import type { WorkshopOptions } from './options.ts'
 
 export type Built = Made & Fixed
-interface Wait { made(built: Made): void; failed(why: Error): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void }
+interface Wait { made(built: Made): void; failed(why: Error): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
 
 // Each address stands here whole, because that is what bundlers look for.
 const beside = (): Record<FileName, URL> => ({
@@ -73,7 +73,8 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
     if (!one) return
     if ('made' in data) one.made(data.made)
     else if ('lids' in data) one.lids(data.lids)
-    else if ('moves' in data) { one.moves(data.moves); waiting.delete(data.id) }
+    else if ('moves' in data) one.moves(data.moves)
+    else if ('lap' in data) { one.lap(data.lap); waiting.delete(data.id) }
     else if ('untaught' in data) { one.untaught?.(); waiting.delete(data.id) }
     else if ('error' in data) { one.failed(new Error(data.error)); waiting.delete(data.id) }
   }
@@ -101,15 +102,15 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
     ready: fixed.then(() => {}),
     /** The curves everybody of this workshop moves by. Without a `base` the whole page has one copy. */
     movement: placed ? curves(placed) : shared(),
-    /** `lids` and `moves` come later, one after the other. Forgetting stops them. */
+    /** `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. */
     make(person: Person, later: Pick<Wait, 'lids' | 'moves' | 'untaught'>, painted = false): { built: Promise<Built>; forget(): void } {
       const id = ++last
       const made = new Promise<Made>((yes, no) => {
         if (broken) return no(broken)
-        waiting.set(id, { made: yes, failed: no, ...later })
+        waiting.set(id, { made: yes, failed: no, lap: (lap) => void built.then((one) => (one.lap = lap)), ...later })
         send({ make: person, id, painted })
       })
-      const built = Promise.all([made, fixed]).then(([one, all]) => ({ ...one, ...all }))
+      const built: Promise<Built> = Promise.all([made, fixed]).then(([one, all]) => ({ ...one, ...all }))
       return { built, forget: () => void (waiting.delete(id) && send({ forget: id })) }
     },
     /** From now on `near` can tell how this person would look a little different. */

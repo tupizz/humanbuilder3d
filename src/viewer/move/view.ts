@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { shared } from '../../motion/files.ts'
 import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
+import type { Built } from '../../three/workshop.ts'
 import { anotherPerson, bodyControls } from '../body/controls.ts'
 import { wholeBuilder } from '../person/builder.ts'
 import { figure, replace, type Figure } from '../person/figure.ts'
@@ -51,7 +52,7 @@ export const view: View = {
     // asked for now, so that they come while the first body is made
     shared().bring('walk').catch(() => {})
     const failed = (why: string) => panel.replaceChildren(`${say('O movimento não carregou')} (${why}).`)
-    let moving: { figure: Figure; pace: Pace; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
+    let moving: { built: Built; figure: Figure; pace: Pace; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
     const info = ((window as unknown as { STATS: Record<string, number | string> }).STATS = {} as Record<string, number | string>)
@@ -72,7 +73,7 @@ export const view: View = {
         replace(world, old?.figure, next)
         world.add(floor.object)
         presence.meet(person, built.whole, next)
-        moving = { figure: next, pace, floor, person, level: again && old ? old.level : 0 }
+        moving = { built, figure: next, pace, floor, person, level: again && old ? old.level : 0 }
         info.buildMs = Math.round(buildMs)
         info.changeMs = Math.round(changeMs)
         costs?.add('person', changeMs)
@@ -98,6 +99,7 @@ export const view: View = {
     const stop = stage.onFrame((time, delta) => {
       if (!moving) return
       const { pace, floor } = moving
+      pace.wear(moving.built.lap)
       // ?t= shows one moment, reached in the same steps every time
       const before = performance.now()
       let frame = pace.advance(query.has('t') ? 0 : Math.min(delta, 0.05))
