@@ -123,6 +123,38 @@ test.each(RUNNERS)('%s: who stops from a run slows down and does not speed up ag
   }
 })
 
+// ours let go of the recorded swing at half of the speed: the forearm that was coming up sank before it got there
+describe('the arms of a runner who stops', () => {
+  const half = (z: readonly number[], w: number, from: number) => { const v = z.map((_, i) => z[Math.min(z.length - 1, i + w)] - z[Math.max(0, i - w)]), top = Math.max(...v.slice(from + w, from + 3 * w)); return v.findLastIndex((x) => x > top / 2) }
+  /** how far a forearm still comes up from where it was */
+  const rise = (v: readonly number[]) => { let low = Infinity, most = 0; for (const x of v) (low = Math.min(low, x)), (most = Math.max(most, x - low)); return most }
+  /** once half of the speed is gone, degrees, the one that comes up further */
+  const recorded = known.lib.pieces.filter((p) => p.kind === 'halt').map((p) => {
+    const row = (n: string) => p.rows[known.lib.names.indexOf(n)], from = half(row('z'), 3, 0)
+    return Math.max(...(['L', 'R'] as const).map((s) => rise(row(`armFlex${s}`).map((v, i) => ((v + row(`elbow${s}`)[i]) / 1000) * (180 / Math.PI)).slice(from))))
+  })
+  const film = (patch: PersonPatch, seed: number, at: number) => {
+    const { person, rig } = body(patch, seed), m = new People(rig, person, known, drawOf(seed)), z: number[] = [], arm = { l: [] as number[], r: [] as number[] }
+    m.command({ action: 'run' })
+    for (let i = 0; i < (at + 4) * FPS; i++) {
+      if (i === Math.round(at * FPS)) m.command({ action: 'stop' })
+      const { angles, world } = m.advance(1 / FPS)
+      z.push(world.position[bone('pelvis')][2])
+      for (const s of ['l', 'r'] as const) arm[s].push(((angles[s]!.arm!.flex! + angles[s]!.arm!.elbow!) * 180) / Math.PI)
+    }
+    const from = Math.round(at * FPS), now = from + half(z.slice(from), 6, 0)
+    return { arm, now, up: Math.max(rise(arm.l.slice(now)), rise(arm.r.slice(now))) }
+  }
+  test.each(RUNNERS)('%s: finish the swing they are in, and only then hang', (_, patch, seed) => {
+    for (const at of [6, 6.2, 6.4, 6.6]) {
+      const { arm, now, up } = film(patch, seed, at)
+      expect(up).toBeGreaterThan(Math.min(...recorded) - 5)
+      // and no arm goes on swinging over feet that stand
+      for (const s of ['l', 'r'] as const) for (const v of arm[s].slice(now + 1.6 * FPS)) expect(Math.abs(v - arm[s].at(-1)!)).toBeLessThan(5)
+    }
+  })
+})
+
 describe('the arms between a walk and a run', () => {
   /** elbow, shoulder and thigh of both sides, degrees, 60 a second: a walk, a run from 3 s and a walk again from 8 s, or `late` as much later: what counts is where in a stride it is asked */
   const film = (patch: PersonPatch, late: number) => {

@@ -372,6 +372,8 @@ People stop from a run faster than one expects.
 From the moment the braking foot is down the recorded ones took 0.8 to 0.9 s to stand nearly still from 2 to 2.6 m/s, and their hips were up again after 0.5 to 0.6 s; ours do the same within a tenth of a second.
 Their trunk went back by 8 to 11 degrees against how they stood, ours by 7 to 11.
 Four recordings of a few young people are all we have: nothing says how somebody old or heavy does it.
+In all four one forearm comes up a last time as the last foot lands, while the other goes down.
+Our arms now finish that swing and hang 0.8 s later; they used to sink from half of the speed on, up to 60 degrees below the recorded forearm.
 
 The body of a runner who stops is further ahead of the foot that lands than the recorded one was.
 It used to be drawn back: four of seven people slowed down, one of them from 2.4 to 1.0 m/s in 0.15 s, and sped up again.

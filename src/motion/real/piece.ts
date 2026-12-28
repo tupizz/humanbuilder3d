@@ -37,6 +37,9 @@ export const put = (o: Place, x: number, z: number): [number, number] => {
 const HOME = [0.35, 0.45]
 
 /** One recording, for a leg of this length, mirrored if the other foot is needed and played at `bend` times its speed. */
+/** seconds an arm takes to hang after its last swing in a stop from a run: the recorded ones fall in 0.4 to 0.7 */
+const SINKS = 0.8
+
 export class Piece {
   seconds: number
   readonly stands: Record<Side, (Stand & { from: number; to: number })[]>
@@ -275,6 +278,23 @@ export class Piece {
     const top = fast(Math.round(this.from / this.dt) + w), last = (share: number) => z.findLastIndex((_, i) => fast(i) > share * top) * this.dt, half = last(0.5)
     return [half, Math.max(half + 0.6, last(0.1))]
   }
+  /** When the arms of a runner who stops have done with their last swing: one forearm comes up with the last step in all recordings, and as it
+   *  turns back the other one is down. */
+  swung(): number {
+    const last = Math.max(...SIDES.map((s) => this.stands[s].at(-1)!.from)), tops = SIDES.flatMap((s) => {
+      const S = s.toUpperCase(), all: number[] = []
+      let low = Infinity, high = -Infinity, top = 0
+      for (let t = 0; t < this.seconds; t += 0.01) {
+        const v = this.at('armFlex' + S, t) + this.at('elbow' + S, t)
+        if (v > high) (high = v), (top = t)
+        // up by nine degrees and back by three: less is a tremble of the recording
+        if (high - low > 0.15 && high - v > 0.05) all.push(top), (low = high = v)
+        else if (v < low) (low = high = v), (top = t)
+      }
+      return all
+    })
+    return tops.reduce((a, b) => (Math.abs(b - last) < Math.abs(a - last) ? b : a), last + this.seconds)
+  }
   /** From when until when both feet are off the floor. */
   flights(): [number, number][] {
     const stands = SIDES.flatMap((s) => this.stands[s]).sort((a, b) => a.from - b.from), out: [number, number][] = []
@@ -368,7 +388,10 @@ export class Playing implements Source {
       this.last = last
       const from = Math.max(last + 0.1, piece.seconds - 1.2)
       this.rest = { body: rest, from, long: 1.5, ...when }
-      if (piece.kind === 'stop' || piece.kind === 'halt') this.hang = piece.slows()
+      if (piece.kind === 'stop' || piece.kind === 'halt') {
+        const done = piece.kind === 'halt' ? piece.swung() : 0
+        this.hang = done ? [done, done + SINKS] : piece.slows()
+      }
     }
   }
   /** What the recordings miss of a flight, with one sample in 0.035 s: the push that begins it, its arc, the same speed ahead all the way, and the
@@ -429,7 +452,7 @@ export class Playing implements Source {
     const still = this.rest ? gentle((t - this.rest.from) / this.rest.long) : 0
     if (this.rest) {
       const w = still, to = this.rest.body
-      // the arms sink with the speed: the recorded ones swung on for a second over feet that stood, one elbow after the other
+      // the arms sink with the speed of a walk, and after a run they end the swing they are in: the recorded ones swung once more over feet that stood
       if (this.hang) { const [a, b] = this.hang, sunk = gentle((t - a) / (b - a)); for (const s of SIDES) for (const n of ['flex', 'abd', 'rot', 'elbow']) body[`${s}.${n}`] = mix(body[`${s}.${n}`], to[`${s}.${n}`], sunk) }
       for (const n of Object.keys(body)) body[n] += (n === 'turn' || n === 'face' ? wrap(to[n] - body[n]) : to[n] - body[n]) * w
       if (t > this.rest.from) state = 'stand'
