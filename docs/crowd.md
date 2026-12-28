@@ -21,7 +21,8 @@ Without it everybody gets a single clip, `pose`, of one frame.
 - The first net is made for a person up to about 140 pixels tall. Above that, use the reduced version of the person, which has 15,350 triangles and its hair apart.
 - The second net may take over where a person of 1.70 m is 54 pixels tall or less. There 99 of 100 points of the outline are within a pixel of the first net.
 - Pixels are those that the screen really has, not the points of CSS.
-- The people have no fingers: the hands are half closed.
+- The people have no fingers: the hands are half closed, with a thumb and one blunt piece for the other four.
+- Somebody who crouches or lifts may be shown as tall as somebody who walks. The front of the shirt hangs in a point between the thighs there, and behind it ends level.
 - They are adults of 18 to 90.
 - Nobody sits. The movement engine has no sitting yet.
 - No phone was measured.
@@ -147,6 +148,7 @@ Between two frames mix both turns and places and make the turn one long again; t
 Change clips where a loop begins.
 All gaits begin as the left foot comes down, so one gait can also be mixed into another at the same share of a turn.
 Standing and crouching have 10 frames a second, the others 30.
+At 15 frames a second the clips take half the bytes, but on the person measured a planted foot slid 6.0 to 6.8 mm in walking, first steps and stops, where 5 mm is the limit, and a toe sank 8 mm into a stair.
 
 ## Adding a clip
 
@@ -180,6 +182,13 @@ node tools/crowd/sheet.ts <folder> <picture.png> 200 6 1 0,60 0,1 far hammer 8
 
 `node tools/crowd/judge.ts 1,14` holds the clips of two people of the street against the rules of the near engine: planted feet, jolts, knees, trembling, repeated poses, and the seams between clips.
 With `--spoiled` it spoils a clip for each rule and says whether the rule found it.
+
+## Two bones a point
+
+Each point goes with two bones at most.
+With four, 99 of 100 points of the first net would lie less than 8 mm elsewhere in walking, 9 mm in running and on stairs, 13 mm in lifting and 16 mm in crouching, on three people.
+A person 140 pixels tall has 12 mm to a pixel.
+`CARRY` in `tools/crowd/build.ts` sets the number, and `carry` in `crowd.json` tells it to the reader.
 
 ## Notices
 
