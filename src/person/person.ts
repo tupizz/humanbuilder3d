@@ -65,6 +65,20 @@ export function weightOf(p: Pick<Person, 'muscle' | 'height' | 'fat'>): number {
   return (p.muscle * p.height ** 2) / (1 - p.fat)
 }
 
+const lnRise = Math.log(30 / 25)
+/** Shares over 25 and over 30 kg/m2, in standard deviations from the middle, by age: PNS 2019, table 8168. Women, then men. */
+const STREET = { ages: [21, 32, 50, 70], over25: [[0.21, -0.176, -0.616, -0.393], [0.653, -0.21, -0.443, -0.34]], over30: [[1.103, 0.586, 0.305, 0.598], [1.412, 0.867, 0.519, 0.8]] }
+
+/** The body mass index of somebody `z` standard deviations from the middle of the people of Brazil of this age. */
+function streetBmi(z: number, age: number, sex: number): number {
+  let i = 1
+  while (i < 3 && STREET.ages[i] < age) i++
+  const t = clamp((age - STREET.ages[i - 1]) / (STREET.ages[i] - STREET.ages[i - 1]), 0, 1), at = (rows: number[][]) => mix(mix(rows[0][i - 1], rows[0][i], t), mix(rows[1][i - 1], rows[1][i], t), sex)
+  const low = at(STREET.over25), high = at(STREET.over30)
+  // under 25 the line goes on to the 2 % who weigh too little
+  return z > low ? 25 * Math.exp((lnRise * (z - low)) / (high - low)) : 25 * Math.exp((Math.log(18.5 / 25) * (low - z)) / (low + 2.05))
+}
+
 /** Fills everything not given with values that go together. The same seed and patch always give the same person. */
 export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const rng = createRng(seed, 'person')
@@ -87,10 +101,12 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const lim = limits(age, sex)
   const height = clamp(partial.height ?? round(mix(female.stature.mean + female.stature.sd * heightDraw, male.stature.mean + male.stature.sd * heightDraw, sex) * growthShare(age, sex), 3), ...lim.height)
   const older = clamp((age - 30) / 40, 0, 1)
-  const fat = clamp(partial.fat ?? round(mix(0.31, 0.2, sex) + 0.06 * older + 0.065 * fatDraw, 3), ...lim.fat)
+  // who comes without a share of fat weighs what people of the street weigh: the two draws say how much, and what is left of them how much of it is fat
+  const street = streetBmi(0.76 * fatDraw + 0.65 * muscleDraw, age, sex), streetFat = mix(0.31 + 0.0128 * (street - 23.5), 0.2 + 0.0126 * (street - 24.7), sex) + 0.06 * older + 0.042 * (0.65 * fatDraw - 0.76 * muscleDraw)
+  const fat = clamp(partial.fat ?? round(streetFat, 3), ...lim.fat)
   // after 70 muscle goes faster and the share of fat stays, so people get lighter
-  const adultMuscle = mix(16.2, 19.8, sex) + mix(1.3, 1.8, sex) * muscleDraw - older * older * 1.2 - Math.max(0, age - 70) * mix(0.07, 0.11, sex)
-  const muscle = clamp(partial.muscle ?? round(adultMuscle, 1), ...lim.muscle)
+  const lost = Math.max(0, age - 70) * mix(0.07, 0.11, sex), usual = mix(16.2, 19.8, sex) + mix(1.3, 1.8, sex) * muscleDraw - older * older * 1.2
+  const muscle = clamp(partial.muscle ?? round((partial.fat === undefined ? street * (1 - fat) : usual) - lost, 1), ...lim.muscle)
   const fatPattern = clamp(partial.fatPattern ?? round(mix(0.25, 0.75, sex) + 0.15 * patternDraw, 2), 0, 1)
 
   return {
