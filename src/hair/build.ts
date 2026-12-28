@@ -81,10 +81,12 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),
   }
   const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
+  // Among dark hairs a white one takes some of their colour from the light between them; pure white it would be a splinter on the cheek.
+  const pure = 0.45 + 0.55 * Math.min(1, spec.grey / 0.6), amongDark = spec.white.map((c, k) => spec.natural[k] + (c - spec.natural[k]) * pure) as Rgb
   return {
     spec,
     strands,
     parts,
-    colors: { head: spec.color, brows: darker(spec.natural, 0.6), lashes: darker(spec.natural, 0.25), beard: darker(spec.natural, 1.1), white: spec.white, grizzle: spec.beardLength < 2 ? (zoneColor(person.skin, 'face').map((c, k) => 0.62 * c ** 0.8 * spec.white[k] ** 0.2) as Rgb) : spec.white, root: spec.natural },
+    colors: { head: spec.color, brows: darker(spec.natural, 0.6), lashes: darker(spec.natural, 0.25), beard: darker(spec.natural, 1.1), white: spec.white, grizzle: spec.beardLength < 2 ? (zoneColor(person.skin, 'face').map((c, k) => 0.62 * c ** 0.8 * spec.white[k] ** 0.2) as Rgb) : amongDark, root: spec.natural },
   }
 }
