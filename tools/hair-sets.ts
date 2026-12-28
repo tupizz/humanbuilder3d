@@ -98,6 +98,8 @@ export default function sets(name: string): Sheet[] {
     // Grey hair must not show brown skin between its locks.
     case 'grey': return [{ name, columns: 4, cell: 480, cells: [HARD[1], who(107, { age: 58, hair: { style: 'pixie' } })].flatMap((query) => around(query)) }]
     case 'shades': return [{ name, columns: 4, cell: 480, cells: [...(['black', 'darkbrown', 'brown', 'lightbrown', 'blond', 'red'] as const).map((colour): Cell => ({ query: who(33, { sex: 0, age: 27, hair: { style: 'bob', colour } }), label: colour, shot: { azimuth: 30 } })), { query: who(33, { sex: 0, age: 74, hair: { style: 'bob' } }), label: 'grey', shot: { azimuth: 30 } }] }]
+    // A shaved head of a whole person on a phone, fair and dark: one even tone, no grid, the brows too.
+    case 'shavedfar': return [{ name, columns: 4, cell: 780, size: [390, 844], cells: [33, 16].flatMap((seed) => [0, 40].map((azimuth): Cell => ({ query: who(seed, { sex: 1, hair: { length: 'shaved', beard: 'none' } }), shot: { focus: 'person', azimuth } }))) }]
     case 'shaved': return [{ name, columns: 4, cell: 390, cells: [36, 7, 15, 19].flatMap((seed) => around(who(seed, { sex: 1, hair: { length: 'shaved', beard: 'none' } }))) }]
     case 'before': return [{ name, columns: 6, cell: 300, cells: [0, 6].flatMap((from) => [true, false].flatMap((bald) => TWELVE.slice(from, from + 6).map((query): Cell => ({ query, build: { bald }, shot: { azimuth: 25 } })))) }]
     case 'lights': return [{ name, columns: 3, cell: 520, cells: [MAN, WOMAN, COIL].flatMap((query) => (['studio', 'side', 'back'] as const).map((light): Cell => ({ query, shot: { azimuth: 30, light } }))) }]
