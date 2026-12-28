@@ -446,7 +446,8 @@ export class Shape {
     const q = limb.fore.local(p), x = limb.sign * q[0]
     // the skin of the forearm goes round with the hand, more and more towards the wrist
     const a = limb.pronation * clamp(-q[1] / this.form.fore, 0, 1), sin = Math.sin(a), cos = Math.cos(a)
-    return this.bent(limb, 'below', [x * cos + q[2] * sin, q[1], q[2] * cos - x * sin])
+    // at the wrist the hand takes over: no step there, on which an arm that slides past would be caught
+    return Math.max(limb.bend.looks[0].below.low - q[1], this.bent(limb, 'below', [x * cos + q[2] * sin, q[1], q[2] * cos - x * sin]))
   }
   /** The whole arm above the hand, with the elbow that no straight piece knows of. */
   fromArm(limb: Limb, p: Vec3): number {
