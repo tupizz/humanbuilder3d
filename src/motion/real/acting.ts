@@ -9,7 +9,7 @@ import { localRotations } from '../../body/joints.ts'
 import { forward, type World } from '../../body/pose.ts'
 import { rotate } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
-import type { FootShape } from '../feet.ts'
+import { planted, type FootShape } from '../feet.ts'
 import { centreOfMass, type Rig } from '../solver.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
@@ -27,6 +27,8 @@ const HANDS = 0.41
 /** as far as the shin leans with the heel down, and how far the weight stays ahead of the ankles, metres */
 const SHIN = 40 * deg
 const AHEAD = 0.045
+/** how long the hands take to the thighs at least, seconds: in half of it they shot there at 2 metres a second */
+const WAY = 0.85
 /** how far down the thigh the palm lies */
 const THIGH = 0.96
 /** the feet are set by two small steps before the piece begins: when each leaves, how long it is in the air, and when it all starts, seconds */
@@ -140,6 +142,7 @@ export class Acting extends Playing {
   /** how far the hips stay back for both weights to be over the feet, metres */
   private readonly back: number = 0
   private readonly before: number
+  private readonly steps: boolean
   private readonly kind: Piece['kind']
   private readonly slow: number = 1
   private readonly hand: Side
@@ -162,8 +165,9 @@ export class Acting extends Playing {
     this.free = a.free
     this.hand = a.hand ?? 'r'
     this.room = new Room(a.rig, a.shape)
-    const { piece } = this, steps = a.free && piece.stands[a.free].length > 1
-    this.before = steps ? -SET.begin : 0.05
+    const { piece } = this
+    this.steps = !!a.free && piece.stands[a.free].length > 1
+    this.before = this.steps ? -SET.begin : this.kind === 'crouch' ? 0.55 : 0.05
     this.t = -this.before
     // nobody recorded was old: that people crouch less deep from 50 on is our choice
     // calf and thigh meet before the hips are as low as those of the slim people who were recorded
@@ -401,7 +405,7 @@ export class Acting extends Playing {
       const b = this.bodyAt(t, this.deep, this.extra), [x, z] = put(o, b.x, b.z), mine: Body = { ...b, x, z, y: o.y + b.y, turn: o.heading + b.turn }
       for (const n of ['x', 'y', 'z', 'tilt', 'flex']) now.body[n] = mix(mine[n], rest!.body[n], now.still)
     }
-    if (this.before > 0.5 && now.still < 1) {
+    if (this.steps && now.still < 1) {
       const [x, z] = this.shifted(), c = Math.cos(o.heading), n = Math.sin(o.heading)
       now.body.x += (x * c + z * n) * (1 - now.still)
       now.body.z += (z * c - x * n) * (1 - now.still)
@@ -410,17 +414,39 @@ export class Acting extends Playing {
     // a step to the side is lifted, not pushed
     if (t < 0) for (const s of SIDES) if (!now.feet[s].stand) now.feet[s].goal.ankle[1] += 0.035 * Math.sin(Math.PI * clamp((t - (s === this.free ? SET.first : SET.second)) / SET.long, 0, 1))
     if (this.kind === 'crouch') {
-      // the feet are set while the body still stands: one of the two was recorded with knees already bent
+      // the recorded heels came up on the way down and on the way up; ours stay, as those of somebody whose weight is over the feet
+      for (const q of SIDES) if (now.feet[q].stand) { const { x, z, yaw } = now.feet[q].stand!; now.feet[q].goal = planted(this.shape, x, o.y, z, yaw, 0) }
+      // one of the two was recorded with knees already bent
       const still = 1 - smooth((t + 0.55) / 0.6)
       if (still > 0) for (const n of ['y', 'tilt', 'flex', 'look']) now.body[n] = mix(now.body[n], rest!.body[n], still)
+      this.balance(now)
       // the two who were recorded kept their arms at their sides, on ankles that let them sit upright; with the trunk further ahead the hands go to the thighs: our choice
-      const { low } = this.piece, first = this.piece.at('height', 0), down = smooth((first - this.piece.at('height', Math.max(0, t))) / (first - this.piece.at('height', low))) * (1 - now.still)
-      this.holdThighs(now, gentle((down - 0.15) / 0.8))
+      const [goes, lies, leaves, hangs] = (this.arms ??= this.along())
+      this.holdThighs(now, gentle((t - goes) / (lies - goes)) * (1 - gentle((t - leaves) / (hangs - leaves))))
     }
     if (this.top) this.hoist(now)
     if (this.way) this.holdBox(now)
     else if (this.spot) this.holdLight(now)
     return now
+  }
+
+  /** Moves the hips so that the weight goes straight from where it is upright to where it is at the lowest: the hips went back late, the weight ran ahead of the feet and the heels came up under it. */
+  private balance(now: Look) {
+    const o = this.at, c = Math.cos(o.heading), n = Math.sin(o.heading), feet = this.ankles(), { l, r } = this.piece.stands, yaw = { l: l.at(-1)!.yaw, r: r.at(-1)!.yaw }, up = this.stood()
+    const ahead = (feet.l[2] + feet.r[2]) / 2 + 0.35 * this.leg, weight = (b: Body, down: number) => this.room.weight(b, feet, yaw, [0, mix(0.8, 0.4, down) * this.leg, mix(up.z, ahead, down)], 0)
+    const deep = (this.deepest ??= this.bodyAt(this.piece.low, this.deep, this.extra)), [from, to] = (this.weights ??= [weight(up, 0), weight(deep, 1)])
+    const dx = now.body.x - o.x, dz = now.body.z - o.z, mine: Body = { ...now.body, x: dx * c - dz * n, z: dx * n + dz * c, y: now.body.y - o.y, turn: now.body.turn - o.heading }, down = clamp((up.y - mine.y) / (up.y - deep.y), 0, 1)
+    const off = mix(from, to, down) - weight(mine, down)
+    now.body.x += off * n
+    now.body.z += off * c
+  }
+
+  /** When the hands leave for the thighs, lie there, come off again and hang: they are on their way for as long as the body is. */
+  private along(): [number, number, number, number] {
+    const { piece } = this, at = (t: number) => piece.at('height', t), deep = (from: number) => (t: number) => (from - at(t)) / (from - at(piece.low))
+    const when = (from: number, to: number, there: (t: number) => boolean) => { let t = from; while (t < to && !there(t)) t += 1 / 60; return t }
+    const down = deep(at(0)), up = deep(at(piece.seconds)), lies = when(0, piece.low, (t) => down(t) > 0.95), leaves = when(piece.low, piece.seconds, (t) => up(t) < 0.95)
+    return [Math.min(when(0, piece.low, (t) => down(t) > 0.03), lies - WAY), lies, leaves, Math.max(when(leaves, piece.seconds, (t) => up(t) < 0.1), leaves + WAY)]
   }
 
   /** hands on the thighs, a little above the knees; on the way there they come from above, round the thigh and not through it */
@@ -433,6 +459,10 @@ export class Acting extends Playing {
       now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + out[k] * thick) as Vec3, out, along, weight, fist: 0.1 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)] }
     }
   }
+
+  private arms?: [number, number, number, number]
+  private deepest?: Body
+  private weights?: [number, number]
 
   /** what the body does for a box that goes onto the shoulder */
   private hoist(now: Look) {

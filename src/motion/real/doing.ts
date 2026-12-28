@@ -36,9 +36,10 @@ export class Doing {
     const at: Place = { x: 0, y: who.level, z: 0, heading }, [x, z] = put(at, (l[0].x + right[0].x) / 2, (l[0].z + right[0].z) / 2)
     at.x = (prints.l.x + prints.r.x) / 2 - x
     at.z = (prints.l.z + prints.r.z) / 2 - z
-    if (kind === 'pick') {
+    if (kind !== 'lift') {
+      // nobody shifts their feet to crouch: those of the two who were recorded only stood wider
       for (const s of SIDES) pin(piece.stands[s][0], prints[s], at)
-      settle(piece, e.feet)
+      if (kind === 'pick') settle(piece, e.feet)
     } else {
       // the feet go as far apart as the recorded ones, by two small steps
       for (const s of SIDES) {
@@ -49,7 +50,7 @@ export class Doing {
     }
     const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, mx = (ends.l.x + ends.r.x) / 2, mz = (ends.l.z + ends.r.z) / 2
     // on both feet the weight is in the middle; back in the own stance it is where this person has it
-    const own = kind === 'pick', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
+    const own = kind !== 'lift', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
     return new Acting({ age: who.age, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, free: own ? undefined : free, hand: 'r' })
   }
