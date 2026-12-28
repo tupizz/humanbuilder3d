@@ -151,7 +151,7 @@ export class Doing {
         angles[side] = { ...solved.angles[side], arm: full }
         const h = handFrame(rig, side), q = forward(rig.rest, { rotations: localRotations(m, angles), translation }).rotation[bone(`hand_${side}`)], tip = dot(rotate(q, h.d), hold.out), edge = dot(rotate(q, [h.d[1] * h.u[2] - h.d[2] * h.u[1], h.d[2] * h.u[0] - h.d[0] * h.u[2], h.d[0] * h.u[1] - h.d[1] * h.u[0]]), hold.out)
         const off = h.palm * (Math.max(0, -tip) * 1.1 + Math.abs(edge) * 0.4)
-        const on = rotate(q, [0, 1, 2].map((k) => h.d[k] * 0.62 * h.palm - h.u[k] * PALM * h.palm) as Vec3), next = hold.palm.map((v, k) => v - on[k] + hold.out[k] * off) as Vec3
+        const on = rotate(q, [0, 1, 2].map((k) => h.d[k] * 0.62 * h.palm - h.u[k] * PALM * h.palm) as Vec3), next = (hold.over ? asked.map((v, k) => v + hold.out[k] * off) : hold.palm.map((v, k) => v - on[k] + hold.out[k] * off)) as Vec3
         if (Math.hypot(...sub(next, at)) < 1e-3) break
         at = next
       }
