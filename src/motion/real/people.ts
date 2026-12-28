@@ -98,6 +98,8 @@ const DEEPER = 0.006
 /** A foot that lands later than this after the order to stop comes down nearer and the other one beside it, seconds; one that is about to land
  *  lands, and one more step follows. The step before the last is at most `LAST` long, shares of the leg. */
 const SOON = 0.25, LAST = 0.55
+/** and from then on its way becomes that of the recording within so long, seconds */
+const SETTLES = 0.6
 /** a first step begins this long before its foot leaves the floor, seconds: people lean before they step */
 const LEAN = 0.26
 
@@ -135,6 +137,8 @@ export class People {
   private left: Body = {}
   private rate: Body = {}
   private fades = 0
+  /** when the foot lands that somebody told to stop puts down nearer: their body goes on as it was until then */
+  private lands = 0
   private own = false
   private body: Body
   private bodyWas: Body
@@ -374,6 +378,7 @@ export class People {
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
     if (f.state !== 'run') piece.dies(this.gait.walk, f.phase.l)
     this.change(new Playing(piece, at, this.leg, this.shape, this.body, rest), dt)
+    if (near) this.lands = left
   }
   private setOff(c: { speed?: number; heading?: number }) {
     const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), speed = c.speed ?? gait.walk.chosen
@@ -468,6 +473,7 @@ export class People {
     }
     this.feet = feet
     // who sets off from rest stands otherwise than those in the hall did, and has the whole first step to lose it
+    this.lands = 0
     this.fades = source instanceof Playing && source.piece.kind === 'start' ? 1.1 : 0.45
     this.source = source
     this.own = true
@@ -497,8 +503,13 @@ export class People {
 
   /** What the source says plus what is left of the change: it starts with the value and the speed the body had. */
   private blend(now: Body): Body {
-    const T = this.fades, u = clamp(this.t / T, 0, 1), left = (1 - u) ** 3 * (1 + 3 * u), carry = this.t * (1 - u) ** 3, out: Body = {}
-    for (const n of Object.keys(now)) out[n] = now[n] + (this.left[n] ?? 0) * left + (this.rate[n] ?? 0) * carry
+    const out: Body = {}, t = this.t, u = clamp(t / this.fades, 0, 1), left = (1 - u) ** 3 * (1 + 3 * u), carry = t * (1 - u) ** 3
+    // along the floor it waits for the foot that is about to land, and begins without a push
+    const w = clamp((t - this.lands) / SETTLES, 0, 1), far = (1 - w) ** 3 * (1 + 3 * w + 6 * w * w), on = t * (1 - w) ** 3 * (1 + 3 * w)
+    for (const n of Object.keys(now)) {
+      const along = this.lands && (n === 'x' || n === 'z')
+      out[n] = now[n] + (this.left[n] ?? 0) * (along ? far : left) + (this.rate[n] ?? 0) * (along ? on : carry)
+    }
     return out
   }
 
