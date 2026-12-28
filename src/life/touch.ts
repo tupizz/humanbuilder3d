@@ -477,13 +477,14 @@ export class Touch {
     return q.every((v, i) => v === given[i]) ? undefined : { l: { ...l, ...armOf(q, 0) }, r: { ...r, ...armOf(q, N) } }
   }
 
-  /** How deep an arm is in the trunk, squared, over all its pieces. */
-  private sunk({ trunk, hold, press, lie }: Scene, { balls }: Limb, i: number): number {
+  /** How deep an arm is in trunk and head, squared, over all its pieces. */
+  private sunk({ trunk, hold, press, lie, head }: Scene, { balls }: Limb, i: number): number {
     const own = hold[SIDES[i]], loose = clamp((1 - Math.max(...WAYS.map((w) => own[w]))) / 0.15, 0, 1), hand = mix(lie[i] - REST, PASSING, loose)
-    return [...SUNK, ...press[i]].reduce((s, k) => s + Math.max(0, (k < ARM ? PASSING * loose : hand) + balls[k].radius * 0.95 - this.shape.fromTrunk(trunk, balls[k].at)) ** 2, 0)
+    const inHead = head[i] ? balls.slice(ARM - 1).reduce((s, { at, radius }) => s + Math.max(0, radius - this.shape.fromHead(trunk, at)) ** 2, 0) : 0
+    return [...SUNK, ...press[i]].reduce((s, k) => s + Math.max(0, (k < ARM ? PASSING * loose : hand) + balls[k].radius * 0.95 - this.shape.fromTrunk(trunk, balls[k].at)) ** 2, inHead)
   }
 
-  /** In every tick, whatever is left of an arm inside the trunk is taken out. */
+  /** In every tick, whatever is left of an arm inside trunk or head is taken out. */
   private clear(scene: Scene, q: number[]): number[] {
     return [0, 1].reduce((v, i) => this.out(v, i, (w) => this.sunk(scene, this.limb(scene, w, i), i) ** 0.5, 0.002), q)
   }

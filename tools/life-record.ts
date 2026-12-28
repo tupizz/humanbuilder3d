@@ -44,6 +44,7 @@ const clothes = bodies.map((b, k) => ({ put: wear(b, outfits[k]), gap: clothGap(
 const moments: Moment[][] = members.map(() => []), paths = members.map(() => [[], []] as number[][][])
 /** of each hand and forearm in turn: the gap, where, when, and whether the hand rests on something */
 const seen = members.map(() => [[], []] as { hand: number; off: number; fore: number; on: string; at: number; way: string }[][])
+const lately: string[][] = members.map(() => ['', ''])
 for (let i = 0; i < 360; i++) waiting.step()
 const start = waiting.people.map((p) => p.frame.world.position[bone('pelvis')][1])
 for (let i = 0; i < Number(seconds) * 60; i++) {
@@ -56,12 +57,14 @@ for (let i = 0; i < Number(seconds) * 60; i++) {
       paths[k][n].push(hand.map((v, x) => v - (a[x] + b[x] + c[x]) / 3))
     })
     if (i % 30) return
-    const { hold } = life!['moment']
+    const { hold } = life!['moment'], full = SIDES.map((s) => WAYS.find((w) => hold[s][w] > 0.99) ?? '')
     clothes[k].gap(clothes[k].put(frame.pose)).forEach((g, n) => {
-      const way = WAYS.find((w) => hold[SIDES[n]][w] > 0.99) ?? '', under = hold.over !== SIDES[n]
+      // at rest: there for half a second already, and the other hand too where one holds the other
+      const way = full[n] === lately[k][n] && (full[n] === full[1 - n] || !['front', 'behind'].includes(full[n])) ? full[n] : '', under = hold.over !== SIDES[n]
       // behind, the hand below lies on the back; the one on top hangs from it by the wrist, as both do in front
       seen[k][n].push({ hand: g.hand, on: g.on, fore: g.fore, off: way === 'behind' && under ? g.worn : way === 'behind' || way === 'front' ? g.held : g.hand, at: i / 60, way })
     })
+    lately[k] = full
   })
 }
 
