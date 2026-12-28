@@ -47,16 +47,17 @@ function parted(): Pattern {
     return own.every((v) => weigh(p.anchors[v]) > 0.5) ? FOREARM : y > high ? SKIN : TROUSERS
   })
   // cuts inside one part leave the others whole
-  const within = (part: number, field: (q: number[], x: number) => number, below: number) => {
+  const within: Within = (part, field, below) => {
     const inside = new Set(p.corners.filter((_, i) => p.part[(i / 3) | 0] === part)), old = p.part.slice()
     const only: Pattern = { anchors: p.anchors, corners: p.corners.filter((_, i) => old[(i / 3) | 0] === part), part: old.filter((q) => q === part) }, own = cut(only, (a) => { const q = spot(bare, a); return field(q, q[0]) }, below)
     const key = (a: Anchor) => a.map(([v, w]) => `${v}:${w.toFixed(5)}`).sort().join(), known = new Map([...inside].map((v) => [key(p.anchors[v]), v])), anchors = p.anchors.slice()
     const to = own.anchors.map((a) => { const k = key(a), v = known.get(k); return v ?? anchors.push(a) - 1 })
-    p = { anchors, corners: [...p.corners.filter((_, i) => old[(i / 3) | 0] !== part), ...own.corners.map((v) => to[v])], part: [...old.filter((q) => q !== part), ...own.part] }
+    return (p = { anchors, corners: [...p.corners.filter((_, i) => old[(i / 3) | 0] !== part), ...own.corners.map((v) => to[v])], part: [...old.filter((q) => q !== part), ...own.part] })
   }
   const E = joint('lowerarm_l'), W = joint('hand_l'), long = Math.hypot(...W.map((v, k) => v - E[k])), d = W.map((v, k) => (v - E[k]) / long)
   within(FOREARM, ([x, y, z]) => long - 0.012 - ((Math.abs(x) - E[0]) * d[0] + (y - E[1]) * d[1] + (z - E[2]) * d[2]), SKIN)
   within(TROUSERS, ([, y]) => y - joint('calf_l')[1] - 0.05, SHIN)
+  for (const side of ['l', 'r'] as const) p = mitten(p, side, within)
   // the shoes
   mark.forEach((m, t) => {
     if (m !== MARK.shoe && m !== MARK.sole) return
@@ -64,6 +65,61 @@ function parted(): Pattern {
     p.part.push(zoneOf(m === MARK.shoe ? 'shoe' : 'sole'))
   })
   return welded(p)
+}
+
+/** Cuts one part along a line; what lies below it becomes another part. */
+type Within = (part: number, field: (q: number[], x: number) => number, below: number) => Pattern
+/** Four fingers of so few triangles would be thorns: they close to one blunt piece, whose points lie on the fingers themselves. The thumb stays apart. */
+function mitten(p: Pattern, side: 'l' | 'r', within: Within): Pattern {
+  const CUT = 99, names = ['index', 'middle', 'ring', 'pinky'], minus = (a: number[], b: number[]) => a.map((v, k) => v - b[k]), dot = (a: number[], b: number[]) => a.reduce((s, v, k) => s + v * b[k], 0), unit = (a: number[]) => a.map((v) => v / Math.hypot(...a))
+  const mean = (list: number[][]) => [0, 1, 2].map((k) => list.reduce((s, q) => s + q[k], 0) / list.length), at = (v: number) => [...worn.subarray(v * 3, v * 3 + 3)]
+  const by = names.map((name) => ['01', '02', '03'].map((n) => { const b = bone(`${name}_${n}_${side}`), out = new Float32Array(BODY); for (let i = 0; i < BODY * 4; i++) if (skinIndex[i] === b) out[i >> 2] += skinWeight[i]; return out }))
+  const all = Array.from({ length: BODY }, (_, v) => v), fingers = by.map(([one, two, three]) => {
+    const own = all.filter((v) => one[v] + two[v] + three[v] > 0.6), knee = (a: Float32Array, b: Float32Array) => mean(own.filter((v) => a[v] > 0.25 && b[v] > 0.25).map(at)), first = knee(one, two), second = knee(two, three), way = unit(minus(second, first)), end = Math.max(...own.map((v) => dot(minus(at(v), second), way)))
+    return { own, way, middles: [first, second, second.map((v, k) => v + way[k] * end * 0.7)] }
+  })
+  const along = unit(mean(fingers.map((f) => f.way))), across = unit(minus(fingers[0].middles[0], fingers[3].middles[0])), palm = joint(`hand_${side}`)
+  // the way out of the back of the fingers, which bend towards the palm
+  let back = [across[1] * along[2] - across[2] * along[1], across[2] * along[0] - across[0] * along[2], across[0] * along[1] - across[1] * along[0]]
+  if (dot(back, minus(mean(fingers.map((f) => f.middles[0])), palm)) < 0) back = back.map((v) => -v)
+  // the fingers part where the skin belongs to two of them
+  const web = all.filter((v) => by.filter((f) => f[0][v] > 0.1).length > 1), way = unit(minus(mean(web.map(at)), palm)), level = Math.min(...web.map((v) => dot(at(v), way)))
+  p = within(SKIN, (q, x) => (x > 0 === (side === 'l') && Math.hypot(...minus(q, palm)) < 0.3 ? level - dot(q, way) : 1), CUT)
+  // what lies beyond that line and is no finger is the thumb
+  const beyond = p.part.flatMap((part, t) => (part === CUT ? [t] : [])), corners = (t: number) => p.corners.slice(t * 3, t * 3 + 3), four = new Set(fingers.flatMap((f) => f.own)), gone = new Set<number>(), near = new Map<number, number[]>()
+  for (const t of beyond) for (const v of corners(t)) near.set(v, [...(near.get(v) ?? []), t])
+  for (const open = beyond.filter((t) => corners(t).every((v) => p.anchors[v].every(([u]) => four.has(u)))); open.length;) {
+    const t = open.pop()!
+    if (gone.has(t)) continue
+    gone.add(t)
+    for (const v of corners(t)) open.push(...near.get(v)!)
+  }
+  const ring = rings([...gone].map(corners)).reduce((a, b) => (b.length > a.length ? b : a)).reverse()
+  const out: Pattern = { anchors: p.anchors.slice(), corners: [], part: [] }
+  p.part.forEach((part, t) => { if (!gone.has(t)) out.corners.push(...corners(t)), out.part.push(part === CUT ? SKIN : part) })
+  // round each row of knuckles and round the tips: the back from forefinger to little finger, then the palm
+  const flip = back.map((v) => -v), little = across.map((v) => -v), round: [number, number[]][] = [[0, across], [0, back], [1, back], [2, back], [3, back], [3, little], [3, flip], [2, flip], [1, flip], [0, flip]]
+  // two rows are joined as the same way round the finger, not as what happens to lie closest where the hand bends at the knuckles
+  const flat = (list: number[], off: number[]) => {
+    const q = list.map((v) => { const at = spot(worn, out.anchors[v]); return [dot(at, across), dot(at, off)] }), [x, y] = [0, 1].map((k) => { const all = q.map((c) => c[k]), low = Math.min(...all), high = Math.max(...all); return all.map((c) => (2 * (c - low)) / (high - low) - 1) })
+    return x.map((c, i) => [c, y[i]])
+  }
+  const turning = (q: number[][]) => q.reduce((s, [x, y], i) => { const [u, v] = q[(i + 1) % q.length]; return s + x * v - y * u }, 0)
+  let low = ring, outer = unit(along.map((v, k) => dot(along, way) * way[k] - v))
+  for (const row of [0, 1, 2]) {
+    let up = round.map(([f, d]) => {
+      const { own, way, middles } = fingers[f], worth = (v: number) => { const q = minus(at(v), middles[row]); return dot(q, d) - 2 * Math.abs(dot(q, way)) }
+      return out.anchors.push([[own.reduce((a, b) => (worth(b) > worth(a) ? b : a)), 1]]) - 1
+    })
+    const one = flat(low, outer)
+    if (turning(flat(up, back)) > 0 !== turning(one) > 0) up = up.reverse()
+    const both = [...one, ...flat(up, back)], ids = [...low, ...up], faces = zip(Float32Array.from(both.flatMap((q) => [...q, 0])), low.map((_, i) => i), up.map((_, i) => i + low.length)).map((t) => t.map((i) => ids[i]))
+    out.corners.push(...faces.flat()); out.part.push(...faces.map(() => SKIN))
+    low = up; outer = back
+  }
+  const end = closed(spots(worn, out.anchors), low)
+  out.corners.push(...end.flat()); out.part.push(...end.map(() => SKIN))
+  return out
 }
 
 const origin = new Map([...ofHead].map(([o, v]) => [v, o])), region = (v: number) => { const o = origin.get(v); return o === undefined ? Region.skin : base.zone[o] }
@@ -220,6 +276,8 @@ function chained(faces: number[][], part: number[]): [number, number][] {
 }
 const settled = placed(middle), shapes = [settled, spots(bent(), body.anchors)], hand = joint('hand_l')
 const isHand = (v: number) => Math.abs(shapes[0][v * 3]) > Math.abs(hand[0]) - 0.02 && shapes[0][v * 3 + 1] < hand[1] + 0.02
+/** how much the shape of a hand counts beside that of the rest of the body */
+const HAND = 1
 interface Thin { faces: number[][]; zone: number[] }
 
 /** Body and head in one piece. */
@@ -231,7 +289,7 @@ function fineNet(): Thin {
   const eyes = line.flat().map((v) => [...p.subarray(v * 3, v * 3 + 3)]).filter((_, i) => i % 4 === 0), lip = mouth.map((v) => [...p.subarray(v * 3, v * 3 + 3)]).filter((_, i) => i % 6 === 0), nose = middle.whole.head.landmarks.prn[2]
   const weight = Float64Array.from({ length: count }, (_, v) => {
     const q = p.subarray(v * 3, v * 3 + 3), own = body.anchors[v][0][0]
-    if (own < BODY) return isHand(v) ? 0.35 : 1
+    if (own < BODY) return isHand(v) ? HAND : 1
     if (region(own) === Region.ear) return 6
     const near = Math.min(...[...eyes, ...lip].map((e) => Math.hypot(e[0] - q[0], e[1] - q[1], e[2] - q[2])))
     return near < 0.02 ? 50 : q[2] > nose - 0.06 ? 30 : 5
@@ -351,7 +409,7 @@ export function makeNet(simple: boolean): Net {
   const goal = settled, starts: Anchor[] = [], id = new Map<number, number>(), take = (v: number) => { let i = id.get(v); if (i === undefined) id.set(v, (i = starts.push([[v, 1]]) - 1)); return i }
   let faces: number[][], zone: number[]
   if (simple) {
-    const own = bodyFaces.slice(0, ofTrunk), part = body.part.slice(0, ofTrunk), weight = Float64Array.from({ length: body.anchors.length }, (_, v) => (isHand(v) ? 0.35 : 1))
+    const own = bodyFaces.slice(0, ofTrunk), part = body.part.slice(0, ofTrunk), weight = Float64Array.from({ length: body.anchors.length }, (_, v) => (isHand(v) ? HAND : 1))
     own.forEach((t, f) => { if (isShoe(part[f])) for (const v of t) weight[v] = 4 })
     const { tri, kept, refused } = reduce({ tri: own, count: weight.length, shapes, weight, chains: chained(own, part), chainWeight: 0.3, keep: new Set(), target: SIMPLE, slim: 0.004, turn: -0.2 })
     if (tri.length > SIMPLE + 10) throw new Error(`the simple body stays at ${tri.length} triangles: ${JSON.stringify(refused)}`)

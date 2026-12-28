@@ -5,6 +5,7 @@ import { PAINTS, zoneOf } from '../../src/crowd/zones.ts'
 import type { FarPerson, Net as Shared, PersonFile, Points } from '../../src/crowd/format.ts'
 import { base, BODY, bone, COUNT, headTriangles, ofHead, plan, skinIndex, skinWeight, type Near } from './near.ts'
 import { Region } from '../../src/head/cage.ts'
+import { smooth } from '../../src/clothes/drape.ts'
 import { vertexNormals } from '../../src/person/part.ts'
 import { weightOf, type Person } from '../../src/person/person.ts'
 import { createRng } from '../../src/person/rng.ts'
@@ -14,7 +15,7 @@ import { HAIR_POINTS, hairFaces, hit, layHair, simpleHair, skullOf, standoff, wi
 import { areas, lay } from './lay.ts'
 import { facing, fit, makeNet, type Net } from './net.ts'
 
-const HAIR = zoneOf('hair'), LIPS = zoneOf('lips'), EYES = zoneOf('eyes'), BROWS = zoneOf('brows'), PELVIS = FAR_BONES.indexOf('pelvis')
+const HAIR = zoneOf('hair'), SHIRT = zoneOf('shirt'), LIPS = zoneOf('lips'), EYES = zoneOf('eyes'), BROWS = zoneOf('brows'), PELVIS = FAR_BONES.indexOf('pelvis')
 interface Level { net: Net; hair: number[][]; /** places of body and head; those of the hair follow */ first: number; indices: Uint16Array; place: number[]; zone: number[]; deep: Float32Array }
 function level(simple: boolean): Level {
   const net = makeNet(simple), hair = simple ? simpleHair : hairFaces, first = net.starts.length, faces = [...net.faces, ...hair.map((t) => t.map((v) => v + first))], zones = [...net.zone, ...hair.map(() => HAIR)]
@@ -41,14 +42,26 @@ const above = BONES.map((name, b) => {
   if (name.startsWith('shoulder_half')) return FAR_BONES.indexOf(`upperarm${side}`)
   return FAR_BONES.indexOf(BONES[i])
 })
+/** how much of the turn of a thigh the front of the hem takes */
+const LIFT = 0.5
 const carry = ({ net, first, place }: Level, most: number): Pick<Shared, 'bone' | 'share'> => {
   const sums = Array.from({ length: first + HAIR_POINTS }, () => new Map<number, number>())
   const add = (to: Map<number, number>, v: number, much: number) => { for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k]) { const b = above[skinIndex[k]]; to.set(b, (to.get(b) ?? 0) + skinWeight[k] * much) } }
   // the mean of the skin around each point, and a little of the very place it was taken from
   for (const { corners, shares, sample, area } of net.rows) corners.forEach((c, k) => { for (const [v, w] of net.samples[sample]) add(sums[c], v, w * area * shares[k] ** 2) })
   net.starts.forEach((a, i) => { for (const [s, w] of a) for (const [v, u] of net.samples[s]) add(sums[i], v, w * u * 1e-6) })
-  // the hem hangs from the hips in one piece
-  for (const v of net.hem) sums[v] = new Map([[PELVIS, 1]])
+  // the hem hangs from the hips in one piece, and in front it goes some of the way with a thigh that comes up under it
+  const [x, z] = [0, 2].map((k) => net.hem.map((v) => net.middle[v * 3 + k])), half = Math.max(...x), front = Math.max(...z), deep = front - Math.min(...z), ahead = (v: number) => smooth(0.35, 0.75, 1 - (front - net.middle[v * 3 + 2]) / deep)
+  const thighs = ['thigh_l', 'thigh_r'].map((name) => FAR_BONES.indexOf(name))
+  net.hem.forEach((v, i) => {
+    const much = LIFT * smooth(0.05, 0.4, Math.abs(x[i]) / half) * ahead(v)
+    sums[v] = new Map([[PELVIS, 1 - much], [thighs[x[i] > 0 ? 0 : 1], much]])
+  })
+  // behind, no part of the shirt goes with a thigh: it would come out under the hem
+  for (const v of new Set(net.faces.filter((_, f) => net.zone[f] === SHIRT).flat())) if (!net.hem.includes(v)) for (const b of thighs) {
+    const own = sums[v].get(b) ?? 0, back = own * (1 - ahead(v))
+    if (back) sums[v].set(b, own - back).set(PELVIS, (sums[v].get(PELVIS) ?? 0) + back)
+  }
   // and the end of a sleeve turns with the arm as one ring, as that of the near shirt does
   for (const v of net.sleeves) sums[v] = new Map([[FAR_BONES.indexOf(net.middle[v * 3] > 0 ? 'upperarm_l' : 'upperarm_r'), 1]])
   for (let i = first; i < sums.length; i++) sums[i].set(FAR_BONES.indexOf('head'), 1)
