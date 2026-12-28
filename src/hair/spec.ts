@@ -178,7 +178,9 @@ export function hairSpec(person: Person): HairSpec {
   // Drawn one after the other, whether the cut uses them or not, so that a new cut leaves the rest of the person alone.
   const draw = (range?: [number, number]) => { const t = random.next(); return range ? range[0] + (range[1] - range[0]) * t : undefined }
   const way = shape.way ?? 'whorl'
-  const crown = cut === 'bald' ? 1 : cut === 'shaved' ? 0 : loss > 0.35 ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0
+  const thin = loss > 0.35 ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0
+  // Who still ties it back has hair on the crown to tie: a bald one would show as a bright slit between two locks.
+  const crown = cut === 'bald' ? 1 : cut === 'shaved' ? 0 : cut === 'tied' ? Math.min(0.2, thin) : thin
   // Over a crown that shows, long hair would stand up in spikes, so it is worn shorter.
   const top = draw(shape.top)! * (cut === 'short' ? 1 - 0.5 * clamp01(crown * 1.3) : 1), side = draw(shape.side) ?? top, nape = draw(shape.nape) ?? side
   const fade = draw(shape.fade) ?? 0, lift = draw(shape.lift) ?? 0, level = draw(shape.level) ?? null
