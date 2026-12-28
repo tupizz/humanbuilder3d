@@ -61,6 +61,19 @@ export function site(): Plugin {
       const path = ids.get(id)
       return path && PAGES[path]()
     },
+    // The scene is a chain: page, three.js, worker, data. Told of all of it at once, the browser fetches it side by side.
+    transformIndexHtml: { order: 'post', handler: (html, { bundle, path }) => {
+      if (!bundle || !/^\/(index|demo|pt\/index)\.html$/.test(path)) return html
+      const files = Object.values(bundle), scripts = new Set<string>(), want = (name: string) => {
+        const chunk = bundle[name]
+        if (chunk?.type !== 'chunk' || scripts.has(name)) return
+        scripts.add(name)
+        chunk.imports.forEach(want)
+      }
+      files.filter((f) => f.type === 'chunk' && f.name === (path === '/demo.html' ? 'demo' : 'scene')).forEach((f) => want(f.fileName))
+      const data = files.filter((f) => f.type === 'asset' && /\.bin$|\/people-[\w-]+\.js$/.test(f.fileName)).map((f) => f.fileName)
+      return html.replace('</body>', `  <script type="application/json" id="soon">${JSON.stringify({ scripts: [...scripts].map((f) => `/${f}`), data: data.map((f) => `/${f}`) })}</script>\n  </body>`)
+    } },
     generateBundle() {
       // the plugin also runs for the workers, which have no pages
       if (this.environment?.name && this.environment.name !== 'client') return

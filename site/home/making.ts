@@ -31,15 +31,15 @@ export function createMaking(hero: HTMLElement) {
   return {
     progress({ part, share }: { part: Part; share: number }): void {
       const { from, to, usual } = PARTS[part], now = from + (to - from) * share
-      if (now > reached) heard = performance.now()
+      heard = performance.now()
       if (now < reached) return
       reached = now
       // on toward the end of this part, a little short of it
       const ahead = now + (to - now) * 0.7
       slide(share >= 1 ? now : ahead, share >= 1 ? 250 : Math.max(300, usual * (1 - share)))
     },
-    /** Ends in an error once nothing at all has moved for so long that nobody should be kept waiting. */
-    patience(ms = 30_000): Promise<never> {
+    /** Ends in an error once nothing has been heard for so long that nobody should be kept waiting. One person is a single step of the worker, many seconds on a slow machine. */
+    patience(ms = 60_000): Promise<never> {
       return new Promise((_, no) => {
         const look = setInterval(() => {
           if (performance.now() - heard < ms) return
@@ -69,3 +69,13 @@ export const steady = (progress: (step: { part: Part; share: number }) => void) 
   }
   requestAnimationFrame(count)
 })
+
+/** Fetches what the scene will ask for one after the other: site/build.ts wrote the list into the page. */
+export function soon(): void {
+  const list = document.querySelector('#soon')?.textContent
+  if (!list) return
+  const { scripts, data } = JSON.parse(list) as { scripts: string[]; data: string[] }
+  for (const href of scripts) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }))
+  // a failure shows where the file is really used
+  for (const file of data) fetch(file).then((r) => r.arrayBuffer()).catch(() => {})
+}

@@ -1,6 +1,6 @@
 /** The start: words and picture stand first, then the scene comes in behind them, ready in every part before anybody sees it. */
 import '../copy.ts'
-import { createMaking } from './making.ts'
+import { createMaking, soon } from './making.ts'
 
 const root = document.documentElement, hero = document.querySelector<HTMLElement>('.hero')!, failed = hero.querySelector<HTMLElement>('.failed')!
 const making = createMaking(hero)
@@ -18,6 +18,7 @@ function give(why: unknown): void {
 
 // after the first picture is on the screen
 requestAnimationFrame(() => setTimeout(async () => {
+  soon()
   try {
     const { open } = await import('./scene.ts')
     const show = await Promise.race([open(hero, making.progress), making.patience()])

@@ -17,6 +17,7 @@ const follow = (from: string, to: string) => {
 for (const file of files) {
   const text = () => readFileSync(join(dist, file), 'utf8')
   if (file.endsWith('.html')) for (const [, to] of text().matchAll(/\s(?:href|src|poster)="([^"]+)"/g)) follow(file, to.replace(/&amp;/g, '&'))
+  if (file.endsWith('.html')) for (const [, list] of text().matchAll(/id="soon">(.*?)<\/script>/g)) for (const to of Object.values(JSON.parse(list) as Record<string, string[]>).flat()) follow(file, to)
   if (/\.(md|txt)$/.test(file) && file !== 'licenses.txt') for (const [, to] of text().replace(/^```[^]*?^```$/gm, '').matchAll(/\]\(([^)\s]+)\)/g)) follow(file, to.split('#')[0] || file)
 }
 console.log(`${files.filter((f) => f.endsWith('.html')).length} pages, ${count} links`)
