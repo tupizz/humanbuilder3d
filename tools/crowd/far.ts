@@ -137,7 +137,7 @@ function eyeTones(net: Net): Map<number, number> {
   const own = [...new Set(net.faces.filter((_, f) => net.zone[f] === EYES).flat())], out = new Map<number, number>()
   for (const s of [1, -1]) {
     const eye = own.filter((v) => net.middle[v * 3] * s > 0), x = eye.map((v) => net.middle[v * 3]), low = Math.min(...x), high = Math.max(...x)
-    eye.forEach((v, i) => out.set(v, 0.08 + 0.47 * Math.abs((2 * (x[i] - low)) / (high - low) - 1) ** 1.5))
+    eye.forEach((v, i) => out.set(v, 0.06 + 0.26 * Math.abs((2 * (x[i] - low)) / (high - low) - 1) ** 1.5))
   }
   return out
 }

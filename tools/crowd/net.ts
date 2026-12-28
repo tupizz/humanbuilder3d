@@ -303,7 +303,11 @@ export function facing(net: Net, who: Near): Float32Array {
   // at the hem the trousers go up under the shirt: each cloth faces its own way, and the hem goes with the shirt
   const p = placed(who), [cloth, rest] = [true, false].map((own) => vertexNormals(p, Uint32Array.from(net.fine.filter((_, f) => (body.part[f] === TROUSERS) === own).flat())))
   const fine = Float32Array.from(p, (_, i) => (below.has((i / 3) | 0) && !hem.has((i / 3) | 0) ? cloth : rest)[i])
-  return lay(net.rows, net.near, fine, spots(fine, net.starts), 3, net.stiff * 0.3)
+  const out = lay(net.rows, net.near, fine, spots(fine, net.starts), 3, net.stiff * 0.3), before = out.slice(), around = new Map<number, Set<number>>()
+  // a face of so few points shades in facets: each point of its skin takes half from those around it
+  for (const t of net.head) for (const v of t) { if (!around.has(v)) around.set(v, new Set()); for (const w of t) if (w !== v) around.get(v)!.add(w) }
+  for (const [v, near] of around) for (let k = 0; k < 3; k++) { let sum = 0; for (const w of near) sum += before[w * 3 + k]; out[v * 3 + k] = (before[v * 3 + k] + sum / near.size) / 2 }
+  return out
 }
 /** The points of the far person on somebody. */
 export function fit(net: Net, who: Near): Float32Array {
