@@ -8,8 +8,20 @@ import type { Vec3 } from './vec.ts'
 
 const CHEST = bone('spine_03'), HAND = bone('hand_l')
 
+const known = new WeakMap<Person, Measures>()
+
+/** Solved once for each person: the head, the hair and the resting pose all ask again. */
+export function learnedMeasures(person: Person, asked?: Measures, body?: Solution): Measures {
+  let measures = body ? undefined : known.get(person)
+  if (!measures) {
+    asked ??= targets(person)
+    known.set(person, (measures = read(person, asked, body ?? solve(person, asked))))
+  }
+  return measures
+}
+
 /** What is not read from the body itself stays as it was asked. */
-export function learnedMeasures(person: Person, asked: Measures = targets(person), body: Solution = solve(person, asked)): Measures {
+function read(person: Person, asked: Measures, body: Solution): Measures {
   const { numbers: x, scale: s } = body
   const place = (p: Vec3): Vec3 => [p[0] * s, (p[1] - body.floor) * s, (p[2] - body.ankle) * s]
   const bent = (b: number, p: Vec3) => (body.bend ? carried(body.bend, b, p) : p)
