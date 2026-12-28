@@ -36,7 +36,8 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - Everybody has their own clock. Whoever is about to move an arm waits while somebody beside them moves, and people beside each other seldom rest the same way.
 - After 8 s without a change of leg or arms, the longer it lasts the likelier the next piece brings one; not for people over 65 (our choice).
 - A hand goes to the back and leaves it round the hip, never straight through; the second hand passes behind the first (our choice).
-- Seven recorded pieces are left out because one hand would hold an arm that is not there.
+- Both arms are left alone for a time drawn from the recordings, longer in calm people. A change once begun ends in a rest: 25 of the 113 recorded pieces are left out because a hand stops halfway in them.
+- A hand behind the back or on the hip lies on the skin by every part of it, palm, thumb and fingers, not by the palm alone.
 - A hand keeps about 9 cm from anybody else, and the recorded arms are softened over half a second (both our choice).
 - With nothing happening, a hand closes a little or the hips shift by a centimetre every 3 to 8 seconds (our choice).
 - No noise on any joint: sway is what was recorded, up to 3 cm forward or back: past the heels the engine cannot hold the mass and the person falls.
@@ -51,6 +52,8 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - A foot that lands takes the load at 2 m/s across the floor, never at once.
 - Who cares less about the ball notices it later as a rule, not always.
 - In a turn the arms trail the chest.
+- A turn is opened by the head, by head and hips together, or by the hips, with the head after them once they have turned 18 degrees, and the feet stop up to 35 degrees short of the ball while the head makes up for it. People side by side differ in who opens and in how many steps they take (the three are drawn evenly and the degrees are our choice).
+- The arms belong to the engine on the way round, and are still kept out of trunk and thighs: before, the hand went up to 5 cm into the thigh of a leg that swung out.
 - After looking elsewhere for a while, somebody turned away from their first direction goes back to it.
 
 ## Numbers
@@ -58,9 +61,11 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 | What | Published | Ours |
 | --- | --- | --- |
 | Hips across when standing | 0 to 5.6 degrees, median 2 ([PMC10229507](https://pmc.ncbi.nlm.nih.gov/articles/PMC10229507/), on both feet) | 4.5 on one leg, 3.2 past 65 |
-| Two thirds of the weight on one leg | 47 % of the time, 50 people ([StayStill](https://zenodo.org/records/18741736), our own reading) | 42 % at 30 years, 14 % at 72 |
-| At least 15 % of the weight goes over | 4.3 to 26.4 times a minute, middle 11.9 (the same) | 15 at 30 years, 9 at 72 |
-| The arms change what they do | 3.4 to 20 times a minute, middle 10.5, every gesture counted (the same) | from one rest to another 2.3 times a minute at 30 years; gestures inside a piece are not counted |
+| Two thirds of the weight on one leg | 47 % of the time, 50 people ([StayStill](https://zenodo.org/records/18741736), our own reading) | 38 % at 30 years, 15 % at 72 |
+| At least 15 % of the weight goes over | 4.3 to 26.4 times a minute, middle 11.9 (the same) | 15 at 30 years, 10 at 72 |
+| The arms change what they do | 3.4 to 20 times a minute, middle 10.5, every gesture counted (the same) | from one rest to another 5.4 times a minute; gestures inside a piece are not counted |
+| Five and ten seconds with no change of arms | 59 and 42 of 100 (the same) | 60 and 37, in 24 people for a minute each |
+| Three or more changes of arms in five seconds | 4 of 100 (the same) | 0.1 |
 | Turning half round, 20 to 40 years | 2.95 to 4.31 steps, 1.7 to 3.1 s, head up to 17 to 22 degrees ahead of the chest ([PMC8074235](https://pmc.ncbi.nlm.nih.gov/articles/PMC8074235/), fast to slow) | see the report of `life-check.ts turns` |
 | The same past 65 | 3.38 to 4.81 steps, 2.2 to 3.2 s, 9 to 19 degrees | the same |
 | Upper back in a move of the neck | takes part in every direction, less than the neck ([Man Ther 2013](https://doi.org/10.1016/j.math.2013.03.002)) | 0.28 of a look down, 0.36 of a look aside |
@@ -83,6 +88,17 @@ node tools/life-hands.ts                # every hold large on three bodies, with
 node tools/life-hands.ts wait 0         # the same in movement: one arm in the other, two people, the fastest hand
 node tools/life-touch.ts [gl]           # the page on a phone-sized screen
 ```
+
+What came out of a scenario is kept in `out/life/records.jsonl`, outside git: commit, group, seeds, seconds, result and the command that gives it again.
+
+```sh
+node tools/life-record.ts wait 0 20     # nothing happens; the group is 0 to 7
+node tools/life-record.ts turn 4 15     # a ball rolls behind them
+node tools/life-record.ts behind 0 16   # everybody keeps both hands behind the back, or on the hips with `hip`
+```
+
+It passes when nobody falls, no planted foot slides a millimetre and no hand goes deeper than 5 mm into trunk or hips.
+The scenarios are simulated: the page and a real phone are not part of them.
 
 The page is `?view=life`.
 `&n=3` gives another three, `&t=4` one moment, `&measure=3` the cost on this device, `&prova=1` the blind pairs.

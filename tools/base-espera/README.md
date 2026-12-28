@@ -66,6 +66,23 @@ All fingers close by one number, so the middle ones stay up to 2 cm off a thin w
 The chest follows a head turned 30, 50, 70 and 90 degrees from the hips by 7, 13, 21 and 32.
 Looking down 20 degrees the back does not bend, at 30 by 1, at 40 by 6, beyond that by 21.
 
+Both arms are left as they are, in a rest, for (seconds, nine numbers that part each hundred rests into ten; a rest cut off by the end of the recording counts for as long as it was seen):
+
+| | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| calm third | 1.4 | 2.1 | 3.1 | 4.9 | 8.2 | 13.7 | 17.2 | 26.9 | 48.2 |
+| middle third | 1.3 | 1.8 | 2.3 | 3.1 | 5.0 | 7.0 | 10.0 | 14.4 | 22.8 |
+| restless third | 1.1 | 1.6 | 2.2 | 3.2 | 4.8 | 6.6 | 9.6 | 13.8 | 24.9 |
+
+Of all stretches of five seconds 59 in 100 have no change of arms, and 42 in 100 of ten seconds.
+`wait.ts` draws from this table when a rest begins and prefers the pieces that change the arms when that time is over.
+It leaves out 25 of the 113 pieces: a hand waits in them for an arm that is not there, or stops on the way for less than 2.5 s.
+Every recorded way behind the back is among those, so hanging and behind follow each other directly and `touch.ts` makes the change. That is our choice.
+
+Who begins a turn: in 34 turns of 35 to 77 degrees by 13 people the head was more than 0.1 s ahead of the hips in 29 of 100, together with them in 38 and after them in 32.
+One in ten was ahead by 0.33 s or more and one in ten behind by 0.26 or more; the chest never left the hips by more than 0.13. They took 0 to 4 steps.
+Nobody in the recordings turns half round, so for a ball behind somebody these numbers are carried over, not measured.
+
 ## The judge
 
 One fresh critic, three pairs of 20 s films at 12 frames a second, the same people, body and camera, sides shuffled and names hidden, against the formula of tag `life-2` with the newer neck on both sides.
@@ -76,7 +93,7 @@ That critic saw the wait alone, before looks, the ball and the turns were joined
 
 ## Run
 
-`MOTION_DATA=<folder> python -I -B tools/base-espera/measure.py` prints the tables, `cut.py` writes `src/life/waits.json`, and `node tools/life-film.ts wait` shows it.
+`MOTION_DATA=<folder> python -I -B tools/base-espera/measure.py` prints the tables, `stays.py` the times of rest and the turns, `cut.py` writes `src/life/waits.json`, and `node tools/life-film.ts wait` shows it.
 
 ## Licence
 
