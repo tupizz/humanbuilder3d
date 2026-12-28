@@ -10,6 +10,7 @@ import { createRig } from '../motion/solver.ts'
 import { learnedMeasures } from '../person/learned.ts'
 import { measure } from '../person/measure.ts'
 import { createPerson, weightOf, type Person } from '../person/person.ts'
+import { carry } from '../person/posture.ts'
 import { askedNotch, askedSizes, solve, tape } from '../person/solve.ts'
 import { bodyDensity, targets } from '../person/targets.ts'
 import { fold, readFolds } from './folds.ts'
@@ -20,7 +21,7 @@ import type { Quat } from './quat.ts'
 import { relax, relaxed } from './relax.ts'
 import { restJoints } from './rig.ts'
 import { bone, BONES } from './skeleton.ts'
-import { bare, learnedSkin, MARK, readSkin } from './skin.ts'
+import { bare, learnedSkin, refill, MARK, readSkin } from './skin.ts'
 import { section } from './tape.ts'
 import { signedVolume } from './topology.ts'
 
@@ -177,8 +178,12 @@ describe('the skin', () => {
     const changes: number[] = []
     let slope = 0
     for (const p of drawn.slice(0, 24)) {
-      const body = solve(p, targets(p)), worn = learnedSkin(DATA, body).positions.subarray(0, DATA.count * 3), still = bare(DATA, body.numbers), low = still.reduce((a, v, i) => (i % 3 === 1 ? Math.min(a, v) : a), Infinity)
+      const body = solve(p, targets(p)), worn = learnedSkin(DATA, body).positions.subarray(0, DATA.count * 3), still = bare(DATA, body.numbers)
+      const volume = signedVolume(still, DATA.indices) * body.scale ** 3
+      if (body.bend) carry(body.bend, still, DATA.skinIndex, DATA.skinWeight, DATA.count)
+      const low = still.reduce((a, v, i) => (i % 3 === 1 ? Math.min(a, v) : a), Infinity)
       for (let i = 0; i < still.length; i++) still[i] = (still[i] - [0, low, body.ankle][i % 3]) * body.scale
+      if (body.bend) refill(DATA, still, volume)
       slope = Math.max(slope, ...DATA.band.hem.map((v) => Math.abs(worn[v * 3 + 1] - body.waistband)))
       for (let y = body.waistband - 0.08; y < body.waistband + 0.14; y += 0.01) {
         const [a, b] = [still, worn].map((q) => section(q, DATA.indices, [0, y, 0.02], [0, 1, 0]))

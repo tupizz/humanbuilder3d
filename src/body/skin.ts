@@ -80,7 +80,7 @@ export function bare(data: SkinData, numbers: ArrayLike<number>, out = new Float
 
 const TRUNK = BONES.map((name) => /pelvis|spine/.test(name))
 /** The bend and the waistband change the volume, by a hundredth at most: brings it back evenly over the skin of the trunk. */
-function refill({ indices, skinIndex, skinWeight, count }: SkinData, positions: Float32Array, volume: number): void {
+export function refill({ indices, skinIndex, skinWeight, count }: SkinData, positions: Float32Array, volume: number): void {
   const normals = vertexNormals(positions, indices), trunk = new Float32Array(count), now = signedVolume(positions, indices)
   for (let k = 0; k < count * 4; k++) if (TRUNK[skinIndex[k]]) trunk[k >> 2] += skinWeight[k]
   const out = (much: number) => {
