@@ -10,6 +10,8 @@ import { areas, finder, lay, neighbours, type Laid } from './lay.ts'
 import { base, BODY, bone, covers, cut as clothes, data, headTriangles, MARK, middleNear as middle, ofHead, plan, skinIndex, skinWeight, type Near } from './near.ts'
 import { reduce } from './reduce.ts'
 
+/** Points once around the head, and how many such rows there are below the crown. */
+export const COLUMNS = 14, ROWS = 8
 /** Triangles of the body with its shoes; the head has about 220 more and the hair the rest. */
 const BUDGET = 1050
 const deg = Math.PI / 180
@@ -194,19 +196,30 @@ export interface Net {
   eyes: number[]
   /** the triangles of neck and head */
   head: number[][]
+  /** the first point of the head, which goes round in COLUMNS and up in rows to the crown */
+  grid: number
   /** the seen points of the near net, and where each lies on this one */
   samples: Anchor[]
   rows: Laid[]
+  /** the triangles between the seen points of the near net */
+  fine: number[][]
   near: Set<number>[]
   stiff: number
   /** the points on the body of middle size */
   middle: Float32Array
+  /** and with that body bent */
+  bent: Float32Array
 }
 
 const goals = (who: Near, samples: Anchor[]) => {
   const p = spots(who.worn, samples)
   p.set(placed(who))
   return p
+}
+/** The way the near person faces at the points of the far one: large triangles alone would show creases where they meet. */
+export function facing(net: Net, who: Near): Float32Array {
+  const fine = vertexNormals(spots(who.worn, net.samples), Uint32Array.from(net.fine.flat()))
+  return lay(net.rows, net.near, fine, spots(fine, net.starts), 3, net.stiff * 0.3)
 }
 /** The points of the far person on somebody. */
 export function fit(net: Net, who: Near): Float32Array {
@@ -246,5 +259,6 @@ export function makeNet(): Net {
     }
     now = lay(rows, near, goal, at, 3, stiff)
   }
-  return { starts, faces, zone, eyes: head.eyes.map((v) => v + first), head: [...strip, ...headFaces], samples, rows, near, stiff, middle: now }
+  const curved = spots(bent(), samples)
+  return { bent: lay(rows, near, curved, spots(curved, starts), 3, stiff), starts, faces, zone, grid: first, eyes: head.eyes.map((v) => v + first), head: [...strip, ...headFaces], samples, rows, fine, near, stiff, middle: now }
 }

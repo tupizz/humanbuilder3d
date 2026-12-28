@@ -31,10 +31,11 @@ All numbers are little-endian.
 `n` is `points` and `t` is `triangles` in `crowd.json`; `carry` is how many bones carry a point.
 
 1. `t * 3` numbers of 16 bits: the corners of the triangles, seen from outside against the clock.
-2. `n` numbers of 16 bits: the first point that stands at the same place. Points on a border between two zones are doubled, and the two share a normal through this list.
-3. `n` bytes: the zone of each point.
-4. `n * carry` bytes: the bones of each point, as places in the list `bones`.
-5. `n * carry` bytes: the share of each of those bones, out of 255.
+2. `simple * 3` numbers of 16 bits: the triangles of the simple net, which stands on some of the same points.
+3. `n` numbers of 16 bits: the first point that stands at the same place. Points on a border between two zones are doubled, and the two share a normal through this list.
+4. `n` bytes: the zone of each point.
+5. `n * carry` bytes: the bones of each point, as places in the list `bones`.
+6. `n * carry` bytes: the share of each of those bones, out of 255.
 
 ### A row of `people.bin`
 

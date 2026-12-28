@@ -1,6 +1,4 @@
 /** The files of a crowd and how to read them (docs/crowd.md). Nothing here needs three.js. */
-import { vertexNormals } from '../person/part.ts'
-
 /** Places are whole numbers of this many to the metre. */
 export const UNIT = 4096
 /** A tone of 128 is the colour of the zone itself. */
@@ -9,11 +7,13 @@ export const TONE = 128
 export const ROOM = 500
 /** Bytes of a point in a row of people.bin: x, y, z as 16-bit numbers, then tone and room. */
 export const POINT = 8
+/** Bytes of the way its surface faces, which stand together after the points of the net. */
+export const NORMAL = 2
 
 export interface CrowdFile {
   version: 1
-  points: number
-  triangles: number
+  /** the nets, from the finest to the simplest: each has points and triangles of its own on the same skeleton */
+  nets: { points: number; triangles: number }[]
   bones: string[]
   parents: number[]
   zones: string[]
@@ -57,53 +57,90 @@ export const JOINT = 14
 /** Turns are whole numbers of this many to one. */
 export const TURN = 32767
 
-export interface Net { indices: Uint16Array; zone: Uint8Array; bone: Uint8Array; share: Uint8Array; place: Uint16Array }
-/** net.bin: the triangles, then for each point its zone, its bones, their shares out of 255, and which place it stands at: points at one place share a normal. */
-export function readNet(file: CrowdFile, bytes: ArrayBuffer): Net {
-  const { points: n, triangles, carry } = file
+export interface Net { indices: Uint16Array; zone: Uint8Array; bone: Uint8Array; share: Uint8Array }
+/** net.bin holds the nets one after the other. Of each: the triangles, then for each point its zone, its bones and their shares out of 255. */
+export function readNets({ nets, carry }: CrowdFile, bytes: ArrayBuffer): Net[] {
   let at = 0
-  const take = <T>(kind: { new (b: ArrayBuffer, at: number, n: number): T; BYTES_PER_ELEMENT: number }, count: number): T => { const a = new kind(bytes, at, count); at += count * kind.BYTES_PER_ELEMENT; return a }
-  const indices = take(Uint16Array, triangles * 3), place = take(Uint16Array, n)
-  return { indices, place, zone: take(Uint8Array, n), bone: take(Uint8Array, n * carry), share: take(Uint8Array, n * carry) }
+  const words = (n: number) => { const a = new Uint16Array(bytes, at, n); at += n * 2; return a }, small = (n: number) => { const a = new Uint8Array(bytes, at, n); at += n; return a }
+  return nets.map(({ points: n, triangles }) => {
+    const net = { indices: words(triangles * 3), zone: small(n), bone: small(n * carry), share: small(n * carry) }
+    at += at % 2
+    return net
+  })
 }
-export function writeNet({ indices, place, zone, bone, share }: Net): Uint8Array {
-  const parts = [indices, place, zone, bone, share].map((a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength)), out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0))
+export function writeNet({ indices, zone, bone, share }: Net): Uint8Array {
+  const parts = [indices, zone, bone, share].map((a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength)), size = parts.reduce((s, p) => s + p.length, 0), out = new Uint8Array(size + (size % 2))
   parts.reduce((at, p) => (out.set(p, at), at + p.length), 0)
   return out
 }
 
-export interface FarPerson {
+export interface Points {
   /** metres, at rest */
   positions: Float32Array
+  /** the way the surface of the person seen from close by faces there */
+  normals: Float32Array
   /** 1 is the colour of the zone itself */
   tone: Float32Array
   /** metres of cloth or hair over what is below */
   room: Float32Array
+}
+export interface FarPerson {
+  /** one for each net */
+  points: Points[]
   /** resting place of each bone, metres */
   joints: Float32Array
   /** sRGB, one for each of `paints` */
   colors: Uint8Array
 }
-export const rowBytes = (points: number, bones: number, paints: number) => Math.ceil((points * POINT + bones * 6 + paints * 3) / 4) * 4
+/** Bytes of one net in a row: its points, then their normals, up to a multiple of four. */
+export const netBytes = (points: number) => Math.ceil((points * (POINT + NORMAL)) / 4) * 4
+export const rowBytes = ({ nets, bones, paints }: Pick<CrowdFile, 'nets' | 'bones' | 'paints'>) => Math.ceil((nets.reduce((s, n) => s + netBytes(n.points), 0) + bones.length * 6 + paints.length * 3) / 4) * 4
 
-export function writePerson({ positions, tone, room, joints, colors }: FarPerson): Uint8Array {
-  const n = tone.length, out = new Uint8Array(rowBytes(n, joints.length / 3, colors.length / 3)), view = new DataView(out.buffer), whole = (v: number) => Math.round(v * UNIT), byte = (v: number) => Math.min(255, Math.max(0, Math.round(v)))
-  for (let v = 0; v < n; v++) {
-    for (let k = 0; k < 3; k++) view.setInt16(v * POINT + k * 2, whole(positions[v * 3 + k]), true)
-    out[v * POINT + 6] = byte(tone[v] * TONE)
-    out[v * POINT + 7] = byte(room[v] * ROOM)
+/** A direction folded onto a square (octahedron), each side a signed byte. */
+export function fold(x: number, y: number, z: number): [number, number] {
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1, a = x / l, b = y / l, sign = (v: number) => (v < 0 ? -1 : 1)
+  return (z < 0 ? [(1 - Math.abs(b)) * sign(a), (1 - Math.abs(a)) * sign(b)] : [a, b]).map((v) => Math.round(v * 127)) as [number, number]
+}
+export function unfold(a: number, b: number): [number, number, number] {
+  let x = a / 127, y = b / 127
+  const z = 1 - Math.abs(x) - Math.abs(y), t = Math.max(0, -z)
+  x += x < 0 ? t : -t
+  y += y < 0 ? t : -t
+  const l = Math.hypot(x, y, z)
+  return [x / l, y / l, z / l]
+}
+
+export function writePerson({ points, joints, colors }: FarPerson): Uint8Array {
+  const all = points.reduce((s, p) => s + netBytes(p.tone.length), 0), out = new Uint8Array(Math.ceil((all + joints.length * 2 + colors.length) / 4) * 4), view = new DataView(out.buffer), whole = (v: number) => Math.round(v * UNIT), byte = (v: number) => Math.min(255, Math.max(0, Math.round(v)))
+  let at = 0
+  for (const { positions, normals, tone, room } of points) {
+    const n = tone.length
+    for (let v = 0; v < n; v++) {
+      const p = at + v * POINT
+      for (let k = 0; k < 3; k++) view.setInt16(p + k * 2, whole(positions[v * 3 + k]), true)
+      out[p + 6] = byte(tone[v] * TONE)
+      out[p + 7] = byte(room[v] * ROOM)
+      fold(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]).forEach((c, k) => view.setInt8(at + n * POINT + v * NORMAL + k, c))
+    }
+    at += netBytes(n)
   }
-  joints.forEach((v, i) => view.setInt16(n * POINT + i * 2, whole(v), true))
-  out.set(colors, n * POINT + joints.length * 2)
+  joints.forEach((v, i) => view.setInt16(all + i * 2, whole(v), true))
+  out.set(colors, all + joints.length * 2)
   return out
 }
 export function readPerson(file: CrowdFile, bytes: ArrayBuffer, index: number): FarPerson {
-  const n = file.points, start = file.row * index, view = new DataView(bytes, start, file.row), raw = new Uint8Array(bytes, start, file.row), b = file.bones.length
-  return {
-    positions: Float32Array.from({ length: n * 3 }, (_, i) => view.getInt16(((i / 3) | 0) * POINT + (i % 3) * 2, true) / UNIT),
-    tone: Float32Array.from({ length: n }, (_, v) => raw[v * POINT + 6] / TONE), room: Float32Array.from({ length: n }, (_, v) => raw[v * POINT + 7] / ROOM),
-    joints: Float32Array.from({ length: b * 3 }, (_, i) => view.getInt16(n * POINT + i * 2, true) / UNIT), colors: raw.slice(n * POINT + b * 6, n * POINT + b * 6 + file.paints.length * 3),
-  }
+  const view = new DataView(bytes, file.row * index, file.row), raw = new Uint8Array(bytes, file.row * index, file.row), b = file.bones.length
+  let start = 0
+  const points = file.nets.map(({ points: n }): Points => {
+    const at = start
+    start += netBytes(n)
+    return {
+      positions: Float32Array.from({ length: n * 3 }, (_, i) => view.getInt16(at + ((i / 3) | 0) * POINT + (i % 3) * 2, true) / UNIT),
+      normals: Float32Array.from(Array.from({ length: n }, (_, v) => unfold(view.getInt8(at + n * POINT + v * NORMAL), view.getInt8(at + n * POINT + v * NORMAL + 1))).flat()),
+      tone: Float32Array.from({ length: n }, (_, v) => raw[at + v * POINT + 6] / TONE), room: Float32Array.from({ length: n }, (_, v) => raw[at + v * POINT + 7] / ROOM),
+    }
+  })
+  return { points, joints: Float32Array.from({ length: b * 3 }, (_, i) => view.getInt16(start + i * 2, true) / UNIT), colors: raw.slice(start + b * 6, start + b * 6 + file.paints.length * 3) }
 }
 
 export interface Frame { turn: [number, number, number, number][]; place: [number, number, number][] }
@@ -123,18 +160,12 @@ export function matricesAt(file: CrowdFile, moves: ArrayBuffer, clip: Clip, fram
   }
   return out
 }
-/** The points of a person carried by those matrices, as the graphics chip does it. */
-export function carried({ bone, share }: Net, carry: number, positions: Float32Array, matrices: Float32Array): Float32Array {
-  const out = new Float32Array(positions.length)
-  for (let v = 0; v < positions.length / 3; v++) for (let k = v * carry; k < (v + 1) * carry; k++) {
+/** The points of a person carried by those matrices, as the graphics chip does it; `free` leaves the moves out, for normals. */
+export function carried({ bone, share }: Net, carry: number, points: Float32Array, matrices: Float32Array, free = false): Float32Array {
+  const out = new Float32Array(points.length)
+  for (let v = 0; v < points.length / 3; v++) for (let k = v * carry; k < (v + 1) * carry; k++) {
     const w = share[k] / 255, m = bone[k] * 12
-    if (w) for (let r = 0; r < 3; r++) out[v * 3 + r] += w * (matrices[m + r * 4] * positions[v * 3] + matrices[m + r * 4 + 1] * positions[v * 3 + 1] + matrices[m + r * 4 + 2] * positions[v * 3 + 2] + matrices[m + r * 4 + 3])
+    if (w) for (let r = 0; r < 3; r++) out[v * 3 + r] += w * (matrices[m + r * 4] * points[v * 3] + matrices[m + r * 4 + 1] * points[v * 3 + 1] + matrices[m + r * 4 + 2] * points[v * 3 + 2] + (free ? 0 : matrices[m + r * 4 + 3]))
   }
   return out
-}
-
-/** Normals that run on over the doubled points of a border. */
-export function normalsOf({ indices, place }: Pick<Net, 'indices' | 'place'>, positions: Float32Array): Float32Array {
-  const flat = vertexNormals(positions, Uint32Array.from(indices, (v) => place[v]))
-  return Float32Array.from(positions, (_, i) => flat[place[(i / 3) | 0] * 3 + (i % 3)])
 }

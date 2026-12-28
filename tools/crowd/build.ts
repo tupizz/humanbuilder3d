@@ -16,8 +16,9 @@ interface Made { index: number; file: PersonFile; row: Uint8Array; moves: Uint8A
 const CARRY = 2
 
 if (!isMainThread) {
-  const { near } = await import('./near.ts'), { makeFar, shared, POINTS, TRIANGLES } = await import('./far.ts'), { moves } = await import('./moves.ts')
-  parentPort!.postMessage({ net: writeNet(shared(CARRY)), points: POINTS, triangles: TRIANGLES })
+  const { near } = await import('./near.ts'), { makeFar, shared } = await import('./far.ts'), { moves } = await import('./moves.ts')
+  const own = shared(CARRY)
+  parentPort!.postMessage({ net: Buffer.concat(own.map(writeNet)), nets: own.map((n) => ({ points: n.zone.length, triangles: n.indices.length / 3 })) })
   const { people, step, first } = workerData as { people: Person[]; step: number; first: number }
   for (let index = first; index < people.length; index += step) {
     const start = performance.now(), { far, file, near: who } = makeFar(near(people[index])), made = moves(who), written = made.map((m) => writeFrames(m.list))
@@ -32,7 +33,7 @@ if (!isMainThread) {
   const only = given('only')?.split(',').map(Number)
   const [from, to] = (seeds ?? '').split('-').map(Number), people = seeds === undefined ? (only ? only.map((i) => STREET[i]) : STREET) : Array.from({ length: (to ?? from) - from + 1 }, (_, i) => createPerson(from + i))
   const step = Math.min(people.length, Number(given('workers') ?? 4)), made: Made[] = [], started = performance.now()
-  let net: { net: Uint8Array; points: number; triangles: number } | undefined
+  let net: { net: Uint8Array; nets: CrowdFile['nets'] } | undefined
   await Promise.all(Array.from({ length: step }, (_, first) => new Promise<void>((done, fail) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: { people, step, first } })
     worker.on('message', (m) => 'net' in m ? (net = m) : made.push(m)).on('error', fail).on('exit', (code) => (code ? fail(new Error(`a worker ended with ${code}`)) : done()))
@@ -41,8 +42,8 @@ if (!isMainThread) {
   let at = 0
   for (const { file, moves } of made) { for (const c of file.moves) c.at += at; at += moves.length }
   const file: CrowdFile = {
-    version: 1, points: net!.points, triangles: net!.triangles, bones: [...FAR_BONES], parents: [...FAR_PARENTS], zones: [...ZONES], paints: [...PAINTS], carry: CARRY,
-    row: rowBytes(net!.points, FAR_BONES.length, PAINTS.length), people: made.map((m) => m.file),
+    version: 1, nets: net!.nets, bones: [...FAR_BONES], parents: [...FAR_PARENTS], zones: [...ZONES], paints: [...PAINTS], carry: CARRY,
+    row: rowBytes({ nets: net!.nets, bones: [...FAR_BONES], paints: [...PAINTS] }), people: made.map((m) => m.file),
   }
   mkdirSync(out, { recursive: true })
   const files = { 'crowd.json': Buffer.from(JSON.stringify(file)), 'net.bin': net!.net, 'people.bin': Buffer.concat(made.map((m) => m.row)), 'moves.bin': Buffer.concat(made.map((m) => m.moves)) }
@@ -51,5 +52,5 @@ if (!isMainThread) {
     console.log(name, bytes.length, 'bytes, gzip', gzipSync(bytes, { level: 9 }).length, 'brotli', brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }).length)
   }
   for (const name of ['mhr.txt', 'gnm-head.txt']) copyFileSync(new URL(`../../docs/licences/${name}`, import.meta.url), join(out, name))
-  console.log(people.length, 'people', file.points, 'points', file.triangles, 'triangles', file.row, 'bytes a person', (made.reduce((s, m) => s + m.ms, 0) / made.length).toFixed(0), 'ms a person', ((performance.now() - started) / 1000).toFixed(1), 's in all')
+  console.log(people.length, 'people', file.nets.map((n) => `${n.points} points and ${n.triangles} triangles`).join(', '), file.row, 'bytes a person', (made.reduce((s, m) => s + m.ms, 0) / made.length).toFixed(0), 'ms a person', ((performance.now() - started) / 1000).toFixed(1), 's in all')
 }

@@ -24,6 +24,21 @@ export const hairFaces: number[][] = (() => {
   return out
 })()
 
+/** The hair of the simple net: eight columns, with the edge beside the face kept, three rows and half the tail. */
+export const simpleHair: number[][] = (() => {
+  const out: number[][] = [], rows = [1, 3, 5], columns = [0, 2, 3, 5, 7, 9, 11, 12], n = columns.length, at = (r: number, c: number) => 1 + rows[r] * AROUND + columns[c % n], ring = (r: number, k: number) => TAIL + r * 4 + (k % 4)
+  for (let c = 0; c < n; c++) out.push([0, at(0, c), at(0, c + 1)])
+  for (let r = 0; r + 1 < rows.length; r++) for (let c = 0; c < n; c++) {
+    const [a, b, d, e] = [at(r, c), at(r, c + 1), at(r + 1, c + 1), at(r + 1, c)]
+    out.push(...(c < n / 2 ? [[a, e, d], [a, d, b]] : [[a, e, b], [b, e, d]]))
+  }
+  for (let k = 0; k < 4; k++) out.push([ring(0, k), ring(2, k), ring(2, k + 1)], [ring(0, k), ring(2, k + 1), ring(0, k + 1)], [ring(2, k), TAIL + RINGS * 4, ring(2, k + 1)])
+  return out
+})()
+/** How much further out the hair of the simple net stands, for the flat sides that cut its corners. */
+const OUT = 1.07
+export const wider = (hair: FarHair, { centre }: Skull) => hair.points.map((v, i) => (i % 3 === 1 || !hair.grown[(i / 3) | 0] ? v : centre[i % 3] + (v - centre[i % 3]) * OUT))
+
 export interface Skull { centre: Vec3; radii: Vec3 }
 /** The ball that fits the head above the brows. */
 export function skullOf({ whole: { head }, bare }: Near): Skull {
