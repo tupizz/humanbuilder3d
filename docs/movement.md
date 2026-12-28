@@ -356,6 +356,19 @@ They now open from the shoulder by what belly, hips and thigh ask at their own h
 A forearm still lies up to 2.5 cm in the loose shirt, 3.3 cm on the heaviest, as if it pressed it down; our shirt does not give under an arm.
 How wide the clothes are is taken from the shirt and trousers we have, 2 to 4 cm more than the bare body on each side.
 
+A fourth critic saw four films with the sides swapped: a lean and a heavy dressed person who crouch, and a lean man and one of 75 who slow from a run to a walk.
+The version before is the one the page showed until now.
+It chose this one in both crouches, for the hands on top of the cloth instead of in it, and by a little in the slowing of the lean man; for the man of 75 it could hardly tell.
+What it still found here, and on both sides unless it says otherwise:
+
+- The lean man no longer lunges, but for several short steps he goes on with bent knees, as if creeping; the version before was upright sooner.
+- The man of 75 dips about 10 cm as he slows, where he dipped about 12: a lot for his age.
+- Somebody who crouches looks frozen at the bottom, the elbows stick out stiff and alike, and the hands leave the thighs without pushing.
+- The trunk does not lean back to brake, and no heel reaches ahead for it.
+- The run is a low shuffle: it saw no clear moment with both feet off the floor.
+
+It had stills to judge by, taken from the films, and could not tell whether a foot slides.
+
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 6, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
 
