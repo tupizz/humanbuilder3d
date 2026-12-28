@@ -45,7 +45,7 @@ The same input gives the same bytes.
 4. `skin.ts` adds the columns up, hides the feet and puts on the shoes of `shoe.ts`: rings of their own from sole to collar, sized by the foot, that bend at the ball only.
    Their vertices and triangles come after those of the data file, so the numbers of the skin never change; `worn` holds the whole net with its marks.
 5. `folds.ts` runs in every frame, and `relax.ts` after it evens out the corners that the bones leave around the shoulder and in the armpit.
-   As the arm goes up, from 30 to 90 degrees off the trunk, the shoulder gives up the relief of the hanging arm, which would fold through itself, the cap of a thick shoulder spreads out, and a pit of up to 2 cm opens between the two folds of the armpit. Depth, cap and angles are set by eye.
+   As the arm goes up, from 46 to 80 degrees off the trunk, the shoulder gives up the relief of the hanging arm, which would fold through itself, the cap of a thick shoulder spreads out, and a pit of up to 2 cm opens between the two folds of the armpit. Depth, cap and angles are set by eye.
    The normals come from the posed skin and are turned back through the bones, because the screen turns them with the bones again. Turned with the bones alone they were up to 178 degrees off in armpit, groin and inside of the elbow.
    It keeps the sum of the last picture in whole steps and adds only the shapes whose share changed, so nothing drifts, however long it runs. A breath without a move leaves folds, shoulder and normals as they are.
 6. `breath.ts` gives two shapes, belly and ribs, each the way of the skin from breathed out to breathed in. Their size follows from the air of a quiet breath, which comes to 2 to 4 mm each at the front, and to 6 mm where they overlap.

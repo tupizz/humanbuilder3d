@@ -9,8 +9,8 @@ const REACH = 0.15, THICK = 0.055, ROUNDS = 12
 const TOP: Vec3 = [0.02, -0.107, 0], DEPTH = 0.02
 /** a raised arm keeps no more of the cap of the shoulder than this over the middle of the arm, metres, by eye */
 const CAP = 0.015
-/** the shoulder takes its raised form while the arm goes from the first to the second, radians from hanging */
-const RISES = [0.5, 1.6]
+/** the shoulder takes its raised form while the arm goes from the first to the second, radians from hanging; at rest it hangs at 0.74 */
+const RISES = [0.8, 1.4]
 
 export interface Relax {
   vertex: Uint32Array
