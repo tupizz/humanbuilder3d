@@ -17,8 +17,8 @@ export interface Stage {
     /** puts the key at the camera's left again, at once, or `further` degrees round from there */
     face(further?: number): void
   }
-  /** how many pixels at the bottom something else covers: the person stands in the middle of the rest */
-  cover(pixels: number): void
+  /** how many pixels are covered below and above: a person stands in the middle of what is free */
+  cover(below: number, above?: number): void
   /** the studio floor, whose material also suits other shapes, and how high the ground lies at a point where it is not flat */
   floor: { mesh: THREE.Mesh; height: (x: number, z: number) => number }
   /** milliseconds of the last frame's update and render, on the CPU */
@@ -129,9 +129,11 @@ function grain(): THREE.DataTexture {
 /**
  * The shadow of a window. Every layer of `EDGE` counts only what stands between its own distance and that of the next,
  * so no place is counted twice and a wide edge never finds the skin it falls on.
+ * The four pixels of a square read a quarter of a step apart and share the mean, so each shows four times the readings it pays for.
  */
 const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
-  const own = texture(noise, screenCoordinate.xy.div(GRAIN)).level(float(0)).x.toVar(), spin = own.mul(2 * Math.PI)
+  const pixel = screenCoordinate.xy.floor(), odd = pixel.mod(2).toVar()
+  const own = texture(noise, pixel.div(2).floor().add(0.5).div(GRAIN)).level(float(0)).x.add(odd.x.mul(0.25)).add(odd.y.mul(0.5)).fract().toVar(), spin = own.mul(2 * Math.PI)
   // where one layer ends and the next begins lies elsewhere for every reading, or a line of light would show there
   const about = (t: number) => own.add(t * 0.618).fract().mul(1.2).add(0.4)
   const dark = EDGE.reduce<F>((sum, { from, wide, taps: all }, i) => {
@@ -142,8 +144,9 @@ const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture
       sum = sum.add((next ? lit(next.from) : float(1)).sub(lit(from)).div(taps)) as F
     }
     return sum
-  }, float(0) as F)
-  return dark.oneMinus().clamp(0, 1)
+  }, float(0) as F).toVar()
+  const half = float(0.5).sub(odd)
+  return dark.add(dark.dFdx().mul(odd.x.dFdx()).mul(half.x)).add(dark.dFdy().mul(odd.y.dFdy()).mul(half.y)).oneMinus().clamp(0, 1)
 })
 
 /** How dark the shadow of the lamp lies on the floor, how far from a sole it has mostly gone, and the dark under a foot that stands on it. */
@@ -269,7 +272,6 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   controls.enableDamping = true
   controls.enablePan = false
   controls.minDistance = 0.4
-  controls.maxDistance = 16
   controls.maxPolarAngle = Math.PI * 0.53
   // from the first touch on the side belongs to the visitor, on every tab and for every person
   let turned = false
@@ -279,8 +281,13 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   let shown = 2.05, fresh = true, side = 20
   const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
   // a narrow screen must still fit a person's width, about half of the height asked for
-  let covered = 0
-  const fit = () => Math.max(shown / open.value, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+  let covered = 0, topped = 0, free = 1
+  const fit = () => {
+    const distance = Math.max(shown / free, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+    // a small screen shows somebody tall from further away than a finger may pull the camera elsewhere
+    controls.maxDistance = Math.max(16, distance)
+    return distance
+  }
   const frame = (azimuth: number) => {
     const kind = framingOf(shown), box = SHADOW[kind === 'face' ? 'head' : kind], view = key.shadow.camera, a = azimuth * RAD
     camera.fov = LENS[kind]
@@ -330,7 +337,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     open.value = 1 - Math.min(covered / h, 0.8)
-    camera.setViewOffset(w, h, 0, ((1 - open.value) * h) / 2, w, h)
+    free = Math.max(0.2, open.value - topped / h)
+    camera.setViewOffset(w, h, 0, ((1 - open.value) * h - topped) / 2, w, h)
     // as much of the person as before, from the same side
     camera.position.sub(controls.target).multiplyScalar(fit() / was).add(controls.target)
   }
@@ -373,9 +381,10 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     controls,
     stats,
     floor,
-    cover(pixels) {
-      if (pixels === covered) return
-      covered = pixels
+    cover(below, above = 0) {
+      if (below === covered && above === topped) return
+      covered = below
+      topped = above
       resize()
     },
     rig: { lock: (on) => void (locked = on), face },

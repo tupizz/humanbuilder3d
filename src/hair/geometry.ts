@@ -148,6 +148,8 @@ function shaped(p: number[], close: number, turn: number): number[] {
   return kept
 }
 
+/** hair that light crosses at least in a loc, however far it hangs from the others */
+const SOLID = 4
 /** Locs and twists end round. */
 const blunt = (column: number) => column === Column.loc || column === Column.twist
 
@@ -192,7 +194,7 @@ function fair(strands: Strand[], mixed: boolean): Strand[] {
 }
 
 export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false }: RibbonOptions): Ribbons {
-  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close : s.phase !== undefined ? 0 : close, turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
+  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
   let points = 0
   for (const k of kept) points += k.length
   const verts = points * 2
@@ -211,7 +213,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     const matt = isFlat(s.column) && out.ropes > 0
     const single = s.column === Column.hair, turn = gone[keep.indexOf(turns[which])] / whole
     // A lock gathers its hairs over its first millimetres; cut off square at the root it would show as a card.
-    const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : isRope(s.column) ? 0.3 : 1
+    const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : s.column === Column.loc ? 0.65 : isRope(s.column) ? 0.3 : 1
     // Columns that repeat start anywhere, or neighbours would wind in step.
     // The narrower a spring, the tighter it winds.
     const sizes = s.phase === undefined ? undefined : gone.map((g) => spring(g / whole, s.tip)), wound = [0]
@@ -243,8 +245,10 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       const along = whole ? gone[i] / whole : i / (n - 1)
       const past = turn ? Math.max(0, along - turn) / (1 - turn) : Math.max(0, (along - 0.5) / 0.5) ** 1.5
       const place = !turn ? along : along < turn ? (along / turn) * WHOLE[s.column] : WHOLE[s.column] + (1 - WHOLE[s.column]) * past
-      const half = s.width * (sizes ? sizes[i] : single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (sizes ? 1 : roots + (1 - roots) * Math.min(1, gone[i] / (isRope(s.column) ? 0.016 : 0.009))) * (blunt(s.column) ? Math.sqrt(1 - Math.max(0, 1 - (whole - gone[i]) / s.width) ** 2) : 1)
-      const less = -(d[1] * nx + d[2] * ny + d[3] * nz)
+      const half = s.width * (sizes ? sizes[i] : single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (sizes ? 1 : roots + (1 - roots) * Math.min(1, gone[i] / (isRope(s.column) ? 0.016 : 0.009))) * (blunt(s.column) ? Math.sqrt(1 - Math.max(0, 1 - (whole - gone[i]) / s.width) ** 2) : 1) * (s.column === Column.loc ? Math.sqrt(1 - Math.max(0, 1 - gone[i] / s.width) ** 2) : 1)
+      let less = -(d[1] * nx + d[2] * ny + d[3] * nz)
+      // What a loc hides lies behind it, so the light on its outer side stays as it is.
+      if (s.column === Column.loc && d[0] < SOLID) (less += SOLID - d[0]), (d[0] = SOLID)
       for (let side = -1; side <= 1; side += 2) {
         const v3 = v * 3, v4 = v * 4
         out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
@@ -270,33 +274,31 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
 
 /** Turns the direction each lock shines in towards that of the hair around it, so that none lights up by itself. */
 function align({ positions, tangents, hair }: Ribbons) {
-  const around = new Map<number, [number, number, number]>(), corners: [number, number][] = []
-  /** the eight cells round a point, each with its share of it */
-  const near = (v: number) => {
-    const at = [0, 1, 2].map((k) => positions[v * 3 + k] / AROUND + 512), low = at.map(Math.floor)
-    for (let c = 0; c < 8; c++) {
-      let cell = 0, share = 1
-      for (let k = 0; k < 3; k++) {
-        const up = (c >> k) & 1, f = at[k] - low[k]
-        cell = cell * 1024 + low[k] + up
-        share *= up ? f : 1 - f
-      }
-      corners[c] = [cell, share]
-    }
-    return corners
-  }
-  const lies = (v: number) => hair[v * 4 + 1] <= Column.hair
+  const most = hair.length / 8
+  // The sum of each cell, by the number the cell got when it was first met; and for each point its eight cells and its share of them.
+  const numbers = new Map<number, number>(), sums: number[] = [], cells = new Int32Array(most * 8), shares = new Float64Array(most * 8)
+  const lies = (i: number) => hair[i * 8 + 1] <= Column.hair
   // Both edges of a ribbon are the same point.
-  for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) for (const [cell, share] of near(v)) {
-    const sum = around.get(cell) ?? [0, 0, 0], w = share * Math.abs(hair[v * 4])
-    for (let k = 0; k < 3; k++) sum[k] += w * tangents[v * 3 + k]
-    around.set(cell, sum)
+  for (let i = 0; i < most; i++) if (lies(i)) {
+    const v = i * 6, x = positions[v] / AROUND + 512, y = positions[v + 1] / AROUND + 512, z = positions[v + 2] / AROUND + 512
+    const a = Math.floor(x), b = Math.floor(y), c = Math.floor(z), width = Math.abs(hair[i * 8])
+    for (let k = 0; k < 8; k++) {
+      const p = k & 1, q = (k >> 1) & 1, r = k >> 2, key = ((a + p) * 1024 + b + q) * 1024 + c + r
+      const share = (p ? x - a : 1 - (x - a)) * (q ? y - b : 1 - (y - b)) * (r ? z - c : 1 - (z - c)), w = share * width
+      let at = numbers.get(key)
+      if (at === undefined) numbers.set(key, (at = sums.length)), sums.push(0, 0, 0)
+      cells[i * 8 + k] = at
+      shares[i * 8 + k] = share
+      sums[at] += w * tangents[v]; sums[at + 1] += w * tangents[v + 1]; sums[at + 2] += w * tangents[v + 2]
+    }
   }
-  for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) {
-    const sum = [0, 0, 0]
-    for (const [cell, share] of near(v)) for (let k = 0; k < 3; k++) sum[k] += share * around.get(cell)![k]
-    const l = Math.hypot(...sum) || 1
-    const d = sum.map((x, k) => (x / l) * TOGETHER + tangents[v * 3 + k] * (1 - TOGETHER)), m = Math.hypot(...d) || 1
-    for (let k = 0; k < 3; k++) tangents[v * 3 + k] = tangents[v * 3 + 3 + k] = d[k] / m
+  for (let i = 0; i < most; i++) if (lies(i)) {
+    const v = i * 6
+    let x = 0, y = 0, z = 0
+    for (let k = i * 8; k < i * 8 + 8; k++) (x += shares[k] * sums[cells[k]]), (y += shares[k] * sums[cells[k] + 1]), (z += shares[k] * sums[cells[k] + 2])
+    const l = Math.hypot(x, y, z) || 1
+    x = (x / l) * TOGETHER + tangents[v] * (1 - TOGETHER); y = (y / l) * TOGETHER + tangents[v + 1] * (1 - TOGETHER); z = (z / l) * TOGETHER + tangents[v + 2] * (1 - TOGETHER)
+    const m = Math.hypot(x, y, z) || 1
+    tangents[v] = tangents[v + 3] = x / m; tangents[v + 1] = tangents[v + 4] = y / m; tangents[v + 2] = tangents[v + 5] = z / m
   }
 }

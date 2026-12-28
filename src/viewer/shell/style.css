@@ -14,7 +14,8 @@ body { position: relative; height: 100dvh; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 /* the first person as this page draws them, there before the page can; it stands exactly where they will */
 #poster { position: absolute; top: 0; left: 50%; height: calc(100% - var(--sheet)); aspect-ratio: 0.9; transform: translateX(-50%); pointer-events: none; transition: opacity 0.35s; }
-#poster.gone { opacity: 0; }
+.held { pointer-events: none; transition: opacity 0.35s; }
+.gone { opacity: 0; }
 #tabs { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; padding: 0 8px; pointer-events: none; }
 #tabs .choices { margin: 0; gap: 2px; pointer-events: auto; background: rgb(247 246 243 / 0.85); border-radius: 999px; padding: 3px; }
 #tabs button { border-color: transparent; padding: 0 clamp(7px, 2.6vw, 14px); }

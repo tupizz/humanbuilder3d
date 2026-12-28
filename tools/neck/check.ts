@@ -9,6 +9,7 @@ import { BONES, bone } from '../../src/body/skeleton.ts'
 import { readSkin } from '../../src/body/skin.ts'
 import { prepareBase } from '../../src/head/base/face.ts'
 import { unpack } from '../../src/head/base/file.ts'
+import { refineNeck } from '../../src/person/band.ts'
 import { neckMoves, planNeck } from '../../src/person/join.ts'
 import { vertexNormals } from '../../src/person/part.ts'
 import { createPerson } from '../../src/person/person.ts'
@@ -16,9 +17,10 @@ import { buildWhole } from '../../src/person/whole.ts'
 
 const file = (name: string) => readFileSync(new URL(`../../src/${name}`, import.meta.url))
 const data = await readSkin(file('body/data/person-2.bin')), folds = await readFolds(file('body/data/folds-2.bin')), base = prepareBase(await unpack(file('head/data/head-1.bin')))
-const plan = planNeck(await unpack(file('person/data/neck-1.bin')), base.surfaces.skin, data), count = data.count, first = plan.cut.length
-// the cut has one name on both sides
-const name = (v: number) => (v < first ? plan.cut[v] : count + v), faces: number[] = []
+const plan = refineNeck(planNeck(await unpack(file('person/data/neck-1.bin')), base.surfaces.skin, data), data), count = data.count, first = plan.cut.length
+// a point that head and body share has one name on both sides
+const same = new Map([...plan.cut.map((v, i) => [i, v] as const), ...plan.neck.filter((n) => n.vertex >= first + plan.own.length && n.ids.length === 1).map((n) => [n.vertex, n.ids[0]] as const)])
+const name = (v: number) => same.get(v) ?? count + v, faces: number[] = []
 data.mark.forEach((_, t) => { if (!plan.hidden[t]) faces.push(...data.indices.subarray(t * 3, t * 3 + 3)) })
 for (const v of plan.indices) faces.push(name(v))
 const indices = Uint32Array.from(faces), sides = new Map<number, number[]>()
@@ -26,7 +28,7 @@ for (let i = 0; i < indices.length; i++) {
   const a = indices[i], b = indices[i % 3 === 2 ? i - 2 : i + 1], key = Math.min(a, b) * 1e5 + Math.max(a, b)
   ;(sides.get(key) ?? sides.set(key, []).get(key)!).push((i / 3) | 0)
 }
-const neck = new Set([...plan.cut, ...plan.neck.map((n) => count + n.vertex)]), atNeck = [...sides].filter(([key]) => neck.has(Math.floor(key / 1e5)) && neck.has(key % 1e5))
+const neck = new Set([...plan.cut, ...plan.neck.map((n) => name(n.vertex))]), atNeck = [...sides].filter(([key]) => neck.has(Math.floor(key / 1e5)) && neck.has(key % 1e5))
 console.log('edges at the neck', atNeck.length, 'open', atNeck.filter(([, f]) => f.length === 1).length, 'with more than two faces', atNeck.filter(([, f]) => f.length > 2).length)
 
 const people = Number(process.argv[2] ?? 40), from = Number(process.argv[3] ?? 1), worst: Record<string, [number, number]> = {}

@@ -85,5 +85,5 @@ export const STYLES = {
 
 export type StyleName = keyof typeof STYLES
 /** The cuts a person is given who asks for none. The others are not good enough yet; each can still be asked for, by name or by length. */
-export const READY = new Set<StyleName>(['buzz', 'crewcut', 'crop', 'brushed', 'sidepart', 'slickback', 'quiff', 'curlytop', 'coilfade', 'pixie', 'curlycrop', 'coils', 'afro', 'bob', 'lob'])
+export const READY = new Set<StyleName>(['buzz', 'crewcut', 'crop', 'brushed', 'sidepart', 'slickback', 'quiff', 'curlytop', 'coilfade', 'pixie', 'curlycrop', 'coils', 'afro', 'bob', 'lob', 'cornrows'])
 export const STYLE_NAMES = Object.keys(STYLES) as StyleName[]

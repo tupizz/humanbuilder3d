@@ -1,8 +1,16 @@
 /** Evens out the creases that the bones leave around the shoulder: the skin there keeps its own relief and loses the corners. */
-import type { Vec3 } from '../person/vec.ts'
+import { dot, sub, type Vec3 } from '../person/vec.ts'
+import { blend } from './pose.ts'
 import { bone } from './skeleton.ts'
 
-const REACH = 0.13, ROUNDS = 12
+/** how far round the joint the skin is evened out, metres, for a shoulder that stands THICK or less from the line of the arm */
+const REACH = 0.14, THICK = 0.055, ROUNDS = 12
+/** from the joint of the shoulder to the top of the armpit, and how far the pit goes in when the arm is up, metres; the depth is by eye */
+const TOP: Vec3 = [0.02, -0.107, 0], DEPTH = 0.02
+/** a raised arm keeps no more of the cap of the shoulder than this over the middle of the arm, metres, by eye */
+const CAP = 0.015
+/** the shoulder takes its raised form while the arm goes from the first to the second, radians from hanging; at rest it hangs at 0.74 */
+const RISES = [0.8, 1.4]
 
 export interface Relax {
   vertex: Uint32Array
@@ -13,14 +21,27 @@ export interface Relax {
   near: Uint32Array
   /** every vertex that is read, the ones that move first */
   read: Uint32Array
-  /** what evening out takes away at rest, given back turned with the bones */
+  /** what evening out takes away at rest, given back turned with the bones while the arm hangs: folded over a raised one it would cut through itself */
   relief: Float32Array
+  /** how the cap of the shoulder spreads when the arm is up */
+  spread: Float32Array
+  scale: number
+  /** left arm, then right: how long it is, which way it hangs at rest, and the top of its armpit */
+  arms: { long: number; along: Vec3; top: Vec3; joint: Vec3 }[]
+  /** for each vertex that moves: the arm it belongs to, and how much of the pit it has */
+  side: Uint8Array
+  pit: Float32Array
+}
+
+const ramp = (v: number) => {
+  const t = Math.min(1, Math.max(0, v))
+  return t * t * (3 - 2 * t)
 }
 
 /** Goes on in the two arrays by turns and says which one holds the end. */
-function even({ vertex, start, near }: Relax, now: Float64Array, next: Float64Array): Float64Array {
+function even({ vertex, start, near }: Relax, now: Float64Array, next: Float64Array, rounds = ROUNDS): Float64Array {
   next.set(now)
-  for (let round = 0; round < ROUNDS; round++) {
+  for (let round = 0; round < rounds; round++) {
     for (let i = 0, n = 0; i < vertex.length; i++) {
       const to = start[i + 1], half = 0.5 / (to - n)
       let x = 0, y = 0, z = 0
@@ -41,10 +62,33 @@ function even({ vertex, start, near }: Relax, now: Float64Array, next: Float64Ar
 
 /** `scale` is the size of this person against the average one. */
 export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec3[], scale: number): Relax {
-  const joints = [rest[bone('upperarm_l')], rest[bone('upperarm_r')]], count = positions.length / 3, share = new Float32Array(count)
+  const count = positions.length / 3, share = new Float32Array(count)
+  const arms = ['l', 'r'].map((s) => {
+    const joint = rest[bone(`upperarm_${s}`)], elbow = rest[bone(`lowerarm_${s}`)], long = Math.hypot(...sub(elbow, joint)), out = Math.sign(joint[0])
+    return { joint, long, along: sub(elbow, joint).map((v) => v / long) as Vec3, top: [joint[0] + out * TOP[0] * scale, joint[1] + TOP[1] * scale, joint[2] + TOP[2] * scale] as Vec3 }
+  })
+  // how far a vertex stands from the line of the arm, how far along it, and how much it faces away from the trunk
+  const about = (v: number, { joint, along }: Relax['arms'][number]) => {
+    const from = sub([positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]], joint), down = dot(from, along), off = sub(from, along.map((c) => c * down) as Vec3), far = Math.hypot(...off) || 1
+    return { down, off, far, outer: (off[0] * -along[1] * Math.sign(joint[0]) + off[1] * Math.abs(along[0])) / far }
+  }
+  /** how far the outer side of an arm stands from its line, between two places along it, metres */
+  const thick = (arm: Relax['arms'][number], from: number, to: number) => {
+    let sum = 0, n = 0
+    const [x, y, z] = arm.joint, near = (0.151 * scale) ** 2 + (Math.max(Math.abs(from), Math.abs(to)) * arm.long * 1.001) ** 2
+    for (let v = 0; v < count; v++) {
+      if ((positions[v * 3] - x) ** 2 + (positions[v * 3 + 1] - y) ** 2 + (positions[v * 3 + 2] - z) ** 2 > near) continue
+      const { down, far, outer } = about(v, arm)
+      if (outer > 0.7 && far < 0.15 * scale && down > from * arm.long && down < to * arm.long) (sum += far), n++
+    }
+    return sum / n
+  }
+  const middle = arms.map((arm) => thick(arm, 0.44, 0.6))
+  // the skin of a heavy shoulder lies further out
+  const reach = arms.map((arm) => REACH * scale + Math.max(0, thick(arm, 0, 0.2) - THICK * scale))
   for (let v = 0; v < count; v++) {
-    const far = Math.min(...joints.map((j) => Math.hypot(positions[v * 3] - j[0], positions[v * 3 + 1] - j[1] + 0.05 * scale, positions[v * 3 + 2] - j[2]))) / (REACH * scale), t = Math.min(1, Math.max(0, (1 - far) * 2))
-    share[v] = t * t * (3 - 2 * t)
+    const i = +(positions[v * 3] < 0), j = arms[i].joint
+    share[v] = ramp((1 - Math.hypot(positions[v * 3] - j[0], positions[v * 3 + 1] - j[1] + 0.05 * scale, positions[v * 3 + 2] - j[2]) / reach[i]) * 2)
   }
   const around = new Map<number, Set<number>>()
   for (let i = 0; i < indices.length; i++) {
@@ -56,45 +100,55 @@ export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec
   const vertex = [...around.keys()], read = [...new Set([...vertex, ...[...around.values()].flatMap((s) => [...s])])], place = new Map(read.map((v, i) => [v, i]))
   const start = [0], near: number[] = []
   for (const v of vertex) near.push(...[...around.get(v)!].map((n) => place.get(n)!)), start.push(near.length)
-  const area: Relax = { vertex: Uint32Array.from(vertex), share: Float32Array.from(vertex, (v) => share[v]), start: Uint32Array.from(start), near: Uint32Array.from(near), read: Uint32Array.from(read), relief: new Float32Array(vertex.length * 3) }
+  const side = Uint8Array.from(vertex, (v) => +(positions[v * 3] < 0)), away = vertex.map((v, i) => sub([positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]], arms[side[i]].top).map((d) => d / scale))
+  // between the two folds of the armpit
+  const pit = Float32Array.from(away, ([x, y, z]) => Math.exp(-((x * x + y * y) / 0.055 ** 2) - (z / 0.036) ** 2))
+  const area: Relax = { vertex: Uint32Array.from(vertex), share: Float32Array.from(vertex, (v) => share[v]), start: Uint32Array.from(start), near: Uint32Array.from(near), read: Uint32Array.from(read), relief: new Float32Array(vertex.length * 3), spread: new Float32Array(vertex.length * 3), scale, arms, side, pit }
   const points = Float64Array.from({ length: read.length * 3 }, (_, i) => positions[read[(i / 3) | 0] * 3 + (i % 3)]), smooth = even(area, points.slice(), points.slice())
   for (let i = 0; i < area.relief.length; i++) area.relief[i] = points[i] - smooth[i]
+  const over = new Float64Array(read.length * 3)
+  vertex.forEach((v, i) => {
+    const { down, off, far, outer } = about(v, arms[side[i]]), by = Math.max(0, far - middle[side[i]] - CAP * scale) * ramp(outer / 0.7) * ramp((down / scale + 0.09) / 0.06)
+    for (let k = 0; k < 3; k++) over[i * 3 + k] = (-off[k] / far) * by
+  })
+  area.spread.set(even(area, over, over.slice(), 3).subarray(0, area.spread.length))
   return area
 }
 
-let points = new Float64Array(0), smoothed = [points, points], turns = new Float64Array(0)
+/** How far each arm is up, 0 to 1, and the way from its armpit into the body. */
+const CHEST = bone('spine_03') * 12, UPPER = [bone('upperarm_l') * 12, bone('upperarm_r') * 12]
+const raised = ({ arms }: Relax, m: Float64Array) => arms.map(({ along, joint, top }, i) => {
+  const turn = (o: number, v: Vec3) => [0, 4, 8].map((r) => m[o + r] * v[0] + m[o + r + 1] * v[1] + m[o + r + 2] * v[2]), place = (o: number, v: Vec3) => turn(o, v).map((c, r) => c + m[o + r * 4 + 3])
+  const arm = turn(UPPER[i], along), down = turn(CHEST, [0, -1, 0]), angle = Math.acos(Math.max(-1, Math.min(1, arm[0] * down[0] + arm[1] * down[1] + arm[2] * down[2])))
+  const a = place(UPPER[i], top), b = place(CHEST, top), to = place(UPPER[i], joint), inward = to.map((v, k) => v - (a[k] + b[k]) / 2), long = Math.hypot(...inward) || 1
+  return { up: ramp((angle - RISES[0]) / (RISES[1] - RISES[0])), inward: inward.map((v) => v / long) }
+})
 
-/** Adds to `offset`, which moves the skin before the bones do. */
-export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array): void {
-  const { read, vertex, share, relief } = area
+let points = new Float64Array(0), smoothed = [points, points]
+
+/** Adds to `offset`, which moves the skin before the bones do. `turns` holds the blended matrix of every vertex in `read`. */
+export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array, turns = blend(matrices, skinIndex, skinWeight, area.read)): void {
+  const { read, vertex, share, relief, spread, side, pit, scale } = area, lift = raised(area, matrices)
   if (points.length < read.length * 3) {
     points = new Float64Array(read.length * 3)
     smoothed = [new Float64Array(points.length), new Float64Array(points.length)]
-    turns = new Float64Array(read.length * 9)
   }
-  const m = new Float64Array(12)
+  for (let i = 0; i < spread.length; i++) offset[vertex[(i / 3) | 0] * 3 + (i % 3)] += spread[i] * lift[side[(i / 3) | 0]].up
   for (let i = 0; i < read.length; i++) {
-    const v = read[i], x = positions[v * 3] + offset[v * 3], y = positions[v * 3 + 1] + offset[v * 3 + 1], z = positions[v * 3 + 2] + offset[v * 3 + 2]
-    m.fill(0)
-    for (let k = v * 4; k < v * 4 + 4; k++) {
-      const w = skinWeight[k], b = skinIndex[k] * 12
-      if (w) for (let c = 0; c < 12; c++) m[c] += w * matrices[b + c]
-    }
-    for (let r = 0; r < 3; r++) {
-      points[i * 3 + r] = m[r * 4] * x + m[r * 4 + 1] * y + m[r * 4 + 2] * z + m[r * 4 + 3]
-      for (let c = 0; c < 3; c++) turns[i * 9 + r * 3 + c] = m[r * 4 + c]
-    }
+    const v = read[i] * 3, t = v * 4, x = positions[v] + offset[v], y = positions[v + 1] + offset[v + 1], z = positions[v + 2] + offset[v + 2]
+    for (let r = 0; r < 3; r++) points[i * 3 + r] = turns[t + r * 4] * x + turns[t + r * 4 + 1] * y + turns[t + r * 4 + 2] * z + turns[t + r * 4 + 3]
   }
   smoothed[0].set(points)
   const smooth = even(area, smoothed[0], smoothed[1])
   for (let i = 0; i < vertex.length; i++) {
-    const t = i * 9, a = turns[t], b = turns[t + 1], c = turns[t + 2], d = turns[t + 3], e = turns[t + 4], f = turns[t + 5], g = turns[t + 6], h = turns[t + 7], j = turns[t + 8]
+    const t = vertex[i] * 12, a = turns[t], b = turns[t + 1], c = turns[t + 2], d = turns[t + 4], e = turns[t + 5], f = turns[t + 6], g = turns[t + 8], h = turns[t + 9], j = turns[t + 10]
     // back to before the bones; where they press the skin flat there is no way back, so the help fades out before that
     const p = e * j - f * h, q = f * g - d * j, r = d * h - e * g, whole = a * p + b * q + c * r
     const help = (share[i] * Math.min(1, Math.max(0, (whole - 0.05) / 0.2))) / whole
     if (!(help > 0)) continue
-    const l = i * 3, u = relief[l], v = relief[l + 1], w = relief[l + 2], o = vertex[i] * 3
-    const x = (smooth[l] + a * u + b * v + c * w - points[l]) * help, y = (smooth[l + 1] + d * u + e * v + f * w - points[l + 1]) * help, z = (smooth[l + 2] + g * u + h * v + j * w - points[l + 2]) * help
+    const { up, inward } = lift[side[i]], keep = 1 - up, deep = up * pit[i] * DEPTH * scale
+    const l = i * 3, u = relief[l] * keep, v = relief[l + 1] * keep, w = relief[l + 2] * keep, o = vertex[i] * 3
+    const x = (smooth[l] + a * u + b * v + c * w + inward[0] * deep - points[l]) * help, y = (smooth[l + 1] + d * u + e * v + f * w + inward[1] * deep - points[l + 1]) * help, z = (smooth[l + 2] + g * u + h * v + j * w + inward[2] * deep - points[l + 2]) * help
     offset[o] += p * x + (c * h - b * j) * y + (b * f - c * e) * z
     offset[o + 1] += q * x + (a * j - c * g) * y + (c * d - a * f) * z
     offset[o + 2] += r * x + (b * g - a * h) * y + (a * e - b * d) * z

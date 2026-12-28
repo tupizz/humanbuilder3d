@@ -3,14 +3,13 @@ import * as THREE from 'three/webgpu'
 import { bone } from '../../body/skeleton.ts'
 import { RADIUS } from '../../life/ball.ts'
 import { cast, crowd, type Member } from '../../life/cast.ts'
-import { shared } from '../../motion/files.ts'
 import { TICK, Waiting, type Someone } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import type { Sight } from '../../head/gaze.ts'
 import { LENS } from '../../render/light.ts'
-import { build, lidsOf, movesOf, type Built } from '../person/builder.ts'
+import { leave, take, type Stood } from '../person/bench.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
 import { measureBar } from './measure.ts'
@@ -28,13 +27,14 @@ export const view: View = {
   id: 'life',
   label: 'Vida',
   order: 3,
-  mount({ stage, panel }) {
+  people: () => cast(0).map((m) => m.person),
+  mount({ stage, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     const measuring = query.has('measure'), blind = query.has('prova'), frozen = query.has('t')
     // ?roupa=pintada: clothes that cost nothing, for measuring
-    const clothes = query.get('roupa') === 'pintada' ? 'painted' : 'fitted'
+    const painted = query.get('roupa') === 'pintada'
     let number = Number(query.get('n') ?? 0), alive = query.get('lado') !== 'antes'
-    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = []
+    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = [], standing: Stood[] = []
     const world = new THREE.Group()
     const ball = ballMesh()
     world.add(ball.object)
@@ -66,21 +66,19 @@ export const view: View = {
     const gather = async (people: Member[]) => {
       const mine = ++asked
       frame(people)
-      let built: Built[]
+      let came
       try {
-        // without the curves they are shown standing, and the page says why
-        const curves = shared().bring('walk').catch((why: Error) => { console.error(why); if (!gone) panel.replaceChildren(`${say('O movimento não carregou')} (${why.message}).`) })
-        built = await Promise.all(people.map((m) => build(m.person, clothes)))
-        await curves
+        came = await Promise.all(people.map((m) => take(m.person, painted)))
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
         return
       }
-      if (gone || mine !== asked) return
+      if (gone || mine !== asked) return came.forEach((one) => leave(one, painted))
       clear()
       members = people
-      figures = built.map(figure)
+      standing = came
+      figures = came.map((one) => figure(one.built, one.figure))
       groups = people.map(({ spot }, i) => {
         const group = new THREE.Group()
         group.position.set(spot.x, 0, spot.z)
@@ -92,22 +90,14 @@ export const view: View = {
       again()
       world.visible = running = true
       test?.begin()
+      arrived()
       page.PERSON = true
-      for (const [i, b] of built.entries()) {
-        const { lids } = await lidsOf(b)
-        if (gone || mine !== asked) return
-        figures[i].learn(lids)
-      }
-      for (const [i, b] of built.entries()) {
-        const worn = await movesOf(b)
-        if (gone || mine !== asked) return
-        if (worn?.moves) figures[i].wear(worn.moves)
-      }
     }
     const clear = () => {
       for (const g of groups) world.remove(g)
-      for (const f of figures) f.dispose()
+      for (const one of standing) leave(one, painted)
       figures = []
+      standing = []
     }
 
     /** What this person was told to watch, in the frame they move in. */

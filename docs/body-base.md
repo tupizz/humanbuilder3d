@@ -45,6 +45,9 @@ The same input gives the same bytes.
 4. `skin.ts` adds the columns up, hides the feet and puts on the shoes of `shoe.ts`: rings of their own from sole to collar, sized by the foot, that bend at the ball only.
    Their vertices and triangles come after those of the data file, so the numbers of the skin never change; `worn` holds the whole net with its marks.
 5. `folds.ts` runs in every frame, and `relax.ts` after it evens out the corners that the bones leave around the shoulder and in the armpit.
+   As the arm goes up, from 46 to 80 degrees off the trunk, the shoulder gives up the relief of the hanging arm, which would fold through itself, the cap of a thick shoulder spreads out, and a pit of up to 2 cm opens between the two folds of the armpit. Depth, cap and angles are set by eye.
+   Around the shoulders and at the foot of the neck the normals come from the posed skin and are turned back through the bones, because the screen turns them with the bones again. Turned with the bones alone they were up to 178 degrees off in the armpit.
+   The groin, the back of the knee, the inside of the elbow and the closed hand still have the normals of the skin before the bones, and in a deep bend some of theirs are as far off: working out the whole skin this way cost about 0.7 ms a person on a busy Mac.
    It keeps the sum of the last picture in whole steps and adds only the shapes whose share changed, so nothing drifts, however long it runs. A breath without a move leaves folds, shoulder and normals as they are.
 6. `breath.ts` gives two shapes, belly and ribs, each the way of the skin from breathed out to breathed in. Their size follows from the air of a quiet breath, which comes to 2 to 4 mm each at the front, and to 6 mm where they overlap.
    Life asks for the breath, the movement answers with its height, and `src/three/mixer.ts` adds it to the folds. Nothing else writes the live offset. The clothes are the skin, so they breathe too.
@@ -52,6 +55,24 @@ The same input gives the same bytes.
 The Body, Movement and Life tabs all ask `src/viewer/body/builder.ts` for a person.
 `measure()` answers with the finished body for movement and life, and `limits()` in `range.ts` holds every person inside what this body can be.
 The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men and 16 to 48 % for women.
+
+## Shoulder and neck against the surveys
+
+40 women and 40 men, standing, in mm; the survey's number is what it expects of somebody of the same height and weight. The slope comes from the 1988 survey.
+
+| | women | survey | men | survey |
+| --- | --- | --- | --- | --- |
+| girth of the neck | 313 | 320 | 386 | 382 |
+| height of the shoulder's tip, off the survey | -8 | 0 | -5 | 0 |
+| height of the neck's side, off the survey | +6 | 0 | -6 | 0 |
+| slope from neck to tip, degrees | 33 | 25.8 | 25.9 | 26.4 |
+| breadth over the deltoids | 436 | 437 | 492 | 491 |
+| girth of the arm at the armpit | 283 to 297 | 301 | 327 to 339 | 336 |
+
+The side of the neck is so steep where the slope is read that 2 mm sideways change the height by 5 mm, so the slope is the least sure of these.
+The girth of the arm at the armpit is the flexed girth of today's survey times the ratio of the two in 1988, 1.036 in women and 0.995 in men.
+A standing arm hangs 7 degrees off the trunk; we found no published angle for it.
+All our own forms together move the outline of a woman's shoulder by 5 mm at most on each side.
 
 ## Limits
 
@@ -63,6 +84,7 @@ Where heavy thighs meet under the seat a small dark pit is left at the fork, see
 MHR has no toes, so everybody wears closed shoes.
 The clothes are paint on the skin: they have no thickness, no fold and no hem that stands off, and the armhole looks jagged from close by when the arm goes up.
 With both arms straight up a notch stays between shoulder and neck.
+With the arm 60 degrees ahead its inner side lies up to 23 mm inside the chest of a heavy woman, hidden where the two touch.
 In a crouch the worst of 40 people has 26 folded edges, most of them hidden in the crease of the armpit.
 The waistband moves the net a little, not the shape: 95 % of the breadths and depths around it change by less than 0.5 mm, the worst, at a crease in the flank of a heavy person, by 3 mm.
 The bow of a leg moves the skin of the knee and leaves its joint in place, 17 mm off at the most.

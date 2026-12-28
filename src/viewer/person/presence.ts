@@ -4,7 +4,8 @@ import { axisAngle, inverse, mul, rotate, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { createGaze, type Gaze, type Look, type Sight } from '../../head/gaze.ts'
 import type { Vec3 } from '../../person/vec.ts'
-import type { Built } from './builder.ts'
+import type { Person } from '../../person/person.ts'
+import type { Whole } from '../../person/whole.ts'
 import type { Figure } from './figure.ts'
 
 const DEG = Math.PI / 180, HEAD = bone('head')
@@ -24,7 +25,7 @@ export function createPresence() {
   let gaze: Gaze | undefined, seed: number | undefined, figure: Figure, rest: Vec3[]
   return {
     /** The same person, made again, goes on with what they were doing. */
-    meet({ person, whole: { head, measures } }: Built, shown: Figure) {
+    meet(person: Person, { head, measures }: Pick<Whole, 'head' | 'measures'>, shown: Figure) {
       if (seed !== person.seed) gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
       seed = person.seed
       figure = shown
