@@ -1,0 +1,141 @@
+# Create people
+
+Call `people.add` with what you know about somebody, and leave the rest out:
+
+```ts
+const leo = await people.add({ seed: 12, sex: 'male', age: 52, height: 1.82, weight: 90 }, { at: [1, 0, 0] })
+```
+
+The first object says who they are.
+The second says where they stand, and can also hold `facing`, `clothes`, `id` and `signal`.
+
+Everybody is an adult, from 18 to 90 years old.
+[Options of a person](../parameters.md) lists every option with its range, and a value outside the range throws an error that names it.
+
+## The seed
+
+The seed is a whole number, and everything you leave out is drawn from it: face, skin, hair, proportions, clothes, and also sex, age and height.
+The same options with the same seed give the same person every time, within one version of the library.
+
+If you leave out the seed as well, `people.add` counts: the first person gets 1, the second 2, and so on.
+A page that adds people in the same order shows the same people after a reload.
+For somebody else each time, draw the number yourself:
+
+```ts
+const stranger = await people.add({ seed: Math.floor(Math.random() * 2 ** 32) }, { at: [-1, 0, 0] })
+```
+
+Say the `sex` when you give a height or a weight.
+The ranges for women and men differ, and otherwise the seed decides which one applies.
+
+## Weight, fat and muscle
+
+These three describe one body, so give two of them at most.
+The third is worked out, and all three together throw an error.
+
+| You give | What happens |
+| --- | --- |
+| `weight` | Fat and muscle follow, as they usually go with that weight |
+| `weight` and `fat` | Muscle is what is left |
+| `weight` and `muscle` | Fat is what is left |
+| `fat`, `muscle` or both | The weight follows |
+
+`fat` is a share of the weight, so 0.3 means 30%.
+`muscle` is the fat-free mass index: the weight without the fat, in kilograms, divided by the square of the height in meters.
+
+The weights that are possible depend on height and sex:
+
+```ts
+const [lightest, heaviest] = weightLimits(ana.person)
+console.log(`${weigh(ana.person).toFixed(1)} kg, from ${lightest.toFixed(1)} to ${heaviest.toFixed(1)}`)
+```
+
+If you also give `fat` or `muscle`, fewer weights are possible, and the error names them.
+
+## Change somebody
+
+`people.change` takes the same options, except the seed, because another seed is another person:
+
+```ts
+await people.change(ana, { height: 1.75 })
+await people.change(ana, { weight: 72 }, { shirt: '#54677f' })
+```
+
+What you do not name stays.
+Two consequences are easy to miss:
+
+- When you change the height, fat and muscle stay, so the weight changes with it.
+- `origins` replaces the whole blend, while `skin`, `proportions` and `hair` change only the names you give.
+
+A change makes the body again and ends what the person was doing.
+They stand in the same place afterwards, so tell them to walk again if they should go on.
+
+## Build sliders
+
+`describe()` returns the options as plain data, with name, range and unit:
+
+```ts
+const { person: fields } = describe()
+
+for (const name of ['age', 'height', 'fat', 'muscle'] as const) {
+  const field = fields.find((f) => f.name === name)!
+  const [min, max] = (ana.person.sex < 0.5 ? field.female : field.male)!
+  const slider = document.createElement('input')
+  Object.assign(slider, { type: 'range', min, max, step: 'any', title: field.about })
+  slider.value = String(ana.person[name])
+  slider.addEventListener('change', () => people.change(ana, { [name]: slider.valueAsNumber }).catch(console.error))
+  document.body.append(slider)
+}
+```
+
+`weight` has no range in this data, because it depends on the height. Take it from `weightLimits` and read it again after each change.
+
+The example listens to `change`, which comes when the slider is let go.
+Each change makes a whole person, so do not ask for one at every step of the finger.
+If you do, only the last one shows.
+
+## Save somebody in an address
+
+`toQuery` writes a person as a short text, with the seed and what differs from it:
+
+```ts
+const url = new URL(location.href)
+url.searchParams.set('person', toQuery(ana.person))
+history.replaceState(null, '', url)
+```
+
+`fromQuery` makes the person again:
+
+```ts
+const saved = new URLSearchParams(location.search).get('person')
+const human = await people.add(saved ? fromQuery(saved) : { seed: 7 })
+```
+
+The text holds the person and not the colors of the clothes, the place or what they were doing.
+Save `ana.clothes` yourself if you asked for colors.
+
+`fromQuery` leaves out what it does not understand, and keeps age, height, fat and muscle inside their ranges.
+It does not check the numbers for the skin and the proportions.
+
+## The whole record
+
+`ana.person` is a plain object with every value filled in, also those that were drawn.
+You can turn it into JSON, store it, and pass it to `people.add` in place of the options:
+
+```ts
+const text = JSON.stringify(ana.person)
+const twin = await people.add(JSON.parse(text) as typeof ana.person, { at: [1, 0, 0] })
+```
+
+`createPerson` and `changePerson` make such a record without a scene, also in Node, when you import them from `humanbuilder3d`:
+
+```ts
+import { changePerson, createPerson, weigh } from 'humanbuilder3d'
+
+const before = createPerson({ seed: 7, sex: 'female', height: 1.68, weight: 64 })
+const after = changePerson(before, { weight: 72 })
+console.log(weigh(before), weigh(after))
+```
+
+`people.add` does not check a record as it checks options.
+Change it with `changePerson` and not by hand.

@@ -1,0 +1,103 @@
+# Face, skin, hair and clothes
+
+The seed draws all of these.
+Name only what you want to decide:
+
+```ts
+const maria = await people.add(
+  {
+    seed: 21,
+    sex: 'female',
+    age: 38,
+    origins: { africa: 2, europe: 1 },
+    skin: { melanin: 0.6, freckles: 0.2 },
+    hair: { type: 'coily', style: 'afro', color: 'black' },
+  },
+  { at: [1, 0, 0], clothes: { shirt: '#c4b69e', trousers: '#38445a' } },
+)
+```
+
+## Face
+
+`origins` blends face shapes from five regions: `europe`, `africa`, `americas`, `eastAsia` and `westAsia`.
+Only the proportion between the numbers counts, so `{ africa: 2, europe: 1 }` is two parts to one.
+Regions you do not name weigh nothing.
+
+Two people with the same origins and another seed have different faces.
+There is no option for a single feature, such as the nose or the color of the eyes.
+To find a face, keep the other options and try other seeds.
+
+Age, sex and weight show in the face too.
+
+## Skin
+
+| Option | From 0 to 1 |
+| --- | --- |
+| `melanin` | How dark the skin is |
+| `blood` | How red it is |
+| `tan` | How much sun it had |
+| `freckles` | How many freckles |
+
+In `people.add`, the origins lean the tone toward lighter or darker when you do not give `melanin`.
+In `people.change` they do not: the person keeps their skin, and you change `skin` yourself.
+
+## Hair
+
+`style` names a cut, and `type` says how the hair grows.
+Give both.
+If you name only the cut, the seed still draws the type, and an afro may come out of straight hair.
+
+These cuts look finished, with the types that each was made for:
+
+| Type | Cuts |
+| --- | --- |
+| `straight`, `wavy` | `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `pixie`, `bob`, `lob` |
+| `straight`, `wavy`, `curly` | `crewcut` |
+| `curly` | `curlytop`, `curlycrop` |
+| `coily` | `coilfade`, `coils`, `afro`, `cornrows` |
+| all four | `buzz` |
+
+The [other cuts](../parameters.md#hair-styles) work and still look rough.
+If you name neither a cut nor a length, the seed only draws finished ones.
+`describe().finishedStyles` has the list for your own menu.
+
+`length` asks for any cut of that length, for example `short` or `bald`.
+It may draw a rough one: today every cut under `long`, `tied` and `locs` is.
+A `style` wins over a `length`, also when the style was set earlier.
+Take it back to change by length:
+
+```ts
+await people.change(ana, { hair: { style: 'bob' } })
+await people.change(ana, { hair: { style: undefined, length: 'bald' } })
+```
+
+`color` takes a name such as `darkbrown`, `blond` or `gray`.
+`gray` is a whole head of gray hair.
+With the other colors, some people get gray hairs as they grow older, and the seed says who.
+
+## Beard
+
+`beard` works for men, which here means a `sex` of 0.5 or more.
+Women get none, without an error.
+The seed draws no beard, stubble or a short one.
+`full`, `mustache` and `goatee` have to be asked for, because they do not look finished yet.
+
+```ts
+const joao = await people.add({ seed: 12, sex: 'male', hair: { type: 'wavy', style: 'sidepart', beard: 'short' } }, { at: [-1, 0, 0] })
+```
+
+## Clothes
+
+Everybody wears a shirt, trousers and closed shoes.
+You choose the colors of the shirt and the trousers, in any form that three.js takes: `'#7a2e2e'`, `0x7a2e2e` or `'navy'`.
+There are no other garments yet.
+
+In `people.add` the colors go into the second object, as `clothes`.
+In `people.change` they are the third argument:
+
+```ts
+await people.change(ana, {}, { shirt: 'navy' })
+```
+
+This keeps the person and changes only the shirt.
+`ana.clothes` has the colors you asked for, and not those that the seed drew.
