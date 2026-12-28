@@ -94,6 +94,8 @@ export class Learned {
   private offset: [number, number]
   private pace = { x: 0, v: 0 }
   private runs = 0
+  /** how far somebody running round a bend leans into it, to the left, radians */
+  private bank = { x: 0, v: 0 }
   /** the lead of the hips changes far more slowly than the gait, or the body would leap ahead */
   private leads = { x: 0, v: 0 }
   /** Running: the height of the centre of mass, thrown and caught. `from` the state a contact began with, `to` the one it leaves with. */
@@ -365,6 +367,9 @@ export class Learned {
       this.beat = { p: to, rate: dt > 0 ? clamp((to - this.beat.p - Math.round(to - this.beat.p)) / dt, 0, 1.5) : 0 }
     }
     follow(this.leads, running ? 1 : 0, 3.5, dt)
+    // what carries the body round is the floor: it leans until the push from the feet goes through it
+    const round = running && over ? wrap(over.heading - under.heading) / Math.max(0.2, over.strike - under.strike) : 0
+    follow(this.bank, running && !over ? this.bank.x : clamp(Math.atan((speed * unit * round) / G), -0.35, 0.35), 6, dt)
     follow(this.straight, Math.max(0, 1 - 4 * g), 9, dt)
     // on stairs the body rises evenly from one tread to the next; what it does besides is in the curve
     // from where it is as the next tread is known to that tread as the foot lands on it
@@ -407,6 +412,7 @@ export class Learned {
     const lean = clamp(Math.atan((this.inner.springs.get('acc')?.x ?? 0) / G) * 0.55, -0.12, 0.2) * g
     this.tip *= Math.exp(-7 * dt)
     pelvis.tilt += lean * 0.6 + this.tip
+    pelvis.list -= this.bank.x * q
     const spine = { flex: onto('flex', at.spine!.flex!) + lean * 0.35 - this.tip, side: onto('side', at.spine!.side!), twist: onto('twist', at.spine!.twist!) }
     const enginePitch = -(at.pelvis!.tilt! + at.spine!.flex! + at.neck!.flex! + at.head!.flex!)
     const engineTilt = -at.pelvis!.list! + at.spine!.side! + at.neck!.side! + at.head!.side!
@@ -425,7 +431,9 @@ export class Learned {
     const last = this.frame.com[1] - this.frame.world.position[bone('pelvis')][1]
     const caught = this.throws(dt, feet, (at, onto) => {
       const left = onto ? Math.max(0, onto.strike - this.time) : 0, far = onto ? Math.sin(e.heading) * (onto.x - com[0] - way[0] * left) + Math.cos(e.heading) * (onto.z - com[1] - way[1] * left) : 0
-      return level + this.shape.ankle + Math.min(r.body('height', at, 1, 'l') + FIT.run.up, Math.sqrt(Math.max(0.6, FIT.run.reach ** 2 - (far / L) ** 2))) * L - middle[1] + ((onto ? this.above.lands : this.above.leaves) ?? last)
+      // round a bend it lands out to the side, further than under its hip
+      const out = onto && this.bank.x ? smooth(Math.abs(this.bank.x) / (3 * deg)) * (Math.cos(e.heading) * (onto.x - com[0] - way[0] * left) - Math.sin(e.heading) * (onto.z - com[1] - way[1] * left) - this.rig.rest[bone(`thigh_${onto.side}`)][0]) : 0
+      return level + this.shape.ankle + Math.min((r.body('height', at, 1, 'l') + FIT.run.up) * Math.cos(this.bank.x), Math.sqrt(Math.max(0.6, FIT.run.reach ** 2 - (far / L) ** 2 - (out / L) ** 2))) * L - middle[1] + ((onto ? this.above.lands : this.above.leaves) ?? last)
     }, r.scale('stance'), running)
     if (!caught && this.bounces) this.after = { e: this.mass.y - last - walked, v: clamp(this.mass.v, -0.6, 0.6) }
     this.bounces = caught
