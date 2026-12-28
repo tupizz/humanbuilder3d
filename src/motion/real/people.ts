@@ -372,6 +372,7 @@ export class People {
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
     piece.comes(mx + b.x, b.y - this.shape.ankle, mz + b.z)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
+    if (f.state !== 'run') piece.dies(this.gait.walk, f.phase.l)
     this.change(new Playing(piece, at, this.leg, this.shape, this.body, rest), dt)
   }
   private setOff(c: { speed?: number; heading?: number }) {

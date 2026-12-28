@@ -233,6 +233,21 @@ export class Piece {
     for (const s of SIDES) for (const n of ['armFlex', 'armAbd', 'armRot', 'elbow'])
       each(n + s.toUpperCase(), (_, t) => gait.body(n, phase(t) + (s === 'l' ? 0 : 0.5), grown(t), s))
   }
+  /** While somebody walking stops the arms swing on as in their walk, less and less until the last foot is down: a recorded swing was wider than
+   *  this one's own, and went on over feet that stood. `at` is where in a stride of the left foot the walk was. */
+  dies(gait: Gait, at: number) {
+    const lands = SIDES.flatMap((s) => this.stands[s].filter((q) => q.from > this.from).map((q) => ({ s, t: q.from }))).sort((a, b) => a.t - b.t)
+    if (!lands.length) return
+    const next = lands[0].s === 'l' ? 0 : 0.5, now = next - ((((next - at) % 1) + 1) % 1), marks = [[this.from, now], ...lands.map(({ t }, i) => [t, next + i / 2])], last = lands.at(-1)!.t
+    const phase = (t: number) => {
+      const k = clamp(marks.findIndex(([m]) => m >= t), 1, marks.length - 1), [a, u] = marks[k - 1], [b, v] = marks[k]
+      return t > last ? marks.at(-1)![1] : mix(u, v, clamp((t - a) / (b - a), 0, 1))
+    }
+    for (const s of SIDES) for (const n of ['armFlex', 'armAbd', 'armRot', 'elbow']) {
+      const name = n + s.toUpperCase()
+      this.rows[name] = this.rows[name].map((_, i) => gait.body(n, phase(i * this.dt) + (s === 'l' ? 0 : 0.5), 1 - smooth((i * this.dt - this.from) / (last - this.from)), s))
+    }
+  }
   /** When somebody who stops is down to half of the speed they came with, and when they as good as stand. */
   slows(): [number, number] {
     const { x, z } = this.rows, w = Math.max(1, Math.round(0.1 / this.dt)), fast = (i: number) => { const a = Math.max(0, i - w), b = Math.min(z.length - 1, i + w); return Math.hypot(x[b] - x[a], z[b] - z[a]) / (b - a) }
