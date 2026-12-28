@@ -4,30 +4,35 @@ import { readFolds, type FoldData } from '../body/folds.ts'
 import { restJoints } from '../body/rig.ts'
 import { learnedSkin, readSkin } from '../body/skin.ts'
 import { learning, type Moves } from '../clothes/moves.ts'
-import { cutOut, MIDDLE, outfit, type Outfit } from '../clothes/outfit.ts'
+import { cutOut, MIDDLE, outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
 import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
 import { prepareBase } from '../head/base/face.ts'
 import { unpack } from '../head/base/file.ts'
+import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
 import { learnedMeasures } from '../person/learned.ts'
 import { createPerson, type Person } from '../person/person.ts'
 import { solve } from '../person/solve.ts'
 import { targets } from '../person/targets.ts'
-import { buildWhole, lidMoves, underHair, type Whole } from '../person/whole.ts'
+import { buildWhole, lidMoves, rootOn, underHair, type Roots, type Whole } from '../person/whole.ts'
+import { hold, nearby, type Held, type Near } from './near.ts'
 
 export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin'] as const
 export type FileName = (typeof FILES)[number]
 export type Lids = ReturnType<typeof lidMoves>
 export interface Fixed { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: FoldData }
-export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; outfit: Outfit; buildMs: number; hairMs: number; clothesMs: number }
-export type Asked = { files: Record<FileName, string> } | { make: Person; id: number } | { forget: number }
-export type Answer = { fixed: Fixed } | { id: number; made: Made } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id?: number; error: string }
+export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: Roots; outfit?: Outfit; buildMs: number; hairMs: number; clothesMs: number }
+/** What a second worker needs of somebody to answer at once how they would look a little different. */
+export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
+/** `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. */
+export type Asked = { files: Record<FileName, string>; follows?: boolean } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { near: Person; id: number }
+export type Answer = { fixed: Fixed } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id?: number; error: string }
 
 const answer = (message: Answer) => postMessage(message)
 
-async function open(files: Record<FileName, string>) {
+async function open(files: Record<FileName, string>, follows = false) {
   const read = async (name: FileName): Promise<Uint8Array> => {
     const reply = await fetch(files[name]).catch((why) => { throw new Error(`${name} could not be fetched from ${files[name]} (${why instanceof Error ? why.message : why}).`) })
     if (!reply.ok) throw new Error(`${name} was not found at ${files[name]} (${reply.status}).`)
@@ -37,13 +42,20 @@ async function open(files: Record<FileName, string>) {
     return bytes
   }
   const [body, base, neck, folds] = await Promise.all([read('person-2.bin').then(readSkin), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds)])
-  const plan = planNeck(neck, base.surfaces.skin, body), middle = createPerson(1, MIDDLE), asked = targets(middle), solution = solve(middle, asked)
-  answer({ fixed: { plan, mark: body.worn.mark, atlas: lockAtlas(), folds } })
-  return { body, base, plan, folds, cut: cutOut(learnedSkin(body, solution), learnedMeasures(middle, asked, solution)) }
+  const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
+  if (!follows) answer({ fixed: { plan, mark: body.worn.mark, atlas: lockAtlas(), folds } })
+  let known: Cut | undefined
+  const cut = () => {
+    if (known) return known
+    const middle = createPerson(1, MIDDLE), asked = targets(middle), solution = solve(middle, asked)
+    return (known = cutOut(learnedSkin(body, solution), learnedMeasures(middle, asked, solution)))
+  }
+  if (!follows) cut()
+  return { body, base, plan, folds, cut }
 }
 
 let shop: ReturnType<typeof open> | undefined
-const people: { id: number; person: Person }[] = [], later: { id: number; made: Made; step: 'lids' | 'moves' }[] = [], gone = new Set<number>()
+const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Made; step: 'lids' | 'moves' }[] = [], gone = new Set<number>()
 const breathe = () => new Promise((next) => setTimeout(next))
 let busy = false
 
@@ -56,11 +68,11 @@ async function work(): Promise<void> {
     for (;;) {
       const next = people.shift()
       if (next) {
-        const { id, person } = next
+        const { id, person, painted } = next
         try {
           const start = performance.now(), whole = buildWhole(body, base, plan, person), air = breaths(whole.body, restJoints(whole.measures), person), built = performance.now()
-          const { strands: _, ...hair } = buildHair(person, whole.head, underHair(plan, whole)), grown = performance.now(), worn = outfit(cut, whole.body, whole.measures)
-          const made: Made = { id, person, whole, breaths: air, hair, outfit: worn, buildMs: built - start, hairMs: grown - built, clothesMs: performance.now() - grown }
+          const { strands: _, ...hair } = buildHair(person, whole.head, underHair(plan, whole)), roots = rootOn(plan, whole.worn, hair.parts.beard), grown = performance.now(), worn = painted ? undefined : outfit(cut(), whole.body, whole.measures)
+          const made: Made = { id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: grown - built, clothesMs: performance.now() - grown }
           answer({ id, made })
           later.push({ id, made, step: 'lids' })
         } catch (error) {
@@ -73,8 +85,8 @@ async function work(): Promise<void> {
         if (gone.delete(id)) continue
         if (step === 'lids') {
           answer({ id, lids: lidMoves(base, plan, person, whole) })
-          later.push({ ...task, step: 'moves' })
-        } else {
+          if (worn) later.push({ ...task, step: 'moves' })
+        } else if (worn) {
           const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, usual(whole.measures, person))
           for (let i = 1; ; i++) {
             const { done, value } = steps.next()
@@ -92,14 +104,26 @@ async function work(): Promise<void> {
   }
 }
 
+let held: Held | undefined
+async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown }>) {
+  const { body, base, plan } = await shop!
+  if ('hold' in data) {
+    held = hold(data.hold.whole, data.hold.hair.parts, data.hold.outfit)
+    return answer({ holds: true })
+  }
+  const near = nearby(body, base, plan, held!, data.near), { shape, hair, clothes } = near
+  postMessage({ id: data.id, near } satisfies Answer, { transfer: [shape.body.positions, shape.body.normals, shape.worn.positions, shape.worn.normals, ...Object.values(hair), ...(clothes ? [clothes] : [])].map((a) => a.buffer as ArrayBuffer) })
+}
+
 self.onmessage = ({ data }: MessageEvent<Asked>) => {
+  if ('hold' in data || 'near' in data) return void follow(data).catch((error) => answer({ id: 'near' in data ? data.id : undefined, error: String(error) }))
   if ('files' in data) {
-    shop = open(data.files)
+    shop = open(data.files, data.follows)
     shop.catch((error) => answer({ error: error instanceof Error ? error.message : String(error) }))
   } else if ('forget' in data) {
     if (people.some((p) => p.id === data.forget)) people.splice(people.findIndex((p) => p.id === data.forget), 1)
     else if (later.some((l) => l.id === data.forget)) gone.add(data.forget)
     return
-  } else people.push({ id: data.id, person: data.make })
+  } else people.push({ id: data.id, person: data.make, painted: data.painted })
   work().catch(() => {})
 }
