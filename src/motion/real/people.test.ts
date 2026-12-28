@@ -359,6 +359,27 @@ test.each(['man', 'small'] as const)('%s: a box goes up to the shoulder along th
   expect(far).toBeLessThan(size[0] / 2 + rig.measures.depth.chest / 2 + 0.08)
 })
 
+// whoever held a box was a statue: not a tenth of a millimetre in ten seconds
+test.each([['before the belly', false], ['on the shoulder', true]] as const)('who holds a box %s goes on breathing, and the box goes along', (_, up) => {
+  const { person, rig } = body(FIVE.man), m = new People(rig, person, known, drawOf(1)), box: Thing = { size: [0.32, 0.24, 0.24], mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }
+  m.advance(1 / FPS)
+  m.prepare('lift', box, up)
+  m.act()
+  for (let i = 0; i < 8 * FPS; i++) m.advance(1 / FPS)
+  const spread = (all: Vec3[]) => Math.hypot(...[0, 1, 2].map((k) => Math.max(...all.map((v) => v[k])) - Math.min(...all.map((v) => v[k])))), neck: Vec3[] = [], hand: Vec3[] = [], foot: Vec3[] = []
+  for (let i = 0; i < 5 * FPS; i++) {
+    const { position } = m.advance(1 / FPS).world, wrist = position[bone('hand_r')]
+    neck.push([...position[bone('neck_01')]] as Vec3)
+    foot.push([...position[bone('foot_l')]] as Vec3)
+    hand.push(wrist.map((v, k) => v - box.at[k]) as Vec3)
+  }
+  // somebody at ease without a box sways and breathes by 5 to 15 mm in this time
+  expect(spread(neck)).toBeGreaterThan(0.004)
+  expect(spread(neck)).toBeLessThan(0.03)
+  expect(spread(hand)).toBeLessThan(0.003)
+  expect(spread(foot)).toBeLessThan(0.001)
+})
+
 test('the small steps that set the feet for a box begin with the heel', () => {
   const { person, rig } = body(FIVE.man), m = new People(rig, person, known, drawOf(1)), box: Thing = { size: [0.32, 0.24, 0.24], mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }
   m.advance(1 / FPS)
