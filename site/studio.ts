@@ -70,6 +70,7 @@ Object.assign(window, { STUDIO: {
   },
   async stand(list: [PersonOptions, number, Clothes?][], [at, height, side]: [[number, number, number] | null, number, number]) {
     for (const [who, x, clothes] of list) await people.add(who, { at: [x, 0, 0], clothes })
+    studio.look(at ?? heads(), height, side)
     calm()
     studio.look(at ?? heads(), height, side)
   },

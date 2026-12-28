@@ -2,7 +2,7 @@
 import { createPerson, createStudio, describe, People, weigh, weightLimits, type Human, type Person, type PersonOptions } from 'humanbuilder3d/three'
 import { program } from '../code.ts'
 import { paint } from '../paint.ts'
-import { FIRST } from './first.ts'
+import { FIRST, NEXT } from './first.ts'
 import { fewerPixels, restOutOfSight } from '../ease.ts'
 import { steady, type Part } from './making.ts'
 
@@ -20,7 +20,10 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   scene.add(people.object)
 
   let options: PersonOptions = { ...FIRST }, person = createPerson(options), walks = false
-  const upcoming = (from: Person) => { const a = next(from.seed); return [createPerson({ seed: a }), createPerson({ seed: next(a) })] }
+  /** How many have been asked for, and who comes after `count` of them. */
+  let count = 0
+  const after = (count: number, seed: number): PersonOptions => NEXT[count] ?? { seed: next(seed) }
+  const upcoming = (from: Person) => { const a = createPerson(after(count, from.seed)); return [a, createPerson(after(count + 1, a.seed))] }
   await people.prepare([person], { scene, progress: ({ share }) => progress({ part: 'people', share }) })
   const human: Human = await people.add(person)
   const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
@@ -115,7 +118,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   })
   hero.querySelector('#another')!.addEventListener('click', async () => {
     clearTimeout(calm)
-    options = { seed: next(person.seed) }
+    options = after(count++, person.seed)
     person = createPerson(options)
     const mine = person
     tell()
