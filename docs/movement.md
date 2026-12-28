@@ -392,6 +392,15 @@ We keep it, because with it our hips come down as far as the recorded ones.
 The recordings have a sample every 0.035 s, about three in a flight, too few to show the push that begins it, so the body left the floor without one and fell.
 Now it gets the push, the arc and the speed ahead that the time in the air asks for.
 
+Somebody who slows from a run to a walk used to lose 0.7 m/s with one step.
+The foot came down so far ahead that the body fell onto it, with the hips 10 to 21 % of the leg below where that person walks.
+One person recorded five times, out of a run of 2.4 to 2.7 m/s, went 6 to 12 % below, and bent the knee they stood on by 38 to 60 degrees.
+A sixth time they went down by 17 %, but out of a single bound and with the hips already low, so we left it out.
+Ours now lose at most 0.25 m/s with a step, for a leg of 87 cm, and take more steps: the hips go 7 to 10 % below, with the knee at 50 to 56 degrees.
+That is slower than the recorded person, who had lost 40 % of the speed after 0.2 to 0.7 s; ours take 0.6 to 1.6 s.
+The walk they are held against is another recording of the same person; in the scenes themselves they walked on lower than that.
+Nobody old was recorded doing it.
+
 People stop from a run faster than one expects.
 From the moment the braking foot is down the recorded ones took 0.8 to 0.9 s to stand nearly still from 2 to 2.6 m/s, and their hips were up again after 0.5 to 0.6 s; ours do the same within a tenth of a second.
 Their trunk went back by 8 to 11 degrees against how they stood, ours by 7 to 11.

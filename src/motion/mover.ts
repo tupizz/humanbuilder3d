@@ -213,6 +213,9 @@ export interface Frame extends Solved {
 const RUN_ROUND = [12 * deg, 9 * deg]
 /** how much speed a runner loses with one step at most, metres a second */
 const LOSES = 0.7
+/** and when all they want is to go slower, for a leg of 87 cm: with the 0.7 the foot came down so far ahead that the body fell onto it, twice as deep as in recorded people.
+ *  Found by trying: with it hips and knee stay where theirs did; they lost their speed in fewer steps */
+const EASES_OFF = 0.25
 
 /** What the plan of one tick says to whoever makes the body for it. */
 export interface Moment {
@@ -442,7 +445,7 @@ export class Mover {
     const { speed: speedGoal, run: wantsRun } = this.wish(from)
     // speed changes by what a person gains or loses in one step
     const running = from.kind === 'run'
-    let speed = from.speed + clamp(speedGoal - from.speed, running ? -LOSES : -0.45, running ? 0.55 : 0.4)
+    let speed = from.speed + clamp(speedGoal - from.speed, running ? -(speedGoal > 0 && !pending ? EASES_OFF * Math.sqrt(t.leg / 0.87) : LOSES) : -0.45, running ? 0.55 : 0.4)
     // a run slows down over running steps until a walk can take over
     const run = running ? (wantsRun ? speed > this.runSpeed * 0.9 : from.speed > this.runSpeed * 0.9) : wantsRun && from.speed > this.runSpeed * 0.72
     if (!run && !wantsRun) speed = Math.min(speed, this.runSpeed * 0.98)

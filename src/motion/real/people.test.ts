@@ -104,6 +104,27 @@ describe('a stop', () => {
   })
 })
 
+// all of the speed went in one step: the foot came down so far ahead that the body fell onto it, 10 to 21 % of the leg below where it walks
+test.each(RUNNERS)('%s: who slows from a run to a walk goes down no further than the person recorded, and bends the knee no more', (_, patch, seed) => {
+  const { person, rig } = body(patch, seed), J = rig.measures.joints, leg = J.hip[1] - J.ankle[1]
+  for (const speed of [2.4, undefined]) for (const at of [6, 6.2]) {
+    const m = new People(rig, person, known, drawOf(seed)), high: number[] = [], knee: number[] = [], went: number[] = []
+    m.command({ action: 'run', speed })
+    for (let i = 0; i < (at + 5) * FPS; i++) {
+      if (i === Math.round(at * FPS)) m.command({ action: 'walk' })
+      const f = m.advance(1 / FPS), p = f.world.position, low = p[bone('foot_l')][1] < p[bone('foot_r')][1] ? 'l' : 'r'
+      high.push(p[bone('pelvis')][1])
+      knee.push(legAngles(f, low).knee)
+      went.push(f.speed)
+    }
+    const from = at * FPS, walks = high.slice(-2 * FPS).sort((a, b) => a - b)[FPS], turn = high.slice(from, from + 3 * FPS), lowest = turn.indexOf(Math.min(...turn))
+    // five times out of a run of 2.4 to 2.7 m/s: 6 to 12 % of the leg below their own walk, with the knee they stood on at 38 to 60 degrees
+    expect((walks - turn[lowest]) / leg).toBeLessThan(0.122)
+    expect(knee[from + lowest]).toBeLessThan(60)
+    expect(went[from + 3 * FPS]).toBeLessThan(1.7)
+  }
+})
+
 // the body was drawn back to where the recorded one was over its foot: from 2.4 to 1.0 m/s in 0.15 s, and up to 1.5 again
 test.each(RUNNERS)('%s: who stops from a run slows down and does not speed up again on the way', (_, patch, seed) => {
   const person = createPerson(seed, patch), rig = createRig(measure(person))
