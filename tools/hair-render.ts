@@ -230,7 +230,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     // Faint coverage would show as an even grey rim; what is left of it gets firmer.
     const thin = o * share[A] + u * share[B] + v * share[C]
     const gone = wide > 1 && r.hair[A * 4 + 1] <= Column.wisp ? step(0.35, 0.9, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]) : 0
-    const bare = Math.max(0, texel[0] * 1.45 - 0.17)
+    const bare = isFlat(r.hair[A * 4 + 1]) ? texel[0] : Math.max(0, texel[0] * 1.45 - 0.17)
     if (coarse[0]) for (let k = 1, own = Math.min(1, texel[0] * 2); k < 4; k++) texel[k] = coarse[k] + (texel[k] - coarse[k]) * own
     return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm : 1))) * thin * (1 + (1 / wide - 1) * gone)
   }

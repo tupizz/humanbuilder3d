@@ -155,15 +155,18 @@ const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) a
 /** What a drawing of hair knows of its person, in numbers that may change while it is shown. `soft` and `least` choose the shader itself. */
 interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number> }
 
-function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, firm }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>) {
+function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, firm }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>, blended: boolean) {
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
-  material.alphaToCoverage = true
-  // Opacity only picks samples. Written to the canvas it would let the page behind show through.
+  // What covers little of what is behind it is blended, in any order: picked by samples, stubble would show as a grid from afar and a single hair as a dotted line.
+  material.transparent = material.forceSinglePass = blended
+  material.depthWrite = !blended
+  material.alphaToCoverage = !blended
+  // Otherwise opacity only picks samples. Written to the canvas it would let the page behind show through.
   material.blending = THREE.CustomBlending
-  material.blendSrc = THREE.OneFactor
-  material.blendDst = THREE.ZeroFactor
+  material.blendSrc = blended ? THREE.SrcAlphaFactor : THREE.OneFactor
+  material.blendDst = blended ? THREE.OneMinusSrcAlphaFactor : THREE.ZeroFactor
   material.blendSrcAlpha = THREE.ZeroFactor
   material.blendDstAlpha = THREE.OneFactor
   const hair = attribute<'vec4'>('hair', 'vec4'), depth = attribute<'vec2'>('depth', 'vec2')
@@ -191,7 +194,9 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   // The picture repeats for braids. Past its last row a lock that ends would read its own full root, and leave dashes in the air below the tip.
   const { width, height } = atlas().image as { width: number; height: number }, row = max(fwidth(uv.y), fwidth(uv.x).mul(width / height / atlas().anisotropy)).max(1 / height)
   const repeats = varying(step(Column.sparse + 0.5, hair.y))
-  const until = (rows: number) => vec2(uv.x, uv.y.min(row.mul(-rows).add(1).max(0.5).add(repeats.mul(9))))
+  // Nor may a patch of stubs seen from afar read the column beside its own.
+  const middle = varying(hair.y.add(0.5).div(ATLAS_COLUMNS)), edge = mix(1, fwidth(uv.x).mul(-ATLAS_COLUMNS).add(0.5).max(0.05), varying(flat)).div(ATLAS_COLUMNS)
+  const until = (rows: number) => vec2(uv.x.clamp(middle.sub(edge), middle.add(edge)), uv.y.min(row.mul(-rows).add(1).max(0.5).add(repeats.mul(9))))
   const read = texture(atlas(), until(1)), coarse = texture(atlas(), until(2 ** CLOSED.coarser)).bias(float(CLOSED.coarser))
   const body = varying(step(hair.y, Column.wisp + 0.5))
   // A gap that is closed takes the shade of the hairs around it, not the dark of the hole.
@@ -222,11 +227,13 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   material.colorNode = vec4(mix(mix(root, rgb, smoothstep(reach.mul(0.3), reach, hair.w)), white, isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
-  const cover = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin)
-  // Four samples a pixel know five coverages; grain between them keeps stubble and single hairs that cover less than one.
+  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin)
+  // The stubs of a shaved head run together from afar. Made firmer only their peaks would be left, as dark dots in rows, and paler skin; as they are the tone stays the same.
+  const cover = mix(firmer, read.r, varying(flat))
+  // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.
   // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
-  material.opacityNode = cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
+  material.opacityNode = blended ? cover : cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
   material.maskShadowNode = cover.greaterThan(0.4)
   return material
 }
@@ -238,11 +245,13 @@ type Name = keyof typeof GREY
 /** The materials of one head of hair. They outlive its meshes, so that the same person can grow it anew without compiling a shader. */
 export interface HairDye { skull: ReturnType<typeof blocker>; parts: Partial<Record<Name, ReturnType<typeof dyed>>> }
 
-function dyed(name: Name, soft: boolean, skull: ReturnType<typeof blocker>) {
+/** `kinds` says of each material whether it is blended. */
+function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typeof blocker>) {
   const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, wide, firm] = [1, 0, 1, 0, 1, 1].map((v) => uniform(v))
-  const material = ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, wide, firm }, name === 'lashes' ? LASH_END : 0, soft, skull)
+  const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, wide, firm }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
+  const materials = kinds.map(make)
   return {
-    material, soft, wide, firm,
+    materials, kinds, soft, wide, firm,
     grey: (share: number) => void (grey.value = share * GREY[name]),
     wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>) {
       rgb.value.setRGB(...colors[name])
@@ -292,17 +301,17 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
   const disposals: (() => void)[] = []
   let kept = false
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
-    const old = left[name], soft = softEnds(data.spec, name)
-    if (!data.parts[name].indices.length) {
-      old?.material.dispose()
-      continue
-    }
-    if (old && old.soft !== soft) old.material.dispose()
-    const dye = old?.soft === soft ? old : dyed(name, soft, skull), { wide, firm, material } = dye, far = farOf[name]
+    const old = left[name], soft = softEnds(data.spec, name), { ropes, stubble, singles, indices } = data.parts[name], kinds = name === 'brows' ? [true] : stubble > ropes || (name === 'head' && singles < indices.length) ? [false, true] : [false]
+    const same = indices.length && old?.soft === soft && `${old.kinds}` === `${kinds}`
+    if (!same) old?.materials.forEach((m) => m.dispose())
+    if (!indices.length) continue
+    const dye = same ? old : dyed(name, soft, kinds, skull), { wide, firm, materials } = dye, far = farOf[name]
     dye.wear(data)
     parts[name] = dye
     const geometry = ribbonGeometry(data.parts[name])
-    const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
+    if (kinds.length > 1) for (const [start, end, which] of [[0, ropes, 0], [ropes, stubble, 1], [stubble, singles, 0], [singles, indices.length, 1]]) if (end > start) geometry.addGroup(start, end - start, which)
+    const worn = kinds.length > 1 ? materials : materials[0]
+    const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, worn) : new THREE.Mesh(geometry, worn)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`
     mesh.frustumCulled = false
@@ -327,7 +336,7 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
     triangles += geometry.index!.count / 3
     for (const a of Object.values(geometry.attributes)) bytes += (a as THREE.BufferAttribute).array.byteLength
     bytes += geometry.index!.array.byteLength
-    disposals.push(() => (mesh.geometry.dispose(), kept || material.dispose()))
+    disposals.push(() => (mesh.geometry.dispose(), kept || materials.forEach((m) => m.dispose())))
   }
   const blink = (poses: Ribbons[]) => {
     const mesh = object.getObjectByName('hair-lashes') as THREE.Mesh | undefined, rest = data.parts.lashes

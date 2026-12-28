@@ -4,7 +4,7 @@ import { add, cross, distance, dot, lerp, nearest, normalize, scale, smoothstep,
 import { createRng, type Rng } from '../person/rng.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
-import { shavedShare, whisker, type Scalp } from './scalp.ts'
+import { planted, shavedShare, whisker, type Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
 import type { Places } from './places.ts'
 
@@ -128,6 +128,7 @@ function hang(g: Growth, root: Root, length: number, height: number, segments: n
   const fan = lean * 2.2, fore = scalp.bangs(scalp.local(root.p))
   // Only what reaches the shoulder parts there to the front and to the back.
   const parts = g.spec.level !== null && g.spec.level > -30 ? 0 : 1
+  const locs = g.spec.style === 'locs', long = locs || (g.spec.cut === 'long' && g.spec.curl !== 'curly')
   let p: V3 = add(root.p, scale(root.n, -0.0005))
   let n = root.n
   let d = normalize(add(scalp.comb(scalp.local(p), n, fore), scale(n, 0.18 + Math.min(0.5, height / 28))))
@@ -141,7 +142,9 @@ function hang(g: Growth, root: Root, length: number, height: number, segments: n
     // Below the ears it falls straight, some of it brought forward, and spreads a little.
     const fall = smoothstep(10, -60, q[1]) * smoothstep(-190, -120, q[1])
     const inward = -0.16 * Math.sign(q[0]) * smoothstep(15, 45, Math.abs(q[0])) * smoothstep(30, -20, q[1]) * smoothstep(-130, -90, q[1]) * smoothstep(35, -10, q[2])
-    let goal: V3 = [fan * 0.25 + inward, -1, (forward ? 0.3 * smoothstep(75, 40, q[2]) : -0.1) * fall * parts]
+    // Long hair passes the shoulder as wide as the head and narrows slowly on the back. Locs are heavy and hang close to the neck all round.
+    const between = !long ? 0 : locs ? -0.3 * Math.sign(q[0]) * smoothstep(34, 66, Math.abs(q[0])) * smoothstep(5, -45, q[1]) : forward ? 0 : -0.14 * Math.sign(q[0]) * smoothstep(15, 60, Math.abs(q[0])) * smoothstep(-90, -150, q[1])
+    let goal: V3 = [fan * 0.25 + inward + between, -1, (forward ? 0.3 * smoothstep(75, 40, q[2]) : -0.1) * fall * parts]
     // A curtain swings out over the temple into the hair beside it.
     if (fore && g.spec.bangs === 'curtain') goal = [Math.sign(q[0]) * 0.55 * smoothstep(15, 60, q[1]), -1, -0.5 * smoothstep(15, 45, Math.abs(q[0]))]
     if (off < 15) {
@@ -265,7 +268,7 @@ function growLong(g: Growth): Strand[] {
   const curly = spec.curl === 'curly'
   // Behind the head hair comes to lie on back and shirt and goes on down; in front it would lie across the collarbone.
   const full = !curly && spec.cut === 'long'
-  const rests = (p: V3) => p[2] < at.origin[2] && field.distance(p[0], p[1], p[2]) < 0.012
+  const rests = (p: V3) => (full || p[2] < at.origin[2]) && field.distance(p[0], p[1], p[2]) < (full ? 0.024 : 0.012)
   const radius = spec.curl === 'straight' ? 1.2 : curly ? 6.5 : spec.radius * 1.9
   const pitch = spec.curl === 'straight' ? 160 : curly ? 45 : spec.pitch * 1.7
   const shrink = curly ? 0.62 : 1
@@ -274,7 +277,7 @@ function growLong(g: Growth): Strand[] {
   // Hair of the whole crown passes over the sides: its solid section spread round the head, loosely packed.
   const mass = thickness(spec, 130) * (curly ? (spec.cut === 'medium' ? 2.3 : 2.1) : spec.curl === 'wavy' ? 1.1 : 0.7)
   // How far back the hair that hangs in front of the shoulders starts.
-  const reach = spec.way === 'back' ? -99 : random.range(-25, 35)
+  const reach = spec.way === 'back' ? -99 : random.range(-25, 35) * (full ? 0.3 : 1) - (full ? 48 : 0)
   const chin = at.chin[1], brow = at.brow[2][1]
   /** where the ends are cut: along a line round the head, or over the eyes */
   const cutLine = (q: V3): number => {
@@ -283,11 +286,13 @@ function growLong(g: Growth): Strand[] {
   }
   const lockOf = ({ root, q }: { root: Root; q: V3 }, loose: number): Lock => {
     const front = scalp.bangs(q), line = cutLine(q)
-    const length = (front ? 170 : scalp.length(q) * (curly ? 0.86 + 0.14 * random.next() : 0.8 - 0.25 * spec.chop + (0.22 + 0.25 * spec.chop) * Math.sqrt(random.next())) * (1 - 0.12 * smoothstep(20, 80, q[2]))) * shrink
+    const length = (front ? 170 : scalp.length(q) * (curly ? 0.86 + 0.14 * random.next() : (full ? 0.88 : 0.8) - 0.25 * spec.chop + ((full ? 0.14 : 0.22) + 0.25 * spec.chop) * Math.sqrt(random.next())) * (1 - (full ? 0 : 0.12) * smoothstep(20, 80, q[2]))) * shrink
     const rank = Math.min(1, Math.max(0, scalp.inside(q) / 105 + 0.25 * (random.next() - 0.5)))
     const height = (front ? 3 + 7 * random.next() : mass * (0.12 + 0.88 * rank)) * (1 + 0.25 * drift(noise, q, 25)) + loose
     const segments = Math.max(6, Math.round(length / (curly ? (rank < 0.35 ? 26 : 11.5) : spec.curl === 'wavy' ? (rank < 0.35 ? 17 : 12.5) : rank < 0.35 ? 24 : 15)))
-    const points = hang(g, root, length, height, segments, 0.12 * drift(noise + 3, q, 30) + 0.06 * random.normal(), q[2] + 22 * drift(noise + 7, q, 28) + 10 * random.normal() > reach)
+    // The upper layer goes down the back; before the shoulder comes what grows in front, and under it what grows at the side.
+    const over = full ? 55 * smoothstep(0.35, 0.8, rank) : 0
+    const points = hang(g, root, length, height, segments, 0.12 * drift(noise + 3, q, 30) + 0.06 * random.normal(), q[2] + 22 * drift(noise + 7, q, 28) + 10 * random.normal() > reach + over)
     const left = cutBelow(points, line)
     return { root, q, length: length * left, rank, points, width: 0, column: 0 }
   }
@@ -299,8 +304,8 @@ function growLong(g: Growth): Strand[] {
   // What is combed back past the ear must not lie across it.
   if (spec.way === 'back') locks = locks.filter((l) => !l.points.some((p, k) => { const q = scalp.local(p); return k > 1 && q[1] > -5 && q[2] > -35 && scalp.inside(q) < -2 }))
   // A few large locks, and finer ones inside them; what lies on top stays looser.
-  gather(locks, curly ? 40 : 26 + 30 * spec.chop, 0.45, 62, random)
-  gather(locks.filter((l) => l.rank < 0.8), 150, 0.4 + 0.25 * spec.chop, 24, random)
+  gather(locks, curly ? 40 : 26 + 30 * spec.chop, full ? 0.25 : 0.45, 62, random)
+  gather(locks.filter((l) => l.rank < 0.8), 150, (full ? 0.2 : 0.4) + 0.25 * spec.chop, 24, random)
   for (const l of locks) smooth(l.points)
   for (const l of locks) {
     const roll = random.next()
@@ -340,11 +345,13 @@ function growLong(g: Growth): Strand[] {
     const column = curly && edge > 0.35 ? (roll < 0.82 ? Column.curl : roll < 0.94 ? Column.coil : Column.frizz) : edge < 0.6 ? (roll < 0.4 ? Column.thin : Column.wisp) : l.rank < 0.45 ? Column.full : roll < 0.45 ? Column.full : roll < 0.8 ? Column.lock : Column.thin
     // Two wide locks that pass through each other meet along a square line.
     const width = Math.min(curly ? 13 : 9.5, (curly ? 9 : l.rank < 0.45 ? 12 : 9) * (0.35 + 1.1 * random.next())) * (spec.way === 'back' ? 0.12 + 0.88 * edge : 0.25 + 0.75 * edge)
+    // On back and chest the locks lie in layers, clear of the folds of a shirt.
+    const clear = () => { for (let i = 1; i < points.length; i++) field.clear(points[i], full ? 0.0008 + (0.0015 + 0.004 * l.rank) * smoothstep(chin, chin - 0.06, points[i][1]) : 0.0008) }
     const points = wave(l.points, l.length, radius * (0.4 + 0.5 * drift(noise + 11, l.q, 33) + 1.0 * random.next()), pitch * (1 + 0.18 * drift(noise + 13, l.q, 45) + 0.06 * random.normal()), 2.4 * drift(noise + 5, l.q, 55) + 0.35 * random.normal(), centre)
-    for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
+    clear()
     if (!curly) {
       smooth(points)
-      for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
+      clear()
       relax(points, field, 0.0008)
       // Hair that hangs is drawn straight by its weight: turned aside by neck and shoulder it would lie across the rest.
       for (let i = 2; i < points.length; i++) {
@@ -352,17 +359,32 @@ function growLong(g: Growth): Strand[] {
         if (aside > most && !rests(p)) for (let k = points.length - 1; k >= i; k--) (points[k][0] -= (p[0] - o[0]) * (1 - most / aside)), (points[k][2] -= (p[2] - o[2]) * (1 - most / aside))
       }
       smooth(points)
-      for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0008)
+      clear()
     }
     if (full) {
+      // On the back the outermost locks lie against the next ones, ever closer to the middle on the way down.
+      if (scalp.local(points[points.length - 1])[2] < -30) for (const p of points) {
+        const [x, y, z] = scalp.local(p), half = lerp(104, 46, smoothstep(-90, -300, y)), free = 0.65 * half, out = Math.abs(x) - free
+        if (z < 0 && out > 0) p[0] -= Math.sign(x) * (out - (half - free) * (1 - Math.exp(-out / (half - free)))) * 0.001 * smoothstep(-60, -120, y)
+      }
+      clear()
       // What the shoulder turns aside would lie on it, and seen along its length look sawn off.
       const turned = points.findIndex((p, i) => i > 2 && !rests(p) && p[1] < chin && Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2]) > 0.8 * (points[i - 1][1] - p[1]))
+      // Before the shoulder the cut end itself would be seen.
+      if (turned > 0 && points[turned][2] > at.origin[2]) continue
       if (turned > 0) points.length = turned
     }
+    if (full) {
+      const end = points[points.length - 1], [x, y, z] = scalp.local(end), up = field.distance(...end) < 0.024 ? field.normal(end, [0, 0, 1])[1] : 0
+      // An end on top of the shoulder stands up from it, and one beside the neck lies there by itself like a cut ribbon.
+      if (end[1] < chin && (up > 0.78 || (Math.abs(x) > 40 && (z < -50 ? z > -195 && y > -180 : up > 0.35 && y > -215 && z < 25)))) continue
+    }
+    // Fallen in between neck and collar it would look cut off along the edge of the shirt.
+    if (full && points.slice(-3).some(([x, y, z]) => y < chin - 0.05 && z > at.origin[2] && Array.from({ length: 18 }, (_, i) => field.distance(x, y, z + 0.004 * (i + 1))).some((d) => d < -0.001))) continue
     if (astray(points, l.q) || ((column === Column.thin || column === Column.wisp) && overEar(g, points))) continue
     // What does not reach the line where the hair is cut runs out thin, or its end would show as a square.
     const cut = spec.level !== null && points[points.length - 1][1] < chin + (spec.level + 7) / 1000
-    push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : cut || full || scalp.bangs(l.q) ? 0.5 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + (width > 6 ? 0.3 : 0.55) * (random.next() - 0.5), undefined, scalp.bangs(l.q) ? random.range(6, 16) : cut ? random.range(10, 32) : Math.min(0.4 * l.length, random.range(45, 90) * (full ? 0.5 : 1)))
+    push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : full ? 0.25 : cut || scalp.bangs(l.q) ? 0.5 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + (width > 6 ? 0.3 : 0.55) * (random.next() - 0.5), undefined, scalp.bangs(l.q) ? random.range(6, 16) : cut ? random.range(10, 32) : Math.min(0.4 * l.length, random.range(45, 90)))
     // Bends show on the outside and beside the face; what lies under at the back needs fewer points.
     if (!curly) out[out.length - 1].slack = l.rank > 0.55 || l.q[2] > 10 ? 0.45 : l.rank < 0.35 ? 2 : 1
   }
@@ -555,10 +577,10 @@ function growRopes(g: Growth): Strand[] {
   }
   for (const [i, { root, q }] of roots.entries()) {
     if (i >= (short ? first : rows) && covered(root.p)) continue
-    const length = scalp.length(q) * (0.85 + 0.2 * random.next()), rank = Math.min(1, Math.max(0, scalp.inside(q) / 105))
+    const rank = Math.min(1, Math.max(0, scalp.inside(q) / 105)), length = scalp.length(q) * (0.85 + 0.2 * random.next()) * (locs && !short ? 1 + 0.3 * rank : 1)
     const turn = 0.12 * drift(noise + 3, q, 30) + 0.1 * random.normal(), forward = q[2] + 14 * random.normal() > reach
     const fall = (forward: boolean) => {
-      const points = hang(g, root, length, 3 + 11 * rank, Math.max(4, Math.round(length / 15)), turn, forward)
+      const points = hang(g, root, length, 3 + (locs ? 6 : 11) * rank, Math.max(4, Math.round(length / 15)), turn, forward)
       smooth(points)
       for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0025)
       return points
@@ -610,7 +632,7 @@ function growRopes(g: Growth): Strand[] {
   // Few hairs before the first twists would lie on the temple like crumbs.
   if (short) clipped(g, push, random, (q) => smoothstep(28, 20, scalp.length(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 14, scalp.inside(q)) : 1))
   // Between long ones, stubble would be a grain on dark skin.
-  stubs(g, push, (q) => (short ? 0.6 : 0.3) * smoothstep(0, 8, scalp.inside(q)) * (short ? smoothstep(20, 14, scalp.length(q)) : smoothstep(24, 12, scalp.inside(q))))
+  stubs(g, push, (q) => (short ? 0.6 : 0.3) * smoothstep(0, 8, scalp.inside(q)) * (short ? smoothstep(20, 14, scalp.length(q)) : planted(spec, q) * smoothstep(24, 12, scalp.inside(q))))
   return out
 }
 
@@ -791,7 +813,7 @@ function growCoils(g: Growth): Strand[] {
   const noise = g.seed % 97
   const middle = add(at.origin, [0, 0.03, -0.01])
   // A coil keeps under half of its hair's length, and the outside is an even surface with small lumps.
-  const formAt = (q: V3) => scalp.length(q) * 0.42 * (0.12 + 0.88 * smoothstep(0, (18 + scalp.length(q) * 0.25) * (1 - 0.6 * smoothstep(50, 62, Math.abs(q[0])) * smoothstep(12, -4, q[2])), scalp.inside(q)) ** 0.8) * (0.55 + 0.45 * smoothstep(-45, 35, q[1])) * (1 + 0.2 * drift(noise, q, 6) + 0.08 * drift(noise + 2, q, 22))
+  const formAt = (q: V3) => scalp.length(q) * 0.42 * (0.12 + 0.88 * smoothstep(0, (18 + scalp.length(q) * 0.25) * (1 + 1.1 * smoothstep(0, 60, q[2])) * (1 - 0.6 * smoothstep(50, 62, Math.abs(q[0])) * smoothstep(12, -4, q[2])), scalp.inside(q)) ** 0.8) * (0.55 + 0.45 * smoothstep(-45, 35, q[1])) * (1 + 0.2 * drift(noise, q, 6) + 0.08 * drift(noise + 2, q, 22))
   const tall = scalp.length([0, 130, 0]) * 0.42
   const count = tall > 26 ? 4500 : 3900
   for (const { root, q } of spread(g, count, 'hair.locks', (q) => scalp.density(q) * smoothstep(3, 9, scalp.inside(q)))) {
@@ -801,8 +823,10 @@ function growCoils(g: Growth): Strand[] {
     // Only the outer part of tall hair is seen.
     const start = Math.max(0, top - 26) * smoothstep(12, 40, scalp.inside(q))
     const out3 = normalize(add(root.n, scale(normalize([root.p[0] - middle[0], root.p[1] - middle[1], root.p[2] - middle[2]]), form > 20 ? 1.5 : 0.3)))
-    // Hair over the forehead stands up more than forward.
-    out3[1] += 0.55 * smoothstep(20, 80, q[2]) * smoothstep(0, 40, form)
+    // Hair over the forehead stands up and leans back, so the outline rounds off above it.
+    const front = smoothstep(20, 80, q[2]) * smoothstep(0, 40, form)
+    out3[1] += 0.35 * front
+    out3[2] -= 0.35 * front
     const side = normalize(cross(out3, [random.normal(), random.normal(), random.normal()]))
     // The end of each tuft winds back on itself, so the outside is made of curls and not of points.
     const long = top - start, wind = Math.min(long, 9 + 5 * random.next()), turn = 1.4 + 1.6 * random.next(), lean = 0.3 * random.normal()
@@ -935,10 +959,13 @@ function growShort(g: Growth): Strand[] {
   // Every lock runs away from the whorl, so the hair just above it lies down over the middle.
   if (scalp.density(scalp.whorl) > 0.6 && spec.way !== 'back') {
     const middle = scalp.world(scalp.whorl), most = lengthAt(scalp.whorl)
-    if (!curly) for (const { root, q } of spread(g, 9000, 'hair.middle', (q) => smoothstep(CUT * 0.8, CUT * 1.3, most) * smoothstep(24, 18, fromWhorl(q)))) {
-      push(walk(g, root, Math.min(20, most), 1 + 1.2 * random.next(), 2, 0.3, 0.9 * random.normal()), 6, Column.full, 0, 0.7, shade(q) + 0.3 * (random.next() - 0.5))
+    // Where the crown has begun to thin, hair of a centimetre and a half lying over it would be a tuft of chips.
+    const lies = curly ? 1 : 1 - smoothstep(24, 16, most) * smoothstep(0, 0.3, spec.crown)
+    if (!curly) for (const { root, q } of spread(g, 9000, 'hair.middle', (q) => (lies ? lies * smoothstep(CUT * 0.8, CUT * 1.3, most) : 0.8 * scalp.density(q) ** 2) * smoothstep(24, 18, fromWhorl(q)))) {
+      if (!lies) push(walk(g, root, 7 + 5 * random.next(), 0.6 + random.next(), 2, 0.4, 0.9 * random.normal()), 1.4 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.6, shade(q) + 0.3 * (random.next() - 0.5))
+      else push(walk(g, root, Math.min(20, most), 1 + 1.2 * random.next(), 2, 0.3, 0.9 * random.normal()), 6, Column.full, 0, 0.7, shade(q) + 0.3 * (random.next() - 0.5))
     }
-    for (const { root, q } of spread(g, 16000, 'hair.over', (q) => smoothstep(22, 13, fromWhorl(q)) * smoothstep(3, 7, fromWhorl(q)))) {
+    for (const { root, q } of spread(g, 16000, 'hair.over', (q) => lies * smoothstep(22, 13, fromWhorl(q)) * smoothstep(3, 7, fromWhorl(q)))) {
       const n = root.n, past = add(middle, [0.004 * random.normal(), 0.004 * random.normal(), 0.004 * random.normal()])
       // Half a turn of the spiral: past the middle, not through it.
       const aim: V3 = [past[0] - root.p[0], past[1] - root.p[1], past[2] - root.p[2]], to = normalize(add(aim, scale(n, -dot(aim, n)))), swirl = normalize(add(to, scale(cross(n, to), 0.35)))
