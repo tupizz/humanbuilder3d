@@ -1,15 +1,16 @@
 /**
  * KNOWN=off npx vitest run src/motion --reporter=json --outputFile=out/motion.json; node tools/move-baseline.ts out/motion.json [--check]
  *
- * Writes docs/move-baseline.json: every failing movement check with its value and its limit. With --check it writes
+ * With MOVES=engine before both commands, and only the three files the old engine is judged by (`npm run check:engine` names them), it is about our old engine alone.
+ * Writes docs/move-baseline.json or docs/engine-baseline.json: every failing movement check with its value and its limit. With --check it writes
  * nothing and fails when a check fails that did not, or when a value got worse by more than 2 %.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { reading, worse, type Failure } from './reading.ts'
+import { listOf, reading, worse, type Failure } from './reading.ts'
 
 interface Report { numTotalTests: number; testResults: { assertionResults: { fullName: string; status: string; failureMessages: string[] }[] }[] }
 
-const FILE = 'docs/move-baseline.json'
+const FILE = listOf()
 const [from = 'out/motion.json', flag] = process.argv.slice(2)
 const report = JSON.parse(readFileSync(from, 'utf8')) as Report
 const failures: Failure[] = report.testResults

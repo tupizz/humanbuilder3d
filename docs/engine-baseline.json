@@ -1,0 +1,1060 @@
+{
+ "total": 1132,
+ "failures": [
+  {
+   "name": "heavy adult chain speed carries over from one moment to the next",
+   "value": 1.9099,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult chain the floor only pushes, and from under the feet",
+   "value": -2.2038,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult kerb speed carries over from one moment to the next",
+   "value": 1.6611,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult kerb the floor only pushes, and from under the feet",
+   "value": -0.20188,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult run speed carries over from one moment to the next",
+   "value": 1.6961,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult run the floor only pushes, and from under the feet",
+   "value": -2.1618,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": -0.019185,
+   "limit": -0.003
+  },
+  {
+   "name": "heavy adult stairsDown speed carries over from one moment to the next",
+   "value": 1.6788,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.19719,
+   "limit": 0
+  },
+  {
+   "name": "heavy adult stairsUp speed carries over from one moment to the next",
+   "value": 0.63092,
+   "limit": 0.5
+  },
+  {
+   "name": "heavy adult turns a planted foot stays put and nothing goes into the floor",
+   "value": 0.0089505,
+   "limit": 0.005
+  },
+  {
+   "name": "heavy one run cycle into the next angle deg",
+   "value": 1.1014,
+   "limit": 1
+  },
+  {
+   "name": "heavy one run cycle into the next place mm",
+   "value": 9.9251,
+   "limit": 5
+  },
+  {
+   "name": "heavy run fall off g",
+   "value": 0.70944,
+   "limit": 0.3
+  },
+  {
+   "name": "heavy run jolt g",
+   "value": 66.829,
+   "limit": 60
+  },
+  {
+   "name": "heavy run to stand jolt g",
+   "value": 86.307,
+   "limit": 60
+  },
+  {
+   "name": "heavy run to stand speed x",
+   "value": 1.6784,
+   "limit": 1.5
+  },
+  {
+   "name": "heavy run to stand trembles",
+   "value": 13,
+   "limit": 0
+  },
+  {
+   "name": "heavy run to walk jolt g",
+   "value": 114.67,
+   "limit": 60
+  },
+  {
+   "name": "heavy run to walk speed x",
+   "value": 1.7092,
+   "limit": 1.5
+  },
+  {
+   "name": "heavy run to walk trembles",
+   "value": 13,
+   "limit": 0
+  },
+  {
+   "name": "heavy run trembles",
+   "value": 13,
+   "limit": 0
+  },
+  {
+   "name": "heavy run, turning jolt g",
+   "value": 93.205,
+   "limit": 60
+  },
+  {
+   "name": "heavy run, turning speed x",
+   "value": 1.5429,
+   "limit": 1.5
+  },
+  {
+   "name": "heavy run, turning trembles",
+   "value": 12,
+   "limit": 0
+  },
+  {
+   "name": "heavy stairs down jolt g",
+   "value": 63.886,
+   "limit": 60
+  },
+  {
+   "name": "heavy stairs down trembles",
+   "value": 22,
+   "limit": 0
+  },
+  {
+   "name": "heavy stairs up trembles",
+   "value": 9,
+   "limit": 0
+  },
+  {
+   "name": "heavy stand to run trembles",
+   "value": 3,
+   "limit": 0
+  },
+  {
+   "name": "heavy stand to walk speed x",
+   "value": 1.5871,
+   "limit": 1.5
+  },
+  {
+   "name": "heavy stand to walk trembles",
+   "value": 3,
+   "limit": 0
+  },
+  {
+   "name": "heavy walk speed x",
+   "value": 1.645,
+   "limit": 1.5
+  },
+  {
+   "name": "heavy walk to run fall off g",
+   "value": 0.60734,
+   "limit": 0.3
+  },
+  {
+   "name": "heavy walk to run trembles",
+   "value": 5,
+   "limit": 0
+  },
+  {
+   "name": "heavy walk trembles",
+   "value": 2,
+   "limit": 0
+  },
+  {
+   "name": "heavy walk, turning speed x",
+   "value": 1.7749,
+   "limit": 1.5
+  },
+  {
+   "name": "heavy walk, turning trembles",
+   "value": 5,
+   "limit": 0
+  },
+  {
+   "name": "lean adult chain speed carries over from one moment to the next",
+   "value": 2.0004,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult chain the floor only pushes, and from under the feet",
+   "value": -2.8496,
+   "limit": 0
+  },
+  {
+   "name": "lean adult kerb speed carries over from one moment to the next",
+   "value": 1.3854,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult run speed carries over from one moment to the next",
+   "value": 2.4846,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult run the floor only pushes, and from under the feet",
+   "value": -3.2196,
+   "limit": 0
+  },
+  {
+   "name": "lean adult stairsDown speed carries over from one moment to the next",
+   "value": 1.349,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult stairsUp speed carries over from one moment to the next",
+   "value": 0.62201,
+   "limit": 0.5
+  },
+  {
+   "name": "lean adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.2761,
+   "limit": 0
+  },
+  {
+   "name": "man one run cycle into the next angle deg",
+   "value": 1.0501,
+   "limit": 1
+  },
+  {
+   "name": "man one run cycle into the next place mm",
+   "value": 14.937,
+   "limit": 5
+  },
+  {
+   "name": "man run fall off g",
+   "value": 0.73904,
+   "limit": 0.3
+  },
+  {
+   "name": "man run jolt g",
+   "value": 107.38,
+   "limit": 60
+  },
+  {
+   "name": "man run speed x",
+   "value": 1.5337,
+   "limit": 1.5
+  },
+  {
+   "name": "man run to stand jolt g",
+   "value": 99.074,
+   "limit": 60
+  },
+  {
+   "name": "man run to stand speed x",
+   "value": 1.6986,
+   "limit": 1.5
+  },
+  {
+   "name": "man run to stand trembles",
+   "value": 7,
+   "limit": 0
+  },
+  {
+   "name": "man run to walk jolt g",
+   "value": 158.56,
+   "limit": 60
+  },
+  {
+   "name": "man run to walk speed x",
+   "value": 2.3101,
+   "limit": 1.5
+  },
+  {
+   "name": "man run to walk trembles",
+   "value": 5,
+   "limit": 0
+  },
+  {
+   "name": "man run trembles",
+   "value": 6,
+   "limit": 0
+  },
+  {
+   "name": "man run, turning fall off g",
+   "value": 0.75004,
+   "limit": 0.3
+  },
+  {
+   "name": "man run, turning jolt g",
+   "value": 116.82,
+   "limit": 60
+  },
+  {
+   "name": "man run, turning speed x",
+   "value": 1.6074,
+   "limit": 1.5
+  },
+  {
+   "name": "man run, turning trembles",
+   "value": 12,
+   "limit": 0
+  },
+  {
+   "name": "man running at 2.5 m/s joints",
+   "value": 0.82927,
+   "limit": 0.9
+  },
+  {
+   "name": "man running at 3.5 m/s joints",
+   "value": 0.82927,
+   "limit": 0.9
+  },
+  {
+   "name": "man running at 3.5 m/s rise and fall of the centre of mass",
+   "value": 0.031275,
+   "limit": 0.024
+  },
+  {
+   "name": "man stairs down joints with a riser of 0.146 m",
+   "value": 0.7561,
+   "limit": 0.9
+  },
+  {
+   "name": "man stairs down joints with a riser of 0.17 m",
+   "value": 0.60976,
+   "limit": 0.9
+  },
+  {
+   "name": "man stairs down trembles",
+   "value": 22,
+   "limit": 0
+  },
+  {
+   "name": "man stairs up joints with a riser of 0.146 m",
+   "value": 0.82927,
+   "limit": 0.9
+  },
+  {
+   "name": "man stairs up joints with a riser of 0.17 m",
+   "value": 0.7561,
+   "limit": 0.9
+  },
+  {
+   "name": "man stairs up trembles",
+   "value": 8,
+   "limit": 0
+  },
+  {
+   "name": "man stand to run trembles",
+   "value": 2,
+   "limit": 0
+  },
+  {
+   "name": "man stand to walk speed x",
+   "value": 1.8581,
+   "limit": 1.5
+  },
+  {
+   "name": "man stand to walk trembles",
+   "value": 1,
+   "limit": 0
+  },
+  {
+   "name": "man walk speed x",
+   "value": 1.6918,
+   "limit": 1.5
+  },
+  {
+   "name": "man walk to run fall off g",
+   "value": 0.80741,
+   "limit": 0.3
+  },
+  {
+   "name": "man walk to run jolt g",
+   "value": 75.971,
+   "limit": 60
+  },
+  {
+   "name": "man walk to run trembles",
+   "value": 7,
+   "limit": 0
+  },
+  {
+   "name": "man walk to stand speed x",
+   "value": 1.6047,
+   "limit": 1.5
+  },
+  {
+   "name": "man walk to stand trembles",
+   "value": 1,
+   "limit": 0
+  },
+  {
+   "name": "man walk, turning speed x",
+   "value": 1.5713,
+   "limit": 1.5
+  },
+  {
+   "name": "man walk, turning trembles",
+   "value": 2,
+   "limit": 0
+  },
+  {
+   "name": "man walking at 0.88 m/s joints",
+   "value": 0.85366,
+   "limit": 0.9
+  },
+  {
+   "name": "man walking at 0.88 m/s rise and fall of the centre of mass",
+   "value": 0.012103,
+   "limit": 0.0108
+  },
+  {
+   "name": "man walking at 1.26 m/s joints",
+   "value": 0.82927,
+   "limit": 0.9
+  },
+  {
+   "name": "man walking at 1.58 m/s joints",
+   "value": 0.4878,
+   "limit": 0.9
+  },
+  {
+   "name": "old adult chain speed carries over from one moment to the next",
+   "value": 1.451,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult chain the floor only pushes, and from under the feet",
+   "value": -1.3552,
+   "limit": 0
+  },
+  {
+   "name": "old adult kerb speed carries over from one moment to the next",
+   "value": 1.8222,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult kerb the floor only pushes, and from under the feet",
+   "value": -0.35366,
+   "limit": 0
+  },
+  {
+   "name": "old adult run speed carries over from one moment to the next",
+   "value": 1.5608,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult run the floor only pushes, and from under the feet",
+   "value": -1.4243,
+   "limit": 0
+  },
+  {
+   "name": "old adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": -0.013656,
+   "limit": -0.003
+  },
+  {
+   "name": "old adult stairsDown speed carries over from one moment to the next",
+   "value": 1.8905,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.39856,
+   "limit": 0
+  },
+  {
+   "name": "old adult stairsUp speed carries over from one moment to the next",
+   "value": 0.51989,
+   "limit": 0.5
+  },
+  {
+   "name": "old adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.018203,
+   "limit": 0
+  },
+  {
+   "name": "old adult turns a planted foot stays put and nothing goes into the floor",
+   "value": 0.0074606,
+   "limit": 0.005
+  },
+  {
+   "name": "old one run cycle into the next angle deg",
+   "value": 1.7409,
+   "limit": 1
+  },
+  {
+   "name": "old one run cycle into the next place mm",
+   "value": 10.437,
+   "limit": 5
+  },
+  {
+   "name": "old one run cycle into the next speed m/s",
+   "value": 0.1537,
+   "limit": 0.1
+  },
+  {
+   "name": "old run to stand trembles",
+   "value": 12,
+   "limit": 0
+  },
+  {
+   "name": "old run to walk trembles",
+   "value": 6,
+   "limit": 0
+  },
+  {
+   "name": "old run trembles",
+   "value": 15,
+   "limit": 0
+  },
+  {
+   "name": "old run, turning trembles",
+   "value": 18,
+   "limit": 0
+  },
+  {
+   "name": "old stairs down trembles",
+   "value": 15,
+   "limit": 0
+  },
+  {
+   "name": "old stairs up trembles",
+   "value": 13,
+   "limit": 0
+  },
+  {
+   "name": "old stand to run trembles",
+   "value": 4,
+   "limit": 0
+  },
+  {
+   "name": "old stand to walk speed x",
+   "value": 1.5484,
+   "limit": 1.5
+  },
+  {
+   "name": "old stand to walk trembles",
+   "value": 4,
+   "limit": 0
+  },
+  {
+   "name": "old walk speed x",
+   "value": 1.5954,
+   "limit": 1.5
+  },
+  {
+   "name": "old walk to run trembles",
+   "value": 5,
+   "limit": 0
+  },
+  {
+   "name": "old walk to stand trembles",
+   "value": 1,
+   "limit": 0
+  },
+  {
+   "name": "old walk, turning speed x",
+   "value": 1.6558,
+   "limit": 1.5
+  },
+  {
+   "name": "old walk, turning trembles",
+   "value": 3,
+   "limit": 0
+  },
+  {
+   "name": "small adult chain speed carries over from one moment to the next",
+   "value": 3.1483,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult chain the floor only pushes, and from under the feet",
+   "value": -2.8814,
+   "limit": 0
+  },
+  {
+   "name": "small adult kerb speed carries over from one moment to the next",
+   "value": 1.9384,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult kerb the floor only pushes, and from under the feet",
+   "value": -0.42924,
+   "limit": 0
+  },
+  {
+   "name": "small adult run speed carries over from one moment to the next",
+   "value": 2.6261,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult run the floor only pushes, and from under the feet",
+   "value": -2.7359,
+   "limit": 0
+  },
+  {
+   "name": "small adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": -0.019527,
+   "limit": -0.003
+  },
+  {
+   "name": "small adult stairsDown speed carries over from one moment to the next",
+   "value": 1.9702,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.45152,
+   "limit": 0
+  },
+  {
+   "name": "small adult stairsUp speed carries over from one moment to the next",
+   "value": 0.70084,
+   "limit": 0.5
+  },
+  {
+   "name": "small adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.46136,
+   "limit": 0
+  },
+  {
+   "name": "small one run cycle into the next place mm",
+   "value": 5.1476,
+   "limit": 5
+  },
+  {
+   "name": "small run fall off g",
+   "value": 0.6557,
+   "limit": 0.3
+  },
+  {
+   "name": "small run jolt g",
+   "value": 93.633,
+   "limit": 60
+  },
+  {
+   "name": "small run to stand jolt g",
+   "value": 115.75,
+   "limit": 60
+  },
+  {
+   "name": "small run to stand speed x",
+   "value": 1.9966,
+   "limit": 1.5
+  },
+  {
+   "name": "small run to stand trembles",
+   "value": 12,
+   "limit": 0
+  },
+  {
+   "name": "small run to walk jolt g",
+   "value": 241.75,
+   "limit": 60
+  },
+  {
+   "name": "small run to walk speed x",
+   "value": 4.4123,
+   "limit": 1.5
+  },
+  {
+   "name": "small run to walk trembles",
+   "value": 9,
+   "limit": 0
+  },
+  {
+   "name": "small run trembles",
+   "value": 10,
+   "limit": 0
+  },
+  {
+   "name": "small run, turning jolt g",
+   "value": 125.93,
+   "limit": 60
+  },
+  {
+   "name": "small run, turning speed x",
+   "value": 1.8732,
+   "limit": 1.5
+  },
+  {
+   "name": "small run, turning trembles",
+   "value": 16,
+   "limit": 0
+  },
+  {
+   "name": "small stairs down sinks mm",
+   "value": 3.8827,
+   "limit": 3
+  },
+  {
+   "name": "small stairs down trembles",
+   "value": 11,
+   "limit": 0
+  },
+  {
+   "name": "small stairs up trembles",
+   "value": 10,
+   "limit": 0
+  },
+  {
+   "name": "small stand to run trembles",
+   "value": 2,
+   "limit": 0
+  },
+  {
+   "name": "small stand to walk speed x",
+   "value": 1.799,
+   "limit": 1.5
+  },
+  {
+   "name": "small walk speed x",
+   "value": 1.7672,
+   "limit": 1.5
+  },
+  {
+   "name": "small walk to run fall off g",
+   "value": 0.66795,
+   "limit": 0.3
+  },
+  {
+   "name": "small walk to run jolt g",
+   "value": 72.275,
+   "limit": 60
+  },
+  {
+   "name": "small walk to run speed x",
+   "value": 1.7173,
+   "limit": 1.5
+  },
+  {
+   "name": "small walk to run trembles",
+   "value": 9,
+   "limit": 0
+  },
+  {
+   "name": "small walk to stand trembles",
+   "value": 2,
+   "limit": 0
+  },
+  {
+   "name": "small walk trembles",
+   "value": 13,
+   "limit": 0
+  },
+  {
+   "name": "small walk, turning speed x",
+   "value": 1.8206,
+   "limit": 1.5
+  },
+  {
+   "name": "small walk, turning trembles",
+   "value": 12,
+   "limit": 0
+  },
+  {
+   "name": "tall adult chain speed carries over from one moment to the next",
+   "value": 2.278,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult chain the floor only pushes, and from under the feet",
+   "value": -2.707,
+   "limit": 0
+  },
+  {
+   "name": "tall adult kerb speed carries over from one moment to the next",
+   "value": 1.0773,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult run speed carries over from one moment to the next",
+   "value": 2.4523,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult run the floor only pushes, and from under the feet",
+   "value": -3.2874,
+   "limit": 0
+  },
+  {
+   "name": "tall adult stairsDown a planted foot stays put and nothing goes into the floor",
+   "value": -0.014533,
+   "limit": -0.003
+  },
+  {
+   "name": "tall adult stairsDown speed carries over from one moment to the next",
+   "value": 0.94029,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult stairsUp speed carries over from one moment to the next",
+   "value": 0.77597,
+   "limit": 0.5
+  },
+  {
+   "name": "tall adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.037754,
+   "limit": 0
+  },
+  {
+   "name": "tall one run cycle into the next place mm",
+   "value": 12.219,
+   "limit": 5
+  },
+  {
+   "name": "tall run fall off g",
+   "value": 0.7766,
+   "limit": 0.3
+  },
+  {
+   "name": "tall run jolt g",
+   "value": 87.015,
+   "limit": 60
+  },
+  {
+   "name": "tall run speed x",
+   "value": 1.5195,
+   "limit": 1.5
+  },
+  {
+   "name": "tall run to stand fall off g",
+   "value": 1.9862,
+   "limit": 0.3
+  },
+  {
+   "name": "tall run to stand jolt g",
+   "value": 164.46,
+   "limit": 60
+  },
+  {
+   "name": "tall run to stand speed x",
+   "value": 2.1188,
+   "limit": 1.5
+  },
+  {
+   "name": "tall run to stand trembles",
+   "value": 2,
+   "limit": 0
+  },
+  {
+   "name": "tall run to walk fall off g",
+   "value": 1.8917,
+   "limit": 0.3
+  },
+  {
+   "name": "tall run to walk jolt g",
+   "value": 162.75,
+   "limit": 60
+  },
+  {
+   "name": "tall run to walk speed x",
+   "value": 2.1446,
+   "limit": 1.5
+  },
+  {
+   "name": "tall run to walk trembles",
+   "value": 5,
+   "limit": 0
+  },
+  {
+   "name": "tall run trembles",
+   "value": 6,
+   "limit": 0
+  },
+  {
+   "name": "tall run, turning fall off g",
+   "value": 2.1409,
+   "limit": 0.3
+  },
+  {
+   "name": "tall run, turning jolt g",
+   "value": 132.01,
+   "limit": 60
+  },
+  {
+   "name": "tall run, turning speed x",
+   "value": 1.7132,
+   "limit": 1.5
+  },
+  {
+   "name": "tall run, turning trembles",
+   "value": 7,
+   "limit": 0
+  },
+  {
+   "name": "tall stairs down trembles",
+   "value": 9,
+   "limit": 0
+  },
+  {
+   "name": "tall stairs up trembles",
+   "value": 5,
+   "limit": 0
+  },
+  {
+   "name": "tall stand to run trembles",
+   "value": 1,
+   "limit": 0
+  },
+  {
+   "name": "tall stand to walk speed x",
+   "value": 1.9359,
+   "limit": 1.5
+  },
+  {
+   "name": "tall stand to walk trembles",
+   "value": 1,
+   "limit": 0
+  },
+  {
+   "name": "tall walk to run fall off g",
+   "value": 0.56996,
+   "limit": 0.3
+  },
+  {
+   "name": "tall walk to run jolt g",
+   "value": 72.441,
+   "limit": 60
+  },
+  {
+   "name": "tall walk to run trembles",
+   "value": 9,
+   "limit": 0
+  },
+  {
+   "name": "tall walk to stand speed x",
+   "value": 1.5363,
+   "limit": 1.5
+  },
+  {
+   "name": "tall walk trembles",
+   "value": 1,
+   "limit": 0
+  },
+  {
+   "name": "tall walk, turning trembles",
+   "value": 3,
+   "limit": 0
+  },
+  {
+   "name": "woman running at 2.5 m/s joints",
+   "value": 0.87805,
+   "limit": 0.9
+  },
+  {
+   "name": "woman running at 3.5 m/s joints",
+   "value": 0.82927,
+   "limit": 0.9
+  },
+  {
+   "name": "woman running at 3.5 m/s rise and fall of the centre of mass",
+   "value": 0.033459,
+   "limit": 0.024
+  },
+  {
+   "name": "woman stairs down joints with a riser of 0.146 m",
+   "value": 0.70732,
+   "limit": 0.9
+  },
+  {
+   "name": "woman stairs down joints with a riser of 0.17 m",
+   "value": 0.5122,
+   "limit": 0.9
+  },
+  {
+   "name": "woman stairs up joints with a riser of 0.146 m",
+   "value": 0.87805,
+   "limit": 0.9
+  },
+  {
+   "name": "woman stairs up joints with a riser of 0.17 m",
+   "value": 0.73171,
+   "limit": 0.9
+  },
+  {
+   "name": "woman walking at 0.88 m/s joints",
+   "value": 0.85366,
+   "limit": 0.9
+  },
+  {
+   "name": "woman walking at 0.88 m/s rise and fall of the centre of mass",
+   "value": 0.013968,
+   "limit": 0.0108
+  },
+  {
+   "name": "woman walking at 1.26 m/s joints",
+   "value": 0.85366,
+   "limit": 0.9
+  },
+  {
+   "name": "woman walking at 1.58 m/s joints",
+   "value": 0.56098,
+   "limit": 0.9
+  },
+  {
+   "name": "young adult chain speed carries over from one moment to the next",
+   "value": 2.4083,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult chain the floor only pushes, and from under the feet",
+   "value": -3.1124,
+   "limit": 0
+  },
+  {
+   "name": "young adult kerb speed carries over from one moment to the next",
+   "value": 1.6611,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult kerb the floor only pushes, and from under the feet",
+   "value": -0.21223,
+   "limit": 0
+  },
+  {
+   "name": "young adult run speed carries over from one moment to the next",
+   "value": 2.6984,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult run the floor only pushes, and from under the feet",
+   "value": -2.8781,
+   "limit": 0
+  },
+  {
+   "name": "young adult stairsDown speed carries over from one moment to the next",
+   "value": 1.6969,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult stairsDown the floor only pushes, and from under the feet",
+   "value": -0.22308,
+   "limit": 0
+  },
+  {
+   "name": "young adult stairsUp speed carries over from one moment to the next",
+   "value": 0.69677,
+   "limit": 0.5
+  },
+  {
+   "name": "young adult stairsUp the floor only pushes, and from under the feet",
+   "value": -0.34902,
+   "limit": 0
+  },
+  {
+   "name": "young adult turns a planted foot stays put and nothing goes into the floor",
+   "value": 0.011835,
+   "limit": 0.005
+  }
+ ]
+}
