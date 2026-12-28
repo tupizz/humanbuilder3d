@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { bone } from '../../body/skeleton.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type PersonPatch } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
 import { intrusion, known, moves, record, slide, type Moment, type Script } from '../analyse.ts'
 import type { Command } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
@@ -206,6 +207,27 @@ test.each(['man', 'small'] as const)('%s: whatever is asked next, nothing jumps:
 })
 
 describe('stairs', () => {
+  // the hips of somebody of 2 m fell 25 cm onto the first tread, and a foot jolted by 180 g
+  test.each([['up', 1.5], ['up', 1.78], ['up', 2], ['down', 1.78], ['down', 2]] as const)('are walked, %s, by a runner of %d m who has slowed down before them, told of them while running or to run once they are there', (direction, height) => {
+    const { person, rig } = body({ ...FIVE.man, height }), stairs: Command = { action: 'stairs', direction }
+    for (const orders of [[[0, { action: 'run' }], [4, stairs]], [[0, { action: 'run' }], [4.25, stairs]], [[0, { action: 'walk' }], [2, stairs], [2.1, { action: 'run' }]]] as [number, Command][][]) {
+      const m = new People(rig, person, known, drawOf(1)), at: Vec3[][] = [], speeds: number[] = []
+      let jolt = 0, before: number | undefined
+      for (let i = 0; i < 8.5 * FPS; i++) {
+        for (const [t, c] of orders) if (Math.round(t * FPS) === i) m.command(c)
+        const { world, com } = m.advance(1 / FPS)
+        at.push(world.position.map((v) => [...v] as Vec3))
+        speeds.push(com[2])
+        const told = orders.find(([, c]) => c === stairs)![0] * FPS
+        // the first bone is a mark on the floor, not a part of the body
+        if (i > told) jolt = Math.max(jolt, ...at[i].map((p, k) => (Math.hypot(...p.map((v, c) => v - 2 * at[i - 1][k][c] + at[i - 2][k][c])) * FPS * FPS) / 9.81).slice(1))
+        if (before === undefined && Math.abs(m.ground(com[0], com[2])) > 0.05) before = (speeds[i] - speeds[i - 12]) * 5
+      }
+      expect(before, 'never came to the stairs').toBeDefined()
+      expect(before).toBeLessThan(1.3)
+      expect(jolt).toBeLessThan(60)
+    }
+  })
   // a shoe of 29 cm on a tread of 24: the heel has nowhere to stand but over the edge
   const { person, rig } = body(FIVE.tall)
   const sunk = (m: Moment[]) => Math.min(...m.flatMap((x) => [x.clearance.l, x.clearance.r]))

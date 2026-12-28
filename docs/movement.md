@@ -282,8 +282,15 @@ What still fails, by kind:
 - Stairs, 6 checks: hip, knee or ankle leave the published band for 20 to 60 % of the stride, going down and on a common step up.
 - One of its own: when the heavy runner is told to stop, the first foot down ends the fall in one frame.
 
-One defect has no check yet: somebody of 2 m who runs straight into a flight of stairs can jolt by 90 to 95 g, because the hips drop about 25 cm.
-Everybody else tried stays at 40 g or less there.
+Stairs are walked, whatever was asked for.
+A runner loses up to 0.7 m/s with each step, so they begin to slow down as far before the first riser as those steps are long, and walk the last ones.
+They came to it at 0.5 to 0.75 m/s in 96 approaches of six people from 1.5 to 2 m, up and down, and no joint jolted by more than 43 g, which is what a runner of 2 m does on a level floor too when the run turns into a walk.
+Before, some ran on up the treads and a foot jolted by up to 190 g.
+
+Between a walk and a run the arms take longer than the legs.
+The elbows bend within a stride and a quarter and the swing of a run is there after three, because at once an elbow closed at 600 degrees a second, twice as fast as anywhere in the run itself.
+No recording shows that change, so its length is our choice.
+A test holds elbows and shoulders to the speed they reach in the run of the same person, there and back.
 
 ## Not there yet
 

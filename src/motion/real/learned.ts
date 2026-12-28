@@ -379,9 +379,8 @@ export class Learned {
       // the curves of a flight count on one more tread: on the landing the walk takes over as the foot comes down, not when the next step is known
       kind = over?.kind ?? (under.kind === 'up' && next() <= under.y + 0.01 ? 'walk' : under.kind), onStairs = !this.inner.standing && (kind === 'up' || kind === 'down')
     if (onStairs) this.way = kind
-    const { goal: { speed: wish, run: asked }, runSpeed } = this.inner, wants = wish > 0 && (asked || wish > runSpeed * 1.02)
     // the arms begin as soon as the next step is known to be one, and calm down as soon as nobody wants to run any more
-    this.bends = clamp(this.bends + (((over?.kind ?? under.kind) === 'run' && wants ? 1 : -1) * Math.max(0.9, this.beat.rate) * dt), 0, BENDS.swing)
+    this.bends = clamp(this.bends + (((over?.kind ?? under.kind) === 'run' && this.inner.wish(under).run ? 1 : -1) * Math.max(0.9, this.beat.rate) * dt), 0, BENDS.swing)
     this.climb = clamp(this.climb + ((onStairs && this.stairs ? 1 : -1) * dt) / ONTO, 0, 1)
     const near = !this.stairs && !this.inner.standing && (this.edgeWithin(0.3 + 0.5 * speed * unit, e.heading) || Math.abs(feet.l.current.y - feet.r.current.y) > 0.01)
     this.yields = clamp(this.yields + ((onStairs && !this.stairs) || near ? dt : -dt) / YIELD, 0, 1)
