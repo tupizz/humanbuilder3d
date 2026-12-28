@@ -4,6 +4,9 @@ import { localRotations } from '../../src/body/joints.ts'
 import { forward, skin, skinMatrices, type Pose } from '../../src/body/pose.ts'
 import { restJoints } from '../../src/body/rig.ts'
 import { MARK, readSkin } from '../../src/body/skin.ts'
+import { readFolds } from '../../src/body/folds.ts'
+import { lying } from '../../src/clothes/moves.ts'
+import { usual } from '../../src/clothes/usual.ts'
 import { cutOut, MIDDLE, outfit } from '../../src/clothes/outfit.ts'
 import { prepareBase } from '../../src/head/base/face.ts'
 import { unpack } from '../../src/head/base/file.ts'
@@ -14,7 +17,7 @@ import { createPerson, type Person } from '../../src/person/person.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 
 const file = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url))
-export const data = await readSkin(file('body/data/person-2.bin')), base = prepareBase(await unpack(file('head/data/head-1.bin')))
+export const data = await readSkin(file('body/data/person-2.bin')), base = prepareBase(await unpack(file('head/data/head-1.bin'))), folds = await readFolds(file('body/data/folds-2.bin'))
 export const plan = refineNeck(planNeck(await unpack(file('person/data/neck-1.bin')), base.surfaces.skin, data), data), mark = data.worn.mark
 const middle = shapeWhole(data, base, plan, createPerson(1, MIDDLE)), cut = cutOut(middle.body, middle.measures)
 
@@ -33,5 +36,11 @@ export function sheets(person: Person) {
     const matrices = skinMatrices(rest, forward(rest, pose))
     return Object.fromEntries(Object.entries(all).map(([name, s]) => [name, skin(s.positions, s.skinIndex as Uint16Array, s.skinWeight as Float32Array, matrices)])) as Record<Sheet, Float32Array>
   }
-  return { person, shape, clothes, all, moved, bent: () => { const limb = (s: number) => ({ arm: { elbow: 1.5, abd: 0.4, flex: 0.5 * s }, leg: { flex: 0.7, knee: 1.2, abd: 0.1 } }); return moved({ rotations: localRotations(shape.measures, { l: limb(1), r: limb(-1), spine: { flex: 0.2 } }), translation: [0, 0, 0] }) } }
+  /** in a pose with the clothes fitted to it, as the page wears them */
+  const worn = (pose: Pose): Record<Sheet, Float32Array> => {
+    const cloth = lying(clothes, shape.body, shape.measures, folds, shape.scale)(pose), first = clothes.shirt.positions.length, matrices = skinMatrices(rest, forward(rest, pose)), out = moved(pose)
+    for (const [name, p] of [['shirt', cloth.subarray(0, first)], ['trousers', cloth.subarray(first)]] as const) out[name] = skin(p, all[name].skinIndex as Uint16Array, all[name].skinWeight as Float32Array, matrices)
+    return out
+  }
+  return { person, shape, clothes, worn, all, moved, standing: () => worn(usual(shape.measures, person, [[1, { action: 'stop' }]])[0]), bent: () => { const limb = (s: number) => ({ arm: { elbow: 1.5, abd: 0.4, flex: 0.5 * s }, leg: { flex: 0.7, knee: 1.2, abd: 0.1 } }); return moved({ rotations: localRotations(shape.measures, { l: limb(1), r: limb(-1), spine: { flex: 0.2 } }), translation: [0, 0, 0] }) } }
 }

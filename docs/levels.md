@@ -39,7 +39,7 @@ For people who are never seen up close, [crowd.md](crowd.md) has bodies of 16 kB
 ## Look and measure
 
 ```sh
-node tools/levels/look.ts out/look.png 560 20,180 31,32        # clay, without a browser: near, reduced, far
+node tools/levels/look.ts out/look.png 560 20,180 31,32        # clay, dressed for the pose, without a browser: near, reduced, far
 node tools/levels/film.ts change out/change                    # both changes of twelve people from four sides
 node tools/levels/film.ts away out/away.mp4 0                  # one of the twelve walks away
 node tools/levels/film.ts time out/time.json                   # 1, 10 and 50 people

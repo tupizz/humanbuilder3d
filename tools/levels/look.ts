@@ -1,4 +1,4 @@
-/** Clay pictures of the three versions side by side: `node tools/levels/look.ts <out.png> <pixels a person is tall> <azimuth,...> <seed,...> [head|bent]`. */
+/** Clay pictures of the three versions side by side: `node tools/levels/look.ts <out.png> <pixels a person is tall> <azimuth,...> <seed,...> [head|bent|rest]`. They stand with their clothes fitted to the pose; `bent` and `rest` show the clothes as they were cut. */
 import { readFileSync } from 'node:fs'
 import { createPerson } from '../../src/person/person.ts'
 import { vertexNormals } from '../../src/person/part.ts'
@@ -12,7 +12,7 @@ const [out, tall, turns, seeds, how = ''] = process.argv.slice(2), levels: (Onto
 const TONE = { body: [0.45, 0.3, 0.22], head: [0.45, 0.3, 0.22], shirt: [0.5, 0.55, 0.6], trousers: [0.16, 0.2, 0.3] }, rows: Uint8Array[][] = [], head = how === 'head'
 let wide = 0, high = 0
 for (const seed of seeds.split(',').map(Number)) {
-  const one = sheets(createPerson(seed)), at = how === 'bent' ? one.bent() : undefined, H = one.person.height, span = head ? 0.36 : H * 1.08, height = Math.round((+tall * span) / H), width = Math.round(height * (head ? 0.9 : how === 'bent' ? 0.8 : 0.45)), row: Uint8Array[] = []
+  const one = sheets(createPerson(seed)), at = how === 'bent' ? one.bent() : how === 'rest' ? undefined : one.standing(), H = one.person.height, span = head ? 0.36 : H * 1.08, height = Math.round((+tall * span) / H), width = Math.round(height * (head ? 0.9 : how === 'bent' ? 0.8 : 0.45)), row: Uint8Array[] = []
   for (const azimuth of turns.split(',').map(Number)) for (const onto of levels) {
     const positions: number[] = [], normals: number[] = [], colors: number[] = [], indices: number[] = []
     for (const name of SHEETS) {

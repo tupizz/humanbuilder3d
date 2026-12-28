@@ -66,8 +66,8 @@ for (const name of ['shirt', 'trousers'] as const) { const g = people[0].clothes
   for (const start of left) {
     const hollow = new Set([start]), edge = new Set<number>()
     for (const v of hollow) for (const w of near.get(v)!) (isIn(w) ? hollow : edge).add(w)
-    const at = [0, 1, 2].map((k) => [...edge].reduce((s, v) => s + middle[v * 3 + k], 0) / edge.size), far = (v: number) => Math.hypot(...at.map((c, k) => middle[v * 3 + k] - c))
-    const lid = [...edge].reduce((a, b) => (far(b) < far(a) ? b : a))
+    // the one furthest out in front: any other would leave a dent that shows as a dark spot
+    const lid = [...edge].reduce((a, b) => (middle[b * 3 + 2] > middle[a * 3 + 2] ? b : a))
     for (const v of hollow) left.delete(v), outwards.set(v, lid)
   }
 }
