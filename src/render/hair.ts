@@ -57,6 +57,8 @@ interface Fibre {
 
 /** Share of the hair before a seen point that is taken away. */
 const BEHIND = 0.7
+/** Where head and neck hide a window its light still comes in around them, from hair to hair and warmed by each. Without it the hair beside the neck is a black plate. */
+const AROUND = 1.2
 /** The ends are old and rough, and throw back less than the roots by this share. */
 const WORN = 0.78
 /** How much the shine off the surface takes the colour of the hair: white as the light it would make the bright ends look grey. */
@@ -127,7 +129,9 @@ class HairLightingModel extends THREE.LightingModel {
     reflectedLight.indirectDiffuse.addAssign(irradiance.mul(diffuseColor.rgb.pow(vec3(0.85)).add(f.floor)).mul(sky).div(Math.PI))
     for (const { at, light } of PANES) {
       const L = cameraViewMatrix.mul(vec4(at, 0)).xyz as V3
-      reflectedLight.indirectDiffuse.addAssign(scatter(f, L, vec3(light.r, light.g, light.b).mul(this.skull.open(L)) as V3, sky, 1.6))
+      const open = this.skull.open(L).toVar(), window = vec3(light.r, light.g, light.b)
+      reflectedLight.indirectDiffuse.addAssign(scatter(f, L, window.mul(open) as V3, sky, 1.6))
+      reflectedLight.indirectDiffuse.addAssign(window.mul(open.oneMinus()).mul(diffuseColor.rgb.pow(vec3(0.6))).mul(f.front).mul(AROUND / Math.PI))
     }
   }
 }

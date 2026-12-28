@@ -62,7 +62,7 @@ function past(skull: Skull | undefined, p: V, L: V): number {
 }
 
 /** As in src/render/hair.ts, where they are told. */
-const BEHIND = 0.7, ROLL = 0.7, ALONG = [0.6, 0.9] as const
+const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const
 const WORN = 0.78, TINT = 0.25
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
@@ -337,7 +337,11 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         around(n0, turn, ambient)
         const sky = (0.18 + 0.82 * Math.exp(-0.5 * Math.max(0, mean - less * 0.85 - seenThrough))) * front
         for (let k = 0; k < 3; k++) c[k] += (ambient[k] * (base[k] ** 0.85 + floor) * sky) / Math.PI
-        for (const { at, light } of panes) fibre(dir, n0, V_, at, light.map((x) => x * past(view.skull, P, at)) as V, base, sky, Math.exp(-mean), (own - 0.5) * 0.22, c, 1.6, shine, floor)
+        for (const { at, light } of panes) {
+          const open = past(view.skull, P, at)
+          fibre(dir, n0, V_, at, light.map((x) => x * open) as V, base, sky, Math.exp(-mean), (own - 0.5) * 0.22, c, 1.6, shine, floor)
+          for (let k = 0; k < 3; k++) c[k] += (light[k] * (1 - open) * base[k] ** 0.6 * front * AROUND) / Math.PI
+        }
       }
     }
     const [r, g, b] = tone(c)
