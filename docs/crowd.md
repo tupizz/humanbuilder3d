@@ -190,6 +190,40 @@ With four, 99 of 100 points of the first net would lie less than 8 mm elsewhere 
 A person 140 pixels tall has 12 mm to a pixel.
 `CARRY` in `tools/crowd/build.ts` sets the number, and `carry` in `crowd.json` tells it to the reader.
 
+## Numbers
+
+All of this was measured on one Mac that other work kept busy, with the twenty-four people of `--street`.
+
+| What | Plain | Brotli |
+| --- | --- | --- |
+| Both nets, once for everybody | 23.7 KB | 11.8 KB |
+| One person, shape and colors | 16.6 KB | 12.1 KB |
+| The clips of one person | 371 KB | 220 KB |
+| `crowd.json`, for each person | 8.2 KB | 1.5 KB |
+
+Making a person takes 14 to 34 seconds of four processes, most of it for the clips.
+
+`node tools/crowd/judge.ts 0,1` holds the clips of people in the street against the rules of the near engine, and `--spoiled` shows that each rule finds a fault put in on purpose.
+Of 2,568 values of the twenty-four people 7 are over their limit:
+
+| Rule | Limit | Worst | Over it |
+| --- | --- | --- | --- |
+| A planted foot slides | 5 mm | 2.9 mm | nobody |
+| A foot sinks into floor or stair | 3 mm | 4.0 mm | one, on stairs |
+| A joint jolts | 60 g | 20 g | nobody |
+| A joint is faster than recorded people | 1.5 times | 1.35 times | nobody |
+| A joint turns back for one frame | never | never | nobody |
+| A knee bends forwards | 3 degrees | 0.1 degrees | nobody |
+| A palm moves on the box | 30 mm | 25 mm | nobody |
+| Fall in the air, off gravity | 0.3 g | 0.31 g | two, as a run stops |
+| Speed gained in the air | 5 % | 5.2 % | one, as a run stops |
+| Two clips meet, place | 5 mm | 5.3 mm | one, from `run` into `stop-run` |
+| Two clips meet, speed | 0.1 m/s | 0.12 m/s | two, at a knee |
+| Two clips meet, turn | 1 degree | 0.7 degrees | nobody |
+
+A seam is measured by how much worse it is than any other moment of the same two clips.
+The speed of the leg that lands there does not count, for the floor stops that foot at every step.
+
 ## Notices
 
 - `mhr.txt` and `gnm-head.txt` have to travel with the people: body and head were learned from those models.
