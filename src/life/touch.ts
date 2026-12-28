@@ -400,11 +400,14 @@ export class Touch {
     }
     if (folded) {
       // the hand on top holds the other upper arm, the one below goes in between that arm and the ribs
-      for (const [limb, other] of [[a, b], [b, a]]) {
-        const palm = limb.balls[ARM], way = less(other.elbow, other.shoulder)
-        push(dot(less(palm.at, along(other.shoulder, other.elbow, GRIP)), way) / long(way), 0.5 * folded)
+      const way = less(b.elbow, b.shoulder)
+      push(dot(less(a.balls[ARM].at, along(b.shoulder, b.elbow, GRIP)), way) / long(way), 0.5 * folded)
+      // the hand below goes behind the middle of the forearm on top, and wrist and fingers do not look out over it
+      const fore = less(a.wrist, a.elbow)
+      for (const k of [ARM - 1, ARM, ARM + HAND.middle]) {
+        const { at } = b.balls[k], line = along(a.elbow, a.wrist, clamp(dot(less(at, a.elbow), fore) / dot(fore, fore), 0, 1))
+        push(k === ARM ? at[1] - line[1] : Math.max(0, at[1] - line[1]), 0.5 * folded)
       }
-      push(Math.min(0, b.balls[ARM].at[1] - a.elbow[1] - 0.05), 0.5 * folded)
       grip(a, along(b.shoulder, b.elbow, GRIP), (p) => shape.fromArm(b, p), folded)
       push(Math.max(0, shape.fromUpper(a, b.balls[ARM].at) - b.balls[ARM].radius - SPARE), 0.4 * folded)
       push(shape.forearms(a, b)[1], 0.7 * folded)
