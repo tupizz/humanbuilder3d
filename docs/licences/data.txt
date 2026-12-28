@@ -1,0 +1,40 @@
+Open data
+=========
+
+Numbers in humanbuilder3d were worked out from the data sets below. None of the data sets is included.
+
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+
+  International Skin Spectra Archive (ISSA). https://doi.org/10.6084/m9.figshare.28228571
+  By Yan Lu, Kaida Xiao, Michael Pointer, Ruili He, Sicong Zhou, Ahmed Nasseraldin, Suchitra Sueeprasan, Cheng Gao,
+  Changjun Li, Ali Sohaib, Yuanyuan He, Yoko Mizokomi, Mengmeng Wang, Esther Perales Romero, Faraedon Zardawi,
+  Lesley Gill, Ningfang Liao and Sophie Wuerger.
+  Changed: we reduced 9,195 spectra to a mean and two axes, melanin and blood, and turned those into two short curves of colour.
+
+  A public data set of walking, 42 adults, 2018. https://doi.org/10.6084/m9.figshare.5722711
+  By Claudiane Fukuchi, Reginaldo Fukuchi and Marcos Duarte.
+  Changed: we averaged the joint angles over the people at three speeds and rounded them to whole degrees.
+
+  A public data set of running, 2017. https://doi.org/10.6084/m9.figshare.4543435
+  By Reginaldo Fukuchi, Claudiane Fukuchi and Marcos Duarte.
+  Changed: we averaged joint angles, times and the rise of the body over the people at two speeds, and rounded them.
+
+Given to the public domain with CC0, named here with thanks
+
+  Reznick and others 2021, stairs. https://doi.org/10.6084/m9.figshare.c.5175254
+  Van Criekinge and others 2023, walking of 138 adults. https://doi.org/10.6084/m9.figshare.24192480
+  Lencioni, Carpinella, Rabuffetti, Marzegan and Ferrarin 2019, walking and stairs. https://doi.org/10.6084/m9.figshare.c.4494755
+
+Under the MIT License, whose text has a file of its own
+
+  StayStill, Eneko Atxa Landa, Elena Lazkano, Igor Rodriguez Rodriguez and Taras Kucherenko 2026. https://zenodo.org/records/18741736
+  Its authors ask to be cited: "StayStill: A Large-Scale 3D Idle Animation Dataset", arXiv:2605.13693.
+  Changed: cut into short pieces of people waiting. Used where people wait.
+
+Works of the United States Government
+
+  ANSUR II, U.S. Army Natick Soldier Research, Development and Engineering Center, 2012.
+  Growth charts, U.S. Centers for Disease Control and Prevention (CDC), 2000. https://www.cdc.gov/growthcharts
+  The CDC and the U.S. Government do not endorse humanbuilder3d. The charts are free of charge on the CDC website.
+
+Other papers whose published numbers are used are listed in docs/SOURCES.md of the repository.
