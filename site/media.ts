@@ -1,0 +1,106 @@
+/**
+ * node site/media.ts [first|bodies|...] : makes the pictures and films of the site from living people, with the library as it is now.
+ * `first` is the person the start opens with and the bones they form from; run it again when that person, the light or the framing changes.
+ */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium, type Page } from 'playwright'
+import { createServer } from 'vite'
+
+const wanted = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
+const out = join(import.meta.dirname, 'media')
+mkdirSync(out, { recursive: true })
+const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+await server.listen()
+const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
+const open = async (width: number, height: number, scale = 2): Promise<Page> => {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
+  page.on('pageerror', (e) => console.error('page:', e.message))
+  await page.goto(new URL('/site/studio.html', server.resolvedUrls!.local[0]).href)
+  await page.waitForFunction('window.STUDIO', undefined, { timeout: 60_000 })
+  return page
+}
+/** What stands before the ground, cut out of it: what differs between a dark and a light ground is ground. */
+async function cut(page: Page, quality: number): Promise<Buffer> {
+  const on = async (level: number) => {
+    await page.evaluate(`STUDIO.ground(${level})`)
+    await page.waitForTimeout(500)
+    return (await page.screenshot()).toString('base64')
+  }
+  const dark = await on(0), light = await on(0.25)
+  await page.evaluate('STUDIO.ground()')
+  return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)}, ${quality})`) as string, 'base64')
+}
+const webp = (name: string, png: Buffer, quality = 82) => {
+  const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), from = join(dir, 'a.png')
+  writeFileSync(from, png)
+  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', from, '-o', join(out, name)])
+  rmSync(dir, { recursive: true })
+}
+/** `[options, x, facing]` for each person, then where the camera looks. */
+const SCENES: Record<string, { size: [number, number]; people: unknown[]; look: [number[], number, number] }> = {
+  bodies: {
+    size: [1440, 720],
+    people: [
+      [{ seed: 21, sex: 'female', height: 1.52, weight: 47, age: 71 }, -1.65],
+      [{ seed: 12, sex: 'male', height: 1.93, weight: 84, age: 27 }, -0.85],
+      [{ seed: 7, sex: 'female', height: 1.68, weight: 64 }, 0],
+      [{ seed: 33, sex: 'male', height: 1.74, weight: 118, age: 45 }, 0.9],
+      [{ seed: 5, sex: 'female', height: 1.8, weight: 72, age: 22 }, 1.75],
+    ],
+    look: [[0, 0.98, 0], 2.25, 0],
+  },
+  clothes: {
+    size: [1440, 720],
+    people: [['#7a2e2e', '#2c2c30'], ['#d9d2c3', '#3b4a5c'], ['#2f4a3c', '#b9a88a'], ['#31415e', '#22211f']].map(([shirt, trousers], i) => [{ seed: 40 + i * 3, hair: { style: ['bob', 'crop', 'afro', 'sidepart'][i] }, sex: i % 2 ? 'male' : 'female' }, -1.05 + i * 0.7, { shirt, trousers }]),
+    look: [[0, 1.12, 0], 1.45, 0],
+  },
+}
+const FACES = [
+  { seed: 7, sex: 'female', height: 1.68, weight: 64 }, { seed: 118, sex: 'male', age: 68, origins: { africa: 1 }, hair: { style: 'coils', color: 'gray' } }, { seed: 52, sex: 'female', age: 24, origins: { eastAsia: 1 }, hair: { style: 'bob' } }, { seed: 91, sex: 'male', age: 36, origins: { americas: 1, europe: 1 }, hair: { style: 'curlytop' } },
+]
+const HAIR = ['buzz', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
+
+try {
+  if (wants('first')) {
+    const page = await open(600, 660)
+    const figure = await page.evaluate('STUDIO.first()') as object
+    await page.waitForTimeout(800)
+    writeFileSync(join(out, 'first.webp'), await cut(page, 0.84))
+    writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
+    await page.close()
+  }
+  for (const [name, { size, people, look }] of Object.entries(SCENES)) if (wants(name)) {
+    const page = await open(...size)
+    await page.evaluate(`STUDIO.stand(${JSON.stringify(people)}, ${JSON.stringify(look)})`)
+    await page.waitForTimeout(2500)
+    webp(`${name}.webp`, await page.screenshot())
+    await page.close()
+  }
+  for (const [name, list] of [['face', FACES], ['hair', HAIR.map((style, i) => ({ seed: 60 + i, hair: { style }, age: 22 + i * 2 }))]] as const) if (wants(name)) {
+    const page = await open(480, 600)
+    for (const [i, who] of list.entries()) {
+      await page.evaluate(`STUDIO.head(${JSON.stringify(who)}, ${name === 'hair' ? 42 : 18}, ${name === 'hair' ? 0.42 : 0.36})`)
+      await page.waitForTimeout(1500)
+      webp(`${name}-${name === 'hair' ? HAIR[i] : i + 1}.webp`, await page.screenshot(), 80)
+    }
+    await page.close()
+  }
+  for (const [name, size, seconds] of [['walk', [960, 720], 4], ['look', [720, 720], 6]] as const) if (wants(name)) {
+    const page = await open(size[0], size[1], 1.5), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 30
+    await page.evaluate(`STUDIO.film(${JSON.stringify(name)})`)
+    // every picture is asked for by its time, so the film is smooth however busy this computer is
+    for (let i = 0; i < seconds * FPS; i++) {
+      await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
+      writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), await page.screenshot())
+    }
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-c:v', 'libx264', '-crf', '25', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', join(out, `${name}.mp4`)])
+    webp(`${name}.webp`, execFileSync('cat', [join(dir, '0000.png')], { maxBuffer: 1e8 }))
+    rmSync(dir, { recursive: true })
+    await page.close()
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}

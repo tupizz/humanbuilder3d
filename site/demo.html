@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>humanbuilder3d: 3D people for three.js</title>
     <meta name="description" content="humanbuilder3d makes 3D people in code. You change their height, weight, age, face and hair, in the browser." />
     <meta property="og:type" content="website" />
@@ -23,8 +24,11 @@
       <canvas></canvas>
       <img id="poster" src="/src/viewer/shell/first.webp" alt="" fetchpriority="high" />
       <script>
+        // the tabs of the views stand beside each other when the address names one
+        const asked = new URLSearchParams(location.search)
         // another person, another tab or a still moment has no picture
         if (location.search.replace(/^\?(gl=1|lang=\w+)?$/, '')) document.querySelector('#poster').remove()
+        if (!asked.has('view')) asked.set('view', 'person'), history.replaceState(null, '', `?${asked}`)
       </script>
       <div id="tabs"></div>
       <button id="language" type="button"></button>

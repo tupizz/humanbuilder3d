@@ -1,0 +1,34 @@
+/** The start: words and picture stand first, then the scene comes in behind them, ready in every part before anybody sees it. */
+import '../copy.ts'
+import { createMaking } from './making.ts'
+
+const root = document.documentElement, hero = document.querySelector<HTMLElement>('.hero')!, failed = hero.querySelector<HTMLElement>('.failed')!
+const making = createMaking(hero)
+const KEPT = 'made-1'
+try { if (localStorage.getItem(KEPT)) root.classList.add('back') } catch { /* a browser that keeps nothing sees the bones at once */ }
+
+/** The page without its scene still has the person in a picture, the code and the command. */
+function give(why: unknown): void {
+  root.classList.remove('making')
+  failed.hidden = false
+  failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
+  failed.querySelector('button')!.onclick = () => location.reload()
+  console.error(why)
+}
+
+// after the first picture is on the screen
+requestAnimationFrame(() => setTimeout(async () => {
+  try {
+    const { open } = await import('./scene.ts')
+    const show = await open(hero, making.progress)
+    await making.done()
+    root.classList.add('shown')
+    show()
+    root.classList.remove('making')
+    setTimeout(() => root.classList.add('gone'), 400)
+    try { localStorage.setItem(KEPT, '1') } catch { /* next time as this time */ }
+    Object.assign(window, { READY: true })
+  } catch (why) {
+    give(why)
+  }
+}))

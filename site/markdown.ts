@@ -1,0 +1,67 @@
+/** Turns the files of docs/ into pages. The files are the only source: the site adds nothing to what they say. */
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+import { Marked } from 'marked'
+import { REPO } from './address.ts'
+import { box, type Lang } from './layout.ts'
+import { addressOf, docs, EXAMPLES } from './pages.ts'
+import { escape, paint } from './paint.ts'
+
+export const root = join(import.meta.dirname, '..')
+export const read = (file: string) => readFileSync(join(root, file), 'utf8')
+/** As GitHub names the headings, so that one link works in both places. */
+export const slug = (text: string) => text.replace(/<[^>]+>|`/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-')
+
+/** Where a link of a file in the repository leads on the site. `md` asks for the plain Markdown pages. */
+export function lead(to: string, from: string, lang: Lang, md = false): string {
+  if (/^(https?:|mailto:|#)/.test(to)) return to
+  const [path, part] = to.split('#'), file = relative(root, join(root, dirname(from), path)).replace(/\/$/, ''), hash = part ? `#${part}` : ''
+  const doc = docs.find((d) => d.file === file || d.pt?.file === file)
+  if (doc) return addressOf(doc, doc.pt?.file === file ? 'pt' : lang === 'pt' && doc.pt ? 'pt' : 'en') + (md ? '.md' : '') + hash
+  const example = EXAMPLES.find((e) => file === `examples/${e}`)
+  if (example) return `/examples#${example}`
+  if (file === 'examples' || file === 'examples/README.md') return '/examples'
+  if (!existsSync(join(root, file))) throw new Error(`${from} links to ${to}, which does not exist`)
+  return `${REPO}/blob/main/${file}${hash}`
+}
+
+export interface Part { depth: number; id: string; text: string }
+export interface Page { title: string; about: string; html: string; parts: Part[]; /** what the search reads, by heading */ words: { id: string; text: string; body: string }[] }
+
+export function render(file: string, lang: Lang): Page {
+  const parts: Part[] = [], copy = lang === 'pt' ? 'Copiar' : 'Copy', words: Page['words'] = []
+  const marked = new Marked({
+    renderer: {
+      heading({ tokens, depth }) {
+        const html = this.parser.parseInline(tokens), text = html.replace(/<[^>]+>/g, '')
+        let id = slug(html)
+        for (let n = 1; parts.some((p) => p.id === id); n++) id = `${slug(html)}-${n}`
+        parts.push({ depth, id, text })
+        return depth === 1 ? `<h1 id="${id}">${html}</h1>` : `<h${depth} id="${id}"><a href="#${id}">${html}</a></h${depth}>`
+      },
+      code: ({ text, lang: kind = '' }) => (kind === 'ts signature' ? `<pre class="signature" tabindex="0"><code>${paint(text, 'ts')}</code></pre>` : box(paint(text, kind), copy)),
+      link({ href, tokens }) {
+        return `<a href="${escape(lead(href, file, lang))}">${this.parser.parseInline(tokens)}</a>`
+      },
+      image: ({ href, text }) => `<img src="${/^https?:/.test(href) ? href : `/${relative(root, join(root, dirname(file), href))}`}" alt="${escape(text)}" loading="lazy" />`,
+      table(token) {
+        const row = (cells: typeof token.header, tag: string) => `<tr>${cells.map((c) => `<${tag}>${this.parser.parseInline(c.tokens)}</${tag}>`).join('')}</tr>`
+        return `<div class="table" tabindex="0"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((r) => row(r, 'td')).join('')}</tbody></table></div>`
+      },
+    },
+  })
+  const text = read(file).replace(/<!--[^]*?-->\n*/g, ''), html = marked.parse(text) as string
+  // the search reads whole sentences, so it is given the text between two headings
+  const pieces = html.split(/(?=<h[1-6] id=")/)
+  for (const piece of pieces) {
+    const id = piece.match(/^<h[1-6] id="([^"]*)"/)?.[1]
+    if (id === undefined) continue
+    const plain = piece.replace(/<button[^]*?<\/button>/g, '').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+    words.push({ id, text: parts.find((p) => p.id === id)!.text.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'), body: plain.slice(0, 1200) })
+  }
+  const first = text.split('\n').find((l) => l && !/^[#!<`|-]/.test(l)) ?? ''
+  return { title: parts[0]?.text ?? '', about: first.replace(/[`*]|\[([^\]]*)\]\([^)]*\)/g, '$1'), html, parts, words }
+}
+
+/** The same file as plain Markdown, with links that lead to other plain pages. */
+export const plain = (file: string, lang: Lang) => read(file).replace(/<!--[^]*?-->\n*/g, '').replace(/(\]\()([^)\s]+)(\))/g, (_, a, to, b) => a + lead(to, file, lang, true) + b)

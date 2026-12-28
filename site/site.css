@@ -1,0 +1,59 @@
+/* The look of the demo carried on: warm dark ground, light capsules, the letters of the system. */
+:root {
+  color-scheme: dark;
+  --ground: #2b2826;
+  --raised: #35312e;
+  --code: #211f1d;
+  --line: #4a4541;
+  --ink: #f7f6f3;
+  --soft: #c9c4bd;
+  --paper: #f7f6f3;
+  --on-paper: #1d1c1a;
+  --paper-line: #dedbd5;
+  --note: #a39c94;
+  --text: #d8bd8f;
+  --word: #b9c4d6;
+  --number: #e0a58a;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 17px/1.55 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+}
+*, ::before, ::after { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body { margin: 0; }
+h1, h2, h3, p, figure, pre, ul, ol, dl, dd { margin: 0; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.1; font-weight: 650; letter-spacing: -0.015em; }
+p, li { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+img, video { display: block; max-width: 100%; height: auto; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 6px; }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 9; padding: 10px 16px; background: var(--paper); color: var(--on-paper); border-radius: 999px; }
+.skip:focus { top: 8px; }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 clamp(16px, 2.6vw, 40px); background: var(--ground); font-size: 16px; }
+.bar a { text-decoration: none; }
+.name { font-weight: 650; letter-spacing: -0.01em; }
+.bar nav { display: flex; align-items: center; margin-right: -10px; }
+.bar nav > * { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 clamp(8px, 1.2vw, 14px); color: var(--soft); background: none; border: 0; }
+.bar nav > :hover, .bar nav > [aria-current] { color: var(--ink); }
+
+.foot { display: flex; flex-wrap: wrap; gap: 4px 28px; padding: 28px clamp(16px, 2.6vw, 40px) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--soft); }
+.foot a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.foot a:hover { color: var(--ink); text-decoration: underline; }
+
+.code { position: relative; background: var(--code); border-radius: 14px; }
+.code pre { overflow-x: auto; padding: 18px 20px; font: 14px/1.6 var(--mono); tab-size: 2; border-radius: inherit; }
+.code code { font: inherit; }
+.code i { font-style: normal; }
+.code .note { color: var(--note); }
+.code .text { color: var(--text); }
+.code .word { color: var(--word); }
+.code .number { color: var(--number); }
+.copy { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 14px; font-size: 14px; border: 0; border-radius: 999px; background: var(--paper); color: var(--on-paper); }
+.copy::before { content: ''; position: absolute; inset: -4px; }
+.copy:hover { opacity: 0.88; }
+html:not(.live) .copy { display: none; }

@@ -1,0 +1,69 @@
+.home .bar { position: absolute; inset: 0 0 auto; background: none; }
+.hero { position: relative; }
+/* the backdrop of the studio, there before the studio */
+.stage { position: absolute; inset: 0 0 auto; height: var(--stage); overflow: hidden; background: radial-gradient(85% 100% at 50% 36%, #46423e, #2b2826); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.35s linear; touch-action: pan-y; }
+.shown .stage canvas { opacity: 1; }
+.figure { position: absolute; top: 0; left: 50%; height: 100%; aspect-ratio: var(--shape); transform: translateX(-50%); }
+.figure > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.figure img { width: 100%; height: 100%; max-width: none; }
+.gone .figure { visibility: hidden; }
+
+/* While somebody is made: bones to begin with, and the finished person rising out of the floor as the parts arrive.
+   Only transform and opacity move, so this goes on while the page itself is busy. */
+.bones { fill: none; stroke: #cfc8bf; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.ruler { fill: #c9c4bd; stroke: #c9c4bd; stroke-width: 1.4; font: 17px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; opacity: 0; transition: opacity 0.5s; }
+.ruler text { stroke: none; }
+.line { opacity: 0; border-top: 1.5px solid #f7f6f3; transform: translateY(var(--at, 100%)); transition: opacity 0.4s; }
+.making .bones { opacity: 0.75; }
+.making .ruler, .making .line { opacity: 1; }
+.making .clip { overflow: hidden; }
+.words, .panel, .made, .home .bar { transition: opacity 0.5s; }
+.making :is(.panel, .made, .get) { opacity: 0; pointer-events: none; }
+/* somebody who was here before has the files: the bones show only if it takes longer than that */
+.back.making :is(.bones, .ruler, .line) { animation: late 0.3s 0.4s backwards; }
+@keyframes late { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .making :is(.ruler, .line) { opacity: 0; }
+  .making .bones { opacity: 0.75; }
+  .clip { transition: opacity 0.4s; }
+  .making .clip { opacity: 0; }
+}
+
+.words { position: relative; padding: 68px 16px 0; }
+.words h1 { font-size: 32px; }
+.words p { margin-top: 8px; font-size: 16px; line-height: 1.4; color: var(--soft); max-width: 34ch; }
+.panel { background: var(--paper); color: var(--on-paper); padding: 10px 16px 8px; }
+.acts { display: flex; gap: 6px; margin-bottom: 2px; }
+.acts button { min-height: 44px; padding: 0 18px; border: 1px solid var(--paper-line); border-radius: 999px; background: none; }
+.acts #another { background: var(--on-paper); border-color: var(--on-paper); color: var(--paper); }
+.acts button:active { transform: scale(0.97); }
+.row { display: grid; grid-template-columns: 58px 1fr 66px; align-items: center; gap: 10px; height: 44px; font-size: 16px; }
+.row input { width: 100%; height: 44px; margin: 0; accent-color: var(--on-paper); }
+.row output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.failed { position: relative; margin: 12px 16px; padding: 12px 16px; background: var(--paper); color: var(--on-paper); border-radius: 18px; font-size: 16px; }
+.failed button { min-height: 44px; margin-left: 4px; padding: 0 16px; border: 1px solid var(--on-paper); border-radius: 999px; background: none; }
+.made, .get { padding: 28px 16px 0; }
+.made h2, .get h2 { font-size: 20px; margin-bottom: 12px; }
+.made > a, .get > a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; }
+.get { padding-block: 40px 64px; }
+
+/* on a phone the person stands between the words and the controls */
+.hero { --below: 208px; --stage: calc(100svh - var(--below)); }
+.words { height: var(--stage); min-height: 420px; pointer-events: none; }
+.stage { min-height: 420px; }
+
+@media (min-width: 900px) {
+  .hero { --stage: max(100svh, 680px); display: grid; grid-template: 1fr auto / minmax(0, 1fr) 400px; column-gap: 40px; min-height: var(--stage); padding: 0 clamp(24px, 2.6vw, 40px) 40px; }
+  .words { grid-area: 1 / 1 / 3 / 2; height: auto; padding: clamp(96px, 14vh, 150px) 0 0; }
+  .words h1 { font-size: clamp(44px, 4.4vw, 68px); line-height: 0.98; max-width: 6.2em; }
+  .words p { margin-top: 20px; font-size: 19px; max-width: 19em; }
+  .panel, .made { grid-column: 2; position: relative; }
+  .made { grid-row: 1; align-self: end; padding: 80px 0 20px; }
+  .made .code pre { font-size: 13px; max-height: 300px; }
+  .panel { grid-row: 2; border-radius: 18px; padding: 14px 18px 10px; }
+  .failed { grid-column: 2; margin: 0; }
+  .get { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 28px; padding: 40px clamp(24px, 2.6vw, 40px) 72px; }
+  .get h2 { margin: 0; font-size: 26px; }
+  .get > a { margin: 0; }
+}
