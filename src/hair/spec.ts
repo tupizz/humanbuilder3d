@@ -80,6 +80,36 @@ const pick = <T extends string>(value: string | undefined, allowed: readonly T[]
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
 
+/** Per cent of people at 25, 35 .. 75 and 85, by where their forebears come from. */
+interface Shares { europe: number[]; africa: number[]; eastAsia: number[] }
+
+/**
+ * Men whose hair went back clearly (Norwood III and worse), and those who keep only the ring at the sides (VI and VII).
+ * Europe: Norwood 1975, 1000 men. Africa: Adamu, Shehu and Ogunbiyi 2020, 400 men of Kano, only ten of them past 70. East Asia: Su and Chen 2007, 740 men of Taiwan from 40 on, and Paik et al. 2001, Korea, before that.
+ */
+const BALD: Record<'gone' | 'ring', Shares> = {
+  gone: { europe: [12, 38, 45, 52, 65, 64, 70], africa: [11, 12, 24, 27, 41, 50, 50], eastAsia: [2, 4, 16, 20, 34, 38, 38] },
+  ring: { europe: [1, 3, 7, 10, 23, 22, 30], africa: [0, 2, 3, 7, 9, 20, 20], eastAsia: [0, 0, 1, 4, 7, 12, 12] },
+}
+/** Women whose hair is thin on top. Europe: Gan and Sinclair 2005, 717 women of Australia. East Asia: Paik et al. 2001, Korea. Africa: no count by age found, so the middle of the two, a guess. */
+const THIN: Shares = { europe: [12, 17, 25, 28, 41, 54, 57], africa: [6, 10, 15, 18, 26, 39, 41], eastAsia: [0, 2, 4, 7, 12, 25, 25] }
+
+/** 0..1. The Americas count as East Asia, the west of Asia as Europe: guesses, nobody counted them by age. */
+function shareAt({ europe, westAsia, africa, eastAsia, americas }: Person['origins'], shares: Shares, age: number): number {
+  const at = Math.max(0, Math.min(5.999, (age - 25) / 10)), i = Math.floor(at)
+  const of = (list: number[]) => list[i] + (list[i + 1] - list[i]) * (at - i)
+  const all = europe + westAsia + africa + eastAsia + americas || 1
+  return ((europe + westAsia) * of(shares.europe) + africa * of(shares.africa) + (eastAsia + americas) * of(shares.eastAsia)) / all / 100
+}
+
+/** How much hair a man has lost, 0..1: over 0.15 his temples are bare, from 0.35 on the crown thins too, over 0.7 only the ring is left. `rank` says which of a hundred men he is, the first loses most, and stays his for life. */
+function lossOf(age: number, rank: number, origins: Person['origins']): number {
+  const young = clamp01((age - 16) / 9), ring = young * shareAt(origins, BALD.ring, age), gone = young * shareAt(origins, BALD.gone, age)
+  if (rank < ring) return 1 - 0.3 * (rank / ring)
+  if (rank < gone) return 0.7 - 0.55 * ((rank - ring) / (gone - ring))
+  return 0.15 * young * (1 - (rank - gone) / (1 - gone)) ** 2
+}
+
 /** Radius and turn length of each kind of hair, mm, by eye. */
 const COIL: Record<Curl, [number, number]> = { straight: [0, 100], wavy: [4.5, 55], curly: [6, 24], coily: [1.9, 5.5] }
 
@@ -93,10 +123,9 @@ export function hairSpec(person: Person): HairSpec {
 
   // Pattern loss: share of men and of women who show it by age (docs/SOURCES.md).
   const lossDraw = random.next()
-  const depthDraw = random.next()
-  const chance = male ? clamp01((age - 14) * 0.0165) : 0
-  const loss = male && lossDraw < chance ? clamp01(0.15 + depthDraw * 0.6 * clamp01((age - 14) / 30) + Math.max(0, age - 40) * 0.008) : 0
-  const thinning = !male && age >= 18 && random.next() < clamp01(0.12 + (age - 25) * 0.0085) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
+  const crownDraw = random.next()
+  const loss = male ? lossOf(age, lossDraw, person.origins) : 0
+  const thinning = !male && age >= 18 && random.next() < shareAt(person.origins, THIN, age) ? 0.15 + random.next() * 0.3 + Math.max(0, age - 45) * 0.01 : 0
 
   const older = clamp01((age - 30) / 40), late = clamp01((age - 45) / 20)
   const bare = wanted.length === 'bald' && !wanted.style
@@ -159,7 +188,7 @@ export function hairSpec(person: Person): HairSpec {
     top, side, nape, fade, way, parting, lift, level,
     bangs: shape.bangs ?? 'none', layers: shape.layers ?? 0, frame: shape.frame ?? 0, chop: shape.chop ?? 0, tie: shape.tie ?? null, bun: shape.bun ?? false,
     recession: male ? clamp01(loss * 1.2 + clamp01((age - 25) / 100) * 0.3) : 0,
-    crown: cut === 'bald' ? 1 : cut === 'shaved' ? 0 : loss > 0.35 ? clamp01((loss - 0.35) * 1.8) : 0,
+    crown: cut === 'bald' ? 1 : cut === 'shaved' ? 0 : loss > 0.35 ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0,
     thinning,
     male,
     adult: clamp01((age - 8) / 10),
