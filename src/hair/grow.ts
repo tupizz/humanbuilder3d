@@ -265,7 +265,7 @@ function growLong(g: Growth): Strand[] {
   const curly = spec.curl === 'curly'
   // Behind the head hair comes to lie on back and shirt and goes on down; in front it would lie across the collarbone.
   const full = !curly && spec.cut === 'long'
-  const rests = (p: V3) => full && p[2] < at.origin[2] && field.distance(p[0], p[1], p[2]) < 0.012
+  const rests = (p: V3) => p[2] < at.origin[2] && field.distance(p[0], p[1], p[2]) < 0.012
   const radius = spec.curl === 'straight' ? 1.2 : curly ? 6.5 : spec.radius * 1.9
   const pitch = spec.curl === 'straight' ? 160 : curly ? 45 : spec.pitch * 1.7
   const shrink = curly ? 0.62 : 1
@@ -550,7 +550,7 @@ function growRopes(g: Growth): Strand[] {
   if (!short) roots.push(...bare)
   /** The first point below the chin from where a rope runs more to the side than down. */
   const lies = (points: V3[]) => {
-    const i = points.findIndex(([x, y, z], i) => i > 2 && i < points.length - 1 && scalp.local(points[i])[1] < -60 && Math.hypot(points[i + 1][0] - x, points[i + 1][2] - z) > 0.9 * (y - points[i + 1][1]))
+    const i = points.findIndex(([x, y, z], i) => i > 2 && i < points.length - 1 && scalp.local(points[i])[1] < -60 && !(z < at.origin[2] && field.distance(x, y, z) < 0.012) && Math.hypot(points[i + 1][0] - x, points[i + 1][2] - z) > 0.9 * (y - points[i + 1][1]))
     return i < 0 ? points.length : i
   }
   for (const [i, { root, q }] of roots.entries()) {
@@ -688,11 +688,23 @@ function growTied(g: Growth): Strand[] {
       // Out of the tie, over, and down, widest a hand below it.
       const wide = (5 + (curly ? 26 : 15) * smoothstep(0, 90, s) * (1 - 0.45 * smoothstep(90, length, s))) * r
       const p = add(tie, [(Math.cos(a) * wide) / 1000, (12 * smoothstep(0, 25, s) - Math.max(0, s - 22) + Math.sin(a) * 4) / 1000, (-back * smoothstep(0, 45, s) + Math.sin(a) * wide) / 1000])
-      field.clear(p, 0.002)
       points.push(p)
+      if (field.distance(p[0], p[1], p[2]) > 0.002) continue
+      // On the back it goes on from where it came down, as far as it is long.
+      const from = points[points.length - 2] ?? tie, n = field.normal(p, [0, 0, -1]), down = normalize(add([0, -1, 0], scale(n, n[1])))
+      points[points.length - 1] = add(from, scale(down, long / steps / 1000))
+      field.clear(points[points.length - 1], 0.002 + 0.006 * r * random.next())
+      while (points.length <= steps) {
+        const last = points[points.length - 1], m = field.normal(last, n), next = add(last, scale(normalize(add([0, -1, 0], scale(m, m[1]))), long / steps / 1000))
+        field.clear(next, 0.002 + 0.006 * r * random.next())
+        points.push(next)
+      }
+      break
     }
-    const width = (curly ? 13 : 5.5) * (0.6 + 0.8 * random.next())
-    push(wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.5, centre), width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, 0.3)
+    smooth(points)
+    const width = (curly ? 13 : 5.5) * (0.6 + 0.8 * random.next()), path = wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.5, centre)
+    for (let k = 1; k < path.length; k++) field.clear(path[k], 0.0012)
+    push(path, width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, 0.3)
   }
   fineHairs(g, push, random)
   return out
