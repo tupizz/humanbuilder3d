@@ -208,6 +208,7 @@ Each number is the median person, 95 of 100 people, and the highest.
 | Something light | 1 | 15 | | 0 | 4.6 | | 0 |
 
 One stride against the next, 1503 pairs of 137 people walking: place 29 mm (95 of 100 pairs under 66), speed 0.20 m/s (0.55), angle 3.9 degrees (10).
+Ours, 32 pairs of five people at their own pace: 22 mm, 0.20 m/s and 3.8 degrees, so strides are as uneven as measured but for place, and `UNEVEN` stays at 0.45: at 0.6 speed and angle are past the people.
 So nobody walks the same stride twice within 1 degree, and a cycle that repeats exactly is unlike people.
 
 What follows for the limits. The first is in `JOINS` since `move-real-1`; the others are proposals and `ALLOWED` is unchanged:
@@ -372,6 +373,8 @@ People stop from a run faster than one expects.
 From the moment the braking foot is down the recorded ones took 0.8 to 0.9 s to stand nearly still from 2 to 2.6 m/s, and their hips were up again after 0.5 to 0.6 s; ours do the same within a tenth of a second.
 Their trunk went back by 8 to 11 degrees against how they stood, ours by 7 to 11.
 Four recordings of a few young people are all we have: nothing says how somebody old or heavy does it.
+In all four one forearm comes up a last time as the last foot lands, while the other goes down.
+Our arms now finish that swing and hang 0.8 s later; they used to sink from half of the speed on, up to 60 degrees below the recorded forearm.
 
 The body of a runner who stops is further ahead of the foot that lands than the recorded one was.
 It used to be drawn back: four of seven people slowed down, one of them from 2.4 to 1.0 m/s in 0.15 s, and sped up again.
