@@ -20,3 +20,9 @@ Today it makes adults from 18 to 90. Children, carrying things and crowds are pl
 - [Sources](docs/SOURCES.md): every published number the code relies on
 
 The shape of the body is learned from [MHR](docs/licences/mhr.txt) (Meta) and the shape of the head from [GNM Head](docs/licences/gnm-head.txt) (Google), both under Apache 2.0. No generated person copies a real one.
+
+## Licence
+
+Our code is under the [MIT License](LICENSE). Each data file keeps the licence of its source, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Some movement comes from the CMU motion capture database. You may use it in a product you sell, but you may not sell the data itself, even converted, so those files are not open source in the strict sense.

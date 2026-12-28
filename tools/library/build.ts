@@ -83,7 +83,7 @@ for (const f of ['README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY.md']) copyFileSy
 
 // ---- the terms of what others made: every text once by itself, and all in one file
 const texts = licences(false), told = readFileSync(join(root, 'THIRD_PARTY.md'), 'utf8')
-for (const f of filesOf('src')) if (/\.(bin|json|pack)$/.test(f) && !/\/(MANIFEST|golden)\.json$|\/viewer\//.test(f) && !told.includes(f)) throw new Error(`THIRD_PARTY.md does not say where ${f} comes from`)
+for (const f of filesOf('src')) if (/\.(bin|json|pack)$/.test(f) && !told.includes(`\`${f}\``)) throw new Error(`THIRD_PARTY.md does not say where ${f} comes from`)
 mkdirSync(join(out, 'licences'))
 for (const f of texts) copyFileSync(join(root, f), join(out, 'licences', basename(f)))
 writeFileSync(join(out, 'THIRD_PARTY_NOTICES.txt'), notices(false))

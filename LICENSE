@@ -1,6 +1,8 @@
 This licence covers the code, the documents and the pictures of humanbuilder3d.
-The files made from other people's data keep the terms of those people.
-THIRD_PARTY.md lists them.
+It does not cover the data files made from other people's work.
+Each of those keeps the licence of its source, listed in THIRD_PARTY.md.
+Some of them come from the CMU motion capture database: they may be used in
+a product that is sold, but may not be sold as data, not even converted.
 
 MIT License
 

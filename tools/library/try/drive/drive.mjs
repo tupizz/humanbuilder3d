@@ -70,13 +70,18 @@ const extra = {
   },
 }
 extra.page = async (browser, said) => {
-  const end = await files(P + 'page', 4843), page = await browser.newPage({ viewport: { width: 420, height: 860 } })
+  const end = await files(P + 'page', 4843), out = {}
   try {
-    page.on('pageerror', (e) => said.push('THROWN ' + e.message.slice(0, 300)))
-    await page.goto('http://localhost:4843/'); await page.waitForTimeout(5000); const link = page.locator('#licences'); await link.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${P}shots/page.png` })
-    const box = await link.boundingBox(); await link.click(); await page.waitForTimeout(500)
-    return { box, went: page.url(), starts: (await page.innerText('body')).slice(0, 60) }
-  } finally { await page.close(); end() }
+    for (const [name, viewport, phone] of [['wide', { width: 1440, height: 900 }, false], ['phone', { width: 390, height: 844 }, true]]) {
+      const context = await browser.newContext({ viewport, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone }), page = await context.newPage()
+      page.on('pageerror', (e) => said.push('THROWN ' + e.message.slice(0, 300)))
+      await page.goto('http://localhost:4843/'); await page.waitForTimeout(6000); await page.screenshot({ path: `${P}shots/page-${name}.png` })
+      const link = page.locator('#licences'), seen = await link.evaluate((a) => { const r = a.getBoundingClientRect(), s = document.querySelector('#sheet'); return { top: r.top, bottom: r.bottom, screen: innerHeight, scrolls: s.scrollHeight - s.clientHeight } })
+      await link.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: `${P}shots/page-${name}-end.png` })
+      await link.click(); await page.waitForURL('**/licences.txt'); out[name] = { seen, starts: (await page.innerText('body')).slice(0, 60) }; await page.screenshot({ path: `${P}shots/page-${name}-text.png` }); await context.close()
+    }
+    return out
+  } finally { end() }
 }
 extra.run = async (browser, said) => {
   const end = await files(P + 'vite/dist', 4844), page = await browser.newPage({ viewport: { width: 900, height: 700 } })

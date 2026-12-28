@@ -5,18 +5,24 @@ Numbers in humanbuilder3d were worked out from the data sets below. None of the 
 
 Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 
-  International Skin Spectra Archive. https://doi.org/10.6084/m9.figshare.28228571
-  Changed: the colour of skin by melanin and blood, as two short curves.
+  International Skin Spectra Archive (ISSA). https://doi.org/10.6084/m9.figshare.28228571
+  By Yan Lu, Kaida Xiao, Michael Pointer, Ruili He, Sicong Zhou, Ahmed Nasseraldin, Suchitra Sueeprasan, Cheng Gao,
+  Changjun Li, Ali Sohaib, Yuanyuan He, Yoko Mizokomi, Mengmeng Wang, Esther Perales Romero, Faraedon Zardawi,
+  Lesley Gill, Ningfang Liao and Sophie Wuerger.
+  Changed: we reduced 9,195 spectra to a mean and two axes, melanin and blood, and turned those into two short curves of colour.
 
-  Fukuchi, Fukuchi and Duarte 2018, walking of 42 adults. https://doi.org/10.6084/m9.figshare.5722711
-  Changed: means and spreads of joint angles.
+  A public data set of walking, 42 adults, 2018. https://doi.org/10.6084/m9.figshare.5722711
+  By Claudiane Fukuchi, Reginaldo Fukuchi and Marcos Duarte.
+  Changed: we averaged the joint angles over the people at three speeds and rounded them to whole degrees.
 
-  Fukuchi, Fukuchi and Duarte 2017, running. https://doi.org/10.6084/m9.figshare.4543435
-  Changed: means of joint angles and times.
+  A public data set of running, 2017. https://doi.org/10.6084/m9.figshare.4543435
+  By Reginaldo Fukuchi, Claudiane Fukuchi and Marcos Duarte.
+  Changed: we averaged joint angles, times and the rise of the body over the people at two speeds, and rounded them.
 
 Given to the public domain with CC0, named here with thanks
 
   Reznick and others 2021, stairs. https://doi.org/10.6084/m9.figshare.c.5175254
+  Van Criekinge and others 2023, walking of 138 adults. https://doi.org/10.6084/m9.figshare.24192480
   Lencioni, Carpinella, Rabuffetti, Marzegan and Ferrarin 2019, walking and stairs. https://doi.org/10.6084/m9.figshare.c.4494755
 
 Under the MIT License, whose text has a file of its own
