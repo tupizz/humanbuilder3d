@@ -110,7 +110,7 @@ Few scenarios pass whole, since one look past a limit is enough to fail. In the 
 | --- | --- | --- | --- | --- | --- |
 | 98 % | 81 % | 86 % | 84 % | 81 % | 84 % |
 
-The deepest was 9 mm into the shirt. Before, on the same shirt, it was 49 mm, and every hand on a hip was past the limit.
+The deepest was 9 mm into the shirt. Before, on the same shirt, it was 49 mm, and every hand on a hip was past the limit. In free waits of a minute, eight groups, the share went from 15 to 88 %.
 A hand that props an elbow is up to 2 cm off for a second or so while that elbow is still on its way.
 The scenarios are simulated: the page and a real phone are not part of them.
 
