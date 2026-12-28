@@ -8,6 +8,8 @@ const WIDTH = 1.6, FAR = 200
 export function terrain(flights: () => readonly Flight[], ground: (x: number, z: number) => number) {
   const object = new THREE.Group()
   const floor = new THREE.MeshStandardNodeMaterial({ color: 0x8f8b85, roughness: 0.95 })
+  // the steps are open sheets: they have to stop the light with the side it falls on, or the shadow of a leg goes through them
+  floor.shadowSide = THREE.FrontSide
   const line = new THREE.MeshBasicNodeMaterial({ color: 0x6f6b66 })
   const slab = new THREE.Mesh(new THREE.BufferGeometry(), floor)
   slab.receiveShadow = slab.castShadow = true
