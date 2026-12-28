@@ -69,6 +69,8 @@ The lock ribbons were kept and the other two deleted.
 - A lock seen along its length (`ALONG`) turns away from the hair instead of to the camera, or it would stand up as a card.
 - Part of the shine takes the colour of the hair (`TINT`). White shine alone put a grey film on red and brown.
 - The locks of a short cut seen from afar keep their own width at the ends and grow fainter there (`softEnds` in `far.ts`). Widened like the rest, a fringe turned into teeth.
+- The locks of longer hair grow firmer as fewer of them are drawn (`firmAt` in `far.ts`). Of ten layers close by the last holes close up; of the two that are left from afar they lined up as bright dots before a pale shirt.
+- A lock that hangs by itself before all others, with a slit of skin behind it, is left out (`closed` in `grow.ts`), and so is a twist that ends alone over the forehead.
 - Light takes the direction of a lock softened over two centimetres and laid along the surface of the hair (`SOFT`, `LIES` in `geometry.ts`), so the shine is one band and not a patch for each lock. Ends shine less than roots (`WORN`).
 - Locs and twists have a column each: a loc is felt with an uneven edge and no visible winding, a twist is two strands wound evenly. Both keep their width to a round tip (`blunt` in `geometry.ts`) and start thin at the skin. Under braids and long locs the scalp is tinted less, so the partings keep the tone of the skin.
 - On a shaved head `shavedShare` gives both the stubs and the tint of the skin, by the true distance to the hairline.
