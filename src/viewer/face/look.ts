@@ -42,7 +42,7 @@ export function createLook() {
   const lashMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
   const tooth = new THREE.MeshPhysicalNodeMaterial({ color: 0xb3a68a, roughness: 0.24 })
   const gum = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a3b3b, roughness: 0.3 })
-  const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a4a42, roughness: 0.35 })
+  const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0x6b362f, roughness: 0.35 })
   const tear = new THREE.MeshPhysicalNodeMaterial({ color: 0x9a8880, roughness: 0.08, transparent: true, opacity: 0.12 })
   const materials: Record<string, THREE.Material> = {
     caruncle, tear,
@@ -81,9 +81,7 @@ export function createLook() {
       const random = createRng(person.seed, 'face.lines')
       skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())
       skin.mouth.value.set(...head.landmarks.sto).sub(new THREE.Vector3(ox, oy, oz))
-      const worn = skullOf(head)
-      skin.neck.value.set(worn.neck[1], worn.breadth, worn.top)
-      skin.material.skull.wear(worn)
+      skin.material.skull.wear(skullOf(head))
       const outer = head.lashes[0][head.lashes[0].length - 1]
       skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
       const marks = moles(head, person)

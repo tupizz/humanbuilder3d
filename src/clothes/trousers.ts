@@ -126,7 +126,7 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Legs {
   const late = (d: number) => (d > 0 ? (slope * d * d) / (d + 0.1) : 0)
   const away = (x: number, y: number, z: number, s: number) => {
     const hung = -union(-(Math.hypot(x, z - zc) - read(hips, turnOf(x, z - zc), (y - y0) / dy) + late(fork + 0.1 - y)), y - floor(x, z), 0.05), a = (s || 1) * x - axis
-    const fallen = -union(-(Math.hypot(a, z) - calm(turnOf(a, z), (y - t0) / dt) + Math.max(0, y - fork) * 0.3 * smooth(0.02, axis, Math.abs(x))), (s || 1) * x - 0.0015 + Math.max(0, y - low), 0.04 + 0.06 * smooth(low, low - 0.15, y))
+    const fallen = -union(-(Math.hypot(a, z) - calm(turnOf(a, z), (y - t0) / dt) + Math.max(0, y - fork) * 0.3 * smooth(0.02, axis, Math.abs(x))), (s || 1) * x - 0.0015 + Math.max(0, y - low), 0.04 + (snug ? 0 : 0.06) * smooth(low, low - 0.15, y))
     return union(hung, fallen, 0.08)
   }
   const corners = plan.pattern.corners.slice()
