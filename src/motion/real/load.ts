@@ -8,7 +8,7 @@ const CARRIED = 0.19
  *  which makes about a tenth less, and we take 6 %. */
 const LESS = { time: 0.065, speed: 0.06 }
 /** no load changes more than this many times what theirs did */
-const MOST = 1.5
+const MOST = 1.3
 
 /** How much a load of `mass` changes somebody of `weight`, 1 for those who were measured. */
 export const burden = (mass: number, weight: number) => Math.min(MOST, mass / weight / CARRIED)

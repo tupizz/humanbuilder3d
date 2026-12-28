@@ -1,5 +1,5 @@
 /** Rule 7 on what is done standing: crouch, lift a box, pick something up. The skin itself is held against the box.
- *  node checks-acts.ts <body> [crouch|lift|shoulder|pick]     node checks-acts.ts broken: each check first catches a version broken on purpose */
+ *  node checks-acts.ts <body> [crouch|lift|carry|shoulder|pick]     node checks-acts.ts broken: each check first catches a version broken on purpose */
 import { localRotations } from '../../src/body/joints.ts'
 import { forward } from '../../src/body/pose.ts'
 import { rotate } from '../../src/body/quat.ts'
@@ -16,7 +16,8 @@ import { People } from '../../src/motion/real/people.ts'
 import { check, f, FASTEST, line, SIDES, sub, tick, WHO, type Body, type Tick } from './rules.ts'
 
 type Side = 'l' | 'r'
-type Kind = 'crouch' | 'lift' | 'shoulder' | 'pick'
+/** carry: lifted, carried for five seconds and held standing; only what comes after the lift is judged */
+type Kind = 'crouch' | 'lift' | 'carry' | 'shoulder' | 'pick'
 /** one moment: the thing, the skin, and whether it is held by now */
 interface Moment { thing?: Thing; skin: Float32Array; held: boolean; /** seconds since the box set off for the shoulder */ on: number; com: Vec3; palm: Record<Side, Vec3>; /** pelvis, chest, neck and right shoulder: what a box on its way up stays close to */ trunk: Vec3[]; chest: number }
 interface Film { ticks: Tick[]; moments: Moment[]; hand: Record<Side, number[]> }
@@ -25,7 +26,7 @@ function film(s: Body, kind: Kind, piece: number, thing?: Thing): Film {
   const m = new People(s.rig, s.person, known, drawOf(1)), ticks: Tick[] = [], moments: Moment[] = []
   m.only = { piece }
   m.advance(1 / 60)
-  const act = m.prepare(kind === 'shoulder' ? 'lift' : kind, thing, kind === 'shoulder'), hand: Film['hand'] = { l: [], r: [] }
+  const act = m.prepare(kind === 'shoulder' || kind === 'carry' ? 'lift' : kind, thing, kind === 'shoulder'), hand: Film['hand'] = { l: [], r: [] }
   // the skin beyond the wrist, found with the arms held out where nothing else is near
   const out = { arm: { abd: 1, elbow: 0.1 } }, rotations = localRotations(s.rig.measures, { l: out, r: out }), wide = forward(s.rig.rest, { rotations, translation: [0, 0, 0] }), skin = s.skin({ rotations, translation: [0, 0, 0] })
   for (const q of SIDES) {
@@ -34,11 +35,14 @@ function film(s: Body, kind: Kind, piece: number, thing?: Thing): Film {
   }
   const palm = (g: Frame, q: Side): Vec3 => { const h = handFrame(s.rig, q), k = bone(`hand_${q}`), on = rotate(g.world.rotation[k], [0, 1, 2].map((c) => (h.d[c] * 0.62 - h.u[c] * 0.36) * h.palm) as Vec3); return g.world.position[k].map((v, c) => v + on[c]) as Vec3 }
   m.act()
+  m.only = undefined
+  if (kind === 'carry') { m.advance(5); m.command({ action: 'walk' }) }
   for (let i = 0; i < 60 * 8.5; i++) {
+    if (kind === 'carry' && i === 300) m.command({ action: 'stop' })
     const g: Frame = m.advance(1 / 60)
     ticks.push(tick(s, g, (x, z) => m.ground(x, z)))
-    moments.push({ thing: thing && { ...thing, at: [...thing.at] }, skin: s.skin(g.pose).slice(), held: !!thing && act.t > act.piece.low + (kind === 'pick' ? 0.02 : -0.02), on: act.on, com: g.com, palm: { l: palm(g, 'l'), r: palm(g, 'r') }, trunk: (['spine_01', 'spine_02', 'spine_03', 'neck_01', 'upperarm_r'] as const).map((n) => [...g.world.position[bone(n)]] as Vec3), chest: s.rig.measures.depth.chest / 2 })
-    if (act.done && (kind !== 'shoulder' || act.on > 3.1)) break
+    moments.push({ thing: thing && { ...thing, at: [...thing.at] }, skin: s.skin(g.pose).slice(), held: kind === 'carry' || !!thing && act.t > act.piece.low + (kind === 'pick' ? 0.02 : -0.02), on: act.on, com: g.com, palm: { l: palm(g, 'l'), r: palm(g, 'r') }, trunk: (['spine_01', 'spine_02', 'spine_03', 'neck_01', 'upperarm_r'] as const).map((n) => [...g.world.position[bone(n)]] as Vec3), chest: s.rig.measures.depth.chest / 2 })
+    if (kind !== 'carry' && act.done && (kind !== 'shoulder' || act.on > 3.1)) break
   }
   return { ticks, moments, hand }
 }
@@ -132,10 +136,10 @@ if (who === 'broken') {
   console.log(rises.off < 110 && away.off > 150 ? 'caught ' : 'MISSED ', 'box goes up away from the body'.padEnd(30), f(rises.off), 'mm whole,', f(away.off), 'broken')
 } else {
   const s = someone(WHO[who]), all = known.lib.pieces as { kind: string }[]
-  for (const kind of ['crouch', 'lift', 'shoulder', 'pick'] as const) {
+  for (const kind of ['crouch', 'lift', 'carry', 'shoulder', 'pick'] as const) {
     if (only && only !== kind) continue
-    const boxed = kind === 'lift' || kind === 'shoulder'
-    for (let k = 0; k < (process.env.ONE ? 1 : 9) && k < all.filter((p) => p.kind === (kind === 'shoulder' ? 'lift' : kind)).length; k++)
+    const boxed = kind !== 'crouch' && kind !== 'pick'
+    for (let k = 0; k < (process.env.ONE ? 1 : 9) && k < all.filter((p) => p.kind === (boxed ? 'lift' : kind)).length; k++)
       for (const b of boxed ? BOXES.map(box) : [kind === 'pick' ? ball() : undefined]) {
         const name = `${who} ${kind} ${k}${boxed ? ` ${b!.mass} kg` : ''}`
         let x: Film

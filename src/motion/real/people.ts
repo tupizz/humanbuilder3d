@@ -115,6 +115,9 @@ const LEAN = 0.26
 /** below this nobody needs a recorded stop: somebody turning on the spot, or as good as there, metres a second */
 const SLOW = 0.4
 
+/** how much shorter the leg of somebody laden is taken to be before it lands, shares of the leg */
+const SOONER = 0.01
+
 /** how much too bent the knees of the archive are */
 const TOO_BENT = 16 * deg
 
@@ -439,7 +442,7 @@ export class People {
     const free: Side = Math.abs(near('l') - near('r')) < 0.02 ? this.ease.free : near('l') > near('r') ? 'l' : 'r'
     const { r, bend } = this.choose('start', speed)
     // the steps are as long as those of the walk they lead to: the legs of the recorded skeletons are too short for theirs
-    const long = clamp(gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') / new Piece(this.known.lib.names, r, this.leg, false, 1).step, 0.8, 1.15)
+    const long = clamp(gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') / new Piece(this.known.lib.names, r, this.leg, false, 1).step, 0.8, 1.15) * shorter(gait.burden)
     const lead = (mirror: boolean) => { const p = new Piece(this.known.lib.names, r, this.leg, mirror, bend * HASTE, long); return { p, first: p.stands.l[0].to < p.stands.r[0].to ? 'l' : 'r' } }
     const tried = lead(false), piece = tried.first === free ? tried.p : lead(true).p
     const foot: Side = tried.first === free ? r.foot : other(r.foot), stay = other(free), first = piece.stands[stay][0]
@@ -647,7 +650,8 @@ export class People {
         const soft = 0.015 * smooth(st.t / 0.06) + 1e-6
         if (need > -soft) goal.ankle[1] += need > soft ? need : (need + soft) ** 2 / (4 * soft)
         const far = Math.hypot(...goal.ankle.map((k, i) => k - h[i]))
-        drop = Math.max(drop, lower(goal.ankle, h, stretch(far, L)) * smooth((u - 0.5) / 0.3))
+        // with a load the hips are further back, and come down for the leg in front before it lands
+        drop = Math.max(drop, lower(goal.ankle, h, stretch(far, L) - (laden ? SOONER * L : 0)) * smooth((u - 0.5) / 0.3))
         goals[side] = goal
       }
       st.source = now.goal

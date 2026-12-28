@@ -19,23 +19,28 @@ import type { Body, Hold } from './piece.ts'
 /** What it changed: the turn of the chest on the hips, share, and the chest bent on the hips, degrees. */
 const CHANGES = { twist: 0.44, bend: 2.7 }
 /** how far the trunk leans back, degrees for the same share: the heavier the further (Ahn et al. 2022), by how much is our choice */
-const BACK = 4
+const BACK = 3
 /** how long the walk takes to become that of somebody laden, seconds */
 const COMES = 0.9
 /** and the box to get there: before the first step lifts a thigh, seconds */
 const SETS = 0.55
 /** The hips are carried lower, shares of the leg: with the box the knee that bears the weight was bent 3 degrees more. */
 const LOWER = 0.01
-/** Arms are springs: what jolts the hips for a moment does not reach the box. How quickly it goes along, a second, for a leg of 87 cm: longer arms are slower. */
-const ARMS = 7
+/** Arms are springs: what jolts the hips for a moment does not reach the box. How quickly it goes along, a second, for a leg of 87 cm: longer arms are
+ *  slower. Up and down they give more than along the floor, where a soft arm would run the box into the belly of somebody who sets off. */
+const ARMS = [10, 7, 10]
 /** thigh and knee where the first step after standing lifts them the most, higher than any later one: five people of ours came to 33 to 36 degrees */
 const FIRST = [36 * deg, 60 * deg]
+/** how much slower up and down the arms are with a heavy box, which goes on as it went */
+const HEAVY = 0.15
+/** air for the box to come nearer when somebody sets off or stops, metres */
+const SPARE = 0.012
 /** how far the wrist is from the shoulder at most, of the arm: with the elbow bent by some 45 degrees */
-const BENT = 0.95
+const BENT = 0.92
 /** the wrist over the palm on the side of a box, and behind it, metres */
 const WRIST = [0.05, -0.03]
 /** how much of the balance the leaning trunk takes from the hips */
-const TRUNK = 0.23
+const TRUNK = 0.18
 
 export class Laden {
   readonly thing: Thing
@@ -84,7 +89,7 @@ export class Laden {
       for (const s of SIDES) ankles[s] = [(s === 'l' ? 1 : -1) * wide, body.y - thigh * Math.cos(a) - shin * Math.cos(b), thigh * Math.sin(a) + shin * Math.sin(b)]
       most = Math.max(most, room.behind(body, ankles, { l: 0, r: 0 }, 0, w, body.y + y - h / 2, body.y + y + h / 2))
     }
-    return most + d / 2
+    return most + SPARE + d / 2
   }
 
   /** What the load does to the trunk, `share` of the way; the eyes stay where they were. */
@@ -108,11 +113,11 @@ export class Laden {
   }
   /** Moves the box to where these hips have it, and says where the palms go. */
   hold(hips: Vec3, heading: number, dt: number): Record<Side, Hold> {
-    const { thing, heading: h } = this, k = gentle(this.t / SETS), quick = ARMS * Math.sqrt(0.87 / this.leg), [w, tall] = thing.size
+    const { thing, heading: h } = this, k = gentle(this.t / SETS), [w, tall] = thing.size
     follow(h, h.x + wrap(heading - h.x), 10, dt)
     const [x, y, z] = this.from.map((v, i) => mix(v, this.to[i], k)), c = Math.cos(h.x), s = Math.sin(h.x)
     // going on evenly it is not behind
-    const [X, Y, Z] = this.borne.map((b, i) => follow(b, hips[i], quick, dt) + (2 / quick) * b.v)
+    const [X, Y, Z] = this.borne.map((b, i) => { const quick = (ARMS[i] * Math.sqrt(0.87 / this.leg)) / (i === 1 ? 1 + HEAVY * this.much : 1); return follow(b, hips[i], quick, dt) + (2 / quick) * b.v })
     thing.at = [X + x * c + z * s, Y + y, Z - x * s + z * c]
     thing.yaw = h.x
     const slope = 34 * deg, along: Vec3 = [s * Math.cos(slope), -Math.sin(slope), c * Math.cos(slope)], hands = {} as Record<Side, Hold>
