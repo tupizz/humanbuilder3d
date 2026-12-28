@@ -1,53 +1,90 @@
-/** Asks for whole people one at a time, and only for the newest after that. The worker stays, with the files it has opened. */
-import { readFolds, type FoldData } from '../../body/folds.ts'
+/** The one place where every tab asks for whole people. The worker stays, with the files it has opened, and makes them one after the other. */
+import type { FoldData } from '../../body/folds.ts'
+import type { Moves } from '../../clothes/moves.ts'
 import type { Mips } from '../../hair/atlas.ts'
 import type { NeckPlan } from '../../person/join.ts'
 import type { Person } from '../../person/person.ts'
-import type { Whole } from '../../person/whole.ts'
-import { bytes } from '../body/bytes.ts'
-import type { Answer, Lids, Question, Worn } from './worker.ts'
+import type { Answer, Clothes, Lids, Made, Question } from './worker.ts'
 
-export interface Built { person: Person; whole: Whole; plan: NeckPlan; mark: Uint8Array; atlas: Mips; hair: Worn; folds: FoldData; buildMs: number; hairMs: number }
+type Fixed = { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: FoldData }
+export type Built = Made & Fixed
+type Learnt = { lids: Lids; buildMs: number }
 
-let last = 0
-let shared: { worker: Worker; folds: Promise<FoldData>; fixed?: Pick<Built, 'plan' | 'mark' | 'atlas'> } | undefined
+type Asked = Question extends infer Q ? (Q extends Question ? Omit<Q, 'id'> : never) : never
+interface Shop { ask<T>(question: Asked): Promise<T>; fixed: Promise<Fixed> }
+let shop: Shop | undefined
 
-/** `ready` gets a person as soon as there is one, `lids` how the lids of the last one move, once nobody else is waited for. */
-export function wholeBuilder({ ready, lids, failed }: { ready(built: Built, changeMs: number): void; lids(lids: Lids, buildMs: number): void; failed(why: string): void }): { ask(person: Person): void; stop(): void } {
-  const own = (shared ??= {
-    worker: new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
-    folds: bytes(new URL('../../body/data/folds-2.bin', import.meta.url)).then(readFolds),
-  })
-  // the answer waited for: one that a closed tab had asked for is not for here
-  let mine = 0, waiting: Person | undefined, asked = 0, stopped = false
+function open(): Shop {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), waiting = new Map<number, { done(answer: unknown): void; fail(why: Error): void }>()
+  let last = 0, broken: Error | undefined, known!: (fixed: Fixed) => void, unknown!: (why: Error) => void
+  const fixed = new Promise<Fixed>((done, failed) => ((known = done), (unknown = failed)))
+  // whoever asks next may try again
   const fail = (why: string) => {
-    shared?.worker.terminate()
-    shared = undefined
-    console.error(why)
-    if (!stopped) failed(why)
+    broken = new Error(why)
+    worker.terminate()
+    shop = undefined
+    unknown(broken)
+    for (const w of waiting.values()) w.fail(broken)
+    waiting.clear()
   }
-  own.folds.catch((error) => fail(String(error)))
-  const post = (question: Question) => own.worker.postMessage(question)
-  const ask = (person: Person) => {
-    if (mine) return void (waiting = person)
-    mine = ++last
-    asked = performance.now()
-    post({ id: mine, person })
-  }
-  const hear = async ({ data }: MessageEvent<Answer>) => {
+  fixed.catch(() => {})
+  worker.onerror = (e) => fail(e.message)
+  worker.onmessage = ({ data }: MessageEvent<Answer>) => {
     if ('error' in data) return fail(data.error)
-    if ('plan' in data) return void (own.fixed = data)
-    if ('lids' in data) return void (data.id === last && !mine && !stopped && lids(data.lids, data.buildMs))
-    if (data.id !== mine) return
-    const folds = await own.folds.catch(() => undefined)
-    if (!folds || stopped) return
-    ready({ ...data, ...own.fixed!, folds }, performance.now() - asked)
-    mine = 0
-    const next = waiting
-    waiting = undefined
-    if (next) ask(next)
-    else post({ id: data.id, person: data.person, lidsOf: data.whole })
+    if ('plan' in data) return known(data)
+    waiting.get(data.id)?.done(data)
+    waiting.delete(data.id)
   }
-  own.worker.addEventListener('message', hear)
-  return { ask, stop: () => ((stopped = true), own.worker.removeEventListener('message', hear)) }
+  return {
+    fixed,
+    ask: <T>(question: Asked) => new Promise<T>((done, failed) => {
+      if (broken) return failed(broken)
+      waiting.set(++last, { done: done as (answer: unknown) => void, fail: failed })
+      worker.postMessage({ ...question, id: last })
+    }),
+  }
+}
+
+/** Opens the files before anybody is asked for. */
+export const prepare = (): void => void (shop ??= open())
+
+/** Somebody new, and later how the lids of that person move. */
+export async function build(person: Person, clothes: Clothes = 'fitted'): Promise<Built> {
+  const { ask, fixed } = (shop ??= open()), [made, plan] = await Promise.all([ask<Made>({ person, clothes }), fixed])
+  return { ...made, ...plan }
+}
+export const lidsOf = ({ person, whole }: Built): Promise<Learnt> => (shop ??= open()).ask({ person, lidsOf: whole })
+/** How fitted clothes move, learnt from this person's own walk; nothing when somebody else was asked for meanwhile. */
+export const movesOf = async ({ person, whole, outfit }: Built): Promise<{ moves?: Moves; buildMs: number } | undefined> => outfit && (shop ??= open()).ask({ person, movesOf: whole, outfit })
+
+/**
+ * For a tab with one person: while one is made only the newest wish waits. `ready` gets a person as soon as there is one,
+ * `lids` how the lids of the last one move and `moves` how the clothes do, once nobody else is waited for.
+ */
+export function wholeBuilder({ ready, lids, moves, failed }: { ready(built: Built, changeMs: number): void; lids(lids: Lids, buildMs: number): void; moves(moves: Moves, buildMs: number): void; failed(why: string): void }): { ask(person: Person): void; stop(): void } {
+  let busy = false, waiting: Person | undefined, stopped = false, asked = 0
+  const ask = async (person: Person): Promise<void> => {
+    if (busy) return void (waiting = person)
+    busy = true
+    const mine = ++asked, start = performance.now()
+    try {
+      const built = await build(person)
+      if (stopped) return
+      ready(built, performance.now() - start)
+      busy = false
+      const next = waiting
+      waiting = undefined
+      if (next) return ask(next)
+      const learnt = await lidsOf(built)
+      if (stopped || mine !== asked) return
+      lids(learnt.lids, learnt.buildMs)
+      const worn = await movesOf(built)
+      if (worn?.moves && !stopped && mine === asked) moves(worn.moves, worn.buildMs)
+    } catch (error) {
+      busy = false
+      console.error(error)
+      if (!stopped) failed(error instanceof Error ? error.message : String(error))
+    }
+  }
+  return { ask: (person) => void ask(person), stop: () => void (stopped = true) }
 }

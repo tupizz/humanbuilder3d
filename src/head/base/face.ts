@@ -14,7 +14,7 @@ const surfaces = { skin: [0, 1, 2, 3, 4, 5, 6], cornea: [7], upper: [9], lower: 
 type Surface = { vertices: Uint32Array; indices: Uint32Array }
 
 /** Where the lips of the average head touch: pairs of an upper and a lower vertex with the step between them, and how each vertex around goes with them. */
-type Seal = { pairs: { upper: number; lower: number; step: V3; home: [V3, V3] }[]; around: { vertex: number; side: number; inside: boolean; home: V3; near: [pair: number, share: number][] }[] }
+type Seal = { pairs: { upper: number; lower: number; step: V3; home: [V3, V3] }[]; around: { vertex: number; side: number; inside: boolean; home: V3; near: [pair: number, share: number][] }[]; /** skin of the lower lip */ below: number[] }
 export type Base = { seal: Seal; tables: Tables; surfaces: Record<keyof typeof surfaces, Surface>; zone: Uint8Array; expressions: string[]; ears: number[]; earSides: Ear[] }
 
 export function prepareBase(tables: Tables): Base {
@@ -49,6 +49,9 @@ function sealOf({ data, scale }: Table, { vertices, indices }: Surface, zone: Ui
   // One for the upper lip, minus one for the lower, fading over the skin around both and into the mouth.
   const near = Array.from(vertices, () => new Set<number>())
   for (let t = 0; t < indices.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) near[indices[t + a]].add(indices[t + b]), near[indices[t + b]].add(indices[t + a])
+  // Every part of the red belongs to the lip whose edge is fewer steps away.
+  const lip = new Map(pairs.flatMap(({ upper, lower }) => [[lower, true], [upper, false]] as [number, boolean][])), line = [...lip.keys()]
+  for (const i of line) for (const j of near[i]) if (zone[j] === Region.lip && !lip.has(j)) lip.set(j, lip.get(i)!), line.push(j)
   let side = new Float32Array(vertices.length)
   for (let pass = 0; pass <= 24; pass++) {
     if (pass) side = side.map((_, i) => ([...near[i]].reduce((sum, j) => sum + side[j], 0) / near[i].size) * 0.97)
@@ -59,7 +62,7 @@ function sealOf({ data, scale }: Table, { vertices, indices }: Surface, zone: Ui
     const best = shares.sort((a, b) => b[1] - a[1]).slice(0, 5), sum = best.reduce((s, b) => s + b[1], 0)
     return { vertex: vertices[i], side: side[i], inside: zone[i] === Region.mouth, home: at(i), near: best.map(([p, w]): [number, number] => [p, w / sum]) }
   })
-  return { pairs: pairs.map((p) => ({ ...p, upper: vertices[p.upper], lower: vertices[p.lower] })), around }
+  return { pairs: pairs.map((p) => ({ ...p, upper: vertices[p.upper], lower: vertices[p.lower] })), around, below: line.filter((i) => lip.get(i)) }
 }
 
 /** How far the lining stands back from the lips, so that none of it shows between them. */

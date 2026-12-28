@@ -1,0 +1,34 @@
+/** One person of the life tab, posed between two ticks of the engine. */
+import * as THREE from 'three/webgpu'
+import type { Pose } from '../../body/pose.ts'
+import type { Frame } from '../../motion/mover.ts'
+import type { Shown } from '../body/builder.ts'
+
+export interface Figure {
+  object: THREE.Group
+  /** the pose between two ticks, `share` of the way from the first to the second */
+  pose(before: Frame, now: Frame, share: number): void
+  dispose(): void
+}
+
+export function figure({ mesh }: Shown): Figure {
+  const between: Pose = { rotations: [], translation: [0, 0, 0] }
+  return {
+    object: mesh.object,
+    pose(before, now, share) {
+      const a = before.pose, b = now.pose
+      b.rotations.forEach((q, i) => {
+        const p = a.rotations[i], out = (between.rotations[i] ??= [0, 0, 0, 1])
+        const same = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0 ? -1 : 1
+        let size = 0
+        for (let k = 0; k < 4; k++) size += (out[k] = p[k] * same * (1 - share) + q[k] * share) ** 2
+        for (let k = 0; k < 4; k++) out[k] /= Math.sqrt(size)
+      })
+      for (let k = 0; k < 3; k++) between.translation[k] = a.translation[k] * (1 - share) + b.translation[k] * share
+      // each shape is a whole breath in, and the person was made half way
+      const breath = (before.breath * (1 - share) + now.breath * share) / 2
+      mesh.pose(between, 0, { belly: breath, ribs: breath })
+    },
+    dispose: mesh.dispose,
+  }
+}

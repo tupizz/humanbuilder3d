@@ -8,6 +8,7 @@ import { relax, relaxed } from '../../../src/body/relax.ts'
 import { restJoints } from '../../../src/body/rig.ts'
 import { bone } from '../../../src/body/skeleton.ts'
 import { learnedSkin, MARK, readSkin } from '../../../src/body/skin.ts'
+import { atEase } from '../../../src/life/ease.ts'
 import { learnedMeasures } from '../../../src/person/learned.ts'
 import { vertexNormals } from '../../../src/person/part.ts'
 import type { Person } from '../../../src/person/person.ts'
@@ -36,7 +37,7 @@ export function figure(person: Person) {
 export type Figure = ReturnType<typeof figure>
 
 const CLAY = [0.52, 0.47, 0.43]
-const COLORS: Record<number, number[]> = { [MARK.shirt]: [0.4, 0.42, 0.45], [MARK.shorts]: [0.09, 0.1, 0.13], [MARK.shoe]: [0.12, 0.115, 0.11], [MARK.sole]: [0.55, 0.54, 0.52] }
+const COLORS: Record<number, number[]> = { [MARK.shirt]: [0.4, 0.42, 0.45], [MARK.shorts]: [0.09, 0.1, 0.13], [MARK.shoe]: [0.12, 0.115, 0.11], [MARK.sole]: [0.55, 0.54, 0.52], [MARK.nail]: [0.6, 0.5, 0.46] }
 
 /** One mesh per colour with the normals of the whole skin, so a painted hem casts no edge. */
 export function clay(positions: Float32Array): PreviewMesh[] {
@@ -53,7 +54,7 @@ export function clay(positions: Float32Array): PreviewMesh[] {
 const FOCUS: Record<string, [bone: string, span: number, up: number]> = { hand: ['hand_l', 0.34, -0.06], shoe: ['ball_l', 0.38, 0.02], shoulder: ['upperarm_l', 0.6, -0.04], chest: ['spine_03', 0.8, 0], hips: ['pelvis', 0.8, 0], face: ['head', 0.45, 0.05] }
 
 const subject: Subject = (person, { pose, focus, mode }) => {
-  const f = figure(person), { positions, world } = f.hold(POSES[pose], mode !== 'linear')
+  const f = figure(person), { positions, world } = f.hold(pose === 'stand' ? atEase(person) : POSES[pose], mode !== 'linear')
   if (focus) {
     const [name, span, up] = FOCUS[focus], p = world.position[bone(name)]
     return { meshes: clay(positions), frame: { target: [p[0], p[1] + up, p[2]], span } }

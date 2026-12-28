@@ -1,12 +1,16 @@
 /** The person tab: a whole person who stands, walks and can be turned. */
 import type { Command } from '../../motion/mover.ts'
-import { anotherPerson, bodyControls } from '../body/controls.ts'
-import { choices } from '../shell/controls.ts'
+import { bodyControls } from '../body/controls.ts'
+import { choices, slider } from '../shell/controls.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { createActor } from './actor.ts'
+import { prepare } from './builder.ts'
+
+prepare()
 
 const ACTIONS: { id: string; label: string; command: Command }[] = [
-  { id: 'stop', label: 'Parar', command: { action: 'stop' } },
+  { id: 'stop', label: 'Em pé', command: { action: 'stop' } },
   { id: 'walk', label: 'Andar', command: { action: 'walk' } },
 ]
 
@@ -22,21 +26,34 @@ export const view: View = {
     sheet.hidden = query.get('ui') === '0'
     stage.controls.minDistance = 0.3
 
+    /** The picture of the first person goes once that person has been drawn below it. */
+    const uncover = () => {
+      let frames = 0
+      const stop = stage.onFrame(() => { if (++frames === 3) (stop(), document.querySelector('#poster')?.classList.add('gone')) })
+    }
     const actor = createActor({
       stage, command: first.command,
       enter({ person }, _, middle, before) {
-        const [y, tall] = { head: [middle.y - 0.02, 0.4], neck: [middle.y - 0.1, 0.5] }[focus ?? ''] ?? [person.height * 0.52, person.height * 1.2]
-        if (before?.seed !== person.seed) stage.look(focus ? [middle.x, y, middle.z] : [0, y, 0], tall, Number(query.get('az') ?? 25))
+        const [y, tall] = { head: [middle.y - 0.02, 0.4], neck: [middle.y - 0.1, 0.5] }[focus ?? ''] ?? [person.height * 0.535, person.height * 1.24]
+        if (before?.seed !== person.seed) stage.look(focus ? [middle.x, y, middle.z] : [0, y, 0], tall, Number(query.get('az') ?? 35))
         else if (before.height !== person.height) stage.follow(y, tall)
+        if (!before) uncover()
         Object.assign(window, { PERSON: true })
       },
-      failed: (why) => panel.replaceChildren(`A pessoa não carregou (${why}).`),
+      failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
     Object.assign(window, { PERSONVIEW: Object.assign(actor.report, { stage }) })
-    choices(panel, ACTIONS, first.id, (id) => actor.command(ACTIONS.find((a) => a.id === id)!.command))
+    const another = document.createElement('button')
+    another.type = 'button'
+    another.textContent = say('Outra pessoa')
+    another.addEventListener('click', () => store.shuffle())
+    choices(panel, ACTIONS, first.id, (id) => actor.command(ACTIONS.find((a) => a.id === id)!.command)).append(another)
     const controls = bodyControls(panel, store)
-    anotherPerson(panel, store)
-    const unsubscribe = store.subscribe((p) => actor.ask(controls.show(p)))
+    const age = slider(panel, { label: 'Idade', min: 18, max: 90, step: 1, value: store.get().age, show: (v) => `${v} ${say('anos')}`, input: (v) => store.set({ age: v }) })
+    const unsubscribe = store.subscribe((p) => {
+      age.set(p.age)
+      actor.ask(controls.show(p))
+    })
     actor.ask(controls.show(store.get()))
 
     return () => {

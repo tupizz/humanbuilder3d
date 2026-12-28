@@ -1,36 +1,55 @@
-/** What is finer than the cloth's triangles, as a height over its rest shape in metres: folds that do not move and the seam of a hem. */
+/** What is finer than the cloth's triangles, as a height over its rest shape in metres: folds, which come and go with the pose, and the seam of a hem. */
 import type { Vec3 } from '../person/vec.ts'
 import { smooth } from './drape.ts'
 
-/** One fold, as a bent stroke over the cloth unrolled round the trunk: `turn` in degrees from the front to the person's left, `y` in metres. */
-export interface Fold { from: [turn: number, y: number]; to: [turn: number, y: number]; sag: number; width: number; depth: number }
+/** One fold, as a bent stroke over the cloth unrolled round the trunk: `turn` in degrees from the front to the person's left, `y` in metres. `pit` when an arm makes it, not the trunk. */
+export interface Fold { from: [turn: number, y: number]; to: [turn: number, y: number]; sag: number; width: number; depth: number; pit: boolean }
 
-/** `pit` is the height of the armpits, `waist` where the cloth is narrowest, `axis` how far ahead of zero its middle lies. */
+/** `axis` is how far ahead of zero the middle of the cloth lies. */
 export interface Folds { strokes: Fold[]; axis: number; radius: number }
 
-/** Unlike left and right, as cloth on a person who has moved is. */
-export function shirtFolds(pit: number, waist: number, hem: number, axis: number, radius: number): Folds {
-  const w = (s: number) => waist + s * (waist - hem)
-  return { axis, radius, strokes: [
-    { from: [64, pit + 0.03], to: [22, pit - 0.012], sag: -0.006, width: 0.013, depth: 0.0026 },
-    { from: [68, pit - 0.005], to: [40, pit - 0.09], sag: -0.01, width: 0.013, depth: 0.0022 },
-    { from: [-62, pit + 0.02], to: [-16, pit - 0.05], sag: -0.012, width: 0.016, depth: 0.003 },
-    { from: [118, pit + 0.03], to: [150, pit - 0.05], sag: -0.012, width: 0.013, depth: 0.003 },
-    { from: [-114, pit + 0.02], to: [-158, pit - 0.02], sag: -0.01, width: 0.015, depth: 0.0028 },
-    { from: [100, w(0.1)], to: [34, w(-0.16)], sag: -0.016, width: 0.015, depth: 0.0036 },
-    { from: [94, w(-0.2)], to: [58, w(-0.3)], sag: -0.008, width: 0.012, depth: 0.0024 },
-    { from: [-98, w(-0.06)], to: [-14, w(-0.42)], sag: -0.014, width: 0.017, depth: 0.0038 },
-    { from: [-90, w(0.34)], to: [-56, w(0.22)], sag: -0.007, width: 0.012, depth: 0.0022 },
-    { from: [102, w(-0.02)], to: [164, w(0.12)], sag: -0.012, width: 0.014, depth: 0.0032 },
-    { from: [-100, w(0.2)], to: [-150, w(-0.1)], sag: -0.014, width: 0.016, depth: 0.0034 },
-  ] }
+/** `pit` is the height of the armpits, `waist` where the cloth is narrowest, `bust` where the chest stands out most, `loose` how far the cloth stands off the skin. */
+export interface Hang { pit: number; waist: number; bust: number; hem: number; axis: number; radius: number; loose: (turn: number, y: number) => number }
+
+/** Cloth folds where it is loose: from the armpit past the chest, and round the waist. No two people are alike in it, nor are left and right. */
+export function shirtFolds({ pit, waist, bust, hem, axis, radius, loose }: Hang): Folds {
+  // a number of this body alone, from 0 to 1
+  let n = 0
+  const own = () => { const v = Math.sin(++n * 12.9898 + radius * 731 + waist * 377 + bust * 119) * 43758.5453; return v - Math.floor(v) }
+  const strokes: Fold[] = [], w = (s: number) => waist + s * (waist - hem)
+  const add = (pits: boolean, from: Fold['from'], to: Fold['to'], width: number, depth: number) => {
+    const free = Math.max(loose(from[0] * 0.3 + to[0] * 0.7, from[1] * 0.3 + to[1] * 0.7), loose((from[0] + to[0]) / 2, (from[1] + to[1]) / 2))
+    strokes.push({ from, to, sag: -0.004 - 0.012 * own(), width: width * (0.85 + 0.6 * own()), depth: depth * smooth(0.006, 0.04, free) * (0.45 + 0.75 * own()), pit: pits })
+  }
+  for (const side of [1, -1]) {
+    const few = own() < 0.5 ? 1 : 2
+    for (let i = 0; i < few; i++) {
+      add(true, [side * (62 + 12 * own()), pit + 0.03 - 0.04 * i], [side * (24 + 26 * own()), bust - 0.02 - (0.05 + 0.03 * own()) * i], 0.014, 0.003)
+      add(true, [side * (112 + 10 * own()), pit + 0.03 - 0.03 * i], [side * (142 + 18 * own()), pit - 0.03 - 0.06 * own() - 0.05 * i], 0.014, 0.003)
+    }
+    for (let i = 0; i < 2; i++) {
+      const y = w(0.35 * own() - 0.35 * i)
+      add(false, [side * (88 + 16 * own()), y], [side * (18 + 40 * own()), y - (0.02 + 0.09 * own()) * (waist - hem) / 0.2], 0.015, 0.0042)
+    }
+    add(false, [side * (96 + 10 * own()), w(0.2 * own())], [side * (145 + 25 * own()), w(0.3 * own() - 0.1)], 0.015, 0.0038)
+  }
+  return { axis, radius, strokes }
+}
+
+/** How strongly the folds show in a pose: those of each armpit in front and behind, those of the waist on each side, the break over each shoe. 1 is a person who stands. */
+export type Live = [leftFront: number, leftBack: number, rightFront: number, rightBack: number, left: number, right: number, leftShoe: number, rightShoe: number]
+export const STILL: Live = [1, 1, 1, 1, 1, 1, 1, 1]
+/** Of a point of the cloth at rest, how much the armpits', the waist's and the shoes' folds count. */
+export function shareAt([x, , z]: Vec3, axis: number, live: Live): [pit: number, waist: number, shoe: number] {
+  const left = smooth(-0.05, 0.05, x), front = smooth(-0.04, 0.04, z - axis)
+  return [left * (front * live[0] + (1 - front) * live[1]) + (1 - left) * (front * live[2] + (1 - front) * live[3]), left * live[4] + (1 - left) * live[5], left * live[6] + (1 - left) * live[7]]
 }
 
 const TURN = Math.PI / 180
-/** Height of the folds at a point of the cloth at rest. */
-export function foldAt({ strokes, axis, radius }: Folds, [x, y, z]: Vec3): number {
+/** Height at a point of the cloth at rest of the folds that the arms make and those of the trunk. */
+export function foldAt({ strokes, axis, radius }: Folds, [x, y, z]: Vec3): [pit: number, waist: number] {
   const turn = Math.atan2(x, z - axis)
-  let h = 0
+  const h: [number, number] = [0, 0]
   for (const s of strokes) {
     const ax = s.from[0] * TURN, bx = s.to[0] * TURN, ux = (bx - ax) * radius, uy = s.to[1] - s.from[1], l2 = ux * ux + uy * uy
     let d = turn - ax
@@ -40,19 +59,19 @@ export function foldAt({ strokes, axis, radius }: Folds, [x, y, z]: Vec3): numbe
     const off = (px * uy - py * ux) / l * (ux < 0 ? 1 : -1) - s.sag * 4 * t * (1 - t), wide = s.width * (0.75 + 0.7 * t), q = off / wide
     if (t < -0.1 || t > 1.05 || Math.abs(q) > 4) continue
     // a ridge with a sharper valley beneath it
-    h += s.depth * smooth(-0.1, 0.12, t) * smooth(1.05, 0.45, t) * (Math.exp(-q * q) - 0.6 * Math.exp(-((q + 1.5) ** 2) / 0.55))
+    h[s.pit ? 0 : 1] += s.depth * smooth(-0.1, 0.12, t) * smooth(1.05, 0.45, t) * (Math.exp(-q * q) - 0.6 * Math.exp(-((q + 1.5) ** 2) / 0.55))
   }
   return h
 }
 
-/** The folds unrolled round the trunk, `WIDE` texels to a turn from the back on, `HIGH` from `low` to `high`: what a shader reads. */
+/** The folds unrolled round the trunk, armpits and waist side by side, `WIDE` texels to a turn from the back on, `HIGH` from `low` to `high`: what a shader reads. */
 export const WIDE = 512, HIGH = 256
 export interface Relief { heights: Float32Array; low: number; high: number; axis: number }
 export function unroll(folds: Folds, low: number, high: number): Relief {
-  const heights = new Float32Array(WIDE * HIGH)
+  const heights = new Float32Array(WIDE * HIGH * 2)
   for (let j = 0; j < HIGH; j++) for (let i = 0; i < WIDE; i++) {
     const a = ((i + 0.5) / WIDE - 0.5) * 2 * Math.PI
-    heights[j * WIDE + i] = foldAt(folds, [Math.sin(a), low + ((j + 0.5) / HIGH) * (high - low), folds.axis + Math.cos(a)])
+    heights.set(foldAt(folds, [Math.sin(a), low + ((j + 0.5) / HIGH) * (high - low), folds.axis + Math.cos(a)]), (j * WIDE + i) * 2)
   }
   return { heights, low, high, axis: folds.axis }
 }

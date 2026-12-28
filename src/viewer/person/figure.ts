@@ -2,9 +2,11 @@
 import * as THREE from 'three/webgpu'
 import type { Pose } from '../../body/pose.ts'
 import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
+import type { Moves } from '../../clothes/moves.ts'
 import type { Look } from '../../head/gaze.ts'
 import type { LidMoves } from '../../person/whole.ts'
-import { folding, skinMesh } from '../../render/bodyMesh.ts'
+import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
+import { clothe, coloursOf } from '../../render/cloth.ts'
 import { hairObject } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
 import { skullOf } from '../../render/light.ts'
@@ -18,21 +20,30 @@ const names = Object.keys(LIDS) as Lid[], DEG = Math.PI / 180
 
 export interface Figure {
   object: THREE.Group
+  body: SkinMesh
   /** hair of the head, brows, lashes and beard, bending with the skeleton */
   hair: THREE.Group
   /** hangs in the bone of the head, in the coordinates of the person at rest */
   skull: THREE.Group
-  pose(pose: Pose): void
+  /** `weights` are those of the breath */
+  pose(pose: Pose, weights?: Record<string, number>): void
   /** where the eyes point and how far the lids are shut; the turn of the head belongs to the pose */
   look(look: Look): void
   /** from here on the lids move with the eyes and blink */
   learn(lids: Lids): void
+  /** from here on the clothes go with the pose at next to no cost */
+  wear(moves: Moves): void
   dispose(): void
 }
 
-export function figure({ whole, person, plan, mark, folds, hair, atlas }: Built): Figure {
-  const look = createLook(), skin = folding(look.skin.material), body = skinMesh(whole.body, mark, whole.measures, folds, whole.scale)
-  body.hide(plan.hidden)
+/** Who is on the stage, by seed, for the tools that measure the page. */
+export type OnStage = Record<number, { built: Built; body: SkinMesh }>
+const onStage = ((globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE ??= {})
+
+export function figure(built: Built): Figure {
+  const { whole, person, breaths, plan, mark, folds, hair, atlas, outfit } = built, look = createLook(), skin = folding(look.skin.material), bare = skinMesh(whole.body, mark, whole.measures, folds, whole.scale, { ...breaths })
+  bare.hide(plan.hidden)
+  const dressed = outfit && clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, whole.measures, coloursOf(person.seed)), body = dressed ?? bare
   const materials = body.mesh.material as THREE.Material[]
   materials[0].dispose()
   materials[0] = skin
@@ -41,6 +52,7 @@ export function figure({ whole, person, plan, mark, folds, hair, atlas }: Built)
   body.mesh.geometry.deleteAttribute('uv')
   const head = headMesh(whole, plan, body, skin, skinAttributes(whole.paint.head))
   body.object.add(head.mesh)
+  onStage[person.seed] = { built, body }
 
   const skull = new THREE.Group(), bone = body.object.getObjectByName('head')!
   body.object.updateMatrixWorld(true)
@@ -66,9 +78,9 @@ export function figure({ whole, person, plan, mark, folds, hair, atlas }: Built)
     moving.push(mesh)
   }
   return {
-    object: body.object, skull, hair: grown.object,
-    pose(pose) {
-      body.pose(pose, 0)
+    object: body.object, body, skull, hair: grown.object,
+    pose(pose, weights) {
+      body.pose(pose, 0, weights)
       head.follow()
     },
     look({ eyes: turns, shut }) {
@@ -91,7 +103,9 @@ export function figure({ whole, person, plan, mark, folds, hair, atlas }: Built)
       const lashes = grown.blink(lids.lashes)
       if (lashes) moving.push(lashes)
     },
+    wear: (moves) => dressed?.learn(moves),
     dispose() {
+      if (onStage[person.seed]?.body === body) delete onStage[person.seed]
       for (const part of skull.children as THREE.Mesh[]) part.geometry.dispose()
       head.mesh.geometry.dispose()
       grown.dispose()

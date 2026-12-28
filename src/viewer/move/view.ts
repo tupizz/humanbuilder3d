@@ -8,6 +8,7 @@ import { builder } from '../body/builder.ts'
 import { anotherPerson, bodyControls } from '../body/controls.ts'
 import { choices } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { terrain } from './terrain.ts'
 
@@ -51,7 +52,7 @@ export const view: View = {
     const info = ((window as unknown as { STATS: Record<string, number | string> }).STATS = {} as Record<string, number | string>)
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
-    const build = builder(({ person, measures, buildMs }, mesh, changeMs) => {
+    const build = builder(({ person, measures, buildMs, mesh }, changeMs) => {
       const mover = new Mover(createRig(measures), person)
       const floor = terrain(() => mover.flights, (x, z) => mover.ground(x, z))
       // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
@@ -66,7 +67,7 @@ export const view: View = {
       costs?.add('person', changeMs)
       ;(window as unknown as { PERSON: boolean }).PERSON = true
     }, (why) => {
-      panel.replaceChildren(`O corpo não carregou (${why}).`)
+      panel.replaceChildren(`${say('O corpo não carregou')} (${why}).`)
     })
 
     let moved = 0

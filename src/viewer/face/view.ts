@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { inRange } from '../../person/range.ts'
 import { folding } from '../../render/bodyMesh.ts'
 import { createActor } from '../person/actor.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { faceControls } from './controls.ts'
 
@@ -36,7 +37,7 @@ export const view: View = {
         const [target, height] = close[query.get('focus') ?? ''] ?? [[0, y, head.origin[2]] as [number, number, number], 0.34]
         stage.look(middle.clone().add(new THREE.Vector3(...target)).sub(new THREE.Vector3(...head.origin)).toArray(), height, Number(query.get('az') ?? 0))
       },
-      failed: (why) => panel.replaceChildren(`O rosto não carregou (${why}).`),
+      failed: (why) => panel.replaceChildren(`${say('O rosto não carregou')} (${why}).`),
     })
     // Read by src/viewer/face/shots.ts to report times and sizes.
     Object.assign(window, { FACE: Object.assign(actor.report, { stage, store, life: actor.sight }) })

@@ -7,7 +7,8 @@ import { regionId, vertexNormals } from '../person/part.ts'
 import { bonePlace, type Solution } from '../person/solve.ts'
 import { unpack } from './packed.ts'
 import { level, shoe, SHOE, SHOE_VERTICES } from './shoe.ts'
-import { bone } from './skeleton.ts'
+import { bone, BONES } from './skeleton.ts'
+import { moveWaistband, waistband, type Waistband } from './waistband.ts'
 
 /** What each triangle is. */
 export const MARK = { body: 0, hidden: 1, head: 2, shirt: 3, shorts: 4, shoe: 5, palm: 6, sole: 7, nail: 8 } as const
@@ -23,6 +24,7 @@ export interface SkinData {
   /** the net as it is worn: the same triangles with the feet hidden, then two shoes, left and right */
   worn: { indices: Uint32Array; mark: Uint8Array; skinIndex: Uint16Array }
   feet: { foot: number[]; hem: number[] }[]
+  band: Waistband
 }
 
 export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
@@ -37,7 +39,9 @@ export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
   const mark = Uint8Array.from(file.array('mark'))
   const columns = [...file.rows('average', count), ...file.rows('shapes', count), ...file.rows('sizes', count), ...file.rows('forms', count)]
   const skinIndex = Uint16Array.from(file.array('skinIndex'))
-  return { count, indices, mark, skinIndex, skinWeight, columns, ...dress(count, indices, mark, skinIndex, columns[0]) }
+  const arm = BONES.map((name) => /upperarm|lowerarm|hand|thumb|index|middle|ring|pinky/.test(name))
+  const band = waistband(indices, columns[0], (v) => !arm[skinIndex[v * 4]], (t) => mark[t] === MARK.shirt, (t) => mark[t] === MARK.shorts)
+  return { count, indices, mark, skinIndex, skinWeight, columns, band, ...dress(count, indices, mark, skinIndex, columns[0]) }
 }
 
 function dress(count: number, indices: Uint32Array, mark: Uint8Array, skinIndex: Uint16Array, average: Float32Array): Pick<SkinData, 'worn' | 'feet'> {
@@ -82,6 +86,7 @@ export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
     positions[i + 1] = (positions[i + 1] - low) * person.scale
     positions[i + 2] = (positions[i + 2] - person.ankle) * person.scale
   }
+  moveWaistband(data.band, data.indices, positions, person.waistband, -person.ankle * person.scale)
   const ball = (bonePlace(bone('ball_l'), person.numbers)[2] - person.ankle) * person.scale, at = (v: number): [number, number, number] => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
   data.feet.forEach(({ foot, hem }, f) => {
     // both are made as a left shoe
@@ -99,6 +104,7 @@ export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
   }
   mark.forEach((k, t) => {
     if (k === MARK.shirt || k === MARK.shorts || k === MARK.shoe || k === MARK.sole) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] = garment
+    if (k === MARK.nail) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] = regionId('nail')
     if (k === MARK.palm) for (let i = t * 3; i < t * 3 + 3; i++) region[indices[i]] ||= regionId('palm')
   })
   return { positions, indices, normals: vertexNormals(positions, indices), uvs, skinIndex, skinWeight, region, morphs: {}, headVertex: new Uint32Array(0) }

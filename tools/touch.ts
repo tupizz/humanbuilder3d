@@ -33,12 +33,12 @@ try {
     const after = await state()
     results.push({ control: label, changed: JSON.stringify(before.values) !== JSON.stringify(after.values), ...after })
   }
-  for (const [label, share] of [['Altura', 0.85], ['Peso', 0.7], ['Gordura', 0.75], ['Sexo', 0.05], ['Velocidade', 0.9]] as const) await tap(label, share)
+  for (const [label, share] of [['Height', 0.85], ['Weight', 0.7], ['Body fat', 0.75], ['Sex', 0.05], ['Speed', 0.9]] as const) await tap(label, share)
 
   const before = await state()
-  await page.locator('button', { hasText: 'Outra pessoa' }).tap()
+  await page.locator('button', { hasText: 'Another person' }).tap()
   await page.waitForTimeout(1500)
-  results.push({ control: 'Outra pessoa', changed: JSON.stringify(before.values) !== JSON.stringify((await state()).values), ...(await state()) })
+  results.push({ control: 'Another person', changed: JSON.stringify(before.values) !== JSON.stringify((await state()).values), ...(await state()) })
   await page.screenshot({ path: 'out/touch.png' })
   results.push({ control: 'errors', changed: problems.length === 0, problems })
 } finally {

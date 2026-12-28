@@ -1,11 +1,14 @@
 /** The body tab: a person walking or holding a pose, shaped by touch. */
+import type { Pose } from '../../body/pose.ts'
 import { grounded, POSES } from '../../body/poses.ts'
+import { atEase } from '../../life/ease.ts'
 import type { Person } from '../../person/person.ts'
 import { createRig, type Rig } from '../../motion/solver.ts'
 import { gait, SPEED_RANGE, walk, type Frame } from '../../motion/walk.ts'
 import { floorMarks, type SkinMesh } from '../../render/bodyMesh.ts'
 import { choices, slider } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
+import { locale, say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { builder } from './builder.ts'
 import { anotherPerson, bodyControls } from './controls.ts'
@@ -19,7 +22,7 @@ export const view: View = {
   mount({ stage, store, panel }) {
     const query = new URLSearchParams(location.search)
     let speed = Number(query.get('v') ?? 1.26), pose = query.get('pose') ?? 'walk'
-    let shown: { mesh: SkinMesh; rig: Rig; person: Person } | undefined
+    let shown: { mesh: SkinMesh; rig: Rig; person: Person; stands: Pose } | undefined
 
     // from the soles to the crown, or to the hands, clear of the tabs above
     const view = (p: Person): [number, number] => {
@@ -31,12 +34,12 @@ export const view: View = {
       if (shown) stage.follow(...view(shown.person))
     })
     const controls = bodyControls(panel, store)
-    slider(panel, { label: 'Velocidade', min: SPEED_RANGE[0], max: SPEED_RANGE[1], step: 0.05, value: speed, show: (v) => `${(v * 3.6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`, input: (v) => (speed = v) })
+    slider(panel, { label: 'Velocidade', min: SPEED_RANGE[0], max: SPEED_RANGE[1], step: 0.05, value: speed, show: (v) => `${(v * 3.6).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`, input: (v) => (speed = v) })
     anotherPerson(panel, store)
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
     const info = ((window as unknown as { STATS: Record<string, number> }).STATS = {} as Record<string, number>)
-    const build = builder(({ person, measures, buildMs }, mesh, changeMs) => {
+    const build = builder(({ person, measures, buildMs, mesh }, changeMs) => {
       stage.scene.add(mesh.object)
       if (shown) {
         stage.scene.remove(shown.mesh.object)
@@ -46,14 +49,14 @@ export const view: View = {
       const [y, height] = view(person)
       if (shown) stage.follow(y, height)
       else stage.look([0, y, 0], height, Number(query.get('az') ?? 55))
-      shown = { mesh, rig: createRig(measures), person }
+      shown = { mesh, rig: createRig(measures), person, stands: grounded(measures, atEase(person)) }
       previous = undefined
       costs?.add('person', changeMs)
       info.buildMs = Math.round(buildMs)
       info.changeMs = Math.round(changeMs)
       ;(window as unknown as { PERSON: boolean }).PERSON = true
     }, (why) => {
-      panel.replaceChildren(`O corpo não carregou (${why}).`)
+      panel.replaceChildren(`${say('O corpo não carregou')} (${why}).`)
     })
 
     const marks = floorMarks()
@@ -62,10 +65,10 @@ export const view: View = {
     let previous: Frame | undefined
     const stop = stage.onFrame((time, delta) => {
       if (!shown) return
-      const { mesh, rig, person } = shown, before = performance.now(), held = POSES[pose]
+      const { mesh, rig, person } = shown, before = performance.now(), held = pose === 'stand' ? shown.stands : POSES[pose] && grounded(rig.measures, POSES[pose])
       if (held) {
-        const still = grounded(rig.measures, held), moved = performance.now()
-        mesh.pose(still, 0)
+        const moved = performance.now()
+        mesh.pose(held, 0)
         costs?.add('folds', performance.now() - moved)
         costs?.add('move', moved - before)
       } else {

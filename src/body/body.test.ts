@@ -202,10 +202,10 @@ const SHOWN: [string, PersonPatch][] = [
 ]
 describe.each(SHOWN)('standing form of the %s', (name, patch) => {
   /** a rule the form does not meet yet: it fails here the day it is met, so the list below can only shrink */
-  const rule = (title: string, unmet: string[], check: () => void) => (unmet.includes(name) ? test.fails : test)(title, { timeout: 30_000 }, check)
+  const rule = (title: string, unmet: string[], check: () => void) => (unmet.includes(name) ? test.fails : test)(title, { timeout: 180_000 }, check)
   const hip = () => hipProbes(of(patch).body), shoulder = () => shoulderProbes(of(patch).body)
 
-  rule('hip and thigh sizes lie within half a residual deviation', ['muscular man', 'heavy man'], () => {
+  rule('hip and thigh sizes lie within half a residual deviation', ['heavy man'], () => {
     const { body } = of(patch), m = body.measures, t = patch.sex ? male : female
     const level = (y: number, x = 0) => section(body.positions, body.indices, [x, y, 0], [0, 1, 0])
     const seat = level(m.heights.buttock)

@@ -35,8 +35,11 @@ export interface Goals {
   head?: Trunk
   feet: { l: FootGoal; r: FootGoal }
   hands?: { l?: ArmGoal; r?: ArmGoal }
-  /** where the eyes look, as heading and elevation in the world; the neck and head follow */
-  gaze?: { yaw: number; pitch: number }
+  /**
+   * where the eyes look, as heading and elevation in the world; the neck and head follow, bent sideways by `tilt`.
+   * `forward` is how far this person's neck is carried ahead, radians; the eyes stay where they look
+   */
+  gaze?: { yaw: number; pitch: number; tilt?: number; forward?: number }
   /** keep the centre of mass, loads included, above this floor point */
   balance?: { over: [number, number]; loads?: { at: Vec3; mass: number }[] }
 }
@@ -48,12 +51,18 @@ export interface Rig {
   rest: Vec3[]
   /** bend the knee already has in the rest pose */
   restKnee: number
+  /** how upper and lower arm are turned at rest from an arm that hangs straight */
+  arm: Record<'l' | 'r', { upper: Quat; lower: Quat }>
 }
 
 export function createRig(measures: Measures): Rig {
   // the calf rotation at zero knee bend undoes exactly the rest bend (src/body/joints.ts)
-  const straight = localRotations(measures, {})[bone('calf_l')]
-  return { measures, rest: restJoints(measures), restKnee: -2 * Math.atan2(straight[0], straight[3]) }
+  const straight = localRotations(measures, { l: { arm: { elbow: 0 } }, r: { arm: { elbow: 0 } } }), calf = straight[bone('calf_l')]
+  const arm = (side: 'l' | 'r') => {
+    const upper = straight[bone(`upperarm_${side}`)]
+    return { upper, lower: mul(upper, straight[bone(`lowerarm_${side}`)]) }
+  }
+  return { measures, rest: restJoints(measures), restKnee: -2 * Math.atan2(calf[0], calf[3]), arm: { l: arm('l'), r: arm('r') } }
 }
 
 const deg = Math.PI / 180
@@ -117,10 +126,29 @@ export function legChain(rig: Rig, pelvisAt: Vec3, pelvis: Quat, side: 'l' | 'r'
   return { ankle: add(knee, rotate(shin, sub(r[foot], r[calf]))), shin }
 }
 
+/** The collarbone lifts with the arm: from here on, over so much more, up to so much, radians (src/body/learnedJoints.ts). */
+const GIRDLE = { from: 0.52, over: 1.6, most: 0.57 }
+
+/** One arm alone, the same rotations as the whole body gives it (a test holds the two together): the wrist for a shoulder that flexes, spreads and an elbow that bends. */
+export function armChain(rig: Rig, world: World, side: 'l' | 'r', { rot = 0, shrug = 0 }: Arm): (flex: number, abd: number, elbow: number) => Vec3 {
+  const sign = side === 'l' ? 1 : -1, r = rig.rest, { upper, lower } = rig.arm[side]
+  const chest = bone('spine_03'), collar = bone(`clavicle_${side}`), shoulder = bone(`upperarm_${side}`), fore = bone(`lowerarm_${side}`), hand = bone(`hand_${side}`)
+  const turn = world.rotation[chest], root = add(world.position[chest], rotate(turn, sub(r[collar], r[chest])))
+  const girdle = sub(r[shoulder], r[collar]), long = rotate(upper, sub(r[fore], r[shoulder])), short = rotate(lower, sub(r[hand], r[fore])), about = ry(-sign * rot)
+  return (flex, abd, elbow) => {
+    const elevation = Math.acos(clamp(Math.cos(flex) * Math.cos(abd), -1, 1))
+    const lift = rz(sign * (clamp((elevation - GIRDLE.from) / GIRDLE.over, 0, 1) * GIRDLE.most + shrug))
+    const arm = add(long, rotate(rx(-elbow), short)), hung = mul(rx(-flex), rz(sign * abd), about)
+    return add(root, rotate(turn, add(rotate(lift, girdle), rotate(hung, arm))))
+  }
+}
+
 function solveLeg(rig: Rig, pelvisAt: Vec3, pelvis: Quat, pelvisTurn: number, side: 'l' | 'r', goal: FootGoal, before?: Leg): Leg {
   const sign = side === 'l' ? 1 : -1
   const leg: Leg = { rot: within(-sign * (goal.yaw - pelvisTurn), LIMITS.leg.rot), toes: goal.toes ?? 0 }
   const wanted = mul(ry(goal.yaw), rx(-goal.pitch))
+  // toes swung back past straight down face the other way
+  const facing = goal.pitch < -Math.PI / 2 ? goal.yaw + Math.PI : goal.yaw
   let found = [before?.flex ?? 0.2, before?.abd ?? 0, Math.max(0.15, before?.knee ?? 0.3)]
   // the ankle has no axis to turn the foot about the vertical; the hip does, so the two are solved in turns
   for (let turn = 0; turn < 4; turn++) {
@@ -132,7 +160,7 @@ function solveLeg(rig: Rig, pelvisAt: Vec3, pelvis: Quat, pelvisTurn: number, si
     leg.dorsi = within(-aboutX, LIMITS.leg.dorsi)
     leg.inversion = within(-sign * aboutZ, LIMITS.leg.inversion)
     const ahead = rotate(mul(shin, rx(-leg.dorsi), rz(-sign * leg.inversion)), [0, 0, 1])
-    const off = Math.atan2(Math.sin(goal.yaw - Math.atan2(ahead[0], ahead[2])), Math.cos(goal.yaw - Math.atan2(ahead[0], ahead[2])))
+    const off = Math.atan2(Math.sin(facing - Math.atan2(ahead[0], ahead[2])), Math.cos(facing - Math.atan2(ahead[0], ahead[2])))
     // a foot pointing nearly straight down has no heading to correct; the correction fades as it gets there
     const flatness = clamp((Math.hypot(ahead[0], ahead[2]) - 0.35) / 0.4, 0, 1)
     if (Math.abs(off * flatness) < 0.002) break
@@ -190,12 +218,17 @@ export function solve(rig: Rig, goals: Goals, previous?: Angles): Solved {
     const turned = goals.gaze.yaw - (angles.pelvis!.turn ?? 0) - (angles.spine!.twist ?? 0)
     const yaw = clamp(Math.atan2(Math.sin(turned), Math.cos(turned)), -1.2, 1.2)
     const flex = -goals.gaze.pitch - (angles.pelvis!.tilt ?? 0) - (angles.spine!.flex ?? 0)
-    const side = -(angles.spine!.side ?? 0) + (angles.pelvis!.list ?? 0)
-    angles.neck = { twist: yaw * 0.5, flex: flex * 0.5, side: side * 0.5 }
-    angles.head = { twist: yaw * 0.5, flex: flex * 0.5, side: side * 0.5 }
+    const level = -(angles.spine!.side ?? 0) + (angles.pelvis!.list ?? 0)
+    const side = goals.gaze.tilt === undefined ? level : level + goals.gaze.tilt
+    // the neck stands the head up again over a bent trunk; a small nod is the head's alone, a deep one takes the neck along
+    const trunk = (angles.pelvis!.tilt ?? 0) + (angles.spine!.flex ?? 0), down = -goals.gaze.pitch, deep = clamp((Math.abs(down) - 0.09) / 0.26, 0, 1)
+    const neck = clamp(-trunk, -0.25, 0.25) + (goals.gaze.forward ?? 0) + down * 0.5 * deep * deep * (3 - 2 * deep)
+    const nod = clamp(flex - neck, -0.45, 0.45)
+    angles.neck = { twist: yaw * 0.5, flex: flex - nod, side: side * 0.5 }
+    angles.head = { twist: yaw * 0.5, flex: nod, side: side * 0.5 }
   }
   const translation: Vec3 = sub(goals.pelvis.position, rest[bone('pelvis')])
-  const pelvisRotation = localRotations(measures, { pelvis: angles.pelvis })[bone('pelvis')]
+  const { tilt, list, turn } = angles.pelvis!, pelvisRotation = mul(ry(turn!), rz(list!), rx(tilt!))
 
   for (const side of ['l', 'r'] as const) {
     const hand = goals.hands?.[side]
@@ -205,37 +238,41 @@ export function solve(rig: Rig, goals: Goals, previous?: Angles): Solved {
   }
   const legs = () => {
     const at = add(rest[bone('pelvis')], translation)
-    for (const side of ['l', 'r'] as const) angles[side]!.leg = solveLeg(rig, at, pelvisRotation, angles.pelvis!.turn!, side, goals.feet[side], angles[side]!.leg ?? previous?.[side]?.leg)
+    for (const side of ['l', 'r'] as const) angles[side]!.leg = solveLeg(rig, at, pelvisRotation, turn!, side, goals.feet[side], angles[side]!.leg ?? previous?.[side]?.leg)
   }
   const run = (): World => forward(rest, { rotations: localRotations(measures, angles), translation })
   legs()
+  // the body as it stands now, thrown away when something moves
+  let now: World | undefined
   if (goals.balance) {
     for (let pass = 0; pass < 3; pass++) {
-      const com = centreOfMass(rig, run(), goals.balance.loads)
+      const com = centreOfMass(rig, (now = run()), goals.balance.loads)
       const dx = goals.balance.over[0] - com[0], dz = goals.balance.over[1] - com[2]
       if (Math.hypot(dx, dz) < 2e-4) break
       translation[0] += dx
       translation[2] += dz
       legs()
+      now = undefined
     }
   }
+  // the trunk does not hear the arms, so one look at it serves both
+  let trunk = now
   for (const side of ['l', 'r'] as const) {
     const hand = goals.hands?.[side]
     if (!hand?.reach) continue
     const { reach: point, weight = 1, ...arm } = hand
+    const wrist = armChain(rig, (trunk ??= run()), side, arm)
     const start = previous?.[side]?.arm
     const found = reach(
       [start?.flex ?? 0.6, start?.abd ?? 0.2, start?.elbow ?? 0.9],
       [LIMITS.arm.flex, LIMITS.arm.abd, LIMITS.arm.elbow],
-      ([flex, abd, elbow]) => {
-        angles[side]!.arm = { ...arm, flex, abd, elbow }
-        return run().position[bone(`hand_${side}`)]
-      },
+      ([flex, abd, elbow]) => wrist(flex, abd, elbow),
       point,
     )
     const [flex, abd, elbow] = [arm.flex ?? 0, arm.abd ?? 0, arm.elbow ?? 0].map((v, i) => v + (found[i] - v) * weight)
     angles[side]!.arm = { ...arm, flex, abd, elbow }
+    now = undefined
   }
   const pose = { rotations: localRotations(measures, angles), translation }
-  return { angles, pose, world: forward(rest, pose) }
+  return { angles, pose, world: now ?? forward(rest, pose) }
 }

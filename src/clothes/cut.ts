@@ -58,6 +58,29 @@ export function cut(p: Pattern, field: (anchor: Anchor) => number, below?: numbe
   return tidy(out)
 }
 
+/** Halves the edges that `long` picks, so that a line cut there runs round. */
+export function refine(p: Pattern, long: (a: Anchor, b: Anchor) => boolean): Pattern {
+  const made = new Map<string, number>(), out: Pattern = { anchors: p.anchors.slice(), corners: [], part: [] }
+  const half = (a: number, b: number) => {
+    const key = a < b ? `${a}:${b}` : `${b}:${a}`
+    let i = made.get(key)
+    if (i === undefined) made.set(key, (i = long(p.anchors[a], p.anchors[b]) ? out.anchors.push(between(p.anchors[a], p.anchors[b], 0.5)) - 1 : -1))
+    return i
+  }
+  p.part.forEach((part, t) => {
+    const v = p.corners.slice(t * 3, t * 3 + 3), ring = v.flatMap((a, k) => { const m = half(a, v[(k + 1) % 3]); return m < 0 ? [a] : [a, m] })
+    const add = (...c: number[]) => (out.corners.push(...c), out.part.push(part))
+    if (ring.length === 6) return add(ring[1], ring[3], ring[5]), add(ring[0], ring[1], ring[5]), add(ring[1], ring[2], ring[3]), add(ring[3], ring[4], ring[5])
+    // a fan from a new vertex, so that no triangle is flat
+    const from = Math.max(0, ring.findIndex((i) => !v.includes(i)))
+    for (let k = 1; k + 1 < ring.length; k++) {
+      const c = [from, (from + k) % ring.length, (from + k + 1) % ring.length].map((i) => ring[i])
+      add(c[0], c[1], c[2])
+    }
+  })
+  return out
+}
+
 /** Without the vertices nobody uses. */
 function tidy(p: Pattern): Pattern {
   const to = new Map<number, number>(), anchors: Anchor[] = []

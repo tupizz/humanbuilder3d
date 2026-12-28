@@ -1,12 +1,12 @@
-/** The bodies the learned model knows, and what each control does inside them. */
-import { clamp, mix, weightOf, type Person, type Range } from './person.ts'
+/** What each control does inside the bodies the learned model knows. */
+import { clamp, limits, weightOf, type Person, type Range } from './person.ts'
 import { usualFat } from './targets.ts'
 
-export const bodyRange = (sex: number): { fat: Range; muscle: Range } => ({ fat: [mix(0.16, 0.08, sex), mix(0.48, 0.42, sex)], muscle: [mix(14, 17, sex), mix(19.5, 24, sex)] })
+export const bodyRange = (sex: number): { fat: Range; muscle: Range } => limits(30, sex)
 
 export function inRange(p: Person): Person {
-  const r = bodyRange(p.sex)
-  return { ...p, age: Math.max(18, p.age), fat: clamp(p.fat, ...r.fat), muscle: clamp(p.muscle, ...r.muscle), proportions: { ...p.proportions, shoulders: clamp(p.proportions.shoulders, -1.5, 1.5) } }
+  const r = limits(30, p.sex)
+  return { ...p, age: clamp(p.age, ...r.age), fat: clamp(p.fat, ...r.fat), muscle: clamp(p.muscle, ...r.muscle), proportions: { ...p.proportions, shoulders: clamp(p.proportions.shoulders, ...r.shoulders) } }
 }
 
 /** Lightest and heaviest at this height, kg. */

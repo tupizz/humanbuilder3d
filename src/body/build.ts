@@ -1,4 +1,4 @@
-import { measure, type Measures } from '../person/measure.ts'
+import { targets, type Measures } from '../person/targets.ts'
 import { NECK_RING, neckRing } from '../person/neck.ts'
 import { regionId, vertexNormals, type SkinnedPart } from '../person/part.ts'
 import type { Person } from '../person/person.ts'
@@ -210,7 +210,7 @@ function skinning(cage: Cage, topo: Topology) {
 }
 
 export function buildBody(person: Person): Body {
-  const measures = measure(person)
+  const measures = targets(person)
   const { cage, topo, positions, thickness, ring } = fitted(person, measures)
   const { sub } = topo
   const count = sub.vertexCount

@@ -20,14 +20,14 @@ try {
   await page.waitForFunction('window.PERSON === true', undefined, { timeout: 180000 })
   const stats = async () => (await page.evaluate('({ ...window.STATS })')) as Record<string, number>
 
-  for (const [label, wait] of [['Andar', 2500], ['Correr', 3000], ['Parar', 3000], ['Agachar', 2500], ['Andar', 2000], ['Subir', 4000], ['Descer', 4000], ['Parar', 2000]] as const) {
+  for (const [label, wait] of [['Walk', 2500], ['Run', 3000], ['Stop', 3000], ['Crouch', 2500], ['Walk', 2000], ['Upstairs', 4000], ['Downstairs', 4000], ['Stop', 2000]] as const) {
     await page.getByRole('button', { name: label, exact: true }).tap()
     await page.waitForTimeout(wait)
     const file = `out/move-view-${results.length}-${label.toLowerCase()}.png`
     await page.screenshot({ path: file })
     results.push({ control: label, file, ok: problems.length === 0, ...(await stats()) })
   }
-  for (const [label, share] of [['Altura', 0.85], ['Peso', 0.7], ['Gordura', 0.8]] as const) {
+  for (const [label, share] of [['Height', 0.85], ['Weight', 0.7], ['Body fat', 0.8]] as const) {
     const values = () => page.locator('.row output').allTextContents()
     const before = JSON.stringify(await values())
     const box = (await page.getByRole('slider', { name: label, exact: true }).boundingBox())!
@@ -35,7 +35,7 @@ try {
     await page.waitForTimeout(8000)
     results.push({ control: label, ok: before !== JSON.stringify(await values()) && problems.length === 0, ...(await stats()) })
   }
-  await page.getByRole('button', { name: 'Andar', exact: true }).tap()
+  await page.getByRole('button', { name: 'Walk', exact: true }).tap()
   await page.waitForTimeout(3000)
   await page.screenshot({ path: 'out/move-view-sliders.png' })
   results.push({ control: 'errors', ok: problems.length === 0, problems })

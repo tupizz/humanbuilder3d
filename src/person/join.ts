@@ -166,9 +166,39 @@ export function wearHead(plan: NeckPlan, skin: Float32Array, body: Float32Array)
   return out
 }
 
-/** The normals of the cut and the neck, 3 per vertex in `out`: at the cut those of the uncut body, further up its own. */
-export function neckNormals(plan: NeckPlan, positions: Float32Array, body: ArrayLike<number>, out: Float32Array): void {
-  const { around } = plan, add = new Float32Array(out.length)
+/** The rotation by which the bones move one vertex, by rows, from matrices as three.js keeps them. */
+function turnOf({ skinIndex, skinWeight }: NeckPlan, v: number, bones: Float32Array, out: Float64Array) {
+  out.fill(0)
+  for (let k = v * 4; k < v * 4 + 4; k++) {
+    const w = skinWeight[k], b = skinIndex[k] * 16
+    if (!w) continue
+    out[0] += w * bones[b], out[1] += w * bones[b + 4], out[2] += w * bones[b + 8], out[3] += w * bones[b + 12]
+    out[4] += w * bones[b + 1], out[5] += w * bones[b + 5], out[6] += w * bones[b + 9], out[7] += w * bones[b + 13]
+    out[8] += w * bones[b + 2], out[9] += w * bones[b + 6], out[10] += w * bones[b + 10], out[11] += w * bones[b + 14]
+  }
+}
+
+/**
+ * The normals of the cut and the neck, 3 per vertex in `out`: at the cut those of the uncut body, further up its own.
+ * With `bones` they are those of the skin as the bones bend it, told as the bones will turn them. A turned head shears the
+ * skin of the neck; read off the unbent skin, its normals would face away from the eye there and mirror the whole room.
+ */
+export function neckNormals(plan: NeckPlan, unbent: Float32Array, body: ArrayLike<number>, out: Float32Array, bones?: Float32Array): void {
+  const { around } = plan, add = new Float32Array(out.length), a = new Float64Array(12)
+  let positions = unbent
+  if (bones) {
+    positions = new Float32Array(out.length)
+    const set = new Uint8Array(out.length / 3)
+    for (const v of around) {
+      if (set[v]) continue
+      set[v] = 1
+      turnOf(plan, v, bones, a)
+      const x = unbent[v * 3], y = unbent[v * 3 + 1], z = unbent[v * 3 + 2]
+      positions[v * 3] = a[0] * x + a[1] * y + a[2] * z + a[3]
+      positions[v * 3 + 1] = a[4] * x + a[5] * y + a[6] * z + a[7]
+      positions[v * 3 + 2] = a[8] * x + a[9] * y + a[10] * z + a[11]
+    }
+  }
   for (let i = 0; i < around.length; i += 3) {
     const a = around[i] * 3, b = around[i + 1] * 3, c = around[i + 2] * 3
     const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2]
@@ -178,7 +208,16 @@ export function neckNormals(plan: NeckPlan, positions: Float32Array, body: Array
   }
   plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = body[v * 3 + k] })
   for (const { vertex, rule, ids, shares } of plan.neck) {
-    const at = vertex * 3, l = Math.hypot(add[at], add[at + 1], add[at + 2]) || 1, much = smoothstep(0.86, 0.98, rule), n = [add[at] / l, add[at + 1] / l, add[at + 2] / l]
+    const at = vertex * 3
+    if (bones) {
+      turnOf(plan, vertex, bones, a)
+      // back through the inverse of that rotation; its size does not matter here
+      const x = add[at], y = add[at + 1], z = add[at + 2]
+      add[at] = (a[5] * a[10] - a[6] * a[9]) * x + (a[2] * a[9] - a[1] * a[10]) * y + (a[1] * a[6] - a[2] * a[5]) * z
+      add[at + 1] = (a[6] * a[8] - a[4] * a[10]) * x + (a[0] * a[10] - a[2] * a[8]) * y + (a[2] * a[4] - a[0] * a[6]) * z
+      add[at + 2] = (a[4] * a[9] - a[5] * a[8]) * x + (a[1] * a[8] - a[0] * a[9]) * y + (a[0] * a[5] - a[1] * a[4]) * z
+    }
+    const l = Math.hypot(add[at], add[at + 1], add[at + 2]) || 1, much = smoothstep(0.86, 0.98, rule), n = [add[at] / l, add[at + 1] / l, add[at + 2] / l]
     if (much) {
       const on = [0, 0, 0]
       for (let j = 0; j < ids.length; j++) for (let k = 0; k < 3; k++) on[k] += shares[j] * body[ids[j] * 3 + k]

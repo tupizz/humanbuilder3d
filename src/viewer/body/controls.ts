@@ -2,10 +2,11 @@
 import { limits, weightOf, type Person } from '../../person/person.ts'
 import { bodyRange, inRange, weightRange, withFat, withSex, withWeight } from '../../person/range.ts'
 import { slider } from '../shell/controls.ts'
+import { locale, say } from '../shell/language.ts'
 import type { PersonStore } from '../shell/store.ts'
 
-const number = (v: number, digits = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
-const sexName = (v: number) => (v === 0 ? 'mulher' : v === 1 ? 'homem' : `${number(v * 100)}%`)
+const number = (v: number, digits = 0) => v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
+const sexName = (v: number) => (v === 0 ? say('mulher') : v === 1 ? say('homem') : `${number(v * 100)}%`)
 const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits
 
 export function bodyControls(panel: HTMLElement, store: PersonStore) {
@@ -42,7 +43,7 @@ export function anotherPerson(panel: HTMLElement, store: PersonStore): void {
   const row = document.createElement('div'), button = document.createElement('button')
   row.className = 'choices another'
   button.type = 'button'
-  button.textContent = 'Outra pessoa'
+  button.textContent = say('Outra pessoa')
   button.addEventListener('click', () => store.shuffle())
   row.append(button)
   panel.append(row)

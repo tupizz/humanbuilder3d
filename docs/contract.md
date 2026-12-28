@@ -6,12 +6,12 @@ Change it only through the coordinator, and only with a reason that a picture or
 
 ## 1. The rule that comes first: everything is generated here
 
-The people, their skeletons, faces, skin, hair and movements come out of code written in this repository.
+The people, their skeletons, faces, skin, hair and movements come out of code written in this repository, with the three exceptions named below.
 
 Not allowed, in the product or as a hidden starting point:
 
 - human meshes, rigs, blend shapes or parametric human models made by others (Anny, MakeHuman, MPFB, SMPL, MetaHuman, ICT, FLAME, Blender's human base meshes and similar), except the two named below;
-- recorded or purchased motion clips;
+- purchased motion clips, and recorded ones outside the third exception below;
 - scanned or downloaded skin, eye or hair textures;
 - meshes, textures or motions made by a generative AI service.
 
@@ -30,7 +30,17 @@ Until the real head is joined, MHR's own head stands in, in plain clay. After th
 The licence must allow commercial use, its notices go with the product, and the downloads stay outside git: only our own reduced files enter.
 No generated person copies a real one: no photograph or scan is fitted and nobody is made to look like somebody.
 What the models do not know stays our work: muscle, old age and children, as our own shapes on top of theirs.
-Skin, eyes, hair, clothes and movement keep the rule.
+Skin, eyes, hair and clothes keep the rule.
+
+Third exception, decided by the owner on 2026-12-27 after seeing film 1 of `move-base-1`: **movement is learned from real people**, for every action.
+
+- Two forms are allowed: curves reduced from many people (a mean and its main variations, steered by speed, height, weight, age and sex), and short pieces of one recording for what happens once, such as stopping from a run or lifting a box.
+- The source page must allow use in a commercial product. The sentence, link and date go to `docs/SOURCES.md`, and the notice each source asks for goes with the product. An unclear licence means the data stays out.
+- Only our own reduced files enter git. Recordings stay outside it, and the scripts that reduce them are in `tools/base-movimento`.
+- Nothing learned from the CMU library is offered as a file of movement, for sale or for download on its own. Its terms forbid reselling the data, even converted.
+- The engine keeps the last word: where and when a foot lands, balance, direction, contacts, joint limits, and the same bytes for the same person. What is learned passes through our angles.
+- Where no usable recording exists, our own movement stays, and `docs/movement.md` says so by name.
+- No movement is made to be recognised as one real person.
 
 ## 2. Target
 
@@ -66,11 +76,14 @@ One plain object describes a person. It serialises to a short URL.
 | `face` | named face shape values, owned by the face session | -2.5 to 2.5 standard deviations |
 | `eyes` | owned by the face session | named values |
 | `hair` | owned by the hair session: head hair, brows, lashes, beard and body hair | named values |
+| `clothes` | owned by the clothes session: which garments and in which of the few plain colours | named values |
 
 Weight is not a slider: it follows from height, fat and muscle, `weight = muscle * height^2 / (1 - fat)`, and the page shows it.
 The closed body mesh must have the matching volume, using the density of a body with that share of fat. This is a test, not a wish.
 
 `origins` is owned by the face session. Without it the seed draws a blend around the Brazilian average. It moves the default skin tone, with wide scatter: the same blend must give light and dark people. A tone set by hand always wins. The names never appear on screen, and the docs say where the model has no group of its own and which one stands in.
+
+Hair, skin and brows go together because the seed draws them together. A picture list may choose a seed; it may not force on a person a colour or a type of hair that the generator would make rare for that person.
 
 `createPerson(seed, partial)` fills the rest with values that go together: a 7-year-old gets the height, head and limbs of a 7-year-old, not a small adult.
 
@@ -139,6 +152,7 @@ The body keeps the triangles of the learned model at each level, plus the cuts a
 Expressions use the 52 ARKit names, plus `jaw` as a real bone.
 Folds of the body come from the pose through the model's own net. Shapes of our own are named after what they do.
 They may be stored in any number. On screen they arrive as one live offset per vertex, position and normal together, added before skinning, so folds are lit as folds and the cost does not grow with their number.
+Clothes are meshes of their own, made from the triangles of the body under them. They follow the same bones and the same live offset, and they never add an attribute to the skin.
 The page keeps to 8 vertex buffers per mesh, the default limit of WebGPU: interleave when a new attribute would pass it.
 
 ## 8. Budgets to aim for, to be corrected by measuring
@@ -150,6 +164,7 @@ The page keeps to 8 vertex buffers per mesh, the default limit of WebGPU: interl
 | Live morphs | up to 52 on the head, up to 12 on the body | up to 8 | none |
 
 Hair is counted apart: aim for up to 40,000 triangles close, 6,000 at normal distance, and a plain cap far away.
+Clothes are counted apart too: aim for up to 20,000 triangles close and 6,000 at normal distance for the whole set. Skin hidden under a garment is not drawn.
 Quality comes first. These numbers say what to measure, not what to cut.
 A changed slider shows the new person in under 100 ms.
 
@@ -161,8 +176,21 @@ A changed slider shows the new person in under 100 ms.
 | `src/motion`, `src/viewer/move`, `tools/gait*`, `tools/move*`, `docs/movement.md` | movement session |
 | `src/head`, `src/skin`, `src/eyes`, `src/viewer/face`, `src/viewer/person`, `src/render/skin*`, `src/render/eye*`, `src/head/data`, `tools/gnm`, `docs/face-base.md`, `docs/licences/gnm-head.txt` | face session |
 | `src/hair`, `src/viewer/hair`, `src/render/hair*`, `tools/hair*`, `docs/hair.md` | hair session |
+| `src/clothes`, `src/viewer/clothes`, `src/render/cloth.ts`, `src/render/light.ts`, `tools/clothes`, `docs/clothes.md` | light, clothes and page session |
 | `src/life`, `src/world`, `src/human`, `src/three`, `src/worker`, `src/viewer/life`, `src/index.ts`, `tools/life*`, `docs/life.md` | behaviour session |
 | `docs/contract.md` | coordinator |
+
+On loan during the polish that began on 2026-12-27, one writer each until the coordinator says otherwise:
+
+| File | Writer now |
+| --- | --- |
+| `src/render/stage.ts`, `tools/preview/raster.ts`, `src/viewer/shell` | light, clothes and page session |
+| `src/person/join.ts`, `src/person/neck.ts`, `tools/neck` | face session |
+| `src/render/bodyMesh.ts` | body session; it exports the folds, a skin mask and the live buffer, and head and clothes only call them |
+| `src/motion` | behaviour session until `life-2`, then the body session for the switch, then the movement session |
+| `src/viewer/move`, `src/viewer/life/figure.ts` | body session until the switch is in |
+
+There is one set of lights, in `src/render/light.ts`. Skin, hair, eyes, cloth and the previews in Node read it. Nobody keeps a lamp of their own.
 
 Joint names, axes and limits (`src/body/skeleton.ts`, `src/body/joints.ts`, `src/body/rig.ts`) are the border between body and movement.
 The body session may move joint centres and change the surface at will, but keeps these names and angle meanings.
