@@ -9,6 +9,7 @@ import { bonePlace, type Solution } from '../person/solve.ts'
 import { unpack } from './packed.ts'
 import { level, shoe, SHOE, SHOE_VERTICES } from './shoe.ts'
 import { bone, BONES } from './skeleton.ts'
+import { signedVolume } from './topology.ts'
 import { moveWaistband, waistband, type Waistband } from './waistband.ts'
 
 /** What each triangle is. */
@@ -77,11 +78,25 @@ export function bare(data: SkinData, numbers: ArrayLike<number>, out = new Float
   return out
 }
 
+const TRUNK = BONES.map((name) => /pelvis|spine/.test(name))
+/** The bend and the waistband change the volume, by a hundredth at most: brings it back evenly over the skin of the trunk. */
+function refill({ indices, skinIndex, skinWeight, count }: SkinData, positions: Float32Array, volume: number): void {
+  const normals = vertexNormals(positions, indices), trunk = new Float32Array(count), now = signedVolume(positions, indices)
+  for (let k = 0; k < count * 4; k++) if (TRUNK[skinIndex[k]]) trunk[k >> 2] += skinWeight[k]
+  const out = (much: number) => {
+    for (let i = 0; i < count * 3; i++) positions[i] += much * trunk[(i / 3) | 0] * normals[i]
+  }
+  // how much a millimetre holds
+  out(0.001)
+  out(0.001 * ((volume - now) / (signedVolume(positions, indices) - now) - 1))
+}
+
 /** The dressed person at rest: metres, soles on the floor, ankles over the origin. */
 export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
   const total = data.count + 2 * SHOE_VERTICES, positions = new Float32Array(total * 3), skinWeight = new Float32Array(total * 4)
   bare(data, person.numbers, positions.subarray(0, data.count * 3))
   skinWeight.set(data.skinWeight)
+  const body = positions.subarray(0, data.count * 3), volume = person.bend && signedVolume(body, data.indices) * person.scale ** 3
   if (person.bend) carry(person.bend, positions, data.skinIndex, data.skinWeight, data.count)
   let low = Infinity
   for (let i = 1; i < data.count * 3; i += 3) low = Math.min(low, positions[i])
@@ -91,6 +106,7 @@ export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
     positions[i + 2] = (positions[i + 2] - person.ankle) * person.scale
   }
   moveWaistband(person.bend ? data.bentBand : data.band, data.indices, positions, person.waistband, -person.ankle * person.scale)
+  if (volume) refill(data, body, volume)
   const ball = (bonePlace(bone('ball_l'), person.numbers)[2] - person.ankle) * person.scale, at = (v: number): [number, number, number] => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
   data.feet.forEach(({ foot, hem }, f) => {
     // both are made as a left shoe

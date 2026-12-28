@@ -39,7 +39,7 @@ for (const sex of [0, 1]) for (const height of sex ? [1.5, 2.08] : [1.4, 1.92]) 
 const rms = (list: number[]) => Math.sqrt(list.reduce((s, v) => s + v * v, 0) / list.length)
 /** the finished skin measured from outside, knowing nothing of how it was solved */
 function look(p: Person) {
-  const asked = targets(p), body = solve(p, asked), skin = bare(DATA, body.numbers), s = body.scale
+  const asked = targets(p), body = solve(p, asked), s = body.scale, skin = learnedSkin(DATA, body).positions.subarray(0, DATA.count * 3).map((v) => v / s)
   let low = Infinity, high = -Infinity, heel = Infinity, toe = -Infinity
   for (let i = 1; i < skin.length; i += 3) (low = Math.min(low, skin[i])), (high = Math.max(high, skin[i]))
   for (let i = 0; i < skin.length; i += 3) if (skin[i] > 0 && skin[i + 1] - low < 0.05) (heel = Math.min(heel, skin[i + 2])), (toe = Math.max(toe, skin[i + 2]))
