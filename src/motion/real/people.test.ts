@@ -103,6 +103,28 @@ test('running, somebody of 75 takes the elbows back less than at 30, by as much 
   expect(old.furthest).toBeLessThan(young.furthest - 6)
 })
 
+describe('how long a crouch takes', () => {
+  /** seconds from 5 to 95 % of the way down, and of the way up */
+  const taken = (patch: PersonPatch, seed: number) => {
+    const { person, rig } = body(patch, seed), m = record(rig, person, [{ at: GO, command: { action: 'crouch', depth: 1 } }, { at: STOP, command: { action: 'stop' } }], 10), h = m.map((x) => x.frame.com[1])
+    const top = h[GO * FPS - 1], low = Math.min(...h), at = (share: number, from: number, down: boolean) => h.findIndex((y, i) => i >= from && (down ? y < top - share * (top - low) : y > low + share * (top - low))) / FPS
+    return { down: at(0.95, GO * FPS, true) - at(0.05, GO * FPS, true), up: at(0.95, STOP * FPS, false) - at(0.05, STOP * FPS, false) }
+  }
+  test('ten people of one size do not go down in one time', () => {
+    const all = Array.from({ length: 10 }, (_, i) => taken(FIVE.man, i + 1).down).sort((a, b) => a - b)
+    // there are two recordings: six of the ten took 0.92 or 0.93 s before they had a pace of their own
+    expect(Math.max(...all.map((t) => all.filter((o) => o >= t && o <= t + 0.031).length))).toBeLessThan(5)
+    expect(all[9] / all[0]).toBeLessThan(1.8)
+  })
+  // Fukagawa et al. 2012, 22 people of 21 to 75: the old take longer, most of all on the way down
+  test('at 75 it takes longer than at 30, most of all on the way down', () => {
+    const young = taken({ ...FIVE.man, age: 30 }, 1), old = taken({ ...FIVE.man, age: 75 }, 1)
+    expect(old.down / young.down).toBeGreaterThan(1.2)
+    expect(old.up / young.up).toBeGreaterThan(1.08)
+    expect(old.down / young.down).toBeGreaterThan(old.up / young.up)
+  })
+})
+
 describe.each(Object.entries(FIVE))('%s', (_, patch) => {
   test('feet hold and no hand goes into a thigh, from the first step to the stop', () => {
     const { rig } = body(patch), m = film(patch, 1, 'walk')
