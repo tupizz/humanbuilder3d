@@ -196,7 +196,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   const { width, height } = atlas().image as { width: number; height: number }, row = max(fwidth(uv.y), fwidth(uv.x).mul(width / height / atlas().anisotropy)).max(1 / height)
   const repeats = varying(step(Column.sparse + 0.5, hair.y))
   // Nor may a patch of stubs seen from afar read the column beside its own.
-  const middle = varying(hair.y.add(0.5).div(ATLAS_COLUMNS)), edge = mix(1, fwidth(uv.x).mul(-ATLAS_COLUMNS).add(0.5).max(0.05), varying(flat)).div(ATLAS_COLUMNS)
+  const lies = varying(flat), middle = varying(hair.y.add(0.5).div(ATLAS_COLUMNS)), edge = mix(1, fwidth(uv.x).mul(-ATLAS_COLUMNS).add(0.5).max(0.05), lies).div(ATLAS_COLUMNS)
   const until = (rows: number) => vec2(uv.x.clamp(middle.sub(edge), middle.add(edge)), uv.y.min(row.mul(-rows).add(1).max(0.5).add(repeats.mul(9))))
   const read = texture(atlas(), until(1)), coarse = texture(atlas(), until(2 ** CLOSED.coarser)).bias(float(CLOSED.coarser))
   const body = varying(step(hair.y, Column.wisp + 0.5))
@@ -230,13 +230,14 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
   const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin)
   // The stubs of a shaved head run together from afar. Made firmer only their peaks would be left, as dark dots in rows, and paler skin; as they are the tone stays the same.
-  const cover = mix(firmer, read.r, varying(flat))
+  const cover = mix(firmer, read.r, lies)
   // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.
   // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
   material.opacityNode = blended ? cover : cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
   material.maskShadowNode = cover.greaterThan(0.4)
-  material.receivedShadowPositionNode = offSurface(cameraViewMatrix.transpose().mul(vec4(varying(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz), 0)).xyz.normalize())
+  // graphics cards carry sixteen values from corner to pixel, and this material is near that: `N` is there already
+  material.receivedShadowPositionNode = offSurface(cameraViewMatrix.transpose().mul(vec4(N, 0)).xyz.normalize() as V3)
   return material
 }
 
