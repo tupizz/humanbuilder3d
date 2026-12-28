@@ -351,6 +351,10 @@ On four bodies, in trousers and in shorts, the palm then lies from 1 cm inside t
 Without a word from the clothes the hands go where trousers of a middling cut would be: over shorts the hand of a heavy man hovers by 3 cm.
 Fingers sink until they touch, each joint only as far as fingers at ease go, and no two of a hand alike; how far that is, is our choice.
 On the way up the hand comes off the thigh before the arm swings back, or its fingers would dip 2 cm into the cloth.
+Standing, the arms were 2 to 7 cm inside the side of the shirt on nine dressed bodies, because the engine took the body to be widest at the wrist.
+They now open from the shoulder by what belly, hips and thigh ask at their own height, and more on the side the hips have gone to: 7 degrees on a lean man, 10 on an average woman, 13 on a heavy man and up to 18 on the heaviest.
+A forearm still lies up to 2.5 cm in the loose shirt, 3.3 cm on the heaviest, as if it pressed it down; our shirt does not give under an arm.
+How wide the clothes are is taken from the shirt and trousers we have, 2 to 4 cm more than the bare body on each side.
 
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 6, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.

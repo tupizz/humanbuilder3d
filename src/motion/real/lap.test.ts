@@ -46,3 +46,18 @@ describe.each(['lean', 'average', 'heavy', 'heavywoman'])('%s', (who) => {
     }
   })
 })
+
+const MORE = { lean: 'lean', average: 'average', heavy: 'heavy', 'heavy woman': 'heavywoman', 'short woman of 25': 's=12&sx=0&a=25&h=1.5&f=0.25&m=18', 'very heavy man': 's=9&sx=1&a=40&h=1.75&f=0.48&m=24', 'very heavy woman': 's=5&sx=0&a=40&h=1.6&f=0.52&m=20', 'man of 75': 's=8&sx=1&a=75&h=1.7&f=0.28&m=20', 'tall man': 's=3&sx=1&a=25&h=1.95&f=0.15&m=22' }
+test.each(Object.entries(MORE))('%s: at rest the arms hang beside shirt and trousers, not in them, and not held away either', (name, who) => {
+  const body = lap(who)
+  for (const loose of [undefined, 0, 0.5, 1]) {
+    const m = moves(createRig(body.f.measures), body.f.person), arm = loose === undefined ? undefined : { kind: 'side' as const, loose }
+    for (let i = 0; i < 300; i++) m.advance(1 / 60, arm && { rest: { l: arm, r: arm } })
+    const q = body.at(m.current.world)
+    for (const s of ['l', 'r'] as const) {
+      // a loose shirt and the flesh under it give by 2.5 cm beside an arm that lies on them, those of the heaviest by more, and so may trousers under the tip of one finger
+      expect(q.beside(s)).toBeGreaterThan(/very|tall/.test(name) ? -0.033 : -0.025)
+      expect(m.current.angles[s]!.arm!.abd! / deg).toBeLessThan(19)
+    }
+  }
+})
