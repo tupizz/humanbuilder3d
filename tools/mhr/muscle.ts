@@ -8,7 +8,7 @@ const bell = (v: number, wide: number) => Math.exp(-((v / wide) ** 2))
 
 export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: string) => V3, share: (names: RegExp) => Float32Array) {
   const n = skin.length, count = n / 3, normals = vertexNormals(skin, triangles), p = (v: number): V3 => [skin[v * 3], skin[v * 3 + 1], skin[v * 3 + 2]]
-  const bulk = new Float32Array(n), chest = new Float32Array(n), cut = new Float32Array(n)
+  const bulk = new Float32Array(n), chest = new Float32Array(n), cut = new Float32Array(n), soft = new Float32Array(n)
   const out = (row: Float32Array, v: number, h: number) => [0, 1, 2].forEach((k) => (row[v * 3 + k] += normals[v * 3 + k] * h))
   const hip = at('l_upleg')[1], anyArm = share(/uparm|lowarm|wrist|thumb|index|middle|ring|pinky/)
 
@@ -24,6 +24,8 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
       if (t < -0.35 || t > 1.05) continue
       // the cap of the shoulder runs to a point halfway down the outside of the arm
       const cap = line([-0.3, 0], [0.02, 0.8], [0.2, 1], [0.4, 0.35], [0.56, 0])(t) * line([Math.min(0.75, -0.05 + Math.max(0, t) * 2), 0], [Math.min(0.98, 0.5 + Math.max(0, t) * 1.3), 1])(aside)
+      // the ball at the end of the shoulder goes, in front and behind more than outside
+      out(soft, v, held * (-0.012 * line([-0.3, 0], [-0.02, 0.9], [0.14, 1], [0.34, 0.45], [0.5, 0])(t) * (0.5 + 0.5 * Math.abs(ahead)) * line([0, 0], [0.45, 1])(aside)))
       const biceps = line([0.3, 0], [0.62, 1], [0.92, 0])(t) * line([0.1, 0], [0.8, 1])(ahead), triceps = line([0.24, 0], [0.46, 1], [0.68, 0.6], [0.9, 0])(t) * line([0.1, 0], [0.75, 1])(-ahead)
       out(bulk, v, held * (0.012 * cap + 0.0115 * biceps + 0.0115 * triceps))
       const under = bell(t - 0.5, 0.07) * line([0.45, 0], [0.9, 1])(aside), between = line([0.4, 0], [0.55, 1], [0.8, 1], [0.95, 0])(t) * bell(ahead + 0.05, 0.28)
@@ -33,6 +35,7 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
       if (!below[v]) continue
       const t = dot(sub(p(v), elbow), fore) / reach
       out(bulk, v, below[v] * 0.0035 * line([-0.08, 0], [0.22, 1], [0.45, 0.6], [0.8, 0])(t))
+      out(soft, v, below[v] * -0.002 * line([-0.1, 0], [0.05, 1], [0.6, 1], [0.95, 0.4], [1.05, 0])(t))
     }
 
     const knee = at(`${side}_lowleg`), ankle = at(`${side}_foot`), shin = knee[1] - ankle[1], thigh = hip - knee[1], leg = share(new RegExp(`^${side}_(upleg|lowleg|foot|talocrural)`))
@@ -58,9 +61,9 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
     const [x, y0, z] = p(v), y = y0 - hip, wide = Math.abs(x), trunk = 1 - anyArm[v]
     if (y < 0.1 || trunk <= 0) continue
     // the plate of the chest: full over a clear lower edge that rises to the armpit, flat on the breastbone
-    const edge = 0.335 + 0.25 * Math.max(0, wide - 0.09), plate = line([edge - 0.022, 0], [edge + 0.016, 1], [0.4, 0.7], [0.46, 0])(y) * line([0.008, 0], [0.045, 1], [0.1, 1], [0.135, 0.3], [0.16, 0])(wide) * deep(z)
-    out(chest, v, trunk * 0.013 * plate)
-    out(cut, v, trunk * deep(z) * (-0.002 * bell(x, 0.012) * line([0.1, 0], [0.18, 1], [0.44, 1], [0.5, 0])(y) - 0.0022 * bell(y - edge + 0.022, 0.014) * line([0.02, 0], [0.05, 1], [0.12, 1], [0.16, 0])(wide)))
+    const edge = 0.335 + 0.25 * Math.max(0, wide - 0.09), plate = line([edge - 0.04, 0], [edge + 0.024, 1], [0.4, 0.7], [0.46, 0])(y) * line([0, 0], [0.06, 1], [0.085, 1], [0.15, 0])(wide) * deep(z)
+    out(chest, v, trunk * 0.0115 * plate)
+    out(cut, v, trunk * deep(z) * (-0.001 * bell(x, 0.02) * line([0.1, 0], [0.18, 1], [0.44, 1], [0.5, 0])(y) - 0.0022 * bell(y - edge + 0.022, 0.014) * line([0.02, 0], [0.05, 1], [0.12, 1], [0.16, 0])(wide)))
     // the wide muscle of the back opens upwards to the armpit
     const flank = line([0.13, 0], [0.27, 1], [0.31, 0.6], [0.355, 0])(y) * line([0.07, 0], [0.13, 1])(wide) * line([-0.05, 1], [0.04, 0])(z)
     out(bulk, v, trunk * 0.0095 * flank)
@@ -78,5 +81,5 @@ export function muscles(skin: Float32Array, triangles: Uint32Array, at: (joint: 
     bulk[v * 3 + 1] += body[v] * 0.017 * slope
     bulk[v * 3 + 2] -= body[v] * 0.004 * slope
   }
-  return { bulk, chest, cut }
+  return { bulk, chest, cut, soft }
 }

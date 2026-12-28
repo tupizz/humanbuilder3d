@@ -1,0 +1,133 @@
+# Heads from real people
+
+The shape of the head comes from GNM Head, a statistical model that Google learned from scans.
+Skin, eyes, brows and lashes are ours.
+Nobody is copied: each head is a seeded draw, no photo goes in.
+
+## Source
+
+- GNM Head 4.0, github.com/google/GNM, commit `69a73d4e70c0daacdb2af9e71cc8e52260868781`, downloaded 2026-12-27, kept outside the repository.
+- `gnm_head.npz`: SHA-256 `89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44`.
+- `gnm_openxr_head.npz`: SHA-256 `92b12b276fa9612c529ff58ff68847691ba31ec3551f498f8f7e32a5dc544229`.
+- README.md: "The ecosystem is released under the Apache 2.0 permissive license suitable for both non-commercial and commercial applications."
+- README_HEAD.md: "This project is licensed under the Apache License, Version 2.0."
+- Model card: "The model is released under the **Apache 2.0 permissive license**, suitable for both academic research and commercial applications."
+- LICENSE, third party: "A portion of this repository, specifically the tongue animation meshes ... was adapted from work by Salvador Medina, which is licensed under the MIT License".
+- Whoever ships the data ships `docs/licences/gnm-head.txt` with it: the Apache text, the note that we changed the files, and the MIT notice for the tongue.
+- Limit stated by the model card: "trained on datasets using binary gender categories and four broad demographic groups".
+
+## Run it
+
+`GNM_DIR=<download> node tools/gnm/reduce.ts` writes `src/head/data/head-1.bin`: 100 modes at 8 bits, 3.58 MB compressed.
+`tools/gnm/cuts.ts <modes> <bits>` measures one cut.
+`node tools/neck/build.ts` writes `src/person/data/neck-1.bin`, 190 kB, from that head and the learned body. Run it again when the net of either changes.
+`node tools/neck/check.ts [people] [first seed]` looks for holes, gaps, folds and colour steps at the neck, at rest and with the head turned 60 degrees each way.
+
+## Size and error
+
+Everything in one file: identity modes, all 68 expressions, teeth, tongue, eyes, the net that draws people.
+Error over the skin above the shoulders, 40 people, against the full model.
+Brotli at quality 7.
+
+| modes | bits | mean mm | 95% mm | worst mm | raw MB | compressed MB |
+| --- | --- | --- | --- | --- | --- | --- |
+| 60 | 8 | 0.585 | 1.303 | 3.674 | 8.29 | 3.01 |
+| 100 | 8 | 0.360 | 0.820 | 2.647 | 10.43 | 4.32 |
+| 170 | 8 | 0.045 | 0.087 | 0.227 | 14.17 | 6.58 |
+| 170 | 16 | 0.000 | 0.000 | 0.001 | 23.74 | 16.50 |
+
+The expressions stay at 8 bits in every row.
+100 and 170 modes were put side by side in the page, same four people and same light, whole head and close up: the faces look the same, and only a mole or two lands on another spot.
+The page carries 100 modes at 8 bits.
+On a busy Mac, in Node, one person takes 22 to 73 ms and opening the file 42 ms.
+No phone has been measured.
+
+## The 52 names of ARKit
+
+`src/head/base/arkit.ts` gives every ARKit name as a mix of our expressions, so a clip captured with those names can drive this head.
+All 52 were looked at in clay on one person.
+Not one to one: `mouthSmile`, `cheekPuff`, `mouthClose` and `mouthShrugUpper` are held under full strength, because at full strength the inside of the mouth comes through the lips or teeth show where ARKit shows none.
+The weights were set by eye and never compared with a real capture.
+
+## Who the person is
+
+- `OPEN` 0.85: the net draws people at about half the spread of real heads along the large directions, and at 1.2 to 1.4 times along small ones. What is missing up to 0.85 is drawn by our own seed. The number comes from comparing the spread of eleven lengths with ANSUR II and a Brazilian table; from 0.9 on they spread more than people do.
+- `tools/gnm/steer.ts` moves the average woman and the average man to measured sizes, and says what one more unit of body mass index and one more year do to the shape. Each measured distance is linear in the modes, so the move is the smallest one that gives the measured change.
+- Fat reaches the face through that index. ANSUR II does not measure fat: 1.2 points of fat for one unit is our assumption.
+- Years: the measured part covers ears, nose, lips, lids and the arcs under the jaw. ANSUR ends at 58 years and the Brazilian table at 65; beyond that the same slope goes on.
+- The net knows no age: it draws bags, folds and heavy cheeks into heads of 20. `tools/gnm/looks.json` holds the direction along which a face looks older, one number for each mode and one start for each sex. It was fitted by ridge regression to the ages that three judges gave to 384 rendered heads, all of 24 years: 192 of two earlier versions with a tenth of the weight, 192 of this one. The judges were language models looking at pictures, not people. They agree with each other (r 0.91 to 0.95), and the direction predicts them on heads left out of the fit with r 0.6. Below 26 years a face goes back along it until it reads as old as it is; from 26 to 42 the step fades out.
+- Under 26 years the modes after the first twelve keep 40% of their distance from the average, fading out by 42. With both steps young women differ 6% less in shape than before (5.69 mm against 6.03 mm), young men 5%.
+- The step between women and men is 1.5 times the measured one. Blind judges read the sex of capped heads right in 20 of 24 without it, 24 of 24 and 23 of 24 with it.
+- Lips rest shut: the pairs of points that touch on the average head are brought to touch on every head, and the lining of the mouth goes with them.
+- `tools/gnm/fields.ts` holds four fields of our own: sag, hollow, fold and full. Their places and sizes were set by eye. No table was found for them.
+- `person.origins` chooses the blend of the four groups the net knows. The peoples of the Americas have no group of their own and use the one from East Asia, which is an approximation.
+- `src/head/base/own.ts` gives each person what the model gives everybody alike. Ears have their own length and set, with the spread of ANSUR II (3.9 and 4.5 mm in length, 2.7 and 3.0 mm in how far they stand out, women and men). The skull has up to 8 mm more or less height, which brings its spread from 4 mm to 5.4 and 6.2, against 6.2 and 6.5 in ANSUR II. The model sets the ears low: in ANSUR II the notch before the ear is 17.5 mm below the outer corner of the eye, here it was about 30 mm (read off the average head by eye). They go up 9 mm, so the top lies 9 to 10 mm above the pupil and the lobe 3 mm below the base of the nose. How the ear leans, how the forehead leans and how the mouth line curves were set by eye.
+- At rest everybody has lids of their own: the upper one 4.4 mm above the middle of the pupil, a little lower with age, the lower one 5.3 mm below it, both with a spread of 0.42 mm. One target for everybody had left the lower lid within 0.02 mm of the same place in every head.
+- The corners of the mouth rest 0.1 mm above the middle of the lips on average, with a spread of 1 mm, and the two sides differ. Until then everybody carried the same small smile.
+- Shut lids are joined and lifted off the cornea, which otherwise came through on one of twelve people.
+
+## On the body
+
+`src/person/whole.ts` builds one person from the learned body and this head, off the main thread.
+The head stands on the joint of the body and its crown at the stature.
+Body and head stay two meshes that share a ring of 24 points; the ring has the same place, bones, folds, normal and colour on both sides.
+Below the jaw the skin of the head lies on the neck of the body: each of its 2,529 points follows a few points of the body, wholly at the ring and not at all under the jaw.
+The learned body has a thinner neck than people of the same size, so the neck is widened to the girth that was asked.
+Over 120 people: no hole, no gap, no colour step, no edge folded back, and with the head turned 60 degrees the worst edge near the neck grows to twice its length.
+
+Hair, brows and lashes grow on the finished person, in the same worker, so they follow the skull as it is worn.
+The brow line comes from five landmarks of the head, and the lashes learn the same six shapes as the lids.
+The light is the one of `docs/light.md`; it gets the skull and the neck of each head through `skullOf`, for the shade under the jaw.
+On the lower lip the model has a row of points only every 4 mm, and light broke at each row.
+`roundLip` draws one slope across the lip instead; how steep it is was set by eye.
+
+The face keeps the size the model gives it, times how much larger than usual this person's skull is; a face follows 0.7 of that, the slope of face length, cheek width and pupil distance on head size in ANSUR II (0.57 to 0.89).
+The skull of the model is short, so `src/head/base/own.ts` raises it above the brows (6.2 mm in women, 8 in men) and pushes the back out behind the ears (2.2 and 4.6 mm).
+
+| millimetres, 60 women / 60 men of 20 to 40, unscaled | before | now | measured people |
+| --- | --- | --- | --- |
+| top of the head over the middle of the ear, against the tragion of ANSUR II | 120.5 / 124.5 | 126.7 / 132.5 | 126.5 / 131.1 |
+| glabella to the back of the head, ANSUR II | 187.6 / 194.9 | 189.8 / 199.5 | 189.8 / 199.5 |
+| breadth above the ears, ANSUR II | 149.1 / 155.2 | 149.1 / 155.2 | 147.8 / 154.3 |
+| top of the head to the chin, ANSUR 1988 | 206.4 / 217.4 | 212.6 / 225.4 | 217.6 / 232.0 |
+| root of the nose to the top of the head, ANSUR 1988 | 97.4 / 101.4 | 103.6 / 109.4 | 105.3 / 112.0 |
+
+What still lacks from top to chin is mostly face, about 3 to 4 mm between the root of the nose and the chin.
+The lids of the model meet 3 mm before the inner corner of the eye, which made every eye short. The slit now ends 33.1 mm apart in women and 33.7 in men, where 39.6 and 41.2 was, and the table has 32.3 and 32.9.
+
+## Somebody in there
+
+`src/head/gaze.ts` decides where the person looks and when they blink, from the seed alone; `src/viewer/person/actor.ts` carries it to the person on the stage, and the neck takes the turn of the head.
+The eyes jump and rest, the head comes after them, and while the head turns the eyes hold their place.
+On the face tab one finger on the picture is looked at; two fingers turn and zoom.
+The clock runs in fixed steps, so the same seed gives the same looks and blinks at any frame rate.
+The lids move by six shapes made once per person after the person is on screen.
+
+## Open
+
+- No phone has been measured.
+- Children: only adults here.
+
+## Judged: tag face-base-1
+
+Two fresh critics, each blind to which sheet was which, compared twelve heads of this proof with the same twelve people of tag `face-3`, same skin and light.
+The first chose the proof with 96% confidence, 6/10 against 3/10, and read fear in two heads; the opening of the eyes was corrected after that.
+The second chose it with 95%, 6/10 against 2.5/10, read nobody as angry or afraid (two stern, one wary) and guessed the sex of all twelve.
+Both name what still gives it away: brows like loose wires, soft cheeks shared by all twelve, age that is only drawn on the skin.
+
+## Judged: tag face-base-2
+
+One fresh critic, blind to which sheet was which, compared the twelve people of this tag with those of `face-base-1`.
+It chose this tag with 85% confidence, 5.5/10 against 4/10.
+Do they look like twelve unrelated people? "Cousins, not strangers", against "one large family" before: width, cheeks, jaw and age now differ, while skull, ears, spacing of the eyes and the line of the mouth still look shared.
+How old is each one? The guesses miss the true age by 5 years on average (11 at worst), against 16 (30 at worst) before.
+Sex was read right in eleven of twelve; the woman of 51 was taken for a man, without certainty.
+Worst first, what gives it away: brows and lashes, eyes without a bright glint and with too vivid a blue, pores that are the same everywhere, one straight closed mouth for everybody, one skull and neck for everybody.
+
+## Judged: ages of the young
+
+Twelve people of 20 to 30 with a cap over the hair, one picture at a time, three fresh judges, none of the twelve in the fit.
+The guesses miss the true age by 4.1 years on average, the oldest guess is 37, and the sex was read right 36 times of 36.
+On 96 other heads of 24 years the step before the last brought the mean guess from 30.8 to 28.8 years and the oldest from 51 to 39.
+The women with a heavy lower cheek still read about ten years too old.
+These pictures come from our Node renderer, not from the page with its real skin.

@@ -3,10 +3,10 @@ import { readFolds } from '../../body/folds.ts'
 import { restJoints } from '../../body/rig.ts'
 import { skinOf } from '../../life/skin.ts'
 import { fit, type Fit } from '../../life/touch.ts'
+import type { Whole } from '../../person/whole.ts'
 import { bytes } from '../body/bytes.ts'
-import type { Built } from '../body/worker.ts'
 
-export type Asked = Pick<Built, 'joined' | 'measures' | 'scale'>
+export type Asked = Pick<Whole, 'measures' | 'scale'> & { joined: Whole['body'] }
 export type Answer = Fit | { error: string }
 
 const data = bytes(new URL('../../body/data/folds-2.bin', import.meta.url)).then(readFolds)

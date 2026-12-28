@@ -118,14 +118,14 @@ export function tape(name: Ring, x: Float64Array, slope?: Float64Array, widening
  * tightly it holds, 1 being the spread that real people of one height and weight have.
  */
 const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumference' | 'thighcircumference' | 'lowerthighcircumference' | 'calfcircumference' | 'bicepscircumferenceflexed' | 'forearmcircumferenceflexed' | 'wristcircumference' | 'anklecircumference', number, number][] = [
-  ['chest', 'chestcircumference', 1, 0.6],
-  ['waist', 'waistcircumference', 1, 0.32],
+  ['chest', 'chestcircumference', 1, 0.52],
+  ['waist', 'waistcircumference', 1, 0.26],
   ['seat', 'buttockcircumference', 1, 0.45],
-  ['thigh', 'thighcircumference', 0.965, 1],
+  ['thigh', 'thighcircumference', 0.965, 0.85],
   ['lowerThigh', 'lowerthighcircumference', 1, 1],
   ['calf', 'calfcircumference', 0.97, 1],
-  ['upperArm', 'bicepscircumferenceflexed', 0.95, 1],
-  ['forearm', 'forearmcircumferenceflexed', 0.92, 1],
+  ['upperArm', 'bicepscircumferenceflexed', 0.95, 0.4],
+  ['forearm', 'forearmcircumferenceflexed', 0.92, 0.5],
   ['wrist', 'wristcircumference', 1, 1.5],
   ['ankle', 'anklecircumference', 1, 1.5],
 ]
@@ -168,7 +168,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0, bow: 0, calfUp: 0, calfBack: 0, thighFront: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0, bow: 0, calfUp: 0, calfBack: 0, thighFront: 0, kneeFore: 0, soft: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -212,9 +212,12 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   // no two pairs of legs alike: a degree at the knee is 3.7 mm, and people spread by 2.3 degrees, men bowed a degree more than women
   const legs = createRng(p.seed, 'legs'), spread = () => clamp(legs.normal(), -2, 2)
   x[FORM.bow] = mix(-0.002, 0.002, p.sex) + 0.0085 * spread()
-  x[FORM.calfUp] = 0.012 * spread()
+  x[FORM.calfUp] = 0.012 * spread() - (1 - p.sex) * 0.02
   x[FORM.calfBack] = 0.0045 * spread()
   x[FORM.thighFront] = 0.006 * spread()
+  x[FORM.kneeFore] = mix(0.03, 0.01, p.sex)
+  // a woman's shoulder falls to the arm without a ball at its end, until training gives her one
+  x[FORM.soft] = (1 - p.sex) * clamp(1 - strong * 0.35, 0.2, 1.3)
   x[FINGERS] = 0.025 * clamp(rng.normal(), -2, 2)
 }
 
