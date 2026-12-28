@@ -1,6 +1,6 @@
 // The maps of one scalp, in the head frame (mm, origin between the ear canals): hairline, density,
 // length, parting, whorl and the direction the hair is combed or grows.
-import { cross, dot, normalize, smoothstep, sub, scale, add, type V3 } from '../head/math.ts'
+import { cross, dot, lerp, normalize, smoothstep, sub, scale, add, type V3 } from '../head/math.ts'
 import type { Places } from './places.ts'
 import { createRng } from '../person/rng.ts'
 import type { HairSpec } from './spec.ts'
@@ -72,6 +72,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   // Nothing hangs over the edge of clipped hair, so it comes closer.
   else if (spec.cut === 'shaved') (ear.ry -= 6), (ear.rz -= 6)
   else if (spec.male && spec.cut === 'short') (ear.ry -= 3), (ear.rz -= 3)
+  // Coils stand out over the ear and hide where they start.
+  else if (spec.curl === 'coily' && spec.cut !== 'braids' && spec.cut !== 'locs') (ear.ry -= 7), (ear.rz -= 6)
 
   // A shaved head hides how far the hair went back.
   const shaved = spec.cut === 'shaved', back = spec.recession * (shaved ? 0.4 : 1)
@@ -86,9 +88,9 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     [32, front - 6 + 30 * back],
     [43, front - 30 + 14 * back],
     [52, 44],
-    [57, 34],
-    [61, -10],
-    [80, -13],
+    [60, 28],
+    [70, 6],
+    [77, 0],
     [84, 24],
     [105, 24],
     [125, -20],
@@ -142,7 +144,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       let near = Infinity
       for (const l of border) near = Math.min(near, (Math.abs(q[0]) - l[0]) ** 2 + (q[1] - l[1]) ** 2 + (q[2] - l[2]) ** 2)
       // In front of the ear there is no room for that.
-      const wide = 26 - 19 * smoothstep(45, 25, q[1]) * smoothstep(0, 15, q[2])
+      const wide = 26 - 13 * smoothstep(45, 25, q[1]) * smoothstep(0, 15, q[2])
       const uneven = 4 * wobble(seed + 5, (q[0] + q[1] + q[2]) / 9) + 1.6 * wobble(seed + 6, (q[0] - q[1] + q[2]) / 3.5)
       return Math.min(1, Math.max(0, Math.min(Math.sqrt(near) + (uneven * wide) / 26 * smoothstep(0, 6, near), 2 * d, 4 * earGap(q)) / wide))
     }
@@ -190,6 +192,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       const edge = -35 + spec.fade * 75
       L *= 0.04 + 0.96 * smoothstep(edge - 25, edge + 30, q[1] + wobble(seed + 3, q[2] / 25) * 3)
     }
+    // Without a fade the hair of a man still gets shorter towards the neck, or it would end there in a step.
+    if (spec.male && spec.cut === 'short' && !spec.fade) L *= lerp(1, 0.12 + 0.88 * smoothstep(2, 48, inside(q)), smoothstep(10, -15, q[2]) * smoothstep(45, 15, q[1]))
     // Sideburns and nape of a short cut are shorter still.
     if (spec.side < 60 && spec.cut !== 'shaved') {
       if (spec.nape === spec.side) L *= 0.55 + 0.45 * smoothstep(-30, 25, q[1])

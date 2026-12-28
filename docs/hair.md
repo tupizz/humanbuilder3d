@@ -64,7 +64,13 @@ The lock ribbons were kept and the other two deleted.
 - A point that is seen has little hair before it, whatever the grid says. `before` takes most of that away, and without it the median of black hair is L* 2 to 4 and the head is a cut-out.
 - Locks are rolled about their own axis (`ROLL`). Two ribbons that both face the camera would cross at a square cut; rolled, one comes out of the other along a wedge. Near the root they lie flat, or one edge sinks into the skin.
 - `glossOf` and `floorOf` in `color.ts` say how much a part shines and how dark it may get. Brows, lashes and beard take the shadow of chin and fringe, the hair of the head shades itself.
+- Long curls lie straight over the head and open into springs from the eyes down. The turns are painted, not modelled: two columns of the atlas hold a spring wound either way (`ringlet`, `mirrored`). Bent out of points, a spring showed corners unless it had eighteen a turn.
+  `phase` says where the tip of a spring sits in its column. Neighbours take nearly the same one and so wind together; each at random, they hid one another's turns and looked like feathers. The narrower the spring, the tighter it winds (`spring` in `geometry.ts`), so its end is a small curl and not a blade.
+- A lock seen along its length (`ALONG`) turns away from the hair instead of to the camera, or it would stand up as a card.
+- Part of the shine takes the colour of the hair (`TINT`). White shine alone put a grey film on red and brown.
+- The locks of a short cut seen from afar keep their own width at the ends and grow fainter there (`softEnds` in `far.ts`). Widened like the rest, a fringe turned into teeth.
 - Light takes the direction of a lock softened over two centimetres and laid along the surface of the hair (`SOFT`, `LIES` in `geometry.ts`), so the shine is one band and not a patch for each lock. Ends shine less than roots (`WORN`).
+- Locs and twists have a column each: a loc is felt with an uneven edge and no visible winding, a twist is two strands wound evenly. Both keep their width to a round tip (`blunt` in `geometry.ts`) and start thin at the skin. Under braids and long locs the scalp is tinted less, so the partings keep the tone of the skin.
 - On a shaved head `shavedShare` gives both the stubs and the tint of the skin, by the true distance to the hairline.
 - The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
 
