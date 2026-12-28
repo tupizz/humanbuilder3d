@@ -36,10 +36,10 @@ export function beardAt(pixel: number): Far {
 export const softEnds = (spec: HairSpec, part: Part) => part === 'head' && spec.cut === 'short'
 
 /**
- * How much firmer a lock covers what is behind it when it stands for `wide` as many. Close by, ten layers of locks that each
- * let some light through close up; of the few that are left from afar the holes would line up as dots.
+ * How much firmer a lock covers what is behind it when it stands for `wide` as many. Ten layers of locks that each let some
+ * light through close up; of one alone over the shoulder, or the few that are left from afar, the holes would line up as dots.
  */
-export const firmAt = (spec: HairSpec, part: Part, wide: number) => (part === 'head' && !softEnds(spec, part) ? Math.min(2, wide) : 1)
+export const firmAt = (spec: HairSpec, part: Part, wide: number) => (part === 'head' && !softEnds(spec, part) ? Math.min(2, Math.max(1.6, wide)) : 1)
 
 export type Part = 'head' | 'brows' | 'lashes' | 'beard'
 export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }
