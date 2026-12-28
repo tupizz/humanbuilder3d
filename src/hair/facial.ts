@@ -239,7 +239,7 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   if (spec.beard === 'moustache' && !moustache) return
   if (spec.beard === 'goatee' && !moustache && !chin && !(Math.abs(ax - half) < 0.008 && y > at.chin[1] && z > 0.05)) return
   // The philtrum and the patch under the lower lip stay thinner, as do the cheeks high up.
-  if (moustache && ax < 0.003) share *= 0.6
+  if (moustache) share *= 1 - 0.25 * smoothstep(0.004, 0.002, ax)
   if (!moustache) share *= 1 - 0.65 * smoothstep(half + 0.004, half - 0.006, ax + ragged) * smoothstep(mouth - 0.02, mouth - 0.011, y + ragged) * smoothstep(0.003, 0.009, ax)
   if (!moustache && !chin) share *= 0.75 + 0.25 * smoothstep(cheek - 0.004, cheek - 0.022, y)
   const sign = Math.sign(x) || 1
@@ -247,7 +247,7 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
     ? [sign * (0.3 + ax / half), -0.85, 0.05]
     : y < at.chin[1] - 0.004 ? [-sign * 0.3, -0.4, 0.5] : [sign * 0.12, -1, 0.1]
   const length = spec.beardLength * (moustache ? (spec.beard === 'full' ? 0.6 : 0.9) : chin ? 1.2 : 0.8) * (1 - 0.7 * smoothstep(at.chin[1] - 0.004, at.chin[1] - 0.026, y))
-  return { share: share * spec.adult, close: moustache ? 1 : 0.55, flow, length }
+  return { share: share * spec.adult, close: moustache ? 1 : 0.4, flow, length }
 }
 
 export function beardShare(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number): number {
