@@ -223,7 +223,7 @@ if (import.meta.main) {
     const ours: Performer = args[0].startsWith('page') ? 'page' : 'learned', kinds: Performer[] = SCENES[args[0]].act ? ['learned'] : args.includes('--alone') ? [ours] : swap ? [ours, 'engine'] : ['engine', ours]
     let out: ReturnType<typeof spawn> | undefined
     for (const shots of play(args[0], kinds)) {
-      shots.forEach((p, i) => label(p, blind ? 'AB'[i] : NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))
+      shots.forEach((p, i) => label(p, blind ? 'AB'[i] : process.env.LABEL ?? NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))
       if (!blind) shots.slice(0, 1).forEach((p) => label(p, args[0].replace('-', ' '), 14, p.height - 30, 3))
       const s = sheet([shots])
       out ??= spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${s.width}x${s.height}`, '-r', `${FPS}`, '-i', '-', '-c:v', 'libx264', '-threads', '1', '-crf', '19', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/film/${args[0]}${blind ? '-blind' : ''}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })
