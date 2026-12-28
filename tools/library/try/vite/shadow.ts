@@ -70,14 +70,14 @@ people.object.traverse((o) => {
   for (const m of [o.material].flat() as THREE.Material[]) materials.set(m, o.name.startsWith('hair'))
 })
 /** Hair keeps the way out of the head as its tangent; its normal runs along the strand. */
-const off = (on: boolean) => {
+const lift = (on: boolean) => {
   for (const [m, isHair] of materials) {
     const outward = isHair ? (cameraViewMatrix.transpose().mul(vec4(varying(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz), 0)).xyz.normalize() as unknown as V3) : (normalWorldGeometry as unknown as V3)
     ;(m as THREE.NodeMaterial).receivedShadowPositionNode = on ? clear(outward) : null
     m.needsUpdate = true
   }
 }
-off(query.has('off'))
+lift(!query.has('off'))
 for (let i = 0; i < 60; i++) people.step(1 / 60)
 const draw = () => renderer.render(scene, camera)
 if (kind !== 'studio') renderer.setAnimationLoop(draw)
@@ -87,7 +87,7 @@ const VIEWS: Record<string, [THREE.Vector3Tuple, THREE.Vector3Tuple, number]> = 
 }
 Object.assign(window, {
   S: {
-    materials: materials.size, off, texels, human, man, renderer,
+    materials: materials.size, lift, texels, human, man, renderer,
     look(name: string) { const [from, at, fov] = VIEWS[name]; camera.position.set(...from); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...at) },
     /** Mean milliseconds that the graphics card needs for a picture, in turns with and without, so that a busy machine is as unfair to both. */
     async cost(rounds: number, frames: number) {
@@ -95,7 +95,7 @@ Object.assign(window, {
       const timer = new (THREE as unknown as { GPUTimer: new (r: THREE.WebGPURenderer) => { begin(): void; end(): Promise<{ delta: number } | null> } }).GPUTimer(renderer)
       const all: Record<'on' | 'off', number[]> = { on: [], off: [] }
       const run = async (n: number) => { const out: number[] = []; for (let i = 0; i < n; i++) { timer.begin(); draw(); out.push((await timer.end())?.delta ?? NaN); await new Promise(requestAnimationFrame) } return out }
-      for (let r = 0; r < rounds; r++) for (const on of r % 2 ? [true, false] : [false, true]) { off(on); await run(12); all[on ? 'on' : 'off'].push(...(await run(frames))) }
+      for (let r = 0; r < rounds; r++) for (const on of r % 2 ? [true, false] : [false, true]) { lift(on); await run(12); all[on ? 'on' : 'off'].push(...(await run(frames))) }
       renderer.setAnimationLoop(draw)
       const told = (v: number[]) => { const s = v.toSorted((a, b) => a - b), at = (q: number) => +s[Math.floor(q * (s.length - 1))].toFixed(3); return { n: s.length, p10: at(0.1), median: at(0.5), p90: at(0.9) } }
       return { on: told(all.on), off: told(all.off) }

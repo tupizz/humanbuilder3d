@@ -7,4 +7,4 @@ studio.scene.add(people.object)
 studio.onFrame((ms) => people.update(ms))
 
 const ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [-1, 0, 0] })
-ana.do('walk', { to: [0.5, 0, 0.5] })
+ana.do('walk', { to: [0.6, 0, -0.6] })

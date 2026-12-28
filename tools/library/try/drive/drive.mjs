@@ -119,13 +119,14 @@ extra.shadow = async (browser, said) => {
     const ALL = ['whole', 'neck', 'feet', 'side', 'back']
     await Promise.all(['directional', 'spot', 'point'].map((light) => guard(light, async () => {
       const page = await open(`light=${light}&off`); await shots(page, `${light}-off`, ALL)
-      for (const n of [1, 1.5, 2, 3]) { await page.evaluate((n) => { window.S.texels.value = n; window.S.off(true) }, n); await page.waitForTimeout(500); await shots(page, `${light}-${n}`, ALL) }
+      for (const n of [1, 1.5, 2, 3]) { await page.evaluate((n) => { window.S.texels.value = n; window.S.lift(true) }, n); await page.waitForTimeout(500); await shots(page, `${light}-${n}`, ALL) }
+      if (readFileSync(`${P}shots/shadow-${light}-off-neck.png`).equals(readFileSync(`${P}shots/shadow-${light}-2-neck.png`))) said.push(`${light}: before and after are the same picture`)
       await page.close(); const truth = await open(`light=${light}&off&truth`); await shots(truth, `${light}-truth`, ALL); await truth.close()
     })))
     await guard('cost', async () => { const page = await open('light=directional'); await page.evaluate(() => window.S.look('neck')); const cost = await page.evaluate(() => window.S.cost(6, 40)); await page.close(); return cost })
     await guard('webgl', async () => { const page = await open('light=directional&webgl'); await shots(page, 'webgl-2', ['whole', 'neck']); await page.close() })
     await guard('studio', async () => {
-      const page = await open('light=studio&off'), read = () => page.locator('canvas').screenshot(); await page.waitForTimeout(1500); const a = await read(), again = await read(); await page.evaluate(() => window.S.off(true)); await page.waitForTimeout(1500); const b = await read()
+      const page = await open('light=studio&off'), read = () => page.locator('canvas').screenshot(); await page.waitForTimeout(1500); const a = await read(), again = await read(); await page.evaluate(() => window.S.lift(true)); await page.waitForTimeout(1500); const b = await read()
       writeFileSync(P + 'shots/shadow-studio-off.png', a); writeFileSync(P + 'shots/shadow-studio-on.png', b); await page.close(); return { sameTwice: a.equals(again), same: a.equals(b) }
     })
     return out
@@ -198,5 +199,5 @@ for (const name of names) {
   console.log(name, JSON.stringify(found[name]))
 }
 await browser.close(); writeFileSync(P + 'shots/found.json', JSON.stringify(found, null, 1))
-const wrong = Object.entries(found).filter(([name, f]) => f.FAILED || f.said?.some((s) => s.startsWith('THROWN')) || (name === 'snippets' && Object.keys(f.wrong).length) || (name === 'examples' && Object.values(f).some((e) => e.FAILED || !e.moves || e.heard.length)))
+const wrong = Object.entries(found).filter(([name, f]) => f.FAILED || f.said?.some((s) => s.startsWith('THROWN')) || (name === 'snippets' && Object.keys(f.wrong).length) || (name === 'examples' && Object.entries(f).some(([k, e]) => k !== 'said' && (e.FAILED || !e.moves || e.heard.length))))
 if (wrong.length) { console.error(`wrong: ${wrong.map(([name]) => name).join(', ')}`); process.exitCode = 1 }
