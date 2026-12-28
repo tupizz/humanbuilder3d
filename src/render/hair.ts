@@ -70,7 +70,11 @@ const ROLL = 0.7
 /** cosine between a lock and the line of sight from which it starts to lie down, and where it lies */
 const ALONG = [0.6, 0.9] as const
 /** how squarely one has to look at tied hair before its locks roll */
-const OUTLINE = [0.3, 0.8] as const
+const OUTLINE = [0.05, 0.4] as const
+/** share of the roll that is left on the outline, or a lock would come out from under another at a square cut */
+const EDGED = 0.25
+/** share of a tied lock over which its hairs begin, each at its own place, and over which one fades in */
+const BEGINS = 0.08, FADES = 0.03
 
 const lobe = (x: F, width: number) => exp(x.mul(x).div(-2 * width * width)).div(width * Math.sqrt(2 * Math.PI))
 const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.45).add(0.047)
@@ -181,7 +185,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   const across = cross(normalLocal.normalize(), mix(view.normalize(), tangentLocal.xyz, lying)).normalize()
   const roll = fract(attribute<'vec4'>('tangent', 'vec4').w.mul(43.7)).sub(0.5).mul(2 * ROLL).mul(step(hair.y, Column.wisp + 0.5)).mul(smoothstep(0.08, 0.35, hair.w))
     // Hair pulled tight has a smooth outline, so there its locks stay flat.
-    .mul(mix(1, smoothstep(...OUTLINE, abs(dot(tangentLocal.xyz, view.normalize()))), tied))
+    .mul(mix(1, smoothstep(...OUTLINE, abs(dot(tangentLocal.xyz, view.normalize()))).mul(1 - EDGED).add(EDGED), tied))
   const side = across.add(cross(across, normalLocal.normalize()).mul(roll))
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
@@ -231,7 +235,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   material.colorNode = vec4(mix(mix(root, rgb, smoothstep(reach.mul(0.3), reach, hair.w)), white, isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
-  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin)
+  const begun = smoothstep(0, FADES, hair.w.sub(lock.b.mul(BEGINS))).oneMinus().mul(body).mul(tied).oneMinus()
+  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin).mul(begun)
   // The stubs of a shaved head run together from afar. Made firmer only their peaks would be left, as dark dots in rows, and paler skin; as they are the tone stays the same.
   const cover = mix(firmer, read.r, varying(flat))
   // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.

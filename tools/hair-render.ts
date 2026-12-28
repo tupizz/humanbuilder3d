@@ -62,7 +62,7 @@ function past(skull: Skull | undefined, p: V, L: V): number {
 }
 
 /** As in src/render/hair.ts, where they are told. */
-const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const, OUTLINE = [0.3, 0.8] as const
+const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const, OUTLINE = [0.05, 0.4] as const, EDGED = 0.25, BEGINS = 0.08, FADES = 0.03
 const WORN = 0.78, TINT = 0.25
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
@@ -150,7 +150,7 @@ function turned(r: Ribbons, eye: Eye, thin: number, wide: number, soft: boolean,
     const w = (Math.sign(real) * drawn) / l
     // Rolled about its own axis, one lock comes out of another along a wedge and not at a square cut.
     if (r.hair[m + 1] <= Column.wisp) {
-      const t = (((r.mass[m + 3] * 43.7) % 1) - 0.5) * 2 * ROLL * step(0.08, 0.35, r.hair[m + 3]) * (tied ? step(...OUTLINE, Math.abs(r.mass[m] * ex + r.mass[m + 1] * ey + r.mass[m + 2] * ez) / away) : 1)
+      const t = (((r.mass[m + 3] * 43.7) % 1) - 0.5) * 2 * ROLL * step(0.08, 0.35, r.hair[m + 3]) * (tied ? EDGED + (1 - EDGED) * step(...OUTLINE, Math.abs(r.mass[m] * ex + r.mass[m + 1] * ey + r.mass[m + 2] * ez) / away) : 1)
       const fx = sy * T[a + 2] - sz * T[a + 1], fy = sz * T[a] - sx * T[a + 2], fz = sx * T[a + 1] - sy * T[a]
       sx += fx * t; sy += fy * t; sz += fz * t
     }
@@ -232,7 +232,8 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     const gone = wide > 1 && r.hair[A * 4 + 1] <= Column.wisp ? step(0.35, 0.9, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]) : 0
     const bare = isFlat(r.hair[A * 4 + 1]) ? texel[0] : Math.max(0, texel[0] * 1.45 - 0.17)
     if (coarse[0]) for (let k = 1, own = Math.min(1, texel[0] * 2); k < 4; k++) texel[k] = coarse[k] + (texel[k] - coarse[k]) * own
-    return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm : 1))) * thin * (1 + (1 / wide - 1) * gone)
+    const begun = hair!.spec.cut === 'tied' && r.hair[A * 4 + 1] <= Column.wisp ? step(0, FADES, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3] - texel[2] * BEGINS) : 1
+    return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
   const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)

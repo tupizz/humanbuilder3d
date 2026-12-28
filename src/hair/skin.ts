@@ -17,7 +17,9 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   // Before white hair the skin itself is what a gap may show; a dark one would be a hole.
   const pale = Math.min(1, 1.6 * spec.grey)
   // What shines back from under white hair is white. It lies in the shade of the hair, so it is never lighter than that.
-  const cast = (k: number, deep: number) => lerp(1.5 * spec.color[k] ** 0.85, spec.white[k] * lerp(0.6, 0.85, deep), pale)
+  // Seen between pulled hairs the colour of the hair alone would look orange on the skin.
+  const plain = spec.cut === 'tied' ? 0.45 : 0, even = spec.color.reduce((sum, c, k) => sum + c ** 0.85 * [0.21, 0.72, 0.07][k], 0)
+  const cast = (k: number, deep: number) => lerp(1.5 * lerp(spec.color[k] ** 0.85, even, plain), spec.white[k] * lerp(0.6, 0.85, deep), pale)
   const brow = browShade(places, spec, person.seed)
   const hung = spec.cut === 'long' && spec.curl !== 'coily'
   const roped = spec.cut === 'braids' || (spec.cut === 'locs' && spec.fade === 0)
