@@ -153,21 +153,61 @@ export function placeHead(skin: Float32Array, asked: { length: number; breadth: 
   return { scale, joint, to: [on[0], crown - (high - joint[1]) * scale, on[2]] }
 }
 
+/** Where the filling of the nape is whole and where it ends, as rule ** 0.4, and how far round to the sides it goes, 1 being straight back. */
+const NAPE = { whole: 0.8, end: 0.15, side: 0.8 }
+
 /** The head as it is worn: the cut ring of the body, then the skin of the head with its neck laid on that body. `skin` is already placed. */
 export function wearHead(plan: NeckPlan, skin: Float32Array, body: Float32Array, normals: Float32Array): Float32Array {
   const first = plan.cut.length, out = new Float32Array((plan.skinWeight.length / 4) * 3)
   plan.cut.forEach((v, i) => out.set(body.subarray(v * 3, v * 3 + 3), i * 3))
   plan.own.forEach((v, i) => out.set(skin.subarray(v * 3, v * 3 + 3), (first + i) * 3))
+  const own = out.slice(), laid = out.slice(), middle = plan.cut.reduce((sum, v) => sum + body[v * 3 + 2], 0) / first
   for (const { vertex, rule, ids, shares } of plan.neck) {
     const much = smoothstep(0, 1, rule)
-    for (let k = vertex * 3, c = 0; c < 3; c++) {
+    for (let c = 0; c < 3; c++) {
       let on = 0
       for (let j = 0; j < ids.length; j++) on += shares[j] * body[ids[j] * 3 + c]
-      out[k + c] += much * (on - out[k + c])
+      laid[vertex * 3 + c] = on
+      out[vertex * 3 + c] += much * (on - out[vertex * 3 + c])
     }
+  }
+  // The model knows one nape, hollow and slender. Where the body is fuller it fills the hollow, less and less up to the back of the skull.
+  const slender = girthOf(plan, own, middle), fuller = girthOf(plan, laid, middle)
+  for (const { vertex, rule } of plan.neck) {
+    const k = vertex * 3, back = middle - out[k + 2], far = Math.hypot(out[k], back), behind = smoothstep(0, NAPE.side, back / far)
+    if (!behind || rule === 1) continue
+    const angle = Math.atan2(out[k], back), b = fuller(angle, out[k + 1]), a = slender(angle, out[k + 1]) || b
+    if (!b) continue
+    const larger = (a + b + Math.hypot(a - b, 0.002)) / 2, filled = mix(a, larger, smoothstep(NAPE.end, NAPE.whole, rule ** 0.4))
+    const to = 1 + behind * (mix(filled, b, smoothstep(0, 1, rule)) / far - 1)
+    out[k] *= to, out[k + 2] = middle - back * to
   }
   arch(plan, out, normals)
   return out
+}
+
+/** How far the back of a neck is from its middle, by the angle from straight back and the height; 0 where it has no skin. */
+function girthOf({ around }: NeckPlan, points: Float32Array, middle: number): (angle: number, y: number) => number {
+  const HIGH = 0.004, rows: number[][] = [], row = (y: number) => Math.max(0, Math.floor(y / HIGH))
+  const angles = new Float64Array(points.length / 3).fill(NaN), far = new Float64Array(points.length / 3)
+  for (const v of around) if (Number.isNaN(angles[v])) (angles[v] = Math.atan2(points[v * 3], middle - points[v * 3 + 2])), (far[v] = Math.hypot(points[v * 3], middle - points[v * 3 + 2]))
+  for (let i = 0; i < around.length; i += 3) {
+    const p = around[i], q = around[i + 1], r = around[i + 2], left = Math.min(angles[p], angles[q], angles[r]), right = Math.max(angles[p], angles[q], angles[r])
+    if (left < -2 || right > 2) continue
+    const a = points[p * 3 + 1], b = points[q * 3 + 1], c = points[r * 3 + 1], top = row(Math.max(a, b, c))
+    for (let y = row(Math.min(a, b, c)); y <= top; y++) (rows[y] ??= []).push(i)
+  }
+  return (angle, y) => {
+    let most = 0
+    for (const i of rows[row(y)] ?? []) {
+      const p = around[i], q = around[i + 1], r = around[i + 2], ax = angles[p] - angle, bx = angles[q] - angle, cx = angles[r] - angle
+      if ((ax > 0 && bx > 0 && cx > 0) || (ax < 0 && bx < 0 && cx < 0)) continue
+      const ay = points[p * 3 + 1] - y, by = points[q * 3 + 1] - y, cy = points[r * 3 + 1] - y
+      const a = bx * cy - by * cx, b = cx * ay - cy * ax, c = ax * by - ay * bx, all = a + b + c
+      if (all && a / all >= -1e-6 && b / all >= -1e-6 && c / all >= -1e-6) most = Math.max(most, (a * far[p] + b * far[q] + c * far[r]) / all)
+    }
+    return most
+  }
 }
 
 /** Lifts the points that divide an edge onto the curve that leaves both its ends along the skin (curved PN triangles, Vlachos and others 2001). */
