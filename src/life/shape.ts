@@ -199,19 +199,19 @@ const OWN = { l: /^(hand|thumb|index|middle|ring|pinky).*_l$/, r: /^(hand|thumb|
 /** metres from the knuckles within which a hand looks for the trunk, and the most it can be away from it */
 const ROUND_HAND = 0.17, AWAY = 0.05
 
-/** How far a hand is from something, and of each of `DIGITS` the last piece and the one before it: metres, less than nothing inside. */
-export interface Gaps { hand: number; ends: number[]; middles: number[] }
+/** How far a hand is from something, its palm and back alone, and of each of `DIGITS` the last piece and the one before it: metres, less than nothing inside. */
+export interface Gaps { hand: number; palm: number; ends: number[]; middles: number[] }
 
 /** Answers how far a hand really is in a pose, point by point, from what covers the trunk or from the other arm. */
 export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk'): (world: World, side: 'l' | 'r') => Gaps {
   const names = strongest(skin), indices = Uint32Array.from(skin.indices), seen = [...new Set(indices)], under = (which: RegExp) => seen.filter((v) => which.test(names[v]))
-  const to = onto === 'trunk' ? { l: under(TRUNK), r: under(TRUNK) } : { l: under(/^(lowerarm|hand).*_r$/), r: under(/^(lowerarm|hand).*_l$/) }
+  const to = onto === 'trunk' ? { l: under(TRUNK), r: under(TRUNK) } : { l: under(/^(upperarm|lowerarm|hand).*_r$/), r: under(/^(upperarm|lowerarm|hand).*_l$/) }
   const hands = { l: seen.filter((v) => OWN.l.test(names[v])), r: seen.filter((v) => OWN.r.test(names[v])) }, round = new Map<number, number[]>([...to.l, ...to.r].map((v) => [v, []]))
   for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => round.has(indices[t + k]))) for (let k = 0; k < 3; k++) round.get(indices[t + k])!.push(t)
   return (world, side) => {
     const all = skin.posed(world), at = (v: number): Vec3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
     const palm = world.position[bone(`middle_01_${side}`)], near = to[side].filter((v) => long(less(at(v), palm)) < ROUND_HAND).map((v) => ({ v, at: at(v) }))
-    const least = { hand: AWAY, ends: DIGITS.map(() => AWAY), middles: DIGITS.map(() => AWAY) }
+    const least = { hand: AWAY, palm: AWAY, ends: DIGITS.map(() => AWAY), middles: DIGITS.map(() => AWAY) }
     for (const h of hands[side]) {
       const p = at(h)
       let far = AWAY, first = -1, second = -1
@@ -226,6 +226,7 @@ export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk'): (world: W
       }
       const digit = DIGITS.findIndex((n) => names[h].startsWith(n)), piece = names[h].includes('_03') ? least.ends : names[h].includes('_02') ? least.middles : undefined
       least.hand = Math.min(least.hand, gap)
+      if (digit < 0) least.palm = Math.min(least.palm, gap)
       if (piece && digit >= 0) piece[digit] = Math.min(piece[digit], gap)
     }
     return least
