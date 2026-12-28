@@ -9,6 +9,7 @@ import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
 import { prepareBase } from '../head/base/face.ts'
+import { shared } from '../motion/files.ts'
 import { unpack } from '../head/base/file.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
 import { learnedMeasures } from '../person/learned.ts'
@@ -75,7 +76,15 @@ async function work(): Promise<void> {
           answer({ id, lids: lidMoves(base, plan, person, whole) })
           later.push({ ...task, step: 'moves' })
         } else {
-          const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, usual(whole.measures, person))
+          const from = shared()
+          try {
+            await from.bring('walk')
+          } catch (why) {
+            // clothes that have learnt nothing are fitted in every picture: they look the same and cost more
+            console.error(why)
+            continue
+          }
+          const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, usual(whole.measures, person, from))
           for (let i = 1; ; i++) {
             const { done, value } = steps.next()
             if (done) { answer({ id, moves: value }); break }

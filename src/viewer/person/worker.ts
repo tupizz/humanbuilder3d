@@ -8,6 +8,7 @@ import { usual } from '../../clothes/usual.ts'
 import { cutOut, MIDDLE, outfit, type Outfit } from '../../clothes/outfit.ts'
 import { lockAtlas, type Mips } from '../../hair/atlas.ts'
 import { buildHair, type HairData } from '../../hair/build.ts'
+import { shared } from '../../motion/files.ts'
 import { prepareBase } from '../../head/base/face.ts'
 import { unpack } from '../../head/base/file.ts'
 import { planNeck, type NeckPlan } from '../../person/join.ts'
@@ -45,7 +46,14 @@ ready.catch((error) => answer({ error: String(error) }))
 /** Teaches clothes a few poses at a time, and gives up once somebody new is asked for. */
 let newest = 0
 async function moves(person: Person, { body, measures, scale }: Whole, worn: Outfit, folds: FoldData): Promise<Moves | undefined> {
-  const mine = newest, steps = learning(worn, body, measures, folds, scale, usual(measures, person))
+  const mine = newest, from = shared()
+  try {
+    await from.bring('walk')
+  } catch (why) {
+    // clothes that have learnt nothing are fitted in every picture: they look the same and cost more
+    return void console.error(why)
+  }
+  const steps = learning(worn, body, measures, folds, scale, usual(measures, person, from))
   for (let i = 1; mine === newest; i++) {
     const { done, value } = steps.next()
     if (done) return value
