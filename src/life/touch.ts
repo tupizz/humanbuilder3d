@@ -329,12 +329,12 @@ export class Touch {
   private apart(scene: Scene, limbs: Limb[]): number[] {
     const out: number[] = [], { shape } = this
     if (!scene.arms) return out
-    const { l, r } = scene.hold, behind = BONY * touching(l.behind) * touching(r.behind)
+    const { l, r } = scene.hold, joined = touching(l.behind) * touching(r.behind), behind = BONY * joined
     for (const i of [0, 1]) {
       const other = limbs[1 - i], bony = Math.max(behind, BONY * touching(scene.hold[SIDES[i]].cross) * touching(scene.hold[SIDES[1 - i]].face))
       for (let k = scene.hands ? 0 : ARM; k < limbs[i].balls.length; k++) {
         const { at, radius } = limbs[i].balls[k]
-        out.push(shape.fromArm(other, at) - radius + (k < ARM ? 0 : bony))
+        out.push(shape.fromArm(other, at, joined) - radius + (k < ARM ? 0 : bony))
       }
       out.push(...shape.forearms(limbs[i], other))
     }
