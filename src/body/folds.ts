@@ -151,6 +151,24 @@ export function fold(data: FoldData, world: World, scale: number, out: Float32Ar
   return out
 }
 
+/** The same shapes in two parts: what they do to the vertices to keep, and what they do to all others. */
+export function parted(data: FoldData, keep: Uint8Array): [FoldData, FoldData] {
+  const { start, vertex, delta } = data
+  let kept = 0
+  for (let i = 0; i < vertex.length; i++) kept += keep[vertex[i]]
+  const parts = [vertex.length - kept, kept].map((n) => ({ start: new Uint32Array(start.length), vertex: new Uint16Array(n), delta: new Int8Array(n * 3) })), next = [0, 0]
+  for (let c = 0; c + 1 < start.length; c++) {
+    for (let i = start[c]; i < start[c + 1]; i++) {
+      const k = keep[vertex[i]], to = parts[k], n = next[k]++
+      to.vertex[n] = vertex[i]
+      for (let d = 0; d < 3; d++) to.delta[n * 3 + d] = delta[i * 3 + d]
+    }
+    parts[0].start[c + 1] = next[0]
+    parts[1].start[c + 1] = next[1]
+  }
+  return [{ ...data, ...parts[1] }, { ...data, ...parts[0] }]
+}
+
 /** One step of a shape moves no vertex by more than 0.01 mm: `delta` ends at 127 on each axis. */
 export const STEP = 8e-8
 

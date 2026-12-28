@@ -67,7 +67,7 @@ const onStage = ((globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE ??= {})
 
 /** `before` comes from the figure of the same person that this one replaces. */
 export function figure(built: Built, before?: Left): Figure {
-  const { whole, person, breaths, plan, mark, folds, levels, hair, roots, atlas, outfit } = built, look = before?.look ?? createLook(), skin = before ? look.skin.material : folding(look.skin.material), bare = skinMesh(whole.body, outfit ? mark.map((k) => (k === MARK.shirt || k === MARK.shorts ? MARK.body : k)) : mark, whole.measures, folds, whole.scale, { ...breaths }, levels.map((l) => l.body))
+  const { whole, person, breaths, plan, mark, folds, levels, hair, roots, atlas, outfit } = built, look = before?.look ?? createLook(), skin = before ? look.skin.material : folding(look.skin.material), bare = skinMesh(whole.body, outfit ? mark.map((k) => (k === MARK.shirt || k === MARK.shorts ? MARK.body : k)) : mark, whole.measures, folds, whole.scale, { ...breaths }, levels.map((l) => l.body), [...plan.cut, ...plan.neck.flatMap((n) => Array.from(n.ids))])
   bare.hide(plan.hidden)
   // a copy, because whoever moves this person still goes by the first ones
   const measures = { ...whole.measures }

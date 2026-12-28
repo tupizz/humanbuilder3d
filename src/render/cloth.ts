@@ -163,7 +163,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   // the body may be reshaped in place later on, and the clothes were cut for this one
   const cutFor = { joined: { ...joined, positions: joined.positions.slice(), normals: joined.normals.slice() }, measures: { ...measures, rest: measures.rest?.map((p) => [...p]) } as Measures }
   let fit: ReturnType<typeof fitter> | undefined
-  const offset = new Float32Array(joined.positions.length), first = worn.shirt.positions.length, lay = new Float32Array(first + worn.trousers.positions.length), shift = new Float32Array(lay.length), out = new Float32Array(lay.length), moved = new Float32Array(lay.length)
+  const first = worn.shirt.positions.length, lay = new Float32Array(first + worn.trousers.positions.length), shift = new Float32Array(lay.length), out = new Float32Array(lay.length), moved = new Float32Array(lay.length)
   lay.set(worn.shirt.positions)
   lay.set(worn.trousers.positions, first)
   /** how much of the shift is still there, and since when it goes away */
@@ -172,11 +172,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   body.hide(worn.hidden)
   let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined, apart = (_: Pose) => Infinity
   const prepare = () => (fit ??= fitter(worn, cutFor.joined, cutFor.measures))
-  const fitted = (pose: Pose) => {
-    const from = body.live.array
-    for (let i = 0, v = 0; i < offset.length; i += 3, v += 6) for (let k = 0; k < 3; k++) offset[i + k] = from[v + k]
-    return prepare()(pose, offset)
-  }
+  const fitted = (pose: Pose) => prepare()(pose, body.whole())
   const learn = (moves: Moves) => {
     known = moves
     const move = moving(moves)

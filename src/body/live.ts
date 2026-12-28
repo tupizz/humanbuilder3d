@@ -39,6 +39,12 @@ export function liveShapes(joined: JoinedPerson, morphs: Record<string, Float32A
   return out
 }
 
+/** What a shape does to the vertices to keep alone, or to all others. */
+export function partOf({ ids, delta }: Shape, keep: Uint8Array, kept = 1): Shape {
+  const own = [...ids.keys()].filter((i) => keep[ids[i]] === kept)
+  return { ids: Uint32Array.from(own, (i) => ids[i]), delta: Float32Array.from({ length: own.length * 6 }, (_, k) => delta[own[(k / 6) | 0] * 6 + (k % 6)]) }
+}
+
 /** Sums the shapes by their weights into `out`, 6 per vertex. */
 export function sumShapes(shapes: Record<string, Shape>, weights: Record<string, number>, out: Float32Array): void {
   out.fill(0)

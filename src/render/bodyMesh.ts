@@ -124,6 +124,8 @@ export interface SkinMesh {
   live: THREE.InterleavedBuffer
   /** leaves out the triangles whose entry is not zero, in the order of the data file; nothing given shows all again */
   hide(mask?: Uint8Array): void
+  /** how far the last pose moved every vertex before the bones, 3 numbers each, also those that are not drawn and so not in `live` */
+  whole(): Float32Array
   /** draws one of the three versions */
   show(level: Level): void
   /**
@@ -154,15 +156,15 @@ export function turned(a: Pose, b: Pose, bones?: number[]): number {
   return 2 * Math.acos(least)
 }
 
-/** The learned body: bends by the rest frames of its measures and folds by the learned net. */
-export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}, ontos: Uint16Array[] = []): SkinMesh {
+/** The learned body: bends by the rest frames of its measures and folds by the learned net. `read` are the vertices that something else goes by, drawn or not. */
+export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}, ontos: Uint16Array[] = [], read: ArrayLike<number> = []): SkinMesh {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joined.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
-  const rest = restJoints(measures), { live, mix, reshape } = mixer(joined, rest, folds, scale, shapes)
+  const rest = restJoints(measures), { live, mix, only, whole, reshape } = mixer(joined, rest, folds, scale, shapes)
   geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
   geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))
 
@@ -178,21 +180,24 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
       for (let c = 0; c < 3; c++) lists[g][next[g]++] = indices[t * 3 + c]
     }
     show = stacked(geometry, lists, ontos)
+    // what is under the clothes is not worked out; a list for afar may name points that the one for close by leaves out
+    only([...geometry.getIndex()!.array, ...Array.from(read)])
+    last = undefined
   }
+  /** the pose that the folds are of, for somebody whose folds may wait */
+  let last: Pose | undefined
   hide()
 
   const mesh = new THREE.SkinnedMesh(geometry, materials)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   const { bones, move, reshape: stretch } = skeletonOf(rest), object = new THREE.Group()
-  /** the pose that the folds are of, for somebody whose folds may wait */
-  let last: Pose | undefined
   object.add(mesh, bones[0])
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
 
   return {
-    object, mesh, live, hide,
+    object, mesh, live, hide, whole,
     show: (level) => show(level),
     pose(pose, travelled, weights, slack = 0) {
       move(pose, travelled)
