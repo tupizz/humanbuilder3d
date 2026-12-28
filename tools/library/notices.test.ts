@@ -70,7 +70,12 @@ describe('the terms of what other people made', () => {
       expect(r.changed.length).toBeGreaterThan(20)
       const people = r.from.split('): ')[1].split(/, | and /)
       expect(people.length).toBeGreaterThan(2)
-      for (const text of [inPackage, inPage]) for (const words of [...people, r.changed.slice(3), 'https://creativecommons.org/licenses/by/4.0/']) expect(text).toContain(words)
+      for (const text of [inPackage, inPage]) {
+        expect(text).toContain('https://creativecommons.org/licenses/by/4.0/')
+        // the credit of this data set alone: from its address to the next one
+        const credit = text.split(r.links.find((l) => l.startsWith('https://doi.org/'))!)[1].split('https://')[0]
+        for (const words of [...people, r.changed.slice(3)]) expect(credit, r.file).toContain(words)
+      }
     }
   })
 
