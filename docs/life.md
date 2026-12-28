@@ -9,7 +9,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | --- | --- |
 | `src/life/wait.ts`, `waits.json` | What somebody does while nothing happens: 113 short pieces of real people, chosen by this person's own habits. |
 | `src/life/lay.ts` | Puts trunk, head and arms of the wait on the pose the engine made. |
-| `src/life/touch.ts`, `shape.ts`, `skin.ts` | How the hands of one body hold in each rest, solved once on its folded skin (`fit`, in a thread of its own on the page), and in every tick the little that keeps the arms on the body and out of each other. |
+| `src/life/touch.ts`, `shape.ts`, `skin.ts` | How the hands of one body hold in each rest, solved once on its skin and the clothes over it (`fit`, in a thread of its own on the page), and in every tick the little that keeps the arms on the body and out of each other. |
 | `src/life/stance.ts` | Which leg carries, where the free foot goes, and the feet put in order after a turn. |
 | `src/life/notice.ts` | What somebody knows, and when they come to know it. |
 | `src/life/attend.ts` | Where they look, and how much of chest, hips and feet goes with the head. |
@@ -20,7 +20,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | `src/life/chance.ts` | Waits with a long tail, one stream of draws for each part of each person. |
 | `src/life/cast.ts`, `ball.ts`, `waiting.ts` | Who waits and where, the ball, and all of them on one clock of 1/60 s. |
 | `src/motion/ask.ts`, `stand.ts`, `arms.ts` | The door to the engine, the small steps, the named rests of an arm. |
-| `src/viewer/body/builder.ts` | The only place where a page asks for a body, the same in every tab. `src/viewer/life/figure.ts` poses it between two ticks. |
+| `src/viewer/person/builder.ts` | The only place where a page asks for a body, the same in every tab. `src/viewer/life/figure.ts` poses it between two ticks. |
 
 Legs, hips and balance are asked for, never named: headings, a share of weight, a place for the free foot and a named rest, and the engine does it or says why not in `Mover.told`.
 An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` holds that.
@@ -37,7 +37,9 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - After 8 s without a change of leg or arms, the longer it lasts the likelier the next piece brings one; not for people over 65 (our choice).
 - A hand goes to the back and leaves it round the hip, never straight through; the second hand passes behind the first (our choice).
 - Both arms are left alone for a time drawn from the recordings, longer in calm people. A change once begun ends in a rest: 25 of the 113 recorded pieces are left out because a hand stops halfway in them.
-- A hand behind the back or on the hip lies on the skin by every part of it, palm, thumb and fingers, not by the palm alone.
+- A hand on the hip, behind the back or in folded arms lies on the shirt, not on the skin 3 cm under it, by every part of it, palm, thumb and fingers. The shirt goes with arms and legs, so it is measured in each of these holds with the hips to either side, and the round forms are put right by how far the finished hand really is.
+- The hand at the chin goes with the head alone, and the arm that props it comes after.
+- A hand let go turns at most 4 rad/s at the shoulder.
 - A hand keeps about 9 cm from anybody else, and the recorded arms are softened over half a second (both our choice).
 - With nothing happening, a hand closes a little or the hips shift by a centimetre every 3 to 8 seconds (our choice).
 - No noise on any joint: sway is what was recorded, up to 3 cm forward or back: past the heels the engine cannot hold the mass and the person falls.
@@ -94,10 +96,12 @@ What came out of a scenario is kept in `out/life/records.jsonl`, outside git: co
 ```sh
 node tools/life-record.ts wait 0 20     # nothing happens; the group is 0 to 7
 node tools/life-record.ts turn 4 15     # a ball rolls behind them
-node tools/life-record.ts behind 0 16   # everybody keeps both hands behind the back, or on the hips with `hip`
+node tools/life-record.ts behind 0 16   # everybody keeps both hands behind the back; also hip, cross, face and beside
+node tools/life-record.ts hip bodies 8  # a lean, an average and a heavy person instead of a group
 ```
 
-It passes when nobody falls, no planted foot slides a millimetre and no hand goes deeper than 5 mm into trunk or hips.
+It passes when nobody falls, no planted foot slides a millimetre and no hand goes deeper than 3 mm into cloth, bare skin or the other arm, and no resting hand is more than 8 mm off.
+It is measured on the finished person in shirt and trousers, in the pose of that moment (`tools/worn.ts`, `cloth-gap.ts`).
 The scenarios are simulated: the page and a real phone are not part of them.
 
 The page is `?view=life`.
