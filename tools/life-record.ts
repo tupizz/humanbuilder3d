@@ -83,10 +83,10 @@ const people = members.map(({ id, person }, k) => {
     id, seed: person.seed, age: person.age,
     fell: all.some(({ frame }) => frame.world.position[bone('pelvis')][1] < start[k] - 0.05),
     footSlides: round(slip(all) * 1000), fastestHand: round(Math.max(...paths[k].map(fastest)), 2),
-    // millimetres from the nearest cloth or bare skin of trunk, legs, head and the other arm, below nothing inside; 50 stands for further away
+    // millimetres from the nearest cloth or bare skin of trunk, legs, head and the other arm, below nothing inside; 50 stands for further away; `well` of the looks at a resting hand find it within both limits
     hands: seen[k].map((all) => {
       const deep = all.reduce((a, b) => (b.hand < a.hand ? b : a)), resting = all.filter((m) => m.way), off = resting.reduce((a, b) => (b.off > a.off ? b : a), { off: 0, way: '', at: 0 })
-      return { into: round(deep.hand), on: deep.on, way: deep.way, at: deep.at, off: round(off.off), offWay: off.way, offAt: off.at, fore: round(Math.min(...all.map((m) => m.fore))) }
+      return { into: round(deep.hand), on: deep.on, way: deep.way, at: deep.at, off: round(off.off), offWay: off.way, offAt: off.at, rests: resting.length, well: resting.filter((m) => m.hand >= -INTO && m.off <= OFF).length, fore: round(Math.min(...all.map((m) => m.fore))) }
     }),
     hipsTurned: round(Math.max(...turn) - Math.min(...turn)),
   }

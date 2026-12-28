@@ -38,8 +38,8 @@ const EVERY = 2
 const STAY = 3
 /** how much the elbow asks for the middle of the palm */
 const SEAT = 2
-/** what is wrong with a pose, in square millimetres, from which on it may be caught on the wrong side of something */
-const CAUGHT = 100
+/** what is wrong with a pose, in square millimetres, from which on it may be caught on the wrong side of something, and the steps it takes to get out */
+const CAUGHT = 100, RESCUE = 8
 /** metres a hand keeps from other people */
 const APART = 0.09
 /** the round pieces of a body that somebody else's hand could meet, metres */
@@ -67,13 +67,11 @@ const SPARE = 0.006
 const LIE = 0.0065
 /** metres that a hand at rest is really from the cloth or skin it lies on, and the most the round forms are put right for it */
 const REST = 0.0025, MOST = 0.02
-/** metres more on the hip, which moves most under its hand */
-const HIP = 0.0015
 /** metres that the hand keeps from the head, which moves under it */
 const CHIN = 0.005
 /** how much an arm that props the other one still asks for the trunk */
 const PROP = 0.2
-/** metres that the round forms of a hand and of the elbow in it stand off their skin */
+/** metres that the round forms of a hand and of the arm it holds stand off their skin */
 const BONY = 0.005
 /** radians a leg goes in or out while the trunk is measured, and how a back stands meanwhile: how far back, and how much of that lean it takes up */
 const ASIDE = 0.17, STANDS = { flex: -0.07, side: 0.65 }
@@ -212,7 +210,7 @@ export class Touch {
       // of two hands on each other, the one below lies on the trunk
       const i = way === 'hip' ? 0 : 1, off = this.standing(way).map(({ world, q, hold }) => {
         const scene = this.scene(world, q, hold), said = least(this.limb(scene, q, i).balls.slice(ARM).map((b) => this.shape.fromTrunk(scene.trunk, b.at) - b.radius))
-        return clamp(said + REST + (way === 'hip' ? HIP : 0) - gap(world, SIDES[i]), -MOST, MOST)
+        return clamp(said + REST - gap(world, SIDES[i]), -MOST, MOST)
       })
       return { ...this.worn![way], lie: (off[0] + off[1]) / 2 }
     }
@@ -264,8 +262,9 @@ export class Touch {
   private apart(scene: Scene, limbs: Limb[]): number[] {
     const out: number[] = [], { shape } = this
     if (!scene.arms) return out
+    const { l, r } = scene.hold, behind = BONY * touching(l.behind) * touching(r.behind)
     for (const i of [0, 1]) {
-      const other = limbs[1 - i], bony = BONY * touching(scene.hold[SIDES[i]].cross) * touching(scene.hold[SIDES[1 - i]].face)
+      const other = limbs[1 - i], bony = Math.max(behind, BONY * touching(scene.hold[SIDES[i]].cross) * touching(scene.hold[SIDES[1 - i]].face))
       for (let k = scene.hands ? 0 : ARM; k < limbs[i].balls.length; k++) {
         const { at, radius } = limbs[i].balls[k]
         out.push(shape.fromArm(other, at) - radius + (k < ARM ? 0 : bony))
@@ -274,7 +273,7 @@ export class Touch {
     }
     if (scene.hands) for (let a = ARM; a < limbs[0].balls.length; a++) {
       const { at, radius } = limbs[0].balls[a]
-      out.push(shape.fromHand(limbs[1], at) - radius - SPARE)
+      out.push(shape.fromHand(limbs[1], at) - radius - SPARE + behind)
     }
     return out
   }
@@ -450,7 +449,7 @@ export class Touch {
       // far from what was wished: perhaps it is caught on the wrong side of the body
       const far = Math.max(...this.found.map(Math.abs)) / deg
       if (far > 6 && best.cost > CAUGHT && this.tick % (EVERY * 8) === 1) {
-        const fresh = this.settle(scene, wish, wish, joints, 1, stay)
+        const fresh = this.settle(scene, wish, wish, joints, RESCUE, stay)
         if (fresh.cost < best.cost * 0.9) best = fresh
       }
       this.found = best.q.map((v, i) => v - wish[i])
