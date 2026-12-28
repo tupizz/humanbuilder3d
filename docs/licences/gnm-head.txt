@@ -1,13 +1,22 @@
 Head shape data
 ===============
 
-The file of head shapes that this project loads is made from GNM Head 4.0, Copyright 2026 Google LLC,
-https://github.com/google/GNM, under the Apache License, Version 2.0, whose text follows.
+These files are made from GNM Head 4.0, Copyright 2026 Google LLC,
+https://github.com/google/GNM, under the Apache License, Version 2.0, whose text follows:
+  src/head/data/head-1.bin, tools/gnm/looks.json
+  src/person/data/neck-1.bin, which joins it to the body of MHR
+  src/head/base, which follows its model in TypeScript, and tools/gnm
+
+In the installed package they are dist/data/head-1.bin, dist/data/neck-1.bin and parts of dist/worker.js.
+The weights are those of https://huggingface.co/google/gnm-v4, revision 8d61589; the code was read at commit 69a73d4.
 
 The files were changed: the shape directions were cut in number and stored with 8 bits, the surfaces were cut down to what
 is drawn, and tables of our own were added for sex, body mass, age and the spread between people.
 
+The code was written again in TypeScript.
+
 The tongue was adapted by Google from work by Salvador Medina under the MIT License, whose text stands at the end.
+Its author asks to be cited: Medina and others, "Speech Driven Tongue Animation", CVPR 2022, https://doi.org/10.1109/CVPR52688.2022.01976.
 
 --------------------------------------------------------------------------------
 

@@ -1,0 +1,28 @@
+Open data
+=========
+
+Numbers in humanbuilder3d were worked out from the data sets below. None of the data sets is included.
+
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+
+  International Skin Spectra Archive. https://doi.org/10.6084/m9.figshare.28228571
+  Changed: the colour of skin by melanin and blood, as two short curves.
+
+  Fukuchi, Fukuchi and Duarte 2018, walking of 42 adults. https://doi.org/10.6084/m9.figshare.5722711
+  Changed: means and spreads of joint angles.
+
+  Fukuchi, Fukuchi and Duarte 2017, running. https://doi.org/10.6084/m9.figshare.4543435
+  Changed: means of joint angles and times.
+
+Given to the public domain with CC0, named here with thanks
+
+  Reznick and others 2021, stairs. https://doi.org/10.6084/m9.figshare.c.5175254
+  Lencioni, Carpinella, Rabuffetti, Marzegan and Ferrarin 2019, walking and stairs. https://doi.org/10.6084/m9.figshare.c.4494755
+
+Works of the United States Government
+
+  ANSUR II, U.S. Army Natick Soldier Research, Development and Engineering Center, 2012.
+  Growth charts, U.S. Centers for Disease Control and Prevention (CDC), 2000. https://www.cdc.gov/growthcharts
+  The CDC and the U.S. Government do not endorse humanbuilder3d. The charts are free of charge on the CDC website.
+
+Other papers whose published numbers are used are listed in docs/SOURCES.md of the repository.

@@ -1,6 +1,6 @@
 # Movement learned from real people, beside our own engine
 
-Tadeu chose on 2026-12-27, after film 1: all movement is learned from real people.
+Chosen on 2026-12-27, after film 1: all movement is learned from real people.
 Everything here is still outside `src`; it enters when `life-2` and the learned body are joined.
 Both sides of every film have the same person, the same learned body, the same camera and normal speed.
 
@@ -54,7 +54,7 @@ The recordings say 8 cm and 3.7 cm, and ours are 8.8 and 3.5, so I left them.
 
 So the data shows little, and nothing was exaggerated by hand. These were healthy people in a laboratory.
 
-**Width of the steps.** From the front our feet seemed to land on one line, and Tadeu's coordinator asked for the width of real people.
+**Width of the steps.** From the front our feet seemed to land on one line, and the coordinator asked for the width of real people.
 137 of them put their ankles 8.6 cm apart (median; 1.9 to 16.1 cm holds 96 % of the steps), and 0.8 % of their steps cross.
 Ours are 8.3 cm apart (3.5 to 14.3) and none crosses, so the plan of the steps stays.
 The front camera was turned by 8 degrees, which moves the far foot 4 cm towards the near one. It now looks straight.

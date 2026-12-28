@@ -26,8 +26,8 @@ They overturned two lines, the CIE tables and the credit owed to the CDC, and fo
 | `src/life/waits.json` (gente-vida) | StayStill, [zenodo 18741736](https://zenodo.org/records/18741736), folder `freemocap` | Record and `LICENSE.txt`: MIT License | yes | yes | yes | `LICENSE-staystill.txt`, which today lies only in `tools` |
 | `src/motion/gaitData.ts` | Fukuchi 2018, [figshare 5722711](https://doi.org/10.6084/m9.figshare.5722711) | CC BY 4.0 in the DOI record and the article | yes | yes | yes | credit, link, "changed" |
 | `src/motion/studies.ts` | Fukuchi 2017, [figshare 4543435](https://doi.org/10.6084/m9.figshare.4543435); Reznick 2021, [collection 5175254](https://doi.org/10.6084/m9.figshare.c.5175254); Lencioni 2019 | CC BY 4.0 in the DOI record; CC0; CC0 | yes | yes | yes | credit for the first |
-| `src/skin/tone/spectra.ts` | ISSA, [figshare 28228571](https://doi.org/10.6084/m9.figshare.28228571)| CC BY 4.0 in the DOI record | yes | yes | yes | credit |
-| observer and daylight tables in the same `spectra.ts` | CIE 1931 observer and D65, copied inside the ISSA workbook | CC BY-SA 4.0 in CIE's own records of [the observer](https://files.cie.co.at/Publications-datasets/CIE_xyz_1931_2deg.csv_metadata.json) and [D65](https://files.cie.co.at/Publications-datasets/CIE_std_illum_D65.csv_metadata_v2.json) | yes | yes, under the same licence | yes, the tables stay CC BY-SA | a file of their own with credit and that licence |
+| `src/skin/tone/colour.ts`, `tools/skin/issa.ts` | ISSA, [figshare 28228571](https://doi.org/10.6084/m9.figshare.28228571)| CC BY 4.0 in the DOI record | yes | yes | yes | credit |
+| `tools/skin/cie.ts`, not in the package | CIE 1931 observer and D65, copied inside the ISSA workbook | CC BY-SA 4.0 in CIE's own records of [the observer](https://files.cie.co.at/Publications-datasets/CIE_xyz_1931_2deg.csv_metadata.json) and [D65](https://files.cie.co.at/Publications-datasets/CIE_std_illum_D65.csv_metadata_v2.json) | yes | yes, under the same licence | yes, the tables stay CC BY-SA | a file of their own with credit and that licence |
 | `src/person/anthropometry.ts`, `src/person/growth.ts` | ANSUR II, CDC growth charts | works of the US Government; NATICK/TR-15/007: "Approved for public release; distribution is unlimited" | yes | yes | yes | credit to the CDC and a line saying it does not endorse us, as [its page](https://www.cdc.gov/other/agencymaterials.html) asks (read by the second reader only) |
 | `docs/*.png`, `docs/*.jpg`, share image | our own renders | ours | yes | yes | yes | nothing |
 
@@ -159,12 +159,12 @@ An ordinary merge of `gente-captura` brings in old versions where CMU and CC0 da
 
 ## Before opening
 
-1. Decide the words of the contract about CMU. Owner: Tadeu, coordinator.
+1. Decide the words of the contract about CMU. Owner: coordinator. **Done**: commit 47b7310.
 2. Replace or relabel the two non-commercial numbers. Owner: body session.
 3. Put the CMU run in a file of its own and add `LICENSE-CMU.txt` beside the pieces. Owner: movement session.
 4. Move the StayStill notice to where the installed package finds it. Owner: behaviour session.
 5. Complete `gnm-head.txt` (with the tongue's citation), `mhr.txt` (with the tables of `gente-longe`) and `SOURCES.md`, and bring back the credit to Karis. Owners: face, body, distance and hair sessions.
 6. Add `LICENSE`, `NOTICE`, `THIRD_PARTY.md` and the single notices file, and check that the package carries them. Owner: this task.
 7. Export the history with the noreply address, without `out/` of `gente-longe` and with the owner's name out of the two README files. Owner: coordinator.
-8. Move the CIE tables to a file of their own with the CC BY-SA notice, and add the credits to CIE and CDC. Owner: skin session, or this task if it is allowed to touch the file.
+8. Move the CIE tables to a file of their own with the CC BY-SA notice, and add the credits to CIE and CDC. **Done**: the tables stay in `tools/skin/cie.ts`, and the package carries two short curves with the same colours (worst difference 0.001 CIEDE2000 over 203,401 skins).
 9. Make `lively` in `waits.json` coarser or drop it. Owner: behaviour session.
