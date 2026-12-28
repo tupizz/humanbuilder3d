@@ -21,7 +21,7 @@ export default function Scene() {
       studio.scene.add(people.object)
       studio.onFrame((ms) => people!.update(ms))
       const ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [-1, 0, 0] })
-      ana.do('walk', { to: [0.6, 0, -0.6] })
+      ana.do('walk', { to: [0.4, 0, -0.4] })
     }
     // whoever is still being made when the page is left ends in an error that nobody needs
     start().catch((error) => { if (!gone) throw error })

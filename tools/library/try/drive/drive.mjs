@@ -86,7 +86,7 @@ extra.page = async (browser, said) => {
 }
 // a canvas without a height, and then with one; and a camera that is not a number, which is what the page had without its style
 extra.size = async (browser, said) => {
-  const end = await files(P + 'vite/dist', 4845), site = await files(P + 'page', 4846), out = {}
+  const end = await files(P + 'vite/dist', 4845), site = await files(process.env.PAGE ?? P + 'page', 4846), out = {}
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 700 } }), heard = []
     page.on('pageerror', (e) => heard.push('THROWN ' + e.message.slice(0, 200))); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && heard.push(m.text().slice(0, 300)))
@@ -168,9 +168,9 @@ extra.examples = async (browser) => {
 extra.snippets = async (browser) => {
   const list = JSON.parse(readFileSync(P + 'snippets/list.json', 'utf8')), end = await files(P + 'snippets/dist', 4920), out = { ran: 0, wrong: {} }
   try {
-    await inTurn(4, list, async (i, name) => {
+    await inTurn(process.env.SOFT ? 2 : 4, list, async (i, name) => {
       const page = await browser.newPage({ viewport: { width: 500, height: 500 } }), heard = listening(page)
-      try { await page.goto(`http://localhost:4920/${i}.html${process.env.SOFT ? '?webgl' : ''}`); await page.waitForFunction(() => globalThis.DONE, null, { timeout: process.env.SOFT ? 120000 : 40000 }).catch(() => heard.push('it never came to its end')); await page.waitForTimeout(300) } finally { await page.close() }
+      try { await page.goto(`http://localhost:4920/${i}.html${process.env.SOFT ? '?webgl' : ''}`, { waitUntil: 'commit', timeout: 120000 }); await page.waitForFunction(() => globalThis.DONE, null, { timeout: process.env.SOFT ? 120000 : 40000 }).catch(() => heard.push('it never came to its end')); await page.waitForTimeout(300) } catch (e) { heard.push(e.message.slice(0, 300)) } finally { await page.close() }
       out.ran++; if (bad(heard).length) out.wrong[name] = [...new Set(bad(heard))]
     })
     return out
