@@ -9,6 +9,7 @@ import { figure, type Figure } from '../person/figure.ts'
 import { createPresence } from '../person/presence.ts'
 import { choices } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { terrain } from './terrain.ts'
 
@@ -73,7 +74,7 @@ export const view: View = {
       },
       lids: (lids) => moving?.figure.learn(lids),
       moves: (moves) => moving?.figure.wear(moves),
-      failed: (why) => panel.replaceChildren(`A pessoa não carregou (${why}).`),
+      failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
 
     let moved = 0

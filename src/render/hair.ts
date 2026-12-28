@@ -9,7 +9,7 @@ import {
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { floorOf, glossOf, grownOut, type Rgb } from '../hair/color.ts'
-import { drawnAt, farOf, LASH_END } from '../hair/far.ts'
+import { drawnAt, farOf, LASH_END, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
@@ -58,9 +58,13 @@ interface Fibre {
 /** Share of the hair before a seen point that is taken away. */
 const BEHIND = 0.7
 /** The ends are old and rough, and throw back less than the roots by this share. */
-const WORN = 0.65
+const WORN = 0.78
+/** How much the shine off the surface takes the colour of the hair: white as the light it would make the bright ends look grey. */
+const TINT = 0.25
 /** How far locks are rolled about their own axis, as a tangent, so that one comes out of another along a wedge and not at a square cut. Near the root they lie flat, or one edge would sink into the skin. */
 const ROLL = 0.7
+/** cosine between a lock and the line of sight from which it starts to lie down, and where it lies */
+const ALONG = [0.6, 0.9] as const
 
 const lobe = (x: F, width: number) => exp(x.mul(x).div(-2 * width * width)).div(width * Math.sqrt(2 * Math.PI))
 const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.45).add(0.047)
@@ -79,7 +83,8 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const cosPhi = clamp(dot(across, seen).mul(dot(across, across).mul(dot(seen, seen)).add(1e-4).inverseSqrt()), -1, 1).toVar()
   const half = sqrt(clamp(cosPhi.mul(0.5).add(0.5), 0, 1)).toVar()
   const x = sinL.add(sinV).add(f.shift).toVar()
-  // Off the cuticle: the colour of the light, moved towards the root.
+  // Off the cuticle, moved towards the root: the colour of the light, warmed by the hair it crosses on its way out of the lock.
+  const tint = mix(vec3(1), color.div(max(color.r, max(color.g, color.b))), TINT)
   const r = lobe(x.add(0.14), 0.13 * soft).mul(half).mul(fresnel(sqrt(clamp(dot(V, L).mul(0.5).add(0.5), 0, 1)))).mul(f.gloss)
   // Straight through: seen when the lamp is behind.
   const h = cosPhi.mul(-0.8).add(0.6).mul(half).add(1).mul(half).mul(0.6)
@@ -92,7 +97,7 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const facing = smoothstep(-0.3, 0.45, nl)
   const wrap = clamp(nl.add(0.35).div(1.35), 0, 1)
   const many = color.pow(vec3(open.mul(-0.15).add(0.85))).add(f.floor).mul(wrap).mul(open).mul(cosL.mul(0.55).add(0.45)).div(Math.PI)
-  return light.mul(cosL.mul(vec3(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(f.mean.negate())))).add(many)) as V3
+  return light.mul(cosL.mul(tint.mul(r).add(back.mul(trt)).mul(facing).mul(open).add(through.mul(tt).mul(open).mul(open).mul(exp(f.mean.negate())))).add(many)) as V3
 }
 
 /** The bright windows of the room, as directions and strengths; a hair sees less of a wide window than a plane does. */
@@ -139,7 +144,7 @@ const colorNode = (rgb: Rgb) => uniform(new THREE.Color().setRGB(...rgb))
 
 const middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
-function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number, { gloss, floor }: { gloss: number; floor: number }, skull: ReturnType<typeof blocker>) {
+function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rgb, grey: number, wide: THREE.UniformNode<'float', number>, least: number, { gloss, floor, soft }: { gloss: number; floor: number; soft: boolean }, skull: ReturnType<typeof blocker>) {
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
@@ -155,7 +160,9 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
   const view = eye.sub(positionLocal)
   const flat = step(Column.stubble - 0.5, hair.y).mul(step(hair.y, Column.sparse + 0.5))
-  const across = cross(normalLocal.normalize(), mix(view, tangentLocal, flat)).normalize()
+  // Seen along its length a lock lies on the hair below, or it would stand up as a card.
+  const lying = smoothstep(...ALONG, abs(dot(normalLocal.normalize(), view.normalize()))).mul(step(hair.y, Column.wisp + 0.5)).max(flat)
+  const across = cross(normalLocal.normalize(), mix(view.normalize(), tangentLocal.xyz, lying)).normalize()
   const roll = fract(attribute<'vec4'>('tangent', 'vec4').w.mul(43.7)).sub(0.5).mul(2 * ROLL).mul(step(hair.y, Column.wisp + 0.5)).mul(smoothstep(0.08, 0.35, hair.w))
   const side = across.add(cross(across, normalLocal.normalize()).mul(roll))
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
@@ -164,9 +171,10 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const lamp = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(3).element(3)
   const pixel = view.length().mul(2).div(focal.mul(tall)).mul(lamp.oneMinus())
   const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.loc + 0.5))
-  const real = abs(hair.x).mul(mix(wide, 1, rope)), drawn = real.max(pixel.mul(0.62))
+  const ends = soft ? smoothstep(0.35, 0.9, hair.w).mul(step(hair.y, Column.wisp + 0.5)) : float(0)
+  const real = abs(hair.x).mul(mix(wide, 1, rope.max(ends))), drawn = real.max(pixel.mul(0.62))
   material.positionNode = positionLocal.add(side.mul(sign(hair.x)).mul(drawn))
-  const thin = varying(real.div(drawn))
+  const thin = varying(real.div(drawn).mul(mix(1, wide.reciprocal(), ends)))
 
   const uv = varying(vec2(hair.y.add(sign(hair.x).mul(0.49)).add(0.5).div(ATLAS_COLUMNS), hair.z))
   const lock = texture(atlas(), uv)
@@ -238,7 +246,7 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
   for (const name of ['head', 'brows', 'lashes', 'beard'] as const) {
     if (!data.parts[name].indices.length) continue
     const wide = uniform(1), far = farOf[name]
-    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], { color: name === 'head' ? data.colors.root : data.colors[name], reach: grownOut(data.spec.top) }, data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name, data.colors[name]) }, skull)
+    const geometry = ribbonGeometry(data.parts[name]), material = ribbonMaterial(data.colors[name], { color: name === 'head' ? data.colors.root : data.colors[name], reach: grownOut(data.spec.top) }, data.colors.white, data.spec.grey * GREY[name], wide, name === 'lashes' ? LASH_END : 0, { gloss: glossOf(data.spec, name), floor: floorOf(name, data.colors[name]), soft: softEnds(data.spec, name) }, skull)
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, material) : new THREE.Mesh(geometry, material)
     if (mesh instanceof THREE.SkinnedMesh) mesh.bind(skeleton!.skeleton, skeleton!.bindMatrix)
     mesh.name = `hair-${name}`

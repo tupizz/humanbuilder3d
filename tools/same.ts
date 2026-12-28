@@ -1,5 +1,5 @@
 /**
- * node tools/same.ts  -  one person opened in Corpo, Movimento and Vida: the same measures and the same skin, live folds in
+ * node tools/same.ts  -  one person opened in Body, Movement and Life: the same measures and the same skin, live folds in
  * the same deep crouch, the breath, and how long another person takes. Writes out/same.json; ends with 1 when one is off.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -39,7 +39,7 @@ try {
     if (tab !== 'life') {
       change[tab] = []
       for (let i = 0; i < 8; i++) {
-        await page.locator('button', { hasText: 'Outra pessoa' }).tap()
+        await page.locator('button', { hasText: 'Another person' }).tap()
         await page.waitForTimeout(700)
         change[tab].push(await page.evaluate('window.STATS.changeMs') as number)
       }

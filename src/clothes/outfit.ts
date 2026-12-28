@@ -8,11 +8,11 @@ import { at, smooth, type Body, type Garment } from './drape.ts'
 import { unroll, type Folds, type Live, type Relief } from './relief.ts'
 import { bent, clear, flexed, gathered, lifted, onLap, raised, resting, rider, tucked } from './ride.ts'
 import { drapeShirt, shirtPattern, type Shirt } from './shirt.ts'
-import { drapeTrousers, trouserPattern, type Trousers } from './trousers.ts'
+import { drapeTrousers, tied, trouserPattern, type Legs, type Trousers } from './trousers.ts'
 
 export interface Outfit {
   shirt: Garment & { folds: Folds }
-  trousers: Garment
+  trousers: Legs
   /** the triangles of the trousers that the shirt does not hide */
   worn: Uint32Array
   /** the triangles of the body that the clothes hide */
@@ -90,7 +90,9 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   })
   // under the hem the trousers hold the shirt, not the creases of the groin, until the hip bends deep
   const free = Uint8Array.from({ length: shirt.outer }, (_, v) => +(P[v * 3 + 1] < hips + 0.03)), grip = new Float32Array(shirt.outer)
-  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, new Float32Array(trousers.outer).fill(0.005), undefined, 0.01)
+  // the skin has no say where the legs meet, and above the fork the cloth there moves as one piece
+  const whole = trousers.fly.map((f, v) => f * smooth(trousers.fork - 0.02, trousers.fork + 0.015, trousers.positions[v * 3 + 1]))
+  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, trousers.fly.map((f) => 0.005 - 0.2 * f), whole, 0.01, trousers.fly.map((f) => 1 - f), tied(trousers))
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
   const lap = gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
   const Q = trousers.positions, sole = shoes(joined), short = ankle[0] < 0

@@ -5,6 +5,7 @@ import { RADIUS } from '../../life/ball.ts'
 import { cast, crowd, type Member } from '../../life/cast.ts'
 import { TICK, Waiting, type Someone } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import type { Sight } from '../../head/gaze.ts'
 import { build, lidsOf, movesOf, type Built } from '../person/builder.ts'
@@ -50,7 +51,7 @@ export const view: View = {
         built = await Promise.all(people.map((m) => build(m.person, clothes)))
       } catch (error) {
         console.error(error)
-        if (!gone) panel.replaceChildren('As pessoas não carregaram.')
+        if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
         return
       }
       if (gone || mine !== asked) return
@@ -104,7 +105,7 @@ export const view: View = {
       choices(panel, [{ id: 'antes', label: 'Antes' }, { id: 'depois', label: 'Depois' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
       const other = document.createElement('button')
       other.type = 'button'
-      other.textContent = 'Outras três'
+      other.textContent = say('Outras três')
       other.addEventListener('click', () => void gather(cast(++number)))
       panel.querySelector('.choices')!.append(other)
     }

@@ -8,6 +8,7 @@ import { gait, SPEED_RANGE, walk, type Frame } from '../../motion/walk.ts'
 import { floorMarks } from '../../render/bodyMesh.ts'
 import { choices, slider } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
+import { locale, say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { wholeBuilder } from '../person/builder.ts'
 import { figure, type Figure } from '../person/figure.ts'
@@ -35,7 +36,7 @@ export const view: View = {
       if (shown) stage.follow(...view(shown.person))
     })
     const controls = bodyControls(panel, store)
-    slider(panel, { label: 'Velocidade', min: SPEED_RANGE[0], max: SPEED_RANGE[1], step: 0.05, value: speed, show: (v) => `${(v * 3.6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`, input: (v) => (speed = v) })
+    slider(panel, { label: 'Velocidade', min: SPEED_RANGE[0], max: SPEED_RANGE[1], step: 0.05, value: speed, show: (v) => `${(v * 3.6).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`, input: (v) => (speed = v) })
     anotherPerson(panel, store)
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
@@ -63,7 +64,7 @@ export const view: View = {
       },
       lids: (lids) => shown?.figure.learn(lids),
       moves: (moves) => shown?.figure.wear(moves),
-      failed: (why) => panel.replaceChildren(`A pessoa não carregou (${why}).`),
+      failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
 
     const marks = floorMarks()

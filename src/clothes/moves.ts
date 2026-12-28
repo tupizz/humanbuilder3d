@@ -32,17 +32,42 @@ function apart(a: Float32Array, b: Float32Array): number {
   return Math.sqrt(sum)
 }
 
+/** The bones of each vertex mixed by their weights, twelve numbers a vertex. */
+function mixed({ skinIndex, skinWeight }: Garment, matrices: Float64Array, out: Float64Array): Float64Array {
+  out.fill(0)
+  for (let k = 0; k < skinWeight.length; k++) {
+    const w = skinWeight[k], at = (k >> 2) * 12, b = skinIndex[k] * 12
+    if (w) for (let c = 0; c < 12; c++) out[at + c] += w * matrices[b + c]
+  }
+  return out
+}
+
+/** What the bones at `from` in `m` turn into [x, y, z], without its shift. */
+function back(m: Float64Array, from: number, x: number, y: number, z: number, out: Float32Array, at: number) {
+  const a = m[from], b = m[from + 1], c = m[from + 2], d = m[from + 4], e = m[from + 5], f = m[from + 6], g = m[from + 8], h = m[from + 9], i = m[from + 10]
+  const p = e * i - f * h, q = f * g - d * i, r = d * h - e * g, l = 1 / (a * p + b * q + c * r)
+  out[at] = l * (p * x + (c * h - b * i) * y + (b * f - c * e) * z)
+  out[at + 1] = l * (q * x + (a * i - c * g) * y + (c * d - a * f) * z)
+  out[at + 2] = l * (r * x + (b * g - a * h) * y + (a * e - b * d) * z)
+}
+
 /** Takes the bones out of skinned cloth: what they will move to `posed`. */
 function unbent(g: Garment, posed: Float32Array, matrices: Float64Array, out: Float32Array) {
-  const m = new Float64Array(12)
-  for (let v = 0; v < posed.length / 3; v++) {
-    m.fill(0)
-    for (let k = v * 4; k < v * 4 + 4; k++) { const w = g.skinWeight[k], b = g.skinIndex[k] * 12; if (w) for (let c = 0; c < 12; c++) m[c] += w * matrices[b + c] }
-    const [a, b, c, , d, e, f, , g1, h, i] = m, x = posed[v * 3] - m[3], y = posed[v * 3 + 1] - m[7], z = posed[v * 3 + 2] - m[11]
-    const p = e * i - f * h, q = f * g1 - d * i, r = d * h - e * g1, l = 1 / (a * p + b * q + c * r)
-    out[v * 3] = l * (p * x + (c * h - b * i) * y + (b * f - c * e) * z)
-    out[v * 3 + 1] = l * (q * x + (a * i - c * g1) * y + (c * d - a * f) * z)
-    out[v * 3 + 2] = l * (r * x + (b * g1 - a * h) * y + (a * e - b * d) * z)
+  const m = mixed(g, matrices, new Float64Array(posed.length * 4))
+  for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) back(m, at, posed[v] - m[at + 3], posed[v + 1] - m[at + 7], posed[v + 2] - m[at + 11], out, v)
+}
+
+/** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. */
+export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array) => void {
+  const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4)
+  return (cloth, matrices, out) => {
+    mixed(g, matrices, m)
+    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
+      const x = cloth[v], y = cloth[v + 1], z = cloth[v + 2]
+      for (let k = 0; k < 3; k++) posed[v + k] = m[at + k * 4] * x + m[at + k * 4 + 1] * y + m[at + k * 4 + 2] * z + m[at + k * 4 + 3]
+    }
+    vertexNormals(posed, g.indices, normals)
+    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) back(m, at, normals[v], normals[v + 1], normals[v + 2], out, v)
   }
 }
 
