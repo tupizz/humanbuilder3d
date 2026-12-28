@@ -1,11 +1,15 @@
 /** The life tab: three people waiting, and a ball that rolls where the floor is tapped. */
 import * as THREE from 'three/webgpu'
+import { bone } from '../../body/skeleton.ts'
+import { RADIUS } from '../../life/ball.ts'
 import { cast, crowd, type Member } from '../../life/cast.ts'
-import { TICK, Waiting } from '../../life/waiting.ts'
-import { people as workshop } from '../body/builder.ts'
+import { TICK, Waiting, type Someone } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
+import type { Sight } from '../../head/gaze.ts'
+import { LENS } from '../../render/light.ts'
+import { make } from '../person/builder.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
 import { measureBar } from './measure.ts'
@@ -14,6 +18,11 @@ import { proof } from './proof.ts'
 /** seconds the group has already waited when it is first seen */
 const BEFORE = 6
 
+/** degrees round the group that the camera starts from, and metres beside the outermost person */
+const AZIMUTH = 12, ROOM = 0.45
+/** how much wider the picture gets for every metre away from the camera, on a screen half as wide as high */
+const SPREAD = 0.5 * Math.tan((LENS.group * THREE.MathUtils.DEG2RAD) / 2)
+
 export const view: View = {
   id: 'life',
   label: 'Vida',
@@ -21,14 +30,15 @@ export const view: View = {
   mount({ stage, panel }) {
     const query = new URLSearchParams(location.search)
     const measuring = query.has('measure'), blind = query.has('prova'), frozen = query.has('t')
+    // ?roupa=pintada: clothes that cost nothing, for measuring
+    const clothes = query.get('roupa') === 'pintada' ? 'painted' : 'fitted'
     let number = Number(query.get('n') ?? 0), alive = query.get('lado') !== 'antes'
-    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = []
+    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = [], orders: ReturnType<typeof make>[] = []
     const world = new THREE.Group()
     const ball = ballMesh()
     world.add(ball.object)
     world.visible = false
     stage.scene.add(world)
-    const factory = workshop()
     let gone = false, asked = 0, running = false, spare = 0
     const page = window as unknown as { PERSON: boolean; STATS: Record<string, unknown>; LIFE: () => Waiting }
     const clock = measuring ? () => performance.now() : undefined
@@ -40,25 +50,42 @@ export const view: View = {
       spare = 0
     }
 
+    /** The camera looks at the middle of the group, from as far as shows all of them on a narrow screen. */
+    const frame = (people: Member[]) => {
+      const deep = people.map(({ spot }) => spot.z), z = (Math.min(...deep) + Math.max(...deep)) / 2
+      const angle = AZIMUTH * THREE.MathUtils.DEG2RAD, sin = Math.sin(angle), cos = Math.cos(angle)
+      // whoever stands nearer to the camera takes more of the width
+      const edge = (side: number) => Math.max(...people.map(({ spot: { x, z: at } }) => side * (x * cos - (at - z) * sin) + (x * sin + (at - z) * cos) * SPREAD))
+      const left = edge(-1), right = edge(1), half = (left + right) / 2, x = (right - left) / 2 / cos
+      if (people.length !== members.length) stage.reframe()
+      // the stage fits half of the height it is given into the width
+      stage.look([x, 0.88, z], Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
+    }
+
     const gather = async (people: Member[]) => {
       const mine = ++asked
-      let built: Figure[]
+      frame(people)
+      // how lids and clothes move is learnt once everybody is there
+      for (const { forget } of orders) forget()
+      const now = () => !gone && mine === asked
+      orders = people.map((m, i) => make(m.person, { lids: (l) => void (now() && figures[i]?.learn(l)), moves: (w) => void (now() && figures[i]?.wear(w)) }, clothes === 'painted'))
+      let built
       try {
-        built = (await Promise.all(people.map((m) => factory.build(m.person)))).map(figure)
+        built = await Promise.all(orders.map((o) => o.built))
       } catch (error) {
         console.error(error)
-        if (!gone) panel.replaceChildren(`${say('Os corpos não carregaram')}.`)
+        if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
         return
       }
-      if (gone || mine !== asked) return built.forEach((f) => f.dispose())
+      if (gone || mine !== asked) return
       clear()
       members = people
-      figures = built
+      figures = built.map((b) => figure(b))
       groups = people.map(({ spot }, i) => {
         const group = new THREE.Group()
         group.position.set(spot.x, 0, spot.z)
         group.rotation.y = spot.turn
-        group.add(built[i].object)
+        group.add(figures[i].object)
         world.add(group)
         return group
       })
@@ -71,6 +98,15 @@ export const view: View = {
       for (const g of groups) world.remove(g)
       for (const f of figures) f.dispose()
       figures = []
+    }
+
+    /** What this person was told to watch, in the frame they move in. */
+    const sight = ({ life }: Someone, group: THREE.Group): Sight => {
+      const id = life?.now.looking, other = waiting.people.findIndex((p) => p.id === id)
+      if (id === 'ball') return { finger: group.worldToLocal(new THREE.Vector3(waiting.ball.at[0], RADIUS, waiting.ball.at[1])).toArray() }
+      if (other < 0) return {}
+      const eyes = new THREE.Vector3(...waiting.people[other].frame.world.position[bone('head')]).add(new THREE.Vector3(0, 0.06, 0))
+      return { finger: group.worldToLocal(groups[other].localToWorld(eyes)).toArray() }
     }
 
     const side = (now: boolean, story = 0) => {
@@ -111,6 +147,7 @@ export const view: View = {
     canvas.addEventListener('pointerup', lift)
 
     const frames = Number(query.get('t') ?? 0)
+    let posing = 0
     const stop = stage.onFrame((_, delta) => {
       if (!figures.length) return
       if (frozen) while (waiting.time < BEFORE + frames) waiting.step()
@@ -121,25 +158,26 @@ export const view: View = {
         if (spare >= TICK) spare = 0
       }
       const share = frozen ? 1 : spare / TICK
-      waiting.people.forEach((p, i) => figures[i].pose(p.before, p.frame, share))
+      const before = performance.now()
+      waiting.people.forEach((p, i) => figures[i].pose(p.before, p.frame, share, frozen ? 0 : delta, sight(p, groups[i])))
+      posing += (performance.now() - before - posing) * 0.05
       const { at, velocity } = waiting.ball
       const late = (1 - share) * TICK
       ball.move(at[0] - velocity[0] * late, at[1] - velocity[1] * late)
       test?.tick(waiting.time - BEFORE)
       bar?.tick(waiting.cost, delta)
-      page.STATS = { seconds: waiting.time - BEFORE, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles }
+      page.STATS = { poseMs: posing, seconds: waiting.time - BEFORE, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles }
     })
 
     page.LIFE = () => waiting
-    stage.look([0, 0.88, 0], 3.8, 12)
     void gather(measuring ? crowd(Number(query.get('measure')) || 3) : cast(number))
 
     return () => {
       gone = true
+      for (const { forget } of orders) forget()
       stop()
       canvas.removeEventListener('pointerdown', press)
       canvas.removeEventListener('pointerup', lift)
-      factory.stop()
       clear()
       ball.dispose()
       stage.scene.remove(world)

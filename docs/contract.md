@@ -169,6 +169,10 @@ Hair is counted apart: aim for up to 40,000 triangles close, 6,000 at normal dis
 Clothes are counted apart too: aim for up to 20,000 triangles close and 6,000 at normal distance for the whole set. Skin hidden under a garment is not drawn.
 Quality comes first. These numbers say what to measure, not what to cut.
 A changed slider shows the new person in under 100 ms.
+While a finger moves, a second copy of the worker makes only the body and the face (`src/worker/near.ts`) and carries the hair and clothes that are there along with the skin.
+When it rests, the first copy makes the exact person, who takes that place in one picture with the materials of the one before, so no shader is compiled.
+What was made for an older wish is thrown away.
+There is one worker for the page and the library, `src/worker/people.ts`, and one way to it, `src/three/workshop.ts`.
 
 ## 9. Who owns which files
 

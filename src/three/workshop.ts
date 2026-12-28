@@ -1,5 +1,6 @@
 /** The worker that makes people, and where the data files are. */
 import type { Person } from '../person/person.ts'
+import type { Near } from '../worker/near.ts'
 import type { Answer, Asked, FileName, Fixed, Lids, Made } from '../worker/people.ts'
 import type { Moves } from '../clothes/moves.ts'
 import type { WorkshopOptions } from './options.ts'
@@ -42,6 +43,7 @@ export function workshop({ base, worker: make = own }: WorkshopOptions) {
   worker.onerror = (e) => fail(`The worker of humanbuilder3d did not start${e.message ? `: ${e.message}` : ''}.${HELP}`)
   worker.onmessage = ({ data }: MessageEvent<Answer>) => {
     if ('fixed' in data) return know(data.fixed)
+    if ('holds' in data) return
     if (data.id === undefined) return fail(('error' in data ? data.error : '') + HELP)
     const one = waiting.get(data.id)
     if (!one) return
@@ -51,20 +53,54 @@ export function workshop({ base, worker: make = own }: WorkshopOptions) {
     else if ('error' in data) { one.failed(new Error(data.error)); waiting.delete(data.id) }
   }
   send({ files })
+
+  /** The worker that follows a finger: made for the first one who may be changed, beside the one that is busy with exact people. */
+  let second: { send(message: Asked): void; ready: boolean; answer?(near?: Near): void; end(): void } | undefined
+  const follower = () => {
+    const helper = make(), own: NonNullable<typeof second> = { send: (message) => helper.postMessage(message), ready: false, end: () => helper.terminate() }
+    const lost = () => {
+      own.ready = false
+      own.answer?.()
+    }
+    helper.onerror = lost
+    helper.onmessage = ({ data }: MessageEvent<Answer>) => {
+      if ('holds' in data) own.ready = true
+      else if ('near' in data) own.answer?.(data.near)
+      else lost()
+    }
+    own.send({ files, follows: true })
+    return own
+  }
   return {
     ready: fixed.then(() => {}),
     /** `lids` and `moves` come later, one after the other. Forgetting stops them. */
-    make(person: Person, later: Pick<Wait, 'lids' | 'moves'>): { built: Promise<Built>; forget(): void } {
+    make(person: Person, later: Pick<Wait, 'lids' | 'moves'>, painted = false): { built: Promise<Built>; forget(): void } {
       const id = ++last
       const made = new Promise<Made>((yes, no) => {
         if (broken) return no(broken)
         waiting.set(id, { made: yes, failed: no, ...later })
-        send({ make: person, id })
+        send({ make: person, id, painted })
       })
       const built = Promise.all([made, fixed]).then(([one, all]) => ({ ...one, ...all }))
       return { built, forget: () => void (waiting.delete(id) && send({ forget: id })) }
     },
+    /** From now on `near` can tell how this person would look a little different. */
+    hold({ whole, hair, outfit }: Built): void {
+      second ??= follower()
+      second.send({ hold: { whole, hair, outfit } })
+    },
+    /** Whether `near` answers at once. */
+    get follows(): boolean { return !!second?.ready },
+    /** The body and face of `person` in the hair and clothes of the one that is held, a few hundredths of a second from now; ask for the next when this one is there. */
+    near(person: Person): Promise<Near | undefined> {
+      return new Promise((yes) => {
+        if (!second?.ready) return yes(undefined)
+        second.answer = yes
+        second.send({ near: person, id: 0 })
+      })
+    },
     dispose(): void {
+      second?.end()
       fail('These people were disposed. Call People.create again.')
     },
   }

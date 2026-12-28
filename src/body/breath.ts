@@ -9,8 +9,8 @@ import { signedVolume } from './topology.ts'
 
 export type Breaths = Record<'belly' | 'ribs', Shape>
 
-/** Share of the air that the ribs make room for in somebody standing, the same in women and men (docs/SOURCES.md). */
-const RIBS = 0.63
+/** Share of the air that the ribs make room for in somebody standing, the mean of men and women (docs/SOURCES.md). */
+const RIBS = 0.58
 /** From the hip joints, 0, to the collarbones, 1: where each shape begins, is largest and ends; how much of it is left at the sides, as a power; how much it lifts. */
 const PLACE = { belly: { heights: [0, 0.36, 0.72], round: 2, lift: 0 }, ribs: { heights: [0.28, 0.6, 1.08], round: 1, lift: 0.35 } } as const
 

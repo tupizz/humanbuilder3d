@@ -6,13 +6,18 @@ import type { SkinMesh } from './bodyMesh.ts'
 
 export interface HeadMesh {
   mesh: THREE.SkinnedMesh
+  /** how far the folds have moved each point, 3 per vertex, before the bones carry it */
+  offset: Float32Array
   /** after the body has taken its pose */
   follow(): void
+  /** the same skin in another shape */
+  reshape(worn: Whole['worn']): void
 }
 
-export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: SkinMesh, material: THREE.Material, attributes: Record<string, [Float32Array, number]>): HeadMesh {
+/** `covered` tells which triangles of the body lie under the clothes. */
+export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: SkinMesh, material: THREE.Material, attributes: Record<string, [Float32Array, number]>, covered?: Uint8Array): HeadMesh {
   const geometry = new THREE.BufferGeometry(), { positions, normals } = worn, count = positions.length / 3
-  geometry.setIndex(new THREE.BufferAttribute(plan.indices, 1))
+  geometry.setIndex(new THREE.BufferAttribute(plan.indices.filter((_, i) => !covered?.[plan.of[(i / 3) | 0]]), 1))
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(plan.skinIndex, 4))
@@ -32,7 +37,15 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
   const under = body.live.array as Float32Array, uncut = new Float32Array(joined.normals.length)
   let seen = -1
   return {
-    mesh,
+    mesh, offset,
+    reshape(next) {
+      positions.set(next.positions)
+      normals.set(next.normals)
+      bent.set(positions)
+      turned.set(normals)
+      geometry.getAttribute('position').needsUpdate = geometry.getAttribute('normal').needsUpdate = true
+      seen = -1
+    },
     follow() {
       if (seen === body.live.version) return
       seen = body.live.version

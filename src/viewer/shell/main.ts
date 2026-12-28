@@ -23,9 +23,9 @@ store.subscribe((person) => {
   seed = person.seed
 })
 
-// the person stands above the tallest sheet, on every tab
-const cover = () => stage.cover(sheet.hidden ? 0 : parseFloat(getComputedStyle(sheet).maxHeight))
-addEventListener('resize', cover)
+// people stand in the middle of what the tabs and the sheet leave free
+const cover = () => stage.cover(sheet.offsetHeight, tabs.childElementCount ? tabs.offsetTop + tabs.offsetHeight : 0)
+new ResizeObserver(cover).observe(sheet)
 
 let unmount: (() => void) | undefined, current = ''
 const show = (id: string) => {

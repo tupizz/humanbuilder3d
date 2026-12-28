@@ -32,20 +32,24 @@ export function folding<T extends THREE.NodeMaterial>(material: T): T {
   return material
 }
 
-function skeletonOf(rest: Vec3[]): { bones: THREE.Bone[]; move(pose: Pose, travelled: number): void } {
+function skeletonOf(rest: Vec3[]): { bones: THREE.Bone[]; move(pose: Pose, travelled: number): void; reshape(rest: Vec3[]): void } {
   const bones = BONES.map((name) => Object.assign(new THREE.Bone(), { name }))
-  bones.forEach((b, i) => {
-    const p = PARENTS[i]
-    const from = p < 0 ? [0, 0, 0] : rest[p]
+  const put = (rest: Vec3[]) => bones.forEach((b, i) => {
+    const from = PARENTS[i] < 0 ? [0, 0, 0] : rest[PARENTS[i]]
     b.position.set(rest[i][0] - from[0], rest[i][1] - from[1], rest[i][2] - from[2])
-    if (p >= 0) bones[p].add(b)
   })
+  put(rest)
+  bones.forEach((b, i) => PARENTS[i] >= 0 && bones[PARENTS[i]].add(b))
   const pelvis = bones[BONES.indexOf('pelvis')], stood = pelvis.position.clone()
   return {
     bones,
     move(pose, travelled) {
       pose.rotations.forEach((q, i) => bones[i].quaternion.set(q[0], q[1], q[2], q[3]))
       pelvis.position.set(stood.x + pose.translation[0], stood.y + pose.translation[1], stood.z + pose.translation[2] - travelled)
+    },
+    reshape(rest) {
+      put(rest)
+      stood.copy(pelvis.position)
     },
   }
 }
@@ -121,6 +125,8 @@ export interface SkinMesh {
   hide(mask?: Uint8Array): void
   /** `travelled` is taken off the root, so the person walks on the spot; `weights` are those of the shapes */
   pose(pose: Pose, travelled: number, weights?: Record<string, number>): void
+  /** another shape of the same skin on other joints; it shows with the next pose */
+  reshape(body: Pick<JoinedPerson, 'positions' | 'normals'>, measures: Measures, scale: number): void
   dispose(): void
 }
 
@@ -141,7 +147,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joined.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
-  const rest = restJoints(measures), { live, mix } = mixer(joined, rest, folds, scale, shapes)
+  const rest = restJoints(measures), { live, mix, reshape } = mixer(joined, rest, folds, scale, shapes)
   geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
   geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))
 
@@ -165,7 +171,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   const mesh = new THREE.SkinnedMesh(geometry, materials)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
-  const { bones, move } = skeletonOf(rest), object = new THREE.Group()
+  const { bones, move, reshape: stretch } = skeletonOf(rest), object = new THREE.Group()
   object.add(mesh, bones[0])
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
@@ -175,6 +181,15 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
     pose(pose, travelled, weights) {
       move(pose, travelled)
       mix(pose, weights)
+    },
+    reshape(body, measures, scale) {
+      joined.positions.set(body.positions)
+      joined.normals.set(body.normals)
+      geometry.getAttribute('position').needsUpdate = geometry.getAttribute('normal').needsUpdate = true
+      restJoints(measures).forEach((p, i) => p.forEach((v, k) => (rest[i][k] = v)))
+      stretch(rest)
+      mesh.skeleton.boneInverses.forEach((m, i) => m.makeTranslation(-rest[i][0], -rest[i][1], -rest[i][2]))
+      reshape(scale)
     },
     dispose() {
       geometry.dispose()

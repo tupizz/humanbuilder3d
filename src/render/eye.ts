@@ -19,8 +19,9 @@ export function eyeMaterials() {
   const right = uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => self.value.set(1, 0, 0).applyQuaternion(turn.copy(object!.quaternion).invert()))
   const aside = local.dot(right).abs()
 
-  // The upper lid throws its shadow on the globe, and the globe turns away into the corners.
-  const lidShade = () => smoothstep(lid.add(0.4), lid.sub(4.2), height).mul(0.78).add(0.22).mul(smoothstep(-7.5, -4, height).mul(0.25).add(0.75))
+  // The upper lid comes down towards both corners. It throws its shadow on the globe, which lies deep between the lids in the corners.
+  const edge = lid.mul(aside.div(14.5).pow(2).oneMinus())
+  const lidShade = () => smoothstep(edge.add(0.4), edge.sub(4.4), height).mul(0.86).add(0.14).mul(smoothstep(-7.5, -4, height).mul(0.25).add(0.75)).mul(smoothstep(4.5, 11, aside).mul(-0.78).add(1))
   const white = () => {
     // Pink is the light of the flesh at the corners of the lids, so it stays there when the eye turns.
     const corner = smoothstep(9, 12.5, aside)
@@ -28,7 +29,7 @@ export function eyeMaterials() {
     const bend = mx_noise_float(local.mul(0.9)).mul(0.9)
     const branch = (scale: number, thin: number) => mx_noise_float(vec3(local.x.mul(0.16 * scale), local.y.add(bend).mul(0.62 * scale), scale)).abs().mul(thin).oneMinus().max(0)
     const veins = branch(1, 22).mul(0.75).add(branch(2.3, 16).mul(0.4)).mul(smoothstep(7.5, 11.5, local.x.abs()))
-    const base = mix(vec3(0.42, 0.37, 0.32), vec3(0.3, 0.16, 0.125), corner)
+    const base = mix(vec3(0.38, 0.337, 0.295), vec3(0.27, 0.145, 0.115), corner)
     return mix(base, vec3(0.46, 0.13, 0.1), veins.mul(0.42)).mul(lidShade())
   }
 
@@ -58,15 +59,18 @@ export function eyeMaterials() {
   cornea.colorNode = mix(inside, white(), smoothstep(5.1, 5.95, r))
   cornea.roughness = 0.6
   cornea.clearcoat = 0.35
-  cornea.clearcoatRoughness = 0.03
+  cornea.clearcoatRoughness = 0.08
   cornea.ior = 1.376
   // The rough layer under the film would lay a grey veil over the pupil; the film mirrors the room, faintly.
   cornea.specularIntensity = 0.15
   // One window of the room, mirrored small and bright beside the pupil: without it an eye looks dry.
   const mirrored = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld)
   const ahead = mirrored.dot(paneAt(0, PANE)), across = mirrored.dot(paneAt(90, 0)).div(ahead.max(0.05)), along = mirrored.dot(paneAt(180, 90 - PANE)).div(ahead.max(0.05))
-  const pane = (at: THREE.Node<'float'>, half: number) => smoothstep(half, half * 0.75, at.abs())
-  const window = pane(across, 0.27).mul(pane(along, 0.33)).mul(step(0.05, ahead)).mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(lid, lid.sub(0.4), height))
-  cornea.emissiveNode = vec3(1, 0.97, 0.92).mul(window).mul(2.4)
+  // The film bends the window and blurs it: it has round corners and no hard edge.
+  const off = across.abs().div(0.3).pow(3).add(along.abs().div(0.36).pow(3)).pow(1 / 3)
+  const window = smoothstep(1.25, 0, off).mul(step(0.05, ahead)).mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(edge.add(0.2), edge.sub(1.2), height))
+  cornea.emissiveNode = vec3(1, 0.97, 0.92).mul(window).mul(1.3)
+  // The shade under the lid is painted above. The map of shadows is read in front of the lashes: so close, it would break the edge of the lid into dots.
+  sclera.receivedShadowPositionNode = cornea.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(0.009))
   return { sclera, cornea, iris, lid, plane }
 }

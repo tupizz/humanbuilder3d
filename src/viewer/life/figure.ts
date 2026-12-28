@@ -1,21 +1,22 @@
-/** One person of the life tab, posed between two ticks of the engine. */
-import * as THREE from 'three/webgpu'
+/** One whole person of the life tab, posed between two ticks of the engine. */
 import type { Pose } from '../../body/pose.ts'
+import type { Sight } from '../../head/gaze.ts'
 import type { Frame } from '../../motion/mover.ts'
-import type { Shown } from '../body/builder.ts'
+import type { Built } from '../person/builder.ts'
+import { figure as whole, type Figure as Whole } from '../person/figure.ts'
+import { createPresence } from '../person/presence.ts'
 
-export interface Figure {
-  object: THREE.Group
-  /** the pose between two ticks, `share` of the way from the first to the second */
-  pose(before: Frame, now: Frame, share: number): void
-  dispose(): void
+export interface Figure extends Pick<Whole, 'object' | 'learn' | 'wear' | 'dispose'> {
+  /** the pose between two ticks, `share` of the way from the first to the second; `sight` is in the frame the person moves in */
+  pose(before: Frame, now: Frame, share: number, delta: number, sight: Sight): void
 }
 
-export function figure({ mesh }: Shown): Figure {
-  const between: Pose = { rotations: [], translation: [0, 0, 0] }
+export function figure(built: Built): Figure {
+  const between: Pose = { rotations: [], translation: [0, 0, 0] }, shown = whole(built), presence = createPresence()
+  presence.meet(built.person, built.whole, shown)
   return {
-    object: mesh.object,
-    pose(before, now, share) {
+    object: shown.object, learn: shown.learn, wear: shown.wear, dispose: shown.dispose,
+    pose(before, now, share, delta, sight) {
       const a = before.pose, b = now.pose
       b.rotations.forEach((q, i) => {
         const p = a.rotations[i], out = (between.rotations[i] ??= [0, 0, 0, 1])
@@ -27,8 +28,7 @@ export function figure({ mesh }: Shown): Figure {
       for (let k = 0; k < 3; k++) between.translation[k] = a.translation[k] * (1 - share) + b.translation[k] * share
       // each shape is a whole breath in, and the person was made half way
       const breath = (before.breath * (1 - share) + now.breath * share) / 2
-      mesh.pose(between, 0, { belly: breath, ribs: breath })
+      presence.show(between, delta, sight, { belly: breath, ribs: breath })
     },
-    dispose: mesh.dispose,
   }
 }
