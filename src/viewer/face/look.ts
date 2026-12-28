@@ -18,12 +18,37 @@ function irisColor(person: Person) {
   return irisColors[at < 0 ? irisColors.length - 1 : at]
 }
 
+/** What computeVertexNormals of three.js gives, number by number, at a fraction of its time. */
+export function shade(g: THREE.BufferGeometry): void {
+  const at = g.getAttribute('position').array, index = g.getIndex()!.array, count = at.length
+  if (!g.hasAttribute('normal')) g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count), 3))
+  const normal = g.getAttribute('normal') as THREE.BufferAttribute, out = normal.array
+  out.fill(0)
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3, x = at[b], y = at[b + 1], z = at[b + 2]
+    const ux = at[c] - x, uy = at[c + 1] - y, uz = at[c + 2] - z, vx = at[a] - x, vy = at[a + 1] - y, vz = at[a + 2] - z
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+    for (const o of [a, b, c]) {
+      out[o] += nx
+      out[o + 1] += ny
+      out[o + 2] += nz
+    }
+  }
+  for (let o = 0; o < count; o += 3) {
+    const by = 1 / (Math.sqrt(out[o] * out[o] + out[o + 1] * out[o + 1] + out[o + 2] * out[o + 2]) || 1)
+    out[o] *= by
+    out[o + 1] *= by
+    out[o + 2] *= by
+  }
+  normal.needsUpdate = true
+}
+
 export function geometry(part: Part, attributes: Record<string, [Float32Array, number]> = {}) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(part.positions, 3))
   for (const [name, [data, size]] of Object.entries(attributes)) g.setAttribute(name, new THREE.BufferAttribute(data, size))
   g.setIndex(new THREE.BufferAttribute(part.indices, 1))
-  g.computeVertexNormals()
+  shade(g)
   return g
 }
 
@@ -95,7 +120,7 @@ export function createLook() {
         }
         position.array.set(eye === undefined ? part.positions : eyeOf(part.positions, head.eyes[eye], size))
         position.needsUpdate = true
-        mesh.geometry.computeVertexNormals()
+        shade(mesh.geometry)
       }
     },
     /** The parts of the head as meshes, and every uniform that is this person's own. */
