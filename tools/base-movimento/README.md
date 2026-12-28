@@ -297,5 +297,5 @@ Left out: LAFAN1, AMASS and Human3.6M (not commercial), MOPED25 (unclear), the C
 ## Run again
 
 Run Python with `-I -B`; it needs numpy and scipy, and `MOTION_DATA` with the folder of the recordings.
-`get_cmu.py`, then `learn.py` (9 s), `pieces.py` and `stairs.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `checks-acts.ts <person>`, `checks-acts.ts broken`, `checks-stairs.ts <person>`, `checks-stairs.ts broken`, `judged.ts <person>` and `judged.ts table`, `raw.py`, `sheet.py`, `leave.py`, `armstairs.py`, `lap.ts`, `cost.ts`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`; `dump.ts run learned 3.2` with `forward.py 3.2`.
+`get_cmu.py`, then `learn.py` (9 s), `pieces.py` and `stairs.py`, then `film.ts <scene>`, `film.ts --join`, `checks.ts <person>`, `checks.ts broken`, `checks-acts.ts <person>`, `checks-acts.ts broken`, `checks-stairs.ts <person>`, `checks-stairs.ts broken`, `judged.ts <person>` and `judged.ts table`, `raw.py`, `sheet.py`, `leave.py`, `armstairs.py`, `lap.ts`, `dressed.ts <who> <film.mp4>`, `cost.ts`, `dump.ts` with `rules.py walk`, `legs.ts` and `fit.ts`; `dump.ts run learned 3.2` with `forward.py 3.2`.
 `body.ts` takes the learned body and its shoe from `tools/preview/subjects/learned.ts`.
