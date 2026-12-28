@@ -155,14 +155,14 @@ export class Piece {
     const span = 0.3 / this.dt
     this.rows.height = height.map((h, i) => h - need.reduce((most, n, k) => Math.max(most, n * gentle(1.1 - Math.abs(i - k) / span)), 0))
   }
-  /** The first step no longer than `most`, in metres: a recorded one made as long as a walk took legs shorter than its own down by a hand. */
+  /** The first step of `first` no longer than `most`, in metres: a recorded one made as long as a walk took legs shorter than its own down by a hand. */
   shorten(first: Side, most: number) {
-    const on = this.stands[first][1], stay = this.stands[other(first)][0], by = on.z - stay.z - most, leaves = this.stands[first][0].to
+    const on = this.stands[first][1], stay = this.stands[other(first)].findLast((q) => q.from < on.from)!, by = on.z - stay.z - most, leaves = this.stands[first][0].to
     if (by <= 0) return
     // the foot lands so much nearer to the hips, and they give the same back before the other one lands
     const later = (from: number, to: number) => (v: number, i: number) => v - (by / this.leg) * smooth((i * this.dt - from) / (to - from))
     for (const n of ['footZL', 'footZR']) this.rows[n] = this.rows[n].map(later(leaves, on.from))
-    this.rows.z = this.rows.z.map(later((leaves + on.from) / 2, mix(on.from, this.stands[other(first)][1]?.from ?? this.seconds, 0.7)))
+    this.rows.z = this.rows.z.map(later((leaves + on.from) / 2, mix(on.from, this.stands[other(first)].find((q) => q.from > on.from)?.from ?? this.seconds, 0.7)))
     for (const s of SIDES) for (const q of this.stands[s]) if (q.from >= on.from) q.z -= by
   }
   /** On both feet the knee of the one behind bends as it did in the recording: its heel rises for that, however the hips lie now. */

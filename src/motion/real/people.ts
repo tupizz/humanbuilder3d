@@ -83,8 +83,13 @@ class Walking implements Source {
 
 /** From this age on a stop takes the second step, years; and how much faster than recorded one step still stops a walk. */
 const SURE = 60, QUICK = 1.5
-/** the first step against those of the walk it leads to: the middle of the five recorded */
-const FIRST = 0.95
+/** The first two steps against those of the walk they lead to. The five recorded took a whole one at once, two of them deep into the knees, and
+ *  on our longer legs that was a lunge: seen beside a softer start, nobody took it for a person. */
+const FIRST = 0.88, SECOND = 0.95
+/** and in so much less time: a shorter step is a quicker one */
+const HASTE = 1.04
+/** somebody told to stop puts the foot that is in the air down nearer, as if walking this much slower */
+const BRAKE = 0.8
 /** a first step begins this long before its foot leaves the floor, seconds: people lean before they step */
 const LEAN = 0.26
 
@@ -228,6 +233,7 @@ export class People {
       this.later.push(c)
     } else if (rests && (state === 'walk' || state === 'run') && this.frame.speed > SLOW && this.clearFor(state === 'run' ? 4 : 2.2)) {
       this.waiting = true
+      if (state === 'walk' && c.action === 'stop') this.pass({ action: 'walk', speed: this.frame.speed * BRAKE })
       if (c.action === 'crouch') this.later.push(c)
     } else this.pass(c)
   }
@@ -358,7 +364,7 @@ export class People {
     const { r, bend } = this.choose('start', speed)
     // the steps are as long as those of the walk they lead to: the legs of the recorded skeletons are too short for theirs
     const long = clamp(gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') / new Piece(this.known.lib.names, r, this.leg, false, 1).step, 0.8, 1.15)
-    const lead = (mirror: boolean) => { const p = new Piece(this.known.lib.names, r, this.leg, mirror, bend, long); return { p, first: p.stands.l[0].to < p.stands.r[0].to ? 'l' : 'r' } }
+    const lead = (mirror: boolean) => { const p = new Piece(this.known.lib.names, r, this.leg, mirror, bend * HASTE, long); return { p, first: p.stands.l[0].to < p.stands.r[0].to ? 'l' : 'r' } }
     const tried = lead(false), piece = tried.first === free ? tried.p : lead(true).p
     const foot: Side = tried.first === free ? r.foot : other(r.foot), stay = other(free), first = piece.stands[stay][0]
     const heading = this.facing(), at: Place = { x: 0, y: this.level(), z: 0, heading }, [x, z] = put(at, first.x, first.z)
@@ -366,7 +372,9 @@ export class People {
     at.z = stands[stay].z - z
     for (const s of SIDES) pin(piece.stands[s][0], stands[s], at)
     const said = piece.said
-    piece.shorten(free, FIRST * gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') * this.leg)
+    const full = gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') * this.leg
+    piece.shorten(free, FIRST * full)
+    piece.shorten(stay, SECOND * full)
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
     piece.roll(this.shape, this.rig.measures.joints.hip[0], TOO_BENT, said)
