@@ -89,6 +89,8 @@ const SLOPE = { easy: 0.15, snug: 0.38 }
 
 /** Where the thighs touch the cloth between the legs is round, by this over the square of the depth: a flat side would end in ridges, that show when the legs part. */
 const ROUND = 3.5
+/** How far below the fork a leg still goes a little with the other: over a short way the thigh that swings would dent the cloth. */
+const EASE = { easy: 0.34, snug: 0.09 }
 
 /** How much two vertices have to do with each other, 0 to 1. */
 export type Tie = (a: number, b: number) => number
@@ -186,7 +188,7 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Legs {
     goal[i * 3 + 1] -= share * share * (FALL.front + (FALL.heel - FALL.front) * back)
   }
   const sewn = sew({ ...plan.pattern, corners }, body, goal, hold, skin, normal, [{ ring: plan.waist, rows: HEM }, ...plan.legs.map((ring) => ({ ring, rows: CUFF, seamed: true }))], new Uint8Array(n), (b) => b, side)
-  const fly = new Float32Array(n).map((_, v) => smooth(0.13, 0.05, Math.abs(goal[v * 3])) * smooth(low - 0.09, low + 0.02, goal[v * 3 + 1]))
+  const fly = new Float32Array(n).map((_, v) => smooth(0.13, 0.05, Math.abs(goal[v * 3])) * smooth(low - (snug ? EASE.snug : EASE.easy), low + 0.02, goal[v * 3 + 1]))
   const legs = { ...sewn, fly, leg: plan.side, fork: low }
   shared(legs, fly, tied(legs))
   return legs
