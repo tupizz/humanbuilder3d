@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe as fields, type Field } from '../../src/index.ts'
-import { BEARDS, CURLS, CUTS, SHADE_NAMES } from '../../src/hair/spec.ts'
+import { BEARDS, CURLS, CUTS, LOSS_NAMES, SHADE_NAMES } from '../../src/hair/spec.ts'
 import { STYLE_NAMES } from '../../src/hair/styles.ts'
 import { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS } from '../../src/person/person.ts'
 
@@ -112,7 +112,7 @@ function entry(types: string, file: string): Part[] {
 const fence = (code: string, how = 'signature') => `\`\`\`ts${how ? ` ${how}` : ''}\n${code}\n\`\`\``
 const plain = (code: string) => spelled(code).replace(/\/\*\*[^]*?\*\/\n?/g, '').replace(/\n\s*\n/g, '\n').replace(/^ {4}/gm, '  ').replace(/\n\s+$/g, '\n')
 /** Names the code keeps in lists; the page spells them out, or sends the reader to the table where there are many. */
-const LISTS: Record<string, readonly string[]> = { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, CURLS, CUTS, BEARDS, SHADE_NAMES, STYLE_NAMES }
+const LISTS: Record<string, readonly string[]> = { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, CURLS, CUTS, BEARDS, LOSS_NAMES, SHADE_NAMES, STYLE_NAMES }
 const oneOf = (names: readonly string[]) => names.map((n) => `'${n}'`).join(' | '), valuesOf = (name: string) => fields().person.find((f) => f.name === name)!.values!
 const spelled = (code: string) => code.replace(/\(typeof (\w+)\)\[number\]/g, (_, list: string) => oneOf(LISTS[list])).replace(/style\?: StyleName/, `style?: string`).replace(/color\?: Color;/, `color?: ${oneOf(valuesOf('hair.color'))};`).replace(/beard\?: Beard;/, `beard?: ${oneOf(valuesOf('hair.beard'))};`)
 const title = ({ code }: { code: string }) => code.match(/^(?:static |readonly |get )*(\w+)/)![1]

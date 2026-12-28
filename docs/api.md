@@ -549,6 +549,8 @@ interface HairOptions {
   color?: 'black' | 'darkbrown' | 'brown' | 'lightbrown' | 'blond' | 'red' | 'gray';
   // men only
   beard?: 'none' | 'stubble' | 'short' | 'full' | 'mustache' | 'goatee';
+  // How much hair is lost: bare temples, a thin crown as well, or only the ring at the sides left. Women thin evenly over the top. Left out, the seed draws it by age.
+  loss?: 'none' | 'temples' | 'crown' | 'ring';
 }
 ```
 

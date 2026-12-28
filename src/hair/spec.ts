@@ -115,6 +115,7 @@ function lossOf(age: number, rank: number, origins: Person['origins']): number {
 
 /** The loss that can be asked for: bare temples, a thin crown as well, or only the ring at the sides. */
 const LOSSES = { none: 0, temples: 0.33, crown: 0.6, ring: 0.95 }
+export const LOSS_NAMES = Object.keys(LOSSES) as (keyof typeof LOSSES)[]
 
 /** Radius and turn length of each kind of hair, mm, by eye. */
 const COIL: Record<Curl, [number, number]> = { straight: [0, 100], wavy: [4.5, 55], curly: [6, 24], coily: [1.9, 5.5] }
