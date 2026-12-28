@@ -4,7 +4,7 @@ import { add, cross, distance, dot, lerp, nearest, normalize, scale, smoothstep,
 import { createRng, type Rng } from '../person/rng.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
-import { shavedShare, whisker, type Scalp } from './scalp.ts'
+import { planted, shavedShare, whisker, type Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
 import type { Places } from './places.ts'
 
@@ -610,7 +610,7 @@ function growRopes(g: Growth): Strand[] {
   // Few hairs before the first twists would lie on the temple like crumbs.
   if (short) clipped(g, push, random, (q) => smoothstep(28, 20, scalp.length(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 14, scalp.inside(q)) : 1))
   // Between long ones, stubble would be a grain on dark skin.
-  stubs(g, push, (q) => (short ? 0.6 : 0.3) * smoothstep(0, 8, scalp.inside(q)) * (short ? smoothstep(20, 14, scalp.length(q)) : smoothstep(24, 12, scalp.inside(q))))
+  stubs(g, push, (q) => (short ? 0.6 : 0.3) * smoothstep(0, 8, scalp.inside(q)) * (short ? smoothstep(20, 14, scalp.length(q)) : planted(spec, q) * smoothstep(24, 12, scalp.inside(q))))
   return out
 }
 

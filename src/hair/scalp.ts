@@ -62,6 +62,9 @@ export interface Scalp {
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
 export const whisker = (spec: HairSpec, q: V3) => (spec.way === 'back' || spec.cut === 'tied' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
+/** Where long braids and locs grow, 0 over the temple in front of the ear. Cornrows run back over it. */
+export const planted = (spec: HairSpec, q: V3) => (spec.way === 'parted' ? 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1]) : 1)
+
 /** Share of the stubs that stand where the density of a shaved head is `v`: what is drawn and what tints the skin. */
 export const shavedShare = (v: number) => v ** 1.3
 

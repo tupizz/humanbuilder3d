@@ -93,6 +93,8 @@ export default function sets(name: string): Sheet[] {
     case 'braids': return [{ name, columns: 4, cell: 480, cells: [
       who(361, { sex: 0, hair: { style: 'boxbraids' } }), who(361, { sex: 0, hair: { style: 'cornrows' } }), who(361, { sex: 1, hair: { style: 'locs' } }), who(1131, { sex: 1, hair: { style: 'twists' } }),
     ].flatMap((query) => around(query, [0, 40, 90, 160])) }]
+    // Long braids and locs on broader and broader shoulders.
+    case 'heavy': return [{ name, columns: 6, cell: 390, cells: (['boxbraids', 'locs'] as const).flatMap((style, i) => [22, 25, 30].flatMap((index) => [40, 90, 150].map((azimuth): Cell => ({ query: who(361, { sex: i as 0 | 1, fat: i ? 0.2 : 0.3, muscle: index * (i ? 0.8 : 0.7), hair: { style } }), label: `${index}`, shot: { azimuth, focus: 'bust' } })))) }]
     // Both temples of twists, on light and on dark skin.
     case 'temples': return [{ name, columns: 4, cell: 480, cells: [who(33, { sex: 1, hair: { style: 'twists', type: 'coily' } }), who(1131, { sex: 1, hair: { style: 'twists' } })].flatMap((query) => around(query, [-90, -45, 45, 90])) }]
     // Grey hair must not show brown skin between its locks.
