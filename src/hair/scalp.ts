@@ -61,6 +61,9 @@ export interface Scalp {
   bangs(q: V3): boolean
 }
 
+/** 1 low at the back of tied hair, where it starts sparse and fine over a longer way than elsewhere */
+export const nape = (q: V3) => smoothstep(28, 0, q[1]) * smoothstep(-10, -35, q[2])
+
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
 export const whisker = (spec: HairSpec, q: V3) => (spec.cut === 'tied' ? smoothstep(-2, 8, q[2]) * smoothstep(42, 22, q[1]) : spec.way === 'back' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
@@ -87,7 +90,7 @@ function baredLine(places: Places, local: (p: V3) => V3, front: number, male: bo
     [43 * DEGREE, 66 + 8 * gone],
     side(ear.front + wide + 20 - 8 * gone, 46), side(ear.front + wide + 4, 29), side(ear.front + wide + (male ? 2 : 0), 14), side(ear.front + (male ? wide : 9), foot),
     side(ear.front + 2, foot), side(ear.front + 2, 14), side(ear.front - 2, ear.top - 11), side((ear.front + ear.back) / 2, ear.top - 4), side(ear.back + 1, ear.top - 12), side(ear.back - 3, 5),
-    [116 * DEGREE, -20], [125 * DEGREE, -43], [140 * DEGREE, -56], [158 * DEGREE, -52], [180 * DEGREE, -50], [202 * DEGREE, -52],
+    [115 * DEGREE, -13], [124 * DEGREE, -29], [136 * DEGREE, -42], [151 * DEGREE, -51], [167 * DEGREE, -54], [180 * DEGREE, -53], [193 * DEGREE, -54],
   ]
   const line: [number, number][] = [], steps = 6
   for (let i = 1; i < marks.length - 2; i++) for (let k = 0; k < steps; k++) {

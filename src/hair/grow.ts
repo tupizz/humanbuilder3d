@@ -4,7 +4,7 @@ import { add, cross, distance, dot, lerp, nearest, normalize, scale, smoothstep,
 import { createRng, type Rng } from '../person/rng.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
-import { planted, shavedShare, whisker, type Scalp } from './scalp.ts'
+import { nape, planted, shavedShare, whisker, type Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
 import type { Places } from './places.ts'
 
@@ -674,7 +674,10 @@ function growRopes(g: Growth): Strand[] {
 }
 
 /** mm from the tie to each point of tied hair: it runs straight at first and bends most over the forehead */
-const RINGS = [42, 69, 94, 116, 135, 152, 167, 181, 195, 209, 223, 237, 251]
+const RINGS = [20, 42, 69, 94, 116, 135, 152, 167, 181, 195, 209, 223, 237, 251]
+
+/** metres from the skin to the middle of a tie */
+const TIED = 0.008
 
 /** Hair drawn back over the skull to a tie, and what hangs or stands from it. */
 function growTied(g: Growth): Strand[] {
@@ -683,7 +686,11 @@ function growTied(g: Growth): Strand[] {
   const noise = g.seed % 97, coily = spec.curl === 'coily', curly = coily || spec.curl === 'curly'
   const tie = scalp.world(scalp.tie)
   const centre = add(at.origin, [0, 0.03, -0.01])
-  field.clear(tie, 0.011)
+  // Pulled hair lies on the skull right up to its tie; one further out would draw the head to a point.
+  for (let i = 0; i < 4; i++) {
+    const off = TIED - field.distance(...tie), n = field.normal(tie, [0, 0, -1])
+    for (let k = 0; k < 3; k++) tie[k] += n[k] * off
+  }
   const ear = scalp.local([at.origin[0], at.ear.top, (at.ear.front + at.ear.back) / 2])
   const axis = normalize([0, 0.35, -1])
   /** where round the tie a lock comes from, in radians */
@@ -730,12 +737,10 @@ function growTied(g: Growth): Strand[] {
     // Each keeps its own height until it nears the tie, but for the hollow of the nape, which pulled hair spans. Otherwise neighbours would pass through each other along square cuts.
     for (let i = 1; i < last; i++) {
       const p = even[i], off = field.distance(...p) * 1000
-      even[i] = add(p, scale(field.normal(p, root.n), Math.max(-1, (1 + height) * Math.min(1, i / 2) - off) * smoothstep(25, 55, distance(p, tie) * 1000) / 1000))
+      even[i] = add(p, scale(field.normal(p, root.n), Math.max(-1, (1 + height) * Math.min(1, i / 2) - off) * smoothstep(12, 30, distance(p, tie) * 1000) / 1000))
     }
     return even
   }
-  /** 1 low at the back, where the hair starts sparse and fine */
-  const nape = (q: V3) => smoothstep(20, -15, q[1]) * smoothstep(-10, -35, q[2])
   /** 1 in front of the ear and above the sideburn, where few whole locks find a way that is clear of the ear */
   const temple = (q: V3) => smoothstep(-4, 6, q[2]) * smoothstep(48, 36, q[2]) * smoothstep(68, 56, q[1])
   /** by the shortest way hair from the temple would cross the bare skin over the ear */
@@ -749,14 +754,14 @@ function growTied(g: Growth): Strand[] {
     Object.assign(out[out.length - 1], { slack: 0, strip: 34 * bearing(root.p) })
   }
   // First the whole locks, behind the line. Near the tie all others already run together, and one more would lie on them like a chip.
-  for (const { root, q } of spread(g, 900, 'hair.locks', (q) => smoothstep(35, 60, distance(q, scalp.tie)) * smoothstep(0.5, 0.9, pulled(q)) * scalp.density(q) * smoothstep(6 + 9 * nape(q), 15 + 14 * nape(q), scalp.inside(q)))) {
+  for (const { root, q } of spread(g, 900, 'hair.locks', (q) => smoothstep(35, 60, distance(q, scalp.tie)) * smoothstep(0.5, 0.9, pulled(q)) * scalp.density(q) * smoothstep(6 + 12 * nape(q), 15 + 22 * nape(q), scalp.inside(q)))) {
     const edge = smoothstep(6 + 4 * nape(q), 24 + 10 * nape(q), scalp.inside(q)), points = drawn(root)
     if (bare(points)) continue
     push(points, (6 + 4 * random.next()) * (0.3 + 0.7 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.35, 0.5 + 0.25 * drift(noise, q, 13) + 0.2 * (random.next() - 0.5))
     combed(root)
   }
   // Before them ever finer ones, a few hairs at a time. They too run all the way to the tie: pulled hair has no ends on the head.
-  for (const { root, q } of spread(g, 5400, 'hair.front', (q) => { const d = scalp.inside(q), n = nape(q) + 1.6 * temple(q); return lerp(0.5, 1, Math.max(temple(q), scalp.fold(q), nape(q))) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(2 + 4 * nape(q), 12 + 8 * nape(q), d) * smoothstep(26 + 14 * n, 15 + 14 * n, d) })) {
+  for (const { root, q } of spread(g, 5400, 'hair.front', (q) => { const d = scalp.inside(q), n = nape(q) + 1.6 * temple(q); return lerp(0.5, 1, Math.max(temple(q), scalp.fold(q), nape(q))) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(2 + 4 * nape(q), 12 + 16 * nape(q), d) * smoothstep(26 + 20 * n, 15 + 20 * n, d) })) {
     const points = drawn(root, true), deep = smoothstep(2, 16, scalp.inside(q))
     if (bare(points)) continue
     const before = out.length
@@ -764,7 +769,7 @@ function growTied(g: Growth): Strand[] {
     if (out.length > before) combed(root)
   }
   // And over the border short hairs whose roots are scattered along the way they are combed, so that nothing begins in a row.
-  for (const { root, q } of spread(g, 6000, 'hair.feather', (q) => { const d = scalp.inside(q); return lerp(0.33, 1, scalp.fold(q)) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(-5, 4 + 12 * nape(q), d) * smoothstep(22, 12, d) }, g.edge)) {
+  for (const { root, q } of spread(g, 6000, 'hair.feather', (q) => { const d = scalp.inside(q); return lerp(0.33, 1, scalp.fold(q)) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(-5 + 5 * nape(q), 4 + 17 * nape(q), d) * smoothstep(22 + 12 * nape(q), 12 + 12 * nape(q), d) }, g.edge)) {
     const points = walk(g, root, 18 + 14 * random.next(), 0.3 + 0.5 * random.next() + 0.7 * scalp.fold(q), 2, 0.3, 0.16 * random.normal())
     if (points.every((p) => pulled(scalp.local(p)) > 0.7)) lay(points, 2.4 + 1.4 * random.next(), Column.fringe, 0, 1, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
@@ -777,7 +782,7 @@ function growTied(g: Growth): Strand[] {
     else lay(walk(g, root, 26 + 20 * random.next(), 1 + 1.5 * random.next(), 4, 0.3, 0.12 * random.normal()), (0.5 + 0.5 * random.next()) * (1 + 1.4 * deep), random.next() < 0.6 * deep ? Column.thin : Column.wisp, 0, 0.08, light)
   }
   // The very first are single hairs, close together where others follow and gone before one would stand alone.
-  for (const { root, q } of spread(g, 20000, 'hair.first', (q) => { const d = scalp.inside(q); return pulled(q) * smoothstep(-3.5, 3 + 8 * nape(q), d) * smoothstep(11 + 6 * nape(q), 5 + 6 * nape(q), d) }, g.edge)) {
+  for (const { root, q } of spread(g, 20000, 'hair.first', (q) => { const d = scalp.inside(q); return pulled(q) * smoothstep(-3.5 + 3 * nape(q), 3 + 8 * nape(q), d) * smoothstep(11 + 6 * nape(q), 5 + 6 * nape(q), d) }, g.edge)) {
     lay(walk(g, root, (9 + 14 * random.next()) * smoothstep(-9, 3, scalp.inside(q)), 0.4 + 0.6 * random.next(), 2, 0.3, 0.22 * random.normal()), 0.065, Column.hair, 0, 0.2)
   }
   sideburns(g, push, random)
@@ -853,19 +858,26 @@ function growTied(g: Growth): Strand[] {
 function growBun(g: Growth, tie: V3, push: ReturnType<typeof collector>['push'], random: Rng) {
   const out = normalize(add(g.field.normal(tie, [0, 0, -1]), [0, 0.25, 0])), side: V3 = normalize(cross(out, [0, 1, 0])), up = cross(side, out)
   const ring = random.range(17, 22), body = random.range(14, 18), middle = add(tie, scale(out, (body * 0.75) / 1000))
-  for (let i = 0; i < 260; i++) {
-    const layer = i < 200 ? 0.9 + 0.1 * random.next() : 1.04 + 0.12 * random.next()
-    let around = 2 * Math.PI * random.next()
-    const start = 2 * Math.PI * random.next(), sweep = 1.3 + 1.2 * random.next(), twist = 0.5 + 0.25 * random.normal(), points: V3[] = []
-    for (let k = 0; k <= 6; k++) {
-      const a = start + (sweep * k) / 6
-      around += (twist * sweep) / 6
-      const r = ring + body * layer * Math.cos(around), h = body * layer * 0.9 * Math.sin(around)
+  // A lining of wide locks, the locks one sees, and single hairs that stand off them.
+  const inner = 40, locks = inner + 200
+  for (let i = 0; i < locks + 60; i++) {
+    const lining = i < inner, hair = i >= locks, layer = lining ? 0.8 : hair ? 1.04 + 0.12 * random.next() : 0.9 + 0.1 * random.next()
+    // Spread evenly over the ring, or a chance gap would show what is behind it.
+    let around = 2 * Math.PI * ((i + random.next()) / (lining ? inner : 200))
+    const start = 2 * Math.PI * (i * 0.6180339887 + 0.1 * random.next()), sweep = 1.3 + 1.2 * random.next(), twist = 0.5 + (lining ? 0 : 0.25 * random.normal()), points: V3[] = []
+    // What passes round the outside draws the silhouette and needs its bends closer together.
+    const steps = Math.cos(around + (twist * sweep) / 2) > 0.2 && !lining ? 10 : 6
+    for (let k = 0; k <= steps; k++) {
+      const a = start + (sweep * k) / steps
+      around += (twist * sweep) / steps
+      // Both ends are tucked in under the others.
+      const deep = body * layer * (1 - (hair ? 0 : 0.14) * ((2 * k) / steps - 1) ** 4)
+      const r = ring + deep * Math.cos(around), h = deep * 0.9 * Math.sin(around)
       const p = add(middle, add(scale(out, h / 1000), add(scale(side, (r * Math.cos(a)) / 1000), scale(up, (r * Math.sin(a)) / 1000))))
       g.field.clear(p, 0.001)
       points.push(p)
     }
-    push(points, i < 200 ? 5 + 4 * random.next() : 0.12, i < 200 ? (random.next() < 0.6 ? Column.full : Column.lock) : Column.hair, 0, 0.7, 0.5 + 0.35 * Math.sin(around * 3) + 0.3 * (random.next() - 0.5))
+    push(points, hair ? 0.12 : lining ? 11 : 3.5 + 3 * random.next(), hair ? Column.hair : lining || random.next() < 0.6 ? Column.full : Column.lock, 0, 0.7, 0.5 + 0.35 * Math.sin(around * 3) + 0.3 * (random.next() - 0.5))
   }
 }
 
