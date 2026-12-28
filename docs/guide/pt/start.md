@@ -142,13 +142,11 @@ npx vite build
 ```
 
 A página fica na pasta `dist`.
+O Vite avisa que alguns chunks passam de 500 kB. São o three.js e a biblioteca, e não há nada de errado.
 
 ## Próximos passos
 
+- [Criar pessoas](people.md): corpo, seed e como salvar alguém.
+- [Movimento](movement.md): andar, virar e parar.
 - [Instalação](../../pt/install.md): sua própria cena, React Three Fiber, Next.js ou nenhuma ferramenta de build.
-
-Estas páginas ainda estão só em inglês:
-
-- [Criar pessoas](../people.md): corpo, seed e como salvar alguém.
-- [Movimento](../movement.md): andar, virar e parar.
-- [Quando algo dá errado](../../troubleshooting.md), se nada aparecer ou se der erro.
+- [Quando algo dá errado](../../pt/troubleshooting.md), se nada aparecer ou se der erro.

@@ -65,9 +65,9 @@ renderer.setAnimationLoop((ms) => {
 ```
 
 O renderer precisa ser um `WebGPURenderer`, que também roda em navegadores que só têm WebGL 2.
-Se o seu é um `WebGLRenderer`, leia [webgl-renderer.md](../webgl-renderer.md), em inglês.
+Se o seu é um `WebGLRenderer`, leia [Se o seu projeto usa WebGLRenderer](webgl-renderer.md).
 
-O exemplo [examples/own-lights](../../examples/own-lights) mostra luzes e sombras para pessoas, e [Light and shadow](../guide/light.md), em inglês, explica cada ajuste.
+O exemplo [examples/own-lights](../../examples/own-lights) mostra luzes e sombras para pessoas, e [Luz e sombra](../guide/pt/light.md) explica cada ajuste.
 
 ## React Three Fiber
 
