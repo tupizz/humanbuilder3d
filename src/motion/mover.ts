@@ -615,12 +615,16 @@ export class Mover {
     // resting on that foot, the other one is free to go first
     if (spot && this.shareOf(lead) > 0.65) lead = other(lead)
     this.standing = false
+    this.began = this.time
     const support = this.feet[other(lead)].current
     this.feet[lead].current.lift = this.time + 0.32
     // the standing foot is treated as the step before the first one
     Object.assign(support, { kind: 'walk', closing: false, riser: 0, strike: this.time - 0.25, time: 0.32 + (spot ? 0.44 * (1 + 0.2 * (1 - this.traits.agility)) * (way?.pace ?? 1) : 0.45 / this.traits.agility) - 0.25, speed: 0, gait: 0, cx: (this.feet.l.current.x + this.feet.r.current.x) / 2, cz: (this.feet.l.current.z + this.feet.r.current.z) / 2 })
     this.last = support
   }
+
+  /** when somebody last left from standing */
+  private began = 0
 
   private shareOf(side: Side) {
     return side === 'l' ? this.left.x : 1 - this.left.x
@@ -1184,7 +1188,9 @@ export class Mover {
   private peeling(s: Step): number {
     const landed = this.feet[other(s.side)].current
     if (this.standing || this.goal.speed > 0 || this.ask.face === undefined || s.gait > 0 || s.lift === Infinity || landed.strike <= s.strike || this.time < landed.strike) return 0
-    return clamp((this.time - landed.strike) / Math.max(0.08, s.lift - landed.strike), 0, 1)
+    // nobody has begun to leave the floor before the first step begins
+    const from = Math.max(landed.strike, this.began)
+    return clamp((this.time - from) / Math.max(0.08, s.lift - from), 0, 1)
   }
 
   /** The hips never go further from a planted foot than the leg can turn: that foot goes round on its ball, heel up. */
