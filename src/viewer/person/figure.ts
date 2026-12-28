@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import type { Pose } from '../../body/pose.ts'
 import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
+import { restJoints } from '../../body/rig.ts'
 import type { Moves } from '../../clothes/moves.ts'
 import type { Look } from '../../head/gaze.ts'
 import type { LidMoves } from '../../person/whole.ts'
@@ -60,6 +61,7 @@ export function figure(built: Built): Figure {
   bone.add(skull)
   look.dress(skull, whole.head, whole.parts, person, whole.irisPlane, whole.size)
   for (const part of skull.children) part.frustumCulled = false
+  look.skin.hold(restJoints(whole.measures))
   const grown = hairObject({ ...hair, atlas }, { skeleton: body.mesh.skeleton, bindMatrix: body.mesh.bindMatrix }, skullOf(whole.head))
   body.object.add(grown.object)
   tintRoots(look, hair)

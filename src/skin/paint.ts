@@ -222,7 +222,7 @@ export function moles(head: Head, person: Person): Mole[] {
     const nudge = () => (random.next() - 0.5) * 0.002
     return {
       place: [head.positions[v * 3] + nudge(), head.positions[v * 3 + 1] + nudge(), head.positions[v * 3 + 2]],
-      radius: 0.0005 + 0.0013 * random.next() ** 2.4, tone: 0.3 + 0.55 * random.next(),
+      radius: 0.0007 + 0.0012 * random.next() ** 2.4, tone: 0.25 + 0.6 * random.next(),
     }
   })
 }
