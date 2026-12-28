@@ -1,0 +1,92 @@
+/** node tools/library/build.ts [folder] : writes dist-lib, the folder that npm packs, or another empty folder. */
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { rolldown, type Plugin } from 'rolldown'
+import { filesOf, licences, notices } from './notices.ts'
+
+const root = join(import.meta.dirname, '../..'), out = resolve(root, process.argv[2] ?? 'dist-lib'), dist = join(out, 'dist')
+const NAME = 'humanbuilder3d'
+const DATA = ['src/body/data/person-2.bin', 'src/body/data/folds-2.bin', 'src/head/data/head-1.bin', 'src/person/data/neck-1.bin']
+if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'THIRD_PARTY_NOTICES.txt'))) throw new Error(`${out} holds something else: name an empty folder`)
+rmSync(out, { recursive: true, force: true })
+mkdirSync(join(dist, 'data'), { recursive: true })
+for (const file of DATA) copyFileSync(join(root, file), join(dist, 'data', basename(file)))
+
+/** In the sources the worker and the data lie in their own folders; in the package they lie beside the code. */
+const beside: Plugin = {
+  name: 'beside',
+  transform: (code, id) => {
+    if (!id.endsWith('/src/three/workshop.ts')) return null
+    const moved = code.replace(/new URL\('\.\.\/[^']*\/data\/([^']+)'/g, "new URL('./data/$1'").replaceAll("new URL('../worker/people.ts'", "new URL('./worker.js'")
+    if (moved.split("'./data/").length !== DATA.length + 1 || !moved.includes('./worker.js')) throw new Error('workshop.ts names its files in another way now: mend tools/library/build.ts')
+    return moved
+  },
+}
+/** The page's side of the library reads two small entries of the table of the body; the other 830 kB belong to the worker. */
+const light: Plugin = {
+  name: 'light',
+  transform: async (_, id) => {
+    if (!id.endsWith('/src/person/bodyTable.ts')) return null
+    const read = new Set([...readFileSync(join(root, 'src/body/learnedJoints.ts'), 'utf8').matchAll(/BODY_TABLE\.(\w+)/g)].map(([, key]) => key)), { BODY_TABLE } = await import(id)
+    return `export const BODY_TABLE = ${JSON.stringify(Object.fromEntries(Object.entries(BODY_TABLE).filter(([key]) => read.has(key))))}`
+  },
+}
+const BANNER = `/*! ${NAME} | MIT for our code | contains data from MHR (Meta, Apache 2.0) and GNM Head (Google, Apache 2.0), changed | see THIRD_PARTY_NOTICES.txt */`
+const make = async (input: Record<string, string>, ...plugins: Plugin[]) => {
+  const bundle = await rolldown({ input, cwd: root, external: /^three(\/|$)/, plugins: [beside, ...plugins], platform: 'browser', treeshake: { moduleSideEffects: false } })
+  await bundle.write({ dir: dist, format: 'esm', entryFileNames: '[name].js', chunkFileNames: 'shared-[hash].js', minify: { compress: true, mangle: true, codegen: { removeWhitespace: true } }, comments: { legal: true }, postBanner: BANNER })
+  await bundle.close()
+}
+await make({ worker: 'src/worker/people.ts' })
+await make({ index: 'src/index.ts', three: 'src/three/index.ts' }, light)
+for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/.test(readFileSync(join(dist, f), 'utf8').slice(-2000))) throw new Error('the worker must stand alone')
+
+// ---- types: only the files that the two entries reach
+const types = join(out, 'types')
+execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/library/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
+const kept = new Set<string>(), reach = (file: string) => {
+  if (kept.has(file)) return
+  kept.add(file)
+  const text = readFileSync(file, 'utf8')
+  for (const [, from] of text.matchAll(/(?:from|import\()\s*['"](\.[^'"]+)['"]/g)) reach(join(dirname(file), from.replace(/\.ts$/, '.d.ts')))
+  writeFileSync(file, text.replace(/(['"])(\.[^'"]+)\.ts\1/g, '$1$2.js$1'))
+}
+reach(join(types, 'index.d.ts'))
+reach(join(types, 'three/index.d.ts'))
+const sweep = (dir: string) => {
+  for (const f of readdirSync(dir)) {
+    const path = join(dir, f)
+    if (statSync(path).isDirectory()) sweep(path)
+    else if (!kept.has(path)) rmSync(path)
+  }
+  if (!readdirSync(dir).length) rmSync(dir, { recursive: true })
+}
+sweep(types)
+
+// ---- what npm needs, taken from the one package.json
+const { name, version, description, keywords, repository, homepage, bugs, author, license, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+writeFileSync(join(out, 'package.json'), `${JSON.stringify({
+  name, version, description, keywords, repository, homepage, bugs, author, license, type: 'module', sideEffects: false,
+  exports: {
+    '.': { types: './types/index.d.ts', default: './dist/index.js' },
+    './three': { types: './types/three/index.d.ts', default: './dist/three.js' },
+    './worker': './dist/worker.js',
+    './data/*': './dist/data/*',
+    './package.json': './package.json',
+  },
+  types: './types/index.d.ts', main: './dist/index.js', module: './dist/index.js',
+  files: ['dist', 'types', 'licences', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
+  peerDependencies, peerDependenciesMeta,
+}, null, 2)}\n`)
+for (const f of ['README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY.md']) copyFileSync(join(root, f), join(out, f))
+
+// ---- the terms of what others made: every text once by itself, and all in one file
+const texts = licences(false), told = readFileSync(join(root, 'THIRD_PARTY.md'), 'utf8')
+for (const f of filesOf('src')) if (/\.(bin|json|pack)$/.test(f) && !told.includes(`\`${f}\``)) throw new Error(`THIRD_PARTY.md does not say where ${f} comes from`)
+mkdirSync(join(out, 'licences'))
+for (const f of texts) copyFileSync(join(root, f), join(out, 'licences', basename(f)))
+writeFileSync(join(out, 'THIRD_PARTY_NOTICES.txt'), notices(false))
+
+const size = (dir: string): number => readdirSync(dir).reduce((n, f) => { const path = join(dir, f), s = statSync(path); if (s.isDirectory()) return n + size(path); console.log(`${(s.size / 1000).toFixed(0).padStart(6)} kB  ${relative(out, path)}`); return n + s.size }, 0)
+console.log(`${(size(out) / 1e6).toFixed(2)} MB in ${relative(root, out)}`)

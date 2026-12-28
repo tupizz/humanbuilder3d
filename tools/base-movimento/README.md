@@ -1,6 +1,6 @@
 # Movement learned from real people, beside our own engine
 
-Tadeu chose on 2026-12-27, after film 1: all movement is learned from real people.
+Chosen on 2026-12-27, after film 1: all movement is learned from real people.
 Since `move-real-1` the walk, the run, the first steps and the stops live in `src/motion/real` and the page moves on them, and since `move-real-2` crouch and stairs too.
 What is here learns the curves, checks them and films them.
 Lifting and picking up are in `src/motion/real` as well, with no button in the page yet; the box onto the shoulder is only shown here.
@@ -56,7 +56,7 @@ The recordings say 8 cm and 3.7 cm, and ours are 8.8 and 3.5, so I left them.
 
 So the data shows little, and nothing was exaggerated by hand. These were healthy people in a laboratory.
 
-**Width of the steps.** From the front our feet seemed to land on one line, and Tadeu's coordinator asked for the width of real people.
+**Width of the steps.** From the front our feet seemed to land on one line, and the coordinator asked for the width of real people.
 137 of them put their ankles 8.6 cm apart (median; 1.9 to 16.1 cm holds 96 % of the steps), and 0.8 % of their steps cross.
 Ours are 8.3 cm apart (3.5 to 14.3) and none crosses, so the plan of the steps stays.
 The front camera was turned by 8 degrees, which moves the far foot 4 cm towards the near one. It now looks straight.

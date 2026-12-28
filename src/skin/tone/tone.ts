@@ -1,5 +1,5 @@
 // Skin colour from pigment. One function for face and body.
-import { MEAN_INDEX, blood, d65, mean, melanin, xBar, yBar, zBar } from './spectra.ts'
+import { colour, HALF, MIDDLE } from './colour.ts'
 
 export type Rgb = [number, number, number] // linear sRGB
 
@@ -17,34 +17,14 @@ export type Pigment = {
 /** Slider position to melanin index: steps that look even, since absorbance acts on a log scale. */
 export const melaninIndex = (m: number) => LIGHTEST * Math.pow(DARKEST / LIGHTEST, Math.min(1.08, Math.max(0, m)))
 
-/** Diffuse reflectance spectrum, without the surface shine. */
-export function reflectance({ melanin: m, blood: b }: Pigment): number[] {
-  const index = melaninIndex(m)
-  const h = (b - 0.5) * 4.4 // standard deviations of blood among faces
-  // Darker skin hides the blood under it.
-  const show = Math.min(1, 1.15 - 0.3 * m)
-  return mean.map((a, i) => Math.exp(-Math.max(0.05, a + melanin[i] * (index - MEAN_INDEX) + blood[i] * h * show)))
+/** Diffuse colour of the skin, without the surface shine. */
+export function skinColor({ melanin: m, blood: b }: Pigment): Rgb {
+  const h = bloodOf(m, b), t = (2 * Math.min(1.08, Math.max(0, m))) / 1.08 - 1, u = (h - MIDDLE) / HALF
+  return colour.map((rows) => Math.exp(rows.reduceRight((sum, row) => sum * u + row.reduceRight((s, c) => s * t + c, 0), 0))) as Rgb
 }
 
-export function linearRgb(spectrum: number[]): Rgb {
-  let x = 0, y = 0, z = 0, white = 0
-  for (let i = 0; i < spectrum.length; i++) {
-    x += xBar[i] * d65[i] * spectrum[i]
-    y += yBar[i] * d65[i] * spectrum[i]
-    z += zBar[i] * d65[i] * spectrum[i]
-    white += yBar[i] * d65[i]
-  }
-  x /= white
-  y /= white
-  z /= white
-  return [
-    3.2406 * x - 1.5372 * y - 0.4986 * z,
-    -0.9689 * x + 1.8758 * y + 0.0415 * z,
-    0.0557 * x - 0.204 * y + 1.057 * z,
-  ]
-}
-
-export const skinColor = (pigment: Pigment): Rgb => linearRgb(reflectance(pigment))
+/** Blood in standard deviations among faces, as far as it shows: darker skin hides the blood under it. */
+export const bloodOf = (m: number, b: number) => (b - 0.5) * 4.4 * Math.min(1, 1.15 - 0.3 * m)
 
 export type Zone = 'face' | 'cheek' | 'nose' | 'ear' | 'lid' | 'lip' | 'scalp' | 'neck' | 'palm'
 

@@ -5,7 +5,7 @@ Writes src/motion/studies.ts from the public data sets, as numbers only: means a
 
 The folder holds what docs/SOURCES.md names:
   fukuchi.d/RBDSnnnprocessed.txt and RBDSnnnrunT{25,35}forces.txt
-  schreiber.x/SubjectN.mat
+  lencioni.x/SubjectN.mat
   reznick.d/Normalized.mat
 """
 import glob, json, os, re, sys
@@ -85,9 +85,9 @@ for code, speed in (('25', 2.5), ('35', 3.5)):
     running[str(speed)] = pack(people, {'speed': speed, 'contact': stat(contact), 'period': stat(period), 'travel': stat(travel)})
 
 
-# Walking and one 18 cm step, Schreiber and Moissenet 2019.
-def schreiber():
-    for path in sorted(glob.glob(os.path.join(folder, 'schreiber.x', 'Subject*.mat'))):
+# Walking and one 18 cm step, Lencioni and others 2019.
+def lencioni():
+    for path in sorted(glob.glob(os.path.join(folder, 'lencioni.x', 'Subject*.mat'))):
         s = sio.loadmat(path, squeeze_me=True, struct_as_record=False)['s']
         yield s, [t for t in np.atleast_1d(s.Data)]
 
@@ -95,7 +95,7 @@ def schreiber():
 stairs = []
 walkers = []
 step_trials = {'StepUp': [], 'StepDown': []}
-for s, trials in schreiber():
+for s, trials in lencioni():
     names = [n.strip() for n in s.AngVarName]
     row = lambda t, n: np.asarray(t.Ang[names.index(n)], float)
     kinds = {}
@@ -118,7 +118,7 @@ for s, trials in schreiber():
 
 for kind, direction in (('StepUp', 'up'), ('StepDown', 'down')):
     people = [p for p, _ in step_trials[kind]]
-    stairs.append(pack(people, {'direction': direction, 'riser': 0.18, 'source': 'schreiber', 'period': stat([v for _, v in step_trials[kind]])}))
+    stairs.append(pack(people, {'direction': direction, 'riser': 0.18, 'source': 'lencioni', 'period': stat([v for _, v in step_trials[kind]])}))
 
 # Stairs at three inclines, Reznick et al. 2021: the second stride on the stairs is the steady one.
 RISERS = {'25': 0.12, '30': 0.146, '35': 0.162}

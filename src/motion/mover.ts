@@ -469,7 +469,7 @@ export class Mover {
       step.kind = rise > 0 ? 'up' : 'down'
       step.riser = Math.abs(rise)
       step.gait = 1
-      // cadence on stairs: 76 steps a minute up and 93 down at 18 cm (Schreiber 2019)
+      // cadence on stairs: 76 steps a minute up and 93 down at 18 cm (Lencioni 2019)
       step.time = (rise > 0 ? 0.74 : 0.63) * Math.sqrt(t.leg / 0.9) / Math.sqrt(t.agility)
       step.speed = Math.hypot(step.x - from.x, step.z - from.z) / step.time
     }
@@ -1537,7 +1537,7 @@ export class Mover {
         }
         let wanted = sum / total
         // on level ground the pelvis rides the arc of a leg over its foot: lowest with both feet down, highest
-        // above one, by as much as the centre of mass of walkers rises (Schreiber 2019)
+        // above one, by as much as the centre of mass of walkers rises (Lencioni 2019)
         const level = !this.standing && this.last.kind === 'walk' && this.feet.l.current.kind === 'walk' && this.feet.r.current.kind === 'walk'
         this.level = follow(this.arcShare, level ? 1 : 0, 8, dt)
         if (this.level > 0.001) {

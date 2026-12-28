@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>html,body,canvas{margin:0;width:100%;height:100%;display:block}</style>
+<canvas></canvas>
+<script>
+const CDN = 'http://localhost:4802/node_modules/'
+document.write(`<script type="importmap">${JSON.stringify({ imports: { three: CDN+'three/build/three.module.js', 'three/webgpu': CDN+'three/build/three.webgpu.js', 'three/tsl': CDN+'three/build/three.tsl.js', 'three/addons/': CDN+'three/examples/jsm/', 'humanbuilder3d/three': CDN+'humanbuilder3d/dist/three.js' } })}<\/script>`)
+</script>
+<script type="module">
+import { createStudio, People } from 'humanbuilder3d/three'
+const studio = await createStudio(document.querySelector('canvas'))
+const people = await People.create({ renderer: studio.renderer, camera: studio.camera })
+studio.scene.add(people.object)
+studio.onFrame((ms) => people.update(ms))
+const human = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64, age: 34 })
+window.T = { ...studio, studio, people, human }
+</script>
