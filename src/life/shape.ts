@@ -1,5 +1,5 @@
 /** The skin of one person as a few round forms, near enough to say how far a hand is from it. Metres, from the skin at rest. */
-import { learnedRotations } from '../body/learnedJoints.ts'
+import { DIGITS, learnedRotations } from '../body/learnedJoints.ts'
 import { forward, type World } from '../body/pose.ts'
 import { mul, rotate, rx, ry, rz, IDENTITY, type Quat } from '../body/quat.ts'
 import { bone, BONES } from '../body/skeleton.ts'
@@ -197,17 +197,21 @@ const strongest = ({ skinIndex, skinWeight }: Skin) => Array.from({ length: skin
 })
 const OWN = { l: /^(hand|thumb|index|middle|ring|pinky).*_l$/, r: /^(hand|thumb|index|middle|ring|pinky).*_r$/ }, TRUNK = /^(pelvis|spine|hip_half|thigh)/
 /** metres from the knuckles within which a hand looks for the trunk, and the most it can be away from it */
-const ROUND_HAND = 0.17, AWAY = 0.05, ENDS = ['index_03', 'middle_03', 'ring_03', 'pinky_03']
+const ROUND_HAND = 0.17, AWAY = 0.05
 
-/** Answers how far a hand really is from what covers the trunk in a pose, point by point, and then each fingertip: metres, less than nothing inside. */
-export function measured(skin: Skin): (world: World, side: 'l' | 'r') => number[] {
-  const names = strongest(skin), indices = Uint32Array.from(skin.indices), seen = [...new Set(indices)], trunk = seen.filter((v) => TRUNK.test(names[v]))
-  const hands = { l: seen.filter((v) => OWN.l.test(names[v])), r: seen.filter((v) => OWN.r.test(names[v])) }, round = new Map<number, number[]>(trunk.map((v) => [v, []]))
+/** How far a hand is from something, and of each of `DIGITS` the last piece and the one before it: metres, less than nothing inside. */
+export interface Gaps { hand: number; ends: number[]; middles: number[] }
+
+/** Answers how far a hand really is in a pose, point by point, from what covers the trunk or from the other arm. */
+export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk'): (world: World, side: 'l' | 'r') => Gaps {
+  const names = strongest(skin), indices = Uint32Array.from(skin.indices), seen = [...new Set(indices)], under = (which: RegExp) => seen.filter((v) => which.test(names[v]))
+  const to = onto === 'trunk' ? { l: under(TRUNK), r: under(TRUNK) } : { l: under(/^(lowerarm|hand).*_r$/), r: under(/^(lowerarm|hand).*_l$/) }
+  const hands = { l: seen.filter((v) => OWN.l.test(names[v])), r: seen.filter((v) => OWN.r.test(names[v])) }, round = new Map<number, number[]>([...to.l, ...to.r].map((v) => [v, []]))
   for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => round.has(indices[t + k]))) for (let k = 0; k < 3; k++) round.get(indices[t + k])!.push(t)
   return (world, side) => {
     const all = skin.posed(world), at = (v: number): Vec3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
-    const palm = world.position[bone(`middle_01_${side}`)], near = trunk.filter((v) => long(less(at(v), palm)) < ROUND_HAND).map((v) => ({ v, at: at(v) }))
-    const out = [AWAY, ...ENDS.map(() => AWAY)]
+    const palm = world.position[bone(`middle_01_${side}`)], near = to[side].filter((v) => long(less(at(v), palm)) < ROUND_HAND).map((v) => ({ v, at: at(v) }))
+    const least = { hand: AWAY, ends: DIGITS.map(() => AWAY), middles: DIGITS.map(() => AWAY) }
     for (const h of hands[side]) {
       const p = at(h)
       let far = AWAY, first = -1, second = -1
@@ -220,11 +224,11 @@ export function measured(skin: Skin): (world: World, side: 'l' | 'r') => number[
         const { away, out } = fromTriangle(p, at(indices[t]), at(indices[t + 1]), at(indices[t + 2]))
         if (away < Math.abs(gap)) gap = out < -away / 2 ? -away : away
       }
-      const end = ENDS.findIndex((n) => names[h].startsWith(n)) + 1
-      out[0] = Math.min(out[0], gap)
-      if (end) out[end] = Math.min(out[end], gap)
+      const digit = DIGITS.findIndex((n) => names[h].startsWith(n)), piece = names[h].includes('_03') ? least.ends : names[h].includes('_02') ? least.middles : undefined
+      least.hand = Math.min(least.hand, gap)
+      if (piece && digit >= 0) piece[digit] = Math.min(piece[digit], gap)
     }
-    return out
+    return least
   }
 }
 
