@@ -5,7 +5,7 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 
 ## From the record to the picture
 
-1. `styles.ts` lists the cuts people wear now, as numbers: lengths on top, at the sides and low at the back, fade, parting, bangs, the line where the ends are cut, layers, how much the ends break up, and the tie. `READY` holds the ones a person gets without asking; the rest, and full beard, moustache and goatee, only come when asked for.
+1. `styles.ts` lists the cuts people wear now, as numbers: lengths on top, at the sides and low at the back, fade, parting, bangs, the line where the ends are cut, layers, how much the ends break up, and the tie. `READY` holds the ones a person gets without asking; the rest, and full beard, moustache and goatee, only come when asked for. A cut may name the `heaviest` body mass index it is drawn for: 20 for box braids and locs, because on broader shoulders they were not judged yet.
    `spec.ts` draws the kind of hair, cut, colour, density and loss from the seed, sex and age. The skin only makes a drawn blond, red or light brown rare on dark skin; a colour that is asked for is always given.
 2. `places.ts` finds the places on the head. It is the one file to change when the head is built another way.
 3. `scalp.ts` holds the maps of the scalp: hairline, density, length, parting, whorl and combing.
@@ -50,7 +50,9 @@ The lock ribbons were kept and the other two deleted.
 ## Drawing without sorting
 
 - A ribbon turns to the camera and is never drawn thinner than 0.62 of a pixel; what it gains in width it loses in coverage.
-- Coverage picks samples of the pixel (alpha to coverage), so nothing is sorted. A fine grain keeps what covers less than one sample of four.
+- Coverage of locks, braids, lashes and beard hairs picks samples of the pixel (alpha to coverage), so they need no sorting. A fine grain keeps what covers less than one sample of four.
+- Stubble, brows and the single hairs of the head cover too little for that: the grain showed as a grid on a shaved head and as a dotted line along a loose hair. They are blended, write no depth and are not sorted either, since faint layers of one colour look the same in any order. `ribbons` keeps them together in the list (`ropes`, `stubble`, `singles`), and a part that has both kinds is drawn as groups with two materials.
+- The coverage of locks is made firmer, that of stubble is not. Firmer, only the peaks were left of stubs that run together from afar, and a shaved head turned paler and dotted with distance.
 - The material leaves the alpha of the canvas alone. Without that the page behind shines through every partly covered pixel.
 - The indices are ordered so that any start of the list is an even choice of the locks. From afar only a part is drawn, wider: about a quarter with the whole person on a phone (some 11,000 triangles against the 6,000 aimed at, because fewer let the scalp through), and three in a hundred far away in place of a cap.
 - Lashes and beard thin out from afar by rules of their own in `src/hair/far.ts`, all their hairs growing wider and fewer together. A beard may hardly widen up to a portrait: its locks would look like grains of rice. Stubble is always drawn whole: holes in it look like spots.
@@ -74,6 +76,7 @@ The lock ribbons were kept and the other two deleted.
 - Light takes the direction of a lock softened over two centimetres and laid along the surface of the hair (`SOFT`, `LIES` in `geometry.ts`), so the shine is one band and not a patch for each lock. Ends shine less than roots (`WORN`).
 - Locs and twists have a column each: a loc is felt with an uneven edge and no visible winding, a twist is two strands wound evenly. Both keep their width to a round tip (`blunt` in `geometry.ts`) and start thin at the skin. Under braids and long locs the scalp is tinted less, so the partings keep the tone of the skin.
 - On a shaved head `shavedShare` gives both the stubs and the tint of the skin, by the true distance to the hairline.
+- Under white hair the skin is painted lighter than white where the hair covers it well. White hairs hand light on to each other, which the lamps of the scene do not know; without it every gap was a brown hole.
 - The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
 
 ## Measured in the page
