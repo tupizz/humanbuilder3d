@@ -138,9 +138,9 @@ class Someone implements Moving {
   }
   command(c: Command) {
     if (this.people) return this.people.command(c)
-    if (c.action === 'turn') return void (this.turned = c)
     if (c.action === 'stop') return void (this.wanted = undefined)
-    this.wanted = c
+    if (c.action === 'turn') this.turned = c
+    else this.wanted = c
     return this.obey(c)
   }
   private async obey(c: Command) {
@@ -148,8 +148,9 @@ class Someone implements Moving {
     try {
       await this.from.bring(what)
     } catch (why) {
-      if (this.wanted !== c) return
-      this.wanted = undefined
+      if (this.wanted !== c && this.turned !== c) return
+      if (c.action === 'turn') this.turned = undefined
+      else this.wanted = undefined
       throw why
     }
     this.begin()

@@ -3,13 +3,12 @@ import { describe, expect, test } from 'vitest'
 import { bone } from '../../body/skeleton.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type PersonPatch } from '../../person/person.ts'
-import { intrusion, known, moves, record, slide, type Moment, type Script } from '../analyse.ts'
+import { intrusion, known, mobile, moves, record, slide, type Moment, type Script } from '../analyse.ts'
 import type { Command } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
 import { createRig } from '../solver.ts'
 import { Doing } from './doing.ts'
 import { Known, type Fetch } from './known.ts'
-import { mobile } from './recorded.ts'
 
 const FPS = 60, GO = 1, STOP = 6
 const body = (patch: PersonPatch, seed = 1) => { const person = createPerson(seed, patch); return { person, rig: createRig(measure(person)) } }

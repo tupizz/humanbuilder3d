@@ -1,0 +1,126 @@
+/**
+ * Somebody of the library whose curves have to be fetched first. What can go wrong, and is tried here:
+ * the curves are late or never come, for the first walk, a turn, stairs or a crouch; the order is never told so and waits for ever;
+ * a goal that is followed in every tick asks the server in every tick; an order given before a cut to another place comes true
+ * after it, or its failure ends what was asked for since; and somebody walking goes on for ever when the stairs do not come.
+ */
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { CURVE_FILES, curves, type CurveFile } from '../motion/moves.ts'
+import { measure } from '../person/measure.ts'
+import { createPerson } from '../person/person.ts'
+import { Mind } from './mind.ts'
+
+const files = Object.fromEntries(CURVE_FILES.map((name) => [name, `https://elsewhere.example/moves/${name}`])) as Record<CurveFile, string>
+function server() {
+  const asked: string[] = [], held: (() => void)[] = [], broken = new Set<CurveFile>()
+  let open = false
+  const get = (url: string) => {
+    asked.push(url)
+    return new Promise<unknown>((yes, no) => {
+      const name = url.split('/').at(-1) as CurveFile
+      const answer = () => (broken.has(name) ? no(new Error('404')) : yes(JSON.parse(readFileSync(new URL(`../motion/real/data/${name}`, import.meta.url), 'utf8'))))
+      if (open) answer()
+      else held.push(answer)
+    })
+  }
+  return { asked, broken, get, open: async () => { open = true; held.splice(0).forEach((answer) => answer()); await settled() } }
+}
+const settled = () => new Promise((r) => setTimeout(r, 30))
+const someone = (s: ReturnType<typeof server>) => { const person = createPerson(1, { sex: 1, age: 30, height: 1.78 }), from = curves(files, s.get); return { from, mind: new Mind(person, measure(person), {}, from) } }
+const go = (mind: Mind, seconds: number) => { for (let i = 0; i < seconds * 60; i++) mind.tick() }
+/** ticks with time for what was fetched to arrive in between, as on a page */
+const live = async (mind: Mind, seconds: number) => { for (let i = 0; i < seconds * 6; i++) { go(mind, 1 / 6); await settled() } }
+const gone = (mind: Mind) => Math.hypot(mind.at[0], mind.at[2])
+
+let said: ReturnType<typeof vi.spyOn>
+beforeEach(() => { said = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+afterEach(() => { said.mockRestore() })
+
+test('somebody told to go to a place before the curves are here stands, then goes there and the order ends', async () => {
+  const s = server(), { mind } = someone(s), job = mind.do('walk', { to: [0, 0, 3] })
+  go(mind, 2)
+  expect(mind.doing).toBe('stand')
+  expect(gone(mind)).toBeLessThan(0.1)
+  expect(job.status).toBe('running')
+  await s.open()
+  go(mind, 8)
+  await expect(job.done).resolves.toBe('done')
+  expect(Math.hypot(mind.at[0], mind.at[2] - 3)).toBeLessThan(0.4)
+  expect(job.error).toBeUndefined()
+  expect(said).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['walk', { to: [0, 0, 3] }, 'run.json'],
+  ['run', { heading: 0 }, 'gait.json'],
+  ['turn', { to: 1.5 }, 'steps.json'],
+  ['stairs', { direction: 'up' }, 'stairs.json'],
+  ['crouch', {}, 'acts.json'],
+] as const)('when the curves of "%s" do not come somebody stands, and the order ends with the address that failed', async (action, how, file) => {
+  const s = server(), { mind } = someone(s)
+  s.broken.add(file)
+  const job = mind.do(action, how as never)
+  go(mind, 1)
+  await s.open()
+  await live(mind, 1)
+  expect(job.status).toBe('interrupted')
+  await expect(job.done).resolves.toBe('interrupted')
+  expect(job.error?.message).toContain(files[file])
+  expect(said).toHaveBeenCalledTimes(1)
+  expect(String(said.mock.calls[0])).toContain(files[file])
+  expect(mind.doing).toBe('stand')
+  expect(gone(mind)).toBeLessThan(0.1)
+  expect(Math.abs(mind.facing)).toBeLessThan(0.05)
+  // once here and once for the order, not in every tick
+  expect(s.asked.filter((url) => url === files[file]).length).toBeLessThanOrEqual(2)
+  s.broken.clear()
+  const again = mind.do(action, how as never)
+  await live(mind, 3)
+  expect(again.error).toBeUndefined()
+  expect(mind.doing !== 'stand' || again.status === 'done').toBe(true)
+})
+
+test('somebody walking stops when the stairs they were told to take do not come', async () => {
+  const s = server(), { from, mind } = someone(s)
+  s.broken.add('stairs.json')
+  await s.open()
+  await from.bring('walk')
+  mind.do('walk', { heading: 0 })
+  go(mind, 3)
+  const job = mind.do('stairs', { direction: 'up' })
+  await live(mind, 3)
+  expect(job.error?.message).toContain(files['stairs.json'])
+  expect(mind.doing).toBe('stand')
+  expect(mind.speed).toBeLessThan(0.05)
+})
+
+test('after a cut to another place nothing asked before it comes true, nor does its failure touch what was asked since', async () => {
+  const s = server(), { mind } = someone(s), old = mind.do('walk', { to: [0, 0, 3] })
+  mind.place({ at: [5, 0, 5] })
+  expect(old.status).toBe('interrupted')
+  await s.open()
+  go(mind, 3)
+  expect(Math.hypot(mind.at[0] - 5, mind.at[2] - 5)).toBeLessThan(0.1)
+
+  const t = server(), { from, mind: other } = someone(t)
+  t.broken.add('stairs.json')
+  await t.open()
+  await from.bring('walk')
+  const lost = other.do('stairs', { direction: 'up' })
+  other.place({ at: [0, 0, 0] })
+  const now = other.do('walk', { heading: 0 })
+  await live(other, 2)
+  expect(lost.error).toBeUndefined()
+  expect(now.status).toBe('running')
+  expect(other.doing).toBe('walk')
+})
+
+test('what is told to stop while the curves are on their way never begins', async () => {
+  const s = server(), { mind } = someone(s), job = mind.do('run', { heading: 0 })
+  job.stop()
+  await s.open()
+  go(mind, 3)
+  expect(gone(mind)).toBeLessThan(0.1)
+  expect(said).not.toHaveBeenCalled()
+})

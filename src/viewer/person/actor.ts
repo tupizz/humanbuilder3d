@@ -1,6 +1,8 @@
 /** The one person on the stage: built off the main thread, standing or walking, with eyes that look and lids that blink. */
 import * as THREE from 'three/webgpu'
-import { Mover, type Command } from '../../motion/mover.ts'
+import { shared } from '../../motion/files.ts'
+import type { Command } from '../../motion/mover.ts'
+import { move, type Moving } from '../../motion/moves.ts'
 import { createRig } from '../../motion/solver.ts'
 import type { Person } from '../../person/person.ts'
 import type { Stage } from '../../render/stage.ts'
@@ -24,7 +26,12 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
   const query = new URLSearchParams(location.search), turn = Number(query.get('turn') ?? 0), still = query.has('t')
   const world = new THREE.Group(), sight = createSight(stage, finger), report = { stats: stage.stats, buildMs: 0, hairMs: 0, clothesMs: 0, changeMs: 0, firstMs: 0, lidsMs: 0, movesMs: 0 }
   stage.scene.add(world)
-  let shown: { figure: Figure; mover: Mover; person: Person } | undefined
+  const from = shared()
+  let shown: { figure: Figure; mover: Moving; person: Person } | undefined
+  // somebody stands until the curves are here, and nobody moves in some other way when they cannot be had
+  const tell = (mover: Moving) => void mover.command(command)?.catch((why: Error) => { if (shown?.mover === mover) failed(why.message) })
+  // asked for now, so that they come while the first body is made
+  from.bring('walk').catch(() => {})
   const drop = () => {
     if (!shown) return
     world.remove(shown.figure.object)
@@ -32,8 +39,8 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
   }
   const build = wholeBuilder({
     ready(built, changeMs) {
-      const { person, whole } = built, mover = new Mover(createRig(whole.measures), person), next = figure(built)
-      mover.command(command)
+      const { person, whole } = built, mover = move(createRig(whole.measures), person, from), next = figure(built)
+      tell(mover)
       sight.meet(person, whole.head)
       drop()
       world.add(next.object)
@@ -64,7 +71,7 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
     if (!shown) return
     const { mover, figure } = shown
     let frame = mover.advance(still ? 0 : Math.min(delta, 0.05))
-    if (still) while (mover.time < time) frame = mover.advance(1 / 60)
+    if (still && from.known) while (mover.time < time) frame = mover.advance(1 / 60)
     world.position.set(-frame.com[0], 0, -frame.com[2])
     const look = sight.advance(delta, world.position), rotations = turnHead(frame.pose.rotations, turn ? { yaw: turn, pitch: 0, roll: 0 } : look.head)
     figure.pose({ ...frame.pose, rotations })
@@ -75,7 +82,7 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
     ask: build.ask,
     command(next: Command) {
       command = next
-      shown?.mover.command(next)
+      if (shown) tell(shown.mover)
     },
     dispose() {
       stop()

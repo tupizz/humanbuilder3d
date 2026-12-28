@@ -43,6 +43,9 @@ export const view: View = {
     const controls = bodyControls(panel, store)
     anotherPerson(panel, store)
 
+    const from = shared()
+    // asked for now, so that they come while the first body is made
+    from.bring('walk').catch(() => {})
     let moving: { figure: Figure; mover: Moving; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
@@ -59,7 +62,7 @@ export const view: View = {
     const build = wholeBuilder({
       ready(built, changeMs) {
         const { person, whole: { measures }, buildMs } = built, next = figure(built)
-        const mover = move(createRig(measures), person, shared())
+        const mover = move(createRig(measures), person, from)
         const floor = terrain(() => mover.flights, (x, z) => mover.ground(x, z))
         // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
         if (action.command.action !== 'stairs') tell(mover)
@@ -88,7 +91,7 @@ export const view: View = {
       // ?t= shows one moment, reached in the same steps every time
       const before = performance.now()
       let frame = mover.advance(query.has('t') ? 0 : Math.min(delta, 0.05))
-      if (query.has('t')) while (mover.time < time) frame = mover.advance(1 / 60)
+      if (query.has('t') && from.known) while (mover.time < time) frame = mover.advance(1 / 60)
       const done = performance.now()
       moved += (done - before - moved) * 0.05
       presence.show(frame.pose, delta, { viewer: stage.camera.position.clone().sub(world.position).toArray() })

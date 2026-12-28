@@ -3,6 +3,7 @@ import type { Pose } from '../../body/pose.ts'
 import { grounded, POSES } from '../../body/poses.ts'
 import { atEase } from '../../life/ease.ts'
 import type { Person } from '../../person/person.ts'
+import { shared } from '../../motion/files.ts'
 import { createRig, type Rig } from '../../motion/solver.ts'
 import { gait, SPEED_RANGE, walk, type Frame } from '../../motion/walk.ts'
 import { floorMarks } from '../../render/bodyMesh.ts'
@@ -67,13 +68,16 @@ export const view: View = {
       failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
 
+    // somebody stands until the curves are here
+    const from = shared()
+    from.bring('walk').catch((why: Error) => { console.error(why); panel.replaceChildren(`${say('O movimento não carregou')} (${why.message}).`) })
     const marks = floorMarks()
     stage.scene.add(marks.object)
     let phase = 0, distance = 0, going = speed
     let previous: Frame | undefined
     const stop = stage.onFrame((time, delta) => {
       if (!shown) return
-      const { rig, person } = shown, before = performance.now(), held = pose === 'stand' ? shown.stands : POSES[pose] && grounded(rig.measures, POSES[pose])
+      const { rig, person } = shown, before = performance.now(), held = pose === 'stand' || (pose === 'walk' && !from.known) ? shown.stands : POSES[pose] && grounded(rig.measures, POSES[pose])
       if (held) {
         const moved = performance.now()
         presence.show(held, delta, { viewer: stage.camera.position.toArray() })

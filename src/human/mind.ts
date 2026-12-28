@@ -1,7 +1,9 @@
 /** One person moving, without anything that draws: orders in, a pose out. The clock runs in sixtieths of a second. */
 import type { Pose } from '../body/pose.ts'
 import { bone } from '../body/skeleton.ts'
-import { Mover, type Command, type Frame } from '../motion/mover.ts'
+import { shared } from '../motion/files.ts'
+import type { Command, Frame } from '../motion/mover.ts'
+import { move, type Moving, type Shared } from '../motion/moves.ts'
 import { createRig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
@@ -24,13 +26,14 @@ function number(value: number | undefined, name: string, least: number, most: nu
   if (value !== undefined && !(value >= least && value <= most)) throw new RangeError(`${name} must be a number from ${least} to ${most}, not ${value}.`)
 }
 
-interface Running extends Job { status: Job['status']; end(how: 'done' | 'interrupted'): void; follow?: () => void }
+interface Running extends Job { status: Job['status']; error?: Error; end(how: 'done' | 'interrupted'): void; follow?: () => void }
 
 export class Mind {
   readonly person: Person
   private readonly measures: Measures
   private readonly pace: number
-  private mover!: Mover
+  private readonly from: Shared
+  private mover!: Moving
   private before!: Frame
   private now!: Frame
   private origin!: Vec3
@@ -39,9 +42,11 @@ export class Mind {
   private breath: number
   private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
 
-  constructor(person: Person, measures: Measures, spot: Spot = {}) {
+  /** `from`: the curves of movement, one set for everybody */
+  constructor(person: Person, measures: Measures, spot: Spot = {}, from: Shared = shared()) {
     this.person = person
     this.measures = measures
+    this.from = from
     const lungs = createRng(person.seed, 'human.breath')
     this.pace = lungs.range(12, 16) / 60
     this.breath = lungs.next()
@@ -55,7 +60,7 @@ export class Mind {
     this.job?.end('interrupted')
     this.origin = [...at]
     this.turn = facing
-    this.mover = new Mover(createRig(this.measures), this.person)
+    this.mover = move(createRig(this.measures), this.person, this.from)
     this.before = this.now = this.mover.advance(0)
   }
 
@@ -81,6 +86,19 @@ export class Mind {
     return [this.origin[0] + x * c + z * s, this.origin[1] + y, this.origin[2] - x * s + z * c]
   }
 
+  /** An order whose curves cannot be had ends the job with the reason, and leaves nobody walking on. */
+  private tell(c: Command): void {
+    const { mover } = this
+    mover.command(c)?.catch((why: Error) => {
+      const { job } = this
+      if (mover !== this.mover || !job) return
+      job.error = why
+      job.end('interrupted')
+      mover.command({ action: 'stop' })
+      console.error(why)
+    })
+  }
+
   do<A extends Action>(action: A, how: Actions[A]): Job {
     const takes = TAKES[action], given = how as Record<string, unknown>
     if (!takes) throw new TypeError(`Nobody knows how to "${action}". They can ${Object.keys(TAKES).join(', ')}.`)
@@ -98,7 +116,7 @@ export class Mind {
       },
       stop: () => {
         if (job.status !== 'running') return
-        this.mover.command({ action: 'stop' })
+        this.tell({ action: 'stop' })
         job.end('interrupted')
       },
     }
@@ -108,7 +126,7 @@ export class Mind {
 
   /** Checks an order and gives back what starts it, which gives back what goes on in every tick. */
   private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: () => void) => (() => void) | undefined {
-    const say = (c: Command) => this.mover.command(c), { to } = how
+    const say = (c: Command) => this.tell(c), { to } = how
     if (to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
     const heading = (at: Vec3) => { const [x, , z] = this.inside(at); return Math.atan2(x - this.now.com[0], z - this.now.com[2]) }
     switch (action) {

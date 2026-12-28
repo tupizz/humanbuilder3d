@@ -7,17 +7,17 @@ import { sampleCurve } from './curves.ts'
 import { goalSole, footShape } from './feet.ts'
 import { convexHull, clampToHull, Mover, type Command, type Frame } from './mover.ts'
 import type { Posed } from './rules.ts'
-import type { People } from './real/people.ts'
+import { People } from './real/people.ts'
 import { Doing } from './real/doing.ts'
-import type { Curves } from './real/gait.ts'
+import { drawOf, type Curves } from './real/gait.ts'
 import { Known, type Run, type Stairs } from './real/known.ts'
 import type { Library } from './real/piece.ts'
-import { mobile } from './real/recorded.ts'
 import acts from './real/data/acts.json' with { type: 'json' }
 import gait from './real/data/gait.json' with { type: 'json' }
 import run from './real/data/run.json' with { type: 'json' }
 import stairs from './real/data/stairs.json' with { type: 'json' }
 import steps from './real/data/steps.json' with { type: 'json' }
+import type { Shared } from './moves.ts'
 import type { Rig } from './solver.ts'
 
 const deg = Math.PI / 180
@@ -44,6 +44,9 @@ export function legAngles(frame: Frame, side: 'l' | 'r') {
 
 /** Whoever moves as the page shows it: measured movement wherever there is some, our engine for the rest. */
 export const known = new Known(gait as Curves, run as Run, steps as Library).climb(stairs as Stairs).act({ lib: acts as Library, Doing })
+/** the same as the shared curves of a page once all of them have come */
+export const here: Shared = { known, bring: async () => {} }
+export const mobile = (known: Known) => (rig: Rig, person: Person) => new People(rig, person, known, drawOf(person.seed))
 export const moves = mobile(known)
 export const engine = (rig: Rig, person: Person) => new Mover(rig, person)
 /** Whom the tests judge: the movement of the page, or with MOVES=engine our engine alone. */
