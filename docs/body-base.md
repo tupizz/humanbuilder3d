@@ -64,7 +64,7 @@ The page keeps people inside `range.ts`: from 18 years, fat 8 to 42 % for men an
 | girth of the neck | 313 | 320 | 386 | 382 |
 | height of the shoulder's tip, off the survey | -8 | 0 | -5 | 0 |
 | height of the neck's side, off the survey | +6 | 0 | -6 | 0 |
-| slope from neck to tip, degrees | 32 | 25.8 | 25.9 | 26.4 |
+| slope from neck to tip, degrees | 33 | 25.8 | 25.9 | 26.4 |
 | breadth over the deltoids | 436 | 437 | 492 | 491 |
 | girth of the arm at the armpit | 283 to 297 | 301 | 327 to 339 | 336 |
 
