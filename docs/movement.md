@@ -360,6 +360,9 @@ Before, some ran on up the treads and a foot jolted by up to 190 g.
 On the last step before a flight the leg that swings gets long and pulls the hips down.
 They used to be let up again in one tick; now they go on for a moment and come up as on a spring, at a rate chosen for the least change.
 On the way to a tread below the toes point down by 19 to 22 degrees, as in people measured on common stairs.
+At the foot of a flight down the landed knee gives in the first 0.2 seconds and straightens again, as in 79 recorded landings of 22 people (`leave.py`).
+Before, the hips went on sinking towards a next tread that was not there, and the knee was most bent half a second too late.
+None of the recorded people walks on from there, so how the walk is taken up again is ours.
 The people our curves come from went down treads of 41 to 44 cm with the foot nearly level, and a critic saw ours held out flat over the edge.
 From one tick of 1/60 s to the next, the way of the pelvis changes by at most 6 mm going up and 8 mm going down, in 70 approaches of seven walkers; it was 13 and 17 mm, and in our old engine 14 and 41 mm.
 

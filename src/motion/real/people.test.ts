@@ -4,7 +4,7 @@ import { bone } from '../../body/skeleton.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type PersonPatch } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
-import { intrusion, known, mobile, moves, record, slide, type Moment, type Script } from '../analyse.ts'
+import { intrusion, known, legAngles, mobile, moves, record, slide, type Moment, type Script } from '../analyse.ts'
 import type { Command } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
 import { centreOfMass, createRig } from '../solver.ts'
@@ -121,6 +121,27 @@ test.each(RUNNERS)('%s: who stops from a run slows down and does not speed up ag
     // a runner brakes as a foot lands and pushes off again: in the steady run that is 0.2 to 0.3 m/s
     expect(again).toBeLessThan(0.35)
   }
+})
+
+// the way of the hips over a flight goes on sinking to a next tread: at the foot of the stairs there is none, and they were asked for 6 cm more than the leg has
+describe('the last landing at the foot of the stairs', () => {
+  /** the knee that lands, degrees, 0.1, 0.2 and 0.5 s after it did: 79 landings of 22 people bent it by 22, 26 and 15 there (tools/base-movimento/leave.py) */
+  test.each(RUNNERS)('%s: the knee gives as the foot lands, and not when the other one is on its way', (_, patch, seed) => {
+    for (const count of [3, 4]) {
+      const { person, rig } = body(patch, seed), m = new People(rig, person, known, drawOf(seed)), knee: Record<'l' | 'r', number[]> = { l: [], r: [] }, lands: { i: number; s: 'l' | 'r'; y: number }[] = []
+      let down = { l: true, r: true }
+      m.command({ action: 'walk' })
+      for (let i = 0; i < 9 * FPS; i++) {
+        if (i === FPS) m.command({ action: 'stairs', direction: 'down', count })
+        const f = m.advance(1 / FPS)
+        for (const s of ['l', 'r'] as const) (knee[s].push(legAngles(f, s).knee), f.contact[s] && !down[s] && lands.push({ i, s, y: f.step[s].y }))
+        down = { ...f.contact }
+      }
+      const floor = Math.min(...lands.map((q) => q.y)), { i, s } = lands.find((q) => q.y < floor + 0.01)!, at = (t: number) => knee[s][i + Math.round(t * FPS)]
+      expect(Math.max(at(0.1), at(0.2))).toBeGreaterThan(14)
+      expect(at(0.5)).toBeLessThan(Math.max(at(0.1), at(0.2)) + 4)
+    }
+  })
 })
 
 // ours let go of the recorded swing at half of the speed: the forearm that was coming up sank before it got there
