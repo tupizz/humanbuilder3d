@@ -114,19 +114,19 @@ These fail today, with the worst body and how many of the five fail.
 | Movement | Engine alone fails | The page fails |
 | --- | --- | --- |
 | stand | nothing | nothing |
-| stand to walk | trembles 4 (old, 4 of 5); speed 1.9 x (tall, 5 of 5) | trembles 1 (man, 1 of 5); speed 1.6 x (man, 1 of 5) |
-| walk | speed 1.8 x (small, 4 of 5); trembles 13 (small, 3 of 5) | trembles 2 (small, 3 of 5); speed 1.5 x (heavy, 1 of 5) |
-| walk to stand | trembles 2 (small, 3 of 5); speed 1.6 x (man, 2 of 5) | speed 1.5 x (old, 1 of 5) |
-| stand to run | trembles 4 (old, 5 of 5) | trembles 1 (tall, 3 of 5) |
-| run | jolt 105.4 g (man, 4 of 5); trembles 15 (old, 5 of 5); falls 0.8 g off (tall, 4 of 5); speed 1.8 x (man, 2 of 5) | trembles 2 (small, 4 of 5) |
-| run to stand | jolt 159.2 g (tall, 4 of 5); trembles 13 (heavy, 5 of 5); speed 2.1 x (tall, 4 of 5); falls 2 g off (tall, 1 of 5) | nothing |
-| walk to run | jolt 96.1 g (tall, 3 of 5); trembles 10 (tall, 5 of 5); falls 0.8 g off (man, 4 of 5); speed 1.8 x (man, 3 of 5) | trembles 2 (heavy, 4 of 5) |
-| run to walk | jolt 237.3 g (small, 4 of 5); trembles 12 (heavy, 5 of 5); speed 4.4 x (small, 5 of 5); falls 1.9 g off (tall, 1 of 5) | trembles 2 (old, 2 of 5) |
-| walk, turning | trembles 12 (small, 5 of 5); speed 1.8 x (small, 4 of 5) | trembles 2 (old, 1 of 5) |
+| stand to walk | trembles 4 (old, 4 of 5); speed 1.9 x (tall, 5 of 5) | trembles 1 (man, 1 of 5); speed 1.5 x (man, 1 of 5) |
+| walk | speed 1.8 x (small, 4 of 5); trembles 13 (small, 3 of 5) | trembles 1 (small, 1 of 5) |
+| walk to stand | trembles 2 (small, 3 of 5); speed 1.6 x (man, 2 of 5) | nothing |
+| stand to run | trembles 4 (old, 5 of 5) | nothing |
+| run | jolt 107.4 g (man, 4 of 5); trembles 15 (old, 5 of 5); falls 0.8 g off (tall, 4 of 5); speed 1.5 x (tall, 2 of 5) | trembles 2 (small, 3 of 5) |
+| run to stand | jolt 164.5 g (tall, 4 of 5); trembles 13 (heavy, 5 of 5); speed 2.1 x (tall, 4 of 5); falls 2 g off (tall, 1 of 5) | nothing |
+| walk to run | jolt 76 g (man, 3 of 5); trembles 9 (tall, 5 of 5); falls 0.8 g off (man, 4 of 5); speed 1.7 x (small, 1 of 5) | trembles 2 (heavy, 3 of 5) |
+| run to walk | jolt 241.8 g (small, 4 of 5); trembles 13 (heavy, 5 of 5); speed 4.4 x (small, 4 of 5); falls 1.9 g off (tall, 1 of 5) | trembles 1 (old, 2 of 5) |
+| walk, turning | trembles 12 (small, 5 of 5); speed 1.8 x (small, 4 of 5) | nothing |
 | stand, turning | nothing | nothing |
-| run, turning | jolt 127.7 g (tall, 4 of 5); trembles 19 (old, 5 of 5); falls 2.1 g off (tall, 2 of 5); speed 1.8 x (small, 3 of 5) | trembles 2 (tall, 5 of 5); speed 1.7 x (small, 3 of 5) |
+| run, turning | jolt 132 g (tall, 4 of 5); trembles 18 (old, 5 of 5); falls 2.1 g off (tall, 2 of 5); speed 1.9 x (small, 4 of 5) | trembles 2 (tall, 5 of 5); speed 1.7 x (small, 3 of 5) |
 | crouch and up | nothing | nothing |
-| stairs up | trembles 17 (old, 5 of 5) | trembles 2 (man, 2 of 5) |
+| stairs up | trembles 13 (old, 5 of 5) | trembles 2 (man, 2 of 5) |
 | stairs down | trembles 22 (man, 5 of 5); sinks 3.9 mm (small, 1 of 5); jolt 63.9 g (heavy, 1 of 5) | nothing |
 
 Added up over the five bodies the engine fails 120 checks and the page 36.
@@ -250,18 +250,19 @@ The time of the foot on the floor is read from the markers alone.
 `src/motion/safety.test.ts` checks foot slide, penetration, ground force, speed jumps and limbs for six extreme adults.
 Every check that fails is written in `docs/move-baseline.json` with its value.
 `tools/known.ts` expects exactly those to fail: the suite is red when a new one fails, when one gets worse by more than 2 %, and when one passes and its name is still in the list.
+Our old engine alone is judged by a list of its own, `docs/engine-baseline.json`, with `npm run check:engine`: `src/life/waiting.ts` and `src/motion/walk.ts` still move people by it.
 `KNOWN=off npx vitest run src/motion` judges them all plainly, and the first lines of `tools/move-baseline.ts` say how to write the list again.
 
-The list holds 57 of 1269 checks, and it held 135 before stairs and crouching were learned.
+The list holds 46 of 1269 checks, and it held 135 before stairs and crouching were learned.
 For the six extreme adults of `safety.test.ts`, 8 of 192 checks fail: 3 while running, 5 in a chain of orders.
-The last time it was written, for the body of `body-real-1h` and the first step, the stop and the crouch repaired on it, seven names left it and one came: the right knee of the old adult turns back for one tick as a walk becomes a run.
+It was written again for the body of `body-real-1h`, with the first step, the stop, the crouch and the landing of the foot repaired on it.
+Since then 18 names left it and one came: the right knee of the heavy adult turns back for one tick as a run becomes a walk.
 [docs/move-failures.md](move-failures.md) puts the longer list of our old engine beside the page, name by name.
-Six of the 57 are worse than before stairs and crouching were learned, by more than 2 %:
+Five of the 46 are worse than before stairs and crouching were learned, by more than 2 %:
 
 | check | before | now | limit |
 | --- | --- | --- | --- |
-| heavy adult, running, least push of the floor | -0.0068 | -0.0078 | 0 |
-| small adult, running, least push of the floor | -0.0119 | -0.0123 | 0 |
+| small adult, running, least push of the floor | -0.0119 | -0.0124 | 0 |
 | man, running and turning, speed of a joint against the fastest reference | 1.58 | 1.62 | 1.5 |
 | tall, running and turning, ticks of trembling | 1 | 2 | 0 |
 | man, up a flight of 0.146 m, share of the cycle in the band | 0.83 | 0.76 | 0.9 |
@@ -272,10 +273,10 @@ A test stops at its first miss, so the list can hide a second one behind it.
 What still fails, by kind:
 
 - Joints, 16 checks: hip, knee or ankle leave the band for 12 to 37 % of the cycle, walking, running and on stairs.
-- Trembling, 25 checks: one or two ticks in a hip, a knee or an ankle, most of them while running or as somebody sets off.
-- Speed of a joint, 6 checks: up to 1.66 times the fastest reference, half of them in turns while running.
+- Trembling, 17 checks: one or two ticks in a hip, a knee or an ankle, most of them while running.
+- Speed of a joint, 4 checks: up to 1.66 times the fastest reference, three of them in turns while running.
 - The floor would have to pull, or push from outside the sole, 7 checks: running, and a chain of orders given one on top of another.
-- Three of their own: a heavy runner's speed does not carry over in one moment, two walking cycles of the old adult differ by 10.3 degrees, and a shin four ticks ahead reads 1.6 times the fastest reference.
+- Two of their own: a heavy runner's speed does not carry over in one moment, and a shin four ticks ahead reads 1.6 times the fastest reference.
 
 One defect has no check yet: somebody of 2 m who runs straight into a flight of stairs can jolt by 90 to 95 g, because the hips drop about 25 cm.
 Everybody else tried stays at 40 g or less there.

@@ -3,22 +3,27 @@
  "failures": [
   {
    "name": "a shin four ticks ahead and the whole walk is not",
-   "value": 1.6017,
+   "value": 1.6016,
    "limit": 1.5
   },
   {
    "name": "heavy adult chain the floor only pushes, and from under the feet",
-   "value": -0.10832,
+   "value": -0.1094,
    "limit": 0
   },
   {
    "name": "heavy adult run speed carries over from one moment to the next",
-   "value": 0.57832,
+   "value": 0.57579,
    "limit": 0.5
   },
   {
    "name": "heavy adult run the floor only pushes, and from under the feet",
-   "value": -0.0078253,
+   "value": -0.0048743,
+   "limit": 0
+  },
+  {
+   "name": "heavy run to walk trembles",
+   "value": 1,
    "limit": 0
   },
   {
@@ -32,28 +37,13 @@
    "limit": 0
   },
   {
-   "name": "heavy stand to run trembles",
-   "value": 1,
-   "limit": 0
-  },
-  {
-   "name": "heavy walk speed x",
-   "value": 1.532,
-   "limit": 1.5
-  },
-  {
    "name": "heavy walk to run trembles",
    "value": 2,
    "limit": 0
   },
   {
    "name": "lean adult chain the floor only pushes, and from under the feet",
-   "value": -0.66851,
-   "limit": 0
-  },
-  {
-   "name": "man run to walk trembles",
-   "value": 2,
+   "value": -0.66938,
    "limit": 0
   },
   {
@@ -107,13 +97,8 @@
    "limit": 0
   },
   {
-   "name": "man stand to run trembles",
-   "value": 1,
-   "limit": 0
-  },
-  {
    "name": "man stand to walk speed x",
-   "value": 1.6114,
+   "value": 1.5117,
    "limit": 1.5
   },
   {
@@ -127,11 +112,6 @@
    "limit": 0
   },
   {
-   "name": "man walk trembles",
-   "value": 2,
-   "limit": 0
-  },
-  {
    "name": "man walking at 1.26 m/s joints",
    "value": 0.70732,
    "limit": 0.9
@@ -142,13 +122,8 @@
    "limit": 0.9
   },
   {
-   "name": "old one walk cycle into the next angle deg",
-   "value": 10.322,
-   "limit": 10
-  },
-  {
    "name": "old run to walk trembles",
-   "value": 2,
+   "value": 1,
    "limit": 0
   },
   {
@@ -162,33 +137,13 @@
    "limit": 0
   },
   {
-   "name": "old walk to run trembles",
-   "value": 1,
-   "limit": 0
-  },
-  {
-   "name": "old walk to stand speed x",
-   "value": 1.52,
-   "limit": 1.5
-  },
-  {
-   "name": "old walk trembles",
-   "value": 1,
-   "limit": 0
-  },
-  {
-   "name": "old walk, turning trembles",
-   "value": 2,
-   "limit": 0
-  },
-  {
    "name": "small adult chain the floor only pushes, and from under the feet",
-   "value": -0.59946,
+   "value": -0.60011,
    "limit": 0
   },
   {
    "name": "small adult run the floor only pushes, and from under the feet",
-   "value": -0.01237,
+   "value": -0.012353,
    "limit": 0
   },
   {
@@ -213,32 +168,22 @@
   },
   {
    "name": "small walk trembles",
-   "value": 2,
-   "limit": 0
-  },
-  {
-   "name": "tall adult chain the floor only pushes, and from under the feet",
-   "value": -0.68669,
-   "limit": 0
-  },
-  {
-   "name": "tall run trembles",
    "value": 1,
    "limit": 0
   },
   {
+   "name": "tall adult chain the floor only pushes, and from under the feet",
+   "value": -0.68797,
+   "limit": 0
+  },
+  {
    "name": "tall run, turning speed x",
-   "value": 1.5458,
+   "value": 1.5459,
    "limit": 1.5
   },
   {
    "name": "tall run, turning trembles",
    "value": 2,
-   "limit": 0
-  },
-  {
-   "name": "tall stand to run trembles",
-   "value": 1,
    "limit": 0
   },
   {
@@ -273,7 +218,7 @@
   },
   {
    "name": "woman walking at 1.26 m/s joints",
-   "value": 0.73171,
+   "value": 0.70732,
    "limit": 0.9
   },
   {
@@ -283,7 +228,7 @@
   },
   {
    "name": "young adult chain the floor only pushes, and from under the feet",
-   "value": -0.6548,
+   "value": -0.65552,
    "limit": 0
   }
  ]
