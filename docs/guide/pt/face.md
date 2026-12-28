@@ -51,18 +51,17 @@ Estes cortes parecem prontos, com os tipos para os quais cada um foi feito:
 
 | Tipo | Cortes |
 | --- | --- |
-| `straight`, `wavy` | `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `pixie`, `bob`, `lob` |
+| `straight`, `wavy` | `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `pixie`, `bob`, `lob`, `long` |
 | `straight`, `wavy`, `curly` | `crewcut` |
-| `curly` | `curlytop`, `curlycrop` |
-| `coily` | `coilfade`, `coils`, `afro`, `cornrows` |
-| os quatro | `buzz` |
+| `curly` | `curlytop`, `curlycrop`, `rounded` |
+| `coily` | `coilfade`, `coils`, `afro`, `boxbraids`, `cornrows`, `locs` |
 
 Os [outros cortes](../../parameters.md#hair-styles) funcionam, mas ainda parecem inacabados.
 Se você não informa nem corte nem comprimento, a seed só sorteia cortes prontos.
 `describe().finishedStyles` traz a lista para o seu próprio menu.
 
 `length` pede qualquer corte daquele comprimento, por exemplo `short` ou `bald`.
-O sorteado pode ser um corte inacabado: hoje, todos os de `long`, `tied` e `locs` são.
+O sorteado pode ser um corte inacabado: hoje, todos os de `shaved` e `tied` são.
 Um `style` vale mais do que um `length`, mesmo quando o corte foi definido antes.
 Desfaça o corte para mudar pelo comprimento:
 
