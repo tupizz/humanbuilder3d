@@ -20,6 +20,8 @@ export interface Ribbons {
   /** how many of the indices belong to ropes, and to ropes and stubble */
   ropes: number
   stubble: number
+  /** where the single hairs begin that follow all locks; the end of the list if they are mixed with them */
+  singles: number
   /** only on lashes: lid and place along its edge, so that they can follow a moving lid */
   edge?: Float32Array
   skinIndex: Uint16Array
@@ -125,6 +127,8 @@ export interface RibbonOptions {
   mixed?: boolean
   /** neighbours lie side by side and shine as one */
   sleek?: boolean
+  /** the first locks of the list cover the whole head by themselves, wide ones before narrow ones */
+  covers?: boolean
 }
 
 /** The points of a strand that its shape needs: leaving out the others moves it by less than `close`. */
@@ -188,19 +192,42 @@ const SOFT = 0.022
 const AROUND = 0.012, TOGETHER = 0.7
 
 /** Every part of the list holds a fair share of the locks, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
-function fair(strands: Strand[], mixed: boolean): Strand[] {
-  const turn = (i: number) => (i * 0.6180339887) % 1
+function fair(strands: Strand[], mixed: boolean, covers: boolean): Strand[] {
+  const early = covers ? covering(strands) : undefined
+  const turn = (i: number) => early?.get(i) ?? (i * 0.6180339887) % 1
   return strands.map((s, i) => ({ s, at: turn(i) + (s.edge ? s.edge[0] % 2 : s.column === Column.hair && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false }: RibbonOptions): Ribbons {
-  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
+/** Each next lock is the one that lies furthest from all before it, by its root and its middle; 0..1 for each lock. Picked by chance, a few would leave slits. */
+function covering(strands: Strand[]): Map<number, number> {
+  const locks = strands.flatMap((s, i) => (s.column < Column.hair ? [i] : [])), count = locks.length, turns = new Map<number, number>()
+  const spots = new Float32Array(count * 6), wide = locks.map((i) => strands[i].width), far = new Float32Array(count).fill(1)
+  locks.forEach((i, k) => { const p = strands[i].points, middle = Math.floor(p.length / 6) * 3; for (let c = 0; c < 3; c++) (spots[k * 6 + c] = p[c]), (spots[k * 6 + 3 + c] = p[middle + c]) })
+  for (let done = 0, next = 0; done < count; done++) {
+    turns.set(locks[next], done / count)
+    far[next] = -1
+    const from = next * 6
+    let most = -1
+    for (let k = 0; k < count; k++) {
+      if (far[k] < 0) continue
+      let d = 0
+      for (let c = 0; c < 6; c++) d += (spots[k * 6 + c] - spots[from + c]) ** 2
+      if (d < far[k]) far[k] = d
+      const worth = far[k] * wide[k]
+      if (worth > most) (most = worth), (next = k)
+    }
+  }
+  return turns
+}
+
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, covers = false }: RibbonOptions): Ribbons {
+  const strands = fair(grown, mixed, covers), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
   let points = 0
   for (const k of kept) points += k.length
   const verts = points * 2
   const out: Ribbons = {
     positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
-    indices: new Uint32Array((points - strands.length) * 6), ropes: 0, stubble: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
+    indices: new Uint32Array((points - strands.length) * 6), ropes: 0, stubble: 0, singles: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
   }
   if (strands[0]?.edge) out.edge = new Float32Array(verts * 2)
   const d = new Float32Array(4)
@@ -265,6 +292,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
         out.indices[t++] = v - 4; out.indices[t++] = v - 1; out.indices[t++] = v - 2
       }
     }
+    if (mixed || s.column !== Column.hair) out.singles = t
     if (isRope(s.column)) out.ropes = t
     if (isRope(s.column) || isFlat(s.column)) out.stubble = t
   }
