@@ -371,7 +371,7 @@ export class Playing implements Source {
       if (piece.kind === 'stop' || piece.kind === 'halt') this.hang = piece.slows()
     }
   }
-  /** What the recordings miss of a flight, with one sample in 0.12 s: the push that begins it, its arc, the same speed ahead all the way, and the
+  /** What the recordings miss of a flight, with one sample in 0.035 s: the push that begins it, its arc, the same speed ahead all the way, and the
    *  knees that take the landing. `more` is what is left of the movement before, in metres at a time of the piece. */
   throw(more: (n: 'x' | 'y' | 'z', t: number) => number) {
     this.thrown = []

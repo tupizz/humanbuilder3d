@@ -359,8 +359,13 @@ From one tick of 1/60 s to the next, the way of the pelvis changes by at most 6 
 Somebody who stops from a run sinks no lower than the people we have: their hips came down by 7 to 11 % of the leg in four recorded stops, ours by 8 to 11 %.
 Before, it was 16 to 18 %, and for a moment they looked about to sit down; at 12 to 15 % a critic still said so of one of five.
 So their hips sink by 30 % less than the recorded ones do on our legs, and the leg that lands catches the fall of the flight within a quarter of a second: both are our choice.
-The recordings have a sample every 0.12 s, too few to show the push that begins a flight, so the body left the floor without one and fell.
+The recordings have a sample every 0.035 s, about three in a flight, too few to show the push that begins it, so the body left the floor without one and fell.
 Now it gets the push, the arc and the speed ahead that the time in the air asks for.
+
+People stop from a run faster than one expects.
+From the moment the braking foot is down the recorded ones took 0.8 to 0.9 s to stand nearly still from 2 to 2.6 m/s, and their hips were up again after 0.5 to 0.6 s; ours do the same within a tenth of a second.
+Their trunk went back by 8 to 11 degrees against how they stood, ours by 7 to 11.
+Four recordings of a few young people are all we have: nothing says how somebody old or heavy does it.
 
 The body of a runner who stops is further ahead of the foot that lands than the recorded one was.
 It used to be drawn back: four of seven people slowed down, one of them from 2.4 to 1.0 m/s in 0.15 s, and sped up again.
