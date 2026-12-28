@@ -10,7 +10,7 @@ import { scalpOf, shavedShare, whisker } from './scalp.ts'
 import { hairSpec } from './spec.ts'
 
 /** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
-export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
+export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity' | 'oil'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
   const spec = hairSpec(person)
   const places = placesOf(head)
   const scalp = scalpOf(places, spec, person.seed)
@@ -44,6 +44,10 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     under += (0.95 - under) * parts
     // White hair hands the light on from hair to hair.
     paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * spec.grey * smoothstep(15, 35, fromWhorl)))
+    // And it has no shine of its own: the more hair lies over it, the less.
+    const matt = density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, 12, d) * smoothstep(3, 14, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))) * (roped ? 0.45 : 1)
+    paint.oil[to] *= 1 - matt
+    paint.cavity[to] += (1 - paint.cavity[to]) * matt * (1 - 0.75 * spec.grey)
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
     const soft = spec.cut === 'short' ? 0.4 * smoothstep(-5, 11, d) * smoothstep(1, 0.4, spec.crown) : 0
     const shade = Math.max(under, soft, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
