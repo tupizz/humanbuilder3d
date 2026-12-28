@@ -1,13 +1,12 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
-import { forward, type Pose } from '../body/pose.ts'
+import { forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
-import { BENDING, fitter, moving, type Moves } from '../clothes/moves.ts'
+import { BENDING, facing, fitter, moving, type Moves } from '../clothes/moves.ts'
 import { creased, type Outfit } from '../clothes/outfit.ts'
 import { BREAK, HIGH, SEAM, STILL, WIDE, type Live, type Relief } from '../clothes/relief.ts'
 import type { JoinedPerson } from '../person/join.ts'
-import { vertexNormals } from '../person/part.ts'
 import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
@@ -89,15 +88,15 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(g.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
   geometry.setIndex(new THREE.BufferAttribute(indices, 1))
-  const mesh = new THREE.SkinnedMesh(geometry, material)
+  const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.bind(skeleton, new THREE.Matrix4())
   return {
     mesh,
-    move(cloth: Float32Array) {
+    move(cloth: Float32Array, matrices: Float64Array) {
       position.array.set(cloth)
-      vertexNormals(cloth, g.indices, normal.array as Float32Array<ArrayBuffer>)
+      face(cloth, matrices, normal.array as Float32Array)
       position.needsUpdate = normal.needsUpdate = true
     },
   }
@@ -132,9 +131,10 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (last && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return
       last = { pose: { ...pose, rotations: pose.rotations.slice() }, weights: { ...weights } }
       const cloth = (learnt ?? fitted)(pose)
-      live.set(creased(forward(measures.rest as Vec3[], pose).position as Vec3[]))
-      shirt.move(cloth.subarray(0, first))
-      trousers.move(cloth.subarray(first))
+      const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
+      live.set(creased(world.position as Vec3[]))
+      shirt.move(cloth.subarray(0, first), matrices)
+      trousers.move(cloth.subarray(first), matrices)
     },
     learn(moves) {
       const move = moving(moves), out = new Float32Array(moves.mean.length)

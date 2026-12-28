@@ -22,7 +22,7 @@ import { fold } from '../../src/body/folds.ts'
 import { relax, relaxed } from '../../src/body/relax.ts'
 import { FOLDS } from '../preview/subjects/learned.ts'
 import { forward } from '../../src/body/pose.ts'
-export const PEOPLE: Record<string, string> = { lean: 's=1&sx=1&a=28&h=1.78&f=0.1&m=21', average: 's=1&sx=0&a=30&h=1.63&f=0.29&m=17', heavy: 's=1&sx=1&a=45&h=1.72&f=0.38&m=22', heavywoman: 's=16&sx=0&a=65&h=1.62&f=0.44&m=18.5&fp=0.35', muscular: 's=15&sx=1&a=35&h=1.74&f=0.13&m=24&p.shoulders=1.5' }
+export const PEOPLE: Record<string, string> = { lean: 's=1&sx=1&a=28&h=1.78&f=0.1&m=21', average: 's=1&sx=0&a=30&h=1.63&f=0.29&m=17', heavy: 's=1&sx=1&a=45&h=1.72&f=0.38&m=22', heavywoman: 's=16&sx=0&a=65&h=1.62&f=0.44&m=18.5&fp=0.35', standard: 's=1', muscular: 's=15&sx=1&a=35&h=1.74&f=0.13&m=24&p.shoulders=1.5' }
 const r = Math.PI / 180
 /** the longest moment of a walking step */
 const step: Angles = { l: { leg: { flex: 27 * r, knee: 6 * r }, arm: { flex: -20 * r, abd: 8 * r, elbow: 12 * r } }, r: { leg: { flex: -16 * r, knee: 18 * r, dorsi: 6 * r }, arm: { flex: 18 * r, abd: 8 * r, elbow: 22 * r } } }
