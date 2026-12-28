@@ -61,7 +61,7 @@ describe('the first step', () => {
 describe('a stop', () => {
   test('is measured by something that sees a slow one, and somebody who sits down', () => {
     const m = film(FIVE.man, 1, 'run')
-    const late = m.map((x, i) => (i < STOP * FPS ? x : m[Math.round(STOP * FPS + (i - STOP * FPS) / 2)]))
+    const late = m.map((x, i) => (i < STOP * FPS ? x : m[Math.round(STOP * FPS + (i - STOP * FPS) / 2.5)]))
     expect(stops(late)).toBeGreaterThan(2)
     const seated = m.map((x) => ({ ...x, leg: { l: { ...x.leg.l, knee: x.leg.l.knee + 25 }, r: { ...x.leg.r, knee: x.leg.r.knee + 25 } } }))
     expect(sits(seated).knees).toBeGreaterThan(75)

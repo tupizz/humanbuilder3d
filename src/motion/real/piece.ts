@@ -32,6 +32,9 @@ export const put = (o: Place, x: number, z: number): [number, number] => {
   return [o.x + x * c + z * s, o.z - x * s + z * c]
 }
 
+/** the hips turn to their own rest from so long before the last foot lands until so long after it, seconds */
+const HOME = [0.35, 0.45]
+
 /** One recording, for a leg of this length, mirrored if the other foot is needed and played at `bend` times its speed. */
 export class Piece {
   seconds: number
@@ -152,6 +155,58 @@ export class Piece {
     const span = 0.3 / this.dt
     this.rows.height = height.map((h, i) => h - need.reduce((most, n, k) => Math.max(most, n * gentle(1.1 - Math.abs(i - k) / span)), 0))
   }
+  /** The first step no longer than `most`, in metres: a recorded one made as long as a walk took legs shorter than its own down by a hand. */
+  shorten(first: Side, most: number) {
+    const on = this.stands[first][1], stay = this.stands[other(first)][0], by = on.z - stay.z - most, leaves = this.stands[first][0].to
+    if (by <= 0) return
+    // the foot lands so much nearer to the hips, and they give the same back before the other one lands
+    const later = (from: number, to: number) => (v: number, i: number) => v - (by / this.leg) * smooth((i * this.dt - from) / (to - from))
+    for (const n of ['footZL', 'footZR']) this.rows[n] = this.rows[n].map(later(leaves, on.from))
+    this.rows.z = this.rows.z.map(later((leaves + on.from) / 2, mix(on.from, this.stands[other(first)][1]?.from ?? this.seconds, 0.7)))
+    for (const s of SIDES) for (const q of this.stands[s]) if (q.from >= on.from) q.z -= by
+  }
+  /** On both feet the knee of the one behind bends as it did in the recording: its heel rises for that, however the hips lie now. */
+  roll(shape: FootShape, half: number, by: number, was: Record<string, number[]>) {
+    const { height, x, z, turn } = this.rows, L = this.leg
+    for (const s of SIDES) {
+      const S = s.toUpperCase(), c = s === 'l' ? half : -half, pitch = this.rows['pitch' + S]
+      for (const q of this.stands[s]) {
+        const landed = Math.max(...this.stands[other(s)].filter((o) => o.from < q.to).map((o) => o.from))
+        if (q.to === Infinity || landed < 0) continue
+        this.rows['pitch' + S] = pitch.map((v, i) => {
+          const t = i * this.dt
+          if (t <= landed || t > q.to + 0.1) return this.rows['pitch' + S][i]
+          const hip: Vec3 = [x[i] * L + c * Math.cos(turn[i]), shape.ankle + height[i] * L, z[i] * L - c * Math.sin(turn[i])], far = (a: number) => { const k = planted(shape, q.x, 0, q.z, q.yaw, a).ankle; return Math.hypot(k[0] - hip[0], k[1] - hip[1], k[2] - hip[2]) }
+          const own = Math.min(1, Math.hypot(was.x[i] + (c * Math.cos(turn[i])) / L - was['footX' + S][i], was.height[i] - was['footY' + S][i], was.z[i] - (c * Math.sin(turn[i])) / L - was['footZ' + S][i])), knee = 2 * Math.acos(own)
+          // a knee read too bent as it carries is read well as it lets go
+          const w = smooth((t - landed) / Math.max(0.05, q.to - landed)), wants = mix(far(v), Math.cos(Math.max(Math.min(knee, 6 * deg), knee - by * (1 - w)) / 2) * L, w)
+          let lo = Math.max(-68 * deg, v - 40 * deg), hi = v
+          if (lo >= hi || far(hi) <= wants) return v
+          for (let n = 0; n < 14; n++) far((lo + hi) / 2) > wants ? (hi = (lo + hi) / 2) : (lo = (lo + hi) / 2)
+          return hi
+        })
+      }
+    }
+  }
+  /** When somebody who stops is down to half of the speed they came with, and when they as good as stand. */
+  slows(): [number, number] {
+    const { x, z } = this.rows, w = Math.max(1, Math.round(0.1 / this.dt)), fast = (i: number) => { const a = Math.max(0, i - w), b = Math.min(z.length - 1, i + w); return Math.hypot(x[b] - x[a], z[b] - z[a]) / (b - a) }
+    const top = fast(Math.round(this.from / this.dt) + w), last = (share: number) => z.findLastIndex((_, i) => fast(i) > share * top) * this.dt, half = last(0.5)
+    return [half, Math.max(half + 0.6, last(0.1))]
+  }
+  /** what the recording says, by name: shares of the leg and radians */
+  get said() {
+    return { ...this.rows }
+  }
+  /** The recorded people come to rest with their hips further ahead of their feet than this one does: hips on their way to `x`, `y`,
+   *  `z` as the last foot lands do not go on to where theirs stayed, to creep back from there. */
+  comes(x: number, y: number, z: number) {
+    const last = Math.max(...SIDES.map((s) => this.stands[s].at(-1)!.from))
+    for (const [n, to] of [['x', x], ['height', y], ['z', z]] as const) {
+      const by = to / this.leg - this.rows[n].at(-1)!
+      this.rows[n] = this.rows[n].map((v, i) => v + by * smooth((i * this.dt - last + HOME[0]) / (HOME[0] + HOME[1])))
+    }
+  }
   /** where it is taken up, seconds: feet that had left the floor by then never stood */
   from = 0
   enter(at: number) {
@@ -199,6 +254,8 @@ export class Playing implements Source {
   protected readonly leg: number
   private readonly hands: Body
   protected readonly rest?: { body: Body; from: number; long: number }
+  /** while somebody stops: from when until when the arms come to hang */
+  private readonly hang?: [number, number]
   /** when the last foot lands */
   private readonly last: number = Infinity
   constructor(piece: Piece, at: Place, leg: number, shape: FootShape, hands: Body, rest?: Body, when?: { from: number; long: number }) {
@@ -213,6 +270,7 @@ export class Playing implements Source {
       this.last = last
       const from = Math.max(last + 0.1, piece.seconds - 1.2)
       this.rest = { body: rest, from, long: 1.5, ...when }
+      if (piece.kind === 'stop' || piece.kind === 'halt') this.hang = piece.slows()
     }
   }
   /** the last foot has landed and the body is quiet */
@@ -240,6 +298,8 @@ export class Playing implements Source {
     const still = this.rest ? gentle((t - this.rest.from) / this.rest.long) : 0
     if (this.rest) {
       const w = still, to = this.rest.body
+      // the arms sink with the speed: the recorded ones swung on for a second over feet that stood, one elbow after the other
+      if (this.hang) { const [a, b] = this.hang, sunk = gentle((t - a) / (b - a)); for (const s of SIDES) for (const n of ['flex', 'abd', 'rot', 'elbow']) body[`${s}.${n}`] = mix(body[`${s}.${n}`], to[`${s}.${n}`], sunk) }
       for (const n of Object.keys(body)) body[n] += (n === 'turn' || n === 'face' ? wrap(to[n] - body[n]) : to[n] - body[n]) * w
       if (t > this.rest.from) state = 'stand'
     }

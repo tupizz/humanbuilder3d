@@ -83,6 +83,8 @@ class Walking implements Source {
 
 /** From this age on a stop takes the second step, years; and how much faster than recorded one step still stops a walk. */
 const SURE = 60, QUICK = 1.5
+/** the first step against those of the walk it leads to: the middle of the five recorded */
+const FIRST = 0.95
 /** a first step begins this long before its foot leaves the floor, seconds: people lean before they step */
 const LEAN = 0.26
 
@@ -339,6 +341,7 @@ export class People {
     const [rx, rz] = put(at, mx, mz), b = this.ease.body, [px, pz] = put({ ...at, x: rx, z: rz }, b.x, b.z)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + at.heading, face: b.face + at.heading }
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
+    piece.comes(mx + b.x, b.y - this.shape.ankle, mz + b.z)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
     this.change(new Playing(piece, at, this.leg, this.shape, this.body, rest), dt)
   }
@@ -359,8 +362,11 @@ export class People {
     at.x = stands[stay].x - x
     at.z = stands[stay].z - z
     for (const s of SIDES) pin(piece.stands[s][0], stands[s], at)
+    const said = piece.said
+    piece.shorten(free, FIRST * gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') * this.leg)
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
+    piece.roll(this.shape, this.rig.measures.joints.hip[0], TOO_BENT, said)
     piece.enter(Math.max(0, piece.stands[free][0].to - LEAN))
     // the gait takes over at the very moment the last foot is down
     piece.seconds = piece.stands[foot].at(-1)!.from
