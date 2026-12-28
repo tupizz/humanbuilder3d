@@ -1,4 +1,4 @@
-# python3 -I src/skin/fit_issa.py <ISSA xlsx> : prints the numbers of src/skin/tone/spectra.ts.
+# python3 -I tools/skin/fit_issa.py <ISSA xlsx> : prints the numbers of tools/skin/issa.ts and tools/skin/cie.ts.
 # Data: International Skin Spectra Archive, doi:10.6084/m9.figshare.28228571 (CC BY 4.0). Not kept in the repository.
 import math, re, sys, zipfile, xml.etree.ElementTree as ET
 
