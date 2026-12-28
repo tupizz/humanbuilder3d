@@ -19,8 +19,8 @@ const panel = document.querySelector<HTMLElement>('#panel')!
 const sheet = document.querySelector<HTMLElement>('#sheet')!
 const tabs = document.querySelector<HTMLElement>('#tabs')!
 const stage = await createStage(canvas, stageOptionsFromUrl(location.search))
-let seen!: () => void
-const first = new Promise<void>((yes) => (seen = yes))
+let stands!: () => void, seen!: () => void
+const made = new Promise<void>((yes) => (stands = yes)), first = new Promise<void>((yes) => (seen = yes))
 const store = createStore(), curtain = createCurtain(stage, seen)
 standOn(stage)
 expect(() => store.next(2))
@@ -42,7 +42,7 @@ const show = (id: string) => {
   unmount?.()
   panel.replaceChildren()
   stage.reframe()
-  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel, arrived: curtain.lift })
+  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel, arrived: () => (stands(), curtain.lift()) })
   cover()
 }
 const opens = views.find((v) => v.id === wanted) ?? views[0]
@@ -53,4 +53,4 @@ const draw = (id: string) => {
 }
 languageButton(document.querySelector<HTMLElement>('#language')!, () => draw(current))
 if (opens) draw(opens.id)
-begin({ first, others: [...store.next(2), ...views.flatMap((v) => v.people?.() ?? [])] })
+begin({ made, first, others: [...store.next(2), ...views.flatMap((v) => v.people?.() ?? [])] })
