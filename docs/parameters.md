@@ -51,4 +51,4 @@ The range of the weight follows from the height and the sex, and `weightLimits(p
 ## Hair styles
 
 These cuts look finished: `crewcut`, `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `curlytop`, `coilfade`, `pixie`, `curlycrop`, `coils`, `afro`, `bob`, `lob`, `rounded`, `long`, `boxbraids`, `cornrows`, `locs`.
-The others work and still look rough.
+These are experimental, they work and still look rough: `buzz`, `bixie`, `curtains`, `flow`, `mullet`, `frenchbob`, `shag`, `bigafro`, `layers`, `longbangs`, `wolf`, `ponytail`, `hightail`, `bun`, `puff`, `twists`.

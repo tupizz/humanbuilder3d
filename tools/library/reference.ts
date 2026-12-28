@@ -17,7 +17,7 @@ const range = (r?: readonly [number, number]) => (r ? `${show(r[0])} to ${show(r
 const options = (f: Field) => f.values ? f.values.map((v) => `\`${v}\``).join(', ') : f.female && f.male && range(f.female) !== range(f.male) ? `women ${range(f.female)}, men ${range(f.male)}` : range(f.female)
 
 export function parameters(): string {
-  const { person, finishedStyles } = fields(), rows = person.map((f) => `| \`${f.name}\` | ${f.about} | ${options(f) || (f.unit === '0 or more' ? '0 or more' : 'see below')} | ${f.unit && f.unit !== '0 or more' ? f.unit.replace(/, range from the height$/, '') : ''} | ${f.name === 'seed' ? '1 in `createPerson`; the next number in `people.add`' : 'from the seed'} |`)
+  const { person, finishedStyles } = fields(), experimental = STYLE_NAMES.filter((s) => !finishedStyles.includes(s)), rows = person.map((f) => `| \`${f.name}\` | ${f.about} | ${options(f) || (f.unit === '0 or more' ? '0 or more' : 'see below')} | ${f.unit && f.unit !== '0 or more' ? f.unit.replace(/, range from the height$/, '') : ''} | ${f.name === 'seed' ? '1 in `createPerson`; the next number in `people.add`' : 'from the seed'} |`)
   return `# Options of a person
 
 ${NOTE}
@@ -42,7 +42,7 @@ The range of the weight follows from the height and the sex, and \`weightLimits(
 ## Hair styles
 
 These cuts look finished: ${finishedStyles.map((s) => `\`${s}\``).join(', ')}.
-The others work and still look rough.
+These are experimental, they work and still look rough: ${experimental.map((s) => `\`${s}\``).join(', ')}.
 `
 }
 

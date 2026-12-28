@@ -56,12 +56,12 @@ These cuts look finished, with the types that each was made for:
 | `curly` | `curlytop`, `curlycrop`, `rounded` |
 | `coily` | `coilfade`, `coils`, `afro`, `boxbraids`, `cornrows`, `locs` |
 
-The [other cuts](../parameters.md#hair-styles) work and still look rough.
+The [other cuts](../parameters.md#hair-styles) are experimental: they work and still look rough.
 If you name neither a cut nor a length, the seed only draws finished ones.
 `describe().finishedStyles` has the list for your own menu.
 
 `length` asks for any cut of that length, for example `short` or `bald`.
-It may draw a rough one: today every cut under `shaved` and `tied` is.
+It may draw an experimental one: today every cut under `shaved` and `tied` is.
 A `style` wins over a `length`, also when the style was set earlier.
 Take it back to change by length:
 
