@@ -84,6 +84,7 @@
   .show:is(.face, .hair, .age, .skin) { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: end; padding-left: clamp(24px, 2.6vw, 40px); }
   .show:is(.face, .hair, .age, .skin) > div:last-child { position: static; order: -1; padding-bottom: 24px; }
   .heads img { width: 25%; min-width: 230px; }
+  .age .heads img { width: calc((100% - 4px) / 3); }
   .hair .heads { flex-wrap: wrap; }
   .skin .heads img { width: 20%; min-width: 0; }
   .hair .heads img { width: calc(20% - 2px); min-width: 0; }

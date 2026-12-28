@@ -7,12 +7,15 @@
 .examples section > * { min-width: 0; }
 .examples h2 { font-size: 30px; }
 .examples h2 a { text-decoration: none; }
-.examples h3 { margin: 0 0 8px; font: 14px/1.4 var(--mono); color: var(--soft); letter-spacing: 0; }
+.examples h3 { display: flex; align-items: center; min-height: 36px; margin: 0 0 8px; font: 14px/1.4 var(--mono); color: var(--soft); letter-spacing: 0; }
 .examples .code + h3 { margin-top: 24px; }
 .examples .told > * + * { margin-top: 14px; }
 .examples .told p code { font: 0.88em var(--mono); }
 .examples .told img { width: 100%; border-radius: 14px; }
-.examples .files .code pre { max-height: 560px; overflow: auto; }
+/* the button stands beside the name of the file, so the lines have the whole box */
+.examples .files .code:not([data-kind='sh']) { grid-template-columns: minmax(0, 1fr); }
+.examples .files .code:not([data-kind='sh']) .copy { position: absolute; top: -44px; right: 0; margin: 0; }
+.examples .files .code:not([data-kind='sh']) pre { max-height: 560px; padding-top: 18px; overflow: auto; }
 @media (min-width: 1000px) {
   .examples section { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; margin-top: 88px; }
   .examples .told { position: sticky; top: 84px; align-self: start; }
