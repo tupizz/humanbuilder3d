@@ -23,7 +23,7 @@ import { Clearance } from './clear.ts'
 import type { Doing } from './doing.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
-import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, wrap, type Side } from './legs.ts'
+import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, within, wrap, type Side } from './legs.ts'
 import type { Known } from './known.ts'
 import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
 
@@ -536,7 +536,6 @@ export class People {
   /** Where the eyes look, as far as neck and head turn: somebody bent double looked at the wall by arching the upper back too, which our trunk does not have. */
   private sight(b: Body, pelvis: { tilt: number; list: number }, spine: { flex: number; side: number }) {
     const bow = pelvis.tilt + spine.flex, level = pelvis.list - spine.side
-    const within = (v: number, from: number, to: number) => (Math.abs(v) < from ? v : Math.sign(v) * (from + (to - from) * Math.tanh((Math.abs(v) - from) / (to - from))))
     const down = bow + within(b.look - bow, 35 * deg, 52 * deg)
     // the neck takes half of a deep look down, on top of how far it is carried ahead
     return { yaw: b.face, pitch: -down, tilt: within(level + b.roll, 24 * deg, 40 * deg) - level, forward: Math.min(this.gait.mover.traits.neck * deg, 27 * deg - Math.max(0, down) / 2) }
@@ -602,9 +601,9 @@ export class People {
           st.slow = now.goal.ankle.map((k, i) => ((st.goes?.[i] ?? 0) - (k - q.ankle[i]) / dt) * bent) as Vec3
           st.fix = { p: [0, 1, 2].map((k) => g.ankle[k] - q.ankle[k]) as Vec3, yaw: wrap(g.yaw - q.yaw), pitch: g.pitch - q.pitch, toes: (g.toes ?? 0) - (q.toes ?? 0) }
         }
-        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.05) * (1 - u)
+        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), soon = 1 - smooth(u * 1.35), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.05) * (1 - u)
         const goal: FootGoal = {
-          ankle: now.goal.ankle.map((k, i) => k + st.fix.p[i] * w + st.rate[i] * run + (st.slow?.[i] ?? 0) * lag) as Vec3,
+          ankle: now.goal.ankle.map((k, i) => k + st.fix.p[i] * soon + st.rate[i] * run + (st.slow?.[i] ?? 0) * lag) as Vec3,
           pitch: now.goal.pitch + st.fix.pitch * quick, yaw: now.goal.yaw + st.fix.yaw * w, toes: (now.goal.toes ?? 0) + st.fix.toes * quick,
         }
         const q = goalSole(this.shape, goal), clear = 0.012 * smooth(u * 5) * smooth((1 - u) * 5)

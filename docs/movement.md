@@ -338,7 +338,9 @@ It still saw arms that hardly move on stairs and on the spot, somebody frozen wh
 A third critic, just as new, saw only the ten dressed films of crouch and stairs again after those two repairs.
 The crouch went 15, 0, 0.
 The steps themselves went 5, 0, 0, the approach 1, 1, 3, and the way off the stairs 0, 5, 0.
-Told to stop while still slow from the stairs, two of the five take a stop recorded from a faster walk: they sag onto a bent knee, and it can be noticed.
+Told to stop just after the stairs, two of the five sagged onto a bent knee, and it could be noticed.
+That was one of the five recorded stops, on the level too: its hips sway by 14 degrees where the others stay within 7, and the leg in the air had to fold up under them.
+The hips now lean by no more than 8 degrees in a stop and in the first steps.
 Hands still go out in parallel on the way into the crouch, the pose at the bottom is frozen, and arms hardly move on stairs.
 
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 6, and puts the longer list of our old engine beside the page, name by name.

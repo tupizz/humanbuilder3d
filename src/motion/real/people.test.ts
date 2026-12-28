@@ -144,6 +144,31 @@ describe('the last landing at the foot of the stairs', () => {
   })
 })
 
+// two of the five recorded stops are of somebody whose hips sway by 14 degrees: the hip of the leg in the air came 4 cm down, and its knee had to bend to 79
+describe('the steps that end a walk', () => {
+  /** the most a knee of the recordings bends in them, degrees: 66, 62, 65, 69 and 67 */
+  const MOST = 69
+  /** the most the knees bend, and the hips lean, from the order on */
+  const ends = (patch: PersonPatch, seed: number, piece: number, slow?: number) => {
+    const { person, rig } = body(patch, seed), m = new People(rig, person, known, drawOf(seed)), out = { knee: 0, list: 0 }
+    m.only = { kind: 'stop', piece }
+    m.command({ action: 'walk', ...(slow && { speed: slow }) })
+    for (let i = 0; i < 6 * FPS; i++) {
+      if (i === 3.5 * FPS) m.command({ action: 'stop' })
+      const f = m.advance(1 / FPS)
+      if (i > 3.5 * FPS + 6) out.knee = Math.max(out.knee, legAngles(f, 'l').knee, legAngles(f, 'r').knee), out.list = Math.max(out.list, Math.abs(f.angles.pelvis!.list! * 57.3))
+    }
+    return out
+  }
+  test.each(RUNNERS)('%s: no knee bends 6 degrees more than any recorded one, and the hips lean as in a walk', (_, patch, seed) => {
+    for (const piece of [0, 1, 2, 3, 4]) for (const slow of [undefined, 0.85]) {
+      const { knee, list } = ends(patch, seed, piece, slow)
+      expect.soft(knee, `recording ${piece} at ${slow ?? 'their own'} speed`).toBeLessThan(MOST + 6)
+      expect.soft(list, `recording ${piece} at ${slow ?? 'their own'} speed`).toBeLessThan(9)
+    }
+  })
+})
+
 // ours let go of the recorded swing at half of the speed: the forearm that was coming up sank before it got there
 describe('the arms of a runner who stops', () => {
   const half = (z: readonly number[], w: number, from: number) => { const v = z.map((_, i) => z[Math.min(z.length - 1, i + w)] - z[Math.max(0, i - w)]), top = Math.max(...v.slice(from + w, from + 3 * w)); return v.findLastIndex((x) => x > top / 2) }

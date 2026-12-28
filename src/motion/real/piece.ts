@@ -6,7 +6,7 @@ import type { FootGoal, Rig } from '../solver.ts'
 import type { Gait } from './gait.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
-import { deg, G, gentle, lower, other, SIDES, smooth, wrap, type Side } from './legs.ts'
+import { deg, G, gentle, lower, other, SIDES, smooth, within, wrap, type Side } from './legs.ts'
 
 export type Kind = 'stop' | 'halt' | 'start' | 'crouch' | 'lift' | 'pick'
 export interface Recorded { kind: Kind; foot: Side; /** when the hand is lowest, for what is done standing */ low?: number; froude: number; seconds: number; step: number; rows: number[][] }
@@ -16,6 +16,10 @@ export const ARM = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviat
 /** How much faster or slower than recorded a piece may be played, half of it in the steps and half in their time: as far as
  *  no piece slid more than 6 mm or snapped above 60 g on a man of 1.78 m (README). */
 export const BEND: Record<Kind, [number, number]> = { stop: [0.6, 1.35], halt: [0.85, 1.2], start: [0.6, 1.2], crouch: [1, 1], lift: [1, 1], pick: [1, 1] }
+
+/** how far the hips lean aside in a step before a stop or out of rest, degrees: untouched up to the first, never past the second. Two of the five who
+ *  were recorded stopping sway by 14, the others by 5 to 7: the hip of the leg in the air came 4 cm down, and its knee bent to 79 to clear the floor */
+const LEANS = [5, 8] as const
 
 /** a hand on something: where the palm touches, away from the thing, along the fingers; `weight` is how far the arm has given itself to it */
 export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3 }
@@ -65,6 +69,8 @@ export class Piece {
     // somebody who looked at something in the hall looks ahead now, and turns the head as they did
     const face = this.rows.face, usual = [...face].sort((a, b) => a - b)[face.length >> 1]
     this.rows.face = face.map((v) => 14 * deg * Math.tanh((v - usual) / (14 * deg)))
+    // the trunk over the hips stays as upright as it was
+    if (r.kind === 'stop' || r.kind === 'start') this.rows.list = this.rows.list.map((v, i) => { const now = within(v, LEANS[0] * deg, LEANS[1] * deg); this.rows.side[i] -= v - now; return now })
     const still = r.low !== undefined, calm = r.kind === 'lift' || r.kind === 'start' ? this.rows.look[0] : this.rows.look.at(-1)!
     this.rows.look = this.rows.look.map((v) => 4 * deg + (v - calm) * (still ? 1 : 0.6))
     this.low = ((r.low ?? 0) * Math.sqrt(leg / G)) / quick
