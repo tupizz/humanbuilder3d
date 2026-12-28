@@ -334,6 +334,12 @@ The walk itself hardly changed between them, so part of the difference is the cr
 After the second one the toes were made to point down on the way to a tread below, and the hands to go round the thighs in a crouch.
 It still saw arms that hardly move on stairs and on the spot, somebody frozen while they are down, and a stop from a run that is too neat.
 
+A third critic, just as new, saw only the ten dressed films of crouch and stairs again after those two repairs.
+The crouch went 15, 0, 0.
+The steps themselves went 5, 0, 0, the approach 1, 1, 3, and the way off the stairs 0, 5, 0.
+Told to stop while still slow from the stairs, two of the five take a stop recorded from a faster walk: they sag onto a bent knee, and it can be noticed.
+Hands still go out in parallel on the way into the crouch, the pose at the bottom is frozen, and arms hardly move on stairs.
+
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 6, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
 
