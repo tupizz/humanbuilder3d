@@ -36,7 +36,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45))
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
-    let under = 0.8 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(spec.curl === 'coily' ? 1 : 0, smoothstep(12, 40, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    let under = 0.8 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(spec.curl === 'coily' ? 1 : 0, smoothstep(6, 18, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
     // Between braids one looks at the skin itself.
     if (roped) under *= 0.45
     // At the whorl the hair parts, and one looks right down between it.
