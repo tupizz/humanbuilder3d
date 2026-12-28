@@ -92,6 +92,9 @@ const MOST = 96 * deg
 /** how low the hips come above the ankles for a lift, in legs: the recorded ones came to 0.46 to 0.53 with bent knees */
 const LOWEST = 0.42
 
+/** No way of bending brings both hands to the sides of this box. */
+export class TooWide extends Error {}
+
 /** The body without arms and with knees from two bones: enough to know how much room there is, a hundred times cheaper than a pose. */
 export class Room {
   readonly rig: Rig
@@ -433,6 +436,7 @@ export class Acting extends Playing {
       const ahead = room.weight(this.bodyAt(low, deep, extra, back), feet, yaw, [x, h / 2, spot(deep, extra, back)], box.mass) - (ball - 0.015)
       back = clamp(back + 1.15 * ahead, 0, 0.22 * L)
     }
+    if (lacks(deep, extra) > 0.02) throw new TooWide()
     // up to where the hands of somebody upright hold it before the belly, as fast as the recorded hands went up
     const rise = (t: number) => (piece.at('wristYL', t) + piece.at('wristYR', t)) / 2, top = Math.min(1.02, rise(piece.seconds) - 0.02)
     let to = low

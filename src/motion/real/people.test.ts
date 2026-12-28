@@ -343,6 +343,22 @@ test.each(['man', 'small'] as const)('%s: a box goes up to the shoulder along th
   expect(far).toBeLessThan(size[0] / 2 + rig.measures.depth.chest / 2 + 0.08)
 })
 
+test('a box wider than the arms can hold is refused before anything moves, and the answer says how wide one may be', () => {
+  const widest = (patch: PersonPatch) => {
+    const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), of = (w: number): Thing => ({ size: [w, 0.3, 0.3], mass: 5, at: [0, 0, 0], yaw: 0, roll: 0 })
+    m.advance(1 / FPS)
+    let said = 0
+    try { m.prepare('lift', of(1.6)) } catch (e) { said = Number(/up to (\d+) cm/.exec((e as Error).message)?.[1]) / 100 }
+    expect(said).toBeGreaterThan(0.45)
+    expect(m.act()).toBe(false)
+    expect(() => m.prepare('lift', of(said - 0.01))).not.toThrow()
+    expect(() => m.prepare('lift', of(said + 0.04))).toThrow('too wide')
+    return said
+  }
+  expect(widest(FIVE.small)).toBeLessThan(widest(FIVE.tall) - 0.08)
+})
+
+
 describe('how long a crouch takes', () => {
   /** seconds from 5 to 95 % of the way down, and of the way up */
   const taken = (patch: PersonPatch, seed: number) => {
@@ -591,4 +607,15 @@ describe.each(['man', 'small', 'heavy', 'old'] as const)('%s who stays down with
       expect(range((x) => Math.hypot(...at(x, `hand_${s}`).map((v, k) => v - at(x, `calf_${s}`)[k])))).toBeLessThan(0.006)
     }
   })
+})
+
+test('a box nearly as long as the arm is lifted but not put on the shoulder, and the answer says so before anything moves', () => {
+  const { person, rig } = body(FIVE.small), m = new People(rig, person, known, drawOf(1)), size: Vec3 = [0.46, 0.34, 0.34], box: Thing = { size, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }
+  m.advance(1 / FPS)
+  expect(() => m.prepare('lift', box, true)).toThrow(/too long for this shoulder: up to \d+ cm/)
+  expect(m.act()).toBe(false)
+  expect(() => m.prepare('lift', box)).not.toThrow()
+  const other = body(FIVE.man), big = new People(other.rig, other.person, known, drawOf(1))
+  big.advance(1 / FPS)
+  expect(() => big.prepare('lift', box, true)).not.toThrow()
 })

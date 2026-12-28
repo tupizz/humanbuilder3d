@@ -8,7 +8,7 @@ import type { Vec3 } from '../../person/vec.ts'
 import type { FootShape } from '../feet.ts'
 import type { FootGoal, Rig, Solved } from '../solver.ts'
 import type { Worn } from '../worn.ts'
-import { SET, Acting, type Thing } from './acting.ts'
+import { SET, Acting, TooWide, type Thing } from './acting.ts'
 import { draped, handFrame, wristAngles } from './hand.ts'
 import { deg, SIDES, smooth, wrap, type Side } from './legs.ts'
 import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Place, type Recorded, type Stand } from './piece.ts'
@@ -18,6 +18,8 @@ import { squatLeg } from './squat.ts'
 const PALM = 0.36
 /** what turns the hand on the arm */
 const WRIST = ['pronation', 'wrist', 'deviation'] as const
+/** the longest box that goes onto a shoulder, in arms: longer, one hand cannot stay on it */
+const ON_SHOULDER = 0.8
 /** how often the wrist is placed again for the way the hand really turned */
 const ROUNDS = 4
 
@@ -30,6 +32,25 @@ export class Doing {
   private readonly halfTurn: Record<Side, number> = { l: 0, r: 0 }
   constructor(rig: Rig) {
     this.rig = rig
+  }
+
+  /** `prepare`, or an error that says how wide a box these arms can hold. */
+  ready(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up = false, depth = 1): Acting {
+    const of = (w: number) => this.prepare(names, r, who, thing && { ...thing, size: [w, thing.size[1], thing.size[2]] }, up, depth), wide = thing?.size[0] ?? 0
+    // both hands have to go round a box beside the head
+    const { shoulder, elbow, wrist } = this.rig.measures.joints, long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), longest = Math.floor(ON_SHOULDER * (long(shoulder, elbow) + long(elbow, wrist)) * 100)
+    if (up && wide * 100 > longest) throw new TooWide(`a box ${Math.round(wide * 100)} cm long is too long for this shoulder: up to ${longest} cm`)
+    try {
+      return this.prepare(names, r, who, thing, up, depth)
+    } catch (e) {
+      if (!(e instanceof TooWide)) throw e
+      let fits = 0.1, not = wide
+      while (not - fits > 0.005) {
+        const w = (fits + not) / 2
+        try { of(w), (fits = w) } catch { not = w }
+      }
+      throw new TooWide(`a box ${Math.round(wide * 100)} cm wide is too wide for these arms: up to ${Math.floor(fits * 100)} cm they can hold`)
+    }
   }
 
   /** One recorded act for this person, from where they stand. What it takes hold of now lies where it will be taken. */
