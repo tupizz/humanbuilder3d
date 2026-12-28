@@ -17,8 +17,8 @@ export interface Stage {
     /** puts the key at the camera's left again, at once, or `further` degrees round from there */
     face(further?: number): void
   }
-  /** how many pixels at the bottom something else covers: the person stands in the middle of the rest */
-  cover(pixels: number): void
+  /** how many pixels are covered below and above: a person stands in the middle of what is free */
+  cover(below: number, above?: number): void
   /** the studio floor, whose material also suits other shapes, and how high the ground lies at a point where it is not flat */
   floor: { mesh: THREE.Mesh; height: (x: number, z: number) => number }
   /** milliseconds of the last frame's update and render, on the CPU */
@@ -282,8 +282,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   let shown = 2.05, fresh = true, side = 20
   const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
   // a narrow screen must still fit a person's width, about half of the height asked for
-  let covered = 0
-  const fit = () => Math.max(shown / open.value, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+  let covered = 0, topped = 0, free = 1
+  const fit = () => Math.max(shown / free, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
   const frame = (azimuth: number) => {
     const kind = framingOf(shown), box = SHADOW[kind === 'face' ? 'head' : kind], view = key.shadow.camera, a = azimuth * RAD
     camera.fov = LENS[kind]
@@ -333,7 +333,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     open.value = 1 - Math.min(covered / h, 0.8)
-    camera.setViewOffset(w, h, 0, ((1 - open.value) * h) / 2, w, h)
+    free = Math.max(0.2, open.value - topped / h)
+    camera.setViewOffset(w, h, 0, ((1 - open.value) * h - topped) / 2, w, h)
     // as much of the person as before, from the same side
     camera.position.sub(controls.target).multiplyScalar(fit() / was).add(controls.target)
   }
@@ -376,9 +377,10 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     controls,
     stats,
     floor,
-    cover(pixels) {
-      if (pixels === covered) return
-      covered = pixels
+    cover(below, above = 0) {
+      if (below === covered && above === topped) return
+      covered = below
+      topped = above
       resize()
     },
     rig: { lock: (on) => void (locked = on), face },

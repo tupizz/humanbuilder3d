@@ -23,8 +23,8 @@ store.subscribe((person) => {
   seed = person.seed
 })
 
-// people stand in the middle of what the sheet leaves free
-const cover = () => stage.cover(sheet.offsetHeight)
+// people stand in the middle of what the tabs and the sheet leave free
+const cover = () => stage.cover(sheet.offsetHeight, tabs.childElementCount ? tabs.offsetTop + tabs.offsetHeight : 0)
 new ResizeObserver(cover).observe(sheet)
 
 let unmount: (() => void) | undefined, current = ''
