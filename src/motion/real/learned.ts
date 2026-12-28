@@ -524,6 +524,8 @@ export class Learned {
         const there: Vec3 = [h[0] + way[0] * left, h[1] + (caught ? this.lands - this.mass.y : (both('height', side === 'l' ? 0 : 0.5) - both('height')) * L * g) + (to.y - tread + (tread - level) * (1 - (1 + CARRY * left) * Math.exp(-CARRY * left))), h[2] + way[1] * left]
         const land = this.fromHip(on.ankle, there, to.heading)
         let ahead = now[0] + (off.from[2] - begin[0]) * a0 + (land[2] - last2[0]) * a1
+        // the foot of a run slows down before it lands: the last of its way is shorter
+        ahead += 0.2 * q * (to.strike - off.time) * (1 - u) * smooth((u - 0.6) / 0.4)
         // brought down a single step, a foot goes out past the edge first and down after it; its recorded path is one of two steps
         const falls = off.goal.ankle[1] - on.ankle[1], single = smooth((0.6 - span / L) / 0.2) * smooth(falls / 0.06 - 1) * (rises ? smooth((1.7 - falls / Math.max(0.05, Math.abs(to.riser))) / 0.5) : 1)
         const goes = sin * (h[0] - off.goal.ankle[0]) + cos * (h[2] - off.goal.ankle[2]) + ahead, past = goes - span
@@ -598,6 +600,8 @@ export class Learned {
     const late = caught ? 0.14 : 0.3 // a run is on each foot for a third of the stride, a walk for two
     const highest = -(60 + 2 * q) * deg // people leave the floor of a run on their toes, 37 to 75 degrees
     let solved = run()
+    /** the pitch last tried for a foot that was missed, and by how much it was */
+    const tried: Partial<Record<Side, { pitch: number; miss: number }>> = {}
     // a planted foot stays where it is: a leg that did not get there lifts its heel late in the stance, or brings the pelvis down
     for (let pass = 0; pass < (climb > 0 ? 14 : 6); pass++) {
       let again = false
@@ -605,12 +609,14 @@ export class Learned {
         if (!contact[side]) continue
         const c = feet[side].current, got = solved.world.position[bone(`foot_${side}`)], a = goals[side].ankle
         const miss = Math.hypot(got[0] - a[0], got[1] - a[1], got[2] - a[2]), lift = Math.abs(goals[side].pitch) < 60 * deg ? heelLift(solved.world, side, goals[side]) : 0
+        const { pitch } = goals[side], was = tried[side]
+        tried[side] = { pitch, miss }
         if ((climb === 0 || this.way === 'up') && e.phase[side] > late && goals[side].pitch > highest) {
           // a leg this close to straight shakes at the knee over a millimetre: the heel rises until it is as long as it lets itself be
           const h = solved.world.position[bone(`thigh_${side}`)], over = (x: number) => {
             const f = planted(this.shape, c.x, c.y, c.z, c.yaw, x).ankle, far = Math.hypot(f[0] - h[0], f[1] - h[1], f[2] - h[2])
             // it comes in with the phase, or the knee would bend by degrees as its turn begins
-            return far - mix(stretch(far, L), Math.min(far, 0.9996 * L), Math.max(this.straight.x, caught ? 0 : 1 - smooth((e.phase[side] - late) / 0.12)))
+            return far - mix(stretch(far, L), Math.min(far, 0.9996 * L), Math.max(this.straight.x, 1 - smooth((e.phase[side] - late) / (caught ? 0.18 : 0.12))))
           }
           if (over(goals[side].pitch) > 3e-4) {
             let lo = Math.max(-75 * deg, goals[side].pitch - 0.3), hi = goals[side].pitch
@@ -642,11 +648,15 @@ export class Learned {
           again = true
           continue
         }
-        if (miss < 0.001) continue
+        if (miss < (was && was.miss >= 0.001 ? 1e-4 : 0.001)) continue
         again = true
         // a foot missed to the side wants the body over it, not a higher heel
         if (climb > 0 && Math.abs((got[0] - a[0]) * Math.cos(e.heading) - (got[2] - a[2]) * Math.sin(e.heading)) > 0.7 * miss) this.carry(a, got, com, position, false)
-        else if (e.phase[side] > late && goals[side].pitch > highest) goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, Math.max(highest, goals[side].pitch - Math.min(6 * deg, miss * 9)))
+        else if (e.phase[side] > late && goals[side].pitch > highest) {
+          // as far as the hip lets it and no further: a heel that rises too far one tick and too little the next shakes the knee
+          const rises = was && was.miss - miss > 1e-4 && was.pitch > pitch ? (miss * (was.pitch - pitch)) / (was.miss - miss) : miss * 4
+          goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, Math.max(highest, pitch - Math.min(6 * deg, rises)))
+        }
         else if (e.phase[side] > late) {
           // about to leave, or with the other foot down already, it leaves the floor a few ticks early: nobody lets it hold the body back
           if (c.lift - this.time < (contact.l && contact.r ? 0.09 : caught ? 0.02 : 0.055)) {

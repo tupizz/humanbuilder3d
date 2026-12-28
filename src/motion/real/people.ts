@@ -540,7 +540,9 @@ export class People {
         }
         const q = goalSole(this.shape, goal), clear = 0.012 * smooth(u * 5) * smooth((1 - u) * 5)
         const need = Math.max(...[q.heel, q.ball, q.toe].map((k) => this.ground(k[0], k[2]) + clear - k[1]))
-        if (need > -0.015) goal.ankle[1] += need > 0.015 ? need : (need + 0.015) ** 2 / 0.06
+        // the margin comes in with the first ticks, or the foot would leave with a hop
+        const soft = 0.015 * smooth(st.t / 0.06) + 1e-6
+        if (need > -soft) goal.ankle[1] += need > soft ? need : (need + soft) ** 2 / (4 * soft)
         const far = Math.hypot(...goal.ankle.map((k, i) => k - h[i]))
         drop = Math.max(drop, lower(goal.ankle, h, stretch(far, L)) * smooth((u - 0.5) / 0.3))
         goals[side] = goal
