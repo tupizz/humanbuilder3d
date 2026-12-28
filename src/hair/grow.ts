@@ -978,7 +978,7 @@ function growShort(g: Growth): Strand[] {
     length > 90 && spec.way !== 'back' ? hang(g, root, length, height, segments, lean, false) : walk(g, root, length, height, segments, stiff, lean)
 
   // Long locks have more bends to draw, but also cover more.
-  const locks: Lock[] = spread(g, (curly ? 1190 : 1990) * Math.min(1, 45 / spec.top) ** 0.5, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q)) * (1 - Math.max(whisker(spec, q), burn(g, q)))).map(({ root, q }) => {
+  const locks: Lock[] = spread(g, (curly ? 1190 : 1990) * Math.min(1, 45 / spec.top) ** 0.5, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q)) * (1 - Math.max(whisker(spec, q), burn(g, q))) * (spec.crown > 0 ? smoothstep(0.86, 0.98, scalp.density(q)) : 1)).map(({ root, q }) => {
     const length = Math.max(CUT * 0.7, lengthAt(q) * (0.78 - 0.2 * spec.chop + (0.34 + 0.2 * spec.chop) * random.next()) * (0.6 + 0.4 * full(q))) * (curly ? 0.8 : 1)
     // Where few hairs are left they lie singly, not in tufts.
     const rank = random.next(), edge = full(q) * smoothstep(0.15, 0.75, scalp.density(q))
@@ -1030,13 +1030,13 @@ function growShort(g: Growth): Strand[] {
   stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)))
 
   // Where hair was lost it does not end at a line: single hairs stand on until none are left.
-  if (spec.crown > 0) for (const { root, q } of spread(g, 40000, 'hair.last', (q) => { const v = scalp.density(q); return 0.5 * smoothstep(0.01, 0.2, v) * smoothstep(0.85, 0.4, v) }, g.skin)) {
-    push(walk(g, root, Math.min(lengthAt(q), 16) * (0.5 + 0.6 * random.next()), 0.6 + 1.4 * random.next(), 2, 0.4, 0.4 * random.normal()), 0.09, Column.hair, 0, 0.25)
+  if (spec.crown > 0) for (const { root, q } of spread(g, 40000, 'hair.last', (q) => { const v = scalp.density(q); return smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) }, g.skin)) {
+    push(walk(g, root, Math.min(lengthAt(q), 16) * (0.4 + 0.9 * random.next()), 0.6 + 1.4 * random.next(), 1, 0.4, 0.4 * random.normal()), 0.05 + 0.04 * scalp.density(q), Column.hair, 0, 0.25)
   }
 
   // What lies under the locks keeps the skin from showing where two tufts part.
   const fromWhorl = (q: V3) => Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
-  for (const { root, q } of spread(g, 3000, 'hair.under', (q) => (curly ? 1 : 0.35 + 0.65 * smoothstep(48, 32, fromWhorl(q))) * smoothstep(0.7, 0.95, scalp.density(q)) * smoothstep(CUT * 0.9, CUT * 1.4, lengthAt(q)) * smoothstep(10, 22, scalp.inside(q)))) {
+  for (const { root, q } of spread(g, 3000, 'hair.under', (q) => (curly ? 1 : 0.35 + 0.65 * smoothstep(48, 32, fromWhorl(q))) * smoothstep(spec.crown > 0 ? 0.88 : 0.7, spec.crown > 0 ? 0.99 : 0.95, scalp.density(q)) * smoothstep(CUT * 0.9, CUT * 1.4, lengthAt(q)) * smoothstep(10, 22, scalp.inside(q)))) {
     const points = walk(g, root, Math.min(24, lengthAt(q) * 1.1), 1.4 + 1.2 * random.next(), fromWhorl(q) < 45 ? 2 : 1, 0.3, 0.3 * random.normal())
     // Where it comes out from under the others at the edge its end is seen.
     const out = scalp.inside(scalp.local(points[points.length - 1])) < 14
@@ -1088,7 +1088,7 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
   for (const { root, q } of spread(g, 7500, 'hair.clipped', (q) => scalp.density(q) * share(q) * (1 - burn(g, q)) * smoothstep(0.5, 7, scalp.length(q)))) {
     const hair = Math.min(14, scalp.length(q))
     // Where it is sparse a patch would float by itself.
-    if (random.next() > smoothstep(0.35, 0.8, scalp.density(q)) * smoothstep(9, 20, scalp.inside(q))) {
+    if (random.next() > (g.spec.crown > 0 ? smoothstep(0.55, 0.95, scalp.density(q)) : smoothstep(0.35, 0.8, scalp.density(q))) * smoothstep(9, 20, scalp.inside(q))) {
       for (let i = 0; i < 4; i++) push(walk(g, { ...root, p: add(root.p, [1.4 * mm * random.normal(), 1.4 * mm * random.normal(), 0]) }, hair * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal()), 0.1, Column.hair, 0, 0.3)
       continue
     }

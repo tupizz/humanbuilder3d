@@ -223,10 +223,12 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     const ramp = 11 + 11 * low + ahead * (8 * smoothstep(20, 50, Math.abs(q[0])) + 34 * back)
     let v = 0.12 * (1 - low) + (0.88 + 0.12 * low) * smoothstep(0, ramp, d)
     if (spec.crown > 0) {
-      const crown = Math.hypot(q[0] / 62, (q[1] - crownCentre[1]) / 62, (q[2] - crownCentre[2]) / 75)
-      v *= 1 - spec.crown * 0.96 * smoothstep(1.35, 0.65, crown)
+      // Its edge runs in and out by a finger or two, and nowhere at the same pace.
+      const uneven = 0.13 * wobble(seed + 8, (q[0] + 0.6 * q[1]) / 21) + 0.07 * wobble(seed + 9, (q[2] - q[1]) / 8 + q[0] / 11)
+      const crown = Math.hypot(q[0] / 62, (q[1] - crownCentre[1]) / 62, (q[2] - crownCentre[2]) / 75) + uneven
+      v *= 1 - spec.crown * 0.96 * smoothstep(1.5, 0.6, crown)
       // With heavy loss the whole top goes and only the horseshoe stays.
-      if (spec.crown > 0.55) v *= 1 - smoothstep(0.55, 0.95, spec.crown) * 0.97 * smoothstep(62, 92, q[1] + wobble(seed, q[0] / 14) * 6 + q[2] * 0.12)
+      if (spec.crown > 0.55) v *= 1 - smoothstep(0.55, 0.95, spec.crown) * 0.97 * smoothstep(48, 96, q[1] + wobble(seed, q[0] / 14) * 7 - uneven * 40 + q[2] * 0.12)
     }
     if (spec.thinning > 0) v *= 1 - Math.min(0.35, spec.thinning) * 0.55 * smoothstep(3, 14, Math.abs(parting(q))) * smoothstep(55, 100, q[1]) * smoothstep(60, 15, Math.abs(q[0]))
     if (spec.cut === 'bald') v *= 0.9 * smoothstep(78, 38, q[1] + q[2] * 0.12 + 5 * wobble(seed + 7, q[0] / 12 + q[2] / 17))
@@ -262,6 +264,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     }
     // Without a fade the hair of a man still gets shorter towards the neck, or it would end there in a step.
     if (spec.male && spec.cut === 'short' && !spec.fade) L *= lerp(1, 0.12 + 0.88 * smoothstep(2, 48, inside(q)), smoothstep(10, -15, q[2]) * smoothstep(45, 15, q[1]))
+    // What is left on a bare crown stays finer and shorter the further in it stands.
+    if (spec.crown > 0) L *= lerp(1, 0.3 + 0.7 * smoothstep(0.05, 0.8, density(q)), smoothstep(40, 70, q[1]))
     // Sideburns and nape of a short cut are shorter still.
     if (spec.side < 60 && spec.cut !== 'shaved') {
       if (spec.nape === spec.side) L *= 0.55 + 0.45 * smoothstep(-30, 25, q[1])
