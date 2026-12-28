@@ -378,8 +378,11 @@ function growLong(g: Growth): Strand[] {
     push(springs ? wave(points, length, 5, 38, 6.28 * random.next(), centre) : points, width, curly && !springs ? Column.coil : random.next() < 0.5 ? Column.full : Column.lock, 0, 0.4, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5))
   }
   // The first of them rise off the head and part in places; one looks in between them from the side.
-  if (!curly) for (const { root, q } of spread(g, 1700, 'hair.lining', (q) => { const d = Math.abs(scalp.parting(q)); return d < 60 ? smoothstep(8, 14, d) * smoothstep(60, 45, d) * smoothstep(6, 16, scalp.inside(q)) : 0 })) {
-    push(hang(g, root, 34, 0.8, 2, 0.1 * random.normal(), false), 13, Column.full, 0, 0.8, 0.4 + 0.2 * drift(noise + 9, q, 16) + 0.2 * (random.next() - 0.5))
+  for (const { root, q } of spread(g, 2200, 'hair.lining', (q) => { const d = Math.abs(scalp.parting(q)); return d < 95 ? smoothstep(8, 14, d) * smoothstep(95, 75, d) * smoothstep(6, 16, scalp.inside(q)) * smoothstep(30, 45, q[1]) : 0 })) {
+    const points = hang(g, root, 34, 0.8, 2, 0.1 * random.normal(), false)
+    // As under short hair: at the edge its end is seen.
+    const seen = q[2] > 0 && scalp.inside(scalp.local(points[points.length - 1])) < 12
+    push(points, seen ? 4 : 13, seen ? Column.wisp : Column.full, 0, 0.8, 0.4 + 0.2 * drift(noise + 9, q, 16) + 0.2 * (random.next() - 0.5))
   }
   // Combed away from the edge it would leave a strip of skin between the first hairs and the locks.
   if (!curly) for (const { root, q } of spread(g, 9000, 'hair.edge', (q) => { const d = scalp.inside(q); return q[2] > 5 && !scalp.bangs(q) ? smoothstep(3, 7, d) * smoothstep(26, 16, d) * (1 - whisker(spec, q)) : 0 }, g.edge)) {
@@ -575,17 +578,19 @@ function growTied(g: Growth): Strand[] {
     relax(points, field, 0.001)
     return round(points)
   }
+  /** 1 low at the back, where the hair starts sparse and fine */
+  const nape = (q: V3) => smoothstep(35, 10, q[1]) * smoothstep(0, -20, q[2])
   /** by the shortest way hair from the temple would cross the bare skin over the ear */
   const bare = (points: V3[]) => points.some((p, i) => i > 1 && i < points.length - 2 && scalp.inside(scalp.local(p)) < 1)
-  for (const { root, q } of spread(g, 760, 'hair.locks', (q) => scalp.density(q) * (1 - whisker(spec, q)) * smoothstep(3, 12, scalp.inside(q)))) {
+  for (const { root, q } of spread(g, 760, 'hair.locks', (q) => scalp.density(q) * (1 - whisker(spec, q)) * smoothstep(3 + 7 * nape(q), 12 + 8 * nape(q), scalp.inside(q)))) {
     const edge = smoothstep(3, 18, scalp.inside(q))
     const points = drawn(root)
     if (!bare(points)) push(points, (6 + 4 * random.next()) * (0.3 + 0.7 * edge), edge < 0.6 ? Column.thin : random.next() < 0.6 ? Column.full : Column.lock, 0, 0.8, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
   }
   // The hairline is all one sees of the front, so it is made of many fine strands.
-  for (const { root, q } of spread(g, 6000, 'hair.front', (q) => { const d = scalp.inside(q); return d > 1 && d < 18 ? (1 - whisker(spec, q)) * smoothstep(0, lerp(8, 4, smoothstep(65, 45, q[1])), d) * smoothstep(18, 11, d) : 0 })) {
+  for (const { root, q } of spread(g, 6000, 'hair.front', (q) => { const d = scalp.inside(q); return d > 1 && d < 18 ? (1 - whisker(spec, q)) * smoothstep(0, lerp(lerp(8, 4, smoothstep(65, 45, q[1])), 16, nape(q)), d) * smoothstep(18, 11, d) : 0 })) {
     const points = drawn(root)
-    if (!bare(points)) push(points, 1.2 + 1.8 * random.next(), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
+    if (!bare(points)) push(points, (1.2 + 1.8 * random.next()) * (1 - 0.5 * nape(q) * smoothstep(12, 5, scalp.inside(q))), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
   // Before the first strands single hairs begin, ever fewer towards the skin.
   for (const { root } of spread(g, 26000, 'hair.first', (q) => { const d = scalp.inside(q); return d > -3 && d < 9 ? 0.8 * (1 - whisker(spec, q)) * smoothstep(-3, 5, d) : 0 }, g.edge)) {

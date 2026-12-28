@@ -18,6 +18,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const cast = spec.color.map((c, k) => 1.5 * c ** 0.85 + (spec.white[k] * 0.75 - 1.5 * c ** 0.85) * spec.grey)
   const brow = browShade(places, spec, person.seed)
   const roped = spec.cut === 'braids' || (spec.cut === 'locs' && spec.fade === 0)
+  // Through a gap in long hair one sees more hair, not a black slit.
   // Hair that falls or is drawn back leaves the scalp at its edge open to view.
   const falls = spec.cut === 'medium' || spec.cut === 'long' || spec.cut === 'tied'
   const shaven = spec.male ? 0.2 * spec.adult : 0
@@ -49,13 +50,13 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // And it has no shine of its own: the more hair lies over it, the less. The ramp is wider than the triangles of the head, or its edge would show them.
     const matt = density * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))) * (roped ? 0.45 : 1)
     paint.oil[to] *= 1 - matt
-    const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * spec.grey)
+    const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * spec.grey) * (falls ? 0.5 : 1)
     // The skin material darkens by 0.38 of the cavity; the colour below is dark enough already.
     const kept = (1 - 0.38 * paint.cavity[to]) / (1 - 0.38 * (paint.cavity[to] + deeper))
     paint.cavity[to] += deeper
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
     const soft = spec.cut === 'short' ? 0.4 * smoothstep(-5, 11, d) * smoothstep(1, 0.4, spec.crown) : 0
     const shade = Math.max(under, soft, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
-    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1, (cast[k] * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1, (cast[k] * (falls ? 1.6 : 1) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
   }
 }
