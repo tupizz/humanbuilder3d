@@ -374,8 +374,13 @@ function growLong(g: Growth): Strand[] {
       if (turned > 0 && points[turned][2] > at.origin[2]) continue
       if (turned > 0) points.length = turned
     }
-    // An end on top of the shoulder stands up from it.
-    if (full && points[points.length - 1][1] < chin && field.distance(...points[points.length - 1]) < 0.024 && field.normal(points[points.length - 1], [0, 0, 1])[1] > 0.78) continue
+    if (full) {
+      const end = points[points.length - 1], [x, y, z] = scalp.local(end), up = field.distance(...end) < 0.024 ? field.normal(end, [0, 0, 1])[1] : 0
+      // An end on top of the shoulder stands up from it, and one beside the neck lies there by itself like a cut ribbon.
+      if (end[1] < chin && (up > 0.78 || (Math.abs(x) > 40 && (z < -50 ? z > -195 && y > -180 : up > 0.35 && y > -215 && z < 25)))) continue
+    }
+    // Fallen in between neck and collar it would look cut off along the edge of the shirt.
+    if (full && points.slice(-3).some(([x, y, z]) => y < chin - 0.05 && z > at.origin[2] && Array.from({ length: 18 }, (_, i) => field.distance(x, y, z + 0.004 * (i + 1))).some((d) => d < -0.001))) continue
     if (astray(points, l.q) || ((column === Column.thin || column === Column.wisp) && overEar(g, points))) continue
     // What does not reach the line where the hair is cut runs out thin, or its end would show as a square.
     const cut = spec.level !== null && points[points.length - 1][1] < chin + (spec.level + 7) / 1000
