@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import type { Pose } from '../../body/pose.ts'
 import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
+import { restJoints } from '../../body/rig.ts'
 import type { Moves } from '../../clothes/moves.ts'
 import type { Look } from '../../head/gaze.ts'
 import type { LidMoves } from '../../person/whole.ts'
@@ -9,6 +10,7 @@ import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf } from '../../render/cloth.ts'
 import { hairObject } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
+import { rooted } from '../../render/rooted.ts'
 import { skullOf } from '../../render/light.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
@@ -41,7 +43,7 @@ export type OnStage = Record<number, { built: Built; body: SkinMesh }>
 const onStage = ((globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE ??= {})
 
 export function figure(built: Built): Figure {
-  const { whole, person, breaths, plan, mark, folds, hair, atlas, outfit } = built, look = createLook(), skin = folding(look.skin.material), bare = skinMesh(whole.body, mark, whole.measures, folds, whole.scale, { ...breaths })
+  const { whole, person, breaths, plan, mark, folds, hair, roots, atlas, outfit } = built, look = createLook(), skin = folding(look.skin.material), bare = skinMesh(whole.body, mark, whole.measures, folds, whole.scale, { ...breaths })
   bare.hide(plan.hidden)
   const dressed = outfit && clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, whole.measures, coloursOf(person.seed)), body = dressed ?? bare
   const materials = body.mesh.material as THREE.Material[]
@@ -50,7 +52,7 @@ export function figure(built: Built): Figure {
   for (const [name, [values, size]] of Object.entries(skinAttributes(whole.paint.body))) body.mesh.geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
   // WebGPU allows eight vertex buffers, and nothing here reads this one.
   body.mesh.geometry.deleteAttribute('uv')
-  const head = headMesh(whole, plan, body, skin, skinAttributes(whole.paint.head))
+  const head = headMesh(whole, plan, body, skin, skinAttributes(whole.paint.head), outfit?.hidden)
   body.object.add(head.mesh)
   onStage[person.seed] = { built, body }
 
@@ -60,8 +62,10 @@ export function figure(built: Built): Figure {
   bone.add(skull)
   look.dress(skull, whole.head, whole.parts, person, whole.irisPlane, whole.size)
   for (const part of skull.children) part.frustumCulled = false
+  look.skin.hold(restJoints(whole.measures))
   const grown = hairObject({ ...hair, atlas }, { skeleton: body.mesh.skeleton, bindMatrix: body.mesh.bindMatrix }, skullOf(whole.head))
   body.object.add(grown.object)
+  const beard = grown.object.getObjectByName('hair-beard') as THREE.Mesh | undefined, bend = beard && rooted(beard, roots, head.offset)
   tintRoots(look, hair)
   look.skin.material.haired.value = hair.spec.top > 6 ? 1 : 0
   const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z })), moving: THREE.Mesh[] = [], openLid = look.eyes.lid.value
@@ -82,6 +86,7 @@ export function figure(built: Built): Figure {
     pose(pose, weights) {
       body.pose(pose, 0, weights)
       head.follow()
+      bend?.()
     },
     look({ eyes: turns, shut }) {
       balls.forEach(({ ball, z }, i) => {
