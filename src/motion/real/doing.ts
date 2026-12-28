@@ -18,6 +18,8 @@ import { squatLeg } from './squat.ts'
 const PALM = 0.36
 /** what turns the hand on the arm */
 const WRIST = ['pronation', 'wrist', 'deviation'] as const
+/** how often the wrist is placed again for the way the hand really turned */
+const ROUNDS = 4
 
 /** Who does it, and how they stand as they begin. */
 export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn }
@@ -94,8 +96,8 @@ export class Doing {
       const upper = Math.hypot(...sub(m.joints.elbow, m.joints.shoulder)), fore = Math.hypot(...sub(m.joints.wrist, m.joints.elbow)), flat = Math.hypot(ahead[0], ahead[2]) || 1
       const pole: Vec3 = [(ahead[2] / flat) * sign * hold.elbow[0] - (ahead[0] / flat) * hold.elbow[2], -hold.elbow[1], (-ahead[0] / flat) * sign * hold.elbow[0] - (ahead[2] / flat) * hold.elbow[2]]
       let world = solved.world, arm: Arm = before, at = asked, full: Arm = before
-      // a wrist at the end of its way leaves the palm slanting: then it stays off by as much as fingers or edge would go in
-      for (let round = 0; round < 2; round++) {
+      // a wrist at the end of its way turns the hand less than asked: the palm stays where it was asked, and off by as much as fingers or edge would go in
+      for (let round = 0; round < ROUNDS; round++) {
         let target = at
         // the shoulder gives way as the arm rises, so the target is corrected by what is missed
         for (let pass = 0; pass < 5; pass++) {
@@ -124,12 +126,13 @@ export class Doing {
         }
         const { pronation, wrist, deviation } = wristAngles(side, world.rotation[bone(`lowerarm_${side}`)], turn)
         full = { ...arm, pronation: within(pronation, L.pronation), wrist: within(wrist, L.wrist), deviation: within(deviation, L.deviation), fist: hold.fist }
-        if (round) break
+        if (round === ROUNDS - 1) break
         angles[side] = { ...solved.angles[side], arm: full }
         const h = handFrame(rig, side), q = forward(rig.rest, { rotations: localRotations(m, angles), translation }).rotation[bone(`hand_${side}`)], tip = dot(rotate(q, h.d), hold.out), edge = dot(rotate(q, [h.d[1] * h.u[2] - h.d[2] * h.u[1], h.d[2] * h.u[0] - h.d[0] * h.u[2], h.d[0] * h.u[1] - h.d[1] * h.u[0]]), hold.out)
         const off = h.palm * (Math.max(0, -tip) * 1.1 + Math.abs(edge) * 0.4)
-        if (off < 1e-3) break
-        at = asked.map((v, k) => v + hold.out[k] * off) as Vec3
+        const on = rotate(q, [0, 1, 2].map((k) => h.d[k] * 0.62 * h.palm - h.u[k] * PALM * h.palm) as Vec3), next = hold.palm.map((v, k) => v - on[k] + hold.out[k] * off) as Vec3
+        if (Math.hypot(...sub(next, at)) < 1e-3) break
+        at = next
       }
       if (hold.over) {
         // the fingers find what they lie on from where the hand will be, also while it is still on its way

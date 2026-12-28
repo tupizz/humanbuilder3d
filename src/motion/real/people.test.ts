@@ -325,6 +325,24 @@ test.each(Object.entries(FIVE))('%s goes round the thighs with the hands to crou
   }
 })
 
+test.each(['man', 'small'] as const)('%s: a box goes up to the shoulder along the body, not at the length of the arms', (name) => {
+  const { person, rig } = body(FIVE[name]), m = new People(rig, person, known, drawOf(1)), size: Vec3 = [0.32, 0.24, 0.24], box: Thing = { size, mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }
+  m.advance(1 / FPS)
+  m.prepare('lift', box, true)
+  m.act()
+  let far = 0
+  for (let i = 0; i < 7 * FPS; i++) {
+    const { world } = m.advance(1 / FPS), of = (n: string) => world.position[bone(n)], trunk = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'upperarm_r'].map(of)
+    if (box.at[1] < 0.9) continue
+    // from the middle of the box to the nearest point of the line hips, chest, neck, shoulder
+    const near = Math.min(...trunk.slice(1).flatMap((b, k) => Array.from({ length: 9 }, (_, q) => Math.hypot(...b.map((v, c) => trunk[k][c] + ((v - trunk[k][c]) * q) / 8 - box.at[c])))))
+    far = Math.max(far, near)
+  }
+  expect(box.at[1]).toBeGreaterThan(rig.measures.joints.shoulder[1])
+  // half of its longer side, half of a chest, and a hand's breadth
+  expect(far).toBeLessThan(size[0] / 2 + rig.measures.depth.chest / 2 + 0.08)
+})
+
 describe('how long a crouch takes', () => {
   /** seconds from 5 to 95 % of the way down, and of the way up */
   const taken = (patch: PersonPatch, seed: number) => {
