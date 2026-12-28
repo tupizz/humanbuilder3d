@@ -93,6 +93,8 @@ Flicker is not gone: it is as large as the true motion.
 A trial in Node on the long hair, two samples each way against six, laid part of it to the grain, which has been halved since.
 Wider ribbons and softer texture levels changed almost nothing. What is left comes from having four samples a pixel.
 
+Counted in Node for `hair-13`: short grey curls (`s=106&sx=1&a=51`) 43,800 triangles with brows and lashes, short brown curls (`s=101&sx=0&a=22`) 42,200. Both stay over the 40,000: with fewer points the outline of the curls had corners. A shoulder cut has 40,700, a bob 36,300, an afro 39,500.
+
 ## Movement
 
 Hair follows the head, and what hangs below the chin follows neck and chest.
