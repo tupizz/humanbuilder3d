@@ -181,7 +181,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
     }
     show = stacked(geometry, lists, ontos)
     // what is under the clothes is not worked out; a list for afar may name points that the one for close by leaves out
-    only([...geometry.getIndex()!.array, ...Array.from(read)])
+    only(geometry.getIndex()!.array, read)
     last = undefined
   }
   /** the pose that the folds are of, for somebody whose folds may wait */

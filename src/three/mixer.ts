@@ -13,7 +13,7 @@ export interface Mixer {
   live: THREE.InterleavedBuffer
   mix(pose: Pose, weights?: Record<string, number>): void
   /** From here on only these vertices are worked out, which must be all that anybody draws or reads; `whole` still gives the others. */
-  only(vertices: Iterable<number>): void
+  only(...vertices: ArrayLike<number>[]): void
   /** how far the last pose moved every vertex, 3 numbers each, drawn or not */
   whole(): Float32Array
   /** after the skin and the resting joints were changed in place */
@@ -95,13 +95,23 @@ interface Faces {
   read: Uint32Array
 }
 
+/** The vertices that are marked. */
+function listed(marks: Uint8Array): Uint32Array {
+  const list = new Uint32Array(marks.length)
+  let n = 0
+  for (let v = 0; v < marks.length; v++) if (marks[v]) list[n++] = v
+  return list.slice(0, n)
+}
+
 const NECK = bone('neck_01'), CLAVICLES = [bone('clavicle_l'), bone('clavicle_r')]
 
 /** For the vertices in `wanted` alone. */
 function sorted({ positions, indices: all, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex }: Relax, wanted: Uint8Array): Faces {
-  const indices = all.filter((_, i) => { const t = i - (i % 3); return wanted[all[t]] || wanted[all[t + 1]] || wanted[all[t + 2]] })
+  let indices = new Uint32Array(all.length), used = 0
+  for (let i = 0; i < all.length; i += 3) if (wanted[all[i]] || wanted[all[i + 1]] || wanted[all[i + 2]]) for (let c = 0; c < 3; c++) indices[used++] = all[i + c]
+  indices = indices.subarray(0, used)
   const count = positions.length / 3, [pulled, moves, turns, read] = [0, 0, 0, 0].map(() => new Uint8Array(count)), kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
-  for (const v of folds.vertex) moves[v] = 1
+  for (let i = 0; i < folds.vertex.length; i++) moves[folds.vertex[i]] = 1
   for (const v of vertex) pulled[v] = moves[v] = 1
   // the foot of the neck, where a raised arm lifts the collar bone against it
   for (let v = 0; v < count; v++) {
@@ -127,20 +137,22 @@ function sorted({ positions, indices: all, skinIndex, skinWeight }: JoinedPerson
     const k = kind[i / 3]
     if (k < 3) for (let c = 0; c < 3; c++) faces[to[k]++] = indices[i + c]
   }
-  const listed = (keep: (v: number) => number | boolean) => {
-    const list = new Uint32Array(count)
-    let n = 0
-    for (let v = 0; v < count; v++) if (keep(v)) list[n++] = v
-    return list.slice(0, n)
-  }
-  return { faces, border, inside, turning: listed((v) => wanted[v] && turns[v] && !pulled[v]), pulled: listed((v) => wanted[v] && pulled[v]), read: listed((v) => read[v]) }
+  const both = (keep: (v: number) => boolean) => { const out = new Uint8Array(count); for (let v = 0; v < count; v++) out[v] = +(wanted[v] && keep(v)); return listed(out) }
+  return { faces, border, inside, turning: both((v) => !!turns[v] && !pulled[v]), pulled: both((v) => !!pulled[v]), read: listed(read) }
 }
 
 /** The folds in two parts, for whoever is dressed alike. */
 const divided = new WeakMap<FoldData, { keep: Uint8Array; parts: [FoldData, FoldData] }[]>()
 function divide(folds: FoldData, needed: Uint8Array, indices: Uint32Array): { keep: Uint8Array; parts: [FoldData, FoldData] } {
-  const count = needed.reduce((n, v) => n + v, 0), known = divided.get(folds) ?? []
-  const fitting = known.find(({ keep }) => needed.every((v, i) => v <= keep[i]) && keep.reduce((n, v) => n + v, 0) < count * SPARE)
+  const known = divided.get(folds) ?? [], fitting = known.find(({ keep }) => {
+    let own = 0, kept = 0
+    for (let i = 0; i < keep.length; i++) {
+      if (needed[i] > keep[i]) return false
+      own += needed[i]
+      kept += keep[i]
+    }
+    return kept < own * SPARE
+  })
   if (fitting) return fitting
   // one more ring of the skin, and the next person, whose hem lies a little elsewhere, needs no parts of their own
   const keep = needed.slice()
@@ -182,17 +194,19 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
   }
 
   /** what was asked for since the last pose; it is sorted out with the next one */
-  let asked: Iterable<number> | undefined = Array.from({ length: count }, (_, v) => v)
-  const sortOut = (vertices: Iterable<number>) => {
+  let asked: ArrayLike<number>[] | undefined = [indices]
+  const sortOut = (vertices: ArrayLike<number>[]) => {
     const wanted = new Uint8Array(count)
-    for (const v of vertices) wanted[v] = 1
+    for (const list of vertices) for (let i = 0; i < list.length; i++) wanted[list[i]] = 1
     faces = sorted(joined, folds, area, wanted)
     const read = wanted.slice()
     // its normal takes the neighbors of a vertex, and evening out a shoulder takes all of it
-    for (const list of [faces.faces, faces.read, area.read]) for (const v of list) read[v] = 1
+    for (const list of [faces.faces, faces.read, area.read]) for (let i = 0; i < list.length; i++) read[list[i]] = 1
     ;({ keep, parts: [seen, unseen] } = divide(folds, read, indices))
-    needed = Uint32Array.from([...keep.keys()].filter((v) => keep[v]))
-    blended = Uint32Array.from(new Set([...faces.read, ...area.read]))
+    needed = listed(keep)
+    const turned = new Uint8Array(count)
+    for (const list of [faces.read, area.read]) for (let i = 0; i < list.length; i++) turned[list[i]] = 1
+    blended = listed(turned)
     own = Object.fromEntries(names.map((n) => [n, partOf(shapes[n], keep)]))
     breathing = Uint32Array.from(new Set(names.flatMap((n) => [...own[n].ids])))
     still = new Float32Array(breathing.length * 6)
@@ -203,7 +217,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
   }
   return {
     live,
-    only: (vertices) => void (asked = vertices),
+    only: (...vertices) => void (asked = vertices),
     whole() {
       const all = new Float32Array(count * 3)
       if (!world) return all
