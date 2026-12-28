@@ -14,48 +14,48 @@ Everything was measured on a computer, and nothing on a phone.
 
 | kind | names | fail on the page | fail in the old engine | only on the page |
 | --- | ---: | ---: | ---: | ---: |
-| Trembles | 56 | 17 | 55 | 0 |
+| Trembles | 56 | 1 | 55 | 0 |
 | Leaves its place, slides or sinks | 27 | 0 | 7 | 0 |
 | The floor only pushes, and from under the feet | 42 | 7 | 24 | 0 |
 | Falls as a body falls, with both feet off the floor | 20 | 0 | 12 | 0 |
 | Joints against the published bands | 18 | 16 | 18 | 0 |
-| Jolts, speed and hurry | 87 | 5 | 73 | 0 |
+| Jolts, speed and hurry | 87 | 1 | 73 | 0 |
 | One cycle into the next | 5 | 0 | 3 | 0 |
 | Everything else | 5 | 1 | 5 | 0 |
-| All | 260 | 46 | 197 | 0 |
+| All | 260 | 26 | 197 | 0 |
 
-On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the old engine 54.
+On stairs and kerbs, whatever the kind, the page fails 8 of 67 names and the old engine 54.
 
 ## Trembles
 
 | check | page | old engine |
 | --- | --- | --- |
 | heavy run to stand trembles | passes | fails: 13, limit 0 |
-| heavy run to walk trembles | fails: 1, limit 0 | fails: 13, limit 0 |
+| heavy run to walk trembles | passes | fails: 13, limit 0 |
 | heavy run trembles | passes | fails: 13, limit 0 |
-| heavy run, turning trembles | fails: 2, limit 0 | fails: 12, limit 0 |
+| heavy run, turning trembles | passes | fails: 12, limit 0 |
 | heavy stairs down trembles | passes | fails: 22, limit 0 |
-| heavy stairs up trembles | fails: 2, limit 0 | fails: 9, limit 0 |
+| heavy stairs up trembles | passes | fails: 9, limit 0 |
 | heavy stand to run trembles | passes | fails: 3, limit 0 |
 | heavy stand to walk trembles | passes | fails: 3, limit 0 |
-| heavy walk to run trembles | fails: 2, limit 0 | fails: 5, limit 0 |
+| heavy walk to run trembles | fails: 1, limit 0 | fails: 5, limit 0 |
 | heavy walk trembles | passes | fails: 2, limit 0 |
 | heavy walk, turning trembles | passes | fails: 5, limit 0 |
 | man run to stand trembles | passes | fails: 7, limit 0 |
 | man run to walk trembles | passes | fails: 5, limit 0 |
-| man run trembles | fails: 2, limit 0 | fails: 6, limit 0 |
-| man run, turning trembles | fails: 2, limit 0 | fails: 12, limit 0 |
+| man run trembles | passes | fails: 6, limit 0 |
+| man run, turning trembles | passes | fails: 12, limit 0 |
 | man stairs down trembles | passes | fails: 22, limit 0 |
-| man stairs up trembles | fails: 2, limit 0 | fails: 8, limit 0 |
+| man stairs up trembles | passes | fails: 8, limit 0 |
 | man stand to run trembles | passes | fails: 2, limit 0 |
-| man stand to walk trembles | fails: 1, limit 0 | fails: 1, limit 0 |
-| man walk to run trembles | fails: 1, limit 0 | fails: 7, limit 0 |
+| man stand to walk trembles | passes | fails: 1, limit 0 |
+| man walk to run trembles | passes | fails: 7, limit 0 |
 | man walk to stand trembles | passes | fails: 1, limit 0 |
 | man walk, turning trembles | passes | fails: 2, limit 0 |
 | old run to stand trembles | passes | fails: 12, limit 0 |
-| old run to walk trembles | fails: 1, limit 0 | fails: 6, limit 0 |
-| old run trembles | fails: 2, limit 0 | fails: 15, limit 0 |
-| old run, turning trembles | fails: 2, limit 0 | fails: 18, limit 0 |
+| old run to walk trembles | passes | fails: 6, limit 0 |
+| old run trembles | passes | fails: 15, limit 0 |
+| old run, turning trembles | passes | fails: 18, limit 0 |
 | old stairs down trembles | passes | fails: 15, limit 0 |
 | old stairs up trembles | passes | fails: 13, limit 0 |
 | old stand to run trembles | passes | fails: 4, limit 0 |
@@ -65,20 +65,20 @@ On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the ol
 | old walk, turning trembles | passes | fails: 3, limit 0 |
 | small run to stand trembles | passes | fails: 12, limit 0 |
 | small run to walk trembles | passes | fails: 9, limit 0 |
-| small run trembles | fails: 2, limit 0 | fails: 10, limit 0 |
-| small run, turning trembles | fails: 2, limit 0 | fails: 16, limit 0 |
+| small run trembles | passes | fails: 10, limit 0 |
+| small run, turning trembles | passes | fails: 16, limit 0 |
 | small stairs down trembles | passes | fails: 11, limit 0 |
 | small stairs up trembles | passes | fails: 10, limit 0 |
 | small stand to run trembles | passes | fails: 2, limit 0 |
 | small stand to walk trembles | passes | passes |
-| small walk to run trembles | fails: 1, limit 0 | fails: 9, limit 0 |
+| small walk to run trembles | passes | fails: 9, limit 0 |
 | small walk to stand trembles | passes | fails: 2, limit 0 |
-| small walk trembles | fails: 1, limit 0 | fails: 13, limit 0 |
+| small walk trembles | passes | fails: 13, limit 0 |
 | small walk, turning trembles | passes | fails: 12, limit 0 |
 | tall run to stand trembles | passes | fails: 2, limit 0 |
 | tall run to walk trembles | passes | fails: 5, limit 0 |
 | tall run trembles | passes | fails: 6, limit 0 |
-| tall run, turning trembles | fails: 2, limit 0 | fails: 7, limit 0 |
+| tall run, turning trembles | passes | fails: 7, limit 0 |
 | tall stairs down trembles | passes | fails: 9, limit 0 |
 | tall stairs up trembles | passes | fails: 5, limit 0 |
 | tall stand to run trembles | passes | fails: 1, limit 0 |
@@ -123,15 +123,15 @@ On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the ol
 
 | check | page | old engine |
 | --- | --- | --- |
-| heavy adult chain the floor only pushes, and from under the feet | fails: -0.109, limit 0 | fails: -2.2, limit 0 |
+| heavy adult chain the floor only pushes, and from under the feet | fails: -0.106, limit 0 | fails: -2.2, limit 0 |
 | heavy adult crouch the floor only pushes, and from under the feet | passes | passes |
 | heavy adult kerb the floor only pushes, and from under the feet | passes | fails: -0.202, limit 0 |
-| heavy adult run the floor only pushes, and from under the feet | fails: -0.00487, limit 0 | fails: -2.16, limit 0 |
+| heavy adult run the floor only pushes, and from under the feet | fails: -0.0135, limit 0 | fails: -2.16, limit 0 |
 | heavy adult stairsDown the floor only pushes, and from under the feet | passes | fails: -0.197, limit 0 |
 | heavy adult stairsUp the floor only pushes, and from under the feet | passes | passes |
 | heavy adult turns the floor only pushes, and from under the feet | passes | passes |
 | heavy adult walk the floor only pushes, and from under the feet | passes | passes |
-| lean adult chain the floor only pushes, and from under the feet | fails: -0.669, limit 0 | fails: -2.85, limit 0 |
+| lean adult chain the floor only pushes, and from under the feet | fails: -0.673, limit 0 | fails: -2.85, limit 0 |
 | lean adult crouch the floor only pushes, and from under the feet | passes | passes |
 | lean adult run the floor only pushes, and from under the feet | passes | fails: -3.22, limit 0 |
 | lean adult stairsUp the floor only pushes, and from under the feet | passes | fails: -0.276, limit 0 |
@@ -144,20 +144,20 @@ On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the ol
 | old adult stairsUp the floor only pushes, and from under the feet | passes | fails: -0.0182, limit 0 |
 | old adult turns the floor only pushes, and from under the feet | passes | passes |
 | old adult walk the floor only pushes, and from under the feet | passes | passes |
-| small adult chain the floor only pushes, and from under the feet | fails: -0.6, limit 0 | fails: -2.88, limit 0 |
+| small adult chain the floor only pushes, and from under the feet | fails: -0.604, limit 0 | fails: -2.88, limit 0 |
 | small adult kerb the floor only pushes, and from under the feet | passes | fails: -0.429, limit 0 |
-| small adult run the floor only pushes, and from under the feet | fails: -0.0124, limit 0 | fails: -2.74, limit 0 |
+| small adult run the floor only pushes, and from under the feet | fails: -0.0112, limit 0 | fails: -2.74, limit 0 |
 | small adult stairsDown the floor only pushes, and from under the feet | passes | fails: -0.452, limit 0 |
 | small adult stairsUp the floor only pushes, and from under the feet | passes | fails: -0.461, limit 0 |
 | small adult turns the floor only pushes, and from under the feet | passes | passes |
 | small adult walk the floor only pushes, and from under the feet | passes | passes |
-| tall adult chain the floor only pushes, and from under the feet | fails: -0.688, limit 0 | fails: -2.71, limit 0 |
+| tall adult chain the floor only pushes, and from under the feet | fails: -0.691, limit 0 | fails: -2.71, limit 0 |
 | tall adult crouch the floor only pushes, and from under the feet | passes | passes |
 | tall adult run the floor only pushes, and from under the feet | passes | fails: -3.29, limit 0 |
 | tall adult stairsDown the floor only pushes, and from under the feet | passes | passes |
 | tall adult turns the floor only pushes, and from under the feet | passes | passes |
 | tall adult walk the floor only pushes, and from under the feet | passes | passes |
-| young adult chain the floor only pushes, and from under the feet | fails: -0.656, limit 0 | fails: -3.11, limit 0 |
+| young adult chain the floor only pushes, and from under the feet | fails: -0.659, limit 0 | fails: -3.11, limit 0 |
 | young adult crouch the floor only pushes, and from under the feet | passes | passes |
 | young adult kerb the floor only pushes, and from under the feet | passes | fails: -0.212, limit 0 |
 | young adult run the floor only pushes, and from under the feet | passes | fails: -2.88, limit 0 |
@@ -204,7 +204,7 @@ On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the ol
 | man walking at 0.88 m/s joints | passes | fails: 0.854, limit 0.9 |
 | man walking at 1.26 m/s joints | fails: 0.707, limit 0.9 | fails: 0.829, limit 0.9 |
 | man walking at 1.58 m/s joints | fails: 0.634, limit 0.9 | fails: 0.488, limit 0.9 |
-| woman running at 2.5 m/s joints | fails: 0.756, limit 0.9 | fails: 0.878, limit 0.9 |
+| woman running at 2.5 m/s joints | fails: 0.805, limit 0.9 | fails: 0.878, limit 0.9 |
 | woman running at 3.5 m/s joints | fails: 0.805, limit 0.9 | fails: 0.829, limit 0.9 |
 | woman stairs down joints with a riser of 0.146 m | fails: 0.829, limit 0.9 | fails: 0.707, limit 0.9 |
 | woman stairs down joints with a riser of 0.17 m | fails: 0.78, limit 0.9 | fails: 0.512, limit 0.9 |
@@ -221,7 +221,7 @@ On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the ol
 | heavy adult chain speed carries over from one moment to the next | passes | fails: 1.91, limit 0.5 |
 | heavy adult crouch speed carries over from one moment to the next | passes | passes |
 | heavy adult kerb speed carries over from one moment to the next | passes | fails: 1.66, limit 0.5 |
-| heavy adult run speed carries over from one moment to the next | fails: 0.576, limit 0.5 | fails: 1.7, limit 0.5 |
+| heavy adult run speed carries over from one moment to the next | fails: 0.57, limit 0.5 | fails: 1.7, limit 0.5 |
 | heavy adult stairsDown speed carries over from one moment to the next | passes | fails: 1.68, limit 0.5 |
 | heavy adult stairsUp speed carries over from one moment to the next | passes | fails: 0.631, limit 0.5 |
 | heavy run jolt g | passes | fails: 66.8, limit 60 |
@@ -251,8 +251,8 @@ On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the ol
 | man run to walk speed x | passes | fails: 2.31, limit 1.5 |
 | man run, turning hurries in the air % | passes | passes |
 | man run, turning jolt g | passes | fails: 117, limit 60 |
-| man run, turning speed x | fails: 1.62, limit 1.5 | fails: 1.61, limit 1.5 |
-| man stand to walk speed x | fails: 1.51, limit 1.5 | fails: 1.86, limit 1.5 |
+| man run, turning speed x | passes | fails: 1.61, limit 1.5 |
+| man stand to walk speed x | passes | fails: 1.86, limit 1.5 |
 | man walk speed x | passes | fails: 1.69, limit 1.5 |
 | man walk to stand speed x | passes | fails: 1.6, limit 1.5 |
 | man walk, turning speed x | passes | fails: 1.57, limit 1.5 |
@@ -279,7 +279,7 @@ On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the ol
 | small run to walk jolt g | passes | fails: 242, limit 60 |
 | small run to walk speed x | passes | fails: 4.41, limit 1.5 |
 | small run, turning jolt g | passes | fails: 126, limit 60 |
-| small run, turning speed x | fails: 1.66, limit 1.5 | fails: 1.87, limit 1.5 |
+| small run, turning speed x | passes | fails: 1.87, limit 1.5 |
 | small stand to walk speed x | passes | fails: 1.8, limit 1.5 |
 | small walk speed x | passes | fails: 1.77, limit 1.5 |
 | small walk, turning speed x | passes | fails: 1.82, limit 1.5 |
@@ -295,7 +295,7 @@ On stairs and kerbs, whatever the kind, the page fails 10 of 67 names and the ol
 | tall run to walk jolt g | passes | fails: 163, limit 60 |
 | tall run to walk speed x | passes | fails: 2.14, limit 1.5 |
 | tall run, turning jolt g | passes | fails: 132, limit 60 |
-| tall run, turning speed x | fails: 1.55, limit 1.5 | fails: 1.71, limit 1.5 |
+| tall run, turning speed x | passes | fails: 1.71, limit 1.5 |
 | tall stand to walk speed x | passes | fails: 1.94, limit 1.5 |
 | tall walk to run jolt g | passes | fails: 72.4, limit 60 |
 | tall walk to stand speed x | passes | fails: 1.54, limit 1.5 |
