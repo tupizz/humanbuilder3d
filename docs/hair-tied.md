@@ -53,6 +53,16 @@ Never a hair that stands alone, never a dash, never a root line in which whole l
 Hair pulled tight lies like a skin, so its light would run over the head in one band.
 On a head the locks lie at slightly different heights and angles, so the band breaks into pieces that start and end lock by lock (guess).
 
+## How the locks lie
+
+What we found on our own heads by drawing them, so all of it is ours.
+
+- Pulled hair has no ends on the head: every lock runs from its root to the tie.
+- Where a lock meets the tie follows from where it comes from, so neighbours stay almost parallel and turn towards the tie together.
+- All locks have their points at the same distances from the tie. A lock is a flat ribbon, and ribbons that bend at different places cut through each other; the cuts show as dark chips.
+- Each lock keeps one height above the skin, 2.3 to 3.5 mm, until it nears the tie. A wider range shows as steps on the outline.
+- The tail bends over as one bundle: what leaves the tie on top lies outside on the way down.
+
 ## How it is checked
 
 The lengths of the drawn line are measured on the head and compared with the table.
