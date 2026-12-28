@@ -80,6 +80,9 @@ function shoes({ positions: p, normals, skinIndex, skinWeight, region }: JoinedP
   return all.filter((v) => { const [x, z] = middle[p[v * 3] > 0 ? 0 : 1]; return p[v * 3 + 1] > 0.026 && (normals[v * 3 + 1] > 0.3 || (p[v * 3] - x) * normals[v * 3] + (p[v * 3 + 2] - z) * normals[v * 3 + 2] > 0) })
 }
 
+/** How far a raised arm moves the neckline on its side, metres. */
+const SHOVE = { out: 0.014, up: 0.018 }
+
 /** Where shirt and trousers are, given the bent and skinned body: `offset` is what its folds added to each vertex at rest. */
 export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Outfit, joined: JoinedPerson) {
   const P = shirt.positions, top = hips + 0.1
@@ -120,10 +123,14 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   const hem = relief.low, half = relief.high - hem
   const rise = Float32Array.from({ length: shirt.outer }, (_, v) => (1 - shirt.arm[v]) * (0.045 + 0.02 * smooth(0.05, 0.14, Math.abs(P[v * 3]))) * Math.max(0, 1 - (P[v * 3 + 1] - hem) / (0.65 * half)))
   const slide = Float32Array.from({ length: shirt.outer }, (_, v) => 0.025 * smooth(0.6, 1, shirt.arm[v]))
+  // and the shoulder that comes up pushes the neckline off the neck
+  const shove = Float32Array.from({ length: shirt.outer }, (_, v) => smooth(0.02, 0.06, Math.abs(P[v * 3])) * smooth(0.08, 0.01, Math.min(...collar.map((c) => Math.hypot(c[0] - P[v * 3], c[1] - P[v * 3 + 1], c[2] - P[v * 3 + 2])))))
   const draw = (posed: Float32Array, J: Vec3[], down: Vec3) => {
-    const up = arms.map(([a, b]) => lifted(J[a], J[b], down)), l = Math.hypot(...down)
+    const up = arms.map(([a, b]) => lifted(J[a], J[b], down)), l = Math.hypot(...down), wide = Math.hypot(...[0, 1, 2].map((k) => J[arms[0][0]][k] - J[arms[1][0]][k]))
     if (up[0] + up[1] > 0) for (let v = 0; v < shirt.outer; v++) {
       const left = smooth(-0.12, 0.12, P[v * 3]), much = left * up[0] + (1 - left) * up[1], [a, b] = arms[left > 0.5 ? 0 : 1], along = Math.hypot(J[b][0] - J[a][0], J[b][1] - J[a][1], J[b][2] - J[a][2])
+      const out = shove[v] * (left > 0.5 ? up[0] : up[1]), aside = Math.sign(P[v * 3]) / wide
+      for (let k = 0; k < 3; k++) posed[v * 3 + k] += out * (SHOVE.out * aside * (J[arms[0][0]][k] - J[arms[1][0]][k]) - (SHOVE.up * down[k]) / l)
       for (let k = 0; k < 3; k++) posed[v * 3 + k] -= much * ((rise[v] * down[k]) / l + (slide[v] * (J[b][k] - J[a][k])) / along)
     }
     return posed
@@ -144,7 +151,7 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     if (short) tuck(low, (v) => knees[trousers.positions[v * 3] > 0 ? 0 : 1])
     const side = (v: number) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * l + (1 - left) * r }
     free.forEach((f, v) => (grip[v] = f ? Math.max(l, r) : 1))
-    const high = overSkin.fit(draw(put(shirt, 0, offset, matrices), J as Vec3[], down), skinned, normals, (v) => smooth(top + 0.08, top - 0.08, P[v * 3 + 1]) * side(v))
+    const high = overSkin.fit(draw(put(shirt, 0, offset, matrices), J as Vec3[], down), skinned, normals, (v) => smooth(top + 0.08, top - 0.08, P[v * 3 + 1]) * side(v), 0, Math.max(...arms.map(([a, b]) => lifted(J[a] as Vec3, J[b] as Vec3, down))))
     const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
     // above the waistband the shirt finds its way back to the body
