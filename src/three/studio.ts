@@ -14,7 +14,7 @@ export interface Studio {
   controls: OrbitControls
   /** Calls `update` before every picture with the time in milliseconds, and returns what takes it out again. */
   onFrame(update: (ms: number) => void): () => void
-  /** Points the camera at a place and shows this many metres of the world from top to bottom. */
+  /** Points the camera at a place and shows this many meters of the world from top to bottom. */
   look(at: readonly [number, number, number], height: number, degrees?: number): void
   dispose(): void
 }
@@ -23,6 +23,7 @@ export interface Studio {
 export async function createStudio(canvas: HTMLCanvasElement, { forceWebGL }: StudioOptions = {}): Promise<Studio> {
   if (!(canvas instanceof HTMLCanvasElement)) throw new TypeError("createStudio needs a canvas of the page, for example document.querySelector('canvas').")
   const stage = await createStage(canvas, { forceWebGL }), { renderer, scene, camera, controls } = stage
+  if (!canvas.clientWidth || !canvas.clientHeight) console.warn(`humanbuilder3d: the canvas is ${canvas.clientWidth} by ${canvas.clientHeight} pixels on the page, so nothing shows yet. Give it a size in CSS, for example canvas { display: block; width: 100%; height: 100vh }. The studio fills it as soon as it has one.`)
   return {
     renderer, scene, camera, controls,
     onFrame: (update) => stage.onFrame((time) => update(time * 1000)),
