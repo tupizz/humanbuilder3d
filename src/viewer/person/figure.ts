@@ -141,7 +141,7 @@ export function figure(built: Built, before?: Left): Figure {
     },
     learn,
     wear: (moves) => dressed?.learn(moves),
-    reshape({ shape, hair: places, clothes }, grey) {
+    reshape({ shape, hair: places, clothes, hangs }, grey) {
       Object.assign(measures, shape.measures)
       body.reshape(shape.body, shape.measures, shape.scale)
       head.reshape(shape.worn)
@@ -156,7 +156,7 @@ export function figure(built: Built, before?: Left): Figure {
       for (const part of ['beard', 'head'] as const) if (bends[part] && places[part]) bends[part].reshape(places[part]), delete others[part]
       grown.reshape(others, grey)
       tintRoots(look, { colors: hair.colors, spec: { ...hair.spec, grey } })
-      if (clothes) dressed?.carry(clothes)
+      if (clothes) dressed?.carry(clothes, hangs)
     },
     handOver() {
       kept = true

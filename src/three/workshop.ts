@@ -1,6 +1,6 @@
 /** The worker that makes people, and where the data files are. */
 import type { Person } from '../person/person.ts'
-import type { End, Near } from '../worker/near.ts'
+import type { Fitted, Near } from '../worker/near.ts'
 import type { Answer, Asked, FileName, Fixed, Lids, Made } from '../worker/people.ts'
 import type { Moves } from '../clothes/moves.ts'
 import type { WorkshopOptions } from './options.ts'
@@ -24,14 +24,26 @@ function own(): Worker {
     return new Worker(from, { type: 'module' })
   }
 }
+/** of how many people the clothes for other weights are kept */
+const FAMILIES = 8
 const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }).'
 
 export function workshop({ base, worker: make = own }: WorkshopOptions, loading?: (share: number) => void) {
   const folder = base === undefined ? undefined : new URL(String(base).replace(/\/?$/, '/'), document.baseURI)
   const files = Object.fromEntries(Object.entries(beside()).map(([name, url]) => [name, (folder ? new URL(name, folder) : url).href])) as Record<FileName, string>
   const worker = make(), waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
-  /** Whose lightest and heaviest are asked for or known; somebody who only got thinner has the same. */
-  let ends: { of: string; id: number; known?: End[] } | undefined
+  /** Clothes made for other weights, by who wears them; somebody who only got thinner has the same. */
+  const fittings = new Map<string, { id: number; done: Fitted[] }>()
+  const familyOf = (person: Person) => JSON.stringify({ ...person, fat: 0, muscle: 0, hair: 0 })
+  const fit = (person: Person) => {
+    const of = familyOf(person), had = fittings.get(of) ?? { id: ++last, done: [] }
+    if (!fittings.has(of)) send({ fit: person, id: had.id })
+    fittings.delete(of)
+    fittings.set(of, had)
+    if (fittings.size > FAMILIES) fittings.delete(fittings.keys().next().value!)
+    return had
+  }
+  let held: ReturnType<typeof fit> | undefined
   let last = 0, broken: Error | undefined, know!: (fixed: Fixed) => void, refuse!: (why: Error) => void
   const fixed = new Promise<Fixed>((yes, no) => ((know = yes), (refuse = no)))
   fixed.catch(() => {})
@@ -48,10 +60,11 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
     if ('loaded' in data) return loading?.(data.loaded)
     if ('holds' in data) return
     if (data.id === undefined) return fail(('error' in data ? data.error : '') + HELP)
-    if ('ends' in data) {
-      if (data.id !== ends?.id) return
-      ends.known = data.ends
-      return second?.send({ lead: data.ends })
+    if ('fitted' in data) {
+      const mine = [...fittings.values()].find(({ id }) => id === data.id)
+      mine?.done.push(data.fitted)
+      if (mine && mine === held) second?.send({ fitted: mine.done })
+      return
     }
     const one = waiting.get(data.id)
     if (!one) return
@@ -96,12 +109,12 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
     /** From now on `near` can tell how this person would look a little different. */
     hold({ person, whole, hair, outfit }: Built): void {
       second ??= follower()
-      second.send({ hold: { person, whole, hair, outfit } })
-      if (!outfit) return
-      const of = JSON.stringify({ ...person, fat: 0, muscle: 0, hair: 0 })
-      if (ends?.of !== of) send({ ends: person, id: (ends = { of, id: ++last }).id })
-      else if (ends.known) second.send({ lead: ends.known })
+      second.send({ hold: { whole, hair, outfit } })
+      held = outfit && fit(person)
+      if (held?.done.length) second.send({ fitted: held.done })
     },
+    /** Makes clothes for the other weights of somebody who may be changed soon, once nobody waits. */
+    fit: (person: Person): void => void fit(person),
     /** Whether `near` answers at once. */
     get follows(): boolean { return !!second?.ready },
     /** The body and face of `person` in the hair and clothes of the one that is held, a few hundredths of a second from now; ask for the next when this one is there. */

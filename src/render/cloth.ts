@@ -142,8 +142,8 @@ export interface Clothed extends SkinMesh {
   moved: Float32Array
   /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
-  /** where both garments lie at rest on a body that was reshaped, shirt first */
-  carry(lay: Float32Array): void
+  /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
+  carry(lay: Float32Array, hangs?: { pose: Pose; clothes: Float32Array }): void
   /** for `clothe` on the same person; `dispose` then leaves the cloth */
   handOver(): Tailored
 }
@@ -204,7 +204,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
         for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]
         start = undefined
         share = 1
-        since = performance.now()
+        // borrowed moves are those of another body: only the own ones are worth going over to
+        since = borrowed ? undefined : performance.now()
       }
       if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
       laid = cloth
@@ -215,12 +216,14 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       trousers.move(cloth.subarray(first), matrices)
     },
     learn(moves) {
+      if (borrowed) start = laid?.slice()
       borrowed = false
       learn(moves)
       last = undefined
     },
-    carry(to) {
-      for (let i = 0; i < to.length; i++) shift[i] = to[i] - lay[i]
+    carry(to, hangs) {
+      const [from, now] = hangs && learnt ? [learnt(hangs.pose), hangs.clothes] : [lay, to]
+      for (let i = 0; i < to.length; i++) shift[i] = now[i] - from[i]
       base = to
       share = 1
       since = last = undefined
