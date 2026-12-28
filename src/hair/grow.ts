@@ -638,6 +638,9 @@ function growRopes(g: Growth): Strand[] {
   return out
 }
 
+/** mm from the tie to each point of tied hair: it runs straight at first and bends most over the forehead */
+const RINGS = [42, 69, 94, 116, 135, 152, 167, 181, 195, 209, 223, 237, 251]
+
 /** Hair drawn back over the skull to a tie, and what hangs or stands from it. */
 function growTied(g: Growth): Strand[] {
   const { spec, scalp, field, at } = g
@@ -648,10 +651,24 @@ function growTied(g: Growth): Strand[] {
   field.clear(tie, 0.011)
   const ear = scalp.local([at.origin[0], at.ear.top, (at.ear.front + at.ear.back) / 2])
   const axis = normalize([0, 0.35, -1])
+  /** where round the tie a lock comes from, in radians */
+  const bearing = (p: V3) => { const from = sub(p, tie); return Math.atan2(dot(from, cross(axis, [1, 0, 0])), from[0]) }
+  /** The same way with its points at set distances from the tie: neighbours that bend at different places cut through each other. */
+  const ringed = (points: V3[]): V3[] => {
+    const out = [points[points.length - 1]]
+    let gone = 0, k = 0
+    for (let i = points.length - 1; i > 0; i--) {
+      const long = distance(points[i], points[i - 1]) * 1000
+      for (; RINGS[k] <= gone + long; k++) out.push(lerpTo(points[i], points[i - 1], (RINGS[k] - gone) / long))
+      gone += long
+    }
+    if (k && gone - RINGS[k - 1] < 6) out.pop()
+    return [...out, points[0]].reverse()
+  }
   /** Combed hair: where a lock meets the tie and how high it passes the ear follow from its root alone, so neighbours stay side by side. */
   const drawn = (root: Root, bends = false): V3[] => {
     const points: V3[] = [add(root.p, scale(root.n, -0.0005))]
-    const height = 1 + 2 * random.next()
+    const height = 1.3 + 1.1 * random.next()
     const far = Math.hypot(root.p[0] - tie[0], root.p[1] - tie[1], root.p[2] - tie[2])
     const steps = Math.max(3, Math.round(far / 0.02))
     const from = sub(root.p, tie), around = normalize(sub(from, scale(axis, dot(from, axis))))
@@ -674,12 +691,13 @@ function growTied(g: Growth): Strand[] {
     const swing = 0.005 * drift(noise, scalp.local(root.p), 22)
     for (let i = 1; i < steps; i++) points[i] = add(points[i], scale(normalize(cross(sub(points[i + 1], points[i - 1]), root.n)), swing * Math.sin((Math.PI * i) / steps)))
     relax(points, field, 0.001)
+    const even = ringed(points), last = even.length - 1
     // Each keeps its own height until it nears the tie, but for the hollow of the nape, which pulled hair spans. Otherwise neighbours would pass through each other along square cuts.
-    for (let i = 1; i < steps; i++) {
-      const p = points[i], off = field.distance(...p) * 1000
-      points[i] = add(p, scale(field.normal(p, root.n), Math.max(-1, (1 + height) * Math.min(1, i / 2) - off) * smoothstep(25, 55, distance(p, tie) * 1000) / 1000))
+    for (let i = 1; i < last; i++) {
+      const p = even[i], off = field.distance(...p) * 1000
+      even[i] = add(p, scale(field.normal(p, root.n), Math.max(-1, (1 + height) * Math.min(1, i / 2) - off) * smoothstep(25, 55, distance(p, tie) * 1000) / 1000))
     }
-    return round(points)
+    return even
   }
   /** 1 low at the back, where the hair starts sparse and fine */
   const nape = (q: V3) => smoothstep(20, -15, q[1]) * smoothstep(-10, -35, q[2])
@@ -693,8 +711,7 @@ function growTied(g: Growth): Strand[] {
     if (points.every((p, i) => i === 0 || i === points.length - 1 || dot(normalize(sub(p, points[i - 1])), normalize(sub(points[i + 1], p))) > 0.8)) push(points, ...rest)
   }
   const combed = (root: Root) => {
-    const from = sub(root.p, tie), up = cross(axis, [1, 0, 0])
-    out[out.length - 1].strip = 34 * Math.atan2(dot(from, up), from[0])
+    Object.assign(out[out.length - 1], { slack: 0, strip: 34 * bearing(root.p) })
   }
   // First the whole locks, behind the line. Near the tie all others already run together, and one more would lie on them like a chip.
   for (const { root, q } of spread(g, 900, 'hair.locks', (q) => smoothstep(35, 60, distance(q, scalp.tie)) * smoothstep(0.5, 0.9, pulled(q)) * scalp.density(q) * smoothstep(6 + 9 * nape(q), 15 + 14 * nape(q), scalp.inside(q)))) {
@@ -749,17 +766,19 @@ function growTied(g: Growth): Strand[] {
   const length = spec.top * (curly ? 0.6 : 0.85)
   // From high up it falls down along the back of the head, from low down it stands off the neck.
   const back = lerp(26, 14, smoothstep(50, 80, scalp.tie[1]))
-  for (let i = 0; i < (curly ? 130 : 190); i++) {
+  // Out of the tie, over, and down.
+  const middleAt = (s: number): V3 => [0, 12 * smoothstep(0, 26, s) - 7 * Math.log((1 + Math.exp((s - 27) / 7)) / (1 + Math.exp(-27 / 7))), -back * smoothstep(0, 50, s)]
+  for (let i = 0; i < (curly ? 130 : 174); i++) {
     const a = 2 * Math.PI * random.next(), r = Math.sqrt(random.next()), long = length * (0.65 + 0.38 * random.next())
-    // It bends over close to the tie, each lock a little sooner or later than the next, and needs its points there.
-    const points: V3[] = [], bend = 0.92 + 0.2 * random.next(), at = [0, 6, 12, 18, 24, 30, 37, 45, 55]
-    while (at[at.length - 1] < long) at.push(at[at.length - 1] + (curly ? 10 : 15))
+    // It bends over close to the tie and needs its points there.
+    const points: V3[] = [], at = [0, 6, 11, 15, 19, 23, 27, 31, 35, 40, 46, 55]
+    while (at[at.length - 1] < long) at.push(at[at.length - 1] + (curly ? 10 : 18))
     const steps = at.length - 1
     for (let k = 0; k <= steps; k++) {
-      const s = at[k], over = s * bend, fall = 7 * Math.log((1 + Math.exp((over - 27) / 7)) / (1 + Math.exp(-27 / 7)))
-      // Out of the tie, over, and down, widest a hand below it.
-      const wide = (5 + (curly ? 26 : 15) * smoothstep(0, 90, s) * (1 - 0.45 * smoothstep(90, length, s))) * r
-      const p = add(tie, [(Math.cos(a) * wide) / 1000, (12 * smoothstep(0, 26, over) - fall / bend + Math.sin(a) * 4) / 1000, (-back * smoothstep(0, 50, over) + Math.sin(a) * wide) / 1000])
+      // The bundle bends as one, so that what leaves the tie on top lies outside on the way down; it is widest a hand below the tie.
+      const s = at[k], c = middleAt(s), ahead = middleAt(s + 1), way = normalize([0, ahead[1] - c[1], ahead[2] - c[2] - 0.001])
+      const wide = (5 + (curly ? 26 : 15) * smoothstep(0, 90, s) * (1 - 0.45 * smoothstep(90, length, s))) * r, high = Math.sin(a) * wide
+      const p = add(tie, scale([Math.cos(a) * wide, c[1] - way[2] * high, c[2] + way[1] * high], 0.001))
       points.push(p)
       if (field.distance(p[0], p[1], p[2]) > 0.002) continue
       // On the back it goes on from where it came down, as far as it is long.
@@ -774,10 +793,10 @@ function growTied(g: Growth): Strand[] {
       break
     }
     smooth(points)
-    const width = (curly ? 13 : 5.5) * (0.6 + 0.8 * random.next()), path = wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.5, centre)
+    const width = (curly ? 13 : 5.5) * (0.6 + 0.8 * random.next()), path = wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.2, centre)
     for (let k = 1; k < path.length; k++) field.clear(path[k], 0.0012)
     push(path, width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, 0.3, 0.25 + 0.5 * random.next())
-    Object.assign(out[out.length - 1], { hangs: true, slack: 0.4 })
+    Object.assign(out[out.length - 1], { hangs: true, slack: 0.12 })
   }
   // A lock of its own hair is wound round the tie and hides it.
   const side: V3 = [1, 0, 0], up = cross(axis, side), middle = add(tie, scale(axis, 0.007))
