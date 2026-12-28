@@ -26,6 +26,8 @@ export const PEOPLE: Record<string, string> = { lean: 's=1&sx=1&a=28&h=1.78&f=0.
 const r = Math.PI / 180
 /** the longest moment of a walking step */
 const step: Angles = { l: { leg: { flex: 27 * r, knee: 6 * r }, arm: { flex: -20 * r, abd: 8 * r, elbow: 12 * r } }, r: { leg: { flex: -16 * r, knee: 18 * r, dorsi: 6 * r }, arm: { flex: 18 * r, abd: 8 * r, elbow: 22 * r } } }
+/** both arms this many degrees up to the side, the palms turning ahead on the way */
+const aside = (deg: number): Angles => { const arm = { abd: deg * r, rot: -Math.min(45, deg / 2) * r, elbow: 8 * r }; return { l: { arm }, r: { arm } } }
 /** the pose at rest, how the engine lets somebody stand, five moments of one walking stride, of a run, and a stair up and down, from the engine itself */
 function filmed(f: ReturnType<typeof figure>, name: string) {
   if (name === 'ease') return usual(f.measures, f.person, [[1, { action: 'stop' }]]).at(-1)!
@@ -60,7 +62,7 @@ export function dress(query: string) {
   /** what the page lets the clothes learn */
   const learn = () => { const steps = learning(worn, f.joined, f.measures, FOLDS, f.body.scale, usual(f.measures, f.person)); for (;;) { const { done, value } = steps.next(); if (done) return value } }, learnt = () => (known ??= learn())
   return { ...worn, f, ms, learnt, pose(name: string) {
-    const held = { ...POSES, step }[name], at = held ? grounded(f.measures, held) : filmed(f, name), world = forward(f.rest, at), m = skinMatrices(f.rest, world)
+    const up = /^arms(\d+)$/.exec(name), held = up ? aside(+up[1]) : { ...POSES, step }[name], at = held ? grounded(f.measures, held) : filmed(f, name), world = forward(f.rest, at), m = skinMatrices(f.rest, world)
     fold(FOLDS, world, f.body.scale, live)
     relax(area, f.joined.positions, f.joined.skinIndex, f.joined.skinWeight, m, live)
     const bare = skin(f.joined.positions.map((v, i) => v + live[i]), f.joined.skinIndex, f.joined.skinWeight, m)
