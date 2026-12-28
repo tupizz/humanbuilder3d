@@ -118,10 +118,10 @@ export function tape(name: Ring, x: Float64Array, slope?: Float64Array, widening
  * tightly it holds, 1 being the spread that real people of one height and weight have.
  */
 const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumference' | 'thighcircumference' | 'lowerthighcircumference' | 'calfcircumference' | 'bicepscircumferenceflexed' | 'forearmcircumferenceflexed' | 'wristcircumference' | 'anklecircumference', number, number][] = [
-  ['chest', 'chestcircumference', 1, 0.6],
-  ['waist', 'waistcircumference', 1, 0.32],
+  ['chest', 'chestcircumference', 1, 0.52],
+  ['waist', 'waistcircumference', 1, 0.26],
   ['seat', 'buttockcircumference', 1, 0.45],
-  ['thigh', 'thighcircumference', 0.965, 1],
+  ['thigh', 'thighcircumference', 0.965, 0.85],
   ['lowerThigh', 'lowerthighcircumference', 1, 1],
   ['calf', 'calfcircumference', 0.97, 1],
   ['upperArm', 'bicepscircumferenceflexed', 0.95, 0.4],
