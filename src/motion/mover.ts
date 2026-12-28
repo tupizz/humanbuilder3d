@@ -826,6 +826,11 @@ export class Mover {
         if (!flying) this.velocity[c] += omega * omega * (this.com[c] - this.cop[c]) * dt
         this.com[c] += this.velocity[c] * dt
       }
+      // somebody who stops with more way on than the soles can hold gives up the rest of it, and never falls over
+      if (this.standing) {
+        const ends: [number, number] = [this.com[0] + this.velocity[0] / omega, this.com[1] + this.velocity[1] / omega], held = this.support(ends), most = Math.min(1, omega * 5 * dt)
+        for (const c of [0, 1] as const) this.velocity[c] += (held[c] - ends[c]) * omega * most
+      }
       // a plan that changed further than the soles can answer is followed by leaning into it, never by falling
       if (!this.standing && !flying) {
         const lost = [this.com[0] + this.velocity[0] / omega - xi[0], this.com[1] + this.velocity[1] / omega - xi[1]]

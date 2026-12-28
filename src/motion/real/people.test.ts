@@ -100,8 +100,9 @@ describe.each(Object.entries(FIVE))('%s', (_, patch) => {
   })
 })
 
-test('whatever is asked next, nothing jumps: walk, run, crouch, stairs, stop, in any order', () => {
-  const { person, rig } = body(FIVE.man), up: Command = { action: 'stairs', direction: 'up' }, orders: Command[] = [{ action: 'walk' }, { action: 'crouch', depth: 1 }, { action: 'walk' }, { action: 'run' }, up, { action: 'crouch', depth: 1 }, { action: 'run' }, { action: 'stop' }]
+// the small one came to rest on the stairs with some way on, crouched, and fell over
+test.each(['man', 'small'] as const)('%s: whatever is asked next, nothing jumps: walk, run, crouch, stairs, stop, in any order', (name) => {
+  const { person, rig } = body(FIVE[name]), up: Command = { action: 'stairs', direction: 'up' }, orders: Command[] = [{ action: 'walk' }, { action: 'crouch', depth: 1 }, { action: 'walk' }, { action: 'run' }, up, { action: 'crouch', depth: 1 }, { action: 'run' }, { action: 'stop' }]
   const jump = (m: Moment[]) => Math.max(...m.slice(3).map((x, i) => Math.max(...['pelvis', 'spine_03', 'head', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'hand_l', 'hand_r'].map((n) => { const [a, b, c] = [x, m[i + 2], m[i + 1]].map((q) => q.frame.world.position[bone(n)]); return Math.hypot(...[0, 1, 2].map((k) => a[k] - 2 * b[k] + c[k])) * FPS * FPS / 9.81 }))))
   for (const wait of [2.3, 3.1]) {
     const m = record(rig, person, orders.map((command, i) => ({ at: 0.5 + i * wait, command })), 0.5 + orders.length * wait + 2)
