@@ -5,7 +5,8 @@
     PRIVATE_EMAIL=... PUBLIC_EMAIL=... python3 tools/library/export.py --check <folder of the public repository>
 
 The public repository gets the branch `main`, which is the history of the commit, and the tags named, and nothing else.
-Two things change on the way: the private address becomes the public one, and the folder out/ is left out of every commit.
+Three things change on the way: the private address becomes the public one, the folder out/ is left out of every commit,
+and the files in SWAPPED give way to a later version of themselves.
 The same history always gives the same commits, so a later export only adds to an earlier one and is pushed without force.
 
 Everything is made in a temporary folder and searched there. If the search finds something, the public repository is not touched
@@ -20,6 +21,10 @@ KEYS = re.compile(
     rb'|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}|hf_[A-Za-z0-9]{30,}|vcp_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJ[A-Za-z0-9_-]{20,}\.eyJ')
 NAMED = re.compile(rb'(?i)(?:api[_-]?key|secret|passw(?:or)?d|access[_-]?token|auth[_-]?token)["\']?\s*[:=]\s*["\'][A-Za-z0-9_/+.-]{16,}["\']')
 RECORDING = re.compile(rb'(?i)SUBJ?\d+[^\n/]{0,40}\.c3d')
+# How lively each recorded person was, to two places, could tell which pieces are from the same one, and they may ask to be taken out.
+FINE = re.compile(rb'"lively"\s*:\s*\d*\.\d')
+# An old version of src/life/waits.json with those numbers, and the later one that says it in three levels.
+SWAPPED = {b'56e9157dc85242368a40d9fe508bbb14165159b2': b'65cb10261e40cf73c71c2b58caa3569aedfdf4bd'}
 PEOPLE = (b'author ', b'committer ', b'tagger ')
 
 
@@ -31,12 +36,22 @@ def outside(path):
     return path.lstrip(b'"').startswith(b'out/')
 
 
-def change(source, target, old, new):
-    """The stream of git fast-export, with the address changed and out/ gone. File contents pass through untouched."""
+def change(source, target, old, new, later):
+    """The stream of git fast-export, with the address changed and out/ gone. File contents pass through untouched, except those of SWAPPED."""
+    instead = None
     while line := source.readline():
+        if line.startswith(b'original-oid '):
+            name = line.split()[1]
+            instead = later(SWAPPED[name]) if name in SWAPPED else None
+            continue
         if line.startswith(b'data '):
-            target.write(line)
             left = int(line[5:])
+            if instead is not None:
+                source.read(left)
+                target.write(b'data %d\n' % len(instead) + instead)
+                instead = None
+                continue
+            target.write(line)
             while left:
                 piece = source.read(min(left, 1 << 20))
                 if not piece:
@@ -72,19 +87,18 @@ def search(repo, old, new, tags=None):
     loose = sum(1 for k in kinds if k[0] not in where)
     if loose:
         found.append(f'{loose} objects that belong to no commit')
-    for tree in set(git(repo, 'log', '--all', '--format=%T').split()):
-        if git(repo, 'ls-tree', tree.decode(), 'out'):
-            found.append(f'out/ is in the tree {tree.decode()[:10]}')
-            break
+    if touched := git(repo, 'log', '--all', '-m', '--root', '--format=%h', '--', 'out').split():
+        found.append(f'out/ is in the history, for example in commit {touched[0].decode()}')
 
     private = {'the private address': old.lower(), 'the home folder of this computer': HOME.lower().encode()}
-    reader = subprocess.Popen(['git', '-C', str(repo), 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    kinds = [k for k in kinds if k[1] != b'tree']
+    asked = tempfile.TemporaryFile()
+    asked.write(b''.join(k[0] + b'\n' for k in kinds))
+    asked.seek(0)
+    reader = subprocess.Popen(['git', '-C', str(repo), 'cat-file', '--batch'], stdin=asked, stdout=subprocess.PIPE)
     for name, kind, size in kinds:
-        if kind == b'tree':
-            continue
-        reader.stdin.write(name + b'\n')
-        reader.stdin.flush()
-        reader.stdout.readline()
+        if reader.stdout.readline().split()[:1] != [name]:
+            raise SystemExit('git did not give every object to the search.')
         body = reader.stdout.read(int(size))
         reader.stdout.read(1)
         path = where.get(name, b'?').decode(errors='replace')
@@ -93,6 +107,8 @@ def search(repo, old, new, tags=None):
         found += [f'{what}: {spot}' for what, value in private.items() if value in low]
         if KEYS.search(body) or b'\0' not in body[:8000] and NAMED.search(body):
             found.append(f'something like a key: {spot}')
+        if FINE.search(body):
+            found.append(f'how lively single people were, in fine steps: {spot}')
         if RECORDING.search(body):
             found.append(f'the name of an original recording: {kind.decode()} {name.decode()[:10]}')
         if kind in (b'commit', b'tag'):
@@ -102,7 +118,6 @@ def search(repo, old, new, tags=None):
                     found.append(f'an address that is not the public one, as {line.split(b" ")[0].decode()}: {spot}')
             if re.search(rb'[\w.+-]+@[\w-]+\.\w{2,}', words.replace(new, b'')):
                 warned.append(f'another address in the message of {spot}')
-    reader.stdin.close()
     reader.wait()
     for path in set(where.values()):
         if RECORDING.search(path):
@@ -145,9 +160,9 @@ def main():
             subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(repo)], check=True)
         # Only the commit and the tags named come along, so no other reference can.
         git(plain, 'fetch', '-q', '--no-tags', root, f'{commit}:refs/heads/main', *(f'refs/tags/{t}:refs/tags/{t}' for t in tags))
-        out = subprocess.Popen(['git', '-C', str(plain), 'fast-export', '--signed-tags=strip', '--reencode=yes', '--all'], stdout=subprocess.PIPE)
+        out = subprocess.Popen(['git', '-C', str(plain), 'fast-export', '--signed-tags=strip', '--reencode=yes', '--show-original-ids', '--all'], stdout=subprocess.PIPE)
         into = subprocess.Popen(['git', '-C', str(public), 'fast-import', '--quiet'], stdin=subprocess.PIPE)
-        change(out.stdout, into.stdin, old, new)
+        change(out.stdout, into.stdin, old, new, lambda name: git(root, 'cat-file', 'blob', name.decode()))
         into.stdin.close()
         if out.wait() or into.wait():
             raise SystemExit('git could not copy the history.')
@@ -155,7 +170,8 @@ def main():
         git(public, 'gc', '-q', '--prune=now')
 
         def listing(repo):
-            return [line for line in git(repo, 'ls-tree', '-r', 'main').splitlines() if not outside(line.split(b'\t', 1)[1])]
+            lines = [line.split(None, 3) for line in git(repo, 'ls-tree', '-r', 'main').splitlines()]
+            return [(mode, SWAPPED.get(name, name), path) for mode, _, name, path in lines if not outside(path)]
         if listing(plain) != listing(public):
             raise SystemExit('STOPPED. The files of the copy are not those of the commit.')
         if git(plain, 'rev-list', '--count', 'main') != git(public, 'rev-list', '--count', 'main'):

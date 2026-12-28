@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import { rolldown, type Plugin } from 'rolldown'
+import { filesOf, licences, notices } from './notices.ts'
 
 const root = join(import.meta.dirname, '../..'), out = join(root, 'dist-lib'), dist = join(out, 'dist')
 const NAME = 'humanbuilder3d'
@@ -80,12 +81,11 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
 for (const f of ['README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY.md']) copyFileSync(join(root, f), join(out, f))
 
 // ---- the terms of what others made: every text once by itself, and all in one file
-const all = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? all(`${dir}/${f.name}`) : [`${dir}/${f.name}`]))
-const sources = all('src'), texts = [...all('docs/licences').filter((f) => !f.endsWith('/three.txt')), ...sources.filter((f) => /\/LICENSE[^/]*\.txt$/.test(f))], told = readFileSync(join(root, 'THIRD_PARTY.md'), 'utf8')
-for (const f of sources) if (/\.(bin|json|pack)$/.test(f) && !/\/(MANIFEST|golden)\.json$|\/viewer\//.test(f) && !told.includes(f)) throw new Error(`THIRD_PARTY.md does not say where ${f} comes from`)
+const texts = licences(false), told = readFileSync(join(root, 'THIRD_PARTY.md'), 'utf8')
+for (const f of filesOf('src')) if (/\.(bin|json|pack)$/.test(f) && !/\/(MANIFEST|golden)\.json$|\/viewer\//.test(f) && !told.includes(f)) throw new Error(`THIRD_PARTY.md does not say where ${f} comes from`)
 mkdirSync(join(out, 'licences'))
 for (const f of texts) copyFileSync(join(root, f), join(out, 'licences', basename(f)))
-writeFileSync(join(out, 'THIRD_PARTY_NOTICES.txt'), [readFileSync(join(root, 'NOTICE'), 'utf8'), ...texts.map((f) => readFileSync(join(root, f), 'utf8'))].map((t) => t.trim()).join(`\n\n${'='.repeat(100)}\n\n`) + '\n')
+writeFileSync(join(out, 'THIRD_PARTY_NOTICES.txt'), notices(false))
 
 const size = (dir: string): number => readdirSync(dir).reduce((n, f) => { const path = join(dir, f), s = statSync(path); if (s.isDirectory()) return n + size(path); console.log(`${(s.size / 1000).toFixed(0).padStart(6)} kB  ${relative(out, path)}`); return n + s.size }, 0)
 console.log(`${(size(out) / 1e6).toFixed(2)} MB in ${relative(root, out)}`)
