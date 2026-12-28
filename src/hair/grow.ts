@@ -618,7 +618,7 @@ function growTied(g: Growth): Strand[] {
     if (!bare(points)) push(points, (1.2 + 1.8 * random.next()) * (1 - 0.5 * nape(q) * smoothstep(12, 5, scalp.inside(q))), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
   // Before the first strands single hairs begin, ever fewer towards the skin.
-  for (const { root } of spread(g, 26000, 'hair.first', (q) => { const d = scalp.inside(q); return d > -3 && d < 9 ? 0.8 * (1 - whisker(spec, q)) * smoothstep(-3, 5, d) : 0 }, g.edge)) {
+  for (const { root } of spread(g, 26000, 'hair.first', (q) => { const d = scalp.inside(q); return d > -3 && d < 9 + 8 * nape(q) ? 0.8 * (1 - whisker(spec, q)) * smoothstep(-3, 5 + 5 * nape(q), d) : 0 }, g.edge)) {
     const points = drawn(root)
     if (!bare(points)) push(points.slice(0, 3), 0.1, Column.hair, 0, 0.3)
   }
