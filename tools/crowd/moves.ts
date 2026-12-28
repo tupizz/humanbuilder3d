@@ -171,15 +171,17 @@ const KNEE = { walk: 432 * 1.33, run: 816 * 1.33 }
 /** Who takes the foot off with a straight knee bends it in a jerk: the frames around that share it out, for that leg alone. */
 function calmed(c: Cut, rate: number, most: number): Cut {
   const list = c.list.map((f) => ({ turn: [...f.turn], place: [...f.place] })), n = list.length
+  // the frames at both ends are those of the clip beside this one
+  const edge = c.loops ? 0 : 2
   for (const s of SIDES) {
     const [hip, knee, foot, ball] = ['thigh', 'calf', 'foot', 'ball'].map((b) => far(`${b}_${s}`)), bend = ({ place: p }: Frame) => { const [a, b] = [[hip, knee], [knee, foot]].map(([x, y]) => p[y].map((v, k) => v - p[x][k])), l = Math.hypot(...a) * Math.hypot(...b); return (Math.acos(Math.min(1, a.reduce((t, v, k) => t + v * b[k], 0) / l)) * 180) / Math.PI }
     for (let pass = 0; pass < 6; pass++) {
       const bends = list.map(bend), near = new Set<number>()
-      for (let i = 1; i < n; i++) if (Math.abs(bends[i] - bends[i - 1]) * rate > most) for (let k = i - 3; k <= i + 2; k++) if (k > 0 && k < n - 1) near.add(k)
+      for (let i = 1; i < n; i++) if (Math.abs(bends[i] - bends[i - 1]) * rate > most) for (let k = i - 3; k <= i + 2; k++) if (k > edge && k < n - 1 - edge) near.add(k)
       // nor does a knee turn back for a frame or two and go on
       for (let i = 1; i + 2 < n; i++) {
         const [a, b, ...on] = [0, 1, 2, 3].map((k) => (i + k < n ? bends[i + k] - bends[i + k - 1] : 0)), back = Math.sign(b)
-        if (Math.min(-a * back, Math.abs(b), Math.max(...on.map((v) => -v * back))) > 1.5) for (let k = i - 1; k <= i + 3; k++) if (k > 0 && k < n - 1) near.add(k)
+        if (Math.min(-a * back, Math.abs(b), Math.max(...on.map((v) => -v * back))) > 1.5) for (let k = i - 1; k <= i + 3; k++) if (k > edge && k < n - 1 - edge) near.add(k)
       }
       if (!near.size) break
       const was = list.map((f) => ({ turn: [...f.turn], place: [...f.place] }))
@@ -255,9 +257,9 @@ function pinned(c: Cut, rig: Rig): Cut {
       by[i] = [one[0] + (two[0] - one[0]) * u, one[1] + (two[1] - one[1]) * u]
     }
     // and it leaves the floor for good, not along it; on stairs a toe may cut the corner of a tread between two frames
-    const at = (i: number) => soles[(i + n) % n].map((p) => p.map((v, k) => v + (i >= n ? way[k] : i < 0 ? -way[k] : 0))), corner = (i: number) => (c.edge === undefined ? 0 : Math.max(0, ...[0.25, 0.5, 0.75].flatMap((u) => at(i).map((p, k) => { const q = at(i + 1)[k]; return floor(p[2] + (q[2] - p[2]) * u) - p[1] - (q[1] - p[1]) * u }))))
-    const low = heights.map((h, i) => { const cut = Math.max(corner(i), corner(i - 1)); return down[i] ? 0 : Math.max(0, SKIM + 0.001 - h, cut > 0.001 ? cut + 0.002 : 0) }), near = (i: number) => (c.loops || (i >= 0 && i < n) ? low[(i + n) % n] : 0)
-    const up = low.map((v, i) => (down[i] ? 0 : Math.max(v, ...[1, 2, 3].map((d) => Math.max(near(i - d), near(i + d)) * (1 - d / 4)))))
+    const at = (i: number) => { const j = (i + n) % n; return soles[j].map((p) => p.map((v, k) => v + (k === 2 ? by[j]![1] : 0) + (i >= n ? way[k] : i < 0 ? -way[k] : 0))) }, corner = (i: number) => (c.edge === undefined ? 0 : Math.max(0, ...[0.25, 0.5, 0.75].flatMap((u) => at(i).map((p, k) => { const q = at(i + 1)[k]; return floor(p[2] + (q[2] - p[2]) * u) - p[1] - (q[1] - p[1]) * u }))))
+    const low = down.map((_, i) => { const h = Math.min(...at(i).map((p) => p[1] - floor(p[2]))), cut = Math.max(corner(i), corner(i - 1)); return down[i] ? 0 : Math.max(0, SKIM + 0.001 - h, cut > 0.001 ? cut + 0.002 : 0) }), near = (i: number) => (c.loops || (i >= 0 && i < n) ? low[(i + n) % n] : 0)
+    const reach = c.edge === undefined ? [0.5] : [0.75, 0.5, 0.25], up = low.map((v, i) => (down[i] ? 0 : Math.max(v, ...reach.map((share, d) => Math.max(near(i - d - 1), near(i + d + 1)) * share))))
     by.forEach((v, i) => { for (const [name, share] of [['calf', 0.5], ['foot', 1], ['ball', 1]] as const) { const p = list[i].place[far(`${name}_${s}`)]; p[0] += v![0] * share; p[1] += up[i] * share; p[2] += v![1] * share } })
   }
   return { ...c, list }
@@ -299,7 +301,8 @@ export function moves(who: Near, rate = 30): Made[] {
   film.go(CHANGE + 1)
   const off = film.now
   film.tell({ action: 'walk' }).go(8)
-  const walk = cycle(film, off + 3, film.now, rate), halt = film.now
+  // a gait stands firm on the floor before first steps and stops are led into it and out of it
+  const walk = pinned(cycle(film, off + 3, film.now, rate), rig), halt = film.now
   film.tell({ action: 'stop' }).go(4.5)
   const pace = wayOf(walk)[2] / walk.seconds, gaits: [string, Cut][] = [['walk', walk]]
   let t = film.now
@@ -307,7 +310,7 @@ export function moves(who: Near, rate = 30): Made[] {
   for (const [name, c, long] of [['walk-slow', { action: 'walk', speed: pace * 0.72 }, 7], ['walk-fast', { action: 'walk', speed: pace * 1.28 }, 6], ['run', { action: 'run' }, 6]] as const) {
     t = film.now
     film.tell(c).go(long)
-    gaits.push([name, cycle(film, t + 2.5, film.now, rate)])
+    gaits.push([name, pinned(cycle(film, t + 2.5, film.now, rate), rig)])
   }
   const run = gaits.at(-1)![1], sprint = film.now
   film.tell({ action: 'stop' }).go(5)
