@@ -6,7 +6,7 @@
  * trunk, arms, roll of the foot on the floor and its path through the air. One solver joins the two.
  */
 import type { Angles } from '../../body/joints.ts'
-import { localRotations } from '../../body/joints.ts'
+import { LIMITS, localRotations } from '../../body/joints.ts'
 import { armFrame, mirrorX } from '../../body/frames.ts'
 import { axisAngle, inverse, mul, rotate, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
@@ -537,7 +537,8 @@ export class Learned {
         const top = Math.max(from, to.y)
         const s = goalSole(this.shape, mine), clear = 0.012 * smooth(u * (to.kind === 'run' || q > 0.5 ? 10 : 5)) * smooth((1 - u) * 5)
         const need = Math.max(...[s.heel, s.ball, s.toe].map((x) => Math.min(this.mover.ground(x[0], x[2]), top) + clear - x[1]))
-        const soft = 0.015 * mix(1, smooth((1 - u) * 5), climb) + 1e-6
+        // it lands from no height at all: 4 mm that were left at the last tick straightened the knee for one
+        const soft = 0.015 * mix(smooth((1 - u) * 14), 1, q) + 1e-6
         if (need > -soft) mine.ankle[1] += (need > soft ? need : (need + soft) ** 2 / (4 * soft)) * (1 - alone)
         const far = Math.hypot(mine.ankle[0] - h[0], mine.ankle[1] - h[1], mine.ankle[2] - h[2])
         drop = Math.max(drop, lower(mine.ankle, h, stretch(far, L)) * smooth((u - 0.5) / 0.3))
@@ -615,6 +616,11 @@ export class Learned {
           goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, goals[side].pitch - lift * 1.1)
           again = true
           continue
+        }
+        // the ankle gives no more turn: a foot that would twist on its toes in the last ticks lets go of the floor
+        if (c.lift - this.time < 0.055 && solved.angles[side]!.leg!.inversion! > (LIMITS.leg.inversion[1] - 0.1) * deg) {
+          this.early[side] = c
+          contact[side] = false
         }
         if (miss < 0.001) continue
         again = true
