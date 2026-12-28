@@ -35,9 +35,9 @@ const FILM = [who(CAST.woman.seed, { hair: { style: 'bob' } }), who(CAST.woman.s
 const HARD = [who(101, { sex: 0, age: 22 }), who(106, { sex: 1, age: 51 }), who(112, { sex: 1, age: 47 }), who(33, { sex: 0, age: 27, hair: { style: 'bob', colour: 'black', type: 'straight' } })]
 export const BLACK = [who(33, { sex: 0, age: 27, hair: { style: 'bob', colour: 'black', type: 'straight' } }), who(361, { sex: 0, hair: { style: 'afro', colour: 'black' } }), who(5, { sex: 0, age: 25, hair: { type: 'coily', length: 'short', style: 'coils', colour: 'black' } })]
 
-/** Twelve people as the seed makes them, six women and six men of all ages. */
+/** Twelve people as the seed makes them, six women and six men of all ages; two of the women in the short cut that waits to be let into the draw. */
 const AGES = [22, 27, 33, 38, 44, 51, 58, 66, 74, 24, 30, 47]
-const TWELVE = AGES.map((age, i) => who(101 + i, { sex: i % 2 as 0 | 1, age }))
+const TWELVE = AGES.map((age, i) => who(101 + i, { sex: i % 2 as 0 | 1, age, ...(i === 2 || i === 6 ? { hair: { style: 'pixie' as const } } : {}) }))
 
 export default function sets(name: string): Sheet[] {
   switch (name) {
