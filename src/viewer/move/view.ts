@@ -51,8 +51,8 @@ export const view: View = {
     const build = wholeBuilder({
       ready(built, changeMs, stood) {
         const { person, whole: { measures }, buildMs } = built, old = moving, again = !stood, next = stood ?? figure(built, old?.figure.handOver())
-        // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
-        const pace = again && old ? old.pace : createPace(measures, person, action.command.action === 'stairs' ? undefined : action.command)
+        // somebody new starts on a flat floor with what the marked button says
+        const pace = again && old ? old.pace : createPace(measures, person, action.command)
         // the same person goes on over the same floor
         if (again) pace.again(measures, person)
         const floor = again && old ? old.floor : terrain(() => pace.mover.flights, (x, z) => pace.mover.ground(x, z))
