@@ -48,9 +48,9 @@ export const SHADOW = {
  * that something at least `from` away casts, metres, and `taps` how often the map is read for it.
  */
 export const EDGE = [
-  { from: 0, wide: 0.0022, taps: 5 },
-  { from: 0.012, wide: 0.007, taps: 6 },
-  { from: 0.035, wide: 0.022, taps: 14 },
+  { from: 0, wide: 0.0022, taps: 8 },
+  { from: 0.012, wide: 0.007, taps: 20 },
+  { from: 0.035, wide: 0.022, taps: 40 },
 ]
 /** The finger turns this far, in degrees, before the light comes along. */
 export const SLACK = 30

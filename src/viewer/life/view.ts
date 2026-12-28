@@ -2,10 +2,12 @@
 import * as THREE from 'three/webgpu'
 import { cast, crowd, type Member } from '../../life/cast.ts'
 import { TICK, Waiting } from '../../life/waiting.ts'
+import { people as workshop } from '../body/builder.ts'
 import { choices } from '../shell/controls.ts'
+import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { ballMesh } from './ball.ts'
-import { builder, wardrobe, type Figure } from './figure.ts'
+import { figure, type Figure } from './figure.ts'
 import { measureBar } from './measure.ts'
 import { proof } from './proof.ts'
 
@@ -26,7 +28,7 @@ export const view: View = {
     world.add(ball.object)
     world.visible = false
     stage.scene.add(world)
-    const factory = builder(!measuring || query.get('measure') !== '10')
+    const factory = workshop()
     let gone = false, asked = 0, running = false, spare = 0
     const page = window as unknown as { PERSON: boolean; STATS: Record<string, unknown>; LIFE: () => Waiting }
     const clock = measuring ? () => performance.now() : undefined
@@ -40,8 +42,14 @@ export const view: View = {
 
     const gather = async (people: Member[]) => {
       const mine = ++asked
-      const colours = wardrobe(number, people.length)
-      const built = await Promise.all(people.map((m, i) => factory.build(m.person, colours[i])))
+      let built: Figure[]
+      try {
+        built = (await Promise.all(people.map((m) => factory.build(m.person)))).map(figure)
+      } catch (error) {
+        console.error(error)
+        if (!gone) panel.replaceChildren(`${say('Os corpos não carregaram')}.`)
+        return
+      }
       if (gone || mine !== asked) return built.forEach((f) => f.dispose())
       clear()
       members = people
@@ -74,7 +82,7 @@ export const view: View = {
       choices(panel, [{ id: 'antes', label: 'Antes' }, { id: 'depois', label: 'Depois' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
       const other = document.createElement('button')
       other.type = 'button'
-      other.textContent = 'Outras três'
+      other.textContent = say('Outras três')
       other.addEventListener('click', () => void gather(cast(++number)))
       panel.querySelector('.choices')!.append(other)
     }
@@ -131,7 +139,7 @@ export const view: View = {
       stop()
       canvas.removeEventListener('pointerdown', press)
       canvas.removeEventListener('pointerup', lift)
-      factory.dispose()
+      factory.stop()
       clear()
       ball.dispose()
       stage.scene.remove(world)

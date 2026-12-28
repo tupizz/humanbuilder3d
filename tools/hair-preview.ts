@@ -1,5 +1,5 @@
 /**
- * node tools/hair-preview.ts [--query "s=3&hr.length=long"]... [--views 0,40,90,180] [--views 0,temple:20,crown:180] [--focus head|bust|hairline|crown|temple] [--samples 2] [--light studio|side|back] [--blink 1] [--bald] [--out out/hair/preview.png]
+ * node tools/hair-preview.ts [--query "s=3&hr.length=long"]... [--views 0,40,90,180] [--views 0,temple:20,crown:180] [--focus head|bust|person|hairline|crown|temple] [--samples 2] [--light studio|side|back] [--blink 1] [--bald] [--out out/hair/preview.png]
  * People with skin and hair straight from Node, drawn as the page draws them. For the daily work; the page has the last word.
  * The eyes are plain discs here, so these pictures are for judging hair, never for showing a person.
  */
@@ -74,7 +74,7 @@ for (const query of values.query) {
   const skull = skullOf(head)
   const o = head.origin, l = head.landmarks
   const frames: Record<string, [[number, number, number], number]> = {
-    head: [[0, o[1] + 0.005, o[2]], 0.36], bust: [[0, o[1] - 0.12, o[2]], 0.66], hairline: [[0.02, l.tr[1] - 0.004, l.tr[2]], 0.1],
+    head: [[0, o[1] + 0.005, o[2]], 0.36], bust: [[0, o[1] - 0.12, o[2]], 0.66], person: [[0, o[1] - 0.75, o[2]], 2.3], hairline: [[0.02, l.tr[1] - 0.004, l.tr[2]], 0.1],
     temple: [[0.07, o[1] + 0.03, o[2] + 0.02], 0.12], crown: [[0, o[1] + 0.11, o[2] - 0.03], 0.2],
     brow: [[Math.abs(l.ex[0]) * 0.75, l.en[1] + 0.008, l.en[2]], 0.075], eye: [[Math.abs(l.ex[0]) * 0.72, l.en[1], l.en[2]], 0.045], brows: [[0, l.en[1] + 0.012, l.en[2]], 0.15], mouth: [[0, l.sto[1] - 0.012, l.sto[2]], 0.13],
   }

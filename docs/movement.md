@@ -41,13 +41,15 @@ From studies, used as numbers:
 | Pelvis turn and drop, chest turn | smaller with age, different by sex | PMC10828227 |
 | Arm swing | 53 degrees at 33, 36 at 65 | PMC4549059 |
 | Cadence on stairs | 76 steps a minute up, 93 down | PMC6897988 |
+| Standing: where the mass is and how far the trunk leans back | mass 0.36 of the way from ankle to ball, trunk 4.5 degrees behind the hips, for everybody | PMC5382592 and the 114 adults of `tools/base-movimento` |
 | Running step time and contact | at 2.5 and 3.5 m/s, scaled to the leg | Fukuchi 2017 |
 
 Our own choices, not measurements:
 
 - How the study amounts are spread between the ages and body mass indexes the studies report.
 - Wider base, more toe-out, less knee swing and less agility with weight.
-- Less ankle push, rounder back, softer knees and less shin lean with age.
+- Less ankle push, rounder back, softer knees on the way and less shin lean with age.
+- Knees bent 4 degrees while standing: people stand 1.6 past straight, and a leg that straight trembled as the weight swayed.
 - Muscle only changes posture and how fast posture changes.
 - Everything about crouching, turning, starting, stopping, standing idle, the head and the hands.
 - The running curves give the shank; the thigh is taken as the hip angle less 10 degrees of pelvis tilt, because the processed files have no pelvis.
@@ -84,6 +86,11 @@ seam(rig, poses)                                                      // one cyc
 | past a limit | 0.5 degrees beyond `LIMITS` in `src/body/joints.ts` | studies, see `docs/SOURCES.md` |
 | same pose twice | never while the body travels | our target |
 | not still | 0.05 m/s where a movement begins or ends in standing | our target |
+| hurries in the air | 5 % of the speed between two landings, both feet off the floor | seven people running: 1.0 to 2.6 % |
+| fall off | 0.3 g away from a free fall, in the same moments | the same people: 0.7 to 1.1 g |
+| stands: knee bent | 6.8 degrees at most, where a movement begins or ends in standing | nine of ten among 114 adults standing: -8.3 to 6.8 |
+| stands: knee and hip ahead of the ankle | 9.2 and 15.5 % of the leg at most | the same adults: 1.7 to 9.2 and 6.0 to 15.5 |
+| stands: mass ahead of the ankle | 4.9 to 11 % of the leg | the same adults |
 | cycle into the next | 5 mm, 0.1 m/s, 1 degree | the degree was asked for, the others are our choice |
 
 `rules.test.ts` breaks a good walk on purpose, once for each check, and each check has to catch it.
@@ -93,22 +100,22 @@ These fail today, with the worst body and how many of the five fail. `node tools
 | Movement | Fails |
 | --- | --- |
 | stand | nothing |
-| stand to walk | trembles 4 (man, 5 of 5); speed 1.9 x (small, 4 of 5) |
-| walk | trembles 9 (man, 4 of 5); speed 1.7 x (man, 3 of 5) |
-| walk to stand | trembles 2 (man, 2 of 5) |
-| stand to run | trembles 5 (heavy, 5 of 5) |
-| run | trembles 14 (heavy, 5 of 5) |
-| run to stand | jolt 212 g (small, 3 of 5); trembles 22 (old, 5 of 5); speed 4.0 x (small, 4 of 5) |
-| walk to run | trembles 11 (small, 5 of 5) |
-| run to walk | jolt 184 g (tall, 2 of 5); trembles 12 (small, 5 of 5); speed 3.1 x (tall, 3 of 5) |
-| walk, turning | trembles 8 (man, 5 of 5); speed 2.0 x (heavy, 5 of 5) |
-| stand, turning | trembles 5 (small, 3 of 5) |
-| run, turning | slide 72 mm (man, 5 of 5); sinks 6 mm (man, 5 of 5); leaves its place 58 mm (man, 5 of 5); jolt 210 g (tall, 5 of 5); trembles 33 (old, 5 of 5); speed 3.3 x (old, 5 of 5) |
+| stand to walk | speed 1.9 x (small, 5 of 5); trembles 4 (heavy, 5 of 5) |
+| walk | speed 1.8 x (small, 4 of 5); trembles 13 (small, 3 of 5) |
+| walk to stand | speed 1.6 x (man, 2 of 5); trembles 2 (small, 3 of 5) |
+| stand to run | trembles 5 (small, 5 of 5) |
+| run | jolt 138 g (man, 3 of 5); speed 2.2 x (man, 2 of 5); trembles 15 (old, 5 of 5) |
+| run to stand | jolt 209 g (tall, 3 of 5); speed 2.9 x (tall, 4 of 5); trembles 13 (heavy, 5 of 5) |
+| walk to run | jolt 79 g (heavy, 2 of 5); speed 1.6 x (heavy, 1 of 5); trembles 8 (small, 5 of 5) |
+| run to walk | jolt 238 g (small, 3 of 5); speed 4.4 x (small, 5 of 5); trembles 12 (heavy, 5 of 5) |
+| walk, turning | speed 1.8 x (small, 4 of 5); trembles 16 (small, 5 of 5) |
+| stand, turning | nothing |
+| run, turning | slide 58 mm (man, 5 of 5); sinks 4 mm (man, 4 of 5); leaves its place 46 mm (man, 5 of 5); jolt 200 g (heavy, 5 of 5); speed 3.4 x (small, 5 of 5); trembles 28 (old, 5 of 5) |
 | crouch and up | nothing |
-| stairs up | sinks 16 mm (tall, 1 of 5); jolt 118 g (heavy, 2 of 5); trembles 65 (heavy, 5 of 5) |
-| stairs down | slide 11 mm (heavy, 1 of 5); sinks 8 mm (small, 1 of 5); trembles 24 (heavy, 5 of 5) |
+| stairs up | sinks 5 mm (tall, 1 of 5); trembles 18 (old, 5 of 5) |
+| stairs down | slide 14 mm (heavy, 1 of 5); sinks 4 mm (small, 1 of 5); leaves its place 18 mm (heavy, 1 of 5); jolt 62 g (heavy, 1 of 5); trembles 25 (heavy, 5 of 5) |
 | one walk cycle into the next | nothing |
-| one run cycle into the next | place 39 mm (tall, 4 of 5); speed 1.4 m/s (tall, 3 of 5); angle 2.7 degrees (tall, 4 of 5) |
+| one run cycle into the next | place 25 mm (tall, 3 of 5); speed 0.5 m/s (man, 1 of 5); angle 1.3 degrees (tall, 1 of 5) |
 
 `neckAngle(pose)` tells how far the head is carried ahead, from bones alone; against the skin of the learned body its changes agree within a degree or so.
 Standing, a young adult keeps the angle of the body at rest and the head closes about 8.5 degrees by the age of 80. The study photographed people sitting, so only its slope with age is used, not its height.
@@ -120,11 +127,140 @@ The solver stops a joint at its limit, so the engine cannot fail the limits: it 
 Over all of this the wrist goes from -17 to 22 degrees, the elbow from 13 to 107, the neck from -14 to 18 and the head from -26 to 14. The hip and the ankle reach their stops.
 `LIMITS` is wider than the study of adults of 20 to 44 (Soucie 2010) at the wrist (-70 to 80, there 60) and the ankle (38 up, there 13 to 14, we take it without weight on the foot). Both stay as they are.
 
+## The engine beside what was learned from people
+
+The same rules, script, five bodies and learned body for both sides (`node tools/base-movimento/judged.ts <person>`, then `table`).
+Each cell has the worst body and how many of the five fail.
+The learned movement lives in `tools/base-movimento` and is not in `src` yet.
+
+| Movement | Engine fails | Learned fails |
+| --- | --- | --- |
+| stand | nothing | nothing |
+| stand to walk | trembles 5 (heavy, 5 of 5); speed 1.9 x (small, 5 of 5) | speed 1.9 x (small, 2 of 5) |
+| walk | trembles 13 (small, 3 of 5); speed 1.8 x (small, 4 of 5) | trembles 1 (small, 1 of 5) |
+| walk to stand | trembles 2 (small, 3 of 5); speed 1.6 x (man, 2 of 5) | speed 1.6 x (man, 2 of 5); sinks 4.4 mm (small, 1 of 5) |
+| stand to run | trembles 5 (heavy, 5 of 5) | trembles 10 (old, 3 of 5) |
+| run | jolt 138 g (man, 3 of 5); trembles 15 (old, 5 of 5); speed 2.2 x (man, 1 of 5) | trembles 8 (heavy, 5 of 5) |
+| run to stand | slide 6.3 mm (heavy, 1 of 5); sinks 4.5 mm (heavy, 1 of 5); trembles 12 (old, 5 of 5); jolt 209 g (tall, 3 of 5); speed 2.9 x (tall, 3 of 5) | sinks 4.5 mm (tall, 4 of 5); trembles 3 (heavy, 1 of 5) |
+| walk to run | trembles 8 (small, 5 of 5); jolt 61 g (tall, 1 of 5) | trembles 2 (heavy, 4 of 5) |
+| run to walk | trembles 10 (small, 5 of 5); jolt 238 g (small, 3 of 5); speed 4.4 x (small, 4 of 5) | trembles 2 (heavy, 3 of 5); speed 1.8 x (small, 2 of 5) |
+| walk, turning | trembles 16 (small, 5 of 5); speed 1.8 x (heavy, 4 of 5) | speed 2.1 x (heavy, 4 of 5); trembles 1 (small, 2 of 5) |
+| stand, turning | trembles 3 (heavy, 1 of 5) | trembles 2 (small, 1 of 5) |
+| run, turning | slide 58 mm (man, 5 of 5); jolt 196 g (heavy, 5 of 5); trembles 28 (old, 5 of 5); speed 3.4 x (small, 5 of 5); leaves its place 46 mm (man, 5 of 5); sinks 3.8 mm (man, 4 of 5) | slide 68 mm (tall, 5 of 5); sinks 44 mm (tall, 5 of 5); jolt 188 g (man, 5 of 5); trembles 28 (man, 5 of 5); speed 2.8 x (small, 5 of 5); leaves its place 59 mm (tall, 5 of 5) |
+| crouch and up | nothing | slide 6.7 mm (small, 1 of 5) |
+| a box from the floor | does not do it | trembles 1 (small, 1 of 5) |
+| a box onto the shoulder | does not do it | trembles 1 (heavy, 2 of 5) |
+| something light, one arm | does not do it | nothing |
+| stairs up | trembles 18 (old, 5 of 5); sinks 5.0 mm (tall, 1 of 5) | trembles 4 (old, 3 of 5); sinks 5.0 mm (tall, 1 of 5) |
+| stairs down | slide 15.9 mm (heavy, 1 of 5); trembles 24 (heavy, 5 of 5); leaves its place 21 mm (heavy, 1 of 5); sinks 4.3 mm (small, 1 of 5) | trembles 3 (small, 5 of 5) |
+| one walk cycle into the next | nothing | place 64 mm (heavy, 5 of 5); speed 0.5 m/s (tall, 5 of 5); angle 12.8 deg (heavy, 5 of 5) |
+| one run cycle into the next | place 25 mm (tall, 4 of 5); angle 1.3 deg (tall, 2 of 5); speed 0.5 m/s (man, 1 of 5) | speed 0.6 m/s (old, 2 of 5); place 6.8 mm (tall, 1 of 5) |
+
+Going round a curve while running fails on both sides, because the plan of the steps, which both use, crosses the legs.
+
+### Do real people keep these rules?
+
+`raw.py` does the same sums on the joints of the recordings, 60 poses a second, before and after the low-pass that everything learned goes through (10 Hz, 8 for the archive of Carnegie Mellon).
+Each number is the median person, 95 of 100 people, and the highest.
+
+| | People | Jolt, g | Speed, times `FASTEST` | Trembles a second | After the low-pass: jolt | speed | trembles |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Walk | 137 | 1.3, 1.8, 2.3 | 1.0, 1.2, 1.6 | 0, 0, 0 | 1.2, 1.6, 2.0 | 1.0, 1.2, 1.5 | 0, 0, 0 |
+| First steps (`FASTEST.walk`) | 4 | 17, 22, 22 | 1.5, 1.8, 1.8 | 0.2, 1.3, 1.5 | 3.9, 5.6, 5.8 | 1.3, 1.5, 1.6 | 0, 1.2, 1.5 |
+| Stop from a walk (`FASTEST.walk`) | 3 | 11, 25, 27 | 1.7, 2.3, 2.4 | 0.8, 1.2, 1.2 | 3.3, 7.1, 7.5 | 1.2, 1.9, 2.0 | 0, 0.5, 0.5 |
+| Run | 8 | 15, 49, 57 | 1.2, 3.8, 4.9 | 0.6, 3.4, 4.3 | 4.6, 16, 21 | 1.1, 3.1, 3.8 | 0, 2.3, 2.5 |
+| Stop from a run | 4 | 16, 22, 22 | 1.0, 1.2, 1.2 | 1.9, 3.7, 3.9 | 5.1, 10, 11 | 0.9, 1.1, 1.1 | 0.3, 1.9, 2.1 |
+| Crouch | 2 | 16, 16, 16 | | 2.3, 3.5, 3.6 | 4.3, 4.3, 4.3 | | 0, 0, 0 |
+| Box from the floor | 2 | 12, 13, 13 | | 0, 0, 0 | 3.0, 4.0, 4.1 | | 0, 0, 0 |
+| Something light | 1 | 15 | | 0 | 4.6 | | 0 |
+
+One stride against the next, 1503 pairs of 137 people walking: place 29 mm (95 of 100 pairs under 66), speed 0.20 m/s (0.55), angle 3.9 degrees (10).
+So nobody walks the same stride twice within 1 degree, and a cycle that repeats exactly is unlike people.
+
+What follows for the limits. These are proposals; `ALLOWED` and `JOINS` are unchanged:
+
+| Rule | Now | Proposed | From |
+| --- | --- | --- | --- |
+| One walking stride into the next | 5 mm, 0.1 m/s, 1 degree | 66 mm, 0.55 m/s, 10 degrees where strides are meant to differ; as now for a cycle that repeats | 137 people |
+| Speed in the first steps and the stop from a walk | 1.5 x | 2.0 x | 4 and 3 people, few |
+| Trembles in the run and the stop from a run | 0 | 2 a second | 8 and 4 people, few; part of it may still be the markers |
+| Trembles in the walk, crouch, box | 0 | 0 | 137, 2 and 2 people |
+| Jolt | 60 g | 60 g; no recording passes it, and after the low-pass none passes 21 | 137 people walking, 8 running |
+
+The recordings cannot judge the slide of the foot: a marker on the heel moves 12 mm in the median walk while the heel rolls.
+Nor can they judge what sinks, what leaves its place or what passes a limit.
+
+With the proposed limits the learned side still fails: trembling as the run begins (10 at 75 years), single trembles on stairs and the shoe of the tallest 5 mm in a riser, a toe up to 4.5 mm in the floor in stops, speed in the turning walk (2.1 x), the crouch at 1.50 m (6.7 mm), single trembles in the walk and with a box, and the run round a curve in everything.
+
+## The sheet of every movement
+
+From the recordings (`sheet.py`): one value for each person, then mean ± standard deviation and the number of people.
+With one or two people their own values stand there instead.
+Turns are the whole range from one side to the other.
+
+| | Walk, slow, under 1.0 m/s | Walk, 1.0 to 1.5 m/s | Walk, brisk, over 1.5 m/s | Walk of the other laboratory, 0.8 to 1.6 m/s | Run, 2.2 to 6 m/s |
+| --- | --- | --- | --- | --- | --- |
+| speed, m/s | 0.96 ± 0.06 (21) | 1.21 ± 0.13 (129) | 1.59 ± 0.09 (14) | 1.16 ± 0.13 (28) | 3.46 ± 0.61 (7) |
+| cadence, steps a minute | 109 ± 8 (21) | 114 ± 8 (129) | 128 ± 10 (14) | 106 ± 8 (28) | 167 ± 16 (7) |
+| step, m | 0.53 ± 0.05 (21) | 0.64 ± 0.06 (129) | 0.75 ± 0.05 (14) | 0.66 ± 0.04 (28) | 1.23 ± 0.13 (7) |
+| foot on the floor, % of the stride | 62 ± 2 (21) | 61 ± 2 (129) | 59 ± 1 (14) | 62 ± 2 (28) | 33 ± 5 (7) |
+| trunk ahead, degrees | 3.0 ± 4.9 (21) | 4.5 ± 4.6 (129) | 6.1 ± 5.5 (14) | 1.8 ± 5.8 (28) | 11.6 ± 8.6 (7) |
+| hips turn, degrees | 7.3 ± 2.4 (21) | 9.3 ± 3.6 (129) | 11.1 ± 3.9 (14) | 9.8 ± 3.3 (28) | 14.2 ± 3.1 (7) |
+| shoulders turn, degrees | 7.5 ± 1.8 (21) | 7.8 ± 2.4 (129) | 9.1 ± 3.1 (14) | 8.2 ± 2.0 (28) | 24.0 ± 10.8 (7) |
+| shoulders against hips, degrees | 11.2 ± 3.4 (21) | 14.6 ± 4.6 (129) | 16.8 ± 5.8 (14) | 13.4 ± 3.9 (28) | 23.8 ± 11.0 (7) |
+| elbow after shoulder, ms | 30 ± 35 (21) | 32 ± 26 (129) | 34 ± 23 (14) | 38 ± 22 (28) | -24 ± 58 (6) |
+| hand after shoulder, ms | 36 ± 37 (10) | 32 ± 32 (119) | 29 ± 28 (13) | - | - |
+
+Elbow and hand move after the shoulder, by the shift at which their curves fit best, only where the arm swings in a clear wave. The spread is as wide as the delay: many people have none.
+The run has seven people, and its trunk and its delays are too uncertain to set a rule by.
+
+|  | First steps | Stop from a walk | Stop from a run | Crouch and up | Box from the floor | Something light, one arm |
+| --- | --- | --- | --- | --- | --- | --- |
+| seconds | 2.20 ± 0.17 (4) | 2.17 ± 0.64 (3) | 1.74 ± 0.43 (4) | 2.00 and 1.70 (2) | 1.30 and 3.10 (2) | 3.70 (1) |
+| fastest, m/s | 1.26 ± 0.17 (4) | 1.15 ± 0.09 (3) | 3.39 ± 1.02 (4) | - | - | - |
+| steps | 2 ± 0 (4) | 4 ± 2 (3) | 3 ± 1 (4) | - | - | - |
+| step, m | 0.66 ± 0.07 (4) | 0.34 ± 0.06 (3) | 0.31 ± 0.12 (4) | - | - | - |
+| trunk ahead at most, degrees | 12 ± 1 (4) | 6 ± 0 (3) | 11 ± 5 (4) | 35 and 29 (2) | 46 and 84 (2) | 118 (1) |
+| hips turn, degrees | 13 ± 3 (4) | 12 ± 2 (3) | 15 ± 5 (4) | 9 and 6 (2) | 8 and 34 (2) | 96 (1) |
+| shoulders against hips, degrees | 22 ± 6 (4) | 13 ± 3 (3) | 23 ± 11 (4) | 7 and 8 (2) | 9 and 13 (2) | 93 (1) |
+| knee at most, degrees | 69 ± 4 (4) | 71 ± 3 (3) | 87 ± 5 (4) | 161 and 158 (2) | 123 and 127 (2) | 50 (1) |
+
+`seconds` is the length of the recorded piece with a little rest at its ends; how long going down, staying and coming up take is in `tools/base-movimento/README.md`.
+The box carried onto the shoulder has no sheet, because nothing we may use shows it: that movement is our own.
+
+| | Stairs up | Stairs down |
+| --- | --- | --- |
+| riser, m | 0.17 ± 0.01 (20) | 0.17 ± 0.01 (19) |
+| tread, m | 0.41 ± 0.04 (20) | 0.44 ± 0.06 (19) |
+| a step, seconds | 0.96 ± 0.11 (20) | 0.77 ± 0.07 (19) |
+| cadence, steps a minute | 64 ± 7 (20) | 79 ± 7 (19) |
+| foot on the floor, % of the stride | 66 ± 9 (20) | 63 ± 10 (19) |
+| trunk ahead, degrees | 11.6 ± 7.1 (20) | 2.0 ± 7.6 (19) |
+| hips turn, degrees | 8.5 ± 3.5 (20) | 12.9 ± 4.4 (19) |
+| chest against hips, degrees | 9.5 ± 4.8 (20) | 7.0 ± 2.6 (19) |
+| knee of the swinging leg at most, degrees | 99 ± 7 (20) | 100 ± 6 (19) |
+
+These people had two steps with treads deeper than a common flight, so their cadence is slower than on a long one.
+The time of the foot on the floor is read from the markers alone.
+
 ## Where it stands
 
 `src/motion/joints.test.ts` compares hip, knee and ankle with the published mean, two standard deviations, over 90 % of the cycle.
 `src/motion/safety.test.ts` checks foot slide, penetration, ground force, speed jumps and limbs for six extreme adults.
-Many of these still fail, and they are left failing:
+Every check that fails is written in `docs/move-baseline.json` with its value.
+`tools/known.ts` expects exactly those to fail: the suite is red when a new one fails, when one gets worse by more than 2 %, and when one passes and its name is still in the list.
+`KNOWN=off npx vitest run src/motion` judges them all plainly, and the first lines of `tools/move-baseline.ts` say how to write the list again.
+
+Counted check by check for tall, heavy, lean and old (four people, eight scenarios, six checks), 73 of 192 fail on the learned body. That is the ceiling.
+Three of them were followed to their cause, and it is the formula each time, not the heavy body: the formula body does the same or worse with the same 42 % of fat.
+
+- `heavy adult walk`, force 73 mm outside the feet: one moment while stopping, 7.5 s in. The steady walk stays inside. It grows with fat from 49 mm at 30 % and is gone above 43 %, where the last steps fall differently (formula body: 75 mm at 42 %, gone above 44 %).
+- `heavy adult stairsUp`, the floor would have to pull by 0.8 % of the weight: one moment on the way up, 2.9 s in (formula body: 8.5 %).
+- `heavy adult stairsDown`, 16 mm into the floor: the swinging foot cuts the edge of a tread. A little more or less fat moves the steps, and it comes and goes between 1 and 20 mm (formula body: up to 32 mm).
+
+A test stops at its first miss, so the list does not show these, which are known as well: `heavy adult stairsDown`, 16 mm into the floor; `lean adult stairsUp` and `old adult stairsDown`, force 50 mm outside the feet, on the limit itself, as is `lean adult walk`; and outside the 192, `small adult stairsDown`, force 59 mm outside (48 on the learned body of `body-real-1`).
+
+What still fails, by kind:
 
 - Joints: knee or ankle leave the band for 12 to 39 % of the walking cycle in several cases, running at 3.5 m/s for up to 29 %, and stairs for up to 54 %.
 - Stopping from a run: for about half a second the braking force passes up to 45 cm outside the foot, which a real body cannot do.
@@ -137,4 +273,4 @@ Many of these still fail, and they are left failing:
 
 The balance looks a few steps ahead over the soles, but there are no real dynamics: no joint torques, no muscles, no soft tissue.
 The fingers have no grasp goals.
-Picking up, lifting to the shoulder and carrying are not built.
+Picking up and lifting to the shoulder exist only in `tools/base-movimento`; walking with a load is not built.

@@ -17,7 +17,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | `src/life/chance.ts` | Waits with a long tail, one stream of draws for each part of each person. |
 | `src/life/cast.ts`, `ball.ts`, `waiting.ts` | Who waits and where, the ball, and all of them on one clock of 1/60 s. |
 | `src/motion/ask.ts`, `stand.ts`, `arms.ts` | The door to the engine, the small steps, the named rests of an arm. |
-| `src/viewer/life/figure.ts` | The only place where the page meets a body and a head. New ones slip in here. |
+| `src/viewer/body/builder.ts` | The only place where a page asks for a body, the same in every tab. `src/viewer/life/figure.ts` poses it between two ticks. |
 
 Life never names a joint, a bone or a footstep.
 It asks for headings, a share of weight, a place for the free foot and a named rest, and the engine does it or says why not in `Mover.told`.

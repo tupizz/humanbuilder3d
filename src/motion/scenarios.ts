@@ -7,9 +7,9 @@ export const PEOPLE = {
   average: { sex: 1, age: 30, fat: 0.2, height: 1.75 },
   small: { sex: 0, age: 25, fat: 0.16, height: 1.5 },
   tall: { sex: 1, age: 35, fat: 0.14, height: 1.95 },
-  heavy: { sex: 1, age: 45, fat: 0.45, height: 1.72 },
+  heavy: { sex: 1, age: 45, fat: 0.42, height: 1.72 },
   old: { sex: 0, age: 75, fat: 0.33, height: 1.6 },
-  lean: { sex: 1, age: 24, fat: 0.07, height: 1.72 },
+  lean: { sex: 1, age: 24, fat: 0.08, height: 1.72 },
   young: { sex: 0, age: 18, fat: 0.25, height: 1.65 },
 } satisfies Record<string, PersonPatch>
 

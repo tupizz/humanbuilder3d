@@ -5,9 +5,9 @@
 import { LIMITS, type Angles } from '../body/joints.ts'
 import { inverse, rotate, type Quat } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
-import { add, dot, normalize, sub, type Vec3 } from '../person/vec.ts'
+import { add, dot, normalize, scale, sub, type Vec3 } from '../person/vec.ts'
 import { sole } from './feet.ts'
-import type { Rig } from './solver.ts'
+import { centreOfMass, type Rig } from './solver.ts'
 
 const SIDES = ['l', 'r'] as const, PARTS = ['heel', 'ball', 'toe'] as const, deg = Math.PI / 180
 
@@ -43,9 +43,15 @@ export interface Stretch {
 }
 
 export interface Finding { check: Check; value: number; limit: number; at: string }
-export type Check = 'slide mm' | 'sinks mm' | 'leaves its place mm' | 'jolt g' | 'speed x' | 'trembles' | 'knee forwards deg' | 'past a limit deg' | 'same pose twice' | 'not still m/s'
+export type Check = 'slide mm' | 'sinks mm' | 'leaves its place mm' | 'jolt g' | 'speed x' | 'trembles' | 'knee forwards deg' | 'past a limit deg' | 'same pose twice' | 'not still m/s' | 'hurries in the air %' | 'fall off g' | Stance
+/** Somebody standing, places ahead of the middle between the ankles in % of the leg. */
+export type Stance = 'stands: knee bent deg' | 'stands: knee ahead %' | 'stands: hip ahead %' | 'stands: mass ahead %' | 'stands: mass behind %'
 export const ALLOWED: Record<Check, number> = {
   'slide mm': 5, 'sinks mm': 3, 'leaves its place mm': 15, 'jolt g': 60, 'speed x': 1.5, trembles: 0, 'knee forwards deg': 3, 'past a limit deg': 0.5, 'same pose twice': 0, 'not still m/s': 0.05,
+  // seven people running: 1.0 to 2.6 % of their speed, and a fall between 0.7 and 1.1 g
+  'hurries in the air %': 5, 'fall off g': 0.3,
+  // nine of ten among 114 adults who stood still; the mass of nine of ten was further ahead than the last number
+  'stands: knee bent deg': 6.8, 'stands: knee ahead %': 9.2, 'stands: hip ahead %': 15.5, 'stands: mass ahead %': 11, 'stands: mass behind %': -4.9,
 }
 
 /** How well a cycle has to meet the next one. The angle was asked for, place and speed are our own choice. */
@@ -78,6 +84,18 @@ function forwards(p: Posed, s: 'l' | 'r') {
   const ahead = rotate(p.rotation[bone(`thigh_${s}`)], [0, 0, 1])
   const lean = (v: Vec3) => Math.asin(Math.max(-1, Math.min(1, dot(normalize(v), ahead)))) / deg
   return lean(sub(at('foot'), at('calf'))) - lean(sub(at('calf'), at('thigh')))
+}
+
+/** How somebody stands, seen from the side. The straighter knee counts: the other leg may rest. */
+export function stance(rig: Rig, p: Posed): Record<Stance, number> {
+  const at = (n: string) => p.position[bone(n)], middle = (n: string) => scale(add(at(`${n}_l`), at(`${n}_r`)), 0.5)
+  const soles = SIDES.map((s) => sole(rig, p, s)), way = normalize(soles.map((f) => sub(f.toe, f.heel)).map(([x, , z]) => normalize([x, 0, z])).reduce(add))
+  const ankle = middle('foot'), leg = Math.hypot(...sub(at('calf_l'), at('thigh_l'))) + Math.hypot(...sub(at('foot_l'), at('calf_l')))
+  const ahead = (v: Vec3) => (dot(sub(v, ankle), way) / leg) * 100, mass = ahead(centreOfMass(rig, p))
+  return {
+    'stands: knee bent deg': Math.min(...SIDES.map((s) => -forwards(p, s))), 'stands: knee ahead %': ahead(middle('calf')), 'stands: hip ahead %': ahead(middle('thigh')),
+    'stands: mass ahead %': mass, 'stands: mass behind %': -mass,
+  }
 }
 
 /** The shortest way out of the floor, up or to a side: a toe against the next step is in it by its tip only. */
@@ -114,6 +132,22 @@ export function judge(rig: Rig, poses: Posed[], { from = 0, to = Infinity, fps =
     }
   }
 
+  // with both feet off the floor nothing pushes: the body keeps its speed and falls as anything does
+  const clear = soles.map((f) => SIDES.every((s) => PARTS.every((part) => f[s][part][1] - ground(f[s][part][0], f[s][part][2]) >= 0.004)))
+  for (let k = 0; k < clear.length; ) {
+    let end = k
+    while (clear[end]) end++
+    // the ticks of leaving and landing belong to neither
+    const flight = poses.slice(first + k + near, first + end - near).map((p) => centreOfMass(rig, p)), n = flight.length - 1
+    if (n >= 3 * near) {
+      const speed = flight.slice(1).map((c, i) => sub(c, flight[i]).map((v) => v * fps) as Vec3), mean = Math.hypot(flight[n][0] - flight[0][0], flight[n][2] - flight[0][2]) / n * fps
+      const way = [flight[n][0] - flight[0][0], flight[n][2] - flight[0][2]].map((v) => (v * fps) / n / mean), along = speed.map((v) => v[0] * way[0] + v[2] * way[1])
+      if (mean > 0.5) see('hurries in the air %', ((Math.max(...along) - Math.min(...along)) / mean) * 100, 'body', first + k)
+      see('fall off g', Math.abs(((speed[0][1] - speed[n - 1][1]) * fps) / (n - 1) / 9.81 - 1), 'body', first + k)
+    }
+    k = end + 1
+  }
+
   const turned = poses.slice(first - 3, last).map((p) => joints(rig, p))
   let trembles = 0, twice = 0
   for (let i = first; i < last; i++) {
@@ -143,6 +177,7 @@ export function judge(rig: Rig, poses: Posed[], { from = 0, to = Infinity, fps =
   const pace = (i: number) => Math.max(...JOINTS.map((n) => Math.hypot(...sub(poses[i].position[bone(n)], poses[i - 1].position[bone(n)])))) * fps
   if (still?.start) see('not still m/s', pace(first - 1), 'start', first)
   if (still?.end) see('not still m/s', pace(last - 1), 'end', last - 1)
+  for (const [end, i] of [['start', first], ['end', last - 1]] as const) if (still?.[end]) for (const [check, value] of Object.entries(stance(rig, poses[i]))) see(check as Stance, value, end, i)
   return [...worst].map(([check, w]) => ({ check, ...w, limit: turning && check === 'slide mm' ? 8 : ALLOWED[check] }))
 }
 

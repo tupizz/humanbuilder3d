@@ -21,7 +21,7 @@ const taps: [number, number, number][] = kind === 'turn' ? [[1, -1.2, -1.5], [8.
 const [length, every] = kind === 'turn' ? [15, 3] : [60, 12]
 
 const waiting = new Waiting(cast(Number(values.cast)), kind !== 'before')
-const draw = waiting.people.map((p, i) => figure(p.person, p.rig, p.spot, [0.8, 0.95, 1.1][i]))
+const draw = waiting.people.map((p, i) => figure(p.person, p.spot, [0.8, 0.95, 1.1][i]))
 for (let i = 0; i < 360; i++) waiting.step()
 
 const picture = (seconds: number): Picture => {

@@ -119,7 +119,7 @@ export interface RibbonOptions {
   centre: V3
   depth: Depth
   weights: ReturnType<typeof weightsBelow>
-  /** a strand may be drawn with fewer points as long as it moves less than this, metres; 0 keeps them all */
+  /** a strand may be drawn with fewer points as long as it moves less than this, metres, a short single hair less than three times this, a long one less than twice; 0 keeps them all */
   close?: number
   /** single hairs count as much as locks from afar */
   mixed?: boolean
@@ -182,7 +182,7 @@ function fair(strands: Strand[], mixed: boolean): Strand[] {
 }
 
 export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false }: RibbonOptions): Ribbons {
-  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, close, turns[i]))
+  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close : s.wound ? close * 0.4 : close, turns[i]))
   let points = 0
   for (const k of kept) points += k.length
   const verts = points * 2
@@ -205,7 +205,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     for (let i = 0; i < n; i++) {
       let from = Math.max(0, i - 1), to = Math.min(n - 1, i + 1)
       // The hairs of a lock do not all bend at the same place, so it turns more softly than its middle line.
-      if (s.column <= Column.wisp) {
+      if (s.column <= Column.wisp && !s.wound) {
         while (from > 0 && gone[i] - gone[from] < SOFT) from--
         while (to < n - 1 && gone[to] - gone[i] < SOFT) to++
       }
@@ -221,7 +221,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
       // One lock rises over another, but light runs over the hair as over one surface: what lies on the head shines along that.
-      const rise = (tx * nx + ty * ny + tz * nz) / tl, flat = s.column <= Column.wisp ? LIES * Math.max(0, Math.min(1, (0.85 - Math.abs(rise)) / 0.35)) * rise * tl : 0
+      const rise = (tx * nx + ty * ny + tz * nz) / tl, flat = s.column <= Column.wisp && !s.wound ? LIES * Math.max(0, Math.min(1, (0.85 - Math.abs(rise)) / 0.35)) * rise * tl : 0
       const fx = tx - nx * flat, fy = ty - ny * flat, fz = tz - nz * flat, fl = Math.hypot(fx, fy, fz) || 1
       // Stubs stand among others that no grid sees.
       if (s.normal) ([nx, ny, nz] = s.normal), (d[0] = 1.6)
@@ -270,7 +270,7 @@ function align({ positions, tangents, hair }: Ribbons) {
     }
     return corners
   }
-  const lies = (v: number) => hair[v * 4 + 1] <= Column.wisp
+  const lies = (v: number) => hair[v * 4 + 1] <= Column.hair
   // Both edges of a ribbon are the same point.
   for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) for (const [cell, share] of near(v)) {
     const sum = around.get(cell) ?? [0, 0, 0], w = share * Math.abs(hair[v * 4])

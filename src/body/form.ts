@@ -3,7 +3,7 @@
  * the drawn section; fair.ts spreads what they ask over the skin between them. The same vertices are asked
  * for every person, so that solve is prepared once.
  */
-import { measure, type Measures } from '../person/measure.ts'
+import { targets, type Measures } from '../person/targets.ts'
 import { clamp, createPerson, type Person } from '../person/person.ts'
 import { add, normalize, scale, type Vec3 } from '../person/vec.ts'
 import { armAngle, buildCage, LOOPS, type Cage, type Drawn } from './cage.ts'
@@ -46,7 +46,7 @@ const flatten = (cage: Cage) => {
 /** Connectivity, curve list and edge lengths come from one average body, whoever is built first. */
 function prepare(): Solver {
   const person = createPerson(1, { sex: 0.5, age: 30, height: 1.7, fat: 0.24, muscle: 19, proportions: { legs: 0, arms: 0, shoulders: 0, hips: 0, neck: 0, hands: 0, feet: 0, head: 0 } })
-  const m = measure(person)
+  const m = targets(person)
   const drawn = buildCage(person, m)
   const { cage, layout } = drawn
   const curves = [...curvesOf(drawn, person, m).keys()].sort((a, b) => a - b)

@@ -5,22 +5,15 @@
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { clay } from '../src/body/preview.ts'
-import { buildBody } from '../src/body/build.ts'
-import { correctiveWeights, computeCorrectives } from '../src/body/correctives.ts'
-import { headStandin } from '../src/body/headStandin.ts'
-import { skin, skinMatrices } from '../src/body/pose.ts'
-import { neighbours } from '../src/body/smooth.ts'
 import { groundForce, record, type Moment } from '../src/motion/analyse.ts'
 import { runCycle, sampleCurve, stairCycle, walkCycle, type Cycle } from '../src/motion/curves.ts'
 import { PEOPLE, SCENARIOS, type PersonName, type ScenarioName } from '../src/motion/scenarios.ts'
 import { createRig } from '../src/motion/solver.ts'
-import { joinPerson } from '../src/person/join.ts'
-import { measure } from '../src/person/measure.ts'
 import { createPerson } from '../src/person/person.ts'
 import { writePng } from './preview/png.ts'
 import { render, type Picture, type PreviewMesh } from './preview/raster.ts'
 import { label, sheet } from './preview/sheet.ts'
+import { clay, figure } from './preview/subjects/learned.ts'
 
 const FPS = 20
 const OUT = 'out/move'
@@ -116,13 +109,7 @@ const [names = 'average', scenarios = Object.keys(SCENARIOS).join(), flag] = pro
 mkdirSync(OUT, { recursive: true })
 for (const name of names.split(',') as PersonName[]) {
   const person = createPerson(1, PEOPLE[name])
-  const measures = measure(person)
-  const rig = createRig(measures)
-  const body = buildBody(person)
-  const joined = joinPerson(body, headStandin(body.measures))
-  const near = neighbours(Array.from({ length: body.indices.length / 3 }, (_, t) => [...body.indices.subarray(t * 3, t * 3 + 3)]), body.positions.length / 3)
-  const morphs: Record<string, Float32Array> = {}
-  const base = clay(body)
+  const body = figure(person), rig = createRig(body.measures)
   for (const scenario of scenarios.split(',') as ScenarioName[]) {
     const { script, seconds } = SCENARIOS[scenario]
     const moments = record(rig, person, script, seconds)
@@ -133,13 +120,7 @@ for (const name of names.split(',') as PersonName[]) {
     let size = [0, 0]
     for (let i = 0; i < moments.length; i += 60 / FPS) {
       const { frame } = moments[i]
-      const weights = correctiveWeights(frame.angles)
-      const missing = Object.keys(weights).filter((n) => weights[n] > 0.001 && !morphs[n])
-      if (missing.length) Object.assign(morphs, computeCorrectives(body, body.measures, near, missing))
-      const shape = joined.positions.slice()
-      for (const [n, delta] of Object.entries(morphs)) if (weights[n] > 0.001) for (let k = 0; k < delta.length; k++) shape[k] += delta[k] * weights[n]
-      const positions = skin(shape, joined.skinIndex, joined.skinWeight, skinMatrices(rig.rest, frame.world))
-      const meshes = base.map((m) => ({ ...m, positions, normals: undefined }))
+      const meshes = clay(body.pose(frame.pose).positions)
       // the camera follows along the way of travel and rises with the floor, without the sway of the walk
       const level = (ground(0, frame.com[2] - 0.4) + ground(0, frame.com[2] + 0.4)) / 2
       // seen from ahead, the floor beyond the person would hide their legs on stairs: it is left out there

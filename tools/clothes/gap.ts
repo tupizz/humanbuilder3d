@@ -40,7 +40,7 @@ function surface(p: Float32Array, idx: ArrayLike<number>, normals: Float32Array,
   }
 }
 for (const name of who.split(',')) {
-  const d = dress(PEOPLE[name]), bodyArm = shareOf(d.f.joined, ARM), leg = shareOf(d.f.joined, LEG)
+  const d = dress(PEOPLE[name] ?? name), bodyArm = shareOf(d.f.joined, ARM), leg = shareOf(d.f.joined, LEG)
   // left and right leg are apart too
   const limb = (v: number) => bodyArm[v] + (leg[v] > 0.5 ? (d.f.joined.positions[v * 3] > 0 ? 3 : 6) : 0)
   const limbs = Float32Array.from(bodyArm, (_, v) => limb(v)), shown = (g: Garment) => { const s = new Set<number>(); DATA.worn.indices.forEach((v, i) => { const t = (i / 3) | 0; if (DATA.worn.mark[t] !== MARK.hidden && !d.shirt.hidden[t] && !d.trousers.hidden[t] && g.under[v]) s.add(v) }); return [...s] }
