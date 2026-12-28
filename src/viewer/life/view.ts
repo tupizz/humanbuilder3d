@@ -17,6 +17,9 @@ import { proof } from './proof.ts'
 /** seconds the group has already waited when it is first seen */
 const BEFORE = 6
 
+/** degrees round the group that the camera starts from, and metres beside the outermost person */
+const AZIMUTH = 12, ROOM = 0.45
+
 export const view: View = {
   id: 'life',
   label: 'Vida',
@@ -44,8 +47,19 @@ export const view: View = {
       spare = 0
     }
 
+    /** The camera looks at the middle of the group, from as far as shows all of them on a narrow screen. */
+    const frame = (people: Member[]) => {
+      const middle = (key: 'x' | 'z') => (Math.min(...people.map((p) => p.spot[key])) + Math.max(...people.map((p) => p.spot[key]))) / 2
+      const x = middle('x'), z = middle('z'), side = AZIMUTH * THREE.MathUtils.DEG2RAD
+      const half = Math.max(...people.map(({ spot }) => Math.abs((spot.x - x) * Math.cos(side) - (spot.z - z) * Math.sin(side))))
+      if (people.length !== members.length) stage.reframe()
+      // the stage fits half of the height it is given into the width
+      stage.look([x, 0.88, z], Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
+    }
+
     const gather = async (people: Member[]) => {
       const mine = ++asked
+      frame(people)
       let built: Built[]
       try {
         built = await Promise.all(people.map((m) => build(m.person, clothes)))
@@ -157,7 +171,6 @@ export const view: View = {
     })
 
     page.LIFE = () => waiting
-    stage.look([0, 0.88, 0], 3.8, 12)
     void gather(measuring ? crowd(Number(query.get('measure')) || 3) : cast(number))
 
     return () => {
