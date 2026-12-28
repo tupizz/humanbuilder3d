@@ -4,7 +4,8 @@ import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionVie
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, type Moves } from '../clothes/moves.ts'
-import { creased, type Outfit } from '../clothes/outfit.ts'
+import { creased, tailoring, type Outfit } from '../clothes/outfit.ts'
+import { atOnce } from '../clothes/ride.ts'
 import { BREAK, HIGH, SEAM, STILL, WIDE, type Live, type Relief } from '../clothes/relief.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import { createRng } from '../person/rng.ts'
@@ -137,6 +138,9 @@ function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
 /** What the next clothes of the same person go on from: how they moved, the rest they were cut for, and how they lay in the last picture. */
 export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array; lay?: Float32Array }
 
+/** milliseconds of work on the clothes between two pictures */
+const SLICE = 6
+
 /** Seconds in which clothes that were only carried along lie down as they really fall. */
 const SETTLES = 0.35
 
@@ -169,7 +173,21 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   body.object.add(shirt.mesh, trousers.mesh)
   body.hide(worn.hidden)
   let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
-  const prepare = () => (fit ??= fitter(worn, cutFor.joined, cutFor.measures))
+  let tailor: ReturnType<typeof tailoring> | undefined, later: ReturnType<typeof setTimeout> | undefined
+  const prepare = () => {
+    clearTimeout(later)
+    return (fit ??= fitter(worn, cutFor.joined, cutFor.measures, atOnce((tailor ??= tailoring(worn, cutFor.joined)))))
+  }
+  /** Gets the same ready between the pictures, long before somebody turns or squats. */
+  const soon = () => {
+    if (fit) return
+    tailor ??= tailoring(worn, cutFor.joined)
+    for (const end = performance.now() + SLICE; performance.now() < end; ) {
+      const { done, value } = tailor.next()
+      if (done) return void (fit = fitter(worn, cutFor.joined, cutFor.measures, value))
+    }
+    later = setTimeout(soon)
+  }
   const fitted = (pose: Pose) => {
     const from = body.live.array
     for (let i = 0, v = 0; i < offset.length; i += 3, v += 6) for (let k = 0; k < 3; k++) offset[i + k] = from[v + k]
@@ -227,6 +245,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       borrowed = false
       learn(moves)
       last = undefined
+      clearTimeout(later)
+      later = setTimeout(soon)
     },
     carry(to, hangs) {
       const [from, now] = hangs && learnt ? [learnt(hangs.pose), hangs.clothes] : [lay, to]
@@ -240,6 +260,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       return { wardrobe: wear, moves: known, cut: lay, lay: laid?.slice() }
     },
     dispose() {
+      clearTimeout(later)
       body.dispose()
       for (const s of [shirt, trousers]) s.mesh.geometry.dispose()
       if (!kept) wear.dispose()
