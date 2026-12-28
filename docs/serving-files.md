@@ -38,6 +38,8 @@ const people = await People.create({
 })
 ```
 
+The library calls this function again when it needs a second worker, so return a new one each time.
+
 ## The library itself from a CDN
 
 The import map of [examples/html](../examples/html) can point at another server.
