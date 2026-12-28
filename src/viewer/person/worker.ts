@@ -16,7 +16,7 @@ import { learnedMeasures } from '../../person/learned.ts'
 import { createPerson, type Person } from '../../person/person.ts'
 import { solve } from '../../person/solve.ts'
 import { targets } from '../../person/targets.ts'
-import { buildWhole, lidMoves, underHair, type Whole } from '../../person/whole.ts'
+import { buildWhole, lidMoves, rootOn, underHair, type Roots, type Whole } from '../../person/whole.ts'
 import { bytes } from '../body/bytes.ts'
 
 export type Lids = ReturnType<typeof lidMoves>
@@ -25,7 +25,7 @@ export type Clothes = 'fitted' | 'painted'
 export type Question = { id: number; person: Person; clothes: Clothes } | { id: number; person: Person; lidsOf: Whole } | { id: number; person: Person; movesOf: Whole; outfit: Outfit }
 /** The hair as the page draws it, without the strands it was made of. */
 export type Worn = Omit<HairData, 'strands'>
-export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Worn; outfit?: Outfit; buildMs: number; hairMs: number; clothesMs: number }
+export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Worn; roots: Roots; outfit?: Outfit; buildMs: number; hairMs: number; clothesMs: number }
 export type Answer = { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: FoldData } | Made | { id: number; lids: Lids; buildMs: number } | { id: number; moves?: Moves; buildMs: number } | { error: string }
 const answer = (message: Answer) => postMessage(message)
 
@@ -60,6 +60,7 @@ self.onmessage = async ({ data }: MessageEvent<Question>) => {
   if ('lidsOf' in data) return answer({ id, lids: lidMoves(base, plan, person, data.lidsOf), buildMs: performance.now() - start })
   if ('movesOf' in data) return answer({ id, moves: await moves(person, data.movesOf, data.outfit, folds), buildMs: performance.now() - start })
   const whole = buildWhole(body, base, plan, person), air = breaths(whole.body, restJoints(whole.measures), person), built = performance.now()
-  const { strands: _, ...hair } = buildHair(person, whole.head, underHair(plan, whole)), grown = performance.now(), worn = data.clothes === 'fitted' ? outfit(cut, whole.body, whole.measures) : undefined, now = performance.now()
-  answer({ id, person, whole, breaths: air, hair, outfit: worn, buildMs: built - start, hairMs: grown - built, clothesMs: now - grown })
+  const { strands: _, ...hair } = buildHair(person, whole.head, underHair(plan, whole))
+  const roots = rootOn(plan, whole.worn, hair.parts.beard), grown = performance.now(), worn = data.clothes === 'fitted' ? outfit(cut, whole.body, whole.measures) : undefined, now = performance.now()
+  answer({ id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: grown - built, clothesMs: now - grown })
 }

@@ -116,6 +116,31 @@ export function underHair(plan: NeckPlan, { body, worn }: Whole): Surface {
   return { positions: both(body.positions, worn.positions), normals: both(body.normals, worn.normals), indices: Uint32Array.from(indices) }
 }
 
+/** For each point of the hair the point of the worn skin beside it, and how much it belongs to it. */
+export interface Roots { on: Uint16Array; share: Float32Array }
+
+/** Hair that lies on the skin is carried by the bones as that skin is; further out it keeps the bones it came with. */
+export function rootOn(plan: NeckPlan, { positions: skin }: Whole['worn'], { positions, skinIndex, skinWeight }: Pick<Ribbons, 'positions' | 'skinIndex' | 'skinWeight'>): Roots {
+  const roots: Roots = { on: new Uint16Array(positions.length / 3), share: new Float32Array(positions.length / 3) }
+  const CELL = 0.012, cells = new Map<number, number[]>(), at = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 200) * 1e6 + (Math.floor(y / CELL) + 200) * 1e3 + Math.floor(z / CELL) + 200
+  for (let v = 0; v < skin.length; v += 3) { const k = at(skin[v], skin[v + 1], skin[v + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(v) }
+  for (let i = 0; i < positions.length; i += 3) {
+    let near = -1, best = CELL ** 2
+    for (let c = 0; c < 27; c++) for (const v of cells.get(at(positions[i] + ((c % 3) - 1) * CELL, positions[i + 1] + ((((c / 3) | 0) % 3) - 1) * CELL, positions[i + 2] + (((c / 9) | 0) - 1) * CELL)) ?? []) {
+      const far = (skin[v] - positions[i]) ** 2 + (skin[v + 1] - positions[i + 1]) ** 2 + (skin[v + 2] - positions[i + 2]) ** 2
+      if (far < best) (best = far), (near = v)
+    }
+    const much = smoothstep(CELL, 0.005, Math.sqrt(best)), from = (near / 3) * 4, to = (i / 3) * 4, sum = new Map<number, number>()
+    if (near < 0 || !much) continue
+    roots.on[i / 3] = near / 3
+    roots.share[i / 3] = much
+    for (let k = 0; k < 4; k++) for (const [b, w] of [[plan.skinIndex[from + k], plan.skinWeight[from + k] * much], [skinIndex[to + k], skinWeight[to + k] * (1 - much)]]) sum.set(b, (sum.get(b) ?? 0) + w)
+    const most = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), all = most.reduce((t, x) => t + x[1], 0)
+    for (let k = 0; k < 4; k++) (skinIndex[to + k] = most[k]?.[0] ?? 0), (skinWeight[to + k] = (most[k]?.[1] ?? 0) / all)
+  }
+  return roots
+}
+
 /** The lids of this person, for the skin of the head as it is worn and for what grows on the lids; the lashes grow anew on each pose. */
 export function lidMoves(base: Base, plan: NeckPlan, person: Person, { worn, head, parts, size }: Whole): { skin: LidMoves; parts: Record<string, LidMoves>; lashes: Ribbons[] } {
   const make = poser(base, person), rest = make(), names = Object.keys(LIDS) as Lid[], poses = names.map((lid) => make(LIDS[lid]))

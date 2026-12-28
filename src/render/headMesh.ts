@@ -6,6 +6,8 @@ import type { SkinMesh } from './bodyMesh.ts'
 
 export interface HeadMesh {
   mesh: THREE.SkinnedMesh
+  /** how far the folds have moved each point, 3 per vertex, before the bones carry it */
+  offset: Float32Array
   /** after the body has taken its pose */
   follow(): void
 }
@@ -33,7 +35,7 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
   const under = body.live.array as Float32Array, uncut = new Float32Array(joined.normals.length)
   let seen = -1
   return {
-    mesh,
+    mesh, offset,
     follow() {
       if (seen === body.live.version) return
       seen = body.live.version

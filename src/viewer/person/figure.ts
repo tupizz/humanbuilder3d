@@ -10,6 +10,7 @@ import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf } from '../../render/cloth.ts'
 import { hairObject } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
+import { rooted } from '../../render/rooted.ts'
 import { skullOf } from '../../render/light.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
@@ -42,7 +43,7 @@ export type OnStage = Record<number, { built: Built; body: SkinMesh }>
 const onStage = ((globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE ??= {})
 
 export function figure(built: Built): Figure {
-  const { whole, person, breaths, plan, mark, folds, hair, atlas, outfit } = built, look = createLook(), skin = folding(look.skin.material), bare = skinMesh(whole.body, mark, whole.measures, folds, whole.scale, { ...breaths })
+  const { whole, person, breaths, plan, mark, folds, hair, roots, atlas, outfit } = built, look = createLook(), skin = folding(look.skin.material), bare = skinMesh(whole.body, mark, whole.measures, folds, whole.scale, { ...breaths })
   bare.hide(plan.hidden)
   const dressed = outfit && clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, whole.measures, coloursOf(person.seed)), body = dressed ?? bare
   const materials = body.mesh.material as THREE.Material[]
@@ -64,6 +65,7 @@ export function figure(built: Built): Figure {
   look.skin.hold(restJoints(whole.measures))
   const grown = hairObject({ ...hair, atlas }, { skeleton: body.mesh.skeleton, bindMatrix: body.mesh.bindMatrix }, skullOf(whole.head))
   body.object.add(grown.object)
+  const beard = grown.object.getObjectByName('hair-beard') as THREE.Mesh | undefined, bend = beard && rooted(beard, roots, head.offset)
   tintRoots(look, hair)
   look.skin.material.haired.value = hair.spec.top > 6 ? 1 : 0
   const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z })), moving: THREE.Mesh[] = [], openLid = look.eyes.lid.value
@@ -84,6 +86,7 @@ export function figure(built: Built): Figure {
     pose(pose, weights) {
       body.pose(pose, 0, weights)
       head.follow()
+      bend?.()
     },
     look({ eyes: turns, shut }) {
       balls.forEach(({ ball, z }, i) => {
