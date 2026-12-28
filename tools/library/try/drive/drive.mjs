@@ -184,9 +184,10 @@ extra.snippets = async (browser) => {
   const list = JSON.parse(readFileSync(P + 'snippets/list.json', 'utf8')), end = await files(P + 'snippets/dist', 4920), out = { ran: 0, wrong: {} }
   try {
     await inTurn(process.env.SOFT ? 2 : 4, list, async (i, name) => {
-      const page = await browser.newPage({ viewport: { width: 500, height: 500 } }), heard = listening(page)
+      // a processor draws few pixels a second, and a person who walks needs many pictures
+      const page = await browser.newPage({ viewport: process.env.SOFT ? { width: 96, height: 96 } : { width: 500, height: 500 } }), heard = listening(page), from = Date.now()
       try { await page.goto(`http://localhost:4920/${i}.html${process.env.SOFT ? '?webgl' : ''}`, { waitUntil: 'commit', timeout: 120000 }); await page.waitForFunction(() => globalThis.DONE, null, { timeout: process.env.SOFT ? 120000 : 40000 }).catch(() => heard.push('it never came to its end')); await page.waitForTimeout(300) } catch (e) { heard.push(e.message.slice(0, 300)) } finally { await page.close() }
-      out.ran++; if (bad(heard).length) out.wrong[name] = [...new Set(bad(heard))]
+      out.ran++; console.log(`  ${name} ${((Date.now() - from) / 1000).toFixed(1)} s`); if (bad(heard).length) out.wrong[name] = [...new Set(bad(heard))]
     })
     return out
   } finally { end() }

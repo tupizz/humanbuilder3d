@@ -1,90 +1,137 @@
-/** The one place where every tab asks for whole people. The worker stays, with the files it has opened, and makes them one after the other. */
-import type { FoldData } from '../../body/folds.ts'
+/** The one place where every tab asks for whole people. The workers stay, with the files they have opened. */
+import { hairSpec } from '../../hair/spec.ts'
 import type { Moves } from '../../clothes/moves.ts'
-import type { Mips } from '../../hair/atlas.ts'
-import type { NeckPlan } from '../../person/join.ts'
 import type { Person } from '../../person/person.ts'
-import type { Answer, Clothes, Lids, Made, Question } from './worker.ts'
+import { workshop, type Built, type Workshop } from '../../three/workshop.ts'
+import type { Near } from '../../worker/near.ts'
+import type { Lids } from '../../worker/people.ts'
+import { call, leave, take } from './bench.ts'
+import type { Figure } from './figure.ts'
 
-type Fixed = { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: FoldData }
-export type Built = Made & Fixed
-type Learnt = { lids: Lids; buildMs: number }
+export type { Built }
+let shop: Workshop | undefined, loaded = 0, loading = (_: number) => {}
 
-type Asked = Question extends infer Q ? (Q extends Question ? Omit<Q, 'id'> : never) : never
-interface Shop { ask<T>(question: Asked): Promise<T>; fixed: Promise<Fixed> }
-let shop: Shop | undefined
-
-function open(): Shop {
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), waiting = new Map<number, { done(answer: unknown): void; fail(why: Error): void }>()
-  let last = 0, broken: Error | undefined, known!: (fixed: Fixed) => void, unknown!: (why: Error) => void
-  const fixed = new Promise<Fixed>((done, failed) => ((known = done), (unknown = failed)))
+function open(): Workshop {
+  const opened = workshop({}, (share) => loading((loaded = share)))
   // whoever asks next may try again
-  const fail = (why: string) => {
-    broken = new Error(why)
-    worker.terminate()
-    shop = undefined
-    unknown(broken)
-    for (const w of waiting.values()) w.fail(broken)
-    waiting.clear()
-  }
-  fixed.catch(() => {})
-  worker.onerror = (e) => fail(e.message)
-  worker.onmessage = ({ data }: MessageEvent<Answer>) => {
-    if ('error' in data) return fail(data.error)
-    if ('plan' in data) return known(data)
-    waiting.get(data.id)?.done(data)
-    waiting.delete(data.id)
-  }
-  return {
-    fixed,
-    ask: <T>(question: Asked) => new Promise<T>((done, failed) => {
-      if (broken) return failed(broken)
-      waiting.set(++last, { done: done as (answer: unknown) => void, fail: failed })
-      worker.postMessage({ ...question, id: last })
-    }),
-  }
+  opened.ready.catch(() => void (shop = undefined))
+  return opened
+}
+
+/** Tells how far the files are, from now on. */
+export function follow(tell: (share: number) => void): void {
+  loading = tell
+  tell(loaded)
 }
 
 /** Opens the files before anybody is asked for. */
 export const prepare = (): void => void (shop ??= open())
 
-/** Somebody new, and later how the lids of that person move. */
-export async function build(person: Person, clothes: Clothes = 'fitted'): Promise<Built> {
-  const { ask, fixed } = (shop ??= open()), [made, plan] = await Promise.all([ask<Made>({ person, clothes }), fixed])
-  return { ...made, ...plan }
+/** Somebody new; how their lids and then their clothes move comes later. `painted` clothes are a colour on the skin and cost nothing. */
+export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void }, painted = false) => (shop ??= open()).make(person, later, painted)
+
+/** Milliseconds without a new wish after which the exact person is made, and after somebody came until the next ones are made. */
+const REST = 140, LATER = 400
+
+let next = (): Person[] => []
+/** Who may be asked for after the one on the stage: they are made ready while nobody waits. */
+export const expect = (people: () => Person[]): void => void (next = people)
+let soon = 0
+const callNext = () => {
+  clearTimeout(soon)
+  soon = window.setTimeout(async () => { for (const person of next()) await call(person).then(() => shop?.fit(person), () => {}) }, LATER)
 }
-export const lidsOf = ({ person, whole }: Built): Promise<Learnt> => (shop ??= open()).ask({ person, lidsOf: whole })
-/** How fitted clothes move, learnt from this person's own walk; nothing when somebody else was asked for meanwhile. */
-export const movesOf = async ({ person, whole, outfit }: Built): Promise<{ moves?: Moves; buildMs: number } | undefined> => outfit && (shop ??= open()).ask({ person, movesOf: whole, outfit })
+
+interface Told {
+  /** a person as soon as there is one; without `stood` it is the one on the stage in another shape, whose figure is still to be made */
+  ready(built: Built, changeMs: number, stood?: Figure): void
+  /** the one on the stage, a little different, while a finger is on a control */
+  near(near: Near, person: Person, grey: number, changeMs: number): void
+  lids(lids: Lids): void
+  /** how the clothes of the last one move, once nobody else is waited for */
+  moves(moves: Moves): void
+  failed(why: string): void
+}
 
 /**
- * For a tab with one person: while one is made only the newest wish waits. `ready` gets a person as soon as there is one,
- * `lids` how the lids of the last one move and `moves` how the clothes do, once nobody else is waited for.
+ * For a tab with one person. A finger on a control gets an answer at once, in the hair and clothes that are there;
+ * when it rests the exact person takes that place in one picture. What was made for an older wish is thrown away.
  */
-export function wholeBuilder({ ready, lids, moves, failed }: { ready(built: Built, changeMs: number): void; lids(lids: Lids, buildMs: number): void; moves(moves: Moves, buildMs: number): void; failed(why: string): void }): { ask(person: Person): void; stop(): void } {
-  let busy = false, waiting: Person | undefined, stopped = false, asked = 0
-  const ask = async (person: Person): Promise<void> => {
-    if (busy) return void (waiting = person)
-    busy = true
-    const mine = ++asked, start = performance.now()
+export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(person: Person): void; stop(shown?: Figure): void } {
+  let wished: Person | undefined, since = 0, shown: Person | undefined, making = false, following = false, rest = 0, stopped = false, forget = () => {}, whole: Built | undefined, settled = false, holding = 0
+  /** What the finger goes on from is sent once the picture is out, or before the first question about it. */
+  const hold = () => {
+    if (holding) shop?.hold(whole!)
+    clearTimeout(holding)
+    holding = 0
+  }
+  const exact = async () => {
+    rest = 0
+    if (making || !wished) return
+    making = true
+    forget()
+    const person = wished, start = since, current = () => !stopped && person === wished
     try {
-      const built = await build(person)
-      if (stopped) return
-      ready(built, performance.now() - start)
-      busy = false
-      const next = waiting
-      waiting = undefined
-      if (next) return ask(next)
-      const learnt = await lidsOf(built)
-      if (stopped || mine !== asked) return
-      lids(learnt.lids, learnt.buildMs)
-      const worn = await movesOf(built)
-      if (worn?.moves && !stopped && mine === asked) moves(worn.moves, worn.buildMs)
+      if (shown?.seed === person.seed) {
+        const order = make(person, { lids: (l) => void (current() && lids(l)), moves: (m) => void (current() && (moves(m), (settled = true))) })
+        forget = order.forget
+        const built = await order.built
+        if (stopped) return
+        making = false
+        if (person === wished) {
+          shown = person
+          whole = built
+          settled = false
+          ready(built, performance.now() - start)
+          holding ||= window.setTimeout(hold)
+        }
+      } else {
+        const one = await take(person)
+        if (stopped) return leave(one)
+        making = false
+        shown = person
+        whole = one.built
+        settled = true
+        ready(one.built, performance.now() - start, one.figure)
+        holding ||= window.setTimeout(hold)
+        callNext()
+      }
+      if (person !== wished && !rest) void exact()
     } catch (error) {
-      busy = false
+      making = false
       console.error(error)
       if (!stopped) failed(error instanceof Error ? error.message : String(error))
     }
   }
-  return { ask: (person) => void ask(person), stop: () => void (stopped = true) }
+  const follow = async (person: Person): Promise<void> => {
+    following = true
+    hold()
+    const start = since, answer = await shop!.near(person)
+    following = false
+    // an exact person that came first knows better
+    if (stopped || shown === wished) return
+    if (answer && shown?.seed === person.seed) settled = false, near(answer, person, hairSpec(person).grey, performance.now() - start)
+    if (answer && wished && wished !== person && wished.seed === person.seed) return follow(wished)
+  }
+  return {
+    ask(person) {
+      wished = person
+      since = performance.now()
+      clearTimeout(rest)
+      rest = 0
+      if (shown?.seed !== person.seed || !shop?.follows) return void exact()
+      if (!following) void follow(person)
+      rest = window.setTimeout(exact, REST)
+    },
+    /** The figure is given back: somebody else, or another tab, may want it as it is. */
+    stop(figure) {
+      stopped = true
+      clearTimeout(rest)
+      clearTimeout(holding)
+      forget()
+      if (!figure) return
+      if (settled) leave({ built: whole!, figure })
+      else (figure.object.removeFromParent(), figure.dispose())
+    },
+  }
 }

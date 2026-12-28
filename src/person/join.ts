@@ -153,8 +153,8 @@ export function placeHead(skin: Float32Array, asked: { length: number; breadth: 
   return { scale, joint, to: [on[0], crown - (high - joint[1]) * scale, on[2]] }
 }
 
-/** Where the filling of the nape is whole and where it ends, as rule ** 0.4, and how far round to the sides it goes, 1 being straight back. */
-const NAPE = { whole: 0.8, end: 0.15, side: 0.8 }
+/** Where the filling of the nape is whole and where it ends, as rule ** 0.4, and the depth in metres that is worth filling. */
+const NAPE = { whole: 0.68, end: 0.08, depth: 0.003 }
 
 /** The head as it is worn: the cut ring of the body, then the skin of the head with its neck laid on that body. `skin` is already placed. */
 export function wearHead(plan: NeckPlan, skin: Float32Array, body: Float32Array, normals: Float32Array): Float32Array {
@@ -171,15 +171,17 @@ export function wearHead(plan: NeckPlan, skin: Float32Array, body: Float32Array,
       out[vertex * 3 + c] += much * (on - out[vertex * 3 + c])
     }
   }
+  // Behind and at the sides the two necks are compared at the same height, and the rows stand evenly: crowded, they would take the whole turn of the head in one step.
   // The model knows one nape, hollow and slender. Where the body is fuller it fills the hollow, less and less up to the back of the skull.
   const slender = girthOf(plan, own, middle), fuller = girthOf(plan, laid, middle)
   for (const { vertex, rule } of plan.neck) {
-    const k = vertex * 3, back = middle - out[k + 2], far = Math.hypot(out[k], back), behind = smoothstep(0, NAPE.side, back / far)
-    if (!behind || rule === 1) continue
-    const angle = Math.atan2(out[k], back), b = fuller(angle, out[k + 1]), a = slender(angle, out[k + 1]) || b
+    const k = vertex * 3, back = middle - out[k + 2], far = Math.hypot(out[k], back), angle = Math.atan2(out[k], back), round = 1 - smoothstep(1.5, 2, Math.abs(angle))
+    if (!round || rule === 1) continue
+    out[k + 1] = mix(out[k + 1], mix(own[k + 1], laid[k + 1], smoothstep(0, 1, Math.sqrt(rule))), round)
+    const b = fuller(angle, out[k + 1]), a = slender(angle, out[k + 1]) || b
     if (!b) continue
-    const larger = (a + b + Math.hypot(a - b, 0.002)) / 2, filled = mix(a, larger, smoothstep(NAPE.end, NAPE.whole, rule ** 0.4))
-    const to = 1 + behind * (mix(filled, b, smoothstep(0, 1, rule)) / far - 1)
+    const full = Math.max(0, b - a), nape = smoothstep(-0.4, 0.4, back / far) * smoothstep(NAPE.end, NAPE.whole, rule ** 0.4), filled = a + full * (1 - Math.exp(-full / NAPE.depth)) * nape
+    const to = 1 + round * (mix(filled, b, smoothstep(0, 1, rule)) / far - 1)
     out[k] *= to, out[k + 2] = middle - back * to
   }
   arch(plan, out, normals)
@@ -193,7 +195,7 @@ function girthOf({ around }: NeckPlan, points: Float32Array, middle: number): (a
   for (const v of around) if (Number.isNaN(angles[v])) (angles[v] = Math.atan2(points[v * 3], middle - points[v * 3 + 2])), (far[v] = Math.hypot(points[v * 3], middle - points[v * 3 + 2]))
   for (let i = 0; i < around.length; i += 3) {
     const p = around[i], q = around[i + 1], r = around[i + 2], left = Math.min(angles[p], angles[q], angles[r]), right = Math.max(angles[p], angles[q], angles[r])
-    if (left < -2 || right > 2) continue
+    if (left < -2.6 || right > 2.6) continue
     const a = points[p * 3 + 1], b = points[q * 3 + 1], c = points[r * 3 + 1], top = row(Math.max(a, b, c))
     for (let y = row(Math.min(a, b, c)); y <= top; y++) (rows[y] ??= []).push(i)
   }
@@ -236,7 +238,7 @@ function turnOf({ skinIndex, skinWeight }: NeckPlan, v: number, bones: Float32Ar
 }
 
 /**
- * The normals of the cut and the neck, 3 per vertex in `out`: at the cut those of the uncut body, further up its own.
+ * The normals of the cut and the neck, 3 per vertex in `out`: at the cut those of the uncut body, and further up more and more its own: changed within a few rows, they draw a step across a turned neck.
  * With `bones` they are those of the skin as the bones bend it, told as the bones will turn them. A turned head shears the
  * skin of the neck; read off the unbent skin, its normals would face away from the eye there and mirror the whole room.
  */
@@ -265,7 +267,7 @@ export function neckNormals(plan: NeckPlan, unbent: Float32Array, body: ArrayLik
   }
   plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = body[v * 3 + k] })
   for (const { vertex, rule, ids, shares } of plan.neck) {
-    const at = vertex * 3, much = smoothstep(0.86, 0.98, rule)
+    const at = vertex * 3, much = smoothstep(0, 1, rule)
     if (bones && much < 1) {
       turnOf(plan, vertex, bones, a)
       // back through the inverse of that rotation; its size does not matter here

@@ -53,13 +53,26 @@ add(who?: PersonOptions | Person, options?: AddOptions): Promise<Human>;
 const ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [1, 0, 0] })
 ```
 
+#### people.prepare
+
+Makes people ahead of time, with their materials compiled and everything on the graphics card, so that `add` or `change` with the same person and clothes shows them at once.
+Each of them is used once. The last three are kept, or as many as you ask for in one call. Options need a `seed` here.
+
+```ts signature
+prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, progress, signal }?: PrepareOptions): Promise<void>;
+```
+
+```ts
+await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(`${Math.round(share * 100)}%`) })
+```
+
 #### people.change
 
 Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
-Of several changes asked for in a row only the last one shows, with all of them in it.
+Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
 
 ```ts signature
-change(human: Human, what: Omit<PersonOptions, 'seed'>, clothes?: Clothes): Promise<void>;
+change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes?: Clothes): Promise<void>;
 ```
 
 ```ts
@@ -219,6 +232,8 @@ interface PeopleOptions extends WorkshopOptions {
   renderer: THREE.WebGPURenderer;
   // People look at it now and then, as they do at somebody watching.
   camera?: THREE.Camera;
+  // Told how far the files are.
+  progress?: (progress: Progress) => void;
 }
 ```
 
@@ -231,6 +246,33 @@ interface AddOptions extends Spot {
   clothes?: Clothes;
   // Stops the making of somebody nobody waits for any more.
   signal?: AbortSignal;
+}
+```
+
+### PrepareOptions
+
+```ts signature
+interface PrepareOptions {
+  // The scene they will stand in, with its lights: materials are compiled for these and for the camera that `People.create` was given. Without it they are only made.
+  scene?: THREE.Scene;
+  // The clothes they will be added with.
+  clothes?: Clothes;
+  progress?: (progress: Progress) => void;
+  // Stops it, and drops whoever was not ready yet.
+  signal?: AbortSignal;
+}
+```
+
+### Progress
+
+How far something is that takes a while.
+
+```ts signature
+interface Progress {
+  // What is being done now: the files come, somebody is made, their materials are compiled, or the graphics card takes them in.
+  part: 'files' | 'person' | 'materials' | 'upload';
+  // Share of the whole call that is done, from 0 to 1. It never goes back.
+  share: number;
 }
 ```
 

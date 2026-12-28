@@ -7,8 +7,7 @@ import { VERTICES, type Model } from './model.ts'
 
 type Push = [centre: V3, radius: V3, move: V3]
 const sag: Push[] = [
-  [[41, 203, 90], [12, 12, 16], [2.6, -4.2, 1.2]], // jowl
-  [[27, 195, 106], [6, 8, 10], [-0.6, 1, -1.3]], // the dip between jowl and chin
+  [[40, 203, 90], [17, 15, 20], [2, -3.2, 1]], // jowl, wide enough to run into the chin without a notch
   [[36, 262, 112], [14, 12, 14], [0, -2.8, -1.2]], // cheek pad
   [[34, 319, 116], [20, 7, 14], [0, -1, 0]], // brow
   [[36, 310, 112], [12, 3.6, 9], [0.4, -2.6, 0.9]], // skin of the upper lid

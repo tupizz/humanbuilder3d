@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { neckMoves, neckNormals, type NeckPlan } from '../person/join.ts'
 import type { Whole } from '../person/whole.ts'
 import type { SkinMesh } from './bodyMesh.ts'
+import { lidded, type Lidded, type Move } from './lidded.ts'
 
 export interface HeadMesh {
   mesh: THREE.SkinnedMesh
@@ -10,6 +11,11 @@ export interface HeadMesh {
   offset: Float32Array
   /** after the body has taken its pose */
   follow(): void
+  /** from here on the lids follow `shut`, which takes how much there is of each pose */
+  learn(moves: Move[]): void
+  shut(weights: number[]): void
+  /** the same skin in another shape */
+  reshape(worn: Whole['worn']): void
 }
 
 /** `covered` tells which triangles of the body lie under the clothes. */
@@ -32,10 +38,29 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
   mesh.bind(body.mesh.skeleton, body.mesh.bindMatrix)
 
   const moving = [...plan.cut.keys(), ...plan.neck.map((n) => n.vertex)], offset = new Float32Array(count * 3), bent = positions.slice(), turned = normals.slice()
+  let all = moving
   const under = body.live.array as Float32Array, uncut = new Float32Array(joined.normals.length)
-  let seen = -1
+  let seen = -1, lids: Lidded | undefined, by: Float32Array | undefined
+  const write = (vertices: ArrayLike<number>) => {
+    const out = live.array as Float32Array
+    for (let i = 0; i < vertices.length; i++) for (let k = 0, v = vertices[i] * 3; k < 3; k++) {
+      out[v * 2 + k] = offset[v + k]
+      out[v * 2 + 3 + k] = turned[v + k] - normals[v + k]
+    }
+    // the lids come on top of what the folds do
+    if (by) for (let i = 0, { points } = lids!; i < points.length; i++) for (let k = 0; k < 6; k++) out[points[i] * 6 + k] += by[i * 6 + k]
+    live.needsUpdate = true
+  }
   return {
     mesh, offset,
+    reshape(next) {
+      positions.set(next.positions)
+      normals.set(next.normals)
+      bent.set(positions)
+      turned.set(normals)
+      geometry.getAttribute('position').needsUpdate = geometry.getAttribute('normal').needsUpdate = true
+      seen = -1
+    },
     follow() {
       if (seen === body.live.version) return
       seen = body.live.version
@@ -45,12 +70,17 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
       body.object.updateMatrixWorld()
       body.mesh.skeleton.update()
       neckNormals(plan, bent, uncut, turned, body.mesh.skeleton.boneMatrices!)
-      const out = live.array as Float32Array
-      for (const v of moving) for (let k = 0; k < 3; k++) {
-        out[v * 6 + k] = offset[v * 3 + k]
-        out[v * 6 + 3 + k] = turned[v * 3 + k] - normals[v * 3 + k]
-      }
-      live.needsUpdate = true
+      write(all)
+    },
+    learn(moves) {
+      by = undefined
+      if (lids) write(lids.points)
+      lids = lidded(moves)
+      all = [...new Set([...moving, ...lids.points])]
+    },
+    shut(weights) {
+      by = lids!.mix(weights)
+      write(lids!.points)
     },
   }
 }

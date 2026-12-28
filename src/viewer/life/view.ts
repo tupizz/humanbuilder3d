@@ -9,7 +9,7 @@ import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import type { Sight } from '../../head/gaze.ts'
 import { LENS } from '../../render/light.ts'
-import { build, lidsOf, movesOf, type Built } from '../person/builder.ts'
+import { leave, take, type Stood } from '../person/bench.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
 import { measureBar } from './measure.ts'
@@ -17,6 +17,10 @@ import { proof } from './proof.ts'
 
 /** seconds the group has already waited when it is first seen */
 const BEFORE = 6
+
+/** milliseconds of work between two pictures */
+const SLICE = 8
+const pause = () => new Promise((yes) => setTimeout(yes))
 
 /** degrees round the group that the camera starts from, and metres beside the outermost person */
 const AZIMUTH = 12, ROOM = 0.45
@@ -27,13 +31,14 @@ export const view: View = {
   id: 'life',
   label: 'Vida',
   order: 3,
-  mount({ stage, panel }) {
+  people: () => cast(0).map((m) => m.person),
+  mount({ stage, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     const measuring = query.has('measure'), blind = query.has('prova'), frozen = query.has('t')
     // ?roupa=pintada: clothes that cost nothing, for measuring
-    const clothes = query.get('roupa') === 'pintada' ? 'painted' : 'fitted'
+    const painted = query.get('roupa') === 'pintada'
     let number = Number(query.get('n') ?? 0), alive = query.get('lado') !== 'antes'
-    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = []
+    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = [], standing: Stood[] = []
     const world = new THREE.Group()
     const ball = ballMesh()
     world.add(ball.object)
@@ -43,10 +48,11 @@ export const view: View = {
     const page = window as unknown as { PERSON: boolean; STATS: Record<string, unknown>; LIFE: () => Waiting }
     const clock = measuring ? () => performance.now() : undefined
 
+    const early = (one: Waiting) => one.time < BEFORE - TICK / 2
     /** The same people from the start, on one side or the other. */
     const again = (story = 0) => {
       waiting = new Waiting(story ? members.map((m) => ({ ...m, id: `${m.id}${story}` })) : members, alive, clock)
-      while (waiting.time < BEFORE - TICK / 2) waiting.step()
+      while (early(waiting)) waiting.step()
       spare = 0
     }
 
@@ -65,18 +71,31 @@ export const view: View = {
     const gather = async (people: Member[]) => {
       const mine = ++asked
       frame(people)
-      let built: Built[]
+      let came
       try {
-        built = await Promise.all(people.map((m) => build(m.person, clothes)))
+        came = await Promise.all(people.map((m) => take(m.person, painted)))
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
         return
       }
-      if (gone || mine !== asked) return
+      // the wait before they are seen, and the first pose, in pieces: whoever is on the stage goes on moving
+      const was = alive, next = new Waiting(people, was, clock), late = () => gone || mine !== asked, drop = () => came.forEach((one) => leave(one, painted))
+      while (!late() && early(next)) {
+        for (const until = performance.now() + SLICE; early(next) && performance.now() < until; ) next.step()
+        await pause()
+      }
+      if (late()) return drop()
+      const stand = came.map((one) => figure(one.built, one.figure))
+      for (const [i, p] of next.people.entries()) {
+        stand[i].pose(p.before, p.frame, 1, 0, {})
+        await pause()
+      }
+      if (late()) return drop()
       clear()
       members = people
-      figures = built.map(figure)
+      standing = came
+      figures = stand
       groups = people.map(({ spot }, i) => {
         const group = new THREE.Group()
         group.position.set(spot.x, 0, spot.z)
@@ -85,25 +104,18 @@ export const view: View = {
         world.add(group)
         return group
       })
-      again()
+      if (alive === was) [waiting, spare] = [next, 0]
+      else again()
       world.visible = running = true
       test?.begin()
+      arrived()
       page.PERSON = true
-      for (const [i, b] of built.entries()) {
-        const { lids } = await lidsOf(b)
-        if (gone || mine !== asked) return
-        figures[i].learn(lids)
-      }
-      for (const [i, b] of built.entries()) {
-        const worn = await movesOf(b)
-        if (gone || mine !== asked) return
-        if (worn?.moves) figures[i].wear(worn.moves)
-      }
     }
     const clear = () => {
       for (const g of groups) world.remove(g)
-      for (const f of figures) f.dispose()
+      for (const one of standing) leave(one, painted)
       figures = []
+      standing = []
     }
 
     /** What this person was told to watch, in the frame they move in. */
