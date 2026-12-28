@@ -7,7 +7,8 @@ const SHELL = /(^|\s)(#[^\n]*)/g
 const KINDS = ['note', 'text', 'word', 'number']
 
 export function paint(code: string, lang: string): string {
-  if (lang === 'sh') return escape(code).replace(SHELL, '$1<i class="note">$2</i>')
+  // a long address goes on in the next line after a slash, not inside a word
+  if (lang === 'sh') return escape(code).replace(/\/(?=\w)/g, '/<wbr>').replace(SHELL, '$1<i class="note">$2</i>')
   const rule = lang === 'html' ? MARKUP : SCRIPT
   let out = '', last = 0
   for (const found of code.matchAll(rule)) {

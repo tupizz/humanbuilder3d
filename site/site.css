@@ -50,7 +50,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .code pre { overflow-x: auto; padding: 18px 20px; font: 14px/1.6 var(--mono); tab-size: 2; border-radius: inherit; }
 .code code { font: inherit; }
 /* a command is read whole; code keeps its lines */
-.code[data-kind='sh'] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code[data-kind='sh'] pre { white-space: pre-wrap; overflow-wrap: break-word; }
 .code i { font-style: normal; }
 .code .note { color: var(--note); }
 .code .text { color: var(--text); }
