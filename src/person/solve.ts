@@ -6,6 +6,7 @@ import { bone } from '../body/skeleton.ts'
 import { female, male, type Measure } from './anthropometry.ts'
 import { BODY_TABLE } from './bodyTable.ts'
 import { clamp, mix, weightOf, type Person } from './person.ts'
+import { bendOf, type Bend } from './posture.ts'
 import { createRng } from './rng.ts'
 import { targets, usualFat, type Measures } from './targets.ts'
 import type { Vec3 } from './vec.ts'
@@ -22,6 +23,8 @@ export interface Solution {
   ankle: number
   /** height of the line between shirt and shorts, metres */
   waistband: number
+  /** how the back is bent, in units of the model; absent when it is as the model has it */
+  bend?: Bend
 }
 
 const read = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer)
@@ -251,14 +254,18 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     for (let c = 0; c < C; c++) now += x[c] * long(c)
     x[FOOT] += (asked.length.foot / scale - now) / long(FOOT)
   }
+  const bend = () => bendOf(p, (name) => bonePlace(bone(name), x), 1 / scale)
+  // what the round of the back takes off the stature, the trunk is longer
+  let sinks = 0
   // neck and trunk together close the stature and the height of the notch
   const upright = () => {
     x[SPINE] = x[NECK] = 0
     const top = most(CROWN, 1, x), sole = most(SOLE, -1, x), notch = POINTS.notch, y = (row: Float32Array, c: number) => row[c * 3 + 1] - sole[c * 3 + 1]
-    const tall = p.height / scale - (along(top, 1, x) - along(sole, 1, x)), low = askedNotch(p, asked) / scale - (along(notch, 1, x) - along(sole, 1, x))
+    const tall = p.height / scale + sinks - (along(top, 1, x) - along(sole, 1, x)), low = askedNotch(p, asked) / scale + sinks - (along(notch, 1, x) - along(sole, 1, x))
     const [ts, tn, ns, nn] = [y(top, SPINE), y(top, NECK), y(notch, SPINE), y(notch, NECK)]
     x[NECK] = clamp((ts * low - ns * tall) / (ts * nn - tn * ns), 0, 0.9)
     x[SPINE] = (tall - tn * x[NECK]) / ts
+    sinks = -(bend()?.head[1] ?? 0)
   }
   foot()
   upright()
@@ -346,7 +353,8 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     x[1] += (wanted - now) / slope[1]
   }
   upright()
-  return { numbers: x, scale, height: p.height, floor: along(most(SOLE, -1, x), 1, x), ankle: bonePlace(BONE.ankle, x)[2], waistband: asked.heights.waist - BAND * p.height }
+  upright()
+  return { bend: bend(), numbers: x, scale, height: p.height, floor: along(most(SOLE, -1, x), 1, x), ankle: bonePlace(BONE.ankle, x)[2], waistband: asked.heights.waist - BAND * p.height }
 }
 
 /** Cholesky; `A` holds the lower half and is used up, `r` becomes the answer. */

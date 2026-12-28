@@ -4,6 +4,7 @@
  */
 import type { JoinedPerson } from '../person/join.ts'
 import { regionId, vertexNormals } from '../person/part.ts'
+import { carry } from '../person/posture.ts'
 import { bonePlace, type Solution } from '../person/solve.ts'
 import { unpack } from './packed.ts'
 import { level, shoe, SHOE, SHOE_VERTICES } from './shoe.ts'
@@ -79,6 +80,7 @@ export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
   const total = data.count + 2 * SHOE_VERTICES, positions = new Float32Array(total * 3), skinWeight = new Float32Array(total * 4)
   bare(data, person.numbers, positions.subarray(0, data.count * 3))
   skinWeight.set(data.skinWeight)
+  if (person.bend) carry(person.bend, positions, data.skinIndex, data.skinWeight, data.count)
   let low = Infinity
   for (let i = 1; i < data.count * 3; i += 3) low = Math.min(low, positions[i])
   for (let i = 0; i < data.count * 3; i += 3) {
