@@ -72,6 +72,8 @@ PAGE.forEach(([patch, seed], i) => {
   SCENES[`page${i + 1}-crouch`] = { actors, script: [[0.3, { action: 'walk' }], [3, { action: 'crouch', depth: 1 }], [6.6, { action: 'walk' }]], from: 2.6, to: 11, views: [SIDE] }
   SCENES[`page${i + 1}-stairs`] = { actors, script: [[0.3, { action: 'walk' }], [2, { action: 'stairs', direction: 'up' }], [9, { action: 'stairs', direction: 'down' }], [14.5, { action: 'stop' }]], from: 2, to: 17, views: [SIDE] }
 })
+/** Told of stairs in the middle of a run: they slow down before the first riser. */
+;[1.78, 2].forEach((height, i) => (['up', 'down'] as const).forEach((direction) => (SCENES[`rush-${direction}${i + 1}`] = { actors: [{ patch: { ...MAN, height }, seed: 1 }], script: [[0, { action: 'run' }], [4, { action: 'stairs', direction }]], from: 3, to: 9.5, views: [SIDE] })))
 /** Part D: up six steps of 17 cm and down again, from the side and from ahead. */
 FIVE.forEach(([patch, seed], i) => {
   for (const [way, script, from, to] of [['up', [[0.3, { action: 'stairs', direction: 'up' }]], 1, 8], ['down', [[0.3, { action: 'stairs', direction: 'down' }]], 1, 7.6]] as const)
