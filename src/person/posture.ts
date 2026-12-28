@@ -9,7 +9,9 @@ import type { Vec3 } from './vec.ts'
 import { byAge } from './years.ts'
 
 const deg = Math.PI / 180
-/** by age, women and men: for the head doi 10.3390/app14198639; degrees the back gets rounder (between the Wakayama study and the review PMC8268398), degrees the pelvis tips back, metres the neck goes ahead of the sacrum (both Wakayama) */
+/** one standard deviation of people of one age, degrees: Wakayama Spine Study up to 49 years; for the head, doi 10.3390/app14198639 */
+const SPREAD = { back: 8, pelvis: 6, head: 6 }
+/** by age, women and men: degrees the back gets rounder (between the Wakayama study and the review PMC8268398), degrees the pelvis tips back, metres the neck goes ahead of the sacrum (both Wakayama) */
 const AGES = [40, 55, 65, 75, 85], BACK = [0, 4, 8, 12, 16]
 const PELVIS = [[0, 1.3, 3.6, 8.5, 10.7], [0, 2.9, 4, 4.5, 8.2]], AHEAD = [[0, 0.011, 0.021, 0.043, 0.07], [0, 0.016, 0.019, 0.025, 0.05]]
 /** degrees a year that the line from neck to ear falls forward */
@@ -40,8 +42,8 @@ const PART = BONES.map((_, b) => {
 
 /** `place` gives the bones of the straight body, `size` how many of its units a metre has. */
 export function bendOf(p: Person, place: (name: string) => Vec3, size: number): Bend | undefined {
-  const back = byAge(p, BACK, BACK, AGES) * deg, pelvis = -byAge(p, PELVIS[0], PELVIS[1], AGES) * deg
-  const ahead = byAge(p, AHEAD[0], AHEAD[1], AGES) * size, neck = Math.max(0, p.age - HEAD_FROM) * HEAD * deg
+  const own = p.posture, back = (byAge(p, BACK, BACK, AGES) + own.back * SPREAD.back) * deg, pelvis = (own.pelvis * SPREAD.pelvis - byAge(p, PELVIS[0], PELVIS[1], AGES)) * deg
+  const ahead = byAge(p, AHEAD[0], AHEAD[1], AGES) * size, neck = (Math.max(0, p.age - HEAD_FROM) * HEAD + own.head * SPREAD.head) * deg
   if (!back && !pelvis && !ahead && !neck) return
   const [hip, low, mid, high, base, head] = ['thigh_l', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'].map(place)
   const at = (a: Vec3, b: Vec3, t: number) => a[1] + (b[1] - a[1]) * t

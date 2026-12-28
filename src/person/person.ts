@@ -5,7 +5,10 @@ import { createRng } from './rng.ts'
 export const PROPORTION_KEYS = ['legs', 'arms', 'shoulders', 'hips', 'neck', 'hands', 'feet', 'head'] as const
 export const SKIN_KEYS = ['melanin', 'blood', 'tan', 'freckles'] as const
 
+export type Posture = Record<(typeof POSTURE_KEYS)[number], number>
 export type Proportions = Record<(typeof PROPORTION_KEYS)[number], number>
+export const POSTURE_KEYS = ['back', 'pelvis', 'head'] as const
+
 export type Skin = Record<(typeof SKIN_KEYS)[number], number>
 
 /** The one plain object that describes a person. Weight follows from it. */
@@ -24,6 +27,8 @@ export interface Person {
   fatPattern: number
   /** standard deviations */
   proportions: Proportions
+  /** standard deviations from people of the same age: a rounder upper back, a pelvis tipped forward, a head carried ahead */
+  posture: Posture
   skin: Skin
   /** owned by the face session, standard deviations; absent names are zero */
   face: Record<string, number>
@@ -32,7 +37,8 @@ export interface Person {
   eyes: Record<string, string>
 }
 
-export type PersonPatch = Partial<Omit<Person, 'proportions' | 'skin'>> & {
+export type PersonPatch = Partial<Omit<Person, 'proportions' | 'posture' | 'skin'>> & {
+  posture?: Partial<Posture>
   proportions?: Partial<Proportions>
   skin?: Partial<Skin>
 }
@@ -72,6 +78,10 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const proportions = Object.fromEntries(PROPORTION_KEYS.map((k) => [k, round(clamp(n() * 0.8, -2.5, 2.5), 2)])) as Proportions
   const skin: Skin = { melanin: round(rng.next(), 2), blood: round(rng.range(0.3, 0.7), 2), tan: round(rng.next() * 0.5, 2), freckles: round(rng.next() ** 4, 2) }
 
+  // from a draw of its own, so that everything else about this person stays as it was
+  const stand = createRng(seed, 'posture')
+  const posture = Object.fromEntries(POSTURE_KEYS.map((k) => [k, round(clamp(stand.normal(), -1.8, 1.8), 2)])) as Posture
+
   const sex = clamp(partial.sex ?? (coin < 0.5 ? 0 : 1), 0, 1)
   const age = clamp(partial.age ?? Math.round(18 + 57 * ageDraw), ...limits(18, sex).age)
   const lim = limits(age, sex)
@@ -91,6 +101,7 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
     muscle,
     fatPattern,
     proportions: { ...proportions, ...partial.proportions, shoulders: clamp(partial.proportions?.shoulders ?? proportions.shoulders, ...lim.shoulders) },
+    posture: { ...posture, ...partial.posture },
     skin: { ...skin, ...partial.skin },
     face: { ...partial.face },
     hair: { ...partial.hair },

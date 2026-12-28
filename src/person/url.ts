@@ -1,4 +1,4 @@
-import { createPerson, PROPORTION_KEYS, SKIN_KEYS, type Person, type PersonPatch } from './person.ts'
+import { createPerson, POSTURE_KEYS, PROPORTION_KEYS, SKIN_KEYS, type Person, type PersonPatch } from './person.ts'
 
 /** Short query form: the seed plus only what differs from what the seed would give. */
 const NUMBERS = [['sex', 'sx'], ['age', 'a'], ['height', 'h'], ['fat', 'f'], ['muscle', 'm'], ['fatPattern', 'fp']] as const
@@ -16,6 +16,7 @@ export function toQuery(person: Person): string {
   }
   const base = createPerson(person.seed, held)
   for (const key of PROPORTION_KEYS) if (person.proportions[key] !== base.proportions[key]) query.set(`p.${key}`, String(person.proportions[key]))
+  for (const key of POSTURE_KEYS) if (person.posture[key] !== base.posture[key]) query.set(`o.${key}`, String(person.posture[key]))
   for (const key of SKIN_KEYS) if (person.skin[key] !== base.skin[key]) query.set(`k.${key}`, String(person.skin[key]))
   for (const [group, prefix] of GROUPS) {
     for (const key of Object.keys(person[group]).sort()) query.set(prefix + key, String(person[group][key]))
@@ -30,7 +31,7 @@ export function fromQuery(text: string, fallbackSeed = 1): Person {
     const value = raw === null || raw === '' ? NaN : Number(raw)
     return Number.isFinite(value) ? value : undefined
   }
-  const patch: PersonPatch = { proportions: {}, skin: {}, face: {}, hair: {}, eyes: {} }
+  const patch: PersonPatch = { proportions: {}, posture: {}, skin: {}, face: {}, hair: {}, eyes: {} }
   for (const [key, short] of NUMBERS) {
     const value = number(short)
     if (value !== undefined) patch[key] = value
@@ -38,6 +39,10 @@ export function fromQuery(text: string, fallbackSeed = 1): Person {
   for (const key of PROPORTION_KEYS) {
     const value = number(`p.${key}`)
     if (value !== undefined) patch.proportions![key] = value
+  }
+  for (const key of POSTURE_KEYS) {
+    const value = number(`o.${key}`)
+    if (value !== undefined) patch.posture![key] = value
   }
   for (const key of SKIN_KEYS) {
     const value = number(`k.${key}`)
