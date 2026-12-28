@@ -1,21 +1,37 @@
 /** Who stands where and does what, for the page and for the film made without a browser. */
 import type { CrowdFile } from '../../../src/crowd/format.ts'
-import { clipsOf, Player, type Part } from '../../../src/crowd/play.ts'
+import { clipsOf, Player, type Box, type Part } from '../../../src/crowd/play.ts'
 
 export interface Actor { player: Player; person: number; shift: number }
 export interface Eye { at: [number, number, number]; to: [number, number, number]; fov: number }
-export interface Scene { eye: Eye; actors: Actor[] }
+/** A box belongs to nobody: it is where the last one who had it left it. */
+export interface Scene { eye: Eye; actors: Actor[]; boxes: ((seconds: number) => Box)[] }
 /** Meters of a lane that belong to one person, and how many of them they may walk. */
 const LANE = 12, WALK = 8.5
 
-/** `joints` are the resting places of the bones of each person. */
+/** Two and two who face each other across one box; their arms are long enough together to stay clear of the other one. */
+const PAIRS = [[0, 1], [10, 3]]
+/** `joints` are the resting places of the bones of each person. One of each pair lifts the box and puts it down, and then the other one lifts the same box. */
 export function acts(file: CrowdFile, moves: Int16Array, joints: Float32Array[], count: number, from = 0): Scene {
-  const actors = Array.from({ length: count }, (_, i): Actor => {
-    const person = (from + i) % joints.length, clips = clipsOf(file, person), one = (name: string, turns = 1): Part => ({ clip: clips.get(name)!, turns })
-    const low = [one('crouch-down'), one('crouch'), one('crouch-up')], box = [one('lift'), one('put-down')]
-    return { person, shift: 0, player: new Player(moves, joints[person], i % 2 ? [...low, one('stand'), ...box, one('stand', 4)] : [...box, one('stand'), ...low, one('stand', 4)], { x: ((i % 2) - 0.5) * 1.5 + (i % 4 > 1 ? 0.25 : 0), z: 1.6 - Math.floor(i / 2) * 2.2, yaw: 0.6 * (i % 2 ? -1 : 1) }) }
-  })
-  return { eye: { at: [0, 2.1, 9.4], to: [0, 0.78, 0], fov: 25 }, actors }
+  const boxes: Scene['boxes'] = [], actors = Array.from({ length: Math.ceil(count / 2) }, (_, pair) => {
+    const own = PAIRS[pair % 2].map((i) => (from + i + (pair >> 1) * 4) % joints.length), clips = own.map((person) => clipsOf(file, person)), middle = [pair % 2 ? 0.8 : -0.42, 0.9 - pair * 2.1], yaw = pair % 2 ? 1 : 1.25
+    const lists: Part[][] = [[], []], add = (who: number, ...names: string[]) => { for (const name of names) lists[who].push({ clip: clips[who].get(name)!, turns: 1 }) }, sum = (who: number) => lists[who].reduce((s, p) => s + p.clip.seconds, 0)
+    // whoever has nothing to do stands until the other one is ready
+    const turn = (who: number, ...names: string[]) => { while (sum(who) < sum(1 - who)) add(who, 'stand'); add(who, ...names) }
+    const low = ['crouch-down', 'crouch', 'crouch-up'], box = ['lift', 'put-down']
+    if (pair % 2) { add(0, 'stand'); turn(1, ...low) }
+    turn(0, ...box)
+    turn(1, ...box)
+    if (pair % 2 === 0) turn(0, ...low)
+    for (const who of [0, 1]) for (let i = 0; i < 6; i++) add(who, 'stand')
+    const pairOf = own.map((person, who): Actor => {
+      const way = yaw + who * Math.PI, [, , ahead] = clips[who].get('lift')!.box!.places[0]
+      return { person, shift: 0, player: new Player(moves, joints[person], lists[who], { x: middle[0] - ahead * Math.sin(way), z: middle[1] - ahead * Math.cos(way), yaw: way }) }
+    })
+    boxes.push((seconds) => { const [a, b] = pairOf.map((p) => p.player.box(seconds)!); return b.since > a.since ? b : a })
+    return pairOf
+  }).flat()
+  return { eye: { at: [0, 2.1, 9.4], to: [0, 0.78, 0], fov: 25 }, actors: actors.slice(0, count), boxes }
 }
 
 /** People in lanes from near to far, seen by the camera of the game: 40 degrees, on a phone held upright. Each stands, sets off, walks and stops at a time of their own for `seconds`. */
@@ -39,5 +55,5 @@ export function street(file: CrowdFile, moves: Int16Array, joints: Float32Array[
       actors.push({ person, shift: chance() * 5, player: new Player(moves, joints[person], list, { x: lane * 1.1 + (chance() - 0.5) * 0.25, z: -z + (away ? 2 : -2), yaw: away ? Math.PI : 0 }) })
     }
   }
-  return { eye: { at: [0, 9, 0], to: [0, -5.5, -60], fov: 40 }, actors }
+  return { eye: { at: [0, 9, 0], to: [0, -5.5, -60], fov: 40 }, actors, boxes: [] }
 }

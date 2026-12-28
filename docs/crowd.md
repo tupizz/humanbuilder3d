@@ -131,7 +131,7 @@ Between two frames mix both turns and places and make the turn one long again; t
 - `left`, `right`: from and to in seconds, when that foot is on the floor.
 - `rise`: meters up or down in one turn, on stairs. A turn is two stairs.
 - `edge`: meters ahead of the person, at the first frame, where the stair begins on which the left foot lands.
-- `box`: what is lifted, with the place of its middle at each frame.
+- `box`: what is lifted, with the place of its middle at each frame, seen from the spot of the person.
 
 | Clip | What it is | Comes after | Goes on into |
 | --- | --- | --- | --- |
@@ -144,6 +144,10 @@ Between two frames mix both turns and places and make the turn one long again; t
 | `lift` | a box from the floor | `stand` | its last frame |
 | `put-down` | the same backwards | the last frame of `lift` | `stand` |
 | `stairs-up`, `stairs-down` | stairs of 17 cm by 29 cm | itself | itself |
+
+After `put-down` the box is yours: it belongs to no clip any more, so keep drawing it where the last frame left it.
+Before `lift` the box is yours too: put the person so that `box.places[0]` of their own clip falls on it.
+`Player.box` in `src/crowd/play.ts` gives the box in the world at any moment, before, during and after the clips.
 
 Change clips where a loop begins.
 All gaits begin as the left foot comes down, so one gait can also be mixed into another at the same share of a turn.

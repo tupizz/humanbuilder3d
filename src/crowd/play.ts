@@ -50,6 +50,16 @@ export class Player {
     }
     return { clip, way, share: x / clip.frames }
   }
+  /** The box of the last clip up to then that has one, where that clip has it or left it; before the first one, where this person will find it. */
+  box(seconds: number): Box | undefined {
+    const all = this.parts.filter((p) => p.clip.box), begun = all.filter((p) => p.begin <= seconds).at(-1), part = begun ?? all[0]
+    if (!part) return undefined
+    const { size, places } = part.clip.box!, x = begun ? Math.min(1, (seconds - part.begin) / (part.end - part.begin)) * (places.length - 1) : 0, one = Math.floor(x), two = Math.min(places.length - 1, one + 1)
+    const [left, up, ahead] = places[one].map((v, k) => v + (places[two][k] - v) * (x - one)), { yaw } = this.spot, sin = Math.sin(yaw), cos = Math.cos(yaw), far = ahead + part.way
+    return { size, at: [left * cos + far * sin + this.spot.x, up, far * cos - left * sin + this.spot.z], yaw, since: begun ? part.begin : -Infinity }
+  }
 }
+/** A box in the world: its middle, its size and which way it is turned. */
+export interface Box { size: number[]; at: [number, number, number]; yaw: number; /** when the clip began that moved it last */ since: number }
 /** The clips of a person by name. */
 export const clipsOf = (file: CrowdFile, person: number) => new Map(file.people[person].moves.map((m) => [m.name, m]))

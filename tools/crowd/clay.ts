@@ -20,7 +20,7 @@ const size = kind === 'acts' ? { width: 1080, height: 1350 } : { width: 780, hei
 function painter() {
   const { width, height } = size, W = width * 2, H = height * 2, bytes = (name: string) => { const b = readFileSync(join(folder, name)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer }
   const file: CrowdFile = JSON.parse(readFileSync(join(folder, 'crowd.json'), 'utf8')), nets = readNets(file, bytes('net.bin')), rows = bytes('people.bin'), read = file.people.map((_, i) => readPerson(file, rows, i)), moves = new Int16Array(bytes('moves.bin')), joints = read.map((p) => p.joints)
-  const { eye, actors } = kind === 'acts' ? acts(file, moves, joints, +people, +from) : street(file, moves, joints, +people, width / height)
+  const { eye, actors, boxes } = kind === 'acts' ? acts(file, moves, joints, +people, +from) : street(file, moves, joints, +people, width / height)
   const linear = (v: number) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, paint = file.zones.map((z) => file.paints.indexOf(z === 'forearm' ? 'skin' : z === 'shin' ? 'trousers' : z))
   const ahead = eye.to.map((v, k) => v - eye.at[k]), long = Math.hypot(...ahead), f = ahead.map((v) => v / long), side = Math.hypot(f[0], f[2]), r = [-f[2] / side, 0, f[0] / side], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], zoom = H / 2 / Math.tan((eye.fov * Math.PI) / 360)
   const sun = [-0.42, 0.78, 0.46], bones = new Float32Array(file.bones.length * 12), depth = new Float32Array(W * H), shade = new Uint8Array(W * H), picture = new Float32Array(W * H * 3), simple = actors.map(() => false)
@@ -54,15 +54,17 @@ function painter() {
   return (seconds: number): Uint8Array => {
     depth.fill(0); shade.fill(0)
     actors.forEach(({ player, person, shift }, i) => {
-      const { clip, share } = player.write(seconds + shift, bones, 0), far = Math.hypot(bones[3] - eye.at[0], 0.9 - eye.at[1], bones[11] - eye.at[2])
+      player.write(seconds + shift, bones, 0)
+      const far = Math.hypot(bones[3] - eye.at[0], 0.9 - eye.at[1], bones[11] - eye.at[2])
       simple[i] = (1.7 * height) / (2 * Math.tan((eye.fov * Math.PI) / 360) * far) < SWAP * (simple[i] ? 1.06 : 1)
       const net = nets[+simple[i]], p = read[person], own = p.points[+simple[i]]
       mesh(carried(net, file.carry, own.positions, bones), net.indices, carried(net, file.carry, own.normals, bones, true), (v, k) => linear(p.colors[paint[net.zone[v]] * 3 + k]) * own.tone[v])
-      if (kind !== 'acts' || !clip.box) return
-      const { size: s, places } = clip.box, x = share * clip.frames, a = Math.min(clip.frames - 1, Math.floor(x)), b = Math.min(clip.frames - 1, a + 1), at = places[a].map((v, k) => v + (places[b][k] - v) * (x - a)), { yaw } = player.spot, cos = Math.cos(yaw), sin = Math.sin(yaw), positions: number[] = [], normals: number[] = []
-      for (const { n, corners } of CUBE) for (const c of corners) { const q = c.map((v, k) => (v * s[k]) / 2 + at[k]); positions.push(q[0] * cos + q[2] * sin + player.spot.x, q[1], q[2] * cos - q[0] * sin + player.spot.z); normals.push(n[0] * cos + n[2] * sin, n[1], n[2] * cos - n[0] * sin) }
-      mesh(Float32Array.from(positions), CUBE.flatMap((_, k) => [0, 1, 2, 0, 2, 3].map((v) => v + k * 4)), Float32Array.from(normals), (_, k) => [0.42, 0.24, 0.09][k])
     })
+    for (const { size: s, at, yaw } of boxes.map((b) => b(seconds))) {
+      const cos = Math.cos(yaw), sin = Math.sin(yaw), positions: number[] = [], normals: number[] = []
+      for (const { n, corners } of CUBE) for (const c of corners) { const q = c.map((v, k) => (v * s[k]) / 2); positions.push(q[0] * cos + q[2] * sin + at[0], q[1] + at[1], q[2] * cos - q[0] * sin + at[2]); normals.push(n[0] * cos + n[2] * sin, n[1], n[2] * cos - n[0] * sin) }
+      mesh(Float32Array.from(positions), CUBE.flatMap((_, k) => [0, 1, 2, 0, 2, 3].map((v) => v + k * 4)), Float32Array.from(normals), (_, k) => [0.42, 0.24, 0.09][k])
+    }
     const rgb = new Uint8Array(width * height * 3), code = (v: number) => { const t = v / (1 + 0.16 * v); return 255 * Math.min(1, t <= 0.0031308 ? t * 12.92 : 1.055 * t ** (1 / 2.4) - 0.055) }
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k < 3; k++) {
       let sum = 0

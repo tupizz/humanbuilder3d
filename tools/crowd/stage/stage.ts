@@ -70,12 +70,12 @@ const meshes = nets.map((net) => {
   return { mesh, who }
 })
 
-const { eye, actors: players } = scene === 'acts' ? acts(file, moves, read.map((p) => p.joints), COUNT, +get('from', '0')) : street(file, moves, read.map((p) => p.joints), COUNT, camera.aspect)
+const { eye, actors: players, boxes: left } = scene === 'acts' ? acts(file, moves, read.map((p) => p.joints), COUNT, +get('from', '0')) : street(file, moves, read.map((p) => p.joints), COUNT, camera.aspect)
 camera.fov = eye.fov
 camera.updateProjectionMatrix()
 camera.position.set(...eye.at)
 camera.lookAt(...eye.to)
-const boxes = players.map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ color: 0xa9804f, roughness: 0.9 })); m.castShadow = m.receiveShadow = true; m.visible = false; if (scene === 'acts') world.add(m); return m })
+const boxes = left.map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ color: 0xa9804f, roughness: 0.9 })); m.castShadow = m.receiveShadow = true; world.add(m); return m })
 if (scene === 'acts') { sun.position.set(-6, 12, 9); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 }) }
 else { sun.position.set(-50, 90, -30); sun.target.position.set(0, 0, -75); Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, near: 10, far: 220 }) }
 
@@ -84,17 +84,14 @@ const matrices = bones.value.array as Float32Array, at = new THREE.Vector3(), si
 function pose(seconds: number): number {
   const begun = performance.now(), lists: number[][] = [[], []]
   players.forEach(({ player, person, shift }, i) => {
-    const { clip, share } = player.write(seconds + shift, matrices, i * BONES * 12)
+    player.write(seconds + shift, matrices, i * BONES * 12)
     at.set(matrices[i * BONES * 12 + 3], 0.9, matrices[i * BONES * 12 + 11])
     const pixels = (1.7 * height) / (2 * Math.tan((eye.fov * Math.PI) / 360) * at.distanceTo(camera.position))
     // a little further out than in, so that nobody flickers between the two
     simple[i] = pixels < SWAP * (simple[i] ? 1.06 : 1)
     lists[+simple[i]].push(i, person)
-    if (scene !== 'acts') return
-    const box = boxes[i], held = clip.box
-    box.visible = !!held
-    if (held) { const f = Math.round(share * clip.frames), [x, y, z] = held.places[Math.min(clip.frames - 1, f)], { yaw, x: X, z: Z } = player.spot; box.scale.set(held.size[0], held.size[1], held.size[2]); box.position.set(x * Math.cos(yaw) + z * Math.sin(yaw) + X, y, z * Math.cos(yaw) - x * Math.sin(yaw) + Z); box.rotation.y = yaw }
   })
+  left.forEach((where, i) => { const { size, at: [x, y, z], yaw } = where(seconds), box = boxes[i]; box.scale.set(size[0], size[1], size[2]); box.position.set(x, y, z); box.rotation.y = yaw })
   bones.value.needsUpdate = true
   meshes.forEach(({ mesh, who }, k) => { (who.value.array as Uint32Array).set(lists[k]); who.value.needsUpdate = true; mesh.count = lists[k].length / 2; mesh.visible = mesh.count > 0 })
   return performance.now() - begun
