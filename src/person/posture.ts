@@ -29,7 +29,7 @@ export interface Bend {
   head: Vec3
 }
 
-const STEPS = 96
+const STEPS = 96, ROUND = 5, RISES = 0.55
 /** what carries each bone: the trunk, or a part that only moves along */
 const PART = BONES.map((_, b) => {
   for (let i = b; i >= 0; i = PARENTS[i]) {
@@ -49,11 +49,12 @@ export function bendOf(p: Person, place: (name: string) => Vec3, size: number): 
   const at = (a: Vec3, b: Vec3, t: number) => a[1] + (b[1] - a[1]) * t
   // sacrum, twelfth and fourth vertebra of the chest, seventh of the neck
   const S1 = at(hip, low, 0.7), T12 = mid[1], T4 = at(high, base, 0.4), C7 = at(base, head, 0.4), top = head[1]
-  // the turn of the lowest ribs that leaves the neck where it should be over the sacrum
-  const ribs = (ahead - (pelvis * (T12 - S1)) / 2 - (back * (T4 - T12)) / 2 - back * (C7 - T4)) / ((T12 - S1) / 2 + C7 - T12), over = ribs + back
+  // the turn of the lowest ribs that leaves the neck where it should be over the sacrum; by the seventh vertebra of the neck the back has begun to rise again
+  const loin = (T12 - S1) / 2, chest = (T4 - T12) / 2, upper = ((C7 - T4) * (1 + RISES)) / 2
+  const ribs = (ahead - pelvis * loin - back * (chest + upper)) / (loin + 2 * chest + upper), over = ribs + back
   // the neck goes from the slope of the back to an upright head, and by the way turns as a whole as far as asked
-  const bow = 2 * neck - over
-  const knots: [number, number][] = [[hip[1], pelvis], [S1, pelvis], [T12, ribs], [T4, over], [C7, over], [(C7 + top) / 2, bow], [top, 0]]
+  const bow = 2 * neck - (over * RISES) / 2
+  const knots: [number, number][] = [[hip[1], pelvis], [S1, pelvis], [T12, ribs], [T4, over], [C7, over * RISES], [(C7 + top) / 2, bow], [top, 0]]
   // the line lies in the middle of the trunk, so what the front loses the back gains
   const middle: [number, number][] = [[hip[1], hip[2]], [low[1], low[2] + 0.05 * size], [mid[1], mid[2] + 0.075 * size], [high[1], high[2] + 0.075 * size], [base[1], base[2]], [head[1], head[2]]]
   const on = (list: [number, number][], y: number) => {
@@ -63,9 +64,18 @@ export function bendOf(p: Person, place: (name: string) => Vec3, size: number): 
     return a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0])))
   }
   const from = hip[1], step = (top - from) / STEPS, line = new Float64Array(STEPS + 1), y = new Float64Array(STEPS + 1), z = new Float64Array(STEPS + 1), turn = new Float64Array(STEPS + 1)
+  for (let i = 0; i <= STEPS; i++) turn[i] = on(knots, from + i * step)
+  // no vertebra turns much more than the next one
+  for (let pass = 0; pass < 3; pass++) {
+    const sharp = turn.slice()
+    for (let i = 0; i <= STEPS; i++) {
+      let sum = 0
+      for (let k = i - ROUND; k <= i + ROUND; k++) sum += k > STEPS ? 0 : sharp[Math.max(0, k)]
+      turn[i] = sum / (2 * ROUND + 1)
+    }
+  }
   for (let i = 0; i <= STEPS; i++) {
     line[i] = on(middle, from + i * step)
-    turn[i] = on(knots, from + i * step)
     if (!i) {
       y[0] = from
       z[0] = line[0]

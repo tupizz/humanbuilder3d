@@ -15,11 +15,10 @@ export interface Waistband {
   movers: Mover[]
 }
 
-/** over this height above and under the band the skin goes along less and less, metres */
-const REACH = 0.05
 const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI))
 
-export function waistband(indices: ArrayLike<number>, average: ArrayLike<number>, trunk: (vertex: number) => boolean, shirt: (triangle: number) => boolean, shorts: (triangle: number) => boolean): Waistband {
+/** Over `reach` metres above and under the band the skin goes along less and less. */
+export function waistband(indices: ArrayLike<number>, average: ArrayLike<number>, trunk: (vertex: number) => boolean, shirt: (triangle: number) => boolean, shorts: (triangle: number) => boolean, reach: number): Waistband {
   const over = new Set<number>(), under = new Set<number>(), body: number[] = []
   for (let t = 0; t < indices.length; t += 3) {
     const corners = [indices[t], indices[t + 1], indices[t + 2]]
@@ -33,7 +32,7 @@ export function waistband(indices: ArrayLike<number>, average: ArrayLike<number>
     const own = angle(vertex), at = hem.indexOf(vertex)
     const after = hem.findIndex((v) => angle(v) > own), b = after < 0 ? 0 : after, a = (b + hem.length - 1) % hem.length, gap = wrap(angle(hem[b]) - angle(hem[a]))
     const between: Mover['between'] = at < 0 ? [hem[a], hem[b], gap ? wrap(own - angle(hem[a])) / gap : 0] : [vertex, vertex, 0]
-    const far = Math.min(1, Math.abs(y(vertex) - y(between[0]) * (1 - between[2]) - y(between[1]) * between[2]) / REACH), share = (1 - far) ** 2 * (1 + 2 * far)
+    const far = Math.min(1, Math.abs(y(vertex) - y(between[0]) * (1 - between[2]) - y(between[1]) * between[2]) / reach), share = (1 - far) ** 2 * (1 + 2 * far)
     if (share < 1e-3) continue
     const near = body.filter((t) => [0, 1, 2].some((k) => Math.abs(y(indices[t + k]) - y(vertex)) < 0.08 && Math.abs(wrap(angle(indices[t + k]) - own)) < 0.6))
     movers.push({ vertex, share, between, near })

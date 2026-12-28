@@ -25,7 +25,9 @@ export interface SkinData {
   /** the net as it is worn: the same triangles with the feet hidden, then two shoes, left and right */
   worn: { indices: Uint32Array; mark: Uint8Array; skinIndex: Uint16Array }
   feet: { foot: number[]; hem: number[] }[]
+  /** the line between shirt and shorts of a straight body, and of a bent one, whose skin has further to go */
   band: Waistband
+  bentBand: Waistband
 }
 
 export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
@@ -41,8 +43,8 @@ export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
   const columns = [...file.rows('average', count), ...file.rows('shapes', count), ...file.rows('sizes', count), ...file.rows('forms', count)]
   const skinIndex = Uint16Array.from(file.array('skinIndex'))
   const arm = BONES.map((name) => /upperarm|lowerarm|hand|thumb|index|middle|ring|pinky/.test(name))
-  const band = waistband(indices, columns[0], (v) => !arm[skinIndex[v * 4]], (t) => mark[t] === MARK.shirt, (t) => mark[t] === MARK.shorts)
-  return { count, indices, mark, skinIndex, skinWeight, columns, band, ...dress(count, indices, mark, skinIndex, columns[0]) }
+  const [band, bentBand] = [0.05, 0.1].map((reach) => waistband(indices, columns[0], (v) => !arm[skinIndex[v * 4]], (t) => mark[t] === MARK.shirt, (t) => mark[t] === MARK.shorts, reach))
+  return { count, indices, mark, skinIndex, skinWeight, columns, band, bentBand, ...dress(count, indices, mark, skinIndex, columns[0]) }
 }
 
 function dress(count: number, indices: Uint32Array, mark: Uint8Array, skinIndex: Uint16Array, average: Float32Array): Pick<SkinData, 'worn' | 'feet'> {
@@ -88,7 +90,7 @@ export function learnedSkin(data: SkinData, person: Solution): JoinedPerson {
     positions[i + 1] = (positions[i + 1] - low) * person.scale
     positions[i + 2] = (positions[i + 2] - person.ankle) * person.scale
   }
-  moveWaistband(data.band, data.indices, positions, person.waistband, -person.ankle * person.scale)
+  moveWaistband(person.bend ? data.bentBand : data.band, data.indices, positions, person.waistband, -person.ankle * person.scale)
   const ball = (bonePlace(bone('ball_l'), person.numbers)[2] - person.ankle) * person.scale, at = (v: number): [number, number, number] => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]
   data.feet.forEach(({ foot, hem }, f) => {
     // both are made as a left shoe
