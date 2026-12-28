@@ -90,6 +90,9 @@ const FIRST = 0.9, SECOND = 0.97
 const HASTE = 1.04
 /** somebody told to stop puts the foot that is in the air down nearer, as if walking this much slower */
 const BRAKE = 0.8
+/** A foot that lands later than this after the order to stop comes down nearer and the other one beside it, seconds; one that is about to land
+ *  lands, and one more step follows. The step before the last is at most `LAST` long, shares of the leg. */
+const SOON = 0.25, LAST = 0.55
 /** a first step begins this long before its foot leaves the floor, seconds: people lean before they step */
 const LEAN = 0.26
 
@@ -118,6 +121,8 @@ export class People {
   /** a gait that is brought to its full stride while the first steps are played */
   private spare?: { gait: Learned; seen: boolean; ready: boolean; foot: Side }
   private waiting = false
+  /** how long a foot of the walk has been in the air, seconds */
+  private aloft = 0
   private readonly later: Command[] = []
   private count = 0
   /** time since the source changed, what is left of the change, and whether the pose has to be solved here */
@@ -287,6 +292,7 @@ export class People {
 
   private tick(dt: number, ask: Ask) {
     const was = this.source === this.walking ? { ...this.gait.current.contact } : undefined
+    this.aloft = was && (!was.l || !was.r) ? this.aloft + dt : 0
     this.time += dt
     this.source.advance(dt, ask)
     this.t += dt
@@ -298,7 +304,10 @@ export class People {
     } else this.frame = this.pose(dt)
     this.source.follow?.(this.frame, this.rig)
     if (this.spare) this.warm()
-    if (this.waiting && was) for (const s of SIDES) if (this.gait.current.contact[s] && !was[s]) { this.halt(s, dt); break }
+    if (this.waiting && was) for (const s of SIDES) {
+      const lands = this.gait.current.contact[s] && !was[s], left = this.frame.step[s].strike - this.gait.time
+      if (lands || (left > SOON && this.nears(s))) { this.halt(s, dt, lands ? 0 : left); break }
+    }
     if (this.source instanceof Playing) {
       if (this.spare?.ready && this.source.over) this.join(dt)
       else if (this.later.length && !this.spare && (this.source.quiet || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
@@ -325,26 +334,32 @@ export class People {
     return { r, bend: this.only?.bend ?? clamp(froude / r.froude, lo, hi) }
   }
 
-  private halt(side: Side, dt: number) {
+  /** Whether somebody walking can still put the foot that is in the air down nearer, and stand beside it: older people and faster ones take one more step. */
+  private nears(side: Side) {
+    const f = this.frame
+    return this.aloft > 0.06 && f.state === 'walk' && this.person.age < SURE && !f.contact[side] && f.contact[other(side)] && f.speed / Math.sqrt(G * this.leg) < QUICK * this.known.lib.pieces.find((p) => p.kind === 'stop')!.froude
+  }
+  /** `side` lands now, or in `left` seconds. */
+  private halt(side: Side, dt: number, left = 0) {
     this.waiting = false
     const f = this.frame, step = f.step[side]
     // speed of travel over the last step, the way the pieces were measured
     const { r, bend } = this.choose(this.only?.kind ?? (f.state === 'run' ? 'halt' : 'stop'), step.speed || f.speed)
-    // somebody young at a common speed needs one more step; older people and faster ones take two
-    const lead = f.state !== 'run' && this.person.age < SURE && step.speed / Math.sqrt(G * this.leg) < QUICK * r.froude ? 1 : 0
-    const piece = new Piece(this.known.lib.names, r, this.leg, (side !== r.foot) === !lead, bend)
-    if (lead) piece.enter(piece.stands[side].find((q) => q.from > 0)!.from)
-    const first = piece.stands[side].find((q) => q.to > piece.from)!
-    const at: Place = { x: 0, y: this.ground(step.x, step.z), z: 0, heading: f.heading }
+    const near = left > 0, on = near ? other(side) : side
+    const piece = new Piece(this.known.lib.names, r, this.leg, (side !== r.foot) === !near, bend)
+    if (near) piece.enter(piece.stands[side].find((q) => q.from > 0)!.from - left)
+    const first = piece.stands[on].find((q) => q.to > piece.from)!, stands = f.step[on]
+    const at: Place = { x: 0, y: this.ground(stands.x, stands.z), z: 0, heading: f.heading }
     const [x, z] = put(at, first.x, first.z)
-    at.x = step.x - x
-    at.z = step.z - z
+    at.x = stands.x - x
+    at.z = stands.z - z
     for (const s of SIDES) {
-      const q = piece.stands[s][0], down = q.from < piece.from || s === side
+      const q = piece.stands[s][0], down = q.from < piece.from || s === on
       // a foot that is in the air stays there, whatever the recorded one still did
       if (down && f.contact[s]) pin(q, f.step[s], at)
       else if (down) piece.stands[s].shift()
     }
+    if (f.state !== 'run') piece.nearer(near ? side : other(side), LAST * this.leg)
     // the last footprints are those of this person at ease, about where the recorded ones were
     const [mx, mz] = settle(piece, this.ease.feet)
     const [rx, rz] = put(at, mx, mz), b = this.ease.body, [px, pz] = put({ ...at, x: rx, z: rz }, b.x, b.z)

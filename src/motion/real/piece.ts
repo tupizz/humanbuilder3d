@@ -165,6 +165,19 @@ export class Piece {
     this.rows.z = this.rows.z.map(later((leaves + on.from) / 2, mix(on.from, this.stands[other(first)].find((q) => q.from > on.from)?.from ?? this.seconds, 0.7)))
     for (const s of SIDES) for (const q of this.stands[s]) if (q.from >= on.from) q.z -= by
   }
+  /** The next step of `s` no longer than `most`, in metres, and all that comes after it so much nearer: each step of a stop is shorter than the last. */
+  nearer(s: Side, most: number) {
+    const on = this.stands[s].find((q) => q.from > this.from), stay = this.stands[other(s)].findLast((q) => on && q.from < on.from)
+    if (!on || !stay) return
+    const by = on.z - stay.z - most, S = s.toUpperCase(), next = this.stands[other(s)].find((q) => q.from > on.from)?.from ?? this.seconds
+    if (by <= 0) return
+    const later = (from: number, to: number) => (v: number, i: number) => v - (by / this.leg) * smooth((i * this.dt - from) / (to - from)), leaves = this.stands[s].find((q) => q.to < on.from)?.to ?? this.from
+    this.rows['footZ' + S] = this.rows['footZ' + S].map(later(leaves, on.from))
+    const O = 'footZ' + other(s).toUpperCase()
+    this.rows[O] = this.rows[O].map(later(stay.to, next))
+    this.rows.z = this.rows.z.map(later(this.from, next))
+    for (const o of SIDES) for (const q of this.stands[o]) if (q.from >= on.from) q.z -= by
+  }
   /** On both feet the knee of the one behind bends as it did in the recording: its heel rises for that, however the hips lie now. */
   roll(shape: FootShape, half: number, by: number, was: Record<string, number[]>) {
     const { height, x, z, turn } = this.rows, L = this.leg
