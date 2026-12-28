@@ -68,6 +68,11 @@ try {
     const figure = await page.evaluate('STUDIO.first()') as object
     await page.waitForTimeout(800)
     writeFileSync(join(out, 'first.webp'), await cut(page, 0.84))
+    if (process.argv.includes('others')) for (const seed of [12, 21, 33, 5, 118, 52]) {
+      await page.evaluate(`STUDIO.other(${seed})`)
+      await page.waitForTimeout(900)
+      writeFileSync(join(out, `other-${seed}.webp`), await cut(page, 0.5))
+    }
     writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
     await page.close()
   }

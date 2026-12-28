@@ -15,7 +15,7 @@ export function docPage(doc: Doc, lang: Lang): string {
     lang, kind: 'docs', here: 'docs', themes: true,
     title: `${page.title.replace(/&#39;/g, "'")} - humanbuilder3d`, about: page.about,
     other: doc.pt ? addressOf(doc, lang === 'en' ? 'pt' : 'en') : undefined,
-    head: `<link rel="alternate" type="text/markdown" href="${here}.md" /><link rel="stylesheet" href="/site/docs/docs.css" /><script type="module" src="/site/docs/docs.ts"></script>`,
+    head: `<link vite-ignore rel="alternate" type="text/markdown" href="${here}.md" /><link rel="stylesheet" href="/site/docs/docs.css" /><script type="module" src="/site/docs/docs.ts"></script>`,
     body: `
     <div class="frame">
       <aside class="side">

@@ -36,9 +36,9 @@ beforeAll(async () => {
   const run = promisify(execFile), at = { cwd: root }
   await Promise.all([run(process.execPath, ['tools/library/build.ts', pack], at), run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', page, '--logLevel', 'error'], at)])
   inPackage = plain(read(pack, 'THIRD_PARTY_NOTICES.txt'))
-  const link = read(page, 'index.html').match(/<a id="licenses" href="([^"]+)"/)?.[1]
+  const link = read(page, 'demo.html').match(/<a id="licenses" href="([^"]+)"/)?.[1]
   expect(link, 'the page links to its licenses').toBeDefined()
-  inPage = readable(read(page, link!))
+  inPage = readable(read(page, `${link}.html`))
   inFile = plain(read(page, 'licenses.txt'))
 }, 120_000)
 afterAll(() => rmSync(made, { recursive: true, force: true }))

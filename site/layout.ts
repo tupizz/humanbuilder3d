@@ -48,7 +48,7 @@ export function shell({ lang, title, about, other, here, head = '', kind, body, 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#2b2826" />
     <link rel="icon" href="data:," />
-    ${other ? `<link rel="alternate" hreflang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" href="${other}" />` : ''}
+    ${other ? `<link vite-ignore rel="alternate" hreflang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" href="${other}" />` : ''}
     ${themes ? THEME : ''}
     <link rel="stylesheet" href="/site/site.css" />
     ${head}

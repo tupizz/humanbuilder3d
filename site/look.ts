@@ -1,0 +1,97 @@
+/**
+ * node site/look.ts <folder> [pages|making|visit ...] : photographs the built site as a visitor meets it, on a phone and on a desk, and films the start.
+ * `making` films the loading, first as this computer is and then four times slower; `visit` films somebody who changes the person and copies the code.
+ */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium, type BrowserContextOptions, type Page } from 'playwright'
+import { preview } from 'vite'
+
+const [to = 'out/site', ...wanted] = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
+mkdirSync(to, { recursive: true })
+const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }), base = server.resolvedUrls!.local[0].replace(/\/$/, '')
+const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
+const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK: BrowserContextOptions = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 }
+const problems: string[] = []
+const listen = (page: Page, where: string) => {
+  page.on('pageerror', (e) => problems.push(`${where}: ${e.message}`))
+  page.on('console', (m) => m.type() === 'error' && problems.push(`${where}: ${m.text()}`))
+  page.on('response', (r) => r.status() >= 400 && problems.push(`${where}: ${r.status()} ${r.url().replace(base, '')}`))
+}
+const ready = (page: Page) => page.waitForFunction('window.READY || window.PERSON', undefined, { timeout: 60_000 })
+
+const PAGES: [name: string, path: string, scene?: boolean][] = [['start', '/', true], ['start-pt', '/pt', true], ['docs', '/docs/install'], ['docs-pt', '/pt/docs/install'], ['docs-api', '/docs/parameters'], ['examples', '/examples'], ['demo', '/demo', true], ['licenses', '/licenses']]
+const only = (process.env.PAGES ?? '').split(',').filter(Boolean)
+try {
+  if (wants('pages')) for (const [size, options] of [['phone', PHONE], ['desk', DESK]] as const) {
+    const context = await browser.newContext(options)
+    for (const [name, path, scene] of PAGES) if (!only.length || only.includes(name)) {
+      const page = await context.newPage()
+      listen(page, `${name} ${size}`)
+      await page.goto(base + path)
+      if (scene) await ready(page).catch(() => problems.push(`${name} ${size}: nobody came`))
+      await page.waitForTimeout(scene ? 1200 : 200)
+      await page.screenshot({ path: join(to, `${name}-${size}.png`) })
+      if (name !== 'demo') await page.screenshot({ path: join(to, `${name}-${size}-whole.png`), fullPage: true })
+      if (name === 'docs') for (const theme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: theme })
+        await page.screenshot({ path: join(to, `${name}-${theme}-${size}.png`) })
+      }
+      const wide = await page.evaluate('document.documentElement.scrollWidth - innerWidth')
+      if (Number(wide) > 0) problems.push(`${name} ${size}: ${wide} px wider than the screen`)
+      await page.close()
+    }
+    await context.close()
+  }
+  const film = async (name: string, address: string, slow: number, act: (page: Page) => Promise<void>) => {
+    const context = await browser.newContext(PHONE), page = await context.newPage(), dir = join(to, `${name}.frames`)
+    listen(page, name)
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
+    const cdp = await context.newCDPSession(page), shots: { file: string; at: number }[] = []
+    cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+      const file = `${String(shots.length).padStart(5, '0')}.jpg`
+      writeFileSync(join(dir, file), Buffer.from(data, 'base64'))
+      shots.push({ file, at: metadata.timestamp! })
+      void cdp.send('Page.screencastFrameAck', { sessionId })
+    })
+    if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow })
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 780, maxHeight: 1688 })
+    const began = Date.now()
+    await page.goto(base + address)
+    await ready(page)
+    console.log(name, 'ready after', Date.now() - began, 'ms')
+    await act(page)
+    await cdp.send('Page.stopScreencast')
+    const list = shots.map(({ file, at }, i) => `file '${file}'\nduration ${((shots[i + 1]?.at ?? at + 0.5) - at).toFixed(4)}`).join('\n')
+    writeFileSync(join(dir, 'list.txt'), list)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=60,scale=780:-2', '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(to, `${name}.mp4`)])
+    const steps = shots.slice(1).map((s, i) => (s.at - shots[i].at) * 1000).sort((a, b) => b - a)
+    console.log(name, shots.length, 'pictures; longest gaps', steps.slice(0, 5).map(Math.round).join(', '), 'ms')
+    rmSync(dir, { recursive: true })
+    await context.close()
+  }
+  const versions = (process.env.VERSIONS ?? '').split(',')
+  if (wants('making')) for (const v of versions) for (const slow of [1, 4]) await film(`making${v && `-${v}`}${slow > 1 ? '-slow' : ''}`, v ? `/?making=${v}` : '/', slow, (page) => page.waitForTimeout(900))
+  if (wants('visit')) await film('visit', '/', 1, async (page) => {
+    await page.waitForTimeout(700)
+    await page.tap('#another')
+    await page.waitForTimeout(1600)
+    for (const share of [0.3, 0.45, 0.6, 0.75, 0.9]) {
+      await page.evaluate(`{ const h = document.querySelector('#height'); h.value = Number(h.min) + (h.max - h.min) * ${share}; h.dispatchEvent(new Event('input')) }`)
+      await page.waitForTimeout(260)
+    }
+    await page.waitForTimeout(900)
+    await page.tap('#walk')
+    await page.waitForTimeout(1800)
+    await page.locator('#made').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(500)
+    await page.tap('#made .copy')
+    await page.waitForTimeout(1200)
+  })
+} finally {
+  await browser.close()
+  await server.close()
+}
+console.log(problems.length ? `PROBLEMS\n${[...new Set(problems)].join('\n')}` : 'no problems')

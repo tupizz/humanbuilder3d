@@ -1,12 +1,12 @@
 /** The copy buttons, on every page that shows code. */
 document.documentElement.classList.add('live')
-const DONE = document.documentElement.lang === 'pt-BR' ? 'Copiado' : 'Copied', FAILED = document.documentElement.lang === 'pt-BR' ? 'Selecione e copie' : 'Select and copy'
+const portuguese = () => document.documentElement.lang === 'pt-BR'
 
 /** Copies and says so on the button that was pressed. */
 export async function copy(text: string, button: HTMLElement): Promise<void> {
   const name = (button.dataset.name ??= button.textContent!)
   const done = await navigator.clipboard.writeText(text).then(() => true, () => false)
-  button.textContent = done ? DONE : FAILED
+  button.textContent = done ? (portuguese() ? 'Copiado' : 'Copied') : portuguese() ? 'Selecione e copie' : 'Select and copy'
   clearTimeout(Number(button.dataset.back))
   button.dataset.back = String(window.setTimeout(() => (button.textContent = name), 1600))
 }

@@ -2,14 +2,12 @@
  * The person that forms while the page loads. How far they have come is how much is done: the finished picture rises from the floor to the top of the head.
  * Each step slides on toward the place it will reach, on the compositor, and never past it, so it neither stops nor goes back.
  */
-export type Part = 'files' | 'person' | 'materials' | 'upload' | 'frames'
+export type Part = 'files' | 'people' | 'frames'
 /** Share of the whole wait and usual milliseconds of each part, measured on a Mac. */
 const PARTS: Record<Part, { from: number; to: number; usual: number }> = {
-  files: { from: 0, to: 0.55, usual: 1500 },
-  person: { from: 0.55, to: 0.72, usual: 900 },
-  materials: { from: 0.72, to: 0.92, usual: 1200 },
-  upload: { from: 0.92, to: 0.96, usual: 200 },
-  frames: { from: 0.96, to: 1, usual: 500 },
+  files: { from: 0, to: 0.5, usual: 1500 },
+  people: { from: 0.5, to: 0.95, usual: 2000 },
+  frames: { from: 0.95, to: 1, usual: 500 },
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 

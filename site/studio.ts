@@ -56,6 +56,10 @@ Object.assign(window, { STUDIO: {
     }
     return { width, height: tall, top: at(place.set(0, height, 0))[1], feet: at(place.set(0, 0, 0))[1], bones: lines.join(''), names: bones.map((b) => b.name).join(' ') }
   },
+  async other(seed: number) {
+    for (const human of people.humans.values()) people.remove(human)
+    await people.add({ seed })
+  },
   async stand(list: [PersonOptions, number, Clothes?][], [at, height, side]: [[number, number, number], number, number]) {
     for (const [who, x, clothes] of list) await people.add(who, { at: [x, 0, 0], clothes })
     studio.look(at, height, side)

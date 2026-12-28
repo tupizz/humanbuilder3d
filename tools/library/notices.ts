@@ -82,7 +82,7 @@ ${parts.map((p) => `    <section id="${p.id}">\n<h2>${p.name}</h2>\n${p.body}\n 
 }
 
 /** Low on the left of the scene, just above the panel, like the credit of a map. It holds on to the top of the panel, which is not equally high on every tab. */
-const LINK = `<a id="licenses" href="./licenses.html"></a>
+const LINK = `<a id="licenses" href="/licenses"></a>
     <style>
       #sheet { anchor-name: --panel; }
       #licenses { position: absolute; left: 0; bottom: var(--sheet); display: flex; align-items: center; min-width: 44px; height: 44px; padding: 0 16px; box-sizing: border-box; font-size: 13px; color: #c4c0b9; text-decoration: none; }
@@ -99,7 +99,7 @@ export const noticesOnPage = (): Plugin => ({
   name: 'notices',
   configureServer: (server) => {
     server.middlewares.use('/licenses.txt', (_, answer) => void answer.setHeader('content-type', 'text/plain; charset=utf-8').end(notices(true)))
-    server.middlewares.use('/licenses.html', (_, answer) => void answer.setHeader('content-type', 'text/html; charset=utf-8').end(noticesPage()))
+    server.middlewares.use('/licenses', (_, answer) => void answer.setHeader('content-type', 'text/html; charset=utf-8').end(noticesPage()))
   },
   generateBundle() {
     this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: `\uFEFF${notices(true)}` })
@@ -108,10 +108,10 @@ export const noticesOnPage = (): Plugin => ({
   transformIndexHtml: {
     order: 'pre',
     handler: (html, { filename }) => {
-      if (filename !== join(root, 'index.html')) return html
+      if (filename !== join(root, 'demo.html')) return html
       const [head, tail] = html.split(BEFORE)
-      if (tail === undefined) throw new Error('index.html has no panel to put the link to the licenses above: mend tools/library/notices.ts')
-      return `${head.replace('</head>', '  <link rel="license" href="./licenses.html" />\n  </head>')}${BEFORE}\n    ${LINK}${tail}`
+      if (tail === undefined) throw new Error('site/demo.html has no panel to put the link to the licenses above: mend tools/library/notices.ts')
+      return `${head.replace('</head>', '  <link rel="license" href="/licenses" />\n  </head>')}${BEFORE}\n    ${LINK}${tail}`
     },
   },
 })

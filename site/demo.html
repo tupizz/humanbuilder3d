@@ -18,22 +18,26 @@
     <meta property="og:image:alt" content="Three people made by humanbuilder3d, seen close up" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/site/demo.css" />
   </head>
   <body>
     <div id="stage">
       <canvas></canvas>
       <img id="poster" src="/src/viewer/shell/first.webp" alt="" fetchpriority="high" />
       <script>
-        // the tabs of the views stand beside each other when the address names one
-        const asked = new URLSearchParams(location.search)
         // another person, another tab or a still moment has no picture
         if (location.search.replace(/^\?(gl=1|lang=\w+)?$/, '')) document.querySelector('#poster').remove()
+        // the page shows all its tabs when the address names one
+        const asked = new URLSearchParams(location.search)
         if (!asked.has('view')) asked.set('view', 'person'), history.replaceState(null, '', `?${asked}`)
       </script>
       <div id="tabs"></div>
       <button id="language" type="button"></button>
+      <a id="home" href="/">humanbuilder3d</a>
+      <button id="take" type="button"></button>
     </div>
     <div id="sheet"><div id="panel"></div></div>
     <script type="module" src="/src/viewer/shell/main.ts"></script>
+    <script type="module" src="/site/demo.ts"></script>
   </body>
 </html>

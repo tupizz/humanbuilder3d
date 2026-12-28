@@ -28,7 +28,7 @@ export function examplesPage(): string {
   }
   return shell({
     lang: 'en', kind: 'examples', here: 'examples', title: 'Examples - humanbuilder3d', about: 'Five small projects that put 3D people on a page: Vite, your own lights, React Three Fiber, Next.js and one HTML file.',
-    head: '<link rel="alternate" type="text/markdown" href="/examples.md" /><link rel="stylesheet" href="/site/examples/examples.css" /><script type="module" src="/site/copy.ts"></script>',
+    head: '<link vite-ignore rel="alternate" type="text/markdown" href="/examples.md" /><link rel="stylesheet" href="/site/examples/examples.css" /><script type="module" src="/site/copy.ts"></script>',
     body: `
     <main id="main">
       <h1>Examples</h1>

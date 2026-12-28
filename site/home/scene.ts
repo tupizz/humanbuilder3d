@@ -1,5 +1,5 @@
 /** The living person of the start, made with the library as anybody would: only its public names are used. */
-import { changePerson, createPerson, createStudio, describe, People, weigh, weightLimits, type Human, type Person, type PersonOptions } from 'humanbuilder3d/three'
+import { createPerson, createStudio, describe, People, weigh, weightLimits, type Human, type Person, type PersonOptions } from 'humanbuilder3d/three'
 import { program } from '../code.ts'
 import { paint } from '../paint.ts'
 import { FIRST } from './first.ts'
@@ -16,17 +16,14 @@ const portuguese = document.documentElement.lang === 'pt-BR'
 export async function open(hero: HTMLElement, progress: Progress): Promise<() => void> {
   const canvas = hero.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search.includes('gl=1') }), { renderer, camera, scene, controls } = studio
   controls.enableZoom = false
-  const people = await People.create({ renderer, camera, progress })
+  const people = await People.create({ renderer, camera, progress: ({ share }) => progress({ part: 'files', share }) })
   scene.add(people.object)
 
   let options: PersonOptions = { ...FIRST }, person = createPerson(options), walks = false
   const upcoming = (from: Person) => { const a = next(from.seed); return [createPerson({ seed: a }), createPerson({ seed: next(a) })] }
-  await people.prepare([person, ...upcoming(person)], { scene, progress })
+  await people.prepare([person, ...upcoming(person)], { scene, progress: ({ share }) => progress({ part: 'people', share }) })
   const human: Human = await people.add(person)
-  const frame = (glide = false) => {
-    const { height } = person
-    if (!glide) studio.look([0, FRAME.at * height, 0], FRAME.shows * height, FRAME.side)
-  }
+  const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
   frame()
 
   // The person stands still until they are seen, so that they are in the pose of the picture.
@@ -109,7 +106,6 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     if (walks) say()
     void people.prepare(upcoming(person), { scene })
   })
-  void changePerson
   return () => {
     live = true
     tell()
