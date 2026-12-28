@@ -107,7 +107,7 @@ export function hairSpec(person: Person): HairSpec {
   // Of the length that was asked for; what nobody of this sex usually wears only if there is nothing else.
   const asked = STYLE_NAMES.filter((name) => STYLES[name].cut === wanted.length)
   // A man who has lost much of it keeps the rest short.
-  const from = asked.length ? asked : loss > 0.5 ? (['crewcut', 'coilfade'] as const) : STYLE_NAMES.filter((name) => READY.has(name) && person.muscle / (1 - person.fat) <= ((STYLES[name] as Style).heaviest ?? Infinity))
+  const from = asked.length ? asked : loss > 0.5 ? (['crewcut', 'coilfade'] as const) : STYLE_NAMES.filter((name) => READY.has(name) && !(STYLES[name] as Style).asked?.includes(curl) && person.muscle / (1 - person.fat) <= ((STYLES[name] as Style).heaviest ?? Infinity))
   const some = from.some((name) => usual(name) > 0)
   const fits = from.some((name) => (STYLES[name].curls as Curl[]).includes(curl))
   const drawn = weighted(random, Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))) as StyleName
