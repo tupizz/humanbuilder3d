@@ -62,7 +62,7 @@ const SIGN = [1, -1] as const, SIDES = ['l', 'r'] as const
 /** the pieces of the hand that are asked against the trunk: the ones that stick out */
 const OUTER = [HAND.palm, HAND.knuckle, HAND.finger, HAND.index, HAND.middle, HAND.small, HAND.thumb, HAND.root].map((i) => ARM + i)
 
-/** metres a hand on its way keeps from the trunk: the skin of a hip that carries is not quite where the round forms have it */
+/** metres a hand that lies on nothing keeps from the trunk: the skin of a hip that carries is not quite where the round forms have it */
 const PASSING = 0.015
 /** the pieces of an arm that never go into the trunk */
 const SUNK = [1, 2, 3, 4, ...OUTER]
@@ -362,7 +362,7 @@ export class Touch {
 
   /** How deep an arm is in the trunk, squared, over all its pieces. */
   private sunk({ trunk, hold }: Scene, { balls }: Limb, i: number): number {
-    const own = hold[SIDES[i]], clear = PASSING * Math.min(1, 8 * Math.max(...WAYS.map((w) => own[w] * (1 - own[w]))))
+    const own = hold[SIDES[i]], clear = PASSING * clamp((1 - Math.max(...WAYS.map((w) => own[w]))) / 0.15, 0, 1)
     return SUNK.reduce((s, k) => s + Math.max(0, clear + balls[k].radius * 0.95 - this.shape.fromTrunk(trunk, balls[k].at)) ** 2, 0)
   }
 
