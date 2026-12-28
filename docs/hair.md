@@ -59,6 +59,8 @@ The lock ribbons were kept and the other two deleted.
 - The lashes learn the poses of the lids once (`blink`) and move with them.
 - Seen from a lamp a ribbon keeps its own width. Widened to a pixel there, every lock would count as thin air and throw no shadow.
 - Braids and locs come first in that list and are always drawn, at their own width: a lost lock closes up behind its neighbours, a lost braid leaves a bare row.
+- Under long, tied and medium curly hair the list starts with the locks that cover the head by themselves: each next one is the one furthest from all before it (`covering` in `geometry.ts`). Picked by chance, the quarter that is drawn from afar left black slits.
+- Long hair comes to lie on whatever is under it, skin or shirt. What grows in front, and the lower layers of the sides, goes before the shoulders; the upper layer goes down the back in the full width of the head and narrows to a V. A lock that would end on top of the shoulder is left out.
 - A lock thins out over a set length before its tip (`ends` of a strand): one to three centimetres on a bob, whatever the length of the hair. Stretched with the lock, as the texture has it, that would be a third of the hair, and the end of a bob would be a grey comb.
 - Brows have a rule of their own (`src/hair/far.ts`): their hairs are thinner than a pixel in a portrait, so fewer and wider ones are drawn from there on. All of them drawn faintly look like a pencil line.
 - The light follows three paths through a hair, plus what has crossed many hairs. `tools/hair-render.ts` holds the same formulas for Node: change both together.
