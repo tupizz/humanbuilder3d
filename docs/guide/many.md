@@ -29,6 +29,30 @@ for (const human of people.humans.values()) human.look(null)
 Without an `id` of your own they are called `human-1`, `human-2` and so on.
 An `id` that is taken throws an error.
 
+## Make somebody before you need them
+
+`prepare` makes people without showing them, so that they stand there at once when you ask for them:
+
+```ts
+await people.prepare([{ seed: 7 }], { scene })
+const first = await people.add({ seed: 7 })
+
+people.prepare([{ seed: 8 }, { seed: 9 }], { scene }).catch(console.error)
+```
+
+Wait for the first person alone, and show the page.
+The other two are made in the worker while somebody already uses it.
+Give each a `seed`, and later the same options to `add` or `change`.
+
+With `scene`, the graphics card is prepared too, and nothing stops for a moment when they appear.
+At most three people are kept, and each is used once.
+
+`progress` says how far it is, from 0 to 1, for a loading screen:
+
+```ts
+await people.prepare([{ seed: 10 }], { scene, progress: ({ share }) => console.log(share) })
+```
+
 ## Change your mind
 
 Pass a `signal` when somebody may no longer be wanted before they are ready:
