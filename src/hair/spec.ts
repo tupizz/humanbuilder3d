@@ -113,6 +113,9 @@ function lossOf(age: number, rank: number, origins: Person['origins']): number {
   return 0.15 * young * (1 - (rank - gone) / (1 - gone)) ** 2
 }
 
+/** A woman's hair starts to thin when the share of her age reaches her, and is as thin as it gets when the share has grown by this much more: some fifteen years, a guess. */
+const SETTLES = 0.15
+
 /** The loss that can be asked for: bare temples, a thin crown as well, or only the ring at the sides. */
 const LOSSES = { none: 0, temples: 0.33, crown: 0.6, ring: 0.95 }
 export const LOSS_NAMES = Object.keys(LOSSES) as (keyof typeof LOSSES)[]
@@ -136,7 +139,7 @@ export function hairSpec(person: Person): HairSpec {
   const asks = Object.hasOwn(LOSSES, wanted.loss ?? '') ? LOSSES[wanted.loss as keyof typeof LOSSES] : undefined
   const loss = male ? asks ?? lossOf(age, lossDraw, person.origins) : 0
   // Women lose it evenly over the top, so of the loss that can be asked for they get that.
-  const thinning = male ? 0 : asks !== undefined ? asks && 0.45 : age >= 18 && thinDraw < shareAt(person.origins, THIN, age) ? 0.15 + thinDepth * 0.3 + Math.max(0, age - 45) * 0.01 : 0
+  const thinning = male ? 0 : asks !== undefined ? asks && 0.45 : clamp01((clamp01((age - 16) / 9) * shareAt(person.origins, THIN, age) - thinDraw) / SETTLES) * (0.15 + thinDepth * 0.3 + Math.max(0, age - 45) * 0.01)
 
   const older = clamp01((age - 30) / 40), late = clamp01((age - 45) / 20)
   const bare = wanted.length === 'bald' && !wanted.style
@@ -158,9 +161,9 @@ export function hairSpec(person: Person): HairSpec {
   const fair = clamp01((0.7 - person.skin.melanin) / 0.45), light = 0.03 + 1.82 * fair ** 3
   const shadeDraw = weighted<Shade>(random, { black: 0.42, darkbrown: 0.3, brown: 0.05 + 0.13 * fair, lightbrown: 0.07 * light, blond: 0.04 * light, red: 0.02 * light, grey: 0 })
   const shade = pick(wanted.colour, SHADE_NAMES, shadeDraw)
-  // Greying (Panhard et al. 2012): more people and more of each head with the years, men a little earlier.
-  const greyHas = random.next() < clamp01((age - 25 + (male ? 3 : 0)) / 45)
-  const greyShare = greyHas ? clamp01((age - 30) / 50) ** 1.3 * (0.35 + greyDepth * 1.1) : 0
+  // The first white hairs come at an age of one's own, men a little earlier, and from there on they spread, slowly at first. Tuned to Panhard et al. 2012: 74 % of people of 45 to 65 have some, 27 % of their hair; the curve and what comes after 65 are guesses.
+  const greyYears = Math.max(0, age - 25 + (male ? 3 : 0) - 45 * random.next())
+  const greyShare = (greyYears / 32) ** 2 * (0.35 + greyDepth * 1.1)
   const grey = shade === 'grey' ? 0.85 : clamp01(greyShare)
   const [eu, pheo] = SHADES[shade === 'grey' ? 'darkbrown' : shade]
   const jitter = Math.exp(random.normal() * 0.15)

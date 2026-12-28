@@ -61,18 +61,46 @@ describe('hair', () => {
   })
 
   it('a year more changes only what age explains', () => {
+    const wrong: string[] = []
     for (const [sex, style] of [[0, 'bob'], [1, 'sidepart']] as const) for (let seed = 1; seed <= 300; seed++) {
       let before = hairSpec(createPerson(seed, { sex, age: 8, hair: { style } }))
       for (let age = 9; age <= 90; age++) {
-        const now = hairSpec(createPerson(seed, { sex, age, hair: { style } })), who = `seed ${seed}, sex ${sex}, age ${age}`
-        for (const key of ['parting', 'side', 'nape', 'fade', 'level', 'lift', 'pitch', 'shade', 'brow'] as const) expect(now[key], `${key}, ${who}`).toEqual(before[key])
+        const now = hairSpec(createPerson(seed, { sex, age, hair: { style } })), say = (key: string) => wrong.push(`${key}, seed ${seed}, sex ${sex}, age ${age}`)
+        for (const key of ['parting', 'side', 'nape', 'fade', 'level', 'lift', 'pitch', 'shade', 'brow'] as const) if (now[key] !== before[key]) say(key)
         // Over a thinning crown a man wears it a little shorter each year; what he lost does not grow back.
-        expect(Math.abs(now.top - before.top), `top, ${who}`).toBeLessThan(8)
-        expect(now.crown, `crown, ${who}`).toBeGreaterThanOrEqual(before.crown)
-        if (age > 18) expect(now.beard, `beard, ${who}`).toBe(before.beard)
+        if (!(Math.abs(now.top - before.top) < 8)) say('top')
+        if (!(now.crown >= before.crown)) say('crown')
+        if (age > 18 && now.beard !== before.beard) say('beard')
         before = now
       }
     }
+    expect(wrong).toEqual([])
+  })
+
+  it('white hairs and the thin top of women begin near nothing and grow a little each year', () => {
+    const wrong: string[] = []
+    for (const sex of [0, 1]) for (let seed = 1; seed <= 300; seed++) {
+      let before = hairSpec(createPerson(seed, { sex, age: 8 }))
+      for (let age = 9; age <= 95; age++) {
+        const now = hairSpec(createPerson(seed, { sex, age }))
+        for (const key of ['grey', 'thinning'] as const) {
+          const step = now[key] - before[key]
+          if (!(step >= 0 && step < (before[key] ? 0.1 : 0.07))) wrong.push(`${key} by ${step}, seed ${seed}, sex ${sex}, age ${age}`)
+        }
+        before = now
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('white hair and thin hair by age stay near the counts', () => {
+    const all = (sex: number, age: number, origins?: object) => Array.from({ length: 1500 }, (_, i) => hairSpec(createPerson(i + 1, { sex, age, ...(origins && { origins }) })))
+    // Panhard et al. 2012, 45 to 65 years: 74 % have some, 27 % of the hair on average.
+    const grey = [45, 50, 55, 60, 65].flatMap((age) => [0, 1].flatMap((sex) => all(sex, age))).map((s) => s.grey), some = grey.filter((g) => g > 0)
+    expect(Math.abs(some.length / grey.length - 0.74)).toBeLessThan(0.08)
+    expect(Math.abs(some.reduce((a, b) => a + b) / some.length - 0.27)).toBeLessThan(0.05)
+    // Gan and Sinclair 2005, women of Australia: 25 % at 40 to 49, 41 % at 60 to 69, 54 % at 70 to 79.
+    for (const [age, count] of [[45, 0.25], [65, 0.41], [75, 0.54]]) expect(Math.abs(all(0, age, { europe: 1, africa: 0, americas: 0, eastAsia: 0, westAsia: 0 }).filter((s) => s.thinning > 0).length / 1500 - count), `women of ${age}`).toBeLessThan(0.05)
   })
 
   it('the loss of hair can be asked for at any age, and the rest of the person stays', () => {

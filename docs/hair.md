@@ -22,6 +22,7 @@ To add a cut, add a row to `src/hair/styles.ts` and look at it with `node tools/
 `hr.loss`, or `hair.loss`, asks for how much hair is lost: `none`, `temples` (bare temples), `crown` (the crown thin as well) or `ring` (only the ring at the sides).
 It then holds at every age. Women thin evenly over the top, so for them every value but `none` means that.
 Without it the seed draws the loss from how often it was counted at that age and origin (docs/SOURCES.md).
+White hairs, and the thin top of women, start at an age of each person's own and spread from there a little every year.
 
 | Length | Cuts |
 | --- | --- |
