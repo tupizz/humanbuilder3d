@@ -29,6 +29,23 @@ One row per source. Each session adds its own rows.
 | Shape, joints, skin weights and pose folds of the learned body | MHR 1.2.2, Meta, github.com/facebookresearch/MHR | Apache 2.0, text and our changes in `docs/licences/mhr.txt` | `src/body/data`, `src/person/bodyTable.ts`, `src/body/skin.ts`, `src/body/folds.ts`, `tools/mhr` |
 | Height of the head, chin to crown | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measure H30: men 232.0 mm (8.8, 1,774 people), women 217.6 (8.5, 2,208) | US Government | `src/person/targets.ts` |
 
+## Which data file comes from which source
+
+| File | Source | Licence |
+| --- | --- | --- |
+| `src/motion/real/data/run.json` | CMU | terms in `src/motion/real/data/LICENSE-CMU.txt` |
+| `src/motion/real/data/steps.json` | CMU | the same |
+| `src/motion/real/data/acts.json` | CMU | the same |
+| `tools/base-movimento/data/band-run.json` | CMU; used by a test, not in the package | the same |
+| `src/motion/real/data/gait.json` | Van Criekinge, and Lencioni for other speeds | CC0 |
+| `tools/base-movimento/data/band-walk.json` | Van Criekinge and Lencioni; used by a test, not in the package | CC0 |
+| `src/motion/real/data/stairs.json` | Lencioni | CC0 |
+| `src/motion/gaitData.ts` | Fukuchi 2018 | CC BY 4.0 |
+| `src/motion/studies.ts` | Fukuchi 2017, Reznick 2021 and Lencioni 2019, numbers from the articles and their data | articles CC BY 4.0, data of the last two CC0 |
+
+The other data files, in `src/body/data`, come from MHR (Apache 2.0).
+`docs/*-baseline.json` and `src/motion/golden.json` are records of our own tests.
+
 ## Assumptions of our own, not measurements
 
 - In a crouch, how deep somebody goes, how far hips and trunk give way for the heels to stay down, and the hands on the thighs (`src/motion/real/acting.ts`).

@@ -1,16 +1,23 @@
 Movement from the Carnegie Mellon University motion capture database
 
-This notice covers three files of this folder:
+This notice covers three files of this folder,
 
   run.json     the curves of the run, learned from 15 stretches of 7 people
   steps.json   first steps and stops
-  acts.json    crouching, lifting and picking up
+  acts.json    crouching, lifting and picking up,
 
-The other files of this folder come from other recordings and are not covered. See docs/SOURCES.md.
-The licence of our code does not cover these three files either.
+and one of tools/base-movimento/data, which is not part of the package:
+
+  band-run.json   mean and spread of the joint angles of the run, for a test
+
+The other files of both folders come from other recordings and are not covered. See docs/SOURCES.md.
+The licence of our code does not cover these four files either.
 
 The terms, in the words of the database
 ---------------------------------------
+
+We read them on 2026-12-27 and again on 2026-12-28. The site did not answer on
+either day, so we read the copies of its pages that web.archive.org keeps.
 
 "This dataset of motions is free for all uses."
 
