@@ -166,6 +166,7 @@ The page keeps to 8 vertex buffers per mesh, the default limit of WebGPU: interl
 | Live morphs | up to 52 on the head, up to 12 on the body | up to 8 | none |
 
 Hair is counted apart: aim for up to 40,000 triangles close, 6,000 at normal distance, and a plain cap far away.
+Hair that is tied may take up to 49,500 close.
 Clothes are counted apart too: aim for up to 20,000 triangles close and 6,000 at normal distance for the whole set. Skin hidden under a garment is not drawn.
 Quality comes first. These numbers say what to measure, not what to cut.
 A changed slider shows the new person in under 100 ms.
