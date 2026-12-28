@@ -339,6 +339,51 @@ describe('how long a crouch takes', () => {
   })
 })
 
+describe('somebody who stays down', () => {
+  const LONG = 24, DOWN = 3
+  /** where the hips are over the feet, -1 over the right one to 1 over the left one; how far chest and hips are apart ahead, metres; and the frames */
+  const down = (patch: PersonPatch, seed: number, long = LONG) => {
+    const { person, rig } = body(patch, seed), m = new People(rig, person, known, drawOf(seed))
+    for (let i = 0; i < FPS; i++) m.advance(1 / FPS)
+    m.command({ action: 'crouch', depth: 1 })
+    return Array.from({ length: long * FPS }, () => {
+      const f = m.advance(1 / FPS), { l, r } = f.feet, at = (n: string) => f.world.position[bone(n)], hips = at('pelvis')
+      return { over: ((hips[0] - (l.ankle[0] + r.ankle[0]) / 2) * 2) / (l.ankle[0] - r.ankle[0]), chest: at('spine_03')[1] - hips[1], hands: { l: at('hand_l'), r: at('hand_r') }, hips, soles: m.soles(f), f, rig }
+    })
+  }
+  type Down = ReturnType<typeof down>
+  /** how often the weight goes from one leg over to the other: 50 people waiting let it lie for 2 to 4 seconds, the calm ones longer */
+  const swaps = (m: Down) => { let side = 0, n = 0; for (const { over } of m.slice(DOWN * FPS)) { const now = over > 0.08 ? 1 : over < -0.08 ? -1 : 0; if (now && now !== side) (n += side ? 1 : 0), (side = now) } return n }
+  /** breaths a minute, from how often the chest comes up through its middle */
+  const breaths = (m: Down) => { const v = m.slice(DOWN * FPS).map((q) => q.chest), w = FPS * 3, flat = v.map((x, i) => { const near = v.slice(Math.max(0, i - w), i + w); return x - near.reduce((a, b) => a + b) / near.length }); let n = 0, up = false; for (const x of flat) if (!up && x > 0.0015) (up = true), n++; else if (up && x < -0.0015) up = false; return (n / (v.length / FPS)) * 60 }
+  test.each(RUNNERS)('%s: breathes, and the weight goes from one leg to the other', (_, patch, seed) => {
+    const m = down(patch, seed), old = patch.age! > 65
+    expect(breaths(m)).toBeGreaterThan(10)
+    expect(breaths(m)).toBeLessThan(20)
+    expect(swaps(m)).toBeGreaterThan(old ? 0 : 2)
+    expect(swaps(m)).toBeLessThan(old ? 5 : 12)
+    // and nothing else gives way for it
+    const from = m[DOWN * FPS], still = m.slice(DOWN * FPS)
+    for (const s of ['l', 'r'] as const) expect(Math.max(...still.map((q) => Math.hypot(...[0, 1, 2].map((k) => q.soles[s].ball[k] - from.soles[s].ball[k]))))).toBeLessThan(0.005)
+    for (let i = 0; i < still.length; i += 12) expect(intrusion(still[i].rig, still[i].f).depth).toBeLessThan(0.005)
+  })
+  test('no two of them at the same moments', () => {
+    const all = [1, 2, 3, 4, 5].map((seed) => down(FIVE.man, seed, 12).slice(DOWN * FPS).map((q) => q.over))
+    for (let i = 0; i < 5; i++) for (let k = 0; k < i; k++) expect(Math.sqrt(all[i].reduce((a, v, t) => a + (v - all[k][t]) ** 2, 0) / all[i].length)).toBeGreaterThan(0.05)
+  })
+  test('one hand sets off for its thigh before the other, by a time of their own', () => {
+    const lags = Array.from({ length: 10 }, (_, i) => {
+      const m = down(FIVE.man, i + 1, 3), leaves = (s: 'l' | 'r') => { const off = (q: Down[0]) => q.hands[s][2] - q.hips[2]; return m.findIndex((q) => off(q) - off(m[0]) > 0.12) / FPS }
+      return leaves('l') - leaves('r')
+    })
+    for (const lag of lags) expect(Math.abs(lag)).toBeGreaterThan(0.03)
+    for (const lag of lags) expect(Math.abs(lag)).toBeLessThan(0.35)
+    expect(lags.filter((v) => v > 0).length).toBeGreaterThan(1)
+    expect(lags.filter((v) => v < 0).length).toBeGreaterThan(1)
+    expect(new Set(lags.map((v) => Math.abs(Math.round(v * FPS)))).size).toBeGreaterThan(4)
+  })
+})
+
 describe.each(Object.entries(FIVE))('%s', (_, patch) => {
   test('feet hold and no hand goes into a thigh, from the first step to the stop', () => {
     const { rig } = body(patch), m = film(patch, 1, 'walk')

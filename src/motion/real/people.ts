@@ -270,7 +270,7 @@ export class People {
     const { lib, Doing } = this.known, all = lib.pieces.filter((p) => p.kind === kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
-    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape }
+    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape }
     return (this.next = this.doing.prepare(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth))
   }
   /** Starts what was prepared. */

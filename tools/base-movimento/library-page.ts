@@ -9,7 +9,7 @@ const DOES: Record<string, Script> = {
   walk: { from: 0.3, to: 7.5, azimuth: SIDE, does: [[0.8, (h) => h.do('walk')], [4.8, (h) => h.stop()]] },
   run: { from: 2.2, to: 8.6, azimuth: SIDE, does: [[0.3, (h) => h.do('walk')], [2.6, (h) => h.do('run')], [5.8, (h) => h.stop()]] },
   turn: { from: 0.3, to: 7, azimuth: 30, does: [[0.8, (h) => h.do('turn', { to: 1.57 })], [3.8, (h) => h.do('turn', { to: -1.2 })]] },
-  crouch: { from: 0.3, to: 6.5, azimuth: SIDE, does: [[0.8, (h) => h.do('crouch')], [3.6, (h) => h.stop()]] },
+  crouch: { from: 0.3, to: 11, azimuth: SIDE, does: [[0.8, (h) => h.do('crouch')], [8, (h) => h.stop()]] },
   stairs: { from: 1.2, to: 15.5, azimuth: SIDE, does: [[0.3, (h) => h.do('walk')], [1.8, (h) => h.do('stairs', { direction: 'up', count: 4 })], [7, (h) => h.do('stairs', { direction: 'down', count: 4 })], [13.4, (h) => h.stop()]] },
 }
 const canvas = document.querySelector('canvas')!

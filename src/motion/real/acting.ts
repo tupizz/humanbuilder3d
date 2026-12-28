@@ -139,10 +139,16 @@ const TAKES = { each: 0.08, old: { down: 0.35, up: 0.18 } }
 /** One of the two recordings of a crouch begins with the hips already low, `bent` of the leg under their height at the end, and there somebody upright gets
  *  `bows` seconds more to come to it. The other begins upright, bows first and then went down in two thirds of the time of the first: it takes `slower` times as long. */
 const DROP = { bent: 0.16, bows: 0.5, slower: 1.35 }
-export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
+export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
 
-/** Somebody who stays down, our choice: seconds until they breathe and sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
-const DOWN = { after: 1.2, breath: 1, aside: 0.004, back: 0.005 }
+/** Somebody who stays down, our choice: seconds until they sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
+const DOWN = { after: 0.7, breath: 1.3, aside: 0.004, back: 0.005 }
+/** The weight goes from one leg to the other as in 50 people who waited: `stays`, seconds it lies on one, the middle of the restless and of the calm third
+ *  of them; `takes`, seconds on its way over, and how much more past 65; how much less often those move (Prado et al. 2011). How far the hips go for
+ *  it, of the way to the ankle, and the degrees they lean are our choice: nobody was recorded waiting like this. */
+const SWAPS = { stays: [1.8, 3.7], takes: 0.75, slower: 0.2, old: 4, far: 0.24, lean: 1.5 } as const
+/** how long after the one hand the other follows to its thigh and back, seconds: our choice, the two who were recorded kept both at their sides */
+const LAG = [0.09, 0.24] as const
 
 /** A recorded piece done with our own feet and hands. */
 export class Acting extends Playing {
@@ -150,7 +156,13 @@ export class Acting extends Playing {
   /** for somebody who stays down until told to rise */
   override hold = false
   /** how much of breath and sway is there, how long somebody has been down, and how high the chest is */
-  private readonly alive = { much: 0, time: 0, chest: 0 }
+  private readonly alive = { much: 0, time: 0, chest: 0, breath: 0 }
+  /** which leg has more of the weight, 1 the left one, and how much of it; when it goes over next, and how many times it did */
+  private readonly weighs = { side: 1, on: 0, from: 0, next: 0, since: 0, count: 0 }
+  private readonly age: number
+  private readonly calm: number
+  /** seconds each hand leaves early for its thigh, and late */
+  private readonly lags: Record<Side, number> = { l: 0, r: 0 }
   private readonly room: Room
   private readonly deep: number = 1
   private readonly extra: number = 0
@@ -182,7 +194,12 @@ export class Acting extends Playing {
     super(a.piece, a.at, a.leg, a.shape, a.hands, a.rest, a.piece.kind === 'pick' ? { from: a.piece.seconds - 0.7, long: 1 } : { from: a.piece.seconds - 0.4, long: 0.9 })
     this.kind = a.piece.kind
     // no two people sway in step
-    this.alive.time = a.odd ?? 0
+    this.alive.time = this.alive.breath = a.odd ?? 0
+    this.age = a.age
+    this.calm = clamp((a.calm ?? 0) / 3.2 + 0.5, 0, 1)
+    const lead = a.lead ?? 0, apart = mix(LAG[0], LAG[1], Math.min(1, Math.abs(lead) / 1.6)) / 2
+    this.lags = lead < 0 ? { l: -apart, r: apart } : { l: apart, r: -apart }
+    this.weighs.side = (a.odd ?? 0) < 0 ? -1 : 1
     const old = clamp((a.age - 50) / 25, 0, 1), own = 1 + TAKES.each * (a.calm ?? 0)
     if (a.piece.kind === 'crouch') this.takes = { down: own * (1 + TAKES.old.down * old), up: own * (1 + TAKES.old.up * old) }
     this.thing = a.thing
@@ -291,9 +308,12 @@ export class Acting extends Playing {
   override advance(dt: number, ask?: Ask) {
     if (this.kind === 'crouch') {
       const { alive } = this, still = this.hold && this.piece.low - this.t < 0.12
-      alive.much = clamp(alive.much + dt * (still ? 1 / DOWN.after : -1 / 0.4), 0, 1)
+      alive.much = clamp(alive.much + dt * (still ? 1 / DOWN.after : -1 / 0.6), 0, 1)
       alive.time += dt
-      alive.chest = ask?.breath ? breathing(ask.breath) : Math.sin(alive.time * TAU * 0.25)
+      // 12 to 16 a minute, as somebody who waits
+      alive.breath += (dt * mix(16, 12, this.calm)) / 60
+      alive.chest = breathing(ask?.breath ?? { phase: alive.breath, depth: 1 })
+      this.leans(dt, still)
     }
     const low = this.piece.low, u = smooth((this.t - low + 0.05) / 0.25)
     let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.piece.seconds) / 0.2)))
@@ -462,7 +482,8 @@ export class Acting extends Playing {
       this.live(now.body)
       // the two who were recorded kept their arms at their sides, on ankles that let them sit upright; with the trunk further ahead the hands go to the thighs: our choice
       const [goes, lies, leaves, hangs] = (this.arms ??= this.along())
-      this.holdThighs(now, gentle((t - goes) / (lies - goes)) * (1 - gentle((t - leaves) / (hangs - leaves))))
+      const along = (late: number) => gentle((t - goes - late) / (Math.min(lies + late, this.piece.low - 0.02) - goes - late)) * (1 - gentle((t - leaves - late) / (hangs - leaves)))
+      this.holdThighs(now, { l: along(this.lags.l), r: along(this.lags.r) })
     }
     if (this.top) this.hoist(now)
     if (this.way) this.holdBox(now)
@@ -490,21 +511,40 @@ export class Acting extends Playing {
   }
 
   /** hands on the thighs, a little above the knees; on the way there they come from above, round the thigh and not through it */
-  private holdThighs(now: Look, weight: number) {
+  private holdThighs(now: Look, weights: Record<Side, number>) {
     const ankles = { l: now.feet.l.goal.ankle, r: now.feet.r.goal.ankle }, { hip, knee } = this.room.joints(now.body, ankles, { l: now.feet.l.goal.yaw, r: now.feet.r.goal.yaw }), g = this.room.rig.measures.girth
     now.hands = {}
     for (const s of SIDES) {
-      const to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), along = to.map((v) => v / long) as Vec3
+      const weight = weights[s], to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), along = to.map((v) => v / long) as Vec3
       const up = along.map((v, k) => (k === 1 ? 1 : 0) - v * along[1]), n = Math.hypot(...up), out = up.map((v) => v / n) as Vec3, thick = mix(g.thigh, g.lowerThigh, THIGH) / TAU + 0.12 * weight * (1 - weight)
       now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + out[k] * thick) as Vec3, out, along, weight, fist: 0.1 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: ROUND }
     }
   }
 
-  /** Down there somebody goes on breathing, and the weight wanders a little between the feet. */
+  /** Whoever stays down leaves the weight on one leg for a while and then on the other. */
+  private leans(dt: number, still: boolean) {
+    const w = this.weighs, old = this.age > 65
+    w.since += dt
+    if (!still) return void (w.next = 0)
+    if (w.since > w.next) {
+      // no stay is as long as the one before
+      const chance = 0.5 + 0.5 * Math.sin(12.9898 * ++w.count + 4.1 * this.alive.time)
+      if (w.next) w.side = -w.side
+      w.from = w.on
+      w.since = 0
+      w.next = mix(SWAPS.stays[0], SWAPS.stays[1], this.calm) * (0.6 + 0.9 * chance) * (old && w.count > 1 ? SWAPS.old : 1) + SWAPS.takes
+    }
+    w.on = mix(w.from, w.side, gentle(w.since / (SWAPS.takes + (old ? SWAPS.slower : 0))))
+  }
+  /** Down there somebody goes on breathing, and the weight wanders a little between the feet and goes over from one to the other. */
   private live(b: Body) {
     const { much, time, chest } = this.alive, share = gentle(much), wander = (slow: number, quick: number) => 0.7 * Math.sin(time * slow) + 0.3 * Math.sin(time * quick + 1)
-    const aside = DOWN.aside * share * wander(0.83, 1.9), ahead = DOWN.back * share * (wander(0.61, 1.47) - 1), c = Math.cos(this.at.heading), n = Math.sin(this.at.heading)
-    b.flex -= DOWN.breath * deg * chest * share
+    // from the middle of the feet: whoever was recorded sat 2 cm to one side, and so did everybody
+    const { l, r } = this.ankles(), over = this.weighs.on * share, aside = DOWN.aside * share * wander(0.83, 1.9) + (SWAPS.far * over * (l[0] - r[0])) / 2 - share * ((this.deepest?.x ?? 0) - (l[0] + r[0]) / 2), ahead = DOWN.back * share * (wander(0.61, 1.47) - 1), c = Math.cos(this.at.heading), n = Math.sin(this.at.heading)
+    // nobody stops breathing on the way
+    b.flex -= DOWN.breath * deg * chest * smooth((this.t + 0.3) / 0.6) * (1 - smooth((this.t - this.piece.seconds + 0.6) / 0.6))
+    b.list -= SWAPS.lean * deg * over
+    b.side -= SWAPS.lean * deg * over
     b.x += aside * c + ahead * n
     b.z += ahead * c - aside * n
   }
