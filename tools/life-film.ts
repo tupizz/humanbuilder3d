@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { RADIUS } from '../src/life/ball.ts'
 import { cast } from '../src/life/cast.ts'
+import { here } from '../src/motion/analyse.ts'
 import { Waiting } from '../src/life/waiting.ts'
 import { ball, figure, film } from './life-clay.ts'
 import { writePng } from './preview/png.ts'
@@ -20,7 +21,7 @@ const kind = positionals[0] ?? 'wait'
 const taps: [number, number, number][] = kind === 'turn' ? [[1, -1.2, -1.5], [8.5, 1.5, -1.2]] : []
 const [length, every] = kind === 'turn' ? [15, 3] : [60, 12]
 
-const waiting = new Waiting(cast(Number(values.cast)), kind !== 'before')
+const waiting = new Waiting(cast(Number(values.cast)), kind !== 'before', undefined, here)
 const draw = waiting.people.map((p, i) => figure(p.person, p.spot, [0.8, 0.95, 1.1][i]))
 for (let i = 0; i < 360; i++) waiting.step()
 
