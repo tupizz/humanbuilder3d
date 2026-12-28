@@ -1,5 +1,6 @@
 /** Evens out the creases that the bones leave around the shoulder: the skin there keeps its own relief and loses the corners. */
 import { dot, sub, type Vec3 } from '../person/vec.ts'
+import { blend } from './pose.ts'
 import { bone } from './skeleton.ts'
 
 /** how far round the joint the skin is evened out, metres, for a shoulder that stands THICK or less from the line of the arm */
@@ -124,7 +125,7 @@ const raised = ({ arms }: Relax, m: Float64Array) => arms.map(({ along, joint, t
 let points = new Float64Array(0), smoothed = [points, points]
 
 /** Adds to `offset`, which moves the skin before the bones do. `turns` holds the blended matrix of every vertex. */
-export function relax(area: Relax, positions: Float32Array, matrices: Float64Array, turns: Float64Array, offset: Float32Array): void {
+export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array, turns = blend(matrices, skinIndex, skinWeight)): void {
   const { read, vertex, share, relief, spread, side, pit, scale } = area, lift = raised(area, matrices)
   if (points.length < read.length * 3) {
     points = new Float64Array(read.length * 3)

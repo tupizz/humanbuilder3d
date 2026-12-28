@@ -96,7 +96,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
         for (let i = 0; i < sum.length; i++) bent[i] = sum[i] * STEP
         const matrices = skinMatrices(rest, world)
         blend(matrices, skinIndex, skinWeight, turns)
-        relax(area, positions, matrices, turns, bent)
+        relax(area, positions, skinIndex, skinWeight, matrices, bent, turns)
         for (let i = 0, o = 0; i < sum.length; i += 3, o += 6) (out[o] = bent[i]), (out[o + 1] = bent[i + 1]), (out[o + 2] = bent[i + 2])
         posed(positions, count)
         facing(indices, normals, out)

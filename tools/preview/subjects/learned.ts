@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { fold, readFolds } from '../../../src/body/folds.ts'
 import type { Angles } from '../../../src/body/joints.ts'
-import { blend, forward, skin, skinMatrices, type Pose, type World } from '../../../src/body/pose.ts'
+import { forward, skin, skinMatrices, type Pose, type World } from '../../../src/body/pose.ts'
 import { grounded, POSES } from '../../../src/body/poses.ts'
 import { relax, relaxed } from '../../../src/body/relax.ts'
 import { restJoints } from '../../../src/body/rig.ts'
@@ -28,7 +28,7 @@ export function figure(person: Person) {
     const matrices = skinMatrices(rest, world)
     if (folds) {
       fold(FOLDS, world, body.scale, live)
-      relax(area, joined.positions, matrices, blend(matrices, joined.skinIndex, joined.skinWeight), live)
+      relax(area, joined.positions, joined.skinIndex, joined.skinWeight, matrices, live)
     } else live.fill(0)
     return { positions: skin(joined.positions.map((v, i) => v + live[i]), joined.skinIndex, joined.skinWeight, matrices), world }
   }
