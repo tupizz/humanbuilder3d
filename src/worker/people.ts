@@ -16,14 +16,14 @@ import { learnedMeasures } from '../person/learned.ts'
 import { createPerson, type Person } from '../person/person.ts'
 import { solve } from '../person/solve.ts'
 import { targets } from '../person/targets.ts'
-import { buildWhole, lidMoves, rootOn, underHair, type Roots, type Whole } from '../person/whole.ts'
+import { buildWhole, LAID, lidMoves, rootOn, underHair, type Roots, type Whole } from '../person/whole.ts'
 import { hold, nearby, type Held, type Near } from './near.ts'
 
 export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin'] as const
 export type FileName = (typeof FILES)[number]
 export type Lids = ReturnType<typeof lidMoves>
 export interface Fixed { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: FoldData }
-export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: Roots; outfit?: Outfit; buildMs: number; hairMs: number; clothesMs: number }
+export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: { beard: Roots; head?: Roots }; outfit?: Outfit; buildMs: number; hairMs: number; clothesMs: number }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
 export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
 /** `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. */
@@ -71,8 +71,10 @@ async function work(): Promise<void> {
         const { id, person, painted } = next
         try {
           const start = performance.now(), whole = buildWhole(body, base, plan, person), air = breaths(whole.body, restJoints(whole.measures), person), built = performance.now()
-          const { strands: _, ...hair } = buildHair(person, whole.head, underHair(plan, whole)), roots = rootOn(plan, whole.worn, hair.parts.beard), grown = performance.now(), worn = painted ? undefined : outfit(cut(), whole.body, whole.measures)
-          const made: Made = { id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: grown - built, clothesMs: performance.now() - grown }
+          const worn = painted ? undefined : outfit(cut(), whole.body, whole.measures), dressed = performance.now(), { strands: _, ...hair } = buildHair(person, whole.head, underHair(plan, whole, worn))
+          const roots: Made['roots'] = { beard: rootOn({ ...plan, positions: whole.worn.positions }, hair.parts.beard) }
+          if (worn) roots.head = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
+          const made: Made = { id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: performance.now() - dressed, clothesMs: dressed - built }
           answer({ id, made })
           later.push({ id, made, step: 'lids' })
         } catch (error) {

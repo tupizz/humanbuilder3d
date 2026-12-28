@@ -10,6 +10,7 @@ import type { Head } from '../head/head.ts'
 import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
 import type { Part } from '../head/parts.ts'
 import { paintSkin, paintWhole, type SkinPaint } from '../skin/paint.ts'
+import type { Outfit } from '../clothes/outfit.ts'
 import type { Surface } from '../hair/surface.ts'
 import { fitNeck, neckNormals, placed, placeHead, wearHead, type JoinedPerson, type NeckPlan } from './join.ts'
 import { learnedMeasures } from './learned.ts'
@@ -111,25 +112,43 @@ function roundLip(base: Base, plan: NeckPlan, { landmarks: { sto, li, ch } }: He
 /** How far each move of the lids carries a surface: metres, and the change of its normals. `half` is what half a blink adds to half of a whole one. */
 export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<Lid, Float32Array> }
 
-/** What the hair rests on: the skin of the head as it is worn and the body below it. */
-export function underHair(plan: NeckPlan, { body, worn }: Shape): Surface {
-  const both = (a: Float32Array, b: Float32Array) => {
-    const all = new Float32Array(a.length + b.length)
-    all.set(a)
-    all.set(b, a.length)
-    return all
+/** What the hair rests on: the skin of the head as it is worn, the body below it, and the shirt over that. */
+export function underHair(plan: NeckPlan, { body, worn }: Shape, outfit?: Outfit): Surface {
+  const layers = [
+    { ...body, indices: body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0] && !outfit?.shirt.hidden[(i / 3) | 0]) },
+    { ...worn, indices: plan.indices },
+    ...(outfit ? [outside(outfit)] : []),
+  ]
+  const count = layers.reduce((sum, l) => sum + l.positions.length, 0), all: Surface = { positions: new Float32Array(count), normals: new Float32Array(count), indices: new Uint32Array(layers.reduce((sum, l) => sum + l.indices.length, 0)) }
+  let first = 0, at = 0
+  for (const { positions, normals, indices } of layers) {
+    all.positions.set(positions, first)
+    all.normals.set(normals, first)
+    indices.forEach((v, i) => (all.indices[at + i] = v + first / 3))
+    first += positions.length
+    at += indices.length
   }
-  const first = body.positions.length / 3, indices = [...body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0]), ...plan.indices.map((v) => v + first)]
-  return { positions: both(body.positions, worn.positions), normals: both(body.normals, worn.normals), indices: Uint32Array.from(indices) }
+  return all
 }
 
-/** For each point of the hair the point of the worn skin beside it, and how much it belongs to it. */
+/** The side of the shirt that is seen, lifted by the thickness of the cloth. */
+function outside({ shirt }: Outfit): Surface {
+  const count = shirt.outer, positions = shirt.positions.slice(0, count * 3), indices = shirt.indices.filter((_, i) => { const t = i - (i % 3); return [0, 1, 2].every((k) => shirt.indices[t + k] < count) }), normals = vertexNormals(positions, indices)
+  return { positions: positions.map((p, i) => p + THICK * normals[i]), normals, indices }
+}
+const THICK = 0.0015
+
+/** For each point of the hair the point of the skin or the cloth beside it, and how much it belongs to it. */
 export interface Roots { on: Uint16Array; share: Float32Array }
 
-/** Hair that lies on the skin is carried by the bones as that skin is; further out it keeps the bones it came with. */
-export function rootOn(plan: NeckPlan, { positions: skin }: Whole['worn'], { positions, skinIndex, skinWeight }: Pick<Ribbons, 'positions' | 'skinIndex' | 'skinWeight'>): Roots {
+type Weighed = Pick<Ribbons, 'positions' | 'skinIndex' | 'skinWeight'>
+/** How far hair may lie off the shirt and still go with it, metres: a whole head of it lies there in layers. */
+export const LAID = { close: 0.01, far: 0.025 }
+
+/** Hair that lies on something is carried by the bones as that is, up to `close`; from `far` out it keeps the bones it came with. */
+export function rootOn({ positions: skin, skinIndex: bones, skinWeight: weights }: Weighed, { positions, skinIndex, skinWeight }: Weighed, { close, far: CELL } = { close: 0.005, far: 0.012 }): Roots {
   const roots: Roots = { on: new Uint16Array(positions.length / 3), share: new Float32Array(positions.length / 3) }
-  const CELL = 0.012, cells = new Map<number, number[]>(), at = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 200) * 1e6 + (Math.floor(y / CELL) + 200) * 1e3 + Math.floor(z / CELL) + 200
+  const cells = new Map<number, number[]>(), at = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 200) * 1e6 + (Math.floor(y / CELL) + 200) * 1e3 + Math.floor(z / CELL) + 200
   for (let v = 0; v < skin.length; v += 3) { const k = at(skin[v], skin[v + 1], skin[v + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(v) }
   for (let i = 0; i < positions.length; i += 3) {
     let near = -1, best = CELL ** 2
@@ -137,11 +156,11 @@ export function rootOn(plan: NeckPlan, { positions: skin }: Whole['worn'], { pos
       const far = (skin[v] - positions[i]) ** 2 + (skin[v + 1] - positions[i + 1]) ** 2 + (skin[v + 2] - positions[i + 2]) ** 2
       if (far < best) (best = far), (near = v)
     }
-    const much = smoothstep(CELL, 0.005, Math.sqrt(best)), from = (near / 3) * 4, to = (i / 3) * 4, sum = new Map<number, number>()
+    const much = smoothstep(CELL, close, Math.sqrt(best)), from = (near / 3) * 4, to = (i / 3) * 4, sum = new Map<number, number>()
     if (near < 0 || !much) continue
     roots.on[i / 3] = near / 3
     roots.share[i / 3] = much
-    for (let k = 0; k < 4; k++) for (const [b, w] of [[plan.skinIndex[from + k], plan.skinWeight[from + k] * much], [skinIndex[to + k], skinWeight[to + k] * (1 - much)]]) sum.set(b, (sum.get(b) ?? 0) + w)
+    for (let k = 0; k < 4; k++) for (const [b, w] of [[bones[from + k], weights[from + k] * much], [skinIndex[to + k], skinWeight[to + k] * (1 - much)]]) sum.set(b, (sum.get(b) ?? 0) + w)
     const most = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), all = most.reduce((t, x) => t + x[1], 0)
     for (let k = 0; k < 4; k++) (skinIndex[to + k] = most[k]?.[0] ?? 0), (skinWeight[to + k] = (most[k]?.[1] ?? 0) / all)
   }

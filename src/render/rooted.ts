@@ -1,11 +1,11 @@
-/** Hair that lies on the skin goes along with the folds of the neck, which no bone carries. */
+/** Hair that lies on the skin or on a shirt goes along with the folds of the neck and with the cloth, which no bone carries. */
 import * as THREE from 'three/webgpu'
 import type { Roots } from '../person/whole.ts'
 
 /** Less than this is not worth sending to the graphics card, metres. */
 const STILL = 0.0001
 
-/** `offset` is how far each point of the skin has moved, 3 per vertex; `follow` goes after the skin has taken its pose. */
+/** `offset` is how far each point it lies on has moved, 3 per vertex; `follow` goes after that has taken its pose. */
 export function rooted(mesh: THREE.Mesh, { on, share }: Roots, offset: Float32Array): { follow(): void; reshape(positions: Float32Array): void } {
   const { geometry } = mesh, rest = (geometry.getAttribute('position').array as Float32Array).slice(), place = new THREE.BufferAttribute(rest.slice(), 3), now = place.array
   place.setUsage(THREE.DynamicDrawUsage)

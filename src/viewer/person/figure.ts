@@ -7,7 +7,7 @@ import { bone } from '../../body/skeleton.ts'
 import { MARK } from '../../body/skin.ts'
 import type { Moves } from '../../clothes/moves.ts'
 import type { Look } from '../../head/gaze.ts'
-import type { LidMoves } from '../../person/whole.ts'
+import type { LidMoves, Roots } from '../../person/whole.ts'
 import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf, type Clothed, type Tailored } from '../../render/cloth.ts'
 import { hairObject, type HairDye } from '../../render/hair.ts'
@@ -86,7 +86,11 @@ export function figure(built: Built, before?: Left): Figure {
   look.skin.hold(restJoints(whole.measures))
   const grown = hairObject({ ...hair, atlas }, { skeleton: body.mesh.skeleton, bindMatrix: body.mesh.bindMatrix }, skullOf(whole.head), before?.hair)
   body.object.add(grown.object)
-  const beard = grown.object.getObjectByName('hair-beard') as THREE.Mesh | undefined, bend = beard && rooted(beard, roots, head.offset)
+  const lying = (part: 'beard' | 'head', on: Roots | undefined, offset: Float32Array | undefined) => {
+    const mesh = grown.object.getObjectByName(`hair-${part}`) as THREE.Mesh | undefined
+    return mesh && on && offset && rooted(mesh, on, offset)
+  }
+  const bends = { beard: lying('beard', roots.beard, head.offset), head: lying('head', roots.head, dressed?.moved) }
   tintRoots(look, hair)
   look.skin.material.haired.value = hair.spec.top > 6 ? 1 : 0
   const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z })), moving: THREE.Mesh[] = []
@@ -118,7 +122,8 @@ export function figure(built: Built, before?: Left): Figure {
     pose(pose, weights) {
       body.pose(pose, 0, weights)
       head.follow()
-      bend?.follow()
+      bends.beard?.follow()
+      bends.head?.follow()
     },
     look({ eyes: turns, shut }) {
       balls.forEach(({ ball, z }, i) => {
@@ -147,9 +152,9 @@ export function figure(built: Built, before?: Left): Figure {
       balls.forEach((one, i) => (one.z = shape.head.eyes[i % 2][2]))
       openLid = look.eyes.lid.value
       size = shape.size
-      const { beard: chin, ...others } = places
+      const others = { ...places }
+      for (const part of ['beard', 'head'] as const) if (bends[part] && places[part]) bends[part].reshape(places[part]), delete others[part]
       grown.reshape(others, grey)
-      if (chin) bend?.reshape(chin)
       tintRoots(look, { colors: hair.colors, spec: { ...hair.spec, grey } })
       if (clothes) dressed?.carry(clothes)
     },

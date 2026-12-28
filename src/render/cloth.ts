@@ -138,6 +138,8 @@ export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array
 const SETTLES = 0.35
 
 export interface Clothed extends SkinMesh {
+  /** how far each point of the cloth is from where it lies at rest, shirt first, before the bones carry it */
+  moved: Float32Array
   /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
   /** where both garments lie at rest on a body that was reshaped, shirt first */
@@ -154,14 +156,14 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   // the body may be reshaped in place later on, and the clothes were cut for this one
   const cutFor = { joined: { ...joined, positions: joined.positions.slice(), normals: joined.normals.slice() }, measures: { ...measures, rest: measures.rest?.map((p) => [...p]) } as Measures }
   let fit: ReturnType<typeof fitter> | undefined
-  const offset = new Float32Array(joined.positions.length), first = worn.shirt.positions.length, lay = new Float32Array(first + worn.trousers.positions.length), shift = new Float32Array(lay.length), out = new Float32Array(lay.length)
+  const offset = new Float32Array(joined.positions.length), first = worn.shirt.positions.length, lay = new Float32Array(first + worn.trousers.positions.length), shift = new Float32Array(lay.length), out = new Float32Array(lay.length), moved = new Float32Array(lay.length)
   lay.set(worn.shirt.positions)
   lay.set(worn.trousers.positions, first)
   /** how much of the shift is still there, and since when it goes away */
   let share = 0, since: number | undefined, known: Moves | undefined, kept = false, laid: Float32Array | undefined, borrowed = false
   body.object.add(shirt.mesh, trousers.mesh)
   body.hide(worn.hidden)
-  let last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
+  let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
   const fitted = (pose: Pose) => {
     const from = body.live.array
     for (let i = 0, v = 0; i < offset.length; i += 3, v += 6) for (let k = 0; k < 3; k++) offset[i + k] = from[v + k]
@@ -186,7 +188,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   }
   let start = before?.lay
   return {
-    ...body,
+    ...body, moved,
     pose(pose, travelled, weights = {}) {
       body.pose(pose, travelled, weights)
       const settling = since !== undefined
@@ -206,6 +208,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       }
       if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
       laid = cloth
+      for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
       const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
       live.set(creased(world.position as Vec3[]))
       shirt.move(cloth.subarray(0, first), matrices)
@@ -218,6 +221,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     },
     carry(to) {
       for (let i = 0; i < to.length; i++) shift[i] = to[i] - lay[i]
+      base = to
       share = 1
       since = last = undefined
     },

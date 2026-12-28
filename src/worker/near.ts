@@ -22,21 +22,24 @@ const APART = 0.012, HEARD = 6
 interface Carried { from: Float32Array; on: Uint16Array; share: Float32Array }
 /** `start` tells where in `on` and `share` what each point of the cloth listens to begins */
 interface Clothes { from: Float32Array; start: Uint32Array; on: Uint16Array; share: Float32Array }
+/** `skin` is the body, the head and the shirt, which hair lies on alike */
 export interface Held { skin: Float32Array; points: Uint32Array; hair: Partial<Record<HairPart, Carried>>; clothes?: Clothes }
 
-const skinOf = ({ body, worn }: Shape) => {
-  const all = new Float32Array(body.positions.length + worn.positions.length)
-  all.set(body.positions)
-  all.set(worn.positions, body.positions.length)
-  return all
+const skinOf = ({ body, worn }: Shape) => joined(body.positions, worn.positions)
+
+/** The points of the body that no cloth covers. */
+function seen({ body }: Shape, outfit: Outfit | undefined): Uint8Array {
+  const open = new Uint8Array(body.positions.length / 3)
+  body.indices.forEach((v, i) => (open[v] ||= +!outfit?.shirt.hidden[(i / 3) | 0]))
+  return open
 }
 
 /** Learns once what carries every point of the hair, so that carrying it is a sum. */
 export function hold(whole: Shape, parts: Record<HairPart, { positions: Float32Array }>, outfit: Outfit | undefined): Held {
-  const skin = skinOf(whole), low = Math.min(...Object.values(parts).map(({ positions }) => { let y = Infinity; for (let i = 1; i < positions.length; i += 3) y = Math.min(y, positions[i]); return y })) - 0.05
+  const skin = outfit ? joined(skinOf(whole), outfit.shirt.positions) : skinOf(whole), open = seen(whole, outfit), low = Math.min(...Object.values(parts).map(({ positions }) => { let y = Infinity; for (let i = 1; i < positions.length; i += 3) y = Math.min(y, positions[i]); return y })) - 0.05
   const taken = new Set<number>(), points: number[] = []
   for (let v = 0; v < skin.length; v += 3) {
-    if (skin[v + 1] < low) continue
+    if (skin[v + 1] < low || open[v / 3] === 0) continue
     const cell = (Math.floor(skin[v] / APART) + 200) * 1e6 + (Math.floor(skin[v + 1] / APART) + 200) * 1e3 + Math.floor(skin[v + 2] / APART) + 200
     if (!taken.has(cell)) taken.add(cell), points.push(v / 3)
   }
@@ -94,9 +97,16 @@ function listening(positions: Float32Array, skin: Float32Array, points: number[]
 }
 
 export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, points, hair, clothes }: Held, person: Person): Near {
-  const shape = shapeWhole(data, base, plan, person), now = skinOf(shape), moved = new Float32Array(points.length * 3)
+  const shape = shapeWhole(data, base, plan, person), near: Near = { shape, hair: {} }, bare = skinOf(shape)
+  if (clothes) {
+    const { from, start, on, share } = clothes, to = (near.clothes = new Float32Array(from))
+    for (let i = 0; i < start.length - 1; i++) for (let a = start[i]; a < start[i + 1]; a++) {
+      const v = on[a] * 3, w = share[a]
+      for (let k = 0; k < 3; k++) to[i * 3 + k] += w * (bare[v + k] - skin[v + k])
+    }
+  }
+  const now = near.clothes ? joined(bare, near.clothes.subarray(0, skin.length - bare.length)) : bare, moved = new Float32Array(points.length * 3)
   points.forEach((v, p) => { for (let k = 0; k < 3; k++) moved[p * 3 + k] = now[v * 3 + k] - skin[v * 3 + k] })
-  const near: Near = { shape, hair: {} }
   for (const [name, { from, on, share }] of Object.entries(hair) as [HairPart, Carried][]) {
     const to = (near.hair[name] = new Float32Array(from))
     for (let i = 0; i < on.length; i++) {
@@ -104,13 +114,6 @@ export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, point
       to[at] += w * moved[p]
       to[at + 1] += w * moved[p + 1]
       to[at + 2] += w * moved[p + 2]
-    }
-  }
-  if (clothes) {
-    const { from, start, on, share } = clothes, to = (near.clothes = new Float32Array(from))
-    for (let i = 0; i < start.length - 1; i++) for (let a = start[i]; a < start[i + 1]; a++) {
-      const v = on[a] * 3, w = share[a]
-      for (let k = 0; k < 3; k++) to[i * 3 + k] += w * (now[v + k] - skin[v + k])
     }
   }
   return near
