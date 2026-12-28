@@ -509,15 +509,19 @@ function growRopes(g: Growth): Strand[] {
   const roots = spread(g, short ? 520 : locs ? 190 : 230, 'hair.locks', (q) => scalp.density(q) * (short ? smoothstep(10, 16, scalp.length(q)) : smoothstep(20, 32, scalp.length(q))) * (short ? 1 : 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1])))
   // Where they run apart, at the whorl and over the temple, more fill the scalp left bare.
   const first = roots.length
-  if (short) roots.push(...spread(g, 2600, 'hair.bare', (q) => scalp.density(q) * smoothstep(14, 20, scalp.length(q))))
+  const crown = (q: V3) => smoothstep(60, 45, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])) * smoothstep(2, 4, Math.abs(scalp.parting(q)))
+  const bare = spread(g, 2600, 'hair.bare', (q) => scalp.density(q) * (short ? smoothstep(14, 20, scalp.length(q)) : crown(q)))
+  if (short) roots.push(...bare)
   const laid: V3[][] = []
   const covered = (p: V3) => laid.some((line) => distance(p, nearest(p, line)) < 0.0045)
   // One row stands on the hairline itself, or the forehead would run up between the first ones.
   if (!short) roots.push(...spread(g, 1100, 'hair.first', (q) => (q[1] > 60 && q[2] > 10 ? smoothstep(2, 4, scalp.inside(q)) * smoothstep(9, 7, scalp.inside(q)) : 0)))
   // And one on either side of the parting, from where they all run away.
   if (!short) roots.push(...spread(g, 1000, 'hair.parted', (q) => { const d = Math.abs(scalp.parting(q)); return scalp.inside(q) > 9 && scalp.inside(q) < 75 ? smoothstep(2, 4, d) * smoothstep(9, 7, d) : 0 }))
+  const rows = roots.length
+  if (!short) roots.push(...bare)
   for (const [i, { root, q }] of roots.entries()) {
-    if (short && i >= first && covered(root.p)) continue
+    if (i >= (short ? first : rows) && covered(root.p)) continue
     const length = scalp.length(q) * (0.85 + 0.2 * random.next()), rank = Math.min(1, Math.max(0, scalp.inside(q) / 105))
     const turn = 0.12 * drift(noise + 3, q, 30) + 0.1 * random.normal(), forward = q[2] + 14 * random.normal() > reach
     const fall = (forward: boolean) => {
@@ -548,7 +552,8 @@ function growRopes(g: Growth): Strand[] {
     out.splice(0, out.length, ...out.filter((_, i) => !alone[i]))
   }
   if (short) clipped(g, push, random, (q) => smoothstep(28, 20, scalp.length(q)))
-  stubs(g, push, (q) => (short ? 0.6 : 0.3) * smoothstep(0, 8, scalp.inside(q)))
+  // Between long ones, stubble would be a grain on dark skin.
+  stubs(g, push, (q) => (short ? 0.6 : 0.3) * smoothstep(0, 8, scalp.inside(q)) * (short ? smoothstep(20, 14, scalp.length(q)) : smoothstep(24, 12, scalp.inside(q))))
   return out
 }
 
