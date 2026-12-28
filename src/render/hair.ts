@@ -185,7 +185,11 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const thin = varying(real.div(drawn).mul(mix(1, wide.reciprocal(), ends)))
 
   const uv = varying(vec2(hair.y.add(sign(hair.x).mul(0.49)).add(0.5).div(ATLAS_COLUMNS), hair.z))
-  const read = texture(atlas(), uv), coarse = texture(atlas(), uv).bias(float(CLOSED.coarser))
+  // The picture repeats for braids. Past its last row a lock that ends would read its own full root, and leave dashes in the air below the tip.
+  const { width, height } = atlas().image as { width: number; height: number }, row = max(fwidth(uv.y), fwidth(uv.x).mul(width / height / atlas().anisotropy)).max(1 / height)
+  const repeats = varying(step(Column.sparse + 0.5, hair.y))
+  const until = (rows: number) => vec2(uv.x, uv.y.min(row.mul(-rows).add(1).max(0.5).add(repeats.mul(9))))
+  const read = texture(atlas(), until(1)), coarse = texture(atlas(), until(2 ** CLOSED.coarser)).bias(float(CLOSED.coarser))
   const body = varying(step(hair.y, Column.wisp + 0.5))
   // A gap that is closed takes the shade of the hairs around it, not the dark of the hole.
   const lock = soft ? read : mix(read, coarse, read.r.mul(2).min(1).oneMinus().mul(body)).toVar()
