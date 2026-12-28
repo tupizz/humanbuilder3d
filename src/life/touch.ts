@@ -461,12 +461,12 @@ export class Touch {
       this.pace[i] = clamp(pushed, -FASTEST, FASTEST)
       return v + this.pace[i] * dt
     })
-    const q = this.part(scene, this.clear(scene, wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i)))))
-    const { last } = this
+    const slow = wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i))), { last } = this
     if (last) for (const s of [0, N]) {
-      const most = Math.hypot(q[s] - last[s], q[s + 1] - last[s + 1]) + Math.abs(q[s + 2] - last[s + 2]) / 2 + Math.abs(q[s + 3] - last[s + 3]), share = Math.min(1, (SWIFT * dt) / most)
-      if (share < 1) for (let k = s; k < s + N; k++) q[k] = mix(last[k], q[k], share)
+      const most = Math.hypot(slow[s] - last[s], slow[s + 1] - last[s + 1]) + Math.abs(slow[s + 2] - last[s + 2]) / 2 + Math.abs(slow[s + 3] - last[s + 3]), share = Math.min(1, (SWIFT * dt) / most)
+      if (share < 1) for (let k = s; k < s + N; k++) slow[k] = mix(last[k], slow[k], share)
     }
+    const q = this.part(scene, this.clear(scene, slow))
     this.last = q
     this.kept = q.map((v, i) => v - wish[i])
     return { l: { ...l, ...armOf(q, 0) }, r: { ...r, ...armOf(q, N) } }
