@@ -15,6 +15,7 @@ import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../h
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
+import { offSurface } from './off.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -235,6 +236,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
   material.opacityNode = blended ? cover : cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
   material.maskShadowNode = cover.greaterThan(0.4)
+  material.receivedShadowPositionNode = offSurface(cameraViewMatrix.transpose().mul(vec4(varying(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz), 0)).xyz.normalize())
   return material
 }
 
