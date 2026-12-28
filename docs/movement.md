@@ -315,10 +315,15 @@ A runner loses up to 0.7 m/s with each step, so they begin to slow down as far b
 They came to it at 0.5 to 0.75 m/s in 96 approaches of six people from 1.5 to 2 m, up and down, and no joint jolted by more than 43 g, which is what a runner of 2 m does on a level floor too when the run turns into a walk.
 Before, some ran on up the treads and a foot jolted by up to 190 g.
 
-Somebody who stops from a run sinks no lower than the people we have: their hips came down by 7 to 11 % of the leg in four recorded stops, ours by up to 12 %.
-Before, it was 16 to 18 %, and for a moment they looked about to sit down.
+Somebody who stops from a run sinks no lower than the people we have: their hips came down by 7 to 11 % of the leg in four recorded stops, ours by 8 to 11 %.
+Before, it was 16 to 18 %, and for a moment they looked about to sit down; at 12 to 15 % a critic still said so of one of five.
+So their hips sink by 30 % less than the recorded ones do on our legs, and the leg that lands catches the fall of the flight within a quarter of a second: both are our choice.
 The recordings have a sample every 0.12 s, too few to show the push that begins a flight, so the body left the floor without one and fell.
 Now it gets the push, the arc and the speed ahead that the time in the air asks for.
+
+The body of a runner who stops is further ahead of the foot that lands than the recorded one was.
+It used to be drawn back: four of seven people slowed down, one of them from 2.4 to 1.0 m/s in 0.15 s, and sped up again.
+Now the recording is entered up to 0.12 s later, where its body is as far ahead, and what is left moves the footprints that follow.
 
 Hands and forearms keep off trunk and thighs, judged on the skin and not on a model of it.
 The shape they keep off was a tube, thinner than the belly, and the test had the same tube: on the skin a hand went 40 to 69 mm into the body of all five people.

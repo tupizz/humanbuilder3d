@@ -7,7 +7,7 @@ import type { Vec3 } from '../../person/vec.ts'
 import { intrusion, known, mobile, moves, record, slide, type Moment, type Script } from '../analyse.ts'
 import type { Command } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
-import { createRig } from '../solver.ts'
+import { centreOfMass, createRig } from '../solver.ts'
 import type { Thing } from './acting.ts'
 import { Doing } from './doing.ts'
 import { drawOf } from './gait.ts'
@@ -16,6 +16,11 @@ import { People } from './people.ts'
 
 const FPS = 60, GO = 1, STOP = 6
 const body = (patch: PersonPatch, seed = 1) => { const person = createPerson(seed, patch); return { person, rig: createRig(measure(person)) } }
+/** the five of all tests, and four who run in a way of their own */
+const RUNNERS: readonly (readonly [string, PersonPatch, number])[] = [
+  ...Object.entries(FIVE).map(([name, patch]) => [name, patch, 1] as const),
+  ['short woman of 25', { sex: 0, age: 25, fat: 0.2, height: 1.5 }, 12], ['heavier woman of 68', { sex: 0, age: 68, fat: 0.33, height: 1.6 }, 3], ['heavy man of 45', { sex: 1, age: 45, fat: 0.42, height: 1.72 }, 14], ['man of 75', { sex: 1, age: 75, fat: 0.28, height: 1.7 }, 8],
+]
 const films = new Map<string, Moment[]>()
 const film = (patch: PersonPatch, seed: number, action: 'walk' | 'run') => {
   const key = JSON.stringify([patch, seed, action])
@@ -86,8 +91,8 @@ describe('a stop', () => {
     }
   })
   // one saw a flight without the push that began it: the body fell by 11 % of the leg and landed squatting
-  test.each(Object.entries(FIVE).flatMap(([name, patch]) => [6, 6.2, 6.4, 6.6].map((at) => [name, at, patch] as const)))('%s, told at %d s: from a run the hips sink no lower than those of the people recorded', (_, at, patch) => {
-    const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), high: number[] = [], J = rig.measures.joints, leg = J.hip[1] - J.ankle[1]
+  test.each(RUNNERS.flatMap(([name, patch, seed]) => [6, 6.2, 6.4, 6.6].map((at) => [name, at, patch, seed] as const)))('%s, told at %d s: from a run the hips sink no lower than those of the people recorded', (_, at, patch, seed) => {
+    const { person, rig } = body(patch, seed), m = new People(rig, person, known, drawOf(seed)), high: number[] = [], J = rig.measures.joints, leg = J.hip[1] - J.ankle[1]
     m.command({ action: 'run' })
     for (let i = 0; i < (at + 4) * FPS; i++) {
       if (i === Math.round(at * FPS)) m.command({ action: 'stop' })
@@ -95,8 +100,27 @@ describe('a stop', () => {
     }
     const sinks = (h: readonly number[]) => (h.at(-1)! - Math.min(...h)) / 1000, recorded = Math.max(...known.lib.pieces.filter((p) => p.kind === 'halt').map((p) => sinks(p.rows[known.lib.names.indexOf('height')])))
     expect(recorded).toBeCloseTo(0.11, 2)
-    expect((high.at(-1)! - Math.min(...high.slice(at * FPS))) / leg).toBeLessThan(recorded + 0.015)
+    expect((high.at(-1)! - Math.min(...high.slice(at * FPS))) / leg).toBeLessThan(recorded + 0.005)
   })
+})
+
+// the body was drawn back to where the recorded one was over its foot: from 2.4 to 1.0 m/s in 0.15 s, and up to 1.5 again
+test.each(RUNNERS)('%s: who stops from a run slows down and does not speed up again on the way', (_, patch, seed) => {
+  const person = createPerson(seed, patch), rig = createRig(measure(person))
+  for (const at of [6, 6.2, 6.4, 6.6]) {
+    const m = new People(rig, person, known, drawOf(seed)), z: number[] = []
+    m.command({ action: 'run' })
+    for (let i = 0; i < (at + 3) * FPS; i++) {
+      if (i === Math.round(at * FPS)) m.command({ action: 'stop' })
+      z.push(centreOfMass(rig, m.advance(1 / FPS).world)[2])
+    }
+    // over a tenth of a second, as the eye sees it
+    const speed = z.slice(6).map((v, i) => ((v - z[i]) * FPS) / 6).slice(at * FPS)
+    let low = Infinity, again = 0
+    for (const v of speed) (low = Math.min(low, v)), (again = Math.max(again, v - low))
+    // a runner brakes as a foot lands and pushes off again: in the steady run that is 0.2 to 0.3 m/s
+    expect(again).toBeLessThan(0.35)
+  }
 })
 
 describe('the arms between a walk and a run', () => {

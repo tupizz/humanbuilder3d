@@ -95,6 +95,12 @@ const BRAKE = 0.8
 const BOWED = 0.35
 /** how much deeper than in the walk the first steps may go into the knees, shares of the leg */
 const DEEPER = 0.006
+/** how far into a recorded stop a runner may come in at most, seconds */
+const LATE = 0.12
+/** how much less the hips of a runner who stops sink than those of the one recorded: to a critic they were about to sit down */
+const LESS = 0.3
+/** and the leg that lands has caught their fall within so long, seconds */
+const CATCHES = 0.25
 /** A foot that lands later than this after the order to stop comes down nearer and the other one beside it, seconds; one that is about to land
  *  lands, and one more step follows. The step before the last is at most `LAST` long, shares of the leg. */
 const SOON = 0.25, LAST = 0.55
@@ -137,6 +143,8 @@ export class People {
   private left: Body = {}
   private rate: Body = {}
   private fades = 0
+  /** whether the leg that lands catches the fall of a flight */
+  private caught = false
   /** when the foot lands that somebody told to stop puts down nearer: their body goes on as it was until then */
   private lands = 0
   private own = false
@@ -368,16 +376,26 @@ export class People {
       if (down && f.contact[s]) pin(q, f.step[s], at)
       else if (down) piece.stands[s].shift()
     }
-    if (f.state !== 'run') piece.nearer(near ? side : other(side), LAST * this.leg)
+    if (f.state === 'run') {
+      const over = this.ahead(at) / this.leg
+      piece.enter(piece.when(over, LATE))
+      piece.onward(on, over - piece.at('z', piece.from))
+    }
+    else piece.nearer(near ? side : other(side), LAST * this.leg)
     // the last footprints are those of this person at ease, about where the recorded ones were
     const [mx, mz] = settle(piece, this.ease.feet)
     const [rx, rz] = put(at, mx, mz), b = this.ease.body, [px, pz] = put({ ...at, x: rx, z: rz }, b.x, b.z)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + at.heading, face: b.face + at.heading }
     piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
+    if (f.state === 'run') piece.lighter(LESS)
     piece.comes(mx + b.x, b.y - this.shape.ankle, mz + b.z)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
     if (f.state !== 'run') piece.dies(this.gait.walk, f.phase.l)
     this.change(new Playing(piece, at, this.leg, this.shape, this.body, rest), dt, near ? left : 0)
+  }
+  /** how far the body is ahead of a place, metres */
+  private ahead(at: Place) {
+    return (this.body.x - at.x) * Math.sin(at.heading) + (this.body.z - at.z) * Math.cos(at.heading)
   }
   private setOff(c: { speed?: number; heading?: number }) {
     const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), speed = c.speed ?? gait.walk.chosen
@@ -474,6 +492,7 @@ export class People {
     // who sets off from rest stands otherwise than those in the hall did, and has the whole first step to lose it
     this.lands = lands
     this.fades = source instanceof Playing && source.piece.kind === 'start' ? 1.1 : 0.45
+    this.caught = source instanceof Playing && source.piece.kind === 'halt'
     if (this.source === this.walking) this.clear.take(this.gait.clear)
     else if (source === this.walking) this.gait.clear.take(this.clear)
     this.source = source
@@ -505,7 +524,7 @@ export class People {
 
   /** What is left of the movement before the change, `t` seconds after it. Along the floor it waits for the foot that is about to land, and begins without a push. */
   private rests(n: string, t: number): number {
-    const waits = this.lands > 0 && (n === 'x' || n === 'z'), u = clamp(waits ? (t - this.lands) / SETTLES : t / this.fades, 0, 1), left = this.left[n] ?? 0, rate = this.rate[n] ?? 0
+    const waits = this.lands > 0 && (n === 'x' || n === 'z'), u = clamp(waits ? (t - this.lands) / SETTLES : t / (n === 'y' && this.caught ? CATCHES : this.fades), 0, 1), left = this.left[n] ?? 0, rate = this.rate[n] ?? 0
     return (1 - u) ** 3 * (left * (1 + 3 * u + (waits ? 6 * u * u : 0)) + rate * t * (waits ? 1 + 3 * u : 1))
   }
   /** What the source says plus what is left of the change: it starts with the value and the speed the body had. */

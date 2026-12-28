@@ -180,6 +180,26 @@ export class Piece {
     this.rows.z = this.rows.z.map(later(on.from, next))
     for (const o of SIDES) for (const q of this.stands[o]) if (q.from >= on.from) q.z -= by
   }
+  /** the hips sink by `less` less under their standing height */
+  lighter(less: number) {
+    const stands = this.rows.height.at(-1)!
+    this.rows.height = this.rows.height.map((h) => h + less * Math.max(0, stands - h))
+  }
+  /** the first moment, `most` seconds in at the latest, at which the hips are as far as `z` */
+  when(z: number, most: number): number {
+    let t = this.from
+    while (t < this.from + most && this.at('z', t) < z) t += 0.005
+    return t
+  }
+  /** The body is `by` of the leg further on over the foot `s` that has just landed than the recorded one was, and so is all that follows. Drawn back
+   *  to where that one was, a runner who stops stood nearly still for a moment and set off again. */
+  onward(s: Side, by: number) {
+    const stay = this.stands[s].find((q) => q.to > this.from)!, S = s.toUpperCase(), O = other(s).toUpperCase(), next = this.stands[s].find((q) => q.from > stay.to)?.from ?? this.seconds
+    this.rows.z = this.rows.z.map((v) => v + by)
+    this.rows['footZ' + O] = this.rows['footZ' + O].map((v) => v + by)
+    this.rows['footZ' + S] = this.rows['footZ' + S].map((v, i) => v + by * smooth((i * this.dt - stay.to) / (next - stay.to)))
+    for (const o of SIDES) for (const q of this.stands[o]) if (q !== stay && q.from > this.from) q.z += by * this.leg
+  }
   /** On both feet the knee of the one behind bends as it did in the recording: its heel rises for that, however the hips lie now. */
   roll(shape: FootShape, half: number, by: number, was: Record<string, number[]>) {
     const { height, x, z, turn } = this.rows, L = this.leg
