@@ -13,8 +13,8 @@ import { wearing, type Outfit } from './outfit.ts'
 
 /** The bones that bend cloth; how the hands hold and where the head turns leaves it alone. */
 export const BENDING = [...BONES.keys()].filter((i) => i && !/^(neck|head|hand|thumb|index|middle|ring|pinky)/.test(BONES[i]))
-/** The twist bones follow the limb they lie in, and the ball the foot, so they tell nothing new. */
-const TELLING = BENDING.filter((i) => !/twist|ball/.test(BONES[i])), SHAPES = 16
+/** The twist bones follow the limb they lie in, and the ball the foot, so they tell nothing new; the pelvis only tells where the whole person faces and leans, and that bends no cloth. */
+const TELLING = BENDING.filter((i) => !/twist|ball|pelvis/.test(BONES[i])), SHAPES = 16
 
 /** Both garments one after the other, shirt first, before the bones move them. */
 export interface Moves {
