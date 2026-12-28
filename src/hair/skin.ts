@@ -38,7 +38,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Over the forehead and the temples the roots fade in further back than the hair itself, or their edge would show as a painted one.
     const bare = smoothstep(0, 40, q[2])
     // Under hair drawn up from the nape the skin is seen between the first hairs, and in front of the ear nothing but fine hair is left.
-    const nape = spec.cut === 'tied' ? smoothstep(35, 10, q[1]) * smoothstep(0, -20, q[2]) : 0, wisps = spec.cut === 'tied' && !spec.male ? 1 - 0.85 * whisker(spec, q) : 1
+    const nape = spec.cut === 'tied' ? smoothstep(35, 10, q[1]) * smoothstep(0, -20, q[2]) : 0, wisps = spec.cut === 'tied' && !spec.male ? 1 - whisker(spec, q) : 1
     const density = spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * smoothstep(-1 + 2 * bare + 3 * nape, 10 + (roped ? 16 : 6) * bare + 12 * nape, d)
     const beard = beardShare(places, spec, p, i, person.seed)
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45))

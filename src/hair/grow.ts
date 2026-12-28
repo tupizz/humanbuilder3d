@@ -615,10 +615,10 @@ function growTied(g: Growth): Strand[] {
   // The hairline is all one sees of the front, so it is made of many fine strands.
   for (const { root, q } of spread(g, 6000, 'hair.front', (q) => { const d = scalp.inside(q); return d > 1 && d < 18 ? (1 - whisker(spec, q)) * smoothstep(0, lerp(lerp(8, 4, smoothstep(65, 45, q[1])), 16, nape(q)), d) * smoothstep(18, 11, d) : 0 })) {
     const points = drawn(root)
-    if (!bare(points)) push(points, (1.2 + 1.8 * random.next()) * (1 - 0.5 * nape(q) * smoothstep(12, 5, scalp.inside(q))), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
+    if (!bare(points)) push(points, (1.2 + 1.8 * random.next()) * (1 - 0.7 * nape(q) * smoothstep(16, 7, scalp.inside(q))), random.next() < 0.6 ? Column.wisp : Column.thin, 0, 0.6, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
   // Before the first strands single hairs begin, ever fewer towards the skin.
-  for (const { root } of spread(g, 26000, 'hair.first', (q) => { const d = scalp.inside(q); return d > -3 && d < 9 + 8 * nape(q) ? 0.8 * (1 - whisker(spec, q)) * smoothstep(-3, 5 + 5 * nape(q), d) : 0 }, g.edge)) {
+  for (const { root } of spread(g, 26000, 'hair.first', (q) => { const d = scalp.inside(q); return d > -3 && d < 9 + 8 * nape(q) ? (0.8 + 0.2 * nape(q)) * (1 - whisker(spec, q)) * smoothstep(-3, 5 + 2 * nape(q), d) : 0 }, g.edge)) {
     const points = drawn(root)
     if (!bare(points)) push(points.slice(0, 3), 0.1, Column.hair, 0, 0.3)
   }
@@ -943,9 +943,11 @@ const burn = (g: Growth, q: V3) => (g.spec.male ? smoothstep(56, 42, q[1]) * smo
 
 /** So narrow a strip shows every patch, so it is made of a few hairs at a time. */
 function sideburns(g: Growth, push: ReturnType<typeof collector>['push'], random: Rng) {
-  for (const { root, q } of spread(g, 60000, 'hair.burns', (q) => g.scalp.density(q) * burn(g, q))) {
+  // Beside hair that is drawn back they stand alone on the skin, so there are more of them and they are finer; a woman has only a few short hairs there.
+  const tied = g.spec.cut === 'tied', few = tied && !g.spec.male
+  for (const { root, q } of spread(g, tied ? 120000 : 60000, 'hair.burns', (q) => g.scalp.density(q) * (few ? 0.16 * whisker(g.spec, q) * smoothstep(-2, 12, g.scalp.inside(q)) : burn(g, q)))) {
     const hair = Math.min(g.spec.male ? 8 : 11, g.scalp.length(q)) * (0.6 + 0.6 * random.next())
-    push(walk(g, root, hair, 0.5 + 0.8 * random.next(), 1, 0.2, 0.3 * random.normal()), 1 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.7)
+    push(walk(g, root, hair, 0.5 + 0.8 * random.next(), 1, 0.2, 0.3 * random.normal()), (1 + random.next()) * (few ? 0.35 : tied ? 0.5 : 1), random.next() < 0.5 ? Column.thin : Column.lock, 0, few ? 0.3 : 0.7)
   }
 }
 

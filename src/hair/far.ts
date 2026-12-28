@@ -41,6 +41,9 @@ export const softEnds = (spec: HairSpec, part: Part) => part === 'head' && spec.
  */
 export const firmAt = (spec: HairSpec, part: Part, wide: number) => (part === 'head' && !softEnds(spec, part) ? Math.min(2, Math.max(1.6, wide)) : 1)
 
+/** So one alone also shows what is behind it in dashes between its own hairs. Its coverage is read `coarser` levels up as well, over a few pixels: from `open` on that begins to close them, and at `shut` nothing shows through. */
+export const CLOSED = { coarser: 2, open: 0.2, shut: 0.42 }
+
 export type Part = 'head' | 'brows' | 'lashes' | 'beard'
 export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }
 

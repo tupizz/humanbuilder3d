@@ -9,7 +9,7 @@ import {
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { floorOf, glossOf, grownOut, type Rgb } from '../hair/color.ts'
-import { drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
+import { CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
@@ -182,7 +182,10 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const thin = varying(real.div(drawn).mul(mix(1, wide.reciprocal(), ends)))
 
   const uv = varying(vec2(hair.y.add(sign(hair.x).mul(0.49)).add(0.5).div(ATLAS_COLUMNS), hair.z))
-  const lock = texture(atlas(), uv)
+  const read = texture(atlas(), uv), coarse = texture(atlas(), uv).bias(float(CLOSED.coarser))
+  const body = varying(step(hair.y, Column.wisp + 0.5))
+  // A gap that is closed takes the shade of the hairs around it, not the dark of the hole.
+  const lock = soft ? read : mix(read, coarse, read.r.mul(2).min(1).oneMinus().mul(body)).toVar()
   const T = varying(modelViewMatrix.mul(vec4(normalLocal, 0)).xyz).normalize()
   const N = varying(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz).normalize()
   const lean = lock.a.sub(128 / 255).mul(Math.PI)
@@ -207,7 +210,8 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(mix(colorNode(root.color), colorNode(rgb), smoothstep(root.reach * 0.3, root.reach, hair.w)), colorNode(white), isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
-  const cover = lock.r.mul(1.45).sub(0.17).mul(mix(1, firm, varying(step(hair.y, Column.wisp + 0.5)))).clamp(0, 1).mul(thin)
+  const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
+  const cover = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin)
   // Four samples a pixel know five coverages; grain between them keeps stubble and single hairs that cover less than one.
   // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
