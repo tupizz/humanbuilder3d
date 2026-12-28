@@ -1,7 +1,7 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
-import { forward, skinMatrices, type Pose } from '../body/pose.ts'
+import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, type Moves } from '../clothes/moves.ts'
 import { creased, type Outfit } from '../clothes/outfit.ts'
@@ -129,7 +129,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     pose(pose, travelled, weights = {}) {
       body.pose(pose, travelled, weights)
       if (last && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return
-      last = { pose: { ...pose, rotations: pose.rotations.slice() }, weights: { ...weights } }
+      last = { pose: copied(pose), weights: { ...weights } }
       const cloth = (learnt ?? fitted)(pose)
       const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
       live.set(creased(world.position as Vec3[]))
