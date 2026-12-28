@@ -6,11 +6,11 @@ import { bone } from '../body/skeleton.ts'
 import { female, male, type Measure } from './anthropometry.ts'
 import { BODY_TABLE } from './bodyTable.ts'
 import { clamp, mix, weightOf, type Person } from './person.ts'
-import { bendOf, type Bend } from './posture.ts'
+import { bendOf, carried, type Bend } from './posture.ts'
 import { createRng } from './rng.ts'
 import { targets, usualFat, type Measures } from './targets.ts'
 import type { Vec3 } from './vec.ts'
-import { YEARS } from './years.ts'
+import { byAge, YEARS, YEARS_SHOW } from './years.ts'
 
 export interface Solution {
   /** 1, then what each column of the data is worth: body, face, sizes */
@@ -176,7 +176,7 @@ const chestDepth = (p: Person) => {
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
 const SEX = 2, SEX_SPREAD = 0.2, WOMAN = 1.2, MAN = -1
 /** What the tapes may change: the body of the model, then the shapes of our own with how far each may go. */
-const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0, bow: 0, calfUp: 0, calfBack: 0, thighFront: 0, kneeFore: 0, soft: 0 }
+const LOOSE: Record<keyof typeof FORM, number> = { seat: 0.5, waist: 0.2, ribs: 0.015, belly: 0.02, bust: 0.012, arm: 0.01, shoulder: 0.01, flank: 0.018, hip: 0.008, back: 0.005, square: 0.012, droop: 0, knee: 0, thigh: 0, hand: 0, handTaper: 0, handHeel: 0, knuckles: 0, flesh: 0, relief: 0, throat: 0, muscle: 0, chest: 0, cut: 0, hang: 0, bow: 0, calfUp: 0, calfBack: 0, thighFront: 0, kneeFore: 0, soft: 0, years: 0, fall: 0 }
 const FREE = [...Array.from({ length: BODY }, (_, i) => i + 1), ...Object.values(FORM).filter((_, i) => Object.values(LOOSE)[i])]
 const freedom = (c: number) => (c >= FIRST ? Object.values(LOOSE)[c - FIRST] : c === SEX ? SEX_SPREAD : c > 3 ? 0.5 : 1)
 
@@ -226,6 +226,9 @@ function bodyOfSeed(p: Person, x: Float64Array): void {
   x[FORM.kneeFore] = mix(0.03, 0.01, p.sex)
   // a woman's shoulder falls to the arm without a ball at its end, until training gives her one
   x[FORM.soft] = (1 - p.sex) * clamp(1 - strong * 0.35, 0.2, 1.3)
+  // what the years do to the shape; the tapes, the depths and the volume are put back over it
+  x[FORM.years] = byAge(p, YEARS_SHOW)
+  x[FORM.fall] = byAge(p, YEARS_SHOW) * mix(1, 0.6, p.sex) * clamp(0.4 + (p.fat - mix(0.24, 0.14, p.sex)) * 5, 0.4, 1.3)
   x[FINGERS] = 0.025 * clamp(rng.normal(), -2, 2)
 }
 
@@ -299,6 +302,13 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
   // the cap of a trained shoulder stands out by its own thickness over the survey's man of this weight
   const joint = place('shoulder'), beside = asked.breadth.bideltoid / 2 + 0.009 * Math.max(0, x[FORM.muscle]) - (joint[0] + HANG) * scale
   const leaves = tummy(asked)
+  // the front folds in where the back rounds: the body is asked to be fuller there by as much, so its line stays straight
+  const folds = () => {
+    const by = bend()
+    if (!by) return 0
+    const back = (name: Point) => point(name, x)[2] - carried(by, bone('spine_03'), point(name, x))[2]
+    return (back('ribsFront') - (back('chestFront') + back('navelFront')) / 2) * scale
+  }
   // the leanest people of the survey are never narrower or flatter at the navel than this
   const waist = { wide: Math.max(asked.breadth.waist, p.height * mix(0.1455, 0.1475, p.sex)), deep: Math.max(asked.depth.waist, p.height * mix(0.103, 0.097, p.sex)) }
   for (let round = 0; round < 4; round++) {
@@ -328,7 +338,7 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     hold([['bust', 0, 0, 1], ['back', 0, 0, -1]], chestDepth(p) + 0.01 * size, mix(0.007, 0.012, p.sex))
     if (woman) hold([['bust', 0, 0, 1], ['chestFront', 0, 0, -1]], 0.019 + 0.004 * size, 0.003 / woman)
     // the line of the front: straight from the ribs to the navel, or hanging out below them
-    hold([['ribsFront', 0, 0, 1], ['chestFront', 0, 0, -0.5], ['navelFront', 0, 0, -0.5]], leaves, GIVE.front)
+    hold([['ribsFront', 0, 0, 1], ['chestFront', 0, 0, -0.5], ['navelFront', 0, 0, -0.5]], leaves + folds(), GIVE.front)
     // under the navel it falls back, and a slim woman's bust stands ahead of all of it
     hold([['navelFront', 0, 0, 1], ['groinFront', 0, 0, -1]], 0.004 + clamp((asked.bmi - 22) * 0.001, 0, 0.01), GIVE.front)
     if (woman) hold([['bust', 0, 0, 1], ['groinFront', 0, 0, -1]], 0.02 + clamp((25 - asked.bmi) * 0.002, -0.03, 0.01), GIVE.front / woman)
