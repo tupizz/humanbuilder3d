@@ -5,7 +5,7 @@ Besides its code, the library loads five files when `People.create` runs:
 | File | Size | What it is |
 | --- | --- | --- |
 | `dist/worker.js` | 1.1 MB | Makes the people, outside the thread of the page |
-| `dist/data/*.bin`, four files | 6 MB | The shapes of the body and the head |
+| `dist/data/*.bin`, five files | 6 MB | The shapes of the body and the head |
 
 Vite and Next.js find them by themselves and put them in your build.
 Read on if yours does not, or if the files should come from a CDN.

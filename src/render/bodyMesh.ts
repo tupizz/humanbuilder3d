@@ -11,6 +11,7 @@ import type { JoinedPerson } from '../person/join.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { mixer } from '../three/mixer.ts'
+import { stacked, type Level } from './levels.ts'
 
 export interface BodyMesh {
   object: THREE.Group
@@ -123,8 +124,12 @@ export interface SkinMesh {
   live: THREE.InterleavedBuffer
   /** leaves out the triangles whose entry is not zero, in the order of the data file; nothing given shows all again */
   hide(mask?: Uint8Array): void
+  /** draws one of the three versions */
+  show(level: Level): void
   /** `travelled` is taken off the root, so the person walks on the spot; `weights` are those of the shapes */
   pose(pose: Pose, travelled: number, weights?: Record<string, number>): void
+  /** the bones alone: folds stay as the last pose left them */
+  carry(pose: Pose, travelled: number): void
   /** another shape of the same skin on other joints; it shows with the next pose */
   reshape(body: Pick<JoinedPerson, 'positions' | 'normals'>, measures: Measures, scale: number): void
   dispose(): void
@@ -140,7 +145,7 @@ const WORN: Partial<Record<number, { color: number; roughness: number }>> = {
 }
 
 /** The learned body: bends by the rest frames of its measures and folds by the learned net. */
-export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}): SkinMesh {
+export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}, ontos: Uint16Array[] = []): SkinMesh {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
@@ -153,17 +158,16 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
 
   const kinds = [undefined, MARK.shirt, MARK.shorts, MARK.shoe, MARK.sole], group = (k: number) => Math.max(0, kinds.indexOf(k as never))
   const materials = kinds.map((k) => folding(new THREE.MeshStandardNodeMaterial(k === undefined ? CLAY : WORN[k])))
+  let show = (_: Level) => {}
   const hide = (mask?: Uint8Array) => {
     const { indices } = joined, sizes = kinds.map(() => 0), shown = (t: number) => mark[t] !== MARK.hidden && !mask?.[t]
     for (let t = 0; t < mark.length; t++) if (shown(t)) sizes[group(mark[t])] += 3
-    const starts = sizes.map((_, i) => sizes.slice(0, i).reduce((sum, n) => sum + n, 0)), next = [...starts], list = new Uint32Array(starts.at(-1)! + sizes.at(-1)!)
+    const lists = sizes.map((n) => new Uint32Array(n)), next = sizes.map(() => 0)
     for (let t = 0; t < mark.length; t++) if (shown(t)) {
       const g = group(mark[t])
-      for (let c = 0; c < 3; c++) list[next[g]++] = indices[t * 3 + c]
+      for (let c = 0; c < 3; c++) lists[g][next[g]++] = indices[t * 3 + c]
     }
-    geometry.setIndex(new THREE.BufferAttribute(list, 1))
-    geometry.clearGroups()
-    sizes.forEach((n, i) => n && geometry.addGroup(starts[i], n, i))
+    show = stacked(geometry, lists, ontos)
   }
   hide()
 
@@ -177,6 +181,8 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
 
   return {
     object, mesh, live, hide,
+    show: (level) => show(level),
+    carry: move,
     pose(pose, travelled, weights) {
       move(pose, travelled)
       mix(pose, weights)

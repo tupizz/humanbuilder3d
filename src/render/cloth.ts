@@ -10,7 +10,9 @@ import type { JoinedPerson } from '../person/join.ts'
 import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
+import type { Onto } from '../levels/thin.ts'
 import type { SkinMesh } from './bodyMesh.ts'
+import { stacked } from './levels.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -85,7 +87,7 @@ function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
   return material
 }
 
-function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skeleton: THREE.Skeleton) {
+function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skeleton: THREE.Skeleton, ontos: Uint16Array[]) {
   const geometry = new THREE.BufferGeometry(), count = g.positions.length / 3
   const position = new THREE.BufferAttribute(new Float32Array(g.positions), 3).setUsage(THREE.DynamicDrawUsage), normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', position)
@@ -95,13 +97,13 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(g.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  const show = stacked(geometry, [indices], ontos)
   const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.bind(skeleton, new THREE.Matrix4())
   return {
-    mesh,
+    mesh, show,
     move(cloth: Float32Array, matrices: Float64Array) {
       position.array.set(cloth)
       face(cloth, matrices, normal.array as Float32Array)
@@ -145,16 +147,16 @@ export interface Clothed extends SkinMesh {
   /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
   /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
-  carry(lay: Float32Array, hangs?: { pose: Pose; clothes: Float32Array }): void
+  settle(lay: Float32Array, hangs?: { pose: Pose; clothes: Float32Array }): void
   /** for `clothe` on the same person; `dispose` then leaves the cloth */
   handOver(): Tailored
 }
 
 /** The body with its clothes on, the skin beneath them left out; it is used and disposed like the bare one. */
-export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }, before?: Tailored): Clothed {
+export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }, before?: Tailored, levels: Onto[] = []): Clothed {
   const wear = before?.wardrobe ?? wardrobe(colors), { live, materials } = wear
   wear.cut(worn)
-  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton)
+  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton, levels.map((l) => l.shirt)), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton, levels.map((l) => l.trousers))
   // the body may be reshaped in place later on, and the clothes were cut for this one
   const cutFor = { joined: { ...joined, positions: joined.positions.slice(), normals: joined.normals.slice() }, measures: { ...measures, rest: measures.rest?.map((p) => [...p]) } as Measures }
   let fit: ReturnType<typeof fitter> | undefined
@@ -192,6 +194,9 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   let start = before?.lay
   return {
     ...body, moved,
+    show(level) {
+      for (const one of [body, shirt, trousers]) one.show(level)
+    },
     pose(pose, travelled, weights = {}) {
       body.pose(pose, travelled, weights)
       const settling = since !== undefined
@@ -225,7 +230,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       learn(moves)
       last = undefined
     },
-    carry(to, hangs) {
+    settle(to, hangs) {
       const [from, now] = hangs && learnt ? [learnt(hangs.pose), hangs.clothes] : [lay, to]
       for (let i = 0; i < to.length; i++) shift[i] = now[i] - from[i]
       base = to

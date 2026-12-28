@@ -1,6 +1,6 @@
 /** A whole person on the stage: body, head, and all that hangs on the bone of the head. */
 import * as THREE from 'three/webgpu'
-import type { Pose } from '../../body/pose.ts'
+import { copied, type Pose } from '../../body/pose.ts'
 import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
 import { restJoints } from '../../body/rig.ts'
 import { bone } from '../../body/skeleton.ts'
@@ -10,7 +10,8 @@ import type { Look } from '../../head/gaze.ts'
 import type { LidMoves, Roots } from '../../person/whole.ts'
 import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf, type Clothed, type Tailored } from '../../render/cloth.ts'
-import { hairObject, type HairDye } from '../../render/hair.ts'
+import { hairObject, pictureHeight, type HairDye } from '../../render/hair.ts'
+import { holds, levelAt, type Level } from '../../render/levels.ts'
 import { headMesh } from '../../render/headMesh.ts'
 import { lidMesh, type Move } from '../../render/lidded.ts'
 import { rooted } from '../../render/rooted.ts'
@@ -26,6 +27,8 @@ const names = Object.keys(LIDS) as Lid[], DEG = Math.PI / 180, HEAD = bone('head
 
 export interface Figure {
   object: THREE.Group
+  /** which of the three versions is drawn; without `fixed` it goes by the height of the person in the last picture */
+  level: { now: Level; pixels: number; fixed?: Level }
   body: SkinMesh
   /** hair of the head, brows, lashes and beard, bending with the skeleton */
   hair: THREE.Group
@@ -58,16 +61,16 @@ export function replace(parent: THREE.Object3D, old: Figure | undefined, next: F
 }
 
 /** Who is on the stage, by seed, for the tools that measure the page. */
-export type OnStage = Record<number, { built: Built; body: SkinMesh }>
+export type OnStage = Record<number, { built: Built; body: SkinMesh; level: Figure['level'] }>
 const onStage = ((globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE ??= {})
 
 /** `before` comes from the figure of the same person that this one replaces. */
 export function figure(built: Built, before?: Left): Figure {
-  const { whole, person, breaths, plan, mark, folds, hair, roots, atlas, outfit } = built, look = before?.look ?? createLook(), skin = before ? look.skin.material : folding(look.skin.material), bare = skinMesh(whole.body, outfit ? mark.map((k) => (k === MARK.shirt || k === MARK.shorts ? MARK.body : k)) : mark, whole.measures, folds, whole.scale, { ...breaths })
+  const { whole, person, breaths, plan, mark, folds, levels, hair, roots, atlas, outfit } = built, look = before?.look ?? createLook(), skin = before ? look.skin.material : folding(look.skin.material), bare = skinMesh(whole.body, outfit ? mark.map((k) => (k === MARK.shirt || k === MARK.shorts ? MARK.body : k)) : mark, whole.measures, folds, whole.scale, { ...breaths }, levels.map((l) => l.body))
   bare.hide(plan.hidden)
   // a copy, because whoever moves this person still goes by the first ones
   const measures = { ...whole.measures }
-  const dressed: Clothed | undefined = outfit && clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, measures, coloursOf(person.seed), before?.clothes), body = dressed ?? bare
+  const dressed: Clothed | undefined = outfit && clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, measures, coloursOf(person.seed), before?.clothes, levels), body = dressed ?? bare
   const materials = body.mesh.material as THREE.Material[]
   for (const [i, own] of (before?.materials ?? [skin]).entries()) {
     materials[i].dispose()
@@ -76,9 +79,10 @@ export function figure(built: Built, before?: Left): Figure {
   for (const [name, [values, size]] of Object.entries(skinAttributes(whole.paint.body))) body.mesh.geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
   // WebGPU allows eight vertex buffers, and nothing here reads this one.
   body.mesh.geometry.deleteAttribute('uv')
-  const head = headMesh(whole, plan, body, skin, skinAttributes(whole.paint.head), outfit?.hidden)
+  const head = headMesh(whole, plan, body, skin, skinAttributes(whole.paint.head), outfit?.hidden, levels.map((l) => l.head))
   body.object.add(head.mesh)
-  onStage[person.seed] = { built, body }
+  const level: Figure['level'] = { now: 0, pixels: Infinity }
+  onStage[person.seed] = { built, body, level }
 
   const skull = new THREE.Group(), neck = body.object.getObjectByName('head')!
   body.object.updateMatrixWorld(true)
@@ -110,6 +114,23 @@ export function figure(built: Built, before?: Left): Figure {
   let openLid = look.eyes.lid.value, size = whole.size
   const movesOf = ({ position, normal }: LidMoves) => names.map((lid) => ({ position: position[lid], normal: normal[lid] }))
   let taught: Lids | undefined, kept = false
+  const seen = new THREE.Vector3(), buffer = new THREE.Vector2()
+  let largest = 0, folded: Pose | undefined
+  // the nearest of all cameras that saw them tells how tall they are
+  head.mesh.onBeforeRender = (renderer, _scene, camera) => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return
+    const away = seen.setFromMatrixPosition(neck.matrixWorld).distanceTo(camera.position)
+    largest = Math.max(largest, (person.height * camera.projectionMatrix.elements[5] * (pictureHeight.value || renderer.getDrawingBufferSize(buffer).y)) / (2 * away))
+  }
+  const choose = () => {
+    if (largest) level.pixels = largest
+    largest = 0
+    const next = level.fixed ?? levelAt(level.pixels, level.now)
+    if (next === level.now) return
+    level.now = next
+    body.show(next)
+    head.show(next)
+  }
   const learn = (lids: Lids) => {
     if (taught) blink(names.map(() => 0))
     taught = lids
@@ -123,8 +144,11 @@ export function figure(built: Built, before?: Left): Figure {
   // the lids go on as they did until the new ones are known
   if (before?.lids) learn(before.lids)
   return {
-    object: body.object, body, skull, hair: grown.object,
+    object: body.object, level, body, skull, hair: grown.object,
     pose(pose, weights) {
+      choose()
+      if (folded && holds(level.now, folded, pose)) return body.carry(pose, 0)
+      folded = copied(pose)
       body.pose(pose, 0, weights)
       head.follow()
       bends.beard?.follow()
@@ -147,8 +171,12 @@ export function figure(built: Built, before?: Left): Figure {
     },
     learn,
     prepare: () => dressed?.prepare(),
-    wear: (moves) => dressed?.learn(moves),
+    wear(moves) {
+      dressed?.learn(moves)
+      folded = undefined
+    },
     reshape({ shape, hair: places, clothes, hangs }, grey) {
+      folded = undefined
       if (taught) blink(names.map(() => 0))
       Object.assign(measures, shape.measures)
       body.reshape(shape.body, shape.measures, shape.scale)
@@ -166,7 +194,7 @@ export function figure(built: Built, before?: Left): Figure {
       for (const part of moving.values()) part.rest()
       shutBy = undefined
       tintRoots(look, { colors: hair.colors, spec: { ...hair.spec, grey } })
-      if (clothes) dressed?.carry(clothes, hangs)
+      if (clothes) dressed?.settle(clothes, hangs)
     },
     handOver() {
       kept = true

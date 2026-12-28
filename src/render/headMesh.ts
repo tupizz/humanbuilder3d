@@ -3,10 +3,13 @@ import * as THREE from 'three/webgpu'
 import { neckMoves, neckNormals, type NeckPlan } from '../person/join.ts'
 import type { Whole } from '../person/whole.ts'
 import type { SkinMesh } from './bodyMesh.ts'
+import { stacked, type Level } from './levels.ts'
 import { lidded, type Lidded, type Move } from './lidded.ts'
 
 export interface HeadMesh {
   mesh: THREE.SkinnedMesh
+  /** draws one of the three versions */
+  show(level: Level): void
   /** how far the folds have moved each point, 3 per vertex, before the bones carry it */
   offset: Float32Array
   /** after the body has taken its pose */
@@ -19,9 +22,9 @@ export interface HeadMesh {
 }
 
 /** `covered` tells which triangles of the body lie under the clothes. */
-export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: SkinMesh, material: THREE.Material, attributes: Record<string, [Float32Array, number]>, covered?: Uint8Array): HeadMesh {
+export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: SkinMesh, material: THREE.Material, attributes: Record<string, [Float32Array, number]>, covered?: Uint8Array, ontos: Uint16Array[] = []): HeadMesh {
   const geometry = new THREE.BufferGeometry(), { positions, normals } = worn, count = positions.length / 3
-  geometry.setIndex(new THREE.BufferAttribute(plan.indices.filter((_, i) => !covered?.[plan.of[(i / 3) | 0]]), 1))
+  const show = stacked(geometry, [Uint32Array.from(plan.indices.filter((_, i) => !covered?.[plan.of[(i / 3) | 0]]))], ontos)
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(plan.skinIndex, 4))
@@ -52,7 +55,7 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
     live.needsUpdate = true
   }
   return {
-    mesh, offset,
+    mesh, offset, show,
     reshape(next) {
       positions.set(next.positions)
       normals.set(next.normals)

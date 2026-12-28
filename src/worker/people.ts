@@ -11,6 +11,8 @@ import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
 import { prepareBase } from '../head/base/face.ts'
 import { unpack } from '../head/base/file.ts'
+import { readLevels } from '../levels/file.ts'
+import type { Onto } from '../levels/thin.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
 import { learnedMeasures } from '../person/learned.ts'
@@ -20,10 +22,10 @@ import { targets } from '../person/targets.ts'
 import { buildWhole, LAID, lidMoves, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
 import { buildOf, fittings, hold, nearby, type Fitted, type Held, type Near } from './near.ts'
 
-export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin'] as const
+export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin', 'levels-1.bin'] as const
 export type FileName = (typeof FILES)[number]
 export type Lids = ReturnType<typeof lidMoves>
-export interface Fixed { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: FoldData }
+export interface Fixed { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: FoldData; levels: Onto[] }
 export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: { beard: Roots; head?: Roots }; outfit?: Outfit; buildMs: number; hairMs: number; clothesMs: number }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
 export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
@@ -43,9 +45,9 @@ async function open(files: Record<FileName, string>, follows = false) {
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Error(`${files[name]} answered with something that is not ${name}.`)
     return bytes
   }
-  const [body, base, neck, folds] = await Promise.all([read('person-2.bin').then(readSkin), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds)])
+  const [body, base, neck, folds, levels] = await Promise.all([read('person-2.bin').then(readSkin), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), follows ? [] : read('levels-1.bin').then(readLevels)])
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
-  if (!follows) answer({ fixed: { plan, mark: body.worn.mark, atlas: lockAtlas(), folds } })
+  if (!follows) answer({ fixed: { plan, mark: body.worn.mark, atlas: lockAtlas(), folds, levels } })
   let known: Cut | undefined
   const cut = () => {
     if (known) return known
