@@ -9,6 +9,7 @@ import { choices } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import type { Sight } from '../../head/gaze.ts'
+import { LENS } from '../../render/light.ts'
 import { build, lidsOf, movesOf, type Built } from '../person/builder.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
@@ -20,6 +21,8 @@ const BEFORE = 6
 
 /** degrees round the group that the camera starts from, and metres beside the outermost person */
 const AZIMUTH = 12, ROOM = 0.45
+/** how much wider the picture gets for every metre away from the camera, on a screen half as wide as high */
+const SPREAD = 0.5 * Math.tan((LENS.group * THREE.MathUtils.DEG2RAD) / 2)
 
 export const view: View = {
   id: 'life',
@@ -50,9 +53,11 @@ export const view: View = {
 
     /** The camera looks at the middle of the group, from as far as shows all of them on a narrow screen. */
     const frame = (people: Member[]) => {
-      const middle = (key: 'x' | 'z') => (Math.min(...people.map((p) => p.spot[key])) + Math.max(...people.map((p) => p.spot[key]))) / 2
-      const x = middle('x'), z = middle('z'), side = AZIMUTH * THREE.MathUtils.DEG2RAD
-      const half = Math.max(...people.map(({ spot }) => Math.abs((spot.x - x) * Math.cos(side) - (spot.z - z) * Math.sin(side))))
+      const deep = people.map(({ spot }) => spot.z), z = (Math.min(...deep) + Math.max(...deep)) / 2
+      const angle = AZIMUTH * THREE.MathUtils.DEG2RAD, sin = Math.sin(angle), cos = Math.cos(angle)
+      // whoever stands nearer to the camera takes more of the width
+      const edge = (side: number) => Math.max(...people.map(({ spot: { x, z: at } }) => side * (x * cos - (at - z) * sin) + (x * sin + (at - z) * cos) * SPREAD))
+      const left = edge(-1), right = edge(1), half = (left + right) / 2, x = (right - left) / 2 / cos
       if (people.length !== members.length) stage.reframe()
       // the stage fits half of the height it is given into the width
       stage.look([x, 0.88, z], Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)

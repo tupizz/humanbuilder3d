@@ -348,7 +348,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   renderer.setAnimationLoop((now) => {
     const start = performance.now()
     timer.update(now)
-    const passed = Math.min(timer.getDelta(), 1 / 20)
+    const passed = THREE.MathUtils.clamp(timer.getDelta(), 0, 1 / 20)
     const delta = frozen ? 0 : passed
     const time = frozen ? options.time! : timer.getElapsed()
     for (const update of updates) update(time, delta)
