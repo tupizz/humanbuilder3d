@@ -38,6 +38,15 @@ function between(a: Fall, b: Fall, T: number, t: number): Fall {
   }
 }
 interface Fall { y: number; v: number; a: number }
+/** How a foot on the floor for `T` seconds more throws the body so that it lands `flight` seconds later at `lands`: from `leaves`, or as little lower
+ *  or higher as it takes for the floor to push all the way. A foot cannot pull the body down when the next step is to be a short one. */
+function thrown(from: Fall, T: number, leaves: number, lands: number, flight: number): Fall {
+  const to = (by: number): Fall => ({ y: leaves + by, v: (lands - leaves - by) / flight + (G * flight) / 2, a: -G })
+  const least = (by: number) => { const end = to(by); let f = Infinity; for (let u = 0.15; u < 0.99; u += 0.1) f = Math.min(f, between(from, end, T, u * T).a + G); return f }
+  let best = 0, most = least(0)
+  for (let by = 0.004; most < 0 && by <= 0.08; by += 0.004) for (const d of [-by, by]) { const f = least(d); if (f > most) (best = d), (most = f) }
+  return to(best)
+}
 /** going down a common flight, as Reznick et al. (2021) measured it: their highest riser, when the foot leaves, and how much of the swinging leg is theirs */
 const COMMON = { riser: 0.162, leaves: 0.62, share: 0.55 }
 /** how quickly the height of the body follows the treads, a second */
@@ -294,7 +303,8 @@ export class Learned {
       if (this.push?.step !== stands || Math.abs(this.push.lift - stands.lift) > 1e-3 || (Math.abs(lands - this.lands) > 0.004 && stands.lift - this.time > 0.08)) {
         const flight = clamp((next?.strike ?? stands.strike + stands.time) - stands.lift, 0.03, 0.3), leaves = height(stance)
         this.lands = lands
-        this.push = { step: stands, lift: stands.lift, t0: this.time - dt, from: { ...this.mass }, to: { y: leaves, v: (lands - leaves) / flight + (G * flight) / 2, a: -G } }
+        const t0 = this.time - dt, from = { ...this.mass }
+        this.push = { step: stands, lift: stands.lift, t0, from, to: thrown(from, Math.max(0.05, stands.lift - t0), leaves, lands, flight) }
       }
       const { t0, from, to, lift } = this.push
       this.mass = between(from, to, Math.max(0.05, lift - t0), this.time - t0)
