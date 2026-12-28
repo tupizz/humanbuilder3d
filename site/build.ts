@@ -5,6 +5,7 @@ import { INSTALL, REPO } from './address.ts'
 import { docPage, searchIndex } from './docs/page.ts'
 import { examplesPage, MAIN } from './examples/page.ts'
 import { homePage } from './home/page.ts'
+import { demoPage } from './demo-page.ts'
 import { plain, read, root } from './markdown.ts'
 import { addressOf, docs, DOCS, EXAMPLES } from './pages.ts'
 
@@ -12,7 +13,7 @@ import { addressOf, docs, DOCS, EXAMPLES } from './pages.ts'
 const PAGES: Record<string, () => string> = {
   '/': () => homePage('en'),
   '/pt': () => homePage('pt'),
-  '/demo': () => read('site/demo.html'),
+  '/demo': demoPage,
   '/examples': examplesPage,
   ...Object.fromEntries(docs.flatMap((d) => [[d.path, () => docPage(d, 'en')], ...(d.pt ? [[`/pt${d.path}`, () => docPage(d, 'pt')]] : [])])),
 }

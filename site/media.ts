@@ -76,6 +76,15 @@ try {
     writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
     await page.close()
   }
+  if (wants('demo')) {
+    // the demo frames its first person itself, in the shape of #poster
+    const page = await browser.newPage({ viewport: { width: 457, height: 508 } })
+    await page.goto(new URL('/demo?view=person&t=0&ui=0', server.resolvedUrls!.local[0]).href)
+    await page.waitForFunction('window.PERSON', undefined, { timeout: 60_000 })
+    await page.waitForTimeout(800)
+    writeFileSync(join(import.meta.dirname, 'demo-figure.json'), `${JSON.stringify(await page.evaluate(`import('/site/bones.ts').then(({ bonesOf }) => bonesOf(PERSONVIEW.stage.scene, PERSONVIEW.stage.camera, document.querySelector('canvas')))`), null, 2)}\n`)
+    await page.close()
+  }
   for (const [name, { size, people, look }] of Object.entries(SCENES)) if (wants(name)) {
     const page = await open(...size)
     await page.evaluate(`STUDIO.stand(${JSON.stringify(people)}, ${JSON.stringify(look)})`)

@@ -3,12 +3,11 @@ import { createPerson, createStudio, describe, People, weigh, weightLimits, type
 import { program } from '../code.ts'
 import { paint } from '../paint.ts'
 import { FIRST } from './first.ts'
-import type { Part } from './making.ts'
+import { steady, type Part } from './making.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
 /** How the picture of the first person was framed: site/media.ts uses the same numbers. */
 export const FRAME = { at: 0.66, shows: 1.52, side: 24 }
-const GOOD = 30, SLOW = 1000 / 45, LONGEST = 4000
 
 const next = (seed: number) => (Math.imul(seed, 1664525) + 1013904223) >>> 0
 const portuguese = document.documentElement.lang === 'pt-BR'
@@ -38,19 +37,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   })
   new IntersectionObserver(([entry]) => (visible = entry.isIntersecting)).observe(canvas)
 
-  /** Thirty pictures in a row in time, behind the picture that is still there; a slow machine is not kept waiting for them. */
-  await new Promise<void>((done) => {
-    const began = performance.now()
-    let good = 0, last = began
-    const count = (now: number) => {
-      good = now - last < SLOW ? good + 1 : 0
-      last = now
-      progress({ part: 'frames', share: Math.min(1, good / GOOD) })
-      if (good >= GOOD || now - began > LONGEST) done()
-      else requestAnimationFrame(count)
-    }
-    requestAnimationFrame(count)
-  })
+  await steady(progress)
 
   // ---- the controls
   const field = (id: string) => hero.querySelector<HTMLInputElement>(`#${id}`)!, height = field('height'), weight = field('weight'), age = field('age'), walk = hero.querySelector<HTMLButtonElement>('#walk')!

@@ -66,6 +66,7 @@ export function homePage(lang: Lang): string {
   return shell({
     lang, kind: 'home', title: w.title, about: w.about, other: lang === 'en' ? '/pt' : '/',
     head: `<link rel="preload" as="image" href="/site/media/first.webp" fetchpriority="high" />
+    <link rel="stylesheet" href="/site/home/making.css" />
     <link rel="stylesheet" href="/site/home/home.css" />
     <script>
       // links from before the site had pages name a person or a tab

@@ -20,7 +20,7 @@ function give(why: unknown): void {
 requestAnimationFrame(() => setTimeout(async () => {
   try {
     const { open } = await import('./scene.ts')
-    const show = await open(hero, making.progress)
+    const show = await Promise.race([open(hero, making.progress), making.patience()])
     await making.done()
     root.classList.add('shown')
     show()

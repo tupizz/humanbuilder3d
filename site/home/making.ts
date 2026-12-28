@@ -2,19 +2,20 @@
  * The person that forms while the page loads. How far they have come is how much is done: the finished picture rises from the floor to the top of the head.
  * Each step slides on toward the place it will reach, on the compositor, and never past it, so it neither stops nor goes back.
  */
-export type Part = 'files' | 'people' | 'frames'
+export type Part = 'files' | 'people' | 'all' | 'frames'
 /** Share of the whole wait and usual milliseconds of each part, measured on a Mac. */
 const PARTS: Record<Part, { from: number; to: number; usual: number }> = {
   files: { from: 0, to: 0.5, usual: 1500 },
   people: { from: 0.5, to: 0.95, usual: 2000 },
+  all: { from: 0, to: 0.95, usual: 3500 },
   frames: { from: 0.95, to: 1, usual: 500 },
 }
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
+const pt = document.documentElement.lang === 'pt-BR', calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 export function createMaking(hero: HTMLElement) {
   const style = getComputedStyle(hero), top = Number(style.getPropertyValue('--top')), feet = Number(style.getPropertyValue('--feet'))
   const clip = hero.querySelector<HTMLElement>('.clip')!, image = clip.firstElementChild as HTMLElement, line = hero.querySelector<HTMLElement>('.line')!
-  let reached = 0
+  let reached = 0, heard = performance.now()
   const slide = (share: number, ms: number) => {
     if (calm.matches) return
     const at = (feet + (top - feet) * share) * 100
@@ -30,11 +31,22 @@ export function createMaking(hero: HTMLElement) {
   return {
     progress({ part, share }: { part: Part; share: number }): void {
       const { from, to, usual } = PARTS[part], now = from + (to - from) * share
+      if (now > reached) heard = performance.now()
       if (now < reached) return
       reached = now
       // on toward the end of this part, a little short of it
       const ahead = now + (to - now) * 0.7
       slide(share >= 1 ? now : ahead, share >= 1 ? 250 : Math.max(300, usual * (1 - share)))
+    },
+    /** Ends in an error once nothing at all has moved for so long that nobody should be kept waiting. */
+    patience(ms = 30_000): Promise<never> {
+      return new Promise((_, no) => {
+        const look = setInterval(() => {
+          if (performance.now() - heard < ms) return
+          clearInterval(look)
+          no(new Error(pt ? 'Está demorando demais.' : 'It is taking too long.'))
+        }, 1000)
+      })
     },
     async done(): Promise<void> {
       slide(1, 320)
@@ -43,3 +55,17 @@ export function createMaking(hero: HTMLElement) {
     },
   }
 }
+
+/** Thirty pictures in a row in time, behind the picture that is still there; a slow machine is not kept waiting for them. */
+export const steady = (progress: (step: { part: Part; share: number }) => void) => new Promise<void>((done) => {
+  const GOOD = 30, SLOW = 1000 / 45, LONGEST = 4000, began = performance.now()
+  let good = 0, last = began
+  const count = (now: number) => {
+    good = now - last < SLOW ? good + 1 : 0
+    last = now
+    progress({ part: 'frames', share: Math.min(1, good / GOOD) })
+    if (good >= GOOD || now - began > LONGEST) done()
+    else requestAnimationFrame(count)
+  }
+  requestAnimationFrame(count)
+})

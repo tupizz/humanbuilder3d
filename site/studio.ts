@@ -2,6 +2,7 @@
 import { createPerson, createStudio, People, type Clothes, type Human, type PersonOptions } from 'humanbuilder3d/three'
 import * as THREE from 'three/webgpu'
 import { FIRST } from './home/first.ts'
+import { bonesOf } from './bones.ts'
 import { FRAME } from './home/scene.ts'
 
 const studio = await createStudio(document.querySelector('canvas')!), { scene, camera, renderer } = studio
@@ -41,20 +42,10 @@ Object.assign(window, { STUDIO: {
   /** The person of the start as home/scene.ts frames them, and where their bones are in the picture. */
   async first() {
     still = true
-    const { height } = createPerson(FIRST), human = await people.add(FIRST), { clientWidth: width, clientHeight: tall } = renderer.domElement
+    const { height } = createPerson(FIRST), human = await people.add(FIRST)
     studio.look([0, FRAME.at * height, 0], FRAME.shows * height, FRAME.side)
     await drawn()
-    const at = (p: THREE.Vector3) => { p.project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * tall] as const }
-    let mesh: THREE.SkinnedMesh | undefined
-    human.object.traverse((o) => { if (!mesh && o instanceof THREE.SkinnedMesh) mesh = o })
-    const place = new THREE.Vector3(), bones = mesh!.skeleton.bones, lines: string[] = [], show = (n: number) => n.toFixed(1)
-    for (const bone of bones) {
-      const parent = bone.parent as THREE.Bone | null
-      if (!parent?.isBone || !bones.includes(parent) || parent.name === bones[0].name) continue
-      const [ax, ay] = at(parent.getWorldPosition(place)), [bx, by] = at(bone.getWorldPosition(place))
-      if (Math.hypot(ax - bx, ay - by) > 1) lines.push(`M${show(ax)} ${show(ay)}L${show(bx)} ${show(by)}`)
-    }
-    return { width, height: tall, top: at(place.set(0, height, 0))[1], feet: at(place.set(0, 0, 0))[1], bones: lines.join(''), names: bones.map((b) => b.name).join(' ') }
+    return bonesOf(human.object, camera, renderer.domElement)
   },
   async other(seed: number) {
     for (const human of people.humans.values()) people.remove(human)
