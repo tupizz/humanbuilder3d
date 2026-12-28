@@ -49,6 +49,7 @@ The other data files, in `src/body/data`, come from MHR (Apache 2.0).
 ## Assumptions of our own, not measurements
 
 - In a crouch, how deep somebody goes, how far hips and trunk give way for the heels to stay down, and the hands on the thighs (`src/motion/real/acting.ts`).
+- How much somebody who stays down breathes and sways: about one degree of the back and up to a centimetre of the hips, by eye (`src/motion/real/acting.ts`).
 - Neck and head each take half of what the study measured for both together, because the solver shares a look evenly between them.
 - The fat share that comes with a given body mass index in the ANSUR sample (30 % at 25.6 for women, 21 % at 27.7 for men, 1.2 points per unit). ANSUR II does not measure fat.
 - The forms of our own in `tools/mhr/forms.ts`: where each one lies and how it fades is drawn by eye from general surface anatomy; how much of it a person gets comes from ANSUR II sizes where the survey has them.

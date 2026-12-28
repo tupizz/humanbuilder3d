@@ -9,8 +9,10 @@ import { localRotations } from '../../body/joints.ts'
 import { forward, type World } from '../../body/pose.ts'
 import { rotate } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
+import type { Ask } from '../ask.ts'
 import { planted, type FootShape } from '../feet.ts'
 import { centreOfMass, type Rig } from '../solver.ts'
+import { breathing } from '../stand.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { handFrame } from './hand.ts'
@@ -129,13 +131,18 @@ export class Room {
   }
 }
 
-export interface Act { /** years */ age: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
+export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
+
+/** Somebody who stays down, our choice: seconds until they breathe and sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
+const DOWN = { after: 1.2, breath: 1, aside: 0.004, back: 0.005 }
 
 /** A recorded piece done with our own feet and hands. */
 export class Acting extends Playing {
   readonly thing?: Thing
   /** for somebody who stays down until told to rise */
   override hold = false
+  /** how much of breath and sway is there, how long somebody has been down, and how high the chest is */
+  private readonly alive = { much: 0, time: 0, chest: 0 }
   private readonly room: Room
   private readonly deep: number = 1
   private readonly extra: number = 0
@@ -161,6 +168,8 @@ export class Acting extends Playing {
   constructor(a: Act) {
     super(a.piece, a.at, a.leg, a.shape, a.hands, a.rest, a.piece.kind === 'pick' ? { from: a.piece.seconds - 0.7, long: 1 } : { from: a.piece.seconds - 0.4, long: 0.9 })
     this.kind = a.piece.kind
+    // no two people sway in step
+    this.alive.time = a.odd ?? 0
     this.thing = a.thing
     this.free = a.free
     this.hand = a.hand ?? 'r'
@@ -256,7 +265,13 @@ export class Acting extends Playing {
     return by
   }
 
-  override advance(dt: number) {
+  override advance(dt: number, ask?: Ask) {
+    if (this.kind === 'crouch') {
+      const { alive } = this, still = this.hold && this.piece.low - this.t < 0.12
+      alive.much = clamp(alive.much + dt * (still ? 1 / DOWN.after : -1 / 0.4), 0, 1)
+      alive.time += dt
+      alive.chest = ask?.breath ? breathing(ask.breath) : Math.sin(alive.time * TAU * 0.25)
+    }
     const low = this.piece.low, u = smooth((this.t - low + 0.05) / 0.25)
     let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.piece.seconds) / 0.2)))
     // up to the shoulder a heavy box is slow too
@@ -420,6 +435,7 @@ export class Acting extends Playing {
       const still = 1 - smooth((t + 0.55) / 0.6)
       if (still > 0) for (const n of ['y', 'tilt', 'flex', 'look']) now.body[n] = mix(now.body[n], rest!.body[n], still)
       this.balance(now)
+      this.live(now.body)
       // the two who were recorded kept their arms at their sides, on ankles that let them sit upright; with the trunk further ahead the hands go to the thighs: our choice
       const [goes, lies, leaves, hangs] = (this.arms ??= this.along())
       this.holdThighs(now, gentle((t - goes) / (lies - goes)) * (1 - gentle((t - leaves) / (hangs - leaves))))
@@ -458,6 +474,15 @@ export class Acting extends Playing {
       const up = along.map((v, k) => (k === 1 ? 1 : 0) - v * along[1]), n = Math.hypot(...up), out = up.map((v) => v / n) as Vec3, thick = mix(g.thigh, g.lowerThigh, THIGH) / TAU + 0.12 * weight * (1 - weight)
       now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + out[k] * thick) as Vec3, out, along, weight, fist: 0.1 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)] }
     }
+  }
+
+  /** Down there somebody goes on breathing, and the weight wanders a little between the feet. */
+  private live(b: Body) {
+    const { much, time, chest } = this.alive, share = gentle(much), wander = (slow: number, quick: number) => 0.7 * Math.sin(time * slow) + 0.3 * Math.sin(time * quick + 1)
+    const aside = DOWN.aside * share * wander(0.83, 1.9), ahead = DOWN.back * share * (wander(0.61, 1.47) - 1), c = Math.cos(this.at.heading), n = Math.sin(this.at.heading)
+    b.flex -= DOWN.breath * deg * chest * share
+    b.x += aside * c + ahead * n
+    b.z += ahead * c - aside * n
   }
 
   private arms?: [number, number, number, number]
