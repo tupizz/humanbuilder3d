@@ -33,10 +33,19 @@ export const view: View = {
     const studioFloor = stage.scene.children.find((o) => o instanceof THREE.Mesh && o.geometry.type === 'CircleGeometry')
     if (studioFloor) studioFloor.visible = false
 
-    choices(panel, ACTIONS, action.id, (id) => {
+    const buttons = choices(panel, ACTIONS, action.id, (id) => {
       action = ACTIONS.find((a) => a.id === id)!
+      climbing = false
       moving?.pace.command(action.command)
     })
+
+    /** on the steps of the flight that was asked for */
+    let climbing = false
+    const landed = () => {
+      action = ACTIONS.find((a) => a.id === 'stop')!
+      climbing = false
+      for (const [i, button] of [...buttons.children].entries()) button.setAttribute('aria-pressed', String(ACTIONS[i] === action))
+    }
 
     const controls = bodyControls(panel, store)
     anotherPerson(panel, store)
@@ -92,6 +101,10 @@ export const view: View = {
       let frame = pace.advance(query.has('t') ? 0 : Math.min(delta, 0.05))
       if (query.has('t')) while (pace.mover.time < time) frame = pace.advance(1 / 60)
       const done = performance.now(), { mover } = pace
+      if (action.command.action === 'stairs') {
+        if (frame.state === 'up' || frame.state === 'down') climbing = true
+        else if (climbing && frame.state === 'stand') landed()
+      }
       moved += (done - before - moved) * 0.05
       presence.show(frame.pose, delta, { viewer: stage.camera.position.clone().sub(world.position).toArray() })
       costs?.add('move', done - before)
