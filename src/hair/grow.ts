@@ -362,6 +362,8 @@ function growLong(g: Growth): Strand[] {
     const l = lockOf(r, 1 + 2 * random.next())
     if (astray(l.points, r.q)) continue
     push(round(wave(l.points, l.length, radius * 1.3, pitch, 6.28 * random.next(), centre)), 0.11, Column.hair, 0, 0.3)
+    // By itself before the face, every bend of it is seen.
+    out[out.length - 1].slack = 0.2
   }
   // The first centimetres of single hairs open the hairline and the parting.
   const single = (count: number, stream: string, share: (q: V3) => number, patch?: Patch) => {
