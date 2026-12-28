@@ -422,10 +422,10 @@ export class Touch {
     // hanging joined, the hands come to where the trousers close
     if (front) push(shape.atRest(scene.trunk, b.balls[ARM].at)[1] - shape.form.waist + 0.14, 0.12 * front)
     // in front the hand on top holds the other wrist, behind the one next to the body does
-    for (const [limb, held, share] of [[a, b, front], [b, a, behind]] as const) {
+    for (const [limb, held, share, firmly] of [[a, b, front, 0.6], [b, a, behind, 3]] as const) {
       if (!share) continue
       const wrist = held.balls[ARM - 1], palm = limb.balls[ARM]
-      push(Math.max(0, long(less(palm.at, wrist.at)) - palm.radius - wrist.radius), 3 * share)
+      push(Math.max(0, long(less(palm.at, wrist.at)) - palm.radius - wrist.radius), firmly * share)
       grip(limb, wrist.at, (p) => Math.min(shape.fromArm(held, p), shape.fromHand(held, p)), share)
     }
     return out
