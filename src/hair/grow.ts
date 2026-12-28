@@ -872,7 +872,7 @@ function growShort(g: Growth): Strand[] {
   // Every lock runs away from the whorl, so the hair just above it lies down over the middle.
   if (scalp.density(scalp.whorl) > 0.6 && spec.way !== 'back') {
     const middle = scalp.world(scalp.whorl), most = lengthAt(scalp.whorl)
-    if (!curly) for (const { root, q } of spread(g, 9000, 'hair.middle', (q) => smoothstep(CUT * 1.5, CUT * 2.2, most) * smoothstep(24, 18, fromWhorl(q)))) {
+    if (!curly) for (const { root, q } of spread(g, 9000, 'hair.middle', (q) => smoothstep(CUT * 0.8, CUT * 1.3, most) * smoothstep(24, 18, fromWhorl(q)))) {
       push(walk(g, root, Math.min(20, most), 1 + 1.2 * random.next(), 2, 0.3, 0.9 * random.normal()), 6, Column.full, 0, 0.7, shade(q) + 0.3 * (random.next() - 0.5))
     }
     for (const { root, q } of spread(g, 16000, 'hair.over', (q) => smoothstep(22, 13, fromWhorl(q)) * smoothstep(3, 7, fromWhorl(q)))) {
