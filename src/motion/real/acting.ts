@@ -423,13 +423,13 @@ export class Acting extends Playing {
     return now
   }
 
-  /** hands on the thighs, a little above the knees */
+  /** hands on the thighs, a little above the knees; on the way there they come from above, round the thigh and not through it */
   private holdThighs(now: Look, weight: number) {
     const ankles = { l: now.feet.l.goal.ankle, r: now.feet.r.goal.ankle }, { hip, knee } = this.room.joints(now.body, ankles, { l: now.feet.l.goal.yaw, r: now.feet.r.goal.yaw }), g = this.room.rig.measures.girth
     now.hands = {}
     for (const s of SIDES) {
       const to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), along = to.map((v) => v / long) as Vec3
-      const up = along.map((v, k) => (k === 1 ? 1 : 0) - v * along[1]), n = Math.hypot(...up), out = up.map((v) => v / n) as Vec3, thick = mix(g.thigh, g.lowerThigh, THIGH) / TAU
+      const up = along.map((v, k) => (k === 1 ? 1 : 0) - v * along[1]), n = Math.hypot(...up), out = up.map((v) => v / n) as Vec3, thick = mix(g.thigh, g.lowerThigh, THIGH) / TAU + 0.12 * weight * (1 - weight)
       now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + out[k] * thick) as Vec3, out, along, weight, fist: 0.1 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)] }
     }
   }
