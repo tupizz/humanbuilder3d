@@ -85,6 +85,8 @@ const OUTER = [HAND.palm, HAND.knuckle, HAND.finger, HAND.index, HAND.middle, HA
 
 /** metres a hand that lies on nothing keeps from the trunk: the skin of a hip that carries is not quite where the round forms have it */
 const PASSING = 0.015
+/** square metres of an arm in the trunk that are left only when no way out was found */
+const SUNKEN = 0.01 ** 2
 /** the pieces of an arm that never go into the trunk */
 const SUNK = [1, 2, 3, 4, ...OUTER]
 
@@ -233,6 +235,8 @@ export class Touch {
     return { ...this.holds, hip: [hip[0], hip[0]], folded: { l: folded, r: [folded[1], folded[0]] }, behind: { l: behind, r: [behind[1], behind[0]] } }
   }
 
+  /** what somebody else's arms were moved by in the tick before */
+  private moved: number[] = new Array(2 * N).fill(0)
   /** the arms of the tick before */
   private last?: number[]
 
@@ -474,7 +478,11 @@ export class Touch {
 
   /** Somebody else's arms, with whatever of them is in the trunk or a thigh taken out. */
   outside(world: World, l: Arm, r: Arm, hold: Hold): { l: Arm; r: Arm } | undefined {
-    const given = numbers(l, r), scene = this.scene(world, given, hold), q = this.clear(scene, given)
+    const given = numbers(l, r), scene = this.scene(world, given, hold)
+    // where no way out is found, the one of the tick before still holds
+    const deep = (q: number[], i: number) => this.sunk(scene, this.limb(scene, q, i), i), before = given.map((v, i) => v + this.moved[i]), found = this.clear(scene, given)
+    const stuck = [0, 1].map((i) => deep(found, i) > SUNKEN && deep(before, i) < deep(found, i)), q = found.map((v, i) => (stuck[i < N ? 0 : 1] ? before[i] : v))
+    this.moved = q.map((v, i) => v - given[i])
     return q.every((v, i) => v === given[i]) ? undefined : { l: { ...l, ...armOf(q, 0) }, r: { ...r, ...armOf(q, N) } }
   }
 
