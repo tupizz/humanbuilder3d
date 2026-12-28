@@ -1,0 +1,46 @@
+# Three versions of a person
+
+Whoever is small in the picture is drawn in fewer triangles.
+All three versions use the same points, skin, cloth, bones and hair, so there is nothing to fit together again when one takes over from the other.
+Only the list of triangles changes.
+
+| Version | Height in the picture | Triangles of skin, clothes and shoes | Folds and cloth are worked out again |
+| --- | --- | --- | --- |
+| Near | above 560 pixels | about 52,000 | in every frame |
+| Reduced | 125 to 560 pixels | about 11,900 | when a joint has turned 3 degrees |
+| Far | below 125 pixels | about 3,400 | when a joint has turned 8 degrees |
+
+The way back happens at 620 and at 145 pixels, so nobody flickers between two versions.
+The pixels are those of the screen, not of CSS.
+`src/render/levels.ts` has these numbers, and `src/viewer/person/figure.ts` chooses the version, for the page and for the package.
+The hair thins out by itself, by `src/hair/far.ts`.
+From the reduced version on, teeth, gums and tongue are left out, because the mouth is shut; far away the lashes and the wet edge of the eye go too, and blinks stop.
+
+## The file
+
+`src/levels/data/levels-1.bin`, 57 kB, says for every point which of its neighbors it goes over to.
+It serves everybody, because everybody has the same net.
+A change of age, weight or clothes needs no new file.
+
+Make it again when the net of the body, the head or the clothes changes:
+
+```sh
+node tools/levels/bake.ts
+```
+
+It takes about half a minute.
+It works on four people unlike each other, at rest and bent, and every point that goes has to be cheap on all of them.
+
+## What it does not do
+
+The person is still made whole, so these versions save drawing and movement but no memory and no download.
+For people who are never seen up close, [crowd.md](crowd.md) has bodies of 16 kB each.
+
+## Look and measure
+
+```sh
+node tools/levels/look.ts out/look.png 560 20,180 31,32        # clay, without a browser: near, reduced, far
+node tools/levels/film.ts change out/change                    # both changes of twelve people from four sides
+node tools/levels/film.ts away out/away.mp4 0                  # one of the twelve walks away
+node tools/levels/film.ts time out/time.json                   # 1, 10 and 50 people
+```

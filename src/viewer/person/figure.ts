@@ -23,6 +23,7 @@ import type { Built } from '../../three/workshop.ts'
 import type { Near } from '../../worker/near.ts'
 import type { Lids } from '../../worker/people.ts'
 
+const INSIDE = ['upper', 'lower', 'gums', 'tongue'], THIN = ['tear', 'caruncle', 'hair-lashes']
 const names = Object.keys(LIDS) as Lid[], DEG = Math.PI / 180, HEAD = bone('head')
 
 export interface Figure {
@@ -115,6 +116,8 @@ export function figure(built: Built, before?: Left): Figure {
   const movesOf = ({ position, normal }: LidMoves) => names.map((lid) => ({ position: position[lid], normal: normal[lid] }))
   let taught: Lids | undefined, kept = false
   const seen = new THREE.Vector3(), buffer = new THREE.Vector2()
+  // what lies in a closed mouth goes first, and then what is thinner than a pixel around the eyes
+  const small = [...skull.children, ...grown.object.children].map((mesh) => ({ mesh, gone: INSIDE.includes(mesh.name) ? 1 : THIN.includes(mesh.name) ? 2 : 3 }))
   let largest = 0, folded: Pose | undefined
   // the nearest of all cameras that saw them tells how tall they are
   head.mesh.onBeforeRender = (renderer, _scene, camera) => {
@@ -130,6 +133,7 @@ export function figure(built: Built, before?: Left): Figure {
     level.now = next
     body.show(next)
     head.show(next)
+    for (const part of small) part.mesh.visible = next < part.gone
   }
   const learn = (lids: Lids) => {
     if (taught) blink(names.map(() => 0))
@@ -160,7 +164,8 @@ export function figure(built: Built, before?: Left): Figure {
         // A blink draws the eyeball back a little, which also keeps the dome behind the lid when the eye looks aside.
         ball.position.z = z - 0.0016 * size * shut
       })
-      if (!taught) return
+      // from far away a blink moves less than a pixel
+      if (!taught || level.now === 2) return
       const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
       const reach = (angle: number, way: keyof typeof LID_REACH) => Math.min(1.2, Math.max(0, angle / LID_REACH[way])) * open
       // Half-way through a blink the lid still rides on the globe instead of cutting through it.
