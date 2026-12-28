@@ -1,8 +1,8 @@
 /** A T-shirt: the skin under it, let hang from what stands out. No simulation, once per person. */
-import { shirtFolds, type Folds } from './relief.ts'
+import { SEAM, shirtFolds, type Folds } from './relief.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { cut, largest, refine, rings, whole, type Anchor, type Pattern } from './cut.ts'
-import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
+import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, round, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
 
 export const CUTOFF = { sleeve: 0.52, hem: 0.03, collar: 0.02, proud: 0.003 }
 const Part = { cloth: 0, band: 1 } as const
@@ -22,11 +22,14 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
   const weigh = (a: Anchor, w: Float32Array) => a.reduce((s, [v, q]) => s + q * w[v], 0)
   const hip = rest[at('thigh_l')][1]
   let m = whole(joined.indices, (a, b, c) => [a, b, c].every((v) => head[v] < 0.6 && p[v * 3 + 1] > hip - 0.12) && [a, b, c].some((v) => arm[v] < 0.98 || Math.abs(p[v * 3]) < E[0] + 0.02))
-  m = cut(m, (a) => {
-    if (weigh(a, arm) < 0.25) return 1
+  const apart = (a: Anchor, b: Anchor) => { const [u, v] = [place(a), place(b)]; return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) }
+  const sleeve = (a: Anchor) => {
     const q = place(a)
-    return CUTOFF.sleeve * long - ((Math.abs(q[0]) - S[0]) * (E[0] - S[0]) + (q[1] - S[1]) * (E[1] - S[1]) + (q[2] - S[2]) * (E[2] - S[2])) / long
-  })
+    return 1 - smooth(0, 0.1, weigh(a, arm)) + CUTOFF.sleeve * long - ((Math.abs(q[0]) - S[0]) * (E[0] - S[0]) + (q[1] - S[1]) * (E[1] - S[1]) + (q[2] - S[2]) * (E[2] - S[2])) / long
+  }
+  m = cut(refine(m, (a, b) => Math.min(Math.abs(sleeve(a)), Math.abs(sleeve(b))) < 0.03 && apart(a, b) > 0.011), sleeve)
+  // points along the stitches of each hem keep them in line
+  m = cut(m, (a) => sleeve(a) - SEAM, Part.cloth)
   // an oval through a point under the notch, whose pit it spans, and the seventh vertebra
   let front = 0
   for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.04 && Math.abs(p[i + 1] - notch) < 0.02) front = Math.max(front, p[i + 2])
@@ -35,9 +38,10 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
     const [x, y, z] = place(a), t = ((y - mid[0]) * ty + (z - mid[1]) * tz) / half, up = (z - mid[1]) * ty - (y - mid[0]) * tz
     return Math.min(Math.max((Math.hypot(x / 0.074, t) - 1) * 0.07, -up - 0.05), 0.002 + 0.028 * smooth(-1, -0.4, t) + 0.03 * Math.max(0, t) + 0.45 * Math.abs(x) - up)
   }
-  m = refine(m, (a, b) => { const [u, v] = [place(a), place(b)]; return Math.min(Math.abs(collar(a)), Math.abs(collar(b))) < 0.03 && Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) > 0.011 })
+  m = refine(m, (a, b) => Math.min(Math.abs(collar(a)), Math.abs(collar(b))) < 0.03 && apart(a, b) > 0.011)
   m = cut(m, collar)
   m = largest(cut(m, (a) => place(a)[1] - (hip - CUTOFF.hem)))
+  m = cut(m, (a) => place(a)[1] - (hip - CUTOFF.hem + SEAM), Part.cloth)
   // the band is as wide everywhere, measured from the neckline
   const height = (ring: Vec3[]) => ring.reduce((s, q) => s + q[1], 0) / ring.length
   const line = rings(m.corners).map((r) => r.map((v) => place(m.anchors[v]))).sort((a, b) => height(b) - height(a))[0]
@@ -92,7 +96,7 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Garment & { 
   const g: Vec3 = [f[1] * d[2] - f[2] * d[1], f[2] * d[0] - f[0] * d[2], f[0] * d[1] - f[1] * d[0]]
   const inArm = (x: number, y: number, z: number) => { const q = [Math.abs(x) - S[0], y - S[1], z - S[2]], dot = (e: Vec3) => q[0] * e[0] + q[1] * e[1] + q[2] * e[2]; return { t: dot(d), a: dot(g), b: dot(f) } }
   const t0 = 0.1 * long, t1 = (CUTOFF.sleeve + 0.06) * long, dt = (t1 - t0) / (NY - 1)
-  const tube = curtain(dots(joined, (v) => armOf[v] > 0.5 && p[v * 3] > 0, (x, y, z) => { const { t, a, b } = inArm(x, y, z); return [turnOf(a, b), NY - 1 - (t - t0) / dt, Math.hypot(a, b)] }), () => snug ? 0.006 : 0.015, snug ? 0.2 : 0.04, dt)
+  const tube = round(curtain(dots(joined, (v) => armOf[v] > 0.5 && p[v * 3] > 0, (x, y, z) => { const { t, a, b } = inArm(x, y, z); return [turnOf(a, b), NY - 1 - (t - t0) / dt, Math.hypot(a, b)] }), () => snug ? 0.006 : 0.015, snug ? 0.2 : 0.04, dt))
 
   const onNeck = new Set(shirt.edge.neck)
   const goal = new Float32Array(n * 3), hold = new Float32Array(n)

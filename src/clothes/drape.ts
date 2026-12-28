@@ -39,6 +39,8 @@ export function curtain(points: Float32Array, ease: (angle: number, level: numbe
   }
   return out
 }
+/** The outline of a curtain without its corners: each direction takes the mean of those within 25 degrees. */
+export const round = (map: Float32Array) => map.map((_, k) => { let s = 0, w = 0; for (let by = -5; by <= 5; by++) { const q = 6 - Math.abs(by); s += q * map[k - (k % NT) + ((k % NT) + by + NT) % NT]; w += q } return s / w })
 export const read = (map: Float32Array, turn: number, level: number) => {
   const a = ((turn % 1) + 1) % 1 * NT, i = Math.floor(a), u = a - i, l = Math.min(NY - 1.001, Math.max(0, level)), j = Math.floor(l), w = l - j, q = (x: number, y: number) => map[y * NT + (x % NT)]
   return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - w) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * w
