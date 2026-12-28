@@ -59,6 +59,9 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   const say = () => void (walks ? human.do('walk', { heading: 0 }) : human.stop())
   /** One after the other: while a finger moves, each new body shows before the next is asked for. */
   let shown = person, busy = false
+  /** Who is on the screen, for whoever films the page. */
+  const mark = () => void (canvas.dataset.shown = `${shown.seed} ${Math.round(weigh(shown))}`)
+  mark()
   const follow = async () => {
     if (busy) return
     busy = true
@@ -67,12 +70,20 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
         const next = person
         await people.change(human, next)
         shown = next
+        mark()
         if (walks) say()
       }
     } finally { busy = false }
   }
   /** One after the other as well, so that the next one is ready soonest. */
-  const ahead = async () => { for (const one of upcoming(person)) await people.prepare([one], { scene }) }
+  let preparing = new AbortController(), calm = 0
+  const ahead = async () => {
+    preparing.abort()
+    const { signal } = (preparing = new AbortController())
+    try {
+      for (const one of upcoming(person)) await people.prepare([one], { scene, signal })
+    } catch { /* they are made when they are asked for */ }
+  }
   const change = (what: Omit<PersonOptions, 'seed'>) => {
     // height moves the weight that is possible, so what was chosen before is held inside it
     const wish: PersonOptions = { ...options, ...what }
@@ -86,6 +97,10 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     }
     options = wish
     tell()
+    // the body under the finger goes before anybody who may come later
+    preparing.abort()
+    clearTimeout(calm)
+    calm = window.setTimeout(() => void ahead(), 1200)
     void follow()
   }
   height.addEventListener('input', () => change({ height: Number(height.value) }))
@@ -99,6 +114,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     say()
   })
   hero.querySelector('#another')!.addEventListener('click', async () => {
+    clearTimeout(calm)
     options = { seed: next(person.seed) }
     person = createPerson(options)
     const mine = person
@@ -106,7 +122,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     while (shown !== mine && mine === person) await (busy ? new Promise((next) => setTimeout(next, 30)) : follow())
     if (mine !== person) return
     frame()
-    void ahead().catch(() => {})
+    void ahead()
   })
   return () => {
     live = true
@@ -114,6 +130,6 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     fewerPixels(studio)
     tell()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then
-    void ahead().catch(() => {})
+    void ahead()
   }
 }

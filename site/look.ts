@@ -41,6 +41,11 @@ try {
         await page.emulateMedia({ colorScheme: theme })
         await page.screenshot({ path: join(to, `${name}-${theme}-${size}.png`) })
       }
+      // the eyes over some seconds: a blink is in one of these at most
+      if (name === 'demo') for (let i = 0; i < 6; i++) {
+        await page.screenshot({ path: join(to, `eyes-${size}-${i}.png`) })
+        await page.waitForTimeout(500)
+      }
       const wide = await page.evaluate('document.documentElement.scrollWidth - innerWidth')
       if (Number(wide) > 0) problems.push(`${name} ${size}: ${wide} px wider than the screen`)
       await page.close()
@@ -79,13 +84,30 @@ try {
   if (wants('making')) await film('making-desk', '/', 1, (page) => page.waitForTimeout(6000), DESK)
   if (wants('visit')) await film('visit', '/', 1, async (page) => {
     await page.waitForTimeout(700)
-    await page.tap('#another')
-    await page.waitForTimeout(1600)
-    for (const share of [0.3, 0.45, 0.6, 0.75, 0.9]) {
-      await page.evaluate(`{ const h = document.querySelector('#height'); h.value = Number(h.min) + (h.max - h.min) * ${share}; h.dispatchEvent(new Event('input')) }`)
-      await page.waitForTimeout(260)
+    const shown = () => page.evaluate<string>(`document.querySelector('.stage canvas').dataset.shown`)
+    /** Waits until the body on the screen is another one, and says how long it took. */
+    const until = async (what: string, test: string) => {
+      const from = Date.now()
+      await page.waitForFunction(`(() => { const [seed, kg] = document.querySelector('.stage canvas').dataset.shown.split(' ').map(Number); ${test} })()`, undefined, { timeout: 60_000 })
+      console.log('visit', what, Date.now() - from, 'ms', await shown())
     }
-    await page.waitForTimeout(900)
+    for (const time of ['first', 'second']) {
+      const [seed] = (await shown()).split(' ')
+      await page.tap('#another')
+      await until(`${time} other person after`, `return seed !== ${seed}`)
+      await page.waitForTimeout(1500)
+    }
+    // a finger on the weight, from where it is to heavy and back to light
+    const drag = async (from: number, to: number) => {
+      for (let i = 1; i <= 24; i++) {
+        await page.evaluate(`{ const w = document.querySelector('#weight'); w.value = Number(w.min) + (w.max - w.min) * ${from + ((to - from) * i) / 24}; w.dispatchEvent(new Event('input')) }`)
+        await page.waitForTimeout(90)
+      }
+      await until('weight followed after', `return kg === Number(document.querySelector('#weight').value)`)
+      await page.waitForTimeout(900)
+    }
+    await drag(0.35, 0.95)
+    await drag(0.95, 0.1)
     await page.tap('#walk')
     await page.waitForTimeout(1800)
     await page.locator('#made').scrollIntoViewIfNeeded()
