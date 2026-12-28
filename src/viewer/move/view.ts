@@ -44,19 +44,13 @@ export const view: View = {
     let moving: { figure: Figure; pace: Pace; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
-    const drop = () => {
-      if (!moving) return
-      world.remove(moving.figure.object, moving.floor.object)
-      moving.figure.dispose()
-      moving.floor.dispose()
-    }
     const info = ((window as unknown as { STATS: Record<string, number | string> }).STATS = {} as Record<string, number | string>)
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
     const presence = createPresence()
     const build = wholeBuilder({
-      ready(built, changeMs, again) {
-        const { person, whole: { measures }, buildMs } = built, old = moving, next = figure(built, again ? old?.figure.handOver() : undefined)
+      ready(built, changeMs, stood) {
+        const { person, whole: { measures }, buildMs } = built, old = moving, again = !stood, next = stood ?? figure(built, old?.figure.handOver())
         // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
         const pace = again && old ? old.pace : createPace(measures, person, action.command.action === 'stairs' ? undefined : action.command)
         // the same person goes on over the same floor
@@ -120,9 +114,9 @@ export const view: View = {
     return () => {
       stop()
       unsubscribe()
-      build.stop()
+      build.stop(moving?.figure)
+      moving?.floor.dispose()
       costs?.remove()
-      drop()
       stage.scene.remove(world)
       if (studioFloor) studioFloor.visible = true
       panel.replaceChildren()

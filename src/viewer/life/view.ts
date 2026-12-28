@@ -9,7 +9,7 @@ import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import type { Sight } from '../../head/gaze.ts'
 import { LENS } from '../../render/light.ts'
-import { make } from '../person/builder.ts'
+import { leave, take, type Stood } from '../person/bench.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
 import { measureBar } from './measure.ts'
@@ -27,13 +27,14 @@ export const view: View = {
   id: 'life',
   label: 'Vida',
   order: 3,
+  people: () => cast(0).map((m) => m.person),
   mount({ stage, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     const measuring = query.has('measure'), blind = query.has('prova'), frozen = query.has('t')
     // ?roupa=pintada: clothes that cost nothing, for measuring
-    const clothes = query.get('roupa') === 'pintada' ? 'painted' : 'fitted'
+    const painted = query.get('roupa') === 'pintada'
     let number = Number(query.get('n') ?? 0), alive = query.get('lado') !== 'antes'
-    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = [], orders: ReturnType<typeof make>[] = []
+    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = [], standing: Stood[] = []
     const world = new THREE.Group()
     const ball = ballMesh()
     world.add(ball.object)
@@ -65,22 +66,19 @@ export const view: View = {
     const gather = async (people: Member[]) => {
       const mine = ++asked
       frame(people)
-      // how lids and clothes move is learnt once everybody is there
-      for (const { forget } of orders) forget()
-      const now = () => !gone && mine === asked
-      orders = people.map((m, i) => make(m.person, { lids: (l) => void (now() && figures[i]?.learn(l)), moves: (w) => void (now() && figures[i]?.wear(w)) }, clothes === 'painted'))
-      let built
+      let came
       try {
-        built = await Promise.all(orders.map((o) => o.built))
+        came = await Promise.all(people.map((m) => take(m.person, painted)))
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
         return
       }
-      if (gone || mine !== asked) return
+      if (gone || mine !== asked) return came.forEach((one) => leave(one, painted))
       clear()
       members = people
-      figures = built.map((b) => figure(b))
+      standing = came
+      figures = came.map((one) => figure(one.built, one.figure))
       groups = people.map(({ spot }, i) => {
         const group = new THREE.Group()
         group.position.set(spot.x, 0, spot.z)
@@ -97,8 +95,9 @@ export const view: View = {
     }
     const clear = () => {
       for (const g of groups) world.remove(g)
-      for (const f of figures) f.dispose()
+      for (const one of standing) leave(one, painted)
       figures = []
+      standing = []
     }
 
     /** What this person was told to watch, in the frame they move in. */
@@ -175,7 +174,6 @@ export const view: View = {
 
     return () => {
       gone = true
-      for (const { forget } of orders) forget()
       stop()
       canvas.removeEventListener('pointerdown', press)
       canvas.removeEventListener('pointerup', lift)

@@ -1,9 +1,12 @@
+import { standOn } from '../person/bench.ts'
+import { expect } from '../person/builder.ts'
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { choices } from './controls.ts'
 import { createCurtain } from './curtain.ts'
 import { languageButton } from './language.ts'
 import './style.css'
 import { createStore } from './store.ts'
+import { begin } from './ready.ts'
 import type { View } from './view.ts'
 
 // The page shows the tabs where people are complete. An address with ?view= shows the others beside them.
@@ -17,6 +20,8 @@ const sheet = document.querySelector<HTMLElement>('#sheet')!
 const tabs = document.querySelector<HTMLElement>('#tabs')!
 const stage = await createStage(canvas, stageOptionsFromUrl(location.search))
 const store = createStore(), curtain = createCurtain(stage)
+standOn(stage)
+expect(() => store.next(2))
 // before the views listen, so that their next look sets the camera for the new person
 let { seed } = store.get()
 store.subscribe((person) => {
@@ -28,6 +33,8 @@ store.subscribe((person) => {
 const cover = () => stage.cover(sheet.offsetHeight, tabs.childElementCount ? tabs.offsetTop + tabs.offsetHeight : 0)
 new ResizeObserver(cover).observe(sheet)
 
+let stands!: () => void
+const first = new Promise<void>((yes) => (stands = yes))
 let unmount: (() => void) | undefined, current = ''
 const show = (id: string) => {
   current = id
@@ -35,14 +42,15 @@ const show = (id: string) => {
   unmount?.()
   panel.replaceChildren()
   stage.reframe()
-  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel, arrived: curtain.lift })
+  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel, arrived: () => (curtain.lift(), stands()) })
   cover()
 }
-const first = views.find((v) => v.id === wanted) ?? views[0]
+const opens = views.find((v) => v.id === wanted) ?? views[0]
 const draw = (id: string) => {
   tabs.replaceChildren()
   if (views.length > 1) choices(tabs, views, id, show)
   show(id)
 }
 languageButton(document.querySelector<HTMLElement>('#language')!, () => draw(current))
-if (first) draw(first.id)
+if (opens) draw(opens.id)
+begin({ first, others: [...store.next(2), ...views.flatMap((v) => v.people?.() ?? [])] })

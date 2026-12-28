@@ -10,12 +10,16 @@ export function rooted(mesh: THREE.Mesh, { on, share }: Roots, offset: Float32Ar
   const { geometry } = mesh, rest = (geometry.getAttribute('position').array as Float32Array).slice(), place = new THREE.BufferAttribute(rest.slice(), 3), now = place.array
   place.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', place)
-  const moving = [...on.keys()].filter((v) => share[v] > 0)
+  const moving = Uint32Array.from([...on.keys()].filter((v) => share[v] > 0)), next = new Float32Array(moving.length * 3)
   const follow = () => {
     let most = 0
-    for (const v of moving) for (let k = 0; k < 3; k++) most = Math.max(most, Math.abs(rest[v * 3 + k] + share[v] * offset[on[v] * 3 + k] - now[v * 3 + k]))
+    for (let i = 0, n = 0; i < moving.length; i++) for (let k = 0, v = moving[i], from = on[v] * 3; k < 3; k++, n++) {
+      next[n] = rest[v * 3 + k] + share[v] * offset[from + k]
+      const by = Math.abs(next[n] - now[v * 3 + k])
+      if (by > most) most = by
+    }
     if (most < STILL) return
-    for (const v of moving) for (let k = 0; k < 3; k++) now[v * 3 + k] = rest[v * 3 + k] + share[v] * offset[on[v] * 3 + k]
+    for (let i = 0, n = 0; i < moving.length; i++) for (let k = moving[i] * 3; k < moving[i] * 3 + 3; k++) now[k] = next[n++]
     place.needsUpdate = true
   }
   return {

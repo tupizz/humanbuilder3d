@@ -3,19 +3,19 @@ import type { Pose } from '../../body/pose.ts'
 import type { Sight } from '../../head/gaze.ts'
 import type { Frame } from '../../motion/mover.ts'
 import type { Built } from '../person/builder.ts'
-import { figure as whole, type Figure as Whole } from '../person/figure.ts'
+import type { Figure as Whole } from '../person/figure.ts'
 import { createPresence } from '../person/presence.ts'
 
-export interface Figure extends Pick<Whole, 'object' | 'learn' | 'wear' | 'dispose'> {
+export interface Figure extends Pick<Whole, 'object'> {
   /** the pose between two ticks, `share` of the way from the first to the second; `sight` is in the frame the person moves in */
   pose(before: Frame, now: Frame, share: number, delta: number, sight: Sight): void
 }
 
-export function figure(built: Built): Figure {
-  const between: Pose = { rotations: [], translation: [0, 0, 0] }, shown = whole(built), presence = createPresence()
+export function figure(built: Built, shown: Whole): Figure {
+  const between: Pose = { rotations: [], translation: [0, 0, 0] }, presence = createPresence()
   presence.meet(built.person, built.whole, shown)
   return {
-    object: shown.object, learn: shown.learn, wear: shown.wear, dispose: shown.dispose,
+    object: shown.object,
     pose(before, now, share, delta, sight) {
       const a = before.pose, b = now.pose
       b.rotations.forEach((q, i) => {

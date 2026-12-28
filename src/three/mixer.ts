@@ -94,13 +94,17 @@ interface Faces {
 const NECK = bone('neck_01'), CLAVICLES = [bone('clavicle_l'), bone('clavicle_r')]
 
 function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex }: Relax): Faces {
-  const count = positions.length / 3, [pulled, moves, turns, read] = [0, 0, 0, 0].map(() => new Uint8Array(count)), groups: number[][] = [[], [], []]
+  const count = positions.length / 3, [pulled, moves, turns, read] = [0, 0, 0, 0].map(() => new Uint8Array(count)), kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
   for (const v of folds.vertex) moves[v] = 1
   for (const v of vertex) pulled[v] = moves[v] = 1
   // the foot of the neck, where a raised arm lifts the collar bone against it
   for (let v = 0; v < count; v++) {
-    const bones = [0, 1, 2, 3].filter((k) => skinWeight[v * 4 + k] > 0).map((k) => skinIndex[v * 4 + k])
-    if (bones.includes(NECK) && CLAVICLES.some((b) => bones.includes(b))) pulled[v] = 1
+    let neck = false, clavicle = false
+    for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k] > 0) {
+      if (skinIndex[k] === NECK) neck = true
+      else if (CLAVICLES.includes(skinIndex[k])) clavicle = true
+    }
+    if (neck && clavicle) pulled[v] = 1
   }
   const some = (of: Uint8Array, i: number) => of[indices[i]] + of[indices[i + 1]] + of[indices[i + 2]], mark = (of: Uint8Array, i: number) => (of[indices[i]] = of[indices[i + 1]] = of[indices[i + 2]] = 1)
   for (let i = 0; i < indices.length; i += 3) {
@@ -109,10 +113,21 @@ function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, fol
   }
   for (let i = 0; i < indices.length; i += 3) {
     const n = some(pulled, i)
-    if (n || some(turns, i)) groups[n === 3 ? 2 : +(n > 0)].push(indices[i], indices[i + 1], indices[i + 2])
+    // away from the shoulders, touching them, wholly in them, or never turned
+    sizes[(kind[i / 3] = n === 3 ? 2 : n ? 1 : some(turns, i) ? 0 : 3)] += 3
   }
-  const border = groups[0].length, listed = (keep: (v: number) => number | boolean) => Uint32Array.from(pulled.keys()).filter(keep)
-  return { faces: Uint32Array.from(groups.flat()), border, inside: border + groups[1].length, turning: listed((v) => turns[v] && !pulled[v]), pulled: listed((v) => pulled[v]), read: listed((v) => read[v]) }
+  const border = sizes[0], inside = border + sizes[1], faces = new Uint32Array(inside + sizes[2]), to = [0, border, inside]
+  for (let i = 0; i < indices.length; i += 3) {
+    const k = kind[i / 3]
+    if (k < 3) for (let c = 0; c < 3; c++) faces[to[k]++] = indices[i + c]
+  }
+  const listed = (keep: (v: number) => number | boolean) => {
+    const list = new Uint32Array(count)
+    let n = 0
+    for (let v = 0; v < count; v++) if (keep(v)) list[n++] = v
+    return list.slice(0, n)
+  }
+  return { faces, border, inside, turning: listed((v) => turns[v] && !pulled[v]), pulled: listed((v) => pulled[v]), read: listed((v) => read[v]) }
 }
 
 export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale: number, shapes: Record<string, Shape>): Mixer {

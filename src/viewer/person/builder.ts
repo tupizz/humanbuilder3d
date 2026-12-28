@@ -5,15 +5,23 @@ import type { Person } from '../../person/person.ts'
 import { workshop, type Built, type Workshop } from '../../three/workshop.ts'
 import type { Near } from '../../worker/near.ts'
 import type { Lids } from '../../worker/people.ts'
+import { call, leave, take } from './bench.ts'
+import type { Figure } from './figure.ts'
 
 export type { Built }
-let shop: Workshop | undefined
+let shop: Workshop | undefined, loaded = 0, loading = (_: number) => {}
 
 function open(): Workshop {
-  const opened = workshop({})
+  const opened = workshop({}, (share) => loading((loaded = share)))
   // whoever asks next may try again
   opened.ready.catch(() => void (shop = undefined))
   return opened
+}
+
+/** Tells how far the files are, from now on. */
+export function follow(tell: (share: number) => void): void {
+  loading = tell
+  tell(loaded)
 }
 
 /** Opens the files before anybody is asked for. */
@@ -22,12 +30,21 @@ export const prepare = (): void => void (shop ??= open())
 /** Somebody new; how their lids and then their clothes move comes later. `painted` clothes are a colour on the skin and cost nothing. */
 export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void }, painted = false) => (shop ??= open()).make(person, later, painted)
 
-/** Milliseconds without a new wish after which the exact person is made. */
-const REST = 140
+/** Milliseconds without a new wish after which the exact person is made, and after somebody came until the next ones are made. */
+const REST = 140, LATER = 400
+
+let next = (): Person[] => []
+/** Who may be asked for after the one on the stage: they are made ready while nobody waits. */
+export const expect = (people: () => Person[]): void => void (next = people)
+let soon = 0
+const callNext = () => {
+  clearTimeout(soon)
+  soon = window.setTimeout(async () => { for (const person of next()) await call(person).catch(() => {}) }, LATER)
+}
 
 interface Told {
-  /** a person as soon as there is one; `again` when it is the one on the stage in another shape */
-  ready(built: Built, changeMs: number, again: boolean): void
+  /** a person as soon as there is one; without `stood` it is the one on the stage in another shape, whose figure is still to be made */
+  ready(built: Built, changeMs: number, stood?: Figure): void
   /** the one on the stage, a little different, while a finger is on a control */
   near(near: Near, person: Person, grey: number, changeMs: number): void
   lids(lids: Lids): void
@@ -40,8 +57,8 @@ interface Told {
  * For a tab with one person. A finger on a control gets an answer at once, in the hair and clothes that are there;
  * when it rests the exact person takes that place in one picture. What was made for an older wish is thrown away.
  */
-export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(person: Person): void; stop(): void } {
-  let wished: Person | undefined, since = 0, shown: Person | undefined, making = false, following = false, rest = 0, stopped = false, forget = () => {}
+export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(person: Person): void; stop(shown?: Figure): void } {
+  let wished: Person | undefined, since = 0, shown: Person | undefined, making = false, following = false, rest = 0, stopped = false, forget = () => {}, whole: Built | undefined, settled = false
   const exact = async () => {
     rest = 0
     if (making || !wished) return
@@ -49,16 +66,29 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
     forget()
     const person = wished, start = since, current = () => !stopped && person === wished
     try {
-      const order = make(person, { lids: (l) => void (current() && lids(l)), moves: (m) => void (current() && moves(m)) })
-      forget = order.forget
-      const built = await order.built
-      if (stopped) return
-      making = false
-      const again = shown?.seed === person.seed
-      if (person === wished || !again) {
+      if (shown?.seed === person.seed) {
+        const order = make(person, { lids: (l) => void (current() && lids(l)), moves: (m) => void (current() && (moves(m), (settled = true))) })
+        forget = order.forget
+        const built = await order.built
+        if (stopped) return
+        making = false
+        if (person === wished) {
+          shown = person
+          whole = built
+          settled = false
+          ready(built, performance.now() - start)
+          shop?.hold(built)
+        }
+      } else {
+        const one = await take(person)
+        if (stopped) return leave(one)
+        making = false
         shown = person
-        ready(built, performance.now() - start, again)
-        shop?.hold(built)
+        whole = one.built
+        settled = true
+        ready(one.built, performance.now() - start, one.figure)
+        shop?.hold(one.built)
+        callNext()
       }
       if (person !== wished && !rest) void exact()
     } catch (error) {
@@ -73,7 +103,7 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
     following = false
     // an exact person that came first knows better
     if (stopped || shown === wished) return
-    if (answer && shown?.seed === person.seed) near(answer, person, hairSpec(person).grey, performance.now() - start)
+    if (answer && shown?.seed === person.seed) settled = false, near(answer, person, hairSpec(person).grey, performance.now() - start)
     if (answer && wished && wished !== person && wished.seed === person.seed) return follow(wished)
   }
   return {
@@ -86,10 +116,14 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
       if (!following) void follow(person)
       rest = window.setTimeout(exact, REST)
     },
-    stop() {
+    /** The figure is given back: somebody else, or another tab, may want it as it is. */
+    stop(figure) {
       stopped = true
       clearTimeout(rest)
       forget()
+      if (!figure) return
+      if (settled) leave({ built: whole!, figure })
+      else (figure.object.removeFromParent(), figure.dispose())
     },
   }
 }

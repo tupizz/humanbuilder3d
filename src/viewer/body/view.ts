@@ -46,8 +46,8 @@ export const view: View = {
     const info = ((window as unknown as { STATS: Record<string, number> }).STATS = {} as Record<string, number>)
     const presence = createPresence()
     const build = wholeBuilder({
-      ready(built, changeMs, again) {
-        const { person, whole: { measures }, buildMs } = built, next = figure(built, again ? shown?.figure.handOver() : undefined)
+      ready(built, changeMs, stood) {
+        const { person, whole: { measures }, buildMs } = built, next = stood ?? figure(built, shown?.figure.handOver())
         replace(stage.scene, shown?.figure, next)
         // the camera stays where it was turned to and follows only the size of a new person
         const [y, height] = view(person)
@@ -55,7 +55,7 @@ export const view: View = {
         else stage.look([0, y, 0], height, Number(query.get('az') ?? 55))
         presence.meet(person, built.whole, next)
         shown = { figure: next, rig: createRig(measures), measures, person, stands: grounded(measures, atEase(person)) }
-        if (!again) previous = undefined
+        if (stood) previous = undefined
         costs?.add('person', changeMs)
         info.buildMs = Math.round(buildMs)
         info.changeMs = Math.round(changeMs)
@@ -113,9 +113,8 @@ export const view: View = {
     return () => {
       stop()
       unsubscribe()
-      build.stop()
+      build.stop(shown?.figure)
       costs?.remove()
-      if (shown) (stage.scene.remove(shown.figure.object), shown.figure.dispose())
       stage.scene.remove(marks.object)
       panel.replaceChildren()
     }
