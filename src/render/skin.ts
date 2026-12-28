@@ -4,6 +4,7 @@ import { Fn, atan, attribute, cameraWorldMatrix, diffuseColor, faceDirection, fl
 import { bone } from '../body/skeleton.ts'
 import type { Vec3 as At } from '../person/vec.ts'
 import { blocker } from './light.ts'
+import { offSurface } from './off.ts'
 import { COARSE_TILE, FINE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
 
 class SkinLightingModel extends THREE.PhysicalLightingModel {
@@ -37,6 +38,7 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
   skull = blocker()
   /** 1 when hair stands on the scalp */
   haired = uniform(0)
+  receivedShadowPositionNode = offSurface()
   setupLightingModel() {
     return new SkinLightingModel(this.skull, this.haired)
   }

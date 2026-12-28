@@ -11,6 +11,7 @@ import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { SkinMesh } from './bodyMesh.ts'
+import { offSurface } from './off.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -74,6 +75,7 @@ function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
   // threads far finer than a pixel only make the shade a little uneven, and less so from far away
   const thread = at.mul(TURN / 0.0016), near = smoothstep(0.0003, 0.0009, at.fwidth().length()).oneMinus()
   material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(thread.x.add(thread.z).sin().mul(thread.y.sin()).mul(0.06).mul(near)))
+  material.receivedShadowPositionNode = offSurface()
   return material
 }
 
