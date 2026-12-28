@@ -665,6 +665,21 @@ export class People {
       fall.v = e.map((v, k) => clamp((v - fall.e[k]) / dt, -0.5, 0.5))
       fall.e = e
     }
+    // a leg behind the body that is at the end of its hip lifts the heel: the hips came down by 2 cm in two ticks for a foot about to leave
+    for (const side of SIDES) {
+      const on = look.feet[side].stand, { fix } = this.feet[side], off = () => Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])), h = hipOf(side)
+      if (!on || look.state === 'stand') continue
+      for (let n = 0; n < 6; n++) {
+        const miss = off(), was = goals[side], a = was.ankle
+        if (miss < 1e-4 || (h[0] - a[0]) * Math.sin(b.turn) + (h[2] - a[2]) * Math.cos(b.turn) < 0.12 * L) break
+        goals[side] = planted(this.shape, on.x + fix.p[0], this.ground(on.x + fix.p[0], on.z + fix.p[2]), on.z + fix.p[2], on.yaw + fix.yaw, was.pitch - clamp(miss * 6, 0.3 * deg, 8 * deg))
+        solved = run()
+        if (off() < miss) continue
+        goals[side] = was
+        solved = run()
+        break
+      }
+    }
     for (let pass = 0; pass < 6; pass++) {
       let again = false
       for (const side of SIDES) {
