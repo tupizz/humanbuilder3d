@@ -35,9 +35,10 @@ async function visit(page: Page, cdp: CDPSession) {
   cdp.on('Network.loadingFinished', add)
   const load = loadavg()[0]
   await page.goto(server.base)
-  await page.waitForFunction('window.SHOWN', undefined, { timeout: 150_000 })
-  const shown = await page.evaluate<number>('SHOWN'), first = await page.evaluate<number>(`performance.getEntriesByName('first-contentful-paint')[0].startTime`)
-  const mb = bytes / 1e6, steps = await page.evaluate<[number, string, number][]>('STEPS')
+  // the page from before the site says it in its own way, and is only timed
+  await page.waitForFunction('window.SHOWN || (window.READY === true && window.PERSON === true)', undefined, { timeout: 150_000 })
+  const shown = await page.evaluate<number>('window.SHOWN ?? performance.now()'), first = await page.evaluate<number>(`performance.getEntriesByName('first-contentful-paint')[0].startTime`)
+  const mb = bytes / 1e6, steps = await page.evaluate<[number, string, number][]>('window.STEPS ?? []')
   cdp.off('Network.loadingFinished', add)
   /** When each part was done. */
   const parts = Object.fromEntries(steps.map(([at, part]) => [part, at]))
@@ -55,7 +56,7 @@ try {
       await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 10e6 / 8, uploadThroughput: 5e6 / 8 })
       if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow })
       firsts.push(await visit(page, cdp))
-      if (i === TIMES - 1) {
+      if (i === TIMES - 1 && await page.evaluate('!!window.SHOWN')) {
         await page.waitForTimeout(4000) // the next two people are made meanwhile
         const act = async (name: string, what: () => Promise<unknown>, ms = 1500) => {
           const a = await now(page)
