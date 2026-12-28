@@ -156,7 +156,7 @@ export function drapeTrousers(plan: Trousers, body: Body, snug = false): Legs {
   // taut between what holds it, which smooths out the folds of the skin; then onto the surface
   for (let round = 0; round < FREE + 40; round++) {
     if (round === FREE + 10 || round === FREE + 25) {
-      turned(corners, goal, side, (v) => !rim.has(v) && Math.abs(goal[v * 3]) < 0.13 && Math.abs(goal[v * 3 + 1] - low) < 0.15)
+      turned(corners, goal, side, (v) => !rim.has(v))
       near = beside(corners, n)
     }
     for (let i = 0; i < n; i++) {
