@@ -90,16 +90,18 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   })
   // under the hem the trousers hold the shirt, not the creases of the groin, until the hip bends deep
   const free = Uint8Array.from({ length: shirt.outer }, (_, v) => +(P[v * 3 + 1] < hips + 0.03)), grip = new Float32Array(shirt.outer)
+  const Q = trousers.positions, sole = shoes(joined), short = ankle[0] < 0
+  let bottom = Infinity
+  for (let v = 0; v < trousers.outer; v++) bottom = Math.min(bottom, Q[v * 3 + 1])
   // the skin has no say where the legs meet, and above the fork the cloth there moves as one piece
   const whole = trousers.fly.map((f, v) => f * smooth(trousers.fork - 0.02, trousers.fork + 0.015, trousers.positions[v * 3 + 1]))
   // nor, in a crouch, along the seam itself, which hangs clear of the thighs that fold round it
   const say = trousers.fly.map((f) => 1 - f), loose = trousers.fly.map((f, v) => Math.max(f, smooth(0.04, 0.012, Math.abs(trousers.positions[v * 3])) * smooth(trousers.fork - 0.08, trousers.fork - 0.04, trousers.positions[v * 3 + 1])))
-  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, trousers.fly.map((f) => 0.005 - 0.2 * f), whole, 0.01, say, tied(trousers))
+  // thighs that touched part from the hem of shorts up; further up their skin is not drawn, and the cloth may hang through it
+  const keep = trousers.fly.map((f, v) => 0.005 - 0.2 * f - (short ? 0.035 * smooth(0.06, 0.03, Math.abs(Q[v * 3])) * smooth(bottom + 0.05, bottom + 0.13, Q[v * 3 + 1]) : 0))
+  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, keep, whole, 0.01, say, tied(trousers))
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
   const lap = gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
-  const Q = trousers.positions, sole = shoes(joined), short = ankle[0] < 0
-  let bottom = Infinity
-  for (let v = 0; v < trousers.outer; v++) bottom = Math.min(bottom, Q[v * 3 + 1])
   const tuck = gathered(trousers, Float32Array.from({ length: trousers.outer }, (_, v) => (short ? 0.06 * smooth(0, -0.06, Q[v * 3 + 2]) * Math.max(0, 1 - (Q[v * 3 + 1] - bottom) / 0.15) : 0)))
   const cuffs = short ? [] : [1, -1].map((s) => resting(trousers, [...Array(trousers.outer).keys()].filter((v) => Q[v * 3] * s > 0 && Q[v * 3 + 1] < bottom + 0.2), sole.filter((v) => joined.positions[v * 3] * s > 0)))
   // where the shin leans over the foot the front of a long leg slides up it
@@ -129,7 +131,7 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   return (skinned: Float32Array, normals: Float32Array, offset: Float32Array, matrices: Float64Array, { position: J }: World) => {
     const down: [number, number, number] = [J[pelvis][0] - J[chest][0], J[pelvis][1] - J[chest][1], J[pelvis][2] - J[chest][2]], [l, r] = legs.map(([hip, knee]) => bent(J[hip], J[knee], down)), knees = legs.map(([hip, knee, ankle]) => flexed(J[hip] as Vec3, J[knee] as Vec3, J[ankle] as Vec3))
     const ankles = ['l', 'r'].map((s) => smooth(0.17, 0.72, closed(J as Vec3[], s)))
-    const thighs = legs.map(([hip, knee]) => [0, 1, 2].map((k) => J[knee][k] - J[hip][k])), apart = smooth(0.1, 0.4, Math.hypot(...thighs[0].map((c, k) => c - thighs[1][k])) / Math.hypot(...thighs[0]))
+    const thighs = legs.map(([hip, knee]) => [0, 1, 2].map((k) => J[knee][k] - J[hip][k])), apart = smooth(short ? 0.02 : 0.1, short ? 0.09 : 0.4, Math.hypot(...thighs[0].map((c, k) => c - thighs[1][k])) / Math.hypot(...thighs[0]))
     const both = Math.min(l, r)
     say.forEach((_, v) => (say[v] = 1 - trousers.fly[v] - both * (loose[v] - trousers.fly[v])))
     const low = beneath.fit(put(trousers, 1, offset, matrices), skinned, normals, (v) => {
