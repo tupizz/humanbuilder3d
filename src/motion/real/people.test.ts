@@ -212,6 +212,19 @@ describe('how long a crouch takes', () => {
     expect(Math.max(...all.map((t) => all.filter((o) => o >= t && o <= t + 0.031).length))).toBeLessThan(5)
     expect(all[9] / all[0]).toBeLessThan(1.8)
   })
+  // one of the two recordings begins upright, and got the time to bow that only the other needs: up to a second half bent, and then down at once
+  test.each(RUNNERS)('%s: nobody waits half bent and then drops', (_, patch, seed) => {
+    const { person, rig } = body(patch, seed), m = new People(rig, person, known, drawOf(seed)), leg = rig.measures.joints.hip[1] - rig.measures.joints.ankle[1], old = person.age > 65
+    for (let turn = 0; turn < 2; turn++) {
+      for (let i = 0; i < 4 * FPS; i++) m.advance(1 / FPS)
+      m.command({ action: 'crouch', depth: 1 })
+      const h = Array.from({ length: 3 * FPS }, () => m.advance(1 / FPS).world.position[bone('pelvis')][1] / leg), low = Math.min(...h), at = (share: number) => h.findIndex((y) => y < h[0] - share * (h[0] - low)) / FPS
+      expect(at(0.1)).toBeLessThan(old ? 0.7 : 0.5)
+      // the other recorded one was down 0.6 to 0.7 s after the hips began to go
+      expect(at(0.95) - at(0.1)).toBeGreaterThan(0.6)
+      m.command({ action: 'stop' })
+    }
+  })
   // Fukagawa et al. 2012, 22 people of 21 to 75: the old take longer, most of all on the way down
   test('at 75 it takes longer than at 30, most of all on the way down', () => {
     const young = taken({ ...FIVE.man, age: 30 }, 1), old = taken({ ...FIVE.man, age: 75 }, 1)

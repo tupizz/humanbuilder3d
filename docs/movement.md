@@ -90,6 +90,8 @@ Our own choices, not measurements:
 - Everything about turning on the spot, standing idle, and the hands on stairs.
 - In a crouch: how deep somebody goes, less from 50 on; the hips further back and the trunk further ahead than recorded, because our ankles give less than those of the two people who were recorded; and the hands on the thighs, where those two let their arms hang.
   The weight goes straight from where it is upright to where it is at the lowest, and the feet stay flat where they stand: the recorded heels came up on the way.
+  One of the two bowed upright for 0.3 s and then dropped in two thirds of the time of the other, and we gave both the time to bow that only the other needs.
+  People waited half bent for up to a second and then went down at once; now the hips begin to go within 0.2 to 0.4 s of the order and take 0.7 to 1.2 s, whichever of the two is played.
 - In the first steps: 0.72 and 0.92 of a step of the walk, in 8 % less time, about a third of the recorded bow and turn of the trunk, hips no lower than in the walk, and arms that swing from the first step.
   The five recorded people took a whole step at once with the trunk 10 to 13 degrees ahead and the arms still for two steps, and one of them turned the chest by 29 degrees.
   On our legs that was a lunge: a critic who did not know which film was which preferred our old engine in 13 of 15 walks.

@@ -134,6 +134,9 @@ export class Room {
 /** How much longer than recorded a crouch takes, our choice: from one person to the next, and at 75, on the way down and on the way up. That the old
  *  take longer, most of all down, is measured (Fukagawa et al. 2012, 22 people of 21 to 75), by how much is not in what we could read. */
 const TAKES = { each: 0.08, old: { down: 0.35, up: 0.18 } }
+/** One of the two recordings of a crouch begins with the hips already low, `bent` of the leg under their height at the end, and there somebody upright gets
+ *  `bows` seconds more to come to it. The other begins upright, bows first and then went down in two thirds of the time of the first: it takes `slower` times as long. */
+const DROP = { bent: 0.16, bows: 0.5, slower: 1.35 }
 export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
 
 /** Somebody who stays down, our choice: seconds until they breathe and sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
@@ -152,6 +155,8 @@ export class Acting extends Playing {
   /** how far the hips stay back for both weights to be over the feet, metres */
   private readonly back: number = 0
   private readonly before: number
+  /** from when the hips of a crouch go down, seconds, and how much longer than recorded that takes */
+  private readonly falls = { from: 0, slower: 1 }
   private readonly steps: boolean
   private readonly kind: Piece['kind']
   private readonly slow: number = 1
@@ -184,7 +189,12 @@ export class Acting extends Playing {
     this.room = new Room(a.rig, a.shape)
     const { piece } = this
     this.steps = !!a.free && piece.stands[a.free].length > 1
-    this.before = this.steps ? -SET.begin : this.kind === 'crouch' ? 0.55 : 0.05
+    const bent = clamp((piece.at('height', piece.seconds) - piece.at('height', 0)) / DROP.bent, 0, 1)
+    this.before = this.steps ? -SET.begin : this.kind === 'crouch' ? 0.05 + DROP.bows * bent : 0.05
+    if (this.kind === 'crouch') {
+      while (this.falls.from < piece.low && piece.at('height', 0) - piece.at('height', this.falls.from) < 0.03) this.falls.from += 0.01
+      this.falls.slower = mix(DROP.slower, 1, bent)
+    }
     this.t = -this.before
     // nobody recorded was old: that people crouch less deep from 50 on is our choice
     // calf and thigh meet before the hips are as low as those of the slim people who were recorded
@@ -285,7 +295,7 @@ export class Acting extends Playing {
     }
     const low = this.piece.low, u = smooth((this.t - low + 0.05) / 0.25)
     let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.piece.seconds) / 0.2)))
-    rate /= mix(this.takes.down, this.takes.up, smooth((this.t - low) / 0.2))
+    rate /= mix(this.takes.down * mix(1, this.falls.slower, smooth((this.t - this.falls.from) / 0.1)), this.takes.up, smooth((this.t - low) / 0.2))
     // up to the shoulder a heavy box is slow too
     if (this.on > 0) rate = mix(rate, 1 / this.slow, gentle(this.on / 0.3) * (1 - smooth((this.on - 1.9) / 0.4)))
     // down there the clock stops softly, where the body hardly moves anyway
