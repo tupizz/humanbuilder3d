@@ -1,15 +1,5 @@
 {
  "node": "v24.13.0",
- "engine": {
-  "walk": "4599c7b9eaee341173307ac2f6265871e591285085e1f93b57b0905a00e4ee03",
-  "run": "9b578f2161430f2f9e7f64356d3ae67cd5f62ba1db703456d26be7b6baf6a69d",
-  "crouch": "eecdffe6f18248e367bfa0ffccdb98b2f08a969c4077d3e7c57c511804e6aeb2",
-  "stairsUp": "ec8dbbd6c1baad1e17ff4aa87fb92d34aa994ad5a393e11d097bc5d8edad46ad",
-  "stairsDown": "51ecb158b1bb4b28e2c9838c9b1c5a15f14158c34257ec22a83588673ff2e78a",
-  "turns": "d8cf5b9da260bb655c2860a9a0c7f9d1ed24227865715854d86c1e10fedbce32",
-  "chain": "3623087de89464d07a8e9cea9f3184fc3bc2ca995a290bdbe9e470d5aa5ca41e",
-  "kerb": "89118c35716630c199574836ff8989edfbe8b4bcb8552ae4135f529c4cb7a9aa"
- },
  "page": {
   "walk": "adecfc8151aaf153e1cbe3b34fe77be7e338abdaca4390f291c7ed7e23faefcb",
   "run": "322654e5a76444d2fc8b10549a6704fa1fb48b54b4425ad85c653222157775c5",

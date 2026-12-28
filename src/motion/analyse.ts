@@ -49,10 +49,8 @@ export const here: Shared = { known, bring: async () => {} }
 export const mobile = (known: Known) => (rig: Rig, person: Person) => new People(rig, person, known, drawOf(person.seed))
 export const moves = mobile(known)
 export const engine = (rig: Rig, person: Person) => new Mover(rig, person)
-/** Whom the tests judge: the movement of the page, or with MOVES=engine our engine alone. */
-const judged = process.env.MOVES === 'engine' ? engine : moves
 
-export function record<M extends Mover | People = People>(rig: Rig, person: Person, script: Script[], seconds: number, fps = 60, make: (rig: Rig, person: Person) => M = judged as unknown as (rig: Rig, person: Person) => M): Moment[] & { mover: M } {
+export function record<M extends Mover | People = People>(rig: Rig, person: Person, script: Script[], seconds: number, fps = 60, make: (rig: Rig, person: Person) => M = moves as unknown as (rig: Rig, person: Person) => M): Moment[] & { mover: M } {
   const mover = make(rig, person)
   const out: Moment[] = []
   let next = 0

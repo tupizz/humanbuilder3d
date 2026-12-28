@@ -306,7 +306,7 @@ On stairs few of the recorded 22 keep inside the published band either, but thei
 `src/motion/safety.test.ts` checks foot slide, penetration, ground force, speed jumps and limbs for six extreme adults.
 Every check that fails is written in `docs/move-baseline.json` with its value.
 `tools/known.ts` expects exactly those to fail: the suite is red when a new one fails, when one gets worse by more than 2 %, and when one passes and its name is still in the list.
-Our old engine alone is judged by a list of its own, `docs/engine-baseline.json`, with `npm run check:engine`: it still gives every movement its footsteps and its balance.
+Our old engine is not judged by itself: nobody outside `src/motion` moves a person with it, and what it gives the page is judged there, by the same checks on the same people.
 `KNOWN=off npx vitest run src/motion` judges them all plainly, and the first lines of `tools/move-baseline.ts` say how to write the list again.
 
 The list holds 6 of 1332 checks, and it held 26 before the walk, the first steps and the stairs were repaired after a critic had preferred our old engine in every walk.
