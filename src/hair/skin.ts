@@ -48,8 +48,10 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Between braids one looks at the skin itself.
     if (roped) under *= 0.45
     // So one does between twists over the temple and at the whorl, where they part.
-    const open = twists ? 1 - Math.max(0.65 * smoothstep(-15, 20, q[2]), 0.4 * smoothstep(75, 45, fromWhorl)) : 1
+    const open = twists ? 1 - Math.max(0.65 * smoothstep(-15, 20, q[2]), 0.55 * smoothstep(75, 45, fromWhorl)) : 1
     under *= open
+    // White hair lights the skin below in its own colour, and shades it little.
+    const tinted = under
     under *= 1 - 0.65 * pale
     // At the whorl the hair parts, and one looks right down between it.
     const parts = twists ? 0 : density * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl)
@@ -65,7 +67,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     paint.cavity[to] += deeper
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
     const soft = spec.cut === 'short' ? 0.4 * smoothstep(-5, 11, d) * smoothstep(1, 0.4, spec.crown) : 0
-    const shade = Math.max(under, soft, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
+    const shade = Math.max(under, tinted, soft, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + pale, (cast[k] * (falls ? 1.6 : 1) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
   }
 }
