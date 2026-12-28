@@ -83,6 +83,45 @@ function seal(all: Float32Array, { pairs, around }: Seal) {
   }
 }
 
+/** How deep teeth and gums lie under the skin at the least, and the lining of the mouth, metres. */
+const UNDER = 0.0012, LINED = 0.001
+
+/** A small face drawn far from the average has cheeks that sink in further than its jaws are wide. The jaws are made narrower until the skin covers them. */
+function settle(all: Float32Array, { surfaces, zone }: Base, mouth: V3) {
+  const { vertices, indices } = surfaces.skin, positions = new Float32Array(vertices.length * 3)
+  vertices.forEach((v, i) => { for (let k = 0; k < 3; k++) positions[i * 3 + k] = all[v * 3 + k] })
+  const near = (y: number, z: number) => Math.abs(y - mouth[1]) < 0.035 && z > mouth[2] - 0.05
+  const normals = vertexNormals(positions, indices), cheek = [...vertices.keys()].filter((i) => (zone[i] === Region.skin || zone[i] === Region.lip) && near(positions[i * 3 + 1], positions[i * 3 + 2]))
+  /** how far a vertex stands out of the skin nearest to it, and which way that skin faces */
+  const out = (v: number) => {
+    const [x, y, z] = all.subarray(v * 3, v * 3 + 3)
+    if (!near(y, z)) return
+    let best = 1, at = -1
+    for (const i of cheek) {
+      const d = (positions[i * 3] - x) ** 2 + (positions[i * 3 + 1] - y) ** 2 + (positions[i * 3 + 2] - z) ** 2
+      if (d < best) (best = d), (at = i)
+    }
+    if (at < 0 || zone[at] === Region.lip) return
+    const normal = normals.subarray(at * 3, at * 3 + 3) as unknown as V3
+    return { far: (x - positions[at * 3]) * normal[0] + (y - positions[at * 3 + 1]) * normal[1] + (z - positions[at * 3 + 2]) * normal[2], normal }
+  }
+  const jaws = [surfaces.upper, surfaces.lower, surfaces.gums, surfaces.tongue]
+  for (let pass = 0; pass < 4; pass++) {
+    let narrow = 1
+    for (const jaw of jaws.slice(0, 3)) for (const v of jaw.vertices) {
+      const x = all[v * 3], found = Math.abs(x) > 0.008 && out(v)
+      if (found && found.far > -UNDER) narrow = Math.min(narrow, 1 - (found.far + UNDER) / Math.max(0.3 * Math.abs(x), found.normal[0] * x))
+    }
+    if (narrow === 1) break
+    for (const v of new Set(jaws.flatMap((jaw) => [...jaw.vertices]))) all[v * 3] *= Math.max(0.9, narrow)
+  }
+  // Pushed in, a point can come to lie by another fold of the skin: once more for those.
+  for (let pass = 0; pass < 2; pass++) vertices.forEach((v, i) => {
+    const found = zone[i] === Region.mouth && out(v)
+    if (found && found.far > -LINED) for (let k = 0; k < 3; k++) all[v * 3 + k] -= (found.far + LINED) * found.normal[k]
+  })
+}
+
 const MODES = 170
 /** Rows of the `steer` table; the first six come in pairs, women then men. */
 const YOUNG = 0, BMI = 2, YEAR = 4, SPREAD = 6
@@ -232,6 +271,7 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   }
   shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, [{ slit: slit(0), corner: at(42) }, { slit: slit(2), corner: at(39) }], at(24)[1])
   seal(calm, base.seal)
+  settle(calm, base, mix(high, low, 0.5))
   // Lips lose height with the years and would show the teeth.
   const resting: Expression = { ...corners(person.seed, 1000 * (at(62)[1] - (at(48)[1] + at(54)[1]) / 2)), lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person) }
   return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
