@@ -186,7 +186,7 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
       for (let k = i * NEAR; k < (i + 1) * NEAR; k++) {
         const o = near[k], dx = low[o] - x, dy = low[o + 1] - y, dz = low[o + 2] - z, up = dx * a + dy * b + dz * c, aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up))
         // what lies further to the side matters less
-        most = Math.max(most, Math.min(0.08, up + 0.02) - 0.4 * Math.max(0, aside - 0.02))
+        most = Math.max(most, Math.min(0.1, up + 0.02) - 0.4 * Math.max(0, aside - 0.02))
       }
       need[i] = push[i] = most
     })
