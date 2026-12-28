@@ -14,7 +14,7 @@ import { askedNotch, askedSizes, solve, tape } from '../person/solve.ts'
 import { bodyDensity, targets } from '../person/targets.ts'
 import { fold, readFolds } from './folds.ts'
 import { localRotations, type Angles } from './joints.ts'
-import { forward, skinMatrices } from './pose.ts'
+import { blend, forward, skinMatrices } from './pose.ts'
 import { POSES } from './poses.ts'
 import type { Quat } from './quat.ts'
 import { relax, relaxed } from './relax.ts'
@@ -163,7 +163,10 @@ describe('the skin', () => {
 
   test('evening out the shoulder does nothing at rest and moves only the skin around it', () => {
     const f = figure(createPerson(3)), area = relaxed(f.joined.positions, f.joined.indices, f.rest, f.body.scale), offset = new Float32Array(DATA.count * 3)
-    const settle = (rotations: Quat[]) => relax(area, f.joined.positions, f.joined.skinIndex, f.joined.skinWeight, skinMatrices(f.rest, forward(f.rest, { rotations, translation: [0, 0, 0] })), offset.fill(0))
+    const settle = (rotations: Quat[]) => {
+      const matrices = skinMatrices(f.rest, forward(f.rest, { rotations, translation: [0, 0, 0] }))
+      relax(area, f.joined.positions, matrices, blend(matrices, f.joined.skinIndex, f.joined.skinWeight), offset.fill(0))
+    }
     settle(BONES.map(() => [0, 0, 0, 1]))
     expect(Math.max(...offset.map(Math.abs))).toBeLessThan(1e-6)
     settle(localRotations(f.measures, POSES.armsUp))

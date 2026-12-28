@@ -46,6 +46,18 @@ export function skinMatrices(rest: Vec3[], world: World): Float64Array {
   return out
 }
 
+/** The matrix of every vertex, 3x4 as the bones' own: theirs, by weight. The weights of a vertex come heaviest first. */
+export function blend(matrices: Float64Array, skinIndex: Uint16Array, skinWeight: Float32Array, out = new Float64Array(skinIndex.length * 3)): Float64Array {
+  for (let v = 0, t = 0; v < skinIndex.length; v += 4, t += 12) {
+    for (let k = 0; k < 4 && skinWeight[v + k] > 0; k++) {
+      const w = skinWeight[v + k], b = skinIndex[v + k] * 12
+      if (k) for (let c = 0; c < 12; c++) out[t + c] += w * matrices[b + c]
+      else for (let c = 0; c < 12; c++) out[t + c] = w * matrices[b + c]
+    }
+  }
+  return out
+}
+
 export function skin(positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, out = new Float32Array(positions.length)): Float32Array {
   for (let i = 0; i < positions.length / 3; i++) {
     const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2]
