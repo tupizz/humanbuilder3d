@@ -131,8 +131,8 @@ function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
   }
 }
 
-/** What the next clothes of the same person go on from: how they moved, the rest they were cut for, and where they lie by now. */
-export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array; lay: Float32Array }
+/** What the next clothes of the same person go on from: how they moved, the rest they were cut for, and how they lay in the last picture. */
+export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array; lay?: Float32Array }
 
 /** Seconds in which clothes that were only carried along lie down as they really fall. */
 const SETTLES = 0.35
@@ -158,7 +158,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   lay.set(worn.shirt.positions)
   lay.set(worn.trousers.positions, first)
   /** how much of the shift is still there, and since when it goes away */
-  let share = 0, since: number | undefined, known: Moves | undefined, kept = false
+  let share = 0, since: number | undefined, known: Moves | undefined, kept = false, laid: Float32Array | undefined, borrowed = false
   body.object.add(shirt.mesh, trousers.mesh)
   body.hide(worn.hidden)
   let last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
@@ -172,19 +172,19 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     const move = moving(moves)
     learnt = (pose) => {
       const strange = move(pose, out)
-      if (!strange) return out
+      // to fit what will be learnt in a moment would stop the picture
+      if (!strange || (borrowed && strange < 1)) return out
       const exact = fitted(pose)
       if (strange < 1) for (let i = 0; i < out.length; i++) exact[i] += (1 - strange) * (out[i] - exact[i])
       return exact
     }
   }
-  if (before) {
-    lay.forEach((v, i) => (shift[i] = before.lay[i] - v))
-    share = 1
-    since = performance.now()
-    // the same cloth on another body moves as it did until it has learnt better
-    if (before.moves) learn({ ...before.moves, mean: before.moves.mean.map((v, i) => v + lay[i] - before.cut[i]) })
+  // the same cloth on another body moves as it did until it has learnt better
+  if (before?.moves) {
+    borrowed = true
+    learn({ ...before.moves, mean: before.moves.mean.map((v, i) => v + lay[i] - before.cut[i]) })
   }
+  let start = before?.lay
   return {
     ...body,
     pose(pose, travelled, weights = {}) {
@@ -198,13 +198,21 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (last && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return
       last = { pose: { ...pose, rotations: pose.rotations.slice() }, weights: { ...weights } }
       const cloth = (learnt ?? fitted)(pose)
+      if (start) {
+        for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]
+        start = undefined
+        share = 1
+        since = performance.now()
+      }
       if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
+      laid = cloth
       const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
       live.set(creased(world.position as Vec3[]))
       shirt.move(cloth.subarray(0, first), matrices)
       trousers.move(cloth.subarray(first), matrices)
     },
     learn(moves) {
+      borrowed = false
       learn(moves)
       last = undefined
     },
@@ -215,7 +223,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     },
     handOver() {
       kept = true
-      return { wardrobe: wear, moves: known, cut: lay, lay: lay.map((v, i) => v + share * shift[i]) }
+      return { wardrobe: wear, moves: known, cut: lay, lay: laid?.slice() }
     },
     dispose() {
       body.dispose()

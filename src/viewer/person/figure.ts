@@ -62,7 +62,9 @@ const onStage = ((globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE ??= {})
 export function figure(built: Built, before?: Left): Figure {
   const { whole, person, breaths, plan, mark, folds, hair, roots, atlas, outfit } = built, look = before?.look ?? createLook(), skin = before ? look.skin.material : folding(look.skin.material), bare = skinMesh(whole.body, outfit ? mark.map((k) => (k === MARK.shirt || k === MARK.shorts ? MARK.body : k)) : mark, whole.measures, folds, whole.scale, { ...breaths })
   bare.hide(plan.hidden)
-  const dressed: Clothed | undefined = outfit && clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, whole.measures, coloursOf(person.seed), before?.clothes), body = dressed ?? bare
+  // a copy, because whoever moves this person still goes by the first ones
+  const measures = { ...whole.measures }
+  const dressed: Clothed | undefined = outfit && clothe(bare, { ...outfit, hidden: outfit.hidden.map((h, t) => h | plan.hidden[t]) }, whole.body, measures, coloursOf(person.seed), before?.clothes), body = dressed ?? bare
   const materials = body.mesh.material as THREE.Material[]
   for (const [i, own] of (before?.materials ?? [skin]).entries()) {
     materials[i].dispose()
@@ -135,7 +137,7 @@ export function figure(built: Built, before?: Left): Figure {
     learn,
     wear: (moves) => dressed?.learn(moves),
     reshape({ shape, hair: places, clothes }, grey) {
-      Object.assign(whole.measures, shape.measures)
+      Object.assign(measures, shape.measures)
       body.reshape(shape.body, shape.measures, shape.scale)
       head.reshape(shape.worn)
       const rest = restJoints(shape.measures), at = rest[HEAD]
