@@ -151,7 +151,8 @@ function solveLeg(rig: Rig, pelvisAt: Vec3, pelvis: Quat, pelvisTurn: number, si
   const facing = goal.pitch < -Math.PI / 2 ? goal.yaw + Math.PI : goal.yaw
   let found = [before?.flex ?? 0.2, before?.abd ?? 0, Math.max(0.15, before?.knee ?? 0.3)]
   // the ankle has no axis to turn the foot about the vertical; the hip does, so the two are solved in turns
-  for (let turn = 0; turn < 4; turn++) {
+  let last: { off: number; rot: number } | undefined, gain = 1
+  for (let turn = 0; ; turn++) {
     found = reach(found, [LIMITS.leg.flex, LIMITS.leg.abd, LIMITS.leg.knee], ([flex, abd, knee]) => legChain(rig, pelvisAt, pelvis, side, { flex, abd, knee, rot: leg.rot }).ankle, goal.ankle)
     Object.assign(leg, { flex: found[0], abd: found[1], knee: found[2] })
     // the foot takes its own orientation in the world, whatever the leg does
@@ -163,8 +164,12 @@ function solveLeg(rig: Rig, pelvisAt: Vec3, pelvis: Quat, pelvisTurn: number, si
     const off = Math.atan2(Math.sin(facing - Math.atan2(ahead[0], ahead[2])), Math.cos(facing - Math.atan2(ahead[0], ahead[2])))
     // a foot pointing nearly straight down has no heading to correct; the correction fades as it gets there
     const flatness = clamp((Math.hypot(ahead[0], ahead[2]) - 0.35) / 0.4, 0, 1)
-    if (Math.abs(off * flatness) < 0.002) break
-    leg.rot = within(leg.rot! - sign * off * flatness, LIMITS.leg.rot)
+    // the last word is where the ankle is: a hip turned after it would leave the foot beside its place
+    if (Math.abs(off * flatness) < 0.002 || turn === 4) break
+    // a bent knee swings the shin round with the hip, and the foot turns by less than the hip did: the last turn tells by how much
+    if (last && flatness === 1 && Math.abs(leg.rot! - last.rot) > 1e-4) gain = clamp((off - last.off) / (sign * (leg.rot! - last.rot)), 0.25, 1.5)
+    last = { off, rot: leg.rot! }
+    leg.rot = within(leg.rot! - (sign * off * flatness) / gain, LIMITS.leg.rot)
   }
   return leg
 }
