@@ -87,6 +87,46 @@ describe('a stop', () => {
   })
 })
 
+describe('the arms between a walk and a run', () => {
+  /** elbow, shoulder and thigh of both sides, degrees, 60 a second: a walk, a run from 3 s and a walk again from 8 s, or `late` as much later: what counts is where in a stride it is asked */
+  const film = (patch: PersonPatch, late: number) => {
+    const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), rows: { elbow: number[]; arm: number[]; thigh: number[] }[] = [], landings: number[] = []
+    let down = { l: true, r: true }
+    m.command({ action: 'walk' })
+    for (let i = 0; i < 11 * FPS; i++) {
+      if (i === 3 * FPS + late) m.command({ action: 'run' })
+      if (i === 8 * FPS + late) m.command({ action: 'walk' })
+      const { angles, contact } = m.advance(1 / FPS), of = (get: (s: 'l' | 'r') => number) => (['l', 'r'] as const).map((s) => (get(s) * 180) / Math.PI)
+      for (const s of ['l', 'r'] as const) if (contact[s] && !down[s]) landings.push(i)
+      down = { ...contact }
+      rows.push({ elbow: of((s) => angles[s]!.arm!.elbow!), arm: of((s) => angles[s]!.arm!.flex!), thigh: of((s) => angles[s]!.leg!.flex!) })
+    }
+    return { rows, landings }
+  }
+  type Rows = ReturnType<typeof film>['rows']
+  const fastest = (rows: Rows, of: 'elbow' | 'arm', from: number, to: number) => Math.max(...rows.slice(from + 1, to).flatMap((r, i) => r[of].map((v, k) => Math.abs(v - rows[from + i][of][k]) * FPS)))
+  /** how often it changes its way, by more than 4 degrees */
+  const turns = (rows: Rows, of: 'arm' | 'thigh', k: number, from: number, to: number) => {
+    let n = 0, way = 0, far = rows[from][of][k]
+    for (const r of rows.slice(from, to)) {
+      const by = r[of][k] - far
+      if (way ? by * way > 0 : Math.abs(by) > 4) (way ||= Math.sign(by)), (far = r[of][k])
+      else if (way && Math.abs(by) > 4) n++, (way = -way), (far = r[of][k])
+    }
+    return n
+  }
+  test.each(Object.entries(FIVE).flatMap(([name, patch]) => [0, 12, 24].map((late) => [name, late, patch] as const)))('%s, %i ticks late: they bend and unbend over a whole step or more, and never faster than in the run itself', (_, late, patch) => {
+    const { rows, landings } = film(patch, late), run = [6.5 * FPS, 8 * FPS] as const, step = (landings.filter((i) => i > run[0]).at(2)! - landings.filter((i) => i > run[0]).at(0)!) / 2, mean = rows.map((r) => (r.elbow[0] + r.elbow[1]) / 2)
+    for (const [from, to] of [[3 * FPS + late, 6.5 * FPS], [8 * FPS + late, 10.9 * FPS]]) {
+      for (const of of ['elbow', 'arm'] as const) expect(fastest(rows, of, from, to), of).toBeLessThanOrEqual(fastest(rows, of, ...run) * 1.01)
+      // both elbows together, so that what each does within a stride does not count
+      const a = mean[from], b = mean[to], share = (i: number) => (mean[i] - a) / (b - a), at = (x: number) => { let i = from; while (share(i) < x) i++; return i }
+      expect(at(0.9) - at(0.1)).toBeGreaterThanOrEqual(step)
+      for (const k of [0, 1]) expect(turns(rows, 'arm', k, from, to)).toBeLessThanOrEqual(turns(rows, 'thigh', k, from, to))
+    }
+  })
+})
+
 test('ten people of one size do not walk alike', () => {
   const ten = Array.from({ length: 10 }, (_, i) => style(film(FIVE.man, i + 1, 'walk')))
   expect(apart(ten[0], ten[0])).toBe(0)

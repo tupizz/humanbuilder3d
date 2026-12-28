@@ -67,6 +67,9 @@ const NEXT = 0.29
 /** how long the body takes to take up the way of stairs before the first riser, and to leave it behind the last, seconds: in half of it
  *  the hips sprang 12 cm onto the landing, and the floor would have had to pull them back */
 const ONTO = 0.45
+/** how many strides the arms take from a walk to a run and back: with the legs, in a tenth of a second, an elbow closed at 600 degrees a second */
+export const BENDS = { bend: 1.25, swing: 3 }
+const ARMS = ['armFlex', 'armAbd', 'armRot', 'elbow']
 /** how long the engine takes the body over, and hands it back, seconds */
 const YIELD = 0.35
 
@@ -112,6 +115,8 @@ export class Learned {
   private offset: [number, number]
   private pace = { x: 0, v: 0 }
   private runs = 0
+  /** strides since the arms began to go from a walk to a run, up to all it takes, and back */
+  private bends = 0
   /** how far somebody running round a bend leans into it, to the left, radians */
   private bank = { x: 0, v: 0 }
   /** the lead of the hips changes far more slowly than the gait, or the body would leap ahead */
@@ -374,6 +379,9 @@ export class Learned {
       // the curves of a flight count on one more tread: on the landing the walk takes over as the foot comes down, not when the next step is known
       kind = over?.kind ?? (under.kind === 'up' && next() <= under.y + 0.01 ? 'walk' : under.kind), onStairs = !this.inner.standing && (kind === 'up' || kind === 'down')
     if (onStairs) this.way = kind
+    const { goal: { speed: wish, run: asked }, runSpeed } = this.inner, wants = wish > 0 && (asked || wish > runSpeed * 1.02)
+    // the arms begin as soon as the next step is known to be one, and calm down as soon as nobody wants to run any more
+    this.bends = clamp(this.bends + (((over?.kind ?? under.kind) === 'run' && wants ? 1 : -1) * Math.max(0.9, this.beat.rate) * dt), 0, BENDS.swing)
     this.climb = clamp(this.climb + ((onStairs && this.stairs ? 1 : -1) * dt) / ONTO, 0, 1)
     const near = !this.stairs && !this.inner.standing && (this.edgeWithin(0.3 + 0.5 * speed * unit, e.heading) || Math.abs(feet.l.current.y - feet.r.current.y) > 0.01)
     this.yields = clamp(this.yields + ((onStairs && !this.stairs) || near ? dt : -dt) / YIELD, 0, 1)
@@ -426,7 +434,12 @@ export class Learned {
     // the engine makes a body only where some of it is left to see: solving two of them for one frame is dear
     const whole = g >= 1 && climb < 1e-3, e = whole ? this.mover.outline(moment) : this.mover.pose(moment)
     const p = this.beat.p
-    const level2 = (name: string, at: number, side: Side) => (q < 1 ? w.body(name, at, swing, side) * (1 - q) : 0) + (q > 0 ? r.body(name, at, name === 'armFlex' ? this.swings : 1, side) * q : 0)
+    // the elbows close first, and the arms take up their swing as the run gets quicker
+    const bent = smooth(this.bends / BENDS.bend), swung = smooth(this.bends / BENDS.swing)
+    const level2 = (name: string, at: number, side: Side) => {
+      const arms = ARMS.includes(name), runs = arms ? bent : q
+      return (runs < 1 ? w.body(name, at, swing, side) * (1 - runs) : 0) + (runs > 0 ? r.body(name, at, (name === 'armFlex' ? this.swings : 1) * (arms ? swung / runs : 1), side) * runs : 0)
+    }
     const both = (name: string, at = p, side: Side = 'l') => (stair < 1 ? level2(name, at, side) * (1 - stair) : 0) + (stair > 0 ? steps.body(name, at, 1, side) * stair : 0)
     const onto = (name: string, engine: number) => mix(engine, both(name), g)
 
@@ -713,7 +726,7 @@ export class Learned {
       solved = run()
     }
     for (let pass = 0; pass < 3 && this.clear.lift(solved); pass++) solved = run()
-    for (const side of SIDES) this.palm[side] = this.wristFor(solved.world, side, w.hand(side === 'l' ? p : p + 0.5) * g * (1 - q) * swing, arms[side].pronation ?? 0)
+    for (const side of SIDES) this.palm[side] = this.wristFor(solved.world, side, w.hand(side === 'l' ? p : p + 0.5) * g * (1 - bent) * swing, arms[side].pronation ?? 0)
     if (q === 0 && g >= 1) for (const side of SIDES) if (contact[side] && !this.frame.contact[side]) {
       const knee = solved.angles[side]!.leg!.knee!, like = w.foot('swingKnee', 1, side)
       this.rise.to = clamp(this.rise.to + (knee * Math.abs(knee) - like * Math.abs(like)) / 16, 0, 0.012)
