@@ -265,6 +265,24 @@ export function gathered(g: Garment, by: Float32Array): (posed: Float32Array, sh
   }
 }
 
+/** Spreads along the cloth how each vertex moved against the bone it hangs from, by `much` at each, so that a hem stays one soft line. */
+export function hung(g: Garment, much: Float32Array, rounds: number): (posed: Float32Array, matrix: Float64Array, share?: number) => void {
+  const P = g.positions, moved = [...much.keys()].filter((v) => much[v] > 0.01), place = new Map(moved.map((v, i) => [v, i])), kin = moved.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
+  tris.forEach((a, i) => { const b = tris[i % 3 === 2 ? i - 2 : i + 1]; kin[place.get(a)!]?.add(b); kin[place.get(b)!]?.add(a) })
+  const from = new Float32Array(P.length), next = new Float32Array(moved.length * 3)
+  return (posed, m, share = 1) => {
+    if (!share) return
+    for (let v = 0; v < g.outer * 3; v += 3) for (let k = 0; k < 3; k++) from[v + k] = m[k * 4] * P[v] + m[k * 4 + 1] * P[v + 1] + m[k * 4 + 2] * P[v + 2] + m[k * 4 + 3]
+    for (let round = 0; round < rounds; round++) {
+      kin.forEach((near, i) => {
+        const v = moved[i] * 3
+        for (let k = 0; k < 3; k++) { let sum = 0; for (const o of near) sum += posed[o * 3 + k] - from[o * 3 + k]; next[i * 3 + k] = posed[v + k] + share * much[moved[i]] * (sum / near.size - posed[v + k] + from[v + k]) }
+      })
+      moved.forEach((v, i) => { for (let k = 0; k < 3; k++) posed[v * 3 + k] = next[i * 3 + k] })
+    }
+  }
+}
+
 function angle(from: Vec3, to: Vec3, down: Vec3): number {
   const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(...d) * Math.hypot(...down)
   return Math.acos(Math.max(-1, Math.min(1, (d[0] * down[0] + d[1] * down[1] + d[2] * down[2]) / l)))
