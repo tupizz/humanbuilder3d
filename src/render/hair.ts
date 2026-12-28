@@ -72,6 +72,7 @@ const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.45).add(0.047)
 /**
  * The three paths of light through a hair of Marschner et al. 2003 (off the surface, through it, and once round
  * inside), with fitted curves in place of the integrals across the fibre, plus light that has crossed many hairs.
+ * The curves across the fibre of the second and third path are fitted ones from Karis, "Physically Based Hair Shading in Unreal" (Epic Games, 2016).
  */
 function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const T = f.tangent, V = positionViewDirection as V3

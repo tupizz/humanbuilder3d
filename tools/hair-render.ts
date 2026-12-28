@@ -67,7 +67,10 @@ const WORN = 0.78, TINT = 0.25
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
 
-/** One hair lit from L with the share `open` of the light arriving; adds to out. */
+/**
+ * One hair lit from L with the share `open` of the light arriving; adds to out.
+ * The curves across the fibre of the second and third path are fitted ones from Karis, "Physically Based Hair Shading in Unreal" (Epic Games, 2016).
+ */
 export function fibre(T: V, N: V, V_: V, L: V, light: V, color: V, open: number, thin: number, shift: number, out: V, soft = 1, gloss = 1, floor = 0) {
   const sinL = clamp(dot(T, L), -0.999, 0.999), sinV = clamp(dot(T, V_), -0.999, 0.999)
   const cosL = Math.sqrt(1 - sinL * sinL)
