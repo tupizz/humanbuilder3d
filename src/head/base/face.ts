@@ -153,10 +153,11 @@ function add(out: Float32Array, { data, scale }: Table, row: number, weight: num
   if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
 }
 
-/** The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike. */
+/** `hang` is how far the corners lie below the middle of the lips, mm; about 3 is a level mouth. The rest of it is taken back by the muscle that draws them down, which leaves the mouth as wide as it is.
+ * The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike. */
 function corners(seed: number, hang: number): Expression {
-  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8) + clamp(hang / 16, 0, 0.2), apart = 0.015 * random.normal()
-  return { lip_corner_puller_l: Math.max(0, both + apart), lip_corner_puller_r: Math.max(0, both - apart) }
+  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), lift = clamp((hang - 3) / 7, 0, 0.4), apart = 0.015 * random.normal()
+  return { lip_corner_puller_l: Math.max(0, both + apart), lip_corner_puller_r: Math.max(0, both - apart), lip_corner_depressor_l: -lift, lip_corner_depressor_r: -lift }
 }
 
 /**
@@ -176,7 +177,7 @@ function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: numbe
     pose[`upper_lid_raiser_${side}`] = (rest - upper) / 3.45
     pose[`lid_tightener_${side}`] = Math.max(0, below - lower) / 3.45
     const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
-    pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((21.5 - 3 * sex - old - above) / 7.2, 0, 0.5)
+    pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((21 - 2.5 * sex - 0.5 * old - above) / 7.2, 0, 0.5)
   }
   return pose
 }

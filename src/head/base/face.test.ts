@@ -18,7 +18,6 @@ const MISSING = ['forehead width Ft-Ft']
 const KNOWN: Record<string, Record<string, string>> = {
   men: {
     'jaw width Go-Go, mean': '115.3 for 120.06',
-    'mouth width Ch-Ch, mean': '53.8 for 51.76',
     'philtrum width Cph-Cph, mean': '21.5 for 13.07',
     'philtrum width Cph-Cph, range': '7.7 deviations out',
     'nose length N-Prn, mean': '42.8 for 46.69',
