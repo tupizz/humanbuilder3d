@@ -37,6 +37,10 @@ const TICK = 60
 const OVER = 0.45
 /** Meters over the floor under which a sole is taken to touch it. */
 const SKIM = 0.005
+/** Landings of the left foot that a loop is chosen from: a turn, and the one after it that it runs into. */
+const STRIDES = 3
+/** Share of the flight after which somebody climbs it steadily. */
+const STEADY = 0.2
 const BOX = { size: [0.32, 0.24, 0.24] as Vec3, mass: 4 }
 
 interface Tick { frame: Frame; down: Record<Side, boolean>; box?: Vec3 }
@@ -69,6 +73,12 @@ class Film {
   private tick(t: number): Frame {
     const x = Math.min(this.ticks.length - 1.001, Math.max(0, t * TICK)), i = Math.floor(x)
     return mixed(this.ticks[i].frame, this.ticks[i + 1].frame, x - i)
+  }
+  /** Goes on until the left foot has landed so often after `from`, and a little longer. */
+  strides(from: number, landings: number): this {
+    const limit = this.now + 60
+    for (let t = from, n = 0; this.now < limit; ) { const next = this.lands(t); if (next === Infinity) this.go(0.1); else if (++n === landings) return this.go(0.25); else t = next + 0.1 }
+    throw new Error(`no ${landings} landings after ${from.toFixed(1)} s`)
   }
   down(t: number, s: Side) { return this.ticks[Math.min(this.ticks.length - 1, Math.max(0, Math.round(t * TICK)))].down[s] }
   /** when the left foot comes down for the first time after `t` */
@@ -300,16 +310,16 @@ export function moves(who: Near, rate = 30): Made[] {
   const leans = stay(film, over + CHANGE + 1, film.now, slow, foot(over)), back = film.now
   film.go(CHANGE + 1)
   const off = film.now
-  film.tell({ action: 'walk' }).go(8)
+  film.tell({ action: 'walk' }).go(3).strides(off + 3, STRIDES)
   // a gait stands firm on the floor before first steps and stops are led into it and out of it
   const walk = pinned(cycle(film, off + 3, film.now, rate), rig), halt = film.now
   film.tell({ action: 'stop' }).go(4.5)
   const pace = wayOf(walk)[2] / walk.seconds, gaits: [string, Cut][] = [['walk', walk]]
   let t = film.now
   film.tell({ action: 'walk' }).go(3)
-  for (const [name, c, long] of [['walk-slow', { action: 'walk', speed: pace * 0.72 }, 7], ['walk-fast', { action: 'walk', speed: pace * 1.28 }, 6], ['run', { action: 'run' }, 6]] as const) {
+  for (const [name, c] of [['walk-slow', { action: 'walk', speed: pace * 0.72 }], ['walk-fast', { action: 'walk', speed: pace * 1.28 }], ['run', { action: 'run' }]] as const) {
     t = film.now
-    film.tell(c).go(long)
+    film.tell(c).go(2.5).strides(t + 2.5, STRIDES)
     gaits.push([name, pinned(cycle(film, t + 2.5, film.now, rate), rig)])
   }
   const run = gaits.at(-1)![1], sprint = film.now
@@ -362,14 +372,15 @@ export function moves(who: Near, rate = 30): Made[] {
   // 5. stairs
   for (const direction of ['up', 'down']) {
     const own = new Film(who).go(0.5).tell({ action: 'stairs', direction, riser: 0.17, count: 14 })
-    // some take their time
-    while (own.climbed < 0.9 && own.now < 60) own.go(1)
+    // the third stair is climbed as all that follow, and some take their time
+    while (own.climbed < STEADY && own.now < 60) own.go(0.1)
+    own.strides(own.now, STRIDES)
     clips.push([`stairs-${direction}`, climb(own, rate)])
   }
   return clips.map(([name, c]) => finished(name, /^(start|stop|stairs)/.test(name) ? calmed(c, rate, name === 'stop-run' ? KNEE.run : KNEE.walk) : c, rig))
 }
-/** One turn on the stairs, from the middle of the flight. */
+/** One turn on the stairs, as soon as they are climbed steadily. */
 function climb(film: Film, rate: number): Cut {
-  const y = film.ticks.map((t) => t.frame.place[PELVIS][1]), first = y[0], total = 14 * film.flight.riser, at = (share: number) => y.findIndex((v) => (v - first) / total > share) / TICK
-  return cycle(film, at(0.25), at(0.85), rate, film.flight)
+  const y = film.ticks.map((t) => t.frame.place[PELVIS][1]), total = 14 * film.flight.riser
+  return cycle(film, y.findIndex((v) => (v - y[0]) / total >= STEADY) / TICK, film.now, rate, film.flight)
 }
