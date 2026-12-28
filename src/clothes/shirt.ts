@@ -30,6 +30,9 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
   m = cut(refine(m, (a, b) => Math.min(Math.abs(sleeve(a)), Math.abs(sleeve(b))) < 0.03 && apart(a, b) > 0.011), sleeve)
   // points along the stitches of each hem keep them in line
   m = cut(m, (a) => sleeve(a) - SEAM, Part.cloth)
+  // the top of the shoulder is an outline from every side
+  const cap = (a: Anchor) => { const q = place(a); return q[1] - S[1] + 0.35 * (Math.abs(q[0]) - S[0]) > -0.02 && Math.abs(q[0]) > 0.09 }
+  m = refine(m, (a, b) => cap(a) && cap(b) && apart(a, b) > 0.018)
   // an oval through a point under the notch, whose pit it spans, and the seventh vertebra
   let front = 0
   for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.04 && Math.abs(p[i + 1] - notch) < 0.02) front = Math.max(front, p[i + 2])
