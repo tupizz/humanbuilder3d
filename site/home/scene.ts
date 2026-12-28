@@ -20,7 +20,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
 
   let options: PersonOptions = { ...FIRST }, person = createPerson(options), walks = false
   const upcoming = (from: Person) => { const a = next(from.seed); return [createPerson({ seed: a }), createPerson({ seed: next(a) })] }
-  await people.prepare([person, ...upcoming(person)], { scene, progress: ({ share }) => progress({ part: 'people', share }) })
+  await people.prepare([person], { scene, progress: ({ share }) => progress({ part: 'people', share }) })
   const human: Human = await people.add(person)
   const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
   frame()
@@ -91,10 +91,12 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     if (mine !== person) return
     frame()
     if (walks) say()
-    void people.prepare(upcoming(person), { scene })
+    void people.prepare(upcoming(person), { scene }).catch(() => {})
   })
   return () => {
     live = true
     tell()
+    // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then
+    void people.prepare(upcoming(person), { scene }).catch(() => {})
   }
 }

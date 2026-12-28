@@ -4,6 +4,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type BrowserContextOptions, type Page } from 'playwright'
 import { serve } from './serve.ts'
@@ -61,7 +62,7 @@ try {
     const began = Date.now()
     await page.goto(base + address)
     await ready(page)
-    console.log(name, 'ready after', Date.now() - began, 'ms', await page.evaluate('JSON.stringify(window.STEPS)'))
+    console.log(name, 'load', loadavg()[0].toFixed(0), 'ready after', Date.now() - began, 'ms', await page.evaluate('JSON.stringify(window.STEPS)'))
     await act(page)
     await cdp.send('Page.stopScreencast')
     const list = shots.map(({ file, at }, i) => `file '${file}'\nduration ${((shots[i + 1]?.at ?? at + 0.5) - at).toFixed(4)}`).join('\n')
