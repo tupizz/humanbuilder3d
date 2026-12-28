@@ -40,6 +40,8 @@ sun.shadow.normalBias = 0.02
 scene.add(sun)
 ```
 
+[Light and shadow](guide/light.md) says what each setting does.
+
 ## `height is 168, outside 1.4 to 1.92`
 
 Heights are in meters. The error names the range for this person, and [parameters.md](parameters.md) lists all of them.
@@ -57,6 +59,8 @@ Show each one as it is ready:
 ```ts
 for (const seed of [1, 2, 3]) people.add({ seed }, { at: [seed - 2, 0, -1] }).catch(console.error)
 ```
+
+[Several people and distance](guide/many.md) has more about this.
 
 ## The memory keeps growing
 

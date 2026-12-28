@@ -18,6 +18,26 @@ Today it makes adults from 18 to 90. Children, carrying things and crowds are pl
 three.js gives each light a shadow map of 512 pixels, and at that size the shadow of the chin on the neck comes out shorter than it should.
 For a sharper one, raise `light.shadow.mapSize`, as [examples/own-lights](examples/own-lights) does.
 
+## Documentation
+
+- [Start in five minutes](docs/guide/start.md), also [in Portuguese](docs/guide/pt/start.md)
+- [Install](docs/install.md), also [in Portuguese](docs/pt/install.md)
+- [Create people](docs/guide/people.md)
+- [Face, skin, hair and clothes](docs/guide/face.md)
+- [Movement](docs/guide/movement.md)
+- [Life and gaze](docs/guide/life.md)
+- [Light and shadow](docs/guide/light.md)
+- [Several people and distance](docs/guide/many.md)
+- [API](docs/api.md)
+- [Options of a person](docs/parameters.md)
+- [Serve the files from another address](docs/serving-files.md)
+- [If your project uses WebGLRenderer](docs/webgl-renderer.md)
+- [When something goes wrong](docs/troubleshooting.md)
+- [Examples](examples/README.md)
+
+For those who work on the library:
+
+- [Contributing](CONTRIBUTING.md)
 - [The plan](docs/plano.md)
 - [The contract](docs/contract.md): how the parts fit together, and what may be used
 - [Sources](docs/SOURCES.md): every published number the code relies on

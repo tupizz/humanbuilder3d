@@ -12,6 +12,8 @@ Installing the repository itself, with `github:tupizz/humanbuilder3d`, does not 
 
 With TypeScript, also run `npm install -D @types/three`.
 
+[Start in five minutes](guide/start.md) goes from an empty folder to a person who walks.
+
 ## Vite
 
 There is nothing to configure in development.
@@ -65,7 +67,7 @@ renderer.setAnimationLoop((ms) => {
 The renderer must be a `WebGPURenderer`. It also runs in browsers that only have WebGL 2.
 If yours is a `WebGLRenderer`, read [webgl-renderer.md](webgl-renderer.md).
 
-Lights and shadows for people are in [examples/own-lights](../examples/own-lights).
+Lights and shadows for people are in [examples/own-lights](../examples/own-lights), and [Light and shadow](guide/light.md) explains them.
 
 ## React Three Fiber
 
