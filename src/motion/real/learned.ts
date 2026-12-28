@@ -42,6 +42,8 @@ interface Fall { y: number; v: number; a: number }
 const COMMON = { riser: 0.162, leaves: 0.62, share: 0.55 }
 /** how quickly the height of the body follows the treads, a second */
 const CARRY = 14
+/** how much faster than planned a foot may roll off the floor */
+const HURRY = 2.5
 /** a point this far ahead of a foot on a tread is on the next one, metres */
 const NEXT = 0.29
 /** how long the body takes to take up the way of stairs before the first riser, and to leave it behind the last, seconds: in half of it
@@ -59,7 +61,7 @@ const lowest = (shape: FootShape, goal: FootGoal) => {
   return Math.min(s.heel[1], s.ball[1], s.toe[1])
 }
 
-interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3; /** higher and further back than the recorded path, for the edges of the steps */ raised: number; rate: number; back: number; high?: number; /** the lowest point of the sole as it left */ low: number }; goal: FootGoal; /** the pitch the engine gives a foot that sets off, without its shaking */ heel: { x: number; v: number } }
+interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3; /** higher and further back than the recorded path, for the edges of the steps */ raised: number; rate: number; back: number; high?: number; /** the lowest point of the sole as it left */ low: number }; goal: FootGoal; /** the pitch the engine gives a foot that sets off, without its shaking */ heel: { x: number; v: number }; /** how far the foot on the floor has rolled, 0 to 1 */ rolled?: { of: Step; u: number } }
 
 export class Learned {
   readonly mover: Mover
@@ -446,7 +448,9 @@ export class Learned {
         st.takeoff = undefined
         const nominal = c.strike + 2 * c.time * (c.kind === 'run' ? clamp(r.scale('stance'), 0.25, 0.45) : clamp(of(c.kind).scale('stance'), 0.57, 0.7))
         const lift = c.lift < Infinity ? c.lift : nominal
-        const u = clamp((this.time - c.strike) / Math.max(0.1, lift - c.strike), 0, 1)
+        // the plan may call a foot away earlier than it had said: the heel hurries then, and does not jump to the end of its roll
+        const long = Math.max(0.1, lift - c.strike), due = clamp((this.time - c.strike) / long, 0, 1), u = st.rolled?.of === c ? Math.min(due, st.rolled.u + (HURRY * dt) / long) : due
+        st.rolled = { of: c, u }
         const full = c.strike < -1e8 ? 0 : smooth(c.gait * 1.1) * (c.lift < Infinity || u < 0.5 ? 1 : 0)
         const share = (u < 0.4 ? full : full * g) * (1 - alone)
         // out of standing the engine lifts the heel for hips that shake by a millimetre as the other foot goes
