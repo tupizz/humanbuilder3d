@@ -197,7 +197,8 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   const far = clamp(log2(max(fwidth(uv.x).mul(ATLAS_COLUMNS * 128), 1)).div(2.5), 0, 1)
   const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
   const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)
-  const isWhite = mix(among, smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), single)
+  // The soft edges of both choices reach past nothing: without grey there is no white hair.
+  const isWhite = mix(among, smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), single).mul(share.mul(10).min(1))
   // Each hair absorbs a little more or less, and the tip, which has seen most sun, the least.
   const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(mix(colorNode(root.color), colorNode(rgb), smoothstep(root.reach * 0.3, root.reach, hair.w)), colorNode(white), isWhite).pow(vec3(absorb)), 1)
