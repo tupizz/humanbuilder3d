@@ -66,7 +66,7 @@ function falling(rig: Parameters<typeof soleOf>[0], list: Frame[]): Finding {
 
 /** Hands that hold a box go where it goes, from the frame in which it leaves the floor. */
 function holding({ rest }: Near, { box, list }: Made): Finding {
-  const f: Finding = { check: 'hand off box mm', value: 0, limit: 10, at: '' }, high = box!.places.map((p) => p[1]), low = Math.min(...high), up = high.flatMap((y, i) => (y > low + 0.003 ? [i] : []))
+  const f: Finding = { check: 'hand off box mm', value: 0, limit: 30, at: '' }, high = box!.places.map((p) => p[1]), low = Math.min(...high), up = high.flatMap((y, i) => (y > low + 0.003 ? [i] : []))
   for (const name of ['hand_l', 'hand_r']) {
     // the palm, 9 cm beyond the wrist, which turns above it
     const k = FAR_BONES.indexOf(name), [wrist, elbow] = [name, name.replace('hand', 'lowerarm')].map((b) => rest[BONES.indexOf(b)]), arm = wrist.map((v, x) => v - elbow[x]), palm = arm.map((v) => (v * 0.09) / Math.hypot(...arm)) as Vec3

@@ -176,6 +176,11 @@ function calmed(c: Cut, rate: number, most: number): Cut {
     for (let pass = 0; pass < 6; pass++) {
       const bends = list.map(bend), near = new Set<number>()
       for (let i = 1; i < n; i++) if (Math.abs(bends[i] - bends[i - 1]) * rate > most) for (let k = i - 3; k <= i + 2; k++) if (k > 0 && k < n - 1) near.add(k)
+      // nor does a knee turn back for a frame or two and go on
+      for (let i = 1; i + 2 < n; i++) {
+        const [a, b, ...on] = [0, 1, 2, 3].map((k) => (i + k < n ? bends[i + k] - bends[i + k - 1] : 0)), back = Math.sign(b)
+        if (Math.min(-a * back, Math.abs(b), Math.max(...on.map((v) => -v * back))) > 1.5) for (let k = i - 1; k <= i + 3; k++) if (k > 0 && k < n - 1) near.add(k)
+      }
       if (!near.size) break
       const was = list.map((f) => ({ turn: [...f.turn], place: [...f.place] }))
       for (const i of near) { const m = mixed(was[i], mixed(was[i - 1], was[i + 1], 0.5), 0.5); for (const b of [knee, foot, ball]) { list[i].turn[b] = m.turn[b]; list[i].place[b] = m.place[b] } }
@@ -249,8 +254,10 @@ function pinned(c: Cut, rig: Rig): Cut {
       const one = (c.loops || i - a >= 0 ? by[(i - a + n) % n] : undefined) ?? [0, 0], two = (c.loops || i + z < n ? by[(i + z) % n] : undefined) ?? [0, 0], u = soft(a / (a + z))
       by[i] = [one[0] + (two[0] - one[0]) * u, one[1] + (two[1] - one[1]) * u]
     }
-    // and it leaves the floor for good, not along it
-    const low = heights.map((h, i) => (down[i] ? 0 : Math.max(0, SKIM + 0.001 - h))), near = (i: number) => (c.loops || (i >= 0 && i < n) ? low[(i + n) % n] : 0), up = low.map((v, i) => (down[i] ? 0 : Math.max(v, near(i - 1) / 2, near(i + 1) / 2)))
+    // and it leaves the floor for good, not along it; on stairs a toe may cut the corner of a tread between two frames
+    const at = (i: number) => soles[(i + n) % n].map((p) => p.map((v, k) => v + (i >= n ? way[k] : i < 0 ? -way[k] : 0))), corner = (i: number) => (c.edge === undefined ? 0 : Math.max(0, ...[0.25, 0.5, 0.75].flatMap((u) => at(i).map((p, k) => { const q = at(i + 1)[k]; return floor(p[2] + (q[2] - p[2]) * u) - p[1] - (q[1] - p[1]) * u }))))
+    const low = heights.map((h, i) => { const cut = Math.max(corner(i), corner(i - 1)); return down[i] ? 0 : Math.max(0, SKIM + 0.001 - h, cut > 0.001 ? cut + 0.002 : 0) }), near = (i: number) => (c.loops || (i >= 0 && i < n) ? low[(i + n) % n] : 0)
+    const up = low.map((v, i) => (down[i] ? 0 : Math.max(v, ...[1, 2, 3].map((d) => Math.max(near(i - d), near(i + d)) * (1 - d / 4)))))
     by.forEach((v, i) => { for (const [name, share] of [['calf', 0.5], ['foot', 1], ['ball', 1]] as const) { const p = list[i].place[far(`${name}_${s}`)]; p[0] += v![0] * share; p[1] += up[i] * share; p[2] += v![1] * share } })
   }
   return { ...c, list }
@@ -356,7 +363,7 @@ export function moves(who: Near, rate = 30): Made[] {
     while (own.climbed < 0.9 && own.now < 60) own.go(1)
     clips.push([`stairs-${direction}`, climb(own, rate)])
   }
-  return clips.map(([name, c]) => finished(name, /^st(art|op)/.test(name) ? calmed(c, rate, name === 'stop-run' ? KNEE.run : KNEE.walk) : c, rig))
+  return clips.map(([name, c]) => finished(name, /^(start|stop|stairs)/.test(name) ? calmed(c, rate, name === 'stop-run' ? KNEE.run : KNEE.walk) : c, rig))
 }
 /** One turn on the stairs, from the middle of the flight. */
 function climb(film: Film, rate: number): Cut {
