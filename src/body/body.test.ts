@@ -192,20 +192,24 @@ describe.each(EXTREMES)('%s', (_, patch) => {
   })
 })
 
-// what the critics named, on the five bodies every picture shows; a rule may only be tightened
+// The body tested here is the drawn one. The people of the product wear the learned body, tested in learned.test.ts, so none
+// of what this one misses is on their skin: it shows only on the sheets of tools/ and where a laboratory uses it as a stand-in.
+// It knows nothing of age, and the years now change the sizes, so the muscular man (once 35) and the heavy woman (once 65) are 30 here.
+// What the critics named, on the five bodies every picture shows; a rule may only be tightened.
 const SHOWN: [string, PersonPatch][] = [
   ['lean man', { sex: 1, age: 28, height: 1.78, fat: 0.11, muscle: 20 }],
   ['average woman', { sex: 0, age: 30, height: 1.63, fat: 0.3, muscle: 17.6 }],
-  ['muscular man', { sex: 1, age: 35, height: 1.77, fat: 0.13, muscle: 25.5 }],
+  ['muscular man', { sex: 1, age: 30, height: 1.77, fat: 0.13, muscle: 25.5 }],
   ['heavy man', { sex: 1, age: 45, height: 1.74, fat: 0.36, muscle: 22.5 }],
-  ['heavy woman', { sex: 0, age: 65, height: 1.6, fat: 0.43, muscle: 17.5 }],
+  ['heavy woman', { sex: 0, age: 30, height: 1.6, fat: 0.43, muscle: 17.5 }],
 ]
 describe.each(SHOWN)('standing form of the %s', (name, patch) => {
-  /** a rule the form does not meet yet: it fails here the day it is met, so the list below can only shrink */
-  const rule = (title: string, unmet: string[], check: () => void) => (unmet.includes(name) ? test.fails : test)(title, { timeout: 180_000 }, check)
+  /** `unmet` says, by body, what one would see of a rule that it does not meet. That test fails the day the rule is met, so the list can only shrink. */
+  const rule = (title: string, unmet: Record<string, string>, check: () => void) =>
+    name in unmet ? test.fails(`${title} - not yet: ${unmet[name]}`, { timeout: 180_000 }, check) : test(title, { timeout: 180_000 }, check)
   const hip = () => hipProbes(of(patch).body), shoulder = () => shoulderProbes(of(patch).body)
 
-  rule('hip and thigh sizes lie within half a residual deviation', ['heavy man'], () => {
+  rule('hip and thigh sizes lie within half a residual deviation', { 'heavy man': 'his seat is 8 mm too wide and too deep and his thigh 16 mm too thick, which the eye takes for a slightly heavier man' }, () => {
     const { body } = of(patch), m = body.measures, t = patch.sex ? male : female
     const level = (y: number, x = 0) => section(body.positions, body.indices, [x, y, 0], [0, 1, 0])
     const seat = level(m.heights.buttock)
@@ -213,33 +217,45 @@ describe.each(SHOWN)('standing form of the %s', (name, patch) => {
     expect(Math.abs(seat.depth - m.depth.buttock) / t.buttockdepth.res).toBeLessThanOrEqual(0.5)
     expect(Math.abs(level(m.heights.crotch - 0.025, m.joints.knee[0]).girth - m.girth.thigh) / t.thighcircumference.res).toBeLessThanOrEqual(0.5)
   })
-  rule('the fold under the buttock lies at its height and is deep on its inner side', ['average woman', 'heavy man'], () => {
+  rule('the fold under the buttock lies at its height and is deep on its inner side', {
+    'average woman': 'the fold under her buttock sits 5 mm too low, so the seat looks a little long',
+    'heavy man': 'the fold under his buttock sits 6 mm too low, so the seat looks a little long',
+  }, () => {
     const { foldBelowCrotch, foldDepth } = hip()
     expect(Math.abs(foldBelowCrotch - (patch.sex ? 0.023 : 0.027))).toBeLessThanOrEqual(0.005)
     expect(foldDepth).toBeGreaterThanOrEqual(0.004)
   })
-  rule('the fold is gone beyond two thirds of the thigh', ['muscular man', 'heavy man', 'heavy woman'], () => expect(hip().foldOutside).toBeLessThan(0.001))
-  rule('the seat is two masses', [], () => expect(hip().cleft).toBeGreaterThan(0.01))
-  rule('the front turns in below the belly without a plane or a corner', ['heavy man'], () => {
+  rule('the fold is gone beyond two thirds of the thigh', {
+    'muscular man': 'the fold under his buttock runs on round the outside of the thigh as a line 4 mm deep, like the edge of tight shorts',
+    'heavy man': 'the fold under his buttock runs on round the outside of the thigh as a line 3 mm deep, like the edge of tight shorts',
+    'heavy woman': 'the fold under her buttock runs on round the outside of the thigh as a faint line 2 mm deep',
+  }, () => expect(hip().foldOutside).toBeLessThan(0.001))
+  rule('the seat is two masses', {}, () => expect(hip().cleft).toBeGreaterThan(0.01))
+  rule('the front turns in below the belly without a plane or a corner', { 'heavy man': 'from the side, a flat strip of 3 cm and an edge show under his belly, where flesh would round off' }, () => {
     const { flat, corner } = hip()
     expect(flat).toBeLessThan(0.03)
     expect(corner).toBeLessThan(20)
   })
-  // retired with the drawn body: it moves with the girdle that movement was tuned on, not the one its shoulder was drawn for,
-  // so three men rise 4.7 to 5.7 cm here, and the heavy man's skin crosses itself in the rule below
-  rule('the skin over the shoulder rises six centimetres with the arm and moves forward with it', ['average woman', 'heavy woman', 'lean man', 'muscular man', 'heavy man'], () => {
+  // it moves with the girdle that the movement was tuned on, not with the one its shoulder was drawn for
+  rule('the skin over the shoulder rises six centimetres with the arm and moves forward with it', {
+    'lean man': 'with his arms up the shoulder rises 5.7 cm, which passes, but with the arms ahead it stays back as if the arm were pinned on',
+    'average woman': 'with her arms up the shoulder rises 4.6 cm and looks low beside the neck, and with the arms ahead it stays back',
+    'muscular man': 'with his arms up the shoulder rises 5 cm and looks low beside the neck, and with the arms ahead it stays back',
+    'heavy man': 'with his arms up the shoulder rises 4.8 cm and looks low beside the neck, and with the arms ahead it stays back',
+    'heavy woman': 'with her arms up the shoulder rises 4.4 cm and looks low beside the neck, and with the arms ahead it stays back',
+  }, () => {
     const { rise, forward } = shoulder()
     expect(rise).toBeGreaterThanOrEqual(0.06)
     expect(forward).toBeGreaterThan(0.02)
   })
-  rule('a raised arm neither tears, folds, crosses itself nor loses volume', ['heavy man'], () => {
+  rule('a raised arm neither tears, folds, crosses itself nor loses volume', { 'heavy man': 'with his arm 75 degrees ahead, the skin in front of the armpit cuts through itself, a jagged line in the crease' }, () => {
     for (const { name, stretch, folds, crossings, volume } of raisedProbes(of(patch).body)) {
       expect(stretch, name).toBeLessThanOrEqual(2.5)
       expect([folds, crossings], name).toEqual([0, 0])
       expect(volume, name).toBeLessThanOrEqual(0.05)
     }
   })
-  rule('the deltoid is fullest below the bone and dips by the middle of the arm', [], () => expect(shoulder().deltoid).toBeGreaterThan(1.05))
+  rule('the deltoid is fullest below the bone and dips by the middle of the arm', {}, () => expect(shoulder().deltoid).toBeGreaterThan(1.05))
 })
 
 test('the same record gives the same bytes', () => {

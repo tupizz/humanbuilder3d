@@ -10,6 +10,7 @@ import { createRig } from '../motion/solver.ts'
 import { learnedMeasures } from '../person/learned.ts'
 import { measure } from '../person/measure.ts'
 import { createPerson, weightOf, type Person } from '../person/person.ts'
+import { carry } from '../person/posture.ts'
 import { askedNotch, askedSizes, solve, tape } from '../person/solve.ts'
 import { bodyDensity, targets } from '../person/targets.ts'
 import { fold, readFolds } from './folds.ts'
@@ -20,7 +21,7 @@ import type { Quat } from './quat.ts'
 import { relax, relaxed } from './relax.ts'
 import { restJoints } from './rig.ts'
 import { bone, BONES } from './skeleton.ts'
-import { bare, learnedSkin, MARK, readSkin } from './skin.ts'
+import { bare, learnedSkin, refill, MARK, readSkin } from './skin.ts'
 import { section } from './tape.ts'
 import { signedVolume } from './topology.ts'
 
@@ -39,7 +40,7 @@ for (const sex of [0, 1]) for (const height of sex ? [1.5, 2.08] : [1.4, 1.92]) 
 const rms = (list: number[]) => Math.sqrt(list.reduce((s, v) => s + v * v, 0) / list.length)
 /** the finished skin measured from outside, knowing nothing of how it was solved */
 function look(p: Person) {
-  const asked = targets(p), body = solve(p, asked), skin = bare(DATA, body.numbers), s = body.scale
+  const asked = targets(p), body = solve(p, asked), s = body.scale, skin = learnedSkin(DATA, body).positions.subarray(0, DATA.count * 3).map((v) => v / s)
   let low = Infinity, high = -Infinity, heel = Infinity, toe = -Infinity
   for (let i = 1; i < skin.length; i += 3) (low = Math.min(low, skin[i])), (high = Math.max(high, skin[i]))
   for (let i = 0; i < skin.length; i += 3) if (skin[i] > 0 && skin[i + 1] - low < 0.05) (heel = Math.min(heel, skin[i + 2])), (toe = Math.max(toe, skin[i + 2]))
@@ -173,12 +174,18 @@ describe('the skin', () => {
     expect(Math.max(...moved.map(reach))).toBeLessThan(0.2)
   })
 
-  test('the waistband is level at its height, and the body under it is the same wherever it lies', () => {
+  // a bent trunk is tipped, so its band slides further over the coarse net; a shorter reach of the band would bring 0.5 mm but turns triangles over
+  for (const [name, posture, usual] of [['straight', { back: 0, pelvis: 0, head: 0 }, 0.0005], ['bent', undefined, 0.0008]] as const) test(`the waistband is level at its height, and the ${name} body under it is the same wherever it lies`, () => {
     const changes: number[] = []
     let slope = 0
-    for (const p of drawn.slice(0, 24)) {
-      const body = solve(p, targets(p)), worn = learnedSkin(DATA, body).positions.subarray(0, DATA.count * 3), still = bare(DATA, body.numbers), low = still.reduce((a, v, i) => (i % 3 === 1 ? Math.min(a, v) : a), Infinity)
+    for (const one of drawn.slice(0, 24)) {
+      // the years bend a back too
+      const p = posture ? { ...one, posture, age: Math.min(one.age, 30) } : one, body = solve(p, targets(p)), worn = learnedSkin(DATA, body).positions.subarray(0, DATA.count * 3), still = bare(DATA, body.numbers)
+      const volume = signedVolume(still, DATA.indices) * body.scale ** 3
+      if (body.bend) carry(body.bend, still, DATA.skinIndex, DATA.skinWeight, DATA.count)
+      const low = still.reduce((a, v, i) => (i % 3 === 1 ? Math.min(a, v) : a), Infinity)
       for (let i = 0; i < still.length; i++) still[i] = (still[i] - [0, low, body.ankle][i % 3]) * body.scale
+      if (body.bend) refill(DATA, still, volume)
       slope = Math.max(slope, ...DATA.band.hem.map((v) => Math.abs(worn[v * 3 + 1] - body.waistband)))
       for (let y = body.waistband - 0.08; y < body.waistband + 0.14; y += 0.01) {
         const [a, b] = [still, worn].map((q) => section(q, DATA.indices, [0, y, 0.02], [0, 1, 0]))
@@ -186,8 +193,9 @@ describe('the skin', () => {
       }
     }
     changes.sort((a, b) => a - b)
+    console.log(`waistband of the ${name}, mm: 95 % under`, (changes[Math.floor(changes.length * 0.95)] * 1000).toFixed(2), 'worst', (changes.at(-1)! * 1000).toFixed(2))
     expect(slope).toBeLessThan(0.001)
-    expect(changes[Math.floor(changes.length * 0.95)]).toBeLessThan(0.0005)
+    expect(changes[Math.floor(changes.length * 0.95)]).toBeLessThan(usual)
     // a crease in the flank of a heavy person that lies between two rows
     expect(changes.at(-1)).toBeLessThan(0.003)
   }, 30_000)
