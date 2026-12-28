@@ -17,8 +17,9 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   // Before white hair the skin itself is what a gap may show; a dark one would be a hole.
   const pale = Math.min(1, 1.6 * spec.grey)
   // What shines back from under white hair is white. It lies in the shade of the hair, so it is never lighter than that.
-  // Seen between pulled or clipped hairs the colour of the hair alone would look orange on the skin.
-  const plain = spec.cut === 'tied' ? 0.45 : spec.cut === 'short' ? 0.8 * smoothstep(22, 12, spec.top) : 0, even = spec.color.reduce((sum, c, k) => sum + c ** 0.85 * [0.21, 0.72, 0.07][k], 0)
+  // Seen between pulled, clipped or flat hairs the colour of the hair alone would look orange on the skin.
+  const flat = (spec.cut === 'medium' || spec.cut === 'long') && (spec.curl === 'straight' || spec.curl === 'wavy') && spec.parting !== null
+  const plain = spec.cut === 'tied' ? 0.45 : spec.cut === 'short' ? 0.8 * smoothstep(22, 12, spec.top) : flat ? 0.85 : 0, even = spec.color.reduce((sum, c, k) => sum + c ** 0.85 * [0.21, 0.72, 0.07][k], 0)
   const cast = (k: number, deep: number) => lerp(1.5 * lerp(spec.color[k] ** 0.85, even, plain), spec.white[k] * lerp(0.6, 0.85, deep), pale)
   const brow = browShade(places, spec, person.seed)
   const hung = spec.cut === 'long' && spec.curl !== 'coily'
@@ -47,7 +48,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density)
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
-    let under = 0.8 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, falls ? 26 : 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(spec.curl === 'coily' ? 1 : 0, smoothstep(6, 18, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    let under = (flat ? lerp(0.8, 0.95, smoothstep(30, 12, Math.abs(scalp.parting(q)))) : 0.8) * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, falls ? 26 : 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(spec.curl === 'coily' ? 1 : 0, smoothstep(6, 18, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
     // Between braids one looks at the skin itself.
     if (roped) under *= 0.45
     // So one does between twists over the temple and at the whorl, where they part.
