@@ -84,9 +84,15 @@ test('shorter legs take quicker steps and longer ones longer steps', () => {
   expect(tall.seconds).toBeGreaterThan(short.seconds)
 })
 
+/** Metres and seconds of a stride, over whole ones from landing to landing of the left foot: the speed of one instant goes up and down within a stride. */
+function strides(moments: Moment[]) {
+  const lands = moments.flatMap((m, i) => (i > 180 && m.frame.contact.l && !moments[i - 1].frame.contact.l ? [i] : [])), [a, b] = [lands[0], lands.at(-1)!], n = lands.length - 1
+  return { length: (moments[b].frame.com[2] - moments[a].frame.com[2]) / n, seconds: (b - a) / 60 / n }
+}
+
 test('an old person takes shorter, slower steps than a young one of the same build', () => {
-  const at = (age: number) => go(of({ sex: 1, age, height: 1.72, fat: 0.24 }), { action: 'walk' }, 6)
+  const at = (age: number) => strides(go(of({ sex: 1, age, height: 1.72, fat: 0.24 }), { action: 'walk' }, 8))
   const young = at(30), old = at(78)
-  expect(old.at(-1)!.frame.speed).toBeLessThan(young.at(-1)!.frame.speed)
-  expect(old.at(-1)!.frame.speed * stride(old).seconds).toBeLessThan(young.at(-1)!.frame.speed * stride(young).seconds)
+  expect(old.length / old.seconds).toBeLessThan(young.length / young.seconds)
+  expect(old.length).toBeLessThan(young.length)
 })
