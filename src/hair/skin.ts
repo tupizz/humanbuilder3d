@@ -17,8 +17,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   // Before white hair the skin itself is what a gap may show; a dark one would be a hole.
   const pale = Math.min(1, 1.6 * spec.grey)
   // What shines back from under white hair is white. It lies in the shade of the hair, so it is never lighter than that.
-  // Seen between pulled hairs the colour of the hair alone would look orange on the skin.
-  const plain = spec.cut === 'tied' ? 0.45 : 0, even = spec.color.reduce((sum, c, k) => sum + c ** 0.85 * [0.21, 0.72, 0.07][k], 0)
+  // Seen between pulled or clipped hairs the colour of the hair alone would look orange on the skin.
+  const plain = spec.cut === 'tied' ? 0.45 : spec.cut === 'short' ? 0.8 * smoothstep(22, 12, spec.top) : 0, even = spec.color.reduce((sum, c, k) => sum + c ** 0.85 * [0.21, 0.72, 0.07][k], 0)
   const cast = (k: number, deep: number) => lerp(1.5 * lerp(spec.color[k] ** 0.85, even, plain), spec.white[k] * lerp(0.6, 0.85, deep), pale)
   const brow = browShade(places, spec, person.seed)
   const hung = spec.cut === 'long' && spec.curl !== 'coily'
@@ -65,7 +65,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // White hair hands the light on from hair to hair.
     paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * pale))
     // And it has no shine of its own: the more hair lies over it, the less. The ramp is wider than the triangles of the head, or its edge would show them.
-    const matt = density * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))) * (roped ? 0.45 : 1)
+    const bearded = beard * smoothstep(1, 5, spec.beardLength), matt = Math.max(0.65 * bearded, density * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))) * (roped ? 0.45 : 1))
     paint.oil[to] *= 1 - matt
     const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * pale) * open * (falls ? 0.5 : 1)
     // The skin material darkens by 0.38 of the cavity; the colour below is dark enough already.
@@ -77,9 +77,9 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const layers = hung ? smoothstep(25, 60, d) * smoothstep(12, 35, Math.abs(scalp.parting(q))) * (1 - parts) * (1 - pale) : tied ? 0.32 * smoothstep(12, 30, d) * (1 - pale) : 0
     // Curls that stand up shade each other, and the light of the page does not know that they shade the skin between them too.
     const shut = spec.curl === 'coily' || spec.curl === 'curly' ? 1 - 0.65 * pale * smoothstep(25, 60, length) * smoothstep(6, 24, d) : 1
-    const shade = Math.max(under, Math.min(1, tinted), soft, 0.8 * beard * (1 - pale) * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
-    // Between the hairs of a white beard one sees the skin, a third of the way to their colour, and less towards its edge.
-    const chin = 0.33 * pale * beard ** 2 * smoothstep(1, 5, spec.beardLength)
+    const shade = Math.max(under, Math.min(1, tinted), soft, 0.8 * bearded * (1 - pale), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
+    // Between the hairs of a white beard one sees those that lie below, and towards its edge the skin.
+    const chin = 0.6 * pale * bearded ** 1.5
     if (chin > 0) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] += (spec.white[k] - paint.color[to * 3 + k]) * chin
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * pale, 14 * layers), (cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * shut * (falls ? lerp(1.6, 1, pale) : 1) * (1 + 5 * layers) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
   }
