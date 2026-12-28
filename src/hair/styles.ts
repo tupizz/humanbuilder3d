@@ -81,7 +81,7 @@ export const STYLES = {
 
   boxbraids: { cut: 'braids', curls: ['coily'], men: 4, women: 16, older: 0.4, top: [180, 420], way: 'parted', parting: [0, 30], heaviest: 20 },
   cornrows: { cut: 'braids', curls: ['coily'], men: 7, women: 7, older: 0.3, top: [60, 200], way: 'back' },
-  locs: { cut: 'locs', curls: ['coily'], men: 5, women: 6, older: 0.6, top: [150, 330], way: 'parted', parting: [0, 30], heaviest: 20 },
+  locs: { cut: 'locs', curls: ['coily'], men: 5, women: 6, older: 0.6, top: [215, 340], way: 'parted', parting: [0, 30], heaviest: 20 },
   twists: { cut: 'locs', curls: ['coily'], men: 7, women: 2, older: 0.2, top: [38, 58], side: [8, 12], fade: [0.4, 0.7], way: 'whorl' },
 } satisfies Record<string, Style>
 
