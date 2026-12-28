@@ -13,8 +13,8 @@ import { wearing, type Outfit } from './outfit.ts'
 
 /** The bones that bend cloth; how the hands hold and where the head turns leaves it alone. */
 export const BENDING = [...BONES.keys()].filter((i) => i && !/^(neck|head|hand|thumb|index|middle|ring|pinky)/.test(BONES[i]))
-/** The twist bones follow the limb they lie in, and the ball the foot, so they tell nothing new. */
-const TELLING = BENDING.filter((i) => !/twist|ball/.test(BONES[i])), SHAPES = 16
+/** The twist bones follow the limb they lie in, and the ball the foot, so they tell nothing new; the pelvis only tells where the whole person faces and leans, and that bends no cloth. */
+const TELLING = BENDING.filter((i) => !/twist|ball|pelvis/.test(BONES[i])), SHAPES = 16
 
 /** Both garments one after the other, shirt first, before the bones move them. */
 export interface Moves {
@@ -32,17 +32,54 @@ function apart(a: Float32Array, b: Float32Array): number {
   return Math.sqrt(sum)
 }
 
+/** The bones of each vertex mixed by their weights, twelve numbers a vertex. */
+function mixed({ skinIndex, skinWeight }: Garment, matrices: Float64Array, out: Float64Array): Float64Array {
+  for (let k = 0, at = 0; k < skinWeight.length; k += 4, at += 12) {
+    const w = skinWeight[k], w1 = skinWeight[k + 1], w2 = skinWeight[k + 2], w3 = skinWeight[k + 3], b = skinIndex[k] * 12, b1 = skinIndex[k + 1] * 12, b2 = skinIndex[k + 2] * 12, b3 = skinIndex[k + 3] * 12
+    for (let c = 0; c < 12; c++) out[at + c] = w * matrices[b + c] + w1 * matrices[b1 + c] + w2 * matrices[b2 + c] + w3 * matrices[b3 + c]
+  }
+  return out
+}
+
+/** What the bones at `from` in `m` turn into [x, y, z], without its shift. */
+function back(m: Float64Array, from: number, x: number, y: number, z: number, out: Float32Array, at: number) {
+  const a = m[from], b = m[from + 1], c = m[from + 2], d = m[from + 4], e = m[from + 5], f = m[from + 6], g = m[from + 8], h = m[from + 9], i = m[from + 10]
+  const p = e * i - f * h, q = f * g - d * i, r = d * h - e * g, l = 1 / (a * p + b * q + c * r)
+  out[at] = l * (p * x + (c * h - b * i) * y + (b * f - c * e) * z)
+  out[at + 1] = l * (q * x + (a * i - c * g) * y + (c * d - a * f) * z)
+  out[at + 2] = l * (r * x + (b * g - a * h) * y + (a * e - b * d) * z)
+}
+
 /** Takes the bones out of skinned cloth: what they will move to `posed`. */
 function unbent(g: Garment, posed: Float32Array, matrices: Float64Array, out: Float32Array) {
-  const m = new Float64Array(12)
-  for (let v = 0; v < posed.length / 3; v++) {
-    m.fill(0)
-    for (let k = v * 4; k < v * 4 + 4; k++) { const w = g.skinWeight[k], b = g.skinIndex[k] * 12; if (w) for (let c = 0; c < 12; c++) m[c] += w * matrices[b + c] }
-    const [a, b, c, , d, e, f, , g1, h, i] = m, x = posed[v * 3] - m[3], y = posed[v * 3 + 1] - m[7], z = posed[v * 3 + 2] - m[11]
-    const p = e * i - f * h, q = f * g1 - d * i, r = d * h - e * g1, l = 1 / (a * p + b * q + c * r)
-    out[v * 3] = l * (p * x + (c * h - b * i) * y + (b * f - c * e) * z)
-    out[v * 3 + 1] = l * (q * x + (a * i - c * g1) * y + (c * d - a * f) * z)
-    out[v * 3 + 2] = l * (r * x + (b * g1 - a * h) * y + (a * e - b * d) * z)
+  const m = mixed(g, matrices, new Float64Array(posed.length * 4))
+  for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) back(m, at, posed[v] - m[at + 3], posed[v + 1] - m[at + 7], posed[v + 2] - m[at + 11], out, v)
+}
+
+/** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. */
+export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array) => void {
+  const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4)
+  return (cloth, matrices, out) => {
+    mixed(g, matrices, m)
+    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
+      const x = cloth[v], y = cloth[v + 1], z = cloth[v + 2]
+      posed[v] = m[at] * x + m[at + 1] * y + m[at + 2] * z + m[at + 3]
+      posed[v + 1] = m[at + 4] * x + m[at + 5] * y + m[at + 6] * z + m[at + 7]
+      posed[v + 2] = m[at + 8] * x + m[at + 9] * y + m[at + 10] * z + m[at + 11]
+    }
+    normals.fill(0)
+    for (let i = 0; i < g.indices.length; i += 3) {
+      const a = g.indices[i] * 3, b = g.indices[i + 1] * 3, c = g.indices[i + 2] * 3, X = posed[a], Y = posed[a + 1], Z = posed[a + 2]
+      const ux = posed[b] - X, uy = posed[b + 1] - Y, uz = posed[b + 2] - Z, vx = posed[c] - X, vy = posed[c + 1] - Y, vz = posed[c + 2] - Z
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx
+      normals[a] += x; normals[a + 1] += y; normals[a + 2] += z
+      normals[b] += x; normals[b + 1] += y; normals[b + 2] += z
+      normals[c] += x; normals[c + 1] += y; normals[c + 2] += z
+    }
+    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
+      const x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+      back(m, at, l * x, l * y, l * z, out, v)
+    }
   }
 }
 
@@ -62,14 +99,22 @@ export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures): 
   }
 }
 
-/** Learns from `poses`, a few at a time: between them whoever steps through it may do something else. */
-export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures, folds: FoldData, scale: number, poses: Pose[]): Generator<void, Moves> {
-  const fit = fitter(worn, joined, measures), rest = measures.rest as Vec3[], area = relaxed(joined.positions, joined.indices, rest, scale), offset = new Float32Array(joined.positions.length), seen: Float32Array[] = []
-  for (const pose of poses) {
+/** The clothes fitted to a pose with its folds; every answer is a new one, without the bones. */
+export function lying(worn: Outfit, joined: JoinedPerson, measures: Measures, folds: FoldData, scale: number): (pose: Pose) => Float32Array {
+  const fit = fitter(worn, joined, measures), rest = measures.rest as Vec3[], area = relaxed(joined.positions, joined.indices, rest, scale), offset = new Float32Array(joined.positions.length)
+  return (pose) => {
     const world = forward(rest, pose)
     fold(folds, world, scale, offset)
     relax(area, joined.positions, joined.skinIndex, joined.skinWeight, skinMatrices(rest, world), offset)
-    seen.push(fit(pose, offset).slice())
+    return fit(pose, offset).slice()
+  }
+}
+
+/** Learns from `poses`, a few at a time: between them whoever steps through it may do something else. */
+export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures, folds: FoldData, scale: number, poses: Pose[]): Generator<void, Moves> {
+  const lay = lying(worn, joined, measures, folds, scale), seen: Float32Array[] = []
+  for (const pose of poses) {
+    seen.push(lay(pose))
     yield
   }
   const n = seen.length, size = seen[0].length, mean = new Float32Array(size)
@@ -94,7 +139,7 @@ const KNOWN = 0.5, STRANGE = 0.7
 
 /** The cloth in a pose, in much less time than a fit; answers how much of it has to come from a fit, 0 to 1. */
 export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, out: Float32Array) => number {
-  const much = new Float64Array(shapes.length)
+  const much = new Float64Array(shapes.length), none = new Float32Array(mean.length)
   return (pose, out) => {
     const at = read(pose)
     let nearest = Infinity
@@ -102,8 +147,12 @@ export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, ou
     poses.forEach((p, t) => { const far = apart(at, p); nearest = Math.min(nearest, far); for (let k = 0; k < much.length; k++) much[k] += far * weights[t][k] })
     const strange = smooth(KNOWN, STRANGE, nearest)
     if (strange === 1) return 1
+    // four shapes at a time: the cloth is written a quarter as often
     out.set(mean)
-    shapes.forEach((s, k) => { const w = much[k]; for (let i = 0; i < out.length; i++) out[i] += w * s[i] })
+    for (let k = 0; k < shapes.length; k += 4) {
+      const a = shapes[k], b = shapes[k + 1] ?? none, c = shapes[k + 2] ?? none, d = shapes[k + 3] ?? none, p = much[k], q = much[k + 1] ?? 0, r = much[k + 2] ?? 0, s = much[k + 3] ?? 0
+      for (let i = 0; i < out.length; i++) out[i] += p * a[i] + q * b[i] + r * c[i] + s * d[i]
+    }
     return strange
   }
 }

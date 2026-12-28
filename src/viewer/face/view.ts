@@ -11,7 +11,7 @@ export const view: View = {
   id: 'face',
   label: 'Rosto',
   order: 2,
-  mount({ stage, store, panel }) {
+  mount({ stage, store, panel, arrived }) {
     const near = stage.controls.minDistance
     stage.controls.minDistance = 0.2
     // For pictures: ?az=degrees, ?focus=eye|nose|mouth|ear, ?ui=0 hides the controls.
@@ -23,10 +23,11 @@ export const view: View = {
     const clay = query.get('clay') === '1' ? folding(new THREE.MeshStandardNodeMaterial({ color: 0xb8b0a8, roughness: 0.75 })) : undefined
     const actor = createActor({
       stage, finger: true, command: { action: 'stop' },
-      enter({ whole: { head } }, figure, middle) {
+      enter({ person, head, figure, middle, before }) {
         if (clay) figure.hair.visible = false
         if (clay) figure.object.traverse((o) => { if (o instanceof THREE.SkinnedMesh && !Array.isArray(o.material)) o.material = clay })
         const y = head.origin[1] - 0.012, l = head.landmarks
+        arrived()
         Object.assign(window, { PERSON: true })
         const close: Record<string, [[number, number, number], number]> = {
           eye: [[(l.en[0] + l.ex[0]) / 2, l.en[1], l.en[2]], 0.055],
@@ -35,7 +36,8 @@ export const view: View = {
           ear: [[l.t[0], l.t[1], l.t[2] - 0.012], 0.095],
         }
         const [target, height] = close[query.get('focus') ?? ''] ?? [[0, y, head.origin[2]] as [number, number, number], 0.34]
-        stage.look(middle.clone().add(new THREE.Vector3(...target)).sub(new THREE.Vector3(...head.origin)).toArray(), height, Number(query.get('az') ?? 0))
+        if (before?.seed === person.seed) stage.follow(middle.y + target[1] - head.origin[1], height)
+        else stage.look(middle.clone().add(new THREE.Vector3(...target)).sub(new THREE.Vector3(...head.origin)).toArray(), height, Number(query.get('az') ?? 0))
       },
       failed: (why) => panel.replaceChildren(`${say('O rosto não carregou')} (${why}).`),
     })

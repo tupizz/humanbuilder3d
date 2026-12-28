@@ -1,0 +1,16 @@
+name: Something is missing
+description: What you want to make, and what stops you
+labels: [idea]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you making?
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: What would the library have to do for it?
+    validations:
+      required: true

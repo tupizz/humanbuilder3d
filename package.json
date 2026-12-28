@@ -1,5 +1,5 @@
 {
-  "name": "gente-3d",
+  "name": "humanbuilder3d",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -8,7 +8,8 @@
     "build": "vite build",
     "check": "tsc --noEmit && vitest run",
     "preview": "node tools/preview/cli.ts",
-    "shots": "node tools/shots.ts"
+    "shots": "node tools/shots.ts",
+    "library": "node tools/library/build.ts"
   },
   "dependencies": {
     "three": "0.188.0"
@@ -19,6 +20,12 @@
     "playwright": "1.66.1",
     "typescript": "7.1.2",
     "vite": "8.4.6",
-    "vitest": "5.1.2"
-  }
+    "vitest": "5.1.2",
+    "rolldown": "1.6.0"
+  },
+  "peerDependencies": {
+    "three": ">=0.187.0 <0.189.0"
+  },
+  "description": "TypeScript library that makes 3D people for three.js: height, weight, age, face, hair and movement, all in the browser.",
+  "license": "SEE LICENSE IN LICENSE"
 }

@@ -103,7 +103,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     blood = lerp(blood, neck.blood, throat)
     melanin = lerp(melanin, neck.melanin, throat)
     const c = colour(melanin, blood)
-    if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - 0.25 * old))
+    if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - (0.1 + 0.15 * person.sex) * old))
     // Into the nose the light dies away slowly, blue before red.
     const dark = smoothstep(0.12, 0.95, inNose[i]), deep = zone === Region.mouth ? 0.3 : 1
     out.color.set([c[0] * deep * lerp(1, 0.2, dark), c[1] * deep * lerp(1, 0.09, dark), c[2] * deep * lerp(1, 0.06, dark)], i * 3)
@@ -122,7 +122,9 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     const bald = red || zone === Region.lid || zone === Region.nostril || zone === Region.mouth ? 0 : 1 - onLid
     out.pores[i] = bald * clamp(0.16 + 0.95 * onNose + 0.45 * bridge + 0.75 * innerCheek + 0.35 * onCheek + 0.14 * forehead + 0.35 * chin + 0.2 * old - 0.1 * throat, 0, 1) * (ear || scalp > 0.5 ? 0.25 : 1)
     out.lines[i] = red ? 0 : clamp(0.35 + 0.3 * forehead + 0.45 * onLid + 0.35 * throat + 0.4 * old - 0.5 * onNose, 0, 1) * (ear ? 0.4 : 1) * (1 - 0.45 * young)
-    out.oil[i] = clamp(0.25 + 0.55 * onNose + 0.35 * bridge + 0.35 * forehead * smoothstep(0.045, 0.015, ax) + 0.2 * chin + 0.15 * onCheek - 0.25 * old - 0.2 * throat, 0, 1)
+    // Behind the ears and below them the skin has none of the oil of the face.
+    const nape = smoothstep(l.go[2] - 0.005, l.go[2] - 0.035, p[2]) * smoothstep(l.t[1] + 0.01, l.t[1] - 0.01, p[1])
+    out.oil[i] = clamp(0.25 + 0.55 * onNose + 0.35 * bridge + 0.35 * forehead * smoothstep(0.045, 0.015, ax) + 0.2 * chin + 0.15 * onCheek - 0.25 * old - 0.2 * throat, 0, 1) * (1 - 0.8 * nape)
     out.uneven[i] = red ? 0.3 : clamp(0.45 + 0.35 * onCheek + 0.35 * innerCheek + 0.3 * chin + 0.4 * old - 0.3 * onLid, 0, 1) * (1 - 0.5 * young) * smoothstep(1, 0.4, scalp) * (y < -0.2 ? 0 : 1)
   }
   return out
@@ -220,7 +222,7 @@ export function moles(head: Head, person: Person): Mole[] {
     const nudge = () => (random.next() - 0.5) * 0.002
     return {
       place: [head.positions[v * 3] + nudge(), head.positions[v * 3 + 1] + nudge(), head.positions[v * 3 + 2]],
-      radius: 0.0005 + 0.0013 * random.next() ** 2.4, tone: 0.3 + 0.55 * random.next(),
+      radius: 0.0007 + 0.0012 * random.next() ** 2.4, tone: 0.25 + 0.6 * random.next(),
     }
   })
 }
@@ -255,18 +257,21 @@ export function paintPerson(joined: JoinedPerson, head: Head, person: Person): S
 }
 
 /** The paint of the body and of the worn head: the head as painted, fading down the neck into the skin of the body. */
-export function paintWhole(plan: NeckPlan, own: SkinPaint, head: Head, person: Person, body: Float32Array, palm: Uint8Array, neckHeight: number): { body: SkinPaint; head: SkinPaint } {
+export function paintWhole(plan: NeckPlan, own: SkinPaint, head: Head, person: Person, body: Float32Array, palm: Float32Array, neckHeight: number): { body: SkinPaint; head: SkinPaint } {
   const plain = zoneColor(person.skin, 'face'), neck = zoneColor(person.skin, 'neck'), hand = zoneColor(person.skin, 'palm')
-  const values = { stubble: 0, thin: 0, cavity: 0, lip: 0, pores: 0.12, lines: 0.5 + 0.4 * head.shape.ageing, oil: 0.12, uneven: 0.3 }
+  const values = { stubble: 0, thin: 0, cavity: 0, lip: 0, pores: 0.12, lines: 0.5 + 0.4 * head.shape.ageing, oil: 0.05, uneven: 0.3 }
   const bare = (count: number) => ({ color: new Float32Array(count * 3), ...Object.fromEntries(FIELDS.map((name) => [name, new Float32Array(count).fill(values[name])])) }) as SkinPaint
-  const below = bare(body.length / 3), first = plan.cut.length, above = bare(first + plan.own.length)
-  for (let v = 0; v < palm.length; v++) {
+  const below = bare(body.length / 3), first = plan.cut.length, above = bare(plan.skinWeight.length / 4)
+  for (let v = 0; v < body.length / 3; v++) {
     const down = smoothstep(neckHeight, neckHeight - 0.12, body[v * 3 + 1])
-    below.color.set(palm[v] ? hand : neck.map((c, k) => lerp(c, plain[k], down)), v * 3)
+    below.color.set(neck.map((c, k) => lerp(lerp(c, plain[k], down), hand[k], palm[v] ?? 0)), v * 3)
   }
   plan.cut.forEach((v, i) => above.color.set(below.color.subarray(v * 3, v * 3 + 3), i * 3))
-  const fade = new Float32Array(first + plan.own.length)
-  for (const { vertex, rule } of plan.neck) fade[vertex] = smoothstep(0.15, 0.95, rule)
+  const fade = new Float32Array(above.oil.length)
+  for (const { vertex, rule, ids, shares } of plan.neck) {
+    fade[vertex] = smoothstep(0.15, 0.95, rule)
+    if (vertex >= first + plan.own.length) for (let j = 0; j < ids.length; j++) for (let k = 0; k < 3; k++) above.color[vertex * 3 + k] += shares[j] * below.color[ids[j] * 3 + k]
+  }
   plan.own.forEach((from, i) => {
     const to = first + i, much = fade[to]
     for (let k = 0; k < 3; k++) above.color[to * 3 + k] = lerp(own.color[from * 3 + k], neck[k], much)

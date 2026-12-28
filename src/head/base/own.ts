@@ -2,9 +2,9 @@
 // the skull, the line of the mouth. Every push is smooth and is laid over the head before any expression.
 import { createRng } from '../../person/rng.ts'
 import type { Person } from '../../person/person.ts'
-import { clamp, smoothstep, type V3 } from '../math.ts'
+import { clamp, distance, lerp, smoothstep, type V3 } from '../math.ts'
 
-export type Ear = { vertices: Uint32Array; weights: Float32Array; rim: Uint32Array }
+export type Ear = { vertices: Uint32Array; weights: Float32Array; rim: Uint32Array; near: number[][] }
 
 /** Both ears, left first: how far each vertex goes with the ear, and the rim where it grows from the head. */
 export function findEars(positions: ArrayLike<number>, skin: Uint32Array, indices: Uint32Array, isEar: (vertex: number) => boolean): Ear[] {
@@ -19,6 +19,7 @@ export function findEars(positions: ArrayLike<number>, skin: Uint32Array, indice
     return {
       vertices: Uint32Array.from(moved, (i) => skin[i]), weights: Float32Array.from(moved, (i) => weights[i]),
       rim: Uint32Array.from(all.filter((i) => ear[i] && [...near[i]].some((j) => !ear[j])), (i) => skin[i]),
+      near: moved.map((i) => Array.from(near[i], (j) => skin[j])),
     }
   })
 }
@@ -32,13 +33,40 @@ const SKULL = { up: [0.0062, 0.008], back: [0.0022, 0.0046] }
 /** The lids of the model meet before the inner corner: how far the end of the slit and the corner itself go towards the nose. */
 const CORNER = { slit: [0.0033, 0.0038], corner: [0.001, 0.0015] }
 
+/** How far up from its end the lobe is rounded, metres. */
+const ROUND = 0.009
+
+/** The model ends every ear in a point at its lower front corner, joined to the cheek. The corner is worn round, then the edge behind it hangs lower than the corner. */
+function roundLobe(all: Float32Array, skin: Uint32Array, { vertices, weights, near }: Ear, side: number) {
+  const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]], ear = vertices.filter((_, i) => weights[i] === 1), lowest = () => ear.reduce((low, v) => (all[v * 3 + 1] < all[low * 3 + 1] ? v : low))
+  const tip = at(lowest()), much = Array.from(vertices, (v) => 0.8 * smoothstep(0.012, 0.003, distance(at(v), tip)))
+  for (let pass = 0; pass < 16; pass++) {
+    const next = Array.from(vertices, (v, i) => at(v).map((from, k) => lerp(from, near[i].reduce((sum, j) => sum + all[j * 3 + k], 0) / near[i].length, much[i])))
+    vertices.forEach((v, i) => all.set(next[i], v * 3))
+  }
+  const [, low] = at(lowest()), front = tip[2]
+  for (const v of skin) {
+    const behind = (front - all[v * 3 + 2]) * 1000, above = (all[v * 3 + 1] - low) * 1000
+    if (behind < -12 || behind > 24 || all[v * 3] * side < 0.03) continue
+    const up = 7 * Math.exp(-Math.max(0, behind) / 3.8) - 2.5
+    all[v * 3 + 1] += (up / 1000) * smoothstep(-12, -2, behind) * smoothstep(24, 12, behind) * smoothstep(20, 3, above) * smoothstep(-14, -1, above)
+  }
+  // From the front the lobe ends in a flat cut with a sharp outer corner: the edge bends in towards the neck like the rim of a coin.
+  const end = at(lowest())[1], lobe = Array.from(ear).filter((v) => all[v * 3 + 1] < end + ROUND), out = lobe.map((v) => all[v * 3] * side), outer = Math.max(...out), inner = Math.min(...out)
+  for (const [i, v] of lobe.entries()) {
+    const left = 1 - (all[v * 3 + 1] - end) / ROUND, share = clamp((out[i] - inner) / (outer - inner), 0, 1)
+    all[v * 3] -= side * Math.min(ROUND, 0.7 * (outer - inner)) * share * (1 - Math.sqrt(1 - left * left))
+  }
+}
+
 export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], person: Person, mouth: { middle: V3; corner: V3 }, eyes: { slit: V3; corner: V3 }[], brow: number) {
   const random = createRng(person.seed, 'face.apart'), draw = (limit = 2) => clamp(random.normal(), -limit, limit)
   const by = ([woman, man]: number[]) => woman + (man - woman) * person.sex
 
   // The ears are drawn by themselves, not with the face: how long, and how far they stand out.
   const long = by(EAR.length) * draw(), out = by(EAR.out) * draw(), tilt = 0.07 * draw()
-  for (const { vertices, weights, rim } of ears) {
+  for (const ear of ears) {
+    const { vertices, weights, rim } = ear
     const root: V3 = [0, 0, 0]
     for (const v of rim) for (let k = 0; k < 3; k++) root[k] += all[v * 3 + k] / rim.length
     const side = Math.sign(root[0])
@@ -64,6 +92,7 @@ export function shapeOwn(all: Float32Array, skin: Uint32Array, ears: Ear[], pers
       const [x, y, z] = all.subarray(v * 3, v * 3 + 3), off = Math.hypot(Math.max(low - y, 0, y - high), Math.max(Math.abs(z - root[2] + 0.008) - 0.02, 0))
       if (x * side > 0.03) all[v * 3 + 1] += RAISE * smoothstep(0.036, 0.008, off) * smoothstep(0.03, 0.055, x * side)
     }
+    roundLobe(all, skin, ear, side)
   }
 
   for (const { slit, corner } of eyes) {

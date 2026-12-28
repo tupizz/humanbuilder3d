@@ -5,7 +5,7 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 
 ## From the record to the picture
 
-1. `styles.ts` lists the cuts people wear now, as numbers: lengths on top, at the sides and low at the back, fade, parting, bangs, the line where the ends are cut, layers, how much the ends break up, and the tie. `READY` holds the ones a person gets without asking; the rest, and full beard, moustache and goatee, only come when asked for.
+1. `styles.ts` lists the cuts people wear now, as numbers: lengths on top, at the sides and low at the back, fade, parting, bangs, the line where the ends are cut, layers, how much the ends break up, and the tie. `READY` holds the ones a person gets without asking; the rest, and full beard, moustache and goatee, only come when asked for. A cut may name the `heaviest` body mass index it is drawn for: 20 for box braids and locs, because on broader shoulders they were not judged yet.
    `spec.ts` draws the kind of hair, cut, colour, density and loss from the seed, sex and age. The skin only makes a drawn blond, red or light brown rare on dark skin; a colour that is asked for is always given.
 2. `places.ts` finds the places on the head. It is the one file to change when the head is built another way.
 3. `scalp.ts` holds the maps of the scalp: hairline, density, length, parting, whorl and combing.
@@ -50,13 +50,17 @@ The lock ribbons were kept and the other two deleted.
 ## Drawing without sorting
 
 - A ribbon turns to the camera and is never drawn thinner than 0.62 of a pixel; what it gains in width it loses in coverage.
-- Coverage picks samples of the pixel (alpha to coverage), so nothing is sorted. A fine grain keeps what covers less than one sample of four.
+- Coverage of locks, braids, lashes and beard hairs picks samples of the pixel (alpha to coverage), so they need no sorting. A fine grain keeps what covers less than one sample of four.
+- Stubble, brows and the single hairs of the head cover too little for that: the grain showed as a grid on a shaved head and as a dotted line along a loose hair. They are blended, write no depth and are not sorted either, since faint layers of one colour look the same in any order. `ribbons` keeps them together in the list (`ropes`, `stubble`, `singles`), and a part that has both kinds is drawn as groups with two materials.
+- The coverage of locks is made firmer, that of stubble is not. Firmer, only the peaks were left of stubs that run together from afar, and a shaved head turned paler and dotted with distance.
 - The material leaves the alpha of the canvas alone. Without that the page behind shines through every partly covered pixel.
 - The indices are ordered so that any start of the list is an even choice of the locks. From afar only a part is drawn, wider: about a quarter with the whole person on a phone (some 11,000 triangles against the 6,000 aimed at, because fewer let the scalp through), and three in a hundred far away in place of a cap.
 - Lashes and beard thin out from afar by rules of their own in `src/hair/far.ts`, all their hairs growing wider and fewer together. A beard may hardly widen up to a portrait: its locks would look like grains of rice. Stubble is always drawn whole: holes in it look like spots.
 - The lashes learn the poses of the lids once (`blink`) and move with them.
 - Seen from a lamp a ribbon keeps its own width. Widened to a pixel there, every lock would count as thin air and throw no shadow.
 - Braids and locs come first in that list and are always drawn, at their own width: a lost lock closes up behind its neighbours, a lost braid leaves a bare row.
+- Under long, tied and medium curly hair the list starts with the locks that cover the head by themselves: each next one is the one furthest from all before it (`covering` in `geometry.ts`). Picked by chance, the quarter that is drawn from afar left black slits.
+- Long hair comes to lie on whatever is under it, skin or shirt. What grows in front, and the lower layers of the sides, goes before the shoulders; the upper layer goes down the back in the full width of the head and narrows to a V. A lock that would end on top of the shoulder is left out.
 - A lock thins out over a set length before its tip (`ends` of a strand): one to three centimetres on a bob, whatever the length of the hair. Stretched with the lock, as the texture has it, that would be a third of the hair, and the end of a bob would be a grey comb.
 - Brows have a rule of their own (`src/hair/far.ts`): their hairs are thinner than a pixel in a portrait, so fewer and wider ones are drawn from there on. All of them drawn faintly look like a pencil line.
 - The light follows three paths through a hair, plus what has crossed many hairs. `tools/hair-render.ts` holds the same formulas for Node: change both together.
@@ -64,8 +68,17 @@ The lock ribbons were kept and the other two deleted.
 - A point that is seen has little hair before it, whatever the grid says. `before` takes most of that away, and without it the median of black hair is L* 2 to 4 and the head is a cut-out.
 - Locks are rolled about their own axis (`ROLL`). Two ribbons that both face the camera would cross at a square cut; rolled, one comes out of the other along a wedge. Near the root they lie flat, or one edge sinks into the skin.
 - `glossOf` and `floorOf` in `color.ts` say how much a part shines and how dark it may get. Brows, lashes and beard take the shadow of chin and fringe, the hair of the head shades itself.
+- Long curls lie straight over the head and open into springs from the eyes down. The turns are painted, not modelled: two columns of the atlas hold a spring wound either way (`ringlet`, `mirrored`). Bent out of points, a spring showed corners unless it had eighteen a turn.
+  `phase` says where the tip of a spring sits in its column. Neighbours take nearly the same one and so wind together; each at random, they hid one another's turns and looked like feathers. The narrower the spring, the tighter it winds (`spring` in `geometry.ts`), so its end is a small curl and not a blade.
+- A lock seen along its length (`ALONG`) turns away from the hair instead of to the camera, or it would stand up as a card.
+- Part of the shine takes the colour of the hair (`TINT`). White shine alone put a grey film on red and brown.
+- The locks of a short cut seen from afar keep their own width at the ends and grow fainter there (`softEnds` in `far.ts`). Widened like the rest, a fringe turned into teeth.
+- The locks of longer hair grow firmer as fewer of them are drawn (`firmAt` in `far.ts`). Of ten layers close by the last holes close up; of the two that are left from afar they lined up as bright dots before a pale shirt.
+- A lock that hangs by itself before all others, with a slit of skin behind it, is left out (`closed` in `grow.ts`), and so is a twist that ends alone over the forehead.
 - Light takes the direction of a lock softened over two centimetres and laid along the surface of the hair (`SOFT`, `LIES` in `geometry.ts`), so the shine is one band and not a patch for each lock. Ends shine less than roots (`WORN`).
+- Locs and twists have a column each: a loc is felt with an uneven edge and no visible winding, a twist is two strands wound evenly. Both keep their width to a round tip (`blunt` in `geometry.ts`) and start thin at the skin. Under braids and long locs the scalp is tinted less, so the partings keep the tone of the skin.
 - On a shaved head `shavedShare` gives both the stubs and the tint of the skin, by the true distance to the hairline.
+- Under white hair the skin is painted lighter than white where the hair covers it well. White hairs hand light on to each other, which the lamps of the scene do not know; without it every gap was a brown hole.
 - The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
 
 ## Measured in the page
@@ -84,6 +97,8 @@ Growth is over 100 ms but for coils, though it runs in a worker and the load mak
 Flicker is not gone: it is as large as the true motion.
 A trial in Node on the long hair, two samples each way against six, laid part of it to the grain, which has been halved since.
 Wider ribbons and softer texture levels changed almost nothing. What is left comes from having four samples a pixel.
+
+Counted in Node for `hair-13`: short grey curls (`s=106&sx=1&a=51`) 43,800 triangles with brows and lashes, short brown curls (`s=101&sx=0&a=22`) 42,200. Both stay over the 40,000: with fewer points the outline of the curls had corners. With the lining of `hair-16` a shoulder cut has 42,000, a bob 37,600; an afro has 39,500.
 
 ## Movement
 
