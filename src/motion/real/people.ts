@@ -146,8 +146,8 @@ export class People {
   private frame: Frame
   private before: Frame
   private sag = 0
-  /** how far the flight of a run took the body from the recorded height, and how fast its mass rises */
-  private readonly fall = { e: 0, v: 0, rise: 0 }
+  /** how far the flight of a run took the body from where the recording has it, how fast that changes, and how fast its mass goes: aside, up and ahead */
+  private fall = { e: [0, 0, 0], v: [0, 0, 0], goes: [0, 0, 0] }
   /** as in the gait: 1 for the legs of somebody standing */
   private readonly straight = { x: 1, v: 0 }
   private readonly clear: Clearance
@@ -377,8 +377,7 @@ export class People {
     piece.comes(mx + b.x, b.y - this.shape.ankle, mz + b.z)
     piece.bow(this.shape, this.rig.measures.joints.hip[0])
     if (f.state !== 'run') piece.dies(this.gait.walk, f.phase.l)
-    this.change(new Playing(piece, at, this.leg, this.shape, this.body, rest), dt)
-    if (near) this.lands = left
+    this.change(new Playing(piece, at, this.leg, this.shape, this.body, rest), dt, near ? left : 0)
   }
   private setOff(c: { speed?: number; heading?: number }) {
     const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), speed = c.speed ?? gait.walk.chosen
@@ -450,8 +449,8 @@ export class People {
     return out
   }
 
-  /** From now on `source` leads. It says the present moment; what the body does differently dies away. */
-  private change(source: Source, dt: number) {
+  /** From now on `source` leads, with a foot that lands in `lands` seconds if one is about to. It says the present moment; what the body does differently dies away. */
+  private change(source: Source, dt: number, lands = 0) {
     const now = source.look(), stood = this.prints(), f = this.frame
     const back = source instanceof Playing ? (source.advance(0.02), source.look()) : undefined
     if (back) source.advance(-0.02)
@@ -473,11 +472,12 @@ export class People {
     }
     this.feet = feet
     // who sets off from rest stands otherwise than those in the hall did, and has the whole first step to lose it
-    this.lands = 0
+    this.lands = lands
     this.fades = source instanceof Playing && source.piece.kind === 'start' ? 1.1 : 0.45
     this.source = source
     this.own = true
     this.t = 0
+    if (source instanceof Playing) { const from = source.t; source.throw((n, t) => this.rests(n, t - from)) }
   }
 
   // --- one pose
@@ -501,16 +501,14 @@ export class People {
     return { body: this.read(f.angles, f.world), feet, free: (this.draw[2] ?? 0) > 0 ? 'l' : 'r' }
   }
 
+  /** What is left of the movement before the change, `t` seconds after it. Along the floor it waits for the foot that is about to land, and begins without a push. */
+  private rests(n: string, t: number): number {
+    const waits = this.lands > 0 && (n === 'x' || n === 'z'), u = clamp(waits ? (t - this.lands) / SETTLES : t / this.fades, 0, 1), left = this.left[n] ?? 0, rate = this.rate[n] ?? 0
+    return (1 - u) ** 3 * (left * (1 + 3 * u + (waits ? 6 * u * u : 0)) + rate * t * (waits ? 1 + 3 * u : 1))
+  }
   /** What the source says plus what is left of the change: it starts with the value and the speed the body had. */
   private blend(now: Body): Body {
-    const out: Body = {}, t = this.t, u = clamp(t / this.fades, 0, 1), left = (1 - u) ** 3 * (1 + 3 * u), carry = t * (1 - u) ** 3
-    // along the floor it waits for the foot that is about to land, and begins without a push
-    const w = clamp((t - this.lands) / SETTLES, 0, 1), far = (1 - w) ** 3 * (1 + 3 * w + 6 * w * w), on = t * (1 - w) ** 3 * (1 + 3 * w)
-    for (const n of Object.keys(now)) {
-      const along = this.lands && (n === 'x' || n === 'z')
-      out[n] = now[n] + (this.left[n] ?? 0) * (along ? far : left) + (this.rate[n] ?? 0) * (along ? on : carry)
-    }
-    return out
+    return Object.fromEntries(Object.entries(now).map(([n, v]) => [n, v + this.rests(n, this.t)]))
   }
 
   /** Where the eyes look, as far as neck and head turn: somebody bent double looked at the wall by arching the upper back too, which our trunk does not have. */
@@ -615,20 +613,23 @@ export class People {
     // with both feet off the floor of a run the body falls as anything does: whoever was recorded had other legs and another weight
     const flies = look.state === 'run' && !contact.l && !contact.r, { fall } = this
     if (!flies) {
-      const k = fall.v + 14 * fall.e, fade = Math.exp(-14 * dt)
-      Object.assign(fall, { e: (fall.e + k * dt) * fade, v: (fall.v - 14 * k * dt) * fade })
-      position[1] += fall.e
+      const fade = Math.exp(-14 * dt), k = fall.e.map((e, c) => fall.v[c] + 14 * e)
+      fall.e = fall.e.map((e, c) => (e + k[c] * dt) * fade)
+      fall.v = fall.v.map((v, c) => (v - 14 * k[c] * dt) * fade)
+      fall.e.forEach((e, c) => (position[c] += e))
     }
     let solved = run()
     if (flies) {
-      const from = position[1], wants = this.frame.com[1] + (fall.rise - G * dt) * dt
+      const from = [...position], wants = this.frame.com.map((c, k) => c + (fall.goes[k] - (k === 1 ? G * dt : 0)) * dt)
       for (let pass = 0; pass < 3; pass++) {
-        const off = wants - centreOfMass(this.rig, solved.world)[1]
-        if (Math.abs(off) < 2e-4) break
-        position[1] += off
+        const mass = centreOfMass(this.rig, solved.world), off = wants.map((w, k) => w - mass[k])
+        if (Math.hypot(...off) < 2e-4) break
+        off.forEach((v, k) => (position[k] += v))
         solved = run()
       }
-      Object.assign(fall, { v: clamp((position[1] - from - fall.e) / dt, -0.5, 0.5), e: position[1] - from })
+      const e = position.map((v, k) => v - from[k])
+      fall.v = e.map((v, k) => clamp((v - fall.e[k]) / dt, -0.5, 0.5))
+      fall.e = e
     }
     for (let pass = 0; pass < 6; pass++) {
       let again = false
@@ -662,7 +663,7 @@ export class People {
     }
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
     if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || (own * Math.max(this.clear.out.l, this.clear.out.r) < 1e-3 && this.same(solved, base)))) this.own = false
-    this.fall.rise = (com[1] - old[1]) / dt
+    this.fall.goes = com.map((c, k) => (c - old[k]) / dt)
     const heading = this.source === this.walking ? base.heading : this.facing()
     return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }
   }
