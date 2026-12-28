@@ -10,6 +10,8 @@ export interface HeadMesh {
   offset: Float32Array
   /** after the body has taken its pose */
   follow(): void
+  /** the same skin in another shape */
+  reshape(worn: Whole['worn']): void
 }
 
 /** `covered` tells which triangles of the body lie under the clothes. */
@@ -36,6 +38,14 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
   let seen = -1
   return {
     mesh, offset,
+    reshape(next) {
+      positions.set(next.positions)
+      normals.set(next.normals)
+      bent.set(positions)
+      turned.set(normals)
+      geometry.getAttribute('position').needsUpdate = geometry.getAttribute('normal').needsUpdate = true
+      seen = -1
+    },
     follow() {
       if (seen === body.live.version) return
       seen = body.live.version

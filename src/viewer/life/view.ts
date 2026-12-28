@@ -9,7 +9,7 @@ import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import type { Sight } from '../../head/gaze.ts'
 import { LENS } from '../../render/light.ts'
-import { build, lidsOf, movesOf, type Built } from '../person/builder.ts'
+import { make } from '../person/builder.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
 import { measureBar } from './measure.ts'
@@ -33,7 +33,7 @@ export const view: View = {
     // ?roupa=pintada: clothes that cost nothing, for measuring
     const clothes = query.get('roupa') === 'pintada' ? 'painted' : 'fitted'
     let number = Number(query.get('n') ?? 0), alive = query.get('lado') !== 'antes'
-    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = []
+    let members: Member[] = [], waiting: Waiting, figures: Figure[] = [], groups: THREE.Group[] = [], orders: ReturnType<typeof make>[] = []
     const world = new THREE.Group()
     const ball = ballMesh()
     world.add(ball.object)
@@ -65,9 +65,13 @@ export const view: View = {
     const gather = async (people: Member[]) => {
       const mine = ++asked
       frame(people)
-      let built: Built[]
+      // how lids and clothes move is learnt once everybody is there
+      for (const { forget } of orders) forget()
+      const now = () => !gone && mine === asked
+      orders = people.map((m, i) => make(m.person, { lids: (l) => void (now() && figures[i]?.learn(l)), moves: (w) => void (now() && figures[i]?.wear(w)) }, clothes === 'painted'))
+      let built
       try {
-        built = await Promise.all(people.map((m) => build(m.person, clothes)))
+        built = await Promise.all(orders.map((o) => o.built))
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
@@ -76,7 +80,7 @@ export const view: View = {
       if (gone || mine !== asked) return
       clear()
       members = people
-      figures = built.map(figure)
+      figures = built.map((b) => figure(b))
       groups = people.map(({ spot }, i) => {
         const group = new THREE.Group()
         group.position.set(spot.x, 0, spot.z)
@@ -89,16 +93,6 @@ export const view: View = {
       world.visible = running = true
       test?.begin()
       page.PERSON = true
-      for (const [i, b] of built.entries()) {
-        const { lids } = await lidsOf(b)
-        if (gone || mine !== asked) return
-        figures[i].learn(lids)
-      }
-      for (const [i, b] of built.entries()) {
-        const worn = await movesOf(b)
-        if (gone || mine !== asked) return
-        if (worn?.moves) figures[i].wear(worn.moves)
-      }
     }
     const clear = () => {
       for (const g of groups) world.remove(g)
@@ -180,6 +174,7 @@ export const view: View = {
 
     return () => {
       gone = true
+      for (const { forget } of orders) forget()
       stop()
       canvas.removeEventListener('pointerdown', press)
       canvas.removeEventListener('pointerup', lift)

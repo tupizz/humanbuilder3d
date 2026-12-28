@@ -12,6 +12,8 @@ export interface Mixer {
   /** position, then normal, 6 per vertex */
   live: THREE.InterleavedBuffer
   mix(pose: Pose, weights?: Record<string, number>): void
+  /** after the skin and the resting joints were changed in place */
+  reshape(scale: number): void
 }
 
 /** Where the skin of one person is before the bones turn it; everybody goes through these one after the other. */
@@ -143,6 +145,10 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
 
   return {
     live,
+    reshape(next) {
+      scale = next
+      stood.fill(NaN)
+    },
     mix(pose, weights = {}) {
       const moved = moves(pose), breathed = breathes(weights)
       if (!moved && !breathed) return

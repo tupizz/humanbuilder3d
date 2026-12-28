@@ -13,7 +13,7 @@ export interface Figure extends Pick<Whole, 'object' | 'learn' | 'wear' | 'dispo
 
 export function figure(built: Built): Figure {
   const between: Pose = { rotations: [], translation: [0, 0, 0] }, shown = whole(built), presence = createPresence()
-  presence.meet(built, shown)
+  presence.meet(built.person, built.whole, shown)
   return {
     object: shown.object, learn: shown.learn, wear: shown.wear, dispose: shown.dispose,
     pose(before, now, share, delta, sight) {

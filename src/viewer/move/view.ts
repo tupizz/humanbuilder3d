@@ -1,17 +1,17 @@
 /** The movement tab: the same person doing whatever is tapped, one thing into the next. */
 import * as THREE from 'three/webgpu'
-import { Mover, type Command } from '../../motion/mover.ts'
-import { createRig } from '../../motion/solver.ts'
+import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
 import { anotherPerson, bodyControls } from '../body/controls.ts'
 import { wholeBuilder } from '../person/builder.ts'
-import { figure, type Figure } from '../person/figure.ts'
+import { figure, replace, type Figure } from '../person/figure.ts'
+import { createPace, type Pace } from '../person/pace.ts'
 import { createPresence } from '../person/presence.ts'
 import { choices } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
 import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
-import { terrain } from './terrain.ts'
+import { SPACING, terrain } from './terrain.ts'
 
 const ACTIONS: { id: string; label: string; command: Command }[] = [
   { id: 'walk', label: 'Andar', command: { action: 'walk' } },
@@ -35,13 +35,13 @@ export const view: View = {
 
     choices(panel, ACTIONS, action.id, (id) => {
       action = ACTIONS.find((a) => a.id === id)!
-      moving?.mover.command(action.command)
+      moving?.pace.command(action.command)
     })
 
     const controls = bodyControls(panel, store)
     anotherPerson(panel, store)
 
-    let moving: { figure: Figure; mover: Mover; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
+    let moving: { figure: Figure; pace: Pace; floor: ReturnType<typeof terrain>; person: Person; level: number; slide: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
     const drop = () => {
@@ -55,22 +55,35 @@ export const view: View = {
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
     const presence = createPresence()
     const build = wholeBuilder({
-      ready(built, changeMs) {
-        const { person, whole: { measures }, buildMs } = built, next = figure(built)
-        const mover = new Mover(createRig(measures), person)
-        const floor = terrain(() => mover.flights, (x, z) => mover.ground(x, z))
+      ready(built, changeMs, again) {
+        const { person, whole: { measures }, buildMs } = built, old = moving, next = figure(built, again ? old?.figure.handOver() : undefined)
         // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
-        if (action.command.action !== 'stairs') mover.command(action.command)
+        const pace = again && old ? old.pace : createPace(measures, person, action.command.action === 'stairs' ? undefined : action.command)
+        // the same person goes on over the same floor
+        const z = old?.pace.mover.current.com[2] ?? 0
+        if (again) (pace.mover.flights.length ? pace.reshape : pace.again)(measures, person)
+        const slide = again && old ? old.slide + pace.mover.current.com[2] - z : 0
+        const floor = again && old ? old.floor : terrain(() => pace.mover.flights, (x, z) => pace.mover.ground(x, z))
         if (moving) stage.follow(person.height * 0.545, person.height * 1.25)
         else stage.look([0, person.height * 0.545, 0], person.height * 1.25, Number(query.get('az') ?? 82))
-        drop()
-        world.add(next.object, floor.object)
-        presence.meet(built, next)
-        moving = { figure: next, mover, floor, person, level: 0 }
+        if (old && !again) world.remove(old.floor.object), old.floor.dispose()
+        replace(world, old?.figure, next)
+        world.add(floor.object)
+        presence.meet(person, built.whole, next)
+        moving = { figure: next, pace, floor, person, level: again && old ? old.level : 0, slide }
         info.buildMs = Math.round(buildMs)
         info.changeMs = Math.round(changeMs)
         costs?.add('person', changeMs)
         Object.assign(window, { PERSON: true })
+      },
+      near(near, person, grey, changeMs) {
+        if (!moving) return
+        moving.figure.reshape(near, grey)
+        moving.pace.reshape(near.shape.measures)
+        presence.meet(person, near.shape, moving.figure)
+        stage.follow(person.height * 0.545, person.height * 1.25)
+        moving.person = person
+        info.nearMs = Math.round(changeMs)
       },
       lids: (lids) => moving?.figure.learn(lids),
       moves: (moves) => moving?.figure.wear(moves),
@@ -80,11 +93,11 @@ export const view: View = {
     let moved = 0
     const stop = stage.onFrame((time, delta) => {
       if (!moving) return
-      const { mover, floor } = moving
+      const { pace, floor } = moving, { mover } = pace
       // ?t= shows one moment, reached in the same steps every time
       const before = performance.now()
-      let frame = mover.advance(query.has('t') ? 0 : Math.min(delta, 0.05))
-      if (query.has('t')) while (mover.time < time) frame = mover.advance(1 / 60)
+      let frame = pace.advance(query.has('t') ? 0 : Math.min(delta, 0.05))
+      if (query.has('t')) while (mover.time < time) frame = pace.advance(1 / 60)
       const done = performance.now()
       moved += (done - before - moved) * 0.05
       presence.show(frame.pose, delta, { viewer: stage.camera.position.clone().sub(world.position).toArray() })
@@ -95,7 +108,9 @@ export const view: View = {
       const level = (mover.ground(0, z - 0.4) + mover.ground(0, z + 0.4)) / 2
       moving.level += (level - moving.level) * Math.min(1, delta * 4)
       world.position.set(-frame.com[0], -moving.level, -z)
+      moving.figure.object.position.y = pace.lift
       floor.update(z)
+      floor.object.position.z = mover.flights.length ? 0 : moving.slide % SPACING
       Object.assign(info, { speed: Number(frame.speed.toFixed(2)), seconds: Number(mover.time.toFixed(1)), state: frame.state, z: Number(frame.com[2].toFixed(2)), moveMs: moved, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })
     })
 
