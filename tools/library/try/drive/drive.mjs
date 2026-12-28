@@ -164,6 +164,21 @@ extra.examples = async (browser) => {
   })
   return out
 }
+// three lights with their shadows at once, and the oldest three.js the package allows; `own` shows the materials as the package brings them
+extra.several = async (browser, said) => {
+  const ends = [await files(P + 'vite/dist', 4848), await files(P + 'vite/dist-187', 4849)], out = {}
+  try {
+    await inTurn(3, [[4848, 'several'], [4849, 'several'], [4849, 'directional']].flatMap(([port, light]) => ['off', 'on', 'own'].map((how) => [port, light, how])), async (_, [port, light, how]) => {
+      const page = await browser.newPage({ viewport: { width: 700, height: 800 }, deviceScaleFactor: 2 }), heard = listening(page)
+      try {
+        await page.goto(`http://localhost:${port}/shadow.html?light=${light}&${how}`); await page.waitForFunction(() => window.S, null, { timeout: 60000 }); const three = await page.evaluate(() => window.S.three), name = `${light}-${three}-${how}`
+        for (const v of ['whole', 'neck', 'feet']) { await page.evaluate((v) => window.S.look(v), v); await page.waitForTimeout(400); await page.screenshot({ path: `${P}shots/shadow-${name}-${v}.png` }) }
+        out[name] = bad(heard)
+      } catch (e) { said.push(`THROWN ${light} ${port} ${how} ${e.message.slice(0, 200)}`) } finally { await page.close() }
+    })
+    return out
+  } finally { for (const end of ends) end() }
+}
 // every piece of code of the public pages, each on a page of its own
 extra.snippets = async (browser) => {
   const list = JSON.parse(readFileSync(P + 'snippets/list.json', 'utf8')), end = await files(P + 'snippets/dist', 4920), out = { ran: 0, wrong: {} }

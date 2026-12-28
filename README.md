@@ -15,6 +15,9 @@ npm run check     # types and tests
 
 Today it makes adults from 18 to 90. Children, carrying things and crowds are planned, and no phone has been measured yet.
 
+three.js gives each light a shadow map of 512 pixels, and at that size the shadow of the chin on the neck comes out shorter than it should.
+For a sharper one, raise `light.shadow.mapSize`, as [examples/own-lights](examples/own-lights) does.
+
 - [The plan](docs/plano.md)
 - [The contract](docs/contract.md): how the parts fit together, and what may be used
 - [Sources](docs/SOURCES.md): every published number the code relies on

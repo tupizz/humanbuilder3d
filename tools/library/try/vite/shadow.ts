@@ -46,7 +46,14 @@ if (kind === 'studio') {
   camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 50)
   const floor = new THREE.Mesh(new THREE.CircleGeometry(5, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#b9b4ab', roughness: 1 }))
   floor.receiveShadow = true
-  const light = kind === 'spot' ? new THREE.SpotLight('#fff', 60) : kind === 'point' ? new THREE.PointLight('#fff', 60) : new THREE.DirectionalLight('#fff', 3)
+  // `several`: one of each, from three sides, all with their shadow
+  if (kind === 'several') for (const [other, x] of [[new THREE.SpotLight('#fff', 30), -2.5], [new THREE.PointLight('#fff', 20), 0.3]] as const) {
+    other.position.set(x, 3.5, 3)
+    other.castShadow = true
+    scene.add(other)
+    if (other instanceof THREE.SpotLight) scene.add(other.target)
+  }
+  const light = kind === 'spot' ? new THREE.SpotLight('#fff', 60) : kind === 'point' ? new THREE.PointLight('#fff', 60) : new THREE.DirectionalLight('#fff', kind === 'several' ? 1.5 : 3)
   light.position.set(2, 4, 3)
   light.castShadow = true
   if (query.has('truth')) {
@@ -77,7 +84,7 @@ const lift = (on: boolean) => {
     m.needsUpdate = true
   }
 }
-lift(!query.has('off'))
+if (!query.has('own')) lift(!query.has('off')) // `own`: the materials as the package brings them
 for (let i = 0; i < 60; i++) people.step(1 / 60)
 const draw = () => renderer.render(scene, camera)
 if (kind !== 'studio') renderer.setAnimationLoop(draw)
@@ -87,7 +94,7 @@ const VIEWS: Record<string, [THREE.Vector3Tuple, THREE.Vector3Tuple, number]> = 
 }
 Object.assign(window, {
   S: {
-    materials: materials.size, lift, texels, human, man, renderer,
+    materials: materials.size, lift, texels, human, man, renderer, three: THREE.REVISION,
     look(name: string) { const [from, at, fov] = VIEWS[name]; camera.position.set(...from); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...at) },
     /** Mean milliseconds that the graphics card needs for a picture, in turns with and without, so that a busy machine is as unfair to both. */
     async cost(rounds: number, frames: number) {
