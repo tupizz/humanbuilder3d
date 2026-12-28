@@ -344,7 +344,9 @@ export class Learned {
     this.walk.settle(dt)
     const w = this.walk.at(speed), r = this.run.at(speed)
     // on stairs from the landing before the first riser to the landing after the last
-    const [under, over] = feet.l.current.strike > feet.r.current.strike ? [feet.l.current, feet.r.next] : [feet.r.current, feet.l.next], kind = (over ?? under).kind, onStairs = !this.inner.standing && (kind === 'up' || kind === 'down')
+    const [under, over] = feet.l.current.strike > feet.r.current.strike ? [feet.l.current, feet.r.next] : [feet.r.current, feet.l.next], next = () => this.mover.ground(under.x + Math.sin(e.heading) * NEXT, under.z + Math.cos(e.heading) * NEXT),
+      // the curves of a flight count on one more tread: on the landing the walk takes over as the foot comes down, not when the next step is known
+      kind = over?.kind ?? (under.kind === 'up' && next() <= under.y + 0.01 ? 'walk' : under.kind), onStairs = !this.inner.standing && (kind === 'up' || kind === 'down')
     if (onStairs) this.way = kind
     this.climb = clamp(this.climb + ((onStairs && this.stairs ? 1 : -1) * dt) / ONTO, 0, 1)
     const near = !this.stairs && !this.inner.standing && (this.edgeWithin(0.3 + 0.5 * speed * unit, e.heading) || Math.abs(feet.l.current.y - feet.r.current.y) > 0.01)
@@ -370,7 +372,7 @@ export class Learned {
     if (under.kind === 'up') {
       // people rise from the moment they land on a tread, before the other foot has left the one below: until that foot has a
       // plan, the floor ahead says how high the next tread is
-      const ahead = over?.y ?? Math.max(under.y, this.mover.ground(under.x + Math.sin(e.heading) * NEXT, under.z + Math.cos(e.heading) * NEXT)), ends = over?.strike ?? under.strike + under.time
+      const ahead = over?.y ?? Math.max(under.y, next()), ends = over?.strike ?? under.strike + under.time
       const line = mix(under.y, ahead, clamp((this.time - under.strike) / Math.max(0.1, ends - under.strike), 0, 1))
       if (!planned) this.ramp = { to: goal, y: this.ramp.now - line, at: this.time - dt, now: this.ramp.now }
       tread = line + this.ramp.y * Math.exp(-10 * (this.time - this.ramp.at))
