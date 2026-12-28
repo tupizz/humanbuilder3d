@@ -1,5 +1,5 @@
 /** The page around a documentation text: the list of pages, the search, the parts of this page and what comes next. */
-import { shell, type Lang } from '../layout.ts'
+import { shell, themeButton, type Lang } from '../layout.ts'
 import { addressOf, docs, DOCS, type Doc } from '../pages.ts'
 import { escape } from '../paint.ts'
 import { render } from '../markdown.ts'
@@ -22,6 +22,7 @@ export function docPage(doc: Doc, lang: Lang): string {
         <div class="find" role="search">
           <input id="search" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="found" data-nothing="${w.nothing}" />
           <ul id="found" role="listbox" aria-label="${w.search}" hidden></ul>
+          ${themeButton(lang)}
         </div>
         <details class="pages"><summary>${escape(nameOf(doc))}</summary><nav aria-label="${w.pages}">${list}</nav></details>
       </aside>

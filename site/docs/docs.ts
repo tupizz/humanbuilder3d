@@ -3,7 +3,7 @@ import '../copy.ts'
 import { escape } from '../paint.ts'
 
 const root = document.documentElement
-document.querySelector('.theme')!.addEventListener('click', () => {
+for (const button of document.querySelectorAll('.theme')) button.addEventListener('click', () => {
   const dark = getComputedStyle(root).colorScheme === 'dark', next = dark ? 'light' : 'dark'
   root.dataset.theme = next
   try { localStorage.setItem('theme', next) } catch { /* not remembered, still changed */ }

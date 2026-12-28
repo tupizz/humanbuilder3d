@@ -30,6 +30,9 @@ const home = (lang: Lang) => (lang === 'pt' ? '/pt' : '/')
 /** Set before the first paint, so that a page never turns from light to dark in front of the reader. */
 const THEME = `<script>{let t;try{t=localStorage.getItem('theme')}catch{}if(t)document.documentElement.dataset.theme=t}</script>`
 
+/** On a phone the bar has no room for it, so a page with themes puts another one where there is. */
+export const themeButton = (lang: Lang) => `<button class="theme" type="button" aria-label="${WORDS[lang].theme}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/></svg></button>`
+
 export function shell({ lang, title, about, other, here, head = '', kind, body, themes }: Shell): string {
   const w = WORDS[lang], at = (name: Shell['here']) => (here === name ? ' aria-current="page"' : '')
   return `<!doctype html>
@@ -62,7 +65,7 @@ export function shell({ lang, title, about, other, here, head = '', kind, body, 
         <a href="${lang === 'pt' ? '/pt/docs' : '/docs'}"${at('docs')}>${w.docs}</a>
         <a href="/examples"${at('examples')}>${w.examples}</a>
         ${other ? `<a class="tongue" href="${other}" hreflang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" lang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" aria-label="${w.other}">${w.short}</a>` : ''}
-        ${themes ? `<button class="theme" type="button" aria-label="${w.theme}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/></svg></button>` : ''}
+        ${themes ? themeButton(lang) : ''}
       </nav>
     </header>
 ${body}

@@ -15,6 +15,12 @@
 #found small { display: block; color: var(--soft); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #found mark { color: inherit; background: none; text-decoration: underline; text-underline-offset: 0.2em; }
 #found .none { padding: 12px 14px; color: var(--soft); }
+.find .theme { display: none; }
+@media (max-width: 599px) {
+  .docs .bar .theme { display: none; }
+  .find { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 4px; }
+  .find .theme { display: grid; place-items: center; padding: 0; color: var(--soft); background: none; border: 0; }
+}
 .pages { margin-top: 8px; }
 .pages summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; list-style: none; }
 .pages summary::-webkit-details-marker { display: none; }
