@@ -4,7 +4,7 @@ import { attribute, normalLocal, positionLocal } from 'three/tsl'
 import type { FoldData } from '../body/folds.ts'
 import { relight, shoulderPatches, sumShapes, type Patch, type Shape } from '../body/live.ts'
 import { restJoints } from '../body/rig.ts'
-import { forward, skinMatrices, type Pose } from '../body/pose.ts'
+import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { BONES, PARENTS } from '../body/skeleton.ts'
 import { MARK } from '../body/skin.ts'
 import type { JoinedPerson } from '../person/join.ts'
@@ -126,10 +126,11 @@ export interface SkinMesh {
   hide(mask?: Uint8Array): void
   /** draws one of the three versions */
   show(level: Level): void
-  /** `travelled` is taken off the root, so the person walks on the spot; `weights` are those of the shapes */
-  pose(pose: Pose, travelled: number, weights?: Record<string, number>): void
-  /** the bones alone: folds stay as the last pose left them */
-  carry(pose: Pose, travelled: number): void
+  /**
+   * `travelled` is taken off the root, so the person walks on the spot; `weights` are those of the shapes.
+   * As long as no point is `slack` meters from where it belongs the bones carry everything as it is; it answers whether more was done.
+   */
+  pose(pose: Pose, travelled: number, weights?: Record<string, number>, slack?: number): boolean
   /** another shape of the same skin on other joints; it shows with the next pose */
   reshape(body: Pick<JoinedPerson, 'positions' | 'normals'>, measures: Measures, scale: number): void
   dispose(): void
@@ -142,6 +143,15 @@ const WORN: Partial<Record<number, { color: number; roughness: number }>> = {
   [MARK.shorts]: { color: 0x2b303b, roughness: 0.88 },
   [MARK.shoe]: { color: 0x35322f, roughness: 0.7 },
   [MARK.sole]: { color: 0xc9c6bf, roughness: 0.8 },
+}
+
+/** Meters that seen skin folds for each radian of the joint that turns most: measured while people walk, turn, stop and crouch, never more than this. */
+const CREASE = 0.0375
+/** Radians that the joint which turns most turns between two poses. */
+export function turned(a: Pose, b: Pose, bones?: number[]): number {
+  let least = 1
+  for (let i = 0; i < (bones?.length ?? a.rotations.length); i++) { const p = a.rotations[bones?.[i] ?? i], q = b.rotations[bones?.[i] ?? i]; least = Math.min(least, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3])) }
+  return 2 * Math.acos(least)
 }
 
 /** The learned body: bends by the rest frames of its measures and folds by the learned net. */
@@ -175,6 +185,8 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   const { bones, move, reshape: stretch } = skeletonOf(rest), object = new THREE.Group()
+  /** the pose that the folds are of, for somebody whose folds may wait */
+  let last: Pose | undefined
   object.add(mesh, bones[0])
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
@@ -182,10 +194,12 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   return {
     object, mesh, live, hide,
     show: (level) => show(level),
-    carry: move,
-    pose(pose, travelled, weights) {
+    pose(pose, travelled, weights, slack = 0) {
       move(pose, travelled)
+      if (slack && last && turned(last, pose) * CREASE * scale < slack) return false
+      last = slack ? copied(pose) : undefined
       mix(pose, weights)
+      return true
     },
     reshape(body, measures, scale) {
       joined.positions.set(body.positions)
@@ -193,6 +207,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
       geometry.getAttribute('position').needsUpdate = geometry.getAttribute('normal').needsUpdate = true
       restJoints(measures).forEach((p, i) => p.forEach((v, k) => (rest[i][k] = v)))
       stretch(rest)
+      last = undefined
       mesh.skeleton.boneInverses.forEach((m, i) => m.makeTranslation(-rest[i][0], -rest[i][1], -rest[i][2]))
       reshape(scale)
     },

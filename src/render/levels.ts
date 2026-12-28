@@ -1,6 +1,5 @@
 /** One mesh in three versions: a list of triangles for each, one after the other in one buffer, over the same points. */
 import * as THREE from 'three/webgpu'
-import type { Pose } from '../body/pose.ts'
 import { thinned } from '../levels/thin.ts'
 
 /** 0 close by, 1 reduced, 2 far away */
@@ -28,10 +27,16 @@ export function stacked(geometry: THREE.BufferGeometry, groups: Uint32Array[], o
 /** Height on the screen, in pixels, below which a person goes over to the next version, and above which they come back. */
 export const SWITCH = [{ under: 560, over: 620 }, { under: 125, over: 145 }] as const
 
-/** The cosine of half the angle that any joint may turn before folds and cloth are worked out again; in between they go with the bones. Close by they always are. */
-const LOOSE = [1, 3, 8].map((degrees) => Math.cos((degrees * Math.PI) / 360))
-export const holds = (level: Level, before: Pose, now: Pose): boolean =>
-  level > 0 && now.rotations.every((q, i) => { const p = before.rotations[i]; return Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]) > LOOSE[level] })
+/** Folds and cloth of whoever is small may lie this many pixels from where they belong before they are worked out again. */
+const SLACK = 0.5
+/** Everybody has a turn once in so many frames, in which they already go at three quarters of that: people in step would otherwise all need it in the same frame. */
+const TURNS = 4
+let people = 0
+/** For one person: how many meters folds and cloth may be off in this frame. Close by that is nothing. */
+export function patience(height: number): (level: Level, pixels: number) => number {
+  let frame = people++
+  return (level, pixels) => (level ? ((SLACK * height) / pixels) * (frame++ % TURNS ? 1 : 0.75) : 0)
+}
 
 export function levelAt(pixels: number, now: Level): Level {
   let level: number = now

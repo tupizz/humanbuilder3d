@@ -137,15 +137,52 @@ export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures
 /** How far a pose may lie from all the known ones, in radians over all joints, before the cloth no longer knows it, and where it has to be fitted. */
 const KNOWN = 0.5, STRANGE = 0.7
 
-/** The cloth in a pose, in much less time than a fit; answers how much of it has to come from a fit, 0 to 1. */
-export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, out: Float32Array) => number {
-  const much = new Float64Array(shapes.length), none = new Float32Array(mean.length)
-  return (pose, out) => {
+/** Where the shapes reach furthest, a few points for each: whoever asks how far the cloth would move looks only there. No point was found to move further than `OVER` times what they say. */
+const ASKED = 12, OVER = 1.1
+function furthest(shapes: Float32Array[]): Uint32Array {
+  const points = new Set<number>(), count = (shapes[0]?.length ?? 0) / 3, far = new Float64Array(count)
+  for (const s of shapes) {
+    for (let v = 0; v < count; v++) far[v] = s[v * 3] ** 2 + s[v * 3 + 1] ** 2 + s[v * 3 + 2] ** 2
+    // one from each stretch of the cloth, so that they do not all lie side by side
+    const stretch = Math.ceil(count / ASKED)
+    for (let a = 0; a < count; a += stretch) { let best = a; for (let v = a; v < Math.min(count, a + stretch); v++) if (far[v] > far[best]) best = v; points.add(best) }
+  }
+  return Uint32Array.from(points)
+}
+
+export interface Moving {
+  /** The cloth in a pose, in much less time than a fit; answers how much of it has to come from a fit, 0 to 1. */
+  (pose: Pose, out: Float32Array): number
+  /** Meters that the cloth would move from where the last pose put it, in a tenth of the time; endless where only a fit knows. */
+  apart(pose: Pose): number
+}
+export function moving({ mean, shapes, poses, weights }: Moves): Moving {
+  const much = new Float64Array(shapes.length), next = new Float64Array(shapes.length), none = new Float32Array(mean.length)
+  /** how much of each shape a pose takes, and how strange it is */
+  const mixedOf = (pose: Pose, much: Float64Array) => {
     const at = read(pose)
     let nearest = Infinity
     much.set(weights[poses.length])
     poses.forEach((p, t) => { const far = apart(at, p); nearest = Math.min(nearest, far); for (let k = 0; k < much.length; k++) much[k] += far * weights[t][k] })
-    const strange = smooth(KNOWN, STRANGE, nearest)
+    return smooth(KNOWN, STRANGE, nearest)
+  }
+  let asked: Uint32Array | undefined, known = false
+  const ask = (pose: Pose) => {
+    const far = mixedOf(pose, next)
+    // between poses that it never learnt the shapes hardly change, whatever the cloth does
+    if (!known || far) return Infinity
+    asked ??= furthest(shapes)
+    let most = 0
+    for (const v of asked) {
+      let x = 0, y = 0, z = 0
+      for (let k = 0; k < shapes.length; k++) { const by = next[k] - much[k], s = shapes[k]; x += by * s[v * 3]; y += by * s[v * 3 + 1]; z += by * s[v * 3 + 2] }
+      most = Math.max(most, x * x + y * y + z * z)
+    }
+    return Math.sqrt(most) * OVER
+  }
+  return Object.assign((pose: Pose, out: Float32Array) => {
+    const strange = mixedOf(pose, much)
+    known = !strange
     if (strange === 1) return 1
     // four shapes at a time: the cloth is written a quarter as often
     out.set(mean)
@@ -154,7 +191,7 @@ export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, ou
       for (let i = 0; i < out.length; i++) out[i] += p * a[i] + q * b[i] + r * c[i] + s * d[i]
     }
     return strange
-  }
+  }, { apart: ask })
 }
 
 /** The axes of a symmetric table and how long they are, turned pair by pair (Jacobi). */

@@ -7,13 +7,19 @@ Only the list of triangles changes.
 | Version | Height in the picture | Triangles of skin, clothes and shoes | Folds and cloth are worked out again |
 | --- | --- | --- | --- |
 | Near | above 560 pixels | about 52,000 | in every frame |
-| Reduced | 125 to 560 pixels | about 11,900 | when a joint has turned 3 degrees |
-| Far | below 125 pixels | about 3,400 | when a joint has turned 8 degrees |
+| Reduced | 125 to 560 pixels | about 11,900 | when they would be half a pixel off |
+| Far | below 125 pixels | about 3,400 | when they would be half a pixel off |
 
 The way back happens at 620 and at 145 pixels, so nobody flickers between two versions.
 The pixels are those of the screen, not of CSS.
 `src/render/levels.ts` has these numbers, and `src/viewer/person/figure.ts` chooses the version, for the page and for the package.
 The hair thins out by itself, by `src/hair/far.ts`.
+
+Folds and cloth of whoever is small wait until some point would lie half a pixel from where it belongs, at the size the person has in that picture; until then the bones carry them as they are.
+For cloth that is asked of the shapes it learned, and for skin of the joint that turned most.
+Everybody has a turn once in four frames, in which they already go at three quarters of that, so that people in step do not all need it in the same frame.
+Whoever grows in the picture never jumps, because half a pixel is what they may be off at every size.
+In poses the cloth never learned, such as a turn on the spot or a crouch, it is fitted, which takes many times as long.
 From the reduced version on, teeth, gums and tongue are left out, because the mouth is shut; far away the lashes and the wet edge of the eye go too, and blinks stop.
 
 ## The file

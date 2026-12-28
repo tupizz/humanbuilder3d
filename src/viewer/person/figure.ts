@@ -1,6 +1,6 @@
 /** A whole person on the stage: body, head, and all that hangs on the bone of the head. */
 import * as THREE from 'three/webgpu'
-import { copied, type Pose } from '../../body/pose.ts'
+import type { Pose } from '../../body/pose.ts'
 import { LID_REACH, LIDS, type Lid } from '../../head/base/face.ts'
 import { restJoints } from '../../body/rig.ts'
 import { bone } from '../../body/skeleton.ts'
@@ -11,7 +11,7 @@ import type { LidMoves, Roots } from '../../person/whole.ts'
 import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf, type Clothed, type Tailored } from '../../render/cloth.ts'
 import { hairObject, pictureHeight, type HairDye } from '../../render/hair.ts'
-import { holds, levelAt, type Level } from '../../render/levels.ts'
+import { levelAt, patience, type Level } from '../../render/levels.ts'
 import { headMesh } from '../../render/headMesh.ts'
 import { lidMesh, type Move } from '../../render/lidded.ts'
 import { rooted } from '../../render/rooted.ts'
@@ -118,7 +118,8 @@ export function figure(built: Built, before?: Left): Figure {
   const seen = new THREE.Vector3(), buffer = new THREE.Vector2()
   // what lies in a closed mouth goes first, and then what is thinner than a pixel around the eyes
   const small = [...skull.children, ...grown.object.children].map((mesh) => ({ mesh, gone: INSIDE.includes(mesh.name) ? 1 : THIN.includes(mesh.name) ? 2 : 3 }))
-  let largest = 0, folded: Pose | undefined
+  const slack = patience(person.height)
+  let largest = 0
   // the nearest of all cameras that saw them tells how tall they are
   head.mesh.onBeforeRender = (renderer, _scene, camera) => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return
@@ -151,9 +152,7 @@ export function figure(built: Built, before?: Left): Figure {
     object: body.object, level, body, skull, hair: grown.object,
     pose(pose, weights) {
       choose()
-      if (folded && holds(level.now, folded, pose)) return body.carry(pose, 0)
-      folded = copied(pose)
-      body.pose(pose, 0, weights)
+      if (!body.pose(pose, 0, weights, slack(level.now, level.pixels))) return
       head.follow()
       bends.beard?.follow()
       bends.head?.follow()
@@ -176,12 +175,8 @@ export function figure(built: Built, before?: Left): Figure {
     },
     learn,
     prepare: () => dressed?.prepare(),
-    wear(moves) {
-      dressed?.learn(moves)
-      folded = undefined
-    },
+    wear: (moves) => dressed?.learn(moves),
     reshape({ shape, hair: places, clothes, hangs }, grey) {
-      folded = undefined
       if (taught) blink(names.map(() => 0))
       Object.assign(measures, shape.measures)
       body.reshape(shape.body, shape.measures, shape.scale)
