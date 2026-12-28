@@ -1,5 +1,6 @@
 /** The movement tab: the same person doing whatever is tapped, one thing into the next. */
 import * as THREE from 'three/webgpu'
+import { shared } from '../../motion/files.ts'
 import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
 import { anotherPerson, bodyControls } from '../body/controls.ts'
@@ -50,6 +51,9 @@ export const view: View = {
     const controls = bodyControls(panel, store)
     anotherPerson(panel, store)
 
+    // asked for now, so that they come while the first body is made
+    shared().bring('walk').catch(() => {})
+    const failed = (why: string) => panel.replaceChildren(`${say('O movimento não carregou')} (${why}).`)
     let moving: { figure: Figure; pace: Pace; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
@@ -61,7 +65,7 @@ export const view: View = {
       ready(built, changeMs, stood) {
         const { person, whole: { measures }, buildMs } = built, old = moving, again = !stood, next = stood ?? figure(built, old?.figure.handOver())
         // somebody new starts on a flat floor with what the marked button says
-        const pace = again && old ? old.pace : createPace(measures, person, action.command)
+        const pace = again && old ? old.pace : createPace(measures, person, action.command, failed)
         // the same person goes on over the same floor
         if (again) pace.again(measures, person)
         const floor = again && old ? old.floor : terrain(() => pace.mover.flights, (x, z) => pace.mover.ground(x, z))
@@ -92,6 +96,7 @@ export const view: View = {
       failed: (why) => panel.replaceChildren(`${say('A pessoa não carregou')} (${why}).`),
     })
 
+    // somebody stands until the curves are here; when they cannot be had the page says so, and nobody moves some other way
     let moved = 0
     const stop = stage.onFrame((time, delta) => {
       if (!moving) return
@@ -99,7 +104,7 @@ export const view: View = {
       // ?t= shows one moment, reached in the same steps every time
       const before = performance.now()
       let frame = pace.advance(query.has('t') ? 0 : Math.min(delta, 0.05))
-      if (query.has('t')) while (pace.mover.time < time) frame = pace.advance(1 / 60)
+      if (query.has('t') && pace.ready) while (pace.mover.time < time) frame = pace.advance(1 / 60)
       const done = performance.now(), { mover } = pace
       if (action.command.action === 'stairs') {
         if (frame.state === 'up' || frame.state === 'down') climbing = true
@@ -116,6 +121,8 @@ export const view: View = {
       moving.level += (level - moving.level) * (query.has('t') ? 1 : Math.min(1, delta * 4))
       world.position.set(-frame.com[0], -moving.level, -z)
       moving.figure.object.position.y = pace.lift
+      // real first steps and stops end some centimetres to one side: the strip has no marks along it, so it can come after
+      floor.object.position.x += (frame.com[0] - floor.object.position.x) * Math.min(1, delta * 0.3)
       floor.update(z)
       floor.object.position.z = mover.flights.length ? 0 : pace.slide % SPACING
       Object.assign(info, { speed: Number(frame.speed.toFixed(2)), seconds: Number(mover.time.toFixed(1)), state: frame.state, z: Number(frame.com[2].toFixed(2)), moveMs: moved, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })

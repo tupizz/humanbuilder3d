@@ -1,4 +1,4 @@
-"""Stairs from people: python -I -B stairs.py  ->  data/stairs.json
+"""Stairs from people: python -I -B stairs.py  ->  src/motion/real/data/stairs.json
 
 The recordings (Lencioni et al. 2019) have a staircase of two steps, so nobody takes a steady stride on it. But while one
 foot stands on the first step, the other goes from the floor to the second, or back: that is one whole step of a longer
@@ -29,10 +29,15 @@ def moments(r, s):
     before = np.flatnonzero(still[:high])
     level = np.median(toe[-20:, 1])
     after = np.flatnonzero((np.abs(toe[high:, 1] - level) < 0.02) & (toe[high:, 1] - level < 0.012) & (pace(toe)[high:] < 0.6))
-    rest = np.flatnonzero(pace(own)[len(own) // 4:] < 0.3)
-    if not len(before) or not len(after) or not len(rest):
+    if not len(before) or not len(after):
         return None
-    return before[-1] / rate, (high + after[0]) / rate, (len(own) // 4 + rest[-1]) / rate
+    # it rests again on the landing: what counts is the last moment at the height of its own step
+    land = high + after[0]
+    stood = np.median(own[int(0.35 * land):int(0.7 * land), 1])
+    rest = np.flatnonzero((pace(own)[len(own) // 4:] < 0.3) & (np.abs(own[len(own) // 4:, 1] - stood) < 0.03))
+    if not len(rest):
+        return None
+    return before[-1] / rate, land / rate, (len(own) // 4 + rest[-1]) / rate
 
 
 def step(r, zero):
@@ -110,6 +115,13 @@ if __name__ == '__main__':
         mean = x.mean(0)
         for k, v in MARKERS['walk'].items():
             mean[S.BODY.index(k) * (2 * H + 1)] += np.radians(v)
+        # people swing their arms at slightly different moments, so the mean of their curves swings less than any of them:
+        # it gets the range of the middle person back
+        for k in (S.BODY.index('armFlex'), S.BODY.index('elbow')):
+            at = slice(k * (2 * H + 1) + 1, (k + 1) * (2 * H + 1))
+            wave = lambda c: np.ptp(np.real(np.exp(-2j * np.pi * np.outer(np.arange(60) / 60, np.arange(1, H + 1))).conj() @ (c[:H] - 1j * c[H:])))
+            mean[at] *= np.median([wave(v[at]) for v in x]) / wave(mean[at])
+            print(name, S.BODY[k], 'range of the middle person, degrees', np.degrees(wave(mean[at])).round(1))
         pcs, share = spread(quiet(x - x.mean(0)), list(who), 4)
         one = lambda k: np.array([np.median([r[k] for r in q]) for q in who.values()])
         for k, unit in (('riser', 100), ('tread', 100), ('seconds', 1), ('age', 1)):
@@ -118,4 +130,4 @@ if __name__ == '__main__':
         age = np.corrcoef(one('age'), one('seconds'))[0, 1]
         print(name, len(who), 'people', len(rows[task]), 'of', seen[task], 'recordings; four ways to differ hold', share.sum().round(2), 'scale', x[:, -5:].mean(0).round(3), 'age and seconds r', age.round(2))
         out[name] = {'steer': [mean.round(5).tolist(), [0.0] * len(mean)], 'people': pcs.round(5).tolist(), 'speeds': [0.1, 0.43], 'riser': round(float(one('riser').mean()), 3)}
-    json.dump(out, open(f'{HERE}/data/stairs.json', 'w'), separators=(',', ':'))
+    json.dump(out, open(f'{HERE}/../../src/motion/real/data/stairs.json', 'w'), separators=(',', ':'))

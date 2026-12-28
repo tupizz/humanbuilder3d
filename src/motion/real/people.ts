@@ -1,0 +1,702 @@
+/**
+ * Road C: what happens once - a first step, a stop from a walk, a stop from a run - is a short real piece, made to fit
+ * this body, this speed, this foot and this place on the floor. Between the pieces the learned gait goes on (learned.ts),
+ * and at the end somebody stands at ease as `atEase` says.
+ *
+ * Gait, piece and rest are three sources that say the same things: where hips, trunk, head and arms are and where the
+ * feet stand. One place turns that into a pose (`pose`). When the source changes, what the body did less what the new
+ * source says dies away, place and speed; a planted foot stays where it is until it is lifted.
+ */
+import { localRotations, type Angles, type Arm } from '../../body/joints.ts'
+import type { World } from '../../body/pose.ts'
+import { mul, rotate, ry } from '../../body/quat.ts'
+import { bone } from '../../body/skeleton.ts'
+import { clamp, mix, type Person } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
+import type { Ask, Told } from '../ask.ts'
+import { footShape, goalSole, planted, sole, type FootShape } from '../feet.ts'
+import type { Command, Frame, Mover } from '../mover.ts'
+import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../solver.ts'
+import { ground, type Flight } from '../terrain.ts'
+import type { Acting, Thing } from './acting.ts'
+import { Clearance } from './clear.ts'
+import type { Doing } from './doing.ts'
+import { drawOf } from './gait.ts'
+import { FIT, Learned } from './learned.ts'
+import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, wrap, type Side } from './legs.ts'
+import type { Known } from './known.ts'
+import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
+
+/** The gait, carried to where it goes on. */
+class Walking implements Source {
+  readonly gait: Learned
+  at: Place
+  private readonly read: (angles: Angles, world: World) => Body
+  constructor(gait: Learned, read: Walking['read'], at: Place = { x: 0, y: 0, z: 0, heading: 0 }) {
+    this.gait = gait
+    this.read = read
+    this.at = at
+  }
+  advance(dt: number, ask?: Ask) {
+    this.gait.advance(dt, ask)
+  }
+  get home() {
+    return !this.at.x && !this.at.y && !this.at.z && !this.at.heading
+  }
+  /** a point of the world as the gait sees it */
+  into(x: number, z: number): [number, number] {
+    const o = this.at, c = Math.cos(o.heading), s = Math.sin(o.heading), a = x - o.x, b = z - o.z
+    return [a * c - b * s, a * s + b * c]
+  }
+  /** Tells the gait the stairs of the world. */
+  among(flights: readonly Flight[]) {
+    const { mover } = this.gait
+    mover.base = -this.at.y
+    mover.flights.length = 0
+    for (const f of flights) { const [x, z] = this.into(f.x, f.z); mover.flights.push({ ...f, x, z, heading: f.heading - this.at.heading }) }
+    return this
+  }
+  /** The stairs an order to the gait put into the world. */
+  added(known: number): Flight[] {
+    return this.gait.mover.flights.slice(known).map((f) => { const [x, z] = put(this.at, f.x, f.z); return { ...f, x, z, heading: f.heading + this.at.heading } })
+  }
+  /** the frame of the gait where it is in the world */
+  frame(): Frame {
+    const f = this.gait.current, o = this.at
+    if (this.home) return f
+    const q = ry(o.heading), move = (p: Vec3): Vec3 => { const [x, z] = put(o, p[0], p[2]); return [x, p[1] + o.y, z] }
+    const goal = (g: FootGoal): FootGoal => ({ ...g, ankle: move(g.ankle), yaw: g.yaw + o.heading })
+    const step = (s: Frame['step']['l']) => { const [x, z] = put(o, s.x, s.z), [cx, cz] = put(o, s.cx, s.cz); return { ...s, x, z, cx, cz, y: s.y + o.y, yaw: s.yaw + o.heading, heading: s.heading + o.heading } }
+    const angles: Angles = { ...f.angles, pelvis: { ...f.angles.pelvis, turn: f.angles.pelvis!.turn! + o.heading } }
+    const world = { position: f.world.position.map(move), rotation: f.world.rotation.map((r) => mul(q, r)) }
+    const rotations = [...f.pose.rotations], root = bone('pelvis')
+    rotations[root] = mul(q, rotations[root])
+    const now = f.world.position[root], to = world.position[root], t = f.pose.translation
+    return { ...f, angles, world, pose: { rotations, translation: [t[0] + to[0] - now[0], t[1] + o.y, t[2] + to[2] - now[2]] }, feet: { l: goal(f.feet.l), r: goal(f.feet.r) }, step: { l: step(f.step.l), r: step(f.step.r) }, com: move(f.com), cop: put(o, ...f.cop), heading: f.heading + o.heading }
+  }
+  look(): Look {
+    const f = this.frame(), feet = {} as Look['feet']
+    for (const s of SIDES) feet[s] = { stand: f.contact[s] ? f.step[s] : undefined, goal: f.feet[s], left: f.contact[s] ? 0 : Math.max(0, f.step[s].strike - this.gait.time) }
+    return { body: this.read(f.angles, f.world), feet, state: f.state, still: f.state === 'stand' || f.state === 'crouch' ? 1 : 0 }
+  }
+}
+
+/** From this age on a stop takes the second step, years; and how much faster than recorded one step still stops a walk. */
+const SURE = 60, QUICK = 1.5
+/** The first two steps against those of the walk they lead to. The five recorded took a whole one at once, two of them deep into the knees, their
+ *  trunk 10 to 13 degrees ahead and their arms still. On our longer legs that was a lunge: seen beside a softer start without names, it lost
+ *  every time. So these steps, `BOWED` and the swing of the arms are judged by eye, against five recordings. */
+const FIRST = 0.72, SECOND = 0.92
+/** and in so much less time: a shorter step is a quicker one */
+const HASTE = 1.08
+/** somebody told to stop puts the foot that is in the air down nearer, as if walking this much slower */
+const BRAKE = 0.8
+/** how much of the recorded bow of the trunk is left in the first steps */
+const BOWED = 0.35
+/** how much deeper than in the walk the first steps may go into the knees, shares of the leg */
+const DEEPER = 0.006
+/** how far into a recorded stop a runner may come in at most, seconds */
+const LATE = 0.12
+/** how much less the hips of a runner who stops sink than those of the one recorded: to a critic they were about to sit down */
+const LESS = 0.3
+/** and the leg that lands has caught their fall within so long, seconds */
+const CATCHES = 0.25
+/** A foot that lands later than this after the order to stop comes down nearer and the other one beside it, seconds; one that is about to land
+ *  lands, and one more step follows. The step before the last is at most `LAST` long, shares of the leg. */
+const SOON = 0.25, LAST = 0.55
+/** and from then on its way becomes that of the recording within so long, seconds */
+const SETTLES = 0.6
+/** a first step begins this long before its foot leaves the floor, seconds: people lean before they step */
+const LEAN = 0.26
+
+/** below this nobody needs a recorded stop: somebody turning on the spot, or as good as there, metres a second */
+const SLOW = 0.4
+
+/** how much too bent the knees of the archive are */
+const TOO_BENT = 16 * deg
+
+interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; slow?: Vec3; /** how fast its ankle moves, metres a second */ goes?: Vec3; t: number; source: FootGoal }
+
+/** Learned gaits, with real pieces for what happens once. */
+export class People {
+  readonly rig: Rig
+  time = 0
+  /** the stairs of the world */
+  readonly flights: Flight[] = []
+  private readonly person: Person
+  private readonly known: Known
+  private readonly draw: number[]
+  private readonly shape: FootShape
+  private readonly leg: number
+  private readonly hips: Vec3
+  private walking: Walking
+  private source: Source
+  /** a gait that is brought to its full stride while the first steps are played */
+  private spare?: { gait: Learned; seen: boolean; ready: boolean; foot: Side }
+  private waiting = false
+  /** how long a foot of the walk has been in the air, seconds */
+  private aloft = 0
+  private readonly later: Command[] = []
+  private count = 0
+  /** time since the source changed, what is left of the change, and whether the pose has to be solved here */
+  private t = 0
+  private left: Body = {}
+  private rate: Body = {}
+  private fades = 0
+  /** whether the leg that lands catches the fall of a flight */
+  private caught = false
+  /** when the foot lands that somebody told to stop puts down nearer: their body goes on as it was until then */
+  private lands = 0
+  private own = false
+  private body: Body
+  private bodyWas: Body
+  private feet!: Record<Side, Held>
+  private frame: Frame
+  private before: Frame
+  private sag = 0
+  /** how far the flight of a run took the body from where the recording has it, how fast that changes, and how fast its mass goes: aside, up and ahead */
+  private fall = { e: [0, 0, 0], v: [0, 0, 0], goes: [0, 0, 0] }
+  /** as in the gait: 1 for the legs of somebody standing */
+  private readonly straight = { x: 1, v: 0 }
+  private readonly clear: Clearance
+  /** this person at ease, standing at the origin */
+  private readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
+  /** for trying one piece on purpose: its number among those of its kind and its bend */
+  only?: { kind?: Kind; piece?: number; bend?: number }
+
+  /** `mover` is somebody who already stands there. */
+  constructor(rig: Rig, person: Person, known: Known, draw: number[] = drawOf(1), mover?: Mover) {
+    this.rig = rig
+    this.person = person
+    this.known = known
+    this.draw = draw
+    this.clear = new Clearance(rig)
+    this.shape = footShape(rig.measures)
+    const gait = new Learned(rig, person, known.curves, draw, mover)
+    this.time = gait.time
+    this.leg = gait.leg
+    this.hips = gait.hips
+    this.source = this.walking = new Walking(gait, (a, w) => this.read(a, w))
+    this.frame = this.before = gait.current
+    this.count = Math.abs(Math.round((draw[1] ?? 0) * 40))
+    this.body = this.bodyWas = this.read(this.frame.angles, this.frame.world)
+    this.ease = this.restOf()
+  }
+  get gait() {
+    return this.walking.gait
+  }
+  get current() {
+    return this.frame
+  }
+  get traits() {
+    return this.gait.mover.traits
+  }
+  get runSpeed() {
+    return this.gait.mover.runSpeed
+  }
+  /** What became of the last `ask`. */
+  get told(): Told {
+    return this.gait.mover.told
+  }
+  ground(x: number, z: number) {
+    return ground(this.flights, x, z)
+  }
+  /** Heel, ball and toe of both posed feet. */
+  soles(frame: Frame = this.frame) {
+    return { l: sole(this.rig, frame.world, 'l'), r: sole(this.rig, frame.world, 'r') }
+  }
+  /** no stairs for so many metres ahead */
+  private clearFor(far: number) {
+    const { com, heading } = this.frame, y = this.level()
+    for (let d = 0; d <= far; d += 0.1) if (Math.abs(this.ground(com[0] + Math.sin(heading) * d, com[2] + Math.cos(heading) * d) - y) > 1e-6) return false
+    return true
+  }
+
+  /** A promise only when curves have to come first; it rejects when they cannot be had, and then nothing changes. */
+  command(c: Command): Promise<void> | undefined {
+    if (c.action !== 'turn') this.wanted = undefined
+    const load = c.action === 'stairs' ? this.known.need('stairs') : c.action === 'crouch' ? this.known.need('acts') : undefined
+    if (!load) return void this.order(c)
+    // whoever asks for something else meanwhile gets that
+    this.wanted = c
+    const mine = () => this.wanted === c && !(this.wanted = undefined)
+    return load.then(() => { if (mine()) this.order(c) }, (why) => { if (mine()) throw why })
+  }
+  /** an order whose curves are on the way */
+  private wanted?: Command
+
+  private order(c: Command) {
+    const { acting } = this
+    if (acting) {
+      // up first, then whatever comes next
+      if (c.action === 'crouch' && acting.hold) return
+      acting.hold = false
+      if (c.action === 'stop') return
+    } else if (c.action === 'crouch' && this.landed && this.known.Doing) {
+      this.waiting = false
+      this.prepare('crouch', undefined, false, c.depth).hold = true
+      return void this.act()
+    }
+    const still = this.standing, plays = this.source !== this.walking, { state } = this.frame
+    // the newest wish takes the place of one that still waits, unless it only says which way
+    if (c.action !== 'turn') this.later.splice(0, Infinity, ...this.later.filter((q) => q.action === 'turn' && this.spare))
+    if (this.spare || (plays && !still)) return void (this.spare || c.action !== 'stop' ? this.later.push(c) : 0)
+    this.waiting = false
+    if (still) {
+      if (c.action === 'stop' && plays) return
+      if (c.action === 'walk' && this.clearFor(4)) return this.setOff(c)
+      if (plays) this.fresh()
+      return this.pass(c)
+    }
+    const rests = c.action === 'stop' || c.action === 'crouch'
+    if (state === 'crouch' && !rests && c.action !== 'turn') {
+      // up first, then off
+      this.pass({ action: 'stop' })
+      this.later.push(c)
+    } else if (rests && (state === 'walk' || state === 'run') && this.frame.speed > SLOW && this.clearFor(state === 'run' ? 4 : 2.2)) {
+      this.waiting = true
+      if (state === 'walk' && c.action === 'stop') this.pass({ action: 'walk', speed: this.frame.speed * BRAKE })
+      if (c.action === 'crouch') this.later.push(c)
+    } else this.pass(c)
+  }
+  /** Crouching, or with something in the hands. */
+  private get acting() {
+    return this.source instanceof Playing && this.source.hold !== undefined ? this.source : undefined
+  }
+  private doing?: Doing
+  private next?: Acting
+  /** Gets something done standing ready without starting it, so that its thing lies where it will be taken. `known.need('acts')` comes first. */
+  prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false, depth = 1): Acting {
+    const { lib, Doing } = this.known, all = lib.pieces.filter((p) => p.kind === kind)
+    if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
+    this.doing ??= new Doing(this.rig)
+    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape }
+    return (this.next = this.doing.prepare(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth))
+  }
+  /** Starts what was prepared. */
+  act() {
+    if (!this.next || !(this.next.piece.kind === 'crouch' ? this.landed : this.standing)) return false
+    this.waiting = false
+    this.change(this.next, 1 / 60)
+    this.next = undefined
+    return true
+  }
+  /** An order goes to the gait, and through it to the engine. */
+  private pass(c: Command) {
+    const known = this.gait.mover.flights.length
+    this.gait.command(this.turned(c))
+    this.flights.push(...this.walking.added(known))
+  }
+  /** a heading of the world for a gait that was carried and turned */
+  private turned(c: Command): Command {
+    return 'heading' in c && c.heading !== undefined ? { ...c, heading: c.heading - this.walking.at.heading } : c
+  }
+  private get standing() {
+    return this.source instanceof Playing ? this.source.quiet : this.frame.state === 'stand' && this.frame.contact.l && this.frame.contact.r
+  }
+
+  /** both feet are down for good: people go down out of the end of a stop, without coming to rest first */
+  private get landed() {
+    return this.standing || (this.source instanceof Playing && this.source.landed)
+  }
+
+  /** Advances the movement and returns the pose at the new time. */
+  advance(dt: number, ask: Ask = {}): Frame {
+    const ticks = Math.ceil(dt * 60 - 1e-6)
+    for (let i = 0; i < ticks; i++) this.tick(dt / ticks, ask)
+    return this.frame
+  }
+
+  private tick(dt: number, ask: Ask) {
+    const was = this.source === this.walking ? { ...this.gait.current.contact } : undefined
+    this.aloft = was && (!was.l || !was.r) ? this.aloft + dt : 0
+    this.time += dt
+    this.source.advance(dt, ask)
+    this.t += dt
+    this.bodyWas = this.body
+    this.before = this.frame
+    if (this.source === this.walking && !this.own) {
+      this.frame = this.walking.frame()
+      this.body = this.read(this.frame.angles, this.frame.world)
+    } else this.frame = this.pose(dt)
+    this.source.follow?.(this.frame, this.rig)
+    if (this.spare) this.warm()
+    if (this.waiting && was) for (const s of SIDES) {
+      const lands = this.gait.current.contact[s] && !was[s], left = this.frame.step[s].strike - this.gait.time
+      if (lands || (left > SOON && this.nears(s))) { this.halt(s, dt, lands ? 0 : left); break }
+    }
+    if (this.source instanceof Playing) {
+      if (this.spare?.ready && this.source.over) this.join(dt)
+      else if (this.later.length && !this.spare && (this.source.quiet || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
+      else if (!this.spare && this.source.over && !this.source.holding) this.fresh()
+    } else if (this.later.length && !this.waiting && this.standing) this.order(this.later.shift()!)
+  }
+
+  /** The gait of the coming walk is walked out of sight until it strikes with the right foot: first in the plan alone, and its last stride
+   *  with a body, a tick for each one shown. */
+  private warm() {
+    const s = this.spare!, lands = (go: () => void) => { const down = s.gait.current.contact[s.foot]; go(); return !down && s.gait.current.contact[s.foot] }
+    for (let i = 0; i < 10 && !s.seen; i++) s.seen = lands(() => s.gait.glide(1 / 60)) && s.gait.time > 1.8
+    if (s.seen && !s.ready) s.ready = lands(() => s.gait.advance(1 / 60))
+  }
+
+  // --- the three changes of source
+
+  /** Which recording: of the four nearest in speed the next one of this person, so that nobody stops twice alike. */
+  private choose(kind: Kind, speed: number): { r: Recorded; bend: number } {
+    const froude = speed / Math.sqrt(G * this.leg), all = this.known.lib.pieces.filter((p) => p.kind === kind)
+    const off = (p: Recorded) => Math.abs(Math.log(froude / p.froude)), [lo, hi] = BEND[kind]
+    const near = [...all].sort((a, b) => off(a) - off(b)).filter((p, i) => i === 0 || (i < 4 && froude / p.froude > lo && froude / p.froude < hi))
+    const r = this.only?.piece !== undefined ? all[this.only.piece] : near[this.count++ % near.length]
+    return { r, bend: this.only?.bend ?? clamp(froude / r.froude, lo, hi) }
+  }
+
+  /** Whether somebody walking can still put the foot that is in the air down nearer, and stand beside it: older people and faster ones take one more step. */
+  private nears(side: Side) {
+    const f = this.frame
+    return this.aloft > 0.06 && f.state === 'walk' && this.person.age < SURE && !f.contact[side] && f.contact[other(side)] && f.speed / Math.sqrt(G * this.leg) < QUICK * this.known.lib.pieces.find((p) => p.kind === 'stop')!.froude
+  }
+  /** `side` lands now, or in `left` seconds. */
+  private halt(side: Side, dt: number, left = 0) {
+    this.waiting = false
+    const f = this.frame, step = f.step[side]
+    // speed of travel over the last step, the way the pieces were measured
+    const { r, bend } = this.choose(this.only?.kind ?? (f.state === 'run' ? 'halt' : 'stop'), step.speed || f.speed)
+    const near = left > 0, on = near ? other(side) : side
+    const piece = new Piece(this.known.lib.names, r, this.leg, (side !== r.foot) === !near, bend)
+    if (near) piece.enter(piece.stands[side].find((q) => q.from > 0)!.from - left)
+    const first = piece.stands[on].find((q) => q.to > piece.from)!, stands = f.step[on]
+    const at: Place = { x: 0, y: this.ground(stands.x, stands.z), z: 0, heading: f.heading }
+    const [x, z] = put(at, first.x, first.z)
+    at.x = stands.x - x
+    at.z = stands.z - z
+    for (const s of SIDES) {
+      const q = piece.stands[s][0], down = q.from < piece.from || s === on
+      // a foot that is in the air stays there, whatever the recorded one still did
+      if (down && f.contact[s]) pin(q, f.step[s], at)
+      else if (down) piece.stands[s].shift()
+    }
+    if (f.state === 'run') {
+      const over = this.ahead(at) / this.leg
+      piece.enter(piece.when(over, LATE))
+      piece.onward(on, over - piece.at('z', piece.from))
+    }
+    else piece.nearer(near ? side : other(side), LAST * this.leg)
+    // the last footprints are those of this person at ease, about where the recorded ones were
+    const [mx, mz] = settle(piece, this.ease.feet)
+    const [rx, rz] = put(at, mx, mz), b = this.ease.body, [px, pz] = put({ ...at, x: rx, z: rz }, b.x, b.z)
+    const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + at.heading, face: b.face + at.heading }
+    piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
+    if (f.state === 'run') piece.lighter(LESS)
+    piece.comes(mx + b.x, b.y - this.shape.ankle, mz + b.z)
+    piece.bow(this.shape, this.rig.measures.joints.hip[0])
+    if (f.state !== 'run') piece.dies(this.gait.walk, f.phase.l)
+    this.change(new Playing(piece, at, this.leg, this.shape, this.body, rest), dt, near ? left : 0)
+  }
+  /** how far the body is ahead of a place, metres */
+  private ahead(at: Place) {
+    return (this.body.x - at.x) * Math.sin(at.heading) + (this.body.z - at.z) * Math.cos(at.heading)
+  }
+  private setOff(c: { speed?: number; heading?: number }) {
+    const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), speed = c.speed ?? gait.walk.chosen
+    gait.command({ action: 'walk', speed })
+    if (c.heading !== undefined) this.later.push({ action: 'turn', heading: c.heading })
+    // the foot that carries less goes first
+    const stands = this.prints(), over = this.body, near = (s: Side) => Math.hypot(over.x - stands[s].x, over.z - stands[s].z)
+    const free: Side = Math.abs(near('l') - near('r')) < 0.02 ? this.ease.free : near('l') > near('r') ? 'l' : 'r'
+    const { r, bend } = this.choose('start', speed)
+    // the steps are as long as those of the walk they lead to: the legs of the recorded skeletons are too short for theirs
+    const long = clamp(gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') / new Piece(this.known.lib.names, r, this.leg, false, 1).step, 0.8, 1.15)
+    const lead = (mirror: boolean) => { const p = new Piece(this.known.lib.names, r, this.leg, mirror, bend * HASTE, long); return { p, first: p.stands.l[0].to < p.stands.r[0].to ? 'l' : 'r' } }
+    const tried = lead(false), piece = tried.first === free ? tried.p : lead(true).p
+    const foot: Side = tried.first === free ? r.foot : other(r.foot), stay = other(free), first = piece.stands[stay][0]
+    const heading = this.facing(), at: Place = { x: 0, y: this.level(), z: 0, heading }, [x, z] = put(at, first.x, first.z)
+    at.x = stands[stay].x - x
+    at.z = stands[stay].z - z
+    for (const s of SIDES) pin(piece.stands[s][0], stands[s], at)
+    const said = piece.said
+    const full = gait.walk.at(speed / Math.sqrt(G * this.leg)).scale('step') * this.leg
+    piece.shorten(free, FIRST * full)
+    piece.shorten(stay, SECOND * full)
+    piece.straighten(this.shape, this.rig.measures.joints.hip[0], TOO_BENT)
+    piece.bow(this.shape, this.rig.measures.joints.hip[0])
+    piece.carried(gait.walk, free, FIT.walk.up - DEEPER)
+    piece.roll(this.shape, this.rig.measures.joints.hip[0], TOO_BENT, said)
+    piece.enter(Math.max(0, piece.stands[free][0].to - LEAN))
+    piece.walks(gait.walk, free, BOWED)
+    // the gait takes over at the very moment the last foot is down
+    piece.seconds = piece.stands[foot].at(-1)!.from
+    this.spare = { gait, seen: false, ready: false, foot }
+    this.change(new Playing(piece, at, this.leg, this.shape, this.body), 1 / 60)
+  }
+
+  /** The gait takes over from the first steps as a foot lands. */
+  private join(dt: number) {
+    const { gait, foot } = this.spare!, p = this.source as Playing, step = gait.current.step[foot], lands = p.piece.stands[foot].at(-1)!
+    // the footprint itself: a hair before it lands the foot is still in the air, and its ankle is 2 cm from there
+    const print = this.feet[foot].down ? this.prints()[foot] : (([x, z]) => ({ x, z }))(put(p.at, lands.x, lands.z))
+    const at: Place = { x: 0, y: p.at.y, z: 0, heading: p.at.heading - gait.current.heading }, [x, z] = put(at, step.x, step.z)
+    at.x = print.x - x
+    at.z = print.z - z
+    this.spare = undefined
+    this.walking = new Walking(gait, (a, w) => this.read(a, w), at).among(this.flights)
+    this.change(this.walking, dt)
+    for (const c of this.later.splice(0)) this.order(c)
+  }
+
+  /** The engine stands where this person stands, for whatever has no recording yet. */
+  private fresh() {
+    const gait = new Learned(this.rig, this.person, this.known.curves, this.draw), p = this.prints()
+    this.walking = new Walking(gait, (a, w) => this.read(a, w), { x: (p.l.x + p.r.x) / 2, y: this.level(), z: (p.l.z + p.r.z) / 2, heading: this.facing() }).among(this.flights)
+    this.change(this.walking, 1 / 60)
+  }
+
+  private facing() {
+    return this.source instanceof Playing ? this.source.at.heading : this.frame.heading
+  }
+  private level() {
+    return this.source instanceof Playing ? this.source.at.y : this.frame.step.l.y
+  }
+  /** where the feet stand now */
+  private prints(): Record<Side, Stand> {
+    const out = {} as Record<Side, Stand>, now = this.source.look()
+    for (const s of SIDES) {
+      const q = now.feet[s].stand ?? { x: now.feet[s].goal.ankle[0], z: now.feet[s].goal.ankle[2], yaw: now.feet[s].goal.yaw }, h = this.own && this.feet[s].down ? this.feet[s].fix : undefined
+      out[s] = { x: q.x + (h?.p[0] ?? 0), z: q.z + (h?.p[2] ?? 0), yaw: q.yaw + (h?.yaw ?? 0) }
+    }
+    return out
+  }
+
+  /** From now on `source` leads, with a foot that lands in `lands` seconds if one is about to. It says the present moment; what the body does differently dies away. */
+  private change(source: Source, dt: number, lands = 0) {
+    const now = source.look(), stood = this.prints(), f = this.frame
+    // the arms of the gait are out of the body's way already: from here on that is ours to hold, and not to die away with the rest
+    if (this.source === this.walking) this.clear.take(this.gait.clear, this.own ? this.yields() : 0, this.body, this.bodyWas, dt)
+    else if (source === this.walking) this.clear.give(now.state === 'stand' ? undefined : this.gait.clear, this.body, this.bodyWas, now.body, dt)
+    const back = source instanceof Playing ? (source.advance(0.02), source.look()) : undefined
+    if (back) source.advance(-0.02)
+    for (const n of Object.keys(this.body)) {
+      const turn = n === 'turn' || n === 'face', less = (a: number, b: number) => (turn ? wrap(a - b) : a - b)
+      this.left[n] = less(this.body[n], now.body[n])
+      const own = back ? less(back.body[n], now.body[n]) / 0.02 : less(this.body[n], this.bodyWas[n]) / dt
+      this.rate[n] = clamp(less(this.body[n], this.bodyWas[n]) / dt - own, -8, 8)
+    }
+    const feet = {} as Record<Side, Held>
+    for (const s of SIDES) {
+      const goal = f.feet[s], q = now.feet[s], down = f.contact[s] && !!q.stand
+      const p: Vec3 = down ? [stood[s].x - q.stand!.x, 0, stood[s].z - q.stand!.z] : [0, 1, 2].map((k) => goal.ankle[k] - q.goal.ankle[k]) as Vec3
+      const moves = back && !down ? [0, 1, 2].map((k) => (back.feet[s].goal.ankle[k] - q.goal.ankle[k]) / 0.02) : undefined
+      feet[s] = {
+        goal, down, source: q.goal, t: 0, fix: { p, yaw: wrap((down ? stood[s].yaw : goal.yaw) - (down ? q.stand!.yaw : q.goal.yaw)), pitch: goal.pitch - q.goal.pitch, toes: (goal.toes ?? 0) - (q.goal.toes ?? 0) },
+        rate: moves && !this.before.contact[s] ? [0, 1, 2].map((k) => clamp((goal.ankle[k] - this.before.feet[s].ankle[k]) / dt - moves[k], -4, 4)) as Vec3 : [0, 0, 0],
+      }
+    }
+    this.feet = feet
+    // who sets off from rest stands otherwise than those in the hall did, and has the whole first step to lose it
+    this.lands = lands
+    this.fades = source instanceof Playing && source.piece.kind === 'start' ? 1.1 : 0.45
+    this.caught = source instanceof Playing && source.piece.kind === 'halt'
+    this.source = source
+    this.own = true
+    this.t = 0
+    if (source instanceof Playing) { const from = source.t; source.throw((n, t) => this.rests(n, t - from)) }
+  }
+
+  // --- one pose
+
+  private read(a: Angles, w: World): Body {
+    const p = w.position[bone('pelvis')], pel = a.pelvis!, sp = a.spine ?? {}, nk = a.neck ?? {}, hd = a.head ?? {}
+    const mid = rotate(localRotations(this.rig.measures, { pelvis: pel })[bone('pelvis')], this.hips)
+    const out: Body = {
+      x: p[0] + mid[0], y: p[1] + mid[1], z: p[2] + mid[2], tilt: pel.tilt ?? 0, list: pel.list ?? 0, turn: pel.turn ?? 0, flex: sp.flex ?? 0, side: sp.side ?? 0, twist: sp.twist ?? 0,
+      look: (pel.tilt ?? 0) + (sp.flex ?? 0) + (nk.flex ?? 0) + (hd.flex ?? 0), roll: -(pel.list ?? 0) + (sp.side ?? 0) + (nk.side ?? 0) + (hd.side ?? 0),
+      face: (pel.turn ?? 0) + (sp.twist ?? 0) + (nk.twist ?? 0) + (hd.twist ?? 0),
+    }
+    for (const s of SIDES) for (const n of ARM) out[`${s}.${n}`] = (a[s]?.arm?.[n] as number | undefined) ?? 0
+    return out
+  }
+
+  /** The engine at rest, at the origin: every stop ends there, and the engine goes on from it. */
+  private restOf(): People['ease'] {
+    const f = this.gait.current, feet = {} as Record<Side, Stand>
+    for (const s of SIDES) feet[s] = { x: f.step[s].x, z: f.step[s].z, yaw: f.step[s].yaw }
+    return { body: this.read(f.angles, f.world), feet, free: (this.draw[2] ?? 0) > 0 ? 'l' : 'r' }
+  }
+
+  /** What is left of the movement before the change, `t` seconds after it. Along the floor it waits for the foot that is about to land, and begins without a push. */
+  private rests(n: string, t: number): number {
+    const waits = this.lands > 0 && (n === 'x' || n === 'z'), u = clamp(waits ? (t - this.lands) / SETTLES : t / (n === 'y' && this.caught ? CATCHES : this.fades), 0, 1), left = this.left[n] ?? 0, rate = this.rate[n] ?? 0
+    return (1 - u) ** 3 * (left * (1 + 3 * u + (waits ? 6 * u * u : 0)) + rate * t * (waits ? 1 + 3 * u : 1))
+  }
+  /** What the source says plus what is left of the change: it starts with the value and the speed the body had. */
+  private blend(now: Body): Body {
+    return Object.fromEntries(Object.entries(now).map(([n, v]) => [n, v + this.rests(n, this.t)]))
+  }
+
+  /** Where the eyes look, as far as neck and head turn: somebody bent double looked at the wall by arching the upper back too, which our trunk does not have. */
+  private sight(b: Body, pelvis: { tilt: number; list: number }, spine: { flex: number; side: number }) {
+    const bow = pelvis.tilt + spine.flex, level = pelvis.list - spine.side
+    const within = (v: number, from: number, to: number) => (Math.abs(v) < from ? v : Math.sign(v) * (from + (to - from) * Math.tanh((Math.abs(v) - from) / (to - from))))
+    const down = bow + within(b.look - bow, 35 * deg, 52 * deg)
+    // the neck takes half of a deep look down, on top of how far it is carried ahead
+    return { yaw: b.face, pitch: -down, tilt: within(level + b.roll, 24 * deg, 40 * deg) - level, forward: Math.min(this.gait.mover.traits.neck * deg, 27 * deg - Math.max(0, down) / 2) }
+  }
+
+  /** how much of our own way out of the body the arms still take */
+  private yields() {
+    return this.source === this.walking ? 1 - smooth((this.t - 0.5) / 1.2) : 1
+  }
+
+  /** Whether the legs of two poses are one to the eye: only then one of them stops being solved. */
+  private same(a: Solved, b: Frame) {
+    return SIDES.every((s) => (['flex', 'knee'] as const).every((n) => Math.abs(((a.angles[s]?.leg?.[n] ?? 0) as number) - ((b.angles[s]?.leg?.[n] ?? 0) as number)) < 0.3 * deg))
+  }
+
+  private pose(dt: number): Frame {
+    const look = this.source.look(), b = (this.body = this.blend(look.body)), L = this.leg
+    // no higher than a leg from the floor: that of the higher foot, or the body fell by 12 cm as the other one set out for the step below
+    const floor = this.source instanceof Playing ? this.level() : Math.max(this.frame.step.l.y, this.frame.step.r.y)
+    const pelvis = { tilt: b.tilt, list: b.list, turn: b.turn }, spine = { flex: b.flex, side: b.side, twist: b.twist }
+    const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')], mid = rotate(local, this.hips)
+    const position: Vec3 = [b.x - mid[0], Math.min(b.y, floor + this.shape.ankle + 1.005 * L) - mid[1], b.z - mid[2]]
+    const hipOf = (side: Side): Vec3 => {
+      const h = rotate(local, [0, 1, 2].map((k) => this.rig.rest[bone(`thigh_${side}`)][k] - this.rig.rest[bone('pelvis')][k]) as Vec3)
+      return [position[0] + h[0], position[1] + h[1], position[2] + h[2]]
+    }
+    const goals = {} as Record<Side, FootGoal>, contact = {} as Record<Side, boolean>
+    follow(this.straight, look.still, 9, dt)
+    let drop = 0
+    for (const side of SIDES) {
+      const st = this.feet[side], now = look.feet[side], h = hipOf(side)
+      st.t += dt
+      contact[side] = !!now.stand
+      if (now.stand) {
+        if (!st.down) st.fix = { p: [0, 0, 0], yaw: 0, pitch: 0, toes: 0 }, (st.down = true), (st.t = dt)
+        const { x, z, yaw } = now.stand, dead = st.fix.pitch * (1 - smooth(st.t / 0.15)), under = this.ground(x + st.fix.p[0], z + st.fix.p[2])
+        let pitch = now.goal.pitch + dead
+        const set = (a: number) => planted(this.shape, x + st.fix.p[0], under, z + st.fix.p[2], yaw + st.fix.yaw, a)
+        const reach = (a: number) => Math.hypot(...set(a).ankle.map((k, i) => k - h[i])), wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9996 * L), this.straight.x)
+        if (wanted < reach(pitch) - 1e-5) {
+          // behind the body the heel rises for it, elsewhere the pelvis comes down
+          const at = set(pitch).ankle, behind = (h[0] - at[0]) * Math.sin(b.turn) + (h[2] - at[2]) * Math.cos(b.turn), heel = look.state === 'stand' ? 0 : smooth((behind / L - 0.12) / 0.15)
+          let lo = Math.max(-75 * deg, pitch - 0.6), hi = pitch
+          for (let i = 0; i < 16; i++) {
+            const half = (lo + hi) / 2
+            if (reach(half) > wanted) hi = half
+            else lo = half
+          }
+          pitch = mix(pitch, lo, heel)
+          drop = Math.max(drop, lower(set(pitch).ankle, h, wanted))
+        }
+        goals[side] = set(pitch)
+      } else {
+        if (st.down) {
+          // it leaves from where it really stood
+          const g = st.goal, q = st.source
+          st.down = false
+          st.t = dt
+          st.rate = [0, 0, 0]
+          // a foot leaves the floor as fast as its heel was rolling: the recorded one was on its way before ours is allowed to lift
+          // on a straight leg it cannot wait: the hip is already pulling
+          const bent = smooth((1 - Math.hypot(g.ankle[0] - h[0], g.ankle[1] - h[1] + this.sag, g.ankle[2] - h[2]) / L) / 0.005)
+          st.slow = now.goal.ankle.map((k, i) => ((st.goes?.[i] ?? 0) - (k - q.ankle[i]) / dt) * bent) as Vec3
+          st.fix = { p: [0, 1, 2].map((k) => g.ankle[k] - q.ankle[k]) as Vec3, yaw: wrap(g.yaw - q.yaw), pitch: g.pitch - q.pitch, toes: (g.toes ?? 0) - (q.toes ?? 0) }
+        }
+        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.05) * (1 - u)
+        const goal: FootGoal = {
+          ankle: now.goal.ankle.map((k, i) => k + st.fix.p[i] * w + st.rate[i] * run + (st.slow?.[i] ?? 0) * lag) as Vec3,
+          pitch: now.goal.pitch + st.fix.pitch * quick, yaw: now.goal.yaw + st.fix.yaw * w, toes: (now.goal.toes ?? 0) + st.fix.toes * quick,
+        }
+        const q = goalSole(this.shape, goal), clear = 0.012 * smooth(u * 5) * smooth((1 - u) * 5)
+        const need = Math.max(...[q.heel, q.ball, q.toe].map((k) => this.ground(k[0], k[2]) + clear - k[1]))
+        // the margin comes in with the first ticks, or the foot would leave with a hop
+        const soft = 0.015 * smooth(st.t / 0.06) + 1e-6
+        if (need > -soft) goal.ankle[1] += need > soft ? need : (need + soft) ** 2 / (4 * soft)
+        const far = Math.hypot(...goal.ankle.map((k, i) => k - h[i]))
+        drop = Math.max(drop, lower(goal.ankle, h, stretch(far, L)) * smooth((u - 0.5) / 0.3))
+        goals[side] = goal
+      }
+      st.source = now.goal
+    }
+    this.sag = Math.max(Math.min(drop, 0.12 * L), this.sag * Math.exp(-8 * dt))
+    position[1] -= this.sag
+    const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
+    const hands = { l: arm('l'), r: arm('r') }, gaze = this.sight(b, pelvis, spine)
+    // a pose of the gait keeps its hands out of the body by itself: once the change is over ours has nothing to add, and was a jump of 8 mm as it ended
+    const own = this.yields()
+    const arms = (s: Side): ArmGoal => {
+      const free = this.clear.free(hands[s], s)
+      return own === 1 ? free : (Object.fromEntries(Object.entries(free).map(([n, v]) => [n, typeof v === 'number' ? mix((hands[s] as Record<string, number>)[n] ?? v, v, own) : v])) as ArmGoal)
+    }
+    if (look.load) {
+      // whoever holds something heavy leans back until both weights together are where the own one was
+      const { at, mass, share } = look.load, part = (share * mass) / (mass + this.rig.measures.weight), c = this.frame.com
+      position[0] -= part * clamp(at[0] - c[0], -0.45, 0.45)
+      position[2] -= part * clamp(at[2] - c[2], -0.45, 0.45)
+    }
+    const run = (): Solved => {
+      const out = solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: { l: arms('l'), r: arms('r') }, gaze }, this.frame.angles)
+      return this.acting ? this.doing!.legs(out, position, local, goals, this.frame.angles) : out
+    }
+    const missed = () => Math.max(...SIDES.map((side) => (contact[side] ? Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])) : 0)))
+    // with both feet off the floor of a run the body falls as anything does: whoever was recorded had other legs and another weight
+    const flies = look.state === 'run' && !contact.l && !contact.r, { fall } = this
+    if (!flies) {
+      const fade = Math.exp(-14 * dt), k = fall.e.map((e, c) => fall.v[c] + 14 * e)
+      fall.e = fall.e.map((e, c) => (e + k[c] * dt) * fade)
+      fall.v = fall.v.map((v, c) => (v - 14 * k[c] * dt) * fade)
+      fall.e.forEach((e, c) => (position[c] += e))
+    }
+    let solved = run()
+    if (flies) {
+      const from = [...position], wants = this.frame.com.map((c, k) => c + (fall.goes[k] - (k === 1 ? G * dt : 0)) * dt)
+      for (let pass = 0; pass < 3; pass++) {
+        const mass = centreOfMass(this.rig, solved.world), off = wants.map((w, k) => w - mass[k])
+        if (Math.hypot(...off) < 2e-4) break
+        off.forEach((v, k) => (position[k] += v))
+        solved = run()
+      }
+      const e = position.map((v, k) => v - from[k])
+      fall.v = e.map((v, k) => clamp((v - fall.e[k]) / dt, -0.5, 0.5))
+      fall.e = e
+    }
+    for (let pass = 0; pass < 6; pass++) {
+      let again = false
+      for (const side of SIDES) {
+        const lift = contact[side] && Math.abs(goals[side].pitch) < 60 * deg ? heelLift(solved.world, side, goals[side]) : 0, on = look.feet[side].stand, fix = this.feet[side].fix
+        if (lift < 0.3 * deg || !on) continue
+        goals[side] = planted(this.shape, on.x + fix.p[0], this.ground(on.x + fix.p[0], on.z + fix.p[2]), on.z + fix.p[2], on.yaw + fix.yaw, goals[side].pitch - lift * 1.1)
+        again = true
+      }
+      if (again) solved = run()
+      const miss = missed(), by = Math.min(miss * 1.05, 0.12 * L - this.sag)
+      // to a tenth of a millimetre: a nearly straight knee trembles by degrees when this is let go by one
+      if (miss < 1e-4 || by <= 0) break
+      position[1] -= by
+      solved = run()
+      // a leg at the end of what its hip and knee give is not helped by going down
+      if (missed() > 0.9 * miss) {
+        position[1] += by
+        solved = run()
+        break
+      }
+      this.sag += by
+    }
+    this.clear.watch(solved, dt, this.frame.speed)
+    if (look.hands) {
+      solved = this.doing!.grip(solved, look.hands)
+      // what comes next takes the arms over from where they are, not from where they would hang
+      for (const s of SIDES) if (look.hands[s]?.weight) for (const n of ARM) b[`${s}.${n}`] = solved.angles[s]!.arm![n] ?? 0
+    }
+    for (const side of SIDES) {
+      const st = this.feet[side], was = st.goal.ankle
+      st.goes = goals[side].ankle.map((v, k) => (v - was[k]) / dt) as Vec3
+      st.goal = goals[side]
+    }
+    const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
+    if (this.source === this.walking && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || (own * Math.max(this.clear.out.l, this.clear.out.r) < 1e-3 && this.same(solved, base)))) this.own = false
+    this.fall.goes = com.map((c, k) => (c - old[k]) / dt)
+    const heading = this.source === this.walking ? base.heading : this.facing()
+    return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }
+  }
+}

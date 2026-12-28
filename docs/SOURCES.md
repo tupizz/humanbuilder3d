@@ -9,8 +9,9 @@ One row per source. Each session adds its own rows.
 | Fat and fat-free densities (900.7 and 1100 kg/m3) | Siri 1961, two-compartment model | published constants | `src/person/measure.ts` |
 | Joint angles of walking, mean and spread of 42 adults at 0.88, 1.26 and 1.58 m/s | Fukuchi, Fukuchi and Duarte, PeerJ 6:e4640 (2018); data set doi 10.6084/m9.figshare.5722711 | CC BY 4.0: the article, and the data in its DOI record | `src/motion/gaitData.ts` |
 | Joint angles of running at 2.5 and 3.5 m/s, contact time, step period, rise of the body | Fukuchi, Fukuchi and Duarte, PeerJ 5:e3298 (2017); data set doi 10.6084/m9.figshare.4543435 | CC BY 4.0: the article, and the data in its DOI record (the page itself shows no licence) | `src/motion/studies.ts` |
-| Joint angles on stairs, risers 12, 14.6 and 16.2 cm | Reznick et al. 2021 (PMC8553836); data figshare 10.6084/m9.figshare.c.5175254 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts` |
+| Joint angles on stairs, risers 12, 14.6 and 16.2 cm | Reznick et al. 2021 (PMC8553836); data figshare 10.6084/m9.figshare.c.5175254 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/real/learned.ts` |
 | Walking speeds, stride, width, rise of the body by age; stair cadence | Lencioni, Carpinella, Rabuffetti, Marzegan and Ferrarin 2019 (PMC6897988); data figshare c.4494755 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/mover.ts` |
+| Old people take longer to crouch, most of all on the way down; how much longer is our choice | Fukagawa et al. 2012, 22 people of 21 to 75 (PubMed 21511482), read in its abstract | No number and no text taken | `src/motion/real/acting.ts` |
 | Arm swing by age | Mirelman et al. 2015 (PMC4549059) | CC BY | `src/motion/traits.ts` |
 | Pelvis and trunk ranges, speed and stride by age and sex | PMC10828227, doi 10.1007/s11357-023-01028-5 | No open licence; a few averages, no table or figure copied | `src/motion/traits.ts` |
 | Stance share and width in old adults | Hollman et al. 2011 (PMC3104090) | Author manuscript, no open licence; numbers only | `src/motion/traits.ts` |
@@ -19,6 +20,10 @@ One row per source. Each session adds its own rows.
 | How far head and neck go on the trunk: 61.2 forward and back, 40.4 and 40.6 to the sides, 74.3 and 75.5 round; 38 adults with no neck pain, mean age 34, moving by themselves, values of the CROM device | "Validity and reliability of Veloflex to measure active cervical range of motion in asymptomatic and symptomatic subjects", PeerJ 2021, doi 10.7717/peerj.11228, table 2, https://pmc.ncbi.nlm.nih.gov/articles/PMC8029663/ | CC BY 4.0 | `src/body/joints.ts` |
 | Standing seen from the side: line of gravity 48 mm ahead of the ankle, hip 62, knee 24, ear 48, knee 1.6 degrees past straight (standard deviation 4.5); X-rays and a force plate, 136 adults | Hasegawa et al. 2017 (PMC5382592) | CC BY | `src/motion/traits.ts` |
 | Standing seen from the side: places of hip, knee and mass and bend of the knee, 114 adults with markers | our own reading of the recordings in `tools/base-movimento` | see there | `src/motion/traits.ts`, `src/motion/rules.ts` |
+| The learned walk: curves by sex, age, height, build and speed, how strides differ, how the hand swings | Van Criekinge et al., 138 adults of 21 to 86 walking with markers, figshare 24192480 | CC0; reduced to curves by us, no recording kept | `src/motion/real/data/gait.json` |
+| The learned walk of a second laboratory; stairs | Lencioni et al., figshare c.4494755 | CC0; reduced to curves by us, no recording kept | `src/motion/real/data/gait.json`, `src/motion/real/data/stairs.json` |
+| The learned run, first steps, stops, crouch, lift and pick: 15 stretches and 21 pieces of a few young people | Carnegie Mellon University Graphics Lab motion capture database. "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." | Free for any use, also inside products; the data itself may not be sold, not even in another format. We ship reduced pieces that only move our own bodies, in files that hold nothing else; terms, mirror and changes in `src/motion/real/data/LICENSE-CMU.txt` | `src/motion/real/data/run.json`, `src/motion/real/data/steps.json`, `src/motion/real/data/acts.json` |
+| Where people look on stairs: at the steps as they begin and end, ahead in between | Ghiani et al. 2023, Journal of Vision | Licence not confirmed; used as an idea, how far the head goes is ours | `src/motion/mover.ts` |
 | Highest turning speed of each joint in walking and running | our own reading of the recordings in `tools/base-movimento` | CC0 and CMU, see there | `src/motion/rules.ts` |
 | Segment masses as shares of body mass | de Leva 1996, J. Biomech. 29:1223 | published values | `src/motion/solver.ts` |
 | Face distances, means and spreads of young adults | Menezes et al., Ribeirao Preto, stereophotogrammetry, 30 men and 30 women of 18-30 | https://www.scielo.br/j/rounesp/a/yjRhH3XwLjpZsvBh6v7Fgbp/?lang=en | CC BY 4.0 | `src/head/shape.ts`, `src/head/head.test.ts` |
@@ -52,8 +57,27 @@ One row per source. Each session adds its own rows.
 | Height of the head, chin to crown | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measure H30: men 232.0 mm (8.8, 1,774 people), women 217.6 (8.5, 2,208) | US Government | `src/person/targets.ts` |
 | Slope of the shoulder, length from neck to its tip, girth of the arm at the armpit | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measures D32, 92 and 7, medians: women 25.8 degrees, 144.7 and 289.8 mm, men 26.4 degrees, 150.2 and 334.1 mm | US Government | checks in `docs/body-base.md` |
 
+## Which data file comes from which source
+
+| File | Source | Licence |
+| --- | --- | --- |
+| `src/motion/real/data/run.json` | CMU | terms in `src/motion/real/data/LICENSE-CMU.txt` |
+| `src/motion/real/data/steps.json` | CMU | the same |
+| `src/motion/real/data/acts.json` | CMU | the same |
+| `tools/base-movimento/data/band-run.json` | CMU; used by a test, not in the package | the same |
+| `src/motion/real/data/gait.json` | Van Criekinge, and Lencioni for other speeds | CC0 |
+| `tools/base-movimento/data/band-walk.json` | Van Criekinge and Lencioni; used by a test, not in the package | CC0 |
+| `src/motion/real/data/stairs.json` | Lencioni | CC0 |
+| `src/motion/gaitData.ts` | Fukuchi 2018 | CC BY 4.0 |
+| `src/motion/studies.ts` | Fukuchi 2017, Reznick 2021 and Lencioni 2019, numbers from the articles and their data | articles and the data of Fukuchi CC BY 4.0, data of the other two CC0 |
+
+The other data files, in `src/body/data`, come from MHR (Apache 2.0).
+`docs/*-baseline.json` and `src/motion/golden.json` are records of our own tests.
+
 ## Assumptions of our own, not measurements
 
+- In a crouch, how deep somebody goes, how far hips and trunk give way for the heels to stay down, and the hands on the thighs (`src/motion/real/acting.ts`).
+- How much somebody who stays down breathes and sways: about one degree of the back and up to a centimetre of the hips, by eye (`src/motion/real/acting.ts`).
 - Neck and head each take half of what the study measured for both together, because the solver shares a look evenly between them.
 - The fat share that comes with a given body mass index in the ANSUR sample (30 % at 25.6 for women, 21 % at 27.7 for men, 1.2 points per unit). ANSUR II does not measure fat.
 - The forms of our own in `tools/mhr/forms.ts`: where each one lies and how it fades is drawn by eye from general surface anatomy; how much of it a person gets comes from ANSUR II sizes where the survey has them.

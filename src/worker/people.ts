@@ -10,6 +10,9 @@ import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
 import { prepareBase } from '../head/base/face.ts'
+import { shared } from '../motion/files.ts'
+import { move } from '../motion/moves.ts'
+import { createRig } from '../motion/solver.ts'
 import { unpack } from '../head/base/file.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
@@ -92,7 +95,7 @@ async function work(): Promise<void> {
           clothes.set(worn.shirt.positions)
           clothes.set(worn.trousers.positions, worn.shirt.positions.length)
           // all of them in one pose, or the arms would tell them apart
-          const pose = (wish.pose ??= usual(measures, person, [[1, { action: 'stop' }]])[0])
+          const pose = (wish.pose ??= move(createRig(measures), person, shared()).current.pose)
           answer({ id: wish.id, fitted: { person, skin: joined.positions, clothes, pose, hanging: lying(worn, joined, measures, folds, scale)(pose) } })
           if (!wish.people.length) fits.shift()
           await breathe()
@@ -104,7 +107,13 @@ async function work(): Promise<void> {
           answer({ id, lids: lidMoves(base, plan, person, whole) })
           if (worn) later.unshift({ ...task, step: 'moves' })
         } else if (worn) {
-          const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, usual(whole.measures, person))
+          const from = shared()
+          if (!from.known) {
+            // nobody waits for the curves; clothes that have learnt nothing are fitted in every picture: they look the same and cost more
+            from.bring('walk').then(() => { later.unshift(task); work() }, console.error)
+            continue
+          }
+          const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, usual(whole.measures, person, from))
           for (let i = 1; ; i++) {
             const { done, value } = steps.next()
             if (done) { answer({ id, moves: value }); break }

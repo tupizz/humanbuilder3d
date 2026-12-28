@@ -6,17 +6,20 @@ import { bone, BONES } from '../body/skeleton.ts'
 import { measure } from '../person/measure.ts'
 import { createPerson } from '../person/person.ts'
 import type { Vec3 } from '../person/vec.ts'
-import { posed, record } from './analyse.ts'
+import { engine, posed, record } from './analyse.ts'
 import { ALLOWED, FASTEST, judge, neckAngle, seam, type Check, type Posed, type Stretch } from './rules.ts'
 import { FIVE } from './scenarios.ts'
 import { createRig } from './solver.ts'
 
 const deg = Math.PI / 180
 const person = createPerson(1, FIVE.old), rig = createRig(measure(person))
+// the walk that is judged, whole: whatever a rule finds in it below is what was broken here
 const good = posed(record(rig, person, [{ at: 0.3, command: { action: 'walk' } }], 6))
 const copy = (poses: Posed[]): Posed[] => structuredClone(poses)
 const value = (poses: Posed[], check: Check, stretch: Stretch = {}) => judge(rig, poses, { from: 3, to: 5.9, like: 'walk', ...stretch }).find((f) => f.check === check)!.value
 const AT = 240
+/** the tick from then on in which the left foot goes fastest */
+const SWING = good.slice(AT, AT + 70).map((p, i) => [p.position[bone('foot_l')][2] - good[AT + i - 1].position[bone('foot_l')][2], AT + i]).sort((a, b) => b[0] - a[0])[0][1]
 
 /** Moves a bone and all that hangs from it. */
 const move = (p: Posed, names: string[], by: Vec3) => { for (const n of names) p.position[bone(n)] = p.position[bone(n)].map((v, k) => v + by[k]) as Vec3 }
@@ -27,7 +30,7 @@ const BROKEN: [what: string, check: Check, broken: () => Posed[], stretch?: Stre
   ['a floor that is too high', 'sinks mm', () => copy(good).map((p) => (move(p, both, [0, -0.01, 0]), p))],
   ['a foot pulled off its place', 'leaves its place mm', () => copy(good).map((p, i) => (i > AT && i < AT + 40 && move(p, both, [0, 0.03, 0]), p))],
   ['a hand that jumps for one tick', 'jolt g', () => copy(good).map((p, i) => (i === AT && move(p, ['hand_l'], [0, 0.06, 0]), p))],
-  ['a shin four ticks ahead', 'speed x', () => copy(good).map((p, i) => ((p.position[bone('foot_l')] = i === AT ? good[i + 4].position[bone('foot_l')].map((v, k) => v + good[i].position[0][k] - good[i + 4].position[0][k]) as Vec3 : p.position[bone('foot_l')]), p))],
+  ['a shin four ticks ahead', 'speed x', () => copy(good).map((p, i) => ((p.position[bone('foot_l')] = i === SWING ? good[i + 4].position[bone('foot_l')].map((v, k) => v + good[i].position[0][k] - good[i + 4].position[0][k]) as Vec3 : p.position[bone('foot_l')]), p))],
   ['an elbow that shakes', 'trembles', () => copy(good).map((p, i) => (i > AT && i < AT + 20 && move(p, ['hand_l'], [0, 0, i % 2 ? 0.02 : 0]), p))],
   ['a knee bent the wrong way', 'knee forwards deg', () => copy(good).map((p, i) => (i > AT && i < AT + 60 && move(p, leg, [0, 0.05, 0.3]), p))],
   ['a wrist past its end', 'past a limit deg', () => copy(good).map((p, i) => (i === AT && (p.angles!.l!.arm!.wrist = 95 * deg), p))],
@@ -81,7 +84,7 @@ test('a joint that keeps to the recorded speed is not faster than itself', () =>
 })
 
 test('a cycle cut short is caught, a steady one is not', () => {
-  const steady = posed(record(rig, person, [{ at: 0.3, command: { action: 'walk' } }], 7.5, 240).slice(4 * 240))
+  const steady = posed(record(rig, person, [{ at: 0.3, command: { action: 'walk' } }], 7.5, 240, engine).slice(4 * 240))
   expect(seam(rig, steady).cycles).toBeGreaterThan(1)
   expect(seam(rig, steady)['angle deg']).toBeLessThan(1)
   // every second stride with the hand held further forward

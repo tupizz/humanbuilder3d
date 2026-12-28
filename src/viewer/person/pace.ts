@@ -2,7 +2,9 @@
 import { forward, type Pose } from '../../body/pose.ts'
 import { inverse, mul, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
-import { Mover, type Command, type Frame } from '../../motion/mover.ts'
+import { shared } from '../../motion/files.ts'
+import type { Command, Frame } from '../../motion/mover.ts'
+import { move, type Moving } from '../../motion/moves.ts'
 import { createRig } from '../../motion/solver.ts'
 import type { Person } from '../../person/person.ts'
 import type { Measures } from '../../person/targets.ts'
@@ -34,12 +36,14 @@ export function liftOf(rest: Vec3[], other: Vec3[], pose: Pose): number {
   return low - now
 }
 
-export function createPace(measures: Measures, person: Person, command?: Command) {
-  let rig = createRig(measures), mover = new Mover(rig, person), frame: Frame, lift = 0, other: Vec3[] | undefined
+/** `failed` is told why an order cannot be obeyed: they stand, and nobody moves in some other way. */
+export function createPace(measures: Measures, person: Person, command: Command, failed: (why: string) => void) {
+  const from = shared(), tell = (to: Moving, order: Command) => void to.command(order)?.catch((why: Error) => { if (to === mover) failed(why.message) })
+  let rig = createRig(measures), mover = move(rig, person, from), frame: Frame, lift = 0, other: Vec3[] | undefined
   /** the mover for the bones they have now, who catches up out of sight */
-  let coming: { rig: typeof rig; mover: Mover; behind: number; seen: number; best: number } | undefined, slide = 0
+  let coming: { rig: typeof rig; mover: Moving; behind: number; seen: number; best: number } | undefined, slide = 0
   let ease: { turns: Quat[]; by: Vec3; left: number } | undefined
-  if (command) mover.command(command)
+  tell(mover, command)
 
   /** where the hips are over the floor under the person */
   const over = ({ pose: { translation: [x, y, z] }, com }: Frame): Vec3 => [x - com[0], y, z - com[2]]
@@ -65,16 +69,18 @@ export function createPace(measures: Measures, person: Person, command?: Command
   }
   return {
     get mover() { return mover },
+    /** false while the curves of walking are on their way, and everybody stands */
+    get ready() { return from.known !== undefined },
     /** how much higher the body stands than the mover thinks, who still moves the one it began with */
     get lift() { return lift },
     /** how far ahead of the first mover the present one walks, so that the floor stays where it is */
     get slide() { return slide },
     command(next: Command) {
       command = next
-      mover.command(next)
+      tell(mover, next)
       // a flight of stairs belongs to the mover who began it
       if (next.action === 'stairs') coming = undefined
-      else coming?.mover.command(next)
+      else if (coming) tell(coming.mover, next)
     },
     advance(delta: number): Frame {
       if (ease && (ease.left -= delta / EASE) <= 0) ease = undefined
@@ -92,10 +98,10 @@ export function createPace(measures: Measures, person: Person, command?: Command
     again(measures: Measures, person: Person) {
       this.reshape(measures)
       if (mover.flights.length) return
-      const fresh = createRig(measures), next = new Mover(fresh, person), behind = Math.min(LEAD, mover.time)
+      const fresh = createRig(measures), behind = Math.min(LEAD, mover.time)
       // how somebody stands and shifts their weight goes by the clock
-      next.time = mover.time - behind
-      if (command) next.command(command)
+      const next = move(fresh, person, from, mover.time - behind)
+      tell(next, command)
       coming = { rig: fresh, mover: next, behind, seen: 0, best: Infinity }
     },
   }

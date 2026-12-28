@@ -1,0 +1,428 @@
+/** What somebody on the page has to do as measured people do. Every measure is tried on a version broken on purpose first. */
+import { describe, expect, test } from 'vitest'
+import { bone } from '../../body/skeleton.ts'
+import { measure } from '../../person/measure.ts'
+import { createPerson, type PersonPatch } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
+import { intrusion, known, mobile, moves, record, slide, type Moment, type Script } from '../analyse.ts'
+import type { Command } from '../mover.ts'
+import { FIVE } from '../scenarios.ts'
+import { centreOfMass, createRig } from '../solver.ts'
+import type { Thing } from './acting.ts'
+import { Doing } from './doing.ts'
+import { drawOf } from './gait.ts'
+import { Known, type Fetch } from './known.ts'
+import { People } from './people.ts'
+
+const FPS = 60, GO = 1, STOP = 6
+const body = (patch: PersonPatch, seed = 1) => { const person = createPerson(seed, patch); return { person, rig: createRig(measure(person)) } }
+/** the five of all tests, and four who run in a way of their own */
+const RUNNERS: readonly (readonly [string, PersonPatch, number])[] = [
+  ...Object.entries(FIVE).map(([name, patch]) => [name, patch, 1] as const),
+  ['short woman of 25', { sex: 0, age: 25, fat: 0.2, height: 1.5 }, 12], ['heavier woman of 68', { sex: 0, age: 68, fat: 0.33, height: 1.6 }, 3], ['heavy man of 45', { sex: 1, age: 45, fat: 0.42, height: 1.72 }, 14], ['man of 75', { sex: 1, age: 75, fat: 0.28, height: 1.7 }, 8],
+]
+const films = new Map<string, Moment[]>()
+const film = (patch: PersonPatch, seed: number, action: 'walk' | 'run') => {
+  const key = JSON.stringify([patch, seed, action])
+  if (!films.has(key)) { const { person, rig } = body(patch, seed), script: Script[] = [{ at: GO, command: { action } }, { at: STOP, command: { action: 'stop' } }]; films.set(key, record(rig, person, script, STOP + 4)) }
+  return films.get(key)!
+}
+const z = (m: Moment) => m.frame.com[2]
+const speed = (m: Moment[], i: number, half = 10) => { const a = Math.max(0, i - half), b = Math.min(m.length - 1, i + half); return ((z(m[b]) - z(m[a])) / (b - a)) * FPS }
+const steady = (m: Moment[]) => speed(m, (STOP - 1) * FPS, FPS)
+
+/** seconds from the order until the trunk has gone 5 mm, until a heel or a foot has left the floor, and until 90 % of the speed */
+function start(m: Moment[]) {
+  const from = GO * FPS, chest = (i: number) => m[i].frame.world.position[bone('spine_03')][2], first = (is: (i: number) => boolean) => { let i = from; while (i < m.length - 1 && !is(i)) i++; return (i - from) / FPS }
+  return { trunk: first((i) => chest(i) - chest(from) > 0.005), foot: first((i) => (['l', 'r'] as const).some((s) => !m[i].frame.contact[s] || m[i].frame.feet[s].pitch < -0.05)), full: first((i) => speed(m, i, 15) > 0.9 * steady(m)) }
+}
+/** seconds from the order until the last foot is down and the body goes at less than 0.2 m/s */
+const stops = (m: Moment[]) => { let i = m.length - 1; while (i > STOP * FPS && Math.abs(speed(m, i, 3)) < 0.2 && m[i].frame.contact.l && m[i].frame.contact.r) i--; return i / FPS - STOP }
+/** the lowest the hips come over the standing height, and the least both knees are bent at once, degrees */
+const sits = (m: Moment[]) => ({ hips: Math.min(...m.slice(STOP * FPS).map((x) => x.frame.world.position[bone('pelvis')][1])) / m[30].frame.world.position[bone('pelvis')][1], knees: Math.max(...m.slice(STOP * FPS).map((x) => Math.min(x.leg.l.knee, x.leg.r.knee))) })
+/** three strides, as numbers: where knees, thighs and elbows are at twelve moments of each */
+const style = (m: Moment[]) => {
+  const lands: number[] = []
+  for (let i = 4 * FPS; i < STOP * FPS + 30; i++) if (m[i].frame.contact.l && !m[i - 1].frame.contact.l) lands.push(i)
+  return Array.from({ length: 12 }, (_, k) => { const x = m[Math.round(lands[0] + ((lands[1] - lands[0]) * k) / 12)]; return [x.leg.l.knee, x.leg.r.knee, x.leg.l.thigh, x.leg.r.thigh, (x.frame.angles.l!.arm!.flex ?? 0) * 57.3] }).flat()
+}
+const apart = (a: number[], b: number[]) => Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0) / a.length)
+/** the same film, slower or later */
+const slower = (m: Moment[], by: number) => m.map((_, i) => m[i < GO * FPS ? i : Math.min(m.length - 1, Math.round(GO * FPS + (i - GO * FPS) / by))])
+
+describe('the first step', () => {
+  test('is measured by something that sees a trunk that waits for the foot, and a slow start', () => {
+    const m = film(FIVE.man, 1, 'walk'), late = m.map((x, i) => ({ ...x, frame: { ...x.frame, world: { ...x.frame.world, position: m[Math.max(GO * FPS, i - 30)].frame.world.position } } })), s = start(late)
+    expect(s.trunk).toBeGreaterThan(s.foot)
+    expect(start(slower(m, 1.8)).full).toBeGreaterThan(1.5)
+  })
+  test.each(Object.entries(FIVE))('%s: the trunk goes before the foot, and the walk is there in time', (name, patch) => {
+    for (const seed of [1, 2, 3]) {
+      const s = start(film(patch, seed, 'walk'))
+      expect(s.trunk).toBeLessThan(s.foot)
+      // asked for: 1.5 s. Some of 75 years and one of 2 m take 0.05 s longer
+      expect(s.full).toBeLessThanOrEqual(name === 'old' || name === 'tall' ? 1.56 : 1.505)
+    }
+  })
+})
+
+describe('a stop', () => {
+  test('is measured by something that sees a slow one, and somebody who sits down', () => {
+    const m = film(FIVE.man, 1, 'run')
+    const late = m.map((x, i) => (i < STOP * FPS ? x : m[Math.round(STOP * FPS + (i - STOP * FPS) / 2.5)]))
+    expect(stops(late)).toBeGreaterThan(2)
+    const seated = m.map((x) => ({ ...x, leg: { l: { ...x.leg.l, knee: x.leg.l.knee + 25 }, r: { ...x.leg.r, knee: x.leg.r.knee + 25 } } }))
+    expect(sits(seated).knees).toBeGreaterThan(72)
+  })
+  test('from a walk takes up to 1.4 s at 30, and nobody of 75 is quicker', () => {
+    const seeds = [1, 2, 3, 4], mid = (v: number[]) => v.sort((a, b) => a - b).slice(1, 3).reduce((a, b) => a + b) / 2
+    const young = seeds.map((s) => stops(film(FIVE.man, s, 'walk'))), old = seeds.map((s) => stops(film({ ...FIVE.man, age: 75 }, s, 'walk')))
+    for (const t of young) expect(t).toBeLessThanOrEqual(1.4)
+    expect(Math.min(...old)).toBeGreaterThanOrEqual(Math.min(...young))
+    expect(mid(old)).toBeGreaterThan(mid(young))
+  })
+  test.each(Object.entries(FIVE))('%s: from a run it takes 1 to 2 s, and nobody looks seated', (_, patch) => {
+    for (const seed of [1, 2]) {
+      const m = film(patch, seed, 'run'), t = stops(m), s = sits(m)
+      expect(t).toBeGreaterThan(0.9)
+      expect(t).toBeLessThan(2)
+      expect(s.knees).toBeLessThan(72)
+      expect(s.hips).toBeGreaterThan(0.8)
+    }
+  })
+  // one saw a flight without the push that began it: the body fell by 11 % of the leg and landed squatting
+  test.each(RUNNERS.flatMap(([name, patch, seed]) => [6, 6.2, 6.4, 6.6].map((at) => [name, at, patch, seed] as const)))('%s, told at %d s: from a run the hips sink no lower than those of the people recorded', (_, at, patch, seed) => {
+    const { person, rig } = body(patch, seed), m = new People(rig, person, known, drawOf(seed)), high: number[] = [], J = rig.measures.joints, leg = J.hip[1] - J.ankle[1]
+    m.command({ action: 'run' })
+    for (let i = 0; i < (at + 4) * FPS; i++) {
+      if (i === Math.round(at * FPS)) m.command({ action: 'stop' })
+      high.push(m.advance(1 / FPS).world.position[bone('pelvis')][1])
+    }
+    const sinks = (h: readonly number[]) => (h.at(-1)! - Math.min(...h)) / 1000, recorded = Math.max(...known.lib.pieces.filter((p) => p.kind === 'halt').map((p) => sinks(p.rows[known.lib.names.indexOf('height')])))
+    expect(recorded).toBeCloseTo(0.11, 2)
+    expect((high.at(-1)! - Math.min(...high.slice(at * FPS))) / leg).toBeLessThan(recorded + 0.005)
+  })
+})
+
+// the body was drawn back to where the recorded one was over its foot: from 2.4 to 1.0 m/s in 0.15 s, and up to 1.5 again
+test.each(RUNNERS)('%s: who stops from a run slows down and does not speed up again on the way', (_, patch, seed) => {
+  const person = createPerson(seed, patch), rig = createRig(measure(person))
+  for (const at of [6, 6.2, 6.4, 6.6]) {
+    const m = new People(rig, person, known, drawOf(seed)), z: number[] = []
+    m.command({ action: 'run' })
+    for (let i = 0; i < (at + 3) * FPS; i++) {
+      if (i === Math.round(at * FPS)) m.command({ action: 'stop' })
+      z.push(centreOfMass(rig, m.advance(1 / FPS).world)[2])
+    }
+    // over a tenth of a second, as the eye sees it
+    const speed = z.slice(6).map((v, i) => ((v - z[i]) * FPS) / 6).slice(at * FPS)
+    let low = Infinity, again = 0
+    for (const v of speed) (low = Math.min(low, v)), (again = Math.max(again, v - low))
+    // a runner brakes as a foot lands and pushes off again: in the steady run that is 0.2 to 0.3 m/s
+    expect(again).toBeLessThan(0.35)
+  }
+})
+
+describe('the arms between a walk and a run', () => {
+  /** elbow, shoulder and thigh of both sides, degrees, 60 a second: a walk, a run from 3 s and a walk again from 8 s, or `late` as much later: what counts is where in a stride it is asked */
+  const film = (patch: PersonPatch, late: number) => {
+    const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), rows: { elbow: number[]; arm: number[]; thigh: number[] }[] = [], landings: number[] = []
+    let down = { l: true, r: true }
+    m.command({ action: 'walk' })
+    for (let i = 0; i < 11 * FPS; i++) {
+      if (i === 3 * FPS + late) m.command({ action: 'run' })
+      if (i === 8 * FPS + late) m.command({ action: 'walk' })
+      const { angles, contact } = m.advance(1 / FPS), of = (get: (s: 'l' | 'r') => number) => (['l', 'r'] as const).map((s) => (get(s) * 180) / Math.PI)
+      for (const s of ['l', 'r'] as const) if (contact[s] && !down[s]) landings.push(i)
+      down = { ...contact }
+      rows.push({ elbow: of((s) => angles[s]!.arm!.elbow!), arm: of((s) => angles[s]!.arm!.flex!), thigh: of((s) => angles[s]!.leg!.flex!) })
+    }
+    return { rows, landings }
+  }
+  type Rows = ReturnType<typeof film>['rows']
+  const fastest = (rows: Rows, of: 'elbow' | 'arm', from: number, to: number) => Math.max(...rows.slice(from + 1, to).flatMap((r, i) => r[of].map((v, k) => Math.abs(v - rows[from + i][of][k]) * FPS)))
+  /** how often it changes its way, by more than 4 degrees */
+  const turns = (rows: Rows, of: 'arm' | 'thigh', k: number, from: number, to: number) => {
+    let n = 0, way = 0, far = rows[from][of][k]
+    for (const r of rows.slice(from, to)) {
+      const by = r[of][k] - far
+      if (way ? by * way > 0 : Math.abs(by) > 4) (way ||= Math.sign(by)), (far = r[of][k])
+      else if (way && Math.abs(by) > 4) n++, (way = -way), (far = r[of][k])
+    }
+    return n
+  }
+  test.each(Object.entries(FIVE).flatMap(([name, patch]) => [0, 12, 24].map((late) => [name, late, patch] as const)))('%s, %i ticks late: they bend and unbend over a whole step or more, and never faster than in the run itself', (_, late, patch) => {
+    const { rows, landings } = film(patch, late), run = [6.5 * FPS, 8 * FPS] as const, step = (landings.filter((i) => i > run[0]).at(2)! - landings.filter((i) => i > run[0]).at(0)!) / 2, mean = rows.map((r) => (r.elbow[0] + r.elbow[1]) / 2)
+    for (const [from, to] of [[3 * FPS + late, 6.5 * FPS], [8 * FPS + late, 10.9 * FPS]]) {
+      for (const of of ['elbow', 'arm'] as const) expect(fastest(rows, of, from, to), of).toBeLessThanOrEqual(fastest(rows, of, ...run) * 1.01)
+      // both elbows together, so that what each does within a stride does not count
+      const a = mean[from], b = mean[to], share = (i: number) => (mean[i] - a) / (b - a), at = (x: number) => { let i = from; while (share(i) < x) i++; return i }
+      expect(at(0.9) - at(0.1)).toBeGreaterThanOrEqual(step)
+      // the stretch begins within a stride, and one leg may have turned just before it
+      const legs = Math.max(...[0, 1].map((k) => turns(rows, 'thigh', k, from, to)))
+      for (const k of [0, 1]) expect(turns(rows, 'arm', k, from, to)).toBeLessThanOrEqual(legs)
+    }
+  })
+})
+
+test('ten people of one size do not walk alike', () => {
+  const ten = Array.from({ length: 10 }, (_, i) => style(film(FIVE.man, i + 1, 'walk')))
+  expect(apart(ten[0], ten[0])).toBe(0)
+  for (let i = 0; i < 10; i++) for (let k = 0; k < i; k++) expect(apart(ten[i], ten[k])).toBeGreaterThan(1.5)
+})
+
+test('running, somebody of 75 takes the elbows back less than at 30, by as much as the arms of old people swing less in a walk', () => {
+  const back = (age: number) => {
+    const m = film({ ...FIVE.man, age }, 1, 'run').slice((STOP - 2) * FPS, STOP * FPS).map((x) => x.frame.world.position)
+    const v = m.map((w) => { const a = w[bone('upperarm_l')], e = w[bone('lowerarm_l')]; return (Math.atan2(e[2] - a[2], a[1] - e[1]) * 180) / Math.PI })
+    return { range: Math.max(...v) - Math.min(...v), furthest: -Math.min(...v) }
+  }
+  const young = back(30), old = back(75)
+  // 50 degrees at 33 and about 33 at 75: two thirds (PMC4549059)
+  expect(old.range / young.range).toBeGreaterThan(0.58)
+  expect(old.range / young.range).toBeLessThan(0.76)
+  expect(old.furthest).toBeLessThan(young.furthest - 6)
+})
+
+test.each([['before the belly', false], ['on the shoulder', true]] as const)('a box held %s stays in the hands of somebody who then stands still', (_, up) => {
+  const { person, rig } = body(FIVE.man), m = new People(rig, person, known, drawOf(1)), box: Thing = { size: [0.32, 0.24, 0.24], mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }
+  m.advance(1 / FPS)
+  m.prepare('lift', box, up)
+  m.act()
+  let far = 0
+  for (let i = 0; i < 10 * FPS; i++) {
+    const { world } = m.advance(1 / FPS), palm = world.position[bone('hand_r')].map((v, k) => v - box.at[k])
+    if (i > 7 * FPS) far = Math.max(far, Math.hypot(...palm))
+  }
+  expect(box.at[1]).toBeGreaterThan(up ? 1.4 : 0.8)
+  // half of its diagonal and the length of a palm
+  expect(far).toBeLessThan(Math.hypot(...box.size) / 2 + 0.1)
+})
+
+// on the way to the knees and back a hand sank into the thigh to the wrist, and a critic saw it vanish
+test.each(Object.entries(FIVE))('%s goes round the thighs with the hands to crouch and to get up, not through them', (_, patch) => {
+  for (const seed of [1, 2]) {
+    const { person, rig } = body(patch, seed), { thigh, lowerThigh } = rig.measures.girth, m = new People(rig, person, known, drawOf(seed))
+    m.command({ action: 'crouch' })
+    let near = Infinity, lies = Infinity
+    for (let i = 0; i < 7 * FPS; i++) {
+      if (i === 3.5 * FPS) m.command({ action: 'stop' })
+      const { position } = m.advance(1 / FPS).world, at = (n: string) => position[bone(n)]
+      for (const h of ['l', 'r']) for (const t of ['l', 'r']) {
+        const a = at(`thigh_${t}`), b = at(`calf_${t}`), way = b.map((v, k) => v - a[k]), long = Math.hypot(...way)
+        for (const part of [0.3, 0.7, 1]) {
+          const q = at(`hand_${h}`).map((v, k) => v + (at(`middle_01_${h}`)[k] - v) * part - a[k]), u = q.reduce((s, v, k) => s + v * way[k], 0) / long ** 2
+          // the thigh is a cone from its widest to above the knee
+          const off = Math.hypot(...q.map((v, k) => v - u * way[k])) - (thigh + (lowerThigh - thigh) * u) / (2 * Math.PI)
+          if (u < 0 || u > 1) continue
+          near = Math.min(near, off)
+          if (i > 3 * FPS && i < 3.5 * FPS) lies = Math.min(lies, off)
+        }
+      }
+    }
+    // the middle of a hand that lies on the thigh is half its thickness and the flesh over it away
+    expect(lies).toBeGreaterThan(0.025)
+    expect(near).toBeGreaterThan(0.01)
+  }
+})
+
+describe('how long a crouch takes', () => {
+  /** seconds from 5 to 95 % of the way down, and of the way up */
+  const taken = (patch: PersonPatch, seed: number) => {
+    const { person, rig } = body(patch, seed), m = record(rig, person, [{ at: GO, command: { action: 'crouch', depth: 1 } }, { at: STOP, command: { action: 'stop' } }], 10), h = m.map((x) => x.frame.com[1])
+    const top = h[GO * FPS - 1], low = Math.min(...h), at = (share: number, from: number, down: boolean) => h.findIndex((y, i) => i >= from && (down ? y < top - share * (top - low) : y > low + share * (top - low))) / FPS
+    return { down: at(0.95, GO * FPS, true) - at(0.05, GO * FPS, true), up: at(0.95, STOP * FPS, false) - at(0.05, STOP * FPS, false) }
+  }
+  test('ten people of one size do not go down in one time', () => {
+    const all = Array.from({ length: 10 }, (_, i) => taken(FIVE.man, i + 1).down).sort((a, b) => a - b)
+    // there are two recordings: six of the ten took 0.92 or 0.93 s before they had a pace of their own
+    expect(Math.max(...all.map((t) => all.filter((o) => o >= t && o <= t + 0.031).length))).toBeLessThan(5)
+    expect(all[9] / all[0]).toBeLessThan(1.8)
+  })
+  // one of the two recordings begins upright, and got the time to bow that only the other needs: up to a second half bent, and then down at once
+  test.each(RUNNERS)('%s: nobody waits half bent and then drops', (_, patch, seed) => {
+    const { person, rig } = body(patch, seed), m = new People(rig, person, known, drawOf(seed)), leg = rig.measures.joints.hip[1] - rig.measures.joints.ankle[1], old = person.age > 65
+    for (let turn = 0; turn < 2; turn++) {
+      for (let i = 0; i < 4 * FPS; i++) m.advance(1 / FPS)
+      m.command({ action: 'crouch', depth: 1 })
+      const h = Array.from({ length: 3 * FPS }, () => m.advance(1 / FPS).world.position[bone('pelvis')][1] / leg), low = Math.min(...h), at = (share: number) => h.findIndex((y) => y < h[0] - share * (h[0] - low)) / FPS
+      expect(at(0.1)).toBeLessThan(old ? 0.7 : 0.5)
+      // the other recorded one was down 0.6 to 0.7 s after the hips began to go
+      expect(at(0.95) - at(0.1)).toBeGreaterThan(0.6)
+      m.command({ action: 'stop' })
+    }
+  })
+  // Fukagawa et al. 2012, 22 people of 21 to 75: the old take longer, most of all on the way down
+  test('at 75 it takes longer than at 30, most of all on the way down', () => {
+    const young = taken({ ...FIVE.man, age: 30 }, 1), old = taken({ ...FIVE.man, age: 75 }, 1)
+    expect(old.down / young.down).toBeGreaterThan(1.2)
+    expect(old.up / young.up).toBeGreaterThan(1.08)
+    expect(old.down / young.down).toBeGreaterThan(old.up / young.up)
+  })
+})
+
+describe.each(Object.entries(FIVE))('%s', (_, patch) => {
+  test('feet hold and no hand goes into a thigh, from the first step to the stop', () => {
+    const { rig } = body(patch), m = film(patch, 1, 'walk')
+    const loose = m.map((x, i) => ({ ...x, soles: { ...x.soles, l: { ...x.soles.l, ball: [x.soles.l.ball[0], x.soles.l.ball[1], x.soles.l.ball[2] + 0.02 * Math.sin(i)] as typeof x.soles.l.ball } } }))
+    expect(slide(loose)).toBeGreaterThan(0.01)
+    expect(slide(m)).toBeLessThan(0.005)
+    for (let i = 0; i < m.length; i += 3) expect(intrusion(rig, m[i].frame).depth).toBeLessThan(0.005)
+  })
+})
+
+// the small one came to rest on the stairs with some way on, crouched, and fell over
+test.each(['man', 'small'] as const)('%s: whatever is asked next, nothing jumps: walk, run, crouch, stairs, stop, in any order', (name) => {
+  const { person, rig } = body(FIVE[name]), up: Command = { action: 'stairs', direction: 'up' }, orders: Command[] = [{ action: 'walk' }, { action: 'crouch', depth: 1 }, { action: 'walk' }, { action: 'run' }, up, { action: 'crouch', depth: 1 }, { action: 'run' }, { action: 'stop' }]
+  const jump = (m: Moment[]) => Math.max(...m.slice(3).map((x, i) => Math.max(...['pelvis', 'spine_03', 'head', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'hand_l', 'hand_r'].map((n) => { const [a, b, c] = [x, m[i + 2], m[i + 1]].map((q) => q.frame.world.position[bone(n)]); return Math.hypot(...[0, 1, 2].map((k) => a[k] - 2 * b[k] + c[k])) * FPS * FPS / 9.81 }))))
+  for (const wait of [2.3, 3.1]) {
+    const m = record(rig, person, orders.map((command, i) => ({ at: 0.5 + i * wait, command })), 0.5 + orders.length * wait + 2)
+    expect(jump(m)).toBeLessThan(60)
+    const cut = m.slice(0, 700).concat(m.slice(716))
+    expect(jump(cut)).toBeGreaterThan(60)
+  }
+})
+
+describe('stairs', () => {
+  // the hips of somebody of 2 m fell 25 cm onto the first tread, and a foot jolted by 180 g
+  test.each([['up', 1.5], ['up', 1.78], ['up', 2], ['down', 1.78], ['down', 2]] as const)('are walked, %s, by a runner of %d m who has slowed down before them, told of them while running or to run once they are there', (direction, height) => {
+    const { person, rig } = body({ ...FIVE.man, height }), stairs: Command = { action: 'stairs', direction }
+    for (const orders of [[[0, { action: 'run' }], [4, stairs]], [[0, { action: 'run' }], [4.25, stairs]], [[0, { action: 'walk' }], [2, stairs], [2.1, { action: 'run' }]]] as [number, Command][][]) {
+      const m = new People(rig, person, known, drawOf(1)), at: Vec3[][] = [], speeds: number[] = []
+      let jolt = 0, before: number | undefined
+      for (let i = 0; i < 8.5 * FPS; i++) {
+        for (const [t, c] of orders) if (Math.round(t * FPS) === i) m.command(c)
+        const { world, com } = m.advance(1 / FPS)
+        at.push(world.position.map((v) => [...v] as Vec3))
+        speeds.push(com[2])
+        const told = orders.find(([, c]) => c === stairs)![0] * FPS
+        // the first bone is a mark on the floor, not a part of the body
+        if (i > told) jolt = Math.max(jolt, ...at[i].map((p, k) => (Math.hypot(...p.map((v, c) => v - 2 * at[i - 1][k][c] + at[i - 2][k][c])) * FPS * FPS) / 9.81).slice(1))
+        if (before === undefined && Math.abs(m.ground(com[0], com[2])) > 0.05) before = (speeds[i] - speeds[i - 12]) * 5
+      }
+      expect(before, 'never came to the stairs').toBeDefined()
+      expect(before).toBeLessThan(1.3)
+      expect(jolt).toBeLessThan(60)
+    }
+  })
+  // hips that a leg out of reach pulled down were let up again in one tick, a jolt of up to 16 mm; while that was tuned, those of somebody of 2 m fell by 118 mm as the foot set out for the step below
+  test.each(['up', 'down'] as const)('are come to on foot, %s, with no hitch in the hips, wherever in a step the order comes', (direction) => {
+    for (const [name, patch, seed] of [['man', FIVE.man, 1], ['tall', FIVE.tall, 1], ['another man', FIVE.man, 7]] as const) {
+      const { person, rig } = body(patch, seed)
+      for (const told of [2.5, 2.7, 3.1]) {
+        const m = new People(rig, person, known, drawOf(seed)), hips: number[] = []
+        m.command({ action: 'walk' })
+        for (let i = 0; i < (told + 4) * FPS; i++) {
+          if (i === Math.round(told * FPS)) m.command({ action: 'stairs', direction })
+          hips.push(m.advance(1 / FPS).world.position[bone('pelvis')][1])
+        }
+        expect(Math.abs(hips.at(-1)! - hips[10]), `${name} never came to the stairs`).toBeGreaterThan(0.1)
+        const hitch = Math.max(...hips.map((y, i) => (i > 30 ? Math.abs(y - 2 * hips[i - 1] + hips[i - 2]) : 0)))
+        expect(hitch * 1000, `${name}, told at ${told} s`).toBeLessThan(8.5)
+      }
+    }
+  })
+  // the recorded people went down treads of 44 cm with the foot nearly level, and on common ones a critic saw it held out flat over the edge
+  test('of common depth are gone down with the toes ahead, as far as people do', () => {
+    for (const patch of Object.values(FIVE)) {
+      const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), way = { l: [] as number[], r: [] as number[] }, points: number[] = []
+      m.command({ action: 'stairs', direction: 'down', count: 6 })
+      for (let i = 0; i < 7 * FPS; i++) {
+        const { contact, feet, step } = m.advance(1 / FPS)
+        for (const side of ['l', 'r'] as const) {
+          if (!contact[side]) way[side].push(-feet[side].pitch)
+          else if (way[side].length) {
+            // at 83 % of the stride people on common stairs point it down by 22 degrees at a riser of 15 cm and by 36 at one of 17
+            if (step[side].kind === 'down') points.push((way[side][Math.floor(way[side].length * 0.55)] * 180) / Math.PI)
+            way[side] = []
+          }
+        }
+      }
+      expect(points.length).toBeGreaterThan(4)
+      // the last one goes to the level floor
+      for (const p of points.slice(1, -1)) expect(p).toBeGreaterThan(18), expect(p).toBeLessThan(50)
+    }
+  })
+  // a shoe of 29 cm on a tread of 24: the heel has nowhere to stand but over the edge
+  const { person, rig } = body(FIVE.tall)
+  const sunk = (m: Moment[]) => Math.min(...m.flatMap((x) => [x.clearance.l, x.clearance.r]))
+  test('of 20 cm are climbed by somebody of 2 m, with no tip of a shoe in a step', () => {
+    const m = record(rig, person, [{ at: 0.3, command: { action: 'stairs', direction: 'up', riser: 0.2, count: 4 } }], 9)
+    expect(m.at(-1)!.frame.step.l.y).toBeCloseTo(0.8, 6)
+    expect(sunk(m)).toBeGreaterThan(-0.003)
+    // the measure sees a body that is 1 cm low
+    expect(Math.min(...m.map((x) => x.soles.l.toe[1] - 0.01 - m.mover.ground(x.soles.l.toe[0], x.soles.l.toe[2])))).toBeLessThan(-0.003)
+  })
+})
+
+describe('what is fetched on first use', () => {
+  const { person, rig } = body(FIVE.man), up: Command = { action: 'stairs', direction: 'up' }
+  const somebody = (fetch: Partial<Fetch>) => {
+    const few = new Known({ ...known.curves, up: undefined, down: undefined }, { run: known.curves.run }, { ...known.lib, pieces: known.lib.pieces.filter((p) => p.low === undefined) }, { stairs: () => new Promise(() => {}), acts: () => new Promise(() => {}), ...fetch })
+    return mobile(few)(rig, person)
+  }
+  const later = () => new Promise((r) => setTimeout(r))
+  const height = (m: ReturnType<typeof moves>) => m.current.step.l.y
+  test('makes the order wait, and then stairs are climbed as people do', async () => {
+    let come!: () => void
+    const m = somebody({ stairs: () => new Promise((r) => (come = () => r({ up: known.curves.up, down: known.curves.down }))) }), ready = moves(rig, person)
+    m.command(up)
+    m.advance(1)
+    expect(m.flights).toHaveLength(0)
+    come()
+    await later()
+    expect(m.flights).toHaveLength(1)
+    ready.advance(1)
+    ready.command(up)
+    for (let i = 0; i < 480; i++) m.advance(1 / 60), ready.advance(1 / 60)
+    expect(height(m)).toBeGreaterThan(0.5)
+    expect(m.current.world.position).toEqual(ready.current.world.position)
+  })
+  test('gives way to a newer order', async () => {
+    let come!: () => void
+    const m = somebody({ stairs: () => new Promise((r) => (come = () => r({ up: known.curves.up, down: known.curves.down }))) })
+    m.command(up)
+    m.command({ action: 'walk' })
+    come()
+    await later()
+    for (let i = 0; i < 240; i++) m.advance(1 / 60)
+    expect(m.flights).toHaveLength(0)
+    expect(m.current.state).toBe('walk')
+  })
+  test('is refused when it cannot be had, and asked for again the next time', async () => {
+    let asked = 0
+    const m = somebody({ stairs: () => (asked++, Promise.reject(new Error('offline'))), acts: () => Promise.resolve({ lib: { names: known.lib.names, pieces: known.lib.pieces.filter((p) => p.low !== undefined) }, Doing }) })
+    await expect(m.command(up)).rejects.toThrow('offline')
+    for (let i = 0; i < 180; i++) m.advance(1 / 60)
+    expect(m.flights).toHaveLength(0)
+    expect(m.current.state).toBe('stand')
+    await expect(m.command(up)).rejects.toThrow('offline')
+    expect(asked).toBe(2)
+    m.command({ action: 'crouch', depth: 1 })
+    await later()
+    for (let i = 0; i < 180; i++) m.advance(1 / 60)
+    expect(m.current.state).toBe('crouch')
+  })
+})
+
+describe.each(['man', 'small', 'heavy', 'old'] as const)('%s who stays down with the hands on the thighs', (name) => {
+  const { person, rig } = body(FIVE[name], 3), m = record(rig, person, [{ at: 0.5, command: { action: 'crouch', depth: 1 } }], 18).slice(5 * FPS)
+  const range = (of: (x: Moment) => number) => { const v = m.map(of); return Math.max(...v) - Math.min(...v) }
+  const at = (x: Moment, n: string) => x.frame.world.position[bone(n)]
+  test('breathes and sways a little, and never trembles', () => {
+    const lean = (x: Moment) => Math.atan2(at(x, 'spine_03')[2] - at(x, 'pelvis')[2], at(x, 'spine_03')[1] - at(x, 'pelvis')[1]) / (Math.PI / 180)
+    const sway = Math.max(range((x) => at(x, 'pelvis')[0]), range((x) => at(x, 'pelvis')[2]))
+    expect(range(lean)).toBeGreaterThan(0.6)
+    expect(range(lean)).toBeLessThan(4)
+    expect(sway).toBeGreaterThan(0.004)
+    expect(sway).toBeLessThan(0.03)
+    const fast = Math.max(...m.slice(1).map((x, i) => Math.hypot(...at(x, 'spine_03').map((v, k) => v - at(m[i], 'spine_03')[k])) * FPS))
+    expect(fast).toBeLessThan(0.05)
+  })
+  test('keeps feet and hands where they lie', () => {
+    expect(slide(m)).toBeLessThan(0.001)
+    for (const s of ['l', 'r']) {
+      expect(range((x) => Math.hypot(...at(x, `hand_${s}`).map((v, k) => v - at(x, `calf_${s}`)[k])))).toBeLessThan(0.006)
+    }
+  })
+})

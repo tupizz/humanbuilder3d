@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { bone } from '../../body/skeleton.ts'
 import { RADIUS } from '../../life/ball.ts'
 import { cast, crowd, type Member } from '../../life/cast.ts'
+import { shared } from '../../motion/files.ts'
 import { TICK, Waiting, type Someone } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
@@ -73,7 +74,10 @@ export const view: View = {
       frame(people)
       let came
       try {
+        // without the curves they are shown standing, and the page says why
+        const curves = shared().bring('walk').catch((why: Error) => { console.error(why); if (!gone) panel.replaceChildren(`${say('O movimento não carregou')} (${why.message}).`) })
         came = await Promise.all(people.map((m) => take(m.person, painted)))
+        await curves
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
