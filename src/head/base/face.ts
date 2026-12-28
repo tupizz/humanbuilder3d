@@ -5,7 +5,7 @@ import { vertexNormals } from '../../person/part.ts'
 import type { Person } from '../../person/person.ts'
 import { Region } from '../cage.ts'
 import type { Head } from '../head.ts'
-import { clamp, distance, dot, mix, nearest, smoothstep, sub, type V3 } from '../math.ts'
+import { clamp, distance, dot, lerp, mix, nearest, smoothstep, sub, type V3 } from '../math.ts'
 import { wetEye, type Part } from '../parts.ts'
 import type { Table, Tables } from './file.ts'
 import { findEars, shapeOwn, type Ear } from './own.ts'
@@ -106,7 +106,7 @@ function settle(all: Float32Array, { surfaces, zone }: Base, mouth: V3) {
     return { far: (x - positions[at * 3]) * normal[0] + (y - positions[at * 3 + 1]) * normal[1] + (z - positions[at * 3 + 2]) * normal[2], normal }
   }
   const jaws = [surfaces.upper, surfaces.lower, surfaces.gums, surfaces.tongue]
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < 8; pass++) {
     let narrow = 1
     for (const jaw of jaws.slice(0, 3)) for (const v of jaw.vertices) {
       const x = all[v * 3], found = Math.abs(x) > 0.008 && out(v)
@@ -131,6 +131,10 @@ const LARGE = 12, CALM = 0.4
 
 /** By how much of the difference from a man the years move the face of a woman away from his. */
 const KEPT = 1.1
+
+/** What the years do to a man's face makes a woman's look like his. Of that and of what her own draw adds, she keeps less; set by eye. */
+const HERS = { draw: 0.5, years: 0.55, sag: 0.4, chin: 0.09, brow: 2 }
+const herYears = ({ sex }: Person, old: number) => (1 - sex) * smoothstep(0, 0.6, old)
 
 /** What the face is told about the body and the years. */
 function lifeOf(person: Person) {
@@ -158,10 +162,11 @@ export function identityOf({ tables }: Base, person: Person): Float32Array {
   const apart = KEPT * old * (1 - person.sex)
   if (apart) drawAs(1).forEach((v, k) => (x[k] += apart * (x[k] - v)))
   const by = (row: number, k: number) => steer[row * MODES + k] * (1 - person.sex) + steer[(row + 1) * MODES + k] * person.sex
+  const hers = herYears(person, old), least = (share: number) => lerp(1, share, hers)
   const drawn = x.map((v, k) => {
     if (k >= MODES) return v
     const missing = Math.sqrt(Math.max(0, OPEN ** 2 - steer[SPREAD * MODES + k] ** 2))
-    return clamp(v + missing * clamp(own.normal(), -2.2, 2.2), -2.8, 2.8) + by(YOUNG, k) + bmi * by(BMI, k) + years * by(YEAR, k)
+    return clamp(v + least(HERS.draw) * missing * clamp(own.normal(), -2.2, 2.2), -2.8, 2.8) + by(YOUNG, k) + bmi * by(BMI, k) + least(HERS.years) * years * by(YEAR, k)
   })
   // Years write themselves into the small forms of a face. The first modes are its large ones, by which people are told apart, and stay;
   // of the others the young show less.
@@ -195,7 +200,7 @@ function add(out: Float32Array, { data, scale }: Table, row: number, weight: num
 /** `hang` is how far the corners lie below the middle of the lips, mm; about 3 is a level mouth. The rest of it is taken back by the muscle that draws them down, which leaves the mouth as wide as it is.
  * The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike. */
 function corners(seed: number, hang: number): Expression {
-  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), lift = clamp((hang - 3) / 7, 0, 0.4), apart = 0.015 * random.normal()
+  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), lift = clamp((hang - 2.5) / 6, 0, 0.6), apart = 0.015 * random.normal()
   return { lip_corner_puller_l: Math.max(0, both + apart), lip_corner_puller_r: Math.max(0, both - apart), lip_corner_depressor_l: -lift, lip_corner_depressor_r: -lift }
 }
 
@@ -203,7 +208,8 @@ function corners(seed: number, hang: number): Expression {
  * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
  * back: the upper lid covers the edge of the iris, the lower one touches it, and no brow presses on the eye.
  */
-function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number, { seed, sex }: Person): Expression {
+function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number, person: Person): Expression {
+  const { seed, sex } = person, usual = 21 + HERS.brow * herYears(person, old) - 2.5 * sex + (1.5 * sex - 0.5) * old
   const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data
   // Rested lids stand 3.5 to 5 mm above the middle of the pupil and touch the iris below; where between is each person's own.
   const random = createRng(seed, 'face.lids'), own = () => clamp(random.normal(), -1.7, 1.7)
@@ -216,7 +222,10 @@ function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: numbe
     pose[`upper_lid_raiser_${side}`] = (rest - upper) / 3.45
     pose[`lid_tightener_${side}`] = Math.max(0, below - lower) / 3.45
     const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
-    pose[`inner_brow_raiser_${side}`] = pose[`outer_brow_raiser_${side}`] = clamp((21 - 2.5 * sex - 0.5 * old - above) / 7.2, 0, 0.5)
+    // The inner end goes up less than the rest of the brow, or the face worries.
+    const lift = clamp((usual - above) / 7.2, 0, 0.5)
+    pose[`inner_brow_raiser_${side}`] = 0.65 * lift
+    pose[`outer_brow_raiser_${side}`] = lift
   }
   return pose
 }
@@ -257,12 +266,12 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
     add(calm, tables.identity, row, identity[mode])
     for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
   })
-  const { bmi, old } = lifeOf(person), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
+  const { bmi, old } = lifeOf(person), hers = herYears(person, old), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
   // Fat fills the hollows and weighs on the jowl. The average head is of no age: the young are fuller and smoother than it.
   const young = smoothstep(42, 24, person.age)
   add(calm, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6) * (0.7 + 0.3 * person.sex) - 0.35 * young)
   add(calm, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi) - 0.15 * young)
-  add(calm, tables.own, 2, much() * clamp(1 + 0.03 * bmi, 0.7, 1.4) - 0.5 * young)
+  add(calm, tables.own, 2, lerp(1, HERS.sag, hers) * much() * clamp(1 + 0.03 * bmi, 0.7, 1.4) - 0.5 * young)
   add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
   const at = (m: number): V3 => markOf(tables, calm, m), [high, low] = [at(62), at(66)]
   const slit = (line: number): V3 => {
@@ -270,10 +279,21 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
     return Math.abs(ends[0][0]) < Math.abs(ends[1][0]) ? ends[0] : ends[1]
   }
   shapeOwn(calm, base.surfaces.skin.vertices, base.earSides, person, { middle: mix(high, low, 0.5), corner: at(54) }, [{ slit: slit(0), corner: at(42) }, { slit: slit(2), corner: at(39) }], at(24)[1])
+  // Below the mouth the face of an old woman stays narrower, and her jaws with it.
+  const chin = at(8), mouth = at(54)[1]
+  if (hers) for (let v = 0; v < calm.length; v += 3) {
+    const y = calm[v + 1], z = calm[v + 2]
+    calm[v] *= 1 - HERS.chin * hers * smoothstep(mouth + 0.02, chin[1] + 0.012, y) * smoothstep(chin[1] - 0.05, chin[1] - 0.01, y) * smoothstep(chin[2] - 0.085, chin[2] - 0.03, z)
+  }
   seal(calm, base.seal)
-  settle(calm, base, mix(high, low, 0.5))
   // Lips lose height with the years and would show the teeth.
   const resting: Expression = { ...corners(person.seed, 1000 * (at(62)[1] - (at(48)[1] + at(54)[1]) / 2)), lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person) }
+  // At rest the muscles have moved the cheeks already, so that is where the jaws have to fit.
+  const rested = calm.slice()
+  for (const [name, weight] of Object.entries(resting)) add(rested, tables.expression, base.expressions.indexOf(name), weight)
+  const before = rested.slice()
+  settle(rested, base, mix(high, low, 0.5))
+  rested.forEach((v, i) => (calm[i] += v - before[i]))
   return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
 }
 
