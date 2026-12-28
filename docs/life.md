@@ -70,7 +70,7 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 | Three or more changes of arms in five seconds | 4 of 100 (the same) | 0.1 |
 | Turning half round, 20 to 40 years | 2.95 to 4.31 steps, 1.7 to 3.1 s, head up to 17 to 22 degrees ahead of the chest ([PMC8074235](https://pmc.ncbi.nlm.nih.gov/articles/PMC8074235/), fast to slow) | see the report of `life-check.ts turns` |
 | The same past 65 | 3.38 to 4.81 steps, 2.2 to 3.2 s, 9 to 19 degrees | the same |
-| Fastest hand in a turn, against shoulders and neck | 0.38 to 1.39 m/s, middle 0.62, most 1.98 (StayStill, 34 turns of 35 to 77 degrees by 13 people, our own reading) | most 1.95 in 8 groups turning up to 165 degrees |
+| Fastest hand in a turn, against shoulders and neck | 0.38 to 1.39 m/s, middle 0.62, most 1.98 (StayStill, 34 turns of 35 to 77 degrees by 13 people, our own reading) | most 1.98 in 8 groups turning up to 165 degrees |
 | Upper back in a move of the neck | takes part in every direction, less than the neck ([Man Ther 2013](https://doi.org/10.1016/j.math.2013.03.002)) | 0.28 of a look down, 0.36 of a look aside |
 
 In a turn towards a ball behind, our heads go 33 to 62 degrees ahead of the chest, more than the study: held to its numbers, a blind judge saw heads carried round by the body.
@@ -103,6 +103,15 @@ node tools/life-record.ts hip bodies 8  # a lean, an average and a heavy person 
 
 It passes when nobody falls, no planted foot slides a millimetre and no hand goes deeper than 3 mm into cloth, bare skin or the other arm, and no resting hand is more than 8 mm off.
 It is measured on the finished person in shirt and trousers, in the pose of that moment (`tools/worn.ts`, `cloth-gap.ts`).
+
+Few scenarios pass whole, since one look past a limit is enough to fail. In the 31 of tag `wait-3` a resting hand was within both limits in this share of the looks, two a second:
+
+| Hips | Folded arms | Hand at the chin | Hands behind | Turns | Waits |
+| --- | --- | --- | --- | --- | --- |
+| 98 % | 81 % | 86 % | 84 % | 81 % | 84 % |
+
+The deepest was 9 mm into the shirt. Before, on the same shirt, it was 49 mm, and every hand on a hip was past the limit.
+A hand that props an elbow is up to 2 cm off for a second or so while that elbow is still on its way.
 The scenarios are simulated: the page and a real phone are not part of them.
 
 The page is `?view=life`.
