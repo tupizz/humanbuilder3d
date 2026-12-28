@@ -3,6 +3,7 @@ import { createPerson, createStudio, describe, People, weigh, weightLimits, type
 import { program } from '../code.ts'
 import { paint } from '../paint.ts'
 import { FIRST } from './first.ts'
+import { fewerPixels, restOutOfSight } from '../ease.ts'
 import { steady, type Part } from './making.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
@@ -26,16 +27,14 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   frame()
 
   // The person stands still until they are seen, so that they are in the pose of the picture.
-  let live = false, visible = true
+  let live = false
   studio.onFrame((ms) => {
     if (!live) return people.step(0)
-    if (!visible) return
     people.update(ms)
     // whoever walks stays before the camera
     const [x, , z] = human.at
     people.object.position.set(-x, 0, -z)
   })
-  new IntersectionObserver(([entry]) => (visible = entry.isIntersecting)).observe(canvas)
 
   await steady(progress)
 
@@ -95,6 +94,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   })
   return () => {
     live = true
+    restOutOfSight(canvas, studio)
+    fewerPixels(studio)
     tell()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then
     void people.prepare(upcoming(person), { scene }).catch(() => {})
