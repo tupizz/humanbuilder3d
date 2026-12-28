@@ -416,12 +416,17 @@ export class Learned {
     return { moment: e, feet, way, running, w, r, climb, alone, steps, flat, g, stair, swing, quick, q, tread, level }
   }
 
+  /** how far the arms go in a run, of a young runner's: only young people were recorded running, so the old swing less by as much as they do in a walk */
+  private get swings() {
+    return Math.min(1, this.mover.traits.armSwing / 50)
+  }
+
   private tick(dt: number) {
     const { moment, feet, way, running, w, r, climb, alone, steps, flat, g, stair, swing, quick, q, tread, level } = this.goes(dt), L = this.leg
     // the engine makes a body only where some of it is left to see: solving two of them for one frame is dear
     const whole = g >= 1 && climb < 1e-3, e = whole ? this.mover.outline(moment) : this.mover.pose(moment)
     const p = this.beat.p
-    const level2 = (name: string, at: number, side: Side) => (q < 1 ? w.body(name, at, swing, side) * (1 - q) : 0) + (q > 0 ? r.body(name, at, 1, side) * q : 0)
+    const level2 = (name: string, at: number, side: Side) => (q < 1 ? w.body(name, at, swing, side) * (1 - q) : 0) + (q > 0 ? r.body(name, at, name === 'armFlex' ? this.swings : 1, side) * q : 0)
     const both = (name: string, at = p, side: Side = 'l') => (stair < 1 ? level2(name, at, side) * (1 - stair) : 0) + (stair > 0 ? steps.body(name, at, 1, side) * stair : 0)
     const onto = (name: string, engine: number) => mix(engine, both(name), g)
 

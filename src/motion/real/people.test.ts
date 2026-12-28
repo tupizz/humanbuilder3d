@@ -90,6 +90,19 @@ test('ten people of one size do not walk alike', () => {
   for (let i = 0; i < 10; i++) for (let k = 0; k < i; k++) expect(apart(ten[i], ten[k])).toBeGreaterThan(1.5)
 })
 
+test('running, somebody of 75 takes the elbows back less than at 30, by as much as the arms of old people swing less in a walk', () => {
+  const back = (age: number) => {
+    const m = film({ ...FIVE.man, age }, 1, 'run').slice((STOP - 2) * FPS, STOP * FPS).map((x) => x.frame.world.position)
+    const v = m.map((w) => { const a = w[bone('upperarm_l')], e = w[bone('lowerarm_l')]; return (Math.atan2(e[2] - a[2], a[1] - e[1]) * 180) / Math.PI })
+    return { range: Math.max(...v) - Math.min(...v), furthest: -Math.min(...v) }
+  }
+  const young = back(30), old = back(75)
+  // 50 degrees at 33 and about 33 at 75: two thirds (PMC4549059)
+  expect(old.range / young.range).toBeGreaterThan(0.58)
+  expect(old.range / young.range).toBeLessThan(0.76)
+  expect(old.furthest).toBeLessThan(young.furthest - 6)
+})
+
 describe.each(Object.entries(FIVE))('%s', (_, patch) => {
   test('feet hold and no hand goes into a thigh, from the first step to the stop', () => {
     const { rig } = body(patch), m = film(patch, 1, 'walk')
