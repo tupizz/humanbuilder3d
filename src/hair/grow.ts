@@ -1018,6 +1018,8 @@ function growShort(g: Growth): Strand[] {
     if (l.length > HANGS) relax(points, field, 0.0006)
     for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0006)
     if (seen && points.some((p) => scalp.inside(scalp.local(p)) < 1)) continue
+    // One that stands off the bare forehead throws a shadow there which seems to belong to nothing.
+    if (curly && points.some((p) => { const q = scalp.local(p); return q[2] > 10 && q[1] > 20 && scalp.inside(q) < 4 && field.distance(...p) > 0.005 })) continue
     // Seen from its end a wide lock on the bare forehead is a leaf.
     const bare = spec.way !== 'forward' && !curly && l.q[2] > 0 && scalp.inside(scalp.local(points[points.length - 1])) < 5
     if (bare && l.column < Column.wisp) (l.column = random.next() < 0.4 ? Column.thin : Column.wisp), (l.width *= 0.6)
