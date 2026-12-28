@@ -171,7 +171,7 @@ function ribbonMaterial(rgb: Rgb, root: { color: Rgb; reach: number }, white: Rg
   // Only a camera has pixels to fill. Widened for the map of a lamp, which looks without perspective, a lock would count as thin air.
   const lamp = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(3).element(3)
   const pixel = view.length().mul(2).div(focal.mul(tall)).mul(lamp.oneMinus())
-  const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.loc + 0.5))
+  const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.twist + 0.5))
   const ends = soft ? smoothstep(0.35, 0.9, hair.w).mul(step(hair.y, Column.wisp + 0.5)) : float(0)
   const real = abs(hair.x).mul(mix(wide, 1, rope.max(ends))), drawn = real.max(pixel.mul(0.62))
   material.positionNode = positionLocal.add(side.mul(sign(hair.x)).mul(drawn))

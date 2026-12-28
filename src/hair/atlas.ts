@@ -5,7 +5,7 @@ import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
-export const ATLAS_COLUMNS = 15
+export const ATLAS_COLUMNS = 16
 const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
@@ -200,8 +200,26 @@ function braid(random: Rng, count: number): Hair[] {
   })
 }
 
-/** A loc: matted hair rolled round itself, thicker here and thinner there, with a few short ends standing off. Stands for 7 by 80 mm and repeats. */
+/** A loc: hair matted to felt that runs along it in no order, thicker here and thinner there, with short ends standing off. Stands for 8 by 90 mm and repeats. */
 function loc(random: Rng, count: number): Hair[] {
+  return Array.from({ length: count }, (_, i) => {
+    const loose = i % 5 === 0, phase = random.range(0, 6.283), r = 0.36 * Math.sqrt(random.next()), hand = random.next() < 0.5 ? 1 : -1, from = random.next() * 0.93
+    const own = random.range(0, 6.283), other = random.range(0, 6.283), slow = 1 + Math.floor(random.next() * 3), quick = 4 + Math.floor(random.next() * 6)
+    return {
+      whole: !loose, samples: loose ? 300 : 2600, half: loose ? 0.006 : 0.012, shade: 0.3 + 0.4 * random.next(),
+      at(t, out) {
+        const a = phase + 0.8 * Math.sin(t * 6.283 * slow + own) + 0.35 * Math.sin(t * 6.283 * quick + other)
+        const thick = 0.95 + 0.11 * Math.sin(t * 6.283 * 2 + 1) + 0.09 * Math.sin(t * 6.283 * 5) + 0.06 * Math.sin(t * 6.283 * 9 + 2)
+        out[0] = loose ? 0.5 + hand * (0.3 + 0.14 * t) : 0.5 + r * thick * Math.sin(a) + 0.03 * Math.sin(t * 6.283 * 3)
+        out[1] = loose ? 0.2 : 0.45 + r * 1.4 * Math.cos(a)
+        out[2] = loose ? from + 0.025 * t : t * 0.9999
+      },
+    }
+  })
+}
+
+/** Hair twisted round itself, with a few short ends standing off. Stands for 7 by 80 mm and repeats. */
+function twist(random: Rng, count: number): Hair[] {
   return Array.from({ length: count }, (_, i) => {
     const loose = i % 9 === 0, phase = random.range(0, 6.283), r = 0.1 + 0.26 * Math.sqrt(random.next()), hand = random.next() < 0.5 ? 1 : -1, from = random.next() * 0.93, own = random.range(0, 6.283)
     return {
@@ -231,7 +249,8 @@ export function lockAtlas(): Mips {
   bake(data, Column.stubble, stubble(random, 80))
   bake(data, Column.sparse, stubble(random, 24))
   bake(data, Column.braid, braid(random, 90))
-  bake(data, Column.loc, loc(random, 130))
+  bake(data, Column.loc, loc(random, 170))
+  bake(data, Column.twist, twist(random, 130))
   bake(data, Column.curl, curl(random, 40))
   bake(data, Column.ringlet, ringlet(random, 95, 1))
   bake(data, Column.mirrored, ringlet(random, 95, -1))

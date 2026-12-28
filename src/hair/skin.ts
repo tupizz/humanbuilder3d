@@ -17,6 +17,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   // What shines back from under white hair is white.
   const cast = spec.color.map((c, k) => 1.5 * c ** 0.85 + (spec.white[k] * 0.75 - 1.5 * c ** 0.85) * spec.grey)
   const brow = browShade(places, spec, person.seed)
+  const roped = spec.cut === 'braids' || (spec.cut === 'locs' && spec.fade === 0)
   const shaven = spec.male ? 0.2 * spec.adult : 0
   for (let i = 0; i < places.positions.length / 3; i++) {
     const to = at ? at[i] : i
@@ -32,10 +33,12 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const bare = smoothstep(0, 40, q[2])
     const density = spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * smoothstep(-1 + 2 * bare, 10 + 6 * bare, d)
     const beard = beardShare(places, spec, p, i, person.seed)
-    paint.stubble[to] = Math.max(density * smoothstep(0, 2, length), beard * (spec.beard === 'none' ? shaven : 0.45))
+    paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45))
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     let under = 0.8 * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(smoothstep(12, 40, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    // Between braids one looks at the skin itself.
+    if (roped) under *= 0.45
     // At the whorl the hair parts, and one looks right down between it.
     const parts = density * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl)
     under += (0.95 - under) * parts
