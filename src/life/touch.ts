@@ -33,7 +33,9 @@ const FASTEST = 2.5, PUSH = 25
 /** the most an arm turns, radians a second, the twist and the elbow counted half: an arm let go by the other does not spring away */
 const SWIFT = 4
 /** ticks between two searches; the correction is eased in between */
-const EVERY = 3
+const EVERY = 2
+/** how much more an arm holds on to the pose solved for its body than while that is solved: else it creeps along the cloth to where the round forms are wrong */
+const STAY = 3
 /** how much the elbow asks for the middle of the palm */
 const SEAT = 2
 /** what is wrong with a pose, in square millimetres, from which on it may be caught on the wrong side of something */
@@ -64,7 +66,13 @@ const SPARE = 0.006
 /** the same between a hand and the trunk, where hand and hip are each a few millimetres off */
 const LIE = 0.0065
 /** metres that a hand at rest is really from the cloth or skin it lies on, and the most the round forms are put right for it */
-const REST = 0.004, MOST = 0.02
+const REST = 0.0025, MOST = 0.02
+/** metres that the hand keeps from the head, which moves under it */
+const CHIN = 0.005
+/** how much an arm that props the other one still asks for the trunk */
+const PROP = 0.2
+/** metres that the round forms of a hand and of the elbow in it stand off their skin */
+const BONY = 0.005
 /** radians a leg goes in or out while the trunk is measured, and how a back stands meanwhile: how far back, and how much of that lean it takes up */
 const ASIDE = 0.17, STANDS = { flex: -0.07, side: 0.65 }
 /** the holds that lie on the trunk: what covers it is measured in each */
@@ -121,8 +129,14 @@ export interface Fit { form: Form; holds: Holds; worn?: Record<(typeof LYING)[nu
 
 export function fit(rest: Vec3[], skin: Skin): Fit {
   const form = formOf(rest, skin), first = { form, holds: new Touch({ form, holds: {} as Holds }).solve() }, covered = new Touch(first).covers(skin)
-  const second = { form, holds: new Touch({ ...first, worn: covered }).nearer(), worn: covered }, worn = new Touch(second).lying(measured(skin))
-  return { form, holds: new Touch({ ...second, worn }).nearer(), worn }
+  let known: Required<Fit> = { form, holds: new Touch({ ...first, worn: covered }).nearer(), worn: covered }
+  const gap = measured(skin)
+  // a hand put right may come to lie on another part of itself
+  for (let i = 0; i < 3; i++) {
+    const worn = new Touch(known).lying(gap)
+    known = { form, holds: new Touch({ ...known, worn }).nearer(), worn }
+  }
+  return known
 }
 
 export class Touch {
@@ -249,10 +263,10 @@ export class Touch {
     const out: number[] = [], { shape } = this
     if (!scene.arms) return out
     for (const i of [0, 1]) {
-      const other = limbs[1 - i]
+      const other = limbs[1 - i], bony = BONY * touching(scene.hold[SIDES[i]].cross) * touching(scene.hold[SIDES[1 - i]].face)
       for (let k = scene.hands ? 0 : ARM; k < limbs[i].balls.length; k++) {
         const { at, radius } = limbs[i].balls[k]
-        out.push(shape.fromArm(other, at) - radius)
+        out.push(shape.fromArm(other, at) - radius + (k < ARM ? 0 : bony))
       }
       out.push(...shape.forearms(limbs[i], other))
     }
@@ -274,7 +288,7 @@ export class Touch {
     for (const g of press) push(Math.min(0, g))
     // the upper arm rests against the ribs, soft on soft, and presses a loose shirt flat between them
     push(Math.min(0, shape.fromTrunk(trunk, along(limb.shoulder, limb.elbow, 0.6)) - balls[0].radius * 0.7 + PRESSED))
-    if (scene.head[i]) for (let k = ARM - 1; k < balls.length; k++) push(Math.min(0, shape.fromHead(trunk, balls[k].at) - balls[k].radius - REST))
+    if (scene.head[i]) for (let k = ARM - 1; k < balls.length; k++) push(Math.min(0, shape.fromHead(trunk, balls[k].at) - balls[k].radius - CHIN))
     for (const other of scene.near) for (const k of OTHERS) push(Math.min(0, long(less(balls[k].at, other.at)) - balls[k].radius - other.radius - APART))
     const near = clamp(least([...hand, ...press]), -0.02, 0.15), palm = clamp(hand[0], 0, 0.15)
     const hip = touching(own.hip), cross = touching(own.cross), behind = touching(own.behind), over = hold.over === SIDES[i]
@@ -284,12 +298,11 @@ export class Touch {
       for (const k of TIPS.slice(0, 4)) push(gap(k), 0.2 * hip)
       push(shape.atRest(trunk, balls[ARM].at)[1] - shape.form.waist, 0.15 * hip)
     }
-    // folded on top, an arm lies on the other one; else it lies on the trunk
-    const under = cross * (1 - (over ? touching(other.cross) : 0))
+    // folded on top, an arm lies on the other one, and a hand under an elbow on that; else it lies on the trunk
+    const under = cross * (1 - (over ? touching(other.cross) : 0)) * mix(1, PROP, touching(other.face))
     if (under) {
       push(clamp(fore[3], 0, 0.15), 0.5 * under)
-      // a hand under the elbow of the other arm lies there more than on the trunk
-      push(near, mix(1.5, 0.6, touching(other.face)) * under)
+      push(near, 1.5 * under)
       push(palm, 0.5 * under)
     }
     // seen from ahead, no fingertip looks out on the other side
@@ -308,7 +321,7 @@ export class Touch {
   /** What the two arms have with each other. */
   private between(scene: Scene, limbs: Limb[]): number[] {
     const { shape } = this, { l, r, over } = scene.hold, top = over === 'l' ? 0 : 1, a = limbs[top], b = limbs[1 - top]
-    const out = this.apart(scene, limbs).map((gap) => Math.min(0, gap - SPARE) * 1500), push = (gap: number, weight: number) => out.push(gap * 1000 * weight)
+    const firm = 1500 * (1 + touching(l.cross) * touching(r.face) + touching(r.cross) * touching(l.face)), out = this.apart(scene, limbs).map((gap) => Math.min(0, gap - SPARE) * firm), push = (gap: number, weight: number) => out.push(gap * 1000 * weight)
     const folded = touching(l.cross) * touching(r.cross)
     // palm turned to something, and on it with the fingertips
     const grip = ({ balls, hand, wrist, sign }: Limb, to: Vec3, from: (p: Vec3) => number, share: number) => {
@@ -358,9 +371,19 @@ export class Touch {
 
   /** A few steps downhill over the joints that may move, `stay` being how much the pose holds on to the wish. */
   private settle(scene: Scene, wish: number[], start: number[], joints: number[], rounds: number, stay = 1) {
+    // a hand at the chin goes with the head alone, and the arm that props it comes after
+    const { l, r } = scene.hold, first = l.face && r.cross ? 0 : r.face && l.cross ? 1 : -1
+    if (first < 0) return this.descend(scene, wish, start, joints, rounds, stay)
+    const of = (arm: number) => joints.filter((i) => (i < N ? 0 : 1) === arm), { q } = this.descend(scene, wish, start, of(first), rounds, stay, true)
+    return this.descend(scene, wish, q, of(1 - first), rounds, stay)
+  }
+
+  /** `alone`: without a thought for the other arm. */
+  private descend(scene: Scene, wish: number[], start: number[], joints: number[], rounds: number, stay: number, alone = false) {
     const keep = (q: number[], i: number) => ((q[i] - wish[i]) / deg) * KEEP[i % N] * stay
+    const errors = ({ own, both }: Tried) => (alone ? own.flat() : [...own[0], ...own[1], ...both])
     const weigh = (q: number[]) => {
-      const t = this.look(scene, q), e = [...t.own[0], ...t.own[1], ...t.both]
+      const t = this.look(scene, q), e = errors(t)
       return { t, e, cost: e.reduce((s, v) => s + v * v, 0) + joints.reduce((s, i) => s + keep(q, i) ** 2, 0) }
     }
     let q = start, now = weigh(q), damp = 0.5
@@ -370,21 +393,24 @@ export class Touch {
         const near = [...q], arm = i < N ? 0 : 1
         near[i] += 0.3 * deg
         const other = this.look(scene, near, t, arm)
-        return [...other.own[0], ...other.own[1], ...other.both].map((v, k) => (v - e[k]) / 0.3)
+        return errors(other).map((v, k) => (v - e[k]) / 0.3)
       })
       // what is far from touching does not change and is left out
       const live = e.flatMap((v, k) => (v || J.some((row) => row[k]) ? [k] : []))
       const hold = joints.map((i) => KEEP[i % N] * stay)
       const g = J.map((row, i) => live.reduce((s, k) => s + row[k] * e[k], 0) + hold[i] * keep(q, joints[i]))
-      const A = J.map((x, i) => J.map((y, j) => live.reduce((s, k) => s + x[k] * y[k], 0) + (i === j ? damp + hold[i] ** 2 : 0)))
-      const step = linear(A, g), next = [...q]
-      joints.forEach((i, k) => (next[i] = clamp(q[i] - clamp(step[k], -12, 12) * deg, low(i), high(i))))
-      const then = weigh(next)
-      if (then.cost < now.cost) {
-        const done = now.cost - then.cost < 1e-3 * now.cost
-        ;(q = next), (now = then), (damp *= 0.4)
-        if (done) break
-      } else damp *= 6
+      const A = J.map((x, i) => J.map((y, j) => live.reduce((s, k) => s + x[k] * y[k], 0) + (i === j ? hold[i] ** 2 : 0)))
+      // a step that leads up is tried again, shorter: that is cheap beside looking round for the slope
+      let gain = 0
+      for (let tries = 0; tries < 3 && !gain; tries++, damp *= gain ? 0.4 : 6) {
+        const step = linear(A.map((row, i) => row.map((v, j) => (i === j ? v + damp : v))), g), next = [...q]
+        joints.forEach((i, k) => (next[i] = clamp(q[i] - clamp(step[k], -12, 12) * deg, low(i), high(i))))
+        const then = weigh(next)
+        if (then.cost >= now.cost) continue
+        gain = 1 - then.cost / now.cost
+        ;(q = next), (now = then)
+      }
+      if (gain < 1e-3) break
     }
     return { q, cost: now.cost }
   }
@@ -417,19 +443,20 @@ export class Touch {
     if (this.tick++ % EVERY === 0) {
       // the answer hardly moves from one time to the next: it goes on from there
       // a head turns and nods: the hand at it follows with the wrist too
-      const joints = hold.l.face || hold.r.face ? ALL : ROOM
-      let best = this.settle(scene, wish, wish.map((v, i) => v + this.found[i]), joints, 4)
+      const face = hold.l.face || hold.r.face, joints = face ? ALL : ROOM, stay = face ? 1 : STAY
+      let best = this.settle(scene, wish, wish.map((v, i) => v + this.found[i]), joints, 1, stay)
       // far from what was wished: perhaps it is caught on the wrong side of the body
       const far = Math.max(...this.found.map(Math.abs)) / deg
-      if (far > 6 && (best.cost > CAUGHT || this.tick % (EVERY * 8) === 1)) {
-        const fresh = this.settle(scene, wish, wish, joints, 8)
+      if (far > 6 && best.cost > CAUGHT && this.tick % (EVERY * 8) === 1) {
+        const fresh = this.settle(scene, wish, wish, joints, 1, stay)
         if (fresh.cost < best.cost * 0.9) best = fresh
       }
       this.found = best.q.map((v, i) => v - wish[i])
     }
-    // a hand that has to go round the body goes there at the speed of a hand
+    // a hand that has to go round the body goes there at the speed of a hand, the one at the chin as the head goes
+    const soon = hold.l.face || hold.r.face ? 25 : 9
     this.kept = this.kept.map((v, i) => {
-      const wanted = (this.found[i] - v) * 9, pushed = clamp(wanted, this.pace[i] - PUSH * dt, this.pace[i] + PUSH * dt)
+      const wanted = (this.found[i] - v) * soon, pushed = clamp(wanted, this.pace[i] - PUSH * dt, this.pace[i] + PUSH * dt)
       this.pace[i] = clamp(pushed, -FASTEST, FASTEST)
       return v + this.pace[i] * dt
     })
@@ -452,8 +479,8 @@ export class Touch {
 
   /** How deep an arm is in the trunk, squared, over all its pieces. */
   private sunk({ trunk, hold, press, lie }: Scene, { balls }: Limb, i: number): number {
-    const own = hold[SIDES[i]], clear = Math.max(lie[i] - REST, PASSING * clamp((1 - Math.max(...WAYS.map((w) => own[w]))) / 0.15, 0, 1))
-    return [...SUNK, ...press[i]].reduce((s, k) => s + Math.max(0, clear + balls[k].radius * 0.95 - this.shape.fromTrunk(trunk, balls[k].at)) ** 2, 0)
+    const own = hold[SIDES[i]], loose = clamp((1 - Math.max(...WAYS.map((w) => own[w]))) / 0.15, 0, 1), hand = mix(lie[i] - REST, PASSING, loose)
+    return [...SUNK, ...press[i]].reduce((s, k) => s + Math.max(0, (k < ARM ? PASSING * loose : hand) + balls[k].radius * 0.95 - this.shape.fromTrunk(trunk, balls[k].at)) ** 2, 0)
   }
 
   /** In every tick, whatever is left of an arm inside the trunk is taken out. */

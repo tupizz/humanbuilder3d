@@ -202,25 +202,40 @@ const ROUND_HAND = 0.17, AWAY = 0.05
 /** Answers how far a hand really is from what covers the trunk in a pose, point by point: metres, less than nothing inside. */
 export function measured(skin: Skin): (world: World, side: 'l' | 'r') => number {
   const names = strongest(skin), indices = Uint32Array.from(skin.indices), seen = [...new Set(indices)], trunk = seen.filter((v) => TRUNK.test(names[v]))
-  const hands = { l: seen.filter((v) => OWN.l.test(names[v])), r: seen.filter((v) => OWN.r.test(names[v])) }
+  const hands = { l: seen.filter((v) => OWN.l.test(names[v])), r: seen.filter((v) => OWN.r.test(names[v])) }, round = new Map<number, number[]>(trunk.map((v) => [v, []]))
+  for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => round.has(indices[t + k]))) for (let k = 0; k < 3; k++) round.get(indices[t + k])!.push(t)
   return (world, side) => {
-    const all = skin.posed(world), normals = vertexNormals(all, indices), at = (p: Float32Array, v: number): Vec3 => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]
-    const palm = world.position[bone(`middle_01_${side}`)], near = trunk.filter((v) => long(less(at(all, v), palm)) < ROUND_HAND)
+    const all = skin.posed(world), at = (v: number): Vec3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
+    const palm = world.position[bone(`middle_01_${side}`)], near = trunk.filter((v) => long(less(at(v), palm)) < ROUND_HAND).map((v) => ({ v, at: at(v) }))
     return hands[side].reduce((least, h) => {
-      const p = at(all, h)
-      let far = AWAY, gap = AWAY
-      for (const v of near) {
-        const way = less(p, at(all, v)), l = long(way), out = dot(way, at(normals, v))
-        if (l < far) (far = l), (gap = Math.abs(out) > l / 2 ? out : l)
+      const p = at(h)
+      let far = AWAY, first = -1, second = -1
+      for (const { v, at } of near) {
+        const l = long(less(p, at))
+        if (l < far) (far = l), (second = first), (first = v)
+      }
+      let gap = AWAY
+      for (const v of [first, second]) for (const t of round.get(v) ?? []) {
+        const { away, out } = fromTriangle(p, at(indices[t]), at(indices[t + 1]), at(indices[t + 2]))
+        if (away < Math.abs(gap)) gap = out < -away / 2 ? -away : away
       }
       return Math.min(least, gap)
     }, AWAY)
   }
 }
 
+/** How far a point is from a triangle, and how much of that is ahead of its face. */
+function fromTriangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3): { away: number; out: number } {
+  const ab = less(b, a), ac = less(c, a), ap = less(p, a), bb = dot(ab, ab), bc = dot(ab, ac), cc = dot(ac, ac), pb = dot(ap, ab), pc = dot(ap, ac), size = bb * cc - bc * bc || 1e-20
+  const off = (v: number, w: number): Vec3 => [ap[0] - ab[0] * v - ac[0] * w, ap[1] - ab[1] * v - ac[1] * w, ap[2] - ab[2] * v - ac[2] * w]
+  const v = (cc * pb - bc * pc) / size, w = (bb * pc - bc * pb) / size, edge = less(c, b), s = clamp(dot(less(p, b), edge) / dot(edge, edge), 0, 1)
+  const way = v >= 0 && w >= 0 && v + w <= 1 ? off(v, w) : [off(clamp(pb / bb, 0, 1), 0), off(0, clamp(pc / cc, 0, 1)), off(1 - s, s)].reduce((x, y) => (long(y) < long(x) ? y : x))
+  const face: Vec3 = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]]
+  return { away: long(way), out: dot(way, face) / (long(face) || 1) }
+}
+
 /** How far cloth and skin of the trunk reach while a hand lies on it, with the leg of that side in and out: the sine of its lean, and the reach on the left and right each with its own leg. */
 export type Reach = [lean: number, reach: Float32Array[]][]
-
 
 /** metres from the chin that its skin is known point by point, and between two of them */
 const JAW = { wide: 0.085, apart: 0.009 }
