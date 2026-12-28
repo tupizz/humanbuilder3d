@@ -18,7 +18,7 @@ export const ARM = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviat
 export const BEND: Record<Kind, [number, number]> = { stop: [0.6, 1.35], halt: [0.85, 1.2], start: [0.6, 1.2], crouch: [1, 1], lift: [1, 1], pick: [1, 1] }
 
 /** a hand on something: where the palm touches, away from the thing, along the fingers; `weight` is how far the arm has given itself to it */
-export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3 }
+export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3 }
 /** hips, trunk, head and arms in the world, by name; angles in radians */
 export type Body = Record<string, number>
 export interface Stand { x: number; z: number; yaw: number }

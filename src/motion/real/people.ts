@@ -683,7 +683,11 @@ export class People {
       this.sag += by
     }
     this.clear.watch(solved, dt, this.frame.speed)
-    if (look.hands) solved = this.doing!.grip(solved, look.hands)
+    if (look.hands) {
+      solved = this.doing!.grip(solved, look.hands)
+      // what comes next takes the arms over from where they are, not from where they would hang
+      for (const s of SIDES) if (look.hands[s]?.weight) for (const n of ARM) b[`${s}.${n}`] = solved.angles[s]!.arm![n] ?? 0
+    }
     for (const side of SIDES) {
       const st = this.feet[side], was = st.goal.ankle
       st.goes = goals[side].ankle.map((v, k) => (v - was[k]) / dt) as Vec3

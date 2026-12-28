@@ -128,6 +128,12 @@ export class Doing {
         at = asked.map((v, k) => v + hold.out[k] * off) as Vec3
       }
       angles[side] = { ...solved.angles[side], arm: Object.fromEntries(ARM.map((n) => [n, mix(before[n] ?? 0, full[n] ?? 0, n === 'fist' ? 1 : hold.weight)])) as Arm }
+      if (hold.round) {
+        const arm = angles[side]!.arm!, by = 4 * hold.weight * (1 - hold.weight)
+        arm.elbow = within(arm.elbow! + by * hold.round[0], L.elbow)
+        arm.abd = within(arm.abd! + by * hold.round[1], L.abd)
+        arm.flex = within(arm.flex! + by * hold.round[2], L.flex)
+      }
     }
     const pose = { translation, rotations: localRotations(m, angles) }
     return { angles, pose, world: forward(rig.rest, pose) }

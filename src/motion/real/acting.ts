@@ -31,6 +31,8 @@ const SHIN = 40 * deg
 const AHEAD = 0.045
 /** how long the hands take to the thighs at least, seconds: in half of it they shot there at 2 metres a second */
 const WAY = 0.85
+/** and how much further the elbow bends, and the arm goes out and ahead, halfway there and back: straight from hanging to lying the hand went through the thigh */
+const ROUND: Vec3 = [45 * deg, 16 * deg, 0]
 /** how far down the thigh the palm lies */
 const THIGH = 0.96
 /** the feet are set by two small steps before the piece begins: when each leaves, how long it is in the air, and when it all starts, seconds */
@@ -494,7 +496,7 @@ export class Acting extends Playing {
     for (const s of SIDES) {
       const to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), along = to.map((v) => v / long) as Vec3
       const up = along.map((v, k) => (k === 1 ? 1 : 0) - v * along[1]), n = Math.hypot(...up), out = up.map((v) => v / n) as Vec3, thick = mix(g.thigh, g.lowerThigh, THIGH) / TAU + 0.12 * weight * (1 - weight)
-      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + out[k] * thick) as Vec3, out, along, weight, fist: 0.1 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)] }
+      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + out[k] * thick) as Vec3, out, along, weight, fist: 0.1 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: ROUND }
     }
   }
 
