@@ -33,8 +33,14 @@ const AHEAD = 0.045
 const WAY = 0.85
 /** and how much further the elbow bends, and the arm goes out and ahead, halfway there and back: straight from hanging to lying the hand went through the thigh */
 const ROUND: Vec3 = [45 * deg, 16 * deg, 0]
-/** how far down the thigh the palm lies */
-const THIGH = 0.96
+/** how far down the thigh the palm lies: shorts reach that far too */
+const THIGH = 0.87
+/** How far over the line from hip to knee the palm lies on a bent thigh, in radii of the thigh, of its middle and of its lower end: 0.8, 0.9 and all of the way
+ *  down. Trousers measured on four dressed bodies of the page (tools/base-movimento/lap.ts), less up to 1 cm the hand presses in, so that it does not hover over
+ *  shorts; a tube of the girth of a straight leg was 5 cm lower. */
+const LAP = [1.36, 1.5, 1.7] as const
+/** how far aside of the top of the thigh the palm lies, degrees: the forearm comes from there */
+const ASIDE = 14
 /** the feet are set by two small steps before the piece begins: when each leaves, how long it is in the air, and when it all starts, seconds */
 export const SET = { begin: -0.72, first: -0.66, second: -0.32, long: 0.31 }
 /** as far as a knee bends in a crouch, the bones alone: our choice */
@@ -515,9 +521,13 @@ export class Acting extends Playing {
     const ankles = { l: now.feet.l.goal.ankle, r: now.feet.r.goal.ankle }, { hip, knee } = this.room.joints(now.body, ankles, { l: now.feet.l.goal.yaw, r: now.feet.r.goal.yaw }), g = this.room.rig.measures.girth
     now.hands = {}
     for (const s of SIDES) {
-      const weight = weights[s], to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), along = to.map((v) => v / long) as Vec3
-      const up = along.map((v, k) => (k === 1 ? 1 : 0) - v * along[1]), n = Math.hypot(...up), out = up.map((v) => v / n) as Vec3, thick = mix(g.thigh, g.lowerThigh, THIGH) / TAU + 0.12 * weight * (1 - weight)
-      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + out[k] * thick) as Vec3, out, along, weight, fist: 0.1 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: ROUND }
+      const weight = weights[s], sign = s === 'l' ? 1 : -1, to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), line = to.map((v) => v / long) as Vec3
+      const up = line.map((v, k) => (k === 1 ? 1 : 0) - v * line[1]), n = Math.hypot(...up), top = up.map((v) => v / n) as Vec3, side = [top[1] * line[2] - top[2] * line[1], top[2] * line[0] - top[0] * line[2], top[0] * line[1] - top[1] * line[0]]
+      const over = top.map((v, k) => v * Math.cos(ASIDE * deg) + side[k] * sign * Math.sin(ASIDE * deg)) as Vec3
+      // the thigh is thicker towards the hip, so the hand slopes down to the knee
+      const [back, middle, end] = [(LAP[0] * g.thigh) / TAU, (LAP[1] * (g.thigh + g.lowerThigh)) / 2 / TAU, (LAP[2] * g.lowerThigh) / TAU], slope = Math.atan2(back - end, 0.2 * long), thick = (THIGH < 0.9 ? mix(back, middle, (THIGH - 0.8) / 0.1) : mix(middle, end, (THIGH - 0.9) / 0.1)) + 0.06 * weight * (1 - weight)
+      const along = line.map((v, k) => v * Math.cos(slope) - over[k] * Math.sin(slope)) as Vec3, out = over.map((v, k) => v * Math.cos(slope) + line[k] * Math.sin(slope)) as Vec3
+      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + over[k] * thick) as Vec3, out, along, weight, fist: -0.2 * weight, elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: ROUND }
     }
   }
 

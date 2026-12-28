@@ -345,6 +345,9 @@ Hands still went out in parallel on the way into the crouch, the pose at the bot
 One hand now sets off up to a quarter of a second before the other, each person with a time and a side of their own.
 Down there people breathe 12 to 16 times a minute, and the weight goes from one leg to the other after 1.8 to 3.7 seconds in the middle, as in 50 people recorded waiting on their feet; past 65 it moves four times less often.
 How far it goes, and that people who crouch keep the times of people who stand, is our guess.
+The palms now lie on the trousers: measured on the skin and cloth of the page (`tools/base-movimento/lap.ts`), hands and forearms were 5 to 6 cm inside them, because a bent thigh is twice as high over its bone as the girth of a straight leg says.
+On four bodies in trousers the palm presses in by up to 1 cm and the forearm stays 1 to 3 cm clear.
+The movement does not know what somebody wears: over shorts, which are thinner there, the hand of a heavy man hovers by 2.5 cm.
 
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 6, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
