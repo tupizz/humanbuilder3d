@@ -3,9 +3,12 @@
 Read on 2026-12-27, on branches `gente-luz`, `gente-captura`, `gente-vida`, `gente-rosto`, `gente-forma` and `gente-longe`.
 This is a careful reading by an engineer, not legal advice.
 
-**Answer: yes, once the seven points under "Before opening" are done.**
+**Answer: yes, once the nine points under "Before opening" are done.**
 Nothing found forbids a public repository, changed copies, or use in a paid product.
-One source, CMU, adds a condition that MIT does not have: its recordings may not be sold as data. That condition has to be written down beside the files.
+Two sources add a condition that MIT does not have. CMU: its recordings may not be sold as data. CIE: its colour tables are share-alike. Both conditions have to be written down beside the files.
+
+Two readers who had not written this page then tried to refute every "yes". One read the models and the package, the other the recordings and the tables.
+They overturned two lines, the CIE tables and the credit owed to the CDC, and found the gaps now listed below. No recording and no model was overturned.
 
 ## Data files
 
@@ -13,7 +16,7 @@ One source, CMU, adds a condition that MIT does not have: its recordings may not
 
 | File | Made from | Terms on the source page | Public | Changed | Paid | What must go with it |
 | --- | --- | --- | --- | --- | --- | --- |
-| `src/head/data/head-1.bin`, `tools/gnm/looks.json` | GNM Head 4.0, Google, commit 69a73d4 | [README](https://github.com/google/GNM/tree/69a73d4e70c0daacdb2af9e71cc8e52260868781): "The ecosystem is released under the Apache 2.0 permissive license suitable for both non-commercial and commercial applications." Tongue: MIT, Salvador Medina | yes | yes | yes | `docs/licences/gnm-head.txt` |
+| `src/head/data/head-1.bin`, `tools/gnm/looks.json` | GNM Head 4.0, Google: weights from [Hugging Face `google/gnm-v4`](https://huggingface.co/google/gnm-v4), revision 8d61589 (Apache-2.0, not gated); code from commit 69a73d4 | [README](https://github.com/google/GNM/tree/69a73d4e70c0daacdb2af9e71cc8e52260868781): "The ecosystem is released under the Apache 2.0 permissive license suitable for both non-commercial and commercial applications." Tongue: MIT, Salvador Medina, who asks that the paper be cited | yes | yes | yes | `docs/licences/gnm-head.txt` |
 | `src/body/data/person-2.bin`, `folds-2.bin`, `src/person/bodyTable.ts` | MHR 1.2.2, Meta, commit 137525d | [README](https://github.com/facebookresearch/MHR/tree/137525d1f27011afe65e475b9b3071518d43f954): "MHR is licensed under the Apache Software License 2.0" | yes | yes | yes | `docs/licences/mhr.txt` |
 | `src/person/data/neck-1.bin` | both of the above | as above | yes | yes | yes | both texts; neither names this file yet |
 | walk in `curves.json` / `gait.json` | Van Criekinge 2023, [figshare 24192480](https://doi.org/10.6084/m9.figshare.24192480); Lencioni 2019, [collection 4494755](https://doi.org/10.6084/m9.figshare.c.4494755.v1) | "CC0" in the record of the first and in every item of the second | yes | yes | yes | nothing; we name them anyway |
@@ -23,12 +26,13 @@ One source, CMU, adds a condition that MIT does not have: its recordings may not
 | `src/life/waits.json` (gente-vida) | StayStill, [zenodo 18741736](https://zenodo.org/records/18741736), folder `freemocap` | Record and `LICENSE.txt`: MIT License | yes | yes | yes | `LICENSE-staystill.txt`, which today lies only in `tools` |
 | `src/motion/gaitData.ts` | Fukuchi 2018, [figshare 5722711](https://doi.org/10.6084/m9.figshare.5722711) | CC BY 4.0 in the DOI record and the article | yes | yes | yes | credit, link, "changed" |
 | `src/motion/studies.ts` | Fukuchi 2017, [figshare 4543435](https://doi.org/10.6084/m9.figshare.4543435); Reznick 2021, [collection 5175254](https://doi.org/10.6084/m9.figshare.c.5175254); Lencioni 2019 | CC BY 4.0 in the DOI record; CC0; CC0 | yes | yes | yes | credit for the first |
-| `src/skin/tone/spectra.ts` | ISSA, [figshare 28228571](https://doi.org/10.6084/m9.figshare.28228571); its workbook also carries the CIE tables we use | CC BY 4.0 in the DOI record | yes | yes | yes | credit |
-| `src/person/anthropometry.ts`, `src/person/growth.ts` | ANSUR II, CDC growth charts | works of the US Government; NATICK/TR-15/007: "Approved for public release; distribution is unlimited" | yes | yes | yes | nothing |
+| `src/skin/tone/spectra.ts` | ISSA, [figshare 28228571](https://doi.org/10.6084/m9.figshare.28228571)| CC BY 4.0 in the DOI record | yes | yes | yes | credit |
+| observer and daylight tables in the same `spectra.ts` | CIE 1931 observer and D65, copied inside the ISSA workbook | CC BY-SA 4.0 in CIE's own records of [the observer](https://files.cie.co.at/Publications-datasets/CIE_xyz_1931_2deg.csv_metadata.json) and [D65](https://files.cie.co.at/Publications-datasets/CIE_std_illum_D65.csv_metadata_v2.json) | yes | yes, under the same licence | yes, the tables stay CC BY-SA | a file of their own with credit and that licence |
+| `src/person/anthropometry.ts`, `src/person/growth.ts` | ANSUR II, CDC growth charts | works of the US Government; NATICK/TR-15/007: "Approved for public release; distribution is unlimited" | yes | yes | yes | credit to the CDC and a line saying it does not endorse us, as [its page](https://www.cdc.gov/other/agencymaterials.html) asks (read by the second reader only) |
 | `docs/*.png`, `docs/*.jpg`, share image | our own renders | ours | yes | yes | yes | nothing |
 
 `src/motion/golden.json` and `docs/move-baseline.json` are results of our own code.
-three.js is MIT and is not copied into the package.
+three.js is MIT and is not copied into the package. The public page is another matter: `vite build` puts three.js inside it, so the page must carry the notice of three.js too.
 
 ## Points settled
 
@@ -36,6 +40,7 @@ three.js is MIT and is not copied into the package.
 
 The page and the figshare API show no licence for it, and none for 5722711 and 28228571 either.
 The DOI records that figshare itself registers at DataCite say "Creative Commons Attribution 4.0 International" for all three, for example `https://api.datacite.org/dois/10.6084/m9.figshare.4543435`.
+Of the figshare items sampled, all 14 with an empty licence show CC BY at DataCite, so a default value cannot be ruled out. Only the authors could settle that.
 The article, [PeerJ 5:e3298](https://peerj.com/articles/3298/), is CC BY 4.0 as well.
 We use it with credit. `docs/SOURCES.md` should say this instead of "states no licence".
 
@@ -45,6 +50,7 @@ The site did not answer on 2026-12-27; these are its copies at web.archive.org.
 
 - [Front page, 2026-01-03](https://web.archive.org/web/20260103161944/http://mocap.cs.cmu.edu/): "This dataset of motions is free for all uses." and "You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form."
 - [FAQ, 2026-02-05](https://web.archive.org/web/20260205080551/http://mocap.cs.cmu.edu/faqs.php): "The motion capture data may be copied, modified, or redistributed without permission."
+- `get_cmu.py` downloads from the mirror `github.com/una-dinosauria/cmu-mocap`, which states no licence of its own. The notice has to name it.
 - We read the BVH conversion by Bruce Hahne. Its READMEFIRST.txt: "I (Bruce) place no additional restrictions on the use of this particular BVH conversion."
 
 So a free public repository may hold the pieces. What nobody may do is sell them as data, converted or not.
@@ -91,7 +97,26 @@ A handful of measured averages is a fact and not a work, so this is not a legal 
 - Section 4(b) asks changed files to say so. The TypeScript that follows MHR does, and so does `MANIFEST.json`. The code that follows GNM names it but does not say that it was changed. `gnm-head.txt` does not list its files.
 - `mhr.txt` lacks `neck-1.bin` and gives an old count of forms (26, now 31).
 - An installed package must carry `LICENSE`, `NOTICE`, `THIRD_PARTY.md` and every text in `docs/licences`, and so must a product built with it. One file, `THIRD_PARTY_NOTICES.txt`, holds all of them so that a developer copies one thing.
-- GNM's model card puts "Biometric Surveillance and Identification" out of scope. It is advice, not a term of the licence; the README should repeat it.
+- The MHR archives carry the Apache text as well. They do not say where the scans came from; that is a gap in what we know, not a term.
+- The model cards of GNM's prediction and expression parts put "Biometric Surveillance and Identification" out of scope; the card of the head we use does not. It is advice, not a term of the licence; the README should repeat it.
+
+### A credit that was lost
+
+`src/render/hair.ts` and `tools/hair-render.ts` use two fitted formulas from Karis, "Physically Based Hair Shading in Unreal" (Epic Games, 2016).
+Commit f276015 took the credit out, and `docs/SOURCES.md` calls them fits by eye. The formulas may stay; the credit has to come back.
+
+### What npm leaves out
+
+npm adds `LICENSE` and the README to a package by itself, not `NOTICE`, `THIRD_PARTY.md` or `docs/licences`. They are named in `files`, and the packed file was listed to check.
+
+### People behind the data
+
+- ISSA: the participants agreed to share anonymised data "for research purposes" ([article](https://doi.org/10.1038/s41597-025-04857-5)), which is narrower than the licence. We carry means and axes, no person's reading.
+- StayStill: participants may ask for their data to be removed ([paper](https://arxiv.org/abs/2605.13693)). `waits.json` keeps 113 pieces, each from one person, with a `lively` value that could link pieces of the same person. Make that value coarser or drop it.
+
+### Not checked
+
+The live CMU site; the terms of the eleven sources inside ISSA; the consent of the children in Lencioni; whether our raw files equal the published ones.
 
 ## Privacy
 
@@ -121,8 +146,14 @@ Make the public copy from it instead, with a filter that changes only the author
 3. Only `main` and chosen tags go. The working repository never gets a remote, so its branches and editor snapshots cannot leave by mistake.
 4. "Block command line pushes that expose my email" in the GitHub settings is the second lock.
 
+The author's name stays on every commit; only the address changes. The first name inside old versions of the two README files and old messages also stays unless those files are filtered: decide before the first push, because it cannot be done after without rewriting.
+`main` has only 11 commits today. The branches have to be merged into it first.
+This page names the owner too, so take the name out before publishing it, or leave the page out.
+
 Tried on `gente-luz`: 457 commits, 7 seconds, 29 MB, the same tree at the end, the personal address in no commit, two runs with equal results, and an older export is an ancestor of the newer one.
 After opening, outside contributions come back into the working repository as patches, or work moves to the public copy once these branches are done.
+
+An ordinary merge of `gente-captura` brings in old versions where CMU and CC0 data share a file. The CMU notice must therefore speak for the history too, or that branch enters squashed.
 
 `gente-longe` carries 13 MB of films under `out/`. They would stay in the public history for ever: that branch should enter as one squashed commit without them.
 
@@ -132,6 +163,8 @@ After opening, outside contributions come back into the working repository as pa
 2. Replace or relabel the two non-commercial numbers. Owner: body session.
 3. Put the CMU run in a file of its own and add `LICENSE-CMU.txt` beside the pieces. Owner: movement session.
 4. Move the StayStill notice to where the installed package finds it. Owner: behaviour session.
-5. Complete `gnm-head.txt`, `mhr.txt` and `SOURCES.md` as said above. Owners: face and body sessions.
+5. Complete `gnm-head.txt` (with the tongue's citation), `mhr.txt` (with the tables of `gente-longe`) and `SOURCES.md`, and bring back the credit to Karis. Owners: face, body, distance and hair sessions.
 6. Add `LICENSE`, `NOTICE`, `THIRD_PARTY.md` and the single notices file, and check that the package carries them. Owner: this task.
 7. Export the history with the noreply address, without `out/` of `gente-longe` and with the owner's name out of the two README files. Owner: coordinator.
+8. Move the CIE tables to a file of their own with the CC BY-SA notice, and add the credits to CIE and CDC. Owner: skin session, or this task if it is allowed to touch the file.
+9. Make `lively` in `waits.json` coarser or drop it. Owner: behaviour session.
