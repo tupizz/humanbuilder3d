@@ -1,5 +1,5 @@
 /** The person the start opens with. site/media.ts draws their picture, so run it again when they change. */
-export const FIRST = { seed: 7, sex: 'female', height: 1.68, weight: 64, hair: { style: 'bob' } } as const
+export const FIRST = { seed: 301, sex: 'female', age: 28, origins: { eastAsia: 1 }, skin: { melanin: 0.3 }, hair: { style: 'bob', type: 'straight' } } as const
 
 /** Who comes after them, in this order; after the last one, chance goes on from their seed. */
 export const NEXT = [
