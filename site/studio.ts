@@ -77,8 +77,15 @@ Object.assign(window, { STUDIO: {
     for (const human of people.humans.values()) people.remove(human)
     await people.add(who)
     still = false
+    // the eyes go to the camera, so it is there before they settle
+    studio.look(heads(), height, side)
     calm()
     studio.look(heads(), height, side)
+  },
+  /** Whoever was made last by `head`, from the chest up or from the feet to the top. */
+  view(whole: boolean) {
+    const [human] = people.humans.values(), [x, y, z] = heads(), { height } = human.person
+    studio.look(whole ? [0, height * 0.5, 0] : [x, y - 0.13, z], whole ? height * 1.14 : 0.68, 18)
   },
   async film(name: string) { time = 0; await FILMS[name]() },
   async at(ms: number) { time = ms; await drawn() },

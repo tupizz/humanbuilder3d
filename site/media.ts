@@ -62,11 +62,31 @@ const FACES = [
   { seed: 7, sex: 'female', height: 1.68, weight: 64 }, { seed: 118, sex: 'male', age: 68, origins: { africa: 1 }, hair: { style: 'coils', type: 'coily', color: 'gray' } }, { seed: 52, sex: 'female', age: 24, origins: { eastAsia: 1 }, hair: { style: 'bob', type: 'straight' } }, { seed: 91, sex: 'male', age: 36, origins: { americas: 1, europe: 1 }, hair: { style: 'curlytop', type: 'curly' } },
 ]
 const AGES = [22, 45, 75].map((age) => ({ seed: 7, sex: 'female', height: 1.68, weight: 64, age, hair: { style: 'bob', type: 'straight' } }))
-const SKINS = [[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'buzz', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type } }))
-const TYPE: Record<string, string> = { buzz: 'wavy', crop: 'straight', sidepart: 'straight', quiff: 'wavy', curlytop: 'curly', pixie: 'straight', curlycrop: 'curly', afro: 'coily', bob: 'straight', cornrows: 'coily' }
-const HAIR = ['buzz', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
+const SKINS = [[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'coilfade', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type } }))
+const TYPE: Record<string, string> = { long: 'straight', crop: 'straight', sidepart: 'straight', quiff: 'wavy', curlytop: 'curly', pixie: 'straight', curlycrop: 'curly', afro: 'coily', bob: 'straight', cornrows: 'coily' }
+const HAIR = ['long', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
+
+/** Who may stand on the start: three of each kind to choose from, drawn into out/cover and never into the site. */
+const COVER = ([
+  ['female', 28, 'bob', 'straight', { eastAsia: 1 }, 0.3], ['male', 34, 'curlytop', 'curly', { africa: 1, europe: 1 }, 0.62], ['female', 61, 'pixie', 'wavy', { europe: 1 }, 0.06],
+  ['male', 42, 'sidepart', 'straight', { westAsia: 1 }, 0.38], ['female', 24, 'afro', 'coily', { africa: 1 }, 0.92], ['male', 53, 'crop', 'straight', { americas: 1 }, 0.5],
+] as const).flatMap(([sex, age, style, type, origins, melanin], kind) => [0, 1, 2].map((n) => ({ seed: 300 + kind * 10 + n, sex, age, origins, skin: { melanin }, hair: { style, type } })))
 
 try {
+  if (wanted.includes('cover')) {
+    const dir = join(import.meta.dirname, '../out/cover'), page = await open(480, 600)
+    mkdirSync(dir, { recursive: true })
+    for (const who of COVER) {
+      await page.evaluate(`STUDIO.head(${JSON.stringify(who)}, 18, 0.68)`)
+      for (const whole of [false, true]) {
+        await page.evaluate(`STUDIO.view(${whole})`)
+        await page.waitForTimeout(900)
+        await page.screenshot({ path: join(dir, `${who.seed}-${whole ? 'whole' : 'chest'}.png`) })
+      }
+    }
+    writeFileSync(join(dir, 'people.json'), JSON.stringify(COVER, null, 1))
+    await page.close()
+  }
   if (wants('first')) {
     const page = await open(600, 660)
     const figure = await page.evaluate('STUDIO.first()') as object
