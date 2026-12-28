@@ -55,12 +55,14 @@ export interface Scalp {
   whorl: V3
   /** where it is tied */
   tie: V3
+  /** 1 where tied hair starts behind the fold of the ear, 0 everywhere else */
+  fold(q: V3): number
   /** hair from here belongs to the bangs */
   bangs(q: V3): boolean
 }
 
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
-export const whisker = (spec: HairSpec, q: V3) => (spec.cut === 'tied' ? smoothstep(0, 8, q[2]) * smoothstep(32, 20, q[1]) : spec.way === 'back' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
+export const whisker = (spec: HairSpec, q: V3) => (spec.cut === 'tied' ? smoothstep(-2, 8, q[2]) * smoothstep(42, 22, q[1]) : spec.way === 'back' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
 /** Where long braids and locs grow, 0 over the temple in front of the ear. Cornrows run back over it. */
 export const planted = (spec: HairSpec, q: V3) => (spec.way === 'parted' ? 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1]) : 1)
@@ -72,7 +74,7 @@ export const shavedShare = (v: number) => v ** 1.3
 const DEGREE = 1.31
 
 /** The whole hairline as it shows when the hair is tied back, round the ear and all, in mm above it: docs/hair-tied.md has its measures. */
-function baredLine(places: Places, local: (p: V3) => V3, front: number, male: boolean, spec: HairSpec, seed: number): (q: V3) => number {
+function baredLine(places: Places, local: (p: V3) => V3, front: number, male: boolean, spec: HairSpec, seed: number) {
   const high = local([places.origin[0], places.ear.top, places.ear.front]), low = local([places.origin[0], places.ear.bottom, places.ear.back])
   // The root of the ear reaches a little further than the ear stands out.
   const ear = { top: high[1] + 5, front: high[2] + 5, back: low[2] + 1 }
@@ -81,9 +83,9 @@ function baredLine(places: Places, local: (p: V3) => V3, front: number, male: bo
   const marks: [number, number][] = [
     [-20 * DEGREE, front], [0, front + 34 * gone * gone], [20 * DEGREE, front - 1 + 30 * gone * gone], [36 * DEGREE, corner + 26 * gone],
     [43 * DEGREE, 66 + 8 * gone],
-    side(ear.front + wide + 20 - 8 * gone, 46), side(ear.front + wide + 4, 29), side(ear.front + wide + 3, 14), side(ear.front + wide + 1, foot),
-    side(ear.front + 2, foot), side(ear.front + 2, 14), side(ear.front - 2, ear.top - 5), side((ear.front + ear.back) / 2, ear.top - 1), side(ear.back + 2, ear.top - 6), side(ear.back - 1, 4),
-    [114 * DEGREE, -20], [125 * DEGREE, -43], [140 * DEGREE, -56], [158 * DEGREE, -52], [180 * DEGREE, -50], [202 * DEGREE, -52],
+    side(ear.front + wide + 20 - 8 * gone, 46), side(ear.front + wide + 4, 29), side(ear.front + wide + (male ? 2 : 0), 14), side(ear.front + (male ? wide : 9), foot),
+    side(ear.front + 2, foot), side(ear.front + 2, 14), side(ear.front - 2, ear.top - 11), side((ear.front + ear.back) / 2, ear.top - 4), side(ear.back + 1, ear.top - 12), side(ear.back - 3, 5),
+    [116 * DEGREE, -20], [125 * DEGREE, -43], [140 * DEGREE, -56], [158 * DEGREE, -52], [180 * DEGREE, -50], [202 * DEGREE, -52],
   ]
   const line: [number, number][] = [], steps = 6
   for (let i = 1; i < marks.length - 2; i++) for (let k = 0; k < steps; k++) {
@@ -108,14 +110,18 @@ function baredLine(places: Places, local: (p: V3) => V3, front: number, male: bo
     const uneven = (wobble(seed, at / 26 + hand) * 2.4 + wobble(seed + 1, at / 6.5 + hand) * 2.2) * (1 - 0.7 * smoothstep(12, 2, y - 4) * smoothstep(60, 75, x)) * smoothstep(40, 15, near)
     return (over % 2 ? -near : near) - uneven
   }))
-  return (q) => {
+  const fold = (q: V3) => smoothstep(ear.back - 14, ear.back, q[2]) * smoothstep(ear.front + 8, ear.front - 4, q[2]) * smoothstep(-10, 12, q[1]) * smoothstep(ear.top + 24, ear.top + 14, q[1]) * smoothstep(50, 62, Math.abs(q[0]))
+  const inside = (q: V3) => {
     const x = ((Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI) * DEGREE, map = maps[q[0] < 0 ? 1 : 0]
     const u = Math.min(across - 1.001, x / cell), v = Math.max(0, Math.min(rows - 1.001, (q[1] - bottom) / cell)), i = Math.floor(u), j = Math.floor(v), n = j * across + i
-    const d = lerp(lerp(map[n], map[n + 1], u - i), lerp(map[n + across], map[n + across + 1], u - i), v - j)
+    const far = lerp(lerp(map[n], map[n + 1], u - i), lerp(map[n + across], map[n + across + 1], u - i), v - j)
+    // Behind the fold of the ear the hair starts all at once.
+    const d = far > 0 ? far * (1 + 1.5 * fold(q) * smoothstep(30, 12, far)) : far
     // Over the forehead the skull turns away, and most of the way from the hairline is backwards.
     const turn = x / DEGREE * (Math.PI / 180), edge = 1 / Math.hypot(Math.sin(turn) / SKULL.half, Math.cos(turn) / (SKULL.front - 5))
     return d > 0 ? Math.hypot(d, Math.max(0, edge - Math.hypot(q[0], q[2] + 5)) * smoothstep(0, 25, d) * smoothstep(-10, 30, q[2])) : d
   }
+  return { ear, inside, fold }
 }
 
 export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
@@ -180,7 +186,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const earGap = (q: V3) => (Math.abs(q[0]) > 55 ? (Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry) - 1) * Math.min(ear.rz, ear.ry) : Infinity)
   const bared = spec.cut === 'tied' ? baredLine(places, local, front, male, spec, seed) : undefined
   const inside = kept((q) => {
-    if (bared) return bared(q)
+    if (bared) return bared.inside(q)
     const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
     const side = q[0] < 0 ? 57 : 0
     const ragged = (wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9) * (spec.cut === 'shaved' ? 0.4 : 1)
@@ -269,7 +275,13 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const tie: V3 = spec.tie ? [0, ...spec.tie] : [0, 40, -122]
   const comb = (q: V3, n: V3, fore = false): V3 => {
     let d: V3
-    if (spec.cut === 'tied') d = normalize(add(normalize(sub(tie, q)), scale([0, -2, 0.6], whisker(spec, q))))
+    if (spec.cut === 'tied') {
+      const burns = whisker(spec, q), back = normalize(sub(tie, q)), ear = bared!.ear
+      d = add(scale(back, 1 - burns), scale([0, -1, -0.3], burns))
+      // Over the ear the hair stands across its edge, away from the ear, and turns back from there.
+      const away: V3 = [0, q[1] - ear.top + 26, q[2] - (ear.front + ear.back) / 2], round = smoothstep(16, 2, inside(q)) * smoothstep(ear.back - 14, ear.back + 4, q[2]) * smoothstep(-5, 15, q[1]) * smoothstep(50, 62, Math.abs(q[0])) * smoothstep(ear.front + 8, ear.front - 6, q[2])
+      d = add(d, scale(normalize(away), 1.3 * round))
+    }
     else if (spec.way === 'back') {
       // Up from the forehead, over the head and down behind it; at the sides past the top of the ear.
       d = [0.004 * q[0], -0.12 - 1.1 * smoothstep(-20, -75, q[2]) - 0.35 * smoothstep(70, 20, q[1]), -1]
@@ -300,5 +312,5 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return Math.hypot(...t) < 1e-4 ? normalize(cross(n, [1, 0, 0])) : normalize(t)
   }
 
-  return { local, world, inside, density, length, comb, parting, whorl, tie, bangs }
+  return { local, world, inside, density, length, comb, parting, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
 }
