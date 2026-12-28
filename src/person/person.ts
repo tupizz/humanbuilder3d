@@ -88,7 +88,8 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const height = clamp(partial.height ?? round(mix(female.stature.mean + female.stature.sd * heightDraw, male.stature.mean + male.stature.sd * heightDraw, sex) * growthShare(age, sex), 3), ...lim.height)
   const older = clamp((age - 30) / 40, 0, 1)
   const fat = clamp(partial.fat ?? round(mix(0.31, 0.2, sex) + 0.06 * older + 0.065 * fatDraw, 3), ...lim.fat)
-  const adultMuscle = mix(16.2, 19.8, sex) + mix(1.3, 1.8, sex) * muscleDraw - older * older * 1.2
+  // after 70 muscle goes faster and the share of fat stays, so people get lighter
+  const adultMuscle = mix(16.2, 19.8, sex) + mix(1.3, 1.8, sex) * muscleDraw - older * older * 1.2 - Math.max(0, age - 70) * mix(0.07, 0.11, sex)
   const muscle = clamp(partial.muscle ?? round(adultMuscle, 1), ...lim.muscle)
   const fatPattern = clamp(partial.fatPattern ?? round(mix(0.25, 0.75, sex) + 0.15 * patternDraw, 2), 0, 1)
 
