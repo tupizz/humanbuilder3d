@@ -7,6 +7,7 @@ import {
   abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
   normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenCoordinate, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
+import { bone } from '../body/skeleton.ts'
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { floorOf, glossOf, grownOut } from '../hair/color.ts'
@@ -146,7 +147,7 @@ class HairMaterial extends THREE.MeshStandardNodeMaterial {
   }
 }
 
-const middle = new THREE.Vector3(), screen = new THREE.Vector2()
+const HEAD = bone('head'), middle = new THREE.Vector3(), screen = new THREE.Vector2()
 
 /** a value along a triangle, taken where the triangle is and not at the middle of the pixel */
 const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) as unknown as { setInterpolation(type: string, sampling: string): T }).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID)
@@ -311,7 +312,11 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
     geometry.computeBoundingSphere()
     mesh.onBeforeRender = (renderer, _scene, camera) => {
       if (!(camera instanceof THREE.PerspectiveCamera)) return
-      const away = middle.copy(mesh.geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position)
+      middle.copy(mesh.geometry.boundingSphere!.center)
+      // whoever walks leaves the place of the mesh behind, and the hair is where the head is
+      if (mesh instanceof THREE.SkinnedMesh) middle.applyMatrix4(mesh.skeleton.boneInverses[HEAD]).applyMatrix4(mesh.skeleton.bones[HEAD].matrixWorld)
+      else middle.applyMatrix4(mesh.matrixWorld)
+      const away = middle.distanceTo(camera.position)
       const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
       const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
       wide.value = drawn.wide
