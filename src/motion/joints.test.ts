@@ -1,4 +1,5 @@
 /** The legs, the rhythm and the body's rise and fall, against what was measured on people (docs/SOURCES.md). */
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { measure } from '../person/measure.ts'
 import { createPerson, type PersonPatch } from '../person/person.ts'
@@ -15,6 +16,15 @@ const of = (patch: PersonPatch) => {
 const ADULTS = [['man', of({ sex: 1, age: 30, fat: 0.2 })], ['woman', of({ sex: 0, age: 30, fat: 0.29 })]] as const
 
 const go = (who: ReturnType<typeof of>, command: Command, seconds: number) => record(who.rig, who.person, [{ at: 0.2, command }], seconds)
+
+/**
+ * The band of the angles of the leg: the mean and the spread of the people the page learned from, read as our own legs are. Few of them keep
+ * inside the published one: 36 % of 61 people at 0.88 m/s, 30 % of 131 at 1.26, 9 % of 45 at 1.58, and none of the 4 and 5 who ran at 2.5 and 3.5.
+ * With so few runners that band is wide. Walk: Van Criekinge et al. and Lencioni et al.; run: Carnegie Mellon University; tools/base-movimento/bands.py.
+ * The old engine was built on the published bands and is still held to them, and so are stairs: the 22 recorded people had treads of 41 to 44 cm, ours are 29 to 34.
+ */
+const recorded = (kind: 'walk' | 'run', speed: number): Cycle =>
+  process.env.MOVES === 'engine' ? (kind === 'walk' ? walkCycle : runCycle)(speed) : JSON.parse(readFileSync(new URL(`../../tools/base-movimento/data/band-${kind}.json`, import.meta.url), 'utf8')).bands[speed]
 
 /** The hip, knee and ankle keep within two standard deviations of the measured mean for 90 % of the cycle. */
 function inBand(moments: Moment[], cycle: Cycle) {
@@ -33,7 +43,7 @@ describe.each(ADULTS)('%s', (_, who) => {
   describe.each([0.88, 1.26, 1.58])('walking at %s m/s', (speed) => {
     const moments = go(who, { action: 'walk', speed }, 6)
     const band = WALKING_BANDS.reduce((a, b) => (Math.abs(b.speed[0] - speed) < Math.abs(a.speed[0] - speed) ? b : a))
-    test('joints', () => inBand(moments, walkCycle(speed)))
+    test('joints', () => inBand(moments, recorded('walk', speed)))
     test('step length and rhythm for this height', () => {
       const length = speed * stride(moments).seconds
       expect(length / who.person.height).toBeGreaterThan(band.strideOverHeight[0] - 2 * band.strideOverHeight[1])
@@ -47,7 +57,7 @@ describe.each(ADULTS)('%s', (_, who) => {
   describe.each(['2.5', '3.5'] as const)('running at %s m/s', (speed) => {
     const moments = go(who, { action: 'run', speed: Number(speed) }, 8)
     const data = RUNNING[speed]
-    test('joints', () => inBand(moments, runCycle(Number(speed))))
+    test('joints', () => inBand(moments, recorded('run', Number(speed))))
     test('rhythm', () => {
       expect(Math.abs(stride(moments).seconds - data.period[0])).toBeLessThan(2 * data.period[1])
     })
