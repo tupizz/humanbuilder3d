@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { createServer } from 'vite'
-import { createPerson, describe, weightLimits, type PersonOptions } from '../src/index.ts'
+import { createPerson, describe, weightLimits } from '../src/index.ts'
 
 const wanted = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
 const out = join(import.meta.dirname, 'media')
@@ -59,10 +59,11 @@ const SCENES: Record<string, { size: [number, number]; people: unknown[]; look: 
   },
 }
 const FACES = [
-  { seed: 7, sex: 'female', height: 1.68, weight: 64 }, { seed: 118, sex: 'male', age: 68, origins: { africa: 1 }, hair: { style: 'coils', color: 'gray' } }, { seed: 52, sex: 'female', age: 24, origins: { eastAsia: 1 }, hair: { style: 'bob' } }, { seed: 91, sex: 'male', age: 36, origins: { americas: 1, europe: 1 }, hair: { style: 'curlytop' } },
+  { seed: 7, sex: 'female', height: 1.68, weight: 64 }, { seed: 118, sex: 'male', age: 68, origins: { africa: 1 }, hair: { style: 'coils', type: 'coily', color: 'gray' } }, { seed: 52, sex: 'female', age: 24, origins: { eastAsia: 1 }, hair: { style: 'bob', type: 'straight' } }, { seed: 91, sex: 'male', age: 36, origins: { americas: 1, europe: 1 }, hair: { style: 'curlytop', type: 'curly' } },
 ]
-const AGES = [22, 45, 68, 88].map((age) => ({ seed: 64, sex: 'female', age, hair: { style: 'pixie' } }))
-const SKINS = [[0.03, 'europe', 'sidepart'], [0.2, 'eastAsia', 'bob'], [0.42, 'americas', 'crop'], [0.68, 'westAsia', 'pixie'], [0.95, 'africa', 'buzz']].map(([melanin, origin, style], i) => ({ seed: 80 + i, age: 30, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style } }))
+const AGES = [20, 45, 68, 88].map((age) => ({ seed: 7, sex: 'female', height: 1.68, weight: 64, age, hair: { style: 'bob', type: 'straight' } }))
+const SKINS = [[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'buzz', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type } }))
+const TYPE: Record<string, string> = { buzz: 'wavy', crop: 'straight', sidepart: 'straight', quiff: 'wavy', curlytop: 'curly', pixie: 'straight', curlycrop: 'curly', afro: 'coily', bob: 'straight', cornrows: 'coily' }
 const HAIR = ['buzz', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
 
 try {
@@ -95,10 +96,10 @@ try {
     webp(`${name}.webp`, await page.screenshot())
     await page.close()
   }
-  for (const [name, list, names] of [['face', FACES, [1, 2, 3, 4]], ['age', AGES, [22, 45, 68, 88]], ['skin', SKINS, [1, 2, 3, 4, 5]], ['hair', HAIR.map((style, i) => ({ seed: 60 + i, hair: { style }, age: 22 + i * 2 })), HAIR]] as const) if (wants(name)) {
+  for (const [name, list, names] of [['face', FACES, [1, 2, 3, 4]], ['age', AGES, [20, 45, 68, 88]], ['skin', SKINS, [1, 2, 3, 4, 5]], ['hair', HAIR.map((style, i) => ({ seed: 60 + i, hair: { style, type: TYPE[style] }, age: 22 + i * 2 })), HAIR]] as const) if (wants(name)) {
     const page = await open(480, 600)
     for (const [i, who] of list.entries()) {
-      await page.evaluate(`STUDIO.head(${JSON.stringify(who)}, ${name === 'hair' ? 42 : 18}, ${name === 'hair' ? 0.42 : 0.36})`)
+      await page.evaluate(`STUDIO.head(${JSON.stringify(who)}, ${name === 'hair' ? 34 : 18}, ${name === 'hair' ? 0.42 : 0.36})`)
       await page.waitForTimeout(1500)
       webp(`${name}-${names[i]}.webp`, await page.screenshot(), 80)
     }
@@ -131,9 +132,9 @@ try {
         else who[part] = inner ? { [inner]: value } : value
         return who
       })
-      const head = HEAD.test(name), apart = head ? 0.27 : 0.86, wide = head ? 150 : 170, high_ = head ? 200 : 330, tall = (createPerson(people[0] as PersonOptions).height)
+      const head = HEAD.test(name), apart = head ? 0.27 : 0.86, wide = head ? 150 : 170, high_ = head ? 200 : 330
       const page = await open(people.length * wide, high_)
-      await page.evaluate(`STUDIO.stand(${JSON.stringify(people.map((who, i) => [who, (i - (people.length - 1) / 2) * apart]))}, ${JSON.stringify(head ? [[0, tall * 0.915, 0], 0.36, 0] : [[0, name === 'height' ? 0.92 : 0.86, 0], 1.67 + (name === 'height' ? 0.33 : 0.1), 0])})`)
+      await page.evaluate(`STUDIO.stand(${JSON.stringify(people.map((who, i) => [who, (i - (people.length - 1) / 2) * apart]))}, ${JSON.stringify(head ? [null, 0.36, 0] : [[0, name === 'height' ? 0.92 : 0.86, 0], 1.67 + (name === 'height' ? 0.33 : 0.1), 0])})`)
       await page.waitForTimeout(1200)
       webp(`option-${name}.webp`, await page.screenshot(), 78)
       await page.close()
@@ -159,7 +160,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 }, deviceScaleFactor: 1.6 })
     page.on('pageerror', (e) => console.error(name, e.message))
     await page.goto(own.resolvedUrls!.local[0])
-    await page.waitForTimeout(9000)
+    await page.waitForTimeout(14_000)
     webp(`example-${name}.webp`, await page.screenshot(), 80)
     await page.close()
     await own.close()

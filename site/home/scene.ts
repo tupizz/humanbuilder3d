@@ -27,13 +27,14 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   frame()
 
   // The person stands still until they are seen, so that they are in the pose of the picture.
-  let live = false
+  let live = false, spot = [human.at[0], human.at[2]]
   studio.onFrame((ms) => {
     if (!live) return people.step(0)
     people.update(ms)
-    // whoever walks stays before the camera
-    const [x, , z] = human.at
-    people.object.position.set(-x, 0, -z)
+    // whoever walks stays before the camera, and whoever stands keeps their feet on the ground
+    const [x, , z] = human.at, { position } = people.object
+    if (walks || human.speed > 0.05) position.set(spot[0] - x, 0, spot[1] - z)
+    else spot = [x + position.x, z + position.z]
   })
 
   await steady(progress)
@@ -56,6 +57,22 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     code.innerHTML = paint(program(person, options, walks), 'ts')
   }
   const say = () => void (walks ? human.do('walk', { heading: 0 }) : human.stop())
+  /** One after the other: while a finger moves, each new body shows before the next is asked for. */
+  let shown = person, busy = false
+  const follow = async () => {
+    if (busy) return
+    busy = true
+    try {
+      while (shown !== person) {
+        const next = person
+        await people.change(human, next)
+        shown = next
+        if (walks) say()
+      }
+    } finally { busy = false }
+  }
+  /** One after the other as well, so that the next one is ready soonest. */
+  const ahead = async () => { for (const one of upcoming(person)) await people.prepare([one], { scene }) }
   const change = (what: Omit<PersonOptions, 'seed'>) => {
     // height moves the weight that is possible, so what was chosen before is held inside it
     const wish: PersonOptions = { ...options, ...what }
@@ -69,7 +86,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     }
     options = wish
     tell()
-    void people.change(human, person).then(() => walks && say())
+    void follow()
   }
   height.addEventListener('input', () => change({ height: Number(height.value) }))
   weight.addEventListener('input', () => change({ weight: Number(weight.value) }))
@@ -86,11 +103,10 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     person = createPerson(options)
     const mine = person
     tell()
-    await people.change(human, person)
+    while (shown !== mine && mine === person) await (busy ? new Promise((next) => setTimeout(next, 30)) : follow())
     if (mine !== person) return
     frame()
-    if (walks) say()
-    void people.prepare(upcoming(person), { scene }).catch(() => {})
+    void ahead().catch(() => {})
   })
   return () => {
     live = true
@@ -98,6 +114,6 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     fewerPixels(studio)
     tell()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then
-    void people.prepare(upcoming(person), { scene }).catch(() => {})
+    void ahead().catch(() => {})
   }
 }

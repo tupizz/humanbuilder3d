@@ -16,6 +16,22 @@ studio.onFrame((ms) => {
 })
 const drawn = () => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)))
 const backdrop = scene.backgroundNode
+/** A second of life, so that they look into the camera, and then no more: nobody blinks or shifts in a picture. */
+const calm = () => {
+  for (let i = 0; i < 60; i++) people.step(1 / 60)
+  still = true
+}
+/** The middle of all heads, wherever age and stance have put them. */
+const heads = (): [number, number, number] => {
+  const sum = new THREE.Vector3(), one = new THREE.Vector3()
+  people.object.updateMatrixWorld(true)
+  for (const human of people.humans.values()) {
+    let head: THREE.Object3D | undefined
+    human.object.traverse((o) => void (head ??= o instanceof THREE.SkinnedMesh ? o.skeleton.bones.find((b) => b.name === 'head') : undefined))
+    if (head) sum.add(head.getWorldPosition(one))
+  }
+  return sum.divideScalar(people.humans.size).add(new THREE.Vector3(0, 0.05, 0.02)).toArray()
+}
 const FILMS: Record<string, () => Promise<void>> = {
   async walk() {
     follow = await people.add({ seed: 12, sex: 'male', height: 1.82, weight: 80, hair: { style: 'crop' } })
@@ -51,14 +67,17 @@ Object.assign(window, { STUDIO: {
     for (const human of people.humans.values()) people.remove(human)
     await people.add({ seed })
   },
-  async stand(list: [PersonOptions, number, Clothes?][], [at, height, side]: [[number, number, number], number, number]) {
+  async stand(list: [PersonOptions, number, Clothes?][], [at, height, side]: [[number, number, number] | null, number, number]) {
     for (const [who, x, clothes] of list) await people.add(who, { at: [x, 0, 0], clothes })
-    studio.look(at, height, side)
+    calm()
+    studio.look(at ?? heads(), height, side)
   },
   async head(who: PersonOptions, side: number, height: number) {
     for (const human of people.humans.values()) people.remove(human)
-    const human = await people.add(who)
-    studio.look([0, human.person.height * 0.925, 0], height, side)
+    await people.add(who)
+    still = false
+    calm()
+    studio.look(heads(), height, side)
   },
   async film(name: string) { time = 0; await FILMS[name]() },
   async at(ms: number) { time = ms; await drawn() },

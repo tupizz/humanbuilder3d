@@ -26,7 +26,8 @@ export function program(person: Person, options?: PersonOptions, walks = false):
   People,
 } from 'humanbuilder3d/three'
 
-const canvas = document.querySelector('canvas')
+const canvas =
+  document.querySelector('canvas')
 const studio = await createStudio(canvas!)
 const people = await People.create({
   renderer: studio.renderer,

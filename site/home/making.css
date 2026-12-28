@@ -10,6 +10,7 @@
 .bones { fill: none; stroke: #cfc8bf; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .ruler { fill: #c9c4bd; stroke: #c9c4bd; stroke-width: 1.4; font: 17px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; opacity: 0; transition: opacity 0.5s; }
 .ruler text { stroke: none; }
+@media (max-width: 899px) { .ruler text { display: none; } }
 .line { opacity: 0; border-top: 1.5px solid #f7f6f3; transform: translateY(var(--at, 100%)); transition: opacity 0.4s; }
 .making .bones { opacity: 0.75; }
 .making .ruler, .making .line { opacity: 1; }

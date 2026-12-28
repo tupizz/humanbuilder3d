@@ -225,7 +225,7 @@ export class People {
   /** Who was prepared and not yet used, the oldest first. */
   private readonly kept = new Map<string, Promise<Ready>>()
   private readonly all = new Map<string, Human>()
-  private readonly changes = new WeakMap<Human, { person: Person; clothes: Clothes }>()
+  private readonly changes = new WeakMap<Human, { person: Person; clothes: Clothes; drop: AbortController }>()
   private last?: number
   private owed = 0
   private count = 0
@@ -326,9 +326,16 @@ export class People {
   async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes = {}): Promise<void> {
     this.open()
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
-    const from = this.changes.get(human) ?? human, wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes } }
+    const from = this.changes.get(human) ?? human, wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes }, drop: new AbortController() }
+    // the worker makes one after the other, so whoever is not wanted any more must not stand in the line
+    this.changes.get(human)?.drop.abort()
     this.changes.set(human, wish)
-    const next = await this.ready(wish.person, wish.clothes)
+    const next = await this.ready(wish.person, wish.clothes, wish.drop.signal).catch((error) => {
+      if (wish.drop.signal.aborted) return undefined
+      if (this.changes.get(human) === wish) this.changes.delete(human)
+      throw error
+    })
+    if (!next) return
     if (this.changes.get(human) !== wish || this.all.get(human.id) !== human) return next.figure.dispose()
     this.changes.delete(human)
     hidden.get(human)!.wear(next)

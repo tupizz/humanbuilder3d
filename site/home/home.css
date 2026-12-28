@@ -53,6 +53,9 @@
 .show { position: relative; background: #2b2826; }
 .show + .show { margin-top: 2px; }
 .show > div:last-child { padding: 18px 16px 44px; }
+/* the studio around them goes over into the page */
+.show > video { mask-image: linear-gradient(90deg, transparent, #000 16%); }
+.show.body img, .show.clothes img { mask-image: linear-gradient(#000 80%, transparent); }
 .show h2 { font-size: 30px; }
 .show p { margin-top: 8px; max-width: 32em; color: var(--soft); }
 .show a { display: inline-flex; align-items: center; min-height: 44px; }

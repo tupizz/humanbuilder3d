@@ -34,6 +34,8 @@ try {
       if (scene) await ready(page).catch((e) => problems.push(`${name} ${size}: ${e.message}`))
       await page.waitForTimeout(scene ? 1200 : 200)
       await page.screenshot({ path: join(to, `${name}-${size}.png`) })
+      // pictures further down come when somebody gets there
+      await page.evaluate(`Promise.all([...document.images].map((i) => { i.loading = 'eager'; return i.decode().catch(() => {}) }))`)
       if (name !== 'demo') await page.screenshot({ path: join(to, `${name}-${size}-whole.png`), fullPage: true })
       if (name === 'docs') for (const theme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: theme })
