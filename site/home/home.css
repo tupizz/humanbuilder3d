@@ -40,7 +40,7 @@
   .words p { margin-top: 20px; font-size: 19px; max-width: 19em; }
   .panel, .made { grid-column: 2; position: relative; }
   .made { grid-row: 1; align-self: end; padding: 80px 0 20px; }
-  .made #made pre { font-size: 13px; max-height: max(200px, calc(100svh - 470px)); }
+  .made #made pre { font-size: 13px; line-height: 1.5; padding-bottom: 24px; max-height: max(200px, calc(100svh - 460px)); }
   .panel { grid-row: 2; border-radius: 18px; padding: 14px 18px 10px; }
   .figure .line { left: 18%; width: 64%; }
   .failed { grid-column: 2; margin: 0; }

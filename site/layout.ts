@@ -76,5 +76,7 @@ ${body}
 `
 }
 
+/** Characters of a line that leave room for the button beside it. */
+const BESIDE = 58
 /** A box of code with its button. The button is there only with a script that can copy. */
-export const box = (painted: string, copy: string, attrs = '') => `<div class="code"${attrs}><pre tabindex="0"><code>${painted}</code></pre><button class="copy" type="button">${copy}</button></div>`
+export const box = (painted: string, copy: string, attrs = '') => `<div class="code${painted.replace(/<[^>]*>/g, '').replace(/&\w+;/g, '.').split('\n').some((line) => line.length > BESIDE) ? ' long' : ''}"${attrs}><pre tabindex="0"><code>${painted}</code></pre><button class="copy" type="button">${copy}</button></div>`

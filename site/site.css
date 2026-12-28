@@ -42,6 +42,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bar nav > * { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 clamp(8px, 1.2vw, 14px); color: var(--soft); background: none; border: 0; }
 .bar nav > :hover, .bar nav > [aria-current] { color: var(--ink); }
 
+/* on a phone the name and every link are the same distance apart */
+@media (max-width: 599px) {
+  .bar nav { display: contents; }
+  .bar nav > * { position: relative; min-width: 0; padding: 0; }
+  .bar nav > *::before { content: ''; position: absolute; inset: 0 -8px; }
+}
+
 .foot { display: flex; flex-wrap: wrap; gap: 4px 28px; padding: 28px clamp(16px, 2.6vw, 40px) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--soft); }
 .foot a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .foot a:hover { color: var(--ink); text-decoration: underline; }
@@ -57,11 +64,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .code .word { color: var(--word); }
 .code .number { color: var(--number); }
 .copy { position: relative; margin: 11px 10px 0 0; min-height: 36px; padding: 0 14px; font-size: 14px; border: 0; border-radius: 999px; background: var(--paper); color: var(--on-paper); }
-/* where there is no room beside the lines, the button has a line of its own */
+/* where there is no room beside the lines, the button has a line of its own and the lines go to the edge */
+.code.long:not([data-kind='sh']) { grid-template-columns: minmax(0, 1fr); }
+.code.long:not([data-kind='sh']) .copy { order: -1; justify-self: end; }
+.code.long:not([data-kind='sh']) pre { padding-top: 2px; }
 @media (max-width: 700px) {
   .code:not([data-kind='sh']) { grid-template-columns: minmax(0, 1fr); }
-  .code:not([data-kind='sh']) .copy { order: -1; justify-self: end; margin-top: 10px; }
+  .code:not([data-kind='sh']) .copy { order: -1; justify-self: end; }
   .code:not([data-kind='sh']) pre { padding-top: 2px; }
+  .code[data-kind='sh'] pre { font-size: 13px; }
 }
 .copy::before { content: ''; position: absolute; inset: -4px; }
 .copy:hover { opacity: 0.88; }

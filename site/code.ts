@@ -21,10 +21,8 @@ export function argument(person: Person, options?: PersonOptions): string {
 /** A whole file for an empty project. */
 export function program(person: Person, options?: PersonOptions, walks = false): string {
   const who = argument(person, options), reads = who.startsWith('fromQuery')
-  return `import {
-  createStudio,${reads ? '\n  fromQuery,' : ''}
-  People,
-} from 'humanbuilder3d/three'
+  return `import { createStudio, ${reads ? 'fromQuery, ' : ''}People }
+  from 'humanbuilder3d/three'
 
 const canvas =
   document.querySelector('canvas')
