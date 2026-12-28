@@ -200,7 +200,7 @@ export class People {
       if (c.action === 'crouch' && acting.hold) return
       acting.hold = false
       if (c.action === 'stop') return
-    } else if (c.action === 'crouch' && this.standing && this.known.Doing) {
+    } else if (c.action === 'crouch' && this.landed && this.known.Doing) {
       this.waiting = false
       this.prepare('crouch', undefined, false, c.depth).hold = true
       return void this.act()
@@ -242,7 +242,7 @@ export class People {
   }
   /** Starts what was prepared. */
   act() {
-    if (!this.next || !this.standing) return false
+    if (!this.next || !(this.next.piece.kind === 'crouch' ? this.landed : this.standing)) return false
     this.waiting = false
     this.change(this.next, 1 / 60)
     this.next = undefined
@@ -260,6 +260,11 @@ export class People {
   }
   private get standing() {
     return this.source instanceof Playing ? this.source.quiet : this.frame.state === 'stand' && this.frame.contact.l && this.frame.contact.r
+  }
+
+  /** both feet are down for good: people go down out of the end of a stop, without coming to rest first */
+  private get landed() {
+    return this.standing || (this.source instanceof Playing && this.source.landed)
   }
 
   /** Advances the movement and returns the pose at the new time. */
@@ -285,7 +290,7 @@ export class People {
     if (this.waiting && was) for (const s of SIDES) if (this.gait.current.contact[s] && !was[s]) { this.halt(s, dt); break }
     if (this.source instanceof Playing) {
       if (this.spare?.ready && this.source.over) this.join(dt)
-      else if (this.later.length && !this.spare && this.source.quiet) this.order(this.later.shift()!)
+      else if (this.later.length && !this.spare && (this.source.quiet || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
       else if (!this.spare && this.source.over) this.fresh()
     } else if (this.later.length && !this.waiting && this.standing) this.order(this.later.shift()!)
   }

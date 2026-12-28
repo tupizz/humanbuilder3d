@@ -7,7 +7,7 @@ import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { FootShape } from '../feet.ts'
 import type { FootGoal, Rig, Solved } from '../solver.ts'
-import { Acting, type Thing } from './acting.ts'
+import { SET, Acting, type Thing } from './acting.ts'
 import { handFrame, wristAngles } from './hand.ts'
 import { deg, SIDES, wrap, type Side } from './legs.ts'
 import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Place, type Recorded, type Stand } from './piece.ts'
@@ -42,9 +42,9 @@ export class Doing {
     } else {
       // the feet go as far apart as the recorded ones, by two small steps
       for (const s of SIDES) {
-        const to = piece.stands[s][0], from = { ...to }, off = s === free ? 0 : 0.46
+        const to = piece.stands[s][0], from = { ...to }, leaves = SET[s === free ? 'first' : 'second']
         pin(from, prints[s], at)
-        piece.stands[s] = [{ ...from, from: -9, to: off - 0.98 }, { ...to, from: off - 0.6 }]
+        piece.stands[s] = [{ ...from, from: -9, to: leaves }, { ...to, from: leaves + SET.long }]
       }
     }
     const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, mx = (ends.l.x + ends.r.x) / 2, mz = (ends.l.z + ends.r.z) / 2

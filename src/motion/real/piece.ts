@@ -199,6 +199,8 @@ export class Playing implements Source {
   protected readonly leg: number
   private readonly hands: Body
   protected readonly rest?: { body: Body; from: number; long: number }
+  /** when the last foot lands */
+  private readonly last: number = Infinity
   constructor(piece: Piece, at: Place, leg: number, shape: FootShape, hands: Body, rest?: Body, when?: { from: number; long: number }) {
     this.piece = piece
     this.t = piece.from
@@ -208,6 +210,7 @@ export class Playing implements Source {
     this.hands = hands
     if (rest) {
       const last = Math.max(...SIDES.map((s) => piece.stands[s].at(-1)!.from))
+      this.last = last
       const from = Math.max(last + 0.1, piece.seconds - 1.2)
       this.rest = { body: rest, from, long: 1.5, ...when }
     }
@@ -215,6 +218,10 @@ export class Playing implements Source {
   /** the last foot has landed and the body is quiet */
   get over() {
     return this.rest ? this.t > this.rest.from + this.rest.long : this.t >= this.piece.seconds - 1e-6
+  }
+  /** on both feet for good, if not yet at rest: enough to go down from */
+  get landed() {
+    return this.t > this.last
   }
   /** near enough to rest to set off again */
   get quiet() {

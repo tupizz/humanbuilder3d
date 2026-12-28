@@ -57,7 +57,7 @@ FIVE.forEach(([patch, seed], i) => {
 SCENES.together = { actors: FIVE.map(([patch, seed], i) => ({ patch, seed, aside: (i - 2) * 0.68 })), script: [[0.8, { action: 'walk', speed: 1.2 }], [4.6, { action: 'stop' }]], from: 0.2, to: 8, views: [{ azimuth: 24, span: 4.7, high: 1 }] }
 /** Part C: a crouch beside the one of the engine, then boxes and a ball, which the engine does not have. */
 const SMALL = (): Thing => ({ size: [0.32, 0.24, 0.24], mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }), BIG = (): Thing => ({ ...SMALL(), size: [0.46, 0.34, 0.34], mass: 15 }), BALL = (): Thing => ({ ...SMALL(), size: [0.07, 0.07, 0.07], mass: 0.1, round: true })
-for (const i of [0, 3]) SCENES[`crouch${i + 1}`] = { actors: [{ patch: FIVE[i][0], seed: FIVE[i][1] }], script: [[0.6, { action: 'crouch' }], [2.8, { action: 'stop' }]], from: 0.2, to: 5, views: [SIDE] }
+for (const i of [0, 3]) SCENES[`crouch${i + 1}`] = { actors: [{ patch: FIVE[i][0], seed: FIVE[i][1] }], script: [[0.6, { action: 'crouch' }], [2.8, { action: 'stop' }]], from: 0.2, to: 5, views: [SIDE, { azimuth: 30, span: 2.25 }] }
 const DONE: [string, number, NonNullable<Scene['act']>['kind'], number, () => Thing, number, boolean?][] = [
   ['lift-legs', 0, 'lift', 0, SMALL, 4.4], ['lift-back', 0, 'lift', 2, BIG, 4.4], ['lift-slow', 1, 'lift', 1, BIG, 6.2], ['lift-heavy', 3, 'lift', 3, SMALL, 4.4],
   ['shoulder-man', 0, 'lift', 2, BIG, 6, true], ['shoulder-woman', 1, 'lift', 0, SMALL, 6, true], ['shoulder-heavy', 3, 'lift', 2, BIG, 6, true], ['pick-man', 0, 'pick', 0, BALL, 4], ['pick-woman', 1, 'pick', 0, BALL, 4],
