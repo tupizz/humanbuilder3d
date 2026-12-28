@@ -197,17 +197,18 @@ const strongest = ({ skinIndex, skinWeight }: Skin) => Array.from({ length: skin
 })
 const OWN = { l: /^(hand|thumb|index|middle|ring|pinky).*_l$/, r: /^(hand|thumb|index|middle|ring|pinky).*_r$/ }, TRUNK = /^(pelvis|spine|hip_half|thigh)/
 /** metres from the knuckles within which a hand looks for the trunk, and the most it can be away from it */
-const ROUND_HAND = 0.17, AWAY = 0.05
+const ROUND_HAND = 0.17, AWAY = 0.05, ENDS = ['index_03', 'middle_03', 'ring_03', 'pinky_03']
 
-/** Answers how far a hand really is from what covers the trunk in a pose, point by point: metres, less than nothing inside. */
-export function measured(skin: Skin): (world: World, side: 'l' | 'r') => number {
+/** Answers how far a hand really is from what covers the trunk in a pose, point by point, and then each fingertip: metres, less than nothing inside. */
+export function measured(skin: Skin): (world: World, side: 'l' | 'r') => number[] {
   const names = strongest(skin), indices = Uint32Array.from(skin.indices), seen = [...new Set(indices)], trunk = seen.filter((v) => TRUNK.test(names[v]))
   const hands = { l: seen.filter((v) => OWN.l.test(names[v])), r: seen.filter((v) => OWN.r.test(names[v])) }, round = new Map<number, number[]>(trunk.map((v) => [v, []]))
   for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => round.has(indices[t + k]))) for (let k = 0; k < 3; k++) round.get(indices[t + k])!.push(t)
   return (world, side) => {
     const all = skin.posed(world), at = (v: number): Vec3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
     const palm = world.position[bone(`middle_01_${side}`)], near = trunk.filter((v) => long(less(at(v), palm)) < ROUND_HAND).map((v) => ({ v, at: at(v) }))
-    return hands[side].reduce((least, h) => {
+    const out = [AWAY, ...ENDS.map(() => AWAY)]
+    for (const h of hands[side]) {
       const p = at(h)
       let far = AWAY, first = -1, second = -1
       for (const { v, at } of near) {
@@ -219,8 +220,11 @@ export function measured(skin: Skin): (world: World, side: 'l' | 'r') => number 
         const { away, out } = fromTriangle(p, at(indices[t]), at(indices[t + 1]), at(indices[t + 2]))
         if (away < Math.abs(gap)) gap = out < -away / 2 ? -away : away
       }
-      return Math.min(least, gap)
-    }, AWAY)
+      const end = ENDS.findIndex((n) => names[h].startsWith(n)) + 1
+      out[0] = Math.min(out[0], gap)
+      if (end) out[end] = Math.min(out[end], gap)
+    }
+    return out
   }
 }
 
@@ -234,7 +238,7 @@ function fromTriangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3): { away: number; out: 
   return { away: long(way), out: dot(way, face) / (long(face) || 1) }
 }
 
-/** How far cloth and skin of the trunk reach while a hand lies on it, with the leg of that side in and out: the sine of its lean, and the reach on the left and right each with its own leg. */
+/** How far cloth and skin of the trunk reach while a hand lies on it, with the leg of that side in, straight and out: the sine of its lean, and the reach on the left and right each with its own leg. */
 export type Reach = [lean: number, reach: Float32Array[]][]
 
 /** metres from the chin that its skin is known point by point, and between two of them */
@@ -364,15 +368,15 @@ export class Shape {
     return i ? -x : x
   }
 
-  /** What covers the trunk, from two poses that lean the other way each. */
-  reachIn(skin: Skin, worlds: [World, World]): Reach {
+  /** What covers the trunk, from poses that lean from one side to the other, as far each way. */
+  reachIn(skin: Skin, worlds: World[]): Reach {
     const names = strongest(skin), { trunk } = this.form
     const seen = worlds.map((world) => {
       const at = this.trunkOf(world), all = skin.posed(world)
       const points = names.flatMap((n, v) => (TRUNK.test(n) ? [this.atRest(at, [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]])] : []))
       return { lean: this.lean(at, 0), reach: outline(points, trunk.low, trunk.low + (trunk.reach.length - 1) * LEVEL, trunk).reach }
     })
-    return seen.map(({ lean, reach }, i) => [lean, reach.map((row, y) => row.map((v, k) => (k <= TURNS / 2 ? v : seen[1 - i].reach[y][k])))])
+    return seen.map(({ lean, reach }, i) => [lean, reach.map((row, y) => row.map((v, k) => (k <= TURNS / 2 ? v : seen[seen.length - 1 - i].reach[y][k])))])
   }
 
   /** The trunk with what covers it while hands lie on it: `share` of each reach, `mirrored` when it was measured with the arms the other way round. */
@@ -381,11 +385,14 @@ export class Shape {
     const leans = [this.lean(trunk, 0), this.lean(trunk, 1)], { form } = this
     const cells = Array.from({ length: TURNS }, (_, k) => {
       const left = clamp(0.5 + 1.5 * Math.sin((2 * Math.PI * k) / TURNS), 0, 1), lean = mix(leans[1], leans[0], left)
-      return held.map(({ reach: [[a], [b]], mirrored }) => ({ from: mirrored ? (TURNS - k) % TURNS : k, t: clamp((lean - a) / (b - a), -0.5, 1.5) }))
+      return held.map(({ reach: [[a], [b], [c]], mirrored }) => {
+        const far = (lean - b) * (c - b) > 0
+        return { from: mirrored ? (TURNS - k) % TURNS : k, at: far ? 1 : 0, t: far ? clamp((lean - b) / (c - b), 0, 2) : clamp((lean - a) / (b - a), -1, 1) }
+      })
     })
-    const reach = form.trunk.reach.map((row, y) => row.map((v, k) => held.reduce((sum, { reach: [[, a], [, b]], share }, i) => {
-      const { from, t } = cells[k][i]
-      return sum + share * (mix(a[y][from], b[y][from], t) - v)
+    const reach = form.trunk.reach.map((row, y) => row.map((v, k) => held.reduce((sum, { reach: seen, share }, i) => {
+      const { from, at, t } = cells[k][i]
+      return sum + share * (mix(seen[at][1][y][from], seen[at + 1][1][y][from], t) - v)
     }, v)))
     return { ...trunk, outline: { ...form.trunk, reach, most: reach.reduce((most, row) => row.reduce((m, v) => Math.max(m, v), most), 0) } }
   }
