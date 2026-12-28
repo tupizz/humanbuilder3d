@@ -12,6 +12,7 @@ import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf, type Clothed, type Tailored } from '../../render/cloth.ts'
 import { hairObject, type HairDye } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
+import { lidMesh, type Move } from '../../render/lidded.ts'
 import { rooted } from '../../render/rooted.ts'
 import { skullOf } from '../../render/light.ts'
 import { skinAttributes } from '../../skin/paint.ts'
@@ -93,27 +94,29 @@ export function figure(built: Built, before?: Left): Figure {
   const bends = { beard: lying('beard', roots.beard, head.offset), head: lying('head', roots.head, dressed?.moved) }
   tintRoots(look, hair)
   look.skin.material.haired.value = hair.spec.top > 6 ? 1 : 0
-  const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z })), moving: THREE.Mesh[] = []
-  let openLid = look.eyes.lid.value, size = whole.size
-  const teach = (mesh: THREE.Mesh, { position, normal }: LidMoves) => {
-    // the renderer reads the moves only when it first meets a geometry
-    const old = mesh.geometry, next = new THREE.BufferGeometry(), list = (moves: Record<Lid, Float32Array>) => names.map((lid) => new THREE.BufferAttribute(moves[lid], 3))
-    next.setIndex(old.index)
-    for (const [name, attribute] of Object.entries(old.attributes)) next.setAttribute(name, attribute)
-    next.morphAttributes = { position: list(position), normal: list(normal) }
-    next.morphTargetsRelative = true
-    mesh.geometry = next
-    old.dispose()
-    mesh.updateMorphTargets()
-    if (!moving.includes(mesh)) moving.push(mesh)
+  const balls = skull.children.filter((part) => part.name.startsWith('eye')).map((ball) => ({ ball, z: ball.position.z }))
+  // what lies on the lids is written to with every blink, and `built` keeps its own
+  const onLids = [...skull.children.filter((part) => !part.name.startsWith('eye')), grown.object.getObjectByName('hair-lashes')].filter((part) => part !== undefined) as THREE.Mesh[]
+  for (const { geometry } of onLids) for (const name of ['position', 'normal']) geometry.setAttribute(name, (geometry.getAttribute(name) as THREE.BufferAttribute).clone())
+  const moving = new Map<THREE.Mesh, ReturnType<typeof lidMesh>>()
+  let shutBy: number[] | undefined
+  const blink = (weights: number[]) => {
+    shutBy = weights
+    head.shut(weights)
+    for (const part of moving.values()) part.show(weights)
   }
+  let openLid = look.eyes.lid.value, size = whole.size
+  const movesOf = ({ position, normal }: LidMoves) => names.map((lid) => ({ position: position[lid], normal: normal[lid] }))
   let taught: Lids | undefined, kept = false
   const learn = (lids: Lids) => {
+    if (taught) blink(names.map(() => 0))
     taught = lids
-    teach(head.mesh, lids.skin)
-    for (const [name, moves] of Object.entries(lids.parts)) teach(skull.children.find((part) => part.name === name) as THREE.Mesh, moves)
+    head.learn(movesOf(lids.skin))
+    const teach = (mesh: THREE.Mesh, moves: Move[]) => moving.set(mesh, lidMesh(mesh, moves))
+    for (const [name, moves] of Object.entries(lids.parts)) teach(skull.children.find((part) => part.name === name) as THREE.Mesh, movesOf(moves))
     const lashes = grown.blink(lids.lashes)
-    if (lashes && !moving.includes(lashes)) moving.push(lashes)
+    if (lashes) teach(lashes.mesh, lashes.moves)
+    shutBy = undefined
   }
   // the lids go on as they did until the new ones are known
   if (before?.lids) learn(before.lids)
@@ -131,17 +134,19 @@ export function figure(built: Built, before?: Left): Figure {
         // A blink draws the eyeball back a little, which also keeps the dome behind the lid when the eye looks aside.
         ball.position.z = z - 0.0016 * size * shut
       })
-      if (!moving.length) return
+      if (!taught) return
       const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
       const reach = (angle: number, way: keyof typeof LID_REACH) => Math.min(1.2, Math.max(0, angle / LID_REACH[way])) * open
       // Half-way through a blink the lid still rides on the globe instead of cutting through it.
       const weights: Record<Lid, number> = { shut, half: 4 * shut * open, up: reach(pitch, 'up'), down: reach(-pitch, 'down'), left: reach(yaw, 'left'), right: reach(-yaw, 'right') }
-      for (const mesh of moving) names.forEach((lid, i) => (mesh.morphTargetInfluences![i] = weights[lid]))
+      const next = names.map((lid) => weights[lid])
+      if (next.some((weight, i) => weight !== shutBy?.[i])) blink(next)
       look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut
     },
     learn,
     wear: (moves) => dressed?.learn(moves),
     reshape({ shape, hair: places, clothes, hangs }, grey) {
+      if (taught) blink(names.map(() => 0))
       Object.assign(measures, shape.measures)
       body.reshape(shape.body, shape.measures, shape.scale)
       head.reshape(shape.worn)
@@ -155,6 +160,8 @@ export function figure(built: Built, before?: Left): Figure {
       const others = { ...places }
       for (const part of ['beard', 'head'] as const) if (bends[part] && places[part]) bends[part].reshape(places[part]), delete others[part]
       grown.reshape(others, grey)
+      for (const part of moving.values()) part.rest()
+      shutBy = undefined
       tintRoots(look, { colors: hair.colors, spec: { ...hair.spec, grey } })
       if (clothes) dressed?.carry(clothes, hangs)
     },

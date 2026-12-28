@@ -1,4 +1,4 @@
-import { standOn } from '../person/bench.ts'
+import { call, standOn } from '../person/bench.ts'
 import { expect } from '../person/builder.ts'
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { choices } from './controls.ts'
@@ -36,20 +36,24 @@ const cover = () => stage.cover(sheet.offsetHeight, tabs.childElementCount ? tab
 new ResizeObserver(cover).observe(sheet)
 
 let unmount: (() => void) | undefined, current = ''
-const show = (id: string) => {
+const show = async (id: string) => {
   current = id
+  const next = views.find((v) => v.id === id)
+  // whoever is there stays, alive, until the next ones are ready to take the place
+  if (unmount && next?.people) await Promise.allSettled(next.people().map((person) => call(person)))
+  if (current !== id) return
   if (unmount) curtain.hold()
   unmount?.()
   panel.replaceChildren()
   stage.reframe()
-  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel, arrived: () => (stands(), curtain.lift()) })
+  unmount = next?.mount({ stage, store, panel, arrived: () => (stands(), curtain.lift()) })
   cover()
 }
 const opens = views.find((v) => v.id === wanted) ?? views[0]
 const draw = (id: string) => {
   tabs.replaceChildren()
   if (views.length > 1) choices(tabs, views, id, show)
-  show(id)
+  void show(id)
 }
 languageButton(document.querySelector<HTMLElement>('#language')!, () => draw(current))
 if (opens) draw(opens.id)
