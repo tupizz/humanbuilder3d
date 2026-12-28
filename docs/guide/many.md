@@ -1,0 +1,100 @@
+# Several people and distance
+
+Add several people with one call each:
+
+```ts
+const seeds = [1, 2, 3]
+for (const [i, seed] of seeds.entries()) {
+  people.add({ seed }, { id: `guest-${seed}`, at: [i - 1, 0, -1] }).catch(console.error)
+}
+```
+
+They are made one after the other, and this code shows each as soon as it is ready.
+With `await Promise.all(...)` you wait until everybody is there.
+
+Give each a different `seed`.
+Two people with the same options look the same and also breathe and blink in the same rhythm.
+
+## Find somebody
+
+`people.humans` is a `Map` with everybody who is in the scene, by `id`:
+
+```ts
+await people.add({ seed: 4 }, { id: 'host', at: [1, 0, 0] })
+people.humans.get('host')?.do('turn', { to: 0 })
+
+for (const human of people.humans.values()) human.look(null)
+```
+
+Without an `id` of your own they are called `human-1`, `human-2` and so on.
+An `id` that is taken throws an error.
+
+## Change your mind
+
+Pass a `signal` when somebody may no longer be wanted before they are ready:
+
+```ts
+const waiting = new AbortController()
+people.add({ seed: 5 }, { signal: waiting.signal }).catch((error) => {
+  if (error.name !== 'AbortError') throw error
+})
+waiting.abort()
+```
+
+The promise rejects, and the worker goes on with the next person.
+Once somebody is in the scene, the signal does nothing.
+
+## Take somebody out
+
+```ts
+const guest = await people.add({ seed: 6 }, { at: [1, 0, 0] })
+people.remove(guest)
+```
+
+`remove` frees what they used on the graphics card.
+Taking `guest.object` out of the scene does not.
+A removed human cannot come back, but `people.add(guest.person)` makes the same person again.
+
+When the scene ends, end the worker too:
+
+```ts
+people.dispose()
+studio.dispose()
+```
+
+`dispose` removes everybody.
+Whoever is still being made then rejects with an error.
+
+Make one `People` for a scene and add everybody to it, because each one starts a worker and loads the data.
+
+## What it costs
+
+These numbers were measured on a Mac that was busy with other work.
+Nothing has been measured on a phone.
+
+| What | Cost |
+| --- | --- |
+| The data, once | about 6 MB, and 1.1 MB for the worker |
+| Making one person | 0.8 to 1 second, in the worker, so the page goes on |
+| Hair, brows, lashes and beard of one head seen close | 42,400 to 56,900 triangles and 5.7 to 7.2 MB, for three heads with an earlier version of the hair |
+| Moving and drawing one whole person, for each picture | not measured |
+| The number of people a scene can hold | not measured |
+
+Try your own scene on the slowest device that you want to support.
+This shows how long it takes to move everybody:
+
+```ts
+const from = performance.now()
+people.step(1 / 60)
+console.log(`${(performance.now() - from).toFixed(1)} ms for ${people.humans.size}`)
+```
+
+It leaves out the graphics card, so watch the frame rate as well.
+
+## Distance
+
+There are no lighter versions of a person for the distance yet.
+Somebody far away has the same body as somebody close, and is moved in full even when the camera does not see them.
+Until then, remove people who are far away, and add them again when they come near.
+
+Crowds are planned.

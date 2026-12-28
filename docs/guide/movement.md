@@ -1,0 +1,115 @@
+# Movement
+
+Tell somebody what to do with `do`:
+
+```ts
+const job = ana.do('walk', { to: [0, 0, 1.5] })
+```
+
+The order starts at once and takes the place of the one before.
+It only goes on while `people.update` or `people.step` runs.
+
+## Places and directions
+
+A place is `[x, y, z]` in meters.
+A direction is an angle in radians: 0 faces along +Z, and `Math.PI / 2` faces along +X.
+From one place to another, the angle is `Math.atan2(x2 - x1, z2 - z1)`.
+
+Leave `people.object` at the middle of your scene, without turning it.
+Then these places are the same as those of your scene.
+
+## Walk
+
+Walk to a place, or in a direction:
+
+```ts
+ana.do('walk', { to: [1, 0, 1] })
+ana.do('walk', { heading: Math.PI / 2, speed: 1.2 })
+ana.do('walk')
+```
+
+- With `to` they walk there, slow down and stop. Expect them to end up to 0.4 m from the exact place.
+- With `heading` they walk that way until you tell them something else.
+- With neither they walk the way they face.
+
+`to` and `heading` together throw an error.
+
+`speed` is in meters a second, from 0.2 to 2.5.
+Left out, each person has a pace of their own.
+Below 0.45 they walk at about 0.45, and from somewhat above 2 on, depending on the length of the legs, they run.
+
+`to` can also be another human, or any object with an `at`.
+The place is read again as it moves:
+
+```ts
+const leo = await people.add({ seed: 12, sex: 'male' }, { at: [2, 0, 0] })
+leo.do('walk', { to: [2, 0, 1] })
+ana.do('walk', { to: { get at(): Vec3 { return [leo.at[0] - 0.8, 0, leo.at[2]] } } })
+```
+
+This walks to a place 0.8 m beside Leo.
+TypeScript needs the type here, and it comes from the same package: `import type { Vec3 } from 'humanbuilder3d/three'`.
+With `to: leo` Ana would walk into him, because people do not see each other, or walls and furniture.
+For a path around something, give them one place after the other.
+
+## Turn
+
+`turn` takes a place or a direction, and they turn on the spot:
+
+```ts
+await ana.do('turn', { to: [2, 0, 2] }).done
+await ana.do('turn', { to: 0 }).done
+```
+
+## Wait for the end
+
+`do` returns a job.
+`job.done` resolves with `'done'` or `'interrupted'` and never rejects:
+
+```ts
+const how = await ana.do('walk', { to: [0.5, 0, 0.5] }).done
+if (how === 'done') ana.do('turn', { to: 0 })
+```
+
+An order is interrupted when another one begins, and also by `place`, `people.change` and `people.remove`.
+`job.status` says the same without waiting.
+
+A walk with `heading` has no end of its own, so its `done` waits until something else begins.
+Do not wait for it before you give the next order.
+
+## Stop
+
+```ts
+const walk = ana.do('walk', { heading: 0 })
+walk.stop()
+await ana.stop().done
+```
+
+`walk.stop()` ends that order and does nothing if it is over already.
+`ana.stop()` ends whatever she is doing, and its `done` resolves when she stands.
+Nobody stops in one instant: they take the last steps first.
+
+## Put somebody somewhere
+
+`at` and `facing` say where they begin:
+
+```ts
+const maria = await people.add({ seed: 21 }, { at: [-1, 0, 0], facing: Math.PI / 2 })
+maria.place({ at: [-1, 0, 1], facing: 0 })
+```
+
+`place` moves them at once, without walking, and they stand.
+
+To know where somebody is, read the human:
+
+```ts
+console.log(ana.at, ana.facing, ana.speed, ana.doing)
+```
+
+Do not read `ana.object.position`: it stays at the place where she was put, while the body walks away from it.
+To hang a label on her or follow her with the camera, copy `ana.at` in every picture.
+
+## Running, crouching and stairs
+
+`do('run')`, `do('crouch')` and `do('stairs')` exist, but their movement is about to be replaced, so do not build on how it looks now.
+Their options are in [the reference](../api.md#actions).

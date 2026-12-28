@@ -284,7 +284,7 @@ export class People {
   /**
    * Makes people ahead of time, with their materials compiled and everything on the graphics card, so that `add` or `change` with the same person and clothes shows them at once.
    * Each of them is used once. The last three are kept, or as many as you ask for in one call. Options need a `seed` here.
-   * @example await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => (bar.value = share) })
+   * @example await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(share) })
    */
   async prepare(who: readonly (PersonOptions | Person)[], { scene, clothes = {}, progress, signal }: PrepareOptions = {}): Promise<void> {
     this.open()
