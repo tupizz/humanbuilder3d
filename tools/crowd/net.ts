@@ -141,6 +141,18 @@ const onBorder = (one: number, two: number | undefined) => {
 const beyond = new Map(bodyFaces.flatMap((t, f) => t.map((a, k): [string, number] => [`${a},${t[(k + 1) % 3]}`, body.part[f]])))
 const hem = onBorder(SHIRT, TROUSERS), hemRing = rings(bodyFaces.filter((_, f) => body.part[f] === SHIRT)).find((r) => r.every((v) => hem.has(v)))!
 const cuffs = onBorder(SHIN, undefined)
+/** where the sleeves end, left and right */
+const sleeves = rings(bodyFaces.filter((_, f) => body.part[f] === SHIRT)).filter((r) => r !== hemRing && !r.some((v) => hem.has(v)) && Math.abs(r.reduce((s, v) => s + spot(bare, body.anchors[v])[0], 0) / r.length) > 0.1)
+/** for each point there the two points of the near sleeve that it lies between, and how far it is from the first to the second */
+const mouths = sleeves.flat().map((v): [number, number, number, number] => {
+  const { pattern, edge } = clothes.shirt, q = spot(bare, body.anchors[v])
+  let best: [number, number, number, number] = [v, 0, 0, 0], least = Infinity
+  for (const ring of edge.sleeves) ring.forEach((one, i) => {
+    const two = ring[(i + 1) % ring.length], [a, b] = [one, two].map((u) => spot(bare, pattern.anchors[u])), e = b.map((x, k) => x - a[k]), d = q.map((x, k) => x - a[k]), share = Math.min(1, Math.max(0, e.reduce((s, x, k) => s + x * d[k], 0) / (e.reduce((s, x) => s + x * x, 0) + 1e-12))), far = Math.hypot(...d.map((x, k) => x - share * e[k]))
+    if (far < least) (least = far), (best = [v, one, two, share])
+  })
+  return best
+})
 
 /** Where the points of the cut body lie on a person: the shirt ends level, and the trousers reach over the shoe. */
 export function placed(who: Near): Float32Array {
@@ -149,17 +161,31 @@ export function placed(who: Near): Float32Array {
   for (let i = 1; i < shirt.outer * 3; i += 3) low = Math.min(low, shirt.positions[i])
   const line = Math.min(...[...hem].map((v) => spot(who.bare, body.anchors[v])[1]))
   for (const v of below) p[v * 3 + 1] = Math.min(p[v * 3 + 1], low - 0.3 * Math.max(0, line - spot(who.bare, body.anchors[v])[1]))
-  // the hem is all shirt: its points stand off the skin as those of the shirt beside them, not halfway to the trousers, and the ring runs smoothly
-  let ring = hemRing.map((v) => {
-    const a = body.anchors[v], own = a.filter(([u]) => covers[u] === SHIRT), all = own.reduce((s, [, w]) => s + w, 0) || 1, skin = spot(who.bare, a)
-    return [0, 2].map((k) => skin[k] + own.reduce((s, [u, w]) => s + w * (who.worn[u * 3 + k] - who.bare[u * 3 + k]), 0) / all)
-  })
-  for (let pass = 0; pass < 30; pass++) ring = ring.map((q, i) => { const a = ring.at(i - 1)!, b = ring[(i + 1) % ring.length]; return q.map((v, k) => (a[k] + 2 * v + b[k]) / 4) })
-  hemRing.forEach((v, i) => p.set([ring[i][0], low, ring[i][1]], v * 3))
+  // an edge is all shirt: its points stand off the skin as those of the shirt beside them, not halfway to what lies below, and the ring runs smoothly
+  const edge = (ring: number[], passes: number) => {
+    const off = ring.map((v) => {
+      const own = body.anchors[v].filter(([u]) => covers[u] === SHIRT), all = own.reduce((s, [, w]) => s + w, 0)
+      return all ? [0, 1, 2].map((k) => own.reduce((s, [u, w]) => s + w * (who.worn[u * 3 + k] - who.bare[u * 3 + k]), 0) / all) : undefined
+    }), n = ring.length
+    // a point just outside the cloth stands off as the nearest ones on the ring do that touch it
+    let line = ring.map((v, i) => {
+      let a = 0, z = 0
+      while (a < n && !off[(i - a + n) % n]) a++
+      while (z < n && !off[(i + z) % n]) z++
+      const one = off[(i - a + n) % n]!, two = off[(i + z) % n]!, share = a + z ? a / (a + z) : 0
+      return spot(who.bare, body.anchors[v]).map((q, k) => q + one[k] * (1 - share) + two[k] * share)
+    })
+    for (let pass = 0; pass < passes; pass++) line = line.map((q, i) => { const a = line.at(i - 1)!, b = line[(i + 1) % line.length]; return q.map((v, k) => (a[k] + 2 * v + b[k]) / 4) })
+    return line
+  }
+  edge(hemRing, 30).forEach(([x, , z], i) => p.set([x, low, z], hemRing[i] * 3))
+  // the end of a sleeve lies on that of the near shirt
+  for (const [v, one, two, share] of mouths) p.set([0, 1, 2].map((k) => shirt.positions[one * 3 + k] * (1 - share) + shirt.positions[two * 3 + k] * share), v * 3)
   for (const v of cuffs) p[v * 3 + 1] -= 0.035
   return p
 }
 const below = new Set(body.corners.filter((_, i) => body.part[(i / 3) | 0] === TROUSERS))
+const cuffed = new Set(sleeves.flat())
 const isShoe = (z: number) => z === zoneOf('shoe') || z === zoneOf('sole')
 const vertexAt = new Map(body.anchors.flatMap((a, i): [number, number][] => (a.length === 1 ? [[a[0][0], i]] : [])))
 /** Open rings, each in the order in which triangles that close it would run. */
@@ -285,6 +311,8 @@ export interface Net {
   head: number[][]
   /** the points of the hem of the shirt */
   hem: number[]
+  /** the points where the sleeves end */
+  sleeves: number[]
   /** the points of the trousers below it */
   legs: number[]
   /** the seen points of the near net, and where each lies on this one */
@@ -301,8 +329,8 @@ export interface Net {
 /** The way the near person faces at the points of the far one: large triangles alone would show creases where they meet. */
 export function facing(net: Net, who: Near): Float32Array {
   // at the hem the trousers go up under the shirt: each cloth faces its own way, and the hem goes with the shirt
-  const p = placed(who), [cloth, rest] = [true, false].map((own) => vertexNormals(p, Uint32Array.from(net.fine.filter((_, f) => (body.part[f] === TROUSERS) === own).flat())))
-  const fine = Float32Array.from(p, (_, i) => (below.has((i / 3) | 0) && !hem.has((i / 3) | 0) ? cloth : rest)[i])
+  const p = placed(who), [cloth, rest, shirt] = [(z: number) => z === TROUSERS, (z: number) => z !== TROUSERS, (z: number) => z === SHIRT].map((own) => vertexNormals(p, Uint32Array.from(net.fine.filter((_, f) => own(body.part[f])).flat())))
+  const fine = Float32Array.from(p, (_, i) => { const v = (i / 3) | 0; return (cuffed.has(v) ? shirt : below.has(v) && !hem.has(v) ? cloth : rest)[i] })
   const out = lay(net.rows, net.near, fine, spots(fine, net.starts), 3, net.stiff * 0.3), before = out.slice(), around = new Map<number, Set<number>>()
   // a face of so few points shades in facets: each point of its skin takes half from those around it
   for (const t of net.head) for (const v of t) { if (!around.has(v)) around.set(v, new Set()); for (const w of t) if (w !== v) around.get(v)!.add(w) }
@@ -312,8 +340,8 @@ export function facing(net: Net, who: Near): Float32Array {
 /** The points of the far person on somebody. */
 export function fit(net: Net, who: Near): Float32Array {
   const goal = placed(who), out = lay(net.rows, net.near, goal, spots(goal, net.starts), 3, net.stiff)
-  // the hem is a ring: its points stay on it
-  for (const v of net.hem) out.set(spot(goal, net.starts[v]), v * 3)
+  // hem and sleeves end in rings: their points stay on them
+  for (const v of [...net.hem, ...net.sleeves]) out.set(spot(goal, net.starts[v]), v * 3)
   const level = out[net.hem[0] * 3 + 1] - 0.004
   for (const v of net.legs) out[v * 3 + 1] = Math.min(out[v * 3 + 1], level)
   return out
@@ -358,5 +386,5 @@ export function makeNet(simple: boolean): Net {
   }
   const isHead = (t: number[]) => t.every((v) => starts[v].every(([s]) => samples[s][0][0] >= BODY))
   const ring = new Set(starts.flatMap((a, i) => (a.length === 1 && hem.has(a[0][0]) ? [i] : []))), legs = new Set(faces.filter((_, f) => zone[f] === TROUSERS).flat().filter((v) => !ring.has(v)))
-  return { starts, faces, zone, head: faces.filter((t, f) => isHead(t) && !earFace[f]), hem: [...ring], legs: [...legs], samples, rows, fine: bodyFaces, near, stiff, middle: now }
+  return { starts, faces, zone, head: faces.filter((t, f) => isHead(t) && !earFace[f]), hem: [...ring], sleeves: starts.flatMap((a, i) => (a.length === 1 && cuffed.has(a[0][0]) ? [i] : [])), legs: [...legs], samples, rows, fine: bodyFaces, near, stiff, middle: now }
 }

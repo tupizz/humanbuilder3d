@@ -49,6 +49,8 @@ const carry = ({ net, first, place }: Level, most: number): Pick<Shared, 'bone' 
   net.starts.forEach((a, i) => { for (const [s, w] of a) for (const [v, u] of net.samples[s]) add(sums[i], v, w * u * 1e-6) })
   // the hem hangs from the hips in one piece
   for (const v of net.hem) sums[v] = new Map([[PELVIS, 1]])
+  // and the end of a sleeve turns with the arm as one ring, as that of the near shirt does
+  for (const v of net.sleeves) sums[v] = new Map([[FAR_BONES.indexOf(net.middle[v * 3] > 0 ? 'upperarm_l' : 'upperarm_r'), 1]])
   for (let i = first; i < sums.length; i++) sums[i].set(FAR_BONES.indexOf('head'), 1)
   const bones = new Uint8Array(place.length * most), share = new Uint8Array(place.length * most)
   place.forEach((at, p) => {
@@ -129,15 +131,15 @@ function under({ centre }: Skull, body: Float32Array, { starts, samples }: Net, 
 }
 
 export interface Far { person: Person; far: FarPerson; file: Omit<PersonFile, 'moves'>; near: Near }
-/** The white of an eye in the shade of its lids. */
-const WHITE = [0.42, 0.39, 0.36]
+/** An eye from afar is a dark place: its white lies in the shade of lids and lashes, takes on the color of the skin around it and is never the lightest thing there. */
+const eyeColor = (skin: ArrayLike<number>) => { const plain = bright(skin), much = Math.min(0.13, plain * 0.55); return [1.06, 0.99, 0.92].map((c, k) => ((c + skin[k] / plain) / 2) * much) }
 const valueAt = (a: [number, number][], of: ArrayLike<number>) => a.reduce((s, [v, w]) => s + w * of[v], 0)
-/** Tone of each point of an eye: white at both ends, the iris in the middle. */
+/** Tone of each point of an eye: its white at both ends, the iris in the middle. */
 function eyeTones(net: Net): Map<number, number> {
   const own = [...new Set(net.faces.filter((_, f) => net.zone[f] === EYES).flat())], out = new Map<number, number>()
   for (const s of [1, -1]) {
     const eye = own.filter((v) => net.middle[v * 3] * s > 0), x = eye.map((v) => net.middle[v * 3]), low = Math.min(...x), high = Math.max(...x)
-    eye.forEach((v, i) => out.set(v, 0.06 + 0.26 * Math.abs((2 * (x[i] - low)) / (high - low) - 1) ** 1.5))
+    eye.forEach((v, i) => out.set(v, 0.25 + 0.75 * Math.abs((2 * (x[i] - low)) / (high - low) - 1) ** 1.5))
   }
   return out
 }
@@ -157,7 +159,7 @@ export function makeFar(who: Near): Far {
   // cloth never has the tone of what it lies beside: one of the half of the list that is furthest from it
   const one = (list: string[], beside?: number[]) => { const all = list.map(bytes), may = beside ? all.sort((a, b) => apart(b, beside) - apart(a, beside)).slice(0, Math.ceil(all.length / 2)) : all; return may[Math.floor(pick.next() * may.length)] }
   const own = srgb(skin), shirt = one(CLOTH.shirt), trousers = one(CLOTH.trousers, shirt)
-  const colors: Record<(typeof PAINTS)[number], number[]> = { skin: own, shirt, trousers, shoe: one(CLOTH.shoe), sole: one(CLOTH.sole), hair: srgb(hair.color), lips: srgb(lips), eyes: srgb(WHITE), brows: srgb(brow.map((c) => Math.min(1, c * dark))) }
+  const colors: Record<(typeof PAINTS)[number], number[]> = { skin: own, shirt, trousers, shoe: one(CLOTH.shoe), sole: one(CLOTH.sole), hair: srgb(hair.color), lips: srgb(lips), eyes: srgb(eyeColor(skin)), brows: srgb(brow.map((c) => Math.min(1, c * dark))) }
 
   const points = levels.map(({ net, hair: strips, first, place, zone, deep }, l): Points => {
     const all = new Float32Array((first + HAIR_POINTS) * 3), ways = new Float32Array(all.length), grown = strips.filter((t) => t.every((v) => hair.grown[v]))
