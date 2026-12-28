@@ -72,6 +72,8 @@ const ACROSS = 0.09
 const UNDER = 0.01
 /** where the hand lies on the other upper arm, from the shoulder down */
 const GRIP = 0.8
+/** metres above the middle of the forearm on top up to where the hand below it is hidden */
+const HIDDEN = 0.025
 /** metres of loose shirt between an upper arm and the ribs */
 const PRESSED = 0.025
 /** the pieces of an arm before those of its hand */
@@ -448,11 +450,13 @@ export class Touch {
       // the hand on top holds the other upper arm, the one below goes in between that arm and the ribs
       const way = less(b.elbow, b.shoulder)
       push(dot(less(a.balls[ARM].at, along(b.shoulder, b.elbow, GRIP)), way) / long(way), 0.5 * folded)
-      // the hand below goes behind the middle of the forearm on top, and wrist and fingers do not look out over it
+      // the hand below goes behind the middle of the forearm on top, and as little as may be of it looks out over that or under it
       const fore = less(a.wrist, a.elbow)
-      for (const k of [ARM - 1, ARM, ARM + HAND.middle]) {
-        const { at } = b.balls[k], line = along(a.elbow, a.wrist, clamp(dot(less(at, a.elbow), fore) / dot(fore, fore), 0, 1))
-        push(k === ARM ? at[1] - line[1] : Math.max(0, at[1] - line[1]), 0.5 * folded)
+      for (const k of [ARM - 1, ...OUTER]) {
+        const { at, radius } = b.balls[k], line = along(a.elbow, a.wrist, clamp(dot(less(at, a.elbow), fore) / dot(fore, fore), 0, 1)), over = at[1] - line[1]
+        if (k === ARM) push(over, 0.5 * folded)
+        push(Math.max(0, over + radius - HIDDEN), folded)
+        if (k >= ARM) push(Math.max(0, radius - over - HIDDEN - 0.01), 0.2 * folded)
       }
       grip(a, along(b.shoulder, b.elbow, GRIP), (p) => shape.fromArm(b, p), folded)
       push(Math.max(0, shape.fromUpper(a, b.balls[ARM].at) - b.balls[ARM].radius - SPARE), 0.4 * folded)

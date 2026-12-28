@@ -40,7 +40,7 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - A hand on the hip, behind the back or in folded arms lies on the shirt, not on the skin 3 cm under it, by every part of it, palm, thumb and fingers. The shirt goes with arms and legs, so it is measured in each of these holds with the hips to either side, and the round forms are put right by how far the finished hand really is.
 - On the hip the fingers close together until they lie on the shirt. Behind the back the hand next to the body holds the other wrist, and there each digit closes by itself until its end lies on that arm, because no single fist fits all five: they follow the wrist as it moves in the hand. The thumb of a heavy body may stay up to 13 mm away.
 - The hand under an elbow comes up from below, with the wrist straight sideways. A few starts are tried and judged on the real skin with the head looking to either side, by palm and by every finger; then each digit closes by itself, as round the wrist. While the person lives only shoulder and elbow of that arm move.
-- In folded arms the arm below goes behind the one on top: its hand stays at or below the middle of that forearm.
+- In folded arms the arm below goes behind the one on top: its hand stays behind the middle of that forearm, hidden from above and nearly so from below.
 - The hand at the chin goes with the head alone, and the arm that props it comes after.
 - An arm let go turns at most 2.8 radians a second at shoulder and elbow together.
 - A hand keeps about 9 cm from anybody else, and the recorded arms are softened over half a second (both our choice).
