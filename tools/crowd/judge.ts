@@ -79,8 +79,10 @@ export function seams(made: Made[]): Finding[] {
     for (let k = 4; k < 26; k++) for (const t of [-k * STEP, k * STEP]) if (Math.abs(t) + 4 * STEP < (t < 0 ? long : b.seconds * (b.loops ? 2 : 1))) off(t).forEach((o, i) => o.forEach((v, x) => { usual[i][x] = Math.max(usual[i][x], v) }))
     // left and right take turns; the root is only where the ground is counted from
     const twin = FAR_BONES.map((n) => FAR_BONES.indexOf(n.endsWith('_l') ? n.replace(/_l$/, '_r') : n.replace(/_r$/, '_l'))), here = off(0)
+    // every gait begins as the left foot hits the floor, which stops it from one frame to the next: its speed says nothing about the seam
+    const landing = new Set(b.metres ? ['foot_l', 'ball_l'].map((n) => FAR_BONES.indexOf(n)) : [])
     for (const [x, [check, limit]] of ([['seam place mm', 5], ['seam speed m/s', 0.1], ['seam turn deg', 1]] as [string, number][]).entries()) {
-      const more = here.map((o, i) => i === 0 ? 0 : Math.max(0, o[x] - Math.max(usual[i][x], usual[twin[i]][x]))), value = Math.max(...more)
+      const more = here.map((o, i) => (i === 0 || (x === 1 && landing.has(i)) ? 0 : Math.max(0, o[x] - Math.max(usual[i][x], usual[twin[i]][x])))), value = Math.max(...more)
       out.push({ check, value, limit, at: `${FAR_BONES[more.indexOf(value)]} ${one} > ${two}` })
     }
   }

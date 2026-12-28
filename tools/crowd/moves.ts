@@ -148,16 +148,15 @@ function joined(c: Cut, before: Cut, after: Cut): Cut {
   const root = c.list.map((f) => f.place[PELVIS]), still = Math.abs(speed[0]) < 0.01 && Math.abs(speed[1]) < 0.01, side = still ? [0, 0] : [root[0][0] - first[0], root[n - 1][0] - end[0]]
   // into a gait it is over before the other foot lands, so that one stands as the gait has it
   const early = speed[1] > 0.01 ? after.seconds / 2 : 0
-  const gone: Vec3[] = [], list = c.list.map((f, i) => {
+  const free: number[] = [], gone: Vec3[] = [], list = c.list.map((f, i) => {
     const t = i * step, left = c.seconds - t, w = soft(1 - t / OVER), z = soft(1 - (left - early) / OVER), here = loopAt(before, t), there = loopAt(after, -left)
-    // the body stays where the loop would have it, and the ground goes by
-    const own = first[2] + (end[2] - first[2]) * soft(t / c.seconds), at = own + (here.place[PELVIS][2] - own) * w + (there.place[PELVIS][2] - own) * z
-    gone.push([0, 0, still ? 0 : root[i][2] - at])
-    const f0 = less(f, [side[0] + (side[1] - side[0]) * soft(t / c.seconds), 0, gone[i][2]])
-    return mixed(mixed(f0, here, w), there, z)
+    // the body stays where the loop would have it, and the ground goes by: as fast as the loop has it, or as fast as the film
+    const own = first[2] + (end[2] - first[2]) * soft(t / c.seconds)
+    free.push(still ? 0 : root[i][2] - own)
+    const film = i ? free[i] - free[i - 1] : 0, calm = film + (speed[0] * step - film) * w
+    gone.push([0, 0, i && !still ? gone[i - 1][2] + calm + (speed[1] * step - calm) * z : 0])
+    return mixed(mixed(less(f, [side[0] + (side[1] - side[0]) * soft(t / c.seconds), 0, free[i]]), here, w), there, z)
   })
-  const start = gone[0][2]
-  for (const g of gone) g[2] -= start
   return { ...c, list, gone }
 }
 

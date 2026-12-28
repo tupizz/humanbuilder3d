@@ -50,5 +50,7 @@ if (!isMainThread) {
     console.log(name, bytes.length, 'bytes, gzip', gzipSync(bytes, { level: 9 }).length, 'brotli', brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }).length)
   }
   for (const name of ['mhr.txt', 'gnm-head.txt']) copyFileSync(new URL(`../../docs/licences/${name}`, import.meta.url), join(out, name))
+  // the run, the steps and what is done standing come from recordings that ask for their notice
+  if (process.env.CROWD_ENGINE) copyFileSync(join(process.env.CROWD_ENGINE, 'src/motion/real/data/LICENSE-CMU.txt'), join(out, 'LICENSE-CMU.txt'))
   console.log(people.length, 'people', file.nets.map((n) => `${n.points} points and ${n.triangles} triangles`).join(', '), file.row, 'bytes a person', (made.reduce((s, m) => s + m.ms, 0) / made.length).toFixed(0), 'ms a person', ((performance.now() - started) / 1000).toFixed(1), 's in all')
 }
