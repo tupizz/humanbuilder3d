@@ -238,7 +238,7 @@ function turnOf({ skinIndex, skinWeight }: NeckPlan, v: number, bones: Float32Ar
 }
 
 /**
- * The normals of the cut and the neck, 3 per vertex in `out`: at the cut those of the uncut body, further up its own.
+ * The normals of the cut and the neck, 3 per vertex in `out`: at the cut those of the uncut body, and further up more and more its own: changed within a few rows, they draw a step across a turned neck.
  * With `bones` they are those of the skin as the bones bend it, told as the bones will turn them. A turned head shears the
  * skin of the neck; read off the unbent skin, its normals would face away from the eye there and mirror the whole room.
  */
@@ -267,7 +267,7 @@ export function neckNormals(plan: NeckPlan, unbent: Float32Array, body: ArrayLik
   }
   plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = body[v * 3 + k] })
   for (const { vertex, rule, ids, shares } of plan.neck) {
-    const at = vertex * 3, much = smoothstep(0.86, 0.98, rule)
+    const at = vertex * 3, much = smoothstep(0, 1, rule)
     if (bones && much < 1) {
       turnOf(plan, vertex, bones, a)
       // back through the inverse of that rotation; its size does not matter here
