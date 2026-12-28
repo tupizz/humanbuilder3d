@@ -41,7 +41,7 @@ export const view: View = {
     const controls = bodyControls(panel, store)
     anotherPerson(panel, store)
 
-    let moving: { figure: Figure; pace: Pace; floor: ReturnType<typeof terrain>; person: Person; level: number; slide: number } | undefined
+    let moving: { figure: Figure; pace: Pace; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
     const drop = () => {
@@ -60,9 +60,7 @@ export const view: View = {
         // somebody new starts on a flat floor, doing what was last asked unless that was a flight of stairs
         const pace = again && old ? old.pace : createPace(measures, person, action.command.action === 'stairs' ? undefined : action.command)
         // the same person goes on over the same floor
-        const z = old?.pace.mover.current.com[2] ?? 0
-        if (again) (pace.mover.flights.length ? pace.reshape : pace.again)(measures, person)
-        const slide = again && old ? old.slide + pace.mover.current.com[2] - z : 0
+        if (again) pace.again(measures, person)
         const floor = again && old ? old.floor : terrain(() => pace.mover.flights, (x, z) => pace.mover.ground(x, z))
         if (moving) stage.follow(person.height * 0.545, person.height * 1.25)
         else stage.look([0, person.height * 0.545, 0], person.height * 1.25, Number(query.get('az') ?? 82))
@@ -70,7 +68,7 @@ export const view: View = {
         replace(world, old?.figure, next)
         world.add(floor.object)
         presence.meet(person, built.whole, next)
-        moving = { figure: next, pace, floor, person, level: again && old ? old.level : 0, slide }
+        moving = { figure: next, pace, floor, person, level: again && old ? old.level : 0 }
         info.buildMs = Math.round(buildMs)
         info.changeMs = Math.round(changeMs)
         costs?.add('person', changeMs)
@@ -93,12 +91,12 @@ export const view: View = {
     let moved = 0
     const stop = stage.onFrame((time, delta) => {
       if (!moving) return
-      const { pace, floor } = moving, { mover } = pace
+      const { pace, floor } = moving
       // ?t= shows one moment, reached in the same steps every time
       const before = performance.now()
       let frame = pace.advance(query.has('t') ? 0 : Math.min(delta, 0.05))
-      if (query.has('t')) while (mover.time < time) frame = pace.advance(1 / 60)
-      const done = performance.now()
+      if (query.has('t')) while (pace.mover.time < time) frame = pace.advance(1 / 60)
+      const done = performance.now(), { mover } = pace
       moved += (done - before - moved) * 0.05
       presence.show(frame.pose, delta, { viewer: stage.camera.position.clone().sub(world.position).toArray() })
       costs?.add('move', done - before)
@@ -110,7 +108,7 @@ export const view: View = {
       world.position.set(-frame.com[0], -moving.level, -z)
       moving.figure.object.position.y = pace.lift
       floor.update(z)
-      floor.object.position.z = mover.flights.length ? 0 : moving.slide % SPACING
+      floor.object.position.z = mover.flights.length ? 0 : pace.slide % SPACING
       Object.assign(info, { speed: Number(frame.speed.toFixed(2)), seconds: Number(mover.time.toFixed(1)), state: frame.state, z: Number(frame.com[2].toFixed(2)), moveMs: moved, frameMs: stage.stats.frameMs, drawCalls: stage.stats.drawCalls, triangles: stage.stats.triangles })
     })
 

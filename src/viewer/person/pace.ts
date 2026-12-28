@@ -11,8 +11,14 @@ import type { Vec3 } from '../../person/vec.ts'
 const FEET = ['foot_l', 'foot_r'].map(bone), LEGS = ['thigh_l', 'calf_l', 'thigh_r', 'calf_r'].map(bone)
 /** seconds in which somebody made again goes over from how they stood to how they stand */
 const EASE = 0.35
-/** steps of 1/60 s in which a new mover settles, and in which a walk surely comes by the same place of the stride */
-const SETTLED = 60, STRIDE = 140
+/** A new mover lives this many seconds before anybody sees them move, so that arms and stride have settled. */
+const LEAD = 3.5
+/** one step of a mover, and how many of them a new one is ahead by in every picture until it has settled */
+const STEP = 1 / 60, HURRY = 5
+/** pictures in which the new one, a step faster, surely comes by every place of the stride, and after which any place will do */
+const STRIDE = 80, ENOUGH = 240
+/** legs this near are the same, about 7 degrees */
+const SAME = 0.002
 
 /** How far apart two poses hold their legs: 0 the same. */
 const apart = (a: Pose, b: Pose) => LEGS.reduce((sum, i) => sum + 1 - Math.abs(a.rotations[i].reduce((s, v, k) => s + v * b.rotations[i][k], 0)), 0)
@@ -30,6 +36,8 @@ export function liftOf(rest: Vec3[], other: Vec3[], pose: Pose): number {
 
 export function createPace(measures: Measures, person: Person, command?: Command) {
   let rig = createRig(measures), mover = new Mover(rig, person), frame: Frame, lift = 0, other: Vec3[] | undefined
+  /** the mover for the bones they have now, who catches up out of sight */
+  let coming: { rig: typeof rig; mover: Mover; behind: number; seen: number; best: number } | undefined, slide = 0
   let ease: { turns: Quat[]; by: Vec3; left: number } | undefined
   if (command) mover.command(command)
 
@@ -40,42 +48,55 @@ export function createPace(measures: Measures, person: Person, command?: Command
     const share = ease.left * ease.left * (3 - 2 * ease.left), { turns, by } = ease, { rotations, translation } = now.pose
     return { ...now, pose: { rotations: rotations.map((q, i) => mul(part(turns[i], share), q)), translation: translation.map((v, k) => v + share * by[k]) as Vec3 } }
   }
+  /** Takes the new mover when they are at the same place of the stride, a few steps of it in every picture so that none is late. */
+  const catchUp = (delta: number) => {
+    if (!coming) return
+    const { mover: next } = coming
+    next.advance(delta)
+    for (let i = 0; i < HURRY && coming.behind > 0; i++, coming.behind -= STEP) next.advance(STEP)
+    if (coming.behind > 0) return
+    const now = next.advance(0), far = apart(frame.pose, now.pose)
+    coming.best = Math.min(coming.best, far)
+    if (far > SAME && coming.seen++ < ENOUGH && (coming.seen < STRIDE || far > coming.best * 1.3)) return void next.advance(STEP)
+    const from = over(frame), to = over(now)
+    ease = { turns: frame.pose.rotations.map((q, i) => mul(q, inverse(now.pose.rotations[i]))), by: [from[0] - to[0], from[1] + lift - to[1], from[2] - to[2]], left: 1 }
+    slide += now.com[2] - frame.com[2]
+    ;[rig, mover, lift, frame, other, coming] = [coming.rig, next, 0, eased(now), undefined, undefined]
+  }
   return {
     get mover() { return mover },
     /** how much higher the body stands than the mover thinks, who still moves the one it began with */
     get lift() { return lift },
+    /** how far ahead of the first mover the present one walks, so that the floor stays where it is */
+    get slide() { return slide },
     command(next: Command) {
       command = next
       mover.command(next)
+      // a flight of stairs belongs to the mover who began it
+      if (next.action === 'stairs') coming = undefined
+      else coming?.mover.command(next)
     },
     advance(delta: number): Frame {
       if (ease && (ease.left -= delta / EASE) <= 0) ease = undefined
       frame = eased(mover.advance(delta))
       lift = other ? liftOf(rig.rest, other, frame.pose) : 0
+      catchUp(delta)
       return frame
     },
     /** The same person on other bones, in the middle of what they do. */
     reshape(measures: Measures) {
       other = measures.rest as Vec3[]
+      coming = undefined
     },
-    /** The same person made again: they take up what they were doing at the same place of the stride. */
+    /** The same person made again: they go on as they were, and soon in the way of the bones they have now. */
     again(measures: Measures, person: Person) {
-      const was = frame, fresh = createRig(measures), next = new Mover(fresh, person)
+      this.reshape(measures)
+      if (mover.flights.length) return
+      const fresh = createRig(measures), next = new Mover(fresh, person), behind = Math.min(LEAD, mover.time)
       // how somebody stands and shifts their weight goes by the clock
-      next.time = Math.max(0, mover.time - SETTLED / 60)
+      next.time = mover.time - behind
       if (command) next.command(command)
-      const walks = !!command && command.action !== 'stop'
-      let now = next.advance(0), before = Infinity
-      for (let i = 0; i < (walks ? STRIDE : SETTLED); i++) {
-        now = next.advance(1 / 60)
-        const far = apart(was.pose, now.pose)
-        if (i > SETTLED && far > before && before < 0.02) break
-        before = far
-      }
-      now = next.advance(0)
-      const from = over(was), to = over(now)
-      ease = { turns: was.pose.rotations.map((q, i) => mul(q, inverse(now.pose.rotations[i]))), by: [from[0] - to[0], from[1] + lift - to[1], from[2] - to[2]], left: 1 }
-      ;[rig, mover, lift, frame, other] = [fresh, next, 0, eased(now), undefined]
+      coming = { rig: fresh, mover: next, behind, seen: 0, best: Infinity }
     },
   }
 }
