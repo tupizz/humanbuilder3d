@@ -22,6 +22,7 @@ export interface PeopleOptions extends WorkshopOptions {
   /** People look at it now and then, as they do at somebody watching. */
   camera?: THREE.Camera
 }
+/** Colors of the clothes. What you leave out is drawn from the seed. */
 export interface Clothes { shirt?: THREE.ColorRepresentation; trousers?: THREE.ColorRepresentation }
 export interface AddOptions extends Spot {
   /** Name to find this human by in `people.humans`. */
@@ -42,7 +43,9 @@ interface Body { wear(next: Awaited<ReturnType<typeof prepared>>): void; tick():
 
 let make!: (id: string, first: Awaited<ReturnType<typeof prepared>>, spot: Spot) => Human
 
+/** Somebody in the scene. `people.add` makes them. */
 export class Human {
+  /** The name they were given, or `human-1`, `human-2` and so on. */
   readonly id: string
   /** Moves with the person. Its own place is where they were put, so read `at` to know where they are. */
   readonly object = new THREE.Group()
@@ -116,12 +119,13 @@ export class Human {
 
   /** The whole record of this person. Pass it to `people.add` or `toQuery` to have them again. */
   get person(): Person { return this.worn.person }
+  /** The colors that were asked for. */
   get clothes(): Clothes { return this.worn.clothes }
   /** Where they are now, on the floor between their feet, in the space of `people.object`. */
   get at(): Vec3 { return this.mind.at }
   /** The way they face, in radians: 0 along +Z, a quarter turn along +X. */
   get facing(): number { return this.mind.facing }
-  /** Metres a second. */
+  /** Meters a second. */
   get speed(): number { return this.mind.speed }
   /** What the body does: `'stand'`, `'walk'`, `'run'`, `'crouch'`, or `'up'` and `'down'` on stairs. */
   get doing(): Doing { return this.mind.doing }
@@ -138,7 +142,7 @@ export class Human {
     void this.living
     if (at && !(at instanceof THREE.Object3D)) {
       const place = placeOf(at)
-      if (!Array.isArray(place) || place.length !== 3 || !place.every(Number.isFinite)) throw new TypeError('look needs [x, y, z] in metres, somebody with an `at`, an Object3D, or null.')
+      if (!Array.isArray(place) || place.length !== 3 || !place.every(Number.isFinite)) throw new TypeError('look needs [x, y, z] in meters, somebody with an `at`, an Object3D, or null.')
     }
     this.watched = at ?? undefined
   }
@@ -147,7 +151,7 @@ export class Human {
   /** Stops walking and stands. */
   stop(): Job { return this.do('stop') }
 }
-/** Colours the cloth: what the material already does to its own colour, thread and shade, stays. */
+/** Colors the cloth: what the material already does to its own color, thread and shade, stays. */
 function dye({ object }: Figure, person: Person, { shirt, trousers }: Clothes): void {
   const cloth = object.children.filter((o): o is THREE.SkinnedMesh => o instanceof THREE.SkinnedMesh && o.geometry.hasAttribute('rest') && o.geometry.hasAttribute('cut')), had = coloursOf(person.seed)
   for (const [mesh, wanted, was] of [[cloth[0], shirt, had.shirt], [cloth[1], trousers, had.trousers]] as const) {
@@ -180,6 +184,7 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
   }
 }
 
+/** The people of one scene, and the worker that makes them. */
 export class People {
   /** Everybody. Add it to your scene. */
   readonly object = new THREE.Group()
@@ -205,12 +210,13 @@ export class People {
   static async create(options: PeopleOptions): Promise<People> {
     const renderer = options?.renderer as (THREE.WebGPURenderer & { isWebGLRenderer?: boolean; isWebGPURenderer?: boolean }) | undefined
     if (!renderer) throw new TypeError('People.create needs your renderer: People.create({ renderer }).')
-    if (!renderer.isWebGPURenderer) throw new TypeError("humanbuilder3d needs WebGPURenderer from 'three/webgpu', and got another renderer. It also runs where only WebGL 2 is there. See docs/webgl-renderer.md.")
+    if (!renderer.isWebGPURenderer) throw new TypeError("humanbuilder3d needs WebGPURenderer from 'three/webgpu', and got another renderer. It also runs where only WebGL 2 is there. See https://github.com/tupizz/humanbuilder3d/blob/main/docs/webgl-renderer.md")
     const people = new People(options)
     await people.shop.ready
     return people
   }
 
+  /** Everybody here, by `id`. */
   get humans(): ReadonlyMap<string, Human> { return this.all }
 
   /**

@@ -1,1 +1,1 @@
-{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"bundler","strict":true,"noEmit":true,"skipLibCheck":false,"lib":["ES2023","DOM","DOM.Iterable"],"types":[]},"files":["main.ts"]}
+{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"bundler","strict":true,"noEmit":true,"skipLibCheck":false,"lib":["ES2023","DOM","DOM.Iterable"],"types":[]},"files":["main.ts","shadow.ts"]}

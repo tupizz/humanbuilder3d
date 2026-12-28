@@ -1,5 +1,5 @@
 Creative Commons Attribution 4.0 International
-The data sets in data.txt that say so are under this licence. Text from https://creativecommons.org/licenses/by/4.0/legalcode.txt
+The data sets in data.txt that say so are under this license. Text from https://creativecommons.org/licenses/by/4.0/legalcode.txt
 
 Attribution 4.0 International
 
