@@ -69,7 +69,7 @@ export const STYLES = {
   frenchbob: { cut: 'medium', curls: soft, men: 0, women: 5, top: [300, 300], way: 'parted', parting: [0, 4], level: [6, 22], bangs: 'full' },
   lob: { cut: 'medium', curls: soft, men: 0, women: 11, top: [380, 380], way: 'parted', parting: [18, 36], level: [-70, -40], frame: 0.1 },
   shag: { cut: 'medium', curls: soft, men: 1, women: 8, older: 0.6, top: [250, 300], way: 'parted', parting: [0, 8], bangs: 'curtain', layers: 0.7, frame: 0.5, chop: 0.9 },
-  rounded: { cut: 'medium', curls: ['curly'], men: 6, women: 22, top: [290, 340], way: 'parted', parting: [10, 34], level: [-35, -10], layers: 0.35 },
+  rounded: { cut: 'medium', curls: ['curly'], men: 0, women: 22, top: [290, 340], way: 'parted', parting: [10, 34], level: [-35, -10], layers: 0.35 },
   afro: { cut: 'medium', curls: ['coily'], men: 6, women: 24, older: 0.6, top: [70, 130] },
 
   bigafro: { cut: 'long', curls: ['coily'], men: 2, women: 5, older: 0.4, top: [150, 215] },
