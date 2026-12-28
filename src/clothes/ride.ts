@@ -298,6 +298,19 @@ export function hung(g: Garment, much: Float32Array, rounds: number): (posed: Fl
   }
 }
 
+/** Pulls cloth flat between its neighbours, by `much` at each vertex. */
+export function taut(g: Garment, much: Float32Array, rounds: number): (posed: Float32Array, share: number) => void {
+  const moved = [...much.keys()].filter((v) => much[v] > 0.01), place = new Map(moved.map((v, i) => [v, i])), kin = moved.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
+  tris.forEach((a, i) => { const b = tris[i % 3 === 2 ? i - 2 : i + 1]; kin[place.get(a)!]?.add(b * 3); kin[place.get(b)!]?.add(a * 3) })
+  const near = kin.map((own) => Uint32Array.from(own))
+  return (posed, share) => {
+    if (share) for (let round = 0; round < rounds; round++) near.forEach((own, i) => {
+      const v = moved[i] * 3, by = share * much[moved[i]]
+      for (let k = 0; k < 3; k++) { let sum = 0; for (const o of own) sum += posed[o + k]; posed[v + k] += by * (sum / own.length - posed[v + k]) }
+    })
+  }
+}
+
 function angle(from: Vec3, to: Vec3, down: Vec3): number {
   const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(...d) * Math.hypot(...down)
   return Math.acos(Math.max(-1, Math.min(1, (d[0] * down[0] + d[1] * down[1] + d[2] * down[2]) / l)))
