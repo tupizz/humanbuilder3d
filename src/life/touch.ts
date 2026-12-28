@@ -362,7 +362,7 @@ export class Touch {
     for (const [limb, held, share] of [[a, b, front], [b, a, behind]] as const) {
       if (!share) continue
       const wrist = held.balls[ARM - 1], palm = limb.balls[ARM]
-      push(Math.max(0, long(less(palm.at, wrist.at)) - palm.radius - wrist.radius), 0.6 * share)
+      push(Math.max(0, long(less(palm.at, wrist.at)) - palm.radius - wrist.radius), 3 * share)
       grip(limb, wrist.at, (p) => Math.min(shape.fromArm(held, p), shape.fromHand(held, p)), share)
     }
     return out
