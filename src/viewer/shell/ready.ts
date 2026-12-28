@@ -4,7 +4,7 @@ import type { Progress } from '../../three/people.ts'
 import { call } from '../person/bench.ts'
 import { follow } from '../person/builder.ts'
 
-/** `first` ends when somebody stands on the stage; the others are who the tabs may ask for next. */
+/** `first` ends when somebody is seen on the stage; the others are who the tabs may ask for next. */
 interface Opening { first: Promise<void>; others: Person[] }
 let begin!: (opening: Opening) => void
 const begun = new Promise<Opening>((yes) => (begin = yes))
