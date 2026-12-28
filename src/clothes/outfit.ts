@@ -105,6 +105,7 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, keep, whole, 0.01, say, tied(trousers))
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
   const lap = gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
+  const level = hung(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => smooth(hips + 0.1, hips + 0.02, P[v * 3 + 1])), 12)
   const cuff = [1, -1].map((s) => hung(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => P[v * 3] * s > 0 ? smooth(0.02, 0.3, shirt.mouth[v]) * smooth(0.3, 0.7, shirt.arm[v]) : 0), 8))
   const tuck = gathered(trousers, Float32Array.from({ length: trousers.outer }, (_, v) => (short ? 0.06 * smooth(0, -0.06, Q[v * 3 + 2]) * Math.max(0, 1 - (Q[v * 3 + 1] - bottom) / 0.15) : 0)))
   const cuffs = short ? [] : [1, -1].map((s) => resting(trousers, [...Array(trousers.outer).keys()].filter((v) => Q[v * 3] * s > 0 && Q[v * 3 + 1] < bottom + 0.2), sole.filter((v) => joined.positions[v * 3] * s > 0)))
@@ -156,6 +157,7 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     arms.forEach(([a, b], i) => cuff[i](high, matrices.subarray(a * 12), lifted(J[a] as Vec3, J[b] as Vec3, down)))
     const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
+    level(high, matrices.subarray(pelvis * 12), 1 - both)
     // above the waistband the shirt finds its way back to the body
     makeRoom(high, low, down, (v) => (1 - side(v)) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]))
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }

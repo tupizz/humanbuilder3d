@@ -5,7 +5,7 @@ import type { Anchor } from './cut.ts'
 import { smooth, type Garment } from './drape.ts'
 import type { Tie } from './trousers.ts'
 
-const ROUNDS = 6, NEAR = 24
+const ROUNDS = 6, NEAR = 32
 /** how near a shoe has to be for a hem to rest on it */
 const CLOSE = 0.06
 /** how much further than at rest cloth may stand off before its weight brings it down */
@@ -143,7 +143,8 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]
     far.fill(Infinity)
     for (const o of drawn) {
-      const d = (x - Q[o * 3]) ** 2 + (y - Q[o * 3 + 1]) ** 2 + (z - Q[o * 3 + 2]) ** 2
+      // a thigh that comes up brings what lay lower
+      const under = y - Q[o * 3 + 1], d = (x - Q[o * 3]) ** 2 + (under > 0 ? 0.3 * under : under) ** 2 + (z - Q[o * 3 + 2]) ** 2
       if (d >= far[NEAR - 1]) continue
       let k = NEAR - 1
       for (; k && far[k - 1] > d; k--) (far[k] = far[k - 1]), (found[k] = found[k - 1])
@@ -183,7 +184,7 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
       for (let k = i * NEAR; k < (i + 1) * NEAR; k++) {
         const o = near[k], dx = low[o] - x, dy = low[o + 1] - y, dz = low[o + 2] - z, up = dx * a + dy * b + dz * c, aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up))
         // what lies further to the side matters less
-        most = Math.max(most, Math.min(0.06, up + 0.02) - 0.4 * Math.max(0, aside - 0.02))
+        most = Math.max(most, Math.min(0.08, up + 0.02) - 0.4 * Math.max(0, aside - 0.02))
       }
       need[i] = push[i] = most
     })
@@ -269,17 +270,24 @@ export function gathered(g: Garment, by: Float32Array): (posed: Float32Array, sh
 export function hung(g: Garment, much: Float32Array, rounds: number): (posed: Float32Array, matrix: Float64Array, share?: number) => void {
   const P = g.positions, moved = [...much.keys()].filter((v) => much[v] > 0.01), place = new Map(moved.map((v, i) => [v, i])), kin = moved.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
   tris.forEach((a, i) => { const b = tris[i % 3 === 2 ? i - 2 : i + 1]; kin[place.get(a)!]?.add(b); kin[place.get(b)!]?.add(a) })
-  const from = new Float32Array(P.length), next = new Float32Array(moved.length * 3)
+  // those that stay put come after those that move
+  const all = [...new Set([...moved, ...kin.flatMap((near) => [...near])])], index = new Map(all.map((v, i) => [v, i])), start = new Uint32Array(moved.length + 1), beside = Uint32Array.from(kin.flatMap((near, i) => ((start[i + 1] = start[i] + near.size), [...near].map((v) => index.get(v)! * 3))))
+  let by = new Float32Array(all.length * 3), next = by.slice()
   return (posed, m, share = 1) => {
     if (!share) return
-    for (let v = 0; v < g.outer * 3; v += 3) for (let k = 0; k < 3; k++) from[v + k] = m[k * 4] * P[v] + m[k * 4 + 1] * P[v + 1] + m[k * 4 + 2] * P[v + 2] + m[k * 4 + 3]
+    all.forEach((v, i) => { for (let k = 0; k < 3; k++) by[i * 3 + k] = posed[v * 3 + k] - (m[k * 4] * P[v * 3] + m[k * 4 + 1] * P[v * 3 + 1] + m[k * 4 + 2] * P[v * 3 + 2] + m[k * 4 + 3]) })
+    const was = by.slice()
+    next.set(by)
     for (let round = 0; round < rounds; round++) {
-      kin.forEach((near, i) => {
-        const v = moved[i] * 3
-        for (let k = 0; k < 3; k++) { let sum = 0; for (const o of near) sum += posed[o * 3 + k] - from[o * 3 + k]; next[i * 3 + k] = posed[v + k] + share * much[moved[i]] * (sum / near.size - posed[v + k] + from[v + k]) }
-      })
-      moved.forEach((v, i) => { for (let k = 0; k < 3; k++) posed[v * 3 + k] = next[i * 3 + k] })
+      for (let i = 0; i < moved.length; i++) {
+        const at = i * 3, from = start[i], to = start[i + 1], w = share * much[moved[i]], each = w / (to - from)
+        let x = 0, y = 0, z = 0
+        for (let j = from; j < to; j++) { const o = beside[j]; x += by[o]; y += by[o + 1]; z += by[o + 2] }
+        next[at] = (1 - w) * by[at] + each * x; next[at + 1] = (1 - w) * by[at + 1] + each * y; next[at + 2] = (1 - w) * by[at + 2] + each * z
+      }
+      ;[by, next] = [next, by]
     }
+    moved.forEach((v, i) => { for (let k = 0; k < 3; k++) posed[v * 3 + k] += by[i * 3 + k] - was[i * 3 + k] })
   }
 }
 
