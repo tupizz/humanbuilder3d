@@ -26,6 +26,9 @@ export interface HairData {
   colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb; /** the white hairs of the beard */ grizzle: Rgb; root: Rgb }
 }
 
+/** triangles of head, brows and lashes together; a beard comes on top. Tied hair shows its whole outline and every lock's way, and needs more. */
+const MOST = 40000, TIED = 49500
+
 const centreOf = (at: Places): V3 => add(at.origin, [0, 0.03, -0.008])
 
 /** Every point is kept, so that the lashes of the same face with moved lids match these one for one. */
@@ -70,10 +73,11 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   // A beard lies as close as a brow; lit from outside its hairs would all shine grey.
   const inBeard = spec.beardLength > 4 ? depthOf(strands.beard, field) : open
   const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
+  const browParts = ribbons(strands.brows, { centre, depth: among, weights, close: 0.00008 }), lashParts = lashRibbons(at, strands.lashes, weights)
   const parts = {
-    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', taut: spec.cut === 'tied' ? 0.32 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly') }),
-    brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.00008 }),
-    lashes: lashRibbons(at, strands.lashes, weights),
+    head: ribbons(strands.head, { most: (spec.cut === 'tied' ? TIED : MOST) - (browParts.indices.length + lashParts.indices.length) / 3, centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', taut: spec.cut === 'tied' ? 0.32 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly') }),
+    brows: browParts,
+    lashes: lashParts,
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),
   }
   const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
