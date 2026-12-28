@@ -61,9 +61,13 @@ Our own choices, not measurements:
 - Everything about turning on the spot, standing idle, and the hands on stairs.
 - In a crouch: how deep somebody goes, less from 50 on; the hips further back and the trunk further ahead than recorded, because our ankles give less than those of the two people who were recorded; and the hands on the thighs, where those two let their arms hang.
   The weight goes straight from where it is upright to where it is at the lowest, and the feet stay flat where they stand: the recorded heels came up on the way.
-- In the first two steps: no longer than 0.9 and 0.97 of a step of the walk. The recorded people took a whole one at once, and on our legs that was a lunge.
+- In the first steps: 0.72 and 0.92 of a step of the walk, in 8 % less time, about a third of the recorded bow and turn of the trunk, hips no lower than in the walk, and arms that swing from the first step.
+  The five recorded people took a whole step at once with the trunk 10 to 13 degrees ahead and the arms still for two steps, and one of them turned the chest by 29 degrees.
+  On our legs that was a lunge: a critic who did not know which film was which preferred our old engine in 13 of 15 walks.
+  So this part is judged by eye, against the recordings.
+- In a stop from a walk: a foot that lands more than a quarter of a second after the order comes down at 0.55 of the leg and the other one beside it. One that is about to land lands, and a shorter step follows. The arms swing on as in the walk, less with every step.
 - In the step that ends a walk: the foot in the air comes down nearer, as if the walk were 0.8 times as fast.
-- At the end of a stop: the body comes to rest where this person stands, and the arms sink with the speed. The recorded people stopped with their hips 14 to 18 cm further ahead and let the arms swing on for about a second.
+- At the end of a stop: the body comes to rest where this person stands. The recorded people stopped with their hips 14 to 18 cm further ahead, and let the arms swing on for about a second.
 - On stairs: how far the head follows the eyes. That people look at the steps as they begin and end a flight, and up in between, is measured (Ghiani et al. 2023).
 - The running curves give the shank; the thigh is taken as the hip angle less 10 degrees of pelvis tilt, because the processed files have no pelvis.
 - The constants in `SHAPE`, in `mover.ts`, fitted to the measured curves by `node tools/gait-tune.ts walk|run|up|down`.
