@@ -69,6 +69,7 @@ PAGE.forEach(([patch, seed], i) => {
   const actors = [{ patch, seed }]
   SCENES[`page${i + 1}`] = { actors, script: [[0.8, { action: 'walk' }], [4.6, { action: 'stop' }]], from: 0.2, to: 7.6, views: [SIDE] }
   SCENES[`page${i + 1}-run`] = { actors, script: [[0.3, { action: 'walk' }], [3, { action: 'run' }], [6.4, { action: 'stop' }]], from: 2.6, to: 9.2, views: [SIDE] }
+  SCENES[`page${i + 1}-slow`] = { actors, script: [[0.3, { action: 'run' }], [4, { action: 'walk' }]], from: 2.8, to: 7.8, views: [SIDE] }
   SCENES[`page${i + 1}-crouch`] = { actors, script: [[0.3, { action: 'walk' }], [3, { action: 'crouch', depth: 1 }], [6.6, { action: 'walk' }]], from: 2.6, to: 11, views: [SIDE] }
   SCENES[`page${i + 1}-stairs`] = { actors, script: [[0.3, { action: 'walk' }], [2, { action: 'stairs', direction: 'up' }], [9, { action: 'stairs', direction: 'down' }], [14.5, { action: 'stop' }]], from: 2, to: 17, views: [SIDE] }
 })
@@ -216,9 +217,9 @@ if (import.meta.main) {
     grid.forEach((rows, i) => { const s = sheet(rows); writePng(`out/blind/${args[0]}-${'AB'[i]}.png`, s.width, s.height, s.rgb) })
     appendFileSync(`${OUT}/key.txt`, `${args[0]} SHUFFLE ${process.env.SHUFFLE} learned=${swap ? 'A' : 'B'}\n`)
   } else {
-    // --blind: no names, and the sides swapped where the letters of the scene say so
+    // --alone: without our engine beside it. --blind: no names, and the sides swapped where the letters of the scene say so
     const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, +(process.env.SHUFFLE ?? 7)) % 2 === 1
-    const ours: Performer = args[0].startsWith('page') ? 'page' : 'learned', kinds: Performer[] = SCENES[args[0]].act ? ['learned'] : swap ? [ours, 'engine'] : ['engine', ours]
+    const ours: Performer = args[0].startsWith('page') ? 'page' : 'learned', kinds: Performer[] = SCENES[args[0]].act ? ['learned'] : args.includes('--alone') ? [ours] : swap ? [ours, 'engine'] : ['engine', ours]
     let out: ReturnType<typeof spawn> | undefined
     for (const shots of play(args[0], kinds)) {
       shots.forEach((p, i) => label(p, blind ? 'AB'[i] : NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))
