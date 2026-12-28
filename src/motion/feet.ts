@@ -21,14 +21,17 @@ export function footShape(m: Measures): FootShape {
   return { ankle: j.ankle[1], joint: j.ball[1], heel: j.ankle[2] - j.heel[2] - 0.018, ball: j.ball[2] - j.ankle[2], toe: j.toe[2] - j.ankle[2], halfWidth: m.breadth.foot / 2 }
 }
 
+/** from about here on the push goes over the tips of the toes, and how far to either side of it that begins, radians */
+const TIPS = 0.55, SOFT = 0.3
+
 /**
  * Where ankle and toes are when a foot whose flat ankle stands over (x, z) on a floor at `y` is turned by
  * `pitch`, toes up positive. It turns about the heel when the toes are up and about the ball when the heel is
  * up; far into the push the ball leaves the floor too and the foot rolls on the tips of the toes.
  */
 export function planted(f: FootShape, x: number, y: number, z: number, yaw: number, pitch: number): FootGoal {
-  // angle of the toes against the floor
-  const tip = pitch < 0 ? Math.min(0, (pitch + 0.55) * 0.9) : 0
+  // angle of the toes against the floor: they begin to rise softly, or the ankle changes its speed in one tick
+  const past = Math.max(0, SOFT - (pitch + TIPS)), tip = pitch < 0 ? -0.9 * (past < 2 * SOFT ? past ** 2 / (4 * SOFT) : past - SOFT) : 0
   let ankle: Vec3
   if (pitch >= 0) {
     const pivot: Vec3 = [0, -f.ankle, -f.heel]
