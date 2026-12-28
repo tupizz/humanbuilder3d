@@ -376,7 +376,9 @@ export class People {
 
   /** The gait takes over from the first steps as a foot lands. */
   private join(dt: number) {
-    const { gait, foot } = this.spare!, p = this.source as Playing, step = gait.current.step[foot], print = this.prints()[foot]
+    const { gait, foot } = this.spare!, p = this.source as Playing, step = gait.current.step[foot], lands = p.piece.stands[foot].at(-1)!
+    // the footprint itself: a hair before it lands the foot is still in the air, and its ankle is 2 cm from there
+    const print = this.feet[foot].down ? this.prints()[foot] : (([x, z]) => ({ x, z }))(put(p.at, lands.x, lands.z))
     const at: Place = { x: 0, y: p.at.y, z: 0, heading: p.at.heading - gait.current.heading }, [x, z] = put(at, step.x, step.z)
     at.x = print.x - x
     at.z = print.z - z
@@ -524,7 +526,7 @@ export class People {
           st.rate = [0, 0, 0]
           // a foot leaves the floor from rest: the recorded one was on its way before ours is allowed to lift
           // on a straight leg it cannot wait: the hip is already pulling
-          const bent = smooth((1 - Math.hypot(...g.ankle.map((k, i) => k - h[i])) / L) / 0.005)
+          const bent = smooth((1 - Math.hypot(g.ankle[0] - h[0], g.ankle[1] - h[1] + this.sag, g.ankle[2] - h[2]) / L) / 0.005)
           st.slow = now.goal.ankle.map((k, i) => ((q.ankle[i] - k) / dt) * bent) as Vec3
           st.fix = { p: [0, 1, 2].map((k) => g.ankle[k] - q.ankle[k]) as Vec3, yaw: wrap(g.yaw - q.yaw), pitch: g.pitch - q.pitch, toes: (g.toes ?? 0) - (q.toes ?? 0) }
         }
