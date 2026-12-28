@@ -100,10 +100,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     [0, front + back * back * 34],
     [20, front - 1 + back * back * 26],
     [38, front + (male ? temple : -9)],
-    [52, front - (male ? 24 - 8 * back : 31)],
-    [63, male ? 22 : 24],
-    [70, male ? -8 : 8],
-    [76, male ? -12 : 0],
+    // Between braids the skin shows the line itself, and it slopes down to the ear without a corner.
+    ...(spec.cut === 'braids' && spec.way === 'back' ? [[50, front - 28], [60, 44], [68, 18], [76, 2]] : [[52, front - (male ? 24 - 8 * back : 31)], [63, male ? 22 : 24], [70, male ? -8 : 8], [76, male ? -12 : 0]]) as [number, number][],
     [82, 24],
     ...(spec.cut === 'tied' ? [[104, 8], [116, -20]] : [[105, 34], [125, -8]]) as [number, number][],
     [145, -34],

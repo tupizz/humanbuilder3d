@@ -710,7 +710,7 @@ function growRows(g: Growth): Strand[] {
     const width = 12
     push(points, width, Column.braid, 1 - long / (80 * (width / 7)), 0.6)
   }
-  stubs(g, push, (q) => 0.4 * smoothstep(0, 8, scalp.inside(q)))
+  stubs(g, push, (q) => 0.4 * smoothstep(0, 8 + 12 * smoothstep(0, 15, q[2]), scalp.inside(q)))
   fineHairs(g, push, random)
   return out
 }

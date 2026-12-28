@@ -20,7 +20,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const roped = spec.cut === 'braids' || (spec.cut === 'locs' && spec.fade === 0)
   // Through a gap in long hair one sees more hair, not a black slit.
   // Hair that falls or is drawn back leaves the scalp at its edge open to view.
-  const falls = spec.cut === 'medium' || spec.cut === 'long' || spec.cut === 'tied'
+  const falls = spec.cut === 'medium' || spec.cut === 'long' || spec.cut === 'tied' || roped
   const shaven = spec.male ? 0.2 * spec.adult : 0
   for (let i = 0; i < places.positions.length / 3; i++) {
     const to = at ? at[i] : i
@@ -34,7 +34,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const length = scalp.length(q)
     // Over the forehead and the temples the roots fade in further back than the hair itself, or their edge would show as a painted one.
     const bare = smoothstep(0, 40, q[2])
-    const density = spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * smoothstep(-1 + 2 * bare, 10 + 6 * bare, d)
+    const density = spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare, d)
     const beard = beardShare(places, spec, p, i, person.seed)
     paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45))
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
