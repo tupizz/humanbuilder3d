@@ -601,6 +601,8 @@ export class Learned {
         const far = Math.hypot(mine.ankle[0] - h[0], mine.ankle[1] - h[1], mine.ankle[2] - h[2])
         // a foot in the air that is told to land further off does not pull the hips down in one tick
         drop = Math.max(drop, Math.min(lower(mine.ankle, h, stretch(far, L)) * smooth((u - 0.5) / 0.3), this.sag + SINK * dt))
+        // nothing pulls down a body that flies: its foot stays where the leg reaches, or the knee snapped straight for one that lands far ahead
+        if (caught && far > 0) mine.ankle = mine.ankle.map((v, k) => h[k] + ((v - h[k]) * Math.min(far, stretch(far, L))) / far) as Vec3
         goals[side] = mine
       }
     }

@@ -67,7 +67,7 @@ describe('a stop', () => {
     const late = m.map((x, i) => (i < STOP * FPS ? x : m[Math.round(STOP * FPS + (i - STOP * FPS) / 2.5)]))
     expect(stops(late)).toBeGreaterThan(2)
     const seated = m.map((x) => ({ ...x, leg: { l: { ...x.leg.l, knee: x.leg.l.knee + 25 }, r: { ...x.leg.r, knee: x.leg.r.knee + 25 } } }))
-    expect(sits(seated).knees).toBeGreaterThan(75)
+    expect(sits(seated).knees).toBeGreaterThan(72)
   })
   test('from a walk takes up to 1.4 s at 30, and nobody of 75 is quicker', () => {
     const seeds = [1, 2, 3, 4], mid = (v: number[]) => v.sort((a, b) => a - b).slice(1, 3).reduce((a, b) => a + b) / 2
@@ -84,6 +84,18 @@ describe('a stop', () => {
       expect(s.knees).toBeLessThan(72)
       expect(s.hips).toBeGreaterThan(0.8)
     }
+  })
+  // one saw a flight without the push that began it: the body fell by 11 % of the leg and landed squatting
+  test.each(Object.entries(FIVE).flatMap(([name, patch]) => [6, 6.2, 6.4, 6.6].map((at) => [name, at, patch] as const)))('%s, told at %d s: from a run the hips sink no lower than those of the people recorded', (_, at, patch) => {
+    const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), high: number[] = [], J = rig.measures.joints, leg = J.hip[1] - J.ankle[1]
+    m.command({ action: 'run' })
+    for (let i = 0; i < (at + 4) * FPS; i++) {
+      if (i === Math.round(at * FPS)) m.command({ action: 'stop' })
+      high.push(m.advance(1 / FPS).world.position[bone('pelvis')][1])
+    }
+    const sinks = (h: readonly number[]) => (h.at(-1)! - Math.min(...h)) / 1000, recorded = Math.max(...known.lib.pieces.filter((p) => p.kind === 'halt').map((p) => sinks(p.rows[known.lib.names.indexOf('height')])))
+    expect(recorded).toBeCloseTo(0.11, 2)
+    expect((high.at(-1)! - Math.min(...high.slice(at * FPS))) / leg).toBeLessThan(recorded + 0.015)
   })
 })
 

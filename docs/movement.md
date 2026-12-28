@@ -316,6 +316,11 @@ A runner loses up to 0.7 m/s with each step, so they begin to slow down as far b
 They came to it at 0.5 to 0.75 m/s in 96 approaches of six people from 1.5 to 2 m, up and down, and no joint jolted by more than 43 g, which is what a runner of 2 m does on a level floor too when the run turns into a walk.
 Before, some ran on up the treads and a foot jolted by up to 190 g.
 
+Somebody who stops from a run sinks no lower than the people we have: their hips came down by 7 to 11 % of the leg in four recorded stops, ours by up to 12 %.
+Before, it was 16 to 18 %, and for a moment they looked about to sit down.
+The recordings have a sample every 0.12 s, too few to show the push that begins a flight, so the body left the floor without one and fell.
+Now it gets the push, the arc and the speed ahead that the time in the air asks for.
+
 Between a walk and a run the arms take longer than the legs.
 The elbows bend within a stride and a quarter and the swing of a run is there after three, because at once an elbow closed at 600 degrees a second, twice as fast as anywhere in the run itself.
 No recording shows that change, so its length is our choice.

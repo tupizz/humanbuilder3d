@@ -255,6 +255,16 @@ export class Piece {
     const top = fast(Math.round(this.from / this.dt) + w), last = (share: number) => z.findLastIndex((_, i) => fast(i) > share * top) * this.dt, half = last(0.5)
     return [half, Math.max(half + 0.6, last(0.1))]
   }
+  /** From when until when both feet are off the floor. */
+  flights(): [number, number][] {
+    const stands = SIDES.flatMap((s) => this.stands[s]).sort((a, b) => a.from - b.from), out: [number, number][] = []
+    let down = -Infinity
+    for (const q of stands) {
+      if (down > this.from && q.from > down) out.push([down, q.from])
+      down = Math.max(down, q.to)
+    }
+    return out
+  }
   /** what the recording says, by name: shares of the leg and radians */
   get said() {
     return { ...this.rows }
@@ -304,6 +314,11 @@ export function settle(piece: Piece, ease: Record<Side, Stand>): [number, number
   return [mx, mz]
 }
 
+/** how long the floor pushes a runner up before a flight and takes them after it, seconds */
+const PUSH = { up: 0.15, lands: 0.2 }
+/** how far the mass of a runner comes up over the hips as the legs are drawn up in a flight, shares of the leg */
+const TUCKED = 0.024
+
 /** A recorded piece on the floor of the world; a stop goes over into the person's own rest. */
 export class Playing implements Source {
   t: number
@@ -317,6 +332,8 @@ export class Playing implements Source {
   protected readonly rest?: { body: Body; from: number; long: number }
   /** while somebody stops: from when until when the arms come to hang */
   private readonly hang?: [number, number]
+  /** while a runner stops: how far the hips are from the recorded ones at a time around each flight, metres in the world */
+  private thrown: ((t: number) => Vec3)[] = []
   /** when the last foot lands */
   private readonly last: number = Infinity
   constructor(piece: Piece, at: Place, leg: number, shape: FootShape, hands: Body, rest?: Body, when?: { from: number; long: number }) {
@@ -332,6 +349,34 @@ export class Playing implements Source {
       const from = Math.max(last + 0.1, piece.seconds - 1.2)
       this.rest = { body: rest, from, long: 1.5, ...when }
       if (piece.kind === 'stop' || piece.kind === 'halt') this.hang = piece.slows()
+    }
+  }
+  /** What the recordings miss of a flight, with one sample in 0.12 s: the push that begins it, its arc, the same speed ahead all the way, and the
+   *  knees that take the landing. `more` is what is left of the movement before, in metres at a time of the piece. */
+  throw(more: (n: 'x' | 'y' | 'z', t: number) => number) {
+    this.thrown = []
+    if (this.piece.kind !== 'halt') return
+    const { leg, piece } = this, hips = (t: number): Vec3 => { const [x, z] = put(this.at, piece.at('x', t) * leg, piece.at('z', t) * leg); return [x + more('x', t), piece.at('height', t) * leg + more('y', t), z + more('z', t)] }
+    const rate = (t: number) => { const a = hips(t - 0.01), b = hips(t + 0.01); return a.map((v, k) => (b[k] - v) / 0.02) }
+    for (const [off, on] of piece.flights()) {
+      const T = on - off
+      // one foot takes over from the other: nobody has to be thrown for that
+      if (T < 0.05) continue
+      const from = hips(off), to = hips(on), leaves = rate(off), lands = rate(on), before = Math.max(0.05, Math.min(PUSH.up, off - piece.from))
+      // drawn up legs lift the mass over the hips, and the hips come down by as much
+      const tucked = TUCKED * leg * Math.min(1, T / 0.1), ways = [0, 1, 2].map((k) => {
+        const g = k === 1 ? G : 0, sinks = k === 1 ? tucked : 0, mean = (to[k] - from[k] + sinks) / T
+        return { g, sinks, mean, up: mean + (g * T) / 2 - leaves[k], down: mean - (g * T) / 2 - lands[k] }
+      })
+      this.thrown.push((t) => {
+        const b = (t - on) / PUSH.lands, x = t - off
+        if (x <= -before || b >= 1) return [0, 0, 0]
+        // at full speed for the last two ticks: it flies on as fast as it went, not as it was about to
+        if (t < off) return ways.map(({ up }) => up * x * smooth((x + before) / (before - 0.034))) as Vec3
+        if (t > on) return ways.map(({ sinks, down }) => sinks * (1 - smooth(b)) + down * (t - on) * (1 - b) ** 2) as Vec3
+        const now = hips(t)
+        return ways.map(({ g, mean }, k) => from[k] + mean * x + (g * x * (T - x)) / 2 - now[k]) as Vec3
+      })
     }
   }
   /** the last foot has landed and the body is quiet */
@@ -357,6 +402,7 @@ export class Playing implements Source {
     const p = this.piece, t = this.t, o = this.at, L = this.leg, v = (n: string) => p.at(n, t)
     const [x, z] = put(o, v('x') * L, v('z') * L)
     const body: Body = { ...this.hands, x, z, y: o.y + this.shape.ankle + v('height') * L, turn: o.heading + v('turn'), face: o.heading + v('face') }
+    for (const f of this.thrown) f(t).forEach((by, k) => (body[k === 0 ? 'x' : k === 1 ? 'y' : 'z'] += by))
     for (const n of ['tilt', 'list', 'flex', 'side', 'twist', 'look', 'roll']) body[n] = v(n)
     for (const s of SIDES) for (const [n, name] of [['flex', 'armFlex'], ['abd', 'armAbd'], ['rot', 'armRot'], ['elbow', 'elbow']]) body[`${s}.${n}`] = v(name + s.toUpperCase())
     let state: Frame['state'] = p.kind === 'halt' ? 'run' : 'walk'
