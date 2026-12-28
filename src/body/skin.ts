@@ -23,6 +23,8 @@ export interface SkinData {
   skinWeight: Float32Array
   /** the average body, then what one unit of each number of a person adds */
   columns: Float32Array[]
+  /** for each column the stretches of numbers that are not zero, as first and end */
+  touches: Uint32Array[]
   /** the net as it is worn: the same triangles with the feet hidden, then two shoes, left and right */
   worn: { indices: Uint32Array; mark: Uint8Array; skinIndex: Uint16Array }
   feet: { foot: number[]; hem: number[] }[]
@@ -45,7 +47,18 @@ export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
   const skinIndex = Uint16Array.from(file.array('skinIndex'))
   const arm = BONES.map((name) => /upperarm|lowerarm|hand|thumb|index|middle|ring|pinky/.test(name))
   const [band, bentBand] = [0.05, 0.1].map((reach) => waistband(indices, columns[0], (v) => !arm[skinIndex[v * 4]], (t) => mark[t] === MARK.shirt, (t) => mark[t] === MARK.shorts, reach))
-  return { count, indices, mark, skinIndex, skinWeight, columns, band, bentBand, ...dress(count, indices, mark, skinIndex, columns[0]) }
+  return { count, indices, mark, skinIndex, skinWeight, columns, touches: columns.map(stretches), band, bentBand, ...dress(count, indices, mark, skinIndex, columns[0]) }
+}
+
+/** Zeros between two stretches are cheaper to add than to go round when there are few. */
+const FEW = 24
+function stretches(column: Float32Array): Uint32Array {
+  const list: number[] = []
+  for (let i = 0; i < column.length; i++) if (column[i]) {
+    if (list.length && i - list[list.length - 1] < FEW) list[list.length - 1] = i + 1
+    else list.push(i, i + 1)
+  }
+  return Uint32Array.from(list)
 }
 
 function dress(count: number, indices: Uint32Array, mark: Uint8Array, skinIndex: Uint16Array, average: Float32Array): Pick<SkinData, 'worn' | 'feet'> {
@@ -72,8 +85,8 @@ function dress(count: number, indices: Uint32Array, mark: Uint8Array, skinIndex:
 export function bare(data: SkinData, numbers: ArrayLike<number>, out = new Float32Array(data.count * 3)): Float32Array {
   out.set(data.columns[0])
   for (let c = 1; c < data.columns.length; c++) {
-    const w = numbers[c], column = data.columns[c]
-    if (w) for (let i = 0; i < out.length; i++) out[i] += w * column[i]
+    const w = numbers[c], column = data.columns[c], touches = data.touches[c]
+    if (w) for (let t = 0; t < touches.length; t += 2) for (let i = touches[t], end = touches[t + 1]; i < end; i++) out[i] += w * column[i]
   }
   return out
 }
