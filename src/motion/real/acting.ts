@@ -86,7 +86,7 @@ const during = (t: number, [from, long]: readonly number[]) => gentle((t - from)
 /** Where the elbows go down there, out, down and back: over the knees of somebody who squats, nearly hanging for somebody who stoops. Higher up they hang. */
 const SQUAT = [0.95, -0.2, 0.05], STOOP = [0.62, 0.28, 0.38]
 /** a small round thing between thumb and fingers: its middle along the fingers, off the palm and towards the thumb, in palms, and how closed the hand is. Found on the skin. */
-const PINCH = { along: 1, off: 0.26, thumb: 0.02, fist: 0.05 }
+const PINCH = { along: 1.15, off: 0.44, thumb: 0.02, fist: 0.05 }, HELD = { along: 0.75, off: 0.2, thumb: -0.04, fist: 0.05 }
 /** how far the trunk leans at most: the recorded stoops reached 88 to 96 degrees */
 const MOST = 96 * deg
 /** how low the hips come above the ankles for a lift, in legs: the recorded ones came to 0.46 to 0.53 with bent knees */
@@ -251,7 +251,7 @@ export class Acting extends Playing {
     this.lags = lead < 0 ? { l: -apart, r: apart } : { l: apart, r: -apart }
     this.weighs.side = (a.odd ?? 0) < 0 ? -1 : 1
     const old = clamp((a.age - 50) / 25, 0, 1), own = 1 + TAKES.each * (a.calm ?? 0)
-    if (a.piece.kind === 'crouch') this.takes = { down: own * (1 + TAKES.old.down * old), up: own * (1 + TAKES.old.up * old) }
+    if (a.piece.kind === 'crouch' || a.thing?.round) this.takes = { down: own * (1 + TAKES.old.down * old), up: own * (1 + TAKES.old.up * old) }
     this.thing = a.thing
     this.free = a.free
     this.hand = a.hand ?? 'r'
@@ -278,7 +278,12 @@ export class Acting extends Playing {
         while (this.extra < 0.7 && this.room.weight(this.bodyAt(piece.low, this.deep, this.extra), feet, yaw, [0, feet.l[1] + 0.4 * this.leg, middle + 0.35 * this.leg], 0) < middle + AHEAD) this.extra += 0.01
       }
     }
-    if (this.kind === 'lift' && a.thing) {
+    if (this.kind === 'lift' && a.thing?.round) {
+      const { deep, extra, back, spot } = this.stoop(a.thing)
+      Object.assign(this, { deep, extra, back })
+      this.spot = spot
+    }
+    if (this.kind === 'lift' && a.thing && !a.thing.round) {
       this.slow = 1 + 0.6 * smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.2)
       const plan = this.plan(a.thing)
       this.deep = plan.deep
@@ -297,7 +302,7 @@ export class Acting extends Playing {
       while (extra < 0.5 && lacks(extra) > 0) extra += 0.01
       this.extra = extra
     }
-    if (this.kind === 'lift' && a.thing) {
+    if (this.kind === 'lift' && a.thing && !a.thing.round) {
       // the hands are beside the box before they are as low as its top
       const high = (t: number) => (Math.min(piece.at('wristYL', t), piece.at('wristYR', t)) - Math.min(piece.at('wristYL', piece.low), piece.at('wristYR', piece.low))) * this.leg
       let side = piece.low - 0.12
@@ -414,6 +419,21 @@ export class Acting extends Playing {
     return { l: s('l'), r: s('r') }
   }
 
+  /** On both feet to something light on the floor, for whoever does not trust one leg: hips down and trunk ahead until the right arm has the last of the way. */
+  private stoop(thing: Thing): { deep: number; extra: number; back: number; spot: Vec3 } {
+    const { piece, room, leg: L } = this, g = this.hand, feet = this.ankles(), { l, r } = piece.stands, yaw = { l: l.at(-1)!.yaw, r: r.at(-1)!.yaw }, low = piece.low, middle = (feet.l[2] + feet.r[2]) / 2, half = thing.size[1] / 2
+    const toes = Math.max(...SIDES.flatMap((s) => piece.stands[s].map((f) => f.z + this.shape.toe * Math.cos(f.yaw))))
+    // before the toes, between the feet and nearer to the hand that takes it
+    const spot: Vec3 = [feet[g][0] + (g === 'l' ? 1 : -1) * 0.08, half, toes + half + 0.05], { along, out } = this.towards(0), off = this.pinched(along, out, room.palm, g), wrist = spot.map((v, k) => v - off[k]) as Vec3
+    const lacks = (deep: number, extra: number, back: number) => { const s = room.joints(this.bodyAt(low, deep, extra, back), feet, yaw).shoulder[g]; return Math.hypot(...s.map((v, k) => v - wrist[k])) - 0.95 * room.reach }
+    let deep = 0.6, extra = 0, back = 0
+    for (let turn = 0; turn < 4; turn++) {
+      for (deep = 0.5; deep < 0.72 && lacks(deep, 0.35, back) > 0; ) deep += 0.02
+      for (extra = 0; extra < 1.4 && lacks(deep, extra, back) > 0; ) extra += 0.02
+      back = clamp(back + 1.15 * (room.weight(this.bodyAt(low, deep, extra, back), feet, yaw, wrist, 0) - middle - this.shape.ball * 0.8), 0, 0.22 * L)
+    }
+    return { deep, extra, back, spot }
+  }
   /** How deep, where the box stands and which way it goes up. */
   private plan(box: Thing) {
     const { piece, room, leg: L } = this, [w, h, d] = box.size, feet = this.ankles(), yaw = { l: piece.stands.l.at(-1)!.yaw, r: piece.stands.r.at(-1)!.yaw }, x = (feet.l.at(0)! + feet.r.at(0)!) / 2, low = piece.low
@@ -503,14 +523,14 @@ export class Acting extends Playing {
   }
 
   /** from the wrist to the middle of what is pinched, for a hand with its fingers along `d` and its back towards `u` */
-  private pinched(d: Vec3, u: Vec3, palm: number, side: Side): Vec3 {
-    const g = side === 'l' ? 1 : -1, w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], r = this.thing!.size[0] / 2
-    return [0, 1, 2].map((k) => d[k] * PINCH.along * palm - u[k] * (PINCH.off * palm + r) + g * w[k] * PINCH.thumb * palm) as Vec3
+  private pinched(d: Vec3, u: Vec3, palm: number, side: Side, held = 0): Vec3 {
+    const g = side === 'l' ? 1 : -1, w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], r = this.thing!.size[0] / 2, of = (n: 'along' | 'off' | 'thumb') => mix(PINCH[n], HELD[n], held)
+    return [0, 1, 2].map((k) => d[k] * of('along') * palm - u[k] * (of('off') * palm + r) + g * w[k] * of('thumb') * palm) as Vec3
   }
   /** Something light goes where the hand goes, from the moment it is taken. */
   follow(f: { world: World }, rig: Rig) {
     if (!this.spot || !this.thing || this.t <= this.piece.low) return
-    const s = this.hand, h = handFrame(rig, s), to = this.pinched(h.d, h.u, h.palm, s), k = bone(`hand_${s}`), q = f.world.rotation[k], p = f.world.position[k]
+    const s = this.hand, h = handFrame(rig, s), to = this.pinched(h.d, h.u, h.palm, s, gentle((this.t - this.piece.low - 0.1) / 0.6)), k = bone(`hand_${s}`), q = f.world.rotation[k], p = f.world.position[k]
     const on = rotate(q, to)
     const at = [p[0] + on[0], p[1] + on[1], p[2] + on[2]] as Vec3
     // what the hand was off as it closed goes away while it rises
@@ -547,6 +567,11 @@ export class Acting extends Playing {
       const [goes, lies, leaves, hangs] = (this.arms ??= this.along())
       const along = (late: number) => gentle((t - goes - late) / (Math.min(lies + late, this.piece.low - 0.02) - goes - late)) * (1 - gentle((t - leaves - late) / (hangs - leaves)))
       this.holdThighs(now, { l: along(this.lags.l), r: along(this.lags.r) })
+    }
+    if (this.kind === 'lift' && this.spot) {
+      // the recorded hands went for a box: these hang, and one goes to what lies there while the other bends to stay off the floor
+      const b = now.body, e = rest!.body, share = 1 - now.still, lean = b.tilt + b.flex - e.tilt - e.flex
+      for (const s of SIDES) for (const n of ['flex', 'abd', 'rot', 'elbow']) b[`${s}.${n}`] = e[`${s}.${n}`] + share * lean * (n === 'flex' ? 0.85 : n === 'elbow' && s !== this.hand ? 0.75 : 0)
     }
     if (this.top) this.hoist(now)
     if (this.way) this.holdBox(now)

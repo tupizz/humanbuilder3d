@@ -325,6 +325,22 @@ test.each(Object.entries(FIVE))('%s goes round the thighs with the hands to crou
   }
 })
 
+test.each([['man', false], ['old', true], ['heavy', true]] as const)('%s picks something light up from the floor, on both feet: %s', (name, both) => {
+  const { person, rig } = body(FIVE[name]), m = new People(rig, person, known, drawOf(1)), ball: Thing = { size: [0.07, 0.07, 0.07], mass: 0.1, at: [0, 0, 0], yaw: 0, roll: 0, round: true }
+  m.advance(1 / FPS)
+  m.prepare('pick', ball)
+  m.act()
+  let low = 9, feet = 0, far = 0, up = 0
+  for (let i = 0; i < 7 * FPS; i++) {
+    const { world, contact } = m.advance(1 / FPS), wrist = world.position[bone('hand_r')], gap = Math.hypot(...wrist.map((v, k) => v - ball.at[k]))
+    if (wrist[1] < low) (low = wrist[1]), (feet = Number(contact.l) + Number(contact.r))
+    if (ball.at[1] > 0.1) (up = ball.at[1]), (far = Math.max(far, gap))
+  }
+  expect(feet).toBe(both ? 2 : 1)
+  expect(up).toBeGreaterThan(0.5)
+  expect(far).toBeLessThan(0.17)
+})
+
 test.each(['man', 'small'] as const)('%s: a box goes up to the shoulder along the body, not at the length of the arms', (name) => {
   const { person, rig } = body(FIVE[name]), m = new People(rig, person, known, drawOf(1)), size: Vec3 = [0.32, 0.24, 0.24], box: Thing = { size, mass: 4, at: [0, 0, 0], yaw: 0, roll: 0 }
   m.advance(1 / FPS)

@@ -273,7 +273,9 @@ export class People {
   private next?: Acting
   /** Gets something done standing ready without starting it, so that its thing lies where it will be taken. `known.need('acts')` comes first. */
   prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false, depth = 1): Acting {
-    const { lib, Doing } = this.known, all = lib.pieces.filter((p) => p.kind === kind)
+    const { lib, Doing } = this.known, of = (k: string) => lib.pieces.filter((p) => p.kind === k), lean = (p: Recorded) => { const at = Math.round((p.low ?? 0) / p.step); return p.rows[lib.names.indexOf('tilt')][at] + p.rows[lib.names.indexOf('flex')][at] }
+    // a leg behind is for those who trust the other one: from 60 on, or heavy, people keep both feet down and stoop, as the two who bent their backs most for a box
+    const both = kind === 'pick' && (this.person.age >= 60 || this.rig.measures.bmi >= 30), all = both ? of('lift').sort((a, b) => lean(b) - lean(a)).slice(0, 2) : of(kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
     const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn }
