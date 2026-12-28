@@ -232,7 +232,7 @@ export class Learned {
   /** A foot in the air over stairs, as the engine does it: it rises early for an edge ahead, leaves one behind slowly, and waits behind an edge it is still under. */
   private clearEdges(goal: FootGoal, off: { raised: number; rate: number; back: number; high?: number }, to: Step, top: number, u: number, dt: number) {
     const x = Math.sin(to.heading), z = Math.cos(to.heading), left = Math.max(0, to.strike - this.time), s = goalSole(this.shape, goal), points = [s.heel, s.ball, s.toe], floor = (p: Vec3, d: number) => this.mover.ground(p[0] + x * d, p[2] + z * d)
-    const end = smooth((1 - u) * (to.kind === 'up' ? 12 : 4)), clear = 0.016 * smooth(u * 5) * (to.kind === 'up' ? end : smooth((1 - u) * 5)), late = (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5, down = (1 - smooth((1 - u) * 4)) * 0.3, early = (1 - smooth(u * 3)) * 0.25, most = 2 * dt
+    const end = smooth((1 - u) * (to.kind === 'up' ? 12 : 4)), clear = 0.016 * smooth(u * 5) * (to.kind === 'up' ? end : smooth((1 - u) * 5)), late = (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5, down = (1 - smooth((1 - u) * 4)) * 0.3, early = (1 - smooth(u * (to.kind === 'up' ? 4 : 3))) * 0.25, most = 2 * dt
     let need = 0
     // the filter below comes late: on its way down the foot is asked where it will be a sixtieth of a second on
     const sinks = off.high === undefined || to.kind !== 'down' ? 0 : clamp(off.high - goal.ankle[1], 0, 2 * dt) / dt / 60
