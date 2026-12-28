@@ -26,7 +26,7 @@ import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, TAU, wr
  *  A run has none: with both feet off the floor nothing can hurry the body or hold it back.
  *  It is what makes hip and knee bend as in the recordings once feet and mass are the engine's; found by fit.ts, and `ahead` of the walk and of
  *  the way down again over seven bodies that carry themselves differently, as far as the rise of the slowest walk allows. */
-export const FIT = { walk: { up: 0.0036, ahead: 0.023 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 }, up: { up: 0.064, ahead: 0 }, down: { up: 0, ahead: 0.023 } }
+export const FIT = { walk: { up: 0.0036, ahead: 0.02 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 }, up: { up: 0.064, ahead: 0 }, down: { up: 0, ahead: 0.023 } }
 /** The faster the walk, the further the hips of people are ahead of a mass on a stick: what is added to a walk faster than `from` for each
  *  unit of speed over sqrt(g * leg). Without it a quick walk was carried 2.5 cm behind, and the leg in front pulled it down onto bent knees. */
 const QUICK = { from: 0.44, most: 0.16, up: 0.1, ahead: 0.25 }
