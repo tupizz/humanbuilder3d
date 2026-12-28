@@ -124,8 +124,8 @@ const raised = ({ arms }: Relax, m: Float64Array) => arms.map(({ along, joint, t
 
 let points = new Float64Array(0), smoothed = [points, points]
 
-/** Adds to `offset`, which moves the skin before the bones do. `turns` holds the blended matrix of every vertex. */
-export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array, turns = blend(matrices, skinIndex, skinWeight)): void {
+/** Adds to `offset`, which moves the skin before the bones do. `turns` holds the blended matrix of every vertex in `read`. */
+export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array, turns = blend(matrices, skinIndex, skinWeight, area.read)): void {
   const { read, vertex, share, relief, spread, side, pit, scale } = area, lift = raised(area, matrices)
   if (points.length < read.length * 3) {
     points = new Float64Array(read.length * 3)
