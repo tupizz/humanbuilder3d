@@ -8,7 +8,7 @@ import { free, WAYS, type Hold, type Way } from './touch.ts'
 import waits from './waits.json' with { type: 'json' }
 
 export type Rest = 'hang' | 'crossed' | 'behind' | 'front' | 'hips' | 'hip l' | 'hip r'
-/** `holds`: what each hand lies on, nothing being '', and from which sample on */
+/** `lively`: from the calm, the middle or the restless third of the fifty people, 0 to 2. `holds`: what each hand lies on, nothing being '', and from which sample on */
 interface Piece { from: Rest; to: Rest; lively: number; holds: Record<Side, [Way | '', number][]>; curves: number[][] }
 interface Library { every: number; keys: string[]; pieces: Piece[] }
 /** `steady`: the weight stays on its leg long enough to put the other foot somewhere else. */
@@ -220,7 +220,7 @@ export class Wait {
       // how far the arms and the trunk would have to jump
       const jump = first ? 0 : library.keys.reduce((s, k, i) => s + ((this.value(piece, mirrored, i, 0) - this.last[i]) * (k === 'left' || / rot$/.test(k) ? 0.5 : 1)) ** 2, 0) ** 0.5
       const legs = this.old ? loaded(piece) * 4 : 0
-      const score = -jump / 22 - legs - same - Math.abs(piece.lively - this.lively) * 5 + Math.log(this.fond[to]) + (this.old ? 0 : Math.min(0, CALM - this.idle - calm(piece) * library.every) / DULL) - Math.log(-Math.log(draw.next() || 1e-9))
+      const score = -jump / 22 - legs - same - Math.abs((piece.lively + 0.5) / 3 - this.lively) * 5 + Math.log(this.fond[to]) + (this.old ? 0 : Math.min(0, CALM - this.idle - calm(piece) * library.every) / DULL) - Math.log(-Math.log(draw.next() || 1e-9))
       if (score > top) (top = score), (best = { piece, mirrored })
     }
     if (!best) {

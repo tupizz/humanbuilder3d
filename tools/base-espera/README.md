@@ -81,3 +81,11 @@ That critic saw the wait alone, before looks, the ball and the turns were joined
 ## Licence
 
 MIT License, Copyright (c) [2026] [Eneko Atxa landa]. The whole notice is in `LICENSE-staystill.txt`.
+A copy lies next to `src/life/waits.json`.
+
+## The people behind it
+
+They may ask for their data to be removed.
+`waits.json` names nobody: a piece says only whether it comes from the calm, the middle or the restless third.
+Two pieces of one person can still be told where one ends in the very moment the other begins.
+`cut.py` knows who each piece is from while it runs, so leaving somebody out there and running it again takes them out.

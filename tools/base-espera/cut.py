@@ -1,7 +1,7 @@
 """MOTION_DATA=<folder> python -I -B cut.py: short pieces of many people waiting, for src/life/waits.json.
 
 A piece begins and ends in a quiet moment with the feet where they were, and goes from one way of holding the arms to
-another or stays in one. No file tells who a piece is from: only how lively that person was among the fifty.
+another or stays in one. No file tells who a piece is from: only whether that person was among the calm, the middle or the restless third of the fifty.
 """
 import json
 import os
@@ -108,7 +108,7 @@ if __name__ == '__main__':
     pieces = []
     for c in kept:
         rows = [np.round(c['curves'][k][c['i']:c['j'] + 1:EVERY] * (100 if k in ('left', 'ahead') else 1)).astype(int).tolist() for k in KEYS]
-        pieces.append({'from': c['from'], 'to': c['to'], 'lively': round(c['lively'], 2), 'holds': holds(c['names'], c['i'], c['j'], c['from'], c['to']), 'curves': rows})
+        pieces.append({'from': c['from'], 'to': c['to'], 'lively': min(2, int(c['lively'] * 3)), 'holds': holds(c['names'], c['i'], c['j'], c['from'], c['to']), 'curves': rows})
     json.dump({'every': EVERY / RATE, 'keys': KEYS, 'pieces': pieces}, open(sys.argv[1] if len(sys.argv) > 1 else 'src/life/waits.json', 'w'), separators=(',', ':'))
     print(len(found), 'found,', len(kept), 'kept from', len({c['who'] for c in kept}), 'people,', round(sum(c['took'] for c in kept) / RATE), 's')
     for way in sorted({(c['from'], c['to']) for c in kept}):
