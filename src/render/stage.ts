@@ -129,9 +129,11 @@ function grain(): THREE.DataTexture {
 /**
  * The shadow of a window. Every layer of `EDGE` counts only what stands between its own distance and that of the next,
  * so no place is counted twice and a wide edge never finds the skin it falls on.
+ * The four pixels of a square read a quarter of a step apart and share the mean, so each shows four times the readings it pays for.
  */
 const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
-  const own = texture(noise, screenCoordinate.xy.div(GRAIN)).level(float(0)).x.toVar(), spin = own.mul(2 * Math.PI)
+  const pixel = screenCoordinate.xy.floor(), odd = pixel.mod(2).toVar()
+  const own = texture(noise, pixel.div(2).floor().add(0.5).div(GRAIN)).level(float(0)).x.add(odd.x.mul(0.25)).add(odd.y.mul(0.5)).fract().toVar(), spin = own.mul(2 * Math.PI)
   // where one layer ends and the next begins lies elsewhere for every reading, or a line of light would show there
   const about = (t: number) => own.add(t * 0.618).fract().mul(1.2).add(0.4)
   const dark = EDGE.reduce<F>((sum, { from, wide, taps: all }, i) => {
@@ -142,8 +144,9 @@ const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture
       sum = sum.add((next ? lit(next.from) : float(1)).sub(lit(from)).div(taps)) as F
     }
     return sum
-  }, float(0) as F)
-  return dark.oneMinus().clamp(0, 1)
+  }, float(0) as F).toVar()
+  const half = float(0.5).sub(odd)
+  return dark.add(dark.dFdx().mul(odd.x.dFdx()).mul(half.x)).add(dark.dFdy().mul(odd.y.dFdy()).mul(half.y)).oneMinus().clamp(0, 1)
 })
 
 /** How dark the shadow of the lamp lies on the floor, how far from a sole it has mostly gone, and the dark under a foot that stands on it. */
