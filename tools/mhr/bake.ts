@@ -95,13 +95,14 @@ export function bake(m: Mhr) {
   const thin = bones(learned, m.triangles, at, share, NOTCH), drawn = Float32Array.from(hands.plate, (d, i) => d + hands.knuckles[i] + thin.relief[i] + thin.throat[i] + thin.forearm[i])
   column('relief').set(thin.relief)
   column('throat').set(thin.throat)
-  const strong = muscles(own.average, m.triangles, at, share), sag = hanging(own.average, at, share), trained = Float32Array.from(sag, (d, i) => Math.abs(d) + Math.abs(strong.bulk[i]) + Math.abs(strong.chest[i]) + Math.abs(strong.cut[i]))
+  const strong = muscles(own.average, m.triangles, at, share), sag = hanging(own.average, at, share), trained = Float32Array.from(sag, (d, i) => Math.abs(d) + Math.abs(strong.bulk[i]) + Math.abs(strong.chest[i]) + Math.abs(strong.cut[i]) + Math.abs(strong.soft[i]))
   column('muscle').set(strong.bulk)
   column('chest').set(strong.chest)
   column('cut').set(strong.cut)
   column('hang').set(sag)
+  column('soft').set(strong.soft)
   const leg = legs(own.average, at, arm)
-  ;(['bow', 'calfUp', 'calfBack', 'thighFront'] as const).forEach((name) => column(name).set(leg[name]))
+  ;(['bow', 'calfUp', 'calfBack', 'thighFront', 'kneeFore'] as const).forEach((name) => column(name).set(leg[name]))
   for (let i = 0; i < n; i++) own.average[i] += drawn[i]
 
   // the forms slid the skin and the hems with it: the hems go back to where they were cut, on the new shape
@@ -112,6 +113,6 @@ export function bake(m: Mhr) {
   })
   const rows = [own.average, ...own.columns, ...shapes, carry(face), ...sizes], settled = settle(rows, own.average, m.triangles, lift, hip - 0.02, at('l_upleg')[0], trunk), columns = settled.slice(1, 1 + FORMS.length)
 
-  return { rest, still, mark, learned, ours: ours.map((v, i) => +(!!v || !!lift[i] || [0, 1, 2].some((k) => drawn[i * 3 + k] || trained[i * 3 + k] || leg.bow[i * 3 + k]))), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
+  return { rest, still, mark, learned, ours: ours.map((v, i) => +(!!v || !!lift[i] || [0, 1, 2].some((k) => drawn[i * 3 + k] || trained[i * 3 + k] || leg.bow[i * 3 + k] || leg.kneeFore[i * 3 + k]))), average: settled[0], forms: columns, shapes: settled.slice(1 + FORMS.length, 2 + FORMS.length + BODY_NUMBERS), sizes: settled.slice(2 + FORMS.length + BODY_NUMBERS), joints, jointSizes, carry, turn }
 }
 export type Baked = ReturnType<typeof bake>

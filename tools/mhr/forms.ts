@@ -4,7 +4,7 @@
  */
 import type { V3 } from './algebra.ts'
 
-export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh', 'hand', 'handTaper', 'handHeel', 'knuckles', 'flesh', 'relief', 'throat', 'muscle', 'chest', 'cut', 'hang', 'bow', 'calfUp', 'calfBack', 'thighFront'] as const
+export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh', 'hand', 'handTaper', 'handHeel', 'knuckles', 'flesh', 'relief', 'throat', 'muscle', 'chest', 'cut', 'hang', 'bow', 'calfUp', 'calfBack', 'thighFront', 'kneeFore', 'soft'] as const
 export type Form = (typeof FORMS)[number]
 /** How much of each is already in the average body; its number says how much more or less a person has. */
 const TYPICAL: Partial<Record<Form, number>> = { seat: 0.82, waist: 1, knee: 1 }
@@ -76,7 +76,7 @@ export function forms(average: Float32Array, at: (joint: string) => V3, share: (
   for (let v = 0; v < n; v++) {
     const x = typical[v * 3], wide = Math.abs(x), y = typical[v * 3 + 1] - hip, z = typical[v * 3 + 2], trunk = 1 - arm[v], front = (1 - behind(x, z)) * line([-0.05, 0], [0.06, 1])(z)
     made.ribs[v * 3 + 2] = line([0.1, 0], [0.22, 1], [0.35, 0])(y) * front * trunk * line([0.05, 1], [0.17, 0])(wide)
-    made.belly[v * 3 + 2] = line([-0.04, 0], [0.06, 1], [0.15, 1], [0.31, 0])(y) * front * trunk * line([0.05, 1], [0.17, 0])(wide)
+    made.belly[v * 3 + 2] = line([-0.1, 0], [0.07, 1], [0.15, 1], [0.31, 0])(y) * front * trunk * line([0.05, 1], [0.17, 0])(wide)
     made.back[v * 3 + 2] = line([0.03, 0], [0.14, 1], [0.21, 1], [0.36, 0])(y) * behind(x, z) * trunk
     // the cut through a real waist is squarer than an ellipse: its four corners stand out, breadth and depth stay
     const reach = Math.hypot(x / 1.45, z - 0.03) || 1, sx = x / 1.45 / reach, sz = (z - 0.03) / reach, corner = line([-0.02, 0], [0.11, 1], [0.19, 1], [0.33, 0])(y) * (2 * sx * sz) ** 2 * trunk

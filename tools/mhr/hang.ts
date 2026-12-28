@@ -10,8 +10,8 @@ export function hanging(skin: Float32Array, at: (joint: string) => V3, share: (n
     const x = skin[v * 3], y = skin[v * 3 + 1] - hip, z = skin[v * 3 + 2], wide = Math.abs(x), side = Math.sign(x), trunk = 1 - anyArm[v]
     if (trunk <= 0) continue
     const front = line([0, 0], [0.07, 1])(z) * line([0.09, 1], [0.18, 0.25])(wide), beside = line([0.06, 0], [0.13, 1])(wide) * line([0.02, 1], [0.12, 0.3])(z)
-    // the belly is fullest under the navel and turns in sharply over the groin
-    row[v * 3 + 2] += trunk * front * 0.012 * line([-0.07, 0], [0.0, 0.1], [0.08, 1], [0.13, 0.3], [0.2, -0.7], [0.3, 0])(y)
+    // the belly is fullest under the navel and comes round to the groin in one curve
+    row[v * 3 + 2] += trunk * front * 0.012 * line([-0.13, 0], [-0.07, 0.7], [-0.01, 1.15], [0.08, 1], [0.13, 0.3], [0.2, -0.7], [0.3, 0])(y)
     row[v * 3 + 1] -= trunk * front * 0.015 * line([0, 0], [0.07, 1], [0.14, 0.8], [0.25, 0])(y)
     // the flank lies over the band, with a second soft roll under the shoulder blade
     row[v * 3] += side * trunk * beside * (0.013 * line([0.045, 0], [0.12, 1], [0.17, 0.5], [0.225, -0.4], [0.27, 0])(y) + 0.005 * bell(y - 0.3, 0.03))
