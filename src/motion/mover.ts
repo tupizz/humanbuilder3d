@@ -43,7 +43,7 @@ const DRESSED = 0.02, WIDEST = { waist: 1.2, hip: 1.3 }
 /** how much of the way from the shoulder to the side of the thigh a hand at rest takes up with its bent fingers, metres, and how far down the thigh it hangs */
 const CURLED = 0.1, HANGS = 0.35
 /** how far the middle of the hips is from under the middle of the shoulders, towards the left one, and each thigh, where a hand hangs, from under its shoulder, outwards; metres */
-function hipsUnder({ position }: World): { hips: number; l: number; r: number } {
+function hipsUnder(position: World['position']): { hips: number; l: number; r: number } {
   const at = (n: string) => position[bone(n)], sl = at('upperarm_l'), sr = at('upperarm_r'), x = sl[0] - sr[0], z = sl[2] - sr[2], long = Math.hypot(x, z), over = (p: Vec3) => (p[0] * x + p[2] * z) / long
   const [hl, hr, tl, tr] = [at('thigh_l'), at('thigh_r'), at('calf_l'), at('calf_r')].map(over)
   return { hips: (hl + hr - over(sl) - over(sr)) / 2, l: mix(hl, tl, HANGS) - over(sl), r: over(sr) - mix(hr, tr, HANGS) }
@@ -1647,7 +1647,7 @@ export class Mover {
     const wide = Math.max(m.breadth.hip / 2, m.breadth.waist / 2) + 0.035 - m.joints.shoulder[0]
     const swings = Math.max(7 * deg, Math.asin(clamp(wide / (m.length.upperArm + m.length.forearm), 0, 0.6)) + 3 * deg)
     // standing they lie against shirt and trousers, which are widest a little below the elbow, and more to the side the hips have gone to under the shoulders
-    const under = this.frame ? hipsUnder(this.frame.world) : { hips: 0, l: 0, r: 0 }, aside = this.smoothed('hipsAside', under.hips, 5, dt), arm = m.girth.forearm / TAU
+    const under = hipsUnder(this.frame?.world.position ?? this.rig.rest), aside = this.smoothed('hipsAside', under.hips, 5, dt), arm = m.girth.forearm / TAU
     const opens = (s: Side) => Math.max(
       ...(['waist', 'hip'] as const).map((n) => Math.atan((m.breadth[n] / 2 + DRESSED + arm - m.joints.shoulder[0] + signOf(s) * aside) / (WIDEST[n] * m.length.upperArm))),
       Math.atan((this.smoothed(`thighOut_${s}`, under[s], 5, dt) + m.girth.thigh / TAU + CURLED) / (m.length.upperArm + m.length.forearm + m.length.hand / 2)),

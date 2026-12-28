@@ -50,6 +50,12 @@ describe.each(['lean', 'average', 'heavy', 'heavywoman'])('%s', (who) => {
 const MORE = { lean: 'lean', average: 'average', heavy: 'heavy', 'heavy woman': 'heavywoman', 'short woman of 25': 's=12&sx=0&a=25&h=1.5&f=0.25&m=18', 'very heavy man': 's=9&sx=1&a=40&h=1.75&f=0.48&m=24', 'very heavy woman': 's=5&sx=0&a=40&h=1.6&f=0.52&m=20', 'man of 75': 's=8&sx=1&a=75&h=1.7&f=0.28&m=20', 'tall man': 's=3&sx=1&a=25&h=1.95&f=0.15&m=22' }
 test.each(Object.entries(MORE))('%s: at rest the arms hang beside shirt and trousers, not in them, and not held away either', (name, who) => {
   const body = lap(who)
+  // the page shows them from their first frame, so nobody starts by letting their arms down
+  const fresh = moves(createRig(body.f.measures), body.f.person), aside = (s: 'l' | 'r') => { const { position: p } = fresh.current.world, [a, b] = [p[bone(`hand_${s}`)], p[bone(`upperarm_${s}`)]]; return Math.abs(a[0] - b[0]) }
+  fresh.advance(1 / 60)
+  const first = [aside('l'), aside('r')]
+  for (let i = 0; i < 90; i++) fresh.advance(1 / 60)
+  expect(Math.abs(aside('l') - first[0])).toBeLessThan(0.02), expect(Math.abs(aside('r') - first[1])).toBeLessThan(0.02)
   for (const loose of [undefined, 0, 0.5, 1]) {
     const m = moves(createRig(body.f.measures), body.f.person), arm = loose === undefined ? undefined : { kind: 'side' as const, loose }
     for (let i = 0; i < 300; i++) m.advance(1 / 60, arm && { rest: { l: arm, r: arm } })
