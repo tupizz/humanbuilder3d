@@ -15,7 +15,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | `src/life/attend.ts` | Where they look, and how much of chest, hips and feet goes with the head. |
 | `src/life/life.ts` | `step()` calls them in order, fills the `Ask` and writes `now.why`; `finish()` lays the learned part over the frame that comes back. |
 | `src/life/manner.ts` | What stays the same in one person: how they turn, how stiff the neck is, how the hands hang. |
-| `src/life/ease.ts` | `atEase(person)`: the angles of one still rest, for pages and sheets. It is solved once, without the engine: about 3 ms each here. |
+| `src/life/ease.ts` | `atEase(person)`: the angles of one still rest, for pages and sheets, as uneven at hips and shoulders as fifty recorded people. It is solved once, without the engine: about 3 ms each here. |
 | `src/life/look.ts` | `EYES_ALONE`: the eyes turn at most 15 degrees, then the head comes along. |
 | `src/life/chance.ts` | Waits with a long tail, one stream of draws for each part of each person. |
 | `src/life/cast.ts`, `ball.ts`, `waiting.ts` | Who waits and where, the ball, and all of them on one clock of 1/60 s. |
