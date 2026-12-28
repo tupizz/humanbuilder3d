@@ -4,7 +4,7 @@ import { MARK } from '../body/skin.ts'
 import type { NeckPlan } from './join.ts'
 
 /** How far below the cut it reaches, and the longest edge it leaves; metres on the average body. */
-const REACH = 0.06, LONGEST = 0.009
+const REACH = 0.06, LONGEST = 0.006
 
 /**
  * The triangles of the body in the band go over to the head, which already follows the body, and are divided there.
