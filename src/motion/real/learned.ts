@@ -25,7 +25,7 @@ import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, TAU, wr
 /** Hips up and ahead of the plan, shares of the leg: a steady part and, in the walk, one that comes and goes with every step.
  *  A run has none: with both feet off the floor nothing can hurry the body or hold it back.
  *  It is what makes hip and knee bend as in the recordings once feet and mass are the engine's; found by fit.ts. */
-export const FIT = { walk: { up: 0.0036, ahead: 0.0157 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 }, up: { up: 0.04, ahead: 0 }, down: { up: 0, ahead: 0.02 } }
+export const FIT = { walk: { up: 0.0036, ahead: 0.0157 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 }, up: { up: 0.064, ahead: 0 }, down: { up: 0, ahead: 0.02 } }
 /** The faster the walk, the further the hips of people are ahead of a mass on a stick: what is added to a walk faster than `from` for each
  *  unit of speed over sqrt(g * leg). Without it a quick walk was carried 2.5 cm behind, and the leg in front pulled it down onto bent knees. */
 const QUICK = { from: 0.44, most: 0.16, up: 0.1, ahead: 0.25 }
@@ -56,6 +56,8 @@ function thrown(from: Fall, T: number, leaves: number, lands: number, flight: nu
 const COMMON = { riser: 0.162, leaves: 0.62, share: 0.55 }
 /** how quickly the hips may come down for a foot that is in the air or about to leave, metres a second */
 const SINK = 0.3
+/** halfway from one tread to the next above it people have risen less than half of a riser, by this share of one: the knee that carries them is still bent */
+const HEAVY = 0.22
 /** how quickly the height of the body follows the treads, a second */
 const CARRY = 14
 /** how much faster than planned a foot may roll off the floor */
@@ -400,7 +402,8 @@ export class Learned {
       // people rise or sink from the moment they land on a tread, before the other foot has left the last one: until that foot has a
       // plan, the floor ahead says how high the next tread is
       const ahead = over?.y ?? (under.kind === 'up' ? Math.max : Math.min)(under.y, next()), ends = over?.strike ?? under.strike + under.time
-      const line = mix(under.y, ahead, clamp((this.time - under.strike) / Math.max(0.1, ends - under.strike), 0, 1))
+      const part = clamp((this.time - under.strike) / Math.max(0.1, ends - under.strike), 0, 1)
+      const line = mix(under.y, ahead, part - (under.kind === 'up' ? HEAVY * Math.sin(Math.PI * part) : 0))
       if (!planned) this.ramp = { to: goal, y: this.ramp.now - line, at: this.time - dt, now: this.ramp.now }
       tread = line + this.ramp.y * Math.exp(-10 * (this.time - this.ramp.at))
     } else {
