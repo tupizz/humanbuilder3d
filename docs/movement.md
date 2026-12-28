@@ -316,6 +316,24 @@ A new critic then compared page and old engine on five people, without knowing w
 The page moved better in 11 of 15 moments of the walk, our old engine in 1, and 3 were ties; of the crouch the page took 14 of 15 and 1 was a tie.
 In all five films of the walk the page happened to be on the same side, so a habit of that side would have helped it.
 The critic still found the crouch too still at the bottom and too quick on the way down for some of the five.
+
+Two more critics, each new and told nothing, compared our old engine with this one on 30 films: 25 of dressed people made by the library, and 5 of undressed figures who run and stop.
+Each action of each person was one vote.
+
+| | First critic: new, old, tie | What we changed after it, second critic |
+| --- | --- | --- |
+| walk | 0, 13, 2 | 5, 5, 5 |
+| run and stop, dressed | 0, 14, 1 | 11, 2, 2 |
+| run and stop, undressed | 0, 14, 1 | 12, 2, 1 |
+| turn on the spot | 0, 0, 5 | 0, 0, 5 |
+| crouch | 5, 7, 3 | 15, 0, 0 |
+| stairs | 0, 8, 7 | 0, 12, 3 |
+
+Between the two we repaired hands in the belly, the hips of a runner who stops, the wait before a crouch, and the hitch before stairs.
+The walk itself hardly changed between them, so part of the difference is the critic: we read the votes as a hint and the defects as the result.
+After the second one the toes were made to point down on the way to a tread below, and the hands to go round the thighs in a crouch.
+It still saw arms that hardly move on stairs and on the spot, somebody frozen while they are down, and a stop from a run that is too neat.
+
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 6, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
 
@@ -334,6 +352,8 @@ They came to it at 0.5 to 0.75 m/s in 96 approaches of six people from 1.5 to 2 
 Before, some ran on up the treads and a foot jolted by up to 190 g.
 On the last step before a flight the leg that swings gets long and pulls the hips down.
 They used to be let up again in one tick; now they go on for a moment and come up as on a spring, at a rate chosen for the least change.
+On the way to a tread below the toes point down by 19 to 22 degrees, as in people measured on common stairs.
+The people our curves come from went down treads of 41 to 44 cm with the foot nearly level, and a critic saw ours held out flat over the edge.
 From one tick of 1/60 s to the next, the way of the pelvis changes by at most 6 mm going up and 8 mm going down, in 70 approaches of seven walkers; it was 13 and 17 mm, and in our old engine 14 and 41 mm.
 
 Somebody who stops from a run sinks no lower than the people we have: their hips came down by 7 to 11 % of the leg in four recorded stops, ours by 8 to 11 %.
