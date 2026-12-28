@@ -13,8 +13,8 @@ const SETTLED = 5.6, LOADED = [0.35, 1.2] as const
 const WORTH = 0.05
 const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
 
-/** metres a recorded sway goes forward at most: the engine already stands with the mass 5 cm ahead of the ankles */
-const AHEAD = 0.03
+/** metres a recorded sway goes at most: further back the heels end, further forward the engine already stands 5 cm ahead of the ankles */
+const MOST = 0.03
 
 export class Stance {
   /** a free foot was put somewhere in this tick */
@@ -80,7 +80,7 @@ export class Stance {
       this.free = this.place(frame, over)
       this.stepped = !!this.free
     }
-    return { left, sway: [0, (now.ahead > 0 ? AHEAD * Math.tanh(now.ahead / AHEAD) : now.ahead) * share], free: this.free }
+    return { left, sway: [0, MOST * Math.tanh(now.ahead / MOST) * share], free: this.free }
   }
 
   /** Of a few places for the free foot that are worth a step, the one that brings the person back to where they began. */

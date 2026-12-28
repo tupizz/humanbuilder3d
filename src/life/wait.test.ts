@@ -1,6 +1,6 @@
 /** Twenty seconds with nothing happening, read from the finished poses of three groups of people. */
 import { readFileSync } from 'node:fs'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { readFolds } from '../body/folds.ts'
 import { restJoints } from '../body/rig.ts'
 import { bone } from '../body/skeleton.ts'
@@ -16,6 +16,7 @@ import { deg } from './chance.ts'
 import { skinOf } from './skin.ts'
 import { Shape } from './shape.ts'
 import { fit } from './touch.ts'
+import { Wait } from './wait.ts'
 import { Waiting } from './waiting.ts'
 
 const FOLDS = await readFolds(readFileSync(new URL('../body/data/folds-2.bin', import.meta.url)))
@@ -125,4 +126,26 @@ test('in the first group the man changes legs or arms at least twice, and the ol
   expect(changes(man)).toBeGreaterThanOrEqual(2)
   expect(Math.max(...chest) - Math.min(...chest)).toBeGreaterThan(5)
   expect(Math.max(...hips) - Math.min(...hips)).toBeGreaterThan(3)
+}, 30_000)
+
+test.each([0, 1, 2, 3, 4, 5, 6, 7])('the furthest sways of the recordings topple nobody of group %i', (number) => {
+  const step = Wait.prototype.step
+  let tick = 0
+  const spy = vi.spyOn(Wait.prototype, 'step').mockImplementation(function (this: Wait, ...given) {
+    return { ...step.apply(this, given), ahead: tick % 480 < 240 ? -0.09 : 0.07 }
+  })
+  const waiting = new Waiting(cast(number), true)
+  const start = waiting.people.map((p) => at(p.frame, 'pelvis')[1])
+  let away = 0, sunk = 0
+  for (; tick < 16 * 60; tick++) {
+    waiting.step()
+    waiting.people.forEach(({ frame }, i) => {
+      const hips = at(frame, 'pelvis')
+      sunk = Math.max(sunk, start[i] - hips[1])
+      for (const f of ['foot_l', 'foot_r']) away = Math.max(away, Math.hypot(at(frame, f)[0] - hips[0], at(frame, f)[2] - hips[2]))
+    })
+  }
+  spy.mockRestore()
+  expect(away).toBeLessThan(0.4)
+  expect(sunk).toBeLessThan(0.05)
 }, 30_000)
