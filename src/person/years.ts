@@ -35,7 +35,7 @@ export const YEARS = {
 /** Tapes hold softly in `solve.ts`: it pulls this much past the sizes above, so that the finished body has them. */
 export const PULL = {
   waist: cm([0.4, 0.8, 1, 1.5], [0.3, 0.9, 1.2, 1.7]),
-  seat: cm([1.1, 1.1, 1.7, 4], [0.5, 1.6, 2.5, 4.5]),
+  seat: cm([2.3, 2.3, 3.2, 5.5], [1.2, 2.9, 4, 5]),
   thigh: cm([-1.3, -6, -7.9, -3.7], [-1.4, -4.1, -9, -5.5]),
 }
 /** of what the waist gains, the share that its depth and its breadth gain (ANSUR II): the belly grows ahead */

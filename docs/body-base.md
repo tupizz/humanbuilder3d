@@ -70,10 +70,10 @@ Change of the tapes since 25 years at the survey's mean height and weight, less 
 
 | age | waist | seat | thigh | upper arm |
 | --- | --- | --- | --- | --- |
-| 45 | 0.0 / 0.0 | -0.8 / -0.3 | +0.8 / +0.8 | -0.1 / -0.1 |
-| 65 | +0.2 / +0.1 | -0.7 / -0.9 | +1.7 / +1.6 | -0.1 / -0.2 |
-| 75 | +0.2 / +0.3 | -0.9 / -1.4 | +1.7 / +1.6 | -0.1 / -0.1 |
-| 85 | -0.1 / -0.1 | -1.8 / -1.6 | +1.6 / +1.8 | -0.3 / -0.3 |
+| 45 | -0.1 / -0.1 | -0.3 / 0.0 | +1.0 / +0.9 | -0.1 / -0.1 |
+| 65 | +0.2 / 0.0 | -0.3 / -0.3 | +1.9 / +1.8 | -0.1 / -0.2 |
+| 75 | +0.2 / +0.1 | -0.4 / -0.7 | +1.9 / +1.8 | -0.1 / -0.1 |
+| 85 | -0.2 / -0.2 | -1.2 / -1.4 | +1.8 / +1.9 | -0.3 / -0.3 |
 
 Round of the upper back on the finished skin, steepest slope to steepest slope over 5 cm, 16 people each, women / men: 33 / 24 degrees at 25, 36 / 26 at 45, 40 / 33 at 65, 42 / 37 at 85.
 X-rays give 34 degrees under 40 years, 40 up to 60 and 48 over 60, measured on the vertebrae and not on the skin.
@@ -110,7 +110,7 @@ With both arms straight up a notch stays between shoulder and neck.
 With the arm 60 degrees ahead its inner side lies up to 23 mm inside the chest of a heavy woman, hidden where the two touch.
 In a crouch the worst of 40 people has 26 folded edges, most of them hidden in the crease of the armpit.
 The waistband moves the net a little, not the shape: 95 % of the breadths and depths around it change by less than 0.5 mm on a straight body and 0.8 mm on a bent one, the worst, at a crease in the flank of a heavy person, by 3 mm.
-Age and posture turn triangles over: 156 more in 200 drawn people than in the same people at 25, 124 of them on the pelvis, between the legs.
+Age and posture turn triangles over: 156 more in 200 drawn people than in the same people at 25, 121 of them on the pelvis, between the legs.
 At the ends of the spread of posture a few more turn on both thumbs and on the right index, at most 2 square millimetres, open hand only; we did not see them at normal size.
 In hard folds the light is that of a smoother skin. The groin looks flatter than it is and the back of the knee a little: long trousers hide both, short clothes will show them. Inside the elbow the difference is slight, and in a closed hand there is none to see.
 The backs of men start 10 degrees flatter than X-rays, and nearly everybody carries the head a little ahead, because the model's own body does.
