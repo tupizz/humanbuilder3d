@@ -11,7 +11,7 @@ import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
 import { prepareBase } from '../head/base/face.ts'
 import { shared } from '../motion/files.ts'
-import { move } from '../motion/moves.ts'
+import { curves, move, type CurveFile, type Shared } from '../motion/moves.ts'
 import { createRig } from '../motion/solver.ts'
 import { unpack } from '../head/base/file.ts'
 import { refineNeck } from '../person/band.ts'
@@ -30,10 +30,10 @@ export interface Fixed { plan: NeckPlan; mark: Uint8Array; atlas: Mips; folds: F
 export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: { beard: Roots; head?: Roots }; outfit?: Outfit; buildMs: number; hairMs: number; clothesMs: number }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
 export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
-/** `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. */
-export type Asked = { files: Record<FileName, string>; follows?: boolean } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number } | { fitted: Fitted[] } | { near: Person; id: number }
-/** `loaded` is the share of the files that has come, 0 to 1. */
-export type Answer = { fixed: Fixed } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; fitted: Fitted } | { id?: number; error: string }
+/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. */
+export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number } | { fitted: Fitted[] } | { near: Person; id: number }
+/** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
+export type Answer = { fixed: Fixed } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; fitted: Fitted } | { id?: number; error: string }
 
 const answer = (message: Answer) => postMessage(message)
 
@@ -63,6 +63,8 @@ let shop: ReturnType<typeof open> | undefined
 const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Made; step: 'lids' | 'moves' }[] = [], fits: { id: number; people: Person[]; pose?: Pose }[] = [], gone = new Set<number>()
 const breathe = () => new Promise((next) => setTimeout(next))
 let busy = false
+let given: Shared | undefined
+const movement = () => given ?? shared()
 
 /** Somebody new always comes first; how lids and clothes move is learnt when nobody waits. */
 async function work(): Promise<void> {
@@ -95,7 +97,7 @@ async function work(): Promise<void> {
           clothes.set(worn.shirt.positions)
           clothes.set(worn.trousers.positions, worn.shirt.positions.length)
           // all of them in one pose, or the arms would tell them apart
-          const pose = (wish.pose ??= move(createRig(measures), person, shared()).current.pose)
+          const pose = (wish.pose ??= move(createRig(measures), person, movement()).current.pose)
           answer({ id: wish.id, fitted: { person, skin: joined.positions, clothes, pose, hanging: lying(worn, joined, measures, folds, scale)(pose) } })
           if (!wish.people.length) fits.shift()
           await breathe()
@@ -107,10 +109,10 @@ async function work(): Promise<void> {
           answer({ id, lids: lidMoves(base, plan, person, whole) })
           if (worn) later.unshift({ ...task, step: 'moves' })
         } else if (worn) {
-          const from = shared()
+          const from = movement()
           if (!from.known) {
             // nobody waits for the curves; clothes that have learnt nothing are fitted in every picture: they look the same and cost more
-            from.bring('walk').then(() => { later.unshift(task); work() }, console.error)
+            from.bring('walk').then(() => { later.unshift(task); work() }, (why) => { console.error(why); answer({ id, untaught: true }) })
             continue
           }
           const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, usual(whole.measures, person, from))
@@ -146,6 +148,7 @@ async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown }
 self.onmessage = ({ data }: MessageEvent<Asked>) => {
   if ('hold' in data || 'near' in data || 'fitted' in data) return void follow(data).catch((error) => answer({ id: 'near' in data ? data.id : undefined, error: String(error) }))
   if ('files' in data) {
+    given = data.curves && curves(data.curves)
     shop = open(data.files, data.follows)
     shop.catch((error) => answer({ error: error instanceof Error ? error.message : String(error) }))
   } else if ('forget' in data) {

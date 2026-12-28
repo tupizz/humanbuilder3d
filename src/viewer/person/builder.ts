@@ -28,7 +28,7 @@ export function follow(tell: (share: number) => void): void {
 export const prepare = (): void => void (shop ??= open())
 
 /** Somebody new; how their lids and then their clothes move comes later. `painted` clothes are a colour on the skin and cost nothing. */
-export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void }, painted = false) => (shop ??= open()).make(person, later, painted)
+export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void; untaught(): void }, painted = false) => (shop ??= open()).make(person, later, painted)
 
 /** Milliseconds without a new wish after which the exact person is made, and after somebody came until the next ones are made. */
 const REST = 140, LATER = 400
@@ -73,7 +73,7 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
     const person = wished, start = since, current = () => !stopped && person === wished
     try {
       if (shown?.seed === person.seed) {
-        const order = make(person, { lids: (l) => void (current() && lids(l)), moves: (m) => void (current() && (moves(m), (settled = true))) })
+        const order = make(person, { lids: (l) => void (current() && lids(l)), moves: (m) => void (current() && (moves(m), (settled = true))), untaught: () => void (current() && (settled = true)) })
         forget = order.forget
         const built = await order.built
         if (stopped) return
