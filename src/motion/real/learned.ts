@@ -61,7 +61,7 @@ const lowest = (shape: FootShape, goal: FootGoal) => {
   return Math.min(s.heel[1], s.ball[1], s.toe[1])
 }
 
-interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3; /** higher and further back than the recorded path, for the edges of the steps */ raised: number; rate: number; back: number; high?: number; /** the lowest point of the sole as it left */ low: number }; goal: FootGoal; /** the pitch the engine gives a foot that sets off, without its shaking */ heel: { x: number; v: number }; /** how far the foot on the floor has rolled, 0 to 1 */ rolled?: { of: Step; u: number } }
+interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3; /** higher and further back than the recorded path, for the edges of the steps */ raised: number; rate: number; back: number; high?: number; /** the lowest point of the sole as it left */ low: number }; goal: FootGoal; /** how far ankle and pitch went in the last tick */ goes?: { ankle: Vec3; pitch: number }; /** the pitch the engine gives a foot that sets off, without its shaking */ heel: { x: number; v: number }; /** how far the foot on the floor has rolled, 0 to 1 */ rolled?: { of: Step; u: number } }
 
 export class Learned {
   readonly mover: Mover
@@ -453,7 +453,7 @@ export class Learned {
     /** how a foot would lie if its leg were long enough */
     const asked: Partial<Record<Side, number>> = {}
     let drop = 0
-    for (const side of SIDES) {
+    const place = (side: Side) => {
       const foot = feet[side], st = this.state[side], c = foot.current
       const of = (k: Step['kind']) => (k === 'run' ? r : k === 'up' || k === 'down' ? (this.stairs?.[k] ?? w) : w), model = of((foot.next ?? c).kind)
       if (contact[side]) {
@@ -555,6 +555,15 @@ export class Learned {
         goals[side] = mine
       }
     }
+    for (const side of SIDES) place(side)
+    /** a foot that lets go before its time is on its way in the same tick, or it would hang there for one: where to, or as it was going until that is known */
+    const release = (side: Side) => {
+      const { goal, goes } = this.state[side]
+      this.early[side] = feet[side].current
+      contact[side] = false
+      if (feet[side].next) place(side)
+      else if (goes) goals[side] = { ...goals[side], ankle: goal.ankle.map((v, k) => v + goes.ankle[k]) as Vec3, pitch: goal.pitch + goes.pitch }
+    }
     this.sag = Math.max(Math.min(drop * 1.05, 0.12 * L), this.sag * Math.exp(-(q > 0.5 ? 12 : 8) * dt))
     if (caught) this.sag = 0
     position[1] -= this.sag
@@ -629,8 +638,9 @@ export class Learned {
         }
         // the ankle gives no more turn: a foot that would twist on its toes in the last ticks lets go of the floor
         if (c.lift - this.time < 0.055 && solved.angles[side]!.leg!.inversion! > (LIMITS.leg.inversion[1] - 0.1) * deg) {
-          this.early[side] = c
-          contact[side] = false
+          release(side)
+          again = true
+          continue
         }
         if (miss < 0.001) continue
         again = true
@@ -640,9 +650,7 @@ export class Learned {
         else if (e.phase[side] > late) {
           // about to leave, or with the other foot down already, it leaves the floor a few ticks early: nobody lets it hold the body back
           if (c.lift - this.time < (contact.l && contact.r ? 0.09 : caught ? 0.02 : 0.055)) {
-            this.early[side] = c
-            contact[side] = false
-            goals[side] = { ...goals[side], ankle: [...got] }
+            release(side)
             continue
           }
           // the hip gives no more extension: the pelvis tips, and beyond that the body waits for the foot; going down would not help
@@ -666,7 +674,11 @@ export class Learned {
       this.rise.to = clamp(this.rise.to + (knee * Math.abs(knee) - like * Math.abs(like)) / 16, 0, 0.012)
     }
     this.angles = solved.angles
-    for (const side of SIDES) this.state[side].goal = goals[side]
+    for (const side of SIDES) {
+      const st = this.state[side], was = st.goal
+      st.goes = { ankle: goals[side].ankle.map((v, k) => v - was.ankle[k]) as Vec3, pitch: goals[side].pitch - was.pitch }
+      st.goal = goals[side]
+    }
     const c = centreOfMass(this.rig, solved.world), po = solved.world.position[bone('pelvis')]
     if (!caught) this.above = {}
     else for (const side of SIDES) if (contact[side] !== this.frame.contact[side]) this.above[contact[side] ? 'lands' : 'leaves'] = c[1] - po[1]
