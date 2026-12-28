@@ -22,7 +22,7 @@ const open = async (width: number, height: number, scale = 2): Promise<Page> => 
   return page
 }
 /** What stands before the ground, cut out of it: what differs between a dark and a light ground is ground. */
-async function cut(page: Page, quality: number): Promise<Buffer> {
+async function cut(page: Page): Promise<Buffer> {
   const on = async (level: number) => {
     await page.evaluate(`STUDIO.ground(${level})`)
     await page.waitForTimeout(500)
@@ -30,12 +30,12 @@ async function cut(page: Page, quality: number): Promise<Buffer> {
   }
   const dark = await on(0), light = await on(0.25)
   await page.evaluate('STUDIO.ground()')
-  return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)}, ${quality})`) as string, 'base64')
+  return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)})`) as string, 'base64')
 }
 const webp = (name: string, png: Buffer, quality = 82) => {
   const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), from = join(dir, 'a.png')
   writeFileSync(from, png)
-  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', from, '-o', join(out, name)])
+  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', '-alpha_q', '60', from, '-o', join(out, name)])
   rmSync(dir, { recursive: true })
 }
 /** `[options, x, facing]` for each person, then where the camera looks. */
@@ -67,11 +67,11 @@ try {
     const page = await open(600, 660)
     const figure = await page.evaluate('STUDIO.first()') as object
     await page.waitForTimeout(800)
-    writeFileSync(join(out, 'first.webp'), await cut(page, 0.84))
+    webp('first.webp', await cut(page), 78)
     if (process.argv.includes('others')) for (const seed of [12, 21, 33, 5, 118, 52]) {
       await page.evaluate(`STUDIO.other(${seed})`)
       await page.waitForTimeout(900)
-      writeFileSync(join(out, `other-${seed}.webp`), await cut(page, 0.5))
+      webp(`other-${seed}.webp`, await cut(page), 60)
     }
     writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
     await page.close()

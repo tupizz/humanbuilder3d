@@ -6,11 +6,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type BrowserContextOptions, type Page } from 'playwright'
-import { preview } from 'vite'
+import { serve } from './serve.ts'
 
 const [to = 'out/site', ...wanted] = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
 mkdirSync(to, { recursive: true })
-const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }), base = server.resolvedUrls!.local[0].replace(/\/$/, '')
+const server = await serve(join(import.meta.dirname, '../dist')), { base } = server
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK: BrowserContextOptions = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 }
 const problems: string[] = []
@@ -19,7 +19,7 @@ const listen = (page: Page, where: string) => {
   page.on('console', (m) => m.type() === 'error' && problems.push(`${where}: ${m.text()}`))
   page.on('response', (r) => r.status() >= 400 && problems.push(`${where}: ${r.status()} ${r.url().replace(base, '')}`))
 }
-const ready = (page: Page) => page.waitForFunction('window.READY || window.PERSON', undefined, { timeout: 60_000 })
+const ready = (page: Page) => page.waitForFunction('window.READY', undefined, { timeout: Number(process.env.WAIT ?? 150) * 1000 }).catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} steps: ${await page.evaluate('JSON.stringify(window.STEPS ?? null)')}`) })
 
 const PAGES: [name: string, path: string, scene?: boolean][] = [['start', '/', true], ['start-pt', '/pt', true], ['docs', '/docs/install'], ['docs-pt', '/pt/docs/install'], ['docs-api', '/docs/parameters'], ['examples', '/examples'], ['demo', '/demo', true], ['licenses', '/licenses']]
 const only = (process.env.PAGES ?? '').split(',').filter(Boolean)
@@ -30,7 +30,7 @@ try {
       const page = await context.newPage()
       listen(page, `${name} ${size}`)
       await page.goto(base + path)
-      if (scene) await ready(page).catch(() => problems.push(`${name} ${size}: nobody came`))
+      if (scene) await ready(page).catch((e) => problems.push(`${name} ${size}: ${e.message}`))
       await page.waitForTimeout(scene ? 1200 : 200)
       await page.screenshot({ path: join(to, `${name}-${size}.png`) })
       if (name !== 'demo') await page.screenshot({ path: join(to, `${name}-${size}-whole.png`), fullPage: true })
@@ -61,7 +61,7 @@ try {
     const began = Date.now()
     await page.goto(base + address)
     await ready(page)
-    console.log(name, 'ready after', Date.now() - began, 'ms')
+    console.log(name, 'ready after', Date.now() - began, 'ms', await page.evaluate('JSON.stringify(window.STEPS)'))
     await act(page)
     await cdp.send('Page.stopScreencast')
     const list = shots.map(({ file, at }, i) => `file '${file}'\nduration ${((shots[i + 1]?.at ?? at + 0.5) - at).toFixed(4)}`).join('\n')
@@ -72,8 +72,8 @@ try {
     rmSync(dir, { recursive: true })
     await context.close()
   }
-  const versions = (process.env.VERSIONS ?? '').split(',')
-  if (wants('making')) for (const v of versions) for (const slow of [1, 4]) await film(`making${v && `-${v}`}${slow > 1 ? '-slow' : ''}`, v ? `/?making=${v}` : '/', slow, (page) => page.waitForTimeout(900))
+  // until they have blinked, some seconds after they came
+  if (wants('making')) for (const slow of (process.env.SLOW ?? '1,4').split(',').map(Number)) await film(`making${slow > 1 ? '-slow' : ''}`, '/', slow, (page) => page.waitForTimeout(6000))
   if (wants('visit')) await film('visit', '/', 1, async (page) => {
     await page.waitForTimeout(700)
     await page.tap('#another')
@@ -92,6 +92,6 @@ try {
   })
 } finally {
   await browser.close()
-  await server.close()
+  server.close()
 }
 console.log(problems.length ? `PROBLEMS\n${[...new Set(problems)].join('\n')}` : 'no problems')

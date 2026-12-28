@@ -15,13 +15,13 @@ const figure = () => JSON.parse(readFileSync(join(import.meta.dirname, 'figure.j
 
 const WORDS = {
   en: {
-    title: 'humanbuilder3d: 3D people for three.js', h1: '3D people for three.js', about: 'Set height, weight, age, face and hair in TypeScript. Somebody stands there, walks, looks around and blinks.',
+    title: 'humanbuilder3d: 3D people for three.js', h1: '3D people for three.js', about: 'Set height, weight, age, face and hair in TypeScript. Each person walks, looks around and blinks.',
     another: 'Another person', walk: 'Walk', stand: 'Stand', height: 'Height', weight: 'Weight', age: 'Age', years: 'years', code: 'The code of this person', copy: 'Copy', more: 'Change everything in the demo',
     making: 'Making a person', ready: 'The person is ready', failed: 'The 3D person did not load.', again: 'Try again', install: 'Install', start: 'Start in five minutes', does: 'What changes',
     numbers: 'Measured', limits: 'Limits', license: 'License',
   },
   pt: {
-    title: 'humanbuilder3d: pessoas 3D para three.js', h1: 'Pessoas 3D para three.js', about: 'Você diz altura, peso, idade, rosto e cabelo em TypeScript. A pessoa fica em pé, anda, olha em volta e pisca.',
+    title: 'humanbuilder3d: pessoas 3D para three.js', h1: 'Pessoas 3D para three.js', about: 'Você diz altura, peso, idade, rosto e cabelo em TypeScript. Cada pessoa anda, olha em volta e pisca.',
     another: 'Outra pessoa', walk: 'Andar', stand: 'Em pé', height: 'Altura', weight: 'Peso', age: 'Idade', years: 'anos', code: 'O código desta pessoa', copy: 'Copiar', more: 'Mudar tudo na demo',
     making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta', failed: 'A pessoa 3D não carregou.', again: 'Tentar de novo', install: 'Instalar', start: 'Começar em cinco minutos', does: 'O que muda',
     numbers: 'Medido', limits: 'Limites', license: 'Licença',
@@ -79,6 +79,7 @@ export function homePage(lang: Lang): string {
       <section class="hero" style="--top:${(f.top / f.height).toFixed(4)};--feet:${(f.feet / f.height).toFixed(4)};--shape:${f.width}/${f.height}">
         <div class="stage">
           <div class="figure" aria-hidden="true">
+            <img class="shade" src="/site/media/first.webp" alt="" />
             <svg class="bones" viewBox="0 0 ${f.width} ${f.height}"><path d="${f.bones}"/></svg>
             <div class="clip"><img src="/site/media/first.webp" alt="" width="${f.width}" height="${f.height}" /></div>
             <svg class="ruler" viewBox="0 0 ${f.width} ${f.height}"><g transform="translate(${Math.round(f.width * 0.84)} 0)">${ruler}</g></svg>
@@ -89,7 +90,7 @@ export function homePage(lang: Lang): string {
         <div class="words"><h1>${w.h1}</h1><p>${w.about}</p></div>
         <p class="said" role="status" data-making="${w.making}" data-ready="${w.ready}"></p>
         <p class="failed" hidden><span>${w.failed}</span> <span class="why"></span> <button type="button">${w.again}</button></p>
-        <div class="panel">
+        <div class="panel" inert>
           <div class="acts"><button id="walk" type="button" aria-pressed="false" data-on="${w.stand}" data-off="${w.walk}">${w.walk}</button><button id="another" type="button">${w.another}</button></div>
           ${slider('height', w.height, 1.4, 1.92, 0.01, person.height, `${number(person.height, 2)} m`)}
           ${slider('weight', w.weight, Math.ceil(light), Math.floor(heavy), 1, Math.round(weigh(person)), `${number(weigh(person), 0)} kg`)}

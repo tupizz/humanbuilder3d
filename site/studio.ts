@@ -63,7 +63,7 @@ Object.assign(window, { STUDIO: {
   async film(name: string) { time = 0; await FILMS[name]() },
   async at(ms: number) { time = ms; await drawn() },
   /** Two pictures of the same on a dark and a light ground, into one without ground. */
-  async cut(dark: string, light: string, quality: number) {
+  async cut(dark: string, light: string) {
     const read = async (png: string) => {
       const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), canvas = new OffscreenCanvas(image.width, image.height), to = canvas.getContext('2d')!
       to.drawImage(image, 0, 0)
@@ -71,7 +71,7 @@ Object.assign(window, { STUDIO: {
     }
     const [low, high] = [await read(dark), await read(light)], made = new ImageData(low.width, low.height), full = high.data[0] - low.data[0]
     for (let i = 0; i < made.data.length; i += 4) {
-      const share = [0, 1, 2].reduce((sum, k) => sum + high.data[i + k] - low.data[i + k], 0) / 3 / full, alpha = Math.min(1, Math.max(0, 1 - share))
+      const share = [0, 1, 2].reduce((sum, k) => sum + high.data[i + k] - low.data[i + k], 0) / 3 / full, alpha = Math.min(1, Math.max(0, (1 - share - 0.05) / 0.93))
       for (let k = 0; k < 3; k++) made.data[i + k] = alpha ? low.data[i + k] / alpha : 0
       made.data[i + 3] = alpha * 255
     }
@@ -79,6 +79,6 @@ Object.assign(window, { STUDIO: {
     canvas.width = made.width
     canvas.height = made.height
     canvas.getContext('2d')!.putImageData(made, 0, 0)
-    return canvas.toDataURL('image/webp', quality).split(',')[1]
+    return canvas.toDataURL('image/png').split(',')[1]
   },
 } })

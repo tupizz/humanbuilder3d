@@ -1,13 +1,14 @@
 .home .bar { position: absolute; inset: 0 0 auto; background: none; }
 .hero { position: relative; }
 /* the backdrop of the studio, there before the studio */
-.stage { position: absolute; inset: 0 0 auto; height: var(--stage); overflow: hidden; background: radial-gradient(85% 100% at 50% 36%, #46423e, #2b2826); }
+.stage { position: absolute; inset: 0 0 auto; height: var(--stage); overflow: hidden; background: radial-gradient(85% 100% at 50% 36%, #46423e, #2b2826); mask-image: linear-gradient(#000 78%, transparent); }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.35s linear; touch-action: pan-y; }
 .shown .stage canvas { opacity: 1; }
 .gone .figure { visibility: hidden; }
 
-.words, .panel, .made, .home .bar { transition: opacity 0.5s; }
-.making :is(.panel, .made, .get) { opacity: 0; pointer-events: none; }
+/* the controls wait for the person they move; words, code and command wait for nobody */
+.panel > * { transition: opacity 0.4s; }
+.panel[inert] > * { opacity: 0.38; }
 .words { position: relative; padding: 68px 16px 0; }
 .words h1 { font-size: 32px; }
 .words p { margin-top: 8px; font-size: 16px; line-height: 1.4; color: var(--soft); max-width: 34ch; }

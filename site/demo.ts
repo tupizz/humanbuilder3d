@@ -22,10 +22,13 @@ take.addEventListener('click', () => setTimeout(() => {
 
 const cover = document.querySelector<HTMLElement>('#making')!
 // pictures for tools show the page alone
-if (new URLSearchParams(location.search).has('t') || new URLSearchParams(location.search).get('ui') === '0') cover.remove()
+if (new URLSearchParams(location.search).has('t') || new URLSearchParams(location.search).get('ui') === '0') cover?.remove()
 else {
   const making = createMaking(cover), failed = cover.querySelector<HTMLElement>('.failed')!
+  // whoever waited this long sees the finished picture, not bones
+  setTimeout(() => void making.done(), 12_000)
   try {
+    making.progress({ part: 'all', share: 0 })
     await Promise.race([prepareAll(({ share }) => making.progress({ part: 'all', share })), making.patience()])
     await steady(making.progress)
     await making.done()
@@ -33,6 +36,7 @@ else {
     cover.addEventListener('transitionend', () => cover.remove())
     Object.assign(window, { READY: true })
   } catch (why) {
+    await making.done()
     failed.hidden = false
     failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
     failed.querySelector('button')!.onclick = () => location.reload()

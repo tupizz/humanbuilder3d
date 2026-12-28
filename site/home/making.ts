@@ -12,10 +12,14 @@ const PARTS: Record<Part, { from: number; to: number; usual: number }> = {
 }
 const pt = document.documentElement.lang === 'pt-BR', calm = matchMedia('(prefers-reduced-motion: reduce)')
 
+/** When each step came, for whoever measures the wait. */
+const steps: [ms: number, part: Part, share: number][] = []
+Object.assign(window, { STEPS: steps })
+
 export function createMaking(hero: HTMLElement) {
   const style = getComputedStyle(hero), top = Number(style.getPropertyValue('--top')), feet = Number(style.getPropertyValue('--feet'))
   const clip = hero.querySelector<HTMLElement>('.clip')!, image = clip.firstElementChild as HTMLElement, line = hero.querySelector<HTMLElement>('.line')!
-  let reached = 0, heard = performance.now()
+  let ended = false, reached = 0, heard = performance.now()
   const slide = (share: number, ms: number) => {
     if (calm.matches) return
     const at = (feet + (top - feet) * share) * 100
@@ -30,9 +34,10 @@ export function createMaking(hero: HTMLElement) {
   said.textContent = said.dataset.making!
   return {
     progress({ part, share }: { part: Part; share: number }): void {
+      steps.push([Math.round(performance.now()), part, Number(share.toFixed(3))])
       const { from, to, usual } = PARTS[part], now = from + (to - from) * share
       heard = performance.now()
-      if (now < reached) return
+      if (ended || now < reached) return
       reached = now
       // on toward the end of this part, a little short of it
       const ahead = now + (to - now) * 0.7
@@ -48,7 +53,10 @@ export function createMaking(hero: HTMLElement) {
         }, 1000)
       })
     },
+    /** Finishes the person, whether by the last part or because it took long enough. */
     async done(): Promise<void> {
+      if (ended) return
+      ended = true
       slide(1, 320)
       if (!calm.matches) await new Promise((next) => setTimeout(next, 340))
       said.textContent = said.dataset.ready!

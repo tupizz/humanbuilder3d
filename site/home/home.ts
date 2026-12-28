@@ -7,30 +7,36 @@ const making = createMaking(hero)
 const KEPT = 'made-1'
 try { if (localStorage.getItem(KEPT)) root.classList.add('back') } catch { /* a browser that keeps nothing sees the bones at once */ }
 
-/** The page without its scene still has the person in a picture, the code and the command. */
-function give(why: unknown): void {
-  root.classList.remove('making')
-  failed.hidden = false
-  failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
-  failed.querySelector('button')!.onclick = () => location.reload()
-  console.error(why)
-}
+const panel = hero.querySelector<HTMLElement>('.panel')!
+/** Somebody who waited this long sees the finished picture. The living person takes its place whenever they come. */
+const LIMIT = 12_000
+const settle = () => root.classList.remove('making')
 
 // after the first picture is on the screen
 requestAnimationFrame(() => setTimeout(async () => {
   soon()
+  making.progress({ part: 'files', share: 0 })
+  const enough = setTimeout(() => void making.done().then(settle), LIMIT)
   try {
     const { open } = await import('./scene.ts')
     const show = await Promise.race([open(hero, making.progress), making.patience()])
+    clearTimeout(enough)
     await making.done()
     root.classList.add('shown')
     show()
-    root.classList.remove('making')
+    settle()
+    panel.inert = false
     setTimeout(() => root.classList.add('gone'), 400)
     try { localStorage.setItem(KEPT, '1') } catch { /* next time as this time */ }
     Object.assign(window, { READY: true })
   } catch (why) {
-    give(why)
+    clearTimeout(enough)
+    await making.done()
+    settle()
+    failed.hidden = false
+    failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
+    failed.querySelector('button')!.onclick = () => location.reload()
+    console.error(why)
   }
 }))
 
