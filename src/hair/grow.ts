@@ -769,7 +769,7 @@ function growTied(g: Growth): Strand[] {
   // Out of the tie, over, and down.
   const middleAt = (s: number): V3 => [0, 12 * smoothstep(0, 26, s) - 7 * Math.log((1 + Math.exp((s - 27) / 7)) / (1 + Math.exp(-27 / 7))), -back * smoothstep(0, 50, s)]
   for (let i = 0; i < (curly ? 130 : 174); i++) {
-    const a = 2 * Math.PI * random.next(), r = Math.sqrt(random.next()), long = length * (0.65 + 0.38 * random.next())
+    const a = 2 * Math.PI * random.next(), r = Math.sqrt(random.next()), long = length * (curly ? 0.4 + 0.65 * random.next() : 0.65 + 0.38 * random.next())
     // It bends over close to the tie and needs its points there.
     const points: V3[] = [], at = [0, 6, 11, 15, 19, 23, 27, 31, 35, 40, 46, 55]
     while (at[at.length - 1] < long) at.push(at[at.length - 1] + (curly ? 10 : 18))
@@ -777,7 +777,7 @@ function growTied(g: Growth): Strand[] {
     for (let k = 0; k <= steps; k++) {
       // The bundle bends as one, so that what leaves the tie on top lies outside on the way down; it is widest a hand below the tie.
       const s = at[k], c = middleAt(s), ahead = middleAt(s + 1), way = normalize([0, ahead[1] - c[1], ahead[2] - c[2] - 0.001])
-      const wide = (5 + (curly ? 26 : 15) * smoothstep(0, 90, s) * (1 - 0.45 * smoothstep(90, length, s))) * r, high = Math.sin(a) * wide
+      const wide = (5 + (curly ? 26 : 15) * smoothstep(0, 90, s) * (1 - (curly ? 0.2 : 0.45) * smoothstep(90, length, s))) * r, high = Math.sin(a) * wide
       const p = add(tie, scale([Math.cos(a) * wide, c[1] - way[2] * high, c[2] + way[1] * high], 0.001))
       points.push(p)
       if (field.distance(p[0], p[1], p[2]) > 0.002) continue
@@ -795,7 +795,7 @@ function growTied(g: Growth): Strand[] {
     smooth(points)
     const width = (curly ? 13 : 5.5) * (0.6 + 0.8 * random.next()), path = wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.2, centre)
     for (let k = 1; k < path.length; k++) field.clear(path[k], 0.0012)
-    push(path, width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, 0.3, 0.25 + 0.5 * random.next())
+    push(path, width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, curly ? 0.05 : 0.3, 0.25 + 0.5 * random.next())
     Object.assign(out[out.length - 1], { hangs: true, slack: 0.12 })
   }
   // A lock of its own hair is wound round the tie and hides it.
