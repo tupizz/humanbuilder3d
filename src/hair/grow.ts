@@ -327,6 +327,8 @@ function growLong(g: Growth): Strand[] {
         p[0] += x * by
         p[2] += z * by
       })
+      // With so few points it could cut through the ear.
+      if (loose.some((p, i) => i > 1 && [0.25, 0.5, 0.75].some((t) => { const o = loose[i - 1]; return field.distance(lerp(o[0], p[0], t), lerp(o[1], p[1], t), lerp(o[2], p[2], t)) < 0.001 }))) continue
       push(loose, 9 + 8 * random.next(), drift(noise + 15, l.q, 40) > 0 ? Column.ringlet : Column.mirrored, 0, 0.12, shade)
       // Neighbours wind together, or each would hide the turns of the next and leave only leaves of hair.
       out[out.length - 1].phase = (-1000 * points[points.length - 1][1]) / 70 + 1.2 * drift(noise + 5, l.q, 30) + 0.08 * random.normal()
@@ -479,9 +481,15 @@ function growRopes(g: Growth): Strand[] {
   const noise = g.seed % 97, locs = spec.cut === 'locs', reach = random.range(-25, 35)
   for (const { root, q } of spread(g, spec.fade > 0 ? 420 : locs ? 190 : 230, 'hair.locks', (q) => scalp.density(q) * smoothstep(20, 32, scalp.length(q)) * (spec.fade > 0 ? 1 : 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1])))) {
     const length = scalp.length(q) * (0.85 + 0.2 * random.next()), rank = Math.min(1, Math.max(0, scalp.inside(q) / 105))
-    const points = hang(g, root, length, 3 + 11 * rank, Math.max(4, Math.round(length / 15)), 0.12 * drift(noise + 3, q, 30) + 0.1 * random.normal(), q[2] + 14 * random.normal() > reach)
-    smooth(points)
-    for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0025)
+    const turn = 0.12 * drift(noise + 3, q, 30) + 0.1 * random.normal(), forward = q[2] + 14 * random.normal() > reach
+    const fall = (forward: boolean) => {
+      const points = hang(g, root, length, 3 + 11 * rank, Math.max(4, Math.round(length / 15)), turn, forward)
+      smooth(points)
+      for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0025)
+      return points
+    }
+    let points = fall(forward)
+    if (spec.fade === 0 && forward && overFace(g, points)) points = fall(false)
     if (spec.fade === 0 && overFace(g, points)) continue
     const width = (spec.fade > 0 ? 5.5 : locs ? 8.5 : 7) * (0.85 + 0.3 * random.next())
     push(points, width, locs ? Column.loc : Column.braid, 1 - length / (80 * (width / 7)), spec.fade > 0 ? 0.8 : 0.45)
@@ -597,7 +605,7 @@ function growBun(g: Growth, tie: V3, push: ReturnType<typeof collector>['push'],
 function growRows(g: Growth): Strand[] {
   const { spec, scalp, field } = g
   const { random, out, push } = collector(g, 'hair.rows')
-  const rows = 12
+  const rows = 14
   for (let i = 0; i < rows; i++) {
     const roll = ((i + 0.5) / rows - 0.5) * 2 * 1.6
     // Over the skull like the meridians of a globe that lies on its side, one pole in the brow and one in the nape.
@@ -639,7 +647,7 @@ function growRows(g: Growth): Strand[] {
     for (let k = 1; k < points.length; k++) field.clear(points[k], k < lying ? 0.0018 : 0.0035)
     let long = 0
     for (let k = 1; k < points.length; k++) long += Math.hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1], points[k][2] - points[k - 1][2]) * 1000
-    const width = 11
+    const width = 12
     push(points, width, Column.braid, 1 - long / (80 * (width / 7)), 0.6)
   }
   stubs(g, push, (q) => 0.75 * smoothstep(0, 8, scalp.inside(q)))

@@ -200,17 +200,18 @@ function braid(random: Rng, count: number): Hair[] {
   })
 }
 
-/** A loc: matted hair wound round itself, with short ends standing off. Stands for 7 by 80 mm and repeats. */
+/** A loc: matted hair rolled round itself, thicker here and thinner there, with a few short ends standing off. Stands for 7 by 80 mm and repeats. */
 function loc(random: Rng, count: number): Hair[] {
   return Array.from({ length: count }, (_, i) => {
-    const loose = i % 4 === 0, phase = random.range(0, 6.283), turns = 2 + Math.floor(random.next() * 5), r = 0.2 + random.next() * 0.17, hand = random.next() < 0.7 ? 1 : -1, from = random.next() * 0.93
+    const loose = i % 9 === 0, phase = random.range(0, 6.283), r = 0.1 + 0.26 * Math.sqrt(random.next()), hand = random.next() < 0.5 ? 1 : -1, from = random.next() * 0.93, own = random.range(0, 6.283)
     return {
-      whole: !loose, samples: loose ? 300 : 2600, half: loose ? 0.007 : 0.013, shade: random.next(),
+      whole: !loose, samples: loose ? 300 : 2600, half: loose ? 0.006 : 0.014, shade: random.next(),
       at(t, out) {
-        const a = hand * t * 6.283 * turns + phase
-        out[0] = loose ? 0.5 + hand * (0.28 + 0.2 * t * r * 4) : 0.5 + r * Math.sin(a) + 0.03 * Math.sin(t * 6.283 * 3)
-        out[1] = loose ? 0.2 : 0.45 + r * 1.1 * Math.cos(a)
-        out[2] = loose ? from + 0.05 * t : t * 0.9999
+        const a = t * 6.283 * 4 + phase + 0.5 * Math.sin(t * 6.283 * 3 + own)
+        const thick = 1 + 0.1 * Math.sin(t * 6.283 * 5) + 0.07 * Math.sin(t * 6.283 * 8 + 2)
+        out[0] = loose ? 0.5 + hand * (0.32 + 0.12 * t) : 0.5 + r * thick * Math.sin(a) + 0.025 * Math.sin(t * 6.283 * 3)
+        out[1] = loose ? 0.2 : 0.4 + r * 1.55 * Math.cos(a)
+        out[2] = loose ? from + 0.03 * t : t * 0.9999
       },
     }
   })
@@ -230,7 +231,7 @@ export function lockAtlas(): Mips {
   bake(data, Column.stubble, stubble(random, 80))
   bake(data, Column.sparse, stubble(random, 24))
   bake(data, Column.braid, braid(random, 90))
-  bake(data, Column.loc, loc(random, 110))
+  bake(data, Column.loc, loc(random, 130))
   bake(data, Column.curl, curl(random, 40))
   bake(data, Column.ringlet, ringlet(random, 95, 1))
   bake(data, Column.mirrored, ringlet(random, 95, -1))
