@@ -11,7 +11,7 @@ export interface Job {
   /** collapses that go together: u -> v also does twin(u) -> twin(v) */
   target: number
   slim?: number
-  /** no edge gets longer than this on the first shape, metres */
+  /** no edge gets longer than this on the first shape, meters */
   long?: number
   turn?: number
 }

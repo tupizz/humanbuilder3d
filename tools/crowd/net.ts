@@ -10,7 +10,7 @@ import { areas, finder, lay, neighbours, type Laid } from './lay.ts'
 import { base, BODY, bone, covers, cut as clothes, data, headTriangles, MARK, middleNear as middle, ofHead, plan, skinIndex, skinWeight, type Near } from './near.ts'
 import { reduce } from './reduce.ts'
 
-/** Triangles of body and head without the hair, and the longest side of one, metres. */
+/** Triangles of body and head without the hair, and the longest side of one, meters. */
 const FINE = 1975, LONG = 0.13
 /** The same of the body alone in the simple net, whose head has 63 more. */
 const SIMPLE = 270
@@ -101,7 +101,7 @@ function faced(p: Pattern): Pattern {
   }, BROWS)
   return welded({ anchors: [...p.anchors, ...lined.anchors], corners: [...p.corners, ...lined.corners.map((v) => v + first)], part: [...p.part, ...lined.part] })
 }
-/** half the height of a brow, metres */
+/** half the height of a brow, meters */
 const BROW = 0.0036
 
 /** One point for each place, and no point that nobody uses. A cut that passes right beside a point goes through it, or it would leave splinters. */

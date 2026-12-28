@@ -35,7 +35,7 @@ const soft = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * 
 const TICK = 60
 /** Seconds in which one clip runs over into the next. */
 const OVER = 0.45
-/** Metres over the floor under which a sole is taken to touch it. */
+/** Meters over the floor under which a sole is taken to touch it. */
 const SKIM = 0.005
 const BOX = { size: [0.32, 0.24, 0.24] as Vec3, mass: 4 }
 

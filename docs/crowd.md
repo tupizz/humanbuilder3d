@@ -1,8 +1,7 @@
 # The far person, for a crowd
 
-One command writes the far version of any number of people: one net for everybody, one small row for each person, and their movement.
-It is made for a person up to about 140 px tall on a screen drawn at 3x.
-It has no mouth, no ears and no fingers.
+One command writes the far version of any number of people: two nets shared by everybody, one row of the same length for each person, and their movement.
+Hair is part of the same net as the body, so a crowd at one distance is one draw call.
 
 ```
 node tools/crowd/build.ts --seeds 0-199 --out <folder>
@@ -12,47 +11,70 @@ node tools/crowd/sheet.ts <folder> <picture.png> 130 9
 
 `--street` writes the twenty-four people of `tools/crowd/street.ts`.
 `--workers 4` says how many processes share the work.
+The clips need the movement engine, which is not in this branch yet: `CROWD_ENGINE` names a folder with a checkout of the tag `move-real-1`.
+Without it everybody gets a single clip, `pose`, of one frame.
+
+## What it is good for
+
+- The first net is made for a person up to about 140 pixels tall. Above that, use the reduced version of the person, which has 15,350 triangles and its hair apart.
+- The second net may take over where a person of 1.70 m is 54 pixels tall or less. There 99 of 100 points of the outline are within a pixel of the first net.
+- Pixels are those that the screen really has, not the points of CSS.
+- The people have no fingers: the hands are half closed.
+- They are adults of 18 to 90.
+- Nobody sits. The movement engine has no sitting yet.
+- No phone was measured.
 
 ## The files
 
 | File | What it holds |
 | --- | --- |
-| `crowd.json` | the counts, the names of bones, zones and paints, and a line for each person |
+| `crowd.json` | the counts, the names of bones, zones and paints, and a line for each person with their clips |
 | `net.bin` | what everybody shares: triangles, zones, bones and their shares |
 | `people.bin` | one row of the same length for each person |
-| `moves.bin` | the frames of the movements of each person |
-| `mhr.txt`, `gnm-head.txt` | the notices that have to travel with the people |
+| `moves.bin` | the frames of the clips of each person |
+| `mhr.txt`, `gnm-head.txt`, `data.txt`, `LICENSE-CMU.txt` | the notices, see below |
 
 `src/crowd/format.ts` reads and writes all of them and does not need three.js.
 All numbers are little-endian.
 
 ### `net.bin`
 
-`n` is `points` and `t` is `triangles` in `crowd.json`; `carry` is how many bones carry a point.
+The nets stand one after the other, in the order of `nets` in `crowd.json`, from the finest to the simplest.
+Each has points of its own.
+For a net of `n` points and `t` triangles, with `carry` bones to a point:
 
 1. `t * 3` numbers of 16 bits: the corners of the triangles, seen from outside against the clock.
-2. `simple * 3` numbers of 16 bits: the triangles of the simple net, which stands on some of the same points.
-3. `n` numbers of 16 bits: the first point that stands at the same place. Points on a border between two zones are doubled, and the two share a normal through this list.
-4. `n` bytes: the zone of each point.
-5. `n * carry` bytes: the bones of each point, as places in the list `bones`.
-6. `n * carry` bytes: the share of each of those bones, out of 255.
+2. `n` bytes: the zone of each point.
+3. `n * carry` bytes: the bones of each point, as places in the list `bones`.
+4. `n * carry` bytes: the share of each of those bones, out of 255.
+5. One empty byte where the length would be odd.
 
 ### A row of `people.bin`
 
 A row is `row` bytes long, a multiple of four.
+First come the points of each net, in the same order.
+For a net of `n` points:
 
-1. For each point 8 bytes: x, y and z as signed 16-bit numbers in steps of 1/4096 m, one byte of tone and one byte of room.
-2. For each bone its resting place: x, y and z, in the same steps.
-3. Three bytes of sRGB for each entry of `paints`: skin, shirt, trousers, shoe, sole, hair.
+1. `n` times 8 bytes: x, y and z as signed 16-bit numbers in steps of 1/4096 m, one byte of tone and one byte of room.
+2. `n` times 2 bytes: the way the surface faces, folded onto a square. `unfold` in `src/crowd/format.ts` opens it.
+3. Empty bytes up to a multiple of four.
 
-A tone of 128 is the colour of the zone itself; the tone multiplies the linear colour.
+Then, once for the person:
+
+1. For each bone its resting place: x, y and z, in the same steps of 1/4096 m.
+2. Three bytes of sRGB for each entry of `paints`: skin, shirt, trousers, shoe, sole, hair, lips, eyes, brows.
+
+A tone of 128 is the color of the zone itself; the tone multiplies the linear color.
 Room is in steps of 2 mm.
-On cloth it says how far the cloth stands off the skin, so that a bare shin can be drawn in: move the point by that much against its normal.
-On hair it says how far the point stands from the skull along the line from the centre of the skull.
+On cloth it says how far the cloth stands off the skin, so that a bare shin can be drawn in: move the point by that much against the way it faces.
+On hair it says how far the point stands from the skull along the line from the center of the skull.
+
+The way a surface faces is taken from the person seen from close by, not from the triangles of the net.
+Turn it with the bones as you turn the points, without the shift, and do not work it out again from the triangles: that brings back creases which nobody has.
 
 ### Zones
 
-| Number | Zone | Colour |
+| Number | Zone | Paint |
 | --- | --- | --- |
 | 0 | skin | skin |
 | 1 | shirt | shirt |
@@ -62,29 +84,101 @@ On hair it says how far the point stands from the skull along the line from the 
 | 5 | hair | hair |
 | 6 | forearm, from the hem of a short sleeve to the wrist | skin, or the shirt for long sleeves |
 | 7 | shin, from just above the knee to the shoe | the trousers, or skin for shorts |
+| 8 | lips | lips |
+| 9 | eyes | eyes |
+| 10 | brows | brows |
 
-No triangle has two zones.
-
-### Hair and helmets
-
-The hair is part of the same net for everybody, so a crowd at one distance is one draw call.
+No triangle has two zones: points on a border are doubled.
+The second net has no lips, eyes or brows.
 Where nobody has hair its points lie inside the head, and on a bald head all of them stand at one point.
 Draw the material from both sides, because long hair is seen from inside too.
 
-`skull` gives the centre and the three radii of the skull in metres, in the resting frame of the head bone.
+### Helmets
+
+`skull` gives the center and the three radii of the skull in meters, in the resting frame of the head bone.
 At rest the axes of every bone are those of the world, so the frame is only moved to the joint: x to the left of the person, y up, z ahead.
-To wear a helmet, take each point of the hair above its rim and move it towards the centre of the skull until its room is 5 mm.
+To wear a helmet, take each point of the hair above its rim and move it towards the center of the skull until its room is 5 mm.
+`hair.helmet` and `hair.cap` say for each person whether the hair still looks right after that.
 
 ## The skeleton
 
-Metres, y up, the person faces +z and their left is +x; the origin is on the floor between the ankles.
+Meters, y up, the person faces +z and their left is +x; the origin is on the floor between the ankles.
 Resting pose: arms held out at about 45 degrees, as the learned body rests, with the hands half closed.
 At rest every bone has no turn, whatever way it points.
 
-There are 24 bones: `root`, `pelvis`, `spine_01`, `spine_02`, `spine_03`, `neck_01`, `neck_02`, `head`, and on each side `clavicle`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`.
+There are 24 bones, always in the order of `bones` in `crowd.json`: `root`, `pelvis`, `spine_01`, `spine_02`, `spine_03`, `neck_01`, `neck_02`, `head`, and on each side `clavicle`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, with `_l` or `_r` after the name.
+`parents` says for each the place of the bone it hangs from.
+The root stays on the floor and carries nothing.
 
 ## Movement
 
-Each person brings its own clips, made on its own body.
+Each person brings clips of their own, made on their own body.
+Clip `moves[i]` of a person starts at byte `at` of `moves.bin` and has `frames` frames of 24 bones.
 A frame holds for each bone 7 signed 16-bit numbers: the turn of the bone in the world as x, y, z, w in steps of 1/32767, and the place of its joint in the world in steps of 1/4096 m.
 A point `p` at rest goes to `turn * (p - joint at rest) + place`.
+
+Clips are on the spot, with the sway of the body kept.
+Between two frames mix both turns and places and make the turn one long again; turn the sign of one of them first when their product is negative.
+
+- `loops`: after the last frame comes the first again, so frame `i` is at `i / frames * seconds`. In the other clips the last frame is at `seconds`.
+- `metres`: ground covered in one turn of the clip.
+- `gone`: meters covered at each frame, for the first steps and the stops. In the other clips the ground goes by evenly.
+- `left`, `right`: from and to in seconds, when that foot is on the floor.
+- `rise`: meters up or down in one turn, on stairs. A turn is two stairs.
+- `edge`: meters ahead of the person, at the first frame, where the stair begins on which the left foot lands.
+- `box`: what is lifted, with the place of its middle at each frame.
+
+| Clip | What it is | Comes after | Goes on into |
+| --- | --- | --- | --- |
+| `stand` | weight on both legs, arms at the sides | itself | itself, `to-other`, `start-left`, `start-right`, `crouch-down`, `lift` |
+| `to-other`, `stand-other`, `from-other` | weight on one leg, hands before the body | `stand` | `stand` |
+| `walk-slow`, `walk`, `walk-fast`, `run` | gaits | itself | itself |
+| `start-left`, `start-right` | first step with that foot | `stand` | `walk` |
+| `stop`, `stop-run` | from the gait to standing | `walk`, `run` | `stand` |
+| `crouch-down`, `crouch`, `crouch-up` | down, staying there, up | `stand` | `stand` |
+| `lift` | a box from the floor | `stand` | its last frame |
+| `put-down` | the same backwards | the last frame of `lift` | `stand` |
+| `stairs-up`, `stairs-down` | stairs of 17 cm by 29 cm | itself | itself |
+
+Change clips where a loop begins.
+All gaits begin as the left foot comes down, so one gait can also be mixed into another at the same share of a turn.
+Standing and crouching have 10 frames a second, the others 30.
+
+## Adding a clip
+
+A clip is a list of frames in `moves.bin` and one line in `crowd.json`; any program can append one.
+The easy way starts from a frame that stands well and turns bones in it.
+`turned` in `src/crowd/clip.ts` turns one bone around its joint and takes along all that hangs from it, so the feet stay where they are as long as only arms, back or head turn.
+
+```ts
+import { turned } from '../src/crowd/clip.ts'
+import { readFrame, writeFrames } from '../src/crowd/format.ts'
+
+const still = readFrame(file, moves, stand, 0)
+const bone = (name: string) => file.bones.indexOf(name)
+// raises the right arm by 80 degrees: around the axis that points to the right of the person
+const raised = turned(still, file.parents, bone('upperarm_r'), [-1, 0, 0], 1.4)
+```
+
+- An angle is in radians and an axis is a direction of the world: `[1, 0, 0]` points to the left of the person, `[0, 1, 0]` up and `[0, 0, 1]` ahead.
+- A positive angle turns against the clock for whoever the axis points at. Around `[-1, 0, 0]` what hangs down goes ahead and up.
+- Turn from the trunk outwards: first the back, then the upper arm, then the lower arm.
+- A loop has to come back to where it began, in place and in speed. Write the frames `0` to `frames - 1` and leave out the one that would repeat the first.
+- People differ in size. Make the clip for each of them from their own `stand`, as the example does.
+
+`tools/crowd/hammer.ts` is the whole of it for hammering.
+It gives everybody in a folder a clip `hammer`, and `sheet.ts` draws it:
+
+```
+node tools/crowd/hammer.ts <folder>
+node tools/crowd/sheet.ts <folder> <picture.png> 200 6 1 0,60 0,1 far hammer 8
+```
+
+`node tools/crowd/judge.ts 1,14` holds the clips of two people of the street against the rules of the near engine: planted feet, jolts, knees, trembling, repeated poses, and the seams between clips.
+With `--spoiled` it spoils a clip for each rule and says whether the rule found it.
+
+## Notices
+
+- `mhr.txt` and `gnm-head.txt` have to travel with the people: body and head were learned from those models.
+- `LICENSE-CMU.txt` has to travel with the clips. The run, the first steps, the stops, crouching and lifting were learned from recordings of Carnegie Mellon University. They may be used in what is sold, but the data may not be sold by itself, even converted. The line they ask for: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+- `data.txt` names the open data behind walking, stairs and the color of skin.

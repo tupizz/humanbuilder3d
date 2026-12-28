@@ -1,4 +1,4 @@
-/** One person as the far version: the shared net laid on them, with their tones and colours. */
+/** One person as the far version: the shared net laid on them, with their tones and colors. */
 import { workerData } from 'node:worker_threads'
 import { FAR_BONES } from '../../src/crowd/skeleton.ts'
 import { PAINTS, zoneOf } from '../../src/crowd/zones.ts'

@@ -52,7 +52,7 @@ export function skullOf({ whole: { head }, bare }: Near): Skull {
   }
   return { centre: [0, y, (front + back) / 2], radii: [wide, top - y, (front - back) / 2] }
 }
-/** How far a point stands from the skull, along the line from its centre. */
+/** How far a point stands from the skull, along the line from its center. */
 export function standoff({ centre, radii }: Skull, p: ArrayLike<number>): number {
   const d = [0, 1, 2].map((k) => p[k] - centre[k]), far = Math.hypot(...d)
   return far - far / (Math.hypot(...d.map((v, k) => v / radii[k])) || 1)
