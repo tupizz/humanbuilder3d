@@ -1,0 +1,59 @@
+# Carrying something
+
+What people change in their walk when they carry a load, what we may use of it, and what is our own choice.
+Nothing here was measured on a phone.
+
+## What was measured
+
+We measured the ten people of Goršič, Dai and Novak ourselves, from the angles of their joints and the contacts of their feet, 240 a second.
+They are 20 to 26 years old.
+Each one walked with nothing, with a dumbbell in one hand or in both, and with a box held in front with both hands.
+The table shows the change against the same person with nothing: the mean of the ten and its standard error, in degrees unless it says otherwise.
+"Swing" is the range of the upper arm, forward and back, over a stride.
+
+|  | With nothing | Box in front, 13.6 kg | One hand, 11.3 kg | Both hands, 11.3 kg each |
+| --- | --- | --- | --- | --- |
+| Time of a stride | 1.07 s | -6 % (2) | -1 to -2 % (1) | -3 % (2) |
+| Range of the hip | 35 | -5 to -7 (1 to 2) | no change | +2 (0.7) |
+| Knee of the leg that carries | 2 | +3 (1 to 2) | no change | no change |
+| Trunk bent forward, chest on hips | -1 | +2.7 (1.1) | +0.5 to +1 (0.9) | no change |
+| Trunk to the side | 1 | no change | no change that all share, from -2.5 to +2.2 | no change |
+| Turn of the chest on the hips, range | 8.7 | -3.8 (0.8) | -2.6 (0.6) | -2.1 (0.5) |
+| Swing of the arm that carries | 18 | -6 to -8 (3) | -12 (2) | -11 (2) |
+| Swing of the free arm | 18 |  | -2 (2) |  |
+| Free arm away from the body | 14 |  | +3.3 (0.7) |  |
+| Elbow | 6 | +37 (7) | +2 to +3 (1) | +3 (1) |
+| Upper arm ahead, and out | 6, 14 | +4 (2), +5 (3) | no change | -2 (0.7), -1 (1) |
+
+- The elbows of the box differ more than anything else: from 3 to 73 degrees. Two people let it hang on straight arms and five held it with elbows at 54 degrees or more.
+- The files say how the chest stands on the hips, not how the hips stand in the world, so they do not tell whether somebody leans back.
+- They do not tell the length of a step either: only its time.
+
+## What others found
+
+We take no number, table or picture from the works in this list that have no open licence.
+
+| Work | People and load | What it says | Licence |
+| --- | --- | --- | --- |
+| Goršič, Dai and Novak, doi 10.5281/zenodo.3941377 | 10, up to 13.6 kg in front and 11.3 in a hand | the table above, our own measure of their data | CC BY 4.0 |
+| Lim and D'Souza 2020, PMC7571224 | boxes of 4.5, 9.1 and 13.6 kg | the box was held close, elbows at a right angle | CC BY |
+| Ahn and others 2022, doi 10.1016/j.humov.2022.102981 | 30 young people, 10 and 20 % of their weight in front | the heavier, the further back the trunk; length of step and speed stay | abstract only |
+| Barman and others 2026, doi 10.1097/phm.0000000000003128 | 47 people of 20 to 80, 4.5 kg in front | the trunk leans less far ahead and the small of the back is hollower; the old change less | abstract only |
+| Simpkins and others 2022, doi 10.1016/j.apergo.2021.103587 | review, mostly young people | shorter strides | abstract only |
+| Zhang and others 2010, doi 10.1080/10255840903213445 | 19 adults, a dumbbell of 10 and 20 % | the trunk bends to the side of the load in some and away from it in others; feet closer together | abstract only |
+| Hyung and others 2016, PMC4968506 | 16 people, a bag of 5, 10 and 15 % in one hand | the hips tilt more to the side and turn less | CC BY-NC-ND, cited only |
+| CMU, subjects 70 and 111 | a suitcase of 2.5 and 5.7 kg in the right hand; something of unknown weight in both hands | to compare by eye, not used yet | terms in `src/motion/real/data/LICENSE-CMU.txt` |
+
+We found no recording of somebody walking with a box on the shoulder that we may use.
+
+## What we do with it
+
+| | From the measure | Our own choice |
+| --- | --- | --- |
+| Box in front | quicker and shorter steps, chest that turns less, knee that gives more, elbows bent | how far the trunk leans back, how it all grows with the weight, where on the belly the box is held |
+| One hand | the loaded arm hangs still, the free one swings on and opens a little, the chest turns less | a small lean away from the load: people do both, and the order asks for this one |
+| Shoulder | nothing | all of it |
+
+Every load in front weighed 13.6 kg, which was 15 to 25 % of the weight of these people and 19 % on average.
+So the change grows with the share of the load in the weight of the person, and is the measured one at 19 %: the straight line to it is our choice.
+The ten were six men and four women of 20 to 26, from 54 to 88 kg; nobody measured was old or heavy.
