@@ -100,7 +100,7 @@ function listed(marks: Uint8Array): Uint32Array {
 
 function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex }: Relax): Faces {
   const count = positions.length / 3, pulled = new Uint8Array(count), moves = new Uint8Array(count), turns = new Uint8Array(count), read = new Uint8Array(count), [left, right] = CLAVICLE, kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
-  for (const v of folds.vertex) moves[v] = 1
+  for (const v of folds.moved) moves[v] = 1
   for (const v of vertex) pulled[v] = moves[v] = 1
   // the foot of the neck, where a raised arm lifts the collar bone against it
   for (let v = 0; v < count; v++) {

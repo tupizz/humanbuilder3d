@@ -21,6 +21,8 @@ export interface SkinData {
   mark: Uint8Array
   skinIndex: Uint16Array
   skinWeight: Float32Array
+  /** how much of each vertex hangs on the trunk, and the triangles that go with it */
+  trunk: { share: Float32Array; indices: Uint32Array }
   /** the average body, then what one unit of each number of a person adds */
   columns: Float32Array[]
   /** for each column the stretches of numbers that are not zero, as first and end */
@@ -32,6 +34,8 @@ export interface SkinData {
   band: Waistband
   bentBand: Waistband
 }
+
+const TRUNK = BONES.map((name) => /pelvis|spine/.test(name))
 
 export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
   const file = await unpack(bytes)
@@ -45,9 +49,12 @@ export async function readSkin(bytes: Uint8Array): Promise<SkinData> {
   const mark = Uint8Array.from(file.array('mark'))
   const columns = [...file.rows('average', count), ...file.rows('shapes', count), ...file.rows('sizes', count), ...file.rows('forms', count)]
   const skinIndex = Uint16Array.from(file.array('skinIndex'))
+  const share = new Float32Array(count)
+  for (let k = 0; k < count * 4; k++) if (TRUNK[skinIndex[k]]) share[k >> 2] += skinWeight[k]
+  const trunk = { share, indices: indices.filter((_, i) => { const t = i - (i % 3); return share[indices[t]] || share[indices[t + 1]] || share[indices[t + 2]] }) }
   const arm = BONES.map((name) => /upperarm|lowerarm|hand|thumb|index|middle|ring|pinky/.test(name))
   const [band, bentBand] = [0.05, 0.1].map((reach) => waistband(indices, columns[0], (v) => !arm[skinIndex[v * 4]], (t) => mark[t] === MARK.shirt, (t) => mark[t] === MARK.shorts, reach))
-  return { count, indices, mark, skinIndex, skinWeight, columns, touches: columns.map(stretches), band, bentBand, ...dress(count, indices, mark, skinIndex, columns[0]) }
+  return { count, indices, mark, skinIndex, skinWeight, trunk, columns, touches: columns.map(stretches), band, bentBand, ...dress(count, indices, mark, skinIndex, columns[0]) }
 }
 
 /** Zeros between two stretches are cheaper to add than to go round when there are few. */
@@ -94,17 +101,18 @@ export function bare(data: SkinData, numbers: ArrayLike<number>, out = new Float
   return out
 }
 
-const TRUNK = BONES.map((name) => /pelvis|spine/.test(name))
 /** The bend and the waistband change the volume, by a hundredth at most: brings it back evenly over the skin of the trunk. */
-export function refill({ indices, skinIndex, skinWeight, count }: SkinData, positions: Float32Array, volume: number): void {
-  const normals = vertexNormals(positions, indices), trunk = new Float32Array(count), now = signedVolume(positions, indices)
-  for (let k = 0; k < count * 4; k++) if (TRUNK[skinIndex[k]]) trunk[k >> 2] += skinWeight[k]
+export function refill({ indices, trunk, count }: SkinData, positions: Float32Array, volume: number): void {
+  const normals = vertexNormals(positions, trunk.indices), missing = volume - signedVolume(positions, indices), before = signedVolume(positions, trunk.indices)
   const out = (much: number) => {
-    for (let i = 0; i < count * 3; i++) positions[i] += much * trunk[(i / 3) | 0] * normals[i]
+    for (let v = 0, i = 0; v < count; v++) {
+      const by = much * trunk.share[v]
+      for (let k = 0; k < 3; k++, i++) positions[i] += by * normals[i]
+    }
   }
   // how much a millimetre holds
   out(0.001)
-  out(0.001 * ((volume - now) / (signedVolume(positions, indices) - now) - 1))
+  out(0.001 * (missing / (signedVolume(positions, trunk.indices) - before) - 1))
 }
 
 /** The dressed person at rest: metres, soles on the floor, ankles over the origin. */

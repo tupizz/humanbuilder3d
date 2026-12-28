@@ -23,6 +23,8 @@ export interface FoldData {
   weight: Float32Array
   start: Uint32Array
   vertex: Uint16Array
+  /** every vertex that a shape moves, once */
+  moved: Uint16Array
   delta: Int8Array
   unit: Float32Array
   /** what the net says at rest, and what it hears there */
@@ -52,7 +54,7 @@ export async function readFolds(bytes: Uint8Array): Promise<FoldData> {
     first,
     heard: file.array('heard') as Uint16Array,
     weight: Float32Array.from(file.array('weight'), (w) => w * unitOf),
-    start, vertex, delta,
+    start, vertex, moved: Uint16Array.from(new Set(vertex)), delta,
     unit: file.array('unit') as Float32Array,
     still: { heard: new Float32Array(0), acts: new Float64Array(SHAPES) },
   }
