@@ -128,7 +128,7 @@ const dots = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b))
 
 /** The body in one tick, and what the arms are near enough to for their skin to matter: the same during one search. */
-interface Scene { trunk: Trunk; chest: Quat; hold: Hold; arms: boolean; hands: boolean; head: boolean[]; near: Ball[]; press: number[][]; lie: number[] }
+interface Scene { trunk: Trunk; chest: Quat; hold: Hold; arms: boolean; hands: boolean; head: boolean[]; near: Ball[]; press: number[][]; lie: number[]; open: number }
 /** What is wrong with a pose, in millimetres: what each arm has with the body, and the two with each other. */
 interface Tried { limbs: Limb[]; own: number[][]; both: number[] }
 
@@ -313,7 +313,7 @@ export class Touch {
 
   private scene(world: World, q: number[], hold: Hold, near: Ball[] = []): Scene {
     const { worn } = this, held = worn ? LYING.flatMap((way) => { const share = ease(Math.max(hold.l[way], hold.r[way])); return share ? [{ reach: worn[way].reach, share, mirrored: hold.over === 'r' }] : [] }) : []
-    const scene: Scene = { trunk: this.shape.covered(this.shape.trunkOf(world), held), chest: world.rotation[CHEST], hold, arms: true, hands: true, head: [q[3] > 55 * deg, q[N + 3] > 55 * deg], near, press: [[], []], lie: [0, 1].map((i) => this.lie(hold, i)) }
+    const scene: Scene = { trunk: this.shape.covered(this.shape.trunkOf(world), held), chest: world.rotation[CHEST], hold, arms: true, hands: true, head: [q[3] > 55 * deg, q[N + 3] > 55 * deg], near, press: [[], []], lie: [0, 1].map((i) => this.lie(hold, i)), open: 0 }
     const [a, b] = [this.limb(scene, q, 0), this.limb(scene, q, 1)]
     scene.press = [a, b].map(({ balls }) => balls.flatMap((ball, k) => (k >= ARM && !OUTER.includes(k) && this.shape.fromTrunk(scene.trunk, ball.at) - ball.radius < CLOSE ? [k] : [])))
     scene.hands = long(less(a.wrist, b.wrist)) < 0.34
@@ -329,12 +329,12 @@ export class Touch {
   private apart(scene: Scene, limbs: Limb[]): number[] {
     const out: number[] = [], { shape } = this
     if (!scene.arms) return out
-    const { l, r } = scene.hold, joined = touching(l.behind) * touching(r.behind), behind = BONY * joined
+    const { l, r } = scene.hold, behind = BONY * touching(l.behind) * touching(r.behind)
     for (const i of [0, 1]) {
       const other = limbs[1 - i], bony = Math.max(behind, BONY * touching(scene.hold[SIDES[i]].cross) * touching(scene.hold[SIDES[1 - i]].face))
       for (let k = scene.hands ? 0 : ARM; k < limbs[i].balls.length; k++) {
         const { at, radius } = limbs[i].balls[k]
-        out.push(shape.fromArm(other, at, joined) - radius + (k < ARM ? 0 : bony))
+        out.push(shape.fromArm(other, at, scene.open) - radius + (k < ARM ? 0 : bony))
       }
       out.push(...shape.forearms(limbs[i], other))
     }
@@ -508,6 +508,8 @@ export class Touch {
   /** The two arms, moved as little as the body asks for. `world` is the pose they would have had, `near` what is close of other people. */
   free(world: World, l: Arm, r: Arm, hold: Hold, dt: number, near: Ball[] = []): { l: Arm; r: Arm } {
     const wish = this.wish(numbers(l, r), hold), scene = this.scene(world, wish.map((v, i) => v + this.kept[i]), hold, near)
+    // only on the way: worked out at rest, the hands find each other better without
+    scene.open = touching(hold.l.behind) * touching(hold.r.behind)
     if (this.tick++ % EVERY === 0) {
       // the answer hardly moves from one time to the next: it goes on from there
       // a head turns and nods: the hand at it follows with the wrist too
