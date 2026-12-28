@@ -71,6 +71,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Where long hair lies in many layers a gap between the locks shows the layer below, lit nearly as they are.
     const layers = hung ? smoothstep(25, 60, d) * smoothstep(12, 35, Math.abs(scalp.parting(q))) * (1 - parts) * (1 - pale) : 0
     const shade = Math.max(under, Math.min(1, tinted), soft, 0.8 * beard * smoothstep(1, 5, spec.beardLength), 0.8 * brow(p) * (1 - 0.6 * spec.grey))
-    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + 14 * Math.max(pale, layers), (cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * (falls ? 1.6 : 1) * (1 + 5 * layers) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
+    // Short hair hands on the light that the skin gives back, and dark skin gives little.
+    const lit = lerp(Math.min(1, (paint.color[to * 3] + paint.color[to * 3 + 1] + paint.color[to * 3 + 2]) / 0.75), 1, smoothstep(15, 70, length))
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * pale, 14 * layers), (cast(k, lit * smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * (falls ? 1.6 : 1) * (1 + 5 * layers) * (1 - 0.45 * parts)) / paint.color[to * 3 + k]))) * kept
   }
 }
