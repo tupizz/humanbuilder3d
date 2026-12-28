@@ -47,6 +47,9 @@ export const CLOSED = { coarser: 2, open: 0.2, shut: 0.42 }
 export type Part = 'head' | 'brows' | 'lashes' | 'beard'
 export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }
 
+/** A white hair is white and its neighbour dark, until one stands for so many of both that it would be a white dot: from there on it is as grey as they are together. */
+export const BLENDS = [3.2, 4] as const
+
 /** A lash ends where it covers less than this share of its pixels; thinner still it would only leave dots in the air. */
 export const LASH_END = 0.4
 
