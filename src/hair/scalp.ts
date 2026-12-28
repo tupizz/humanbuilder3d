@@ -25,6 +25,15 @@ function curve(points: [number, number][], v: number): number {
   return points[points.length - 1][1]
 }
 
+/** The maps ask each other about one point many times over, so the last answer is kept. */
+function kept(f: (q: V3) => number) {
+  let x = NaN, y = NaN, z = NaN, last = 0
+  return (q: V3) => {
+    if (q[0] !== x || q[1] !== y || q[2] !== z) (last = f(q)), ([x, y, z] = q)
+    return last
+  }
+}
+
 /** The skull these maps are drawn for, mm: half breadth, top, front, back. Every other head is measured in its shares. */
 const SKULL = { half: 77, top: 128, front: 97, back: 103 }
 
@@ -117,7 +126,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   const phase = random.range(0, 100)
   /** mm from the bare skin round the ear */
   const earGap = (q: V3) => (Math.abs(q[0]) > 55 ? (Math.hypot((q[2] - ear.z) / ear.rz, (q[1] - ear.y) / ear.ry) - 1) * Math.min(ear.rz, ear.ry) : Infinity)
-  const inside = (q: V3) => {
+  const inside = kept((q) => {
     const angle = (Math.atan2(Math.abs(q[0]), q[2] + 5) * 180) / Math.PI
     const side = q[0] < 0 ? 57 : 0
     const ragged = (wobble(seed, angle / 9 + side + phase) * 3.6 + wobble(seed + 1, angle / 2.6 + side) * 1.8 + wobble(seed + 2, angle / 0.9 + side) * 0.9) * (spec.cut === 'shaved' ? 0.4 : 1)
@@ -130,11 +139,11 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     const turn = (angle * Math.PI) / 180, edge = 1 / Math.hypot(Math.sin(turn) / SKULL.half, Math.cos(turn) / (SKULL.front - 5))
     const back = d > 0 ? Math.max(0, edge - Math.hypot(q[0], q[2] + 5)) * smoothstep(0, 25, d) * smoothstep(-10, 30, q[2]) : 0
     return Math.min(back ? Math.hypot(d, back) : d, earGap(q))
-  }
+  })
 
   const whorl: V3 = [(random.next() < 0.5 ? -1 : 1) * random.range(5, 25), random.range(105, 120), random.range(-75, -60)]
   const crownCentre: V3 = [0, 125, -55]
-  const density = (q: V3) => {
+  const density = kept((q) => {
     const d = inside(q)
     if (d <= 0) return 0
     if (spec.cut === 'shaved') {
@@ -161,7 +170,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     if (spec.thinning > 0) v *= 1 - Math.min(0.35, spec.thinning) * 0.55 * smoothstep(3, 14, Math.abs(parting(q))) * smoothstep(55, 100, q[1]) * smoothstep(60, 15, Math.abs(q[0]))
     if (spec.cut === 'bald') v *= 0.9 * smoothstep(78, 38, q[1] + q[2] * 0.12 + 5 * wobble(seed + 7, q[0] / 12 + q[2] / 17))
     return v
-  }
+  })
 
   /** The front of the crown, a finger or two behind the hairline, in a blunt wedge. */
   const bangs = (q: V3) => {
@@ -180,7 +189,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
   }
   const parting = (q: V3) => (spec.parting === null || q[1] < 60 || q[2] < -45 || (spec.bangs === 'full' && bangs(q)) ? Infinity : across(q))
 
-  const length = (q: V3) => {
+  const length = kept((q) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
     const up = smoothstep(40, 95, q[1] + q[2] * 0.12)
     const low = spec.side + (spec.nape - spec.side) * smoothstep(-25, -60, q[2])
@@ -200,7 +209,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     }
     const burns = spec.cut === 'tied' || (spec.way === 'back' && spec.side > 40) ? smoothstep(0, 0.3, whisker(spec, q)) : 0
     return burns ? L + (Math.min(L, 7) - L) * burns : L
-  }
+  })
 
   const tie: V3 = spec.tie ? [0, ...spec.tie] : [0, 40, -122]
   const comb = (q: V3, n: V3, fore = false): V3 => {

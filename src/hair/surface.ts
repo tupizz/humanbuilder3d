@@ -20,15 +20,16 @@ export function scatter(mesh: Surface, keep: (centre: V3, triangle: number) => b
     triangles.push(t)
     sums.push(area)
   }
+  const upTo = Float64Array.from(sums), which = Int32Array.from(triangles)
   const draw = (random: Rng): Root => {
     const at = random.next() * area
-    let low = 0, high = sums.length - 1
+    let low = 0, high = upTo.length - 1
     while (low < high) {
       const mid = (low + high) >> 1
-      if (sums[mid] < at) low = mid + 1
+      if (upTo[mid] < at) low = mid + 1
       else high = mid
     }
-    const t = triangles[low]
+    const t = which[low]
     const s = Math.sqrt(random.next()), r = random.next()
     const u = 1 - s, v = s * (1 - r), w = s * r
     const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3

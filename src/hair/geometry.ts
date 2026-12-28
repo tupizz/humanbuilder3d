@@ -270,33 +270,31 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
 
 /** Turns the direction each lock shines in towards that of the hair around it, so that none lights up by itself. */
 function align({ positions, tangents, hair }: Ribbons) {
-  const around = new Map<number, [number, number, number]>(), corners: [number, number][] = []
-  /** the eight cells round a point, each with its share of it */
-  const near = (v: number) => {
-    const at = [0, 1, 2].map((k) => positions[v * 3 + k] / AROUND + 512), low = at.map(Math.floor)
-    for (let c = 0; c < 8; c++) {
-      let cell = 0, share = 1
-      for (let k = 0; k < 3; k++) {
-        const up = (c >> k) & 1, f = at[k] - low[k]
-        cell = cell * 1024 + low[k] + up
-        share *= up ? f : 1 - f
-      }
-      corners[c] = [cell, share]
-    }
-    return corners
-  }
-  const lies = (v: number) => hair[v * 4 + 1] <= Column.hair
+  const most = hair.length / 8
+  // The sum of each cell, by the number the cell got when it was first met; and for each point its eight cells and its share of them.
+  const numbers = new Map<number, number>(), sums: number[] = [], cells = new Int32Array(most * 8), shares = new Float64Array(most * 8)
+  const lies = (i: number) => hair[i * 8 + 1] <= Column.hair
   // Both edges of a ribbon are the same point.
-  for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) for (const [cell, share] of near(v)) {
-    const sum = around.get(cell) ?? [0, 0, 0], w = share * Math.abs(hair[v * 4])
-    for (let k = 0; k < 3; k++) sum[k] += w * tangents[v * 3 + k]
-    around.set(cell, sum)
+  for (let i = 0; i < most; i++) if (lies(i)) {
+    const v = i * 6, x = positions[v] / AROUND + 512, y = positions[v + 1] / AROUND + 512, z = positions[v + 2] / AROUND + 512
+    const a = Math.floor(x), b = Math.floor(y), c = Math.floor(z), width = Math.abs(hair[i * 8])
+    for (let k = 0; k < 8; k++) {
+      const p = k & 1, q = (k >> 1) & 1, r = k >> 2, key = ((a + p) * 1024 + b + q) * 1024 + c + r
+      const share = (p ? x - a : 1 - (x - a)) * (q ? y - b : 1 - (y - b)) * (r ? z - c : 1 - (z - c)), w = share * width
+      let at = numbers.get(key)
+      if (at === undefined) numbers.set(key, (at = sums.length)), sums.push(0, 0, 0)
+      cells[i * 8 + k] = at
+      shares[i * 8 + k] = share
+      sums[at] += w * tangents[v]; sums[at + 1] += w * tangents[v + 1]; sums[at + 2] += w * tangents[v + 2]
+    }
   }
-  for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) {
-    const sum = [0, 0, 0]
-    for (const [cell, share] of near(v)) for (let k = 0; k < 3; k++) sum[k] += share * around.get(cell)![k]
-    const l = Math.hypot(...sum) || 1
-    const d = sum.map((x, k) => (x / l) * TOGETHER + tangents[v * 3 + k] * (1 - TOGETHER)), m = Math.hypot(...d) || 1
-    for (let k = 0; k < 3; k++) tangents[v * 3 + k] = tangents[v * 3 + 3 + k] = d[k] / m
+  for (let i = 0; i < most; i++) if (lies(i)) {
+    const v = i * 6
+    let x = 0, y = 0, z = 0
+    for (let k = i * 8; k < i * 8 + 8; k++) (x += shares[k] * sums[cells[k]]), (y += shares[k] * sums[cells[k] + 1]), (z += shares[k] * sums[cells[k] + 2])
+    const l = Math.hypot(x, y, z) || 1
+    x = (x / l) * TOGETHER + tangents[v] * (1 - TOGETHER); y = (y / l) * TOGETHER + tangents[v + 1] * (1 - TOGETHER); z = (z / l) * TOGETHER + tangents[v + 2] * (1 - TOGETHER)
+    const m = Math.hypot(x, y, z) || 1
+    tangents[v] = tangents[v + 3] = x / m; tangents[v + 1] = tangents[v + 4] = y / m; tangents[v + 2] = tangents[v + 5] = z / m
   }
 }
