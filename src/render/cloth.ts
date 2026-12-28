@@ -73,9 +73,11 @@ function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
   const step = (d: 'dFdx' | 'dFdy') => height(at.add(at[d]()) as V3, edge.add(edge[d]()) as F, trunk.add(trunk[d]()) as F).sub(here) as F
   // the turned-in cloth has no relief
   material.normalNode = mix(normalView, raised(step('dFdx'), step('dFdy')) as V3, cut.z).normalize()
-  // the weave fades from four pixels a thread to two: finer than that it would draw waves that are not in the cloth
-  const thread = at.mul(TURN / 0.0016), warp = thread.x.add(thread.z), weft = thread.y, seen = smoothstep(TURN / 4, TURN / 2, warp.fwidth().add(weft.fwidth())).oneMinus()
-  material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(warp.sin().mul(weft.sin()).mul(0.06).mul(seen)))
+  // Threads run along the two directions that the cloth lies in. The weave fades from four pixels a thread to two: finer than that it would draw waves that are not in the cloth.
+  const thread = at.mul(TURN / 0.0016), facing = at.dFdx().cross(at.dFdy()).normalize().abs().pow(8).toVar(), wave = thread.sin().toVar(), fast = thread.fwidth().toVar()
+  const seen = (a: F, b: F) => smoothstep(TURN / 4, TURN / 2, a.add(b)).oneMinus()
+  const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
+  material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(weave.mul(0.06)))
   material.receivedShadowPositionNode = offSurface()
   return material
 }
