@@ -22,9 +22,6 @@ import { anotherPerson, bodyControls } from './controls.ts'
 const SHOWN = [{ id: 'walk', label: 'Andar' }, { id: 'stand', label: 'Em pé' }, { id: 'armsHigh', label: 'Braços no alto' }, { id: 'squat', label: 'Agachar' }]
 
 export const view: View = {
-  id: 'body',
-  label: 'Corpo',
-  order: 1,
   mount({ stage, store, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     let speed = Number(query.get('v') ?? 1.26), pose = query.get('pose') ?? 'walk'

@@ -24,9 +24,6 @@ const ACTIONS: { id: string; label: string; command: Command }[] = [
 ]
 
 export const view: View = {
-  id: 'move',
-  label: 'Movimento',
-  order: 2,
   mount({ stage, store, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     let action = ACTIONS.find((a) => a.id === query.get('do')) ?? ACTIONS[0]

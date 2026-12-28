@@ -5,7 +5,7 @@ import { call } from '../person/bench.ts'
 import { follow } from '../person/builder.ts'
 
 /** `made` ends when somebody stands on the stage, `first` when they are seen there; the others are who the tabs may ask for next. */
-interface Opening { made: Promise<void>; first: Promise<void>; others: Person[] }
+interface Opening { made: Promise<void>; first: Promise<void>; others: Promise<Person[]> }
 let begin!: (opening: Opening) => void
 const begun = new Promise<Opening>((yes) => (begin = yes))
 export { begin }
@@ -21,5 +21,5 @@ export async function prepareAll(progress: (progress: Progress) => void): Promis
   progress({ part: 'upload', share: MADE })
   await first
   progress({ part: 'upload', share: 1 })
-  for (const person of others) void call(person).catch(() => {})
+  for (const person of await others) void call(person).catch(() => {})
 }

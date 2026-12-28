@@ -20,9 +20,6 @@ const ACTIONS: { id: string; label: string; command: Command }[] = [
 ]
 
 export const view: View = {
-  id: 'person',
-  label: 'Pessoa',
-  order: 0,
   mount({ stage, store, panel, arrived }) {
     // For pictures: ?focus=head|neck, ?az=, ?do=walk, ?ui=0.
     const query = new URLSearchParams(location.search), focus = query.get('focus')

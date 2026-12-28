@@ -29,9 +29,6 @@ const AZIMUTH = 12, ROOM = 0.45
 const SPREAD = 0.5 * Math.tan((LENS.group * THREE.MathUtils.DEG2RAD) / 2)
 
 export const view: View = {
-  id: 'life',
-  label: 'Vida',
-  order: 3,
   people: () => cast(0).map((m) => m.person),
   mount({ stage, panel, arrived }) {
     const query = new URLSearchParams(location.search)
