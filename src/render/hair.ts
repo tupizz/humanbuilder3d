@@ -2,6 +2,7 @@
 // two shifted highlights along the fibre, light through thin parts, and shade from how deep a point lies in the hair.
 // tools/hair-render.ts writes the same formulas for Node; change both together.
 import * as THREE from 'three/webgpu'
+import type { Move } from './lidded.ts'
 import {
   abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
   normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenCoordinate, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
@@ -256,8 +257,8 @@ function dyed(name: Name, soft: boolean, skull: ReturnType<typeof blocker>) {
 
 export interface HairObject {
   object: THREE.Group
-  /** Teaches the lashes the poses of the lids; gives back the mesh, whose influences then move them. */
-  blink(poses: Ribbons[]): THREE.Mesh | undefined
+  /** The lashes and what each pose of the lids adds to them. */
+  blink(poses: Ribbons[]): { mesh: THREE.Mesh; moves: Move[] } | undefined
   /** the same hair with its points elsewhere, and with another share of white in it */
   reshape(parts: Partial<Record<Name, Float32Array>>, grey: number): void
   triangles: number
@@ -330,15 +331,10 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
       const by = all.map((values) => values.map((v, i) => v - from[i]))
       // The first is shut, the second half shut, which comes on top of half the first.
       by[1] = by[1].map((v, i) => v - by[0][i] / 2)
-      return by.map((values) => new THREE.BufferAttribute(values, 3))
+      return by
     }
-    const old = mesh.geometry
-    mesh.geometry = old.clone()
-    old.dispose()
-    mesh.geometry.morphAttributes = { position: moves(poses.map((p) => p.positions), rest.positions), normal: moves(poses.map((p) => p.tangents), rest.tangents) }
-    mesh.geometry.morphTargetsRelative = true
-    mesh.updateMorphTargets()
-    return mesh
+    const normal = moves(poses.map((p) => p.tangents), rest.tangents)
+    return { mesh, moves: moves(poses.map((p) => p.positions), rest.positions).map((position, i) => ({ position, normal: normal[i] })) }
   }
   return {
     object, triangles, bytes, blink,
