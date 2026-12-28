@@ -143,7 +143,7 @@ try {
     const base = { seed: 7, sex: 'female', age: 34, height: 1.68, hair: { style: 'pixie' } } as const, man = { seed: 12, sex: 'male', age: 34, hair: { style: 'crop' } } as const
     const HEAD = /^(age|proportions\.(head|neck)|skin|origins|hair)/
     for (const { name, female, values } of describe().person as { name: string; female?: [number, number]; values?: string[] }[]) {
-      if (name === 'seed' || name === 'hair.style') continue
+      if (name === 'seed' || name === 'hair.style' || name === 'skin.freckles') continue
       const [low, high] = weightLimits(createPerson(base)), ends: unknown[] = name === 'weight' ? [Math.ceil(low), Math.floor(high)] : (values ?? female ?? [0, 1])
       const people = ends.map((value) => {
         const [part, inner] = name.split('.'), who: Record<string, unknown> = { ...(name === 'hair.beard' ? man : base) }
@@ -154,7 +154,7 @@ try {
       })
       const head = HEAD.test(name), apart = head ? 0.27 : 0.86, wide = head ? 150 : 170, high_ = head ? 200 : 330
       const page = await open(people.length * wide, high_)
-      await page.evaluate(`STUDIO.stand(${JSON.stringify(people.map((who, i) => [who, (i - (people.length - 1) / 2) * apart]))}, ${JSON.stringify(head ? [null, 0.36, 0] : [[0, name === 'height' ? 0.92 : 0.86, 0], 1.67 + (name === 'height' ? 0.33 : 0.1), 0])})`)
+      await page.evaluate(`STUDIO.stand(${JSON.stringify(people.map((who, i) => [who, (i - (people.length - 1) / 2) * apart]))}, ${JSON.stringify(head ? [null, 0.36, 0] : name === 'height' ? [[0, 0.95, 0], 2.2, 0] : [[0, 0.83, 0], 1.9, 0])})`)
       await page.waitForTimeout(1200)
       webp(`option-${name}.webp`, await page.screenshot(), 78)
       await page.close()
