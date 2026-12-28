@@ -20,7 +20,7 @@ const listen = (page: Page, where: string) => {
   page.on('console', (m) => m.type() === 'error' && problems.push(`${where}: ${m.text()}`))
   page.on('response', (r) => r.status() >= 400 && problems.push(`${where}: ${r.status()} ${r.url().replace(base, '')}`))
 }
-const ready = (page: Page) => page.waitForFunction('window.READY', undefined, { timeout: Number(process.env.WAIT ?? 150) * 1000 }).catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} steps: ${await page.evaluate('JSON.stringify(window.STEPS ?? null)')}`) })
+const ready = (page: Page) => page.waitForFunction('window.SHOWN', undefined, { timeout: Number(process.env.WAIT ?? 150) * 1000 }).catch(async (e) => { throw new Error(`${e.message.split('\n')[0]} steps: ${await page.evaluate('JSON.stringify(window.STEPS ?? null)')}`) })
 
 const PAGES: [name: string, path: string, scene?: boolean][] = [['start', '/', true], ['start-pt', '/pt', true], ['docs', '/docs/install'], ['docs-pt', '/pt/docs/install'], ['docs-api', '/docs/parameters'], ['examples', '/examples'], ['demo', '/demo', true], ['licenses', '/licenses']]
 const only = (process.env.PAGES ?? '').split(',').filter(Boolean)
@@ -59,10 +59,9 @@ try {
     })
     if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow })
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 780, maxHeight: 1688 })
-    const began = Date.now()
     await page.goto(base + address)
     await ready(page)
-    console.log(name, 'load', loadavg()[0].toFixed(0), 'ready after', Date.now() - began, 'ms', await page.evaluate('JSON.stringify(window.STEPS)'))
+    console.log(name, 'load', loadavg()[0].toFixed(0), 'ready after', Math.round(await page.evaluate<number>('window.SHOWN')), 'ms', await page.evaluate('JSON.stringify(window.STEPS)'))
     await act(page)
     await cdp.send('Page.stopScreencast')
     const list = shots.map(({ file, at }, i) => `file '${file}'\nduration ${((shots[i + 1]?.at ?? at + 0.5) - at).toFixed(4)}`).join('\n')

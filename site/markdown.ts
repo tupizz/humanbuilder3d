@@ -39,7 +39,7 @@ export function render(file: string, lang: Lang): Page {
         parts.push({ depth, id, text })
         return depth === 1 ? `<h1 id="${id}">${html}</h1>` : `<h${depth} id="${id}"><a href="#${id}">${html}</a></h${depth}>`
       },
-      code: ({ text, lang: kind = '' }) => (kind === 'ts signature' ? `<pre class="signature" tabindex="0"><code>${paint(text, 'ts')}</code></pre>` : box(paint(text, kind), copy)),
+      code: ({ text, lang: kind = '' }) => (kind === 'ts signature' ? `<pre class="signature" tabindex="0"><code>${paint(text, 'ts')}</code></pre>` : box(paint(text, kind), copy, kind === 'sh' ? ' data-kind="sh"' : '')),
       link({ href, tokens }) {
         return `<a href="${escape(lead(href, file, lang))}">${this.parser.parseInline(tokens)}</a>`
       },

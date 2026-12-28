@@ -23,7 +23,8 @@
 *, ::before, ::after { box-sizing: border-box; }
 html { scroll-padding-top: 76px; }
 body { margin: 0; }
-h1, h2, h3, p, figure, pre, ul, ol, dl, dd { margin: 0; }
+/* no weight at all, so that any rule of a page wins, in whatever order the files are joined */
+:where(h1, h2, h3, p, figure, pre, ul, ol, dl, dd) { margin: 0; }
 h1, h2, h3 { text-wrap: balance; line-height: 1.1; font-weight: 650; letter-spacing: -0.015em; }
 p, li { text-wrap: pretty; }
 a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
@@ -47,13 +48,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .code { position: relative; background: var(--code); border-radius: 14px; }
 .code pre { overflow-x: auto; padding: 18px 20px; font: 14px/1.6 var(--mono); tab-size: 2; border-radius: inherit; }
-.code code { font: inherit; }
+.code code { display: inline-block; min-width: 100%; padding-right: 76px; font: inherit; }
+/* a command is read whole; code keeps its lines */
+.code[data-kind='sh'] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code i { font-style: normal; }
 .code .note { color: var(--note); }
 .code .text { color: var(--text); }
 .code .word { color: var(--word); }
 .code .number { color: var(--number); }
-.copy { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 14px; font-size: 14px; border: 0; border-radius: 999px; background: var(--paper); color: var(--on-paper); }
+.copy { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 14px; font-size: 14px; border: 0; border-radius: 999px; background: var(--paper); color: var(--on-paper); box-shadow: 0 0 0 8px var(--code), -14px 0 12px 8px var(--code); }
 .copy::before { content: ''; position: absolute; inset: -4px; }
 .copy:hover { opacity: 0.88; }
 html:not(.live) .copy { display: none; }

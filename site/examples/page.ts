@@ -20,7 +20,7 @@ export function examplesPage(): string {
         <div class="told">
           <h2><a href="#${name}">${NAMES[name]}</a></h2>
           <p>${about[name]}</p>
-          ${box(paint(`git clone --depth 1 ${REPO}\ncd humanbuilder3d/examples/${name}\nnpm install && ${run}`, 'sh'), 'Copy')}
+          ${box(paint(`git clone --depth 1 ${REPO}\ncd humanbuilder3d/examples/${name}\nnpm install && ${run}`, 'sh'), 'Copy', ' data-kind="sh"')}
           ${existsSync(join(root, `site/media/example-${name}.webp`)) ? `<img src="/site/media/example-${name}.webp" alt="What the ${NAMES[name]} example shows" width="960" height="600" loading="lazy" />` : ''}
         </div>
         <div class="files">${files.map((f) => `<h3>${f}</h3>${box(paint(read(`examples/${name}/${f}`), f.endsWith('html') ? 'html' : 'ts'), 'Copy')}`).join('')}</div>

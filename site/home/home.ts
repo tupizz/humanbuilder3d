@@ -23,12 +23,14 @@ requestAnimationFrame(() => setTimeout(async () => {
     clearTimeout(enough)
     await making.done()
     root.classList.add('shown')
+    // they move only once the picture is covered, so that nobody is seen twice
+    await new Promise((next) => setTimeout(next, 320))
+    root.classList.add('gone')
     show()
     settle()
     panel.inert = false
-    setTimeout(() => root.classList.add('gone'), 400)
     try { localStorage.setItem(KEPT, '1') } catch { /* next time as this time */ }
-    Object.assign(window, { READY: true })
+    Object.assign(window, { SHOWN: performance.now() })
   } catch (why) {
     clearTimeout(enough)
     await making.done()

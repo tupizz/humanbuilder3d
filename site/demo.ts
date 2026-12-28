@@ -34,7 +34,7 @@ else {
     await making.done()
     cover.classList.add('over')
     cover.addEventListener('transitionend', () => cover.remove())
-    Object.assign(window, { READY: true })
+    Object.assign(window, { SHOWN: performance.now() })
   } catch (why) {
     await making.done()
     failed.hidden = false

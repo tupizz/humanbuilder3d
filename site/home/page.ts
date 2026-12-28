@@ -15,13 +15,13 @@ const figure = () => JSON.parse(readFileSync(join(import.meta.dirname, 'figure.j
 
 const WORDS = {
   en: {
-    title: 'humanbuilder3d: 3D people for three.js', h1: '3D people for three.js', about: 'Set height, weight, age, face and hair in TypeScript. Each person walks, looks around and blinks.',
+    title: 'humanbuilder3d: 3D people for three.js', h1: '3D people for three.js', about: 'Set height, weight, age, face and hair. Each person walks, looks around and blinks.',
     another: 'Another person', walk: 'Walk', stand: 'Stand', height: 'Height', weight: 'Weight', age: 'Age', years: 'years', code: 'The code of this person', copy: 'Copy', more: 'Change everything in the demo',
     making: 'Making a person', ready: 'The person is ready', failed: 'The 3D person did not load.', again: 'Try again', install: 'Install', start: 'Start in five minutes', does: 'What changes',
     numbers: 'Measured', limits: 'Limits', license: 'License',
   },
   pt: {
-    title: 'humanbuilder3d: pessoas 3D para three.js', h1: 'Pessoas 3D para three.js', about: 'Você diz altura, peso, idade, rosto e cabelo em TypeScript. Cada pessoa anda, olha em volta e pisca.',
+    title: 'humanbuilder3d: pessoas 3D para three.js', h1: 'Pessoas 3D para three.js', about: 'Você diz altura, peso, idade, rosto e cabelo. Cada pessoa anda, olha em volta e pisca.',
     another: 'Outra pessoa', walk: 'Andar', stand: 'Em pé', height: 'Altura', weight: 'Peso', age: 'Idade', years: 'anos', code: 'O código desta pessoa', copy: 'Copiar', more: 'Mudar tudo na demo',
     making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta', failed: 'A pessoa 3D não carregou.', again: 'Tentar de novo', install: 'Instalar', start: 'Começar em cinco minutos', does: 'O que muda',
     numbers: 'Medido', limits: 'Limites', license: 'Licença',
@@ -62,7 +62,7 @@ export function homePage(lang: Lang): string {
   const w = WORDS[lang], person = createPerson(FIRST), f = figure(), number = (v: number, digits: number) => v.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
   const [light, heavy] = weightLimits(person), tall = (y: number) => f.feet - ((f.feet - f.top) * y) / person.height
   const ticks = Array.from({ length: Math.floor(person.height * 10) + 1 }, (_, i) => i / 10)
-  const ruler = ticks.map((y, i) => `<path d="M0 ${tall(y).toFixed(1)}h${i % 5 ? 10 : 22}"/>${i % 5 || !i ? '' : `<text x="30" y="${(tall(y) + 5).toFixed(1)}">${number(y, 1)} m</text>`}`).join('')
+  const ruler = ticks.map((y, i) => `<path d="M0 ${tall(y).toFixed(1)}h${i % 5 ? -10 : -22}"/>${i % 5 || !i ? '' : `<text x="-30" text-anchor="end" y="${(tall(y) + 5).toFixed(1)}">${number(y, 1)} m</text>`}`).join('')
   return shell({
     lang, kind: 'home', title: w.title, about: w.about, other: lang === 'en' ? '/pt' : '/',
     head: `<link rel="preload" as="image" href="/site/media/first.webp" fetchpriority="high" />
@@ -82,7 +82,7 @@ export function homePage(lang: Lang): string {
             <img class="shade" src="/site/media/first.webp" alt="" />
             <svg class="bones" viewBox="0 0 ${f.width} ${f.height}"><path d="${f.bones}"/></svg>
             <div class="clip"><img src="/site/media/first.webp" alt="" width="${f.width}" height="${f.height}" /></div>
-            <svg class="ruler" viewBox="0 0 ${f.width} ${f.height}"><g transform="translate(${Math.round(f.width * 0.84)} 0)">${ruler}</g></svg>
+            <svg class="ruler" viewBox="0 0 ${f.width} ${f.height}"><g transform="translate(${Math.round(f.width * 0.22)} 0)">${ruler}</g></svg>
             <i class="line"></i>
           </div>
           <canvas aria-label="${w.h1}" role="img"></canvas>
@@ -98,7 +98,7 @@ export function homePage(lang: Lang): string {
         </div>
         <div class="made"><h2>${w.code}</h2>${box(paint(program(person, FIRST), 'ts'), w.copy, ' id="made"')}<a href="/demo${lang === 'pt' ? '?lang=pt' : ''}">${w.more}</a></div>
       </section>
-      <section class="get"><h2>${w.install}</h2>${box(paint(INSTALL, 'sh'), w.copy)}<a href="${lang === 'pt' ? '/pt/docs' : '/docs'}">${w.start}</a></section>
+      <section class="get"><h2>${w.install}</h2>${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}<a href="${lang === 'pt' ? '/pt/docs' : '/docs'}">${w.start}</a></section>
       ${SHOWS.filter((one) => one.files.every((file) => media(file))).map((one) => show(one, lang)).join('')}
       <section class="facts">
         <div><h2>${w.numbers}</h2><dl>${NUMBERS.map(([value, en, pt]) => `<div><dt>${value[lang]}</dt><dd>${lang === 'pt' ? pt : en}</dd></div>`).join('')}</dl></div>
