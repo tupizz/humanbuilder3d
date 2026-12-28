@@ -554,7 +554,8 @@ function growRopes(g: Growth): Strand[] {
     const alone = out.map((_, i) => scalp.local(ends[i])[2] > 35 && out.filter((s, k) => k !== i && near(ends[i], s)).length < 5)
     out.splice(0, out.length, ...out.filter((_, i) => !alone[i]))
   }
-  if (short) clipped(g, push, random, (q) => smoothstep(28, 20, scalp.length(q)))
+  // Few hairs before the first twists would lie on the temple like crumbs.
+  if (short) clipped(g, push, random, (q) => smoothstep(28, 20, scalp.length(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 14, scalp.inside(q)) : 1))
   // Between long ones, stubble would be a grain on dark skin.
   stubs(g, push, (q) => (short ? 0.6 : 0.3) * smoothstep(0, 8, scalp.inside(q)) * (short ? smoothstep(20, 14, scalp.length(q)) : smoothstep(24, 12, scalp.inside(q))))
   return out
@@ -891,11 +892,13 @@ function growShort(g: Growth): Strand[] {
   for (const { root, q } of spread(g, 600, 'hair.stray', (q) => (lengthAt(q) < CUT ? 0 : scalp.density(q)))) {
     const length = lengthAt(q) * (0.7 + 0.4 * random.next())
     const points = path(root, length, tallAt(q, length) * (0.6 + 0.5 * random.next() ** 4), length > HANGS ? 7 : 3, 0.6, 0.45 * random.normal())
-    if (!curly || !overFace(g, points)) push(points, 0.11, Column.hair, 0, 0.3)
+    if ((!curly && spec.way === 'forward') || !overFace(g, points)) push(points, 0.11, Column.hair, 0, 0.3)
   }
   for (const { root, q } of spread(g, 10100, 'hair.front', (q) => { const d = scalp.inside(q); return d > -4 && d < 14 && lengthAt(q) > CUT * 0.6 ? 0.7 * smoothstep(-4, 5, d) : 0 }, g.edge)) {
     const length = Math.min(curly ? 14 : Infinity, lengthAt(q) * (0.25 + 0.75 * random.next() * behind(q) + 0.2 * random.next()))
-    push(walk(g, root, length, tallAt(q, length) * (0.2 + 0.7 * random.next()), length < 20 ? 2 : 3, 0.6, 0.3 * drift(noise + 3, q, 17) + 0.35 * random.normal()), 0.1, Column.hair, 0, 0.25)
+    const points = walk(g, root, length, tallAt(q, length) * (0.2 + 0.7 * random.next()), length < 20 ? 2 : 3, 0.6, 0.3 * drift(noise + 3, q, 17) + 0.35 * random.normal())
+    // By itself far down the forehead it would look like a crack in the skin.
+    if (scalp.inside(scalp.local(points[points.length - 1])) > -9) push(points, 0.1, Column.hair, 0, 0.25)
   }
   return out
 }
