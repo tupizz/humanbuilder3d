@@ -225,7 +225,7 @@ export class People {
   /** Who was prepared and not yet used, the oldest first. */
   private readonly kept = new Map<string, Promise<Ready>>()
   private readonly all = new Map<string, Human>()
-  private readonly changes = new WeakMap<Human, { person: Person; clothes: Clothes; drop: AbortController }>()
+  private readonly changes = new WeakMap<Human, { person: Person; clothes: Clothes }>()
   private last?: number
   private owed = 0
   private count = 0
@@ -284,7 +284,7 @@ export class People {
   /**
    * Makes people ahead of time, with their materials compiled and everything on the graphics card, so that `add` or `change` with the same person and clothes shows them at once.
    * Each of them is used once. The last three are kept, or as many as you ask for in one call. Options need a `seed` here.
-   * @example await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(share) })
+   * @example await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(`${Math.round(share * 100)}%`) })
    */
   async prepare(who: readonly (PersonOptions | Person)[], { scene, clothes = {}, progress, signal }: PrepareOptions = {}): Promise<void> {
     this.open()
@@ -326,16 +326,9 @@ export class People {
   async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes = {}): Promise<void> {
     this.open()
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
-    const from = this.changes.get(human) ?? human, wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes }, drop: new AbortController() }
-    // the worker makes one after the other, so whoever is not wanted any more must not stand in the line
-    this.changes.get(human)?.drop.abort()
+    const from = this.changes.get(human) ?? human, wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes } }
     this.changes.set(human, wish)
-    const next = await this.ready(wish.person, wish.clothes, wish.drop.signal).catch((error) => {
-      if (wish.drop.signal.aborted) return undefined
-      if (this.changes.get(human) === wish) this.changes.delete(human)
-      throw error
-    })
-    if (!next) return
+    const next = await this.ready(wish.person, wish.clothes)
     if (this.changes.get(human) !== wish || this.all.get(human.id) !== human) return next.figure.dispose()
     this.changes.delete(human)
     hidden.get(human)!.wear(next)

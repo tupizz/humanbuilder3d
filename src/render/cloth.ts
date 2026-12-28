@@ -140,6 +140,8 @@ const SETTLES = 0.35
 export interface Clothed extends SkinMesh {
   /** how far each point of the cloth is from where it lies at rest, shirt first, before the bones carry it */
   moved: Float32Array
+  /** Gets ready now for poses that the clothes do not know, which stops the picture for a moment the first time. */
+  prepare(): void
   /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
   /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
@@ -164,10 +166,11 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   body.object.add(shirt.mesh, trousers.mesh)
   body.hide(worn.hidden)
   let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
+  const prepare = () => (fit ??= fitter(worn, cutFor.joined, cutFor.measures))
   const fitted = (pose: Pose) => {
     const from = body.live.array
     for (let i = 0, v = 0; i < offset.length; i += 3, v += 6) for (let k = 0; k < 3; k++) offset[i + k] = from[v + k]
-    return (fit ??= fitter(worn, cutFor.joined, cutFor.measures))(pose, offset)
+    return prepare()(pose, offset)
   }
   const learn = (moves: Moves) => {
     known = moves
@@ -215,6 +218,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       shirt.move(cloth.subarray(0, first), matrices)
       trousers.move(cloth.subarray(first), matrices)
     },
+    prepare: () => void prepare(),
     learn(moves) {
       if (borrowed) start = laid?.slice()
       borrowed = false

@@ -63,7 +63,7 @@ prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, progress, si
 ```
 
 ```ts
-await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(share) })
+await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(`${Math.round(share * 100)}%`) })
 ```
 
 #### people.change

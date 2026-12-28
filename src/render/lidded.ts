@@ -14,9 +14,22 @@ export interface Lidded {
   mix(weights: number[]): Float32Array
 }
 
+/** Offset and normal of these points, one after the other. */
+function gather(points: Uint32Array, position: ArrayLike<number>, normal: ArrayLike<number>): Float32Array {
+  const out = new Float32Array(points.length * 6)
+  for (let i = 0; i < points.length; i++) for (let k = 0, from = points[i] * 3; k < 3; k++) {
+    out[i * 6 + k] = position[from + k]
+    out[i * 6 + 3 + k] = normal[from + k]
+  }
+  return out
+}
+
 export function lidded(moves: Move[]): Lidded {
-  const count = moves[0].position.length / 3, points = Uint32Array.from({ length: count }, (_, v) => v).filter((v) => moves.some((m) => [0, 1, 2].some((k) => m.position[v * 3 + k] || m.normal[v * 3 + k])))
-  const each = moves.map((m) => Float32Array.from({ length: points.length * 6 }, (_, i) => (i % 6 < 3 ? m.position : m.normal)[points[(i / 6) | 0] * 3 + (i % 3)])), sum = new Float32Array(points.length * 6)
+  const count = moves[0].position.length / 3, moved = new Uint8Array(count)
+  for (const { position, normal } of moves) for (let i = 0; i < count * 3; i++) if (position[i] || normal[i]) moved[(i / 3) | 0] = 1
+  const points = new Uint32Array(moved.reduce((sum, one) => sum + one, 0))
+  for (let v = 0, n = 0; v < count; v++) if (moved[v]) points[n++] = v
+  const each = moves.map(({ position, normal }) => gather(points, position, normal)), sum = new Float32Array(points.length * 6)
   return {
     points,
     mix(weights) {
@@ -33,7 +46,7 @@ export function lidded(moves: Move[]): Lidded {
 /** A mesh of its own that goes with the lids. `rest` is called after somebody else has moved its points. */
 export function lidMesh(mesh: THREE.Mesh, moves: Move[]): { show(weights: number[]): void; rest(): void } {
   const { points, mix } = lidded(moves), position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute, normal = mesh.geometry.getAttribute('normal') as THREE.BufferAttribute
-  const read = () => Float32Array.from({ length: points.length * 6 }, (_, i) => (i % 6 < 3 ? position : normal).array[points[(i / 6) | 0] * 3 + (i % 3)])
+  const read = () => gather(points, position.array, normal.array)
   let base = read()
   return {
     show(weights) {

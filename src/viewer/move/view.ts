@@ -111,8 +111,9 @@ export const view: View = {
       costs?.add('folds', performance.now() - done)
       // the camera goes with the person: the floor moves under them, and sinks or rises on stairs
       const z = frame.com[2]
-      const level = (mover.ground(0, z - 0.4) + mover.ground(0, z + 0.4)) / 2
-      moving.level += (level - moving.level) * Math.min(1, delta * 4)
+      // on the way down it looks at the floor a little ahead, or the lower foot goes behind the sheet
+      const at = frame.state === 'down' ? z + 0.3 : z, level = (mover.ground(0, at - 0.4) + mover.ground(0, at + 0.4)) / 2
+      moving.level += (level - moving.level) * (query.has('t') ? 1 : Math.min(1, delta * 4))
       world.position.set(-frame.com[0], -moving.level, -z)
       moving.figure.object.position.y = pace.lift
       floor.update(z)

@@ -126,8 +126,9 @@ Until everybody has switched to the learned body, the paragraphs above on rest p
 
 One person is one surface on screen. During the work it has two owners.
 
-- The seam is a closed ring of **48 vertices** around the neck. Its plane tilts down towards the front: it passes just below the larynx in front and just above the seventh neck vertebra behind.
-- Vertex 0 is at the front centre. The order goes towards the person's left. Vertex `i` mirrors vertex `(48 - i) % 48`; 0 and 24 are on the midline.
+- The seam is a closed ring of **24 vertices** around the neck. Its plane tilts down towards the front: it passes just below the larynx in front and just above the seventh neck vertebra behind.
+- Vertex 0 is at the front centre. The order goes towards the person's left. Vertex `i` mirrors vertex `(24 - i) % 24`; 0 and 12 are on the midline.
+- The mesh of the head also draws the skin of the body below the seam, in finer triangles. The band takes the triangles with a corner less than 6 cm from the ring on the average body, and ends sooner where the shirt painted on the body begins (`refineNeck` in `src/person/band.ts`). The body leaves those triangles out.
 - `neckRing(measures)` in `src/person/neck.ts` returns, for each vertex, position, outward normal, upward tangent and the weights of `neck_01` and `neck_02`. Both meshes start from exactly these numbers.
 - `joinPerson(body, head)` welds the ring and computes normals once over the joined surface. The seam must not be visible in clay, in raking light or with the head turned 60 degrees.
 - Skin colour is computed from the same pigment values and the same function on both sides. Head and body never get separate colours.

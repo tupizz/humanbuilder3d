@@ -156,8 +156,8 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     arms.forEach(([a, b], i) => cuff[i](high, matrices.subarray(a * 12), lifted(J[a] as Vec3, J[b] as Vec3, down)))
     const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
-    // above the waistband the shirt finds its way back to the body
-    makeRoom(high, low, down, (v) => (1 - side(v)) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]))
+    // above the waistband the shirt finds its way back to the body, and a lap lifts it off only in front
+    makeRoom(high, low, down, (v) => (1 - side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]))
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
