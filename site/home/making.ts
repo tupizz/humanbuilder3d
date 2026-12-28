@@ -1,6 +1,6 @@
 /**
  * The person that forms while the page loads. How far they have come is how much is done: the finished picture rises from the floor to the top of the head.
- * Each step slides on toward the place it will reach, on the compositor, and never past it, so it neither stops nor goes back.
+ * It is always on its way to a place a little short of the end of the part that is being done, on the compositor: slower and slower, never still, never back, and never at the top before the person is there.
  */
 export type Part = 'files' | 'people' | 'all' | 'frames'
 /** Share of the whole wait and usual milliseconds of each part, measured on a Mac. */
@@ -9,6 +9,13 @@ const PARTS: Record<Part, { from: number; to: number; usual: number }> = {
   people: { from: 0.5, to: 0.95, usual: 2000 },
   all: { from: 0, to: 0.95, usual: 3500 },
   frames: { from: 0.95, to: 1, usual: 500 },
+}
+const AFTER: Record<Part, Part> = { files: 'people', people: 'frames', all: 'frames', frames: 'frames' }
+/** Half of the way in the usual time, two thirds in twice that, and still moving after this long. */
+const LONG = 60_000
+const slowing = (usual: number) => {
+  const at = (ms: number) => ms / (ms + usual), points = Array.from({ length: 41 }, (_, i) => (i / 40) ** 3)
+  return `linear(${points.map((t) => `${(at(t * LONG) / at(LONG)).toFixed(4)} ${(t * 100).toFixed(3)}%`).join(', ')})`
 }
 const pt = document.documentElement.lang === 'pt-BR', calm = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -20,28 +27,34 @@ export function createMaking(hero: HTMLElement) {
   const style = getComputedStyle(hero), top = Number(style.getPropertyValue('--top')), feet = Number(style.getPropertyValue('--feet'))
   const clip = hero.querySelector<HTMLElement>('.clip')!, image = clip.firstElementChild as HTMLElement, line = hero.querySelector<HTMLElement>('.line')!
   let ended = false, reached = 0, heard = performance.now()
-  const slide = (share: number, ms: number) => {
+  const slide = (share: number, ms: number, course = 'cubic-bezier(0.2, 0.6, 0.3, 1)') => {
     if (calm.matches) return
     const at = (feet + (top - feet) * share) * 100
     for (const [element, y] of [[clip, at], [image, -at], [line, at]] as const) {
-      element.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.2, 0.6, 0.3, 1), opacity 0.4s` : 'none'
+      element.style.transition = ms ? `transform ${ms}ms ${course}, opacity 0.4s` : 'none'
       element.style.transform = `translateY(${y}%)`
     }
   }
+  /** On toward the end of a part, of which `share` is done. */
+  const go = (part: Part, share: number) => {
+    const { from, to, usual } = PARTS[part], now = from + (to - from) * share
+    slide(now + (to - now) * 0.94, LONG, slowing(Math.max(300, usual * (1 - share))))
+  }
   slide(0, 0)
   void clip.offsetWidth
+  go('files', 0)
   const said = hero.querySelector<HTMLElement>('.said')!
   said.textContent = said.dataset.making!
   return {
     progress({ part, share }: { part: Part; share: number }): void {
       steps.push([Math.round(performance.now()), part, Number(share.toFixed(3))])
-      const { from, to, usual } = PARTS[part], now = from + (to - from) * share
+      const { from, to } = PARTS[part], now = from + (to - from) * share
       heard = performance.now()
-      if (ended || now < reached) return
+      if (ended || now <= reached) return
       reached = now
-      // on toward the end of this part, a little short of it
-      const ahead = now + (to - now) * 0.7
-      slide(share >= 1 ? now : ahead, share >= 1 ? 250 : Math.max(300, usual * (1 - share)))
+      // the next part begins where this one ends, whether or not anything has been heard of it
+      if (share < 1) go(part, share)
+      else go(AFTER[part], part === 'frames' ? share : 0)
     },
     /** Ends in an error once nothing has been heard for so long that nobody should be kept waiting. One person is a single step of the worker, many seconds on a slow machine. */
     patience(ms = 60_000): Promise<never> {
