@@ -290,10 +290,14 @@ Every check that fails is written in `docs/move-baseline.json` with its value.
 Our old engine alone is judged by a list of its own, `docs/engine-baseline.json`, with `npm run check:engine`: `src/life/waiting.ts` and `src/motion/walk.ts` still move people by it.
 `KNOWN=off npx vitest run src/motion` judges them all plainly, and the first lines of `tools/move-baseline.ts` say how to write the list again.
 
-The list holds 7 of 1277 checks, and it held 26 before the walk, the first steps and the stairs were repaired after a critic had preferred our old engine in every walk.
+The list holds 7 of 1285 checks, and it held 26 before the walk, the first steps and the stairs were repaired after a critic had preferred our old engine in every walk.
 Of those 26, 8 left with the band of the recorded people in place of the published one, for walk and run.
 One left because the check that breaks a walk on purpose now breaks the walk of the page, where it broke one of the old engine.
 The other 10 were repaired.
+A new critic then compared page and old engine on five people, without knowing which was which, setting off, walking on, stopping and crouching apart.
+The page moved better in 11 of 15 moments of the walk, our old engine in 1, and 3 were ties; of the crouch the page took 14 of 15 and 1 was a tie.
+In all five films of the walk the page happened to be on the same side, so a habit of that side would have helped it.
+The critic still found the crouch too still at the bottom and too quick on the way down for some of the five.
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 7, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
 
@@ -307,8 +311,15 @@ What still fails, by kind:
 - Stairs, 6 checks: hip, knee or ankle leave the published band for 20 to 60 % of the stride, going down and on a common step up.
 - One of its own: when the heavy runner is told to stop, the first foot down ends the fall in one frame.
 
-One defect has no check yet: somebody of 2 m who runs straight into a flight of stairs can jolt by 90 to 95 g, because the hips drop about 25 cm.
-Everybody else tried stays at 40 g or less there.
+Stairs are walked, whatever was asked for.
+A runner loses up to 0.7 m/s with each step, so they begin to slow down as far before the first riser as those steps are long, and walk the last ones.
+They came to it at 0.5 to 0.75 m/s in 96 approaches of six people from 1.5 to 2 m, up and down, and no joint jolted by more than 43 g, which is what a runner of 2 m does on a level floor too when the run turns into a walk.
+Before, some ran on up the treads and a foot jolted by up to 190 g.
+
+Between a walk and a run the arms take longer than the legs.
+The elbows bend within a stride and a quarter and the swing of a run is there after three, because at once an elbow closed at 600 degrees a second, twice as fast as anywhere in the run itself.
+No recording shows that change, so its length is our choice.
+A test holds elbows and shoulders to the speed they reach in the run of the same person, there and back.
 
 ## Not there yet
 

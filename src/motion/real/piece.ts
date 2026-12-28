@@ -342,6 +342,10 @@ export class Playing implements Source {
   get landed() {
     return this.t > this.last
   }
+  /** something is in the hands: the engine, which would let it go, does not take over */
+  get holding() {
+    return false
+  }
   /** near enough to rest to set off again */
   get quiet() {
     return !!this.rest && this.t > this.rest.from + this.rest.long * 0.1

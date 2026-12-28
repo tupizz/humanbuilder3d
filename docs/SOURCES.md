@@ -11,6 +11,7 @@ One row per source. Each session adds its own rows.
 | Joint angles of running at 2.5 and 3.5 m/s, contact time, step period, rise of the body | Fukuchi, Fukuchi and Duarte, PeerJ 5:e3298 (2017); data set doi 10.6084/m9.figshare.4543435 | CC BY 4.0: the article, and the data in its DOI record (the page itself shows no licence) | `src/motion/studies.ts` |
 | Joint angles on stairs, risers 12, 14.6 and 16.2 cm | Reznick et al. 2021 (PMC8553836); data figshare 10.6084/m9.figshare.c.5175254 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/real/learned.ts` |
 | Walking speeds, stride, width, rise of the body by age; stair cadence | Lencioni, Carpinella, Rabuffetti, Marzegan and Ferrarin 2019 (PMC6897988); data figshare c.4494755 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/mover.ts` |
+| Old people take longer to crouch, most of all on the way down; how much longer is our choice | Fukagawa et al. 2012, 22 people of 21 to 75 (PubMed 21511482), read in its abstract | No number and no text taken | `src/motion/real/acting.ts` |
 | Arm swing by age | Mirelman et al. 2015 (PMC4549059) | CC BY | `src/motion/traits.ts` |
 | Pelvis and trunk ranges, speed and stride by age and sex | PMC10828227, doi 10.1007/s11357-023-01028-5 | No open licence; a few averages, no table or figure copied | `src/motion/traits.ts` |
 | Stance share and width in old adults | Hollman et al. 2011 (PMC3104090) | Author manuscript, no open licence; numbers only | `src/motion/traits.ts` |

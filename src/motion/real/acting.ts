@@ -131,7 +131,10 @@ export class Room {
   }
 }
 
-export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
+/** How much longer than recorded a crouch takes, our choice: from one person to the next, and at 75, on the way down and on the way up. That the old
+ *  take longer, most of all down, is measured (Fukagawa et al. 2012, 22 people of 21 to 75), by how much is not in what we could read. */
+const TAKES = { each: 0.08, old: { down: 0.35, up: 0.18 } }
+export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; piece: Piece; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number }
 
 /** Somebody who stays down, our choice: seconds until they breathe and sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
 const DOWN = { after: 1.2, breath: 1, aside: 0.004, back: 0.005 }
@@ -165,11 +168,16 @@ export class Acting extends Playing {
   /** where the middle of the box is when it lies on the shoulder, in the frame of the piece, and when it sets off for there */
   private readonly top?: { at: Vec3; shoulder: Vec3; from: number }
 
+  /** how many times as long as recorded the way down and the way up take */
+  private readonly takes: { down: number; up: number } = { down: 1, up: 1 }
+
   constructor(a: Act) {
     super(a.piece, a.at, a.leg, a.shape, a.hands, a.rest, a.piece.kind === 'pick' ? { from: a.piece.seconds - 0.7, long: 1 } : { from: a.piece.seconds - 0.4, long: 0.9 })
     this.kind = a.piece.kind
     // no two people sway in step
     this.alive.time = a.odd ?? 0
+    const old = clamp((a.age - 50) / 25, 0, 1), own = 1 + TAKES.each * (a.calm ?? 0)
+    if (a.piece.kind === 'crouch') this.takes = { down: own * (1 + TAKES.old.down * old), up: own * (1 + TAKES.old.up * old) }
     this.thing = a.thing
     this.free = a.free
     this.hand = a.hand ?? 'r'
@@ -248,6 +256,9 @@ export class Acting extends Playing {
   override get landed() {
     return this.quiet
   }
+  override get holding() {
+    return !!this.way
+  }
   override get quiet() {
     return !this.way && super.quiet && !this.hold
   }
@@ -274,6 +285,7 @@ export class Acting extends Playing {
     }
     const low = this.piece.low, u = smooth((this.t - low + 0.05) / 0.25)
     let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.piece.seconds) / 0.2)))
+    rate /= mix(this.takes.down, this.takes.up, smooth((this.t - low) / 0.2))
     // up to the shoulder a heavy box is slow too
     if (this.on > 0) rate = mix(rate, 1 / this.slow, gentle(this.on / 0.3) * (1 - smooth((this.on - 1.9) / 0.4)))
     // down there the clock stops softly, where the body hardly moves anyway

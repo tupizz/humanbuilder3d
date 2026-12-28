@@ -199,6 +199,8 @@ export interface Frame extends Solved {
 
 /** How far one step of a run goes round, radians, the opening foot and the closing one: a push of a quarter of the weight to the side at 3 m/s. */
 const RUN_ROUND = [12 * deg, 9 * deg]
+/** how much speed a runner loses with one step at most, metres a second */
+const LOSES = 0.7
 
 /** What the plan of one tick says to whoever makes the body for it. */
 export interface Moment {
@@ -364,8 +366,7 @@ export class Mover {
         this.goal.speed = Math.min(moving ? this.goal.speed : t.comfortable, t.comfortable)
         this.goal.heading = this.heading
         // the first riser is far enough for the steps before it to fit
-        const distance = moving ? 2.6 : 1.5
-        const from = this.last
+        const from = this.last, distance = moving ? Math.max(2.6, this.approach(from)) : 1.5
         this.flights.push({
           x: from.cx + Math.sin(from.heading) * distance,
           z: from.cz + Math.cos(from.heading) * distance,
@@ -426,11 +427,10 @@ export class Mover {
     const turn = clamp(wanted, side === 'r' ? -open : -close, side === 'l' ? open : close)
     const heading = from.heading + turn
     const pending = this.pendingFlight(from)
-    const speedGoal = pending && pending.on ? Math.min(this.goal.speed, t.comfortable) : this.goal.speed
+    const { speed: speedGoal, run: wantsRun } = this.wish(from)
     // speed changes by what a person gains or loses in one step
     const running = from.kind === 'run'
-    let speed = from.speed + clamp(speedGoal - from.speed, running ? -0.7 : -0.45, running ? 0.55 : 0.4)
-    const wantsRun = speedGoal > 0 && (this.goal.run || speedGoal > this.runSpeed * 1.02)
+    let speed = from.speed + clamp(speedGoal - from.speed, running ? -LOSES : -0.45, running ? 0.55 : 0.4)
     // a run slows down over running steps until a walk can take over
     const run = running ? (wantsRun ? speed > this.runSpeed * 0.9 : from.speed > this.runSpeed * 0.9) : wantsRun && from.speed > this.runSpeed * 0.72
     if (!run && !wantsRun) speed = Math.min(speed, this.runSpeed * 0.98)
@@ -494,13 +494,38 @@ export class Mover {
     return this.ground(step.x + Math.sin(step.heading) * ahead, step.z + Math.cos(step.heading) * ahead)
   }
 
+  /** told to run, or to go faster than anybody walks */
+  private get eager() {
+    return this.goal.speed > 0 && (this.goal.run || this.goal.speed > this.runSpeed * 1.02)
+  }
+
+  /** What somebody wants after this step: stairs are walked, whatever was asked for. */
+  private wish(from: Step): { speed: number; run: boolean } {
+    const { speed } = this.goal
+    return this.pendingFlight(from)?.on ? { speed: Math.min(speed, this.traits.comfortable), run: false } : { speed, run: this.eager }
+  }
+
+  /** How far before a riser somebody has to begin to slow down, metres: a runner loses a little with each step, and walks the last ones. */
+  private approach({ speed, kind }: Step): number {
+    const { comfortable, leg } = this.traits
+    // nobody begins to run without the room to slow down again
+    const from = kind === 'run' ? speed : Math.max(speed, this.runSpeed)
+    if (kind !== 'run' && !this.eager) return 1.3
+    // one more step at this speed would leave too little
+    const time = 0.39 * Math.sqrt(leg / 0.9)
+    let far = 1.3 + from * time
+    for (let v = from; v > comfortable; ) far += (v = Math.max(comfortable, v - LOSES)) * time
+    return far
+  }
+
   /** The flight the person is approaching or on, if any. */
   private pendingFlight(from: Step): { f: Flight; on: boolean } | undefined {
     for (const f of this.flights) {
       const s = along(f, from.cx, from.cz)
       const end = f.tread * (f.count - 1) + 0.12
       if (Math.cos(f.heading - from.heading) < 0.7) continue
-      if (s < end && s > -4) return { f, on: along(f, from.x, from.z) > -1.3 }
+      const far = this.approach(from)
+      if (s < end && s > -Math.max(4, far)) return { f, on: along(f, from.x, from.z) > -far }
     }
     return undefined
   }
