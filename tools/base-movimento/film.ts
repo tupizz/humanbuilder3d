@@ -69,9 +69,11 @@ PAGE.forEach(([patch, seed], i) => {
   const actors = [{ patch, seed }]
   SCENES[`page${i + 1}`] = { actors, script: [[0.8, { action: 'walk' }], [4.6, { action: 'stop' }]], from: 0.2, to: 7.6, views: [SIDE] }
   SCENES[`page${i + 1}-run`] = { actors, script: [[0.3, { action: 'walk' }], [3, { action: 'run' }], [6.4, { action: 'stop' }]], from: 2.6, to: 9.2, views: [SIDE] }
+  SCENES[`page${i + 1}-slow`] = { actors, script: [[0.3, { action: 'run' }], [4, { action: 'walk' }]], from: 2.8, to: 7.8, views: [SIDE] }
   SCENES[`page${i + 1}-crouch`] = { actors, script: [[0.3, { action: 'walk' }], [3, { action: 'crouch', depth: 1 }], [6.6, { action: 'walk' }]], from: 2.6, to: 11, views: [SIDE] }
   SCENES[`page${i + 1}-stairs`] = { actors, script: [[0.3, { action: 'walk' }], [2, { action: 'stairs', direction: 'up' }], [9, { action: 'stairs', direction: 'down' }], [14.5, { action: 'stop' }]], from: 2, to: 17, views: [SIDE] }
 })
+SCENES['page-old-stop'] = { actors: [{ patch: { sex: 0, age: 75, fat: 0.33, height: 1.6 } }], script: [[0.3, { action: 'run' }], [7, { action: 'stop' }]], from: 6.2, to: 9.6, views: [SIDE] }
 /** Told of stairs in the middle of a run: they slow down before the first riser. */
 ;[1.78, 2].forEach((height, i) => (['up', 'down'] as const).forEach((direction) => (SCENES[`rush-${direction}${i + 1}`] = { actors: [{ patch: { ...MAN, height }, seed: 1 }], script: [[0, { action: 'run' }], [4, { action: 'stairs', direction }]], from: 3, to: 9.5, views: [{ ...SIDE, span: 2.7 }] })))
 /** Part D: up six steps of 17 cm and down again, from the side and from ahead. */
@@ -216,12 +218,12 @@ if (import.meta.main) {
     grid.forEach((rows, i) => { const s = sheet(rows); writePng(`out/blind/${args[0]}-${'AB'[i]}.png`, s.width, s.height, s.rgb) })
     appendFileSync(`${OUT}/key.txt`, `${args[0]} SHUFFLE ${process.env.SHUFFLE} learned=${swap ? 'A' : 'B'}\n`)
   } else {
-    // --blind: no names, and the sides swapped where the letters of the scene say so
+    // --alone: without our engine beside it. --blind: no names, and the sides swapped where the letters of the scene say so
     const blind = args.includes('--blind'), swap = blind && [...args[0]].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, +(process.env.SHUFFLE ?? 7)) % 2 === 1
-    const ours: Performer = args[0].startsWith('page') ? 'page' : 'learned', kinds: Performer[] = SCENES[args[0]].act ? ['learned'] : swap ? [ours, 'engine'] : ['engine', ours]
+    const ours: Performer = args[0].startsWith('page') ? 'page' : 'learned', kinds: Performer[] = SCENES[args[0]].act ? ['learned'] : args.includes('--alone') ? [ours] : swap ? [ours, 'engine'] : ['engine', ours]
     let out: ReturnType<typeof spawn> | undefined
     for (const shots of play(args[0], kinds)) {
-      shots.forEach((p, i) => label(p, blind ? 'AB'[i] : NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))
+      shots.forEach((p, i) => label(p, blind ? 'AB'[i] : process.env.LABEL ?? NAMES[kinds[Math.floor((i * kinds.length) / shots.length)]], 14, 14, 3))
       if (!blind) shots.slice(0, 1).forEach((p) => label(p, args[0].replace('-', ' '), 14, p.height - 30, 3))
       const s = sheet([shots])
       out ??= spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${s.width}x${s.height}`, '-r', `${FPS}`, '-i', '-', '-c:v', 'libx264', '-threads', '1', '-crf', '19', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/film/${args[0]}${blind ? '-blind' : ''}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })

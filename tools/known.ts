@@ -1,13 +1,13 @@
 /**
- * Loaded before every test file. A check listed in docs/move-baseline.json, or with MOVES=engine in docs/engine-baseline.json, has to fail, and by no more than 2 % worse
+ * Loaded before every test file. A check listed in docs/move-baseline.json has to fail, and by no more than 2 % worse
  * than its value there: when it passes, or gets worse, the suite is red. KNOWN=off judges every check plainly.
  */
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, type RunnerTestCase } from 'vitest'
-import { listOf, reading, worse, type Failure } from './reading.ts'
+import { reading, worse, type Failure } from './reading.ts'
 
 const off = process.env.KNOWN === 'off'
-const known = new Map(((off ? { failures: [] } : JSON.parse(readFileSync(new URL(`../${listOf()}`, import.meta.url), 'utf8'))).failures as Failure[]).map((f) => [f.name, f]))
+const known = new Map(((off ? { failures: [] } : JSON.parse(readFileSync(new URL('../docs/move-baseline.json', import.meta.url), 'utf8'))).failures as Failure[]).map((f) => [f.name, f]))
 
 /** the name as the JSON report writes it */
 const listed = (task: Readonly<RunnerTestCase>) => {

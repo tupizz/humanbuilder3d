@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { measure } from '../person/measure.ts'
 import { createPerson, type PersonPatch } from '../person/person.ts'
 import { against, record, stride, type Moment } from './analyse.ts'
-import { runCycle, stairCycle, walkCycle, type Cycle } from './curves.ts'
+import { stairCycle, type Cycle } from './curves.ts'
 import type { Command } from './mover.ts'
 import { createRig } from './solver.ts'
 import { RUNNING, WALKING_BANDS } from './studies.ts'
@@ -21,10 +21,10 @@ const go = (who: ReturnType<typeof of>, command: Command, seconds: number) => re
  * The band of the angles of the leg: the mean and the spread of the people the page learned from, read as our own legs are. Few of them keep
  * inside the published one: 36 % of 61 people at 0.88 m/s, 30 % of 131 at 1.26, 9 % of 45 at 1.58, and none of the 4 and 5 who ran at 2.5 and 3.5.
  * With so few runners that band is wide. Walk: Van Criekinge et al. and Lencioni et al.; run: Carnegie Mellon University; tools/base-movimento/bands.py.
- * The old engine was built on the published bands and is still held to them, and so are stairs: the 22 recorded people had treads of 41 to 44 cm, ours are 29 to 34.
+ * Stairs are held to the published one: the 22 recorded people had treads of 41 to 44 cm, ours are 29 to 34.
  */
 const recorded = (kind: 'walk' | 'run', speed: number): Cycle =>
-  process.env.MOVES === 'engine' ? (kind === 'walk' ? walkCycle : runCycle)(speed) : JSON.parse(readFileSync(new URL(`../../tools/base-movimento/data/band-${kind}.json`, import.meta.url), 'utf8')).bands[speed]
+  JSON.parse(readFileSync(new URL(`../../tools/base-movimento/data/band-${kind}.json`, import.meta.url), 'utf8')).bands[speed]
 
 /** The hip, knee and ankle keep within two standard deviations of the measured mean for 90 % of the cycle. */
 function inBand(moments: Moment[], cycle: Cycle) {
@@ -84,9 +84,15 @@ test('shorter legs take quicker steps and longer ones longer steps', () => {
   expect(tall.seconds).toBeGreaterThan(short.seconds)
 })
 
+/** Metres and seconds of a stride, over whole ones from landing to landing of the left foot: the speed of one instant goes up and down within a stride. */
+function strides(moments: Moment[]) {
+  const lands = moments.flatMap((m, i) => (i > 180 && m.frame.contact.l && !moments[i - 1].frame.contact.l ? [i] : [])), [a, b] = [lands[0], lands.at(-1)!], n = lands.length - 1
+  return { length: (moments[b].frame.com[2] - moments[a].frame.com[2]) / n, seconds: (b - a) / 60 / n }
+}
+
 test('an old person takes shorter, slower steps than a young one of the same build', () => {
-  const at = (age: number) => go(of({ sex: 1, age, height: 1.72, fat: 0.24 }), { action: 'walk' }, 6)
+  const at = (age: number) => strides(go(of({ sex: 1, age, height: 1.72, fat: 0.24 }), { action: 'walk' }, 8))
   const young = at(30), old = at(78)
-  expect(old.at(-1)!.frame.speed).toBeLessThan(young.at(-1)!.frame.speed)
-  expect(old.at(-1)!.frame.speed * stride(old).seconds).toBeLessThan(young.at(-1)!.frame.speed * stride(young).seconds)
+  expect(old.length / old.seconds).toBeLessThan(young.length / young.seconds)
+  expect(old.length).toBeLessThan(young.length)
 })

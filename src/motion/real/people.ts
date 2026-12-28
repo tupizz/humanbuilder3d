@@ -18,12 +18,13 @@ import { footShape, goalSole, planted, sole, type FootShape } from '../feet.ts'
 import type { Command, Frame, Mover } from '../mover.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../solver.ts'
 import { ground, type Flight } from '../terrain.ts'
+import { checked, type Worn } from '../worn.ts'
 import type { Acting, Thing } from './acting.ts'
 import { Clearance } from './clear.ts'
 import type { Doing } from './doing.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
-import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, wrap, type Side } from './legs.ts'
+import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, within, wrap, type Side } from './legs.ts'
 import type { Known } from './known.ts'
 import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
 
@@ -159,6 +160,7 @@ export class People {
   /** as in the gait: 1 for the legs of somebody standing */
   private readonly straight = { x: 1, v: 0 }
   private readonly clear: Clearance
+  private worn?: Worn
   /** this person at ease, standing at the origin */
   private readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
   /** for trying one piece on purpose: its number among those of its kind and its bend */
@@ -193,6 +195,10 @@ export class People {
   }
   get runSpeed() {
     return this.gait.mover.runSpeed
+  }
+  /** What this person wears; whoever is down in a crouch heeds it the next time. */
+  wear(worn?: Worn) {
+    this.worn = checked(worn)
   }
   /** What became of the last `ask`. */
   get told(): Told {
@@ -270,7 +276,7 @@ export class People {
     const { lib, Doing } = this.known, all = lib.pieces.filter((p) => p.kind === kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
-    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape }
+    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn }
     return (this.next = this.doing.prepare(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth))
   }
   /** Starts what was prepared. */
@@ -536,7 +542,6 @@ export class People {
   /** Where the eyes look, as far as neck and head turn: somebody bent double looked at the wall by arching the upper back too, which our trunk does not have. */
   private sight(b: Body, pelvis: { tilt: number; list: number }, spine: { flex: number; side: number }) {
     const bow = pelvis.tilt + spine.flex, level = pelvis.list - spine.side
-    const within = (v: number, from: number, to: number) => (Math.abs(v) < from ? v : Math.sign(v) * (from + (to - from) * Math.tanh((Math.abs(v) - from) / (to - from))))
     const down = bow + within(b.look - bow, 35 * deg, 52 * deg)
     // the neck takes half of a deep look down, on top of how far it is carried ahead
     return { yaw: b.face, pitch: -down, tilt: within(level + b.roll, 24 * deg, 40 * deg) - level, forward: Math.min(this.gait.mover.traits.neck * deg, 27 * deg - Math.max(0, down) / 2) }
@@ -602,9 +607,9 @@ export class People {
           st.slow = now.goal.ankle.map((k, i) => ((st.goes?.[i] ?? 0) - (k - q.ankle[i]) / dt) * bent) as Vec3
           st.fix = { p: [0, 1, 2].map((k) => g.ankle[k] - q.ankle[k]) as Vec3, yaw: wrap(g.yaw - q.yaw), pitch: g.pitch - q.pitch, toes: (g.toes ?? 0) - (q.toes ?? 0) }
         }
-        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.05) * (1 - u)
+        const u = clamp(st.t / Math.max(0.05, st.t + now.left), 0, 1), w = 1 - smooth(u), soon = 1 - smooth(u * (this.source instanceof Playing && this.source.piece.kind === 'halt' ? 1 : 1.35)), quick = 1 - smooth(u * 1.6), run = st.t * (1 - u) ** 3, lag = st.t * Math.exp(-st.t / 0.05) * (1 - u)
         const goal: FootGoal = {
-          ankle: now.goal.ankle.map((k, i) => k + st.fix.p[i] * w + st.rate[i] * run + (st.slow?.[i] ?? 0) * lag) as Vec3,
+          ankle: now.goal.ankle.map((k, i) => k + st.fix.p[i] * soon + st.rate[i] * run + (st.slow?.[i] ?? 0) * lag) as Vec3,
           pitch: now.goal.pitch + st.fix.pitch * quick, yaw: now.goal.yaw + st.fix.yaw * w, toes: (now.goal.toes ?? 0) + st.fix.toes * quick,
         }
         const q = goalSole(this.shape, goal), clear = 0.012 * smooth(u * 5) * smooth((1 - u) * 5)
@@ -659,6 +664,21 @@ export class People {
       const e = position.map((v, k) => v - from[k])
       fall.v = e.map((v, k) => clamp((v - fall.e[k]) / dt, -0.5, 0.5))
       fall.e = e
+    }
+    // a leg behind the body that is at the end of its hip lifts the heel: the hips came down by 2 cm in two ticks for a foot about to leave
+    for (const side of SIDES) {
+      const on = look.feet[side].stand, { fix } = this.feet[side], off = () => Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])), h = hipOf(side)
+      if (!on || look.state === 'stand') continue
+      for (let n = 0; n < 6; n++) {
+        const miss = off(), was = goals[side], a = was.ankle
+        if (miss < 1e-4 || (h[0] - a[0]) * Math.sin(b.turn) + (h[2] - a[2]) * Math.cos(b.turn) < 0.12 * L) break
+        goals[side] = planted(this.shape, on.x + fix.p[0], this.ground(on.x + fix.p[0], on.z + fix.p[2]), on.z + fix.p[2], on.yaw + fix.yaw, was.pitch - clamp(miss * 6, 0.3 * deg, 8 * deg))
+        solved = run()
+        if (off() < miss) continue
+        goals[side] = was
+        solved = run()
+        break
+      }
     }
     for (let pass = 0; pass < 6; pass++) {
       let again = false

@@ -96,17 +96,19 @@ test('a cycle cut short is caught, a steady one is not', () => {
 
 describe('the neck of somebody standing', () => {
   const still = BONES.map(() => IDENTITY)
+  // the body at rest carries the head, and is straight up to 31: what somebody lost is counted from there, and a pose must add nothing
+  const at31 = createRig(measure(createPerson(1, { age: 31 })))
   const lost = (age: number, bow = 0) => {
     const person = createPerson(1, { age }), rig = createRig(measure(person))
     const { world, pose } = record(rig, person, [], 1).at(-1)!.frame
     const rotations = pose.rotations.map((q, i) => (i === bone('neck_01') ? mul(q, rx(bow)) : q))
-    return neckAngle(forward(rig.rest, { rotations: still, translation: [0, 0, 0] })) - neckAngle(bow ? forward(rig.rest, { ...pose, rotations }) : world)
+    return neckAngle(forward(at31.rest, { rotations: still, translation: [0, 0, 0] })) - neckAngle(bow ? forward(rig.rest, { ...pose, rotations }) : world)
   }
   test('a young adult holds the head as the body at rest', () => expect(Math.abs(lost(25))).toBeLessThan(0.5))
   test('a neck three degrees further ahead is caught', () => expect(lost(25, 3 * deg)).toBeGreaterThan(1.5))
   // 1.6 degrees a decade, between 0.9 and 2.3 (doi 10.3390/app14198639)
   test.each([45, 65, 80])('at %i it closed as much as in people', (age) => {
-    expect(lost(age)).toBeGreaterThan(0.09 * (age - 25))
-    expect(lost(age)).toBeLessThan(0.23 * (age - 25))
+    expect(lost(age)).toBeGreaterThan(0.09 * (age - 31))
+    expect(lost(age)).toBeLessThan(0.23 * (age - 31))
   })
 })

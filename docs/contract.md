@@ -237,6 +237,13 @@ It is the daily tool. The browser is for materials, light and movement on the re
 
 **Hair promises.** It follows the bones. Behaviour never speaks to it.
 
+**Clothes tell movement how high they lie.** `wear({ lap })` of `src/motion/moves.ts` takes what `src/motion/worn.ts` describes: four heights in metres, straight above the line from the hip joint to the knee joint, at 0.8, 0.9, 1 and 1.1 of the way to the knee, with the legs bent as at the bottom of a crouch.
+Each is the highest point a palm would meet there, of cloth or, past the leg of a pair of shorts, of bare skin.
+The clothes measure it, once for each person and outfit; the page hands it over as soon as it is known, and again when the outfit changes.
+It is optional: without it the hands go where trousers of a middling cut would be.
+Whoever is already down heeds it at the next crouch.
+A height that cannot be is refused with a `RangeError`, and nothing changes.
+
 **One mixer.** `src/three/mixer.ts` sums folds, breath and face into the one live offset of section 7. Nobody else writes it.
 
 **One tick.** 1/60 s for everybody: orders, feelings, noticing, will, `Ask`, movement, eyes and breath, events. The page blends the last two poses.

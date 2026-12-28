@@ -24,8 +24,9 @@ import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, TAU, wr
 
 /** Hips up and ahead of the plan, shares of the leg: a steady part and, in the walk, one that comes and goes with every step.
  *  A run has none: with both feet off the floor nothing can hurry the body or hold it back.
- *  It is what makes hip and knee bend as in the recordings once feet and mass are the engine's; found by fit.ts. */
-export const FIT = { walk: { up: 0.0036, ahead: 0.0157 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 }, up: { up: 0.064, ahead: 0 }, down: { up: 0, ahead: 0.02 } }
+ *  It is what makes hip and knee bend as in the recordings once feet and mass are the engine's; found by fit.ts, and `ahead` of the walk and of
+ *  the way down again over seven bodies that carry themselves differently, as far as the rise of the slowest walk allows. */
+export const FIT = { walk: { up: 0.0036, ahead: 0.02 }, run: { up: 0.03, ahead: 0.15, reach: 1.01 }, up: { up: 0.064, ahead: 0 }, down: { up: 0, ahead: 0.023 } }
 /** The faster the walk, the further the hips of people are ahead of a mass on a stick: what is added to a walk faster than `from` for each
  *  unit of speed over sqrt(g * leg). Without it a quick walk was carried 2.5 cm behind, and the leg in front pulled it down onto bent knees. */
 const QUICK = { from: 0.44, most: 0.16, up: 0.1, ahead: 0.25 }
@@ -69,6 +70,8 @@ const NEXT = 0.29
 /** how long the body takes to take up the way of stairs before the first riser, and to leave it behind the last, seconds: in half of it
  *  the hips sprang 12 cm onto the landing, and the floor would have had to pull them back */
 const ONTO = 0.45
+/** how long the hips take to leave the way of a flight once the foot is down that ends it, seconds: 22 people were as low as they went 0.1 to 0.2 s after */
+const FOOT = 0.2
 /** how many strides the arms take from a walk to a run and back: with the legs, in a tenth of a second, an elbow closed at 600 degrees a second */
 export const BENDS = { bend: 1.25, swing: 3 }
 const ARMS = ['armFlex', 'armAbd', 'armRot', 'elbow']
@@ -98,6 +101,8 @@ export class Learned {
   private climbs?: Record<'up' | 'down', Gait>
   /** how much of the body is on stairs, and which way they go */
   private climb = 0
+  /** how much of the way of the hips over a flight down is left behind: it sinks towards a next tread, and at the foot of the stairs there is none */
+  private ended = 0
   /** how much of the body the engine moves by itself, 0 to 1: where nothing learned holds */
   private yields = 0
   private readonly plain: { stepScale: number; stanceExtra: number; halfWidth: number }
@@ -389,6 +394,8 @@ export class Learned {
     const near = !this.stairs && !this.inner.standing && (this.edgeWithin(0.3 + 0.5 * speed * unit, e.heading) || Math.abs(feet.l.current.y - feet.r.current.y) > 0.01)
     this.yields = clamp(this.yields + ((onStairs && !this.stairs) || near ? dt : -dt) / YIELD, 0, 1)
     const climb = smooth(this.climb), alone = smooth(this.yields), steps = this.stairs?.[this.way] ?? w
+    if (onStairs) this.ended = kind === 'down' && under.kind === 'down' && (over?.y ?? next()) > under.y - 0.01 ? Math.min(1, this.ended + dt / FOOT) : 0
+    else this.ended = this.climb > 0 && this.ended > 0 ? Math.min(1, this.ended + dt / FOOT) : 0
     /** how much of a gait this is at all, on the level and on stairs */
     const flat = smooth(speed / (w.slowest * 0.85)) * (1 - climb) * (1 - alone), g = flat + climb, stair = g > 0 ? climb / g : 0
     const swing = clamp(speed / w.slowest, 0, 1), quick = clamp(speed - QUICK.from, 0, QUICK.most)
@@ -471,7 +478,8 @@ export class Learned {
     const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead + this.held[0], plan[1] + Math.cos(e.heading) * lead + this.held[1]]
     const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')]
     const middle = rotate(local, this.hips)
-    const walked = level + this.shape.ankle + ((stair < 1 ? w.body('height', p, swing, 'l') + FIT.walk.up + QUICK.up * quick + follow(this.rise, this.rise.to, 4, dt) * (0.5 + 0.5 * Math.cos(2 * TAU * p)) * swing * (1 - q) : 0) * (1 - stair) + (stair > 0 ? (steps.body('height', p, 1, 'l') + FIT[this.way].up) * stair : 0)) * L - middle[1]
+    const flight = stair * (1 - smooth(this.ended))
+    const walked = level + this.shape.ankle + ((flight < 1 ? w.body('height', p, swing, 'l') + FIT.walk.up + QUICK.up * quick + follow(this.rise, this.rise.to, 4, dt) * (0.5 + 0.5 * Math.cos(2 * TAU * p)) * swing * (1 - q) : 0) * (1 - flight) + (flight > 0 ? (steps.body('height', p, 1, 'l') + FIT[this.way].up) * flight : 0)) * L - middle[1]
     const last = this.frame.com[1] - this.frame.world.position[bone('pelvis')][1]
     const caught = this.throws(dt, feet, (at, onto) => {
       const left = onto ? Math.max(0, onto.strike - this.time) : 0, far = onto ? Math.sin(e.heading) * (onto.x - com[0] - way[0] * left) + Math.cos(e.heading) * (onto.z - com[1] - way[1] * left) : 0

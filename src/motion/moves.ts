@@ -20,6 +20,7 @@ import { People } from './real/people.ts'
 import type { Library } from './real/piece.ts'
 import type { Rig } from './solver.ts'
 import type { Flight } from './terrain.ts'
+import { checked, type Worn } from './worn.ts'
 
 /** the names of the files in src/motion/real/data */
 export const CURVE_FILES = ['gait.json', 'run.json', 'steps.json', 'stairs.json', 'acts.json'] as const
@@ -45,6 +46,8 @@ export interface Moving {
   /** A promise only when curves have to come first: it ends when the order is obeyed or a newer one took its place, and rejects when they cannot be had. */
   command(c: Command): Promise<void> | undefined
   advance(dt: number, ask?: Ask): Frame
+  /** What this person wears, as soon as the clothes know it and again when they change. */
+  wear(worn?: Worn): void
   ground(x: number, z: number): number
   soles(frame?: Frame): ReturnType<Mover['soles']>
 }
@@ -102,6 +105,7 @@ class Someone implements Moving {
   private wanted?: Command
   private turned?: Command
   private facing?: number
+  private worn?: Worn
   constructor(rig: Rig, person: Person, from: Shared, at: number) {
     this.rig = rig
     this.person = person
@@ -116,6 +120,7 @@ class Someone implements Moving {
     if (!known) return false
     if (this.people) return true
     this.people = new People(this.rig, this.person, known, drawOf(this.person.seed), this.rest)
+    this.people.wear(this.worn)
     for (const c of [this.turned, this.wanted])
       // `obey` is the one to say what could not be had
       if (c) this.people.command(c)?.catch(() => {})
@@ -161,6 +166,10 @@ class Someone implements Moving {
     if (this.people) return this.people.advance(dt, ask)
     this.facing = ask?.face
     return this.rest.advance(dt, ask && { ...ask, face: undefined, lead: undefined })
+  }
+  wear(worn?: Worn) {
+    this.worn = checked(worn)
+    this.people?.wear(worn)
   }
   ground(x: number, z: number) {
     return this.now.ground(x, z)

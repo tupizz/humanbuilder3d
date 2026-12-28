@@ -7,17 +7,20 @@ import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { FootShape } from '../feet.ts'
 import type { FootGoal, Rig, Solved } from '../solver.ts'
+import type { Worn } from '../worn.ts'
 import { SET, Acting, type Thing } from './acting.ts'
-import { handFrame, wristAngles } from './hand.ts'
-import { deg, SIDES, wrap, type Side } from './legs.ts'
+import { draped, handFrame, wristAngles } from './hand.ts'
+import { deg, SIDES, smooth, wrap, type Side } from './legs.ts'
 import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Place, type Recorded, type Stand } from './piece.ts'
 import { squatLeg } from './squat.ts'
 
 /** the skin of the palm from the bones of the hand, share of the palm's length */
 const PALM = 0.36
+/** what turns the hand on the arm */
+const WRIST = ['pronation', 'wrist', 'deviation'] as const
 
 /** Who does it, and how they stand as they begin. */
-export interface Doer { age: number; odd: number; calm: number; prints: Record<Side, Stand>; heading: number; level: number; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape }
+export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn }
 
 export class Doing {
   private readonly rig: Rig
@@ -52,7 +55,7 @@ export class Doing {
     // on both feet the weight is in the middle; back in the own stance it is where this person has it
     const own = kind !== 'lift', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
-    return new Acting({ age: who.age, odd: who.odd, calm: who.calm, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, free: own ? undefined : free, hand: 'r' })
+    return new Acting({ age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, worn: who.worn, free: own ? undefined : free, hand: 'r' })
   }
 
   /** Legs that bend deeper than the solver of the engine can. */
@@ -77,6 +80,7 @@ export class Doing {
     const angles: Angles = { ...solved.angles }, translation = solved.pose.translation, chest = solved.world.rotation[bone('spine_03')], wide = rotate(chest, [1, 0, 0])
     // from shoulder to shoulder: the front of the chest looks at the floor, or behind, when somebody is bent double
     const ahead: Vec3 = [-wide[2], 0, wide[0]]
+    const fingers: ReturnType<typeof draped>[number][] = [], shares: number[] = []
     for (const side of SIDES) {
       const hold = holds[side], L = LIMITS.arm
       if (!hold) continue
@@ -127,15 +131,29 @@ export class Doing {
         if (off < 1e-3) break
         at = asked.map((v, k) => v + hold.out[k] * off) as Vec3
       }
-      angles[side] = { ...solved.angles[side], arm: Object.fromEntries(ARM.map((n) => [n, mix(before[n] ?? 0, full[n] ?? 0, n === 'fist' ? 1 : hold.weight)])) as Arm }
+      if (hold.over) {
+        // the fingers find what they lie on from where the hand will be, also while it is still on its way
+        angles[side] = { ...solved.angles[side], arm: full }
+        const { position, rotation } = forward(rig.rest, { rotations: localRotations(m, angles), translation }), lies = draped(rig, side, position[bone(`hand_${side}`)], rotation[bone(`hand_${side}`)], hold.over)
+        for (const f of lies) fingers.push(f), shares.push(smooth(hold.weight / 0.75))
+      }
+      // a hand comes off what it lies on before the arm goes its way: hanging, it would drag the palm down into it
+      const share = hold.over ? 1 - (1 - hold.weight) ** 2 : hold.weight
+      angles[side] = { ...solved.angles[side], arm: Object.fromEntries(ARM.map((n) => [n, mix(before[n] ?? 0, full[n] ?? 0, n === 'fist' ? 1 : share)])) as Arm }
       if (hold.round) {
-        const arm = angles[side]!.arm!, by = 4 * hold.weight * (1 - hold.weight)
+        const arm = angles[side]!.arm!, by = 4 * share * (1 - share)
         arm.elbow = within(arm.elbow! + by * hold.round[0], L.elbow)
         arm.abd = within(arm.abd! + by * hold.round[1], L.abd)
         arm.flex = within(arm.flex! + by * hold.round[2], L.flex)
       }
+      if (hold.over && hold.weight < 1) {
+        // and before it turns with the forearm, or the fingers dip into it
+        const arm = angles[side]!.arm!, lays = smooth(hold.weight / 0.75), flat = wristAngles(side, forward(rig.rest, { rotations: localRotations(m, angles), translation }).rotation[bone(`lowerarm_${side}`)], turn)
+        for (const n of WRIST) arm[n] = mix(arm[n]!, within(flat[n], L[n]), lays)
+      }
     }
     const pose = { translation, rotations: localRotations(m, angles) }
+    fingers.forEach(([name, turn], i) => (pose.rotations[bone(name)] = mul(pose.rotations[bone(name)], turn(shares[i]))))
     return { angles, pose, world: forward(rig.rest, pose) }
   }
 }

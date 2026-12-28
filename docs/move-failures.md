@@ -5,7 +5,7 @@ It was recorded on the old engine alone.
 The page no longer moves by it: it plays measured movement, and asks the engine for footsteps, balance and whatever has not been measured.
 Here the same checks judge both, with the same people and the same orders.
 The limits are the same too, but for the joints of walk and run: the page is held to the band of the recorded people and the old engine to the published one. `src/motion/joints.test.ts` says why.
-The first lines of `tools/move-table.ts` say how to write this file again.
+It was written once, when the page stopped moving people with the old engine alone, and is not kept up.
 
 "Passes" means within the limits of today: some of them now come from recordings of people, and `src/motion/safety.test.ts` and `src/motion/rules.ts` say which.
 "Not asked" means the check had nothing to judge: a fall is only measured when both feet are off the floor.

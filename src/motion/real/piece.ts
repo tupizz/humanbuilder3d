@@ -6,7 +6,7 @@ import type { FootGoal, Rig } from '../solver.ts'
 import type { Gait } from './gait.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
-import { deg, G, gentle, lower, other, SIDES, smooth, wrap, type Side } from './legs.ts'
+import { deg, G, gentle, lower, other, SIDES, smooth, within, wrap, type Side } from './legs.ts'
 
 export type Kind = 'stop' | 'halt' | 'start' | 'crouch' | 'lift' | 'pick'
 export interface Recorded { kind: Kind; foot: Side; /** when the hand is lowest, for what is done standing */ low?: number; froude: number; seconds: number; step: number; rows: number[][] }
@@ -17,8 +17,14 @@ export const ARM = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviat
  *  no piece slid more than 6 mm or snapped above 60 g on a man of 1.78 m (README). */
 export const BEND: Record<Kind, [number, number]> = { stop: [0.6, 1.35], halt: [0.85, 1.2], start: [0.6, 1.2], crouch: [1, 1], lift: [1, 1], pick: [1, 1] }
 
+/** how far the hips lean aside in a step before a stop or out of rest, degrees: untouched up to the first, never past the second. Two of the five who
+ *  were recorded stopping sway by 14, the others by 5 to 7: the hip of the leg in the air came 4 cm down, and its knee bent to 79 to clear the floor */
+const LEANS = [5, 8] as const
+
+/** a bent thigh as fingers feel it: round about the line from `from` along `line`, and as far from it as `high` says at each `at`, metres; `loose` tells one hand from another, -1 to 1 */
+export interface Lap { from: Vec3; line: Vec3; at: number[]; high: number[]; loose: number }
 /** a hand on something: where the palm touches, away from the thing, along the fingers; `weight` is how far the arm has given itself to it */
-export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3 }
+export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3; /** what the fingers lie on */ over?: Lap }
 /** hips, trunk, head and arms in the world, by name; angles in radians */
 export type Body = Record<string, number>
 export interface Stand { x: number; z: number; yaw: number }
@@ -37,6 +43,9 @@ export const put = (o: Place, x: number, z: number): [number, number] => {
 const HOME = [0.35, 0.45]
 
 /** One recording, for a leg of this length, mirrored if the other foot is needed and played at `bend` times its speed. */
+/** seconds an arm takes to hang after its last swing in a stop from a run: the recorded ones fall in 0.4 to 0.7 */
+const SINKS = 0.8
+
 export class Piece {
   seconds: number
   readonly stands: Record<Side, (Stand & { from: number; to: number })[]>
@@ -62,6 +71,8 @@ export class Piece {
     // somebody who looked at something in the hall looks ahead now, and turns the head as they did
     const face = this.rows.face, usual = [...face].sort((a, b) => a - b)[face.length >> 1]
     this.rows.face = face.map((v) => 14 * deg * Math.tanh((v - usual) / (14 * deg)))
+    // the trunk over the hips stays as upright as it was
+    if (r.kind === 'stop' || r.kind === 'start') this.rows.list = this.rows.list.map((v, i) => { const now = within(v, LEANS[0] * deg, LEANS[1] * deg); this.rows.side[i] -= v - now; return now })
     const still = r.low !== undefined, calm = r.kind === 'lift' || r.kind === 'start' ? this.rows.look[0] : this.rows.look.at(-1)!
     this.rows.look = this.rows.look.map((v) => 4 * deg + (v - calm) * (still ? 1 : 0.6))
     this.low = ((r.low ?? 0) * Math.sqrt(leg / G)) / quick
@@ -275,6 +286,23 @@ export class Piece {
     const top = fast(Math.round(this.from / this.dt) + w), last = (share: number) => z.findLastIndex((_, i) => fast(i) > share * top) * this.dt, half = last(0.5)
     return [half, Math.max(half + 0.6, last(0.1))]
   }
+  /** When the arms of a runner who stops have done with their last swing: one forearm comes up with the last step in all recordings, and as it
+   *  turns back the other one is down. */
+  swung(): number {
+    const last = Math.max(...SIDES.map((s) => this.stands[s].at(-1)!.from)), tops = SIDES.flatMap((s) => {
+      const S = s.toUpperCase(), all: number[] = []
+      let low = Infinity, high = -Infinity, top = 0
+      for (let t = 0; t < this.seconds; t += 0.01) {
+        const v = this.at('armFlex' + S, t) + this.at('elbow' + S, t)
+        if (v > high) (high = v), (top = t)
+        // up by nine degrees and back by three: less is a tremble of the recording
+        if (high - low > 0.15 && high - v > 0.05) all.push(top), (low = high = v)
+        else if (v < low) (low = high = v), (top = t)
+      }
+      return all
+    })
+    return tops.reduce((a, b) => (Math.abs(b - last) < Math.abs(a - last) ? b : a), last + this.seconds)
+  }
   /** From when until when both feet are off the floor. */
   flights(): [number, number][] {
     const stands = SIDES.flatMap((s) => this.stands[s]).sort((a, b) => a.from - b.from), out: [number, number][] = []
@@ -368,7 +396,10 @@ export class Playing implements Source {
       this.last = last
       const from = Math.max(last + 0.1, piece.seconds - 1.2)
       this.rest = { body: rest, from, long: 1.5, ...when }
-      if (piece.kind === 'stop' || piece.kind === 'halt') this.hang = piece.slows()
+      if (piece.kind === 'stop' || piece.kind === 'halt') {
+        const done = piece.kind === 'halt' ? piece.swung() : 0
+        this.hang = done ? [done, done + SINKS] : piece.slows()
+      }
     }
   }
   /** What the recordings miss of a flight, with one sample in 0.035 s: the push that begins it, its arc, the same speed ahead all the way, and the
@@ -429,7 +460,7 @@ export class Playing implements Source {
     const still = this.rest ? gentle((t - this.rest.from) / this.rest.long) : 0
     if (this.rest) {
       const w = still, to = this.rest.body
-      // the arms sink with the speed: the recorded ones swung on for a second over feet that stood, one elbow after the other
+      // the arms sink with the speed of a walk, and after a run they end the swing they are in: the recorded ones swung once more over feet that stood
       if (this.hang) { const [a, b] = this.hang, sunk = gentle((t - a) / (b - a)); for (const s of SIDES) for (const n of ['flex', 'abd', 'rot', 'elbow']) body[`${s}.${n}`] = mix(body[`${s}.${n}`], to[`${s}.${n}`], sunk) }
       for (const n of Object.keys(body)) body[n] += (n === 'turn' || n === 'face' ? wrap(to[n] - body[n]) : to[n] - body[n]) * w
       if (t > this.rest.from) state = 'stand'

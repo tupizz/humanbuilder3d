@@ -12,6 +12,7 @@
  */
 import type { Angles } from '../body/joints.ts'
 import { localRotations } from '../body/joints.ts'
+import type { World } from '../body/pose.ts'
 import { rotate } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import { clamp, mix, type Person } from '../person/person.ts'
@@ -36,6 +37,17 @@ const LOADING = 2
 const CLEARING = 2
 /** furthest a planted foot may point away from the hips */
 const HIP_TO_FOOT = (37 * Math.PI) / 180
+/** How much wider than the bare body shirt and trousers are on each side, less the centimetre and a half a loose shirt gives under an arm, metres, and how far down from the
+ *  shoulder belly and hips push them out most, in lengths of the upper arm: measured on nine dressed bodies of the page (tools/base-movimento/lap.ts) */
+const DRESSED = 0.02, WIDEST = { waist: 1.2, hip: 1.3 }
+/** how much of the way from the shoulder to the side of the thigh a hand at rest takes up with its bent fingers, metres, and how far down the thigh it hangs */
+const CURLED = 0.1, HANGS = 0.35
+/** how far the middle of the hips is from under the middle of the shoulders, towards the left one, and each thigh, where a hand hangs, from under its shoulder, outwards; metres */
+function hipsUnder(position: World['position']): { hips: number; l: number; r: number } {
+  const at = (n: string) => position[bone(n)], sl = at('upperarm_l'), sr = at('upperarm_r'), x = sl[0] - sr[0], z = sl[2] - sr[2], long = Math.hypot(x, z), over = (p: Vec3) => (p[0] * x + p[2] * z) / long
+  const [hl, hr, tl, tr] = [at('thigh_l'), at('thigh_r'), at('calf_l'), at('calf_r')].map(over)
+  return { hips: (hl + hr - over(sl) - over(sr)) / 2, l: mix(hl, tl, HANGS) - over(sl), r: over(sr) - mix(hr, tr, HANGS) }
+}
 /** what a resting hand changes more slowly than its arm */
 const HAND_KEYS = new Set(['pronation', 'wrist', 'deviation', 'fist'])
 
@@ -201,6 +213,9 @@ export interface Frame extends Solved {
 const RUN_ROUND = [12 * deg, 9 * deg]
 /** how much speed a runner loses with one step at most, metres a second */
 const LOSES = 0.7
+/** and when all they want is to go slower, for a leg of 87 cm: with the 0.7 the foot came down so far ahead that the body fell onto it, twice as deep as in recorded people.
+ *  Found by trying: with it hips and knee stay where theirs did; they lost their speed in fewer steps */
+const EASES_OFF = 0.25
 
 /** What the plan of one tick says to whoever makes the body for it. */
 export interface Moment {
@@ -430,7 +445,7 @@ export class Mover {
     const { speed: speedGoal, run: wantsRun } = this.wish(from)
     // speed changes by what a person gains or loses in one step
     const running = from.kind === 'run'
-    let speed = from.speed + clamp(speedGoal - from.speed, running ? -LOSES : -0.45, running ? 0.55 : 0.4)
+    let speed = from.speed + clamp(speedGoal - from.speed, running ? -(speedGoal > 0 && !pending ? EASES_OFF * Math.sqrt(t.leg / 0.87) : LOSES) : -0.45, running ? 0.55 : 0.4)
     // a run slows down over running steps until a walk can take over
     const run = running ? (wantsRun ? speed > this.runSpeed * 0.9 : from.speed > this.runSpeed * 0.9) : wantsRun && from.speed > this.runSpeed * 0.72
     if (!run && !wantsRun) speed = Math.min(speed, this.runSpeed * 0.98)
@@ -1418,7 +1433,7 @@ export class Mover {
           goals[side] = planted(this.foot, s.x, s.y, s.z, s.yaw, Math.max(HIGHEST, Math.min(0, goals[side].pitch) - Math.min(8 * deg, (miss - 0.0015) * 9)))
           this.feet[side].goal = goals[side]
           lifted = true
-        } else if (!trailing || this.feet[side].current.lift - this.time > 0.15) drop = Math.max(drop, miss * 1.3)
+        } else if (!trailing || this.feet[side].current.lift - this.time > 0.15) drop = Math.max(drop, (miss - 0.0013) * 1.3) // what is over, and no more: all of it at once was a fall of 3 mm in one tick
         // about to leave anyway: it leaves now rather than pull the whole body down
         else {
           this.feet[side].current.lift = this.time
@@ -1633,7 +1648,14 @@ export class Mover {
     const runness = this.smoothed('runness', running ? 1 : 0, 6, dt)
     // arms hang clear of hips and belly
     const wide = Math.max(m.breadth.hip / 2, m.breadth.waist / 2) + 0.035 - m.joints.shoulder[0]
-    const clear = Math.max(7 * deg, Math.asin(clamp(wide / (m.length.upperArm + m.length.forearm), 0, 0.6)) + 3 * deg)
+    const swings = Math.max(7 * deg, Math.asin(clamp(wide / (m.length.upperArm + m.length.forearm), 0, 0.6)) + 3 * deg)
+    // standing they lie against shirt and trousers, which are widest a little below the elbow, and more to the side the hips have gone to under the shoulders
+    const under = hipsUnder(this.frame?.world.position ?? this.rig.rest), aside = this.smoothed('hipsAside', under.hips, 5, dt), arm = m.girth.forearm / TAU
+    const opens = (s: Side) => Math.max(
+      ...(['waist', 'hip'] as const).map((n) => Math.atan((m.breadth[n] / 2 + DRESSED + arm - m.joints.shoulder[0] + signOf(s) * aside) / (WIDEST[n] * m.length.upperArm))),
+      Math.atan((this.smoothed(`thighOut_${s}`, under[s], 5, dt) + m.girth.thigh / TAU + CURLED) / (m.length.upperArm + m.length.forearm + m.length.hand / 2)),
+    )
+    const clears = Object.fromEntries((['l', 'r'] as const).map((s) => [s, mix(Math.max(5 * deg, opens(s)), swings, Math.max(walkness, crouch))])) as Record<Side, number>
     const out = {} as { l: ArmGoal; r: ArmGoal }
     const { rest } = this.ask
     const resting = this.eased('rest', rest && 1, 3, dt)
@@ -1643,6 +1665,7 @@ export class Mover {
     const swing = this.ask.turn?.arms ?? 1, twist = this.springs.get('chestLead')?.x ?? 0
     const trail = resting === undefined ? 0 : this.smoothed('trail', this.springs.get('heading')!.v + (this.springs.get('chestLead')?.v ?? 0), 7, dt)
     for (const side of ['l', 'r'] as const) {
+      const clear = clears[side]
       // each arm swings with the leg of the other side
       const climbing = this.last.kind === 'up' || this.last.kind === 'down' ? 1 : 0
       const drive = clamp((thigh(other(side)) - thigh(side)) / (running ? 48 * deg : 42 * deg), -1, 1)
@@ -1669,7 +1692,7 @@ export class Mover {
         // while the legs step the hands keep clear of the thighs
         const named = rest?.[side] ?? { kind: 'side', loose: 0.5 }
         const steady = this.standing && this.freeing !== side
-        const wanted = restAngles(steady ? named : { ...named, kind: 'side' }, steady ? clear : clear * 1.5)
+        const wanted = restAngles(steady ? named : { ...named, kind: 'side' }, steady ? clear : swings * 1.5)
         // a hand goes with the thigh beside it, forward on the front of it and out along its side
         const beside = this.angles?.[side]?.leg
         if (named.kind === 'front' && steady) wanted.flex += 0.8 * clamp(beside?.flex ?? 0, 0, 30 * deg)

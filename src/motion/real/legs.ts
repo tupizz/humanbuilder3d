@@ -13,6 +13,8 @@ export const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 export const smooth = (t: number) => ((t = clamp(t, 0, 1)), t * t * (3 - 2 * t))
 /** starts and ends without a push */
+/** `v` as it is up to `from`, and never past `to` however large it grows */
+export const within = (v: number, from: number, to: number) => (Math.abs(v) < from ? v : Math.sign(v) * (from + (to - from) * Math.tanh((Math.abs(v) - from) / (to - from))))
 export const gentle = (t: number) => ((t = clamp(t, 0, 1)), t * t * t * (10 + t * (6 * t - 15)))
 
 export interface Spring { x: number; v: number }

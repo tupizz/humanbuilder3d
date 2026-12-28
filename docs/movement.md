@@ -208,6 +208,7 @@ Each number is the median person, 95 of 100 people, and the highest.
 | Something light | 1 | 15 | | 0 | 4.6 | | 0 |
 
 One stride against the next, 1503 pairs of 137 people walking: place 29 mm (95 of 100 pairs under 66), speed 0.20 m/s (0.55), angle 3.9 degrees (10).
+Ours, 32 pairs of five people at their own pace: 22 mm, 0.20 m/s and 3.8 degrees, so strides are as uneven as measured but for place, and `UNEVEN` stays at 0.45: at 0.6 speed and angle are past the people.
 So nobody walks the same stride twice within 1 degree, and a cycle that repeats exactly is unlike people.
 
 What follows for the limits. The first is in `JOINS` since `move-real-1`; the others are proposals and `ALLOWED` is unchanged:
@@ -305,7 +306,7 @@ On stairs few of the recorded 22 keep inside the published band either, but thei
 `src/motion/safety.test.ts` checks foot slide, penetration, ground force, speed jumps and limbs for six extreme adults.
 Every check that fails is written in `docs/move-baseline.json` with its value.
 `tools/known.ts` expects exactly those to fail: the suite is red when a new one fails, when one gets worse by more than 2 %, and when one passes and its name is still in the list.
-Our old engine alone is judged by a list of its own, `docs/engine-baseline.json`, with `npm run check:engine`: it still gives every movement its footsteps and its balance.
+Our old engine is not judged by itself: nobody outside `src/motion` moves a person with it, and what it gives the page is judged there, by the same checks on the same people.
 `KNOWN=off npx vitest run src/motion` judges them all plainly, and the first lines of `tools/move-baseline.ts` say how to write the list again.
 
 The list holds 6 of 1332 checks, and it held 26 before the walk, the first steps and the stairs were repaired after a critic had preferred our old engine in every walk.
@@ -337,8 +338,36 @@ It still saw arms that hardly move on stairs and on the spot, somebody frozen wh
 A third critic, just as new, saw only the ten dressed films of crouch and stairs again after those two repairs.
 The crouch went 15, 0, 0.
 The steps themselves went 5, 0, 0, the approach 1, 1, 3, and the way off the stairs 0, 5, 0.
-Told to stop while still slow from the stairs, two of the five take a stop recorded from a faster walk: they sag onto a bent knee, and it can be noticed.
-Hands still go out in parallel on the way into the crouch, the pose at the bottom is frozen, and arms hardly move on stairs.
+Told to stop just after the stairs, two of the five sagged onto a bent knee, and it could be noticed.
+That was one of the five recorded stops, on the level too: its hips sway by 14 degrees where the others stay within 7, and the leg in the air had to fold up under them.
+The hips now lean by no more than 8 degrees in a stop and in the first steps.
+Hands still went out in parallel on the way into the crouch, the pose at the bottom was frozen, and arms hardly moved on stairs.
+One hand now sets off up to a quarter of a second before the other, each person with a time and a side of their own.
+Down there people breathe 12 to 16 times a minute, and the weight goes from one leg to the other after 1.8 to 3.7 seconds in the middle, as in 50 people recorded waiting on their feet; past 65 it moves four times less often.
+How far it goes, and that people who crouch keep the times of people who stand, is our guess.
+The palms now lie on the trousers: measured on the skin and cloth of the page (`tools/base-movimento/lap.ts`), hands and forearms were 5 to 6 cm inside them, because a bent thigh is twice as high over its bone as the girth of a straight leg says.
+The clothes say how high they lie over a bent thigh (`wear({ lap })`, `src/motion/worn.ts`), and palm and fingers go by it.
+On four bodies, in trousers and in shorts, the palm then lies from 1 cm inside the cloth to half a centimetre over it, and the finger tips up to 1.5 cm over it.
+Without a word from the clothes the hands go where trousers of a middling cut would be: over shorts the hand of a heavy man hovers by 3 cm.
+Fingers sink until they touch, each joint only as far as fingers at ease go, and no two of a hand alike; how far that is, is our choice.
+On the way up the hand comes off the thigh before the arm swings back, or its fingers would dip 2 cm into the cloth.
+Standing, the arms were 2 to 7 cm inside the side of the shirt on nine dressed bodies, because the engine took the body to be widest at the wrist.
+They now open from the shoulder by what belly, hips and thigh ask at their own height, and more on the side the hips have gone to: 7 degrees on a lean man, 10 on an average woman, 13 on a heavy man and up to 18 on the heaviest.
+A forearm still lies up to 2.5 cm in the loose shirt, 3.3 cm on the heaviest, as if it pressed it down; our shirt does not give under an arm.
+How wide the clothes are is taken from the shirt and trousers we have, 2 to 4 cm more than the bare body on each side.
+
+A fourth critic saw four films with the sides swapped: a lean and a heavy dressed person who crouch, and a lean man and one of 75 who slow from a run to a walk.
+The version before is the one the page showed until now.
+It chose this one in both crouches, for the hands on top of the cloth instead of in it, and by a little in the slowing of the lean man; for the man of 75 it could hardly tell.
+What it still found here, and on both sides unless it says otherwise:
+
+- The lean man no longer lunges, but for several short steps he goes on with bent knees, as if creeping; the version before was upright sooner.
+- The man of 75 dips about 10 cm as he slows, where he dipped about 12: a lot for his age.
+- Somebody who crouches looks frozen at the bottom, the elbows stick out stiff and alike, and the hands leave the thighs without pushing.
+- The trunk does not lean back to brake, and no heel reaches ahead for it.
+- The run is a low shuffle: it saw no clear moment with both feet off the floor.
+
+It had stills to judge by, taken from the films, and could not tell whether a foot slides.
 
 [docs/move-failures.md](move-failures.md) says what somebody would see of each of the 6, and puts the longer list of our old engine beside the page, name by name.
 Our stairs are further from the band than before in the thigh on a common step up, and nearer in the knee and on low steps.
@@ -359,19 +388,39 @@ Before, some ran on up the treads and a foot jolted by up to 190 g.
 On the last step before a flight the leg that swings gets long and pulls the hips down.
 They used to be let up again in one tick; now they go on for a moment and come up as on a spring, at a rate chosen for the least change.
 On the way to a tread below the toes point down by 19 to 22 degrees, as in people measured on common stairs.
+At the foot of a flight down the landed knee gives in the first 0.2 seconds and straightens again, as in 79 recorded landings of 22 people (`leave.py`).
+Before, the hips went on sinking towards a next tread that was not there, and the knee was most bent half a second too late.
+None of the recorded people walks on from there, so how the walk is taken up again is ours.
+Arms go little on stairs because people's do: over one step the upper arm of the middle person of 22 goes through 8 degrees on the way up and 7 on the way down, and through 20 in a walk (`armstairs.py`).
+Ours go through 8 to 23 and 7 to 12, so they were left alone.
+The recorded flights have two steps; a few people on longer ones, in another collection, went through 5 to 15 degrees in most strides.
 The people our curves come from went down treads of 41 to 44 cm with the foot nearly level, and a critic saw ours held out flat over the edge.
 From one tick of 1/60 s to the next, the way of the pelvis changes by at most 6 mm going up and 8 mm going down, in 70 approaches of seven walkers; it was 13 and 17 mm, and in our old engine 14 and 41 mm.
 
 Somebody who stops from a run sinks no lower than the people we have: their hips came down by 7 to 11 % of the leg in four recorded stops, ours by 8 to 11 %.
 Before, it was 16 to 18 %, and for a moment they looked about to sit down; at 12 to 15 % a critic still said so of one of five.
 So their hips sink by 30 % less than the recorded ones do on our legs, and the leg that lands catches the fall of the flight within a quarter of a second: both are our choice.
+A critic who saw five stops with and without that 30 %, sides swapped and unnamed, chose it twice, chose the full sink twice and once could not tell; the gap was 2 cm for less than half a second.
+We keep it, because with it our hips come down as far as the recorded ones.
 The recordings have a sample every 0.035 s, about three in a flight, too few to show the push that begins it, so the body left the floor without one and fell.
 Now it gets the push, the arc and the speed ahead that the time in the air asks for.
+
+Somebody who slows from a run to a walk used to lose 0.7 m/s with one step.
+The foot came down so far ahead that the body fell onto it, with the hips 10 to 21 % of the leg below where that person walks.
+One person recorded five times, out of a run of 2.4 to 2.7 m/s, went 6 to 12 % below, and bent the knee they stood on by 38 to 60 degrees.
+A sixth time they went down by 17 %, but out of a single bound and with the hips already low, so we left it out.
+Ours now lose at most 0.25 m/s with a step, for a leg of 87 cm, and take more steps: the hips go 7 to 10 % below, with the knee at 50 to 56 degrees.
+That is slower than the recorded person, who had lost 40 % of the speed after 0.2 to 0.7 s; ours take 0.6 to 1.6 s.
+The walk they are held against is another recording of the same person; in the scenes themselves they walked on lower than that.
+Nobody old was recorded doing it.
 
 People stop from a run faster than one expects.
 From the moment the braking foot is down the recorded ones took 0.8 to 0.9 s to stand nearly still from 2 to 2.6 m/s, and their hips were up again after 0.5 to 0.6 s; ours do the same within a tenth of a second.
 Their trunk went back by 8 to 11 degrees against how they stood, ours by 7 to 11.
 Four recordings of a few young people are all we have: nothing says how somebody old or heavy does it.
+In all four one forearm comes up a last time as the last foot lands, while the other goes down.
+Our arms now finish that swing and hang 0.8 s later; they used to sink from half of the speed on, up to 60 degrees below the recorded forearm.
+So a forearm is still out in front when the feet have come together, for about 0.3 s: the same critic took it for a mistake, but the recorded person does it at the same moment.
 
 The body of a runner who stops is further ahead of the foot that lands than the recorded one was.
 It used to be drawn back: four of seven people slowed down, one of them from 2.4 to 1.0 m/s in 0.15 s, and sped up again.
