@@ -58,7 +58,7 @@ for (const query of values.query) {
   if (values.bald) paint.stubble.fill(0)
   else paintRoots(paint, head, person, undefined)
   const own = fitted(person, at)
-  const solids: Solid[] = [{ ...own, normals: vertexNormals(own.positions, own.indices), colors: paint.color, stubble: paint.stubble }]
+  const solids: Solid[] = [{ ...own, normals: vertexNormals(own.positions, own.indices), colors: paint.color, stubble: paint.stubble, cavity: paint.cavity }]
   // A plain dark top, only here, so that the hair is what one looks at.
   const chest = measure(person).heights.suprasternale - 0.035 + shift[1]
   const torso = flat({ positions: under.positions.slice(head.positions.length), indices: body.indices }, [0.024, 0.03, 0.044])

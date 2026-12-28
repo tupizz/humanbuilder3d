@@ -14,6 +14,8 @@ export interface Strand {
   phase?: number
   /** metres before the tip where its hairs begin to end; left out, they end all along its outer part, as the atlas has them */
   ends?: number
+  /** how much further than others it may move to be drawn with fewer points */
+  slack?: number
   /** 0..1, its own shade */
   random: number
   /** the skin's way out, for patches that lie flat */
