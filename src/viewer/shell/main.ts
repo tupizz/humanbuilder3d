@@ -19,7 +19,9 @@ const panel = document.querySelector<HTMLElement>('#panel')!
 const sheet = document.querySelector<HTMLElement>('#sheet')!
 const tabs = document.querySelector<HTMLElement>('#tabs')!
 const stage = await createStage(canvas, stageOptionsFromUrl(location.search))
-const store = createStore(), curtain = createCurtain(stage)
+let seen!: () => void
+const first = new Promise<void>((yes) => (seen = yes))
+const store = createStore(), curtain = createCurtain(stage, seen)
 standOn(stage)
 expect(() => store.next(2))
 // before the views listen, so that their next look sets the camera for the new person
@@ -33,8 +35,6 @@ store.subscribe((person) => {
 const cover = () => stage.cover(sheet.offsetHeight, tabs.childElementCount ? tabs.offsetTop + tabs.offsetHeight : 0)
 new ResizeObserver(cover).observe(sheet)
 
-let stands!: () => void
-const first = new Promise<void>((yes) => (stands = yes))
 let unmount: (() => void) | undefined, current = ''
 const show = (id: string) => {
   current = id
@@ -42,7 +42,7 @@ const show = (id: string) => {
   unmount?.()
   panel.replaceChildren()
   stage.reframe()
-  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel, arrived: () => (curtain.lift(), stands()) })
+  unmount = views.find((v) => v.id === id)?.mount({ stage, store, panel, arrived: curtain.lift })
   cover()
 }
 const opens = views.find((v) => v.id === wanted) ?? views[0]

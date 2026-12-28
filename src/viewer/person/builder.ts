@@ -39,7 +39,7 @@ export const expect = (people: () => Person[]): void => void (next = people)
 let soon = 0
 const callNext = () => {
   clearTimeout(soon)
-  soon = window.setTimeout(async () => { for (const person of next()) await call(person).catch(() => {}) }, LATER)
+  soon = window.setTimeout(async () => { for (const person of next()) await call(person).then(() => shop?.fit(person), () => {}) }, LATER)
 }
 
 interface Told {

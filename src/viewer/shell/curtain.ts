@@ -8,14 +8,17 @@ export interface Curtain {
   lift(): void
 }
 
-export function createCurtain(stage: Stage): Curtain {
+/** `seen` is told each time that the stage shows somebody again */
+export function createCurtain(stage: Stage, seen: () => void): Curtain {
   const { renderer, scene, camera } = stage, canvas = renderer.domElement
-  let picture: HTMLElement | null = document.querySelector('#poster'), stop: (() => void) | undefined, order = 0
+  let picture: HTMLElement | null = document.querySelector('#poster'), empty = true, stop: (() => void) | undefined, order = 0
   const fade = () => {
     const gone = picture
     picture = null
+    empty = false
     gone?.classList.add('gone')
     gone?.addEventListener('transitionend', () => gone.remove())
+    seen()
   }
   return {
     hold() {
@@ -23,7 +26,8 @@ export function createCurtain(stage: Stage): Curtain {
       stop?.()
       stop = undefined
       // nobody came since the last one
-      if (picture) return
+      if (empty) return
+      empty = true
       const held = document.createElement('canvas')
       held.className = 'held'
       held.width = canvas.width
@@ -35,7 +39,7 @@ export function createCurtain(stage: Stage): Curtain {
       picture = held
     },
     lift() {
-      if (!picture || stop) return
+      if (!empty || stop) return
       const mine = order, { device, gl } = renderer.backend as unknown as { device?: GPUDevice; gl?: WebGL2RenderingContext }
       let frames = 0
       const end = (stop = stage.onFrame(() => {

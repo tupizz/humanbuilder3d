@@ -87,14 +87,22 @@ export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures): 
   }
 }
 
-/** Learns from `poses`, a few at a time: between them whoever steps through it may do something else. */
-export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures, folds: FoldData, scale: number, poses: Pose[]): Generator<void, Moves> {
-  const fit = fitter(worn, joined, measures), rest = measures.rest as Vec3[], area = relaxed(joined.positions, joined.indices, rest, scale), offset = new Float32Array(joined.positions.length), seen: Float32Array[] = []
-  for (const pose of poses) {
+/** The clothes fitted to a pose with its folds; every answer is a new one, without the bones. */
+export function lying(worn: Outfit, joined: JoinedPerson, measures: Measures, folds: FoldData, scale: number): (pose: Pose) => Float32Array {
+  const fit = fitter(worn, joined, measures), rest = measures.rest as Vec3[], area = relaxed(joined.positions, joined.indices, rest, scale), offset = new Float32Array(joined.positions.length)
+  return (pose) => {
     const world = forward(rest, pose)
     fold(folds, world, scale, offset)
     relax(area, joined.positions, joined.skinIndex, joined.skinWeight, skinMatrices(rest, world), offset)
-    seen.push(fit(pose, offset).slice())
+    return fit(pose, offset).slice()
+  }
+}
+
+/** Learns from `poses`, a few at a time: between them whoever steps through it may do something else. */
+export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures, folds: FoldData, scale: number, poses: Pose[]): Generator<void, Moves> {
+  const lay = lying(worn, joined, measures, folds, scale), seen: Float32Array[] = []
+  for (const pose of poses) {
+    seen.push(lay(pose))
     yield
   }
   const n = seen.length, size = seen[0].length, mean = new Float32Array(size)
