@@ -46,15 +46,29 @@ const between = (value: number, stops: number[], cycles: Cycle[]): Cycle => {
   return blend(cycles[i], cycles[i + 1], (value - stops[i]) / (stops[i + 1] - stops[i]))
 }
 
-export const walkCycle = (speed: number): Cycle => between(speed, SPEEDS, WALK)
+/** The cycles asked for last: a step keeps its speed and riser and asks for its cycle a dozen times a frame, which took a quarter of the time of somebody on stairs. */
+function kept(make: (value: number) => Cycle): (value: number) => Cycle {
+  const got = new Map<number, Cycle>()
+  return (value) => {
+    let cycle = got.get(value)
+    if (!cycle) {
+      if (got.size >= 64) got.delete(got.keys().next().value!)
+      got.set(value, (cycle = make(value)))
+    }
+    return cycle
+  }
+}
 
-export const runCycle = (speed: number): Cycle => between(speed, [2.5, 3.5], [RUNNING['2.5'], RUNNING['3.5']])
+export const walkCycle = kept((speed) => between(speed, SPEEDS, WALK))
+
+export const runCycle = kept((speed) => between(speed, [2.5, 3.5], [RUNNING['2.5'], RUNNING['3.5']]))
 
 /** One riser of each study in order of height; below the lowest the curve goes over into level walking. */
-export function stairCycle(direction: 'up' | 'down', riser: number): Cycle {
-  const rows = STAIRS.filter((s) => s.direction === direction).sort((a, b) => a.riser - b.riser)
-  const stops = [0, ...rows.map((s) => s.riser)]
-  return between(Math.min(riser, stops[stops.length - 1]), stops, [walkCycle(SPEEDS[0]), ...rows])
+const climbing = (direction: 'up' | 'down') => {
+  const rows = STAIRS.filter((s) => s.direction === direction).sort((a, b) => a.riser - b.riser), stops = [0, ...rows.map((s) => s.riser)], cycles = [walkCycle(SPEEDS[0]), ...rows]
+  return kept((riser) => between(Math.min(riser, stops[stops.length - 1]), stops, cycles))
 }
+const CLIMBING = { up: climbing('up'), down: climbing('down') }
+export const stairCycle = (direction: 'up' | 'down', riser: number): Cycle => CLIMBING[direction](riser)
 
 export const legAt = (c: Cycle, phase: number): Leg3 => ({ thigh: sampleCurve(c.thigh, phase), knee: sampleCurve(c.knee, phase), ankle: sampleCurve(c.ankle, phase) })
