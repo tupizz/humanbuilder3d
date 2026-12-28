@@ -1,9 +1,9 @@
 /**
- * node tools/life-hands.ts [sheet]                    every hold large, on three bodies, with the gap from each fingertip to the skin it holds: out/life/hands.png
+ * node tools/life-hands.ts [sheet]                    every hold large, on three bodies, dressed, with the gap from the hand to what it lies on: out/life/hands.png
  * node tools/life-hands.ts wait <group> [seconds]     the same three people in movement, ten times a second: how deep one arm goes into the other, how near two people come, how fast a hand is
  */
 import { mkdirSync } from 'node:fs'
-import type { Angles } from '../src/body/joints.ts'
+import { grounded } from '../src/body/poses.ts'
 import { bone } from '../src/body/skeleton.ts'
 import { cast } from '../src/life/cast.ts'
 import { QUARTER } from '../src/life/shape.ts'
@@ -11,45 +11,36 @@ import { ROUND } from '../src/life/touch.ts'
 import { Waiting } from '../src/life/waiting.ts'
 import { PEOPLE } from '../src/motion/scenarios.ts'
 import { createPerson } from '../src/person/person.ts'
-import { fitted } from './life-clay.ts'
+import { clothGap } from './cloth-gap.ts'
+import { clothed, fitted } from './life-clay.ts'
 import { writePng } from './preview/png.ts'
 import { render, type Picture } from './preview/raster.ts'
 import { label, sheet } from './preview/sheet.ts'
-import { clay, DATA, figure, type Figure } from './preview/subjects/learned.ts'
+import { DATA, figure, type Figure } from './preview/subjects/learned.ts'
 import { gaps, part } from './skin-gap.ts'
+import { outfitOf, wear } from './worn.ts'
 
-const { indices } = DATA.worn, FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'], HAND = '(hand|thumb|index|middle|ring|pinky)'
+const { indices } = DATA.worn, HAND = '(hand|thumb|index|middle|ring|pinky)'
 const arm = (f: Figure, s: string) => part(f.joined, indices, new RegExp(`^(upperarm|lowerarm|${HAND}).*_${s}$`))
 const fore = (f: Figure, s: string) => part(f.joined, indices, new RegExp(`^(lowerarm|${HAND}).*_${s}$`))
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b), 60)
-
-/** The skin within 25 mm of the lowest point of the left elbow. */
-function underside(f: Figure, p: Float32Array): number[] {
-  const { vertices } = part(f.joined, indices, /^(upperarm|lowerarm).*_l$/), low = vertices.reduce((a, b) => (p[b * 3 + 1] < p[a * 3 + 1] ? b : a))
-  return vertices.filter((v) => Math.hypot(p[v * 3] - p[low * 3], p[v * 3 + 1] - p[low * 3 + 1], p[v * 3 + 2] - p[low * 3 + 2]) < 0.025)
-}
 
 function holds() {
   const people = [['medio', cast(0)[1].person], ['pesado', createPerson(1, PEOPLE.heavy)], ['mulher', cast(0)[2].person]] as const
   const rows: Picture[][] = []
   for (const [name, person] of people) {
-    const f = figure(person), { folded, propped, front, behind, hip, face } = fitted(f).holds
-    const trunk = part(f.joined, indices, /^(pelvis|spine|thigh|hip|clavicle)/), head = part(f.joined, indices, /^(head|jaw|neck)/)
+    const f = figure(person), outfit = outfitOf(f), put = wear(f, outfit), gap = clothGap(f, outfit), { folded, propped, front, behind, hip, face } = fitted(f, outfit).holds
     const joints = (q: number[]) => ({ flex: q[0], abd: q[1], rot: q[2], elbow: q[3], pronation: q[4], wrist: q[5], deviation: q[6], fist: q[7] / QUARTER })
     const views = [
-      ['bracos cruzados', folded.l, 'l', arm(f, 'r'), -30, 6], ['mao de baixo', folded.l, 'r', arm(f, 'l'), 40, 6], ['na frente', front.l, 'l', arm(f, 'r'), 0, 6], ['atras', behind.l, 'r', arm(f, 'l'), 180, 6],
-      ['apoiado', propped.l, 'r', arm(f, 'l'), 25, -4], ['queixo', [face[0], hip[1]], 'l', head, 20, 6], ['quadril', hip, 'l', trunk, 45, 6],
+      ['bracos cruzados', folded.l, 'l', -30, 6], ['mao de baixo', folded.l, 'r', 40, 6], ['na frente', front.l, 'l', 0, 6], ['atras', behind.l, 'r', 180, 6],
+      ['apoiado', propped.l, 'r', 25, -4], ['queixo', [face[0], hip[1]], 'l', 20, 6], ['quadril', hip, 'l', 45, 6],
     ] as const
-    rows.push(views.map(([what, [l, r], side, on, azimuth, elevation]) => {
-      const { positions, world } = f.hold({ l: { arm: joints(l) }, r: { arm: joints(r) } } as Angles)
-      const tips = FINGERS.map((d) => least(gaps(positions, indices, part(f.joined, indices, new RegExp(`^${d}_03_${side}$`)), on)))
-      const deep = least(gaps(positions, indices, fore(f, side), on, 0.03))
-      console.log(name.padEnd(7), what.padEnd(16), 'mm to the skin:', FINGERS.map((d, i) => `${d} ${tips[i].toFixed(0)}`).join(', '), '| nearest or deepest', deep.toFixed(0))
-      const [x, y, z] = world.position[bone(`middle_01_${side}`)]
-      const p = render(clay(positions), { azimuth, elevation, target: [x, y + 0.02, z], span: 0.3 }, { width: 420, height: 420, supersample: 2 })
-      if (what === 'apoiado') console.log(name.padEnd(7), 'the point of the elbow', least(gaps(positions, indices, { vertices: underside(f, positions), triangles: [] }, part(f.joined, indices, /^(hand|thumb_01|(index|middle|ring|pinky)_01).*_r$/))).toFixed(1), 'mm from the palm')
+    rows.push(views.map(([what, [l, r], side, azimuth, elevation]) => {
+      const worn = put(grounded(f.measures, { l: { arm: joints(l) }, r: { arm: joints(r) } })), near = gap(worn)[side === 'l' ? 0 : 1]
+      const [x, y, z] = worn.world.position[bone(`middle_01_${side}`)], p = render(clothed(worn, outfit), { azimuth, elevation, target: [x, y + 0.02, z], span: 0.3 }, { width: 420, height: 420, supersample: 2 })
+      console.log(name.padEnd(7), what.padEnd(16), `${near.hand.toFixed(1)} mm to the ${near.on}`)
       label(p, `${name} ${what}`, 8, 8, 2)
-      label(p, `mm ${tips.map((t) => t.toFixed(0)).join(' ')}`, 8, 400, 2)
+      label(p, `mm ${near.hand.toFixed(1)}`, 8, 400, 2)
       return p
     }))
   }
@@ -60,7 +51,7 @@ function holds() {
 }
 
 function moving(group: number, seconds: number) {
-  const members = cast(group), bodies = members.map((m) => figure(m.person)), waiting = new Waiting(members, true, undefined, bodies.map(fitted))
+  const members = cast(group), bodies = members.map((m) => figure(m.person)), waiting = new Waiting(members, true, undefined, bodies.map((b) => fitted(b, outfitOf(b))))
   const skins = bodies.map((f) => ({ l: [fore(f, 'l'), arm(f, 'r')], r: [fore(f, 'r'), arm(f, 'l')] }))
   const deep = members.map(() => [] as number[]), fast = members.map(() => 0)
   let near = Infinity

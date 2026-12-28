@@ -39,27 +39,37 @@ if (HELD[kind]) {
 }
 
 const members = group === 'bodies' ? cast(0).map((m, i) => ({ ...m, person: fromQuery(PEOPLE[['lean', 'average', 'heavy'][i]]) })) : cast(Number(group))
-const bodies = members.map((m) => figure(m.person)), waiting = new Waiting(members, true, undefined, bodies.map(fitted))
-const clothes = bodies.map((b) => { const outfit = outfitOf(b); return { put: wear(b, outfit), gap: clothGap(b, outfit) } })
-const moments: Moment[][] = members.map(() => []), fast = members.map(() => 0)
+const bodies = members.map((m) => figure(m.person)), outfits = bodies.map(outfitOf), waiting = new Waiting(members, true, undefined, bodies.map((b, k) => fitted(b, outfits[k])))
+const clothes = bodies.map((b, k) => ({ put: wear(b, outfits[k]), gap: clothGap(b, outfits[k]) }))
+const moments: Moment[][] = members.map(() => []), paths = members.map(() => [[], []] as number[][][])
 /** of each hand and forearm in turn: the gap, where, when, and whether the hand rests on something */
-const seen = members.map(() => [[], []] as { hand: number; fore: number; on: string; at: number; way: string }[][])
+const seen = members.map(() => [[], []] as { hand: number; off: number; fore: number; on: string; at: number; way: string }[][])
 for (let i = 0; i < 360; i++) waiting.step()
 const start = waiting.people.map((p) => p.frame.world.position[bone('pelvis')][1])
 for (let i = 0; i < Number(seconds) * 60; i++) {
   if (kind === 'turn' && i === 60) waiting.roll(-1.2, -1.5)
   waiting.step()
-  waiting.people.forEach(({ frame, before, mover, life }, k) => {
+  waiting.people.forEach(({ frame, mover, life }, k) => {
     moments[k].push({ frame, soles: mover.soles(), clearance: { l: 0, r: 0 }, leg: {} as Moment['leg'] })
-    for (const s of SIDES) {
-      const from = (f: typeof frame) => f.world.position[bone(`hand_${s}`)].map((v, a) => v - f.world.position[bone('spine_03')][a])
-      const was = from(before)
-      fast[k] = Math.max(fast[k], Math.hypot(...from(frame).map((v, a) => v - was[a])) * 60)
-    }
+    if (i % 2 === 0) SIDES.forEach((s, n) => {
+      const at = (b: string) => frame.world.position[bone(b)], [a, b, c, hand] = [at('upperarm_l'), at('upperarm_r'), at('neck_01'), at(`hand_${s}`)]
+      paths[k][n].push(hand.map((v, x) => v - (a[x] + b[x] + c[x]) / 3))
+    })
     if (i % 30) return
     const { hold } = life!['moment']
-    clothes[k].gap(clothes[k].put(frame.pose)).forEach((g, n) => seen[k][n].push({ ...g, at: i / 60, way: WAYS.find((w) => hold[SIDES[n]][w] > 0.99) ?? '' }))
+    clothes[k].gap(clothes[k].put(frame.pose)).forEach((g, n) => {
+      const way = WAYS.find((w) => hold[SIDES[n]][w] > 0.99) ?? '', under = hold.over !== SIDES[n]
+      // behind, the hand below lies on the back; the one on top hangs from it by the wrist, as both do in front
+      seen[k][n].push({ hand: g.hand, on: g.on, fore: g.fore, off: way === 'behind' && under ? g.worn : way === 'behind' || way === 'front' ? g.held : g.hand, at: i / 60, way })
+    })
   })
+}
+
+/** Metres a second, by the ruler of tools/base-espera/stays.py: 30 times a second, against shoulders and neck, without what is faster than 10 Hz. */
+function fastest(path: number[][]): number {
+  const weights = [-2, -1, 0, 1, 2].map((d) => Math.exp(-0.5 * (d / 0.3975) ** 2)), sum = weights.reduce((a, b) => a + b)
+  const soft = path.slice(2, -2).map((_, i) => [0, 1, 2].map((x) => weights.reduce((t, w, d) => t + w * path[i + d][x], 0) / sum))
+  return soft.slice(2).reduce((most, p, i) => Math.max(most, Math.hypot(...p.map((v, x) => v - soft[i][x])) * 15), 0)
 }
 
 const round = (v: number, digits = 1) => Number(v.toFixed(digits))
@@ -69,11 +79,11 @@ const people = members.map(({ id, person }, k) => {
   return {
     id, seed: person.seed, age: person.age,
     fell: all.some(({ frame }) => frame.world.position[bone('pelvis')][1] < start[k] - 0.05),
-    footSlides: round(slip(all) * 1000), fastestHand: round(fast[k], 2),
+    footSlides: round(slip(all) * 1000), fastestHand: round(Math.max(...paths[k].map(fastest)), 2),
     // millimetres from the nearest cloth or bare skin of trunk, legs, head and the other arm, below nothing inside; 50 stands for further away
     hands: seen[k].map((all) => {
-      const deep = all.reduce((a, b) => (b.hand < a.hand ? b : a)), resting = all.filter((m) => m.way), off = resting.reduce((a, b) => (b.hand > a.hand ? b : a), { hand: 0, way: '', at: 0 })
-      return { into: round(deep.hand), on: deep.on, way: deep.way, at: deep.at, off: round(off.hand), offWay: off.way, offAt: off.at, fore: round(Math.min(...all.map((m) => m.fore))) }
+      const deep = all.reduce((a, b) => (b.hand < a.hand ? b : a)), resting = all.filter((m) => m.way), off = resting.reduce((a, b) => (b.off > a.off ? b : a), { off: 0, way: '', at: 0 })
+      return { into: round(deep.hand), on: deep.on, way: deep.way, at: deep.at, off: round(off.off), offWay: off.way, offAt: off.at, fore: round(Math.min(...all.map((m) => m.fore))) }
     }),
     hipsTurned: round(Math.max(...turn) - Math.min(...turn)),
   }

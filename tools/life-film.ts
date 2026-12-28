@@ -7,38 +7,31 @@
  */
 import { mkdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { breaths } from '../src/body/breath.ts'
-import { rotate } from '../src/body/quat.ts'
-import { bone } from '../src/body/skeleton.ts'
 import { RADIUS } from '../src/life/ball.ts'
 import { cast } from '../src/life/cast.ts'
 import { Waiting } from '../src/life/waiting.ts'
-import { ball, film, fitted } from './life-clay.ts'
+import { ball, clothed, film, fitted } from './life-clay.ts'
 import { writePng } from './preview/png.ts'
 import { render, type Picture } from './preview/raster.ts'
 import { label, sheet } from './preview/sheet.ts'
-import { clay, figure } from './preview/subjects/learned.ts'
+import { figure } from './preview/subjects/learned.ts'
+import { outfitOf, wear } from './worn.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { cast: { type: 'string', default: '0' }, sheet: { type: 'string' }, azimuth: { type: 'string', default: '12' }, zoom: { type: 'string', default: '2.6' } } })
 const kind = positionals[0] ?? 'wait'
 const taps: [number, number, number][] = kind === 'turn' ? [[1, -1.2, -1.5], [8.5, 1.5, -1.2]] : []
 const [length, every] = kind === 'turn' ? [15, 4] : [20, 4]
 
-const members = cast(Number(values.cast)), bodies = members.map((m) => figure(m.person)), air = bodies.map((b) => breaths(b.joined, b.rest, b.person))
-const waiting = new Waiting(members, kind !== 'before', undefined, bodies.map(fitted))
+const members = cast(Number(values.cast)), bodies = members.map((m) => figure(m.person)), outfits = bodies.map(outfitOf), clothes = bodies.map((b, i) => wear(b, outfits[i]))
+const waiting = new Waiting(members, kind !== 'before', undefined, bodies.map((b, i) => fitted(b, outfits[i])))
 const draw = (i: number) => {
-  const { frame, spot } = waiting.people[i], { positions } = bodies[i].pose(frame.pose), sin = Math.sin(spot.turn), cos = Math.cos(spot.turn)
-  // as in the page, each shape a whole breath in and the person made half way
-  for (const [shape, at] of [[air[i].belly, 'spine_01'], [air[i].ribs, 'spine_03']] as const) shape.ids.forEach((v, n) => {
-    const d = rotate(frame.world.rotation[bone(at)], [shape.delta[n * 6], shape.delta[n * 6 + 1], shape.delta[n * 6 + 2]])
-    for (let k = 0; k < 3; k++) positions[v * 3 + k] += (d[k] * frame.breath) / 2
-  })
-  for (let k = 0; k < positions.length; k += 3) {
-    const x = positions[k], z = positions[k + 2]
-    positions[k] = spot.x + x * cos + z * sin
-    positions[k + 2] = spot.z - x * sin + z * cos
+  const { frame, spot } = waiting.people[i], sin = Math.sin(spot.turn), cos = Math.cos(spot.turn), meshes = clothed(clothes[i](frame.pose), outfits[i])
+  for (const { positions, normals } of meshes) for (const [p, x0, z0] of [[positions, spot.x, spot.z], [normals!, 0, 0]] as const) for (let k = 0; k < p.length; k += 3) {
+    const x = p[k], z = p[k + 2]
+    p[k] = x0 + x * cos + z * sin
+    p[k + 2] = z0 - x * sin + z * cos
   }
-  return clay(positions)
+  return meshes
 }
 for (let i = 0; i < 360; i++) waiting.step()
 

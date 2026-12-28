@@ -8,10 +8,10 @@ import type { Dressed } from './worn.ts'
 
 const SIDES = ['l', 'r'] as const
 const HAND = '(hand|thumb|index|middle|ring|pinky).*'
-/** `on`: what the hand is nearest to */
-export interface Reach { hand: number; fore: number; on: string }
+/** `on`: what the hand is nearest to; `worn`: how far it is from shirt and trousers of the trunk; `held`: from the other arm to hand or forearm */
+export interface Reach { hand: number; fore: number; on: string; worn: number; held: number }
 
-export function clothGap({ joined }: Figure, outfit: Outfit): (d: Dressed) => Reach[] {
+export function clothGap({ joined }: Figure, outfit: Outfit, far = 0.05): (d: Dressed) => Reach[] {
   const { indices, mark } = DATA.worn, count = joined.positions.length / 3
   const seen = (p: Part): Part => ({ ...p, triangles: p.triangles.filter((t) => mark[t / 3] !== MARK.hidden && !outfit.hidden[t / 3]) })
   const cloth = (g: Garment, which: RegExp) => part(g, g.indices.subarray(0, g.outerIndices), which)
@@ -30,9 +30,9 @@ export function clothGap({ joined }: Figure, outfit: Outfit): (d: Dressed) => Re
     const withShirt = joinedWith(skin, s), withLegs = joinedWith(skin, l)
     return sides.map(({ hand, fore, sleeve, arm }) => {
       const on = { shirt: [withShirt, shirtIndices, trunk], trousers: [withLegs, legIndices, legs], sleeve: [withShirt, shirtIndices, sleeve], arm: [skin, indices, arm], head: [skin, indices, head] } as const
-      const ask = (from: Part, only = Object.keys(on) as (keyof typeof on)[]) => only.map((name) => { const [p, idx, to] = on[name]; return { name, gap: gap(p, idx, from, to) } }).reduce((a, b) => (b.gap < a.gap ? b : a))
-      const near = ask(hand)
-      return { hand: near.gap, on: near.name, fore: ask(fore, ['shirt', 'trousers', 'sleeve', 'arm']).gap }
+      const ask = (from: Part, only = Object.keys(on) as (keyof typeof on)[]) => only.map((name) => { const [p, idx, to] = on[name]; return { name, gap: gap(p, idx, from, to, far) } }).reduce((a, b) => (b.gap < a.gap ? b : a))
+      const worn = ask(hand, ['shirt', 'trousers']), other = ask(hand, ['sleeve', 'arm']), face = ask(hand, ['head']), near = [worn, other, face].reduce((a, b) => (b.gap < a.gap ? b : a)), wrist = ask(fore, ['sleeve', 'arm']).gap
+      return { hand: near.gap, on: near.name, worn: worn.gap, held: Math.min(other.gap, wrist), fore: Math.min(wrist, ask(fore, ['shirt', 'trousers']).gap) }
     })
   }
 }

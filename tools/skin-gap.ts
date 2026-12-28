@@ -36,10 +36,16 @@ function close(positions: Numbers, indices: Numbers, from: Part, to: Part, far: 
     if (!grid.has(key)) grid.set(key, [])
     grid.get(key)!.push(t)
   }
-  const reach = Math.ceil(far / CELL)
+  const reach = Math.ceil(far / CELL), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]
+  for (const t of to.triangles) for (let i = t; i < t + 3; i++) for (let c = 0; c < 3; c++) {
+    const v = positions[indices[i] * 3 + c]
+    if (v < low[c]) low[c] = v
+    if (v > high[c]) high[c] = v
+  }
   let whole: [Vec3, Vec3, Vec3][] | undefined
   for (const v of from.vertices) {
     const p = at(positions, v), [i, j, k] = p.map(cell)
+    if (p.some((x, c) => x < low[c] - far || x > high[c] + far)) continue
     let best = far, behind = false
     for (let x = -reach; x <= reach; x++) for (let y = -reach; y <= reach; y++) for (let z = -reach; z <= reach; z++) for (const t of grid.get(((i + x) * 1024 + j + y) * 1024 + k + z) ?? []) {
       const found = triangle(p, ...corners(t))

@@ -16,6 +16,7 @@ import { createRig } from '../src/motion/solver.ts'
 import { measure } from '../src/person/measure.ts'
 import { createPerson } from '../src/person/person.ts'
 import { fitted } from './life-clay.ts'
+import { outfitOf } from './worn.ts'
 import { figure } from './preview/subjects/learned.ts'
 
 const deg = Math.PI / 180
@@ -138,7 +139,7 @@ if (wanted.includes('together')) {
 }
 
 if (wanted.includes('floor')) {
-  const waiting = new Waiting(cast(0), true, undefined, cast(0).map((m) => fitted(figure(m.person))))
+  const waiting = new Waiting(cast(0), true, undefined, cast(0).map((m) => { const body = figure(m.person); return fitted(body, outfitOf(body)) }))
   const taps: [number, number, number][] = [[20, -0.9, -1.3], [28, 1.1, 0.9], [36, 0, 0], [37, 1.4, -1], [46, -1.2, 1.2], [47.2, -0.4, -1.6], [60, 0.5, 1.5]]
   const moments: Moment[][] = waiting.people.map(() => [])
   for (let i = 0; i < 90 * 60; i++) {

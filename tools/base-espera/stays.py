@@ -32,8 +32,15 @@ def deciles(held):
     return out
 
 
+def hand_speed(rec, first, last):
+    """The fastest wrist against shoulders and neck, m/s, while nothing in the recording is torn."""
+    chest = (rec['shoulder_l'] + rec['shoulder_r'] + rec['neck']) / 3
+    speed = [np.linalg.norm(np.gradient(smooth(rec[f'wrist_{s}'] - chest, 10), axis=0), axis=1) * RATE for s in 'lr']
+    return max(np.where(rec['ok'], v, 0)[first:last].max() for v in speed)
+
+
 def turns(rec):
-    """Turns of the hips of more than 35 degrees: how far, steps, and seconds from the hips to head and chest at a fifth of the way."""
+    """Turns of the hips of more than 35 degrees: fastest hand, how far, steps, and seconds from the hips to head and chest at a fifth of the way."""
     body, _ = side_by_side(rec)
     a, out, i = angles(rec, body), [], 0
     hips = smooth(a['hip yaw'], 3)
@@ -51,7 +58,7 @@ def turns(rec):
                 y = smooth(a[k], 2)[i - 22:j + 15] * way
                 low = int(np.argmin(y[:20]))
                 at[k] = (low + int(np.argmax(y[low:] >= y[low] + 0.2 * (y.max() - y[low])))) / RATE
-            out.append([rec['who'], abs(hips[j] - hips[i]), len([f for f in feet if f[1] > i - 9 and f[0] < j + 9]), at['head yaw'] - at['hip yaw'], at['shoulder yaw'] - at['hip yaw']])
+            out.append([rec['who'], hand_speed(rec, max(0, i - 15), j + 15), abs(hips[j] - hips[i]), len([f for f in feet if f[1] > i - 9 and f[0] < j + 9]), at['head yaw'] - at['hip yaw'], at['shoulder yaw'] - at['hip yaw']])
         i = j + 1
     return out
 
@@ -67,7 +74,8 @@ if __name__ == '__main__':
         count = np.array([sum(a <= i < a + wide * RATE for _, i, _ in r[1:]) for _, r, n in people for a in range(0, n - wide * RATE, RATE)])
         print(f'changes within {wide} s: none in {np.mean(count == 0):.2f}, three or more in {np.mean(count >= 3):.3f}')
     found = [t for r in recordings for t in turns(r)]
-    size, feet, head, chest = np.array([t[1:] for t in found], float).T
+    hand, size, feet, head, chest = np.array([t[1:] for t in found], float).T
     print(f'{len(found)} turns by {len({t[0] for t in found})} people, {size.min():.0f} to {size.max():.0f} degrees, steps {int(feet.min())} to {int(feet.max())}')
     print('seconds the head is after the hips, 10 50 90:', np.percentile(head, [10, 50, 90]).round(2), 'chest:', np.percentile(chest, [10, 50, 90]).round(2))
     print(f'head first {np.mean(head < -0.1):.2f}, together {np.mean(abs(head) <= 0.1):.2f}, hips first {np.mean(head > 0.1):.2f}')
+    print('fastest hand of a turn, m/s, 10 50 90 and the most:', np.percentile(hand, [10, 50, 90, 100]).round(2), 'fastest five:', np.sort(hand)[-5:].round(2))

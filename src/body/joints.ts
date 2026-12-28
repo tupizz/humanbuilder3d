@@ -62,7 +62,7 @@ export const LIMITS = {
   head: { flex: [-30.5, 30.5], side: [-20, 20], twist: [-37.5, 37.5] },
 } as const
 
-const trunkRotation = (t: Trunk, share: number) => mul(ry((t.twist ?? 0) * share), rx((t.flex ?? 0) * share), rz(-(t.side ?? 0) * share))
+export const trunkRotation = (t: Trunk, share: number) => mul(ry((t.twist ?? 0) * share), rx((t.flex ?? 0) * share), rz(-(t.side ?? 0) * share))
 
 export function localRotations(m: Measures, a: Angles): Quat[] {
   if (m.rest) return learnedRotations(a, trunkRotation)

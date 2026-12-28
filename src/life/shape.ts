@@ -3,6 +3,7 @@ import { learnedRotations } from '../body/learnedJoints.ts'
 import { forward, type World } from '../body/pose.ts'
 import { mul, rotate, rx, ry, rz, IDENTITY, type Quat } from '../body/quat.ts'
 import { bone, BONES } from '../body/skeleton.ts'
+import { vertexNormals } from '../person/part.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { Skin } from './skin.ts'
 
@@ -51,11 +52,12 @@ interface Outline {
   centre: number
 }
 
-function outline(points: Vec3[], low: number, high: number): Outline {
+/** With `known` the outline goes round the middles of that one, level by level. */
+function outline(points: Vec3[], low: number, high: number, known?: Outline): Outline {
   const middle: number[] = [], reach: Float32Array[] = []
   for (let y = low; y <= high + 1e-6; y += LEVEL) {
     const near = points.filter((p) => Math.abs(p[1] - y) < LEVEL)
-    const zs = near.map((p) => p[2]), z = near.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : (middle.at(-1) ?? 0)
+    const zs = near.map((p) => p[2]), z = known?.middle[middle.length] ?? (near.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : (middle.at(-1) ?? 0))
     const out = new Float32Array(TURNS)
     for (const p of near) {
       const k = Math.round((Math.atan2(p[0], p[2] - z) / (2 * Math.PI)) * TURNS + TURNS) % TURNS
@@ -152,8 +154,8 @@ class Frame {
 
 /** Where each part of an arm is; `sign` is 1 on the left, `bend` the two looks it is between, `point` metres from the elbow to its point. */
 export interface Limb { sign: number; shoulder: Vec3; elbow: Vec3; wrist: Vec3; upper: Frame; fore: Frame; hand: Frame; bend: { looks: Form['arms']; share: number }; point: number; pronation: number; balls: Ball[] }
-/** Where trunk and head are. */
-export interface Trunk { spine: Frame[]; thighs: Frame[]; head: Frame }
+/** Where trunk and head are, and how far what covers the trunk reaches just now. */
+export interface Trunk { spine: Frame[]; thighs: Frame[]; head: Frame; outline: Outline }
 
 /** the pieces of a hand by name, in the order of `Shape.hand` */
 export const HAND = { palm: 0, knuckle: 1, finger: 2, index: 3, middle: 4, little: 5, small: 6, thumb: 7, root: 9, ring: 12 } as const
@@ -177,6 +179,8 @@ export interface Form {
   /** how much the skin of the trunk goes with each bone of the spine, from the pelvis up, and with the leg, at each place of its outline: shares that make one */
   carry: Float32Array[][]
   head: Outline
+  /** the skin round the chin, where a hand comes closer than an outline can tell: points with the way out of them */
+  jaw: { at: Vec3; out: Vec3 }[]
   upper: number
   fore: number
   /** how far the girdle turns up, for every `LIFT` the arm is raised */
@@ -185,13 +189,44 @@ export interface Form {
   arms: { above: Outline; below: Outline; thick: number[]; point: number; hand: Ball[] }[]
 }
 
+/** The bone that each point of a skin follows most. */
+const strongest = ({ skinIndex, skinWeight }: Skin) => Array.from({ length: skinIndex.length / 4 }, (_, v) => {
+  let best = 0
+  for (let k = 1; k < 4; k++) if (skinWeight[v * 4 + k] > skinWeight[v * 4 + best]) best = k
+  return BONES[skinIndex[v * 4 + best]]
+})
+const OWN = { l: /^(hand|thumb|index|middle|ring|pinky).*_l$/, r: /^(hand|thumb|index|middle|ring|pinky).*_r$/ }, TRUNK = /^(pelvis|spine|hip_half|thigh)/
+/** metres from the knuckles within which a hand looks for the trunk, and the most it can be away from it */
+const ROUND_HAND = 0.17, AWAY = 0.05
+
+/** Answers how far a hand really is from what covers the trunk in a pose, point by point: metres, less than nothing inside. */
+export function measured(skin: Skin): (world: World, side: 'l' | 'r') => number {
+  const names = strongest(skin), indices = Uint32Array.from(skin.indices), seen = [...new Set(indices)], trunk = seen.filter((v) => TRUNK.test(names[v]))
+  const hands = { l: seen.filter((v) => OWN.l.test(names[v])), r: seen.filter((v) => OWN.r.test(names[v])) }
+  return (world, side) => {
+    const all = skin.posed(world), normals = vertexNormals(all, indices), at = (p: Float32Array, v: number): Vec3 => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]
+    const palm = world.position[bone(`middle_01_${side}`)], near = trunk.filter((v) => long(less(at(all, v), palm)) < ROUND_HAND)
+    return hands[side].reduce((least, h) => {
+      const p = at(all, h)
+      let far = AWAY, gap = AWAY
+      for (const v of near) {
+        const way = less(p, at(all, v)), l = long(way), out = dot(way, at(normals, v))
+        if (l < far) (far = l), (gap = Math.abs(out) > l / 2 ? out : l)
+      }
+      return Math.min(least, gap)
+    }, AWAY)
+  }
+}
+
+/** How far cloth and skin of the trunk reach while a hand lies on it, with the leg of that side in and out: the sine of its lean, and the reach on the left and right each with its own leg. */
+export type Reach = [lean: number, reach: Float32Array[]][]
+
+
+/** metres from the chin that its skin is known point by point, and between two of them */
+const JAW = { wide: 0.085, apart: 0.009 }
+
 export function formOf(rest: Vec3[], skin: Skin): Form {
-  const at = (n: string) => rest[bone(n)]
-  const names = Array.from({ length: skin.skinIndex.length / 4 }, (_, v) => {
-    let best = 0
-    for (let k = 1; k < 4; k++) if (skin.skinWeight[v * 4 + k] > skin.skinWeight[v * 4 + best]) best = k
-    return BONES[skin.skinIndex[v * 4 + best]]
-  })
+  const at = (n: string) => rest[bone(n)], names = strongest(skin)
   const looks = FISTS.map((fist, i) => {
     const arm = { elbow: BENDS[i], fist }, world = forward(rest, { rotations: learnedRotations({ l: { arm }, r: { arm } }, () => IDENTITY), translation: [0, 0, 0] }), all = skin.posed(world)
     return { world, point: (v: number): Vec3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]] }
@@ -203,7 +238,7 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
   const nose = Math.max(...head.map((p) => p[2])), front = at('head')[2] + (nose - at('head')[2]) * 0.65
   const upper = joint('upperarm_l')[1] - joint('lowerarm_l')[1], fore = joint('lowerarm_l')[1] - joint('hand_l')[1]
 
-  const own = names.flatMap((n, v) => (/^(hand|thumb|index|middle|ring|pinky).*_l$/.test(n) ? [v] : []))
+  const own = names.flatMap((n, v) => (OWN.l.test(n) ? [v] : []))
   const arms = looks.map(({ world, point }, i) => {
     const elbow = world.position[bone('lowerarm_l')], wrist = world.position[bone('hand_l')], back = rx(BENDS[i])
     /** as it would be with the forearm hanging */
@@ -251,9 +286,9 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
     const bare = own.map((_, v) => Math.max(...arms.slice(0, 3).map(({ hand, skin }) => outsideHand(skin[v], hand)))), v = bare.indexOf(Math.max(...bare)), gaps = open.hand.map((b) => long(less(open.skin[v], b.at)) - b.radius)
     cover(v, gaps.indexOf(Math.min(...gaps)))
   }
-  const body = /^(pelvis|spine|hip_half|thigh)/, trunk = outline(pick(body, hanging.point), at('thigh_l')[1] - 0.32, at('upperarm_l')[1] - 0.06)
+  const trunk = outline(pick(TRUNK, hanging.point), at('thigh_l')[1] - 0.32, at('upperarm_l')[1] - 0.06)
   const parts = names.flatMap((n, v) => {
-    if (!body.test(n)) return []
+    if (!TRUNK.test(n)) return []
     const share = [0, 0, 0, 0, 0]
     for (let k = v * 4; k < v * 4 + 4; k++) {
       const by = BONES[skin.skinIndex[k]], w = skin.skinWeight[k]
@@ -268,13 +303,20 @@ export function formOf(rest: Vec3[], skin: Skin): Form {
     share[4] -= held
     return [share]
   })
+  const chin = head.filter((p) => Math.abs(p[0]) < 0.015 && p[2] > front).reduce((a, b) => (b[1] < a[1] ? b : a))
+  const all = Float32Array.from({ length: names.length * 3 }, (_, i) => hanging.point((i / 3) | 0)[i % 3]), normals = vertexNormals(all, Uint32Array.from(skin.indices)), jaw: Form['jaw'] = []
+  names.forEach((n, v) => {
+    const p = hanging.point(v)
+    if (!/^(head|jaw|neck)/.test(n) || long(less(p, chin)) > JAW.wide || jaw.some(({ at }) => long(less(at, p)) < JAW.apart)) return
+    const out: Vec3 = [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]]
+    if (long(out) > 0.5) jaw.push({ at: p, out })
+  })
   return {
-    rest, upper, fore,
+    rest, upper, fore, chin, jaw,
     waist: at('spine_01')[1] - 0.02,
     trunk,
-    carry: [0, 1, 2, 3, 4].map((i) => spread(pick(body, hanging.point), parts.map((share) => share[i]), trunk)),
+    carry: [0, 1, 2, 3, 4].map((i) => spread(pick(TRUNK, hanging.point), parts.map((share) => share[i]), trunk)),
     head: outline([...head, ...pick(/^neck/, hanging.point)], Math.min(...ys) - 0.05, Math.max(...ys)),
-    chin: head.filter((p) => Math.abs(p[0]) < 0.015 && p[2] > front).reduce((a, b) => (b[1] < a[1] ? b : a)),
     girdle: Array.from({ length: 33 }, (_, i) => {
       const [, , z, w] = learnedRotations({ l: { arm: { abd: i * LIFT } } }, () => IDENTITY)[CLAVICLE]
       return 2 * Math.atan2(z, w)
@@ -298,7 +340,39 @@ export class Shape {
 
   trunkOf(world: World): Trunk {
     const frame = (b: number) => new Frame(world.position[b], world.rotation[b])
-    return { spine: SPINE.map(frame), thighs: THIGHS.map(frame), head: frame(HEAD) }
+    return { spine: SPINE.map(frame), thighs: THIGHS.map(frame), head: frame(HEAD), outline: this.form.trunk }
+  }
+
+  /** How far a leg goes sideways from the pelvis, as a sine. */
+  private lean({ spine, thighs }: Trunk, i: number): number {
+    const [x] = less(spine[0].local(thighs[i].out([0, -1, 0])), spine[0].local(thighs[i].out([0, 0, 0])))
+    return i ? -x : x
+  }
+
+  /** What covers the trunk, from two poses that lean the other way each. */
+  reachIn(skin: Skin, worlds: [World, World]): Reach {
+    const names = strongest(skin), { trunk } = this.form
+    const seen = worlds.map((world) => {
+      const at = this.trunkOf(world), all = skin.posed(world)
+      const points = names.flatMap((n, v) => (TRUNK.test(n) ? [this.atRest(at, [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]])] : []))
+      return { lean: this.lean(at, 0), reach: outline(points, trunk.low, trunk.low + (trunk.reach.length - 1) * LEVEL, trunk).reach }
+    })
+    return seen.map(({ lean, reach }, i) => [lean, reach.map((row, y) => row.map((v, k) => (k <= TURNS / 2 ? v : seen[1 - i].reach[y][k])))])
+  }
+
+  /** The trunk with what covers it while hands lie on it: `share` of each reach, `mirrored` when it was measured with the arms the other way round. */
+  covered(trunk: Trunk, held: { reach: Reach; share: number; mirrored: boolean }[]): Trunk {
+    if (!held.length) return trunk
+    const leans = [this.lean(trunk, 0), this.lean(trunk, 1)], { form } = this
+    const cells = Array.from({ length: TURNS }, (_, k) => {
+      const left = clamp(0.5 + 1.5 * Math.sin((2 * Math.PI * k) / TURNS), 0, 1), lean = mix(leans[1], leans[0], left)
+      return held.map(({ reach: [[a], [b]], mirrored }) => ({ from: mirrored ? (TURNS - k) % TURNS : k, t: clamp((lean - a) / (b - a), -0.5, 1.5) }))
+    })
+    const reach = form.trunk.reach.map((row, y) => row.map((v, k) => held.reduce((sum, { reach: [[, a], [, b]], share }, i) => {
+      const { from, t } = cells[k][i]
+      return sum + share * (mix(a[y][from], b[y][from], t) - v)
+    }, v)))
+    return { ...trunk, outline: { ...form.trunk, reach, most: reach.reduce((most, row) => row.reduce((m, v) => Math.max(m, v), most), 0) } }
   }
 
   /** Where the shoulder is once the arm is raised: the girdle goes up with it. */
@@ -327,10 +401,17 @@ export class Shape {
 
   /** Metres from a point to the skin of the trunk, of the head, and of the parts of an arm. */
   fromTrunk(trunk: Trunk, p: Vec3): number {
-    return outside(this.form.trunk, this.atRest(trunk, p))
+    return outside(trunk.outline, this.atRest(trunk, p))
   }
   fromHead(trunk: Trunk, p: Vec3): number {
-    return outside(this.form.head, plus(trunk.head.local(p), this.form.rest[HEAD]))
+    const { head, jaw, rest, chin } = this.form, q = plus(trunk.head.local(p), rest[HEAD])
+    if (long(less(q, chin)) > JAW.wide - 0.015) return outside(head, q)
+    let far = Infinity, gap = 0
+    for (const { at, out } of jaw) {
+      const way = less(q, at), l = dot(way, way)
+      if (l < far) (far = l), (gap = dot(way, out))
+    }
+    return gap
   }
   fromUpper(limb: Limb, p: Vec3): number {
     const [x, y, z] = limb.upper.local(p)
@@ -361,6 +442,10 @@ export class Shape {
       return far > 0.2 ? far - 0.1 : from(p) - 0.01 + this.fromFore(a, along(p, q, 0.01 / far))
     }
     return [gap(b.shoulder, b.elbow, (p) => this.fromUpper(b, p)), gap(b.elbow, b.wrist, (p) => this.fromFore(b, p))]
+  }
+  /** Metres that a point is higher than the chin, as the head is held. */
+  overChin(trunk: Trunk, p: Vec3): number {
+    return trunk.head.local(p)[1] + this.form.rest[HEAD][1] - this.form.chin[1]
   }
   /** The middle of something round of this radius that touches the chin from below and ahead. */
   chinAt(trunk: Trunk, radius: number): Vec3 {

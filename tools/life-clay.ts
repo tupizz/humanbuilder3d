@@ -1,11 +1,22 @@
 /** The ball and the film file for pictures of several people at once, from Node. */
 import { spawnSync } from 'node:child_process'
-import { skinOf } from '../src/life/skin.ts'
+import { clothedSkin } from '../src/life/skin.ts'
+import { MARK } from '../src/body/skin.ts'
+import { vertexNormals } from '../src/person/part.ts'
+import type { Outfit } from '../src/clothes/outfit.ts'
 import { fit, type Fit } from '../src/life/touch.ts'
 import type { Picture, PreviewMesh } from './preview/raster.ts'
-import { FOLDS, type Figure } from './preview/subjects/learned.ts'
+import { DATA, FOLDS, type Figure } from './preview/subjects/learned.ts'
+import type { Dressed } from './worn.ts'
 
-export const fitted = ({ joined, rest, body }: Figure): Fit => fit(rest, skinOf(joined, rest, FOLDS, body.scale))
+export const fitted = ({ joined, rest, body }: Figure, outfit: Outfit): Fit => fit(rest, clothedSkin(joined, rest, FOLDS, body.scale, outfit))
+
+/** Somebody in their clothes, without the skin these hide. */
+export function clothed({ skin, shirt, trousers }: Dressed, outfit: Outfit): PreviewMesh[] {
+  const { indices, mark } = DATA.worn, seen = indices.filter((_, i) => { const t = (i / 3) | 0; return !outfit.hidden[t] && mark[t] !== MARK.hidden })
+  return ([[skin, seen, [0.52, 0.42, 0.36], vertexNormals(skin, indices)], [shirt, outfit.shirt.indices, [0.5, 0.52, 0.55]], [trousers, outfit.worn, [0.2, 0.23, 0.3]]] as const)
+    .map(([positions, indices, color, normals = vertexNormals(positions, indices)]) => ({ positions, normals, indices, colors: Float32Array.from(positions, (_, i) => color[i % 3]), edges: new Uint32Array() }))
+}
 
 export function ball(x: number, y: number, z: number, radius = 0.11): PreviewMesh {
   const positions: number[] = [], indices: number[] = []
