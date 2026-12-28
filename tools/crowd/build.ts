@@ -3,6 +3,7 @@
  * `--keep <folder>` puts each person there as soon as they are made, and the same command goes on from there after it was stopped; empty it when the code changed.
  * crowd.json tells what is where, net.bin is shared by everybody, people.bin has a row for each person and moves.bin their movement.
  */
+import { once } from 'node:events'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { deserialize, serialize } from 'node:v8'
@@ -18,15 +19,20 @@ interface Made { index: number; file: PersonFile; row: Uint8Array; moves: Uint8A
 const CARRY = 2
 
 if (!isMainThread) {
-  const { near } = await import('./near.ts'), { makeFar } = await import('./far.ts'), { moves } = await import('./moves.ts')
-  const { people, step, first, todo } = workerData as { people: Person[]; step: number; first: number; todo: number[] }
-  for (let i = first; i < todo.length; i += step) {
-    const index = todo[i]
+  // what does not need the nets is loaded while the main thread makes them
+  const nets = once(parentPort!, 'message'), { near } = await import('./near.ts'), { moves } = await import('./moves.ts')
+  workerData.levels = (await nets)[0]
+  const { makeFar } = await import('./far.ts')
+  const { people } = workerData as { people: Person[] }
+  // one person at a time, until nobody is left
+  parentPort!.on('message', (index: number | undefined) => {
+    if (index === undefined) return parentPort!.close()
     const start = performance.now(), { far, file, near: who } = makeFar(near(people[index])), made = moves(who), written = made.map((m) => writeFrames(m.list))
     let at = 0
     const clips = made.map(({ list, ...clip }, i): Clip => { const here = { ...clip, at }; at += written[i].length; return here })
     parentPort!.postMessage({ index, row: writePerson(far), moves: Buffer.concat(written), file: { ...file, moves: clips }, ms: performance.now() - start } satisfies Made)
-  }
+  })
+  parentPort!.postMessage('ready')
 } else {
   const given = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1] ?? '' }
   const seeds = given('seeds'), out = given('out')
@@ -38,10 +44,11 @@ if (!isMainThread) {
   const made: Made[] = keep ? people.flatMap((_, i) => (existsSync(kept(i)) ? [deserialize(readFileSync(kept(i)))] : [])) : [], done = new Set(made.map((m) => m.index)), todo = people.flatMap((_, i) => (done.has(i) ? [] : [i]))
   const step = Math.min(todo.length, Number(given('workers') ?? 4)), started = performance.now()
   if (done.size) console.log(done.size, 'people were made before')
+  const workers = Array.from({ length: step }, () => new Worker(new URL(import.meta.url), { workerData: { people } }))
   const { levels, shared } = await import('./far.ts'), own = shared(CARRY), nets: CrowdFile['nets'] = own.map((n) => ({ points: n.zone.length, triangles: n.indices.length / 3 }))
-  await Promise.all(Array.from({ length: step }, (_, first) => new Promise<void>((done, fail) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { people, step, first, todo, levels } })
-    worker.on('message', (m: Made) => { made.push(m); if (keep) save(m.index, m) }).on('error', fail).on('exit', (code) => (code ? fail(new Error(`a worker ended with ${code}`)) : done()))
+  await Promise.all(workers.map((worker) => new Promise<void>((done, fail) => {
+    worker.on('message', (m: Made | 'ready') => { if (m !== 'ready') { made.push(m); if (keep) save(m.index, m) } worker.postMessage(todo.shift()) }).on('error', fail).on('exit', (code) => (code ? fail(new Error(`a worker ended with ${code}`)) : done()))
+    worker.postMessage(levels)
   })))
   made.sort((a, b) => a.index - b.index)
   let at = 0

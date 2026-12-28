@@ -205,7 +205,10 @@ All of this was measured on one Mac that other work kept busy, with the twenty-f
 | The clips of one person | 371 KB | 220 KB |
 | `crowd.json`, for each person | 8.2 KB | 1.5 KB |
 
-Making a person takes 14 to 34 seconds of four processes, most of it for the clips.
+Making a person takes about 6 seconds of one core: 1.5 for the near person, 1 for the far one and 3.6 for the clips.
+Before the first person a run takes about 15 seconds of one core more, for the nets that everybody shares.
+On a Mac that has other work a person has taken 14 to 34 seconds by the clock, because every process waits for a core.
+`--workers` is 4 unless told otherwise; on a Mac with nothing else to do it can be as many as there are cores.
 
 `node tools/crowd/judge.ts 0,1` holds the clips of people in the street against the rules of the near engine, and `--spoiled` shows that each rule finds a fault put in on purpose.
 Of 2,568 values of the twenty-four people 7 are over their limit:
