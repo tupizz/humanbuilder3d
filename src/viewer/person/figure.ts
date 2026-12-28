@@ -51,7 +51,7 @@ export function figure(built: Built): Figure {
   for (const [name, [values, size]] of Object.entries(skinAttributes(whole.paint.body))) body.mesh.geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
   // WebGPU allows eight vertex buffers, and nothing here reads this one.
   body.mesh.geometry.deleteAttribute('uv')
-  const head = headMesh(whole, plan, body, skin, skinAttributes(whole.paint.head))
+  const head = headMesh(whole, plan, body, skin, skinAttributes(whole.paint.head), outfit?.hidden)
   body.object.add(head.mesh)
   onStage[person.seed] = { built, body }
 

@@ -261,14 +261,17 @@ export function paintWhole(plan: NeckPlan, own: SkinPaint, head: Head, person: P
   const plain = zoneColor(person.skin, 'face'), neck = zoneColor(person.skin, 'neck'), hand = zoneColor(person.skin, 'palm')
   const values = { stubble: 0, thin: 0, cavity: 0, lip: 0, pores: 0.12, lines: 0.5 + 0.4 * head.shape.ageing, oil: 0.05, uneven: 0.3 }
   const bare = (count: number) => ({ color: new Float32Array(count * 3), ...Object.fromEntries(FIELDS.map((name) => [name, new Float32Array(count).fill(values[name])])) }) as SkinPaint
-  const below = bare(body.length / 3), first = plan.cut.length, above = bare(first + plan.own.length)
+  const below = bare(body.length / 3), first = plan.cut.length, above = bare(plan.skinWeight.length / 4)
   for (let v = 0; v < body.length / 3; v++) {
     const down = smoothstep(neckHeight, neckHeight - 0.12, body[v * 3 + 1])
     below.color.set(neck.map((c, k) => lerp(lerp(c, plain[k], down), hand[k], palm[v] ?? 0)), v * 3)
   }
   plan.cut.forEach((v, i) => above.color.set(below.color.subarray(v * 3, v * 3 + 3), i * 3))
-  const fade = new Float32Array(first + plan.own.length)
-  for (const { vertex, rule } of plan.neck) fade[vertex] = smoothstep(0.15, 0.95, rule)
+  const fade = new Float32Array(above.oil.length)
+  for (const { vertex, rule, ids, shares } of plan.neck) {
+    fade[vertex] = smoothstep(0.15, 0.95, rule)
+    if (vertex >= first + plan.own.length) for (let j = 0; j < ids.length; j++) for (let k = 0; k < 3; k++) above.color[vertex * 3 + k] += shares[j] * below.color[ids[j] * 3 + k]
+  }
   plan.own.forEach((from, i) => {
     const to = first + i, much = fade[to]
     for (let k = 0; k < 3; k++) above.color[to * 3 + k] = lerp(own.color[from * 3 + k], neck[k], much)

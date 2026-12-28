@@ -10,6 +10,7 @@ import { lockAtlas, type Mips } from '../../hair/atlas.ts'
 import { buildHair, type HairData } from '../../hair/build.ts'
 import { prepareBase } from '../../head/base/face.ts'
 import { unpack } from '../../head/base/file.ts'
+import { refineNeck } from '../../person/band.ts'
 import { planNeck, type NeckPlan } from '../../person/join.ts'
 import { learnedMeasures } from '../../person/learned.ts'
 import { createPerson, type Person } from '../../person/person.ts'
@@ -35,7 +36,7 @@ const files = Promise.all([
   bytes(new URL('../../body/data/folds-2.bin', import.meta.url)).then(readFolds),
 ])
 const ready = files.then(([body, base, neck, folds]) => {
-  const plan = planNeck(neck, base.surfaces.skin, body)
+  const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
   answer({ plan, mark: body.worn.mark, atlas: lockAtlas(), folds })
   const middle = createPerson(1, MIDDLE), asked = targets(middle), solution = solve(middle, asked)
   return { body, base, plan, folds, cut: cutOut(learnedSkin(body, solution), learnedMeasures(middle, asked, solution)) }

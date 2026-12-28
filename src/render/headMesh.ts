@@ -10,9 +10,10 @@ export interface HeadMesh {
   follow(): void
 }
 
-export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: SkinMesh, material: THREE.Material, attributes: Record<string, [Float32Array, number]>): HeadMesh {
+/** `covered` tells which triangles of the body lie under the clothes. */
+export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: SkinMesh, material: THREE.Material, attributes: Record<string, [Float32Array, number]>, covered?: Uint8Array): HeadMesh {
   const geometry = new THREE.BufferGeometry(), { positions, normals } = worn, count = positions.length / 3
-  geometry.setIndex(new THREE.BufferAttribute(plan.indices, 1))
+  geometry.setIndex(new THREE.BufferAttribute(plan.indices.filter((_, i) => !covered?.[plan.of[(i / 3) | 0]]), 1))
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(plan.skinIndex, 4))
