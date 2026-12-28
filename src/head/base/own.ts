@@ -33,6 +33,9 @@ const SKULL = { up: [0.0062, 0.008], back: [0.0022, 0.0046] }
 /** The lids of the model meet before the inner corner: how far the end of the slit and the corner itself go towards the nose. */
 const CORNER = { slit: [0.0033, 0.0038], corner: [0.001, 0.0015] }
 
+/** How far up from its end the lobe is rounded, metres. */
+const ROUND = 0.009
+
 /** The model ends every ear in a point at its lower front corner, joined to the cheek. The corner is worn round, then the edge behind it hangs lower than the corner. */
 function roundLobe(all: Float32Array, skin: Uint32Array, { vertices, weights, near }: Ear, side: number) {
   const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]], ear = vertices.filter((_, i) => weights[i] === 1), lowest = () => ear.reduce((low, v) => (all[v * 3 + 1] < all[low * 3 + 1] ? v : low))
@@ -47,6 +50,12 @@ function roundLobe(all: Float32Array, skin: Uint32Array, { vertices, weights, ne
     if (behind < -12 || behind > 24 || all[v * 3] * side < 0.03) continue
     const up = 7 * Math.exp(-Math.max(0, behind) / 3.8) - 2.5
     all[v * 3 + 1] += (up / 1000) * smoothstep(-12, -2, behind) * smoothstep(24, 12, behind) * smoothstep(20, 3, above) * smoothstep(-14, -1, above)
+  }
+  // From the front the lobe ends in a flat cut with a sharp outer corner: the edge bends in towards the neck like the rim of a coin.
+  const end = at(lowest())[1], lobe = Array.from(ear).filter((v) => all[v * 3 + 1] < end + ROUND), out = lobe.map((v) => all[v * 3] * side), outer = Math.max(...out), inner = Math.min(...out)
+  for (const [i, v] of lobe.entries()) {
+    const left = 1 - (all[v * 3 + 1] - end) / ROUND, share = clamp((out[i] - inner) / (outer - inner), 0, 1)
+    all[v * 3] -= side * Math.min(ROUND, 0.7 * (outer - inner)) * share * (1 - Math.sqrt(1 - left * left))
   }
 }
 
