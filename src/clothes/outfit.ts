@@ -92,7 +92,9 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
   const free = Uint8Array.from({ length: shirt.outer }, (_, v) => +(P[v * 3 + 1] < hips + 0.03)), grip = new Float32Array(shirt.outer)
   // the skin has no say where the legs meet, and above the fork the cloth there moves as one piece
   const whole = trousers.fly.map((f, v) => f * smooth(trousers.fork - 0.02, trousers.fork + 0.015, trousers.positions[v * 3 + 1]))
-  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, trousers.fly.map((f) => 0.005 - 0.2 * f), whole, 0.01, trousers.fly.map((f) => 1 - f), tied(trousers))
+  // nor, in a crouch, along the seam itself, which hangs clear of the thighs that fold round it
+  const say = trousers.fly.map((f) => 1 - f), loose = trousers.fly.map((f, v) => Math.max(f, smooth(0.04, 0.012, Math.abs(trousers.positions[v * 3])) * smooth(trousers.fork - 0.08, trousers.fork - 0.04, trousers.positions[v * 3 + 1])))
+  const overSkin = rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = rider(trousers, joined.positions, joined.normals, trousers.fly.map((f) => 0.005 - 0.2 * f), whole, 0.01, say, tied(trousers))
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
   const lap = gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
   const Q = trousers.positions, sole = shoes(joined), short = ankle[0] < 0
@@ -128,10 +130,12 @@ export function wearing({ shirt, trousers, worn, relief, neck, hips, ankle }: Ou
     const down: [number, number, number] = [J[pelvis][0] - J[chest][0], J[pelvis][1] - J[chest][1], J[pelvis][2] - J[chest][2]], [l, r] = legs.map(([hip, knee]) => bent(J[hip], J[knee], down)), knees = legs.map(([hip, knee, ankle]) => flexed(J[hip] as Vec3, J[knee] as Vec3, J[ankle] as Vec3))
     const ankles = ['l', 'r'].map((s) => smooth(0.17, 0.72, closed(J as Vec3[], s)))
     const thighs = legs.map(([hip, knee]) => [0, 1, 2].map((k) => J[knee][k] - J[hip][k])), apart = smooth(0.1, 0.4, Math.hypot(...thighs[0].map((c, k) => c - thighs[1][k])) / Math.hypot(...thighs[0]))
+    const both = Math.min(l, r)
+    say.forEach((_, v) => (say[v] = 1 - trousers.fly[v] - both * (loose[v] - trousers.fly[v])))
     const low = beneath.fit(put(trousers, 1, offset, matrices), skinned, normals, (v) => {
       const [x, y] = trousers.positions.subarray(v * 3), left = smooth(-0.06, 0.06, x)
       // between the legs, and where the shirt has to pass over
-      return Math.max(Math.min(l, r) * smooth(0.12, 0.05, Math.abs(x)) * smooth(top - 0.5, top - 0.4, y), (left * l + (1 - left) * r) * Math.max(smooth(hem - 0.16, hem - 0.03, y), short ? 0.9 * smooth(hem - 0.08, hem - 0.2, y) : 0))
+      return (1 - loose[v]) * Math.max(both * smooth(0.12, 0.05, Math.abs(x)) * smooth(top - 0.5, top - 0.4, y), (left * l + (1 - left) * r) * Math.max(smooth(hem - 0.16, hem - 0.03, y), short ? 0.9 * smooth(hem - 0.08, hem - 0.2, y) : 0))
     }, apart)
     if (!short) ride(low, (v) => ankles[trousers.positions[v * 3] > 0 ? 0 : 1])
     cuffs.forEach((rest) => rest(low, skinned, normals))
