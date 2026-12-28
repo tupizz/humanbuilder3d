@@ -77,7 +77,7 @@ def table(name, rows):
 if __name__ == '__main__':
     kinds = {}
     for kind, name, t0, t1 in PIECES:
-        if kind in ('start', 'stop', 'halt'):
+        if kind in ('start', 'stop', 'halt', 'crouch'):
             r = people.bvh(name)
             q = read(r, S.on_floor(r, 0.06, 2.0 if kind == 'halt' else 1.2))
             kinds.setdefault(kind, []).append(q[(q[:, 0] > t0) & (q[:, 0] < t1)])
