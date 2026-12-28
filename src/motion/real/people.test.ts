@@ -278,6 +278,23 @@ describe('stairs', () => {
       expect(jolt).toBeLessThan(60)
     }
   })
+  // hips that a leg out of reach pulled down were let up again in one tick, a jolt of up to 16 mm; while that was tuned, those of somebody of 2 m fell by 118 mm as the foot set out for the step below
+  test.each(['up', 'down'] as const)('are come to on foot, %s, with no hitch in the hips, wherever in a step the order comes', (direction) => {
+    for (const [name, patch, seed] of [...Object.entries(FIVE).map(([n, p]) => [n, p, 1] as const), ['another man', FIVE.man, 7] as const]) {
+      const { person, rig } = body(patch, seed)
+      for (const told of [2.5, 2.7, 2.9, 3.1, 3.3]) {
+        const m = new People(rig, person, known, drawOf(seed)), hips: number[] = []
+        m.command({ action: 'walk' })
+        for (let i = 0; i < (told + 4) * FPS; i++) {
+          if (i === Math.round(told * FPS)) m.command({ action: 'stairs', direction })
+          hips.push(m.advance(1 / FPS).world.position[bone('pelvis')][1])
+        }
+        expect(Math.abs(hips.at(-1)! - hips[10]), `${name} never came to the stairs`).toBeGreaterThan(0.1)
+        const hitch = Math.max(...hips.map((y, i) => (i > 30 ? Math.abs(y - 2 * hips[i - 1] + hips[i - 2]) : 0)))
+        expect(hitch * 1000, `${name}, told at ${told} s`).toBeLessThan(8.5)
+      }
+    }
+  })
   // a shoe of 29 cm on a tread of 24: the heel has nowhere to stand but over the edge
   const { person, rig } = body(FIVE.tall)
   const sunk = (m: Moment[]) => Math.min(...m.flatMap((x) => [x.clearance.l, x.clearance.r]))

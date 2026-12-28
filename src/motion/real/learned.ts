@@ -56,6 +56,8 @@ function thrown(from: Fall, T: number, leaves: number, lands: number, flight: nu
 const COMMON = { riser: 0.162, leaves: 0.62, share: 0.55 }
 /** how quickly the hips may come down for a foot that is in the air or about to leave, metres a second */
 const SINK = 0.3
+/** and how fast hips that went down for a foot come up again: the rate of a spring that does not swing, a second */
+const EASES = 10
 /** halfway from one tread to the next above it people have risen less than half of a riser, by this share of one: the knee that carries them is still bent */
 const HEAVY = 0.22
 /** how quickly the height of the body follows the treads, a second */
@@ -132,6 +134,8 @@ export class Learned {
   private after = { e: 0, v: 0 }
   private struck: Record<Side, number> = { l: -1e9, r: -1e9 }
   private sag = 0
+  /** and how fast they go down for it, metres a second */
+  private sinks = 0
   /** The hips of this body a little higher as a foot lands, share of the leg: learned from its own landings, so that the knee meets the floor as straight as the recorded ones. */
   private readonly rise = { to: 0, x: 0, v: 0 }
   private held: [number, number] = [0, 0]
@@ -347,7 +351,7 @@ export class Learned {
     const p = e.world.position[bone('pelvis')]
     this.angles = e.angles
     this.offset = [p[0] - e.com[0], p[2] - e.com[2]]
-    this.sag = this.tip = 0
+    this.sag = this.sinks = this.tip = 0
     this.held = [0, 0]
     this.palm.l = this.palm.r = { wrist: 0, deviation: 0 }
     for (const side of SIDES) this.state[side] = { goal: e.feet[side], heel: { x: e.feet[side].pitch, v: 0 } }
@@ -615,8 +619,11 @@ export class Learned {
       if (feet[side].next) place(side)
       else if (goes) goals[side] = { ...goals[side], ankle: goal.ankle.map((v, k) => v + goes.ankle[k]) as Vec3, pitch: goal.pitch + goes.pitch }
     }
-    this.sag = Math.max(Math.min(drop * 1.05, 0.12 * L), this.sag * Math.exp(-(q > 0.5 ? 12 : 5) * dt))
+    // hips that went down for a foot go on for a moment once it is there, and come up again: turned round in one tick they jolted by 16 mm on the way to stairs
+    const kept = this.sag, goes = this.sinks - EASES * (EASES * this.sag + 2 * this.sinks) * dt
+    this.sag = clamp(Math.max(drop * 1.05, this.sag + goes * dt), 0, 0.12 * L)
     if (caught) this.sag = 0
+    this.sinks = caught ? 0 : (this.sag - kept) / dt
     position[1] -= this.sag
 
     // --- arms

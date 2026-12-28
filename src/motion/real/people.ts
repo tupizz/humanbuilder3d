@@ -553,10 +553,12 @@ export class People {
   }
 
   private pose(dt: number): Frame {
-    const look = this.source.look(), b = (this.body = this.blend(look.body)), L = this.leg, level = this.level()
+    const look = this.source.look(), b = (this.body = this.blend(look.body)), L = this.leg
+    // no higher than a leg from the floor: that of the higher foot, or the body fell by 12 cm as the other one set out for the step below
+    const floor = this.source instanceof Playing ? this.level() : Math.max(this.frame.step.l.y, this.frame.step.r.y)
     const pelvis = { tilt: b.tilt, list: b.list, turn: b.turn }, spine = { flex: b.flex, side: b.side, twist: b.twist }
     const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')], mid = rotate(local, this.hips)
-    const position: Vec3 = [b.x - mid[0], Math.min(b.y, level + this.shape.ankle + 1.005 * L) - mid[1], b.z - mid[2]]
+    const position: Vec3 = [b.x - mid[0], Math.min(b.y, floor + this.shape.ankle + 1.005 * L) - mid[1], b.z - mid[2]]
     const hipOf = (side: Side): Vec3 => {
       const h = rotate(local, [0, 1, 2].map((k) => this.rig.rest[bone(`thigh_${side}`)][k] - this.rig.rest[bone('pelvis')][k]) as Vec3)
       return [position[0] + h[0], position[1] + h[1], position[2] + h[2]]
@@ -570,9 +572,9 @@ export class People {
       contact[side] = !!now.stand
       if (now.stand) {
         if (!st.down) st.fix = { p: [0, 0, 0], yaw: 0, pitch: 0, toes: 0 }, (st.down = true), (st.t = dt)
-        const { x, z, yaw } = now.stand, dead = st.fix.pitch * (1 - smooth(st.t / 0.15)), floor = this.ground(x + st.fix.p[0], z + st.fix.p[2])
+        const { x, z, yaw } = now.stand, dead = st.fix.pitch * (1 - smooth(st.t / 0.15)), under = this.ground(x + st.fix.p[0], z + st.fix.p[2])
         let pitch = now.goal.pitch + dead
-        const set = (a: number) => planted(this.shape, x + st.fix.p[0], floor, z + st.fix.p[2], yaw + st.fix.yaw, a)
+        const set = (a: number) => planted(this.shape, x + st.fix.p[0], under, z + st.fix.p[2], yaw + st.fix.yaw, a)
         const reach = (a: number) => Math.hypot(...set(a).ankle.map((k, i) => k - h[i])), wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9996 * L), this.straight.x)
         if (wanted < reach(pitch) - 1e-5) {
           // behind the body the heel rises for it, elsewhere the pelvis comes down

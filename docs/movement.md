@@ -316,6 +316,9 @@ Stairs are walked, whatever was asked for.
 A runner loses up to 0.7 m/s with each step, so they begin to slow down as far before the first riser as those steps are long, and walk the last ones.
 They came to it at 0.5 to 0.75 m/s in 96 approaches of six people from 1.5 to 2 m, up and down, and no joint jolted by more than 43 g, which is what a runner of 2 m does on a level floor too when the run turns into a walk.
 Before, some ran on up the treads and a foot jolted by up to 190 g.
+On the last step before a flight the leg that swings gets long and pulls the hips down.
+They used to be let up again in one tick; now they go on for a moment and come up as on a spring, at a rate chosen for the least change.
+From one tick of 1/60 s to the next, the way of the pelvis changes by at most 6 mm going up and 8 mm going down, in 70 approaches of seven walkers; it was 13 and 17 mm, and in our old engine 14 and 41 mm.
 
 Somebody who stops from a run sinks no lower than the people we have: their hips came down by 7 to 11 % of the leg in four recorded stops, ours by 8 to 11 %.
 Before, it was 16 to 18 %, and for a moment they looked about to sit down; at 12 to 15 % a critic still said so of one of five.
