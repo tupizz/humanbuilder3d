@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { api, parameters } from './reference.ts'
-import { links, PAGES, program, snippets } from './snippets.ts'
+import { links, PAGES, portuguese, program, snippets } from './snippets.ts'
 
 const root = join(import.meta.dirname, '../..'), read = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
 mkdirSync(join(root, 'out'), { recursive: true })
@@ -32,7 +32,8 @@ describe('the public pages', () => {
 
   it('show no code in a language that nobody checks', () => {
     // the tests of examples and snippets in tools/library/try compile and run the tsx
-    expect(all.filter((s) => !['ts', 'tsx', 'sh', 'js', 'html', 'css'].includes(s.lang)).map((s) => `${s.page}:${s.line} ${s.lang}`)).toEqual([])
+    expect(all.filter((s) => !['ts', 'tsx', 'sh', 'js', 'json', 'html', 'css'].includes(s.lang)).map((s) => `${s.page}:${s.line} ${s.lang}`)).toEqual([])
+    for (const s of of('json')) expect(() => JSON.parse(s.code), `${s.page}:${s.line}`).not.toThrow()
     for (const s of of('js')) {
       const file = join(made, 'one.mjs')
       writeFileSync(file, s.code)
@@ -67,7 +68,7 @@ describe('the public pages', () => {
     const british = /\b\w*(licen[c]e|colour|[a-z]metre|\bmetre|\bgrey|centre|behaviour|favour|neighbour|fibre|catalogue|travell|labell|modell|cancell|moustache|programme\b|analyse|(organ|recogn|normal|optim|initial|visual|custom)is(e|ing|ation))\w*/gi
     const own = (text: string) => text.replace(/`[^`\n]*`|\]\([^)]*\)|https?:\S+/g, ' '), found: string[] = []
     const look = (name: string, text: string) => { for (const [word] of own(text).matchAll(british)) found.push(`${name}: ${word}`) }
-    for (const page of [...PAGES, 'LICENSE', 'NOTICE', 'THIRD_PARTY.md', 'index.html']) look(page, read(page))
+    for (const page of [...PAGES.filter((p) => !portuguese(p)), 'LICENSE', 'NOTICE', 'THIRD_PARTY.md', 'index.html']) look(page, read(page))
     for (const f of readdirSync(join(pack, 'types'), { recursive: true }) as string[]) if (/^(index|human\/(act|fields)|three\/\w+|person\/(url|person))\.d\.ts$/.test(f)) look(f, readFileSync(join(pack, 'types', f), 'utf8').replace(/^declare const SPELLED[^]*?^\}.*$/m, ''))
     for (const f of readdirSync(join(root, 'examples'), { recursive: true }) as string[]) if (/\.(tsx?|html|js|md)$/.test(f) && !/node_modules|\.next|dist/.test(f)) look(f, read('examples', f))
     expect(found).toEqual([])
