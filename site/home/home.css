@@ -67,13 +67,10 @@
 :is(.hair, .skin) .heads img { width: 40vw; }
 .facts { display: grid; gap: 40px; padding: 56px 16px 72px; }
 .facts h2 { font-size: 22px; margin-bottom: 12px; }
-.facts dt { font-size: 40px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.facts dd { margin-top: 6px; }
-.facts dl > div + div { margin-top: 20px; }
 .facts ul { padding-left: 1.1em; }
 .facts li + li, .facts p + p { margin-top: 0.5em; }
 .facts code { font: 0.88em var(--mono); }
-.facts :is(dd, li, p) { color: var(--soft); }
+.facts :is(li, p) { color: var(--soft); }
 @media (min-width: 900px) {
   .show > div:last-child { position: absolute; left: clamp(24px, 2.6vw, 40px); bottom: 24px; width: 300px; padding: 0; }
   .show h2 { font-size: 44px; }
@@ -90,5 +87,5 @@
   .hair .heads img { width: calc(20% - 2px); min-width: 0; }
   .show.walk video { width: 62%; margin-left: auto; }
   .show.look video { width: 46%; margin-left: auto; }
-  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 88px clamp(24px, 2.6vw, 40px) 96px; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 88px clamp(24px, 2.6vw, 40px) 96px; }
 }

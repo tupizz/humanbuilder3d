@@ -14,7 +14,7 @@ export interface Shell {
   lang: Lang
   title: string
   about: string
-  /** the same page in the other language */
+  /** the same page in the other language; without one, the button goes to the start in that language */
   other?: string
   here?: 'demo' | 'docs' | 'examples'
   /** extra lines of the head: styles, scripts, the Markdown of this page */
@@ -64,7 +64,7 @@ export function shell({ lang, title, about, other, here, head = '', kind, body, 
         <a href="/demo${lang === 'pt' ? '?lang=pt' : ''}"${at('demo')}>Demo</a>
         <a href="${lang === 'pt' ? '/pt/docs' : '/docs'}"${at('docs')}>${w.docs}</a>
         <a href="/examples"${at('examples')}>${w.examples}</a>
-        ${other ? `<a class="tongue" href="${other}" hreflang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" lang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" aria-label="${w.other}">${w.short}</a>` : ''}
+        <a class="tongue" href="${other ?? home(lang === 'en' ? 'pt' : 'en')}" hreflang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" lang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" aria-label="${w.other}">${w.short}</a>
         ${themes ? themeButton(lang) : ''}
       </nav>
     </header>

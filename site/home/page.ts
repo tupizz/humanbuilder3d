@@ -18,27 +18,27 @@ const WORDS = {
     title: 'humanbuilder3d: 3D people for three.js', h1: '3D people for three.js', about: 'Set height, weight, age, face and hair. Each person walks, looks around and blinks.',
     another: 'Another person', walk: 'Walk', stand: 'Stand', height: 'Height', weight: 'Weight', age: 'Age', years: 'years', code: 'The code of this person', copy: 'Copy', more: 'Change everything in the demo',
     making: 'Making a person', ready: 'The person is ready', failed: 'The 3D person did not load.', again: 'Try again', install: 'Install', start: 'Start in five minutes', does: 'What changes',
-    numbers: 'Measured', limits: 'Limits', license: 'License',
+    limits: 'Limits', license: 'License',
   },
   pt: {
     title: 'humanbuilder3d: pessoas 3D para three.js', h1: 'Pessoas 3D para three.js', about: 'Você diz altura, peso, idade, rosto e cabelo. Cada pessoa anda, olha em volta e pisca.',
     another: 'Outra pessoa', walk: 'Andar', stand: 'Em pé', height: 'Altura', weight: 'Peso', age: 'Idade', years: 'anos', code: 'O código desta pessoa', copy: 'Copiar', more: 'Mudar tudo na demo',
     making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta', failed: 'A pessoa 3D não carregou.', again: 'Tentar de novo', install: 'Instalar', start: 'Começar em cinco minutos', does: 'O que muda',
-    numbers: 'Medido', limits: 'Limites', license: 'Licença',
+    limits: 'Limites', license: 'Licença',
   },
 } satisfies Record<Lang, Record<string, string>>
 
 /** What a person can be, in pictures of people made by the library. A picture that is not there yet leaves its part out. */
 interface Show { id: string; to: string; files: string[]; en: [title: string, text: string]; pt: [title: string, text: string]; film?: [number, number] }
 /** counted when the site is built, so the text follows the library */
-const DONE = describe().finishedStyles.length
+const CUTS = describe().finishedStyles.length
 const HAIR = ['long', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
 const SHOWS: Show[] = [
   { id: 'walk', to: '/docs/movement', files: ['walk.mp4', 'walk.webp'], film: [960, 720], en: ['Walk', 'To a place or in a direction, at their own pace or yours. No clip is played: each step is worked out for that body.'], pt: ['Andar', 'Até um lugar ou numa direção, no passo da pessoa ou no seu. Não há animação gravada: cada passo é calculado para aquele corpo.'] },
   { id: 'age', to: '/docs/people', files: [22, 45, 75].map((a) => `age-${a}.webp`), en: ['Age', 'The same woman at 22, 45 and 75. Skin, hair and face change with the years.'], pt: ['Idade', 'A mesma mulher aos 22, 45 e 75 anos. Pele, cabelo e rosto mudam com o tempo.'] },
   { id: 'body', to: '/docs/people', files: ['bodies.webp'], en: ['Body', '1.40 to 2.08 m, 18 to 90 years. Weight becomes fat and muscle in the places where people of that sex and age carry them.'], pt: ['Corpo', 'De 1,40 a 2,08 m, de 18 a 90 anos. O peso vira gordura e músculo nos lugares em que pessoas daquele sexo e daquela idade os têm.'] },
   { id: 'face', to: '/docs/face', files: [1, 2, 3, 4].map((n) => `face-${n}.webp`), en: ['Face', 'The seed draws a face. You can say the age, the skin and where the ancestors lived.'], pt: ['Rosto', 'A semente sorteia um rosto. Você pode dizer a idade, a pele e de onde vieram os antepassados.'] },
-  { id: 'hair', to: '/docs/face', files: HAIR.map((h) => `hair-${h}.webp`), en: ['Hair', `35 cuts, straight to coily. These ten are among the ${DONE} that are finished; the others work and still look rough.`], pt: ['Cabelo', `35 cortes, do liso ao crespo. Estes dez estão entre os ${DONE} prontos; os outros funcionam, mas ainda têm defeitos à vista.`] },
+  { id: 'hair', to: '/docs/face', files: HAIR.map((h) => `hair-${h}.webp`), en: ['Hair', `${CUTS} cuts, straight to coily.`], pt: ['Cabelo', `${CUTS} cortes, do liso ao crespo.`] },
   { id: 'skin', to: '/docs/face', files: [1, 2, 3, 4, 5].map((n) => `skin-${n}.webp`), en: ['Skin', 'From very light to very dark, with blood, tan and freckles of their own.'], pt: ['Pele', 'Da mais clara à mais escura, com vermelhidão, sol e sardas à parte.'] },
   { id: 'clothes', to: '/docs/face', files: ['clothes.webp'], en: ['Clothes', 'A shirt and trousers that fold with the body, in the colors you give.'], pt: ['Roupa', 'Camisa e calça que dobram com o corpo, nas cores que você der.'] },
   { id: 'look', to: '/docs/life', files: ['look.mp4', 'look.webp'], film: [720, 720], en: ['Look and blink', 'Eyes and head follow a point, an object or another person. Left alone, people look around and blink.'], pt: ['Olhar e piscar', 'Olhos e cabeça seguem um ponto, um objeto ou outra pessoa. Sem ordem nenhuma, a pessoa olha em volta e pisca.'] },
@@ -48,9 +48,6 @@ const show = ({ id, to, files, film, ...told }: Show, lang: Lang) => {
   const seen = film ? `<video src="/site/media/${files[0]}" poster="/site/media/${files[1]}" width="${film[0]}" height="${film[1]}" muted loop playsinline preload="none" aria-label="${title}"></video>` : files.length > 1 ? `<div class="heads" tabindex="0">${files.map((f) => image(f, 480, 600)).join('')}</div>` : image(files[0], 1440, 720)
   return `<section class="show ${id}">${seen}<div><h2>${title}</h2><p>${text}</p><a href="${to}">${lang === 'pt' ? 'Como fazer' : 'How to'}</a></div></section>`
 }
-const NUMBERS: [value: Record<Lang, string>, en: string, pt: string][] = [
-  [{ en: '5.8 ms', pt: '5,8 ms' }, 'to draw one frame with two people at 1400 x 1600 pixels. Median of 240 frames in Chrome with WebGPU, on a Mac with an M5 Max.', 'para desenhar um quadro com duas pessoas em 1400 x 1600 pixels. Mediana de 240 quadros no Chrome com WebGPU, num Mac com M5 Max.'],
-]
 const LIMITS: Record<Lang, string[]> = {
   en: ['Adults only, from 18 to 90.', 'The renderer must be a <code>WebGPURenderer</code>. It also runs in browsers that only have WebGL 2.', 'Nothing has been measured on a phone yet.', 'Carrying things and crowds are planned, not made.'],
   pt: ['Só adultos, de 18 a 90 anos.', 'O renderizador precisa ser um <code>WebGPURenderer</code>. Ele também roda em navegadores que só têm WebGL 2.', 'Nada foi medido em celular ainda.', 'Carregar objetos e multidões estão planejados, não feitos.'],
@@ -105,7 +102,6 @@ export function homePage(lang: Lang): string {
       <section class="get"><h2>${w.install}</h2>${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}<a href="${lang === 'pt' ? '/pt/docs' : '/docs'}">${w.start}</a></section>
       ${SHOWS.filter((one) => one.files.every((file) => media(file))).map((one) => show(one, lang)).join('')}
       <section class="facts">
-        <div><h2>${w.numbers}</h2><dl>${NUMBERS.map(([value, en, pt]) => `<div><dt>${value[lang]}</dt><dd>${lang === 'pt' ? pt : en}</dd></div>`).join('')}</dl></div>
         <div><h2>${w.limits}</h2><ul>${LIMITS[lang].map((l) => `<li>${l}</li>`).join('')}</ul></div>
         <div><h2>${w.license}</h2>${LICENSE[lang]}</div>
       </section>
