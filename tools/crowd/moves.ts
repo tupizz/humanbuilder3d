@@ -37,11 +37,15 @@ const TICK = 60
 const OVER = 0.45
 /** Meters over the floor under which a sole is taken to touch it. */
 const SKIM = 0.005
-/** Landings of the left foot that a loop is chosen from: a turn, and the one after it that it runs into. */
-const STRIDES = 3
+/** Landings of the left foot that a loop is chosen from: a turn and the one after it that it runs into. If no turn begins calmly, up to MORE. */
+const STRIDES = 3, MORE = 8
+/** Meters a second by which a joint may miss its speed where a turn begins, and what that weighs against meters between the poses. */
+const CALM = 0.07, WEIGHS = 1
 /** Share of the flight after which somebody climbs it steadily. */
 const STEADY = 0.2
 const BOX = { size: [0.32, 0.24, 0.24] as Vec3, mass: 4 }
+
+const LANDS = new Set((['calf_l', 'foot_l', 'ball_l'] as const).map(far))
 
 interface Tick { frame: Frame; down: Record<Side, boolean>; box?: Vec3 }
 interface Command { action: string; speed?: number; depth?: number; direction?: string; count?: number; riser?: number }
@@ -80,6 +84,27 @@ class Film {
     for (let t = from, n = 0; this.now < limit; ) { const next = this.lands(t); if (next === Infinity) this.go(0.1); else if (++n === landings) return this.go(0.25); else t = next + 0.1 }
     throw new Error(`no ${landings} landings after ${from.toFixed(1)} s`)
   }
+  /** Goes on until somebody who was told to stop has stood still for a moment. */
+  still(): this {
+    this.go(1.5)
+    const limit = this.now + 3
+    while (this.now < limit && this.drift(this.now - 0.15) > 0.0004) this.go(0.1)
+    return this.go(OVER + 0.2)
+  }
+  /** meters the pelvis goes in a tenth of a second */
+  drift(t: number) { const [a, b] = [this.at(t).place[PELVIS], this.at(t + 0.1).place[PELVIS]]; return Math.hypot(...a.map((v, k) => v - b[k])) }
+  /** meters a second by which a joint misses the speed it has before and after `t`; the left leg, which lands, does so at every step */
+  jerk(t: number) {
+    const [a, b, c, d, e] = [-2, -1, 0, 1, 2].map((k) => this.at(t + k / 30).place)
+    return Math.max(...c.map((p, i) => (LANDS.has(i) ? 0 : 15 * Math.hypot(...p.map((v, k) => 6 * v - 4 * (b[i][k] + d[i][k]) + a[i][k] + e[i][k])))))
+  }
+  /** Goes on until the box is up. */
+  lifted(): this {
+    this.go(2)
+    const limit = this.now + 3
+    while (this.now < limit && this.ticks.at(-1)!.box) this.go(0.1)
+    return this.go(0.2)
+  }
   down(t: number, s: Side) { return this.ticks[Math.min(this.ticks.length - 1, Math.max(0, Math.round(t * TICK)))].down[s] }
   /** when the left foot comes down for the first time after `t` */
   lands(t: number): number {
@@ -99,17 +124,23 @@ const apart = (a: Frame, b: Frame) => a.place.reduce((s, p, i) => s + Math.hypot
  * One turn of a steady gait from the left foot's landing. Two strides one after the other run into each other: the turn begins as
  * the second one does and ends as the first one did, which is the same moment of the film. So place and speed go on across the seam.
  */
-function cycle(film: Film, from: number, to: number, rate: number, stairs?: Flight): Cut {
-  let best = { start: 0, turn: 0, off: Infinity }
-  for (let start = film.lands(from); ;) {
-    if (start === Infinity) break
+function cycle(film: Film, from: number, rate: number, stairs?: Flight): Cut {
+  let best = { start: 0, turn: 0, off: Infinity, jerk: Infinity }
+  const most = stairs ? STRIDES + 1 : MORE
+  film.strides(from, STRIDES)
+  for (let start = film.lands(from), landings = STRIDES; ; ) {
     const next = film.lands(start + 0.1), last = film.lands(next + 0.1)
-    if (!(last + 0.1 < to)) break
+    if (last === Infinity) {
+      if (best.jerk < CALM || landings === most) break
+      film.strides(from, ++landings)
+      continue
+    }
+    const jerk = film.jerk(next)
     // it lands between two ticks
-    for (let d = -1; d <= 1; d += 0.1) { const off = apart(film.at(start), film.at(next + d / TICK)) + apart(film.at(next + d / TICK), film.at(last + (2 * d) / TICK)); if (off < best.off) best = { start, turn: next + d / TICK - start, off } }
+    for (let d = -1; d <= 1; d += 0.1) { const off = apart(film.at(start), film.at(next + d / TICK)) + apart(film.at(next + d / TICK), film.at(last + (2 * d) / TICK)) + WEIGHS * jerk; if (off < best.off) best = { start, turn: next + d / TICK - start, off, jerk } }
     start = next
   }
-  if (!best.turn) throw new Error(`no steady stride from ${from.toFixed(1)} to ${to.toFixed(1)} s`)
+  if (!best.turn) throw new Error(`no steady stride from ${from.toFixed(1)} s`)
   const { start, turn } = best, seconds = turn, n = Math.max(8, Math.round(seconds * rate)), root = (t: number) => film.at(t).place[PELVIS], [a, b, c] = [root(start), root(start + turn), root(start + 2 * turn)]
   // the middle of its sway, for a straight way ahead
   const middle = Array.from({ length: 32 }, (_, i) => root(start + (turn * i) / 32)[0]).reduce((s, x) => s + x, 0) / 32 - (b[0] - a[0]) / 2
@@ -310,31 +341,32 @@ export function moves(who: Near, rate = 30): Made[] {
   const leans = stay(film, over + CHANGE + 1, film.now, slow, foot(over)), back = film.now
   film.go(CHANGE + 1)
   const off = film.now
-  film.tell({ action: 'walk' }).go(3).strides(off + 3, STRIDES)
+  film.tell({ action: 'walk' }).go(3)
   // a gait stands firm on the floor before first steps and stops are led into it and out of it
-  const walk = pinned(cycle(film, off + 3, film.now, rate), rig), halt = film.now
-  film.tell({ action: 'stop' }).go(4.5)
+  const walk = pinned(cycle(film, off + 3, rate), rig), halt = film.now
+  film.tell({ action: 'stop' }).still()
   const pace = wayOf(walk)[2] / walk.seconds, gaits: [string, Cut][] = [['walk', walk]]
-  let t = film.now
+  const rested = film.now
+  let t = rested
   film.tell({ action: 'walk' }).go(3)
   for (const [name, c] of [['walk-slow', { action: 'walk', speed: pace * 0.72 }], ['walk-fast', { action: 'walk', speed: pace * 1.28 }], ['run', { action: 'run' }]] as const) {
     t = film.now
-    film.tell(c).go(2.5).strides(t + 2.5, STRIDES)
-    gaits.push([name, pinned(cycle(film, t + 2.5, film.now, rate), rig)])
+    film.tell(c).go(2.5)
+    gaits.push([name, pinned(cycle(film, t + 2.5, rate), rig)])
   }
   const run = gaits.at(-1)![1], sprint = film.now
-  film.tell({ action: 'stop' }).go(5)
+  film.tell({ action: 'stop' }).still()
   clips.push(['stand', rests], ['stand-other', leans], ['to-other', joined(stretch(film, over, over + CHANGE, rate, foot(over)), rests, leans)], ['from-other', joined(stretch(film, back, back + CHANGE, rate, foot(over)), leans, rests)], ...gaits)
-  const stop = (name: string, order: number, loop: Cut) => {
+  const stop = (name: string, order: number, until: number, loop: Cut) => {
     // from the last landing of the left foot before the word is given
     let start = 0
     for (let i = Math.floor(order * TICK); !start; i--) if (film.ticks[i].down.l && !film.ticks[i - 1].down.l) start = i / TICK
     let end = order + 1
-    while (end < order + 4.3 && Math.hypot(...film.at(end).place[PELVIS].map((v, k) => v - film.at(end + 0.1).place[PELVIS][k])) > 0.0004) end += 0.05
+    while (end < order + 4.3 && end + OVER < until && film.drift(end) > 0.0004) end += 0.05
     clips.push([name, joined(stretch(film, start, end + OVER, rate, foot(start)), loop, rests)])
   }
-  stop('stop', halt, walk)
-  stop('stop-run', sprint, run)
+  stop('stop', halt, rested, walk)
+  stop('stop-run', sprint, film.now, run)
 
   // 2. the first step, once with each foot: the weight goes to the other one first
   const start = (name: string, begin: number) => {
@@ -346,7 +378,7 @@ export function moves(who: Near, rate = 30): Made[] {
   }
   for (const s of SIDES) {
     const begin = film.now
-    film.go(1.2, { stand: { left: s === 'l' ? 0.1 : 0.9 } }).tell({ action: 'walk' }).go(4.5).tell({ action: 'stop' }).go(4.5)
+    film.go(1.2, { stand: { left: s === 'l' ? 0.1 : 0.9 } }).tell({ action: 'walk' }).go(1).strides(begin + 2.1, 2).tell({ action: 'stop' }).still()
     const first = SIDES.reduce((x, y) => (film.ticks.findIndex((q, i) => i > (begin + 1) * TICK && !q.down[x]) <= film.ticks.findIndex((q, i) => i > (begin + 1) * TICK && !q.down[y]) ? x : y))
     start(first === 'l' ? 'start-left' : 'start-right', begin + 0.6)
   }
@@ -362,10 +394,10 @@ export function moves(who: Near, rate = 30): Made[] {
 
   // 4. a box from the floor, and the same backwards to put it down
   const grab = film.now
-  film.take(BOX.size, BOX.mass).go(5)
+  film.take(BOX.size, BOX.mass).lifted()
   let held = grab + 2
   // the engine lets go of the box as soon as it is up
-  while (film.ticks[Math.round((held + 0.1) * TICK)].box && Math.hypot(...film.at(held).place[PELVIS].map((v, k) => v - film.at(held + 0.1).place[PELVIS][k])) > 0.0005) held += 0.05
+  while (film.ticks[Math.round((held + 0.1) * TICK)].box && film.drift(held) > 0.0005) held += 0.05
   const lift = stretch(film, grab, held, rate, foot(grab)), begun = joined(lift, rests, { ...rests, list: [lift.list.at(-1)!], gone: [[0, 0, 0]], down: { l: [true], r: [true] } })
   clips.push(['lift', begun], ['put-down', backwards(begun)])
 
@@ -374,7 +406,6 @@ export function moves(who: Near, rate = 30): Made[] {
     const own = new Film(who).go(0.5).tell({ action: 'stairs', direction, riser: 0.17, count: 14 })
     // the third stair is climbed as all that follow, and some take their time
     while (own.climbed < STEADY && own.now < 60) own.go(0.1)
-    own.strides(own.now, STRIDES)
     clips.push([`stairs-${direction}`, climb(own, rate)])
   }
   return clips.map(([name, c]) => finished(name, /^(start|stop|stairs)/.test(name) ? calmed(c, rate, name === 'stop-run' ? KNEE.run : KNEE.walk) : c, rig))
@@ -382,5 +413,5 @@ export function moves(who: Near, rate = 30): Made[] {
 /** One turn on the stairs, as soon as they are climbed steadily. */
 function climb(film: Film, rate: number): Cut {
   const y = film.ticks.map((t) => t.frame.place[PELVIS][1]), total = 14 * film.flight.riser
-  return cycle(film, y.findIndex((v) => (v - y[0]) / total >= STEADY) / TICK, film.now, rate, film.flight)
+  return cycle(film, y.findIndex((v) => (v - y[0]) / total >= STEADY) / TICK, rate, film.flight)
 }
