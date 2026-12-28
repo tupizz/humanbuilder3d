@@ -1,6 +1,6 @@
 // Skin in TSL: light wraps under the surface, shine by region, and a relief of pores, furrows and lines of age.
 import * as THREE from 'three/webgpu'
-import { Fn, atan, attribute, diffuseColor, faceDirection, float, mix, mx_noise_float, normalGeometry, normalView, positionGeometry, positionView, positionViewDirection, reflect, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { Fn, atan, attribute, cameraWorldMatrix, diffuseColor, faceDirection, float, mix, mx_noise_float, normalGeometry, normalView, positionGeometry, positionView, positionViewDirection, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { bone } from '../body/skeleton.ts'
 import type { Vec3 as At } from '../person/vec.ts'
 import { blocker } from './light.ts'
@@ -170,7 +170,10 @@ export function skinMaterial() {
   material.roughnessNode = float(0.6).add(dull.mul(0.1)).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.15))
   // The lower edge of the jaw, seen at a grazing angle, does not mirror what the neck stands in front of. Skin that faces up has the open room before it.
   // Skin is rough: what it mirrors lies spread between the mirrored view and straight ahead of it.
-  const blocked = material.skull.open(reflect(positionViewDirection.negate(), normalView).add(normalView).normalize() as Vec3).oneMinus()
+  // Straight down stands the body itself, whichever way the mirrored view leans.
+  const mirrored = reflect(positionViewDirection.negate(), normalView).add(normalView).normalize() as Vec3
+  const beneath = smoothstep(-0.5, -0.85, cameraWorldMatrix.mul(vec4(mirrored, 0)).y)
+  const blocked = material.skull.open(mirrored).oneMinus().max(beneath)
   const open = blocked.mul(smoothstep(0, -0.3, normalGeometry.y)).oneMinus()
   material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.1)).mul(marks.z.oneMinus()).mul(open)
   material.clearcoatRoughness = 0.35

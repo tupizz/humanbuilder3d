@@ -42,7 +42,7 @@ export function createLook() {
   const lashMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide })
   const tooth = new THREE.MeshPhysicalNodeMaterial({ color: 0xb3a68a, roughness: 0.24 })
   const gum = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a3b3b, roughness: 0.3 })
-  const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0x8a4a42, roughness: 0.35 })
+  const caruncle = new THREE.MeshPhysicalNodeMaterial({ color: 0x6b362f, roughness: 0.35 })
   const tear = new THREE.MeshPhysicalNodeMaterial({ color: 0x9a8880, roughness: 0.08, transparent: true, opacity: 0.12 })
   const materials: Record<string, THREE.Material> = {
     caruncle, tear,
