@@ -111,24 +111,6 @@ const stage = {
     const half = (a: number[]) => +([...a].sort((x, y) => x - y)[a.length >> 1] ?? NaN).toFixed(2), now = seeds.map((s) => levels[s].level.now)
     return { people: COUNT, versions: [0, 1, 2].map((l) => now.filter((n) => n === l).length), triangles, calls, move: half(out.move), render: half(out.render), gpu: half(out.gpu) }
   },
-  /** How far folds and cloth that wait lie from where they belong, in millimeters: the most and the 99th of 100, while walking. */
-  lag(seconds: number, level: Level) {
-    const { body } = levels[seeds[0]], cloth = (body as unknown as { moved: Float32Array }).moved, all = () => [body.live.array.slice() as Float32Array, cloth.slice()]
-    fix(0)
-    stage.walk(0, 2)
-    const exact: Float32Array[][] = [], poses: number[][] = []
-    for (let t = 0; t < seconds; t += 1 / 60) { people.step(1 / 60); exact.push(all()); poses.push(body.mesh.skeleton.bones.flatMap((b) => b.quaternion.toArray())) }
-    const loose = Math.cos(([1, 3, 8][level] * Math.PI) / 360), far: number[] = []
-    let from = 0, fits = 0
-    for (let i = 0; i < exact.length; i++) {
-      let holds = true
-      for (let b = 0; b < poses[i].length; b += 4) if (Math.abs([0, 1, 2, 3].reduce((s, k) => s + poses[i][b + k] * poses[from][b + k], 0)) <= loose) holds = false
-      if (!holds) from = i, fits++
-      for (const [k, step] of [[0, 6], [1, 3]]) for (let v = 0, a = exact[i][k], b = exact[from][k]; v < a.length; v += step * 7) far.push(1000 * Math.hypot(a[v] - b[v], a[v + 1] - b[v + 1], a[v + 2] - b[v + 2]))
-    }
-    far.sort((a, b) => a - b)
-    return { level, frames: exact.length, fits, most: +far.at(-1)!.toFixed(1), of99: +far[Math.floor(far.length * 0.99)].toFixed(1) }
-  },
 }
 declare global { interface Window { levels: typeof stage } }
 window.levels = stage

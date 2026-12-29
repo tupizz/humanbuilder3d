@@ -97,6 +97,7 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(g.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
+  if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
   const show = stacked(geometry, [indices], ontos)
   const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)
   mesh.castShadow = mesh.receiveShadow = true

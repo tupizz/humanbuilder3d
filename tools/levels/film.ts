@@ -3,7 +3,6 @@
  *   node tools/levels/film.ts change <folder> [first] [how many] [pixels,pixels]   both changes of each person from four sides: pictures and changes.tsv
  *   node tools/levels/film.ts away <out.mp4> <who> [seconds] [turn]                somebody who walks away through both changes
  *   node tools/levels/film.ts time <out.json> [frames] [1,10,50]                   ms of a frame, with the versions and with everybody in the nearest one
- *   node tools/levels/film.ts lag <who>                                            how far waiting folds and cloth lie from where they belong
  */
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -78,9 +77,6 @@ try {
       }
     }
     writeFileSync(out, JSON.stringify({ browser: browser.version(), size: [1170, 2532], results }, null, 1))
-  } else {
-    await open(+out)
-    for (const level of [1, 2] as const) console.log(JSON.stringify(await page.evaluate((l) => window.levels.lag(4, l), level)))
   }
   if (problems.length) console.log([...new Set(problems)].slice(0, 5).join('\n'))
 } finally {

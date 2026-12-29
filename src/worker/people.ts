@@ -3,9 +3,10 @@ import { breaths, type Breaths } from '../body/breath.ts'
 import type { Pose } from '../body/pose.ts'
 import { readFolds, type FoldData } from '../body/folds.ts'
 import { restJoints } from '../body/rig.ts'
-import { learnedSkin, readSkin } from '../body/skin.ts'
+import { readSkin } from '../body/skin.ts'
 import { learning, lying, type Moves } from '../clothes/moves.ts'
-import { cutOut, MIDDLE, outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
+import { middleCut } from '../clothes/middle.ts'
+import { outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
 import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
@@ -15,10 +16,7 @@ import { readLevels } from '../levels/file.ts'
 import type { Onto } from '../levels/thin.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
-import { learnedMeasures } from '../person/learned.ts'
-import { createPerson, type Person } from '../person/person.ts'
-import { solve } from '../person/solve.ts'
-import { targets } from '../person/targets.ts'
+import type { Person } from '../person/person.ts'
 import { buildWhole, LAID, lidMoves, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
 import { buildOf, fittings, hold, nearby, type Fitted, type Held, type Near } from './near.ts'
 
@@ -49,11 +47,7 @@ async function open(files: Record<FileName, string>, follows = false) {
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
   if (!follows) answer({ fixed: { plan, mark: body.worn.mark, atlas: lockAtlas(), folds, levels } })
   let known: Cut | undefined
-  const cut = () => {
-    if (known) return known
-    const middle = createPerson(1, MIDDLE), asked = targets(middle), solution = solve(middle, asked)
-    return (known = cutOut(learnedSkin(body, solution), learnedMeasures(middle, asked, solution)))
-  }
+  const cut = () => (known ??= middleCut(body))
   if (!follows) cut()
   return { body, base, plan, folds, cut }
 }

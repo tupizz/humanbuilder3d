@@ -7,19 +7,20 @@ import { MARK, readSkin } from '../../src/body/skin.ts'
 import { readFolds } from '../../src/body/folds.ts'
 import { lying } from '../../src/clothes/moves.ts'
 import { usual } from '../../src/clothes/usual.ts'
-import { cutOut, MIDDLE, outfit } from '../../src/clothes/outfit.ts'
+import { middleCut } from '../../src/clothes/middle.ts'
+import { outfit } from '../../src/clothes/outfit.ts'
 import { prepareBase } from '../../src/head/base/face.ts'
 import { unpack } from '../../src/head/base/file.ts'
 import type { Sheet } from '../../src/levels/thin.ts'
 import { refineNeck } from '../../src/person/band.ts'
 import { planNeck } from '../../src/person/join.ts'
-import { createPerson, type Person } from '../../src/person/person.ts'
+import type { Person } from '../../src/person/person.ts'
 import { shapeWhole } from '../../src/person/whole.ts'
 
 const file = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url))
 export const data = await readSkin(file('body/data/person-2.bin')), base = prepareBase(await unpack(file('head/data/head-1.bin'))), folds = await readFolds(file('body/data/folds-2.bin'))
 export const plan = refineNeck(planNeck(await unpack(file('person/data/neck-1.bin')), base.surfaces.skin, data), data), mark = data.worn.mark
-const middle = shapeWhole(data, base, plan, createPerson(1, MIDDLE)), cut = cutOut(middle.body, middle.measures)
+const cut = middleCut(data)
 
 export interface Worn { positions: Float32Array; indices: Uint32Array; skinIndex: ArrayLike<number>; skinWeight: ArrayLike<number> }
 /** What is drawn of a person, surface by surface. */
