@@ -30,14 +30,16 @@ requestAnimationFrame(() => setTimeout(async () => {
     root.classList.add('gone')
     show()
     settle()
+    making.ended(true)
     panel.inert = false
     Object.assign(window, { SHOWN: performance.now() })
   } catch (why) {
     clearTimeout(enough)
     await making.done()
     settle()
-    failed.hidden = false
+    making.ended(false)
     failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
+    failed.hidden = false
     failed.querySelector('button')!.onclick = () => location.reload()
     console.error(why)
   }

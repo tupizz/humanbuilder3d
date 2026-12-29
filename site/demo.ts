@@ -7,6 +7,8 @@ import { locale } from '../src/viewer/shell/language.ts'
 import { personAt } from '../src/viewer/shell/store.ts'
 
 const take = document.querySelector<HTMLButtonElement>('#take')!, home = document.querySelector<HTMLAnchorElement>('#home')!
+// the page says its language only once it is there, and the loading speaks before
+document.documentElement.lang = locale() === 'pt-BR' ? 'pt-BR' : 'en'
 const portuguese = () => document.documentElement.lang === 'pt-BR'
 const name = () => {
   take.textContent = take.dataset.name = portuguese() ? 'Copiar código' : 'Copy code'
@@ -19,8 +21,6 @@ take.addEventListener('click', () => setTimeout(async () => {
   const code = program(personAt(location.search))
   if (!(await copy(code, take))) show(code)
 }, 260))
-
-const cover = document.querySelector<HTMLElement>('#making')!
 /** The code to be taken by hand, where the browser does not let the page copy it. */
 function show(code: string): void {
   const dialog = document.createElement('dialog'), text = document.createElement('pre'), close = document.createElement('button')
@@ -34,6 +34,13 @@ function show(code: string): void {
   document.body.append(dialog)
   dialog.showModal()
   getSelection()!.selectAllChildren(text)
+}
+
+const cover = document.querySelector<HTMLElement>('#making')!
+if (cover && portuguese()) {
+  Object.assign(cover.querySelector<HTMLElement>('.said')!.dataset, { making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta' })
+  cover.querySelector('.failed span')!.textContent = 'A pessoa 3D não carregou.'
+  cover.querySelector('.failed button')!.textContent = 'Tentar de novo'
 }
 
 /** Milliseconds that a tap on the tab Life may take before the loading shows. */
@@ -86,12 +93,14 @@ async function open(): Promise<void> {
     await making.done()
     cover.classList.add('over')
     cover.addEventListener('transitionend', ({ target }) => { if (target === cover && cover.classList.contains('over')) cover.remove() })
+    making.ended(true)
     coverLife()
     Object.assign(window, { SHOWN: performance.now() })
   } catch (why) {
     await making.done()
-    failed.hidden = false
+    making.ended(false)
     failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
+    failed.hidden = false
     failed.querySelector('button')!.onclick = () => location.reload()
   }
 }

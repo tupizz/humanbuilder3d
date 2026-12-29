@@ -91,7 +91,7 @@ export function homePage(lang: Lang): string {
         </div>
         <div class="words"><h1>${w.h1}</h1><p>${w.about}</p></div>
         <p class="said" role="status" data-making="${w.making}" data-ready="${w.ready}"></p>
-        <p class="failed" hidden><span>${w.failed}</span> <span class="why"></span> <button type="button">${w.again}</button></p>
+        <p class="failed" role="alert" hidden><span>${w.failed}</span> <span class="why"></span> <button type="button">${w.again}</button></p>
         <div class="panel" inert>
           <div class="acts"><button id="walk" type="button" aria-pressed="false" data-on="${w.stand}" data-off="${w.walk}">${w.walk}</button><button id="another" type="button">${w.another}</button></div>
           ${slider('height', w.height, 1.4, 1.92, 0.01, person.height, `${number(person.height, 2)} m`)}
