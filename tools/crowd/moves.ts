@@ -155,7 +155,8 @@ function cycle(film: Film, from: number, rate: number, stairs?: Flight): Cut {
     const u = i / n, t = start + u * turn, one = less(film.at(t), [middle + (b[0] - a[0]) * u, floor + rise * u, ground + first * u]), two = less(film.at(t + turn), [middle + b[0] - a[0] + (c[0] - b[0]) * u, floor + rise * (1 + u), ground + first + second * u])
     list.push(mixed(two, one, soft(u)))
     gone.push([0, way[1] * u, way[2] * u])
-    for (const s of SIDES) down[s].push(film.down(t, s))
+    // at first the pose is the second stride's, and so are the feet that stand
+    for (const s of SIDES) down[s].push(film.down(u < 0.25 ? t + turn : t, s))
   }
   return { list, gone, down, seconds, loops: true, from: start, edge: stairs && stairs.z + (level - 1) * stairs.tread - ground }
 }
