@@ -1289,6 +1289,7 @@ function growShort(g: Growth): Strand[] {
   if (spec.crown > 0 && curly) {
     const barest = 1 - 0.96 * spec.crown, near = (q: V3) => smoothstep(barest, 0.96, scalp.density(q))
     for (const { root, q } of spread(g, 10000, 'hair.sparse', (q) => (white ? 0.13 + 0.2 * near(q) ** 1.6 + 0.67 * scalp.rim(q) : 0.1 + 0.6 * near(q) ** 1.6 + 0.3 * scalp.rim(q)) * Math.max(smoothstep(1, 0.97, scalp.density(q)), island(spec, q), early(q)) * smoothstep(5, 14, scalp.inside(q)), g.skin)) bow(root, q, near(q))
+    if (!white) for (const { root, q } of spread(g, 12000, 'hair.sparse.edge', (q) => smoothstep(0.5, 0.97, scalp.rim(q)) * smoothstep(1, 0.985, scalp.density(q)) * (1 - island(spec, q)) * smoothstep(40, 65, q[1]), g.skin)) bow(root, q, 1)
   }
 
   // What lies under the locks keeps the skin from showing where two tufts part.
@@ -1367,18 +1368,22 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
     }
     return points
   }
+  const white = paleness(g.spec.grey) > 0.5, edge = createRng(g.seed, 'hair.clipped.edge')
   for (const { root, q } of spread(g, 7500, 'hair.clipped', (q) => scalp.density(q) * share(q) * (1 - burn(g, q)) * smoothstep(0.5, 7, scalp.length(q)))) {
     // Down the neck it gets shorter and rarer, further here and less there, or it would end in a step along a line.
     const low = neck(q), d = scalp.inside(q) + 5 * low * drift(noise + 4, q, 12), near = lerp(1, smoothstep(0, 24, d), low)
     if (random.next() > 0.12 + 0.88 * near ** 0.7) continue
     const hair = Math.min(14, scalp.length(q)) * (0.35 + 0.65 * near)
     // Where it is sparse a patch would float by itself.
-    if (random.next() > (g.spec.crown > 0 ? lerp(smoothstep(0.55, 0.95, scalp.density(q)), scalp.rim(q) ** (paleness(g.spec.grey) > 0.5 ? 5 : 3), smoothstep(40, 65, q[1])) : smoothstep(0.35, 0.8, scalp.density(q))) * Math.max(0, 1 - 2.5 * island(g.spec, q)) * smoothstep(9, 20 + 5 * low, d)) {
+    if (random.next() > (g.spec.crown > 0 ? lerp(smoothstep(0.55, 0.95, scalp.density(q)), scalp.rim(q) ** (white ? 5 : 3), smoothstep(40, 65, q[1])) : smoothstep(0.35, 0.8, scalp.density(q))) * Math.max(0, 1 - 2.5 * island(g.spec, q)) * smoothstep(9, 20 + 5 * low, d)) {
       // The last ones are the finest, or they would be dark dots on the forehead.
       const last = smoothstep(0, 9, scalp.inside(q)) * smoothstep(0.1, 0.6, scalp.density(q))
       // Four on one spot would be a little island where the next is far away.
       const apart = lerp(6, 1.4, smoothstep(0, 0.6, scalp.density(q)))
       for (let i = 0; i < 4; i++) push(laid(walk(g, beside(root, apart, random), hair * (g.spec.curl === 'curly' ? 0.45 : 1) * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal())), 0.035 + 0.065 * last, Column.hair, 0, 0.3)
+      // Beside a bare crown they close up until the first patches lie among them.
+      const close = g.spec.crown > 0 && !white ? 14 * smoothstep(0.35, 0.95, scalp.rim(q)) * smoothstep(40, 65, q[1]) * (1 - island(g.spec, q)) : 0
+      for (let i = 0; i < close; i++) push(laid(walk(g, beside(root, 3.5, edge), hair * (0.6 + 0.5 * edge.next()), 1 + edge.next(), 1, 0.2, 0.4 * edge.normal())), 0.1, Column.hair, 0, 0.3)
       continue
     }
     // The shortest are a few hairs at a time, or the first row of patches would draw a line round the head.
