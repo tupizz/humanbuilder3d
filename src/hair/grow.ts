@@ -1114,8 +1114,8 @@ function growShort(g: Growth): Strand[] {
   })
   // On a crown that has thinned a lock left by itself is a chip of white on the skin.
   if (spec.crown > 0) for (const l of locks.filter((l) => (bald || scalp.density(l.q) < 0.97) && locks.filter((o) => distance(o.q, l.q) < 9).length < 6)) locks.splice(locks.indexOf(l), 1)
-  /** how much hair there is where it ends: what is combed out over a bare crown is seen by itself there */
-  const joined = (points: V3[]) => (bald ? smoothstep(0.7, 1, Math.min(scalp.density(scalp.local(points[points.length - 1])), scalp.density(scalp.local(points[points.length >> 1])))) : 1)
+  /** how much hair there is along it: what starts on a bare crown, or is combed out over one, is seen by itself there */
+  const joined = (points: V3[]) => (bald ? smoothstep(0.7, 1, Math.min(...[0, points.length >> 1, points.length - 1].map((i) => scalp.density(scalp.local(points[i]))))) : 1)
   // A fringe ends on the forehead, and needs more hair than starts there.
   const over = at.hairline[1] * 0.45 + at.brow[2][1] * 0.55
   if (spec.way === 'forward' && !curly) for (const { root, q } of spread(g, 9000, 'hair.fringe', (q) => (q[2] > 25 ? smoothstep(-1, 5, scalp.inside(q)) * smoothstep(42, 26, scalp.inside(q)) * smoothstep(48, 36, Math.abs(q[0])) * 0.6 * scalp.density(q) ** 2 : 0))) {
@@ -1180,7 +1180,7 @@ function growShort(g: Growth): Strand[] {
   stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 16, scalp.inside(q)) * smoothstep(0.4, 0.9, scalp.density(q)) : 1))
 
   // Where hair was lost it does not end at a line: single hairs stand on until none are left.
-  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 26000, 'hair.last', (q) => { const v = scalp.density(q); return smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) }, g.skin)) {
+  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 26000, 'hair.last', (q) => { const v = scalp.density(q); return curly ? smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) : (0.3 * smoothstep(0, 0.75, v) + 0.7 * smoothstep(0.6, 0.94, v)) * smoothstep(1, 0.95, v) }, g.skin)) {
     push(walk(g, root, Math.min(lengthAt(q), curly ? 5 : 16) * (0.4 + 0.9 * random.next()), 0.6 + 1.4 * random.next(), 1, 0.4, 0.4 * random.normal()), 0.05 + 0.04 * scalp.density(q), Column.hair, 0, 0.25)
   }
 
