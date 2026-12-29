@@ -5,7 +5,7 @@
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
 import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../src/hair/color.ts'
-import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../src/hair/far.ts'
+import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, LONE, softEnds } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
 import { Column, isFlat, isRope } from '../src/hair/strand.ts'
@@ -230,8 +230,9 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     const gone = wide > 1 && r.hair[A * 4 + 1] <= Column.wisp ? step(0.35, 0.9, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]) : 0
     const bare = isFlat(r.hair[A * 4 + 1]) ? texel[0] : Math.max(0, texel[0] * 1.45 - 0.17)
     if (coarse[0]) for (let k = 1, own = Math.min(1, texel[0] * 2); k < 4; k++) texel[k] = coarse[k] + (texel[k] - coarse[k]) * own
+    const beside = firm > 1 ? Math.max(step(LONE.from, LONE.to, coarse[0]), step(...LONE.end, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3])) : 1
     const begun = hair!.spec.cut === 'tied' && r.hair[A * 4 + 1] <= Column.wisp ? step(0, FADES, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3] - texel[2] * BEGINS) : 1
-    return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
+    return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm * beside : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
   const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)

@@ -11,7 +11,7 @@ import { bone } from '../body/skeleton.ts'
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../hair/color.ts'
-import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
+import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, LONE, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
@@ -237,7 +237,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
   const begun = smoothstep(0, FADES, hair.w.sub(lock.b.mul(BEGINS))).oneMinus().mul(body).mul(tied).oneMinus()
-  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin).mul(begun)
+  const beside = soft ? float(1) : mix(1, smoothstep(LONE.from, LONE.to, coarse.r).max(smoothstep(...LONE.end, hair.w)), body)
+  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).mul(beside).max(closed).clamp(0, 1).mul(thin).mul(begun)
   // The stubs of a shaved head run together from afar. Made firmer only their peaks would be left, as dark dots in rows, and paler skin; as they are the tone stays the same.
   const cover = mix(firmer, read.r, varying(flat))
   // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.
