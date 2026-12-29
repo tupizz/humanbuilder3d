@@ -49,6 +49,10 @@ export function draped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, over: Lap)
   const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], half = FLESH * handFrame(rig, side).palm, last = over.at.length - 1
   const above = (p: Vec3) => {
     const q = less(p, over.from), u = q[0] * over.line[0] + q[1] * over.line[1] + q[2] * over.line[2]
+    if (over.knee && u > over.knee.at) {
+      const ahead = u - over.knee.at, off = Math.sqrt(Math.max(0, q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - u * u))
+      return Math.max(...over.knee.sides.map(([sin, cos, far]) => ahead * sin + off * cos - far)) - half
+    }
     let i = 1
     while (i < last && u > over.at[i]) i++
     // towards the knee it falls late, over the hem of a pair of shorts all at once; past what is known it falls away as a knee does, twice as steeply

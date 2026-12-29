@@ -52,11 +52,12 @@ const ROUND: Vec3 = [45 * deg, 16 * deg, 0]
 const LEANS_ON: Vec3 = [-10 * deg, 6 * deg, 0]
 /** how far down the thigh the palm lies: shorts reach that far too */
 const THIGH = 0.87
-/** Under a trunk that comes down to it that hand slides over the knee, as far along the thigh as `knee`, from when the shoulder is `from` of an arm from where it lay to when it is `to`, and lies `lift` metres higher
- *  there on cloth, `skin` on bare skin; its elbow looks back along the ribs then (out, down and back), and the forearm comes to lie along the thigh. Where the hand stayed, the elbow had no way left but up over the back, like a wing. Our choice. */
-const SLIDES = { knee: 1.1, from: 0.94, to: 0.58, lift: 0.01, skin: -0.005, elbow: [0.6, -0.3, 1] } as const
-/** beyond what `WAYS` tells of a leg the kneecap goes on as high as it was for so much of the thigh, and only then the fingers hang */
-const KNEECAP = 1.3
+/** Under a trunk that comes down to it that hand slides onto the knee, from when the shoulder is `from` of an arm from where it lay to when it is `to`: its palm lies on the slope of the kneecap then, tipped by
+ *  `tips` degrees, its middle `ahead` metres past the joint. The elbow looks back along the ribs (out, down and back). Where the hand stayed, the elbow had no way left but up over the back, like a wing. Our choice. */
+const SLIDES = { from: 0.94, to: 0.58, tips: 30, ahead: 0.005, elbow: [0.6, -0.3, 1] } as const
+/** How a bent knee goes on from the top of the thigh to the front of the shin: flat sides about the joint, each turned by so much of the bend of the knee from the top of the thigh, and how much nearer to
+ *  the joint it is than the top right over that, metres. From the skin of 88 people of ours who stooped, within 3 to 5 mm in most of them. */
+const KNEE_SIDES = [[0.16, 0.008], [0.32, 0.013], [0.5, 0.0185], [0.8, 0.029], [1, 0.02]] as const
 /** For whoever is not told how high the cloth lies (src/motion/worn.ts): how far it is over the line from hip to knee, in radii of the thigh, of its middle and
  *  of its lower end, twice: `Worn` says at how much of the way. Trousers measured on four dressed bodies of the page (tools/base-movimento/lap.ts), less up to
  *  1 cm, so that no hand hovers high over shorts; a tube of the girth of a straight leg was 5 cm lower. */
@@ -1108,12 +1109,15 @@ export class Acting extends Playing {
       const over = top.map((v, k) => v * Math.cos(ASIDE * deg) + side[k] * sign * Math.sin(ASIDE * deg)) as Vec3
       // the thigh is thicker towards the hip, so the hand slopes down to the knee, by the part it lies on: the hem of a pair of shorts is a step
       const high = this.worn ? (this.worn.lap ?? BARE.map((v, i) => Math.max(v, (0.95 * (i < 2 ? g.thigh : 0)) / TAU))) : [LAP[0] * g.thigh, (LAP[1] * (g.thigh + g.lowerThigh)) / 2, LAP[2] * g.lowerThigh, LAP[3] * g.lowerThigh].map((v) => v / TAU)
-      // how high it is that far along the thigh; and how far the hand has slid to the knee under a trunk that stoops over it
-      const above = (u: number) => { const i = clamp(Math.floor((u - WAYS[0]) / 0.1 + 1e-9), 0, 2); return mix(high[i], high[i + 1], (u - WAYS[i]) / 0.1) }
-      const folds = this.spot ? gentle((weight - 0.55) / 0.45) * smooth((SLIDES.from - Math.hypot(...shoulder[s].map((v, k) => v - hip[s][k] - to[k] * THIGH - top[k] * high[1])) / this.room.reach) / (SLIDES.from - SLIDES.to)) : 0, lies = mix(THIGH, SLIDES.knee, folds)
-      const back = above(lies - THIGH + WAYS[0]), middle = above(lies - THIGH + WAYS[1]), slope = Math.atan2(back - middle, 0.1 * long) + TIPS * deg, off = OFF * weight * (1 - weight), thick = SINKS + mix(back, middle, (THIGH - 0.8) / 0.1) + off + (this.worn && !this.worn.lap ? SLIDES.skin : SLIDES.lift) * folds
+      // how far the hand has slid to the knee under a trunk that stoops over it
+      const folds = this.spot ? gentle((weight - 0.55) / 0.45) * smooth((SLIDES.from - Math.hypot(...shoulder[s].map((v, k) => v - hip[s][k] - to[k] * THIGH - top[k] * high[1])) / this.room.reach) / (SLIDES.from - SLIDES.to)) : 0, fold = ankles[s].map((v, k) => v - knee[s][k]), bend = Math.acos(clamp(fold.reduce((sum, v, k) => sum + v * line[k], 0) / Math.hypot(...fold), -1, 1))
+      // what is high over the joint is less so before it
+      const cap = high[2] - 0.43 * (clamp(high[2], 0.065, 0.095) - 0.0805), sides = KNEE_SIDES.map(([share, less]) => [Math.sin(share * bend), Math.cos(share * bend), cap - less] as const), tips = SLIDES.tips * deg
+      // over the slope of the kneecap, tipped as the palm is
+      const kneecap = (Math.min(...sides.slice(1, 3).map(([, , far]) => far)) - 0.003 - SLIDES.ahead * Math.sin(tips)) / Math.cos(tips)
+      const [back, middle] = high, slope = mix(Math.atan2(back - middle, 0.1 * long) + TIPS * deg, tips, folds), off = OFF * weight * (1 - weight), thick = SINKS + mix(mix(back, middle, (THIGH - WAYS[0]) / 0.1) - (this.spot ? 0.009 : 0), kneecap, folds) + off, lies = mix(THIGH, 1 + SLIDES.ahead / long, folds)
       const along = line.map((v, k) => v * Math.cos(slope) - over[k] * Math.sin(slope)) as Vec3, out = over.map((v, k) => v * Math.cos(slope) + line[k] * Math.sin(slope)) as Vec3
-      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * lies + over[k] * thick) as Vec3, out, along, weight, fist: now.body[`${s}.fist`] * (1 - weight), elbow: [0.35, 0.3, 0.8].map((v, k) => mix(v, mix([1, -0.05, 0.2][k], SLIDES.elbow[k], folds), weight)) as Vec3, round: this.spot ? LEANS_ON : ROUND, over: { from: hip[s], line, at: (this.spot ? [...WAYS, KNEECAP] : WAYS).map((v) => v * long), high: (this.spot ? [...high, high[3] + 4 * (high[3] - high[2]) * (1 - folds)] : high).map((v) => v + off), loose: sign * this.own } }
+      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * lies + over[k] * thick) as Vec3, out, along, weight, fist: now.body[`${s}.fist`] * (1 - weight), elbow: [0.35, 0.3, 0.8].map((v, k) => mix(v, mix([1, -0.05, 0.2][k], SLIDES.elbow[k], folds), weight)) as Vec3, round: this.spot ? LEANS_ON : ROUND, over: { from: hip[s], line, at: WAYS.map((v) => v * long), high: high.map((v) => v + off), knee: this.spot && { at: long, sides: sides.map(([a, b, far]) => [a, b, far + off]) }, loose: sign * this.own } }
     }
   }
 
