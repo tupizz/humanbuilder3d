@@ -40,7 +40,7 @@ Sem esse valor, cada pessoa tem o seu próprio passo.
 Abaixo de 0.45, ela anda a cerca de 0.45 e, um pouco acima de 2, dependendo do comprimento das pernas, ela corre.
 
 `to` também pode ser outra pessoa ou qualquer objeto com um `at`.
-O lugar é lido de novo conforme se move:
+O lugar é lido de novo conforme se move, e a ordem termina quando ele para e a pessoa está lá:
 
 ```ts
 const leo = await people.add({ seed: 12, sex: 'male' }, { at: [2, 0, 0] })

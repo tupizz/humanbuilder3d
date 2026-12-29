@@ -40,7 +40,7 @@ Left out, each person has a pace of their own.
 Below 0.45 they walk at about 0.45, and from somewhat above 2 on, depending on the length of the legs, they run.
 
 `to` can also be another human, or any object with an `at`.
-The place is read again as it moves:
+The place is read again as it moves, and the order ends once it stands still and they are there:
 
 ```ts
 const leo = await people.add({ seed: 12, sex: 'male' }, { at: [2, 0, 0] })
