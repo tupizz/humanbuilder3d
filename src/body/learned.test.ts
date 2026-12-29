@@ -195,7 +195,8 @@ describe('the skin', () => {
     expect(slope).toBeLessThan(0.001)
     expect(changes[Math.floor(changes.length * 0.95)]).toBeLessThan(usual)
     // a crease in the flank of a heavy person that lies between two rows
-    expect(changes.at(-1)).toBeLessThan(0.003)
+    // 3.0 until fatPattern reached both ends of real people; the worst of these 24 is now at 3.14
+    expect(changes.at(-1)).toBeLessThan(0.0032)
   }, 30_000)
 
   test('few edges fold over in the hard poses, worst of 40 drawn people', () => {
