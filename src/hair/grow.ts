@@ -868,7 +868,7 @@ function growTied(g: Growth): Strand[] {
   // Out of the tie, over, and down.
   const middleAt = (s: number): V3 => [0, 12 * smoothstep(0, 26, s) - 7 * Math.log((1 + Math.exp((s - 27) / 7)) / (1 + Math.exp(-27 / 7))), -back * smoothstep(0, 50, s)]
   for (let i = 0; i < (curly ? 130 : 174); i++) {
-    const a = 2 * Math.PI * random.next(), r = Math.sqrt(random.next()), long = length * (curly ? 0.4 + 0.65 * random.next() : 0.65 + 0.38 * random.next())
+    const a = 2 * Math.PI * random.next(), r = Math.sqrt(random.next()), long = length * (curly ? 0.5 + 0.5 * random.next() ** 0.7 : 0.65 + 0.38 * random.next())
     // It bends over close to the tie and needs its points there.
     const points: V3[] = [], at = [0, 6, 11, 15, 19, 23, 27, 31, 35, 40, 46, 55]
     while (at[at.length - 1] < long) at.push(at[at.length - 1] + (curly ? 5 : 18))
@@ -897,6 +897,12 @@ function growTied(g: Growth): Strand[] {
     for (let k = 1; k < path.length; k++) field.clear(path[k], 0.0012)
     push(path, width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, curly ? 0.05 : 0.3, 0.25 + 0.5 * random.next())
     Object.assign(out[out.length - 1], { hangs: true, slack: 0.12 })
+    // Towards their ends curls let go of single hairs, or a few locks would hang from the bundle like claws.
+    if (curly && !coily && long > 0.7 * length) for (let n = 0; n < 3; n++) {
+      const from = Math.floor(steps * (0.6 + 0.2 * random.next())), last = Math.round(from + (steps - from) * (0.6 + 0.4 * random.next())), loose = path.slice(from, last + 1), away: V3 = [5 * mm * random.normal(), 3 * mm * random.normal(), 5 * mm * random.normal()]
+      push(loose.map((p, k) => add(p, scale(away, 0.3 + (0.9 * k) / loose.length))), 0.1, Column.hair, 0, 0.3, random.next())
+      Object.assign(out[out.length - 1], { hangs: true, slack: 0.4 })
+    }
   }
   // A lock of its own hair is wound round the tie and hides it.
   const side: V3 = [1, 0, 0], up = cross(axis, side), middle = add(tie, scale(axis, 0.007))
