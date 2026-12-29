@@ -104,14 +104,14 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
   if (!follows) answer({ fixed: { plan, mark: body.worn.mark, folds } })
   let known: Promise<Cut> | undefined
   const cut = () => (known ??= Promise.race([cutThere ?? middleCut(body), alone.then(() => middleCut(body))]))
-  // nobody waits for the cut because of this: the first person is asked for and built meanwhile, and needs the same one
-  if (thinner) cut().then((cut) => {
+  // the first person is asked for and built meanwhile, and waits for the same cut; the page takes a worker that shows somebody before it has said this for an old one
+  const told = thinner && cut().then((cut) => {
     const { levels, signs } = thinner, wrong = misfits(signs, signed(body, base, plan, cut))
     // torn clothes would be worse than slow ones: everybody is drawn whole at every distance
     if (wrong.length) console.error(`levels-1.bin was made for another net (${wrong.join(', ')}) and is left out: run tools/levels/bake.ts again.`)
     answer({ levels: wrong.length ? [] : levels })
   }).catch((error) => answer({ error: String(error) }))
-  return { body, base, plan, folds, cut }
+  return { body, base, plan, folds, cut, told }
 }
 
 let shop: ReturnType<typeof open> | undefined
@@ -126,7 +126,7 @@ async function work(): Promise<void> {
   if (busy || !shop) return
   busy = true
   try {
-    const { body, base, plan, folds, cut } = await shop
+    const { body, base, plan, folds, cut, told } = await shop
     for (;;) {
       const next = later[0]?.step === 'hung' ? undefined : people.shift()
       if (next) {
@@ -137,6 +137,7 @@ async function work(): Promise<void> {
           const roots: Made['roots'] = { beard: rootOn({ ...plan, positions: whole.worn.positions }, hair.parts.beard) }
           if (worn) roots.head = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
           const made: Made = { id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: performance.now() - dressed, clothesMs: dressed - built }
+          await told
           answer({ id, made })
           // the last one asked for is the one who is waited for
           later.unshift({ id, made, step: worn ? 'hung' : 'lids' })

@@ -36,8 +36,9 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   const fixed = new Promise<Fixed>((yes, no) => ((know = yes), (refuse = no)))
   fixed.catch(() => {})
   /** how everybody is drawn in fewer triangles, which is known once the clothes are cut */
-  let thin!: (levels: Onto[]) => void
-  const levels = new Promise<Onto[]>((yes) => (thin = yes))
+  let thin!: (levels: Onto[]) => void, thick!: (why: Error) => void, thinned = false
+  const levels = new Promise<Onto[]>((yes, no) => ((thin = yes), (thick = no)))
+  levels.catch(() => {})
   /** What is said of people before the hair is painted: they cannot be put together yet, and what they learn has to come after that. */
   let unheard: Answer[] | undefined = []
   let paint!: (atlas: Mips) => void
@@ -53,6 +54,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   const fail = (why: string) => {
     broken ??= new Error(why)
     refuse(broken)
+    thick(broken)
     for (const one of waiting.values()) {
       one.failed(broken)
       // whoever is made already waits for nothing more
@@ -66,7 +68,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   worker.onmessage = ({ data }: MessageEvent<Answer>) => void (unheard && 'id' in data && data.id !== undefined ? unheard.push(data) : hear(data))
   const hear = (data: Answer): void => {
     if ('fixed' in data) return know(data.fixed)
-    if ('levels' in data) return thin(data.levels)
+    if ('levels' in data) return void ((thinned = true), thin(data.levels))
     if ('loaded' in data) return loading?.(data.loaded)
     if ('atlas' in data) return void painted(data.atlas)
     if ('holds' in data) return
@@ -79,7 +81,14 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     }
     const one = waiting.get(data.id)
     if (!one) return
-    if ('made' in data) one.made(data.made)
+    if ('made' in data) {
+      if (!thinned) {
+        thinned = true
+        console.warn('humanbuilder3d: worker.js comes from an older version, so people far away are drawn as heavy as those close by. Copy dist/worker.js and dist/data again, or empty the cache.')
+        thin([])
+      }
+      one.made(data.made)
+    }
     else if ('hung' in data) one.hung?.(data.hung)
     else if ('lids' in data) one.lids(data.lids)
     else if ('moves' in data) one.moves(data.moves)
