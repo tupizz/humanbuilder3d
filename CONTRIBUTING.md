@@ -36,6 +36,22 @@ sh tools/library/try/setup.sh ../humanbuilder3d-projects
 
 The second command installs it in every project of `examples` and in some more, in a folder outside the repository.
 
+Then run every piece of code in the documentation, on a computer with a graphics card:
+
+```sh
+REPO=$PWD node ../humanbuilder3d-projects/drive/drive.mjs snippets
+```
+
+GitHub compiles all of them but runs only these five, because its machines have no graphics card.
+Without one, the others took about two minutes or more on a busy Mac, or were not timed:
+
+- `docs/api.md`: `createPerson`
+- `docs/install.md`: the first page and the React scene
+- `docs/troubleshooting.md`: the shadow of your own sun
+- `docs/webgl-renderer.md`: the renderer
+
+If you change any of the others, run them yourself. The list is in `tools/library/try/pages.ts`.
+
 ## Where things are
 
 - `src/three` is the public part that draws, and `src/index.ts` the part that does not.

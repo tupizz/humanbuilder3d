@@ -1,5 +1,5 @@
 /** What a person can be told to do, and what came of it. */
-/** Meters to the left of the world's middle, up from the floor, and forward. */
+/** Meters along x, y and z. `y` is up from the floor. To a camera that stands at +Z, as the one of the studio does at first, +X is on the right, and +Z comes toward it. */
 export type Vec3 = readonly [x: number, y: number, z: number]
 /** A place in the world, or anything whose `at` is read again as it moves, such as another human. */
 export type Target = Vec3 | { readonly at: Vec3 }
@@ -30,7 +30,7 @@ export interface Job {
   readonly status: 'running' | 'done' | 'interrupted'
   /** Resolves with how it ended, and never rejects. Walking in a direction and crouching only end when something else begins. */
   readonly done: Promise<'done' | 'interrupted'>
-  /** Why it could not be done, when the files it needs did not come. It ended as `'interrupted'`, and asking again asks for them again. */
+  /** Why it could not be done: the files it needs did not come, and asking again asks for them again, or they could not get to the place. It ended as `'interrupted'`. */
   readonly error?: Error
   stop(): void
 }

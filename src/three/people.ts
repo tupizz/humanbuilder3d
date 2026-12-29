@@ -12,10 +12,14 @@ import { createGaze, type Gaze } from '../head/gaze.ts'
 import type { Person } from '../person/person.ts'
 import type { Vec3 as Point } from '../person/vec.ts'
 import { coloursOf } from '../render/cloth.ts'
-import { figure, type Figure } from '../viewer/person/figure.ts'
+import { hairSpec } from '../hair/spec.ts'
+import { figure, replace, type Figure, type Left } from '../viewer/person/figure.ts'
+import { liftOf } from '../viewer/person/pace.ts'
+import type { Near } from '../worker/near.ts'
 import { turnHead } from '../viewer/person/presence.ts'
 import { compiled, drawn } from './compiled.ts'
 import type { WorkshopOptions } from './options.ts'
+import type { Hung } from '../worker/people.ts'
 import { HELP, workshop, type Built, type Workshop } from './workshop.ts'
 
 export interface PeopleOptions extends WorkshopOptions {
@@ -39,6 +43,10 @@ export interface PrepareOptions {
   /** The clothes they will be added with. */
   clothes?: Clothes
   progress?: (progress: Progress) => void
+  /**
+   * Has them ready as soon as they can stand there, about a second sooner. How their clothes and lids move is learnt while they are shown: until `human.ready` they breathe and look round, but do not blink, and walking costs pictures.
+   */
+  sooner?: boolean
   /** Stops it, and drops whoever was not ready yet. */
   signal?: AbortSignal
 }
@@ -55,13 +63,28 @@ export interface AddOptions extends Spot {
 export type Look = Target | THREE.Object3D
 type Args<P> = Record<never, never> extends P ? [how?: P] : [how: P]
 
+/** What somebody was asked to become; `stop` ends the making of it when a newer wish comes. */
+interface Wish { person: Person; clothes: Clothes; stop: AbortController }
+/** Milliseconds without a new wish after which somebody who follows a finger is made exactly. */
+const REST = 140
 const HEAD = bone('head'), LONGEST = 5, KEPT = 3, isPerson = (who: PersonOptions | Person): who is Person => 'proportions' in who && 'origins' in who && 'eyes' in who && 'face' in who
 
 /** What only `People` may do with a human. */
 const hidden = new WeakMap<Human, Body>()
-interface Body { wear(next: Awaited<ReturnType<typeof prepared>>): void; tick(): void; draw(share: number, seconds: number, camera: THREE.Camera | undefined): void; end(): void }
+interface Body {
+  readonly built: Built
+  /** whether their clothes know how to move */
+  readonly knows: boolean
+  /** For the figure that takes the place of this one: every material goes on. */
+  handOver(): Left
+  wear(next: Ready): void
+  /** the body they will have, as well as it can be told at once */
+  near(near: Near, person: Person): void
+  tick(): void; draw(share: number, seconds: number, camera: THREE.Camera | undefined): void
+  end(): void
+}
 
-let make!: (id: string, first: Awaited<ReturnType<typeof prepared>>, spot: Spot, from: Shared) => Human
+let make!: (id: string, first: Ready, spot: Spot, from: Shared) => Human
 
 /** Somebody in the scene. `people.add` makes them. */
 export class Human {
@@ -73,6 +96,7 @@ export class Human {
   private worn!: { person: Person; clothes: Clothes }
   private watched?: Look
   private removed = false
+  private taught!: Promise<void>
 
   /** Humans are made by `people.add`. */
   private constructor(id: string) {
@@ -83,30 +107,52 @@ export class Human {
   static {
     make = (id, first, spot, from) => {
       const human = new Human(id), here = new THREE.Vector3()
-      let shown: Figure, dressed: Built, gaze: Gaze | undefined, rest: Point[]
+      let shown: Figure, dressed: Built, gaze: Gaze | undefined, rest: Point[], knows = false, handed = false
+      /** the bones they were made on, while others are shown */
+      let bones: Point[] | undefined
       const settle = () => {
         const { at, facing } = human.mind.root
         human.object.position.set(...(at as [number, number, number]))
         human.object.rotation.y = facing
       }
       const body: Body = {
-        wear({ person, clothes, built, figure: next }) {
-          const old = shown, was = human.mind
+        get built() { return dressed },
+        get knows() { return knows },
+        handOver() {
+          handed = true
+          return shown.handOver()
+        },
+        wear({ person, clothes, built, figure: next, taught }) {
+          const old = shown, was = human.mind, same = handed && was.person.seed === person.seed
+          // clothes that were handed over go on as they moved before
+          if (!same) knows = false
+          human.taught = knows ? Promise.resolve() : taught
+          void taught.then(() => { if (shown === next) knows = true })
           human.worn = { person, clothes }
-          human.mind = new Mind(person, built.whole.measures, was ? { at: was.at, facing: was.facing } : spot, from)
+          human.mind = new Mind(person, built.whole.measures, was ? { at: was.at, facing: was.facing } : spot, from, same ? was : undefined)
           was?.end()
           const { head, measures } = built.whole
           rest = measures.rest as Point[]
-          gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
+          bones = undefined
+          if (!same) gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
           shown = next
           dressed = built
           settle()
-          if (old) {
-            human.object.remove(old.object)
-            old.dispose()
+          if (same) replace(human.object, old, next)
+          else {
+            if (old) {
+              human.object.remove(old.object)
+              old.dispose()
+            }
+            human.object.add(next.object)
           }
-          human.object.add(next.object)
+          handed = false
           body.draw(1, 0, undefined)
+        },
+        near(near, person) {
+          shown.reshape(near, hairSpec(person).grey)
+          bones ??= rest
+          rest = near.shape.measures.rest as Point[]
         },
         tick() {
           human.mind.wear(dressed.lap)
@@ -121,6 +167,7 @@ export class Human {
           const look = gaze!.advance(seconds, { viewer: seen(viewer), finger: seen(at) })
           shown.pose({ ...pose, rotations: turnHead(pose.rotations, look.head) }, { belly: breath, ribs: breath })
           shown.look(look)
+          shown.object.position.y = bones ? liftOf(bones, rest, pose) : 0
         },
         end() {
           human.removed = true
@@ -145,6 +192,8 @@ export class Human {
   get person(): Person { return this.worn.person }
   /** The colors that were asked for. */
   get clothes(): Clothes { return this.worn.clothes }
+  /** Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`. */
+  get ready(): Promise<void> { return this.taught }
   /** Where they are now, on the floor between their feet, in the space of `people.object`. */
   get at(): Vec3 { return this.mind.at }
   /** The way they face, in radians: 0 along +Z, a quarter turn along +X. */
@@ -186,33 +235,53 @@ function dye({ object }: Figure, person: Person, { shirt, trousers }: Clothes): 
   }
 }
 
-/** `taught` waits until lids and clothes move as they will from then on. */
-async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal) {
-  let shown: Figure | undefined, dropped = false, done!: () => void
-  const taught = new Promise<void>((yes) => (done = yes))
+/** `onto` gives what a figure that is there already leaves to this one, once this one can take its place. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. */
+async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, onto?: { knows: boolean; left(): Left }) {
+  let shown: Figure | undefined, hangs: Hung | undefined, learnt = Promise.resolve(), dropped = false, done!: () => void, lie!: () => void
+  const taught = new Promise<void>((yes) => (done = yes)), hung = new Promise<void>((yes) => (lie = yes))
   const order = shop.make(person, {
-    lids: (lids) => void (dropped || shown?.learn(lids)),
+    hung(hung) {
+      hangs = hung
+      if (!dropped) shown?.hang(hung)
+      lie()
+    },
+    lids(lids) {
+      learnt = new Promise((end) => {
+        const steps = shown?.learning(lids), step = () => (dropped || !steps || steps.next().done ? end() : void setTimeout(step))
+        step()
+      })
+    },
     moves(moves) {
       if (!dropped) shown?.wear(moves)
+      void learnt.then(done)
+    },
+    untaught() {
+      lie()
       done()
     },
-    untaught: () => done(),
   })
-  const stop = () => order.forget()
+  const stop = () => order.forget(), stopped = () => {
+    order.forget()
+    lie()
+    done()
+  }
   signal?.addEventListener('abort', stop, { once: true })
   try {
-    const built = await Promise.race([order.built, ...(signal ? [new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }))] : [])])
+    const given = signal && new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true })), wait = <T>(what: Promise<T>) => (given ? Promise.race([what, given]) : what)
+    const built = await wait(order.built)
+    // clothes that never learnt to move cannot be taken over by the next ones
+    if (onto && !onto.knows) await wait(hung)
     signal?.throwIfAborted()
-    const made = figure(built), dispose = made.dispose
+    const made = figure(built, onto?.left()), dispose = made.dispose
+    if (hangs) made.hang(hangs)
     made.dispose = () => {
       dropped = true
-      order.forget()
-      done()
+      stopped()
       dispose()
     }
-    dye(made, person, clothes)
+    if (!onto) dye(made, person, clothes)
     shown = made
-    return { person, clothes, built, figure: made, taught, stop: done }
+    return { person, clothes, built, figure: made, hung, taught, stop: stopped }
   } finally {
     signal?.removeEventListener('abort', stop)
   }
@@ -231,7 +300,11 @@ export class People {
   /** Who was prepared and not yet used, the oldest first. */
   private readonly kept = new Map<string, Promise<Ready>>()
   private readonly all = new Map<string, Human>()
-  private readonly changes = new WeakMap<Human, { person: Person; clothes: Clothes }>()
+  private readonly changes = new WeakMap<Human, Wish>()
+  /** who is changed at once, whether the worker has still to be told how they are now, and whether it is answering */
+  private held?: Human
+  private untold = false
+  private trailing = false
   private last?: number
   private owed = 0
   private count = 0
@@ -308,7 +381,7 @@ export class People {
    * Each of them is used once. The last three are kept, or as many as you ask for in one call. Options need a `seed` here.
    * @example await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(share) })
    */
-  async prepare(who: readonly (PersonOptions | Person)[], { scene, clothes = {}, progress, signal }: PrepareOptions = {}): Promise<void> {
+  async prepare(who: readonly (PersonOptions | Person)[], { scene, clothes = {}, sooner = false, progress, signal }: PrepareOptions = {}): Promise<void> {
     this.open()
     signal?.throwIfAborted()
     const wanted = new Map(who.map((one) => {
@@ -327,7 +400,7 @@ export class People {
       let ready = this.kept.get(key)
       // asked for again, they are the last to go
       this.kept.delete(key)
-      ready ??= this.finish(prepared(this.shop, person, clothes, until), scene, until, (part, share) => tell(key, part, share))
+      ready ??= this.finish(prepared(this.shop, person, clothes, until), scene, sooner, until, (part, share) => tell(key, part, share))
       this.kept.set(key, ready)
       ready.catch(() => this.kept.get(key) === ready && this.kept.delete(key))
       for (const [old, one] of this.kept) {
@@ -341,6 +414,25 @@ export class People {
   }
 
   /**
+   * Gets one human ready to follow a finger: from then on `change` shows about how they will look within a few hundredths of a second, and the exact body once the finger rests.
+   * Hair, skin and clothes only go along until then. It takes a worker of its own, and one human at a time.
+   * @example people.hold(ana); addEventListener('pointermove', (e) => people.change(ana, { weight: 55 + e.clientX / 40 }))
+   */
+  hold(human: Human): void {
+    this.open()
+    if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
+    this.held = human
+    this.untold = true
+    this.inform()
+  }
+  /** Tells the worker who will be changed. */
+  private inform(): void {
+    if (!this.untold || !this.held || this.ended) return
+    this.untold = false
+    this.shop.hold(hidden.get(this.held)!.built)
+  }
+
+  /**
    * Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
    * Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
    * @example await people.change(ana, { weight: 72, hair: { style: 'bob' } }, { shirt: '#7a2e2e' })
@@ -348,12 +440,50 @@ export class People {
   async change(human: Human, what: Omit<PersonOptions, 'seed'> | Person, clothes: Clothes = {}): Promise<void> {
     this.open()
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
-    const from = this.changes.get(human) ?? human, wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes } }
+    const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes }, stop: new AbortController() }
     this.changes.set(human, wish)
-    const next = await this.ready(wish.person, wish.clothes)
-    if (this.changes.get(human) !== wish || this.all.get(human.id) !== human) return next.figure.dispose()
+    had?.stop.abort()
+    const body = hidden.get(human)!, current = () => this.changes.get(human) === wish && this.all.get(human.id) === human
+    let next: Ready
+    try {
+      if (wish.person.seed === human.person.seed && keyOf(human.person, wish.clothes) === keyOf(human.person, human.clothes) && !this.kept.has(keyOf(wish.person, wish.clothes))) {
+        if (this.held === human && this.shop.follows) {
+          void this.trail(human)
+          await new Promise((rest) => setTimeout(rest, REST))
+          if (!current()) return
+        }
+        next = await prepared(this.shop, wish.person, wish.clothes, wish.stop.signal, { knows: body.knows, left: () => body.handOver() })
+      } else next = await this.ready(wish.person, wish.clothes, wish.stop.signal)
+    } catch (why) {
+      // a newer wish took the place of this one, or they were removed
+      if (!current()) return
+      this.changes.delete(human)
+      throw why
+    }
+    if (!current()) return next.figure.dispose()
     this.changes.delete(human)
-    hidden.get(human)!.wear(next)
+    body.wear(next)
+    if (this.held !== human) return
+    this.untold = true
+    // once the picture is out, or before the first question about it
+    setTimeout(() => this.inform())
+  }
+  /** Shows about how somebody will look, one answer after the other, until they are made. */
+  private async trail(human: Human): Promise<void> {
+    if (this.trailing) return
+    this.trailing = true
+    try {
+      for (let wish = this.changes.get(human), shown: Wish | undefined; wish && wish !== shown && wish.person.seed === human.person.seed; wish = this.changes.get(human)) {
+        this.inform()
+        const near = await this.shop.near(wish.person)
+        // who was made meanwhile knows better
+        if (!near || !this.changes.has(human) || this.all.get(human.id) !== human) return
+        hidden.get(human)!.near(near, wish.person)
+        shown = wish
+      }
+    } finally {
+      this.trailing = false
+    }
   }
 
   /**
@@ -380,10 +510,12 @@ export class People {
   remove(human: Human): void {
     if (this.all.get(human.id) !== human) return
     this.all.delete(human.id)
+    this.changes.get(human)?.stop.abort()
+    if (this.held === human) this.held = undefined
     hidden.get(human)!.end()
   }
 
-  /** Removes everybody and ends the worker. */
+  /** Removes everybody and ends the workers. */
   dispose(): void {
     if (this.ended) return
     this.ended = true
@@ -396,25 +528,34 @@ export class People {
   }
 
   /** Whoever was prepared, or somebody made now. */
-  private ready(person: Person, clothes: Clothes, signal?: AbortSignal): Promise<Ready> {
+  private async ready(person: Person, clothes: Clothes, signal?: AbortSignal): Promise<Ready> {
     const key = keyOf(person, clothes), kept = this.kept.get(key)
     this.kept.delete(key)
-    return kept ?? prepared(this.shop, person, clothes, signal)
+    if (kept) return kept
+    const next = await prepared(this.shop, person, clothes, signal)
+    await next.hung
+    if (signal?.aborted) {
+      next.figure.dispose()
+      throw signal.reason
+    }
+    return next
   }
 
   /** Waits until nothing about them is left to do when they are shown. */
-  private async finish(making: Promise<Ready>, scene: THREE.Scene | undefined, signal: AbortSignal, tell: (part: Progress['part'], share: number) => void): Promise<Ready> {
+  private async finish(making: Promise<Ready>, scene: THREE.Scene | undefined, sooner: boolean, signal: AbortSignal, tell: (part: Progress['part'], share: number) => void): Promise<Ready> {
     const ready = await making, { object } = ready.figure
     signal.addEventListener('abort', ready.stop, { once: true })
     try {
       signal.throwIfAborted()
       tell('person', 0.4)
-      await ready.taught
+      if (!sooner) await ready.taught
       signal.throwIfAborted()
       tell('person', 0.6)
-      if (!scene) return ready
-      await compiled(this.renderer, object, this.camera ?? new THREE.PerspectiveCamera(), scene, (share) => tell('materials', 0.6 + 0.3 * share))
+      // the clothes find how they hang while the materials are compiled
+      if (scene) await compiled(this.renderer, object, this.camera ?? new THREE.PerspectiveCamera(), scene, (share) => tell('materials', 0.6 + 0.3 * share))
+      await ready.hung
       signal.throwIfAborted()
+      if (!scene) return ready
       tell('upload', 0.9)
       await drawn(this.renderer)
       return ready

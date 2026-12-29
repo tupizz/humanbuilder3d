@@ -1,0 +1,105 @@
+# Rosto, pele, cabelo e roupas
+
+A seed sorteia tudo isso.
+Informe só o que você quer decidir:
+
+```ts
+const maria = await people.add(
+  {
+    seed: 21,
+    sex: 'female',
+    age: 38,
+    origins: { africa: 2, europe: 1 },
+    skin: { melanin: 0.6 },
+    hair: { type: 'coily', style: 'afro', color: 'black' },
+  },
+  { at: [1, 0, 0], clothes: { shirt: '#c4b69e', trousers: '#38445a' } },
+)
+```
+
+## Rosto
+
+`origins` pesa na forma do rosto e no tom de pele padrão, na direção de `europe`, `africa`, `americas`, `eastAsia` ou `westAsia`.
+Só a proporção entre os números conta, então `{ africa: 2, europe: 1 }` são duas partes para uma.
+As regiões que você não menciona não pesam nada.
+`eastAsia` e `americas` usam a mesma forma de rosto.
+Para escolher o tom de pele, use `skin.melanin`.
+
+Os rostos de duas pessoas da mesma origem costumam diferir mais do que os rostos típicos de duas origens.
+Não há opção para um traço isolado, como o nariz ou a cor dos olhos.
+Para encontrar um rosto, mantenha as outras opções e experimente outras seeds.
+
+Idade, sexo e peso também aparecem no rosto.
+
+## Pele
+
+| Opção | De 0 a 1 |
+| --- | --- |
+| `melanin` | O quanto a pele é escura |
+| `blood` | O quanto é avermelhada |
+| `tan` | Quanto sol ela tomou, uma mudança leve |
+
+Existe também `freckles`, de 0 a 1. O valor fica guardado com a pessoa, mas a pele ainda não mostra sardas.
+
+Em `people.add`, as origens puxam o tom para mais claro ou mais escuro quando você não informa `melanin`.
+Em `people.change`, não: a pessoa mantém a pele, e quem muda `skin` é você.
+
+## Cabelo
+
+`style` dá o nome de um corte, e `type` diz como o cabelo cresce.
+Informe os dois.
+Se você informa só o corte, a seed ainda sorteia o tipo, e um afro pode sair feito de cabelo liso.
+
+Estes cortes parecem prontos, com os tipos para os quais cada um foi feito:
+
+| Tipo | Cortes |
+| --- | --- |
+| `straight`, `wavy` | `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `pixie`, `bob`, `lob`, `long` |
+| `straight`, `wavy`, `curly` | `crewcut` |
+| `curly` | `curlytop`, `curlycrop`, `rounded` |
+| `coily` | `coilfade`, `coils`, `afro`, `boxbraids`, `cornrows`, `locs` |
+
+Os [outros cortes](../../parameters.md#hair-styles) são experimentais: funcionam, mas ainda parecem inacabados.
+Se você não informa nem corte nem comprimento, a seed só sorteia cortes prontos.
+`describe().finishedStyles` traz a lista para o seu próprio menu.
+
+`length` pede qualquer corte daquele comprimento, por exemplo `short` ou `bald`.
+O sorteado pode ser um corte experimental: hoje, todos os de `shaved` e `tied` são.
+Um `style` vale mais do que um `length`, mesmo quando o corte foi definido antes.
+Desfaça o corte para mudar pelo comprimento:
+
+```ts
+await people.change(ana, { hair: { style: 'bob' } })
+await people.change(ana, { hair: { style: undefined, length: 'bald' } })
+```
+
+`color` recebe um nome, como `darkbrown`, `blond` ou `gray`.
+`gray` é uma cabeça inteira de cabelo grisalho.
+Com as outras cores, algumas pessoas ganham fios brancos conforme envelhecem, e a seed diz quem.
+
+## Barba
+
+`beard` funciona em homens, o que aqui significa um `sex` de 0.5 ou mais.
+Mulheres não ganham barba, e não há erro.
+A seed sorteia nenhuma barba, barba por fazer ou barba curta.
+`full`, `mustache` e `goatee` precisam ser pedidas, porque ainda não parecem prontas.
+
+```ts
+const joao = await people.add({ seed: 12, sex: 'male', hair: { type: 'wavy', style: 'sidepart', beard: 'short' } }, { at: [-1, 0, 0] })
+```
+
+## Roupas
+
+Todo mundo usa camisa, calça e sapatos fechados.
+Você escolhe as cores da camisa e da calça, em qualquer forma que o three.js aceite: `'#7a2e2e'`, `0x7a2e2e` ou `'navy'`.
+Ainda não há outras peças.
+
+Em `people.add`, as cores vão no segundo objeto, como `clothes`.
+Em `people.change`, elas são o terceiro argumento:
+
+```ts
+await people.change(ana, {}, { shirt: 'navy' })
+```
+
+Isso mantém a pessoa e muda só a camisa.
+`ana.clothes` tem as cores que você pediu, e não as que a seed sorteou.

@@ -12,7 +12,7 @@ import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf, type Clothed, type Tailored } from '../../render/cloth.ts'
 import { hairObject, type HairDye } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
-import { lidMesh, type Move } from '../../render/lidded.ts'
+import { lidded, lidMesh, type Lidded } from '../../render/lidded.ts'
 import { rooted } from '../../render/rooted.ts'
 import { skullOf } from '../../render/light.ts'
 import { skinAttributes } from '../../skin/paint.ts'
@@ -20,8 +20,10 @@ import { createLook } from '../face/look.ts'
 import { tintRoots } from '../hair/wear.ts'
 import type { Built } from '../../three/workshop.ts'
 import type { Near } from '../../worker/near.ts'
-import type { Lids } from '../../worker/people.ts'
+import type { Hung, Lids } from '../../worker/people.ts'
 
+/** Lids that learn while somebody looks stay as they are, and go over to what they learnt while the eyes turn this many degrees away, or in the next blink. */
+const LEAVES = 8
 const names = Object.keys(LIDS) as Lid[], DEG = Math.PI / 180, HEAD = bone('head')
 
 export interface Figure {
@@ -37,8 +39,12 @@ export interface Figure {
   look(look: Look): void
   /** from here on the lids move with the eyes and blink */
   learn(lids: Lids): void
+  /** the same a little at a time: they move once the last piece is done */
+  learning(lids: Lids): Generator<void, void>
   /** makes the first squat or turn as cheap as the later ones, at the price of a moment now */
   prepare(): void
+  /** how the clothes hang in the first pose, until they know how they move */
+  hang(hung: Hung): void
   /** from here on the clothes go with the pose at next to no cost */
   wear(moves: Moves): void
   /** The same person in another shape, at once: hair and clothes only go along. It shows with the next pose. */
@@ -110,16 +116,27 @@ export function figure(built: Built, before?: Left): Figure {
   let openLid = look.eyes.lid.value, size = whole.size
   const movesOf = ({ position, normal }: LidMoves) => names.map((lid) => ({ position: position[lid], normal: normal[lid] }))
   let taught: Lids | undefined, kept = false
-  const learn = (lids: Lids) => {
-    if (taught) blink(names.map(() => 0))
-    taught = lids
-    head.learn(movesOf(lids.skin))
-    const teach = (mesh: THREE.Mesh, moves: Move[]) => moving.set(mesh, lidMesh(mesh, moves))
-    for (const [name, moves] of Object.entries(lids.parts)) teach(skull.children.find((part) => part.name === name) as THREE.Mesh, movesOf(moves))
+  /** where the eyes looked when the lids learnt, what the lids would have done there, and how much of that is still left out */
+  let stared: { yaw: number; pitch: number } | undefined, late: { yaw: number; pitch: number; weights?: Record<Lid, number>; share: number; blinks: boolean } | undefined
+  function* learning(lids: Lids): Generator<void, void> {
+    const skin = lidded(movesOf(lids.skin)), parts: [THREE.Mesh, Lidded][] = []
+    yield
+    for (const [name, moves] of Object.entries(lids.parts)) {
+      parts.push([skull.children.find((part) => part.name === name) as THREE.Mesh, lidded(movesOf(moves))])
+      yield
+    }
     const lashes = grown.blink(lids.lashes)
-    if (lashes) teach(lashes.mesh, lashes.moves)
+    yield
+    if (lashes) parts.push([lashes.mesh, lidded(lashes.moves)])
+    yield
+    if (taught) blink(names.map(() => 0))
+    else if (stared) late = { ...stared, share: 1, blinks: false }
+    taught = lids
+    head.learn(skin)
+    for (const [mesh, moves] of parts) moving.set(mesh, lidMesh(mesh, moves))
     shutBy = undefined
   }
+  const learn = (lids: Lids) => void [...learning(lids)]
   // the lids go on as they did until the new ones are known
   if (before?.lids) learn(before.lids)
   return {
@@ -130,23 +147,33 @@ export function figure(built: Built, before?: Left): Figure {
       bends.beard?.follow()
       bends.head?.follow()
     },
-    look({ eyes: turns, shut }) {
+    look({ eyes: turns, shut: asked }) {
+      // a blink that has begun without lids is left out
+      if (late && !asked) late.blinks = true
+      const shut = taught && late?.blinks !== false ? asked : 0
       balls.forEach(({ ball, z }, i) => {
         ball.rotation.set(-turns[i % 2].pitch * DEG, turns[i % 2].yaw * DEG, 0, 'YXZ')
         // A blink draws the eyeball back a little, which also keeps the dome behind the lid when the eye looks aside.
         ball.position.z = z - 0.0016 * size * shut
       })
-      if (!taught) return
       const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
+      if (!taught) return void (stared = { yaw, pitch })
       const reach = (angle: number, way: keyof typeof LID_REACH) => Math.min(1.2, Math.max(0, angle / LID_REACH[way])) * open
       // Half-way through a blink the lid still rides on the globe instead of cutting through it.
       const weights: Record<Lid, number> = { shut, half: 4 * shut * open, up: reach(pitch, 'up'), down: reach(-pitch, 'down'), left: reach(yaw, 'left'), right: reach(-yaw, 'right') }
+      if (late) {
+        late.weights ??= { ...weights }
+        late.share = Math.min(late.share, open, 1 - THREE.MathUtils.smoothstep(Math.hypot(yaw - late.yaw, pitch - late.pitch), 0, LEAVES))
+        for (const lid of names) weights[lid] = Math.max(0, weights[lid] - late.share * late.weights[lid])
+        if (!late.share) late = undefined
+      }
       const next = names.map((lid) => weights[lid])
       if (next.some((weight, i) => weight !== shutBy?.[i])) blink(next)
       look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut
     },
-    learn,
+    learn, learning,
     prepare: () => dressed?.prepare(),
+    hang: (hung) => dressed?.hang(hung),
     wear: (moves) => dressed?.learn(moves),
     reshape({ shape, hair: places, clothes, hangs }, grey) {
       if (taught) blink(names.map(() => 0))

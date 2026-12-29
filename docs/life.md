@@ -21,7 +21,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 
 Life never names a joint, a bone or a footstep.
 It asks for headings, a share of weight, a place for the free foot and a named rest, and the engine does it or says why not in `Mover.told`.
-An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` holds that.
+An empty `Ask` puts everybody in the same places as no `Ask`: `src/motion/golden.test.ts` holds that.
 
 ## Rules
 

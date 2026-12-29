@@ -1,0 +1,17 @@
+/* What the site adds to the demo: the way home and the code of the person in sight. */
+#home { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 16px; display: flex; align-items: center; height: 50px; color: #f7f6f3; font-weight: 650; text-decoration: none; }
+#home:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+#take { position: absolute; top: max(8px, env(safe-area-inset-top)); right: 118px; border-color: transparent; background: rgb(247 246 243 / 0.85); }
+#stage:has(+ #sheet[hidden]) :is(#home, #take) { display: none; }
+#stage :focus-visible, #sheet :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (max-width: 900px) {
+  #home { top: calc(max(8px, env(safe-area-inset-top)) + 57px); }
+  #take { top: calc(max(8px, env(safe-area-inset-top)) + 60px); }
+  #tabs:not(:empty) + #language { top: calc(max(8px, env(safe-area-inset-top)) + 60px); }
+}
+#making { position: fixed; inset: 0; z-index: 9; background: radial-gradient(85% calc(100% - var(--sheet)) at 50% calc((100% - var(--sheet)) * 0.36), #46423e, #2b2826); transition: opacity 0.35s linear; }
+#making.over { opacity: 0; pointer-events: none; }
+#making .figure { height: calc(100% - var(--sheet)); }
+#making .failed { position: absolute; left: 0; right: 0; bottom: 24px; max-width: 520px; margin: 0 auto; width: calc(100% - 32px); }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root { --paper-line: #dedbd5; --on-paper: #1d1c1a; }

@@ -1,0 +1,167 @@
+# Várias pessoas e distância
+
+Adicione várias pessoas com uma chamada para cada uma:
+
+```ts
+const seeds = [1, 2, 3]
+for (const [i, seed] of seeds.entries()) {
+  people.add({ seed }, { id: `guest-${seed}`, at: [i - 1, 0, -1] }).catch(console.error)
+}
+```
+
+Elas são criadas uma depois da outra, e este código mostra cada uma assim que fica pronta.
+Com `await Promise.all(...)`, você espera até que todas estejam lá.
+
+Dê a cada uma uma `seed` diferente.
+Duas pessoas com as mesmas opções têm a mesma aparência e também respiram e piscam no mesmo ritmo.
+
+## Encontrar alguém
+
+`people.humans` é um `Map` com todos os que estão na cena, por `id`:
+
+```ts
+await people.add({ seed: 4 }, { id: 'host', at: [1, 0, 0] })
+people.humans.get('host')?.do('turn', { to: 0 })
+
+for (const human of people.humans.values()) human.look(null)
+```
+
+Sem um `id` seu, elas se chamam `human-1`, `human-2` e assim por diante.
+Um `id` já usado gera um erro.
+
+## Uma tela de carregamento e pessoas criadas antes
+
+`prepare` cria pessoas sem mostrar, para que elas apareçam na hora em que você pedir.
+Aqui, `scene` é a sua cena, ou `studio.scene`:
+
+```ts
+await people.prepare([{ seed: 7 }], { scene })
+const first = await people.add({ seed: 7 })
+
+people.prepare([{ seed: 8 }, { seed: 9 }], { scene }).catch(console.error)
+```
+
+Espere só pela primeira pessoa e mostre a página.
+As outras duas são criadas no worker enquanto alguém já usa a página.
+Dê uma `seed` a cada uma e, depois, as mesmas opções a `add`.
+Se for adicioná-las com `clothes`, informe as mesmas `clothes` em `prepare`: senão elas são criadas de novo.
+
+Para colocar uma pessoa preparada no lugar de alguém que já está na cena, passe a pessoa inteira a `change`, porque as opções dele não aceitam seed:
+
+```ts
+const next = createPerson({ seed: 8 })
+await people.prepare([next], { scene })
+await people.change(ana, next)
+```
+
+Com `scene`, a placa de vídeo também fica preparada, e nada trava por um momento quando elas aparecem.
+As três últimas ficam guardadas, ou quantas você pedir em uma chamada, e cada uma é usada uma vez.
+
+`progress` diz o quanto uma chamada já avançou, de 0 a 1.
+`People.create` também recebe um, então os dois cabem em uma só barra:
+
+```ts
+const bar = document.querySelector('progress')!
+const people = await People.create({ renderer, camera, progress: ({ share }) => (bar.value = share / 2) })
+await people.prepare([{ seed: 7 }], { scene, progress: ({ share }) => (bar.value = 0.5 + share / 2) })
+await people.add({ seed: 7 })
+bar.remove()
+```
+
+## Mostrar a primeira pessoa antes
+
+Dois passos encurtam a espera pela primeira pessoa de uma página.
+`early` inicia os workers e busca os arquivos de dados enquanto o three.js ainda carrega, então chame no primeiro script da página:
+
+```ts
+import { early } from 'humanbuilder3d/early'
+
+early()
+```
+
+O próximo `People.create` continua do que `early` começou.
+Se você passa `base` ou `worker` para `People.create`, passe os mesmos para `early`.
+
+Com `sooner`, `prepare` não espera as roupas e as pálpebras aprenderem a se mover:
+
+```ts
+await people.prepare([{ seed: 7 }], { scene, sooner: true })
+const ana = await people.add({ seed: 7 })
+
+await ana.ready
+ana.do('walk', { heading: 0 })
+```
+
+Até `ana.ready`, a pessoa fica de pé, respira e olha em volta, mas não pisca.
+O que chega depois não muda nada na imagem de quem está parado.
+Espere `ready` antes de mandar andar: antes disso a roupa é ajustada de novo a cada quadro, o que é lento.
+
+## Mudar de ideia
+
+Passe um `signal` quando talvez você não queira mais a pessoa antes de ela ficar pronta:
+
+```ts
+const waiting = new AbortController()
+people.add({ seed: 5 }, { signal: waiting.signal }).catch((error) => {
+  if (error.name !== 'AbortError') throw error
+})
+waiting.abort()
+```
+
+A promise rejeita, e o worker segue com a próxima pessoa.
+Depois que alguém está na cena, o sinal não faz nada.
+
+## Tirar alguém da cena
+
+```ts
+const guest = await people.add({ seed: 6 }, { at: [1, 0, 0] })
+people.remove(guest)
+```
+
+`remove` libera o que a pessoa usava na placa de vídeo.
+Tirar `guest.object` da cena não libera.
+Uma pessoa removida não pode voltar, mas `people.add(guest.person)` cria a mesma pessoa de novo.
+
+Quando a cena acaba, encerre também o worker:
+
+```ts
+people.dispose()
+studio.dispose()
+```
+
+`dispose` remove todo mundo.
+Quem ainda estava sendo criado é rejeitado com um erro.
+
+Crie um único `People` por cena e adicione todos a ele, porque cada um inicia os seus próprios workers e carrega os dados.
+
+## Quanto custa
+
+Estes números foram medidos em um Mac ocupado com outras tarefas.
+Nada foi medido em celular.
+
+| O quê | Custo |
+| --- | --- |
+| Os dados, uma vez | cerca de 6 MB, mais 1,3 MB do worker |
+| Criar uma pessoa | de 1,7 a 1,9 segundo, quase tudo no worker, então a página continua |
+| Cabelo, sobrancelhas, cílios e barba de uma cabeça vista de perto | de 42.400 a 56.900 triângulos e de 5,7 a 7,2 MB, em três cabeças com uma versão anterior do cabelo |
+| Mover e desenhar uma pessoa inteira, por quadro | não medido |
+| Quantas pessoas cabem em uma cena | não medido |
+
+Teste a sua própria cena no aparelho mais lento que você quer atender.
+Isto mostra quanto tempo leva para mover todo mundo:
+
+```ts
+const from = performance.now()
+people.step(1 / 60)
+console.log(`${(performance.now() - from).toFixed(1)} ms for ${people.humans.size}`)
+```
+
+A placa de vídeo fica de fora dessa conta, então observe também a taxa de quadros.
+
+## Distância
+
+Ainda não há versões mais leves de uma pessoa para a distância.
+Alguém longe tem o mesmo corpo de alguém perto, e se move por completo mesmo quando a câmera não vê.
+Por enquanto, remova as pessoas que estão longe e adicione de novo quando chegarem perto.
+
+Multidões estão nos planos.
