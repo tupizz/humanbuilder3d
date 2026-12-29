@@ -29,7 +29,9 @@ function deepest(mesh: { positions: Float32Array; normals: Float32Array; indices
   const { positions: P, normals: N } = mesh
   const size = 0.02
   const cells = new Map<string, number[]>()
-  for (let v = 0; v < P.length / 3; v++) {
+  // The body still holds vertices of its own head, which no triangle uses and nobody sees.
+  const used = new Set(mesh.indices)
+  for (const v of used) {
     const key = [0, 1, 2].map((k) => Math.floor(P[v * 3 + k] / size)).join()
     cells.set(key, [...(cells.get(key) ?? []), v])
   }
