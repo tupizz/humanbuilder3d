@@ -65,6 +65,9 @@ export class Mind {
     this.mover = move(createRig(this.measures), this.person, this.from)
     this.mover.wear(this.worn)
     this.before = this.now = this.mover.advance(0)
+    // the pose begins with the feet a little before its origin
+    const [x, , z] = this.at
+    this.origin = [this.origin[0] + at[0] - x, at[1], this.origin[2] + at[2] - z]
   }
 
   /** How high their clothes lie over a thigh, for the hands of a crouch. */

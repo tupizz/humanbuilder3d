@@ -124,3 +124,16 @@ test('what is told to stop while the curves are on their way never begins', asyn
   expect(gone(mind)).toBeLessThan(0.1)
   expect(said).not.toHaveBeenCalled()
 })
+
+test('somebody stands where they are put, whichever way they face, and stays there when they are made again', async () => {
+  const s = server(), { from, mind } = someone(s)
+  await s.open()
+  await from.bring('walk')
+  const spot = { at: [2, 0, -3] as [number, number, number], facing: 2 }, off = (m: Mind) => Math.hypot(m.at[0] - 2, m.at[2] + 3)
+  mind.place(spot)
+  expect(off(mind)).toBeLessThan(0.001)
+  let again = mind
+  for (let i = 0; i < 5; i++) again = new Mind(mind.person, measure(mind.person), { at: again.at, facing: again.facing }, from)
+  expect(off(again)).toBeLessThan(0.001)
+  expect(again.facing).toBeCloseTo(2)
+})
