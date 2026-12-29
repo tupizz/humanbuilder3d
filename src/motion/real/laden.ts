@@ -15,7 +15,7 @@ import { below, gripOf, handOn, HANGS, heavy, shifted, SHIFTS, sides, type Clasp
 import type { Gait } from './gait.ts'
 import { handFrame } from './hand.ts'
 import { deg, follow, G, gentle, SIDES, wrap, type Side } from './legs.ts'
-import { burden, slower } from './load.ts'
+import { burden, inFront, slower, type Change } from './load.ts'
 import type { Body, Hold } from './piece.ts'
 import { done, type Work } from './work.ts'
 
@@ -58,7 +58,7 @@ function leans(b: Body, k: number, leg: number): Body {
 
 /** How far ahead of the hips the middle of the box stays clear of the belly and of a thigh at the end of its swing. */
 function clear(room: Room, thing: Thing, much: number, body: Body, walk: Gait, y: number): number {
-  const [w, h, d] = thing.size, { thigh, shin } = bones(room.rig), wide = room.rig.measures.joints.hip[0], at = walk.at((walk.chosen * slower(much)) / Math.sqrt(G * (thigh + shin)))
+  const [w, h, d] = thing.size, { thigh, shin } = bones(room.rig), wide = room.rig.measures.joints.hip[0], at = walk.at((walk.chosen * slower(inFront(much))) / Math.sqrt(G * (thigh + shin)))
   const near = heavy(thing.mass, room.weightOf)
   let most = -Infinity
   const swings = Array.from({ length: 11 }, (_, i) => [at.foot('swingThigh', i / 10), at.foot('swingKnee', i / 10)])
@@ -96,7 +96,10 @@ interface Moves { from: number; to: number; at: number; back: boolean; /** where
 
 export class Laden {
   readonly thing: Thing
-  readonly much: number
+  readonly change: Change
+  /** on no shoulder */
+  readonly lies = undefined
+  private readonly much: number
   private readonly weight: number
   private readonly from: Vec3
   private readonly to: Vec3
@@ -130,6 +133,7 @@ export class Laden {
     this.palm = palm
     this.weight = rig.measures.weight
     this.much = burden(thing.mass, this.weight)
+    this.change = inFront(this.much)
     this.heading = { x: heading, v: 0 }
     const [x, y, z] = thing.at.map((v, k) => v - hips[k]), c = Math.cos(heading), s = Math.sin(heading)
     this.from = [x * c - z * s, y, x * s + z * c]
@@ -186,7 +190,7 @@ export class Laden {
   /** how fast the box goes, m/s */
   goes: Vec3 = [0, 0, 0]
   /** Moves the box to where these hips have it, and says where the palms go. */
-  hold(hips: Vec3, heading: number, dt: number): Record<Side, Hold> {
+  hold(_: unknown, hips: Vec3, heading: number, dt: number): Record<Side, Hold> {
     this.move(dt)
     const { thing, heading: h } = this, k = gentle(this.t / (this.near ? COMES : SETS))
     follow(h, h.x + wrap(heading - h.x), 10, dt)

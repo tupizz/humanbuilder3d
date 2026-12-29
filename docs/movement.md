@@ -12,7 +12,7 @@ Turning on the spot, and waiting, still take it from the engine's own formulas.
 | `src/motion/real/people.ts` | What the page moves. It has the surface of the engine and chooses what leads: the learned gait, a recorded piece, or the engine where nothing is learned yet. |
 | `src/motion/real/learned.ts`, `gait.ts` | The learned walk and run: curves for this sex, age, height, build and speed, on the engine's footsteps. |
 | `src/motion/real/piece.ts` | First steps and stops: fourteen short pieces, mirrored, turned and bent to the feet that are there. |
-| `src/motion/real/acting.ts`, `doing.ts`, `squat.ts`, `hand.ts` | What is done standing: crouch, lift a box, pick up something light. Feet and hands are solved by us, the way of the body is recorded. |
+| `src/motion/real/acting.ts`, `doing.ts`, `shoulder.ts`, `squat.ts`, `hand.ts` | What is done standing: crouch, lift a box, pick up something light. Feet and hands are solved by us, the way of the body is recorded. |
 | `src/motion/real/known.ts` | What is known of people so far, shared by everybody on the page. It fetches the rest the first time somebody needs it. |
 | `src/motion/real/data/` | The curves, in five files. |
 | `src/motion/moves.ts` | The one door: `curves(files)` for the curves everybody shares, `move(rig, person, curves)` for somebody who moves. |
@@ -107,7 +107,7 @@ Our own choices, not measurements:
 - Muscle only changes posture and how fast posture changes.
 - Everything about turning on the spot, standing idle, and the hands on stairs.
 - In picking up something light: from 60 on, or with a body mass index of 30 or more, both feet stay down and the back stoops, after the two who were recorded lifting a box with their backs most bent. The others put a leg behind.
-- With a box on the shoulder: its whole way up, both hands on it, and the breath and sway of whoever holds it.
+- With a box on the shoulder: its whole way up and down, the hands on it, and the breath and sway of whoever holds it. Steps and lean are an approximation from a study of bags ([carrying.md](carrying.md)).
 - The small steps that set the feet lift the heel first.
 - In a crouch: how deep somebody goes, less from 50 on; the hips further back and the trunk further ahead than recorded, because our ankles give less than those of the two people who were recorded; and the hands on the thighs, where those two let their arms hang.
   The weight goes straight from where it is upright to where it is at the lowest, and the feet stay flat where they stand: the recorded heels came up on the way.
@@ -445,7 +445,7 @@ A test holds elbows and shoulders to the speed they reach in the run of the same
 The balance looks a few steps ahead over the soles, but there are no real dynamics: no joint torques, no muscles, no soft tissue.
 The fingers have no grasp goals.
 Lifting a box, walking with it and picking up something light are in `src/motion/real`, and the page has no button for them.
-A box goes up to the shoulder along the body, turned round its own corners, and the right hand bears it from below.
+A box goes up to the shoulder along the body, turned round its own corners, and the hand on that side bears its lower edge.
 Hands stay within 5 mm of a box of 4 kg on eight people.
 Around one of 15 kg and 46 cm they are 6 to 7 mm off, and some fingers go up to 11 mm into it.
 A box that is too wide for the arms, or longer than 0.8 of the arm and meant for the shoulder, is refused before anybody moves, and the error says how large one may be.

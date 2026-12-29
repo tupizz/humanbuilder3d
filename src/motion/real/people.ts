@@ -25,9 +25,10 @@ import { done, type Work } from './work.ts'
 import { Clearance } from './clear.ts'
 import type { Doer, Doing } from './doing.ts'
 import type { Laden } from './laden.ts'
+import type { Shouldered } from './shoulder.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
-import { LIFTS, shorter, type Lifts } from './load.ts'
+import { FREE, LIFTS, shorter, type Lifts } from './load.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, within, wrap, type Side } from './legs.ts'
 import type { Known } from './known.ts'
 import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
@@ -258,10 +259,10 @@ export class People {
     this.wish = this.low = undefined
     const { acting } = this
     if (acting?.boxed) {
-      // a box is held before the belly by whoever has come to rest with it; one on the shoulder stays there
+      // a box is held before the belly or lies on the shoulder by the time whoever has it sets off
       if (c.action === 'walk' && !acting.laden) this.later.splice(0, Infinity, c)
       if (c.action !== 'walk' || !acting.laden) return
-      this.takes(acting.thing!, acting.moved)
+      this.takes(acting)
     } else if (acting) {
       // up first, then whatever comes next
       if (c.action === 'crouch' && acting.hold) return
@@ -315,7 +316,7 @@ export class People {
   private lower() {
     const { laden, acting } = this
     if (laden ? !this.landed && !this.stopping : !acting?.laden || acting.moved < SHIFTS.all) return false
-    if (!this.low && !this.wish) this.wish = { is: { state: 'thinks' }, sees: true, work: this.doing!.lowers(this.known.lib.names, this.by!, this.doer(!this.landed), (laden?.thing ?? acting?.thing)!, !!laden), owes: 0, then: (act) => { laden?.reach(act.place); return !!(this.low = act) } }
+    if (!this.low && !this.wish) this.wish = { is: { state: 'thinks' }, sees: true, work: this.doing!.lowers(this.known.lib.names, this.by!, this.doer(!this.landed), (laden?.thing ?? acting?.thing)!, !!laden, (laden ?? acting)?.lies?.side), owes: 0, then: (act) => { laden?.reach(act.place); return !!(this.low = act) } }
     if (!this.low || (laden && !(this.landed && laden.still))) return false
     this.lowers = false
     this.sets(this.low)
@@ -337,9 +338,12 @@ export class People {
     return true
   }
   /** what is in both hands of somebody who goes about */
-  private laden?: Laden
-  private takes(thing: Thing, moved: number) {
-    this.laden = this.doing!.carries(thing, this.shape, this.middle(this.frame), this.facing(), this.ease.body, this.gait.walk, moved)
+  private laden?: Laden | Shouldered
+  private takes({ thing, moved, lies }: Playing) {
+    if (!lies) return void (this.laden = this.doing!.carries(thing!, this.shape, this.middle(this.frame), this.facing(), this.ease.body, this.gait.walk, moved))
+    const laden = (this.laden = this.doing!.shoulders(thing!, lies, this.frame))
+    this.body = laden.bare(this.body)
+    this.bodyWas = laden.bare(this.bodyWas)
   }
   /** the middle of the hip joints of a pose */
   private middle({ world }: Pick<Frame, 'world'>): Vec3 {
@@ -349,16 +353,16 @@ export class People {
   /** a gait of this person, with what they carry */
   private newGait() {
     const gait = new Learned(this.rig, this.person, this.known.curves, this.draw)
-    gait.burden = this.laden?.much ?? 0
+    gait.burden = this.laden?.change ?? FREE
     return gait
   }
   private doing?: Doing
   private next?: Acting
   /** Gets something done standing ready without starting it, so that its thing lies where it will be taken. `known.need('acts')` comes first. */
-  prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false, depth = 1): Acting {
+  prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up: boolean | Side = false, depth = 1): Acting {
     return (this.next = done(this.works(kind, thing, up, depth)))
   }
-  private works(kind: 'crouch' | 'lift' | 'pick', thing: Thing | undefined, up: boolean, depth: number): Work<Acting> {
+  private works(kind: 'crouch' | 'lift' | 'pick', thing: Thing | undefined, up: boolean | Side, depth: number): Work<Acting> {
     const { lib, Doing } = this.known, of = (k: string) => lib.pieces.filter((p) => p.kind === k), lean = (p: Recorded) => { const at = Math.round((p.low ?? 0) / p.step); return p.rows[lib.names.indexOf('tilt')][at] + p.rows[lib.names.indexOf('flex')][at] }
     // a leg behind is for those who trust the other one: from 60 on, or heavy, people keep both feet down and stoop, as the two who bent their backs most for a box
     const both = kind === 'pick' && (this.person.age >= 60 || this.rig.measures.bmi >= 30), all = both ? of('lift').sort((a, b) => lean(b) - lean(a)).slice(0, 2) : of(kind)
@@ -366,10 +370,10 @@ export class People {
     this.doing ??= new Doing(this.rig)
     const who = this.doer()
     const first = (this.only?.piece ?? this.count++) % all.length, from = this.only?.piece !== undefined ? [all[first]] : [...all.slice(first), ...all.slice(0, first)]
-    return this.doing.ready(lib.names, from, who, thing, up, depth)
+    return this.doing.ready(lib.names, from, who, thing, up === true ? 'r' : up || undefined, depth)
   }
-  /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. */
-  asks(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false): Wish {
+  /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. `up` takes a box on to a shoulder: that one, or the right one. */
+  asks(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up: boolean | Side = false): Wish {
     if (this.wish) this.wish.is.state = 'dropped'
     this.wish = undefined
     const is: Wish = { state: 'thinks' }
@@ -794,9 +798,9 @@ export class People {
     }
     if (look.load) {
       // whoever holds something heavy leans back until both weights together are where the own one was
-      const { at, mass, share, gone = 0 } = look.load, part = (share * mass) / (mass + this.rig.measures.weight), c = this.frame.com, by = [0, 2].map((k) => part * clamp(at[k] - c[k], -0.45, 0.45)), far = Math.hypot(...by), left = far > 0 ? Math.max(0, far - gone) / far : 0
-      position[0] -= by[0] * left
-      position[2] -= by[1] * left
+      const { at, mass, share, gone = 0, leant = [0, 0] } = look.load, part = (share * mass) / (mass + this.rig.measures.weight), c = this.frame.com, by = [0, 2].map((k) => part * clamp(at[k] - c[k], -0.45, 0.45)), far = Math.hypot(...by), left = far > 0 ? Math.max(0, far - gone) / far : 0
+      position[0] -= by[0] * left + leant[0]
+      position[2] -= by[1] * left + leant[1]
     }
     const run = (): Solved => {
       const out = solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: { l: arms('l'), r: arms('r') }, gaze }, this.frame.angles)
@@ -862,11 +866,11 @@ export class People {
       this.sag += by
     }
     this.clear.watch(solved, dt, this.frame.speed)
-    if (laden) look.hands = laden.hold(this.middle(solved), this.source === this.walking ? this.walking.frame().heading : this.facing(), dt)
+    if (laden) look.hands = laden.hold(solved, this.middle(solved), this.source === this.walking ? this.walking.frame().heading : this.facing(), dt)
     if (look.hands) {
       solved = this.doing!.grip(solved, look.hands)
       // what comes next takes the arms over from where they are, not from where they would hang
-      for (const s of SIDES) if (look.hands[s]?.weight) for (const n of ARM) this.body[`${s}.${n}`] = solved.angles[s]!.arm![n] ?? 0
+      for (const s of SIDES) if (look.hands[s]?.weight) for (const n of ARM) if (n !== 'shrug') this.body[`${s}.${n}`] = solved.angles[s]!.arm![n] ?? 0
     }
     for (const side of SIDES) {
       const st = this.feet[side], was = st.goal.ankle

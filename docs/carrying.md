@@ -41,6 +41,7 @@ We take no number, table or picture from the works in this list that have no ope
 | Barman and others 2026, doi 10.1097/phm.0000000000003128 | 47 people of 20 to 80, 4.5 kg in front | the trunk leans less far ahead and the small of the back is hollower; the old change less | abstract only |
 | Simpkins and others 2022, doi 10.1016/j.apergo.2021.103587 | review, mostly young people | shorter strides | abstract only |
 | Zhang and others 2010, doi 10.1080/10255840903213445 | 19 adults, a dumbbell of 10 and 20 % | the trunk bends to the side of the load in some and away from it in others; feet closer together | abstract only |
+| Pascoe and others 1997, doi 10.1080/001401397187928 | 10 youths of 11 to 13, a bag on a strap over one shoulder, its weight not in the abstract | the spine leans 8.5 degrees to the side and not 1.9, strides are 1.59 metres and not 1.72, and there are 57.4 in a minute and not 54.6 | abstract only |
 | Hyung and others 2016, PMC4968506 | 16 people, a bag of 5, 10 and 15 % in one hand | the hips tilt more to the side and turn less | CC BY-NC-ND, cited only |
 | Waters and others 1993, doi 10.1080/00140139308967940 | the revised lifting equation of NIOSH | 23 kg is the limit it recommends in the best of cases, not the most people can lift | cited only |
 | CMU, subjects 70 and 111 | a suitcase of 2.5 and 5.7 kg in the right hand; something of unknown weight in both hands | to compare by eye, not used yet | terms in `src/motion/real/data/LICENSE-CMU.txt` |
@@ -53,7 +54,7 @@ We found no recording of somebody walking with a box on the shoulder that we may
 | --- | --- | --- |
 | Box in front | quicker and shorter steps, chest that turns less, knee that gives more, elbows bent | how far the trunk leans back, how it all grows with the weight, where on the belly the box is held, and everything the hands do |
 | One hand | the loaded arm hangs still, the free one swings on and opens a little, the chest turns less | a small lean away from the load: people do both, and the order asks for this one |
-| Shoulder | nothing | all of it |
+| Shoulder | nothing of a box: steps and lean are an approximation from a study of bags, see below | all the rest |
 
 Every load in front weighed 13.6 kg, which was 15 to 25 % of the weight of these people and 19 % on average.
 So the change grows with the share of the load in the weight of the person, and is the measured one at 19 %: the straight line to it is our choice.
@@ -76,6 +77,22 @@ Nobody whose recording we may use was filmed from near enough to see their hands
 - A heavy box goes up at 0.8 metres a second at most and a light one at 1.5. Face and neck keep 5 cm from it all the way, but only 3 to 4 for a woman of 1.50 metres and for one of 75 with the large one: they have to bend so low to get their arms round it.
 - Until told otherwise nobody lifts more than 23 kg or 37 % of their own weight. 23 kg is the limit NIOSH recommends for work in the best of cases, and many people can lift more. The share is our choice. Whoever uses the library changes both with `lifts`.
 - Every finger bends until it meets the box, joint by joint.
+
+## A box on the shoulder
+
+Nobody we may use was recorded with a box on the shoulder, so the way up and down and everything the hands do is our choice.
+Steps and lean are an approximation, taken from the abstract of a study of ten youths with a bag on a strap (Pascoe and others 1997 above).
+They are not a measure of a box, nor of adults.
+
+- Whoever uses the library says which shoulder, left or right. Without a word it is the right one.
+- A heavy box goes up from the grip below it, a light one from its sides. The knees give and send it up, it turns lengthways beside the head, and the shoulder comes under it.
+- The hand on that side bears the lower edge at the front, with the fingers up along that face and the elbow down. The other hand stays on the box until it lies still, and swings after that, 3 degrees further from the body than without a load.
+- The trunk leans to the other side until both weights together are over the feet, by 8 degrees at most. The hips do the first half centimetre, and what is missing past 8 degrees. The head leans half as far as the trunk and looks ahead.
+- If even at 8 degrees both weights together would be further aside than the hip joint, the box is refused before anybody moves, and the error says how much would do. With the limits people have here by themselves that does not happen.
+- Strides get up to 7.6 % shorter and 5 % quicker, as in the study. The abstract does not say what the bags weighed: that a fifth of the own weight does all of it, less weight less, and more weight no more, is our choice.
+- The chest goes along with the load as something heavy does, so that a quick move of the hips does not shake it.
+- To be set down the box comes back before the belly and goes to the floor from there.
+- It may be 0.8 of the arm long at most: 40 centimetres for a woman of 1.50 metres, 44 for the one of 75 in our tests.
 
 ## From being asked to setting it down
 

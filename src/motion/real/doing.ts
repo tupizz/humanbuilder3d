@@ -15,8 +15,9 @@ import { heaviest, type Lifts } from './load.ts'
 import { clasped, draped, handFrame, wristAngles } from './hand.ts'
 import type { Gait } from './gait.ts'
 import { Laden, stays } from './laden.ts'
+import { Shouldered } from './shoulder.ts'
 import { deg, SIDES, smooth, wrap, type Side } from './legs.ts'
-import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Place, type Recorded, type Stand } from './piece.ts'
+import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Lying, type Place, type Recorded, type Stand } from './piece.ts'
 import { squatLeg } from './squat.ts'
 
 /** the skin of the palm from the bones of the hand, share of the palm's length */
@@ -44,12 +45,12 @@ export class Doing {
 
   /** One of these recordings done by this person, the first that brings both hands to `thing`, or an error that says how wide or how heavy a box may be: whichever comes first,
    *  the answer is the same. */
-  *ready(names: Library['names'], from: Recorded[], who: Doer, thing?: Thing, up = false, depth = 1): Work<Acting> {
+  *ready(names: Library['names'], from: Recorded[], who: Doer, thing?: Thing, up?: Side, depth = 1): Work<Acting> {
     const wide = thing?.size[0] ?? 0, m = this.rig.measures, most = Math.floor(heaviest(m.weight, who.lifts)), { shoulder, elbow, wrist } = m.joints, long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), longest = Math.floor(ON_SHOULDER * (long(shoulder, elbow) + long(elbow, wrist)) * 100)
     if (thing && thing.mass > most) throw new TooHeavy(`a box of ${Math.round(thing.mass)} kg is too heavy for this person: up to ${most} kg`)
     // both hands have to go round a box beside the head
     if (up && wide * 100 > longest) throw new TooWide(`a box ${Math.round(wide * 100)} cm long is too long for this shoulder: up to ${longest} cm`)
-    const under = !!thing && !up && heavy(thing.mass, m.weight), acting = (r: Recorded) => { const a = this.act(names, r, who, thing, up, depth); a.under = under; return { a, act: new Acting(a) } }
+    const under = !!thing && heavy(thing.mass, m.weight), acting = (r: Recorded) => { const a = this.act(names, r, who, thing, up, depth); a.under = under; return { a, act: new Acting(a) } }
     if (!thing || thing.round || from[0].kind !== 'lift') { const { a, act } = acting(from[0]); return yield* act.ready(a) }
     const all: { a: Act; act: Acting }[] = [], can: { a: Act; act: Acting; place: number }[] = []
     for (const r of from) {
@@ -61,7 +62,7 @@ export class Doing {
       if (place !== undefined && place >= MIDDLE) break
     }
     can.sort((a, b) => Math.min(MIDDLE, b.place) - Math.min(MIDDLE, a.place))
-    const high = up || !can.length ? undefined : yield* stays(this.rig, who.shape, thing, who.ease.body, who.walk)
+    const high = !can.length ? undefined : yield* stays(this.rig, who.shape, thing, who.ease.body, who.walk)
     for (const { a, act, place } of can) {
       a.place = place
       a.stays = high
@@ -73,8 +74,8 @@ export class Doing {
   }
 
   /** The lift backwards: `thing` goes from the hands to the floor by the recording it was taken up by, which has room for it. */
-  *lowers(names: Library['names'], by: Recorded, who: Doer, thing: Thing, carried: boolean): Work<Acting> {
-    const a = this.act(names, by, who, thing, false, 1, true)
+  *lowers(names: Library['names'], by: Recorded, who: Doer, thing: Thing, carried: boolean, up?: Side): Work<Acting> {
+    const a = this.act(names, by, who, thing, up, 1, true)
     a.carried = carried
     a.under = heavy(thing.mass, this.rig.measures.weight)
     a.place = thing.place?.[0]
@@ -83,7 +84,7 @@ export class Doing {
   }
 
   /** One recorded act for this person, from where they stand. What it takes hold of now lies where it will be taken. */
-  private act(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up = false, depth = 1, down = false): Act {
+  private act(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up?: Side, depth = 1, down = false): Act {
     const { kind } = r, piece = new Piece(names, r, who.leg, false, 1), { prints, heading, ease: e } = who, { free, body: b } = e, { l, r: right } = piece.stands
     // a box is taken straight ahead, also by somebody who had theirs a little to the side
     if (kind !== 'pick') piece.calm(['x', 'list', 'turn', 'side', 'twist', 'roll', 'face'], kind === 'lift' ? 0.15 : 0.5)
@@ -115,6 +116,11 @@ export class Doing {
   /** Somebody goes off with the box that is in their hands: `hips` where the middle of their hip joints is now. */
   carries(...[thing, shape, hips, heading, rest, walk, moved]: [Thing, FootShape, Vec3, number, Body, Gait, number]): Laden {
     return new Laden(this.rig, shape, thing, hips, heading, rest, walk, moved)
+  }
+
+  /** The same with the box on a shoulder. */
+  shoulders(thing: Thing, lies: Lying, pose: Pick<Solved, 'world'>): Shouldered {
+    return new Shouldered(this.rig, thing, lies, pose)
   }
 
   /** Legs that bend deeper than the solver of the engine can. */

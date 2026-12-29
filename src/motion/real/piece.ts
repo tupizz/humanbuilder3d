@@ -32,7 +32,9 @@ export type Body = Record<string, number>
 export interface Stand { x: number; z: number; yaw: number }
 /** a foot of a source: its footprint while it is down, else how long until it lands */
 export interface Foot { stand?: Stand; goal: FootGoal; left: number }
-export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number; /** how far the hips already went back for it, metres */ gone?: number } }
+export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number; /** how far the hips already went back for it, metres */ gone?: number; /** and how far a trunk that leans to the other side takes the own weight there, metres in the world */ leant?: [number, number] } }
+/** what is known of a box that lies on a shoulder */
+export interface Lying { side: Side; /** how far the trunk leans, radians, and how far that takes the own weight, metres */ lean: number; leant: number; /** how high on its sides the hands had it, and whether they were below it */ grip: number; under: boolean; /** how far that shoulder is from the middle of the body, and the middle of the box, metres */ shoulder: number; off: number }
 export interface Place { x: number; y: number; z: number; heading: number }
 export interface Source { at: Place; look(): Look; advance(dt: number, ask?: Ask): void; /** learns the pose that came of it */ follow?(frame: Frame, rig: Rig): void }
 
@@ -455,6 +457,10 @@ export class Playing implements Source {
   /** how long the hands have been on their way to where they carry it, seconds after the body came to rest: see `shifted` */
   get moved() {
     return Infinity
+  }
+  /** and how it lies on a shoulder, for a box that is taken there */
+  get lies(): Lying | undefined {
+    return undefined
   }
   /** what they are about to take or to set down, which is what they look at */
   get sees(): Thing | undefined {

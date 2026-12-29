@@ -18,6 +18,15 @@ export const heaviest = (weight: number, { mass, share }: Lifts) => Math.min(mas
 
 /** How much a load of `mass` changes somebody of `weight`, 1 for those who were measured. */
 export const burden = (mass: number, weight: number) => Math.min(MOST, mass / weight / CARRIED)
-export const slower = (much: number) => 1 - LESS.speed * much
+/** How much less time and speed a load leaves, shares. */
+export interface Change { time: number; speed: number }
+export const FREE: Change = { time: 0, speed: 0 }
+/** of a load before the belly, for so much of it */
+export const inFront = (much: number): Change => ({ time: LESS.time * much, speed: LESS.speed * much })
+/** One on a shoulder, an approximation and not a measure of a box: ten youths of 11 to 13 with a bag on a strap took strides 7.6 % shorter and 5 % more of them in a minute (Pascoe et al. 1997,
+ *  the abstract alone, which does not say what the bags weighed). That a fifth of the own weight does as much, less weight less, and more no more, is our choice. */
+const STRAP = { share: 0.2, time: 0.047, speed: 0.03 }
+export const strapped = (mass: number, weight: number): Change => { const k = Math.min(1, mass / weight / STRAP.share); return { time: STRAP.time * k, speed: STRAP.speed * k } }
+export const slower = (c: Change) => 1 - c.speed
 /** the steps are so much shorter: with this engine they take the time that was measured at the speed of `slower` */
-export const shorter = (much: number) => (1 - LESS.time * much) * slower(much) ** 0.4
+export const shorter = (c: Change) => (1 - c.time) * slower(c) ** 0.4

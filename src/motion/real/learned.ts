@@ -20,7 +20,7 @@ import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { Clearance } from './clear.ts'
 import { drawOf, Gait, type Curves } from './gait.ts'
-import { shorter, slower } from './load.ts'
+import { FREE, shorter, slower } from './load.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, TAU, wrap, type Side } from './legs.ts'
 
 /** Hips up and ahead of the plan, shares of the leg: a steady part and, in the walk, one that comes and goes with every step.
@@ -187,8 +187,8 @@ export class Learned {
     this.inner.contactTime = (s: Step) => this.yields > 0 ? own(s) : clamp(this.run.at(s.speed / Math.sqrt(G * leg)).scale('stance'), 0.25, 0.45) * 2 * s.time
   }
 
-  /** how much a load changes the walk, 1 for that of the people who were measured with one (laden.ts) */
-  burden = 0
+  /** how a load changes the walk (load.ts) */
+  burden = FREE
   /** the speed this person walks at when nobody says another */
   get chosen() {
     return this.walk.chosen * slower(this.burden)
