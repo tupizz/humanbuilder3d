@@ -1077,6 +1077,15 @@ function growShort(g: Growth): Strand[] {
     // Seen from its end a wide lock on the bare forehead is a leaf.
     const bare = spec.way !== 'forward' && !curly && l.q[2] > 0 && scalp.inside(scalp.local(points[points.length - 1])) < 5
     if (bare && l.column < Column.wisp) (l.column = random.next() < 0.4 ? Column.thin : Column.wisp), (l.width *= 0.6)
+    // Combed across the head just behind the forehead they are seen from their ends too, so there they are finer and more.
+    const front = curly || spec.way === 'forward' ? 0 : smoothstep(30, 14, scalp.inside(l.q)) * smoothstep(15, 35, l.q[2])
+    if (front > 0.3 && l.column <= Column.lock) {
+      const by = scale(cross(l.root.n, normalize(sub(points[points.length - 1], points[0]))), (0.3 * l.width) / 1000)
+      push(points.map((p) => sub(p, by)), 0.5 * l.width, Column.thin, 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, 0.4 * l.length)
+      points = points.map((p) => add(p, by))
+      l.width *= 0.5
+      l.column = Column.thin
+    }
     push(l.rank > 0.5 && !curly ? round(points) : points, l.width, l.column, l.column >= Column.coil ? Math.max(0, 1 - l.length / (l.width * 6.6)) : 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, Math.min(0.4 * l.length, random.range(6, 18)))
     // Fewer points than these would make the outline a row of polygons.
     if (curly && l.column < Column.coil && (seen || l.rank > 0.6)) out[out.length - 1].slack = seen ? 0.25 : 0.4
@@ -1142,22 +1151,35 @@ function growShort(g: Growth): Strand[] {
 
 /** Hair of up to two centimetres: patches of cut ends that lie over one another. */
 function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: Rng, share: (q: V3) => number) {
-  const { scalp } = g, noise = g.seed % 97
+  const { scalp, field } = g, noise = g.seed % 97
+  /** 1 on the clipped neck of a man; that of a woman ends in soft wisps */
+  const neck = (q: V3) => (g.spec.male ? nape(q) : 0)
+  /** Down the neck it lies ever closer to the skin, or the head would end there in a step. */
+  const laid = (points: V3[]) => {
+    for (const p of points.slice(1)) {
+      const q = scalp.local(p), off = field.distance(...p) * 1000, down = neck(q) * smoothstep(48, 10, scalp.inside(q)) * Math.max(0, off - 0.5), n = field.normal(p, [0, 0, -1])
+      for (let k = 0; k < 3; k++) p[k] -= (n[k] * 0.9 * down) / 1000
+    }
+    return points
+  }
   for (const { root, q } of spread(g, 7500, 'hair.clipped', (q) => scalp.density(q) * share(q) * (1 - burn(g, q)) * smoothstep(0.5, 7, scalp.length(q)))) {
-    const hair = Math.min(14, scalp.length(q))
+    // Down the neck it gets shorter and rarer, further here and less there, or it would end in a step along a line.
+    const low = neck(q), d = scalp.inside(q) + 5 * low * drift(noise + 4, q, 12), near = lerp(1, smoothstep(0, 24, d), low)
+    if (random.next() > 0.12 + 0.88 * near ** 0.7) continue
+    const hair = Math.min(14, scalp.length(q)) * (0.35 + 0.65 * near)
     // Where it is sparse a patch would float by itself.
-    if (random.next() > (g.spec.crown > 0 ? smoothstep(0.55, 0.95, scalp.density(q)) : smoothstep(0.35, 0.8, scalp.density(q))) * smoothstep(9, 20, scalp.inside(q))) {
+    if (random.next() > (g.spec.crown > 0 ? smoothstep(0.55, 0.95, scalp.density(q)) : smoothstep(0.35, 0.8, scalp.density(q))) * smoothstep(9, 20 + 5 * low, d)) {
       // The last ones are the finest, or they would be dark dots on the forehead.
       const last = smoothstep(0, 9, scalp.inside(q)) * smoothstep(0.1, 0.6, scalp.density(q))
-      for (let i = 0; i < 4; i++) push(walk(g, { ...root, p: add(root.p, [1.4 * mm * random.normal(), 1.4 * mm * random.normal(), 0]) }, hair * (g.spec.curl === 'curly' ? 0.45 : 1) * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal()), 0.035 + 0.065 * last, Column.hair, 0, 0.3)
+      for (let i = 0; i < 4; i++) push(laid(walk(g, { ...root, p: add(root.p, [1.4 * mm * random.normal(), 1.4 * mm * random.normal(), 0]) }, hair * (g.spec.curl === 'curly' ? 0.45 : 1) * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal())), 0.035 + 0.065 * last, Column.hair, 0, 0.3)
       continue
     }
     // The shortest are a few hairs at a time, or the first row of patches would draw a line round the head.
     if (random.next() < smoothstep(7, 3, hair)) {
-      for (let i = 0; i < 2; i++) push(walk(g, { ...root, p: add(root.p, [2.5 * mm * random.normal(), 2.5 * mm * random.normal(), 0]) }, hair * (1 + 0.8 * random.next()), 0.3 + hair * 0.25, 1, 0.2, 0.3 * random.normal()), 1 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.7)
+      for (let i = 0; i < 2; i++) push(laid(walk(g, { ...root, p: add(root.p, [2.5 * mm * random.normal(), 2.5 * mm * random.normal(), 0]) }, hair * (1 + 0.8 * random.next()), 0.3 + hair * 0.25, 1, 0.2, 0.3 * random.normal())), 1 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.7)
       continue
     }
-    push(walk(g, root, hair * 1.8 * (0.75 + 0.5 * random.next()), Math.min(2.5, 0.3 + hair * 0.28), 1, 0.2, 0.3 * random.normal()), 2.6 + 2.6 * random.next(), Column.clipped, 0, 1, 0.5 + 0.22 * drift(noise + 9, q, 10))
+    push(laid(walk(g, root, hair * lerp(1.8, 1.2, low) * (0.75 + 0.5 * random.next()), Math.min(2.5, 0.3 + hair * 0.28), low > 0.3 ? 2 : 1, 0.2, 0.3 * random.normal())), 2.6 + 2.6 * random.next(), Column.clipped, 0, 1, 0.5 + 0.22 * drift(noise + 9, q, 10))
   }
 }
 
