@@ -1,16 +1,19 @@
-import type { Fit } from '../../life/touch.ts'
 import type { Built } from '../person/builder.ts'
 import type { Answer, Asked } from './worker.ts'
 
-/** How the hands of these people lie on their bodies, each worked out in a thread of its own. */
-export const fits = (people: Built[]): Promise<Fit[]> => Promise.all(people.map(({ whole: { body, measures, scale }, outfit }) => new Promise<Fit>((done, fail) => {
+/** How the hands of one person lie on them, in a thread of its own that ends once it has kept what it found. */
+export const fitted = ({ person, whole: { body, measures, scale }, outfit }: Built) => new Promise<Exclude<Answer, { error: string }>>((done, fail) => {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-  const end = (answer: Answer) => {
+  const failed = (why: string) => {
     worker.terminate()
-    if ('error' in answer) fail(new Error(answer.error))
-    else done(answer)
+    fail(new Error(why))
   }
-  worker.onmessage = ({ data }: MessageEvent<Answer>) => end(data)
-  worker.onerror = ({ message }) => end({ error: message })
-  worker.postMessage({ joined: body, measures, scale, outfit } satisfies Asked)
-})))
+  worker.onmessage = ({ data }: MessageEvent<Answer | { done: true }>) => {
+    if ('error' in data) return failed(data.error)
+    if ('done' in data) return worker.terminate()
+    done(data)
+    if (data.known) worker.terminate()
+  }
+  worker.onerror = ({ message }) => failed(message)
+  worker.postMessage({ person, joined: body, measures, scale, outfit } satisfies Asked)
+})

@@ -29,8 +29,8 @@ try {
   const shot = (page: Awaited<ReturnType<typeof open>>, file: string) => page.screenshot({ path: `out/life/${name}-${file}.png` })
   const state = (page: Awaited<ReturnType<typeof open>>) =>
     page.evaluate(() => {
-      const w = (window as unknown as { LIFE: () => import('../src/life/waiting.ts').Waiting }).LIFE()
-      return { ball: w.ball.at.map((v) => Number(v.toFixed(2))), nearest: Number(Math.min(...w.people.map((p) => Math.hypot(...w.feet(p).map((v, k) => v - w.ball.at[k])))).toFixed(2)), people: w.people.map((p) => `${p.id} ${p.life?.now.resting ?? '-'} ${p.life?.now.looking ?? '-'} ${Math.round((p.frame.angles.pelvis!.turn! * 180) / Math.PI)}`).join(' | '), standing: w.people.every((p) => Math.hypot(p.frame.com[0], p.frame.com[2]) < 0.6) }
+      const w = (window as unknown as { LIFE: () => import('../src/viewer/life/group.ts').Group }).LIFE().now
+      return { ball: w.ball.at.map((v) => Number(v.toFixed(2))), nearest: Number(Math.min(...w.people.map((p) => Math.hypot(...p.feet.map((v, k) => v - w.ball.at[k])))).toFixed(2)), people: w.people.map((p, i) => `${'abc'[i]} ${p.resting ?? '-'} ${p.looking ?? '-'} ${Math.round((Math.atan2(p.pose.rotations[1][1], p.pose.rotations[1][3]) * 360) / Math.PI)}`).join(' | '), standing: w.people.every((p) => Math.hypot(p.pose.translation[0], p.pose.translation[2]) < 0.6) }
     })
 
   let page = await open('')
