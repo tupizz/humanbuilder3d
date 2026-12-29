@@ -129,6 +129,10 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
     if (pressure) for (const share of [0.3, 0, 0]) settled(0.5 + pressure * (share - 0.5), pressure)
     return posed
   }
+  /** Brings cloth to `far` metres off the skin by `share` at each vertex, straight in or out, after `fit`. */
+  const lay = (posed: Float32Array, share: (v: number) => number, far: Float32Array) => {
+    for (let v = 0; v < n; v++) { const s = share(v), i = v * 3; if (s) { const by = s * (far[v] - off(posed, i)); for (let k = 0; k < 3; k++) posed[i + k] += by * out[i + k] } }
+  }
   /** Turns the hems in again, once every vertex has found its place. */
   const finish = (posed: Float32Array) => {
     const way = vertexNormals(posed.subarray(0, n * 3), outer)
@@ -144,7 +148,7 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
     for (let i = 0; i < hem.length; i++) posed[n * 3 + i] = hem[i] - inward[(i / 3) | 0] * facing[i]
     return posed
   }
-  return { fit, finish }
+  return { fit, lay, finish }
 }
 
 /** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn, and comes down on it by `lie`; `tell` is how much each point takes its neighbours along. */

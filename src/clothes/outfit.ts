@@ -117,6 +117,9 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
   const level = hung(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => smooth(hips + 0.1, hips + 0.02, P[v * 3 + 1])), 12)
   yield
   const cuff = [1, -1].map((s) => hung(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => P[v * 3] * s > 0 ? smooth(0.02, 0.3, shirt.mouth[v]) * smooth(0.3, 0.7, shirt.arm[v]) : 0), 8))
+  // and the whole sleeve of a raised one, whose skin twists beneath it
+  yield
+  const drop = [1, -1].map((s) => hung(shirt, shirt.falls.map((f, v) => (P[v * 3] * s > 0 ? f : 0)), 14))
   // a raised arm pulls the cloth of the armpit flat, which skin alone would press into a dent
   yield
   const pit = [1, -1].map((s) => taut(shirt, shirt.hollow.map((h, v) => (P[v * 3] * s > 0 ? h : 0)), 12))
@@ -142,7 +145,7 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
   // raised arms draw the hem up, most at the sides, and let the sleeves slide towards the shoulders
   const hem = relief.low, half = relief.high - hem
   const rise = Float32Array.from({ length: shirt.outer }, (_, v) => (1 - shirt.arm[v]) * (0.045 + 0.02 * smooth(0.05, 0.14, Math.abs(P[v * 3]))) * Math.max(0, 1 - (P[v * 3 + 1] - hem) / (0.65 * half)))
-  const slide = Float32Array.from({ length: shirt.outer }, (_, v) => 0.025 * smooth(0.6, 1, shirt.arm[v]))
+  const slide = Float32Array.from({ length: shirt.outer }, (_, v) => 0.025 * smooth(0.6, 1, shirt.arm[v]) + 0.02 * shirt.falls[v])
   // and the shoulder that comes up pushes the neckline off the neck
   const shove = Float32Array.from({ length: shirt.outer }, (_, v) => smooth(0.02, 0.06, Math.abs(P[v * 3])) * smooth(0.08, 0.01, Math.min(...collar.map((c) => Math.hypot(c[0] - P[v * 3], c[1] - P[v * 3 + 1], c[2] - P[v * 3 + 2])))))
   // the neckline is one ring of cloth: where its sides go up with the shoulders, front and back come along
@@ -187,7 +190,10 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
     const high = overSkin.fit(draw(put(shirt, 0, offset, matrices, shirt.mouth), J as Vec3[], down), skinned, normals, (v) => smooth(top + 0.16, top - 0.1, P[v * 3 + 1]) * side(v), undefined, Math.max(...arms.map(([a, b]) => lifted(J[a] as Vec3, J[b] as Vec3, down))))
     carry(high, matrices.subarray(chest * 12), Math.max(...arms.map(([a, b]) => lifted(J[a] as Vec3, J[b] as Vec3, down))))
     arms.forEach(([a, b], i) => pit[i](high, lifted(J[a] as Vec3, J[b] as Vec3, down)))
-    arms.forEach(([a, b], i) => cuff[i](high, matrices.subarray(a * 12), lifted(J[a] as Vec3, J[b] as Vec3, down)))
+    const lifts = arms.map(([a, b]) => lifted(J[a] as Vec3, J[b] as Vec3, down))
+    if (lifts[0] + lifts[1]) overSkin.lay(high, (v) => shirt.falls[v] * lifts[P[v * 3] > 0 ? 0 : 1], shirt.aloft)
+    arms.forEach(([a], i) => drop[i](high, matrices.subarray(a * 12), lifts[i]))
+    arms.forEach(([a], i) => cuff[i](high, matrices.subarray(a * 12), lifts[i]))
     const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
     seat(high, () => both)
