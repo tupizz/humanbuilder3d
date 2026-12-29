@@ -162,7 +162,7 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
     far.fill(Infinity)
     for (const o of drawn) {
       // a thigh that comes up brings what lay lower, and a shirt that is drawn up meets what lay higher
-      const under = y - Q[o * 3 + 1], d = (x - Q[o * 3]) ** 2 + (under > 0 ? 0.15 * under : Math.min(0, under + 0.05)) ** 2 + (z - Q[o * 3 + 2]) ** 2
+      const under = y - Q[o * 3 + 1], d = (x - Q[o * 3]) ** 2 + (under > 0 ? 0.15 * under : Math.min(0, under + 0.08)) ** 2 + (z - Q[o * 3 + 2]) ** 2
       if (d >= far[NEAR - 1]) continue
       let k = NEAR - 1
       for (; k && far[k - 1] > d; k--) (far[k] = far[k - 1]), (found[k] = found[k - 1])
@@ -198,7 +198,7 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
     }
     who.forEach((v, i) => {
       const x = top[v * 3], y = top[v * 3 + 1], z = top[v * 3 + 2], a = way[i * 3], b = way[i * 3 + 1], c = way[i * 3 + 2]
-      const rests = lie(v), room = 0.02 - 0.007 * rests, slope = 0.8 + 0.3 * rests
+      const rests = lie(v), room = 0.02 - 0.011 * rests ** 3, slope = 0.8 + 0.3 * rests
       let most = -LYING * rests
       for (let k = i * NEAR; k < (i + 1) * NEAR; k++) {
         const o = near[k], dx = low[o] - x, dy = low[o + 1] - y, dz = low[o + 2] - z, up = dx * a + dy * b + dz * c, aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up))
@@ -218,7 +218,7 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
       ;[push, next] = [next, push]
     }
     // but where it lies on what is beneath, never into that
-    for (let i = 0; i < push.length; i++) push[i] = Math.max(push[i], need[i] - 0.005 - 0.03 * (1 - weight[i] / WEIGHT))
+    for (let i = 0; i < push.length; i++) push[i] = Math.max(push[i], need[i] - 0.003 - 0.03 * Math.max(0, 1 - (4 * weight[i]) / WEIGHT))
     who.forEach((v, i) => { const much = share(v); for (let k = 0; k < 3; k++) top[v * 3 + k] += much * push[i] * way[i * 3 + k] })
   }
 }
