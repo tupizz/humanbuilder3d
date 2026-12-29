@@ -19,11 +19,13 @@ const maria = await people.add(
 
 ## Rosto
 
-`origins` mistura formas de rosto de cinco regiões: `europe`, `africa`, `americas`, `eastAsia` e `westAsia`.
+`origins` pesa na forma do rosto e no tom de pele padrão, na direção de `europe`, `africa`, `americas`, `eastAsia` ou `westAsia`.
 Só a proporção entre os números conta, então `{ africa: 2, europe: 1 }` são duas partes para uma.
 As regiões que você não menciona não pesam nada.
+`eastAsia` e `americas` usam a mesma forma de rosto.
+Para escolher o tom de pele, use `skin.melanin`.
 
-Duas pessoas com as mesmas origens e outra seed têm rostos diferentes.
+Os rostos de duas pessoas da mesma origem costumam diferir mais do que os rostos típicos de duas origens.
 Não há opção para um traço isolado, como o nariz ou a cor dos olhos.
 Para encontrar um rosto, mantenha as outras opções e experimente outras seeds.
 
@@ -35,7 +37,7 @@ Idade, sexo e peso também aparecem no rosto.
 | --- | --- |
 | `melanin` | O quanto a pele é escura |
 | `blood` | O quanto é avermelhada |
-| `tan` | Quanto sol ela tomou |
+| `tan` | Quanto sol ela tomou, uma mudança leve |
 
 Existe também `freckles`, de 0 a 1. O valor fica guardado com a pessoa, mas a pele ainda não mostra sardas.
 

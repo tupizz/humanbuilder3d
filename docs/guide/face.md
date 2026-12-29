@@ -19,11 +19,13 @@ const maria = await people.add(
 
 ## Face
 
-`origins` blends face shapes from five regions: `europe`, `africa`, `americas`, `eastAsia` and `westAsia`.
+`origins` leans the shape of the face and the default skin tone toward `europe`, `africa`, `americas`, `eastAsia` or `westAsia`.
 Only the proportion between the numbers counts, so `{ africa: 2, europe: 1 }` is two parts to one.
 Regions you do not name weigh nothing.
+`eastAsia` and `americas` use the same face shape.
+To choose the skin tone, use `skin.melanin`.
 
-Two people with the same origins and another seed have different faces.
+The faces of two people of the same origin usually differ more than the typical faces of two origins.
 There is no option for a single feature, such as the nose or the color of the eyes.
 To find a face, keep the other options and try other seeds.
 
@@ -35,7 +37,7 @@ Age, sex and weight show in the face too.
 | --- | --- |
 | `melanin` | How dark the skin is |
 | `blood` | How red it is |
-| `tan` | How much sun it had |
+| `tan` | How much sun it had, a slight change |
 
 There is also `freckles`, from 0 to 1. It is kept with the person, but the skin does not show freckles yet.
 

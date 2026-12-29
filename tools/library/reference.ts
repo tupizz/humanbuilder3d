@@ -17,7 +17,7 @@ const range = (r?: readonly [number, number]) => (r ? `${show(r[0])} to ${show(r
 const options = (f: Field) => f.values ? f.values.map((v) => `\`${v}\``).join(', ') : f.female && f.male && range(f.female) !== range(f.male) ? `women ${range(f.female)}, men ${range(f.male)}` : range(f.female)
 
 export function parameters(): string {
-  const { person, finishedStyles } = fields(), experimental = STYLE_NAMES.filter((s) => !finishedStyles.includes(s)), rows = person.map((f) => `| \`${f.name}\` | ${f.about} | ${options(f) || (f.unit === '0 or more' ? '0 or more' : 'see below')} | ${f.unit && f.unit !== '0 or more' ? f.unit.replace(/, range from the height$/, '') : ''} | ${f.name === 'seed' ? '1 in `createPerson`; the next number in `people.add`' : 'from the seed'} |`)
+  const { person, finishedStyles } = fields(), experimental = STYLE_NAMES.filter((s) => !finishedStyles.includes(s)), rows = person.map((f) => `| \`${f.name}\` | ${f.about} | ${options(f) || (f.unit === '0 or more' ? '0 or more' : 'see below')} | ${f.unit && f.unit !== '0 or more' ? f.unit.replace(/, range from the height$/, '') : ''} | ${f.name === 'seed' ? '1, or the next number in `people.add`' : 'from the seed'} |`)
   return `# Options of a person
 
 ${NOTE}
@@ -38,6 +38,14 @@ A name with a dot is an object inside the options: \`skin.melanin\` is \`{ skin:
 
 These three depend on each other, so give two of them at most.
 The range of the weight follows from the height and the sex, and \`weightLimits(person)\` returns it in kilograms.
+
+## Origins
+
+An origin leans the shape of the face and the default skin tone.
+Only the proportion between the numbers counts.
+\`eastAsia\` and \`americas\` use the same face shape.
+The faces of two people of the same origin usually differ more than the typical faces of two origins.
+To choose the skin tone, use \`skin.melanin\`.
 
 ## Hair styles
 

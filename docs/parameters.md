@@ -10,7 +10,7 @@ What you leave out is drawn from the `seed`, with values that go together, so th
 
 | Option | What it is | Range or values | Unit | Default |
 | --- | --- | --- | --- | --- |
-| `seed` | Everything left out is drawn from it. | 0 to 4294967295 | whole number | 1 in `createPerson`; the next number in `people.add` |
+| `seed` | Everything left out is drawn from it. | 0 to 4294967295 | whole number | 1, or the next number in `people.add` |
 | `sex` | 'female', 'male', or a number between: 0 is female, 1 is male. | 0 to 1 |  | from the seed |
 | `age` | Age. Adults only. | 18 to 90 | years | from the seed |
 | `height` | Barefoot height. | women 1.4 to 1.92, men 1.5 to 2.08 | m | from the seed |
@@ -47,6 +47,14 @@ A name with a dot is an object inside the options: `skin.melanin` is `{ skin: { 
 
 These three depend on each other, so give two of them at most.
 The range of the weight follows from the height and the sex, and `weightLimits(person)` returns it in kilograms.
+
+## Origins
+
+An origin leans the shape of the face and the default skin tone.
+Only the proportion between the numbers counts.
+`eastAsia` and `americas` use the same face shape.
+The faces of two people of the same origin usually differ more than the typical faces of two origins.
+To choose the skin tone, use `skin.melanin`.
 
 ## Hair styles
 
