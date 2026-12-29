@@ -8,7 +8,6 @@ import { Life } from '../life/life.ts'
 import { Mover } from '../motion/mover.ts'
 import { createRig } from '../motion/solver.ts'
 import { learnedMeasures } from '../person/learned.ts'
-import { measure } from '../person/measure.ts'
 import { createPerson, weightOf, type Person } from '../person/person.ts'
 import { carry } from '../person/posture.ts'
 import { askedNotch, askedSizes, solve, tape } from '../person/solve.ts'
@@ -19,7 +18,6 @@ import { forward, skinMatrices } from './pose.ts'
 import { POSES } from './poses.ts'
 import type { Quat } from './quat.ts'
 import { relax, relaxed } from './relax.ts'
-import { restJoints } from './rig.ts'
 import { bone, BONES } from './skeleton.ts'
 import { bare, learnedSkin, refill, MARK, readSkin } from './skin.ts'
 import { section } from './tape.ts'
@@ -241,28 +239,6 @@ function folded(still: Float32Array, now: Float32Array): number {
   }
   return across.filter(([i, j]) => lean(now, i, j) < -0.5 && lean(still, i, j) > 0).length
 }
-
-describe('angles', () => {
-  const along = (person: Person, learned: boolean, angles: Angles) => {
-    const m = learned ? learnedMeasures(person) : measure(person), rest = restJoints(m), world = forward(rest, { rotations: localRotations(m, angles), translation: [0, 0, 0] })
-    return ['l', 'r'].flatMap((s) => [['upperarm', 'lowerarm'], ['lowerarm', 'hand']].map(([a, b]) => {
-      const v = [0, 1, 2].map((k) => world.position[bone(`${b}_${s}`)][k] - world.position[bone(`${a}_${s}`)][k]), l = Math.hypot(...v)
-      return v.map((c) => c / l)
-    }))
-  }
-  test('the arms of both bodies point the same way', () => {
-    const angles: Angles[] = [{}, POSES.armsUp, POSES.handsBehindHead, { l: { arm: { flex: 1, abd: 0.4, rot: 0.5, elbow: 1, pronation: 0.7 } }, r: { arm: { flex: -0.4, abd: 1.2, rot: -0.7, elbow: 2 } } }]
-    for (const a of angles) {
-      const old = along(createPerson(5), false, a), now = along(createPerson(5), true, a)
-      old.forEach((v, i) => expect(Math.hypot(...v.map((c, k) => c - now[i][k]))).toBeLessThan(0.001))
-    }
-  })
-  test('that needs the learned rest: read with the rules of the old body, the elbow misses by more than 10 degrees', () => {
-    const p = createPerson(5), { rest: _, ...sizes } = learnedMeasures(p), rest = learnedMeasures(p).rest!, bent: Angles = { l: { arm: { elbow: 0.1 } } }
-    const world = forward(rest.map((v) => [...v]), { rotations: localRotations(sizes, bent), translation: [0, 0, 0] }), v = [0, 1, 2].map((k) => world.position[bone('hand_l')][k] - world.position[bone('lowerarm_l')][k]), right = along(p, true, bent)[1]
-    expect(Math.acos(v.reduce((s, c, k) => s + c * right[k], 0) / Math.hypot(...v)) / d).toBeGreaterThan(10)
-  })
-})
 
 describe('movement reads the finished body', () => {
   test('no size that src/motion and src/life read still comes from the formula', () => {

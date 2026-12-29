@@ -4,7 +4,7 @@ import type { Vec3 } from '../person/vec.ts'
 import { mirrorX, SIDES } from './frames.ts'
 import { localRotations, type Angles } from './joints.ts'
 import { forward, type Pose } from './pose.ts'
-import { rotate } from './quat.ts'
+import { rotate, type Quat } from './quat.ts'
 import { restJoints } from './rig.ts'
 import { bone } from './skeleton.ts'
 
@@ -32,9 +32,10 @@ export const POSES: Record<string, Angles> = {
 }
 
 /** A pose with the pelvis set so that the lowest heel or toe touches the floor. */
-export function grounded(m: Measures, angles: Angles): Pose {
-  const rest = restJoints(m)
-  const pose: Pose = { rotations: localRotations(m, angles), translation: [0, 0, 0] }
+export const grounded = (m: Measures, angles: Angles): Pose => onFloor(m, restJoints(m), localRotations(m, angles))
+
+export function onFloor(m: Measures, rest: Vec3[], rotations: Quat[]): Pose {
+  const pose: Pose = { rotations, translation: [0, 0, 0] }
   const world = forward(rest, pose)
   let lowest = Infinity, footZ = 0, touching = 0
   for (const side of SIDES) {
