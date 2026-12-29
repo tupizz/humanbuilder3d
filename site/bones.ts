@@ -3,9 +3,10 @@ import * as THREE from 'three/webgpu'
 
 export interface Figure { width: number; height: number; /** where the hair ends, for the picture that rises */ hair: number; /** the crown of the head: the height of the person */ top: number; feet: number; bones: string }
 type Point = readonly [number, number]
-export function bonesOf(scene: THREE.Object3D, camera: THREE.Camera, { clientWidth: width, clientHeight: height }: HTMLCanvasElement): Figure {
+/** `free` is the part of the canvas that the picture shows, if not all of it. */
+export function bonesOf(scene: THREE.Object3D, camera: THREE.Camera, { clientWidth: width, clientHeight: tall }: HTMLCanvasElement, { y: down, height } = { y: 0, height: tall }): Figure {
   const place = new THREE.Vector3(), lines: string[] = [], show = (n: number) => n.toFixed(1)
-  const at = (p: THREE.Vector3): Point => { p.project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height] }
+  const at = (p: THREE.Vector3): Point => { p.project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * tall - down] }
   const line = (a: Point, b: Point) => void (Math.hypot(a[0] - b[0], a[1] - b[1]) > 1 && lines.push(`M${a.map(show).join(' ')}L${b.map(show).join(' ')}`))
   const skins: THREE.SkinnedMesh[] = [], hairs: THREE.SkinnedMesh[] = []
   scene.updateMatrixWorld(true)

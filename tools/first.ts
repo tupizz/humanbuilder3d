@@ -10,10 +10,12 @@ const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logL
 await server.listen()
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 try {
-  // the shape of #poster, with nothing over the person
-  const page = await browser.newPage({ viewport: { width: 457, height: 508 }, deviceScaleFactor: 2 })
+  // a phone, where tabs and sheet leave this much free: the camera stands as far away as it will on the page, and only the shape of #poster is kept
+  const FREE = { x: 0, y: 58, width: 457, height: 508 }, SHEET = 290
+  const page = await browser.newPage({ viewport: { width: FREE.width, height: FREE.y + FREE.height + SHEET }, deviceScaleFactor: 2 })
   await page.goto(`${server.resolvedUrls!.local[0]}demo?view=person&t=0&ui=0`)
   await page.waitForFunction('window.PERSON', undefined, { timeout: 60000 })
+  await page.evaluate(`PERSONVIEW.stage.cover(${SHEET}, ${FREE.y})`)
   const on = async (level: number) => {
     await page.evaluate(`{ const { scene } = PERSONVIEW.stage; scene.backgroundNode = null; scene.background = scene.children.find((o) => o.isLight).color.clone().setScalar(${level}) }`)
     // a slow graphics card is seconds behind the frames it is sent
@@ -22,7 +24,7 @@ try {
       await (window as any).PERSONVIEW.stage.renderer.backend.device.queue.onSubmittedWorkDone()
     })
     await page.waitForTimeout(700)
-    return (await page.screenshot()).toString('base64')
+    return (await page.screenshot({ clip: FREE })).toString('base64')
   }
   const dark = await on(0), light = await on(0.25)
   // what differs between the two grounds is ground
