@@ -168,7 +168,11 @@ class Someone implements Moving {
   take(thing: Thing, to: Taken = 'belly', side: Side = 'r'): Wish {
     const ask = (p: People) => p.asks(to === 'hand' ? 'pick' : 'lift', thing, to !== 'belly' && side)
     this.drops()
-    if (this.people && this.from.known?.Doing) return ask(this.people)
+    if (this.people) {
+      // what is known without the curves is said at once: too heavy, or on the stairs
+      const now = ask(this.people)
+      if (this.from.known?.Doing || now.state === 'refused') return now
+    }
     const is: Wish = { state: 'thinks' }, mine = (this.asked = { is })
     this.wanted = undefined
     this.from.bring('crouch').then(() => {

@@ -17,6 +17,14 @@ export const LIFTS: Lifts = { mass: 23, share: 0.37 }
 /** And in one hand, our choice: `pick` is for what is light. */
 export const LIGHT: Lifts = { mass: 5, share: 0.08 }
 export const heaviest = (weight: number, { mass, share }: Lifts) => Math.min(mass, share * weight)
+/** Nobody should lift this, or not this person. */
+export class TooHeavy extends Error {}
+/** Throws when somebody of `weight` cannot lift this with both hands, or take it in one: that is known before anything about taking is here. */
+export function borne(mass: number, weight: number, lifts: Lifts, one: boolean) {
+  const most = heaviest(weight, one ? LIGHT : lifts)
+  if (one && mass > most) throw new TooHeavy(`a thing of ${Math.round(10 * mass) / 10} kg is too heavy for one hand of this person: up to ${Math.floor(10 * most) / 10} kg`)
+  if (!one && mass > Math.floor(most)) throw new TooHeavy(`a box of ${Math.round(mass)} kg is too heavy for this person: up to ${Math.floor(most)} kg`)
+}
 
 /** How much a load of `mass` changes somebody of `weight`, 1 for those who were measured. */
 export const burden = (mass: number, weight: number) => Math.min(MOST, mass / weight / CARRIED)

@@ -302,8 +302,6 @@ export class Mind {
   /** Asks movement to take something or to put it down: what comes of it, or why it cannot be. */
   private wishes(action: Action, how: Actions['take']): Wish | Error | undefined {
     if (action !== 'take' && action !== 'put') return undefined
-    // nobody walks on past the place they were going to while the files are on their way
-    if (action === 'take' && !this.from.known?.Doing) this.tell({ action: 'stop' })
     const { thing, to = 'belly', side = 'right' } = how, had = this.mover.has && this.load
     const load = had && (!thing || thing === had.given) ? had : { given: thing!, thing: { ...thing!, at: [0, 0, 0], yaw: 0, roll: 0 } as Thing }
     const wish = action === 'put' ? this.mover.putDown() : this.mover.take(load.thing, to, side === 'left' ? 'l' : 'r')

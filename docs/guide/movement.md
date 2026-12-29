@@ -150,7 +150,7 @@ With both hands full nobody runs, crouches or takes stairs, and `speed` makes a 
 With something in one hand they run and take stairs, but do not crouch.
 Nothing is taken or put down on stairs.
 What cannot be done ends as `'interrupted'`, and what they were doing goes on.
-Only for the width of a box they stop first, because it depends on how they stand.
+Only for the width and the depth of a box they stop first, because these depend on how they stand.
 `job.error.message` says why, and for what is too heavy or too large how much would do.
 The movements come with the files for crouching, so `people.bring('crouch')` gets them early.
 

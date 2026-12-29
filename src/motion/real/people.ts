@@ -29,7 +29,7 @@ import type { Shouldered } from './shoulder.ts'
 import type { Handed } from './handed.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
-import { FREE, LIFTS, shorter, type Lifts } from './load.ts'
+import { borne, FREE, LIFTS, shorter, type Lifts } from './load.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, SWUNG, within, wrap, type Side } from './legs.ts'
 import type { Known } from './known.ts'
 import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
@@ -492,12 +492,18 @@ export class People {
         return this.moves(up === true ? 'r' : up)
       }
       if (has || this.acting?.single || this.acting?.sinks) throw new Error(`nobody can ${kind} with something in their hands: put it down first`)
+      if (thing) borne(thing.mass, this.rig.measures.weight, this.lifts, kind === 'pick')
       if (thing && this.known.Doing) {
         this.doing ??= new this.known.Doing(this.rig)
         if (kind === 'pick') this.doing.holds(thing)
         else this.doing.lifts(thing, this.lifts, up === true ? 'r' : up || undefined)
       }
       if (thing && !this.flat) throw new Error(STEPS)
+      // nobody walks on past the place they were going to while the files are on their way: they stop, and are asked again
+      if (thing && !this.known.Doing) {
+        this.command({ action: 'stop' })
+        return is
+      }
     } catch (e) {
       refuse(is, e)
       return is

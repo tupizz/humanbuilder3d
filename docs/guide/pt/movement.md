@@ -150,7 +150,7 @@ Com as duas mãos ocupadas ninguém corre, agacha ou usa a escada, e `speed` nã
 Com algo em uma mão só a pessoa corre e usa a escada, mas não agacha.
 Na escada ninguém pega nem larga nada.
 O que não dá para fazer termina como `'interrupted'`, e o que a pessoa estava fazendo continua.
-Só para a largura de uma caixa ela para antes, porque isso depende de como está de pé.
+Só para a largura e a profundidade de uma caixa ela para antes, porque isso depende de como está de pé.
 `job.error.message` diz o motivo e, para o que é pesado ou grande demais, até quanto a pessoa consegue.
 Esses movimentos vêm com os arquivos de agachar, então `people.bring('crouch')` os busca antes.
 

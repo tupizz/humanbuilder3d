@@ -20,7 +20,7 @@ import { first, type Work } from './work.ts'
 import { below, gripOf, HANGS, handOn, placesOf, shifted, SHIFTS, sides, ROCKS, tipped } from './clasp.ts'
 import { handFrame, PALM, turnOf } from './hand.ts'
 import { aside as besides, bears, beside, between, FIST, graspOf, inHand, type Grasp } from './handed.ts'
-import { inOne } from './load.ts'
+import { TooHeavy, inOne } from './load.ts'
 import { deg, gentle, other, SIDES, smooth, type Side } from './legs.ts'
 import { aside, during, HOIST, hoisted, hoistedHands, leaning, DEEP, LEANS, LEAVES, passes, seat, THERE, turned, works, type Way } from './shoulder.ts'
 import { Playing, put, type Body, type Hold, type Look, type Lying, type Piece, type Place, type Recorded } from './piece.ts'
@@ -102,8 +102,6 @@ const FOLD = 126 * deg
 
 /** No way of bending brings both hands to the sides of this box. */
 export class TooWide extends Error {}
-/** Nobody should lift this, or not this person. */
-export class TooHeavy extends Error {}
 
 
 export const bones = (rig: Rig) => { const long = (a: string, b: string) => Math.hypot(...rig.rest[bone(a)].map((v, k) => v - rig.rest[bone(b)][k])); return { thigh: long('thigh_l', 'calf_l'), shin: long('calf_l', 'foot_l') } }
@@ -830,9 +828,16 @@ export class Acting extends Playing {
   }
   /** how wide a box of this height and weight may be, whole centimetres, if that is more than `known` */
   *widest(box: Thing, under: boolean, known: number): Work<number> {
-    const last = this.places(box, under).slice(-1), holds = (cm: number) => this.grasps({ ...box, size: [cm / 100, box.size[1], box.size[2]] }, under, last)
+    const last = this.places(box, under).slice(-1)
+    return yield* this.largest(Math.ceil(100 * box.size[0]), known, (cm) => this.grasps({ ...box, size: [cm / 100, box.size[1], box.size[2]] }, under, last))
+  }
+  /** and how deep one as wide as this */
+  *deepestBox(box: Thing, under: boolean, known: number): Work<number> {
+    return yield* this.largest(Math.ceil(100 * box.size[2]), known, (cm) => { const one: Thing = { ...box, size: [box.size[0], box.size[1], cm / 100] }; return this.grasps(one, under, this.places(one, under).slice(-1)) })
+  }
+  private *largest(hi: number, known: number, holds: (cm: number) => Work<number | undefined>): Work<number> {
     if ((yield* holds(known + 1)) === undefined) return known
-    let lo = known + 1, hi = Math.ceil(100 * box.size[0])
+    let lo = known + 1
     while (hi - lo > 1) { const w = (lo + hi) >> 1; if ((yield* holds(w)) === undefined) hi = w; else lo = w }
     return lo
   }

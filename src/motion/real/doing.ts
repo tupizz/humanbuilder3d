@@ -8,10 +8,10 @@ import type { Vec3 } from '../../person/vec.ts'
 import type { FootShape } from '../feet.ts'
 import type { FootGoal, Rig, Solved } from '../solver.ts'
 import type { Worn } from '../worn.ts'
-import { SET, Acting, TooHeavy, TooWide, type Act, type Thing } from './acting.ts'
+import { SET, Acting, TooWide, type Act, type Thing } from './acting.ts'
 import { heavy } from './clasp.ts'
 import type { Work } from './work.ts'
-import { heaviest, LIGHT, type Lifts } from './load.ts'
+import { borne, LIFTS, type Lifts } from './load.ts'
 import { Handed, longest, lowest, span, type Grasp } from './handed.ts'
 import { clasped, draped, handFrame, PALM, turnOf, wristAngles } from './hand.ts'
 import type { Gait } from './gait.ts'
@@ -74,7 +74,11 @@ export class Doing {
     let widest = 10
     for (const { act } of [...all, ...from.slice(all.length).map(acting)]) widest = yield* act.widest(thing, under, widest)
     // however narrow it were: what no arm goes round is how far it reaches ahead
-    if (widest <= 10 && wide > 0.1) throw new TooWide(`a box ${Math.round(thing.size[2] * 100)} cm deep is too deep for these arms`)
+    if (widest <= 10 && wide > 0.1) {
+      let deepest = 10
+      for (const { act } of all) deepest = yield* act.deepestBox(thing, under, deepest)
+      throw new TooWide(`a box ${Math.round(thing.size[2] * 100)} cm deep is too deep for these arms: up to ${deepest} cm they can hold`)
+    }
     throw new TooWide(`a box ${Math.round(wide * 100)} cm wide is too wide for these arms: up to ${Math.min(widest, Math.floor(wide * 100) - 1)} cm they can hold`)
   }
 
@@ -109,14 +113,13 @@ export class Doing {
   }
   /** Throws when a box is too heavy to lift, or too long for the shoulder: what is known without working anything out. */
   lifts(thing: Thing, lifts: Lifts, up?: Side) {
-    const most = Math.floor(heaviest(this.rig.measures.weight, lifts))
-    if (thing.mass > most) throw new TooHeavy(`a box of ${Math.round(thing.mass)} kg is too heavy for this person: up to ${most} kg`)
+    borne(thing.mass, this.rig.measures.weight, lifts, false)
     if (up) this.fits(thing)
   }
   /** Throws when something is not for one hand. */
   holds(thing: Thing) {
-    const m = this.rig.measures, most = heaviest(m.weight, LIGHT), wide = Math.min(thing.size[0], thing.size[2]), long = Math.max(thing.size[1], thing.size[0] + thing.size[2] - wide), widest = Math.floor(100 * span(this.rig))
-    if (thing.mass > most) throw new TooHeavy(`a thing of ${Math.round(10 * thing.mass) / 10} kg is too heavy for one hand of this person: up to ${Math.floor(10 * most) / 10} kg`)
+    const wide = Math.min(thing.size[0], thing.size[2]), long = Math.max(thing.size[1], thing.size[0] + thing.size[2] - wide), widest = Math.floor(100 * span(this.rig))
+    borne(thing.mass, this.rig.measures.weight, LIFTS, true)
     if (100 * wide > widest + 1e-6) throw new TooWide(`a thing ${Math.round(100 * wide)} cm wide is too wide for this hand: up to ${widest} cm`)
     if (long > longest + 1e-9) throw new TooWide(`a thing ${Math.round(100 * long)} cm long is too long for one hand: up to ${Math.round(100 * longest)} cm`)
     if (!thing.round && thing.size[1] < lowest(this.rig) - 1e-9) throw new TooWide(`a thing ${Math.round(1000 * thing.size[1]) / 10} cm high is too flat for one hand: from ${Math.ceil(100 * lowest(this.rig))} cm on`)
