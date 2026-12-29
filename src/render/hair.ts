@@ -10,8 +10,8 @@ import {
 import { bone } from '../body/skeleton.ts'
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
-import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../hair/color.ts'
-import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
+import { amongDark, floorOf, glossOf, greyOf, grownOut, shadeOf } from '../hair/color.ts'
+import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, LONE, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
@@ -231,14 +231,15 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
   const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)
   // The soft edges of both choices reach past nothing: without grey there is no white hair.
-  const isWhite = mix(among, mix(smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), share, smoothstep(...BLENDS, wide)), single).mul(share.mul(10).min(1))
+  const isWhite = mix(among.mul(share.mul(10).min(1)), mix(smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), share, smoothstep(...BLENDS, wide)).mul(share.mul(40).min(1)), single)
   // Each hair absorbs a little more or less, and the tip, which has seen most sun, the least.
   const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(mix(root, rgb, smoothstep(reach.mul(0.3), reach, hair.w)), white, isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
   const begun = smoothstep(0, FADES, hair.w.sub(lock.b.mul(BEGINS))).oneMinus().mul(body).mul(tied).oneMinus()
-  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin).mul(begun)
+  const beside = soft ? float(1) : mix(1, smoothstep(LONE.from, LONE.to, coarse.r).max(smoothstep(...LONE.end, hair.w)), body)
+  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).mul(beside).max(closed).clamp(0, 1).mul(thin).mul(begun)
   // The stubs of a shaved head run together from afar. Made firmer only their peaks would be left, as dark dots in rows, and paler skin; as they are the tone stays the same.
   const cover = mix(firmer, read.r, lies)
   // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.
@@ -265,6 +266,7 @@ function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typ
     materials, kinds, soft, wide, firm,
     grey(share: number) {
       grey.value = greyOf(name, worn, share)
+      if (name !== 'beard') white.value.setRGB(...amongDark(worn, share))
       shade.value = shadeOf(name, { ...worn, grey: share })
     },
     wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>) {

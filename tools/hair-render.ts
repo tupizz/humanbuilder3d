@@ -5,7 +5,7 @@
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
 import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../src/hair/color.ts'
-import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../src/hair/far.ts'
+import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, LONE, softEnds } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
 import { Column, isFlat, isRope } from '../src/hair/strand.ts'
@@ -230,8 +230,9 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     const gone = wide > 1 && r.hair[A * 4 + 1] <= Column.wisp ? step(0.35, 0.9, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]) : 0
     const bare = isFlat(r.hair[A * 4 + 1]) ? texel[0] : Math.max(0, texel[0] * 1.45 - 0.17)
     if (coarse[0]) for (let k = 1, own = Math.min(1, texel[0] * 2); k < 4; k++) texel[k] = coarse[k] + (texel[k] - coarse[k]) * own
+    const beside = firm > 1 ? Math.max(step(LONE.from, LONE.to, coarse[0]), step(...LONE.end, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3])) : 1
     const begun = hair!.spec.cut === 'tied' && r.hair[A * 4 + 1] <= Column.wisp ? step(0, FADES, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3] - texel[2] * BEGINS) : 1
-    return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
+    return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm * beside : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
   const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)
@@ -301,13 +302,15 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const root = s.stubble ? o * s.stubble[A] + u * s.stubble[B] + v * s.stubble[C] : 0
         // As in src/render/skin.ts: what lies deep is darker, gets less of the sky and does not shine.
         const deep = s.cavity ? o * s.cavity[A] + u * s.cavity[B] + v * s.cavity[C] : 0
+        // As in src/render/light.ts: where hair stands on the skin only the light that falls straight into it gets down.
+        const parted = (facing: number) => (hair && hair.spec.cut !== 'shaved' && hair.spec.cut !== 'bald' ? 1 - step(0.35, 0.8, root) * (1 - step(0.55, 0.9, facing)) : 1)
         const shine = 0.03 * (1 - 0.95 * deep) * clamp(dot(N, unit([L[0] + V_[0], L[1] + V_[1], L[2] + V_[2]]))) ** 14
         for (let k = 0; k < 3; k++) {
           let base = o * s.colors[A * 3 + k] + u * s.colors[B * 3 + k] + v * s.colors[C * 3 + k]
           if (hair) base += (hair.colors.head[k] - base) * Math.min(1, root * 0.3)
           base *= 1 - 0.38 * deep
           const soft = clamp((nl + wrap[k]) / (1 + wrap[k])) ** 1.25
-          c[k] = (base / Math.PI) * (key[k] * soft * lit + ambient[k] * (1 - 0.6 * deep)) + key[k] * shine * lit * step(0, 0.2, nl) + (base / Math.PI) * rim[k] * clamp((nr + wrap[k]) / (1 + wrap[k])) ** 1.25 * behind
+          c[k] = (base / Math.PI) * (key[k] * soft * lit * parted(nl) + ambient[k] * (1 - 0.6 * deep)) + key[k] * shine * lit * parted(nl) * step(0, 0.2, nl) + (base / Math.PI) * rim[k] * clamp((nr + wrap[k]) / (1 + wrap[k])) ** 1.25 * behind * parted(nr)
         }
       } else {
         const { ribbons: r, color } = parts[id - 100], t2 = turnedParts[id - 100]
@@ -326,7 +329,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         // White hairs are whole hairs; from afar their share is what remains.
         const all = greys[id - 100], some = clamp(all * (0.7 + 0.6 * lock)), g = some + (1 - some) * step(0.85, 0.95, all), far = clamp(t2.levelOf(t) / 2.5)
         const merged = step(...BLENDS, parts[id - 100].wide)
-        const white = Math.min(1, g * 10) * (single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) * (1 - merged) + g * merged : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far)
+        const white = Math.min(1, g * (single ? 40 : 10)) * (single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) * (1 - merged) + g * merged : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far)
         const grey = parts[id - 100].name === 'beard' ? hair!.colors.grizzle : hair!.colors.white
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
         const reach = grownOut(hair!.spec.top), dye = step(reach * 0.3, reach, along), roots = parts[id - 100].name === 'head' ? hair!.colors.root : color
