@@ -15,6 +15,8 @@ if (!out) throw new Error('name a folder for the films')
 const own = resolve(import.meta.dirname, '../..'), root = resolve(values.root ?? own)
 if (root !== own) for (const f of ['library.html', 'library-page.ts']) copyFileSync(join(import.meta.dirname, f), join(root, 'tools/base-movimento', f))
 mkdirSync(out, { recursive: true })
+/** films that last until the thing is down again */
+const holds = (what: string) => /^(box|hand)/.test(what)
 const server = await createServer({ root, configFile: false, optimizeDeps: { entries: ['tools/base-movimento/library.html'] }, server: { port: 0, host: '127.0.0.1', watch: null }, logLevel: 'error' })
 await server.listen()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
@@ -26,8 +28,8 @@ try {
   await page.goto(`${server.resolvedUrls!.local[0]}tools/base-movimento/library.html`)
   await page.waitForFunction('window.READY === true', undefined, { timeout: 180000 })
   for (const who of values.who.split(',').map(Number)) for (const what of values.what.split(',')) {
-    if (what.startsWith('box')) {
-      // once to know where the box will lie, and again for the film
+    if (holds(what)) {
+      // once to know where it will lie, and again for the film
       await page.evaluate(async ([w, d]) => { const p = window as unknown as { forget(): void; begin(w: number, d: string): Promise<number>; where(): number[] }; p.forget(); await p.begin(w, d); p.where() }, [who - 1, what] as [number, string])
     }
     const count = await page.evaluate(([w, d]) => (window as unknown as { begin(w: number, d: string): Promise<number> }).begin(w, d), [who - 1, what] as [number, string])
@@ -37,7 +39,7 @@ try {
       const shots = await page.evaluate((k) => (window as unknown as { shots(k: number): Promise<string[]> }).shots(k), 30)
       for (const s of shots) film.stdin.write(Buffer.from(s, 'base64'))
       n += shots.length
-      if (shots.length < 30) { if (n < count - 1 && !what.startsWith('box')) problems.add(`${what}${who}: ${n} pictures of ${count}`); break }
+      if (shots.length < 30) { if (n < count - 1 && !holds(what)) problems.add(`${what}${who}: ${n} pictures of ${count}`); break }
     }
     film.stdin.end()
     if (await ended) throw new Error(`ffmpeg could not write ${what}${who}`)
