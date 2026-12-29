@@ -1,6 +1,6 @@
 /** The head on the skeleton of the body: its neck bends and folds with the skin below it. */
 import * as THREE from 'three/webgpu'
-import { neckMoves, neckNormals, type NeckPlan } from '../person/join.ts'
+import { neckMoves, neckNormals, readByNeck, type NeckPlan } from '../person/join.ts'
 import type { Whole } from '../person/whole.ts'
 import type { SkinMesh } from './bodyMesh.ts'
 import { lidded, type Lidded, type Move } from './lidded.ts'
@@ -24,7 +24,7 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
   geometry.setIndex(new THREE.BufferAttribute(plan.indices.filter((_, i) => !covered?.[plan.of[(i / 3) | 0]]), 1))
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(plan.skinIndex, 4))
+  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(plan.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(plan.skinWeight, 4))
   for (const [name, [values, size]] of Object.entries(attributes)) geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
   const live = new THREE.InterleavedBuffer(new Float32Array(count * 6), 6)
@@ -39,7 +39,7 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
 
   const moving = [...plan.cut.keys(), ...plan.neck.map((n) => n.vertex)], offset = new Float32Array(count * 3), bent = positions.slice(), turned = normals.slice()
   let all = moving
-  const under = body.live.array as Float32Array, uncut = new Float32Array(joined.normals.length)
+  const under = body.live.array as Float32Array, uncut = new Float32Array(joined.normals.length), read = readByNeck(plan)
   let seen = -1, lids: Lidded | undefined, by: Float32Array | undefined
   const write = (vertices: ArrayLike<number>) => {
     const out = live.array as Float32Array
@@ -64,8 +64,8 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
     follow() {
       if (seen === body.live.version) return
       seen = body.live.version
-      for (let v = 0; v < uncut.length / 3; v++) for (let k = 0; k < 3; k++) uncut[v * 3 + k] = joined.normals[v * 3 + k] + under[v * 6 + 3 + k]
-      neckMoves(plan, (v, k) => under[v * 6 + k], offset)
+      for (const v of read) for (let k = 0; k < 3; k++) uncut[v * 3 + k] = joined.normals[v * 3 + k] + under[v * 6 + 3 + k]
+      neckMoves(plan, under, 6, offset)
       for (const v of moving) for (let k = v * 3; k < v * 3 + 3; k++) bent[k] = positions[k] + offset[k]
       body.object.updateMatrixWorld()
       body.mesh.skeleton.update()

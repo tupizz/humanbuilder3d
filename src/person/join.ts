@@ -225,6 +225,23 @@ function arch({ cut, neck, curve }: NeckPlan, out: Float32Array, body: Float32Ar
   }
 }
 
+/** What the neck reads in every frame, once in flat lists: sums over lists of objects take most of a head's time. */
+interface Read { /** vertices of the body that are read */ body: Uint32Array; /** vertices of the head that touch the neck */ touched: Uint32Array; vertex: Uint32Array; /** first of `ids` and `shares` for each vertex */ from: Uint32Array; ids: Uint32Array; shares: Float64Array }
+const reads = new WeakMap<NeckPlan, Read>()
+function readOf(plan: NeckPlan): Read {
+  const known = reads.get(plan)
+  if (known) return known
+  const { neck } = plan, from = new Uint32Array(neck.length + 1)
+  neck.forEach(({ ids }, i) => (from[i + 1] = from[i] + ids.length))
+  const ids = new Uint32Array(from[neck.length]), shares = new Float64Array(ids.length)
+  neck.forEach((n, i) => { ids.set(n.ids, from[i]); shares.set(n.shares, from[i]) })
+  const made = { body: Uint32Array.from(new Set([...plan.cut, ...ids])), touched: Uint32Array.from(new Set(plan.around)), vertex: Uint32Array.from(neck, (n) => n.vertex), from, ids, shares }
+  reads.set(plan, made)
+  return made
+}
+/** The vertices of the body that `neckNormals` and `neckMoves` read. */
+export const readByNeck = (plan: NeckPlan) => readOf(plan).body
+
 /** The rotation by which the bones move one vertex, by rows, from matrices as three.js keeps them. */
 function turnOf({ skinIndex, skinWeight }: NeckPlan, v: number, bones: Float32Array, out: Float64Array) {
   out.fill(0)
@@ -243,14 +260,11 @@ function turnOf({ skinIndex, skinWeight }: NeckPlan, v: number, bones: Float32Ar
  * skin of the neck; read off the unbent skin, its normals would face away from the eye there and mirror the whole room.
  */
 export function neckNormals(plan: NeckPlan, unbent: Float32Array, body: ArrayLike<number>, out: Float32Array, bones?: Float32Array): void {
-  const { around } = plan, add = new Float32Array(out.length), a = new Float64Array(12)
+  const { around, neck } = plan, { touched, from, ids, shares } = readOf(plan), add = new Float32Array(out.length), a = new Float64Array(12)
   let positions = unbent
   if (bones) {
     positions = new Float32Array(out.length)
-    const set = new Uint8Array(out.length / 3)
-    for (const v of around) {
-      if (set[v]) continue
-      set[v] = 1
+    for (const v of touched) {
       turnOf(plan, v, bones, a)
       const x = unbent[v * 3], y = unbent[v * 3 + 1], z = unbent[v * 3 + 2]
       positions[v * 3] = a[0] * x + a[1] * y + a[2] * z + a[3]
@@ -263,11 +277,13 @@ export function neckNormals(plan: NeckPlan, unbent: Float32Array, body: ArrayLik
     const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2]
     const vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2]
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx
-    for (const k of [a, b, c]) (add[k] += x), (add[k + 1] += y), (add[k + 2] += z)
+    add[a] += x, add[a + 1] += y, add[a + 2] += z
+    add[b] += x, add[b + 1] += y, add[b + 2] += z
+    add[c] += x, add[c + 1] += y, add[c + 2] += z
   }
   plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = body[v * 3 + k] })
-  for (const { vertex, rule, ids, shares } of plan.neck) {
-    const at = vertex * 3, much = smoothstep(0, 1, rule)
+  for (let i = 0; i < neck.length; i++) {
+    const { vertex, rule } = neck[i], at = vertex * 3, much = smoothstep(0, 1, rule)
     if (bones && much < 1) {
       turnOf(plan, vertex, bones, a)
       // back through the inverse of that rotation; its size does not matter here
@@ -276,27 +292,27 @@ export function neckNormals(plan: NeckPlan, unbent: Float32Array, body: ArrayLik
       add[at + 1] = (a[6] * a[8] - a[4] * a[10]) * x + (a[0] * a[10] - a[2] * a[8]) * y + (a[2] * a[4] - a[0] * a[6]) * z
       add[at + 2] = (a[4] * a[9] - a[5] * a[8]) * x + (a[1] * a[8] - a[0] * a[9]) * y + (a[0] * a[5] - a[1] * a[4]) * z
     }
-    const l = Math.hypot(add[at], add[at + 1], add[at + 2]) || 1, n = [add[at] / l, add[at + 1] / l, add[at + 2] / l]
+    const l = Math.sqrt(add[at] ** 2 + add[at + 1] ** 2 + add[at + 2] ** 2) || 1
+    let x = add[at] / l, y = add[at + 1] / l, z = add[at + 2] / l
     if (much) {
-      const on = [0, 0, 0]
-      for (let j = 0; j < ids.length; j++) for (let k = 0; k < 3; k++) on[k] += shares[j] * body[ids[j] * 3 + k]
-      const m = Math.hypot(...on) || 1
-      for (let k = 0; k < 3; k++) n[k] += much * (on[k] / m - n[k])
+      let bx = 0, by = 0, bz = 0
+      for (let j = from[i]; j < from[i + 1]; j++) { const w = shares[j], v = ids[j] * 3; bx += w * body[v], by += w * body[v + 1], bz += w * body[v + 2] }
+      const m = Math.sqrt(bx * bx + by * by + bz * bz) || 1
+      x += much * (bx / m - x), y += much * (by / m - y), z += much * (bz / m - z)
     }
-    const whole = Math.hypot(...n) || 1
-    for (let k = 0; k < 3; k++) out[at + k] = n[k] / whole
+    const whole = Math.sqrt(x * x + y * y + z * z) || 1
+    out[at] = x / whole, out[at + 1] = y / whole, out[at + 2] = z / whole
   }
 }
 
-/** How far each vertex of the head moves with the folds of the body, 3 per vertex; only the cut and the neck do. */
-export function neckMoves(plan: NeckPlan, body: (v: number, k: number) => number, out: Float32Array): void {
-  plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = body(v, k) })
-  for (const { vertex, rule, ids, shares } of plan.neck) {
-    const follows = bends(rule)
-    for (let k = 0; k < 3; k++) {
-      let sum = 0
-      for (let j = 0; j < ids.length; j++) sum += shares[j] * body(ids[j], k)
-      out[vertex * 3 + k] = follows * sum
-    }
+/** How far each vertex of the head moves with the folds of the body, 3 per vertex; only the cut and the neck do. `body` has `stride` numbers a vertex, its way first. */
+export function neckMoves(plan: NeckPlan, body: ArrayLike<number>, stride: number, out: Float32Array): void {
+  const { vertex, from, ids, shares } = readOf(plan)
+  plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = body[v * stride + k] })
+  for (let i = 0; i < vertex.length; i++) {
+    let x = 0, y = 0, z = 0
+    for (let j = from[i]; j < from[i + 1]; j++) { const w = shares[j], v = ids[j] * stride; x += w * body[v], y += w * body[v + 1], z += w * body[v + 2] }
+    const at = vertex[i] * 3, follows = bends(plan.neck[i].rule)
+    out[at] = follows * x, out[at + 1] = follows * y, out[at + 2] = follows * z
   }
 }

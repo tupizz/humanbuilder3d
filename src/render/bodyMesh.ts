@@ -64,7 +64,8 @@ export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Meas
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joined.skinIndex, 4))
+  // three widens 16 bits to 32 when it uploads them, and its program key holds the type: with 16 the second person would compile again
+  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(joined.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
   // offset and normal share one vertex buffer, so the mesh stays well inside the eight WebGPU allows
   const live = new THREE.InterleavedBuffer(new Float32Array((joined.positions.length / 3) * 6), 6)
@@ -145,7 +146,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joined.skinIndex, 4))
+  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(joined.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
   const rest = restJoints(measures), { live, mix, reshape } = mixer(joined, rest, folds, scale, shapes)
   geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))

@@ -44,6 +44,9 @@ export const firmAt = (spec: HairSpec, part: Part, wide: number) => (part === 'h
 /** So one alone also shows what is behind it in dashes between its own hairs. Its coverage is read `coarser` levels up as well, over a few pixels: from `open` on that begins to close them, and at `shut` nothing shows through. */
 export const CLOSED = { coarser: 2, open: 0.2, shut: 0.42 }
 
+/** Along the side of a lock the outermost hairs lie by themselves, each a pixel wide, and would show as a dotted line. Where the coarser reading covers less than this, from the first to the second, they go; only its end may run out into single hairs, over this share of its length. */
+export const LONE = { from: 0.1, to: 0.3, end: [0.6, 0.85] as const }
+
 export type Part = 'head' | 'brows' | 'lashes' | 'beard'
 export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }
 

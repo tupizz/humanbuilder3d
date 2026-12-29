@@ -12,6 +12,7 @@ import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { SkinMesh } from './bodyMesh.ts'
+import { behind } from './light.ts'
 import { offSurface } from './off.ts'
 
 type F = THREE.Node<'float'>
@@ -74,8 +75,20 @@ const broken = (leg: THREE.UniformNode<'vec3', THREE.Vector3>, live: Living): He
   return smoothstep(-0.02, 0.05, at.z.sub(leg.y)).mul(own('depth')).mul(bell(0, 1).sub(bell(-1.6, 0.8).mul(0.7)).add(bell(3.2, 1.7).mul(own('over')))).mul(live.shoe(at)).add(stitched(at, edge, trunk)) as F
 }
 
+/** Share of the light of the room that reaches the inside of the cloth. */
+const INSIDE = 0.3, outside = step(0, faceDirection)
+
+/** The rim casts no shadow, so it would light the inside of the cloth where a crease lets one see it. */
+class ClothMaterial extends THREE.MeshPhysicalNodeMaterial {
+  setupLightingModel() {
+    const model = super.setupLightingModel(), direct = model.direct.bind(model)
+    model.direct = (input, builder) => direct({ ...input, lightColor: (input.lightColor as V3).mul(mix(behind(input.lightDirection as V3).oneMinus(), 1, outside)) }, builder)
+    return model
+  }
+}
+
 function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
-  const material = new THREE.MeshPhysicalNodeMaterial({ color, roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35) })
+  const material = new ClothMaterial({ color, roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35) })
   material.specularIntensity = 0.5
   const at = attribute<'vec3'>('rest', 'vec3'), cut = attribute<'vec3'>('cut', 'vec3'), edge = cut.x, trunk = cut.y
   const here = height(at, edge, trunk).toVar()
@@ -88,6 +101,8 @@ function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
   const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
   material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(weave.mul(0.06)))
   material.receivedShadowPositionNode = offSurface()
+  // from inside, the cloth sees little but itself and the body
+  material.aoNode = mix(INSIDE, 1, outside)
   return material
 }
 
@@ -99,7 +114,7 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(g.positions), 3))
   // distance to the hem, share of the trunk, and whether it is the outer side
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(g.skinIndex, 4))
+  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(g.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
   geometry.setIndex(new THREE.BufferAttribute(indices, 1))
   const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)
