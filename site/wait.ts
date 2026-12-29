@@ -9,8 +9,8 @@ const APART = 2
 const OUTLINE = 2
 /** How far the colours may be apart, of 255: over the whole person, and in the head alone, where hair and face change. */
 const COLOUR = { whole: 7, head: 12 }
-/** Share of the lines that may lie beside the person. */
-const BESIDE = 0.02
+/** Share of the lines that may lie beside the person, and how far under the hair they may begin, as a share of the person. */
+const BESIDE = 0.02, UNDER = 0.06
 const SCREENS = [[320, 844], [390, 844], [844, 390], [1440, 900]] as const
 /** Who draws the picture and the lines of each page. */
 const AGAIN: Record<string, string> = { start: 'node site/media.ts first', demo: 'node tools/first.ts && node site/media.ts demo' }
@@ -24,7 +24,7 @@ function stopAtTheMoment(): void {
   window.addEventListener('transitionend', (e) => shown !== undefined && e.stopImmediatePropagation(), true)
 }
 
-interface Seen { apart: Record<string, number>; outline: number; whole: number; head: number; beside: number }
+interface Seen { apart: Record<string, number>; outline: number; whole: number; head: number; beside: number; under: number }
 /** In the page: three pictures on a green ground, `wide` pixels to one of the page. Nobody here is as green as the ground, not even in the shadow on the floor. */
 async function compare({ drawing, living, lines, wide }: { drawing: string; living: string; lines: string; wide: number }): Promise<Seen> {
   const read = async (png: string) => {
@@ -60,7 +60,7 @@ async function compare({ drawing, living, lines, wide }: { drawing: string; livi
   let beside = 0, all = 0
   const near = Math.round(2 * wide), held = (x: number, y: number) => { for (let v = -near; v <= near; v += near) for (let u = -near; u <= near; u += near) if (b.there[(y + v) * width + x + u]) return true; return false }
   for (let y = near; y < height - near; y++) for (let x = near; x < width - near; x++) if (l.there[y * width + x]) all++, held(x, y) || beside++
-  return { apart, outline: gaps[Math.floor(gaps.length * 0.95)] ?? Infinity, whole: colours(b.box.feet), head: colours(b.box.head + (b.box.feet - b.box.head) * 0.14), beside: all ? beside / all : 1 }
+  return { apart, outline: gaps[Math.floor(gaps.length * 0.95)] ?? Infinity, whole: colours(b.box.feet), head: colours(b.box.head + (b.box.feet - b.box.head) * 0.14), beside: all ? beside / all : 1, under: Math.abs(l.box.head - b.box.head) / (b.box.feet - b.box.head) }
 }
 
 const ALONE = (what: string) => `
@@ -97,13 +97,14 @@ export async function waits(browser: Browser, base: string, soft: boolean, to?: 
         await tab.setViewportSize({ width, height })
         const drawing = await photograph(tab, '.figure .clip, .figure .clip *'), lines = await photograph(tab, '.figure .bones, .figure .bones *'), living = await photograph(tab, '#stage > canvas, .stage canvas')
         const seen = await tab.evaluate(compare, { drawing, living, lines, wide }), where = `${width} ${address}`
-        console.log(where.padEnd(28), Object.entries(seen.apart).map(([side, px]) => `${side} ${px.toFixed(1)}`).join('  '), ` outline ${seen.outline.toFixed(1)} px  colour ${seen.whole.toFixed(1)}, head ${seen.head.toFixed(1)}  lines beside ${(seen.beside * 100).toFixed(1)}%`)
+        console.log(where.padEnd(28), Object.entries(seen.apart).map(([side, px]) => `${side} ${px.toFixed(1)}`).join('  '), ` outline ${seen.outline.toFixed(1)} px  colour ${seen.whole.toFixed(1)}, head ${seen.head.toFixed(1)}  lines beside ${(seen.beside * 100).toFixed(1)}%, under the top ${(seen.under * 100).toFixed(1)}%`)
         if (Number.isNaN(seen.apart.head)) { wrong.push(`${where}: no drawing of the wait, or nobody who comes`); continue }
         const found = [
           ...Object.entries(seen.apart).filter(([, px]) => !(Math.abs(px) <= APART)).map(([side, px]) => `the ${side} ${Math.abs(px).toFixed(1)} px ${side === 'left' || side === 'right' ? (px < 0 ? 'too far left' : 'too far right') : px < 0 ? 'too high' : 'too low'}`),
           ...(seen.outline > OUTLINE ? [`the outline ${seen.outline.toFixed(1)} px apart`] : []),
           ...(seen.whole > COLOUR.whole || seen.head > COLOUR.head ? [`other colours (${seen.whole.toFixed(1)}, in the head ${seen.head.toFixed(1)})`] : []),
           ...(seen.beside > BESIDE ? [`${(seen.beside * 100).toFixed(0)}% of the lines beside the person`] : []),
+          ...(!(seen.under <= UNDER) ? [`the head of the lines ${(seen.under * 100).toFixed(0)}% of the person away from the top`] : []),
         ]
         if (found.length) wrong.push(`${where}: the drawing of the wait is not the person who comes: ${found.join(', ')}. If the person has changed, run ${AGAIN[page]}`)
         if (to) for (const [name, png] of Object.entries({ drawing, lines, living })) writeFileSync(join(to, `wait${address.replace(/\W+/g, '-')}-${width}-${name}.png`), Buffer.from(png, 'base64'))
@@ -126,7 +127,7 @@ function watchLines(): void {
     // before that the cover is closed; in the stage it never is
     const open = cover && (cover.classList.contains('over') || cover.parentElement!.id === 'stage')
     if (open && !cover.classList.contains('over')) seen.covered++
-    if (open && lines && getComputedStyle(lines).visibility !== 'hidden' && Number(getComputedStyle(lines).opacity) * Number(getComputedStyle(cover).opacity) > 0.02) seen.over++
+    if (open && lines?.checkVisibility() && Number(getComputedStyle(lines).opacity) * Number(getComputedStyle(cover).opacity) > 0.02) seen.over++
     requestAnimationFrame(look)
   }
   requestAnimationFrame(look)
