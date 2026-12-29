@@ -1218,7 +1218,7 @@ function growShort(g: Growth): Strand[] {
     if (curly && l.column < Column.coil && (seen || l.rank > 0.6)) out[out.length - 1].slack = seen ? 0.25 : 0.4
   }
 
-  clipped(g, push, random, (q) => Math.max(whisker(spec, q), smoothstep(CUT * 2, CUT * (curly ? 1 : 1.2), lengthAt(q))) * (1 - island(spec, q)))
+  clipped(g, push, random, (q) => Math.max(whisker(spec, q), smoothstep(CUT * 2, CUT * (curly ? 1 : 1.2), lengthAt(q))) * (curly ? 1 - island(spec, q) : 1))
   sideburns(g, push, random)
   // On the forehead each stub would be a dark dot; single fine hairs make the edge there.
   stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 16, scalp.inside(q)) * smoothstep(0.4, 0.9, scalp.density(q)) : 1))
@@ -1316,7 +1316,7 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
     if (random.next() > 0.12 + 0.88 * near ** 0.7) continue
     const hair = Math.min(14, scalp.length(q)) * (0.35 + 0.65 * near)
     // Where it is sparse a patch would float by itself.
-    if (random.next() > (g.spec.crown > 0 ? lerp(smoothstep(0.55, 0.95, scalp.density(q)), scalp.rim(q) ** 3, smoothstep(40, 65, q[1])) : smoothstep(0.35, 0.8, scalp.density(q))) * smoothstep(9, 20 + 5 * low, d)) {
+    if (random.next() > (g.spec.crown > 0 ? lerp(smoothstep(0.55, 0.95, scalp.density(q)), scalp.rim(q) ** (paleness(g.spec.grey) > 0.5 ? 5 : 3), smoothstep(40, 65, q[1])) : smoothstep(0.35, 0.8, scalp.density(q))) * Math.max(0, 1 - 2.5 * island(g.spec, q)) * smoothstep(9, 20 + 5 * low, d)) {
       // The last ones are the finest, or they would be dark dots on the forehead.
       const last = smoothstep(0, 9, scalp.inside(q)) * smoothstep(0.1, 0.6, scalp.density(q))
       // Four on one spot would be a little island where the next is far away.

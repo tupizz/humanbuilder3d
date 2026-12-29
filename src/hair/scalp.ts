@@ -72,7 +72,7 @@ export const whisker = (spec: HairSpec, q: V3) => (spec.cut === 'tied' ? smooths
 /** 1 where the hair over the forehead is left as an island before a bare crown: single hairs, no locks and no shade. */
 export function island({ crown, curl }: HairSpec, q: V3): number {
   const wide = curl === 'curly' ? lerp(60, 72, smoothstep(86, 98, q[1])) : lerp(60, 76, smoothstep(65, 90, q[1]))
-  return smoothstep(0, 0.15, crown) * smoothstep(5, 27, q[2]) * smoothstep(wide, wide - 14, Math.abs(q[0]))
+  return smoothstep(0, 0.15, crown) * (curl === 'curly' ? smoothstep(5, 27, q[2]) : smoothstep(-12, 10, q[2])) * smoothstep(wide, wide - 14, Math.abs(q[0]))
 }
 
 /** How far the hair of the temple goes on in front of a point, mm, at most 60. The line runs nearly straight down there, so `inside` grows far too fast behind it. */
