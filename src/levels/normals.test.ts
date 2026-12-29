@@ -54,9 +54,11 @@ describe('somebody who comes nearer', () => {
     near.pose(swung(0.5), 0)
     other.show(1)
     other.pose(swung(0.5), 0, {}, 0.002)
-    expect(other.live.array).not.toEqual(near.live.array)
+    // counted, because a table of that many numbers takes minutes to print
+    const off = () => (other.live.array as Float32Array).reduce((n, x, i) => n + +(x !== near.live.array[i]), 0)
+    expect(off()).toBeGreaterThan(0)
     other.show(0)
     other.pose(swung(0.5), 0)
-    expect(other.live.array).toEqual(near.live.array)
+    expect(off()).toBe(0)
   })
 })
