@@ -212,7 +212,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
 
   const shades = parts.map((p) => shadeOf(p.name, hair!.spec))
   const greys = parts.map((p) => greyOf(p.name, hair!.spec, hair!.spec.grey))
-  // Shadow of everything on the skin.
+  // Shadow of everything on the skin; of the hair where it covers more than the page lets through.
   const S = 1200, span = Math.max(0.45, view.span * 1.2)
   const lamp = eyeAt([view.target[0] + L[0] * 2, view.target[1] + L[1] * 2, view.target[2] + L[2] * 2], view.target, S / span, true)
   const solidMap = new Float32Array(S * S).fill(Infinity), hairMap = new Float32Array(S * S).fill(Infinity)
@@ -235,7 +235,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm * beside : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
-  const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)
+  const dither = (i: number, wide: number) => (((i % wide % ss) * (ss + 1) + (((i / wide) | 0) % ss) * ss * 2) % (ss * ss) + 0.5) / (ss * ss)
   // Grain between the few coverages a pixel can hold, as on the page.
   const grain = (i: number, own: number) => {
     const v = ((((i % w) / ss) | 0) * 0.06711056 + ((((i / w) | 0) / ss) | 0) * 0.00583715) % 1
@@ -244,7 +244,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   for (const p of parts) {
     if (p.name !== 'head') continue
     const t = turned(p.ribbons, lamp, 0.5, p.wide, p.soft, hair!.spec.cut === 'tied')
-    raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > dither(i, S, 1)) hairMap[i] = z })
+    raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > 0.4) hairMap[i] = z })
   }
 
   const depth = new Float32Array(w * h).fill(Infinity)
@@ -269,11 +269,11 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     const d: V = [p[0] - lamp.at[0], p[1] - lamp.at[1], p[2] - lamp.at[2]]
     const x = S / 2 + dot(d, lamp.right) * lamp.focal, y = S / 2 - dot(d, lamp.up) * lamp.focal, z = dot(d, lamp.to)
     let lit = 0
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const u = (x + i * 2.5) | 0, v = (y + j * 2.5) | 0
+    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
+      const u = (x + i) | 0, v = (y + j) | 0
       if (u < 0 || v < 0 || u >= S || v >= S || z < map[v * S + u] + bias) lit++
     }
-    return lit / 9
+    return lit / 49
   }
   for (let i = 0; i < w * h; i++) {
     const px = (((i / w) | 0) / ss | 0) * width + (((i % w) / ss) | 0)
