@@ -50,9 +50,9 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // In front of the ear long white hair falls clear of its first centimetres, and white roots there would be a grey smudge on the temple.
     const clear = flat || hung ? 1 - pale * bare * smoothstep(28, 45, Math.abs(q[0])) * smoothstep(22, 8, d) : 1
     const density = clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare + 12 * low, d)))
-    // Where the crown has thinned white hairs stand on bare skin, and neither shade it nor light it. Dark ones shade it the more the closer they stand.
+    // Where the crown has thinned white hairs stand on bare skin, and neither shade it nor light it. Dark ones shade it only where they already lie over it, or the shade would end before them as the edge of a cap.
     const cropped = spec.cut === 'short'
-    const sown = (cropped && gone ? lerp(scalp.rim(q) ** (spec.curl === 'curly' ? 1.8 : 1.3), scalp.rim(q) ** 4, pale) * (1 - island(spec, q)) : 1) * (cropped && q[2] > 0 ? 1 - Math.max(pale, gone) * smoothstep(35, 50, Math.abs(q[0])) * smoothstep(lerp(20, lerp(60, 52, pale), gone), lerp(6, lerp(10, 28, pale), gone), before(scalp, q)) : 1)
+    const sown = (cropped && gone ? lerp(smoothstep(1 - 0.85 * spec.crown, 1, scalp.density(q)) ** 1.4, scalp.rim(q) ** 4, pale) * (1 - island(spec, q)) : 1) * (cropped && q[2] > 0 ? 1 - Math.max(pale, gone) * smoothstep(35, 50, Math.abs(q[0])) * smoothstep(lerp(20, lerp(60, 52, pale), gone), lerp(6, lerp(10, 28, pale), gone), before(scalp, q)) : 1)
     // The first hairs of a white head stand on bare skin: painted white before the locks close over it, that is a band round the face.
     const roots = tied ? smoothstep(14, 32, d) : smoothstep(1, 8, d)
     const beard = beardShare(places, spec, p, i, person.seed)
