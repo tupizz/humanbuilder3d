@@ -10,7 +10,7 @@ import {
 import { bone } from '../body/skeleton.ts'
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
-import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../hair/color.ts'
+import { amongDark, floorOf, glossOf, greyOf, grownOut, shadeOf } from '../hair/color.ts'
 import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, LONE, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
@@ -263,6 +263,7 @@ function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typ
     materials, kinds, soft, wide, firm,
     grey(share: number) {
       grey.value = greyOf(name, worn, share)
+      if (name !== 'beard') white.value.setRGB(...amongDark(worn, share))
       shade.value = shadeOf(name, { ...worn, grey: share })
     },
     wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>) {

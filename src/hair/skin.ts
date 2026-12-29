@@ -4,7 +4,7 @@ import { lerp, smoothstep, type V3 } from '../head/math.ts'
 import type { Head } from '../head/head.ts'
 import type { Person } from '../person/person.ts'
 import type { SkinPaint } from '../skin/paint.ts'
-import { blondness, evenTone } from './color.ts'
+import { blondness, evenTone, paleness } from './color.ts'
 import { beardShare, browShade } from './facial.ts'
 import { placesOf } from './places.ts'
 import { nape, planted, scalpOf, shavedShare, whisker } from './scalp.ts'
@@ -16,7 +16,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const places = placesOf(head)
   const scalp = scalpOf(places, spec, person.seed)
   // Before white hair the skin itself is what a gap may show; a dark one would be a hole.
-  const pale = Math.min(1, 1.6 * spec.grey)
+  const pale = paleness(spec.grey)
   // What shines back from under white hair is white. It lies in the shade of the hair, so it is never lighter than that.
   // Seen between pulled, clipped or flat hairs the colour of the hair alone would look orange on the skin.
   const flat = (spec.cut === 'medium' || spec.cut === 'long') && (spec.curl === 'straight' || spec.curl === 'wavy') && spec.parting !== null
