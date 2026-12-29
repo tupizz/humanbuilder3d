@@ -197,6 +197,8 @@ const LINING = 1.9
 const SHELL = 0.8, LEFT = 1.2
 /** how far up hair looks where it lies on the top of the head, which is seen along its surface and right as it is */
 const CROWN = [0.35, 0.7] as const
+/** metres over the middle of the head from which it is right as well: up there runs the band of the shine, which would blink in single pixels if it stood out more */
+const TOP = [0.015, 0.06] as const
 /** share of its width with which a patch beside the parting starts */
 const NARROW = 0.5
 /** metres in which a spring of full width winds through its column once */
@@ -316,7 +318,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       // What a loc hides lies behind it, so the light on its outer side stays as it is.
       if (s.column === Column.loc && d[0] < SOLID) (less += SOLID - d[0]), (d[0] = SOLID)
       if (loose) {
-        const out = 1 - smoothstep(...CROWN, ny), told = less * (1 - SHELL * out)
+        const out = (1 - smoothstep(...CROWN, ny)) * (1 - smoothstep(...TOP, p[c + 1] - centre[1])), told = less * (1 - SHELL * out)
         d[0] = Math.max(d[0] - SHELL * out * less, told + LEFT * out)
         less = told
       }
