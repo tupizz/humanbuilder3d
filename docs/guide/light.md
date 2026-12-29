@@ -53,7 +53,6 @@ sun.position.set(2, 4, 3)
 sun.castShadow = true
 sun.shadow.mapSize.set(2048, 2048)
 Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 1, far: 10 })
-sun.shadow.normalBias = 0.02
 scene.add(floor, sun, new THREE.HemisphereLight('#fff', '#8a8178', 1.5))
 
 const people = await People.create({ renderer, camera })
@@ -71,11 +70,12 @@ People cast and receive shadows by themselves. The light, the floor and the rend
 ## A shadow that suits people
 
 The defaults of three.js are too coarse for a face.
-Three settings matter:
+Two settings matter:
 
 - `mapSize` is the number of pixels in the shadow. The default is 512, and at that size the shadow of the chin on the neck comes out too short. The example uses 2048.
 - `shadow.camera` is the area those pixels are spread over. Keep it as small as the place where people walk. Here it is 5 m wide, so one pixel covers about 2.4 mm. People outside of it have no shadow.
-- `normalBias` reads the shadow a little off the surface. Without it, dark stripes show on skin and clothes. If 0.02 leaves stripes, raise it in small steps. Too much of it separates the shadow from the feet.
+
+The light needs no `bias` or `normalBias` for people: their skin, hair and clothes read the shadow a little off their surface by themselves.
 
 When people walk far, keep the shadow settings from above and move the light along:
 

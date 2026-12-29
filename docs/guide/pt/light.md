@@ -53,7 +53,6 @@ sun.position.set(2, 4, 3)
 sun.castShadow = true
 sun.shadow.mapSize.set(2048, 2048)
 Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 1, far: 10 })
-sun.shadow.normalBias = 0.02
 scene.add(floor, sun, new THREE.HemisphereLight('#fff', '#8a8178', 1.5))
 
 const people = await People.create({ renderer, camera })
@@ -71,11 +70,12 @@ As pessoas já projetam e recebem sombras. A luz, o chão e o renderer precisam 
 ## Uma sombra que serve para pessoas
 
 Os padrões do three.js são grosseiros demais para um rosto.
-Três ajustes importam:
+Dois ajustes importam:
 
 - `mapSize` é o número de pixels da sombra. O padrão é 512 e, nesse tamanho, a sombra do queixo no pescoço sai curta demais. O exemplo usa 2048.
 - `shadow.camera` é a área em que esses pixels se espalham. Deixe essa área tão pequena quanto o lugar onde as pessoas andam. Aqui ela tem 5 m de largura, então um pixel cobre cerca de 2,4 mm. Quem está fora dela não tem sombra.
-- `normalBias` lê a sombra um pouco afastada da superfície. Sem ele, aparecem listras escuras na pele e nas roupas. Se 0.02 ainda deixa listras, aumente aos poucos. Um valor alto demais separa a sombra dos pés.
+
+A luz não precisa de `bias` nem de `normalBias` para as pessoas: a pele, o cabelo e as roupas já leem a sombra um pouco afastada da superfície.
 
 Quando as pessoas andam para longe, mantenha os ajustes de sombra acima e leve a luz junto:
 

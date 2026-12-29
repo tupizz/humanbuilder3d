@@ -24,11 +24,10 @@ O seu renderer é um `WebGLRenderer`. A página [Se o seu projeto usa WebGLRende
 O seu bundler ou servidor não levou junto os arquivos da biblioteca.
 Copie os arquivos para a sua pasta pública e passe `base`, como mostra [Servir os arquivos de outro endereço](serving-files.md).
 
-## Listras escuras nas roupas e na pele
+## A sombra embaixo do queixo sai curta ou com a borda serrilhada
 
-A sombra da sua luz cai na mesma superfície que a projeta.
-O three.js começa com uma sombra grosseira sobre uma área grande, e é assim que ela fica em pessoas.
-Deixe a sombra mais fina, desenhe só onde as pessoas estão e leia um pouco afastado da superfície:
+O three.js começa com uma sombra grosseira sobre uma área grande, grosseira demais para um rosto.
+Deixe a sombra mais fina e desenhe só onde as pessoas estão:
 
 ```ts
 const sun = new THREE.DirectionalLight('#fff', 3)
@@ -36,7 +35,6 @@ sun.position.set(2, 4, 3)
 sun.castShadow = true
 sun.shadow.mapSize.set(2048, 2048)
 Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 1, far: 10 })
-sun.shadow.normalBias = 0.02
 scene.add(sun)
 ```
 

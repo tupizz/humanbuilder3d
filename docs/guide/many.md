@@ -142,7 +142,7 @@ Nothing has been measured on a phone.
 | What | Cost |
 | --- | --- |
 | The data, once | about 6 MB, and 1.3 MB for the worker |
-| Making one person | 0.8 to 1 second, in the worker, so the page goes on |
+| Making one person | 1.7 to 1.9 seconds, mostly in the worker, so the page goes on |
 | Hair, brows, lashes and beard of one head seen close | 42,400 to 56,900 triangles and 5.7 to 7.2 MB, for three heads with an earlier version of the hair |
 | Moving and drawing one whole person, for each picture | not measured |
 | The number of people a scene can hold | not measured |

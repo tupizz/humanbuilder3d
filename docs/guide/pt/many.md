@@ -142,7 +142,7 @@ Nada foi medido em celular.
 | O quê | Custo |
 | --- | --- |
 | Os dados, uma vez | cerca de 6 MB, mais 1,3 MB do worker |
-| Criar uma pessoa | de 0,8 a 1 segundo, no worker, então a página continua |
+| Criar uma pessoa | de 1,7 a 1,9 segundo, quase tudo no worker, então a página continua |
 | Cabelo, sobrancelhas, cílios e barba de uma cabeça vista de perto | de 42.400 a 56.900 triângulos e de 5,7 a 7,2 MB, em três cabeças com uma versão anterior do cabelo |
 | Mover e desenhar uma pessoa inteira, por quadro | não medido |
 | Quantas pessoas cabem em uma cena | não medido |

@@ -26,13 +26,11 @@ floor.receiveShadow = true
 const sun = new THREE.DirectionalLight('#fff', 3)
 sun.position.set(2, 4, 3)
 sun.castShadow = true
-// a fine shadow, drawn only where the people are,
-// and read a little off their skin
+// a fine shadow, drawn only where the people are
 sun.shadow.mapSize.set(2048, 2048)
 Object.assign(sun.shadow.camera, {
   left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 1, far: 10,
 })
-sun.shadow.normalBias = 0.02
 scene.add(floor, sun, new THREE.HemisphereLight('#fff', '#8a8178', 1.5))
 
 const resize = () => {

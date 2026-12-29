@@ -24,11 +24,10 @@ Your renderer is a `WebGLRenderer`. [webgl-renderer.md](webgl-renderer.md) says 
 Your bundler or server did not take the files of the library along.
 Copy them to your public folder and pass `base`, as [serving-files.md](serving-files.md) shows.
 
-## Dark stripes on the clothes and the skin
+## The shadow under the chin is too short, or its edge is ragged
 
-The shadow of your light falls on the very surface that casts it.
-three.js starts with a coarse shadow over a wide area, and this is how it looks on people.
-Make the shadow finer, draw it only where the people are, and read it a little off the surface:
+three.js starts with a coarse shadow over a wide area, too coarse for a face.
+Make it finer, and draw it only where the people are:
 
 ```ts
 const sun = new THREE.DirectionalLight('#fff', 3)
@@ -36,7 +35,6 @@ sun.position.set(2, 4, 3)
 sun.castShadow = true
 sun.shadow.mapSize.set(2048, 2048)
 Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 1, far: 10 })
-sun.shadow.normalBias = 0.02
 scene.add(sun)
 ```
 

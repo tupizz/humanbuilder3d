@@ -38,7 +38,6 @@ createRoot(document.getElementById('root')!).render(
         intensity={3}
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-normalBias={0.02}
       >
         <orthographicCamera
           attach="shadow-camera"
