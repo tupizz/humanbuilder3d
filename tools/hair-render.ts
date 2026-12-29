@@ -302,13 +302,15 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const root = s.stubble ? o * s.stubble[A] + u * s.stubble[B] + v * s.stubble[C] : 0
         // As in src/render/skin.ts: what lies deep is darker, gets less of the sky and does not shine.
         const deep = s.cavity ? o * s.cavity[A] + u * s.cavity[B] + v * s.cavity[C] : 0
+        // As in src/render/light.ts: where hair stands on the skin only the light that falls straight into it gets down.
+        const parted = (facing: number) => (hair && hair.spec.cut !== 'shaved' && hair.spec.cut !== 'bald' ? 1 - step(0.35, 0.8, root) * (1 - step(0.55, 0.9, facing)) : 1)
         const shine = 0.03 * (1 - 0.95 * deep) * clamp(dot(N, unit([L[0] + V_[0], L[1] + V_[1], L[2] + V_[2]]))) ** 14
         for (let k = 0; k < 3; k++) {
           let base = o * s.colors[A * 3 + k] + u * s.colors[B * 3 + k] + v * s.colors[C * 3 + k]
           if (hair) base += (hair.colors.head[k] - base) * Math.min(1, root * 0.3)
           base *= 1 - 0.38 * deep
           const soft = clamp((nl + wrap[k]) / (1 + wrap[k])) ** 1.25
-          c[k] = (base / Math.PI) * (key[k] * soft * lit + ambient[k] * (1 - 0.6 * deep)) + key[k] * shine * lit * step(0, 0.2, nl) + (base / Math.PI) * rim[k] * clamp((nr + wrap[k]) / (1 + wrap[k])) ** 1.25 * behind
+          c[k] = (base / Math.PI) * (key[k] * soft * lit * parted(nl) + ambient[k] * (1 - 0.6 * deep)) + key[k] * shine * lit * parted(nl) * step(0, 0.2, nl) + (base / Math.PI) * rim[k] * clamp((nr + wrap[k]) / (1 + wrap[k])) ** 1.25 * behind * parted(nr)
         }
       } else {
         const { ribbons: r, color } = parts[id - 100], t2 = turnedParts[id - 100]
