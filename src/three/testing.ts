@@ -4,7 +4,7 @@ import { Worker as Thread, type Transferable } from 'node:worker_threads'
 import { People, type PeopleOptions } from './people.ts'
 
 /** Files by `file:` addresses, which the fetch of Node refuses. */
-const FETCH = `{ const real = globalThis.fetch; globalThis.fetch = async (url, ...more) => String(url).startsWith('file:') ? new Response(await (await import('node:fs/promises')).readFile(new URL(url))) : real(url, ...more) }`
+const FETCH = `{ const real = globalThis.fetch; globalThis.fetch = async (url, ...more) => String(url).startsWith('file:') ? import('node:fs/promises').then(async ({ readFile }) => { const bytes = await readFile(new URL(url)); return new Response(bytes, { headers: { 'content-length': bytes.length } }) }) : real(url, ...more) }`
 const INSIDE = `${FETCH}
 const { parentPort } = await import('node:worker_threads')
 globalThis.self = globalThis

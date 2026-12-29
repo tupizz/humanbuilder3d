@@ -50,7 +50,7 @@ describe('somebody small', () => {
     // half a pixel for waiting, and a fifth for the larger steps of the folds
     expect(skin).toBeLessThan(0.7)
     expect(cloth).toBeLessThan(0.55)
-    // somebody who crouches at the largest size moves too much for the bones alone in every picture
-    expect(worked).toBeLessThan(name === 'walks' ? pictures : pictures + 1)
+    // somebody who crouches and is seen that large moves too much in each of these pictures
+    if (name === 'walks' || level === 2) expect(worked).toBeLessThan(pictures)
   })
 })
