@@ -112,7 +112,7 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
   const lap = yield* gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
   // and its back comes up with the back that bends
-  const seat = yield* gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.02 * smooth(0, -0.06, P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.25)))
+  const seat = yield* gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.04 * smooth(0.02, -0.15, P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.25)))
   yield
   const level = hung(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => smooth(hips + 0.1, hips + 0.02, P[v * 3 + 1])), 12)
   yield

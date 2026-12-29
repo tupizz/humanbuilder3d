@@ -161,8 +161,8 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]
     far.fill(Infinity)
     for (const o of drawn) {
-      // a thigh that comes up brings what lay lower
-      const under = y - Q[o * 3 + 1], d = (x - Q[o * 3]) ** 2 + (under > 0 ? 0.15 * under : under) ** 2 + (z - Q[o * 3 + 2]) ** 2
+      // a thigh that comes up brings what lay lower, and a shirt that is drawn up meets what lay higher
+      const under = y - Q[o * 3 + 1], d = (x - Q[o * 3]) ** 2 + (under > 0 ? 0.15 * under : Math.min(0, under + 0.05)) ** 2 + (z - Q[o * 3 + 2]) ** 2
       if (d >= far[NEAR - 1]) continue
       let k = NEAR - 1
       for (; k && far[k - 1] > d; k--) (far[k] = far[k - 1]), (found[k] = found[k - 1])
@@ -217,6 +217,8 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
       beside.forEach((list, i) => { let s = push[i]; for (const j of list) s += push[j]; next[i] = s / (list.length + 1) })
       ;[push, next] = [next, push]
     }
+    // but where it lies on what is beneath, never into that
+    for (let i = 0; i < push.length; i++) push[i] = Math.max(push[i], need[i] - 0.005 - 0.03 * (1 - weight[i] / WEIGHT))
     who.forEach((v, i) => { const much = share(v); for (let k = 0; k < 3; k++) top[v * 3 + k] += much * push[i] * way[i * 3 + k] })
   }
 }
@@ -358,10 +360,10 @@ export function lifted(shoulder: Vec3, elbow: Vec3, down: Vec3): number {
 }
 
 /** How much a point of the shirt at depth `z` rides up with the lap: all in front, less and less round the side to the back. */
-export const onLap = (z: number) => smooth(-0.15, 0.09, z)
+export const onLap = (z: number) => { const t = Math.min(1, Math.max(0, (z + 0.16) / 0.25)); return 0.7 * t + 0.3 * t * t * (3 - 2 * t) }
 
 /** Triangles of the garment beneath that lie well inside the hem of the one above, which rises with the arms and, in front, on the lap. */
 export function tucked(below: Garment, hem: number): Uint8Array {
   const P = below.positions
-  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.078 + 0.12 * smooth(-0.09, 0.03, P[v + 2]) }))
+  return Uint8Array.from({ length: below.indices.length / 3 }, (_, t) => +[0, 1, 2].every((k) => { const v = below.indices[t * 3 + k] * 3; return P[v + 1] > hem + 0.08 + 0.12 * smooth(-0.13, 0.02, P[v + 2]) }))
 }
