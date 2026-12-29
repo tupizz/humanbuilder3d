@@ -458,19 +458,23 @@ test.each([['small', 1.5], ['old', 2.2], ['old', 3], ['old', 3.7], ['man', 2.2],
   expect(box.at[1]).toBeCloseTo(LARGE[1] / 2, 3)
 })
 
-// a heavy box is slow to rise, and that slowness went on once it was there: they stood for a second before the walk they had been asked for
-test.each(WHO)('%s sets off soon after a heavy box is up', (name) => {
-  const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(1)), box: Thing = { size: LARGE, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }, highs: number[] = []
+// Whoever had a heavy box stood there with it: while it was slow to rise and was up already, while hands went to its middle, and while they made up their mind how to set it down.
+test.each([...WHO, 'small', 'small', 'man', 'old'].map((name, i) => [name, i < WHO.length ? 1 : i - 3] as const))('%s, %s, stands no longer than a second with a heavy box before the first step and after the last, and one hand has it all the time', (name, seed) => {
+  const own = createPerson(seed, FIVE[name as keyof typeof FIVE] as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(seed)), box: Thing = { size: LARGE, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }, now: Now[] = []
   m.advance(1 / FPS)
   m.prepare('lift', box)
   m.act()
-  while (highs.length < 10 * FPS && !((highs.at(-1) ?? 0) > 0.7)) m.advance(1 / FPS), highs.push(box.at[1])
+  const tick = () => { now.push({ frame: m.advance(1 / FPS), box: { ...box, at: [...box.at] }, soles: m.soles() }); return now.at(-1)! }
+  while (now.length < 10 * FPS && !(box.at[1] > 0.7)) tick()
+  const asked = now.length, aloft = (n: Now) => SIDES.some((s) => !n.frame.contact[s])
   m.command({ action: 'walk' })
-  const from = m.current.com[2]
-  while (highs.length < 15 * FPS && m.current.com[2] < from + 0.3) m.advance(1 / FPS), highs.push(box.at[1])
-  const up = highs.findIndex((y) => y > highs.at(-1)! - 0.05)
-  // hands that have to move below it take a second more
-  expect((highs.length - up) / FPS).toBeLessThan(box.place![0] === box.place![1] ? 2.5 : 3.4)
+  for (let steps = 0; steps < 2 && now.length < 20 * FPS; ) { const was = now.at(-1)!, n = tick(); steps += SIDES.filter((s) => n.frame.contact[s] && !was.frame.contact[s]).length }
+  m.putDown()
+  while (now.length < 30 * FPS && box.at[1] > LARGE[1] / 2 + 0.01) tick()
+  const high = (n: Now) => n.box.at[1], off = now.findIndex((n, i) => i > asked && aloft(n)), last = now.findLastIndex(aloft), top = Math.max(...now.slice(last).map(high))
+  expect((off - now.findIndex((n, i) => i >= asked && high(n) > high(now[off]) - 0.05)) / FPS).toBeLessThan(1.1)
+  expect((now.findIndex((n, i) => i > last && high(n) < top - 0.05) - last) / FPS).toBeLessThan(1.25)
+  for (const n of now.slice(asked, last + 1)) expect(SIDES.some((s) => bears(n, s))).toBe(true)
 })
 
 describe.each(BOTH)('put down, a %s', (_, size, mass) => {
@@ -482,14 +486,14 @@ describe.each(BOTH)('put down, a %s', (_, size, mass) => {
     m.advance(LIFTED)
     m.command({ action: 'walk' })
     m.advance(3)
-    const tall = m.current.world.position[bone('head')][1]
+    const tall = m.current.world.position[bone('head')][1], had = box.place?.[1]
     m.putDown()
     for (let i = 0; i < 11 * FPS; i++) now.push({ frame: m.advance(1 / FPS), box: { ...box, at: [...box.at] }, soles: m.soles() })
     const lies = now.findIndex((n) => n.box.at[1] < size[1] / 2 + 0.0005), { frame } = now.at(-1)!
     expect(lies).toBeGreaterThan(FPS)
-    // nobody stands there looking at it: it is on its way down soon after they begin, a second later where the hands have to move below it first
+    // nobody stands there looking at it: it is on its way down soon after they begin, and hands that have to move below it did so before
     const begins = now.findIndex((n) => n.frame.state === 'crouch'), goes = now.findIndex((n, i) => i > begins && n.box.at[1] < now[begins].box.at[1] - 0.05)
-    expect((goes - begins) / FPS).toBeLessThan(mass > 10 && box.place![0] !== box.place![1] ? 3 : 2)
+    expect((goes - begins) / FPS).toBeLessThan(2)
     // it never goes into the floor, and once it lies there nothing moves it
     expect(Math.min(...now.map((n) => n.box.at[1]))).toBeGreaterThan(size[1] / 2 - 0.0005)
     expect(Math.max(...now.slice(lies).map((n) => Math.hypot(...n.box.at.map((v, k) => v - now[lies].box.at[k]))))).toBeLessThan(0.001)
@@ -501,7 +505,7 @@ describe.each(BOTH)('put down, a %s', (_, size, mass) => {
     // in both hands until it lies there, and neither thrown nor dropped
     const f: Film = { rig, now: now.slice(0, lies), walk: 0, stop: 0, person: m }, { off, wander } = hands(f), { push, snap } = jolts({ ...f, now })
     if (mass < 10) { expect(off).toBeLessThan(0.012); expect(wander).toBeLessThan(0.02) }
-    // below a heavy one the palms turn on its edge as the arms get long: they bear it all the way, and do not go along it but for hands that had moved below it once it was up, one at a time
+    // below a heavy one the palms turn on its edge as the arms get long: they bear it all the way, and do not go along it but for hands that go back to where they took it, one at a time
     else {
       const down = f.now.filter((n) => n.box.roll === 0 && over(n.box) > 0.045), along = SIDES.map((s) => down.map((n) => into(n.box, palmOf(rig, n.frame, s))[2])), moves = along.map((z) => z.map((v, i) => i > 0 && Math.abs(v - z[i - 1]) * FPS > 0.05))
       for (const [i, n] of down.entries()) {
@@ -509,7 +513,7 @@ describe.each(BOTH)('put down, a %s', (_, size, mass) => {
         for (const [k, s] of SIDES.entries()) if (!moves[k][i]) expect(bears(n, s) || presses(f, n, s)).toBe(true)
         expect(moves[0][i] && moves[1][i]).toBe(false)
       }
-      if (box.place![0] === box.place![1]) for (const z of along) expect(Math.max(...z) - Math.min(...z)).toBeLessThan(0.015)
+      if (box.place![0] === had) for (const z of along) expect(Math.max(...z) - Math.min(...z)).toBeLessThan(0.015)
     }
     expect(push).toBeLessThan(0.9)
     expect(snap).toBeLessThan(0.5)

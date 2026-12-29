@@ -224,7 +224,7 @@ const TAKES = { each: 0.08, old: { down: 0.35, up: 0.18 } }
 /** One of the two recordings of a crouch begins with the hips already low, `bent` of the leg under their height at the end, and there somebody upright gets
  *  `bows` seconds more to come to it. The other begins upright, bows first and then went down in two thirds of the time of the first: it takes `slower` times as long. */
 const DROP = { bent: 0.16, bows: 0.5, slower: 1.35 }
-export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; /** the recording that is of */ by?: Recorded; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** set down instead of taken up */ down?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number; /** how high over the hips the box is carried */ stays?: number; /** the hands go below it */ under?: boolean; /** the best place along it that they get to */ place?: number; worn?: Worn }
+export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; /** the recording that is of */ by?: Recorded; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to the right shoulder */ up?: boolean; /** set down instead of taken up */ down?: boolean; /** whoever walks with it takes the hands to where they set it down */ carried?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number; /** how high over the hips the box is carried */ stays?: number; /** the hands go below it */ under?: boolean; /** the best place along it that they get to */ place?: number; worn?: Worn }
 
 /** Somebody who stays down, or upright with a box, our choice: seconds until they sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
 const DOWN = { after: 0.7, breath: 1.3, aside: 0.004, back: 0.005 }
@@ -257,6 +257,10 @@ const RISES = [1.4, 0.69] as const
 const TAKEN = 0.7
 /** and how much lower a box is than where it is carried once it is on its way, metres */
 const NEAR = 0.05
+/** how long before the body has come to rest with it somebody may set off, seconds */
+const EARLY = 0.42
+/** and how long before that somebody begins who sets it down, seconds */
+const SOON = 0.2
 /** and how many times as long as up it takes down, our choice: nobody was recorded who set one down */
 const EASY = 1.25
 
@@ -377,7 +381,7 @@ export class Acting extends Playing {
       this.back = plan.back
       this.way = plan.way
       const { place } = plan.way
-      this.way.stays = a.down && a.thing.place ? a.thing.place[1] : place < SHIFTS.far ? SHIFTS.to : place
+      this.way.stays = a.carried ? place : a.down && a.thing.place ? a.thing.place[1] : place < SHIFTS.far ? SHIFTS.to : place
       // no faster than its weight allows
       const { from, to, y } = plan.way, step = (to - from) / (y.length - 1), fastest = Math.max(...y.map((v, i) => (i ? (v - y[i - 1]) / step : 0)))
       this.slow = Math.max(this.slow, fastest / mix(RISES[0], RISES[1], smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.15)))
@@ -407,16 +411,24 @@ export class Acting extends Playing {
       this.top = { shoulder: S, from: this.way.to - 0.35, at: [x - HOIST.beside - d / 2, S[1] + HOIST.shoulder + h / 2, S[2] + Math.max(HOIST.front - w / 2, HOIST.rear - w / 2 > 0 ? 0 : HOIST.rear - w / 2)], z: [] }
       this.top.z = this.overGround(this.top.at, a.thing)
     }
-    if (a.down && this.way) {
-      const from = [...a.thing!.at], yaw = a.thing!.yaw
-      this.t = this.held
-      if (this.way.under) this.tips = ROCKS.all
-      this.carry()
-      this.down = { off: from.map((v, k) => v - a.thing!.at[k]) as Vec3, goes: [0, 0, 0], since: 0, free: 0 }
-      this.carry()
-      a.thing!.yaw = yaw
-    } else if (a.thing) this.carry()
+    if (!a.down && a.thing) this.carry()
     return this
+  }
+  /** where along the box the hands have to be */
+  get place() {
+    return this.way!.place
+  }
+  /** It begins to go down, from where it is now. */
+  begins() {
+    const thing = this.thing!, from = [...thing.at], { yaw } = thing
+    // from just before it leaves the belly, unless the hands have to go somewhere else first
+    this.t = this.held
+    if (this.moved === Infinity) this.t = Math.min(this.t, this.near + SOON)
+    if (this.way!.under) this.tips = ROCKS.all
+    this.carry()
+    this.down = { off: from.map((v, k) => v - thing.at[k]) as Vec3, goes: [0, 0, 0], since: 0, free: 0 }
+    this.carry()
+    thing.yaw = yaw
   }
   /** The way of the box over the ground: it stays at the body, which leaves it room, and goes back over the shoulder once it is higher than that and beside the head. */
   private overGround(to: Vec3, box: Thing): number[] {
@@ -480,7 +492,11 @@ export class Acting extends Playing {
   }
   /** With a box in both hands before the belly, come to rest. */
   override get laden() {
-    return !!this.way && !this.down && !this.top && this.t >= this.held
+    return !!this.way && !this.down && !this.top && this.t >= this.way.to - EARLY
+  }
+  override get moved() {
+    const { under, place, stays, to } = this.way!
+    return under && place !== stays ? this.t - to : Infinity
   }
   /** how far the hips stay back for both weights to be over the feet, as People does it for `look().load` */
   borne(com: Vec3): [number, number] {
@@ -515,7 +531,7 @@ export class Acting extends Playing {
     const { down, piece, way } = this, { from, under } = way!, last = Math.min(0, this.come.begin)
     down!.since += dt
     // as slow with a heavy box as on the way up, once it goes down: nobody waits with it at the belly, and back up with free hands at the pace of the one who was recorded
-    let rate = smooth(down!.since / 0.5) / mix(1, EASY * this.slow, smooth((this.t - piece.low) / 0.25) * (1 - smooth((this.t - this.near) / 0.25)))
+    let rate = smooth(down!.since / 0.5) / mix(1, EASY * this.slow, smooth((this.t - piece.low) / 0.25) * (1 - smooth((this.t - this.near + 0.04) / 0.12)))
     if (under && this.tips > 0) {
       if (this.t - from < 0.03) this.tips -= dt
       rate *= clamp((this.t - from) / 0.05, 0, 1)
@@ -760,7 +776,9 @@ export class Acting extends Playing {
       }
       if (worst > CUTS) return undefined
     }
-    return { deep, extra, back, way: { from, to: from + span, x, y: [y0, ...soft(y).slice(1)], z, grip, under, bent, place, stays: place } }
+    // it comes to where it stays, and leaves it, without a corner
+    const once = [y0, ...soft(y).slice(1)], round = soft(soft(soft(once)))
+    return { deep, extra, back, way: { from, to: from + span, x, y: once.map((v, i) => mix(v, round[i], smooth((v - end) / 0.08 + 1.5))), z, grip, under, bent, place, stays: place } }
   }
   /** how much of the way up is done */
   private get up() {

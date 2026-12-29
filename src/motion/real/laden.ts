@@ -7,11 +7,11 @@
  */
 
 import type { Vec3 } from '../../person/vec.ts'
-import { mix } from '../../person/person.ts'
+import { clamp, mix } from '../../person/person.ts'
 import type { FootShape } from '../feet.ts'
 import type { Rig } from '../solver.ts'
 import { bones, Room, type Thing } from './acting.ts'
-import { below, gripOf, handOn, HANGS, heavy, sides } from './clasp.ts'
+import { below, gripOf, handOn, HANGS, heavy, shifted, SHIFTS, sides, type Clasp } from './clasp.ts'
 import type { Gait } from './gait.ts'
 import { handFrame } from './hand.ts'
 import { deg, follow, G, gentle, SIDES, wrap, type Side } from './legs.ts'
@@ -90,6 +90,10 @@ export function* stays(rig: Rig, shape: FootShape, thing: Thing, rest: Body, wal
   return (yield* carried(rig, shape, thing, rest, walk, heavy(thing.mass, rig.measures.weight) ? h / 2 - 0.03 : 0.1 * (thigh + shin) + h / 2 - gripOf(h))).up
 }
 
+/** how far a hand goes below a box in the time of `SHIFTS`, metres: a shorter way takes less */
+const WAY = 0.06
+interface Moves { from: number; to: number; at: number; back: boolean; /** where they go on to from there */ on?: number; /** a short way takes less time, times as quick */ quick?: number }
+
 export class Laden {
   readonly thing: Thing
   readonly much: number
@@ -100,7 +104,11 @@ export class Laden {
   private readonly leg: number
   private readonly near: boolean
   /** how each hand has the box, seen by the box */
-  private readonly hands: Record<Side, Pick<Hold, 'palm' | 'out' | 'along' | 'elbow'>>
+  private hands: Record<Side, Pick<Hold, 'palm' | 'out' | 'along' | 'elbow'>>
+  /** hands that took it further back than they carry it go to the middle one after the other, and back again before it is set down: where each stands, and how far they have got, in the seconds of `shifted` */
+  private moves?: Moves
+  private readonly clasp: Clasp
+  private readonly palm: number
   /** the middle of the hips as the arms pass it on */
   private readonly borne: { x: number; v: number }[]
   /** and what of their way has come as far as the arms */
@@ -108,7 +116,7 @@ export class Laden {
   private t = 0
 
   /** `hips` is the middle of the hip joints as posed now, `rest` the body at ease and `ankle` how high its ankles are. */
-  constructor(rig: Rig, shape: FootShape, thing: Thing, hips: Vec3, heading: number, rest: Body, walk: Gait) {
+  constructor(rig: Rig, shape: FootShape, thing: Thing, hips: Vec3, heading: number, rest: Body, walk: Gait, moved = Infinity) {
     const { thigh, shin } = bones(rig), palm = handFrame(rig, 'l').palm, clasp = claspOf(rig, thing, palm), on = (s: Side) => ({ ...handOn(thing.size, palm, s, clasp), elbow: clasp.elbow })
     this.leg = thigh + shin
     this.near = heavy(thing.mass, rig.measures.weight)
@@ -116,6 +124,10 @@ export class Laden {
     this.felt = [...hips]
     this.thing = thing
     this.hands = { l: on('l'), r: on('r') }
+    const [from, to] = thing.place ?? [0, 0]
+    if (this.near && from !== to) this.moves = { from, to, at: Math.min(moved, SHIFTS.all), back: false }
+    this.clasp = sides(thing.size, palm, gripOf(thing.size[1]), 1)
+    this.palm = palm
     this.weight = rig.measures.weight
     this.much = burden(thing.mass, this.weight)
     this.heading = { x: heading, v: 0 }
@@ -139,10 +151,43 @@ export class Laden {
     const part = (this.thing.mass / (this.thing.mass + this.weight)) * (1 - TRUNK * gentle(this.t / COMES))
     return [part * (this.thing.at[0] - com[0]), part * (this.thing.at[2] - com[2])]
   }
+  /** Whoever is about to set it down takes the hands back to where they took it, and forth again when they walk on after all. */
+  ready(back: boolean) {
+    const m = this.moves
+    if (!m) return
+    m.back = back
+    m.on = undefined
+  }
+  /** Where they have to be for that, once it is known. */
+  reach(place: number) {
+    const m = this.moves, at = m ? m.from : this.thing.place?.[1]
+    if (!this.near || at === undefined || place === at) return
+    if (m) m.on = place
+    else this.moves = { from: place, to: at, at: SHIFTS.all, back: true }
+  }
+  /** no hand is on its way */
+  get still() {
+    const m = this.moves
+    return !m || (m.on === undefined && (m.back ? m.at <= SHIFTS.l[0] : m.at >= SHIFTS.all))
+  }
+  private move(dt: number) {
+    const { thing } = this
+    if (!this.moves || this.still) return
+    if (this.moves.on !== undefined && this.moves.at <= SHIFTS.l[0]) this.moves = { from: this.moves.on, to: this.moves.from, at: SHIFTS.all, back: true, quick: clamp(WAY / (Math.abs(this.moves.on - this.moves.from) * thing.size[2]), 1, 2.5) }
+    const m = this.moves
+    const on = dt * (m.quick ?? 1)
+    m.at = m.back ? Math.max(SHIFTS.l[0], m.at - on) : Math.min(SHIFTS.all, m.at + on)
+    thing.place = [m.from, m.back && this.still ? m.from : m.to]
+    for (const s of SIDES) {
+      const { place, off } = shifted(m.from, s, m.at, m.to), clasp = below(this.clasp, thing.size, this.palm, 1, 1, place)
+      this.hands[s] = { ...handOn(thing.size, this.palm, s, clasp, off), elbow: clasp.elbow }
+    }
+  }
   /** how fast the box goes, m/s */
   goes: Vec3 = [0, 0, 0]
   /** Moves the box to where these hips have it, and says where the palms go. */
   hold(hips: Vec3, heading: number, dt: number): Record<Side, Hold> {
+    this.move(dt)
     const { thing, heading: h } = this, k = gentle(this.t / (this.near ? COMES : SETS))
     follow(h, h.x + wrap(heading - h.x), 10, dt)
     const [x, y, z] = this.from.map((v, i) => mix(v, this.to[i], k)), c = Math.cos(h.x), s = Math.sin(h.x)

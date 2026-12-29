@@ -68,7 +68,7 @@ Nobody whose recording we may use was filmed from near enough to see their hands
 - A heavy one is tipped on the floor to one side and then to the other, and each time one hand goes below the edge that is up. It leaves the floor on both hands.
 - The hands go below its middle, or a tenth to a sixth of its depth behind that, and stay at that place while it is in the air. The elbows go out to the side, and the forearms pass beside the box.
 - Whoever cannot reach so far round it has it further back. A woman of 1.50 metres takes a box of 46 by 34 centimetres about an eighth of its depth from its rear, and it passes close to her thighs on the way up. Its middle is then 10 to 13 centimetres ahead of her fingertips, so her hands have to keep it from tipping.
-- Once such a box lies against the belly, one hand after the other goes to its middle. The other hand and the belly have it meanwhile, and the trunk is up by then.
+- As such a box comes to the belly, one hand after the other goes to its middle. The other hand and the belly have it meanwhile. It begins while the trunk is still coming up and ends on the first step, and before the box is set down the hands go back during the last steps.
 - Hips bend by 126 degrees at most on the way to a box, and what is missing comes from the back, up to 64 degrees of it. After that the hips stay higher. Ours can bend by 130, and at that limit the hips jolted and the feet were pulled up to 5 cm off their place.
 - The trunk leans by up to 102 degrees. The deepest recorded stoop had 96, and short arms need the other six.
 - While the trunk comes up a heavy box hangs on long arms. The elbows bend once the trunk leans less than 25 degrees, and the lower edges come to lie across the palms, with the box against the trunk.
@@ -84,7 +84,7 @@ All of this is our choice too: we have no recording of somebody who sets a box d
 - Working out how to take a box takes up to 0.6 seconds, in pieces of a few milliseconds. Meanwhile the head goes down towards the floor where the box will be, and stays on it until the hands are there. The head turns by half of the way and leaves the rest to the eyes, up to 35 degrees.
 - Where exactly a box lies on the floor is known once that is worked out: people do not step towards a box yet.
 - `putDown` is the lift backwards, by the recording the box was taken up by, and 1.25 times as slow. Somebody who walks stops first.
-- Whoever has a box can always put it down. After a walk the feet stand closer than they did for the lift, and arms that got round it then may lack a few centimetres: then one hand after the other goes further back before the box goes down.
+- Whoever has a box can always put it down. After a walk the feet stand closer than they did for the lift, and arms that got round it then may lack a few centimetres: then one hand after the other goes further back before the box goes down. How it will be set down is worked out during the last steps, so nobody stands and waits for it.
 - A box goes on for a moment as it was going when that begins, because its owner has often just stopped.
 
 Recorded people do not agree on when the elbows bend.

@@ -452,6 +452,10 @@ export class Playing implements Source {
   get laden() {
     return false
   }
+  /** how long the hands have been on their way to where they carry it, seconds after the body came to rest: see `shifted` */
+  get moved() {
+    return Infinity
+  }
   /** what they are about to take or to set down, which is what they look at */
   get sees(): Thing | undefined {
     return undefined

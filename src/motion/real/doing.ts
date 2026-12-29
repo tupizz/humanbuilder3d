@@ -73,8 +73,9 @@ export class Doing {
   }
 
   /** The lift backwards: `thing` goes from the hands to the floor by the recording it was taken up by, which has room for it. */
-  *lowers(names: Library['names'], by: Recorded, who: Doer, thing: Thing): Work<Acting> {
+  *lowers(names: Library['names'], by: Recorded, who: Doer, thing: Thing, carried: boolean): Work<Acting> {
     const a = this.act(names, by, who, thing, false, 1, true)
+    a.carried = carried
     a.under = heavy(thing.mass, this.rig.measures.weight)
     a.place = thing.place?.[0]
     a.stays = yield* stays(this.rig, who.shape, thing, who.ease.body, who.walk)
@@ -112,8 +113,8 @@ export class Doing {
   }
 
   /** Somebody goes off with the box that is in their hands: `hips` where the middle of their hip joints is now. */
-  carries(...[thing, shape, hips, heading, rest, walk]: [Thing, FootShape, Vec3, number, Body, Gait]): Laden {
-    return new Laden(this.rig, shape, thing, hips, heading, rest, walk)
+  carries(...[thing, shape, hips, heading, rest, walk, moved]: [Thing, FootShape, Vec3, number, Body, Gait, number]): Laden {
+    return new Laden(this.rig, shape, thing, hips, heading, rest, walk, moved)
   }
 
   /** Legs that bend deeper than the solver of the engine can. */
