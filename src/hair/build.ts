@@ -58,7 +58,11 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     const d = at.isEar(at.indices[t * 3]) ? -99 : scalp.inside(scalp.local(c))
     return d > -7 && d < 18
   })
-  const grown = growHead({ at, spec, scalp, field, skin: scalpSkin, edge, seed: person.seed })
+  const ear = scatter(skin, (c, t) => {
+    const q = scalp.local(c)
+    return !at.isEar(at.indices[t * 3]) && Math.abs(q[0]) > 40 && Math.abs(scalp.inside(q)) < 26
+  })
+  const grown = growHead({ at, spec, scalp, field, skin: scalpSkin, edge, ear, seed: person.seed })
   const strands = {
     head: grown,
     brows: brows(at, spec, person.seed, normals),
