@@ -20,6 +20,11 @@ For cloth that is asked of the shapes it learned, and for skin of the joint that
 Everybody has a turn once in four frames, in which they already go at three quarters of that, so that people in step do not all need it in the same frame.
 Whoever grows in the picture never jumps, because half a pixel is what they may be off at every size.
 In poses the cloth never learned, such as a turn on the spot or a crouch, it is fitted, which takes many times as long.
+When their turn comes, two things are cheaper than close by:
+
+- The skin folds in larger steps, eight times as large in the reduced version and 32 times in the far one. That is a fifth of a pixel at most, for half of the additions. `GRAIN` in `src/render/levels.ts` has the steps.
+- Clothes get normals only at the points that a triangle of this version uses, exactly those they would have close by. All points of the cloth still go where they belong, because long hair lies on them. In Node that takes a quarter off the time of the clothes in the reduced version and nearly half in the far one.
+
 From the reduced version on, teeth, gums and tongue are left out, because the mouth is shut; far away the lashes and the wet edge of the eye go too, and blinks stop.
 
 The cloth turned in at the hems is only drawn near, and the band round the neck not from far away.
@@ -48,6 +53,28 @@ It works on four people unlike each other, at rest and bent, and every point tha
 The person is still made whole, so these versions save drawing and movement but no memory and no download.
 For people who are never seen up close, [crowd.md](crowd.md) has bodies of 16 kB each.
 
+## Why the graphics card does not do it alone
+
+The bones could carry skin and clothes on the graphics card, with the folds of somebody who stands, and nothing would be left to work out.
+On a busy Mac that took moving ten people from 29 to 58 ms down to 12 to 15 ms.
+The picture does not hold, though:
+
+- At 560 pixels a raised arm opens a hole in the armpit, skin comes through at the neckline and the hem of the shirt drops. In a crouch the shirt hangs between the thighs and stands out square behind.
+- At 125 pixels standing and walking look the same. A raised arm and a crouch still show: they change the picture about three times as much as the change of version does today.
+
+So folds and clothes stay on the processor in both versions.
+
+## How long it takes
+
+All of this was measured on one Mac that had much other work, in Chrome with WebGPU at 1170 by 2532 pixels; no phone was measured.
+Ten people from 4 to 62 m away, two of them near, took 46 ms of the processor to move and 10 ms to draw, and 11 ms of the graphics card.
+That was before the neck became six times as fast and before the two savings above.
+The goal is 8 ms of the processor a frame for ten people who are all reduced or far, and `film.ts goal` says whether it is reached.
+A machine without a graphics card cannot answer that.
+
+For thirty people and more the way is the crowd, not the package: a hundred of its people take 1.1 ms a frame and a thousand 5.4 ms, on a Mac just as busy.
+[crowd.md](crowd.md) has the table and what those people cannot do.
+
 ## Look and measure
 
 ```sh
@@ -55,4 +82,5 @@ node tools/levels/look.ts out/look.png 560 20,180 31,32        # clay, dressed f
 node tools/levels/film.ts change out/change                    # both changes of twelve people from four sides
 node tools/levels/film.ts away out/away.mp4 0                  # one of the twelve walks away
 node tools/levels/film.ts time out/time.json                   # 1, 10 and 50 people
+node tools/levels/film.ts goal                                 # ten reduced people against the goal of 8 ms
 ```
