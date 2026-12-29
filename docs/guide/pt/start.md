@@ -13,8 +13,8 @@ mkdir people
 cd people
 npm init -y
 npm pkg set type=module
-npm install three https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
-npm install -D vite typescript @types/three
+npm install three@0.188 https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
+npm install -D vite typescript @types/three@0.188
 ```
 
 A biblioteca ainda não está no npm, por isso o endereço é tão comprido.

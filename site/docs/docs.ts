@@ -29,7 +29,14 @@ if (heads.length) {
 interface Found { to: string; page: string; part: string; body: string }
 const field = document.querySelector<HTMLInputElement>('#search')!, found = document.querySelector<HTMLElement>('#found')!
 let index: Promise<Found[]> | undefined, at = 0
-const load = (): Promise<Found[]> => (index ??= fetch(root.lang === 'pt-BR' ? '/pt/docs/search.json' : '/docs/search.json').then((r) => r.json() as Promise<Found[]>))
+const load = (): Promise<Found[]> => (index ??= fetch(root.lang === 'pt-BR' ? '/pt/docs/search.json' : '/docs/search.json').then((r) => {
+  if (!r.ok) throw new Error(`The index of the search did not come (${r.status}).`)
+  return r.json() as Promise<Found[]>
+}).catch((why) => {
+  // the next key asks again
+  index = undefined
+  throw why
+}))
 const simple = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 function rank({ page, part, body }: Found, words: string[]): number {
@@ -43,8 +50,9 @@ function rank({ page, part, body }: Found, words: string[]): number {
   return sum
 }
 function excerpt(body: string, words: string[]): string {
-  const from = Math.max(0, Math.min(...words.map((w) => { const i = simple(body).indexOf(w); return i < 0 ? 1e9 : i })) - 30), piece = escape((from < 1e8 ? body.slice(from) : body).slice(0, 110))
-  return piece.replace(new RegExp(`(${words.map((w) => w.replace(/[^\p{L}\p{N}]/gu, '\\$&')).join('|')})`, 'gi'), '<mark>$1</mark>')
+  const from = Math.max(0, Math.min(...words.map((w) => { const i = simple(body).indexOf(w); return i < 0 ? 1e9 : i })) - 30), piece = (from < 1e8 ? body.slice(from) : body).slice(0, 110)
+  // every second part is a word that was looked for
+  return piece.split(new RegExp(`(${words.map((w) => w.replace(/[^\p{L}\p{N}]/gu, '\\$&')).join('|')})`, 'gi')).map((part, i) => (i % 2 ? `<mark>${escape(part)}</mark>` : escape(part))).join('')
 }
 const choose = (next: number) => {
   const all = [...found.querySelectorAll<HTMLElement>('[role=option]')]
@@ -62,15 +70,15 @@ const close = () => {
 async function search(): Promise<void> {
   const words = simple(field.value).split(/\s+/).filter(Boolean)
   if (!words.length) return close()
-  const asked = field.value, all = await load()
-  if (asked !== field.value) return
+  const asked = field.value, all = await load().catch((why) => void console.error(why))
+  if (!all || asked !== field.value) return
   const best = all.map((f) => ({ f, score: rank(f, words) })).filter((r) => r.score).sort((a, b) => b.score - a.score).slice(0, 12)
   found.innerHTML = best.length ? best.map(({ f }, i) => `<li role="option" id="found-${i}" aria-selected="false"><a href="${f.to}" tabindex="-1">${escape(f.part || f.page)}<small>${f.part ? `${escape(f.page)} - ` : ''}${excerpt(f.body, words)}</small></a></li>`).join('') : `<li class="none">${field.dataset.nothing}</li>`
   found.hidden = false
   field.setAttribute('aria-expanded', 'true')
   choose(0)
 }
-field.addEventListener('focus', load, { once: true })
+field.addEventListener('focus', () => void load().catch(() => {}), { once: true })
 field.addEventListener('input', search)
 field.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), choose(at + (e.key === 'ArrowDown' ? 1 : -1))

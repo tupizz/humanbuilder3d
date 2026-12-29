@@ -333,7 +333,7 @@ Where the worker and the data files come from, when not from the package itself.
 interface WorkshopOptions {
   // Address of a folder with the files of `humanbuilder3d/data`, when they are served from somewhere else.
   base?: string | URL;
-  // Makes the worker yourself, for pages that only allow workers from an address of their own. The file is `humanbuilder3d/worker`.
+  // Makes the worker yourself, for pages that only allow workers from an address of their own. The file is `humanbuilder3d/worker`. It is called more than once, and must make a new worker each time.
   worker?: () => Worker;
 }
 ```
@@ -496,7 +496,7 @@ interface Studio {
   controls: OrbitControls;
   // Calls `update` before every picture with the time in milliseconds, and returns what takes it out again.
   onFrame(update: (ms: number) => void): () => void;
-  // Points the camera at a place and shows this many meters of the world from top to bottom.
+  // Points the camera at a place and shows this many meters of the world from top to bottom. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees.
   look(at: readonly [number, number, number], height: number, degrees?: number): void;
   // Stops drawing and gives back what the studio made. People and whatever else you added are yours to dispose of, before this.
   dispose(): void;

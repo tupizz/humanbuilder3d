@@ -57,7 +57,8 @@ If you change any of the others, run them yourself. The list is in `tools/librar
 - `src/three` is the public part that draws, and `src/index.ts` the part that does not.
 - `src/person`, `src/body`, `src/head`, `src/hair` and `src/motion` make people and move them. They never import three.js.
 - `src/render` holds the materials and the light.
-- `src/viewer` is the page.
+- `src/viewer` is what the demo shows.
+- `site` is the website: start page, documentation, examples and the page around the demo.
 - `docs/api.md` and `docs/parameters.md` are written from the code by `node tools/library/reference.ts`.
 
 [docs/contract.md](docs/contract.md) says how the parts fit together.

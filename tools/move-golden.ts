@@ -8,7 +8,7 @@ if (process.argv.includes('--write')) writeFileSync(FILE, `${JSON.stringify({ sc
 else {
   const { scenes } = JSON.parse(readFileSync(FILE, 'utf8')) as { scenes: Record<string, string> }
   for (const [name, is] of all) {
-    const { off, point, second } = furthest(is, unpack(scenes[name])), far = off >= NEAR
+    const { off, point, second } = furthest(is, unpack(scenes[name])), far = !(off < NEAR)
     console.log(`${name}: ${(off * 1000).toFixed(2)} mm${far ? `, ${point} at ${second.toFixed(2)} s: changed` : ''}`)
     if (far) process.exitCode = 1
   }

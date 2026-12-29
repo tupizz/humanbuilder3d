@@ -50,9 +50,11 @@ Para colocar uma pessoa preparada no lugar de alguém que já está na cena, pas
 
 ```ts
 const next = createPerson({ seed: 8 })
-await people.prepare([next], { scene })
+await people.prepare([next], { scene, clothes: ana.clothes })
 await people.change(ana, next)
 ```
+
+A pessoa nova fica com as cores de roupa de quem ela substitui, por isso é preparada com as mesmas.
 
 Com `scene`, a placa de vídeo também fica preparada, e nada trava por um momento quando elas aparecem.
 As três últimas ficam guardadas, ou quantas você pedir em uma chamada, e cada uma é usada uma vez.
@@ -81,6 +83,7 @@ early()
 
 O próximo `People.create` continua do que `early` começou.
 Se você passa `base` ou `worker` para `People.create`, passe os mesmos para `early`.
+`worker` precisa ser a mesma função, então deixe-a em um arquivo que os dois importem.
 
 Com `sooner`, `prepare` não espera as roupas e as pálpebras aprenderem a se mover:
 

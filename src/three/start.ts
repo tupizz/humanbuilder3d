@@ -27,7 +27,9 @@ function start({ base, worker: make = own }: WorkshopOptions) {
   const files = Object.fromEntries(Object.entries(beside()).map(([name, url]) => [name, (folder ? new URL(name, folder) : url).href])) as Record<FileName, string>
   /** addresses of the movement, when they are not those of the package */
   const placed = folder && (Object.fromEntries(CURVE_FILES.map((name) => [name, new URL(name, folder).href])) as Record<CurveFile, string>)
-  const worker = make(), helper = make(), { port1, port2 } = new MessageChannel(), heard: (() => void)[] = []
+  const worker = make(), helper = make()
+  if (worker === helper) throw new TypeError('`worker` must make a new Worker each time it is called.')
+  const { port1, port2 } = new MessageChannel(), heard: (() => void)[] = []
   for (const one of [worker, helper]) {
     one.onmessage = (e) => heard.push(() => one.onmessage!(e))
     one.onerror = (e) => heard.push(() => one.onerror!(e))
@@ -54,8 +56,13 @@ export function early(options: WorkshopOptions = {}): void {
 
 /** What `early` started with these options, or a new start. */
 export function started({ base, worker }: WorkshopOptions): ReturnType<typeof start> {
-  const had = ahead
-  if (!had || String(had.options.base) !== String(base) || had.options.worker !== worker) return start({ base, worker })
+  const had = ahead, folder = (at: WorkshopOptions['base']) => String(at).replace(/\/$/, '')
   ahead = undefined
-  return had.started
+  if (had && (folder(had.options.base) !== folder(base) || had.options.worker !== worker)) {
+    // nobody will ever ask for these
+    had.started.worker.terminate()
+    had.started.helper.terminate()
+    console.warn('humanbuilder3d: early() was given another `base` or `worker` than People.create, so its work is thrown away. `worker` has to be the same function.')
+  } else if (had) return had.started
+  return start({ base, worker })
 }

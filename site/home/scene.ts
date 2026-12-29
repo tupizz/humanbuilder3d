@@ -3,7 +3,7 @@ import { createPerson, createStudio, describe, People, weigh, weightLimits, type
 import { program } from '../code.ts'
 import { paint } from '../paint.ts'
 import { FIRST, NEXT } from './first.ts'
-import { fewerPixels, restOutOfSight } from '../ease.ts'
+import { drawn, fewerPixels, restOutOfSight } from '../ease.ts'
 import { steady, type Part } from './making.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
@@ -16,6 +16,8 @@ const portuguese = document.documentElement.lang === 'pt-BR'
 export async function open(hero: HTMLElement, progress: Progress): Promise<() => void> {
   const canvas = hero.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search.includes('gl=1') }), { renderer, camera, scene, controls } = studio
   controls.enableZoom = false
+  // a finger that goes up or down over the person moves the page, and one that goes aside turns them
+  canvas.style.touchAction = 'pan-y'
   const people = await People.create({ renderer, camera, progress: ({ share }) => progress({ part: 'files', share }) })
   scene.add(people.object)
 
@@ -43,6 +45,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   })
 
   await steady(progress)
+  // the picture of the wait goes only when the person has been drawn behind it
+  await drawn(studio)
 
   // ---- the controls
   const field = (id: string) => hero.querySelector<HTMLInputElement>(`#${id}`)!, height = field('height'), weight = field('weight'), age = field('age'), walk = hero.querySelector<HTMLButtonElement>('#walk')!

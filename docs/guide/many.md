@@ -50,9 +50,11 @@ To put a prepared person in the place of somebody who is there, pass the whole p
 
 ```ts
 const next = createPerson({ seed: 8 })
-await people.prepare([next], { scene })
+await people.prepare([next], { scene, clothes: ana.clothes })
 await people.change(ana, next)
 ```
+
+The new person keeps the clothes colors of the one they replace, so they are prepared with the same ones.
 
 With `scene`, the graphics card is prepared too, and nothing stops for a moment when they appear.
 The last three are kept, or as many as you ask for in one call, and each is used once.
@@ -81,6 +83,7 @@ early()
 
 The next `People.create` goes on from what `early` began.
 If you give `People.create` a `base` or a `worker`, give `early` the same ones.
+`worker` has to be the same function, so keep it in a file that both import.
 
 With `sooner`, `prepare` does not wait until the clothes and the eyelids have learnt to move:
 

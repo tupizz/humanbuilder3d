@@ -16,6 +16,7 @@ A luz acompanha a câmera quando ela dá a volta, então o rosto continua ilumin
 
 `look` mostra um lugar, aqui com 2,8 m do mundo de cima a baixo, visto de 30 graus à direita, onde fica +X.
 Sem esse valor, são 20 graus.
+Depois que o visitante mexe na câmera, `look` mantém o ângulo dele e ignora os graus.
 O chão some aos poucos, de 2 m a 4 m do meio da cena.
 A sombra cobre cerca de 2,4 m, ou 4,4 m quando você mostra 2,7 m ou mais, e menos quando você mostra só um rosto.
 Use o estúdio para uma pessoa ou para algumas que ficam próximas.

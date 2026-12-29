@@ -16,7 +16,7 @@ export function demoPage(): string {
         <i class="line"></i>
       </div>
       <p class="said" role="status" data-making="Making a person" data-ready="The person is ready"></p>
-      <p class="failed" hidden>The 3D person did not load. <span class="why"></span> <button type="button">Try again</button></p>
+      <p class="failed" role="alert" hidden><span>The 3D person did not load.</span> <span class="why"></span> <button type="button">Try again</button></p>
       <script>if (!document.querySelector('#poster')) for (const part of document.querySelectorAll('#making :is(.clip, .shade)')) part.hidden = true</script>
     </div>
     <div id="sheet">`)

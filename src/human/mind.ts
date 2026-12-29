@@ -190,7 +190,12 @@ export class Mind {
               else return void ((Math.abs(wrap(way - asked)) > FACED || (stands && speed < RESTS && since > PAUSE)) && turn(way))
             }
             if (phase === 'stand' && stands) {
-              if (far < NEAR) return calm < CALM ? undefined : finish()
+              if (far < NEAR) {
+                if (calm < CALM) return
+                // what was asked for before may have set them off already: they stop, and come back if that took them away. It shows within the next half second
+                calm = 0
+                return (phase = 'stop'), say({ action: 'stop' })
+              }
               // they face the place first, unless there is room to turn to it on the way: near it they would walk round it
               if (aside > Math.max(FACED, far < BENDS ? 0 : far * BEND)) return turn(way)
             }

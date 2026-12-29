@@ -31,3 +31,13 @@ export function fewerPixels({ renderer, onFrame }: Studio): void {
     renderer.setPixelRatio(Math.max(1, full * 0.8 ** ++steps))
   })
 }
+
+/** Milliseconds after which nobody is kept waiting for a graphics card that does not answer. */
+const PATIENT = 4000
+/** Until the graphics card has drawn what it was sent: one that is behind is still busy with the first picture of the person while the page already counts new ones. */
+export function drawn({ renderer }: Studio): Promise<void> {
+  const { device, gl } = renderer.backend as unknown as { device?: GPUDevice; gl?: WebGL2RenderingContext }
+  // reading one point waits for the picture
+  if (!device) return Promise.resolve(gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)))
+  return Promise.race([device.queue.onSubmittedWorkDone(), new Promise<void>((late) => setTimeout(late, PATIENT))]).then(() => {})
+}

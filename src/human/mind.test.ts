@@ -185,3 +185,26 @@ test('an order that leaves somebody standing far from the place ends with a reas
   await expect(job.done).resolves.toBe('interrupted')
   expect(job.error?.message).toContain('did not get to')
 })
+
+test('an order to a place where they stand already takes the place of the walk that was asked for before it', async () => {
+  const s = server(), { mind } = someone(s)
+  await s.open()
+  await live(mind, 0.2)
+  const walk = mind.do('walk', { heading: 0 }), here = mind.do('walk', { to: [0, 0, 0.1] })
+  await live(mind, 12)
+  await expect(walk.done).resolves.toBe('interrupted')
+  await expect(here.done).resolves.toBe('done')
+  expect(mind.doing).toBe('stand')
+  expect(Math.hypot(mind.at[0], mind.at[2] - 0.1)).toBeLessThan(0.4)
+})
+test('somebody who stands is not moved by an order to the place where they are', async () => {
+  const s = server(), told = someone(s).mind, left = someone(s).mind
+  await s.open()
+  await live(told, 0.2)
+  await live(left, 0.2)
+  const job = told.do('walk', { to: [0, 0, 0.1] })
+  await live(told, 2)
+  await live(left, 2)
+  await expect(job.done).resolves.toBe('done')
+  expect(Math.hypot(told.at[0] - left.at[0], told.at[2] - left.at[2])).toBeLessThan(1e-6)
+})

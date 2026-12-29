@@ -9,26 +9,37 @@ import { call, leave, take } from './bench.ts'
 import type { Figure } from './figure.ts'
 
 export type { Built }
-let shop: Workshop | undefined, loaded = 0, loading = (_: number) => {}
+let shop: Workshop | undefined, loaded = 0, loading = (_: number) => {}, broken: Error | undefined, lost = (_: Error) => {}
+/** The files or the worker failed, or somebody could not be made. */
+const lose = (why: unknown) => lost((broken = why instanceof Error ? why : new Error(String(why))))
 
 function open(): Workshop {
   const opened = workshop({}, (share) => loading((loaded = share)))
   // whoever asks next may try again
-  opened.ready.catch(() => void (shop = undefined))
+  opened.ready.catch((why) => {
+    shop = undefined
+    lose(why)
+  })
   return opened
 }
 
-/** Tells how far the files are, from now on. */
-export function follow(tell: (share: number) => void): void {
+/** Tells how far the files are, from now on, and why nobody comes, also when that is known already. */
+export function follow(tell: (share: number) => void, fail: (why: Error) => void): void {
   loading = tell
+  lost = fail
   tell(loaded)
+  if (broken) fail(broken)
 }
 
 /** Opens the files before anybody is asked for. */
 export const prepare = (): void => void (shop ??= open())
 
 /** Somebody new; how their lids and then their clothes move comes later. `painted` clothes are a colour on the skin and cost nothing. */
-export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void; untaught(): void }, painted = false) => (shop ??= open()).make(person, later, painted)
+export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void; untaught(): void }, painted = false) => {
+  const order = (shop ??= open()).make(person, later, painted)
+  order.built.catch(lose)
+  return order
+}
 
 /** Milliseconds without a new wish after which the exact person is made, and after somebody came until the next ones are made. */
 const REST = 140, LATER = 400

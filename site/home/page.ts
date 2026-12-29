@@ -46,7 +46,7 @@ const SHOWS: Show[] = [
 const show = ({ id, to, files, film, ...told }: Show, lang: Lang) => {
   const [title, text] = told[lang], image = (file: string, w: number, h: number) => `<img src="/site/media/${file}" alt="${title}${files.length > 2 && !film ? ` ${file.replace(/^\w+-|\.webp/g, '')}` : ''}" width="${w}" height="${h}" loading="lazy" />`
   const seen = film ? `<video src="/site/media/${files[0]}" poster="/site/media/${files[1]}" width="${film[0]}" height="${film[1]}" muted loop playsinline preload="none" aria-label="${title}"></video>` : files.length > 1 ? `<div class="heads" tabindex="0">${files.map((f) => image(f, 480, 600)).join('')}</div>` : image(files[0], 1440, 720)
-  return `<section class="show ${id}">${seen}<div><h2>${title}</h2><p>${text}</p><a href="${to}">${lang === 'pt' ? 'Como fazer' : 'How to'}</a></div></section>`
+  return `<section class="show ${id}">${seen}<div><h2>${title}</h2><p>${text}</p><a href="${lang === 'pt' ? '/pt' : ''}${to}">${lang === 'pt' ? 'Como fazer' : 'How to'}</a></div></section>`
 }
 const LIMITS: Record<Lang, string[]> = {
   en: ['Adults only, from 18 to 90.', 'The renderer must be a <code>WebGPURenderer</code>. It also runs in browsers that only have WebGL 2.', 'Nothing has been measured on a phone yet.', 'Carrying things and crowds are planned, not made.'],
@@ -72,6 +72,7 @@ export function homePage(lang: Lang): string {
     <script>
       // links from before the site had pages name a person or a tab
       if (/[?&](s|view|do|focus|pose)=/.test(location.search)) location.replace('/demo' + location.search)
+      else if (/[?&]lang=pt/.test(location.search) && !location.pathname.startsWith('/pt')) location.replace('/pt')
       document.documentElement.classList.add('making')
     </script>
     <script type="module" src="/site/home/home.ts"></script>`,
@@ -90,14 +91,14 @@ export function homePage(lang: Lang): string {
         </div>
         <div class="words"><h1>${w.h1}</h1><p>${w.about}</p></div>
         <p class="said" role="status" data-making="${w.making}" data-ready="${w.ready}"></p>
-        <p class="failed" hidden><span>${w.failed}</span> <span class="why"></span> <button type="button">${w.again}</button></p>
+        <p class="failed" role="alert" hidden><span>${w.failed}</span> <span class="why"></span> <button type="button">${w.again}</button></p>
         <div class="panel" inert>
           <div class="acts"><button id="walk" type="button" aria-pressed="false" data-on="${w.stand}" data-off="${w.walk}">${w.walk}</button><button id="another" type="button">${w.another}</button></div>
           ${slider('height', w.height, 1.4, 1.92, 0.01, person.height, `${number(person.height, 2)} m`)}
           ${slider('weight', w.weight, Math.ceil(light), Math.floor(heavy), 1, Math.round(weigh(person)), `${number(weigh(person), 0)} kg`)}
           ${slider('age', w.age, 18, 90, 1, person.age, `${person.age} ${w.years}`)}
         </div>
-        <div class="made"><h2>${w.code}</h2>${box(paint(program(person, FIRST), 'ts'), w.copy, ' id="made"')}<a href="/demo${lang === 'pt' ? '?lang=pt' : ''}">${w.more}</a></div>
+        <div class="made"><h2>${w.code}</h2>${box(paint(program(person, FIRST), 'ts'), w.copy, ' id="made"')}<a href="/demo?lang=${lang}">${w.more}</a></div>
       </section>
       <section class="get"><h2>${w.install}</h2>${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}<a href="${lang === 'pt' ? '/pt/docs' : '/docs'}">${w.start}</a></section>
       ${SHOWS.filter((one) => one.files.every((file) => media(file))).map((one) => show(one, lang)).join('')}

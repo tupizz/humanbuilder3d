@@ -61,7 +61,7 @@ export function shell({ lang, title, about, other, here, head = '', kind, body, 
     <header class="bar">
       <a class="name" href="${home(lang)}">humanbuilder3d</a>
       <nav>
-        <a href="/demo${lang === 'pt' ? '?lang=pt' : ''}"${at('demo')}>Demo</a>
+        <a href="/demo?lang=${lang}"${at('demo')}>Demo</a>
         <a href="${lang === 'pt' ? '/pt/docs' : '/docs'}"${at('docs')}>${w.docs}</a>
         <a href="/examples"${at('examples')}>${w.examples}</a>
         <a class="tongue" href="${other ?? home(lang === 'en' ? 'pt' : 'en')}" hreflang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" lang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" aria-label="${w.other}">${w.short}</a>

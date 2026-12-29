@@ -17,7 +17,8 @@ const slowing = (usual: number) => {
   const at = (ms: number) => ms / (ms + usual), points = Array.from({ length: 41 }, (_, i) => (i / 40) ** 3)
   return `linear(${points.map((t) => `${(at(t * LONG) / at(LONG)).toFixed(4)} ${(t * 100).toFixed(3)}%`).join(', ')})`
 }
-const pt = document.documentElement.lang === 'pt-BR', calm = matchMedia('(prefers-reduced-motion: reduce)')
+/** the demo changes its language */
+const pt = () => document.documentElement.lang === 'pt-BR', calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 /** When each step came, for whoever measures the wait. */
 const steps: [ms: number, part: Part, share: number][] = []
@@ -60,19 +61,24 @@ export function createMaking(hero: HTMLElement) {
     patience(ms = 60_000): Promise<never> {
       return new Promise((_, no) => {
         const look = setInterval(() => {
+        // a tab that nobody sees draws nothing, and its wait begins when somebody comes
+        if (document.hidden) return void (heard = performance.now())
           if (performance.now() - heard < ms) return
           clearInterval(look)
-          no(new Error(pt ? 'Está demorando demais.' : 'It is taking too long.'))
+          no(new Error(pt() ? 'Está demorando demais.' : 'It is taking too long.'))
         }, 1000)
       })
     },
-    /** Finishes the person, whether by the last part or because it took long enough. */
+    /** Finishes the picture, whether by the last part or because it took long enough. Whether the person is there says `ended`. */
     async done(): Promise<void> {
       if (ended) return
       ended = true
       slide(1, 300)
       if (!calm.matches) await new Promise((next) => setTimeout(next, 320))
-      said.textContent = said.dataset.ready!
+    },
+    /** For whoever hears the page: the person is there, or nobody came. */
+    ended(there: boolean): void {
+      said.textContent = there ? said.dataset.ready! : ''
     },
   }
 }

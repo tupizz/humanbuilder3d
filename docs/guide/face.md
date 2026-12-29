@@ -55,7 +55,7 @@ These cuts look finished, with the types that each was made for:
 | Type | Cuts |
 | --- | --- |
 | `straight`, `wavy` | `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `pixie`, `bob`, `lob`, `long` |
-| `straight`, `wavy`, `curly` | `crewcut` |
+| `straight`, `wavy`, `curly` | `crewcut`, `ponytail`, `bun` |
 | `curly` | `curlytop`, `curlycrop`, `rounded` |
 | `coily` | `coilfade`, `coils`, `afro`, `boxbraids`, `cornrows`, `locs` |
 
@@ -64,7 +64,7 @@ If you name neither a cut nor a length, the seed only draws finished ones.
 `describe().finishedStyles` has the list for your own menu.
 
 `length` asks for any cut of that length, for example `short` or `bald`.
-It may draw an experimental one: today every cut under `shaved` and `tied` is.
+It may draw an experimental one: `shaved` has only `buzz`, and under `tied` `hightail` and `puff` are experimental.
 A `style` wins over a `length`, also when the style was set earlier.
 Take it back to change by length:
 
