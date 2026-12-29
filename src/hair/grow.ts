@@ -5,7 +5,7 @@ import { createRng, type Rng } from '../person/rng.ts'
 import { paleness } from './color.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
-import { before, island, nape, planted, shavedShare, whisker, type Scalp } from './scalp.ts'
+import { before, island, nape, planted, shavedShare, sparse, whisker, type Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
 import type { Places } from './places.ts'
 
@@ -490,7 +490,22 @@ function growLong(g: Growth): Strand[] {
   single(10100 + 7000 * bared, 'hair.front', (q) => { const d = scalp.inside(q); return d > -1 && d < 14 ? bared * smoothstep(-1, 7, d) * (1 - whisker(spec, q)) : 0 }, g.edge)
   if (spec.way === 'back') sideburns(g, push, random)
   fineHairs(g, push, random)
-  return curly ? out : mended(g, spec.bangs !== 'none' ? out : closed(g, out))
+  return thinned(g, curly ? out : mended(g, spec.bangs !== 'none' ? out : closed(g, out)))
+}
+
+/** Beside the parting of a woman who loses hair there are fewer locks and finer ones, and the skin is seen in between. */
+function thinned(g: Growth, strands: Strand[]): Strand[] {
+  if (!g.spec.thinning) return strands
+  const random = createRng(g.seed, 'hair.thinned')
+  return strands.flatMap((s) => {
+    if (s.column === Column.hair) return [s]
+    const thin = sparse(g.spec, g.scalp, g.scalp.local([s.points[0], s.points[1], s.points[2]]))
+    // Of a lost lock a hair or two are left.
+    if (random.next() < 0.75 * thin) return [0, 1].map((): Strand => { const by = [0, 1, 2].map(() => 0.002 * random.normal()); return { ...s, points: s.points.map((v, i) => v + by[i % 3]), width: 0.09 / 2000, column: Column.hair, from: 0, tip: 0.3, random: random.next(), ends: undefined } })
+    s.width *= 1 - 0.55 * thin
+    if (s.column < Column.wisp && random.next() < thin) s.column = random.next() < 0.5 ? Column.thin : Column.wisp
+    return [s]
+  })
 }
 
 /** Long hair before the shoulders, cut to one length: every lock ends where most of them do, and stays full nearly to its end. */

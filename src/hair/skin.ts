@@ -7,7 +7,7 @@ import type { SkinPaint } from '../skin/paint.ts'
 import { blondness, evenTone, paleness } from './color.ts'
 import { beardShare, browShade } from './facial.ts'
 import { placesOf } from './places.ts'
-import { before, island, nape, planted, scalpOf, shavedShare, whisker } from './scalp.ts'
+import { before, island, nape, planted, scalpOf, shavedShare, sparse, whisker } from './scalp.ts'
 import { hairSpec } from './spec.ts'
 
 /** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
@@ -67,11 +67,12 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     under *= open
     // Where hair thins out its patches end before its density does, and white paint past the last of them is a haze.
     const there = lerp(1, smoothstep(0.35, 0.9, scalp.density(q)) * lerp(1, smoothstep(6, 20, d), smoothstep(40, 20, length) * bare), pale)
-    under *= there * sown
+    const bared = 1 - 0.75 * sparse(spec, scalp, q)
+    under *= there * sown * bared
     // Clipped blond hair hardly colours the skin it stands on.
     under *= 1 - 0.7 * blond * smoothstep(16, 6, length)
     // White hair lights the skin below in its own colour, and shades it little.
-    const tinted = Math.max(under * (1 + 0.6 * pale), 0.9 * pale * density * there * sown * roots * smoothstep(0.5, 3, length) * (1 - whisker(spec, q)) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))))
+    const tinted = Math.max(under * (1 + 0.6 * pale), 0.9 * pale * density * there * sown * bared * roots * smoothstep(0.5, 3, length) * (1 - whisker(spec, q)) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))))
     under *= 1 - 0.65 * pale
     // At the whorl the hair parts, and one looks right down between it.
     const parts = twists ? 0 : density * sown * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl) * (1 - 0.85 * pale)

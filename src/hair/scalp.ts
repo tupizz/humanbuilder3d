@@ -75,6 +75,9 @@ export function island({ crown, curl }: HairSpec, q: V3): number {
   return smoothstep(0, 0.15, crown) * (curl === 'curly' ? smoothstep(5, 27, q[2]) : smoothstep(-12, 10, q[2])) * smoothstep(wide, wide - 14, Math.abs(q[0]))
 }
 
+/** How thin a woman's hair has got here, 0..1: most beside the parting, back to full four centimetres from it, and never along the line of the forehead. */
+export const sparse = ({ thinning }: HairSpec, { parting, inside }: Pick<Scalp, 'parting' | 'inside'>, q: V3) => Math.min(1, 2 * thinning) * smoothstep(40, 6, Math.abs(parting(q))) * smoothstep(6, 20, inside(q))
+
 /** How far the hair of the temple goes on in front of a point, mm, at most 60. The line runs nearly straight down there, so `inside` grows far too fast behind it. */
 export function before({ inside }: Pick<Scalp, 'inside'>, q: V3): number {
   let t = 0
