@@ -5,7 +5,7 @@ import { createRng, type Rng } from '../person/rng.ts'
 import { paleness } from './color.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
-import { before, island, nape, planted, shavedShare, sparse, whisker, type Scalp } from './scalp.ts'
+import { before, island, nape, planted, shavedShare, sparse, temple, whisker, type Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
 import type { Places } from './places.ts'
 
@@ -1301,6 +1301,11 @@ function growShort(g: Growth): Strand[] {
 
   clipped(g, push, random, (q) => Math.max(whisker(spec, q), smoothstep(CUT * 2, CUT * (curly ? 1 : 1.2), lengthAt(q))) * (curly ? 1 - island(spec, q) : 1))
   sideburns(g, push, random)
+  // Combed back every lock runs away from the temple, and what lies under the first of them is hair too, laid flat and thinning out towards the skin.
+  const laid = createRng(g.seed, 'hair.temple.laid')
+  for (const { root } of spread(g, 9500, 'hair.temple', (q) => temple(spec, scalp, q) * (0.12 + 0.88 * smoothstep(3, 14, before(scalp, q))) * smoothstep(0, 5, scalp.inside(q)) * smoothstep(38, 46, q[1]))) {
+    push(walk(g, root, 13 + 7 * laid.next(), 0.5 + 0.8 * laid.next(), 2, 0.3, 0.25 * laid.normal()), 4 + 2 * laid.next(), Column.clipped, 0, 0.9, 0.5 + 0.3 * (laid.next() - 0.5), root.n)
+  }
   // On the forehead each stub would be a dark dot; single fine hairs make the edge there.
   stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 16, scalp.inside(q)) * smoothstep(0.4, 0.9, scalp.density(q)) : 1))
 
