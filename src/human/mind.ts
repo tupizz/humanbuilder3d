@@ -14,8 +14,12 @@ import type { Action, Actions, Flight, Job, Spot, Target, Vec3 } from './act.ts'
 export const TICK = 1 / 60
 const HEAD = bone('head'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], stop: [] }
-/** metres from the goal at which somebody stops, and how much of the way left they walk in a second */
-const NEAR = 0.3, EASE = 0.75, SLOWEST = 0.35
+/** metres from the goal at which somebody stops, how many seconds of their pace they still go on once told to, and how much of the way left they walk in a second */
+const NEAR = 0.3, COASTS = 0.9, EASE = 0.75, SLOWEST = 0.35
+/** Off by less than this they have the place in front of them, radians; and farther from it than this, metres, they have missed it and try again, so many times. */
+const FACED = 0.3, MISSED = 0.4, TRIES = 3
+/** slower than this with both feet down somebody has arrived, metres a second: from there on a recorded stop only settles */
+const RESTS = 0.08
 
 /** Told apart as an array, because arrays have a method called `at`. */
 export const placeOf = (target: Target): Vec3 => (Array.isArray(target) ? (target as Vec3) : (target as { at: Vec3 }).at)
@@ -149,25 +153,33 @@ export class Mind {
         if (typeof to === 'number') throw new TypeError(`"${action}" goes to a place. For a direction use heading: ${to}.`)
         if (how.heading !== undefined) throw new TypeError('Give `to` or `heading`, not both.')
         return (finish) => {
-          let stopping = false, facing = false, top = how.speed ?? 0
-          say({ action, speed: how.speed, heading: heading(placeOf(to)) })
+          let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0
           return () => {
-            const [x, , z] = this.inside(placeOf(to)), far = Math.hypot(x - this.now.com[0], z - this.now.com[2])
-            top = Math.max(top, this.now.speed)
-            if (stopping) return void (this.now.state === 'stand' && this.now.speed < 0.05 && finish())
-            if (far < NEAR) return (stopping = true), say({ action: 'stop' })
-            const calm = Math.max(SLOWEST, far * EASE), way = heading(placeOf(to))
-            // a place close by and off to the side is faced first, or they would walk round it for ever
-            const off = Math.abs(wrap(way - this.now.heading))
-            if (far < 2 && off > (facing ? 0.3 : 0.8)) {
-              if (!facing) say({ action: 'stop' })
-              facing = true
-              return say({ action: 'turn', heading: way })
+            const { com, heading: facing, state, speed, contact } = this.now, [x, , z] = this.inside(placeOf(to)), far = Math.hypot(x - com[0], z - com[2])
+            const way = heading(placeOf(to)), aside = Math.abs(wrap(way - facing)), down = contact.l && contact.r, stands = state === 'stand' && down
+            if (phase === 'stop') {
+              if (down && speed < RESTS && (far < MISSED || tries >= TRIES)) return finish()
+              if (!stands || speed >= RESTS) return
+              tries++
+              phase = 'stand'
             }
-            facing = false
+            if (phase === 'turn') {
+              if (!stands || aside > FACED) return
+              phase = 'stand'
+            }
+            if (phase === 'stand' && stands) {
+              if (far < NEAR) return finish()
+              // they face the place first: on the way they would walk round one that is near
+              if (aside > FACED) return (phase = 'turn'), say({ action: 'turn', heading: way })
+            }
+            phase = 'go'
+            top = Math.max(top, speed)
+            // past it, or beside it: they stop, and turn to it standing
+            if (far < Math.max(NEAR, speed * COASTS) || (far < 2 && aside > 0.8 && speed > 0.05)) return (phase = 'stop'), say({ action: 'stop' })
+            const calm = Math.max(SLOWEST, far * EASE)
             // the last metres of a run are walked
-            if (calm < top || (action === 'run' && far < 1.6 * top)) say({ action: 'walk', speed: Math.min(calm, 1.6), heading: way })
-            else say({ action, speed: how.speed, heading: way })
+            if (calm < top || (action === 'run' && far < 1.6 * top)) say({ action: 'walk', speed: Math.min(calm, 1.6), heading: way, far })
+            else say({ action, speed: how.speed, heading: way, far })
           }
         }
       }
