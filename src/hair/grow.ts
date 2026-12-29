@@ -208,6 +208,21 @@ function gather(locks: Lock[], heads: number, strength: number, size: number, ra
   }
 }
 
+/** Does a lock turn by more than 50 degrees within 12 mm below a level? Caught between neck and collar it does, and seen along the bend it looks sawn off. */
+function kinks(points: V3[], below: number): boolean {
+  const gone = [0]
+  for (let i = 1; i < points.length; i++) gone.push(gone[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1], points[i][2] - points[i - 1][2]))
+  const long = gone[gone.length - 1]
+  const at = (t: number) => { let i = 1; while (i < points.length - 1 && gone[i] < t) i++; return lerpTo(points[i - 1], points[i], (t - gone[i - 1]) / Math.max(1e-6, gone[i] - gone[i - 1])) }
+  for (let t = 0.012; t < long - 0.006; t += 0.004) {
+    const a = at(t - 0.012), b = at(t), c = at(Math.min(long, t + 0.012))
+    if (b[1] > below) continue
+    const u = normalize([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), v = normalize([c[0] - b[0], c[1] - b[1], c[2] - b[2]])
+    if (u[0] * v[0] + u[1] * v[1] + u[2] * v[2] < 0.64) return true
+  }
+  return false
+}
+
 /** Thickness in mm of hair lying on the head: solid hair over how loosely it packs. */
 export function thickness(spec: HairSpec, length: number): number {
   const fibre = Math.PI * (spec.diameter / 2000) ** 2 // mm2
@@ -423,6 +438,7 @@ function growLong(g: Growth): Strand[] {
       // Before the shoulder the cut end itself would be seen.
       if (turned > 0 && points[turned][2] > at.origin[2]) continue
       if (turned > 0) points.length = turned
+      if (kinks(points, chin)) continue
     }
     if (full) {
       const end = points[points.length - 1], [x, y, z] = scalp.local(end), up = field.distance(...end) < 0.024 ? field.normal(end, [0, 0, 1])[1] : 0
