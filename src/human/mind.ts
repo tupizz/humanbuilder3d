@@ -14,12 +14,21 @@ import type { Action, Actions, Flight, Job, Spot, Target, Vec3 } from './act.ts'
 export const TICK = 1 / 60
 const HEAD = bone('head'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], stop: [] }
-/** metres from the goal at which somebody stops, how many seconds of their pace they still go on once told to, and how much of the way left they walk in a second */
-const NEAR = 0.3, COASTS = 0.9, EASE = 0.75, SLOWEST = 0.35
+/** metres from the goal at which nobody has to go any more, and how much of the way left they walk in a second */
+const NEAR = 0.3, EASE = 0.75, SLOWEST = 0.35
+/** How far somebody still goes who is told to stop, metres: so much, and so much for each metre a second of their pace. From `ELDER` on they take one step more.
+ *  Chosen so that seven people end about as often short of the place as past it, 0.15 m either way: a step is a step. Slower than `STEPS` they are only setting off. */
+const COASTS = [0.3, 0.44], ELDER = 60, ELDERS = [0.42, 0.5], STEPS = 0.45
 /** Off by less than this they have the place in front of them, radians; and farther from it than this, metres, they have missed it and try again, so many times. */
 const FACED = 0.3, MISSED = 0.4, TRIES = 3
+/** From this far on, metres, there is room to turn on the way: so many radians for each metre. */
+const BENDS = 2.5, BEND = 0.32
 /** slower than this with both feet down somebody has arrived, metres a second: from there on a recorded stop only settles */
 const RESTS = 0.08
+/** A goal that went farther than `STIRS` metres in the last `CALM` ticks is still on its way: nobody has arrived there yet. */
+const STIRS = 0.1, CALM = 30
+/** ticks somebody may stand about on the way before they decide again, and before the order is given up */
+const PAUSE = 60, STUCK = 180
 
 /** Told apart as an array, because arrays have a method called `at`. */
 export const placeOf = (target: Target): Vec3 => (Array.isArray(target) ? (target as Vec3) : (target as { at: Vec3 }).at)
@@ -45,6 +54,8 @@ export class Mind {
   private turn = 0
   private worn?: Worn
   private job?: Running
+  /** orders whose curves are on the way: whoever stands meanwhile is not stuck */
+  private coming = 0
   private breath: number
   private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
 
@@ -101,7 +112,10 @@ export class Mind {
   /** An order whose curves cannot be had ends the job with the reason, and leaves nobody walking on. */
   private tell(c: Command): void {
     const { mover } = this
-    mover.command(c)?.catch((why: Error) => {
+    const comes = mover.command(c)
+    if (!comes) return
+    this.coming++
+    comes.finally(() => this.coming--).catch((why: Error) => {
       const { job } = this
       if (mover !== this.mover || !job) return
       job.error = why
@@ -119,7 +133,7 @@ export class Mind {
     this.job?.end('interrupted')
     let tell!: (how: 'done' | 'interrupted') => void
     const job: Running = {
-      action, status: 'running', done: new Promise((resolve) => (tell = resolve)), follow: run(() => job.end('done')),
+      action, status: 'running', done: new Promise((resolve) => (tell = resolve)), follow: run(() => job.end('done'), (why) => { job.error = new Error(why); job.end('interrupted') }),
       end: (how) => {
         if (job.status !== 'running') return
         job.status = how
@@ -137,7 +151,7 @@ export class Mind {
   }
 
   /** Checks an order and gives back what starts it, which gives back what goes on in every tick. */
-  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: () => void) => (() => void) | undefined {
+  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: () => void, fail: (why: string) => void) => (() => void) | undefined {
     const say = (c: Command) => this.tell(c), { to } = how
     if (to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
     const heading = (at: Vec3) => { const [x, , z] = this.inside(at); return Math.atan2(x - this.now.com[0], z - this.now.com[2]) }
@@ -149,33 +163,41 @@ export class Mind {
         if (to === undefined) return () => { say({ action, speed: how.speed, heading: how.heading === undefined ? undefined : how.heading - this.turn }); return undefined }
         if (typeof to === 'number') throw new TypeError(`"${action}" goes to a place. For a direction use heading: ${to}.`)
         if (how.heading !== undefined) throw new TypeError('Give `to` or `heading`, not both.')
-        return (finish) => {
-          let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0
+        return (finish, fail) => {
+          let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0, asked = 0, since = 0, idle = 0, calm = CALM, spot = [...placeOf(to)]
+          const [still, each] = this.person.age < ELDER ? COASTS : ELDERS
+          const turn = (way: number) => { phase = 'turn'; asked = way; since = 0; say({ action: 'turn', heading: way }) }
           return () => {
-            const { com, heading: facing, state, speed, contact } = this.now, [x, , z] = this.inside(placeOf(to)), far = Math.hypot(x - com[0], z - com[2])
-            const way = heading(placeOf(to)), aside = Math.abs(wrap(way - facing)), down = contact.l && contact.r, stands = state === 'stand' && down
+            const goal = placeOf(to)
+            if (Math.hypot(goal[0] - spot[0], goal[2] - spot[2]) > STIRS) { spot = [...goal]; calm = tries = 0 } else calm++
+            const { com, heading: facing, state, speed, contact } = this.now, [x, , z] = this.inside(goal), far = Math.hypot(x - com[0], z - com[2])
+            const way = heading(goal), aside = Math.abs(wrap(way - facing)), down = contact.l && contact.r, stands = state === 'stand' && down
+            idle = speed < RESTS && far > MISSED && !this.coming ? idle + 1 : 0
+            if (idle > STUCK) return fail(`They did not get to [${goal.map((v) => v.toFixed(2)).join(', ')}].`)
             if (phase === 'stop') {
-              if (down && speed < RESTS && (far < MISSED || tries >= TRIES)) return finish()
-              if (!stands || speed >= RESTS) return
+              if (down && speed < RESTS && calm >= CALM && (far < MISSED || tries >= TRIES)) return finish()
+              if (!stands || speed >= RESTS || far < MISSED) return
               tries++
               phase = 'stand'
             }
             if (phase === 'turn') {
-              if (!stands || aside > FACED) return
-              phase = 'stand'
+              since++
+              if (stands && aside <= FACED) phase = 'stand'
+              // the place has moved on, or the order was not heard
+              else return void ((Math.abs(wrap(way - asked)) > FACED || (stands && speed < RESTS && since > PAUSE)) && turn(way))
             }
             if (phase === 'stand' && stands) {
-              if (far < NEAR) return finish()
-              // they face the place first: on the way they would walk round one that is near
-              if (aside > FACED) return (phase = 'turn'), say({ action: 'turn', heading: way })
+              if (far < NEAR) return calm < CALM ? undefined : finish()
+              // they face the place first, unless there is room to turn to it on the way: near it they would walk round it
+              if (aside > Math.max(FACED, far < BENDS ? 0 : far * BEND)) return turn(way)
             }
             phase = 'go'
             top = Math.max(top, speed)
             // past it, or beside it: they stop, and turn to it standing
-            if (far < Math.max(NEAR, speed * COASTS) || (far < 2 && aside > 0.8 && speed > 0.05)) return (phase = 'stop'), say({ action: 'stop' })
-            const calm = Math.max(SLOWEST, far * EASE)
+            if (far < (speed > STEPS ? still + each * speed : NEAR) || (far < 2 && aside > 0.8 && speed > 0.05)) return (phase = 'stop'), say({ action: 'stop' })
+            const pace = Math.max(SLOWEST, far * EASE)
             // the last metres of a run are walked
-            if (calm < top || (action === 'run' && far < 1.6 * top)) say({ action: 'walk', speed: Math.min(calm, 1.6), heading: way, far })
+            if (pace < top || (action === 'run' && far < 1.6 * top)) say({ action: 'walk', speed: Math.min(pace, 1.6), heading: way, far })
             else say({ action, speed: how.speed, heading: way, far })
           }
         }

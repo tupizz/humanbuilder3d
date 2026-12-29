@@ -143,3 +143,32 @@ test.each(Object.keys(WALKERS).flatMap((who) => [[0, 0.4], [0, 1.2], [0, 3], [18
     expect(mind.doing).toBe('stand')
   },
 )
+
+test.each<[string, (t: number) => [number, number, number]]>([
+  ['crosses in front of them while they turn to it, and then stops', (t) => [3 * Math.cos(Math.min(t, 3) * 0.6), 0, -3 * Math.sin(Math.min(t, 3) * 0.6)]],
+  ['walks on for ten seconds, and then stops', (t) => [1.5, 0, 1 + 0.8 * Math.min(t, 10)]],
+  ['starts to move just as they arrive', (t) => [0, 0, 1 + 0.8 * Math.min(Math.max(0, t - 2.5), 3)]],
+])('somebody follows a goal that %s', async (_, path) => {
+  const s = server(), { from, mind } = someone(s), goal = { at: path(0) }
+  await s.open()
+  await from.bring('walk')
+  const job = mind.do('walk', { to: goal })
+  let t = 0
+  for (; t < 25 && job.status === 'running'; t += 1 / 60) { goal.at = path(t); mind.tick() }
+  expect(job.status).toBe('done')
+  go(mind, 1)
+  const end = path(60)
+  expect(Math.hypot(mind.at[0] - end[0], mind.at[2] - end[2])).toBeLessThan(0.45)
+})
+
+test('an order that leaves somebody standing far from the place ends with a reason', async () => {
+  const s = server(), { from, mind } = someone(s)
+  await s.open()
+  await from.bring('walk')
+  // an engine that hears nothing
+  ;(mind as unknown as { mover: { command(): void } }).mover.command = () => {}
+  const job = mind.do('walk', { to: [2, 0, 0] })
+  go(mind, 3.2)
+  await expect(job.done).resolves.toBe('interrupted')
+  expect(job.error?.message).toContain('did not get to')
+})
