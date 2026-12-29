@@ -103,6 +103,23 @@ test('a woman of 75 takes as long as people of her age to go down for something 
 test('somebody heavy of 45 does not drop to it either', () => { for (const { took } of bows('heavy')) expect(took).toBeGreaterThan(1.9), expect(took).toBeLessThan(3.05) })
 test.each(['old', 'heavy'] as const)('%s stoops with the elbow of the free arm under its shoulder', (name) => { for (const { elbow } of bows(name)) expect(elbow).toBeLessThan(-0.03) })
 
+// In a film the thing went through her thigh to the other side and then hung 25 degrees out for the whole walk: told in the one tick in which the hand lets its own way go
+test('a woman of 75 told to walk as she comes upright with it, at whatever moment, lets it hang beside her: the arm is not thrown before the body', () => {
+  const own = createPerson(WHO.old), rig = createRig(measure(own)), wrong: string[] = []
+  for (let told = 244; told < 257; told++) {
+    const m = new People(rig, own, known, drawOf(own.seed)), thing: Thing = { size: TIN, mass: 1, at: [0, 0, 0], yaw: 0, roll: 0 }
+    m.advance(1 / FPS)
+    m.prepare('pick', thing, 'r')
+    m.act()
+    for (let i = 0; i < told; i++) m.advance(1 / FPS)
+    m.command({ action: 'walk' })
+    let least = Infinity
+    for (let i = 0; i < 30; i++) { const f = m.advance(1 / FPS), a = at(f, 'upperarm_r'), h = at(f, 'hand_r'); least = Math.min(least, Math.atan2((a[0] - h[0]) * Math.cos(f.heading) - (a[2] - h[2]) * Math.sin(f.heading), a[1] - h[1]) / deg) }
+    if (least < 5) wrong.push(`${told}: ${least.toFixed(0)} degrees`)
+  }
+  expect(wrong).toEqual([])
+}, 120_000)
+
 test.each(['man', 'small', 'old'] as const)('the fingers of %s stay on it from closing to opening', (name) => {
   const f = film(name), fig = figure(f.own), { skinIndex, skinWeight } = fig.joined, [up, lies] = aloft(f)
   const skin = Array.from({ length: skinIndex.length / 4 }, (_, v) => v).filter((v) => { const w = [0, 1, 2, 3].map((k) => skinWeight[v * 4 + k]); return /^(thumb|index|middle|ring|pinky).*_r$/.test(BONES[skinIndex[v * 4 + w.indexOf(Math.max(...w))]]) })

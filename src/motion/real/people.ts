@@ -181,6 +181,8 @@ export class People {
   /** as in the gait: 1 for the legs of somebody standing */
   private readonly straight = { x: 1, v: 0 }
   private readonly clear: Clearance
+  /** whose hand is on something, or on its way there: the arm is told as it is posed then */
+  private readonly holds: Record<Side, boolean> = { l: false, r: false }
   private worn?: Worn
   /** this person at ease, standing at the origin */
   private readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
@@ -1010,8 +1012,16 @@ export class People {
     if (laden) look.hands = laden.hold(solved, this.middle(solved), this.source === this.walking ? this.walking.frame().heading : this.facing(), dt)
     if (look.hands) {
       solved = this.doing!.grip(solved, look.hands)
-      // what comes next takes the arms over from where they are, not from where they would hang
-      for (const s of SIDES) if (look.hands[s]?.weight) for (const n of ARM) if (n !== 'shrug') this.body[`${s}.${n}`] = solved.angles[s]!.arm![n] ?? 0
+    }
+    // what comes next takes the arms over from where they are, not from where they would hang; the tick in which a hand comes or goes is no jump of its arm, only another way to tell it
+    for (const s of SIDES) {
+      const holds = !!look.hands?.[s]?.weight, changes = holds !== this.holds[s]
+      this.holds[s] = holds
+      if (holds || changes) for (const n of ARM) if (n !== 'shrug') {
+        const key = `${s}.${n}`, own = this.body[key], posed = solved.angles[s]!.arm![n] ?? 0
+        if (changes) this.bodyWas[key] += (posed - own) * (holds ? 1 : -1)
+        if (holds) this.body[key] = posed
+      }
     }
     for (const side of SIDES) {
       const st = this.feet[side], was = st.goal.ankle
