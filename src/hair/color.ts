@@ -1,4 +1,5 @@
 // Hair colour from its two pigments.
+import { smoothstep } from '../head/math.ts'
 
 export type Rgb = [number, number, number]
 
@@ -39,6 +40,15 @@ export type Shade = keyof typeof SHADES
  */
 export const glossOf = ({ cut, curl, top, beardLength, grey }: { cut: string; curl: 'straight' | 'wavy' | 'curly' | 'coily'; top: number; beardLength: number; grey: number }, part: string) =>
   part === 'head' ? (cut === 'locs' ? 0.15 : 1) * { straight: 1, wavy: 0.55, curly: top > 60 ? 0.2 : 0.55, coily: 0.5 }[curl] * Math.min(0.75, 0.08 + top / 260) * (1 - 0.5 * Math.min(1, 1.6 * grey)) : part === 'beard' ? (beardLength < 2 ? 0 : 0.05) : 0.12
+/** How much of the head's grey each part shows. Stubble is never all white: there each white hair would be a grain of salt on the skin. In a beard the first white hairs are few, or each would be seen by itself; the last dark ones go with the rest, or they would be specks. */
+export const greyOf = (part: string, { beardLength }: { beardLength: number }, share: number) =>
+  part === 'beard' ? (beardLength < 2 ? Math.min(1.25 * share, 0.6) : 1.25 * share * Math.min(1, share / 0.35) * (1 + 0.3 * smoothstep(0.6, 0.85, share))) : part === 'head' ? share : part === 'brows' ? 0.4 * share : 0
+/** How light a colour of hair looks as one even tone. */
+export const evenTone = (color: Rgb) => color.reduce((sum, c, k) => sum + c ** 0.85 * [0.21, 0.72, 0.07][k], 0)
+/** 0 up to light brown, 1 for blond */
+export const blondness = (color: Rgb) => smoothstep(0.08, 0.19, evenTone(color))
+/** How much of the hair before a point keeps the light from it. White hair takes none away and hands it on, blond hair most of it, so what lies below a gap is hardly darker than the rest. */
+export const shadeOf = (part: string, { grey, color }: { grey: number; color: Rgb }) => (part === 'head' ? 1 - Math.max(0.65 * Math.min(1, 1.6 * grey), 0.5 * blondness(color)) : 1)
 /** Light that crossed many hairs is never quite black. Only black hair needs it: on brown it would lay a grey over the colour. Brows and beard are too thin for much of it. */
 export const floorOf = (part: string, color: Rgb) => (part === 'head' ? 0.004 + 0.024 * Math.exp(-color[0] / 0.015) : 0.004)
 

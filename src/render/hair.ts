@@ -10,7 +10,7 @@ import {
 import { bone } from '../body/skeleton.ts'
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
-import { floorOf, glossOf, grownOut } from '../hair/color.ts'
+import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../hair/color.ts'
 import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
@@ -70,6 +70,12 @@ const TINT = 0.25
 const ROLL = 0.7
 /** cosine between a lock and the line of sight from which it starts to lie down, and where it lies */
 const ALONG = [0.6, 0.9] as const
+/** how squarely one has to look at tied hair before its locks roll */
+const OUTLINE = [0.05, 0.4] as const
+/** share of the roll that is left on the outline, or a lock would come out from under another at a square cut */
+const EDGED = 0.2
+/** share of a tied lock over which its hairs begin, each at its own place, and over which one fades in */
+const BEGINS = 0.08, FADES = 0.03
 
 const lobe = (x: F, width: number) => exp(x.mul(x).div(-2 * width * width)).div(width * Math.sqrt(2 * Math.PI))
 const fresnel = (c: F) => clamp(c, 0, 1).oneMinus().pow(5).mul(0.45).add(0.047)
@@ -154,9 +160,9 @@ const HEAD = bone('head'), middle = new THREE.Vector3(), screen = new THREE.Vect
 const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) as unknown as { setInterpolation(type: string, sampling: string): T }).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID)
 
 /** What a drawing of hair knows of its person, in numbers that may change while it is shown. `soft` and `least` choose the shader itself. */
-interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number> }
+interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; shade: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number>; tied: F }
 
-function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, firm }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>, blended: boolean) {
+function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wide, firm, tied }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>, blended: boolean) {
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
@@ -179,6 +185,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   const lying = smoothstep(...ALONG, abs(dot(normalLocal.normalize(), view.normalize()))).mul(step(hair.y, Column.wisp + 0.5)).max(flat)
   const across = cross(normalLocal.normalize(), mix(view.normalize(), tangentLocal.xyz, lying)).normalize()
   const roll = fract(attribute<'vec4'>('tangent', 'vec4').w.mul(43.7)).sub(0.5).mul(2 * ROLL).mul(step(hair.y, Column.wisp + 0.5)).mul(smoothstep(0.08, 0.35, hair.w))
+    // Hair pulled tight has a smooth outline, so there its locks stay flat.
+    .mul(mix(1, smoothstep(...OUTLINE, abs(dot(tangentLocal.xyz, view.normalize()))).mul(1 - EDGED).add(EDGED), tied))
   const side = across.add(cross(across, normalLocal.normalize()).mul(roll))
   const tall = select(pictureHeight.greaterThan(0), pictureHeight, screenSize.y)
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
@@ -207,7 +215,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   const N = inside(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz as V3).normalize()
   const lean = lock.a.sub(128 / 255).mul(Math.PI)
   const over = cross(T, positionViewDirection).normalize()
-  const mean = inside(depth.x as F), less = inside(depth.y as F)
+  const mean = inside(depth.x as F).mul(shade), less = inside(depth.y as F).mul(shade)
   material.fibre = {
     tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
     out: N as V3, mean, less, gloss: smoothstep(0.35, 0.9, hair.w).mul(-WORN).add(1).mul(gloss), floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
@@ -217,7 +225,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
 
   const own = varying(attribute<'vec4'>('tangent', 'vec4').w)
   // White hairs are whole hairs; from afar their share is what remains.
-  const share = clamp(own.mul(0.6).add(0.7).mul(grey), 0, 1)
+  // Of the last few that keep their colour each would lie alone on the white, like a crack.
+  const share = mix(clamp(own.mul(0.6).add(0.7).mul(grey), 0, 1), 1, smoothstep(0.85, 0.95, grey))
   const far = clamp(log2(max(fwidth(uv.x).mul(ATLAS_COLUMNS * 128), 1)).div(2.5), 0, 1)
   const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
   const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)
@@ -228,7 +237,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   material.colorNode = vec4(mix(mix(root, rgb, smoothstep(reach.mul(0.3), reach, hair.w)), white, isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
-  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin)
+  const begun = smoothstep(0, FADES, hair.w.sub(lock.b.mul(BEGINS))).oneMinus().mul(body).mul(tied).oneMinus()
+  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin).mul(begun)
   // The stubs of a shaved head run together from afar. Made firmer only their peaks would be left, as dark dots in rows, and paler skin; as they are the tone stays the same.
   const cover = mix(firmer, read.r, lies)
   // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.
@@ -241,29 +251,33 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, wide, fir
   return material
 }
 
-/** How much of the head's grey each part shows. */
-const GREY = { head: 1, brows: 0.4, lashes: 0, beard: 1.25 }
-
-type Name = keyof typeof GREY
+type Name = 'head' | 'brows' | 'lashes' | 'beard'
 /** The materials of one head of hair. They outlive its meshes, so that the same person can grow it anew without compiling a shader. */
 export interface HairDye { skull: ReturnType<typeof blocker>; parts: Partial<Record<Name, ReturnType<typeof dyed>>> }
 
 /** `kinds` says of each material whether it is blended. */
 function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typeof blocker>) {
-  const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, wide, firm] = [1, 0, 1, 0, 1, 1].map((v) => uniform(v))
-  const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, wide, firm }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
+  const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, shade, wide, firm, tied] = [1, 0, 1, 0, 1, 1, 1, 0].map((v) => uniform(v))
+  const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, shade, wide, firm, tied }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
   const materials = kinds.map(make)
+  let worn: HairData['spec']
   return {
     materials, kinds, soft, wide, firm,
-    grey: (share: number) => void (grey.value = share * GREY[name]),
+    grey(share: number) {
+      grey.value = greyOf(name, worn, share)
+      shade.value = shadeOf(name, { ...worn, grey: share })
+    },
     wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>) {
+      worn = spec
       rgb.value.setRGB(...colors[name])
       root.value.setRGB(...(name === 'head' ? colors.root : colors[name]))
-      white.value.setRGB(...colors.white)
+      white.value.setRGB(...(name === 'beard' ? colors.grizzle : colors.white))
       reach.value = grownOut(spec.top)
-      grey.value = spec.grey * GREY[name]
+      grey.value = greyOf(name, spec, spec.grey)
       gloss.value = glossOf(spec, name)
       floor.value = floorOf(name, colors[name])
+      shade.value = shadeOf(name, spec)
+      tied.value = spec.cut === 'tied' ? 1 : 0
     },
   }
 }
