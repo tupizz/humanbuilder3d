@@ -44,6 +44,13 @@ export const amongDark = ({ white, natural }: { white: Rgb; natural: Rgb }, shar
  */
 export const glossOf = ({ cut, curl, top, beardLength, grey }: { cut: string; curl: 'straight' | 'wavy' | 'curly' | 'coily'; top: number; beardLength: number; grey: number }, part: string) =>
   part === 'head' ? (cut === 'locs' ? 0.15 : 1) * { straight: 1, wavy: 0.55, curly: top > 60 ? 0.2 : 0.55, coily: 0.5 }[curl] * Math.min(0.75, 0.08 + top / 260) * (1 - 0.5 * paleness(grey)) : part === 'beard' ? (beardLength < 2 ? 0 : 0.05) : 0.12
+/** Hair that hangs past the chin, part of it before the shoulders and part behind them. */
+export const isLoose = ({ cut, curl }: { cut: string; curl: string }) => cut === 'long' && curl !== 'coily'
+/**
+ * How much less the ends throw back than the roots: `shine` off the surface, `inner` of the light that went once round inside.
+ * What hangs loose is years old at its ends. It lies on the chest at one slant, all of it in the band of the shine, and with the shine of younger hair it was a grey lock before a dark head.
+ */
+export const wornOf = (spec: { cut: string; curl: string }, part: string) => (part === 'head' && isLoose(spec) ? { shine: 0.92, inner: 0.5 } : { shine: 0.78, inner: 0 })
 /** How much of the head's grey each part shows. Stubble is never all white: there each white hair would be a grain of salt on the skin. The first white hairs of the head lie between dark ones and hardly change its tone, by eye a tenth of them still reads as dark hair. In a beard they are few, or each would be seen by itself; the last dark ones go with the rest, or they would be specks. */
 export const greyOf = (part: string, { beardLength }: { beardLength: number }, share: number) =>
   part === 'beard' ? (beardLength < 2 ? Math.min(1.25 * share, 0.6) : 1.25 * share * Math.min(1, share / 0.35) * (1 + 0.3 * smoothstep(0.6, 0.85, share))) : part === 'head' ? share * Math.min(1, share / 0.6) ** 0.8 : part === 'brows' ? 0.4 * share : 0

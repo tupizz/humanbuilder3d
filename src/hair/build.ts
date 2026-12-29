@@ -5,7 +5,7 @@ import { vertexNormals } from '../person/part.ts'
 import { measure } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
 import { zoneColor } from '../skin/tone/tone.ts'
-import { amongDark, type Rgb } from './color.ts'
+import { amongDark, isLoose, type Rgb } from './color.ts'
 import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
 import { placesOf, type Places } from './places.ts'
@@ -79,7 +79,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
   const browParts = ribbons(strands.brows, { centre, depth: among, weights, close: 0.00008 }), lashParts = lashRibbons(at, strands.lashes, weights)
   const parts = {
-    head: ribbons(strands.head, { most: (spec.cut === 'tied' ? TIED : MOST) - (browParts.indices.length + lashParts.indices.length) / 3, centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', combed: spec.cut !== 'short' && (spec.curl === 'straight' || spec.curl === 'wavy'), taut: spec.cut === 'tied' ? 0.16 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly') }),
+    head: ribbons(strands.head, { most: (spec.cut === 'tied' ? TIED : MOST) - (browParts.indices.length + lashParts.indices.length) / 3, centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', combed: spec.cut !== 'short' && (spec.curl === 'straight' || spec.curl === 'wavy'), loose: isLoose(spec), taut: spec.cut === 'tied' ? 0.16 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly') }),
     brows: browParts,
     lashes: lashParts,
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),

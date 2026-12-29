@@ -129,6 +129,8 @@ export interface RibbonOptions {
   sleek?: boolean
   /** falls or is drawn over the head: its outer side is square to the lock, however the hair around it thickens along the way */
   combed?: boolean
+  /** hangs past the chin, half of it before the shoulders and half over the head: the light tells the hair that lies outside from the head below it */
+  loose?: boolean
   /** pulled tight: each lock lies at a slightly different angle, as a tangent */
   taut?: number
   /** the first locks of the list cover the whole head by themselves, its fine edge too */
@@ -187,6 +189,14 @@ function parted(s: Strand): number {
 const LIES = 0.85
 /** hair that light crosses at most on its way to what lies under all other locks */
 const LINING = 1.9
+/**
+ * The depth a point is told is a straight line from the inner side to the outer one, and over the head most of that line is the skull.
+ * A lamp from the side would so count half the head as hair, while a lock that hangs before the shoulder counted none at all: beside each other they looked like the hair of two people.
+ * This share of the fall is there at once on every side that looks out, and this much hair is left before the outermost. Fitted to the shadow traced from the lamp on six heads: of the light the front gets 1.12 times what the side does, and was told 1.5 times.
+ */
+const SHELL = 0.8, LEFT = 1.2
+/** how far up hair looks where it lies on the top of the head, which is seen along its surface and right as it is */
+const CROWN = [0.35, 0.7] as const
 /** share of its width with which a patch beside the parting starts */
 const NARROW = 0.5
 /** metres in which a spring of full width winds through its column once */
@@ -242,7 +252,7 @@ function covering(strands: Strand[]): Map<number, number> {
   return turns
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, combed = false, taut = 0, covers = false, most = Infinity }: RibbonOptions): Ribbons {
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, combed = false, loose = false, taut = 0, covers = false, most = Infinity }: RibbonOptions): Ribbons {
   let strands = fair(grown, mixed, covers), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
   const stays = under(most, strands, kept)
   if (stays) (strands = stays.map(([i, wide]) => ({ ...strands[i], width: strands[i].width * wide }))), (turns = stays.map(([i]) => turns[i])), (kept = stays.map(([i]) => kept[i]))
@@ -305,6 +315,11 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       if (s.lining) less = Math.max(less, d[0] - LINING)
       // What a loc hides lies behind it, so the light on its outer side stays as it is.
       if (s.column === Column.loc && d[0] < SOLID) (less += SOLID - d[0]), (d[0] = SOLID)
+      if (loose) {
+        const out = 1 - smoothstep(...CROWN, ny), told = less * (1 - SHELL * out)
+        d[0] = Math.max(d[0] - SHELL * out * less, told + LEFT * out)
+        less = told
+      }
       for (let side = -1; side <= 1; side += 2) {
         const v3 = v * 3, v4 = v * 4
         out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
