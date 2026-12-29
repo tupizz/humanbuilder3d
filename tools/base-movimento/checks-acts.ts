@@ -36,7 +36,7 @@ function film(s: Body, kind: Kind, piece: number, thing?: Thing): Film {
   const palm = (g: Frame, q: Side): Vec3 => { const h = handFrame(s.rig, q), k = bone(`hand_${q}`), on = rotate(g.world.rotation[k], [0, 1, 2].map((c) => (h.d[c] * 0.62 - h.u[c] * 0.36) * h.palm) as Vec3); return g.world.position[k].map((v, c) => v + on[c]) as Vec3 }
   m.act()
   m.only = undefined
-  if (kind === 'carry') { m.advance(5); m.command({ action: 'walk' }) }
+  if (kind === 'carry') { m.advance(7); m.command({ action: 'walk' }) }
   for (let i = 0; i < 60 * 8.5; i++) {
     if (kind === 'carry' && i === 300) m.command({ action: 'stop' })
     const g: Frame = m.advance(1 / 60)

@@ -50,10 +50,21 @@ We found no recording of somebody walking with a box on the shoulder that we may
 
 | | From the measure | Our own choice |
 | --- | --- | --- |
-| Box in front | quicker and shorter steps, chest that turns less, knee that gives more, elbows bent | how far the trunk leans back, how it all grows with the weight, where on the belly the box is held |
+| Box in front | quicker and shorter steps, chest that turns less, knee that gives more, elbows bent | how far the trunk leans back, how it all grows with the weight, where on the belly the box is held, and everything the hands do |
 | One hand | the loaded arm hangs still, the free one swings on and opens a little, the chest turns less | a small lean away from the load: people do both, and the order asks for this one |
 | Shoulder | nothing | all of it |
 
 Every load in front weighed 13.6 kg, which was 15 to 25 % of the weight of these people and 19 % on average.
 So the change grows with the share of the load in the weight of the person, and is the measured one at 19 %: the straight line to it is our choice.
 The ten were six men and four women of 20 to 26, from 54 to 88 kg; nobody measured was old or heavy.
+
+## How the hands have a box
+
+Nobody whose recording we may use was filmed from near enough to see their hands, so this part is our own choice, tried on the skin of five people.
+
+- From a tenth of the own weight on, a box counts as heavy: 8 kg for somebody of 80.
+- A light one is held by its sides, and the fingers close round the front edge of a small one.
+- A heavy one is tipped on the floor to one side and then to the other, and each time one hand goes below the edge that is up. It leaves the floor on both hands.
+- On the way up the lower edges come to lie across the palms, on arms that hang more than with a light box, and the box lies against the trunk.
+- A heavy box goes up at 0.8 metres a second at most and a light one at 1.5. It stays below the chin of somebody who is still bent.
+- Every finger bends until it meets the box, joint by joint.

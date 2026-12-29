@@ -67,3 +67,58 @@ export function draped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, over: Lap)
     })
   })
 }
+
+/** What a hand closes round: a box, its middle and its turns about the vertical and forward. */
+export interface Block { size: Vec3; at: Vec3; yaw: number; roll: number }
+/** How far fingers bend that close round an edge, degrees, from straight on; and how far where they meet nothing. Our choice, inside the 90, 100 and 70 a finger can do. */
+const CLOSES = { finger: [[-6, 78], [0, 80], [0, 50]], thumb: [[-30, 30], [-10, 40], [-10, 50]] } as const, LOOSE = { finger: [16, 24, 14], thumb: [4, 8, 8] } as const
+/** half a finger that is pressed on something, in palms, and how finely its way is searched, degrees */
+const PAD = 0.062, STEP = 6
+
+/** The way each finger is turned at its joints beyond how it lies at rest, for a hand at `wrist` turned to `hand` that closes round a box: each bone bends until it
+ *  meets it, first the knuckle, then what is beyond. */
+export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Block): [name: string, turn: (share: number) => Quat][] {
+  const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], half = PAD * handFrame(rig, side).palm, c = Math.cos(box.yaw), s = Math.sin(box.yaw), rc = Math.cos(box.roll), rs = Math.sin(box.roll)
+  /** air between a point and the box, less than nothing inside it */
+  const air = (p: Vec3) => {
+    const [x, y, z] = less(p, box.at), u = x * c - z * s, out = [Math.abs(u * rc + y * rs) - box.size[0] / 2, Math.abs(y * rc - u * rs) - box.size[1] / 2, Math.abs(x * s + z * c) - box.size[2] / 2]
+    return Math.hypot(Math.max(0, out[0]), Math.max(0, out[1]), Math.max(0, out[2])) + Math.min(0, Math.max(...out)) - half
+  }
+  return (['thumb', 'index', 'middle', 'ring', 'pinky'] as const).flatMap((digit) => {
+    const kind = digit === 'thumb' ? 'thumb' : 'finger', joints = [1, 2, 3].map((k) => at(`${digit}_0${k}`)), long = [less(joints[1], joints[0]), less(joints[2], joints[1])], bones = [...long, long[1].map((v) => v * LAST) as Vec3]
+    let p = wrist.map((v, k) => v + rotate(hand, less(joints[0], at('hand')))[k]) as Vec3, q = hand
+    const limb = BODY_TABLE.limbs[side].fingers[digit]
+    return limb.map(({ axis, bend }, k): [string, (share: number) => Quat] => {
+      const bent = (by: number, to: Quat, j = k) => mul(to, axisAngle(limb[j].axis as unknown as Vec3, by * deg - limb[j].bend)), end = (to: Quat, o: Vec3, share = 1, j = k) => { const on = rotate(to, bones[j]); return o.map((v, i) => v + on[i] * share) as Vec3 }
+      // this bone, and those beyond it as straight as they go
+      const meets = (by: number) => {
+        let to = bent(by, q), o = p, least = Infinity
+        for (let j = k; j < 3; j++) {
+          if (j > k) to = bent(CLOSES[kind][j][0], to, j)
+          least = Math.min(least, air(end(to, o, 0.5, j)), air((o = end(to, o, 1, j))))
+        }
+        return least
+      }
+      const [from, most] = CLOSES[kind][k]
+      let angle: number = from, free: number = from, least = Infinity, met = false
+      for (let by: number = from; by <= most; by += STEP) {
+        const gap = meets(by)
+        if (gap > 0) {
+          free = by
+          if (gap < least) (least = gap), (angle = by)
+          continue
+        }
+        let no = by
+        if (by > from) for (let i = 0; i < 6; i++) { const mid = (free + no) / 2; if (meets(mid) > 0) free = mid; else no = mid }
+        angle = free
+        met = true
+        break
+      }
+      // what passes it by comes as near as it can, and hangs loose where there is nothing
+      if (!met) angle = mix(angle, LOOSE[kind][k], clamp((least - 0.02) / 0.04, 0, 1))
+      q = bent(angle, q)
+      p = end(q, p)
+      return [`${digit}_0${k + 1}_${side}`, (share) => axisAngle(axis as unknown as Vec3, share * (angle * deg - bend))]
+    })
+  })
+}

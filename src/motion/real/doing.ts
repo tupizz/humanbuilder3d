@@ -9,9 +9,9 @@ import type { FootShape } from '../feet.ts'
 import type { FootGoal, Rig, Solved } from '../solver.ts'
 import type { Worn } from '../worn.ts'
 import { SET, Acting, TooWide, type Thing } from './acting.ts'
-import { draped, handFrame, wristAngles } from './hand.ts'
+import { clasped, draped, handFrame, wristAngles } from './hand.ts'
 import type { Gait } from './gait.ts'
-import { Laden } from './laden.ts'
+import { Laden, stays } from './laden.ts'
 import { deg, SIDES, smooth, wrap, type Side } from './legs.ts'
 import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Place, type Recorded, type Stand } from './piece.ts'
 import { squatLeg } from './squat.ts'
@@ -26,7 +26,7 @@ const ON_SHOULDER = 0.8
 const ROUNDS = 4
 
 /** Who does it, and how they stand as they begin. */
-export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn }
+export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; walk: Gait; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn }
 
 export class Doing {
   private readonly rig: Rig
@@ -80,12 +80,12 @@ export class Doing {
     // on both feet the weight is in the middle; back in the own stance it is where this person has it
     const own = kind !== 'lift', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
-    return new Acting({ age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, worn: who.worn, free: own ? undefined : free, hand: 'r' })
+    return new Acting({ age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, stays: kind === 'lift' && thing && !thing.round && !up ? stays(this.rig, who.shape, thing, b, who.walk) : undefined, worn: who.worn, free: own ? undefined : free, hand: 'r' })
   }
 
   /** Somebody goes off with the box that is in their hands: `hips` where the middle of their hip joints is now. */
-  carries(...[thing, grip, shape, hips, heading, rest, walk]: [Thing, number, FootShape, Vec3, number, Body, Gait]): Laden {
-    return new Laden(this.rig, shape, thing, grip, hips, heading, rest, walk)
+  carries(...[thing, shape, hips, heading, rest, walk]: [Thing, FootShape, Vec3, number, Body, Gait]): Laden {
+    return new Laden(this.rig, shape, thing, hips, heading, rest, walk)
   }
 
   /** Legs that bend deeper than the solver of the engine can. */
@@ -130,8 +130,8 @@ export class Doing {
         // the shoulder gives way as the arm rises, so the target is corrected by what is missed
         for (let pass = 0; pass < 5; pass++) {
           const s = world.position[bone(`upperarm_${side}`)], reach = upper + fore, away = sub(at, s), long = Math.hypot(...away) / reach
-          // an arm is never pulled quite straight: near its end it gives a little
-          const give = long > 0.94 ? (0.94 + 0.05 * (1 - Math.exp((0.94 - long) / 0.05))) / long : 1, aim = s.map((v, k) => v + away[k] * give) as Vec3
+          // an arm is never pulled quite straight: near its end it gives a little, one with a box nearer to it
+          const soft = hold.box ? 0.97 : 0.94, left = hold.box ? 0.025 : 0.05, give = long > soft ? (soft + left * (1 - Math.exp((soft - long) / left))) / long : 1, aim = s.map((v, k) => v + away[k] * give) as Vec3
           if (!pass) target = aim
           const to = sub(target, s), far = Math.min(Math.hypot(...to), 0.9995 * reach), u = to.map((v) => v / Math.hypot(...to)) as Vec3
           const along = (upper ** 2 - fore ** 2 + far ** 2) / (2 * far), high = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)), q = pole.map((v, k) => v - u[k] * dot(pole, u)) as Vec3, n = Math.hypot(...q)
@@ -167,6 +167,11 @@ export class Doing {
         angles[side] = { ...solved.angles[side], arm: full }
         const { position, rotation } = forward(rig.rest, { rotations: localRotations(m, angles), translation }), lies = draped(rig, side, position[bone(`hand_${side}`)], rotation[bone(`hand_${side}`)], hold.over)
         for (const f of lies) fingers.push(f), shares.push(smooth(hold.weight / 0.75))
+      }
+      if (hold.box) {
+        angles[side] = { ...solved.angles[side], arm: full }
+        const { position, rotation } = forward(rig.rest, { rotations: localRotations(m, angles), translation })
+        for (const f of clasped(rig, side, position[bone(`hand_${side}`)], rotation[bone(`hand_${side}`)], hold.box)) fingers.push(f), shares.push(smooth(hold.weight / 0.5))
       }
       // a hand comes off what it lies on before the arm goes its way: hanging, it would drag the palm down into it
       const share = hold.over ? 1 - (1 - hold.weight) ** 2 : hold.weight

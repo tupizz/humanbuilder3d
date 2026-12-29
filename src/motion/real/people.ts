@@ -242,9 +242,9 @@ export class People {
     const { acting } = this
     if (acting?.boxed) {
       // a box is held before the belly by whoever has come to rest with it; one on the shoulder stays there
-      if (c.action === 'walk' && acting.laden === undefined) this.later.splice(0, Infinity, c)
-      if (c.action !== 'walk' || acting.laden === undefined) return
-      this.takes(acting.thing!, acting.laden)
+      if (c.action === 'walk' && !acting.laden) this.later.splice(0, Infinity, c)
+      if (c.action !== 'walk' || !acting.laden) return
+      this.takes(acting.thing!)
     } else if (acting) {
       // up first, then whatever comes next
       if (c.action === 'crouch' && acting.hold) return
@@ -283,8 +283,8 @@ export class People {
   }
   /** what is in both hands of somebody who goes about */
   private laden?: Laden
-  private takes(thing: Thing, grip: number) {
-    this.laden = this.doing!.carries(thing, grip, this.shape, this.middle(this.frame), this.facing(), this.ease.body, this.gait.walk)
+  private takes(thing: Thing) {
+    this.laden = this.doing!.carries(thing, this.shape, this.middle(this.frame), this.facing(), this.ease.body, this.gait.walk)
   }
   /** the middle of the hip joints of a pose */
   private middle({ world }: Pick<Frame, 'world'>): Vec3 {
@@ -306,7 +306,7 @@ export class People {
     const both = kind === 'pick' && (this.person.age >= 60 || this.rig.measures.bmi >= 30), all = both ? of('lift').sort((a, b) => lean(b) - lean(a)).slice(0, 2) : of(kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
-    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn }
+    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), walk: this.gait.walk, ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn }
     return (this.next = this.doing.ready(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth))
   }
   /** Starts what was prepared. */
@@ -363,7 +363,7 @@ export class People {
     }
     if (this.source instanceof Playing) {
       if (this.spare?.ready && this.source.over) this.join(dt)
-      else if (this.later.length && !this.spare && (this.source.quiet || this.source.laden !== undefined || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
+      else if (this.later.length && !this.spare && (this.source.quiet || this.source.laden || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
       else if (!this.spare && this.source.over && !this.source.holding) this.fresh()
     } else if (this.later.length && !this.waiting && this.standing) this.order(this.later.shift()!)
   }
