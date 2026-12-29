@@ -813,6 +813,8 @@ function growTied(g: Growth): Strand[] {
   const length = spec.top * (curly ? 0.6 : 0.85)
   // From high up it falls down along the back of the head, from low down it stands off the neck.
   const back = lerp(26, 14, smoothstep(50, 80, scalp.tie[1]))
+  /** Down along what it lies on. On the edge of a collar, which faces up, that way would lead straight out. */
+  const slide = (n: V3) => normalize(add([0, -1, 0], scale(n, Math.min(n[1], 0.7))))
   // Out of the tie, over, and down.
   const middleAt = (s: number): V3 => [0, 12 * smoothstep(0, 26, s) - 7 * Math.log((1 + Math.exp((s - 27) / 7)) / (1 + Math.exp(-27 / 7))), -back * smoothstep(0, 50, s)]
   for (let i = 0; i < (curly ? 130 : 174); i++) {
@@ -829,11 +831,11 @@ function growTied(g: Growth): Strand[] {
       points.push(p)
       if (field.distance(p[0], p[1], p[2]) > 0.002) continue
       // On the back it goes on from where it came down, as far as it is long.
-      const from = points[points.length - 2] ?? tie, n = field.normal(p, [0, 0, -1]), down = normalize(add([0, -1, 0], scale(n, n[1])))
-      points[points.length - 1] = add(from, scale(down, (at[k] - at[k - 1]) / 1000))
+      const from = points[points.length - 2] ?? tie, n = field.normal(p, [0, 0, -1])
+      points[points.length - 1] = add(from, scale(slide(n), (at[k] - at[k - 1]) / 1000))
       field.clear(points[points.length - 1], 0.002 + 0.006 * r * random.next())
       while (points.length <= steps) {
-        const last = points[points.length - 1], m = field.normal(last, n), next = add(last, scale(normalize(add([0, -1, 0], scale(m, m[1]))), (at[points.length] - at[points.length - 1]) / 1000))
+        const last = points[points.length - 1], m = field.normal(last, n), next = add(last, scale(slide(m), (at[points.length] - at[points.length - 1]) / 1000))
         field.clear(next, 0.002 + 0.006 * r * random.next())
         points.push(next)
       }
