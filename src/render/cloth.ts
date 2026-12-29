@@ -99,7 +99,7 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(g.positions), 3))
   // distance to the hem, share of the trunk, and whether it is the outer side
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(g.skinIndex, 4))
+  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(g.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
   geometry.setIndex(new THREE.BufferAttribute(indices, 1))
   const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)

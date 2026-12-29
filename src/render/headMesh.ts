@@ -24,7 +24,7 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
   geometry.setIndex(new THREE.BufferAttribute(plan.indices.filter((_, i) => !covered?.[plan.of[(i / 3) | 0]]), 1))
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(plan.skinIndex, 4))
+  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(plan.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(plan.skinWeight, 4))
   for (const [name, [values, size]] of Object.entries(attributes)) geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
   const live = new THREE.InterleavedBuffer(new Float32Array(count * 6), 6)

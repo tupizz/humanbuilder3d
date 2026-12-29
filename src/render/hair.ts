@@ -302,7 +302,7 @@ function ribbonGeometry(r: Ribbons) {
   g.setAttribute('tangent', new THREE.BufferAttribute(r.mass, 4))
   g.setAttribute('hair', new THREE.BufferAttribute(r.hair, 4))
   g.setAttribute('depth', new THREE.BufferAttribute(r.depth, 2))
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(r.skinIndex, 4))
+  g.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(r.skinIndex, 4))
   g.setAttribute('skinWeight', new THREE.BufferAttribute(r.skinWeight, 4))
   g.setIndex(new THREE.BufferAttribute(r.indices, 1))
   return g
