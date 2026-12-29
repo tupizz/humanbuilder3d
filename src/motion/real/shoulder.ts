@@ -239,8 +239,8 @@ export class Shouldered {
   reach() {}
   hold(pose: Solved, _: Vec3, heading: number, dt: number): Partial<Record<Side, Hold>> {
     const { thing, lies, borne, felt } = this, q = pose.world.rotation[bone('spine_03')], p = pose.world.position[bone('spine_03')], on = rotate(q, this.from), h = this.heading
-    // where it would be without the delay: in a turn on the spot it came 7 degrees after the chest, into the face
-    const yaw = follow(h, h.x + wrap(this.faces(pose) - h.x), RIDES / 2, dt) + (4 / RIDES) * h.v
+    // half of the delay is taken out, for with none it shook with the chest: in a turn on the spot it came 7 degrees after the chest, into the face
+    const yaw = follow(h, h.x + wrap(this.faces(pose) - h.x), RIDES / 2, dt) + (2 / RIDES) * h.v
     const over = rotate(ry(yaw), this.over), at = p.map((v, i) => { const b = borne[i]; const gives = i === 1 ? GIVES : KEEPS; felt[i] += (v + on[i] - felt[i]) * (1 - Math.exp(-gives * dt)); return follow(b, felt[i], RIDES, dt) + (2 / RIDES + 1 / gives) * b.v + over[i] }) as Vec3
     this.goes = at.map((v, i) => (v - thing.at[i]) / dt) as Vec3
     thing.at = at
