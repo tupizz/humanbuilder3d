@@ -31,6 +31,9 @@ const ROUNDS = 4
 /** Who does it, and how they stand as they begin. */
 export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; walk: Gait; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn }
 
+/** hands that far behind the middle of a heavy box, of its depth, are as good as any: whoever gets them there has it like this, others as near to it as they can */
+const MIDDLE = -1 / 6 - 1e-6
+
 export class Doing {
   private readonly rig: Rig
   /** which of the two ways to tell one direction of the upper arm is in use */
@@ -39,22 +42,35 @@ export class Doing {
     this.rig = rig
   }
 
-  /** `act`, or an error that says how wide or how heavy a box may be. */
-  *ready(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up = false, depth = 1): Work<Acting> {
+  /** One of these recordings done by this person, the first that brings both hands to `thing`, or an error that says how wide or how heavy a box may be: whichever comes first,
+   *  the answer is the same. */
+  *ready(names: Library['names'], from: Recorded[], who: Doer, thing?: Thing, up = false, depth = 1): Work<Acting> {
     const wide = thing?.size[0] ?? 0, m = this.rig.measures, most = Math.floor(heaviest(m.weight)), { shoulder, elbow, wrist } = m.joints, long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), longest = Math.floor(ON_SHOULDER * (long(shoulder, elbow) + long(elbow, wrist)) * 100)
     if (thing && thing.mass > most) throw new TooHeavy(`a box of ${Math.round(thing.mass)} kg is too heavy for this person: up to ${most} kg`)
     // both hands have to go round a box beside the head
     if (up && wide * 100 > longest) throw new TooWide(`a box ${Math.round(wide * 100)} cm long is too long for this shoulder: up to ${longest} cm`)
-    const a = this.act(names, r, who, thing, up, depth), act = new Acting(a), boxed = !!thing && !thing.round && r.kind === 'lift', under = (a.under = !!thing && !up && heavy(thing.mass, m.weight))
-    const no = (cm: number) => new TooWide(`a box ${Math.round(wide * 100)} cm wide is too wide for these arms: up to ${cm} cm they can hold`)
-    if (boxed && !(yield* act.holds(thing, under))) throw no(yield* act.widest(thing, under))
-    try {
-      if (boxed && !up) (a.stays = stays(this.rig, who.shape, thing, who.ease.body, who.walk)), yield 90
-      return yield* act.ready(a)
-    } catch (e) {
-      if (e instanceof TooWide) throw no(Math.min(yield* act.widest(thing!, under), Math.floor(wide * 100) - 1))
-      throw e
+    const under = !!thing && !up && heavy(thing.mass, m.weight), acting = (r: Recorded) => { const a = this.act(names, r, who, thing, up, depth); a.under = under; return { a, act: new Acting(a) } }
+    if (!thing || thing.round || from[0].kind !== 'lift') { const { a, act } = acting(from[0]); return yield* act.ready(a) }
+    const all: { a: Act; act: Acting }[] = [], can: { a: Act; act: Acting; place: number }[] = []
+    for (const r of from) {
+      const one = acting(r)
+      all.push(one)
+      const place = yield* one.act.grasps(thing, under)
+      if (place !== undefined) can.push({ ...one, place })
+      // the rest is not needed
+      if (place !== undefined && place >= MIDDLE) break
     }
+    can.sort((a, b) => Math.min(MIDDLE, b.place) - Math.min(MIDDLE, a.place))
+    const high = up || !can.length ? undefined : stays(this.rig, who.shape, thing, who.ease.body, who.walk)
+    if (high !== undefined) yield 90
+    for (const { a, act, place } of can) {
+      a.place = place
+      a.stays = high
+      try { return yield* act.ready(a) } catch (e) { if (!(e instanceof TooWide)) throw e }
+    }
+    let widest = 10
+    for (const { act } of [...all, ...from.slice(all.length).map(acting)]) widest = yield* act.widest(thing, under, widest)
+    throw new TooWide(`a box ${Math.round(wide * 100)} cm wide is too wide for these arms: up to ${Math.min(widest, Math.floor(wide * 100) - 1)} cm they can hold`)
   }
 
   /** One recorded act for this person, from where they stand. What it takes hold of now lies where it will be taken. */

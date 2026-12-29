@@ -78,7 +78,7 @@ function carried(rig: Rig, shape: FootShape, thing: Thing, rest: Body, walk: Gai
   while (lo < hi) { const i = (lo + hi) >> 1; if (bends(least + i / 100)) hi = i; else lo = i + 1 }
   return { up: least + hi / 100, ahead: ahead(least + hi / 100) }
 }
-const claspOf = (rig: Rig, thing: Thing, palm: number) => { const held = sides(thing.size, palm, gripOf(thing.size[1]), 1); return heavy(thing.mass, rig.measures.weight) ? below(held, thing.size, palm, 1, 1) : held }
+const claspOf = (rig: Rig, thing: Thing, palm: number) => { const held = sides(thing.size, palm, gripOf(thing.size[1]), 1); return heavy(thing.mass, rig.measures.weight) ? below(held, thing.size, palm, 1, 1, thing.place) : held }
 /** how high over the hips somebody holds a box before they go: where they carry it */
 export function stays(rig: Rig, shape: FootShape, thing: Thing, rest: Body, walk: Gait): number {
   const { thigh, shin } = bones(rig), h = thing.size[1]

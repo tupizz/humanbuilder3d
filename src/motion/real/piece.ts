@@ -32,7 +32,7 @@ export type Body = Record<string, number>
 export interface Stand { x: number; z: number; yaw: number }
 /** a foot of a source: its footprint while it is down, else how long until it lands */
 export interface Foot { stand?: Stand; goal: FootGoal; left: number }
-export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number } }
+export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number; /** how far the hips already went back for it, metres */ gone?: number } }
 export interface Place { x: number; y: number; z: number; heading: number }
 export interface Source { at: Place; look(): Look; advance(dt: number, ask?: Ask): void; /** learns the pose that came of it */ follow?(frame: Frame, rig: Rig): void }
 

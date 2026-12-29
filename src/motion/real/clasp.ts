@@ -11,10 +11,13 @@ const HEAVY = 0.1
 /** How the left hand has it: `under`, how far it looks up from below the side, and `ahead`, how far its fingers point ahead and not down or in, degrees; `off`, the
  *  middle of the palm from the lower edge, and `front`, how far it is before the middle of the box, metres and palms. */
 export interface Clasp { under: number; ahead: number; off: number; front: number; elbow: Vec3 }
-export const BELOW: Clasp = { under: 40, ahead: 48, off: 0.03, front: 0.1, elbow: [0.7, 0.55, 0.5] }
-/** The fingers bent round the lower edge and the palm on the side, `back` palms before the rear corner: how a hand gets below a box that is tipped on the floor, and has it
- *  while it hangs on long arms. Nearer to the middle those would go through its rear edges. */
-const HOOKED = { under: 12, ahead: 30, off: 0.38, back: 0.45, elbow: [0.7, 0.4, 0.5] as Vec3 }
+export const BELOW: Clasp = { under: 40, ahead: 48, off: 0.03, front: 0, elbow: [0.7, 0.55, 0.5] }
+/** The fingers bent round the lower edge and the palm on the side: how a hand gets below a box that is tipped on the floor, and has it while it hangs on long arms. */
+const HOOKED = { under: 12, ahead: 30, off: 0.38, elbow: [0.7, 0.4, 0.5] as Vec3 }
+/** Where along a heavy box the hands are, of its depth from its middle: as near to the middle as long arms get without going through its rear edges, or `corner` palms
+ *  before the rear corners for whoever has no better way. They stay there until it is put down. */
+const PLACES = [-0.1, -1 / 6, -0.21, -0.25, -0.29, -0.33], CORNER = 0.45
+export const placesOf = (depth: number, palm: number): number[] => { const last = Math.min(0, (CORNER * palm) / depth - 0.5); return [...PLACES.filter((v) => v > last + 0.02), last] }
 /** where the last bones of the fingers go round the front edge of a small box, palms before that edge; a large one is held in the middle */
 const EDGE = 0.46
 
@@ -33,7 +36,10 @@ function between(a: Clasp, b: Clasp, k: number): Clasp {
   return { under: of('under'), ahead: of('ahead'), off: of('off'), front: of('front'), elbow: a.elbow.map((v, i) => mix(v, b.elbow[i], k)) as Vec3 }
 }
 /** `share` of the way from the side to the fingers round the lower edge, and `up` of the way from there to the edge across the palm, as the arms bend. */
-export const below = (from: Clasp, box: Vec3, palm: number, share: number, up: number): Clasp => between(between(from, { ...HOOKED, front: Math.min(0, HOOKED.back - box[2] / 2 / palm) }, gentle(share)), BELOW, gentle(up) * (share < 1 ? 0 : 1))
+export function below(from: Clasp, box: Vec3, palm: number, share: number, up: number, place = PLACES[0]): Clasp {
+  const front = (place * box[2]) / palm
+  return between(between(from, { ...HOOKED, front }, gentle(share)), { ...BELOW, front }, gentle(up) * (share < 1 ? 0 : 1))
+}
 
 /** How somebody gets their hands below a box: it is tipped, one hand goes under the edge that is up, it is tipped the other way, and the other hand goes. In seconds and
  *  metres, our choice: `edge`, how high an edge comes; `rests`, how high the one stays that lies on fingers; when each edge is up, and when each hand goes. */

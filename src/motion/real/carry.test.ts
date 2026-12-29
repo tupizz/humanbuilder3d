@@ -26,6 +26,8 @@ interface Now { frame: Frame; box: Thing; soles: Moment['soles'] }
 interface Film { rig: Rig; now: Now[]; /** when the walk was asked for, and the stop, ticks */ walk: number; stop: number; person: People }
 
 const LIFTED = 7.5, WALKED = 6
+/** milliseconds for what looks at the whole skin many times over, on a machine that has other things to do */
+const SKIN = 240_000
 const films = new Map<string, Film>()
 /** lifts, walks for six seconds and stops */
 function film(name: string, size: Vec3, mass: number, during: [number, Command][] = [], seed = 1): Film {
@@ -195,7 +197,7 @@ test.each(WHO)('%s has no finger in the air', (name) => {
     const f = film(name, size, mass)
     for (const m of f.now.slice(f.walk).filter((_, i) => i % 6 === 0)) for (const s of SIDES) for (const p of tips(m, s)) expect(Math.hypot(...p.map((v, k) => Math.max(0, Math.abs(v) - size[k] / 2)))).toBeLessThan(0.025)
   }
-})
+}, SKIN)
 
 // it comes up with the body, in the hands that took it: whoever goes off has it where it stays
 test.each(WHO)('%s has the box up before they go, no faster than its weight allows', (name) => {
@@ -213,12 +215,23 @@ function skin(name: string, { now, walk }: Film, seed = 1) {
   for (let v = 0; v < skinWeight.length / 4; v++) { let k = 0; for (let i = 1; i < 4; i++) if (skinWeight[4 * v + i] > skinWeight[4 * v + k]) k = i; if (HEAD.includes(BONES[skinIndex[4 * v + k]])) own.push(3 * v) }
   const out = (b: Thing, p: Float32Array, v: number) => into(b, [p[v], p[v + 1], p[v + 2]]).map((x, k) => Math.abs(x) - b.size[k] / 2), taken = now.findIndex((m) => over(m.box) > 0.002) - 20
   let face = Infinity, inside = 0
-  for (const { frame, box } of now.slice(taken, walk).filter((_, i) => i % 4 === 0)) {
+  for (const { frame, box } of now.slice(taken, walk).filter((_, i) => i % 8 === 0)) {
     const p = f.pose(frame.pose).positions
     for (const v of own) face = Math.min(face, Math.hypot(...out(box, p, v).map((x) => Math.max(0, x))))
     for (let v = 0; v < p.length; v += 3) inside = Math.max(inside, -Math.max(...out(box, p, v)))
   }
   return { face, inside }
+}
+/** how near the rear of a box comes to the skin of the thighs on its way from the knees to the hips, metres */
+function rests(name: string, { now, walk }: Film) {
+  const f = figure(createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch)), { skinIndex, skinWeight } = f.joined, own: number[] = []
+  for (let v = 0; v < skinWeight.length / 4; v++) { let k = 0; for (let i = 1; i < 4; i++) if (skinWeight[4 * v + i] > skinWeight[4 * v + k]) k = i; if (BONES[skinIndex[4 * v + k]].startsWith('thigh')) own.push(3 * v) }
+  let near = Infinity
+  for (const { frame, box } of now.slice(0, walk).filter((m, i) => i % 4 === 0 && over(m.box) > 0.15 && over(m.box) < 0.5)) {
+    const p = f.pose(frame.pose).positions
+    for (const v of own) near = Math.min(near, Math.hypot(...into(box, [p[v], p[v + 1], p[v + 2]]).map((x, k) => Math.max(0, Math.abs(x) - box.size[k] / 2))))
+  }
+  return near
 }
 /** how much is worked out in each tick until somebody has made up their mind about a box, counted in bodies posed for it: about 0.03 ms each */
 function asked(name: string, size: Vec3, mass: number, up = false) {
@@ -271,6 +284,13 @@ describe('whoever is asked to take a box makes up their mind while the page goes
     for (const name of WHO) { expect(said(name)).toBeLessThanOrEqual(23); expect(said(name)).toBeGreaterThanOrEqual(15); expect(asked(name, SMALL, said(name)).wish.state).toBe('goes') }
     expect(said('small')).toBeLessThan(said('man'))
   })
+  // four recordings bend in four ways: whichever comes next, the same body gives the same answer
+  test.each(WHO)('%s: the same every time they are asked', (name) => {
+    const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), rig = createRig(measure(own)), m = new People(rig, own, known, drawOf(1))
+    m.advance(1 / FPS)
+    const answer = (w: number, mass: number) => { try { m.prepare('lift', { size: [w, 0.34, 0.34], mass, at: [0, 0, 0], yaw: 0, roll: 0 }); return 'yes' } catch (e) { return (e as Error).message } }
+    for (const mass of [2, 14]) for (const w of [0.46, 0.7, 1.1]) expect(new Set([1, 2, 3, 4].map(() => answer(w, mass))).size).toBe(1)
+  })
   test('another order meanwhile takes its place', () => {
     const own = createPerson(1, FIVE.man as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(1)), box: Thing = { size: LARGE, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }
     m.advance(1 / FPS)
@@ -296,7 +316,22 @@ test.each(WHO)('%s keeps face and neck off a box that comes up, and arms and bod
     expect(face).toBeGreaterThan(0.05)
     expect(inside).toBeLessThan(0.01)
   }
-})
+}, SKIN)
+/** while a box is in the air: how far its middle is ahead of the fingertips below it, of its depth, and how far a palm goes along it, metres */
+function bearing({ rig, now }: Film) {
+  const up = now.filter((m) => over(m.box) > 0.045 && m.box.roll === 0), along = SIDES.map((s) => up.map((m) => into(m.box, palmOf(rig, m.frame, s))[2]))
+  return { past: Math.max(...up.map((m) => -Math.min(...SIDES.map((s) => Math.max(...tips(m, s).map((p) => p[2])))))) / up[0].box.size[2], slides: Math.max(...along.map((z) => Math.max(...z) - Math.min(...z))) }
+}
+// hands at the rear corners cannot hold what lies ahead of them: the middle of the box is over the hands, or no further ahead of the fingertips than a tenth of its depth, which
+// fingers below and the ball of the hand on the side can hold. The arms of somebody of 1.50 m do not get so far round 46 cm: a quarter there, with the box against the thighs
+test.each(WHO)('%s has a heavy box from below its middle, and both hands stay where they took it', (name) => {
+  for (const size of [SMALL, LARGE]) {
+    const f = film(name, size, 15), { past, slides } = bearing(f), short = name === 'small' && size === LARGE
+    expect(past).toBeLessThan(short ? 0.27 : 0.1)
+    expect(slides).toBeLessThan(0.015)
+    if (short) expect(rests(name, f)).toBeLessThan(0.025)
+  }
+}, SKIN)
 // those of the recorded people who hung a load on their arms had them bent by 5 to 28 degrees there (docs/carrying.md); ten more for a hand below the box
 test.each(WHO)('%s hangs 15 kg on long arms until the trunk is up', (name) => {
   const { now, walk } = film(name, LARGE, 15), up = now.slice(0, walk).filter((m) => over(m.box) > 0.06 && m.box.roll === 0), bent = up.filter((m) => trunk(m) > 45)

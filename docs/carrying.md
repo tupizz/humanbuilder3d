@@ -42,7 +42,7 @@ We take no number, table or picture from the works in this list that have no ope
 | Simpkins and others 2022, doi 10.1016/j.apergo.2021.103587 | review, mostly young people | shorter strides | abstract only |
 | Zhang and others 2010, doi 10.1080/10255840903213445 | 19 adults, a dumbbell of 10 and 20 % | the trunk bends to the side of the load in some and away from it in others; feet closer together | abstract only |
 | Hyung and others 2016, PMC4968506 | 16 people, a bag of 5, 10 and 15 % in one hand | the hips tilt more to the side and turn less | CC BY-NC-ND, cited only |
-| Waters and others 1993, doi 10.1080/00140139308967940 | the revised lifting equation of NIOSH | 23 kg at most in the best of cases | cited only |
+| Waters and others 1993, doi 10.1080/00140139308967940 | the revised lifting equation of NIOSH | 23 kg is the limit it recommends in the best of cases, not the most people can lift | cited only |
 | CMU, subjects 70 and 111 | a suitcase of 2.5 and 5.7 kg in the right hand; something of unknown weight in both hands | to compare by eye, not used yet | terms in `src/motion/real/data/LICENSE-CMU.txt` |
 
 We found no recording of somebody walking with a box on the shoulder that we may use.
@@ -66,7 +66,10 @@ Nobody whose recording we may use was filmed from near enough to see their hands
 - From a tenth of the own weight on, a box counts as heavy: 8 kg for somebody of 80.
 - A light one is held by its sides, and the fingers close round the front edge of a small one.
 - A heavy one is tipped on the floor to one side and then to the other, and each time one hand goes below the edge that is up. It leaves the floor on both hands.
-- While the trunk comes up a heavy box hangs on long arms, held at its rear corners. The elbows bend once the trunk leans less than 25 degrees, and only then do the lower edges come to lie across the palms, with the box against the trunk.
+- The hands go below its middle, or a tenth to a sixth of its depth behind that, and stay at that place until it is put down. The elbows go out to the side, and the forearms pass beside the box.
+- Whoever cannot reach so far round it has it further back. A woman of 1.50 metres takes a box of 46 by 34 centimetres a quarter of its depth from its rear, and it passes close to her thighs on the way up. Its middle is then 7 to 9 centimetres ahead of her fingertips, so her hands have to keep it from tipping.
+- While the trunk comes up a heavy box hangs on long arms. The elbows bend once the trunk leans less than 25 degrees, and the lower edges come to lie across the palms, with the box against the trunk.
+- Four recordings bend in four ways. For a heavy box we take one that brings the hands near the middle, and the widest box somebody accepts is the widest that any of the four allows.
 - A heavy box goes up at 0.8 metres a second at most and a light one at 1.5. Face and neck keep 5 cm from it all the way.
 - Nobody lifts more than 23 kg, which is what NIOSH recommends at most for anybody at work, nor more than 37 % of their own weight, which is our choice.
 - Every finger bends until it meets the box, joint by joint.

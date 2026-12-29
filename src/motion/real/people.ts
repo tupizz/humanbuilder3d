@@ -129,7 +129,7 @@ interface Held { goal: FootGoal; down: boolean; /** ours less the source's: wher
 export interface Wish { state: 'thinks' | 'goes' | 'refused' | 'dropped'; error?: Error }
 const refuse = (wish: Wish, e: unknown) => { wish.state = 'refused'; wish.error = e as Error }
 /** how much of it is worked out in each tick, in bodies posed: about 2 ms on a busy Mac */
-const EACH = 60
+const EACH = 66
 
 export class People {
   readonly rig: Rig
@@ -319,7 +319,8 @@ export class People {
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
     const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), walk: this.gait.walk, ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn }
-    return this.doing.ready(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth)
+    const first = (this.only?.piece ?? this.count++) % all.length, from = this.only?.piece !== undefined ? [all[first]] : [...all.slice(first), ...all.slice(0, first)]
+    return this.doing.ready(lib.names, from, who, thing, up, depth)
   }
   /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. */
   asks(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false): Wish {
@@ -712,9 +713,9 @@ export class People {
     }
     if (look.load) {
       // whoever holds something heavy leans back until both weights together are where the own one was
-      const { at, mass, share } = look.load, part = (share * mass) / (mass + this.rig.measures.weight), c = this.frame.com
-      position[0] -= part * clamp(at[0] - c[0], -0.45, 0.45)
-      position[2] -= part * clamp(at[2] - c[2], -0.45, 0.45)
+      const { at, mass, share, gone = 0 } = look.load, part = (share * mass) / (mass + this.rig.measures.weight), c = this.frame.com, by = [0, 2].map((k) => part * clamp(at[k] - c[k], -0.45, 0.45)), far = Math.hypot(...by), left = far > 0 ? Math.max(0, far - gone) / far : 0
+      position[0] -= by[0] * left
+      position[2] -= by[1] * left
     }
     const run = (): Solved => {
       const out = solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: { l: arms('l'), r: arms('r') }, gaze }, this.frame.angles)
