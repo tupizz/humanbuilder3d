@@ -5,7 +5,7 @@ import { createRng, type Rng } from '../person/rng.ts'
 import { paleness } from './color.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
-import { before, nape, planted, shavedShare, whisker, type Scalp } from './scalp.ts'
+import { before, island, nape, planted, shavedShare, whisker, type Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
 import type { Places } from './places.ts'
 
@@ -27,6 +27,10 @@ interface Patch { draw(random: Rng): Root; area: number }
 interface Lock { root: Root; q: V3; length: number; rank: number; points: V3[]; width: number; column: number }
 
 const mm = 0.001
+
+/** Another root on the skin around this one, mostly within `by` mm. */
+const beside = (root: Root, by: number, random: Rng): Root => ({ ...root, p: add(root.p, scale(normalize(cross(root.n, [random.normal(), random.normal(), random.normal()])), 1.4 * by * mm * random.normal())) })
+
 /** mm that hanging hair may be pushed clear of the skin, within what the field knows */
 const FREE = 14
 
@@ -1127,8 +1131,6 @@ function growShort(g: Growth): Strand[] {
   const joined = (points: V3[]) => (spec.crown > 0 ? smoothstep(0.7, 1, Math.min(...[0, points.length >> 1, points.length - 1].map((i) => scalp.density(scalp.local(points[i]))))) : 1)
   /** How close to the line of the temple below a bare crown, 1 at the line to 0 five centimetres behind it, further here and less there: hair passes there from single hairs to slim locks and to full ones, or all would begin along a line. */
   const early = (q: V3) => (spec.crown > 0 && q[2] > -15 ? smoothstep(0, 0.12, spec.crown) * smoothstep(lerp(34, 52, smoothstep(60, 85, q[1])), 4, before(scalp, q) + 8 * drift(noise + 6, q, 8)) : 0)
-  /** 1 where the hair over the forehead is left as an island before a bare crown: single hairs, no locks */
-  const island = (q: V3) => smoothstep(0, 0.15, spec.crown) * smoothstep(5, 25, q[2]) * smoothstep(54, 44, Math.abs(q[0]))
   /** A single curl is a bow of its own size: few and short in the middle of a bare crown, more and longer towards the others. */
   const bow = (root: Root, q: V3, near: number) => {
     const length = Math.min(1.6 * lengthAt(q), (13 + 5 * near) * (0.45 + 1.1 * random.next() ** 1.5)), turn = length * (1.3 + 1.2 * random.next())
@@ -1156,8 +1158,8 @@ function growShort(g: Growth): Strand[] {
   for (const l of locks) {
     let points = l.points
     if (spec.way !== 'forward' && l.column <= Column.coil && overFace(g, points)) continue
-    if (curly && spec.crown > 0 && (joined(points) < 0.97 || Math.max(island(l.q), early(l.q)) > random.next())) {
-      for (let k = 0; k < 4; k++) bow({ ...l.root, p: add(l.root.p, [2.5 * mm * random.normal(), 2.5 * mm * random.normal(), 0]) }, l.q, 1)
+    if (curly && spec.crown > 0 && (joined(points) < 0.97 || Math.max(island(spec, l.q), early(l.q)) > random.next())) {
+      for (let k = 0; k < 4; k++) bow(beside(l.root, 2.5, random), l.q, 1)
       continue
     }
     // Curls that lie on the forehead are seen one by one: they are round, and none hangs alone on the bare skin.
@@ -1179,8 +1181,8 @@ function growShort(g: Growth): Strand[] {
     const thick = joined(points)
     // Near a bare crown even a slim lock is a chip, so its hairs lie apart.
     const near = early(l.q)
-    if (bald && (thick < 0.97 || Math.max(1.5 * near, 1.35 * island(l.q)) > random.next() + 0.35) && l.column < Column.coil) {
-      singly(points, random, push, near > 0.02 ? 9 : 5)
+    if (bald && (thick < 0.97 || Math.max(1.5 * near, 1.35 * island(spec, l.q)) > random.next() + 0.35) && l.column < Column.coil) {
+      singly(points, random, push, island(spec, l.q) > 0.4 ? 1 : near > 0.02 ? 9 : 5)
       continue
     }
     if (near > 0.02 && l.column < Column.coil) (l.column = random.next() < 0.5 ? Column.thin : Column.wisp), (l.width *= 1 - 0.6 * near)
@@ -1199,20 +1201,20 @@ function growShort(g: Growth): Strand[] {
     if (curly && l.column < Column.coil && (seen || l.rank > 0.6)) out[out.length - 1].slack = seen ? 0.25 : 0.4
   }
 
-  clipped(g, push, random, (q) => Math.max(whisker(spec, q), smoothstep(CUT * 2, CUT * (curly ? 1 : 1.2), lengthAt(q))) * (1 - island(q)))
+  clipped(g, push, random, (q) => Math.max(whisker(spec, q), smoothstep(CUT * 2, CUT * (curly ? 1 : 1.2), lengthAt(q))) * (1 - island(spec, q)))
   sideburns(g, push, random)
   // On the forehead each stub would be a dark dot; single fine hairs make the edge there.
   stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 16, scalp.inside(q)) * smoothstep(0.4, 0.9, scalp.density(q)) : 1))
 
   // Where hair was lost it does not end at a line: single hairs stand on until none are left.
-  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 26000, 'hair.last', (q) => { const v = scalp.density(q); return curly ? smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) : (0.3 * smoothstep(0, 0.75, v) + 0.7 * smoothstep(0.6, 0.94, v)) * Math.max(smoothstep(1, 0.95, v), 0.6 * island(q)) }, g.skin)) {
+  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 44000, 'hair.last', (q) => { const v = scalp.density(q); return curly ? smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) : (0.18 * smoothstep(0, 0.75, v) + 0.27 * smoothstep(0.6, 0.94, v) + 0.55 * scalp.rim(q)) * Math.max(smoothstep(1, 0.97, v), 0.6 * island(spec, q)) }, g.skin)) {
     push(walk(g, root, Math.min(lengthAt(q), curly ? 5 : 16) * (0.4 + 0.9 * random.next()), 0.6 + 1.4 * random.next(), 1, 0.4, 0.4 * random.normal()), 0.05 + 0.04 * scalp.density(q), Column.hair, 0, 0.25)
   }
 
   // Between that and the full curls stand single ones.
   if (spec.crown > 0 && curly) {
     const barest = 1 - 0.96 * spec.crown, near = (q: V3) => smoothstep(barest, 0.96, scalp.density(q))
-    for (const { root, q } of spread(g, 3400, 'hair.sparse', (q) => (0.4 + 0.6 * near(q) ** 1.6) * Math.max(smoothstep(1, 0.95, scalp.density(q)), island(q)) * smoothstep(5, 14, scalp.inside(q)), g.skin)) bow(root, q, near(q))
+    for (const { root, q } of spread(g, 10000, 'hair.sparse', (q) => (0.13 + 0.2 * near(q) ** 1.6 + 0.67 * scalp.rim(q)) * Math.max(smoothstep(1, 0.97, scalp.density(q)), island(spec, q), early(q)) * smoothstep(5, 14, scalp.inside(q)), g.skin)) bow(root, q, near(q))
   }
 
   // What lies under the locks keeps the skin from showing where two tufts part.
@@ -1220,7 +1222,7 @@ function growShort(g: Growth): Strand[] {
   for (const { root, q } of spread(g, 3000, 'hair.under', (q) => (curly ? 1 : 0.35 + 0.65 * smoothstep(48, 32, fromWhorl(q))) * smoothstep(spec.crown > 0 ? 0.88 : 0.7, spec.crown > 0 ? 0.99 : 0.95, scalp.density(q)) * smoothstep(CUT * 0.9, CUT * 1.4, lengthAt(q)) * smoothstep(10, 22, scalp.inside(q)))) {
     const points = walk(g, root, Math.min(24, lengthAt(q) * 1.1), 1.4 + 1.2 * random.next(), fromWhorl(q) < 45 ? 2 : 1, 0.3, 0.3 * random.normal())
     // Beside a bare crown nothing lies over them, and they would show as chips.
-    if (spec.crown > 0 && (early(q) > 0.05 || island(q) > 0.3 || points.some((p) => scalp.density(scalp.local(p)) < 0.985))) continue
+    if (spec.crown > 0 && (early(q) > 0.05 || island(spec, q) > 0.3 || points.some((p) => scalp.density(scalp.local(p)) < 0.985))) continue
     // Where it comes out from under the others at the edge its end is seen.
     const out = scalp.inside(scalp.local(points[points.length - 1])) < 14 || joined(points) < 0.6
     // Under white curls a smooth lock is a blade.
@@ -1303,10 +1305,12 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
     if (random.next() > 0.12 + 0.88 * near ** 0.7) continue
     const hair = Math.min(14, scalp.length(q)) * (0.35 + 0.65 * near)
     // Where it is sparse a patch would float by itself.
-    if (random.next() > (g.spec.crown > 0 ? smoothstep(lerp(0.55, 0.9, smoothstep(40, 65, q[1])), lerp(0.95, 1, smoothstep(40, 65, q[1])), scalp.density(q)) : smoothstep(0.35, 0.8, scalp.density(q))) * smoothstep(9, 20 + 5 * low, d)) {
+    if (random.next() > (g.spec.crown > 0 ? lerp(smoothstep(0.55, 0.95, scalp.density(q)), scalp.rim(q) ** 3, smoothstep(40, 65, q[1])) : smoothstep(0.35, 0.8, scalp.density(q))) * smoothstep(9, 20 + 5 * low, d)) {
       // The last ones are the finest, or they would be dark dots on the forehead.
       const last = smoothstep(0, 9, scalp.inside(q)) * smoothstep(0.1, 0.6, scalp.density(q))
-      for (let i = 0; i < 4; i++) push(laid(walk(g, { ...root, p: add(root.p, [1.4 * mm * random.normal(), 1.4 * mm * random.normal(), 0]) }, hair * (g.spec.curl === 'curly' ? 0.45 : 1) * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal())), 0.035 + 0.065 * last, Column.hair, 0, 0.3)
+      // Four on one spot would be a little island where the next is far away.
+      const apart = lerp(6, 1.4, smoothstep(0, 0.6, scalp.density(q))) 
+      for (let i = 0; i < 4; i++) push(laid(walk(g, beside(root, apart, random), hair * (g.spec.curl === 'curly' ? 0.45 : 1) * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal())), 0.035 + 0.065 * last, Column.hair, 0, 0.3)
       continue
     }
     // The shortest are a few hairs at a time, or the first row of patches would draw a line round the head.
@@ -1349,6 +1353,11 @@ function sideburns(g: Growth, push: ReturnType<typeof collector>['push'], random
 function stubs(g: Growth, push: ReturnType<typeof collector>['push'], share: (q: V3) => number) {
   const random = createRng(g.seed, 'hair.stubs')
   for (const { root, q } of spread(g, 5200, 'hair.stubble', (q) => g.scalp.density(q) * share(q))) {
+    // On a bare crown a patch would be an island of dots.
+    if (g.spec.crown > 0 && random.next() > smoothstep(0.3, 0.8, g.scalp.density(q))) {
+      for (let i = 0; i < 3; i++) push(walk(g, beside(root, 6, random), 2 + 3 * random.next(), 0.6, 1, 0.3, 0.4 * random.normal()), 0.05 + 0.03 * g.scalp.density(q), Column.hair, 0, 0.3)
+      continue
+    }
     const n = root.n, comb = g.scalp.comb(q, n), size = 10 * (0.8 + 0.4 * random.next())
     const at = (s: number): V3 => add(root.p, add(scale(comb, (s * size) / 1000), scale(n, 0.0004)))
     push([at(-0.5), at(0.5)], size, random.next() < g.scalp.density(q) * 1.3 - 0.35 ? Column.stubble : Column.sparse, 0, 1, random.next(), n)

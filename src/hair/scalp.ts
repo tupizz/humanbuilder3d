@@ -46,6 +46,8 @@ export interface Scalp {
   inside(q: V3): number
   /** 0..1 share of the full density here */
   density(q: V3): number
+  /** Beside a bare crown, how close the hair here is to standing full: from 0 where only a few single hairs are left to 1, over one to three centimetres, more here and less there. 1 on every other head. */
+  rim(q: V3): number
   /** mm of hair here */
   length(q: V3): number
   /** unit direction along the surface; `fore` for hair of the bangs */
@@ -66,6 +68,12 @@ export const nape = (q: V3) => smoothstep(28, 0, q[1]) * smoothstep(-10, -35, q[
 
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
 export const whisker = (spec: HairSpec, q: V3) => (spec.cut === 'tied' ? smoothstep(-2, 8, q[2]) * smoothstep(42, 22, q[1]) : spec.way === 'back' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
+
+/** 1 where the hair over the forehead is left as an island before a bare crown: single hairs, no locks and no shade. */
+export function island({ crown, curl }: HairSpec, q: V3): number {
+  const wide = curl === 'curly' ? lerp(60, 72, smoothstep(86, 98, q[1])) : lerp(60, 76, smoothstep(65, 90, q[1]))
+  return smoothstep(0, 0.15, crown) * smoothstep(5, 27, q[2]) * smoothstep(wide, wide - 14, Math.abs(q[0]))
+}
 
 /** How far the hair of the temple goes on in front of a point, mm, at most 60. The line runs nearly straight down there, so `inside` grows far too fast behind it. */
 export function before({ inside }: Pick<Scalp, 'inside'>, q: V3): number {
@@ -247,6 +255,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return v
   })
 
+  const rim = kept((q) => (spec.crown > 0 ? smoothstep(1 - 0.96 * spec.crown * (0.5 - 0.26 * wobble(seed + 10, (q[2] - 0.8 * q[0]) / 17) - 0.1 * wobble(seed + 11, (q[0] + q[1] + q[2]) / 7)), 1, density(q)) : 1))
+
   /** The front of the crown, a finger or two behind the hairline, in a blunt wedge. */
   const bangs = (q: V3) => spec.bangs !== 'none' && q[2] >= 20 && within(q) > 0
   /** mm from the edge of the bangs, inwards */
@@ -335,5 +345,5 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return Math.hypot(...t) < 1e-4 ? normalize(cross(n, [1, 0, 0])) : normalize(t)
   }
 
-  return { local, world, inside, density, length, comb, parting, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
+  return { local, world, inside, density, rim, length, comb, parting, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
 }
