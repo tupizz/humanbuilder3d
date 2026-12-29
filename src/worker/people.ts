@@ -3,9 +3,10 @@ import { breaths, type Breaths } from '../body/breath.ts'
 import type { Pose } from '../body/pose.ts'
 import { readFolds, type FoldData } from '../body/folds.ts'
 import { restJoints } from '../body/rig.ts'
-import { learnedSkin, readSkin } from '../body/skin.ts'
+import { readSkin } from '../body/skin.ts'
 import { learning, lying, type Moves } from '../clothes/moves.ts'
-import { cutOut, MIDDLE, outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
+import { middleCut } from '../clothes/middle.ts'
+import { outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
 import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
@@ -15,19 +16,19 @@ import { curves, move, type CurveFile, type Shared } from '../motion/moves.ts'
 import { createRig } from '../motion/solver.ts'
 import { lap } from '../clothes/lap.ts'
 import { unpack } from '../head/base/file.ts'
+import { readLevels } from '../levels/file.ts'
+import { misfits, signed } from '../levels/sign.ts'
+import type { Onto } from '../levels/thin.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
-import { learnedMeasures } from '../person/learned.ts'
-import { createPerson, type Person } from '../person/person.ts'
-import { solve } from '../person/solve.ts'
-import { targets } from '../person/targets.ts'
+import type { Person } from '../person/person.ts'
 import { buildWhole, LAID, lidMoves, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
 import { buildOf, fittings, hold, nearby, type Fitted, type Held, type Near } from './near.ts'
 
-export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin'] as const
+export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin', 'levels-1.bin'] as const
 export type FileName = (typeof FILES)[number]
 export type Lids = ReturnType<typeof lidMoves>
-export interface Fixed { plan: NeckPlan; mark: Uint8Array; folds: FoldData }
+export interface Fixed { plan: NeckPlan; mark: Uint8Array; folds: FoldData; levels: Onto[] }
 export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: { beard: Roots; head?: Roots }; outfit?: Outfit; lap?: Lap; buildMs: number; hairMs: number; clothesMs: number }
 /** `lap` is how high the clothes lie over a bent thigh, for the hands of `src/motion`; it comes last. */
 export type Lap = ReturnType<typeof lap>
@@ -46,16 +47,12 @@ const paint = () => {
   const atlas = lockAtlas()
   postMessage({ atlas } satisfies Answer, { transfer: atlas.levels.map(({ data }) => data.buffer as ArrayBuffer) })
 }
-const cutOf = (body: Awaited<ReturnType<typeof readSkin>>): Cut => {
-  const middle = createPerson(1, MIDDLE), asked = targets(middle), solution = solve(middle, asked)
-  return cutOut(learnedSkin(body, solution), learnedMeasures(middle, asked, solution))
-}
 /** how long the helper waits for the body before it paints the hair first, milliseconds: a first visit takes seconds to get it */
 const SOON = 150
 
 /** The body comes through the port, so that it is fetched once, and the cut clothes go back through it. */
 async function help(port: MessagePort) {
-  const bytes = new Promise<Uint8Array>((got) => (port.onmessage = ({ data }) => got(data))), cut = async () => port.postMessage(cutOf(await readSkin(await bytes)))
+  const bytes = new Promise<Uint8Array>((got) => (port.onmessage = ({ data }) => got(data))), cut = async () => port.postMessage(middleCut(await readSkin(await bytes)))
   if (await Promise.race([bytes, new Promise((next) => setTimeout(next, SOON))])) {
     await cut()
     paint()
@@ -102,11 +99,17 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
     return bytes
   }
   const cutThere = helper && new Promise<Cut>((got) => (helper.onmessage = ({ data }) => got(data)))
-  const [body, base, neck, folds] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds)])
+  const [body, base, neck, folds, thinner] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), follows ? undefined : read('levels-1.bin').then(readLevels)])
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
-  if (!follows) answer({ fixed: { plan, mark: body.worn.mark, folds } })
   let known: Promise<Cut> | undefined
-  const cut = () => (known ??= Promise.race([cutThere ?? cutOf(body), alone.then(() => cutOf(body))]))
+  const cut = () => (known ??= Promise.race([cutThere ?? middleCut(body), alone.then(() => middleCut(body))]))
+  // the first person is built meanwhile, and waits for the same cut
+  if (thinner) cut().then((cut) => {
+    const wrong = misfits(thinner.signs, signed(body, base, plan, cut))
+    // torn clothes would be worse than slow ones: everybody is drawn whole at every distance
+    if (wrong.length) console.error(`levels-1.bin was made for another net (${wrong.join(', ')}) and is left out: run tools/levels/bake.ts again.`)
+    answer({ fixed: { plan, mark: body.worn.mark, folds, levels: wrong.length ? [] : thinner.levels } })
+  }).catch((error) => answer({ error: String(error) }))
   return { body, base, plan, folds, cut }
 }
 
