@@ -1,6 +1,6 @@
 // Three choices for the hair: kind, cut and colour.
-import { greyOf } from '../../hair/color.ts'
-import { CURLS, hairSpec, type Curl, type Cut } from '../../hair/spec.ts'
+import { amongDark, greyOf, type Rgb } from '../../hair/color.ts'
+import { CURLS, hairSpec, type Curl, type Cut, type HairSpec } from '../../hair/spec.ts'
 import { STYLES, type Style, type StyleName } from '../../hair/styles.ts'
 import type { Person } from '../../person/person.ts'
 import { say } from '../shell/language.ts'
@@ -16,7 +16,24 @@ const CUTS: Record<StyleName, string> = {
   wolf: 'Wolf cut', ponytail: 'Rabo de cavalo', hightail: 'Rabo alto', bun: 'Coque', puff: 'Puff', boxbraids: 'Box braids', cornrows: 'Nagô', locs: 'Dreads longos', twists: 'Twists',
 }
 
+/** Steps of tone, by eye against pictures: this far from its own colour hair looks grey, this near to white it looks white. */
+const GREY = 12, WHITE = 4
+
 const suits = (style: StyleName, curl: Curl) => (STYLES[style] as Style).curls.includes(curl)
+
+/** CIELAB of a linear colour: equal steps look equally far apart. */
+function lab([r, g, b]: Rgb) {
+  const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089].map((t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116))
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+}
+const apart = (a: Rgb, b: Rgb) => { const [p, q] = [lab(a), lab(b)]; return Math.hypot(...p.map((v, k) => v - q[k])) }
+
+/** What age has made of the colour, or null while the tone is still that of the colour itself: few white hairs turn black hair grey and are lost in blond. */
+function agedName(spec: HairSpec) {
+  if (spec.shade === 'grey') return null
+  const share = greyOf('head', spec, spec.grey), white = amongDark(spec, spec.grey), seen = spec.color.map((c, k) => c + (white[k] - c) * share) as Rgb
+  return apart(seen, spec.white) < WHITE ? 'Branco' : apart(seen, spec.color) > GREY ? 'Grisalho' : null
+}
 
 /** Fills the panel; returns the function that moves the choices to another person. */
 export function hairControls({ store, panel }: Pick<Parameters<View['mount']>[0], 'store' | 'panel'>): (p: Person) => void {
@@ -45,11 +62,12 @@ export function hairControls({ store, panel }: Pick<Parameters<View['mount']>[0]
   const sync = (person: Person) => {
     const spec = hairSpec(person)
     type.value = spec.curl
-    const white = spec.shade === 'grey' ? 0 : greyOf('head', spec, spec.grey)
-    aged.text = say(white < 0.85 ? 'Grisalho' : 'Branco')
-    if (white < 0.3) aged.remove()
-    else colour.prepend(aged)
-    colour.value = white < 0.3 ? spec.shade : 'aged'
+    const name = agedName(spec)
+    if (name) {
+      aged.text = say(name)
+      colour.prepend(aged)
+    } else aged.remove()
+    colour.value = name ? 'aged' : spec.shade
     cut.replaceChildren(new Option(say('Careca'), 'bald'), ...Object.entries(LENGTHS).flatMap(([length, label]) => {
       const names = (Object.keys(CUTS) as StyleName[]).filter((name) => STYLES[name].cut === length && (suits(name, spec.curl) || name === spec.style))
       if (!names.length) return []
