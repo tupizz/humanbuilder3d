@@ -462,13 +462,15 @@ function growLong(g: Growth): Strand[] {
     // By itself before the face, every bend of it is seen.
     out[out.length - 1].slack = 0.2
   }
+  /** Does it end on the skin before the ear? There it would lie across the cheek by itself. */
+  const strays = (points: V3[], room: number) => { const e = scalp.local(points[points.length - 1]); return e[1] < 48 && e[2] > 3 && Math.abs(e[0]) > 45 && scalp.inside(e) < room }
   // The first centimetres of single hairs open the hairline and the parting.
   const single = (count: number, stream: string, share: (q: V3) => number, patch?: Patch) => {
     for (const { root, q } of spread(g, count, stream, share, patch)) {
       const length = 25 + 75 * random.next() ** 2
       const points = hang(g, root, length, 1.5 + mass * 0.5 * random.next(), 4, 0.35 * random.normal(), q[2] > reach)
       cutBelow(points, cutLine(q))
-      if (!astray(points, q) && !overEar(g, points)) push(round(points), 0.1, Column.hair, 0, 0.25)
+      if (!astray(points, q) && !overEar(g, points) && !strays(points, 6)) push(round(points), 0.1, Column.hair, 0, 0.25)
     }
   }
   // The hair runs apart from the parting, so more of it starts there.
@@ -509,7 +511,7 @@ function growLong(g: Growth): Strand[] {
     const width = 2 + 2 * random.next(), column = random.next() < 0.5 ? Column.lock : Column.thin, shade = 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5)
     // Along the hairline and out over the temple it would lie by itself on bare skin.
     const alone = points.some((p, i) => { const b = scalp.local(p); return i > 1 && b[1] > 40 && b[2] > 15 && scalp.inside(b) < 2 })
-    if (alone || astray(points, q) || overEar(g, points)) continue
+    if (alone || astray(points, q) || overEar(g, points) || strays(points, 4)) continue
     push(round(points), width, column, 0, 0.3, shade, undefined, 20)
     out[out.length - 1].lines = true
   }
@@ -1180,13 +1182,17 @@ function growCoils(g: Growth): Strand[] {
 
 /** Short fine hairs along the hairline. */
 function fineHairs(g: Growth, push: ReturnType<typeof collector>['push'], random: Rng) {
-  const { scalp } = g
+  const { scalp } = g, noise = g.seed % 97
   for (const { root, q } of spread(g, 20000, 'hair.fine', (q) => { const d = scalp.inside(q) - (g.spec.cut === 'tied' ? 12 * smoothstep(20, -15, q[1]) * smoothstep(-10, -35, q[2]) : 0); const temple = smoothstep(25, 45, Math.abs(q[0])) * smoothstep(5, 25, q[2]); return d > (g.spec.cut === 'tied' ? 3 : -2) && d < 7 + 8 * temple && scalp.length(q) > 9 ? smoothstep(-3, 4, d) * (0.3 + 0.6 * temple) : 0 }, g.edge)) {
     // Drawn back with the rest, most of them reach the tie.
     const tied = g.spec.cut === 'tied' && random.next() < 0.75 * (1 - whisker(g.spec, q))
-    const length = tied ? 14 + 34 * random.next() : Math.min(scalp.length(q), 8 + 12 * random.next() ** 2)
-    const points = walk(g, root, length, 1 + 2 * random.next(), tied ? 3 : 2, 0.4, (tied ? 0.12 : 0.4) * random.normal())
-    if (g.spec.cut !== 'tied' || points.every((p) => scalp.inside(scalp.local(p)) > 0)) push(points, 0.09, Column.hair, 0, 0.2)
+    // Before the ear they are down: short, thinner still, and each lies as its neighbours do, or they would be scratches on the cheek.
+    const down = g.spec.cut === 'tied' ? 0 : whisker(g.spec, q)
+    const length = tied ? 14 + 34 * random.next() : Math.min(scalp.length(q), 8 + 12 * random.next() ** 2) * lerp(1, 0.6, down)
+    // Long hair takes them along: standing up they would be a fringe of bristles on the outline of the forehead.
+    const laid = Math.max(down, g.spec.cut === 'long' || g.spec.cut === 'medium' ? (g.spec.curl === 'curly' ? 0 : 1) : 0)
+    const points = walk(g, root, length, lerp(1, 0.4, laid) + lerp(2, 0.6, laid) * random.next(), tied ? 3 : 2, 0.4, tied ? 0.12 * random.normal() : lerp(0.4, 0.12, laid) * random.normal() + 0.3 * laid * drift(noise + 17, q, 14))
+    if (g.spec.cut !== 'tied' || points.every((p) => scalp.inside(scalp.local(p)) > 0)) push(points, lerp(0.09, 0.055, down), Column.hair, 0, 0.2)
   }
 }
 
