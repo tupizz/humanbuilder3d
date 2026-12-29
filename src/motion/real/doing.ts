@@ -47,9 +47,8 @@ export class Doing {
   /** One of these recordings done by this person, the first that brings both hands to `thing`, or an error that says how wide or how heavy a box may be: whichever comes first,
    *  the answer is the same. */
   *ready(names: Library['names'], from: Recorded[], who: Doer, thing?: Thing, up?: Side, depth = 1): Work<Acting> {
-    const wide = thing?.size[0] ?? 0, m = this.rig.measures, most = Math.floor(heaviest(m.weight, who.lifts))
-    if (thing && thing.mass > most) throw new TooHeavy(`a box of ${Math.round(thing.mass)} kg is too heavy for this person: up to ${most} kg`)
-    if (up && thing) this.fits(thing)
+    const wide = thing?.size[0] ?? 0, m = this.rig.measures
+    if (thing) this.lifts(thing, who.lifts, up)
     const under = !!thing && heavy(thing.mass, m.weight), acting = (r: Recorded) => { const a = this.act(names, r, who, thing, up, depth); a.under = under; return { a, act: new Acting(a) } }
     if (!thing || from[0].kind !== 'lift') { const { a, act } = acting(from[0]); return yield* act.ready(a) }
     const all: { a: Act; act: Acting }[] = [], can: { a: Act; act: Acting; place: number }[] = []
@@ -95,13 +94,23 @@ export class Doing {
   }
   /** Something light taken with one hand, or an error that says how heavy or how wide it may be. */
   *picks(names: Library['names'], from: Recorded, who: Doer, thing: Thing, hand: Side): Work<Acting> {
+    this.holds(thing)
+    const a = this.act(names, from, who, thing, undefined, 1, false, hand)
+    return yield* new Acting(a).ready(a)
+  }
+  /** Throws when a box is too heavy to lift, or too long for the shoulder: what is known without working anything out. */
+  lifts(thing: Thing, lifts: Lifts, up?: Side) {
+    const most = Math.floor(heaviest(this.rig.measures.weight, lifts))
+    if (thing.mass > most) throw new TooHeavy(`a box of ${Math.round(thing.mass)} kg is too heavy for this person: up to ${most} kg`)
+    if (up) this.fits(thing)
+  }
+  /** Throws when something is not for one hand. */
+  holds(thing: Thing) {
     const m = this.rig.measures, most = heaviest(m.weight, LIGHT), wide = Math.min(thing.size[0], thing.size[2]), long = Math.max(thing.size[1], thing.size[0] + thing.size[2] - wide), widest = Math.floor(100 * span(this.rig))
     if (thing.mass > most) throw new TooHeavy(`a thing of ${Math.round(10 * thing.mass) / 10} kg is too heavy for one hand of this person: up to ${Math.floor(10 * most) / 10} kg`)
     if (100 * wide > widest + 1e-6) throw new TooWide(`a thing ${Math.round(100 * wide)} cm wide is too wide for this hand: up to ${widest} cm`)
     if (long > longest + 1e-9) throw new TooWide(`a thing ${Math.round(100 * long)} cm long is too long for one hand: up to ${Math.round(100 * longest)} cm`)
     if (!thing.round && thing.size[1] < lowest(this.rig) - 1e-9) throw new TooWide(`a thing ${Math.round(1000 * thing.size[1]) / 10} cm high is too flat for one hand: from ${Math.ceil(100 * lowest(this.rig))} cm on`)
-    const a = this.act(names, from, who, thing, undefined, 1, false, hand)
-    return yield* new Acting(a).ready(a)
   }
   /** The same backwards: it goes from the hand to the floor. */
   *lays(names: Library['names'], by: Recorded, who: Doer, thing: Thing, hand: Side): Work<Acting> {

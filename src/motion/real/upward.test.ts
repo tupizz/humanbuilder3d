@@ -42,7 +42,7 @@ function film(name: string, mass: number, side: Side, from: 'stand' | 'stopped' 
   if (from === 'stopped') (m.command({ action: 'stop' }), go(4))
   const asked = now.length, wish = m.asks('lift', box, side)
   const walk = go(10)
-  expect(wish.state).toBe('goes')
+  expect(wish.state).toBe('done')
   m.command({ action: 'walk' })
   go(4)
   m.command({ action: 'stop' })

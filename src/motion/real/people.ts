@@ -129,7 +129,7 @@ interface Held { goal: FootGoal; down: boolean; /** ours less the source's: wher
 
 /** Learned gaits, with real pieces for what happens once. */
 /** What became of something that was asked for: a refusal says why. */
-export interface Wish { state: 'thinks' | 'goes' | 'refused' | 'dropped'; error?: Error }
+export interface Wish { state: 'thinks' | 'goes' | /** it is where it was to go, in the hands or on the floor */ 'done' | 'refused' | 'dropped'; error?: Error }
 const refuse = (wish: Wish, e: unknown) => { wish.state = 'refused'; wish.error = e as Error }
 /** how much of it is worked out in each tick, in bodies posed: about 2 ms on a busy Mac */
 const EACH = 72
@@ -242,13 +242,26 @@ export class People {
     const full = (this.laden && !this.one) || (this.source instanceof Playing && this.source.boxed)
     if (this.one && c.action === 'crouch') throw new Error('nobody can crouch with something in one hand: put it down first')
     if (full && c.action !== 'walk' && c.action !== 'turn' && c.action !== 'stop') throw new Error(`nobody can ${c.action === 'stairs' ? 'take the stairs' : c.action} with both hands full: put the box down first`)
-    if (c.action !== 'turn') this.wanted = undefined
+    if (c.action !== 'turn') (this.wanted = undefined), this.leaves()
     const load = c.action === 'stairs' ? this.known.need('stairs') : c.action === 'crouch' ? this.known.need('acts') : undefined
     if (!load) return void this.order(c)
     // whoever asks for something else meanwhile gets that
     this.wanted = c
     const mine = () => this.wanted === c && !(this.wanted = undefined)
     return load.then(() => { if (mine()) this.order(c) }, (why) => { if (mine()) throw why })
+  }
+  /** Something that is asked of whoever is on their way: it begins once they stand. */
+  private first?: { is: Wish; begin(): void }
+  private leaves() {
+    if (this.first) this.first.is.state = 'dropped'
+    this.first = undefined
+  }
+  /** what is being done about the last thing that was asked for, and when that is through */
+  private does?: { is: Wish; through(): boolean }
+  /** what is in the hands, or on its way there or to the floor */
+  get has(): Thing | undefined {
+    const { acting } = this
+    return this.laden?.thing ?? (acting && !(acting.thing && acting.over && !acting.laden) ? acting.thing : undefined)
   }
   /** an order whose curves are on the way */
   private wanted?: Command
@@ -314,9 +327,11 @@ export class People {
     this.bodyWas = laden.bare(this.bodyWas)
   }
   /** Sets down the box that is in both hands, before the feet; somebody who walks stops first. */
-  putDown() {
-    if (!this.laden && !this.acting?.boxed && !this.acting?.single) return
-    this.moves('floor')
+  putDown(): Wish {
+    if (this.laden || this.acting?.boxed || this.acting?.single) return this.moves('floor')
+    const is: Wish = { state: 'thinks' }
+    refuse(is, new Error('nobody can put down what they do not have'))
+    return is
   }
   /** Takes what is in both hands somewhere else; somebody who walks stops first. */
   private moves(to: 'floor' | Side): Wish {
@@ -358,6 +373,8 @@ export class People {
     if (laden ? !this.landed && !this.stopping : !acting?.laden || acting.moved < SHIFTS.all) return false
     if (!this.low && !this.wish) this.wish = { is: this.aims!.is, sees: this.aims!.to === 'floor', work: this.lowering(), owes: 0, then: (act) => { laden?.reach(act.place); return !!(this.low = act) } }
     if (!this.low || (laden && !(this.landed && laden.still))) return false
+    const { is, to } = this.aims!, act = this.low
+    this.does = { is, through: () => (to === 'floor' ? this.source !== act || act.over : !!this.laden || act.laden) }
     this.aims = undefined
     this.sets(this.low)
     this.low = undefined
@@ -423,7 +440,7 @@ export class People {
     return this.doing.ready(lib.names, from, who, thing, up === true ? 'r' : up || undefined, depth)
   }
   /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. `up` takes a box on to a shoulder: that one, or the right one; for something light it is the hand that takes it.
-   *  A box they have before the belly already goes up from there; somebody who walks with it stops first. */
+   *  A box they have before the belly already goes up from there; somebody on their way stops first. */
   asks(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up: boolean | Side = false): Wish {
     const is: Wish = { state: 'thinks' }, has = this.laden ?? (this.acting?.boxed ? this.acting : undefined)
     if (kind === 'lift' && up && thing && has?.thing === thing && !has.lies && !this.one) {
@@ -431,12 +448,28 @@ export class People {
       return this.moves(up === true ? 'r' : up)
     }
     if (this.wish) this.wish.is.state = 'dropped'
-    this.wish = undefined
+    this.wish = this.wanted = undefined
+    this.leaves()
     try {
       if (has) throw new Error(`nobody can ${kind} with something in their hands: put it down first`)
-      if (!this.standing) throw new Error(`nobody can ${kind} while they are on their way: stop first`)
-      const work = this.works(kind, thing, up, 1), step = work.next()
-      if (!step.done) this.wish = { is, sees: kind !== 'crouch', work, owes: step.value, then: (act) => ((this.next = act), this.act()) }
+      const begin = () => {
+        const work = this.works(kind, thing, up, 1), step = work.next(), then = (act: Acting) => { this.next = act; this.does = { is, through: () => !!this.laden || act.laden || (!thing && act.over) || this.source !== act }; return this.act() }
+        // what is light is worked out at once
+        if (step.done) is.state = then(step.value) ? 'goes' : 'dropped'
+        else this.wish = { is, sees: kind !== 'crouch', work, owes: step.value, then }
+      }
+      if (this.standing && !this.spare) begin()
+      else {
+        // nobody stops for what they could not take anyway
+        if (thing && this.known.Doing) {
+          this.doing ??= new this.known.Doing(this.rig)
+          if (kind === 'pick') this.doing.holds(thing)
+          else this.doing.lifts(thing, this.lifts, up === true ? 'r' : up || undefined)
+        }
+        this.later.splice(0)
+        this.order({ action: 'stop' })
+        this.first = { is, begin }
+      }
     } catch (e) { refuse(is, e) }
     return is
   }
@@ -520,7 +553,16 @@ export class People {
       const lands = this.gait.current.contact[s] && !was[s], left = this.frame.step[s].strike - this.gait.time
       if (lands || (left > SOON && this.nears(s))) { this.halt(s, dt, lands ? 0 : left); break }
     }
+    if (this.does?.through()) {
+      if (this.does.is.state === 'goes') this.does.is.state = 'done'
+      this.does = undefined
+    }
     if (this.lowers && !this.spare && !this.waiting && this.lower()) return
+    if (this.first && this.standing && !this.spare && !this.waiting && !this.later.length) {
+      const { is, begin } = this.first
+      this.first = undefined
+      try { begin() } catch (e) { refuse(is, e) }
+    }
     if (this.source instanceof Playing) {
       if (this.spare?.ready && this.source.over) this.join(dt)
       else if (this.later.length && !this.spare && (this.source.quiet || this.source.laden || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
