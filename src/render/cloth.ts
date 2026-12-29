@@ -1,6 +1,6 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
-import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, type Moves } from '../clothes/moves.ts'
@@ -11,6 +11,7 @@ import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { SkinMesh } from './bodyMesh.ts'
+import { offSurface } from './off.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -59,8 +60,9 @@ function folded({ heights, low, high, axis }: Relief, live: Living): { height: H
   return { height, dispose: () => map.dispose() }
 }
 const broken = ([hem, ankle, foot]: Vec3, live: Living): Height => (at, edge, trunk) => {
-  const q = at.y.sub(hem + BREAK.up).add(at.x.abs().sub(foot).mul(BREAK.tilt)).div(BREAK.width), below = q.add(1.6)
-  return smoothstep(-0.02, 0.05, at.z.sub(ankle)).mul(BREAK.depth).mul(q.mul(q).negate().exp().sub(below.mul(below).div(-0.8).exp().mul(0.7))).mul(live.shoe(at)).add(stitched(at, edge, trunk)) as F
+  const own = (k: keyof typeof BREAK.left) => mix(float(BREAK.right[k]), float(BREAK.left[k]), step(0, at.x)), out = at.x.abs().sub(foot)
+  const q = at.y.sub(hem).sub(own('up')).add(out.mul(own('tilt'))).sub(out.mul(out).mul(own('sag'))).div(BREAK.width), bell = (middle: number, wide: number) => q.sub(middle).pow2().div(-wide).exp()
+  return smoothstep(-0.02, 0.05, at.z.sub(ankle)).mul(own('depth')).mul(bell(0, 1).sub(bell(-1.6, 0.8).mul(0.7)).add(bell(3.2, 1.7).mul(own('over')))).mul(live.shoe(at)).add(stitched(at, edge, trunk)) as F
 }
 
 function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
@@ -71,9 +73,12 @@ function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
   const step = (d: 'dFdx' | 'dFdy') => height(at.add(at[d]()) as V3, edge.add(edge[d]()) as F, trunk.add(trunk[d]()) as F).sub(here) as F
   // the turned-in cloth has no relief
   material.normalNode = mix(normalView, raised(step('dFdx'), step('dFdy')) as V3, cut.z).normalize()
-  // threads far finer than a pixel only make the shade a little uneven, and less so from far away
-  const thread = at.mul(TURN / 0.0016), near = smoothstep(0.0003, 0.0009, at.fwidth().length()).oneMinus()
-  material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(thread.x.add(thread.z).sin().mul(thread.y.sin()).mul(0.06).mul(near)))
+  // Threads run along the two directions that the cloth lies in. The weave fades from four pixels a thread to two: finer than that it would draw waves that are not in the cloth.
+  const thread = at.mul(TURN / 0.0016), facing = at.dFdx().cross(at.dFdy()).normalize().abs().pow(8).toVar(), wave = thread.sin().toVar(), fast = thread.fwidth().toVar()
+  const seen = (a: F, b: F) => smoothstep(TURN / 4, TURN / 2, a.add(b)).oneMinus()
+  const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
+  material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(weave.mul(0.06)))
+  material.receivedShadowPositionNode = offSurface()
   return material
 }
 

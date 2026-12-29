@@ -50,6 +50,7 @@ One row per source. Each session adds its own rows.
 | Share of a breath that the ribs and the belly make room for, somebody standing: 58 % and 42 %. Our own mean of the published table: 56.4 % for the ribs in 10 men (SD 8.1) and 59.8 % in 10 women (SD 7.8), runners aged about 19 at rest without a mask; the two are too close to tell apart | "Respiratory pattern change in female and male runners by respiratory tract restriction using a respirator", PLOS ONE 2026, doi 10.1371/journal.pone.0353784; data at https://doi.org/10.5281/zenodo.18514937 | CC BY 4.0, paper and data | `src/body/breath.ts` |
 | Shape, joints, skin weights and pose folds of the learned body | MHR 1.2.2, Meta, github.com/facebookresearch/MHR | Apache 2.0, text and our changes in `docs/licences/mhr.txt` | `src/body/data`, `src/person/bodyTable.ts`, `src/body/skin.ts`, `src/body/folds.ts`, `tools/mhr` |
 | Height of the head, chin to crown | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measure H30: men 232.0 mm (8.8, 1,774 people), women 217.6 (8.5, 2,208) | US Government | `src/person/targets.ts` |
+| Slope of the shoulder, length from neck to its tip, girth of the arm at the armpit | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, measures D32, 92 and 7, medians: women 25.8 degrees, 144.7 and 289.8 mm, men 26.4 degrees, 150.2 and 334.1 mm | US Government | checks in `docs/body-base.md` |
 
 ## Assumptions of our own, not measurements
 

@@ -5,11 +5,13 @@ import type { Anchor } from './cut.ts'
 import { smooth, type Garment } from './drape.ts'
 import type { Tie } from './trousers.ts'
 
-const ROUNDS = 6, NEAR = 24
+const ROUNDS = 6, NEAR = 32
 /** how near a shoe has to be for a hem to rest on it */
 const CLOSE = 0.06
 /** how much further than at rest cloth may stand off before its weight brings it down */
 const SLACK = 0.02
+/** rounds over which cloth that gives way to a garment beneath takes along the cloth above it */
+const SPREAD = 60
 
 /** Three points and their shares for each anchor, side by side. */
 const flat = (anchors: Anchor[]) => ({ at: Uint32Array.from(anchors.flatMap((a) => [0, 1, 2].map((k) => (a[k]?.[0] ?? 0) * 3))), share: Float32Array.from(anchors.flatMap((a) => [0, 1, 2].map((k) => a[k]?.[1] ?? 0))) })
@@ -83,10 +85,10 @@ export function rider(g: Garment, restSkin: Float32Array, restNormals: Float32Ar
   // where the cloth spans a fold, the skin it was cut from may lie beside it
   const close = Float32Array.from(keep, (k, v) => Math.min(k, rest[v])), least = close.slice(), most = Float32Array.from(keep, (k, v) => Math.max(k, rest[v]) + SLACK)
 
-  /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin; `apart`, 0 to 1, how far thighs that touch at rest have parted and need cloth between them; `pressure`, 0 to 1, how hard skin that folds squeezes what is firm. */
-  const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number, apart = 0, pressure = 0) => {
+  /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin; `apart`, 0 to 1, how far thighs that touch at rest have parted there and need cloth between them; `pressure`, 0 to 1, how hard skin that folds squeezes what is firm. */
+  const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number, apart?: (v: number) => number, pressure = 0) => {
     place(skin, normals)
-    for (let v = 0; v < n; v++) least[v] = close[v] + apart * (keep[v] - close[v])
+    for (let v = 0; v < n; v++) least[v] = close[v] + (apart?.(v) ?? 0) * (keep[v] - close[v])
     if (settle) for (let v = 0; v < n; v++) {
       const share = settle(v), i = v * 3
       if (share) for (let k = i; k < i + 3; k++) posed[k] += share * (at[k] + out[k] * Math.min(loft, Math.max(keep[v], rest[v])) - posed[k])
@@ -143,7 +145,8 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]
     far.fill(Infinity)
     for (const o of drawn) {
-      const d = (x - Q[o * 3]) ** 2 + (y - Q[o * 3 + 1]) ** 2 + (z - Q[o * 3 + 2]) ** 2
+      // a thigh that comes up brings what lay lower
+      const under = y - Q[o * 3 + 1], d = (x - Q[o * 3]) ** 2 + (under > 0 ? 0.3 * under : under) ** 2 + (z - Q[o * 3 + 2]) ** 2
       if (d >= far[NEAR - 1]) continue
       let k = NEAR - 1
       for (; k && far[k - 1] > d; k--) (far[k] = far[k - 1]), (found[k] = found[k - 1])
@@ -183,12 +186,17 @@ export function clear(over: Garment, below: Garment, worn: Uint32Array, covers: 
       for (let k = i * NEAR; k < (i + 1) * NEAR; k++) {
         const o = near[k], dx = low[o] - x, dy = low[o + 1] - y, dz = low[o + 2] - z, up = dx * a + dy * b + dz * c, aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up))
         // what lies further to the side matters less
-        most = Math.max(most, Math.min(0.06, up + 0.02) - 0.4 * Math.max(0, aside - 0.02))
+        most = Math.max(most, Math.min(0.1, up + 0.02) - 0.4 * Math.max(0, aside - 0.02))
       }
       need[i] = push[i] = most
     })
-    for (let round = 0; round < 3 * ROUNDS; round++) {
+    for (let round = 0; round < SPREAD; round++) {
       beside.forEach((list, i) => { let s = 0; for (const j of list) s += push[j]; next[i] = Math.max(need[i], list.length ? s / list.length : 0) })
+      ;[push, next] = [next, push]
+    }
+    // eased, or the cloth would break in a line where the one beneath begins
+    for (let round = 0; round < 2 * ROUNDS; round++) {
+      beside.forEach((list, i) => { let s = push[i]; for (const j of list) s += push[j]; next[i] = s / (list.length + 1) })
       ;[push, next] = [next, push]
     }
     who.forEach((v, i) => { const much = share(v); for (let k = 0; k < 3; k++) top[v * 3 + k] += much * push[i] * way[i * 3 + k] })
@@ -262,6 +270,44 @@ export function gathered(g: Garment, by: Float32Array): (posed: Float32Array, sh
   return (posed, share) => {
     gather(from, posed, to)
     moved.forEach((v, i) => { const s = share(v); if (s) for (let k = 0; k < 3; k++) posed[v * 3 + k] += s * (to[i * 3 + k] - posed[v * 3 + k]) })
+  }
+}
+
+/** Spreads along the cloth how each vertex moved against the bone it hangs from, by `much` at each, so that a hem stays one soft line. */
+export function hung(g: Garment, much: Float32Array, rounds: number): (posed: Float32Array, matrix: Float64Array, share?: number) => void {
+  const P = g.positions, moved = [...much.keys()].filter((v) => much[v] > 0.01), place = new Map(moved.map((v, i) => [v, i])), kin = moved.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
+  tris.forEach((a, i) => { const b = tris[i % 3 === 2 ? i - 2 : i + 1]; kin[place.get(a)!]?.add(b); kin[place.get(b)!]?.add(a) })
+  // those that stay put come after those that move
+  const all = [...new Set([...moved, ...kin.flatMap((near) => [...near])])], index = new Map(all.map((v, i) => [v, i])), start = new Uint32Array(moved.length + 1), beside = Uint32Array.from(kin.flatMap((near, i) => ((start[i + 1] = start[i] + near.size), [...near].map((v) => index.get(v)! * 3))))
+  let by = new Float32Array(all.length * 3), next = by.slice()
+  return (posed, m, share = 1) => {
+    if (!share) return
+    all.forEach((v, i) => { for (let k = 0; k < 3; k++) by[i * 3 + k] = posed[v * 3 + k] - (m[k * 4] * P[v * 3] + m[k * 4 + 1] * P[v * 3 + 1] + m[k * 4 + 2] * P[v * 3 + 2] + m[k * 4 + 3]) })
+    const was = by.slice()
+    next.set(by)
+    for (let round = 0; round < rounds; round++) {
+      for (let i = 0; i < moved.length; i++) {
+        const at = i * 3, from = start[i], to = start[i + 1], w = share * much[moved[i]], each = w / (to - from)
+        let x = 0, y = 0, z = 0
+        for (let j = from; j < to; j++) { const o = beside[j]; x += by[o]; y += by[o + 1]; z += by[o + 2] }
+        next[at] = (1 - w) * by[at] + each * x; next[at + 1] = (1 - w) * by[at + 1] + each * y; next[at + 2] = (1 - w) * by[at + 2] + each * z
+      }
+      ;[by, next] = [next, by]
+    }
+    moved.forEach((v, i) => { for (let k = 0; k < 3; k++) posed[v * 3 + k] += by[i * 3 + k] - was[i * 3 + k] })
+  }
+}
+
+/** Pulls cloth flat between its neighbours, by `much` at each vertex. */
+export function taut(g: Garment, much: Float32Array, rounds: number): (posed: Float32Array, share: number) => void {
+  const moved = [...much.keys()].filter((v) => much[v] > 0.01), place = new Map(moved.map((v, i) => [v, i])), kin = moved.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
+  tris.forEach((a, i) => { const b = tris[i % 3 === 2 ? i - 2 : i + 1]; kin[place.get(a)!]?.add(b * 3); kin[place.get(b)!]?.add(a * 3) })
+  const near = kin.map((own) => Uint32Array.from(own))
+  return (posed, share) => {
+    if (share) for (let round = 0; round < rounds; round++) near.forEach((own, i) => {
+      const v = moved[i] * 3, by = share * much[moved[i]]
+      for (let k = 0; k < 3; k++) { let sum = 0; for (const o of own) sum += posed[o + k]; posed[v + k] += by * (sum / own.length - posed[v + k]) }
+    })
   }
 }
 

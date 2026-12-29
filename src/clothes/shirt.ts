@@ -30,9 +30,11 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
   m = cut(refine(m, (a, b) => Math.min(Math.abs(sleeve(a)), Math.abs(sleeve(b))) < 0.03 && apart(a, b) > 0.011), sleeve)
   // points along the stitches of each hem keep them in line
   m = cut(m, (a) => sleeve(a) - SEAM, Part.cloth)
-  // the top of the shoulder is an outline from every side
-  const cap = (a: Anchor) => { const q = place(a); return q[1] - S[1] + 0.35 * (Math.abs(q[0]) - S[0]) > -0.02 && Math.abs(q[0]) > 0.09 }
-  m = refine(m, (a, b) => cap(a) && cap(b) && apart(a, b) > 0.018)
+  // the shoulder is an outline from every side: more points wherever the skin there bends
+  const way = (a: Anchor) => { const n = [0, 1, 2].map((k) => a.reduce((s, [v, w]) => s + w * joined.normals[v * 3 + k], 0)), l = Math.hypot(...n); return n.map((c) => c / l) }
+  const cap = (a: Anchor) => { const q = place(a), n = way(a); return q[1] > S[1] - 0.05 && Math.abs(q[0]) > 0.09 && Math.sign(q[0]) * n[0] + n[1] > 0.3 }
+  const bends = (a: Anchor, b: Anchor) => { const n = way(b); return way(a).reduce((s, c, k) => s + c * n[k], 0) < Math.cos(Math.PI / 18) }
+  m = refine(m, (a, b) => cap(a) && cap(b) && apart(a, b) > 0.0135 && bends(a, b))
   // an oval through a point under the notch, whose pit it spans, and the seventh vertebra
   let front = 0
   for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.04 && Math.abs(p[i + 1] - notch) < 0.02) front = Math.max(front, p[i + 2])
@@ -64,8 +66,16 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
   return { pattern: m, edge: { hem: rest_[0].ring, neck: rest_[rest_.length - 1].ring, sleeves: sleeves.map((s) => s.ring), seam }, seam: cloth.map((c, v) => c & band[v]) }
 }
 
+export interface Tee extends Garment {
+  folds: Folds
+  /** how much each vertex belongs to the mouth of a sleeve, which turns with the arm as one ring, to the top of a shoulder, and to the hollow under it */
+  mouth: Float32Array
+  cap: Float32Array
+  hollow: Float32Array
+}
+
 /** `snug` cloth stays near the skin and shows the shape of the body. */
-export function drapeShirt(shirt: Shirt, body: Body, snug = false): Garment & { folds: Folds } {
+export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const { joined, rest } = body
   const { anchors, corners, part } = shirt.pattern, n = anchors.length, p = joined.positions
   const { skin, normal } = under(shirt.pattern, joined), armOf = shareOf(joined, ARM), arm = mean(shirt.pattern, armOf)
@@ -124,5 +134,23 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Garment & { 
   // no thigh ever pulls the shirt
   const all = corners.filter((_, i) => part[(i / 3) | 0] === Part.band)
   const garment = sew(shirt.pattern, body, goal, hold, skin, normal, [{ ring: hem, rows: HEM, seamed: true }, ...sleeves.map((ring) => ({ ring, rows: HEM, seamed: true }))], isBand, (b) => (LEG.has(b) ? PELVIS : b), undefined, [neck, shirt.edge.seam], { triangles: all, seam: shirt.edge.seam, edge: neck, proud: CUTOFF.proud })
-  return { ...garment, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
+  // the skin of the armpit stretches as the arm goes up, the hem of the sleeve does not
+  const { positions, from, skinIndex, skinWeight } = garment, spot = (v: number) => positions.subarray(v * 3, v * 3 + 3)
+  const mouth = Float32Array.from(from, (a, v) => { const [x, y, z] = spot(v); return smooth(0.1, 0.5, a.reduce((s, [b, w]) => s + w * armOf[b], 0)) * smooth(0.3, 0.44, inArm(x, y, z).t / long) })
+  const cap = Float32Array.from(from, (_, v) => { const [x, y, z] = spot(v); return smooth(0.12, 0.06, Math.hypot(Math.abs(x) - S[0], y - S[1] - 0.03, z - S[2])) })
+  const hollow = Float32Array.from(from, (_, v) => { const [x, y, z] = spot(v); return smooth(0.11, 0.05, Math.hypot(Math.abs(x) - S[0] - 0.01, y - S[1] + 0.09, z - S[2] - 0.065)) })
+  const turns = [1, -1].map((side) => {
+    const sum = new Map<number, number>()
+    for (const v of sleeves.find((ring) => positions[ring[0] * 3] * side > 0)!) for (let k = v * 4; k < v * 4 + 4; k++) if (ARM.has(skinIndex[k])) sum.set(skinIndex[k], (sum.get(skinIndex[k]) ?? 0) + skinWeight[k])
+    const all = [...sum.values()].reduce((s, w) => s + w, 0)
+    return [...sum].map(([b, w]) => [b, w / all])
+  })
+  mouth.forEach((own, v) => {
+    if (!own) return
+    const sum = new Map(turns[+(positions[v * 3] < 0)].map(([b, w]) => [b, w * own]))
+    for (let k = v * 4; k < v * 4 + 4; k++) sum.set(skinIndex[k], (sum.get(skinIndex[k]) ?? 0) + (1 - own) * skinWeight[k])
+    const best = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = best.reduce((s, [, w]) => s + w, 0)
+    for (let k = 0; k < 4; k++) [skinIndex[v * 4 + k], skinWeight[v * 4 + k]] = best[k] ? [best[k][0], best[k][1] / all] : [0, 0]
+  })
+  return { ...garment, mouth, cap, hollow, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
 }
