@@ -402,8 +402,9 @@ export class People {
     const back = this.laden?.shift(this.frame.com) ?? [0, 0], own = this.laden ? act.borne(this.frame.com) : [0, 0], by = { x: own[0] - back[0], z: own[1] - back[1] }
     if (this.laden) for (const b of [(this.body = this.laden.now(this.body, this.roomy())), (this.bodyWas = this.laden.now(this.bodyWas, this.roomy()))]) (b.x += by.x), (b.z += by.z)
     if (this.laden) act.going(this.laden.goes)
+    const lays = !!this.laden && 'grasp' in this.laden
     this.laden = undefined
-    this.change(act, 1 / 60)
+    this.change(act, 1 / 60, 0, lays)
     return true
   }
   /** what is in the hands of somebody who goes about */
@@ -555,7 +556,7 @@ export class People {
     this.source.follow?.(this.frame, this.rig)
     if (this.laden && 'grasp' in this.laden) this.laden.follow(this.frame.world, this.frame.com, dt)
     const { has } = this
-    if (has && !this.one && !this.acting?.single) has.turn = mul(ry(has.yaw), rz(has.roll))
+    if (has && !this.one && !this.acting?.grasp) has.turn = mul(ry(has.yaw), rz(has.roll))
     if (this.spare) this.warm()
     this.thinks()
     if (this.waiting && was) for (const s of SIDES) {
@@ -721,12 +722,14 @@ export class People {
     return out
   }
 
-  /** From now on `source` leads, with a foot that lands in `lands` seconds if one is about to. It says the present moment; what the body does differently dies away. */
-  private change(source: Source, dt: number, lands = 0) {
+  /** From now on `source` leads, with a foot that lands in `lands` seconds if one is about to. It says the present moment; what the body does differently dies away, and with it, where the arms `hang` by what they have, the way we kept them off the body. */
+  private change(source: Source, dt: number, lands = 0, hangs = false) {
     const now = source.look(), stood = this.prints(), f = this.frame
     // the arms of the gait are out of the body's way already: from here on that is ours to hold, and not to die away with the rest
     if (this.source === this.walking) this.clear.take(this.gait.clear, this.own ? this.yields() : 0, this.body, this.bodyWas, dt)
     else if (source === this.walking) this.clear.give(now.state === 'stand' ? undefined : this.gait.clear, this.body, this.bodyWas, now.body, dt)
+    // an arm that hangs with something in its hand has its room beside the hip in `source`: twice that held it out to the side
+    if (hangs) this.clear.give(undefined, this.body, this.bodyWas, now.body, dt)
     const back = source instanceof Playing ? (source.advance(0.02), source.look()) : undefined
     if (back) source.advance(-0.02)
     for (const n of Object.keys(this.body)) {

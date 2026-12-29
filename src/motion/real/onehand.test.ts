@@ -105,7 +105,9 @@ describe.each(WHO.flatMap((name) => [[name, 'ball', 'r'], [name, 'tin', 'r'], ..
   test('it is put down on the floor and stays there, and they stand upright again', () => {
     const { now, down, size, rig } = the(), after = now.slice(down), end = after.at(-1)!, lies = after.findIndex((n) => n.at[1] < size[1] / 2 + 0.001)
     expect(lies).toBeGreaterThan(FPS)
-    for (const n of after.slice(lies)) expect(Math.hypot(...n.at.map((v, k) => v - end.at[k]))).toBeLessThan(0.003)
+    // a ball still rolls with the hand that has it on the floor, by a centimetre or two; what is let go of lies still
+    const from = (n: Now) => Math.hypot(...at(n.frame, `hand_${side}`).map((v, k) => v - n.at[k])), held = from(after[lies]), leaves = after.findIndex((n, i) => i > lies && Math.abs(from(n) - held) > 0.006)
+    for (const [i, n] of after.entries()) if (i >= lies) expect(Math.hypot(...n.at.map((v, k) => v - end.at[k]))).toBeLessThan(size === BALL && i < leaves ? 0.02 : 0.003)
     expect(end.at[1]).toBeCloseTo(size[1] / 2, 3)
     // it was in the hand until then, and is not thrown
     const last = after[lies]

@@ -360,9 +360,9 @@ export function pin(q: Stand, on: Stand, at: Place) {
   const c = Math.cos(at.heading), s = Math.sin(at.heading), a = on.x - at.x, b = on.z - at.z
   Object.assign(q, { x: a * c - b * s, z: a * s + b * c, yaw: wrap(on.yaw - at.heading) })
 }
-/** The last footprints of a piece become those of a person at ease, about where the recorded ones were. */
-export function settle(piece: Piece, ease: Record<Side, Stand>): [number, number] {
-  const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }
+/** The last footprints of a piece, or the first of one that is played `backwards`, become those of a person at ease, about where the recorded ones were. */
+export function settle(piece: Piece, ease: Record<Side, Stand>, backwards = false): [number, number] {
+  const i = backwards ? 0 : -1, ends = { l: piece.stands.l.at(i)!, r: piece.stands.r.at(i)! }
   const mx = (ends.l.x + ends.r.x - ease.l.x - ease.r.x) / 2, mz = (ends.l.z + ends.r.z - ease.l.z - ease.r.z) / 2
   for (const s of SIDES) Object.assign(ends[s], { x: ease[s].x + mx, z: ease[s].z + mz, yaw: ease[s].yaw })
   return [mx, mz]
@@ -455,6 +455,10 @@ export class Playing implements Source {
   }
   get laden() {
     return false
+  }
+  /** how one hand takes or lays down something light, which says itself how that is turned */
+  get grasp(): Grasp | undefined {
+    return undefined
   }
   /** what is in one hand, taken and not about to be laid down: how that has it, and how far aside of the own weight */
   get single(): { grasp: Grasp; off: number } | undefined {

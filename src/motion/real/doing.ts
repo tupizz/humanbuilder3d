@@ -142,20 +142,17 @@ export class Doing {
     const { kind } = r, piece = new Piece(names, r, who.leg, kind === 'pick' && one === 'l', 1), { prints, heading, ease: e } = who, { free, body: b } = e, { l, r: right } = piece.stands
     // a box is taken straight ahead, also by somebody who had theirs a little to the side
     if (kind !== 'pick') piece.calm(['x', 'list', 'turn', 'side', 'twist', 'roll', 'face'], kind === 'lift' ? 0.15 : 0.5)
-    // the middle of the recorded feet comes to the middle of these
-    const at: Place = { x: 0, y: who.level, z: 0, heading }, [x, z] = put(at, (l[0].x + right[0].x) / 2, (l[0].z + right[0].z) / 2)
+    // the middle of the recorded feet comes to the middle of these: of the last ones for what is played backwards, for whoever was recorded went a step ahead
+    const first = kind === 'pick' && down ? -1 : 0, [a, c] = [l.at(first)!, right.at(first)!], at: Place = { x: 0, y: who.level, z: 0, heading }, [x, z] = put(at, (a.x + c.x) / 2, (a.z + c.z) / 2)
     at.x = (prints.l.x + prints.r.x) / 2 - x
     at.z = (prints.l.z + prints.r.z) / 2 - z
     // whoever sets a box down does it from where their feet are
     const fixed = kind !== 'lift' || down
     if (fixed) {
       // nobody shifts their feet to crouch: those of the two who were recorded only stood wider
-      for (const s of SIDES) pin(piece.stands[s][0], prints[s], at)
-      if (kind === 'pick') {
-        settle(piece, e.feet)
-        // it is played backwards then, and ends where it would have begun
-        if (down) for (const s of SIDES) pin(piece.stands[s].at(-1)!, prints[s], at)
-      }
+      if (kind === 'pick') settle(piece, e.feet, down)
+      // what is played backwards begins at the last footprints and ends at the first
+      for (const s of SIDES) pin(piece.stands[s].at(first)!, prints[s], at)
     } else {
       // the feet go as far apart as the recorded ones, by two small steps
       for (const s of SIDES) {
