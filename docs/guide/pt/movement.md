@@ -113,5 +113,21 @@ Para prender uma etiqueta nela ou seguir a pessoa com a câmera, copie `ana.at` 
 
 ## Correr, agachar e escadas
 
-`do('run')`, `do('crouch')` e `do('stairs')` existem, mas o movimento deles está para ser substituído, então não conte com a aparência atual.
-As opções estão na [referência](../../api.md#actions), em inglês.
+```ts
+ana.do('run', { heading: 0 })
+ana.do('crouch')
+await ana.do('stairs', { direction: 'up', count: 5 }).done
+```
+
+Como o andar, esses movimentos vêm de gravações de pessoas reais, ajustadas ao corpo de cada pessoa.
+A corrida está pronta desde o começo.
+Os arquivos para agachar e para a escada chegam com a primeira ordem, e a pessoa fica de pé até eles chegarem.
+Para buscar antes, use `bring`:
+
+```ts
+await people.bring('crouch')
+await people.bring('stairs')
+```
+
+A escada não é desenhada para você: `ana.stairs` diz onde ficam os degraus.
+A escada é experimental. As opções estão na [referência](../../api.md#actions), em inglês.

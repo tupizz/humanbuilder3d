@@ -113,5 +113,21 @@ To hang a label on her or follow her with the camera, copy `ana.at` in every pic
 
 ## Running, crouching and stairs
 
-`do('run')`, `do('crouch')` and `do('stairs')` exist, but their movement is about to be replaced, so do not build on how it looks now.
-Their options are in [the reference](../api.md#actions).
+```ts
+ana.do('run', { heading: 0 })
+ana.do('crouch')
+await ana.do('stairs', { direction: 'up', count: 5 }).done
+```
+
+Like walking, they come from recordings of real people, fitted to the body of each person.
+Running is here from the start.
+The files for crouching and for stairs come with the first order, and the person stands until they are here.
+Get them before that with `bring`:
+
+```ts
+await people.bring('crouch')
+await people.bring('stairs')
+```
+
+The flight is not drawn for you: `ana.stairs` tells where its steps are.
+Stairs are experimental. All the options are in [the reference](../api.md#actions).

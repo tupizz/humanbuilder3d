@@ -1,11 +1,18 @@
 # Servir os arquivos de outro endereço
 
-Além do código, a biblioteca carrega cinco arquivos quando `People.create` roda:
+Além do código, a biblioteca carrega estes arquivos:
 
 | Arquivo | Tamanho | O que é |
 | --- | --- | --- |
-| `dist/worker.js` | 1,1 MB | Cria as pessoas, fora da thread da página |
+| `dist/worker.js` | 1,3 MB | Cria as pessoas, fora da thread da página |
 | `dist/data/*.bin`, quatro arquivos | 6 MB | As formas do corpo e da cabeça |
+| `dist/data/gait.json`, `run.json` e `steps.json` | 221 kB | Como as pessoas andam, correm, começam e param |
+| `dist/data/stairs.json` | 22 kB | Como sobem e descem escadas |
+| `dist/data/acts.json` | 67 kB | Como agacham e levantam |
+
+Todos chegam quando `People.create` roda, menos os dois últimos.
+Esses chegam com o primeiro `do('stairs')` ou `do('crouch')`, e a pessoa fica de pé até eles estarem aqui.
+Para ter antes, chame `people.bring('stairs')` ou `people.bring('crouch')`.
 
 O Vite e o Next.js encontram esses arquivos sozinhos e colocam todos no seu build.
 Um build do Vite contém o worker duas vezes. O navegador carrega um dos dois: o outro serve para uma biblioteca que vem de outro endereço.
