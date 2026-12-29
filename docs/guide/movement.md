@@ -74,6 +74,7 @@ if (how === 'done') ana.do('turn', { to: 0 })
 ```
 
 An order is interrupted when another one begins, and also by `place`, `people.change` and `people.remove`.
+Somebody with something in their hands puts it down before `place` and `people.change`: `place` throws until then, and `people.change` waits.
 `job.status` says the same without waiting.
 
 A walk with `heading` has no end of its own, so its `done` waits until something else begins.
@@ -110,6 +111,48 @@ console.log(ana.at, ana.facing, ana.speed, ana.doing)
 
 Do not read `ana.object.position`: it stays at the place where she was put, while the body walks away from it.
 To hang a label on her or follow her with the camera, copy `ana.at` in every picture.
+
+## Pick up, carry and put down
+
+```ts
+const crate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: '#b8956a' }))
+crate.visible = false
+scene.add(crate)
+studio.onFrame(() => {
+  if (!ana.has) return
+  crate.visible = true
+  crate.position.set(...ana.has.at)
+  crate.quaternion.set(...ana.has.turn)
+})
+
+await ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } }).done
+await ana.do('walk', { to: [0, 0, 3] }).done
+await ana.do('put').done
+```
+
+`size` is in meters, across, up and deep, and `mass` in kilograms.
+The thing lies on the floor just ahead of the feet, and you draw it: `ana.has` says where it is, from the moment she goes for it until it is on the floor again.
+Before that and after it `ana.has` is undefined. The crate shows once she goes for it, and stays where she puts it.
+
+`to` says how they carry it:
+
+```ts
+await ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 }, to: 'shoulder', side: 'left' }).done
+await ana.do('put').done
+await ana.do('take', { thing: { size: [0.08, 0.12, 0.08], mass: 1 }, to: 'hand' }).done
+```
+
+- `'belly'` is with both hands, before the belly. It is what happens when you leave `to` out.
+- `'shoulder'` is on one shoulder, for a box as long as a hand or longer. Somebody who has a box before the belly takes it up with `do('take', { to: 'shoulder' })`.
+- `'hand'` is for something small in one hand.
+
+With both hands full nobody runs, crouches or takes stairs, and `speed` makes a walk no faster than people walk.
+With something in one hand they run and take stairs, but do not crouch.
+Nothing is taken or put down on stairs. After a flight, let them walk half a meter on before you ask.
+What cannot be done ends as `'interrupted'`, and what they were doing goes on.
+Only for the width and the depth of a box they stop first, because these depend on how they stand.
+`job.error.message` says why, and for what is too heavy or too large how much would do.
+The movements come with the files for crouching, so `people.bring('crouch')` gets them early.
 
 ## Running, crouching and stairs
 

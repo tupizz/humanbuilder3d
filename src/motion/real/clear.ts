@@ -14,7 +14,7 @@ const QUICK = 16, CALM = 3, KEEN = 4, BACK = 0.03, MOST = 0.7
 /** room between arm and body at which it begins to give way, metres */
 const EARLY = 0.02
 /** how much of its way out an arm turns about itself, which carries a bent forearm along */
-const TURNS = 1.2
+export const TURNS = 1.2
 
 /**
  * Keeps forearms and hands out of the trunk and the thighs, without a jerk.

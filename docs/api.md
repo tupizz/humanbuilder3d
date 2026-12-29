@@ -96,6 +96,7 @@ people.hold(ana); addEventListener('pointermove', (e) => people.change(ana, { we
 #### people.change
 
 Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
+Whoever has something in their hands keeps the old body until it is on the floor, and only then does the promise end.
 Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
 
 ```ts signature
@@ -223,6 +224,30 @@ Experimental. The flights that `do('stairs')` made, for drawing them.
 get stairs(): readonly Flight[];
 ```
 
+#### human.has
+
+What they have, from the moment they go for it until it lies on the floor again. The drawing of it is yours: put it there after every `people.update`, and leave it where it was when this is undefined.
+
+```ts signature
+get has(): Held | undefined;
+```
+
+```ts
+const crate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: '#b8956a' }))
+crate.visible = false
+scene.add(crate)
+studio.onFrame(() => {
+  if (!ana.has) return
+  crate.visible = true
+  crate.position.set(...ana.has.at)
+  crate.quaternion.set(...ana.has.turn)
+})
+const job = ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } })
+if (await job.done === 'interrupted') console.log(job.error?.message)
+await ana.do('walk', { to: [0, 0, 3] }).done
+await ana.do('put').done
+```
+
 #### human.do
 
 Tells them to do something, in place of what they were doing.
@@ -245,7 +270,7 @@ look(at: Look | null): void;
 
 #### human.place
 
-Puts them somewhere else at once, standing.
+Puts them somewhere else at once, standing. Not with something in their hands: that has to be put down first.
 
 ```ts signature
 place(spot: Spot): void;
@@ -379,7 +404,7 @@ interface Actions {
   turn: {
       to: Target | number;
   };
-  // Goes down and stays there until told otherwise. `depth` from 0 to 1.
+  // Goes down and stays there until told otherwise. `depth` from 0 to 1. Not with something in their hands.
   crouch: {
       depth?: number;
   };
@@ -389,6 +414,14 @@ interface Actions {
       riser?: number;
       count?: number;
   };
+  // Takes something from the floor before the feet: with both hands before the belly, on to a shoulder, or in one hand. Without `thing` it is the one they have, on its way from the belly to the shoulder. `side` is the right one unless told otherwise. What weighs too much ends the job at once, and so does a flight of stairs, up to half a meter from it: `job.error` says the limit, and what they were doing goes on. For the width and the depth of a box they stop first. A lift that is under way is finished whatever comes next.
+  take: {
+      thing?: Load;
+      to?: 'belly' | 'shoulder' | 'hand';
+      side?: 'left' | 'right';
+  };
+  // Puts down on the floor before the feet what they have. Not on stairs, nor within half a meter of them.
+  put: Record<never, never>;
   // Stops and stands.
   stop: Record<never, never>;
 }
@@ -464,6 +497,31 @@ interface Flight {
   readonly riser: number;
   readonly tread: number;
   readonly count: number;
+}
+```
+
+### Load
+
+Something to carry: meters across, up and deep as it stands before the person, and kilograms.
+
+```ts signature
+interface Load {
+  readonly size: Vec3;
+  readonly mass: number;
+  // A ball and the like, which lies in the palm.
+  readonly round?: boolean;
+}
+```
+
+### Held
+
+What somebody has, and where to draw it. `turn` is a unit quaternion, `[x, y, z, w]`.
+
+```ts signature
+interface Held {
+  readonly thing: Load;
+  readonly at: Vec3;
+  readonly turn: readonly [x: number, y: number, z: number, w: number];
 }
 ```
 

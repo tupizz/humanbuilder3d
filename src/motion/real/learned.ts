@@ -20,6 +20,7 @@ import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { Clearance } from './clear.ts'
 import { drawOf, Gait, type Curves } from './gait.ts'
+import { FREE, shorter, slower } from './load.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, TAU, wrap, type Side } from './legs.ts'
 
 /** Hips up and ahead of the plan, shares of the leg: a steady part and, in the walk, one that comes and goes with every step.
@@ -186,8 +187,15 @@ export class Learned {
     this.inner.contactTime = (s: Step) => this.yields > 0 ? own(s) : clamp(this.run.at(s.speed / Math.sqrt(G * leg)).scale('stance'), 0.25, 0.45) * 2 * s.time
   }
 
+  /** how a load changes the walk (load.ts) */
+  burden = FREE
+  /** the speed this person walks at when nobody says another */
+  get chosen() {
+    return this.walk.chosen * slower(this.burden)
+  }
+
   command(c: Command) {
-    this.mover.command(c.action === 'walk' && c.speed === undefined ? { ...c, speed: this.walk.chosen } : c)
+    this.mover.command(c.action === 'walk' && c.speed === undefined ? { ...c, speed: this.chosen } : c)
   }
   get current() {
     return this.frame
@@ -202,7 +210,7 @@ export class Learned {
     const engine = 1.26 * t.leg * (v / Math.sqrt(G * t.leg)) ** 0.6
     const side: Side = this.inner.last.side === 'l' ? 'r' : 'l'
     const slow = clamp(v / Math.sqrt(G * this.leg) / this.walk.slowest, 0, 1) ** 0.6
-    t.stepScale = clamp((g.scale('step', side) * this.leg * slow) / engine, 0.6, 1.35)
+    t.stepScale = clamp((g.scale('step', side) * this.leg * slow) / engine, 0.6, 1.35) * shorter(this.burden)
     t.stanceExtra = g.scale('stance', side) - (0.62 - 0.035 * (v - 1.26))
     t.halfWidth = clamp(g.scale('width', side), 0.02, 0.14) * this.leg
   }
@@ -525,7 +533,7 @@ export class Learned {
           return Math.hypot(f.ankle[0] - h[0], f.ankle[1] - h[1], f.ankle[2] - h[2])
         }
         // somebody standing has straight legs
-        const wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9996 * L), this.straight.x)
+        const wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9998 * L), this.straight.x)
         if (wanted < reach(pitch) - 1e-5) {
           // late in the stance the heel rises for it, early on the pelvis comes down
           const heel = smooth((u - 0.35) / 0.2)
@@ -684,7 +692,7 @@ export class Learned {
           const h = solved.world.position[bone(`thigh_${side}`)], over = (x: number) => {
             const f = planted(this.shape, c.x, c.y, c.z, c.yaw, x).ankle, far = Math.hypot(f[0] - h[0], f[1] - h[1], f[2] - h[2])
             // it comes in with the phase, or the knee would bend by degrees as its turn begins
-            return far - mix(stretch(far, L), Math.min(far, 0.9996 * L), Math.max(this.straight.x, 1 - smooth((e.phase[side] - late) / (caught ? 0.18 : 0.12))))
+            return far - mix(stretch(far, L), Math.min(far, 0.9998 * L), Math.max(this.straight.x, 1 - smooth((e.phase[side] - late) / (caught ? 0.18 : 0.12))))
           }
           if (over(goals[side].pitch) > 1.2e-4) {
             let lo = Math.max(-75 * deg, goals[side].pitch - 0.3), hi = goals[side].pitch
