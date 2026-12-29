@@ -47,8 +47,10 @@ export const glossOf = ({ cut, curl, top, beardLength, grey }: { cut: string; cu
 /** How much of the head's grey each part shows. Stubble is never all white: there each white hair would be a grain of salt on the skin. The first white hairs of the head lie between dark ones and hardly change its tone, by eye a tenth of them still reads as dark hair. In a beard they are few, or each would be seen by itself; the last dark ones go with the rest, or they would be specks. */
 export const greyOf = (part: string, { beardLength }: { beardLength: number }, share: number) =>
   part === 'beard' ? (beardLength < 2 ? Math.min(1.25 * share, 0.6) : 1.25 * share * Math.min(1, share / 0.35) * (1 + 0.3 * smoothstep(0.6, 0.85, share))) : part === 'head' ? share * Math.min(1, share / 0.6) ** 0.8 : part === 'brows' ? 0.4 * share : 0
+/** How light a colour looks. */
+export const toneOf = (color: Rgb) => color.reduce((sum, c, k) => sum + c * [0.21, 0.72, 0.07][k], 0)
 /** How light a colour of hair looks as one even tone. */
-export const evenTone = (color: Rgb) => color.reduce((sum, c, k) => sum + c ** 0.85 * [0.21, 0.72, 0.07][k], 0)
+export const evenTone = (color: Rgb) => toneOf(color.map((c) => c ** 0.85) as Rgb)
 /** 0 up to light brown, 1 for blond */
 export const blondness = (color: Rgb) => smoothstep(0.08, 0.19, evenTone(color))
 /** How much of the hair before a point keeps the light from it. White hair takes none away and hands it on, blond hair most of it, so what lies below a gap is hardly darker than the rest. */
