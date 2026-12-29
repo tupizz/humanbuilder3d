@@ -224,7 +224,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
 
   const own = varying(attribute<'vec4'>('tangent', 'vec4').w)
   // White hairs are whole hairs; from afar their share is what remains.
-  const share = clamp(own.mul(0.6).add(0.7).mul(grey), 0, 1)
+  // Of the last few that keep their colour each would lie alone on the white, like a crack.
+  const share = mix(clamp(own.mul(0.6).add(0.7).mul(grey), 0, 1), 1, smoothstep(0.85, 0.95, grey))
   const far = clamp(log2(max(fwidth(uv.x).mul(ATLAS_COLUMNS * 128), 1)).div(2.5), 0, 1)
   const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
   const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)

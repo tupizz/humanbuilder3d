@@ -324,7 +324,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const lock = r.mass[A * 4 + 3], single = r.hair[A * 4 + 1] === Column.hair
         const along = o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]
         // White hairs are whole hairs; from afar their share is what remains.
-        const g = clamp(greys[id - 100] * (0.7 + 0.6 * lock)), far = clamp(t2.levelOf(t) / 2.5)
+        const all = greys[id - 100], some = clamp(all * (0.7 + 0.6 * lock)), g = some + (1 - some) * step(0.85, 0.95, all), far = clamp(t2.levelOf(t) / 2.5)
         const merged = step(...BLENDS, parts[id - 100].wide)
         const white = Math.min(1, g * 10) * (single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) * (1 - merged) + g * merged : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far)
         const grey = parts[id - 100].name === 'beard' ? hair!.colors.grizzle : hair!.colors.white
