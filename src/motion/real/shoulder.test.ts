@@ -250,6 +250,19 @@ describe.each(['man', 'tall', 'small'])('%s, with 2, 8 and 15 kg in the same box
     expect(gives[2].most).toBeGreaterThan(gives[1].most + 3)
     expect(gives[2].more).toBeGreaterThan(25)
   })
+  test('the other hand is there 0.6 to 0.8 seconds after the word, and sets off and arrives softly', () => {
+    for (const { rig, now, down, side } of each()) {
+      const free = other(side), palm = (i: number) => palmOf(rig, now[i].frame, free), off = (i: number) => gap(now[i].box, palm(i)), least = Math.min(...Array.from({ length: 1.2 * FPS }, (_, k) => off(down + k)))
+      let there = down
+      while (off(there) > least + 0.01) there++
+      expect((there - down) / FPS).toBeGreaterThan(0.55)
+      expect((there - down) / FPS).toBeLessThan(0.87)
+      const fast = Array.from({ length: there - down }, (_, k) => Math.hypot(...palm(down + k + 1).map((v, c) => v - palm(down + k)[c])) * FPS), top = Math.max(...fast)
+      // a metre and more round the elbow in half a second
+      expect(top).toBeLessThan(4.3)
+      expect(Math.max(...fast.slice(0, 6), ...fast.slice(-3))).toBeLessThan(0.5 * top)
+    }
+  })
   test('on the way back it leaves the shoulder a quarter of a second after the other hand is on it', () => {
     for (const { rig, now, down, side } of each()) {
       const free = other(side), off = (n: Now) => gap(n.box, palmOf(rig, n.frame, free))

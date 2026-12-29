@@ -545,7 +545,7 @@ export class Acting extends Playing {
     down!.since += dt
     // as slow with a heavy box as on the way up, once it goes down: nobody waits with it at the belly, and back up with free hands at the pace of the one who was recorded
     let rate = smooth(down!.since / 0.5) / mix(1, EASY * this.slow, smooth((this.t - piece.low) / 0.25) * (1 - smooth((this.t - this.near + 0.04) / 0.12))) / mix(1, this.heaves, this.on > 0 ? gentle(this.on / 0.3) : 0)
-    if (this.on > 0) rate = mix(rate, Math.max(rate, LEAVES.rate), smooth((LEAVES.from - this.on) / 0.12) * smooth((this.on - LEAVES.to) / 0.15))
+    if (this.on > 0) rate = mix(rate, mix(LEAVES.reach, LEAVES.rate, smooth((LEAVES.from - this.on) / 0.12)), smooth((this.on - LEAVES.to) / 0.15))
     if (under && this.tips > 0) {
       if (this.t - from < 0.03) this.tips -= dt
       rate *= clamp((this.t - from) / 0.05, 0, 1)

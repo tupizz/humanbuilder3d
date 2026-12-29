@@ -43,8 +43,9 @@ export const HOIST = {
 }
 /** on five people of ours, with the ears */
 export const HEADS = 0.24, FLESH = 0
-/** On the way back nobody waits with both hands on it: how quickly the clock runs from `from` to `to`, whatever it weighs, for the box to leave the shoulder a quarter of a second after the other hand is there. */
-export const LEAVES = { from: 2.65, to: 1.78, rate: 1.65 }
+/** On the way back the other hand reaches for it in about 0.7 s, and nobody waits with both hands on it: how quickly the clock runs down to `from`, where that hand is there, and on to `to`, whatever it weighs,
+ *  for the box to leave the shoulder a quarter of a second later. */
+export const LEAVES = { reach: 1.25, from: 2.65, to: 1.78, rate: 1.65 }
 /** when all of it is done, seconds */
 export const THERE = HOIST.leave[0] + HOIST.leave[1] + 0.1
 /** the furthest the trunk leans to the other side: in the study it was 8.5 degrees */
