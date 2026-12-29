@@ -163,7 +163,8 @@ It leaves out the graphics card, so watch the frame rate as well.
 
 ## Distance
 
-Whoever is small in the picture is drawn in fewer triangles, and there is nothing to turn on:
+Whoever is small in the picture is drawn in fewer triangles, and there is nothing to turn on.
+Here four people come nearer in a scene of your own, because the background of the studio would hide them:
 
 ```ts
 for (const [i, seed] of [11, 12, 13, 14].entries()) {

@@ -163,7 +163,8 @@ A placa de vídeo fica de fora dessa conta, então observe também a taxa de qua
 
 ## Distância
 
-Quem aparece pequeno na imagem é desenhado com menos triângulos, e você não precisa ligar nada:
+Quem aparece pequeno na imagem é desenhado com menos triângulos, e você não precisa ligar nada.
+Aqui quatro pessoas se aproximam em uma cena sua, porque o fundo do estúdio as esconderia:
 
 ```ts
 for (const [i, seed] of [11, 12, 13, 14].entries()) {
