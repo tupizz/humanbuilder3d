@@ -131,7 +131,8 @@ export const view: View = {
       const stand: Figure[] = []
       for (const [i, one] of came.entries()) {
         stand.push(figure(one.built, one.figure))
-        await pause()
+        await one.figure.prepared()
+        if (late()) return drop()
         stand[i].pose(group.before.people[i], group.now.people[i], 1, 0, {})
         await pause()
       }

@@ -151,6 +151,8 @@ export interface Clothed extends SkinMesh {
   moved: Float32Array
   /** Gets ready now for poses that the clothes do not know, which stops the picture for a moment the first time. */
   prepare(): void
+  /** The same between the pictures, for who can wait: then nothing stops. */
+  prepared(): Promise<void>
   /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
   /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
@@ -176,19 +178,24 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   body.hide(worn.hidden)
   let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
   let tailor: ReturnType<typeof tailoring> | undefined, later: ReturnType<typeof setTimeout> | undefined
+  const waiting: (() => void)[] = [], told = () => waiting.splice(0).forEach((go) => go())
   const prepare = () => {
     clearTimeout(later)
-    return (fit ??= fitter(worn, cutFor.joined, cutFor.measures, atOnce((tailor ??= tailoring(worn, cutFor.joined)))))
+    fit ??= fitter(worn, cutFor.joined, cutFor.measures, atOnce((tailor ??= tailoring(worn, cutFor.joined))))
+    told()
+    return fit
   }
   /** Gets the same ready between the pictures, long before somebody turns or squats. */
   const soon = () => {
-    if (fit) return
-    tailor ??= tailoring(worn, cutFor.joined)
-    for (const end = performance.now() + SLICE; performance.now() < end; ) {
-      const { done, value } = tailor.next()
-      if (done) return void (fit = fitter(worn, cutFor.joined, cutFor.measures, value))
+    if (!fit) {
+      tailor ??= tailoring(worn, cutFor.joined)
+      for (const end = performance.now() + SLICE; !fit && performance.now() < end; ) {
+        const { done, value } = tailor.next()
+        if (done) fit = fitter(worn, cutFor.joined, cutFor.measures, value)
+      }
     }
-    later = setTimeout(soon)
+    if (!fit) return void (later = setTimeout(soon))
+    told()
   }
   const fitted = (pose: Pose) => {
     const from = body.live.array
@@ -242,6 +249,11 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       trousers.move(cloth.subarray(first), matrices)
     },
     prepare: () => void prepare(),
+    prepared: () => new Promise((go) => {
+      waiting.push(go)
+      clearTimeout(later)
+      soon()
+    }),
     learn(moves) {
       if (borrowed) start = laid?.slice()
       borrowed = false
@@ -263,6 +275,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     },
     dispose() {
       clearTimeout(later)
+      told()
       body.dispose()
       for (const s of [shirt, trousers]) s.mesh.geometry.dispose()
       if (!kept) wear.dispose()
