@@ -272,8 +272,10 @@ const NEAR = 0.05
 const EARLY = 0.42
 /** and how long before that somebody begins who sets it down, seconds */
 const SOON = 0.2
-/** What somebody lays down leaves the way of the hand for its place in the last of the way, so far over it, metres, and by the time the hand opens, in shares of the way up. */
-const LANDS = { over: 0.012, opens: -0.07, late: 0.08 }
+/** What somebody lays down leaves the way of the hand for its place in the last of the way, so far over it, metres, sooner by a share of what it is higher than `tall`, and by the time the hand opens, in shares of the way up. */
+const LANDS = { over: 0.012, stands: 0.8, tall: 0.15, opens: -0.07, late: 0.08 }
+/** how high the middle of something turned like this is over its lowest corner */
+const tall = (size: Vec3, turn: Quat) => size.reduce((sum, v, k) => sum + Math.abs(rotate(turn, [k ? 0 : 1, k === 1 ? 1 : 0, k === 2 ? 1 : 0])[1]) * v, 0) / 2
 /** a hand that takes something from above comes straight down from so high over it, metres, already that far closed */
 const ABOVE = 0.13, AJAR = 0.8, DOWNWARD: Vec3 = [0, -1, 0]
 /** and how far up the hand has it before the arm hangs again, metres: with a back that stays down it was drawn along the floor */
@@ -992,7 +994,8 @@ export class Acting extends Playing {
         thing.at = thing.at.map((v, k) => v + off[k] * left + goes[k] * on) as Vec3
       }
     } else if (this.spot && this.t <= this.piece.low) {
-      const [X, Z] = put(o, this.spot[0], this.spot[2])
+      // what has been laid down lies where the hand has put it, which is not quite where it was meant to
+      const [X, Z] = (this.down && this.lain) || put(o, this.spot[0], this.spot[2])
       thing.at = [X, o.y + this.spot[1], Z]
       thing.yaw = o.heading + (this.grasp?.yaw ?? 0)
       thing.turn = ry(thing.yaw)
@@ -1021,8 +1024,8 @@ export class Acting extends Playing {
       // It goes down as the hand has it and lies where that has put it, a few millimetres from where it was meant to: an arm that comes short would push it the rest of the way.
       // What is left of its height and its turn goes away in the last of the way, and before the hand opens
       if (this.rises > LANDS.opens || !this.lain) this.lain = [at[0], at[2]]
-      // a hand that is down already, because the arm hangs that low, has nothing left of the way
-      const high = at[1] - this.at.y - spot[1], lay = [this.lain[0], this.at.y + spot[1] + clamp(high, 0, UPWARD * gentle(this.rises)), this.lain[1]], on = gentle(high / LANDS.over) * gentle((this.rises - LANDS.opens) / LANDS.late)
+      // a hand that is down already, because the arm hangs that low, has nothing left of the way; and something tall that hangs askew stands on a corner first
+      const high = at[1] - this.at.y - (thing.round ? spot[1] : tall(thing.size, turn)), lay = [this.lain[0], this.at.y + spot[1] + clamp(high, 0, UPWARD * gentle(this.rises)), this.lain[1]], on = gentle(high / (LANDS.over + (thing.round ? 0 : LANDS.stands * Math.max(0, thing.size[1] - LANDS.tall)))) * gentle((this.rises - LANDS.opens) / LANDS.late)
       thing.at = at.map((v, c) => mix(lay[c], v, on)) as Vec3
       thing.turn = between(stands, turn, on)
     } else {
@@ -1032,7 +1035,7 @@ export class Acting extends Playing {
       thing.turn = mul(own, mul(between([0, 0, 0, 1], by, left), mul(back, turn)))
     }
     // not into the floor with its lowest corner, and onto it softly
-    const below = thing.size.reduce((sum, v, k) => sum + Math.abs(rotate(thing.turn!, [k ? 0 : 1, k === 1 ? 1 : 0, k === 2 ? 1 : 0])[1]) * v, 0) / 2, floor = this.at.y + (thing.round ? thing.size[1] / 2 : below), over = thing.at[1] - floor, soft = 0.004 * gentle(this.rises * 1.5) + 1e-6
+    const below = tall(thing.size, thing.turn), floor = this.at.y + (thing.round ? thing.size[1] / 2 : below), over = thing.at[1] - floor, soft = 0.004 * gentle(this.rises * 1.5) + 1e-6
     thing.at[1] = floor + (over > soft ? over : over < -soft ? 0 : (over + soft) ** 2 / (4 * soft))
     this.off = clamp(beside(thing.at, f.com, this.at.heading), -0.6, 0.6)
   }
