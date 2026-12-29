@@ -160,3 +160,23 @@ test('a poster larger than the screen is drawn for its own size', () => {
   expect(level().now).toBe(1)
   expect(drawn(scene, camera, { tall: 300, target: { width: 2048, height: 2048 } })).toBe(whole.near)
 })
+
+test('a picture all around, by a CubeCamera, has whoever stands beside it near, with all their hair', () => {
+  const scene = placed(), target = new THREE.CubeRenderTarget(2048), cube = new THREE.CubeCamera(0.1, 100, target), hair = human.object.getObjectByName('hair-head') as THREE.Mesh
+  cube.position.set(0, 1.5, 1.5)
+  cube.coordinateSystem = THREE.WebGPUCoordinateSystem
+  cube.updateCoordinateSystem()
+  scene.add(cube)
+  drawn(scene, facing(60))
+  expect(level().now).toBe(2)
+  for (const camera of cube.children as THREE.PerspectiveCamera[]) expect(drawn(scene, camera, { target })).toBe(whole.near)
+  const all = hair.geometry.drawRange.count
+  // a camera of the same width that stands upright
+  const upright = facing(1.5)
+  upright.position.y = 1.5
+  upright.fov = 90
+  upright.updateProjectionMatrix()
+  drawn(scene, upright, { target })
+  expect(all).toBeGreaterThan(0)
+  expect(all).toBe(hair.geometry.drawRange.count)
+})
