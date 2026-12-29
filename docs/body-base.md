@@ -40,6 +40,7 @@ The same input gives the same bytes.
    The side view is asked too: the height of the seat, the depths of navel and seat, the line of the front from chest to groin, and the bust ahead of the belly.
    The tapes of the arm hold more tightly than the others: loose, they took up weight, and a woman's arm came out 14 mm too thick.
    Knee, inner thigh and height of the bust are set directly, and so are bone, muscle, hanging flesh and legs; the other forms are free numbers of the solver.
+   Where the fat goes (`pattern.ts`) moves waist, hip, limbs, chest and the depth of the belly together, as they go together in people of one height and weight. At 0 and 1 waist by hip is that of the least and the most abdominal twentieth of real people, give or take 0.03; the middle was already near the upper end, so 0 lies further from it than 1.
    Muscle is how far the person's fat-free mass index lies from the usual one of their sex, and fat hides half of it. A kilo of muscle in the place of a kilo of fat also adds to the tapes of chest, arm and calf.
 3. `learned.ts` answers with the same `Measures` the movement already reads, taken from the solved body.
 4. `skin.ts` adds the columns up, hides the feet and puts on the shoes of `shoe.ts`: rings of their own from sole to collar, sized by the foot, that bend at the ball only.
