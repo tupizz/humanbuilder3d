@@ -129,7 +129,7 @@ export interface RibbonOptions {
   sleek?: boolean
   /** pulled tight: each lock lies at a slightly different angle, as a tangent */
   taut?: number
-  /** the first locks of the list cover the whole head by themselves, wide ones before narrow ones */
+  /** the first locks of the list cover the whole head by themselves, its fine edge too */
   covers?: boolean
   /** triangles it may have at most; past that it loses strands and the others grow as much wider */
   most?: number
@@ -229,7 +229,7 @@ function covering(strands: Strand[]): Map<number, number> {
       let d = 0
       for (let c = 0; c < 6; c++) d += (spots[k * 6 + c] - spots[from + c]) ** 2
       if (d < far[k]) far[k] = d
-      const worth = far[k] * wide[k] ** 0.4
+      const worth = far[k] * wide[k] ** 0.1
       if (worth > most) (most = worth), (next = k)
     }
   }
