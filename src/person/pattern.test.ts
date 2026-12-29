@@ -14,7 +14,7 @@ const usual = (sex: number, fat: number, bmi: number, fatPattern: number) => {
 
 /**
  * Waist by hip of 40 year olds of this sex, fat and body mass index, NHANES 2017-2018, fat by X-ray: the 5th, the 95th
- * and the 98th of a hundred people. Fat of 45 % is more than any man there has, so his row is drawn on from the others.
+ * and the 98th of a hundred people. Fat of 42 % is all a man may have here, and more than any there has, so that row is drawn on from the others.
  */
 const REAL: [sex: number, fat: number, bmi: number, low: number, high: number, most: number][] = [
   [0, 0.2, 20.6, 0.722, 0.919, 0.942],
@@ -22,7 +22,7 @@ const REAL: [sex: number, fat: number, bmi: number, low: number, high: number, m
   [0, 0.45, 32.4, 0.825, 1.021, 1.045],
   [1, 0.2, 24.5, 0.836, 0.982, 0.997],
   [1, 0.32, 28.7, 0.907, 1.054, 1.068],
-  [1, 0.45, 32.5, 0.978, 1.124, 1.139],
+  [1, 0.42, 32.5, 0.965, 1.112, 1.126],
 ]
 
 /** seed, sex, fat; waist, seat, thigh and chest in metres and the first number of the body, as page-3 has them */

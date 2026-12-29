@@ -2,7 +2,7 @@
 import { mix, type Person } from './person.ts'
 
 /** how far waist by hip goes from the middle to each end, women and men */
-const HIPS = [0.19, 0.137], BELLY = [0.045, 0.035]
+const HIPS = [0.19, 0.137], BELLY = [0.045, 0.027]
 
 /** What goes with a waist by hip that is 1 larger, metres, women and men: ANSUR II, less what height, weight and age say. */
 const WITH = {
