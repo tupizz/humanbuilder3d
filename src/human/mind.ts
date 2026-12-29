@@ -17,9 +17,9 @@ const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'spee
 const PLACES: readonly Taken[] = ['belly', 'shoulder', 'hand']
 /** metres from the goal at which nobody has to go any more, and how much of the way left they walk in a second */
 const NEAR = 0.3, EASE = 0.75, SLOWEST = 0.35
-/** How far somebody still goes who is told to stop, metres: so much, and so much for each metre a second of their pace. From `ELDER` on they take one step more.
- *  Chosen so that seven people end about as often short of the place as past it, 0.15 m either way: a step is a step. Slower than `STEPS` they are only setting off. */
-const COASTS = [0.3, 0.44], ELDER = 60, ELDERS = [0.42, 0.5], STEPS = 0.45
+/** How far somebody still goes who is told to stop, metres: so much, and so much for each metre a second of their pace. Chosen so that people end about as often short of the
+ *  place as past it, 0.15 m either way: a step is a step. Slower than `STEPS` they are only setting off. */
+const COASTS = [0.3, 0.44], STEPS = 0.45
 /** Off by less than this they have the place in front of them, radians; and farther from it than this, metres, they have missed it and try again, so many times. */
 const FACED = 0.3, MISSED = 0.4, TRIES = 3
 /** From this far on, metres, there is room to turn on the way: so many radians for each metre. */
@@ -211,7 +211,7 @@ export class Mind {
         if (how.heading !== undefined) throw new TypeError('Give `to` or `heading`, not both.')
         return (finish, fail) => {
           let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0, asked = 0, since = 0, idle = 0, calm = CALM, spot = [...placeOf(to)]
-          const [still, each] = this.person.age < ELDER ? COASTS : ELDERS
+          const [still, each] = COASTS
           const turn = (way: number) => { phase = 'turn'; asked = way; since = 0; say({ action: 'turn', heading: way }) }
           return () => {
             const goal = placeOf(to)
