@@ -177,3 +177,28 @@ test('what no hand goes round, or is too heavy for one, is refused, and the answ
   expect(String(flat.error)).toMatch(/1 cm high .* from \d+ cm/)
   expect(String(heavy.error)).toMatch(/9 kg .* up to [\d.]+ kg/)
 })
+// It swung up ahead with the elbow bent, as if for something else.
+test.each(['old', 'heavy'])('the free hand of %s goes to the thigh and back along the leg: below its elbow, and the forearm hangs until it is there', (name) => {
+  const { now, walk, down } = film(name, TIN, 2)
+  for (const some of [now.slice(0, walk), now.slice(down)]) for (const { frame: f } of some) {
+    const e = at(f, 'lowerarm_l'), w = at(f, 'hand_l'), h = at(f, 'middle_01_l'), a = at(f, 'thigh_l'), d = at(f, 'calf_l').map((v, k) => v - a[k]), u = Math.max(0, Math.min(1, d.reduce((sum, v, k) => sum + v * (h[k] - a[k]), 0) / d.reduce((sum, v) => sum + v * v, 0)))
+    expect(e[1] - h[1]).toBeGreaterThan(0)
+    const fore = seen(f, w, e), off = Math.hypot(...h.map((v, k) => v - a[k] - u * d[k]))
+    // on its way
+    if (off > 0.18) expect(Math.atan2(fore[2], -fore[1]) / deg).toBeLessThan(45), expect(e[1] - h[1]).toBeGreaterThan(0.15)
+    expect(off).toBeLessThan(0.34)
+  }
+})
+test.each(['old', 'heavy'])('nothing is worn over the thighs of %s: the free hand lies on the skin', (name) => {
+  const { m, own } = make(name), fig = figure(own), { skinIndex, skinWeight } = fig.joined, part = (what: RegExp) => Array.from({ length: skinIndex.length / 4 }, (_, v) => v).filter((v) => { const w = [0, 1, 2, 3].map((k) => skinWeight[v * 4 + k]); return what.test(BONES[skinIndex[v * 4 + w.indexOf(Math.max(...w))]]) })
+  const hand = part(/^(hand|index|middle|ring|pinky).*_l$/), leg = part(/^(thigh|calf).*_l$/)
+  m.wear({})
+  m.advance(1 / FPS)
+  m.prepare('pick', { size: TIN, mass: 2, at: [0, 0, 0], yaw: 0, roll: 0 }, 'r')
+  m.act()
+  let low = m.current
+  for (let i = 0; i < 5 * FPS; i++) { const f = m.advance(1 / FPS); if (at(f, 'pelvis')[1] < at(low, 'pelvis')[1]) low = f }
+  const p = fig.pose(low.pose).positions, near = Math.min(...hand.map((a) => Math.min(...leg.map((b) => Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2])))))
+  // from point to point of the two surfaces, which are up to a centimetre apart themselves
+  expect(near).toBeLessThan(0.015)
+})

@@ -48,12 +48,16 @@ const AHEAD = 0.045
 const WAY = 0.85
 /** and how much further the elbow bends, and the arm goes out and ahead, halfway there and back: straight from hanging to lying the hand went through the thigh */
 const ROUND: Vec3 = [45 * deg, 16 * deg, 0]
+/** the same for the free hand of somebody who takes something from the floor: their trunk is ahead of the leg already, so the arm hangs before the thigh, comes down on it and stays below the elbow */
+const LEANS_ON: Vec3 = [-10 * deg, 6 * deg, 0]
 /** how far down the thigh the palm lies: shorts reach that far too */
 const THIGH = 0.87
 /** For whoever is not told how high the cloth lies (src/motion/worn.ts): how far it is over the line from hip to knee, in radii of the thigh, of its middle and
  *  of its lower end, twice: `Worn` says at how much of the way. Trousers measured on four dressed bodies of the page (tools/base-movimento/lap.ts), less up to
  *  1 cm, so that no hand hovers high over shorts; a tube of the girth of a straight leg was 5 cm lower. */
 const LAP = [1.4, 1.55, 1.7, 1.4] as const, WAYS = [0.8, 0.9, 1, 1.1]
+/** The same of bare skin, metres: on five people of ours in a crouch it was 9.2 to 10, 8.6 to 9.3, 7.7 to 8.4 and 5.4 to 6.2 cm whatever their girth, and it gives a little. A stouter thigh than theirs is taken for as high as it is thick. */
+const BARE = [0.091, 0.084, 0.076, 0.054] as const
 /** how far aside of the top of the thigh the palm lies, degrees: the forearm comes from there */
 const ASIDE = 14
 /** the hand tips on its heel until the knuckles are down too, degrees, and how much higher its middle lies then, metres */
@@ -1029,9 +1033,9 @@ export class Acting extends Playing {
       const up = line.map((v, k) => (k === 1 ? 1 : 0) - v * line[1]), n = Math.hypot(...up), top = up.map((v) => v / n) as Vec3, side = [top[1] * line[2] - top[2] * line[1], top[2] * line[0] - top[0] * line[2], top[0] * line[1] - top[1] * line[0]]
       const over = top.map((v, k) => v * Math.cos(ASIDE * deg) + side[k] * sign * Math.sin(ASIDE * deg)) as Vec3
       // the thigh is thicker towards the hip, so the hand slopes down to the knee, by the part it lies on: the hem of a pair of shorts is a step
-      const high = this.worn?.lap ?? [LAP[0] * g.thigh, (LAP[1] * (g.thigh + g.lowerThigh)) / 2, LAP[2] * g.lowerThigh, LAP[3] * g.lowerThigh].map((v) => v / TAU), [back, middle] = high, slope = Math.atan2(back - middle, 0.1 * long) + TIPS * deg, off = OFF * weight * (1 - weight), thick = SINKS + mix(back, middle, (THIGH - 0.8) / 0.1) + off
+      const high = this.worn ? (this.worn.lap ?? BARE.map((v, i) => Math.max(v, (0.95 * (i < 2 ? g.thigh : 0)) / TAU))) : [LAP[0] * g.thigh, (LAP[1] * (g.thigh + g.lowerThigh)) / 2, LAP[2] * g.lowerThigh, LAP[3] * g.lowerThigh].map((v) => v / TAU), [back, middle] = high, slope = Math.atan2(back - middle, 0.1 * long) + TIPS * deg, off = OFF * weight * (1 - weight), thick = SINKS + mix(back, middle, (THIGH - 0.8) / 0.1) + off
       const along = line.map((v, k) => v * Math.cos(slope) - over[k] * Math.sin(slope)) as Vec3, out = over.map((v, k) => v * Math.cos(slope) + line[k] * Math.sin(slope)) as Vec3
-      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + over[k] * thick) as Vec3, out, along, weight, fist: now.body[`${s}.fist`] * (1 - weight), elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: ROUND, over: { from: hip[s], line, at: WAYS.map((v) => v * long), high: high.map((v) => v + off), loose: sign * this.own } }
+      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + over[k] * thick) as Vec3, out, along, weight, fist: now.body[`${s}.fist`] * (1 - weight), elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: this.spot ? LEANS_ON : ROUND, over: { from: hip[s], line, at: WAYS.map((v) => v * long), high: high.map((v) => v + off), loose: sign * this.own } }
     }
   }
 
