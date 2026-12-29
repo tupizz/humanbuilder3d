@@ -122,6 +122,10 @@ export class Laden {
     this.t += dt
     return leans({ ...b }, this.much * gentle(this.t / COMES), this.leg)
   }
+  /** a body of the gait as it is with the load on it now */
+  now(b: Body): Body {
+    return leans({ ...b }, this.much * gentle(this.t / COMES), this.leg)
+  }
   /** How far the hips go back for both weights together to be where the own one was. */
   shift(com: Vec3): [number, number] {
     const part = (this.thing.mass / (this.thing.mass + this.weight)) * (1 - TRUNK * gentle(this.t / COMES))

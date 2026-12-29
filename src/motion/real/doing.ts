@@ -73,8 +73,18 @@ export class Doing {
     throw new TooWide(`a box ${Math.round(wide * 100)} cm wide is too wide for these arms: up to ${Math.min(widest, Math.floor(wide * 100) - 1)} cm they can hold`)
   }
 
+  /** The lift backwards: `thing` goes from the hands to the floor by the recording it was taken up by, which has room for it. */
+  *lowers(names: Library['names'], by: Recorded, who: Doer, thing: Thing): Work<Acting> {
+    const a = this.act(names, by, who, thing, false, 1, true)
+    a.under = heavy(thing.mass, this.rig.measures.weight)
+    a.place = thing.place
+    a.stays = stays(this.rig, who.shape, thing, who.ease.body, who.walk)
+    yield 90
+    return yield* new Acting(a).ready(a)
+  }
+
   /** One recorded act for this person, from where they stand. What it takes hold of now lies where it will be taken. */
-  private act(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up = false, depth = 1): Act {
+  private act(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up = false, depth = 1, down = false): Act {
     const { kind } = r, piece = new Piece(names, r, who.leg, false, 1), { prints, heading, ease: e } = who, { free, body: b } = e, { l, r: right } = piece.stands
     // a box is taken straight ahead, also by somebody who had theirs a little to the side
     if (kind !== 'pick') piece.calm(['x', 'list', 'turn', 'side', 'twist', 'roll', 'face'], kind === 'lift' ? 0.15 : 0.5)
@@ -82,7 +92,9 @@ export class Doing {
     const at: Place = { x: 0, y: who.level, z: 0, heading }, [x, z] = put(at, (l[0].x + right[0].x) / 2, (l[0].z + right[0].z) / 2)
     at.x = (prints.l.x + prints.r.x) / 2 - x
     at.z = (prints.l.z + prints.r.z) / 2 - z
-    if (kind !== 'lift') {
+    // whoever sets a box down does it from where their feet are
+    const fixed = kind !== 'lift' || down
+    if (fixed) {
       // nobody shifts their feet to crouch: those of the two who were recorded only stood wider
       for (const s of SIDES) pin(piece.stands[s][0], prints[s], at)
       if (kind === 'pick') settle(piece, e.feet)
@@ -96,9 +108,9 @@ export class Doing {
     }
     const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, mx = (ends.l.x + ends.r.x) / 2, mz = (ends.l.z + ends.r.z) / 2
     // on both feet the weight is in the middle; back in the own stance it is where this person has it
-    const own = kind !== 'lift', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
+    const own = fixed, [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
-    return { age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, worn: who.worn, free: own ? undefined : free, hand: 'r' }
+    return { age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, by: r, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, down, depth, worn: who.worn, free: own ? undefined : free, hand: 'r' }
   }
 
   /** Somebody goes off with the box that is in their hands: `hips` where the middle of their hip joints is now. */

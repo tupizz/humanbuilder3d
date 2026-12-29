@@ -396,3 +396,36 @@ test('whoever is told to walk while the box is on its way up goes once it is up'
   expect(box.at[1]).toBeGreaterThan(0.7)
   expect(m.current.com[2] - from).toBeGreaterThan(3)
 })
+
+describe.each(BOTH)('put down, a %s', (_, size, mass) => {
+  test.each(WHO)('%s stops, sets it on the floor and stands up again with free hands', (name) => {
+    const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), rig = createRig(measure(own)), m = new People(rig, own, known, drawOf(1)), box: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }, now: Now[] = []
+    m.advance(1 / FPS)
+    m.prepare('lift', box)
+    m.act()
+    m.advance(LIFTED)
+    m.command({ action: 'walk' })
+    m.advance(3)
+    const tall = m.current.world.position[bone('head')][1]
+    m.putDown()
+    for (let i = 0; i < 9 * FPS; i++) now.push({ frame: m.advance(1 / FPS), box: { ...box, at: [...box.at] }, soles: m.soles() })
+    const lies = now.findIndex((n) => n.box.at[1] < size[1] / 2 + 0.0005), { frame } = now.at(-1)!
+    expect(lies).toBeGreaterThan(FPS)
+    // it never goes into the floor, and once it lies there nothing moves it
+    expect(Math.min(...now.map((n) => n.box.at[1]))).toBeGreaterThan(size[1] / 2 - 0.0005)
+    expect(Math.max(...now.slice(lies).map((n) => Math.hypot(...n.box.at.map((v, k) => v - now[lies].box.at[k]))))).toBeLessThan(0.001)
+    // before the toes, not on them
+    const toes = Math.max(...SIDES.map((s) => m.soles()[s].toe[2]))
+    expect(box.at[2] - size[2] / 2).toBeGreaterThan(toes)
+    expect(frame.world.position[bone('head')][1]).toBeGreaterThan(tall - 0.05)
+    for (const s of SIDES) expect(Math.hypot(...frame.world.position[bone(`hand_${s}`)].map((v, k) => v - box.at[k]))).toBeGreaterThan(0.4)
+    // in both hands until it lies there, and neither thrown nor dropped
+    const f: Film = { rig, now: now.slice(0, lies), walk: 0, stop: 0, person: m }, { off, wander } = hands(f), { push, snap } = jolts({ ...f, now })
+    expect(off).toBeLessThan(0.012)
+    expect(wander).toBeLessThan(0.02)
+    expect(push).toBeLessThan(0.9)
+    expect(snap).toBeLessThan(0.5)
+    expect(slide(now as unknown as Moment[])).toBeLessThan(0.005)
+    expect(() => m.command({ action: 'run' })).not.toThrow()
+  })
+})

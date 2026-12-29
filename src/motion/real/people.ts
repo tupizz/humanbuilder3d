@@ -22,7 +22,7 @@ import { checked, type Worn } from '../worn.ts'
 import type { Acting, Thing } from './acting.ts'
 import { done, type Work } from './work.ts'
 import { Clearance } from './clear.ts'
-import type { Doing } from './doing.ts'
+import type { Doer, Doing } from './doing.ts'
 import type { Laden } from './laden.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
@@ -292,6 +292,29 @@ export class People {
   private get acting() {
     return this.source instanceof Playing && this.source.hold !== undefined ? this.source : undefined
   }
+  /** Sets down the box that is in both hands, before the feet; somebody who walks stops first. */
+  putDown() {
+    if (!this.laden && !this.acting?.boxed) return
+    this.later.splice(0)
+    this.lowers = true
+    if (this.laden && !this.standing) this.order({ action: 'stop' })
+  }
+  private lowers = false
+  /** the recording they lifted by: they put down by the same one, which has room for what is in their hands */
+  private by?: Recorded
+  /** works out how, a little in each tick, while they stand with the box */
+  private lower() {
+    this.lowers = false
+    this.wish = { is: { state: 'thinks' }, work: this.doing!.lowers(this.known.lib.names, this.by!, this.doer(), (this.laden?.thing ?? this.acting?.thing)!), owes: 0, then: (act) => this.sets(act) }
+  }
+  private sets(act: Acting) {
+    // what the load did to the body goes over into what this does for it
+    const back = this.laden?.shift(this.frame.com) ?? [0, 0], own = this.laden ? act.borne(this.frame.com) : [0, 0], by = { x: own[0] - back[0], z: own[1] - back[1] }
+    if (this.laden) for (const b of [(this.body = this.laden.now(this.body)), (this.bodyWas = this.laden.now(this.bodyWas))]) (b.x += by.x), (b.z += by.z)
+    this.laden = undefined
+    this.change(act, 1 / 60)
+    return true
+  }
   /** what is in both hands of somebody who goes about */
   private laden?: Laden
   private takes(thing: Thing) {
@@ -320,7 +343,7 @@ export class People {
     const both = kind === 'pick' && (this.person.age >= 60 || this.rig.measures.bmi >= 30), all = both ? of('lift').sort((a, b) => lean(b) - lean(a)).slice(0, 2) : of(kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
-    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), walk: this.gait.walk, ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn, lifts: this.lifts }
+    const who = this.doer()
     const first = (this.only?.piece ?? this.count++) % all.length, from = this.only?.piece !== undefined ? [all[first]] : [...all.slice(first), ...all.slice(0, first)]
     return this.doing.ready(lib.names, from, who, thing, up, depth)
   }
@@ -332,11 +355,11 @@ export class People {
     try {
       if (!this.standing) throw new Error(`nobody can ${kind} while they are on their way: stop first`)
       const work = this.works(kind, thing, up, 1), step = work.next()
-      if (!step.done) this.wish = { is, work, owes: step.value }
+      if (!step.done) this.wish = { is, work, owes: step.value, then: (act) => ((this.next = act), this.act()) }
     } catch (e) { refuse(is, e) }
     return is
   }
-  private wish?: { is: Wish; work: Work<Acting>; /** bodies already posed that belong to the next tick */ owes: number }
+  private wish?: { is: Wish; work: Work<Acting>; /** bodies already posed that belong to the next tick */ owes: number; then(act: Acting): boolean }
   private thinks() {
     const { wish } = this
     if (!wish) return
@@ -345,8 +368,7 @@ export class People {
         const step = wish.work.next()
         if (!step.done) { wish.owes += step.value; continue }
         this.wish = undefined
-        this.next = step.value
-        wish.is.state = this.act() ? 'goes' : 'dropped'
+        wish.is.state = wish.then(step.value) ? 'goes' : 'dropped'
         return
       }
       wish.owes -= EACH
@@ -355,10 +377,14 @@ export class People {
       refuse(wish.is, e)
     }
   }
+  private doer(): Doer {
+    return { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), walk: this.gait.walk, ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn, lifts: this.lifts }
+  }
   /** Starts what was prepared. */
   act() {
     if (!this.next || !(this.next.piece.kind === 'crouch' ? this.landed : this.standing)) return false
     this.waiting = false
+    if (this.next.piece.kind === 'lift') this.by = this.next.by
     this.change(this.next, 1 / 60)
     this.next = undefined
     return true
@@ -408,7 +434,8 @@ export class People {
       const lands = this.gait.current.contact[s] && !was[s], left = this.frame.step[s].strike - this.gait.time
       if (lands || (left > SOON && this.nears(s))) { this.halt(s, dt, lands ? 0 : left); break }
     }
-    if (this.source instanceof Playing) {
+    if (this.lowers && !this.spare && !this.waiting && (this.laden ? this.standing : !!this.acting?.laden)) this.lower()
+    else if (this.source instanceof Playing) {
       if (this.spare?.ready && this.source.over) this.join(dt)
       else if (this.later.length && !this.spare && (this.source.quiet || this.source.laden || (this.later[0].action === 'crouch' && this.landed))) this.order(this.later.shift()!)
       else if (!this.spare && this.source.over && !this.source.holding) this.fresh()
