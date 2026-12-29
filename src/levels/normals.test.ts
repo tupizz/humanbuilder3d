@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { cut, data, base, folds, mark, plan } from '../../tools/levels/people.ts'
+import { fold } from '../body/folds.ts'
 import { forward, skinMatrices, type Pose } from '../body/pose.ts'
+import { grounded } from '../body/poses.ts'
+import { relax, relaxed } from '../body/relax.ts'
 import { restJoints } from '../body/rig.ts'
 import { bone, BONES } from '../body/skeleton.ts'
 import { facing, partOf } from '../clothes/moves.ts'
@@ -60,5 +63,19 @@ describe('somebody who comes nearer', () => {
     other.show(0)
     other.pose(swung(0.5), 0)
     expect(off()).toBe(0)
+  })
+})
+
+describe('the skin that clothes hide', () => {
+  it('goes behind a bent knee as far as all of the skin does, because the trousers are fitted to it', () => {
+    const { shape, worn } = dressed(), rest = restJoints(shape.measures), body = skinMesh(shape.body, mark, shape.measures, folds, shape.scale, {}, levels.map((l) => l.body)), squat = grounded(shape.measures, { l: { leg: { flex: 1.3, knee: 2.6 } }, r: { leg: { flex: 1.3, knee: 2.6 } } })
+    body.hide(worn.hidden)
+    body.pose(squat, 0)
+    const all = body.whole(), world = forward(rest, squat), exact = fold(folds, world, shape.scale, new Float32Array(all.length))
+    relax(relaxed(shape.body.positions, shape.body.indices, rest, shape.scale), shape.body.positions, shape.body.skinIndex, shape.body.skinWeight, skinMatrices(rest, world), exact)
+    let most = 0
+    for (let v = 0; v < all.length; v += 3) most = Math.max(most, Math.hypot(all[v] - exact[v], all[v + 1] - exact[v + 1], all[v + 2] - exact[v + 2]))
+    // the folds go by steps of a hundredth of a millimeter
+    expect(most).toBeLessThan(2e-4)
   })
 })

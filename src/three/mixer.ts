@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { folding, parted, refold, STEP, type FoldData } from '../body/folds.ts'
 import { addShapes, partOf, type Shape } from '../body/live.ts'
 import { blend, forward, skinMatrices, type Pose, type World } from '../body/pose.ts'
-import { relax, relaxed, type Relax } from '../body/relax.ts'
+import { kneel, kneesOf, relax, relaxed, type Relax } from '../body/relax.ts'
 import { BONES } from '../body/skeleton.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Vec3 } from '../person/vec.ts'
@@ -175,6 +175,8 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
   }
   const area = relaxed(positions, indices, rest, scale), names = Object.keys(shapes)
   let folded = folding(count), others = folding(count), faces: Faces, keep: Uint8Array, seen: FoldData, unseen: FoldData, needed: Uint32Array, blended: Uint32Array, own: Record<string, Shape>, world: World | undefined
+  /** `area` with the knees that are drawn, and the knees that clothes hide */
+  let bared = area, hidden = area
   // the skin that shapes move, as the pose alone leaves it: a breath without a move starts from here
   let breathing: Uint32Array, still: Float32Array
   const stood = new Float64Array(rest.length * 4).fill(NaN), weighed = new Float64Array(names.length)
@@ -207,6 +209,8 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     for (const list of [faces.faces, faces.read, area.read]) for (let i = 0; i < list.length; i++) read[list[i]] = 1
     ;({ keep, parts: [seen, unseen] } = divide(folds, read, indices))
     needed = listed(keep)
+    bared = { ...area, knees: kneesOf(area, keep, 1) }
+    hidden = { ...area, knees: kneesOf(area, keep, 0) }
     const turned = new Uint8Array(count)
     for (const list of [faces.read, area.read]) for (let i = 0; i < list.length; i++) turned[list[i]] = 1
     blended = listed(turned)
@@ -226,7 +230,9 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
       if (!world) return all
       refold(unseen, world, scale, others)
       const { sum } = others
-      for (let v = 0; v < count; v++) for (let k = 0; k < 3; k++) all[v * 3 + k] = keep[v] ? out[v * 6 + k] : sum[v * 3 + k] * STEP
+      for (let i = 0; i < all.length; i++) all[i] = sum[i] * STEP
+      kneel(hidden, positions, skinIndex, skinWeight, skinMatrices(rest, world), all, turns)
+      for (let v = 0; v < count; v++) if (keep[v]) for (let k = 0; k < 3; k++) all[v * 3 + k] = out[v * 6 + k]
       names.forEach((name, n) => {
         const w = weighed[n], { ids, delta } = shapes[name]
         if (Math.abs(w) >= 0.001) ids.forEach((v, i) => { if (!keep[v]) for (let k = 0; k < 3; k++) all[v * 3 + k] += w * delta[i * 6 + k] })
@@ -249,7 +255,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
         refold(seen, world, scale, folded, grain)
         for (let n = 0; n < needed.length; n++) for (let i = needed[n] * 3, k = 0; k < 3; k++) bent[i + k] = sum[i + k] * STEP
         const matrices = skinMatrices(rest, world)
-        relax(area, positions, skinIndex, skinWeight, matrices, bent, blend(matrices, skinIndex, skinWeight, blended, turns))
+        relax(bared, positions, skinIndex, skinWeight, matrices, bent, blend(matrices, skinIndex, skinWeight, blended, turns))
         for (let n = 0; n < needed.length; n++) for (let i = needed[n] * 3, k = 0; k < 3; k++) bent[i + k] = positions[i + k] + (out[i * 2 + k] = bent[i + k])
         turned(faces, normals, out)
         facing(faces, normals, out)
