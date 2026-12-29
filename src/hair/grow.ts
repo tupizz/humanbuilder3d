@@ -1016,6 +1016,7 @@ function growShort(g: Growth): Strand[] {
   const { random, out, push } = collector(g, 'hair.grow')
   const noise = g.seed % 97
   const CUT = 14 // mm: shorter hair is drawn as clipped patches
+  const LOOSE = 0.97 // rank above which a lock stands out of the others
   const lengthAt = (q: V3) => scalp.length(q)
   /** 0 at the hairline over the forehead, 1 a centimetre and a half behind it */
   const behind = (q: V3) => smoothstep(1, 15, scalp.inside(q))
@@ -1032,11 +1033,13 @@ function growShort(g: Growth): Strand[] {
     length > 90 && spec.way !== 'back' ? hang(g, root, length, height, segments, lean, false) : walk(g, root, length, height, segments, stiff, lean)
 
   /** 1 for hair combed across just behind the forehead or beside the parting, which is seen from its ends and edges too */
-  const crosses = (q: V3) => (curly || spec.way === 'forward' ? 0 : Math.max(smoothstep(30, 14, scalp.inside(q)) * smoothstep(15, 35, q[2]), smoothstep(26, 12, Math.abs(scalp.parting(q)))))
+  const crosses = (q: V3) => (curly || spec.way === 'forward' ? 0 : Math.max(smoothstep(30, 14, scalp.inside(q)) * smoothstep(15, 35, q[2]), smoothstep(14, 6, Math.abs(scalp.parting(q)))))
   /** What stands off the head is drawn against what is behind it, so of its bends nothing is left out. */
   const standing = (points: V3[]) => points.some((p) => field.distance(...p) > 0.0055)
   /** how much closer than usual a single hair of this length follows its bends: a short one has hardly any */
   const fine = (length: number) => lerp(0.4, 0.12, smoothstep(25, 40, length))
+  /** How high in the hair a lock lies. Most lie close under the outline, or it would be a veil; a few stand out of it. */
+  const layer = (rank: number) => (curly ? 0.15 + 0.95 * rank : rank > LOOSE ? 1.05 : 0.15 + 0.65 * rank ** 0.6)
   // Long locks have more bends to draw, but also cover more.
   const locks: Lock[] = spread(g, (curly ? 1190 : 1990) * Math.min(1, 45 / spec.top) ** 0.5, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q)) * (1 - Math.max(whisker(spec, q), burn(g, q))) * (spec.crown > 0 ? smoothstep(0.86, 0.98, scalp.density(q)) : 1)).map(({ root, q }) => {
     const length = Math.max(CUT * 0.7, lengthAt(q) * (0.78 - 0.2 * spec.chop + (0.34 + 0.2 * spec.chop) * random.next()) * (0.6 + 0.4 * full(q))) * (curly ? 0.8 : 1)
@@ -1049,7 +1052,7 @@ function growShort(g: Growth): Strand[] {
     const roll = random.next()
     const column = curly ? (rank < 0.45 && edge > 0.75 ? Column.coil : roll < 0.45 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp) : edge < 0.5 ? (roll < 0.35 ? Column.thin : Column.wisp) : rank < 0.5 ? (roll < 0.8 ? Column.full : Column.lock) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp
     const width = (curly ? (column === Column.coil ? 10 : 5) : rank < 0.5 ? 6.5 : 4.2) * Math.min(1, 0.35 + length / 45) * (0.55 + 0.9 * random.next()) * (0.45 + 0.55 * edge)
-    const points = path(root, length, tallAt(q, length) * (curly ? 1.7 : 1) * (0.15 + 0.95 * rank) * (0.45 + 0.55 * edge), segments, 0.45, lean)
+    const points = path(root, length, tallAt(q, length) * (curly ? 1.7 : 1) * layer(rank) * (0.45 + 0.55 * edge), segments, 0.45, lean)
     return { root, q, length, rank, points, width, column }
   })
   // A fringe ends on the forehead, and needs more hair than starts there.
@@ -1088,10 +1091,10 @@ function growShort(g: Growth): Strand[] {
     const front = crosses(l.q)
     if (front > 0.3 && l.column <= Column.lock) {
       const by = scale(cross(l.root.n, normalize(sub(points[points.length - 1], points[0]))), (0.3 * l.width) / 1000)
-      push(round(points.map((p) => sub(p, by))), 0.5 * l.width, Column.thin, 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, 0.4 * l.length)
+      push(round(points.map((p) => sub(p, by))), 0.6 * l.width, Column.lock, 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, 0.4 * l.length)
       points = points.map((p) => add(p, by))
-      l.width *= 0.5
-      l.column = Column.thin
+      l.width *= 0.6
+      l.column = Column.lock
     }
     const stands = !curly && standing(points)
     push(!curly && (l.rank > 0.5 || front > 0.3 || stands) ? round(points) : points, l.width, l.column, l.column >= Column.coil ? Math.max(0, 1 - l.length / (l.width * 6.6)) : 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, Math.min(0.4 * l.length, random.range(6, 18)))
