@@ -61,6 +61,8 @@ export function createMaking(hero: HTMLElement) {
       return new Promise((_, no) => {
         const look = setInterval(() => {
           if (performance.now() - heard < ms) return
+        // a tab that nobody sees draws nothing, and its wait begins when somebody comes
+        if (document.hidden) return void (heard = performance.now())
           clearInterval(look)
           no(new Error(pt ? 'Está demorando demais.' : 'It is taking too long.'))
         }, 1000)
