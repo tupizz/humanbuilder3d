@@ -72,6 +72,7 @@ export function homePage(lang: Lang): string {
     <script>
       // links from before the site had pages name a person or a tab
       if (/[?&](s|view|do|focus|pose)=/.test(location.search)) location.replace('/demo' + location.search)
+      else if (/[?&]lang=pt/.test(location.search) && !location.pathname.startsWith('/pt')) location.replace('/pt')
       document.documentElement.classList.add('making')
     </script>
     <script type="module" src="/site/home/home.ts"></script>`,
@@ -97,7 +98,7 @@ export function homePage(lang: Lang): string {
           ${slider('weight', w.weight, Math.ceil(light), Math.floor(heavy), 1, Math.round(weigh(person)), `${number(weigh(person), 0)} kg`)}
           ${slider('age', w.age, 18, 90, 1, person.age, `${person.age} ${w.years}`)}
         </div>
-        <div class="made"><h2>${w.code}</h2>${box(paint(program(person, FIRST), 'ts'), w.copy, ' id="made"')}<a href="/demo${lang === 'pt' ? '?lang=pt' : ''}">${w.more}</a></div>
+        <div class="made"><h2>${w.code}</h2>${box(paint(program(person, FIRST), 'ts'), w.copy, ' id="made"')}<a href="/demo?lang=${lang}">${w.more}</a></div>
       </section>
       <section class="get"><h2>${w.install}</h2>${box(paint(INSTALL, 'sh'), w.copy, ' data-kind="sh"')}<a href="${lang === 'pt' ? '/pt/docs' : '/docs'}">${w.start}</a></section>
       ${SHOWS.filter((one) => one.files.every((file) => media(file))).map((one) => show(one, lang)).join('')}
