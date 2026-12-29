@@ -16,6 +16,7 @@ import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
 import { offSurface } from './off.ts'
+import { isShadow, pixelsPerMeter, tallOf } from './seen.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -154,7 +155,7 @@ class HairMaterial extends THREE.MeshStandardNodeMaterial {
   }
 }
 
-const HEAD = bone('head'), middle = new THREE.Vector3(), screen = new THREE.Vector2()
+const HEAD = bone('head'), middle = new THREE.Vector3()
 
 /** a value along a triangle, taken where the triangle is and not at the middle of the pixel */
 const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) as unknown as { setInterpolation(type: string, sampling: string): T }).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID)
@@ -338,15 +339,14 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
     mesh.castShadow = name === 'head'
     mesh.receiveShadow = name !== 'head'
     geometry.computeBoundingSphere()
-    mesh.onBeforeRender = (renderer, _scene, camera) => {
-      if (!(camera instanceof THREE.PerspectiveCamera)) return
+    mesh.onBeforeRender = (renderer, scene, camera) => {
+      if (!(camera instanceof THREE.PerspectiveCamera) || isShadow(scene)) return
       middle.copy(mesh.geometry.boundingSphere!.center)
       // whoever walks leaves the place of the mesh behind, and the hair is where the head is
       if (mesh instanceof THREE.SkinnedMesh) middle.applyMatrix4(mesh.skeleton.boneInverses[HEAD]).applyMatrix4(mesh.skeleton.bones[HEAD].matrixWorld)
       else middle.applyMatrix4(mesh.matrixWorld)
-      const away = middle.distanceTo(camera.position)
-      const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
-      const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
+      const tall = pictureHeight.value || tallOf(renderer as unknown as THREE.WebGPURenderer)
+      const drawn = far(1 / pixelsPerMeter(middle, mesh.matrixWorld, camera, tall))
       wide.value = drawn.wide
       firm.value = firmAt(data.spec, name, drawn.wide)
       mesh.geometry.setDrawRange(0, drawnAt(data.parts[name], drawn.share))

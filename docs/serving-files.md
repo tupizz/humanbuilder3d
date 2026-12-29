@@ -5,7 +5,7 @@ Besides its code, the library loads these files:
 | File | Size | What it is |
 | --- | --- | --- |
 | `dist/worker.js` | 1.3 MB | Makes the people, outside the thread of the page |
-| `dist/data/*.bin`, four files | 6 MB | The shapes of the body and the head |
+| `dist/data/*.bin`, five files | 6 MB | The shapes of the body and the head |
 | `dist/data/gait.json`, `run.json` and `steps.json` | 221 kB | How people walk, run, start and stop |
 | `dist/data/stairs.json` | 22 kB | How they climb and descend stairs |
 | `dist/data/acts.json` | 67 kB | How they crouch and get up |
@@ -46,6 +46,9 @@ const people = await People.create({
 ```
 
 The library calls this function two or three times, because it works on several threads, so return a new worker each time.
+
+Copy `worker.js` again too when you update the library.
+If browsers or a CDN keep files for long, give it a new address with each version, such as `/worker.js?v=2`.
 
 ## The library itself from a CDN
 

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
-import { BENDING, facing, fitter, moving, type Moves } from '../clothes/moves.ts'
+import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
 import { creased, tailoring, type Outfit } from '../clothes/outfit.ts'
 import { atOnce } from '../clothes/ride.ts'
 import { BREAK, HIGH, SEAM, STILL, WIDE, type Live, type Relief } from '../clothes/relief.ts'
@@ -11,7 +11,9 @@ import type { JoinedPerson } from '../person/join.ts'
 import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
-import type { SkinMesh } from './bodyMesh.ts'
+import { reduced, type Onto } from '../levels/thin.ts'
+import { turned, type SkinMesh } from './bodyMesh.ts'
+import { stacked, type Level } from './levels.ts'
 import { behind, pastTrunk } from './light.ts'
 import { offSurface } from './off.ts'
 
@@ -110,7 +112,7 @@ function woven(color: number, height: Height): ClothMaterial {
   return material
 }
 
-function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skeleton: THREE.Skeleton) {
+function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skeleton: THREE.Skeleton, ontos: Uint16Array[]) {
   const geometry = new THREE.BufferGeometry(), count = g.positions.length / 3
   const position = new THREE.BufferAttribute(new Float32Array(g.positions), 3).setUsage(THREE.DynamicDrawUsage), normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', position)
@@ -120,24 +122,34 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
   geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(g.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
+  const lists = [indices, ...reduced(g, indices, ontos)], show = stacked(geometry, lists.map((list) => [list])), parts: (Part | undefined)[] = []
+  let part: Part | undefined
   const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.bind(skeleton, new THREE.Matrix4())
   return {
     mesh,
+    /** the normals of what only another version draws come with the next `move` */
+    show(level: Level) {
+      show(level)
+      part = level && lists[level] ? (parts[level] ??= partOf(g, lists[level])) : undefined
+    },
     move(cloth: Float32Array, matrices: Float64Array) {
       position.array.set(cloth)
-      face(cloth, matrices, normal.array as Float32Array)
+      face(cloth, matrices, normal.array as Float32Array, part)
       position.needsUpdate = normal.needsUpdate = true
     },
   }
 }
 
-/** The cosine of half a degree: one that a joint turns before the cloth is fitted again. In between it goes with the bones, less than a millimetre off. */
-const SAME = Math.cos(Math.PI / 360), BREATH = 0.2
-const alike = (a: Pose, b: Pose) => BENDING.every((i) => { const p = a.rotations[i], q = b.rotations[i]; return Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]) > SAME })
+/** A degree: what a joint turns before the cloth is fitted again. In between it goes with the bones, less than a millimetre off. */
+const SAME = Math.PI / 180, BREATH = 0.2
+const alike = (a: Pose, b: Pose) => turned(a, b, BENDING) < SAME
+
+/** Meters that cloth moves for each radian of the joint that turns most, in poses it never learnt and while it goes over to what it learnt: 0.22 at most while somebody crouches. */
+const SWING = 0.5
 
 /** The cloth itself, with nobody in it: it outlives its meshes, so that the same person can be dressed anew without compiling a shader. */
 export interface Wardrobe { live: Living; materials: THREE.MeshPhysicalNodeMaterial[]; cut(worn: Outfit): void; dispose(): void }
@@ -167,8 +179,6 @@ const SLICE = 5
 const HANGS = 0.2
 /** Clothes that learn while somebody looks lie on as they lay. They go over to what they learnt with the pose, from the first of these turns of a joint to the second, radians, so that nothing stirs on who stands still. */
 const LEAVES = 0.06, LEFT = 0.35
-/** The most that a joint which bends cloth is turned between two poses. */
-const turned = (a: Pose, b: Pose) => Math.max(...BENDING.map((i) => { const p = a.rotations[i], q = b.rotations[i]; return 2 * Math.acos(Math.min(1, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]))) }))
 
 /** Seconds in which clothes that were only carried along lie down as they really fall. */
 const SETTLES = 0.35
@@ -189,14 +199,14 @@ export interface Clothed extends SkinMesh {
 }
 
 /** The body with its clothes on, the skin beneath them left out; it is used and disposed like the bare one. */
-export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }, before?: Tailored): Clothed {
+export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }, before?: Tailored, levels: Onto[] = []): Clothed {
   const wear = before?.wardrobe ?? wardrobe(colors), { live, materials } = wear
   wear.cut(worn)
-  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton)
+  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton, levels.map((l) => l.shirt)), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton, levels.map((l) => l.trousers))
   // the body may be reshaped in place later on, and the clothes were cut for this one
   const cutFor = { joined: { ...joined, positions: joined.positions.slice(), normals: joined.normals.slice() }, measures: { ...measures, rest: measures.rest?.map((p) => [...p]) } as Measures }
   let fit: ReturnType<typeof fitter> | undefined
-  const offset = new Float32Array(joined.positions.length), first = worn.shirt.positions.length, lay = new Float32Array(first + worn.trousers.positions.length), shift = new Float32Array(lay.length), out = new Float32Array(lay.length), moved = new Float32Array(lay.length)
+  const first = worn.shirt.positions.length, lay = new Float32Array(first + worn.trousers.positions.length), shift = new Float32Array(lay.length), out = new Float32Array(lay.length), moved = new Float32Array(lay.length)
   lay.set(worn.shirt.positions)
   lay.set(worn.trousers.positions, first)
   /** how much of the shift is still there, and since when it goes away */
@@ -205,7 +215,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   let stood: Pose | undefined
   body.object.add(shirt.mesh, trousers.mesh)
   body.hide(worn.hidden)
-  let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
+  let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined, apart = (_: Pose) => Infinity
   let tailor: ReturnType<typeof tailoring> | undefined, later: ReturnType<typeof setTimeout> | undefined
   const prepare = () => {
     clearTimeout(later)
@@ -221,14 +231,11 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     }
     later = setTimeout(soon)
   }
-  const fitted = (pose: Pose) => {
-    const from = body.live.array
-    for (let i = 0, v = 0; i < offset.length; i += 3, v += 6) for (let k = 0; k < 3; k++) offset[i + k] = from[v + k]
-    return prepare()(pose, offset)
-  }
+  const fitted = (pose: Pose) => prepare()(pose, body.whole())
   const learn = (moves: Moves) => {
     known = moves
     const move = moving(moves)
+    apart = move.apart
     learnt = (pose) => {
       const strange = move(pose, out)
       // to fit what will be learnt in a moment would stop the picture
@@ -243,39 +250,53 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     borrowed = true
     learn({ ...before.moves, mean: before.moves.mean.map((v, i) => v + lay[i] - before.cut[i]) })
   }
-  let start = before?.lay
+  let start = before?.lay, now: Level = 0, bare = false
+  /** `skin` works out the skin beneath */
+  const laidOn = (skin: (slack: number) => boolean, pose: Pose, weights: Record<string, number>, slack: number): boolean => {
+    const settling = since !== undefined, off = slack && last && !settling && !start && !stood ? apart(pose) : Infinity, strange = off === Infinity
+    const waits = slack > 0 && !bare && !!last && !settling && !start && (strange ? turned(last.pose, pose, BENDING) * SWING : off) < slack
+    // cloth that is fitted to the skin needs the skin of this very pose
+    const folded = skin(strange && !waits ? 0 : slack)
+    if (since !== undefined) {
+      const t = Math.min(1, (performance.now() - since) / 1000 / SETTLES)
+      share = 1 - t * t * (3 - 2 * t)
+      if (t === 1) since = undefined
+    }
+    if (waits) return folded
+    if (last && !bare && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
+    last = { pose: copied(pose), weights: { ...weights } }
+    bare = false
+    const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose, BENDING) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
+    if (start) {
+      for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]
+      start = undefined
+      share = 1
+      // borrowed moves are those of another body: only the own ones are worth going over to
+      since = borrowed || stood ? undefined : performance.now()
+    }
+    if (stood) {
+      share = Math.min(share, 1 - THREE.MathUtils.smoothstep(turned(stood, pose, BENDING), LEAVES, LEFT))
+      if (!share) stood = undefined
+    }
+    if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
+    laid = cloth
+    for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
+    const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
+    live.set(creased(world.position as Vec3[]))
+    shirt.move(cloth.subarray(0, first), matrices)
+    trousers.move(cloth.subarray(first), matrices)
+    return true
+  }
   return {
     ...body, moved,
-    pose(pose, travelled, weights = {}) {
-      body.pose(pose, travelled, weights)
-      const settling = since !== undefined
-      if (since !== undefined) {
-        const t = Math.min(1, (performance.now() - since) / 1000 / SETTLES)
-        share = 1 - t * t * (3 - 2 * t)
-        if (t === 1) since = undefined
-      }
-      if (last && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return
-      last = { pose: copied(pose), weights: { ...weights } }
-      const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
-      if (start) {
-        for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]
-        start = undefined
-        share = 1
-        // borrowed moves are those of another body: only the own ones are worth going over to
-        since = borrowed || stood ? undefined : performance.now()
-      }
-      if (stood) {
-        share = Math.min(share, 1 - THREE.MathUtils.smoothstep(turned(stood, pose), LEAVES, LEFT))
-        if (!share) stood = undefined
-      }
-      if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
-      laid = cloth
-      for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
-      const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
-      live.set(creased(world.position as Vec3[]))
-      shirt.move(cloth.subarray(0, first), matrices)
-      trousers.move(cloth.subarray(first), matrices)
+    show(level) {
+      for (const one of [body, shirt, trousers]) one.show(level)
+      // a nearer version draws points that have had no normal for a while
+      if (level < now) bare = true
+      now = level
     },
+    pose: (pose, travelled, weights = {}, slack = 0) => laidOn((slack) => body.pose(pose, travelled, weights, slack), pose, weights, slack),
+    refine: (pose, weights = {}, slack = 0) => laidOn((slack) => body.refine(pose, weights, slack), pose, weights, slack),
     prepare: () => void prepare(),
     hang: (as) => void (hung = as),
     learn(moves) {

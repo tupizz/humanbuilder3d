@@ -231,5 +231,13 @@ export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Arr
     offset[o + 1] += q * x + (a * j - c * g) * y + (c * d - a * f) * z
     offset[o + 2] += r * x + (b * g - a * h) * y + (a * e - b * d) * z
   }
-  for (const knee of area.knees) apart(knee, scale, positions, skinIndex, skinWeight, matrices, offset, turns)
+  kneel(area, positions, skinIndex, skinWeight, matrices, offset, turns)
 }
+
+/** The part of `relax` behind the knees, where no vertex goes by another. It fills `turns` itself. */
+export function kneel({ knees, scale }: Pick<Relax, 'knees' | 'scale'>, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array, turns: Float64Array): void {
+  for (const knee of knees) apart(knee, scale, positions, skinIndex, skinWeight, matrices, offset, turns)
+}
+
+/** The knees of the vertices that `keep` marks with `as`. */
+export const kneesOf = ({ knees }: Relax, keep: Uint8Array, as: 0 | 1): Knee[] => knees.map((knee) => ({ ...knee, vertex: knee.vertex.filter((v) => keep[v] === as), share: knee.share.filter((_, i) => keep[knee.vertex[i]] === as) }))

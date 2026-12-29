@@ -5,7 +5,7 @@ Além do código, a biblioteca carrega estes arquivos:
 | Arquivo | Tamanho | O que é |
 | --- | --- | --- |
 | `dist/worker.js` | 1,3 MB | Cria as pessoas, fora da thread da página |
-| `dist/data/*.bin`, quatro arquivos | 6 MB | As formas do corpo e da cabeça |
+| `dist/data/*.bin`, cinco arquivos | 6 MB | As formas do corpo e da cabeça |
 | `dist/data/gait.json`, `run.json` e `steps.json` | 221 kB | Como as pessoas andam, correm, começam e param |
 | `dist/data/stairs.json` | 22 kB | Como sobem e descem escadas |
 | `dist/data/acts.json` | 67 kB | Como agacham e levantam |
@@ -46,6 +46,9 @@ const people = await People.create({
 ```
 
 A biblioteca chama essa função duas ou três vezes, porque trabalha em várias threads, então devolva um worker novo a cada vez.
+
+Copie também o `worker.js` de novo quando atualizar a biblioteca.
+Se o navegador ou um CDN guarda os arquivos por muito tempo, dê a ele um endereço novo a cada versão, como `/worker.js?v=2`.
 
 ## A própria biblioteca de um CDN
 

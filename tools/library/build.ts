@@ -7,7 +7,7 @@ import { filesOf, licenses, notices } from './notices.ts'
 
 const root = join(import.meta.dirname, '../..'), out = resolve(root, process.argv[2] ?? 'dist-lib'), dist = join(out, 'dist')
 const NAME = 'humanbuilder3d'
-const DATA = ['src/body/data/person-2.bin', 'src/body/data/folds-2.bin', 'src/head/data/head-1.bin', 'src/person/data/neck-1.bin']
+const DATA = ['src/body/data/person-2.bin', 'src/body/data/folds-2.bin', 'src/head/data/head-1.bin', 'src/person/data/neck-1.bin', 'src/levels/data/levels-1.bin']
 if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'THIRD_PARTY_NOTICES.txt'))) throw new Error(`${out} holds something else: name an empty folder`)
 rmSync(out, { recursive: true, force: true })
 const CURVES = 'src/motion/real/data', MOVES = readdirSync(join(root, CURVES)).filter((f) => f.endsWith('.json'))

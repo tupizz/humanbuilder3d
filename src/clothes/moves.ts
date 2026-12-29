@@ -32,10 +32,10 @@ function apart(a: Float32Array, b: Float32Array): number {
   return Math.sqrt(sum)
 }
 
-/** The bones of each vertex mixed by their weights, twelve numbers a vertex. */
-function mixed({ skinIndex, skinWeight }: Garment, matrices: Float64Array, out: Float64Array): Float64Array {
-  for (let k = 0, at = 0; k < skinWeight.length; k += 4, at += 12) {
-    const w = skinWeight[k], w1 = skinWeight[k + 1], w2 = skinWeight[k + 2], w3 = skinWeight[k + 3], b = skinIndex[k] * 12, b1 = skinIndex[k + 1] * 12, b2 = skinIndex[k + 2] * 12, b3 = skinIndex[k + 3] * 12
+/** The bones of these vertices mixed by their weights, twelve numbers a vertex. */
+function mixed({ skinIndex, skinWeight }: Garment, vertices: Uint32Array, matrices: Float64Array, out: Float64Array): Float64Array {
+  for (let i = 0; i < vertices.length; i++) {
+    const k = vertices[i] * 4, at = k * 3, w = skinWeight[k], w1 = skinWeight[k + 1], w2 = skinWeight[k + 2], w3 = skinWeight[k + 3], b = skinIndex[k] * 12, b1 = skinIndex[k + 1] * 12, b2 = skinIndex[k + 2] * 12, b3 = skinIndex[k + 3] * 12
     for (let c = 0; c < 12; c++) out[at + c] = w * matrices[b + c] + w1 * matrices[b1 + c] + w2 * matrices[b2 + c] + w3 * matrices[b3 + c]
   }
   return out
@@ -50,34 +50,48 @@ function back(m: Float64Array, from: number, x: number, y: number, z: number, ou
   out[at + 2] = l * (r * x + (b * g - a * h) * y + (a * e - b * d) * z)
 }
 
+/** Of a garment the vertices that need a normal, the triangles that those go by, and every vertex of these. */
+export interface Part { drawn: Uint32Array; faces: Uint32Array; read: Uint32Array }
+const every = (count: number) => Uint32Array.from({ length: count }, (_, v) => v)
+/** What a list of triangles draws of a garment. */
+export function partOf(g: Garment, indices: ArrayLike<number>): Part {
+  const count = g.positions.length / 3, drawn = new Uint8Array(count), read = new Uint8Array(count), faces: number[] = []
+  for (let i = 0; i < indices.length; i++) drawn[indices[i]] = read[indices[i]] = 1
+  for (let i = 0; i < g.indices.length; i += 3) {
+    const a = g.indices[i], b = g.indices[i + 1], c = g.indices[i + 2]
+    if (drawn[a] || drawn[b] || drawn[c]) faces.push(a, b, c), (read[a] = read[b] = read[c] = 1)
+  }
+  return { drawn: every(count).filter((v) => drawn[v]), faces: Uint32Array.from(faces), read: every(count).filter((v) => read[v]) }
+}
+
 /** Takes the bones out of skinned cloth: what they will move to `posed`. */
 function unbent(g: Garment, posed: Float32Array, matrices: Float64Array, out: Float32Array) {
-  const m = mixed(g, matrices, new Float64Array(posed.length * 4))
+  const m = mixed(g, every(posed.length / 3), matrices, new Float64Array(posed.length * 4))
   for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) back(m, at, posed[v] - m[at + 3], posed[v + 1] - m[at + 7], posed[v + 2] - m[at + 11], out, v)
 }
 
-/** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. */
-export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array) => void {
-  const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4)
-  return (cloth, matrices, out) => {
-    mixed(g, matrices, m)
-    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
-      const x = cloth[v], y = cloth[v + 1], z = cloth[v + 2]
+/** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. With a `part` only its vertices get one, the same as without. */
+export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array, part?: Part) => void {
+  const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4), all = every(posed.length / 3), whole: Part = { drawn: all, faces: Uint32Array.from(g.indices), read: all }
+  return (cloth, matrices, out, { drawn, faces, read } = whole) => {
+    mixed(g, read, matrices, m)
+    for (let i = 0; i < read.length; i++) {
+      const v = read[i] * 3, at = v * 4, x = cloth[v], y = cloth[v + 1], z = cloth[v + 2]
       posed[v] = m[at] * x + m[at + 1] * y + m[at + 2] * z + m[at + 3]
       posed[v + 1] = m[at + 4] * x + m[at + 5] * y + m[at + 6] * z + m[at + 7]
       posed[v + 2] = m[at + 8] * x + m[at + 9] * y + m[at + 10] * z + m[at + 11]
+      normals[v] = normals[v + 1] = normals[v + 2] = 0
     }
-    normals.fill(0)
-    for (let i = 0; i < g.indices.length; i += 3) {
-      const a = g.indices[i] * 3, b = g.indices[i + 1] * 3, c = g.indices[i + 2] * 3, X = posed[a], Y = posed[a + 1], Z = posed[a + 2]
+    for (let i = 0; i < faces.length; i += 3) {
+      const a = faces[i] * 3, b = faces[i + 1] * 3, c = faces[i + 2] * 3, X = posed[a], Y = posed[a + 1], Z = posed[a + 2]
       const ux = posed[b] - X, uy = posed[b + 1] - Y, uz = posed[b + 2] - Z, vx = posed[c] - X, vy = posed[c + 1] - Y, vz = posed[c + 2] - Z
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx
       normals[a] += x; normals[a + 1] += y; normals[a + 2] += z
       normals[b] += x; normals[b + 1] += y; normals[b + 2] += z
       normals[c] += x; normals[c + 1] += y; normals[c + 2] += z
     }
-    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
-      const x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+    for (let i = 0; i < drawn.length; i++) {
+      const v = drawn[i] * 3, at = v * 4, x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
       back(m, at, l * x, l * y, l * z, out, v)
     }
   }
@@ -137,15 +151,52 @@ export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures
 /** How far a pose may lie from all the known ones, in radians over all joints, before the cloth no longer knows it, and where it has to be fitted. */
 const KNOWN = 0.5, STRANGE = 0.7
 
-/** The cloth in a pose, in much less time than a fit; answers how much of it has to come from a fit, 0 to 1. */
-export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, out: Float32Array) => number {
-  const much = new Float64Array(shapes.length), none = new Float32Array(mean.length)
-  return (pose, out) => {
+/** Where the shapes reach furthest, a few points for each: whoever asks how far the cloth would move looks only there. No point was found to move further than `OVER` times what they say. */
+const ASKED = 12, OVER = 1.1
+function furthest(shapes: Float32Array[]): Uint32Array {
+  const points = new Set<number>(), count = (shapes[0]?.length ?? 0) / 3, far = new Float64Array(count)
+  for (const s of shapes) {
+    for (let v = 0; v < count; v++) far[v] = s[v * 3] ** 2 + s[v * 3 + 1] ** 2 + s[v * 3 + 2] ** 2
+    // one from each stretch of the cloth, so that they do not all lie side by side
+    const stretch = Math.ceil(count / ASKED)
+    for (let a = 0; a < count; a += stretch) { let best = a; for (let v = a; v < Math.min(count, a + stretch); v++) if (far[v] > far[best]) best = v; points.add(best) }
+  }
+  return Uint32Array.from(points)
+}
+
+export interface Moving {
+  /** The cloth in a pose, in much less time than a fit; answers how much of it has to come from a fit, 0 to 1. */
+  (pose: Pose, out: Float32Array): number
+  /** Meters that the cloth would move from where the last pose put it, in a tenth of the time; endless where only a fit knows. */
+  apart(pose: Pose): number
+}
+export function moving({ mean, shapes, poses, weights }: Moves): Moving {
+  const much = new Float64Array(shapes.length), next = new Float64Array(shapes.length), none = new Float32Array(mean.length)
+  /** how much of each shape a pose takes, and how strange it is */
+  const mixedOf = (pose: Pose, much: Float64Array) => {
     const at = read(pose)
     let nearest = Infinity
     much.set(weights[poses.length])
     poses.forEach((p, t) => { const far = apart(at, p); nearest = Math.min(nearest, far); for (let k = 0; k < much.length; k++) much[k] += far * weights[t][k] })
-    const strange = smooth(KNOWN, STRANGE, nearest)
+    return smooth(KNOWN, STRANGE, nearest)
+  }
+  let asked: Uint32Array | undefined, known = false
+  const ask = (pose: Pose) => {
+    const far = mixedOf(pose, next)
+    // between poses that it never learnt the shapes hardly change, whatever the cloth does
+    if (!known || far) return Infinity
+    asked ??= furthest(shapes)
+    let most = 0
+    for (const v of asked) {
+      let x = 0, y = 0, z = 0
+      for (let k = 0; k < shapes.length; k++) { const by = next[k] - much[k], s = shapes[k]; x += by * s[v * 3]; y += by * s[v * 3 + 1]; z += by * s[v * 3 + 2] }
+      most = Math.max(most, x * x + y * y + z * z)
+    }
+    return Math.sqrt(most) * OVER
+  }
+  return Object.assign((pose: Pose, out: Float32Array) => {
+    const strange = mixedOf(pose, much)
+    known = !strange
     if (strange === 1) return 1
     // four shapes at a time: the cloth is written a quarter as often
     out.set(mean)
@@ -154,7 +205,7 @@ export function moving({ mean, shapes, poses, weights }: Moves): (pose: Pose, ou
       for (let i = 0; i < out.length; i++) out[i] += p * a[i] + q * b[i] + r * c[i] + s * d[i]
     }
     return strange
-  }
+  }, { apart: ask })
 }
 
 /** The axes of a symmetric table and how long they are, turned pair by pair (Jacobi). */

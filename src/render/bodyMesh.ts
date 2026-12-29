@@ -4,13 +4,15 @@ import { attribute, Fn, normalLocal, positionGeometry, positionLocal, skinning }
 import type { FoldData } from '../body/folds.ts'
 import { relight, shoulderPatches, sumShapes, type Patch, type Shape } from '../body/live.ts'
 import { restJoints } from '../body/rig.ts'
-import { forward, skinMatrices, type Pose } from '../body/pose.ts'
+import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { BONES, PARENTS } from '../body/skeleton.ts'
 import { MARK } from '../body/skin.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { mixer } from '../three/mixer.ts'
+import { thinned } from '../levels/thin.ts'
+import { GRAIN, stacked, type Level } from './levels.ts'
 
 export interface BodyMesh {
   object: THREE.Group
@@ -132,8 +134,17 @@ export interface SkinMesh {
   live: THREE.InterleavedBuffer
   /** leaves out the triangles whose entry is not zero, in the order of the data file; nothing given shows all again */
   hide(mask?: Uint8Array): void
-  /** `travelled` is taken off the root, so the person walks on the spot; `weights` are those of the shapes */
-  pose(pose: Pose, travelled: number, weights?: Record<string, number>): void
+  /** how far the last pose moved every vertex before the bones, 3 numbers each, also those that are not drawn and so not in `live` */
+  whole(): Float32Array
+  /** draws one of the three versions */
+  show(level: Level): void
+  /**
+   * `travelled` is taken off the root, so the person walks on the spot; `weights` are those of the shapes.
+   * As long as no point is `slack` meters from where it belongs the bones carry everything as it is; it answers whether more was done.
+   */
+  pose(pose: Pose, travelled: number, weights?: Record<string, number>, slack?: number): boolean
+  /** The same without moving a bone, for a picture that needs them finer than they were left in this pose. Somebody else may have turned a bone since. */
+  refine(pose: Pose, weights?: Record<string, number>, slack?: number): boolean
   /** another shape of the same skin on other joints; it shows with the next pose */
   reshape(body: Pick<JoinedPerson, 'positions' | 'normals'>, measures: Measures, scale: number): void
   dispose(): void
@@ -148,33 +159,50 @@ const WORN: Partial<Record<number, { color: number; roughness: number }>> = {
   [MARK.sole]: { color: 0xc9c6bf, roughness: 0.8 },
 }
 
-/** The learned body: bends by the rest frames of its measures and folds by the learned net. */
-export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}): SkinMesh {
+/** Meters that seen skin folds for each radian of the joint that turns most: measured on dressed people who walk, turn, stop and crouch, 0.038 at most. */
+const CREASE = 0.0375
+/** Radians that the joint which turns most turns between two poses. */
+export function turned(a: Pose, b: Pose, bones?: number[]): number {
+  let least = 1
+  for (let i = 0; i < (bones?.length ?? a.rotations.length); i++) { const p = a.rotations[bones?.[i] ?? i], q = b.rotations[bones?.[i] ?? i]; least = Math.min(least, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3])) }
+  return 2 * Math.acos(least)
+}
+
+/** The learned body: bends by the rest frames of its measures and folds by the learned net. `read` are the vertices that something else goes by, drawn or not; `hidden` is what `hide` would be told first. */
+export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}, ontos: Uint16Array[] = [], read: ArrayLike<number> = [], hidden?: Uint8Array): SkinMesh {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
   geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(joined.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
-  const rest = restJoints(measures), { live, mix, reshape } = mixer(joined, rest, folds, scale, shapes)
+  const rest = restJoints(measures), { live, mix, only, whole, reshape } = mixer(joined, rest, folds, scale, shapes)
   geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
   geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))
 
   const kinds = [undefined, MARK.shirt, MARK.shorts, MARK.shoe, MARK.sole], group = (k: number) => Math.max(0, kinds.indexOf(k as never))
   const materials = kinds.map((k) => folding(new THREE.MeshStandardNodeMaterial(k === undefined ? CLAY : WORN[k])))
+  let show = (_: Level) => {}
+  let masked: Uint8Array | null | undefined = null
   const hide = (mask?: Uint8Array) => {
+    // sorting the triangles three times over takes milliseconds, and clothes hide again what was hidden for them
+    if (mask === masked) return
+    masked = mask
     const { indices } = joined, sizes = kinds.map(() => 0), shown = (t: number) => mark[t] !== MARK.hidden && !mask?.[t]
     for (let t = 0; t < mark.length; t++) if (shown(t)) sizes[group(mark[t])] += 3
-    const starts = sizes.map((_, i) => sizes.slice(0, i).reduce((sum, n) => sum + n, 0)), next = [...starts], list = new Uint32Array(starts.at(-1)! + sizes.at(-1)!)
+    const lists = sizes.map((n) => new Uint32Array(n)), next = sizes.map(() => 0)
     for (let t = 0; t < mark.length; t++) if (shown(t)) {
       const g = group(mark[t])
-      for (let c = 0; c < 3; c++) list[next[g]++] = indices[t * 3 + c]
+      for (let c = 0; c < 3; c++) lists[g][next[g]++] = indices[t * 3 + c]
     }
-    geometry.setIndex(new THREE.BufferAttribute(list, 1))
-    geometry.clearGroups()
-    sizes.forEach((n, i) => n && geometry.addGroup(starts[i], n, i))
+    show = stacked(geometry, [lists, ...ontos.map((onto) => lists.map((list) => thinned(list, onto)))])
+    // what is under the clothes is not worked out; a list for afar may name points that the one for close by leaves out
+    only(geometry.getIndex()!.array, read)
+    last = undefined
   }
-  hide()
+  /** the pose that the folds are of, for somebody whose folds may wait */
+  let last: Pose | undefined, now: Level = 0
+  hide(hidden)
 
   const mesh = new THREE.SkinnedMesh(geometry, materials)
   mesh.castShadow = mesh.receiveShadow = true
@@ -184,11 +212,18 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
 
+  const refine: SkinMesh['refine'] = (pose, weights, slack = 0) => {
+    if (slack && last && turned(last, pose) * CREASE * scale < slack) return false
+    last = slack ? copied(pose) : undefined
+    mix(pose, weights, slack ? GRAIN[now] : 1)
+    return true
+  }
   return {
-    object, mesh, live, hide,
-    pose(pose, travelled, weights) {
+    object, mesh, live, hide, whole, refine,
+    show: (level) => show((now = level)),
+    pose(pose, travelled, weights, slack) {
       move(pose, travelled)
-      mix(pose, weights)
+      return refine(pose, weights, slack)
     },
     reshape(body, measures, scale) {
       joined.positions.set(body.positions)
@@ -196,6 +231,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
       geometry.getAttribute('position').needsUpdate = geometry.getAttribute('normal').needsUpdate = true
       restJoints(measures).forEach((p, i) => p.forEach((v, k) => (rest[i][k] = v)))
       stretch(rest)
+      last = undefined
       mesh.skeleton.boneInverses.forEach((m, i) => m.makeTranslation(-rest[i][0], -rest[i][1], -rest[i][2]))
       reshape(scale)
     },

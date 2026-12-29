@@ -3,9 +3,10 @@ import { breaths, type Breaths } from '../body/breath.ts'
 import type { Pose } from '../body/pose.ts'
 import { readFolds, type FoldData } from '../body/folds.ts'
 import { restJoints } from '../body/rig.ts'
-import { learnedSkin, readSkin } from '../body/skin.ts'
+import { readSkin } from '../body/skin.ts'
 import { learning, lying, type Moves } from '../clothes/moves.ts'
-import { cutOut, MIDDLE, outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
+import { middleCut } from '../clothes/middle.ts'
+import { outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
 import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
 import { buildHair, type HairData } from '../hair/build.ts'
@@ -15,16 +16,16 @@ import { curves, move, type CurveFile, type Shared } from '../motion/moves.ts'
 import { createRig } from '../motion/solver.ts'
 import { lap } from '../clothes/lap.ts'
 import { unpack } from '../head/base/file.ts'
+import { readLevels } from '../levels/file.ts'
+import { misfits, signed } from '../levels/sign.ts'
+import type { Onto } from '../levels/thin.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
-import { learnedMeasures } from '../person/learned.ts'
-import { createPerson, type Person } from '../person/person.ts'
-import { solve } from '../person/solve.ts'
-import { targets } from '../person/targets.ts'
+import type { Person } from '../person/person.ts'
 import { buildWhole, LAID, lidMoves, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
 import { buildOf, fittings, hold, nearby, type Fitted, type Held, type Near } from './near.ts'
 
-export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin'] as const
+export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin', 'levels-1.bin'] as const
 export type FileName = (typeof FILES)[number]
 export type Lids = ReturnType<typeof lidMoves>
 export interface Fixed { plan: NeckPlan; mark: Uint8Array; folds: FoldData }
@@ -38,7 +39,7 @@ export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
 /** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. */
 export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number } | { fitted: Fitted[] } | { near: Person; id: number }
 /** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
-export type Answer = { fixed: Fixed } | { atlas: Mips } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; fitted: Fitted } | { id?: number; error: string }
+export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; fitted: Fitted } | { id?: number; error: string }
 
 const answer = (message: Answer) => postMessage(message)
 
@@ -46,16 +47,12 @@ const paint = () => {
   const atlas = lockAtlas()
   postMessage({ atlas } satisfies Answer, { transfer: atlas.levels.map(({ data }) => data.buffer as ArrayBuffer) })
 }
-const cutOf = (body: Awaited<ReturnType<typeof readSkin>>): Cut => {
-  const middle = createPerson(1, MIDDLE), asked = targets(middle), solution = solve(middle, asked)
-  return cutOut(learnedSkin(body, solution), learnedMeasures(middle, asked, solution))
-}
 /** how long the helper waits for the body before it paints the hair first, milliseconds: a first visit takes seconds to get it */
 const SOON = 150
 
 /** The body comes through the port, so that it is fetched once, and the cut clothes go back through it. */
 async function help(port: MessagePort) {
-  const bytes = new Promise<Uint8Array>((got) => (port.onmessage = ({ data }) => got(data))), cut = async () => port.postMessage(cutOf(await readSkin(await bytes)))
+  const bytes = new Promise<Uint8Array>((got) => (port.onmessage = ({ data }) => got(data))), cut = async () => port.postMessage(middleCut(await readSkin(await bytes)))
   if (await Promise.race([bytes, new Promise((next) => setTimeout(next, SOON))])) {
     await cut()
     paint()
@@ -84,7 +81,9 @@ function counter(files: number) {
 }
 
 async function open(files: Record<FileName, string>, follows = false, helper?: MessagePort) {
-  const count = follows ? undefined : counter(FILES.length)
+  // a page from before the lighter versions knows nothing of their file, and draws everybody near
+  const thins = !follows && !!files['levels-1.bin']
+  const count = follows ? undefined : counter(FILES.filter((name) => files[name]).length)
   const read = async (name: FileName): Promise<Uint8Array> => {
     const reply = await fetch(files[name]).catch((why) => { throw new Error(`${name} could not be fetched from ${files[name]} (${why instanceof Error ? why.message : why}).`) })
     if (!reply.ok) throw new Error(`${name} was not found at ${files[name]} (${reply.status}).`)
@@ -102,12 +101,19 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
     return bytes
   }
   const cutThere = helper && new Promise<Cut>((got) => (helper.onmessage = ({ data }) => got(data)))
-  const [body, base, neck, folds] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds)])
+  const [body, base, neck, folds, thinner] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), thins ? read('levels-1.bin').then(readLevels) : undefined])
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
   if (!follows) answer({ fixed: { plan, mark: body.worn.mark, folds } })
   let known: Promise<Cut> | undefined
-  const cut = () => (known ??= Promise.race([cutThere ?? cutOf(body), alone.then(() => cutOf(body))]))
-  return { body, base, plan, folds, cut }
+  const cut = () => (known ??= Promise.race([cutThere ?? middleCut(body), alone.then(() => middleCut(body))]))
+  // the first person is asked for and built meanwhile, and waits for the same cut; the page takes a worker that shows somebody before it has said this for an old one
+  const told = thinner && cut().then((cut) => {
+    const { levels, signs } = thinner, wrong = misfits(signs, signed(body, base, plan, cut))
+    // torn clothes would be worse than slow ones: everybody is drawn whole at every distance
+    if (wrong.length) console.error(`levels-1.bin was made for another net (${wrong.join(', ')}) and is left out: run tools/levels/bake.ts again.`)
+    answer({ levels: wrong.length ? [] : levels })
+  }).catch((error) => answer({ error: String(error) }))
+  return { body, base, plan, folds, cut, told }
 }
 
 let shop: ReturnType<typeof open> | undefined
@@ -122,7 +128,7 @@ async function work(): Promise<void> {
   if (busy || !shop) return
   busy = true
   try {
-    const { body, base, plan, folds, cut } = await shop
+    const { body, base, plan, folds, cut, told } = await shop
     for (;;) {
       const next = later[0]?.step === 'hung' ? undefined : people.shift()
       if (next) {
@@ -133,6 +139,7 @@ async function work(): Promise<void> {
           const roots: Made['roots'] = { beard: rootOn({ ...plan, positions: whole.worn.positions }, hair.parts.beard) }
           if (worn) roots.head = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
           const made: Made = { id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: performance.now() - dressed, clothesMs: dressed - built }
+          await told
           answer({ id, made })
           // the last one asked for is the one who is waited for
           later.unshift({ id, made, step: worn ? 'hung' : 'lids' })
