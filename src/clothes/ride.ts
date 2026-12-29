@@ -12,6 +12,10 @@ const CLOSE = 0.06
 const SLACK = 0.02
 /** rounds over which cloth that gives way to a garment beneath takes along the cloth above it */
 const SPREAD = 60
+/** how far cloth comes down to lie on the garment beneath */
+const LYING = 0.06
+/** how much of that in each round of spreading */
+const WEIGHT = 0.002
 
 /** Work that may pause at every `yield`, done in one go. */
 export function atOnce<T>(work: Generator<void, T>): T {
@@ -90,7 +94,7 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
   place(restSkin, restNormals)
   const rest = Float32Array.from({ length: n }, (_, v) => off(g.positions, v * 3))
   // where the cloth spans a fold, the skin it was cut from may lie beside it
-  const close = Float32Array.from(keep, (k, v) => Math.min(k, rest[v])), least = close.slice(), most = Float32Array.from(keep, (k, v) => Math.max(k, rest[v]) + SLACK)
+  const close = Float32Array.from(keep, (k, v) => Math.min(k, rest[v])), least = close.slice()
 
   /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin; `apart`, 0 to 1, how far thighs that touch at rest have parted there and need cloth between them; `pressure`, 0 to 1, how hard skin that folds squeezes what is firm. */
   const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number, apart?: (v: number) => number, pressure = 0) => {
@@ -109,7 +113,7 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
         let x = 0, y = 0, z = 0
         for (let j = from; j < to; j++) { const o = list[j]; x += push[o]; y += push[o + 1]; z += push[o + 2] }
         x /= to - from; y /= to - from; z /= to - from
-        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(least[v] - gap, Math.min(0, most[v] - gap))
+        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(least[v] - gap, Math.min(0, Math.max(keep[v], rest[v]) + SLACK - gap))
         next[i] = x + short * out[i]; next[i + 1] = y + short * out[i + 1]; next[i + 2] = z + short * out[i + 2]
       }
       ;[push, next] = [next, push]
@@ -143,8 +147,8 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
   return { fit, finish }
 }
 
-/** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn. */
-export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): Generator<void, (top: Float32Array, low: Float32Array, down: Vec3, share: (v: number) => number) => void> {
+/** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn, and comes down on it by `lie`; `tell` is how much each point takes its neighbours along. */
+export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): Generator<void, (top: Float32Array, low: Float32Array, down: Vec3, share: (v: number) => number, lie: (v: number) => number, tell: (v: number) => number) => void> {
   const n = over.outer, P = over.positions, Q = below.positions, outer = over.indices.slice(0, over.outerIndices), drawn = [...new Set(worn)].filter((o) => o < below.outer), who: number[] = [], near: number[] = [], far = new Float64Array(NEAR), found = new Uint32Array(NEAR)
   for (let v = 0; v < n; v++) {
     if (!covers(v)) continue
@@ -168,10 +172,10 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
   const place = new Int32Array(n).fill(-1); who.forEach((v, i) => (place[v] = i))
   const kin = who.map(() => new Set<number>())
   outer.forEach((a, i) => { const b = outer[i % 3 === 2 ? i - 2 : i + 1]; if (place[a] >= 0 && place[b] >= 0) (kin[place[a]].add(place[b]), kin[place[b]].add(place[a])) })
-  const beside = kin.map((s) => [...s]), need = new Float32Array(who.length)
+  const beside = kin.map((s) => [...s]), need = new Float32Array(who.length), weight = need.slice()
   let push = new Float32Array(who.length), next = push.slice()
   let way = new Float32Array(who.length * 3), turned = way.slice()
-  return (top, low, down, share) => {
+  return (top, low, down, share, lie, tell) => {
     const face = vertexNormals(top.subarray(0, n * 3), outer), l = Math.hypot(...down)
     who.forEach((v, i) => {
       const fall = (face[v * 3] * down[0] + face[v * 3 + 1] * down[1] + face[v * 3 + 2] * down[2]) / (l * l)
@@ -190,16 +194,18 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
     }
     who.forEach((v, i) => {
       const x = top[v * 3], y = top[v * 3 + 1], z = top[v * 3 + 2], a = way[i * 3], b = way[i * 3 + 1], c = way[i * 3 + 2]
-      let most = 0
+      const rests = lie(v), room = 0.02 - 0.007 * rests, slope = 0.4 + 0.3 * rests
+      let most = -LYING * rests
       for (let k = i * NEAR; k < (i + 1) * NEAR; k++) {
         const o = near[k], dx = low[o] - x, dy = low[o + 1] - y, dz = low[o + 2] - z, up = dx * a + dy * b + dz * c, aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up))
         // what lies further to the side matters less
-        most = Math.max(most, Math.min(0.1, up + 0.02) - 0.4 * Math.max(0, aside - 0.02))
+        most = Math.max(most, Math.min(0.1, up + room) - slope * Math.max(0, aside - 0.02))
       }
-      need[i] = push[i] = most
+      need[i] = push[i] = most > 0 ? most * tell(v) : most
+      weight[i] = WEIGHT * rests
     })
     for (let round = 0; round < SPREAD; round++) {
-      beside.forEach((list, i) => { let s = 0; for (const j of list) s += push[j]; next[i] = Math.max(need[i], list.length ? s / list.length : 0) })
+      beside.forEach((list, i) => { let s = 0; for (const j of list) s += push[j]; next[i] = Math.max(need[i], (list.length ? s / list.length : 0) - weight[i]) })
       ;[push, next] = [next, push]
     }
     // eased, or the cloth would break in a line where the one beneath begins

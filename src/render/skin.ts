@@ -170,8 +170,8 @@ export function skinMaterial() {
   const cover = marks.x.mul(blotch.mul(0.25).add(pore.mul(0.5)).add(0.62)).clamp(0, 1)
   material.colorNode = mix(mix(skin, shadow, cover), albedo.mul(mix(vec3(0.72, 0.5, 0.4), vec3(0.2, 0.12, 0.09), toned)), mole.mul(toned.mul(0.3).add(0.7))).mul(marks.z.mul(-0.38).add(1))
 
-  // Below the jaw the skin has little oil: it is duller there than on the face.
-  const dull = smoothstep(0.15, 0.05, grain.z)
+  // Below the jaw the skin has little oil: it is duller there than on the face. A quick change from one to the other would show as an edge in the light.
+  const dull = smoothstep(0.3, 0, grain.z)
   material.roughnessNode = float(0.6).add(dull.mul(0.1)).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.06))
   // The lower edge of the jaw, seen at a grazing angle, does not mirror what the neck stands in front of. Skin that faces up has the open room before it.
   // Skin is rough: what it mirrors lies spread between the mirrored view and straight ahead of it.
