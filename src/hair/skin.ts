@@ -7,8 +7,17 @@ import type { SkinPaint } from '../skin/paint.ts'
 import { blackness, blondness, evenTone, paleness, toneOf, type Rgb } from './color.ts'
 import { beardShare, browShade } from './facial.ts'
 import { placesOf } from './places.ts'
-import { before, island, nape, planted, scalpOf, shavedShare, sparse, temple, whisker } from './scalp.ts'
+import { before, island, nape, planted, scalpOf, shavedShare, sparse, temple, whisker, type Scalp } from './scalp.ts'
 import { hairSpec } from './spec.ts'
+
+/** mm to either side over which the tone under the hair beside a bare crown comes up. Over the two or three that the hair itself takes to stand full, it was a patch with an outline, toothed by the triangles of the head. */
+const FADES = 21
+/** how full it has to stand for the first of the tone: where the last locks thin out they stand on bare skin */
+const EDGE = 0.58
+const ROUND: V3[] = [1, -1].flatMap((a) => [[a, 0, 0], [0, a, 0], [0, 0, a], ...[1, -1].flatMap((b): V3[] => [[0.6 * a, 0.6 * b, 0.53], [0.6 * a, 0.6 * b, -0.53]])] as V3[])
+/** How full the hair stands around a point, 0..1: half at the edge of the crown, 1 from `FADES` inside it. Over ear and nape the hair ends in a way of its own, which does not count. */
+const amid = ({ rim, inside }: Pick<Scalp, 'rim' | 'inside'>, q: V3) =>
+  ROUND.reduce((sum, [x, y, z]) => { const p: V3 = [q[0] + FADES * x, q[1] + FADES * y, q[2] + FADES * z]; return sum + lerp(1, rim(p), smoothstep(12, 26, inside(p))) }, rim(q)) / (ROUND.length + 1)
 
 /** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
 export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity' | 'oil'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
@@ -55,7 +64,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const density = clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare + 12 * low, d)))
     // Where the crown has thinned white hairs stand on bare skin, and neither shade it nor light it. Dark ones shade it only where they already lie over it, or the shade would end before them as the edge of a cap.
     const cropped = spec.cut === 'short'
-    const sown = (cropped && gone ? lerp(smoothstep(spec.curl === 'curly' ? 0.95 : 0.88, 1, scalp.rim(q)), scalp.rim(q) ** 4, pale) * (1 - island(spec, q)) : 1) * (cropped && q[2] > 0 ? 1 - Math.max(pale, gone) * smoothstep(35, 50, Math.abs(q[0])) * smoothstep(lerp(20, lerp(60, 52, pale), gone), lerp(6, lerp(10, 28, pale), gone), before(scalp, q)) : 1)
+    const sown = (cropped && gone ? lerp(scalp.rim(q) > 0 ? smoothstep(EDGE, 1, amid(scalp, q)) * lerp(1, smoothstep(spec.curl === 'curly' ? 0.95 : 0.88, 1, scalp.rim(q)), smoothstep(26, 12, d)) : 0, scalp.rim(q) ** 4, pale) * (1 - island(spec, q)) : 1) * (cropped && q[2] > 0 ? 1 - Math.max(pale, gone) * smoothstep(35, 50, Math.abs(q[0])) * smoothstep(lerp(20, lerp(60, 52, pale), gone), lerp(6, lerp(10, 28, pale), gone), before(scalp, q)) : 1)
     // The first hairs of a white head stand on bare skin: painted white before the locks close over it, that is a band round the face.
     const roots = tied ? smoothstep(14, 32, d) : smoothstep(1, 8, d)
     const beard = beardShare(places, spec, p, i, person.seed)
