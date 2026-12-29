@@ -14,7 +14,7 @@ import { growHead, hangs } from './grow.ts'
 import { scalpOf } from './scalp.ts'
 import { hairSpec, type HairSpec } from './spec.ts'
 import type { Strand } from './strand.ts'
-import { distanceField, scatter, type Surface } from './surface.ts'
+import { CELL, distanceField, scatter, type Surface } from './surface.ts'
 
 export interface HairData {
   spec: HairSpec
@@ -40,6 +40,9 @@ export function lashesOn(person: Person, head: Head): Ribbons {
   return lashRibbons(at, lashes(at, hairSpec(person), person.seed, vertexNormals(at.positions, at.indices)), weightsBelow(measure(person), at.chin[1]))
 }
 
+/** how far the grid goes on behind the back, metres: beyond it nothing is near enough to touch */
+const ROOM = 0.015
+
 export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const spec = hairSpec(person)
   const measures = measure(person)
@@ -49,7 +52,11 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const skin: Surface = { positions: at.positions, indices: at.indices, normals }
   const [, oy] = at.origin
   const long = hangs(spec)
-  const field = distanceField(body, [-0.24, oy - (long ? 0.55 : 0.2), at.origin[2] - 0.24], [0.24, oy + 0.21, at.origin[2] + 0.2])
+  const low = oy - (long ? 0.55 : 0.2), rear = at.origin[2] - 0.24
+  // A back that age has bent or that is heavy stands out further than the head: left out of the grid, long hair would fall through it. Whole cells, so nobody else's hair moves.
+  let back = rear + ROOM
+  if (long) for (let i = 0, P = body.positions; i < P.length; i += 3) if (P[i + 2] < back && P[i + 1] > low && Math.abs(P[i]) < 0.24) back = P[i + 2]
+  const field = distanceField(body, [-0.24, low, rear - CELL * Math.ceil((rear + ROOM - back) / CELL)], [0.24, oy + 0.21, at.origin[2] + 0.2])
 
   const scalpSkin = scatter(skin, (c, t) => {
     return !at.isEar(at.indices[t * 3]) && scalp.inside(scalp.local(c)) > -6
