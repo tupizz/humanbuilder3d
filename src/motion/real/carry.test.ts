@@ -332,7 +332,7 @@ function bearing({ rig, now }: Film) {
   return { past: Math.max(...up.map((m) => -Math.min(...SIDES.map((s) => Math.max(...tips(m, s).map((p) => p[2])))))) / up[0].box.size[2], slides: Math.max(...along.map((z) => Math.max(...z) - Math.min(...z))) }
 }
 // hands at the rear corners cannot hold what lies ahead of them: the middle of the box is over the hands, or no further ahead of the fingertips than a tenth of its depth, which
-// fingers below and the ball of the hand on the side can hold. The arms of somebody of 1.50 m do not get so far round 46 cm: a quarter there, with the box against the thighs
+// fingers below and the ball of the hand on the side can hold. The arms of somebody of 1.50 m do not get so far round 46 cm: her fingertips end up to a quarter of the depth behind the middle, with the box close to the thighs
 test.each(WHO)('%s has a heavy box from below its middle, and both hands stay where they took it', (name) => {
   for (const size of [SMALL, LARGE]) {
     const f = film(name, size, 15), { past, slides } = bearing(f), short = name === 'small' && size === LARGE

@@ -67,7 +67,7 @@ Nobody whose recording we may use was filmed from near enough to see their hands
 - A light one is held by its sides, and the fingers close round the front edge of a small one.
 - A heavy one is tipped on the floor to one side and then to the other, and each time one hand goes below the edge that is up. It leaves the floor on both hands.
 - The hands go below its middle, or a tenth to a sixth of its depth behind that, and stay at that place until it is put down. The elbows go out to the side, and the forearms pass beside the box.
-- Whoever cannot reach so far round it has it further back. A woman of 1.50 metres takes a box of 46 by 34 centimetres a quarter of its depth from its rear, and it passes close to her thighs on the way up. Its middle is then 7 to 9 centimetres ahead of her fingertips, so her hands have to keep it from tipping.
+- Whoever cannot reach so far round it has it further back. A woman of 1.50 metres takes a box of 46 by 34 centimetres about a fifth of its depth from its rear, and it passes close to her thighs on the way up. Its middle is then 7 to 9 centimetres ahead of her fingertips, so her hands have to keep it from tipping.
 - While the trunk comes up a heavy box hangs on long arms. The elbows bend once the trunk leans less than 25 degrees, and the lower edges come to lie across the palms, with the box against the trunk.
 - Four recordings bend in four ways. For a heavy box we take one that brings the hands near the middle, and the widest box somebody accepts is the widest that any of the four allows.
 - A heavy box goes up at 0.8 metres a second at most and a light one at 1.5. Face and neck keep 5 cm from it all the way.
