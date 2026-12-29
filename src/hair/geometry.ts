@@ -13,7 +13,7 @@ export interface Ribbons {
   mass: Float32Array
   /** signed half width in metres, atlas column, place in the atlas, share of the length */
   hair: Float32Array
-  /** hair crossed on the way out: the mean over all directions, and how much less towards `mass` */
+  /** hair crossed on the way out: the mean over all directions, how much less towards `mass`, and which share of its shine loose hair has lost here by its age */
   depth: Float32Array
   /** the ropes first, then the stubble; from there on any start of the list is an even choice of the strands */
   indices: Uint32Array
@@ -199,6 +199,12 @@ const SHELL = 0.8, LEFT = 1.2
 const CROWN = [0.35, 0.7] as const
 /** metres over the middle of the head from which it is right as well: up there runs the band of the shine, which would blink in single pixels if it stood out more */
 const TOP = [0.015, 0.06] as const
+/**
+ * Share of its shine that loose hair loses, and the way from its root over which it does, metres: above the ear it has all of it, at the chin next to none.
+ * Before the shoulders it lies at one slant, all of it in the band of the shine, and shining like younger hair it was a grey lock before a dark head.
+ * Counted in metres and not as a share of the length, so that the short hair on top of the head keeps what it has.
+ */
+const AGED = 0.92, AGES = [0.12, 0.2] as const
 /** share of its width with which a patch beside the parting starts */
 const NARROW = 0.65
 /** metres in which a spring of full width winds through its column once */
@@ -262,7 +268,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
   for (const k of kept) points += k.length
   const verts = points * 2
   const out: Ribbons = {
-    positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
+    positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 3),
     indices: new Uint32Array((points - strands.length) * 6), ropes: 0, stubble: 0, singles: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
   }
   if (strands[0]?.edge) out.edge = new Float32Array(verts * 2)
@@ -328,7 +334,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
         out.tangents[v3] = fx / fl; out.tangents[v3 + 1] = fy / fl; out.tangents[v3 + 2] = fz / fl
         out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random
         out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = sizes ? s.phase! + wound[i] - wound[n - 1] : start + stretch * place; out.hair[v4 + 3] = matt ? 1 : along
-        out.depth[v * 2] = d[0]; out.depth[v * 2 + 1] = less
+        out.depth[v * 3] = d[0]; out.depth[v * 3 + 1] = less; out.depth[v * 3 + 2] = loose ? AGED * smoothstep(...AGES, gone[i]) : 0
         if (s.edge) out.edge!.set(s.edge, v * 2)
         weights(p[c + 1], out.skinIndex, out.skinWeight, v4)
         v++

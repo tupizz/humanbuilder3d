@@ -4,7 +4,7 @@
  */
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
-import { floorOf, glossOf, greyOf, grownOut, shadeOf, wornOf } from '../src/hair/color.ts'
+import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../src/hair/color.ts'
 import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, LONE, softEnds } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
@@ -63,7 +63,7 @@ function past(skull: Skull | undefined, p: V, L: V): number {
 
 /** As in src/render/hair.ts, where they are told. */
 const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const, OUTLINE = [0.05, 0.4] as const, EDGED = 0.2, BEGINS = 0.08, FADES = 0.03
-const TINT = 0.25
+const WORN = 0.78, INNER = 0.54, TINT = 0.25
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
 
@@ -323,7 +323,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const side = unit([T[1] * V_[2] - T[2] * V_[1], T[2] * V_[0] - T[0] * V_[2], T[0] * V_[1] - T[1] * V_[0]])
         const t0 = unit(T), n0 = unit(N)
         const dir = unit([t0[0] * Math.cos(lean) + side[0] * Math.sin(lean), t0[1] * Math.cos(lean) + side[1] * Math.sin(lean), t0[2] * Math.cos(lean) + side[2] * Math.sin(lean)])
-        const shade = shades[id - 100], mean = shade * (o * r.depth[A * 2] + u * r.depth[B * 2] + v * r.depth[C * 2]), less = shade * (o * r.depth[A * 2 + 1] + u * r.depth[B * 2 + 1] + v * r.depth[C * 2 + 1])
+        const shade = shades[id - 100], mean = shade * (o * r.depth[A * 3] + u * r.depth[B * 3] + v * r.depth[C * 3]), less = shade * (o * r.depth[A * 3 + 1] + u * r.depth[B * 3 + 1] + v * r.depth[C * 3 + 1])
         const lock = r.mass[A * 4 + 3], single = r.hair[A * 4 + 1] === Column.hair
         const along = o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]
         // White hairs are whole hairs; from afar their share is what remains.
@@ -334,7 +334,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
         const reach = grownOut(hair!.spec.top), dye = step(reach * 0.3, reach, along), roots = parts[id - 100].name === 'head' ? hair!.colors.root : color
         const base = color.map((c, k) => { const x = roots[k] + (c - roots[k]) * dye; return (x + (grey[k] - x) * white) ** p }) as V
-        const worn = wornOf(hair!.spec, parts[id - 100].name), old = step(worn.over[0], worn.over[1], along), inner = 1 - worn.inner * old, shine = glossOf(hair!.spec, parts[id - 100].name) * (1 - worn.shine * old), floor = floorOf(parts[id - 100].name, color)
+        const aged = o * r.depth[A * 3 + 2] + u * r.depth[B * 3 + 2] + v * r.depth[C * 3 + 2], inner = 1 - INNER * aged, shine = glossOf(hair!.spec, parts[id - 100].name) * (1 - Math.max(WORN * step(0.35, 0.9, along), aged)), floor = floorOf(parts[id - 100].name, color)
         const front = 0.22 + 0.78 * near, seenThrough = BEHIND * Math.max(0, mean - less * dot(n0, V_))
         for (const [to, light] of [[L, key], [rimAt, rim]] as const) {
           const seen = past(view.skull, P, to) * (to === L && parts[id - 100].name !== 'head' ? shadowAt(solidMap, P, 0.003) * shadowAt(hairMap, P, 0.003) : 1)
