@@ -96,6 +96,8 @@ const QUICK = 1.5
 const FIRST = 0.72, SECOND = 0.92
 /** and in so much less time: a shorter step is a quicker one */
 const HASTE = 1.08
+/** to a place nearer than this nobody sets off with a recorded start, which is longer than the way, metres */
+const NEAR = 3.5
 /** somebody told to stop puts the foot that is in the air down nearer, as if walking this much slower */
 const BRAKE = 0.8
 /** how much of the recorded bow of the trunk is left in the first steps */
@@ -298,7 +300,7 @@ export class People {
     this.waiting = false
     if (still) {
       if (c.action === 'stop' && plays) return
-      if (c.action === 'walk' && this.clearFor(4)) return this.setOff(c)
+      if (c.action === 'walk' && !(c.far !== undefined && c.far < NEAR) && this.clearFor(4)) return this.setOff(c)
       if (plays) this.fresh()
       return this.pass(c)
     }
