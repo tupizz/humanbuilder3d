@@ -530,7 +530,7 @@ function round(points: V3[]): V3[] {
       if (i === 0 || i === points.length - 1) return [b]
       const a = points[i - 1], c = points[i + 1]
       const u: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v: V3 = [c[0] - b[0], c[1] - b[1], c[2] - b[2]]
-      if (dot(u, v) > 0.95 * Math.hypot(...u) * Math.hypot(...v)) return [b]
+      if (dot(u, v) > 0.98 * Math.hypot(...u) * Math.hypot(...v)) return [b]
       return [add(b, scale(u, -0.25)), add(b, scale(v, 0.25))]
     })
   }
@@ -1035,6 +1035,8 @@ function growShort(g: Growth): Strand[] {
   const crosses = (q: V3) => (curly || spec.way === 'forward' ? 0 : Math.max(smoothstep(30, 14, scalp.inside(q)) * smoothstep(15, 35, q[2]), smoothstep(26, 12, Math.abs(scalp.parting(q)))))
   /** What stands off the head is drawn against what is behind it, so of its bends nothing is left out. */
   const standing = (points: V3[]) => points.some((p) => field.distance(...p) > 0.0055)
+  /** how much closer than usual a single hair of this length follows its bends: a short one has hardly any */
+  const fine = (length: number) => lerp(0.4, 0.12, smoothstep(25, 40, length))
   // Long locks have more bends to draw, but also cover more.
   const locks: Lock[] = spread(g, (curly ? 1190 : 1990) * Math.min(1, 45 / spec.top) ** 0.5, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q)) * (1 - Math.max(whisker(spec, q), burn(g, q))) * (spec.crown > 0 ? smoothstep(0.86, 0.98, scalp.density(q)) : 1)).map(({ root, q }) => {
     const length = Math.max(CUT * 0.7, lengthAt(q) * (0.78 - 0.2 * spec.chop + (0.34 + 0.2 * spec.chop) * random.next()) * (0.6 + 0.4 * full(q))) * (curly ? 0.8 : 1)
@@ -1094,7 +1096,7 @@ function growShort(g: Growth): Strand[] {
     const stands = !curly && standing(points)
     push(!curly && (l.rank > 0.5 || front > 0.3 || stands) ? round(points) : points, l.width, l.column, l.column >= Column.coil ? Math.max(0, 1 - l.length / (l.width * 6.6)) : 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, Math.min(0.4 * l.length, random.range(6, 18)))
     // Fewer points than these would make the outline a row of polygons.
-    if (!curly) out[out.length - 1].slack = stands ? 0.6 : l.rank < 0.5 && front < 0.1 && scalp.inside(l.q) > 25 ? 4 : 1.7
+    if (!curly) out[out.length - 1].slack = stands ? 0.4 + fine(l.length) : l.rank < 0.5 && front < 0.1 && scalp.inside(l.q) > 25 ? 4 : 1.7
     if (curly && l.column < Column.coil && (seen || l.rank > 0.6)) out[out.length - 1].slack = seen ? 0.25 : 0.4
   }
 
@@ -1145,13 +1147,13 @@ function growShort(g: Growth): Strand[] {
   if (!curly) for (const { root, q } of spread(g, 600, 'hair.stray', (q) => (lengthAt(q) < CUT ? 0 : scalp.density(q)))) {
     const length = lengthAt(q) * (0.7 + 0.4 * random.next())
     const points = path(root, length, tallAt(q, length) * (0.6 + 0.5 * random.next() ** 4), Math.max(3, Math.round(length / 6)), 0.6, 0.45 * random.normal())
-    if (spec.way === 'forward' || !overFace(g, points)) push(round(points), 0.11, Column.hair, 0, 0.3), (out[out.length - 1].slack = standing(points) ? 0.4 : 3)
+    if (spec.way === 'forward' || !overFace(g, points)) push(round(points), 0.11, Column.hair, 0, 0.3), (out[out.length - 1].slack = standing(points) ? fine(length) : 3)
   }
   for (const { root, q } of spread(g, 10100, 'hair.front', (q) => { const d = scalp.inside(q); return d > -4 && d < 14 && lengthAt(q) > CUT * 0.6 ? 0.7 * smoothstep(-4, 5, d) : 0 }, g.edge)) {
     const length = curly ? 2 + 3.5 * random.next() * smoothstep(-4, 8, scalp.inside(q)) : lengthAt(q) * (0.25 + 0.75 * random.next() * behind(q) + 0.2 * random.next())
     const points = walk(g, root, length, tallAt(q, length) * (0.2 + 0.7 * random.next()), length < 20 ? 2 : Math.round(length / 6), 0.6, 0.3 * drift(noise + 3, q, 17) + 0.35 * random.normal())
     // By itself far down the forehead it would look like a crack in the skin.
-    if (scalp.inside(scalp.local(points[points.length - 1])) > (curly ? -5 : -9)) push(curly ? points : round(points), curly ? 0.07 : 0.1, Column.hair, 0, 0.25), (out[out.length - 1].slack = curly ? 1 : standing(points) ? 0.4 : 3)
+    if (scalp.inside(scalp.local(points[points.length - 1])) > (curly ? -5 : -9)) push(curly ? points : round(points), curly ? 0.07 : 0.1, Column.hair, 0, 0.25), (out[out.length - 1].slack = curly ? 1 : standing(points) ? fine(length) : 3)
   }
   return out
 }
