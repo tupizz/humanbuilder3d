@@ -796,6 +796,7 @@ export class People {
         again = true
       }
       if (again) solved = run()
+      if ((globalThis as any).SAY) console.log('pass', pass, SIDES.map((side) => side + ' ' + solved.world.position[bone(`foot_${side}`)].map((k, i) => (1000 * (k - goals[side].ankle[i])).toFixed(1)).join(',') + ' pitch ' + (goals[side].pitch / deg).toFixed(1) + ' ' + Object.entries(solved.angles[side]!.leg!).map(([n, v]) => n + ' ' + ((v as number) / deg).toFixed(0)).join(' ')).join(' | '), 'sag', this.sag.toFixed(4))
       const miss = missed(), by = Math.min(miss * 1.05, 0.12 * L - this.sag)
       // to a tenth of a millimetre: a nearly straight knee trembles by degrees when this is let go by one
       if (miss < 1e-4 || by <= 0) break

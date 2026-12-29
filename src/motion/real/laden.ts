@@ -5,12 +5,12 @@
  * how far the trunk leans back and where on the belly the box is held is our choice. The gait stays the source of legs and hips: this lays
  * the change over it, keeps the box where hips, belly and thighs leave it room, and says where the palms are.
  */
-import { bone } from '../../body/skeleton.ts'
+
 import type { Vec3 } from '../../person/vec.ts'
 import { mix } from '../../person/person.ts'
 import type { FootShape } from '../feet.ts'
 import type { Rig } from '../solver.ts'
-import { Room, type Thing } from './acting.ts'
+import { bones, Room, type Thing } from './acting.ts'
 import { below, gripOf, handOn, HANGS, heavy, sides } from './clasp.ts'
 import type { Gait } from './gait.ts'
 import { handFrame } from './hand.ts'
@@ -52,7 +52,6 @@ function leans(b: Body, k: number, leg: number): Body {
   b.y -= LOWER * leg * k
   return b
 }
-const bones = (rig: Rig) => { const long = (a: string, b: string) => Math.hypot(...rig.rest[bone(a)].map((v, k) => v - rig.rest[bone(b)][k])); return { thigh: long('thigh_l', 'calf_l'), shin: long('calf_l', 'foot_l') } }
 
 /** How far ahead of the hips the middle of the box stays clear of the belly and of a thigh at the end of its swing. */
 function clear(room: Room, thing: Thing, much: number, body: Body, walk: Gait, y: number): number {

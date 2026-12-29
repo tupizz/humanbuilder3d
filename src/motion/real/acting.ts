@@ -94,10 +94,13 @@ const during = (t: number, [from, long]: readonly number[]) => gentle((t - from)
 const SQUAT = [0.95, -0.2, 0.05], STOOP = [0.62, 0.28, 0.38]
 /** a small round thing between thumb and fingers: its middle along the fingers, off the palm and towards the thumb, in palms, and how closed the hand is. Found on the skin. */
 const PINCH = { along: 1.15, off: 0.44, thumb: 0.02, fist: 0.05 }, HELD = { along: 0.75, off: 0.2, thumb: -0.04, fist: 0.05 }
-/** how far the trunk leans at most: the recorded stoops reached 88 to 96 degrees */
-const MOST = 96 * deg
+/** how far the trunk leans at most: the recorded stoops reached 88 to 96 degrees, and short arms round a wide box need a few more */
+const MOST = 102 * deg
 /** how low the hips come above the ankles for a lift, in legs: the recorded ones came to 0.46 to 0.53 with bent knees */
 const LOWEST = 0.42
+/** the furthest a back bends, and hips on the way to a box: ours have 130 degrees, and this leaves a little for legs that also go out to the side */
+const BACK = 74 * deg
+const FOLD = 126 * deg
 
 /** No way of bending brings both hands to the sides of this box. */
 export class TooWide extends Error {}
@@ -105,6 +108,7 @@ export class TooWide extends Error {}
 export class TooHeavy extends Error {}
 
 
+export const bones = (rig: Rig) => { const long = (a: string, b: string) => Math.hypot(...rig.rest[bone(a)].map((v, k) => v - rig.rest[bone(b)][k])); return { thigh: long('thigh_l', 'calf_l'), shin: long('calf_l', 'foot_l') } }
 /** The body without arms and with knees from two bones: enough to know how much room there is, a hundred times cheaper than a pose. */
 export class Room {
   readonly rig: Rig
@@ -302,6 +306,7 @@ export class Acting extends Playing {
   /** how many times as long as recorded the way down and the way up take */
   private readonly takes: { down: number; up: number } = { down: 1, up: 1 }
 
+  private readonly bones: { thigh: number; shin: number }
   /** the recording it is of */
   readonly by?: Recorded
 
@@ -309,6 +314,7 @@ export class Acting extends Playing {
     super(a.piece, a.at, a.leg, a.shape, a.hands, a.rest, a.piece.kind === 'pick' ? { from: a.piece.seconds - 0.7, long: 1 } : { from: a.piece.seconds - 0.4, long: 0.9 })
     this.kind = a.piece.kind
     this.by = a.by
+    this.bones = bones(a.rig)
     // no two people sway in step
     this.alive.time = this.alive.breath = a.odd ?? 0
     this.age = a.age
@@ -543,9 +549,24 @@ export class Acting extends Playing {
     // the hips go no lower than knees that hold a load let them, the trunk no further than those who bent it most
     const lowest = p.at('height', p.low), asked = lowest + more('height', p.low) * (deep - 1) - (this.kind === 'crouch' ? 0 : 0.6 * extra), sink = (this.kind === 'lift' ? Math.max(asked, Math.min(lowest, LOWEST)) : asked) - lowest
     const start = p.at('tilt', 0) + p.at('flex', 0), lean = more('tilt', p.low) + more('flex', p.low), add = clamp(MOST - start - lean, 0, (this.kind === 'crouch' ? 0 : lean * (deep - 1)) + extra), less = (n: string) => p.at(n, 0) + more(n, first) * deep
-    // a back bends by 74 degrees, the hips turn for the rest
-    const flex = Math.min(add, Math.max(0, 74 * deg - p.at('flex', p.low)))
-    return { x: less('x') * L, y: this.shape.ankle + v('height') * L + sink * L * down, z: less('z') * L - back * down, tilt: v('tilt') + (add - flex) * down, list: v('list'), turn: v('turn'), flex: v('flex') + flex * down, side: v('side'), twist: v('twist') }
+    // the back bends first, the hips turn for the rest
+    const flex = Math.min(add, Math.max(0, BACK - p.at('flex', p.low)))
+    const own = { y: this.shape.ankle + v('height') * L + sink * L * down, tilt: v('tilt') + (add - flex) * down, flex: v('flex') + flex * down }, z = less('z') * L - back * down
+    return { x: less('x') * L, z, ...(this.kind === 'lift' ? this.folds(first, own.y, z, own.tilt, own.flex) : own), list: v('list'), turn: v('turn'), side: v('side'), twist: v('twist') }
+  }
+  /** Hips that would have to bend further than they can leave the rest to the back, and what the back does not have either lifts them: a foot would leave its place. */
+  private folds(t: number, y: number, z: number, tilt: number, flex: number): { y: number; tilt: number; flex: number } {
+    const { thigh, shin } = this.bones, p = this.piece, feet = SIDES.map((s) => { const f = p.stands[s].at(-1)!; return planted(this.shape, f.x, 0, f.z, f.yaw, p.at(`pitch${s.toUpperCase()}`, t)).ankle })
+    // how far the thigh points ahead of straight down
+    const ahead = (up: number) => Math.max(...feet.map((a) => { const dz = a[2] - z, dy = up - a[1], far = clamp(Math.hypot(dz, dy), Math.abs(thigh - shin) + 1e-3, 0.999 * (thigh + shin)); return Math.atan2(dz, dy) + Math.acos(clamp((thigh ** 2 + far ** 2 - shin ** 2) / (2 * thigh * far), -1, 1)) }))
+    const soft = 4 * deg, over = tilt + ahead(y) - FOLD
+    if (over < -soft) return { y, tilt, flex }
+    const by = over > soft ? over : (over + soft) ** 2 / (4 * soft), back = Math.min(by, Math.max(0, BACK - flex)), left = by - back
+    if (left <= 0) return { y, tilt: tilt - back, flex: flex + back }
+    const most = ahead(y) - left
+    let lo = y, hi = y + 0.3
+    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (ahead(mid) > most) lo = mid; else hi = mid }
+    return { y: hi, tilt: tilt - back, flex: flex + back }
   }
   private ankles(): Record<Side, Vec3> {
     const s = (q: Side): Vec3 => { const f = this.piece.stands[q].at(-1)!; return [f.x, this.shape.ankle, f.z] }
