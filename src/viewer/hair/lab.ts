@@ -58,7 +58,7 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
     const moves = lidMoves(base, plan, p, whole), add = (to: Float32Array, by: Float32Array) => by.forEach((v, i) => (to[i] += options.blink! * v))
     add(whole.worn.positions, moves.skin.position.shut)
     add(whole.worn.normals, moves.skin.normal.shut)
-    for (const [name, { position, normal }] of Object.entries(moves.parts)) add(parts[name].positions, position.shut), add(parts[name].normals, normal.shut)
+    for (const [name, { position }] of Object.entries(moves.parts)) add(parts[name].positions, position.shut)
     if (hair) hair.parts.lashes = moves.lashes[LID.indexOf('shut')]
   }
 
