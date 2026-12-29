@@ -83,6 +83,7 @@ early()
 
 The next `People.create` goes on from what `early` began.
 If you give `People.create` a `base` or a `worker`, give `early` the same ones.
+`worker` has to be the same function, so keep it in a file that both import.
 
 With `sooner`, `prepare` does not wait until the clothes and the eyelids have learnt to move:
 

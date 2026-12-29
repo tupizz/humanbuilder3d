@@ -83,6 +83,7 @@ early()
 
 O próximo `People.create` continua do que `early` começou.
 Se você passa `base` ou `worker` para `People.create`, passe os mesmos para `early`.
+`worker` precisa ser a mesma função, então deixe-a em um arquivo que os dois importem.
 
 Com `sooner`, `prepare` não espera as roupas e as pálpebras aprenderem a se mover:
 
