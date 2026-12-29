@@ -278,7 +278,7 @@ export class People {
   private order(c: Command) {
     // whoever stops to set a box down is at it already
     if (this.lowers && (this.low || this.wish) && c.action === 'stop') return
-    if (c.action === 'walk') this.stays()
+    if (c.action === 'walk' || c.action === 'turn') this.stays()
     if (this.wish) this.wish.is.state = 'dropped'
     this.wish = this.low = undefined
     const { acting } = this
@@ -292,6 +292,8 @@ export class People {
       if (c.action === 'crouch' && acting.hold) return
       acting.hold = false
       if (c.action === 'stop') return
+    // whoever is told to stop meanwhile stays once they are up
+    if (acting && c.action === 'stop') this.later.splice(0)
     } else if (c.action === 'crouch' && this.landed && this.known.Doing) {
       this.waiting = false
       this.prepare('crouch', undefined, false, c.depth).hold = true
