@@ -80,6 +80,19 @@ prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, sooner, prog
 await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(share) })
 ```
 
+#### people.hold
+
+Gets one human ready to follow a finger: from then on `change` shows about how they will look within a few hundredths of a second, and the exact body once the finger rests.
+Hair, skin and clothes only go along until then. It takes a worker of its own, and one human at a time.
+
+```ts signature
+hold(human: Human): void;
+```
+
+```ts
+people.hold(ana); addEventListener('pointermove', (e) => people.change(ana, { weight: 55 + e.clientX / 40 }))
+```
+
 #### people.change
 
 Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.

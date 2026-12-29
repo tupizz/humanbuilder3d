@@ -111,8 +111,18 @@ document.body.append(weight)
 ```
 
 The example listens to `change`, which comes when the slider is let go.
-Each change makes a whole person, so do not ask for one at every step of the finger.
-If you do, only the last one shows, and the promises of the earlier ones resolve all the same.
+Each change makes a whole person. Of several in a row only the last one shows, and the promises of the earlier ones resolve all the same.
+
+To have the body follow the finger, call `hold` once and listen to `input`:
+
+```ts
+const slider = document.querySelector<HTMLInputElement>('#weight')!
+people.hold(ana)
+slider.addEventListener('input', () => people.change(ana, { weight: slider.valueAsNumber }).catch(console.error))
+```
+
+While the finger moves you see about how they will look, in the hair and clothes they have. The exact body comes once it rests.
+`hold` starts one more worker, and one human at a time can follow.
 
 ## Save somebody in an address
 

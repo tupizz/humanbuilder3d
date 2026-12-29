@@ -111,8 +111,18 @@ document.body.append(weight)
 ```
 
 O exemplo escuta `change`, que chega quando a pessoa solta o controle.
-Cada mudança cria uma pessoa inteira, então não peça uma a cada passo do dedo.
-Se pedir, só a última aparece, e as promises das anteriores resolvem do mesmo jeito.
+Cada mudança cria uma pessoa inteira. De várias seguidas só a última aparece, e as promises das anteriores resolvem do mesmo jeito.
+
+Para o corpo seguir o dedo, chame `hold` uma vez e escute `input`:
+
+```ts
+const slider = document.querySelector<HTMLInputElement>('#weight')!
+people.hold(ana)
+slider.addEventListener('input', () => people.change(ana, { weight: slider.valueAsNumber }).catch(console.error))
+```
+
+Enquanto o dedo se move, aparece uma versão aproximada, com o cabelo e a roupa que a pessoa já tem. O corpo exato vem quando o dedo para.
+`hold` inicia mais um worker, e só uma pessoa por vez pode seguir o dedo.
 
 ## Salvar alguém em um endereço
 

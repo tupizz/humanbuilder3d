@@ -44,25 +44,25 @@ export class Mind {
   private breath: number
   private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
 
-  /** `from`: the curves of movement, one set for everybody */
-  constructor(person: Person, measures: Measures, spot: Spot = {}, from: Shared = shared()) {
+  /** `from`: the curves of movement, one set for everybody. `was` is the same person before their body changed: their breath and how they shift their weight go on. */
+  constructor(person: Person, measures: Measures, spot: Spot = {}, from: Shared = shared(), was?: Mind) {
     this.person = person
     this.measures = measures
     this.from = from
     const lungs = createRng(person.seed, 'human.breath')
     this.pace = lungs.range(12, 16) / 60
-    this.breath = lungs.next()
-    this.place(spot)
+    this.breath = was?.breath ?? lungs.next()
+    this.place(spot, was?.mover.time)
   }
 
   /** A cut to another place: standing, with nothing left to do. */
-  place({ at = [0, 0, 0], facing = 0 }: Spot): void {
+  place({ at = [0, 0, 0], facing = 0 }: Spot, time = 0): void {
     checked(at, 'at')
     if (!Number.isFinite(facing)) throw new TypeError(`facing must be a number of radians, not ${facing}.`)
     this.job?.end('interrupted')
     this.origin = [...at]
     this.turn = facing
-    this.mover = move(createRig(this.measures), this.person, this.from)
+    this.mover = move(createRig(this.measures), this.person, this.from, time)
     this.mover.wear(this.worn)
     this.before = this.now = this.mover.advance(0)
     // the pose begins with the feet a little before its origin
