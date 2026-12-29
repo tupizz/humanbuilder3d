@@ -202,7 +202,9 @@ function joined(c: Cut, before: Cut, after: Cut): Cut {
     gone.push([0, 0, i && !still ? gone[i - 1][2] + calm + (speed[1] * step - calm) * z : 0])
     return mixed(mixed(less(f, [side[0] + (side[1] - side[0]) * soft(t / c.seconds), 0, free[i]]), here, w), there, z)
   })
-  return { ...c, list, gone }
+  // it begins in the pose of the loop, so on the feet of the loop: one that lands there may still be a moment above the floor
+  const down = { l: [before.down.l[0], ...c.down.l.slice(1)], r: [before.down.r[0], ...c.down.r.slice(1)] }
+  return { ...c, list, gone, down }
 }
 
 type Rig = { measures: Measures; rest: Vec3[] }
@@ -289,7 +291,7 @@ function pinned(c: Cut, rig: Rig): Cut {
         slid.push([slid[k - 1][0] + went(0), slid[k - 1][1] + went(2)])
       }
       // who already stood there at the beginning, or still does at the end, stands as the clip beside this one has them
-      const open = !c.loops && b === 0, shut = !c.loops && run.at(-1) === n - 1, mid = slid[slid.length >> 1], still = open ? slid[0] : shut ? slid.at(-1)! : mid
+      const open = !c.loops && b < 2, shut = !c.loops && run.at(-1) === n - 1, mid = slid[slid.length >> 1], still = open ? slid[0] : shut ? slid.at(-1)! : mid
       run.forEach((i, k) => (by[i % n] = open && shut ? [0, 0] : [still[0] - slid[k][0], still[1] - slid[k][1]]))
     }
     if (by.every((v) => !v)) continue
