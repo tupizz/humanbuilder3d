@@ -117,14 +117,16 @@ function carriedAt({ low, middle }: Outline, carry: Float32Array[][], p: Vec3): 
 function outside({ low, middle, reach, most, centre }: Outline, p: Vec3, capped = false): number {
   // well away from it, only how wide it can be matters
   const round = Math.sqrt(p[0] * p[0] + (p[2] - centre) * (p[2] - centre))
-  if (capped && round > most + 0.03) return round - most
+  if (capped && round > most + 0.1) return round - most
   const last = reach.length - 1.001, wanted = (p[1] - low) / LEVEL, at = clamp(wanted, 0, last)
   if (at !== wanted && !capped) return 1
   const i = Math.floor(at), f = at - i, z = middle[i] * (1 - f) + middle[i + 1] * f
   const turn = (Math.atan2(p[0], p[2] - z) / (2 * Math.PI)) * TURNS + TURNS, k = Math.floor(turn), g = turn - k
   const row = (r: Float32Array) => r[k % TURNS] * (1 - g) + r[(k + 1) % TURNS] * g
   const from = Math.sqrt(p[0] * p[0] + (p[2] - z) * (p[2] - z)), over = Math.abs(wanted - at) * LEVEL, wide = row(reach[i]) * (1 - f) + row(reach[i + 1]) * f
-  return over ? Math.hypot(Math.max(0, from - wide), over) : from - wide
+  if (over) return Math.hypot(Math.max(0, from - wide), over)
+  // near an end the way out is through that end: no step there for a search to be caught on
+  return capped ? Math.max(from - wide, -Math.min(wanted, last - wanted) * LEVEL) : from - wide
 }
 
 /** a round piece of a hand, from the wrist of a left arm that hangs */
