@@ -4,13 +4,11 @@ import { createRng } from './rng.ts'
 
 export const PROPORTION_KEYS = ['legs', 'arms', 'shoulders', 'hips', 'neck', 'hands', 'feet', 'head'] as const
 export const SKIN_KEYS = ['melanin', 'blood', 'tan', 'freckles'] as const
-
+export const POSTURE_KEYS = ['back', 'pelvis', 'head'] as const
 export const ORIGIN_KEYS = ['europe', 'africa', 'americas', 'eastAsia', 'westAsia'] as const
 
-export type Posture = Record<(typeof POSTURE_KEYS)[number], number>
 export type Proportions = Record<(typeof PROPORTION_KEYS)[number], number>
-export const POSTURE_KEYS = ['back', 'pelvis', 'head'] as const
-
+export type Posture = Record<(typeof POSTURE_KEYS)[number], number>
 export type Skin = Record<(typeof SKIN_KEYS)[number], number>
 /** Where the ancestors lived before 1500, as weights; only their proportion counts. */
 export type Origins = Record<(typeof ORIGIN_KEYS)[number], number>
@@ -21,7 +19,7 @@ export interface Person {
   /** 0 female, 1 male, continuous */
   sex: number
   age: number
-  /** barefoot stature, metres */
+  /** barefoot stature, meters */
   height: number
   /** fat share of body mass */
   fat: number
@@ -35,9 +33,9 @@ export interface Person {
   posture: Posture
   skin: Skin
   origins: Origins
-  /** owned by the face session, standard deviations; absent names are zero */
+  /** what was set by hand in the face, in standard deviations; absent names are zero */
   face: Record<string, number>
-  /** owned by the face session */
+  /** what was asked for; the rest follows from the seed */
   hair: Record<string, string>
   eyes: Record<string, string>
 }
@@ -114,6 +112,7 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const all = ORIGIN_KEYS.reduce((sum, k) => sum + origins[k], 0) || 1
   const lean = (0.14 * origins.europe + 0.86 * origins.africa + 0.48 * origins.americas + 0.26 * origins.eastAsia + 0.34 * origins.westAsia) / all, draw = clamp(skin.melanin, 0.005, 0.995)
   skin.melanin = round(1 / (1 + ((1 - lean) / lean) * ((1 - draw) / draw) ** 0.8), 2)
+
   // from a draw of its own, so that everything else about this person stays as it was
   const stand = createRng(seed, 'posture')
   const posture = Object.fromEntries(POSTURE_KEYS.map((k) => [k, round(clamp(stand.normal(), -1.8, 1.8), 2)])) as Posture

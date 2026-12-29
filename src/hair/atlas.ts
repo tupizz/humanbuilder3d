@@ -5,7 +5,7 @@ import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
-export const ATLAS_COLUMNS = 16
+export const ATLAS_COLUMNS = 17
 const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
@@ -168,6 +168,22 @@ function clipped(random: Rng, count: number): Hair[] {
   })
 }
 
+/** The edge of hair that is combed back: fine hairs with bare skin between them, in small bunches, their roots scattered over half the ribbon and thinning out to its sides. Stands for 7 by 22 mm. */
+function fringe(random: Rng, count: number): Hair[] {
+  const bunches = Array.from({ length: 8 }, (_, i) => [0.08 + (0.84 * (i + random.next())) / 8, random.next() * 0.45])
+  return Array.from({ length: count }, (_, i) => {
+    const [middle, start] = bunches[i % bunches.length], x0 = Math.max(0.03, Math.min(0.97, middle + random.normal() * 0.035)), from = Math.max(0, start + random.normal() * 0.1), long = (0.97 - from) * (0.45 + 0.55 * random.next()), lean = random.normal() * 0.09, bend = random.normal() * 0.05
+    return {
+      samples: 1100, half: 0.0055, shade: random.next(),
+      at(t, out) {
+        out[0] = x0 + lean * t + bend * t * t
+        out[1] = 0.3 + (0.6 * i) / count
+        out[2] = from + long * t
+      },
+    }
+  })
+}
+
 /** Hair of one or two millimetres, with no border to the patch: the stubs thin out towards all its sides. Stands for 10 by 10 mm. */
 function stubble(random: Rng, count: number): Hair[] {
   return Array.from({ length: count }, () => {
@@ -254,5 +270,6 @@ export function lockAtlas(): Mips {
   bake(data, Column.curl, curl(random, 40))
   bake(data, Column.ringlet, ringlet(random, 95, 1))
   bake(data, Column.mirrored, ringlet(random, 95, -1))
+  bake(data, Column.fringe, fringe(random, 24))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }

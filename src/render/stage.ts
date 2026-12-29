@@ -17,8 +17,8 @@ export interface Stage {
     /** puts the key at the camera's left again, at once, or `further` degrees round from there */
     face(further?: number): void
   }
-  /** how many pixels at the bottom something else covers: the person stands in the middle of the rest */
-  cover(pixels: number): void
+  /** how many pixels are covered below and above: a person stands in the middle of what is free */
+  cover(below: number, above?: number): void
   /** the studio floor, whose material also suits other shapes, and how high the ground lies at a point where it is not flat */
   floor: { mesh: THREE.Mesh; height: (x: number, z: number) => number }
   /** milliseconds of the last frame's update and render, on the CPU */
@@ -34,6 +34,8 @@ export interface Stage {
   follow(y: number, height: number): void
   /** another tab or another person: the next `look` or `follow` sets the camera */
   reframe(): void
+  /** stops drawing and gives back all it made; what others put in the scene is theirs to give back */
+  dispose(): void
 }
 
 export interface StageOptions {
@@ -86,8 +88,8 @@ function backdrop(): V3 {
   return before(sRGBTransferEOTF(mix(shown(BACKDROP.middle), shown(BACKDROP.corner), smoothstep(0, 1, away))) as V3)
 }
 
-/** The room made in code: walls and bright windows, turned into the light that comes from everywhere. */
-function room(renderer: THREE.WebGPURenderer): THREE.Texture {
+/** The room made in code: walls and bright windows, turned into the light that comes from everywhere. Its `texture` is for `scene.environment`. */
+export function room(renderer: THREE.WebGPURenderer): THREE.RenderTarget {
   const scene = new THREE.Scene()
   const tint = (hex: number, radiance: number) => vec3(...new THREE.Color(hex).toArray()).mul(radiance)
   for (const w of WINDOWS) {
@@ -102,7 +104,10 @@ function room(renderer: THREE.WebGPURenderer): THREE.Texture {
   const up = positionWorld.y.div(12), wall = tint(ROOM.wall, ROOM.radiance)
   walls.colorNode = mix(mix(tint(ROOM.floor, ROOM.radiance), wall, smoothstep(-0.5, 0, up)), tint(ROOM.sky, ROOM.radiance), smoothstep(0, 0.7, up))
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(12, 48, 32), walls))
-  return new THREE.PMREMGenerator(renderer).fromScene(scene, 0.02).texture
+  const generator = new THREE.PMREMGenerator(renderer), light = generator.fromScene(scene, 0.02)
+  generator.dispose()
+  scene.traverse((o) => { if (o instanceof THREE.Mesh) (o.geometry.dispose(), o.material.dispose()) })
+  return light
 }
 
 /** Metres from side to side and from near to far of what the shadow map holds. */
@@ -129,9 +134,11 @@ function grain(): THREE.DataTexture {
 /**
  * The shadow of a window. Every layer of `EDGE` counts only what stands between its own distance and that of the next,
  * so no place is counted twice and a wide edge never finds the skin it falls on.
+ * The four pixels of a square read a quarter of a step apart and share the mean, so each shows four times the readings it pays for.
  */
 const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
-  const own = texture(noise, screenCoordinate.xy.div(GRAIN)).level(float(0)).x.toVar(), spin = own.mul(2 * Math.PI)
+  const pixel = screenCoordinate.xy.floor(), odd = pixel.mod(2).toVar()
+  const own = texture(noise, pixel.div(2).floor().add(0.5).div(GRAIN)).level(float(0)).x.add(odd.x.mul(0.25)).add(odd.y.mul(0.5)).fract().toVar(), spin = own.mul(2 * Math.PI)
   // where one layer ends and the next begins lies elsewhere for every reading, or a line of light would show there
   const about = (t: number) => own.add(t * 0.618).fract().mul(1.2).add(0.4)
   const dark = EDGE.reduce<F>((sum, { from, wide, taps: all }, i) => {
@@ -142,9 +149,65 @@ const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture
       sum = sum.add((next ? lit(next.from) : float(1)).sub(lit(from)).div(taps)) as F
     }
     return sum
-  }, float(0) as F)
-  return dark.oneMinus().clamp(0, 1)
+  }, float(0) as F).toVar()
+  const half = float(0.5).sub(odd)
+  return dark.add(dark.dFdx().mul(odd.x.dFdx()).mul(half.x)).add(dark.dFdy().mul(odd.y.dFdy()).mul(half.y)).oneMinus().clamp(0, 1)
 })
+
+type Hold = keyof typeof SHADOW
+export interface Lamps {
+  key: THREE.DirectionalLight
+  rim: THREE.DirectionalLight
+  /** how much of the world the shadow holds: a head, a person or a group, and half its width in metres where that is not enough */
+  hold(what: Hold, half?: number): void
+  /** puts both round `target`, turned by `turn` radians; the room turns with them by `scene.environmentRotation.y` */
+  aim(target: THREE.Vector3, turn?: number): void
+  dispose(): void
+}
+
+/** The two lamps of the studio, added to `scene`, the key with its soft shadow; `softness` as in `StageOptions`. */
+export function lamps(scene: THREE.Object3D, softness = 1): Lamps {
+  const lamp = (l: Lamp) => {
+    const light = new THREE.DirectionalLight(l.color, l.intensity)
+    scene.add(light, light.target)
+    return light
+  }
+  // Views take the first directional light for the key.
+  const key = lamp(KEY), rim = lamp(RIM), noise = grain(), { shadow } = key
+  key.castShadow = true
+  shadow.mapSize.set(2048, 2048)
+  shadow.camera.near = NEAR
+  shadow.camera.far = FAR
+  shadow.filterNode = windowShadow(softness, noise) as unknown as typeof shadow.filterNode
+  return {
+    key,
+    rim,
+    hold(what, least = 0) {
+      const box = SHADOW[what], half = Math.max(box.half, least), view = shadow.camera
+      view.left = view.bottom = -half
+      view.right = view.top = half
+      view.updateProjectionMatrix()
+      shadow.normalBias = box.offset
+      shadow.bias = box.bias
+      span.value = 2 * half
+    },
+    aim(target, turn = 0) {
+      rigTurn.value = turn
+      for (const [light, l] of [[key, KEY], [rim, RIM]] as const) {
+        light.target.position.copy(target)
+        light.position.set(...towards({ turn: l.turn + turn / RAD, up: l.up })).multiplyScalar(6).add(target)
+      }
+    },
+    dispose() {
+      for (const light of [key, rim]) {
+        light.removeFromParent()
+        light.target.removeFromParent()
+        light.dispose()
+      }
+      noise.dispose()
+    },
+  }
+}
 
 /** How dark the shadow of the lamp lies on the floor, how far from a sole it has mostly gone, and the dark under a foot that stands on it. */
 const CAST = 0.6, REACH = 0.42, UNDER = 0.85, SPOTS = 12
@@ -239,20 +302,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
 
   const scene = new THREE.Scene()
   scene.backgroundNode = backdrop()
-  scene.environment = room(renderer)
-
-  const lamp = (l: Lamp) => {
-    const light = new THREE.DirectionalLight(l.color, l.intensity)
-    scene.add(light, light.target)
-    return light
-  }
-  // Views take the first directional light for the key.
-  const key = lamp(KEY), rim = lamp(RIM)
-  key.castShadow = true
-  key.shadow.mapSize.set(2048, 2048)
-  key.shadow.camera.near = NEAR
-  key.shadow.camera.far = FAR
-  key.shadow.filterNode = windowShadow(options.softness ?? 1, grain()) as unknown as typeof key.shadow.filterNode
+  const surround = room(renderer), light = lamps(scene, options.softness)
+  scene.environment = surround.texture
 
   const ground = new GroundMaterial()
   ground.opacityNode = smoothstep(4, 2, positionWorld.xz.length())
@@ -269,7 +320,6 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   controls.enableDamping = true
   controls.enablePan = false
   controls.minDistance = 0.4
-  controls.maxDistance = 16
   controls.maxPolarAngle = Math.PI * 0.53
   // from the first touch on the side belongs to the visitor, on every tab and for every person
   let turned = false
@@ -279,20 +329,19 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   let shown = 2.05, fresh = true, side = 20
   const goal = new THREE.Vector3(0, 0.9, 0), step = new THREE.Vector3()
   // a narrow screen must still fit a person's width, about half of the height asked for
-  let covered = 0
-  const fit = () => Math.max(shown / open.value, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+  let covered = 0, topped = 0, free = 1
+  const fit = () => {
+    const distance = Math.max(shown / free, (shown * 0.5) / camera.aspect) / (2 * Math.tan((camera.fov * RAD) / 2))
+    // a small screen shows somebody tall from further away than a finger may pull the camera elsewhere
+    controls.maxDistance = Math.max(16, distance)
+    return distance
+  }
   const frame = (azimuth: number) => {
-    const kind = framingOf(shown), box = SHADOW[kind === 'face' ? 'head' : kind], view = key.shadow.camera, a = azimuth * RAD
+    const kind = framingOf(shown), a = azimuth * RAD
     camera.fov = LENS[kind]
     camera.updateProjectionMatrix()
     // head and shoulders need more than a head
-    const half = Math.max(box.half, kind === 'face' ? shown * 0.62 : 0)
-    view.left = view.bottom = -half
-    view.right = view.top = half
-    view.updateProjectionMatrix()
-    key.shadow.normalBias = box.offset
-    key.shadow.bias = box.bias
-    span.value = 2 * half
+    light.hold(kind === 'face' ? 'head' : kind, kind === 'face' ? shown * 0.62 : 0)
     const distance = fit()
     controls.target.copy(goal)
     camera.position.set(goal.x + Math.sin(a) * distance, goal.y + distance * 0.07, goal.z + Math.cos(a) * distance)
@@ -303,12 +352,8 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   // ---- the light belongs to the picture
   let locked = false, turn = 0
   const place = () => {
-    rigTurn.value = turn
     scene.environmentRotation.y = turn
-    for (const [light, l] of [[key, KEY], [rim, RIM]] as const) {
-      light.target.position.copy(controls.target)
-      light.position.set(...towards({ turn: l.turn + turn / RAD, up: l.up })).multiplyScalar(6).add(controls.target)
-    }
+    light.aim(controls.target, turn)
   }
   const face = (further = 0) => {
     if (!locked) turn = controls.getAzimuthalAngle() + further * RAD
@@ -330,13 +375,15 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     open.value = 1 - Math.min(covered / h, 0.8)
-    camera.setViewOffset(w, h, 0, ((1 - open.value) * h) / 2, w, h)
+    free = Math.max(0.2, open.value - topped / h)
+    camera.setViewOffset(w, h, 0, ((1 - open.value) * h - topped) / 2, w, h)
     // as much of the person as before, from the same side
     camera.position.sub(controls.target).multiplyScalar(fit() / was).add(controls.target)
   }
   camera.position.set(0, 0.9, 8)
   controls.target.copy(goal)
-  new ResizeObserver(resize).observe(canvas)
+  const watch = new ResizeObserver(resize)
+  watch.observe(canvas)
   resize()
   frame(20)
 
@@ -373,9 +420,10 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     controls,
     stats,
     floor,
-    cover(pixels) {
-      if (pixels === covered) return
-      covered = pixels
+    cover(below, above = 0) {
+      if (below === covered && above === topped) return
+      covered = below
+      topped = above
       resize()
     },
     rig: { lock: (on) => void (locked = on), face },
@@ -399,6 +447,18 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       camera.position.add(controls.target)
     },
     reframe: () => void (fresh = true),
+    dispose() {
+      renderer.setAnimationLoop(null)
+      watch.disconnect()
+      timer.dispose()
+      controls.dispose()
+      disc.removeFromParent()
+      disc.geometry.dispose()
+      ground.dispose()
+      light.dispose()
+      surround.dispose()
+      renderer.dispose()
+    },
   }
   return stage
 }

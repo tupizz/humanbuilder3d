@@ -1,7 +1,10 @@
 // Skin in TSL: light wraps under the surface, shine by region, and a relief of pores, furrows and lines of age.
 import * as THREE from 'three/webgpu'
-import { Fn, atan, attribute, cameraPosition, diffuseColor, faceDirection, float, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalView, normalWorld, positionGeometry, positionView, positionViewDirection, positionWorld, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { Fn, atan, attribute, cameraWorldMatrix, diffuseColor, faceDirection, float, mix, mx_noise_float, normalGeometry, normalView, positionGeometry, positionView, positionViewDirection, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { bone } from '../body/skeleton.ts'
+import type { Vec3 as At } from '../person/vec.ts'
 import { blocker } from './light.ts'
+import { offSurface } from './off.ts'
 import { COARSE_TILE, FINE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
 
 class SkinLightingModel extends THREE.PhysicalLightingModel {
@@ -18,8 +21,11 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
     const marks = attribute<'vec4'>('marks', 'vec4')
     const past = this.skull.onSkin({ direction: toLamp, facing: normalView.dot(toLamp), haired: this.haired, scalp: smoothstep(0.35, 0.8, marks.x), ear: smoothstep(0.7, 0.95, marks.y), cavity: marks.z })
     const light = { ...input, lightColor: (input.lightColor as THREE.Node<'vec3'>).mul(past) } as typeof input
-    const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'> } }
+    const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'>; directSpecular: THREE.Node<'vec3'> } }
+    // Seen at a low angle even dull skin would mirror the lamp behind it as a white line or a grey bloom: most of that is left out, and its light in the colour of the skin stays.
+    const shine = [reflectedLight.directSpecular, this.clearcoatSpecularDirect as THREE.Node<'vec3'>], before = shine.map((s) => s.toVar()), kept = this.skull.behind(toLamp).mul(-0.8).add(1)
     super.direct(light, builder)
+    shine.forEach((s, i) => s.assign(mix(before[i], s, kept)))
     const nl = normalView.dot(lightDirection)
     // Red travels furthest below the surface, so the shade line turns warm instead of grey.
     const wrap = vec3(0.17, 0.09, 0.05)
@@ -35,6 +41,7 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
   skull = blocker()
   /** 1 when hair stands on the scalp */
   haired = uniform(0)
+  receivedShadowPositionNode = offSurface()
   setupLightingModel() {
     return new SkinLightingModel(this.skull, this.haired)
   }
@@ -68,18 +75,12 @@ const raised = Fn(([dx, dy]: [Float, Float]) => {
   return det.abs().mul(normalView).sub(det.sign().mul(dx.mul(r1).add(dy.mul(r2)))).normalize()
 })
 
-/**
- * How much of what the skin would mirror is hidden by the neck, taken as an upright column.
- * Without it the lower edge of the jaw, seen at a grazing angle, mirrors a room that the neck stands in front of.
- * `neck`: how far forward its axis is, its radius, and the height it reaches, from the chest up; radius 0 is no neck.
- */
-function behindNeck(neck: THREE.Node<'vec3'>) {
-  const at = modelWorldMatrixInverse.mul(vec4(positionWorld, 1)).xyz.sub(vec3(0, 0, neck.x))
-  const ray = modelWorldMatrixInverse.mul(vec4(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld), 0)).xyz
-  const travel = at.xz.dot(ray.xz).negate().div(ray.xz.dot(ray.xz).max(1e-4))
-  const nearest = at.add(ray.mul(travel))
-  return smoothstep(neck.y.mul(1.15), neck.y.mul(0.25), nearest.xz.length()).mul(smoothstep(0, 0.04, travel)).mul(smoothstep(neck.z.add(0.04), neck.z.sub(0.03), nearest.y)).mul(smoothstep(neck.z.sub(0.2), neck.z.sub(0.12), nearest.y)).mul(step(0.001, neck.y))
-}
+/** The lines of a palm as arcs, in lengths of the palm from the wrist: towards the fingers, then towards the thumb. */
+const PALM: { centre: [number, number]; radius: number; middle: [number, number]; ends: number; deep: number }[] = [
+  { centre: [1.398, -0.479], radius: 0.587, middle: [-0.924, 0.382], ends: 0.845, deep: 0.75 },
+  { centre: [-0.328, 0.274], radius: 1.098, middle: [0.928, -0.373], ends: 0.962, deep: 0.8 },
+  { centre: [0.391, 0.482], radius: 0.483, middle: [0.05, -0.999], ends: 0.694, deep: 1 },
+]
 
 export function skinMaterial() {
   const material = new SkinMaterial()
@@ -89,7 +90,9 @@ export function skinMaterial() {
   const p = positionGeometry // the rest pose, so nothing swims when the body moves
   // Lines of age: the head frame's origin with how old the skin is, the outer corner of the left eye, what is this person's own.
   const frame = uniform(new THREE.Vector4()), corner = uniform(new THREE.Vector3()), own = uniform(new THREE.Vector4())
-  const mouth = uniform(new THREE.Vector3()), neck = uniform(new THREE.Vector3())
+  const mouth = uniform(new THREE.Vector3())
+  // The left hand at rest: its wrist and the length of its palm, the way to the fingers and the way to the thumb. The right one mirrors it.
+  const hand = { wrist: uniform(new THREE.Vector4(9, 9, 9, 1)), along: uniform(new THREE.Vector3(1, 0, 0)), across: uniform(new THREE.Vector3(0, 1, 0)) }
   const q = p.sub(frame.xyz), old = frame.w
 
   // stubble, thin, cavity, lip; then pores, lines, oil, uneven
@@ -135,33 +138,62 @@ export function skinMaterial() {
   const under = groove(from.y.mul(2300).add(from.x.mul(from.x).mul(-5200)).add(wander.mul(1.2)), 3).mul(smoothstep(-0.004, -0.008, from.y)).mul(smoothstep(-0.021, -0.012, from.y))
     .mul(smoothstep(-0.031, -0.024, from.x)).mul(smoothstep(0.006, -0.002, from.x)).mul(smoothstep(0.03, 0.05, q.z)).mul(0.14)
   const purse = groove(q.x.mul(2100).add(wander.mul(2)), 4).mul(smoothstep(0.0195, 0.016, q.y.sub(mouth.y).abs())).mul(smoothstep(0.024, 0.017, q.x.abs())).mul(smoothstep(0.05, 0.08, q.z)).mul(lip.oneMinus()).mul(0.1)
-  const collar = groove(q.y.mul(310).add(q.x.mul(q.x).mul(500)).add(wander.mul(1.3)).add(own.x), 26).mul(smoothstep(-0.112, -0.122, q.y)).mul(smoothstep(-0.02, 0.03, q.z)).mul(0.8)
+  const collar = groove(q.y.mul(310).add(q.x.mul(q.x).mul(500)).add(wander.mul(1.3)).add(own.x), 26).mul(smoothstep(-0.112, -0.122, q.y)).mul(smoothstep(-0.19, -0.17, q.y)).mul(smoothstep(0.075, 0.055, q.x.abs())).mul(smoothstep(-0.02, 0.03, q.z)).mul(0.8)
   const lines = forehead.mul(own.z).add(crow.mul(own.w)).add(frown.mul(0.8)).add(under).add(purse.mul(smoothstep(0.45, 0.9, old))).add(collar).mul(broken).mul(smoothstep(0.05, 0.85, old))
-  const depth = lines.mul(-0.00028)
+  // The palm folds along three curves, which end before the wrist.
+  const side = vec3(p.x.sign(), 1, 1), reach = p.mul(side).sub(hand.wrist.xyz).div(hand.wrist.w), onPalm = vec2(reach.dot(hand.along), reach.dot(hand.across)).add(wander.mul(0.012))
+  const inside = smoothstep(0.15, 0.55, normalGeometry.mul(side).dot(hand.along.cross(hand.across))).mul(smoothstep(1.3, 1.2, reach.length()))
+  const palm = PALM.map(({ centre, radius, middle, ends, deep }) => {
+    const out = onPalm.sub(vec2(...centre)), long = out.length()
+    return smoothstep(0.017, 0.002, long.sub(radius).abs()).mul(smoothstep(ends, ends + (1 - ends) * 0.4, out.dot(vec2(...middle)).div(long))).mul(deep)
+  }).reduce<Float>((sum, s) => sum.max(s), float(0)).mul(inside)
+  const depth = lines.mul(-0.00028).sub(palm.mul(0.0003))
 
-  const ragged = blotch.mul(0.00045)
-  const spots = moles.map(({ place, tone }) => smoothstep(place.w, place.w.mul(0.5), p.distance(place.xyz).add(ragged)).mul(step(0.00001, place.w)).mul(tone))
-  const mole = spots.reduce<Float>((sum, s) => sum.max(s), float(0))
-  const raise = depth.add(mole.mul(0.0003))
-  material.normalNode = raised(relief.dot(p.dFdx()).add(raise.dFdx()), relief.dot(p.dFdy()).add(raise.dFdy()))
+  // Each mole is a low round dome that fades out into the skin; on a small picture it widens to the size of a pixel instead of breaking into squares.
+  const pixel = p.fwidth().length(), wobble = blotch.mul(0.35).add(1)
+  const domes = moles.map(({ place, tone }) => {
+    const out = p.sub(place.xyz), long = out.length().max(1e-6), wide = place.w.mul(0.65).add(pixel), t = place.w.add(pixel.mul(0.5)).sub(long.mul(wobble)).div(wide).clamp(0, 1), there = step(0.00001, place.w)
+    return { cover: t.mul(t).mul(t.mul(-2).add(3)).mul(there), tone, slope: out.div(long).mul(t.mul(t.oneMinus()).mul(place.w.div(wide)).mul(tone).mul(there).mul(-0.9)) }
+  })
+  const mole = domes.reduce<Float>((sum, { cover }) => sum.max(cover), float(0)), toned = domes.reduce<Float>((sum, { cover, tone }) => sum.max(cover.mul(tone)), float(0))
+  const steep = domes.reduce<Vec3>((sum, { slope }) => sum.add(slope), relief)
+  material.normalNode = raised(steep.dot(p.dFdx()).add(depth.dFdx()), steep.dot(p.dFdy()).add(depth.dFdy()))
 
   // Blood and pigment in small uneven patches on top of what each vertex carries.
   const flush = blotch.mul(grain.w.mul(0.5).add(0.5))
   const skin = albedo
     .mul(vec3(flush.mul(0.05).add(1), flush.mul(-0.1).add(1), flush.mul(-0.09).add(1)))
-    .mul(pore.mul(grain.x).mul(-0.3).add(1)).mul(lines.mul(vec3(-0.08, -0.13, -0.15)).add(1))
+    .mul(pore.mul(grain.x).mul(-0.3).add(1)).mul(lines.mul(vec3(-0.08, -0.13, -0.15)).add(1)).mul(palm.mul(vec3(-0.16, -0.3, -0.32)).add(1))
     .mul(mix(vec3(1), upright.w.abs().mul(-0.25).add(1).mul(mix(vec3(1), vec3(0.92, 0.72, 0.74), wet)), lip))
   // Cut hair under the skin: a cool tone, a little denser at the pores.
   const shadow = mix(skin.mul(vec3(0.62, 0.66, 0.72)), hair, 0.25)
   const cover = marks.x.mul(blotch.mul(0.25).add(pore.mul(0.5)).add(0.62)).clamp(0, 1)
-  material.colorNode = mix(mix(skin, shadow, cover), albedo.mul(vec3(0.2, 0.12, 0.09)), mole).mul(marks.z.mul(-0.38).add(1))
+  material.colorNode = mix(mix(skin, shadow, cover), albedo.mul(mix(vec3(0.72, 0.5, 0.4), vec3(0.2, 0.12, 0.09), toned)), mole.mul(toned.mul(0.3).add(0.7))).mul(marks.z.mul(-0.38).add(1))
 
-  material.roughnessNode = float(0.6).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.15))
-  const open = behindNeck(neck).oneMinus()
-  material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.1)).mul(marks.z.oneMinus()).mul(open)
+  // Below the jaw the skin has little oil: it is duller there than on the face.
+  const dull = smoothstep(0.15, 0.05, grain.z)
+  material.roughnessNode = float(0.6).add(dull.mul(0.1)).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.06))
+  // The lower edge of the jaw, seen at a grazing angle, does not mirror what the neck stands in front of. Skin that faces up has the open room before it.
+  // Skin is rough: what it mirrors lies spread between the mirrored view and straight ahead of it.
+  // Straight down stands the body itself, whichever way the mirrored view leans.
+  const mirrored = reflect(positionViewDirection.negate(), normalView).add(normalView).normalize() as Vec3
+  const beneath = smoothstep(-0.5, -0.85, cameraWorldMatrix.mul(vec4(mirrored, 0)).y)
+  const blocked = material.skull.open(mirrored).oneMinus().max(beneath)
+  // Neck, chest and shirt still give a little light back.
+  const open = blocked.mul(smoothstep(0, -0.3, normalGeometry.y)).mul(0.85).oneMinus()
+  material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.04)).mul(marks.z.oneMinus()).mul(open)
   material.clearcoatRoughness = 0.35
-  material.specularIntensityNode = marks.z.mul(-0.95).add(1).mul(pore.mul(grain.x).mul(-0.5).add(1)).mul(open)
+  material.specularIntensityNode = marks.z.mul(-0.95).add(1).mul(pore.mul(grain.x).mul(-0.5).add(1)).mul(dull.mul(-0.45).add(1)).mul(open)
   material.ior = 1.4
   material.aoNode = marks.z.mul(-0.6).add(1)
-  return { material, hair, moles, frame, corner, own, mouth, neck }
+  return {
+    material, hair, moles, frame, corner, own, mouth,
+    /** where the hands are, from the joints of the body at rest */
+    hold(rest: At[]) {
+      const at = (name: string) => new THREE.Vector3(...rest[bone(name)]), wrist = at('hand_l'), along = at('middle_01_l').sub(wrist), across = at('index_01_l').sub(at('pinky_01_l'))
+      hand.wrist.value.set(...wrist.toArray(), along.length())
+      hand.along.value.copy(along.normalize())
+      hand.across.value.copy(across.addScaledVector(hand.along.value, -across.dot(hand.along.value)).normalize())
+    },
+  }
 }

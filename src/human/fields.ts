@@ -1,19 +1,32 @@
 /** What a developer may say about a person, with its range and unit: the checks, `describe()` and the documentation all read this. */
-import { BEARDS, CURLS, CUTS, SHADE_NAMES } from '../hair/spec.ts'
+import { BEARDS, CURLS, CUTS, LOSS_NAMES, SHADE_NAMES } from '../hair/spec.ts'
 import { READY, STYLE_NAMES, type StyleName } from '../hair/styles.ts'
 import { clamp, createPerson as fill, limits, ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, weightOf, type Origins, type Person, type Proportions, type Range, type Skin } from '../person/person.ts'
 import { weightRange, withSex, withWeight } from '../person/range.ts'
 
+/** Outside, the names are spelled as in America; the record of a person still has them as `src/hair/spec.ts` does. */
+const SPELLED = { grey: 'gray', moustache: 'mustache' } as const
+type Spelled<Name extends string> = Exclude<Name, keyof typeof SPELLED> | (Name extends keyof typeof SPELLED ? (typeof SPELLED)[Name] : never)
+type Color = Spelled<(typeof SHADE_NAMES)[number]>
+type Beard = Spelled<(typeof BEARDS)[number]>
+const out = <Name extends string>(name: Name) => (SPELLED[name as keyof typeof SPELLED] ?? name) as Spelled<Name>, back = (name: string) => Object.entries(SPELLED).find(([, ours]) => ours === name)?.[0] ?? name
+const COLORS = SHADE_NAMES.map(out), BEARD_NAMES = BEARDS.map(out)
+const kept = ({ color, beard, ...hair }: HairOptions): Record<string, string> => ({ ...(hair as Record<string, string>), ...(color && { colour: back(color) }), ...(beard && { beard: back(beard) }) })
+const told = ({ colour, beard, ...hair }: Record<string, string>): HairOptions => ({ ...hair, ...(colour && { color: out(colour) as Color }), ...(beard && { beard: out(beard) as Beard }) })
+
 export interface HairOptions {
   /** how the hair grows */
   type?: (typeof CURLS)[number]
-  /** a cut by name; `describe().hair.style` lists them. It decides the length. */
+  /** a cut by name; docs/parameters.md lists them. It decides the length. */
   style?: StyleName
   /** used when no `style` is given */
   length?: (typeof CUTS)[number]
-  colour?: (typeof SHADE_NAMES)[number]
+  /** as it is now; `'gray'` is a head of gray hair */
+  color?: Color
   /** men only */
-  beard?: (typeof BEARDS)[number]
+  beard?: Beard
+  /** How much hair is lost: bare temples, a thin crown as well, or only the ring at the sides left. Women thin evenly over the top. Left out, the seed draws it by age. */
+  loss?: (typeof LOSS_NAMES)[number]
 }
 
 export interface PersonOptions {
@@ -23,7 +36,7 @@ export interface PersonOptions {
   sex?: 'female' | 'male' | number
   /** years, 18 to 90 */
   age?: number
-  /** barefoot, in metres: 1.40 to 1.92 for women, 1.50 to 2.08 for men */
+  /** barefoot, in meters: 1.40 to 1.92 for women, 1.50 to 2.08 for men */
   height?: number
   /** kilograms. The range follows from the height; the error names it. */
   weight?: number
@@ -42,9 +55,10 @@ export interface PersonOptions {
   hair?: HairOptions
 }
 
+/** One option of a person, as `describe` tells it. */
 export interface Field { name: string; about: string; unit?: string; female?: Range; male?: Range; values?: readonly string[] }
 
-const HAIR = { type: CURLS, style: STYLE_NAMES, length: CUTS, colour: SHADE_NAMES, beard: BEARDS } as const
+const HAIR = { type: CURLS, style: STYLE_NAMES, length: CUTS, color: COLORS, beard: BEARD_NAMES, loss: LOSS_NAMES } as const
 const SEEDS: Range = [0, 0xffffffff], SHARE: Range = [0, 1]
 const women = limits(30, 0), men = limits(30, 1)
 
@@ -66,8 +80,9 @@ const FIELDS: Field[] = [
   { name: 'hair.type', about: 'How the hair grows.', values: CURLS },
   { name: 'hair.style', about: 'A cut by name.', values: STYLE_NAMES },
   { name: 'hair.length', about: 'A length, when no style is given.', values: CUTS },
-  { name: 'hair.colour', about: 'Colour of the hair.', values: SHADE_NAMES },
-  { name: 'hair.beard', about: 'Beard, men only.', values: BEARDS },
+  { name: 'hair.color', about: 'Color of the hair.', values: COLORS },
+  { name: 'hair.beard', about: 'Beard, men only.', values: BEARD_NAMES },
+  { name: 'hair.loss', about: 'How much hair is lost. Women thin evenly over the top.', values: LOSS_NAMES },
 ]
 
 /** Every option of a person with its range, as plain data. `finishedStyles` are the cuts that look right today; the others can be asked for and are still rough. */
@@ -105,7 +120,7 @@ export function createPerson(options: PersonOptions = {}): Person {
   inside('sex', sex, SHARE)
   const own = fill(seed, { sex }).sex, range = limits(30, own), who = options.sex === undefined ? ` This seed gives a ${own ? 'man' : 'woman'}; say sex to choose.` : ''
   inside('age', options.age, range.age)
-  inside('height', options.height, range.height, ` Heights are in metres.${who}`)
+  inside('height', options.height, range.height, ` Heights are in meters.${who}`)
   inside('fat', fat, range.fat, ` Fat is a share of the weight.${who}`)
   inside('muscle', muscle, range.muscle, who)
   inside('fatPattern', options.fatPattern, SHARE)
@@ -124,7 +139,7 @@ export function createPerson(options: PersonOptions = {}): Person {
     if (value !== undefined && !(names as readonly string[]).includes(value)) throw new RangeError(`hair.${key} is ${JSON.stringify(value)}. It can be ${list(names)}.`)
   }
 
-  const person = fill(seed, { sex, age: options.age, height: options.height, fat, muscle, fatPattern: options.fatPattern, proportions, skin, origins, hair: { ...hair } })
+  const person = fill(seed, { sex, age: options.age, height: options.height, fat, muscle, fatPattern: options.fatPattern, proportions, skin, origins, hair: kept(hair) })
   return weight === undefined ? person : weighing(person, weight, fat, muscle, who)
 }
 
@@ -146,7 +161,7 @@ function weighing(person: Person, weight: number, fat?: number, muscle?: number,
 
 /**
  * The same person with something changed: what you do not name stays as it was. Fat and muscle stay when the height changes, so the weight follows.
- * @example changePerson(ana, { weight: 72 })
+ * @example changePerson(ana.person, { weight: 72 })
  */
 export function changePerson(person: Person, { weight, ...what }: Omit<PersonOptions, 'seed'>): Person {
   if ('seed' in what) throw new TypeError('Another seed is another person. Make them with createPerson or people.add.')
@@ -155,7 +170,7 @@ export function changePerson(person: Person, { weight, ...what }: Omit<PersonOpt
   const { seed, age, height, fat, muscle, fatPattern, proportions, skin, origins, hair } = now
   const next = createPerson({
     seed, age, height: clamp(height, ...range.height), fat: clamp(fat, ...range.fat), muscle: clamp(muscle, ...range.muscle), fatPattern, origins, ...what, sex,
-    proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...(hair as HairOptions), ...what.hair },
+    proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...told(hair), ...what.hair },
   })
   if (weight === undefined) return next
   if (what.fat !== undefined && what.muscle !== undefined) throw new TypeError(THREE_GIVEN)

@@ -35,8 +35,9 @@ const SPINE = S, NECK = S + 1, SHOULDER = S + 2, UPPER = S + 3, LOWER = S + 4, H
 const BONE = { shoulder: bone('upperarm_l'), elbow: bone('lowerarm_l'), wrist: bone('hand_l'), hip: bone('thigh_l'), knee: bone('calf_l'), ankle: bone('foot_l') }
 const FORM = T.forms, FIRST = Math.min(...Object.values(FORM))
 const bones = read(T.bones), BONE_COLUMNS = FIRST - S + 1
-const packed = read(T.volume), cube = new Float64Array(C ** 3)
-for (let i = 0, o = 0; i < C; i++) for (let j = i; j < C; j++) for (let k = j; k < C; k++, o++) for (const [a, b, c] of [[i, j, k], [i, k, j], [j, i, k], [j, k, i], [k, i, j], [k, j, i]]) cube[(a * C + b) * C + c] = packed[o]
+/** What the product of three numbers adds to the volume, each three once, in the order i <= j <= k. */
+const cubic = Float64Array.from(read(T.volume))
+for (let i = 0, o = 0; i < C; i++) for (let j = i; j < C; j++) for (let k = j; k < C; k++, o++) cubic[o] *= i === k ? 1 : i === j || j === k ? 3 : 6
 
 type Ring = keyof typeof T.rings
 type Point = keyof typeof T.points
@@ -63,24 +64,27 @@ export function bonePlace(index: number, x: ArrayLike<number>): Vec3 {
   return [at(0), at(1), at(2)]
 }
 
-/** The volume and, if asked, how it changes with every number. */
-export function volume(x: Float64Array, slope?: Float64Array): number {
+/** The volume, and how it changes with every number. */
+export function volume(x: Float64Array, slope: Float64Array): number {
+  slope.fill(0)
   let sum = 0
-  for (let i = 0; i < C; i++) {
-    let row = 0
-    for (let j = 0; j < C; j++) {
-      if (!x[j]) continue
-      let inner = 0
-      for (let k = 0, o = (i * C + j) * C; k < C; k++) inner += x[k] * cube[o + k]
-      row += x[j] * inner
+  for (let i = 0, o = 0; i < C; i++) for (let j = i; j < C; j++) {
+    const both = x[i] * x[j]
+    let inner = 0
+    for (let k = j; k < C; k++, o++) {
+      inner += cubic[o] * x[k]
+      slope[k] += cubic[o] * both
     }
-    if (slope) slope[i] = 3 * row
-    sum += x[i] * row
+    slope[i] += inner * x[j]
+    slope[j] += inner * x[i]
+    sum += inner * both
   }
   return sum
 }
 
-const px = new Float64Array(400), py = new Float64Array(400)
+const px = new Float64Array(400), py = new Float64Array(400), hull = new Uint16Array(400)
+/** the points of each ring from left to right, as the last person had them: the next one is almost in order */
+const ORDER = Object.fromEntries(Object.entries(RINGS).map(([name, u]) => [name, Uint16Array.from({ length: u.length / (C * 2) }, (_, i) => i)])) as Record<Ring, Uint16Array>
 /** Tape around a ring, how wide the ring is along both its axes and, if asked, how the tape and the width change with every number. */
 export function tape(name: Ring, x: Float64Array, slope?: Float64Array, widening?: Float64Array, deepening?: Float64Array): { girth: number; wide: number; deep: number } {
   const u = RINGS[name], count = u.length / (C * 2)
@@ -90,27 +94,35 @@ export function tape(name: Ring, x: Float64Array, slope?: Float64Array, widening
     px[i] = a
     py[i] = b
   }
-  const order = Array.from({ length: count }, (_, i) => i).sort((a, b) => px[a] - px[b] || py[a] - py[b]), hull: number[] = []
-  for (const list of [order, order.slice().reverse()]) {
-    const from = hull.length
-    for (const i of list) {
-      while (hull.length > from + 1) {
-        const a = hull[hull.length - 2], b = hull[hull.length - 1]
+  const order = ORDER[name]
+  for (let n = 1; n < count; n++) {
+    const i = order[n]
+    let at = n
+    for (; at && (px[order[at - 1]] > px[i] || (px[order[at - 1]] === px[i] && (py[order[at - 1]] > py[i] || (py[order[at - 1]] === py[i] && order[at - 1] > i)))); at--) order[at] = order[at - 1]
+    order[at] = i
+  }
+  let long = 0
+  for (const way of [1, -1]) {
+    const from = long
+    for (let n = 0; n < count; n++) {
+      const i = order[way > 0 ? n : count - 1 - n]
+      while (long > from + 1) {
+        const a = hull[long - 2], b = hull[long - 1]
         if ((px[b] - px[a]) * (py[i] - py[a]) - (py[b] - py[a]) * (px[i] - px[a]) > 0) break
-        hull.pop()
+        long--
       }
-      hull.push(i)
+      hull[long++] = i
     }
-    hull.pop()
+    long--
   }
   let girth = 0, low = 0, high = 0
-  hull.forEach((i, q) => {
-    const j = hull[(q + 1) % hull.length], dx = px[j] - px[i], dy = py[j] - py[i], length = Math.hypot(dx, dy)
+  for (let q = 0; q < long; q++) {
+    const i = hull[q], j = hull[(q + 1) % long], dx = px[j] - px[i], dy = py[j] - py[i], length = Math.hypot(dx, dy)
     girth += length
     if (q === 0 || py[i] < py[low]) low = i
     if (q === 0 || py[i] > py[high]) high = i
     if (slope && length > 1e-12) for (let c = 0, a = i * C * 2, b = j * C * 2; c < C; c++, a += 2, b += 2) slope[c] += (dx * (u[b] - u[a]) + dy * (u[b + 1] - u[a + 1])) / length
-  })
+  }
   const first = order[0], last = order[count - 1]
   if (widening) for (let c = 0; c < C; c++) widening[c] = u[(last * C + c) * 2] - u[(first * C + c) * 2]
   if (deepening) for (let c = 0; c < C; c++) deepening[c] = u[(high * C + c) * 2 + 1] - u[(low * C + c) * 2 + 1]

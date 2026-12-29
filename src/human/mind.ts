@@ -6,6 +6,7 @@ import type { Command, Frame } from '../motion/mover.ts'
 import { move, type Moving, type Shared } from '../motion/moves.ts'
 import { createRig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
+import type { Worn } from '../motion/worn.ts'
 import type { Person } from '../person/person.ts'
 import { createRng } from '../person/rng.ts'
 import type { Action, Actions, Flight, Job, Spot, Target, Vec3 } from './act.ts'
@@ -38,6 +39,7 @@ export class Mind {
   private now!: Frame
   private origin!: Vec3
   private turn = 0
+  private worn?: Worn
   private job?: Running
   private breath: number
   private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
@@ -61,7 +63,13 @@ export class Mind {
     this.origin = [...at]
     this.turn = facing
     this.mover = move(createRig(this.measures), this.person, this.from)
+    this.mover.wear(this.worn)
     this.before = this.now = this.mover.advance(0)
+  }
+
+  /** How high their clothes lie over a thigh, for the hands of a crouch. */
+  wear(lap: Worn['lap']): void {
+    if (lap && lap !== this.worn?.lap) this.mover.wear((this.worn = { lap }))
   }
 
   /** Where the frame that the pose is written in stands in the world. */

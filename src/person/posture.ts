@@ -111,14 +111,25 @@ export function carried(bend: Bend, b: number, p: Vec3): Vec3 {
 /** The same for a skin that hangs on several bones. */
 export function carry(bend: Bend, positions: Float32Array, skinIndex: ArrayLike<number>, skinWeight: ArrayLike<number>, count: number): void {
   for (let v = 0; v < count; v++) {
-    const p: Vec3 = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]], sum: Vec3 = [0, 0, 0]
+    let trunkShare = 0, legShare = 0, armShare = 0, headShare = 0
     for (let k = v * 4; k < v * 4 + 4; k++) {
-      const w = skinWeight[k]
-      if (!w) continue
-      const q = carried(bend, skinIndex[k], p)
-      for (let c = 0; c < 3; c++) sum[c] += w * q[c]
+      const part = PART[skinIndex[k]]
+      if (part === 'trunk') trunkShare += skinWeight[k]
+      else if (part === 'leg') legShare += skinWeight[k]
+      else if (part === 'arm') armShare += skinWeight[k]
+      else headShare += skinWeight[k]
     }
-    positions.set(sum, v * 3)
+    if (legShare === 1) continue
+    const o = v * 3, rest = legShare + armShare + headShare
+    let x = positions[o] * rest, y = positions[o + 1] * rest + armShare * bend.arm[1] + headShare * bend.head[1], z = positions[o + 2] * rest + armShare * bend.arm[2] + headShare * bend.head[2]
+    if (trunkShare) {
+      const q = trunk(bend, [positions[o], positions[o + 1], positions[o + 2]])
+      x += trunkShare * q[0]
+      y += trunkShare * q[1]
+      z += trunkShare * q[2]
+    }
+    positions[o] = x
+    positions[o + 1] = y
+    positions[o + 2] = z
   }
 }
-

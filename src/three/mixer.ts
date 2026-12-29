@@ -12,6 +12,8 @@ export interface Mixer {
   /** position, then normal, 6 per vertex */
   live: THREE.InterleavedBuffer
   mix(pose: Pose, weights?: Record<string, number>): void
+  /** after the skin and the resting joints were changed in place */
+  reshape(scale: number): void
 }
 
 /** Where the skin of one person is before the bones turn it; everybody goes through these one after the other. */
@@ -89,28 +91,45 @@ interface Faces {
   read: Uint32Array
 }
 
-const NECK = bone('neck_01'), CLAVICLES = [bone('clavicle_l'), bone('clavicle_r')]
+const NECK = bone('neck_01'), CLAVICLE = [bone('clavicle_l'), bone('clavicle_r')]
+
+function listed(marks: Uint8Array): Uint32Array {
+  const list = new Uint32Array(marks.length)
+  let n = 0
+  for (let v = 0; v < marks.length; v++) if (marks[v]) list[n++] = v
+  return list.slice(0, n)
+}
 
 function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex }: Relax): Faces {
-  const count = positions.length / 3, [pulled, moves, turns, read] = [0, 0, 0, 0].map(() => new Uint8Array(count)), groups: number[][] = [[], [], []]
-  for (const v of folds.vertex) moves[v] = 1
+  const count = positions.length / 3, pulled = new Uint8Array(count), moves = new Uint8Array(count), turns = new Uint8Array(count), read = new Uint8Array(count), [left, right] = CLAVICLE, kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
+  moves.set(folds.moved.subarray(0, count))
   for (const v of vertex) pulled[v] = moves[v] = 1
   // the foot of the neck, where a raised arm lifts the collar bone against it
   for (let v = 0; v < count; v++) {
-    const bones = [0, 1, 2, 3].filter((k) => skinWeight[v * 4 + k] > 0).map((k) => skinIndex[v * 4 + k])
-    if (bones.includes(NECK) && CLAVICLES.some((b) => bones.includes(b))) pulled[v] = 1
+    let neck = false, clavicle = false
+    for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k] > 0) {
+      if (skinIndex[k] === NECK) neck = true
+      else if (skinIndex[k] === left || skinIndex[k] === right) clavicle = true
+    }
+    if (neck && clavicle) pulled[v] = 1
   }
-  const some = (of: Uint8Array, i: number) => of[indices[i]] + of[indices[i + 1]] + of[indices[i + 2]], mark = (of: Uint8Array, i: number) => (of[indices[i]] = of[indices[i + 1]] = of[indices[i + 2]] = 1)
   for (let i = 0; i < indices.length; i += 3) {
-    if (some(moves, i)) mark(turns, i)
-    if (some(pulled, i)) mark(read, i)
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2]
+    if (moves[a] || moves[b] || moves[c]) turns[a] = turns[b] = turns[c] = 1
+    if (pulled[a] || pulled[b] || pulled[c]) read[a] = read[b] = read[c] = 1
   }
   for (let i = 0; i < indices.length; i += 3) {
-    const n = some(pulled, i)
-    if (n || some(turns, i)) groups[n === 3 ? 2 : +(n > 0)].push(indices[i], indices[i + 1], indices[i + 2])
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2], n = pulled[a] + pulled[b] + pulled[c]
+    // away from the shoulders, touching them, wholly in them, or never turned
+    sizes[(kind[i / 3] = n === 3 ? 2 : n ? 1 : turns[a] || turns[b] || turns[c] ? 0 : 3)] += 3
   }
-  const border = groups[0].length, listed = (keep: (v: number) => number | boolean) => Uint32Array.from(pulled.keys()).filter(keep)
-  return { faces: Uint32Array.from(groups.flat()), border, inside: border + groups[1].length, turning: listed((v) => turns[v] && !pulled[v]), pulled: listed((v) => pulled[v]), read: listed((v) => read[v]) }
+  const border = sizes[0], inside = border + sizes[1], faces = new Uint32Array(inside + sizes[2]), to = [0, border, inside]
+  for (let i = 0; i < indices.length; i += 3) {
+    const k = kind[i / 3]
+    if (k < 3) for (let c = 0; c < 3; c++) faces[to[k]++] = indices[i + c]
+  }
+  for (let v = 0; v < count; v++) if (pulled[v]) turns[v] = 0
+  return { faces, border, inside, turning: listed(turns), pulled: listed(pulled), read: listed(read) }
 }
 
 export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale: number, shapes: Record<string, Shape>): Mixer {
@@ -143,6 +162,10 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
 
   return {
     live,
+    reshape(next) {
+      scale = next
+      stood.fill(NaN)
+    },
     mix(pose, weights = {}) {
       const moved = moves(pose), breathed = breathes(weights)
       if (!moved && !breathed) return

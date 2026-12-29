@@ -1,5 +1,5 @@
 // Strands -> camera facing ribbons: what the renderer draws, with how deep each point lies in the hair.
-import type { V3 } from '../head/math.ts'
+import { smoothstep, type V3 } from '../head/math.ts'
 import { bone } from '../body/skeleton.ts'
 import type { Measures } from '../person/measure.ts'
 import { COVER, Column, isFlat, isRope, type Strand } from './strand.ts'
@@ -20,6 +20,8 @@ export interface Ribbons {
   /** how many of the indices belong to ropes, and to ropes and stubble */
   ropes: number
   stubble: number
+  /** where the single hairs begin that follow all locks; the end of the list if they are mixed with them */
+  singles: number
   /** only on lashes: lid and place along its edge, so that they can follow a moving lid */
   edge?: Float32Array
   skinIndex: Uint16Array
@@ -125,6 +127,12 @@ export interface RibbonOptions {
   mixed?: boolean
   /** neighbours lie side by side and shine as one */
   sleek?: boolean
+  /** pulled tight: each lock lies at a slightly different angle, as a tangent */
+  taut?: number
+  /** the first locks of the list cover the whole head by themselves, wide ones before narrow ones */
+  covers?: boolean
+  /** triangles it may have at most; past that it loses strands and the others grow as much wider */
+  most?: number
 }
 
 /** The points of a strand that its shape needs: leaving out the others moves it by less than `close`. */
@@ -148,6 +156,8 @@ function shaped(p: number[], close: number, turn: number): number[] {
   return kept
 }
 
+/** hair that light crosses at least in a loc, however far it hangs from the others */
+const SOLID = 4
 /** Locs and twists end round. */
 const blunt = (column: number) => column === Column.loc || column === Column.twist
 
@@ -185,33 +195,72 @@ const SOFT = 0.022
 /** metres over which neighbouring locks shine as one, and how much of the direction they share */
 const AROUND = 0.012, TOGETHER = 0.7
 
-/** Every part of the list holds a fair share of the locks, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
-function fair(strands: Strand[], mixed: boolean): Strand[] {
-  const turn = (i: number) => (i * 0.6180339887) % 1
+/** how early in the list the last of the locks along the hairline comes */
+const LINED = 0.25
+
+/** Every part of the list holds a fair share of the locks, those along the hairline all early, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
+function fair(strands: Strand[], mixed: boolean, covers: boolean): Strand[] {
+  const early = covers ? covering(strands) : undefined
+  const turn = (i: number) => (early?.get(i) ?? (i * 0.6180339887) % 1) * (strands[i].lines ? LINED : 1)
   return strands.map((s, i) => ({ s, at: turn(i) + (s.edge ? s.edge[0] % 2 : s.column === Column.hair && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false }: RibbonOptions): Ribbons {
-  const strands = fair(grown, mixed), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close : s.phase !== undefined ? 0 : close, turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
+/** Which strands stay, and how much wider, so that they are `most` triangles together; none if all fit. Locks and single hairs lose the same share, ropes and stubble nothing. */
+function under(most: number, strands: Strand[], kept: number[][]): [number, number][] | undefined {
+  const cost = (i: number) => (kept[i].length - 1) * 2, group = (s: Strand) => (isRope(s.column) || isFlat(s.column) ? 0 : s.column === Column.hair ? 2 : 1), whole = [0, 0, 0], used = [0, 0, 0]
+  strands.forEach((s, i) => (whole[group(s)] += cost(i)))
+  const share = (most - whole[0]) / (whole[1] + whole[2])
+  if (share >= 1) return
+  return strands.flatMap((s, i): [number, number][] => { const g = group(s); return !g ? [[i, 1]] : (used[g] += cost(i)) <= share * whole[g] ? [[i, 1 / share]] : [] })
+}
+
+/** Each next lock is the one that lies furthest from all before it, by its root and its middle; 0..1 for each lock. Picked by chance, a few would leave slits. */
+function covering(strands: Strand[]): Map<number, number> {
+  const locks = strands.flatMap((s, i) => (s.column < Column.hair ? [i] : [])), count = locks.length, turns = new Map<number, number>()
+  const spots = new Float32Array(count * 6), wide = locks.map((i) => strands[i].width), far = new Float32Array(count).fill(1)
+  locks.forEach((i, k) => { const p = strands[i].points, middle = Math.floor(p.length / 6) * 3; for (let c = 0; c < 3; c++) (spots[k * 6 + c] = p[c]), (spots[k * 6 + 3 + c] = p[middle + c]) })
+  for (let done = 0, next = 0; done < count; done++) {
+    turns.set(locks[next], done / count)
+    far[next] = -1
+    const from = next * 6
+    let most = -1
+    for (let k = 0; k < count; k++) {
+      if (far[k] < 0) continue
+      let d = 0
+      for (let c = 0; c < 6; c++) d += (spots[k * 6 + c] - spots[from + c]) ** 2
+      if (d < far[k]) far[k] = d
+      const worth = far[k] * wide[k]
+      if (worth > most) (most = worth), (next = k)
+    }
+  }
+  return turns
+}
+
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, taut = 0, covers = false, most = Infinity }: RibbonOptions): Ribbons {
+  let strands = fair(grown, mixed, covers), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
+  const stays = under(most, strands, kept)
+  if (stays) (strands = stays.map(([i, wide]) => ({ ...strands[i], width: strands[i].width * wide }))), (turns = stays.map(([i]) => turns[i])), (kept = stays.map(([i]) => kept[i]))
   let points = 0
   for (const k of kept) points += k.length
   const verts = points * 2
   const out: Ribbons = {
     positions: new Float32Array(verts * 3), tangents: new Float32Array(verts * 3), mass: new Float32Array(verts * 4), hair: new Float32Array(verts * 4), depth: new Float32Array(verts * 2),
-    indices: new Uint32Array((points - strands.length) * 6), ropes: 0, stubble: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
+    indices: new Uint32Array((points - strands.length) * 6), ropes: 0, stubble: 0, singles: 0, skinIndex: new Uint16Array(verts * 4), skinWeight: new Float32Array(verts * 4),
   }
   if (strands[0]?.edge) out.edge = new Float32Array(verts * 2)
   const d = new Float32Array(4)
   let v = 0, t = 0
+  const pulled = new Float32Array(taut ? verts : 0), strips = new Float32Array(taut ? verts : 0)
   for (const [which, s] of strands.entries()) {
     const p = s.points, keep = kept[which], n = keep.length
+    if (taut) pulled.fill(s.hangs ? taut * 0.3 : taut, v, v + 2 * n), strips.fill(s.strip ?? s.random * 127, v, v + 2 * n)
     let whole = 0
     const gone = keep.map((k, i) => (whole += i ? Math.hypot(p[k * 3] - p[keep[i - 1] * 3], p[k * 3 + 1] - p[keep[i - 1] * 3 + 1], p[k * 3 + 2] - p[keep[i - 1] * 3 + 2]) : 0))
     // Stubs between braids do not shine like the long hair of the braids.
     const matt = isFlat(s.column) && out.ropes > 0
     const single = s.column === Column.hair, turn = gone[keep.indexOf(turns[which])] / whole
     // A lock gathers its hairs over its first millimetres; cut off square at the root it would show as a card.
-    const roots = s.column <= Column.wisp && s.from === 0 ? 0.25 : isRope(s.column) ? 0.3 : 1
+    const roots = s.column <= Column.wisp && s.from === 0 ? (taut ? 0.12 : 0.25) : s.column === Column.loc ? 0.65 : isRope(s.column) ? 0.3 : 1
     // Columns that repeat start anywhere, or neighbours would wind in step.
     // The narrower a spring, the tighter it winds.
     const sizes = s.phase === undefined ? undefined : gone.map((g) => spring(g / whole, s.tip)), wound = [0]
@@ -243,8 +292,10 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       const along = whole ? gone[i] / whole : i / (n - 1)
       const past = turn ? Math.max(0, along - turn) / (1 - turn) : Math.max(0, (along - 0.5) / 0.5) ** 1.5
       const place = !turn ? along : along < turn ? (along / turn) * WHOLE[s.column] : WHOLE[s.column] + (1 - WHOLE[s.column]) * past
-      const half = s.width * (sizes ? sizes[i] : single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (sizes ? 1 : roots + (1 - roots) * Math.min(1, gone[i] / (isRope(s.column) ? 0.016 : 0.009))) * (blunt(s.column) ? Math.sqrt(1 - Math.max(0, 1 - (whole - gone[i]) / s.width) ** 2) : 1)
-      const less = -(d[1] * nx + d[2] * ny + d[3] * nz)
+      const half = s.width * (sizes ? sizes[i] : single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (sizes ? 1 : roots + (1 - roots) * (taut && !isRope(s.column) ? smoothstep(0, Math.min(0.045, whole * 0.5), gone[i]) : Math.min(1, gone[i] / (isRope(s.column) ? 0.016 : 0.009)))) * (blunt(s.column) ? Math.sqrt(1 - Math.max(0, 1 - (whole - gone[i]) / s.width) ** 2) : 1) * (s.column === Column.loc ? Math.sqrt(1 - Math.max(0, 1 - gone[i] / s.width) ** 2) : 1)
+      let less = -(d[1] * nx + d[2] * ny + d[3] * nz)
+      // What a loc hides lies behind it, so the light on its outer side stays as it is.
+      if (s.column === Column.loc && d[0] < SOLID) (less += SOLID - d[0]), (d[0] = SOLID)
       for (let side = -1; side <= 1; side += 2) {
         const v3 = v * 3, v4 = v * 4
         out.positions[v3] = p[c]; out.positions[v3 + 1] = p[c + 1]; out.positions[v3 + 2] = p[c + 2]
@@ -261,42 +312,52 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
         out.indices[t++] = v - 4; out.indices[t++] = v - 1; out.indices[t++] = v - 2
       }
     }
+    if (mixed || s.column !== Column.hair) out.singles = t
     if (isRope(s.column)) out.ropes = t
     if (isRope(s.column) || isFlat(s.column)) out.stubble = t
   }
   if (sleek) align(out)
+  if (taut) ruffle(out, pulled, strips)
   return out
+}
+
+/** Moves the band of light on hair that is pulled tight a little further back or forward from strip to strip. Along a strip it stays the same, or the band would break into patches. */
+function ruffle({ tangents, mass, hair }: Ribbons, taut: Float32Array, strips: Float32Array) {
+  for (let v = 0; v < hair.length / 4; v++) {
+    if (hair[v * 4 + 1] > Column.wisp) continue
+    const own = mass[v * 4 + 3], strip = strips[v], tilt = taut[v] * (0.5 * Math.sin(strip) + 0.4 * Math.sin(2.3 * strip) + 0.25 * Math.sin(own * 311))
+    const t = [0, 1, 2].map((k) => tangents[v * 3 + k] + tilt * mass[v * 4 + k]), l = Math.hypot(...t)
+    for (let k = 0; k < 3; k++) tangents[v * 3 + k] = t[k] / l
+  }
 }
 
 /** Turns the direction each lock shines in towards that of the hair around it, so that none lights up by itself. */
 function align({ positions, tangents, hair }: Ribbons) {
-  const around = new Map<number, [number, number, number]>(), corners: [number, number][] = []
-  /** the eight cells round a point, each with its share of it */
-  const near = (v: number) => {
-    const at = [0, 1, 2].map((k) => positions[v * 3 + k] / AROUND + 512), low = at.map(Math.floor)
-    for (let c = 0; c < 8; c++) {
-      let cell = 0, share = 1
-      for (let k = 0; k < 3; k++) {
-        const up = (c >> k) & 1, f = at[k] - low[k]
-        cell = cell * 1024 + low[k] + up
-        share *= up ? f : 1 - f
-      }
-      corners[c] = [cell, share]
-    }
-    return corners
-  }
-  const lies = (v: number) => hair[v * 4 + 1] <= Column.hair
+  const most = hair.length / 8
+  // The sum of each cell, by the number the cell got when it was first met; and for each point its eight cells and its share of them.
+  const numbers = new Map<number, number>(), sums: number[] = [], cells = new Int32Array(most * 8), shares = new Float64Array(most * 8)
+  const lies = (i: number) => hair[i * 8 + 1] <= Column.hair
   // Both edges of a ribbon are the same point.
-  for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) for (const [cell, share] of near(v)) {
-    const sum = around.get(cell) ?? [0, 0, 0], w = share * Math.abs(hair[v * 4])
-    for (let k = 0; k < 3; k++) sum[k] += w * tangents[v * 3 + k]
-    around.set(cell, sum)
+  for (let i = 0; i < most; i++) if (lies(i)) {
+    const v = i * 6, x = positions[v] / AROUND + 512, y = positions[v + 1] / AROUND + 512, z = positions[v + 2] / AROUND + 512
+    const a = Math.floor(x), b = Math.floor(y), c = Math.floor(z), width = Math.abs(hair[i * 8])
+    for (let k = 0; k < 8; k++) {
+      const p = k & 1, q = (k >> 1) & 1, r = k >> 2, key = ((a + p) * 1024 + b + q) * 1024 + c + r
+      const share = (p ? x - a : 1 - (x - a)) * (q ? y - b : 1 - (y - b)) * (r ? z - c : 1 - (z - c)), w = share * width
+      let at = numbers.get(key)
+      if (at === undefined) numbers.set(key, (at = sums.length)), sums.push(0, 0, 0)
+      cells[i * 8 + k] = at
+      shares[i * 8 + k] = share
+      sums[at] += w * tangents[v]; sums[at + 1] += w * tangents[v + 1]; sums[at + 2] += w * tangents[v + 2]
+    }
   }
-  for (let v = 0; v < hair.length / 4; v += 2) if (lies(v)) {
-    const sum = [0, 0, 0]
-    for (const [cell, share] of near(v)) for (let k = 0; k < 3; k++) sum[k] += share * around.get(cell)![k]
-    const l = Math.hypot(...sum) || 1
-    const d = sum.map((x, k) => (x / l) * TOGETHER + tangents[v * 3 + k] * (1 - TOGETHER)), m = Math.hypot(...d) || 1
-    for (let k = 0; k < 3; k++) tangents[v * 3 + k] = tangents[v * 3 + 3 + k] = d[k] / m
+  for (let i = 0; i < most; i++) if (lies(i)) {
+    const v = i * 6
+    let x = 0, y = 0, z = 0
+    for (let k = i * 8; k < i * 8 + 8; k++) (x += shares[k] * sums[cells[k]]), (y += shares[k] * sums[cells[k] + 1]), (z += shares[k] * sums[cells[k] + 2])
+    const l = Math.hypot(x, y, z) || 1
+    x = (x / l) * TOGETHER + tangents[v] * (1 - TOGETHER); y = (y / l) * TOGETHER + tangents[v + 1] * (1 - TOGETHER); z = (z / l) * TOGETHER + tangents[v + 2] * (1 - TOGETHER)
+    const m = Math.hypot(x, y, z) || 1
+    tangents[v] = tangents[v + 3] = x / m; tangents[v + 1] = tangents[v + 4] = y / m; tangents[v + 2] = tangents[v + 5] = z / m
   }
 }

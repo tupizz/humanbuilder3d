@@ -1,0 +1,62 @@
+# Serve the files from another address
+
+Besides its code, the library loads these files:
+
+| File | Size | What it is |
+| --- | --- | --- |
+| `dist/worker.js` | 1.3 MB | Makes the people, outside the thread of the page |
+| `dist/data/*.bin`, four files | 6 MB | The shapes of the body and the head |
+| `dist/data/gait.json`, `run.json` and `steps.json` | 221 kB | How people walk, run, start and stop |
+| `dist/data/stairs.json` | 22 kB | How they climb and descend stairs |
+| `dist/data/acts.json` | 67 kB | How they crouch and get up |
+
+All of them come when `People.create` runs, except the last two.
+Those come with the first `do('stairs')` or `do('crouch')`, and the person stands until they are here.
+To have them sooner, call `people.bring('stairs')` or `people.bring('crouch')`.
+
+Vite and Next.js find them by themselves and put them in your build.
+Read on if yours does not, or if the files should come from a CDN.
+
+## Data from a folder of yours
+
+Copy the folder `node_modules/humanbuilder3d/dist/data` to where your site serves files, for example `public/data`.
+Then say where it is:
+
+```ts
+const people = await People.create({ renderer, camera, base: '/data/' })
+```
+
+`base` can also be a whole address, such as `https://cdn.example.com/humanbuilder3d/`.
+That server must then send the header `Access-Control-Allow-Origin`.
+
+Copy the folder again when you update the library, because code and data belong together.
+
+## A worker from a folder of yours
+
+Copy `node_modules/humanbuilder3d/dist/worker.js` to your public folder and make the worker yourself:
+
+```ts
+const people = await People.create({
+  renderer,
+  camera,
+  base: '/data/',
+  worker: () => new Worker('/worker.js', { type: 'module' }),
+})
+```
+
+## The library itself from a CDN
+
+The import map of [examples/html](../examples/html) can point at another server.
+Browsers refuse a worker from another address, so the library then starts it through a `blob:` address.
+The other server must send `Access-Control-Allow-Origin` for the code, the worker and the data.
+
+## Content-Security-Policy
+
+If your site sends this header, it has to allow the worker and the data:
+
+| Where the files are | `worker-src` | `connect-src` |
+| --- | --- | --- |
+| On your own site | `'self'` | `'self'` |
+| On another server | `blob:` and that server | that server |
+
+`script-src` needs that server as well when the code comes from it.

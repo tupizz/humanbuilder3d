@@ -6,13 +6,21 @@ export interface PersonStore {
   set(patch: PersonPatch): void
   /** a new seed: another person */
   shuffle(): void
+  /** who comes with the next shuffles */
+  next(count: number): Person[]
   subscribe(listener: (person: Person) => void): () => void
 }
+
+/** who an address without a person shows; src/viewer/shell/first.webp is their picture, drawn by tools/first.ts */
+const FIRST = 's=7&hr.style=brushed&hr.beard=none&hr.loss=none'
+
+// the seed moves on by a fixed step, so the same taps give the same people
+const after = ({ seed }: Person): Person => createPerson((Math.imul(seed, 1664525) + 1013904223) >>> 0)
 
 /** The person shown on the page, kept in the address. */
 export function createStore(): PersonStore {
   const extra = new URLSearchParams(location.search)
-  let person = fromQuery(location.search, 7)
+  let person = fromQuery(extra.has('s') ? location.search : `${FIRST}&${extra}`)
   const listeners = new Set<(person: Person) => void>()
   let pending = 0
   const publish = () => {
@@ -33,9 +41,13 @@ export function createStore(): PersonStore {
       publish()
     },
     shuffle() {
-      // the seed moves on by a fixed step, so the same taps give the same people
-      person = createPerson((Math.imul(person.seed, 1664525) + 1013904223) >>> 0)
+      person = after(person)
       publish()
+    },
+    next(count) {
+      const people = [after(person)]
+      while (people.length < count) people.push(after(people.at(-1)!))
+      return people
     },
     subscribe(listener) {
       listeners.add(listener)
