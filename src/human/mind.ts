@@ -162,15 +162,16 @@ export class Mind {
     const takes = TAKES[action], given = how as Record<string, unknown>
     if (!takes) throw new TypeError(`Nobody knows how to "${action}". They can ${Object.keys(TAKES).join(', ')}.`)
     for (const key of Object.keys(given)) if (!takes.includes(key)) throw new TypeError(`"${action}" does not take "${key}".${takes.length ? ` It takes ${takes.join(', ')}.` : ''}`)
-    const run = this.order(action, given as never), cannot = this.barred(action)
-    if (cannot) return { action, status: 'interrupted', error: cannot, done: Promise.resolve('interrupted'), stop() {} }
+    const run = this.order(action, given as never), wish = this.barred(action) ?? this.wishes(action, given)
+    // what they cannot do is said at once, and what they do goes on
+    if (wish instanceof Error) return { action, status: 'interrupted', error: wish, done: Promise.resolve('interrupted'), stop() {} }
     this.job?.end('interrupted')
     let tell!: (how: 'done' | 'interrupted') => void
     const job: Running = {
       action, status: 'running', done: new Promise((resolve) => (tell = resolve)), follow: run((is) => {
         if (is?.error) job.error = is.error
         job.end(is && is.state !== 'done' ? 'interrupted' : 'done')
-      }, (why) => { job.error = new Error(why); job.end('interrupted') }),
+      }, (why) => { job.error = new Error(why); job.end('interrupted') }, wish),
       end: (how) => {
         if (job.status !== 'running') return
         job.status = how
@@ -196,10 +197,10 @@ export class Mind {
   }
 
   /** Checks an order and gives back what starts it, which gives back what goes on in every tick. */
-  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: (is?: Wish) => void, fail: (why: string) => void) => (() => void) | undefined {
-    if (action === 'take') return this.takes(how as Actions['take'])
+  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: (is?: Wish) => void, fail: (why: string) => void, wish?: Wish) => (() => void) | undefined {
     const say = (c: Command) => this.tell(c), { to } = how
-    if (to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
+    // whatever is taken goes to a part of the body, and everybody else to a place
+    if (action !== 'take' && to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
     const heading = (at: Vec3) => { const [x, , z] = this.inside(at); return Math.atan2(x - this.now.com[0], z - this.now.com[2]) }
     switch (action) {
       case 'walk':
@@ -279,8 +280,11 @@ export class Mind {
           }
         }
       }
+      case 'take':
+        this.checks(how as Actions['take'])
+      // both wait for what movement makes of it
       case 'put':
-        return (finish) => this.waits(this.mover.putDown(), finish)
+        return (finish, _, wish) => this.waits(wish!, finish)
       case 'stop':
         return (finish) => { say({ action: 'stop' }); return () => void (this.now.state === 'stand' && this.now.speed < 0.05 && finish()) }
     }
@@ -288,19 +292,24 @@ export class Mind {
 
   /** where the last thing was to go */
   private to: Taken = 'belly'
-  private takes({ thing, to = 'belly', side = 'right' }: Actions['take']): (finish: (is?: Wish) => void) => () => void {
+  private checks({ thing, to = 'belly', side = 'right' }: Actions['take']): void {
     if (!PLACES.includes(to)) throw new TypeError(`"take" goes to ${PLACES.join(', ')}, not "${to}".`)
     if (side !== 'left' && side !== 'right') throw new TypeError(`\`side\` is 'left' or 'right', not "${side}".`)
-    const had = this.mover.has && this.load
-    if (!thing && !had) throw new TypeError('"take" needs a `thing`: { size: [x, y, z], mass }.')
     if (thing) loaded(thing)
-    return (finish) => {
-      const same = had && (!thing || thing === had.given), load = same ? had : { given: thing!, thing: { ...thing!, at: [0, 0, 0], yaw: 0, roll: 0 } as Thing }
-      const wish = this.mover.take(load.thing, to, side === 'left' ? 'l' : 'r')
-      // with their hands full the answer is no, and what they have stays theirs
-      if (!had) [this.load, this.to] = [load, to]
-      return this.waits(wish, finish)
-    }
+    else if (!this.mover.has) throw new TypeError('"take" needs a `thing`: { size: [x, y, z], mass }.')
+  }
+  /** Asks movement to take something or to put it down: what comes of it, or why it cannot be. */
+  private wishes(action: Action, how: Actions['take']): Wish | Error | undefined {
+    if (action !== 'take' && action !== 'put') return undefined
+    // nobody walks on past the place they were going to while the files are on their way
+    if (action === 'take' && !this.from.known?.Doing) this.tell({ action: 'stop' })
+    const { thing, to = 'belly', side = 'right' } = how, had = this.mover.has && this.load
+    const load = had && (!thing || thing === had.given) ? had : { given: thing!, thing: { ...thing!, at: [0, 0, 0], yaw: 0, roll: 0 } as Thing }
+    const wish = action === 'put' ? this.mover.putDown() : this.mover.take(load.thing, to, side === 'left' ? 'l' : 'r')
+    if (wish.state === 'refused') return wish.error
+    // with their hands full the answer is no, and what they have stays theirs
+    if (action === 'take' && !had) [this.load, this.to] = [load, to]
+    return wish
   }
   private waits(wish: Wish, finish: (is: Wish) => void): () => void {
     return () => {
