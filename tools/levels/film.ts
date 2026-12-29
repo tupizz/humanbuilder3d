@@ -77,7 +77,8 @@ try {
     for (const one of costs) console.log(JSON.stringify(one))
     writeFileSync(out, JSON.stringify(costs, null, 1))
   } else if (kind === 'street') {
-    await open(0, 10)
+    await page.setViewportSize({ width: 1600, height: 1100 })
+    await open(0, 10, '&width=1600&height=1100&fine')
     console.log(JSON.stringify(await page.evaluate(() => window.levels.street())))
     await page.screenshot({ path: out })
   } else if (kind === 'away') {

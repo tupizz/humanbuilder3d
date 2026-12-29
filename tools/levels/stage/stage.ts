@@ -19,9 +19,10 @@ world.background = new THREE.Color(DARK ? '#39424a' : '#b9cbd6')
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#9b978f', roughness: 1 })), sun = new THREE.DirectionalLight('#fff0dc', 3)
 floor.receiveShadow = true
 sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.normalBias = 0.02
-const wide = COUNT > 1 && !asked.has('builds') ? 30 : 2.5
+const wide = COUNT > 1 && !asked.has('builds') ? 30 : 2.5, fine = asked.has('fine')
+// over a whole street a point of the shadow is 3 cm wide, which draws stripes on cloth that the light grazes
+sun.shadow.mapSize.setScalar(fine ? 8192 : 2048)
+sun.shadow.normalBias = fine ? 0.03 : 0.02
 Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: 120 })
 world.add(floor, sun, sun.target, new THREE.HemisphereLight('#dfeaf2', '#8d8272', 1.7))
 const lit = (x: number, z: number) => { sun.target.position.set(x, 0, z); sun.position.set(x + 20, 40, z + 30) }
