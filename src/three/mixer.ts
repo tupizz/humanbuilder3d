@@ -97,10 +97,10 @@ function listed(marks: Uint8Array): Uint32Array {
   return list.slice(0, n)
 }
 
-function sorted({ positions, indices, skinWeight }: JoinedPerson, folds: FoldData, { vertex }: Relax): Faces {
+function sorted({ positions, indices, skinWeight }: JoinedPerson, folds: FoldData, { vertex, knees }: Relax): Faces {
   const count = positions.length / 3, pulled = new Uint8Array(count), moves = new Uint8Array(count), turns = new Uint8Array(count), read = new Uint8Array(count), kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
   moves.set(folds.moved.subarray(0, count))
-  for (const v of vertex) pulled[v] = moves[v] = 1
+  for (const list of [vertex, ...knees.map((k) => k.vertex)]) for (const v of list) pulled[v] = moves[v] = 1
   // a second weight means that two bones or more share the vertex
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i], b = indices[i + 1], c = indices[i + 2]
