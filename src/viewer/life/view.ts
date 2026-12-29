@@ -134,7 +134,7 @@ export const view: View = {
     }
     const test = blind ? proof(panel, { side, roll: (x, z) => waiting.roll(x, z), run: (on) => (running = on), marked: () => waiting.time - BEFORE }) : undefined
     if (!blind) {
-      choices(panel, [{ id: 'antes', label: 'Antes' }, { id: 'depois', label: 'Depois' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
+      choices(panel, [{ id: 'antes', label: 'Paradas' }, { id: 'depois', label: 'Vivas' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
       const other = document.createElement('button')
       other.type = 'button'
       other.textContent = say('Outras três')
