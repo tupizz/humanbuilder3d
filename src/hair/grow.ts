@@ -858,7 +858,7 @@ function growTied(g: Growth): Strand[] {
     const a = 2 * Math.PI * random.next(), r = Math.sqrt(random.next()), long = length * (curly ? 0.4 + 0.65 * random.next() : 0.65 + 0.38 * random.next())
     // It bends over close to the tie and needs its points there.
     const points: V3[] = [], at = [0, 6, 11, 15, 19, 23, 27, 31, 35, 40, 46, 55]
-    while (at[at.length - 1] < long) at.push(at[at.length - 1] + (curly ? 10 : 18))
+    while (at[at.length - 1] < long) at.push(at[at.length - 1] + (curly ? 5 : 18))
     const steps = at.length - 1
     for (let k = 0; k <= steps; k++) {
       // The bundle bends as one, so that what leaves the tie on top lies outside on the way down; it is widest a hand below the tie.
@@ -879,7 +879,8 @@ function growTied(g: Growth): Strand[] {
       break
     }
     smooth(points)
-    const width = (curly ? 13 : 5.5) * (0.6 + 0.8 * random.next()), path = wave(points, long, curly ? 4 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 40 : 80, a + random.normal() * 0.2, centre)
+    // The ends of curls are thin and wind most.
+    const width = (curly ? 11 : 5.5) * (0.6 + 0.8 * random.next()), path = wave(points, long, curly ? 6.5 : spec.curl === 'wavy' ? spec.radius * 0.8 : 1, curly ? 34 + 8 * random.next() : 80, a + random.normal() * (curly ? 0.8 : 0.2), centre)
     for (let k = 1; k < path.length; k++) field.clear(path[k], 0.0012)
     push(path, width, curly ? (coily ? Column.coil : Column.curl) : random.next() < 0.5 ? Column.lock : Column.full, curly ? (coily ? Math.max(0, 1 - long / (width * 6.6)) : 1 - long / (width * 5)) : 0, curly ? 0.05 : 0.3, 0.25 + 0.5 * random.next())
     Object.assign(out[out.length - 1], { hangs: true, slack: 0.12 })
