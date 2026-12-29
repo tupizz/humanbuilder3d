@@ -127,7 +127,7 @@ export interface RibbonOptions {
   mixed?: boolean
   /** neighbours lie side by side and shine as one */
   sleek?: boolean
-  /** pulled tight: each lock lies at a slightly different angle, which changes along it, as a tangent */
+  /** pulled tight: each lock lies at a slightly different angle, as a tangent */
   taut?: number
   /** the first locks of the list cover the whole head by themselves, wide ones before narrow ones */
   covers?: boolean
@@ -318,11 +318,11 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
   return out
 }
 
-/** Without it the light would run over hair that is pulled tight in one unbroken band. */
+/** Moves the band of light on hair that is pulled tight a little further back or forward from strip to strip. Along a strip it stays the same, or the band would break into patches. */
 function ruffle({ tangents, mass, hair }: Ribbons, taut: Float32Array, strips: Float32Array) {
   for (let v = 0; v < hair.length / 4; v++) {
     if (hair[v * 4 + 1] > Column.wisp) continue
-    const own = mass[v * 4 + 3], strip = strips[v], tilt = taut[v] * (0.5 * Math.sin(strip) + 0.6 * Math.sin(2.3 * strip + hair[v * 4 + 3] * (9 + 4 * Math.sin(0.7 * strip))) + 0.25 * Math.sin(own * 311))
+    const own = mass[v * 4 + 3], strip = strips[v], tilt = taut[v] * (0.5 * Math.sin(strip) + 0.4 * Math.sin(2.3 * strip) + 0.25 * Math.sin(own * 311))
     const t = [0, 1, 2].map((k) => tangents[v * 3 + k] + tilt * mass[v * 4 + k]), l = Math.hypot(...t)
     for (let k = 0; k < 3; k++) tangents[v * 3 + k] = t[k] / l
   }
