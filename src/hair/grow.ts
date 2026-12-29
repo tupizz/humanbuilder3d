@@ -584,8 +584,17 @@ function thinned(g: Growth, strands: Strand[]): Strand[] {
   return strands.flatMap((s) => {
     if (s.column === Column.hair) return [s]
     const thin = sparse(g.spec, g.scalp, g.scalp.local([s.points[0], s.points[1], s.points[2]]))
-    // Of a lost lock a hair or two are left.
-    if (random.next() < 0.75 * thin) return [0, 1].map((): Strand => { const by = [0, 1, 2].map(() => 0.002 * random.normal()); return { ...s, points: s.points.map((v, i) => v + by[i % 3]), width: 0.09 / 2000, column: Column.hair, from: 0, tip: 0.3, random: random.next(), ends: undefined } })
+    // Of a lost lock a hair or two are left. Nothing lies below to carry them, so they sink to the skin until the others take them in.
+    if (random.next() < 0.75 * thin) return [0, 1].map((): Strand => {
+      const root: V3 = [s.points[0], s.points[1], s.points[2]], n = g.field.normal(root, [0, 1, 0]), any = [0, 1, 2].map(() => 0.002 * random.normal()) as V3, by = sub(any, scale(n, dot(any, n))), points: number[] = []
+      let gone = 0
+      for (let i = 0; i < s.points.length; i += 3) {
+        if (i) gone += Math.hypot(s.points[i] - s.points[i - 3], s.points[i + 1] - s.points[i - 2], s.points[i + 2] - s.points[i - 1])
+        const p = add([s.points[i], s.points[i + 1], s.points[i + 2]], by), off = g.field.distance(...p)
+        points.push(...(i ? sub(p, scale(g.field.normal(p, n), 0.75 * Math.max(0, off - 0.0005) * smoothstep(0.06, 0.03, gone))) : p))
+      }
+      return { ...s, points, width: 0.09 / 2000, column: Column.hair, from: 0, tip: 0.3, random: random.next(), ends: undefined }
+    })
     s.width *= 1 - 0.55 * thin
     if (s.column < Column.wisp && random.next() < thin) s.column = random.next() < 0.5 ? Column.thin : Column.wisp
     return [s]
