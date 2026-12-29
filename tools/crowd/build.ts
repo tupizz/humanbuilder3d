@@ -11,11 +11,11 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { FAR_BONES, FAR_PARENTS } from '../../src/crowd/skeleton.ts'
 import { PAINTS, ZONES } from '../../src/crowd/zones.ts'
-import { rowBytes, writeFrames, writeNet, writePerson, type Clip, type CrowdFile, type PersonFile } from '../../src/crowd/format.ts'
+import { rowBytes, writeFrames, writeNet, writePerson, type Clip, type CrowdFile, type Frame, type PersonFile } from '../../src/crowd/format.ts'
 import { createPerson, type Person } from '../../src/person/person.ts'
 import { STREET } from './street.ts'
 
-interface Made { index: number; file: PersonFile; row: Uint8Array; moves: Uint8Array; ms: number }
+interface Made { index: number; file: PersonFile; row: Uint8Array; moves: Uint8Array; /** see `film` in moves.ts */ films: Record<string, Frame[]>; ms: number }
 const CARRY = 2
 
 if (!isMainThread) {
@@ -29,8 +29,8 @@ if (!isMainThread) {
     if (index === undefined) return parentPort!.close()
     const start = performance.now(), { far, file, near: who } = makeFar(near(people[index])), made = moves(who), written = made.map((m) => writeFrames(m.list))
     let at = 0
-    const clips = made.map(({ list, ...clip }, i): Clip => { const here = { ...clip, at }; at += written[i].length; return here })
-    parentPort!.postMessage({ index, row: writePerson(far), moves: Buffer.concat(written), file: { ...file, moves: clips }, ms: performance.now() - start } satisfies Made)
+    const clips = made.map(({ list, film, ...clip }, i): Clip => { const here = { ...clip, at }; at += written[i].length; return here })
+    parentPort!.postMessage({ index, row: writePerson(far), moves: Buffer.concat(written), file: { ...file, moves: clips }, films: Object.fromEntries(made.flatMap((m) => (m.film ? [[m.name, m.film]] : []))), ms: performance.now() - start } satisfies Made)
   })
   parentPort!.postMessage('ready')
 } else {

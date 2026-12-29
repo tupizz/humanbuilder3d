@@ -82,35 +82,50 @@ const FOLLOWS = [
   ['stand', 'to-other'], ['to-other', 'stand-other'], ['stand-other', 'from-other'], ['from-other', 'stand'], ['stand', 'start-left'], ['stand', 'start-right'], ['start-left', 'walk'], ['start-right', 'walk'],
   ['walk', 'stop'], ['stop', 'stand'], ['run', 'stop-run'], ['stop-run', 'stand'], ['stand', 'crouch-down'], ['crouch-down', 'crouch'], ['crouch', 'crouch-up'], ['crouch-up', 'stand'], ['stand', 'lift'], ['put-down', 'stand'],
 ]
+const STEP = 1 / 30
+/** By how much each joint misses, in the middle one of seven frames, what the three to each side foretell: place in millimeters, speed in meters a second, turn in degrees. */
+function missed(f: Frame[]): number[][][] {
+  const guess = (v: number[]) => (v[0] - 6 * v[1] + 15 * v[2] + 15 * v[4] - 6 * v[5] + v[6]) / 20
+  return f[3].place.map((_, i) => {
+    const line = [0, 1, 2].map((k) => f.map((g) => g.place[i][k])), q = f.map((g) => g.turn[i]).map((r) => (r.reduce((s, v, k) => s + v * f[3].turn[i][k], 0) < 0 ? r.map((v) => -v) : r))
+    return [
+      line.map((v) => (guess(v) - v[3]) * 1000),
+      line.map((v) => (6 * v[3] - 4 * v[2] + v[1] - 4 * v[4] + v[5]) / (2 * STEP)),
+      [0, 1, 2, 3].map((k) => ((guess(q.map((r) => r[k])) - q[3][k]) * 360) / Math.PI),
+    ]
+  })
+}
+const LEGS = new Set(['calf', 'foot', 'ball'].flatMap((n) => [`${n}_l`, `${n}_r`]).map((n) => FAR_BONES.indexOf(n)))
+
 /**
  * How well one clip goes on into the next. The moment where they meet is foretold from three frames to each side. A foot that comes
  * down is never quite where it is foretold, so what counts is how much further off the meeting is than any other moment of the two clips.
+ * A gait begins as the left foot hits the floor and the right one leaves it. Where the film it was cut from is known, both legs are
+ * held against that: it has no seam there, and its planted feet are held as those of the clip are.
  */
 export function seams(made: Made[]): Finding[] {
-  const out: Finding[] = [], STEP = 1 / 30, of = (name: string) => made.find((m) => m.name === name)!
+  const out: Finding[] = [], of = (name: string) => made.find((m) => m.name === name)!
   for (const [one, two] of FOLLOWS) {
     const a = of(one), b = of(two), long = a.seconds * (a.loops ? 2 : 1)
     const at = (t: number): Frame => { if (t < 0) return playing(a, long + t); const f = playing(b, t); return { turn: f.turn, place: f.place.map(([x, y, z]) => [x, y + (a.rise ?? 0) * (a.loops ? 2 : 1), z + a.metres * (a.loops ? 2 : 1)] as Vec3) } }
-    const off = (t: number) => {
-      const f = [-3, -2, -1, 0, 1, 2, 3].map((k) => at(t + k * STEP)), guess = (v: number[]) => (v[0] - 6 * v[1] + 15 * v[2] + 15 * v[4] - 6 * v[5] + v[6]) / 20
-      return f[3].place.map((_, i) => {
-        const line = [0, 1, 2].map((k) => f.map((g) => g.place[i][k])), q = f.map((g) => g.turn[i]).map((r) => (r.reduce((s, v, k) => s + v * f[3].turn[i][k], 0) < 0 ? r.map((v) => -v) : r))
-        return [
-          Math.hypot(...line.map((v) => guess(v) - v[3])) * 1000,
-          Math.hypot(...line.map((v) => (6 * v[3] - 4 * v[2] + v[1] - 4 * v[4] + v[5]) / (2 * STEP))),
-          (2 * Math.hypot(...[0, 1, 2, 3].map((k) => guess(q.map((r) => r[k])) - q[3][k])) * 180) / Math.PI,
-        ]
-      })
-    }
+    const around = (t: number) => [-3, -2, -1, 0, 1, 2, 3].map((k) => at(t + k * STEP)), off = (t: number) => missed(around(t)).map((o) => o.map((v) => Math.hypot(...v)))
     const usual = FAR_BONES.map(() => [0, 0, 0])
     for (let k = 4; k < 26; k++) for (const t of [-k * STEP, k * STEP]) if (Math.abs(t) + 4 * STEP < (t < 0 ? long : b.seconds * (b.loops ? 2 : 1))) off(t).forEach((o, i) => o.forEach((v, x) => { usual[i][x] = Math.max(usual[i][x], v) }))
     // left and right take turns; the root is only where the ground is counted from
     const twin = FAR_BONES.map((n) => FAR_BONES.indexOf(n.endsWith('_l') ? n.replace(/_l$/, '_r') : n.replace(/_r$/, '_l'))), here = off(0)
     // every gait begins as the left foot hits the floor, which stops it from one frame to the next and jerks its knee, at every landing of the film: their speed says nothing about the seam
     const landing = new Set(b.metres ? ['calf_l', 'foot_l', 'ball_l'].map((n) => FAR_BONES.indexOf(n)) : [])
+    const own = one === two && a.film ? missed(a.film) : undefined
     for (const [x, [check, limit]] of ([['seam place mm', 5], ['seam speed m/s', 0.1], ['seam turn deg', 1]] as [string, number][]).entries()) {
-      const more = here.map((o, i) => (i === 0 || (x === 1 && landing.has(i)) ? 0 : Math.max(0, o[x] - Math.max(usual[i][x], usual[twin[i]][x])))), value = Math.max(...more)
+      const more = here.map((o, i) => (i === 0 || (own ? LEGS.has(i) : x === 1 && landing.has(i)) ? 0 : Math.max(0, o[x] - Math.max(usual[i][x], usual[twin[i]][x])))), value = Math.max(...more)
       out.push({ check, value, limit, at: `${FAR_BONES[more.indexOf(value)]} ${one} > ${two}` })
+    }
+    if (own) {
+      const clip = missed(around(0))
+      for (const [x, [check, limit]] of ([['leg place mm', 1], ['leg speed m/s', 0.1], ['leg turn deg', 0.3]] as [string, number][]).entries()) {
+        const [value, i] = [...LEGS].map((i) => [Math.hypot(...clip[i][x].map((v, k) => v - own[i][x][k])), i]).reduce((p, q) => (q[0] > p[0] ? q : p))
+        out.push({ check, value, limit, at: `${FAR_BONES[i]} ${one} > ${two}` })
+      }
     }
   }
   return out
@@ -154,6 +169,11 @@ export const SPOILED: { check: string; in: string; how: (c: Made) => void }[] = 
     { check: 'hand off box mm', in: 'lift', how: (c) => c.list.slice(-8).forEach((f, i) => { f.place[k('hand_r')][1] -= 0.02 * i }) },
     { check: 'seam place mm', in: 'walk', how: (c) => { c.list.splice(-2); c.frames -= 2 } },
     { check: 'seam speed m/s', in: 'run', how: (c) => { c.list.splice(-2); c.frames -= 2 } },
+    ...['run', 'walk-fast'].flatMap((name) => [
+      { check: 'leg place mm', in: name, how: (c: Made) => { for (const n of ['foot_l', 'ball_l']) c.list[0].place[k(n)][2] += 0.002 } },
+      { check: 'leg turn deg', in: name, how: (c: Made) => turnBy(c.list[0], k('calf_l'), 0.6) },
+      { check: 'leg place mm', in: name, how: (c: Made) => { const left = (c.frames - 1) / c.frames; c.list.pop(); c.frames--; c.seconds *= left; c.metres *= left } },
+    ]),
     { check: 'seam turn deg', in: 'stop', how: (c) => c.list.slice(0, 3).forEach((f) => turnBy(f, k('head'), 4)) },
   ]
 })()
