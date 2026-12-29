@@ -148,10 +148,35 @@ describe.each(each)('%s, on the %s shoulder', (name, _, side) => {
       const after = now.slice(down), lies = after.findIndex((n) => n.box.at[1] < n.box.size[1] / 2 + 0.0005), { frame, box } = after.at(-1)!, hips = rig.measures.joints.hip[1]
       expect(lies).toBeGreaterThan(FPS)
       // on its way it is before the body, not beside it
-      const belly = after.find((n) => n.box.at[1] < hips + 0.15)!
+      const belly = after.find((n) => n.box.at[1] < hips + 0.05)!
       expect(Math.abs(seen(belly.frame, belly.box.at, belly.frame.com)[0])).toBeLessThan(0.06)
       for (const s of ['l', 'r']) expect(Math.hypot(...at(frame, `hand_${s}`).map((v, k) => v - box.at[k]))).toBeGreaterThan(0.4)
       expect(Math.abs(leans(frame).trunk)).toBeLessThan(2)
+    }
+  })
+  test('it goes up and down close to the body, and never before the face', () => {
+    for (const { now, up, down, rig } of all()) {
+      const chest = Math.max(rig.measures.depth.chest, rig.measures.depth.waist)
+      for (const [i, { frame, box }] of now.entries()) {
+        if (i > up && i < down) continue
+        const head = at(frame, 'head'), mine = seen(frame, box.at, head), c = Math.abs(Math.cos(box.yaw - frame.heading)), s = Math.abs(Math.sin(box.yaw - frame.heading)), [w, h, d] = box.size
+        const wide = (w * c + d * s) / 2, deep = (w * s + d * c) / 2
+        // from its middle to the shoulder it goes to, along the floor: half of it, half of a chest and a hand's breadth ahead, and as far aside as leaves the face free
+        if (box.at[1] > at(frame, `upperarm_${side}`)[1] - h / 2 - 0.2) {
+          const far = seen(frame, box.at, at(frame, `upperarm_${side}`))
+          expect(Math.abs(far[2])).toBeLessThan(deep + chest / 2 + 0.09)
+          expect(Math.abs(far[0])).toBeLessThan(wide + 0.2)
+        }
+        // seen from ahead: from the chin up, 5 cm to either side of the middle of the face
+        const chin = -0.02
+        if (mine[1] + h / 2 > chin && mine[1] - h / 2 < 0.16 && mine[2] > 0) expect(Math.abs(mine[0]) - wide).toBeGreaterThan(0.05)
+      }
+    }
+  })
+  test('the free hand goes down at the side, not before the face', () => {
+    for (const { now, up, walk } of all()) for (const { frame } of now.slice(up, walk + 2 * FPS)) {
+      const hand = seen(frame, at(frame, `middle_01_${other(side)}`), at(frame, 'head'))
+      if (hand[1] > -0.06) expect(Math.abs(hand[0])).toBeGreaterThan(0.08)
     }
   })
   test('no skin in it: head, neck, trunk and hands, from the belly to the shoulder and back', () => {
@@ -161,9 +186,26 @@ describe.each(each)('%s, on the %s shoulder', (name, _, side) => {
       for (const [i, { frame, box }] of now.entries()) {
         if (i % 12 || i < up - 3 * FPS || i > down + 5 * FPS || (i > walk + 3 * FPS && i < down) || box.at[1] < 0.8) continue
         const p = f.pose(frame.pose).positions
-        for (let v = 0; v < p.length; v += 3) inside = Math.max(inside, -gap(box, [p[v], p[v + 1], p[v + 2]]))
+        for (let v = 0; v < p.length; v += 3) {
+          const at: Vec3 = [p[v], p[v + 1], p[v + 2]], deep = -gap(box, at)
+          // what it lies on gives by twice as much: pressed from above, near its lower face
+          if (deep > 0) inside = Math.max(inside, into(box, at)[1] + box.size[1] / 2 < 0.024 && i > up - FPS && i < down + 2 * FPS ? deep / 2 : deep)
+        }
       }
       expect(inside).toBeLessThan(0.012)
+    }
+  }, SKIN)
+  test('it lies on the shoulder: no gap to be seen below it while they stand and walk', () => {
+    const f = figure(createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch))
+    for (const { now, walk } of all()) for (let i = walk; i < walk + 4 * FPS; i += 7) {
+      const { frame, box } = now[i], p = f.pose(frame.pose).positions
+      let under = 1
+      for (let v = 0; v < p.length; v += 3) {
+        const [x, y, z] = into(box, [p[v], p[v + 1], p[v + 2]])
+        if (y < 0 && Math.abs(x) < box.size[0] / 2 - 0.04 && Math.abs(z) < box.size[2] / 2) under = Math.min(under, -y - box.size[1] / 2)
+      }
+      // skin of theirs under it gives; what shows is a gap where it lies on them
+      expect(under).toBeLessThan(0.006)
     }
   }, SKIN)
 })

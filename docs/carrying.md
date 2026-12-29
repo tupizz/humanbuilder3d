@@ -85,13 +85,16 @@ Steps and lean are an approximation, taken from the abstract of a study of ten y
 They are not a measure of a box, nor of adults.
 
 - Whoever uses the library says which shoulder, left or right. Without a word it is the right one.
-- A heavy box goes up from the grip below it, a light one from its sides. The knees give and send it up, it turns lengthways beside the head, and the shoulder comes under it.
-- The hand on that side bears the lower edge at the front, with the fingers up along that face and the elbow down. The other hand stays on the box until it lies still, and swings after that, 3 degrees further from the body than without a load.
+- A heavy box goes up from the grip below it, a light one from its sides. It rises along the chest and aside at once, until its lower edge is at the top of the chest.
+  There the knees give and send it over the shoulder, and it turns lengthways and lies down.
+  Seen from ahead it never covers the face.
+- The hand on that side bears the lower edge at the front, with the fingers up along that face and the elbow down. The other hand stays on the box until it lies still, sinks at the side of the body, and swings after that, 3 degrees further from the body than without a load.
 - The trunk leans to the other side until both weights together are over the feet, by 8 degrees at most. The hips do the first half centimetre, and what is missing past 8 degrees. The head leans half as far as the trunk and looks ahead.
 - If even at 8 degrees both weights together would be further aside than the hip joint, the box is refused before anybody moves, and the error says how much would do. With the limits people have here by themselves that does not happen.
 - Strides get up to 7.6 % shorter and 5 % quicker, as in the study. The abstract does not say what the bags weighed: that a fifth of the own weight does all of it, less weight less, and more weight no more, is our choice.
 - The chest goes along with the load as something heavy does, so that a quick move of the hips does not shake it.
-- To be set down the box comes back before the belly and goes to the floor from there.
+- It lies on the slope between neck and shoulder. Skin gives there: with 2 and 15 kg on five people it is pressed in by up to 2 cm in a walk, and no more than 6 mm of air ever show.
+- To be set down the box goes the same way back before the belly, and to the floor from there.
 - It may be 0.8 of the arm long at most: 40 centimetres for a woman of 1.50 metres, 44 for the one of 75 in our tests.
 
 ## From being asked to setting it down

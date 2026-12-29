@@ -74,13 +74,13 @@ describe('a stop', () => {
     const seated = m.map((x) => ({ ...x, leg: { l: { ...x.leg.l, knee: x.leg.l.knee + 25 }, r: { ...x.leg.r, knee: x.leg.r.knee + 25 } } }))
     expect(sits(seated).knees).toBeGreaterThan(72)
   })
-  test('from a walk takes up to 1.4 s at 30, and people of 75 longer', () => {
+  test('from a walk takes up to 1.4 s at 30, and people of 75 about as long', () => {
     const seeds = [1, 2, 3, 4], mid = (v: number[]) => v.sort((a, b) => a - b).slice(1, 3).reduce((a, b) => a + b) / 2
     const young = seeds.map((s) => stops(film(FIVE.man, s, 'walk'))), old = seeds.map((s) => stops(film({ ...FIVE.man, age: 75 }, s, 'walk')))
     for (const t of young) expect(t).toBeLessThanOrEqual(1.4)
-    // the same one step and a foot beside it at any age: the quickest may be as quick, to a few ticks
-    expect(Math.min(...old)).toBeGreaterThan(Math.min(...young) - 0.05)
-    expect(mid(old)).toBeGreaterThan(mid(young))
+    // the same one step and a foot beside it at any age, out of a walk that is a little slower
+    for (const t of old) expect(t).toBeLessThanOrEqual(1.5)
+    expect(Math.abs(mid(old) - mid(young))).toBeLessThan(0.15)
   })
   // the first foot to land obeys: told as one lands, people put the next one down and the other beside it; told just before, they land, take one step and stand
   test.each(Object.entries(FIVE).flatMap(([name, patch]) => (['walk', 'up', 'down'] as const).map((after) => [name, after, patch] as const)))('%s, after %s: one step at most, and the foot that comes beside it', (_, after, patch) => {

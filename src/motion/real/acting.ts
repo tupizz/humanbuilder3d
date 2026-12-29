@@ -20,7 +20,7 @@ import { first, type Work } from './work.ts'
 import { below, gripOf, HANGS, handOn, placesOf, shifted, SHIFTS, sides, ROCKS, tipped } from './clasp.ts'
 import { handFrame } from './hand.ts'
 import { deg, gentle, other, SIDES, smooth, type Side } from './legs.ts'
-import { aside, during, FLESH, HEADS, HOIST, hoisted, hoistedHands, leaning, LEANS, passes, THERE, turned } from './shoulder.ts'
+import { aside, during, FLESH, HEADS, HOIST, hoisted, hoistedHands, leaning, DEEP, LEANS, passes, THERE, turned, type Way } from './shoulder.ts'
 import { Playing, put, type Body, type Hold, type Look, type Lying, type Piece, type Place, type Recorded } from './piece.ts'
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
@@ -33,8 +33,10 @@ const ROOM = 0.03
 const CLOSE = 0.008
 /** how much further ahead belly, waist, bust and chest are than the balls that stand for them, metres: on the skin of seven people of ours, half as much on the heavy one */
 const FRONT = [0.02, 0.045, 0.058, 0.028]
+/** how much less far the chest comes in somebody who leans back to have a box on it, metres */
+const LOWER = 0.03
 /** how much deeper a head is than wide, with some air beside it */
-const NARROW = 1.4
+const NARROW = 1.9
 /** how open the hands are that lie on the sides of a box, of a fist */
 export const HANDS = 0.41
 /** as far as the shin leans with the heel down, and how far the weight stays ahead of the ankles, metres */
@@ -159,7 +161,12 @@ export class Room {
     // a head that leans aside takes its middle along
     const lean = 0.16 * Math.sin(b.roll), top: Vec3 = [head[0] + lean, head[1] + 0.09, head[2] + 0.02]
     const share = 1 - 0.5 * clamp((m.bmi - 28) / 10, 0, 1), soft = FRONT.map((v) => Math.max(0, v * share - 0.015))
-    const balls: [Vec3, number][] = [[belly, m.depth.waist * 0.42 + soft[0]], [navel, m.depth.waist * 0.42 + soft[1]], [mean(navel, breast), m.depth.chest * 0.4 + soft[2]], [breast, m.depth.chest * 0.4 + soft[3]], [mean(breast, neck), m.depth.chest * 0.36], [neck, 0.065], [mean(neck, head), 0.065], [head, 0.09], [top, 0.105], [shoulder.r, 0.05], [shoulder.l, 0.05]]
+    const throat = m.girth.neck / TAU + 0.015 - HOIST.air
+    const balls: [Vec3, number][] = [[belly, m.depth.waist * 0.42 + soft[0]], [navel, m.depth.waist * 0.42 + soft[1]], [mean(navel, breast), m.depth.chest * 0.4 + soft[2] - LOWER], [breast, m.depth.chest * 0.4 + soft[3] - LOWER], [mean(breast, neck), m.depth.chest * 0.36 - LOWER], [neck, throat], [mean(neck, head), throat], [head, 0.09], [top, 0.105], ...SIDES.flatMap((q): [Vec3, number][] => {
+      // the skin of five people ahead of the joint: the shoulder itself, and the chest below it
+      const [X, Y, Z] = shoulder[q], big = m.depth.chest / 0.225, near = 0.012 - HOIST.air
+      return [[[X, Y, Z + 0.02], 0.045 + near], [[X, Y - 0.08, Z + 0.03], 0.06 * big + near]]
+    })]
     let z = Math.max(...balls.map(([p]) => p[2])) + 1
     for (let i = 0; i < 60; i++) {
       const gap = Math.min(...balls.map(([p, r]) => {
@@ -290,7 +297,7 @@ export class Acting extends Playing {
   private come: { begin: number; side: number } = { begin: 0, side: 0 }
   private spot?: Vec3
   /** the shoulder it goes to, and where its middle is when it lies there, in the frame of the piece, when it sets off for there, and how far ahead it is on the way, 60 a second */
-  private top?: { at: Vec3; from: number; z: number[]; lies: Lying }
+  private top?: { at: Vec3; way: Way; from: number; z: number[]; lies: Lying }
 
   /** when the box is nearly as high as it is carried, in seconds of the recording */
   private near = Infinity
@@ -429,18 +436,18 @@ export class Acting extends Playing {
       const [x, own8] = [g * (at[0] - none), g * (middle(b, at) - none)]
       throw new TooHeavy(`a box of ${Math.round(box.mass)} kg is too heavy for one shoulder: up to ${Math.floor((own * (own8 + wide)) / (-wide - x))} kg`)
     }
-    this.top = { at, from: q.to - 0.35, z: [], lies: { side, lean, leant: g * (middle(b, at) - middle(stood, at)), grip: q.grip, under: q.under, shoulder: g * (q.x - S[0]), off: g * (q.x - at[0]) } }
-    this.top.z = yield* this.overGround(at, box)
+    this.top = { at, way: { to: at, chest: S[1] - HOIST.chest + h / 2, gives: DEEP * this.leg, size: box.size }, from: q.to - 0.35, z: [], lies: { side, lean, leant: g * (middle(b, at) - middle(stood, at)), grip: q.grip, under: q.under, shoulder: g * (q.x - S[0]), off: g * (q.x - at[0]) } }
+    this.top.z = yield* this.overGround(this.top.way, box)
   }
   /** The way of the box over the ground: it stays at the body, which leaves it room, and goes back over the shoulder once it is higher than that and beside the head. */
-  private *overGround(to: Vec3, box: Thing): Work<number[]> {
-    const q = this.way!, { side, lean: leans } = this.top!.lies, high = q.y.at(-1)!, first = q.z.at(-1)!, part = box.mass / (box.mass + this.room.weightOf), feet = this.ankles(), stood = this.stood(), n = Math.round((HOIST.land[0] + HOIST.land[1]) * 60)
+  private *overGround(way: Way, box: Thing): Work<number[]> {
+    const q = this.way!, { to } = way, { side, lean: leans } = this.top!.lies, high = q.y.at(-1)!, first = q.z.at(-1)!, part = box.mass / (box.mass + this.room.weightOf), feet = this.ankles(), stood = this.stood(), n = Math.round((HOIST.land[0] + HOIST.land[1]) * 60)
     // the body stands a little further back with a box before it
     const lean = part * clamp(first - this.room.weight(stood, feet, { l: 0, r: 0 }, [q.x, high, first], 0), 0, 0.45), need: number[] = []
     for (let i = 0; i <= n; i++) {
       const t = i / 60, b = { ...stood, z: stood.z - lean * (1 - during(t, HOIST.back)) }
       hoisted(b, t, 0, side, leans, this.leg)
-      const [x, y] = passes(t, q.x, high, to)
+      const [x, y] = passes(t, q.x, high, way, side)
       need.push(Math.max(to[2], this.room.touch(b, x, y, turned(t, side), box.size)))
       if (i % 12 === 11) yield this.room.spent()
     }
@@ -449,7 +456,7 @@ export class Acting extends Playing {
     let z = wide
     for (let k = 0; k < 3; k++) z = z.map((_, i) => { let sum = 0; for (let j = -4; j <= 4; j++) sum += z[clamp(i + j, 0, n)]; return sum / 9 })
     // it lies against the belly at first, and knees that give push that ahead
-    return z.map((v, i) => mix(mix(first, v, gentle(i / 12)), to[2], during(i / 60, HOIST.land)))
+    return z.map((v, i) => mix(mix(first, v, gentle(i / 12)), to[2], during(i / 60, HOIST.goes)))
   }
   /** how far the more bent knee is bent at the lowest, and the shin leans, radians */
   private bend(): { knee: number; shin: number } {
@@ -562,7 +569,7 @@ export class Acting extends Playing {
     let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.near) / 0.25)))
     rate /= mix(this.takes.down * mix(1, this.falls.slower, smooth((this.t - this.falls.from) / 0.1)), this.takes.up, smooth((this.t - low) / 0.2))
     // up to the shoulder a heavy box is slow too
-    if (this.on > 0) rate = mix(rate, 1 / this.heaves, gentle(this.on / 0.3) * (1 - smooth((this.on - 1.9) / 0.4)))
+    if (this.on > 0) rate = mix(rate, 1 / this.heaves, gentle(this.on / 0.3) * (1 - smooth((this.on - HOIST.leave[0] + 0.1) / 0.4)))
     // down there the clock stops softly, where the body hardly moves anyway
     if (this.hold) rate *= clamp((low - this.t) / 0.12, 0, 1)
     if (this.way?.under && this.t > low) {
@@ -808,7 +815,7 @@ export class Acting extends Playing {
       if (this.top) {
         const t = this.on, way = this.top.z, last = way.length - 1, u = clamp(t * 60, 0, last), i = Math.min(last - 1, Math.floor(u))
         if (t > 0) {
-          ;[x, y] = passes(t, x, y, this.top.at)
+          ;[x, y] = passes(t, x, y, this.top.way, this.top.lies.side)
           z = mix(z, mix(way[i], way[i + 1], u - i), gentle(t / 0.15))
         }
         turn = turned(t, this.top.lies.side)

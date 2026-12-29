@@ -239,6 +239,12 @@ It is optional: without it the hands go where trousers of a middling cut would b
 Whoever is already down heeds it at the next crouch.
 A height that cannot be is refused with a `RangeError`, and nothing changes.
 
+**A box goes where the caller says.** `asks('lift', box)` holds it before the belly; `asks('lift', box, 'l')` or `'r'` takes it to that shoulder, and `true` means the right one.
+`box` is `{ size, mass, at, yaw, roll }`, in metres, kilograms and radians. `at` is the middle of the box, not its base, in the axes of the world and not of the person; movement writes it, `yaw` and `roll` for as long as somebody has the box.
+It is asked of somebody who stands; while they walk it throws.
+The answer comes in a few ticks: `state` turns to `refused` when the box does not fit or is too heavy, and nobody has moved by then. How long and how heavy a box may be depends on the person, and `error` says the limit of this one.
+`putDown()` sets it on the floor. With a box in both hands or on a shoulder people walk, turn and stop; running, stairs and crouching throw an error.
+
 **One mixer.** `src/three/mixer.ts` sums folds, breath and face into the one live offset of section 7. Nobody else writes it.
 
 **One tick.** 1/60 s for everybody: orders, feelings, noticing, will, `Ask`, movement, eyes and breath, events. The page blends the last two poses.
