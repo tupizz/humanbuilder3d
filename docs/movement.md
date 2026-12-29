@@ -12,7 +12,7 @@ Turning on the spot, and waiting, still take it from the engine's own formulas.
 | `src/motion/real/people.ts` | What the page moves. It has the surface of the engine and chooses what leads: the learned gait, a recorded piece, or the engine where nothing is learned yet. |
 | `src/motion/real/learned.ts`, `gait.ts` | The learned walk and run: curves for this sex, age, height, build and speed, on the engine's footsteps. |
 | `src/motion/real/piece.ts` | First steps and stops: fourteen short pieces, mirrored, turned and bent to the feet that are there. |
-| `src/motion/real/acting.ts`, `doing.ts`, `squat.ts`, `hand.ts` | What is done standing: crouch, lift a box, pick up something light. Feet and hands are solved by us, the way of the body is recorded. |
+| `src/motion/real/acting.ts`, `doing.ts`, `shoulder.ts`, `handed.ts`, `squat.ts`, `hand.ts` | What is done standing: crouch, lift a box, pick up something light. Feet and hands are solved by us, the way of the body is recorded. |
 | `src/motion/real/known.ts` | What is known of people so far, shared by everybody on the page. It fetches the rest the first time somebody needs it. |
 | `src/motion/real/data/` | The curves, in five files. |
 | `src/motion/moves.ts` | The one door: `curves(files)` for the curves everybody shares, `move(rig, person, curves)` for somebody who moves. |
@@ -62,10 +62,12 @@ Time to move everybody once, in milliseconds, median and 95th percentile, throug
 | stairs | 0.45, 0.67 | 0.64, 0.96 | 1.44, 2.23 | 2.76, 4.37 | 3.94, 5.27 | 6.55, 8.34 |
 
 Three people were meant to stay under 2 ms: on stairs they do not, and running they do in the median only.
+Stairs were measured again later, twelve turns of old and new with a fifth of a core to run on: three people took 1.65 ms and 2.94, and the old engine 0.57 and 1.34.
+So the median is under 2 ms there, one step in twenty is not, and the new way costs about three times the old one.
 No phone was measured.
 
-Lifting, picking up and carrying are not in the library: no order of `do` puts weight in a hand.
-`src/motion/real/doing.ts` can lift and pick up, and only tests and films ask it to.
+No order of `do` puts weight in a hand yet.
+`src/motion/real/people.ts` can lift a box, walk with it and stop, as [carrying.md](carrying.md) says, and only tests and films ask it to.
 
 ## How a frame is made
 
@@ -78,7 +80,7 @@ It turns about the heel, lies flat, then turns about the ball.
 6. The solver turns all of it into joint angles, and a leg that cannot reach its planted foot lifts the heel or lowers the pelvis.
 
 An action is a plan of steps and goals, so one flows into the next with the position and speed it has.
-For carrying, later, a load joins the centre of mass the solver balances, and the hand goals already exist.
+A load that is carried joins the centre of mass the solver balances.
 
 ## Who changes what
 
@@ -101,9 +103,17 @@ Our own choices, not measurements:
 - How the study amounts are spread between the ages and body mass indexes the studies report.
 - Wider base, more toe-out, less knee swing and less agility with weight.
 - Less ankle push, rounder back, softer knees on the way and less shin lean with age.
-- Knees bent 4 degrees while standing: people stand 1.6 past straight, and a leg that straight trembled as the weight swayed.
+- Knees that go on straightening for some seconds after a stop, to about 2.5 degrees while standing: people stand 1.6 to 1.9 past straight, and at 1.5 degrees left a leg of ours trembled as the weight swayed.
 - Muscle only changes posture and how fast posture changes.
 - Everything about turning on the spot, standing idle, and the hands on stairs.
+- In picking up something light: from 60 on, or with a body mass index of 30 or more, both feet stay down and the back stoops, after the two who were recorded lifting a box with their backs most bent. The others put a leg behind.
+  One of those two went down and up in 0.83 s. A woman of 75 now takes about 2.6 s and somebody heavy of 45 about 2, as people who were timed did ([SOURCES.md](SOURCES.md)).
+  The free hand comes to the thigh and slides onto the knee as the trunk comes down to it, with the elbow back along the ribs. Where it stayed on the thigh, the elbow was pushed up over the back.
+  The palm lies on the slope of the kneecap and the fingers go over it. On the bent skin of everybody of the 200 who stoops the palm is at most 15 mm off the leg and nothing is more than 10 mm in it.
+  That holds for whoever is told how high skin or cloth lies over the knee, as the page tells everybody.
+  Over trousers the shoulder of some heavy people comes so near to that hand that the elbow would have to fold further than it can, and it came 6 cm over the shoulder. They take the hand round to the outside of the knee; whoever has room keeps to the top.
+- With a box on the shoulder: its whole way up and down, the hands on it, and the breath and sway of whoever holds it. Steps and lean are an approximation from a study of bags ([carrying.md](carrying.md)).
+- The small steps that set the feet lift the heel first.
 - In a crouch: how deep somebody goes, less from 50 on; the hips further back and the trunk further ahead than recorded, because our ankles give less than those of the two people who were recorded; and the hands on the thighs, where those two let their arms hang.
   The weight goes straight from where it is upright to where it is at the lowest, and the feet stay flat where they stand: the recorded heels came up on the way.
   One of the two bowed upright for 0.3 s and then dropped in two thirds of the time of the other, and we gave both the time to bow that only the other needs.
@@ -112,7 +122,7 @@ Our own choices, not measurements:
   The five recorded people took a whole step at once with the trunk 10 to 13 degrees ahead and the arms still for two steps, and one of them turned the chest by 29 degrees.
   On our legs that was a lunge: a critic who did not know which film was which preferred our old engine in 13 of 15 walks.
   So this part is judged by eye, against the recordings.
-- In a stop from a walk: a foot that lands more than a quarter of a second after the order comes down at 0.55 of the leg and the other one beside it. One that is about to land lands, and a shorter step follows. The arms swing on as in the walk, less with every step.
+- In a stop from a walk: a foot that lands more than a quarter of a second after the order comes down at 0.55 of the leg and the other one beside it. That holds at any age; until 2026-12-29 people from 60 on took one more step. One that is about to land lands, and a shorter step follows. The arms swing on as in the walk, less with every step.
 - In the step that ends a walk: the foot in the air comes down nearer, as if the walk were 0.8 times as fast.
 - At the end of a stop: the body comes to rest where this person stands. The recorded people stopped with their hips 14 to 18 cm further ahead, and let the arms swing on for about a second.
 - On stairs: how far the head follows the eyes. That people look at the steps as they begin and end a flight, and up in between, is measured (Ghiani et al. 2023).
@@ -426,6 +436,24 @@ The body of a runner who stops is further ahead of the foot that lands than the 
 It used to be drawn back: four of seven people slowed down, one of them from 2.4 to 1.0 m/s in 0.15 s, and sped up again.
 Now the recording is entered up to 0.12 s later, where its body is as far ahead, and what is left moves the footprints that follow.
 
+A crowd of 200 people showed two places where a bone jumped, and both were in the engine.
+Getting up from a crouch, one hand turned by 49 degrees in a sixtieth of a second.
+The hand was told where the top of its thigh was by which side looks up, and a thigh that stands has no such side: the place went round to the back while the arm still followed it.
+Now the side that looks ahead takes over as the thigh stands up, and nothing in the arm or hand turns by more than 8.5 degrees in that time.
+Stopping from a run, a thigh jumped by 9 degrees and then 6 degrees back.
+The foot in the air was sent further than its leg goes, so the knee locked, waited and sprang open on landing.
+The foot now stays within reach, lands with the knee bent by 20 to 25 degrees and stands where it landed: most steps in their recorded place, the worst of 80 people 11 cm short of it.
+A third jump came up on the way: somebody told to stop while going over from a walk to a run swung a thigh round, because the hip was turned for the heading of a foot whose toes pointed straight down.
+`src/motion/real/crowd.test.ts` holds every bone of legs and arms to the speeds of the recordings.
+Every run of the tests asks those who failed and the worst of the others, 25 cases in less than a minute.
+All 200 people take several minutes and are asked once before every tag of the movement:
+
+```sh
+CROWD=200 npx vitest run src/motion/real/crowd.test.ts
+```
+
+Nobody was recorded with their hands on their thighs, so the arms there are held to one and a half times the fastest recorded elbow.
+
 Hands and forearms keep off trunk and thighs, judged on the skin and not on a model of it.
 The shape they keep off was a tube, thinner than the belly, and the test had the same tube: on the skin a hand went 40 to 69 mm into the body of all five people.
 The trunk is now a stack of ellipses from hip to chest, and the test measures a walk, a run and a stop against the outline of the skin, with 12 mm allowed; ours reach 6 mm.
@@ -439,5 +467,11 @@ A test holds elbows and shoulders to the speed they reach in the run of the same
 
 The balance looks a few steps ahead over the soles, but there are no real dynamics: no joint torques, no muscles, no soft tissue.
 The fingers have no grasp goals.
-Lifting a box and picking up something light are in `src/motion/real`, and the page has no button for them: nobody can walk with a load yet.
+Somebody who stops from a walk lifts the foot behind with the knee nearly straight, and it bends by up to 20 degrees in a sixtieth of a second: real people bend it well before the foot leaves.
+Somebody who turns on the spot moves the hips 3 mm there and back in a sixtieth of a second as the last foot lands, and that knee straightens by 9 degrees at once.
+Lifting a box, walking with it and picking up something light are in `src/motion/real`, and the page has no button for them.
+A box goes up to the shoulder along the body, turned round its own corners, and the hand on that side bears its lower edge.
+Hands stay within 5 mm of a box of 4 kg on eight people.
+Around one of 15 kg and 46 cm they are 6 to 7 mm off, and some fingers go up to 11 mm into it.
+A box that is too wide for the arms, or longer than 0.8 of the arm and meant for the shoulder, is refused before anybody moves, and the error says how large one may be.
 The box onto the shoulder is shown by `tools/base-movimento` alone.

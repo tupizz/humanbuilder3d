@@ -16,7 +16,9 @@ import type { Ask, Told } from './ask.ts'
 import { Mover, type Command, type Frame } from './mover.ts'
 import { drawOf, type Curves } from './real/gait.ts'
 import { Known, type Run, type Stairs } from './real/known.ts'
-import { People } from './real/people.ts'
+import type { Thing } from './real/acting.ts'
+import { People, type Wish } from './real/people.ts'
+import type { Side } from './real/legs.ts'
 import type { Library } from './real/piece.ts'
 import type { Rig } from './solver.ts'
 import { CURVE_FILES } from './where.ts'
@@ -37,6 +39,10 @@ export interface Shared {
   readonly known?: Known
 }
 
+/** Where something is taken to: before the belly with both hands, on to a shoulder, or into one hand. */
+export type Taken = 'belly' | 'shoulder' | 'hand'
+export type { Thing, Wish }
+
 /** Somebody who can be told what to do. */
 export interface Moving {
   readonly current: Frame
@@ -45,6 +51,16 @@ export interface Moving {
   readonly told: Told
   /** A promise only when curves have to come first: it ends when the order is obeyed or a newer one took its place, and rejects when they cannot be had. */
   command(c: Command): Promise<void> | undefined
+  /**
+   * Takes `thing` from the floor before the feet, or on to a shoulder when it is before the belly already. Somebody on their way stops first. Its place is written into it from then
+   * on, for whoever draws it. `side` is the shoulder or the hand. The answer goes from `thinks`, while it is worked out, to `goes` and to `done` when they have it; `refused` comes
+   * with an error that says how large or heavy it may be, and `dropped` when another order took its place.
+   */
+  take(thing: Thing, to?: Taken, side?: Side): Wish
+  /** Sets down what they have, before the feet; `done` once it is there and they stand. */
+  putDown(): Wish
+  /** what is in the hands, or on its way there or down */
+  readonly has?: Thing
   advance(dt: number, ask?: Ask): Frame
   /** What this person wears, as soon as the clothes know it and again when they change. */
   wear(worn?: Worn): void
@@ -143,7 +159,43 @@ class Someone implements Moving {
     // nobody turns while standing at rest
     return this.people || this.facing === undefined ? told : { ...told, arrived: Math.abs(wrap(this.facing - this.rest.current.heading)) < 0.05 }
   }
+  /** what is asked for before its curves are here */
+  private asked?: { is: Wish }
+  private drops() {
+    if (this.asked) this.asked.is.state = 'dropped'
+    this.asked = undefined
+  }
+  take(thing: Thing, to: Taken = 'belly', side: Side = 'r'): Wish {
+    const ask = (p: People) => p.asks(to === 'hand' ? 'pick' : 'lift', thing, to !== 'belly' && side)
+    this.drops()
+    if (this.people && this.from.known?.Doing) return ask(this.people)
+    const is: Wish = { state: 'thinks' }, mine = (this.asked = { is })
+    this.wanted = undefined
+    this.from.bring('crouch').then(() => {
+      if (this.asked !== mine) return
+      this.asked = undefined
+      this.begin()
+      // from here on the answer is that of the one who does it
+      const now = ask(this.people!)
+      this.follows = { is, now }
+    }, (why: Error) => {
+      if (this.asked !== mine) return
+      this.asked = undefined
+      Object.assign(is, { state: 'refused', error: why })
+    })
+    return is
+  }
+  private follows?: { is: Wish; now: Wish }
+  putDown() {
+    this.drops()
+    if (this.people) return this.people.putDown()
+    return { state: 'refused', error: new Error('nobody can put down what they do not have') } satisfies Wish
+  }
+  get has() {
+    return this.people?.has
+  }
   command(c: Command) {
+    if (c.action !== 'turn') this.drops()
     if (this.people) return this.people.command(c)
     if (c.action === 'stop') return void (this.wanted = undefined)
     if (c.action === 'turn') this.turned = c
@@ -163,7 +215,11 @@ class Someone implements Moving {
     this.begin()
   }
   advance(dt: number, ask?: Ask) {
-    if (this.people) return this.people.advance(dt, ask)
+    if (this.people) {
+      const f = this.people.advance(dt, ask), { follows } = this
+      if (follows) Object.assign(follows.is, follows.now)
+      return f
+    }
     this.facing = ask?.face
     return this.rest.advance(dt, ask && { ...ask, face: undefined, lead: undefined })
   }

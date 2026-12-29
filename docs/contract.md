@@ -242,8 +242,18 @@ It is the daily tool. The browser is for materials, light and movement on the re
 Each is the highest point a palm would meet there, of cloth or, past the leg of a pair of shorts, of bare skin.
 The clothes measure it, once for each person and outfit; the page hands it over as soon as it is known, and again when the outfit changes.
 It is optional: without it the hands go where trousers of a middling cut would be.
+`wear({})` says that nothing is worn there, and the palm lies on the skin.
 Whoever is already down heeds it at the next crouch.
 A height that cannot be is refused with a `RangeError`, and nothing changes.
+
+**A box goes where the caller says.** `asks('lift', box)` holds it before the belly; `asks('lift', box, 'l')` or `'r'` takes it to that shoulder, and `true` means the right one.
+`box` is `{ size, mass, at, yaw, roll }`, in metres, kilograms and radians. `at` is the middle of the box, not its base, in the axes of the world and not of the person; movement writes it, `yaw` and `roll` for as long as somebody has the box.
+For as long as somebody has a thing, be it a box or something light, movement also writes `thing.turn`: how it is turned in the world, as four numbers in the order `[x, y, z, w]` of a unit quaternion, `w` last. Whoever draws needs only `at` and `turn`. For a box, `yaw` and `roll` stay valid and say the same turn.
+It is asked of somebody who stands; while they walk it throws.
+The answer comes in a few ticks: `state` turns to `refused` when the box does not fit or is too heavy, and nobody has moved by then. How long and how heavy a box may be depends on the person, and `error` says the limit of this one.
+`asks('pick', thing)` takes something light with the right hand and `asks('pick', thing, 'l')` with the left one. With it people walk, turn, run, take the stairs and stop.
+What does not fit the hand or weighs too much turns to `refused` in the same way, with the limit in `error`, as for a box.
+`putDown()` sets it on the floor. With a box in both hands or on a shoulder people walk, turn and stop; running, stairs and crouching throw an error.
 
 **One mixer.** `src/three/mixer.ts` sums folds, breath and face into the one live offset of section 7. Nobody else writes it.
 

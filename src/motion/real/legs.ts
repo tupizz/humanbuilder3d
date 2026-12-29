@@ -26,9 +26,12 @@ export function follow(s: Spring, to: number, omega: number, dt: number): number
   return s.x
 }
 
+/** From where a leg gives, and how much is left of it then, shares of its length: one that stands, and one that swings through the air of a run and keeps a knee. */
+const PLANTED = [0.992, 0.0072]
+export const SWUNG = [0.95, 0.035]
 /** How long a leg lets itself be pulled: it never comes quite straight, and gets there without a corner. */
-export const stretch = (d: number, L: number) => {
-  const soft = 0.992 * L, room = 0.0072 * L
+export const stretch = (d: number, L: number, [from, over] = PLANTED) => {
+  const soft = from * L, room = over * L
   return d < soft ? d : soft + room * (1 - Math.exp(-(d - soft) / room))
 }
 

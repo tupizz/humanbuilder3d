@@ -79,7 +79,7 @@ export function traits(person: Person, m: Measures): Traits {
     stoop: clamp(-strong, 0, 1) * 3,
     // people stand on straight legs, 1.6 +- 4.5 degrees past straight at any age (PMC5382592); this much is left so that
     // the leg does not tremble as the weight sways
-    standKnee: 4,
+    standKnee: 2.5,
     softKnee: 3 + 5 * older + 0.12 * heavy,
     dorsi: 36 - 9 * older - 0.45 * heavy,
     agility: (1 - 0.35 * older) * (1 - 0.012 * heavy) * (1 + 0.1 * strong),
