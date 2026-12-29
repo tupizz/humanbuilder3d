@@ -41,6 +41,10 @@ def outside(path):
 def placeless(words):
     """A message without the paths of this computer: each becomes its last folder, which git need not repeat after the branch of the same name."""
     def last(found):
+        # where more of the path may follow a space, nothing is changed, and the search at the end stops here
+        rest = found.string[found.end():].split(b'\n')[0]
+        if rest.startswith(b' ') and b'/' in rest:
+            return found[0]
         path = found[0][len(HOME.encode()):]
         names = [name for name in path.split(b'/') if name.strip(b'.')]
         return names[-1].rstrip(b'.') + (b'.' if path.endswith(names[-1]) and names[-1].endswith(b'.') else b'') if names else b'~'
