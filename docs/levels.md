@@ -13,6 +13,8 @@ Only the list of triangles changes.
 The way back happens at 620 and at 145 pixels, so nobody flickers between two versions.
 The pixels are those of the screen, not of CSS.
 Three.js asks for the version before each camera draws, so it is right in that very picture, also after a cut or while everybody is paused.
+Two screens of different heights that show the same stage give one wrong picture when a camera cuts: only the mesh of the head is told which screen it is drawn on, and by then the version is chosen.
+Only folds, clothes and lids are worked out for such a picture, so a bone that a game turned by itself stays as it is.
 Whoever is seen taller goes over at once. Whoever is seen smaller goes over once no camera has seen them near for a second or two: a portrait or a second screen may be drawn that rarely.
 `src/render/levels.ts` has these numbers, and `src/viewer/person/figure.ts` chooses the version, for the page and for the package.
 The hair thins out by itself, by `src/hair/far.ts`.
