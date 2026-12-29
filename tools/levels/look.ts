@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createPerson } from '../../src/person/person.ts'
 import { vertexNormals } from '../../src/person/part.ts'
 import { readLevels } from '../../src/levels/file.ts'
-import { SHEETS, thinned, type Onto } from '../../src/levels/thin.ts'
+import { reduced, SHEETS, thinned, type Onto } from '../../src/levels/thin.ts'
 import { writePng } from '../preview/png.ts'
 import { render } from '../preview/raster.ts'
 import { sheets } from './people.ts'
@@ -20,7 +20,7 @@ for (const seed of seeds.split(',').map(Number)) {
       for (const v of p) positions.push(v)
       for (const v of n) normals.push(v)
       for (let v = 0; v < p.length / 3; v++) colors.push(...TONE[name])
-      for (const v of onto ? thinned(s.indices, onto[name]) : s.indices) indices.push(v + first)
+      for (const v of !onto ? s.indices : name === 'shirt' || name === 'trousers' ? reduced(one.clothes[name], s.indices, [levels[1]![name], levels[2]![name]])[levels.indexOf(onto) - 1] : thinned(s.indices, onto[name])) indices.push(v + first)
     }
     if (azimuth === +turns.split(',')[0]) console.log(seed, indices.length / 3)
     row.push(render([{ positions: Float32Array.from(positions), normals: Float32Array.from(normals), colors: Float32Array.from(colors), indices: Uint32Array.from(indices) }], { azimuth, elevation: 4, target: [0, head ? H - 0.13 : H / 2, 0], span }, { width, height, supersample: 2 }).rgb)

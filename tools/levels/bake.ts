@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib'
 import { MARK } from '../../src/body/skin.ts'
 import { Region } from '../../src/head/cage.ts'
 import { signed } from '../../src/levels/sign.ts'
-import { SHEETS, type Sheet } from '../../src/levels/thin.ts'
+import { outside, SHEETS, type Sheet } from '../../src/levels/thin.ts'
 import { createPerson } from '../../src/person/person.ts'
 import { reduce } from '../crowd/reduce.ts'
 import { base, cut, data, mark, plan, sheets } from './people.ts'
@@ -28,9 +28,9 @@ const flat = people.map(({ all: s }) => all(Object.fromEntries(SHEETS.map((n) =>
 
 // what anybody shows, each triangle with what it is made of
 const region = (v: number) => (v < plan.cut.length || !plan.own[v - plan.cut.length] ? Region.skin : base.zone[plan.own[v - plan.cut.length]])
-// each pair of trousers splits its squares along other lines, and only one way at a time is a surface
 const tri: number[][] = [], part: number[] = [], known = new Set<string>()
-for (const { all: s } of people) for (const name of SHEETS) for (let i = 0, { indices } = name === 'trousers' ? people[0].clothes.trousers : s[name]; i < indices.length; i += 3) {
+// each pair of trousers parts its squares along other lines, and only one way at a time is a surface
+for (const { all: s } of people) for (const name of SHEETS) for (let i = 0, indices = name === 'shirt' || name === 'trousers' ? outside(people[0].clothes[name], people[0].clothes[name].indices, 1) : s[name].indices; i < indices.length; i += 3) {
   const own = [indices[i], indices[i + 1], indices[i + 2]], t = own.map((v) => one(v + first[name])), key = [...t].sort((a, b) => a - b).join()
   if (known.has(key)) continue
   known.add(key)
@@ -58,9 +58,8 @@ const weights = TARGETS.map((_, l) => Float64Array.from({ length: count }, (_, v
 
 const arrays: Record<string, Uint16Array> = {}, used = Object.fromEntries(SHEETS.map((name) => [name, new Set(people.flatMap(({ all: s }) => [...s[name].indices]))])) as Record<Sheet, Set<number>>
 let from = tri, onto = Int32Array.from({ length: count }, (_, v) => v)
-/** What nobody sees from far away goes over to what lies before it: turned-in cloth to the outer cloth, and the hollows of the mouth and the nose to one point of their edge, which closes them. */
-const outwards = new Map<number, number>()
-for (const name of ['shirt', 'trousers'] as const) { const g = people[0].clothes[name]; g.turnedIn.forEach(({ on }, i) => outwards.set(first[name] + g.outer + i, first[name] + on.reduce((a, b) => (b[1] > a[1] ? b : a))[0])) }
+const hollows = new Map<number, number>(), band = first.shirt + people[0].clothes.shirt.outer
+// from far away, the hollows of the mouth and the nose go to one point of their edge, which closes them
 { const isIn = (v: number) => v >= first.head && v < first.shirt && [Region.mouth, Region.nostril].includes(region(v - first.head) as never), near = new Map<number, Set<number>>()
   for (const t of tri) if (t.some(isIn)) for (const v of t) near.set(v, new Set([...(near.get(v) ?? []), ...t]))
   const left = new Set([...near.keys()].filter(isIn))
@@ -69,19 +68,20 @@ for (const name of ['shirt', 'trousers'] as const) { const g = people[0].clothes
     for (const v of hollow) for (const w of near.get(v)!) (isIn(w) ? hollow : edge).add(w)
     // the one furthest out in front: any other would leave a dent that shows as a dark spot
     const lid = [...edge].reduce((a, b) => (middle[b * 3 + 2] > middle[a * 3 + 2] ? b : a))
-    for (const v of hollow) left.delete(v), outwards.set(v, lid)
+    for (const v of hollow) left.delete(v), hollows.set(v, lid)
   }
 }
 TARGETS.forEach((target, l) => {
   if (l) {
-    const go = new Map([...outwards].map(([v, to]) => [onto[v], onto[to]])), to = (v: number): number => { const next = go.get(v); return next === undefined || next === v ? v : next }
+    const go = new Map([...hollows].map(([v, to]) => [onto[v], onto[to]])), to = (v: number): number => { const next = go.get(v); return next === undefined || next === v ? v : next }
     onto = onto.map(to)
-    from = [...new Map(from.map((t) => t.map(to)).filter(([a, b, c]) => a !== b && b !== c && c !== a).map((t) => [[...t].sort((a, b) => a - b).join(), t])).values()]
+    // the band round the neck goes too
+    from = [...new Map(from.filter((t) => !t.some((v) => v >= band && v < first.trousers)).map((t) => t.map(to)).filter(([a, b, c]) => a !== b && b !== c && c !== a).map((t) => [[...t].sort((a, b) => a - b).join(), t])).values()]
     chains = chains.map(([a, b]) => [to(a), to(b)] as [number, number]).filter(([a, b]) => a !== b)
-    // a hem is an open edge now, and has to stay where it is
-    const open = new Set(from.flatMap((t) => t.map((a, k) => `${a},${t[(k + 1) % 3]}`)))
-    for (const side of open) { const [a, b] = side.split(',').map(Number); if (!open.has(`${b},${a}`)) chains.push([a, b]) }
   }
+  // a hem is an open edge, and has to stay where it is
+  const open = new Set(from.flatMap((t) => t.map((a, k) => `${a},${t[(k + 1) % 3]}`)))
+  for (const side of open) { const [a, b] = side.split(',').map(Number); if (!open.has(`${b},${a}`)) chains.push([a, b]) }
   const { tri: left, onto: next, refused } = reduce({ tri: from, count, shapes, weight: weights[l], chains, chainWeight: 0.6, keep: new Set(), target, slim: l ? 0.01 : 0.03, turn: 0.1, long: l ? 0.14 : 0.06 })
   const root = (v: number): number => (next[v] === v ? v : root(next[v]))
   onto = onto.map(root)

@@ -10,7 +10,7 @@ import type { JoinedPerson } from '../person/join.ts'
 import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
-import type { Onto } from '../levels/thin.ts'
+import { reduced, type Onto } from '../levels/thin.ts'
 import { turned, type SkinMesh } from './bodyMesh.ts'
 import { stacked } from './levels.ts'
 
@@ -98,7 +98,7 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(g.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
   if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
-  const show = stacked(geometry, [indices], ontos)
+  const show = stacked(geometry, [indices, ...reduced(g, indices, ontos)].map((list) => [list]))
   const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false

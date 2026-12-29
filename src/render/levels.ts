@@ -1,13 +1,12 @@
 /** One mesh in three versions: a list of triangles for each, one after the other in one buffer, over the same points. */
 import * as THREE from 'three/webgpu'
-import { thinned } from '../levels/thin.ts'
 
 /** 0 close by, 1 reduced, 2 far away */
 export type Level = 0 | 1 | 2
 
-/** `groups` holds the triangles of each material; `show` picks a version without touching the graphics card. */
-export function stacked(geometry: THREE.BufferGeometry, groups: Uint32Array[], ontos: Uint16Array[]): (level: Level) => void {
-  const all = [groups, ...ontos.map((onto) => groups.map((g) => thinned(g, onto)))], list = new Uint32Array(all.flat().reduce((sum, g) => sum + g.length, 0))
+/** Each version holds the triangles of each material; `show` picks one without touching the graphics card. */
+export function stacked(geometry: THREE.BufferGeometry, all: Uint32Array[][]): (level: Level) => void {
+  const list = new Uint32Array(all.flat().reduce((sum, g) => sum + g.length, 0))
   let at = 0
   const spans = all.map((version) => version.map((g, material) => {
     list.set(g, at)
@@ -17,7 +16,7 @@ export function stacked(geometry: THREE.BufferGeometry, groups: Uint32Array[], o
   geometry.setIndex(new THREE.BufferAttribute(list, 1))
   const show = (level: Level) => {
     const own = spans[Math.min(level, spans.length - 1)]
-    if (groups.length > 1) geometry.groups = own.filter(({ count }) => count).map(({ start, count, material }) => ({ start, count, materialIndex: material }))
+    if (own.length > 1) geometry.groups = own.filter(({ count }) => count).map(({ start, count, material }) => ({ start, count, materialIndex: material }))
     else geometry.setDrawRange(own[0].start, own[0].count)
   }
   show(0)

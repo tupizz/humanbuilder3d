@@ -7,7 +7,7 @@ Only the list of triangles changes.
 | Version | Height in the picture | Triangles of skin, clothes and shoes | Folds and cloth are worked out again |
 | --- | --- | --- | --- |
 | Near | above 560 pixels | about 52,000 | in every frame |
-| Reduced | 125 to 560 pixels | about 11,900 | when they would be half a pixel off |
+| Reduced | 125 to 560 pixels | about 11,800 | when they would be half a pixel off |
 | Far | below 125 pixels | about 3,400 | when they would be half a pixel off |
 
 The way back happens at 620 and at 145 pixels, so nobody flickers between two versions.
@@ -22,9 +22,12 @@ Whoever grows in the picture never jumps, because half a pixel is what they may 
 In poses the cloth never learned, such as a turn on the spot or a crouch, it is fitted, which takes many times as long.
 From the reduced version on, teeth, gums and tongue are left out, because the mouth is shut; far away the lashes and the wet edge of the eye go too, and blinks stop.
 
+The cloth turned in at the hems is only drawn near, and the band round the neck not from far away.
+Thinned together with the outer cloth, the turned-in cloth came through as dark notches.
+
 ## The file
 
-`src/levels/data/levels-1.bin`, 60 kB, says for every point which of its neighbors it goes over to.
+`src/levels/data/levels-1.bin`, 56 kB, says for every point which of its neighbors it goes over to.
 It serves everybody, because everybody has the same net.
 A change of age, weight or clothes needs no new file.
 

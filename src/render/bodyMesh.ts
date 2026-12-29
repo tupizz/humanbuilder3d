@@ -11,6 +11,7 @@ import type { JoinedPerson } from '../person/join.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { mixer } from '../three/mixer.ts'
+import { thinned } from '../levels/thin.ts'
 import { stacked, type Level } from './levels.ts'
 
 export interface BodyMesh {
@@ -179,7 +180,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
       const g = group(mark[t])
       for (let c = 0; c < 3; c++) lists[g][next[g]++] = indices[t * 3 + c]
     }
-    show = stacked(geometry, lists, ontos)
+    show = stacked(geometry, [lists, ...ontos.map((onto) => lists.map((list) => thinned(list, onto)))])
     // what is under the clothes is not worked out; a list for afar may name points that the one for close by leaves out
     only(geometry.getIndex()!.array, read)
     last = undefined
