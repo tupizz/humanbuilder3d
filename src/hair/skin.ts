@@ -4,7 +4,7 @@ import { lerp, smoothstep, type V3 } from '../head/math.ts'
 import type { Head } from '../head/head.ts'
 import type { Person } from '../person/person.ts'
 import type { SkinPaint } from '../skin/paint.ts'
-import { blondness, evenTone, paleness, toneOf, type Rgb } from './color.ts'
+import { blackness, blondness, evenTone, paleness, toneOf, type Rgb } from './color.ts'
 import { beardShare, browShade } from './facial.ts'
 import { placesOf } from './places.ts'
 import { before, island, nape, planted, scalpOf, shavedShare, sparse, whisker } from './scalp.ts'
@@ -93,10 +93,10 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Curls that stand up shade each other, and the light of the page does not know that they shade the skin between them too.
     const shut = spec.curl === 'coily' || spec.curl === 'curly' ? 1 - 0.65 * pale * smoothstep(25, 60, length) * smoothstep(6, 24, d) : 1
     // A beard lies closer than drawn or clipped hair: between its hairs one sees its own colour, not the greyed one of the scalp.
-    const chinned = 0.68 * bearded ** 1.4 * (1 - pale), own = smoothstep(0, 0.3, chinned)
+    const chinned = lerp(0.68 * bearded ** 1.4 * (1 - 0.35 * blond), 0.92 * bearded, blackness(spec.color)) * (1 - pale), own = smoothstep(0, 0.3, chinned)
     const shade = Math.max(under, Math.min(1, tinted), soft, chinned, 0.8 * brow(p) * (1 - 0.6 * spec.grey))
     // Between the hairs of a white beard one sees those that lie below, and towards its edge the skin.
-    const chin = 0.6 * pale * bearded ** 1.5
+    const chin = 0.75 * pale * bearded ** 1.5
     if (chin > 0) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] += (spec.white[k] - paint.color[to * 3 + k]) * chin
     const bareTone = light ? toneOf([0, 1, 2].map((k) => paint.color[to * 3 + k]) as Rgb) : 0
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * fair, 14 * layers), lerp(cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * shut * (falls ? lerp(1.6, 1, pale) : 1) * (1 + 5 * layers) * (1 - 0.45 * parts), 1.5 * spec.color[k] ** 0.85, own) / paint.color[to * 3 + k]))) * kept

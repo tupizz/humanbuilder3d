@@ -51,6 +51,8 @@ export const greyOf = (part: string, { beardLength }: { beardLength: number }, s
 export const toneOf = (color: Rgb) => color.reduce((sum, c, k) => sum + c * [0.21, 0.72, 0.07][k], 0)
 /** How light a colour of hair looks as one even tone. */
 export const evenTone = (color: Rgb) => toneOf(color.map((c) => c ** 0.85) as Rgb)
+/** 1 for black, 0 from brown on */
+export const blackness = (color: Rgb) => smoothstep(0.016, 0.008, evenTone(color))
 /** 0 up to light brown, 1 for blond */
 export const blondness = (color: Rgb) => smoothstep(0.08, 0.19, evenTone(color))
 /** How much of the hair before a point keeps the light from it. White hair takes none away and hands it on, blond hair most of it, so what lies below a gap is hardly darker than the rest. */
