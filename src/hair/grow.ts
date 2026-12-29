@@ -1031,13 +1031,19 @@ function growShort(g: Growth): Strand[] {
   const path = (root: Root, length: number, height: number, segments: number, stiff: number, lean: number) =>
     length > 90 && spec.way !== 'back' ? hang(g, root, length, height, segments, lean, false) : walk(g, root, length, height, segments, stiff, lean)
 
+  /** 1 for hair combed across just behind the forehead or beside the parting, which is seen from its ends and edges too */
+  const crosses = (q: V3) => (curly || spec.way === 'forward' ? 0 : Math.max(smoothstep(30, 14, scalp.inside(q)) * smoothstep(15, 35, q[2]), smoothstep(26, 12, Math.abs(scalp.parting(q)))))
+  /** What stands off the head is drawn against what is behind it, so of its bends nothing is left out. */
+  const standing = (points: V3[]) => points.some((p) => field.distance(...p) > 0.0055)
   // Long locks have more bends to draw, but also cover more.
   const locks: Lock[] = spread(g, (curly ? 1190 : 1990) * Math.min(1, 45 / spec.top) ** 0.5, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * 0.7, CUT * 1.8, lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q)) * (1 - Math.max(whisker(spec, q), burn(g, q))) * (spec.crown > 0 ? smoothstep(0.86, 0.98, scalp.density(q)) : 1)).map(({ root, q }) => {
     const length = Math.max(CUT * 0.7, lengthAt(q) * (0.78 - 0.2 * spec.chop + (0.34 + 0.2 * spec.chop) * random.next()) * (0.6 + 0.4 * full(q))) * (curly ? 0.8 : 1)
     // Where few hairs are left they lie singly, not in tufts.
     const rank = random.next(), edge = full(q) * smoothstep(0.15, 0.75, scalp.density(q))
     const lean = (0.35 + 0.35 * spec.chop) * drift(noise + 3, q, 17) + (curly ? 0.7 : 0.2) * random.normal()
-    const segments = curly ? 3 : length < 16 ? 2 : length < 32 ? 3 : length < 60 ? 4 : Math.round(length / 14)
+    // What the outline shows needs its bends drawn round.
+    const seen = !curly && length > 24 && (rank > 0.6 || crosses(q) > 0.3)
+    const segments = curly ? 3 : seen ? Math.round(length / 6) : length < 16 ? 2 : length < 32 ? 3 : length < 60 ? 4 : Math.round(length / 14)
     const roll = random.next()
     const column = curly ? (rank < 0.45 && edge > 0.75 ? Column.coil : roll < 0.45 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp) : edge < 0.5 ? (roll < 0.35 ? Column.thin : Column.wisp) : rank < 0.5 ? (roll < 0.8 ? Column.full : Column.lock) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp
     const width = (curly ? (column === Column.coil ? 10 : 5) : rank < 0.5 ? 6.5 : 4.2) * Math.min(1, 0.35 + length / 45) * (0.55 + 0.9 * random.next()) * (0.45 + 0.55 * edge)
@@ -1077,17 +1083,18 @@ function growShort(g: Growth): Strand[] {
     // Seen from its end a wide lock on the bare forehead is a leaf.
     const bare = spec.way !== 'forward' && !curly && l.q[2] > 0 && scalp.inside(scalp.local(points[points.length - 1])) < 5
     if (bare && l.column < Column.wisp) (l.column = random.next() < 0.4 ? Column.thin : Column.wisp), (l.width *= 0.6)
-    // Combed across the head just behind the forehead they are seen from their ends too, so there they are finer and more.
-    const front = curly || spec.way === 'forward' ? 0 : smoothstep(30, 14, scalp.inside(l.q)) * smoothstep(15, 35, l.q[2])
+    const front = crosses(l.q)
     if (front > 0.3 && l.column <= Column.lock) {
       const by = scale(cross(l.root.n, normalize(sub(points[points.length - 1], points[0]))), (0.3 * l.width) / 1000)
-      push(points.map((p) => sub(p, by)), 0.5 * l.width, Column.thin, 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, 0.4 * l.length)
+      push(round(points.map((p) => sub(p, by))), 0.5 * l.width, Column.thin, 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, 0.4 * l.length)
       points = points.map((p) => add(p, by))
       l.width *= 0.5
       l.column = Column.thin
     }
-    push(l.rank > 0.5 && !curly ? round(points) : points, l.width, l.column, l.column >= Column.coil ? Math.max(0, 1 - l.length / (l.width * 6.6)) : 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, Math.min(0.4 * l.length, random.range(6, 18)))
+    const stands = !curly && standing(points)
+    push(!curly && (l.rank > 0.5 || front > 0.3 || stands) ? round(points) : points, l.width, l.column, l.column >= Column.coil ? Math.max(0, 1 - l.length / (l.width * 6.6)) : 0, 0.6, shade(l.q) + 0.5 * (random.next() - 0.5), undefined, Math.min(0.4 * l.length, random.range(6, 18)))
     // Fewer points than these would make the outline a row of polygons.
+    if (!curly) out[out.length - 1].slack = stands ? 0.6 : l.rank < 0.5 && front < 0.1 && scalp.inside(l.q) > 25 ? 4 : 1.7
     if (curly && l.column < Column.coil && (seen || l.rank > 0.6)) out[out.length - 1].slack = seen ? 0.25 : 0.4
   }
 
@@ -1137,14 +1144,14 @@ function growShort(g: Growth): Strand[] {
   // Single hairs: they cross the locks, stray from the outline and open the hairline.
   if (!curly) for (const { root, q } of spread(g, 600, 'hair.stray', (q) => (lengthAt(q) < CUT ? 0 : scalp.density(q)))) {
     const length = lengthAt(q) * (0.7 + 0.4 * random.next())
-    const points = path(root, length, tallAt(q, length) * (0.6 + 0.5 * random.next() ** 4), length > HANGS ? 7 : 3, 0.6, 0.45 * random.normal())
-    if (spec.way === 'forward' || !overFace(g, points)) push(points, 0.11, Column.hair, 0, 0.3)
+    const points = path(root, length, tallAt(q, length) * (0.6 + 0.5 * random.next() ** 4), Math.max(3, Math.round(length / 6)), 0.6, 0.45 * random.normal())
+    if (spec.way === 'forward' || !overFace(g, points)) push(round(points), 0.11, Column.hair, 0, 0.3), (out[out.length - 1].slack = standing(points) ? 0.4 : 3)
   }
   for (const { root, q } of spread(g, 10100, 'hair.front', (q) => { const d = scalp.inside(q); return d > -4 && d < 14 && lengthAt(q) > CUT * 0.6 ? 0.7 * smoothstep(-4, 5, d) : 0 }, g.edge)) {
     const length = curly ? 2 + 3.5 * random.next() * smoothstep(-4, 8, scalp.inside(q)) : lengthAt(q) * (0.25 + 0.75 * random.next() * behind(q) + 0.2 * random.next())
-    const points = walk(g, root, length, tallAt(q, length) * (0.2 + 0.7 * random.next()), length < 20 ? 2 : 3, 0.6, 0.3 * drift(noise + 3, q, 17) + 0.35 * random.normal())
+    const points = walk(g, root, length, tallAt(q, length) * (0.2 + 0.7 * random.next()), length < 20 ? 2 : Math.round(length / 6), 0.6, 0.3 * drift(noise + 3, q, 17) + 0.35 * random.normal())
     // By itself far down the forehead it would look like a crack in the skin.
-    if (scalp.inside(scalp.local(points[points.length - 1])) > (curly ? -5 : -9)) push(points, curly ? 0.07 : 0.1, Column.hair, 0, 0.25)
+    if (scalp.inside(scalp.local(points[points.length - 1])) > (curly ? -5 : -9)) push(curly ? points : round(points), curly ? 0.07 : 0.1, Column.hair, 0, 0.25), (out[out.length - 1].slack = curly ? 1 : standing(points) ? 0.4 : 3)
   }
   return out
 }
