@@ -1030,7 +1030,9 @@ export class Acting extends Playing {
     now.hands = {}
     for (const s of SIDES) {
       const weight = weights[s], sign = s === 'l' ? 1 : -1, to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), line = to.map((v) => v / long) as Vec3
-      const up = line.map((v, k) => (k === 1 ? 1 : 0) - v * line[1]), n = Math.hypot(...up), top = up.map((v) => v / n) as Vec3, side = [top[1] * line[2] - top[2] * line[1], top[2] * line[0] - top[0] * line[2], top[0] * line[1] - top[1] * line[0]]
+      // its upper side is the one that looks up, and on a thigh that stands the one that looks ahead: up alone means nothing there, and past plumb it means the back
+      const stands = smooth((-line[1] - 0.5) / 0.4), faces = [stands * Math.sin(now.body.turn), 1, stands * Math.cos(now.body.turn)], lost = faces.reduce((sum, v, k) => sum + v * line[k], 0)
+      const up = faces.map((v, k) => v - lost * line[k]), n = Math.hypot(...up), top = up.map((v) => v / n) as Vec3, side = [top[1] * line[2] - top[2] * line[1], top[2] * line[0] - top[0] * line[2], top[0] * line[1] - top[1] * line[0]]
       const over = top.map((v, k) => v * Math.cos(ASIDE * deg) + side[k] * sign * Math.sin(ASIDE * deg)) as Vec3
       // the thigh is thicker towards the hip, so the hand slopes down to the knee, by the part it lies on: the hem of a pair of shorts is a step
       const high = this.worn ? (this.worn.lap ?? BARE.map((v, i) => Math.max(v, (0.95 * (i < 2 ? g.thigh : 0)) / TAU))) : [LAP[0] * g.thigh, (LAP[1] * (g.thigh + g.lowerThigh)) / 2, LAP[2] * g.lowerThigh, LAP[3] * g.lowerThigh].map((v) => v / TAU), [back, middle] = high, slope = Math.atan2(back - middle, 0.1 * long) + TIPS * deg, off = OFF * weight * (1 - weight), thick = SINKS + mix(back, middle, (THIGH - 0.8) / 0.1) + off

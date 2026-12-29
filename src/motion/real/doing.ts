@@ -1,7 +1,7 @@
 /** What people do besides going from place to place: crouch, lift and pick up. Fetched when somebody first does it. */
 import { LIMITS, localRotations, type Angles, type Arm } from '../../body/joints.ts'
 import { forward } from '../../body/pose.ts'
-import { inverse, mul, rotate, rx, rz, type Quat } from '../../body/quat.ts'
+import { axisAngle, inverse, mul, rotate, rx, rz, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
@@ -20,6 +20,12 @@ import { depths, Shouldered } from './shoulder.ts'
 import { deg, SIDES, smooth, wrap, type Side } from './legs.ts'
 import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Lying, type Place, type Recorded, type Stand } from './piece.ts'
 import { squatLeg } from './squat.ts'
+
+/** from one turn to another by the short way, all of it at `share` 1 */
+function turned(from: Quat, to: Quat, share: number): Quat {
+  const [x, y, z, w] = mul(to, inverse(from)), s = Math.hypot(x, y, z), side = w < 0 ? -1 : 1
+  return s < 1e-9 ? from : mul(axisAngle([(side * x) / s, (side * y) / s, (side * z) / s], 2 * share * Math.atan2(s, Math.abs(w))), from)
+}
 
 /** the skin of the palm from the bones of the hand, share of the palm's length */
 const PALM = 0.36
@@ -274,8 +280,10 @@ export class Doing {
       }
       if (hold.over && hold.weight < 1) {
         // and before it turns with the forearm, or the fingers dip into it
-        const arm = angles[side]!.arm!, lays = smooth(hold.weight / 0.75), flat = wristAngles(side, forward(rig.rest, { rotations: localRotations(m, angles), translation }).rotation[bone(`lowerarm_${side}`)], turn)
-        for (const n of WRIST) arm[n] = mix(arm[n]!, within(flat[n], L[n]), lays)
+        const arm = angles[side]!.arm!, { rotation } = forward(rig.rest, { rotations: localRotations(m, angles), translation }), own = rotation[bone(`hand_${side}`)]
+        // turned part of the way and only then told in angles: with the forearm gone, those of the whole way pass half a turn, and the wrist sprang from one end of its way to the other
+        const part = wristAngles(side, rotation[bone(`lowerarm_${side}`)], turned(own, turn, smooth(hold.weight / 0.75)))
+        for (const n of WRIST) arm[n] = within(part[n], L[n])
       }
     }
     const pose = { translation, rotations: localRotations(m, angles) }

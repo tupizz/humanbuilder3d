@@ -431,6 +431,17 @@ The body of a runner who stops is further ahead of the foot that lands than the 
 It used to be drawn back: four of seven people slowed down, one of them from 2.4 to 1.0 m/s in 0.15 s, and sped up again.
 Now the recording is entered up to 0.12 s later, where its body is as far ahead, and what is left moves the footprints that follow.
 
+A crowd of 200 people showed two places where a bone jumped, and both were in the engine.
+Getting up from a crouch, one hand turned by 49 degrees in a sixtieth of a second.
+The hand was told where the top of its thigh was by which side looks up, and a thigh that stands has no such side: the place went round to the back while the arm still followed it.
+Now the side that looks ahead takes over as the thigh stands up, and nothing in the arm or hand turns by more than 8.5 degrees in that time.
+Stopping from a run, a thigh jumped by 9 degrees and then 6 degrees back.
+The foot in the air was sent further than its leg goes, so the knee locked, waited and sprang open on landing.
+The foot now stays within reach, lands with the knee bent by 20 to 25 degrees and stands where it landed: most steps in their recorded place, the worst of 80 people 11 cm short of it.
+A third jump came up on the way: somebody told to stop while going over from a walk to a run swung a thigh round, because the hip was turned for the heading of a foot whose toes pointed straight down.
+`src/motion/real/crowd.test.ts` has 200 people do both and holds every bone of legs and arms to the speeds of the recordings.
+Nobody was recorded with their hands on their thighs, so the arms there are held to one and a half times the fastest recorded elbow.
+
 Hands and forearms keep off trunk and thighs, judged on the skin and not on a model of it.
 The shape they keep off was a tube, thinner than the belly, and the test had the same tube: on the skin a hand went 40 to 69 mm into the body of all five people.
 The trunk is now a stack of ellipses from hip to chest, and the test measures a walk, a run and a stop against the outline of the skin, with 12 mm allowed; ours reach 6 mm.

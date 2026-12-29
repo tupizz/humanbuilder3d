@@ -30,7 +30,7 @@ import type { Handed } from './handed.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
 import { FREE, LIFTS, shorter, type Lifts } from './load.ts'
-import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, within, wrap, type Side } from './legs.ts'
+import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, SWUNG, within, wrap, type Side } from './legs.ts'
 import type { Known } from './known.ts'
 import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
 
@@ -125,7 +125,7 @@ const SOONER = 0.01
 /** how much too bent the knees of the archive are */
 const TOO_BENT = 16 * deg
 
-interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; slow?: Vec3; /** how fast its ankle moves, metres a second */ goes?: Vec3; t: number; source: FootGoal }
+interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; slow?: Vec3; /** how fast its ankle moves, metres a second */ goes?: Vec3; t: number; /** it is in the air of a run, to the end of that step */ runs?: boolean; /** how far behind the place it was meant for its leg leaves it */ short?: Vec3; source: FootGoal }
 
 /** Learned gaits, with real pieces for what happens once. */
 /** What became of something that was asked for: a refusal says why. */
@@ -841,7 +841,7 @@ export class People {
       const h = rotate(local, [0, 1, 2].map((k) => this.rig.rest[bone(`thigh_${side}`)][k] - this.rig.rest[bone('pelvis')][k]) as Vec3)
       return [position[0] + h[0], position[1] + h[1], position[2] + h[2]]
     }
-    const goals = {} as Record<Side, FootGoal>, contact = {} as Record<Side, boolean>
+    const air: Partial<Record<Side, number>> = {}, goals = {} as Record<Side, FootGoal>, contact = {} as Record<Side, boolean>
     follow(this.straight, look.still, 9, dt)
     let drop = 0
     for (const side of SIDES) {
@@ -849,7 +849,8 @@ export class People {
       st.t += dt
       contact[side] = !!now.stand
       if (now.stand) {
-        if (!st.down) st.fix = { p: [0, 0, 0], yaw: 0, pitch: 0, toes: 0 }, (st.down = true), (st.t = dt)
+        st.runs = false
+        if (!st.down) st.fix = { p: st.short ?? [0, 0, 0], yaw: 0, pitch: 0, toes: 0 }, (st.down = true), (st.t = dt)
         const { x, z, yaw } = now.stand, dead = st.fix.pitch * (1 - smooth(st.t / 0.15)), under = this.ground(x + st.fix.p[0], z + st.fix.p[2])
         let pitch = now.goal.pitch + dead
         const set = (a: number) => planted(this.shape, x + st.fix.p[0], under, z + st.fix.p[2], yaw + st.fix.yaw, a)
@@ -894,6 +895,8 @@ export class People {
         // with a load the hips are further back, and come down for the leg in front before it lands
         drop = Math.max(drop, lower(goal.ankle, h, stretch(far, L) - (laden && !this.one ? SOONER * L : 0)) * smooth((u - 0.5) / 0.3))
         goals[side] = goal
+        st.runs ||= look.state === 'run'
+        if (st.runs) air[side] = u
       }
       st.source = now.goal
     }
@@ -913,8 +916,20 @@ export class People {
       position[0] -= by[0] * left + leant[0]
       position[2] -= by[1] * left + leant[1]
     }
+    // A foot in the air of a run that is asked for further off than its leg goes stays behind a little, and lands where the leg takes it: the leg came
+    // quite straight, waited there and sprang open again under the weight. Whoever has nearly stopped stands where they meant to.
+    const reached = (side: Side): FootGoal => {
+      const goal = goals[side], u = air[side], st = this.feet[side]
+      st.short = undefined
+      if (u === undefined) return goal
+      const h = hipOf(side), to = goal.ankle.map((k, i) => k - h[i]), far = Math.hypot(...to), flat = Math.hypot(to[0], to[2]), most = mix(far, stretch(far, L, SWUNG), smooth(u / 0.25) * smooth(this.frame.speed - 1))
+      const level = flat > 0 && most > Math.abs(to[1]) ? Math.sqrt(most ** 2 - to[1] ** 2) / flat : 1, lands = smooth((u - 0.4) / 0.4), all = most / far
+      const ankle = to.map((v, k) => h[k] + v * mix(all, k === 1 ? 1 : level, lands)) as Vec3
+      st.short = [ankle[0] - goal.ankle[0], 0, ankle[2] - goal.ankle[2]]
+      return { ...goal, ankle }
+    }
     const run = (): Solved => {
-      const out = solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: goals, hands: { l: arms('l'), r: arms('r') }, gaze }, this.frame.angles)
+      const out = solve(this.rig, { pelvis: { position, ...pelvis }, spine, feet: { l: reached('l'), r: reached('r') }, hands: { l: arms('l'), r: arms('r') }, gaze }, this.frame.angles)
       return this.acting ? this.doing!.legs(out, position, local, goals, this.frame.angles) : out
     }
     const missed = () => Math.max(...SIDES.map((side) => (contact[side] ? Math.hypot(...solved.world.position[bone(`foot_${side}`)].map((k, i) => k - goals[side].ankle[i])) : 0)))
