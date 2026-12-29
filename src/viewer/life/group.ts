@@ -19,12 +19,15 @@ export class Group {
   private readonly worker = new Worker(new URL('./group.worker.ts', import.meta.url), { type: 'module' })
   private next: Tick[] = []
   private coming = 0
+  private readonly asked = new Map<number, (version?: string) => void>()
 
   constructor(start: Start) {
     this.start = start
     this.ready = new Promise((done, fail) => {
       this.worker.onerror = ({ message }) => fail(new Error(message))
-      this.worker.onmessage = ({ data: { ticks, first, missing } }: MessageEvent<Sent>) => {
+      this.worker.onmessage = ({ data }: MessageEvent<Sent>) => {
+        if ('who' in data) return this.asked.get(data.who)?.(data.unknown)
+        const { ticks, first, missing } = data
         if (!first) {
           this.coming -= ticks.length
           this.next.push(...ticks)
@@ -57,9 +60,17 @@ export class Group {
     this.tell({ roll: [x, z] })
   }
 
-  /** How the hands of one of them lie. `known`: as it had been kept. */
-  hands(who: number, fit: Fit, known: boolean): void {
-    this.tell({ who, fit, known })
+  /** Whether what was kept of one of them is of this very body and these clothes; if not, the version to keep a new fit by. No answer once stopped. */
+  unknown(who: number, mark: number[]): Promise<string | undefined> {
+    return new Promise((done) => {
+      this.asked.set(who, done)
+      this.tell({ who, mark })
+    })
+  }
+
+  /** How the hands of one of them lie. */
+  hands(who: number, fit: Fit): void {
+    this.tell({ who, fit })
   }
 
   stop(): void {

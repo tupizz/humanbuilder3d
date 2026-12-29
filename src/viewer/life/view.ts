@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { RADIUS } from '../../life/ball.ts'
 import { cast, crowd, type Member } from '../../life/cast.ts'
+import { markOf } from '../../life/kept.ts'
 import type { Fit } from '../../life/touch.ts'
 import { TICK } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
@@ -21,7 +22,7 @@ import { proof } from './proof.ts'
 /** seconds the group has already waited when it is first seen */
 const BEFORE = 6
 
-const pause = () => new Promise((yes) => setTimeout(yes))
+const pause = () => new Promise((yes) => setTimeout(yes)), picture = () => new Promise((yes) => requestAnimationFrame(yes))
 
 /** degrees round the group that the camera starts from, and metres beside the outermost person */
 const AZIMUTH = 12, ROOM = 0.45
@@ -56,13 +57,35 @@ export const view: View = {
         members: story ? people.map((m) => ({ ...m, id: `${m.id}${story}` })) : people,
         alive, from: BEFORE + (frozen ? frames : 0), dressed: !painted, measuring,
       })
-      hands.forEach((fit, i) => fit && next!.hands(i, fit, true))
+      hands.forEach((fit, i) => fit && next!.hands(i, fit))
       return next
     }
     const show = (group: Group) => {
       waiting?.stop()
       waiting = group
       next = undefined
+    }
+    /** Hands for those of whom nothing was kept, once they stand there with loose arms. */
+    const making = new Set<Stood>()
+    const settle = (group: Group) => {
+      const mine = asked
+      if (alive) standing.forEach(async (one, i) => {
+        const { whole, outfit } = one.built
+        if (hands[i] || making.has(one)) return
+        const version = await group.unknown(i, markOf(whole.body, outfit))
+        if (version === undefined || making.has(one) || gone || mine !== asked) return
+        making.add(one)
+        try {
+          const fit = await fitted(one.built, version)
+          if (gone || mine !== asked) return
+          hands[i] = fit
+          for (const g of [waiting, next]) g?.hands(i, fit)
+        } catch (error) {
+          console.error(error)
+        } finally {
+          making.delete(one)
+        }
+      })
     }
     const failed = (why: string) => void (gone || panel.replaceChildren(why))
 
@@ -115,6 +138,7 @@ export const view: View = {
       if (late()) return drop()
       if (group.start.alive !== alive) await (group = start(people)).ready
       if (late()) return drop()
+      const first = !figures.length
       clear()
       show(group)
       shown = mine
@@ -130,15 +154,19 @@ export const view: View = {
         return place
       })
       world.visible = running = true
+      // nobody sees the first group come: one of them in every picture holds the page up less than all three in one
+      if (first) for (const place of places.slice(1)) place.visible = false
+      for (const place of first ? places.slice(1) : []) {
+        await picture()
+        if (late()) return
+        place.visible = true
+      }
+      if (first) await picture()
+      if (late()) return
       test?.begin()
       arrived()
       page.PERSON = true
-      // they are there with loose arms before anybody knows how their hands lie
-      for (const [i, one] of came.entries()) void fitted(one.built).then(({ fit, known }) => {
-        if (late()) return
-        hands[i] = fit
-        for (const g of [waiting, next]) g?.hands(i, fit, known)
-      }).catch(console.error)
+      settle(group)
     }
     const clear = () => {
       for (const g of places) world.remove(g)
@@ -161,7 +189,9 @@ export const view: View = {
       if (shown !== asked || !figures.length) return
       const group = start(members, story)
       await group.ready
-      if (!gone && next === group) show(group)
+      if (gone || next !== group) return
+      show(group)
+      settle(group)
     }
     const marked = () => (waiting ? waiting.now.time - BEFORE : 0)
     const test = blind ? proof(panel, { side, roll: (x, z) => waiting?.roll(x, z), run: (on) => (running = on), marked }) : undefined
@@ -202,7 +232,7 @@ export const view: View = {
       if (!figures.length || !waiting) return
       if (running && !frozen) waiting.step(delta)
       const { before, now } = waiting, share = frozen ? 0 : waiting.share, started = performance.now()
-      now.people.forEach((p, i) => figures[i].pose(before.people[i], p, share, frozen ? 0 : delta, sight(p, waiting!, places[i])))
+      now.people.forEach((p, i) => places[i].visible && figures[i].pose(before.people[i], p, share, frozen ? 0 : delta, sight(p, waiting!, places[i])))
       posing += (performance.now() - started - posing) * 0.05
       const { at, velocity } = now.ball, late = (1 - share) * TICK
       ball.move(at[0] - velocity[0] * late, at[1] - velocity[1] * late)

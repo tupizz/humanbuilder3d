@@ -2,12 +2,12 @@
 import type { Pose } from '../../body/pose.ts'
 import { bone } from '../../body/skeleton.ts'
 import type { Member } from '../../life/cast.ts'
-import { keyOf } from '../../life/kept.ts'
+import { keyOf, same, type Kept } from '../../life/kept.ts'
 import type { Fit } from '../../life/touch.ts'
 import { TICK, Waiting } from '../../life/waiting.ts'
 import { shared } from '../../motion/files.ts'
 import type { Vec3 } from '../../person/vec.ts'
-import { kept } from './store.ts'
+import { kept, version } from './store.ts'
 
 /** What is drawn of one person: `head` in the frame they move in, `looking` at the ball or at one of the others by number. */
 export interface Shot { pose: Pose; breath: number; head: Vec3; looking?: 'ball' | number; resting?: string; feet: [number, number] }
@@ -15,13 +15,13 @@ export interface Tick { time: number; ball: { at: [number, number]; velocity: [n
 /** `from`: seconds they have already waited when first seen */
 export interface Start { members: Member[]; alive: boolean; from: number; dressed: boolean; measuring: boolean }
 /** `first`: a group from its start, whatever had been asked for before; `missing`: why nobody can take a step */
-export interface Sent { ticks: Tick[]; first?: true; missing?: string }
-export type Told = { start: Start } | { more: number } | { roll: [number, number] } | { who: number; fit: Fit; known: boolean }
+export type Sent = { ticks: Tick[]; first?: true; missing?: string } | { who: number; unknown?: string }
+export type Told = { start: Start } | { more: number } | { roll: [number, number] } | { who: number; fit: Fit } | { who: number; mark: number[] }
 
 const HEAD = bone('head')
-let start: Start, waiting: Waiting | undefined
-/** the fits the page found, by person, and who had one that was kept */
-const found = new Map<number, { fit: Fit; known: boolean }>()
+let start: Start, waiting: Waiting | undefined, known: (Kept | undefined)[] = []
+/** the fits the page made, by person, and who lies by one already */
+const made = new Map<number, Fit>()
 let had: boolean[] = []
 
 const tick = (w: Waiting): Tick => ({
@@ -41,8 +41,8 @@ const further = (w: Waiting) => (w.step(), tick(w))
 async function begin() {
   const { members, alive, from, dressed, measuring } = start
   const curves = shared().bring('walk').then(() => undefined, (why: Error) => why.message)
-  const known = await Promise.all(members.map((m) => (alive ? kept(keyOf(m.person, dressed)) : undefined))), missing = await curves
-  const fits = members.map((_, i) => found.get(i)?.fit ?? known[i]?.fit)
+  known = await Promise.all(members.map((m) => (alive ? kept(keyOf(m.person, dressed)) : undefined)))
+  const missing = await curves, fits = members.map((_, i) => made.get(i) ?? known[i]?.fit)
   had = fits.map(Boolean)
   const w = new Waiting(members, alive, measuring ? () => performance.now() : undefined, fits as Fit[])
   w.people.forEach(({ life }, i) => had[i] || life?.loose())
@@ -57,17 +57,21 @@ self.onmessage = ({ data }: MessageEvent<Told>) => {
     return void begin()
   }
   if ('fit' in data) {
-    found.set(data.who, data)
+    made.set(data.who, data.fit)
     if (!waiting) return
     if (!had[data.who]) {
       had[data.who] = true
       waiting.people[data.who].life?.hands(data.fit)
-    } else if (!data.known) {
+    } else {
       // what was kept is of another body
       waiting = undefined
       void begin()
     }
     return
+  }
+  if ('mark' in data) {
+    const { who, mark } = data, own = known[who]
+    return void version.then((v) => postMessage((own && same(own.mark, mark) ? { who } : { who, unknown: v }) satisfies Sent))
   }
   if (!waiting) return
   if ('roll' in data) waiting.roll(...data.roll)
