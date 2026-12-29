@@ -2,14 +2,14 @@
 // SOFT draws without a graphics card, with WebGL 2, as the machines of GitHub have to, and runs only the pieces of code of the documentation that come to their end there.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(process.env.REPO + '/')('playwright')
 const P = new URL('..', import.meta.url).pathname, TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp' }
 const files = (root, port, cors) => new Promise((ok) => {
   const s = createServer((q, a) => {
-    let f = join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); try { if (statSync(f).isDirectory()) f = join(f, 'index.html'); const b = readFileSync(f)
+    let f = join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); try { if (!existsSync(f) || (statSync(f).isDirectory() && !existsSync(join(f, 'index.html')))) f += '.html'; if (statSync(f).isDirectory()) f = join(f, 'index.html'); const b = readFileSync(f)
       a.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream', ...(cors && { 'access-control-allow-origin': '*' }) }).end(b) } catch { a.writeHead(404).end() }
   }).listen(port, () => ok(() => s.close()))
 })
@@ -66,20 +66,21 @@ const extra = {
     } finally { end() }
   },
 }
-// the public page: the link to the licenses in the scene, with the person standing and walking, and the page it opens
+// the public page on a wide screen and on a phone: somebody stands and walks, Portuguese opens, and the link in the footer opens the licenses
 extra.page = async (browser, said) => {
   const end = await files(P + 'page', 4843), out = {}
   try {
     for (const [name, viewport, phone] of [['wide', { width: 1440, height: 900 }, false], ['phone', { width: 390, height: 844 }, true]]) {
       const context = await browser.newContext({ viewport, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone }), page = await context.newPage(), shot = (what) => page.screenshot({ path: `${P}shots/page-${name}-${what}.png` })
       page.on('pageerror', (e) => said.push('THROWN ' + e.message.slice(0, 300)))
-      await page.goto('http://localhost:4843/'); await page.waitForTimeout(6000); await shot('stand')
-      const link = page.locator('#licenses'), seen = await link.evaluate((a) => { const r = a.getBoundingClientRect(), s = document.querySelector('#sheet'), c = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { left: r.left, top: r.top, width: r.width, height: r.height, sheet: s.getBoundingClientRect().top, scrolls: s.scrollHeight - s.clientHeight, onTop: c === a } })
-      await page.getByRole('button', { name: 'Walk' }).click(); await page.waitForTimeout(1800); await shot('walk')
-      await page.locator('#language').click(); await page.waitForTimeout(300); await shot('pt'); await page.locator('#language').click()
-      await link.click(); await page.waitForURL('**/licenses.html'); await shot('text')
-      const reads = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth, screen: innerWidth, smallest: Math.min(...[...document.querySelectorAll('body *')].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())).map((e) => parseFloat(getComputedStyle(e).fontSize))), zoom: visualViewport.scale }))
-      await page.locator('nav a').nth(2).click(); await page.waitForTimeout(200); await shot('table'); out[name] = { seen, reads }; await context.close()
+      await page.goto('http://localhost:4843/'); await page.waitForFunction(() => document.querySelector('.stage canvas')?.dataset.shown, null, { timeout: 60000 }); await shot('stand')
+      await page.locator('#walk').click(); await page.waitForFunction(() => document.querySelector('.stage canvas').dataset.walked, null, { timeout: 60000 }); await page.waitForTimeout(1800); await shot('walk')
+      await page.goto('http://localhost:4843/pt'); await page.waitForTimeout(500); await shot('pt'); const language = await page.evaluate(() => document.documentElement.lang)
+      if (!language.startsWith('pt')) said.push(`THROWN /pt is in ${language}`)
+      await page.locator('footer a[href="/licenses"]').click(); await page.waitForURL('**/licenses'); await shot('licenses')
+      out[name] = await page.evaluate(() => ({ title: document.querySelector('h1').textContent, wide: document.documentElement.scrollWidth, screen: innerWidth, smallest: Math.min(...[...document.querySelectorAll('body *')].filter((e) => e.getClientRects().length && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())).map((e) => parseFloat(getComputedStyle(e).fontSize))) }))
+      if (out[name].wide > out[name].screen) said.push(`THROWN the licenses are wider than a ${name} screen`)
+      await context.close()
     }
     return out
   } finally { end() }
@@ -101,7 +102,7 @@ extra.size = async (browser, said) => {
       const bare = await browser.newPage({ viewport: { width: 900, height: 700 } }), thrown = []; bare.on('pageerror', (e) => thrown.push(e.message.slice(0, 200)))
       if (!styled) await bare.route('**/*.css', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }))
       await bare.goto('http://localhost:4846/'); await bare.waitForTimeout(6000)
-      out[styled ? 'page' : 'pageWithoutStyle'] = { canvas: await bare.evaluate(() => { const c = document.querySelector('canvas'); return [c.clientWidth, c.clientHeight, getComputedStyle(document.querySelector('#sheet')).maxHeight] }), thrown: thrown.length, first: thrown[0] }; await bare.close()
+      out[styled ? 'page' : 'pageWithoutStyle'] = { canvas: await bare.evaluate(() => { const c = document.querySelector('canvas'); return [c.clientWidth, c.clientHeight] }), thrown: thrown.length, first: thrown[0] }; await bare.close()
     }
     return out
   } finally { end(); site() }

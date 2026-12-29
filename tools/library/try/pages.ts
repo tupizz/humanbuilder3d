@@ -17,7 +17,7 @@ const all = snippets().filter((s) => ['ts', 'tsx'].includes(s.lang)), input = al
   // a component is only a program once somebody shows it
   const shown = s.lang === 'tsx' ? `\nimport { createRoot } from 'react-dom/client'\ncreateRoot(document.body.appendChild(Object.assign(document.createElement('div'), { style: 'height:100vh' }))).render(<Scene />)\nawait new Promise((ok) => setTimeout(ok, 1500))\n` : ''
   write(`${i}.${s.lang}`, program({ ...s, code: s.code + shown }))
-  write(`${i}.html`, `<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{display:block;width:100%;height:100vh}</style>${s.lang === 'tsx' ? '' : '<canvas></canvas>'}<script type="module" src="./${i}.${s.lang}"></script>\n`)
+  write(`${i}.html`, `<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{display:block;width:100%;height:100vh}</style>${s.lang === 'tsx' ? '' : '<canvas></canvas><input id="weight" type="range" min="50" max="90"><progress></progress>'}<script type="module" src="./${i}.${s.lang}"></script>\n`)
   return `${i}.html`
 })
 write('list.json', JSON.stringify(all.map(({ page, line }) => `${page}:${line}`)))
