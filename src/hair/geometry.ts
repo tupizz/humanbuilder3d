@@ -202,7 +202,7 @@ const LINED = 0.25
 function fair(strands: Strand[], mixed: boolean, covers: boolean): Strand[] {
   const early = covers ? covering(strands) : undefined
   const turn = (i: number) => (early?.get(i) ?? (i * 0.6180339887) % 1) * (strands[i].lines ? LINED : 1)
-  return strands.map((s, i) => ({ s, at: turn(i) + (s.edge ? s.edge[0] % 2 : s.column === Column.hair && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
+  return strands.map((s, i) => ({ s, at: turn(i) + (s.edge ? s.edge[0] % 2 : (s.column === Column.hair || s.column === Column.fringe) && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
 }
 
 /** Which strands stay, and how much wider, so that they are `most` triangles together; none if all fit. Locks and single hairs lose the same share, ropes and stubble nothing. */
@@ -229,7 +229,7 @@ function covering(strands: Strand[]): Map<number, number> {
       let d = 0
       for (let c = 0; c < 6; c++) d += (spots[k * 6 + c] - spots[from + c]) ** 2
       if (d < far[k]) far[k] = d
-      const worth = far[k] * wide[k]
+      const worth = far[k] * wide[k] ** 0.4
       if (worth > most) (most = worth), (next = k)
     }
   }
