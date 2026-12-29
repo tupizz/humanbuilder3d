@@ -230,7 +230,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
   const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)
   // The soft edges of both choices reach past nothing: without grey there is no white hair.
-  const isWhite = mix(among, mix(smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), share, smoothstep(...BLENDS, wide)), single).mul(share.mul(10).min(1))
+  const isWhite = mix(among.mul(share.mul(10).min(1)), mix(smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), share, smoothstep(...BLENDS, wide)).mul(share.mul(40).min(1)), single)
   // Each hair absorbs a little more or less, and the tip, which has seen most sun, the least.
   const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(mix(root, rgb, smoothstep(reach.mul(0.3), reach, hair.w)), white, isWhite).pow(vec3(absorb)), 1)

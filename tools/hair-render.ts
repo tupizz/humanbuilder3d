@@ -327,7 +327,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         // White hairs are whole hairs; from afar their share is what remains.
         const all = greys[id - 100], some = clamp(all * (0.7 + 0.6 * lock)), g = some + (1 - some) * step(0.85, 0.95, all), far = clamp(t2.levelOf(t) / 2.5)
         const merged = step(...BLENDS, parts[id - 100].wide)
-        const white = Math.min(1, g * 10) * (single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) * (1 - merged) + g * merged : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far)
+        const white = Math.min(1, g * (single ? 40 : 10)) * (single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) * (1 - merged) + g * merged : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far)
         const grey = parts[id - 100].name === 'beard' ? hair!.colors.grizzle : hair!.colors.white
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
         const reach = grownOut(hair!.spec.top), dye = step(reach * 0.3, reach, along), roots = parts[id - 100].name === 'head' ? hair!.colors.root : color
