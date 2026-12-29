@@ -226,7 +226,7 @@ test.each(WHO)('%s takes shorter and quicker steps under it, no more so than tho
   }
   const { m } = make(name), free: Now[] = []
   m.command({ action: 'walk' })
-  for (let i = 0; i < 8 * FPS; i++) free.push({ frame: m.advance(1 / FPS), box: undefined!, soles: undefined! })
+  for (let i = 0; i < 8 * FPS; i++) free.push({ frame: m.advance(1 / FPS), box: undefined!, soles: undefined!, on: 0 })
   const none = steps(free, 0, 8 * FPS), [light, laden] = loads(name).map(([size, mass]) => { const f = film(name, size, mass, 'r'), s = steps(f.now, f.walk, f.stop); return { long: s.long / none.long, time: s.time / none.time } })
   // Pascoe et al. 1997: strides 1.59 and not 1.72 m long, 57.4 and not 54.6 a minute
   expect(laden.long).toBeGreaterThan(0.924 - 0.015)
