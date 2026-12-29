@@ -1,6 +1,6 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
-import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, type Moves } from '../clothes/moves.ts'
@@ -12,7 +12,7 @@ import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { SkinMesh } from './bodyMesh.ts'
-import { behind } from './light.ts'
+import { behind, pastTrunk } from './light.ts'
 import { offSurface } from './off.ts'
 
 type F = THREE.Node<'float'>
@@ -78,16 +78,20 @@ const broken = (leg: THREE.UniformNode<'vec3', THREE.Vector3>, live: Living): He
 /** Share of the light of the room that reaches the inside of the cloth. */
 const INSIDE = 0.3, outside = step(0, faceDirection)
 
-/** The rim casts no shadow, so it would light the inside of the cloth where a crease lets one see it. */
+/** The rim casts no shadow, so it would light the inside of the cloth, a seam on the side that is turned away, and a crease in front of the trunk. */
 class ClothMaterial extends THREE.MeshPhysicalNodeMaterial {
+  past?: ReturnType<typeof pastTrunk>
   setupLightingModel() {
     const model = super.setupLightingModel(), direct = model.direct.bind(model)
-    model.direct = (input, builder) => direct({ ...input, lightColor: (input.lightColor as V3).mul(mix(behind(input.lightDirection as V3).oneMinus(), 1, outside)) }, builder)
+    model.direct = (input, builder) => {
+      const lamp = input.lightDirection as V3, turned = smoothstep(0, 0.12, normalViewGeometry.dot(lamp)), reached = outside.mul(turned).mul(this.past?.(lamp) ?? 1)
+      return direct({ ...input, lightColor: (input.lightColor as V3).mul(mix(1, reached, behind(lamp))) }, builder)
+    }
     return model
   }
 }
 
-function woven(color: number, height: Height): THREE.MeshPhysicalNodeMaterial {
+function woven(color: number, height: Height): ClothMaterial {
   const material = new ClothMaterial({ color, roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35) })
   material.specularIntensity = 0.5
   const at = attribute<'vec3'>('rest', 'vec3'), cut = attribute<'vec3'>('cut', 'vec3'), edge = cut.x, trunk = cut.y
@@ -139,6 +143,7 @@ const alike = (a: Pose, b: Pose) => BENDING.every((i) => { const p = a.rotations
 export interface Wardrobe { live: Living; materials: THREE.MeshPhysicalNodeMaterial[]; cut(worn: Outfit): void; dispose(): void }
 function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
   const live = living(), folds = folded(live), leg = uniform(new THREE.Vector3()), materials = [woven(colors.shirt, folds.height), woven(colors.trousers, broken(leg, live))]
+  materials[0].past = pastTrunk()
   return {
     live, materials,
     cut({ relief, ankle }) {
