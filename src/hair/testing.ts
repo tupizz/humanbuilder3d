@@ -1,21 +1,22 @@
 // People and measuring tools the hair tests share.
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { buildBody } from '../body/build.ts'
-import { buildBaseHead, prepareBase } from '../head/base/face.ts'
+import { readSkin } from '../body/skin.ts'
+import { prepareBase } from '../head/base/face.ts'
 import { unpack } from '../head/base/file.ts'
+import { refineNeck } from '../person/band.ts'
+import { planNeck } from '../person/join.ts'
 import { createPerson, type Person, type PersonPatch } from '../person/person.ts'
+import { shapeWhole, underHair } from '../person/whole.ts'
 import { buildHair, type HairData } from './build.ts'
-import { placesOf } from './places.ts'
-import { withBody } from './under.ts'
 
 export type Case = [string, number, PersonPatch]
 
-const base = prepareBase(await unpack(readFileSync('src/head/data/head-1.bin')))
+const base = prepareBase(await unpack(readFileSync('src/head/data/head-1.bin'))), skin = await readSkin(new Uint8Array(readFileSync('src/body/data/person-2.bin')))
+const plan = refineNeck(planNeck(await unpack(readFileSync('src/person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
 
 export function grow(person: Person) {
-  const { head } = buildBaseHead(base, person)
-  const body = withBody(person, placesOf(head), buildBody(person))
+  const whole = shapeWhole(skin, base, plan, person), { head } = whole, body = underHair(plan, whole)
   return { person, head, body, hair: buildHair(person, head, body) }
 }
 
