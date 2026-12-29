@@ -119,7 +119,7 @@ try {
     const page = await open(600, 660)
     const figure = await page.evaluate('STUDIO.first()') as object
     await page.waitForTimeout(800)
-    webp('first.webp', await cut(page), 78)
+    webp('first.webp', await cut(page), 90)
     if (process.argv.includes('others')) for (const seed of [12, 21, 33, 5, 118, 52]) {
       await page.evaluate(`STUDIO.other(${seed})`)
       await page.waitForTimeout(900)
