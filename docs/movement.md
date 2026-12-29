@@ -462,6 +462,7 @@ A test holds elbows and shoulders to the speed they reach in the run of the same
 
 The balance looks a few steps ahead over the soles, but there are no real dynamics: no joint torques, no muscles, no soft tissue.
 The fingers have no grasp goals.
+Somebody who stops from a walk lifts the foot behind with the knee nearly straight, and it bends by up to 20 degrees in a sixtieth of a second: real people bend it well before the foot leaves.
 Lifting a box, walking with it and picking up something light are in `src/motion/real`, and the page has no button for them.
 A box goes up to the shoulder along the body, turned round its own corners, and the hand on that side bears its lower edge.
 Hands stay within 5 mm of a box of 4 kg on eight people.
