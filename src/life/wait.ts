@@ -72,6 +72,11 @@ const calm = (piece: Piece) => {
 /** Both hands hang from the first to the last. */
 const bare = ({ holds }: Piece) => [...holds.l, ...holds.r].every(([way]) => way === '')
 
+/** degrees an elbow bends at most in a hand that comes near nothing */
+const LIMP = 60
+/** Both hands hang, and none comes up before the body on its own. */
+const limp = (piece: Piece) => bare(piece) && LIBRARY.keys.every((k, i) => !k.endsWith('elbow') || Math.max(...piece.curves[i]) < LIMP)
+
 /** What a hand lies on at a sample of a piece. */
 const wayAt = (piece: Piece, mirrored: boolean, side: Side, i: number): Way | '' => {
   let way: Way | '' = ''
@@ -125,10 +130,10 @@ const joins = (a: Rest, b: Rest) => (a === 'behind' && b === 'hang') || (a === '
 const TOPS = new Map(PIECES.map((p) => [p, [onTop(p, false), onTop(p, true)]]))
 
 export class Wait {
-  rest: Rest
+  rest: Rest = 'hang'
   /** a new piece began in this tick */
   began = false
-  why: string
+  why = ''
   private readonly library = LIBRARY
   private readonly draw: Chance
   /** how lively this person is among the fifty, 0 to 1 */
@@ -142,7 +147,7 @@ export class Wait {
   private pace = 1
   private readonly seen: Piece[] = []
   /** what is left of the pose before this piece, and how fast it was changing */
-  private left: { gap: number; speed: number }[]
+  private left!: { gap: number; speed: number }[]
   private last: number[]
   private before: number[]
   private dt = 1 / 60
@@ -154,7 +159,7 @@ export class Wait {
   /** how fast the piece goes on: nearly not at all while somebody beside is moving and this person was about to */
   private readonly flow = new Soft(1, 0.6)
   /** the recorded arms, without the haste of a hand that goes up to the face in a third of a second */
-  private readonly follow: Record<Side, Record<'flex' | 'abd' | 'rot' | 'elbow', Soft>>
+  private follow!: Record<Side, Record<'flex' | 'abd' | 'rot' | 'elbow', Soft>>
   private beside: Rest[] = []
   /** seconds since the weight went to the other leg or a hand to another place */
   private idle = 0
@@ -162,6 +167,8 @@ export class Wait {
   private rested = 0
   private stay = 0
   private from: Rest = 'hang'
+  /** both hands hang whatever else happens */
+  private hanging = false
 
   constructor(person: Person, id: string, beside: Rest[] = []) {
     this.beside = beside
@@ -180,8 +187,14 @@ export class Wait {
     const starts = (['hang', 'hang', 'crossed', 'behind', 'front'] as const).filter((r) => r === 'hang' || !beside.includes(r))
     this.rest = starts[Math.floor(draw.next() * starts.length)]
     this.last = this.before = library.keys.map(() => 0)
+    this.begin()
+  }
+
+  /** Somewhere in a first piece. */
+  private begin(): void {
+    const { library, draw } = this
     this.left = library.keys.map(() => ({ gap: 0, speed: 0 }))
-    this.next(true)
+    this.next(true, this.hanging)
     this.why = `standing with the arms ${SAY[this.rest]}`
     this.time = this.length * draw.range(0, 0.6)
     this.last = this.before = this.sample(this.time)
@@ -190,6 +203,18 @@ export class Wait {
     this.rested = this.stay * draw.next()
     const start = (s: Side, k: string) => new Soft(this.last[library.keys.indexOf(`${s} ${k}`)] * deg, UNHURRIED), arm = (s: Side) => ({ flex: start(s, 'flex'), abd: start(s, 'abd'), rot: start(s, 'rot'), elbow: start(s, 'elbow') })
     this.follow = { l: arm('l'), r: arm('r') }
+  }
+
+  /** Both hands hang from the start, until they may go anywhere. */
+  loose(): void {
+    this.rest = 'hang'
+    this.hanging = true
+    this.seen.length = 0
+    this.begin()
+  }
+
+  anywhere(): void {
+    this.hanging = false
   }
 
   /** Something happens in the arms right now. */
@@ -247,7 +272,7 @@ export class Wait {
     let best: { piece: Piece; mirrored: boolean } | undefined, top = -Infinity
     for (const piece of PIECES) for (const mirrored of [false, true]) {
       const from = mirrored ? turned(piece.from) : piece.from, to = mirrored ? turned(piece.to) : piece.to
-      if ((from !== rest && !joins(rest, from)) || seen.includes(piece) || (free && !bare(piece))) continue
+      if ((from !== rest && !joins(rest, from)) || seen.includes(piece) || (free && !bare(piece)) || (this.hanging && !limp(piece))) continue
       const over = TOPS.get(piece)![Number(mirrored)]
       if (over === false || (over && !first && joined && over !== this.hold.over)) continue
       const same = this.beside.filter((r) => r === to).length * (to === 'hang' ? SAME / 4 : SAME)
@@ -292,7 +317,7 @@ export class Wait {
     this.dt = dt
     this.beside = beside
     this.began = may && this.time >= this.length
-    if (this.began) this.next()
+    if (this.began) this.next(false, this.hanging)
     this.time += dt * this.pace * this.flow.step(stirred && this.soon ? 0.1 : 1, dt)
     this.reach(dt)
     const { keys } = this.library, now = this.sample(this.time), side = Number(this.last[keys.indexOf('left')] > 50)

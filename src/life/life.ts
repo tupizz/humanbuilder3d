@@ -45,7 +45,7 @@ export class Life {
   private readonly ease: Chance
   private readonly wait: Wait
   private moment: Moment
-  private readonly touch?: Touch
+  private touch?: Touch
   /** how much of the learned wait shows in trunk, look and arms */
   private readonly trunk = new Soft(1)
   private readonly look = new Soft(1, 0.5)
@@ -69,6 +69,18 @@ export class Life {
     this.breaths = this.lungs.range(12, 16) / 60
     this.breath = { phase: this.lungs.next(), depth: 1, rate: this.breaths }
     this.now = { resting: this.stance.resting, looking: 'far', why: this.wait.why }
+  }
+
+  /** From the start both hands hang, until somebody knows how they lie on this body. */
+  loose(): void {
+    this.wait.loose()
+    this.moment = this.wait.step(0, false)
+  }
+
+  /** How the hands lie on this body is known: from the next change on they rest anywhere. */
+  hands(fit: Fit): void {
+    this.touch = new Touch(fit)
+    this.wait.anywhere()
   }
 
   /** This person has just begun something, or their arms are on the way. */
