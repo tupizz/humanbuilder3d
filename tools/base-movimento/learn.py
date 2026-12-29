@@ -1,4 +1,4 @@
-"""Many people to a mean, what steers it, and how people differ. python -I -B learn.py  ->  data/curves.json
+"""Many people to a mean, what steers it, and how people differ. python -I -B learn.py  ->  src/motion/real/data/gait.json and run.json
 
 A row is one person at one speed: 16 body curves as Fourier terms, 5 foot curves sampled along stance and swing,
 5 numbers of rhythm. A ridge regression on speed, age, build, sex and stature gives the mean; the main variations
@@ -236,7 +236,9 @@ if __name__ == '__main__':
         out[name] = {'steer': clean(steering), 'people': clean(pcs), 'speeds': [round(float(np.percentile(v, q)), 3) for q in (3, 97)]}
     out['walk'].update({k: [[float(f'{x:.3g}') for x in row] for row in v] for k, v in wobble.items()})
     out['walk']['pace'] = {'by': [round(float(x), 4) for x in chosen['by']], 'spread': round(chosen['spread'], 3)}
-    os.makedirs(f'{HERE}/data', exist_ok=True)
-    text = json.dumps(out, separators=(',', ':'))
-    open(f'{HERE}/data/curves.json', 'w').write(text)
-    print(len(text) / 1000, 'kB')
+    # the run comes from the CMU library, whose terms are not those of the walk: no file holds both (data/LICENSE-CMU.txt)
+    run = {'run': out.pop('run')}
+    for file, what in (('gait', out), ('run', run)):
+        text = json.dumps(what, separators=(',', ':'))
+        open(f'{HERE}/../../src/motion/real/data/{file}.json', 'w').write(text)
+        print(file, len(text) / 1000, 'kB')

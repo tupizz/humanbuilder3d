@@ -1,6 +1,7 @@
 /** The one person on the stage: built off the main thread, standing or walking, with eyes that look and lids that blink. */
 import * as THREE from 'three/webgpu'
 import type { Head } from '../../head/head.ts'
+import { shared } from '../../motion/files.ts'
 import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
 import type { Stage } from '../../render/stage.ts'
@@ -25,11 +26,13 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
   const query = new URLSearchParams(location.search), turn = Number(query.get('turn') ?? 0), still = query.has('t')
   const world = new THREE.Group(), sight = createSight(stage, finger), report: Record<string, unknown> & { person?: Person; firstMs: number } = { stats: stage.stats, buildMs: 0, hairMs: 0, clothesMs: 0, changeMs: 0, nearMs: 0, firstMs: 0 }
   stage.scene.add(world)
+  // asked for now, so that they come while the first body is made
+  shared().bring('walk').catch(() => {})
   let shown: { figure: Figure; pace: Pace; person: Person } | undefined
   const middleOf = (figure: Figure, origin: number[]) => figure.skull.localToWorld(new THREE.Vector3(...origin))
   const build = wholeBuilder({
     ready(built, changeMs, stood) {
-      const { person, whole } = built, old = shown, again = !stood, pace = again && old ? old.pace : createPace(whole.measures, person, command), next = stood ?? figure(built, old?.figure.handOver())
+      const { person, whole } = built, old = shown, again = !stood, pace = again && old ? old.pace : createPace(whole.measures, person, command, failed), next = stood ?? figure(built, old?.figure.handOver())
       if (again) pace.again(whole.measures, person)
       sight.meet(person, whole.head)
       replace(world, old?.figure, next)
@@ -64,7 +67,7 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
     if (!shown) return
     const { pace, figure } = shown
     let frame = pace.advance(still ? 0 : Math.min(delta, 0.05))
-    if (still) while (pace.mover.time < time) frame = pace.advance(1 / 60)
+    if (still && pace.ready) while (pace.mover.time < time) frame = pace.advance(1 / 60)
     world.position.set(-frame.com[0], pace.lift, -frame.com[2])
     const look = sight.advance(delta, world.position), rotations = turnHead(frame.pose.rotations, turn ? { yaw: turn, pitch: 0, roll: 0 } : look.head)
     figure.pose({ ...frame.pose, rotations })

@@ -4,7 +4,7 @@
  */
 import { ATLAS_COLUMNS, lockAtlas } from '../src/hair/atlas.ts'
 import type { HairData } from '../src/hair/build.ts'
-import { floorOf, glossOf, grownOut } from '../src/hair/color.ts'
+import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../src/hair/color.ts'
 import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../src/hair/far.ts'
 import type { Ribbons } from '../src/hair/geometry.ts'
 import { BACKDROP, COLOUR, EXPOSURE, KEY, LENS, RIM, ROOM, TOE, towards, WINDOWS, windowLight, type Skull } from '../src/render/light.ts'
@@ -62,7 +62,7 @@ function past(skull: Skull | undefined, p: V, L: V): number {
 }
 
 /** As in src/render/hair.ts, where they are told. */
-const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const
+const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const, OUTLINE = [0.05, 0.4] as const, EDGED = 0.2, BEGINS = 0.08, FADES = 0.03
 const WORN = 0.78, TINT = 0.25
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
@@ -127,14 +127,14 @@ const eyeAt = (at: V, target: V, focal: number, flat = false): Eye => {
 }
 
 /** Corners of the ribbons turned to this eye, never thinner than `thin` pixels. */
-function turned(r: Ribbons, eye: Eye, thin: number, wide: number, soft: boolean) {
+function turned(r: Ribbons, eye: Eye, thin: number, wide: number, soft: boolean, tied: boolean) {
   const P = r.positions, T = r.tangents, n = P.length / 3
   const positions = new Float32Array(n * 3), share = new Float32Array(n)
   for (let i = 0; i < n; i++) {
     const a = i * 3
     const lies = isFlat(r.hair[i * 4 + 1]), m = i * 4
     let vx = eye.flat ? -eye.to[0] : eye.at[0] - P[a], vy = eye.flat ? -eye.to[1] : eye.at[1] - P[a + 1], vz = eye.flat ? -eye.to[2] : eye.at[2] - P[a + 2]
-    const away = Math.hypot(vx, vy, vz)
+    const away = Math.hypot(vx, vy, vz), [ex, ey, ez] = [vx, vy, vz]
     if (lies) { vx = r.mass[m]; vy = r.mass[m + 1]; vz = r.mass[m + 2] }
     // Seen along its length a lock lies on the hair below, or it would stand up as a card.
     else if (r.hair[m + 1] <= Column.wisp) {
@@ -150,7 +150,7 @@ function turned(r: Ribbons, eye: Eye, thin: number, wide: number, soft: boolean)
     const w = (Math.sign(real) * drawn) / l
     // Rolled about its own axis, one lock comes out of another along a wedge and not at a square cut.
     if (r.hair[m + 1] <= Column.wisp) {
-      const t = (((r.mass[m + 3] * 43.7) % 1) - 0.5) * 2 * ROLL * step(0.08, 0.35, r.hair[m + 3])
+      const t = (((r.mass[m + 3] * 43.7) % 1) - 0.5) * 2 * ROLL * step(0.08, 0.35, r.hair[m + 3]) * (tied ? EDGED + (1 - EDGED) * step(...OUTLINE, Math.abs(r.mass[m] * ex + r.mass[m + 1] * ey + r.mass[m + 2] * ez) / away) : 1)
       const fx = sy * T[a + 2] - sz * T[a + 1], fy = sz * T[a] - sx * T[a + 2], fz = sx * T[a + 1] - sy * T[a]
       sx += fx * t; sy += fy * t; sz += fz * t
     }
@@ -190,9 +190,6 @@ function raster(positions: Float32Array, indices: Uint32Array, eye: Eye, w: numb
   return { X, Y }
 }
 
-/** How much of the head's grey each part shows. */
-const GREY = { head: 1, brows: 0.4, lashes: 0, beard: 1.25 }
-
 export function picture(solids: Solid[], hair: HairData | undefined, view: View, width: number, height: number, ss = 3): Picture & { lightness: number[] } {
   atlas ??= lockAtlas()
   const w = width * ss, h = height * ss
@@ -213,7 +210,8 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     return { name, wide, soft: softEnds(hair.spec, name), firm: firmAt(hair.spec, name, wide), ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
   }).filter((p) => p.ribbons.indices.length) : []
 
-  const greyOf = parts.map((p) => GREY[p.name])
+  const shades = parts.map((p) => shadeOf(p.name, hair!.spec))
+  const greys = parts.map((p) => greyOf(p.name, hair!.spec, hair!.spec.grey))
   // Shadow of everything on the skin.
   const S = 1200, span = Math.max(0.45, view.span * 1.2)
   const lamp = eyeAt([view.target[0] + L[0] * 2, view.target[1] + L[1] * 2, view.target[2] + L[2] * 2], view.target, S / span, true)
@@ -232,7 +230,8 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     const gone = wide > 1 && r.hair[A * 4 + 1] <= Column.wisp ? step(0.35, 0.9, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]) : 0
     const bare = isFlat(r.hair[A * 4 + 1]) ? texel[0] : Math.max(0, texel[0] * 1.45 - 0.17)
     if (coarse[0]) for (let k = 1, own = Math.min(1, texel[0] * 2); k < 4; k++) texel[k] = coarse[k] + (texel[k] - coarse[k]) * own
-    return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm : 1))) * thin * (1 + (1 / wide - 1) * gone)
+    const begun = hair!.spec.cut === 'tied' && r.hair[A * 4 + 1] <= Column.wisp ? step(0, FADES, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3] - texel[2] * BEGINS) : 1
+    return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
   const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)
@@ -243,7 +242,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   }
   for (const p of parts) {
     if (p.name !== 'head') continue
-    const t = turned(p.ribbons, lamp, 0.5, p.wide, p.soft)
+    const t = turned(p.ribbons, lamp, 0.5, p.wide, p.soft, hair!.spec.cut === 'tied')
     raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > dither(i, S, 1)) hairMap[i] = z })
   }
 
@@ -252,7 +251,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const mark = (id: number) => (i: number, t: number, u: number, v: number, z: number) => { depth[i] = z; who[i] = id; tri[i] = t; bu[i] = u; bv[i] = v }
   solids.forEach((s, id) => raster(s.positions, s.indices, eye, w, h, depth, mark(id)))
   const turnedParts = parts.map((p, id) => {
-    const t = turned(p.ribbons, eye, 0.62 * ss, p.wide, p.soft)
+    const t = turned(p.ribbons, eye, 0.62 * ss, p.wide, p.soft, hair!.spec.cut === 'tied')
     const put = mark(100 + id)
     // Nine samples share one reading of the texture's level, as a pixel does on the card.
     const levelOf = (k: number) => {
@@ -321,14 +320,14 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const side = unit([T[1] * V_[2] - T[2] * V_[1], T[2] * V_[0] - T[0] * V_[2], T[0] * V_[1] - T[1] * V_[0]])
         const t0 = unit(T), n0 = unit(N)
         const dir = unit([t0[0] * Math.cos(lean) + side[0] * Math.sin(lean), t0[1] * Math.cos(lean) + side[1] * Math.sin(lean), t0[2] * Math.cos(lean) + side[2] * Math.sin(lean)])
-        const mean = o * r.depth[A * 2] + u * r.depth[B * 2] + v * r.depth[C * 2], less = o * r.depth[A * 2 + 1] + u * r.depth[B * 2 + 1] + v * r.depth[C * 2 + 1]
+        const shade = shades[id - 100], mean = shade * (o * r.depth[A * 2] + u * r.depth[B * 2] + v * r.depth[C * 2]), less = shade * (o * r.depth[A * 2 + 1] + u * r.depth[B * 2 + 1] + v * r.depth[C * 2 + 1])
         const lock = r.mass[A * 4 + 3], single = r.hair[A * 4 + 1] === Column.hair
         const along = o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]
         // White hairs are whole hairs; from afar their share is what remains.
-        const g = clamp(hair!.spec.grey * greyOf[id - 100] * (0.7 + 0.6 * lock)), far = clamp(t2.levelOf(t) / 2.5)
+        const all = greys[id - 100], some = clamp(all * (0.7 + 0.6 * lock)), g = some + (1 - some) * step(0.85, 0.95, all), far = clamp(t2.levelOf(t) / 2.5)
         const merged = step(...BLENDS, parts[id - 100].wide)
         const white = Math.min(1, g * 10) * (single ? step(0.98 - g, 1.02 - g, (lock * 7.31) % 1) * (1 - merged) + g * merged : step(0.9 - g, 1.1 - g, own) * (1 - far) + g * far)
-        const grey = hair!.colors.white
+        const grey = parts[id - 100].name === 'beard' ? hair!.colors.grizzle : hair!.colors.white
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
         const reach = grownOut(hair!.spec.top), dye = step(reach * 0.3, reach, along), roots = parts[id - 100].name === 'head' ? hair!.colors.root : color
         const base = color.map((c, k) => { const x = roots[k] + (c - roots[k]) * dye; return (x + (grey[k] - x) * white) ** p }) as V

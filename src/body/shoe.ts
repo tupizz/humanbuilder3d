@@ -97,30 +97,43 @@ export function shoe(foot: Point[], hem: Point[], ball: number, s: number): { po
   const line = outline(foot.filter((p) => p[1] < 0.045 * s).map((p) => [p[0], p[2]])), around = 0.005 * s
   const heel = Math.min(...line.map((p) => p[1])), tip = Math.max(...line.map((p) => p[1]))
   const across = (z: number): Flat => {
-    const xs = line.flatMap((a, i) => {
-      const b = line[(i + 1) % line.length]
-      return a[1] > z === b[1] > z ? [] : [mix(a[0], b[0], (z - a[1]) / (b[1] - a[1]))]
-    })
-    return [Math.min(...xs), Math.max(...xs)]
+    let low = Infinity, high = -Infinity
+    for (let i = 0; i < line.length; i++) {
+      const a = line[i], b = line[i + 1 < line.length ? i + 1 : 0]
+      if (a[1] > z === b[1] > z) continue
+      const x = mix(a[0], b[0], (z - a[1]) / (b[1] - a[1]))
+      low = Math.min(low, x)
+      high = Math.max(high, x)
+    }
+    return [low, high]
   }
   const back = line.find((p) => p[1] === heel)![0], station = (i: number) => {
     const t = i < BACK ? i / BACK : (i - BACK) / FRONT, eased = (1 - Math.cos(Math.PI * t)) / 2
     return i < BACK ? mix(heel, ball, eased) : mix(ball, tip, eased)
   }
+  // each place along the shoe: its depth and how the foot lies across it
+  const places = Array.from({ length: SIDE + 1 }, (_, i) => {
+    const z = station(i)
+    return { z, across: across(Math.min(Math.max(z, heel + 0.03 * s), tip - 0.05 * s)) }
+  })
   // no toe shows in the line from the ball to the front, and the heel has no corner
   const even = (ring: Flat[]) => {
     const long = ring[0][1]
-    for (let lap = 0; lap < 12; lap++) ring = ring.map((p, k) => (Math.abs(k - SIDE) > FRONT + 3 && Math.abs(k - SIDE) < SIDE - 6 ? p : [0, 1].map((c) => p[c] / 2 + (ring[(k + RING - 1) % RING][c] + ring[(k + 1) % RING][c]) / 4) as Flat))
+    for (let lap = 0; lap < 12; lap++) ring = ring.map((p, k): Flat => {
+      if (Math.abs(k - SIDE) > FRONT + 3 && Math.abs(k - SIDE) < SIDE - 6) return p
+      const a = ring[(k + RING - 1) % RING], b = ring[(k + 1) % RING]
+      return [p[0] / 2 + (a[0] + b[0]) / 4, p[1] / 2 + (a[1] + b[1]) / 4]
+    })
     // evening out draws the heel in; it goes back to where it was
     const short = ring[0][1] - long
     return ring.map(([x, z]): Flat => [x, z - short * (1 - smooth(long, ball, z))])
   }
   // where every place of the ring stands on the outline, `out` metres outside the foot
   const edge = (out: number): Flat[] => even(Array.from({ length: RING }, (_, k) => {
-    const i = k <= SIDE ? k : RING - k, z = station(i), wide = mix(heel - out, tip + 0.005 * s + out, (z - heel) / (tip - heel))
-    if (i === 0) return [back, wide]
+    const { z, across: [a, b] } = places[k <= SIDE ? k : RING - k], wide = mix(heel - out, tip + 0.005 * s + out, (z - heel) / (tip - heel))
+    if (k === 0) return [back, wide]
     // both ends close in an arc, whatever the toes do
-    const [a, b] = across(Math.min(Math.max(z, heel + 0.03 * s), tip - 0.05 * s)), end = Math.max(0, 1 - (tip - z) / (0.075 * s), 1 - (z - heel) / (0.03 * s))
+    const end = Math.max(0, 1 - (tip - z) / (0.075 * s), 1 - (z - heel) / (0.03 * s))
     return [(a + b) / 2 + (k < SIDE ? 1 : -1) * ((b - a) / 2 + out) * Math.sqrt(1 - end ** 2.4), wide]
   }))
 

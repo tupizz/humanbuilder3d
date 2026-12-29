@@ -1,0 +1,180 @@
+/**
+ * The one door to the movement of a person. Everybody who moves is made by `move`, from curves everybody shares:
+ *
+ *   const from = curves(files)            // one address for each of CURVE_FILES; nothing is fetched yet
+ *   const m = move(rig, person, from)     // stands at rest at once
+ *   m.command({ action: 'walk' })         // obeyed when the curves are here
+ *   m.advance(dt).pose
+ *
+ * The curves of walking, running, first steps and stops are asked for with the first person, those of stairs and of crouching
+ * with the first order for them, or ahead of it with `from.bring`. Until they are here somebody stands. When they cannot be had
+ * the order is refused with an error that names the address, and somebody stays as they are; the next order asks for them again.
+ */
+import { wrap } from './real/legs.ts'
+import type { Person } from '../person/person.ts'
+import type { Ask, Told } from './ask.ts'
+import { Mover, type Command, type Frame } from './mover.ts'
+import { drawOf, type Curves } from './real/gait.ts'
+import { Known, type Run, type Stairs } from './real/known.ts'
+import { People } from './real/people.ts'
+import type { Library } from './real/piece.ts'
+import type { Rig } from './solver.ts'
+import type { Flight } from './terrain.ts'
+import { checked, type Worn } from './worn.ts'
+
+/** the names of the files in src/motion/real/data */
+export const CURVE_FILES = ['gait.json', 'run.json', 'steps.json', 'stairs.json', 'acts.json'] as const
+export type CurveFile = (typeof CURVE_FILES)[number]
+/** what can be asked for ahead: `walk` is also running, first steps and stops */
+export type Movement = 'walk' | 'stairs' | 'crouch'
+export type Read = (url: string) => Promise<unknown>
+
+/** The curves everybody shares. */
+export interface Shared {
+  /** Gets the curves of a movement here. Rejects with the address that failed; asking again tries again. */
+  bring(what: Movement): Promise<void>
+  /** the curves, once those of walking are here */
+  readonly known?: Known
+}
+
+/** Somebody who can be told what to do. */
+export interface Moving {
+  readonly current: Frame
+  readonly time: number
+  readonly flights: readonly Flight[]
+  readonly told: Told
+  /** A promise only when curves have to come first: it ends when the order is obeyed or a newer one took its place, and rejects when they cannot be had. */
+  command(c: Command): Promise<void> | undefined
+  advance(dt: number, ask?: Ask): Frame
+  /** What this person wears, as soon as the clothes know it and again when they change. */
+  wear(worn?: Worn): void
+  ground(x: number, z: number): number
+  soles(frame?: Frame): ReturnType<Mover['soles']>
+}
+
+const overNet: Read = async (url) => {
+  const answer = await fetch(url)
+  if (!answer.ok) throw new Error(`HTTP ${answer.status}`)
+  return answer.json()
+}
+
+/** `read` gets one file of JSON; by default it is fetched. */
+export function curves(files: Record<CurveFile, string>, read: Read = overNet): Shared {
+  const got = new Map<CurveFile, Promise<unknown>>()
+  const get = <T>(name: CurveFile) => {
+    let file = got.get(name)
+    if (!file) {
+      file = read(files[name]).catch((why: unknown) => {
+        got.delete(name)
+        throw new Error(`The movement could not be read from ${files[name]}: ${why instanceof Error ? why.message : String(why)}`, { cause: why })
+      })
+      got.set(name, file)
+    }
+    return file as Promise<T>
+  }
+  let known: Known | undefined
+  const walk = async () => {
+    const [gait, run, steps] = await Promise.all([get<Curves>('gait.json'), get<Run>('run.json'), get<Library>('steps.json')])
+    return (known ??= new Known(gait, run, steps, {
+      stairs: () => get<Stairs>('stairs.json'),
+      acts: async () => { const [lib, { Doing }] = await Promise.all([get<Library>('acts.json'), import('./real/doing.ts')]); return { lib, Doing } },
+    }))
+  }
+  return {
+    get known() {
+      return known
+    },
+    async bring(what) {
+      const all = known ?? (await walk())
+      if (what !== 'walk') await all.need(what === 'stairs' ? 'stairs' : 'acts')
+    },
+  }
+}
+
+/** `at`: seconds on the clock somebody begins with. How they shift their weight goes by it, so whoever is made again takes over the `time` of the one before. */
+export const move = (rig: Rig, person: Person, from: Shared, at = 0): Moving => new Someone(rig, person, from, at)
+
+class Someone implements Moving {
+  private readonly rig: Rig
+  private readonly person: Person
+  private readonly from: Shared
+  /** stands until the curves are here, and is then carried on by `people` */
+  private readonly rest: Mover
+  private people?: People
+  /** the order that waits for the curves of walking, and the way to face */
+  private wanted?: Command
+  private turned?: Command
+  private facing?: number
+  private worn?: Worn
+  constructor(rig: Rig, person: Person, from: Shared, at: number) {
+    this.rig = rig
+    this.person = person
+    this.from = from
+    this.rest = new Mover(rig, person)
+    this.rest.time = at
+    // an order asks for them again and says why they do not come
+    if (!this.begin()) from.bring('walk').then(() => this.begin(), () => {})
+  }
+  private begin() {
+    const { known } = this.from
+    if (!known) return false
+    if (this.people) return true
+    this.people = new People(this.rig, this.person, known, drawOf(this.person.seed), this.rest)
+    this.people.wear(this.worn)
+    for (const c of [this.turned, this.wanted])
+      // `obey` is the one to say what could not be had
+      if (c) this.people.command(c)?.catch(() => {})
+    return true
+  }
+  private get now() {
+    return this.people ?? this.rest
+  }
+  get current() {
+    return this.now.current
+  }
+  get time() {
+    return this.now.time
+  }
+  get flights() {
+    return this.now.flights
+  }
+  get told() {
+    const { told } = this.now
+    // nobody turns while standing at rest
+    return this.people || this.facing === undefined ? told : { ...told, arrived: Math.abs(wrap(this.facing - this.rest.current.heading)) < 0.05 }
+  }
+  command(c: Command) {
+    if (this.people) return this.people.command(c)
+    if (c.action === 'stop') return void (this.wanted = undefined)
+    if (c.action === 'turn') this.turned = c
+    else this.wanted = c
+    return this.obey(c)
+  }
+  private async obey(c: Command) {
+    const what: Movement = c.action === 'stairs' || c.action === 'crouch' ? c.action : 'walk'
+    try {
+      await this.from.bring(what)
+    } catch (why) {
+      if (this.wanted !== c && this.turned !== c) return
+      if (c.action === 'turn') this.turned = undefined
+      else this.wanted = undefined
+      throw why
+    }
+    this.begin()
+  }
+  advance(dt: number, ask?: Ask) {
+    if (this.people) return this.people.advance(dt, ask)
+    this.facing = ask?.face
+    return this.rest.advance(dt, ask && { ...ask, face: undefined, lead: undefined })
+  }
+  wear(worn?: Worn) {
+    this.worn = checked(worn)
+    this.people?.wear(worn)
+  }
+  ground(x: number, z: number) {
+    return this.now.ground(x, z)
+  }
+  soles(frame?: Frame) {
+    return this.now.soles(frame)
+  }
+}

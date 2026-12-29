@@ -34,6 +34,8 @@ async function stood(person: Person, painted: boolean, tell: Tell = () => {}): P
       shown!.wear(moves)
       taught()
     },
+    // the clothes are fitted in every picture then, and look the same
+    untaught: () => taught(),
   }, painted).built
   shown = figure(built)
   if (covered && !painted) shown.prepare()

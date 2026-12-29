@@ -1,15 +1,16 @@
-/** One hash for each scenario over the bytes of every rotation and translation, for the average person. */
+/** One hash for each scenario over the bytes of every rotation and translation, for the average person, as the page moves them. */
 import { createHash } from 'node:crypto'
 import { measure } from '../person/measure.ts'
 import { createPerson } from '../person/person.ts'
-import { Mover, type Frame } from './mover.ts'
+import { moves } from './analyse.ts'
+import type { Frame } from './mover.ts'
 import { PEOPLE, SCENARIOS, type Scenario } from './scenarios.ts'
 import { createRig } from './solver.ts'
 
-export function fingerprint(name: keyof typeof SCENARIOS, advance: (mover: Mover) => Frame): string {
+export function fingerprint(name: keyof typeof SCENARIOS, advance: (mover: ReturnType<typeof moves>) => Frame): string {
   const { script, seconds }: Scenario = SCENARIOS[name]
   const person = createPerson(1, PEOPLE.average)
-  const mover = new Mover(createRig(measure(person)), person)
+  const mover = moves(createRig(measure(person)), person)
   const sum = createHash('sha256')
   let next = 0
   for (let i = 0; i < seconds * 60; i++) {

@@ -1,10 +1,12 @@
 /**
- * Steady walking as a function of time, for views that only want somebody walking: the engine in mover.ts kept
- * running for that rig, started from a settled gait.
+ * Steady walking as a function of time, for views that only want somebody walking: somebody kept
+ * walking for that rig, started from a settled gait.
  */
 import type { Angles } from '../body/joints.ts'
 import { clamp, type Person } from '../person/person.ts'
-import { Mover, type Frame as MoverFrame } from './mover.ts'
+import { shared } from './files.ts'
+import type { Frame as MoverFrame } from './mover.ts'
+import { move, type Moving, type Shared } from './moves.ts'
 import type { Rig } from './solver.ts'
 import { traits } from './traits.ts'
 
@@ -31,14 +33,16 @@ export interface Frame extends MoverFrame {
   travelled: number
 }
 
-const running = new WeakMap<Rig, { mover: Mover; phase: number }>()
+const running = new WeakMap<Rig, { mover: Moving; phase: number }>()
 
-export function walk(rig: Rig, person: Person, speed: number, time: number, previous?: Angles): Frame {
+/** The curves of walking come first: `await from.bring('walk')`. */
+export function walk(rig: Rig, person: Person, speed: number, time: number, previous?: Angles, from: Shared = shared()): Frame {
+  if (!from.known) throw new Error("The curves of walking are not here yet: await bring('walk') first.")
   const g = gait(person, rig, speed)
   const phase = time / g.period
   let kept = running.get(rig)
   if (!previous || !kept) {
-    const mover = new Mover(rig, person)
+    const mover = move(rig, person, from)
     mover.command({ action: 'walk', speed })
     for (let i = 0; i < 240; i++) mover.advance(1 / 60)
     // on to the asked moment of the stride

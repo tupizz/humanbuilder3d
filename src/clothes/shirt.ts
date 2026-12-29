@@ -68,9 +68,10 @@ export function shirtPattern({ joined, rest, notch }: Body): Shirt {
 
 export interface Tee extends Garment {
   folds: Folds
-  /** how much each vertex belongs to the mouth of a sleeve, which turns with the arm as one ring, and to the top of a shoulder */
+  /** how much each vertex belongs to the mouth of a sleeve, which turns with the arm as one ring, to the top of a shoulder, and to the hollow under it */
   mouth: Float32Array
   cap: Float32Array
+  hollow: Float32Array
 }
 
 /** `snug` cloth stays near the skin and shows the shape of the body. */
@@ -137,6 +138,7 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const { positions, from, skinIndex, skinWeight } = garment, spot = (v: number) => positions.subarray(v * 3, v * 3 + 3)
   const mouth = Float32Array.from(from, (a, v) => { const [x, y, z] = spot(v); return smooth(0.1, 0.5, a.reduce((s, [b, w]) => s + w * armOf[b], 0)) * smooth(0.3, 0.44, inArm(x, y, z).t / long) })
   const cap = Float32Array.from(from, (_, v) => { const [x, y, z] = spot(v); return smooth(0.12, 0.06, Math.hypot(Math.abs(x) - S[0], y - S[1] - 0.03, z - S[2])) })
+  const hollow = Float32Array.from(from, (_, v) => { const [x, y, z] = spot(v); return smooth(0.11, 0.05, Math.hypot(Math.abs(x) - S[0] - 0.01, y - S[1] + 0.09, z - S[2] - 0.065)) })
   const turns = [1, -1].map((side) => {
     const sum = new Map<number, number>()
     for (const v of sleeves.find((ring) => positions[ring[0] * 3] * side > 0)!) for (let k = v * 4; k < v * 4 + 4; k++) if (ARM.has(skinIndex[k])) sum.set(skinIndex[k], (sum.get(skinIndex[k]) ?? 0) + skinWeight[k])
@@ -150,5 +152,5 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
     const best = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = best.reduce((s, [, w]) => s + w, 0)
     for (let k = 0; k < 4; k++) [skinIndex[v * 4 + k], skinWeight[v * 4 + k]] = best[k] ? [best[k][0], best[k][1] / all] : [0, 0]
   })
-  return { ...garment, mouth, cap, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
+  return { ...garment, mouth, cap, hollow, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
 }

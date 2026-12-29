@@ -60,6 +60,66 @@ describe('hair', () => {
     expect(share(25, (s) => s.grey > 0.05)).toBeLessThan(0.05)
   })
 
+  it('a year more changes only what age explains', () => {
+    const wrong: string[] = []
+    for (const [sex, style] of [[0, 'bob'], [1, 'sidepart']] as const) for (let seed = 1; seed <= 300; seed++) {
+      let before = hairSpec(createPerson(seed, { sex, age: 8, hair: { style } }))
+      for (let age = 9; age <= 90; age++) {
+        const now = hairSpec(createPerson(seed, { sex, age, hair: { style } })), say = (key: string) => wrong.push(`${key}, seed ${seed}, sex ${sex}, age ${age}`)
+        for (const key of ['parting', 'side', 'nape', 'fade', 'level', 'lift', 'pitch', 'shade', 'brow'] as const) if (now[key] !== before[key]) say(key)
+        // Over a thinning crown a man wears it a little shorter each year; what he lost does not grow back.
+        if (!(Math.abs(now.top - before.top) < 8)) say('top')
+        if (!(now.crown >= before.crown)) say('crown')
+        if (age > 18 && now.beard !== before.beard) say('beard')
+        before = now
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('white hairs and the thin top of women begin near nothing and grow a little each year', () => {
+    const wrong: string[] = []
+    for (const sex of [0, 1]) for (let seed = 1; seed <= 300; seed++) {
+      let before = hairSpec(createPerson(seed, { sex, age: 8 }))
+      for (let age = 9; age <= 95; age++) {
+        const now = hairSpec(createPerson(seed, { sex, age }))
+        for (const key of ['grey', 'thinning'] as const) {
+          const step = now[key] - before[key]
+          if (!(step >= 0 && step < (before[key] ? 0.1 : 0.07))) wrong.push(`${key} by ${step}, seed ${seed}, sex ${sex}, age ${age}`)
+        }
+        before = now
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('white hair and thin hair by age stay near the counts', () => {
+    const all = (sex: number, age: number, origins?: object) => Array.from({ length: 1500 }, (_, i) => hairSpec(createPerson(i + 1, { sex, age, ...(origins && { origins }) })))
+    // Panhard et al. 2012, 45 to 65 years: 74 % have some, 27 % of the hair on average.
+    const grey = [45, 50, 55, 60, 65].flatMap((age) => [0, 1].flatMap((sex) => all(sex, age))).map((s) => s.grey), some = grey.filter((g) => g > 0)
+    expect(Math.abs(some.length / grey.length - 0.74)).toBeLessThan(0.08)
+    expect(Math.abs(some.reduce((a, b) => a + b) / some.length - 0.27)).toBeLessThan(0.05)
+    // Gan and Sinclair 2005, women of Australia: 25 % at 40 to 49, 41 % at 60 to 69, 54 % at 70 to 79.
+    for (const [age, count] of [[45, 0.25], [65, 0.41], [75, 0.54]]) expect(Math.abs(all(0, age, { europe: 1, africa: 0, americas: 0, eastAsia: 0, westAsia: 0 }).filter((s) => s.thinning > 0).length / 1500 - count), `women of ${age}`).toBeLessThan(0.05)
+  })
+
+  it('the loss of hair can be asked for at any age, and the rest of the person stays', () => {
+    for (let seed = 1; seed <= 60; seed++) for (const age of [22, 34, 75]) {
+      const of = (sex: number, loss?: string) => hairSpec(createPerson(seed, { sex, age, hair: { style: 'curlytop', ...(loss && { loss }) } }))
+      const [drawn, none, temples, crown, ring] = [undefined, 'none', 'temples', 'crown', 'ring'].map((loss) => of(1, loss))
+      expect([none.recession, none.crown]).toEqual([0, 0])
+      expect(temples.recession).toBeGreaterThan(0.3)
+      expect(temples.crown).toBe(0)
+      expect(crown.crown).toBeGreaterThan(0.25)
+      expect(crown.crown).toBeLessThan(0.56)
+      expect(ring.crown).toBeGreaterThan(0.8)
+      for (const s of [none, temples, crown, ring]) expect([s.shade, s.beard, s.curl, s.lift, s.grey]).toEqual([drawn.shade, drawn.beard, drawn.curl, drawn.lift, drawn.grey])
+      expect(of(1, 'nonsense')).toEqual(drawn)
+      expect(of(0, 'none').thinning).toBe(0)
+      expect(of(0, 'crown').thinning).toBeGreaterThan(0.3)
+    }
+  })
+
   it('the table of coverage is what the atlas holds', () => {
     const { width, height, data } = lockAtlas().levels[0], w = width / ATLAS_COLUMNS
     COVER.forEach((want, c) => {

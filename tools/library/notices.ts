@@ -85,16 +85,16 @@ ${parts.map((p) => `    <section id="${p.id}">\n<h2>${p.name}</h2>\n${p.body}\n 
 const LINK = `<a id="licenses" href="./licenses.html"></a>
     <style>
       #sheet { anchor-name: --panel; }
-      #licenses { position: absolute; left: 0; bottom: var(--sheet); display: flex; align-items: center; min-width: 44px; height: 44px; padding: 0 16px; box-sizing: border-box; font-size: 13px; color: #c4c0b9; text-decoration: none; }
+      #licenses { position: absolute; left: 12px; bottom: var(--sheet); margin-bottom: 10px; display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 999px; background: rgb(247 246 243 / 0.85); color: var(--ink); text-decoration: none; }
       @supports (bottom: anchor(--panel top)) { #licenses { bottom: anchor(--panel top, var(--sheet)); } }
       #licenses::before { content: 'Licenses'; }
       :lang(pt) #licenses::before { content: 'Licenças'; }
-      #licenses:is(:hover, :focus-visible) { color: #f7f6f3; text-decoration: underline; }
+      #licenses:is(:hover, :focus-visible) { text-decoration: underline; }
       #sheet[hidden] ~ #licenses { display: none; }
     </style>`
 const BEFORE = '<div id="sheet"><div id="panel"></div></div>'
 
-/** Puts licenses.html and licenses.txt beside the page and a quiet link to them in the scene, because Vite packs the data and leaves their terms behind. */
+/** Puts licenses.html and licenses.txt beside the page and a link to them in the scene, because Vite packs the data and leaves their terms behind. */
 export const noticesOnPage = (): Plugin => ({
   name: 'notices',
   configureServer: (server) => {

@@ -10,7 +10,7 @@ import { cast } from '../src/life/cast.ts'
 import { wrap } from '../src/life/chance.ts'
 import { Life, type Seen } from '../src/life/life.ts'
 import { TICK, Waiting } from '../src/life/waiting.ts'
-import { groundForce, intrusion, slip, type Moment } from '../src/motion/analyse.ts'
+import { here, moves, groundForce, intrusion, slip, type Moment } from '../src/motion/analyse.ts'
 import { Mover, type Frame } from '../src/motion/mover.ts'
 import { createRig } from '../src/motion/solver.ts'
 import { measure } from '../src/person/measure.ts'
@@ -78,7 +78,7 @@ interface Start { head: number; chest: number; hips: number; first: number; seco
 /** One person and a ball that starts to move somewhere behind them. */
 function noticing(seed: number, age: number, angle: number): Start | undefined {
   const person = createPerson(seed, { age })
-  const mover = new Mover(createRig(measure(person)), person)
+  const mover = moves(createRig(measure(person)), person)
   const life = new Life(person, measure(person), { id: 'one', attention: 0.9 })
   let frame = mover.current
   const START = 3 * 60
@@ -137,7 +137,7 @@ if (wanted.includes('together')) {
 }
 
 if (wanted.includes('floor')) {
-  const waiting = new Waiting(cast(0), true)
+  const waiting = new Waiting(cast(0), true, undefined, here)
   const taps: [number, number, number][] = [[20, -0.9, -1.3], [28, 1.1, 0.9], [36, 0, 0], [37, 1.4, -1], [46, -1.2, 1.2], [47.2, -0.4, -1.6], [60, 0.5, 1.5]]
   const moments: Moment[][] = waiting.people.map(() => [])
   for (let i = 0; i < 90 * 60; i++) {
