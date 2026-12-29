@@ -124,3 +124,22 @@ test('what is told to stop while the curves are on their way never begins', asyn
   expect(gone(mind)).toBeLessThan(0.1)
   expect(said).not.toHaveBeenCalled()
 })
+
+const WALKERS = { woman: { sex: 1, age: 30, height: 1.68 }, man: { sex: 0, age: 40, height: 1.82 }, 'man of 70': { sex: 0, age: 70, height: 1.75 } }
+/** seconds somebody has for the way: straight at their pace, the turn on the spot, and three more */
+const PACE = 1.2, TURN = 4.7
+test.each(Object.keys(WALKERS).flatMap((who) => [[0, 0.4], [0, 1.2], [0, 3], [180, 0.4], [180, 1.2], [180, 3], [45, 0.85]].map(([angle, far]) => [who, far, angle] as [keyof typeof WALKERS, number, number])))(
+  'a %s walks to a place %s m away, %s degrees to the side, in good time, and stays there',
+  async (who, far, angle) => {
+    const s = server(), from = curves(files, s.get), person = createPerson(1, WALKERS[who]), mind = new Mind(person, measure(person), {}, from), a = (angle * Math.PI) / 180, to: [number, number, number] = [far * Math.sin(a), 0, far * Math.cos(a)]
+    await s.open()
+    await from.bring('walk')
+    const job = mind.do('walk', { to }), most = far / PACE + (angle / 180) * TURN + 3
+    let took = 0
+    for (; took < most && job.status === 'running'; took += 1 / 60) mind.tick()
+    expect(job.status).toBe('done')
+    go(mind, 2)
+    expect(Math.hypot(mind.at[0] - to[0], mind.at[2] - to[2])).toBeLessThan(0.45)
+    expect(mind.doing).toBe('stand')
+  },
+)
