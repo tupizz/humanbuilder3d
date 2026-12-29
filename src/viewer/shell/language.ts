@@ -17,7 +17,7 @@ const ENGLISH: Record<string, string> = {
   // hair
   'Tipo de cabelo': 'Hair type', Cor: 'Color', Corte: 'Cut', Careca: 'Bald',
   Liso: 'Straight', Ondulado: 'Wavy', Cacheado: 'Curly', Crespo: 'Coily',
-  Preto: 'Black', 'Castanho escuro': 'Dark brown', Castanho: 'Brown', 'Castanho claro': 'Light brown', Loiro: 'Blond', Ruivo: 'Red', Grisalho: 'Gray',
+  Preto: 'Black', 'Castanho escuro': 'Dark brown', Castanho: 'Brown', 'Castanho claro': 'Light brown', Loiro: 'Blond', Ruivo: 'Red', Grisalho: 'Gray', Branco: 'White',
   Raspado: 'Shaved', Curto: 'Short', Médio: 'Medium', Longo: 'Long', Preso: 'Tied', Tranças: 'Braids', Dreads: 'Locs',
   Máquina: 'Buzz cut', Militar: 'Crew cut', 'Crop texturizado': 'Textured crop', 'Curto natural': 'Natural short', 'Risca lateral': 'Side part', 'Penteado para trás': 'Slicked back', Topete: 'Quiff', 'Cachos com degradê': 'Curly top fade',
   'Crespo com degradê': 'Coily fade', Pixie: 'Pixie', Bixie: 'Bixie', 'Cachos curtos': 'Short curls', 'Crespo curto': 'Short coils', 'Franja ao meio': 'Curtains', 'Solto para trás': 'Flow', Mullet: 'Mullet', Chanel: 'Bob',

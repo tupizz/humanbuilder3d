@@ -1,4 +1,5 @@
 // Three choices for the hair: kind, cut and colour.
+import { greyOf } from '../../hair/color.ts'
 import { CURLS, hairSpec, type Curl, type Cut } from '../../hair/spec.ts'
 import { STYLES, type Style, type StyleName } from '../../hair/styles.ts'
 import type { Person } from '../../person/person.ts'
@@ -36,12 +37,19 @@ export function hairControls({ store, panel }: Pick<Parameters<View['mount']>[0]
   cut.style.flex = '1 0 100%'
   for (const curl of CURLS) type.add(new Option(say(TYPES[curl]), curl))
   for (const [value, text] of Object.entries(COLOURS)) colour.add(new Option(say(text), value))
+  // age turns hair white whatever colour was chosen: this says what is seen, and cannot be chosen
+  const aged = new Option('', 'aged')
+  aged.hidden = aged.disabled = true
   panel.append(row)
 
   const sync = (person: Person) => {
     const spec = hairSpec(person)
     type.value = spec.curl
-    colour.value = spec.shade
+    const white = spec.shade === 'grey' ? 0 : greyOf('head', spec, spec.grey)
+    aged.text = say(white < 0.85 ? 'Grisalho' : 'Branco')
+    if (white < 0.3) aged.remove()
+    else colour.prepend(aged)
+    colour.value = white < 0.3 ? spec.shade : 'aged'
     cut.replaceChildren(new Option(say('Careca'), 'bald'), ...Object.entries(LENGTHS).flatMap(([length, label]) => {
       const names = (Object.keys(CUTS) as StyleName[]).filter((name) => STYLES[name].cut === length && (suits(name, spec.curl) || name === spec.style))
       if (!names.length) return []
