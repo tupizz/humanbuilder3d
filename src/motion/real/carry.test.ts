@@ -472,6 +472,9 @@ describe.each(BOTH)('put down, a %s', (_, size, mass) => {
     for (let i = 0; i < 11 * FPS; i++) now.push({ frame: m.advance(1 / FPS), box: { ...box, at: [...box.at] }, soles: m.soles() })
     const lies = now.findIndex((n) => n.box.at[1] < size[1] / 2 + 0.0005), { frame } = now.at(-1)!
     expect(lies).toBeGreaterThan(FPS)
+    // nobody stands there looking at it: it is on its way down soon after they begin, a second later where the hands have to move below it first
+    const begins = now.findIndex((n) => n.frame.state === 'crouch'), goes = now.findIndex((n, i) => i > begins && n.box.at[1] < now[begins].box.at[1] - 0.05)
+    expect((goes - begins) / FPS).toBeLessThan(mass > 10 && box.place![0] !== box.place![1] ? 3 : 2)
     // it never goes into the floor, and once it lies there nothing moves it
     expect(Math.min(...now.map((n) => n.box.at[1]))).toBeGreaterThan(size[1] / 2 - 0.0005)
     expect(Math.max(...now.slice(lies).map((n) => Math.hypot(...n.box.at.map((v, k) => v - now[lies].box.at[k]))))).toBeLessThan(0.001)
@@ -485,11 +488,11 @@ describe.each(BOTH)('put down, a %s', (_, size, mass) => {
     if (mass < 10) { expect(off).toBeLessThan(0.012); expect(wander).toBeLessThan(0.02) }
     // below a heavy one the palms turn on its edge as the arms get long: they bear it all the way, and do not go along it but for hands that had moved below it once it was up, one at a time
     else {
-      const down = f.now.filter((n) => n.box.roll === 0 && over(n.box) > 0.045), along = SIDES.map((s) => down.map((n) => into(n.box, palmOf(rig, n.frame, s))[2])), goes = along.map((z) => z.map((v, i) => i > 0 && Math.abs(v - z[i - 1]) * FPS > 0.05))
+      const down = f.now.filter((n) => n.box.roll === 0 && over(n.box) > 0.045), along = SIDES.map((s) => down.map((n) => into(n.box, palmOf(rig, n.frame, s))[2])), moves = along.map((z) => z.map((v, i) => i > 0 && Math.abs(v - z[i - 1]) * FPS > 0.05))
       for (const [i, n] of down.entries()) {
         expect(SIDES.some((s) => bears(n, s))).toBe(true)
-        for (const [k, s] of SIDES.entries()) if (!goes[k][i]) expect(bears(n, s) || presses(f, n, s)).toBe(true)
-        expect(goes[0][i] && goes[1][i]).toBe(false)
+        for (const [k, s] of SIDES.entries()) if (!moves[k][i]) expect(bears(n, s) || presses(f, n, s)).toBe(true)
+        expect(moves[0][i] && moves[1][i]).toBe(false)
       }
       if (box.place![0] === box.place![1]) for (const z of along) expect(Math.max(...z) - Math.min(...z)).toBeLessThan(0.015)
     }

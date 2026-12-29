@@ -255,6 +255,8 @@ const CUTS = 0.03
 const RISES = [1.4, 0.69] as const
 /** What it takes to come to rest, seconds, for a box that is set down from where it was carried */
 const TAKEN = 0.7
+/** and how much lower a box is than where it is carried once it is on its way, metres */
+const NEAR = 0.05
 /** and how many times as long as up it takes down, our choice: nobody was recorded who set one down */
 const EASY = 1.25
 
@@ -300,6 +302,8 @@ export class Acting extends Playing {
   /** where the middle of the box is when it lies on the shoulder, in the frame of the piece, when it sets off for there, and how far ahead it is on the way, 60 a second */
   private top?: { at: Vec3; shoulder: Vec3; from: number; z: number[] }
 
+  /** when the box is nearly as high as it is carried, in seconds of the recording */
+  private near = Infinity
   /** a box that is set down: the lift backwards, from the moment it was held to the hands that come for it; and how far off its way it still is */
   private down?: { off: Vec3; /** and how fast it was going, m/s */ goes: Vec3; since: number; /** since both hands came out from under it */ free: number }
 
@@ -377,6 +381,7 @@ export class Acting extends Playing {
       // no faster than its weight allows
       const { from, to, y } = plan.way, step = (to - from) / (y.length - 1), fastest = Math.max(...y.map((v, i) => (i ? (v - y[i - 1]) / step : 0)))
       this.slow = Math.max(this.slow, fastest / mix(RISES[0], RISES[1], smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.15)))
+      this.near = from + step * y.findIndex((v) => v > y.at(-1)! - NEAR)
     }
     if (this.kind === 'pick' && a.thing) {
       const S = this.hand.toUpperCase(), tip = 0.075
@@ -509,8 +514,8 @@ export class Acting extends Playing {
   private sets(dt: number) {
     const { down, piece, way } = this, { from, under } = way!, last = Math.min(0, this.come.begin)
     down!.since += dt
-    // as slow with a heavy box as on the way up, and back up with free hands at the pace of the one who was recorded
-    let rate = smooth(down!.since / 0.5) / mix(1, EASY * this.slow, smooth((this.t - piece.low) / 0.25) * (1 - smooth((this.t - piece.seconds) / 0.2)))
+    // as slow with a heavy box as on the way up, once it goes down: nobody waits with it at the belly, and back up with free hands at the pace of the one who was recorded
+    let rate = smooth(down!.since / 0.5) / mix(1, EASY * this.slow, smooth((this.t - piece.low) / 0.25) * (1 - smooth((this.t - this.near) / 0.25)))
     if (under && this.tips > 0) {
       if (this.t - from < 0.03) this.tips -= dt
       rate *= clamp((this.t - from) / 0.05, 0, 1)
