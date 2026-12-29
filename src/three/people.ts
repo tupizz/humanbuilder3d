@@ -19,7 +19,8 @@ import type { Near } from '../worker/near.ts'
 import { turnHead } from '../viewer/person/presence.ts'
 import { compiled, drawn } from './compiled.ts'
 import type { WorkshopOptions } from './options.ts'
-import type { Hung } from '../worker/people.ts'
+import type { Hung, Lids } from '../worker/people.ts'
+import type { Moves } from '../clothes/moves.ts'
 import { HELP, workshop, type Built, type Workshop } from './workshop.ts'
 
 export interface PeopleOptions extends WorkshopOptions {
@@ -262,7 +263,8 @@ function dye({ object }: Figure, person: Person, { shirt, trousers }: Clothes): 
 
 /** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. */
 async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, onto?: { knows: boolean; left(): Left; puts(make: () => Ready): Promise<Ready> }): Promise<Ready> {
-  let shown: Figure | undefined, hangs: Hung | undefined, learnt = Promise.resolve(), dropped = false, done!: () => void, lie!: () => void
+  // what the workers say before there is a figure is kept for it: one that takes the place of another may have to wait for empty hands
+  let shown: Figure | undefined, hangs: Hung | undefined, blinks: Lids | undefined, moved: Moves | undefined, learnt = Promise.resolve(), dropped = false, done!: () => void, lie!: () => void
   const taught = new Promise<void>((yes) => (done = yes)), hung = new Promise<void>((yes) => (lie = yes))
   const order = shop.make(person, {
     hung(hung) {
@@ -271,14 +273,22 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
       lie()
     },
     lids(lids) {
-      learnt = new Promise((end) => {
-        const steps = shown?.learning(lids), step = () => (dropped || !steps || steps.next().done ? end() : void setTimeout(step))
-        step()
-      })
+      blinks = lids
+      if (shown) learns(shown, lids)
     },
+  const learns = (on: Figure, lids: Lids) => {
+    learnt = new Promise((end) => {
+      const steps = on.learning(lids), step = () => (dropped || steps.next().done ? end() : void setTimeout(step))
+      step()
+    })
+  }
+  const goes = (moves: Moves) => {
+    if (!dropped) shown?.wear(moves)
+    void learnt.then(done)
+  }
     moves(moves) {
-      if (!dropped) shown?.wear(moves)
-      void learnt.then(done)
+      moved = moves
+      if (shown || dropped) goes(moves)
     },
     untaught() {
       lie()
@@ -319,6 +329,8 @@ interface Ready { person: Person; clothes: Clothes; built: Built; figure: Figure
 const keyOf = (person: Person, clothes: Clothes) => JSON.stringify([person, clothes])
 
 /** The people of one scene, and the worker that makes them. */
+      if (blinks) learns(made, blinks)
+      if (moved) goes(moved)
 export class People {
   /** Everybody. Add it to your scene. */
   readonly object = new THREE.Group()
