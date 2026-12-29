@@ -37,6 +37,8 @@ const TICK = 60
 const OVER = 0.45
 /** Meters over the floor under which a sole is taken to touch it. */
 const SKIM = 0.005
+/** Moments between two frames at which a toe may meet the corner of a tread. */
+const CROSSING = Array.from({ length: 15 }, (_, i) => (i + 1) / 16)
 /** Landings of the left foot that a loop is chosen from: a turn and the one after it that it runs into. If no turn begins calmly, up to MORE. */
 const STRIDES = 3, MORE = 8
 /** Meters a second by which a joint may miss its speed where a turn begins, and what that weighs against meters between the poses. */
@@ -298,7 +300,7 @@ function pinned(c: Cut, rig: Rig): Cut {
       by[i] = [one[0] + (two[0] - one[0]) * u, one[1] + (two[1] - one[1]) * u]
     }
     // and it leaves the floor for good, not along it; on stairs a toe may cut the corner of a tread between two frames
-    const at = (i: number) => { const j = (i + n) % n; return soles[j].map((p) => p.map((v, k) => v + (k === 2 ? by[j]![1] : 0) + (i >= n ? way[k] : i < 0 ? -way[k] : 0))) }, corner = (i: number) => (c.edge === undefined ? 0 : Math.max(0, ...[0.25, 0.5, 0.75].flatMap((u) => at(i).map((p, k) => { const q = at(i + 1)[k]; return floor(p[2] + (q[2] - p[2]) * u) - p[1] - (q[1] - p[1]) * u }))))
+    const at = (i: number) => { const j = (i + n) % n; return soles[j].map((p) => p.map((v, k) => v + (k === 2 ? by[j]![1] : 0) + (i >= n ? way[k] : i < 0 ? -way[k] : 0))) }, corner = (i: number) => (c.edge === undefined ? 0 : Math.max(0, ...CROSSING.flatMap((u) => at(i).map((p, k) => { const q = at(i + 1)[k]; return floor(p[2] + (q[2] - p[2]) * u) - p[1] - (q[1] - p[1]) * u }))))
     // nor does it skim the tread that it leaves or comes to, halfway between a frame that stands and one that does not
     const skims = (i: number, on: number) => (c.edge === undefined || !down[(on + n) % n] || (!c.loops && (on < 0 || on >= n)) ? 0 : 2 * Math.max(0, ...at(i).map((p, k) => { const q = at(on)[k]; return SKIM - (p[1] + q[1]) / 2 + floor((p[2] + q[2]) / 2) })))
     const low = down.map((_, i) => { const h = Math.min(...at(i).map((p) => p[1] - floor(p[2]))), cut = Math.max(corner(i), corner(i - 1)); return down[i] ? 0 : Math.max(0, SKIM + 0.001 - h, cut > 0.001 ? cut + 0.002 : 0, skims(i, i - 1), skims(i, i + 1)) }), near = (i: number) => (c.loops || (i >= 0 && i < n) ? low[(i + n) % n] : 0)
