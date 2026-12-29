@@ -243,18 +243,18 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   const chin = !moustache && ax < half * 0.95 && y < mouth - 0.01 && y > at.chin[1] - 0.02 && z > 0.05
   if (spec.beard === 'moustache' && !moustache) return
   if (spec.beard === 'goatee' && !moustache && !chin && !(Math.abs(ax - half) < 0.008 && y > at.chin[1] && z > 0.05)) return
-  // The philtrum and the patch under the lower lip stay thinner, as do the cheeks high up.
-  if (moustache) share *= 1 - 0.25 * smoothstep(0.004, 0.002, ax)
+  // The patch under the lower lip stays thinner, as do the cheeks high up.
   if (!moustache) share *= 1 - 0.65 * smoothstep(half + 0.004, half - 0.006, ax + ragged) * smoothstep(mouth - 0.02, mouth - 0.011, y + ragged) * smoothstep(0.003, 0.009, ax)
   if (!moustache && !chin) share *= 0.75 + 0.25 * smoothstep(cheek - 0.004, cheek - 0.022, y)
   const sign = Math.sign(x) || 1
   // From the bone of the jaw it runs down and in to the throat, a little forward, all of it alike.
   const below = moustache ? 0 : smoothstep(0.006, -0.012, y - at.chin[1])
   const flow: V3 = moustache
-    ? [sign * (0.3 + ax / half), -0.85, 0.05]
+    // Under the nose it grows straight down and turns aside only little by little: parted along the middle it would leave the skin bare there.
+    ? [sign * (0.3 + ax / half) * smoothstep(0, 0.012, ax), -0.85, 0.05]
     : mix([sign * 0.12, -1, 0.1 + 0.7 * smoothstep(half * 1.3, half * 0.4, ax) * smoothstep(mouth - 0.012, at.chin[1], y)], [-sign * 0.7 * smoothstep(0, 0.03, ax), -1, 0.45], below)
   const length = spec.beardLength * (moustache ? (spec.beard === 'full' ? 0.6 : 0.9) : chin ? 1.2 : 0.8) * (1 - 0.7 * smoothstep(low - 0.004, low - 0.026, y))
-  return { share: share * spec.adult, close: moustache ? 1 : 0.4, flow, length, moustache, below }
+  return { share: share * spec.adult, close: moustache ? 1 + smoothstep(0.009, 0.003, ax) : 0.4, flow, length, moustache, below }
 }
 
 export function beardShare(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number): number {
@@ -279,7 +279,8 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
     // Single hairs carry the edge, the moustache and the thin places, and cross the locks everywhere else.
     const alone = stubble || random.next() > (place.moustache ? 0.45 : spec.beard === 'short' ? 0.5 : 0.62) * smoothstep(place.moustache ? 0.5 : spec.beard === 'short' ? 0.8 : 0.6, 0.97, place.share)
     // The edge stays short and thin, so the beard has no border.
-    const length = Math.max(0.4, place.length * (stubble ? 0.7 + random.next() * 0.6 : 0.5 + random.next() ** 1.4) * (stubble ? 1 : 0.2 + 0.8 * place.share)) * (coiled && long ? 0.62 : 1)
+    // On the neck one of a millimetre is a dot and no hair: those that are left there are few, and long enough to be seen lying.
+    const length = Math.max(stubble ? 0.4 : lerp(0.4, 2.8, place.below), place.length * (stubble ? 0.7 + random.next() * 0.6 : 0.5 + random.next() ** 1.4) * (stubble ? 1 : 0.2 + 0.8 * place.share)) * (coiled && long ? 0.62 : 1)
     const reach = alone || long ? length : Math.max(5, length * 1.7)
     const along = sub(place.flow, scale(root.n, dot(place.flow, root.n)))
     const flow = normalize(add(normalize(along), scale([random.normal(), random.normal(), random.normal()], stubble ? 0.2 : lerp(0.26, 0.12, place.below))))
@@ -311,11 +312,11 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
       ends: long && column < Column.hair ? 0.45 * reach * mm : undefined,
     })
   }
-  return stubble ? out : together(out)
+  return stubble ? out : together(out, at.chin[1] - 0.012)
 }
 
-/** Without the hairs that stand by themselves past the edge: a pen stroke on the neck. */
-function together(strands: Strand[]): Strand[] {
+/** Without the hairs that stand by themselves past the edge: a pen stroke on the neck, where from `low` down they need more company than on the cheek. */
+function together(strands: Strand[], low: number): Strand[] {
   const near = 5 * mm, cells = new Map<string, Strand[]>(), cell = (s: Strand, by = [0, 0, 0]) => by.map((d, k) => Math.floor(s.points[k] / near) + d).join()
   for (const s of strands) {
     const here = cells.get(cell(s))
@@ -324,8 +325,9 @@ function together(strands: Strand[]): Strand[] {
   }
   const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z])))
   return strands.filter((s) => {
+    const most = s.points[1] < low ? 20 : 3
     let found = 0
-    for (const by of around) for (const o of cells.get(cell(s, by)) ?? []) if (Math.hypot(o.points[0] - s.points[0], o.points[1] - s.points[1], o.points[2] - s.points[2]) < near && ++found > 3) return true
+    for (const by of around) for (const o of cells.get(cell(s, by)) ?? []) if (Math.hypot(o.points[0] - s.points[0], o.points[1] - s.points[1], o.points[2] - s.points[2]) < near && ++found > most) return true
     return false
   })
 }
