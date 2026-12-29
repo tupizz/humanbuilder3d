@@ -25,6 +25,8 @@ const pause = () => new Promise((yes) => setTimeout(yes))
 
 /** degrees round the group that the camera starts from, and metres beside the outermost person */
 const AZIMUTH = 12, ROOM = 0.45
+/** metres of height that three people fill well. A screen higher than wide needs more, or the ball rolls out at the sides. */
+const CLOSE = 3.2
 /** how much wider the picture gets for every metre away from the camera, on a screen half as wide as high */
 const SPREAD = 0.5 * Math.tan((LENS.group * THREE.MathUtils.DEG2RAD) / 2)
 
@@ -63,7 +65,8 @@ export const view: View = {
       const left = edge(-1), right = edge(1), half = (left + right) / 2, x = (right - left) / 2 / cos
       if (people.length !== members.length) stage.reframe()
       // the stage fits half of the height it is given into the width
-      stage.look([x, 0.88, z], Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
+      const wide = stage.camera.aspect >= 1 && people.length <= 3
+      stage.look([x, 0.88, z], wide ? CLOSE : Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
     }
 
     const gather = async (people: Member[]) => {
