@@ -66,25 +66,20 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     if (walks) await human.ready
     walks ? human.do('walk', { heading: 0 }) : human.stop()
   }
-  /** One after the other: while a finger moves, each new body shows before the next is asked for. */
-  let shown = person, busy = false
+  let shown = person
   /** Who is on the screen, for whoever films the page. */
   const mark = () => void (canvas.dataset.shown = `${shown.seed} ${Math.round(weigh(shown))}`)
   mark()
   const follow = async () => {
-    if (busy) return
-    busy = true
-    try {
-      while (shown !== person) {
-        const next = person
-        await people.change(human, next)
-        shown = next
-        mark()
-        if (walks) void say()
-      }
-    } finally { busy = false }
+    const next = person
+    await people.change(human, next)
+    // a newer wish came first
+    if (person !== next) return
+    shown = next
+    mark()
+    if (walks) void say()
   }
-  /** One after the other as well, so that the next one is ready soonest. */
+  /** One after the other, so that the next one is ready soonest. */
   let preparing = new AbortController(), calm = 0
   const ahead = async () => {
     preparing.abort()
@@ -128,7 +123,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     person = createPerson(options)
     const mine = person
     tell()
-    while (shown !== mine && mine === person) await (busy ? new Promise((next) => setTimeout(next, 30)) : follow())
+    await follow()
     if (mine !== person) return
     frame()
     void ahead()
@@ -140,6 +135,9 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     tell()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then,
     // but the one here learns to move first
-    void human.ready.then(ahead)
+    void human.ready.then(() => {
+      people.hold(human)
+      void ahead()
+    })
   }
 }
