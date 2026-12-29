@@ -66,13 +66,25 @@ Nobody whose recording we may use was filmed from near enough to see their hands
 - From a tenth of the own weight on, a box counts as heavy: 8 kg for somebody of 80.
 - A light one is held by its sides, and the fingers close round the front edge of a small one.
 - A heavy one is tipped on the floor to one side and then to the other, and each time one hand goes below the edge that is up. It leaves the floor on both hands.
-- The hands go below its middle, or a tenth to a sixth of its depth behind that, and stay at that place until it is put down. The elbows go out to the side, and the forearms pass beside the box.
-- Whoever cannot reach so far round it has it further back. A woman of 1.50 metres takes a box of 46 by 34 centimetres about a fifth of its depth from its rear, and it passes close to her thighs on the way up. Its middle is then 7 to 9 centimetres ahead of her fingertips, so her hands have to keep it from tipping.
+- The hands go below its middle, or a tenth to a sixth of its depth behind that, and stay at that place while it is in the air. The elbows go out to the side, and the forearms pass beside the box.
+- Whoever cannot reach so far round it has it further back. A woman of 1.50 metres takes a box of 46 by 34 centimetres about an eighth of its depth from its rear, and it passes close to her thighs on the way up. Its middle is then 7 to 9 centimetres ahead of her fingertips, so her hands have to keep it from tipping.
+- Once such a box lies against the belly, one hand after the other goes to its middle. The other hand and the belly have it meanwhile, and the trunk is up by then.
+- Hips bend by 126 degrees at most on the way to a box, and what is missing comes from the back, up to 64 degrees of it. After that the hips stay higher. Ours can bend by 130, and at that limit the hips jolted and the feet were pulled up to 5 cm off their place.
+- The trunk leans by up to 102 degrees. The deepest recorded stoop had 96, and short arms need the other six.
 - While the trunk comes up a heavy box hangs on long arms. The elbows bend once the trunk leans less than 25 degrees, and the lower edges come to lie across the palms, with the box against the trunk.
 - Four recordings bend in four ways. For a heavy box we take one that brings the hands near the middle, and the widest box somebody accepts is the widest that any of the four allows.
-- A heavy box goes up at 0.8 metres a second at most and a light one at 1.5. Face and neck keep 5 cm from it all the way.
+- A heavy box goes up at 0.8 metres a second at most and a light one at 1.5. Face and neck keep 5 cm from it all the way, but only 3 to 4 for a woman of 1.50 metres and for one of 75 with the large one: they have to bend so low to get their arms round it.
 - Until told otherwise nobody lifts more than 23 kg or 37 % of their own weight. 23 kg is the limit NIOSH recommends for work in the best of cases, and many people can lift more. The share is our choice. Whoever uses the library changes both with `lifts`.
 - Every finger bends until it meets the box, joint by joint.
+
+## From being asked to setting it down
+
+All of this is our choice too: we have no recording of somebody who sets a box down that we may use.
+
+- Working out how to take a box takes up to 0.6 seconds, in pieces of a few milliseconds. Meanwhile the head goes down towards the floor where the box will be, and stays on it until the hands are there. The head turns by half of the way and leaves the rest to the eyes, up to 35 degrees.
+- Where exactly a box lies on the floor is known once that is worked out: people do not step towards a box yet.
+- `putDown` is the lift backwards, by the recording the box was taken up by, and 1.25 times as slow. Somebody who walks stops first.
+- A box goes on for a moment as it was going when that begins, because its owner has often just stopped.
 
 Recorded people do not agree on when the elbows bend.
 We measured them where the trunk, on its way up with something in both hands, passes 45 and 20 degrees:
