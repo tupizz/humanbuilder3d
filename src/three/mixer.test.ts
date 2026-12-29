@@ -3,7 +3,7 @@ import { figure, FOLDS } from '../../tools/preview/subjects/learned.ts'
 import type { Angles } from '../body/joints.ts'
 import { forward, skinMatrices } from '../body/pose.ts'
 import { grounded, POSES } from '../body/poses.ts'
-import { bone } from '../body/skeleton.ts'
+import { bone, BONES } from '../body/skeleton.ts'
 import { vertexNormals } from '../person/part.ts'
 import { fromQuery } from '../person/url.ts'
 import { mixer } from './mixer.ts'
@@ -13,11 +13,12 @@ const PEOPLE = { shorts: 's=7', lean: 's=1&sx=1&a=28&h=1.78&f=0.1&m=21', muscula
 const knee = (deg: number): Angles => ({ l: { leg: { flex: (deg / 2) * d, knee: deg * d } } }), elbow = (deg: number): Angles => ({ l: { arm: { flex: (90 - deg / 2) * d, elbow: deg * d } } })
 const POSED: Record<string, Angles> = { 'knee 60': knee(60), 'knee 90': knee(90), 'knee 120': knee(120), squat: POSES.squat, 'knee 150': knee(150), 'elbow 90': elbow(90), 'elbow 140': elbow(140) }
 
-const both = (part: NonNullable<Angles['l']>): Angles => ({ l: part, r: part })
-/** Every other joint, near the end of its way. */
-const OTHERS: Record<string, Angles> = {
-  fist: both({ arm: { elbow: 110 * d, fist: 1 } }), 'half a fist': both({ arm: { fist: 0.5 } }), 'wrist in': both({ arm: { wrist: 75 * d } }), 'wrist out': both({ arm: { wrist: -65 * d } }), 'on the toes': both({ leg: { dorsi: -40 * d, toes: 45 * d } }),
-  'bent over': { spine: { flex: 75 * d } }, 'turned round': { spine: { twist: 40 * d, side: 25 * d } }, 'head down': { neck: { flex: 28 * d, twist: 30 * d }, head: { flex: 28 * d, twist: 30 * d } }, squat: POSES.squat, 'arms up': POSES.armsUp,
+/** The joints whose light comes from the bent skin: how each is held, and the bones on its two sides. docs/body-base.md says what the others are off by. */
+const JOINTS: Record<string, [Angles, RegExp, RegExp]> = {
+  neck: [{ neck: { flex: 28 * d, twist: 30 * d }, head: { flex: 28 * d, twist: 30 * d } }, /^(neck|head)/, /^(clavicle|spine)/],
+  shoulder: [POSES.armsUp, /^upperarm/, /^(clavicle|spine)/],
+  elbow: [elbow(140), /^upperarm/, /^lowerarm/],
+  knee: [POSES.squat, /^thigh/, /^calf/],
 }
 
 /** The skin as the screen has it: where it lies, which way it faces for the light, and which way it really faces. */
@@ -28,6 +29,10 @@ function screen(query: string) {
   const about = (joint: string, front: number) => {
     const at = rest[bone(joint)], s = body.scale, all = Array.from({ length: count }, (_, v) => v)
     return new Set(all.filter((v) => Math.abs(positions[v * 3] - at[0]) < 0.035 * s && Math.abs(positions[v * 3 + 1] - at[1]) < 0.09 * s && (positions[v * 3 + 2] - at[2]) * front > 0.02 * s))
+  }
+  const between = (one: RegExp, other: RegExp) => {
+    const names = Array.from({ length: count }, (_, v) => [0, 1, 2, 3].filter((k) => skinWeight[v * 4 + k] > 0).map((k) => BONES[skinIndex[v * 4 + k]]))
+    return new Set(names.flatMap((bones, v) => (bones.some((n) => one.test(n)) && bones.some((n) => other.test(n)) ? [v] : [])))
   }
   const hold = (angles: Angles) => {
     const held = grounded(measures, angles), m = skinMatrices(rest, forward(rest, held)), lit = new Float32Array(count * 3), skin = pose(held).positions
@@ -51,12 +56,12 @@ function screen(query: string) {
     return worst
   }
   const astray = ({ lit, real }: ReturnType<typeof hold>, where: Set<number>) => Math.max(...[...where].map((v) => Math.acos(Math.min(1, lit[v * 3] * real[v * 3] + lit[v * 3 + 1] * real[v * 3 + 1] + lit[v * 3 + 2] * real[v * 3 + 2])) / d))
-  return { all: new Set(Array.from({ length: count }, (_, v) => v)), hold, dent, astray, cap: about('calf_l', 1), tip: about('lowerarm_l', -1) }
+  return { between, hold, dent, astray, cap: about('calf_l', 1), tip: about('lowerarm_l', -1) }
 }
 
 describe('a bent joint takes the light of the shape it has', () => {
   test.each(Object.entries(PEOPLE))('%s', (_, query) => {
-    const { all, hold, dent, astray, cap, tip } = screen(query), standing = dent(hold({}), cap)
+    const { between, hold, dent, astray, cap, tip } = screen(query), standing = dent(hold({}), cap)
     expect(cap.size).toBeGreaterThan(20)
     expect(tip.size).toBeGreaterThan(5)
     for (const [name, angles] of Object.entries(POSED)) {
@@ -65,6 +70,10 @@ describe('a bent joint takes the light of the shape it has', () => {
       // bending pulls the skin tight over the kneecap: no hollow there is deeper than the ones beside it when standing
       if (!name.startsWith('elbow')) expect(dent(held, cap), name).toBeLessThan(standing + 1)
     }
-    for (const [name, angles] of Object.entries(OTHERS)) expect(astray(hold(angles), all), name).toBeLessThan(10)
+    for (const [name, [angles, one, other]] of Object.entries(JOINTS)) {
+      const skin = between(one, other)
+      expect(skin.size, name).toBeGreaterThan(100)
+      expect(astray(hold(angles), skin), name).toBeLessThan(10)
+    }
   })
 })

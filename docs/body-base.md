@@ -46,8 +46,9 @@ The same input gives the same bytes.
    Their vertices and triangles come after those of the data file, so the numbers of the skin never change; `worn` holds the whole net with its marks.
 5. `folds.ts` runs in every frame, and `relax.ts` after it evens out the corners that the bones leave around the shoulder and in the armpit.
    As the arm goes up, from 46 to 80 degrees off the trunk, the shoulder gives up the relief of the hanging arm, which would fold through itself, the cap of a thick shoulder spreads out, and a pit of up to 2 cm opens between the two folds of the armpit. Depth, cap and angles are set by eye.
-   Around the shoulders and at the foot of the neck the normals come from the posed skin and are turned back through the bones, because the screen turns them with the bones again. Turned with the bones alone they were up to 178 degrees off in the armpit.
-   The groin, the back of the knee, the inside of the elbow and the closed hand still have the normals of the skin before the bones, and in a deep bend some of theirs are as far off: working out the whole skin this way cost about 0.7 ms a person on a busy Mac.
+   Behind a knee bent past 100 degrees, thigh and calf stop on the plane where they meet instead of passing through each other. The closing goes on to 126 degrees; its two angles are set by eye.
+   Around neck, shoulder, elbow and knee the normals come from the posed skin and are turned back through the bones, because the screen turns them with the bones again. Turned with the bones alone they were up to 178 degrees off in the armpit and drew a hollow in a bent kneecap that is not there.
+   Every other joint has the normals of the skin before the bones, see Limits.
    It keeps the sum of the last picture in whole steps and adds only the shapes whose share changed, so nothing drifts, however long it runs. A breath without a move leaves folds, shoulder and normals as they are.
 6. `breath.ts` gives two shapes, belly and ribs, each the way of the skin from breathed out to breathed in. Their size follows from the air of a quiet breath, which comes to 2 to 4 mm each at the front, and to 6 mm where they overlap.
    Life asks for the breath, the movement answers with its height, and `src/three/mixer.ts` adds it to the folds. Nothing else writes the live offset. The clothes are the skin, so they breathe too.
@@ -112,9 +113,35 @@ In a crouch the worst of 40 people has 26 folded edges, most of them hidden in t
 The waistband moves the net a little, not the shape: 95 % of the breadths and depths around it change by less than 0.5 mm on a straight body and 0.8 mm on a bent one, the worst, at a crease in the flank of a heavy person, by 3 mm.
 Age and posture turn triangles over: 156 more in 200 drawn people than in the same people at 25, 121 of them on the pelvis, between the legs.
 At the ends of the spread of posture a few more turn on both thumbs and on the right index, at most 2 square millimetres, open hand only; we did not see them at normal size.
-In hard folds the light is that of a smoother skin. The groin looks flatter than it is and the back of the knee a little: long trousers hide both, short clothes will show them. Inside the elbow the difference is slight, and in a closed hand there is none to see.
+Behind a knee bent to about 141 degrees a light dot shows at the end of the crease, and at 150 the outer side of the crease still folds. No movement of ours bends a knee past 131.
+Seen with the hand filling the screen, the tips of bent fingers show the flat triangles of their net.
 The backs of men start 10 degrees flatter than X-rays, and nearly everybody carries the head a little ahead, because the model's own body does.
 What chest and calf do after 65 is a guess, and so is how much of the shapes of age somebody has.
 The bow of a leg moves the skin of the knee and leaves its joint in place, 17 mm off at the most.
 The low back of a heavy person rounds too much in a crouch, a woman's chest hardly rises with the arms, and muscles keep their shape when a joint bends.
 The toe joint lies further ahead of the ankle than in the formula body, and the movement, tuned on that one, slides more on the way down a stair.
+
+### Light on the other joints
+
+The light of fingers, wrist, hip, ankle and spine is turned with the bones, which is wrong where bones stretch or press the skin.
+How far off it is, over seven people from lean to heavy and from 25 to 78 years, worst vertex and how many of 12,900 are more than 10 degrees off:
+
+| pose | joint | worst, degrees | vertices over 10 degrees |
+| --- | --- | --- | --- |
+| fist | fingers | 169 to 176 | 616 to 681 |
+| half a fist | fingers | 106 to 172 | 174 to 268 |
+| wrist 75 degrees in | wrist | 56 to 75 | 55 to 62 |
+| wrist 65 degrees out | wrist | 42 to 58 | 68 to 88 |
+| on the toes | ankle | 173 to 177 | 355 to 361 |
+| squat | hip | 160 to 173 | 535 to 561 |
+| squat | ankle | 174 to 179 | 143 to 145 |
+| squat | spine | 30 to 45 | 17 to 27 |
+| bent over 75 degrees | spine | 141 to 179 | 98 to 124 |
+| bent over 75 degrees | hip | 18 to 131 | 3 to 32 |
+| turned 40 and leaning 25 degrees | spine | 50 to 154 | 43 to 70 |
+
+Standing, and with the forearm turned, everything is under 10 degrees.
+Neck, elbow and knee are under 1 degree in the poses of `src/three/mixer.test.ts`, and the shoulder under 10 with the arms up; it goes to 29 when the trunk bends, and to 81 in a heavy woman.
+
+It stays so because it does not show. Hip, ankle and spine lie under clothes or inside the fold, and in close pictures in clay we saw no difference in the fingers and next to none in the wrist.
+The right light for all of them costs 0.5 ms a picture for each person, and for the wrist alone 0.08 ms, against 0.04 to 0.12 for the joints that have it. All measured on a Mac, not on a phone.

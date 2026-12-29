@@ -4,6 +4,7 @@ import { folding, refold, STEP, type FoldData } from '../body/folds.ts'
 import { addShapes, type Shape } from '../body/live.ts'
 import { blend, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { relax, relaxed, type Relax } from '../body/relax.ts'
+import { BONES } from '../body/skeleton.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Vec3 } from '../person/vec.ts'
 
@@ -51,7 +52,7 @@ function turned({ faces, inside, turning }: Faces, normals: Float32Array, out: F
 }
 
 /**
- * The same where two bones or more share the skin, from the skin after the bones. The screen turns every normal with the bones, which is
+ * The same around the neck, the shoulders, the elbows and the knees, from the skin after the bones. The screen turns every normal with the bones, which is
  * wrong where they stretch or press the skin as much as there, so each is first turned the other way.
  */
 function facing({ faces, border, pulled: vertex, read }: Faces, normals: Float32Array, out: Float32Array): void {
@@ -85,10 +86,15 @@ interface Faces {
   inside: number
   /** the vertices whose normal comes from the skin before the bones; the rest of the skin never moves there */
   turning: Uint32Array
-  /** those that two bones or more pull out of shape, with their neighbours, and every vertex of their triangles */
+  /** those around the neck, shoulders, elbows and knees, which the bones pull out of shape, and every vertex of their triangles */
   pulled: Uint32Array
   read: Uint32Array
 }
+
+/** The joints in sight where skin that two bones share is pulled out of shape: neck, elbow and knee; the shoulder comes with `Relax`. What the others are off by is in docs/body-base.md. */
+const PAIRS = [[/^neck_01/, /^(clavicle|spine)/], [/^(neck_02|head)/, /^(neck_01|clavicle|spine)/], [/^head/, /^neck_02/], [/^upperarm/, /^lowerarm/], [/^thigh/, /^calf/]]
+/** for each bone, a bit for every half of a pair that it belongs to */
+const HALVES = BONES.map((name) => PAIRS.flat().reduce((bits, half, i) => bits | (half.test(name) ? 1 << i : 0), 0))
 
 function listed(marks: Uint8Array): Uint32Array {
   const list = new Uint32Array(marks.length)
@@ -97,14 +103,15 @@ function listed(marks: Uint8Array): Uint32Array {
   return list.slice(0, n)
 }
 
-function sorted({ positions, indices, skinWeight }: JoinedPerson, folds: FoldData, { vertex, knees }: Relax): Faces {
+function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex, knees }: Relax): Faces {
   const count = positions.length / 3, pulled = new Uint8Array(count), moves = new Uint8Array(count), turns = new Uint8Array(count), read = new Uint8Array(count), kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
   moves.set(folds.moved.subarray(0, count))
   for (const list of [vertex, ...knees.map((k) => k.vertex)]) for (const v of list) pulled[v] = moves[v] = 1
-  // a second weight means that two bones or more share the vertex
-  for (let i = 0; i < indices.length; i += 3) {
-    const a = indices[i], b = indices[i + 1], c = indices[i + 2]
-    if (skinWeight[a * 4 + 1] > 0 || skinWeight[b * 4 + 1] > 0 || skinWeight[c * 4 + 1] > 0) pulled[a] = pulled[b] = pulled[c] = 1
+  for (let v = 0; v < count; v++) {
+    let bits = 0
+    for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k] > 0) bits |= HALVES[skinIndex[k]]
+    // both halves of a pair stand side by side
+    if (bits & (bits >> 1) & 0x55555555) pulled[v] = 1
   }
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i], b = indices[i + 1], c = indices[i + 2]
