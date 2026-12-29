@@ -2,8 +2,12 @@
 import { SEAM, shirtFolds, type Folds } from './relief.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { cut, largest, refine, rings, whole, type Anchor, type Pattern } from './cut.ts'
-import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, round, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
+import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, round, sew, shareOf, smooth, spanned, turnOf, under, type Body, type Garment } from './drape.ts'
 
+/** How much further than off the skin a shirt hangs off trousers, metres. */
+const OVER = 0.022
+/** How much of the hollow of a waist still shows through it. */
+const SINK = 0.2
 export const CUTOFF = { sleeve: 0.52, hem: 0.03, collar: 0.02, proud: 0.003 }
 const Part = { cloth: 0, band: 1 } as const
 
@@ -101,7 +105,9 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   // over the trousers it hangs as on anybody
   const close = (l: number) => shape * smooth(hip + 0.08, hip + 0.14, y0 + l * dy)
   const tight = (l: number) => +snug * smooth(hip + 0.1, hip + 0.16, y0 + l * dy)
-  const trunk = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy)
+  // the waistband of the trousers and the cloth under it carry the shirt as well
+  const carried = (l: number) => (snug ? 0 : OVER * smooth(hip + 0.17, hip + 0.09, y0 + l * dy))
+  const hung = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l) + carried(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy), trunk = snug ? hung : spanned(hung, SINK)
 
   // how far the cloth stands off the skin, and where the chest stands out
   const bare = new Float32Array(NT * NY); for (let i = 0; i < spread.length; i += 3) { const k = spread[i + 1] * NT + spread[i]; bare[k] = Math.max(bare[k], spread[i + 2]) }
