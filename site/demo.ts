@@ -58,7 +58,10 @@ function coverLife(): void {
 }
 // pictures for tools show the page alone
 if (new URLSearchParams(location.search).has('t') || new URLSearchParams(location.search).get('ui') === '0') cover?.remove()
-else {
+else void open()
+
+/** Nothing waits for this: the page that it covers comes after it. */
+async function open(): Promise<void> {
   const making = createMaking(cover), failed = cover.querySelector<HTMLElement>('.failed')!
   // whoever waited this long sees the finished picture, not bones
   setTimeout(() => void making.done(), 12_000)

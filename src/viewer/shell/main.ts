@@ -4,10 +4,10 @@ import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { choices } from './controls.ts'
 import { view as person } from '../person/view.ts'
 import { createCurtain } from './curtain.ts'
-import { languageButton } from './language.ts'
+import { languageButton, say } from './language.ts'
 import './style.css'
 import { createStore } from './store.ts'
-import { begin } from './ready.ts'
+import { begin, fail } from './ready.ts'
 import type { View } from './view.ts'
 
 /** The tabs, in order. `id` is the folder of the view. */
@@ -22,7 +22,10 @@ const canvas = document.querySelector('canvas')!
 const panel = document.querySelector<HTMLElement>('#panel')!
 const sheet = document.querySelector<HTMLElement>('#sheet')!
 const tabs = document.querySelector<HTMLElement>('#tabs')!
-const stage = await createStage(canvas, stageOptionsFromUrl(location.search))
+const stage = await createStage(canvas, stageOptionsFromUrl(location.search)).catch((why: Error) => {
+  fail(why)
+  throw why
+})
 let stands!: () => void, seen!: () => void
 const made = new Promise<void>((yes) => (stands = yes)), first = new Promise<void>((yes) => (seen = yes))
 const store = createStore(), curtain = createCurtain(stage, seen)
@@ -35,9 +38,6 @@ store.subscribe((next) => {
   seed = next.seed
 })
 
-// people stand in the middle of what the tabs and the sheet leave free
-const cover = () => stage.cover(sheet.offsetHeight, above())
-new ResizeObserver(cover).observe(sheet)
 let close = false
 /** How far down the tabs reach, and with a head that fills the picture also the buttons under them that would lie on it. */
 const above = () => {
@@ -47,6 +47,9 @@ const above = () => {
   const half = (height - sheet.offsetHeight - line) / 2, over = ([...children] as HTMLElement[]).filter((e) => e.matches('button, a') && e.offsetLeft < width / 2 + half && e.offsetLeft + e.offsetWidth > width / 2 - half)
   return Math.max(line, ...over.map((e) => e.offsetTop + e.offsetHeight))
 }
+// people stand in the middle of what the tabs and the sheet leave free
+const cover = () => stage.cover(sheet.offsetHeight, above())
+new ResizeObserver(cover).observe(sheet)
 
 let unmount: (() => void) | undefined, current = '', mounted = opens.id
 const show = async (id: string) => {
@@ -54,7 +57,10 @@ const show = async (id: string) => {
   // whoever is there stays, alive, until the next ones are ready to take the place
   const next = await load(id).catch(() => undefined)
   if (current !== id) return
-  if (!next) return bar((current = mounted))
+  if (!next) {
+    if (!unmount) fail(new Error(say('A página não carregou inteira.')))
+    return bar((current = mounted))
+  }
   if (unmount && next.people) await Promise.allSettled(next.people().map((person) => call(person)))
   if (current !== id) return
   if (unmount) curtain.hold()
@@ -62,13 +68,13 @@ const show = async (id: string) => {
   panel.replaceChildren()
   stage.reframe()
   mounted = id
+  close = !!next.close
   unmount = next.mount({ stage, store, panel, arrived: () => (stands(), curtain.lift()) })
   cover()
 }
 const bar = (id: string) => {
   tabs.replaceChildren()
   choices(tabs, TABS, id, show)
-  close = !!next.close
 }
 const draw = (id: string) => {
   bar(id)

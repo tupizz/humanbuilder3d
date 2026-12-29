@@ -38,7 +38,8 @@
       <button id="take" type="button"></button>
     </div>
     <div id="sheet"><div id="panel"></div></div>
-    <script type="module" src="/src/viewer/shell/main.ts"></script>
+    <!-- the loading first: it has to be there when the page itself cannot open -->
     <script type="module" src="/site/demo.ts"></script>
+    <script type="module" src="/src/viewer/shell/main.ts"></script>
   </body>
 </html>
