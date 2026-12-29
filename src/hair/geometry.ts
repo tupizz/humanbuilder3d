@@ -127,6 +127,8 @@ export interface RibbonOptions {
   mixed?: boolean
   /** neighbours lie side by side and shine as one */
   sleek?: boolean
+  /** falls or is drawn over the head: its outer side is square to the lock, however the hair around it thickens along the way */
+  combed?: boolean
   /** pulled tight: each lock lies at a slightly different angle, as a tangent */
   taut?: number
   /** the first locks of the list cover the whole head by themselves, its fine edge too */
@@ -183,6 +185,8 @@ function parted(s: Strand): number {
 
 /** share of a lock's rise out of the hair that the light does not see */
 const LIES = 0.85
+/** hair that light crosses at most on its way to what lies under all other locks */
+const LINING = 1.9
 /** metres in which a spring of full width winds through its column once */
 const WIND = 0.07
 /** width of a spring along its length: it opens on the way down, and closes to a small curl at its end */
@@ -236,7 +240,7 @@ function covering(strands: Strand[]): Map<number, number> {
   return turns
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, taut = 0, covers = false, most = Infinity }: RibbonOptions): Ribbons {
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, combed = false, taut = 0, covers = false, most = Infinity }: RibbonOptions): Ribbons {
   let strands = fair(grown, mixed, covers), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
   const stays = under(most, strands, kept)
   if (stays) (strands = stays.map(([i, wide]) => ({ ...strands[i], width: strands[i].width * wide }))), (turns = stays.map(([i]) => turns[i])), (kept = stays.map(([i]) => kept[i]))
@@ -281,7 +285,9 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       if (ny < 0) ny *= Math.max(0, 1 + ny / 0.09)
       let nl = Math.hypot(nx, ny, nz) || 1
       depth(p[c], p[c + 1], p[c + 2], d)
-      nx = (nx / nl) * 0.7 - d[1]; ny = (ny / nl) * 0.7 - d[2]; nz = (nz / nl) * 0.7 - d[3]
+      // Where many locks start or end the hair gets thinner along them. That says nothing of which side is out, and turned that way they would lie in a shade of their own.
+      const slide = combed ? (d[1] * tx + d[2] * ty + d[3] * tz) / (tl * tl) : 0
+      nx = (nx / nl) * 0.7 - d[1] + slide * tx; ny = (ny / nl) * 0.7 - d[2] + slide * ty; nz = (nz / nl) * 0.7 - d[3] + slide * tz
       nl = Math.hypot(nx, ny, nz) || 1
       nx /= nl; ny /= nl; nz /= nl
       // One lock rises over another, but light runs over the hair as over one surface: what lies on the head shines along that.
@@ -294,6 +300,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       const place = !turn ? along : along < turn ? (along / turn) * WHOLE[s.column] : WHOLE[s.column] + (1 - WHOLE[s.column]) * past
       const half = s.width * (sizes ? sizes[i] : single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (sizes ? 1 : roots + (1 - roots) * (taut && !isRope(s.column) ? smoothstep(0, Math.min(0.045, whole * 0.5), gone[i]) : Math.min(1, gone[i] / (isRope(s.column) ? 0.016 : 0.009)))) * (blunt(s.column) ? Math.sqrt(1 - Math.max(0, 1 - (whole - gone[i]) / s.width) ** 2) : 1) * (s.column === Column.loc ? Math.sqrt(1 - Math.max(0, 1 - gone[i] / s.width) ** 2) : 1)
       let less = -(d[1] * nx + d[2] * ny + d[3] * nz)
+      if (s.lining) less = Math.max(less, d[0] - LINING)
       // What a loc hides lies behind it, so the light on its outer side stays as it is.
       if (s.column === Column.loc && d[0] < SOLID) (less += SOLID - d[0]), (d[0] = SOLID)
       for (let side = -1; side <= 1; side += 2) {
