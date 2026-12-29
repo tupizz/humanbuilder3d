@@ -300,7 +300,10 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   renderer.toneMappingExposure = EXPOSURE
   renderer.dithering = true
   renderer.shadowMap.enabled = true
-  await renderer.init()
+  await renderer.init().catch((why) => {
+    // three.js only stumbles over what is not there
+    throw navigator.gpu || document.createElement('canvas').getContext('webgl2') ? why : new Error('This browser has neither WebGPU nor WebGL 2.', { cause: why })
+  })
 
   const scene = new THREE.Scene()
   scene.backgroundNode = backdrop()
