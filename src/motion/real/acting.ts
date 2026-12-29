@@ -1006,7 +1006,8 @@ export class Acting extends Playing {
       // It goes down as the hand has it and lies where that has put it, a few millimetres from where it was meant to: an arm that comes short would push it the rest of the way.
       // What is left of its height and its turn goes away in the last of the way, and before the hand opens
       if (this.rises > LANDS.opens || !this.lain) this.lain = [at[0], at[2]]
-      const lay = [this.lain[0], this.at.y + spot[1] + UPWARD * gentle(this.rises), this.lain[1]], on = gentle((at[1] - this.at.y - spot[1]) / LANDS.over) * gentle((this.rises - LANDS.opens) / LANDS.late)
+      // a hand that is down already, because the arm hangs that low, has nothing left of the way
+      const high = at[1] - this.at.y - spot[1], lay = [this.lain[0], this.at.y + spot[1] + clamp(high, 0, UPWARD * gentle(this.rises)), this.lain[1]], on = gentle(high / LANDS.over) * gentle((this.rises - LANDS.opens) / LANDS.late)
       thing.at = at.map((v, c) => mix(lay[c], v, on)) as Vec3
       thing.turn = between(stands, turn, on)
     } else {
