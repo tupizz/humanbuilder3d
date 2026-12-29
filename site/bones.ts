@@ -1,20 +1,21 @@
 /** The bones of the first person in a scene as lines in the picture, for the loading. Used by site/media.ts alone. */
 import * as THREE from 'three/webgpu'
 
-export interface Figure { width: number; height: number; top: number; feet: number; bones: string }
+export interface Figure { width: number; height: number; /** where the hair ends, for the picture that rises */ hair: number; /** the crown of the head: the height of the person */ top: number; feet: number; bones: string }
 type Point = readonly [number, number]
-export function bonesOf(scene: THREE.Object3D, camera: THREE.Camera, { clientWidth: width, clientHeight: height }: HTMLCanvasElement): Figure {
+/** `free` is the part of the canvas that the picture shows, if not all of it. */
+export function bonesOf(scene: THREE.Object3D, camera: THREE.Camera, { clientWidth: width, clientHeight: tall }: HTMLCanvasElement, { y: down, height } = { y: 0, height: tall }): Figure {
   const place = new THREE.Vector3(), lines: string[] = [], show = (n: number) => n.toFixed(1)
-  const at = (p: THREE.Vector3): Point => { p.project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height] }
+  const at = (p: THREE.Vector3): Point => { p.project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * tall - down] }
   const line = (a: Point, b: Point) => void (Math.hypot(a[0] - b[0], a[1] - b[1]) > 1 && lines.push(`M${a.map(show).join(' ')}L${b.map(show).join(' ')}`))
-  const skins: THREE.SkinnedMesh[] = []
+  const skins: THREE.SkinnedMesh[] = [], hairs: THREE.SkinnedMesh[] = []
   scene.updateMatrixWorld(true)
-  scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh && !o.name.startsWith('hair')) skins.push(o) })
+  scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh) (o.name.startsWith('hair') ? hairs : skins).push(o) })
   const { bones } = skins[0].skeleton, of = (name: string) => at(bones.find((b) => b.name === name)!.getWorldPosition(place))
 
   // the head is an oval around the skin above the chin, wherever it is turned
-  const high: THREE.Vector3[] = []
-  for (const skin of skins) for (let i = 0; i < skin.geometry.getAttribute('position').count; i++) high.push(skin.localToWorld(skin.getVertexPosition(i, new THREE.Vector3())))
+  const pointsOf = (all: THREE.SkinnedMesh[]) => all.flatMap((skin) => Array.from({ length: skin.geometry.getAttribute('position').count }, (_, i) => skin.localToWorld(skin.getVertexPosition(i, new THREE.Vector3()))))
+  const high = pointsOf(skins), hair = pointsOf(hairs).reduce((least, p) => Math.min(least, at(p)[1]), Infinity)
   const crown = high.reduce((most, { y }) => Math.max(most, y), 0), seen = high.filter(({ y }) => y > crown - 0.2).map(at)
   const [left, right, top, chin] = [0, 0, 1, 1].map((axis, i) => (i % 2 ? Math.max : Math.min)(...seen.map((p) => p[axis]).reduce(([low, most], v) => [Math.min(low, v), Math.max(most, v)], [Infinity, -Infinity])))
   const cx = (left + right) / 2, cy = (top + chin) / 2, rx = (right - left) / 2, ry = (chin - top) / 2
@@ -35,5 +36,6 @@ export function bonesOf(scene: THREE.Object3D, camera: THREE.Camera, { clientWid
     if (!parent?.isBone || !bones.includes(parent) || parent === bones[0] || parent.name === 'head' || /^(clavicle|scapula|shoulder_half|neck|head)/.test(bone.name) || /^upperarm_[lr]$/.test(bone.name)) continue
     line(of(parent.name), of(bone.name))
   }
-  return { width, height, top: at(place.set(0, crown, 0))[1], feet: at(place.set(0, 0, 0))[1], bones: lines.join('') }
+  const crest = at(place.set(0, crown, 0))[1]
+  return { width, height, hair: Math.min(hair, crest), top: crest, feet: at(place.set(0, 0, 0))[1], bones: lines.join('') }
 }

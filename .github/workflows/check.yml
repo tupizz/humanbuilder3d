@@ -39,6 +39,8 @@ jobs:
         env:
           REPO: ${{ github.workspace }}
           SOFT: 1
+      - name: Compare the drawing of the wait with the person who comes
+        run: npm run build && SOFT=1 node site/fits.ts "$RUNNER_TEMP/projects/shots" wait
       - uses: actions/upload-artifact@v7
         if: always()
         with:
