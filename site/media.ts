@@ -174,8 +174,10 @@ try {
       if (name === 'seed' || name === 'hair.style' || name === 'skin.freckles' || name === 'skin.tan' || name === 'fatPattern' || name.startsWith('origins.') || !asked(name)) continue
       const [low, high] = weightLimits(createPerson(base)), ends: unknown[] = name === 'weight' ? [Math.ceil(low), Math.floor(high)] : (name === 'skin.blood' ? [0.3, 0.7] : values ?? female ?? [0, 1])
       const people = ends.map((value) => {
-        const [part, inner] = name.split('.'), who: Record<string, unknown> = { ...(name === 'hair.beard' ? man : base), ...NEAR[name]?.who }
-        if (name === 'hair.color' || name === 'hair.beard') who.hair = { ...(who.hair as object), [inner]: value }
+        const [part, inner] = name.split('.'), who: Record<string, unknown> = { ...(name === 'hair.beard' || name === 'hair.loss' ? man : base), ...NEAR[name]?.who }
+        // a style of its own would decide the length
+        if (name === 'hair.length') who.hair = { length: value }
+        else if (name === 'hair.color' || name === 'hair.beard' || name === 'hair.loss') who.hair = { ...(who.hair as object), [inner]: value }
         else who[part] = inner ? { ...(who[part] as object), [inner]: value } : value
         return who
       })
