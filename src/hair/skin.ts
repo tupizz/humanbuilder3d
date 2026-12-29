@@ -48,8 +48,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const bare = smoothstep(0, 40, q[2])
     // Under hair drawn up from the nape the skin is seen between the first hairs, and in front of the ear nothing but fine hair is left.
     const tied = spec.cut === 'tied', low = tied || (spec.cut === 'short' && spec.male) ? nape(q) : 0, wisps = tied && !spec.male ? 1 - 0.55 * whisker(spec, q) : 1
-    // In front of the ear long hair falls clear of its first centimetres, and light roots there would be a smudge on the temple.
-    const clear = flat || hung ? 1 - fair * bare * smoothstep(28, 45, Math.abs(q[0])) * smoothstep(22, 8, d) : 1 - 0.85 * temple(spec, scalp, q)
+    // In front of the ear long hair falls clear of its first centimetres, and its shade would be a smudge on the bare temple.
+    const clear = flat || hung ? 1 - smoothstep(-5, 15, q[2]) * smoothstep(28, 45, Math.abs(q[0])) * Math.max(smoothstep(22, 8, d), smoothstep(62, 45, q[1]) * smoothstep(28, 12, before(scalp, q))) : 1 - 0.85 * temple(spec, scalp, q)
     const density = clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare + 12 * low, d)))
     // Where the crown has thinned white hairs stand on bare skin, and neither shade it nor light it. Dark ones shade it only where they already lie over it, or the shade would end before them as the edge of a cap.
     const cropped = spec.cut === 'short'
