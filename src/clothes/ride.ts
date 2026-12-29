@@ -181,11 +181,11 @@ export function balls({ positions: p, skinIndex, skinWeight }: JoinedPerson, res
   return out
 }
 
-/** Cloth that stands off gives way to an arm that hangs against it, towards the middle of the trunk and no nearer to the skin than `least`; `much` is how much of each vertex may. */
-export function yielding(g: Garment, arms: Ball[][], much: Float32Array, least: Float32Array): (posed: Float32Array, J: ArrayLike<number>[], low: ArrayLike<number>, high: ArrayLike<number>, room: (v: number) => number, out: Float32Array) => void {
+/** Cloth that stands off gives way to an arm that hangs against it, towards the middle of the trunk and no nearer to the skin than `least`, by `most` at most, so that it never sinks in over cloth that cannot; `much` is how much of each vertex may. */
+export function yielding(g: Garment, arms: Ball[][], much: Float32Array, least: Float32Array, most: Float32Array): (posed: Float32Array, J: ArrayLike<number>[], low: ArrayLike<number>, high: ArrayLike<number>, room: (v: number) => number, out: Float32Array) => void {
   const who = [...much.keys()].filter((v) => much[v] > 0.01), place = new Map(who.map((v, i) => [v, i])), kin = who.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
   tris.forEach((a, i) => { const x = place.get(a), y = place.get(tris[i % 3 === 2 ? i - 2 : i + 1]); if (x !== undefined && y !== undefined) (kin[x].add(y), kin[y].add(x)) })
-  const near = kin.map((own) => Uint32Array.from(own)), need = new Float32Array(who.length), way = new Float32Array(who.length * 3)
+  const near = kin.map((own) => Uint32Array.from(own)), need = new Float32Array(who.length), can = need.slice(), way = new Float32Array(who.length * 3)
   let push = need.slice(), next = need.slice()
   return (posed, J, low, high, room, out) => {
     const up = [0, 1, 2].map((k) => high[k] - low[k]), tall = Math.hypot(...up), at = arms.map((list) => list.map(({ from, to, along, thick }) => [0, 1, 2].map((k) => J[from][k] + along * (J[to][k] - J[from][k])).concat(thick + ARMS)))
@@ -196,14 +196,14 @@ export function yielding(g: Garment, arms: Ball[][], much: Float32Array, least: 
       let a = low[0] + h * up[0] - x, b = low[1] + h * up[1] - y, c = low[2] + h * up[2] - z
       const l = Math.hypot(a, b, c) || 1
       way[i * 3] = a /= l; way[i * 3 + 1] = b /= l; way[i * 3 + 2] = c /= l
-      let most = 0
+      let deep = 0
       for (const list of at) for (const [X, Y, Z, r] of list) {
         const p = x - X, q = y - Y, s = z - Z, inward = p * a + q * b + s * c, side = r * r - (p * p + q * q + s * s - inward * inward)
         // cloth further out than the whole arm is another matter
-        if (side > 0 && inward > -2 * r) most = Math.max(most, Math.sqrt(side) - inward)
+        if (side > 0 && inward > -2 * r) deep = Math.max(deep, Math.sqrt(side) - inward)
       }
-      need[i] = push[i] = most * much[v]
-      any ||= most > 0
+      need[i] = push[i] = deep * much[v]
+      any ||= deep > 0
     })
     if (!any) return
     for (let round = 0; round < 3 * ROUNDS; round++) {
@@ -211,9 +211,16 @@ export function yielding(g: Garment, arms: Ball[][], much: Float32Array, least: 
       ;[push, next] = [next, push]
     }
     who.forEach((v, i) => {
-      const o = v * 3, w = i * 3, nears = -(way[w] * out[o] + way[w + 1] * out[o + 1] + way[w + 2] * out[o + 2]), by = Math.min(Math.max(push[i], need[i] - 0.002), Math.max(0, room(v) - least[v]) / Math.max(0.3, nears))
-      if (by > 0) for (let k = 0; k < 3; k++) posed[o + k] += by * much[v] * way[w + k]
+      const o = v * 3, w = i * 3, nears = -(way[w] * out[o] + way[w + 1] * out[o + 1] + way[w + 2] * out[o + 2])
+      can[i] = Math.max(0, room(v) - least[v]) / Math.max(0.3, nears)
+      push[i] = Math.min(can[i], most[v] * Math.tanh(Math.max(push[i], need[i] - 0.002) / most[v]))
     })
+    // where it has to stop the cloth beside it stops as well, not in a step
+    for (let round = 0; round < ROUNDS / 2; round++) {
+      near.forEach((own, i) => { let s = push[i]; for (const j of own) s += push[j]; next[i] = Math.min(can[i], s / (own.length + 1)) })
+      ;[push, next] = [next, push]
+    }
+    who.forEach((v, i) => { for (let k = 0; k < 3; k++) posed[v * 3 + k] += push[i] * much[v] * way[i * 3 + k] })
   }
 }
 

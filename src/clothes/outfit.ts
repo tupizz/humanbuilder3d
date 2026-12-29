@@ -160,7 +160,7 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle, r
   const [pelvis, chest] = [at('pelvis'), at('spine_03')], legs = ['l', 'r'].map((s) => [at(`thigh_${s}`), at(`calf_${s}`), at(`foot_${s}`)]), arms = ['l', 'r'].map((s) => [at(`upperarm_${s}`), at(`lowerarm_${s}`)])
   // an arm that hangs presses the loose side of the shirt in, down to the trousers and the skin
   const bare = ['l', 'r'].map((s) => balls(joined, rest, [`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `middle_01_${s}`].map(at), (b) => ARM.has(b) && BONES[b].endsWith(`_${s}`), 0.42))
-  const yields = yielding(shirt, bare, yield* each(shirt.outer, (v) => smooth(0.3, 0.05, shirt.arm[v])), yield* each(shirt.outer, (v) => 0.006 + 0.014 * smooth(hips + 0.15, hips + 0.09, P[v * 3 + 1])))
+  const yields = yielding(shirt, bare, yield* each(shirt.outer, (v) => smooth(0.3, 0.05, shirt.arm[v])), yield* each(shirt.outer, (v) => 0.006 + 0.014 * smooth(hips + 0.15, hips + 0.09, P[v * 3 + 1])), yield* each(shirt.outer, (v) => 0.02 + 0.015 * smooth(hips + 0.08, hips + 0.3, P[v * 3 + 1])))
   // raised arms draw the hem up, most at the sides, and let the sleeves slide towards the shoulders
   const hem = relief.low, half = relief.high - hem
   const rise = Float32Array.from({ length: shirt.outer }, (_, v) => (1 - shirt.arm[v]) * (0.045 + 0.02 * smooth(0.05, 0.14, Math.abs(P[v * 3]))) * Math.max(0, 1 - (P[v * 3 + 1] - hem) / (0.65 * half)))
