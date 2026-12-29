@@ -32,10 +32,10 @@ function apart(a: Float32Array, b: Float32Array): number {
   return Math.sqrt(sum)
 }
 
-/** The bones of each vertex mixed by their weights, twelve numbers a vertex. */
-function mixed({ skinIndex, skinWeight }: Garment, matrices: Float64Array, out: Float64Array): Float64Array {
-  for (let k = 0, at = 0; k < skinWeight.length; k += 4, at += 12) {
-    const w = skinWeight[k], w1 = skinWeight[k + 1], w2 = skinWeight[k + 2], w3 = skinWeight[k + 3], b = skinIndex[k] * 12, b1 = skinIndex[k + 1] * 12, b2 = skinIndex[k + 2] * 12, b3 = skinIndex[k + 3] * 12
+/** The bones of these vertices mixed by their weights, twelve numbers a vertex. */
+function mixed({ skinIndex, skinWeight }: Garment, vertices: Uint32Array, matrices: Float64Array, out: Float64Array): Float64Array {
+  for (let i = 0; i < vertices.length; i++) {
+    const k = vertices[i] * 4, at = k * 3, w = skinWeight[k], w1 = skinWeight[k + 1], w2 = skinWeight[k + 2], w3 = skinWeight[k + 3], b = skinIndex[k] * 12, b1 = skinIndex[k + 1] * 12, b2 = skinIndex[k + 2] * 12, b3 = skinIndex[k + 3] * 12
     for (let c = 0; c < 12; c++) out[at + c] = w * matrices[b + c] + w1 * matrices[b1 + c] + w2 * matrices[b2 + c] + w3 * matrices[b3 + c]
   }
   return out
@@ -50,34 +50,48 @@ function back(m: Float64Array, from: number, x: number, y: number, z: number, ou
   out[at + 2] = l * (r * x + (b * g - a * h) * y + (a * e - b * d) * z)
 }
 
+/** Of a garment the vertices that need a normal, the triangles that those go by, and every vertex of these. */
+export interface Part { drawn: Uint32Array; faces: Uint32Array; read: Uint32Array }
+const every = (count: number) => Uint32Array.from({ length: count }, (_, v) => v)
+/** What a list of triangles draws of a garment. */
+export function partOf(g: Garment, indices: ArrayLike<number>): Part {
+  const count = g.positions.length / 3, drawn = new Uint8Array(count), read = new Uint8Array(count), faces: number[] = []
+  for (let i = 0; i < indices.length; i++) drawn[indices[i]] = read[indices[i]] = 1
+  for (let i = 0; i < g.indices.length; i += 3) {
+    const a = g.indices[i], b = g.indices[i + 1], c = g.indices[i + 2]
+    if (drawn[a] || drawn[b] || drawn[c]) faces.push(a, b, c), (read[a] = read[b] = read[c] = 1)
+  }
+  return { drawn: every(count).filter((v) => drawn[v]), faces: Uint32Array.from(faces), read: every(count).filter((v) => read[v]) }
+}
+
 /** Takes the bones out of skinned cloth: what they will move to `posed`. */
 function unbent(g: Garment, posed: Float32Array, matrices: Float64Array, out: Float32Array) {
-  const m = mixed(g, matrices, new Float64Array(posed.length * 4))
+  const m = mixed(g, every(posed.length / 3), matrices, new Float64Array(posed.length * 4))
   for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) back(m, at, posed[v] - m[at + 3], posed[v + 1] - m[at + 7], posed[v + 2] - m[at + 11], out, v)
 }
 
-/** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. */
-export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array) => void {
-  const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4)
-  return (cloth, matrices, out) => {
-    mixed(g, matrices, m)
-    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
-      const x = cloth[v], y = cloth[v + 1], z = cloth[v + 2]
+/** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. With a `part` only its vertices get one, the same as without. */
+export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array, part?: Part) => void {
+  const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4), all = every(posed.length / 3), whole: Part = { drawn: all, faces: Uint32Array.from(g.indices), read: all }
+  return (cloth, matrices, out, { drawn, faces, read } = whole) => {
+    mixed(g, read, matrices, m)
+    for (let i = 0; i < read.length; i++) {
+      const v = read[i] * 3, at = v * 4, x = cloth[v], y = cloth[v + 1], z = cloth[v + 2]
       posed[v] = m[at] * x + m[at + 1] * y + m[at + 2] * z + m[at + 3]
       posed[v + 1] = m[at + 4] * x + m[at + 5] * y + m[at + 6] * z + m[at + 7]
       posed[v + 2] = m[at + 8] * x + m[at + 9] * y + m[at + 10] * z + m[at + 11]
+      normals[v] = normals[v + 1] = normals[v + 2] = 0
     }
-    normals.fill(0)
-    for (let i = 0; i < g.indices.length; i += 3) {
-      const a = g.indices[i] * 3, b = g.indices[i + 1] * 3, c = g.indices[i + 2] * 3, X = posed[a], Y = posed[a + 1], Z = posed[a + 2]
+    for (let i = 0; i < faces.length; i += 3) {
+      const a = faces[i] * 3, b = faces[i + 1] * 3, c = faces[i + 2] * 3, X = posed[a], Y = posed[a + 1], Z = posed[a + 2]
       const ux = posed[b] - X, uy = posed[b + 1] - Y, uz = posed[b + 2] - Z, vx = posed[c] - X, vy = posed[c + 1] - Y, vz = posed[c + 2] - Z
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx
       normals[a] += x; normals[a + 1] += y; normals[a + 2] += z
       normals[b] += x; normals[b + 1] += y; normals[b + 2] += z
       normals[c] += x; normals[c + 1] += y; normals[c + 2] += z
     }
-    for (let v = 0, at = 0; v < posed.length; v += 3, at += 12) {
-      const x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+    for (let i = 0; i < drawn.length; i++) {
+      const v = drawn[i] * 3, at = v * 4, x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
       back(m, at, l * x, l * y, l * z, out, v)
     }
   }

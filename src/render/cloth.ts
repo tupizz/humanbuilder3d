@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
-import { BENDING, facing, fitter, moving, type Moves } from '../clothes/moves.ts'
+import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
 import { creased, tailoring, type Outfit } from '../clothes/outfit.ts'
 import { atOnce } from '../clothes/ride.ts'
 import { BREAK, HIGH, SEAM, STILL, WIDE, type Live, type Relief } from '../clothes/relief.ts'
@@ -13,7 +13,7 @@ import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { reduced, type Onto } from '../levels/thin.ts'
 import { turned, type SkinMesh } from './bodyMesh.ts'
-import { stacked } from './levels.ts'
+import { stacked, type Level } from './levels.ts'
 import { offSurface } from './off.ts'
 
 type F = THREE.Node<'float'>
@@ -104,16 +104,22 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(g.skinIndex, 4))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
   if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
-  const show = stacked(geometry, [indices, ...reduced(g, indices, ontos)].map((list) => [list]))
+  const lists = [indices, ...reduced(g, indices, ontos)], show = stacked(geometry, lists.map((list) => [list])), parts: (Part | undefined)[] = []
+  let part: Part | undefined
   const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.bind(skeleton, new THREE.Matrix4())
   return {
-    mesh, show,
+    mesh,
+    /** the normals of what only another version draws come with the next `move` */
+    show(level: Level) {
+      show(level)
+      part = level && lists[level] ? (parts[level] ??= partOf(g, lists[level])) : undefined
+    },
     move(cloth: Float32Array, matrices: Float64Array) {
       position.array.set(cloth)
-      face(cloth, matrices, normal.array as Float32Array)
+      face(cloth, matrices, normal.array as Float32Array, part)
       position.needsUpdate = normal.needsUpdate = true
     },
   }
@@ -215,15 +221,18 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     borrowed = true
     learn({ ...before.moves, mean: before.moves.mean.map((v, i) => v + lay[i] - before.cut[i]) })
   }
-  let start = before?.lay
+  let start = before?.lay, now: Level = 0, bare = false
   return {
     ...body, moved,
     show(level) {
       for (const one of [body, shirt, trousers]) one.show(level)
+      // a nearer version draws points that have had no normal for a while
+      if (level < now) bare = true
+      now = level
     },
     pose(pose, travelled, weights = {}, slack = 0) {
       const settling = since !== undefined, off = slack && last && !settling && !start ? apart(pose) : Infinity, strange = off === Infinity
-      const waits = slack > 0 && !!last && !settling && !start && (strange ? turned(last.pose, pose, BENDING) * SWING : off) < slack
+      const waits = slack > 0 && !bare && !!last && !settling && !start && (strange ? turned(last.pose, pose, BENDING) * SWING : off) < slack
       // cloth that is fitted to the skin needs the skin of this very pose
       const folded = body.pose(pose, travelled, weights, strange && !waits ? 0 : slack)
       if (since !== undefined) {
@@ -232,8 +241,9 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
         if (t === 1) since = undefined
       }
       if (waits) return folded
-      if (last && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
+      if (last && !bare && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
       last = { pose: copied(pose), weights: { ...weights } }
+      bare = false
       const cloth = (learnt ?? fitted)(pose)
       if (start) {
         for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]

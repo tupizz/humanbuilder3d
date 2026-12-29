@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { cut, data, base, folds, mark, plan } from '../../tools/levels/people.ts'
+import { forward, skinMatrices, type Pose } from '../body/pose.ts'
+import { restJoints } from '../body/rig.ts'
+import { bone, BONES } from '../body/skeleton.ts'
+import { facing, partOf } from '../clothes/moves.ts'
+import { outfit } from '../clothes/outfit.ts'
+import { createPerson } from '../person/person.ts'
+import { shapeWhole } from '../person/whole.ts'
+import { skinMesh } from '../render/bodyMesh.ts'
+import { clothe } from '../render/cloth.ts'
+import type { Level } from '../render/levels.ts'
+import { readLevels } from './file.ts'
+import { reduced } from './thin.ts'
+
+const { levels } = await readLevels(readFileSync(new URL('data/levels-1.bin', import.meta.url)))
+/** Arms and legs swung by `angle`. */
+const swung = (angle: number): Pose => ({ translation: [0, 0, 0], rotations: BONES.map((_, i) => {
+  const way = i === bone('thigh_l') || i === bone('upperarm_r') ? 1 : i === bone('thigh_r') || i === bone('upperarm_l') ? -1 : 0
+  return [Math.sin((way * angle) / 2), 0, 0, Math.cos(angle / 2)]
+}) })
+const dressed = () => { const shape = shapeWhole(data, base, plan, createPerson(101)); return { shape, worn: outfit(cut, shape.body, shape.measures) } }
+
+describe('the normals of clothes in fewer triangles', () => {
+  const { shape, worn } = dressed(), rest = restJoints(shape.measures), matrices = skinMatrices(rest, forward(rest, swung(0.5)))
+  for (const [name, indices] of [['shirt', worn.shirt.indices], ['trousers', worn.worn]] as const) for (const level of [1, 2]) it(`${name}, version ${level}: each point that is drawn has the one it has close by, and no other is worked out`, () => {
+    const g = worn[name], face = facing(g), drawn = reduced(g, indices, levels.map((l) => l[name]))[level - 1], all = new Float32Array(g.positions.length), some = new Float32Array(all.length).fill(9)
+    face(Float32Array.from(g.positions), matrices, all)
+    face(Float32Array.from(g.positions), matrices, some, partOf(g, drawn))
+    const seen = new Set(drawn), off: number[] = []
+    for (let v = 0; v < all.length / 3; v++) for (let k = v * 3; k < v * 3 + 3; k++) if (some[k] !== (seen.has(v) ? all[k] : 9)) off.push(v)
+    expect(off).toEqual([])
+  })
+})
+
+describe('somebody who comes nearer', () => {
+  const made = () => { const { shape, worn } = dressed(), body = skinMesh(shape.body, mark, shape.measures, folds, shape.scale, {}, levels.map((l) => l.body)); return clothe(body, worn, shape.body, shape.measures, undefined, undefined, levels) }
+  const normals = (one: ReturnType<typeof made>) => one.object.children.filter((c) => (c as { geometry?: unknown }).geometry && c !== one.mesh).map((c) => (c as typeof one.mesh).geometry.getAttribute('normal').array.slice())
+  for (const from of [1, 2] as Level[]) it(`from version ${from} has all normals in the next picture, though the pose is the same`, () => {
+    const near = made(), other = made()
+    near.pose(swung(0.5), 0)
+    other.show(from)
+    other.pose(swung(0.2), 0, {}, 0.002)
+    other.pose(swung(0.5), 0, {}, 0.002)
+    expect(normals(other)).not.toEqual(normals(near))
+    other.show(0)
+    other.pose(swung(0.5), 0)
+    expect(normals(near)).toHaveLength(2)
+    expect(normals(other)).toEqual(normals(near))
+  })
+})
