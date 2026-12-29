@@ -16,7 +16,7 @@ import { Handed, longest, lowest, span, type Grasp } from './handed.ts'
 import { clasped, draped, handFrame, turnOf, wristAngles } from './hand.ts'
 import type { Gait } from './gait.ts'
 import { Laden, stays } from './laden.ts'
-import { Shouldered } from './shoulder.ts'
+import { depths, Shouldered } from './shoulder.ts'
 import { deg, SIDES, smooth, wrap, type Side } from './legs.ts'
 import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Lying, type Place, type Recorded, type Stand } from './piece.ts'
 import { squatLeg } from './squat.ts'
@@ -69,13 +69,18 @@ export class Doing {
     }
     let widest = 10
     for (const { act } of [...all, ...from.slice(all.length).map(acting)]) widest = yield* act.widest(thing, under, widest)
+    // however narrow it were: what no arm goes round is how far it reaches ahead
+    if (widest <= 10 && wide > 0.1) throw new TooWide(`a box ${Math.round(thing.size[2] * 100)} cm deep is too deep for these arms`)
     throw new TooWide(`a box ${Math.round(wide * 100)} cm wide is too wide for these arms: up to ${Math.min(widest, Math.floor(wide * 100) - 1)} cm they can hold`)
   }
 
-  /** Throws when a box is too long for the shoulder: both hands have to go round it beside the head. */
+  /** Throws when a box is not for a shoulder: both hands have to go round it beside the head, and at the end its middle has to be between what the shoulder has of it and the palm. */
   fits(thing: Thing) {
-    const { shoulder, elbow, wrist } = this.rig.measures.joints, wide = thing.size[0], long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), longest = Math.floor(ON_SHOULDER * (long(shoulder, elbow) + long(elbow, wrist)) * 100)
-    if (wide * 100 > longest) throw new TooWide(`a box ${Math.round(wide * 100)} cm long is too long for this shoulder: up to ${longest} cm`)
+    const { joints: { shoulder, elbow, wrist }, girth } = this.rig.measures, [wide, , deep] = thing.size.map((v) => Math.round(v * 1000) / 10), long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), arm = long(shoulder, elbow) + long(elbow, wrist), longest = Math.floor(ON_SHOULDER * arm * 100)
+    if (wide > longest) throw new TooWide(`a box ${Math.round(wide)} cm long is too long for this shoulder: up to ${longest} cm`)
+    const [least, most] = depths(Math.abs(shoulder[0]), girth.neck, arm).map((v, k) => (k ? Math.floor(v * 100 + 1e-6) : Math.ceil(v * 100 - 1e-6)))
+    if (deep < least) throw new TooWide(`a box ${Math.round(deep)} cm deep is too narrow for this shoulder: from ${least} cm`)
+    if (deep > most) throw new TooWide(`a box ${Math.round(deep)} cm deep is too wide for this shoulder: up to ${most} cm`)
   }
   /** From before the belly to that shoulder, as after a lift with the recording it was taken up by. */
   *raises(names: Library['names'], by: Recorded, who: Doer, thing: Thing, up: Side): Work<Acting> {

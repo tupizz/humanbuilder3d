@@ -22,7 +22,7 @@ import { handFrame, turnOf } from './hand.ts'
 import { aside as besides, bears, beside, between, FIST, graspOf, inHand, type Grasp } from './handed.ts'
 import { inOne } from './load.ts'
 import { deg, gentle, other, SIDES, smooth, type Side } from './legs.ts'
-import { aside, during, FLESH, HEADS, HOIST, hoisted, hoistedHands, leaning, DEEP, LEANS, LEAVES, passes, THERE, turned, works, type Way } from './shoulder.ts'
+import { aside, during, HOIST, hoisted, hoistedHands, leaning, DEEP, LEANS, LEAVES, passes, seat, THERE, turned, works, type Way } from './shoulder.ts'
 import { Playing, put, type Body, type Hold, type Look, type Lying, type Piece, type Place, type Recorded } from './piece.ts'
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
@@ -455,8 +455,8 @@ export class Acting extends Playing {
     const middle = (b: Body, at: Vec3) => room.middle(b, feet, straight, at, 0, [side])[0], none = room.middle(stood, feet, straight, [0, 0, 0], 0, [])[0]
     // lengthways beside the head, its middle over the shoulder or a little behind so that the hand reaches its front
     const lying = (lean: number) => {
-      const stays = 1 - lean / LEANS, b = { ...stood, side: stood.side + g * lean }, j = room.joints(b, feet, straight), S = j.shoulder[side]
-      const at: Vec3 = [j.all[neck][0] - g * (HEADS * room.rig.measures.girth.neck + HOIST.beside + HOIST.upright.beside * stays + d / 2), S[1] + FLESH * room.rig.measures.girth.neck + HOIST.shoulder + HOIST.upright.over * stays + h / 2, S[2] + Math.max(HOIST.front - w / 2, HOIST.rear - w / 2 > 0 ? 0 : HOIST.rear - w / 2)]
+      const b = { ...stood, side: stood.side + g * lean }, { all, shoulder } = room.joints(b, feet, straight), S = shoulder[side], [near, low] = seat(all[neck], all[bone('head')], S, room.rig.measures, h, side)
+      const at: Vec3 = [near - g * (d / 2), low + h / 2, S[2] + Math.max(HOIST.front - w / 2, HOIST.rear - w / 2 > 0 ? 0 : HOIST.rear - w / 2)]
       return { b, at, S, off: g * ((middle(b, at) * own + at[0] * box.mass) / (own + box.mass) - none) }
     }
     const steps = 16, lean = (LEANS * (yield* first(steps, (i) => lying((LEANS * i) / steps).off >= -SWAY, room.spent))) / steps, { b, at, S, off } = lying(lean), wide = room.rig.measures.joints.hip[0]
@@ -466,7 +466,11 @@ export class Acting extends Playing {
       const [x, own8] = [g * (at[0] - none), g * (middle(b, at) - none)]
       throw new TooHeavy(`a box of ${Math.round(box.mass)} kg is too heavy for one shoulder: up to ${Math.floor((own * (own8 + wide)) / (-wide - x))} kg`)
     }
-    this.top = { at, way: { to: at, chest: S[1] - HOIST.chest + h / 2, gives: works(box.mass, own) * DEEP * this.leg, size: box.size }, from: q.to - 0.35, z: [], lies: { side, lean, leant: g * (middle(b, at) - middle(stood, at)), grip: q.grip, under: q.under, shoulder: g * (q.x - S[0]), off: g * (q.x - at[0]) } }
+    // and what it lies on goes with them, and down as far as legs reach that stand further apart by now and have a longer way to the foot they lean away from
+    const { hip } = room.joints(b, feet, straight), long = 0.9995 * (this.bones.thigh + this.bones.shin)
+    at[0] -= g * off
+    at[1] -= Math.max(0, ...SIDES.map((s) => hip[s][1] - feet[s][1] - Math.sqrt(Math.max(0, long ** 2 - (hip[s][0] - g * off - feet[s][0]) ** 2 - (hip[s][2] - feet[s][2]) ** 2))))
+    this.top = { at, way: { to: at, chest: S[1] - HOIST.chest + h / 2, gives: works(box.mass, own) * DEEP * this.leg, size: box.size }, from: q.to - 0.35, z: [], lies: { side, lean, leant: g * (middle(b, at) - middle(stood, at)), grip: q.grip, under: q.under, shoulder: g * (q.x - S[0]) + off, off: g * (q.x - at[0]) } }
     this.top.z = yield* this.overGround(this.top.way, box)
   }
   /** The way of the box over the ground: it stays at the body, which leaves it room, and goes back over the shoulder once it is higher than that and beside the head. */

@@ -142,12 +142,12 @@ export class Laden {
   }
 
   /** The body of the gait with the load on it. */
-  bend(b: Body, dt: number): Body {
+  bend(b: Body, dt: number, _?: Record<Side, number>): Body {
     this.t += dt
     return leans({ ...b }, this.much * gentle(this.t / COMES), this.leg)
   }
   /** a body of the gait as it is with the load on it now */
-  now(b: Body): Body {
+  now(b: Body, _?: Record<Side, number>): Body {
     return leans({ ...b }, this.much * gentle(this.t / COMES), this.leg)
   }
   /** How far the hips go back for both weights together to be where the own one was. */

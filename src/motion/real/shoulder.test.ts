@@ -107,13 +107,14 @@ describe.each(each)('%s, on the %s shoulder', (name, _, side) => {
       expect(Math.max(...ahead) - Math.min(...ahead)).toBeGreaterThan(0.12)
     }
   })
-  test('the trunk leans away from it, the more the heavier, by 8 degrees at most, and the head half as much and looking ahead', () => {
+  // it lies against the head, which makes room for it
+  test('the trunk leans away from it, the more the heavier, by 8 degrees at most, and the head a little too, whatever it weighs, looking ahead', () => {
     const lean = all().map((f) => { const some = f.now.slice(f.walk + 2.5 * FPS, f.stop).map((n) => leans(n.frame)); return { trunk: -sign(side) * mean(some.map((v) => v.trunk)), head: -sign(side) * mean(some.map((v) => v.head)) } })
-    expect(lean[0].trunk).toBeGreaterThan(0)
+    // two kilograms leave it as it was
+    expect(lean[0].trunk).toBeGreaterThan(-0.5)
     expect(lean[1].trunk).toBeGreaterThan(lean[0].trunk + 1)
     expect(lean[1].trunk).toBeLessThan(9)
-    expect(lean[1].head).toBeGreaterThan(0)
-    expect(lean[1].head).toBeLessThan(lean[1].trunk * 0.8)
+    for (const { head } of lean) { expect(head).toBeGreaterThan(2); expect(head).toBeLessThan(7) }
     for (const f of all()) for (const { frame } of f.now.slice(f.walk + FPS, f.down)) {
       const eyes = rotate(frame.world.rotation[bone('head')], [0, 0, 1]), d = seen(frame, eyes as Vec3, [0, 0, 0])
       expect(Math.abs(Math.atan2(d[0], d[2]) / deg)).toBeLessThan(10)
@@ -197,8 +198,8 @@ describe.each(each)('%s, on the %s shoulder', (name, _, side) => {
         const p = f.pose(frame.pose).positions
         for (let v = 0; v < p.length; v += 3) {
           const at: Vec3 = [p[v], p[v + 1], p[v + 2]], deep = -gap(box, at)
-          // what it lies on gives by twice as much: pressed from above, near its lower face
-          if (deep > 0) inside = Math.max(inside, into(box, at)[1] + box.size[1] / 2 < 0.024 && (on > 1.3 || (i > up && i < down + FPS)) ? deep / 2 : deep)
+          // what it lies on gives by twice as much: pressed from above, near its lower face, on the shoulder and on the slope from the neck
+          if (deep > 0) inside = Math.max(inside, into(box, at)[1] + box.size[1] / 2 < 0.035 && (on > 1.3 || (i > up && i < down + FPS)) ? deep / 2 : deep)
         }
       }
       expect(inside).toBeLessThan(0.012)

@@ -7,6 +7,7 @@
 import { inverse, rotate, ry } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { clamp, mix } from '../../person/person.ts'
+import type { Measures } from '../../person/measure.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { Rig, Solved } from '../solver.ts'
 import type { Thing } from './acting.ts'
@@ -24,12 +25,12 @@ export const HOIST = {
   dip: [0.75, 0.42],
   // metres: how far below the shoulder joint its lower edge is while it is at the chest
   chest: 0.06,
-  // metres: how much more than `FLESH` of the neck it lies over the shoulder joint, how much nearer than half of the head, which is as wide as `HEADS` of the neck is round, a box beside it begins: it leans away, and what a trunk that stays upright adds to both, how much of it may lie behind the shoulder, how far a short one is ahead of it at least, how far over its place it passes, the air between it and the body
-  shoulder: 0.014, beside: -0.010, upright: { beside: 0.07, over: 0.016 }, rear: 0.173, front: 0.252, high: 0.012, air: 0.027,
+  // metres: how much of it may lie behind the shoulder, how far a short one is ahead of it at least, how far over its place and how far outside it it passes, the air between it and the body
+  rear: 0.173, front: 0.252, high: 0.012, wide: 0.03, air: 0.027,
   // degrees: the head makes room as it passes, the chest leans back, the trunk turns with the arm that holds on
   roll: 14, lean: 6, twist: 12.85,
-  // the palm on that side: metres from the middle under the box, and at the end over its lower edge and behind it, so that the edge lies across the roots of the fingers, share of the way to its outer side as it turns, how far outside the shoulder at the end, how much it looks up from ahead at the end, degrees
-  near: { middle: -0.091, low: -0.007, back: 0.0205, outer: 0.27, beside: 0.02, up: 32 },
+  // the palm on that side: metres from the middle under the box, and at the end over its lower edge and behind it, so that the edge lies across the roots of the fingers, share of the way to its outer side as it turns, how far outside the shoulder and outside the middle of the box at the end and how much of it is still under that at least, how much it looks up from ahead at the end, degrees
+  near: { middle: -0.091, low: -0.007, back: 0.0205, outer: 0.27, beside: 0.02, past: 0.042, half: 0.038, up: 55 },
   // the other palm at the end: metres before the end ahead, and under the lower edge
   far: { ahead: -0.007, low: -0.025 },
   // degrees: how steep the fingers are, those under the box and at the end, those of the other hand on the way and at the end; how far each hand closes round its edge
@@ -41,11 +42,22 @@ export const HOIST = {
   // the elbows, out, down and back: of the hand under the box and at the end, of the other one, and of that one on the side of a box that goes up: with the elbow out, its wrist would have to bend back further than wrists do
   elbow: { rises: [0.2, 1, -0.4], under: [0.015, 0.922, -0.568], end: [0, 0.8, -0.25], far: [1.238, 0.792, -0.8] },
 }
-/** on five people of ours, with the ears */
-export const HEADS = 0.24, FLESH = 0
+/** What a box beside the head lies on and against, as the skin of five people of ours has it, metres and shares of what the neck is round: half a head with its ears and half a neck; how high the slope from the neck is over the
+ *  joint of the neck where it leaves that, and how much it falls away; how high the shoulder is over its joint for each metre that is out from the neck, `less` what an arm that is not up as far as `Room` has it lowers that, `stout` how much more somebody of a BMI of 32 has there than one of 26. `gives` is how far a box sinks in, `air` what is between its near side and the head. */
+const SEAT = { head: 0.24, neck: 0.16, slope: 0.08, falls: 0.7, shelf: 0.276, less: 0.011, stout: 0.008, gives: 0.014, air: 0.001 }
+/** The near side of a box that lies on the shoulder `S` beside the neck `N` and the head `H`, and its lower face: as near to the head as it goes, on the shoulder or on the slope from the neck, whichever is higher. */
+export function seat(N: Vec3, H: Vec3, S: Vec3, { girth: { neck: round }, bmi }: Pick<Measures, 'girth' | 'bmi'>, high: number, side: Side): [x: number, y: number] {
+  const g = side === 'r' ? 1 : -1, neck = SEAT.neck * round, shelf = S[1] - SEAT.less + SEAT.shelf * Math.abs(S[0] - N[0])
+  // one that ends below the ears goes nearer
+  const ears = smooth((shelf + high - H[1]) / 0.05), out = Math.max(g * (N[0] - H[0]) + mix(neck, SEAT.head * round, ears), neck) + SEAT.air
+  return [N[0] - g * out, Math.max(shelf, N[1] + SEAT.slope + SEAT.stout * clamp((bmi - 26) / 6, 0, 1) - SEAT.falls * (out - neck)) - SEAT.gives]
+}
+/** The narrowest and the widest box for a shoulder that is `out` from a neck that is `round`: the palm goes outside its middle with enough of it left to lie on, and no further out from its shoulder than `REACHES` of the arm. The last is our choice. */
+export const depths = (out: number, round: number, arm: number): [number, number] => [2 * (HOIST.near.past + HOIST.near.half), 2 * (out + REACHES * arm - SEAT.head * round - SEAT.air - HOIST.near.past)]
+const REACHES = 0.35
 /** On the way back the other hand reaches for it in about 0.7 s, and nobody waits with both hands on it: how quickly the clock runs down to `from`, where that hand is there, and on to `to`, whatever it weighs,
  *  for the box to leave the shoulder a quarter of a second later. */
-export const LEAVES = { reach: 1.25, from: 2.65, to: 1.78, rate: 1.65 }
+export const LEAVES = { reach: 1.24, from: 2.65, to: 1.78, rate: 1.65 }
 /** when all of it is done, seconds */
 export const THERE = HOIST.leave[0] + HOIST.leave[1] + 0.1
 /** the furthest the trunk leans to the other side: in the study it was 8.5 degrees */
@@ -57,12 +69,14 @@ export const works = (mass: number, weight: number) => clamp((mass / weight - 0.
 /** how much of that a box goes down that comes to lie on the shoulder: the chest rises meanwhile */
 const SAGS = 0.15
 /** how much of that the head follows, and how much it leans away from any box beside it; how much further the free arm is off the body, and how much less the chest turns: the last two as with a weight in one hand */
-const HEAD = 0.5, SHY = 0, OPEN = 3.3 * deg, TURNS = 0.3
+const HEAD = 0.1, SHY = 4 * deg, OPEN = 3.3 * deg, HANGS = 0.8, TURNS = 0.3
 /** how quickly the box follows the shoulder it lies on, a second, and what is between them: it gives more under the box than along it */
-const RIDES = 30, GIVES = 21, KEEPS = 40
+const RIDES = 30, GIVES = 22, KEEPS = 34
 /** The chest goes along with a load on it as something heavy does, whatever the hips do under it, and how quickly, a second: the first step of the recorded people swung it by 3 degrees in 0.06 s. For
  *  each way the loins bend, that of the hips, and whether the two add up. */
 const STEADY = [['side', 'list', -1], ['flex', 'tilt', 1], ['twist', 'turn', 1]] as const, SWINGS = 15
+/** How much of what the chest and the head rock from side to side with every step is left with a box between shoulder and head, about where it is over `long` seconds: all of it took the neck an inch up and down beside the box, and the head into it. Our choice. */
+const ROCKS = { left: 0.25, head: 0.25, long: 1.6 }
 
 /** how far the knees have given `t` seconds after the box set off: before it is sent over the shoulder, and a little as its weight comes down there, but not as it is taken off again */
 export function dips(t: number, down = false): number {
@@ -73,7 +87,7 @@ const bows = (t: number) => during(t, HOIST.dip) * (1 - during(t, HOIST.over)), 
 export interface Way { to: Vec3; chest: number; gives: number; size: Vec3 }
 /** Where a box is that goes from `x` and `high`: up along the chest and aside, over the shoulder and down on it. However it is turned, its near side stays as far from the head as at the end. */
 export function passes(t: number, x: number, high: number, { to, chest, gives, size: [w, , d] }: Way, side: Side, down = false): [number, number] {
-  const turn = Math.abs(turned(t, side)), beside = to[0] - (side === 'r' ? 1 : -1) * ((w * Math.cos(turn) + d * Math.sin(turn)) / 2 - d / 2), rests = Math.max(chest, high)
+  const turn = Math.abs(turned(t, side)), beside = to[0] - (side === 'r' ? 1 : -1) * (HOIST.wide * (1 - during(t, HOIST.land)) + (w * Math.cos(turn) + d * Math.sin(turn)) / 2 - d / 2), rests = Math.max(chest, high)
   return [mix(x, beside, during(t, HOIST.across)), mix(mix(high, rests, during(t, HOIST.up)), to[1] + HOIST.high, during(t, HOIST.over)) - HOIST.high * during(t, HOIST.land) - gives * (bows(t) + (down ? 0 : SAGS * sags(t)))]
 }
 /** how far it has turned: lengthways beside the head, what was its side ahead */
@@ -106,7 +120,8 @@ function bears(b: Body, side: Side, lean: number, k: { trunk: number; head: numb
   b.side += g * lean * k.trunk
   b.roll += g * (HEAD * lean + SHY) * k.head
   b[`${side}.shrug`] += 6 * deg * k.arm
-  b[`${other(side)}.abd`] += OPEN * k.free
+  // a free arm hangs, whichever way the trunk leans
+  b[`${other(side)}.abd`] += (OPEN - HANGS * lean) * k.free
 }
 
 /** Moves the hands from where they have a box before the belly, `hands`, to where they have it on the shoulder. The one on that side goes below the lower edge and bears it, and has turned to what is ahead by the time it lies there: palm at the
@@ -128,7 +143,8 @@ export function hoistedHands(hands: Record<Side, Hold>, t: number, box: Thing, h
     const turns = across.map((v, k) => -v * Math.cos(up) - (k === 1 ? Math.sin(up) : 0)) as Vec3, round = HOIST.round.near * deg * closes
     const out = turns.map((v, k) => v * Math.cos(round) - ahead[k] * Math.sin(round)) as Vec3
     // in line with the shoulder, for the elbow to hang under it
-    const last = clamp(off - shoulder - HOIST.near.beside, 0.06 - d / 2, d / 2 - 0.06)
+    // and outside the middle of the box, or that would turn over: the shoulder has it on the other side of that
+    const last = Math.max(Math.min(off - shoulder - HOIST.near.beside, -HOIST.near.past), HOIST.near.half - d / 2)
     const palm = on(mix(mix(mix(-w / 2, 0.07 - w / 2, smooth((goes - 0.5) / 0.5)), HOIST.near.middle, q), HOIST.near.back - w / 2, smooth(e / 0.7)), mix(mix(grip, -h / 2, smooth(goes / 0.55)), HOIST.near.low - h / 2, smooth((e - 0.6) / 0.4)), mix(-(d / 2 - 0.06) * HOIST.near.outer * q, last, e))
     const elbow = near.elbow.map((v, k) => mix(mix(v, HOIST.elbow.under[k], goes), HOIST.elbow.end[k], e)) as Vec3
     // a thumb that goes round the edge needs a little more room
@@ -185,17 +201,21 @@ export class Shouldered {
     return Math.atan2(f[0], f[2])
   }
   private readonly trunk: Partial<Record<string, { x: number; v: number }>> = {}
-  bend(b: Body, dt: number): Body {
+  private rocks?: { chest: number; head: number }
+  bend(b: Body, dt: number, _?: Record<Side, number>): Body {
     this.t += dt
-    const out = { ...b }
+    const out = { ...b }, side = b.side - b.list
+    const { chest: was, head } = (this.rocks ??= { chest: side, head: b.roll }), k = 1 - Math.exp(-dt / ROCKS.long)
+    this.rocks = { chest: mix(was, side, k), head: mix(head, b.roll, k) }
+    out.roll = mix(this.rocks.head, b.roll, ROCKS.head)
     for (const [n, hips, g] of STEADY) {
-      const chest = b[n] + g * b[hips], at = (this.trunk[n] ??= { x: chest, v: 0 })
+      const chest = n === 'side' ? mix(this.rocks.chest, side, ROCKS.left) : b[n] + g * b[hips], at = (this.trunk[n] ??= { x: chest, v: 0 })
       // they turn round and round
-      out[n] = b[n] + wrap(follow(at, at.x + wrap(chest - at.x), SWINGS, dt) + (2 / SWINGS) * at.v - chest)
+      out[n] = b[n] + wrap(follow(at, at.x + wrap(chest - at.x), SWINGS, dt) + (2 / SWINGS) * at.v - b[n] - g * b[hips])
     }
     return this.now(out)
   }
-  now(b: Body): Body {
+  now(b: Body, _?: Record<Side, number>): Body {
     const out = { ...b }
     out.twist *= 1 - TURNS * this.much * gentle(this.t / 0.9)
     bears(out, this.lies.side, this.lies.lean, { trunk: 1, head: 1, arm: 1, free: 1 })
