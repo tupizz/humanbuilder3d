@@ -63,3 +63,38 @@ test.each(CASES)('$who with something at the $to goes $far m $way, and stands th
   expect(on(both)).toBeLessThan(Math.max(...feet.map(on)))
   expect(Math.max(...[0, 1, 2].map((k) => Math.max(...last.map((p) => p[k])) - Math.min(...last.map((p) => p[k]))))).toBeLessThan(0.03)
 })
+
+const LOADS = HOW.map(([to, size, mass]) => ({ to, size, mass }))
+/** somebody of 30, and what they are about to take */
+async function takes(to: Taken, size: Vec3, mass: number) {
+  await from.bring('walk')
+  await from.bring('crouch')
+  const own = createPerson(1, FIVE.man as PersonPatch), mind = new Mind(own, measure(own), {}, from), { mover } = mind as unknown as { mover: Moving }, thing: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }
+  mind.tick()
+  return { mind, mover, thing, has: mover.take(thing, to) }
+}
+
+test.each(LOADS)('who is sent off while the thing for the $to is still on its way up has it first, and then goes', async ({ to, size, mass }) => {
+  const { mind, mover, thing, has } = await takes(to, size, mass)
+  for (let i = 0; i < 1.5 * FPS; i++) mind.tick()
+  const goal: Vec3 = [0, 0, 2.5], job = mind.do('walk', { to: goal })
+  for (let i = 0; i < 22 * FPS && job.status === 'running'; i++) mind.tick()
+  expect(job.error?.message).toBeUndefined()
+  expect(job.status).toBe('done')
+  for (let i = 0; i < 2 * FPS; i++) mind.tick()
+  expect(Math.hypot(mind.at[0] - goal[0], mind.at[2] - goal[2])).toBeLessThan(0.45)
+  expect(mind.doing).toBe('stand')
+  if (has.state === 'done') expect(mover.has).toBe(thing)
+})
+
+test.each(LOADS)('who has something at the $to follows a place that crosses in front of them while they turn to it', async ({ to, size, mass }) => {
+  const { mind, mover, thing, has } = await takes(to, size, mass)
+  for (let i = 0; i < 16 * FPS && has.state !== 'done'; i++) mind.tick()
+  const [x, , z] = mind.at, path = (t: number): Vec3 => [x + 3 * Math.cos(Math.min(t, 3) * 0.6), 0, z - 3 * Math.sin(Math.min(t, 3) * 0.6)], goal = { at: path(0) }, job = mind.do('walk', { to: goal })
+  let t = 0
+  for (; t < 25 && job.status === 'running'; t += 1 / FPS) { goal.at = path(t); mind.tick() }
+  expect(job.status).toBe('done')
+  for (let i = 0; i < FPS; i++) mind.tick()
+  expect(Math.hypot(mind.at[0] - goal.at[0], mind.at[2] - goal.at[2])).toBeLessThan(0.45)
+  expect(mover.has).toBe(thing)
+})
