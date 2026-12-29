@@ -1215,7 +1215,9 @@ function growShort(g: Growth): Strand[] {
     if (spec.crown > 0 && (early(q) > 0.05 || points.some((p) => scalp.density(scalp.local(p)) < 0.985))) continue
     // Where it comes out from under the others at the edge its end is seen.
     const out = scalp.inside(scalp.local(points[points.length - 1])) < 14 || joined(points) < 0.6
-    push(points, out ? 3 : leaves ? 5 : 7, out ? Column.wisp : leaves ? Column.lock : Column.full, 0, out ? 0.3 : 0.7, shade(q) + 0.3 * (random.next() - 0.5))
+    // Under white curls a smooth lock is a blade.
+    if (curly && !leaves && !out && paleness(spec.grey) > 0.5) push(points, 9, Column.coil, Math.max(0, 1 - Math.min(24, lengthAt(q) * 1.1) / 59), 0.7, shade(q) + 0.3 * (random.next() - 0.5))
+    else push(points, out ? 3 : leaves ? 5 : 7, out ? Column.wisp : leaves ? Column.lock : Column.full, 0, out ? 0.3 : 0.7, shade(q) + 0.3 * (random.next() - 0.5))
   }
 
   // Every lock runs away from the whorl, so the hair just above it lies down over the middle.
