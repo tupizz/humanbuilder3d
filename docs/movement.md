@@ -111,7 +111,7 @@ Our own choices, not measurements:
   The free hand comes to the thigh and slides onto the knee as the trunk comes down to it, with the elbow back along the ribs. Where it stayed on the thigh, the elbow was pushed up over the back.
   The palm lies on the slope of the kneecap and the fingers go over it. On the bent skin of everybody of the 200 who stoops the palm is at most 15 mm off the leg and nothing is more than 10 mm in it.
   That holds for whoever is told how high skin or cloth lies over the knee, as the page tells everybody.
-  Over trousers the hand of somebody heavy goes round to the outside of the knee as the shoulder comes near it. Straight on top, the elbow had to fold further than it can, and came 6 cm over the shoulder.
+  Over trousers the shoulder of some heavy people comes so near to that hand that the elbow would have to fold further than it can, and it came 6 cm over the shoulder. They take the hand round to the outside of the knee; whoever has room keeps to the top.
 - With a box on the shoulder: its whole way up and down, the hands on it, and the breath and sway of whoever holds it. Steps and lean are an approximation from a study of bags ([carrying.md](carrying.md)).
 - The small steps that set the feet lift the heel first.
 - In a crouch: how deep somebody goes, less from 50 on; the hips further back and the trunk further ahead than recorded, because our ankles give less than those of the two people who were recorded; and the hands on the thighs, where those two let their arms hang.
