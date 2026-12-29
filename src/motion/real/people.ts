@@ -276,9 +276,9 @@ export class People {
     this.wish = this.low = undefined
     const { acting } = this
     if (acting?.boxed) {
-      // a box is held before the belly or lies on the shoulder by the time whoever has it sets off
-      if (c.action === 'walk' && !acting.laden) this.later.splice(0, Infinity, c)
-      if (c.action !== 'walk' || !acting.laden) return
+      if (c.action !== 'walk' && c.action !== 'turn') return
+      // a box is held before the belly or lies on the shoulder by the time whoever has it sets off or turns
+      if (!acting.laden) return void this.later.splice(0, Infinity, ...this.later.filter((q) => c.action === 'turn' && q.action !== 'turn'), c)
       this.takes(acting)
     } else if (acting) {
       // up first, then whatever comes next
