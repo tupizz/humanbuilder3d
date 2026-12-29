@@ -52,6 +52,17 @@ Without one, the others took about two minutes or more on a busy Mac, or were no
 
 If you change any of the others, run them yourself. The list is in `tools/library/try/pages.ts`.
 
+While the start page and the demo load, they show a drawing of their first person.
+When you change how people look, compare it with the living one:
+
+```sh
+npm run build
+node site/fits.ts wait
+```
+
+It says which command draws it again if the two are no longer the same.
+GitHub runs it too, on one phone screen with WebGL 2.
+
 ## Where things are
 
 - `src/three` is the public part that draws, and `src/index.ts` the part that does not.
