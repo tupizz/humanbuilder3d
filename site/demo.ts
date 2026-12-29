@@ -21,6 +21,41 @@ take.addEventListener('click', () => setTimeout(() => {
 }, 260))
 
 const cover = document.querySelector<HTMLElement>('#making')!
+
+/** Milliseconds that a tap on the tab Life may take before the loading shows. */
+const SOON = 250
+/** Whoever taps on Life before its three people are ready sees the same loading in front of the one who was there, below the tabs, until the three are drawn. */
+function coverLife(): void {
+  const stage = document.querySelector<HTMLElement>('#stage')!, tabs = stage.querySelector<HTMLElement>('#tabs')!, panel = document.querySelector<HTMLElement>('#panel')!
+  let end = () => {}
+  tabs.addEventListener('click', ({ target }) => {
+    const button = (target as Element).closest('button')
+    if (!button) return
+    end()
+    if (button.nextElementSibling) return
+    let changed = false
+    // the picture of the tab before leaves at the moment when somebody new is drawn; a tab that failed has only words, or gives its button back
+    const look = () => { if (changed && (!panel.firstElementChild || !stage.querySelector('.held:not(.gone)'))) end() }
+    const filled = new MutationObserver(() => { changed = true; look() }), drawn = new MutationObserver((seen) => (seen.some(({ target }) => target === tabs) ? end() : look()))
+    filled.observe(panel, { childList: true })
+    drawn.observe(stage, { childList: true, subtree: true, attributeFilter: ['class'] })
+    const later = setTimeout(() => {
+      // the picture is that of the first person, and others are coming
+      for (const part of cover.querySelectorAll<HTMLElement>('.clip, .shade')) part.hidden = true
+      stage.insertBefore(cover, tabs)
+      createMaking(cover).progress({ part: 'all', share: 0 })
+      void cover.offsetWidth
+      cover.classList.remove('over')
+    }, SOON)
+    end = () => {
+      clearTimeout(later)
+      filled.disconnect()
+      drawn.disconnect()
+      cover.classList.add('over')
+      end = () => {}
+    }
+  })
+}
 // pictures for tools show the page alone
 if (new URLSearchParams(location.search).has('t') || new URLSearchParams(location.search).get('ui') === '0') cover?.remove()
 else {
@@ -33,7 +68,8 @@ else {
     await steady(making.progress)
     await making.done()
     cover.classList.add('over')
-    cover.addEventListener('transitionend', () => cover.remove())
+    cover.addEventListener('transitionend', ({ target }) => { if (target === cover && cover.classList.contains('over')) cover.remove() })
+    coverLife()
     Object.assign(window, { SHOWN: performance.now() })
   } catch (why) {
     await making.done()
