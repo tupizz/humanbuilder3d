@@ -178,7 +178,7 @@ function hang(g: Growth, root: Root, length: number, height: number, segments: n
 }
 
 /** Pulls the outer part of each lock towards a few of its neighbours, so the mass breaks into tufts of unequal size. */
-function gather(locks: Lock[], heads: number, strength: number, size: number, random: Rng, hold: (lock: Lock) => number = () => 1) {
+function gather(locks: Lock[], heads: number, strength: number, size: number, random: Rng, hold: (lock: Lock, p: V3) => number = () => 1) {
   const centres: Lock[] = []
   for (let k = 0; k < heads && locks.length; k++) centres.push(locks[Math.floor(random.next() * locks.length)])
   const pull = centres.map(() => 0.35 + 0.65 * random.next())
@@ -190,12 +190,12 @@ function gather(locks: Lock[], heads: number, strength: number, size: number, ra
     })
     const c = centres[best]
     if (!c || c === lock || least > size * size) continue
-    const k = strength * hold(lock) * pull[best] * (0.6 + 0.6 * random.next()) * (1 - Math.sqrt(least) / size * 0.4)
+    const k = strength * pull[best] * (0.6 + 0.6 * random.next()) * (1 - Math.sqrt(least) / size * 0.4)
     const last = lock.points.length - 1
     for (let i = 1; i <= last; i++) {
       const t = i / last
       const j = Math.min(c.points.length - 1.001, (t * last * lock.length) / c.length * ((c.points.length - 1) / last))
-      const a = Math.floor(j), f = j - a, A = c.points[a], B = c.points[a + 1], w = k * t ** 1.6, P = lock.points[i]
+      const a = Math.floor(j), f = j - a, A = c.points[a], B = c.points[a + 1], P = lock.points[i], w = k * hold(lock, P) * t ** 1.6
       lock.points[i] = [P[0] + (A[0] + (B[0] - A[0]) * f - P[0]) * w, P[1] + (A[1] + (B[1] - A[1]) * f - P[1]) * w, P[2] + (A[2] + (B[2] - A[2]) * f - P[2]) * w]
     }
   }
@@ -313,8 +313,10 @@ function growLong(g: Growth): Strand[] {
   // What is combed back past the ear must not lie across it.
   if (spec.way === 'back') locks = locks.filter((l) => !l.points.some((p, k) => { const q = scalp.local(p); return k > 1 && q[1] > -5 && q[2] > -35 && scalp.inside(q) < -2 }))
   // A few large locks, and finer ones inside them; what lies on top stays looser.
-  gather(locks, curly ? 40 : 26 + 30 * spec.chop, full ? 0.25 : 0.45, 62, random)
-  gather(locks.filter((l) => l.rank < 0.8), 150, (full ? 0.2 : 0.4) + 0.25 * spec.chop, 24, random)
+  // Beside the ear they stay one mass, or skin and ear would show between ribbons; it opens slowly further down.
+  const opened = (_: Lock, p: V3) => { const q = scalp.local(p); return curly || q[2] < -45 ? 1 : 1 - smoothstep(45, 60, Math.abs(q[0])) * smoothstep(-110, -45, q[1]) }
+  gather(locks, curly ? 40 : 26 + 30 * spec.chop, full ? 0.25 : 0.45, 62, random, opened)
+  gather(locks.filter((l) => l.rank < 0.8), 150, (full ? 0.2 : 0.4) + 0.25 * spec.chop, 24, random, opened)
   for (const l of locks) smooth(l.points)
   // On the outline a lock shows half its width above its path, so beside the parting they are narrow.
   const beside = (q: V3) => lerp(0.4, 1, Math.max(smoothstep(5, 55, Math.abs(scalp.parting(q))), smoothstep(-20, -50, q[2])))
@@ -463,7 +465,7 @@ function growLong(g: Growth): Strand[] {
   single(10100 + 7000 * bared, 'hair.front', (q) => { const d = scalp.inside(q); return d > -1 && d < 14 ? bared * smoothstep(-1, 7, d) * (1 - whisker(spec, q)) : 0 }, g.edge)
   if (spec.way === 'back') sideburns(g, push, random)
   fineHairs(g, push, random)
-  return curly || spec.bangs !== 'none' ? out : closed(g, out)
+  return curly ? out : mended(g, spec.bangs !== 'none' ? out : closed(g, out))
 }
 
 /** Long hair before the shoulders, cut to one length: every lock ends where most of them do, and stays full nearly to its end. */
@@ -480,6 +482,37 @@ function evenEnds(g: Growth, strands: Strand[], random: Rng) {
     s.points = points.flat()
     if (y < line + 0.03) (s.tip = 0.6), (s.ends = random.range(12, 30) / 1000)
   }
+}
+
+/** With a lock laid between any two that part beside the ear, where skin and ear would show in the slit. */
+function mended(g: Growth, strands: Strand[]): Strand[] {
+  const { scalp, field } = g, random = createRng(g.seed, 'hair.mended')
+  const pathOf = (s: Strand) => Array.from({ length: s.points.length / 3 }, (_, i): V3 => [s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]])
+  const all = strands.flatMap((s) => (s.column < Column.hair && s.width > 0.001 ? [{ s, path: pathOf(s), local: pathOf(s).map((p) => scalp.local(p)) }] : [])), added: Strand[] = []
+  type Hung = (typeof all)[number]
+  /** where along a lock, 0..1, it passes a level on its way down */
+  const passes = ({ local }: Hung, level: number) => { const i = local.findIndex((b, k) => k > 0 && b[1] <= level && local[k - 1][1] > level); return i < 1 ? undefined : { i, f: (local[i - 1][1] - level) / (local[i - 1][1] - local[i][1]) } }
+  const along = (path: V3[], t: number) => { const j = Math.min(path.length - 1.001, t * (path.length - 1)), a = Math.floor(j); return lerpTo(path[a], path[a + 1], j - a) }
+  for (const side of [-1, 1]) for (const level of [40, 25, 10, -5, -20, -35]) {
+    const row = all.flatMap((l) => { const at = passes(l, level); if (!at) return []; const b = lerpTo(l.local[at.i - 1], l.local[at.i], at.f); return b[0] * side > 40 && b[2] > -40 ? [{ l, z: b[2], half: l.s.width * 1000 * 0.8 }] : [] }).sort((a, b) => b.z + b.half - a.z - a.half)
+    let last = row[0]
+    for (const next of row.slice(1)) {
+      const gap = last.z - last.half - next.z - next.half
+      if (gap > 0.3 && gap < 30) {
+        const count = Math.ceil(gap / 9)
+        for (let k = 1; k <= count; k++) {
+          const points = Array.from({ length: 16 }, (_, i) => lerpTo(along(last.l.path, i / 15), along(next.l.path, i / 15), k / (count + 1)))
+          for (const p of points.slice(1)) field.clear(p, 0.002)
+          smooth(points)
+          const s: Strand = { ...last.l.s, points: points.flat(), width: (gap / count + 5) / 2000, column: Column.full, random: lerp(last.l.s.random, next.l.s.random, k / (count + 1)) + 0.1 * (random.next() - 0.5), slack: 0.45 }
+          added.push(s)
+          all.push({ s, path: points, local: points.map((p) => scalp.local(p)) })
+        }
+      }
+      if (next.z - next.half < last.z - last.half) last = next
+    }
+  }
+  return [...strands, ...added]
 }
 
 /** Without the few locks that hang by themselves before all others, with a slit of skin behind them. */
