@@ -1094,6 +1094,10 @@ function growShort(g: Growth): Strand[] {
     // Seen from its end a wide lock on the bare forehead is a leaf.
     const bare = spec.way !== 'forward' && !curly && l.q[2] > 0 && scalp.inside(scalp.local(points[points.length - 1])) < 5
     if (bare && l.column < Column.wisp) (l.column = random.next() < 0.4 ? Column.thin : Column.wisp), (l.width *= 0.6)
+    if (!curly && spec.way !== 'forward' && l.length < 30 && crossesLine(g, points)) {
+      singly(points, random, push)
+      continue
+    }
     const front = crosses(l.q)
     if (front > 0.3 && l.column <= Column.lock) {
       const by = scale(cross(l.root.n, normalize(sub(points[points.length - 1], points[0]))), (0.3 * l.width) / 1000)
@@ -1167,6 +1171,17 @@ function growShort(g: Growth): Strand[] {
   return out
 }
 
+/** Does short hair end on the bare forehead, before the hairline? A tuft there would belong to nothing. */
+const crossesLine = ({ scalp }: Growth, points: V3[]) => { const q = scalp.local(points[points.length - 1]); return q[2] > 20 && q[1] > 45 && scalp.inside(q) < 3 }
+
+/** The hairs of a tuft one by one, each from its own root. */
+function singly(points: V3[], random: Rng, push: ReturnType<typeof collector>['push']) {
+  for (let i = 0; i < 5; i++) {
+    const aside: V3 = [2 * mm * random.normal(), 2 * mm * random.normal(), 0], left = 0.55 + 0.45 * random.next()
+    push(points.map((p) => add(add(points[0], scale(sub(p, points[0]), left)), aside)), 0.07, Column.hair, 0, 0.25)
+  }
+}
+
 /** Hair of up to two centimetres: patches of cut ends that lie over one another. */
 function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: Rng, share: (q: V3) => number) {
   const { scalp, field } = g, noise = g.seed % 97
@@ -1197,7 +1212,9 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
       for (let i = 0; i < 2; i++) push(laid(walk(g, { ...root, p: add(root.p, [2.5 * mm * random.normal(), 2.5 * mm * random.normal(), 0]) }, hair * (1 + 0.8 * random.next()), 0.3 + hair * 0.25, 1, 0.2, 0.3 * random.normal())), 1 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.7)
       continue
     }
-    push(laid(walk(g, root, hair * lerp(1.8, 1.2, low) * (0.75 + 0.5 * random.next()), Math.min(2.5, 0.3 + hair * 0.28), low > 0.3 ? 2 : 1, 0.2, 0.3 * random.normal())), 2.6 + 2.6 * random.next(), Column.clipped, 0, 1, 0.5 + 0.22 * drift(noise + 9, q, 10))
+    const points = laid(walk(g, root, hair * lerp(1.8, 1.2, low) * (0.75 + 0.5 * random.next()), Math.min(2.5, 0.3 + hair * 0.28), low > 0.3 ? 2 : 1, 0.2, 0.3 * random.normal()))
+    if (g.spec.curl !== 'curly' && crossesLine(g, points)) singly(points, random, push)
+    else push(points, 2.6 + 2.6 * random.next(), Column.clipped, 0, 1, 0.5 + 0.22 * drift(noise + 9, q, 10))
   }
 }
 
