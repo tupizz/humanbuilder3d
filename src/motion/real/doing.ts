@@ -47,10 +47,9 @@ export class Doing {
   /** One of these recordings done by this person, the first that brings both hands to `thing`, or an error that says how wide or how heavy a box may be: whichever comes first,
    *  the answer is the same. */
   *ready(names: Library['names'], from: Recorded[], who: Doer, thing?: Thing, up?: Side, depth = 1): Work<Acting> {
-    const wide = thing?.size[0] ?? 0, m = this.rig.measures, most = Math.floor(heaviest(m.weight, who.lifts)), { shoulder, elbow, wrist } = m.joints, long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), longest = Math.floor(ON_SHOULDER * (long(shoulder, elbow) + long(elbow, wrist)) * 100)
+    const wide = thing?.size[0] ?? 0, m = this.rig.measures, most = Math.floor(heaviest(m.weight, who.lifts))
     if (thing && thing.mass > most) throw new TooHeavy(`a box of ${Math.round(thing.mass)} kg is too heavy for this person: up to ${most} kg`)
-    // both hands have to go round a box beside the head
-    if (up && wide * 100 > longest) throw new TooWide(`a box ${Math.round(wide * 100)} cm long is too long for this shoulder: up to ${longest} cm`)
+    if (up && thing) this.fits(thing)
     const under = !!thing && heavy(thing.mass, m.weight), acting = (r: Recorded) => { const a = this.act(names, r, who, thing, up, depth); a.under = under; return { a, act: new Acting(a) } }
     if (!thing || from[0].kind !== 'lift') { const { a, act } = acting(from[0]); return yield* act.ready(a) }
     const all: { a: Act; act: Acting }[] = [], can: { a: Act; act: Acting; place: number }[] = []
@@ -74,6 +73,26 @@ export class Doing {
     throw new TooWide(`a box ${Math.round(wide * 100)} cm wide is too wide for these arms: up to ${Math.min(widest, Math.floor(wide * 100) - 1)} cm they can hold`)
   }
 
+  /** Throws when a box is too long for the shoulder: both hands have to go round it beside the head. */
+  fits(thing: Thing) {
+    const { shoulder, elbow, wrist } = this.rig.measures.joints, wide = thing.size[0], long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), longest = Math.floor(ON_SHOULDER * (long(shoulder, elbow) + long(elbow, wrist)) * 100)
+    if (wide * 100 > longest) throw new TooWide(`a box ${Math.round(wide * 100)} cm long is too long for this shoulder: up to ${longest} cm`)
+  }
+  /** From before the belly to that shoulder, as after a lift with the recording it was taken up by. */
+  *raises(names: Library['names'], by: Recorded, who: Doer, thing: Thing, up: Side): Work<Acting> {
+    const a = this.lifted(names, by, who, thing, up)
+    a.raised = true
+    a.stays = yield* stays(this.rig, who.shape, thing, who.ease.body, who.walk)
+    return yield* new Acting(a).ready(a)
+  }
+  /** somebody with a box they lifted, on the feet they have now */
+  private lifted(names: Library['names'], by: Recorded, who: Doer, thing: Thing, up?: Side): Act {
+    const a = this.act(names, by, who, thing, up, 1, true)
+    a.carried = true
+    a.under = heavy(thing.mass, this.rig.measures.weight)
+    a.place = thing.place?.[0]
+    return a
+  }
   /** Something light taken with one hand, or an error that says how heavy or how wide it may be. */
   *picks(names: Library['names'], from: Recorded, who: Doer, thing: Thing, hand: Side): Work<Acting> {
     const m = this.rig.measures, most = heaviest(m.weight, LIGHT), wide = Math.min(thing.size[0], thing.size[2]), long = Math.max(thing.size[1], thing.size[0] + thing.size[2] - wide), widest = Math.floor(100 * span(this.rig))
@@ -92,10 +111,8 @@ export class Doing {
 
   /** The lift backwards: `thing` goes from the hands to the floor by the recording it was taken up by, which has room for it. */
   *lowers(names: Library['names'], by: Recorded, who: Doer, thing: Thing, carried: boolean, up?: Side): Work<Acting> {
-    const a = this.act(names, by, who, thing, up, 1, true)
+    const a = this.lifted(names, by, who, thing, up)
     a.carried = carried
-    a.under = heavy(thing.mass, this.rig.measures.weight)
-    a.place = thing.place?.[0]
     a.stays = yield* stays(this.rig, who.shape, thing, who.ease.body, who.walk)
     return yield* new Acting(a).ready(a)
   }

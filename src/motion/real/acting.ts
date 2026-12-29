@@ -214,7 +214,7 @@ const TAKES = { each: 0.08, old: { down: 0.35, up: 0.18 } }
 /** One of the two recordings of a crouch begins with the hips already low, `bent` of the leg under their height at the end, and there somebody upright gets
  *  `bows` seconds more to come to it. The other begins upright, bows first and then went down in two thirds of the time of the first: it takes `slower` times as long. */
 const DROP = { bent: 0.16, bows: 0.5, slower: 1.35 }
-export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; /** the recording that is of */ by?: Recorded; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** the one hand that takes something light */ hand?: Side; /** the box goes on up to that shoulder */ up?: Side; /** set down instead of taken up */ down?: boolean; /** whoever walks with it takes the hands to where they set it down */ carried?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number; /** how high over the hips the box is carried */ stays?: number; /** the hands go below it */ under?: boolean; /** the best place along it that they get to */ place?: number; worn?: Worn }
+export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; /** the recording that is of */ by?: Recorded; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** the one hand that takes something light */ hand?: Side; /** the box goes on up to that shoulder */ up?: Side; /** set down instead of taken up */ down?: boolean; /** they have it before the belly, and it goes up to the shoulder from there */ raised?: boolean; /** whoever walks with it takes the hands to where they set it down */ carried?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number; /** how high over the hips the box is carried */ stays?: number; /** the hands go below it */ under?: boolean; /** the best place along it that they get to */ place?: number; worn?: Worn }
 
 /** Somebody who stays down, or upright with a box, our choice: seconds until they sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
 const DOWN = { after: 0.7, breath: 1.3, aside: 0.004, back: 0.005 }
@@ -312,6 +312,10 @@ export class Acting extends Playing {
 
   /** when the box is nearly as high as it is carried, in seconds of the recording */
   private near = Infinity
+  /** a box that goes to the shoulder from the belly of somebody who had it there: how far off its way it still is */
+  private comes?: { off: Vec3; goes: Vec3; since: number }
+  /** whether it begins with the box before the belly */
+  private raised = false
   /** a box that is set down: the lift backwards, from the moment it was held to the hands that come for it; and how far off its way it still is */
   private down?: { off: Vec3; /** and how fast it was going, m/s */ goes: Vec3; since: number; /** since both hands came out from under it */ free: number }
 
@@ -339,6 +343,7 @@ export class Acting extends Playing {
     const old = clamp((a.age - 50) / 25, 0, 1), own = 1 + TAKES.each * (a.calm ?? 0)
     if (a.piece.kind === 'crouch' || a.hand) this.takes = { down: own * (1 + TAKES.old.down * old), up: own * (1 + TAKES.old.up * old) }
     this.thing = a.thing
+    this.raised = !!a.raised
     this.free = a.free
     this.hand = a.hand ?? 'r'
     if (a.hand && a.thing) this.grasp = graspOf(a.rig, a.hand, a.thing)
@@ -426,6 +431,14 @@ export class Acting extends Playing {
       this.down = { off: [0, 0, 0], goes: [0, 0, 0], since: 0, free: 0 }
       return
     }
+    if (this.raised) {
+      this.t = this.top!.from
+      this.tips = this.way!.under ? ROCKS.all + 0.3 : 0
+      this.carry()
+      this.comes = { off: from.map((v, k) => v - thing.at[k]) as Vec3, goes: [0, 0, 0], since: 0 }
+      this.carry()
+      return
+    }
     // from just before it leaves the belly, unless the hands have to go somewhere else first
     this.t = this.held
     if (this.top) this.t = this.top.from + THERE
@@ -486,7 +499,8 @@ export class Acting extends Playing {
   }
   /** a box that comes to be set down goes on for a moment as it was going */
   going(v: Vec3) {
-    if (this.down) this.down.goes = v
+    const to = this.down ?? this.comes
+    if (to) to.goes = v
   }
   /** seconds since the box set off for the shoulder */
   get on() {
@@ -596,6 +610,7 @@ export class Acting extends Playing {
   }
 
   override advance(dt: number, ask?: Ask) {
+    if (this.comes) this.comes.since += dt
     if (this.down) return this.grasp ? this.lays(dt) : this.sets(dt)
     if (this.kind === 'crouch' || this.way) {
       // down there, or upright with a box that has come to where it stays
@@ -874,9 +889,10 @@ export class Acting extends Playing {
         thing.at[1] += (l + r) / 2 + (h / 2) * (c - 1)
         thing.at[2] -= side * Math.sin(thing.yaw)
       }
-      if (this.down) {
+      const comes = this.down ?? this.comes
+      if (comes) {
         // where it was goes over into where this has it, and so does the way it was still going
-        const { off, goes, since } = this.down, u = clamp(since / TAKEN, 0, 1), left = 1 - gentle(u), on = since * (1 - u) ** 2
+        const { off, goes, since } = comes, u = clamp(since / TAKEN, 0, 1), left = 1 - gentle(u), on = since * (1 - u) ** 2
         thing.at = thing.at.map((v, k) => v + off[k] * left + goes[k] * on) as Vec3
       }
     } else if (this.spot && this.t <= this.piece.low) {

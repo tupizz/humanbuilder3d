@@ -256,7 +256,7 @@ export class People {
   private order(c: Command) {
     // whoever stops to set a box down is at it already
     if (this.lowers && (this.low || this.wish) && c.action === 'stop') return
-    if (c.action === 'walk') (this.lowers = false), this.laden?.ready(false)
+    if (c.action === 'walk') this.stays()
     if (this.wish) this.wish.is.state = 'dropped'
     this.wish = this.low = undefined
     const { acting } = this
@@ -316,12 +316,30 @@ export class People {
   /** Sets down the box that is in both hands, before the feet; somebody who walks stops first. */
   putDown() {
     if (!this.laden && !this.acting?.boxed && !this.acting?.single) return
+    this.moves('floor')
+  }
+  /** Takes what is in both hands somewhere else; somebody who walks stops first. */
+  private moves(to: 'floor' | Side): Wish {
+    if (this.aims) this.aims.is.state = 'dropped'
+    if (this.wish) this.wish.is.state = 'dropped'
+    this.wish = this.low = undefined
     this.later.splice(0)
-    this.lowers = true
+    const { is } = (this.aims = { to, is: { state: 'thinks' } as Wish })
     this.laden?.ready(true)
     if (this.laden && !this.standing) this.order({ action: 'stop' })
+    return is
   }
-  private lowers = false
+  /** Leaves it where it is after all. */
+  private stays() {
+    if (this.aims) this.aims.is.state = 'dropped'
+    this.aims = undefined
+    this.laden?.ready(false)
+  }
+  /** where what is in both hands is about to go */
+  private aims?: { to: 'floor' | Side; is: Wish }
+  private get lowers() {
+    return !!this.aims
+  }
   /** the recording they lifted by: they put down by the same one, which has room for what is in their hands */
   private by?: Recorded
   /** and how, once that is worked out */
@@ -329,17 +347,25 @@ export class People {
   /** Works out how, a little in each tick, from the last steps on: where the feet will be is known then. It begins once they are there, and the hands as well. */
   private lower() {
     if (this.acting?.laden && this.acting.single) this.fresh()
+    if (this.aims!.to !== 'floor' && this.acting && !this.laden) {
+      // the hands go back to where they took it from: who still stands there from the lift comes to rest first
+      if (!this.acting.over) return false
+      this.takes(this.acting)
+      this.fresh()
+      this.laden!.ready(true)
+    }
     const { laden, acting } = this
     if (laden ? !this.landed && !this.stopping : !acting?.laden || acting.moved < SHIFTS.all) return false
-    if (!this.low && !this.wish) this.wish = { is: { state: 'thinks' }, sees: true, work: this.lowering(), owes: 0, then: (act) => { laden?.reach(act.place); return !!(this.low = act) } }
+    if (!this.low && !this.wish) this.wish = { is: this.aims!.is, sees: this.aims!.to === 'floor', work: this.lowering(), owes: 0, then: (act) => { laden?.reach(act.place); return !!(this.low = act) } }
     if (!this.low || (laden && !(this.landed && laden.still))) return false
-    this.lowers = false
+    this.aims = undefined
     this.sets(this.low)
     this.low = undefined
     return true
   }
   private lowering() {
-    const { laden, acting } = this, { names } = this.known.lib, who = this.doer(!this.landed), thing = (laden?.thing ?? acting?.thing)!
+    const { laden, acting } = this, { names } = this.known.lib, who = this.doer(!this.landed), thing = (laden?.thing ?? acting?.thing)!, { to } = this.aims!
+    if (to !== 'floor') return this.doing!.raises(names, this.by!, who, thing, to)
     return laden && 'grasp' in laden ? this.doing!.lays(names, this.by!, who, thing, laden.grasp.side) : this.doing!.lowers(names, this.by!, who, thing, !!laden, (laden ?? acting)?.lies?.side)
   }
   /** the recorded end of a walk plays: the last footprints are known */
@@ -396,12 +422,18 @@ export class People {
     }
     return this.doing.ready(lib.names, from, who, thing, up === true ? 'r' : up || undefined, depth)
   }
-  /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. `up` takes a box on to a shoulder: that one, or the right one; for something light it is the hand that takes it. */
+  /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. `up` takes a box on to a shoulder: that one, or the right one; for something light it is the hand that takes it.
+   *  A box they have before the belly already goes up from there; somebody who walks with it stops first. */
   asks(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up: boolean | Side = false): Wish {
+    const is: Wish = { state: 'thinks' }, has = this.laden ?? (this.acting?.boxed ? this.acting : undefined)
+    if (kind === 'lift' && up && thing && has?.thing === thing && !has.lies && !this.one) {
+      try { this.doing!.fits(thing) } catch (e) { refuse(is, e); return is }
+      return this.moves(up === true ? 'r' : up)
+    }
     if (this.wish) this.wish.is.state = 'dropped'
     this.wish = undefined
-    const is: Wish = { state: 'thinks' }
     try {
+      if (has) throw new Error(`nobody can ${kind} with something in their hands: put it down first`)
       if (!this.standing) throw new Error(`nobody can ${kind} while they are on their way: stop first`)
       const work = this.works(kind, thing, up, 1), step = work.next()
       if (!step.done) this.wish = { is, sees: kind !== 'crouch', work, owes: step.value, then: (act) => ((this.next = act), this.act()) }
@@ -424,7 +456,7 @@ export class People {
       wish.owes -= share
     } catch (e) {
       this.wish = undefined
-      if (this.lowers) (this.lowers = false), this.laden?.ready(false)
+      if (this.lowers) this.stays()
       refuse(wish.is, e)
     }
   }

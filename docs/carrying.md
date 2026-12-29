@@ -97,6 +97,7 @@ They are not a measure of a box, nor of adults.
 - The chest goes along with the load as something heavy does, so that a quick move of the hips does not shake it.
 - It lies on the slope between neck and shoulder. Skin gives there: with 2 and 15 kg on five people it is pressed in by up to 2 cm in a walk, and no more than 6 mm of air ever show.
 - To be set down the box goes the same way back before the belly, and to the floor from there.
+- Whoever has the box before the belly already takes it up from there: `asks('lift', box, 'r')` with the box they carry. Somebody who walks stops first, and hands that have moved to its middle go back to where they took it from. If they are told to walk before it has set off, they walk on with it where it is. A box too long for the shoulder is refused, and they keep it.
 - It may be 0.8 of the arm long at most: 40 centimetres for a woman of 1.50 metres, 44 for the one of 75 in our tests.
 
 ## Something light in one hand
