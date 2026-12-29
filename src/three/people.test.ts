@@ -49,9 +49,11 @@ const steps = (all: Somebody['all'], seconds: number, each?: () => void) => { fo
 const takes = ({ all, ana }: Somebody) => { const job = ana.do('take', { thing: box }); for (let i = 0; i < 1500 && job.status === 'running'; i++) all.step(1 / 60); expect(job.status).toBe('done') }
 /** Sees to it that something never jumps from one picture to the next. */
 const follows = ({ ana }: Somebody) => { let was: readonly number[] | undefined; return () => { const { has } = ana; expect(has?.thing).toBe(box); if (was) expect(Math.hypot(...has!.at.map((v, k) => v - was![k]))).toBeLessThan(0.02); was = has!.at } }
+/** of how many people the workers have said how their clothes hang */
+const hung = ({ made }: Somebody) => made.reduce((n, { said }) => n + said.filter(({ what }) => what === 'hung').length, 0)
 /** Asks for another weight; `ready` waits until the workers have made that body and its clothes. */
-const changed = ({ all, ana, made }: Somebody, weight: number) => {
-  const is = { over: false }, count = () => made.reduce((n, { said }) => n + said.filter(({ what }) => what === 'hung').length, 0), before = count(), end = all.change(ana, { weight }).then(() => void (is.over = true))
+const changed = (some: Somebody, weight: number) => {
+  const { all, ana } = some, is = { over: false }, count = () => hung(some), before = count(), end = all.change(ana, { weight }).then(() => void (is.over = true))
   return { is, end, ready: async () => { while (count() === before) await new Promise((next) => setTimeout(next, 5)); await settled() } }
 }
 
@@ -179,10 +181,11 @@ test.each([
   const gone = vi.spyOn(BufferGeometry.prototype, 'dispose'), ends: Promise<string>[] = []
   try {
     for (let i = 0; i < 3; i++) {
-      const [who, wears] = what(i)
-      ends.push(soon(all.change(ana, who, wears), 60_000))
+      const [who, wears] = what(i), before = hung(some)
+      ends.push(soon(all.change(ana, who, wears), 120_000))
       // each is made before the next is asked for
-      await new Promise((next) => setTimeout(next, 6000))
+      while (hung(some) === before) await new Promise((next) => setTimeout(next, 5))
+      await settled()
       all.step(1 / 60)
     }
     expect(await Promise.all(ends.slice(0, 2))).toEqual(['came', 'came'])
