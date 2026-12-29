@@ -128,6 +128,8 @@ export class Mind {
       turn: [(c * x + s * z) / size, (c * y + s * w) / size, (c * z - s * x) / size, (c * w - s * y) / size],
     }
   }
+  /** Whether nothing is in their hands, on its way there or still being set down, and nobody waits for them to take it. */
+  get free(): boolean { return !this.mover.has && this.job?.action !== 'put' && this.job?.action !== 'take' }
   /** The middle of the head in the frame of the pose. */
   get head(): Vec3 { return this.now.world.position[HEAD] }
 
