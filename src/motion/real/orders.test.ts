@@ -7,6 +7,7 @@
  */
 import { describe, expect, test, vi } from 'vitest'
 import type { Quat } from '../../body/quat.ts'
+import { bone } from '../../body/skeleton.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type PersonPatch } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
@@ -115,17 +116,51 @@ test.each([0.01, 0.03, 0.05, 0.08, 0.12])('a heavy plank %f m wide on its edge i
   expect(down.state).toBe('done')
 })
 
-test.each([['old', [0.05, 0.3, 0.05]], ['old', [0.06, 0.34, 0.06]], ['heavy', [0.05, 0.3, 0.05]], ['man', [0.05, 0.3, 0.05]]] as const)('something tall that %s lays down only goes down, in the hand that has it: %j', (who, size) => {
-  const m = someone(FIVE[who] as PersonPatch), b = thing([...size] as Vec3, 1)
+test.each([1.5, 1.65, 1.78, 1.9, 2])('a plank on a shoulder does not spring in the hand below it, or is refused with how long it has to be: somebody of %f m', (height) => {
+  const patch = { sex: height < 1.7 ? 0 : 1, age: 30, height }, no = someone(patch).asks('lift', thing([0.03, 0.3, 0.3], 5), 'r')
+  expect(no.state).toBe('refused')
+  const least = Number(/too short for this shoulder: from (\d+) cm/.exec(no.error?.message ?? '')?.[1])
+  expect(least).toBeGreaterThan(3)
+  expect(least).toBeLessThan(26)
+  for (const wide of [least, least + 2]) {
+    const m = someone(patch), b = thing([wide / 100, 0.3, 0.3], 5), hand = () => [...m.current.world.position[bone('hand_r')]]
+    let was = hand(), most = 0
+    const sees = () => { const now = hand(); most = Math.max(most, Math.hypot(...now.map((v, k) => v - was[k]))); was = now }
+    const up = m.asks('lift', b, 'r')
+    until(m, up, sees)
+    expect(up.state).toBe('done')
+    until(m, m.putDown(), sees)
+    expect(most).toBeLessThan(0.075)
+  }
+})
+
+test.each([['old', [0.05, 0.3, 0.05], 1], ['old', [0.06, 0.34, 0.06], 1], ['heavy', [0.05, 0.3, 0.05], 1], ['man', [0.05, 0.3, 0.05], 1], ['man', [0.05, 0.3, 0.05], 0.5], ['small', [0.05, 0.3, 0.05], 0.5], ['old', [0.05, 0.3, 0.05], 0.5], ['old', [0.08, 0.12, 0.08], 1], ['heavy', [0.08, 0.12, 0.08], 1]] as const)('what %s lays down only goes down, with the hand, and never springs: %j m, %f kg', (who, size, mass) => {
+  const m = someone(FIVE[who] as PersonPatch), b = thing([...size] as Vec3, mass)
   until(m, m.asks('pick', b))
   go(m, 1)
-  let low = Infinity, up = 0, was = b.at[1], step = 0
+  const hand = () => m.current.world.position[bone('hand_r')]
+  let low = Infinity, up = 0, was = [...b.at], held = [...hand()], palm = [...m.current.world.rotation[bone('hand_r')]] as unknown as Quat, turn = [...b.turn!] as unknown as Quat, step = 0, slide = 0, round = 0
   const down = m.putDown()
-  until(m, down, () => { low = Math.min(low, b.at[1]); up = Math.max(up, b.at[1] - low); step = Math.max(step, Math.abs(b.at[1] - was)); was = b.at[1] })
+  until(m, down, () => {
+    low = Math.min(low, b.at[1])
+    up = Math.max(up, b.at[1] - low)
+    step = Math.max(step, Math.abs(b.at[1] - was[1]))
+    // what it goes further than the hand that has it
+    slide = Math.max(slide, Math.hypot(b.at[0] - was[0], b.at[2] - was[2]) - Math.hypot(...hand().map((v, k) => v - held[k])))
+    // and what it turns more than that
+    round = Math.max(round, turned(b.turn!, turn) - turned(m.current.world.rotation[bone('hand_r')], palm))
+    was = [...b.at]
+    held = [...hand()]
+    palm = [...m.current.world.rotation[bone('hand_r')]] as unknown as Quat
+    turn = [...b.turn!] as unknown as Quat
+  })
   expect(down.state).toBe('done')
   expect(b.at[1]).toBeCloseTo(size[1] / 2, 2)
   expect(up).toBeLessThan(0.06)
   expect(step).toBeLessThan(0.035)
+  expect(slide).toBeLessThan(0.012)
+  expect(round).toBeLessThan(6)
+  expect(turned(b.turn!, [0, Math.sin(b.yaw / 2), 0, Math.cos(b.yaw / 2)])).toBeLessThan(0.5)
 })
 
 test.each(['put', 'take'] as const)('on the stairs nothing is %s: the answer says so, and they go on up', (what) => {

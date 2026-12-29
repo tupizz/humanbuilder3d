@@ -29,11 +29,11 @@ export interface Actions {
   stairs: { direction: 'up' | 'down'; riser?: number; count?: number }
   /**
    * Takes something from the floor before the feet: with both hands before the belly, on to a shoulder, or in one hand. Without `thing` it is the one they have, on its way
-   * from the belly to the shoulder. `side` is the right one unless told otherwise. What weighs too much ends the job at once, and so does a flight of stairs: `job.error` says the limit, and what they were doing goes on. For the width and the depth of a box they stop first.
+   * from the belly to the shoulder. `side` is the right one unless told otherwise. What weighs too much ends the job at once, and so does a flight of stairs, up to half a meter from it: `job.error` says the limit, and what they were doing goes on. For the width and the depth of a box they stop first.
    * A lift that is under way is finished whatever comes next.
    */
   take: { thing?: Load; to?: 'belly' | 'shoulder' | 'hand'; side?: 'left' | 'right' }
-  /** Puts down on the floor before the feet what they have. Not on stairs. */
+  /** Puts down on the floor before the feet what they have. Not on stairs, nor within half a meter of them. */
   put: Record<never, never>
   /** Stops and stands. */
   stop: Record<never, never>

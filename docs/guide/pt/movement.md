@@ -143,12 +143,12 @@ await ana.do('take', { thing: { size: [0.08, 0.12, 0.08], mass: 1 }, to: 'hand' 
 ```
 
 - `'belly'` é com as duas mãos, na frente da barriga. É o que acontece sem `to`.
-- `'shoulder'` é em um dos ombros. Quem já tem uma caixa na frente da barriga leva ao ombro com `do('take', { to: 'shoulder' })`.
+- `'shoulder'` é em um dos ombros, para uma caixa de uma mão de comprimento ou mais. Quem já tem uma caixa na frente da barriga leva ao ombro com `do('take', { to: 'shoulder' })`.
 - `'hand'` serve para algo pequeno, em uma mão só.
 
 Com as duas mãos ocupadas ninguém corre, agacha ou usa a escada, e `speed` não faz ninguém andar mais rápido do que se anda.
 Com algo em uma mão só a pessoa corre e usa a escada, mas não agacha.
-Na escada ninguém pega nem larga nada.
+Na escada ninguém pega nem larga nada. Depois de um lance, faça a pessoa andar mais meio metro antes de pedir.
 O que não dá para fazer termina como `'interrupted'`, e o que a pessoa estava fazendo continua.
 Só para a largura e a profundidade de uma caixa ela para antes, porque isso depende de como está de pé.
 `job.error.message` diz o motivo e, para o que é pesado ou grande demais, até quanto a pessoa consegue.

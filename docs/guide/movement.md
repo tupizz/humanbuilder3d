@@ -143,12 +143,12 @@ await ana.do('take', { thing: { size: [0.08, 0.12, 0.08], mass: 1 }, to: 'hand' 
 ```
 
 - `'belly'` is with both hands, before the belly. It is what happens when you leave `to` out.
-- `'shoulder'` is on one shoulder. Somebody who has a box before the belly takes it up with `do('take', { to: 'shoulder' })`.
+- `'shoulder'` is on one shoulder, for a box as long as a hand or longer. Somebody who has a box before the belly takes it up with `do('take', { to: 'shoulder' })`.
 - `'hand'` is for something small in one hand.
 
 With both hands full nobody runs, crouches or takes stairs, and `speed` makes a walk no faster than people walk.
 With something in one hand they run and take stairs, but do not crouch.
-Nothing is taken or put down on stairs.
+Nothing is taken or put down on stairs. After a flight, let them walk half a meter on before you ask.
 What cannot be done ends as `'interrupted'`, and what they were doing goes on.
 Only for the width and the depth of a box they stop first, because these depend on how they stand.
 `job.error.message` says why, and for what is too heavy or too large how much would do.
