@@ -258,6 +258,8 @@ export class People {
   }
   /** Something that is asked of whoever is on their way: it begins once they stand. */
   private first?: { is: Wish; begin(): void }
+    // from somewhat above two metres a second on people run, and with a box nobody does
+    if (full && c.action === 'walk' && c.speed !== undefined) c = { ...c, speed: Math.min(c.speed, this.runSpeed) }
   private leaves() {
     if (this.first) this.first.is.state = 'dropped'
     this.first = undefined
