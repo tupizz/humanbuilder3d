@@ -24,7 +24,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   let count = 0
   const after = (count: number, seed: number): PersonOptions => NEXT[count] ?? { seed: next(seed) }
   const upcoming = (from: Person) => { const a = createPerson(after(count, from.seed)); return [a, createPerson(after(count + 1, a.seed))] }
-  await people.prepare([person], { scene, progress: ({ share }) => progress({ part: 'people', share }) })
+  await people.prepare([person], { scene, sooner: true, progress: ({ share }) => progress({ part: 'people', share }) })
   const human: Human = await people.add(person)
   const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
   frame()
@@ -34,6 +34,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   studio.onFrame((ms) => {
     if (!live) return people.step(0)
     people.update(ms)
+    // for whoever measures the page: when the first step came
+    if (!canvas.dataset.walked && human.speed > 0.05) canvas.dataset.walked = String(performance.now())
     // whoever walks stays before the camera, and whoever stands keeps their feet on the ground
     const [x, , z] = human.at, { position } = people.object
     if (walks || human.speed > 0.05) position.set(spot[0] - x, 0, spot[1] - z)
@@ -59,7 +61,11 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     put(age, person.age, `${Math.round(person.age)} ${portuguese ? 'anos' : 'years'}`)
     code.innerHTML = paint(program(person, options, walks), 'ts')
   }
-  const say = () => void (walks ? human.do('walk', { heading: 0 }) : human.stop())
+  /** Whoever is asked to walk before their clothes know how to stands until then; the button says that it was heard. */
+  const say = async () => {
+    if (walks) await human.ready
+    walks ? human.do('walk', { heading: 0 }) : human.stop()
+  }
   /** One after the other: while a finger moves, each new body shows before the next is asked for. */
   let shown = person, busy = false
   /** Who is on the screen, for whoever films the page. */
@@ -74,7 +80,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
         await people.change(human, next)
         shown = next
         mark()
-        if (walks) say()
+        if (walks) void say()
       }
     } finally { busy = false }
   }
@@ -114,7 +120,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     walk.setAttribute('aria-pressed', String(walks))
     walk.textContent = walks ? walk.dataset.on! : walk.dataset.off!
     tell()
-    say()
+    void say()
   })
   hero.querySelector('#another')!.addEventListener('click', async () => {
     clearTimeout(calm)
@@ -132,7 +138,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     restOutOfSight(canvas, studio)
     fewerPixels(studio)
     tell()
-    // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then
-    void ahead()
+    // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then,
+    // but the one here learns to move first
+    void human.ready.then(ahead)
   }
 }

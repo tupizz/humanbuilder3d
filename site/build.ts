@@ -53,7 +53,7 @@ export function site(): Plugin {
     enforce: 'pre',
     config: (_, { command }) => ({
       appType: 'mpa',
-      resolve: { alias: [{ find: /^humanbuilder3d\/three$/, replacement: join(root, 'src/three/index.ts') }, { find: /^humanbuilder3d$/, replacement: join(root, 'src/index.ts') }] },
+      resolve: { alias: [{ find: /^humanbuilder3d\/early$/, replacement: join(root, 'src/early.ts') }, { find: /^humanbuilder3d\/three$/, replacement: join(root, 'src/three/index.ts') }, { find: /^humanbuilder3d$/, replacement: join(root, 'src/index.ts') }] },
       ...(command === 'build' && { build: { rolldownOptions: { input: [...ids.keys()] } } }),
     }),
     resolveId: (id) => (ids.has(id) ? id : undefined),

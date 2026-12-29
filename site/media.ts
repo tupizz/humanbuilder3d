@@ -220,6 +220,7 @@ try {
     const own = await createServer({
       root, configFile: false, logLevel: 'error', cacheDir: join(import.meta.dirname, '../out/vite', name), server: { port: 0, host: '127.0.0.1', fs: { strict: false } },
       resolve: { alias: [
+        { find: /^humanbuilder3d\/early$/, replacement: join(import.meta.dirname, '../src/early.ts') },
         { find: /^humanbuilder3d\/three$/, replacement: join(import.meta.dirname, '../src/three/index.ts') },
         ...(reacts ? [{ find: /^(react|react-dom|@react-three\/fiber)(\/.*)?$/, replacement: `${react}/node_modules/$1$2` }] : []),
       ], dedupe: ['three'] },

@@ -70,16 +70,16 @@ export function createMaking(hero: HTMLElement) {
     async done(): Promise<void> {
       if (ended) return
       ended = true
-      slide(1, 320)
-      if (!calm.matches) await new Promise((next) => setTimeout(next, 340))
+      slide(1, 300)
+      if (!calm.matches) await new Promise((next) => setTimeout(next, 320))
       said.textContent = said.dataset.ready!
     },
   }
 }
 
-/** Thirty pictures in a row in time, behind the picture that is still there; a slow machine is not kept waiting for them. */
+/** Four pictures in a row in time, behind the picture that is still there; a slow machine is not kept waiting for them. */
 export const steady = (progress: (step: { part: Part; share: number }) => void) => new Promise<void>((done) => {
-  const GOOD = 30, SLOW = 1000 / 45, LONGEST = 4000, began = performance.now()
+  const GOOD = 4, SLOW = 1000 / 45, LONGEST = 4000, began = performance.now()
   let good = 0, last = began
   const count = (now: number) => {
     good = now - last < SLOW ? good + 1 : 0

@@ -1,6 +1,10 @@
 /** The start: words and picture stand first, then the scene comes in behind them, ready in every part before anybody sees it. */
 import '../copy.ts'
+import { early } from 'humanbuilder3d/early'
 import { createMaking, soon } from './making.ts'
+
+// the longest part of the wait is work on other threads, which need neither the page nor three.js
+early()
 
 const root = document.documentElement, hero = document.querySelector<HTMLElement>('.hero')!, failed = hero.querySelector<HTMLElement>('.failed')!
 const making = createMaking(hero)
@@ -21,10 +25,10 @@ requestAnimationFrame(() => setTimeout(async () => {
     const { open } = await import('./scene.ts')
     const show = await Promise.race([open(hero, making.progress), making.patience()])
     clearTimeout(enough)
-    await making.done()
+    // the picture is finished while the person comes in over it
     root.classList.add('shown')
-    // they move only once the picture is covered, so that nobody is seen twice
-    await new Promise((next) => setTimeout(next, 320))
+    // they move only once it is covered, so that nobody is seen twice
+    await making.done()
     root.classList.add('gone')
     show()
     settle()
