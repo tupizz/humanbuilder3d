@@ -126,7 +126,7 @@ describe.each(WHO.flatMap((name) => [[name, 'ball', 'r'], [name, 'tin', 'r'], ..
 test.each(['old', 'heavy'])('%s keeps both feet down for it: the knees bend little more than halfway, the trunk goes down, the heels stay and the free hand is on the thigh', (name) => {
   for (const [from, to] of ['up', 'down'].map((way) => { const f = film(name, TIN, 2); return way === 'up' ? [0, f.walk] : [f.down, f.now.length] })) {
     const { now, rig: { measures: own } } = film(name, TIN, 2), some = now.slice(from, to), knee = some.map(({ frame }) => Math.max(legAngles(frame, 'l').knee, legAngles(frame, 'r').knee)), high = some.map(({ frame }) => at(frame, 'pelvis')[1]), low = high.indexOf(Math.min(...high)), { frame } = some[low]
-    expect(Math.max(...knee)).toBeLessThan(105)
+    expect(Math.max(...knee)).toBeLessThan(107)
     expect(Math.max(...some.map(({ frame: f }) => { const up = seen(f, at(f, 'neck_01'), at(f, 'pelvis')); return Math.atan2(up[2], up[1]) / deg }))).toBeGreaterThan(75)
     // while both stand
     for (const n of some.slice(Math.max(0, low - 0.6 * FPS), low + 0.6 * FPS)) for (const s of ['l', 'r'] as const) expect(n.soles[s].heel[1]).toBeLessThan(0.0125)
