@@ -107,7 +107,7 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const tight = (l: number) => +snug * smooth(hip + 0.1, hip + 0.16, y0 + l * dy)
   // the waistband of the trousers and the cloth under it carry the shirt as well
   const carried = (l: number) => (snug ? 0 : OVER * smooth(hip + 0.17, hip + 0.09, y0 + l * dy))
-  const hung = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l) + carried(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy), trunk = snug ? hung : spanned(hung, SINK)
+  const hung = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l) + carried(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy), trunk = snug ? hung : round(spanned(hung, SINK))
 
   // how far the cloth stands off the skin, and where the chest stands out
   const bare = new Float32Array(NT * NY); for (let i = 0; i < spread.length; i += 3) { const k = spread[i + 1] * NT + spread[i]; bare[k] = Math.max(bare[k], spread[i + 2]) }

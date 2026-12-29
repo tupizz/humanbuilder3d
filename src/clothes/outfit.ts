@@ -85,6 +85,9 @@ const SHOVE = { out: 0.014, up: 0.018 }
 /** How far it then stands off the throat and the nape, metres. */
 const LOOSE = 0.01
 
+/** How far a shirt stands at most off the skin that it lies down on in a deep bend, metres: further out the two sides of the seat would push it into each other. */
+const SEATED = 0.03
+
 /** A number for each of so many vertices, some at a time. */
 function* each(count: number, of: (v: number) => number): Generator<void, Float32Array<ArrayBuffer>> {
   const out: Float32Array<ArrayBuffer> = new Float32Array(count)
@@ -118,7 +121,7 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
   yield
   // over the seat it stands off as the trousers do, and comes back to the skin along an uneven line
   const near = Float32Array.from({ length: shirt.outer }, (_, v) => { const a = Math.atan2(P[v * 3], -P[v * 3 + 2]), high = 0.14 + 0.03 * Math.sin(3 * a + 0.7) + 0.02 * Math.sin(7 * a); return free[v] ? 1 : smooth(hips + 0.03 + high, hips + 0.01, P[v * 3 + 1]) }), stand = Float32Array.from(free, (f) => (f ? 0.03 : 0.005))
-  const overSkin = yield* rider(shirt, joined.positions, joined.normals, stand, firm, Infinity, grip), beneath = yield* rider(trousers, joined.positions, joined.normals, keep, whole, 0.01, say, tied(trousers))
+  const overSkin = yield* rider(shirt, joined.positions, joined.normals, stand, firm, SEATED, grip), beneath = yield* rider(trousers, joined.positions, joined.normals, keep, whole, 0.01, say, tied(trousers))
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
   const lap = yield* gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
   // and its back comes up with the back that bends
