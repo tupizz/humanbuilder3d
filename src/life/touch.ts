@@ -47,6 +47,8 @@ const SWIFT = 2.8
 const PARTING = 3.6
 /** ticks between two searches; the correction is eased in between */
 const EVERY = 2
+/** radians a second at most, shoulder and elbow together, of an arm whose hand has the other elbow in it */
+const HOLDING = 0.25
 /** how much more an arm holds on to the pose solved for its body than while that is solved: else it creeps along the cloth to where the round forms are wrong */
 const STAY = 3
 /** how much more the upper arm of a hand at the chin holds on to its place on the trunk than the rest of the arm: the elbow rests in the other hand while the head moves */
@@ -735,17 +737,17 @@ export class Touch {
       this.pace[i] = clamp(pushed, -FASTEST, FASTEST)
       return v + this.pace[i] * dt
     })
-    const slow = this.slower(wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i))), SWIFT * dt), q = this.slower(this.part(scene, this.clear(scene, slow)), PARTING * dt)
+    const slow = this.slower(wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i))), [SWIFT * dt, SWIFT * dt]), held = SIDES.map((s, i) => mix(PARTING, HOLDING, touching(hold[s].cross) * touching(hold[SIDES[1 - i]].face)) * dt), q = this.slower(this.part(scene, this.clear(scene, slow)), held)
     this.last = q
     this.kept = q.map((v, i) => v - wish[i])
     return { l: { ...l, ...armOf(q, 0), ...this.clasping(scene, q, 0) }, r: { ...r, ...armOf(q, N), ...this.clasping(scene, q, 1) } }
   }
 
-  /** No arm turns by more than `most` since the tick before. */
-  private slower(q: number[], most: number): number[] {
+  /** Neither arm turns by more than its share of `most` since the tick before. */
+  private slower(q: number[], most: number[]): number[] {
     const { last } = this
     if (!last) return q
-    const share = [0, N].map((s) => Math.min(1, most / (Math.hypot(q[s] - last[s], q[s + 1] - last[s + 1]) + Math.abs(q[s + 2] - last[s + 2]) / 2 + Math.abs(q[s + 3] - last[s + 3]) + 1e-9)))
+    const share = [0, N].map((s, arm) => Math.min(1, most[arm] / (Math.hypot(q[s] - last[s], q[s + 1] - last[s + 1]) + Math.abs(q[s + 2] - last[s + 2]) / 2 + Math.abs(q[s + 3] - last[s + 3]) + 1e-9)))
     return q.map((v, i) => mix(last[i], v, share[i < N ? 0 : 1]))
   }
 
