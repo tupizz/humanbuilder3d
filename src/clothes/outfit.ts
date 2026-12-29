@@ -148,7 +148,7 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
   const deep = collar.map((c) => c[2]), nape = Math.min(...deep), throat = Math.max(...deep)
   const ring = Float32Array.from({ length: shirt.outer }, (_, v) => {
     const [x, y, z] = P.subarray(v * 3, v * 3 + 3), far = Math.min(...collar.map((c) => Math.hypot(c[0] - x, c[1] - y, c[2] - z)))
-    return smooth(0.04 + 0.2 * smooth(1.5 * wing, 0.2 * wing, Math.abs(x)), 0, far)
+    return smooth(0.085 + 0.155 * smooth(1.5 * wing, 0.2 * wing, Math.abs(x)), 0, far)
   })
   const carry = (posed: Float32Array, m: Float64Array, much: number) => {
     if (!much) return
