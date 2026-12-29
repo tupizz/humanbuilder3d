@@ -7,7 +7,7 @@ import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { ARM, at, smooth, type Body, type Garment } from './drape.ts'
 import { unroll, type Live, type Relief } from './relief.ts'
-import { balls, bent, clear, flexed, gathered, hung, lifted, onLap, raised, resting, rider, taut, tucked, yielding, atOnce } from './ride.ts'
+import { balls, bent, clear, flexed, gathered, hung, lifted, onLap, raised, resting, rider, taut, tucked, yielding, atOnce, type Ball } from './ride.ts'
 import { drapeShirt, shirtPattern, type Shirt, type Tee } from './shirt.ts'
 import { drapeTrousers, tied, trouserPattern, type Legs, type Trousers } from './trousers.ts'
 
@@ -159,7 +159,9 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle, r
   }
   const [pelvis, chest] = [at('pelvis'), at('spine_03')], legs = ['l', 'r'].map((s) => [at(`thigh_${s}`), at(`calf_${s}`), at(`foot_${s}`)]), arms = ['l', 'r'].map((s) => [at(`upperarm_${s}`), at(`lowerarm_${s}`)])
   // an arm that hangs presses the loose side of the shirt in, down to the trousers and the skin
-  const bare = ['l', 'r'].map((s) => balls(joined, rest, [`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `middle_01_${s}`].map(at), (b) => ARM.has(b) && BONES[b].endsWith(`_${s}`), 0.42))
+  const bare: Ball[][] = []
+  for (const s of ['l', 'r']) bare.push(yield* balls(joined, rest, [`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, `middle_01_${s}`].map(at), (b) => ARM.has(b) && BONES[b].endsWith(`_${s}`), 0.42))
+  yield
   const yields = yielding(shirt, bare, yield* each(shirt.outer, (v) => smooth(0.3, 0.05, shirt.arm[v])), yield* each(shirt.outer, (v) => 0.006 + 0.014 * smooth(hips + 0.15, hips + 0.09, P[v * 3 + 1])), yield* each(shirt.outer, (v) => 0.02 + 0.015 * smooth(hips + 0.08, hips + 0.3, P[v * 3 + 1])))
   // raised arms draw the hem up, most at the sides, and let the sleeves slide towards the shoulders
   const hem = relief.low, half = relief.high - hem
