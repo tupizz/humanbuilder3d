@@ -36,7 +36,8 @@ stage.controls.enableDamping = false
 stage.controls.minDistance = 0.01
 stage.rig.lock(true)
 
-const file = (path: string) => bytes(new URL(`../../${path}`, import.meta.url))
+// written with +: Vite turns a template here into a list of modules, and the data are none
+const file = (path: string) => bytes(new URL('../../' + path, import.meta.url))
 const [skin, folds, neck, base] = await Promise.all([file('body/data/person-2.bin').then(readSkin), file('body/data/folds-2.bin').then(readFolds), file('person/data/neck-1.bin').then(unpack), file('head/data/head-1.bin').then(unpack).then(prepareBase)])
 const plan = refineNeck(planNeck(neck, base.surfaces.skin, skin), skin), LID = Object.keys(LIDS) as Lid[]
 folding(look.skin.material)
