@@ -8,7 +8,7 @@ import { writePng } from '../preview/png.ts'
 import { render } from '../preview/raster.ts'
 import { sheets } from './people.ts'
 
-const [out, tall, turns, seeds, how = ''] = process.argv.slice(2), levels: (Onto | undefined)[] = [undefined, ...(await readLevels(readFileSync(new URL('../../src/levels/data/levels-1.bin', import.meta.url))))]
+const [out, tall, turns, seeds, how = ''] = process.argv.slice(2), levels: (Onto | undefined)[] = [undefined, ...(await readLevels(readFileSync(new URL('../../src/levels/data/levels-1.bin', import.meta.url)))).levels]
 const TONE = { body: [0.45, 0.3, 0.22], head: [0.45, 0.3, 0.22], shirt: [0.5, 0.55, 0.6], trousers: [0.16, 0.2, 0.3] }, rows: Uint8Array[][] = [], head = how === 'head'
 let wide = 0, high = 0
 for (const seed of seeds.split(',').map(Number)) {

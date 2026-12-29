@@ -13,6 +13,7 @@ import { buildHair, type HairData } from '../hair/build.ts'
 import { prepareBase } from '../head/base/face.ts'
 import { unpack } from '../head/base/file.ts'
 import { readLevels } from '../levels/file.ts'
+import { misfits, signed } from '../levels/sign.ts'
 import type { Onto } from '../levels/thin.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
@@ -43,12 +44,16 @@ async function open(files: Record<FileName, string>, follows = false) {
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Error(`${files[name]} answered with something that is not ${name}.`)
     return bytes
   }
-  const [body, base, neck, folds, levels] = await Promise.all([read('person-2.bin').then(readSkin), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), follows ? [] : read('levels-1.bin').then(readLevels)])
+  const [body, base, neck, folds, thinner] = await Promise.all([read('person-2.bin').then(readSkin), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), follows ? undefined : read('levels-1.bin').then(readLevels)])
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
-  if (!follows) answer({ fixed: { plan, mark: body.worn.mark, atlas: lockAtlas(), folds, levels } })
   let known: Cut | undefined
   const cut = () => (known ??= middleCut(body))
-  if (!follows) cut()
+  if (thinner) {
+    const wrong = misfits(thinner.signs, signed(body, base, plan, cut()))
+    // torn clothes would be worse than slow ones: everybody is drawn whole at every distance
+    if (wrong.length) console.error(`levels-1.bin was made for another net (${wrong.join(', ')}) and is left out: run tools/levels/bake.ts again.`)
+    answer({ fixed: { plan, mark: body.worn.mark, atlas: lockAtlas(), folds, levels: wrong.length ? [] : thinner.levels } })
+  }
   return { body, base, plan, folds, cut }
 }
 

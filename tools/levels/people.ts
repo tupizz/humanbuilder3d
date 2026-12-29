@@ -20,7 +20,7 @@ import { shapeWhole } from '../../src/person/whole.ts'
 const file = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url))
 export const data = await readSkin(file('body/data/person-2.bin')), base = prepareBase(await unpack(file('head/data/head-1.bin'))), folds = await readFolds(file('body/data/folds-2.bin'))
 export const plan = refineNeck(planNeck(await unpack(file('person/data/neck-1.bin')), base.surfaces.skin, data), data), mark = data.worn.mark
-const cut = middleCut(data)
+export const cut = middleCut(data)
 
 export interface Worn { positions: Float32Array; indices: Uint32Array; skinIndex: ArrayLike<number>; skinWeight: ArrayLike<number> }
 /** What is drawn of a person, surface by surface. */

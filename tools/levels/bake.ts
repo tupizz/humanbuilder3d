@@ -6,10 +6,11 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { MARK } from '../../src/body/skin.ts'
 import { Region } from '../../src/head/cage.ts'
+import { signed } from '../../src/levels/sign.ts'
 import { SHEETS, type Sheet } from '../../src/levels/thin.ts'
 import { createPerson } from '../../src/person/person.ts'
 import { reduce } from '../crowd/reduce.ts'
-import { base, mark, plan, sheets } from './people.ts'
+import { base, cut, data, mark, plan, sheets } from './people.ts'
 
 /** Triangles of a whole person, eyes and hair aside: reduced and far. */
 export const TARGETS = [12000, 3300]
@@ -98,7 +99,7 @@ TARGETS.forEach((target, l) => {
 })
 
 // each point as the step back to where it goes, which packs far better
-const names = Object.keys(arrays), text = JSON.stringify(Object.fromEntries(names.map((n) => [n, arrays[n].length]))), index = text.padEnd(Math.ceil(text.length / 4) * 4), head = Buffer.alloc(4)
+const names = Object.keys(arrays), text = JSON.stringify({ sizes: Object.fromEntries(names.map((n) => [n, arrays[n].length])), signs: signed(data, base, plan, cut) }), index = text.padEnd(Math.ceil(text.length / 4) * 4), head = Buffer.alloc(4)
 head.writeUInt32LE(index.length)
 const steps = names.map((n) => Buffer.from(Uint16Array.from(arrays[n], (to, v) => (v - to) & 65535).buffer))
 const out = new URL('../../src/levels/data/', import.meta.url), bytes = gzipSync(Buffer.concat([head, Buffer.from(index), ...steps]), { level: 9 })
