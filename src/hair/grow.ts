@@ -1339,8 +1339,8 @@ function growShort(g: Growth): Strand[] {
   if (scalp.density(scalp.whorl) > 0.6 && spec.way !== 'back') {
     const middle = scalp.world(scalp.whorl), most = lengthAt(scalp.whorl)
     // Where the crown has begun to thin, hair lying over it would be a tuft by itself.
-    const lies = curly ? Number(spec.crown === 0) : 1 - smoothstep(0, 0.2, spec.crown)
-    if (!curly) for (const { root, q } of spread(g, 9000, 'hair.middle', (q) => (lies ? lies * smoothstep(CUT * 0.8, CUT * 1.3, most) : 0.4 * scalp.density(q) ** 2) * smoothstep(24, lies ? 18 : 8, fromWhorl(q)))) {
+    const lies = Number(spec.crown < (curly ? 1e-6 : 0.02))
+    if (!curly) for (const { root, q } of spread(g, 9000, 'hair.middle', (q) => (lies ? smoothstep(CUT * 0.8, CUT * 1.3, most) : 0.4 * scalp.density(q) ** 2) * smoothstep(24, lies ? 18 : 8, fromWhorl(q)))) {
       if (!lies) push(walk(g, root, 7 + 12 * random.next(), 0.6 + 2 * random.next(), 2, 0.4, 0.6 * random.normal()), 0.08, Column.hair, 0, 0.25)
       else push(walk(g, root, Math.min(20, most), 1 + 1.2 * random.next(), 2, 0.3, 0.9 * random.normal()), leaves ? 3.5 : 6, leaves ? Column.lock : Column.full, 0, 0.7, shade(q) + 0.3 * (random.next() - 0.5))
     }
