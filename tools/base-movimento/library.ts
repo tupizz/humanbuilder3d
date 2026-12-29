@@ -1,6 +1,6 @@
 /**
  * Films people whom the library itself makes and moves, without the tab of movement.
- *   node tools/base-movimento/library.ts <folder for the films> [--root <checkout>] [--who 1,2] [--what walk,run,turn,crouch,stairs]
+ *   node tools/base-movimento/library.ts <folder for the films> [--root <checkout>] [--who 1,2] [--what walk,run,turn,crouch,stairs,box,box-light]
  * `--root` serves another checkout with this same page, for a side by side of two versions.
  */
 import { spawn } from 'node:child_process'
@@ -26,6 +26,10 @@ try {
   await page.goto(`${server.resolvedUrls!.local[0]}tools/base-movimento/library.html`)
   await page.waitForFunction('window.READY === true', undefined, { timeout: 180000 })
   for (const who of values.who.split(',').map(Number)) for (const what of values.what.split(',')) {
+    if (what.startsWith('box')) {
+      // once to know where the box will lie, and again for the film
+      await page.evaluate(async ([w, d]) => { const p = window as unknown as { forget(): void; begin(w: number, d: string): Promise<number>; where(): number[] }; p.forget(); await p.begin(w, d); p.where() }, [who - 1, what] as [number, string])
+    }
     const count = await page.evaluate(([w, d]) => (window as unknown as { begin(w: number, d: string): Promise<number> }).begin(w, d), [who - 1, what] as [number, string])
     const film = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', '30', '-i', '-', '-c:v', 'libx264', '-threads', '2', '-crf', '18', '-pix_fmt', 'yuv420p', join(out, `${what}${who}.mp4`)], { stdio: ['pipe', 'inherit', 'inherit'] })
     const ended = new Promise((r) => film.on('close', r))
@@ -33,7 +37,7 @@ try {
       const shots = await page.evaluate((k) => (window as unknown as { shots(k: number): Promise<string[]> }).shots(k), 30)
       for (const s of shots) film.stdin.write(Buffer.from(s, 'base64'))
       n += shots.length
-      if (shots.length < 30) { if (n < count - 1) problems.add(`${what}${who}: ${n} pictures of ${count}`); break }
+      if (shots.length < 30) { if (n < count - 1 && !what.startsWith('box')) problems.add(`${what}${who}: ${n} pictures of ${count}`); break }
     }
     film.stdin.end()
     if (await ended) throw new Error(`ffmpeg could not write ${what}${who}`)
