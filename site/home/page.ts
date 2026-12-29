@@ -46,7 +46,7 @@ const SHOWS: Show[] = [
 const show = ({ id, to, files, film, ...told }: Show, lang: Lang) => {
   const [title, text] = told[lang], image = (file: string, w: number, h: number) => `<img src="/site/media/${file}" alt="${title}${files.length > 2 && !film ? ` ${file.replace(/^\w+-|\.webp/g, '')}` : ''}" width="${w}" height="${h}" loading="lazy" />`
   const seen = film ? `<video src="/site/media/${files[0]}" poster="/site/media/${files[1]}" width="${film[0]}" height="${film[1]}" muted loop playsinline preload="none" aria-label="${title}"></video>` : files.length > 1 ? `<div class="heads" tabindex="0">${files.map((f) => image(f, 480, 600)).join('')}</div>` : image(files[0], 1440, 720)
-  return `<section class="show ${id}">${seen}<div><h2>${title}</h2><p>${text}</p><a href="${to}">${lang === 'pt' ? 'Como fazer' : 'How to'}</a></div></section>`
+  return `<section class="show ${id}">${seen}<div><h2>${title}</h2><p>${text}</p><a href="${lang === 'pt' ? '/pt' : ''}${to}">${lang === 'pt' ? 'Como fazer' : 'How to'}</a></div></section>`
 }
 const LIMITS: Record<Lang, string[]> = {
   en: ['Adults only, from 18 to 90.', 'The renderer must be a <code>WebGPURenderer</code>. It also runs in browsers that only have WebGL 2.', 'Nothing has been measured on a phone yet.', 'Carrying things and crowds are planned, not made.'],
