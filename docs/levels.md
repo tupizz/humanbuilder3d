@@ -7,8 +7,8 @@ Only the list of triangles changes.
 | Version | Height in the picture | Triangles of skin, clothes and shoes | Folds and cloth are worked out again |
 | --- | --- | --- | --- |
 | Near | above 560 pixels | about 52,000 | in every frame |
-| Reduced | 125 to 560 pixels | about 11,800 | when they would be half a pixel off |
-| Far | below 125 pixels | about 3,400 | when they would be half a pixel off |
+| Reduced | 125 to 560 pixels | about 11,900 | when they would be half a pixel off |
+| Far | below 125 pixels | about 3,300 | when they would be half a pixel off |
 
 The way back happens at 620 and at 145 pixels, so nobody flickers between two versions.
 The pixels are those of the screen, not of CSS.
@@ -83,7 +83,10 @@ For thirty people and more the way is the crowd, not the package: a hundred of i
 ```sh
 node tools/levels/look.ts out/look.png 560 20,180 31,32        # clay, dressed for the pose, without a browser: near, reduced, far
 node tools/levels/film.ts change out/change                    # both changes of twelve people from four sides
-node tools/levels/film.ts away out/away.mp4 0                  # one of the twelve walks away
+node tools/levels/film.ts builds out/builds                    # a man and a woman of each build at both changes, on their feet and in a crouch
+node tools/levels/film.ts costs out/costs.json                 # triangles, draw calls and shader programs of those six
+node tools/levels/film.ts street out/street.png                # ten people from 4 to 62 m away
+node tools/levels/film.ts away out/away.mp4 0                  # one of the twelve walks away, and with `7.5 0 back` comes back
 node tools/levels/film.ts time out/time.json                   # 1, 10 and 50 people
 node tools/levels/film.ts goal                                 # ten reduced people against the goal of 8 ms
 ```

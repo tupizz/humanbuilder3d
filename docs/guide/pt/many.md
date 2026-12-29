@@ -163,8 +163,30 @@ A placa de vídeo fica de fora dessa conta, então observe também a taxa de qua
 
 ## Distância
 
-Ainda não há versões mais leves de uma pessoa para a distância.
-Alguém longe tem o mesmo corpo de alguém perto, e se move por completo mesmo quando a câmera não vê.
-Por enquanto, remova as pessoas que estão longe e adicione de novo quando chegarem perto.
+Quem aparece pequeno na imagem é desenhado com menos triângulos, e você não precisa ligar nada:
+
+```ts
+for (const [i, seed] of [11, 12, 13, 14].entries()) {
+  const guest = await people.add({ seed }, { at: [i - 1.5, 0, -12 * i] })
+  guest.do('walk', { heading: 0 })
+}
+```
+
+A primeira destas quatro pessoas está perto, e as outras usam versões mais leves até chegarem mais perto.
+
+| Versão | Altura da pessoa na tela | Triângulos de pele, roupa e sapatos |
+| --- | --- | --- |
+| De perto | acima de 560 pontos | cerca de 52.000 |
+| Reduzida | de 125 a 560 pontos | cerca de 11.900 |
+| Distante | abaixo de 125 pontos | cerca de 3.300 |
+
+São os pontos físicos da tela, não os pixels do CSS.
+Na volta a troca acontece um pouco depois, em 145 e em 620 pontos, para ninguém piscar entre duas versões.
+As três são a mesma pessoa, com os mesmos ossos e a mesma roupa, então ela continua andando durante a troca.
+A roupa e as dobras da pele de quem está pequeno só são refeitas quando ficariam meio ponto fora do lugar.
+
+Quem está atrás da câmera continua se movendo.
+A versão mais leve poupa trabalho em cada imagem, mas não poupa memória nem download.
+Com uma `OrthographicCamera`, todos ficam na versão de perto.
 
 Multidões estão nos planos.

@@ -163,8 +163,30 @@ It leaves out the graphics card, so watch the frame rate as well.
 
 ## Distance
 
-There are no lighter versions of a person for the distance yet.
-Somebody far away has the same body as somebody close, and is moved in full even when the camera does not see them.
-Until then, remove people who are far away, and add them again when they come near.
+Whoever is small in the picture is drawn in fewer triangles, and there is nothing to turn on:
+
+```ts
+for (const [i, seed] of [11, 12, 13, 14].entries()) {
+  const guest = await people.add({ seed }, { at: [i - 1.5, 0, -12 * i] })
+  guest.do('walk', { heading: 0 })
+}
+```
+
+The first of these four is near, and the others are drawn in lighter versions until they come closer.
+
+| Version | Height of the person on the screen | Triangles of skin, clothes and shoes |
+| --- | --- | --- |
+| Near | above 560 pixels | about 52,000 |
+| Reduced | 125 to 560 pixels | about 11,900 |
+| Far | below 125 pixels | about 3,300 |
+
+These are pixels of the screen, not of CSS.
+On the way back the change comes a little later, at 145 and 620 pixels, so nobody flickers between two versions.
+All three are the same person, with the same bones and the same clothes, so they go on walking through the change.
+The clothes and the folds of the skin of somebody small are worked out again only when they would be half a pixel off.
+
+People behind the camera are still moved.
+A lighter version saves work in every picture, but no memory and no download.
+With an `OrthographicCamera` everybody stays in the near version.
 
 Crowds are planned.
