@@ -148,7 +148,7 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
 const SAME = Math.PI / 180, BREATH = 0.2
 const alike = (a: Pose, b: Pose) => turned(a, b, BENDING) < SAME
 
-/** Meters that cloth moves for each radian of the joint that turns most, in poses it never learnt: measured while somebody crouches. */
+/** Meters that cloth moves for each radian of the joint that turns most, in poses it never learnt and while it goes over to what it learnt: 0.22 at most while somebody crouches. */
 const SWING = 0.5
 
 /** The cloth itself, with nobody in it: it outlives its meshes, so that the same person can be dressed anew without compiling a shader. */
@@ -260,7 +260,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       now = level
     },
     pose(pose, travelled, weights = {}, slack = 0) {
-      const settling = since !== undefined, off = slack && last && !settling && !start ? apart(pose) : Infinity, strange = off === Infinity
+      const settling = since !== undefined, off = slack && last && !settling && !start && !stood ? apart(pose) : Infinity, strange = off === Infinity
       const waits = slack > 0 && !bare && !!last && !settling && !start && (strange ? turned(last.pose, pose, BENDING) * SWING : off) < slack
       // cloth that is fitted to the skin needs the skin of this very pose
       const folded = body.pose(pose, travelled, weights, strange && !waits ? 0 : slack)

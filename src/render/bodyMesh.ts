@@ -157,7 +157,7 @@ const WORN: Partial<Record<number, { color: number; roughness: number }>> = {
   [MARK.sole]: { color: 0xc9c6bf, roughness: 0.8 },
 }
 
-/** Meters that seen skin folds for each radian of the joint that turns most: measured while people walk, turn, stop and crouch, never more than this. */
+/** Meters that seen skin folds for each radian of the joint that turns most: measured on dressed people who walk, turn, stop and crouch, 0.038 at most. */
 const CREASE = 0.0375
 /** Radians that the joint which turns most turns between two poses. */
 export function turned(a: Pose, b: Pose, bones?: number[]): number {

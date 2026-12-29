@@ -7,7 +7,7 @@ import { grounded } from '../body/poses.ts'
 import { relax, relaxed } from '../body/relax.ts'
 import { restJoints } from '../body/rig.ts'
 import { bone, BONES } from '../body/skeleton.ts'
-import { facing, partOf } from '../clothes/moves.ts'
+import { BENDING, facing, partOf } from '../clothes/moves.ts'
 import { outfit } from '../clothes/outfit.ts'
 import { createPerson } from '../person/person.ts'
 import { shapeWhole } from '../person/whole.ts'
@@ -77,5 +77,23 @@ describe('the skin that clothes hide', () => {
     for (let v = 0; v < all.length; v += 3) most = Math.max(most, Math.hypot(all[v] - exact[v], all[v + 1] - exact[v + 1], all[v + 2] - exact[v + 2]))
     // the folds go by steps of a hundredth of a millimeter
     expect(most).toBeLessThan(2e-4)
+  })
+})
+
+describe('clothes that learnt while somebody stood', () => {
+  it('go over to what they learnt from far away as they do close by', () => {
+    const { shape, worn } = dressed(), slack = 0.002
+    const [near, far] = [0, slack].map((slack) => {
+      const one = clothe(skinMesh(shape.body, mark, shape.measures, folds, shape.scale, {}, levels.map((l) => l.body)), worn, shape.body, shape.measures, undefined, undefined, levels), lay = Float32Array.from([...worn.shirt.positions, ...worn.trousers.positions])
+      if (slack) one.show(1)
+      // they hang 3 cm further out than they learn to
+      one.hang({ pose: swung(0), clothes: lay.map((v, i) => (i % 3 === 2 ? v + 0.03 : v)) })
+      one.pose(swung(0), 0, {}, slack)
+      one.learn({ mean: lay, shapes: [], poses: [new Float32Array(BENDING.filter((i) => !/twist|ball|pelvis/.test(BONES[i])).length * 3)], weights: [new Float32Array(0), new Float32Array(0)] })
+      for (let angle = 0; angle < 0.22; angle += 0.01) one.pose(swung(angle), 0, {}, slack)
+      return one.moved.slice()
+    })
+    expect(near.reduce((most, v) => Math.max(most, v), 0)).toBeLessThan(0.02)
+    expect(near.reduce((most, v, i) => Math.max(most, Math.abs(v - far[i])), 0)).toBeLessThan(slack)
   })
 })
