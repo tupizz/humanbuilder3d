@@ -1139,7 +1139,11 @@ function growShort(g: Growth): Strand[] {
       continue
     }
     const thick = joined(points)
-    if (thick < 0.6 && l.column < Column.coil) (l.column = random.next() < 0.3 ? Column.thin : Column.wisp), (l.width *= lerp(0.35, 1, thick))
+    // Near a bare crown even a slim lock is a chip, so its hairs lie apart.
+    if (bald && thick < 0.97 && l.column < Column.coil) {
+      singly(points, random, push)
+      continue
+    }
     const front = crosses(l.q)
     if (front > 0.3 && l.column <= Column.lock) {
       const by = scale(cross(l.root.n, normalize(sub(points[points.length - 1], points[0]))), (0.3 * l.width) / 1000)
@@ -1175,8 +1179,8 @@ function growShort(g: Growth): Strand[] {
   const fromWhorl = (q: V3) => Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
   for (const { root, q } of spread(g, 3000, 'hair.under', (q) => (curly ? 1 : 0.35 + 0.65 * smoothstep(48, 32, fromWhorl(q))) * smoothstep(spec.crown > 0 ? 0.88 : 0.7, spec.crown > 0 ? 0.99 : 0.95, scalp.density(q)) * smoothstep(CUT * 0.9, CUT * 1.4, lengthAt(q)) * smoothstep(10, 22, scalp.inside(q)))) {
     const points = walk(g, root, Math.min(24, lengthAt(q) * 1.1), 1.4 + 1.2 * random.next(), fromWhorl(q) < 45 ? 2 : 1, 0.3, 0.3 * random.normal())
-    // Straight as they are, between curls that thin out they would show as spears.
-    if (curly && spec.crown > 0 && points.some((p) => scalp.density(scalp.local(p)) < 0.985)) continue
+    // Beside a bare crown nothing lies over them, and they would show as chips.
+    if (spec.crown > 0 && points.some((p) => scalp.density(scalp.local(p)) < 0.985)) continue
     // Where it comes out from under the others at the edge its end is seen.
     const out = scalp.inside(scalp.local(points[points.length - 1])) < 14 || joined(points) < 0.6
     push(points, out ? 3 : 7, out ? Column.wisp : Column.full, 0, out ? 0.3 : 0.7, shade(q) + 0.3 * (random.next() - 0.5))
