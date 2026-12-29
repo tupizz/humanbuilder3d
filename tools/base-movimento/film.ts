@@ -66,7 +66,7 @@ for (const [name, who, kind, piece, thing, to, up] of DONE) SCENES[name] = { act
 /** Part E: a box from the floor, a walk with it in both hands, and a stop: a small one of 2 kg and a large one of 15. */
 const LOADED: [string, PersonPatch, number, number][] = [['woman', { sex: 0, age: 33, fat: 0.28, height: 1.64 }, 5, 0], ['lean', { sex: 1, age: 28, fat: 0.13, height: 1.8 }, 1, 2], ['heavy', { sex: 1, age: 45, fat: 0.42, height: 1.72 }, 14, 3], ['short', { sex: 0, age: 25, fat: 0.2, height: 1.5 }, 12, 1], ['old', { sex: 1, age: 75, fat: 0.28, height: 1.7 }, 8, 1]]
 for (const [who, patch, seed, piece] of LOADED) for (const kg of [2, 15]) SCENES[`carry-${who}-${kg}`] = {
-  actors: [{ patch, seed }], script: [[1, { action: 'walk' }], [9.6, { action: 'stop' }]], from: 0.2, to: 12, views: [SIDE, { azimuth: -32, span: 2.25 }],
+  actors: [{ patch, seed }], script: [[1, { action: 'walk' }], [12.4, { action: 'stop' }]], from: 0.2, to: 15, views: [SIDE, { azimuth: -32, span: 2.25 }],
   act: { at: 0.4, kind: 'lift', piece, thing: { ...(kg === 2 ? SMALL() : BIG()), mass: kg } },
 }
 /** What the page does with all of it, one thing into the next, beside the engine alone. */
