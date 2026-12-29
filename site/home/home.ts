@@ -8,8 +8,6 @@ early()
 
 const root = document.documentElement, hero = document.querySelector<HTMLElement>('.hero')!, failed = hero.querySelector<HTMLElement>('.failed')!
 const making = createMaking(hero)
-const KEPT = 'made-1'
-try { if (localStorage.getItem(KEPT)) root.classList.add('back') } catch { /* a browser that keeps nothing sees the bones at once */ }
 
 const panel = hero.querySelector<HTMLElement>('.panel')!
 /** Somebody who waited this long sees the finished picture. The living person takes its place whenever they come. */
@@ -33,7 +31,6 @@ requestAnimationFrame(() => setTimeout(async () => {
     show()
     settle()
     panel.inert = false
-    try { localStorage.setItem(KEPT, '1') } catch { /* next time as this time */ }
     Object.assign(window, { SHOWN: performance.now() })
   } catch (why) {
     clearTimeout(enough)

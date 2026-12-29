@@ -14,10 +14,10 @@
 .line { opacity: 0; border-top: 1.5px solid #f7f6f3; transform: translateY(var(--at, 100%)); transition: opacity 0.4s; }
 .making .bones { opacity: 0.75; }
 .making .ruler, .making .line { opacity: 1; }
-.making .clip { overflow: hidden; }
-/* somebody who was here before has the files: the bones show only if it takes longer than that */
-.back.making :is(.shade, .bones, .ruler, .line) { animation: late 0.3s 0.4s backwards; }
-@keyframes late { from { opacity: 0; } }
+/* where making.ts begins, so that the very first picture is already the beginning and nobody is seen whole and then taken away */
+.making .clip { overflow: hidden; transform: translateY(calc(var(--feet) * 100%)); }
+.making .clip img { transform: translateY(calc(var(--feet) * -100%)); }
+.making .line { --at: calc(var(--feet) * 100%); }
 @media (prefers-reduced-motion: reduce) {
   .making :is(.ruler, .line) { opacity: 0; }
   .making .bones { opacity: 0.75; }
