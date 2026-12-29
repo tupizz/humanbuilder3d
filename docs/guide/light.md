@@ -16,6 +16,7 @@ The light comes along when the camera goes round, so the face stays lit.
 
 `look` shows a place, here with 2.8 m of the world from top to bottom, seen from 30 degrees to the right, where +X is.
 Left out, it is 20 degrees.
+Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees.
 The floor fades out from 2 m to 4 m around the middle of the scene.
 The shadow covers about 2.4 m, or 4.4 m when you show 2.7 m or more, and less when you show only a face.
 Use the studio for one person or a few who stand close together.
