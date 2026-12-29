@@ -87,6 +87,8 @@ They are not a measure of a box, nor of adults.
 - Whoever uses the library says which shoulder, left or right. Without a word it is the right one.
 - A heavy box goes up from the grip below it, a light one from its sides. It rises along the chest and aside at once, until its lower edge is at the top of the chest.
   There the knees give and send it over the shoulder, and it turns lengthways and lies down.
+  How far they give follows the weight: 2 kg go up with the arms alone, and at a fifth of the own weight the knees bend by about 40 degrees more than before.
+- On the way back the box leaves the shoulder about a quarter of a second after the second hand is on it.
   Seen from ahead it never covers the face.
 - The hand on that side bears the lower edge at the front, with the fingers up along that face and the elbow down. The other hand stays on the box until it lies still, sinks at the side of the body, and swings after that, 3 degrees further from the body than without a load.
 - The trunk leans to the other side until both weights together are over the feet, by 8 degrees at most. The hips do the first half centimetre, and what is missing past 8 degrees. The head leans half as far as the trunk and looks ahead.

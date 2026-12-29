@@ -12,7 +12,7 @@ import { measure } from '../../person/measure.ts'
 import { createPerson, type PersonPatch } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { figure } from '../../../tools/preview/subjects/learned.ts'
-import { known, slide, type Moment } from '../analyse.ts'
+import { known, legAngles, slide, type Moment } from '../analyse.ts'
 import type { Frame } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
 import { createRig, type Rig } from '../solver.ts'
@@ -24,7 +24,7 @@ import { People } from './people.ts'
 const FPS = 60, deg = Math.PI / 180, SKIN = 240_000
 const SMALL: Vec3 = [0.32, 0.24, 0.24], LARGE: Vec3 = [0.46, 0.34, 0.34]
 type Side = 'l' | 'r'
-interface Now { frame: Frame; box: Thing; soles: Moment['soles'] }
+interface Now { frame: Frame; box: Thing; soles: Moment['soles']; /** seconds along the way from the belly to the shoulder, on the way there and back */ on: number }
 interface Film { rig: Rig; now: Now[]; side: Side; /** ticks: it lies up there, the walk is asked for, the stop, and that it be set down */ up: number; walk: number; stop: number; down: number }
 
 const make = (name: string) => { const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), rig = createRig(measure(own)); return { own, rig, m: new People(rig, own, known, drawOf(1)) } }
@@ -34,7 +34,7 @@ function film(name: string, size: Vec3, mass: number, side?: Side): Film {
   const key = JSON.stringify([name, size, mass, side]), had = films.get(key)
   if (had) return had
   const { rig, m } = make(name), box: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }, now: Now[] = []
-  const go = (n: number) => { for (let i = 0; i < n * FPS; i++) { const frame = m.advance(1 / FPS); now.push({ frame, box: { ...box, at: [...box.at] }, soles: m.soles() }) } return now.length }
+  const go = (n: number) => { for (let i = 0; i < n * FPS; i++) { const frame = m.advance(1 / FPS); now.push({ frame, box: { ...box, at: [...box.at] }, soles: m.soles(), on: (m as unknown as { source: { on?: number } }).source.on ?? 0 }) } return now.length }
   m.advance(1 / FPS)
   m.prepare('lift', box, side ?? true)
   m.act()
@@ -157,8 +157,9 @@ describe.each(each)('%s, on the %s shoulder', (name, _, side) => {
   test('it goes up and down close to the body, and never before the face', () => {
     for (const { now, up, down, rig } of all()) {
       const chest = Math.max(rig.measures.depth.chest, rig.measures.depth.waist)
-      for (const [i, { frame, box }] of now.entries()) {
-        if (i > up && i < down) continue
+      for (const [i, { frame, box, on }] of now.entries()) {
+        // not where it is held before the belly, which has its own tests
+        if ((i > up && i < down) || on < 0.5) continue
         const head = at(frame, 'head'), mine = seen(frame, box.at, head), c = Math.abs(Math.cos(box.yaw - frame.heading)), s = Math.abs(Math.sin(box.yaw - frame.heading)), [w, h, d] = box.size
         const wide = (w * c + d * s) / 2, deep = (w * s + d * c) / 2
         // from its middle to the shoulder it goes to, along the floor: half of it, half of a chest and a hand's breadth ahead, and as far aside as leaves the face free
@@ -173,6 +174,14 @@ describe.each(each)('%s, on the %s shoulder', (name, _, side) => {
       }
     }
   })
+  test('both hands stay on it all the way, up and down', () => {
+    for (const { rig, now, up, down } of all()) {
+      const free = other(side), last = now.findIndex((n, i) => i > down && n.box.at[1] < 0.9), first = now.findIndex((n) => n.box.at[1] > 0.95)
+      // the middle of a palm whose fingers bear an edge is 26 mm from it, and a little more as the hand goes round a corner. From the belly until it is over the shoulder, and from half a second after the hand is back on it until it is before the belly
+      const back = now.findIndex((n, i) => i > down && gap(n.box, palmOf(rig, n.frame, free)) < 0.03)
+      for (const [from, to] of [[first, up], [back + FPS / 2, last]]) for (const { frame, box } of now.slice(from, to)) for (const s of ['l', 'r'] as const) expect(gap(box, palmOf(rig, frame, s))).toBeLessThan(0.045)
+    }
+  })
   test('the free hand goes down at the side, not before the face', () => {
     for (const { now, up, walk } of all()) for (const { frame } of now.slice(up, walk + 2 * FPS)) {
       const hand = seen(frame, at(frame, `middle_01_${other(side)}`), at(frame, 'head'))
@@ -183,13 +192,13 @@ describe.each(each)('%s, on the %s shoulder', (name, _, side) => {
     const f = figure(createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch))
     for (const { now, up, walk, down } of all()) {
       let inside = 0
-      for (const [i, { frame, box }] of now.entries()) {
+      for (const [i, { frame, box, on }] of now.entries()) {
         if (i % 12 || i < up - 3 * FPS || i > down + 5 * FPS || (i > walk + 3 * FPS && i < down) || box.at[1] < 0.8) continue
         const p = f.pose(frame.pose).positions
         for (let v = 0; v < p.length; v += 3) {
           const at: Vec3 = [p[v], p[v + 1], p[v + 2]], deep = -gap(box, at)
           // what it lies on gives by twice as much: pressed from above, near its lower face
-          if (deep > 0) inside = Math.max(inside, into(box, at)[1] + box.size[1] / 2 < 0.024 && i > up - FPS && i < down + 2 * FPS ? deep / 2 : deep)
+          if (deep > 0) inside = Math.max(inside, into(box, at)[1] + box.size[1] / 2 < 0.024 && (on > 1.3 || (i > up && i < down + FPS)) ? deep / 2 : deep)
         }
       }
       expect(inside).toBeLessThan(0.012)
@@ -225,6 +234,37 @@ test.each(WHO)('%s takes shorter and quicker steps under it, no more so than tho
   expect(laden.time).toBeGreaterThan(0.952 - 0.015)
   expect(laden.time).toBeLessThan(0.985)
   expect(light.long).toBeGreaterThan(laden.long + 0.015)
+})
+
+describe.each(['man', 'tall', 'small'])('%s, with 2, 8 and 15 kg in the same box', (name) => {
+  const each = () => [2, 8, 15].map((mass) => film(name, SMALL, mass))
+  const bend = ({ frame }: Now) => Math.max(legAngles(frame, 'l').knee, legAngles(frame, 'r').knee)
+  test('the knees help the more, the heavier it is, and hardly at all with 2 kg', () => {
+    const gives = each().map(({ now, up }) => {
+      // from where it is at the belly: the straightest they are with it, and the deepest until it is over the shoulder
+      const from = now.findIndex((n) => n.box.at[1] > 0.9), some = now.slice(from, up).map(bend), least = some.indexOf(Math.min(...some))
+      return { most: Math.max(...some.slice(least)), more: Math.max(...some.slice(least)) - some[least] }
+    })
+    expect(gives[0].more).toBeLessThan(5)
+    expect(gives[1].most).toBeGreaterThan(gives[0].most + 3)
+    expect(gives[2].most).toBeGreaterThan(gives[1].most + 3)
+    expect(gives[2].more).toBeGreaterThan(25)
+  })
+  test('on the way back it leaves the shoulder a quarter of a second after the other hand is on it', () => {
+    for (const { rig, now, down, side } of each()) {
+      const free = other(side), off = (n: Now) => gap(n.box, palmOf(rig, n.frame, free))
+      // it goes when it is 3 mm over the lowest it was since, and the hand is there when it is as near as it is then
+      let low = 9; const goes = now.findIndex((n, i) => i > down && ((low = Math.min(low, n.box.at[1])), n.box.at[1] > low + 0.003)), on = now.findIndex((n, i) => i > down && off(n) < off(now[goes]) + 0.003)
+      expect((goes - on) / FPS).toBeGreaterThan(0.1)
+      expect((goes - on) / FPS).toBeLessThan(0.35)
+      // and it does not stop again: every fifth of a second it is 1 cm further, or a tenth of a quarter turn
+      const under = now.findIndex((n, i) => i > goes && n.on < 1.3)
+      for (let i = goes + 6; i < under - 12; i += 6) {
+        const [a, b] = [now[i].box, now[i + 12].box]
+        expect(Math.hypot(...a.at.map((v, k) => v - b.at[k])) / 0.01 + Math.abs(a.yaw - b.yaw) / 0.157).toBeGreaterThan(1)
+      }
+    }
+  })
 })
 
 test('a weight that would pull somebody over is not taken up to the shoulder, and the answer says how much would do', () => {

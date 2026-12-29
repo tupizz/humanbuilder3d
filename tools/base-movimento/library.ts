@@ -1,6 +1,6 @@
 /**
  * Films people whom the library itself makes and moves, without the tab of movement.
- *   node tools/base-movimento/library.ts <folder for the films> [--root <checkout>] [--who 1,2] [--what walk,run,turn,crouch,stairs,box,box-light]
+ *   node tools/base-movimento/library.ts <folder for the films> [--root <checkout>] [--who 1,2] [--what walk,run,turn,crouch,stairs,box,box-light,box-shoulder,box-shoulder-light]
  * `--root` serves another checkout with this same page, for a side by side of two versions.
  */
 import { spawn } from 'node:child_process'

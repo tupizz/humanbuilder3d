@@ -5,8 +5,8 @@ import type { People as Engine } from '../../src/motion/real/people.ts'
 import { createStudio, People, type Human, type PersonOptions } from '../../src/three/index.ts'
 
 const SIDE = 78, FPS = 30
-const WHO: PersonOptions[] = [{ seed: 1, sex: 'male', age: 30, height: 1.78, weight: 74 }, { seed: 12, sex: 'female', age: 25, height: 1.5, weight: 47 }, { seed: 3, sex: 'female', age: 68, height: 1.6, weight: 68 }, { seed: 14, sex: 'male', age: 45, height: 1.72, weight: 104 }, { seed: 8, sex: 'male', age: 75, height: 1.7, weight: 72 }]
-type Script = { from: number; to: number; azimuth: number; does: [number, (h: Human) => void][]; /** kilograms of a box that is lifted, carried three steps and set down, seen from two sides */ box?: number }
+const WHO: PersonOptions[] = [{ seed: 1, sex: 'male', age: 30, height: 1.78, weight: 74 }, { seed: 12, sex: 'female', age: 25, height: 1.5, weight: 47 }, { seed: 3, sex: 'female', age: 68, height: 1.6, weight: 68 }, { seed: 14, sex: 'male', age: 45, height: 1.72, weight: 104 }, { seed: 8, sex: 'male', age: 75, height: 1.7, weight: 72 }, { seed: 21, sex: 'male', age: 35, height: 2, weight: 88 }, { seed: 5, sex: 'female', age: 75, height: 1.6, weight: 70 }]
+type Script = { from: number; to: number; azimuth: number; does: [number, (h: Human) => void][]; /** kilograms of a box that is lifted, carried three steps and set down, seen from two sides */ box?: number; /** it goes on the right shoulder, and is seen from ahead, from that side and from behind */ shoulder?: boolean }
 const DOES: Record<string, Script> = {
   walk: { from: 0.3, to: 7.5, azimuth: SIDE, does: [[0.8, (h) => h.do('walk')], [4.8, (h) => h.stop()]] },
   run: { from: 2.2, to: 8.6, azimuth: SIDE, does: [[0.3, (h) => h.do('walk')], [2.6, (h) => h.do('run')], [5.8, (h) => h.stop()]] },
@@ -16,28 +16,33 @@ const DOES: Record<string, Script> = {
   // the orders come when the one before is done, so there are no times here
   box: { from: 0, to: 40, azimuth: SIDE, does: [], box: 15 },
   'box-light': { from: 0, to: 40, azimuth: SIDE, does: [], box: 2 },
+  'box-shoulder': { from: 0, to: 40, azimuth: 8, does: [], box: 15, shoulder: true },
+  'box-shoulder-light': { from: 0, to: 40, azimuth: 8, does: [], box: 2, shoulder: true },
 }
 /** the library has no order for a box yet: this is the engine behind the person */
 const engine = (h: Human) => (h as unknown as { mind: { mover: { people: Engine } } }).mind.mover.people
-const boxOf = (kg: number): Thing => ({ size: kg > 5 ? [0.46, 0.34, 0.34] : [0.32, 0.24, 0.24], mass: kg, at: [0, 0, 0], yaw: 0, roll: 0 })
+/** on the shoulder the short and the old ones have no room for the large one */
+const boxOf = (kg: number, small = false): Thing => ({ size: kg > 5 && !small ? [0.46, 0.34, 0.34] : [0.32, 0.24, 0.24], mass: kg, at: [0, 0, 0], yaw: 0, roll: 0 })
 const card = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ color: 0xb08d62, roughness: 0.85 }))
 card.castShadow = card.receiveShadow = true
 let box: Thing | undefined, lies: number[] | undefined, does: Generator<void, void, void> | undefined
 /** Waits half a second, asks for the box, walks three steps with it, sets it down and stands for a second. */
-function* carries(h: Human, b: Thing): Generator<void, void, void> {
+function* carries(h: Human, b: Thing, shoulder = false): Generator<void, void, void> {
   const m = engine(h), wait = function* (s: number) { for (let i = 0; i < s * FPS; i++) yield }, until = function* (is: () => boolean) { for (let i = 0; i < 20 * FPS && !is(); i++) yield }
   yield* wait(0.5)
-  const wish = m.asks('lift', b)
+  const wish = m.asks('lift', b, shoulder ? 'r' : undefined)
   yield* until(() => wish.state !== 'thinks')
   if (wish.state !== 'goes') throw wish.error
   lies = [...b.at]
   yield* until(() => b.at[1] > 0.7)
   let high = 0
+  if (shoulder) yield* until(() => (m as unknown as { source: { on?: number } }).source.on === undefined)
   yield* until(() => { const still = b.at[1] - high < 2e-4; high = b.at[1]; return still })
   yield* wait(0.4)
   m.command({ action: 'walk' })
   let steps = 0, was = { ...m.current.contact }
-  yield* until(() => { const { contact } = m.current; for (const s of ['l', 'r'] as const) if (contact[s] && !was[s]) steps++; was = { ...contact }; return steps >= 2 })
+  yield* until(() => { const { contact } = m.current; for (const s of ['l', 'r'] as const) if (contact[s] && !was[s]) steps++; was = { ...contact }; return steps >= (shoulder ? 4 : 2) })
+  if (shoulder) (m.command({ action: 'stop' }), yield* until(() => m.current.state === 'stand'), yield* wait(0.5))
   m.putDown()
   yield* until(() => b.at[1] < b.size[1] / 2 + 0.002)
   yield* until(() => m.current.state === 'stand' && m.current.world.position[4][1] > 0 && !(m as unknown as { acting?: unknown }).acting)
@@ -73,16 +78,19 @@ function lay(human: Human) {
 }
 
 const pair = document.createElement('canvas'), ink = pair.getContext('2d')!
-/** the picture that is there and one from half ahead beside it */
-function both() {
-  const { width: w, height: h } = canvas
-  if (pair.width !== 2 * w) (pair.width = 2 * w), (pair.height = h)
+/** the picture that is there and those from the other sides beside it: half ahead, or from the shoulder with the box and from behind */
+function both(others: number[]) {
+  const { width: w, height: h } = canvas, n = 1 + others.length
+  if (pair.width !== n * w || pair.height !== h) (pair.width = n * w), (pair.height = h)
   ink.drawImage(canvas, 0, 0)
-  const { position, quaternion } = camera, was = [position.clone(), quaternion.clone()] as const, y = human!.person.height * 0.54, far = Math.hypot(position.x, position.z), a = (-32 * Math.PI) / 180
-  position.set(far * Math.sin(a), position.y, far * Math.cos(a))
-  camera.lookAt(0, y, 0)
-  renderer.render(scene, camera)
-  ink.drawImage(canvas, w, 0)
+  const { position, quaternion } = camera, was = [position.clone(), quaternion.clone()] as const, y = human!.person.height * 0.54, far = Math.hypot(position.x, position.z)
+  others.forEach((turn, i) => {
+    const a = (turn * Math.PI) / 180
+    position.set(far * Math.sin(a), was[0].y, far * Math.cos(a))
+    camera.lookAt(0, y, 0)
+    renderer.render(scene, camera)
+    ink.drawImage(canvas, (i + 1) * w, 0)
+  })
   position.copy(was[0])
   quaternion.copy(was[1])
 }
@@ -97,8 +105,8 @@ Object.assign(window, {
     await new Promise((r) => setTimeout(r, 2500))
     ;[script, next, frame, told, eye] = [DOES[what], 0, 0, -1, [0, 0]]
     look([0, human.person.height * 0.54, 0], human.person.height * 1.32, script.azimuth)
-    box = script.box ? boxOf(script.box) : undefined
-    does = box && carries(human, box)
+    box = script.box ? boxOf(script.box, script.shoulder && who !== 0 && who !== 5) : undefined
+    does = box && carries(human, box, script.shoulder)
     people.object.remove(card)
     if (box) { people.object.add(card); card.scale.set(...box.size) }
     return Math.round((script.to - script.from) * FPS)
@@ -128,7 +136,7 @@ Object.assign(window, {
         card.rotation.set(0, box.yaw, box.roll, 'YXZ')
       }
       renderer.render(scene, camera)
-      if (box) both()
+      if (box) both(script.shoulder ? [-78, -160] : [-32])
       const blob = await new Promise<Blob>((yes) => (box ? pair : canvas).toBlob((b) => yes(b!), 'image/jpeg', 0.92))
       out.push(btoa(new Uint8Array(await blob.arrayBuffer()).reduce((s, b) => s + String.fromCharCode(b), '')))
     }

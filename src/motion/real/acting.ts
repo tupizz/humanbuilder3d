@@ -20,7 +20,7 @@ import { first, type Work } from './work.ts'
 import { below, gripOf, HANGS, handOn, placesOf, shifted, SHIFTS, sides, ROCKS, tipped } from './clasp.ts'
 import { handFrame } from './hand.ts'
 import { deg, gentle, other, SIDES, smooth, type Side } from './legs.ts'
-import { aside, during, FLESH, HEADS, HOIST, hoisted, hoistedHands, leaning, DEEP, LEANS, passes, THERE, turned, type Way } from './shoulder.ts'
+import { aside, during, FLESH, HEADS, HOIST, hoisted, hoistedHands, leaning, DEEP, LEANS, LEAVES, passes, THERE, turned, works, type Way } from './shoulder.ts'
 import { Playing, put, type Body, type Hold, type Look, type Lying, type Piece, type Place, type Recorded } from './piece.ts'
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
@@ -436,7 +436,7 @@ export class Acting extends Playing {
       const [x, own8] = [g * (at[0] - none), g * (middle(b, at) - none)]
       throw new TooHeavy(`a box of ${Math.round(box.mass)} kg is too heavy for one shoulder: up to ${Math.floor((own * (own8 + wide)) / (-wide - x))} kg`)
     }
-    this.top = { at, way: { to: at, chest: S[1] - HOIST.chest + h / 2, gives: DEEP * this.leg, size: box.size }, from: q.to - 0.35, z: [], lies: { side, lean, leant: g * (middle(b, at) - middle(stood, at)), grip: q.grip, under: q.under, shoulder: g * (q.x - S[0]), off: g * (q.x - at[0]) } }
+    this.top = { at, way: { to: at, chest: S[1] - HOIST.chest + h / 2, gives: works(box.mass, own) * DEEP * this.leg, size: box.size }, from: q.to - 0.35, z: [], lies: { side, lean, leant: g * (middle(b, at) - middle(stood, at)), grip: q.grip, under: q.under, shoulder: g * (q.x - S[0]), off: g * (q.x - at[0]) } }
     this.top.z = yield* this.overGround(this.top.way, box)
   }
   /** The way of the box over the ground: it stays at the body, which leaves it room, and goes back over the shoulder once it is higher than that and beside the head. */
@@ -446,7 +446,7 @@ export class Acting extends Playing {
     const lean = part * clamp(first - this.room.weight(stood, feet, { l: 0, r: 0 }, [q.x, high, first], 0), 0, 0.45), need: number[] = []
     for (let i = 0; i <= n; i++) {
       const t = i / 60, b = { ...stood, z: stood.z - lean * (1 - during(t, HOIST.back)) }
-      hoisted(b, t, 0, side, leans, this.leg)
+      hoisted(b, t, 0, side, leans, this.leg, works(box.mass, this.room.weightOf))
       const [x, y] = passes(t, q.x, high, way, side)
       need.push(Math.max(to[2], this.room.touch(b, x, y, turned(t, side), box.size)))
       if (i % 12 === 11) yield this.room.spent()
@@ -545,6 +545,7 @@ export class Acting extends Playing {
     down!.since += dt
     // as slow with a heavy box as on the way up, once it goes down: nobody waits with it at the belly, and back up with free hands at the pace of the one who was recorded
     let rate = smooth(down!.since / 0.5) / mix(1, EASY * this.slow, smooth((this.t - piece.low) / 0.25) * (1 - smooth((this.t - this.near + 0.04) / 0.12))) / mix(1, this.heaves, this.on > 0 ? gentle(this.on / 0.3) : 0)
+    if (this.on > 0) rate = mix(rate, Math.max(rate, LEAVES.rate), smooth((LEAVES.from - this.on) / 0.12) * smooth((this.on - LEAVES.to) / 0.15))
     if (under && this.tips > 0) {
       if (this.t - from < 0.03) this.tips -= dt
       rate *= clamp((this.t - from) / 0.05, 0, 1)
@@ -815,7 +816,7 @@ export class Acting extends Playing {
       if (this.top) {
         const t = this.on, way = this.top.z, last = way.length - 1, u = clamp(t * 60, 0, last), i = Math.min(last - 1, Math.floor(u))
         if (t > 0) {
-          ;[x, y] = passes(t, x, y, this.top.way, this.top.lies.side)
+          ;[x, y] = passes(t, x, y, this.top.way, this.top.lies.side, !!this.down)
           z = mix(z, mix(way[i], way[i + 1], u - i), gentle(t / 0.15))
         }
         turn = turned(t, this.top.lies.side)
@@ -900,7 +901,7 @@ export class Acting extends Playing {
       const b = now.body, e = rest!.body, share = 1 - now.still, lean = b.tilt + b.flex - e.tilt - e.flex
       for (const s of SIDES) for (const n of ['flex', 'abd', 'rot', 'elbow']) b[`${s}.${n}`] = e[`${s}.${n}`] + share * lean * (n === 'flex' ? 0.85 : n === 'elbow' && s !== this.hand ? 0.75 : 0)
     }
-    if (this.top) hoisted(now.body, this.on, o.heading, this.top.lies.side, this.top.lies.lean, this.leg)
+    if (this.top) hoisted(now.body, this.on, o.heading, this.top.lies.side, this.top.lies.lean, this.leg, works(this.thing!.mass, this.room.weightOf), !!this.down)
     if (this.way) {
       this.live(now.body)
       this.holdBox(now)
