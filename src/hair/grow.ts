@@ -454,7 +454,9 @@ function growLong(g: Growth): Strand[] {
     const width = 2 + 2 * random.next(), column = random.next() < 0.5 ? Column.lock : Column.thin, shade = 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5)
     // Along the hairline and out over the temple it would lie by itself on bare skin.
     const alone = points.some((p, i) => { const b = scalp.local(p); return i > 1 && b[1] > 40 && b[2] > 15 && scalp.inside(b) < 2 })
-    if (!alone && !astray(points, q) && !overEar(g, points)) push(round(points), width, column, 0, 0.3, shade, undefined, 20)
+    if (alone || astray(points, q) || overEar(g, points)) continue
+    push(round(points), width, column, 0, 0.3, shade, undefined, 20)
+    out[out.length - 1].lines = true
   }
   // Combed off the face the hairline is all one sees of the front, so it is made of hairs, not of locks.
   const bared = spec.way === 'back' ? 1 : 0.8

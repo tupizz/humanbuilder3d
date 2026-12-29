@@ -195,10 +195,13 @@ const SOFT = 0.022
 /** metres over which neighbouring locks shine as one, and how much of the direction they share */
 const AROUND = 0.012, TOGETHER = 0.7
 
-/** Every part of the list holds a fair share of the locks, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
+/** how early in the list the last of the locks along the hairline comes */
+const LINED = 0.25
+
+/** Every part of the list holds a fair share of the locks, those along the hairline all early, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
 function fair(strands: Strand[], mixed: boolean, covers: boolean): Strand[] {
   const early = covers ? covering(strands) : undefined
-  const turn = (i: number) => early?.get(i) ?? (i * 0.6180339887) % 1
+  const turn = (i: number) => (early?.get(i) ?? (i * 0.6180339887) % 1) * (strands[i].lines ? LINED : 1)
   return strands.map((s, i) => ({ s, at: turn(i) + (s.edge ? s.edge[0] % 2 : s.column === Column.hair && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
 }
 
