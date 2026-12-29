@@ -1045,7 +1045,7 @@ function growShort(g: Growth): Strand[] {
   /** How high in the hair a lock lies. Most lie close under the outline, or it would be a veil; a few stand out of it. */
   const layer = (rank: number) => (curly ? 0.15 + 0.95 * rank : rank > LOOSE ? 1 : 0.15 + 0.6 * rank ** 0.45)
   // Long locks have more bends to draw, but also cover more.
-  const locks: Lock[] = spread(g, (curly ? 1190 : 1990) * Math.min(1, 45 / spec.top) ** 0.5, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * (curly ? 0.7 : 0.8), CUT * (curly ? 1.8 : 2.3), lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q)) * (1 - Math.max(whisker(spec, q), burn(g, q))) * (spec.crown > 0 ? smoothstep(0.86, 0.98, scalp.density(q)) : 1)).map(({ root, q }) => {
+  const locks: Lock[] = spread(g, (curly ? 1190 : 2250) * Math.min(1, 45 / spec.top) ** 0.5, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * (curly ? 0.7 : 0.55), CUT * (curly ? 1.8 : 2.3), lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q)) * (1 - Math.max(whisker(spec, q), burn(g, q))) * (spec.crown > 0 ? smoothstep(0.86, 0.98, scalp.density(q)) : 1)).map(({ root, q }) => {
     const length = Math.max(CUT * 0.7, lengthAt(q) * (0.78 - 0.2 * spec.chop + (0.34 + 0.2 * spec.chop) * random.next()) * (0.6 + 0.4 * full(q))) * (curly ? 0.8 : 1)
     // Where few hairs are left they lie singly, not in tufts.
     const rank = random.next(), edge = full(q) * smoothstep(0.15, 0.75, scalp.density(q))
