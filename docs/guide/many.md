@@ -50,9 +50,11 @@ To put a prepared person in the place of somebody who is there, pass the whole p
 
 ```ts
 const next = createPerson({ seed: 8 })
-await people.prepare([next], { scene })
+await people.prepare([next], { scene, clothes: ana.clothes })
 await people.change(ana, next)
 ```
+
+The new person keeps the clothes colors of the one they replace, so they are prepared with the same ones.
 
 With `scene`, the graphics card is prepared too, and nothing stops for a moment when they appear.
 The last three are kept, or as many as you ask for in one call, and each is used once.
