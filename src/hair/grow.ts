@@ -776,16 +776,18 @@ function growTied(g: Growth): Strand[] {
     if (out.length > before) combed(root)
   }
   // And over the border short hairs whose roots are scattered along the way they are combed, so that nothing begins in a row.
-  for (const { root, q } of spread(g, 6000, 'hair.feather', (q) => { const d = scalp.inside(q); return lerp(0.33, 1, scalp.fold(q)) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(-5 + 5 * nape(q), 4 + 17 * nape(q), d) * smoothstep(22 + 12 * nape(q), 12 + 12 * nape(q), d) }, g.edge)) {
+  // On the neck and behind the ear they are seen one by one, so there they are finer and more.
+  const low = (q: V3) => Math.max(nape(q), scalp.fold(q))
+  for (const { root, q } of spread(g, 10800, 'hair.feather', (q) => { const d = scalp.inside(q); return lerp(0.18, 1, low(q)) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(-5 + 5 * nape(q), 4 + 17 * nape(q), d) * smoothstep(22 + 12 * nape(q), 12 + 12 * nape(q), d) }, g.edge)) {
     const points = walk(g, root, 18 + 14 * random.next(), 0.3 + 0.5 * random.next() + 0.7 * scalp.fold(q), 2, 0.3, 0.16 * random.normal())
-    if (points.every((p) => pulled(scalp.local(p)) > 0.7)) lay(points, 2.4 + 1.4 * random.next(), Column.fringe, 0, 1, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
+    if (points.every((p) => pulled(scalp.local(p)) > 0.7)) lay(points, (2.4 + 1.4 * random.next()) * (1 - 0.5 * low(q)), Column.fringe, 0, 1, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
   // Round the ear nothing hangs over the border from further up, so its own hair stands close from the first millimetres.
-  for (const { root, q } of spread(g, 90000, 'hair.ear', (q) => scalp.fold(q) * smoothstep(-2, 5, scalp.inside(q)) * smoothstep(48, 32, scalp.inside(q)), g.edge)) {
+  for (const { root, q } of spread(g, 125000, 'hair.ear', (q) => scalp.fold(q) * smoothstep(-2, 5, scalp.inside(q)) * smoothstep(48, 32, scalp.inside(q)), g.edge)) {
     if (pulled(q) < 0.7) continue
     const kind = random.next(), deep = smoothstep(2, 20, scalp.inside(q)), light = 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5)
     if (kind < 0.45) lay(walk(g, root, 10 + 12 * random.next(), 0.4 + 0.8 * random.next(), 3, 0.3, 0.2 * random.normal()), 0.065, Column.hair, 0, 0.2)
-    else if (kind < 0.7) lay(walk(g, root, 16 + 14 * random.next(), 0.8 + 0.8 * random.next(), 3, 0.3, 0.16 * random.normal()), 2 + 1.4 * random.next(), Column.fringe, 0, 0.6, light)
+    else if (kind < 0.7) lay(walk(g, root, 16 + 14 * random.next(), 0.8 + 0.8 * random.next(), 3, 0.3, 0.16 * random.normal()), 1.2 + 0.8 * random.next(), Column.fringe, 0, 0.6, light)
     else lay(walk(g, root, 26 + 20 * random.next(), 1 + 1.5 * random.next(), 4, 0.3, 0.12 * random.normal()), (0.5 + 0.5 * random.next()) * (1 + 1.4 * deep), random.next() < 0.6 * deep ? Column.thin : Column.wisp, 0, 0.08, light)
   }
   // The very first are single hairs, close together where others follow and gone before one would stand alone.
