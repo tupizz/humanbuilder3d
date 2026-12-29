@@ -1,7 +1,8 @@
 /**
  * node site/measure.ts [<built folder>] : what a visit to the start costs. Medians of TIMES visits (3), for each slowdown of the processor in SLOW (1,4).
  * Each first visit has an empty cache and 10 Mbit/s, for the page and its workers alike; the second one comes back with the files kept. Then come the controls, and thirty changes of person.
- * VISITS=1 leaves out the controls and the changes.
+ * VISITS=1 leaves out the controls and the changes, and taps on walking as soon as that can be done: `appears` is the first picture with the person in it, `walks` their first step.
+ * The page from before the site can be measured with VISITS=1 as well: there the tap is on the tab of movement.
  * It tells how busy the computer was: numbers taken under a load above its number of cores are too high.
  */
 import { cpus, loadavg } from 'node:os'
@@ -24,6 +25,22 @@ const WATCH = `{
   const count = (now) => { if (last) seen.frames.push([now, now - last]); last = now; requestAnimationFrame(count) }
   requestAnimationFrame(count)
 }`
+/** Taps on walking the moment it can be done, from inside the page, so that no round trip counts. */
+const TAP = `{
+  const at = window.AT = {}
+  const look = () => {
+    const now = performance.now(), panel = document.querySelector('.panel'), poster = document.querySelector('#poster'), old = window.READY === true && window.PERSON === true && (!poster || poster.classList.contains('gone'))
+    if (!at.appears && (document.documentElement?.classList.contains('shown') || old)) at.appears = now
+    if (at.appears && !at.tapped) {
+      const button = panel ? !panel.inert && document.querySelector('#walk') : document.querySelectorAll('#tabs button')[3]
+      if (button) { at.tapped = now; button.click() }
+    }
+    const walked = Number(document.querySelector('canvas')?.dataset.walked) || (at.tapped && window.STATS?.speed > 0.05 && now)
+    if (walked) at.walks = walked
+    else requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}`
 interface Seen { long: [number, number][]; frames: [number, number][] }
 const now = (page: Page) => page.evaluate<number>('performance.now()')
 const between = async (page: Page, a: number, b: number) => {
@@ -41,7 +58,8 @@ async function visit(page: Page) {
   const mb = line.bytes / 1e6, steps = await page.evaluate<[number, string, number][]>('window.STEPS ?? []')
   /** When each part was done. */
   const parts = Object.fromEntries(steps.map(([at, part]) => [part, at]))
-  return { first, shown, mb, parts, load }
+  const { appears = shown, walks = 0 } = process.env.VISITS ? await (await page.waitForFunction('window.AT.walks && window.AT', undefined, { timeout: 60_000 }).catch(async (why) => { say('nobody walked:', await page.evaluate('JSON.stringify([AT, window.STATS, document.querySelector(".failed .why")?.textContent])')); throw why })).jsonValue() as { appears: number; walks: number } : {}
+  return { first, shown, appears, walks, mb, parts, load }
 }
 
 try {
@@ -51,6 +69,7 @@ try {
     for (let i = 0; i < TIMES; i++) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }), page = await context.newPage(), cdp = await context.newCDPSession(page)
       await page.addInitScript(WATCH)
+      if (process.env.VISITS) await page.addInitScript(TAP)
       if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow })
       firsts.push(await visit(page))
       if (i === TIMES - 1 && !process.env.VISITS && await page.evaluate('!!window.SHOWN')) {
@@ -97,13 +116,14 @@ try {
       const again = await context.newPage(), wire = await context.newCDPSession(again)
       await page.close()
       await again.addInitScript(WATCH)
+      if (process.env.VISITS) await again.addInitScript(TAP)
       if (slow > 1) await wire.send('Emulation.setCPUThrottlingRate', { rate: slow })
       seconds.push(await visit(again))
       await context.close()
     }
     for (const [name, list] of [['first visit', firsts], ['second visit', seconds]] as const) {
       const m = (get: (v: (typeof firsts)[number]) => number) => median(list.map(get))
-      say(name, `| loading seen ${m((v) => v.first).toFixed(0)} ms | person ${m((v) => v.shown).toFixed(0)} ms (${list.map((v) => v.shown.toFixed(0)).join(', ')}) | ${m((v) => v.mb).toFixed(2)} MB | parts end`, Object.keys(list[0].parts).map((p) => `${p} ${m((v) => v.parts[p])}`).join(', '), '| load', list.map((v) => v.load.toFixed(0)).join(', '))
+      say(name, `| loading seen ${m((v) => v.first).toFixed(0)} ms | appears ${m((v) => v.appears).toFixed(0)} ms (${list.map((v) => v.appears.toFixed(0)).join(', ')})${process.env.VISITS ? ` | walks ${m((v) => v.walks).toFixed(0)} ms (${list.map((v) => v.walks.toFixed(0)).join(', ')})` : ''} | ${m((v) => v.mb).toFixed(2)} MB | parts end`, Object.keys(list[0].parts).map((p) => `${p} ${m((v) => v.parts[p])}`).join(', '), '| load', list.map((v) => v.load.toFixed(0)).join(', '))
     }
   }
 } finally {
