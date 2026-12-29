@@ -260,7 +260,9 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
 
   const length = kept((q) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
-    const up = smoothstep(40, 95, q[1] + q[2] * 0.12)
+    // Were short hair to get shorter as fast as the head goes down, locks from every height would end on one line, like a lid.
+    const slow = spec.cut === 'short' && spec.top > spec.side, high = q[1] + q[2] * 0.12
+    const up = slow ? smoothstep(20, 108, high + 7 * wobble(seed + 5, q[0] / 13 + q[2] / 17)) : smoothstep(40, 95, high)
     const low = spec.side + (spec.nape - spec.side) * smoothstep(-25, -60, q[2])
     let L = low + (spec.top - low) * up
     L *= 1 - spec.layers * 0.55 * smoothstep(15, 95, inside(q)) - spec.frame * 0.5 * smoothstep(10, 50, q[2])
