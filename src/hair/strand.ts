@@ -20,6 +20,8 @@ export interface Strand {
   lining?: boolean
   /** it starts at the hairline over the forehead or at the parting, where from afar a lost lock would leave a step in the line */
   lines?: boolean
+  /** cut or fine hair beside the bare line of a parting: it starts narrow, or its full width would be a step in the line */
+  narrow?: boolean
   /** in a tied head: which strip of the comb it lies in, going round the tie; those of one strip shine alike */
   strip?: number
   /** in a tied head: it hangs from the tie and is not pulled */

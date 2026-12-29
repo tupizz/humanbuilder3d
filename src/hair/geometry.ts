@@ -187,6 +187,8 @@ function parted(s: Strand): number {
 const LIES = 0.85
 /** hair that light crosses at most on its way to what lies under all other locks */
 const LINING = 1.9
+/** share of its width with which a patch beside the parting starts */
+const NARROW = 0.5
 /** metres in which a spring of full width winds through its column once */
 const WIND = 0.07
 /** width of a spring along its length: it opens on the way down, and closes to a small curl at its end */
@@ -264,7 +266,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     const matt = isFlat(s.column) && out.ropes > 0
     const single = s.column === Column.hair, turn = gone[keep.indexOf(turns[which])] / whole
     // A lock gathers its hairs over its first millimetres; cut off square at the root it would show as a card.
-    const roots = s.column <= Column.wisp && s.from === 0 ? (taut ? 0.12 : 0.25) : s.column === Column.loc ? 0.65 : isRope(s.column) ? 0.3 : 1
+    const roots = s.narrow ? NARROW : s.column <= Column.wisp && s.from === 0 ? (taut ? 0.12 : 0.25) : s.column === Column.loc ? 0.65 : isRope(s.column) ? 0.3 : 1
     // Columns that repeat start anywhere, or neighbours would wind in step.
     // The narrower a spring, the tighter it winds.
     const sizes = s.phase === undefined ? undefined : gone.map((g) => spring(g / whole, s.tip)), wound = [0]
@@ -298,7 +300,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       const along = whole ? gone[i] / whole : i / (n - 1)
       const past = turn ? Math.max(0, along - turn) / (1 - turn) : Math.max(0, (along - 0.5) / 0.5) ** 1.5
       const place = !turn ? along : along < turn ? (along / turn) * WHOLE[s.column] : WHOLE[s.column] + (1 - WHOLE[s.column]) * past
-      const half = s.width * (sizes ? sizes[i] : single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (sizes ? 1 : roots + (1 - roots) * (taut && !isRope(s.column) ? smoothstep(0, Math.min(0.045, whole * 0.5), gone[i]) : Math.min(1, gone[i] / (isRope(s.column) ? 0.016 : 0.009)))) * (blunt(s.column) ? Math.sqrt(1 - Math.max(0, 1 - (whole - gone[i]) / s.width) ** 2) : 1) * (s.column === Column.loc ? Math.sqrt(1 - Math.max(0, 1 - gone[i] / s.width) ** 2) : 1)
+      const half = s.width * (sizes ? sizes[i] : single ? 1 - (1 - s.tip) * along * along : 1 - (1 - s.tip) * past) * (sizes ? 1 : roots + (1 - roots) * (taut && !isRope(s.column) ? smoothstep(0, Math.min(0.045, whole * 0.5), gone[i]) : Math.min(1, gone[i] / (isRope(s.column) ? 0.016 : s.narrow ? 0.005 : 0.009)))) * (blunt(s.column) ? Math.sqrt(1 - Math.max(0, 1 - (whole - gone[i]) / s.width) ** 2) : 1) * (s.column === Column.loc ? Math.sqrt(1 - Math.max(0, 1 - gone[i] / s.width) ** 2) : 1)
       let less = -(d[1] * nx + d[2] * ny + d[3] * nz)
       if (s.lining) less = Math.max(less, d[0] - LINING)
       // What a loc hides lies behind it, so the light on its outer side stays as it is.
