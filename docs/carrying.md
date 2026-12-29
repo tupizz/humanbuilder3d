@@ -90,12 +90,15 @@ They are not a measure of a box, nor of adults.
   How far they give follows the weight: 2 kg go up with the arms alone, and at a fifth of the own weight the knees bend by about 40 degrees more than before.
 - On the way back the box leaves the shoulder about a quarter of a second after the second hand is on it.
   Seen from ahead it never covers the face.
-- The hand on that side bears the lower edge at the front, with the fingers up along that face and the elbow down. The other hand stays on the box until it lies still, sinks at the side of the body, and swings after that, 3 degrees further from the body than without a load.
-- The trunk leans to the other side until both weights together are over the feet, by 8 degrees at most. The hips do the first half centimetre, and what is missing past 8 degrees. The head leans half as far as the trunk and looks ahead.
+- Two things hold it: the shoulder, and a palm that lies under its front edge with the fingers up along that face and the elbow below. From above, the middle of the box is between the two, by 2 centimetres or more on either side, or it would turn over. A test measures that on the skin of four people, with the narrowest and the widest box each of them takes, standing and walking.
+- Its near side lies against the neck and the side of the head, or 2 centimetres away at most, and the head leans away by 4 degrees whatever the box weighs.
+- A box is refused for the shoulder when it is less than 16 centimetres across, where hand and shoulder would meet, or so wide that the hand would have to go out by more than about a third of the arm: 40 centimetres for a woman of 1.50 metres, 55 for a man of two metres.
+- The other hand stays on the box until it lies still, sinks at the side of the body, and swings after that, 3 degrees further from the body than without a load.
+- The trunk leans to the other side until both weights together are over the feet, by 8 degrees at most. The hips do the first half centimetre, and what is missing past 8 degrees. The head looks ahead.
 - If even at 8 degrees both weights together would be further aside than the hip joint, the box is refused before anybody moves, and the error says how much would do. With the limits people have here by themselves that does not happen.
 - Strides get up to 7.6 % shorter and 5 % quicker, as in the study. The abstract does not say what the bags weighed: that a fifth of the own weight does all of it, less weight less, and more weight no more, is our choice.
-- The chest goes along with the load as something heavy does, so that a quick move of the hips does not shake it.
-- It lies on the slope between neck and shoulder. Skin gives there: with 2 and 15 kg on five people it is pressed in by up to 2 cm in a walk, and no more than 6 mm of air ever show.
+- The chest goes along with the load as something heavy does, so that a quick move of the hips does not shake it. With a box against the neck chest and head also rock less from side to side with each step: a quarter of the usual, our choice.
+- It lies on the slope between neck and shoulder. Skin gives there: with 2 and 15 kg on five people it is pressed in by up to 2.4 cm in a walk, and no more than 6 mm of air ever show.
 - To be set down the box goes the same way back before the belly, and to the floor from there.
 - Whoever has the box before the belly already takes it up from there: `asks('lift', box, 'r')` with the box they carry. Somebody who walks stops first, and hands that have moved to its middle go back to where they took it from. If they are told to walk before it has set off, they walk on with it where it is. A box too long for the shoulder is refused, and they keep it.
 - It may be 0.8 of the arm long at most: 40 centimetres for a woman of 1.50 metres, 44 for the one of 75 in our tests.
@@ -108,8 +111,10 @@ The hand, the way of the arm, and setting it down again are our choice.
 
 - The arm that has it swings less: a third of the usual at 11.3 kg, four fifths at 5 kg, and with a ball nobody sees a difference. The chest turns less on the hips and the free arm goes out by up to 3.3 degrees.
 - The ten did not agree on leaning to the side, from 2.5 degrees one way to 2.2 the other. Ours lean away from the load by up to 2.5, and the hips do the rest until both weights are over the feet.
-- The arm with it hangs further out, so that nothing touches the thigh: 5.5 degrees for a ball of 7 centimetres.
+- The arm that has it hangs down as near to the hip as the thing lets it, so the angle follows from the width of the hips: from the shoulder to the hand 5 to 10 degrees with a box of 8 centimetres, 11 for somebody whose belly keeps the forearm out, up to 13 with a ball of 7 for people with hips wider than their shoulders. Between the thing and bare skin that leaves about 4 centimetres while they stand. In a run the forearm is up and the hand before the belly, and the arm goes out as before.
+- Both arms go out less with every step than they do with nothing in the hands. That is our choice as well.
 - Something round goes into the palm. Something with sides is taken from above, fingers down one side and thumb down the other, on a hand laid back by 38 degrees, and it stays in the hand as it was taken.
+- From 60 years on, or with much weight, people keep both feet down. They bend the knees to about 100 degrees, the trunk goes down for the rest, the heels stay on the floor and the free hand leans on the thigh. That is our choice: the people we took this from were younger, and bent their knees to 130.
 - `asks('pick', thing)` takes it with the right hand and `asks('pick', thing, 'l')` with the left one. `putDown()` sets it on the floor before the feet, and somebody who walks stops first.
 - Whoever has it walks, turns, runs, takes the stairs and stops. They do not crouch or take a second thing until it is down, and the error says so.
 - Refused with the limit of this person in the error: more than 5 kg or 8 % of the own weight, wider than the hand goes round (9 to 11 centimetres), longer than 35 centimetres, and too flat for the thumb to get down to (below 6 to 8 centimetres, unless it is round). A phone or a sheet of paper on the floor is therefore refused.
