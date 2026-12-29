@@ -11,12 +11,12 @@ import type { LidMoves, Roots } from '../../person/whole.ts'
 import { folding, skinMesh, type SkinMesh } from '../../render/bodyMesh.ts'
 import { clothe, coloursOf, type Clothed, type Tailored } from '../../render/cloth.ts'
 import { hairObject, pictureHeight, type HairDye } from '../../render/hair.ts'
-import { levelAt, patience, type Level } from '../../render/levels.ts'
+import { GROWN, levelAt, patience, sighting, type Level } from '../../render/levels.ts'
 import { headMesh } from '../../render/headMesh.ts'
 import { lidded, lidMesh, type Lidded } from '../../render/lidded.ts'
 import { rooted } from '../../render/rooted.ts'
 import { skullOf } from '../../render/light.ts'
-import { pixelsPerMeter } from '../../render/seen.ts'
+import { isShadow, pixelsPerMeter, tallOf } from '../../render/seen.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
 import { tintRoots } from '../hair/wear.ts'
@@ -122,26 +122,52 @@ export function figure(built: Built, before?: Left): Figure {
   let openLid = look.eyes.lid.value, size = whole.size
   const movesOf = ({ position, normal }: LidMoves) => names.map((lid) => ({ position: position[lid], normal: normal[lid] }))
   let taught: Lids | undefined, kept = false
-  const seen = new THREE.Vector3(), buffer = new THREE.Vector2()
+  const seen = new THREE.Vector3(), held = sighting()
   // what lies in a closed mouth goes first, and then what is thinner than a pixel around the eyes
   const small = [...skull.children, ...grown.object.children].map((mesh) => ({ mesh, gone: INSIDE.includes(mesh.name) ? 1 : THIN.includes(mesh.name) ? 2 : 3 }))
   const slack = patience(person.height)
-  let largest = 0
-  // the nearest of all cameras that saw them tells how tall they are
-  head.mesh.onBeforeRender = (renderer, _scene, camera) => {
-    if (!(camera instanceof THREE.PerspectiveCamera)) return
-    const tall = pictureHeight.value || renderer.getDrawingBufferSize(buffer).y
-    largest = Math.max(largest, person.height * pixelsPerMeter(seen.setFromMatrixPosition(neck.matrixWorld), neck.matrixWorld, camera, tall))
+  /** what they did last, for a picture that is taken before they move on, and how tall they were when folds and clothes were worked out */
+  let doing: { pose: Pose; weights?: Record<string, number> } | undefined, gazed: Look | undefined, worked = Infinity, renderer: THREE.WebGPURenderer | undefined
+  const see = (camera: THREE.Camera) => {
+    if (camera instanceof THREE.PerspectiveCamera) level.pixels = held(person.height * pixelsPerMeter(seen.setFromMatrixPosition(neck.matrixWorld), neck.matrixWorld, camera, pictureHeight.value || tallOf(renderer!)))
   }
   const choose = () => {
-    if (largest) level.pixels = largest
-    largest = 0
     const next = level.fixed ?? levelAt(level.pixels, level.now)
     if (next === level.now) return
     level.now = next
     body.show(next)
     head.show(next)
     for (const part of small) part.mesh.visible = next < part.gone
+  }
+  const shape = ({ pose, weights }: NonNullable<typeof doing>) => {
+    worked = level.now ? level.pixels : Infinity
+    if (!body.pose(pose, 0, weights, slack(level.now, level.pixels))) return
+    head.follow()
+    bends.beard?.follow()
+    bends.head?.follow()
+  }
+  // Three.js asks this first of all, each time a camera looks through the scene: the version is right in that very picture, also after a cut and while nobody moves.
+  const watch = new THREE.LOD()
+  watch.name = 'watch'
+  watch.update = (camera) => {
+    let scene: THREE.Object3D = watch
+    while (scene.parent) scene = scene.parent
+    // without a scene around them they are only compiled
+    if (!renderer || !(scene as THREE.Scene).isScene || isShadow(scene)) return
+    see(camera)
+    const was = level.now
+    choose()
+    if (!doing || (level.now >= was && level.pixels < worked * GROWN)) return
+    shape(doing)
+    if (was === 2 && gazed) gaze(gazed)
+  }
+  body.object.add(watch)
+  body.object.children.unshift(body.object.children.pop()!)
+  // which renderer it is only a mesh is told
+  head.mesh.onBeforeRender = (by, scene, camera) => {
+    if (isShadow(scene)) return
+    renderer = by as unknown as THREE.WebGPURenderer
+    see(camera)
   }
   /** where the eyes looked when the lids learnt, what the lids would have done there, and how much of that is still left out */
   let stared: { yaw: number; pitch: number } | undefined, late: { yaw: number; pitch: number; weights?: Record<Lid, number>; share: number; blinks: boolean } | undefined
@@ -163,6 +189,33 @@ export function figure(built: Built, before?: Left): Figure {
     for (const [mesh, moves] of parts) moving.set(mesh, lidMesh(mesh, moves))
     shutBy = undefined
   }
+  const gaze = (now: Look) => {
+    const { eyes: turns, shut: asked } = gazed = now
+    // a blink that has begun without lids is left out
+    if (late && !asked) late.blinks = true
+    const shut = taught && late?.blinks !== false ? asked : 0
+    balls.forEach(({ ball, z }, i) => {
+      ball.rotation.set(-turns[i % 2].pitch * DEG, turns[i % 2].yaw * DEG, 0, 'YXZ')
+      // A blink draws the eyeball back a little, which also keeps the dome behind the lid when the eye looks aside.
+      ball.position.z = z - 0.0016 * size * shut
+    })
+    const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
+    if (!taught) return void (stared = { yaw, pitch })
+    // from far away a blink moves less than a pixel
+    if (level.now === 2) return
+    const reach = (angle: number, way: keyof typeof LID_REACH) => Math.min(1.2, Math.max(0, angle / LID_REACH[way])) * open
+    // Half-way through a blink the lid still rides on the globe instead of cutting through it.
+    const weights: Record<Lid, number> = { shut, half: 4 * shut * open, up: reach(pitch, 'up'), down: reach(-pitch, 'down'), left: reach(yaw, 'left'), right: reach(-yaw, 'right') }
+    if (late) {
+      late.weights ??= { ...weights }
+      late.share = Math.min(late.share, open, 1 - THREE.MathUtils.smoothstep(Math.hypot(yaw - late.yaw, pitch - late.pitch), 0, LEAVES))
+      for (const lid of names) weights[lid] = Math.max(0, weights[lid] - late.share * late.weights[lid])
+      if (!late.share) late = undefined
+    }
+    const next = names.map((lid) => weights[lid])
+    if (next.some((weight, i) => weight !== shutBy?.[i])) blink(next)
+    look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut
+  }
   const learn = (lids: Lids) => void [...learning(lids)]
   // the lids go on as they did until the new ones are known
   if (before?.lids) learn(before.lids)
@@ -170,37 +223,9 @@ export function figure(built: Built, before?: Left): Figure {
     object: body.object, level, body, skull, hair: grown.object,
     pose(pose, weights) {
       choose()
-      if (!body.pose(pose, 0, weights, slack(level.now, level.pixels))) return
-      head.follow()
-      bends.beard?.follow()
-      bends.head?.follow()
+      shape((doing = { pose, weights }))
     },
-    look({ eyes: turns, shut: asked }) {
-      // a blink that has begun without lids is left out
-      if (late && !asked) late.blinks = true
-      const shut = taught && late?.blinks !== false ? asked : 0
-      balls.forEach(({ ball, z }, i) => {
-        ball.rotation.set(-turns[i % 2].pitch * DEG, turns[i % 2].yaw * DEG, 0, 'YXZ')
-        // A blink draws the eyeball back a little, which also keeps the dome behind the lid when the eye looks aside.
-        ball.position.z = z - 0.0016 * size * shut
-      })
-      const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
-      if (!taught) return void (stared = { yaw, pitch })
-      // from far away a blink moves less than a pixel
-      if (level.now === 2) return
-      const reach = (angle: number, way: keyof typeof LID_REACH) => Math.min(1.2, Math.max(0, angle / LID_REACH[way])) * open
-      // Half-way through a blink the lid still rides on the globe instead of cutting through it.
-      const weights: Record<Lid, number> = { shut, half: 4 * shut * open, up: reach(pitch, 'up'), down: reach(-pitch, 'down'), left: reach(yaw, 'left'), right: reach(-yaw, 'right') }
-      if (late) {
-        late.weights ??= { ...weights }
-        late.share = Math.min(late.share, open, 1 - THREE.MathUtils.smoothstep(Math.hypot(yaw - late.yaw, pitch - late.pitch), 0, LEAVES))
-        for (const lid of names) weights[lid] = Math.max(0, weights[lid] - late.share * late.weights[lid])
-        if (!late.share) late = undefined
-      }
-      const next = names.map((lid) => weights[lid])
-      if (next.some((weight, i) => weight !== shutBy?.[i])) blink(next)
-      look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut
-    },
+    look: gaze,
     learn, learning,
     prepare: () => dressed?.prepare(),
     hang: (hung) => dressed?.hang(hung),

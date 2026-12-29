@@ -40,6 +40,28 @@ export function patience(height: number): (level: Level, pixels: number) => numb
   return (level, pixels) => (level ? ((SLACK * height) / pixels) * (frame++ % TURNS ? 1 : 0.75) : 0)
 }
 
+/**
+ * How long somebody stays as tall as they were seen last, milliseconds. A portrait or a second screen is often drawn less often than people move,
+ * but hardly less than once a second. Whoever really goes away is drawn in the nearer version for a second or two more, which costs a little and shows nothing.
+ */
+const HELD = 1000
+/** Takes every height that somebody is seen at, in pixels and by any camera, and gives the largest of the last second or two. */
+export function sighting(): (pixels: number) => number {
+  let since = -Infinity, before = 0, latest = 0
+  return (pixels) => {
+    const now = performance.now(), gone = now - since
+    if (gone > HELD) {
+      before = gone > 2 * HELD ? 0 : latest
+      latest = 0
+      since = now
+    }
+    latest = Math.max(latest, pixels)
+    return Math.max(before, latest)
+  }
+}
+/** Folds and cloth are worked out again for a picture in which somebody is this many times as tall as when that was done last, moving or not. */
+export const GROWN = 1.25
+
 export function levelAt(pixels: number, now: Level): Level {
   let level: number = now
   while (level < 2 && pixels < SWITCH[level].under) level++
