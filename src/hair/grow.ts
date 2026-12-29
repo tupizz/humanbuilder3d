@@ -1411,9 +1411,17 @@ function sideburns(g: Growth, push: ReturnType<typeof collector>['push'], random
     }
     return
   }
+  // A white hair thinner than a pixel takes the colour of the skin. Beside a bare crown few hairs are left to make the sideburn.
+  const fine = createRng(g.seed, 'hair.burns.fine'), pale = paleness(g.spec.grey), each = Math.round(lerp(2, 6, smoothstep(0, 0.3, g.spec.crown)))
   for (const { root, q } of spread(g, 60000, 'hair.burns', (q) => g.scalp.density(q) ** (g.spec.crown > 0.3 ? 3 : 1) * burn(g, q) * (g.spec.crown > 0 && burn(g, q) ? lerp(1, smoothstep(-4, 32, before(g.scalp, q) + 7 * drift(g.seed % 97 + 6, q, 8)), smoothstep(0, 0.12, g.spec.crown)) : 1))) {
     const hair = Math.min(g.spec.male ? 8 : 11, g.scalp.length(q)) * (0.6 + 0.6 * random.next())
-    push(walk(g, root, hair, 0.5 + 0.8 * random.next(), 1, 0.2, 0.3 * random.normal()), 1 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.7)
+    const points = walk(g, root, hair, 0.5 + 0.8 * random.next(), 1, 0.2, 0.3 * random.normal()), width = 1 + random.next()
+    // A lock so short is a flake without a hair in it: patches of cut hair fill the middle, and single hairs lead out of it.
+    if (random.next() < lerp(0.45, 0.7, pale) * smoothstep(0.45, 0.95, g.scalp.density(q))) push(points, 1.7 * width, Column.clipped, 0, 1, 0.25)
+    else for (let k = 0; k < each; k++) {
+      const aside = scale([fine.normal(), fine.normal(), fine.normal()], 0.7 * mm), turn = scale([fine.normal(), fine.normal(), fine.normal()], 0.1 * hair * mm)
+      push([add(points[0], aside), add(add(points[1], aside), turn)], lerp(0.085, 0.16, pale), Column.hair, 0, 0.25, fine.next())
+    }
   }
 }
 
