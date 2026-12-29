@@ -132,7 +132,7 @@ studio.dispose()
 `dispose` removes everybody.
 Whoever is still being made then rejects with an error.
 
-Make one `People` for a scene and add everybody to it, because each one starts a worker and loads the data.
+Make one `People` for a scene and add everybody to it, because each one starts workers of its own and loads the data.
 
 ## What it costs
 
@@ -141,7 +141,7 @@ Nothing has been measured on a phone.
 
 | What | Cost |
 | --- | --- |
-| The data, once | about 6 MB, and 1.1 MB for the worker |
+| The data, once | about 6 MB, and 1.3 MB for the worker |
 | Making one person | 0.8 to 1 second, in the worker, so the page goes on |
 | Hair, brows, lashes and beard of one head seen close | 42,400 to 56,900 triangles and 5.7 to 7.2 MB, for three heads with an earlier version of the hair |
 | Moving and drawing one whole person, for each picture | not measured |

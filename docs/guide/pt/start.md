@@ -91,7 +91,7 @@ Depois de um instante, aparece uma mulher em pé em um estúdio iluminado.
 Ela respira, pisca e olha em volta, e você gira a câmera com o mouse.
 
 - `createStudio` traz o renderer, a câmera, o chão e a luz.
-- `People.create` carrega cerca de 6 MB de dados e inicia o worker que cria as pessoas.
+- `People.create` carrega cerca de 6 MB de dados e inicia os workers que criam as pessoas.
 - `people.update` movimenta todo mundo, uma vez por quadro.
 - `people.add` cria uma pessoa. O que você não informa, como o rosto, é sorteado a partir da `seed`.
 

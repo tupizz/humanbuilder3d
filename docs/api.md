@@ -133,7 +133,7 @@ remove(human: Human): void;
 
 #### people.dispose
 
-Removes everybody and ends the worker.
+Removes everybody and ends the workers.
 
 ```ts signature
 dispose(): void;

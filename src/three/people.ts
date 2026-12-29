@@ -515,7 +515,7 @@ export class People {
     hidden.get(human)!.end()
   }
 
-  /** Removes everybody and ends the worker. */
+  /** Removes everybody and ends the workers. */
   dispose(): void {
     if (this.ended) return
     this.ended = true

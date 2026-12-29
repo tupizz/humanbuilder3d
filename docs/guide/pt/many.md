@@ -132,7 +132,7 @@ studio.dispose()
 `dispose` remove todo mundo.
 Quem ainda estava sendo criado é rejeitado com um erro.
 
-Crie um único `People` por cena e adicione todos a ele, porque cada um inicia um worker e carrega os dados.
+Crie um único `People` por cena e adicione todos a ele, porque cada um inicia os seus próprios workers e carrega os dados.
 
 ## Quanto custa
 
@@ -141,7 +141,7 @@ Nada foi medido em celular.
 
 | O quê | Custo |
 | --- | --- |
-| Os dados, uma vez | cerca de 6 MB, mais 1,1 MB do worker |
+| Os dados, uma vez | cerca de 6 MB, mais 1,3 MB do worker |
 | Criar uma pessoa | de 0,8 a 1 segundo, no worker, então a página continua |
 | Cabelo, sobrancelhas, cílios e barba de uma cabeça vista de perto | de 42.400 a 56.900 triângulos e de 5,7 a 7,2 MB, em três cabeças com uma versão anterior do cabelo |
 | Mover e desenhar uma pessoa inteira, por quadro | não medido |

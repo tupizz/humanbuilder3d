@@ -91,7 +91,7 @@ After a moment a woman stands in a lit studio.
 She breathes, blinks and looks around, and you can turn the camera with the mouse.
 
 - `createStudio` brings the renderer, the camera, the floor and the light.
-- `People.create` loads about 6 MB of data and starts the worker that makes people.
+- `People.create` loads about 6 MB of data and starts the workers that make people.
 - `people.update` moves everybody, once for each picture.
 - `people.add` makes one person. What you leave out, such as the face, is drawn from the `seed`.
 
