@@ -51,8 +51,10 @@ describe.each(['lean', 'average', 'heavy', 'heavywoman'])('%s', (who) => {
 })
 
 // They stoop for something light with one hand on the thigh, which slides over the knee as the trunk comes down to it
-test.each(['heavywoman', 's=5&sx=0&a=75&h=1.6&f=0.38&m=17', 's=8&sx=1&a=75&h=1.7&f=0.28&m=20', 's=9&sx=1&a=40&h=1.75&f=0.48&m=24'])('%s stoops for something light: the hand that leans on the thigh lies on the cloth, and neither it nor the forearm goes into it', (who) => {
+const STOOPS = ['heavywoman', 's=5&sx=0&a=75&h=1.6&f=0.38&m=17', 's=8&sx=1&a=75&h=1.7&f=0.28&m=20', 's=9&sx=1&a=40&h=1.75&f=0.48&m=24']
+test.each(STOOPS.flatMap((who) => [[who, true], [who, false]] as const))('%s stoops for something light: the hand that leans on the thigh lies on the cloth, and neither it nor the forearm goes into it, told how high that lies: %s', (who, told) => {
   const body = lap(who), own = body.f.person, m = new People(createRig(body.f.measures), own, known, drawOf(own.seed)), deep: number[] = [], at = (n: string) => m.current.world.position[bone(n)][1], stood = at('upperarm_l'), thing: Thing = { size: [0.08, 0.12, 0.08], mass: 1, at: [0, 0, 0], yaw: 0, roll: 0 }
+  if (told) m.wear({ lap: worn(body) })
   m.advance(1 / 60)
   m.prepare('pick', thing, 'r')
   m.act()

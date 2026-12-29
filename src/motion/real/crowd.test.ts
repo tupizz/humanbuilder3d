@@ -10,6 +10,8 @@
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
+import { figure } from '../../../tools/preview/subjects/learned.ts'
+import { bareLap, touching, type Touch } from '../../../tools/base-movimento/touch.ts'
 import { inverse, mul, type Quat } from '../../body/quat.ts'
 import { bone, PARENTS } from '../../body/skeleton.ts'
 import { measure } from '../../person/measure.ts'
@@ -102,6 +104,8 @@ const STILL = CROWD === 200 ? ['66 after 122 calf_l', '130 after 120 calf_l', '1
 const TAKES = [80, 191, 52, 131, 0, 3, 34]
 /** whoever stooped with the elbow of the free arm over its shoulder, and the worst of the others */
 const WINGS = [20, 91, 171, 133, 56, 25]
+/** those whose palm came furthest off the leg or deepest into it */
+const LEANS = [76, 14, 68, 110, 127, 118, 174, 28]
 /** how far under its shoulder that elbow stays, metres */
 const UNDER = 0.03
 /** The upper arm of one of the 200 goes over to the other way of being told as the box leaves the floor, and the hand is off by 8 mm for that: not repaired yet. */
@@ -185,6 +189,39 @@ describe(CROWD ? `${CROWD} people` : 'the worst of a crowd', () => {
 
   test('take something light with the elbow of the free arm under its shoulder, for as long as both feet are down', () => {
     expect((CROWD ? everybody : WINGS).map((n) => [n, take(n, 'tin').elbow] as const).filter(([, high]) => high > -UNDER).map(([n, high]) => `${n} ${(100 * high).toFixed(1)} cm`)).toEqual([])
+  }, LONG)
+
+  // In a film the hand hung before the knee it seemed to lean on. Measured on the bent skin, from when the palm comes to the leg to when it leaves it: neither off it nor in it
+  test('lean on the leg itself with the free hand when they stoop: the palm touches it, the fingers lie over it and nothing goes into it', () => {
+    const wrong: string[] = [], most = { palm: -Infinity, finger: -Infinity, deep: -Infinity, elbow: -Infinity }
+    for (const n of CROWD ? everybody : LEANS) {
+      const own = createPerson(n), f = figure(own), touch = touching(f), m = new People(createRig(f.measures), own, known, drawOf(own.seed)), thing: Thing = { size: [0.08, 0.12, 0.08], mass: 1, at: [0, 0, 0], yaw: 0, roll: 0 }
+      // a leg behind is for those who trust the other one, and their free arm goes back
+      if (own.age < 60 && f.measures.bmi < 30) continue
+      m.wear({ lap: bareLap(f) })
+      m.advance(TICK)
+      for (const act of ['takes', 'lays down'] as const) {
+        if (act === 'takes') { m.prepare('pick', thing, 'r'); m.act() } else m.putDown()
+        const seen: (Touch & { high: number })[] = [], stood = m.current.world.position[bone('upperarm_l')][1]
+        for (let i = 0; i < 330; i++) {
+          const { world: { position: p }, pose } = m.advance(TICK), high = p[bone('upperarm_l')][1]
+          if (high > stood - 0.03) continue
+          most.elbow = Math.max(most.elbow, p[bone('lowerarm_l')][1] - high)
+          if (i % 6 === 0) seen.push({ ...touch(pose), high })
+        }
+        const on = (t: Touch) => t.palm < 0.015, first = seen.findIndex(on), last = seen.findLastIndex(on), leans = seen.slice(first, last + 1), low = seen.reduce((a, t, i) => (t.high < seen[a].high ? i : a), 0)
+        const palm = Math.max(...leans.map((t) => t.palm)), deep = seen.reduce((a, t) => (t.deep > a.deep ? t : a)), rest = seen[low].fingers.toSorted((a, b) => a - b)
+        most.palm = Math.max(most.palm, palm), most.deep = Math.max(most.deep, deep.deep), most.finger = Math.max(most.finger, rest[2])
+        // it is there well before the lowest moment and well after it
+        if (first < 0 || low - first < 3 || last - low < 3) wrong.push(`${n} ${act} without leaning on the leg`)
+        else if (palm > 0.015) wrong.push(`${n} ${act}: the palm comes off by ${(1000 * palm).toFixed(1)} mm`)
+        if (deep.deep > 0.01) wrong.push(`${n} ${act}: ${deep.bone} is ${(1000 * deep.deep).toFixed(1)} mm in the leg`)
+        // three of four: beside a narrow knee there is nothing under one of them
+        if (rest[2] > 0.018) wrong.push(`${n} ${act}: fingers in the air, ${seen[low].fingers.map((v) => (1000 * v).toFixed(0)).join(' ')} mm`)
+      }
+    }
+    console.log(`the free hand of who stoops: palm off by ${(1000 * most.palm).toFixed(1)} mm at most, in by ${(1000 * most.deep).toFixed(1)}, third finger off by ${(1000 * most.finger).toFixed(1)}; the elbow ${(-100 * most.elbow).toFixed(1)} cm under its shoulder at least`)
+    expect(wrong).toEqual([])
   }, LONG)
 
   test('stop from a run without a leg that locks and springs open', () => {

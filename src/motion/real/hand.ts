@@ -46,6 +46,11 @@ const EASE = { index: [[-4, 24], [10, 34], [7, 18]], middle: [[-4, 27], [12, 38]
  *  and how much higher a thigh is on the outside, where the last two lie */
 const FLESH = 0.08, LAST = 0.8, OWN = 3, LIFTS = 0.0015, OUTER = 0.004
 
+/** how much thicker the ball of the thumb is than a finger, metres, and how far a thumb comes away from what lies under it at most, degrees */
+const THENAR = 0.008, RISES = 35
+/** how much further back the knuckles of a hand on a knee go, degrees: ten in all, of the 20 to 30 a knuckle has */
+const OPENS = 6
+
 /** The way each finger is turned at its joints beyond how it lies at rest, for a hand at `wrist` turned to `hand` whose fingers sink until they touch `over`: first
  *  the knuckle, then what is beyond it, as far as fingers at ease go. */
 export function draped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, over: Lap): [name: string, turn: (share: number) => Quat][] {
@@ -62,9 +67,19 @@ export function draped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, over: Lap)
     const t = (u - over.at[i - 1]) / (over.at[i] - over.at[i - 1]), high = mix(over.high[i - 1], over.high[i], Math.max(0, i > 1 ? t * Math.abs(t) : t)) + (t > 1 ? (t - 1) * Math.min(0, over.high[i] - over.high[i - 1]) : 0)
     return Math.sqrt(Math.max(0, q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - u * u)) - Math.max(0, high) - half
   }
-  return (Object.keys(EASE) as (keyof typeof EASE)[]).flatMap((digit, f) => {
-    const joints = [1, 2, 3].map((k) => at(`${digit}_0${k}`)), long = [less(joints[1], joints[0]), less(joints[2], joints[1])], bones = [...long, long[1].map((v) => v * LAST) as Vec3], lift = LIFTS * (1 + Math.sin(2.4 * f + 3 * over.loose)) + (f > 1 ? OUTER : 0), own = OWN * Math.sin(1.7 * f + 2 * over.loose)
-    const ways = EASE[digit].map(([from, to], k) => [(from + (k ? own : 0)) * deg, (to + (k ? own : 0)) * deg])
+  // the thumb lies beside them: it comes away from a knee as far as it would go into it
+  const away = (): [name: string, turn: (share: number) => Quat][] => {
+    const joints = [1, 2, 3].map((k) => at(`thumb_0${k}`)), first = wrist.map((v, k) => v + rotate(hand, less(joints[0], at('hand')))[k]) as Vec3, last = less(joints[2], joints[1])
+    const flesh = [joints[1], joints[2], joints[2].map((v, k) => v + last[k] * LAST) as Vec3].map((v) => less(v, joints[0])), axis = unit(cross(flesh[0], handFrame(rig, side).u))
+    const lowest = (angle: number) => { const q = mul(hand, axisAngle(axis, angle)), on = (v: Vec3, share: number) => above(first.map((c, k) => c + rotate(q, v)[k] * share) as Vec3); return Math.min(on(flesh[0], 0.5) - THENAR, on(flesh[0], 1) - THENAR / 2, on(flesh[1], 1), on(flesh[2], 1)) }
+    let from = 0, to = RISES * deg
+    if (lowest(0) > 0) to = 0
+    else for (let i = 0; i < 8; i++) { const mid = (from + to) / 2; if (lowest(mid) > 0) to = mid; else from = mid }
+    return [[`thumb_01_${side}`, (share) => axisAngle(axis, share * to)]]
+  }
+  const fingers = (Object.keys(EASE) as (keyof typeof EASE)[]).flatMap((digit, f) => {
+    const joints = [1, 2, 3].map((k) => at(`${digit}_0${k}`)), long = [less(joints[1], joints[0]), less(joints[2], joints[1])], bones = [...long, long[1].map((v) => v * LAST) as Vec3], lift = LIFTS * (1 + Math.sin(2.4 * f + 3 * over.loose)) + (f > 1 ? (over.knee ? 1.6 : 1) * OUTER : 0), own = OWN * Math.sin(1.7 * f + 2 * over.loose)
+    const ways = EASE[digit].map(([from, to], k) => [(from + (k ? own : over.knee ? -OPENS : 0)) * deg, (to + (k ? own : 0)) * deg])
     let p = wrist.map((v, k) => v + rotate(hand, less(joints[0], at('hand')))[k]) as Vec3, q = hand
     const limb = BODY_TABLE.limbs[side].fingers[digit]
     return limb.map(({ axis, bend }, k): [string, (share: number) => Quat] => {
@@ -80,6 +95,7 @@ export function draped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, over: Lap)
       return [`${digit}_0${k + 1}_${side}`, (share) => axisAngle(axis as unknown as Vec3, share * (angle - bend))]
     })
   })
+  return over.knee ? [...fingers, ...away()] : fingers
 }
 
 /** What a hand closes round: a box, its middle and its turns about the vertical and forward. */
