@@ -14,7 +14,7 @@ Changes made here:
   only level of detail 2, 20 of the 45 identity shapes, 3 more for the hands, and 5 more merged into one that goes from a woman's face to a man's;
   posed anew with straight legs and a relaxed hand, in meters;
   cut along the hems of a shirt, shorts and shoes; vertices added at the end;
-  stretches of foot, hand and fingers and 31 forms of the body of our own; the crease of the underwear smoothed away; numbers rounded to 8 and 16 bits; joints renamed and merged;
+  stretches of foot, hand and fingers and 31 forms of the body of our own; the crease of the underwear and a lump at the root of the index finger smoothed away; numbers rounded to 8 and 16 bits; joints renamed and merged;
   the forward pass and the net of pose correctives written again in TypeScript.
 
 The full license follows.

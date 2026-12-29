@@ -8,10 +8,10 @@ import { cross, dot, length, normalize, scale, sub, type Vec3 } from '../person/
 import { vertexNormals } from '../person/part.ts'
 import type { Body } from './build.ts'
 import { SIDES } from './frames.ts'
-import { localRotations, type Angles } from './joints.ts'
+import type { Angles } from './joints.ts'
 import { forward as forwardOf, skin, skinMatrices, type World } from './pose.ts'
 import { press, relieve, sheet, soften, solve, unfold, type Start } from './raise.ts'
-import { restJoints } from './rig.ts'
+import { localRotations, restJoints } from './formulaRig.ts'
 import { bone, BONES, PARENTS } from './skeleton.ts'
 
 const deg = Math.PI / 180
