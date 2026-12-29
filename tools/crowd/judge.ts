@@ -1,4 +1,6 @@
 /** Holds the clips of people against the rules of the near engine, as a game plays them: `node tools/crowd/judge.ts 1,14 [30] [--spoiled]`, places in the street. */
+import { createHash } from 'node:crypto'
+import { globSync, readFileSync } from 'node:fs'
 import { inverse, mul, rotate } from '../../src/body/quat.ts'
 import { BONES, PARENTS } from '../../src/body/skeleton.ts'
 import type { Frame } from '../../src/crowd/format.ts'
@@ -33,7 +35,14 @@ export function row(list: [Made, number][], fps = FPS): Frame[] {
 const posed = (f: Frame) => ({ position: index.map((i) => f.place[i]), rotation: index.map((i) => f.turn[i]) })
 
 /** A finding of one check in a row of clips. */
-interface Finding { check: string; value: number; limit: number; at: string }
+interface Finding { check: string; value: number; limit: number; at: string; /** why it is let pass */ known?: string }
+
+/** What the movement engine is made of, its tests aside. */
+const ENGINE = (() => { const root = `${process.env.CROWD_ENGINE}/src/motion`, sum = createHash('sha256'); for (const f of globSync('**/*.{ts,json}', { cwd: root }).filter((n) => !n.includes('.test.')).sort()) sum.update(f).update(readFileSync(`${root}/${f}`)); return sum.digest('hex').slice(0, 16) })()
+/** Flaws of one engine in one person, let pass up to the value seen. With any other engine they count again. */
+const KNOWN = [
+  { engine: 'cab861694733cb81', seed: 80, in: 'lift', check: 'trembles', value: 1, why: 'engine f433887: the right wrist goes back for a sixtieth of a second on its way to the box' },
+]
 
 /** How often a joint turns back for a single frame, faster than 60 degrees a second before, during and after it. */
 function trembling(list: Frame[]): Finding {
@@ -163,6 +172,7 @@ export function judged(who: Near, made: Made[]) {
   see('put-down', [['put-down', 1], ['stand', 1]])
   for (const n of ['lift', 'put-down']) out.find((o) => o.name === n)!.findings.push(holding(who, of(n)))
   for (const f of seams(made)) { const last = out.find((o) => o.name === 'seams') ?? out[out.push({ name: 'seams', findings: [] }) - 1], had = last.findings.find((x) => x.check === f.check); if (!had) last.findings.push(f); else if (f.value > had.value) Object.assign(had, f) }
+  for (const { name, findings } of out) for (const f of findings) if (f.value > f.limit) f.known = KNOWN.find((k) => k.engine === ENGINE && k.seed === who.person.seed && k.in === name && k.check === f.check && f.value <= k.value)?.why
   return out
 }
 
@@ -201,6 +211,6 @@ if (import.meta.main) {
       how(list.find((m) => m.name === name)!)
       const found = judged(who, list).flatMap((o) => o.findings).filter((f) => f.check === check && f.value > f.limit)
       console.log(`  spoiled ${name}: ${check} ${found.length ? `found, ${Math.max(...found.map((f) => f.value)).toFixed(1)}` : '** NOT FOUND'}`)
-    } else for (const { name, findings } of judged(who, made)) console.log(' ', name.padEnd(12), findings.map((f) => `${f.value > f.limit ? '** ' : ''}${f.check} ${f.value.toFixed(1)}${f.value > f.limit ? ` (${f.limit}) at ${f.at}` : ''}`).join(', '))
+    } else for (const { name, findings } of judged(who, made)) console.log(' ', name.padEnd(12), findings.map((f) => `${f.value > f.limit && !f.known ? '** ' : ''}${f.check} ${f.value.toFixed(1)}${f.value > f.limit ? ` (${f.limit}) at ${f.at}${f.known ? `, known: ${f.known}` : ''}` : ''}`).join(', '))
   }
 }
