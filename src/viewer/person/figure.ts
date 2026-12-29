@@ -126,7 +126,7 @@ export function figure(built: Built, before?: Left): Figure {
   const small = [...skull.children, ...grown.object.children].map((mesh) => ({ mesh, gone: INSIDE.includes(mesh.name) ? 1 : THIN.includes(mesh.name) ? 2 : 3 }))
   const slack = patience(person.height)
   /** what they did last, for a picture that is taken before they move on, and how tall they were when folds and clothes were worked out */
-  let doing: { pose: Pose; weights?: Record<string, number> } | undefined, gazed: Look | undefined, worked = Infinity, renderer: THREE.WebGPURenderer | undefined
+  let doing: { pose: Pose; weights?: Record<string, number> } | undefined, gazed: Pick<Look, 'eyes' | 'shut'> | undefined, worked = Infinity, renderer: THREE.WebGPURenderer | undefined
   const see = (camera: THREE.Camera) => {
     if (camera instanceof THREE.PerspectiveCamera) level.pixels = held(person.height * pixelsPerMeter(seen.setFromMatrixPosition(neck.matrixWorld), neck.matrixWorld, camera, pictureHeight.value || tallOf(renderer!)))
   }
@@ -138,9 +138,10 @@ export function figure(built: Built, before?: Left): Figure {
     head.show(next)
     for (const part of small) part.mesh.visible = next < part.gone
   }
-  const shape = ({ pose, weights }: NonNullable<typeof doing>) => {
+  /** `work` is told how far skin and clothes may be off, and says whether it did anything */
+  const shape = (work: (slack: number) => boolean) => {
     worked = level.now ? level.pixels : Infinity
-    if (!body.pose(pose, 0, weights, slack(level.now, level.pixels))) return
+    if (!work(slack(level.now, level.pixels))) return
     head.follow()
     bends.beard?.follow()
     bends.head?.follow()
@@ -157,8 +158,10 @@ export function figure(built: Built, before?: Left): Figure {
     const was = level.now
     choose()
     if (!doing || (level.now >= was && level.pixels < worked * GROWN)) return
-    shape(doing)
-    if (was === 2 && gazed) gaze(gazed)
+    // their bones and eyes stay as they are: whoever has the scene may have turned one since
+    const { pose, weights } = doing
+    shape((slack) => body.refine(pose, weights, slack))
+    if (was === 2 && gazed) lidsAt(gazed)
   }
   body.object.add(watch)
   body.object.children.unshift(body.object.children.pop()!)
@@ -188,8 +191,7 @@ export function figure(built: Built, before?: Left): Figure {
     for (const [mesh, moves] of parts) moving.set(mesh, lidMesh(mesh, moves))
     shutBy = undefined
   }
-  const gaze = (now: Look) => {
-    const { eyes: turns, shut: asked } = gazed = now
+  const gaze = ({ eyes: turns, shut: asked }: Look) => {
     // a blink that has begun without lids is left out
     if (late && !asked) late.blinks = true
     const shut = taught && late?.blinks !== false ? asked : 0
@@ -198,6 +200,9 @@ export function figure(built: Built, before?: Left): Figure {
       // A blink draws the eyeball back a little, which also keeps the dome behind the lid when the eye looks aside.
       ball.position.z = z - 0.0016 * size * shut
     })
+    lidsAt((gazed = { eyes: turns, shut }))
+  }
+  const lidsAt = ({ eyes: turns, shut }: Pick<Look, 'eyes' | 'shut'>) => {
     const yaw = (turns[0].yaw + turns[1].yaw) / 2, pitch = (turns[0].pitch + turns[1].pitch) / 2, open = 1 - shut
     if (!taught) return void (stared = { yaw, pitch })
     // from far away a blink moves less than a pixel
@@ -222,7 +227,8 @@ export function figure(built: Built, before?: Left): Figure {
     object: body.object, level, body, skull, hair: grown.object,
     pose(pose, weights) {
       choose()
-      shape((doing = { pose, weights }))
+      doing = { pose, weights }
+      shape((slack) => body.pose(pose, 0, weights, slack))
     },
     look: gaze,
     learn, learning,

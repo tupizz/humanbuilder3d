@@ -161,6 +161,34 @@ test('a poster larger than the screen is drawn for its own size', () => {
   expect(drawn(scene, camera, { tall: 300, target: { width: 2048, height: 2048 } })).toBe(whole.near)
 })
 
+// a game may turn a bone by itself after everybody has moved, to point or to aim
+test.each(['walking', 'paused'])('a bone that somebody else turned stays as it is while cameras come and go: %s', (how) => {
+  const scene = placed(), side = facing(8), close = facing(20), arm = human.object.getObjectByName('upperarm_l')!, hand = human.object.getObjectByName('hand_l')!, seen = new Set<number>()
+  if (how === 'walking') human.do('walk', { heading: 0 })
+  const turn = () => {
+    vi.advanceTimersByTime(FRAME * 8)
+    people.step(1 / 15)
+    arm.rotateZ(1.2)
+  }
+  for (let i = 0; i < 20; i++) turn(), drawn(scene, close)
+  expect(level().now).toBe(1)
+  /** every place and turn of the person, with the eyes; what the scene does is not the person */
+  const held = () => { scene.updateMatrixWorld(true); const all: number[] = [...hand.getWorldPosition(new THREE.Vector3()).toArray()]; human.object.traverse((o) => all.push(...o.quaternion.toArray(), ...o.position.toArray())); return all }
+  for (let i = 0; i <= 30; i++) {
+    if (how === 'walking') turn()
+    const before = held()
+    close.position.z = human.at[2] + 20 * (1.3 / 20) ** (i / 30)
+    drawn(scene, side)
+    drawn(scene, close)
+    seen.add(level().now)
+    expect(held()).toEqual(before)
+  }
+  expect(seen).toEqual(new Set([1, 0]))
+  human.stop()
+  for (let i = 0; i < 60; i++) people.step(1 / 15)
+  human.place({ at: [0, 0, 0], facing: 0 })
+  people.step(1 / 15)
+})
 test('a picture all around, by a CubeCamera, has whoever stands beside it near, with all their hair', () => {
   const scene = placed(), target = new THREE.CubeRenderTarget(2048), cube = new THREE.CubeCamera(0.1, 100, target), hair = human.object.getObjectByName('hair-head') as THREE.Mesh
   cube.position.set(0, 1.5, 1.5)
