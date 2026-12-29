@@ -17,6 +17,14 @@ const HOOKED = { under: 12, ahead: 30, off: 0.38, elbow: [0.7, 0.4, 0.5] as Vec3
 /** Where along a heavy box the hands are, of its depth from its middle: as near to the middle as long arms get without going through its rear edges, or `corner` palms
  *  before the rear corners for whoever has no better way. They stay there until it is put down. */
 const PLACES = [-0.1, -1 / 6, -0.21, -0.25, -0.29, -0.33], CORNER = 0.45
+/** Whoever took it further back than `far` moves one hand and then the other to where long arms could not go, once it lies against the belly: when each goes, seconds, and how far
+ *  it comes off the box on its way, metres. Our choice. */
+export const SHIFTS = { far: -0.17, to: PLACES[0], l: [-0.5, 0.6], r: [0.25, 0.6], off: 0.018, all: 0.9 } as const
+/** `t` seconds after the body has come to rest with it, which it is a little after the box lies there: where along it that hand is, and how far off. */
+export function shifted(place: number, side: Side, t: number): { place: number; off: number } {
+  const u = place < SHIFTS.far ? clamp((t - SHIFTS[side][0]) / SHIFTS[side][1], 0, 1) : 0
+  return { place: mix(place, SHIFTS.to, gentle(u)), off: SHIFTS.off * Math.sin(Math.PI * u) ** 2 }
+}
 export const placesOf = (depth: number, palm: number): number[] => { const last = Math.min(0, (CORNER * palm) / depth - 0.5); return [...PLACES.filter((v) => v > last + 0.02), last] }
 /** where the last bones of the fingers go round the front edge of a small box, palms before that edge; a large one is held in the middle */
 const EDGE = 0.46

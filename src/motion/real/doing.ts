@@ -77,7 +77,7 @@ export class Doing {
   *lowers(names: Library['names'], by: Recorded, who: Doer, thing: Thing): Work<Acting> {
     const a = this.act(names, by, who, thing, false, 1, true)
     a.under = heavy(thing.mass, this.rig.measures.weight)
-    a.place = thing.place
+    a.place = thing.place?.[0]
     a.stays = stays(this.rig, who.shape, thing, who.ease.body, who.walk)
     yield 90
     return yield* new Acting(a).ready(a)

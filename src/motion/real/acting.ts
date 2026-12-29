@@ -17,13 +17,13 @@ import { breathing } from '../stand.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { first, type Work } from './work.ts'
-import { below, gripOf, HANGS, handOn, placesOf, sides, ROCKS, tipped } from './clasp.ts'
+import { below, gripOf, HANGS, handOn, placesOf, shifted, SHIFTS, sides, ROCKS, tipped } from './clasp.ts'
 import { handFrame } from './hand.ts'
 import { deg, gentle, other, SIDES, smooth, type Side } from './legs.ts'
 import { Playing, put, type Body, type Hold, type Look, type Piece, type Place, type Recorded } from './piece.ts'
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
-export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; round?: boolean; /** where along it the hands below it are, of its depth from its middle */ place?: number }
+export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; round?: boolean; /** where along it the hands below it are as it leaves the floor and as it is carried, of its depth from its middle */ place?: readonly [number, number] }
 
 const TAU = Math.PI * 2
 /** air between the body and what it carries, metres */
@@ -251,8 +251,6 @@ const OUT: Vec3 = [1, 0, 0]
 const SHORTEST = 0.945, PASSES = 0.008
 /** what a place of the hands may lack of that on the way up, as it is worked out, metres: on the skin of five people so much was at most 6 mm in the box */
 const CUTS = 0.03
-/** hands further behind the middle of a box than this, of its depth, do not hold it level by themselves */
-const LEANS = -0.17
 /** the fastest a box goes up, light and heavy, metres a second: our choice, the light one near what the hands of those who were recorded did */
 const RISES = [1.4, 0.69] as const
 /** What it takes to come to rest, seconds, for a box that is set down from where it was carried */
@@ -402,7 +400,7 @@ export class Acting extends Playing {
     }
     if (a.down && this.way) {
       const from = [...a.thing!.at], yaw = a.thing!.yaw
-      this.t = this.way.to
+      this.t = this.held
       if (this.way.under) this.tips = ROCKS.all
       this.carry()
       this.down = { off: from.map((v, k) => v - a.thing!.at[k]) as Vec3, since: 0, free: 0 }
@@ -462,9 +460,14 @@ export class Acting extends Playing {
   override get holding() {
     return !!this.way && !(this.down && this.over)
   }
+  /** when both hands are where they stay, seconds */
+  private get held() {
+    const { to, under, place } = this.way!
+    return to + (under && place < SHIFTS.far ? SHIFTS.all : 0)
+  }
   /** With a box in both hands before the belly, come to rest. */
   override get laden() {
-    return !!this.way && !this.down && !this.top && this.t >= this.way.to
+    return !!this.way && !this.down && !this.top && this.t >= this.held
   }
   /** how far the hips stay back for both weights to be over the feet, as People does it for `look().load` */
   borne(com: Vec3): [number, number] {
@@ -690,7 +693,7 @@ export class Acting extends Playing {
     const part = box.mass / (box.mass + room.weightOf)
     const bodies = times(from, from + span, n).map((t) => { const b = this.bodyAt(t, deep, extra, back), k = gentle((t - this.rest!.from) / this.rest!.long); for (const q of ['x', 'y', 'z', 'tilt', 'flex']) b[q] = mix(b[q], stood[q], k); return b }), y = times(from, from + span, n).map((t) => mix(y0, y1, gentle((t - from) / (to - from))))
     // with hands far behind its middle it leans on the thighs as it comes up
-    const off = place < LEANS ? 0.002 : 0.012
+    const off = place < SHIFTS.far ? 0.002 : 0.012
     let z = y.map(() => z0), end = y1
     // the hands stay on the side with the fingers below until the elbows bend, and the lower edge lies across the palms then
     const bent = bodies.map((b, i) => (under ? 1 - smooth((b.tilt + b.flex - stood.tilt - stood.flex) / UPRIGHT) : 0) * (i > m / 4 ? 1 : 0))
@@ -761,7 +764,7 @@ export class Acting extends Playing {
       const q = this.way, n = q.z.length - 1, u = clamp((this.t - q.from) / (q.to - q.from), 0, 1) * n, i = Math.min(n - 1, Math.floor(u)), k = u - i
       const at = (v: number[]) => { const [a, b, c, e] = [i - 1, i, i + 1, i + 2].map((j) => v[clamp(j, 0, n)]); return b + 0.5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - e + k * (3 * (b - c) + e - a))) }
       this.high = at(q.y)
-      if (q.under) thing.place = q.place
+      if (q.under) thing.place = [q.place, q.place < SHIFTS.far ? SHIFTS.to : q.place]
       let x = q.x, y = this.high, z = at(q.z), turn = 0
       if (this.top) {
         const t = this.on, way = this.top.z, last = way.length - 1, u = clamp(t * 60, 0, last), i = Math.min(last - 1, Math.floor(u))
@@ -970,7 +973,7 @@ export class Acting extends Playing {
     if (!this.top) {
       const held = sides(box.size, this.room.palm, q.grip, this.up), { under } = tipped(this.tips), rc = Math.cos(box.roll), rs = Math.sin(box.roll)
       for (const s of SIDES) {
-        const c = q.under ? below(held, box.size, this.room.palm, under[s], this.bends, q.place) : held, on = handOn(box.size, this.room.palm, s, c, away), into = (v: Vec3) => { const a = v[0] * rc - v[1] * rs, b = v[0] * rs + v[1] * rc; return right.map((x, k) => x * a + ahead[k] * v[2] + (k === 1 ? b : 0)) as Vec3 }
+        const moves = shifted(q.under && !this.top ? q.place : 0, s, this.t - q.to), c = q.under ? below(held, box.size, this.room.palm, under[s], this.bends, moves.place) : held, on = handOn(box.size, this.room.palm, s, c, away + moves.off), into = (v: Vec3) => { const a = v[0] * rc - v[1] * rs, b = v[0] * rs + v[1] * rc; return right.map((x, k) => x * a + ahead[k] * v[2] + (k === 1 ? b : 0)) as Vec3 }
         const elbow = [0.45, 0.6, 0.7].map((v, k) => mix(mix(mix(STOOP[k], SQUAT[k], squat), v, gentle(this.up * 1.6)), c.elbow[k], q.under ? gentle(this.bends * 1.6) : 0)).map((v, k) => mix(v, OUT[k], gentle(under[s]) * (1 - gentle(this.bends * 1.6)))) as Vec3
         now.hands[s] = { palm: into(on.palm).map((v, k) => box.at[k] + v + (k === 1 ? above : 0) + ahead[k] * behind) as Vec3, out: into(on.out), along: into(on.along), weight, fist: 0, elbow, box }
       }

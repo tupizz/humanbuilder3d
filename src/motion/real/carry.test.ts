@@ -336,11 +336,28 @@ function bearing({ rig, now }: Film) {
 test.each(WHO)('%s has a heavy box from below its middle, and both hands stay where they took it', (name) => {
   for (const size of [SMALL, LARGE]) {
     const f = film(name, size, 15), { past, slides } = bearing(f), short = name === 'small' && size === LARGE
-    expect(past).toBeLessThan(short ? 0.27 : 0.1)
-    expect(slides).toBeLessThan(0.015)
+    expect(past).toBeLessThan(short ? 0.32 : 0.1)
     if (short) expect(rests(name, f)).toBeLessThan(0.025)
+    else expect(slides).toBeLessThan(0.015)
   }
 }, SKIN)
+// what is taken too far back goes nearer to the middle once it lies against the belly: one hand moves while the other one and the belly have the box
+test('somebody short moves one hand at a time below a box that is up', () => {
+  const f = film('small', LARGE, 15), { now } = f, walk = f.walk + 20, up = now.slice(0, walk).filter((m) => over(m.box) > 0.045 && m.box.roll === 0), z = SIDES.map((s) => up.map((m) => into(m.box, palmOf(f.rig, m.frame, s))[2])), fast = z.map((v) => v.map((x, i) => (i ? Math.abs(x - v[i - 1]) * FPS : 0)))
+  const moves = up.map((_, i) => fast.map((v) => v[i] > 0.05))
+  expect(moves.some(([l]) => l)).toBe(true)
+  expect(moves.some(([, r]) => r)).toBe(true)
+  for (const [i, [l, r]] of moves.entries()) {
+    expect(l && r).toBe(false)
+    if (l || r) { expect(bears(up[i], l ? 'r' : 'l')).toBe(true); expect(trunk(up[i])).toBeLessThan(15) }
+  }
+  // nor does the box: it lies where it was, and comes to rest with the body
+  const first = moves.findIndex(([l, r]) => l || r), held = up.slice(first, -20).map((m) => m.box.at[1])
+  expect(Math.max(...held) - Math.min(...held)).toBeLessThan(0.02)
+  const last = now[walk - 1]
+  expect(-Math.min(...SIDES.map((s) => Math.max(...tips(last, s).map((p) => p[2])))) / LARGE[2]).toBeLessThan(0.1)
+  // whoever has it well from the floor on leaves their hands there: that is asked above
+})
 // those of the recorded people who hung a load on their arms had them bent by 5 to 28 degrees there (docs/carrying.md); ten more for a hand below the box
 test.each(WHO)('%s hangs 15 kg on long arms until the trunk is up', (name) => {
   const { now, walk } = film(name, LARGE, 15), up = now.slice(0, walk).filter((m) => over(m.box) > 0.06 && m.box.roll === 0), bent = up.filter((m) => trunk(m) > 45)
