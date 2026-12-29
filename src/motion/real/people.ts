@@ -742,7 +742,7 @@ export class People {
         const { x, z, yaw } = now.stand, dead = st.fix.pitch * (1 - smooth(st.t / 0.15)), under = this.ground(x + st.fix.p[0], z + st.fix.p[2])
         let pitch = now.goal.pitch + dead
         const set = (a: number) => planted(this.shape, x + st.fix.p[0], under, z + st.fix.p[2], yaw + st.fix.yaw, a)
-        const reach = (a: number) => Math.hypot(...set(a).ankle.map((k, i) => k - h[i])), wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9996 * L), this.straight.x)
+        const reach = (a: number) => Math.hypot(...set(a).ankle.map((k, i) => k - h[i])), wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9998 * L), this.straight.x)
         if (wanted < reach(pitch) - 1e-5) {
           // behind the body the heel rises for it, elsewhere the pelvis comes down
           const at = set(pitch).ankle, behind = (h[0] - at[0]) * Math.sin(b.turn) + (h[2] - at[2]) * Math.cos(b.turn), heel = look.state === 'stand' ? 0 : smooth((behind / L - 0.12) / 0.15)

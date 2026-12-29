@@ -533,7 +533,7 @@ export class Learned {
           return Math.hypot(f.ankle[0] - h[0], f.ankle[1] - h[1], f.ankle[2] - h[2])
         }
         // somebody standing has straight legs
-        const wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9996 * L), this.straight.x)
+        const wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9998 * L), this.straight.x)
         if (wanted < reach(pitch) - 1e-5) {
           // late in the stance the heel rises for it, early on the pelvis comes down
           const heel = smooth((u - 0.35) / 0.2)
@@ -692,7 +692,7 @@ export class Learned {
           const h = solved.world.position[bone(`thigh_${side}`)], over = (x: number) => {
             const f = planted(this.shape, c.x, c.y, c.z, c.yaw, x).ankle, far = Math.hypot(f[0] - h[0], f[1] - h[1], f[2] - h[2])
             // it comes in with the phase, or the knee would bend by degrees as its turn begins
-            return far - mix(stretch(far, L), Math.min(far, 0.9996 * L), Math.max(this.straight.x, 1 - smooth((e.phase[side] - late) / (caught ? 0.18 : 0.12))))
+            return far - mix(stretch(far, L), Math.min(far, 0.9998 * L), Math.max(this.straight.x, 1 - smooth((e.phase[side] - late) / (caught ? 0.18 : 0.12))))
           }
           if (over(goals[side].pitch) > 1.2e-4) {
             let lo = Math.max(-75 * deg, goals[side].pitch - 0.3), hi = goals[side].pitch

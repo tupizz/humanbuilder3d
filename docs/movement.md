@@ -103,7 +103,7 @@ Our own choices, not measurements:
 - How the study amounts are spread between the ages and body mass indexes the studies report.
 - Wider base, more toe-out, less knee swing and less agility with weight.
 - Less ankle push, rounder back, softer knees on the way and less shin lean with age.
-- Knees bent 4 degrees while standing: people stand 1.6 past straight, and a leg that straight trembled as the weight swayed.
+- Knees that go on straightening for some seconds after a stop, to about 2.5 degrees while standing: people stand 1.6 to 1.9 past straight, and at 1.5 degrees left a leg of ours trembled as the weight swayed.
 - Muscle only changes posture and how fast posture changes.
 - Everything about turning on the spot, standing idle, and the hands on stairs.
 - In picking up something light: from 60 on, or with a body mass index of 30 or more, both feet stay down and the back stoops, after the two who were recorded lifting a box with their backs most bent. The others put a leg behind.

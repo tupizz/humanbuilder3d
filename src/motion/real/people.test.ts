@@ -115,6 +115,21 @@ describe('a stop', () => {
       expect(apart).toBeLessThan(0.12)
     }
   })
+  // 114 adults recorded while they stood: the middle one 1.9 degrees past straight, nine of ten up to 6.8 bent
+  test.each(Object.entries(FIVE))('%s: the knees go on straightening after it, slowly, and do not tremble', (_, patch) => {
+    const { person, rig } = body(patch), m = new People(rig, person, known, drawOf(1)), bent: number[][] = []
+    for (let i = 0; i < 13 * FPS; i++) {
+      if (i === 0.3 * FPS) m.command({ action: 'walk' })
+      if (i === 4 * FPS) m.command({ action: 'stop' })
+      const { l, r } = m.advance(1 / FPS).angles
+      bent.push([l!.leg!.knee! * 180 / Math.PI, r!.leg!.knee! * 180 / Math.PI])
+    }
+    const mean = (from: number, to: number) => { const some = bent.slice(from * FPS, to * FPS).flat(); return some.reduce((a, b) => a + b, 0) / some.length }
+    // both legs together: somebody who shifts their weight bends the one they rest
+    expect(mean(7, 9)).toBeLessThan(3.6)
+    const turns = bent.slice(7 * FPS).map((v, i, all) => Math.max(...v.map((k, s) => Math.abs(k - (all[i - 1] ?? v)[s]))))
+    expect(Math.max(...turns)).toBeLessThan(0.25)
+  })
   test.each(Object.entries(FIVE))('%s: from a run it takes 1 to 2 s, and nobody looks seated', (_, patch) => {
     for (const seed of [1, 2]) {
       const m = film(patch, seed, 'run'), t = stops(m), s = sits(m)
