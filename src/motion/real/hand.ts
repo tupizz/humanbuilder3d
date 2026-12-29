@@ -1,0 +1,69 @@
+/** The hand of the learned body as its own bones lie: which way its fingers and its palm look, and the angles that turn it as asked. */
+import { axisAngle, inverse, mul, rotate, type Quat } from '../../body/quat.ts'
+import { bone } from '../../body/skeleton.ts'
+import type { Rig } from '../solver.ts'
+import { BODY_TABLE } from '../../person/bodyTable.ts'
+import { clamp, mix } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
+import { deg, type Side } from './legs.ts'
+import type { Lap } from './piece.ts'
+
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const unit = (a: Vec3): Vec3 => { const n = Math.hypot(...a); return [a[0] / n, a[1] / n, a[2] / n] }
+
+/** the palm in wrist-to-knuckle lengths, as the places of `PALM` and `PINCH` on it were found */
+const LONG = 1.38
+
+/** At rest: along the fingers, out of the back of the hand, and the length of the palm. */
+export function handFrame(rig: Rig, side: 'l' | 'r'): { d: Vec3; u: Vec3; palm: number } {
+  const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  const fingers = less(at('middle_01'), at('hand')), d = unit(fingers), u = unit(cross(d, less(at('pinky_01'), at('index_01'))))
+  return { d, u: side === 'l' ? u : (u.map((v) => -v) as Vec3), palm: Math.hypot(...fingers) * LONG }
+}
+
+/** Forearm and wrist for a hand turned to `hand` on a forearm turned to `fore`, both in the world: the way src/body/learnedJoints.ts composes them, undone. */
+export function wristAngles(side: 'l' | 'r', fore: Quat, hand: Quat): { pronation: number; wrist: number; deviation: number } {
+  const t = BODY_TABLE.limbs[side], q = (v: readonly number[]) => v as unknown as Quat, sign = side === 'l' ? 1 : -1
+  const [x, y, z, w] = mul(q(t.lowerarm), mul(inverse(fore), hand), inverse(q(t.hand)))
+  const b = Math.asin(clamp(2 * (x * y + z * w), -1, 1)), c = Math.atan2(-2 * (y * z - x * w), 1 - 2 * (x * x + z * z)), a = Math.atan2(-2 * (x * z - y * w), 1 - 2 * (y * y + z * z))
+  return { pronation: -sign * a, wrist: -sign * b, deviation: -c }
+}
+
+/** Fingers of a hand that lies on something without holding it: degrees each joint is bent at least and at most, from the forefinger to the little one, which
+ *  bends more. Our choice, inside the 90, 100 and 70 a finger can do. */
+const EASE = { index: [[-4, 24], [10, 34], [7, 18]], middle: [[-4, 27], [12, 38], [8, 20]], ring: [[-4, 30], [14, 41], [9, 22]], pinky: [[-4, 33], [16, 44], [10, 24]] } as const
+/** half a finger, and the last bone of one of the bone before, in palms and in lengths of it; how much more one finger bends than another, degrees; how much higher than the lowest finger another may lie, metres,
+ *  and how much higher a thigh is on the outside, where the last two lie */
+const FLESH = 0.08, LAST = 0.8, OWN = 3, LIFTS = 0.0015, OUTER = 0.004
+
+/** The way each finger is turned at its joints beyond how it lies at rest, for a hand at `wrist` turned to `hand` whose fingers sink until they touch `over`: first
+ *  the knuckle, then what is beyond it, as far as fingers at ease go. */
+export function draped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, over: Lap): [name: string, turn: (share: number) => Quat][] {
+  const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], half = FLESH * handFrame(rig, side).palm, last = over.at.length - 1
+  const above = (p: Vec3) => {
+    const q = less(p, over.from), u = q[0] * over.line[0] + q[1] * over.line[1] + q[2] * over.line[2]
+    let i = 1
+    while (i < last && u > over.at[i]) i++
+    // towards the knee it falls late, over the hem of a pair of shorts all at once; past what is known it falls away as a knee does, twice as steeply
+    const t = (u - over.at[i - 1]) / (over.at[i] - over.at[i - 1]), high = mix(over.high[i - 1], over.high[i], Math.max(0, i > 1 ? t * Math.abs(t) : t)) + (t > 1 ? (t - 1) * Math.min(0, over.high[i] - over.high[i - 1]) : 0)
+    return Math.sqrt(Math.max(0, q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - u * u)) - Math.max(0, high) - half
+  }
+  return (Object.keys(EASE) as (keyof typeof EASE)[]).flatMap((digit, f) => {
+    const joints = [1, 2, 3].map((k) => at(`${digit}_0${k}`)), long = [less(joints[1], joints[0]), less(joints[2], joints[1])], bones = [...long, long[1].map((v) => v * LAST) as Vec3], lift = LIFTS * (1 + Math.sin(2.4 * f + 3 * over.loose)) + (f > 1 ? OUTER : 0), own = OWN * Math.sin(1.7 * f + 2 * over.loose)
+    const ways = EASE[digit].map(([from, to], k) => [(from + (k ? own : 0)) * deg, (to + (k ? own : 0)) * deg])
+    let p = wrist.map((v, k) => v + rotate(hand, less(joints[0], at('hand')))[k]) as Vec3, q = hand
+    const limb = BODY_TABLE.limbs[side].fingers[digit]
+    return limb.map(({ axis, bend }, k): [string, (share: number) => Quat] => {
+      const bent = (by: number, to: Quat, j = k) => mul(to, axisAngle(limb[j].axis as unknown as Vec3, by - limb[j].bend)), end = (to: Quat, from: Vec3, j = k) => { const o = rotate(to, bones[j]); return from.map((v, i) => v + o[i]) as Vec3 }
+      // as low as this bone comes, and those beyond it if they bent no more than they must
+      const lowest = (angle: number) => { let to = bent(angle, q), at = end(to, p), low = above(at); for (let j = k + 1; j < 3; j++) (to = bent(ways[j][0], to, j)), (at = end(to, at, j)), (low = Math.min(low, above(at))); return low }
+      let [from, to] = ways[k]
+      if (lowest(to) > lift) from = to
+      else if (lowest(from) > lift) for (let i = 0; i < 10; i++) { const mid = (from + to) / 2; if (lowest(mid) > lift) from = mid; else to = mid }
+      const angle = from
+      q = bent(angle, q)
+      p = end(q, p)
+      return [`${digit}_0${k + 1}_${side}`, (share) => axisAngle(axis as unknown as Vec3, share * (angle - bend))]
+    })
+  })
+}

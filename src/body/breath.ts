@@ -22,25 +22,31 @@ const trunk = BONES.map((n) => /^(pelvis|spine|clavicle|hip_half)/.test(n))
 
 export function breaths(joined: JoinedPerson, rest: Vec3[], person: Person): Breaths {
   const { positions, normals, indices, skinIndex, skinWeight } = joined, count = positions.length / 3
-  const low = rest[bone('thigh_l')][1], high = rest[bone('clavicle_l')][1], middle = rest[bone('spine_02')][2] + 0.04, still = signedVolume(positions, indices)
+  const low = rest[bone('thigh_l')][1], high = rest[bone('clavicle_l')][1], middle = rest[bone('spine_02')][2] + 0.04, trunkShare = new Float32Array(count)
+  for (let k = 0; k < count * 4; k++) if (trunk[skinIndex[k]]) trunkShare[k >> 2] += skinWeight[k]
   const make = ({ heights: [from, most, to], round, lift }: (typeof PLACE)['belly' | 'ribs'], air: number): Shape => {
-    const way = new Float32Array(count * 3), moved = positions.slice(), ids: number[] = []
+    const way = new Float32Array(count * 3), moved = positions.slice(), moving = new Uint8Array(count), touched = new Uint32Array(indices.length), ids: number[] = []
     for (let v = 0; v < count; v++) {
       const u = (positions[v * 3 + 1] - low) / (high - low), tall = ease((u - from) / (most - from)) * ease((to - u) / (to - most))
       if (!tall) continue
-      let own = 0
-      for (let k = v * 4; k < v * 4 + 4; k++) if (trunk[skinIndex[k]]) own += skinWeight[k]
       const x = positions[v * 3], z = positions[v * 3 + 2] - middle, far = Math.hypot(x, z) || 1
-      const much = tall * own * ((1 + z / far) / 2) ** round
+      const much = tall * trunkShare[v] * ((1 + z / far) / 2) ** round
       if (much < 0.002) continue
       ids.push(v)
-      way.set([(much * x) / far, much * lift, (much * z) / far], v * 3)
+      way[v * 3] = (much * x) / far
+      way[v * 3 + 1] = much * lift
+      way[v * 3 + 2] = (much * z) / far
+      moving[v] = 1
     }
+    // only the triangles that move change the volume or a normal of theirs
+    let n3 = 0
+    for (let i = 0; i < indices.length; i += 3) if (moving[indices[i]] || moving[indices[i + 1]] || moving[indices[i + 2]]) for (let k = 0; k < 3; k++) touched[n3++] = indices[i + k]
+    const near = touched.subarray(0, n3)
     // a millimetre of it tells how much air one metre would take
     for (const v of ids) for (let k = v * 3; k < v * 3 + 3; k++) moved[k] += way[k] * 0.001
-    const size = (air * 0.001) / (signedVolume(moved, indices) - still)
+    const size = (air * 0.001) / (signedVolume(moved, near) - signedVolume(positions, near))
     for (const v of ids) for (let k = v * 3; k < v * 3 + 3; k++) moved[k] = positions[k] + way[k] * size
-    const turned = vertexNormals(moved, indices, new Float32Array(count * 3)), delta = new Float32Array(ids.length * 6)
+    const turned = vertexNormals(moved, near), delta = new Float32Array(ids.length * 6)
     ids.forEach((v, i) => {
       for (let k = 0; k < 3; k++) {
         delta[i * 6 + k] = way[v * 3 + k] * size

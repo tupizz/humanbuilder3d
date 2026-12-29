@@ -33,6 +33,19 @@ static create(options: PeopleOptions): Promise<People>;
 const people = await People.create({ renderer, camera }); scene.add(people.object)
 ```
 
+#### people.bring
+
+Gets the data of a movement before the first order for it. Walking and running are here from the start.
+Without this the first `do('crouch')` or `do('stairs')` gets it, and the person stands until it is here.
+
+```ts signature
+bring(what: 'stairs' | 'crouch'): Promise<void>;
+```
+
+```ts
+await people.bring('crouch')
+```
+
 #### people.humans
 
 Everybody here, by `id`.
@@ -63,7 +76,7 @@ prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, progress, si
 ```
 
 ```ts
-await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(`${Math.round(share * 100)}%`) })
+await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(share) })
 ```
 
 #### people.change
@@ -361,6 +374,8 @@ interface Job {
   readonly status: 'running' | 'done' | 'interrupted';
   // Resolves with how it ended, and never rejects. Walking in a direction and crouching only end when something else begins.
   readonly done: Promise<'done' | 'interrupted'>;
+  // Why it could not be done, when the files it needs did not come. It ended as `'interrupted'`, and asking again asks for them again.
+  readonly error?: Error;
   stop(): void;
 }
 ```
@@ -549,6 +564,8 @@ interface HairOptions {
   color?: 'black' | 'darkbrown' | 'brown' | 'lightbrown' | 'blond' | 'red' | 'gray';
   // men only
   beard?: 'none' | 'stubble' | 'short' | 'full' | 'mustache' | 'goatee';
+  // How much hair is lost: bare temples, a thin crown as well, or only the ring at the sides left. Women thin evenly over the top. Left out, the seed draws it by age.
+  loss?: 'none' | 'temples' | 'crown' | 'ring';
 }
 ```
 
@@ -610,6 +627,8 @@ interface Person {
   fatPattern: number;
   // standard deviations
   proportions: Proportions;
+  // standard deviations from people of the same age: a rounder upper back, a pelvis tipped forward, a head carried ahead
+  posture: Posture;
   skin: Skin;
   origins: Origins;
   // what was set by hand in the face, in standard deviations; absent names are zero

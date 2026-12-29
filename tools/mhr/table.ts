@@ -177,7 +177,9 @@ const column = (r: M3, k: number): V3 => [r[k], r[k + 3], r[k + 6]]
 function samples(columns: number, sizes: number, forms: number): Float64Array[] {
   let q = 11
   const next = () => (q = (Math.imul(q, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff
-  return Array.from({ length: 1500 }, () => Float64Array.from({ length: columns }, (_, c) => (c === 0 ? 1 : c === sizes - 1 ? next() : c < sizes ? (next() + next() + next() - 1.5) * 4 : c >= forms ? (next() - 0.5) * (FORMS[c - forms] === 'seat' || FORMS[c - forms] === 'waist' || FORMS[c - forms] === 'knee' ? 1 : 0.06) : c === sizes + 9 ? next() * 0.4 - 0.1 : c > sizes + 9 ? next() * 0.2 - 0.1 : next() * 1.6 - 0.8)))
+  // the years need no draw of their own: the same people, some of them old
+  const late = forms + FORMS.indexOf('years')
+  return Array.from({ length: 1500 }, (_, i) => Float64Array.from({ length: columns }, (_, c) => (c >= late ? (i % 4) / 3 : c === 0 ? 1 : c === sizes - 1 ? next() : c < sizes ? (next() + next() + next() - 1.5) * 4 : c >= forms ? (next() - 0.5) * (FORMS[c - forms] === 'seat' || FORMS[c - forms] === 'waist' || FORMS[c - forms] === 'knee' ? 1 : 0.06) : c === sizes + 9 ? next() * 0.4 - 0.1 : c > sizes + 9 ? next() * 0.2 - 0.1 : next() * 1.6 - 0.8)))
 }
 
 function outside(points: [number, number][]): number[] {

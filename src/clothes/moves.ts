@@ -84,8 +84,8 @@ export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array
 }
 
 /** Fits the clothes to a pose whose folds moved the skin at rest by `offset`; the answer is still without the bones. */
-export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures): (pose: Pose, offset: Float32Array) => Float32Array {
-  const fit = wearing(worn, joined), rest = measures.rest as Vec3[], count = joined.positions.length, first = worn.shirt.positions.length
+export function fitter(worn: Outfit, joined: JoinedPerson, measures: Measures, fit = wearing(worn, joined)): (pose: Pose, offset: Float32Array) => Float32Array {
+  const rest = measures.rest as Vec3[], count = joined.positions.length, first = worn.shirt.positions.length
   const bent = new Float32Array(count), skinned = new Float32Array(count), normals = new Float32Array(count), out = new Float32Array(first + worn.trousers.positions.length)
   return (pose, offset) => {
     const world = forward(rest, pose), matrices = skinMatrices(rest, world)

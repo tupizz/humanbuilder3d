@@ -194,13 +194,14 @@ describe.each(EXTREMES)('%s', (_, patch) => {
 
 // The body tested here is the drawn one. The people of the product wear the learned body, tested in learned.test.ts, so none
 // of what this one misses is on their skin: it shows only on the sheets of tools/ and where a laboratory uses it as a stand-in.
+// It knows nothing of age, and the years now change the sizes, so the muscular man (once 35) and the heavy woman (once 65) are 30 here.
 // What the critics named, on the five bodies every picture shows; a rule may only be tightened.
 const SHOWN: [string, PersonPatch][] = [
   ['lean man', { sex: 1, age: 28, height: 1.78, fat: 0.11, muscle: 20 }],
   ['average woman', { sex: 0, age: 30, height: 1.63, fat: 0.3, muscle: 17.6 }],
-  ['muscular man', { sex: 1, age: 35, height: 1.77, fat: 0.13, muscle: 25.5 }],
+  ['muscular man', { sex: 1, age: 30, height: 1.77, fat: 0.13, muscle: 25.5 }],
   ['heavy man', { sex: 1, age: 45, height: 1.74, fat: 0.36, muscle: 22.5 }],
-  ['heavy woman', { sex: 0, age: 65, height: 1.6, fat: 0.43, muscle: 17.5 }],
+  ['heavy woman', { sex: 0, age: 30, height: 1.6, fat: 0.43, muscle: 17.5 }],
 ]
 describe.each(SHOWN)('standing form of the %s', (name, patch) => {
   /** `unmet` says, by body, what one would see of a rule that it does not meet. That test fails the day the rule is met, so the list can only shrink. */

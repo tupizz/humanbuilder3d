@@ -1,5 +1,5 @@
 /** What a developer may say about a person, with its range and unit: the checks, `describe()` and the documentation all read this. */
-import { BEARDS, CURLS, CUTS, SHADE_NAMES } from '../hair/spec.ts'
+import { BEARDS, CURLS, CUTS, LOSS_NAMES, SHADE_NAMES } from '../hair/spec.ts'
 import { READY, STYLE_NAMES, type StyleName } from '../hair/styles.ts'
 import { clamp, createPerson as fill, limits, ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, weightOf, type Origins, type Person, type Proportions, type Range, type Skin } from '../person/person.ts'
 import { weightRange, withSex, withWeight } from '../person/range.ts'
@@ -25,6 +25,8 @@ export interface HairOptions {
   color?: Color
   /** men only */
   beard?: Beard
+  /** How much hair is lost: bare temples, a thin crown as well, or only the ring at the sides left. Women thin evenly over the top. Left out, the seed draws it by age. */
+  loss?: (typeof LOSS_NAMES)[number]
 }
 
 export interface PersonOptions {
@@ -56,7 +58,7 @@ export interface PersonOptions {
 /** One option of a person, as `describe` tells it. */
 export interface Field { name: string; about: string; unit?: string; female?: Range; male?: Range; values?: readonly string[] }
 
-const HAIR = { type: CURLS, style: STYLE_NAMES, length: CUTS, color: COLORS, beard: BEARD_NAMES } as const
+const HAIR = { type: CURLS, style: STYLE_NAMES, length: CUTS, color: COLORS, beard: BEARD_NAMES, loss: LOSS_NAMES } as const
 const SEEDS: Range = [0, 0xffffffff], SHARE: Range = [0, 1]
 const women = limits(30, 0), men = limits(30, 1)
 
@@ -80,6 +82,7 @@ const FIELDS: Field[] = [
   { name: 'hair.length', about: 'A length, when no style is given.', values: CUTS },
   { name: 'hair.color', about: 'Color of the hair.', values: COLORS },
   { name: 'hair.beard', about: 'Beard, men only.', values: BEARD_NAMES },
+  { name: 'hair.loss', about: 'How much hair is lost. Women thin evenly over the top.', values: LOSS_NAMES },
 ]
 
 /** Every option of a person with its range, as plain data. `finishedStyles` are the cuts that look right today; the others can be asked for and are still rough. */

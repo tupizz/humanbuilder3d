@@ -1,6 +1,7 @@
 /** What either side does on our body, written like a recording, so that rules.py measures both with one ruler.
  *  The marker both laboratories call toe sits on the ball of the foot, so the ball it is here.
- *  node dump.ts <walk|run> <engine|learned> [speed [number of the person]]  ->  out/base-movimento/dump/<action>-<kind>[-speed].json */
+ *  `stand` waits without an order, `halt` has walked and stopped 5 seconds before.
+ *  node dump.ts <walk|run|stand|halt> <engine|learned> [speed [number of the person]]  ->  out/base-movimento/dump/<action>-<kind>[-speed].json */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { rotate } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
@@ -18,14 +19,15 @@ const round = (v: number) => Math.round(v * 1e5) / 1e5
 const out = PEOPLE.flatMap((patch, i) => {
   if (only && i !== +only) return []
   const s = someone(patch), m = performer(kind as 'learned', s, i + 1)
-  m.command({ action: action as 'walk', ...(speed ? { speed: +speed } : {}) })
+  if (action !== 'stand') m.command({ action: action === 'halt' ? 'walk' : (action as 'walk'), ...(speed ? { speed: +speed } : {}) })
   const rec: Record<string, any> = { who: `${kind}${i}`, age: patch.age, rate: RATE, strikes: [[], []], offs: [[], []] }
   const two = ['hip', 'knee', 'ankle', 'heel', 'toe', 'shoulder', 'elbow', 'wrist', 'hand']
   for (const k of two) rec[k] = [[], []]
   for (const k of ['pelvis', 'head', 'R_pelvis', 'R_chest', 'R_head']) rec[k] = []
   let before = { l: true, r: true }
   for (let n = 0; n < RATE * 11; n++) {
-    const f = m.advance(1 / RATE), t = n / RATE - 3
+    if (action === 'halt' && n === RATE * 3) m.command({ action: 'stop' })
+    const f = m.advance(1 / RATE), t = n / RATE - (action === 'halt' ? 8 : 3)
     if (t < 0) { before = { ...f.contact }; continue }
     const at = (b: string) => f.world.position[bone(b)].map(round)
     ;(['l', 'r'] as const).forEach((s, k) => {

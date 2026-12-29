@@ -10,7 +10,7 @@ const ENGLISH: Record<string, string> = {
   Pessoa: 'Person', Corpo: 'Body', Rosto: 'Face', Movimento: 'Movement', Vida: 'Life',
   // buttons
   Andar: 'Walk', Correr: 'Run', Agachar: 'Crouch', Subir: 'Upstairs', Descer: 'Downstairs', Parar: 'Stop', 'Em pé': 'Stand', 'Braços no alto': 'Arms up',
-  'Outra pessoa': 'Another person', 'Outras três': 'Another three', Antes: 'Before', Depois: 'After', Copiar: 'Copy', Copiado: 'Copied',
+  'Outra pessoa': 'Another person', 'Outras três': 'Another three', Paradas: 'Still', Vivas: 'Alive', Depois: 'After', Copiar: 'Copy', Copiado: 'Copied',
   // sliders
   Altura: 'Height', Peso: 'Weight', Gordura: 'Body fat', Músculo: 'Muscle', Sexo: 'Sex', Idade: 'Age', Velocidade: 'Speed', Pele: 'Skin', Mandíbula: 'Jaw', Nariz: 'Nose', Olhos: 'Eyes',
   mulher: 'woman', homem: 'man', meio: 'between', anos: 'years',

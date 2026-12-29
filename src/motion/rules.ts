@@ -54,8 +54,9 @@ export const ALLOWED: Record<Check, number> = {
   'stands: knee bent deg': 6.8, 'stands: knee ahead %': 9.2, 'stands: hip ahead %': 15.5, 'stands: mass ahead %': 11, 'stands: mass behind %': -4.9,
 }
 
-/** How well a cycle has to meet the next one. The angle was asked for, place and speed are our own choice. */
-export const JOINS = { 'place mm': 5, 'speed m/s': 0.1, 'angle deg': 1 }
+/** How well a cycle has to meet the next one. Of a run the angle was asked for, place and speed are our own choice. Of a
+ *  walk it is what 95 of 100 strides did, 1503 of 137 people (tools/base-movimento/raw.py): nobody walks two strides alike. */
+export const JOINS = { walk: { 'place mm': 66, 'speed m/s': 0.55, 'angle deg': 10 }, run: { 'place mm': 5, 'speed m/s': 0.1, 'angle deg': 1 } }
 
 const JOINTS = ['pelvis', 'spine_03', 'head', ...SIDES.flatMap((s) => ['thigh', 'calf', 'foot', 'upperarm', 'lowerarm', 'hand'].map((n) => `${n}_${s}`))]
 const angle = (a: Vec3, b: Vec3) => Math.acos(Math.max(-1, Math.min(1, dot(normalize(a), normalize(b))))) / deg

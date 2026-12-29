@@ -60,6 +60,43 @@ function even({ vertex, start, near }: Relax, now: Float64Array, next: Float64Ar
   return now
 }
 
+/** The vertices that have a share, in the order the triangles name them, the neighbours of each, and all that are read for them. */
+function around(indices: Uint32Array, share: Float32Array): Pick<Relax, 'vertex' | 'start' | 'near' | 'read'> {
+  const place = new Int32Array(share.length).fill(-1), list = new Uint32Array(share.length), room = new Uint32Array(share.length + 1)
+  let n = 0
+  for (let i = 0; i < indices.length; i++) {
+    const v = indices[i]
+    if (!share[v]) continue
+    if (place[v] < 0) (list[n] = v), (place[v] = n++)
+    // a triangle has two neighbours for each corner, most of them known from the triangle beside it
+    room[place[v] + 1] += 2
+  }
+  for (let i = 0; i < n; i++) room[i + 1] += room[i]
+  const beside = new Uint32Array(room[n]), end = room.slice(0, n), start = new Uint32Array(n + 1)
+  for (let i = 0; i < indices.length; i++) {
+    const v = indices[i]
+    if (!share[v]) continue
+    const p = place[v], t = i - (i % 3)
+    for (let k = t; k < t + 3; k++) {
+      const w = indices[k]
+      let at = w === v ? -1 : room[p]
+      while (at >= 0 && at < end[p] && beside[at] !== w) at++
+      if (at === end[p]) beside[end[p]++] = w
+    }
+  }
+  const vertex = list.slice(0, n), near = new Uint32Array(beside.length)
+  let all = n, to = 0
+  for (let i = 0; i < n; i++) {
+    for (let k = room[i]; k < end[i]; k++) {
+      const w = beside[k]
+      if (place[w] < 0) (list[all] = w), (place[w] = all++)
+      near[to++] = place[w]
+    }
+    start[i + 1] = to
+  }
+  return { vertex, start, near: near.slice(0, to), read: list.slice(0, all) }
+}
+
 /** `scale` is the size of this person against the average one. */
 export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec3[], scale: number): Relax {
   const count = positions.length / 3, share = new Float32Array(count)
@@ -90,21 +127,17 @@ export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec
     const i = +(positions[v * 3] < 0), j = arms[i].joint
     share[v] = ramp((1 - Math.hypot(positions[v * 3] - j[0], positions[v * 3 + 1] - j[1] + 0.05 * scale, positions[v * 3 + 2] - j[2]) / reach[i]) * 2)
   }
-  const around = new Map<number, Set<number>>()
-  for (let i = 0; i < indices.length; i++) {
-    const v = indices[i], t = i - (i % 3)
-    if (!share[v]) continue
-    if (!around.has(v)) around.set(v, new Set())
-    for (let k = 0; k < 3; k++) if (indices[t + k] !== v) around.get(v)!.add(indices[t + k])
+  const { vertex, start, near, read } = around(indices, share)
+  const n = vertex.length, side = new Uint8Array(n), pit = new Float32Array(n), own = new Float32Array(n), points = new Float64Array(read.length * 3)
+  for (let i = 0; i < n; i++) {
+    const v = vertex[i] * 3, { top } = arms[(side[i] = +(positions[v] < 0))], x = (positions[v] - top[0]) / scale, y = (positions[v + 1] - top[1]) / scale, z = (positions[v + 2] - top[2]) / scale
+    // between the two folds of the armpit
+    pit[i] = Math.exp(-((x * x + y * y) / 0.055 ** 2) - (z / 0.036) ** 2)
+    own[i] = share[vertex[i]]
   }
-  const vertex = [...around.keys()], read = [...new Set([...vertex, ...[...around.values()].flatMap((s) => [...s])])], place = new Map(read.map((v, i) => [v, i]))
-  const start = [0], near: number[] = []
-  for (const v of vertex) near.push(...[...around.get(v)!].map((n) => place.get(n)!)), start.push(near.length)
-  const side = Uint8Array.from(vertex, (v) => +(positions[v * 3] < 0)), away = vertex.map((v, i) => sub([positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]], arms[side[i]].top).map((d) => d / scale))
-  // between the two folds of the armpit
-  const pit = Float32Array.from(away, ([x, y, z]) => Math.exp(-((x * x + y * y) / 0.055 ** 2) - (z / 0.036) ** 2))
-  const area: Relax = { vertex: Uint32Array.from(vertex), share: Float32Array.from(vertex, (v) => share[v]), start: Uint32Array.from(start), near: Uint32Array.from(near), read: Uint32Array.from(read), relief: new Float32Array(vertex.length * 3), spread: new Float32Array(vertex.length * 3), scale, arms, side, pit }
-  const points = Float64Array.from({ length: read.length * 3 }, (_, i) => positions[read[(i / 3) | 0] * 3 + (i % 3)]), smooth = even(area, points.slice(), points.slice())
+  for (let i = 0; i < points.length; i++) points[i] = positions[read[(i / 3) | 0] * 3 + (i % 3)]
+  const area: Relax = { vertex, share: own, start, near, read, relief: new Float32Array(n * 3), spread: new Float32Array(n * 3), scale, arms, side, pit }
+  const smooth = even(area, points.slice(), points.slice())
   for (let i = 0; i < area.relief.length; i++) area.relief[i] = points[i] - smooth[i]
   const over = new Float64Array(read.length * 3)
   vertex.forEach((v, i) => {
