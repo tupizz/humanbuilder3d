@@ -36,8 +36,17 @@ store.subscribe((next) => {
 })
 
 // people stand in the middle of what the tabs and the sheet leave free
-const cover = () => stage.cover(sheet.offsetHeight, tabs.offsetTop + tabs.offsetHeight)
+const cover = () => stage.cover(sheet.offsetHeight, above())
 new ResizeObserver(cover).observe(sheet)
+let close = false
+/** How far down the tabs reach, and with a head that fills the picture also the buttons under them that would lie on it. */
+const above = () => {
+  const line = tabs.offsetTop + tabs.offsetHeight, { offsetWidth: width, offsetHeight: height, children } = tabs.parentElement!
+  if (!close) return line
+  // a head with its hair is no wider than what is free is high
+  const half = (height - sheet.offsetHeight - line) / 2, over = ([...children] as HTMLElement[]).filter((e) => e.matches('button, a') && e.offsetLeft < width / 2 + half && e.offsetLeft + e.offsetWidth > width / 2 - half)
+  return Math.max(line, ...over.map((e) => e.offsetTop + e.offsetHeight))
+}
 
 let unmount: (() => void) | undefined, current = '', mounted = opens.id
 const show = async (id: string) => {
@@ -59,6 +68,7 @@ const show = async (id: string) => {
 const bar = (id: string) => {
   tabs.replaceChildren()
   choices(tabs, TABS, id, show)
+  close = !!next.close
 }
 const draw = (id: string) => {
   bar(id)

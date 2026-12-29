@@ -1,5 +1,6 @@
 // The face tab: the whole person seen close, whose eyes follow a finger, with a few controls.
 import * as THREE from 'three/webgpu'
+import type { Person } from '../../person/person.ts'
 import { inRange } from '../../person/range.ts'
 import { folding } from '../../render/bodyMesh.ts'
 import { createActor } from '../person/actor.ts'
@@ -7,7 +8,18 @@ import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { faceControls } from './controls.ts'
 
+/** metres that are seen above and below the middle of the head, and free above the highest hair */
+const HALF = 0.17, ROOM = 0.02
+/** the highest point of the hair, or of a bare head, over the middle of the head */
+function crown(hair: THREE.Object3D, person: Person, middle: number): number {
+  let top = person.height
+  const points = (hair.getObjectByName('hair-head') as THREE.Mesh | undefined)?.geometry.getAttribute('position')
+  for (let i = 0; i < (points?.count ?? 0); i++) top = Math.max(top, points!.getY(i))
+  return top - middle
+}
+
 export const view: View = {
+  close: true,
   mount({ stage, store, panel, arrived }) {
     const near = stage.controls.minDistance
     stage.controls.minDistance = 0.2
@@ -32,7 +44,9 @@ export const view: View = {
           mouth: [l.sto, 0.085],
           ear: [[l.t[0], l.t[1], l.t[2] - 0.012], 0.095],
         }
-        const [target, height] = close[query.get('focus') ?? ''] ?? [[0, y, head.origin[2]] as [number, number, number], 0.34]
+        // high hair is seen whole: the picture grows upwards, and the chin stays where it was in it
+        const up = Math.max(HALF, crown(figure.hair, person, y) + ROOM), whole: [[number, number, number], number] = [[0, y + (up - HALF) / 2, head.origin[2]], up + HALF]
+        const [target, height] = close[query.get('focus') ?? ''] ?? whole
         if (before?.seed === person.seed) stage.follow(middle.y + target[1] - head.origin[1], height)
         else stage.look(middle.clone().add(new THREE.Vector3(...target)).sub(new THREE.Vector3(...head.origin)).toArray(), height, Number(query.get('az') ?? 0))
       },
