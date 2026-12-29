@@ -16,6 +16,7 @@ import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
 import { offSurface } from './off.ts'
+import { pixelsPerMeter } from './seen.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -344,9 +345,8 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
       // whoever walks leaves the place of the mesh behind, and the hair is where the head is
       if (mesh instanceof THREE.SkinnedMesh) middle.applyMatrix4(mesh.skeleton.boneInverses[HEAD]).applyMatrix4(mesh.skeleton.bones[HEAD].matrixWorld)
       else middle.applyMatrix4(mesh.matrixWorld)
-      const away = middle.distanceTo(camera.position)
       const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
-      const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
+      const drawn = far(1 / pixelsPerMeter(middle, mesh.matrixWorld, camera, tall))
       wide.value = drawn.wide
       firm.value = firmAt(data.spec, name, drawn.wide)
       mesh.geometry.setDrawRange(0, drawnAt(data.parts[name], drawn.share))

@@ -16,6 +16,7 @@ import { headMesh } from '../../render/headMesh.ts'
 import { lidded, lidMesh, type Lidded } from '../../render/lidded.ts'
 import { rooted } from '../../render/rooted.ts'
 import { skullOf } from '../../render/light.ts'
+import { pixelsPerMeter } from '../../render/seen.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
 import { tintRoots } from '../hair/wear.ts'
@@ -129,8 +130,8 @@ export function figure(built: Built, before?: Left): Figure {
   // the nearest of all cameras that saw them tells how tall they are
   head.mesh.onBeforeRender = (renderer, _scene, camera) => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return
-    const away = seen.setFromMatrixPosition(neck.matrixWorld).distanceTo(camera.position)
-    largest = Math.max(largest, (person.height * camera.projectionMatrix.elements[5] * (pictureHeight.value || renderer.getDrawingBufferSize(buffer).y)) / (2 * away))
+    const tall = pictureHeight.value || renderer.getDrawingBufferSize(buffer).y
+    largest = Math.max(largest, person.height * pixelsPerMeter(seen.setFromMatrixPosition(neck.matrixWorld), neck.matrixWorld, camera, tall))
   }
   const choose = () => {
     if (largest) level.pixels = largest
