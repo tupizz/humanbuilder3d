@@ -130,6 +130,8 @@ export class Laden {
     const part = (this.thing.mass / (this.thing.mass + this.weight)) * (1 - TRUNK * gentle(this.t / COMES))
     return [part * (this.thing.at[0] - com[0]), part * (this.thing.at[2] - com[2])]
   }
+  /** how fast the box goes, m/s */
+  goes: Vec3 = [0, 0, 0]
   /** Moves the box to where these hips have it, and says where the palms go. */
   hold(hips: Vec3, heading: number, dt: number): Record<Side, Hold> {
     const { thing, heading: h } = this, k = gentle(this.t / (this.near ? COMES : SETS))
@@ -137,7 +139,9 @@ export class Laden {
     const [x, y, z] = this.from.map((v, i) => mix(v, this.to[i], k)), c = Math.cos(h.x), s = Math.sin(h.x)
     // going on evenly it is not behind
     const [X, Y, Z] = this.borne.map((b, i) => { const quick = (ARMS[i] * (i !== 1 && this.near ? CLOSER : 1) * Math.sqrt(0.87 / this.leg)) / (i === 1 ? 1 + HEAVY * this.much : 1); return follow(b, hips[i], quick, dt) + (2 / quick) * b.v })
-    thing.at = [X + x * c + z * s, Y + y, Z - x * s + z * c]
+    const at: Vec3 = [X + x * c + z * s, Y + y, Z - x * s + z * c]
+    this.goes = at.map((v, i) => (v - thing.at[i]) / dt) as Vec3
+    thing.at = at
     thing.yaw = h.x
     const turned = ([a, b, e]: Vec3): Vec3 => [a * c + e * s, b, e * c - a * s], hands = {} as Record<Side, Hold>
     for (const side of SIDES) {

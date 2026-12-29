@@ -311,6 +311,7 @@ export class People {
     // what the load did to the body goes over into what this does for it
     const back = this.laden?.shift(this.frame.com) ?? [0, 0], own = this.laden ? act.borne(this.frame.com) : [0, 0], by = { x: own[0] - back[0], z: own[1] - back[1] }
     if (this.laden) for (const b of [(this.body = this.laden.now(this.body)), (this.bodyWas = this.laden.now(this.bodyWas))]) (b.x += by.x), (b.z += by.z)
+    if (this.laden) act.going(this.laden.goes)
     this.laden = undefined
     this.change(act, 1 / 60)
     return true

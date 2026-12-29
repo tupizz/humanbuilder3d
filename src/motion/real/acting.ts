@@ -301,7 +301,7 @@ export class Acting extends Playing {
   private top?: { at: Vec3; shoulder: Vec3; from: number; z: number[] }
 
   /** a box that is set down: the lift backwards, from the moment it was held to the hands that come for it; and how far off its way it still is */
-  private down?: { off: Vec3; since: number; /** since both hands came out from under it */ free: number }
+  private down?: { off: Vec3; /** and how fast it was going, m/s */ goes: Vec3; since: number; /** since both hands came out from under it */ free: number }
 
   /** how many times as long as recorded the way down and the way up take */
   private readonly takes: { down: number; up: number } = { down: 1, up: 1 }
@@ -405,7 +405,7 @@ export class Acting extends Playing {
       this.t = this.held
       if (this.way.under) this.tips = ROCKS.all
       this.carry()
-      this.down = { off: from.map((v, k) => v - a.thing!.at[k]) as Vec3, since: 0, free: 0 }
+      this.down = { off: from.map((v, k) => v - a.thing!.at[k]) as Vec3, goes: [0, 0, 0], since: 0, free: 0 }
       this.carry()
       a.thing!.yaw = yaw
     } else if (a.thing) this.carry()
@@ -440,6 +440,10 @@ export class Acting extends Playing {
       return { knee: Math.acos(clamp(a.reduce((sum, v, k) => sum + v * b[k], 0) / Math.hypot(...a) / long, -1, 1)), shin: Math.atan2(-b[2], -b[1]) }
     })
     return { knee: Math.max(...each.map((v) => v.knee)), shin: Math.max(...each.map((v) => v.shin)) }
+  }
+  /** a box that comes to be set down goes on for a moment as it was going */
+  going(v: Vec3) {
+    if (this.down) this.down.goes = v
   }
   /** seconds since the box set off for the shoulder */
   get on() {
@@ -791,8 +795,9 @@ export class Acting extends Playing {
         thing.at[2] -= side * Math.sin(thing.yaw)
       }
       if (this.down) {
-        const left = 1 - gentle(this.down.since / TAKEN)
-        thing.at = thing.at.map((v, k) => v + this.down!.off[k] * left) as Vec3
+        // where it was goes over into where this has it, and so does the way it was still going
+        const { off, goes, since } = this.down, u = clamp(since / TAKEN, 0, 1), left = 1 - gentle(u), on = since * (1 - u) ** 2
+        thing.at = thing.at.map((v, k) => v + off[k] * left + goes[k] * on) as Vec3
       }
     } else if (this.spot && this.t <= this.piece.low) {
       const [X, Z] = put(o, this.spot[0], this.spot[2])
