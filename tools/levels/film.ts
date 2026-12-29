@@ -1,7 +1,10 @@
 /**
  * Shows, judges and times the three versions of people in a browser:
  *   node tools/levels/film.ts change <folder> [first] [how many] [pixels,pixels]   both changes of each person from four sides: pictures and changes.tsv
- *   node tools/levels/film.ts away <out.mp4> <who> [seconds] [turn]                somebody who walks away through both changes
+ *   node tools/levels/film.ts builds <folder> [first] [how many]                   a man and a woman of each build at both changes, before and after, from three sides, on their feet and in a crouch
+ *   node tools/levels/film.ts costs <out.json>                                     triangles, draw calls and shader programs of each of those six in each version
+ *   node tools/levels/film.ts street <out.png>                                     ten people from 4 to 62 m away, as somebody on the street sees them
+ *   node tools/levels/film.ts away <out.mp4> <who> [seconds] [turn] [back]         somebody who walks away through both changes, and with `back` comes back
  *   node tools/levels/film.ts time <out.json> [frames] [1,10,50]                   ms of a frame, with the versions and with everybody in the nearest one
  *   node tools/levels/film.ts goal [out.json] [frames]                             whether ten people, all of them in the reduced versions, stay within 8 ms of the processor a frame
  */
@@ -57,14 +60,36 @@ try {
         }
       }
     }
+  } else if (kind === 'builds') {
+    mkdirSync(out, { recursive: true })
+    const [first = '0', many = '6'] = rest
+    await open(+first, +many, '&builds&width=700')
+    for (const doing of ['stand', 'crouch']) {
+      if (doing === 'crouch') console.log((await page.evaluate(() => window.levels.crouch())).join())
+      for (let who = 0; who < +many; who++) for (const [l, { under }] of SWITCH.entries()) for (const turn of [0, 90, 180]) for (const level of [l, l + 1]) {
+        const { width, height, rgba } = await page.evaluate(([a, b, c, d]) => window.levels.still(a, b, c as 0, d), [under, turn, level, who]), from = Buffer.from(rgba, 'base64')
+        writePng(`${out}/${+first + who}-${doing}-${under}-${turn}-${level}.png`, width, height, Uint8Array.from({ length: width * height * 3 }, (_, i) => from[((i / 3) | 0) * 4 + (i % 3)]))
+      }
+    }
+  } else if (kind === 'costs') {
+    await open(0, 6, '&builds&width=700')
+    const costs = await page.evaluate(() => [0, 1, 2, 3, 4, 5].flatMap((who) => window.levels.costs(who)))
+    for (const one of costs) console.log(JSON.stringify(one))
+    writeFileSync(out, JSON.stringify(costs, null, 1))
+  } else if (kind === 'street') {
+    await open(0, 10)
+    console.log(JSON.stringify(await page.evaluate(() => window.levels.street())))
+    await page.screenshot({ path: out })
   } else if (kind === 'away') {
-    const [who, seconds = '14', turn = '0'] = rest, frames = +seconds * FPS
+    const [who, seconds = '14', turn = '0', back] = rest, frames = +seconds * FPS
     await open(+who)
     await page.evaluate((t) => window.levels.walk(t, 2), 0)
     const ffmpeg = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', `${FPS}`, '-i', '-', '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] }), done = new Promise((ok) => ffmpeg.on('exit', ok))
     let was = -1
     for (let i = 0; i < frames; i++) {
-      const pixels = 1000 * (70 / 1000) ** (i / frames), level = await page.evaluate(([s, p, t]) => window.levels.film(s, p, t), [1 / FPS, pixels, +turn])
+      const share = i / frames, gone = back ? 1 - Math.abs(1 - 2 * share) : share
+      if (back && i === frames >> 1) await page.evaluate((t) => window.levels.walk(t + 180), +turn)
+      const pixels = 1000 * (70 / 1000) ** gone, level = await page.evaluate(([s, p, t]) => window.levels.film(s, p, t), [1 / FPS, pixels, +turn])
       if (level !== was) console.log((i / FPS).toFixed(2), 's', pixels.toFixed(0), 'pixels, version', (was = level))
       if (!ffmpeg.stdin.write(await page.screenshot({ type: 'jpeg', quality: 95, clip: { x: 0, y: 0, width: 1080, height: 1350 } }))) await new Promise((ok) => ffmpeg.stdin.once('drain', ok))
     }

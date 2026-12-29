@@ -15,5 +15,14 @@ export const CAST: PersonOptions[] = [
   { seed: 111, sex: 'female', age: 22, height: 1.63, fat: 0.2, skin: { melanin: 0.35 }, hair: { type: 'straight', style: 'pixie', color: 'red' } },
   { seed: 112, sex: 'male', age: 58, height: 1.83, fat: 0.3, skin: { melanin: 0.18 }, hair: { type: 'wavy', style: 'brushed', color: 'gray' } },
 ]
+/** A man and a woman of each build: lean, medium and heavy. */
+export const BUILDS: PersonOptions[] = [
+  { seed: 121, sex: 'male', age: 30, height: 1.78, fat: 0.1, skin: { melanin: 0.35 }, hair: { type: 'wavy', style: 'crop', color: 'darkbrown' } },
+  { seed: 122, sex: 'female', age: 27, height: 1.67, fat: 0.17, skin: { melanin: 0.7 }, hair: { type: 'curly', style: 'curlycrop', color: 'black' } },
+  { seed: 123, sex: 'male', age: 44, height: 1.75, fat: 0.24, skin: { melanin: 0.2 }, hair: { type: 'straight', style: 'sidepart', color: 'brown' } },
+  { seed: 124, sex: 'female', age: 38, height: 1.63, fat: 0.31, skin: { melanin: 0.15 }, hair: { type: 'straight', style: 'long', color: 'darkbrown' } },
+  { seed: 125, sex: 'male', age: 51, height: 1.72, fat: 0.4, skin: { melanin: 0.55 }, hair: { type: 'straight', style: 'crewcut', color: 'gray' } },
+  { seed: 126, sex: 'female', age: 47, height: 1.6, fat: 0.47, skin: { melanin: 0.4 }, hair: { type: 'wavy', style: 'bob', color: 'darkbrown' } },
+]
 /** Four of them walk away. */
 export const WALKERS = [0, 2, 3, 1]
