@@ -1238,15 +1238,16 @@ function growShort(g: Growth): Strand[] {
   // On the forehead each stub would be a dark dot; single fine hairs make the edge there.
   stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 16, scalp.inside(q)) * smoothstep(0.4, 0.9, scalp.density(q)) : 1))
 
-  // Where hair was lost it does not end at a line: single hairs stand on until none are left.
-  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 44000, 'hair.last', (q) => { const v = scalp.density(q); return curly ? smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) : (0.16 * smoothstep(0, 0.75, v) + 0.84 * smoothstep(1 - 0.96 * spec.crown, 0.97, v) ** 1.6) * Math.max(smoothstep(1, 0.97, v), 0.6 * island(spec, q)) }, g.skin)) {
+  // Where hair was lost it does not end at a line: single hairs stand on until none are left. Dark ones close up over two or three centimetres, for the skin between them darkens with them.
+  const white = paleness(spec.grey) > 0.5
+  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 44000, 'hair.last', (q) => { const v = scalp.density(q); return curly ? smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) : (white ? 0.18 * smoothstep(0, 0.75, v) + 0.27 * smoothstep(0.6, 0.94, v) + 0.55 * scalp.rim(q) : 0.16 * smoothstep(0, 0.75, v) + 0.84 * smoothstep(1 - 0.96 * spec.crown, 0.97, v) ** 1.6) * Math.max(smoothstep(1, 0.97, v), 0.6 * island(spec, q)) }, g.skin)) {
     push(walk(g, root, Math.min(lengthAt(q), curly ? 5 : 16) * (0.4 + 0.9 * random.next()), 0.6 + 1.4 * random.next(), 1, 0.4, 0.4 * random.normal()), 0.05 + 0.04 * scalp.density(q), Column.hair, 0, 0.25)
   }
 
   // Between that and the full curls stand single ones.
   if (spec.crown > 0 && curly) {
     const barest = 1 - 0.96 * spec.crown, near = (q: V3) => smoothstep(barest, 0.96, scalp.density(q))
-    for (const { root, q } of spread(g, 10000, 'hair.sparse', (q) => (0.13 + 0.2 * near(q) ** 1.6 + 0.67 * scalp.rim(q)) * Math.max(smoothstep(1, 0.97, scalp.density(q)), island(spec, q), early(q)) * smoothstep(5, 14, scalp.inside(q)), g.skin)) bow(root, q, near(q))
+    for (const { root, q } of spread(g, 10000, 'hair.sparse', (q) => (white ? 0.13 + 0.2 * near(q) ** 1.6 + 0.67 * scalp.rim(q) : 0.1 + 0.6 * near(q) ** 1.6 + 0.3 * scalp.rim(q)) * Math.max(smoothstep(1, 0.97, scalp.density(q)), island(spec, q), early(q)) * smoothstep(5, 14, scalp.inside(q)), g.skin)) bow(root, q, near(q))
   }
 
   // What lies under the locks keeps the skin from showing where two tufts part.
