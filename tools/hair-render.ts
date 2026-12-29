@@ -334,7 +334,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
         const reach = grownOut(hair!.spec.top), dye = step(reach * 0.3, reach, along), roots = parts[id - 100].name === 'head' ? hair!.colors.root : color
         const base = color.map((c, k) => { const x = roots[k] + (c - roots[k]) * dye; return (x + (grey[k] - x) * white) ** p }) as V
-        const old = step(0.35, 0.9, along), worn = wornOf(hair!.spec, parts[id - 100].name), inner = 1 - worn.inner * old, shine = glossOf(hair!.spec, parts[id - 100].name) * (1 - worn.shine * old), floor = floorOf(parts[id - 100].name, color)
+        const worn = wornOf(hair!.spec, parts[id - 100].name), old = step(worn.over[0], worn.over[1], along), inner = 1 - worn.inner * old, shine = glossOf(hair!.spec, parts[id - 100].name) * (1 - worn.shine * old), floor = floorOf(parts[id - 100].name, color)
         const front = 0.22 + 0.78 * near, seenThrough = BEHIND * Math.max(0, mean - less * dot(n0, V_))
         for (const [to, light] of [[L, key], [rimAt, rim]] as const) {
           const seen = past(view.skull, P, to) * (to === L && parts[id - 100].name !== 'head' ? shadowAt(solidMap, P, 0.003) * shadowAt(hairMap, P, 0.003) : 1)

@@ -314,7 +314,7 @@ function coiled(points: V3[], radius: number, pitch: number, phase: number, hand
 /** mm to either side of the parting where only fine hairs start */
 const LINE = 3.5
 /** mm that each side of the parting draws back where it meets the forehead */
-const FLARE = 2.5
+const FLARE = 1.8
 
 function growLong(g: Growth): Strand[] {
   const { spec, scalp, field, at } = g
@@ -498,7 +498,7 @@ function growLong(g: Growth): Strand[] {
   // Whole locks would begin as thick teeth there, so the line itself is made of fine hairs whose roots lie scattered, 2 to 4 mm apart across it, and towards its end they close over it.
   if (!curly) {
     const fine = createRng(g.seed, 'hair.line.fine')
-    for (const { root, q } of spread(g, 42000, 'hair.line', (q) => { const d = aside(q); return smoothstep(8, 4, d) * Math.max(smoothstep(0.4, 1.1, d), smoothstep(-5, -30, q[2])) * smoothstep(1, 9, scalp.inside(q)) })) {
+    for (const { root, q } of spread(g, 60000, 'hair.line', (q) => { const d = aside(q); return smoothstep(8, 4, d) * Math.max(smoothstep(0.2, 0.8, d), smoothstep(-5, -30, q[2])) * smoothstep(1, 9, scalp.inside(q)) })) {
       const points = hang(g, root, 16 + 10 * fine.next(), 1, 2, 0.35 * fine.normal(), false)
       if (points.every((p) => scalp.inside(scalp.local(p)) > 0.5)) push(points, 4.4 + 1.8 * fine.next(), Column.clipped, 0.35 * fine.next() * smoothstep(5, 8, aside(q)), 0.8, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (fine.next() - 0.5)), (out[out.length - 1].narrow = aside(q) < 5)
     }

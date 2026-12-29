@@ -160,7 +160,7 @@ const HEAD = bone('head'), middle = new THREE.Vector3(), screen = new THREE.Vect
 const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) as unknown as { setInterpolation(type: string, sampling: string): T }).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID)
 
 /** What a drawing of hair knows of its person, in numbers that may change while it is shown. `soft` and `least` choose the shader itself. */
-interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; worn: THREE.UniformNode<'vec2', THREE.Vector2>; shade: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number>; tied: F }
+interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; worn: THREE.UniformNode<'vec4', THREE.Vector4>; shade: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number>; tied: F }
 
 function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, worn, shade, wide, firm, tied }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>, blended: boolean) {
   const material = new HairMaterial()
@@ -217,7 +217,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, worn, sha
   const over = cross(T, positionViewDirection).normalize()
   const mean = inside(depth.x as F).mul(shade), less = inside(depth.y as F).mul(shade)
   // The ends are old and rough.
-  const old = smoothstep(0.35, 0.9, hair.w)
+  const old = smoothstep(worn.z, worn.w, hair.w)
   material.fibre = {
     tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
     out: N as V3, mean, less, gloss: old.mul(worn.x).oneMinus().mul(gloss), inner: old.mul(worn.y).oneMinus(), floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
@@ -260,7 +260,7 @@ export interface HairDye { skull: ReturnType<typeof blocker>; parts: Partial<Rec
 
 /** `kinds` says of each material whether it is blended. */
 function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typeof blocker>) {
-  const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, shade, wide, firm, tied] = [1, 0, 1, 0, 1, 1, 1, 0].map((v) => uniform(v)), aged = uniform(new THREE.Vector2())
+  const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, shade, wide, firm, tied] = [1, 0, 1, 0, 1, 1, 1, 0].map((v) => uniform(v)), aged = uniform(new THREE.Vector4())
   const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, worn: aged, shade, wide, firm, tied }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
   const materials = kinds.map(make)
   let worn: HairData['spec']
@@ -280,8 +280,8 @@ function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typ
       grey.value = greyOf(name, spec, spec.grey)
       gloss.value = glossOf(spec, name)
       floor.value = floorOf(name, colors[name])
-      const { shine, inner } = wornOf(spec, name)
-      aged.value.set(shine, inner)
+      const { shine, inner, over } = wornOf(spec, name)
+      aged.value.set(shine, inner, over[0], over[1])
       shade.value = shadeOf(name, spec)
       tied.value = spec.cut === 'tied' ? 1 : 0
     },

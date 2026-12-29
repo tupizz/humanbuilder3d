@@ -200,7 +200,7 @@ const CROWN = [0.35, 0.7] as const
 /** metres over the middle of the head from which it is right as well: up there runs the band of the shine, which would blink in single pixels if it stood out more */
 const TOP = [0.015, 0.06] as const
 /** share of its width with which a patch beside the parting starts */
-const NARROW = 0.5
+const NARROW = 0.65
 /** metres in which a spring of full width winds through its column once */
 const WIND = 0.07
 /** width of a spring along its length: it opens on the way down, and closes to a small curl at its end */
