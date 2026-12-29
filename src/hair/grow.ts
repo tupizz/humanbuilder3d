@@ -803,7 +803,7 @@ function growTied(g: Growth): Strand[] {
     combed(root)
   }
   // Before them ever finer ones, a few hairs at a time. They too run all the way to the tie: pulled hair has no ends on the head.
-  for (const { root, q } of spread(g, 5400, 'hair.front', (q) => { const d = scalp.inside(q), n = nape(q) + 1.6 * temple(q); return lerp(0.5, 1, Math.max(temple(q), scalp.fold(q), nape(q))) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(2 + 4 * nape(q), 12 + 16 * nape(q), d) * smoothstep(26 + 20 * n, 15 + 20 * n, d) })) {
+  for (const { root, q } of spread(g, 5400, 'hair.front', (q) => { const d = scalp.inside(q), n = nape(q) + 1.6 * temple(q); return lerp(0.5, 1, Math.max(temple(q), scalp.fold(q), nape(q))) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(2 + 2 * nape(q), 12 + 5 * nape(q), d) * smoothstep(26 + 20 * n, 15 + 20 * n, d) })) {
     const points = drawn(root, true), deep = smoothstep(2, 16, scalp.inside(q))
     if (bare(points)) continue
     const before = out.length
