@@ -49,8 +49,10 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // In front of the ear long white hair falls clear of its first centimetres, and white roots there would be a grey smudge on the temple.
     const clear = flat || hung ? 1 - pale * bare * smoothstep(28, 45, Math.abs(q[0])) * smoothstep(22, 8, d) : 1
     const density = clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare + 12 * low, d)))
+    // Where the crown has thinned single hairs stand on bare skin, and neither shade it nor light it.
+    const sown = spec.cut === 'short' && spec.crown > 0 ? smoothstep(0.82, 1, scalp.density(q)) : 1
     const beard = beardShare(places, spec, p, i, person.seed)
-    paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * blond)
+    paint.stubble[to] = Math.max(density * sown * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * blond)
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     let under = (flat ? lerp(0.8, 0.95, smoothstep(30, 12, Math.abs(scalp.parting(q)))) : 0.8) * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, falls ? 26 : 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(spec.curl === 'coily' ? 1 : 0, smoothstep(6, 18, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
@@ -61,18 +63,18 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     under *= open
     // Where hair thins out its patches end before its density does, and white paint past the last of them is a haze.
     const there = lerp(1, smoothstep(0.35, 0.9, scalp.density(q)) * lerp(1, smoothstep(6, 20, d), smoothstep(40, 20, length) * bare), pale)
-    under *= there
+    under *= there * sown
     // Clipped blond hair hardly colours the skin it stands on.
     under *= 1 - 0.7 * blond * smoothstep(16, 6, length)
     // White hair lights the skin below in its own colour, and shades it little.
-    const tinted = Math.max(under * (1 + 0.6 * pale), 0.9 * pale * density * there * smoothstep(1, 8, d) * smoothstep(0.5, 3, length) * (1 - whisker(spec, q)) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))))
+    const tinted = Math.max(under * (1 + 0.6 * pale), 0.9 * pale * density * there * sown * smoothstep(1, 8, d) * smoothstep(0.5, 3, length) * (1 - whisker(spec, q)) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))))
     under *= 1 - 0.65 * pale
     // At the whorl the hair parts, and one looks right down between it.
     const parts = twists ? 0 : density * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl) * (1 - 0.85 * pale)
     under += (0.95 - under) * parts
     paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * fair))
     // And it has no shine of its own: the more hair lies over it, the less. The ramp is wider than the triangles of the head, or its edge would show them.
-    const bearded = beard * smoothstep(1, 5, spec.beardLength), matt = Math.max(0.65 * bearded, density * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))) * (roped ? 0.45 : 1))
+    const bearded = beard * smoothstep(1, 5, spec.beardLength), matt = Math.max(0.65 * bearded, density * sown * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))) * (roped ? 0.45 : 1))
     paint.oil[to] *= 1 - matt
     const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * fair) * open * (falls ? 0.5 : 1)
     // The skin material darkens by 0.38 of the cavity; the colour below is dark enough already.
