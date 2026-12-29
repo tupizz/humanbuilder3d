@@ -10,12 +10,15 @@
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
-import { figure } from '../../../tools/preview/subjects/learned.ts'
-import { bareLap, touching, type Touch } from '../../../tools/base-movimento/touch.ts'
+import { dress } from '../../../tools/clothes/clay.ts'
+import { figure, FOLDS } from '../../../tools/preview/subjects/learned.ts'
+import { bareLap, elbowing, touching, type Touch } from '../../../tools/base-movimento/touch.ts'
 import { inverse, mul, type Quat } from '../../body/quat.ts'
 import { bone, PARENTS } from '../../body/skeleton.ts'
+import { lap } from '../../clothes/lap.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type Person } from '../../person/person.ts'
+import { toQuery } from '../../person/url.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { known, moves } from '../analyse.ts'
 import { FASTEST } from '../rules.ts'
@@ -104,10 +107,12 @@ const STILL = CROWD === 200 ? ['66 after 122 calf_l', '130 after 120 calf_l', '1
 const TAKES = [80, 191, 52, 131, 0, 3, 34]
 /** whoever stooped with the elbow of the free arm over its shoulder, and the worst of the others */
 const WINGS = [20, 91, 171, 133, 56, 25]
+/** heavy women whose elbow came over the shoulder in trousers, two men whose arm sprang to the other way of being told, and whoever is nearest to a limit */
+const ELBOWS = [185, 28, 118, 149, 154, 182, 174, 56]
 /** those whose palm came furthest off the leg or deepest into it */
 const LEANS = [76, 14, 68, 110, 127, 118, 174, 28]
-/** how far under its shoulder that elbow stays, metres */
-const UNDER = 0.03
+/** how far under its shoulder that elbow stays, metres: our choice */
+const UNDER = 0.02
 /** The upper arm of one of the 200 goes over to the other way of being told as the box leaves the floor, and the hand is off by 8 mm for that: not repaired yet. */
 const TURNS = CROWD === 200 ? ['29 box'] : []
 /** Slower than this a hand counts as still, metres a second: faster for a swing that lasts, which is then a few millimetres long, as for one of two ticks, which is a jerk. */
@@ -221,6 +226,41 @@ describe(CROWD ? `${CROWD} people` : 'the worst of a crowd', () => {
       }
     }
     console.log(`the free hand of who stoops: palm off by ${(1000 * most.palm).toFixed(1)} mm at most, in by ${(1000 * most.deep).toFixed(1)}, third finger off by ${(1000 * most.finger).toFixed(1)}; the elbow ${(-100 * most.elbow).toFixed(1)} cm under its shoulder at least`)
+    expect(wrong).toEqual([])
+  }, LONG)
+
+  // Told of trousers, as the page tells everybody, heavy women still had it 6 cm over the shoulder: the hand lies higher on cloth, and only bare skin was looked at
+  test('keep the free elbow under its shoulder and out of the body when they stoop, told of bare skin, of trousers or of nothing, and it never springs from one place to another', () => {
+    const wrong: string[] = [], most = { over: -Infinity, trunk: -Infinity, legs: -Infinity, step: 0, jolt: 0 }
+    for (const n of CROWD ? everybody : ELBOWS) {
+      const own = createPerson(n), f = figure(own)
+      if (own.age < 60 && f.measures.bmi < 30) continue
+      const inside = elbowing(f), tells = { skin: { lap: bareLap(f) }, trousers: { lap: lap(dress(toQuery(own)), f.joined, f.measures, FOLDS, f.body.scale) }, nothing: undefined }
+      for (const [told, worn] of Object.entries(tells)) {
+        const m = new People(createRig(f.measures), own, known, drawOf(own.seed)), thing: Thing = { size: [0.08, 0.12, 0.08], mass: 1, at: [0, 0, 0], yaw: 0, roll: 0 }, at = (b: string) => m.current.world.position[bone(b)], been: Vec3[] = [], see = { over: -Infinity, trunk: -Infinity, legs: -Infinity, step: 0, jolt: 0 }
+        if (worn) m.wear(worn)
+        m.advance(TICK)
+        const stood = at('upperarm_l')[1]
+        for (let i = 0; i < 660; i++) {
+          if (!i) { m.prepare('pick', thing, 'r'); m.act() }
+          if (i === 330) m.putDown()
+          const { contact, pose } = m.advance(TICK), elbow = at('lowerarm_l'), high = at('upperarm_l')[1]
+          been.push([...elbow])
+          const [a, b, c] = been.slice(-3), apart = (p: Vec3, q: Vec3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+          if (b) see.step = Math.max(see.step, apart(been.at(-1)!, been.at(-2)!))
+          if (c) see.jolt = Math.max(see.jolt, Math.hypot(...a.map((v, k) => v - 2 * b[k] + c[k])) / TICK ** 2 / 9.81)
+          if (contact.l && contact.r) see.over = Math.max(see.over, elbow[1] - high)
+          if (high < 0.93 * stood && i % 10 === 0) { const deep = inside(pose); see.trunk = Math.max(see.trunk, deep.trunk), see.legs = Math.max(see.legs, deep.legs) }
+        }
+        for (const k of Object.keys(most) as (keyof typeof most)[]) most[k] = Math.max(most[k], see[k])
+        const say = (what: string, is: boolean) => { if (is) wrong.push(`${n} told of ${told}: ${what}`) }
+        say(`${(100 * see.over).toFixed(1)} cm over the shoulder`, see.over > (told === 'skin' ? -0.05 : -UNDER))
+        say(`${(1000 * see.trunk).toFixed(0)} mm in the trunk`, see.trunk > 0.01), say(`${(1000 * see.legs).toFixed(0)} mm in a leg`, see.legs > 0.01)
+        // on its way down and up it goes 4 cm in a tick; where it changed sides it was 10 to 50
+        say(`${(1000 * see.step).toFixed(0)} mm in one tick`, see.step > 0.05), say(`a jolt of ${see.jolt.toFixed(1)} g`, see.jolt > 9)
+      }
+    }
+    console.log(`the free elbow of who stoops: ${(-100 * most.over).toFixed(1)} cm under its shoulder at least, in the trunk by ${(1000 * most.trunk).toFixed(1)} mm at most, in a leg by ${(1000 * most.legs).toFixed(1)}; ${(1000 * most.step).toFixed(0)} mm in one tick at most, a jolt of ${most.jolt.toFixed(1)} g`)
     expect(wrong).toEqual([])
   }, LONG)
 

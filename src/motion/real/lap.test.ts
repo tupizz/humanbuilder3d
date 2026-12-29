@@ -67,7 +67,8 @@ test.each(STOOPS.flatMap((who) => [[who, true], [who, false]] as const))('%s sto
     deep.push(Math.min(l.hand, l.arm))
   }
   expect(deep.length).toBeGreaterThan(10)
-  expect(Math.min(...deep)).toBeGreaterThan(-0.013)
+  // whoever is not told gets trousers of a middling cut
+  expect(Math.min(...deep)).toBeGreaterThan(told ? -0.013 : -0.018)
 }, 120000)
 
 const MORE = { lean: 'lean', average: 'average', heavy: 'heavy', 'heavy woman': 'heavywoman', 'short woman of 25': 's=12&sx=0&a=25&h=1.5&f=0.25&m=18', 'very heavy man': 's=9&sx=1&a=40&h=1.75&f=0.48&m=24', 'very heavy woman': 's=5&sx=0&a=40&h=1.6&f=0.52&m=20', 'man of 75': 's=8&sx=1&a=75&h=1.7&f=0.28&m=20', 'tall man': 's=3&sx=1&a=25&h=1.95&f=0.15&m=22' }

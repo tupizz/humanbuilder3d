@@ -45,23 +45,35 @@ export function touching(f: Figure, side: 'l' | 'r' = 'l') {
   const hand = part(/^(hand|thumb|index|middle|ring|pinky)/), palm = part(/^(hand|(index|middle|ring|pinky)_metacarpal)/).filter(faces), fingers = FINGERS.map((d) => part(new RegExp(`^${d}_0`)).filter(faces)), leg: number[] = []
   for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => /^(thigh|calf)/.test(top[indices[t + k]]) && top[indices[t + k]].endsWith(`_${side}`))) leg.push(t)
   return (pose: Pose): Touch => {
-    const { positions: p } = f.pose(pose), of = (v: number): Vec3 => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]], pts = hand.map(of), lo = [0, 1, 2].map((k) => Math.min(...pts.map((q) => q[k])) - FAR), hi = [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k])) + FAR)
-    const near = leg.flatMap((t) => { const [a, b, c] = [0, 1, 2].map((k) => of(indices[t + k])); return [0, 1, 2].every((k) => Math.max(a[k], b[k], c[k]) > lo[k] && Math.min(a[k], b[k], c[k]) < hi[k]) ? [ball(a, b, c)] : [] })
-    const gap = (v: number) => {
-      const q = of(v)
-      let far = FAR, sign = 1, square = 0
-      for (const { a, b, c, out, x, y, z, r } of near) {
-        // too far off to be nearer than the best so far
-        const most = far + r + 1e-6, dx = q[0] - x, dy = q[1] - y, dz = q[2] - z
-        if (dx * dx + dy * dy + dz * dz > most * most) continue
-        const o = sub(q, nearest(q, a, b, c)), long = Math.hypot(...o), h = dot(o, out) / Math.hypot(...out)
-        if (long < far - 1e-7 || (long < far + 1e-7 && Math.abs(h) > square)) (far = Math.min(far, long)), (sign = h < 0 ? -1 : 1), (square = Math.abs(h))
-      }
-      return sign * far
-    }
-    const gaps = new Map(hand.map((v) => [v, gap(v)])), least = (vs: number[]) => Math.min(...vs.map((v) => gaps.get(v)!)), most = hand.reduce((a, v) => (gaps.get(v)! < gaps.get(a)! ? v : a))
+    const { positions: p } = f.pose(pose), gaps = apart(p, hand, indices, leg), least = (vs: number[]) => Math.min(...vs.map((v) => gaps.get(v)!)), most = hand.reduce((a, v) => (gaps.get(v)! < gaps.get(a)! ? v : a))
     return { palm: least(palm), fingers: fingers.map(least), deep: -gaps.get(most)!, bone: top[most] }
   }
+}
+/** how far each of these points of the skin is from these triangles of it, metres: less than nothing inside */
+function apart(p: Float32Array, points: number[], indices: ArrayLike<number>, triangles: number[]): Map<number, number> {
+  const of = (v: number): Vec3 => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]], pts = points.map(of), lo = [0, 1, 2].map((k) => Math.min(...pts.map((q) => q[k])) - FAR), hi = [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k])) + FAR)
+  const near = triangles.flatMap((t) => { const [a, b, c] = [0, 1, 2].map((k) => of(indices[t + k])); return [0, 1, 2].every((k) => Math.max(a[k], b[k], c[k]) > lo[k] && Math.min(a[k], b[k], c[k]) < hi[k]) ? [ball(a, b, c)] : [] })
+  return new Map(points.map((v, i) => {
+    const q = pts[i]
+    let far = FAR, sign = 1, square = 0
+    for (const { a, b, c, out, x, y, z, r } of near) {
+      // too far off to be nearer than the best so far
+      const most = far + r + 1e-6, dx = q[0] - x, dy = q[1] - y, dz = q[2] - z
+      if (dx * dx + dy * dy + dz * dz > most * most) continue
+      const o = sub(q, nearest(q, a, b, c)), long = Math.hypot(...o), h = dot(o, out) / Math.hypot(...out)
+      if (long < far - 1e-7 || (long < far + 1e-7 && Math.abs(h) > square)) (far = Math.min(far, long)), (sign = h < 0 ? -1 : 1), (square = Math.abs(h))
+    }
+    return [v, sign * far]
+  }))
+}
+/** the skin of the trunk ends at neck and shoulders, and beside such an edge there is no inside: an elbow is no deeper in it than this, metres */
+const THROUGH = 0.06
+/** How deep the elbow of one side is in the trunk and in the legs, metres: the forearm and the last third of the upper arm, whose flesh lies against the armpit further up also in somebody who stands. */
+export function elbowing(f: Figure, side: 'l' | 'r' = 'l') {
+  const { skinIndex, skinWeight, indices, positions: rest } = f.joined, top = Array.from({ length: skinIndex.length / 4 }, (_, v) => { let k = 0; for (let i = 1; i < 4; i++) if (skinWeight[v * 4 + i] > skinWeight[v * 4 + k]) k = i; return BONES[skinIndex[v * 4 + k]] })
+  const from = f.rest[bone(`upperarm_${side}`)] as Vec3, way = sub(f.rest[bone(`lowerarm_${side}`)] as Vec3, from), long = dot(way, way), arm = top.flatMap((t, v) => (t.endsWith(`_${side}`) && (t.startsWith('lowerarm') || (t.startsWith('upperarm') && dot(sub([rest[v * 3], rest[v * 3 + 1], rest[v * 3 + 2]], from), way) > 0.7 * long)) ? [v] : []))
+  const all = (is: (t: string) => boolean) => { const out: number[] = []; for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => is(top[indices[t + k]]))) out.push(t); return out }, trunk = all((t) => /^(pelvis|spine)/.test(t)), legs = all((t) => /^(thigh|calf)/.test(t))
+  return (pose: Pose): { trunk: number; legs: number } => { const { positions: p } = f.pose(pose), deep = (t: number[]) => -Math.min(...[...apart(p, arm, indices, t).values()].map((v) => (v < -THROUGH ? FAR : v))); return { trunk: deep(trunk), legs: deep(legs) } }
 }
 
 /** the bottom of a crouch, as src/clothes/lap.ts bends people to measure the same over their clothes, radians */
