@@ -191,7 +191,8 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
     seat(high, () => both)
     level(high, matrices.subarray(pelvis * 12), 1 - both)
     // above the waistband the shirt finds its way back to the body, and a lap lifts it off only in front
-    makeRoom(high, low, down, (v) => (1 - side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.05, -0.11, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]))
+    const clears = (v: number) => 1 - side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])
+    makeRoom(high, low, down, (v) => clears(v) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.07, -0.13, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]), (v) => Math.max(smooth(0, 0.6, clears(v)), smooth(hem + 0.03, hem + 0.08, P[v * 3 + 1])))
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }

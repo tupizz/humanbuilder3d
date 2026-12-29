@@ -147,8 +147,8 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
   return { fit, finish }
 }
 
-/** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn, and comes down on it by `lie`. */
-export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): Generator<void, (top: Float32Array, low: Float32Array, down: Vec3, share: (v: number) => number, lie: (v: number) => number) => void> {
+/** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn, and comes down on it by `lie`; `tell` is how much each point takes its neighbours along. */
+export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers: (v: number) => boolean): Generator<void, (top: Float32Array, low: Float32Array, down: Vec3, share: (v: number) => number, lie: (v: number) => number, tell: (v: number) => number) => void> {
   const n = over.outer, P = over.positions, Q = below.positions, outer = over.indices.slice(0, over.outerIndices), drawn = [...new Set(worn)].filter((o) => o < below.outer), who: number[] = [], near: number[] = [], far = new Float64Array(NEAR), found = new Uint32Array(NEAR)
   for (let v = 0; v < n; v++) {
     if (!covers(v)) continue
@@ -175,7 +175,7 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
   const beside = kin.map((s) => [...s]), need = new Float32Array(who.length), weight = need.slice()
   let push = new Float32Array(who.length), next = push.slice()
   let way = new Float32Array(who.length * 3), turned = way.slice()
-  return (top, low, down, share, lie) => {
+  return (top, low, down, share, lie, tell) => {
     const face = vertexNormals(top.subarray(0, n * 3), outer), l = Math.hypot(...down)
     who.forEach((v, i) => {
       const fall = (face[v * 3] * down[0] + face[v * 3 + 1] * down[1] + face[v * 3 + 2] * down[2]) / (l * l)
@@ -201,7 +201,7 @@ export function* clear(over: Garment, below: Garment, worn: Uint32Array, covers:
         // what lies further to the side matters less
         most = Math.max(most, Math.min(0.1, up + room) - slope * Math.max(0, aside - 0.02))
       }
-      need[i] = push[i] = most
+      need[i] = push[i] = most > 0 ? most * tell(v) : most
       weight[i] = WEIGHT * rests
     })
     for (let round = 0; round < SPREAD; round++) {
