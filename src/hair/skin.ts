@@ -4,6 +4,7 @@ import { lerp, smoothstep, type V3 } from '../head/math.ts'
 import type { Head } from '../head/head.ts'
 import type { Person } from '../person/person.ts'
 import type { SkinPaint } from '../skin/paint.ts'
+import { blondness, evenTone } from './color.ts'
 import { beardShare, browShade } from './facial.ts'
 import { placesOf } from './places.ts'
 import { nape, planted, scalpOf, shavedShare, whisker } from './scalp.ts'
@@ -19,8 +20,10 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   // What shines back from under white hair is white. It lies in the shade of the hair, so it is never lighter than that.
   // Seen between pulled, clipped or flat hairs the colour of the hair alone would look orange on the skin.
   const flat = (spec.cut === 'medium' || spec.cut === 'long') && (spec.curl === 'straight' || spec.curl === 'wavy') && spec.parting !== null
-  const plain = spec.cut === 'tied' ? 0.45 : spec.cut === 'short' ? 0.8 * smoothstep(22, 12, spec.top) : flat ? 0.85 : 0, even = spec.color.reduce((sum, c, k) => sum + c ** 0.85 * [0.21, 0.72, 0.07][k], 0)
-  const cast = (k: number, deep: number) => lerp(1.5 * lerp(spec.color[k] ** 0.85, even, plain), spec.white[k] * lerp(0.6, 0.85, deep), pale)
+  const plain = spec.cut === 'tied' ? 0.45 : spec.cut === 'short' ? 0.8 * smoothstep(22, 12, spec.top) : flat ? 0.85 : 0, even = evenTone(spec.color)
+  // Light hair of any colour hands the light on from hair to hair: a gap in it is no darker than what lies round it.
+  const fair = Math.max(pale, blondness(spec.color)), blond = fair * (1 - pale)
+  const cast = (k: number, deep: number) => lerp(1.5 * lerp(spec.color[k] ** 0.85, even, plain * (1 - 0.6 * fair)), spec.white[k] * lerp(0.6, 0.85, deep), pale)
   const brow = browShade(places, spec, person.seed)
   const hung = spec.cut === 'long' && spec.curl !== 'coily'
   const roped = spec.cut === 'braids' || (spec.cut === 'locs' && spec.fade === 0)
@@ -47,7 +50,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const clear = flat || hung ? 1 - pale * bare * smoothstep(28, 45, Math.abs(q[0])) * smoothstep(22, 8, d) : 1
     const density = clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare, d)))
     const beard = beardShare(places, spec, p, i, person.seed)
-    paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density)
+    paint.stubble[to] = Math.max(density * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * blond)
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     let under = (flat ? lerp(0.8, 0.95, smoothstep(30, 12, Math.abs(scalp.parting(q)))) : 0.8) * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, falls ? 26 : 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(spec.curl === 'coily' ? 1 : 0, smoothstep(6, 18, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
@@ -59,18 +62,19 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Where hair thins out its patches end before its density does, and white paint past the last of them is a haze.
     const there = lerp(1, smoothstep(0.35, 0.9, scalp.density(q)) * lerp(1, smoothstep(6, 20, d), smoothstep(40, 20, length) * bare), pale)
     under *= there
+    // Clipped blond hair hardly colours the skin it stands on.
+    under *= 1 - 0.7 * blond * smoothstep(16, 6, length)
     // White hair lights the skin below in its own colour, and shades it little.
     const tinted = Math.max(under * (1 + 0.6 * pale), 0.9 * pale * density * there * smoothstep(1, 8, d) * smoothstep(0.5, 3, length) * (1 - whisker(spec, q)) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))))
     under *= 1 - 0.65 * pale
     // At the whorl the hair parts, and one looks right down between it.
     const parts = twists ? 0 : density * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl) * (1 - 0.85 * pale)
     under += (0.95 - under) * parts
-    // White hair hands the light on from hair to hair.
-    paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * pale))
+    paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * fair))
     // And it has no shine of its own: the more hair lies over it, the less. The ramp is wider than the triangles of the head, or its edge would show them.
     const bearded = beard * smoothstep(1, 5, spec.beardLength), matt = Math.max(0.65 * bearded, density * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))) * (roped ? 0.45 : 1))
     paint.oil[to] *= 1 - matt
-    const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * pale) * open * (falls ? 0.5 : 1)
+    const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * fair) * open * (falls ? 0.5 : 1)
     // The skin material darkens by 0.38 of the cavity; the colour below is dark enough already.
     const kept = (1 - 0.38 * paint.cavity[to]) / (1 - 0.38 * (paint.cavity[to] + deeper))
     paint.cavity[to] += deeper
@@ -86,6 +90,6 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Between the hairs of a white beard one sees those that lie below, and towards its edge the skin.
     const chin = 0.6 * pale * bearded ** 1.5
     if (chin > 0) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] += (spec.white[k] - paint.color[to * 3 + k]) * chin
-    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * pale, 14 * layers), lerp(cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * shut * (falls ? lerp(1.6, 1, pale) : 1) * (1 + 5 * layers) * (1 - 0.45 * parts), 1.5 * spec.color[k] ** 0.85, own) / paint.color[to * 3 + k]))) * kept
+    for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * fair, 14 * layers), lerp(cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * shut * (falls ? lerp(1.6, 1, pale) : 1) * (1 + 5 * layers) * (1 - 0.45 * parts), 1.5 * spec.color[k] ** 0.85, own) / paint.color[to * 3 + k]))) * kept
   }
 }

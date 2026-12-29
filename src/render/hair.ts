@@ -261,7 +261,7 @@ function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typ
     materials, kinds, soft, wide, firm,
     grey(share: number) {
       grey.value = greyOf(name, worn, share)
-      shade.value = shadeOf(name, { grey: share })
+      shade.value = shadeOf(name, { ...worn, grey: share })
     },
     wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>) {
       worn = spec
