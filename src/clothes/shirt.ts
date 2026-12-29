@@ -75,6 +75,8 @@ export interface Tee extends Garment {
   /** the part of a sleeve that comes down on a raised arm, 0 to 1, and how far off the skin it lies there, metres */
   falls: Float32Array
   aloft: Float32Array
+  /** the bones that the mouths of the left and the right sleeve turn with, and their shares */
+  turns: number[][][]
 }
 
 /** `snug` cloth stays near the skin and shows the shape of the body. */
@@ -147,7 +149,7 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   from.forEach((a, v) => {
     const q = inArm(...(spot(v) as unknown as Vec3)), t = q.t / long, below = 0.5 - 0.5 * (q.a / (Math.hypot(q.a, q.b) || 1)), bag = smooth(0.2, 0.32, t) * smooth(0.5, 0.36, t)
     falls[v] = smooth(0.5, 0.9, a.reduce((s, [b, w]) => s + w * armOf[b], 0)) * smooth(0.16, 0.34, t)
-    aloft[v] = 0.007 + 0.009 * below + 0.009 * bag + 0.002 * Math.sin(3 * Math.atan2(q.a, q.b) + 0.8)
+    aloft[v] = 0.005 + 0.003 * below + 0.016 * bag + 0.002 * Math.sin(3 * Math.atan2(q.a, q.b) + 0.8)
   })
   const turns = [1, -1].map((side) => {
     const sum = new Map<number, number>()
@@ -162,5 +164,5 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
     const best = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = best.reduce((s, [, w]) => s + w, 0)
     for (let k = 0; k < 4; k++) [skinIndex[v * 4 + k], skinWeight[v * 4 + k]] = best[k] ? [best[k][0], best[k][1] / all] : [0, 0]
   })
-  return { ...garment, mouth, cap, hollow, falls, aloft, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
+  return { ...garment, mouth, cap, hollow, falls, aloft, turns, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
 }

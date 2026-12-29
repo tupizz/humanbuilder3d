@@ -192,8 +192,13 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
     arms.forEach(([a, b], i) => pit[i](high, lifted(J[a] as Vec3, J[b] as Vec3, down)))
     const lifts = arms.map(([a, b]) => lifted(J[a] as Vec3, J[b] as Vec3, down))
     if (lifts[0] + lifts[1]) overSkin.lay(high, (v) => shirt.falls[v] * lifts[P[v * 3] > 0 ? 0 : 1], shirt.aloft)
-    arms.forEach(([a], i) => drop[i](high, matrices.subarray(a * 12), lifts[i]))
-    arms.forEach(([a], i) => cuff[i](high, matrices.subarray(a * 12), lifts[i]))
+    // measured against its own turn: against the bone of the shoulder a twisted sleeve would fray at the edge
+    shirt.turns.forEach((bones, i) => {
+      const own = new Float64Array(12)
+      for (const [b, w] of bones) for (let k = 0; k < 12; k++) own[k] += w * matrices[b * 12 + k]
+      drop[i](high, own, lifts[i])
+      cuff[i](high, own, lifts[i])
+    })
     const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
     seat(high, () => both)
