@@ -172,7 +172,7 @@ for (const [i, seed] of [11, 12, 13, 14].entries()) {
 }
 ```
 
-A primeira destas quatro pessoas está perto, e as outras usam versões mais leves até chegarem mais perto.
+Quanto mais longe a pessoa está, mais leve é a versão, até ela chegar mais perto.
 
 | Versão | Altura da pessoa na tela | Triângulos de pele, roupa e sapatos |
 | --- | --- | --- |

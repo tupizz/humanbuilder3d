@@ -172,7 +172,7 @@ for (const [i, seed] of [11, 12, 13, 14].entries()) {
 }
 ```
 
-The first of these four is near, and the others are drawn in lighter versions until they come closer.
+The further away they stand, the lighter the version, until they come closer.
 
 | Version | Height of the person on the screen | Triangles of skin, clothes and shoes |
 | --- | --- | --- |
