@@ -185,6 +185,8 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     for (let i = 0, k = 0; i < rotations.length; i++) for (let c = 0; c < 4; c++, k++) if (stood[k] !== rotations[i][c]) (stood[k] = rotations[i][c]), (any = true)
     return any
   }
+  /** the steps that the folds are of */
+  let by = 1
   const breathes = (weights: Record<string, number>) => {
     let any = false
     names.forEach((name, i) => {
@@ -238,9 +240,10 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     mix(pose, weights = {}, grain = 1) {
       if (asked) sortOut(asked)
       asked = undefined
-      const moved = moves(pose), breathed = breathes(weights)
+      const moved = moves(pose) || grain !== by, breathed = breathes(weights)
       if (!moved && !breathed) return
       if (moved) {
+        by = grain
         world = forward(rest, pose)
         const { sum } = folded
         refold(seen, world, scale, folded, grain)
