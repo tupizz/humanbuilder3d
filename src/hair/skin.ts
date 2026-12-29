@@ -113,12 +113,11 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Between the hairs of a white beard one sees those that lie below, and towards its edge the skin.
     const chin = 0.75 * pale * close ** 1.2
     if (chin > 0) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] += (spec.white[k] - paint.color[to * 3 + k]) * chin
-    const bareTone = light ? toneOf([0, 1, 2].map((k) => paint.color[to * 3 + k]) as Rgb) : 0
+    const plain = [0, 1, 2].map((k) => paint.color[to * 3 + k]) as Rgb, bareTone = toneOf(plain)
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * fair, 14 * layers), lerp(cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * shut * (falls ? lerp(1.6, 1, pale) : 1) * (1 + 5 * layers) * (1 - 0.45 * parts), 1.5 * spec.color[k] ** 0.85, own) / paint.color[to * 3 + k]))) * kept
-    // In a gap brown hair needs that lift, or it would be a black slit. Light hair is light by itself, and lifted it would glare: there the skin gives back no more than the hair does.
-    if (light) {
-      const tone = toneOf([0, 1, 2].map((k) => paint.color[to * 3 + k]) as Rgb), most = lerp(Math.max(bareTone, hairTone), hairTone, Math.min(1, shade))
-      if (tone > most) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= most / tone
-    }
+    // In a gap brown hair needs that lift, or it would be a black slit. Light hair is light by itself, and lifted it would glare: there the skin gives back no more than the hair does. Under no hair is it lighter than it is bare: in the sun that would be a white spot.
+    const painted = [0, 1, 2].map((k) => paint.color[to * 3 + k]) as Rgb, lightest = Math.max(bareTone, hairTone), most = light ? lerp(lightest, hairTone, Math.min(1, shade)) : lightest
+    const down = Math.min(1, most / toneOf(painted), light ? 1 : Math.max(...plain, hairTone) / Math.max(...painted))
+    if (down < 1) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= down
   }
 }
