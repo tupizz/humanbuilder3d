@@ -47,6 +47,9 @@ const people = await People.create({
 
 The library calls this function two or three times, because it works on several threads, so return a new worker each time.
 
+Copy `worker.js` again too when you update the library.
+If browsers or a CDN keep files for long, give it a new address with each version, such as `/worker.js?v=2`.
+
 ## The library itself from a CDN
 
 The import map of [examples/html](../examples/html) can point at another server.
