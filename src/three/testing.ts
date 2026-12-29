@@ -1,0 +1,39 @@
+/** The real workers in Node, for tests of `People`: each is a thread that runs src/worker/people.ts, with what a browser has around it. Nothing is drawn. */
+import { readFile } from 'node:fs/promises'
+import { Worker as Thread, type Transferable } from 'node:worker_threads'
+import { People, type PeopleOptions } from './people.ts'
+
+/** Files by `file:` addresses, which the fetch of Node refuses. */
+const FETCH = `{ const real = globalThis.fetch; globalThis.fetch = async (url, ...more) => String(url).startsWith('file:') ? new Response(await (await import('node:fs/promises')).readFile(new URL(url))) : real(url, ...more) }`
+const INSIDE = `${FETCH}
+const { parentPort } = await import('node:worker_threads')
+globalThis.self = globalThis
+globalThis.postMessage = (message, options) => parentPort.postMessage(message, options?.transfer)
+globalThis.close = () => parentPort.close()
+const early = []
+parentPort.on('message', (data) => (globalThis.onmessage ? globalThis.onmessage({ data }) : early.push(data)))
+await import(${JSON.stringify(new URL('../worker/people.ts', import.meta.url).href)})
+for (const data of early) globalThis.onmessage({ data })`
+
+export interface Made { /** what it said, by its first key that is not \`id\`, and when, ms */ said: { id?: number; what: string; at: number }[]; worker: Worker; /** as when a browser runs out of memory */ die(): void }
+/** A worker as the page sees one. */
+export function threaded(all: Made[] = []): () => Worker {
+  return () => {
+    const thread = new Thread(new URL(`data:text/javascript,${encodeURIComponent(INSIDE)}`)), said: Made['said'] = []
+    const worker = { onmessage: null, onerror: null, postMessage: (message: unknown, transfer: Transferable[] = []) => thread.postMessage(message, transfer), terminate: () => void thread.terminate() } as unknown as Worker
+    thread.on('message', (data) => {
+      said.push({ id: data.id, what: Object.keys(data).find((k) => k !== 'id')!, at: performance.now() })
+      worker.onmessage?.({ data } as MessageEvent)
+    })
+    thread.on('error', (why) => worker.onerror?.({ message: String(why) } as ErrorEvent))
+    all.push({ said, worker, die: () => worker.onerror?.({ message: 'out of memory' } as ErrorEvent) })
+    return worker
+  }
+}
+
+/** People who are never drawn. */
+export async function unseen(options: Partial<PeopleOptions> = {}): Promise<People> {
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, ...more) => (String(url).startsWith('file:') ? new Response(new Uint8Array(await readFile(new URL(String(url))))) : real(url as string, ...more))
+  return People.create({ renderer: { isWebGPURenderer: true } as never, worker: threaded(), ...options })
+}

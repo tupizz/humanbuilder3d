@@ -49,7 +49,11 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   const fail = (why: string) => {
     broken ??= new Error(why)
     refuse(broken)
-    for (const one of waiting.values()) one.failed(broken)
+    for (const one of waiting.values()) {
+      one.failed(broken)
+      // whoever is made already waits for nothing more
+      one.untaught?.()
+    }
     waiting.clear()
     worker.terminate()
     helper.terminate()
