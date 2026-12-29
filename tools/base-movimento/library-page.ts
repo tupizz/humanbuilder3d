@@ -110,6 +110,7 @@ function both(others: number[]) {
   quaternion.copy(was[1])
 }
 
+const turnOf = ({ turn, yaw, roll }: Thing) => (turn ? new THREE.Quaternion(...turn) : new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, roll, 'YXZ')))
 let human: Human | undefined, script: Script, next = 0, frame = 0, eye = [0, 0], told = -1
 Object.assign(window, {
   DOES: Object.keys(DOES), WHO: WHO.length,
@@ -141,17 +142,18 @@ Object.assign(window, {
       if (does?.next().done) { frame = Infinity; break }
       const t = frame++ / FPS
       while (next < script.does.length && script.does[next][0] <= t + 1e-9) script.does[next++][1](human!)
-      people.step(1 / FPS)
+      // the body is drawn between the last two ticks, and the box has to be there too: a tick ahead it swallowed the fingers of whoever walks
+      const before = { at: [0, 0, 0], turn: new THREE.Quaternion() }
+      for (let i = 0; i < 60 / FPS; i++) { if (box) (before.at = [...box.at]), before.turn.copy(turnOf(box)); people.step(1 / 60) }
       if (human!.stairs.length !== told) { told = human!.stairs.length; lay(human!) }
       const [, y, z] = human!.at
       eye = [eye[0] + (z - eye[0]) * 0.35, eye[1] + (y - eye[1]) * 0.08]
       people.object.position.set(0, -eye[1], -eye[0])
       if (t < script.from) continue
       if (box) {
-        const at = box.at[1] > 0 ? box.at : lies!
+        const share = Math.min(1, (people as unknown as { owed: number }).owed * 60), at = box.at[1] <= 0 ? lies! : before.at[1] > 0 ? box.at.map((v, k) => before.at[k] + (v - before.at[k]) * share) : box.at
         card.position.set(at[0], at[1], at[2])
-        if (box.turn) card.quaternion.set(...box.turn)
-        else card.rotation.set(0, box.yaw, box.roll, 'YXZ')
+        card.quaternion.copy(before.at[1] > 0 ? before.turn.slerp(turnOf(box), share) : turnOf(box))
       }
       renderer.render(scene, camera)
       if (box) both(script.shoulder || script.hand ? [-78, -160] : [-32])
