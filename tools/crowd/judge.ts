@@ -49,6 +49,16 @@ function trembling(list: Frame[]): Finding {
   return f
 }
 
+/** How often a clip on its way holds the same pose for two frames. Its own frames are looked at: the ticks of a game fall between them, and may miss it. */
+function repeated(clips: Made[]): Finding {
+  const f: Finding = { check: 'same pose twice', value: 0, limit: 0, at: '' }
+  for (const c of new Set(clips)) {
+    const step = c.seconds / (c.loops ? c.frames : c.frames - 1), list = Array.from({ length: c.loops ? 2 * c.frames : c.frames }, (_, i) => playing(c, i * step)), moved = list.slice(1).map((l, i) => Math.max(...l.place.map((p, k) => Math.hypot(...p.map((v, x) => v - list[i].place[k][x])))))
+    moved.forEach((m, i) => { if (m < 1e-5 && Math.max(moved[i - 1] ?? 0, moved[i + 1] ?? 0) > 0.3 * step) { f.value++; f.at = `${c.name} ${(i * step).toFixed(2)}` } })
+  }
+  return f
+}
+
 /** The body in the air falls as anything does. Between two frames it goes in a straight line, so the fall is read from the curve that fits the whole flight best, not from its first and last tick. */
 function falling(rig: Parameters<typeof soleOf>[0], list: Frame[]): Finding {
   const f: Finding = { check: 'fall off g', value: 0, limit: 0.3, at: '' }, up = list.map((l) => (['l', 'r'] as const).every((s) => soleOf(rig, l, s).every((p) => p[1] >= 0.004)))
@@ -101,7 +111,7 @@ const LEGS = new Set(['calf', 'foot', 'ball'].flatMap((n) => [`${n}_l`, `${n}_r`
  * How well one clip goes on into the next. The moment where they meet is foretold from three frames to each side. A foot that comes
  * down is never quite where it is foretold, so what counts is how much further off the meeting is than any other moment of the two clips.
  * A gait begins as the left foot hits the floor and the right one leaves it. Where the film it was cut from is known, both legs are
- * held against that: it has no seam there, and its planted feet are held as those of the clip are.
+ * held against that: it has no seam there, and its planted feet are held as those of the clip are. The stop of a run begins at such a landing too.
  */
 export function seams(made: Made[]): Finding[] {
   const out: Finding[] = [], of = (name: string) => made.find((m) => m.name === name)!
@@ -110,12 +120,14 @@ export function seams(made: Made[]): Finding[] {
     const at = (t: number): Frame => { if (t < 0) return playing(a, long + t); const f = playing(b, t); return { turn: f.turn, place: f.place.map(([x, y, z]) => [x, y + (a.rise ?? 0) * (a.loops ? 2 : 1), z + a.metres * (a.loops ? 2 : 1)] as Vec3) } }
     const around = (t: number) => [-3, -2, -1, 0, 1, 2, 3].map((k) => at(t + k * STEP)), off = (t: number) => missed(around(t)).map((o) => o.map((v) => Math.hypot(...v)))
     const usual = FAR_BONES.map(() => [0, 0, 0])
-    for (let k = 4; k < 26; k++) for (const t of [-k * STEP, k * STEP]) if (Math.abs(t) + 4 * STEP < (t < 0 ? long : b.seconds * (b.loops ? 2 : 1))) off(t).forEach((o, i) => o.forEach((v, x) => { usual[i][x] = Math.max(usual[i][x], v) }))
+    // a loop meets itself once every turn: that is no other moment, and would excuse what is looked for
+    const meets = (t: number) => { const c = t < 0 ? a : b, on = Math.abs(t) % c.seconds; return c.loops && Math.min(on, c.seconds - on) < 3.5 * STEP }
+    for (let k = 4; k < 26; k++) for (const t of [-k * STEP, k * STEP]) if (!meets(t) && Math.abs(t) + 4 * STEP < (t < 0 ? long : b.seconds * (b.loops ? 2 : 1))) off(t).forEach((o, i) => o.forEach((v, x) => { usual[i][x] = Math.max(usual[i][x], v) }))
     // left and right take turns; the root is only where the ground is counted from
     const twin = FAR_BONES.map((n) => FAR_BONES.indexOf(n.endsWith('_l') ? n.replace(/_l$/, '_r') : n.replace(/_r$/, '_l'))), here = off(0)
     // every gait begins as the left foot hits the floor, which stops it from one frame to the next and jerks its knee, at every landing of the film: their speed says nothing about the seam
     const landing = new Set(b.metres ? ['calf_l', 'foot_l', 'ball_l'].map((n) => FAR_BONES.indexOf(n)) : [])
-    const own = one === two && a.film ? missed(a.film) : undefined
+    const own = a.film && (one === two || two === 'stop-run') ? missed(a.film) : undefined
     for (const [x, [check, limit]] of ([['seam place mm', 5], ['seam speed m/s', 0.1], ['seam turn deg', 1]] as [string, number][]).entries()) {
       const more = here.map((o, i) => (i === 0 || (own ? LEGS.has(i) : x === 1 && landing.has(i)) ? 0 : Math.max(0, o[x] - Math.max(usual[i][x], usual[twin[i]][x])))), value = Math.max(...more)
       out.push({ check, value, limit, at: `${FAR_BONES[more.indexOf(value)]} ${one} > ${two}` })
@@ -136,7 +148,7 @@ export function judged(who: Near, made: Made[]) {
   const see = (name: string, list: [string, number][], like?: string, ground?: (x: number, z: number) => number) => {
     const clips = list.map(([n, k]): [Made, number] => [of(n), k]), findings: Finding[] = judge(rig, row(clips).map(posed), { fps: FPS, like, ground })
     // between two frames of a clip nothing can tremble: that one is looked for frame by frame
-    out.push({ name, findings: findings.map((f) => (f.check === 'trembles' ? trembling(row(clips, 30)) : f.check === 'fall off g' ? falling(rig, row(clips)) : f)) })
+    out.push({ name, findings: findings.map((f) => (f.check === 'trembles' ? trembling(row(clips, 30)) : f.check === 'same pose twice' && !f.value ? repeated(clips.map(([c]) => c)) : f.check === 'fall off g' ? falling(rig, row(clips)) : f)) })
   }
   see('stand', [['stand', 2]])
   see('stand-other', [['stand', 1], ['to-other', 1], ['stand-other', 2], ['from-other', 1], ['stand', 1]])
@@ -168,12 +180,13 @@ export const SPOILED: { check: string; in: string; how: (c: Made) => void }[] = 
     { check: 'fall off g', in: 'run', how: (c) => { const high = c.list.map((f) => f.place[k('pelvis')][1]), low = Math.min(...high); c.list.forEach((f, i) => f.place.forEach((p) => { p[1] += 0.8 * (high[i] - low) })) } },
     { check: 'hand off box mm', in: 'lift', how: (c) => c.list.slice(-8).forEach((f, i) => { f.place[k('hand_r')][1] -= 0.02 * i }) },
     { check: 'seam place mm', in: 'walk', how: (c) => { c.list.splice(-2); c.frames -= 2 } },
-    { check: 'seam speed m/s', in: 'run', how: (c) => { c.list.splice(-2); c.frames -= 2 } },
+    { check: 'seam speed m/s', in: 'run', how: (c) => c.list.slice(-3).forEach((f, i) => { f.place[k('hand_l')][2] += 0.01 * (i + 1) }) },
     ...['run', 'walk-fast'].flatMap((name) => [
       { check: 'leg place mm', in: name, how: (c: Made) => { for (const n of ['foot_l', 'ball_l']) c.list[0].place[k(n)][2] += 0.002 } },
       { check: 'leg turn deg', in: name, how: (c: Made) => turnBy(c.list[0], k('calf_l'), 0.6) },
       { check: 'leg place mm', in: name, how: (c: Made) => { const left = (c.frames - 1) / c.frames; c.list.pop(); c.frames--; c.seconds *= left; c.metres *= left } },
     ]),
+    { check: 'leg place mm', in: 'stop-run', how: (c) => { for (const n of ['foot_l', 'ball_l']) c.list[0].place[k(n)][2] += 0.002 } },
     { check: 'seam turn deg', in: 'stop', how: (c) => c.list.slice(0, 3).forEach((f) => turnBy(f, k('head'), 4)) },
   ]
 })()
