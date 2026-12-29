@@ -5,7 +5,8 @@
  * What could go wrong: a hand that leaves its thigh finds no way to lie on it any more and turns over; the front of a thigh is lost as it
  * comes upright; a hip is turned for the heading of a foot on its toes, which says nothing; a leg in the air is asked for more than its
  * length, locks and springs open; the same leg lands locked and gives way in one tick; a hand on its way to a box goes back and forth,
- * because the hips drop for a leg that lands or the arm is asked for more than its length.
+ * because the hips drop for a leg that lands or the arm is asked for more than its length; the free hand of somebody who stoops stays where
+ * it leans on the thigh while the trunk comes down to it, and the elbow is pushed up over the back like a wing.
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
@@ -99,6 +100,10 @@ const STILL = CROWD === 200 ? ['66 after 122 calf_l', '130 after 120 calf_l', '1
 
 /** whoever had a hand that went back and forth on its way to a box, and the worst of the others */
 const TAKES = [80, 191, 52, 131, 0, 3, 34]
+/** whoever stooped with the elbow of the free arm over its shoulder, and the worst of the others */
+const WINGS = [20, 91, 171, 133, 56, 25]
+/** how far under its shoulder that elbow stays, metres */
+const UNDER = 0.03
 /** The upper arm of one of the 200 goes over to the other way of being told as the box leaves the floor, and the hand is off by 8 mm for that: not repaired yet. */
 const TURNS = CROWD === 200 ? ['29 box'] : []
 /** Slower than this a hand counts as still, metres a second: faster for a swing that lasts, which is then a few millimetres long, as for one of two ticks, which is a jerk. */
@@ -147,23 +152,39 @@ describe(CROWD ? `${CROWD} people` : 'the worst of a crowd', () => {
     expect(backAndForth(hand, hand.map(() => 0))).not.toEqual([])
   })
 
+  /** takes something up and sets it down: when a hand that has it goes back and forth, and how high the elbow of the free one comes over its shoulder with both feet down, metres */
+  const takes = new Map<string, { turns: string[]; elbow: number }>()
+  const take = (n: number, what: 'box' | 'tin') => {
+    const had = takes.get(n + what)
+    if (had) return had
+    const own = createPerson(n), m = new People(createRig(measure(own)), own, known, drawOf(own.seed)), thing: Thing = what === 'box' ? { size: [0.4, 0.3, 0.3], mass: 5, at: [0, 0, 0], yaw: 0, roll: 0 } : { size: [0.08, 0.12, 0.08], mass: 1, at: [0, 0, 0], yaw: 0, roll: 0 }, hands: Record<'l' | 'r', Vec3[]> = { l: [], r: [] }, heading: number[] = []
+    let elbow = -Infinity
+    const go = (seconds: number) => { for (let i = 0; i < seconds / TICK; i++) {
+      const f = m.advance(TICK), { position: p } = f.world
+      heading.push(f.heading)
+      for (const s of ['l', 'r'] as const) hands[s].push([...p[bone(`hand_${s}`)]])
+      if (what === 'tin' && f.contact.l && f.contact.r) elbow = Math.max(elbow, p[bone('lowerarm_l')][1] - p[bone('upperarm_l')][1])
+    } }
+    m.advance(TICK)
+    m.prepare(what === 'box' ? 'lift' : 'pick', thing, what === 'box' ? false : 'r')
+    m.act()
+    go(5.5)
+    m.putDown()
+    go(5.5)
+    const out = { turns: (what === 'box' ? (['l', 'r'] as const) : (['r'] as const)).flatMap((s) => backAndForth(hands[s], heading).map((w) => `${n} ${what} ${s} ${w}`)), elbow }
+    takes.set(n + what, out)
+    return out
+  }
+
   test('take something up and set it down without a hand that goes back and forth', () => {
-    const wrong: string[] = []
-    for (const n of CROWD ? everybody : TAKES) for (const [what, size, mass] of [['box', [0.4, 0.3, 0.3], 5], ['tin', [0.08, 0.12, 0.08], 1]] as [string, Vec3, number][]) {
-      const own = createPerson(n), m = new People(createRig(measure(own)), own, known, drawOf(own.seed)), thing: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }, hands: Record<'l' | 'r', Vec3[]> = { l: [], r: [] }, heading: number[] = []
-      const go = (seconds: number) => { for (let i = 0; i < seconds / TICK; i++) { const f = m.advance(TICK); heading.push(f.heading); for (const s of ['l', 'r'] as const) hands[s].push([...f.world.position[bone(`hand_${s}`)]]) } }
-      m.advance(TICK)
-      m.prepare(what === 'box' ? 'lift' : 'pick', thing, what === 'box' ? false : 'r')
-      m.act()
-      go(5.5)
-      m.putDown()
-      go(5.5)
-      for (const s of what === 'box' ? (['l', 'r'] as const) : (['r'] as const)) wrong.push(...backAndForth(hands[s], heading).map((w) => `${n} ${what} ${s} ${w}`))
-    }
-    const had = TURNS.filter((k) => wrong.some((w) => w.startsWith(k)))
+    const wrong = (CROWD ? everybody : TAKES).flatMap((n) => (['box', 'tin'] as const).flatMap((what) => take(n, what).turns)), had = TURNS.filter((k) => wrong.some((w) => w.startsWith(k)))
     expect(wrong.filter((w) => !TURNS.some((k) => w.startsWith(k)))).toEqual([])
     // whoever repairs them takes them off the list
     expect(had).toEqual(TURNS)
+  }, LONG)
+
+  test('take something light with the elbow of the free arm under its shoulder, for as long as both feet are down', () => {
+    expect((CROWD ? everybody : WINGS).map((n) => [n, take(n, 'tin').elbow] as const).filter(([, high]) => high > -UNDER).map(([n, high]) => `${n} ${(100 * high).toFixed(1)} cm`)).toEqual([])
   }, LONG)
 
   test('stop from a run without a leg that locks and springs open', () => {

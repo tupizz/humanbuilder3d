@@ -186,8 +186,8 @@ test.each(['old', 'heavy'])('the free hand of %s goes to the thigh and back alon
     const e = at(f, 'lowerarm_l'), w = at(f, 'hand_l'), h = at(f, 'middle_01_l'), a = at(f, 'thigh_l'), d = at(f, 'calf_l').map((v, k) => v - a[k]), u = Math.max(0, Math.min(1, d.reduce((sum, v, k) => sum + v * (h[k] - a[k]), 0) / d.reduce((sum, v) => sum + v * v, 0)))
     expect(e[1] - h[1]).toBeGreaterThan(0)
     const fore = seen(f, w, e), off = Math.hypot(...h.map((v, k) => v - a[k] - u * d[k]))
-    // on its way
-    if (off > 0.18) expect(Math.atan2(fore[2], -fore[1]) / deg).toBeLessThan(45), expect(e[1] - h[1]).toBeGreaterThan(0.15)
+    // on its way; in the last of it the hand goes for the knee, and the forearm for the thigh it comes to lie along
+    if (off > 0.2) expect(Math.atan2(fore[2], -fore[1]) / deg).toBeLessThan(45), expect(e[1] - h[1]).toBeGreaterThan(0.15)
     expect(off).toBeLessThan(0.34)
   }
 })

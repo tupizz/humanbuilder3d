@@ -107,6 +107,8 @@ Our own choices, not measurements:
 - Muscle only changes posture and how fast posture changes.
 - Everything about turning on the spot, standing idle, and the hands on stairs.
 - In picking up something light: from 60 on, or with a body mass index of 30 or more, both feet stay down and the back stoops, after the two who were recorded lifting a box with their backs most bent. The others put a leg behind.
+  One of those two went down and up in 0.83 s. A woman of 75 now takes about 2.6 s and somebody heavy of 45 about 2, as people who were timed did ([SOURCES.md](SOURCES.md)).
+  The free hand leans on the thigh and slides over the knee as the trunk comes down to it, with the elbow back along the ribs. Where it stayed on the thigh, the elbow was pushed up over the back.
 - With a box on the shoulder: its whole way up and down, the hands on it, and the breath and sway of whoever holds it. Steps and lean are an approximation from a study of bags ([carrying.md](carrying.md)).
 - The small steps that set the feet lift the heel first.
 - In a crouch: how deep somebody goes, less from 50 on; the hips further back and the trunk further ahead than recorded, because our ankles give less than those of the two people who were recorded; and the hands on the thighs, where those two let their arms hang.

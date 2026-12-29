@@ -52,6 +52,11 @@ const ROUND: Vec3 = [45 * deg, 16 * deg, 0]
 const LEANS_ON: Vec3 = [-10 * deg, 6 * deg, 0]
 /** how far down the thigh the palm lies: shorts reach that far too */
 const THIGH = 0.87
+/** Under a trunk that comes down to it that hand slides over the knee, as far along the thigh as `knee`, from when the shoulder is `from` of an arm from where it lay to when it is `to`, and lies `lift` metres higher
+ *  there on cloth, `skin` on bare skin; its elbow looks back along the ribs then (out, down and back), and the forearm comes to lie along the thigh. Where the hand stayed, the elbow had no way left but up over the back, like a wing. Our choice. */
+const SLIDES = { knee: 1.1, from: 0.94, to: 0.58, lift: 0.01, skin: -0.005, elbow: [0.6, -0.3, 1] } as const
+/** beyond what `WAYS` tells of a leg the kneecap goes on as high as it was for so much of the thigh, and only then the fingers hang */
+const KNEECAP = 1.3
 /** For whoever is not told how high the cloth lies (src/motion/worn.ts): how far it is over the line from hip to knee, in radii of the thigh, of its middle and
  *  of its lower end, twice: `Worn` says at how much of the way. Trousers measured on four dressed bodies of the page (tools/base-movimento/lap.ts), less up to
  *  1 cm, so that no hand hovers high over shorts; a tube of the girth of a straight leg was 5 cm lower. */
@@ -271,6 +276,10 @@ const UPWARD = 0.3
 const FALLS = 1.5
 /** and something light, in one hand */
 const LAYS = 1.1
+/** How long somebody who stoops is on the way down to something light at least, and up again, seconds, and how much more of it at 75: one of the two who were recorded with their backs
+ *  most bent went for a box in 0.83 s, down and up. People past 60 took 3.07 s to squat, reach and come back, young ones 2.49 (Kuo et al. 2011), and some 460 old people 2.62 s to
+ *  pick something up from the floor. How that is shared between down and up is our choice. `NEARLY` is how far under their height the shoulders are when it begins, metres. */
+const BOWS = { down: 1.2, up: 1.05, old: { down: 0.3, up: 0.2 } } as const, NEARLY = 0.03
 /** and how many times as long as up it takes down, our choice: nobody was recorded who set one down */
 const EASY = 1.25
 
@@ -321,6 +330,8 @@ export class Acting extends Playing {
   private miss?: { off: Vec3; turn: Quat }
   /** how many times slower than it was recorded somebody comes down with something light in one hand to lay it down, and up again */
   private readonly pace = { falls: 0, rises: 0 }
+  /** when the shoulders of somebody who stoops leave their height and when they are back, in seconds of the recording, and how many times slower than recorded they go down and up */
+  private bows?: { from: number; to: number; down: number; up: number }
   /** when the hands begin to go for the box, and when they are beside it */
   private come: { begin: number; side: number } = { begin: 0, side: 0 }
   private spot?: Vec3
@@ -397,6 +408,11 @@ export class Acting extends Playing {
       const high = (t: number) => this.room.joints(this.bodyAt(t, deep, extra), this.ankles(), { l: 0, r: 0 }).shoulder[this.hand][1], { low } = this.piece
       const fastest = (from: number, to: number) => { let most = 0; for (let t = from; t < to; t += 0.05) most = Math.max(most, Math.abs(high(t + 0.05) - high(t)) / 0.05); return most }
       Object.assign(this.pace, { falls: fastest(low, low + 1.2) / FALLS, rises: fastest(0, low - 0.05) / FALLS })
+      let from = 0, to = this.piece.seconds
+      while (from < low - 0.1 && high(from) > high(0) - NEARLY) from += 0.02
+      while (to > low + 0.1 && high(to) > high(this.piece.seconds) - NEARLY) to -= 0.02
+      const { down, up, old: more } = BOWS, [first, then] = (a.down ? [to - low, low - from] : [low - from, to - low]).map((v) => v / (a.down ? LAYS : 1))
+      this.bows = { from, to, down: (own * down * (1 + more.down * old)) / first, up: (own * up * (1 + more.up * old)) / then }
     }
   }
   /** What takes a while to work out: everything about what is taken. Nothing can be done with this before it is through. */
@@ -632,11 +648,19 @@ export class Acting extends Playing {
     this.carry()
   }
 
+  /** How many times slower than recorded somebody goes who takes something light, or lays it down, with both feet on the floor: only while the trunk is on its way. */
+  private bowing(down: number, up: number): number {
+    const { low } = this.piece, { t } = this, b = this.bows!
+    const early = this.down ? up : down, late = this.down ? down : up, [first, then] = this.down ? [b.up, b.down] : [b.down, b.up]
+    return mix(mix(early, Math.max(early, first), smooth((t - b.from + 0.05) / 0.1)), mix(Math.max(late, then), late, smooth((t - b.to) / 0.2)), smooth((t - low + 0.1) / 0.2))
+  }
+
   /** Something light goes down in the one hand, by the way it came up. */
   private lays(dt: number) {
     const d = this.down!, { low } = this.piece
     d.since += dt
-    this.t = Math.max(Math.min(0, this.come.begin), this.t - (dt * smooth(d.since / 0.4)) / mix(Math.max(this.takes.up, this.pace.rises), Math.max(LAYS * this.takes.down, this.pace.falls), smooth((this.t - low) / 0.3)))
+    const falls = Math.max(LAYS * this.takes.down, this.pace.falls), rises = Math.max(this.takes.up, this.pace.rises)
+    this.t = Math.max(Math.min(0, this.come.begin), this.t - (dt * smooth(d.since / 0.4)) / (this.bows ? this.bowing(falls, rises) : mix(rises, falls, smooth((this.t - low) / 0.3))))
     this.carry()
   }
 
@@ -655,7 +679,7 @@ export class Acting extends Playing {
     }
     const low = this.piece.low, u = smooth((this.t - low + 0.15) / 0.21)
     let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.near) / 0.25)))
-    rate /= mix(this.takes.down * mix(1, this.falls.slower, smooth((this.t - this.falls.from) / 0.1)), this.takes.up, smooth((this.t - low) / 0.2))
+    rate /= this.bows ? this.bowing(this.takes.down, this.takes.up) : mix(this.takes.down * mix(1, this.falls.slower, smooth((this.t - this.falls.from) / 0.1)), this.takes.up, smooth((this.t - low) / 0.2))
     // up to the shoulder a heavy box is slow too
     if (this.on > 0) rate = mix(rate, 1 / this.heaves, gentle(this.on / 0.3) * (1 - smooth((this.on - HOIST.leave[0] + 0.1) / 0.4)))
     // down there the clock stops softly, where the body hardly moves anyway
@@ -1074,7 +1098,7 @@ export class Acting extends Playing {
 
   /** hands on the thighs, a little above the knees; on the way there they come from above, round the thigh and not through it */
   private holdThighs(now: Look, weights: Record<Side, number>) {
-    const ankles = { l: now.feet.l.goal.ankle, r: now.feet.r.goal.ankle }, { hip, knee } = this.room.joints(now.body, ankles, { l: now.feet.l.goal.yaw, r: now.feet.r.goal.yaw }), g = this.room.rig.measures.girth
+    const ankles = { l: now.feet.l.goal.ankle, r: now.feet.r.goal.ankle }, { hip, knee, shoulder } = this.room.joints(now.body, ankles, { l: now.feet.l.goal.yaw, r: now.feet.r.goal.yaw }), g = this.room.rig.measures.girth
     now.hands = {}
     for (const s of SIDES) {
       const weight = weights[s], sign = s === 'l' ? 1 : -1, to = knee[s].map((v, k) => v - hip[s][k]), long = Math.hypot(...to), line = to.map((v) => v / long) as Vec3
@@ -1083,9 +1107,13 @@ export class Acting extends Playing {
       const up = faces.map((v, k) => v - lost * line[k]), n = Math.hypot(...up), top = up.map((v) => v / n) as Vec3, side = [top[1] * line[2] - top[2] * line[1], top[2] * line[0] - top[0] * line[2], top[0] * line[1] - top[1] * line[0]]
       const over = top.map((v, k) => v * Math.cos(ASIDE * deg) + side[k] * sign * Math.sin(ASIDE * deg)) as Vec3
       // the thigh is thicker towards the hip, so the hand slopes down to the knee, by the part it lies on: the hem of a pair of shorts is a step
-      const high = this.worn ? (this.worn.lap ?? BARE.map((v, i) => Math.max(v, (0.95 * (i < 2 ? g.thigh : 0)) / TAU))) : [LAP[0] * g.thigh, (LAP[1] * (g.thigh + g.lowerThigh)) / 2, LAP[2] * g.lowerThigh, LAP[3] * g.lowerThigh].map((v) => v / TAU), [back, middle] = high, slope = Math.atan2(back - middle, 0.1 * long) + TIPS * deg, off = OFF * weight * (1 - weight), thick = SINKS + mix(back, middle, (THIGH - 0.8) / 0.1) + off
+      const high = this.worn ? (this.worn.lap ?? BARE.map((v, i) => Math.max(v, (0.95 * (i < 2 ? g.thigh : 0)) / TAU))) : [LAP[0] * g.thigh, (LAP[1] * (g.thigh + g.lowerThigh)) / 2, LAP[2] * g.lowerThigh, LAP[3] * g.lowerThigh].map((v) => v / TAU)
+      // how high it is that far along the thigh; and how far the hand has slid to the knee under a trunk that stoops over it
+      const above = (u: number) => { const i = clamp(Math.floor((u - WAYS[0]) / 0.1 + 1e-9), 0, 2); return mix(high[i], high[i + 1], (u - WAYS[i]) / 0.1) }
+      const folds = this.spot ? gentle((weight - 0.55) / 0.45) * smooth((SLIDES.from - Math.hypot(...shoulder[s].map((v, k) => v - hip[s][k] - to[k] * THIGH - top[k] * high[1])) / this.room.reach) / (SLIDES.from - SLIDES.to)) : 0, lies = mix(THIGH, SLIDES.knee, folds)
+      const back = above(lies - THIGH + WAYS[0]), middle = above(lies - THIGH + WAYS[1]), slope = Math.atan2(back - middle, 0.1 * long) + TIPS * deg, off = OFF * weight * (1 - weight), thick = SINKS + mix(back, middle, (THIGH - 0.8) / 0.1) + off + (this.worn && !this.worn.lap ? SLIDES.skin : SLIDES.lift) * folds
       const along = line.map((v, k) => v * Math.cos(slope) - over[k] * Math.sin(slope)) as Vec3, out = over.map((v, k) => v * Math.cos(slope) + line[k] * Math.sin(slope)) as Vec3
-      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * THIGH + over[k] * thick) as Vec3, out, along, weight, fist: now.body[`${s}.fist`] * (1 - weight), elbow: [mix(0.35, 1, weight), mix(0.3, -0.05, weight), mix(0.8, 0.2, weight)], round: this.spot ? LEANS_ON : ROUND, over: { from: hip[s], line, at: WAYS.map((v) => v * long), high: high.map((v) => v + off), loose: sign * this.own } }
+      now.hands[s] = { palm: hip[s].map((v, k) => v + to[k] * lies + over[k] * thick) as Vec3, out, along, weight, fist: now.body[`${s}.fist`] * (1 - weight), elbow: [0.35, 0.3, 0.8].map((v, k) => mix(v, mix([1, -0.05, 0.2][k], SLIDES.elbow[k], folds), weight)) as Vec3, round: this.spot ? LEANS_ON : ROUND, over: { from: hip[s], line, at: (this.spot ? [...WAYS, KNEECAP] : WAYS).map((v) => v * long), high: (this.spot ? [...high, high[3] + 4 * (high[3] - high[2]) * (1 - folds)] : high).map((v) => v + off), loose: sign * this.own } }
     }
   }
 

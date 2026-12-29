@@ -1,7 +1,8 @@
 /**
  * Somebody who took something light with one hand walks four steps with it, stops, stands and lays it down. Written from what the dressed films
  * showed: the thing sank ahead of the open hand; it turned inside the closed hand, and the fingers went into it; the whole body tipped
- * over the toes before a foot left; and the arm was held out to the side for a second before the body went down.
+ * over the toes before a foot left; and the arm was held out to the side for a second before the body went down. Later films showed a woman
+ * of 75 who went down and came up again in one second, with the elbow of her free arm pushed up over her back.
  */
 import { describe, expect, test } from 'vitest'
 import { inverse, mul, rotate, ry, type Quat } from '../../body/quat.ts'
@@ -86,6 +87,21 @@ describe.each(CASES)('%s with something in one hand, %s', (name, side) => {
     expect(Math.max(...some.slice(0, goes).map((n) => n.out)) - stood.out).toBeLessThan(5)
   })
 })
+
+/** from when the shoulders leave their height to when they are back, 3 cm short of it, seconds; and how high the elbow of the free arm comes over its shoulder with both feet down, metres */
+const bows = (name: Name) => { const { now, walk, down } = film(name); return ([[0, walk], [down, now.length]] as const).map(([from, to]) => {
+  const some = now.slice(from, to), high = some.map(({ frame }) => at(frame, 'upperarm_r')[1]), stood = Math.min(high[0], high.at(-1)!) - 0.03, first = high.findIndex((v) => v < stood), last = high.findLastIndex((v) => v < stood)
+  return { took: (last - first) / FPS, elbow: Math.max(...some.filter(({ frame: { contact } }) => contact.l && contact.r).map(({ frame }) => at(frame, 'lowerarm_l')[1] - at(frame, 'upperarm_l')[1])) }
+}) }
+// People past 60 took 3.07 s with a spread of 1.31 to squat, reach and come back, young ones 2.49 with 0.55 (Kuo et al. 2011); some 460 old people picked something up from the floor in 2.62 s with 0.94 (docs/SOURCES.md)
+test('a woman of 75 takes as long as people of her age to go down for something and come up again, and longer than a man of 30', () => {
+  const [old, man] = [bows('old'), bows('man')]
+  for (const { took } of old) expect(took).toBeGreaterThan(2.1), expect(took).toBeLessThan(3.6)
+  for (const { took } of man) expect(took).toBeGreaterThan(1.9), expect(took).toBeLessThan(3.05)
+  expect(old[0].took + old[1].took).toBeGreaterThan(man[0].took + man[1].took)
+})
+test('somebody heavy of 45 does not drop to it either', () => { for (const { took } of bows('heavy')) expect(took).toBeGreaterThan(1.9), expect(took).toBeLessThan(3.05) })
+test.each(['old', 'heavy'] as const)('%s stoops with the elbow of the free arm under its shoulder', (name) => { for (const { elbow } of bows(name)) expect(elbow).toBeLessThan(-0.03) })
 
 test.each(['man', 'small', 'old'] as const)('the fingers of %s stay on it from closing to opening', (name) => {
   const f = film(name), fig = figure(f.own), { skinIndex, skinWeight } = fig.joined, [up, lies] = aloft(f)
