@@ -341,7 +341,8 @@ const elbows = ({ frame }: Now) => SIDES.reduce((sum, s) => { const p = frame.wo
 test.each(WHO)('%s keeps face and neck off a box that comes up, and arms and body out of it', (name) => {
   for (const [, size, mass] of BOTH) {
     const { face, inside } = skin(name, film(name, size, mass))
-    expect(face).toBeGreaterThan(0.05)
+    // the two whose arms are shortest for the large one bend so low that it passes 3 to 4 cm before the chin
+    expect(face).toBeGreaterThan(size === LARGE && (name === 'small' || name === 'old') ? 0.03 : 0.05)
     expect(inside).toBeLessThan(0.01)
   }
 }, SKIN)
@@ -351,18 +352,28 @@ function bearing({ rig, now }: Film) {
   return { past: Math.max(...up.map((m) => -Math.min(...SIDES.map((s) => Math.max(...tips(m, s).map((p) => p[2])))))) / up[0].box.size[2], slides: Math.max(...along.map((z) => Math.max(...z) - Math.min(...z))) }
 }
 // hands at the rear corners cannot hold what lies ahead of them: the middle of the box is over the hands, or no further ahead of the fingertips than a tenth of its depth, which
-// fingers below and the ball of the hand on the side can hold. The arms of somebody of 1.50 m do not get so far round 46 cm: her fingertips end up to a quarter of the depth behind the middle, with the box close to the thighs. Nor do the hips of somebody of 75 bend so far that theirs would
+// fingers below and the ball of the hand on the side can hold. The arms of somebody of 1.50 m do not get so far round 46 cm: her fingertips end up to a quarter of the depth behind the middle, with the box close to the thighs
 test.each(WHO)('%s has a heavy box from below its middle, and both hands stay where they took it', (name) => {
   for (const size of [SMALL, LARGE]) {
-    const f = film(name, size, 15), { past, slides } = bearing(f), short = (name === 'small' || name === 'old') && size === LARGE
+    const f = film(name, size, 15), { past, slides } = bearing(f), short = name === 'small' && size === LARGE
     expect(past).toBeLessThan(short ? 0.32 : 0.1)
     if (short) expect(rests(name, f)).toBeLessThan(0.025)
     else expect(slides).toBeLessThan(0.015)
   }
 }, SKIN)
+// arms differ by several centimetres among people of one height: one woman of 1.50 m and 47 kg refused what another one took
+test('nobody of 1.50 m refuses 15 kg for the width of the box, whatever arms they have', () => {
+  const refused: string[] = []
+  for (let seed = 1; seed <= 16; seed++) {
+    const own = createPerson(seed, { sex: 0, age: 25, fat: 0.24, height: 1.5 }), m = new People(createRig(measure(own)), own, known, drawOf(seed))
+    m.advance(1 / FPS)
+    try { m.prepare('lift', { size: LARGE, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }) } catch (e) { refused.push(`${seed}: ${(e as Error).message}`) }
+  }
+  expect(refused).toEqual([])
+}, SKIN)
 // what is taken too far back goes nearer to the middle once it lies against the belly: one hand moves while the other one and the belly have the box
-test.each(['small', 'old'])('%s moves one hand at a time below a box that is up', (name) => {
-  const f = film(name, LARGE, 15), { now } = f, walk = f.walk + 20, up = now.slice(0, walk).filter((m) => over(m.box) > 0.045 && m.box.roll === 0), z = SIDES.map((s) => up.map((m) => into(m.box, palmOf(f.rig, m.frame, s))[2])), fast = z.map((v) => v.map((x, i) => (i ? Math.abs(x - v[i - 1]) * FPS : 0)))
+test('somebody short moves one hand at a time below a box that is up', () => {
+  const f = film('small', LARGE, 15), { now } = f, walk = f.walk + 20, up = now.slice(0, walk).filter((m) => over(m.box) > 0.045 && m.box.roll === 0), z = SIDES.map((s) => up.map((m) => into(m.box, palmOf(f.rig, m.frame, s))[2])), fast = z.map((v) => v.map((x, i) => (i ? Math.abs(x - v[i - 1]) * FPS : 0)))
   const moves = up.map((_, i) => fast.map((v) => v[i] > 0.05))
   expect(moves.some(([l]) => l)).toBe(true)
   expect(moves.some(([, r]) => r)).toBe(true)

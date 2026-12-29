@@ -99,7 +99,7 @@ const MOST = 102 * deg
 /** how low the hips come above the ankles for a lift, in legs: the recorded ones came to 0.46 to 0.53 with bent knees */
 const LOWEST = 0.42
 /** the furthest a back bends, and hips on the way to a box: ours have 130 degrees, and this leaves a little for legs that also go out to the side */
-const BACK = 74 * deg
+const BACK = 64 * deg
 const FOLD = 126 * deg
 
 /** No way of bending brings both hands to the sides of this box. */
