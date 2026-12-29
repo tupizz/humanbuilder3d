@@ -52,9 +52,11 @@ export function below(from: Clasp, box: Vec3, palm: number, share: number, up: n
 /** How somebody gets their hands below a box: it is tipped, one hand goes under the edge that is up, it is tipped the other way, and the other hand goes. In seconds and
  *  metres, our choice: `edge`, how high an edge comes; `rests`, how high the one stays that lies on fingers; when each edge is up, and when each hand goes. */
 export const ROCKS = { edge: 0.055, rests: 0.03, left: [0, 0.34], sinks: [0.62, 0.3], right: [0.72, 0.34], l: [0.24, 0.34], r: [0.96, 0.34], all: 1.34 } as const
+/** a plank on its edge tips no further than this, and its edges come up by so much less */
+const TIPS = Math.sin(25 * deg), rocks = (wide: number) => Math.min(1, (TIPS * wide) / ROCKS.edge)
 const during = (t: number, [from, long]: readonly [number, number]) => gentle((t - from) / long)
 /** `t` seconds after the hands are there: how high the left and the right edge are, and how far each hand has gone. */
-export const tipped = (t: number) => ({ edge: { l: ROCKS.edge * during(t, ROCKS.left) - (ROCKS.edge - ROCKS.rests) * during(t, ROCKS.sinks), r: ROCKS.edge * during(t, ROCKS.right) }, under: { l: clamp((t - ROCKS.l[0]) / ROCKS.l[1], 0, 1), r: clamp((t - ROCKS.r[0]) / ROCKS.r[1], 0, 1) } })
+export const tipped = (t: number, wide: number) => ({ edge: { l: rocks(wide) * (ROCKS.edge * during(t, ROCKS.left) - (ROCKS.edge - ROCKS.rests) * during(t, ROCKS.sinks)), r: rocks(wide) * ROCKS.edge * during(t, ROCKS.right) }, under: { l: clamp((t - ROCKS.l[0]) / ROCKS.l[1], 0, 1), r: clamp((t - ROCKS.r[0]) / ROCKS.r[1], 0, 1) } })
 
 /** Where that puts a hand, from the middle of the box, for somebody who faces +z: the palm, what it looks away from, its fingers and its wrist. */
 export function handOn(box: Vec3, palm: number, side: Side, c: Clasp, away = 0): { palm: Vec3; out: Vec3; along: Vec3; wrist: Vec3 } {

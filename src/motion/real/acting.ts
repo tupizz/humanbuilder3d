@@ -964,7 +964,7 @@ export class Acting extends Playing {
       thing.yaw = o.heading + turn
       if (this.tips > 0) {
         // it turns about the edge that is down, and comes level as it goes up
-        const { edge } = tipped(this.tips), left = 1 - smooth(this.up / 0.2), [w, h] = thing.size, l = edge.l * left, r = edge.r * left, roll = Math.asin((l - r) / w), c = Math.cos(roll), s = Math.sin(roll), side = ((l > r ? -1 : 1) * w * (1 - c)) / 2 - (h / 2) * s
+        const { edge } = tipped(this.tips, thing.size[0]), left = 1 - smooth(this.up / 0.2), [w, h] = thing.size, l = edge.l * left, r = edge.r * left, roll = Math.asin((l - r) / w), c = Math.cos(roll), s = Math.sin(roll), side = ((l > r ? -1 : 1) * w * (1 - c)) / 2 - (h / 2) * s
         thing.roll = roll
         thing.at[0] += side * Math.cos(thing.yaw)
         thing.at[1] += (l + r) / 2 + (h / 2) * (c - 1)
@@ -1200,7 +1200,7 @@ export class Acting extends Playing {
     const p = this.piece, soon = Math.min(low, Math.max(0, t) + 0.05), hand = (n: string, at: number) => (p.at(`wrist${n}L`, at) + p.at(`wrist${n}R`, at)) / 2, above = Math.max(0, hand('Y', soon) - hand('Y', low)) * this.leg, behind = Math.min(0, hand('Z', soon) - hand('Z', low)) * this.leg * smooth(above / 0.3 - 0.3)
     const right: Vec3 = [Math.cos(box.yaw), 0, -Math.sin(box.yaw)], ahead: Vec3 = [Math.sin(box.yaw), 0, Math.cos(box.yaw)]
     now.hands = {}
-    const held = sides(box.size, this.room.palm, q.grip, this.up), { under } = tipped(this.tips), rc = Math.cos(box.roll), rs = Math.sin(box.roll)
+    const held = sides(box.size, this.room.palm, q.grip, this.up), { under } = tipped(this.tips, box.size[0]), rc = Math.cos(box.roll), rs = Math.sin(box.roll)
     for (const s of SIDES) {
       const moves = shifted(q.place, s, this.t - q.to, q.under ? q.stays : q.place), c = q.under ? below(held, box.size, this.room.palm, under[s], this.bends, moves.place) : held, on = handOn(box.size, this.room.palm, s, c, away + moves.off), into = (v: Vec3) => { const a = v[0] * rc - v[1] * rs, b = v[0] * rs + v[1] * rc; return right.map((x, k) => x * a + ahead[k] * v[2] + (k === 1 ? b : 0)) as Vec3 }
       const elbow = [0.45, 0.6, 0.7].map((v, k) => mix(mix(mix(STOOP[k], SQUAT[k], squat), v, gentle(this.up * 1.6)), c.elbow[k], q.under ? gentle(this.bends * 1.6) : 0)).map((v, k) => mix(v, OUT[k], gentle(under[s]) * (1 - gentle(this.bends * 1.6)))) as Vec3
