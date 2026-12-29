@@ -498,8 +498,42 @@ interface Studio {
   onFrame(update: (ms: number) => void): () => void;
   // Points the camera at a place and shows this many meters of the world from top to bottom.
   look(at: readonly [number, number, number], height: number, degrees?: number): void;
+  // Stops drawing and gives back what the studio made. People and whatever else you added are yours to dispose of, before this.
   dispose(): void;
 }
+```
+
+### lamps
+
+Adds the two lamps of the studio to `scene`. Call `hold` and `aim` once before the first picture. A `softness` below 1 draws the edge of the shadow with less work and more grain.
+
+```ts signature
+function lamps(scene: THREE.Object3D, softness?: number): Lamps;
+```
+
+### Lamps
+
+```ts signature
+interface Lamps {
+  // The bright lamp, the one with a shadow.
+  key: THREE.DirectionalLight;
+  // The lamp from behind, without a shadow.
+  rim: THREE.DirectionalLight;
+  // Says how much of the world the shadow holds: a head, a person or a group, and half its width in meters where that is not enough.
+  hold(what: 'head' | 'person' | 'group', half?: number): void;
+  // Puts both lamps around `target`, turned by `turn` radians. Give `scene.environmentRotation.y` the same number, and the room turns with them.
+  aim(target: THREE.Vector3, turn?: number): void;
+  // Takes both lamps out of the scene and gives back what they made.
+  dispose(): void;
+}
+```
+
+### room
+
+The room of the studio, walls and bright windows, turned into the light that comes from everywhere. Its `texture` is for `scene.environment`; call its `dispose` when the scene ends.
+
+```ts signature
+function room(renderer: THREE.WebGPURenderer): THREE.RenderTarget;
 ```
 
 ## The record of a person

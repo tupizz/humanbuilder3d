@@ -30,14 +30,14 @@ export function snippets(): Snippet[] {
 }
 
 /** What a piece without an `import` may count on. */
-const BEFORE = `import { changePerson, createPerson, createStudio, describe, fromQuery, People, toQuery, weigh, weightLimits, type Human, type Vec3 } from 'humanbuilder3d/three'
+const BEFORE = `import { changePerson, createPerson, createStudio, describe, fromQuery, lamps, People, room, toQuery, weigh, weightLimits, type Human, type Vec3 } from 'humanbuilder3d/three'
 import * as THREE from 'three/webgpu'
 const canvas = document.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search.includes('webgl') }), { renderer, scene, camera } = studio
 const people = await People.create({ renderer, camera })
 scene.add(people.object)
 studio.onFrame((ms) => people.update(ms))
 const ana: Human = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 })
-void [changePerson, createPerson, describe, fromQuery, toQuery, weigh, weightLimits, THREE, ana, [0, 0, 0] satisfies Vec3]
+void [changePerson, createPerson, describe, fromQuery, lamps, room, toQuery, weigh, weightLimits, THREE, ana, [0, 0, 0] satisfies Vec3]
 `
 export const program = ({ code, whole }: Snippet) => `${whole ? `${code}\nexport {}` : `${BEFORE}{\n${code}\n}\nawait new Promise((ok) => setTimeout(ok, 500))`}\n;(globalThis as { DONE?: boolean }).DONE = true\n`
 

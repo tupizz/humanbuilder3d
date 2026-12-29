@@ -94,6 +94,24 @@ renderer.setAnimationLoop((ms) => {
 
 A luz precisa manter a mesma distância e a mesma direção até o alvo, senão as sombras giram enquanto ela anda.
 
+## A luz do estúdio na sua cena
+
+`lamps` e `room` são as duas partes da luz do estúdio, sem o chão, a câmera e o tone mapping dele.
+As duas vêm de `humanbuilder3d/three`.
+Use as duas quando você tem o seu próprio renderer e quer que as pessoas fiquem parecidas com o que são no estúdio.
+
+```ts
+const light = lamps(scene), around = room(renderer)
+scene.environment = around.texture
+light.hold('group')
+light.aim(new THREE.Vector3(0, 0.9, 0))
+```
+
+`hold` diz quanto a sombra cobre: 0,44 m com `'head'`, 2,4 m com `'person'` e 4,4 m com `'group'`.
+`aim` aponta as duas lâmpadas para um lugar.
+Chame de novo quando as pessoas tiverem andado para longe dali.
+No fim, chame `light.dispose()` e `around.dispose()`.
+
 ## Tone mapping
 
 Sem tone mapping, tudo o que é mais claro que o branco é cortado, e a pele iluminada vira manchas chapadas.

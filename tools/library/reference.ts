@@ -142,7 +142,7 @@ export function api(types: string): string {
   const body = [
     section('People in a scene', ['People', 'Human', 'early', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look'].map(one)),
     section('What people do', LATER.map(one)),
-    section('A studio', ['createStudio', 'StudioOptions', 'Studio'].map(one)),
+    section('A studio', ['createStudio', 'StudioOptions', 'Studio', 'lamps', 'Lamps', 'room'].map(one)),
     section('The record of a person', record.filter((p) => !LATER.includes(p.name)).sort((a, b) => +isThing(b) - +isThing(a))),
   ]
   const missing = [...draws, ...record].filter((p) => !used.has(p.name))
