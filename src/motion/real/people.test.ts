@@ -74,12 +74,46 @@ describe('a stop', () => {
     const seated = m.map((x) => ({ ...x, leg: { l: { ...x.leg.l, knee: x.leg.l.knee + 25 }, r: { ...x.leg.r, knee: x.leg.r.knee + 25 } } }))
     expect(sits(seated).knees).toBeGreaterThan(72)
   })
-  test('from a walk takes up to 1.4 s at 30, and nobody of 75 is quicker', () => {
+  test('from a walk takes up to 1.4 s at 30, and people of 75 longer', () => {
     const seeds = [1, 2, 3, 4], mid = (v: number[]) => v.sort((a, b) => a - b).slice(1, 3).reduce((a, b) => a + b) / 2
     const young = seeds.map((s) => stops(film(FIVE.man, s, 'walk'))), old = seeds.map((s) => stops(film({ ...FIVE.man, age: 75 }, s, 'walk')))
     for (const t of young) expect(t).toBeLessThanOrEqual(1.4)
-    expect(Math.min(...old)).toBeGreaterThanOrEqual(Math.min(...young))
+    // the same one step and a foot beside it at any age: the quickest may be as quick, to a few ticks
+    expect(Math.min(...old)).toBeGreaterThan(Math.min(...young) - 0.05)
     expect(mid(old)).toBeGreaterThan(mid(young))
+  })
+  // the first foot to land obeys: told as one lands, people put the next one down and the other beside it; told just before, they land, take one step and stand
+  test.each(Object.entries(FIVE).flatMap(([name, patch]) => (['walk', 'up', 'down'] as const).map((after) => [name, after, patch] as const)))('%s, after %s: one step at most, and the foot that comes beside it', (_, after, patch) => {
+    const { person, rig } = body(patch), before: [number, Command][] = [[0.3, { action: 'walk' }]]
+    if (after !== 'walk') before.push([1.8, { action: 'stairs', direction: 'up', count: 4 }])
+    if (after === 'down') before.push([7, { action: 'stairs', direction: 'down', count: 4 }])
+    // ticks between a foot that lands and the order
+    for (const late of [0, 8, 16, 24]) {
+      const m = new People(rig, person, known, drawOf(1)), was = { l: true, r: true }
+      let next = 0, flat = 0, tell = Infinity, told = 0, lands = 0, apart = 0, seen = after === 'walk'
+      for (let i = 0; i < 20 * FPS && !(told && i > told + 4 * FPS); i++) {
+        while (next < before.length && before[next][0] * FPS <= i) m.command(before[next++][1])
+        if (i === tell) m.command({ action: 'stop' }), (told = i)
+        const f = m.advance(1 / FPS), g = m.flights.at(-1)
+        for (const side of ['l', 'r'] as const) {
+          if (f.contact[side] && !was[side]) {
+            if (told) lands++
+            else if (next === before.length && i > (before.at(-1)![0] + (after === 'walk' ? 3 : 0)) * FPS && tell === Infinity) {
+              const top = g ? m.ground(g.x + 30 * Math.sin(g.heading), g.z + 30 * Math.cos(g.heading)) : 0
+              if (Math.abs(f.step[side].y - top) > 0.1) (seen = true), (flat = 0)
+              // the second one on the level
+              else if (seen && ++flat === 2) tell = i + 1 + late
+            }
+          }
+          was[side] = f.contact[side]
+        }
+        const c = Math.cos(f.heading), s = Math.sin(f.heading)
+        apart = Math.abs((f.step.l.x - f.step.r.x) * s + (f.step.l.z - f.step.r.z) * c)
+      }
+      expect(told).toBeGreaterThan(0)
+      expect([late, lands]).toEqual([late, late < 16 ? 2 : expect.toBeOneOf([2, 3])])
+      expect(apart).toBeLessThan(0.12)
+    }
   })
   test.each(Object.entries(FIVE))('%s: from a run it takes 1 to 2 s, and nobody looks seated', (_, patch) => {
     for (const seed of [1, 2]) {

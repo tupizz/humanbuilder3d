@@ -87,8 +87,8 @@ class Walking implements Source {
   }
 }
 
-/** From this age on a stop takes the second step, years; and how much faster than recorded one step still stops a walk. */
-const SURE = 60, QUICK = 1.5
+/** how much faster than recorded one step still stops a walk */
+const QUICK = 1.5
 /** The first two steps against those of the walk they lead to. The five recorded took a whole one at once, two of them deep into the knees, their
  *  trunk 10 to 13 degrees ahead and their arms still. On our longer legs that was a lunge: seen beside a softer start without names, it lost
  *  every time. So these steps, `BOWED` and the swing of the arms are judged by eye, against five recordings. */
@@ -490,10 +490,10 @@ export class People {
     return { r, bend: this.only?.bend ?? clamp(froude / r.froude, lo, hi) }
   }
 
-  /** Whether somebody walking can still put the foot that is in the air down nearer, and stand beside it: older people and faster ones take one more step. */
+  /** Whether somebody walking can still put the foot that is in the air down nearer, and stand beside it, at any age: faster ones take one more step. */
   private nears(side: Side) {
     const f = this.frame
-    return this.aloft > 0.06 && f.state === 'walk' && this.person.age < SURE && !f.contact[side] && f.contact[other(side)] && f.speed / Math.sqrt(G * this.leg) < QUICK * this.known.lib.pieces.find((p) => p.kind === 'stop')!.froude
+    return this.aloft > 0.06 && f.state === 'walk' && !f.contact[side] && f.contact[other(side)] && f.speed / Math.sqrt(G * this.leg) < QUICK * this.known.lib.pieces.find((p) => p.kind === 'stop')!.froude
   }
   /** `side` lands now, or in `left` seconds. */
   private halt(side: Side, dt: number, left = 0) {
