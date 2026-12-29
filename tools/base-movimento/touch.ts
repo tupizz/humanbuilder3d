@@ -27,6 +27,12 @@ function nearest(p: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 {
   return on(on(a, ab, vb * n), ac, vc * n)
 }
 
+/** a triangle, the way it looks, and a ball round it */
+function ball(a: Vec3, b: Vec3, c: Vec3) {
+  const [x, y, z] = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3)
+  return { a, b, c, out: cross(sub(b, a), sub(c, a)), x, y, z, r: Math.max(...[a, b, c].map((p) => Math.hypot(p[0] - x, p[1] - y, p[2] - z))) }
+}
+
 /** For one person: the parts of the skin once, and then any pose. */
 export function touching(f: Figure, side: 'l' | 'r' = 'l') {
   const { skinIndex, skinWeight, indices, positions: rest } = f.joined, n = skinIndex.length / 4
@@ -40,11 +46,14 @@ export function touching(f: Figure, side: 'l' | 'r' = 'l') {
   for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => /^(thigh|calf)/.test(top[indices[t + k]]) && top[indices[t + k]].endsWith(`_${side}`))) leg.push(t)
   return (pose: Pose): Touch => {
     const { positions: p } = f.pose(pose), of = (v: number): Vec3 => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]], pts = hand.map(of), lo = [0, 1, 2].map((k) => Math.min(...pts.map((q) => q[k])) - FAR), hi = [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k])) + FAR)
-    const near = leg.flatMap((t) => { const [a, b, c] = [0, 1, 2].map((k) => of(indices[t + k])); return [0, 1, 2].every((k) => Math.max(a[k], b[k], c[k]) > lo[k] && Math.min(a[k], b[k], c[k]) < hi[k]) ? [{ a, b, c, out: cross(sub(b, a), sub(c, a)) }] : [] })
+    const near = leg.flatMap((t) => { const [a, b, c] = [0, 1, 2].map((k) => of(indices[t + k])); return [0, 1, 2].every((k) => Math.max(a[k], b[k], c[k]) > lo[k] && Math.min(a[k], b[k], c[k]) < hi[k]) ? [ball(a, b, c)] : [] })
     const gap = (v: number) => {
       const q = of(v)
       let far = FAR, sign = 1, square = 0
-      for (const { a, b, c, out } of near) {
+      for (const { a, b, c, out, x, y, z, r } of near) {
+        // too far off to be nearer than the best so far
+        const most = far + r + 1e-6, dx = q[0] - x, dy = q[1] - y, dz = q[2] - z
+        if (dx * dx + dy * dy + dz * dz > most * most) continue
         const o = sub(q, nearest(q, a, b, c)), long = Math.hypot(...o), h = dot(o, out) / Math.hypot(...out)
         if (long < far - 1e-7 || (long < far + 1e-7 && Math.abs(h) > square)) (far = Math.min(far, long)), (sign = h < 0 ? -1 : 1), (square = Math.abs(h))
       }
