@@ -131,7 +131,7 @@ describe.each(BOTH)('with a %s', (_, size, mass) => {
     const { push, snap } = jolts(film(name, size, mass))
     // the body itself is pushed by up to half its weight in a brisk walk
     expect(push).toBeLessThan(0.9)
-    expect(snap).toBeLessThan(0.5)
+    expect(snap).toBeLessThan(0.4)
   })
   test.each(WHO)('%s has feet that stay where they stand', (name) => {
     const f = film(name, size, mass)

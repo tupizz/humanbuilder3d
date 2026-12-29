@@ -67,7 +67,7 @@ Nobody whose recording we may use was filmed from near enough to see their hands
 - A light one is held by its sides, and the fingers close round the front edge of a small one.
 - A heavy one is tipped on the floor to one side and then to the other, and each time one hand goes below the edge that is up. It leaves the floor on both hands.
 - The hands go below its middle, or a tenth to a sixth of its depth behind that, and stay at that place while it is in the air. The elbows go out to the side, and the forearms pass beside the box.
-- Whoever cannot reach so far round it has it further back. A woman of 1.50 metres takes a box of 46 by 34 centimetres about an eighth of its depth from its rear, and it passes close to her thighs on the way up. Its middle is then 7 to 9 centimetres ahead of her fingertips, so her hands have to keep it from tipping.
+- Whoever cannot reach so far round it has it further back. A woman of 1.50 metres takes a box of 46 by 34 centimetres about an eighth of its depth from its rear, and it passes close to her thighs on the way up. Its middle is then 10 to 13 centimetres ahead of her fingertips, so her hands have to keep it from tipping.
 - Once such a box lies against the belly, one hand after the other goes to its middle. The other hand and the belly have it meanwhile, and the trunk is up by then.
 - Hips bend by 126 degrees at most on the way to a box, and what is missing comes from the back, up to 64 degrees of it. After that the hips stay higher. Ours can bend by 130, and at that limit the hips jolted and the feet were pulled up to 5 cm off their place.
 - The trunk leans by up to 102 degrees. The deepest recorded stoop had 96, and short arms need the other six.

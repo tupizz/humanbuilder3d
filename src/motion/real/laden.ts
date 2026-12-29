@@ -37,6 +37,8 @@ const CLOSER = 1.15
 const FIRST = [36 * deg, 60 * deg]
 /** how much slower up and down the arms are with a heavy box, which goes on as it went */
 const HEAVY = 0.15
+/** Wrists and palms give too, for a moment: what jolts the hips in a single tick reaches the box over several, a second. */
+const GIVES = 40
 /** air for the box to come nearer when somebody sets off or stops, metres */
 const SPARE = 0.012
 /** how far the wrist is from the shoulder at most, of the arm: with the elbow bent by some 45 degrees */
@@ -97,6 +99,8 @@ export class Laden {
   private readonly hands: Record<Side, Pick<Hold, 'palm' | 'out' | 'along' | 'elbow'>>
   /** the middle of the hips as the arms pass it on */
   private readonly borne: { x: number; v: number }[]
+  /** and what of their way has come as far as the arms */
+  private readonly felt: Vec3
   private t = 0
 
   /** `hips` is the middle of the hip joints as posed now, `rest` the body at ease and `ankle` how high its ankles are. */
@@ -105,6 +109,7 @@ export class Laden {
     this.leg = thigh + shin
     this.near = heavy(thing.mass, rig.measures.weight)
     this.borne = hips.map((x) => ({ x, v: 0 }))
+    this.felt = [...hips]
     this.thing = thing
     this.hands = { l: on('l'), r: on('r') }
     this.weight = rig.measures.weight
@@ -138,7 +143,7 @@ export class Laden {
     follow(h, h.x + wrap(heading - h.x), 10, dt)
     const [x, y, z] = this.from.map((v, i) => mix(v, this.to[i], k)), c = Math.cos(h.x), s = Math.sin(h.x)
     // going on evenly it is not behind
-    const [X, Y, Z] = this.borne.map((b, i) => { const quick = (ARMS[i] * (i !== 1 && this.near ? CLOSER : 1) * Math.sqrt(0.87 / this.leg)) / (i === 1 ? 1 + HEAVY * this.much : 1); return follow(b, hips[i], quick, dt) + (2 / quick) * b.v })
+    const [X, Y, Z] = this.borne.map((b, i) => { const quick = (ARMS[i] * (i !== 1 && this.near ? CLOSER : 1) * Math.sqrt(0.87 / this.leg)) / (i === 1 ? 1 + HEAVY * this.much : 1); this.felt[i] += (hips[i] - this.felt[i]) * (1 - Math.exp(-GIVES * dt)); return follow(b, this.felt[i], quick, dt) + (2 / quick + 1 / GIVES) * b.v })
     const at: Vec3 = [X + x * c + z * s, Y + y, Z - x * s + z * c]
     this.goes = at.map((v, i) => (v - thing.at[i]) / dt) as Vec3
     thing.at = at
