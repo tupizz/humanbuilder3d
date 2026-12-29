@@ -232,7 +232,8 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   const under = at.chin[1] - 0.026
   const short = spec.beard === 'short' || spec.beard === 'full'
   // Up the cheek it runs out over two centimetres, or it would end there in a line.
-  let share = smoothstep(0.005, short ? -0.014 : -0.006, y - cheek - ragged * (short ? 1.6 : 1)) * smoothstep(-0.008, 0.02, y - under - ragged) * smoothstep(-0.004, 0.024, z + ragged * 2)
+  const wide = short ? smoothstep(half + 0.002, half + 0.014, ax) : 0
+  let share = smoothstep(0.005, lerp(-0.006, -0.014, wide), y - cheek - ragged * lerp(1, 1.6, wide)) * smoothstep(-0.008, 0.02, y - under - ragged) * smoothstep(-0.004, 0.024, z + ragged * 2)
   // Nothing grows on the nose or beside the nostrils.
   if (ax < half) share *= smoothstep(0, -0.002, y - at.noseBase[1])
   if (share <= 0) return
