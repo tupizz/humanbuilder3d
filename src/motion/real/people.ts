@@ -96,6 +96,8 @@ const QUICK = 1.5
 const FIRST = 0.72, SECOND = 0.92
 /** and in so much less time: a shorter step is a quicker one */
 const HASTE = 1.08
+/** what somebody says who is to take or to put down something on a flight of stairs, or beside one */
+const STEPS = 'nobody can take or put down something on the stairs: go on to level floor first'
 /** to a place nearer than this nobody sets off with a recorded start, which is longer than the way, metres */
 const NEAR = 3.5
 /** somebody told to stop puts the foot that is in the air down nearer, as if walking this much slower */
@@ -243,11 +245,21 @@ export class People {
     return true
   }
 
+  /** Whether the floor is level where a foot or a thing may come to lie while somebody goes down for it. */
+  private get flat() {
+    const { com, heading, state } = this.frame, y = this.level(), s = Math.sin(heading), c = Math.cos(heading)
+    if (state === 'up' || state === 'down') return false
+    for (const ahead of [-0.5, -0.25, 0, 0.25, 0.5, 0.75]) for (const aside of [-0.25, 0.25]) if (Math.abs(this.ground(com[0] + s * ahead + c * aside, com[2] + c * ahead - s * aside) - y) > 1e-6) return false
+    return true
+  }
+
   /** A promise only when curves have to come first; it rejects when they cannot be had, and then nothing changes. */
   command(c: Command): Promise<void> | undefined {
     const full = (this.laden && !this.one) || (this.source instanceof Playing && this.source.boxed)
     if (this.one && c.action === 'crouch') throw new Error('nobody can crouch with something in one hand: put it down first')
     if (full && c.action !== 'walk' && c.action !== 'turn' && c.action !== 'stop') throw new Error(`nobody can ${c.action === 'stairs' ? 'take the stairs' : c.action} with both hands full: put the box down first`)
+    // from somewhat above two metres a second on people run, and with a box nobody does
+    if (full && c.action === 'walk' && c.speed !== undefined) c = { ...c, speed: Math.min(c.speed, this.runSpeed) }
     if (c.action !== 'turn') (this.wanted = undefined), this.leaves()
     const load = c.action === 'stairs' ? this.known.need('stairs') : c.action === 'crouch' ? this.known.need('acts') : undefined
     if (!load) return void this.order(c)
@@ -258,8 +270,6 @@ export class People {
   }
   /** Something that is asked of whoever is on their way: it begins once they stand. */
   private first?: { is: Wish; begin(): void }
-    // from somewhat above two metres a second on people run, and with a box nobody does
-    if (full && c.action === 'walk' && c.speed !== undefined) c = { ...c, speed: Math.min(c.speed, this.runSpeed) }
   private leaves() {
     if (this.first) this.first.is.state = 'dropped'
     this.first = undefined
@@ -282,6 +292,8 @@ export class People {
     if (this.wish) this.wish.is.state = 'dropped'
     this.wish = this.low = undefined
     const { acting } = this
+    // whoever is told to stop meanwhile stays once they are up
+    if (acting && c.action === 'stop') this.later.splice(0)
     if (acting?.boxed) {
       if (c.action !== 'walk' && c.action !== 'turn') return
       // a box is held before the belly or lies on the shoulder by the time whoever has it sets off or turns
@@ -292,8 +304,6 @@ export class People {
       if (c.action === 'crouch' && acting.hold) return
       acting.hold = false
       if (c.action === 'stop') return
-    // whoever is told to stop meanwhile stays once they are up
-    if (acting && c.action === 'stop') this.later.splice(0)
     } else if (c.action === 'crouch' && this.landed && this.known.Doing) {
       this.waiting = false
       this.prepare('crouch', undefined, false, c.depth).hold = true
@@ -342,9 +352,13 @@ export class People {
   }
   /** Sets down the box that is in both hands, before the feet; somebody who walks stops first. */
   putDown(): Wish {
-    if (this.laden || this.acting?.boxed || this.acting?.single) return this.moves('floor')
+    const { acting, does } = this
+    // it is on its way there: said twice it is done once
+    if (acting?.sinks && !acting.over && does) return does.is
     const is: Wish = { state: 'thinks' }
-    refuse(is, new Error('nobody can put down what they do not have'))
+    if (!this.has) refuse(is, new Error('nobody can put down what they do not have'))
+    else if (!this.flat) refuse(is, new Error(STEPS))
+    else return this.moves('floor')
     return is
   }
   /** Takes what is in both hands somewhere else; somebody who walks stops first. */
@@ -388,6 +402,12 @@ export class People {
     if (!this.low && !this.wish) this.wish = { is: this.aims!.is, sees: this.aims!.to === 'floor', work: this.lowering(), owes: 0, then: (act) => { laden?.reach(act.place); return !!(this.low = act) } }
     if (!this.low || (laden && !(this.landed && laden.still))) return false
     const { is, to } = this.aims!, act = this.low
+    // they may have come to stand on a flight of stairs
+    if (to === 'floor' && !this.flat) {
+      this.stays()
+      refuse(is, new Error(STEPS))
+      return false
+    }
     this.does = { is, through: () => (to === 'floor' ? this.source !== act || act.over : !!this.laden || act.laden) }
     this.aims = undefined
     this.sets(this.low)
@@ -458,16 +478,30 @@ export class People {
    *  A box they have before the belly already goes up from there; somebody on their way stops first. */
   asks(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up: boolean | Side = false): Wish {
     const is: Wish = { state: 'thinks' }, has = this.laden ?? (this.acting?.boxed ? this.acting : undefined)
-    if (kind === 'lift' && up && thing && has?.thing === thing && !has.lies && !this.one) {
-      try { this.doing!.fits(thing) } catch (e) { refuse(is, e); return is }
-      return this.moves(up === true ? 'r' : up)
+    // what is known at once is said before anything is touched: whoever cannot have this goes on with what they do
+    try {
+      if (kind === 'lift' && up && thing && has?.thing === thing && !has.lies && !this.one) {
+        if (this.acting?.sinks) throw new Error('nobody can take up what they are putting down: once it is on the floor they can')
+        this.doing!.fits(thing)
+        return this.moves(up === true ? 'r' : up)
+      }
+      if (has || this.acting?.single || this.acting?.sinks) throw new Error(`nobody can ${kind} with something in their hands: put it down first`)
+      if (thing && this.known.Doing) {
+        this.doing ??= new this.known.Doing(this.rig)
+        if (kind === 'pick') this.doing.holds(thing)
+        else this.doing.lifts(thing, this.lifts, up === true ? 'r' : up || undefined)
+      }
+      if (thing && !this.flat) throw new Error(STEPS)
+    } catch (e) {
+      refuse(is, e)
+      return is
     }
     if (this.wish) this.wish.is.state = 'dropped'
     this.wish = this.wanted = undefined
     this.leaves()
     try {
-      if (has) throw new Error(`nobody can ${kind} with something in their hands: put it down first`)
       const begin = () => {
+        if (thing && !this.flat) throw new Error(STEPS)
         const work = this.works(kind, thing, up, 1), step = work.next(), then = (act: Acting) => { this.next = act; this.does = { is, through: () => !!this.laden || act.laden || (!thing && act.over) || this.source !== act }; return this.act() }
         // what is light is worked out at once
         if (step.done) is.state = then(step.value) ? 'goes' : 'dropped'
@@ -475,12 +509,6 @@ export class People {
       }
       if (this.standing && !this.spare) begin()
       else {
-        // nobody stops for what they could not take anyway
-        if (thing && this.known.Doing) {
-          this.doing ??= new this.known.Doing(this.rig)
-          if (kind === 'pick') this.doing.holds(thing)
-          else this.doing.lifts(thing, this.lifts, up === true ? 'r' : up || undefined)
-        }
         this.later.splice(0)
         this.order({ action: 'stop' })
         this.first = { is, begin }
