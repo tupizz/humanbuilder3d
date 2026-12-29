@@ -2,6 +2,7 @@
 // pulled down by its weight and kept clear of head, ears, neck and shoulders. Then neighbours gather and curl.
 import { add, cross, distance, dot, lerp, nearest, normalize, scale, smoothstep, sub, type V3 } from '../head/math.ts'
 import { createRng, type Rng } from '../person/rng.ts'
+import { paleness } from './color.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
 import { nape, planted, shavedShare, whisker, type Scalp } from './scalp.ts'
@@ -815,7 +816,13 @@ function growTied(g: Growth): Strand[] {
   const low = (q: V3) => Math.max(nape(q), scalp.fold(q))
   for (const { root, q } of spread(g, 10800, 'hair.feather', (q) => { const d = scalp.inside(q); return lerp(0.18, 1, low(q)) * smoothstep(0.5, 0.9, pulled(q)) * smoothstep(-5 + 5 * nape(q), 4 + 17 * nape(q), d) * smoothstep(22 + 12 * nape(q), 12 + 12 * nape(q), d) }, g.edge)) {
     const points = walk(g, root, 18 + 14 * random.next(), 0.3 + 0.5 * random.next() + 0.7 * scalp.fold(q), 2, 0.3, 0.16 * random.normal())
-    if (points.every((p) => pulled(scalp.local(p)) > 0.7)) lay(points, (2.4 + 1.4 * random.next()) * (1 - 0.5 * low(q)), Column.fringe, 0, 1, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
+    if (points.some((p) => pulled(scalp.local(p)) <= 0.7)) continue
+    // The ends of patches would stand along the nape like the teeth of a comb.
+    if (random.next() < low(q)) for (let i = 0; i < 2; i++) {
+      const aside: V3 = [1.6 * mm * random.normal(), 1.6 * mm * random.normal(), 0], left = 0.5 + 0.7 * random.next()
+      lay(points.map((p) => add(add(points[0], scale(sub(p, points[0]), left)), aside)), 0.065, Column.hair, 0, 0.2)
+    }
+    else lay(points, (2.4 + 1.4 * random.next()) * (1 - 0.5 * low(q)), Column.fringe, 0, 1, 0.5 + 0.25 * drift(noise, q, 13) + 0.4 * (random.next() - 0.5))
   }
   // Round the ear nothing hangs over the border from further up, so its own hair stands close from the first millimetres.
   for (const { root, q } of spread(g, 125000, 'hair.ear', (q) => scalp.fold(q) * smoothstep(-2, 5, scalp.inside(q)) * smoothstep(48, 32, scalp.inside(q)), g.edge)) {
@@ -824,6 +831,12 @@ function growTied(g: Growth): Strand[] {
     if (kind < 0.45) lay(walk(g, root, 10 + 12 * random.next(), 0.4 + 0.8 * random.next(), 3, 0.3, 0.2 * random.normal()), 0.065, Column.hair, 0, 0.2)
     else if (kind < 0.7) lay(walk(g, root, 16 + 14 * random.next(), 0.8 + 0.8 * random.next(), 3, 0.3, 0.16 * random.normal()), 1.2 + 0.8 * random.next(), Column.fringe, 0, 0.6, light)
     else lay(walk(g, root, 26 + 20 * random.next(), 1 + 1.5 * random.next(), 4, 0.3, 0.12 * random.normal()), (0.5 + 0.5 * random.next()) * (1 + 1.4 * deep), random.next() < 0.6 * deep ? Column.thin : Column.wisp, 0, 0.08, light)
+  }
+  // The locks that run up from the nape leave slits where they start; short ones lie in them. White hair shows them on the forehead too.
+  const white = 0.7 * paleness(spec.grey)
+  for (const { root, q } of spread(g, 5200, 'hair.nape', (q) => Math.max(Math.max(nape(q), 0.8 * scalp.fold(q)) * smoothstep(-8, -18, q[2]), white * smoothstep(5, 20, q[2]) * smoothstep(52, 66, q[1]) * smoothstep(40, 26, scalp.inside(q))) * smoothstep(6, 16, scalp.inside(q)) * smoothstep(58, 44, scalp.inside(q)))) {
+    const deep = smoothstep(8, 26, scalp.inside(q))
+    lay(walk(g, root, 28 + 16 * random.next(), 0.5 + 0.6 * random.next(), 3, 0.3, 0.1 * random.normal()), 1.4 + (1.6 + 1.6 * random.next()) * deep, random.next() < deep ? Column.lock : Column.thin, 0, 0.3, 0.5 + 0.25 * drift(noise, q, 13) + 0.3 * (random.next() - 0.5))
   }
   // The very first are single hairs, close together where others follow and gone before one would stand alone.
   for (const { root, q } of spread(g, 20000, 'hair.first', (q) => { const d = scalp.inside(q); return pulled(q) * smoothstep(-3.5 + 3 * nape(q), 3 + 8 * nape(q), d) * smoothstep(11 + 6 * nape(q), 5 + 6 * nape(q), d) }, g.edge)) {
