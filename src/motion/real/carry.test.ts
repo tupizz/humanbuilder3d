@@ -458,6 +458,21 @@ test.each([['small', 1.5], ['old', 2.2], ['old', 3], ['old', 3.7], ['man', 2.2],
   expect(box.at[1]).toBeCloseTo(LARGE[1] / 2, 3)
 })
 
+// a heavy box is slow to rise, and that slowness went on once it was there: they stood for a second before the walk they had been asked for
+test.each(WHO)('%s sets off soon after a heavy box is up', (name) => {
+  const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(1)), box: Thing = { size: LARGE, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }, highs: number[] = []
+  m.advance(1 / FPS)
+  m.prepare('lift', box)
+  m.act()
+  while (highs.length < 10 * FPS && !((highs.at(-1) ?? 0) > 0.7)) m.advance(1 / FPS), highs.push(box.at[1])
+  m.command({ action: 'walk' })
+  const from = m.current.com[2]
+  while (highs.length < 15 * FPS && m.current.com[2] < from + 0.3) m.advance(1 / FPS), highs.push(box.at[1])
+  const up = highs.findIndex((y) => y > highs.at(-1)! - 0.05)
+  // hands that have to move below it take a second more
+  expect((highs.length - up) / FPS).toBeLessThan(box.place![0] === box.place![1] ? 2.5 : 3.4)
+})
+
 describe.each(BOTH)('put down, a %s', (_, size, mass) => {
   test.each(WHO)('%s stops, sets it on the floor and stands up again with free hands', (name) => {
     const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), rig = createRig(measure(own)), m = new People(rig, own, known, drawOf(1)), box: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }, now: Now[] = []

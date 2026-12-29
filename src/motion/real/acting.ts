@@ -537,7 +537,7 @@ export class Acting extends Playing {
       if (this.kind === 'crouch') this.leans(dt, still)
     }
     const low = this.piece.low, u = smooth((this.t - low + 0.15) / 0.21)
-    let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.piece.seconds) / 0.2)))
+    let rate = mix(1, 1 / this.slow, u * (1 - smooth((this.t - this.near) / 0.25)))
     rate /= mix(this.takes.down * mix(1, this.falls.slower, smooth((this.t - this.falls.from) / 0.1)), this.takes.up, smooth((this.t - low) / 0.2))
     // up to the shoulder a heavy box is slow too
     if (this.on > 0) rate = mix(rate, 1 / this.slow, gentle(this.on / 0.3) * (1 - smooth((this.on - 1.9) / 0.4)))
