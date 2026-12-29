@@ -1179,7 +1179,7 @@ function growShort(g: Growth): Strand[] {
     const thick = joined(points)
     // Near a bare crown even a slim lock is a chip, so its hairs lie apart.
     const near = early(l.q)
-    if (bald && (thick < 0.97 || 1.5 * near > random.next() + 0.35) && l.column < Column.coil) {
+    if (bald && (thick < 0.97 || Math.max(1.5 * near, 1.35 * island(l.q)) > random.next() + 0.35) && l.column < Column.coil) {
       singly(points, random, push, near > 0.02 ? 9 : 5)
       continue
     }
@@ -1199,13 +1199,13 @@ function growShort(g: Growth): Strand[] {
     if (curly && l.column < Column.coil && (seen || l.rank > 0.6)) out[out.length - 1].slack = seen ? 0.25 : 0.4
   }
 
-  clipped(g, push, random, (q) => Math.max(whisker(spec, q), smoothstep(CUT * 2, CUT * (curly ? 1 : 1.2), lengthAt(q))))
+  clipped(g, push, random, (q) => Math.max(whisker(spec, q), smoothstep(CUT * 2, CUT * (curly ? 1 : 1.2), lengthAt(q))) * (1 - island(q)))
   sideburns(g, push, random)
   // On the forehead each stub would be a dark dot; single fine hairs make the edge there.
   stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 16, scalp.inside(q)) * smoothstep(0.4, 0.9, scalp.density(q)) : 1))
 
   // Where hair was lost it does not end at a line: single hairs stand on until none are left.
-  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 26000, 'hair.last', (q) => { const v = scalp.density(q); return curly ? smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) : (0.3 * smoothstep(0, 0.75, v) + 0.7 * smoothstep(0.6, 0.94, v)) * smoothstep(1, 0.95, v) }, g.skin)) {
+  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 26000, 'hair.last', (q) => { const v = scalp.density(q); return curly ? smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) : (0.3 * smoothstep(0, 0.75, v) + 0.7 * smoothstep(0.6, 0.94, v)) * Math.max(smoothstep(1, 0.95, v), 0.6 * island(q)) }, g.skin)) {
     push(walk(g, root, Math.min(lengthAt(q), curly ? 5 : 16) * (0.4 + 0.9 * random.next()), 0.6 + 1.4 * random.next(), 1, 0.4, 0.4 * random.normal()), 0.05 + 0.04 * scalp.density(q), Column.hair, 0, 0.25)
   }
 
@@ -1220,7 +1220,7 @@ function growShort(g: Growth): Strand[] {
   for (const { root, q } of spread(g, 3000, 'hair.under', (q) => (curly ? 1 : 0.35 + 0.65 * smoothstep(48, 32, fromWhorl(q))) * smoothstep(spec.crown > 0 ? 0.88 : 0.7, spec.crown > 0 ? 0.99 : 0.95, scalp.density(q)) * smoothstep(CUT * 0.9, CUT * 1.4, lengthAt(q)) * smoothstep(10, 22, scalp.inside(q)))) {
     const points = walk(g, root, Math.min(24, lengthAt(q) * 1.1), 1.4 + 1.2 * random.next(), fromWhorl(q) < 45 ? 2 : 1, 0.3, 0.3 * random.normal())
     // Beside a bare crown nothing lies over them, and they would show as chips.
-    if (spec.crown > 0 && (early(q) > 0.05 || (curly && island(q) > 0.3) || points.some((p) => scalp.density(scalp.local(p)) < 0.985))) continue
+    if (spec.crown > 0 && (early(q) > 0.05 || island(q) > 0.3 || points.some((p) => scalp.density(scalp.local(p)) < 0.985))) continue
     // Where it comes out from under the others at the edge its end is seen.
     const out = scalp.inside(scalp.local(points[points.length - 1])) < 14 || joined(points) < 0.6
     // Under white curls a smooth lock is a blade.

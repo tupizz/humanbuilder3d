@@ -73,7 +73,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const tinted = Math.max(under * (1 + 0.6 * pale), 0.9 * pale * density * there * sown * roots * smoothstep(0.5, 3, length) * (1 - whisker(spec, q)) * smoothstep(0.5, 5, Math.abs(scalp.parting(q))))
     under *= 1 - 0.65 * pale
     // At the whorl the hair parts, and one looks right down between it.
-    const parts = twists ? 0 : density * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl) * (1 - 0.85 * pale)
+    const parts = twists ? 0 : density * sown * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl) * (1 - 0.85 * pale)
     under += (0.95 - under) * parts
     paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * fair))
     // And it has no shine of its own: the more hair lies over it, the less. The ramp is wider than the triangles of the head, or its edge would show them.
@@ -84,7 +84,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const kept = (1 - 0.38 * paint.cavity[to]) / (1 - 0.38 * (paint.cavity[to] + deeper))
     paint.cavity[to] += deeper
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
-    const soft = tied ? 0.62 * (1 - 0.8 * pale) * smoothstep(-6 + 3 * low, 9 + 15 * low, d) * lerp(1, 0.25 + 0.75 * smoothstep(0, 30, q[1]), spec.male ? 0 : whisker(spec, q)) : spec.cut === 'short' ? 0.4 * (1 - 0.8 * pale) * smoothstep(-5, 11 + 12 * low, d) * smoothstep(1, 0.4, spec.crown) : 0
+    const soft = tied ? 0.62 * (1 - 0.8 * pale) * smoothstep(-6 + 3 * low, 9 + 15 * low, d) * lerp(1, 0.25 + 0.75 * smoothstep(0, 30, q[1]), spec.male ? 0 : whisker(spec, q)) : spec.cut === 'short' ? 0.4 * (1 - 0.8 * pale) * smoothstep(-5, 11 + 12 * low, d) * lerp(1, sown, gone) : 0
     // Where long hair lies in many layers a gap between the locks shows the layer below, lit nearly as they are.
     const layers = hung ? smoothstep(25, 60, d) * smoothstep(12, 35, Math.abs(scalp.parting(q))) * (1 - parts) * (1 - pale) : tied ? 0.32 * smoothstep(12, 30, d) * (1 - pale) : 0
     // Curls that stand up shade each other, and the light of the page does not know that they shade the skin between them too.
