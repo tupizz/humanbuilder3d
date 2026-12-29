@@ -168,7 +168,7 @@ function solveLeg(rig: Rig, pelvisAt: Vec3, pelvis: Quat, pelvisTurn: number, si
     if (last && Math.abs(leg.rot! - last.rot) > 1e-4) gain = (turned - last.off) / (sign * (leg.rot! - last.rot))
     last = { off: turned, rot: leg.rot! }
     // and with the toes straight down its heading says nothing at all: asked for one, the hip swung from one end of its way to the other
-    const tells = Math.min(1, Math.abs(Math.cos(goal.pitch)) / 0.32)
+    const tells = Math.min(1, Math.abs(Math.cos(goal.pitch)) / 0.5)
     leg.rot = within(leg.rot! - (sign * turned * gain * tells) / (gain * gain + 0.02), LIMITS.leg.rot)
   }
   return leg

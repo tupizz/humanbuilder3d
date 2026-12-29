@@ -1,5 +1,6 @@
 /**
- * Two hundred people do the two things in which a crowd showed a bone that jumps: they get up from a crouch, and they stop from a run.
+ * People do the two things in which a crowd of 200 showed a bone that jumps: they get up from a crouch, and they stop from a run.
+ * Every time it is those who failed and the worst of the others; `CROWD=200 npx vitest run src/motion/real/crowd.test.ts` asks all 200, before a tag.
  * What a bone may turn in one sixtieth of a second is read from the recordings the movement comes from, not from the engine.
  * What could go wrong: a hand that leaves its thigh finds no way to lie on it any more and turns over; the front of a thigh is lost as it
  * comes upright; a hip is turned for the heading of a foot on its toes, which says nothing; a leg in the air is asked for more than its
@@ -17,7 +18,7 @@ import { FASTEST } from '../rules.ts'
 import { createRig } from '../solver.ts'
 import { Piece, type Library } from './piece.ts'
 
-const TICK = 1 / 60, CROWD = 200, deg = Math.PI / 180
+const TICK = 1 / 60, deg = Math.PI / 180
 /** the largest turn in a tick, and the largest turn straight back from one tick to the next, degrees */
 interface Jolt { turn: number; back: number }
 const none = (): Jolt => ({ turn: 0, back: 0 })
@@ -75,10 +76,24 @@ class Watched {
   }
 }
 
-describe('two hundred people', () => {
+/** Whoever is told to stop: after how many ticks of a run, and of a walk before it. */
+interface Runner { who: Person; name: string; walks: number; runs: number }
+const CROWD = Number(process.env.CROWD ?? 0), everybody = Array.from({ length: CROWD }, (_, n) => n), LONG = 1_800_000
+/** the first four are those of the crowd's own film; then the worst of the 200 */
+const RISE = [59, 8, 124, 136, 33, 80, 100, 193, 9, 97, 198, 167]
+const runner = (n: number, walks: number, runs: number): Runner => ({ who: createPerson(n), name: `${n}`, walks, runs })
+/** two of the crowd's own film, the worst who run at full speed, and those told while they still go over from standing to the run */
+const HALT = [
+  { ...runner(121, 220, 100), who: createPerson(121, { sex: 1, age: 24, height: 1.75, fat: 0.14 }), name: 'street 20' }, runner(196, 220, 100),
+  ...[15, 17, 45, 71].map((n) => runner(n, 110, 150 + (n % 4) * 11)), ...[60, 85].map((n) => runner(n, 0, 189)), ...([[136, 158], [136, 160], [192, 150], [20, 150], [164, 158]] as const).map(([n, runs]) => runner(n, 0, runs)),
+]
+/** every second one out of a fast walk, on either foot; the others at any moment on their way into the run and in it */
+const halts = CROWD ? everybody.map((n) => (n % 2 ? runner(n, 110, 150 + (n % 4) * 11) : runner(n, 0, 110 + ((n * 7) % 90)))) : HALT
+
+describe(CROWD ? `${CROWD} people` : 'the worst of a crowd', () => {
   test('get up from a crouch without a bone that jumps', () => {
     const { thigh, calf } = recorded('acts', ['crouch']), elbow = Math.max(recorded('acts', ['lift', 'pick']).elbow.turn, recorded('steps', ['halt']).elbow.turn), wrong: string[] = []
-    for (let n = 0; n < CROWD; n++) {
+    for (const n of CROWD ? everybody : RISE) {
       const w = new Watched(createPerson(n))
       w.go(20)
       w.mover.command({ action: 'crouch' })
@@ -89,31 +104,29 @@ describe('two hundred people', () => {
       const see = (name: string, turn: number, back: number) => { const j = w.jolt(name, told); if (j.turn > turn || j.back > back) wrong.push(`${n} ${name} turns ${j.turn.toFixed(1)}, back ${j.back.toFixed(1)}`) }
       // many of them go lower than those in the hall did, in the same time
       for (const b of LEGS) { const r = b.startsWith('thigh') ? thigh : calf; see(b, r.turn * 1.4, 1) }
-      // nobody was recorded with their hands on their thighs: the fastest elbow of all the recordings, and half as much again
+      // this limit is our own choice, because nobody was recorded with their hands on their thighs: half as fast again as the fastest elbow of all the recordings
       for (const b of ARMS) see(b, elbow * 1.5, 4.5)
     }
     expect(wrong).toEqual([])
-  }, 900_000)
+  }, LONG)
 
   test('stop from a run without a leg that locks and springs open', () => {
     const halt = recorded('steps', ['halt']), wrong: string[] = []
     // the stride they are in goes on to its end, so the speed of a run is right as well; the table says what 95 of 100 strides keep to
     const most = { thigh: 1.1 * Math.max(halt.thigh.turn, FASTEST.run.hip * TICK), calf: 1.1 * Math.max(halt.calf.turn, FASTEST.run.knee * TICK) }
-    for (let n = 0; n < CROWD; n++) {
-      const w = new Watched(createPerson(n))
-      // every second one goes over from a fast walk; those of the others who are told first are still on their way into the run
-      if (n % 2) (w.mover.command({ action: 'walk', speed: 1.7 }), w.go(110))
+    for (const { who, name, walks, runs } of halts) {
+      const w = new Watched(who)
+      if (walks) (w.mover.command({ action: 'walk', speed: 1.7 }), w.go(walks))
       w.mover.command({ action: 'run' })
-      // a stride is about 42 ticks: a stop on either foot
-      w.go(150 + (n % 4) * 11)
+      w.go(runs)
       const told = w.now
       w.mover.command({ action: 'stop' })
       w.go(75)
       for (const b of LEGS) {
         const part = b.startsWith('thigh') ? 'thigh' : 'calf', j = w.jolt(b, told)
-        if (j.turn > most[part] || j.back > halt[part].back) wrong.push(`${n} ${b} turns ${j.turn.toFixed(1)}, back ${j.back.toFixed(1)}`)
+        if (j.turn > most[part] || j.back > halt[part].back) wrong.push(`${name} after ${runs} ${b} turns ${j.turn.toFixed(1)}, back ${j.back.toFixed(1)}`)
       }
     }
     expect(wrong).toEqual([])
-  }, 900_000)
+  }, LONG)
 })

@@ -439,7 +439,14 @@ Stopping from a run, a thigh jumped by 9 degrees and then 6 degrees back.
 The foot in the air was sent further than its leg goes, so the knee locked, waited and sprang open on landing.
 The foot now stays within reach, lands with the knee bent by 20 to 25 degrees and stands where it landed: most steps in their recorded place, the worst of 80 people 11 cm short of it.
 A third jump came up on the way: somebody told to stop while going over from a walk to a run swung a thigh round, because the hip was turned for the heading of a foot whose toes pointed straight down.
-`src/motion/real/crowd.test.ts` has 200 people do both and holds every bone of legs and arms to the speeds of the recordings.
+`src/motion/real/crowd.test.ts` holds every bone of legs and arms to the speeds of the recordings.
+Every run of the tests asks those who failed and the worst of the others, 25 cases in less than a minute.
+All 200 people take several minutes and are asked once before every tag of the movement:
+
+```sh
+CROWD=200 npx vitest run src/motion/real/crowd.test.ts
+```
+
 Nobody was recorded with their hands on their thighs, so the arms there are held to one and a half times the fastest recorded elbow.
 
 Hands and forearms keep off trunk and thighs, judged on the skin and not on a model of it.
