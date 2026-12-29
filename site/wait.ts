@@ -85,19 +85,20 @@ async function photograph(page: Page, what: string): Promise<string> {
 /** Opens the start and the demo, in both languages, with WebGPU and with WebGL 2, and says what is wrong. `soft` is for a computer without a graphics card: WebGL 2 alone, and one screen. */
 export async function waits(browser: Browser, base: string, soft: boolean, to?: string): Promise<string[]> {
   const wrong: string[] = [], wide = soft ? 1 : 2, timeout = soft ? 400_000 : 90_000
-  for (const gl of soft ? [true] : [false, true]) await Promise.all([['start', '/'], ['start', '/pt'], ['demo', '/demo?lang=en'], ['demo', '/demo?lang=pt']].filter(([, path]) => !soft || !path.includes('pt')).map(async ([page, path]) => {
-    const address = `${path.replace('?lang=en', '')}${gl ? `${path.includes('?lang=pt') ? '&' : '?'}gl=1` : ''}`, context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: wide }), tab = await context.newPage()
+  for (const gl of soft ? [true] : [false, true]) await Promise.all([['start', '/'], ['start', '/pt'], ['demo', '/demo?lang=en'], ['demo', '/demo?lang=pt'], ['demo', '/demo?view=person']].filter(([, path]) => !soft || !/pt|view/.test(path)).map(async ([page, path]) => {
+    const address = `${path.replace('?lang=en', '')}${gl ? `${path.replace('?lang=en', '').includes('?') ? '&' : '?'}gl=1` : ''}`, context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: wide }), tab = await context.newPage()
     await tab.addInitScript(stopAtTheMoment)
     await tab.goto(base + address)
     try {
       await tab.waitForFunction('window.SHOWN', undefined, { timeout })
       await tab.waitForTimeout(400)
       await tab.evaluate(`{ const { scene } = PERSONVIEW.stage; scene.backgroundNode = null; scene.background = scene.children.find((o) => o.isLight).color.clone().setRGB(0, 1, 0) }`)
-      for (const [width, height] of soft ? [SCREENS[1]] : SCREENS) {
+      for (const [width, height] of soft || path.includes('view') ? [SCREENS[1]] : SCREENS) {
         await tab.setViewportSize({ width, height })
         const drawing = await photograph(tab, '.figure .clip, .figure .clip *'), lines = await photograph(tab, '.figure .bones, .figure .bones *'), living = await photograph(tab, '#stage > canvas, .stage canvas')
         const seen = await tab.evaluate(compare, { drawing, living, lines, wide }), where = `${width} ${address}`
         console.log(where.padEnd(28), Object.entries(seen.apart).map(([side, px]) => `${side} ${px.toFixed(1)}`).join('  '), ` outline ${seen.outline.toFixed(1)} px  colour ${seen.whole.toFixed(1)}, head ${seen.head.toFixed(1)}  lines beside ${(seen.beside * 100).toFixed(1)}%`)
+        if (Number.isNaN(seen.apart.head)) { wrong.push(`${where}: no drawing of the wait, or nobody who comes`); continue }
         const found = [
           ...Object.entries(seen.apart).filter(([, px]) => !(Math.abs(px) <= APART)).map(([side, px]) => `the ${side} ${Math.abs(px).toFixed(1)} px ${side === 'left' || side === 'right' ? (px < 0 ? 'too far left' : 'too far right') : px < 0 ? 'too high' : 'too low'}`),
           ...(seen.outline > OUTLINE ? [`the outline ${seen.outline.toFixed(1)} px apart`] : []),
