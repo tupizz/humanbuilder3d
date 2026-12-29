@@ -166,8 +166,8 @@ export function turned(a: Pose, b: Pose, bones?: number[]): number {
   return 2 * Math.acos(least)
 }
 
-/** The learned body: bends by the rest frames of its measures and folds by the learned net. `read` are the vertices that something else goes by, drawn or not. */
-export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}, ontos: Uint16Array[] = [], read: ArrayLike<number> = []): SkinMesh {
+/** The learned body: bends by the rest frames of its measures and folds by the learned net. `read` are the vertices that something else goes by, drawn or not; `hidden` is what `hide` would be told first. */
+export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measures, folds: FoldData, scale: number, shapes: Record<string, Shape> = {}, ontos: Uint16Array[] = [], read: ArrayLike<number> = [], hidden?: Uint8Array): SkinMesh {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
@@ -181,7 +181,11 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   const kinds = [undefined, MARK.shirt, MARK.shorts, MARK.shoe, MARK.sole], group = (k: number) => Math.max(0, kinds.indexOf(k as never))
   const materials = kinds.map((k) => folding(new THREE.MeshStandardNodeMaterial(k === undefined ? CLAY : WORN[k])))
   let show = (_: Level) => {}
+  let masked: Uint8Array | null | undefined = null
   const hide = (mask?: Uint8Array) => {
+    // sorting the triangles three times over takes milliseconds, and clothes hide again what was hidden for them
+    if (mask === masked) return
+    masked = mask
     const { indices } = joined, sizes = kinds.map(() => 0), shown = (t: number) => mark[t] !== MARK.hidden && !mask?.[t]
     for (let t = 0; t < mark.length; t++) if (shown(t)) sizes[group(mark[t])] += 3
     const lists = sizes.map((n) => new Uint32Array(n)), next = sizes.map(() => 0)
@@ -196,7 +200,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   }
   /** the pose that the folds are of, for somebody whose folds may wait */
   let last: Pose | undefined, now: Level = 0
-  hide()
+  hide(hidden)
 
   const mesh = new THREE.SkinnedMesh(geometry, materials)
   mesh.castShadow = mesh.receiveShadow = true
