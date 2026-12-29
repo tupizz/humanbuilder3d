@@ -300,7 +300,25 @@ describe('whoever is asked to take a box makes up their mind while the page goes
     const answer = (w: number, mass: number) => { try { m.prepare('lift', { size: [w, 0.34, 0.34], mass, at: [0, 0, 0], yaw: 0, roll: 0 }); return 'yes' } catch (e) { return (e as Error).message } }
     for (const mass of [2, 14]) for (const w of [0.46, 0.7, 1.1]) expect(new Set([1, 2, 3, 4].map(() => answer(w, mass))).size).toBe(1)
   })
-  test('another order meanwhile takes its place', () => {
+  // the head stayed level for more than a second after somebody had been asked, as if they had not heard
+  test.each(WHO)('%s: their eyes on the box, from when they are asked until the hands are at it', (name) => {
+    for (const [, size, mass] of BOTH) {
+      const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(1)), down: number[] = []
+      m.advance(1)
+      const box: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }, wish = m.asks('lift', box), first = () => ['pelvis', 'spine', 'neck', 'head'].reduce((sum, n) => sum + ((n === 'pelvis' ? m.current.angles.pelvis?.tilt : m.current.angles[n as 'spine']?.flex) ?? 0), 0) / deg
+      const lifts = () => wish.state === 'goes' && over(box) > 0.02
+      while (!lifts() && down.length < 6 * FPS) down.push(first()), m.advance(1 / FPS)
+      expect(down[0.5 * FPS] - down[0]).toBeGreaterThan(12)
+      expect(down[FPS] - down[0]).toBeGreaterThan(20)
+      let most = -90
+      for (const v of down) { most = Math.max(most, v); expect(most - v).toBeLessThan(5) }
+      const speed = down.slice(1).map((v, i) => (v - down[i]) * FPS)
+      // heads turn towards what they are to see at up to some 150 degrees a second
+      expect(Math.max(...speed)).toBeLessThan(150)
+      expect(Math.max(...speed.slice(1).map((v, i) => Math.abs(v - speed[i])))).toBeLessThan(40)
+    }
+  })
+  test('another order meanwhile takes its place, and the eyes come up again', () => {
     const own = createPerson(1, FIVE.man as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(1)), box: Thing = { size: LARGE, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }
     m.advance(1 / FPS)
     const wish = m.asks('lift', box)
@@ -309,6 +327,7 @@ describe('whoever is asked to take a box makes up their mind while the page goes
     m.command({ action: 'walk' })
     m.advance(4)
     expect(wish.state).toBe('dropped')
+    expect(Math.abs(((m.current.angles.neck?.flex ?? 0) + (m.current.angles.head?.flex ?? 0)) / deg)).toBeLessThan(20)
     expect(m.current.speed).toBeGreaterThan(0.6)
     expect(box.at[1]).toBeLessThan(0.3)
   })
@@ -332,18 +351,18 @@ function bearing({ rig, now }: Film) {
   return { past: Math.max(...up.map((m) => -Math.min(...SIDES.map((s) => Math.max(...tips(m, s).map((p) => p[2])))))) / up[0].box.size[2], slides: Math.max(...along.map((z) => Math.max(...z) - Math.min(...z))) }
 }
 // hands at the rear corners cannot hold what lies ahead of them: the middle of the box is over the hands, or no further ahead of the fingertips than a tenth of its depth, which
-// fingers below and the ball of the hand on the side can hold. The arms of somebody of 1.50 m do not get so far round 46 cm: her fingertips end up to a quarter of the depth behind the middle, with the box close to the thighs
+// fingers below and the ball of the hand on the side can hold. The arms of somebody of 1.50 m do not get so far round 46 cm: her fingertips end up to a quarter of the depth behind the middle, with the box close to the thighs. Nor do the hips of somebody of 75 bend so far that theirs would
 test.each(WHO)('%s has a heavy box from below its middle, and both hands stay where they took it', (name) => {
   for (const size of [SMALL, LARGE]) {
-    const f = film(name, size, 15), { past, slides } = bearing(f), short = name === 'small' && size === LARGE
+    const f = film(name, size, 15), { past, slides } = bearing(f), short = (name === 'small' || name === 'old') && size === LARGE
     expect(past).toBeLessThan(short ? 0.32 : 0.1)
     if (short) expect(rests(name, f)).toBeLessThan(0.025)
     else expect(slides).toBeLessThan(0.015)
   }
 }, SKIN)
 // what is taken too far back goes nearer to the middle once it lies against the belly: one hand moves while the other one and the belly have the box
-test('somebody short moves one hand at a time below a box that is up', () => {
-  const f = film('small', LARGE, 15), { now } = f, walk = f.walk + 20, up = now.slice(0, walk).filter((m) => over(m.box) > 0.045 && m.box.roll === 0), z = SIDES.map((s) => up.map((m) => into(m.box, palmOf(f.rig, m.frame, s))[2])), fast = z.map((v) => v.map((x, i) => (i ? Math.abs(x - v[i - 1]) * FPS : 0)))
+test.each(['small', 'old'])('%s moves one hand at a time below a box that is up', (name) => {
+  const f = film(name, LARGE, 15), { now } = f, walk = f.walk + 20, up = now.slice(0, walk).filter((m) => over(m.box) > 0.045 && m.box.roll === 0), z = SIDES.map((s) => up.map((m) => into(m.box, palmOf(f.rig, m.frame, s))[2])), fast = z.map((v) => v.map((x, i) => (i ? Math.abs(x - v[i - 1]) * FPS : 0)))
   const moves = up.map((_, i) => fast.map((v) => v[i] > 0.05))
   expect(moves.some(([l]) => l)).toBe(true)
   expect(moves.some(([, r]) => r)).toBe(true)

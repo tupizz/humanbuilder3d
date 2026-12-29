@@ -129,7 +129,7 @@ interface Held { goal: FootGoal; down: boolean; /** ours less the source's: wher
 export interface Wish { state: 'thinks' | 'goes' | 'refused' | 'dropped'; error?: Error }
 const refuse = (wish: Wish, e: unknown) => { wish.state = 'refused'; wish.error = e as Error }
 /** how much of it is worked out in each tick, in bodies posed: about 2 ms on a busy Mac */
-const EACH = 66
+const EACH = 72
 
 export class People {
   readonly rig: Rig
@@ -305,7 +305,7 @@ export class People {
   /** works out how, a little in each tick, while they stand with the box */
   private lower() {
     this.lowers = false
-    this.wish = { is: { state: 'thinks' }, work: this.doing!.lowers(this.known.lib.names, this.by!, this.doer(), (this.laden?.thing ?? this.acting?.thing)!), owes: 0, then: (act) => this.sets(act) }
+    this.wish = { is: { state: 'thinks' }, sees: true, work: this.doing!.lowers(this.known.lib.names, this.by!, this.doer(), (this.laden?.thing ?? this.acting?.thing)!), owes: 0, then: (act) => this.sets(act) }
   }
   private sets(act: Acting) {
     // what the load did to the body goes over into what this does for it
@@ -356,11 +356,11 @@ export class People {
     try {
       if (!this.standing) throw new Error(`nobody can ${kind} while they are on their way: stop first`)
       const work = this.works(kind, thing, up, 1), step = work.next()
-      if (!step.done) this.wish = { is, work, owes: step.value, then: (act) => ((this.next = act), this.act()) }
+      if (!step.done) this.wish = { is, sees: kind !== 'crouch', work, owes: step.value, then: (act) => ((this.next = act), this.act()) }
     } catch (e) { refuse(is, e) }
     return is
   }
-  private wish?: { is: Wish; work: Work<Acting>; /** bodies already posed that belong to the next tick */ owes: number; then(act: Acting): boolean }
+  private wish?: { is: Wish; /** they look at it meanwhile */ sees: boolean; work: Work<Acting>; /** bodies already posed that belong to the next tick */ owes: number; then(act: Acting): boolean }
   private thinks() {
     const { wish } = this
     if (!wish) return
@@ -420,7 +420,9 @@ export class People {
     const was = this.source === this.walking ? { ...this.gait.current.contact } : undefined
     this.aloft = was && (!was.l || !was.r) ? this.aloft + dt : 0
     this.time += dt
-    this.source.advance(dt, ask)
+    // the engine turns the head of whoever stands, and `sight` that of whoever plays something
+    this.source.advance(dt, this.source === this.walking ? this.asked(ask, dt) : ask)
+    if (this.source !== this.walking) this.turns.x = this.turns.v = 0
     this.t += dt
     this.bodyWas = this.body
     this.before = this.frame
@@ -645,11 +647,33 @@ export class People {
   }
 
   /** Where the eyes look, as far as neck and head turn: somebody bent double looked at the wall by arching the upper back too, which our trunk does not have. */
-  private sight(b: Body, pelvis: { tilt: number; list: number }, spine: { flex: number; side: number }) {
+  private sight(b: Body, pelvis: { tilt: number; list: number }, spine: { flex: number; side: number }, dt: number) {
     const bow = pelvis.tilt + spine.flex, level = pelvis.list - spine.side
-    const down = bow + within(b.look - bow, 35 * deg, 52 * deg)
+    const played = bow + within(b.look - bow, 35 * deg, 52 * deg)
+    // whoever is to take something looks at it from when they are asked, long before the recorded head goes down
+    const more = this.spots() - played, down = played + follow(this.eyes, this.source !== this.walking && this.sees ? 1 : 0, 9, dt) * (more + Math.hypot(more, 8 * deg)) / 2
     // the neck takes half of a deep look down, on top of how far it is carried ahead
     return { yaw: b.face, pitch: -down, tilt: within(level + b.roll, 24 * deg, 40 * deg) - level, forward: Math.min(this.gait.mover.traits.neck * deg, 27 * deg - Math.max(0, down) / 2) }
+  }
+
+  private readonly turns = { x: 0, v: 0 }
+  private asked(ask: Ask, dt: number): Ask {
+    const { look } = ask, on = follow(this.turns, this.wish?.sees ? 1 : 0, 10, dt)
+    return on < 1e-3 ? ask : { ...ask, look: { yaw: look?.yaw ?? 0, tilt: look?.tilt, pitch: mix(look?.pitch ?? 0, -this.spots(), on) } }
+  }
+  private aim = 0
+  private readonly eyes = { x: 0, v: 0 }
+  /** something on the floor that is about to be taken, or the floor it is about to be set on */
+  private get sees() {
+    return this.wish ? this.wish.sees : this.source instanceof Playing && !!this.source.sees
+  }
+  /** How far down the head turns to see that: the eyes do the other half. Until it is known where it will be, half a step ahead. */
+  private spots() {
+    // the head comes up from where it was looking
+    if (!this.sees) return this.aim
+    const head = this.frame.world.position[bone('head')], prints = this.prints(), at = this.source instanceof Playing ? this.source.sees?.at : undefined
+    const far = at ? Math.hypot(at[0] - head[0], at[2] - head[2]) : 0.6 * this.leg, floor = at ? at[1] : this.ground((prints.l.x + prints.r.x) / 2, (prints.l.z + prints.r.z) / 2)
+    return (this.aim = Math.min(35 * deg, Math.atan2(head[1] - floor, far) / 2))
   }
 
   /** how much of our own way out of the body the arms still take */
@@ -734,7 +758,7 @@ export class People {
     this.sag = Math.max(Math.min(drop, 0.12 * L), this.sag * Math.exp(-8 * dt))
     position[1] -= this.sag
     const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
-    const hands = { l: arm('l'), r: arm('r') }, gaze = this.sight(b, pelvis, spine)
+    const hands = { l: arm('l'), r: arm('r') }, gaze = this.sight(b, pelvis, spine, dt)
     // a pose of the gait keeps its hands out of the body by itself: once the change is over ours has nothing to add, and was a jump of 8 mm as it ended
     const own = this.yields()
     const arms = (s: Side): ArmGoal => {
@@ -824,7 +848,7 @@ export class People {
       st.goal = goals[side]
     }
     const com = centreOfMass(this.rig, solved.world), old = this.frame.com, base = this.source === this.walking ? this.walking.frame() : this.frame
-    if (this.source === this.walking && !laden && this.t > 0.5 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || (own * Math.max(this.clear.out.l, this.clear.out.r) < 1e-3 && this.same(solved, base)))) this.own = false
+    if (this.source === this.walking && !laden && this.t > 0.5 && this.eyes.x < 1e-3 && SIDES.every((s) => (this.feet[s].down ? Math.hypot(...this.feet[s].fix.p, this.feet[s].fix.yaw) < 1e-4 : this.feet[s].t > 0.5 || Math.hypot(...this.feet[s].fix.p) < 1e-4)) && this.sag < 1e-3 && (this.t > 3 || (own * Math.max(this.clear.out.l, this.clear.out.r) < 1e-3 && this.same(solved, base)))) this.own = false
     this.fall.goes = com.map((c, k) => (c - old[k]) / dt)
     const heading = this.source === this.walking ? base.heading : this.facing()
     return { ...base, ...solved, feet: goals, contact, com, time: this.time, speed: Math.hypot(com[0] - old[0], com[2] - old[2]) / dt, heading, state: look.state }

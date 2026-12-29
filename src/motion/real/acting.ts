@@ -483,6 +483,9 @@ export class Acting extends Playing {
   override get boxed() {
     return this.holding
   }
+  override get sees() {
+    return (this.down ? this.t > this.piece.low : this.t < this.piece.low) ? this.thing : undefined
+  }
   override get quiet() {
     return this.down ? this.over : !this.way && super.quiet && !this.hold
   }

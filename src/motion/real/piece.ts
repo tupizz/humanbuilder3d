@@ -452,6 +452,10 @@ export class Playing implements Source {
   get laden() {
     return false
   }
+  /** what they are about to take or to set down, which is what they look at */
+  get sees(): Thing | undefined {
+    return undefined
+  }
   /** near enough to rest to set off again */
   get quiet() {
     return !!this.rest && this.t > this.rest.from + this.rest.long * 0.1
