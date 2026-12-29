@@ -307,7 +307,7 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
     const roll = random.next()
     const [column, width] = alone ? [Column.hair, stubble ? 0.13 : place.moustache ? 0.12 : lerp(0.085, 0.12, black)] : long ? [coiled && roll < 0.3 ? Column.frizz : roll < 0.55 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp, coiled && roll < 0.3 ? 3.2 : 2.9] : [Column.clipped, place.moustache ? 3 : 4.4]
     out.push({
-      points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 0.35 + 0.65 * inner : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone || long ? 0.2 : 1,
+      points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 0.35 + 0.65 * (place.moustache || place.below > 0.5 ? inner : smoothstep(0.05, 0.5, place.share)) : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone || long ? 0.2 : 1,
       column, from: column >= Column.coil ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(),
       ends: long && column < Column.hair ? 0.45 * reach * mm : undefined,
     })

@@ -98,7 +98,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const shut = spec.curl === 'coily' || spec.curl === 'curly' ? 1 - 0.65 * pale * smoothstep(25, 60, length) * smoothstep(6, 24, d) : 1
     // A beard lies closer than drawn or clipped hair: between its hairs one sees its own colour, not the greyed one of the scalp.
     // Up the cheek the last hairs stand on bare skin: painted as far as they go, the tone would be a smear before them.
-    const close = bearded * smoothstep(0.3, 0.85, beard)
+    const close = bearded * smoothstep(0.42, 0.9, beard)
     const chinned = lerp(0.68 * close ** 1.2 * (1 - 0.35 * blond), 0.92 * close, blackness(spec.color)) * (1 - pale), own = smoothstep(0, 0.3, chinned)
     const shade = Math.max(under, Math.min(1, tinted), soft, chinned, 0.8 * brow(p) * (1 - 0.6 * spec.grey))
     // Between the hairs of a white beard one sees those that lie below, and towards its edge the skin.

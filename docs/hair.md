@@ -83,6 +83,10 @@ The lock ribbons were kept and the other two deleted.
 - A lock that hangs by itself before all others, with a slit of skin behind it, is left out (`closed` in `grow.ts`), and so is a twist that ends alone over the forehead.
 - Light takes the direction of a lock softened over two centimetres and laid along the surface of the hair (`SOFT`, `LIES` in `geometry.ts`), so the shine is one band and not a patch for each lock. Ends shine less than roots (`WORN`).
 - Locs and twists have a column each: a loc is felt with an uneven edge and no visible winding, a twist is two strands wound evenly. Both keep their width to a round tip (`blunt` in `geometry.ts`) and start thin at the skin. Under braids and long locs the scalp is tinted less, so the partings keep the tone of the skin.
+- Fine hairs at the temple of hair that falls grow the way of the sideburn, down and a little back (`BURNS` in `grow.ts`), and the first of them are the finest. Combed with the rest they lay across the cheek like scratches. One that would end on bare skin is left out.
+- The outer side of combed hair is square to the lock (`combed` in `geometry.ts`). Where many locks start, as at the whorl, the hair gets thinner along them, and turned that way they lay in a dark patch of their own.
+- Long hair that slides off the shoulder to the back comes straight at someone behind it, so slits open there: `mended` lays locks between, and takes out one that folds over the shoulder.
+- The tone painted under a beard ends before its last hairs do. As wide as they are, it was a dark smear on the cheek.
 - On a shaved head `shavedShare` gives both the stubs and the tint of the skin, by the true distance to the hairline.
 - Under white hair the skin is painted lighter than white where the hair covers it well. White hairs hand light on to each other, which the lamps of the scene do not know; without it every gap was a brown hole.
 - The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
