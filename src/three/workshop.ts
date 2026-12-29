@@ -4,12 +4,13 @@ import type { Fitted, Near } from '../worker/near.ts'
 import type { Mips } from '../hair/atlas.ts'
 import type { Answer, Asked, Fixed, Hung, Lap, Lids, Made } from '../worker/people.ts'
 import type { Moves } from '../clothes/moves.ts'
+import type { Onto } from '../levels/thin.ts'
 import { shared } from '../motion/files.ts'
 import { curves } from '../motion/moves.ts'
 import type { WorkshopOptions } from './options.ts'
 import { started } from './start.ts'
 
-export type Built = Made & Fixed & { atlas: Mips }
+export type Built = Made & Fixed & { atlas: Mips; levels: Onto[] }
 interface Wait { made(built: Made): void; failed(why: Error): void; hung?(hung: Hung): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
 
 /** of how many people the clothes for other weights are kept */
@@ -34,6 +35,9 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   let last = 0, broken: Error | undefined, know!: (fixed: Fixed) => void, refuse!: (why: Error) => void
   const fixed = new Promise<Fixed>((yes, no) => ((know = yes), (refuse = no)))
   fixed.catch(() => {})
+  /** how everybody is drawn in fewer triangles, which is known once the clothes are cut */
+  let thin!: (levels: Onto[]) => void
+  const levels = new Promise<Onto[]>((yes) => (thin = yes))
   /** What is said of people before the hair is painted: they cannot be put together yet, and what they learn has to come after that. */
   let unheard: Answer[] | undefined = []
   let paint!: (atlas: Mips) => void
@@ -62,6 +66,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   worker.onmessage = ({ data }: MessageEvent<Answer>) => void (unheard && 'id' in data && data.id !== undefined ? unheard.push(data) : hear(data))
   const hear = (data: Answer): void => {
     if ('fixed' in data) return know(data.fixed)
+    if ('levels' in data) return thin(data.levels)
     if ('loaded' in data) return loading?.(data.loaded)
     if ('atlas' in data) return void painted(data.atlas)
     if ('holds' in data) return
@@ -119,7 +124,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
         waiting.set(id, { made: yes, failed: no, lap: (lap) => void built.then((one) => (one.lap = lap)), ...later })
         send({ make: person, id, painted })
       })
-      const built: Promise<Built> = Promise.all([made, fixed, atlas]).then(([one, all, atlas]) => ({ ...one, ...all, atlas }))
+      const built: Promise<Built> = Promise.all([made, fixed, atlas, levels]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
       return { built, forget: () => void (waiting.delete(id) && send({ forget: id })) }
     },
     /** From now on `near` can tell how this person would look a little different. */

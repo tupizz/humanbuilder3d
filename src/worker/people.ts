@@ -28,7 +28,7 @@ import { buildOf, fittings, hold, nearby, type Fitted, type Held, type Near } fr
 export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin', 'levels-1.bin'] as const
 export type FileName = (typeof FILES)[number]
 export type Lids = ReturnType<typeof lidMoves>
-export interface Fixed { plan: NeckPlan; mark: Uint8Array; folds: FoldData; levels: Onto[] }
+export interface Fixed { plan: NeckPlan; mark: Uint8Array; folds: FoldData }
 export interface Made { id: number; person: Person; whole: Whole; breaths: Breaths; hair: Omit<HairData, 'strands'>; roots: { beard: Roots; head?: Roots }; outfit?: Outfit; lap?: Lap; buildMs: number; hairMs: number; clothesMs: number }
 /** `lap` is how high the clothes lie over a bent thigh, for the hands of `src/motion`; it comes last. */
 export type Lap = ReturnType<typeof lap>
@@ -39,7 +39,7 @@ export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
 /** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. */
 export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number } | { fitted: Fitted[] } | { near: Person; id: number }
 /** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
-export type Answer = { fixed: Fixed } | { atlas: Mips } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; fitted: Fitted } | { id?: number; error: string }
+export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; fitted: Fitted } | { id?: number; error: string }
 
 const answer = (message: Answer) => postMessage(message)
 
@@ -101,14 +101,15 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
   const cutThere = helper && new Promise<Cut>((got) => (helper.onmessage = ({ data }) => got(data)))
   const [body, base, neck, folds, thinner] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), follows ? undefined : read('levels-1.bin').then(readLevels)])
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
+  if (!follows) answer({ fixed: { plan, mark: body.worn.mark, folds } })
   let known: Promise<Cut> | undefined
   const cut = () => (known ??= Promise.race([cutThere ?? middleCut(body), alone.then(() => middleCut(body))]))
-  // the first person is built meanwhile, and waits for the same cut
+  // nobody waits for the cut because of this: the first person is asked for and built meanwhile, and needs the same one
   if (thinner) cut().then((cut) => {
-    const wrong = misfits(thinner.signs, signed(body, base, plan, cut))
+    const { levels, signs } = thinner, wrong = misfits(signs, signed(body, base, plan, cut))
     // torn clothes would be worse than slow ones: everybody is drawn whole at every distance
     if (wrong.length) console.error(`levels-1.bin was made for another net (${wrong.join(', ')}) and is left out: run tools/levels/bake.ts again.`)
-    answer({ fixed: { plan, mark: body.worn.mark, folds, levels: wrong.length ? [] : thinner.levels } })
+    answer({ levels: wrong.length ? [] : levels })
   }).catch((error) => answer({ error: String(error) }))
   return { body, base, plan, folds, cut }
 }
