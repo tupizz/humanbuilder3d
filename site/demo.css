@@ -1,6 +1,8 @@
 /* What the site adds to the demo: the way home and the code of the person in sight. */
 #home { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 16px; display: flex; align-items: center; height: 50px; color: #f7f6f3; font-weight: 650; text-decoration: none; }
 #home:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+/* their words come with the script */
+:is(#take, #language):empty { visibility: hidden; }
 #take { position: absolute; top: max(8px, env(safe-area-inset-top)); right: 118px; border-color: transparent; background: rgb(247 246 243 / 0.85); }
 #stage:has(+ #sheet[hidden]) :is(#home, #take) { display: none; }
 #stage :focus-visible, #sheet :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
