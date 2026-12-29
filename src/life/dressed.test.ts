@@ -4,12 +4,14 @@ import { PEOPLE } from '../../tools/clothes/clay.ts'
 import { clothGap } from '../../tools/cloth-gap.ts'
 import { fitted } from '../../tools/life-clay.ts'
 import { figure, FOLDS } from '../../tools/preview/subjects/learned.ts'
-import { forward } from '../body/pose.ts'
+import { forward, type World } from '../body/pose.ts'
+import { bone } from '../body/skeleton.ts'
+import type { Vec3 } from '../person/vec.ts'
 import { outfitOf, wear } from '../../tools/worn.ts'
 import { fromQuery } from '../person/url.ts'
 import { here } from '../motion/analyse.ts'
 import { cast } from './cast.ts'
-import { measured } from './shape.ts'
+import { along, dot, less, long, measured } from './shape.ts'
 import { clothedSkin } from './skin.ts'
 import { free, type Hold, type Way } from './touch.ts'
 import { Wait } from './wait.ts'
@@ -20,6 +22,7 @@ const LIMIT = 5
 /** millimetres from the cloth up to which a part of a resting hand still looks as if it lay on it */
 const LOOSE = 8
 
+const unit = (a: Vec3): Vec3 => along([0, 0, 0], a, 1 / long(a))
 const BODIES = ['lean', 'average', 'heavy'] as const
 const both = (way: Way): Pick<Hold, 'l' | 'r'> => ({ l: { ...free(), [way]: 1 }, r: { ...free(), [way]: 1 } })
 const HOLDS = { hip: both('hip'), behind: both('behind'), cross: both('cross'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
@@ -96,10 +99,24 @@ test.each([['while they wait', 1, 0, 20, 28], ['in a turn', 4, 60, 1, 3]] as con
   expect(Object.entries(deepest).filter(([, deep]) => deep > LIMIT)).toEqual([])
 }, 240_000)
 
-/** millimetres and seconds that an arm may be in cloth, skin or the other arm on its way; behind the back the fingers close round a wrist that comes into them */
-const PASSING = 25, PASSING_BEHIND = 30, BRIEFLY = 0.7
+/** millimetres and seconds that an arm may be in cloth, skin or the other arm on its way */
+const PASSING = 15, BRIEFLY = 0.35
+/** millimetres that a hand behind the back may stay off it: held by the other one, it lies there by its forearm */
+const OFF = 10
+/** degrees that an upper arm goes back from the line of the trunk at most, in 19 recorded ways behind the back */
+const BACK = 43
 /** seconds with arms that hang, and in which every hand has arrived */
 const HANGING = 3, ARRIVED = 2.4
+
+/** The heaviest of the people of a thousand groups: 142 kg. */
+const HEAVIEST = { ...cast(838)[2], spot: { x: 1.6, z: -0.6, turn: 0 } }
+
+/** Degrees that an upper arm points back from the line between neck and pelvis, as seen from the side the hips face. */
+function backward({ position }: World, side: 'l' | 'r'): number {
+  const from = (a: string, b: string) => less(position[bone(a)], position[bone(b)]), up = unit(from('neck_01', 'pelvis')), [x, , z] = from('thigh_l', 'thigh_r'), across: Vec3 = [-z, 0, x]
+  const ahead = unit(less(across, along([0, 0, 0], up, dot(across, up)))), arm = from(`lowerarm_${side}`, `upperarm_${side}`)
+  return (Math.atan2(-dot(arm, ahead), -dot(arm, up)) * 180) / Math.PI
+}
 
 test.each(Object.entries(HOLDS))('%s: the people of the page take it up from hanging arms, round the body and each other', (way, hold) => {
   const own = Wait.prototype as unknown as { way(side: 'l' | 'r', ahead: number): string; begin(): void; anywhere(): void }, { way: asked, begin, anywhere } = own
@@ -111,11 +128,11 @@ test.each(Object.entries(HOLDS))('%s: the people of the page take it up from han
     begin.call(Object.assign(this, { hanging: true, rest: 'hang' }))
   }
   own.anywhere = () => {}
-  const members = cast(0), people = members.map((m) => {
+  const behind = way === 'behind', members = behind ? [...cast(0), HEAVIEST] : cast(0), people = members.map((m) => {
     const body = figure(m.person), outfit = outfitOf(body)
-    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
+    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03), rest: body.rest, near: behind ? measured(clothedSkin(body.joined, body.rest, FOLDS, body.body.scale, outfit)) : undefined }
   })
-  const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0 })), EVERY = 6
+  const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0, back: 0, off: 0 })), EVERY = 6
   try {
     const waiting = new Waiting(members, true, undefined, people.map((p) => p.fit), here)
     for (let i = 0; i < (HANGING + ARRIVED + 0.6) * 60; i++) {
@@ -127,11 +144,17 @@ test.each(Object.entries(HOLDS))('%s: the people of the page take it up from han
         was.passing = Math.max(was.passing, deep)
         if (deep > LIMIT) was.seconds += EVERY / 60
         if (now > HANGING + ARRIVED) was.there = Math.max(was.there, deep)
+        const { near, rest } = people[k]
+        if (!near) return
+        const world = forward(rest, frame.pose)
+        was.back = Math.max(was.back, backward(world, 'l'), backward(world, 'r'))
+        // one hand lies on the back and holds the other
+        if (now > HANGING + ARRIVED) was.off = Math.max(was.off, Math.min(near(world, 'l').hand, near(world, 'r').hand) * 1000)
       })
     }
   } finally {
     Object.assign(own, { way: asked, begin, anywhere })
   }
   console.log('takes up', way, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
-  expect(seen.filter(({ passing, seconds, there }) => passing > (way === 'behind' ? PASSING_BEHIND : PASSING) || seconds > BRIEFLY || there > LIMIT)).toEqual([])
-}, 240_000)
+  expect(seen.filter(({ passing, seconds, there, back, off }) => passing > PASSING || seconds > BRIEFLY || there > LIMIT || back > BACK || off > OFF)).toEqual([])
+}, 480_000)

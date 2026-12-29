@@ -359,7 +359,7 @@ export class Wait {
     for (const s of SIDES) for (const w of WAYS) {
       let to = Number(this.way(s, ahead) === w)
       // one arm lies on the body first and the other passes over it; the same way back, unless it is already on its way. To be folded both come up together, else the one on top finds the other in its way
-      if (PAIRS.includes(w) && s === hold.over && this.way(under, ahead) === w && below[w] < (w === 'cross' ? 0.05 : 0.45)) to = 0
+      if (PAIRS.includes(w) && s === hold.over && this.way(under, ahead) === w && below[w] < (w === 'cross' ? 0.05 : 0.6)) to = 0
       if (PAIRS.includes(w) && s === under && !to && below[w] > 0.9 && over[w] > 0.5 && this.way(hold.over, ahead) !== w) to = 1
       // a hand goes under an elbow once that arm is up
       if (w === 'cross' && !hold[s].cross && this.way(other(s), ahead) === 'face' && hold[other(s)].face < 0.6) to = 0

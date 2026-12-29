@@ -38,6 +38,8 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - Everybody has their own clock. Whoever is about to move an arm waits while somebody beside them moves, and people beside each other seldom rest the same way.
 - After 8 s without a change of leg or arms, the longer it lasts the likelier the next piece brings one; not for people over 65 (our choice).
 - A hand goes to the back and leaves it round the hip, never straight through; the second hand passes behind the first (our choice).
+  The upper arm goes no further back than people do: in 19 recorded ways of 10 people it came to 30 degrees from the line of the trunk in the middle one, 35 in one of ten and 43 at most. Ours comes to 31 to 38.
+  The first hand lies open on the back, the other wrist comes into it from outside, and only then it closes.
 - Both arms are left alone for a time drawn from the recordings, longer in calm people. A change once begun ends in a rest: 25 of the 113 recorded pieces are left out because a hand stops halfway in them.
 - A hand on the hip, behind the back or in folded arms lies on the shirt, not on the skin 3 cm under it, by every part of it, palm, thumb and fingers. The shirt goes with arms and legs, so it is measured in each of these holds with the hips to either side, and the round forms are put right by how far the finished hand really is.
 - On the hip the fork between thumb and index sits above the hip bone, the palm lies on the shirt and each finger closes until it touches. That is solved on skin and cloth themselves (`palm.ts`), because the round forms do not know a flat hand on a curved side. Cloth comes out where a leg bends or turns under it and where the weight goes over, so for each body the fit walks legs and trunk through what people who wait do, and learns from that how far palm and fingers go out or in.
@@ -128,12 +130,14 @@ The worst of each, before and after hands kept one place:
 | | Deepest, before | after | Slides within a second, before | after |
 | --- | --- | --- | --- | --- |
 | Hips | 2.6 mm | 3.8 mm | 79 mm | 4.9 mm |
-| Hands behind | 14.1 mm | 2.0 mm | 88 mm | 4.6 mm |
-| Folded arms | not measured | 4.1 mm | 11 mm | 4.5 mm |
-| Hand at the chin | 8.6 mm | 5.0 mm | 74 mm | 2.2 mm |
+| Hands behind | 14.1 mm | 2.0 mm | 88 mm | 4.4 mm |
+| Folded arms | not measured | 4.0 mm | 11 mm | 2.0 mm |
+| Hand at the chin | 8.6 mm | 5.0 mm | 74 mm | 2.1 mm |
 
 On the hip the palm hung in the air before: heel up to 20 mm off, knuckles 28 and fingertips 15. Now that is 2, 6 and 5 mm.
-Two more groups take up holds by themselves, one while it waits and one in the middle of a turn: once a hand is there it is in nothing by more than 5 mm (4.7 at most; 30 before). The way there is not held to a limit.
+Two more groups take up holds by themselves, one while it waits and one in the middle of a turn: once a hand is there it is in nothing by more than 5 mm (4.9 at most; 30 before).
+The page's three people also take up every hold from hanging arms: on the way no arm goes further than 15 mm into cloth, skin or the other arm (12 at most), nor stays deeper than 5 mm for longer than 0.3 s.
+Behind the back the heaviest of a thousand groups does it too, 142 kg: 9 mm at most, and once there one hand is no more than 10 mm off the back.
 The scenarios are simulated: the page and a real phone are not part of them.
 
 The page is `?view=life`.
