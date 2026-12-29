@@ -112,6 +112,8 @@ test('of several changes that wait for the box only the last shows, and all of t
   await first.ready()
   const second = changed(some, 50)
   await second.ready()
+  steps(all, 0.5, follows(some))
+  expect(seen).toContain(ana.person)
   ana.do('put')
   steps(all, 15, () => seen.add(ana.person))
   await Promise.all([first.end, second.end])
