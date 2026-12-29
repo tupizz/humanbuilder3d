@@ -1,4 +1,5 @@
 /** Cloth over a body that moves: it may leave the skin it was cut from a little, never enter it. */
+import type { JoinedPerson } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { Anchor } from './cut.ts'
@@ -16,6 +17,8 @@ const SPREAD = 60
 const LYING = 0.06
 /** how much of that in each round of spreading */
 const WEIGHT = 0.002
+/** how far off an arm the cloth lies that it presses in */
+const ARMS = 0.003
 
 /** Work that may pause at every `yield`, done in one go. */
 export function atOnce<T>(work: Generator<void, T>): T {
@@ -156,7 +159,71 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
     for (let i = 0; i < hem.length; i++) posed[n * 3 + i] = hem[i] - inward[(i / 3) | 0] * facing[i]
     return posed
   }
-  return { fit, lay, finish }
+  /** How far cloth is off the skin, and which way that is, after `fit`. */
+  const room = (posed: Float32Array, v: number) => off(posed, v * 3)
+  return { fit, lay, finish, room, out }
+}
+
+/** A bare arm as balls along it: the two joints each lies between, how far along, and how thick the arm is there. */
+export interface Ball { from: number; to: number; along: number; thick: number }
+/** `bones` are the joints of one arm from the shoulder on; it starts at `first` of the upper arm, where the sleeve ends. A hand hangs with its flat side to the body. */
+export function* balls({ positions: p, skinIndex, skinWeight }: JoinedPerson, rest: Vec3[], bones: number[], own: (bone: number) => boolean, first: number): Generator<void, Ball[]> {
+  const skin: number[] = [], out: Ball[] = []
+  for (let v = 0; v < p.length / 3; v++) { let w = 0; for (let k = v * 4; k < v * 4 + 4; k++) if (own(skinIndex[k])) w += skinWeight[k]; if (w > 0.95) skin.push(v * 3) }
+  for (let b = 0; b + 1 < bones.length; b++) {
+    yield
+    const A = rest[bones[b]], B = rest[bones[b + 1]], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], long = Math.hypot(...d), many = Math.ceil(long / 0.018), wide: number[][] = Array.from({ length: many }, () => [])
+    for (const v of skin) {
+      const e = [p[v] - A[0], p[v + 1] - A[1], p[v + 2] - A[2]], t = (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / long ** 2, r = Math.hypot(e[0] - t * d[0], e[1] - t * d[1], e[2] - t * d[2])
+      for (let i = Math.max(0, Math.floor(t * many) - 1); i < Math.min(many, Math.floor(t * many) + 2); i++) if (r < 0.09) wide[i].push(r)
+    }
+    wide.forEach((r, i) => { const along = (i + 0.5) / many; if (r.length && (b || along > first)) out.push({ from: bones[b], to: bones[b + 1], along, thick: r.sort((x, y) => x - y)[Math.floor(r.length * (b + 2 < bones.length ? 0.85 : 0.2))] }) })
+  }
+  return out
+}
+
+/** Cloth that stands off gives way to an arm that hangs against it, towards the middle of the trunk and no nearer to the skin than `least`, by `most` at most, so that it never sinks in over cloth that cannot; `much` is how much of each vertex may. */
+export function yielding(g: Garment, arms: Ball[][], much: Float32Array, least: Float32Array, most: Float32Array): (posed: Float32Array, J: ArrayLike<number>[], low: ArrayLike<number>, high: ArrayLike<number>, room: (v: number) => number, out: Float32Array) => void {
+  // those of the left arm first; neither side of the shirt minds the other arm
+  const P = g.positions, who = [...much.keys()].filter((v) => much[v] > 0.01).sort((a, b) => +(P[a * 3] < 0) - +(P[b * 3] < 0)), left = who.filter((v) => P[v * 3] >= 0).length, n = who.length, place = new Map(who.map((v, i) => [v, i])), kin = who.map(() => new Set<number>()), tris = g.indices.subarray(0, g.outerIndices)
+  tris.forEach((a, i) => { const x = place.get(a), y = place.get(tris[i % 3 === 2 ? i - 2 : i + 1]); if (x !== undefined && y !== undefined) (kin[x].add(y), kin[y].add(x)) })
+  const start = new Uint32Array(n + 1), beside = Uint32Array.from(kin.flatMap((own, i) => ((start[i + 1] = start[i] + own.size), [...own]))), need = new Float32Array(n), can = need.slice(), way = new Float32Array(n * 3), at = arms.map((list) => new Float64Array(list.length * 4))
+  let push = need.slice(), next = need.slice()
+  const spread = (i: number) => { let s = 0; for (let j = start[i]; j < start[i + 1]; j++) s += push[beside[j]]; return s }
+  return (posed, J, low, high, room, out) => {
+    const up = [0, 1, 2].map((k) => high[k] - low[k]), tall = Math.hypot(...up), [X, Y, Z] = up.map((c) => c / tall)
+    arms.forEach((list, a) => list.forEach(({ from, to, along, thick }, i) => { for (let k = 0; k < 3; k++) at[a][i * 4 + k] = J[from][k] + along * (J[to][k] - J[from][k]); at[a][i * 4 + 3] = thick + ARMS }))
+    let any = false
+    for (let i = 0; i < n; i++) {
+      const v = who[i] * 3, x = posed[v], y = posed[v + 1], z = posed[v + 2], h = (x - low[0]) * X + (y - low[1]) * Y + (z - low[2]) * Z, balls = at[i < left ? 0 : 1]
+      let a = low[0] + h * X - x, b = low[1] + h * Y - y, c = low[2] + h * Z - z, deep = 0
+      const l = Math.sqrt(a * a + b * b + c * c) || 1
+      way[i * 3] = a /= l; way[i * 3 + 1] = b /= l; way[i * 3 + 2] = c /= l
+      for (let k = 0; k < balls.length; k += 4) {
+        const p = x - balls[k], q = y - balls[k + 1], s = z - balls[k + 2], r = balls[k + 3], inward = p * a + q * b + s * c, side = r * r - (p * p + q * q + s * s - inward * inward)
+        // cloth further out than the whole arm is another matter
+        if (side > 0 && inward > -2 * r) deep = Math.max(deep, Math.sqrt(side) - inward)
+      }
+      need[i] = push[i] = deep * much[who[i]]
+      any ||= deep > 0
+    }
+    if (!any) return
+    for (let round = 0; round < 3 * ROUNDS; round++) {
+      for (let i = 0; i < n; i++) { const many = start[i + 1] - start[i], s = spread(i); next[i] = round < 2 * ROUNDS ? Math.max(need[i], many ? s / many - 0.0006 : 0) : (s + push[i]) / (many + 1) }
+      ;[push, next] = [next, push]
+    }
+    for (let i = 0; i < n; i++) {
+      const v = who[i], o = v * 3, w = i * 3, nears = -(way[w] * out[o] + way[w + 1] * out[o + 1] + way[w + 2] * out[o + 2])
+      can[i] = push[i] || need[i] ? Math.max(0, room(v) - least[v]) / Math.max(0.3, nears) : 0
+      push[i] = push[i] || need[i] ? Math.min(can[i], most[v] * Math.tanh(Math.max(push[i], need[i] - 0.002) / most[v])) : 0
+    }
+    // where it has to stop the cloth beside it stops as well, not in a step
+    for (let round = 0; round < ROUNDS / 2; round++) {
+      for (let i = 0; i < n; i++) next[i] = Math.min(can[i], (spread(i) + push[i]) / (start[i + 1] - start[i] + 1))
+      ;[push, next] = [next, push]
+    }
+    for (let i = 0; i < n; i++) if (push[i]) for (let k = 0, v = who[i]; k < 3; k++) posed[v * 3 + k] += push[i] * much[v] * way[i * 3 + k]
+  }
 }
 
 /** What lies over another garment gives way to it by `share`, level with the trunk, where the one beneath is drawn, and comes down on it by `lie`; `tell` is how much each point takes its neighbours along. */
