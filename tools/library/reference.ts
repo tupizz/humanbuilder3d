@@ -134,7 +134,7 @@ function written(p: Part): string {
   })].filter(Boolean).join('\n\n')
 }
 
-const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight']
+const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight', 'Load', 'Held']
 export function api(types: string): string {
   const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), start = entry(types, 'early.d.ts').filter((p) => p.name === 'early'), one = (name: string) => [...draws, ...record, ...start].find((p) => p.name === name)!
   const isThing = (p: Part) => p.kind === 'class' || p.kind === 'function' || p.kind === 'const', used = new Set<string>()

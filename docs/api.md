@@ -223,6 +223,24 @@ Experimental. The flights that `do('stairs')` made, for drawing them.
 get stairs(): readonly Flight[];
 ```
 
+#### human.has
+
+What they have, from the moment they go for it until it lies on the floor again. The drawing of it is yours: put it there after every `people.update`, and leave it where it was when this is undefined.
+
+```ts signature
+get has(): Held | undefined;
+```
+
+```ts
+const crate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: '#b8956a' }))
+scene.add(crate)
+studio.onFrame(() => { if (ana.has) { crate.position.set(...ana.has.at); crate.quaternion.set(...ana.has.turn) } })
+const job = ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } })
+if (await job.done === 'interrupted') console.log(job.error?.message)
+await ana.do('walk', { to: [0, 0, 3] }).done
+await ana.do('put').done
+```
+
 #### human.do
 
 Tells them to do something, in place of what they were doing.
@@ -389,6 +407,14 @@ interface Actions {
       riser?: number;
       count?: number;
   };
+  // Takes something from the floor before the feet: with both hands before the belly, on to a shoulder, or in one hand. Without `thing` it is the one they have, on its way from the belly to the shoulder. `side` is the right one unless told otherwise. What does not fit or weighs too much ends the job, and `job.error` says the limit. A lift that is under way is finished whatever comes next.
+  take: {
+      thing?: Load;
+      to?: 'belly' | 'shoulder' | 'hand';
+      side?: 'left' | 'right';
+  };
+  // Puts down on the floor before the feet what they have.
+  put: Record<never, never>;
   // Stops and stands.
   stop: Record<never, never>;
 }
@@ -464,6 +490,31 @@ interface Flight {
   readonly riser: number;
   readonly tread: number;
   readonly count: number;
+}
+```
+
+### Load
+
+Something to carry: meters across, up and deep as it stands before the person, and kilograms.
+
+```ts signature
+interface Load {
+  readonly size: Vec3;
+  readonly mass: number;
+  // A ball and the like, which lies in the palm.
+  readonly round?: boolean;
+}
+```
+
+### Held
+
+What somebody has, and where to draw it. `turn` is a unit quaternion, `[x, y, z, w]`.
+
+```ts signature
+interface Held {
+  readonly thing: Load;
+  readonly at: Vec3;
+  readonly turn: readonly [x: number, y: number, z: number, w: number];
 }
 ```
 

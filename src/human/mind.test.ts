@@ -57,6 +57,7 @@ test.each([
   ['turn', { to: 1.5 }, 'steps.json'],
   ['stairs', { direction: 'up' }, 'stairs.json'],
   ['crouch', {}, 'acts.json'],
+  ['take', { thing: { size: [0.3, 0.3, 0.3], mass: 2 } }, 'acts.json'],
 ] as const)('when the curves of "%s" do not come somebody stands, and the order ends with the address that failed', async (action, how, file) => {
   const s = server(), { mind } = someone(s)
   s.broken.add(file)
@@ -207,4 +208,146 @@ test('somebody who stands is not moved by an order to the place where they are',
   await live(left, 2)
   await expect(job.done).resolves.toBe('done')
   expect(Math.hypot(told.at[0] - left.at[0], told.at[2] - left.at[2])).toBeLessThan(1e-6)
+})
+
+// What could go wrong with something to carry: it is drawn in the wrong place when the person stands elsewhere or faces another way, it jumps
+// between two pictures, it is gone after an order or a cut, a refusal is thrown or logged or stops nothing, an order that cannot be had with it
+// ends the one that goes on, or what is not a thing gets through to the engine.
+const box = { size: [0.34, 0.28, 0.28], mass: 8 } as const, tin = { size: [0.08, 0.11, 0.08], mass: 1 } as const
+const elsewhere = async () => {
+  const s = server(), { from, mind } = someone(s)
+  await s.open()
+  await from.bring('crouch')
+  mind.place({ at: [5, 0, -3], facing: 2 })
+  return mind
+}
+/** how far ahead of the person and to their side it is, and how high its middle */
+const seen = (mind: Mind) => {
+  const { at } = mind.has!, x = at[0] - mind.at[0], z = at[2] - mind.at[2], s = Math.sin(mind.facing), c = Math.cos(mind.facing)
+  return { ahead: x * s + z * c, aside: Math.abs(x * c - z * s), high: at[1] }
+}
+const until = (mind: Mind, job: { status: string }, most = 25) => { for (let i = 0; i < most * 60 && job.status === 'running'; i++) mind.tick() }
+
+test('a box is taken from the floor, carried to a place and set down there, and is always where the hands are', async () => {
+  const mind = await elsewhere(), up = mind.do('take', { thing: box })
+  let last: readonly number[] | undefined, first: number | undefined, most = 0
+  const follow = (job: { status: string }, seconds = 25) => {
+    for (let i = 0; i < seconds * 60 && job.status === 'running'; i++) {
+      mind.tick()
+      for (const share of [0.5, 1]) {
+        mind.pose(share)
+        const { has } = mind
+        if (!has) continue
+        first ??= has.at[1]
+        if (last) most = Math.max(most, Math.hypot(...has.at.map((v, k) => v - last![k])))
+        last = has.at
+        expect(Math.hypot(...has.turn)).toBeCloseTo(1, 5)
+      }
+    }
+  }
+  follow(up)
+  await expect(up.done).resolves.toBe('done')
+  expect(first).toBeCloseTo(0.14, 2)
+  expect(mind.has!.thing).toBe(box)
+  const held = seen(mind)
+  expect(held.high).toBeGreaterThan(0.8)
+  expect(held.ahead).toBeGreaterThan(0.2)
+  expect(held.ahead).toBeLessThan(0.6)
+  expect(held.aside).toBeLessThan(0.06)
+  const there = mind.do('walk', { to: [9, 0, -3] })
+  follow(there)
+  await expect(there.done).resolves.toBe('done')
+  expect(Math.hypot(mind.at[0] - 9, mind.at[2] + 3)).toBeLessThan(0.5)
+  expect(seen(mind).ahead).toBeGreaterThan(0.2)
+  const down = mind.do('put', {})
+  follow(down)
+  await expect(down.done).resolves.toBe('done')
+  expect(mind.has).toBeUndefined()
+  expect(last![1]).toBeCloseTo(0.14, 2)
+  // two metres a second is 1.7 cm in half a tick
+  expect(most).toBeLessThan(0.025)
+})
+
+test('a box before the belly goes up to the shoulder that was named', async () => {
+  const mind = await elsewhere()
+  until(mind, mind.do('take', { thing: box }))
+  const up = mind.do('take', { to: 'shoulder', side: 'left' })
+  until(mind, up)
+  await expect(up.done).resolves.toBe('done')
+  const { at } = mind.has!, x = at[0] - mind.at[0], z = at[2] - mind.at[2]
+  // the left side of whoever faces +Z is +X
+  expect(x * Math.cos(mind.facing) - z * Math.sin(mind.facing)).toBeGreaterThan(0.1)
+  expect(at[1]).toBeGreaterThan(1.4)
+})
+
+test.each([
+  ['too heavy', { size: [0.34, 0.28, 0.28], mass: 90 }, undefined, /\d+(\.\d+)? kg/],
+  ['too large for the hand', { size: [0.3, 0.3, 0.3], mass: 1 }, 'hand', /\d+ cm/],
+] as const)('what is %s ends the order with the limit, and nobody moves', async (_, thing, to, says) => {
+  const mind = await elsewhere(), job = mind.do('take', { thing, to })
+  until(mind, job, 5)
+  await expect(job.done).resolves.toBe('interrupted')
+  expect(job.error?.message).toMatch(says)
+  expect(mind.has).toBeUndefined()
+  expect(mind.doing).toBe('stand')
+  // an answer, not a fault
+  expect(said).not.toHaveBeenCalled()
+  const off = mind.do('walk', { heading: 0 })
+  go(mind, 2)
+  expect(off.status).toBe('running')
+  expect(mind.doing).toBe('walk')
+})
+
+test('what cannot be done with a box ends at once with the reason, while the walk goes on with it', async () => {
+  const mind = await elsewhere()
+  until(mind, mind.do('take', { thing: box }))
+  const walk = mind.do('walk', { heading: 0 })
+  go(mind, 3)
+  for (const [action, how] of [['run', { heading: 0 }], ['crouch', {}], ['stairs', { direction: 'up' }]] as const) {
+    const job = mind.do(action, how as never)
+    expect(job.status).toBe('interrupted')
+    expect(job.error?.message).toMatch(/put .* down first/)
+  }
+  go(mind, 1)
+  expect(walk.status).toBe('running')
+  expect(mind.doing).toBe('walk')
+  expect(mind.has!.thing).toBe(box)
+  expect(() => mind.place({ at: [0, 0, 0] })).toThrow(/down first/)
+  expect(mind.has!.thing).toBe(box)
+})
+
+test('somebody runs with something light in one hand and puts it down', async () => {
+  const mind = await elsewhere()
+  until(mind, mind.do('take', { thing: tin, to: 'hand' }))
+  expect(mind.has!.thing).toBe(tin)
+  mind.do('run', { heading: 0 })
+  go(mind, 3)
+  expect(mind.doing).toBe('run')
+  expect(mind.has!.thing).toBe(tin)
+  const down = mind.do('put', {})
+  until(mind, down)
+  expect(down.status).toBe('done')
+  expect(mind.has).toBeUndefined()
+})
+
+test('a lift that is under way is finished whatever comes next, so that the box is never left in the air', async () => {
+  for (const next of ['stop', 'walk'] as const) {
+    const mind = await elsewhere(), job = mind.do('take', { thing: box })
+    for (let i = 0; i < 600 && !(mind.has && mind.has.at[1] > 0.3); i++) mind.tick()
+    mind.do(next, {})
+    expect(job.status).toBe('interrupted')
+    for (let i = 0; i < 300; i++) { mind.tick(); expect(mind.has!.thing).toBe(box) }
+    expect(mind.has!.at[1]).toBeGreaterThan(0.8)
+    expect(mind.doing).toBe(next === 'walk' ? 'walk' : 'stand')
+  }
+})
+
+test('nobody takes what is no thing, nor puts down what they do not have', async () => {
+  const mind = await elsewhere(), walk = mind.do('walk', { heading: 0 })
+  for (const how of [{}, { thing: { size: [0.3, 0.3], mass: 2 } }, { thing: { size: [0.3, -0.3, 0.3], mass: 2 } }, { thing: { size: [0.3, 0.3, 0.3], mass: NaN } }, { thing: box, to: 'head' }, { thing: box, side: 'r' }]) expect(() => mind.do('take', how as never)).toThrow()
+  expect(walk.status).toBe('running')
+  const put = mind.do('put', {})
+  expect(put.status).toBe('interrupted')
+  expect(put.error?.message).toMatch(/do not have/)
+  expect(walk.status).toBe('running')
 })

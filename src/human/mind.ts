@@ -3,17 +3,18 @@ import type { Pose } from '../body/pose.ts'
 import { bone } from '../body/skeleton.ts'
 import { shared } from '../motion/files.ts'
 import type { Command, Frame } from '../motion/mover.ts'
-import { move, type Moving, type Shared } from '../motion/moves.ts'
+import { move, type Moving, type Shared, type Taken, type Thing, type Wish } from '../motion/moves.ts'
 import { createRig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Worn } from '../motion/worn.ts'
 import type { Person } from '../person/person.ts'
 import { createRng } from '../person/rng.ts'
-import type { Action, Actions, Flight, Job, Spot, Target, Vec3 } from './act.ts'
+import type { Action, Actions, Flight, Held, Job, Load, Spot, Target, Vec3 } from './act.ts'
 
 export const TICK = 1 / 60
 const HEAD = bone('head'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], stop: [] }
+const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], take: ['thing', 'to', 'side'], put: [], stop: [] }
+const PLACES: readonly Taken[] = ['belly', 'shoulder', 'hand']
 /** metres from the goal at which nobody has to go any more, and how much of the way left they walk in a second */
 const NEAR = 0.3, EASE = 0.75, SLOWEST = 0.35
 /** How far somebody still goes who is told to stop, metres: so much, and so much for each metre a second of their pace. From `ELDER` on they take one step more.
@@ -40,7 +41,15 @@ function number(value: number | undefined, name: string, least: number, most: nu
   if (value !== undefined && !(value >= least && value <= most)) throw new RangeError(`${name} must be a number from ${least} to ${most}, not ${value}.`)
 }
 
+function loaded(thing: Load): Load {
+  if (!thing || !Array.isArray(thing.size) || thing.size.length !== 3 || !thing.size.every((v) => v > 0 && v < Infinity)) throw new TypeError('`thing` needs a `size` of three lengths in metres.')
+  if (!(thing.mass > 0 && thing.mass < Infinity)) throw new TypeError(`\`thing\` needs a \`mass\` in kilograms, not ${thing.mass}.`)
+  return thing
+}
+
 interface Running extends Job { status: Job['status']; error?: Error; end(how: 'done' | 'interrupted'): void; follow?: () => void }
+/** where something is in one tick, in the frame of the pose */
+interface Lies { at: Vec3; turn: Held['turn'] }
 
 export class Mind {
   readonly person: Person
@@ -57,6 +66,11 @@ export class Mind {
   /** orders whose curves are on the way: whoever stands meanwhile is not stuck */
   private coming = 0
   private breath: number
+  /** what they were last told to take: as it was given, and as movement writes it */
+  private load?: { given: Load; thing: Thing }
+  private lay?: Lies
+  private lies?: Lies
+  private share = 1
   private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
 
   /** `from`: the curves of movement, one set for everybody. `was` is the same person before their body changed: their breath and how they shift their weight go on. */
@@ -74,7 +88,9 @@ export class Mind {
   place({ at = [0, 0, 0], facing = 0 }: Spot, time = 0): void {
     checked(at, 'at')
     if (!Number.isFinite(facing)) throw new TypeError(`facing must be a number of radians, not ${facing}.`)
+    if (this.mover?.has) throw new Error('nobody can be put elsewhere with something in their hands: put it down first')
     this.job?.end('interrupted')
+    this.load = this.lay = this.lies = undefined
     this.origin = [...at]
     this.turn = facing
     this.mover = move(createRig(this.measures), this.person, this.from, time)
@@ -100,6 +116,18 @@ export class Mind {
   get speed(): number { return this.now.speed }
   get doing(): Frame['state'] { return this.now.state }
   get stairs(): readonly Flight[] { return this.mover.flights.map((f) => ({ at: this.outside(f.x, this.mover.ground(f.x - 0.01 * Math.sin(f.heading), f.z - 0.01 * Math.cos(f.heading)), f.z), facing: wrap(this.turn + f.heading), riser: f.riser, tread: f.tread, count: f.count })) }
+  /** What is in their hands, or on its way there or down, as it is in the pose last asked for. */
+  get has(): Held | undefined {
+    const { lies: b, lay: a = b, load, share } = this
+    if (!a || !b || !load) return undefined
+    const same = a.turn[0] * b.turn[0] + a.turn[1] * b.turn[1] + a.turn[2] * b.turn[2] + a.turn[3] * b.turn[3] < 0 ? -1 : 1, mix = (p: number, q: number) => p * (1 - share) + q * share
+    const [x, y, z, w] = b.turn.map((q, k) => mix(a.turn[k] * same, q)), s = Math.sin(this.turn / 2), c = Math.cos(this.turn / 2), size = Math.hypot(x, y, z, w)
+    return {
+      thing: load.given,
+      at: this.outside(mix(a.at[0], b.at[0]), mix(a.at[1], b.at[1]), mix(a.at[2], b.at[2])),
+      turn: [(c * x + s * z) / size, (c * y + s * w) / size, (c * z - s * x) / size, (c * w - s * y) / size],
+    }
+  }
   /** The middle of the head in the frame of the pose. */
   get head(): Vec3 { return this.now.world.position[HEAD] }
 
@@ -132,11 +160,15 @@ export class Mind {
     const takes = TAKES[action], given = how as Record<string, unknown>
     if (!takes) throw new TypeError(`Nobody knows how to "${action}". They can ${Object.keys(TAKES).join(', ')}.`)
     for (const key of Object.keys(given)) if (!takes.includes(key)) throw new TypeError(`"${action}" does not take "${key}".${takes.length ? ` It takes ${takes.join(', ')}.` : ''}`)
-    const run = this.order(action, given as never)
+    const run = this.order(action, given as never), cannot = this.barred(action)
+    if (cannot) return { action, status: 'interrupted', error: cannot, done: Promise.resolve('interrupted'), stop() {} }
     this.job?.end('interrupted')
     let tell!: (how: 'done' | 'interrupted') => void
     const job: Running = {
-      action, status: 'running', done: new Promise((resolve) => (tell = resolve)), follow: run(() => job.end('done'), (why) => { job.error = new Error(why); job.end('interrupted') }),
+      action, status: 'running', done: new Promise((resolve) => (tell = resolve)), follow: run((is) => {
+        if (is?.error) job.error = is.error
+        job.end(is && is.state !== 'done' ? 'interrupted' : 'done')
+      }, (why) => { job.error = new Error(why); job.end('interrupted') }),
       end: (how) => {
         if (job.status !== 'running') return
         job.status = how
@@ -153,8 +185,17 @@ export class Mind {
     return job
   }
 
+  /** Why this cannot be done with what they have, or without anything. What goes on is not touched by it. */
+  private barred(action: Action): Error | undefined {
+    const { has } = this.mover, one = this.to === 'hand'
+    if (action === 'put') return has ? undefined : new Error('nobody can put down what they do not have')
+    if (has && (action === 'crouch' || (!one && (action === 'run' || action === 'stairs')))) return new Error(`nobody can ${action === 'stairs' ? 'take the stairs' : action} with ${one ? 'something in one hand' : 'both hands full'}: put it down first`)
+    return undefined
+  }
+
   /** Checks an order and gives back what starts it, which gives back what goes on in every tick. */
-  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: () => void, fail: (why: string) => void) => (() => void) | undefined {
+  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: (is?: Wish) => void, fail: (why: string) => void) => (() => void) | undefined {
+    if (action === 'take') return this.takes(how as Actions['take'])
     const say = (c: Command) => this.tell(c), { to } = how
     if (to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
     const heading = (at: Vec3) => { const [x, , z] = this.inside(at); return Math.atan2(x - this.now.com[0], z - this.now.com[2]) }
@@ -236,8 +277,35 @@ export class Mind {
           }
         }
       }
+      case 'put':
+        return (finish) => this.waits(this.mover.putDown(), finish)
       case 'stop':
         return (finish) => { say({ action: 'stop' }); return () => void (this.now.state === 'stand' && this.now.speed < 0.05 && finish()) }
+    }
+  }
+
+  /** where the last thing was to go */
+  private to: Taken = 'belly'
+  private takes({ thing, to = 'belly', side = 'right' }: Actions['take']): (finish: (is?: Wish) => void) => () => void {
+    if (!PLACES.includes(to)) throw new TypeError(`"take" goes to ${PLACES.join(', ')}, not "${to}".`)
+    if (side !== 'left' && side !== 'right') throw new TypeError(`\`side\` is 'left' or 'right', not "${side}".`)
+    const had = this.mover.has && this.load
+    if (!thing && !had) throw new TypeError('"take" needs a `thing`: { size: [x, y, z], mass }.')
+    if (thing) loaded(thing)
+    return (finish) => {
+      const same = had && (!thing || thing === had.given), load = same ? had : { given: thing!, thing: { ...thing!, at: [0, 0, 0], yaw: 0, roll: 0 } as Thing }
+      const wish = this.mover.take(load.thing, to, side === 'left' ? 'l' : 'r')
+      // with their hands full the answer is no, and what they have stays theirs
+      if (!had) [this.load, this.to] = [load, to]
+      return this.waits(wish, finish)
+    }
+  }
+  private waits(wish: Wish, finish: (is: Wish) => void): () => void {
+    return () => {
+      if (wish.state === 'thinks' || wish.state === 'goes') return
+      // no curves is a fault, too heavy is an answer
+      if (wish.error && !this.from.known?.Doing) console.error(wish.error)
+      finish(wish)
     }
   }
 
@@ -246,11 +314,15 @@ export class Mind {
     this.breath = (this.breath + TICK * this.pace) % 1
     this.before = this.now
     this.now = this.mover.advance(TICK, { breath: { phase: this.breath, depth: 1 } })
+    const { has } = this.mover
+    this.lay = has && this.lies
+    this.lies = has && { at: [...has.at], turn: has.turn ? [...has.turn] : [0, Math.sin(has.yaw / 2), 0, Math.cos(has.yaw / 2)] }
   }
 
   /** The pose between the last two ticks, and how far the chest is raised. The same object every time. */
   pose(share: number): { pose: Pose; breath: number } {
     const a = this.before.pose, b = this.now.pose, out = this.between
+    this.share = share
     b.rotations.forEach((q, i) => {
       const p = a.rotations[i], to = (out.rotations[i] ??= [0, 0, 0, 1]), same = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0 ? -1 : 1
       let size = 0

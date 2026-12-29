@@ -1,7 +1,7 @@
 /** People in a three.js scene: `People` makes and moves them, `Human` is one of them. */
 import * as THREE from 'three/webgpu'
 import { vec3 } from 'three/tsl'
-import type { Action, Actions, Doing, Flight, Job, Spot, Target, Vec3 } from '../human/act.ts'
+import type { Action, Actions, Doing, Flight, Held, Job, Spot, Target, Vec3 } from '../human/act.ts'
 import { changePerson, createPerson, type PersonOptions } from '../human/fields.ts'
 import { Mind, placeOf, TICK } from '../human/mind.ts'
 import type { Shared } from '../motion/moves.ts'
@@ -204,6 +204,18 @@ export class Human {
   get doing(): Doing { return this.mind.doing }
   /** Experimental. The flights that `do('stairs')` made, for drawing them. */
   get stairs(): readonly Flight[] { return this.mind.stairs }
+  /**
+   * What they have, from the moment they go for it until it lies on the floor again. The drawing of it is yours: put it there after every `people.update`, and leave it where it was when this is undefined.
+   * @example
+   * const crate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: '#b8956a' }))
+   * scene.add(crate)
+   * studio.onFrame(() => { if (ana.has) { crate.position.set(...ana.has.at); crate.quaternion.set(...ana.has.turn) } })
+   * const job = ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } })
+   * if (await job.done === 'interrupted') console.log(job.error?.message)
+   * await ana.do('walk', { to: [0, 0, 3] }).done
+   * await ana.do('put').done
+   */
+  get has(): Held | undefined { return this.mind.has }
 
   /**
    * Tells them to do something, in place of what they were doing.
