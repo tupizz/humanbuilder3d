@@ -124,7 +124,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     out.lines[i] = red ? 0 : clamp(0.35 + 0.3 * forehead + 0.45 * onLid + 0.35 * throat + 0.4 * old - 0.5 * onNose, 0, 1) * (ear ? 0.4 : 1) * (1 - 0.45 * young)
     // Behind the ears and below them the skin has none of the oil of the face.
     const nape = smoothstep(l.go[2] - 0.005, l.go[2] - 0.035, p[2]) * smoothstep(l.t[1] + 0.01, l.t[1] - 0.01, p[1])
-    out.oil[i] = clamp(0.25 + 0.55 * onNose + 0.35 * bridge + 0.35 * forehead * smoothstep(0.045, 0.015, ax) + 0.2 * chin + 0.15 * onCheek - 0.25 * old - 0.2 * throat, 0, 1) * (1 - 0.8 * nape)
+    out.oil[i] = clamp(0.25 + 0.55 * onNose + 0.35 * bridge + 0.35 * forehead * smoothstep(0.055, 0.005, ax) + 0.2 * chin + 0.15 * onCheek - 0.25 * old - 0.2 * throat, 0, 1) * (1 - 0.8 * nape)
     out.uneven[i] = red ? 0.3 : clamp(0.45 + 0.35 * onCheek + 0.35 * innerCheek + 0.3 * chin + 0.4 * old - 0.3 * onLid, 0, 1) * (1 - 0.5 * young) * smoothstep(1, 0.4, scalp) * (y < -0.2 ? 0 : 1)
   }
   return out
