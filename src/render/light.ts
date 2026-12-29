@@ -97,6 +97,11 @@ function carry(object: THREE.Object3D, name: string): THREE.Matrix4 {
   return i < 0 ? object.matrixWorld : carried.multiplyMatrices(object.skeleton.bones[i].matrixWorld, object.skeleton.boneInverses[i])
 }
 
+/** A direction that lighting models have in view space, in the world. */
+const rayOf = (direction: V3) => cameraWorldMatrix.mul(vec4(direction, 0)).xyz.normalize().toVar() as V3
+/** 1 for the lamp behind the person, 0 for any other */
+export const behind = (direction: V3) => smoothstep(0.9, 0.99, rayOf(direction).dot(turned(towards(RIM)))) as F
+
 /**
  * The rim casts no shadow, so skin and hair would let it shine through the head. This tells how much of a lamp gets past
  * the head and neck of one person, 1 all of it. Each person's materials hold their own.
@@ -113,7 +118,6 @@ export function blocker() {
     self.value.set(place.x, place.y, place.z, skull.breadth)
   })
   const crown = smoothstep(0.12, 0.45, positionWorld.y.sub(ball.y).div(ball.w)) as F
-  const rayOf = (direction: V3) => cameraWorldMatrix.mul(vec4(direction, 0)).xyz.normalize().toVar() as V3
   /** `direction` leads to the lamp, in view space as the lighting models have it */
   const open = (direction: V3): F => {
     const ray = rayOf(direction)
@@ -124,8 +128,6 @@ export function blocker() {
     const throat = smoothstep(neck.w.mul(1.1), neck.w.mul(0.6), near.xz.distance(neck.xz)).mul(smoothstep(0, 0.03, travel)).mul(smoothstep(neck.y.add(0.03), neck.y.sub(0.02), near.y))
     return head.oneMinus().mul(throat.oneMinus()) as F
   }
-  /** 1 for the lamp behind the person, 0 for any other */
-  const behind = (direction: V3) => smoothstep(0.9, 0.99, rayOf(direction).dot(turned(towards(RIM)))) as F
   return {
     /** whose head it is; until then nothing is blocked */
     wear: (worn: Skull) => void Object.assign(skull, worn),
