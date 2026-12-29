@@ -4,7 +4,7 @@ import { folding, refold, STEP, type FoldData } from '../body/folds.ts'
 import { addShapes, type Shape } from '../body/live.ts'
 import { blend, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { relax, relaxed, type Relax } from '../body/relax.ts'
-import { bone } from '../body/skeleton.ts'
+import { BONES } from '../body/skeleton.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Vec3 } from '../person/vec.ts'
 
@@ -18,7 +18,7 @@ export interface Mixer {
 
 /** Where the skin of one person is before the bones turn it; everybody goes through these one after the other. */
 let bent = new Float32Array(0)
-/** Around the shoulders alone: where the bones take the skin, the sums of its normals there, and the 3x4 matrix that takes each vertex there. */
+/** Where the bones pull the skin out of shape alone: where they take it, the sums of its normals there, and the 3x4 matrix that takes each vertex there. */
 let there = new Float32Array(0), sums = new Float32Array(0), turns = new Float64Array(0)
 
 /** Adds the normal of each triangle, as long as twice its area, to its three corners: `step` numbers per vertex, from `first` on. */
@@ -52,7 +52,7 @@ function turned({ faces, inside, turning }: Faces, normals: Float32Array, out: F
 }
 
 /**
- * The same around the shoulders, from the skin after the bones. The screen turns every normal with the bones, which is
+ * The same around the shoulders, the elbows and the knees, from the skin after the bones. The screen turns every normal with the bones, which is
  * wrong where they stretch or press the skin as much as there, so each is first turned the other way.
  */
 function facing({ faces, border, pulled: vertex, read }: Faces, normals: Float32Array, out: Float32Array): void {
@@ -80,18 +80,21 @@ function facing({ faces, border, pulled: vertex, read }: Faces, normals: Float32
 const LONGEST = 4
 
 interface Faces {
-  /** the triangles that can turn: away from the shoulders, then from `border` on those that touch `pulled`, then from `inside` on those wholly in it */
+  /** the triangles that can turn: away from the pulled skin, then from `border` on those that touch `pulled`, then from `inside` on those wholly in it */
   faces: Uint32Array
   border: number
   inside: number
   /** the vertices whose normal comes from the skin before the bones; the rest of the skin never moves there */
   turning: Uint32Array
-  /** those around the shoulders, which the bones pull out of shape, and every vertex of their triangles */
+  /** those around the shoulders, elbows and knees, which the bones pull out of shape, and every vertex of their triangles */
   pulled: Uint32Array
   read: Uint32Array
 }
 
-const NECK = bone('neck_01'), CLAVICLE = [bone('clavicle_l'), bone('clavicle_r')]
+/** Skin carried by both of a pair is pulled out of shape: the foot of the neck, where a raised arm lifts the collar bone against it, the elbow and the knee. */
+const PAIRS = [[/^neck_01/, /^clavicle/], [/^upperarm/, /^lowerarm/], [/^thigh/, /^calf/]]
+/** for each bone, a bit for every half of a pair that it belongs to */
+const HALVES = BONES.map((name) => PAIRS.flat().reduce((bits, half, i) => bits | (half.test(name) ? 1 << i : 0), 0))
 
 function listed(marks: Uint8Array): Uint32Array {
   const list = new Uint32Array(marks.length)
@@ -101,17 +104,14 @@ function listed(marks: Uint8Array): Uint32Array {
 }
 
 function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex }: Relax): Faces {
-  const count = positions.length / 3, pulled = new Uint8Array(count), moves = new Uint8Array(count), turns = new Uint8Array(count), read = new Uint8Array(count), [left, right] = CLAVICLE, kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
+  const count = positions.length / 3, pulled = new Uint8Array(count), moves = new Uint8Array(count), turns = new Uint8Array(count), read = new Uint8Array(count), kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
   moves.set(folds.moved.subarray(0, count))
   for (const v of vertex) pulled[v] = moves[v] = 1
-  // the foot of the neck, where a raised arm lifts the collar bone against it
   for (let v = 0; v < count; v++) {
-    let neck = false, clavicle = false
-    for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k] > 0) {
-      if (skinIndex[k] === NECK) neck = true
-      else if (skinIndex[k] === left || skinIndex[k] === right) clavicle = true
-    }
-    if (neck && clavicle) pulled[v] = 1
+    let bits = 0
+    for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k] > 0) bits |= HALVES[skinIndex[k]]
+    // both halves of a pair stand side by side
+    if (bits & (bits >> 1) & 0b010101) pulled[v] = 1
   }
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i], b = indices[i + 1], c = indices[i + 2]
@@ -120,7 +120,7 @@ function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, fol
   }
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i], b = indices[i + 1], c = indices[i + 2], n = pulled[a] + pulled[b] + pulled[c]
-    // away from the shoulders, touching them, wholly in them, or never turned
+    // away from the pulled skin, touching it, wholly in it, or never turned
     sizes[(kind[i / 3] = n === 3 ? 2 : n ? 1 : turns[a] || turns[b] || turns[c] ? 0 : 3)] += 3
   }
   const border = sizes[0], inside = border + sizes[1], faces = new Uint32Array(inside + sizes[2]), to = [0, border, inside]
