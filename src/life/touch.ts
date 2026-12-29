@@ -49,6 +49,12 @@ const PARTING = 3.6
 const EVERY = 2
 /** how much more an arm holds on to the pose solved for its body than while that is solved: else it creeps along the cloth to where the round forms are wrong */
 const STAY = 3
+/** how much more the upper arm of a hand at the chin holds on to its place on the trunk than the rest of the arm: the elbow rests in the other hand while the head moves */
+const UPPER = 60
+/** steps downhill in every answer for the hand under that elbow, for it to go along */
+const FOLLOWS = 6
+/** metres that fingers under an elbow stay more open while it moves in them than they were at rest */
+const ROOMY = 0.002
 /** how much the elbow asks for the middle of the palm */
 const SEAT = 2
 /** metres from the middle of the palm towards the fingers where the elbow sits, for them to go round it */
@@ -450,7 +456,7 @@ export class Touch {
     const folded = hold.over === SIDES[i] ? touching(own.cross) * touching(other.cross) : 0, share = Math.max(behind, propped, folded)
     const clasp = this.clasps?.[share === behind ? 'behind' : share === propped ? 'propped' : 'folded']
     if (!clasp || !share) return {}
-    const tips = this.tips(this.limb(scene, q, i), this.limb(scene, q, 1 - i)), closed = clasp.closed.map((v, d) => v + (d ? clamp((tips[d - 1] - clasp.tips[d - 1]) / TRAVEL, -0.3, 0.03) : 0))
+    const tips = this.tips(this.limb(scene, q, i), this.limb(scene, q, 1 - i)), closed = clasp.closed.map((v, d) => v + (d ? clamp((tips[d - 1] - clasp.tips[d - 1] - ROOMY * propped) / TRAVEL, -0.3, 0.03) : 0))
     return digits(closed, q[i * N + FIST] / QUARTER, share)
   }
 
@@ -642,12 +648,12 @@ export class Touch {
     const { l, r } = scene.hold, first = l.face && r.cross ? 0 : r.face && l.cross ? 1 : -1
     if (first < 0) return this.descend(scene, wish, start, joints, rounds, stay)
     const known = stay >= 1, of = (arm: number) => joints.filter((i) => (i < N ? 0 : 1) === arm), { q } = this.descend(scene, wish, start, of(first), rounds, stay, true)
-    return this.descend(scene, wish, q, of(1 - first).filter((i) => (known ? ROOM.includes(i) : i % N <= WRIST)), rounds, known ? STAY : stay, false, known ? 3 : 9)
+    return this.descend(scene, wish, q, of(1 - first).filter((i) => (known ? ROOM.includes(i) : i % N <= WRIST)), known ? Math.max(rounds, FOLLOWS) : rounds, known ? STAY : stay, false, known ? 8 : 9)
   }
 
   /** `alone`: without a thought for the other arm; `most`: how often a step is made shorter before it is given up. */
   private descend(scene: Scene, wish: number[], start: number[], joints: number[], rounds: number, stay: number, alone = false, most = 3) {
-    const keep = (q: number[], i: number) => ((q[i] - wish[i]) / deg) * KEEP[i % N] * stay
+    const firm = (i: number) => KEEP[i % N] * stay * (alone && stay >= 1 && i % N < 2 ? UPPER : 1), keep = (q: number[], i: number) => ((q[i] - wish[i]) / deg) * firm(i)
     const errors = ({ own, both }: Tried) => (alone ? own.flat() : [...own[0], ...own[1], ...both])
     const weigh = (q: number[]) => {
       const t = this.look(scene, q), e = errors(t)
@@ -664,7 +670,7 @@ export class Touch {
       })
       // what is far from touching does not change and is left out
       const live = e.flatMap((v, k) => (v || J.some((row) => row[k]) ? [k] : []))
-      const hold = joints.map((i) => KEEP[i % N] * stay)
+      const hold = joints.map(firm)
       const g = J.map((row, i) => live.reduce((s, k) => s + row[k] * e[k], 0) + hold[i] * keep(q, joints[i]))
       const A = J.map((x, i) => J.map((y, j) => live.reduce((s, k) => s + x[k] * y[k], 0) + (i === j ? hold[i] ** 2 : 0)))
       // a step that leads up is tried again, shorter: that is cheap beside looking round for the slope
