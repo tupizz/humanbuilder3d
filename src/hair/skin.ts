@@ -84,7 +84,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     under += (0.95 - under) * parts
     paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * airy))
     // And it has no shine of its own: the more hair lies over it, the less. The ramp is wider than the triangles of the head, or its edge would show them.
-    const bearded = beard * smoothstep(1, 5, spec.beardLength), matt = Math.max(0.65 * bearded, density * sown * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * line * (roped ? 0.45 : 1))
+    const bearded = beard * smoothstep(1, 5, spec.beardLength), matt = Math.max(0.65 * bearded * smoothstep(0.2, 0.7, beard), density * sown * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * line * (roped ? 0.45 : 1))
     paint.oil[to] *= 1 - matt
     const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * airy) * open * (falls ? 0.5 : 1)
     // The skin material darkens by 0.38 of the cavity; the colour below is dark enough already.
@@ -97,10 +97,12 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Curls that stand up shade each other, and the light of the page does not know that they shade the skin between them too.
     const shut = spec.curl === 'coily' || spec.curl === 'curly' ? 1 - 0.65 * pale * smoothstep(25, 60, length) * smoothstep(6, 24, d) : 1
     // A beard lies closer than drawn or clipped hair: between its hairs one sees its own colour, not the greyed one of the scalp.
-    const chinned = lerp(0.68 * bearded ** 1.4 * (1 - 0.35 * blond), 0.92 * bearded, blackness(spec.color)) * (1 - pale), own = smoothstep(0, 0.3, chinned)
+    // Up the cheek the last hairs stand on bare skin: painted as far as they go, the tone would be a smear before them.
+    const close = bearded * smoothstep(0.3, 0.85, beard)
+    const chinned = lerp(0.68 * close ** 1.2 * (1 - 0.35 * blond), 0.92 * close, blackness(spec.color)) * (1 - pale), own = smoothstep(0, 0.3, chinned)
     const shade = Math.max(under, Math.min(1, tinted), soft, chinned, 0.8 * brow(p) * (1 - 0.6 * spec.grey))
     // Between the hairs of a white beard one sees those that lie below, and towards its edge the skin.
-    const chin = 0.75 * pale * bearded ** 1.5
+    const chin = 0.75 * pale * close ** 1.2
     if (chin > 0) for (let k = 0; k < 3; k++) paint.color[to * 3 + k] += (spec.white[k] - paint.color[to * 3 + k]) * chin
     const bareTone = light ? toneOf([0, 1, 2].map((k) => paint.color[to * 3 + k]) as Rgb) : 0
     for (let k = 0; k < 3; k++) paint.color[to * 3 + k] *= (1 - shade * (1 - Math.min(1 + Math.max(100 * fair, 14 * layers), lerp(cast(k, smoothstep(0.5, 6, length) * smoothstep(3, falls ? 40 : 14, d)) * shut * (falls ? lerp(1.6, 1, pale) : 1) * (1 + 5 * layers) * (1 - 0.45 * parts), 1.5 * spec.color[k] ** 0.85, own) / paint.color[to * 3 + k]))) * kept
