@@ -26,7 +26,7 @@ import { aside, during, HOIST, hoisted, hoistedHands, leaning, DEEP, LEANS, LEAV
 import { Playing, put, type Body, type Hold, type Look, type Lying, type Piece, type Place, type Recorded } from './piece.ts'
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
-export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; /** how it is turned in the world while one hand has it, instead of those two */ turn?: Quat; round?: boolean; /** where along it the hands below it are as it leaves the floor and as it is carried, of its depth from its middle */ place?: readonly [number, number] }
+export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; /** how it is turned in the world, written for as long as somebody has it: for a box the same as those two say */ turn?: Quat; round?: boolean; /** where along it the hands below it are as it leaves the floor and as it is carried, of its depth from its middle */ place?: readonly [number, number] }
 
 const TAU = Math.PI * 2
 /** air between the body and what it carries, metres */
@@ -907,7 +907,7 @@ export class Acting extends Playing {
       const [X, Z] = put(o, this.spot[0], this.spot[2])
       thing.at = [X, o.y + this.spot[1], Z]
       thing.yaw = o.heading + (this.grasp?.yaw ?? 0)
-      thing.turn = undefined
+      thing.turn = ry(thing.yaw)
     }
   }
 

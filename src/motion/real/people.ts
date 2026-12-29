@@ -9,7 +9,7 @@
  */
 import { localRotations, type Angles, type Arm } from '../../body/joints.ts'
 import type { World } from '../../body/pose.ts'
-import { mul, rotate, ry } from '../../body/quat.ts'
+import { mul, rotate, ry, rz } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { clamp, mix, type Person } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
@@ -547,6 +547,8 @@ export class People {
     } else this.frame = this.pose(dt)
     this.source.follow?.(this.frame, this.rig)
     if (this.laden && 'grasp' in this.laden) this.laden.follow(this.frame.world, this.frame.com, dt)
+    const { has } = this
+    if (has && !this.one && !this.acting?.single) has.turn = mul(ry(has.yaw), rz(has.roll))
     if (this.spare) this.warm()
     this.thinks()
     if (this.waiting && was) for (const s of SIDES) {
