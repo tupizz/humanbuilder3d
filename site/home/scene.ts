@@ -16,6 +16,8 @@ const portuguese = document.documentElement.lang === 'pt-BR'
 export async function open(hero: HTMLElement, progress: Progress): Promise<() => void> {
   const canvas = hero.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search.includes('gl=1') }), { renderer, camera, scene, controls } = studio
   controls.enableZoom = false
+  // a finger that goes up or down over the person moves the page, and one that goes aside turns them
+  canvas.style.touchAction = 'pan-y'
   const people = await People.create({ renderer, camera, progress: ({ share }) => progress({ part: 'files', share }) })
   scene.add(people.object)
 
