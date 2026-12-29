@@ -92,7 +92,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // Curls that stand up shade each other, and the light of the page does not know that they shade the skin between them too.
     const shut = spec.curl === 'coily' || spec.curl === 'curly' ? 1 - 0.65 * pale * smoothstep(25, 60, length) * smoothstep(6, 24, d) : 1
     // A beard lies closer than drawn or clipped hair: between its hairs one sees its own colour, not the greyed one of the scalp.
-    const chinned = 0.9 * bearded * (1 - pale), own = smoothstep(0, 0.3, chinned)
+    const chinned = 0.68 * bearded ** 1.4 * (1 - pale), own = smoothstep(0, 0.3, chinned)
     const shade = Math.max(under, Math.min(1, tinted), soft, chinned, 0.8 * brow(p) * (1 - 0.6 * spec.grey))
     // Between the hairs of a white beard one sees those that lie below, and towards its edge the skin.
     const chin = 0.6 * pale * bearded ** 1.5
