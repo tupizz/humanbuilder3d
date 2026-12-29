@@ -1,6 +1,6 @@
 /** A generated person as a three.js skinned mesh, and the floor marks that show it moving. */
 import * as THREE from 'three/webgpu'
-import { attribute, normalLocal, positionLocal } from 'three/tsl'
+import { attribute, Fn, normalLocal, positionGeometry, positionLocal, skinning } from 'three/tsl'
 import type { FoldData } from '../body/folds.ts'
 import { relight, shoulderPatches, sumShapes, type Patch, type Shape } from '../body/live.ts'
 import { restJoints } from '../body/rig.ts'
@@ -21,8 +21,16 @@ export interface BodyMesh {
   dispose(): void
 }
 
+/** Shadows are drawn by a material of the lamp, which has bent the skin without its live offset by the time it asks for this: it bends it again, with it. */
+const shadowed = Fn((builder: THREE.NodeBuilder) => {
+  positionLocal.assign(positionGeometry.add(attribute('liveOffset', 'vec3')))
+  skinning(builder.object as THREE.SkinnedMesh)
+  return positionLocal
+})()
+
 /** Adds the live offset, position and normal, before the skeleton moves them. Every material on a person goes through this. */
 export function folding<T extends THREE.NodeMaterial>(material: T): T {
+  material.castShadowPositionNode = shadowed
   const inherited = material.setupPosition.bind(material)
   material.setupPosition = (builder) => {
     positionLocal.addAssign(attribute('liveOffset', 'vec3'))
