@@ -73,14 +73,12 @@ function carried(rig: Rig, shape: FootShape, thing: Thing, rest: Body, walk: Gai
   const room = new Room(rig, shape), { thigh, shin } = bones(rig), much = burden(thing.mass, rig.measures.weight), body = leans({ ...rest, x: 0, z: 0, turn: 0, twist: 0, list: 0, side: 0 }, much, thigh + shin), still = { l: [0, 0, 0], r: [0, 0, 0] } as Record<Side, Vec3>, { shoulder } = room.joints(body, still, { l: 0, r: 0 })
   const { wrist } = handOn(thing.size, room.palm, 'l', claspOf(rig, thing, room.palm))
   const most = heavy(thing.mass, rig.measures.weight) ? HANGS : BENT
-  let up = least, ahead = 0
-  for (; up < least + 0.4; up += 0.01) {
-    ahead = clear(room, thing, much, body, walk, up)
-    if (Math.hypot(...shoulder.l.map((v, k) => v - wrist[k] - [0, body.y + up, ahead][k])) < most * room.reach) break
-  }
-  return { up, ahead }
+  const ahead = (up: number) => clear(room, thing, much, body, walk, up), bends = (up: number) => { const at = [0, body.y + up, ahead(up)]; return Math.hypot(...shoulder.l.map((v, k) => v - wrist[k] - at[k])) < most * room.reach }
+  let lo = 0, hi = bends(least) ? 0 : 40
+  while (lo < hi) { const i = (lo + hi) >> 1; if (bends(least + i / 100)) hi = i; else lo = i + 1 }
+  return { up: least + hi / 100, ahead: ahead(least + hi / 100) }
 }
-const claspOf = (rig: Rig, thing: Thing, palm: number) => { const held = sides(thing.size, palm, gripOf(thing.size[1]), 1); return heavy(thing.mass, rig.measures.weight) ? below(held, 1, 1) : held }
+const claspOf = (rig: Rig, thing: Thing, palm: number) => { const held = sides(thing.size, palm, gripOf(thing.size[1]), 1); return heavy(thing.mass, rig.measures.weight) ? below(held, thing.size, palm, 1, 1) : held }
 /** how high over the hips somebody holds a box before they go: where they carry it */
 export function stays(rig: Rig, shape: FootShape, thing: Thing, rest: Body, walk: Gait): number {
   const { thigh, shin } = bones(rig), h = thing.size[1]

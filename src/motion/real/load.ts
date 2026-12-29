@@ -10,6 +10,10 @@ const LESS = { time: 0.065, speed: 0.06 }
 /** no load changes more than this many times what theirs did */
 const MOST = 1.3
 
+/** Kilograms that nobody lifts more of here: what NIOSH recommends for anybody at work in the best of cases, and of somebody light no more than this share of their weight, our choice. */
+const HEAVIEST = { mass: 23, share: 0.37 }
+export const heaviest = (weight: number) => Math.min(HEAVIEST.mass, HEAVIEST.share * weight)
+
 /** How much a load of `mass` changes somebody of `weight`, 1 for those who were measured. */
 export const burden = (mass: number, weight: number) => Math.min(MOST, mass / weight / CARRIED)
 export const slower = (much: number) => 1 - LESS.speed * much

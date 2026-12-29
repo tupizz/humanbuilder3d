@@ -4,17 +4,18 @@
  * next, feet that slide under the weight, 2 and 15 kg that look alike, weights that are not over the feet, a box left behind in a bend,
  * and orders nobody with both hands full can follow.
  */
-import { describe, expect, test } from 'vitest'
-import { bone } from '../../body/skeleton.ts'
+import { describe, expect, test, vi } from 'vitest'
+import { bone, BONES } from '../../body/skeleton.ts'
 import { rotate } from '../../body/quat.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type PersonPatch } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
+import { figure } from '../../../tools/preview/subjects/learned.ts'
 import { known, slide, type Moment } from '../analyse.ts'
 import type { Command, Frame } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
 import { createRig, type Rig } from '../solver.ts'
-import type { Thing } from './acting.ts'
+import { Room, type Thing } from './acting.ts'
 import { drawOf } from './gait.ts'
 import { handFrame } from './hand.ts'
 import { People } from './people.ts'
@@ -203,6 +204,104 @@ test.each(WHO)('%s has the box up before they go, no faster than its weight allo
     expect(Math.max(...now.slice(walk).map(hips)) - hips(now[walk])).toBeLessThan(0.05)
     expect(Math.max(...now.slice(1).map((m, i) => (m.box.at[1] - now[i].box.at[1]) * FPS))).toBeLessThan(mass > 10 ? 0.8 : 1.5)
   }
+})
+
+/** on the skin, from the moment the hands are at the box until it is up, metres: the least air between it and face, head and neck, and how deep anything is in it */
+const HEAD = ['head', 'neck_01', 'neck_02']
+function skin(name: string, { now, walk }: Film, seed = 1) {
+  const f = figure(createPerson(seed, FIVE[name as keyof typeof FIVE] as PersonPatch)), { skinIndex, skinWeight } = f.joined, own: number[] = []
+  for (let v = 0; v < skinWeight.length / 4; v++) { let k = 0; for (let i = 1; i < 4; i++) if (skinWeight[4 * v + i] > skinWeight[4 * v + k]) k = i; if (HEAD.includes(BONES[skinIndex[4 * v + k]])) own.push(3 * v) }
+  const out = (b: Thing, p: Float32Array, v: number) => into(b, [p[v], p[v + 1], p[v + 2]]).map((x, k) => Math.abs(x) - b.size[k] / 2), taken = now.findIndex((m) => over(m.box) > 0.002) - 20
+  let face = Infinity, inside = 0
+  for (const { frame, box } of now.slice(taken, walk).filter((_, i) => i % 4 === 0)) {
+    const p = f.pose(frame.pose).positions
+    for (const v of own) face = Math.min(face, Math.hypot(...out(box, p, v).map((x) => Math.max(0, x))))
+    for (let v = 0; v < p.length; v += 3) inside = Math.max(inside, -Math.max(...out(box, p, v)))
+  }
+  return { face, inside }
+}
+/** how much is worked out in each tick until somebody has made up their mind about a box, counted in bodies posed for it: about 0.03 ms each */
+function asked(name: string, size: Vec3, mass: number, up = false) {
+  const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), rig = createRig(measure(own)), m = new People(rig, own, known, drawOf(1)), box: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }
+  m.advance(1 / FPS)
+  const posed = vi.spyOn(Room.prototype, 'joints'), each: number[] = []
+  try {
+    const count = () => { each.push(posed.mock.calls.length); posed.mockClear() }, wish = m.asks('lift', box, up)
+    count()
+    while (wish.state === 'thinks' && each.length < 5 * FPS) m.advance(1 / FPS), count()
+    return { m, box, wish, each }
+  } finally { posed.mockRestore() }
+}
+describe('whoever is asked to take a box makes up their mind while the page goes on', () => {
+  test.each(WHO)('%s: in pieces, and lifts it then', (name) => {
+    for (const [, size, mass] of BOTH) {
+      const { m, box, wish, each } = asked(name, size, mass)
+      expect(wish.state).toBe('goes')
+      expect(Math.max(...each)).toBeLessThan(150)
+      expect(each.length).toBeLessThan(0.6 * FPS)
+      m.advance(8)
+      expect(box.at[1]).toBeGreaterThan(0.6)
+    }
+  })
+  test.each(WHO)('%s: in pieces too when it is too wide, and says how wide one may be', (name) => {
+    for (const w of [0.95, 1.6]) for (const mass of [2, 14]) {
+      const size: Vec3 = [w, 0.34, 0.34], { m, box, wish, each } = asked(name, size, mass)
+      expect(Math.max(...each)).toBeLessThan(150)
+      expect(each.length).toBeLessThan(FPS)
+      if (w === 0.95 && wish.state === 'goes') continue
+      expect(wish.state).toBe('refused')
+      const said = Number(/too wide for these arms: up to (\d+) cm/.exec(wish.error!.message)?.[1]) / 100
+      expect(said).toBeGreaterThan(0.45)
+      expect(said).toBeLessThan(w)
+      expect(asked(name, [said - 0.01, 0.34, 0.34], mass).wish.state).toBe('goes')
+      expect(box.at).toEqual([0, 0, 0])
+      m.command({ action: 'walk' })
+      m.advance(4)
+      expect(m.current.speed).toBeGreaterThan(0.6)
+    }
+  })
+  test('what is too heavy is refused at once, with the weight that would do', () => {
+    const said = (name: string) => {
+      const { wish, each } = asked(name, SMALL, 60)
+      expect(wish.state).toBe('refused')
+      expect(each).toEqual([0])
+      return Number(/too heavy for this person: up to (\d+) kg/.exec(wish.error!.message)?.[1])
+    }
+    // no more than what is recommended for anybody at work, less for whoever weighs less, and what the page has can be lifted by all five
+    for (const name of WHO) { expect(said(name)).toBeLessThanOrEqual(23); expect(said(name)).toBeGreaterThanOrEqual(15); expect(asked(name, SMALL, said(name)).wish.state).toBe('goes') }
+    expect(said('small')).toBeLessThan(said('man'))
+  })
+  test('another order meanwhile takes its place', () => {
+    const own = createPerson(1, FIVE.man as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(1)), box: Thing = { size: LARGE, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }
+    m.advance(1 / FPS)
+    const wish = m.asks('lift', box)
+    m.advance(1 / FPS)
+    expect(wish.state).toBe('thinks')
+    m.command({ action: 'walk' })
+    m.advance(4)
+    expect(wish.state).toBe('dropped')
+    expect(m.current.speed).toBeGreaterThan(0.6)
+    expect(box.at[1]).toBeLessThan(0.3)
+  })
+})
+
+/** degrees the line from hips to shoulders leans, and the elbows are bent */
+const trunk = ({ frame }: Now) => { const p = frame.world.position, v = [0, 1, 2].map((k) => p[bone('upperarm_l')][k] + p[bone('upperarm_r')][k] - p[bone('thigh_l')][k] - p[bone('thigh_r')][k]); return Math.acos(v[1] / Math.hypot(...v)) / deg }
+const elbows = ({ frame }: Now) => SIDES.reduce((sum, s) => { const p = frame.world.position, [a, b, c] = ['upperarm', 'lowerarm', 'hand'].map((n) => p[bone(`${n}_${s}`)]), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - b[k]); return sum + Math.acos(u.reduce((t, v, k) => t + v * w[k], 0) / Math.hypot(...u) / Math.hypot(...w)) / deg / 2 }, 0)
+
+// a box that was up before the trunk came to the chin of a short woman and of somebody of 75
+test.each(WHO)('%s keeps face and neck off a box that comes up, and arms and body out of it', (name) => {
+  for (const [, size, mass] of BOTH) {
+    const { face, inside } = skin(name, film(name, size, mass))
+    expect(face).toBeGreaterThan(0.05)
+    expect(inside).toBeLessThan(0.01)
+  }
+})
+// those of the recorded people who hung a load on their arms had them bent by 5 to 28 degrees there (docs/carrying.md); ten more for a hand below the box
+test.each(WHO)('%s hangs 15 kg on long arms until the trunk is up', (name) => {
+  const { now, walk } = film(name, LARGE, 15), up = now.slice(0, walk).filter((m) => over(m.box) > 0.06 && m.box.roll === 0), bent = up.filter((m) => trunk(m) > 45)
+  expect(bent.length).toBeGreaterThan(5)
+  expect(Math.max(...bent.map(elbows))).toBeLessThan(38)
 })
 
 // ten people with 13.6 kg, 19 % of their weight: strides 6 % quicker, the chest turned 3.8 of 8.7 degrees less (docs/carrying.md)

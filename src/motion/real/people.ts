@@ -20,6 +20,7 @@ import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved
 import { ground, type Flight } from '../terrain.ts'
 import { checked, type Worn } from '../worn.ts'
 import type { Acting, Thing } from './acting.ts'
+import { done, type Work } from './work.ts'
 import { Clearance } from './clear.ts'
 import type { Doing } from './doing.ts'
 import type { Laden } from './laden.ts'
@@ -124,6 +125,12 @@ const TOO_BENT = 16 * deg
 interface Held { goal: FootGoal; down: boolean; /** ours less the source's: where it stands, or its path */ fix: { p: Vec3; yaw: number; pitch: number; toes: number }; rate: Vec3; slow?: Vec3; /** how fast its ankle moves, metres a second */ goes?: Vec3; t: number; source: FootGoal }
 
 /** Learned gaits, with real pieces for what happens once. */
+/** What became of something that was asked for: a refusal says why. */
+export interface Wish { state: 'thinks' | 'goes' | 'refused' | 'dropped'; error?: Error }
+const refuse = (wish: Wish, e: unknown) => { wish.state = 'refused'; wish.error = e as Error }
+/** how much of it is worked out in each tick, in bodies posed: about 2 ms on a busy Mac */
+const EACH = 60
+
 export class People {
   readonly rig: Rig
   time = 0
@@ -239,6 +246,8 @@ export class People {
   private wanted?: Command
 
   private order(c: Command) {
+    if (this.wish) this.wish.is.state = 'dropped'
+    this.wish = undefined
     const { acting } = this
     if (acting?.boxed) {
       // a box is held before the belly by whoever has come to rest with it; one on the shoulder stays there
@@ -301,13 +310,47 @@ export class People {
   private next?: Acting
   /** Gets something done standing ready without starting it, so that its thing lies where it will be taken. `known.need('acts')` comes first. */
   prepare(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false, depth = 1): Acting {
+    return (this.next = done(this.works(kind, thing, up, depth)))
+  }
+  private works(kind: 'crouch' | 'lift' | 'pick', thing: Thing | undefined, up: boolean, depth: number): Work<Acting> {
     const { lib, Doing } = this.known, of = (k: string) => lib.pieces.filter((p) => p.kind === k), lean = (p: Recorded) => { const at = Math.round((p.low ?? 0) / p.step); return p.rows[lib.names.indexOf('tilt')][at] + p.rows[lib.names.indexOf('flex')][at] }
     // a leg behind is for those who trust the other one: from 60 on, or heavy, people keep both feet down and stoop, as the two who bent their backs most for a box
     const both = kind === 'pick' && (this.person.age >= 60 || this.rig.measures.bmi >= 30), all = both ? of('lift').sort((a, b) => lean(b) - lean(a)).slice(0, 2) : of(kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
     const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), walk: this.gait.walk, ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn }
-    return (this.next = this.doing.ready(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth))
+    return this.doing.ready(lib.names, all[(this.only?.piece ?? this.count++) % all.length], who, thing, up, depth)
+  }
+  /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. */
+  asks(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up = false): Wish {
+    if (this.wish) this.wish.is.state = 'dropped'
+    this.wish = undefined
+    const is: Wish = { state: 'thinks' }
+    try {
+      if (!this.standing) throw new Error(`nobody can ${kind} while they are on their way: stop first`)
+      const work = this.works(kind, thing, up, 1), step = work.next()
+      if (!step.done) this.wish = { is, work, owes: step.value }
+    } catch (e) { refuse(is, e) }
+    return is
+  }
+  private wish?: { is: Wish; work: Work<Acting>; /** bodies already posed that belong to the next tick */ owes: number }
+  private thinks() {
+    const { wish } = this
+    if (!wish) return
+    try {
+      for (; wish.owes < EACH; ) {
+        const step = wish.work.next()
+        if (!step.done) { wish.owes += step.value; continue }
+        this.wish = undefined
+        this.next = step.value
+        wish.is.state = this.act() ? 'goes' : 'dropped'
+        return
+      }
+      wish.owes -= EACH
+    } catch (e) {
+      this.wish = undefined
+      refuse(wish.is, e)
+    }
   }
   /** Starts what was prepared. */
   act() {
@@ -357,6 +400,7 @@ export class People {
     } else this.frame = this.pose(dt)
     this.source.follow?.(this.frame, this.rig)
     if (this.spare) this.warm()
+    this.thinks()
     if (this.waiting && was) for (const s of SIDES) {
       const lands = this.gait.current.contact[s] && !was[s], left = this.frame.step[s].strike - this.gait.time
       if (lands || (left > SOON && this.nears(s))) { this.halt(s, dt, lands ? 0 : left); break }
