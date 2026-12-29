@@ -1046,11 +1046,13 @@ function growShort(g: Growth): Strand[] {
   const fine = (length: number) => lerp(0.4, 0.12, smoothstep(25, 40, length))
   /** How high in the hair a lock lies. Most lie close under the outline, or it would be a veil; a few stand out of it. */
   const layer = (rank: number) => (curly ? 0.15 + 0.95 * rank : rank > LOOSE ? 1 : 0.15 + 0.6 * rank ** 0.45)
+  // Curls hide where they start and end, and thinned like this they would stand apart as chips.
+  const bald = spec.crown > 0 && !curly
   // Long locks have more bends to draw, but also cover more.
   const locks: Lock[] = spread(g, (curly ? 1190 : 2250) * Math.min(1, 45 / spec.top) ** 0.5, 'hair.locks', (q) => scalp.density(q) * smoothstep(CUT * (curly ? 0.7 : 0.55), CUT * (curly ? 1.8 : 2.3), lengthAt(q)) * (0.15 + 0.85 * full(q)) * smoothstep(1, 6, scalp.inside(q)) * (1 - Math.max(whisker(spec, q), burn(g, q))) * (spec.crown > 0 ? smoothstep(0.86, 0.98, scalp.density(q)) : 1)).map(({ root, q }) => {
     const length = Math.max(CUT * 0.7, lengthAt(q) * (0.78 - 0.2 * spec.chop + (0.34 + 0.2 * spec.chop) * random.next()) * (0.6 + 0.4 * full(q))) * (curly ? 0.8 : 1)
     // Where few hairs are left they lie singly, not in tufts.
-    const rank = random.next(), edge = full(q) * (spec.crown > 0 ? smoothstep(0.84, 1, scalp.density(q)) : smoothstep(0.15, 0.75, scalp.density(q)))
+    const rank = random.next(), edge = full(q) * (bald ? smoothstep(0.84, 1, scalp.density(q)) : smoothstep(0.15, 0.75, scalp.density(q)))
     const lean = (0.35 + 0.35 * spec.chop) * drift(noise + 3, q, 17) + (curly ? 0.7 : 0.2) * random.normal()
     // What the outline shows needs its bends drawn round.
     const seen = !curly && length > 24 && (rank > 0.6 || crosses(q) > 0.3)
@@ -1062,9 +1064,9 @@ function growShort(g: Growth): Strand[] {
     return { root, q, length, rank, points, width, column }
   })
   // On a crown that has thinned a lock left by itself is a chip of white on the skin.
-  if (spec.crown > 0) for (const l of locks.filter((l) => locks.filter((o) => distance(o.q, l.q) < 9).length < 6)) locks.splice(locks.indexOf(l), 1)
+  if (bald) for (const l of locks.filter((l) => locks.filter((o) => distance(o.q, l.q) < 9).length < 6)) locks.splice(locks.indexOf(l), 1)
   /** how much hair there is where it ends: what is combed out over a bare crown is seen by itself there */
-  const joined = (points: V3[]) => (spec.crown > 0 ? smoothstep(0.7, 1, Math.min(scalp.density(scalp.local(points[points.length - 1])), scalp.density(scalp.local(points[points.length >> 1])))) : 1)
+  const joined = (points: V3[]) => (bald ? smoothstep(0.7, 1, Math.min(scalp.density(scalp.local(points[points.length - 1])), scalp.density(scalp.local(points[points.length >> 1])))) : 1)
   // A fringe ends on the forehead, and needs more hair than starts there.
   const over = at.hairline[1] * 0.45 + at.brow[2][1] * 0.55
   if (spec.way === 'forward' && !curly) for (const { root, q } of spread(g, 9000, 'hair.fringe', (q) => (q[2] > 25 ? smoothstep(-1, 5, scalp.inside(q)) * smoothstep(42, 26, scalp.inside(q)) * smoothstep(48, 36, Math.abs(q[0])) * 0.6 * scalp.density(q) ** 2 : 0))) {
