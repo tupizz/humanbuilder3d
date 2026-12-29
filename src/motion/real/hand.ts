@@ -14,6 +14,9 @@ const unit = (a: Vec3): Vec3 => { const n = Math.hypot(...a); return [a[0] / n, 
 /** the palm in wrist-to-knuckle lengths, as the places of `PALM` and `PINCH` on it were found */
 const LONG = 1.38
 
+/** the skin of the palm from the bones of the hand, share of the palm's length */
+export const PALM = 0.36
+
 /** At rest: along the fingers, out of the back of the hand, and the length of the palm. */
 export function handFrame(rig: Rig, side: 'l' | 'r'): { d: Vec3; u: Vec3; palm: number } {
   const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]

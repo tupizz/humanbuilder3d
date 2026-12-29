@@ -13,7 +13,7 @@ import { heavy } from './clasp.ts'
 import type { Work } from './work.ts'
 import { heaviest, LIGHT, type Lifts } from './load.ts'
 import { Handed, longest, lowest, span, type Grasp } from './handed.ts'
-import { clasped, draped, handFrame, turnOf, wristAngles } from './hand.ts'
+import { clasped, draped, handFrame, PALM, turnOf, wristAngles } from './hand.ts'
 import type { Gait } from './gait.ts'
 import { Laden, stays } from './laden.ts'
 import { depths, Shouldered } from './shoulder.ts'
@@ -27,8 +27,6 @@ function turned(from: Quat, to: Quat, share: number): Quat {
   return s < 1e-9 ? from : mul(axisAngle([(side * x) / s, (side * y) / s, (side * z) / s], 2 * share * Math.atan2(s, Math.abs(w))), from)
 }
 
-/** the skin of the palm from the bones of the hand, share of the palm's length */
-const PALM = 0.36
 /** what turns the hand on the arm */
 const WRIST = ['pronation', 'wrist', 'deviation'] as const
 /** the longest box that goes onto a shoulder, in arms: longer, one hand cannot stay on it */
