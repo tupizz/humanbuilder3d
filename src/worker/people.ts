@@ -181,7 +181,12 @@ async function work(): Promise<void> {
           const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, usual(whole.measures, person, from), lay)
           for (let i = 1; ; i++) {
             const { done, value } = steps.next()
-            if (done) { answer({ id, moves: value }); later.unshift({ ...task, step: 'lap' }); break }
+            if (done) {
+              answer({ id, moves: value })
+              // only hands on a bent thigh ask for it, and somebody else may still be waited for
+              later.push({ ...task, step: 'lap' })
+              break
+            }
             if (i % 4 === 0) await breathe()
             if (people.length) { later.unshift(task); break }
             if (gone.delete(id)) break
