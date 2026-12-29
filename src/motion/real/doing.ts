@@ -1,0 +1,159 @@
+/** What people do besides going from place to place: crouch, lift and pick up. Fetched when somebody first does it. */
+import { LIMITS, localRotations, type Angles, type Arm } from '../../body/joints.ts'
+import { forward } from '../../body/pose.ts'
+import { axisAngle, between, inverse, mul, rotate, rx, rz, type Quat } from '../../body/quat.ts'
+import { bone } from '../../body/skeleton.ts'
+import { clamp, mix } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
+import type { FootShape } from '../feet.ts'
+import type { FootGoal, Rig, Solved } from '../solver.ts'
+import type { Worn } from '../worn.ts'
+import { SET, Acting, type Thing } from './acting.ts'
+import { draped, handFrame, wristAngles } from './hand.ts'
+import { deg, SIDES, smooth, wrap, type Side } from './legs.ts'
+import { ARM, Piece, pin, put, settle, type Body, type Hold, type Library, type Place, type Recorded, type Stand } from './piece.ts'
+import { squatLeg } from './squat.ts'
+
+/** the skin of the palm from the bones of the hand, share of the palm's length */
+const PALM = 0.36
+/** what turns the hand on the arm */
+const WRIST = ['pronation', 'wrist', 'deviation'] as const
+
+/** Who does it, and how they stand as they begin. */
+export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn }
+
+export class Doing {
+  private readonly rig: Rig
+  /** which of the two ways to tell one direction of the upper arm is in use */
+  private readonly halfTurn: Record<Side, number> = { l: 0, r: 0 }
+  constructor(rig: Rig) {
+    this.rig = rig
+  }
+
+  /** One recorded act for this person, from where they stand. What it takes hold of now lies where it will be taken. */
+  prepare(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up = false, depth = 1): Acting {
+    const { kind } = r, piece = new Piece(names, r, who.leg, false, 1), { prints, heading, ease: e } = who, { free, body: b } = e, { l, r: right } = piece.stands
+    // a box is taken straight ahead, also by somebody who had theirs a little to the side
+    if (kind !== 'pick') piece.calm(['x', 'list', 'turn', 'side', 'twist', 'roll', 'face'], kind === 'lift' ? 0.15 : 0.5)
+    // the middle of the recorded feet comes to the middle of these
+    const at: Place = { x: 0, y: who.level, z: 0, heading }, [x, z] = put(at, (l[0].x + right[0].x) / 2, (l[0].z + right[0].z) / 2)
+    at.x = (prints.l.x + prints.r.x) / 2 - x
+    at.z = (prints.l.z + prints.r.z) / 2 - z
+    if (kind !== 'lift') {
+      // nobody shifts their feet to crouch: those of the two who were recorded only stood wider
+      for (const s of SIDES) pin(piece.stands[s][0], prints[s], at)
+      if (kind === 'pick') settle(piece, e.feet)
+    } else {
+      // the feet go as far apart as the recorded ones, by two small steps
+      for (const s of SIDES) {
+        const to = piece.stands[s][0], from = { ...to }, leaves = SET[s === free ? 'first' : 'second']
+        pin(from, prints[s], at)
+        piece.stands[s] = [{ ...from, from: -9, to: leaves }, { ...to, from: leaves + SET.long }]
+      }
+    }
+    const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }, mx = (ends.l.x + ends.r.x) / 2, mz = (ends.l.z + ends.r.z) / 2
+    // on both feet the weight is in the middle; back in the own stance it is where this person has it
+    const own = kind !== 'lift', [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
+    const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
+    return new Acting({ age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, depth, worn: who.worn, free: own ? undefined : free, hand: 'r' })
+  }
+
+  /** Legs that bend deeper than the solver of the engine can. */
+  legs(solved: Solved, position: Vec3, pelvis: Quat, goals: Record<Side, FootGoal>, before: Angles): Solved {
+    const angles = { ...solved.angles }
+    for (const s of SIDES) angles[s] = { ...angles[s], leg: squatLeg(this.rig, position, pelvis, s, goals[s], before[s]?.leg?.rot) }
+    const pose = { translation: solved.pose.translation, rotations: localRotations(this.rig.measures, angles) }
+    return { angles, pose, world: forward(this.rig.rest, pose) }
+  }
+
+  /** Where the wrist is and how the hand is turned for its palm to lie on something. */
+  private wristOf(hold: Hold, side: Side): { at: Vec3; turn: Quat } {
+    const h = handFrame(this.rig, side), cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    // from the frame of the resting hand to the asked one, by way of the upright frame of a hand that points down
+    const first = between(h.d, hold.along), back = rotate(first, h.u), about = hold.along, sin = cross(back, hold.out).reduce((a, v, k) => a + v * about[k], 0), cos = back.reduce((a, v, k) => a + v * hold.out[k], 0)
+    const turn = mul(axisAngle(about, Math.atan2(sin, cos)), first), on = rotate(turn, [0, 1, 2].map((k) => h.d[k] * 0.62 * h.palm - h.u[k] * PALM * h.palm) as Vec3)
+    return { at: [0, 1, 2].map((k) => hold.palm[k] - on[k]) as Vec3, turn }
+  }
+  /** Brings the palms to what they hold: the elbow from two bones, back and down, then forearm and wrist until the palm lies as asked. */
+  grip(solved: Solved, holds: Partial<Record<Side, Hold>>): Solved {
+    const { rig } = this, m = rig.measures, dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    const angles: Angles = { ...solved.angles }, translation = solved.pose.translation, chest = solved.world.rotation[bone('spine_03')], wide = rotate(chest, [1, 0, 0])
+    // from shoulder to shoulder: the front of the chest looks at the floor, or behind, when somebody is bent double
+    const ahead: Vec3 = [-wide[2], 0, wide[0]]
+    const fingers: ReturnType<typeof draped>[number][] = [], shares: number[] = []
+    for (const side of SIDES) {
+      const hold = holds[side], L = LIMITS.arm
+      if (!hold) continue
+      if (hold.weight <= 0) {
+        this.halfTurn[side] = 0
+        angles[side] = { ...solved.angles[side], arm: { ...solved.angles[side]!.arm!, fist: hold.fist } }
+        continue
+      }
+      const within = (v: number, [a, b]: readonly [number, number]) => clamp(v, a * deg, b * deg)
+      const sign = side === 'l' ? 1 : -1, { at: asked, turn } = this.wristOf(hold, side), before = solved.angles[side]!.arm!
+      const upper = Math.hypot(...sub(m.joints.elbow, m.joints.shoulder)), fore = Math.hypot(...sub(m.joints.wrist, m.joints.elbow)), flat = Math.hypot(ahead[0], ahead[2]) || 1
+      const pole: Vec3 = [(ahead[2] / flat) * sign * hold.elbow[0] - (ahead[0] / flat) * hold.elbow[2], -hold.elbow[1], (-ahead[0] / flat) * sign * hold.elbow[0] - (ahead[2] / flat) * hold.elbow[2]]
+      let world = solved.world, arm: Arm = before, at = asked, full: Arm = before
+      // a wrist at the end of its way leaves the palm slanting: then it stays off by as much as fingers or edge would go in
+      for (let round = 0; round < 2; round++) {
+        let target = at
+        // the shoulder gives way as the arm rises, so the target is corrected by what is missed
+        for (let pass = 0; pass < 5; pass++) {
+          const s = world.position[bone(`upperarm_${side}`)], reach = upper + fore, away = sub(at, s), long = Math.hypot(...away) / reach
+          // an arm is never pulled quite straight: near its end it gives a little
+          const give = long > 0.94 ? (0.94 + 0.05 * (1 - Math.exp((0.94 - long) / 0.05))) / long : 1, aim = s.map((v, k) => v + away[k] * give) as Vec3
+          if (!pass) target = aim
+          const to = sub(target, s), far = Math.min(Math.hypot(...to), 0.9995 * reach), u = to.map((v) => v / Math.hypot(...to)) as Vec3
+          const along = (upper ** 2 - fore ** 2 + far ** 2) / (2 * far), high = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)), q = pole.map((v, k) => v - u[k] * dot(pole, u)) as Vec3, n = Math.hypot(...q)
+          const elbow = u.map((v, k) => v * along + (q[k] / n) * high) as Vec3, into = (v: Vec3) => rotate(inverse(chest), v.map((x) => x / Math.hypot(...v)) as Vec3)
+          const a = into(elbow), f = into(u.map((v, k) => v * far - elbow[k]) as Vec3), flex = Math.atan2(a[2], -a[1]), abd = Math.asin(clamp(a[0], -1, 1))
+          const w = rotate(mul(rz(-abd), rx(flex)), f), rot = -sign * Math.atan2(w[0], w[2]), bend = Math.acos(clamp(-w[1], -1, 1))
+          // an elbow out to the side can be told in two ways, half a turn apart: the one that keeps to the joint
+          const told = [[flex, sign * abd, rot], [wrap(flex - Math.PI), Math.PI - sign * abd, wrap(rot - Math.PI)]].map(([x, y, z]) => ({ asked: [x, y, z], kept: [within(x, L.flex), within(y, L.abd), within(z, L.rot)] }))
+          const lost = told.map((v) => v.asked.reduce((sum, x, k) => sum + Math.abs(x - v.kept[k]), 0)), now = this.halfTurn[side]
+          // an arm that is still coming, or already leaving, is a mix of angles, and those must not change their name halfway; a few degrees lost at the end of a joint are not worth it either
+          if (hold.weight >= 1 && lost[1 - now] < lost[now] - 10 * deg) this.halfTurn[side] = 1 - now
+          const [x, y, z] = told[this.halfTurn[side]].kept
+          arm = { ...before, flex: x, abd: y, rot: z, elbow: within(bend, L.elbow) }
+          angles[side] = { ...solved.angles[side], arm }
+          world = forward(rig.rest, { rotations: localRotations(m, angles), translation })
+          const miss = sub(aim, world.position[bone(`hand_${side}`)])
+          if (Math.hypot(...miss) < 2e-4) break
+          // a joint at the end of its way cannot be helped by asking for more
+          target = target.map((v, k) => aim[k] + clamp(v + miss[k] - aim[k], -0.06, 0.06)) as Vec3
+        }
+        const { pronation, wrist, deviation } = wristAngles(side, world.rotation[bone(`lowerarm_${side}`)], turn)
+        full = { ...arm, pronation: within(pronation, L.pronation), wrist: within(wrist, L.wrist), deviation: within(deviation, L.deviation), fist: hold.fist }
+        if (round) break
+        angles[side] = { ...solved.angles[side], arm: full }
+        const h = handFrame(rig, side), q = forward(rig.rest, { rotations: localRotations(m, angles), translation }).rotation[bone(`hand_${side}`)], tip = dot(rotate(q, h.d), hold.out), edge = dot(rotate(q, [h.d[1] * h.u[2] - h.d[2] * h.u[1], h.d[2] * h.u[0] - h.d[0] * h.u[2], h.d[0] * h.u[1] - h.d[1] * h.u[0]]), hold.out)
+        const off = h.palm * (Math.max(0, -tip) * 1.1 + Math.abs(edge) * 0.4)
+        if (off < 1e-3) break
+        at = asked.map((v, k) => v + hold.out[k] * off) as Vec3
+      }
+      if (hold.over) {
+        // the fingers find what they lie on from where the hand will be, also while it is still on its way
+        angles[side] = { ...solved.angles[side], arm: full }
+        const { position, rotation } = forward(rig.rest, { rotations: localRotations(m, angles), translation }), lies = draped(rig, side, position[bone(`hand_${side}`)], rotation[bone(`hand_${side}`)], hold.over)
+        for (const f of lies) fingers.push(f), shares.push(smooth(hold.weight / 0.75))
+      }
+      // a hand comes off what it lies on before the arm goes its way: hanging, it would drag the palm down into it
+      const share = hold.over ? 1 - (1 - hold.weight) ** 2 : hold.weight
+      angles[side] = { ...solved.angles[side], arm: Object.fromEntries(ARM.map((n) => [n, mix(before[n] ?? 0, full[n] ?? 0, n === 'fist' ? 1 : share)])) as Arm }
+      if (hold.round) {
+        const arm = angles[side]!.arm!, by = 4 * share * (1 - share)
+        arm.elbow = within(arm.elbow! + by * hold.round[0], L.elbow)
+        arm.abd = within(arm.abd! + by * hold.round[1], L.abd)
+        arm.flex = within(arm.flex! + by * hold.round[2], L.flex)
+      }
+      if (hold.over && hold.weight < 1) {
+        // and before it turns with the forearm, or the fingers dip into it
+        const arm = angles[side]!.arm!, lays = smooth(hold.weight / 0.75), flat = wristAngles(side, forward(rig.rest, { rotations: localRotations(m, angles), translation }).rotation[bone(`lowerarm_${side}`)], turn)
+        for (const n of WRIST) arm[n] = mix(arm[n]!, within(flat[n], L[n]), lays)
+      }
+    }
+    const pose = { translation, rotations: localRotations(m, angles) }
+    fingers.forEach(([name, turn], i) => (pose.rotations[bone(name)] = mul(pose.rotations[bone(name)], turn(shares[i]))))
+    return { angles, pose, world: forward(rig.rest, pose) }
+  }
+}

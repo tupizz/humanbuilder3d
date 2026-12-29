@@ -4,6 +4,7 @@ import { vec3 } from 'three/tsl'
 import type { Action, Actions, Doing, Flight, Job, Spot, Target, Vec3 } from '../human/act.ts'
 import { changePerson, createPerson, type PersonOptions } from '../human/fields.ts'
 import { Mind, placeOf, TICK } from '../human/mind.ts'
+import type { Shared } from '../motion/moves.ts'
 import { forward } from '../body/pose.ts'
 import { inverse, rotate } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
@@ -15,7 +16,7 @@ import { figure, type Figure } from '../viewer/person/figure.ts'
 import { turnHead } from '../viewer/person/presence.ts'
 import { compiled, drawn } from './compiled.ts'
 import type { WorkshopOptions } from './options.ts'
-import { workshop, type Workshop } from './workshop.ts'
+import { HELP, workshop, type Built, type Workshop } from './workshop.ts'
 
 export interface PeopleOptions extends WorkshopOptions {
   /** The renderer that draws the scene. It must be a WebGPURenderer, which also runs on WebGL 2. */
@@ -60,7 +61,7 @@ const HEAD = bone('head'), LONGEST = 5, KEPT = 3, isPerson = (who: PersonOptions
 const hidden = new WeakMap<Human, Body>()
 interface Body { wear(next: Awaited<ReturnType<typeof prepared>>): void; tick(): void; draw(share: number, seconds: number, camera: THREE.Camera | undefined): void; end(): void }
 
-let make!: (id: string, first: Awaited<ReturnType<typeof prepared>>, spot: Spot) => Human
+let make!: (id: string, first: Awaited<ReturnType<typeof prepared>>, spot: Spot, from: Shared) => Human
 
 /** Somebody in the scene. `people.add` makes them. */
 export class Human {
@@ -80,9 +81,9 @@ export class Human {
   }
 
   static {
-    make = (id, first, spot) => {
+    make = (id, first, spot, from) => {
       const human = new Human(id), here = new THREE.Vector3()
-      let shown: Figure, gaze: Gaze | undefined, rest: Point[]
+      let shown: Figure, dressed: Built, gaze: Gaze | undefined, rest: Point[]
       const settle = () => {
         const { at, facing } = human.mind.root
         human.object.position.set(...(at as [number, number, number]))
@@ -92,12 +93,13 @@ export class Human {
         wear({ person, clothes, built, figure: next }) {
           const old = shown, was = human.mind
           human.worn = { person, clothes }
-          human.mind = new Mind(person, built.whole.measures, was ? { at: was.at, facing: was.facing } : spot)
+          human.mind = new Mind(person, built.whole.measures, was ? { at: was.at, facing: was.facing } : spot, from)
           was?.end()
           const { head, measures } = built.whole
           rest = measures.rest as Point[]
           gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
           shown = next
+          dressed = built
           settle()
           if (old) {
             human.object.remove(old.object)
@@ -106,7 +108,10 @@ export class Human {
           human.object.add(next.object)
           body.draw(1, 0, undefined)
         },
-        tick: () => human.mind.tick(),
+        tick() {
+          human.mind.wear(dressed.lap)
+          human.mind.tick()
+        },
         draw(share, seconds, camera) {
           settle()
           const { pose, breath } = human.mind.pose(share), { position, rotation } = forward(rest, pose), from = position[HEAD], back = inverse(rotation[HEAD])
@@ -191,6 +196,7 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
       if (!dropped) shown?.wear(moves)
       done()
     },
+    untaught: () => done(),
   })
   const stop = () => order.forget()
   signal?.addEventListener('abort', stop, { once: true })
@@ -248,8 +254,24 @@ export class People {
     if (!renderer) throw new TypeError('People.create needs your renderer: People.create({ renderer }).')
     if (!renderer.isWebGPURenderer) throw new TypeError("humanbuilder3d needs WebGPURenderer from 'three/webgpu', and got another renderer. It also runs where only WebGL 2 is there. See https://github.com/tupizz/humanbuilder3d/blob/main/docs/webgl-renderer.md")
     const people = new People(options)
-    await people.shop.ready
+    const { ready, movement } = people.shop
+    try {
+      await Promise.all([ready, movement.bring('walk').catch((why: Error) => { throw new Error(`${why.message}.${HELP}`, { cause: why }) })])
+    } catch (why) {
+      people.dispose()
+      throw why
+    }
     return people
+  }
+
+  /**
+   * Gets the data of a movement before the first order for it. Walking and running are here from the start.
+   * Without this the first `do('crouch')` or `do('stairs')` gets it, and the person stands until it is here.
+   * @example await people.bring('crouch')
+   */
+  bring(what: 'stairs' | 'crouch'): Promise<void> {
+    this.open()
+    return this.shop.movement.bring(what)
   }
 
   /** Everybody here, by `id`. */
@@ -271,7 +293,7 @@ export class People {
     }
     let human: Human
     try {
-      human = make(id, next, options)
+      human = make(id, next, options, this.shop.movement)
     } catch (error) {
       next.figure.dispose()
       throw error
@@ -284,7 +306,7 @@ export class People {
   /**
    * Makes people ahead of time, with their materials compiled and everything on the graphics card, so that `add` or `change` with the same person and clothes shows them at once.
    * Each of them is used once. The last three are kept, or as many as you ask for in one call. Options need a `seed` here.
-   * @example await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => (bar.value = share) })
+   * @example await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(share) })
    */
   async prepare(who: readonly (PersonOptions | Person)[], { scene, clothes = {}, progress, signal }: PrepareOptions = {}): Promise<void> {
     this.open()

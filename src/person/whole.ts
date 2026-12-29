@@ -138,15 +138,36 @@ function outside({ shirt }: Outfit): Surface {
 }
 const THICK = 0.0015
 
+/** A ribbon is a row of pairs of points from the root down, each tied by triangles to the next. */
+function fade({ on, share }: Roots, positions: Float32Array, indices: Uint32Array, fades: number): void {
+  const pairs = positions.length / 6, tied = new Uint8Array(pairs), long = new Float32Array(pairs), gone = new Float32Array(pairs)
+  for (let t = 0; t < indices.length; t += 6) tied[indices[t] / 2] = 1
+  for (let p = 0; p < pairs - 1; p++) if (tied[p]) {
+    long[p] = Math.hypot(positions[p * 6 + 6] - positions[p * 6], positions[p * 6 + 7] - positions[p * 6 + 1], positions[p * 6 + 8] - positions[p * 6 + 2])
+    gone[p + 1] = gone[p] + long[p]
+  }
+  // how much hold is left of the place below, which wanes with the way up from it
+  let hold = 0, way = 0, from = 0
+  for (let p = pairs - 1; p >= 0; p--) {
+    if (!tied[p]) hold = 0
+    way += long[p]
+    const now = hold * smoothstep(fades, 0, way) * smoothstep(0, ROOT, gone[p])
+    if (share[p * 2] >= now) (hold = share[p * 2]), (way = 0), (from = on[p * 2])
+    else for (const v of [p * 2, p * 2 + 1]) (share[v] = now), (on[v] = from)
+  }
+}
+
 /** For each point of the hair the point of the skin or the cloth beside it, and how much it belongs to it. */
 export interface Roots { on: Uint16Array; share: Float32Array }
 
 type Weighed = Pick<Ribbons, 'positions' | 'skinIndex' | 'skinWeight'>
-/** How far hair may lie off the shirt and still go with it, metres: a whole head of it lies there in layers. */
-export const LAID = { close: 0.01, far: 0.025 }
+/** So near to its root, metres, nothing but the head holds a lock. */
+const ROOT = 0.05
+/** How far hair may lie off the shirt and still go with it, metres: a whole head of it lies there in layers. Above the place where a lock first lies on it that hold fades along `fades` of the lock. */
+export const LAID = { close: 0.01, far: 0.025, fades: 0.12 }
 
 /** Hair that lies on something is carried by the bones as that is, up to `close`; from `far` out it keeps the bones it came with. */
-export function rootOn({ positions: skin, skinIndex: bones, skinWeight: weights }: Weighed, { positions, skinIndex, skinWeight }: Weighed, { close, far: CELL } = { close: 0.005, far: 0.012 }): Roots {
+export function rootOn({ positions: skin, skinIndex: bones, skinWeight: weights }: Weighed, { positions, skinIndex, skinWeight, indices }: Weighed & Pick<Ribbons, 'indices'>, { close, far: CELL, fades }: { close: number; far: number; fades?: number } = { close: 0.005, far: 0.012 }): Roots {
   const roots: Roots = { on: new Uint16Array(positions.length / 3), share: new Float32Array(positions.length / 3) }
   const cells = new Map<number, number[]>(), at = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 200) * 1e6 + (Math.floor(y / CELL) + 200) * 1e3 + Math.floor(z / CELL) + 200
   for (let v = 0; v < skin.length; v += 3) { const k = at(skin[v], skin[v + 1], skin[v + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(v) }
@@ -156,10 +177,14 @@ export function rootOn({ positions: skin, skinIndex: bones, skinWeight: weights 
       const far = (skin[v] - positions[i]) ** 2 + (skin[v + 1] - positions[i + 1]) ** 2 + (skin[v + 2] - positions[i + 2]) ** 2
       if (far < best) (best = far), (near = v)
     }
-    const much = smoothstep(CELL, close, Math.sqrt(best)), from = (near / 3) * 4, to = (i / 3) * 4, sum = new Map<number, number>()
-    if (near < 0 || !much) continue
+    if (near < 0) continue
     roots.on[i / 3] = near / 3
-    roots.share[i / 3] = much
+    roots.share[i / 3] = smoothstep(CELL, close, Math.sqrt(best))
+  }
+  if (fades) fade(roots, positions, indices, fades)
+  for (let i = 0; i < positions.length; i += 3) {
+    const much = roots.share[i / 3], from = roots.on[i / 3] * 4, to = (i / 3) * 4, sum = new Map<number, number>()
+    if (!much) continue
     for (let k = 0; k < 4; k++) for (const [b, w] of [[bones[from + k], weights[from + k] * much], [skinIndex[to + k], skinWeight[to + k] * (1 - much)]]) sum.set(b, (sum.get(b) ?? 0) + w)
     const most = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), all = most.reduce((t, x) => t + x[1], 0)
     for (let k = 0; k < 4; k++) (skinIndex[to + k] = most[k]?.[0] ?? 0), (skinWeight[to + k] = (most[k]?.[1] ?? 0) / all)

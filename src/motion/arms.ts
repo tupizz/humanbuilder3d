@@ -16,7 +16,7 @@ function armAngles(kind: ArmRest['kind'], loose: number, clear: number): RestAng
   if (kind === 'front') return { flex: mix(3, 6, loose) * deg, abd: clear, rot: 48 * deg, elbow: mix(20, 26, loose) * deg, pronation: 35 * deg, wrist: 8 * deg, deviation: 0, fist: 0.35 }
   return {
     flex: mix(-3, 3, loose) * deg,
-    abd: clear * 0.7,
+    abd: clear,
     rot: mix(20, 8, loose) * deg,
     elbow: mix(9, 20, loose) * deg,
     pronation: mix(30, 10, loose) * deg,

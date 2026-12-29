@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { bone } from '../../body/skeleton.ts'
 import { RADIUS } from '../../life/ball.ts'
 import { cast, crowd, type Member } from '../../life/cast.ts'
+import { shared } from '../../motion/files.ts'
 import { TICK, Waiting, type Someone } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
@@ -18,15 +19,18 @@ import { proof } from './proof.ts'
 /** seconds the group has already waited when it is first seen */
 const BEFORE = 6
 
+/** milliseconds of work between two pictures */
+const SLICE = 8
+const pause = () => new Promise((yes) => setTimeout(yes))
+
 /** degrees round the group that the camera starts from, and metres beside the outermost person */
 const AZIMUTH = 12, ROOM = 0.45
+/** metres of height that three people fill well. A screen higher than wide needs more, or the ball rolls out at the sides. */
+const CLOSE = 3.2
 /** how much wider the picture gets for every metre away from the camera, on a screen half as wide as high */
 const SPREAD = 0.5 * Math.tan((LENS.group * THREE.MathUtils.DEG2RAD) / 2)
 
 export const view: View = {
-  id: 'life',
-  label: 'Vida',
-  order: 3,
   people: () => cast(0).map((m) => m.person),
   mount({ stage, panel, arrived }) {
     const query = new URLSearchParams(location.search)
@@ -44,10 +48,11 @@ export const view: View = {
     const page = window as unknown as { PERSON: boolean; STATS: Record<string, unknown>; LIFE: () => Waiting }
     const clock = measuring ? () => performance.now() : undefined
 
+    const early = (one: Waiting) => one.time < BEFORE - TICK / 2
     /** The same people from the start, on one side or the other. */
     const again = (story = 0) => {
       waiting = new Waiting(story ? members.map((m) => ({ ...m, id: `${m.id}${story}` })) : members, alive, clock)
-      while (waiting.time < BEFORE - TICK / 2) waiting.step()
+      while (early(waiting)) waiting.step()
       spare = 0
     }
 
@@ -60,7 +65,8 @@ export const view: View = {
       const left = edge(-1), right = edge(1), half = (left + right) / 2, x = (right - left) / 2 / cos
       if (people.length !== members.length) stage.reframe()
       // the stage fits half of the height it is given into the width
-      stage.look([x, 0.88, z], Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
+      const wide = stage.camera.aspect >= 1 && people.length <= 3
+      stage.look([x, 0.88, z], wide ? CLOSE : Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
     }
 
     const gather = async (people: Member[]) => {
@@ -68,17 +74,32 @@ export const view: View = {
       frame(people)
       let came
       try {
+        // without the curves they are shown standing, and the page says why
+        const curves = shared().bring('walk').catch((why: Error) => { console.error(why); if (!gone) panel.replaceChildren(`${say('O movimento não carregou')} (${why.message}).`) })
         came = await Promise.all(people.map((m) => take(m.person, painted)))
+        await curves
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
         return
       }
-      if (gone || mine !== asked) return came.forEach((one) => leave(one, painted))
+      // the wait before they are seen, and the first pose, in pieces: whoever is on the stage goes on moving
+      const was = alive, next = new Waiting(people, was, clock), late = () => gone || mine !== asked, drop = () => came.forEach((one) => leave(one, painted))
+      while (!late() && early(next)) {
+        for (const until = performance.now() + SLICE; early(next) && performance.now() < until; ) next.step()
+        await pause()
+      }
+      if (late()) return drop()
+      const stand = came.map((one) => figure(one.built, one.figure))
+      for (const [i, p] of next.people.entries()) {
+        stand[i].pose(p.before, p.frame, 1, 0, {})
+        await pause()
+      }
+      if (late()) return drop()
       clear()
       members = people
       standing = came
-      figures = came.map((one) => figure(one.built, one.figure))
+      figures = stand
       groups = people.map(({ spot }, i) => {
         const group = new THREE.Group()
         group.position.set(spot.x, 0, spot.z)
@@ -87,7 +108,8 @@ export const view: View = {
         world.add(group)
         return group
       })
-      again()
+      if (alive === was) [waiting, spare] = [next, 0]
+      else again()
       world.visible = running = true
       test?.begin()
       arrived()
@@ -115,7 +137,7 @@ export const view: View = {
     }
     const test = blind ? proof(panel, { side, roll: (x, z) => waiting.roll(x, z), run: (on) => (running = on), marked: () => waiting.time - BEFORE }) : undefined
     if (!blind) {
-      choices(panel, [{ id: 'antes', label: 'Antes' }, { id: 'depois', label: 'Depois' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
+      choices(panel, [{ id: 'antes', label: 'Paradas' }, { id: 'depois', label: 'Vivas' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
       const other = document.createElement('button')
       other.type = 'button'
       other.textContent = say('Outras três')

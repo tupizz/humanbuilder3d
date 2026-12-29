@@ -66,8 +66,10 @@ const LIST: [string, string | null][] = [
 export const BONES: readonly string[] = LIST.map(([name]) => name)
 export const PARENTS: readonly number[] = LIST.map(([, parent]) => (parent === null ? -1 : BONES.indexOf(parent)))
 
+const AT = new Map<string, number>(BONES.map((name, i) => [name, i]))
+
 export function bone(name: string): number {
-  const i = BONES.indexOf(name)
+  const i = AT.get(name) ?? -1
   if (i < 0) throw new Error(`no bone ${name}`)
   return i
 }

@@ -1,7 +1,7 @@
 /** How high and how far ahead the hips have to be for thigh and knee to do what they did in the recordings. */
-import { legAngles, stride, type Moment } from '../../src/motion/analyse.ts'
-import { CURVES, someone } from './body.ts'
-import { FIT, Learned } from './learned.ts'
+import { known, legAngles, stride, type Moment } from '../../src/motion/analyse.ts'
+import { someone } from './body.ts'
+import { FIT, Learned } from '../../src/motion/real/learned.ts'
 
 /** Thigh and knee every tenth of a stride: 125 strides of adults under 50 (Van Criekinge), and the runs of four people (CMU). */
 const REAL = {
@@ -10,7 +10,7 @@ const REAL = {
 }
 const s = someone({ sex: 1, age: 30, fat: 0.2, height: 1.78 })
 export function bend(action: 'walk' | 'run') {
-  const m = new Learned(s.rig, s.person, CURVES, []), moments: Moment[] = []
+  const m = new Learned(s.rig, s.person, known.curves, []), moments: Moment[] = []
   m.command({ action })
   for (let i = 0; i < 60 * 5.5; i++) {
     const frame = m.advance(1 / 60)

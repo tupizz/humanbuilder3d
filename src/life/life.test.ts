@@ -1,6 +1,6 @@
 /** What waiting people must and must not do, with a stub in place of the engine where time is long. */
 import { describe, expect, test } from 'vitest'
-import { slip, type Moment } from '../motion/analyse.ts'
+import { here, slip, type Moment } from '../motion/analyse.ts'
 import { Mover } from '../motion/mover.ts'
 import { createRig } from '../motion/solver.ts'
 import { measure } from '../person/measure.ts'
@@ -95,7 +95,7 @@ test('the ball keeps clear of everybody and stops half a metre from their feet',
 
 describe('the first three, on the engine', () => {
   const run = (seconds: number, every: number) => {
-    const waiting = new Waiting(cast(0), true)
+    const waiting = new Waiting(cast(0), true, undefined, here)
     const moments: Moment[][] = waiting.people.map(() => [])
     // pictures at another rate only take more or fewer ticks at a time
     for (let i = 0; i < seconds * 60; ) {

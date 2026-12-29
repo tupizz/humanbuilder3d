@@ -28,7 +28,7 @@ export function follow(tell: (share: number) => void): void {
 export const prepare = (): void => void (shop ??= open())
 
 /** Somebody new; how their lids and then their clothes move comes later. `painted` clothes are a colour on the skin and cost nothing. */
-export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void }, painted = false) => (shop ??= open()).make(person, later, painted)
+export const make = (person: Person, later: { lids(lids: Lids): void; moves(moves: Moves): void; untaught(): void }, painted = false) => (shop ??= open()).make(person, later, painted)
 
 /** Milliseconds without a new wish after which the exact person is made, and after somebody came until the next ones are made. */
 const REST = 140, LATER = 400
@@ -58,7 +58,13 @@ interface Told {
  * when it rests the exact person takes that place in one picture. What was made for an older wish is thrown away.
  */
 export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(person: Person): void; stop(shown?: Figure): void } {
-  let wished: Person | undefined, since = 0, shown: Person | undefined, making = false, following = false, rest = 0, stopped = false, forget = () => {}, whole: Built | undefined, settled = false
+  let wished: Person | undefined, since = 0, shown: Person | undefined, making = false, following = false, rest = 0, stopped = false, forget = () => {}, whole: Built | undefined, settled = false, holding = 0
+  /** What the finger goes on from is sent once the picture is out, or before the first question about it. */
+  const hold = () => {
+    if (holding) shop?.hold(whole!)
+    clearTimeout(holding)
+    holding = 0
+  }
   const exact = async () => {
     rest = 0
     if (making || !wished) return
@@ -67,7 +73,7 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
     const person = wished, start = since, current = () => !stopped && person === wished
     try {
       if (shown?.seed === person.seed) {
-        const order = make(person, { lids: (l) => void (current() && lids(l)), moves: (m) => void (current() && (moves(m), (settled = true))) })
+        const order = make(person, { lids: (l) => void (current() && lids(l)), moves: (m) => void (current() && (moves(m), (settled = true))), untaught: () => void (current() && (settled = true)) })
         forget = order.forget
         const built = await order.built
         if (stopped) return
@@ -77,7 +83,7 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
           whole = built
           settled = false
           ready(built, performance.now() - start)
-          shop?.hold(built)
+          holding ||= window.setTimeout(hold)
         }
       } else {
         const one = await take(person)
@@ -87,7 +93,7 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
         whole = one.built
         settled = true
         ready(one.built, performance.now() - start, one.figure)
-        shop?.hold(one.built)
+        holding ||= window.setTimeout(hold)
         callNext()
       }
       if (person !== wished && !rest) void exact()
@@ -99,6 +105,7 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
   }
   const follow = async (person: Person): Promise<void> => {
     following = true
+    hold()
     const start = since, answer = await shop!.near(person)
     following = false
     // an exact person that came first knows better
@@ -120,7 +127,9 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
     stop(figure) {
       stopped = true
       clearTimeout(rest)
-      forget()
+      clearTimeout(holding)
+      // whoever is kept still learns how high their clothes lie
+      if (!settled || !figure) forget()
       if (!figure) return
       if (settled) leave({ built: whole!, figure })
       else (figure.object.removeFromParent(), figure.dispose())

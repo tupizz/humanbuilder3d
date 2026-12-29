@@ -1,6 +1,8 @@
 /** Several people waiting round a ball, on one clock of sixtieths of a second. */
 import { bone } from '../body/skeleton.ts'
-import { Mover, type Frame } from '../motion/mover.ts'
+import { shared } from '../motion/files.ts'
+import type { Frame } from '../motion/mover.ts'
+import { move, type Moving, type Shared } from '../motion/moves.ts'
 import { createRig, type Rig } from '../motion/solver.ts'
 import { measure } from '../person/measure.ts'
 import { Ball, RADIUS } from './ball.ts'
@@ -11,7 +13,7 @@ export const TICK = 1 / 60
 
 export interface Someone extends Member {
   rig: Rig
-  mover: Mover
+  mover: Moving
   /** absent for somebody the engine moves alone */
   life?: Life
   /** the pose of this tick and of the one before */
@@ -27,12 +29,12 @@ export class Waiting {
   readonly cost = { life: 0, move: 0 }
   private readonly clock?: () => number
 
-  constructor(members: Member[], alive: boolean, clock?: () => number) {
+  constructor(members: Member[], alive: boolean, clock?: () => number, from: Shared = shared()) {
     this.clock = clock
     this.people = members.map((m) => {
       const measures = measure(m.person)
       const rig = createRig(measures)
-      const mover = new Mover(rig, m.person)
+      const mover = move(rig, m.person, from)
       return { ...m, rig, mover, life: alive ? new Life(m.person, measures, { id: m.id, attention: m.attention }) : undefined, frame: mover.current, before: mover.current }
     })
     // people side by side do not set off with the same foot
@@ -66,7 +68,7 @@ export class Waiting {
     for (const p of this.people) {
       if (p.life) continue
       const [dx, dz] = this.inside(p, x, z)
-      p.mover.command({ action: 'turn', heading: Math.atan2(dx, dz) })
+      p.mover.command({ action: 'turn', heading: Math.atan2(dx, dz) })?.catch(console.error)
     }
   }
 
