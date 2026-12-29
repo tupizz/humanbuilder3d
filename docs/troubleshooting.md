@@ -51,7 +51,6 @@ The third follows from the other two.
 ## Several people take a while to appear
 
 They are made one after the other, in a worker, so the page stays free.
-On a busy Mac each took between 0.8 and 1 second.
 Show each one as it is ready:
 
 ```ts

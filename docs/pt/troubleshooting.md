@@ -51,7 +51,6 @@ O terceiro valor vem dos outros dois.
 ## Várias pessoas demoram para aparecer
 
 Elas são criadas uma depois da outra, em um worker, para que a página continue livre.
-Em um Mac ocupado, cada uma levou entre 0,8 e 1 segundo.
 Mostre cada uma assim que ficar pronta:
 
 ```ts
