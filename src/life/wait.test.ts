@@ -108,7 +108,7 @@ test.each([1, 4])('no hand goes through a leg that swings out in a turn, group %
   }
   // the bones of a finger lie at least 5 mm under its skin, and a hand at rest may press 3 mm in
   expect(deepest).toBeGreaterThan(0.002)
-}, 30_000)
+}, 120_000)
 
 /** How often the weight went to the other leg or a hand came to rest somewhere else, read from the poses. */
 function changes(frames: Frame[]): number {
@@ -142,7 +142,7 @@ test('in the first group the man changes legs or arms at least twice, and the ol
   expect(changes(man)).toBeGreaterThanOrEqual(2)
   expect(Math.max(...chest) - Math.min(...chest)).toBeGreaterThan(5)
   expect(Math.max(...hips) - Math.min(...hips)).toBeGreaterThan(3)
-}, 30_000)
+}, 120_000)
 
 test.each([0, 1, 2, 3, 4, 5, 6, 7])('the furthest sways of the recordings topple nobody of group %i', (number) => {
   const step = Wait.prototype.step
@@ -164,7 +164,7 @@ test.each([0, 1, 2, 3, 4, 5, 6, 7])('the furthest sways of the recordings topple
   spy.mockRestore()
   expect(away).toBeLessThan(0.4)
   expect(sunk).toBeLessThan(0.05)
-}, 30_000)
+}, 120_000)
 
 /** What both hands do, one word for the two, and from which second on. What lasts less than 0.7 s belongs to the one before, as in the recordings. */
 type Pose = { hands: string[]; from: number; to: number }

@@ -26,6 +26,8 @@ const DOWN: Vec3 = [0, -1, 0]
 export const DIGITS = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const
 /** how far each joint of a digit is bent in a fist */
 const FIST = { thumb: [0.55, 0.6, 0.85], finger: [1.45, 1.65, 1] }
+/** radians that a thumb stretched all the way out goes from the index, and from under the palm into its plane */
+const STRETCHED = { apart: 0.8, up: 0.45 }
 
 const LIMBS = Object.fromEntries(SIDES.map((side) => {
   const t = BODY_TABLE.limbs[side], turn = (name: 'upperarm' | 'thigh') => {
@@ -75,6 +77,7 @@ export function learnedRotations(a: Angles, trunk: (t: Trunk, share: number) => 
       const closed = (arm.fist ?? 0) + (arm[digit] ?? 0)
       if (closed) rest.fingers[digit].forEach(({ axis, bend }, k) => set(`${digit}_0${k + 1}_${side}`, axisAngle(v3(axis), closed * (FIST[digit === 'thumb' ? 'thumb' : 'finger'][k] - bend))))
     }
+    if (arm.stretch) set(`thumb_01_${side}`, mul(inverse(rest.hand), rx(-arm.stretch * STRETCHED.apart), ry(sign * arm.stretch * STRETCHED.up), rest.hand, out[bone(`thumb_01_${side}`)]))
 
     const thigh = mul(rx(-(leg.flex ?? 0)), rz(sign * (leg.abd ?? 0)), ry(-sign * (leg.rot ?? 0)))
     set(`thigh_${side}`, thigh)

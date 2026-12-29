@@ -9,7 +9,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | --- | --- |
 | `src/life/wait.ts`, `waits.json` | What somebody does while nothing happens: 113 short pieces of real people, chosen by this person's own habits. |
 | `src/life/lay.ts` | Puts trunk, head and arms of the wait on the pose the engine made. |
-| `src/life/touch.ts`, `shape.ts`, `skin.ts` | How the hands of one body hold in each rest, solved once on its skin and the clothes over it (`fit`, in a thread of its own on the page), and in every tick the little that keeps the arms on the body and out of each other. |
+| `src/life/touch.ts`, `palm.ts`, `shape.ts`, `skin.ts` | How the hands of one body hold in each rest, solved once on its skin and the clothes over it (`fit`, in a thread of its own on the page), and in every tick the little that keeps the arms on the body and out of each other. |
 | `src/life/kept.ts`, `data/fits-1.bin` | Fits made earlier, each with a mark of the body and the clothes it is of. The file holds those of the page's own three people. |
 | `src/life/stance.ts` | Which leg carries, where the free foot goes, and the feet put in order after a turn. |
 | `src/life/notice.ts` | What somebody knows, and when they come to know it. |
@@ -22,7 +22,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | `src/life/cast.ts`, `ball.ts`, `waiting.ts` | Who waits and where, the ball, and all of them on one clock of 1/60 s. |
 | `src/motion/ask.ts`, `stand.ts`, `arms.ts` | The door to the engine, the small steps, the named rests of an arm. |
 | `src/viewer/person/builder.ts` | The only place where a page asks for a body, the same in every tab. `src/viewer/life/figure.ts` poses it between two ticks. |
-| `src/viewer/life/group.ts`, `group.worker.ts`, `store.ts` | The group lives in a thread of its own, five ticks ahead of the picture. `store.ts` finds a kept fit, in the file or on the device. |
+| `src/viewer/life/group.ts`, `group.worker.ts`, `store.ts` | The group lives in a thread of its own, five ticks ahead of the picture. It asks `store.ts` for kept fits, in the file or on the device (`shelf.ts`), and checks their marks; only for somebody without one does the page start `worker.ts`. The page gets the clothes ready between the pictures before the first pose, so that nothing stops when the group comes. |
 
 Legs, hips and balance are asked for, never named: headings, a share of weight, a place for the free foot and a named rest, and the engine does it or says why not in `Mover.told`.
 An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` holds that.
@@ -40,11 +40,15 @@ An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` hol
 - A hand goes to the back and leaves it round the hip, never straight through; the second hand passes behind the first (our choice).
 - Both arms are left alone for a time drawn from the recordings, longer in calm people. A change once begun ends in a rest: 25 of the 113 recorded pieces are left out because a hand stops halfway in them.
 - A hand on the hip, behind the back or in folded arms lies on the shirt, not on the skin 3 cm under it, by every part of it, palm, thumb and fingers. The shirt goes with arms and legs, so it is measured in each of these holds with the hips to either side, and the round forms are put right by how far the finished hand really is.
-- On the hip the fingers close together until they lie on the shirt. Behind the back the hand next to the body holds the other wrist, and there each digit closes by itself until its end lies on that arm, because no single fist fits all five: they follow the wrist as it moves in the hand. The thumb of a heavy body may stay up to 13 mm away.
+- On the hip the fork between thumb and index sits above the hip bone, the palm lies on the shirt and each finger closes until it touches. That is solved on skin and cloth themselves (`palm.ts`), because the round forms do not know a flat hand on a curved side. Cloth comes out where a leg bends or turns under it and where the weight goes over, so for each body the fit walks legs and trunk through what people who wait do, and learns from that how far palm and fingers go out or in.
+- Behind the back the hand next to the body holds the other wrist, and there each digit closes by itself until its end lies on that arm, because no single fist fits all five: they follow the wrist as it moves in the hand. The thumb of a heavy body may stay up to 13 mm away.
 - The hand under an elbow comes up from below, with the wrist straight sideways. A few starts are tried and judged on the real skin with the head looking to either side, by palm, by every finger and by what the two forearms press into each other; then each digit closes by itself, as round the wrist. While the person lives only shoulder and elbow of that arm move.
 - In folded arms the arm below goes behind the one on top: its hand stays behind the middle of that forearm, hidden from above and nearly so from below.
 - The hand on top lies on the other upper arm, above the hollow of the elbow, with the palm turned to it from the index to the little finger. The fingers bend as one, so that their tips make an arc, until the first of them meets the arm. That elbow goes no more than about 45 degrees ahead of the shoulder. The arm below rests on the shirt. A few starts are tried and judged on the real skin with the weight on either leg, and then hand and forearm are put right by turns, because each moves the other.
 - The hand at the chin keeps its fingers half closed and goes with the head alone, and the arm that props it comes after. Both forearms are kept out of the shirt by as much as the real skin says.
+- A hand that rests holds one place: a point and two directions, chosen for the body once and kept as seen from what carries it, which is the cloth's own mix of bones on the trunk, the other hand, upper arm or forearm, or the head. In every tick the arm is solved for that place, so the shoulder and the forearm take up what the body does and the hand does not slide. Only the cloth coming out or in moves it, slowly, and not before the hand is there. What the arm went round on its way is let go of as the hand arrives.
+- Cloth goes over the bones as legs and trunk move, and the skin of an elbow as that arm bends and turns. Both are measured on each body, and the place goes along. The hand under an elbow turns about the very skin that touches.
+- An elbow is kept out of the shirt by its real width, put right by what was measured on each body.
 - Every hold is judged as it is lived in, with the last push that takes an arm out of the body.
 - Until somebody's fit is known their arms hang loose: they breathe, look and shift their weight, and draw only pieces with both hands down. From the next change on they rest anywhere.
 - A kept fit is used only if the version of the code, the body and the clothes are the same, by 60 points of each to 0.1 mm. Else it is worked out again. The file has only numbers worked out from a body, nothing of a recording.
@@ -99,6 +103,7 @@ node tools/life-check.ts                # rests, order of the turn, feet, force;
 node tools/life-hands.ts                # every hold large on three bodies, with the gap of each fingertip, out/life/hands.png
 node tools/life-hands.ts wait 0         # the same in movement: one arm in the other, two people, the fastest hand
 node tools/life-fits.ts                # the file of ready fits, after every change to bodies, clothes or hands
+node tools/life-slip.ts hip 0 30          # how far resting hands go over what they lie on in any second
 node tools/life-touch.ts [gl]           # the page on a phone-sized screen
 ```
 
@@ -114,14 +119,20 @@ node tools/life-record.ts hip bodies 8  # a lean, an average and a heavy person 
 It passes when nobody falls, no planted foot slides a millimetre and no hand goes deeper than 3 mm into cloth, bare skin or the other arm, and no resting hand is more than 8 mm off.
 It is measured on the finished person in shirt and trousers, in the pose of that moment (`tools/worn.ts`, `cloth-gap.ts`).
 
-Few scenarios pass whole, since one look past a limit is enough to fail. In the 31 of tag `wait-3` a resting hand was within both limits in this share of the looks, two a second:
+`src/life/dressed.test.ts` and `slip.test.ts` hold the limits for hands that rest, on the finished skin and clothes:
+every hold on a lean, an average and a heavy body from 5 to 11 s, nothing deeper than 5 mm, and on the hip the heel of the hand, the knuckles and every fingertip no more than 8 mm off;
+and in the page's own three people for 30 s, no hand that goes more than 5 mm in any second over what it lies on.
+The worst of each, before and after hands kept one place:
 
-| Hips | Folded arms | Hand at the chin | Hands behind | Turns | Waits |
-| --- | --- | --- | --- | --- | --- |
-| 98 % | 81 % | 86 % | 84 % | 81 % | 84 % |
+| | Deepest, before | after | Slides within a second, before | after |
+| --- | --- | --- | --- | --- |
+| Hips | 2.6 mm | 3.8 mm | 79 mm | 4.9 mm |
+| Hands behind | 14.1 mm | 2.0 mm | 88 mm | 4.6 mm |
+| Folded arms | not measured | 4.1 mm | 11 mm | 4.5 mm |
+| Hand at the chin | 8.6 mm | 5.0 mm | 74 mm | 2.2 mm |
 
-The deepest was 9 mm into the shirt. Before, on the same shirt, it was 49 mm, and every hand on a hip was past the limit. In free waits of a minute, eight groups, the share went from 15 to 88 %.
-A hand that props an elbow is up to 2 cm off for a second or so while that elbow is still on its way.
+On the hip the palm hung in the air before: heel up to 20 mm off, knuckles 28 and fingertips 15. Now that is 2, 6 and 5 mm.
+Two more groups take up holds by themselves, one while it waits and one in the middle of a turn: once a hand is there it is in nothing by more than 5 mm (4.7 at most; 30 before). The way there is not held to a limit.
 The scenarios are simulated: the page and a real phone are not part of them.
 
 The page is `?view=life`.
