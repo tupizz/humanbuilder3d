@@ -2,7 +2,7 @@
 import { createRng, type Rng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import { SHADES, pigmentColor, type Rgb, type Shade } from './color.ts'
-import { READY, STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
+import { FIRST, LATER, STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
 
 export const CURLS = ['straight', 'wavy', 'curly', 'coily'] as const
 export const CUTS = ['bald', 'shaved', 'short', 'medium', 'long', 'tied', 'braids', 'locs'] as const
@@ -150,10 +150,18 @@ export function hairSpec(person: Person): HairSpec {
   // Of the length that was asked for; what nobody of this sex usually wears only if there is nothing else.
   const asked = STYLE_NAMES.filter((name) => STYLES[name].cut === wanted.length)
   // A man who has lost much of it keeps the rest short.
-  const from = asked.length ? asked : loss > 0.5 ? (['crewcut', 'coilfade'] as const) : STYLE_NAMES.filter((name) => READY.has(name) && !(STYLES[name] as Style).asked?.includes(curl) && person.muscle / (1 - person.fat) <= ((STYLES[name] as Style).heaviest ?? Infinity))
+  const suits = (name: StyleName) => !(STYLES[name] as Style).asked?.includes(curl) && person.muscle / (1 - person.fat) <= ((STYLES[name] as Style).heaviest ?? Infinity)
+  const free = !asked.length && loss <= 0.5
+  const from = asked.length ? asked : free ? STYLE_NAMES.filter((name) => FIRST.has(name) && suits(name)) : (['crewcut', 'coilfade'] as const)
   const some = from.some((name) => usual(name) > 0)
   const fits = from.some((name) => (STYLES[name].curls as Curl[]).includes(curl))
-  const drawn = weighted(random, Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))) as StyleName
+  const chances = Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))
+  let drawn = weighted(random, chances) as StyleName, before = Object.values(chances).reduce((a, b) => a + b)
+  // As likely in the end as if all had been drawn from together.
+  if (free) for (const name of LATER.filter(suits)) {
+    before += usual(name)
+    if (createRng(person.seed, `hair.style.${name}`).next() * before < usual(name)) drawn = name
+  }
   const style = bare ? null : pick(wanted.style, STYLE_NAMES, drawn)
   const cut: Cut = style ? STYLES[style].cut : 'bald'
 
@@ -178,8 +186,7 @@ export function hairSpec(person: Person): HairSpec {
   // Drawn one after the other, whether the cut uses them or not, so that a new cut leaves the rest of the person alone.
   const draw = (range?: [number, number]) => { const t = random.next(); return range ? range[0] + (range[1] - range[0]) * t : undefined }
   const way = shape.way ?? 'whorl'
-  // Curls round a bare crown end in loose tufts, white ones like cotton wool: until they are good enough that has to be asked for, and a curly man loses his temples only. The price: of 1500 men drawn at each age 24 % have a thin crown at 65 and 30 % at 85, where the counts above would give 32 and 39 %. So do not read ours as those of the studies.
-  const thin = loss > 0.35 && (curl !== 'curly' || asks !== undefined) ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0
+  const thin = loss > 0.35 ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0
   // Who still ties it back has hair on the crown to tie: a bald one would show as a bright slit between two locks.
   const crown = cut === 'bald' ? 1 : cut === 'shaved' ? 0 : cut === 'tied' ? Math.min(0.2, thin) : thin
   // Over a crown that shows, long hair would stand up in spikes, so it is worn shorter.
