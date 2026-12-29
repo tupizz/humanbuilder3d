@@ -11,9 +11,9 @@ import { before, island, nape, planted, scalpOf, shavedShare, sparse, temple, wh
 import { hairSpec } from './spec.ts'
 
 /** mm to either side over which the tone under the hair beside a bare crown comes up. Over the two or three that the hair itself takes to stand full, it was a patch with an outline, toothed by the triangles of the head. */
-const FADES = 21
+const FADES = 28
 /** how full it has to stand for the first of the tone: where the last locks thin out they stand on bare skin, and curls stand further apart */
-const EDGE = 0.58, CURLED = 0.76
+const EDGE = 0.66, CURLED = 0.78
 const ROUND: V3[] = [1, -1].flatMap((a) => [[a, 0, 0], [0, a, 0], [0, 0, a], ...[1, -1].flatMap((b): V3[] => [[0.6 * a, 0.6 * b, 0.53], [0.6 * a, 0.6 * b, -0.53]])] as V3[])
 /** How full the hair stands around a point, 0..1: half at the edge of the crown, 1 from `FADES` inside it. Over ear and nape the hair ends in a way of its own, which does not count. */
 const amid = ({ rim, inside }: Pick<Scalp, 'rim' | 'inside'>, q: V3) =>
