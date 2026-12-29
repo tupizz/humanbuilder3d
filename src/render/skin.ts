@@ -21,8 +21,11 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
     const marks = attribute<'vec4'>('marks', 'vec4')
     const past = this.skull.onSkin({ direction: toLamp, facing: normalView.dot(toLamp), haired: this.haired, scalp: smoothstep(0.35, 0.8, marks.x), ear: smoothstep(0.7, 0.95, marks.y), cavity: marks.z })
     const light = { ...input, lightColor: (input.lightColor as THREE.Node<'vec3'>).mul(past) } as typeof input
-    const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'> } }
+    const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'>; directSpecular: THREE.Node<'vec3'> } }
+    // Seen at a low angle even dull skin would mirror the lamp behind it as a white line or a grey bloom: most of that is left out, and its light in the colour of the skin stays.
+    const shine = [reflectedLight.directSpecular, this.clearcoatSpecularDirect as THREE.Node<'vec3'>], before = shine.map((s) => s.toVar()), kept = this.skull.behind(toLamp).mul(-0.8).add(1)
     super.direct(light, builder)
+    shine.forEach((s, i) => s.assign(mix(before[i], s, kept)))
     const nl = normalView.dot(lightDirection)
     // Red travels furthest below the surface, so the shade line turns warm instead of grey.
     const wrap = vec3(0.17, 0.09, 0.05)
@@ -169,7 +172,7 @@ export function skinMaterial() {
 
   // Below the jaw the skin has little oil: it is duller there than on the face.
   const dull = smoothstep(0.15, 0.05, grain.z)
-  material.roughnessNode = float(0.6).add(dull.mul(0.1)).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.15))
+  material.roughnessNode = float(0.6).add(dull.mul(0.1)).sub(grain.z.mul(0.17)).add(blotch.mul(0.07)).add(pore.mul(grain.x).mul(0.2)).add(marks.x.mul(0.08)).sub(lip.mul(0.06))
   // The lower edge of the jaw, seen at a grazing angle, does not mirror what the neck stands in front of. Skin that faces up has the open room before it.
   // Skin is rough: what it mirrors lies spread between the mirrored view and straight ahead of it.
   // Straight down stands the body itself, whichever way the mirrored view leans.
@@ -178,7 +181,7 @@ export function skinMaterial() {
   const blocked = material.skull.open(mirrored).oneMinus().max(beneath)
   // Neck, chest and shirt still give a little light back.
   const open = blocked.mul(smoothstep(0, -0.3, normalGeometry.y)).mul(0.85).oneMinus()
-  material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.1)).mul(marks.z.oneMinus()).mul(open)
+  material.clearcoatNode = grain.z.mul(0.1).add(lip.mul(0.04)).mul(marks.z.oneMinus()).mul(open)
   material.clearcoatRoughness = 0.35
   material.specularIntensityNode = marks.z.mul(-0.95).add(1).mul(pore.mul(grain.x).mul(-0.5).add(1)).mul(dull.mul(-0.45).add(1)).mul(open)
   material.ior = 1.4
