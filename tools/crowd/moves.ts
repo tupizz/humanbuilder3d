@@ -116,8 +116,9 @@ class Film {
 }
 
 /** A clip before it is written: places on the spot, and the way gone at each frame. */
-interface Cut { list: Frame[]; edge?: number; gone: Vec3[]; down: Record<Side, boolean[]>; seconds: number; loops: boolean; box?: Vec3[] }
-export type Made = Omit<Clip, 'at'> & { list: Frame[] }
+interface Cut { list: Frame[]; edge?: number; gone: Vec3[]; down: Record<Side, boolean[]>; seconds: number; loops: boolean; box?: Vec3[]; film?: Frame[] }
+/** `film`: the seven frames of the film around the moment where a run meets itself, for the judge alone. */
+export type Made = Omit<Clip, 'at'> & { list: Frame[]; film?: Frame[] }
 
 /** How far two poses are apart, the way ahead aside. */
 const apart = (a: Frame, b: Frame) => a.place.reduce((s, p, i) => s + Math.hypot(...p.map((v, k) => v - a.place[PELVIS][k] - b.place[i][k] + b.place[PELVIS][k])), 0)
@@ -156,7 +157,8 @@ function cycle(film: Film, from: number, rate: number, stairs?: Flight): Cut {
     gone.push([0, way[1] * u, way[2] * u])
     for (const s of SIDES) down[s].push(film.down(t, s))
   }
-  return { list, gone, down, seconds, loops: true, edge: stairs && stairs.z + (level - 1) * stairs.tread - ground }
+  const around = [-3, -2, -1, 0, 1, 2, 3].map((k) => film.at(start + turn + k / 30))
+  return { list, gone, down, seconds, loops: true, film: around, edge: stairs && stairs.z + (level - 1) * stairs.tread - ground }
 }
 const wayOf = (c: Cut) => { const n = c.list.length, last = c.gone[n - 1]; return last.map((v) => (n > 1 ? (v * n) / (n - 1) : 0)) as Vec3 }
 
@@ -323,7 +325,7 @@ function finished(name: string, cut: Cut, rig: Rig): Made {
   const way = c.loops ? wayOf(c) : c.gone.at(-1)!, round = (v: number) => +v.toFixed(4)
   return {
     name, frames: c.list.length, seconds: round(c.seconds), loops: c.loops, metres: round(way[2]), ...(c.edge === undefined ? {} : { rise: round(way[1]), edge: round(c.edge) }), left: stands(cut.down.l, c.seconds, c.loops), right: stands(cut.down.r, c.seconds, c.loops),
-    ...(!c.loops && Math.abs(way[2]) > 0.01 ? { gone: c.gone.map((g) => round(g[2])) } : {}), ...(c.box ? { box: { size: BOX.size, places: c.box.map((p) => p.map(round)) } } : {}), list: c.list,
+    ...(!c.loops && Math.abs(way[2]) > 0.01 ? { gone: c.gone.map((g) => round(g[2])) } : {}), ...(c.box ? { box: { size: BOX.size, places: c.box.map((p) => p.map(round)) } } : {}), list: c.list, ...(name === 'run' ? { film: c.film } : {}),
   }
 }
 const backwards = (c: Cut): Cut => ({ ...c, list: [...c.list].reverse(), gone: [...c.gone].reverse(), down: { l: [...c.down.l].reverse(), r: [...c.down.r].reverse() }, box: c.box && [...c.box].reverse() })
