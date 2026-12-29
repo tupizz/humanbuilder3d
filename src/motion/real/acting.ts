@@ -288,7 +288,7 @@ export class Acting extends Playing {
   private readonly hand: Side
   private readonly free?: Side
   /** the way of the box in the frame of the piece: height and depth of its middle every so often */
-  private way?: { from: number; to: number; x: number; y: number[]; z: number[]; grip: number; /** the hands go below it */ under: boolean; /** and where along it */ place: number; /** how far the elbows have bent on the way */ bent: number[] }
+  private way?: { from: number; to: number; x: number; y: number[]; z: number[]; grip: number; /** the hands go below it */ under: boolean; /** and where along it, as it leaves the floor and as it is carried */ place: number; stays: number; /** how far the elbows have bent on the way */ bent: number[] }
   private high = 0
   /** seconds a heavy box has been tipped on the floor for the hands to go below it */
   private tips = 0
@@ -364,14 +364,16 @@ export class Acting extends Playing {
     if (this.kind === 'lift' && a.thing && !a.thing.round) {
       this.slow = 1 + 0.6 * smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.2)
       let plan: { deep: number; extra: number; back: number; way: NonNullable<Acting['way']> } | undefined
-      // what is in the hands is set down with them where they are
-      const places = a.down ? [a.place ?? 0] : this.places(a.thing, a.under!).filter((v) => v <= (a.place ?? 0))
-      for (const place of places) if ((plan = yield* this.plan(a.thing, a.under!, a.stays ?? -Infinity, place, place === places.at(-1)))) break
+      // what is in the hands is set down with them where they took it, or further back where feet that stand otherwise by now do not let them get so far
+      const places = this.places(a.thing, a.under!).filter((v) => v <= (a.place ?? 0) + 1e-9)
+      for (const place of places) if ((plan = yield* this.plan(a.thing, a.under!, a.stays ?? -Infinity, place, a.down || place === places.at(-1), a.down && place === places.at(-1)))) break
       if (!plan) throw new TooWide()
       this.deep = plan.deep
       this.extra = plan.extra
       this.back = plan.back
       this.way = plan.way
+      const { place } = plan.way
+      this.way.stays = a.down && a.thing.place ? a.thing.place[1] : place < SHIFTS.far ? SHIFTS.to : place
       // no faster than its weight allows
       const { from, to, y } = plan.way, step = (to - from) / (y.length - 1), fastest = Math.max(...y.map((v, i) => (i ? (v - y[i - 1]) / step : 0)))
       this.slow = Math.max(this.slow, fastest / mix(RISES[0], RISES[1], smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.15)))
@@ -468,8 +470,8 @@ export class Acting extends Playing {
   }
   /** when both hands are where they stay, seconds */
   private get held() {
-    const { to, under, place } = this.way!
-    return to + (under && place < SHIFTS.far ? SHIFTS.all : 0)
+    const { to, under, place, stays } = this.way!
+    return to + (under && place !== stays ? SHIFTS.all : 0)
   }
   /** With a box in both hands before the belly, come to rest. */
   override get laden() {
@@ -653,7 +655,7 @@ export class Acting extends Playing {
     return lo
   }
   /** How deep, where the box stands and which way it goes up. */
-  private *plan(box: Thing, under: boolean, stays: number, place: number, last: boolean) {
+  private *plan(box: Thing, under: boolean, stays: number, place: number, last: boolean, must = false) {
     const { piece, room, leg: L } = this, [w, h, d] = box.size, { low } = piece, { feet, yaw, x, times, spot, grip, wrists, lacks: far, sits } = this.reaches(box, under, place), { spent } = room
     let arm = (under ? DOWN_THERE[0] : 0.95) * room.reach, near = (under ? 0.86 : 0.56) * room.reach
     const lacks = (deep: number, extra: number) => far(deep, extra, back, arm)
@@ -688,7 +690,8 @@ export class Acting extends Playing {
       arm = mix(from, to, hi / n)
       yield* bends()
     }
-    if (lacks(deep, extra) > (last ? 0.02 : 0.01)) return undefined
+    // whoever has a box can always put it down
+    if (!must && lacks(deep, extra) > (last ? 0.02 : 0.01)) return undefined
     yield spent()
     arm = 0.95 * room.reach
     // up to where the hands of somebody upright hold it before the belly, as fast as the recorded hands went up
@@ -752,7 +755,7 @@ export class Acting extends Playing {
       }
       if (worst > CUTS) return undefined
     }
-    return { deep, extra, back, way: { from, to: from + span, x, y: [y0, ...soft(y).slice(1)], z, grip, under, bent, place } }
+    return { deep, extra, back, way: { from, to: from + span, x, y: [y0, ...soft(y).slice(1)], z, grip, under, bent, place, stays: place } }
   }
   /** how much of the way up is done */
   private get up() {
@@ -775,7 +778,7 @@ export class Acting extends Playing {
       const q = this.way, n = q.z.length - 1, u = clamp((this.t - q.from) / (q.to - q.from), 0, 1) * n, i = Math.min(n - 1, Math.floor(u)), k = u - i
       const at = (v: number[]) => { const [a, b, c, e] = [i - 1, i, i + 1, i + 2].map((j) => v[clamp(j, 0, n)]); return b + 0.5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - e + k * (3 * (b - c) + e - a))) }
       this.high = at(q.y)
-      if (q.under) thing.place = [q.place, q.place < SHIFTS.far ? SHIFTS.to : q.place]
+      if (q.under) thing.place = [q.place, q.stays]
       let x = q.x, y = this.high, z = at(q.z), turn = 0
       if (this.top) {
         const t = this.on, way = this.top.z, last = way.length - 1, u = clamp(t * 60, 0, last), i = Math.min(last - 1, Math.floor(u))
@@ -985,7 +988,7 @@ export class Acting extends Playing {
     if (!this.top) {
       const held = sides(box.size, this.room.palm, q.grip, this.up), { under } = tipped(this.tips), rc = Math.cos(box.roll), rs = Math.sin(box.roll)
       for (const s of SIDES) {
-        const moves = shifted(q.under && !this.top ? q.place : 0, s, this.t - q.to), c = q.under ? below(held, box.size, this.room.palm, under[s], this.bends, moves.place) : held, on = handOn(box.size, this.room.palm, s, c, away + moves.off), into = (v: Vec3) => { const a = v[0] * rc - v[1] * rs, b = v[0] * rs + v[1] * rc; return right.map((x, k) => x * a + ahead[k] * v[2] + (k === 1 ? b : 0)) as Vec3 }
+        const moves = shifted(q.place, s, this.t - q.to, q.under && !this.top ? q.stays : q.place), c = q.under ? below(held, box.size, this.room.palm, under[s], this.bends, moves.place) : held, on = handOn(box.size, this.room.palm, s, c, away + moves.off), into = (v: Vec3) => { const a = v[0] * rc - v[1] * rs, b = v[0] * rs + v[1] * rc; return right.map((x, k) => x * a + ahead[k] * v[2] + (k === 1 ? b : 0)) as Vec3 }
         const elbow = [0.45, 0.6, 0.7].map((v, k) => mix(mix(mix(STOOP[k], SQUAT[k], squat), v, gentle(this.up * 1.6)), c.elbow[k], q.under ? gentle(this.bends * 1.6) : 0)).map((v, k) => mix(v, OUT[k], gentle(under[s]) * (1 - gentle(this.bends * 1.6)))) as Vec3
         now.hands[s] = { palm: into(on.palm).map((v, k) => box.at[k] + v + (k === 1 ? above : 0) + ahead[k] * behind) as Vec3, out: into(on.out), along: into(on.along), weight, fist: 0, elbow, box }
       }

@@ -444,6 +444,20 @@ test('whoever is told to walk while the box is on its way up goes once it is up'
   expect(m.current.com[2] - from).toBeGreaterThan(3)
 })
 
+// feet stand closer after a walk than they did for the lift: somebody of 75 lacked 4 cm then, and stood there with the box as if nobody had asked
+test.each([['small', 1.5], ['old', 2.2], ['old', 3], ['old', 3.7], ['man', 2.2], ['heavy', 3.7], ['tall', 2.2]] as const)('%s who has walked with a heavy box for %s s can always put it down', (name, walks) => {
+  const own = createPerson(1, FIVE[name] as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(1)), box: Thing = { size: LARGE, mass: 15, at: [0, 0, 0], yaw: 0, roll: 0 }
+  m.advance(1 / FPS)
+  m.prepare('lift', box)
+  m.act()
+  m.advance(LIFTED)
+  m.command({ action: 'walk' })
+  m.advance(walks)
+  m.putDown()
+  m.advance(11)
+  expect(box.at[1]).toBeCloseTo(LARGE[1] / 2, 3)
+})
+
 describe.each(BOTH)('put down, a %s', (_, size, mass) => {
   test.each(WHO)('%s stops, sets it on the floor and stands up again with free hands', (name) => {
     const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), rig = createRig(measure(own)), m = new People(rig, own, known, drawOf(1)), box: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }, now: Now[] = []
