@@ -62,10 +62,12 @@ Time to move everybody once, in milliseconds, median and 95th percentile, throug
 | stairs | 0.45, 0.67 | 0.64, 0.96 | 1.44, 2.23 | 2.76, 4.37 | 3.94, 5.27 | 6.55, 8.34 |
 
 Three people were meant to stay under 2 ms: on stairs they do not, and running they do in the median only.
+Stairs were measured again later, twelve turns of old and new with a fifth of a core to run on: three people took 1.65 ms and 2.94, and the old engine 0.57 and 1.34.
+So the median is under 2 ms there, one step in twenty is not, and the new way costs about three times the old one.
 No phone was measured.
 
-Lifting, picking up and carrying are not in the library: no order of `do` puts weight in a hand.
-`src/motion/real/doing.ts` can lift and pick up, and only tests and films ask it to.
+No order of `do` puts weight in a hand yet.
+`src/motion/real/people.ts` can lift a box, walk with it and stop, as [carrying.md](carrying.md) says, and only tests and films ask it to.
 
 ## How a frame is made
 
@@ -78,7 +80,7 @@ It turns about the heel, lies flat, then turns about the ball.
 6. The solver turns all of it into joint angles, and a leg that cannot reach its planted foot lifts the heel or lowers the pelvis.
 
 An action is a plan of steps and goals, so one flows into the next with the position and speed it has.
-For carrying, later, a load joins the centre of mass the solver balances, and the hand goals already exist.
+A load that is carried joins the centre of mass the solver balances.
 
 ## Who changes what
 
@@ -442,7 +444,7 @@ A test holds elbows and shoulders to the speed they reach in the run of the same
 
 The balance looks a few steps ahead over the soles, but there are no real dynamics: no joint torques, no muscles, no soft tissue.
 The fingers have no grasp goals.
-Lifting a box and picking up something light are in `src/motion/real`, and the page has no button for them: nobody can walk with a load yet.
+Lifting a box, walking with it and picking up something light are in `src/motion/real`, and the page has no button for them.
 A box goes up to the shoulder along the body, turned round its own corners, and the right hand bears it from below.
 Hands stay within 5 mm of a box of 4 kg on eight people.
 Around one of 15 kg and 46 cm they are 6 to 7 mm off, and some fingers go up to 11 mm into it.
