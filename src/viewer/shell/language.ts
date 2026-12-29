@@ -20,7 +20,7 @@ const ENGLISH: Record<string, string> = {
   Preto: 'Black', 'Castanho escuro': 'Dark brown', Castanho: 'Brown', 'Castanho claro': 'Light brown', Loiro: 'Blond', Ruivo: 'Red', Grisalho: 'Gray',
   Raspado: 'Shaved', Curto: 'Short', Médio: 'Medium', Longo: 'Long', Preso: 'Tied', Tranças: 'Braids', Dreads: 'Locs',
   Máquina: 'Buzz cut', Militar: 'Crew cut', 'Crop texturizado': 'Textured crop', 'Curto natural': 'Natural short', 'Risca lateral': 'Side part', 'Penteado para trás': 'Slicked back', Topete: 'Quiff', 'Cachos com degradê': 'Curly top fade',
-  'Crespo com degradê': 'Coily fade', Pixie: 'Pixie', Bixie: 'Bixie', 'Cachos curtos': 'Short curls', 'Crespo curto': 'Short coils', 'Franja ao meio': 'Curtains', 'Solto para trás': 'Flow', Mullet: 'Mullet', Chanel: 'Bob',
+  'Crespo com degradê': 'Coily fade', Pixie: 'Pixie', Bixie: 'Bixie', 'Cachos curtos': 'Short curls', 'Crespo curto': 'Short coils', 'Franja ao meio': 'Curtains', 'Solto para trás': 'Flow', Chanel: 'Bob',
   'Chanel com franja': 'French bob', 'Long bob': 'Long bob', Shag: 'Shag', 'Cachos redondos': 'Rounded curls', 'Black power': 'Afro', 'Black power grande': 'Big afro', 'Longo solto': 'Long and loose', 'Em camadas': 'Long layers', 'Longo com franja': 'Long with bangs',
   'Wolf cut': 'Wolf cut', 'Rabo de cavalo': 'Ponytail', 'Rabo alto': 'High ponytail', Coque: 'Bun', Puff: 'Puff', 'Box braids': 'Box braids', Nagô: 'Cornrows', 'Dreads longos': 'Long locs', Twists: 'Twists',
   // when something did not load

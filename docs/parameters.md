@@ -36,7 +36,7 @@ What you leave out is drawn from the `seed`, with values that go together, so th
 | `origins.eastAsia` | Weight of this group in the blend of face shapes. | 0 or more |  | from the seed |
 | `origins.westAsia` | Weight of this group in the blend of face shapes. | 0 or more |  | from the seed |
 | `hair.type` | How the hair grows. | `straight`, `wavy`, `curly`, `coily` |  | from the seed |
-| `hair.style` | A cut by name. | `buzz`, `crewcut`, `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `curlytop`, `coilfade`, `pixie`, `bixie`, `curlycrop`, `coils`, `curtains`, `flow`, `mullet`, `bob`, `frenchbob`, `lob`, `shag`, `rounded`, `afro`, `bigafro`, `long`, `layers`, `longbangs`, `wolf`, `ponytail`, `hightail`, `bun`, `puff`, `boxbraids`, `cornrows`, `locs`, `twists` |  | from the seed |
+| `hair.style` | A cut by name. | `buzz`, `crewcut`, `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `curlytop`, `coilfade`, `pixie`, `bixie`, `curlycrop`, `coils`, `curtains`, `flow`, `bob`, `frenchbob`, `lob`, `shag`, `rounded`, `afro`, `bigafro`, `long`, `layers`, `longbangs`, `wolf`, `ponytail`, `hightail`, `bun`, `puff`, `boxbraids`, `cornrows`, `locs`, `twists` |  | from the seed |
 | `hair.length` | A length, when no style is given. | `bald`, `shaved`, `short`, `medium`, `long`, `tied`, `braids`, `locs` |  | from the seed |
 | `hair.color` | Color of the hair. | `black`, `darkbrown`, `brown`, `lightbrown`, `blond`, `red`, `gray` |  | from the seed |
 | `hair.beard` | Beard, men only. | `none`, `stubble`, `short`, `full`, `mustache`, `goatee` |  | from the seed |
@@ -51,5 +51,5 @@ The range of the weight follows from the height and the sex, and `weightLimits(p
 
 ## Hair styles
 
-These cuts look finished: `crewcut`, `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `curlytop`, `coilfade`, `pixie`, `curlycrop`, `coils`, `afro`, `bob`, `lob`, `rounded`, `long`, `boxbraids`, `cornrows`, `locs`.
+These cuts look finished: `crewcut`, `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `curlytop`, `coilfade`, `pixie`, `curlycrop`, `coils`, `afro`, `bob`, `lob`, `rounded`, `long`, `boxbraids`, `cornrows`, `locs`, `ponytail`, `bun`.
 The others work and still look rough.

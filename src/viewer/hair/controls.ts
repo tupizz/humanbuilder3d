@@ -10,7 +10,7 @@ const COLOURS = { black: 'Preto', darkbrown: 'Castanho escuro', brown: 'Castanho
 const LENGTHS: Partial<Record<Cut, string>> = { shaved: 'Raspado', short: 'Curto', medium: 'Médio', long: 'Longo', tied: 'Preso', braids: 'Tranças', locs: 'Dreads' }
 const CUTS: Record<StyleName, string> = {
   buzz: 'Máquina', crewcut: 'Militar', crop: 'Crop texturizado', brushed: 'Curto natural', sidepart: 'Risca lateral', slickback: 'Penteado para trás', quiff: 'Topete', curlytop: 'Cachos com degradê',
-  coilfade: 'Crespo com degradê', pixie: 'Pixie', bixie: 'Bixie', curlycrop: 'Cachos curtos', coils: 'Crespo curto', curtains: 'Franja ao meio', flow: 'Solto para trás', mullet: 'Mullet', bob: 'Chanel',
+  coilfade: 'Crespo com degradê', pixie: 'Pixie', bixie: 'Bixie', curlycrop: 'Cachos curtos', coils: 'Crespo curto', curtains: 'Franja ao meio', flow: 'Solto para trás', bob: 'Chanel',
   frenchbob: 'Chanel com franja', lob: 'Long bob', shag: 'Shag', rounded: 'Cachos redondos', afro: 'Black power', bigafro: 'Black power grande', long: 'Longo solto', layers: 'Em camadas', longbangs: 'Longo com franja',
   wolf: 'Wolf cut', ponytail: 'Rabo de cavalo', hightail: 'Rabo alto', bun: 'Coque', puff: 'Puff', boxbraids: 'Box braids', cornrows: 'Nagô', locs: 'Dreads longos', twists: 'Twists',
 }
