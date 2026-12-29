@@ -7,7 +7,7 @@ import type { SkinPaint } from '../skin/paint.ts'
 import { blondness, evenTone, paleness } from './color.ts'
 import { beardShare, browShade } from './facial.ts'
 import { placesOf } from './places.ts'
-import { nape, planted, scalpOf, shavedShare, whisker } from './scalp.ts'
+import { before, nape, planted, scalpOf, shavedShare, whisker } from './scalp.ts'
 import { hairSpec } from './spec.ts'
 
 /** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
@@ -17,6 +17,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const scalp = scalpOf(places, spec, person.seed)
   // Before white hair the skin itself is what a gap may show; a dark one would be a hole.
   const pale = paleness(spec.grey)
+  const gone = smoothstep(0, 0.3, spec.crown)
   // What shines back from under white hair is white. It lies in the shade of the hair, so it is never lighter than that.
   // Seen between pulled, clipped or flat hairs the colour of the hair alone would look orange on the skin.
   const flat = (spec.cut === 'medium' || spec.cut === 'long') && (spec.curl === 'straight' || spec.curl === 'wavy') && spec.parting !== null
@@ -50,7 +51,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const clear = flat || hung ? 1 - pale * bare * smoothstep(28, 45, Math.abs(q[0])) * smoothstep(22, 8, d) : 1
     const density = clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare + 12 * low, d)))
     // Where the crown has thinned single hairs stand on bare skin, and neither shade it nor light it.
-    const sown = (spec.cut === 'short' && spec.crown > 0 ? (spec.curl === 'curly' ? smoothstep(0.82, 1, scalp.density(q)) : smoothstep(0.94, 1, scalp.density(q)) * (1 - smoothstep(0, 0.15, spec.crown) * smoothstep(5, 30, q[2]) * smoothstep(52, 40, Math.abs(q[0])))) : 1) * (spec.cut === 'short' ? 1 - pale * smoothstep(5, 25, q[2]) * smoothstep(35, 50, Math.abs(q[0])) * smoothstep(26, 12, d) : 1)
+    const sown = (spec.cut === 'short' && spec.crown > 0 ? (spec.curl === 'curly' ? smoothstep(0.82, 1, scalp.density(q)) : smoothstep(0.94, 1, scalp.density(q)) * (1 - smoothstep(0, 0.15, spec.crown) * smoothstep(5, 30, q[2]) * smoothstep(52, 40, Math.abs(q[0])))) : 1) * (spec.cut === 'short' && pale && q[2] > 0 ? 1 - pale * smoothstep(35, 50, Math.abs(q[0])) * smoothstep(lerp(20, 52, gone), lerp(6, 28, gone), before(scalp, q)) : 1)
     // The first hairs of a white head stand on bare skin: painted white before the locks close over it, that is a band round the face.
     const roots = tied ? smoothstep(14, 32, d) : smoothstep(1, 8, d)
     const beard = beardShare(places, spec, p, i, person.seed)

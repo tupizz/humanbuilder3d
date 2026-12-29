@@ -67,6 +67,13 @@ export const nape = (q: V3) => smoothstep(28, 0, q[1]) * smoothstep(-10, -35, q[
 /** In front of the ear only fine hair grows: a whole lock from there would hang by itself over the cheek, or cross the ear when it is combed back. */
 export const whisker = (spec: HairSpec, q: V3) => (spec.cut === 'tied' ? smoothstep(-2, 8, q[2]) * smoothstep(42, 22, q[1]) : spec.way === 'back' ? smoothstep(-6, 2, q[2]) * smoothstep(44, 34, q[1]) : smoothstep(8, 25, q[2]) * smoothstep(spec.curl === 'curly' ? 65 : 50, 25, q[1]))
 
+/** How far the hair of the temple goes on in front of a point, mm, at most 60. The line runs nearly straight down there, so `inside` grows far too fast behind it. */
+export function before({ inside }: Pick<Scalp, 'inside'>, q: V3): number {
+  let t = 0
+  while (t < 60 && inside([q[0], q[1], q[2] + t]) > 0) t += 2
+  return t
+}
+
 /** Where long braids and locs grow, 0 over the temple in front of the ear. Cornrows run back over it. */
 export const planted = (spec: HairSpec, q: V3) => (spec.way === 'parted' ? 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1]) : 1)
 
