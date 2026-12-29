@@ -1,6 +1,7 @@
 /** An empty wish changes nothing, and every scenario puts the joints where the record has them, which tools/move-golden.ts writes. */
 import { expect, test } from 'vitest'
-import { axisAngle, rotate } from '../body/quat.ts'
+import { axisAngle, mul, rotate } from '../body/quat.ts'
+import { bone } from '../body/skeleton.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { furthest, NEAR, places, POINTS, unpack } from './golden.ts'
 import golden from './golden.json' with { type: 'json' }
@@ -37,4 +38,16 @@ test('a place that is no number is never forgotten, nor what was wrong before it
   is[50][0] += 1
   is[100][4] = NaN
   expect(furthest(is, unpack(golden.scenes.walk)).off).not.toBeLessThan(NEAR)
+})
+// no joint hangs on these, so no place moves with them
+test.each(['head', 'ball_l', 'thumb_03_r', 'index_03_l', 'ring_03_r', 'upperarm_twist_02_l'])('a turn of 1 degree in one tick shows: %s', (name) => {
+  let tick = 0
+  const is = places('walk', (m) => {
+    const frame = m.advance(1 / 60), rotations = [...frame.pose.rotations]
+    if (tick++ === 200) rotations[bone(name)] = mul(rotations[bone(name)], axisAngle([0, 1, 0], Math.PI / 180))
+    return { ...frame, pose: { ...frame.pose, rotations } }
+  }), miss = furthest(is, unpack(golden.scenes.walk))
+  expect(miss.off).toBeGreaterThan(NEAR)
+  expect(miss.point).toContain(name)
+  expect(miss.second).toBeCloseTo(200 / 60)
 })
