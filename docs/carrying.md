@@ -31,7 +31,8 @@ The table shows the change against the same person with nothing: the mean of the
 
 ## What others found
 
-We take no number, table or picture from the works in this list that have no open licence.
+From the works in this list that have no open licence we take single published numbers and no table or picture: how a strap over one shoulder changes strides and lean (Pascoe and others), and the 23 kg of NIOSH (Waters and others).
+[SOURCES.md](SOURCES.md) has a row for each.
 
 | Work | People and load | What it says | Licence |
 | --- | --- | --- | --- |
@@ -75,7 +76,7 @@ Nobody whose recording we may use was filmed from near enough to see their hands
 - While the trunk comes up a heavy box hangs on long arms. The elbows bend once the trunk leans less than 25 degrees, and the lower edges come to lie across the palms, with the box against the trunk.
 - Four recordings bend in four ways. For a heavy box we take one that brings the hands near the middle, and the widest box somebody accepts is the widest that any of the four allows.
 - A heavy box goes up at 0.8 metres a second at most and a light one at 1.5. Face and neck keep 5 cm from it all the way, but only 3 to 4 for a woman of 1.50 metres and for one of 75 with the large one: they have to bend so low to get their arms round it.
-- Until told otherwise nobody lifts more than 23 kg or 37 % of their own weight. 23 kg is the limit NIOSH recommends for work in the best of cases, and many people can lift more. The share is our choice. Whoever uses the library changes both with `lifts`.
+- Until told otherwise nobody lifts more than 23 kg or 37 % of their own weight. 23 kg is the limit NIOSH recommends for work in the best of cases, and many people can lift more. The share is our choice. `do('take')` keeps to both, and the library has no way to change them yet: only the engine has, with `lifts` of `src/motion/real/people.ts`.
 - Every finger bends until it meets the box, joint by joint.
 
 ## A box on the shoulder
@@ -92,7 +93,7 @@ They are not a measure of a box, nor of adults.
   Seen from ahead it never covers the face.
 - Two things hold it: the shoulder, and a palm that lies under its front edge with the fingers up along that face and the elbow below. From above, the middle of the box is between the two, by 2 centimetres or more on either side, or it would turn over. A test measures that on the skin of four people, with the narrowest and the widest box each of them takes, standing and walking.
 - Its near side lies against the neck and the side of the head, or 2 centimetres away at most, and the head leans away by 4 degrees whatever the box weighs.
-- A box is refused for the shoulder when it is less than 16 centimetres across, where hand and shoulder would meet, or so wide that the hand would have to go out by more than about a third of the arm: 40 centimetres for a woman of 1.50 metres, 55 for a man of two metres.
+- A box is refused for the shoulder when it is less than 16 centimetres deep, the last of the three numbers of `size`, where hand and shoulder would meet, or so wide that the hand would have to go out by more than about a third of the arm: 40 centimetres for a woman of 1.50 metres, 55 for a man of two metres.
 - The other hand stays on the box until it lies still, sinks at the side of the body, and swings after that, 3 degrees further from the body than without a load.
 - The trunk leans to the other side until both weights together are over the feet, by 8 degrees at most. The hips do the first half centimetre, and what is missing past 8 degrees. The head looks ahead.
 - If even at 8 degrees both weights together would be further aside than the hip joint, the box is refused before anybody moves, and the error says how much would do. With the limits people have here by themselves that does not happen.
@@ -138,8 +139,9 @@ We measured them where the trunk, on its way up with something in both hands, pa
 | | At 45 degrees | At 20 degrees |
 | --- | --- | --- |
 | The four lifts from the floor that ours come from (two of them never leaned as far as 45) | 46, 52 | 36, 56, 57, 60 |
-| Ten times that five workers of AndyData came up from a table, a shelf or the floor | 5 to 68, middle 36 | 17 to 112, middle 64 |
+| Ten times that five workers of [AndyData](https://zenodo.org/records/3254403) came up from a table, a shelf or the floor | 5 to 68, middle 36 | 17 to 112, middle 64 |
 
 - Four of the ten had them bent by only 5 to 28 degrees at 45, and those are the ones a heavy box of ours follows: 15 to 38 at 45 degrees.
+- We only measured those recordings, to compare. They are under CC BY 4.0, and nothing of them is in the package.
 - We did not check what each of the ten had in their hands.
 - None of them was short or old: the shortest was 1.70 metres and the oldest 38. That a short woman and somebody of 75 bring their hips up first comes from the recording they are given and not from people like them.

@@ -24,7 +24,7 @@ const DOES: Record<string, Script> = {
   hand: { from: 0, to: 40, azimuth: 8, does: [], box: 2, hand: [0.08, 0.12, 0.08] },
   'hand-ball': { from: 0, to: 40, azimuth: 8, does: [], box: 0.1, hand: [0.07, 0.07, 0.07] },
 }
-/** the library has no order for a box yet: this is the engine behind the person */
+/** older checkouts have no order of the library for a box: this is the engine behind the person */
 const engine = (h: Human) => (h as unknown as { mind: { mover: { people: Engine } } }).mind.mover.people
 /** on the shoulder the short and the old ones have no room for the large one */
 const boxOf = (kg: number, small = false): Thing => ({ size: kg > 5 && !small ? [0.46, 0.34, 0.34] : [0.32, 0.24, 0.24], mass: kg, at: [0, 0, 0], yaw: 0, roll: 0 })

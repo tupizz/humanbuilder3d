@@ -66,8 +66,7 @@ Stairs were measured again later, twelve turns of old and new with a fifth of a 
 So the median is under 2 ms there, one step in twenty is not, and the new way costs about three times the old one.
 No phone was measured.
 
-No order of `do` puts weight in a hand yet.
-`src/motion/real/people.ts` can lift a box, walk with it and stop, as [carrying.md](carrying.md) says, and only tests and films ask it to.
+`do('take')` and `do('put')` put weight in the hands: [carrying.md](carrying.md) says how people carry it.
 
 ## How a frame is made
 
@@ -474,4 +473,4 @@ A box goes up to the shoulder along the body, turned round its own corners, and 
 Hands stay within 5 mm of a box of 4 kg on eight people.
 Around one of 15 kg and 46 cm they are 6 to 7 mm off, and some fingers go up to 11 mm into it.
 A box that is too wide for the arms, or longer than 0.8 of the arm and meant for the shoulder, is refused before anybody moves, and the error says how large one may be.
-The box onto the shoulder is shown by `tools/base-movimento` alone.
+The page has no button for taking and carrying yet: `do('take')` of the library does it, and `tools/base-movimento` films it.

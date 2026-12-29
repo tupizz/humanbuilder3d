@@ -116,8 +116,14 @@ Para prender uma etiqueta nela ou seguir a pessoa com a câmera, copie `ana.at` 
 
 ```ts
 const crate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: '#b8956a' }))
+crate.visible = false
 scene.add(crate)
-studio.onFrame(() => { if (ana.has) { crate.position.set(...ana.has.at); crate.quaternion.set(...ana.has.turn) } })
+studio.onFrame(() => {
+  if (!ana.has) return
+  crate.visible = true
+  crate.position.set(...ana.has.at)
+  crate.quaternion.set(...ana.has.turn)
+})
 
 await ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } }).done
 await ana.do('walk', { to: [0, 0, 3] }).done
@@ -126,7 +132,7 @@ await ana.do('put').done
 
 `size` são a largura, a altura e a profundidade em metros, e `mass` é o peso em quilos.
 A coisa fica no chão, logo à frente dos pés, e quem desenha é você: `ana.has` diz onde ela está, desde que a pessoa vai buscá-la até ela voltar ao chão.
-Depois disso `ana.has` é `undefined`, e a caixa fica onde estava.
+Antes e depois disso `ana.has` é `undefined`. A caixa aparece quando a pessoa vai buscá-la e fica onde ela a largar.
 
 `to` diz como levar:
 
@@ -140,8 +146,12 @@ await ana.do('take', { thing: { size: [0.08, 0.12, 0.08], mass: 1 }, to: 'hand' 
 - `'shoulder'` é em um dos ombros. Quem já tem uma caixa na frente da barriga leva ao ombro com `do('take', { to: 'shoulder' })`.
 - `'hand'` serve para algo pequeno, em uma mão só.
 
-Com as duas mãos ocupadas ninguém corre, agacha ou usa a escada.
-O que for pesado ou grande demais encerra a ordem, e `job.error.message` diz até quanto a pessoa consegue.
+Com as duas mãos ocupadas ninguém corre, agacha ou usa a escada, e `speed` não faz ninguém andar mais rápido do que se anda.
+Com algo em uma mão só a pessoa corre e usa a escada, mas não agacha.
+Na escada ninguém pega nem larga nada.
+O que não dá para fazer termina como `'interrupted'`, e o que a pessoa estava fazendo continua.
+Só para a largura de uma caixa ela para antes, porque isso depende de como está de pé.
+`job.error.message` diz o motivo e, para o que é pesado ou grande demais, até quanto a pessoa consegue.
 Esses movimentos vêm com os arquivos de agachar, então `people.bring('crouch')` os busca antes.
 
 ## Correr, agachar e escadas

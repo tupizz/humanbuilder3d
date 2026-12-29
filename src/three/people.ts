@@ -234,8 +234,14 @@ export class Human {
    * What they have, from the moment they go for it until it lies on the floor again. The drawing of it is yours: put it there after every `people.update`, and leave it where it was when this is undefined.
    * @example
    * const crate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: '#b8956a' }))
+   * crate.visible = false
    * scene.add(crate)
-   * studio.onFrame(() => { if (ana.has) { crate.position.set(...ana.has.at); crate.quaternion.set(...ana.has.turn) } })
+   * studio.onFrame(() => {
+   *   if (!ana.has) return
+   *   crate.visible = true
+   *   crate.position.set(...ana.has.at)
+   *   crate.quaternion.set(...ana.has.turn)
+   * })
    * const job = ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } })
    * if (await job.done === 'interrupted') console.log(job.error?.message)
    * await ana.do('walk', { to: [0, 0, 3] }).done

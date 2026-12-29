@@ -23,17 +23,17 @@ export interface Actions {
   run: { to?: Target; heading?: number; speed?: number }
   /** Turns on the spot toward a direction or a place. */
   turn: { to: Target | number }
-  /** Goes down and stays there until told otherwise. `depth` from 0 to 1. */
+  /** Goes down and stays there until told otherwise. `depth` from 0 to 1. Not with something in their hands. */
   crouch: { depth?: number }
   /** Experimental. A flight begins ahead of the person; draw it from `human.stairs`. */
   stairs: { direction: 'up' | 'down'; riser?: number; count?: number }
   /**
    * Takes something from the floor before the feet: with both hands before the belly, on to a shoulder, or in one hand. Without `thing` it is the one they have, on its way
-   * from the belly to the shoulder. `side` is the right one unless told otherwise. What does not fit or weighs too much ends the job, and `job.error` says the limit.
+   * from the belly to the shoulder. `side` is the right one unless told otherwise. What weighs too much ends the job at once, and so does a flight of stairs: `job.error` says the limit, and what they were doing goes on. For the width of a box they stop first.
    * A lift that is under way is finished whatever comes next.
    */
   take: { thing?: Load; to?: 'belly' | 'shoulder' | 'hand'; side?: 'left' | 'right' }
-  /** Puts down on the floor before the feet what they have. */
+  /** Puts down on the floor before the feet what they have. Not on stairs. */
   put: Record<never, never>
   /** Stops and stands. */
   stop: Record<never, never>
