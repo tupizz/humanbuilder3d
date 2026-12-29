@@ -203,8 +203,8 @@ const OWN = { l: /^(hand|thumb|index|middle|ring|pinky).*_l$/, r: /^(hand|thumb|
 /** metres from the knuckles within which a hand looks for the trunk, and the most it can be away from it */
 const ROUND_HAND = 0.17, AWAY = 0.05
 
-/** How far a hand is from something, its palm and back alone, and of each of `DIGITS` the last piece and the one before it: metres, less than nothing inside. */
-export interface Gaps { hand: number; palm: number; ends: number[]; middles: number[] }
+/** How far a hand is from something, its palm and back alone, the four quarters of these (heel and knuckles, each by the index and by the little finger), and of each of `DIGITS` the last piece and the one before it: metres, less than nothing inside. */
+export interface Gaps { hand: number; palm: number; quarters: number[]; ends: number[]; middles: number[] }
 
 /** Answers how far a hand really is in a pose, point by point, from what covers the trunk or from the other arm. */
 export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk', own = OWN): (world: World, side: 'l' | 'r') => Gaps {
@@ -215,7 +215,9 @@ export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk', own = OWN)
   return (world, side) => {
     const all = skin.posed(world), at = (v: number): Vec3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
     const palm = own === OWN ? world.position[bone(`middle_01_${side}`)] : along(world.position[bone(`lowerarm_${side}`)], world.position[bone(`hand_${side}`)], 0.5), reach = (v: number, [x, y, z]: Vec3) => (all[v * 3] - x) ** 2 + (all[v * 3 + 1] - y) ** 2 + (all[v * 3 + 2] - z) ** 2, near = to[side].filter((v) => reach(v, palm) < ROUND_HAND ** 2)
-    const least = { hand: AWAY, palm: AWAY, ends: DIGITS.map(() => AWAY), middles: DIGITS.map(() => AWAY) }
+    const [wrist, middle, index, little] = ['hand', 'middle_01', 'index_01', 'pinky_01'].map((n) => world.position[bone(`${n}_${side}`)]), ahead = less(middle, wrist), across = less(little, index)
+    const quarter = (p: Vec3) => (dot(less(p, wrist), ahead) > dot(ahead, ahead) / 2 ? 2 : 0) + (dot(less(p, middle), across) > 0 ? 1 : 0)
+    const least = { hand: AWAY, palm: AWAY, quarters: [AWAY, AWAY, AWAY, AWAY], ends: DIGITS.map(() => AWAY), middles: DIGITS.map(() => AWAY) }
     for (const h of hands[side]) {
       const p = at(h)
       let far = AWAY ** 2, first = -1, second = -1
@@ -230,7 +232,11 @@ export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk', own = OWN)
       }
       const digit = DIGITS.findIndex((n) => names[h].startsWith(n)), piece = names[h].includes('_03') ? least.ends : names[h].includes('_02') ? least.middles : undefined
       least.hand = Math.min(least.hand, gap)
-      if (digit < 0) least.palm = Math.min(least.palm, gap)
+      if (digit < 0) {
+        const q = quarter(p)
+        least.palm = Math.min(least.palm, gap)
+        least.quarters[q] = Math.min(least.quarters[q], gap)
+      }
       if (piece && digit >= 0) piece[digit] = Math.min(piece[digit], gap)
     }
     return least
