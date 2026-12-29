@@ -84,6 +84,7 @@ All of this is our choice too: we have no recording of somebody who sets a box d
 - Working out how to take a box takes up to 0.6 seconds, in pieces of a few milliseconds. Meanwhile the head goes down towards the floor where the box will be, and stays on it until the hands are there. The head turns by half of the way and leaves the rest to the eyes, up to 35 degrees.
 - Where exactly a box lies on the floor is known once that is worked out: people do not step towards a box yet.
 - `putDown` is the lift backwards, by the recording the box was taken up by, and 1.25 times as slow. Somebody who walks stops first.
+- Whoever has a box can always put it down. After a walk the feet stand closer than they did for the lift, and arms that got round it then may lack a few centimetres: then one hand after the other goes further back before the box goes down.
 - A box goes on for a moment as it was going when that begins, because its owner has often just stopped.
 
 Recorded people do not agree on when the elbows bend.
