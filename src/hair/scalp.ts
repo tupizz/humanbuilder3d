@@ -255,7 +255,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return v
   })
 
-  const rim = kept((q) => (spec.crown > 0 ? smoothstep(1 - 0.96 * spec.crown * (0.5 - 0.26 * wobble(seed + 10, (q[2] - 0.8 * q[0]) / 17) - 0.1 * wobble(seed + 11, (q[0] + q[1] + q[2]) / 7)), 1, density(q)) : 1))
+  const rim = kept((q) => (spec.crown > 0 ? smoothstep(1 - 0.96 * spec.crown * (0.62 - 0.26 * wobble(seed + 10, (q[2] - 0.8 * q[0]) / 17) - 0.1 * wobble(seed + 11, (q[0] + q[1] + q[2]) / 7)), 1, density(q)) : 1))
 
   /** The front of the crown, a finger or two behind the hairline, in a blunt wedge. */
   const bangs = (q: V3) => spec.bangs !== 'none' && q[2] >= 20 && within(q) > 0
