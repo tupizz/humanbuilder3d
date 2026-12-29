@@ -75,6 +75,9 @@ export function island({ crown, curl }: HairSpec, q: V3): number {
   return smoothstep(0, 0.15, crown) * (curl === 'curly' ? smoothstep(5, 27, q[2]) : smoothstep(-12, 10, q[2])) * smoothstep(wide, wide - 14, Math.abs(q[0]))
 }
 
+/** How thin a woman's hair has got here, 0..1: most beside the parting, back to full four centimetres from it, and never along the line of the forehead. */
+export const sparse = ({ thinning }: HairSpec, { parting, inside }: Pick<Scalp, 'parting' | 'inside'>, q: V3) => Math.min(1, 2 * thinning) * smoothstep(40, 6, Math.abs(parting(q))) * smoothstep(6, 20, inside(q))
+
 /** How far the hair of the temple goes on in front of a point, mm, at most 60. The line runs nearly straight down there, so `inside` grows far too fast behind it. */
 export function before({ inside }: Pick<Scalp, 'inside'>, q: V3): number {
   let t = 0
@@ -288,7 +291,8 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     L *= 1 - spec.layers * 0.55 * smoothstep(15, 95, inside(q)) - spec.frame * 0.5 * smoothstep(10, 50, q[2])
     if (spec.fade > 0) {
       const edge = -35 + spec.fade * 75
-      L *= 0.04 + 0.96 * smoothstep(edge - 25, edge + 30, q[1] + wobble(seed + 3, q[2] / 25) * 3)
+      // No clipper leaves a line round the head: it goes up a little further here than there.
+      L *= 0.1 + 0.9 * smoothstep(edge - 58, edge + 36, q[1] + wobble(seed + 3, q[2] / 25 + q[0] / 19) * 4)
     }
     // Without a fade the hair of a man still gets shorter towards the neck, or it would end there in a step.
     if (spec.male && spec.cut === 'short' && !spec.fade) L *= lerp(1, 0.12 + 0.88 * smoothstep(2, 48, inside(q)), smoothstep(10, -15, q[2]) * smoothstep(45, 15, q[1]))

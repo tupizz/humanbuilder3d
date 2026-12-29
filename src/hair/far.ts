@@ -26,9 +26,9 @@ export function lashAt(pixel: number): Far {
   return { share: wide ** -0.7, wide }
 }
 
-/** A beard is single hairs and narrow locks alike, thinned out together. Up to a portrait they stay little wider than they are, or its locks would be grains of rice. */
+/** A beard is single hairs and patches of cut hair, thinned out together. Up to a portrait they stay about as wide as they are, or one could count them. */
 export function beardAt(pixel: number): Far {
-  const wide = Math.min(1.6, Math.max(1, pixel / 0.00012)) * Math.min(2.5, Math.max(1, pixel / 0.0005))
+  const wide = Math.min(1.25, Math.max(1, pixel / 0.0002)) * Math.min(3.2, Math.max(1, pixel / 0.0005))
   return { share: 1 / wide, wide }
 }
 

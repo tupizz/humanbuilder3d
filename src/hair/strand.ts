@@ -16,8 +16,12 @@ export interface Strand {
   ends?: number
   /** how much further than others it may move to be drawn with fewer points */
   slack?: number
+  /** lies under all others and is seen through their gaps: lit nearly as they are, or a gap would be a dark patch with a ragged edge */
+  lining?: boolean
   /** it starts at the hairline over the forehead or at the parting, where from afar a lost lock would leave a step in the line */
   lines?: boolean
+  /** cut or fine hair beside the bare line of a parting: it starts narrow, or its full width would be a step in the line */
+  narrow?: boolean
   /** in a tied head: which strip of the comb it lies in, going round the tie; those of one strip shine alike */
   strip?: number
   /** in a tied head: it hangs from the tie and is not pulled */

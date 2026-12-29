@@ -15,11 +15,13 @@ const COLOURS: Record<string, PersonPatch> = {
   'blond': { age: 30, hair: { colour: 'blond' } },
   'light brown': { age: 30, hair: { colour: 'lightbrown' } },
   'red': { age: 30, hair: { colour: 'red' } },
+  'brown': { age: 30, hair: { colour: 'brown' } },
+  'black': { age: 30, hair: { colour: 'black' } },
   'grey': { age: 60, hair: { colour: 'grey' } },
   'white': { age: 85 },
 }
 
-describe('skin under light hair', () => {
+describe('skin under hair', () => {
   for (const [name, patch] of Object.entries(COLOURS)) it(`is never lighter than the hair or the bare skin: ${name}`, () => {
     const worst: string[] = []
     for (const style of STYLE_NAMES) for (const [sex, head] of heads.entries()) {
