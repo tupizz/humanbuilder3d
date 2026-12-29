@@ -94,7 +94,7 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
   place(restSkin, restNormals)
   const rest = Float32Array.from({ length: n }, (_, v) => off(g.positions, v * 3))
   // where the cloth spans a fold, the skin it was cut from may lie beside it
-  const close = Float32Array.from(keep, (k, v) => Math.min(k, rest[v])), least = close.slice(), most = Float32Array.from(keep, (k, v) => Math.max(k, rest[v]) + SLACK)
+  const close = Float32Array.from(keep, (k, v) => Math.min(k, rest[v])), least = close.slice()
 
   /** Moves the skinned cloth `posed` over the skinned body; `settle` tells how far each vertex lies down on the skin; `apart`, 0 to 1, how far thighs that touch at rest have parted there and need cloth between them; `pressure`, 0 to 1, how hard skin that folds squeezes what is firm. */
   const fit = (posed: Float32Array, skin: Float32Array, normals: Float32Array, settle?: (v: number) => number, apart?: (v: number) => number, pressure = 0) => {
@@ -113,7 +113,7 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
         let x = 0, y = 0, z = 0
         for (let j = from; j < to; j++) { const o = list[j]; x += push[o]; y += push[o + 1]; z += push[o + 2] }
         x /= to - from; y /= to - from; z /= to - from
-        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(least[v] - gap, Math.min(0, most[v] - gap))
+        const gap = off(posed, i) + x * out[i] + y * out[i + 1] + z * out[i + 2], short = grip[v] * Math.max(least[v] - gap, Math.min(0, Math.max(keep[v], rest[v]) + SLACK - gap))
         next[i] = x + short * out[i]; next[i + 1] = y + short * out[i + 1]; next[i + 2] = z + short * out[i + 2]
       }
       ;[push, next] = [next, push]
