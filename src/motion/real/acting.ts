@@ -408,24 +408,29 @@ export class Acting extends Playing {
     }
     // the arm goes for a light thing no sooner than this, and is back by then: the hand flew the last 9 cm to its side in one tick
     if (this.kind === 'lift' && this.grasp) this.come = { begin: Math.max(-0.3, this.piece.low - 1.2), side: 0 }
-    if (this.kind === 'lift' && a.thing && this.grasp) {
-      const { deep, extra, back, spot } = this.stoop(a.thing)
-      Object.assign(this, { deep, extra, back })
-      this.spot = spot
-      // somebody heavy came down at 2.9 metres a second to lay it down, because those who were recorded rose that fast from less far down
-      const high = (t: number) => this.room.joints(this.bodyAt(t, deep, extra), this.ankles(), { l: 0, r: 0 }).shoulder[this.hand][1], { low } = this.piece
-      const fastest = (from: number, to: number) => { let most = 0; for (let t = from; t < to; t += 0.05) most = Math.max(most, Math.abs(high(t + 0.05) - high(t)) / 0.05); return most }
-      Object.assign(this.pace, { falls: fastest(low, low + 1.2) / FALLS, rises: fastest(0, low - 0.05) / FALLS })
-      let from = 0, to = this.piece.seconds
-      while (from < low - 0.1 && high(from) > high(0) - NEARLY) from += 0.02
-      while (to > low + 0.1 && high(to) > high(this.piece.seconds) - NEARLY) to -= 0.02
-      const { down, up, old: more } = BOWS, [first, then] = (a.down ? [to - low, low - from] : [low - from, to - low]).map((v) => v / (a.down ? LAYS : 1))
-      this.bows = { from, to, down: (own * down * (1 + more.down * old)) / first, up: (own * up * (1 + more.up * old)) / then }
-    }
   }
   /** What takes a while to work out: everything about what is taken. Nothing can be done with this before it is through. */
   *ready(a: Act): Work<this> {
     const { piece } = this
+    if (this.kind === 'lift' && a.thing && this.grasp) {
+      const { room } = this, own = 1 + TAKES.each * (a.calm ?? 0), old = clamp((a.age - 50) / 25, 0, 1), { deep, extra, back, spot } = yield* this.stoop(a.thing)
+      Object.assign(this, { deep, extra, back })
+      this.spot = spot
+      // somebody heavy came down at 2.9 metres a second to lay it down, because those who were recorded rose that fast from less far down
+      const high = (t: number) => this.room.joints(this.bodyAt(t, deep, extra), this.ankles(), { l: 0, r: 0 }).shoulder[this.hand][1], { low } = this.piece
+      const fastest = function* (from: number, to: number): Work<number> {
+        let most = 0
+        for (let t = from, was = high(from); t < to; t += 0.05) { const now = high(t + 0.05); most = Math.max(most, Math.abs(now - was) / 0.05); was = now; yield room.spent() }
+        return most
+      }
+      Object.assign(this.pace, { falls: (yield* fastest(low, low + 1.2)) / FALLS, rises: (yield* fastest(0, low - 0.05)) / FALLS })
+      const [stood, stands] = [high(0) - NEARLY, high(this.piece.seconds) - NEARLY]
+      let from = 0, to = this.piece.seconds
+      for (; from < low - 0.1 && high(from) > stood; from += 0.02) yield room.spent()
+      for (; to > low + 0.1 && high(to) > stands; to -= 0.02) yield room.spent()
+      const { down, up, old: more } = BOWS, [first, then] = (a.down ? [to - low, low - from] : [low - from, to - low]).map((v) => v / (a.down ? LAYS : 1))
+      this.bows = { from, to, down: (own * down * (1 + more.down * old)) / first, up: (own * up * (1 + more.up * old)) / then }
+    }
     if (this.kind === 'lift' && a.thing && !this.grasp) {
       this.slow = this.heaves = 1 + 0.6 * smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.2)
       let plan: { deep: number; extra: number; back: number; way: NonNullable<Acting['way']> } | undefined
@@ -607,14 +612,14 @@ export class Acting extends Playing {
   override get boxed() {
     return this.holding
   }
+  override get sinks() {
+    return !!this.down
+  }
   override get sees() {
     return (this.down ? this.t > this.piece.low && this.on <= 0 : this.t < this.piece.low) ? this.thing : undefined
   }
   /** how far aside of the own weight the one hand has it, metres */
   private off = 0
-  override get sinks() {
-    return !!this.down
-  }
   override get single() {
     return this.grasp && !this.down ? { grasp: this.grasp, off: this.off } : undefined
   }
@@ -746,33 +751,35 @@ export class Acting extends Playing {
   }
 
   /** On both feet to something light on the floor, for whoever does not trust one leg: hips down and trunk ahead until the right arm has the last of the way. */
-  private stoop(thing: Thing): { deep: number; extra: number; back: number; spot: Vec3 } {
+  private *stoop(thing: Thing): Work<{ deep: number; extra: number; back: number; spot: Vec3 }> {
     const { piece, room, leg: L } = this, g = this.hand, feet = this.ankles(), { l, r } = piece.stands, yaw = { l: l.at(-1)!.yaw, r: r.at(-1)!.yaw }, low = piece.low, middle = (feet.l[2] + feet.r[2]) / 2, half = thing.size[1] / 2, ahead = thing.size[this.grasp!.yaw ? 0 : 2] / 2
     const toes = Math.max(...SIDES.flatMap((s) => piece.stands[s].map((f) => f.z + this.shape.toe * Math.cos(f.yaw))))
-    const bent = (aside: number, most: number) => {
+    const one = this
+    function* bent(aside: number, most: number): Work<{ deep: number; extra: number; back: number; spot: Vec3; lacks: number }> {
       // before the toes, between the feet and nearer to the hand that takes it
-      const spot: Vec3 = [feet[g][0] + (g === 'l' ? 1 : -1) * aside, half, toes + ahead + 0.05], off = this.pinched(0), wrist = spot.map((v, k) => v - off[k]) as Vec3
-      const lacks = (deep: number, extra: number, back: number) => { const s = room.joints(this.bodyAt(low, deep, extra, back), feet, yaw).shoulder[g]; return Math.hypot(...s.map((v, k) => v - wrist[k])) - 0.95 * room.reach }
+      const spot: Vec3 = [feet[g][0] + (g === 'l' ? 1 : -1) * aside, half, toes + ahead + 0.05], off = one.pinched(0), wrist = spot.map((v, k) => v - off[k]) as Vec3
+      const lacks = (deep: number, extra: number, back: number) => { const s = room.joints(one.bodyAt(low, deep, extra, back), feet, yaw).shoulder[g]; return Math.hypot(...s.map((v, k) => v - wrist[k])) - 0.95 * room.reach }
       let deep = LOWEST, extra = 0, back = 0
-      const bends = () => {
-        deep = LOWEST
-        if (this.bend(deep, extra, back).knee <= most) return
-        let high = LOWEST
-        deep = 0.9
-        for (let i = 0; i < 9; i++) { const mid = (high + deep) / 2; if (this.bend(mid, extra, back).knee > most) high = mid; else deep = mid }
+      // as low as those knees let the hips come with the trunk that far ahead
+      const bends = (extra: number) => {
+        if (one.bend(LOWEST, extra, back).knee <= most) return LOWEST
+        let high = LOWEST, deep = 0.9
+        for (let i = 0; i < 9; i++) { const mid = (high + deep) / 2; if (one.bend(mid, extra, back).knee > most) high = mid; else deep = mid }
+        return deep
       }
       for (let turn = 0; turn < 4; turn++) {
-        for (extra = 0, bends(); extra < 1.6 && lacks(deep, extra, back) > 0; bends()) extra += 0.02
-        back = clamp(back + 1.15 * (room.weight(this.bodyAt(low, deep, extra, back), feet, yaw, wrist, 0) - middle - this.shape.ball * 0.6), 0, 0.3 * L)
+        extra = 0.02 * (yield* first(80, (i) => lacks(bends(0.02 * i), 0.02 * i, back) <= 0, room.spent))
+        deep = bends(extra)
+        back = clamp(back + 1.15 * (room.weight(one.bodyAt(low, deep, extra, back), feet, yaw, wrist, 0) - middle - one.shape.ball * 0.6), 0, 0.3 * L)
       }
       return { deep, extra, back, spot, lacks: lacks(deep, extra, back) }
     }
     // whoever is heavy or old bends the knees little more than halfway, the trunk goes down for the rest, and the heels stay on the floor: our choice.
     // Arms too short for that have it nearer to the foot, and then the knees bend a little further: with more the other shoulder came down on its knee, and that hand had no room on the thigh
-    let best = bent(ASIDES[0], STOOPS)
+    let best = yield* bent(ASIDES[0], STOOPS)
     for (const [aside, more] of [[ASIDES[1], 0], [ASIDES[2], 0], [ASIDES[1], 1.7]]) {
       if (best.lacks < 0.004) break
-      best = bent(aside, STOOPS + more * deg)
+      best = yield* bent(aside, STOOPS + more * deg)
     }
     const { deep, extra, back, spot } = best
     return { deep, extra, back, spot }
