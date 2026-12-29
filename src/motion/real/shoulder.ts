@@ -77,6 +77,8 @@ const RIDES = 30, GIVES = 22, KEEPS = 34
 const STEADY = [['side', 'list', -1], ['flex', 'tilt', 1], ['twist', 'turn', 1]] as const, SWINGS = 15
 /** How much of what the chest and the head rock from side to side with every step is left with a box between shoulder and head, about where it is over `long` seconds: all of it took the neck an inch up and down beside the box, and the head into it. Our choice. */
 const ROCKS = { left: 0.25, head: 0.25, long: 1.6 }
+/** The furthest the head turns towards a box beside it. Whoever turns on the spot looks 20 degrees ahead of the chest, which put the face 14 to 28 mm into the box on that side; they turn chest and head together instead. Our choice. */
+const LOOKS = 4 * deg
 
 /** how far the knees have given `t` seconds after the box set off: before it is sent over the shoulder, and a little as its weight comes down there, but not as it is taken off again */
 export function dips(t: number, down = false): number {
@@ -219,6 +221,8 @@ export class Shouldered {
     const out = { ...b }
     out.twist *= 1 - TURNS * this.much * gentle(this.t / 0.9)
     bears(out, this.lies.side, this.lies.lean, { trunk: 1, head: 1, arm: 1, free: 1 })
+    const g = this.lies.side === 'r' ? -1 : 1, chest = out.turn + out.twist, to = g * wrap(out.face - chest)
+    if (to > 0) out.face = chest + g * LOOKS * Math.tanh(to / LOOKS)
     return out
   }
   /** a body that already does what is for the box, without that */
@@ -235,11 +239,12 @@ export class Shouldered {
   reach() {}
   hold(pose: Solved, _: Vec3, heading: number, dt: number): Partial<Record<Side, Hold>> {
     const { thing, lies, borne, felt } = this, q = pose.world.rotation[bone('spine_03')], p = pose.world.position[bone('spine_03')], on = rotate(q, this.from), h = this.heading
-    follow(h, h.x + wrap(this.faces(pose) - h.x), RIDES / 2, dt)
-    const over = rotate(ry(h.x), this.over), at = p.map((v, i) => { const b = borne[i]; const gives = i === 1 ? GIVES : KEEPS; felt[i] += (v + on[i] - felt[i]) * (1 - Math.exp(-gives * dt)); return follow(b, felt[i], RIDES, dt) + (2 / RIDES + 1 / gives) * b.v + over[i] }) as Vec3
+    // where it would be without the delay: in a turn on the spot it came 7 degrees after the chest, into the face
+    const yaw = follow(h, h.x + wrap(this.faces(pose) - h.x), RIDES / 2, dt) + (4 / RIDES) * h.v
+    const over = rotate(ry(yaw), this.over), at = p.map((v, i) => { const b = borne[i]; const gives = i === 1 ? GIVES : KEEPS; felt[i] += (v + on[i] - felt[i]) * (1 - Math.exp(-gives * dt)); return follow(b, felt[i], RIDES, dt) + (2 / RIDES + 1 / gives) * b.v + over[i] }) as Vec3
     this.goes = at.map((v, i) => (v - thing.at[i]) / dt) as Vec3
     thing.at = at
-    thing.yaw = h.x + this.turn
+    thing.yaw = yaw + this.turn
     return { [lies.side]: held(thing, heading, lies) }
   }
 }
