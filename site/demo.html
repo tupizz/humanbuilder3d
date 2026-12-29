@@ -26,10 +26,10 @@
       <canvas></canvas>
       <img id="poster" src="/src/viewer/shell/first.webp" alt="" fetchpriority="high" />
       <script>
-        // another person, another tab or a still moment has no picture
-        if (location.search.replace(/^\?(gl=1|lang=\w+)?$/, '')) document.querySelector('#poster').remove()
-        // the page shows all its tabs when the address names one
+        // another person, another tab or a still moment has no picture; the page itself writes view=person into the address
         const asked = new URLSearchParams(location.search)
+        if ([...asked].some(([name, value]) => name !== 'gl' && name !== 'lang' && !(name === 'view' && value === 'person'))) document.querySelector('#poster').remove()
+        // the page shows all its tabs when the address names one
         if (!asked.has('view')) asked.set('view', 'person'), history.replaceState(null, '', `?${asked}`)
       </script>
       <div id="tabs"></div>

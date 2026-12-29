@@ -2,7 +2,7 @@
 import { program } from './code.ts'
 import { copy } from './copy.ts'
 import { createMaking, steady } from './home/making.ts'
-import { prepareAll } from '../src/viewer/shell/ready.ts'
+import { prepareAll, uncovered } from '../src/viewer/shell/ready.ts'
 import { locale } from '../src/viewer/shell/language.ts'
 import { personAt } from '../src/viewer/shell/store.ts'
 
@@ -43,6 +43,11 @@ if (cover && portuguese()) {
   cover.querySelector('.failed button')!.textContent = 'Tentar de novo'
 }
 
+/** Whether the picture and the lines are those of who comes. site/demo.html takes the picture away for anybody else. */
+const theirs = !!document.querySelector('#poster')
+
+/** Milliseconds in which the cover goes, as in site/demo.css. */
+const FADE = 350
 /** Milliseconds that a tap on the tab Life may take before the loading shows. */
 const SOON = 250
 /** Whoever taps on Life before its three people are ready sees the same loading in front of the one who was there, below the tabs, until the three are drawn. */
@@ -61,8 +66,9 @@ function coverLife(): void {
     filled.observe(panel, { childList: true })
     drawn.observe(stage, { childList: true, subtree: true, attributeFilter: ['class'] })
     const later = setTimeout(() => {
-      // the picture is that of the first person, and others are coming
-      for (const part of cover.querySelectorAll<HTMLElement>('.clip, .shade')) part.hidden = true
+      // picture and lines are those of the first person, and others are coming: only the line that rises goes over the one who is there
+      cover.querySelectorAll('.clip, .shade, .bones').forEach((part) => part.classList.add('none'))
+      cover.classList.add('making')
       stage.insertBefore(cover, tabs)
       createMaking(cover).progress({ part: 'all', share: 0 })
       void cover.offsetWidth
@@ -90,8 +96,13 @@ async function open(): Promise<void> {
     making.progress({ part: 'all', share: 0 })
     await Promise.race([prepareAll(({ share }) => making.progress({ part: 'all', share })), making.patience()])
     await steady(making.progress)
+    if (!theirs) cover.classList.remove('making')
     await making.done()
+    // nobody else is seen with the lines of the first person over them
+    if (!theirs) await Promise.all(cover.querySelector('.bones')!.getAnimations().map((end) => end.finished))
     cover.classList.add('over')
+    // the person moves once the picture has gone, so that nobody is seen twice
+    setTimeout(uncovered, FADE)
     cover.addEventListener('transitionend', ({ target }) => { if (target === cover && cover.classList.contains('over')) cover.remove() })
     making.ended(true)
     coverLife()

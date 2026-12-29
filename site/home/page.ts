@@ -10,7 +10,7 @@ import { FIRST } from './first.ts'
 
 const media = (name: string) => existsSync(join(import.meta.dirname, '../media', name))
 /** Where the person of the picture stands in it: written by site/media.ts together with the picture. */
-interface Figure { width: number; height: number; top: number; feet: number; bones: string }
+interface Figure { width: number; height: number; hair: number; top: number; feet: number; bones: string }
 const figure = () => JSON.parse(readFileSync(join(import.meta.dirname, 'figure.json'), 'utf8')) as Figure
 
 const WORDS = {
@@ -78,7 +78,7 @@ export function homePage(lang: Lang): string {
     <script type="module" src="/site/home/home.ts"></script>`,
     body: `
     <main id="main">
-      <section class="hero" style="--top:${(f.top / f.height).toFixed(4)};--feet:${(f.feet / f.height).toFixed(4)};--shape:${f.width}/${f.height}">
+      <section class="hero" style="--top:${(f.hair / f.height).toFixed(4)};--feet:${(f.feet / f.height).toFixed(4)};--shape:${f.width}/${f.height}">
         <div class="stage">
           <div class="figure" aria-hidden="true">
             <img class="shade" src="/site/media/first.webp" alt="" />
