@@ -32,3 +32,9 @@ test('a wrist turned by 2 degrees in one tick shows, whatever way it turns', () 
     expect(miss.off).toBeGreaterThan(NEAR)
   }
 })
+test('a place that is no number is never forgotten, nor what was wrong before it', () => {
+  const is = walk()
+  is[50][0] += 1
+  is[100][4] = NaN
+  expect(furthest(is, unpack(golden.scenes.walk)).off).not.toBeLessThan(NEAR)
+})

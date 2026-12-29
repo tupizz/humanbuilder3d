@@ -41,13 +41,14 @@ export function unpack(text: string): Float64Array[] {
 }
 
 export interface Miss { point: string; second: number; off: number; from: Vec3; to: Vec3 }
-/** The point that is furthest from the record, metres, and when. */
+/** The point that is furthest from the record, metres, and when; the first that is no number, if there is one. */
 export function furthest(is: readonly Float64Array[], was: readonly Float64Array[]): Miss {
   if (is.length !== was.length) throw new RangeError(`the scene is ${is.length} ticks long, and was ${was.length}`)
   let most: Miss = { point: POINTS[0], second: 0, off: 0, from: [0, 0, 0], to: [0, 0, 0] }
   is.forEach((t, i) => POINTS.forEach((point, k) => {
     const to = [...t.subarray(3 * k, 3 * k + 3)] as Vec3, from = [...was[i].subarray(3 * k, 3 * k + 3)] as Vec3, off = Math.hypot(...to.map((v, c) => v - from[c]))
-    if (!(off <= most.off)) most = { point, second: i / 60, off, from, to }
+    // what is no number is further than anything, and stays
+    if (!Number.isNaN(most.off) && !(off <= most.off)) most = { point, second: i / 60, off, from, to }
   }))
   return most
 }
