@@ -65,6 +65,8 @@ const NEAR: Record<string, Near> = {
   'proportions.arms': { bone: 'pelvis', move: [0, 0.03, 0], height: 1.08, side: 0, tall: 240, line: { bone: 'middle_03_l', down: 0.025 } },
   'proportions.neck': { bone: 'neck_01', move: [0, 0.05, 0.03], height: 0.34, side: 20, tall: 170, hold: true },
 }
+/** Metres from where somebody walks to at which they are photographed: in the middle of a step, and of the picture. */
+const STEP = 0.5
 /** `[options, x, facing]` for each person, then where the camera looks. */
 const SCENES: Record<string, { size: [number, number]; people: unknown[]; look: [number[], number, number] }> = {
   bodies: {
@@ -211,7 +213,7 @@ try {
     }
   }
   // the examples as they are, with the library of this checkout; REACT is a folder where react-three-fiber was installed, for the one that uses it
-  if (wants('examples')) for (const name of ['vite', 'own-lights', 'react-three-fiber', 'next', 'html']) {
+  if (wants('examples')) for (const name of ['vite', 'own-lights', 'react-three-fiber', 'next', 'html'].filter((name) => wanted.every((w) => w === 'examples') || wanted.includes(name))) {
     const react = process.env.REACT, reacts = name === 'react-three-fiber' || name === 'next', root = name === 'next' ? join(import.meta.dirname, '../out/next-picture') : join(import.meta.dirname, '../examples', name)
     if (reacts && !react) continue
     if (name === 'next') {
@@ -223,15 +225,33 @@ try {
       root, configFile: false, logLevel: 'error', cacheDir: join(import.meta.dirname, '../out/vite', name), server: { port: 0, host: '127.0.0.1', fs: { strict: false } },
       resolve: { alias: [
         { find: /^humanbuilder3d\/early$/, replacement: join(import.meta.dirname, '../src/early.ts') },
-        { find: /^humanbuilder3d\/three$/, replacement: join(import.meta.dirname, '../src/three/index.ts') },
+        { find: /^humanbuilder3d\/three$/, replacement: join(import.meta.dirname, 'seen.ts') },
         ...(reacts ? [{ find: /^(react|react-dom|@react-three\/fiber)(\/.*)?$/, replacement: `${react}/node_modules/$1$2` }] : []),
       ], dedupe: ['three'] },
     })
     await own.listen()
     const page = await browser.newPage({ viewport: { width: 900, height: 600 }, deviceScaleFactor: 1.6 })
     page.on('pageerror', (e) => console.error(name, e.message))
+    // the time of the page goes on by a sixtieth of a second a picture, however long a picture takes, and stops for good at the moment chosen
+    await page.addInitScript(({ people, to, left, walks }) => {
+      const page = window as unknown as { PEOPLE?: { humans: Map<string, { at: number[]; speed: number }> }; HELD?: boolean }, next = requestAnimationFrame.bind(window)
+      let now = 0, last = 0
+      const there = () => {
+        const all = [...page.PEOPLE?.humans.values() ?? []]
+        return all.length === people && all.some(({ at, speed }) => Math.hypot(at[0] - to[0], at[2] - to[1]) < left && (walks || speed < 0.01))
+      }
+      window.requestAnimationFrame = (draw) => next((real) => {
+        if (real !== last) {
+          last = real
+          page.HELD ||= there()
+          if (!page.HELD) now += 1000 / 60
+        }
+        draw(now)
+      })
+    }, name === 'own-lights' || name === 'react-three-fiber' ? { people: 2, to: [-0.2, 0.6], left: 0.45, walks: false } : { people: 1, to: [0.4, 0.2], left: STEP, walks: true })
     await page.goto(own.resolvedUrls!.local[0])
-    await page.waitForTimeout(14_000)
+    await page.waitForFunction('window.HELD', undefined, { timeout: 200_000 })
+    await page.waitForTimeout(500)
     webp(`example-${name}.webp`, await page.screenshot(), 80)
     await page.close()
     await own.close()
