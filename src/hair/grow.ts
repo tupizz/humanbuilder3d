@@ -219,7 +219,27 @@ const HANGS = 62
 /** Does any of it hang below the ears? */
 export const hangs = (spec: HairSpec) => Math.max(spec.top, spec.side, spec.nape) > HANGS
 
-export function growHead(g: Growth): Strand[] {
+/** The draw of a single hair that turns white before all others: the shader takes the part of 7.31 times it past the point. */
+const WHITENS = 0.1354
+
+/** The first white hairs are seen one by one, and more of them at the temples: some of the single hairs there are, and some that run along with a lock. */
+function firstWhites(g: Growth, strands: Strand[]): Strand[] {
+  const { spec, scalp } = g, random = createRng(g.seed, 'hair.white'), few = spec.grey * smoothstep(0.7, 0.4, spec.grey)
+  if (!few) return strands
+  const at = (q: V3) => 0.12 + 0.88 * smoothstep(30, 50, Math.abs(q[0])) * smoothstep(-20, 10, q[2])
+  const singles = strands.filter((s) => s.column === Column.hair), locks = strands.filter((s) => s.column < Column.hair && s.points.length > 6)
+  const first = (s: Strand) => scalp.local([s.points[0], s.points[1], s.points[2]])
+  for (const s of singles) if (random.next() < few * at(first(s))) s.random = WHITENS
+  const added = spec.cut === 'braids' || spec.cut === 'locs' ? [] : locks.filter((s) => random.next() < ((3000 * few) / locks.length) * at(first(s))).map((s): Strand => {
+    const away = [0, 1, 2].map(() => 0.35 * s.width * random.normal())
+    return { ...s, points: s.points.map((v, i) => v + away[i % 3] * Math.min(1, i / 9)), width: 0.1 / 2000, column: Column.hair, from: 0, tip: 0.3, random: WHITENS, ends: undefined }
+  })
+  return [...strands, ...added]
+}
+
+export const growHead = (g: Growth): Strand[] => firstWhites(g, growAll(g))
+
+function growAll(g: Growth): Strand[] {
   const { spec } = g
   if (spec.style === 'cornrows') return growRows(g)
   if (spec.cut === 'braids' || spec.cut === 'locs') return growRopes(g)
@@ -1073,9 +1093,6 @@ function fineHairs(g: Growth, push: ReturnType<typeof collector>['push'], random
   }
 }
 
-/** The draw of a single hair that turns white before all others: the shader takes the part of 7.31 times it past the point. */
-const WHITENS = 0.1354
-
 /** Cut hair: locks that lie over one another where it is long enough, patches of clipped hair where it is not. */
 function growShort(g: Growth): Strand[] {
   const { spec, scalp, field, at } = g
@@ -1260,12 +1277,6 @@ function growShort(g: Growth): Strand[] {
     const points = path(root, length, tallAt(q, length) * (curly ? 0.6 + 0.5 * random.next() ** 4 : 0.5 + 0.5 * random.next() ** 8), Math.max(3, Math.round(length / 6)), 0.6, 0.45 * random.normal())
     if (spec.way === 'forward' || !overFace(g, points)) push(round(points), 0.11, Column.hair, 0, 0.3), (out[out.length - 1].slack = standing(points) ? fine(length) : 3)
   }
-  // The first white hairs are seen one by one, and more of them at the temples.
-  if (!curly) for (const { root, q } of spread(g, 9000 * spec.grey * smoothstep(0.7, 0.4, spec.grey), 'hair.white', (q) => (0.12 + 0.88 * smoothstep(30, 50, Math.abs(q[0])) * smoothstep(-20, 10, q[2])) * scalp.density(q) ** (bald ? 6 : 1) * smoothstep(2, 8, scalp.inside(q)))) {
-    const length = lengthAt(q) * (0.8 + 0.4 * random.next())
-    const points = path(root, length, tallAt(q, length) * (0.7 + 0.3 * random.next()), Math.max(3, Math.round(length / 6)), 0.6, 0.3 * drift(noise + 3, q, 17) + 0.25 * random.normal())
-    if (spec.way === 'forward' || !overFace(g, points)) push(round(points), 0.1, Column.hair, 0, 0.3), (out[out.length - 1].random = WHITENS)
-  }
   for (const { root, q } of spread(g, 10100, 'hair.front', (q) => { const d = scalp.inside(q); return d > -4 && d < 14 && lengthAt(q) > CUT * 0.6 ? 0.7 * smoothstep(-4, 5, d) : 0 }, g.edge)) {
     const length = curly ? 2 + 3.5 * random.next() * smoothstep(-4, 8, scalp.inside(q)) : lengthAt(q) * (0.25 + 0.75 * random.next() * behind(q) + 0.2 * random.next())
     const points = walk(g, root, length, tallAt(q, length) * (0.2 + 0.7 * random.next()), length < 20 ? 2 : Math.round(length / 6), 0.6, 0.3 * drift(noise + 3, q, 17) + 0.35 * random.normal())
@@ -1309,7 +1320,7 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
       // The last ones are the finest, or they would be dark dots on the forehead.
       const last = smoothstep(0, 9, scalp.inside(q)) * smoothstep(0.1, 0.6, scalp.density(q))
       // Four on one spot would be a little island where the next is far away.
-      const apart = lerp(6, 1.4, smoothstep(0, 0.6, scalp.density(q))) 
+      const apart = lerp(6, 1.4, smoothstep(0, 0.6, scalp.density(q)))
       for (let i = 0; i < 4; i++) push(laid(walk(g, beside(root, apart, random), hair * (g.spec.curl === 'curly' ? 0.45 : 1) * (0.6 + 0.5 * random.next()), 1 + random.next(), 1, 0.2, 0.4 * random.normal())), 0.035 + 0.065 * last, Column.hair, 0, 0.3)
       continue
     }
