@@ -82,6 +82,9 @@ export function before({ inside }: Pick<Scalp, 'inside'>, q: V3): number {
   return t
 }
 
+/** 1 at the edge of the temple to 0 three centimetres behind it, in short hair that is combed back: every lock runs away from there, so only cut hair covers it. */
+export const temple = (spec: HairSpec, scalp: Pick<Scalp, 'inside'>, q: V3): number => (spec.cut === 'short' && spec.way === 'back' && spec.crown === 0 && Math.abs(q[0]) > 35 && q[2] > -10 ? smoothstep(35, 48, Math.abs(q[0])) * smoothstep(32, 14, before(scalp, q)) : 0)
+
 /** Where long braids and locs grow, 0 over the temple in front of the ear. Cornrows run back over it. */
 export const planted = (spec: HairSpec, q: V3) => (spec.way === 'parted' ? 1 - smoothstep(-4, 6, q[2]) * smoothstep(66, 56, q[1]) : 1)
 
