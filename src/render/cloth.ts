@@ -274,8 +274,10 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     prepare: () => void prepare(),
     hang: (as) => void (hung = as),
     learn(moves) {
-      if (laid) start = laid.slice()
-      stood = borrowed ? undefined : last?.pose
+      // on a body that was reshaped the shift is what makes them fit, and it stays
+      const reshaped = base !== lay
+      if (laid && !reshaped) start = laid.slice()
+      stood = borrowed || reshaped ? undefined : last?.pose
       borrowed = false
       hung = undefined
       learn(moves)
