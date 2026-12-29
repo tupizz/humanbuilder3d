@@ -4,6 +4,7 @@
  *   node tools/base-movimento/film.ts --join a,b,c <name>   scenes one after the other  ->  out/base-movimento/<name>.mp4
  *   node tools/base-movimento/film.ts <scene> --strip <from> <step>   a dense strip of frames as one picture
  */
+import { rotate } from '../../src/body/quat.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import type { Command, Frame } from '../../src/motion/mover.ts'
@@ -127,7 +128,7 @@ function floorMesh(ground: (x: number, z: number) => number, z0: number, wide: n
 /** A cardboard box with dark seams, or a ball. */
 export function thingMesh(o: Thing): PreviewMesh {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [], c = Math.cos(o.yaw), s = Math.sin(o.yaw), cr = Math.cos(o.roll), sr = Math.sin(o.roll)
-  const put = (x: number, y: number, z: number) => { const a = x * cr - y * sr, b = x * sr + y * cr; positions.push(o.at[0] + a * c + z * s, o.at[1] + b, o.at[2] - a * s + z * c) }
+  const put = (x: number, y: number, z: number) => { if (o.turn) return void positions.push(...rotate(o.turn, [x, y, z]).map((v, k) => v + o.at[k])); const a = x * cr - y * sr, b = x * sr + y * cr; positions.push(o.at[0] + a * c + z * s, o.at[1] + b, o.at[2] - a * s + z * c) }
   const [w, h, d] = o.size.map((v) => v / 2)
   if (o.round) {
     const N = 14, M = 9
