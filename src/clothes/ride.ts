@@ -49,8 +49,16 @@ function* evener(rest: Float32Array, firm: Float32Array, tie: Tie) {
     const c = A.map((row, i) => row[4] / row[i])
     kin.push({ v: v * 3, from, share: g.map((w, k) => w * (c[0] + c[1] * d[k][0] + c[2] * d[k][1] + c[3] * d[k][2])) })
   }
-  const who = Uint32Array.from(kin, (q) => q.v), ends = new Uint32Array(kin.length + 1), from = Uint32Array.from(kin.flatMap((q) => q.from)), share = Float32Array.from(kin.flatMap((q) => q.share)), bow = new Float32Array(kin.length * 3), to = bow.slice()
+  yield
+  const who = Uint32Array.from(kin, (q) => q.v), ends = new Uint32Array(kin.length + 1), bow = new Float32Array(kin.length * 3), to = bow.slice()
   kin.forEach((q, n) => (ends[n + 1] = ends[n] + q.from.length))
+  const from = new Uint32Array(ends[kin.length]), share = new Float32Array(from.length)
+  for (const [n, q] of kin.entries()) {
+    if (n % 256 === 0) yield
+    from.set(q.from, ends[n])
+    share.set(q.share, ends[n])
+  }
+  yield
   const gathered = (p: Float32Array) => {
     for (let n = 0; n < who.length; n++) {
       let x = 0, y = 0, z = 0
