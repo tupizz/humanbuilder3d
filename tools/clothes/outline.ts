@@ -1,5 +1,5 @@
 /** The outline of a shirt that somebody wears: what a picture from the front and from the side shows of it, and what the arms do to it. */
-import { ARM, shareOf } from '../../src/clothes/drape.ts'
+import { ARM, shareOf, turnOf } from '../../src/clothes/drape.ts'
 import type { Dressed } from './clay.ts'
 import { DATA } from '../preview/subjects/learned.ts'
 
@@ -40,4 +40,21 @@ export function trunk(d: Dressed, pose: string) {
   const pelvis = q.world.position[1], axis: [number, number] = [pelvis[0], pelvis[2]], levels = Math.max(3, Math.floor((high - low) / STEP))
   const cloth = outline(q.shirt, open, on, low, levels, axis), skin = outline(q.bare, DATA.worn.indices, (v) => arm[v] < 0.1, low, levels, axis), under = outline(q.trousers, d.trousers.indices.subarray(0, d.trousers.outerIndices), () => true, low, levels, axis)
   return { q, low, levels, cloth, skin, under, hollows: [0, 1, 2].map((k) => hollow(cloth.map((l) => l[k]))) }
+}
+
+/** How deep the bare skin of an arm stands in the side of the shirt at most, metres. */
+export function armIn(d: Dressed, pose: string): number {
+  const { bare, shirt, world } = d.pose(pose), [cx, , cz] = world.position[1], arm = shareOf(d.f.joined, ARM), idx = d.shirt.indices, own = d.shirt.arm, TURNS = 180, FINE = 8
+  const at = (x: number, y: number, z: number) => Math.round(y / STEP) * TURNS + ((Math.round(turnOf(x - cx, z - cz) * TURNS) + TURNS) % TURNS), far = new Map<number, number>()
+  for (let t = 0; t < d.shirt.outerIndices; t += 3) {
+    const v = [idx[t], idx[t + 1], idx[t + 2]]
+    if (v.some((k) => own[k] > 0.1)) continue
+    for (let a = 0; a <= FINE; a++) for (let b = 0; b <= FINE - a; b++) {
+      const w = [a / FINE, b / FINE, 1 - (a + b) / FINE], [x, y, z] = [0, 1, 2].map((k) => w[0] * shirt[v[0] * 3 + k] + w[1] * shirt[v[1] * 3 + k] + w[2] * shirt[v[2] * 3 + k]), k = at(x, y, z)
+      far.set(k, Math.max(far.get(k) ?? 0, Math.hypot(x - cx, z - cz)))
+    }
+  }
+  let most = 0
+  for (let v = 0; v < arm.length; v++) if (arm[v] > 0.98 && !d.shirt.under[v]) most = Math.max(most, (far.get(at(bare[v * 3], bare[v * 3 + 1], bare[v * 3 + 2])) ?? 0) - Math.hypot(bare[v * 3] - cx, bare[v * 3 + 2] - cz))
+  return most
 }

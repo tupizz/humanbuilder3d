@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { dress } from '../../tools/clothes/clay.ts'
-import { trunk } from '../../tools/clothes/outline.ts'
+import { armIn, trunk } from '../../tools/clothes/outline.ts'
 
 /** the first person of the site; women and men from lean to heavy, their fat on the hips (0) and on the belly (1) */
 const PEOPLE = {
@@ -21,5 +21,10 @@ describe('a shirt on somebody who stands and walks', () => {
       if (name.endsWith('belly')) expect(cloth[most][1] - skin[most][1], pose).toBeLessThan(0.03)
       expect(Math.min(...cloth.map((l, i) => l[1] - skin[i][1])), pose).toBeGreaterThan(0.003)
     }
+  })
+  // skin and trousers leave the shirt less room on whoever is heavy
+  for (const [name, query, most] of [['first of the site', PEOPLE['first of the site'], 0.01], ['man, belly', PEOPLE['man, belly'], 0.022], ['heavy man, hips', 's=3&sx=1&a=35&h=1.76&f=0.36&m=22&fp=0', 0.027], ['heavy woman, belly', PEOPLE['heavy woman, belly'], 0.024]] as const) test(`${name}: an arm that hangs presses the shirt in`, () => {
+    const worn = dress(query)
+    for (const pose of ['ease', 'walk1']) expect(armIn(worn, pose), pose).toBeLessThan(most)
   })
 })
