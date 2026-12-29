@@ -291,7 +291,10 @@ export class People {
     const still = this.standing || !!this.laden && !!acting, plays = this.source !== this.walking, { state } = this.frame
     // the newest wish takes the place of one that still waits, unless it only says which way
     if (c.action !== 'turn') this.later.splice(0, Infinity, ...this.later.filter((q) => q.action === 'turn' && this.spare))
-    if (this.spare || (plays && !still)) return void (this.spare || c.action !== 'stop' ? this.later.push(c) : 0)
+    const later = () => { if (c.action === 'turn') this.later.splice(0, Infinity, ...this.later.filter((q) => q.action !== 'turn')); this.later.push(c) }
+    if (this.spare || (plays && !still)) return void (this.spare || c.action !== 'stop' ? later() : 0)
+    // who is about to stop does that first and turns on the spot
+    if (this.waiting && c.action === 'turn') return later()
     this.waiting = false
     if (still) {
       if (c.action === 'stop' && plays) return

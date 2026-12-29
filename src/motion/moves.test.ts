@@ -290,3 +290,25 @@ describe('what is taken and put down', () => {
     expect(thing.at[1]).toBeGreaterThan(low + 0.3)
   })
 })
+
+// Told to stop and to face another way at once, as whoever sends somebody to a place does, they walked on: the second order took back a stop that still waited for the right foot.
+describe('stop and face that way', () => {
+  test.each(['walk', 'run'] as const)('out of a %s they stop and stand facing it', async (action) => {
+    const s = server(), from = curves(files, s.get)
+    await s.open()
+    await from.bring('walk')
+    for (const after of [2, 2.2, 2.4, 2.6]) {
+      const m = someone(from)
+      m.command({ action })
+      for (let i = 0; i < after * 60; i++) m.advance(1 / 60)
+      const [x, , z] = m.current.com
+      m.command({ action: 'stop' })
+      // some say it once, some in every tick
+      for (let i = 0; i < 480; i++) { if (i === 0 || (after > 2.3 && i < 200)) m.command({ action: 'turn', heading: 2 }); m.advance(1 / 60) }
+      expect(m.current.state).toBe('stand')
+      expect(m.current.speed).toBeLessThan(0.05)
+      expect(Math.abs(m.current.heading - 2)).toBeLessThan(0.06)
+      expect(Math.hypot(m.current.com[0] - x, m.current.com[2] - z)).toBeLessThan(action === 'run' ? 5 : 2)
+    }
+  })
+})
