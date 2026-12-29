@@ -95,3 +95,43 @@ test.each([['while they wait', 1, 0, 20, 28], ['in a turn', 4, 60, 1, 3]] as con
   expect(Object.keys(deepest).length).toBeGreaterThan(0)
   expect(Object.entries(deepest).filter(([, deep]) => deep > LIMIT)).toEqual([])
 }, 240_000)
+
+/** millimetres and seconds that an arm may be in cloth, skin or the other arm on its way; behind the back the fingers close round a wrist that comes into them */
+const PASSING = 25, PASSING_BEHIND = 30, BRIEFLY = 0.7
+/** seconds with arms that hang, and in which every hand has arrived */
+const HANGING = 3, ARRIVED = 2.4
+
+test.each(Object.entries(HOLDS))('%s: the people of the page take it up from hanging arms, round the body and each other', (way, hold) => {
+  const own = Wait.prototype as unknown as { way(side: 'l' | 'r', ahead: number): string; begin(): void; anywhere(): void }, { way: asked, begin, anywhere } = own
+  let now = 0
+  own.way = function (side) {
+    return now < HANGING ? '' : Object.entries(hold[side]).find(([, share]) => share)![0]
+  }
+  own.begin = function () {
+    begin.call(Object.assign(this, { hanging: true, rest: 'hang' }))
+  }
+  own.anywhere = () => {}
+  const members = cast(0), people = members.map((m) => {
+    const body = figure(m.person), outfit = outfitOf(body)
+    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
+  })
+  const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0 })), EVERY = 6
+  try {
+    const waiting = new Waiting(members, true, undefined, people.map((p) => p.fit), here)
+    for (let i = 0; i < (HANGING + ARRIVED + 0.6) * 60; i++) {
+      now = i / 60
+      waiting.step()
+      if (now < HANGING || i % EVERY) continue
+      waiting.people.forEach(({ frame }, k) => {
+        const deep = Math.max(...people[k].gap(people[k].put(frame.pose)).flatMap(({ hand, fore }) => [-hand, -fore])), was = seen[k]
+        was.passing = Math.max(was.passing, deep)
+        if (deep > LIMIT) was.seconds += EVERY / 60
+        if (now > HANGING + ARRIVED) was.there = Math.max(was.there, deep)
+      })
+    }
+  } finally {
+    Object.assign(own, { way: asked, begin, anywhere })
+  }
+  console.log('takes up', way, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
+  expect(seen.filter(({ passing, seconds, there }) => passing > (way === 'behind' ? PASSING_BEHIND : PASSING) || seconds > BRIEFLY || there > LIMIT)).toEqual([])
+}, 240_000)

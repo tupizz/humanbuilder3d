@@ -106,6 +106,8 @@ function onTop(piece: Piece, mirrored: boolean): Side | undefined | false {
   }
   return top
 }
+/** how much longer the arm on top takes to fold, since it goes round the other */
+const ROUNDABOUT = 1.3
 /** seconds two hands need between them for one change, and seconds that make a place on the way a rest of its own */
 const CHANGE = 0.8, REST = 2.5
 /**
@@ -356,13 +358,15 @@ export class Wait {
     const { hold, travel } = this, under = other(hold.over), over = hold[hold.over], below = hold[under], ahead = travel / 2
     for (const s of SIDES) for (const w of WAYS) {
       let to = Number(this.way(s, ahead) === w)
-      // one arm lies on the body first and the other passes over it; the same way back, unless it is already on its way
-      if (PAIRS.includes(w) && s === hold.over && this.way(under, ahead) === w && below[w] < 0.45) to = 0
+      // one arm lies on the body first and the other passes over it; the same way back, unless it is already on its way. To be folded both come up together, else the one on top finds the other in its way
+      if (PAIRS.includes(w) && s === hold.over && this.way(under, ahead) === w && below[w] < (w === 'cross' ? 0.05 : 0.45)) to = 0
       if (PAIRS.includes(w) && s === under && !to && below[w] > 0.9 && over[w] > 0.5 && this.way(hold.over, ahead) !== w) to = 1
+      // a hand goes under an elbow once that arm is up
+      if (w === 'cross' && !hold[s].cross && this.way(other(s), ahead) === 'face' && hold[other(s)].face < 0.6) to = 0
       // from the back the hand comes round the hip before it goes anywhere else, and the same way there
       if (w !== 'behind' && hold[s].behind > 0.3) to = 0
       if (w === 'behind' && !hold[s].behind && WAYS.some((o) => o !== w && hold[s][o] > 0.3)) to = 0
-      hold[s][w] = to ? Math.min(1, hold[s][w] + dt / travel) : Math.max(0, hold[s][w] - dt / travel)
+      hold[s][w] = to ? Math.min(1, hold[s][w] + dt / (w === 'cross' && s === hold.over ? travel * ROUNDABOUT : travel)) : Math.max(0, hold[s][w] - dt / travel)
     }
   }
 }

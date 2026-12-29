@@ -29,16 +29,18 @@ function nearest(a: Vec3, b: Vec3, c: Vec3, d: Vec3): [Vec3, Vec3] {
   return [along(a, b, s), along(c, d, t)]
 }
 
-/** Metres from a point to the skin of a hand, of which `balls` are the pieces from `first` on. */
-function outsideHand(p: Vec3, balls: Ball[], first = 0): number {
+/** Metres from a point to the skin of a hand, of which `balls` are the pieces from `first` on that count. */
+function outsideHand(p: Vec3, balls: Ball[], first = 0, counts: (ball: Ball) => boolean = () => true): number {
   const far = long(less(p, balls[first].at))
   if (far > 0.25) return far - 0.15
   let best = 1
   for (const [i, k] of JOINED) {
-    const a = balls[first + i], b = balls[first + k], way = less(b.at, a.at), t = clamp(dot(less(p, a.at), way) / dot(way, way), 0, 1)
+    const a = balls[first + i], b = balls[first + k]
+    if (!counts(a) || !counts(b)) continue
+    const way = less(b.at, a.at), t = clamp(dot(less(p, a.at), way) / dot(way, way), 0, 1)
     best = Math.min(best, long(less(p, along(a.at, b.at, t))) - a.radius - (b.radius - a.radius) * t)
   }
-  for (let k = first; k < balls.length; k++) best = Math.min(best, long(less(p, balls[k].at)) - balls[k].radius)
+  for (let k = first; k < balls.length; k++) if (counts(balls[k])) best = Math.min(best, long(less(p, balls[k].at)) - balls[k].radius)
   return best
 }
 
@@ -569,9 +571,13 @@ export class Shape {
     const past = open ? limb.bend.looks[0].below.low - limb.fore.local(p)[1] - (1 - open) * AWAY : -1
     return Math.min(this.fromUpper(limb, p), Math.max(past, this.fromFore(limb, p)), long(less(p, limb.elbow)) - limb.point)
   }
-  /** Metres from a point to the skin of the hand. */
-  fromHand({ balls }: Limb, p: Vec3): number {
-    return outsideHand(p, balls, FORE.length)
+  /** Metres from a point to the skin of the hand, `open`: without its fingers. */
+  fromHand(limb: Limb, p: Vec3, open = false): number {
+    return outsideHand(p, limb.balls, FORE.length, open ? (ball) => !this.finger(limb, ball) : undefined)
+  }
+  /** Whether a piece of a hand is past its knuckles. */
+  finger({ hand, balls }: Limb, { at }: Ball): boolean {
+    return hand.local(at)[1] < hand.local(balls[FORE.length + HAND.knuckle].at)[1] - 0.01
   }
   /** Metres between the skin of one forearm and that of the other upper arm and forearm, where they come nearest. */
   forearms(a: Limb, b: Limb): [upper: number, fore: number] {
