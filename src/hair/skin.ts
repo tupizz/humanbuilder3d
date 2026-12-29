@@ -57,7 +57,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // The first hairs of a white head stand on bare skin: painted white before the locks close over it, that is a band round the face.
     const roots = tied ? smoothstep(14, 32, d) : smoothstep(1, 8, d)
     const beard = beardShare(places, spec, p, i, person.seed)
-    paint.stubble[to] = Math.max(density * sown * (tied ? lerp(1, roots, pale) : 1) * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * blond)
+    paint.stubble[to] = Math.max(density * sown * (tied ? lerp(1, roots, pale) : 1) * smoothstep(0, cropped ? 6 : 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * blond)
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Beside the parting the locks have only begun, and between them one looks at the skin of the line itself.
     const line = flat ? Math.max(smoothstep(4, 14, Math.abs(scalp.parting(q))), smoothstep(-10, -40, q[2])) : smoothstep(0.5, 5, Math.abs(scalp.parting(q)))

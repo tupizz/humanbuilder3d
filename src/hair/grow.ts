@@ -1399,7 +1399,7 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
     return points
   }
   const white = paleness(g.spec.grey) > 0.5, edge = createRng(g.seed, 'hair.clipped.edge')
-  for (const { root, q } of spread(g, 7500, 'hair.clipped', (q) => scalp.density(q) * share(q) * (1 - burn(g, q)) * smoothstep(0.5, 7, scalp.length(q)))) {
+  for (const { root, q } of spread(g, 7500, 'hair.clipped', (q) => scalp.density(q) * share(q) * (1 - burn(g, q)) * smoothstep(0.4, 5, scalp.length(q)))) {
     // Down the neck it gets shorter and rarer, further here and less there, or it would end in a step along a line.
     const low = neck(q), d = scalp.inside(q) + 5 * low * drift(noise + 4, q, 12), near = lerp(1, smoothstep(0, 24, d), low)
     if (random.next() > 0.12 + 0.88 * near ** 0.7) continue
@@ -1417,11 +1417,11 @@ function clipped(g: Growth, push: ReturnType<typeof collector>['push'], random: 
       continue
     }
     // The shortest are a few hairs at a time, or the first row of patches would draw a line round the head.
-    if (random.next() < smoothstep(7, 3, hair)) {
+    if (random.next() < smoothstep(12, 1.5, hair + 2.5 * drift(noise + 11, q, 16))) {
       for (let i = 0; i < 2; i++) push(laid(walk(g, { ...root, p: add(root.p, [2.5 * mm * random.normal(), 2.5 * mm * random.normal(), 0]) }, hair * (1 + 0.8 * random.next()), 0.3 + hair * 0.25, 1, 0.2, 0.3 * random.normal())), 1 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.7)
       continue
     }
-    const points = laid(walk(g, root, hair * lerp(1.8, 1.2, low) * (0.75 + 0.5 * random.next()), Math.min(2.5, 0.3 + hair * 0.28), low > 0.3 ? 2 : 1, 0.2, 0.3 * random.normal()))
+    const points = laid(walk(g, root, hair * lerp(1.8, 1.2, low) * (0.75 + 0.5 * random.next()), Math.min(2.5, 0.3 + hair * 0.2), low > 0.3 ? 2 : 1, 0.2, 0.3 * random.normal()))
     if (g.spec.curl !== 'curly' && crossesLine(g, points)) singly(points, random, push)
     else push(points, 2.6 + 2.6 * random.next(), Column.clipped, 0, 1, 0.5 + 0.22 * drift(noise + 9, q, 10))
   }
