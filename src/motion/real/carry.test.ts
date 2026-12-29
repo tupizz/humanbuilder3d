@@ -425,7 +425,7 @@ describe.each(BOTH)('put down, a %s', (_, size, mass) => {
     m.advance(3)
     const tall = m.current.world.position[bone('head')][1]
     m.putDown()
-    for (let i = 0; i < 9 * FPS; i++) now.push({ frame: m.advance(1 / FPS), box: { ...box, at: [...box.at] }, soles: m.soles() })
+    for (let i = 0; i < 11 * FPS; i++) now.push({ frame: m.advance(1 / FPS), box: { ...box, at: [...box.at] }, soles: m.soles() })
     const lies = now.findIndex((n) => n.box.at[1] < size[1] / 2 + 0.0005), { frame } = now.at(-1)!
     expect(lies).toBeGreaterThan(FPS)
     // it never goes into the floor, and once it lies there nothing moves it
@@ -438,8 +438,17 @@ describe.each(BOTH)('put down, a %s', (_, size, mass) => {
     for (const s of SIDES) expect(Math.hypot(...frame.world.position[bone(`hand_${s}`)].map((v, k) => v - box.at[k]))).toBeGreaterThan(0.4)
     // in both hands until it lies there, and neither thrown nor dropped
     const f: Film = { rig, now: now.slice(0, lies), walk: 0, stop: 0, person: m }, { off, wander } = hands(f), { push, snap } = jolts({ ...f, now })
-    expect(off).toBeLessThan(0.012)
-    expect(wander).toBeLessThan(0.02)
+    if (mass < 10) { expect(off).toBeLessThan(0.012); expect(wander).toBeLessThan(0.02) }
+    // below a heavy one the palms turn on its edge as the arms get long: they bear it all the way, and do not go along it but for hands that had moved below it once it was up, one at a time
+    else {
+      const down = f.now.filter((n) => n.box.roll === 0 && over(n.box) > 0.045), along = SIDES.map((s) => down.map((n) => into(n.box, palmOf(rig, n.frame, s))[2])), goes = along.map((z) => z.map((v, i) => i > 0 && Math.abs(v - z[i - 1]) * FPS > 0.05))
+      for (const [i, n] of down.entries()) {
+        expect(SIDES.some((s) => bears(n, s))).toBe(true)
+        for (const [k, s] of SIDES.entries()) if (!goes[k][i]) expect(bears(n, s) || presses(f, n, s)).toBe(true)
+        expect(goes[0][i] && goes[1][i]).toBe(false)
+      }
+      if (box.place![0] === box.place![1]) for (const z of along) expect(Math.max(...z) - Math.min(...z)).toBeLessThan(0.015)
+    }
     expect(push).toBeLessThan(0.9)
     expect(snap).toBeLessThan(0.5)
     expect(slide(now as unknown as Moment[])).toBeLessThan(0.005)

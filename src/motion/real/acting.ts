@@ -255,6 +255,8 @@ const CUTS = 0.03
 const RISES = [1.4, 0.69] as const
 /** What it takes to come to rest, seconds, for a box that is set down from where it was carried */
 const TAKEN = 0.7
+/** and how many times as long as up it takes down, our choice: nobody was recorded who set one down */
+const EASY = 1.25
 
 /** A recorded piece done with our own feet and hands. */
 export class Acting extends Playing {
@@ -499,7 +501,7 @@ export class Acting extends Playing {
     const { down, piece, way } = this, { from, under } = way!, last = Math.min(0, this.come.begin)
     down!.since += dt
     // as slow with a heavy box as on the way up, and back up with free hands at the pace of the one who was recorded
-    let rate = smooth(down!.since / 0.5) / mix(1, this.slow, smooth((this.t - piece.low) / 0.25))
+    let rate = smooth(down!.since / 0.5) / mix(1, EASY * this.slow, smooth((this.t - piece.low) / 0.25) * (1 - smooth((this.t - piece.seconds) / 0.2)))
     if (under && this.tips > 0) {
       if (this.t - from < 0.03) this.tips -= dt
       rate *= clamp((this.t - from) / 0.05, 0, 1)
@@ -729,7 +731,9 @@ export class Acting extends Playing {
       end = Math.max(end, ...heights(bodies[n], n).at((under ? HANGS : 0.86) * room.reach))
       // not so near the shoulders that the elbows fold up
       const lifted = soft(wide(at.map((v) => v.least))), high = soft(at.map((v) => Math.min(v.most, v.chin)))
-      for (let i = 1; i <= n; i++) y[i] = Math.max(y0, Math.min(end, i === n ? end : high[i] + (under ? 0 : 0.4 * Math.max(0, end - high[i]) * gentle((i / m - 0.6) / 0.4)), Math.max(y[i], mix(y0, lifted[i], smooth(i / 3)))))
+      // and to where it stays not in the last moment
+      const there = (i: number) => mix(high[i] + (under ? 0 : 0.4 * Math.max(0, end - high[i]) * gentle((i / m - 0.6) / 0.4)), end, gentle((i / n - 0.65) / 0.35))
+      for (let i = 1; i <= n; i++) y[i] = Math.max(y0, Math.min(end, there(i), Math.max(y[i], mix(y0, lifted[i], smooth(i / 3)))))
     }
     if (under && !last) {
       // a chin over the box can keep it so low that arms are too long to pass beside it: then the hands have to be further back
