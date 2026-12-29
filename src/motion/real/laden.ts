@@ -167,7 +167,11 @@ export class Laden {
     const m = this.moves, at = m ? m.from : this.thing.place?.[1]
     if (!this.near || at === undefined || place === at) return
     if (m) m.on = place
-    else this.moves = { from: place, to: at, at: SHIFTS.all, back: true }
+    else this.moves = this.goesBack(place, at)
+  }
+  /** the shorter the way, the sooner they are there */
+  private goesBack(from: number, to: number) {
+    return { from, to, at: SHIFTS.all, back: true, quick: clamp(WAY / (Math.abs(from - to) * this.thing.size[2]), 1, 2.5) }
   }
   /** no hand is on its way */
   get still() {
@@ -177,7 +181,7 @@ export class Laden {
   private move(dt: number) {
     const { thing } = this
     if (!this.moves || this.still) return
-    if (this.moves.on !== undefined && this.moves.at <= SHIFTS.l[0]) this.moves = { from: this.moves.on, to: this.moves.from, at: SHIFTS.all, back: true, quick: clamp(WAY / (Math.abs(this.moves.on - this.moves.from) * thing.size[2]), 1, 2.5) }
+    if (this.moves.on !== undefined && this.moves.at <= SHIFTS.l[0]) this.moves = this.goesBack(this.moves.on, this.moves.from)
     const m = this.moves
     const on = dt * (m.quick ?? 1)
     m.at = m.back ? Math.max(SHIFTS.l[0], m.at - on) : Math.min(SHIFTS.all, m.at + on)
