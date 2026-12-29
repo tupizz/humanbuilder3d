@@ -110,7 +110,9 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
 
     // The join with the body is ruffled by its stitching, which is not a skin crease.
     const face = smoothstep(l.gn[1] - 0.05, l.gn[1] - 0.02, p[1])
-    out.cavity[i] = Math.max(0.8 * dark, Math.max(small[i] * closed * (1 - 0.6 * chin), 0.85 * bowl) * face)
+    // where the lips meet they turn inwards, and the wet edge would catch the key as a white point
+    const corner = 0.7 * near(p, [l.ch[0] - 0.002, l.ch[1], l.ch[2]], 0.005, 0.004, 0.01)
+    out.cavity[i] = Math.max(0.8 * dark, corner, Math.max(small[i] * closed * (1 - 0.6 * chin), 0.85 * bowl) * face)
     out.thin[i] = ear ? 1 : 0.6 * near(p, wing, 0.007, 0.008, 0.01)
     out.lip[i] = 0.45 * fade[i] + (red ? 0.55 : 0) * near(p, [0, l.sto[1] + (l.ch[1] - l.sto[1]) * Math.min(1, ax / l.ch[0]) ** 2, p[2]], 1, 0.0032, 1)
 
