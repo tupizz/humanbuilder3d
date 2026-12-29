@@ -197,6 +197,8 @@ const strongest = ({ skinIndex, skinWeight }: Skin) => Array.from({ length: skin
   for (let k = 1; k < 4; k++) if (skinWeight[v * 4 + k] > skinWeight[v * 4 + best]) best = k
   return BONES[skinIndex[v * 4 + best]]
 })
+/** the parts of a forearm */
+export const FOREARMS = { l: /^lowerarm.*_l$/, r: /^lowerarm.*_r$/ }
 const OWN = { l: /^(hand|thumb|index|middle|ring|pinky).*_l$/, r: /^(hand|thumb|index|middle|ring|pinky).*_r$/ }, TRUNK = /^(pelvis|spine|hip_half|thigh)/
 /** metres from the knuckles within which a hand looks for the trunk, and the most it can be away from it */
 const ROUND_HAND = 0.17, AWAY = 0.05
@@ -205,20 +207,20 @@ const ROUND_HAND = 0.17, AWAY = 0.05
 export interface Gaps { hand: number; palm: number; ends: number[]; middles: number[] }
 
 /** Answers how far a hand really is in a pose, point by point, from what covers the trunk or from the other arm. */
-export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk'): (world: World, side: 'l' | 'r') => Gaps {
+export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk', own = OWN): (world: World, side: 'l' | 'r') => Gaps {
   const names = strongest(skin), indices = Uint32Array.from(skin.indices), seen = [...new Set(indices)], under = (which: RegExp) => seen.filter((v) => which.test(names[v]))
   const to = onto === 'trunk' ? { l: under(TRUNK), r: under(TRUNK) } : { l: under(/^(upperarm|lowerarm|hand).*_r$/), r: under(/^(upperarm|lowerarm|hand).*_l$/) }
-  const hands = { l: seen.filter((v) => OWN.l.test(names[v])), r: seen.filter((v) => OWN.r.test(names[v])) }, round = new Map<number, number[]>([...to.l, ...to.r].map((v) => [v, []]))
+  const hands = { l: seen.filter((v) => own.l.test(names[v])), r: seen.filter((v) => own.r.test(names[v])) }, round = new Map<number, number[]>([...to.l, ...to.r].map((v) => [v, []]))
   for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => round.has(indices[t + k]))) for (let k = 0; k < 3; k++) round.get(indices[t + k])!.push(t)
   return (world, side) => {
     const all = skin.posed(world), at = (v: number): Vec3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
-    const palm = world.position[bone(`middle_01_${side}`)], near = to[side].filter((v) => long(less(at(v), palm)) < ROUND_HAND).map((v) => ({ v, at: at(v) }))
+    const palm = own === OWN ? world.position[bone(`middle_01_${side}`)] : along(world.position[bone(`lowerarm_${side}`)], world.position[bone(`hand_${side}`)], 0.5), reach = (v: number, [x, y, z]: Vec3) => (all[v * 3] - x) ** 2 + (all[v * 3 + 1] - y) ** 2 + (all[v * 3 + 2] - z) ** 2, near = to[side].filter((v) => reach(v, palm) < ROUND_HAND ** 2)
     const least = { hand: AWAY, palm: AWAY, ends: DIGITS.map(() => AWAY), middles: DIGITS.map(() => AWAY) }
     for (const h of hands[side]) {
       const p = at(h)
-      let far = AWAY, first = -1, second = -1
-      for (const { v, at } of near) {
-        const l = long(less(p, at))
+      let far = AWAY ** 2, first = -1, second = -1
+      for (const v of near) {
+        const l = reach(v, p)
         if (l < far) (far = l), (second = first), (first = v)
       }
       let gap = AWAY
