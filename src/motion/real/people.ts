@@ -267,7 +267,8 @@ export class People {
   /** what is in the hands, or on its way there or to the floor */
   get has(): Thing | undefined {
     const { acting } = this
-    return this.laden?.thing ?? (acting && !(acting.thing && acting.over && !acting.laden) ? acting.thing : undefined)
+    // on its way to a shoulder it is in the hands long before it lies there
+    return this.laden?.thing ?? (acting && !(acting.sinks && acting.over) ? acting.thing : undefined)
   }
   /** an order whose curves are on the way */
   private wanted?: Command

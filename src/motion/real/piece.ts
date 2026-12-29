@@ -456,6 +456,10 @@ export class Playing implements Source {
   get laden() {
     return false
   }
+  /** what is in the hands is on its way to the floor, or lies there already */
+  get sinks() {
+    return false
+  }
   /** how one hand takes or lays down something light, which says itself how that is turned */
   get grasp(): Grasp | undefined {
     return undefined

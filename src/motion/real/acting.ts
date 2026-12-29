@@ -612,6 +612,9 @@ export class Acting extends Playing {
   }
   /** how far aside of the own weight the one hand has it, metres */
   private off = 0
+  override get sinks() {
+    return !!this.down
+  }
   override get single() {
     return this.grasp && !this.down ? { grasp: this.grasp, off: this.off } : undefined
   }
