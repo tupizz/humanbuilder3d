@@ -299,7 +299,9 @@ function pinned(c: Cut, rig: Rig): Cut {
     }
     // and it leaves the floor for good, not along it; on stairs a toe may cut the corner of a tread between two frames
     const at = (i: number) => { const j = (i + n) % n; return soles[j].map((p) => p.map((v, k) => v + (k === 2 ? by[j]![1] : 0) + (i >= n ? way[k] : i < 0 ? -way[k] : 0))) }, corner = (i: number) => (c.edge === undefined ? 0 : Math.max(0, ...[0.25, 0.5, 0.75].flatMap((u) => at(i).map((p, k) => { const q = at(i + 1)[k]; return floor(p[2] + (q[2] - p[2]) * u) - p[1] - (q[1] - p[1]) * u }))))
-    const low = down.map((_, i) => { const h = Math.min(...at(i).map((p) => p[1] - floor(p[2]))), cut = Math.max(corner(i), corner(i - 1)); return down[i] ? 0 : Math.max(0, SKIM + 0.001 - h, cut > 0.001 ? cut + 0.002 : 0) }), near = (i: number) => (c.loops || (i >= 0 && i < n) ? low[(i + n) % n] : 0)
+    // nor does it skim the tread that it leaves or comes to, halfway between a frame that stands and one that does not
+    const skims = (i: number, on: number) => (c.edge === undefined || !down[(on + n) % n] || (!c.loops && (on < 0 || on >= n)) ? 0 : 2 * Math.max(0, ...at(i).map((p, k) => { const q = at(on)[k]; return SKIM - (p[1] + q[1]) / 2 + floor((p[2] + q[2]) / 2) })))
+    const low = down.map((_, i) => { const h = Math.min(...at(i).map((p) => p[1] - floor(p[2]))), cut = Math.max(corner(i), corner(i - 1)); return down[i] ? 0 : Math.max(0, SKIM + 0.001 - h, cut > 0.001 ? cut + 0.002 : 0, skims(i, i - 1), skims(i, i + 1)) }), near = (i: number) => (c.loops || (i >= 0 && i < n) ? low[(i + n) % n] : 0)
     const reach = c.edge === undefined ? [0.5] : [0.75, 0.5, 0.25], up = low.map((v, i) => (down[i] ? 0 : Math.max(v, ...reach.map((share, d) => Math.max(near(i - d - 1), near(i + d + 1)) * share))))
     by.forEach((v, i) => { for (const [name, share] of [['calf', 0.5], ['foot', 1], ['ball', 1]] as const) { const p = list[i].place[far(`${name}_${s}`)]; p[0] += v![0] * share; p[1] += up[i] * share; p[2] += v![1] * share } })
   }
