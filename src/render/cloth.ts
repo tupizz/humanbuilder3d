@@ -193,7 +193,7 @@ export interface Clothed extends SkinMesh {
   /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
   /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
-  settle(lay: Float32Array, hangs?: { pose: Pose; clothes: Float32Array }): void
+  carry(lay: Float32Array, hangs?: { pose: Pose; clothes: Float32Array }): void
   /** for `clothe` on the same person; `dispose` then leaves the cloth */
   handOver(): Tailored
 }
@@ -308,7 +308,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       clearTimeout(later)
       later = setTimeout(soon)
     },
-    settle(to, hangs) {
+    carry(to, hangs) {
       const [from, now] = hangs && learnt ? [learnt(hangs.pose), hangs.clothes] : [lay, to]
       for (let i = 0; i < to.length; i++) shift[i] = now[i] - from[i]
       base = to

@@ -30,7 +30,7 @@ describe('the clothes of somebody who was changed, by the second worker', () => 
       one.show(level)
       one.pose(pose, 0, {}, level && 0.002)
       one.reshape(near.shape.body, near.shape.measures, near.shape.scale)
-      one.settle(near.clothes!)
+      one.carry(near.clothes!)
       one.pose(pose, 0, {}, level && 0.002)
       return one.object.children.filter((c) => c !== one.mesh && 'geometry' in c).map((c) => { const { geometry } = c as typeof one.mesh, { start, count } = geometry.drawRange; return { positions: geometry.getAttribute('position').array.slice() as Float32Array, normals: geometry.getAttribute('normal').array.slice(), drawn: geometry.getIndex()!.array.slice(start, start + count) as Uint32Array } })
     })

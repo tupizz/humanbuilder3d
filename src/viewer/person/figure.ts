@@ -222,7 +222,7 @@ export function figure(built: Built, before?: Left): Figure {
       for (const part of moving.values()) part.rest()
       shutBy = undefined
       tintRoots(look, { colors: hair.colors, spec: { ...hair.spec, grey } })
-      if (clothes) dressed?.settle(clothes, hangs)
+      if (clothes) dressed?.carry(clothes, hangs)
     },
     handOver() {
       kept = true
