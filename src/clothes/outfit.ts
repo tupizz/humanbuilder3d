@@ -109,6 +109,8 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
   const overSkin = yield* rider(shirt, joined.positions, joined.normals, Float32Array.from(free, (f) => (f ? 0.03 : 0.005)), firm, Infinity, grip), beneath = yield* rider(trousers, joined.positions, joined.normals, keep, whole, 0.01, say, tied(trousers))
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
   const lap = yield* gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
+  // and its back comes up with the back that bends
+  const seat = yield* gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => 0.02 * smooth(0, -0.06, P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.25)))
   yield
   const level = hung(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => smooth(hips + 0.1, hips + 0.02, P[v * 3 + 1])), 12)
   yield
@@ -186,9 +188,10 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
     arms.forEach(([a, b], i) => cuff[i](high, matrices.subarray(a * 12), lifted(J[a] as Vec3, J[b] as Vec3, down)))
     const [up, other] = legs.map(([hip, knee]) => raised(J[hip] as Vec3, J[knee] as Vec3, down))
     lap(high, (v) => { const left = smooth(-0.06, 0.06, P[v * 3]); return left * up + (1 - left) * other })
+    seat(high, () => both)
     level(high, matrices.subarray(pelvis * 12), 1 - both)
     // above the waistband the shirt finds its way back to the body, and a lap lifts it off only in front
-    makeRoom(high, low, down, (v) => (1 - side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]))
+    makeRoom(high, low, down, (v) => (1 - side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.05, -0.11, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]))
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
