@@ -461,12 +461,22 @@ function growLong(g: Growth): Strand[] {
     const points = hang(g, root, length, mass * 0.3 * random.next(), 4, 0.3 * random.normal(), false)
     cutBelow(points, cutLine(q))
     if (astray(points, q)) continue
-    push(springs ? wave(points, length, 5, 38, 6.28 * random.next(), centre) : points, width, curly && !springs ? Column.coil : random.next() < 0.5 ? Column.full : Column.lock, 0, 0.4, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5))
+    const fine = !curly && random.next() < smoothstep(12, 6, Math.abs(scalp.parting(q)))
+    push(springs ? wave(points, length, 5, 38, 6.28 * random.next(), centre) : points, fine ? width * 1.3 : width, curly && !springs ? Column.coil : fine ? Column.fringe : random.next() < 0.5 ? Column.full : Column.lock, fine ? random.range(0.15, 0.45) : 0, 0.4, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (random.next() - 0.5))
   }
-  // Whole locks would begin as thick teeth there, so the line itself is made of fine hairs of unequal length.
-  if (!curly) for (const { root, q } of spread(g, 22000, 'hair.line', (q) => smoothstep(6, 3, Math.abs(scalp.parting(q))) * smoothstep(0.2, 0.8, Math.abs(scalp.parting(q))) * smoothstep(0, 1.5, scalp.inside(q)))) {
-    const points = hang(g, root, 14 + 12 * random.next(), 1, 2, 0.35 * random.normal(), false)
-    if (points.every((p) => scalp.inside(scalp.local(p)) > 0.5)) push(points, 3 + 2 * random.next(), Column.fringe, 0, 0.8, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.5 * (random.next() - 0.5))
+  // Whole locks would begin as thick teeth there, so the line itself is made of fine hairs whose roots lie scattered, 2 to 4 mm apart across it, and towards its end they close over it.
+  if (!curly) {
+    const fine = createRng(g.seed, 'hair.line.fine')
+    for (const { root, q } of spread(g, 34000, 'hair.line', (q) => { const d = Math.abs(scalp.parting(q)); return smoothstep(8, 4, d) * Math.max(smoothstep(0.6, 1.4, d), smoothstep(-5, -30, q[2])) * smoothstep(1, 9, scalp.inside(q)) })) {
+      const points = hang(g, root, 16 + 10 * fine.next(), 1, 2, 0.35 * fine.normal(), false)
+      if (points.every((p) => scalp.inside(scalp.local(p)) > 0.5)) push(points, 4.4 + 1.8 * fine.next(), Column.clipped, 0.35 * fine.next(), 0.8, 0.5 + 0.2 * drift(noise + 9, q, 16) + 0.4 * (fine.next() - 0.5))
+    }
+    // A few begin on the other side and cross it.
+    for (const { root, q } of spread(g, 30000, 'hair.line.across', (q) => { const d = Math.abs(scalp.parting(q)); return d < 3 ? 0.12 * smoothstep(12, 20, scalp.inside(q)) : 0 })) {
+      const points = hang(g, root, 20 + 15 * fine.next(), 1, 3, 0.8 * fine.normal(), false), from = scalp.world([q[0] - 2 * scalp.parting(q) - Math.sign(scalp.parting(q)) * 1.5 * fine.next(), q[1], q[2] + 3 * fine.normal()])
+      field.clear(from, 0.0003)
+      push([from, ...points], 0.1, Column.hair, 0, 0.4)
+    }
   }
   // The first of them rise off the head and part in places; one looks in between them from the side.
   for (const { root, q } of spread(g, curly ? 2200 : 6600, 'hair.lining', (q) => { const d = Math.abs(scalp.parting(q)); return d < 95 ? (curly ? smoothstep(8, 14, d) : lerp(1, 0.6, smoothstep(40, 60, d)) * smoothstep(6, 12, d)) * smoothstep(95, 75, d) * smoothstep(6, 16, scalp.inside(q)) * smoothstep(30, 45, q[1]) : 0 })) {
