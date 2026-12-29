@@ -1173,8 +1173,8 @@ function growShort(g: Growth): Strand[] {
   if (spec.crown > 0 && curly) {
     const barest = 1 - 0.96 * spec.crown, near = (q: V3) => smoothstep(barest, 0.96, scalp.density(q))
     for (const { root, q } of spread(g, 3400, 'hair.sparse', (q) => (0.4 + 0.6 * near(q) ** 1.6) * smoothstep(1, 0.95, scalp.density(q)) * smoothstep(5, 14, scalp.inside(q)), g.skin)) {
-      const length = Math.min(lengthAt(q), (8 + 6 * near(q)) * (0.5 + 1.4 * random.next() ** 2)), turn = length * (1.3 + 1.2 * random.next())
-      push(coiled(walk(g, root, length, 0.8 + 4 * near(q) * random.next(), 2, 0.4, 0.9 * random.normal()), length * (0.3 + 0.35 * random.next()), turn, 6.28 * random.next(), random.next() < 0.5 ? 1 : -1, 11), 0.06 + 0.04 * near(q), Column.hair, 0, 0.3, shade(q))
+      const length = Math.min(1.6 * lengthAt(q), (13 + 5 * near(q)) * (0.45 + 1.1 * random.next() ** 1.5)), turn = length * (1.3 + 1.2 * random.next())
+      push(coiled(walk(g, root, length, 0.8 + 4 * near(q) * random.next(), 2, 0.4, 0.9 * random.normal()), length * (0.3 + 0.35 * random.next()), turn, 6.28 * random.next(), random.next() < 0.5 ? 1 : -1, 11), 0.1 + 0.02 * near(q), Column.hair, 0, 0.3, shade(q))
       out[out.length - 1].slack = 0.25
     }
   }
