@@ -6,7 +6,7 @@ import { createStudio, People, type Human, type PersonOptions } from '../../src/
 
 const SIDE = 78, FPS = 30
 const WHO: PersonOptions[] = [{ seed: 1, sex: 'male', age: 30, height: 1.78, weight: 74 }, { seed: 12, sex: 'female', age: 25, height: 1.5, weight: 47 }, { seed: 3, sex: 'female', age: 68, height: 1.6, weight: 68 }, { seed: 14, sex: 'male', age: 45, height: 1.72, weight: 104 }, { seed: 8, sex: 'male', age: 75, height: 1.7, weight: 72 }, { seed: 21, sex: 'male', age: 35, height: 2, weight: 88 }, { seed: 5, sex: 'female', age: 75, height: 1.6, weight: 70 }]
-type Script = { from: number; to: number; azimuth: number; does: [number, (h: Human) => void][]; /** kilograms of a box that is lifted, carried three steps and set down, seen from two sides */ box?: number; /** or something of this size, for the right hand alone */ hand?: Thing['size']; /** it goes on the right shoulder, and is seen from ahead, from that side and from behind */ shoulder?: boolean }
+type Script = { from: number; to: number; azimuth: number; does: [number, (h: Human) => void][]; /** kilograms of a box that is lifted, carried three steps and set down, seen from two sides */ box?: number; /** or something of this size, for the right hand alone */ hand?: Thing['size']; /** to the shoulder only after two steps with it before the belly */ later?: boolean; /** it goes on the right shoulder, and is seen from ahead, from that side and from behind */ shoulder?: boolean }
 const DOES: Record<string, Script> = {
   walk: { from: 0.3, to: 7.5, azimuth: SIDE, does: [[0.8, (h) => h.do('walk')], [4.8, (h) => h.stop()]] },
   run: { from: 2.2, to: 8.6, azimuth: SIDE, does: [[0.3, (h) => h.do('walk')], [2.6, (h) => h.do('run')], [5.8, (h) => h.stop()]] },
@@ -18,6 +18,8 @@ const DOES: Record<string, Script> = {
   'box-light': { from: 0, to: 40, azimuth: SIDE, does: [], box: 2 },
   'box-shoulder': { from: 0, to: 40, azimuth: 8, does: [], box: 15, shoulder: true },
   'box-shoulder-light': { from: 0, to: 40, azimuth: 8, does: [], box: 2, shoulder: true },
+  // before the belly first, two steps, and to the shoulder from there
+  'box-then-shoulder': { from: 0, to: 40, azimuth: 8, does: [], box: 15, shoulder: true, later: true },
   // and something light in one hand: a tin and a ball
   hand: { from: 0, to: 40, azimuth: 8, does: [], box: 2, hand: [0.08, 0.12, 0.08] },
   'hand-ball': { from: 0, to: 40, azimuth: 8, does: [], box: 0.1, hand: [0.07, 0.07, 0.07] },
@@ -31,20 +33,28 @@ const card = new THREE.Mesh<THREE.BufferGeometry>(cube, new THREE.MeshStandardNo
 card.castShadow = card.receiveShadow = true
 let box: Thing | undefined, lies: number[] | undefined, does: Generator<void, void, void> | undefined
 /** Waits half a second, asks for the box, walks three steps with it, sets it down and stands for a second. */
-function* carries(h: Human, b: Thing, shoulder = false, hand = false): Generator<void, void, void> {
+function* carries(h: Human, b: Thing, shoulder = false, hand = false, later = false): Generator<void, void, void> {
   const m = engine(h), wait = function* (s: number) { for (let i = 0; i < s * FPS; i++) yield }, until = function* (is: () => boolean) { for (let i = 0; i < 20 * FPS && !is(); i++) yield }
   yield* wait(0.5)
-  const wish = m.asks(hand ? 'pick' : 'lift', b, shoulder ? 'r' : undefined)
+  const wish = m.asks(hand ? 'pick' : 'lift', b, shoulder && !later ? 'r' : undefined)
   yield* until(() => wish.state !== 'thinks')
   if (wish.state !== 'goes') throw wish.error
   lies = [...b.at]
   yield* until(() => b.at[1] > (hand ? 0.45 : 0.7))
   let high = 0
   if (hand) yield* until(() => !(m as unknown as { acting?: unknown }).acting)
-  if (shoulder) yield* until(() => (m as unknown as { source: { on?: number } }).source.on === undefined)
+  if (shoulder && !later) yield* until(() => (m as unknown as { source: { on?: number } }).source.on === undefined)
   yield* until(() => { const still = b.at[1] - high < 2e-4; high = b.at[1]; return still })
   yield* wait(0.4)
   m.command({ action: 'walk' })
+  if (later) {
+    yield* until(() => m.current.speed > 0.6)
+    yield* wait(0.8)
+    m.asks('lift', b, 'r')
+    yield* until(() => { const { source } = m as unknown as { source: { lies?: unknown; laden?: boolean } }; return !!source.lies && !!source.laden })
+    yield* wait(1)
+    m.command({ action: 'walk' })
+  }
   let steps = 0, was = { ...m.current.contact }
   yield* until(() => { const { contact } = m.current; for (const s of ['l', 'r'] as const) if (contact[s] && !was[s]) steps++; was = { ...contact }; return steps >= (shoulder || hand ? 4 : 2) })
   if (shoulder || hand) (m.command({ action: 'stop' }), yield* until(() => m.current.state === 'stand'), yield* wait(0.5))
@@ -112,7 +122,7 @@ Object.assign(window, {
     look([0, human.person.height * 0.54, 0], human.person.height * 1.32, script.azimuth)
     box = script.box ? boxOf(script.box, script.shoulder && who !== 0 && who !== 5) : undefined
     if (box && script.hand) Object.assign(box, { size: script.hand, round: what === 'hand-ball' })
-    does = box && carries(human, box, script.shoulder, !!script.hand)
+    does = box && carries(human, box, script.shoulder, !!script.hand, script.later)
     card.geometry = box?.round ? ball : cube
     people.object.remove(card)
     if (box) { people.object.add(card); card.scale.set(...box.size) }
