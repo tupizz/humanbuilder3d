@@ -17,7 +17,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const scalp = scalpOf(places, spec, person.seed)
   // Before white hair the skin itself is what a gap may show; a dark one would be a hole.
   const pale = paleness(spec.grey)
-  const gone = smoothstep(0, 0.3, spec.crown)
+  const gone = smoothstep(0, 0.12, spec.crown)
   // What shines back from under white hair is white. It lies in the shade of the hair, so it is never lighter than that.
   // Seen between pulled, clipped or flat hairs the colour of the hair alone would look orange on the skin.
   const flat = (spec.cut === 'medium' || spec.cut === 'long') && (spec.curl === 'straight' || spec.curl === 'wavy') && spec.parting !== null
