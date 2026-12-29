@@ -38,6 +38,8 @@ const people = await People.create({
 })
 ```
 
+A biblioteca chama essa função duas ou três vezes, porque trabalha em várias threads, então devolva um worker novo a cada vez.
+
 ## A própria biblioteca de um CDN
 
 O import map de [examples/html](../../examples/html) pode apontar para outro servidor.

@@ -136,11 +136,11 @@ function written(p: Part): string {
 
 const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight']
 export function api(types: string): string {
-  const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), one = (name: string) => [...draws, ...record].find((p) => p.name === name)!
+  const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), start = entry(types, 'early.d.ts').filter((p) => p.name === 'early'), one = (name: string) => [...draws, ...record, ...start].find((p) => p.name === name)!
   const isThing = (p: Part) => p.kind === 'class' || p.kind === 'function' || p.kind === 'const', used = new Set<string>()
   const section = (name: string, list: Part[]) => { for (const p of list) used.add(p.name); return `## ${name}\n\n${list.map(written).join('\n\n')}` }
   const body = [
-    section('People in a scene', ['People', 'Human', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look'].map(one)),
+    section('People in a scene', ['People', 'Human', 'early', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look'].map(one)),
     section('What people do', LATER.map(one)),
     section('A studio', ['createStudio', 'StudioOptions', 'Studio'].map(one)),
     section('The record of a person', record.filter((p) => !LATER.includes(p.name)).sort((a, b) => +isThing(b) - +isThing(a))),
@@ -151,7 +151,8 @@ export function api(types: string): string {
 
 ${NOTE}
 
-\`humanbuilder3d/three\` has everything on this page.
+\`humanbuilder3d/three\` has everything on this page but \`early\`.
+\`humanbuilder3d/early\` has only that, and does not load three.js.
 \`humanbuilder3d\` has only the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md).

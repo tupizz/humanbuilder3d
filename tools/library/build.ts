@@ -18,14 +18,14 @@ for (const file of [...DATA, ...MOVES.map((f) => `${CURVES}/${f}`)]) copyFileSyn
 const beside: Plugin = {
   name: 'beside',
   transform: (code, id) => {
-    if (id.endsWith('/src/motion/files.ts')) {
+    if (id.endsWith('/src/motion/where.ts')) {
       const moved = code.replaceAll("new URL('./real/data/", "new URL('./data/")
-      if (moved.split("'./data/").length !== MOVES.length + 1) throw new Error('src/motion/files.ts names other files than its folder holds')
+      if (moved.split("'./data/").length !== MOVES.length + 1) throw new Error('src/motion/where.ts names other files than its folder holds')
       return moved
     }
-    if (!id.endsWith('/src/three/workshop.ts')) return null
+    if (!id.endsWith('/src/three/start.ts')) return null
     const moved = code.replace(/new URL\('\.\.\/[^']*\/data\/([^']+)'/g, "new URL('./data/$1'").replaceAll("new URL('../worker/people.ts'", "new URL('./worker.js'")
-    if (moved.split("'./data/").length !== DATA.length + 1 || !moved.includes('./worker.js')) throw new Error('workshop.ts names its files in another way now: mend tools/library/build.ts')
+    if (moved.split("'./data/").length !== DATA.length + 1 || !moved.includes('./worker.js')) throw new Error('start.ts names its files in another way now: mend tools/library/build.ts')
     return moved
   },
 }
@@ -46,10 +46,10 @@ const make = async (input: Record<string, string>, whole: boolean, ...plugins: P
   await bundle.close()
 }
 await make({ worker: 'src/worker/people.ts' }, true)
-await make({ index: 'src/index.ts', three: 'src/three/index.ts' }, false, light)
+await make({ index: 'src/index.ts', early: 'src/early.ts', three: 'src/three/index.ts' }, false, light)
 for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/.test(readFileSync(join(dist, f), 'utf8').slice(-2000))) throw new Error('the worker must stand alone')
 
-// ---- types: only the files that the two entries reach
+// ---- types: only the files that the entries reach
 const types = join(out, 'types')
 execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/library/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
 const kept = new Set<string>(), reach = (file: string) => {
@@ -60,6 +60,7 @@ const kept = new Set<string>(), reach = (file: string) => {
   writeFileSync(file, text.replace(/(['"])(\.[^'"]+)\.ts\1/g, '$1$2.js$1'))
 }
 reach(join(types, 'index.d.ts'))
+reach(join(types, 'early.d.ts'))
 reach(join(types, 'three/index.d.ts'))
 const sweep = (dir: string) => {
   for (const f of readdirSync(dir)) {
@@ -78,6 +79,7 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
   exports: {
     '.': { types: './types/index.d.ts', default: './dist/index.js' },
     './three': { types: './types/three/index.d.ts', default: './dist/three.js' },
+    './early': { types: './types/early.d.ts', default: './dist/early.js' },
     './worker': './dist/worker.js',
     './data/*': './dist/data/*',
     './package.json': './package.json',

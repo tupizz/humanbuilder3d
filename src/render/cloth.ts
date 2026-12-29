@@ -141,7 +141,14 @@ function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
 export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array; lay?: Float32Array }
 
 /** milliseconds of work on the clothes between two pictures */
-const SLICE = 6
+const SLICE = 5
+
+/** How far a joint may turn, radians, before clothes that hang as they did in another pose have to be fitted: until then the bones carry them, some millimetres off. */
+const HANGS = 0.2
+/** Clothes that learn while somebody looks lie on as they lay. They go over to what they learnt with the pose, from the first of these turns of a joint to the second, radians, so that nothing stirs on who stands still. */
+const LEAVES = 0.06, LEFT = 0.35
+/** The most that a joint which bends cloth is turned between two poses. */
+const turned = (a: Pose, b: Pose) => Math.max(...BENDING.map((i) => { const p = a.rotations[i], q = b.rotations[i]; return 2 * Math.acos(Math.min(1, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]))) }))
 
 /** Seconds in which clothes that were only carried along lie down as they really fall. */
 const SETTLES = 0.35
@@ -151,6 +158,8 @@ export interface Clothed extends SkinMesh {
   moved: Float32Array
   /** Gets ready now for poses that the clothes do not know, which stops the picture for a moment the first time. */
   prepare(): void
+  /** how they hang in one pose, for as long as they have not learnt and the pose stays near that one: no fit has to be got ready for it */
+  hang(hung: { pose: Pose; clothes: Float32Array }): void
   /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
   /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
@@ -171,7 +180,9 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   lay.set(worn.shirt.positions)
   lay.set(worn.trousers.positions, first)
   /** how much of the shift is still there, and since when it goes away */
-  let share = 0, since: number | undefined, known: Moves | undefined, kept = false, laid: Float32Array | undefined, borrowed = false
+  let share = 0, since: number | undefined, known: Moves | undefined, kept = false, laid: Float32Array | undefined, borrowed = false, hung: { pose: Pose; clothes: Float32Array } | undefined
+  /** the pose they lay in when they learnt, while what is on the screen still comes from it */
+  let stood: Pose | undefined
   body.object.add(shirt.mesh, trousers.mesh)
   body.hide(worn.hidden)
   let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined
@@ -225,13 +236,17 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       }
       if (last && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return
       last = { pose: copied(pose), weights: { ...weights } }
-      const cloth = (learnt ?? fitted)(pose)
+      const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
       if (start) {
         for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]
         start = undefined
         share = 1
         // borrowed moves are those of another body: only the own ones are worth going over to
-        since = borrowed ? undefined : performance.now()
+        since = borrowed || stood ? undefined : performance.now()
+      }
+      if (stood) {
+        share = Math.min(share, 1 - THREE.MathUtils.smoothstep(turned(stood, pose), LEAVES, LEFT))
+        if (!share) stood = undefined
       }
       if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
       laid = cloth
@@ -242,9 +257,12 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       trousers.move(cloth.subarray(first), matrices)
     },
     prepare: () => void prepare(),
+    hang: (as) => void (hung = as),
     learn(moves) {
-      if (borrowed) start = laid?.slice()
+      if (laid) start = laid.slice()
+      stood = borrowed ? undefined : last?.pose
       borrowed = false
+      hung = undefined
       learn(moves)
       last = undefined
       clearTimeout(later)
@@ -255,7 +273,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       for (let i = 0; i < to.length; i++) shift[i] = now[i] - from[i]
       base = to
       share = 1
-      since = last = undefined
+      since = last = stood = undefined
     },
     handOver() {
       kept = true

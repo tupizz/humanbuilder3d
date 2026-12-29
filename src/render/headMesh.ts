@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { neckMoves, neckNormals, type NeckPlan } from '../person/join.ts'
 import type { Whole } from '../person/whole.ts'
 import type { SkinMesh } from './bodyMesh.ts'
-import { lidded, type Lidded, type Move } from './lidded.ts'
+import type { Lidded } from './lidded.ts'
 
 export interface HeadMesh {
   mesh: THREE.SkinnedMesh
@@ -12,7 +12,7 @@ export interface HeadMesh {
   /** after the body has taken its pose */
   follow(): void
   /** from here on the lids follow `shut`, which takes how much there is of each pose */
-  learn(moves: Move[]): void
+  learn(lids: Lidded): void
   shut(weights: number[]): void
   /** the same skin in another shape */
   reshape(worn: Whole['worn']): void
@@ -72,10 +72,10 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
       neckNormals(plan, bent, uncut, turned, body.mesh.skeleton.boneMatrices!)
       write(all)
     },
-    learn(moves) {
+    learn(next) {
       by = undefined
       if (lids) write(lids.points)
-      lids = lidded(moves)
+      lids = next
       all = [...new Set([...moving, ...lids.points])]
     },
     shut(weights) {

@@ -19,11 +19,11 @@ import { Known, type Run, type Stairs } from './real/known.ts'
 import { People } from './real/people.ts'
 import type { Library } from './real/piece.ts'
 import type { Rig } from './solver.ts'
+import { CURVE_FILES } from './where.ts'
 import type { Flight } from './terrain.ts'
 import { checked, type Worn } from './worn.ts'
 
-/** the names of the files in src/motion/real/data */
-export const CURVE_FILES = ['gait.json', 'run.json', 'steps.json', 'stairs.json', 'acts.json'] as const
+export { CURVE_FILES }
 export type CurveFile = (typeof CURVE_FILES)[number]
 /** what can be asked for ahead: `walk` is also running, first steps and stops */
 export type Movement = 'walk' | 'stairs' | 'crouch'

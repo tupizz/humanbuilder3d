@@ -45,7 +45,7 @@ const people = await People.create({
 })
 ```
 
-The library calls this function again when it needs a second worker, so return a new one each time.
+The library calls this function two or three times, because it works on several threads, so return a new worker each time.
 
 ## The library itself from a CDN
 

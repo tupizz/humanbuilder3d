@@ -2,7 +2,8 @@
 
 <!-- Written by tools/library/reference.ts from the code. Change the comments in src and run it again. -->
 
-`humanbuilder3d/three` has everything on this page.
+`humanbuilder3d/three` has everything on this page but `early`.
+`humanbuilder3d/early` has only that, and does not load three.js.
 `humanbuilder3d` has only the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md).
@@ -72,7 +73,7 @@ Makes people ahead of time, with their materials compiled and everything on the 
 Each of them is used once. The last three are kept, or as many as you ask for in one call. Options need a `seed` here.
 
 ```ts signature
-prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, progress, signal }?: PrepareOptions): Promise<void>;
+prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, sooner, progress, signal }?: PrepareOptions): Promise<void>;
 ```
 
 ```ts
@@ -161,6 +162,14 @@ The colors that were asked for.
 get clothes(): Clothes;
 ```
 
+#### human.ready
+
+Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`.
+
+```ts signature
+get ready(): Promise<void>;
+```
+
 #### human.at
 
 Where they are now, on the floor between their feet, in the space of `people.object`.
@@ -237,6 +246,18 @@ Stops walking and stands.
 stop(): Job;
 ```
 
+### early
+
+Starts the workers and gets the data files, while three.js and your scene are still on their way. The next `People.create` with the same options goes on from there.
+
+```ts
+import { early } from 'humanbuilder3d/early'; early()
+```
+
+```ts signature
+function early(options?: WorkshopOptions): void;
+```
+
 ### PeopleOptions
 
 ```ts signature
@@ -271,6 +292,8 @@ interface PrepareOptions {
   // The clothes they will be added with.
   clothes?: Clothes;
   progress?: (progress: Progress) => void;
+  // Has them ready as soon as they can stand there, about a second sooner. How their clothes and lids move is learnt while they are shown: until `human.ready` they breathe and look round, but do not blink, and walking costs pictures.
+  sooner?: boolean;
   // Stops it, and drops whoever was not ready yet.
   signal?: AbortSignal;
 }

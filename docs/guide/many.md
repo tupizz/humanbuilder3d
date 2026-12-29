@@ -68,6 +68,34 @@ await people.add({ seed: 7 })
 bar.remove()
 ```
 
+## Show the first person sooner
+
+Two steps shorten the wait for the first person of a page.
+`early` starts the workers and gets the data files while three.js is still loading, so call it in the first script of the page:
+
+```ts
+import { early } from 'humanbuilder3d/early'
+
+early()
+```
+
+The next `People.create` goes on from what `early` began.
+If you give `People.create` a `base` or a `worker`, give `early` the same ones.
+
+With `sooner`, `prepare` does not wait until the clothes and the eyelids have learnt to move:
+
+```ts
+await people.prepare([{ seed: 7 }], { scene, sooner: true })
+const ana = await people.add({ seed: 7 })
+
+await ana.ready
+ana.do('walk', { heading: 0 })
+```
+
+Until `ana.ready` they stand, breathe and look round, but do not blink.
+What comes later changes nothing in the picture of somebody who stands.
+Wait for `ready` before they walk: before that the clothes are fitted again in every picture, which is slow.
+
 ## Change your mind
 
 Pass a `signal` when somebody may no longer be wanted before they are ready:

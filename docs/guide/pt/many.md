@@ -68,6 +68,34 @@ await people.add({ seed: 7 })
 bar.remove()
 ```
 
+## Mostrar a primeira pessoa antes
+
+Dois passos encurtam a espera pela primeira pessoa de uma página.
+`early` inicia os workers e busca os arquivos de dados enquanto o three.js ainda carrega, então chame no primeiro script da página:
+
+```ts
+import { early } from 'humanbuilder3d/early'
+
+early()
+```
+
+O próximo `People.create` continua do que `early` começou.
+Se você passa `base` ou `worker` para `People.create`, passe os mesmos para `early`.
+
+Com `sooner`, `prepare` não espera as roupas e as pálpebras aprenderem a se mover:
+
+```ts
+await people.prepare([{ seed: 7 }], { scene, sooner: true })
+const ana = await people.add({ seed: 7 })
+
+await ana.ready
+ana.do('walk', { heading: 0 })
+```
+
+Até `ana.ready`, a pessoa fica de pé, respira e olha em volta, mas não pisca.
+O que chega depois não muda nada na imagem de quem está parado.
+Espere `ready` antes de mandar andar: antes disso a roupa é ajustada de novo a cada quadro, o que é lento.
+
 ## Mudar de ideia
 
 Passe um `signal` quando talvez você não queira mais a pessoa antes de ela ficar pronta:
