@@ -1,5 +1,5 @@
 // REPO=<checkout> [SOFT=1] node drive/drive.mjs [name ...] : opens each project, checks that somebody stands there and walks, takes pictures and writes what was found.
-// SOFT draws without a graphics card, with WebGL 2, as the machines of GitHub have to.
+// SOFT draws without a graphics card, with WebGL 2, as the machines of GitHub have to, and runs only the pieces of code of the documentation that come to their end there.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -181,9 +181,10 @@ extra.several = async (browser, said) => {
 }
 // every piece of code of the public pages, each on a page of its own
 extra.snippets = async (browser) => {
-  const list = JSON.parse(readFileSync(P + 'snippets/list.json', 'utf8')), end = await files(P + 'snippets/dist', 4920), out = { ran: 0, wrong: {} }
+  const list = JSON.parse(readFileSync(P + 'snippets/list.json', 'utf8')), soft = JSON.parse(readFileSync(P + 'snippets/soft.json', 'utf8')), end = await files(P + 'snippets/dist', 4920), out = { ran: 0, of: list.length, wrong: {} }
   try {
     await inTurn(process.env.SOFT ? 2 : 4, list, async (i, name) => {
+      if (process.env.SOFT && !soft.includes(name)) return
       // a processor draws few pixels a second, and a person who walks needs many pictures
       const page = await browser.newPage({ viewport: process.env.SOFT ? { width: 96, height: 96 } : { width: 500, height: 500 } }), heard = listening(page), from = Date.now()
       try { await page.goto(`http://localhost:4920/${i}.html${process.env.SOFT ? '?webgl' : ''}`, { waitUntil: 'commit', timeout: 120000 }); await page.waitForFunction(() => globalThis.DONE, null, { timeout: process.env.SOFT ? 120000 : 40000 }).catch(() => heard.push('it never came to its end')); await page.waitForTimeout(300) } catch (e) { heard.push(e.message.slice(0, 300)) } finally { await page.close() }

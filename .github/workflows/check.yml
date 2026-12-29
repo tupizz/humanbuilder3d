@@ -34,7 +34,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Install the package in every example, as a stranger would
         run: sh tools/library/try/setup.sh "$RUNNER_TEMP/projects"
-      - name: Run every piece of code in the documentation
+      - name: Run the code of the documentation that a machine without a graphics card can finish
         run: node "$RUNNER_TEMP/projects/drive/drive.mjs" snippets
         env:
           REPO: ${{ github.workspace }}
