@@ -61,8 +61,7 @@ export class Doing {
       if (place !== undefined && place >= MIDDLE) break
     }
     can.sort((a, b) => Math.min(MIDDLE, b.place) - Math.min(MIDDLE, a.place))
-    const high = up || !can.length ? undefined : stays(this.rig, who.shape, thing, who.ease.body, who.walk)
-    if (high !== undefined) yield 90
+    const high = up || !can.length ? undefined : yield* stays(this.rig, who.shape, thing, who.ease.body, who.walk)
     for (const { a, act, place } of can) {
       a.place = place
       a.stays = high
@@ -78,8 +77,7 @@ export class Doing {
     const a = this.act(names, by, who, thing, false, 1, true)
     a.under = heavy(thing.mass, this.rig.measures.weight)
     a.place = thing.place?.[0]
-    a.stays = stays(this.rig, who.shape, thing, who.ease.body, who.walk)
-    yield 90
+    a.stays = yield* stays(this.rig, who.shape, thing, who.ease.body, who.walk)
     return yield* new Acting(a).ready(a)
   }
 

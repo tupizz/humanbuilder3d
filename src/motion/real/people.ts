@@ -130,6 +130,8 @@ export interface Wish { state: 'thinks' | 'goes' | 'refused' | 'dropped'; error?
 const refuse = (wish: Wish, e: unknown) => { wish.state = 'refused'; wish.error = e as Error }
 /** how much of it is worked out in each tick, in bodies posed: about 2 ms on a busy Mac */
 const EACH = 72
+/** the first ticks do less of it, as long as the browser has not seen this code often enough to be quick at it */
+const EASES = 7
 
 export class People {
   readonly rig: Rig
@@ -360,19 +362,20 @@ export class People {
     } catch (e) { refuse(is, e) }
     return is
   }
-  private wish?: { is: Wish; /** they look at it meanwhile */ sees: boolean; work: Work<Acting>; /** bodies already posed that belong to the next tick */ owes: number; then(act: Acting): boolean }
+  private wish?: { is: Wish; /** they look at it meanwhile */ sees: boolean; work: Work<Acting>; /** bodies already posed that belong to the next tick */ owes: number; /** in this tick */ share?: number; then(act: Acting): boolean }
   private thinks() {
     const { wish } = this
     if (!wish) return
+    const share = (wish.share = Math.min(EACH, (wish.share ?? 0) + EASES))
     try {
-      for (; wish.owes < EACH; ) {
+      for (; wish.owes < share; ) {
         const step = wish.work.next()
         if (!step.done) { wish.owes += step.value; continue }
         this.wish = undefined
         wish.is.state = wish.then(step.value) ? 'goes' : 'dropped'
         return
       }
-      wish.owes -= EACH
+      wish.owes -= share
     } catch (e) {
       this.wish = undefined
       refuse(wish.is, e)

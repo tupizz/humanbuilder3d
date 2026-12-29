@@ -17,6 +17,7 @@ import { handFrame } from './hand.ts'
 import { deg, follow, G, gentle, SIDES, wrap, type Side } from './legs.ts'
 import { burden, slower } from './load.ts'
 import type { Body, Hold } from './piece.ts'
+import { done, type Work } from './work.ts'
 
 /** What it changed: the turn of the chest on the hips, share, and the chest bent on the hips, degrees. */
 const CHANGES = { twist: 0.44, bend: 2.7 }
@@ -68,22 +69,25 @@ function clear(room: Room, thing: Thing, much: number, body: Body, walk: Gait, y
   }
   return most + SPARE + d / 2
 }
+/** what trying one height costs, in bodies posed */
+const STEP = 14
 /** Where the middle of the box is carried, over the hips and before them: as low as `least`, or higher until the elbows are bent, as they were by 43 degrees in the
  *  middle of those ten people. */
-function carried(rig: Rig, shape: FootShape, thing: Thing, rest: Body, walk: Gait, least: number): { up: number; ahead: number } {
+function* carried(rig: Rig, shape: FootShape, thing: Thing, rest: Body, walk: Gait, least: number): Work<{ up: number; ahead: number }> {
   const room = new Room(rig, shape), { thigh, shin } = bones(rig), much = burden(thing.mass, rig.measures.weight), body = leans({ ...rest, x: 0, z: 0, turn: 0, twist: 0, list: 0, side: 0 }, much, thigh + shin), still = { l: [0, 0, 0], r: [0, 0, 0] } as Record<Side, Vec3>, { shoulder } = room.joints(body, still, { l: 0, r: 0 })
   const { wrist } = handOn(thing.size, room.palm, 'l', claspOf(rig, thing, room.palm))
   const most = heavy(thing.mass, rig.measures.weight) ? HANGS : BENT
   const ahead = (up: number) => clear(room, thing, much, body, walk, up), bends = (up: number) => { const at = [0, body.y + up, ahead(up)]; return Math.hypot(...shoulder.l.map((v, k) => v - wrist[k] - at[k])) < most * room.reach }
   let lo = 0, hi = bends(least) ? 0 : 40
-  while (lo < hi) { const i = (lo + hi) >> 1; if (bends(least + i / 100)) hi = i; else lo = i + 1 }
+  yield STEP
+  while (lo < hi) { const i = (lo + hi) >> 1; if (bends(least + i / 100)) hi = i; else lo = i + 1; yield STEP }
   return { up: least + hi / 100, ahead: ahead(least + hi / 100) }
 }
 const claspOf = (rig: Rig, thing: Thing, palm: number) => { const held = sides(thing.size, palm, gripOf(thing.size[1]), 1); return heavy(thing.mass, rig.measures.weight) ? below(held, thing.size, palm, 1, 1, thing.place?.[1]) : held }
 /** how high over the hips somebody holds a box before they go: where they carry it */
-export function stays(rig: Rig, shape: FootShape, thing: Thing, rest: Body, walk: Gait): number {
+export function* stays(rig: Rig, shape: FootShape, thing: Thing, rest: Body, walk: Gait): Work<number> {
   const { thigh, shin } = bones(rig), h = thing.size[1]
-  return carried(rig, shape, thing, rest, walk, heavy(thing.mass, rig.measures.weight) ? h / 2 - 0.03 : 0.1 * (thigh + shin) + h / 2 - gripOf(h)).up
+  return (yield* carried(rig, shape, thing, rest, walk, heavy(thing.mass, rig.measures.weight) ? h / 2 - 0.03 : 0.1 * (thigh + shin) + h / 2 - gripOf(h))).up
 }
 
 export class Laden {
@@ -117,7 +121,7 @@ export class Laden {
     this.heading = { x: heading, v: 0 }
     const [x, y, z] = thing.at.map((v, k) => v - hips[k]), c = Math.cos(heading), s = Math.sin(heading)
     this.from = [x * c - z * s, y, x * s + z * c]
-    const { up, ahead } = carried(rig, shape, thing, rest, walk, y)
+    const { up, ahead } = done(carried(rig, shape, thing, rest, walk, y))
     this.to = [0, up, ahead]
   }
 
