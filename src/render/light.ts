@@ -120,7 +120,9 @@ export function pastTrunk() {
   return (direction: V3): F => {
     const ray = rayOf(direction), ahead = cross(across, up).toVar(), from = positionWorld.sub(middle).toVar(), near = from.dot(ahead).toVar()
     const there = from.add(ray.mul(near.div(ray.dot(ahead).negate().max(0.2)))).toVar()
-    const inside = smoothstep(wide.add(0.1), wide.add(0.06), there.dot(across).abs()).mul(smoothstep(0.09, 0.05, there.dot(up)))
+    // its upper edge climbs from the shoulders to the neck; the far side of an arm looks past it
+    const aside = there.dot(across).abs().toVar(), top = wide.sub(aside).max(0).mul(0.6).add(0.07)
+    const inside = smoothstep(wide.add(0.065), wide.add(0.035), aside).mul(smoothstep(top.add(0.04), top, there.dot(up)))
     return smoothstep(0.02, 0.06, near).mul(smoothstep(0.2, 0.4, ray.dot(ahead).negate())).mul(inside).oneMinus() as F
   }
 }
