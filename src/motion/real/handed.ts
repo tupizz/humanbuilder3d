@@ -12,8 +12,9 @@ import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { Rig, Solved } from '../solver.ts'
 import type { Thing } from './acting.ts'
+import { TURNS } from './clear.ts'
 import { clasped, handFrame, opposed, turnOf } from './hand.ts'
-import { deg, follow, gentle, other, smooth, type Side } from './legs.ts'
+import { deg, follow, gentle, other, SIDES, smooth, type Side } from './legs.ts'
 import { inOne, type Change } from './load.ts'
 import type { Body, Hold } from './piece.ts'
 
@@ -31,25 +32,27 @@ const CLAW = { back: 38 * deg, ahead: 12 * deg, out: 0.17, over: 0.12, fingers: 
 const SPAN = 0.95, LONG = 0.35, LOW = 0.6
 
 /** How a hand takes a thing: `half` as wide as it is between thumb and fingers, turned by `yaw` for that. */
-export interface Grasp { side: Side; half: number; yaw: number; /** which way the fingers point and the back of the hand looks, for somebody who faces +z */ along: Vec3; out: Vec3; /** how the thing is turned in the hand */ turn: Quat; /** from the wrist to its middle, in the hand, taken and held */ from: Vec3; to: Vec3; /** the fingers that close round something with sides */ shut?: ReturnType<typeof clasped>; /** how far the wrist is laid back for it, radians */ wrist: number }
+export interface Grasp { side: Side; /** how much further out than at rest that arm hangs, radians */ away: number; half: number; yaw: number; /** which way the fingers point and the back of the hand looks, for somebody who faces +z */ along: Vec3; out: Vec3; /** how the thing is turned in the hand */ turn: Quat; /** from the wrist to its middle, in the hand, taken and held */ from: Vec3; to: Vec3; /** the fingers that close round something with sides */ shut?: ReturnType<typeof clasped>; /** how far the wrist is laid back for it, radians */ wrist: number }
 /** how wide a thing may be for this hand, metres */
 export const span = (rig: Rig) => SPAN * handFrame(rig, 'r').palm
 export const longest = LONG
 /** and how high one with sides has to be for the thumb to get to it: something flat would hang on the fingers alone */
 export const lowest = (rig: Rig) => LOW * handFrame(rig, 'r').palm
-export function graspOf(rig: Rig, side: Side, thing: Thing): Grasp {
+export function graspOf(rig: Rig, side: Side, thing: Thing, hangs: Body): Grasp {
+  const { joints: j, breadth } = rig.measures, long = Math.hypot(...j.shoulder.map((v, k) => v - j.elbow[k])) + Math.hypot(...j.elbow.map((v, k) => v - j.wrist[k])), kind = thing.round ? 'round' : 'sided', wide = Math.min(thing.size[0], thing.size[2]) / 2
+  const away = clamp(Math.asin(clamp((breadth.hip / 2 + wide + HANGS.leg[kind] + HANGS.off[kind] - Math.abs(j.shoulder[0])) / (long + HANGS.below * handFrame(rig, side).palm), -1, 1)), 0, HANGS.most) - hangs[`${side}.abd`]
   const [w, h, d] = thing.size, across = d < w - 1e-6, half = (across ? d : w) / 2, yaw = across ? Math.PI / 2 : 0, g = side === 'l' ? 1 : -1, frame = handFrame(rig, side), { palm } = frame
   if (thing.round) {
     const along: Vec3 = [0, -Math.cos(STEEP), Math.sin(STEEP)], out: Vec3 = [g, 0, 0], back = inverse(turnOf(frame, along, out)), thumb: Vec3 = [0, g * along[2], -g * along[1]]
     const on = (q: typeof PINCH) => rotate(back, [0, 1, 2].map((k) => along[k] * q.along * palm - out[k] * (q.off * palm + half) + g * thumb[k] * q.thumb * palm) as Vec3)
-    return { side, half, yaw, along, out, turn: back, from: on(PINCH), to: on(HELD), wrist: 0 }
+    return { side, half, yaw, along, out, turn: back, from: on(PINCH), to: on(HELD), wrist: 0, away }
   }
   const { back: b, ahead: a } = CLAW, along: Vec3 = [g * Math.sin(b) * Math.cos(a), -Math.cos(b) * Math.cos(a), Math.sin(a)], out: Vec3 = [g * Math.cos(b), Math.sin(b), 0], hand = turnOf(frame, along, out), back = inverse(hand)
   const rest = (n: string) => rig.rest[bone(`${n}_${side}`)], knuckle = rotate(hand, rest('middle_01').map((v, k) => v - rest('hand')[k]) as Vec3)
   // the fingers are longer than something low is high: they bend for the thumb to get down to it as well
   const low = smooth((0.95 * palm - h) / (0.6 * palm)), over = Math.max(CLAW.over * palm, mix(CLAW.fingers, CURLED.fingers, low) * palm + CLAW.floor - h), at = [knuckle[0] - g * (half + mix(CLAW.out, CURLED.out, low) * palm), knuckle[1] - over - h / 2, knuckle[2] + 0.02 * palm] as Vec3, box = { size: thing.size, at, yaw, roll: 0 }, from = rotate(back, at)
   const shut = [...clasped(rig, side, [0, 0, 0], hand, box).filter(([n]) => !n.startsWith('thumb')), ...opposed(rig, side, [0, 0, 0], hand, box, [-g, 0, 0], h / 2 - Math.min(0.025, h / 2))]
-  return { side, half, yaw, along, out, turn: mul(back, ry(yaw)), from, to: from, shut, wrist: b }
+  return { side, half, yaw, along, out, turn: mul(back, ry(yaw)), from, to: from, shut, wrist: b, away }
 }
 /** Where that hand has it, `held` from as it was taken to as it is carried. */
 export function inHand({ side, turn, from, to }: Grasp, world: World, held = 1): { at: Vec3; turn: Quat } {
@@ -66,18 +69,24 @@ export function between(a: Quat, b: Quat, k: number): Quat {
 const LEAN = 2.5
 /** how far that takes the own weight, metres for each radian, by the length of a leg of 87 cm: trunk, arms and head are half of it */
 const LEVER = 0.17
-/** the room between a thigh and what hangs beside it: the arm goes out so far for a thing of 7 cm, degrees, and at most; what hangs under a hand laid back is nearer to the body already, and needs less */
-const ROOM = [5.5, 10], BELOW = 0.6
+/** An arm that hangs with something in its hand hangs down as near to the hip as that lets it: `leg` metres between it and the skin there, less for a round one, which lies in the hollow of the hand. How far below the wrist it is, in palms, and how
+ *  much nearer to the body than the line of the arm, metres, were found on the skin of five people. Our choice. */
+const HANGS = { leg: { sided: 0.056, round: 0.062 }, below: 0.85, off: { sided: -0.008, round: 0.03 }, most: 13 * deg }
+/** A forearm that is up as in a run has its hand before the belly and not beside the hip: from which bend of the elbow to which that begins, and how far the arm goes out then for a thing of 7 cm and at most, degrees; what is under a hand laid back needs less. */
+const RUNS = [48 * deg, 75 * deg] as const, ROOM = [5.5, 10], BELOW = 0.6
+/** how much of what an upper arm goes out and turns in as it swings stays, for an arm with something in its hand and for the free one */
+const FLARES = { full: 0.35, free: 0.4 }
 /** what 11.3 kg took from the swing of that arm and from the turn of the chest, shares, how much further that elbow was bent and the free arm out, degrees; and from the time of a stride, share */
 const SWING = 0.67, TURN = 0.3, ELBOW = 2.5, OPEN = 3.3, TIME = 0.015
 /** how long the arm takes to swing like that, seconds */
 const COMES = 0.9
 
+const running = (elbow: number) => smooth((elbow - RUNS[0]) / (RUNS[1] - RUNS[0]))
 /** What a thing in that hand does to the body of somebody upright, `k` of it. */
-export function bears(b: Body, { side, half, wrist }: Grasp, much: number, k: number) {
+export function bears(b: Body, { side, half, wrist, away }: Grasp, much: number, k: number) {
   b.side += (side === 'r' ? 1 : -1) * LEAN * deg * much * k
   b[`${side}.wrist`] -= wrist * k
-  b[`${side}.abd`] += Math.min(ROOM[1], ((ROOM[0] * half) / 0.035) * (wrist ? BELOW : 1)) * deg * k
+  b[`${side}.abd`] += mix(away, Math.min(ROOM[1], ((ROOM[0] * half) / 0.035) * (wrist ? BELOW : 1)) * deg, running(b[`${side}.elbow`])) * k
 }
 /** How far the hips go to the other side for both weights to be where the own one was: what the leaning trunk does not do. `off` is how far that hand has it aside of the own weight. */
 export function aside(side: Side, part: number, much: number, off: number, heading: number, k = 1): [number, number] {
@@ -99,6 +108,7 @@ export class Handed {
   private readonly part: number
   /** the upper arm at rest, about which it swings */
   private readonly rest: number
+  private readonly hangs: Body
   private readonly off: { x: number; v: number }
   private heading: number
   private t = 0
@@ -110,18 +120,22 @@ export class Handed {
     this.part = thing.mass / (thing.mass + rig.measures.weight)
     this.change = { time: TIME * this.much, speed: 0 }
     this.rest = rest[`${grasp.side}.flex`]
+    this.hangs = rest
     this.off = { x: off, v: 0 }
     this.heading = heading
   }
-  bend(b: Body, dt: number): Body {
+  /** `room` is how far each arm is kept off the body on top of what `b` says, radians */
+  bend(b: Body, dt: number, room?: Record<Side, number>): Body {
     this.t += dt
-    return this.now(b)
+    return this.now(b, room)
   }
-  now(b: Body): Body {
+  now(b: Body, room: Record<Side, number> = { l: 0, r: 0 }): Body {
     const out = { ...b }, { side } = this.grasp, k = Math.min(1, this.much) * gentle(this.t / COMES)
     out[`${side}.flex`] = mix(out[`${side}.flex`], this.rest, SWING * k)
     out[`${side}.elbow`] += ELBOW * deg * k
     out.twist *= 1 - TURN * k
+    // and neither arm goes out with every step as it does with nothing in the hands
+    for (const s of SIDES) for (const [n, k] of [['abd', 1], ['rot', -TURNS]] as const) out[`${s}.${n}`] += (this.hangs[`${s}.${n}`] - b[`${s}.${n}`] - k * room[s]) * ((1 - FLARES[s === side ? 'full' : 'free']) * gentle(this.t / COMES) * (1 - running(b[`${s}.elbow`])))
     out[`${other(side)}.abd`] += OPEN * deg * k
     bears(out, this.grasp, this.much, 1)
     return out
@@ -146,7 +160,7 @@ export class Handed {
     const { at, turn } = inHand(this.grasp, world), { thing } = this
     this.goes = at.map((v, k) => (v - thing.at[k]) / dt) as Vec3
     thing.at = at
-    if (!thing.round) thing.turn = turn
+    thing.turn = turn
     follow(this.off, clamp(beside(at, com, this.heading), -0.6, 0.6), 4, dt)
   }
 }

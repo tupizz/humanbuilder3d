@@ -346,7 +346,7 @@ export class Acting extends Playing {
     this.raised = !!a.raised
     this.free = a.free
     this.hand = a.hand ?? 'r'
-    if (a.hand && a.thing) this.grasp = graspOf(a.rig, a.hand, a.thing)
+    if (a.hand && a.thing) this.grasp = graspOf(a.rig, a.hand, a.thing, a.rest)
     this.room = new Room(a.rig, a.shape)
     const { piece } = this
     this.steps = !!a.free && piece.stands[a.free].length > 1

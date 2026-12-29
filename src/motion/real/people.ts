@@ -393,7 +393,7 @@ export class People {
     act.begins()
     // what the load did to the body goes over into what this does for it
     const back = this.laden?.shift(this.frame.com) ?? [0, 0], own = this.laden ? act.borne(this.frame.com) : [0, 0], by = { x: own[0] - back[0], z: own[1] - back[1] }
-    if (this.laden) for (const b of [(this.body = this.laden.now(this.body)), (this.bodyWas = this.laden.now(this.bodyWas))]) (b.x += by.x), (b.z += by.z)
+    if (this.laden) for (const b of [(this.body = this.laden.now(this.body, this.roomy())), (this.bodyWas = this.laden.now(this.bodyWas, this.roomy()))]) (b.x += by.x), (b.z += by.z)
     if (this.laden) act.going(this.laden.goes)
     this.laden = undefined
     this.change(act, 1 / 60)
@@ -818,10 +818,15 @@ export class People {
     return SIDES.every((s) => (['flex', 'knee'] as const).every((n) => Math.abs(((a.angles[s]?.leg?.[n] ?? 0) as number) - ((b.angles[s]?.leg?.[n] ?? 0) as number)) < 0.3 * deg))
   }
 
+  /** how far our own clearance keeps the arms off the body, radians */
+  private roomy(): Record<Side, number> {
+    const own = this.yields(), { l, r } = this.clear.out
+    return { l: l * own, r: r * own }
+  }
   private pose(dt: number): Frame {
     const look = this.source.look(), L = this.leg, { laden } = this
     this.body = this.blend(look.body)
-    const b = laden ? laden.bend(this.body, dt) : this.body
+    const b = laden ? laden.bend(this.body, dt, this.roomy()) : this.body
     // no higher than a leg from the floor: that of the higher foot, or the body fell by 12 cm as the other one set out for the step below
     const floor = this.source instanceof Playing ? this.level() : Math.max(this.frame.step.l.y, this.frame.step.r.y)
     const pelvis = { tilt: b.tilt, list: b.list, turn: b.turn }, spine = { flex: b.flex, side: b.side, twist: b.twist }
