@@ -321,7 +321,7 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
       // Brushed forward, or over to one side at the front.
       const over = ahead ? 0.2 : 0.2 + 1.1 * smoothstep(0, 75, q[2])
       const forward: V3 = [whorl[0] > 0 ? -over : over, ahead ? -0.15 : 0.35, ahead ? 1 : 0.8]
-      const flank = smoothstep(95, 55, q[1])
+      const front = smoothstep(0, 30, q[2]), flank = smoothstep(95 + 10 * front, 55 - 25 * front, q[1])
       d = normalize(add(add(normalize(away), scale(spin, 0.45 * smoothstep(70, 20, Math.hypot(...away)))), add(scale(forward, (1 - flank) * 0.8), [0, -1.3 * flank, -0.15 * flank])))
     }
     const t = sub(d, scale(n, dot(d, n)))
