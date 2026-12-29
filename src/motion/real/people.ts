@@ -354,7 +354,13 @@ export class People {
   putDown(): Wish {
     const { acting, does } = this
     // it is on its way there: said twice it is done once
-    if (acting?.sinks && !acting.over && does) return does.is
+    if (acting?.sinks && !acting.over && does) {
+      // and it takes the place of what was to come after it
+      this.later.splice(0)
+      this.wanted = undefined
+      this.leaves()
+      return does.is
+    }
     const is: Wish = { state: 'thinks' }
     if (!this.has) refuse(is, new Error('nobody can put down what they do not have'))
     else if (!this.flat) refuse(is, new Error(STEPS))

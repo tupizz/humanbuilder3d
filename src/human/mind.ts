@@ -219,8 +219,9 @@ export class Mind {
             if (Math.hypot(goal[0] - spot[0], goal[2] - spot[2]) > STIRS) { spot = [...goal]; calm = tries = 0 } else calm++
             const { com, heading: facing, state, speed, contact } = this.now, [x, , z] = this.inside(goal), far = Math.hypot(x - com[0], z - com[2])
             const way = heading(goal), aside = Math.abs(wrap(way - facing)), down = contact.l && contact.r, stands = state === 'stand' && down
-            idle = speed < RESTS && far > MISSED && !this.coming ? idle + 1 : 0
-            if (idle > STUCK) return fail(`They did not get to [${goal.map((v) => v.toFixed(2)).join(', ')}].`)
+            // whoever takes something, puts it down or comes up again is at work, and not stuck
+            idle = state === 'stand' && speed < RESTS && far > MISSED && !this.coming ? idle + 1 : 0
+            if (idle > STUCK) return say({ action: 'stop' }), fail(`They did not get to [${goal.map((v) => v.toFixed(2)).join(', ')}].`)
             if (phase === 'stop') {
               if (down && speed < RESTS && calm >= CALM && (far < MISSED || tries >= TRIES)) return finish()
               if (!stands || speed >= RESTS || far < MISSED) return
