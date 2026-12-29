@@ -64,6 +64,8 @@ const OFF = 0.28
 export const SET = { begin: -0.72, first: -0.66, second: -0.32, long: 0.31 }
 /** as far as a knee bends in a crouch, the bones alone: our choice */
 const KNEE = 112 * deg
+/** as far as the knees bend of somebody who takes something light from the floor with both feet down: our choice */
+const STOOPS = 93 * deg
 /** the weight goes to the inner half of the foot that carries it, not to its middle */
 const OVER_FOOT = 0.75
 /** forearms come down to the box from above it: they need room between knees and box that much higher than its top, metres */
@@ -493,8 +495,8 @@ export class Acting extends Playing {
     return z.map((v, i) => mix(mix(first, v, gentle(i / 12)), to[2], during(i / 60, HOIST.goes)))
   }
   /** how far the more bent knee is bent at the lowest, and the shin leans, radians */
-  private bend(): { knee: number; shin: number } {
-    const { l, r } = this.piece.stands, feet = this.ankles(), { hip, knee } = this.room.joints(this.bodyAt(this.piece.low, this.deep, this.extra), feet, { l: l.at(-1)!.yaw, r: r.at(-1)!.yaw })
+  private bend(deep = this.deep, extra = this.extra, back = this.back): { knee: number; shin: number } {
+    const { l, r } = this.piece.stands, feet = this.ankles(), { hip, knee } = this.room.joints(this.bodyAt(this.piece.low, deep, extra, back), feet, { l: l.at(-1)!.yaw, r: r.at(-1)!.yaw })
     const each = SIDES.map((s) => {
       const a = knee[s].map((v, k) => v - hip[s][k]), b = feet[s].map((v, k) => v - knee[s][k]), long = Math.hypot(...b)
       return { knee: Math.acos(clamp(a.reduce((sum, v, k) => sum + v * b[k], 0) / Math.hypot(...a) / long, -1, 1)), shin: Math.atan2(-b[2], -b[1]) }
@@ -652,20 +654,21 @@ export class Acting extends Playing {
     const p = this.piece, first = Math.max(0, t), more = (at: number) => p.at('height', at) - p.at('height', 0)
     return this.kind === 'pick' ? gentle((first - p.low + 0.75) / 0.65) * (1 - gentle((first - p.low - 0.04) / 0.65)) : clamp(more(first) / Math.min(-0.05, more(p.low)), 0, 1)
   }
+  /** `deep` is how deep of what was recorded; for something light, how high the hips are at the lowest, in legs */
   private bodyAt(t: number, deep: number, extra: number, back = this.back): Body {
     const p = this.piece, L = this.leg, first = Math.max(0, t), v = (n: string) => p.at(n, first), more = (n: string, at: number) => p.at(n, at) - p.at(n, 0)
     const down = this.sunk(t)
     // the hips go no lower than knees that hold a load let them, the trunk no further than those who bent it most
-    const lowest = p.at('height', p.low), asked = lowest + more('height', p.low) * (deep - 1) - (this.kind === 'crouch' ? 0 : 0.6 * extra), sink = (this.kind === 'lift' ? Math.max(asked, Math.min(lowest, LOWEST)) : asked) - lowest
-    const start = p.at('tilt', 0) + p.at('flex', 0), lean = more('tilt', p.low) + more('flex', p.low), add = clamp(MOST - start - lean, 0, (this.kind === 'crouch' ? 0 : lean * (deep - 1)) + extra), less = (n: string) => p.at(n, 0) + more(n, first) * deep
+    const lowest = p.at('height', p.low), asked = lowest + more('height', p.low) * (deep - 1) - (this.kind === 'crouch' ? 0 : 0.6 * extra), sink = (this.kind === 'lift' ? Math.max(asked, Math.min(lowest, LOWEST)) : asked) - lowest, stoops = this.kind === 'lift' && !!this.grasp
+    const start = p.at('tilt', 0) + p.at('flex', 0), lean = more('tilt', p.low) + more('flex', p.low), add = clamp(MOST - start - lean, 0, (this.kind === 'crouch' || stoops ? 0 : lean * (deep - 1)) + extra), less = (n: string) => p.at(n, 0) + more(n, first) * (stoops ? 1 : deep)
     // the back bends first, the hips turn for the rest
     const flex = Math.min(add, Math.max(0, BACK - p.at('flex', p.low)))
-    const own = { y: this.shape.ankle + v('height') * L + sink * L * down, tilt: v('tilt') + (add - flex) * down, flex: v('flex') + flex * down }, z = less('z') * L - back * down
+    const own = { y: this.shape.ankle + v('height') * L + (stoops ? deep - lowest : sink) * L * down, tilt: v('tilt') + (add - flex) * down, flex: v('flex') + flex * down }, z = less('z') * L - back * down
     return { x: less('x') * L, z, ...(this.kind === 'lift' ? this.folds(first, own.y, z, own.tilt, own.flex) : own), list: v('list'), turn: v('turn'), side: v('side'), twist: v('twist') }
   }
   /** Hips that would have to bend further than they can leave the rest to the back, and what the back does not have either lifts them: a foot would leave its place. */
   private folds(t: number, y: number, z: number, tilt: number, flex: number): { y: number; tilt: number; flex: number } {
-    const { thigh, shin } = this.bones, p = this.piece, feet = SIDES.map((s) => { const f = p.stands[s].at(-1)!; return planted(this.shape, f.x, 0, f.z, f.yaw, p.at(`pitch${s.toUpperCase()}`, t)).ankle })
+    const { thigh, shin } = this.bones, p = this.piece, feet = SIDES.map((s) => { const f = p.stands[s].at(-1)!; return planted(this.shape, f.x, 0, f.z, f.yaw, this.grasp ? 0 : p.at(`pitch${s.toUpperCase()}`, t)).ankle })
     // how far the thigh points ahead of straight down
     const ahead = (up: number) => Math.max(...feet.map((a) => { const dz = a[2] - z, dy = up - a[1], far = clamp(Math.hypot(dz, dy), Math.abs(thigh - shin) + 1e-3, 0.999 * (thigh + shin)); return Math.atan2(dz, dy) + Math.acos(clamp((thigh ** 2 + far ** 2 - shin ** 2) / (2 * thigh * far), -1, 1)) }))
     const soft = 4 * deg, over = tilt + ahead(y) - FOLD
@@ -689,11 +692,12 @@ export class Acting extends Playing {
     // before the toes, between the feet and nearer to the hand that takes it
     const spot: Vec3 = [feet[g][0] + (g === 'l' ? 1 : -1) * 0.08, half, toes + ahead + 0.05], off = this.pinched(0), wrist = spot.map((v, k) => v - off[k]) as Vec3
     const lacks = (deep: number, extra: number, back: number) => { const s = room.joints(this.bodyAt(low, deep, extra, back), feet, yaw).shoulder[g]; return Math.hypot(...s.map((v, k) => v - wrist[k])) - 0.95 * room.reach }
-    let deep = 0.6, extra = 0, back = 0
+    // whoever is heavy or old bends the knees little more than halfway, the trunk goes down for the rest, and the heels stay on the floor: our choice
+    let deep = LOWEST, extra = 0, back = 0
+    const bends = () => { for (deep = LOWEST; deep < 0.9 && this.bend(deep, extra, back).knee > STOOPS; ) deep += 0.01 }
     for (let turn = 0; turn < 4; turn++) {
-      for (deep = 0.5; deep < 0.72 && lacks(deep, 0.35, back) > 0; ) deep += 0.02
-      for (extra = 0; extra < 1.4 && lacks(deep, extra, back) > 0; ) extra += 0.02
-      back = clamp(back + 1.15 * (room.weight(this.bodyAt(low, deep, extra, back), feet, yaw, wrist, 0) - middle - this.shape.ball * 0.8), 0, 0.22 * L)
+      for (extra = 0, bends(); extra < 1.6 && lacks(deep, extra, back) > 0; bends()) extra += 0.02
+      back = clamp(back + 1.15 * (room.weight(this.bodyAt(low, deep, extra, back), feet, yaw, wrist, 0) - middle - this.shape.ball * 0.6), 0, 0.3 * L)
     }
     return { deep, extra, back, spot }
   }
@@ -915,7 +919,10 @@ export class Acting extends Playing {
   /** How far somebody has risen with something light, 0 while the hand is still down there: a back that stoops comes up late. */
   private get rises() {
     const u = (this.t - this.piece.low) / 0.6
-    return this.kind === 'pick' ? u : Math.min(u, (1 - this.sunk(this.t)) / 0.35)
+    if (this.kind === 'pick') return u
+    // the later of the two, without a kick where they change places
+    const v = (1 - this.sunk(this.t)) / 0.35, near = Math.max(0, 0.3 - Math.abs(u - v))
+    return Math.min(u, v) - near ** 2 / 1.2
   }
   /** Something light goes where the hand goes, from the moment it is taken. */
   follow(f: { world: World; com: Vec3 }) {
@@ -925,8 +932,10 @@ export class Acting extends Playing {
     // what the hand was off as it closed goes away while it rises
     if (!this.down) this.miss ??= lay.map((v, c) => v - at[c]) as Vec3
     thing.at = at.map((v, c) => (this.miss ? v + this.miss[c] * (1 - on) : mix(lay[c], v, c === 1 ? on : aside))) as Vec3
-    thing.at[1] = Math.max(thing.at[1], this.at.y + thing.size[1] / 2)
-    if (!thing.round) thing.turn = between(ry(this.at.heading + grasp.yaw), turn, on)
+    // not into the floor, and onto it softly
+    const floor = this.at.y + thing.size[1] / 2, over = thing.at[1] - floor, soft = 0.02 * on + 1e-6
+    thing.at[1] = floor + (over > soft ? over : over < -soft ? 0 : (over + soft) ** 2 / (4 * soft))
+    thing.turn = between(ry(this.at.heading + grasp.yaw), turn, on)
     this.off = clamp(beside(thing.at, f.com, this.at.heading), -0.6, 0.6)
   }
 
@@ -952,7 +961,7 @@ export class Acting extends Playing {
     }
     if (this.kind === 'crouch') {
       // the recorded heels came up on the way down and on the way up; ours stay, as those of somebody whose weight is over the feet
-      for (const q of SIDES) if (now.feet[q].stand) { const { x, z, yaw } = now.feet[q].stand!; now.feet[q].goal = planted(this.shape, x, o.y, z, yaw, 0) }
+      this.flat(now)
       // one of the two was recorded with knees already bent
       const still = 1 - smooth((t + 0.55) / 0.6)
       if (still > 0) for (const n of ['y', 'tilt', 'flex', 'look']) now.body[n] = mix(now.body[n], rest!.body[n], still)
@@ -964,19 +973,29 @@ export class Acting extends Playing {
       this.holdThighs(now, { l: along(this.lags.l), r: along(this.lags.r) })
     }
     if (this.kind === 'lift' && this.spot) {
+      this.flat(now)
       // the recorded hands went for a box: these hang, and one goes to what lies there while the other bends to stay off the floor
       const b = now.body, e = rest!.body, share = 1 - now.still, lean = b.tilt + b.flex - e.tilt - e.flex
-      for (const s of SIDES) for (const n of ['flex', 'abd', 'rot', 'elbow']) b[`${s}.${n}`] = e[`${s}.${n}`] + share * lean * (n === 'flex' ? 0.85 : n === 'elbow' && s !== this.hand ? 0.75 : 0)
+      for (const s of SIDES) for (const n of ['flex', 'abd', 'rot', 'elbow']) b[`${s}.${n}`] = e[`${s}.${n}`] + share * lean * (n === 'flex' ? 0.85 : n === 'elbow' && s !== this.hand ? 0.3 : 0)
     }
     if (this.top) hoisted(now.body, this.on, o.heading, this.top.lies.side, this.top.lies.lean, this.leg, works(this.thing!.mass, this.room.weightOf), !!this.down)
     if (this.way) {
       this.live(now.body)
       this.holdBox(now)
     }
-    else if (this.spot) this.holdLight(now)
+    else if (this.spot) {
+      // the hand that has nothing to do leans on the thigh
+      if (this.kind === 'lift') this.holdThighs(now, this.leansOn())
+      const { [other(this.hand)]: free } = now.hands ?? {}
+      this.holdLight(now)
+      if (free && free.weight > 0) now.hands![other(this.hand)] = free
+    }
     return now
   }
 
+  private flat({ feet }: Look) {
+    for (const q of SIDES) if (feet[q].stand) { const { x, z, yaw } = feet[q].stand!; feet[q].goal = planted(this.shape, x, this.at.y, z, yaw, 0) }
+  }
   /** Moves the hips so that the weight goes straight from where it is upright to where it is at the lowest: the hips went back late, the weight ran ahead of the feet and the heels came up under it. */
   private balance(now: Look) {
     const o = this.at, c = Math.cos(o.heading), n = Math.sin(o.heading), feet = this.ankles(), { l, r } = this.piece.stands, yaw = { l: l.at(-1)!.yaw, r: r.at(-1)!.yaw }, up = this.stood()
@@ -988,6 +1007,11 @@ export class Acting extends Playing {
     now.body.z += off * c
   }
 
+  /** how much of the free hand is on its thigh while the other one takes something from the floor */
+  private leansOn(): Record<Side, number> {
+    const down = this.sunk(this.t), weight = gentle((down - 0.04) / 0.6)
+    return { l: 0, r: 0, [other(this.hand)]: weight }
+  }
   /** When the hands leave for the thighs, lie there, come off again and hang: they are on their way for as long as the body is. */
   private along(): [number, number, number, number] {
     const { piece } = this, at = (t: number) => piece.at('height', t), deep = (from: number) => (t: number) => (from - at(t)) / (from - at(piece.low))
@@ -1077,10 +1101,10 @@ export class Acting extends Playing {
 
   private holdLight(now: Look) {
     const { low } = this.piece, t = this.t, o = this.at, s = this.hand, g = this.grasp!, b = now.body
-    // the arm leaves the recorded way only to close the last of it
-    const weight = (g.shut ? gentle((t - low + 0.65) / 0.42) : gentle((t - low + 0.55) / 0.5)) * (1 - gentle(this.rises)), [X, Z] = put(o, this.spot![0], this.spot![2]), palm = this.room.palm, face = ry(o.heading), along = rotate(face, g.along), out = rotate(face, g.out)
+    // the arm leaves the recorded way only to close the last of it; one that hangs from a back that is down already would go past the thing and come up again
+    const weight = (this.kind === 'lift' ? gentle((t - low + 1.2) / 0.8) : g.shut ? gentle((t - low + 0.65) / 0.42) : gentle((t - low + 0.55) / 0.5)) * (1 - gentle(this.rises)), [X, Z] = put(o, this.spot![0], this.spot![2]), palm = this.room.palm, face = ry(o.heading), along = rotate(face, g.along), out = rotate(face, g.out)
     // where the palm is when the thing lies between thumb and fingers, which come at it along their own way
-    const off = this.pinched(o.heading), short = g.shut ? ABOVE * (1 - smooth((t - low + 0.28) / 0.27)) : 0.11 * (1 - smooth((t - low + 0.32) / 0.3)), comes = g.shut ? DOWNWARD : along, lift = UPWARD * gentle(this.rises), at = [X, o.y + this.spot![1] + lift, Z].map((v, k) => v - comes[k] * short)
+    const off = this.pinched(o.heading), short = g.shut ? ABOVE * (1 - (this.kind === 'lift' ? smooth((t - low + 0.6) / 0.55) : smooth((t - low + 0.28) / 0.27))) : 0.11 * (1 - smooth((t - low + 0.32) / 0.3)), comes = g.shut ? DOWNWARD : along, lift = UPWARD * gentle(this.rises), at = [X, o.y + this.spot![1] + lift, Z].map((v, k) => v - comes[k] * short)
     const on = at.map((v, k) => v - off[k] + along[k] * 0.62 * palm - out[k] * 0.36 * palm) as Vec3, shut = g.shut ? AJAR * smooth((t - low + 0.6) / 0.3) + (1 - AJAR) * smooth((t - low + 0.07) / 0.07) : smooth((t - low + 0.08) / 0.08), held = g.shut ? 0 : FIST
     now.hands = { [s]: { palm: on, out, along, weight, fist: t < low ? mix(b[`${s}.fist`], mix(-0.25, held, shut), weight) : held, elbow: [0.4, 0.3, 0.8], shut: g.shut && { fingers: g.shut, share: shut } } }
     // it needs room beside the thigh, and the trunk leans to the other side for it

@@ -7,12 +7,12 @@
  */
 import { describe, expect, test } from 'vitest'
 import { inverse, rotate, ry, type Quat } from '../../body/quat.ts'
-import { bone } from '../../body/skeleton.ts'
+import { bone, BONES } from '../../body/skeleton.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type PersonPatch } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { figure } from '../../../tools/preview/subjects/learned.ts'
-import { known, slide, type Moment } from '../analyse.ts'
+import { known, legAngles, slide, type Moment } from '../analyse.ts'
 import type { Frame } from '../mover.ts'
 import { FIVE } from '../scenarios.ts'
 import { createRig, type Rig } from '../solver.ts'
@@ -78,6 +78,21 @@ describe.each(WHO.flatMap((name) => [[name, 'ball', 'r'], [name, 'tin', 'r'], ..
     expect(deep).toBeLessThan(0.008)
     expect(far).toBeLessThan(0.003)
   }, 240_000)
+  test('the arm that has it hangs, and the thing almost brushes the leg, standing and walking', () => {
+    const { own, now, up, walk, down, size } = the(), f = figure(own), half = size.map((v) => v / 2), arm = BONES.map((b) => /arm|hand|thumb|index|middle|ring|pinky|clav/.test(b)), { skinIndex, skinWeight } = f.joined
+    const body = Array.from({ length: skinIndex.length / 4 }, (_, v) => v).filter((v) => { const w = [0, 1, 2, 3].map((k) => skinWeight[v * 4 + k]); return !arm[skinIndex[v * 4 + w.indexOf(Math.max(...w))]] })
+    // from the shoulder to the hand, degrees out from hanging, and the skin nearest to the thing, metres
+    const out = ({ frame }: Now) => { const v = seen(frame, at(frame, `hand_${side}`), at(frame, `upperarm_${side}`)); return Math.atan2(v[0] * (side === 'l' ? 1 : -1), -v[1]) / deg }
+    const room = ({ frame, at: o, turn }: Now) => { const p = f.pose(frame.pose).positions, q = inverse(turn ?? ry(0)); return Math.min(...body.map((v) => { const d = [0, 1, 2].map((k) => p[v * 3 + k] - o[k]) as Vec3, e = rotate(q, d).map((c, k) => Math.abs(c) - half[k]); return what === 'ball' ? Math.hypot(...d) - half[0] : Math.hypot(...e.map((c) => Math.max(0, c))) + Math.min(0, Math.max(...e)) })) }
+    // hips wider than the shoulders keep it out a little further, and so do a ball between hand and hip and a belly beside the forearm
+    const most = what === 'ball' ? 14 : name === 'heavy' ? 12 : 10, mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length, steps = now.slice(walk + 3 * FPS, down)
+    expect(mean(now.slice(up, walk).map(out))).toBeLessThan(most)
+    expect(mean(steps.map(out))).toBeLessThan(most)
+    const stands = room(now[walk - 1])
+    expect(stands).toBeGreaterThan(0.025)
+    expect(stands).toBeLessThan(0.06)
+    expect(Math.min(...steps.filter((_, i) => i % 6 === 0).map(room))).toBeGreaterThan(0.006)
+  }, 240_000)
   test('nothing jumps: neither the thing nor hands, head and hips', () => {
     const { now } = the()
     for (const of of [({ at: p }: Now) => p, ...['hand_l', 'hand_r', 'head', 'pelvis'].map((n) => ({ frame }: Now) => at(frame, n))]) {
@@ -106,6 +121,20 @@ describe.each(WHO.flatMap((name) => [[name, 'ball', 'r'], [name, 'tin', 'r'], ..
   })
 })
 
+test.each(['old', 'heavy'])('%s keeps both feet down for it: the knees bend little more than halfway, the trunk goes down, the heels stay and the free hand is on the thigh', (name) => {
+  for (const [from, to] of ['up', 'down'].map((way) => { const f = film(name, TIN, 2); return way === 'up' ? [0, f.walk] : [f.down, f.now.length] })) {
+    const { now, rig: { measures: own } } = film(name, TIN, 2), some = now.slice(from, to), knee = some.map(({ frame }) => Math.max(legAngles(frame, 'l').knee, legAngles(frame, 'r').knee)), high = some.map(({ frame }) => at(frame, 'pelvis')[1]), low = high.indexOf(Math.min(...high)), { frame } = some[low]
+    expect(Math.max(...knee)).toBeLessThan(105)
+    expect(Math.max(...some.map(({ frame: f }) => { const up = seen(f, at(f, 'neck_01'), at(f, 'pelvis')); return Math.atan2(up[2], up[1]) / deg }))).toBeGreaterThan(75)
+    // while both stand
+    for (const n of some.slice(Math.max(0, low - 0.6 * FPS), low + 0.6 * FPS)) for (const s of ['l', 'r'] as const) expect(n.soles[s].heel[1]).toBeLessThan(0.012)
+    // the line of the thigh, and how far the hand is from it
+    const a = at(frame, 'thigh_l'), b = at(frame, 'calf_l'), p = at(frame, 'middle_01_l'), d = b.map((v, k) => v - a[k]), u = Math.max(0, Math.min(1, d.reduce((sum, v, k) => sum + v * (p[k] - a[k]), 0) / d.reduce((sum, v) => sum + v * v, 0)))
+    // half a thigh, trousers of a middling cut round it, and half a hand
+    expect(Math.hypot(...p.map((v, k) => v - a[k] - u * d[k]))).toBeLessThan((1.7 * own.girth.thigh) / (2 * Math.PI) + 0.03)
+    expect(u).toBeGreaterThan(0.4)
+  }
+})
 test('the heavier, the less that arm swings: a ball hardly tells, five kilograms do', () => {
   const [none, ball, two, five] = [undefined, 0.1, 2, 5].map((mass) => {
     if (mass !== undefined) { const { now, walk, down } = film('man', TIN, mass); return swing(now.slice(walk + 3 * FPS, down), 'r') }
