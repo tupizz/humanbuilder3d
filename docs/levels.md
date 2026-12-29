@@ -62,7 +62,10 @@ The picture does not hold, though:
 - At 560 pixels a raised arm opens a hole in the armpit, skin comes through at the neckline and the hem of the shirt drops. In a crouch the shirt hangs between the thighs and stands out square behind.
 - At 125 pixels standing and walking look the same. A raised arm and a crouch still show: they change the picture about three times as much as the change of version does today.
 
+- It is the clothes that break. One man with bare arms and legs, his clothes only painted on the skin, crouched and with his arms raised, looked nearly the same at both sizes, knees and elbows too.
+
 So folds and clothes stay on the processor in both versions.
+Leaving only the skin to the bones, under clothes that are still worked out, was not tried.
 
 ## How long it takes
 
