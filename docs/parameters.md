@@ -10,7 +10,7 @@ What you leave out is drawn from the `seed`, with values that go together, so th
 
 | Option | What it is | Range or values | Unit | Default |
 | --- | --- | --- | --- | --- |
-| `seed` | Everything left out is drawn from it. | 0 to 4294967295 | whole number | 1 in `createPerson`; the next number in `people.add` |
+| `seed` | Everything left out is drawn from it. | 0 to 4294967295 | whole number | 1, or the next number in `people.add` |
 | `sex` | 'female', 'male', or a number between: 0 is female, 1 is male. | 0 to 1 |  | from the seed |
 | `age` | Age. Adults only. | 18 to 90 | years | from the seed |
 | `height` | Barefoot height. | women 1.4 to 1.92, men 1.5 to 2.08 | m | from the seed |
@@ -29,7 +29,7 @@ What you leave out is drawn from the `seed`, with values that go together, so th
 | `skin.melanin` | How dark the skin is. | 0 to 1 |  | from the seed |
 | `skin.blood` | How red it is. | 0 to 1 |  | from the seed |
 | `skin.tan` | How much sun it had. | 0 to 1 |  | from the seed |
-| `skin.freckles` | How many freckles. | 0 to 1 |  | from the seed |
+| `skin.freckles` | Kept with the person, but not drawn yet. | 0 to 1 |  | from the seed |
 | `origins.europe` | Weight of this group in the blend of face shapes. | 0 or more |  | from the seed |
 | `origins.africa` | Weight of this group in the blend of face shapes. | 0 or more |  | from the seed |
 | `origins.americas` | Weight of this group in the blend of face shapes. | 0 or more |  | from the seed |
@@ -49,7 +49,15 @@ A name with a dot is an object inside the options: `skin.melanin` is `{ skin: { 
 These three depend on each other, so give two of them at most.
 The range of the weight follows from the height and the sex, and `weightLimits(person)` returns it in kilograms.
 
+## Origins
+
+An origin leans the shape of the face and the default skin tone.
+Only the proportion between the numbers counts.
+`eastAsia` and `americas` use the same face shape.
+The faces of two people of the same origin usually differ more than the typical faces of two origins.
+To choose the skin tone, use `skin.melanin`.
+
 ## Hair styles
 
 These cuts look finished: `crewcut`, `crop`, `brushed`, `sidepart`, `slickback`, `quiff`, `curlytop`, `coilfade`, `pixie`, `curlycrop`, `coils`, `afro`, `bob`, `lob`, `rounded`, `long`, `boxbraids`, `cornrows`, `locs`, `ponytail`, `bun`.
-The others work and still look rough.
+These are experimental, they work and still look rough: `buzz`, `bixie`, `curtains`, `flow`, `mullet`, `frenchbob`, `shag`, `bigafro`, `layers`, `longbangs`, `wolf`, `hightail`, `puff`, `twists`.

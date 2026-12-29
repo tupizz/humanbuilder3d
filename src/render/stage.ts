@@ -88,7 +88,7 @@ function backdrop(): V3 {
   return before(sRGBTransferEOTF(mix(shown(BACKDROP.middle), shown(BACKDROP.corner), smoothstep(0, 1, away))) as V3)
 }
 
-/** The room made in code: walls and bright windows, turned into the light that comes from everywhere. Its `texture` is for `scene.environment`. */
+/** The room of the studio, walls and bright windows, turned into the light that comes from everywhere. Its `texture` is for `scene.environment`; call its `dispose` when the scene ends. */
 export function room(renderer: THREE.WebGPURenderer): THREE.RenderTarget {
   const scene = new THREE.Scene()
   const tint = (hex: number, radiance: number) => vec3(...new THREE.Color(hex).toArray()).mul(radiance)
@@ -154,18 +154,20 @@ const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture
   return dark.add(dark.dFdx().mul(odd.x.dFdx()).mul(half.x)).add(dark.dFdy().mul(odd.y.dFdy()).mul(half.y)).oneMinus().clamp(0, 1)
 })
 
-type Hold = keyof typeof SHADOW
 export interface Lamps {
+  /** The bright lamp, the one with a shadow. */
   key: THREE.DirectionalLight
+  /** The lamp from behind, without a shadow. */
   rim: THREE.DirectionalLight
-  /** how much of the world the shadow holds: a head, a person or a group, and half its width in metres where that is not enough */
-  hold(what: Hold, half?: number): void
-  /** puts both round `target`, turned by `turn` radians; the room turns with them by `scene.environmentRotation.y` */
+  /** Says how much of the world the shadow holds: a head, a person or a group, and half its width in meters where that is not enough. */
+  hold(what: 'head' | 'person' | 'group', half?: number): void
+  /** Puts both lamps around `target`, turned by `turn` radians. Give `scene.environmentRotation.y` the same number, and the room turns with them. */
   aim(target: THREE.Vector3, turn?: number): void
+  /** Takes both lamps out of the scene and gives back what they made. */
   dispose(): void
 }
 
-/** The two lamps of the studio, added to `scene`, the key with its soft shadow; `softness` as in `StageOptions`. */
+/** Adds the two lamps of the studio to `scene`. Call `hold` and `aim` once before the first picture. A `softness` below 1 draws the edge of the shadow with less work and more grain. */
 export function lamps(scene: THREE.Object3D, softness = 1): Lamps {
   const lamp = (l: Lamp) => {
     const light = new THREE.DirectionalLight(l.color, l.intensity)
@@ -298,7 +300,10 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   renderer.toneMappingExposure = EXPOSURE
   renderer.dithering = true
   renderer.shadowMap.enabled = true
-  await renderer.init()
+  await renderer.init().catch((why) => {
+    // three.js only stumbles over what is not there
+    throw navigator.gpu || document.createElement('canvas').getContext('webgl2') ? why : new Error('This browser has neither WebGPU nor WebGL 2.', { cause: why })
+  })
 
   const scene = new THREE.Scene()
   scene.backgroundNode = backdrop()

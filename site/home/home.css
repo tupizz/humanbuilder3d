@@ -1,0 +1,91 @@
+.home .bar { position: absolute; inset: 0 0 auto; background: none; }
+.hero { position: relative; }
+/* the backdrop of the studio, there before the studio */
+.stage { position: absolute; inset: 0 0 auto; height: var(--stage); overflow: hidden; background: radial-gradient(85% 100% at 50% 36%, #46423e, #2b2826); mask-image: linear-gradient(#000 78%, transparent); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.3s linear; touch-action: pan-y; }
+.shown .stage canvas { opacity: 1; }
+.gone .figure { visibility: hidden; }
+
+/* the controls wait for the person they move; words, code and command wait for nobody */
+.panel > * { transition: opacity 0.4s; }
+.panel[inert] > * { opacity: 0.38; }
+.words { position: relative; padding: 68px 16px 0; }
+.words h1 { font-size: 32px; }
+.words p { margin-top: 8px; font-size: 16px; line-height: 1.4; color: var(--soft); }
+.panel { background: var(--paper); color: var(--on-paper); padding: 10px 16px 8px; }
+.acts { display: flex; gap: 6px; margin-bottom: 2px; }
+.acts button { min-height: 44px; padding: 0 18px; border: 1px solid var(--paper-line); border-radius: 999px; background: none; }
+.acts #another { background: var(--on-paper); border-color: var(--on-paper); color: var(--paper); }
+.acts button:active { transform: scale(0.97); }
+.row { display: grid; grid-template-columns: 58px 1fr 66px; align-items: center; gap: 10px; height: 44px; font-size: 16px; }
+.row input { width: 100%; height: 44px; margin: 0; accent-color: var(--on-paper); }
+.row output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.made, .get { padding: 28px 16px 0; }
+.made h2, .get h2 { font-size: 20px; margin-bottom: 12px; }
+.made > a, .get > a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; }
+.made #made { grid-template-columns: minmax(0, 1fr); }
+.made #made .copy { position: absolute; top: -44px; right: 0; margin: 0; }
+.made #made pre { padding: 16px; font-size: 12.5px; }
+.get { padding-block: 40px 64px; }
+
+/* on a phone the person stands between the words and the controls */
+.hero { --below: 208px; --stage: calc(100svh - var(--below)); }
+.words { height: var(--stage); min-height: 420px; pointer-events: none; }
+.stage { min-height: 420px; }
+
+@media (min-width: 900px) {
+  .hero { --stage: max(100svh, 680px); display: grid; grid-template: 1fr auto / minmax(0, 1fr) 400px; column-gap: 40px; min-height: var(--stage); padding: 0 clamp(24px, 2.6vw, 40px) 40px; }
+  .words { grid-area: 1 / 1 / 3 / 2; height: auto; padding: clamp(96px, 14vh, 150px) 0 0; }
+  .words h1 { font-size: clamp(44px, 4.4vw, 68px); line-height: 0.98; max-width: 6.2em; }
+  .words p { margin-top: 20px; font-size: 19px; max-width: 19em; }
+  .panel, .made { grid-column: 2; position: relative; }
+  .made { grid-row: 1; align-self: end; padding: 80px 0 20px; }
+  .made #made pre { font-size: 13px; line-height: 1.5; padding-bottom: 24px; max-height: max(200px, calc(100svh - 460px)); }
+  .panel { grid-row: 2; border-radius: 18px; padding: 14px 18px 10px; }
+  .figure .line { left: 18%; width: 64%; }
+  .failed { grid-column: 2; margin: 0; }
+  .get { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 28px; padding: 40px clamp(24px, 2.6vw, 40px) 72px; }
+  .get h2 { margin: 0; font-size: 26px; }
+  .get > a { margin: 0; }
+}
+
+/* what a person can be: pictures as wide as the page, with the words on them or beside them, no two parts alike */
+.show { position: relative; background: #2b2826; }
+.show + .show { margin-top: 2px; }
+.show > div:last-child { padding: 18px 16px 44px; }
+/* the studio around them goes over into the page */
+.show > video { mask-image: linear-gradient(90deg, transparent, #000 16%); }
+.show.body img, .show.clothes img { mask-image: linear-gradient(#000 80%, transparent); }
+.show h2 { font-size: 30px; }
+.show p { margin-top: 8px; max-width: 32em; color: var(--soft); }
+.show a { display: inline-flex; align-items: center; min-height: 44px; }
+.show > :is(img, video) { width: 100%; }
+.show.body img { height: 62vw; object-fit: cover; }
+.show.clothes img { height: 80vw; object-fit: cover; }
+.heads { display: flex; gap: 2px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.heads img { flex: none; width: 58vw; scroll-snap-align: start; }
+:is(.hair, .skin) .heads img { width: 40vw; }
+.facts { display: grid; gap: 40px; padding: 56px 16px 72px; }
+.facts h2 { font-size: 22px; margin-bottom: 12px; }
+.facts ul { padding-left: 1.1em; }
+.facts li + li, .facts p + p { margin-top: 0.5em; }
+.facts code { font: 0.88em var(--mono); }
+.facts :is(li, p) { color: var(--soft); }
+@media (min-width: 900px) {
+  .show > div:last-child { position: absolute; left: clamp(24px, 2.6vw, 40px); bottom: 24px; width: 300px; padding: 0; }
+  .show h2 { font-size: 44px; }
+  .show.body img, .show.clothes img { height: auto; }
+  .show.body > div:last-child, .show.clothes > div:last-child { position: static; display: flex; gap: 40px; align-items: baseline; width: auto; padding: 20px clamp(24px, 2.6vw, 40px) 56px; }
+  .show :is(p) { margin: 12px 0 4px; }
+  .show.body p, .show.clothes p { margin: 0; }
+  .show:is(.face, .hair, .age, .skin) { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: end; padding-left: clamp(24px, 2.6vw, 40px); }
+  .show:is(.face, .hair, .age, .skin) > div:last-child { position: static; order: -1; padding-bottom: 24px; }
+  .heads img { width: 25%; min-width: 230px; }
+  .age .heads img { width: calc((100% - 4px) / 3); }
+  .hair .heads { flex-wrap: wrap; }
+  .skin .heads img { width: 20%; min-width: 0; }
+  .hair .heads img { width: calc(20% - 2px); min-width: 0; }
+  .show.walk video { width: 62%; margin-left: auto; }
+  .show.look video { width: 46%; margin-left: auto; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 88px clamp(24px, 2.6vw, 40px) 96px; }
+}

@@ -85,11 +85,21 @@ const SHOVE = { out: 0.014, up: 0.018 }
 /** How far it then stands off the throat and the nape, metres. */
 const LOOSE = 0.01
 
+/** A number for each of so many vertices, some at a time. */
+function* each(count: number, of: (v: number) => number): Generator<void, Float32Array<ArrayBuffer>> {
+  const out: Float32Array<ArrayBuffer> = new Float32Array(count)
+  for (let v = 0; v < count; v++) {
+    if (v % 128 === 0) yield
+    out[v] = of(v)
+  }
+  return out
+}
+
 /** Where shirt and trousers are, given the bent and skinned body: `offset` is what its folds added to each vertex at rest. */
 export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }: Outfit, joined: JoinedPerson) {
   const P = shirt.positions, top = hips + 0.1
   yield
-  const collar = neck.map((v) => P.subarray(v * 3, v * 3 + 3)), firm = Float32Array.from({ length: shirt.outer }, (_, v) => {
+  const collar = neck.map((v) => P.subarray(v * 3, v * 3 + 3)), firm = yield* each(shirt.outer, (v) => {
     const [x, y, z] = P.subarray(v * 3, v * 3 + 3), round = smooth(0.09, 0.03, Math.min(...collar.map((c) => Math.hypot(c[0] - x, c[1] - y, c[2] - z))))
     // skin pressed together under a raised arm does not crumple the cloth over it; over the seat the cloth bridges the cleft
     return Math.max(round, shirt.cap[v], smooth(0.09, 0.05, Math.abs(x)) * smooth(top + 0.07, top - 0.07, y) * smooth(0, -0.04, z))
@@ -144,11 +154,11 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle }:
   const rise = Float32Array.from({ length: shirt.outer }, (_, v) => (1 - shirt.arm[v]) * (0.045 + 0.02 * smooth(0.05, 0.14, Math.abs(P[v * 3]))) * Math.max(0, 1 - (P[v * 3 + 1] - hem) / (0.65 * half)))
   const slide = Float32Array.from({ length: shirt.outer }, (_, v) => 0.025 * smooth(0.6, 1, shirt.arm[v]))
   // and the shoulder that comes up pushes the neckline off the neck
-  const shove = Float32Array.from({ length: shirt.outer }, (_, v) => smooth(0.02, 0.06, Math.abs(P[v * 3])) * smooth(0.08, 0.01, Math.min(...collar.map((c) => Math.hypot(c[0] - P[v * 3], c[1] - P[v * 3 + 1], c[2] - P[v * 3 + 2])))))
+  const shove = yield* each(shirt.outer, (v) => smooth(0.02, 0.06, Math.abs(P[v * 3])) * smooth(0.08, 0.01, Math.min(...collar.map((c) => Math.hypot(c[0] - P[v * 3], c[1] - P[v * 3 + 1], c[2] - P[v * 3 + 2])))))
   // the neckline is one ring of cloth: where its sides go up with the shoulders, front and back come along
   const wing = Math.max(...collar.map((c) => Math.abs(c[0]))), sides = [1, -1].map((s) => neck.filter((v) => P[v * 3] * s > 0.8 * wing))
   const deep = collar.map((c) => c[2]), nape = Math.min(...deep), throat = Math.max(...deep)
-  const ring = Float32Array.from({ length: shirt.outer }, (_, v) => {
+  const ring = yield* each(shirt.outer, (v) => {
     const [x, y, z] = P.subarray(v * 3, v * 3 + 3), far = Math.min(...collar.map((c) => Math.hypot(c[0] - x, c[1] - y, c[2] - z)))
     return smooth(0.085 + 0.155 * smooth(1.5 * wing, 0.2 * wing, Math.abs(x)), 0, far)
   })

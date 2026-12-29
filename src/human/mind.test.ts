@@ -124,3 +124,87 @@ test('what is told to stop while the curves are on their way never begins', asyn
   expect(gone(mind)).toBeLessThan(0.1)
   expect(said).not.toHaveBeenCalled()
 })
+
+test('somebody stands where they are put, whichever way they face, and stays there when they are made again', async () => {
+  const s = server(), { from, mind } = someone(s)
+  await s.open()
+  await from.bring('walk')
+  const spot = { at: [2, 0, -3] as [number, number, number], facing: 2 }, off = (m: Mind) => Math.hypot(m.at[0] - 2, m.at[2] + 3)
+  mind.place(spot)
+  expect(off(mind)).toBeLessThan(0.001)
+  let again = mind
+  for (let i = 0; i < 5; i++) again = new Mind(mind.person, measure(mind.person), { at: again.at, facing: again.facing }, from)
+  expect(off(again)).toBeLessThan(0.001)
+  expect(again.facing).toBeCloseTo(2)
+})
+
+const WALKERS = { woman: { sex: 1, age: 30, height: 1.68 }, man: { sex: 0, age: 40, height: 1.82 }, 'man of 70': { sex: 0, age: 70, height: 1.75 } }
+/** seconds somebody has for the way: straight at their pace, the turn on the spot, and three more */
+const PACE = 1.2, TURN = 4.7
+test.each(Object.keys(WALKERS).flatMap((who) => [[0, 0.4], [0, 1.2], [0, 3], [180, 0.4], [180, 1.2], [180, 3], [45, 0.85]].map(([angle, far]) => [who, far, angle] as [keyof typeof WALKERS, number, number])))(
+  'a %s walks to a place %s m away, %s degrees to the side, in good time, and stays there',
+  async (who, far, angle) => {
+    const s = server(), from = curves(files, s.get), person = createPerson(1, WALKERS[who]), mind = new Mind(person, measure(person), {}, from), a = (angle * Math.PI) / 180, to: [number, number, number] = [far * Math.sin(a), 0, far * Math.cos(a)]
+    await s.open()
+    await from.bring('walk')
+    const job = mind.do('walk', { to }), most = far / PACE + (angle / 180) * TURN + 3
+    let took = 0
+    for (; took < most && job.status === 'running'; took += 1 / 60) mind.tick()
+    expect(job.status).toBe('done')
+    go(mind, 2)
+    expect(Math.hypot(mind.at[0] - to[0], mind.at[2] - to[2])).toBeLessThan(0.45)
+    expect(mind.doing).toBe('stand')
+  },
+)
+
+test.each<[string, (t: number) => [number, number, number]]>([
+  ['crosses in front of them while they turn to it, and then stops', (t) => [3 * Math.cos(Math.min(t, 3) * 0.6), 0, -3 * Math.sin(Math.min(t, 3) * 0.6)]],
+  ['walks on for ten seconds, and then stops', (t) => [1.5, 0, 1 + 0.8 * Math.min(t, 10)]],
+  ['starts to move just as they arrive', (t) => [0, 0, 1 + 0.8 * Math.min(Math.max(0, t - 2.5), 3)]],
+])('somebody follows a goal that %s', async (_, path) => {
+  const s = server(), { from, mind } = someone(s), goal = { at: path(0) }
+  await s.open()
+  await from.bring('walk')
+  const job = mind.do('walk', { to: goal })
+  let t = 0
+  for (; t < 25 && job.status === 'running'; t += 1 / 60) { goal.at = path(t); mind.tick() }
+  expect(job.status).toBe('done')
+  go(mind, 1)
+  const end = path(60)
+  expect(Math.hypot(mind.at[0] - end[0], mind.at[2] - end[2])).toBeLessThan(0.45)
+})
+
+test('an order that leaves somebody standing far from the place ends with a reason', async () => {
+  const s = server(), { from, mind } = someone(s)
+  await s.open()
+  await from.bring('walk')
+  // an engine that hears nothing
+  ;(mind as unknown as { mover: { command(): void } }).mover.command = () => {}
+  const job = mind.do('walk', { to: [2, 0, 0] })
+  go(mind, 3.2)
+  await expect(job.done).resolves.toBe('interrupted')
+  expect(job.error?.message).toContain('did not get to')
+})
+
+test('an order to a place where they stand already takes the place of the walk that was asked for before it', async () => {
+  const s = server(), { mind } = someone(s)
+  await s.open()
+  await live(mind, 0.2)
+  const walk = mind.do('walk', { heading: 0 }), here = mind.do('walk', { to: [0, 0, 0.1] })
+  await live(mind, 12)
+  await expect(walk.done).resolves.toBe('interrupted')
+  await expect(here.done).resolves.toBe('done')
+  expect(mind.doing).toBe('stand')
+  expect(Math.hypot(mind.at[0], mind.at[2] - 0.1)).toBeLessThan(0.4)
+})
+test('somebody who stands is not moved by an order to the place where they are', async () => {
+  const s = server(), told = someone(s).mind, left = someone(s).mind
+  await s.open()
+  await live(told, 0.2)
+  await live(left, 0.2)
+  const job = told.do('walk', { to: [0, 0, 0.1] })
+  await live(told, 2)
+  await live(left, 2)
+  await expect(job.done).resolves.toBe('done')
+  expect(Math.hypot(told.at[0] - left.at[0], told.at[2] - left.at[2])).toBeLessThan(1e-6)
+})

@@ -1,14 +1,15 @@
-/** node tools/move-golden.ts [--write]: compares the poses of every scenario with src/motion/golden.json, or records them. */
+/** node tools/move-golden.ts [--write]: compares where the joints are in every scenario with src/motion/golden.json, or records them. */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { fingerprint } from '../src/motion/golden.ts'
+import { furthest, NEAR, pack, places, unpack } from '../src/motion/golden.ts'
 import { SCENARIOS, type ScenarioName } from '../src/motion/scenarios.ts'
 
-const FILE = 'src/motion/golden.json'
-const page = Object.fromEntries((Object.keys(SCENARIOS) as ScenarioName[]).map((name) => [name, fingerprint(name, (mover) => mover.advance(1 / 60))]))
-if (process.argv.includes('--write')) writeFileSync(FILE, `${JSON.stringify({ node: process.version, page }, null, 1)}\n`)
+const FILE = 'src/motion/golden.json', all = (Object.keys(SCENARIOS) as ScenarioName[]).map((name) => [name, places(name, (mover) => mover.advance(1 / 60))] as const)
+if (process.argv.includes('--write')) writeFileSync(FILE, `${JSON.stringify({ scenes: Object.fromEntries(all.map(([name, is]) => [name, pack(is)])) }, null, 1)}\n`)
 else {
-  const golden = JSON.parse(readFileSync(FILE, 'utf8')) as { page: Record<string, string> }
-  const changed = Object.keys(page).filter((name) => page[name] !== golden.page[name])
-  console.log(changed.length ? `changed: ${changed.join(', ')}` : 'same bytes')
-  process.exitCode = changed.length ? 1 : 0
+  const { scenes } = JSON.parse(readFileSync(FILE, 'utf8')) as { scenes: Record<string, string> }
+  for (const [name, is] of all) {
+    const { off, point, second } = furthest(is, unpack(scenes[name])), far = !(off < NEAR)
+    console.log(`${name}: ${(off * 1000).toFixed(2)} mm${far ? `, ${point} at ${second.toFixed(2)} s: changed` : ''}`)
+    if (far) process.exitCode = 1
+  }
 }

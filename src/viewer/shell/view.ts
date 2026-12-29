@@ -6,6 +6,8 @@ import type { PersonStore } from './store.ts'
 export interface View {
   /** who stands there when it is opened, if not the person of the page */
   people?(): Person[]
+  /** a head fills the picture, and no button may lie on it */
+  close?: boolean
   /** builds the scene objects and controls; returns the function that removes them */
   mount(context: { stage: Stage; store: PersonStore; panel: HTMLElement; /** call it when people come to stand on the stage */ arrived(): void }): () => void
 }

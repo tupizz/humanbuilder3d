@@ -110,9 +110,9 @@ export function lying(worn: Outfit, joined: JoinedPerson, measures: Measures, fo
   }
 }
 
-/** Learns from `poses`, a few at a time: between them whoever steps through it may do something else. */
-export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures, folds: FoldData, scale: number, poses: Pose[]): Generator<void, Moves> {
-  const lay = lying(worn, joined, measures, folds, scale), seen: Float32Array[] = []
+/** Learns from `poses`, a few at a time: between them whoever steps through it may do something else. `lay` is `lying` of the same clothes, when somebody has it. */
+export function* learning(worn: Outfit, joined: JoinedPerson, measures: Measures, folds: FoldData, scale: number, poses: Pose[], lay = lying(worn, joined, measures, folds, scale)): Generator<void, Moves> {
+  const seen: Float32Array[] = []
   for (const pose of poses) {
     seen.push(lay(pose))
     yield

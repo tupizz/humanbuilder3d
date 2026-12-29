@@ -12,7 +12,7 @@ const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-un
 try {
   // the shape of #poster, with nothing over the person
   const page = await browser.newPage({ viewport: { width: 457, height: 508 }, deviceScaleFactor: 2 })
-  await page.goto(`${server.resolvedUrls!.local[0]}?t=0&ui=0`)
+  await page.goto(`${server.resolvedUrls!.local[0]}demo?view=person&t=0&ui=0`)
   await page.waitForFunction('window.PERSON', undefined, { timeout: 60000 })
   const on = async (level: number) => {
     await page.evaluate(`{ const { scene } = PERSONVIEW.stage; scene.backgroundNode = null; scene.background = scene.children.find((o) => o.isLight).color.clone().setScalar(${level}) }`)

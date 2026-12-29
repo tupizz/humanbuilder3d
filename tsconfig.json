@@ -13,8 +13,9 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": { "humanbuilder3d": ["./src/index.ts"], "humanbuilder3d/early": ["./src/early.ts"], "humanbuilder3d/three": ["./src/three/index.ts"] }
   },
-  "include": ["src", "tools", "vite.config.ts", "vitest.config.ts"],
+  "include": ["src", "site", "tools", "vite.config.ts", "vitest.config.ts"],
   "exclude": ["tools/library/try"]
 }

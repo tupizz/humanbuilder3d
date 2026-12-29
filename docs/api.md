@@ -2,7 +2,8 @@
 
 <!-- Written by tools/library/reference.ts from the code. Change the comments in src and run it again. -->
 
-`humanbuilder3d/three` has everything on this page.
+`humanbuilder3d/three` has everything on this page but `early`.
+`humanbuilder3d/early` has only that, and does not load three.js.
 `humanbuilder3d` has only the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md).
@@ -72,11 +73,24 @@ Makes people ahead of time, with their materials compiled and everything on the 
 Each of them is used once. The last three are kept, or as many as you ask for in one call. Options need a `seed` here.
 
 ```ts signature
-prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, progress, signal }?: PrepareOptions): Promise<void>;
+prepare(who: readonly (PersonOptions | Person)[], { scene, clothes, sooner, progress, signal }?: PrepareOptions): Promise<void>;
 ```
 
 ```ts
 await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) => console.log(share) })
+```
+
+#### people.hold
+
+Gets one human ready to follow a finger: from then on `change` shows about how they will look within a few hundredths of a second, and the exact body once the finger rests.
+Hair, skin and clothes only go along until then. It takes a worker of its own, and one human at a time.
+
+```ts signature
+hold(human: Human): void;
+```
+
+```ts
+people.hold(ana); addEventListener('pointermove', (e) => people.change(ana, { weight: 55 + e.clientX / 40 }))
 ```
 
 #### people.change
@@ -119,7 +133,7 @@ remove(human: Human): void;
 
 #### people.dispose
 
-Removes everybody and ends the worker.
+Removes everybody and ends the workers.
 
 ```ts signature
 dispose(): void;
@@ -159,6 +173,14 @@ The colors that were asked for.
 
 ```ts signature
 get clothes(): Clothes;
+```
+
+#### human.ready
+
+Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`.
+
+```ts signature
+get ready(): Promise<void>;
 ```
 
 #### human.at
@@ -237,6 +259,18 @@ Stops walking and stands.
 stop(): Job;
 ```
 
+### early
+
+Starts the workers and gets the data files, while three.js and your scene are still on their way. The next `People.create` with the same options goes on from there.
+
+```ts
+import { early } from 'humanbuilder3d/early'; early()
+```
+
+```ts signature
+function early(options?: WorkshopOptions): void;
+```
+
 ### PeopleOptions
 
 ```ts signature
@@ -271,6 +305,8 @@ interface PrepareOptions {
   // The clothes they will be added with.
   clothes?: Clothes;
   progress?: (progress: Progress) => void;
+  // Has them ready as soon as they can stand there, about a second sooner. How their clothes and lids move is learnt while they are shown: until `human.ready` they breathe and look round, but do not blink, and walking costs pictures.
+  sooner?: boolean;
   // Stops it, and drops whoever was not ready yet.
   signal?: AbortSignal;
 }
@@ -297,7 +333,7 @@ Where the worker and the data files come from, when not from the package itself.
 interface WorkshopOptions {
   // Address of a folder with the files of `humanbuilder3d/data`, when they are served from somewhere else.
   base?: string | URL;
-  // Makes the worker yourself, for pages that only allow workers from an address of their own. The file is `humanbuilder3d/worker`.
+  // Makes the worker yourself, for pages that only allow workers from an address of their own. The file is `humanbuilder3d/worker`. It is called more than once, and must make a new worker each time.
   worker?: () => Worker;
 }
 ```
@@ -374,7 +410,7 @@ interface Job {
   readonly status: 'running' | 'done' | 'interrupted';
   // Resolves with how it ended, and never rejects. Walking in a direction and crouching only end when something else begins.
   readonly done: Promise<'done' | 'interrupted'>;
-  // Why it could not be done, when the files it needs did not come. It ended as `'interrupted'`, and asking again asks for them again.
+  // Why it could not be done: the files it needs did not come, and asking again asks for them again, or they could not get to the place. It ended as `'interrupted'`.
   readonly error?: Error;
   stop(): void;
 }
@@ -411,7 +447,7 @@ type Target = Vec3 | {
 
 ### Vec3
 
-Meters to the left of the world's middle, up from the floor, and forward.
+Meters along x, y and z. `y` is up from the floor. To a camera that stands at +Z, as the one of the studio does at first, +X is on the right, and +Z comes toward it.
 
 ```ts signature
 type Vec3 = readonly [x: number, y: number, z: number];
@@ -460,10 +496,44 @@ interface Studio {
   controls: OrbitControls;
   // Calls `update` before every picture with the time in milliseconds, and returns what takes it out again.
   onFrame(update: (ms: number) => void): () => void;
-  // Points the camera at a place and shows this many meters of the world from top to bottom.
+  // Points the camera at a place and shows this many meters of the world from top to bottom. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees.
   look(at: readonly [number, number, number], height: number, degrees?: number): void;
+  // Stops drawing and gives back what the studio made. People and whatever else you added are yours to dispose of, before this.
   dispose(): void;
 }
+```
+
+### lamps
+
+Adds the two lamps of the studio to `scene`. Call `hold` and `aim` once before the first picture. A `softness` below 1 draws the edge of the shadow with less work and more grain.
+
+```ts signature
+function lamps(scene: THREE.Object3D, softness?: number): Lamps;
+```
+
+### Lamps
+
+```ts signature
+interface Lamps {
+  // The bright lamp, the one with a shadow.
+  key: THREE.DirectionalLight;
+  // The lamp from behind, without a shadow.
+  rim: THREE.DirectionalLight;
+  // Says how much of the world the shadow holds: a head, a person or a group, and half its width in meters where that is not enough.
+  hold(what: 'head' | 'person' | 'group', half?: number): void;
+  // Puts both lamps around `target`, turned by `turn` radians. Give `scene.environmentRotation.y` the same number, and the room turns with them.
+  aim(target: THREE.Vector3, turn?: number): void;
+  // Takes both lamps out of the scene and gives back what they made.
+  dispose(): void;
+}
+```
+
+### room
+
+The room of the studio, walls and bright windows, turned into the light that comes from everywhere. Its `texture` is for `scene.environment`; call its `dispose` when the scene ends.
+
+```ts signature
+function room(renderer: THREE.WebGPURenderer): THREE.RenderTarget;
 ```
 
 ## The record of a person
@@ -591,7 +661,7 @@ interface PersonOptions {
   fatPattern?: number;
   // standard deviations from the usual proportion, -2.5 to 2.5; shoulders -1.5 to 1.5
   proportions?: Partial<Proportions>;
-  // `melanin` is how dark, from 0 to 1; `blood`, `tan` and `freckles` also go from 0 to 1
+  // `melanin` is how dark, from 0 to 1; `blood`, `tan` and `freckles` also go from 0 to 1, and freckles are not drawn yet
   skin?: Partial<Skin>;
   // weights of the blend of face shapes. Given at all, it replaces the whole blend; only the proportion between the numbers counts.
   origins?: Partial<Origins>;

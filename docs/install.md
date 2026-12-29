@@ -4,13 +4,15 @@ humanbuilder3d is a package for the browser, written in TypeScript, and its type
 It needs three.js 0.187 or 0.188.
 
 ```sh
-npm install three https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
+npm install three@0.188 https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
 ```
 
 It is not on npm yet, so install it from this address and not by its name.
 Installing the repository itself, with `github:tupizz/humanbuilder3d`, does not work: it holds the sources, and the package is built from them.
 
-With TypeScript, also run `npm install -D @types/three`.
+With TypeScript, also run `npm install -D @types/three@0.188`.
+
+[Start in five minutes](guide/start.md) goes from an empty folder to a person who walks.
 
 ## Vite
 
@@ -65,7 +67,7 @@ renderer.setAnimationLoop((ms) => {
 The renderer must be a `WebGPURenderer`. It also runs in browsers that only have WebGL 2.
 If yours is a `WebGLRenderer`, read [webgl-renderer.md](webgl-renderer.md).
 
-Lights and shadows for people are in [examples/own-lights](../examples/own-lights).
+Lights and shadows for people are in [examples/own-lights](../examples/own-lights), and [Light and shadow](guide/light.md) explains them.
 
 ## React Three Fiber
 

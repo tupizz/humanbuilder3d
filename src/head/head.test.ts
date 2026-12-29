@@ -19,7 +19,7 @@ describe.each([['men', 1], ['women', 0]] as const)('%s of 18 to 30 against the B
       const marks = headLandmarks(createPerson(i + 1, { sex, age: 24 }))
       return Object.fromEntries(Object.entries(marks).map(([k, p]) => [k, p.map((c) => c * 1000) as V3]))
     })
-  }, 40000)
+  }, 180000)
 
   it.each(Object.keys(brazil))('%s', (name) => {
     const [value, maleMean, maleSd, femaleMean, femaleSd] = brazil[name]

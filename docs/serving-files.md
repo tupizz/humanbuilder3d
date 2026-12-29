@@ -15,7 +15,8 @@ Those come with the first `do('stairs')` or `do('crouch')`, and the person stand
 To have them sooner, call `people.bring('stairs')` or `people.bring('crouch')`.
 
 Vite and Next.js find them by themselves and put them in your build.
-Read on if yours does not, or if the files should come from a CDN.
+A build by Vite holds the worker twice. The browser loads one of the two: the other is for a library that comes from another address.
+Read on if your build tool does not find them, or if the files should come from a CDN.
 
 ## Data from a folder of yours
 
@@ -43,6 +44,8 @@ const people = await People.create({
   worker: () => new Worker('/worker.js', { type: 'module' }),
 })
 ```
+
+The library calls this function two or three times, because it works on several threads, so return a new worker each time.
 
 ## The library itself from a CDN
 
