@@ -178,7 +178,7 @@ export function hairSpec(person: Person): HairSpec {
   // Drawn one after the other, whether the cut uses them or not, so that a new cut leaves the rest of the person alone.
   const draw = (range?: [number, number]) => { const t = random.next(); return range ? range[0] + (range[1] - range[0]) * t : undefined }
   const way = shape.way ?? 'whorl'
-  // Curls round a bare crown end in loose tufts, white ones like cotton wool: until they are good enough that has to be asked for, and a curly man loses his temples only.
+  // Curls round a bare crown end in loose tufts, white ones like cotton wool: until they are good enough that has to be asked for, and a curly man loses his temples only. The price: of 1500 men drawn at each age 24 % have a thin crown at 65 and 30 % at 85, where the counts above would give 32 and 39 %. So do not read ours as those of the studies.
   const thin = loss > 0.35 && (curl !== 'curly' || asks !== undefined) ? clamp01((loss - 0.35) * (1.4 + 0.8 * crownDraw)) : 0
   // Who still ties it back has hair on the crown to tie: a bald one would show as a bright slit between two locks.
   const crown = cut === 'bald' ? 1 : cut === 'shaved' ? 0 : cut === 'tied' ? Math.min(0.2, thin) : thin
