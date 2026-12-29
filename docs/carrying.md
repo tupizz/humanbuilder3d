@@ -71,7 +71,7 @@ Nobody whose recording we may use was filmed from near enough to see their hands
 - While the trunk comes up a heavy box hangs on long arms. The elbows bend once the trunk leans less than 25 degrees, and the lower edges come to lie across the palms, with the box against the trunk.
 - Four recordings bend in four ways. For a heavy box we take one that brings the hands near the middle, and the widest box somebody accepts is the widest that any of the four allows.
 - A heavy box goes up at 0.8 metres a second at most and a light one at 1.5. Face and neck keep 5 cm from it all the way.
-- Nobody lifts more than 23 kg, which is what NIOSH recommends at most for anybody at work, nor more than 37 % of their own weight, which is our choice.
+- Until told otherwise nobody lifts more than 23 kg or 37 % of their own weight. 23 kg is the limit NIOSH recommends for work in the best of cases, and many people can lift more. The share is our choice. Whoever uses the library changes both with `lifts`.
 - Every finger bends until it meets the box, joint by joint.
 
 Recorded people do not agree on when the elbows bend.

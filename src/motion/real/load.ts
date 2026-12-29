@@ -10,9 +10,11 @@ const LESS = { time: 0.065, speed: 0.06 }
 /** no load changes more than this many times what theirs did */
 const MOST = 1.3
 
-/** Kilograms that nobody lifts more of here: what NIOSH recommends for anybody at work in the best of cases, and of somebody light no more than this share of their weight, our choice. */
-const HEAVIEST = { mass: 23, share: 0.37 }
-export const heaviest = (weight: number) => Math.min(HEAVIEST.mass, HEAVIEST.share * weight)
+/** The most somebody lifts: kilograms, and the share of their own weight. */
+export interface Lifts { mass: number; share: number }
+/** Until told otherwise: the limit NIOSH recommends for work in the best of cases, which many people can lift more than, and for somebody light a share that is our choice. */
+export const LIFTS: Lifts = { mass: 23, share: 0.37 }
+export const heaviest = (weight: number, { mass, share }: Lifts) => Math.min(mass, share * weight)
 
 /** How much a load of `mass` changes somebody of `weight`, 1 for those who were measured. */
 export const burden = (mass: number, weight: number) => Math.min(MOST, mass / weight / CARRIED)

@@ -284,6 +284,15 @@ describe('whoever is asked to take a box makes up their mind while the page goes
     for (const name of WHO) { expect(said(name)).toBeLessThanOrEqual(23); expect(said(name)).toBeGreaterThanOrEqual(15); expect(asked(name, SMALL, said(name)).wish.state).toBe('goes') }
     expect(said('small')).toBeLessThan(said('man'))
   })
+  test('whoever uses the library says how much somebody lifts', () => {
+    const own = createPerson(1, FIVE.man as PersonPatch), m = new People(createRig(measure(own)), own, known, drawOf(1)), box: Thing = { size: SMALL, mass: 26, at: [0, 0, 0], yaw: 0, roll: 0 }
+    m.advance(1 / FPS)
+    expect(m.asks('lift', box).error?.message).toMatch(/too heavy/)
+    m.lifts = { mass: 30, share: 0.6 }
+    m.asks('lift', box)
+    m.advance(8)
+    expect(box.at[1]).toBeGreaterThan(0.6)
+  })
   // four recordings bend in four ways: whichever comes next, the same body gives the same answer
   test.each(WHO)('%s: the same every time they are asked', (name) => {
     const own = createPerson(1, FIVE[name as keyof typeof FIVE] as PersonPatch), rig = createRig(measure(own)), m = new People(rig, own, known, drawOf(1))

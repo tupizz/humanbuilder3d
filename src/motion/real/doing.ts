@@ -11,7 +11,7 @@ import type { Worn } from '../worn.ts'
 import { SET, Acting, TooHeavy, TooWide, type Act, type Thing } from './acting.ts'
 import { heavy } from './clasp.ts'
 import type { Work } from './work.ts'
-import { heaviest } from './load.ts'
+import { heaviest, type Lifts } from './load.ts'
 import { clasped, draped, handFrame, wristAngles } from './hand.ts'
 import type { Gait } from './gait.ts'
 import { Laden, stays } from './laden.ts'
@@ -29,7 +29,7 @@ const ON_SHOULDER = 0.8
 const ROUNDS = 4
 
 /** Who does it, and how they stand as they begin. */
-export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; walk: Gait; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn }
+export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; walk: Gait; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn; lifts: Lifts }
 
 /** hands that far behind the middle of a heavy box, of its depth, are as good as any: whoever gets them there has it like this, others as near to it as they can */
 const MIDDLE = -1 / 6 - 1e-6
@@ -45,7 +45,7 @@ export class Doing {
   /** One of these recordings done by this person, the first that brings both hands to `thing`, or an error that says how wide or how heavy a box may be: whichever comes first,
    *  the answer is the same. */
   *ready(names: Library['names'], from: Recorded[], who: Doer, thing?: Thing, up = false, depth = 1): Work<Acting> {
-    const wide = thing?.size[0] ?? 0, m = this.rig.measures, most = Math.floor(heaviest(m.weight)), { shoulder, elbow, wrist } = m.joints, long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), longest = Math.floor(ON_SHOULDER * (long(shoulder, elbow) + long(elbow, wrist)) * 100)
+    const wide = thing?.size[0] ?? 0, m = this.rig.measures, most = Math.floor(heaviest(m.weight, who.lifts)), { shoulder, elbow, wrist } = m.joints, long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), longest = Math.floor(ON_SHOULDER * (long(shoulder, elbow) + long(elbow, wrist)) * 100)
     if (thing && thing.mass > most) throw new TooHeavy(`a box of ${Math.round(thing.mass)} kg is too heavy for this person: up to ${most} kg`)
     // both hands have to go round a box beside the head
     if (up && wide * 100 > longest) throw new TooWide(`a box ${Math.round(wide * 100)} cm long is too long for this shoulder: up to ${longest} cm`)

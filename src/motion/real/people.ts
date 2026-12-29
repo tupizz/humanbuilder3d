@@ -26,7 +26,7 @@ import type { Doing } from './doing.ts'
 import type { Laden } from './laden.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
-import { shorter } from './load.ts'
+import { LIFTS, shorter, type Lifts } from './load.ts'
 import { deg, follow, G, heelLift, lower, other, SIDES, smooth, stretch, within, wrap, type Side } from './legs.ts'
 import type { Known } from './known.ts'
 import { ARM, BEND, Piece, pin, Playing, put, settle, type Body, type Kind, type Look, type Place, type Recorded, type Source, type Stand } from './piece.ts'
@@ -175,6 +175,8 @@ export class People {
   private worn?: Worn
   /** this person at ease, standing at the origin */
   private readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
+  /** the most this person lifts, for whoever uses the library to change */
+  lifts: Lifts = { ...LIFTS }
   /** for trying one piece on purpose: its number among those of its kind and its bend */
   only?: { kind?: Kind; piece?: number; bend?: number }
 
@@ -318,7 +320,7 @@ export class People {
     const both = kind === 'pick' && (this.person.age >= 60 || this.rig.measures.bmi >= 30), all = both ? of('lift').sort((a, b) => lean(b) - lean(a)).slice(0, 2) : of(kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
     this.doing ??= new Doing(this.rig)
-    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), walk: this.gait.walk, ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn }
+    const who = { age: this.person.age, odd: 20 * (this.draw[3] ?? 0), calm: this.draw[9] ?? 0, lead: this.draw[4] ?? 0, prints: this.prints(), heading: this.facing(), level: this.level(), walk: this.gait.walk, ease: this.ease, body: this.body, leg: this.leg, shape: this.shape, worn: this.worn, lifts: this.lifts }
     const first = (this.only?.piece ?? this.count++) % all.length, from = this.only?.piece !== undefined ? [all[first]] : [...all.slice(first), ...all.slice(0, first)]
     return this.doing.ready(lib.names, from, who, thing, up, depth)
   }
