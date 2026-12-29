@@ -117,14 +117,14 @@ let busy = false
 let given: Shared | undefined
 const movement = () => given ?? shared()
 
-/** Somebody new always comes first; how lids and clothes move is learnt when nobody waits. */
+/** Somebody new always comes first, but for the clothes of the one before, who cannot be shown until they hang; how lids and clothes move is learnt when nobody waits. */
 async function work(): Promise<void> {
   if (busy || !shop) return
   busy = true
   try {
     const { body, base, plan, folds, cut } = await shop
     for (;;) {
-      const next = people.shift()
+      const next = later[0]?.step === 'hung' ? undefined : people.shift()
       if (next) {
         const { id, person, painted } = next
         try {
