@@ -226,10 +226,12 @@ export class Doing {
         // the shoulder gives way as the arm rises, so the target is corrected by what is missed
         for (let pass = 0; pass < 5; pass++) {
           const s = world.position[bone(`upperarm_${side}`)], reach = upper + fore, away = sub(at, s), long = Math.hypot(...away) / reach
-          // an arm is never pulled quite straight: near its end it gives a little, one with a box nearer to it
-          const soft = hold.box ? 0.97 : 0.94, left = hold.box ? 0.025 : 0.05, give = long > soft ? (soft + left * (1 - Math.exp((soft - long) / left))) / long : 1, aim = s.map((v, k) => v + away[k] * give) as Vec3
+          // an arm is never pulled quite straight: near its end it gives a little, one with something in its hand nearer to it
+          const has = hold.box || hold.shut, soft = hold.box ? 0.97 : has ? 0.98 : 0.94, left = hold.box ? 0.025 : has ? 0.017 : 0.05, give = long > soft ? (soft + left * (1 - Math.exp((soft - long) / left))) / long : 1, aim = s.map((v, k) => v + away[k] * give) as Vec3
           if (!pass) target = aim
-          const to = sub(target, s), far = Math.min(Math.hypot(...to), 0.9995 * reach), u = to.map((v) => v / Math.hypot(...to)) as Vec3
+          // How far an arm stretches for a box that is out of its reach is settled, and only its way is corrected: to make up for two millimetres
+          // the elbow shot from 12 degrees to 4 on its way to a box, and back in the next tick.
+          const to = sub(target, s), far = Math.min(mix(Math.hypot(...to), Math.hypot(...sub(aim, s)), hold.box ? smooth((long - soft) / 0.1) : 0), 0.9995 * reach), u = to.map((v) => v / Math.hypot(...to)) as Vec3
           const along = (upper ** 2 - fore ** 2 + far ** 2) / (2 * far), high = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)), q = pole.map((v, k) => v - u[k] * dot(pole, u)) as Vec3, n = Math.hypot(...q)
           const elbow = u.map((v, k) => v * along + (q[k] / n) * high) as Vec3, into = (v: Vec3) => rotate(inverse(chest), v.map((x) => x / Math.hypot(...v)) as Vec3)
           const a = into(elbow), f = into(u.map((v, k) => v * far - elbow[k]) as Vec3), flex = Math.atan2(a[2], -a[1]), abd = Math.asin(clamp(a[0], -1, 1))

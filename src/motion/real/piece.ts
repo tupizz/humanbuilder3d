@@ -33,7 +33,7 @@ export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist
 export type Body = Record<string, number>
 export interface Stand { x: number; z: number; yaw: number }
 /** a foot of a source: its footprint while it is down, else how long until it lands */
-export interface Foot { stand?: Stand; goal: FootGoal; left: number }
+export interface Foot { stand?: Stand; goal: FootGoal; left: number; /** where its ankle will be as it lands */ lands?: Vec3 }
 export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number; /** how far the hips already went back for it, metres */ gone?: number; /** and how far a trunk that leans to the other side takes the own weight there, metres in the world */ leant?: [number, number] } }
 /** what is known of a box that lies on a shoulder */
 export interface Lying { side: Side; /** how far the trunk leans, radians, and how far that takes the own weight, metres */ lean: number; leant: number; /** how high on its sides the hands had it, and whether they were below it */ grip: number; under: boolean; /** how far that shoulder is from the middle of the body, and the middle of the box, metres */ shoulder: number; off: number }
@@ -511,7 +511,7 @@ export class Playing implements Source {
       const here = path(t), a = path(t0), b = path(t1), off = last ? print(last, t0) : undefined, land = next ? print(next, t1) : undefined
       const ankle = here.map((k, i) => k + (off ? (off.ankle[i] - a[i]) * (1 - w) : 0) + (land ? (land.ankle[i] - b[i]) * w : 0)) as Vec3
       const yaw = o.heading + (off && land ? mix(last!.yaw, next!.yaw, w) : (last ?? next)!.yaw)
-      feet[s] = { goal: { ankle, pitch: p.at('pitch' + S, t), yaw, toes: (off?.toes ?? 0) * (1 - smooth(u * 2.2)) + (land?.toes ?? 0) * smooth(u * 3 - 2) }, left: Math.max(0, t1 - t) }
+      feet[s] = { goal: { ankle, pitch: p.at('pitch' + S, t), yaw, toes: (off?.toes ?? 0) * (1 - smooth(u * 2.2)) + (land?.toes ?? 0) * smooth(u * 3 - 2) }, left: Math.max(0, t1 - t), lands: land?.ankle }
     }
     return { body, feet, state, still }
   }

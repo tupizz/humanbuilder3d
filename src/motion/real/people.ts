@@ -174,6 +174,8 @@ export class People {
   private frame: Frame
   private before: Frame
   private sag = 0
+  /** where the hips were asked to be a tick ago */
+  private hipsAt?: Vec3
   /** how far the flight of a run took the body from where the recording has it, how fast that changes, and how fast its mass goes: aside, up and ahead */
   private fall = { e: [0, 0, 0], v: [0, 0, 0], goes: [0, 0, 0] }
   /** as in the gait: 1 for the legs of somebody standing */
@@ -845,6 +847,8 @@ export class People {
     }
     const air: Partial<Record<Side, number>> = {}, goals = {} as Record<Side, FootGoal>, contact = {} as Record<Side, boolean>
     follow(this.straight, look.still, 9, dt)
+    const goes = this.hipsAt && position.map((v, k) => (v - this.hipsAt![k]) / dt)
+    this.hipsAt = [...position]
     let drop = 0
     for (const side of SIDES) {
       const st = this.feet[side], now = look.feet[side], h = hipOf(side)
@@ -896,6 +900,12 @@ export class People {
         const far = Math.hypot(...goal.ankle.map((k, i) => k - h[i]))
         // with a load the hips are further back, and come down for the leg in front before it lands
         drop = Math.max(drop, lower(goal.ankle, h, stretch(far, L) - (laden && !this.one ? SOONER * L : 0)) * smooth((u - 0.5) / 0.3))
+        // who steps up to something comes down for the leg while the foot is still on its way: they fell by 6 mm in the two ticks before it stood
+        // Hips on their way up are not taken for higher than they are: they slow down before they stand.
+        if (this.acting && now.lands && goes) {
+          const soon = Math.min(now.left, 0.25), hip = h.map((v, k) => v + (k === 1 ? Math.min(0, goes[k]) : goes[k]) * soon) as Vec3, far = Math.hypot(...now.lands.map((v, k) => v - hip[k]))
+          drop = Math.max(drop, lower(now.lands, hip, stretch(far, L)) * smooth((u - 0.3) / 0.65))
+        }
         goals[side] = goal
         st.runs ||= look.state === 'run'
         if (st.runs) air[side] = u

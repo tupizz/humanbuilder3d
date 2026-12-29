@@ -4,7 +4,8 @@
  * What a bone may turn in one sixtieth of a second is read from the recordings the movement comes from, not from the engine.
  * What could go wrong: a hand that leaves its thigh finds no way to lie on it any more and turns over; the front of a thigh is lost as it
  * comes upright; a hip is turned for the heading of a foot on its toes, which says nothing; a leg in the air is asked for more than its
- * length, locks and springs open; the same leg lands locked and gives way in one tick.
+ * length, locks and springs open; the same leg lands locked and gives way in one tick; a hand on its way to a box goes back and forth,
+ * because the hips drop for a leg that lands or the arm is asked for more than its length.
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
@@ -13,9 +14,12 @@ import { bone, PARENTS } from '../../body/skeleton.ts'
 import { measure } from '../../person/measure.ts'
 import { createPerson, type Person } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
-import { moves } from '../analyse.ts'
+import { known, moves } from '../analyse.ts'
 import { FASTEST } from '../rules.ts'
 import { createRig } from '../solver.ts'
+import { drawOf } from './gait.ts'
+import { People } from './people.ts'
+import type { Thing } from './acting.ts'
 import { Piece, type Library } from './piece.ts'
 
 const TICK = 1 / 60, deg = Math.PI / 180
@@ -93,6 +97,30 @@ const halts = CROWD ? everybody.map((n) => (n % 2 ? runner(n, 110, 150 + (n % 4)
 /** Told while they still walk, they leave the floor with the knee behind nearly straight, and it bends by 19 to 20 degrees at once: not repaired yet (docs/movement.md). */
 const STILL = CROWD === 200 ? ['66 after 122 calf_l', '130 after 120 calf_l', '142 after 114 calf_l'] : []
 
+/** whoever had a hand that went back and forth on its way to a box, and the worst of the others */
+const TAKES = [80, 191, 52, 131, 0, 3, 34]
+/** The upper arm of one of the 200 goes over to the other way of being told as the box leaves the floor, and the hand is off by 8 mm for that: not repaired yet. */
+const TURNS = CROWD === 200 ? ['29 box'] : []
+/** Slower than this a hand counts as still, metres a second: faster for a swing that lasts, which is then a few millimetres long, as for one of two ticks, which is a jerk. */
+const SEEN = { jerk: 0.15, swing: 0.25 }
+/** when a hand turns back twice within a tenth of a second, along any line of the body */
+function backAndForth(hand: Vec3[], heading: number[]): string[] {
+  const out: string[] = []
+  for (const k of [0, 1, 2]) for (const [seen, within] of [[SEEN.jerk, 0.034], [SEEN.swing, 0.1]]) {
+    let way = 0, turned = -Infinity
+    for (let i = 1; i < hand.length; i++) {
+      const [x, y, z] = hand[i].map((v, j) => (v - hand[i - 1][j]) / TICK), s = Math.sin(heading[i]), c = Math.cos(heading[i]), v = [x * c - z * s, y, x * s + z * c][k]
+      if (Math.abs(v) < seen) continue
+      if (way && Math.sign(v) !== way) {
+        if ((i - turned) * TICK <= within + 1e-9) out.push(`${['aside', 'up', 'ahead'][k]} at ${(i * TICK).toFixed(2)} s`)
+        turned = i
+      }
+      way = Math.sign(v)
+    }
+  }
+  return out
+}
+
 describe(CROWD ? `${CROWD} people` : 'the worst of a crowd', () => {
   test('get up from a crouch without a bone that jumps', () => {
     const { thigh, calf } = recorded('acts', ['crouch']), elbow = Math.max(recorded('acts', ['lift', 'pick']).elbow.turn, recorded('steps', ['halt']).elbow.turn), wrong: string[] = []
@@ -111,6 +139,31 @@ describe(CROWD ? `${CROWD} people` : 'the worst of a crowd', () => {
       for (const b of ARMS) see(b, elbow * 1.5, 4.5)
     }
     expect(wrong).toEqual([])
+  }, LONG)
+
+  test('a hand that goes back and forth is seen by what looks for it', () => {
+    const goes = [0.57, 0.57, -0.31, 0.84, 0.84], hand: Vec3[] = [[0, 0, 0]]
+    for (const v of goes) hand.push([0, 0, hand.at(-1)![2] + v * TICK])
+    expect(backAndForth(hand, hand.map(() => 0))).not.toEqual([])
+  })
+
+  test('take something up and set it down without a hand that goes back and forth', () => {
+    const wrong: string[] = []
+    for (const n of CROWD ? everybody : TAKES) for (const [what, size, mass] of [['box', [0.4, 0.3, 0.3], 5], ['tin', [0.08, 0.12, 0.08], 1]] as [string, Vec3, number][]) {
+      const own = createPerson(n), m = new People(createRig(measure(own)), own, known, drawOf(own.seed)), thing: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }, hands: Record<'l' | 'r', Vec3[]> = { l: [], r: [] }, heading: number[] = []
+      const go = (seconds: number) => { for (let i = 0; i < seconds / TICK; i++) { const f = m.advance(TICK); heading.push(f.heading); for (const s of ['l', 'r'] as const) hands[s].push([...f.world.position[bone(`hand_${s}`)]]) } }
+      m.advance(TICK)
+      m.prepare(what === 'box' ? 'lift' : 'pick', thing, what === 'box' ? false : 'r')
+      m.act()
+      go(5.5)
+      m.putDown()
+      go(5.5)
+      for (const s of what === 'box' ? (['l', 'r'] as const) : (['r'] as const)) wrong.push(...backAndForth(hands[s], heading).map((w) => `${n} ${what} ${s} ${w}`))
+    }
+    const had = TURNS.filter((k) => wrong.some((w) => w.startsWith(k)))
+    expect(wrong.filter((w) => !TURNS.some((k) => w.startsWith(k)))).toEqual([])
+    // whoever repairs them takes them off the list
+    expect(had).toEqual(TURNS)
   }, LONG)
 
   test('stop from a run without a leg that locks and springs open', () => {
