@@ -1092,7 +1092,7 @@ function growShort(g: Growth): Strand[] {
     const seen = !curly && length > 24 && (rank > 0.6 || crosses(q) > 0.3)
     const segments = curly ? 3 : seen ? Math.round(length / 6) : length < 16 ? 2 : length < 32 ? 3 : length < 60 ? 4 : Math.round(length / 14)
     const roll = random.next()
-    const column = curly ? (rank < 0.45 && edge > 0.75 ? Column.coil : roll < 0.45 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp) : edge < 0.5 ? (roll < 0.35 ? Column.thin : Column.wisp) : rank < 0.5 ? (roll < 0.8 ? Column.full : Column.lock) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp
+    const column = curly ? (rank < 0.45 && edge > 0.75 ? Column.coil : roll < 0.45 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp) : edge < 0.5 ? (roll < 0.35 ? Column.thin : Column.wisp) : rank < 0.5 && !bald ? (roll < 0.8 ? Column.full : Column.lock) : roll < 0.4 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp
     const width = (curly ? (column === Column.coil ? 10 : 5) : rank < 0.5 ? 6.5 : 4.2) * Math.min(1, 0.35 + length / 45) * (0.55 + 0.9 * random.next()) * (0.45 + 0.55 * edge)
     const points = path(root, length, tallAt(q, length) * (curly ? 1.7 : 1) * layer(rank) * (0.45 + 0.55 * edge), segments, 0.45, lean)
     return { root, q, length, rank, points, width, column }
@@ -1165,14 +1165,18 @@ function growShort(g: Growth): Strand[] {
   stubs(g, push, (q) => smoothstep(9, 4, lengthAt(q)) * (q[2] > 5 && q[1] > 30 ? smoothstep(8, 16, scalp.inside(q)) * smoothstep(0.4, 0.9, scalp.density(q)) : 1))
 
   // Where hair was lost it does not end at a line: single hairs stand on until none are left.
-  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 4000 : 40000, 'hair.last', (q) => { const v = scalp.density(q); return smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) }, g.skin)) {
+  if (spec.crown > 0) for (const { root, q } of spread(g, curly ? 700 : 26000, 'hair.last', (q) => { const v = scalp.density(q); return smoothstep(0, 0.75, v) ** 1.3 * smoothstep(1, 0.8, v) }, g.skin)) {
     push(walk(g, root, Math.min(lengthAt(q), curly ? 5 : 16) * (0.4 + 0.9 * random.next()), 0.6 + 1.4 * random.next(), 1, 0.4, 0.4 * random.normal()), 0.05 + 0.04 * scalp.density(q), Column.hair, 0, 0.25)
   }
 
-  // Between that and the full curls stand single ones, longer the more of them there are.
-  if (spec.crown > 0 && curly) for (const { root, q } of spread(g, 3000, 'hair.sparse', (q) => { const v = scalp.density(q); return smoothstep(0.35, 0.9, v) ** 1.5 * smoothstep(1, 0.95, v) * smoothstep(5, 14, scalp.inside(q)) }, g.skin)) {
-    const v = smoothstep(0.35, 0.95, scalp.density(q)), length = Math.min(lengthAt(q), 6 + 16 * v) * (0.6 + 0.6 * random.next())
-    push(coiled(walk(g, root, length, 1 + 5 * v * random.next(), 2, 0.4, 0.8 * random.normal()), spec.radius * (0.35 + 0.35 * v), 14 + 6 * random.next(), 6.28 * random.next(), random.next() < 0.5 ? 1 : -1), 0.07 + 0.04 * v, Column.hair, 0, 0.3, shade(q)), (out[out.length - 1].slack = 1)
+  // Between that and the full curls stand single ones, each a bow of its own size: few and short in the middle, more and longer towards the curls.
+  if (spec.crown > 0 && curly) {
+    const barest = 1 - 0.96 * spec.crown, near = (q: V3) => smoothstep(barest, 0.96, scalp.density(q))
+    for (const { root, q } of spread(g, 3400, 'hair.sparse', (q) => (0.4 + 0.6 * near(q) ** 1.6) * smoothstep(1, 0.95, scalp.density(q)) * smoothstep(5, 14, scalp.inside(q)), g.skin)) {
+      const length = Math.min(lengthAt(q), (8 + 6 * near(q)) * (0.5 + 1.4 * random.next() ** 2)), turn = length * (1.3 + 1.2 * random.next())
+      push(coiled(walk(g, root, length, 0.8 + 4 * near(q) * random.next(), 2, 0.4, 0.9 * random.normal()), length * (0.3 + 0.35 * random.next()), turn, 6.28 * random.next(), random.next() < 0.5 ? 1 : -1, 11), 0.06 + 0.04 * near(q), Column.hair, 0, 0.3, shade(q))
+      out[out.length - 1].slack = 0.25
+    }
   }
 
   // What lies under the locks keeps the skin from showing where two tufts part.
@@ -1183,16 +1187,16 @@ function growShort(g: Growth): Strand[] {
     if (spec.crown > 0 && points.some((p) => scalp.density(scalp.local(p)) < 0.985)) continue
     // Where it comes out from under the others at the edge its end is seen.
     const out = scalp.inside(scalp.local(points[points.length - 1])) < 14 || joined(points) < 0.6
-    push(points, out ? 3 : 7, out ? Column.wisp : Column.full, 0, out ? 0.3 : 0.7, shade(q) + 0.3 * (random.next() - 0.5))
+    push(points, out ? 3 : bald ? 5 : 7, out ? Column.wisp : bald ? Column.lock : Column.full, 0, out ? 0.3 : 0.7, shade(q) + 0.3 * (random.next() - 0.5))
   }
 
   // Every lock runs away from the whorl, so the hair just above it lies down over the middle.
   if (scalp.density(scalp.whorl) > 0.6 && spec.way !== 'back') {
     const middle = scalp.world(scalp.whorl), most = lengthAt(scalp.whorl)
-    // Where the crown has begun to thin, hair of a centimetre and a half lying over it would be a tuft of chips.
-    const lies = curly ? Number(spec.crown === 0) : 1 - smoothstep(24, 16, most) * smoothstep(0, 0.3, spec.crown)
-    if (!curly) for (const { root, q } of spread(g, 9000, 'hair.middle', (q) => (lies ? lies * smoothstep(CUT * 0.8, CUT * 1.3, most) : 0.8 * scalp.density(q) ** 2) * smoothstep(24, 18, fromWhorl(q)))) {
-      if (!lies) push(walk(g, root, 7 + 5 * random.next(), 0.6 + random.next(), 2, 0.4, 0.9 * random.normal()), 1.4 + random.next(), random.next() < 0.5 ? Column.thin : Column.lock, 0, 0.6, shade(q) + 0.3 * (random.next() - 0.5))
+    // Where the crown has begun to thin, hair lying over it would be a tuft by itself.
+    const lies = curly ? Number(spec.crown === 0) : 1 - smoothstep(0, 0.2, spec.crown)
+    if (!curly) for (const { root, q } of spread(g, 9000, 'hair.middle', (q) => (lies ? lies * smoothstep(CUT * 0.8, CUT * 1.3, most) : 0.4 * scalp.density(q) ** 2) * smoothstep(24, lies ? 18 : 8, fromWhorl(q)))) {
+      if (!lies) push(walk(g, root, 7 + 12 * random.next(), 0.6 + 2 * random.next(), 2, 0.4, 0.6 * random.normal()), 0.08, Column.hair, 0, 0.25)
       else push(walk(g, root, Math.min(20, most), 1 + 1.2 * random.next(), 2, 0.3, 0.9 * random.normal()), 6, Column.full, 0, 0.7, shade(q) + 0.3 * (random.next() - 0.5))
     }
     for (const { root, q } of spread(g, 16000, 'hair.over', (q) => lies * smoothstep(22, 13, fromWhorl(q)) * smoothstep(3, 7, fromWhorl(q)))) {

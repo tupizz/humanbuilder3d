@@ -50,7 +50,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const clear = flat || hung ? 1 - pale * bare * smoothstep(28, 45, Math.abs(q[0])) * smoothstep(22, 8, d) : 1
     const density = clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare + 12 * low, d)))
     // Where the crown has thinned single hairs stand on bare skin, and neither shade it nor light it.
-    const sown = spec.cut === 'short' && spec.crown > 0 ? smoothstep(0.82, 1, scalp.density(q)) : 1
+    const sown = spec.cut === 'short' && spec.crown > 0 ? smoothstep(0.82, 1, scalp.density(q)) * (spec.curl === 'curly' ? 1 : 1 - smoothstep(0, 0.15, spec.crown) * smoothstep(5, 30, q[2]) * smoothstep(52, 40, Math.abs(q[0]))) : 1
     const beard = beardShare(places, spec, p, i, person.seed)
     paint.stubble[to] = Math.max(density * sown * smoothstep(0, 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * blond)
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
