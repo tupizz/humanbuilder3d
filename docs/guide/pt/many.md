@@ -183,6 +183,8 @@ Quanto mais longe a pessoa está, mais leve é a versão, até ela chegar mais p
 
 São os pontos físicos da tela, não os pixels do CSS.
 Na volta a troca acontece um pouco depois, em 145 e em 620 pontos, para ninguém piscar entre duas versões.
+Com várias câmeras, decide a que vê a pessoa maior, e quem diminui só troca depois de um ou dois segundos.
+As sombras não contam, seja qual for a luz.
 As três são a mesma pessoa, com os mesmos ossos e a mesma roupa, então ela continua andando durante a troca.
 A roupa e as dobras da pele de quem está pequeno só são refeitas quando ficariam meio ponto fora do lugar.
 
