@@ -27,7 +27,7 @@ export const FIST = 0.05
 const STEEP = Math.atan2(0.66, 0.751)
 /** One with sides is taken from above, the fingers down one side and the thumb down the other, and stays where it was taken: how far the hand is laid back over it and
  *  points ahead, radians, how far the knuckles are out from its side and over its top, and the fingers below them, in palms, and how far off the floor their tips stay, metres. */
-const CLAW = { back: 38 * deg, ahead: 12 * deg, out: 0.17, over: 0.12, fingers: 0.86, floor: 0.008 }, CURLED = { out: 0.42, fingers: 0.62 }
+const CLAW = { back: 38 * deg, ahead: 12 * deg, out: 0.217, over: 0.12, fingers: 0.86, floor: 0.008 }, CURLED = { out: 0.42, fingers: 0.62 }
 /** the widest thing a hand goes round, in palms, and the longest that does not get in the way of the legs, metres */
 const SPAN = 0.95, LONG = 0.35, LOW = 0.6
 
@@ -51,7 +51,7 @@ export function graspOf(rig: Rig, side: Side, thing: Thing, hangs: Body): Grasp 
   const rest = (n: string) => rig.rest[bone(`${n}_${side}`)], knuckle = rotate(hand, rest('middle_01').map((v, k) => v - rest('hand')[k]) as Vec3)
   // the fingers are longer than something low is high: they bend for the thumb to get down to it as well
   const low = smooth((0.95 * palm - h) / (0.6 * palm)), over = Math.max(CLAW.over * palm, mix(CLAW.fingers, CURLED.fingers, low) * palm + CLAW.floor - h), at = [knuckle[0] - g * (half + mix(CLAW.out, CURLED.out, low) * palm), knuckle[1] - over - h / 2, knuckle[2] + 0.02 * palm] as Vec3, box = { size: thing.size, at, yaw, roll: 0 }, from = rotate(back, at)
-  const shut = [...clasped(rig, side, [0, 0, 0], hand, box).filter(([n]) => !n.startsWith('thumb')), ...opposed(rig, side, [0, 0, 0], hand, box, [-g, 0, 0], h / 2 - Math.min(0.025, h / 2))]
+  const shut = [...clasped(rig, side, [0, 0, 0], hand, box, true).filter(([n]) => !n.startsWith('thumb')), ...opposed(rig, side, [0, 0, 0], hand, box, [-g, 0, 0], h / 2 - Math.min(0.025, h / 2))]
   return { side, half, yaw, along, out, turn: mul(back, ry(yaw)), from, to: from, shut, wrist: b, away }
 }
 /** Where that hand has it, `held` from as it was taken to as it is carried. */

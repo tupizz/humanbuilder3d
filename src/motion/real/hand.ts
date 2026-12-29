@@ -81,10 +81,13 @@ export interface Block { size: Vec3; at: Vec3; yaw: number; roll: number }
 const CLOSES = { finger: [[-6, 78], [0, 80], [0, 50]], thumb: [[-30, 30], [-10, 40], [-10, 50]] } as const, LOOSE = { finger: [16, 24, 14], thumb: [4, 8, 8] } as const
 /** half a finger that is pressed on something, in palms, and how finely its way is searched, degrees */
 const PAD = 0.062, STEP = 6
+/** How much thicker each bone of a finger is than that for a hand that takes a small thing by its sides, and all of them on somebody heavy, metres: found on the skin of five people of ours. */
+const THICKER = { thumb: [0, 0, 3], index: [2.4, 0.8, 0.6], middle: [1.6, 1.2, 1.2], ring: [1.6, 0.8, 2.6], pinky: [1.2, 0.2, 1.8], heavy: 1.8 } as const
+const thicker = (rig: Rig, digit: 'thumb' | 'index' | 'middle' | 'ring' | 'pinky', k: number) => (THICKER[digit][k] + THICKER.heavy * clamp((rig.measures.bmi - 24) / 11, 0, 1)) / 1000
 
 /** The way each finger is turned at its joints beyond how it lies at rest, for a hand at `wrist` turned to `hand` that closes round a box: each bone bends until it
  *  meets it, first the knuckle, then what is beyond. */
-export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Block): [name: string, turn: (share: number) => Quat][] {
+export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Block, small = false): [name: string, turn: (share: number) => Quat][] {
   const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], half = PAD * handFrame(rig, side).palm, c = Math.cos(box.yaw), s = Math.sin(box.yaw), rc = Math.cos(box.roll), rs = Math.sin(box.roll)
   /** air between a point and the box, less than nothing inside it */
   const air = (p: Vec3) => {
@@ -102,7 +105,7 @@ export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Bloc
         let to = bent(by, q), o = p, least = Infinity
         for (let j = k; j < 3; j++) {
           if (j > k) to = bent(CLOSES[kind][j][0], to, j)
-          least = Math.min(least, air(end(to, o, 0.5, j)), air((o = end(to, o, 1, j))))
+          least = Math.min(least, Math.min(air(end(to, o, 0.5, j)), air((o = end(to, o, 1, j)))) - (small ? thicker(rig, digit, j) : 0))
         }
         return least
       }
@@ -137,9 +140,9 @@ export function opposed(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Bloc
   const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], half = PAD * handFrame(rig, side).palm * 1.15, limb = BODY_TABLE.limbs[side].fingers.thumb, c = Math.cos(box.yaw), s = Math.sin(box.yaw)
   const joints = [1, 2, 3].map((k) => at(`thumb_0${k}`)), long = [less(joints[1], joints[0]), less(joints[2], joints[1])], bones = [...long, long[1].map((v) => v * LAST) as Vec3], from = wrist.map((v, k) => v + rotate(hand, less(joints[0], at('hand')))[k]) as Vec3
   const seen = (p: Vec3): Vec3 => { const [x, y, z] = less(p, box.at); return [x * c - z * s, y, x * s + z * c] }
-  const air = (p: Vec3) => { const o = seen(p).map((v, k) => Math.abs(v) - box.size[k] / 2); return Math.hypot(...o.map((v) => Math.max(0, v))) + Math.min(0, Math.max(...o)) - half }
+  const more = [0, 1, 2].map((k) => thicker(rig, 'thumb', k)), air = (p: Vec3) => { const o = seen(p).map((v, k) => Math.abs(v) - box.size[k] / 2); return Math.hypot(...o.map((v) => Math.max(0, v))) + Math.min(0, Math.max(...o)) - half }
   // how far a point is before the side it is to lie on
-  const before = (p: Vec3) => { const q = less(p, box.at), on = q[0] * face[0] + q[1] * face[1] + q[2] * face[2]; return on - (Math.abs(face[0] * c - face[2] * s) > 0.5 ? box.size[0] : box.size[2]) / 2 - half }
+  const before = (p: Vec3) => { const q = less(p, box.at), on = q[0] * face[0] + q[1] * face[1] + q[2] * face[2]; return on - (Math.abs(face[0] * c - face[2] * s) > 0.5 ? box.size[0] : box.size[2]) / 2 - half - more[2] }
   const way = unit(bones[0]), aside = unit(cross(way, Math.abs(way[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), third = cross(way, aside)
   let best = Infinity, found: Quat[] = []
   for (const by of AGAINST.steps) for (let i = 0; i < AGAINST.ways; i++) {
@@ -149,7 +152,7 @@ export function opposed(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Bloc
       let q = hand, p = from, cost = by * 0.00012 + (Math.abs(two - 8) + Math.abs(three - 8)) * 0.00004
       const on: Vec3[] = []
       turns.forEach((turn, k) => { q = mul(q, turn); const o = rotate(q, bones[k]), was = p; p = p.map((v, i) => v + o[i]) as Vec3; on.push(was.map((v, i) => (v + p[i]) / 2) as Vec3, p) })
-      for (const r of on) cost += 6 * Math.max(0, -air(r))
+      on.forEach((r, i) => (cost += 6 * Math.max(0, more[i >> 1] - air(r))))
       // the last bone lies on it, over its middle, and not over its edge
       for (const r of on.slice(-2)) cost += Math.abs(before(r))
       const tip = less(on.at(-1)!, box.at), along = tip[0] * -face[2] + tip[2] * face[0]
