@@ -8,9 +8,6 @@ import type { View } from '../shell/view.ts'
 import { faceControls } from './controls.ts'
 
 export const view: View = {
-  id: 'face',
-  label: 'Rosto',
-  order: 2,
   mount({ stage, store, panel, arrived }) {
     const near = stage.controls.minDistance
     stage.controls.minDistance = 0.2

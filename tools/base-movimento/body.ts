@@ -1,5 +1,4 @@
 /** The learned body of src, dressed, for any person of ours and any frame of movement. */
-import { readFileSync } from 'node:fs'
 import type { Pose } from '../../src/body/pose.ts'
 import { createRig, type Rig } from '../../src/motion/solver.ts'
 import type { Measures } from '../../src/person/measure.ts'
@@ -28,7 +27,3 @@ export function someone(patch: PersonPatch, seed = 1): Someone {
     },
   }
 }
-
-const read = (name: string) => JSON.parse(readFileSync(new URL(`./data/${name}.json`, import.meta.url), 'utf8'))
-export const CURVES = { ...read('curves'), ...read('stairs') }
-export const PIECES = read('pieces')

@@ -40,6 +40,7 @@ What you leave out is drawn from the `seed`, with values that go together, so th
 | `hair.length` | A length, when no style is given. | `bald`, `shaved`, `short`, `medium`, `long`, `tied`, `braids`, `locs` |  | from the seed |
 | `hair.color` | Color of the hair. | `black`, `darkbrown`, `brown`, `lightbrown`, `blond`, `red`, `gray` |  | from the seed |
 | `hair.beard` | Beard, men only. | `none`, `stubble`, `short`, `full`, `mustache`, `goatee` |  | from the seed |
+| `hair.loss` | How much hair is lost. Women thin evenly over the top. | `none`, `temples`, `crown`, `ring` |  | from the seed |
 
 A name with a dot is an object inside the options: `skin.melanin` is `{ skin: { melanin: 0.6 } }`.
 

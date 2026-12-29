@@ -30,6 +30,8 @@ export interface Job {
   readonly status: 'running' | 'done' | 'interrupted'
   /** Resolves with how it ended, and never rejects. Walking in a direction and crouching only end when something else begins. */
   readonly done: Promise<'done' | 'interrupted'>
+  /** Why it could not be done, when the files it needs did not come. It ended as `'interrupted'`, and asking again asks for them again. */
+  readonly error?: Error
   stop(): void
 }
 

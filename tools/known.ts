@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, type RunnerTestCase } from 'vitest'
 import { reading, worse, type Failure } from './reading.ts'
 
-const known = new Map((JSON.parse(readFileSync(new URL('../docs/move-baseline.json', import.meta.url), 'utf8')).failures as Failure[]).map((f) => [f.name, f]))
+const off = process.env.KNOWN === 'off'
+const known = new Map(((off ? { failures: [] } : JSON.parse(readFileSync(new URL('../docs/move-baseline.json', import.meta.url), 'utf8'))).failures as Failure[]).map((f) => [f.name, f]))
 
 /** the name as the JSON report writes it */
 const listed = (task: Readonly<RunnerTestCase>) => {
@@ -16,7 +17,7 @@ const listed = (task: Readonly<RunnerTestCase>) => {
 }
 const expectFailure = (task: { fails?: boolean }, fails: boolean) => void (task.fails = fails)
 
-if (process.env.KNOWN !== 'off') {
+if (!off) {
   beforeEach(({ task }) => {
     if (listed(task)) expectFailure(task, true)
   })

@@ -207,7 +207,7 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
     const copy = (v: number) => { let i = over.get(v); if (i === undefined) over.set(v, (i = add(v, [...q.subarray(v * 3, v * 3 + 3)], [[v, 1]], -proud))); return i }
     for (const v of triangles) indices.push(copy(v))
     // round edges: down to the cloth at the seam, over and in at the neck
-    for (const [ring, rows] of [[seam, [[0.0012, -proud * 0.75], [0.0016, -proud * 0.25], [0.0012, 0.0005]]], [edge, [[0.0014, -proud * 0.7], [0.0018, -proud * 0.1], [0.0008, 0.0012], [-0.012, 0.0016]]]] as [number[], [number, number][]][]) {
+    for (const [ring, rows] of [[seam, [[0.0012, -proud * 0.75], [0.0016, -proud * 0.25], [0.0012, 0]]], [edge, [[0.0014, -proud * 0.7], [0.0018, -proud * 0.1], [0.0008, 0.0012], [-0.012, 0.0016]]]] as [number[], [number, number][]][]) {
       const rim = nearby(ring), out = outward(ring)
       let last = ring.map(copy)
       for (const [along, inward] of rows) {

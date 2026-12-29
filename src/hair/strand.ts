@@ -16,6 +16,12 @@ export interface Strand {
   ends?: number
   /** how much further than others it may move to be drawn with fewer points */
   slack?: number
+  /** it starts at the hairline over the forehead or at the parting, where from afar a lost lock would leave a step in the line */
+  lines?: boolean
+  /** in a tied head: which strip of the comb it lies in, going round the tie; those of one strip shine alike */
+  strip?: number
+  /** in a tied head: it hangs from the tie and is not pulled */
+  hangs?: boolean
   /** 0..1, its own shade */
   random: number
   /** the skin's way out, for patches that lie flat */
@@ -25,7 +31,7 @@ export interface Strand {
 }
 
 /** Columns of the lock atlas. */
-export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, frizz: 6, clipped: 7, stubble: 8, sparse: 9, braid: 10, loc: 11, twist: 12, curl: 13, ringlet: 14, mirrored: 15 } as const
+export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, frizz: 6, clipped: 7, stubble: 8, sparse: 9, braid: 10, loc: 11, twist: 12, curl: 13, ringlet: 14, mirrored: 15, fringe: 16 } as const
 
 /** Patches that lie flat on the skin; everything else turns to the camera. */
 export const isFlat = (column: number) => column === Column.stubble || column === Column.sparse
@@ -34,4 +40,4 @@ export const isFlat = (column: number) => column === Column.stubble || column ==
 export const isRope = (column: number) => column >= Column.braid && column <= Column.twist
 
 /** Share of the ribbon that hair covers, by column: what the atlas really has (checked in the tests). */
-export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.7, 0.72, 0.46, 0.34, 0.33]
+export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.7, 0.72, 0.46, 0.34, 0.33, 0.17]

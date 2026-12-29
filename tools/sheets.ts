@@ -6,6 +6,7 @@ import { buildBody } from '../src/body/build.ts'
 import { headStandin } from '../src/body/headStandin.ts'
 import { skin, skinMatrices } from '../src/body/pose.ts'
 import { createRig } from '../src/motion/solver.ts'
+import { here } from '../src/motion/analyse.ts'
 import { gait, walk } from '../src/motion/walk.ts'
 import { joinPerson } from '../src/person/join.ts'
 import { POSES } from '../src/body/poses.ts'
@@ -82,7 +83,7 @@ const makers: Record<string, () => void> = {
     const period = gait(person, rig, speed).period
     let previous: ReturnType<typeof walk> | undefined
     const moments = Array.from({ length: 8 }, (_, i) => {
-      const frame = (previous = walk(rig, person, speed, (i / 8) * period, previous?.angles))
+      const frame = (previous = walk(rig, person, speed, (i / 8) * period, previous?.angles, here))
       const positions = skin(joined.positions, joined.skinIndex, joined.skinWeight, skinMatrices(rig.rest, frame.world))
       return { frame, meshes: clay(body, positions) }
     })

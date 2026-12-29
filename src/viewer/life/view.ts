@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { bone } from '../../body/skeleton.ts'
 import { RADIUS } from '../../life/ball.ts'
 import { cast, crowd, type Member } from '../../life/cast.ts'
+import { shared } from '../../motion/files.ts'
 import { TICK, Waiting, type Someone } from '../../life/waiting.ts'
 import { choices } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
@@ -24,13 +25,12 @@ const pause = () => new Promise((yes) => setTimeout(yes))
 
 /** degrees round the group that the camera starts from, and metres beside the outermost person */
 const AZIMUTH = 12, ROOM = 0.45
+/** metres of height that three people fill well. A screen higher than wide needs more, or the ball rolls out at the sides. */
+const CLOSE = 3.2
 /** how much wider the picture gets for every metre away from the camera, on a screen half as wide as high */
 const SPREAD = 0.5 * Math.tan((LENS.group * THREE.MathUtils.DEG2RAD) / 2)
 
 export const view: View = {
-  id: 'life',
-  label: 'Vida',
-  order: 3,
   people: () => cast(0).map((m) => m.person),
   mount({ stage, panel, arrived }) {
     const query = new URLSearchParams(location.search)
@@ -65,7 +65,8 @@ export const view: View = {
       const left = edge(-1), right = edge(1), half = (left + right) / 2, x = (right - left) / 2 / cos
       if (people.length !== members.length) stage.reframe()
       // the stage fits half of the height it is given into the width
-      stage.look([x, 0.88, z], Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
+      const wide = stage.camera.aspect >= 1 && people.length <= 3
+      stage.look([x, 0.88, z], wide ? CLOSE : Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
     }
 
     const gather = async (people: Member[]) => {
@@ -73,7 +74,10 @@ export const view: View = {
       frame(people)
       let came
       try {
+        // without the curves they are shown standing, and the page says why
+        const curves = shared().bring('walk').catch((why: Error) => { console.error(why); if (!gone) panel.replaceChildren(`${say('O movimento não carregou')} (${why.message}).`) })
         came = await Promise.all(people.map((m) => take(m.person, painted)))
+        await curves
       } catch (error) {
         console.error(error)
         if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
@@ -133,7 +137,7 @@ export const view: View = {
     }
     const test = blind ? proof(panel, { side, roll: (x, z) => waiting.roll(x, z), run: (on) => (running = on), marked: () => waiting.time - BEFORE }) : undefined
     if (!blind) {
-      choices(panel, [{ id: 'antes', label: 'Antes' }, { id: 'depois', label: 'Depois' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
+      choices(panel, [{ id: 'antes', label: 'Paradas' }, { id: 'depois', label: 'Vivas' }], alive ? 'depois' : 'antes', (id) => side(id === 'depois'))
       const other = document.createElement('button')
       other.type = 'button'
       other.textContent = say('Outras três')

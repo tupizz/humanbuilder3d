@@ -103,7 +103,7 @@ function listed(marks: Uint8Array): Uint32Array {
   return list.slice(0, n)
 }
 
-const NECK = bone('neck_01'), CLAVICLES = [bone('clavicle_l'), bone('clavicle_r')]
+const NECK = bone('neck_01'), [left, right] = [bone('clavicle_l'), bone('clavicle_r')]
 
 /** For the vertices in `wanted` alone. */
 function sorted({ positions, indices: all, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex }: Relax, wanted: Uint8Array): Faces {
@@ -111,26 +111,26 @@ function sorted({ positions, indices: all, skinIndex, skinWeight }: JoinedPerson
   for (let i = 0; i < all.length; i += 3) if (wanted[all[i]] || wanted[all[i + 1]] || wanted[all[i + 2]]) for (let c = 0; c < 3; c++) indices[used++] = all[i + c]
   indices = indices.subarray(0, used)
   const count = positions.length / 3, [pulled, moves, turns, read] = [0, 0, 0, 0].map(() => new Uint8Array(count)), kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
-  for (let i = 0; i < folds.vertex.length; i++) moves[folds.vertex[i]] = 1
+  moves.set(folds.moved.subarray(0, count))
   for (const v of vertex) pulled[v] = moves[v] = 1
   // the foot of the neck, where a raised arm lifts the collar bone against it
   for (let v = 0; v < count; v++) {
     let neck = false, clavicle = false
     for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k] > 0) {
       if (skinIndex[k] === NECK) neck = true
-      else if (CLAVICLES.includes(skinIndex[k])) clavicle = true
+      else if (skinIndex[k] === left || skinIndex[k] === right) clavicle = true
     }
     if (neck && clavicle) pulled[v] = 1
   }
-  const some = (of: Uint8Array, i: number) => of[indices[i]] + of[indices[i + 1]] + of[indices[i + 2]], mark = (of: Uint8Array, i: number) => (of[indices[i]] = of[indices[i + 1]] = of[indices[i + 2]] = 1)
   for (let i = 0; i < indices.length; i += 3) {
-    if (some(moves, i)) mark(turns, i)
-    if (some(pulled, i)) mark(read, i)
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2]
+    if (moves[a] || moves[b] || moves[c]) turns[a] = turns[b] = turns[c] = 1
+    if (pulled[a] || pulled[b] || pulled[c]) read[a] = read[b] = read[c] = 1
   }
   for (let i = 0; i < indices.length; i += 3) {
-    const n = some(pulled, i)
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2], n = pulled[a] + pulled[b] + pulled[c]
     // away from the shoulders, touching them, wholly in them, or never turned
-    sizes[(kind[i / 3] = n === 3 ? 2 : n ? 1 : some(turns, i) ? 0 : 3)] += 3
+    sizes[(kind[i / 3] = n === 3 ? 2 : n ? 1 : turns[a] || turns[b] || turns[c] ? 0 : 3)] += 3
   }
   const border = sizes[0], inside = border + sizes[1], faces = new Uint32Array(inside + sizes[2]), to = [0, border, inside]
   for (let i = 0; i < indices.length; i += 3) {

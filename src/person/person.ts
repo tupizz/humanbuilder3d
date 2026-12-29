@@ -4,10 +4,11 @@ import { createRng } from './rng.ts'
 
 export const PROPORTION_KEYS = ['legs', 'arms', 'shoulders', 'hips', 'neck', 'hands', 'feet', 'head'] as const
 export const SKIN_KEYS = ['melanin', 'blood', 'tan', 'freckles'] as const
-
+export const POSTURE_KEYS = ['back', 'pelvis', 'head'] as const
 export const ORIGIN_KEYS = ['europe', 'africa', 'americas', 'eastAsia', 'westAsia'] as const
 
 export type Proportions = Record<(typeof PROPORTION_KEYS)[number], number>
+export type Posture = Record<(typeof POSTURE_KEYS)[number], number>
 export type Skin = Record<(typeof SKIN_KEYS)[number], number>
 /** Where the ancestors lived before 1500, as weights; only their proportion counts. */
 export type Origins = Record<(typeof ORIGIN_KEYS)[number], number>
@@ -28,6 +29,8 @@ export interface Person {
   fatPattern: number
   /** standard deviations */
   proportions: Proportions
+  /** standard deviations from people of the same age: a rounder upper back, a pelvis tipped forward, a head carried ahead */
+  posture: Posture
   skin: Skin
   origins: Origins
   /** what was set by hand in the face, in standard deviations; absent names are zero */
@@ -37,7 +40,8 @@ export interface Person {
   eyes: Record<string, string>
 }
 
-export type PersonPatch = Partial<Omit<Person, 'proportions' | 'skin' | 'origins'>> & {
+export type PersonPatch = Partial<Omit<Person, 'proportions' | 'posture' | 'skin' | 'origins'>> & {
+  posture?: Partial<Posture>
   proportions?: Partial<Proportions>
   skin?: Partial<Skin>
   /** given at all, it replaces the whole blend: names left out weigh nothing */
@@ -76,6 +80,20 @@ function blendOf(seed: number): Origins {
   return Object.fromEntries(ORIGIN_KEYS.map((k, i) => [k, round(raw[i] / sum, 2)])) as Origins
 }
 
+const lnRise = Math.log(30 / 25)
+/** Shares over 25 and over 30 kg/m2, in standard deviations from the middle, by age: PNS 2019, table 8168. Women, then men. */
+const STREET = { ages: [21, 32, 50, 70], over25: [[0.21, -0.176, -0.616, -0.393], [0.653, -0.21, -0.443, -0.34]], over30: [[1.103, 0.586, 0.305, 0.598], [1.412, 0.867, 0.519, 0.8]] }
+
+/** The body mass index of somebody `z` standard deviations from the middle of the people of Brazil of this age. */
+function streetBmi(z: number, age: number, sex: number): number {
+  let i = 1
+  while (i < 3 && STREET.ages[i] < age) i++
+  const t = clamp((age - STREET.ages[i - 1]) / (STREET.ages[i] - STREET.ages[i - 1]), 0, 1), at = (rows: number[][]) => mix(mix(rows[0][i - 1], rows[0][i], t), mix(rows[1][i - 1], rows[1][i], t), sex)
+  const low = at(STREET.over25), high = at(STREET.over30)
+  // under 25 the line goes on to the 2 % who weigh too little
+  return z > low ? 25 * Math.exp((lnRise * (z - low)) / (high - low)) : 25 * Math.exp((Math.log(18.5 / 25) * (low - z)) / (low + 2.05))
+}
+
 /** Fills everything not given with values that go together. The same seed and patch always give the same person. */
 export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const rng = createRng(seed, 'person')
@@ -95,14 +113,21 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
   const lean = (0.14 * origins.europe + 0.86 * origins.africa + 0.48 * origins.americas + 0.26 * origins.eastAsia + 0.34 * origins.westAsia) / all, draw = clamp(skin.melanin, 0.005, 0.995)
   skin.melanin = round(1 / (1 + ((1 - lean) / lean) * ((1 - draw) / draw) ** 0.8), 2)
 
+  // from a draw of its own, so that everything else about this person stays as it was
+  const stand = createRng(seed, 'posture')
+  const posture = Object.fromEntries(POSTURE_KEYS.map((k) => [k, round(clamp(stand.normal(), -1.8, 1.8), 2)])) as Posture
+
   const sex = clamp(partial.sex ?? (coin < 0.5 ? 0 : 1), 0, 1)
   const age = clamp(partial.age ?? Math.round(18 + 57 * ageDraw), ...limits(18, sex).age)
   const lim = limits(age, sex)
   const height = clamp(partial.height ?? round(mix(female.stature.mean + female.stature.sd * heightDraw, male.stature.mean + male.stature.sd * heightDraw, sex) * growthShare(age, sex), 3), ...lim.height)
   const older = clamp((age - 30) / 40, 0, 1)
-  const fat = clamp(partial.fat ?? round(mix(0.31, 0.2, sex) + 0.06 * older + 0.065 * fatDraw, 3), ...lim.fat)
-  const adultMuscle = mix(16.2, 19.8, sex) + mix(1.3, 1.8, sex) * muscleDraw - older * older * 1.2
-  const muscle = clamp(partial.muscle ?? round(adultMuscle, 1), ...lim.muscle)
+  // who comes without a share of fat weighs what people of the street weigh: the two draws say how much, and what is left of them how much of it is fat
+  const street = streetBmi(0.76 * fatDraw + 0.65 * muscleDraw, age, sex), streetFat = mix(0.31 + 0.0128 * (street - 23.5), 0.2 + 0.0126 * (street - 24.7), sex) + 0.06 * older + 0.042 * (0.65 * fatDraw - 0.76 * muscleDraw)
+  const fat = clamp(partial.fat ?? round(streetFat, 3), ...lim.fat)
+  // after 70 muscle goes faster and the share of fat stays, so people get lighter
+  const lost = Math.max(0, age - 70) * mix(0.07, 0.11, sex), usual = mix(16.2, 19.8, sex) + mix(1.3, 1.8, sex) * muscleDraw - older * older * 1.2
+  const muscle = clamp(partial.muscle ?? round((partial.fat === undefined ? street * (1 - fat) : usual) - lost, 1), ...lim.muscle)
   const fatPattern = clamp(partial.fatPattern ?? round(mix(0.25, 0.75, sex) + 0.15 * patternDraw, 2), 0, 1)
 
   return {
@@ -114,6 +139,7 @@ export function createPerson(seed: number, partial: PersonPatch = {}): Person {
     muscle,
     fatPattern,
     proportions: { ...proportions, ...partial.proportions, shoulders: clamp(partial.proportions?.shoulders ?? proportions.shoulders, ...lim.shoulders) },
+    posture: { ...posture, ...partial.posture },
     skin: { ...skin, ...partial.skin },
     origins,
     face: { ...partial.face },

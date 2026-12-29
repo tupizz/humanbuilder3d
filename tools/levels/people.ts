@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { localRotations } from '../../src/body/joints.ts'
 import { forward, skin, skinMatrices, type Pose } from '../../src/body/pose.ts'
 import { restJoints } from '../../src/body/rig.ts'
+import { here } from '../../src/motion/analyse.ts'
 import { MARK, readSkin } from '../../src/body/skin.ts'
 import { readFolds } from '../../src/body/folds.ts'
 import { lying } from '../../src/clothes/moves.ts'
@@ -43,5 +44,5 @@ export function sheets(person: Person) {
     for (const [name, p] of [['shirt', cloth.subarray(0, first)], ['trousers', cloth.subarray(first)]] as const) out[name] = skin(p, all[name].skinIndex as Uint16Array, all[name].skinWeight as Float32Array, matrices)
     return out
   }
-  return { person, shape, clothes, worn, all, moved, standing: () => worn(usual(shape.measures, person, [[1, { action: 'stop' }]])[0]), bent: () => { const limb = (s: number) => ({ arm: { elbow: 1.5, abd: 0.4, flex: 0.5 * s }, leg: { flex: 0.7, knee: 1.2, abd: 0.1 } }); return moved({ rotations: localRotations(shape.measures, { l: limb(1), r: limb(-1), spine: { flex: 0.2 } }), translation: [0, 0, 0] }) } }
+  return { person, shape, clothes, worn, all, moved, standing: () => worn(usual(shape.measures, person, here, [[1, { action: 'stop' }]])[0]), bent: () => { const limb = (s: number) => ({ arm: { elbow: 1.5, abd: 0.4, flex: 0.5 * s }, leg: { flex: 0.7, knee: 1.2, abd: 0.1 } }); return moved({ rotations: localRotations(shape.measures, { l: limb(1), r: limb(-1), spine: { flex: 0.2 } }), translation: [0, 0, 0] }) } }
 }

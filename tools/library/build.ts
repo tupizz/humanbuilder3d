@@ -10,13 +10,19 @@ const NAME = 'humanbuilder3d'
 const DATA = ['src/body/data/person-2.bin', 'src/body/data/folds-2.bin', 'src/head/data/head-1.bin', 'src/person/data/neck-1.bin', 'src/levels/data/levels-1.bin']
 if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'THIRD_PARTY_NOTICES.txt'))) throw new Error(`${out} holds something else: name an empty folder`)
 rmSync(out, { recursive: true, force: true })
+const CURVES = 'src/motion/real/data', MOVES = readdirSync(join(root, CURVES)).filter((f) => f.endsWith('.json'))
 mkdirSync(join(dist, 'data'), { recursive: true })
-for (const file of DATA) copyFileSync(join(root, file), join(dist, 'data', basename(file)))
+for (const file of [...DATA, ...MOVES.map((f) => `${CURVES}/${f}`)]) copyFileSync(join(root, file), join(dist, 'data', basename(file)))
 
 /** In the sources the worker and the data lie in their own folders; in the package they lie beside the code. */
 const beside: Plugin = {
   name: 'beside',
   transform: (code, id) => {
+    if (id.endsWith('/src/motion/files.ts')) {
+      const moved = code.replaceAll("new URL('./real/data/", "new URL('./data/")
+      if (moved.split("'./data/").length !== MOVES.length + 1) throw new Error('src/motion/files.ts names other files than its folder holds')
+      return moved
+    }
     if (!id.endsWith('/src/three/workshop.ts')) return null
     const moved = code.replace(/new URL\('\.\.\/[^']*\/data\/([^']+)'/g, "new URL('./data/$1'").replaceAll("new URL('../worker/people.ts'", "new URL('./worker.js'")
     if (moved.split("'./data/").length !== DATA.length + 1 || !moved.includes('./worker.js')) throw new Error('workshop.ts names its files in another way now: mend tools/library/build.ts')
@@ -33,13 +39,14 @@ const light: Plugin = {
   },
 }
 const BANNER = `/*! ${NAME} | MIT for our code | contains data from MHR (Meta, Apache 2.0) and GNM Head (Google, Apache 2.0), changed | see THIRD_PARTY_NOTICES.txt */`
-const make = async (input: Record<string, string>, ...plugins: Plugin[]) => {
+/** `whole`: one file, because a bundler that makes a classic worker of ours cannot split it. */
+const make = async (input: Record<string, string>, whole: boolean, ...plugins: Plugin[]) => {
   const bundle = await rolldown({ input, cwd: root, external: /^three(\/|$)/, plugins: [beside, ...plugins], platform: 'browser', treeshake: { moduleSideEffects: false } })
-  await bundle.write({ dir: dist, format: 'esm', entryFileNames: '[name].js', chunkFileNames: 'shared-[hash].js', minify: { compress: true, mangle: true, codegen: { removeWhitespace: true } }, comments: { legal: true }, postBanner: BANNER })
+  await bundle.write({ dir: dist, format: 'esm', entryFileNames: '[name].js', chunkFileNames: 'shared-[hash].js', codeSplitting: whole ? false : undefined, minify: { compress: true, mangle: true, codegen: { removeWhitespace: true } }, comments: { legal: true }, postBanner: BANNER })
   await bundle.close()
 }
-await make({ worker: 'src/worker/people.ts' })
-await make({ index: 'src/index.ts', three: 'src/three/index.ts' }, light)
+await make({ worker: 'src/worker/people.ts' }, true)
+await make({ index: 'src/index.ts', three: 'src/three/index.ts' }, false, light)
 for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/.test(readFileSync(join(dist, f), 'utf8').slice(-2000))) throw new Error('the worker must stand alone')
 
 // ---- types: only the files that the two entries reach
