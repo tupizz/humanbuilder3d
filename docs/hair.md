@@ -17,6 +17,7 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 ## Cuts
 
 `hr.style` in the address, or `hair.style` in the record, asks for one by name; without it the seed picks one that suits the curl, the sex, the age and the length that was asked for.
+Only finished cuts are picked that way; where hair of that kind has none of that length, the finished cut nearest in length is taken.
 To add a cut, add a row to `src/hair/styles.ts` and look at it with `node tools/hair-preview.ts --query "s=3&sx=1&hr.type=wavy&hr.style=quiff"`.
 
 `hr.loss`, or `hair.loss`, asks for how much hair is lost: `none`, `temples` (bare temples), `crown` (the crown thin as well) or `ring` (only the ring at the sides).

@@ -2,7 +2,7 @@
 import { createRng, type Rng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import { SHADES, pigmentColor, type Rgb, type Shade } from './color.ts'
-import { FIRST, LATER, STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
+import { FIRST, LATER, READY, STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
 
 export const CURLS = ['straight', 'wavy', 'curly', 'coily'] as const
 export const CUTS = ['bald', 'shaved', 'short', 'medium', 'long', 'tied', 'braids', 'locs'] as const
@@ -123,6 +123,21 @@ export const LOSS_NAMES = Object.keys(LOSSES) as (keyof typeof LOSSES)[]
 /** Radius and turn length of each kind of hair, mm, by eye. */
 const COIL: Record<Curl, [number, number]> = { straight: [0, 100], wavy: [4.5, 55], curly: [6, 24], coily: [1.9, 5.5] }
 
+const middle = (name: StyleName) => (STYLES[name].top[0] + STYLES[name].top[1]) / 2
+
+/** The finished cuts of a length, or the finished one nearest to it where hair of this kind has none. Braids and locs are more than a length: whoever asks for them gets them in any hair. */
+function ofLength(length: string | undefined, worn: (name: StyleName) => boolean): StyleName[] {
+  const all = STYLE_NAMES.filter((name) => STYLES[name].cut === length), ready = all.filter((name) => READY.has(name))
+  const plaited = (name: StyleName) => ['braids', 'locs'].includes(STYLES[name].cut)
+  if (!all.length || all.some(plaited)) return ready
+  if (ready.some(worn)) return ready.filter(worn)
+  const like = all.some(worn) ? all.filter(worn) : all, target = like.reduce((sum, name) => sum + middle(name) / like.length, 0)
+  const off = (name: StyleName) => Math.abs(middle(name) - target)
+  // Medium is worn loose; what is tied up stands in only for long.
+  const kind = (name: StyleName) => !plaited(name) && !(length === 'medium' && STYLES[name].cut === 'tied')
+  return [...READY].filter((name) => worn(name) && kind(name)).sort((a, b) => off(a) - off(b)).slice(0, 1)
+}
+
 export function hairSpec(person: Person): HairSpec {
   // What only some people of some ages need comes from `aged`: drawn from `random` it would shift every draw after it, and a birthday would move the parting.
   const random = createRng(person.seed, 'hair.spec'), aged = createRng(person.seed, 'hair.aged')
@@ -147,8 +162,7 @@ export function hairSpec(person: Person): HairSpec {
     const s: Style = STYLES[name]
     return s.curls.includes(curl) ? (male ? s.men : s.women) * (1 + ((s.older ?? 1) - 1) * older) * (1 + ((s.late ?? 1) - 1) * late) : 0
   }
-  // Of the length that was asked for; what nobody of this sex usually wears only if there is nothing else.
-  const asked = STYLE_NAMES.filter((name) => STYLES[name].cut === wanted.length)
+  const asked = ofLength(wanted.length, (name) => usual(name) > 0 && !(STYLES[name] as Style).asked?.includes(curl))
   // A man who has lost much of it keeps the rest short.
   const suits = (name: StyleName) => !(STYLES[name] as Style).asked?.includes(curl) && person.muscle / (1 - person.fat) <= ((STYLES[name] as Style).heaviest ?? Infinity)
   const free = !asked.length && loss <= 0.5
