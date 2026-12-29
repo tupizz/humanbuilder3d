@@ -57,7 +57,7 @@ const THIGH = 0.87
  *  Over cloth the hand lies higher, and the shoulder of somebody heavy comes so near to it that an elbow folds no further. Whoever `needs` it, by how near that will be at the lowest, in arms, all of it below the
  *  first and none above the second, takes the hand round to the `outside` of the knee, degrees, from when the shoulder is `close` to when it is `closer`; and the elbow looks out as well, and only out once the
  *  wrist is `passed` of the arm behind the shoulder. Where the hand stayed, the elbow had no way left but up over the back, like a wing. Our choice. */
-const SLIDES = { from: 0.94, to: 0.58, tips: 30, ahead: 0.005, elbow: [0.6, -0.3, 1], passed: 0.35, close: 0.6, closer: 0.4, outside: 64, needs: [0.416, 0.428] } as const
+const SLIDES = { from: 0.94, to: 0.58, tips: 30, ahead: 0.005, elbow: [0.6, -0.3, 1], passed: 0.35, close: 0.6, closer: 0.4, outside: 64, needs: [0.416, 0.436] } as const
 /** How thick the palm is from the bones to the skin, of the girth of the wrist: from the skin of 100 people of ours, within 1.2 mm in most. By the length of the palm, as other holds have it, it was up to 19 mm too much. */
 const FLESHY = 0.202
 /** how far trousers lie from the bones beside a knee, on top of the girth there, metres: on two dressed people of ours */
@@ -877,7 +877,7 @@ export class Acting extends Playing {
     const part = box.mass / (box.mass + room.weightOf)
     const bodies = times(from, from + span, n).map((t) => { const b = this.bodyAt(t, deep, extra, back), k = gentle((t - this.rest!.from) / this.rest!.long); for (const q of ['x', 'y', 'z', 'tilt', 'flex']) b[q] = mix(b[q], stood[q], k); return b }), y = times(from, from + span, n).map((t) => mix(y0, y1, gentle((t - from) / (to - from))))
     // with hands far behind its middle it leans on the thighs as it comes up
-    const off = place < SHIFTS.far ? 0.002 : 0.012
+    const off = place < SHIFTS.far ? 0.005 : 0.012
     let z = y.map(() => z0), end = y1
     // the hands stay on the side with the fingers below until the elbows bend, and the lower edge lies across the palms then
     const bent = bodies.map((b, i) => (under ? 1 - smooth((b.tilt + b.flex - stood.tilt - stood.flex) / UPRIGHT) : 0) * (i > m / 4 ? 1 : 0))

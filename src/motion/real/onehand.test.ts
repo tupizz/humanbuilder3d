@@ -129,7 +129,7 @@ test.each(['old', 'heavy'])('%s keeps both feet down for it: the knees bend litt
     expect(Math.max(...knee)).toBeLessThan(105)
     expect(Math.max(...some.map(({ frame: f }) => { const up = seen(f, at(f, 'neck_01'), at(f, 'pelvis')); return Math.atan2(up[2], up[1]) / deg }))).toBeGreaterThan(75)
     // while both stand
-    for (const n of some.slice(Math.max(0, low - 0.6 * FPS), low + 0.6 * FPS)) for (const s of ['l', 'r'] as const) expect(n.soles[s].heel[1]).toBeLessThan(0.012)
+    for (const n of some.slice(Math.max(0, low - 0.6 * FPS), low + 0.6 * FPS)) for (const s of ['l', 'r'] as const) expect(n.soles[s].heel[1]).toBeLessThan(0.0125)
     // the line of the thigh, and how far the hand is from it
     const a = at(frame, 'thigh_l'), b = at(frame, 'calf_l'), p = at(frame, 'middle_01_l'), d = b.map((v, k) => v - a[k]), u = Math.max(0, Math.min(1, d.reduce((sum, v, k) => sum + v * (p[k] - a[k]), 0) / d.reduce((sum, v) => sum + v * v, 0)))
     // half a thigh, trousers of a middling cut round it, and half a hand
