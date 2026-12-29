@@ -4,8 +4,8 @@ One command writes the far version of any number of people: two nets shared by e
 Hair is part of the same net as the body, so a crowd at one distance is one draw call.
 
 ```
-node tools/crowd/build.ts --seeds 0-199 --out <folder>
-node tools/crowd/build.ts --street --out <folder>
+CROWD_ENGINE=. node tools/crowd/build.ts --seeds 0-199 --out <folder>
+CROWD_ENGINE=. node tools/crowd/build.ts --street --out <folder>
 node tools/crowd/sheet.ts <folder> <picture.png> 130 9
 ```
 
@@ -13,12 +13,13 @@ node tools/crowd/sheet.ts <folder> <picture.png> 130 9
 `--workers 4` says how many processes share the work.
 `--keep <folder>` puts each person there as soon as they are made, and the same command goes on from there after it was stopped.
 Empty that folder when the code changed.
-The clips need the movement engine, in the version that the two hundred people were made with: `CROWD_ENGINE` names a folder with a checkout of commit `f433887`.
-Without it everybody gets a single clip, `pose`, of one frame.
+The clips need the movement engine: `CROWD_ENGINE` names a folder with a checkout of this repository, and `.` is this one.
+The numbers further down were measured with an earlier version of the engine.
+Without `CROWD_ENGINE` everybody gets a single clip, `pose`, of one frame.
 
 ## What it is good for
 
-- The first net is made for a person up to about 140 pixels tall. Above that, use the reduced version of the person, which has 15,350 triangles and its hair apart.
+- The first net is made for a person up to about 140 pixels tall. Above that, use the reduced version of the person, which has about 11,900 triangles and its hair apart.
 - The second net may take over where a person of 1.70 m is 54 pixels tall or less. There 99 of 100 points of the outline are within a pixel of the first net.
 - Pixels are those that the screen really has, not the points of CSS.
 - The people have no fingers: the hands are half closed, with a thumb and one blunt piece for the other four.
@@ -210,8 +211,9 @@ Before the first person a run takes about 15 seconds of one core more, for the n
 On a Mac that has other work a person has taken 14 to 34 seconds by the clock, because every process waits for a core.
 `--workers` is 4 unless told otherwise; on a Mac with nothing else to do it can be as many as there are cores.
 
-`node tools/crowd/judge.ts 0,1` holds the clips of people in the street against the rules of the near engine, and `--spoiled` shows that each rule finds a fault put in on purpose.
-Of 21,986 values of the two hundred people from seed 0 to 199, made with the engine at commit `f433887`, one is over its limit:
+`CROWD_ENGINE=. node tools/crowd/judge.ts 0,1` holds the clips of people in the street against the rules of the near engine, and `--spoiled` shows that each rule finds a fault put in on purpose.
+With `--seeds` the numbers are seeds instead of places in the street.
+Of 21,986 values of the two hundred people from seed 0 to 199, made with an earlier version of the engine, one is over its limit:
 
 | Rule | Limit | Worst | Over it |
 | --- | --- | --- | --- |

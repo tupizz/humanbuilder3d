@@ -1,4 +1,6 @@
 /** The movement of the near person, made by the engine on its own body and read on the bones of the far one: one long film, cut into clips that fit each other. */
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { mul, rotate } from '../../src/body/quat.ts'
 import { forward, type World } from '../../src/body/pose.ts'
 import { grounded } from '../../src/body/poses.ts'
@@ -10,9 +12,9 @@ import type { Measures } from '../../src/person/measure.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import type { Near } from './near.ts'
 
-/** A checkout whose `src/motion` holds the recorded movement; without one people only stand still. */
+/** A checkout whose `src/motion` holds the recorded movement, such as this one; without it people only stand still. */
 const ENGINE = process.env.CROWD_ENGINE
-const from = (path: string) => import(new URL(path, `file://${ENGINE}/`).href)
+const from = (path: string) => import(pathToFileURL(resolve(ENGINE!, path)).href)
 const engine = ENGINE ? { ...(await from('src/motion/solver.ts')), ...(await from('src/motion/analyse.ts')) } : undefined
 
 type Turn = Frame['turn'][number]

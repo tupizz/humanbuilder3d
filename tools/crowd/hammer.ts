@@ -9,7 +9,7 @@ const bone = (name: string) => file.bones.indexOf(name), FRAMES = 24, SECONDS = 
 let at = statSync(join(folder, 'moves.bin')).size
 for (const person of file.people) {
   if (person.moves.some((m) => m.name === 'hammer')) throw new Error('these people can hammer already')
-  const stand = person.moves.find((m) => m.name === 'stand')!, still = readFrame(file, moves.buffer.slice(moves.byteOffset, moves.byteOffset + moves.length) as ArrayBuffer, stand, 0), list: Frame[] = []
+  const stand = person.moves.find((m) => m.name === 'stand') ?? person.moves[0], still = readFrame(file, moves.buffer.slice(moves.byteOffset, moves.byteOffset + moves.length) as ArrayBuffer, stand, 0), list: Frame[] = []
   for (let i = 0; i < FRAMES; i++) {
     // up slowly and down fast, and at both ends of the clip the arm is up
     const u = i / FRAMES, down = u < 0.35 ? (1 - Math.cos((Math.PI * u) / 0.35)) / 2 : (1 + Math.cos((Math.PI * (u - 0.35)) / 0.65)) / 2

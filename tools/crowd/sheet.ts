@@ -1,4 +1,4 @@
-/** Draws people from the files of a crowd: `node tools/crowd/sheet.ts <folder> <out.png> [pixels tall] [columns] [enlarge] [degrees,...] [first-last or a,b] [far|simple|both] [clip] [frame]`. */
+/** Draws people from the files of a crowd: `node tools/crowd/sheet.ts <folder> <out.png> [pixels tall] [columns] [enlarge] [degrees,...] [first-last or a,b] [far|simple|both] [clip] [frame]`. Without a clip it is the first one of each person. */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { carried, matricesAt, readNets, readPerson, type CrowdFile } from '../../src/crowd/format.ts'
@@ -52,10 +52,12 @@ const enlarged = ({ width, height, rgb }: Picture, k: number): Picture => {
   return { width: width * k, height: height * k, rgb: big }
 }
 if (import.meta.main) {
-  const [folder, out, tall = '130', columns = '8', times = '1', turns = '0,90,180', some = '', kind = 'far', move = 'pose', frame = '0'] = process.argv.slice(2)
+  /** where the clip of that name stands */
+  const clipOf = (i: number, name: string) => { const all = file.people[i].moves.map((m) => m.name), at = name ? all.indexOf(name) : 0; if (at < 0) throw new Error(`there is no clip "${name}": ${all.join(', ')}`); return at }
+  const [folder, out, tall = '130', columns = '8', times = '1', turns = '0,90,180', some = '', kind = 'far', move = '', frame = '0'] = process.argv.slice(2)
   const { file, mesh } = crowd(folder), height = Math.round((+tall * SPAN) / 1.7), size = { width: Math.round(height * 0.5), height }
   const list = some.includes('-') ? ((a) => Array.from({ length: a[1] - a[0] + 1 }, (_, i) => a[0] + i))(some.split('-').map(Number)) : some ? some.split(',').map(Number) : file.people.map((_, i) => i)
-  const cells = list.flatMap((i) => turns.split(',').flatMap((a) => (kind === 'both' ? [false, true] : [kind === 'simple']).map((simple) => enlarged(render([mesh(i, simple, file.people[i].moves.findIndex((m) => m.name === move), +frame)], looking(+a), size), +times))))
+  const cells = list.flatMap((i) => turns.split(',').flatMap((a) => (kind === 'both' ? [false, true] : [kind === 'simple']).map((simple) => enlarged(render([mesh(i, simple, clipOf(i, move), +frame)], looking(+a), size), +times))))
   const s = sheet(Array.from({ length: Math.ceil(cells.length / +columns) }, (_, r) => cells.slice(r * +columns, (r + 1) * +columns)))
   writePng(out, s.width, s.height, s.rgb)
 }

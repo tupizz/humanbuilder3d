@@ -1,16 +1,20 @@
-/** Holds the clips of people against the rules of the near engine, as a game plays them: `node tools/crowd/judge.ts 1,14 [30] [--spoiled]`, places in the street. */
+/** Holds the clips of people against the rules of the near engine, as a game plays them: `node tools/crowd/judge.ts 1,14 [30] [--spoiled]`, places in the street, or with `--seeds` people by their seed. */
 import { createHash } from 'node:crypto'
 import { globSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { inverse, mul, rotate } from '../../src/body/quat.ts'
 import { BONES, PARENTS } from '../../src/body/skeleton.ts'
 import type { Frame } from '../../src/crowd/format.ts'
 import { FAR_BONES, FAR_PARENTS } from '../../src/crowd/skeleton.ts'
+import { createPerson } from '../../src/person/person.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import { mixed, moves, soleOf, type Made } from './moves.ts'
 import { near, type Near } from './near.ts'
 import { STREET } from './street.ts'
 
-const from = (path: string) => import(new URL(path, `file://${process.env.CROWD_ENGINE}/`).href)
+if (!process.env.CROWD_ENGINE) throw new Error('Say which engine to hold them against: CROWD_ENGINE=. for the one of this folder.')
+const from = (path: string) => import(pathToFileURL(resolve(process.env.CROWD_ENGINE!, path)).href)
 const { judge } = await from('src/motion/rules.ts'), { centreOfMass, createRig } = await from('src/motion/solver.ts')
 const FPS = 60, index = BONES.map((_, b) => { let i = b; while (!FAR_BONES.includes(BONES[i])) i = PARENTS[i]; return FAR_BONES.indexOf(BONES[i]) })
 
@@ -201,9 +205,9 @@ export const SPOILED: { check: string; in: string; how: (c: Made) => void }[] = 
   ]
 })()
 if (import.meta.main) {
-  const [list = '1', rate = '30'] = process.argv.slice(2)
+  const [list = '1', rate = '30'] = process.argv.slice(2).filter((a) => !a.startsWith('--'))
   for (const i of list.split(',')) {
-    const who = near(STREET[+i]), t0 = performance.now(), made = moves(who, +rate), frames = made.reduce((s, m) => s + m.frames, 0)
+    const who = near(process.argv.includes('--seeds') ? createPerson(+i) : STREET[+i]), t0 = performance.now(), made = moves(who, +rate), frames = made.reduce((s, m) => s + m.frames, 0)
     console.log(`person ${i}: ${made.length} clips, ${frames} frames, ${frames * 14 * FAR_BONES.length} bytes, ${(performance.now() - t0).toFixed(0)} ms`)
     console.log(made.map((m) => `${m.name} ${m.frames}f ${m.seconds}s ${m.metres}m${m.rise ? ` ${m.rise}m up` : ''}`).join('; '))
     if (process.argv.includes('--spoiled')) for (const { check, in: name, how } of SPOILED) {
