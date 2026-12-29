@@ -1,9 +1,10 @@
 /** Covers the demo until nothing in it can stop a picture any more, and gives the visitor the code of the person they made. The address holds that person whole, so the code is read from there. */
-import { fromQuery, toQuery } from '../src/index.ts'
 import { program } from './code.ts'
 import { copy } from './copy.ts'
 import { createMaking, steady } from './home/making.ts'
 import { prepareAll } from '../src/viewer/shell/ready.ts'
+import { locale } from '../src/viewer/shell/language.ts'
+import { personAt } from '../src/viewer/shell/store.ts'
 
 const take = document.querySelector<HTMLButtonElement>('#take')!, home = document.querySelector<HTMLAnchorElement>('#home')!
 const portuguese = () => document.documentElement.lang === 'pt-BR'
@@ -14,13 +15,26 @@ const name = () => {
 new MutationObserver(name).observe(document.documentElement, { attributeFilter: ['lang'] })
 name()
 // the address follows the person a quarter of a second later
-take.addEventListener('click', () => setTimeout(() => {
-  const query = new URLSearchParams(location.search)
-  for (const key of ['view', 'lang', 'gl', 'do', 'focus', 't']) query.delete(key)
-  void copy(program(fromQuery(toQuery(fromQuery(query.toString(), 7)))), take)
+take.addEventListener('click', () => setTimeout(async () => {
+  const code = program(personAt(location.search))
+  if (!(await copy(code, take))) show(code)
 }, 260))
 
 const cover = document.querySelector<HTMLElement>('#making')!
+/** The code to be taken by hand, where the browser does not let the page copy it. */
+function show(code: string): void {
+  const dialog = document.createElement('dialog'), text = document.createElement('pre'), close = document.createElement('button')
+  dialog.id = 'code'
+  text.textContent = code
+  text.tabIndex = 0
+  close.textContent = portuguese() ? 'Fechar' : 'Close'
+  close.onclick = () => dialog.close()
+  dialog.onclose = () => dialog.remove()
+  dialog.append(text, close)
+  document.body.append(dialog)
+  dialog.showModal()
+  getSelection()!.selectAllChildren(text)
+}
 
 /** Milliseconds that a tap on the tab Life may take before the loading shows. */
 const SOON = 250

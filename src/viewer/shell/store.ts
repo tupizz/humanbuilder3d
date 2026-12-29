@@ -17,10 +17,16 @@ const FIRST = 's=7&hr.style=brushed&hr.beard=none&hr.loss=none'
 // the seed moves on by a fixed step, so the same taps give the same people
 const after = ({ seed }: Person): Person => createPerson((Math.imul(seed, 1664525) + 1013904223) >>> 0)
 
+/** Who an address shows. */
+export function personAt(search: string): Person {
+  const asked = new URLSearchParams(search)
+  return fromQuery(asked.has('s') ? search : `${FIRST}&${asked}`)
+}
+
 /** The person shown on the page, kept in the address. */
 export function createStore(): PersonStore {
   const extra = new URLSearchParams(location.search)
-  let person = fromQuery(extra.has('s') ? location.search : `${FIRST}&${extra}`)
+  let person = personAt(location.search)
   const listeners = new Set<(person: Person) => void>()
   let pending = 0
   const publish = () => {
