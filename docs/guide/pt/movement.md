@@ -74,6 +74,7 @@ if (how === 'done') ana.do('turn', { to: 0 })
 ```
 
 Uma ordem é interrompida quando outra começa, e também por `place`, `people.change` e `people.remove`.
+Quem tem algo nas mãos precisa largar antes de `place` e de `people.change`: até lá `place` dá erro, e `people.change` espera.
 `job.status` diz o mesmo sem esperar.
 
 Uma caminhada com `heading` não tem fim próprio, então o seu `done` espera até que outra coisa comece.
@@ -110,6 +111,38 @@ console.log(ana.at, ana.facing, ana.speed, ana.doing)
 
 Não leia `ana.object.position`: esse valor fica no lugar onde ela foi colocada, enquanto o corpo se afasta dali andando.
 Para prender uma etiqueta nela ou seguir a pessoa com a câmera, copie `ana.at` a cada quadro.
+
+## Pegar, levar e largar
+
+```ts
+const crate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: '#b8956a' }))
+scene.add(crate)
+studio.onFrame(() => { if (ana.has) { crate.position.set(...ana.has.at); crate.quaternion.set(...ana.has.turn) } })
+
+await ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } }).done
+await ana.do('walk', { to: [0, 0, 3] }).done
+await ana.do('put').done
+```
+
+`size` são a largura, a altura e a profundidade em metros, e `mass` é o peso em quilos.
+A coisa fica no chão, logo à frente dos pés, e quem desenha é você: `ana.has` diz onde ela está, desde que a pessoa vai buscá-la até ela voltar ao chão.
+Depois disso `ana.has` é `undefined`, e a caixa fica onde estava.
+
+`to` diz como levar:
+
+```ts
+await ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 }, to: 'shoulder', side: 'left' }).done
+await ana.do('put').done
+await ana.do('take', { thing: { size: [0.08, 0.12, 0.08], mass: 1 }, to: 'hand' }).done
+```
+
+- `'belly'` é com as duas mãos, na frente da barriga. É o que acontece sem `to`.
+- `'shoulder'` é em um dos ombros. Quem já tem uma caixa na frente da barriga leva ao ombro com `do('take', { to: 'shoulder' })`.
+- `'hand'` serve para algo pequeno, em uma mão só.
+
+Com as duas mãos ocupadas ninguém corre, agacha ou usa a escada.
+O que for pesado ou grande demais encerra a ordem, e `job.error.message` diz até quanto a pessoa consegue.
+Esses movimentos vêm com os arquivos de agachar, então `people.bring('crouch')` os busca antes.
 
 ## Correr, agachar e escadas
 
