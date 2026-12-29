@@ -136,13 +136,13 @@ export function blocker() {
      * `ear` 1 on the ears, `cavity` 1 deep in a nostril or a crease.
      */
     onSkin({ direction, facing, haired, scalp, ear, cavity }: { direction: V3; facing: F; haired: F; scalp: F; ear: F; cavity: F }): F {
-      // hair takes light that comes in low over forehead and temples, and lets only what falls straight into a parting through
+      // hair takes the rim that comes in low over forehead and temples, and lets only what falls straight into a parting through
       const crowned = mix(float(1), smoothstep(0.2, 0.55, facing), crown.mul(haired))
       const parted = mix(float(1), smoothstep(0.55, 0.9, facing), scalp.mul(haired))
       // the ear keeps the light behind it out of its own shell: only the top of its edge catches it
       const shell = smoothstep(-0.1, -0.22, positionWorld.y.sub(ball.y).div(ball.w)).mul(ear).oneMinus().mul(smoothstep(0.4, 0.1, cavity))
       const shaved = crown.mul(haired.oneMinus()).mul(0.5).oneMinus()
-      return open(direction).mul(crowned).mul(parted).mul(mix(float(1), shell.mul(shaved), behind(direction))) as F
+      return open(direction).mul(parted).mul(mix(float(1), crowned.mul(shell).mul(shaved), behind(direction))) as F
     },
   }
 }
