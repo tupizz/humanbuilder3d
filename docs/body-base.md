@@ -23,6 +23,7 @@ The same input gives the same bytes.
 - **Forms of our own** (`tools/mhr/forms.ts`). Smooth fields of offsets, drawn on the average body after the seam and the shoes are cut, so counts, marks, hems, neck band, bones and weights stay as they were.
   They are the seat, the waist, the front of the ribs, the belly, the bust and its height, the upper arm, the shoulder, the flank, the hip, the back, the square corners of the waist, the knee and the inner thigh.
   The build of the hand comes from the makers' own three numbers for it; `hand.ts` adds knuckles, soft flesh and nails, which are triangles marked `nail`.
+  It also evens out a lump of the makers' net at the root of the index finger, on ten vertices of each hand and by half a millimetre at most.
   `bones.ts` shows elbow, wrist, ankle and throat, `muscle.ts` the muscles, the plate of the chest and the furrows between them, `hang.ts` the flesh that hangs, `legs.ts` what makes one pair of legs differ from another.
   A knee that stands 3 cm further forward in women and 1 cm in men, a woman's calf 2 cm lower, and her shoulder without its ball are set by eye, not measured.
   The part everybody shares is already in the average: the seat 6 cm lower, its two halves, a navel less deep, a kneecap and the hollow behind it.

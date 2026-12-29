@@ -155,6 +155,27 @@ describe('the skin', () => {
     }
   })
 
+  test('no lump stands at the root of the index finger, beside the fold of the thumb', () => {
+    const ROOT = { l: [4715, 4716, 4717, 4718, 4719, 4765, 4766, 4771, 4809, 4810], r: [8046, 8047, 8048, 8049, 8050, 8096, 8097, 8102, 8140, 8141] }
+    for (const o of [{ sex: 0, age: 25 }, { sex: 1, age: 25 }, { sex: 0, age: 50, fat: 0.44 }, { sex: 1, age: 28, fat: 0.1 }]) for (const [side, root] of Object.entries(ROOT)) {
+      const { positions } = figure(createPerson(1, o)).joined, faces = new Map<string, number[]>()
+      let sharpest = 0
+      for (let t = 0; t < DATA.indices.length; t += 3) {
+        const [a, b, c] = DATA.indices.subarray(t, t + 3), [p, q, r] = [a, b, c].map((v) => positions.subarray(v * 3, v * 3 + 3)), u = q.map((v, k) => v - p[k]), w = r.map((v, k) => v - p[k])
+        const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]].map((v, _, all) => v / Math.hypot(...all))
+        for (const edge of [[a, b], [b, c], [c, a]]) {
+          if (!edge.every((v) => root.includes(v))) continue
+          const key = edge.sort((x, y) => x - y).join(), other = faces.get(key)
+          if (other) sharpest = Math.max(sharpest, Math.acos(Math.min(1, n[0] * other[0] + n[1] * other[1] + n[2] * other[2])) / d)
+          else faces.set(key, n)
+        }
+      }
+      // it was 22 to 24 with the lump of the makers' net
+      expect(sharpest, `${side} ${JSON.stringify(o)}`).toBeGreaterThan(1)
+      expect(sharpest, `${side} ${JSON.stringify(o)}`).toBeLessThan(18)
+    }
+  })
+
   test('folds are exactly zero at rest', () => {
     const live = fold(FOLDS, { position: [], rotation: BONES.map(() => [0, 0, 0, 1]) }, 1, new Float32Array(DATA.count * 3).fill(1))
     expect(live.every((v) => v === 0)).toBe(true)

@@ -25,12 +25,12 @@ const REAL: [sex: number, fat: number, bmi: number, low: number, high: number, m
   [1, 0.42, 32.5, 0.965, 1.112, 1.126],
 ]
 
-/** seed, sex, fat; waist, seat, thigh and chest in metres and the first number of the body, as page-3 has them */
+/** seed, sex, fat; waist, seat, thigh and chest in metres and the first number of the body, as page-3 has them, taken again when the lump at the index finger went: the tapes moved by 4 micrometres at most */
 const BEFORE = [
-  [1, 0, 0.2, 0.7071904, 0.8320464, 0.487708, 0.8510341, -1.136508],
-  [2, 0, 0.45, 1.0660641, 1.0399157, 0.6151033, 1.0362312, 0.761084],
-  [3, 1, 0.2, 0.9306718, 0.9509182, 0.5349728, 1.0498354, -0.650398],
-  [4, 1, 0.42, 1.1944368, 1.0364085, 0.5699634, 1.1480871, 0.29021],
+  [1, 0, 0.2, 0.70718957, 0.83204465, 0.48770434, 0.85103072, -1.13654555],
+  [2, 0, 0.45, 1.06606367, 1.03991509, 0.61510229, 1.03622997, 0.76107172],
+  [3, 1, 0.2, 0.9306712, 0.9509178, 0.53497195, 1.04983439, -0.65040751],
+  [4, 1, 0.42, 1.19443634, 1.03640814, 0.56996276, 1.14808623, 0.29020217],
 ]
 
 describe('where the fat goes', () => {

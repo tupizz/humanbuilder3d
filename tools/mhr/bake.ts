@@ -84,7 +84,7 @@ export function bake(m: Mhr) {
   jointSizes.push(joints.map((p, j): V3 => (/_ball$/.test(m.joints[j]) ? [0, 0, p[2] - ankle[2]] : [0, 0, 0])))
 
   const share = (names: RegExp) => Float32Array.from({ length: count }, (_, v) => [0, 1, 2, 3].reduce((sum, k) => sum + (names.test(m.joints[m.skinIndex[v * 4 + k]]) ? m.skinWeight[v * 4 + k] : 0), 0))
-  const hands = hand(learned, at, (name) => rest.rotation[m.joints.indexOf(name)], share)
+  const hands = hand(learned, m.triangles, at, (name) => rest.rotation[m.joints.indexOf(name)], share)
   hands.sizes.forEach((size, i) => (sizes.push(size), jointSizes.push(m.joints.map((name): V3 => hands.joints[i].get(name) ?? [0, 0, 0]))))
   mark.forEach((k, t) => m.triangles.subarray(t * 3, t * 3 + 3).every((v) => hands.nail[v]) && (k === MARK.body || k === MARK.palm) && (mark[t] = MARK.nail))
 
@@ -93,7 +93,7 @@ export function bake(m: Mhr) {
   ;(['hand', 'handTaper', 'handHeel'] as const).forEach((name, c) => column(name).set(carry(m.identity.subarray((HAND_NUMBERS + c) * n, (HAND_NUMBERS + c + 1) * n))))
   column('knuckles').set(hands.knuckles)
   column('flesh').set(hands.flesh)
-  const thin = bones(learned, m.triangles, at, share, NOTCH), drawn = Float32Array.from(hands.plate, (d, i) => d + hands.knuckles[i] + thin.relief[i] + thin.throat[i] + thin.forearm[i])
+  const thin = bones(learned, m.triangles, at, share, NOTCH), drawn = Float32Array.from(hands.plate, (d, i) => d + hands.even[i] + hands.knuckles[i] + thin.relief[i] + thin.throat[i] + thin.forearm[i])
   column('relief').set(thin.relief)
   column('throat').set(thin.throat)
   const strong = muscles(own.average, m.triangles, at, share), sag = hanging(own.average, at, share), trained = Float32Array.from(sag, (d, i) => Math.abs(d) + Math.abs(strong.bulk[i]) + Math.abs(strong.chest[i]) + Math.abs(strong.cut[i]) + Math.abs(strong.soft[i]))

@@ -2,6 +2,7 @@
  * The hand: how long it and its fingers are, and what the makers' own hand numbers leave out: knuckles and cords on the
  * back, flesh around the fingers, nails. The relief is drawn by eye on the average hand, metres.
  */
+import { vertexNormals } from '../../src/person/part.ts'
 import { add, cross, dot, sub, unit, type M3, type V3 } from './algebra.ts'
 import { line } from './forms.ts'
 
@@ -9,9 +10,15 @@ const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky']
 const times = (v: V3, s: number): V3 => [v[0] * s, v[1] * s, v[2] * s]
 const bell = (v: number, wide: number) => Math.exp(-((v / wide) ** 2))
 
+/**
+ * The makers' net has a lump at the root of the index finger, beside the fold of the thumb, and a hollow under it: vertices of the left hand
+ * and how far each goes out along the skin, millimetres. The same vertices of the right hand come RIGHT later.
+ */
+const LUMP = [[4715, -0.26], [4716, 0.1], [4717, -0.23], [4718, -0.48], [4719, -0.52], [4765, 0.41], [4766, 0.48], [4771, 0.31], [4809, 0.42], [4810, 0.52]], RIGHT = 3331
+
 interface Finger { side: string; name: string; joints: V3[]; along: V3[]; back: V3[]; across: V3[] }
 
-export function hand(skin: Float32Array, at: (joint: string) => V3, turn: (joint: string) => M3, share: (names: RegExp) => Float32Array) {
+export function hand(skin: Float32Array, triangles: Uint32Array, at: (joint: string) => V3, turn: (joint: string) => M3, share: (names: RegExp) => Float32Array) {
   const n = skin.length, count = n / 3, p = (v: number): V3 => [skin[v * 3], skin[v * 3 + 1], skin[v * 3 + 2]]
   const put = (out: Float32Array, v: number, d: V3, w: number) => d.forEach((c, k) => (out[v * 3 + k] += c * w))
   const fingers: Finger[] = ['l', 'r'].flatMap((side) => FINGERS.map((name) => {
@@ -74,6 +81,9 @@ export function hand(skin: Float32Array, at: (joint: string) => V3, turn: (joint
     }
   })
 
+  const even = new Float32Array(n), normals = vertexNormals(skin, triangles)
+  for (const [left, h] of LUMP) for (const v of [left, left + RIGHT]) put(even, v, [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]], h / 1000)
+
   // ---- nails: a plate over the last bone, its rim drawn onto a round outline
   const nail = new Uint8Array(count), plate = new Float32Array(n)
   fingers.forEach((f, i) => {
@@ -92,5 +102,5 @@ export function hand(skin: Float32Array, at: (joint: string) => V3, turn: (joint
       put(plate, v, add(add(times(f.along[2], na - a), times(f.across[2], nc - c)), times(f.back[2], (curve - b) * held - (r >= 1.12 ? 0.0003 : 0))), 1)
     }
   })
-  return { sizes: [whole, long], joints: [wholeJoint, longJoint], knuckles, flesh, plate, nail }
+  return { sizes: [whole, long], joints: [wholeJoint, longJoint], knuckles, flesh, even, plate, nail }
 }
