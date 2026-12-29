@@ -124,23 +124,25 @@ export function blocker() {
     const throat = smoothstep(neck.w.mul(1.1), neck.w.mul(0.6), near.xz.distance(neck.xz)).mul(smoothstep(0, 0.03, travel)).mul(smoothstep(neck.y.add(0.03), neck.y.sub(0.02), near.y))
     return head.oneMinus().mul(throat.oneMinus()) as F
   }
+  /** 1 for the lamp behind the person, 0 for any other */
+  const behind = (direction: V3) => smoothstep(0.9, 0.99, rayOf(direction).dot(turned(towards(RIM)))) as F
   return {
     /** whose head it is; until then nothing is blocked */
     wear: (worn: Skull) => void Object.assign(skull, worn),
     open,
+    behind,
     /**
      * The same for skin. `facing` is the cosine to the lamp, `haired` 1 under standing hair, `scalp` 1 where hair grows,
      * `ear` 1 on the ears, `cavity` 1 deep in a nostril or a crease.
      */
     onSkin({ direction, facing, haired, scalp, ear, cavity }: { direction: V3; facing: F; haired: F; scalp: F; ear: F; cavity: F }): F {
-      const rim = smoothstep(0.9, 0.99, rayOf(direction).dot(turned(towards(RIM))))
       // hair takes light that comes in low over forehead and temples, and lets only what falls straight into a parting through
       const crowned = mix(float(1), smoothstep(0.2, 0.55, facing), crown.mul(haired))
       const parted = mix(float(1), smoothstep(0.55, 0.9, facing), scalp.mul(haired))
       // the ear keeps the light behind it out of its own shell: only the top of its edge catches it
       const shell = smoothstep(-0.1, -0.22, positionWorld.y.sub(ball.y).div(ball.w)).mul(ear).oneMinus().mul(smoothstep(0.4, 0.1, cavity))
       const shaved = crown.mul(haired.oneMinus()).mul(0.5).oneMinus()
-      return open(direction).mul(crowned).mul(parted).mul(mix(float(1), shell.mul(shaved), rim)) as F
+      return open(direction).mul(crowned).mul(parted).mul(mix(float(1), shell.mul(shaved), behind(direction))) as F
     },
   }
 }

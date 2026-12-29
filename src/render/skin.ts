@@ -21,8 +21,11 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
     const marks = attribute<'vec4'>('marks', 'vec4')
     const past = this.skull.onSkin({ direction: toLamp, facing: normalView.dot(toLamp), haired: this.haired, scalp: smoothstep(0.35, 0.8, marks.x), ear: smoothstep(0.7, 0.95, marks.y), cavity: marks.z })
     const light = { ...input, lightColor: (input.lightColor as THREE.Node<'vec3'>).mul(past) } as typeof input
-    const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'> } }
+    const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'>; directSpecular: THREE.Node<'vec3'> } }
+    // Seen at a low angle even dull skin would mirror the lamp behind it as a white line or a grey bloom: most of that is left out, and its light in the colour of the skin stays.
+    const shine = [reflectedLight.directSpecular, this.clearcoatSpecularDirect as THREE.Node<'vec3'>], before = shine.map((s) => s.toVar()), kept = this.skull.behind(toLamp).mul(-0.8).add(1)
     super.direct(light, builder)
+    shine.forEach((s, i) => s.assign(mix(before[i], s, kept)))
     const nl = normalView.dot(lightDirection)
     // Red travels furthest below the surface, so the shade line turns warm instead of grey.
     const wrap = vec3(0.17, 0.09, 0.05)
