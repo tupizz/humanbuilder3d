@@ -3,25 +3,28 @@
  *   node tools/levels/film.ts change <folder> [first] [how many] [pixels,pixels]   both changes of each person from four sides: pictures and changes.tsv
  *   node tools/levels/film.ts away <out.mp4> <who> [seconds] [turn]                somebody who walks away through both changes
  *   node tools/levels/film.ts time <out.json> [frames] [1,10,50]                   ms of a frame, with the versions and with everybody in the nearest one
+ *   node tools/levels/film.ts goal [out.json] [frames]                             whether ten people, all of them in the reduced versions, stay within 8 ms of the processor a frame
  */
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { loadavg } from 'node:os'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { SWITCH } from '../../src/render/levels.ts'
 import { writePng } from '../preview/png.ts'
 
 const [kind, out, ...rest] = process.argv.slice(2), FPS = 30
-const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
+// everything the page needs is packed before it opens: a package found halfway is packed anew, and the page would get a second copy of three.js, whose shaders break
+const server = await createServer({ optimizeDeps: { entries: [], include: ['three', 'three/webgpu', 'three/tsl'], noDiscovery: true }, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
 await server.listen()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu', '--disable-frame-rate-limit'] })
 try {
   const page = await browser.newPage({ viewport: { width: 1170, height: 2532 } }), problems: string[] = []
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()) })
   page.on('pageerror', (e) => problems.push(e.message))
-  const open = async (first: number, count = 1) => {
+  const open = async (first: number, count = 1, more = '') => {
     const begun = performance.now()
-    await page.goto(`${server.resolvedUrls!.local[0]}tools/levels/stage/index.html?first=${first}&count=${count}`)
+    await page.goto(`${server.resolvedUrls!.local[0]}tools/levels/stage/index.html?first=${first}&count=${count}${more}`)
     await page.waitForFunction('window.levels?.ready', undefined, { timeout: 500_000 }).catch((e) => { throw new Error(problems.join('\n') || e.message) })
     console.log(first, count, 'ready after', ((performance.now() - begun) / 1000).toFixed(0), 's')
   }
@@ -67,6 +70,19 @@ try {
     }
     ffmpeg.stdin.end()
     if (await done) throw new Error('ffmpeg failed')
+  } else if (kind === 'goal') {
+    // nobody is taller than 540 pixels there, even after the steps that they walk towards the camera
+    const GOAL = 8, runs = [], load = () => +loadavg()[0].toFixed(1)
+    await open(0, 10, '&nearest=14')
+    const frames = +(rest[0] ?? 300)
+    await page.evaluate((f) => window.levels.time(f), Math.min(60, frames)) // everything compiled
+    for (let i = 0; i < 3; i++) {
+      runs.push({ load: load(), ...(await page.evaluate((f) => window.levels.time(f), frames)) })
+      console.log(JSON.stringify(runs[i]))
+    }
+    const best = runs.map((r) => r.processor.median).sort((a, b) => a - b), near = runs.reduce((n, r) => n + r.versions[0], 0), long = runs.reduce((n, r) => n + r.processor.over50, 0)
+    console.log(`${best[1]} ms a frame in the middle one of three runs (${best.join(', ')}), goal ${GOAL}: ${best[1] <= GOAL ? 'reached' : 'missed'}. Frames over 50 ms: ${long}. ${near ? `${near} people were near, so this does not count.` : 'Nobody was near.'}`)
+    if (out) writeFileSync(out, JSON.stringify({ browser: browser.version(), goal: GOAL, runs }, null, 1))
   } else if (kind === 'time') {
     const [frames = '120', counts = '1,10,50'] = rest, results = []
     for (const n of counts.split(',').map(Number)) {

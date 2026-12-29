@@ -5,7 +5,7 @@ import type { OnStage } from '../../../src/viewer/person/figure.ts'
 import type { Level } from '../../../src/render/levels.ts'
 import { CAST } from './cast.ts'
 
-const asked = new URLSearchParams(location.search), WIDTH = +(asked.get('width') ?? 1170), HEIGHT = +(asked.get('height') ?? 2532), COUNT = +(asked.get('count') ?? 1), FIRST = +(asked.get('first') ?? 0), DARK = asked.has('dark')
+const asked = new URLSearchParams(location.search), WIDTH = +(asked.get('width') ?? 1170), HEIGHT = +(asked.get('height') ?? 2532), COUNT = +(asked.get('count') ?? 1), FIRST = +(asked.get('first') ?? 0), DARK = asked.has('dark'), NEAREST = +(asked.get('nearest') ?? 4)
 const renderer = new THREE.WebGPURenderer({ antialias: true })
 renderer.shadowMap.enabled = true
 renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -33,8 +33,8 @@ const who = Array.from({ length: COUNT }, (_, i) => { const one = CAST[(FIRST + 
 for (let i = 0; i < COUNT; i += 6) {
   await people.prepare(who.slice(i, i + 6))
   for (const [k, one] of who.slice(i, i + 6).entries()) {
-    // a street: from 4 m on, further and further apart, as far as 62 m
-    const at = i + k, away = 4 + 58 * (at / Math.max(1, COUNT - 1)) ** 1.6
+    // a street: from 4 m on, or `nearest`, further and further apart, as far as 62 m
+    const at = i + k, away = NEAREST + (62 - NEAREST) * (at / Math.max(1, COUNT - 1)) ** 1.6
     humans.push(await people.add(one, COUNT > 1 ? { at: [((at * 0.618) % 1 - 0.5) * 2 * away * TAN * camera.aspect * 0.85, 0, -away], facing: at % 2 ? 0 : Math.PI } : {}))
   }
 }
@@ -109,7 +109,8 @@ const stage = {
       if (i >= 20) { out.move.push(moved - begun); out.render.push(drawn - moved); if (took) out.gpu.push(took.delta) }
     }
     const half = (a: number[]) => +([...a].sort((x, y) => x - y)[a.length >> 1] ?? NaN).toFixed(2), now = seeds.map((s) => levels[s].level.now)
-    return { people: COUNT, versions: [0, 1, 2].map((l) => now.filter((n) => n === l).length), triangles, calls, move: half(out.move), render: half(out.render), gpu: half(out.gpu) }
+    const both = out.move.map((m, i) => m + out.render[i]).sort((a, b) => a - b)
+    return { people: COUNT, processor: { median: half(both), of95: +both[Math.floor(both.length * 0.95)].toFixed(2), longest: +both.at(-1)!.toFixed(2), over50: both.filter((m) => m > 50).length, frames: both.length }, versions: [0, 1, 2].map((l) => now.filter((n) => n === l).length), triangles, calls, move: half(out.move), render: half(out.render), gpu: half(out.gpu) }
   },
 }
 declare global { interface Window { levels: typeof stage } }
