@@ -13,7 +13,7 @@ node tools/crowd/sheet.ts <folder> <picture.png> 130 9
 `--workers 4` says how many processes share the work.
 `--keep <folder>` puts each person there as soon as they are made, and the same command goes on from there after it was stopped.
 Empty that folder when the code changed.
-The clips need the movement engine, which is not in this branch yet: `CROWD_ENGINE` names a folder with a checkout of the tag `move-real-1`.
+The clips need the movement engine, which is not in this branch yet: `CROWD_ENGINE` names a folder with a checkout of the tag `move-real-3`.
 Without it everybody gets a single clip, `pose`, of one frame.
 
 ## What it is good for
@@ -230,6 +230,17 @@ Of 2,568 values of the twenty-four people 6 are over their limit:
 
 A seam is measured by how much worse it is than any other moment of the same two clips.
 The speed of the leg that lands there does not count, for the floor stops that foot at every step.
+
+## How fast it draws
+
+`node tools/crowd/film.ts time <folder> out/time.json` draws the street as fast as it can and takes the time from one frame to the next.
+These numbers are from one Mac that had much other work, in Chrome with WebGPU at 780 by 1688 pixels; no phone was measured.
+
+| People | Frame, median | 95 of 100 frames under | Triangles | Draw calls |
+| --- | --- | --- | --- | --- |
+| 100 | 1.1 ms | 1.6 ms | 292,000 | 6 |
+| 500 | 3.2 ms | 3.6 ms | 608,000 | 6 |
+| 1,000 | 5.4 ms | 6.2 ms | 1,003,000 | 6 |
 
 ## Notices
 

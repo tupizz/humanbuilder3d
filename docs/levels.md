@@ -24,9 +24,12 @@ From the reduced version on, teeth, gums and tongue are left out, because the mo
 
 ## The file
 
-`src/levels/data/levels-1.bin`, 57 kB, says for every point which of its neighbors it goes over to.
+`src/levels/data/levels-1.bin`, 60 kB, says for every point which of its neighbors it goes over to.
 It serves everybody, because everybody has the same net.
 A change of age, weight or clothes needs no new file.
+
+It carries a sign of the net it was made for: the triangles of body, head, shirt and trousers, and where their points lie at rest.
+On another net it would tear the clothes, so then it is left out, everybody is drawn near at every distance, and the console says so.
 
 Make it again when the net of the body, the head or the clothes changes:
 
