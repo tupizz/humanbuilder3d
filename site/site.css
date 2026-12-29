@@ -48,6 +48,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .bar nav > * { position: relative; min-width: 0; padding: 0; }
   .bar nav > *::before { content: ''; position: absolute; inset: 0 -8px; }
 }
+@media (max-width: 350px) { .bar { font-size: 14px; } }
 
 .foot { display: flex; flex-wrap: wrap; gap: 4px 28px; padding: 28px clamp(16px, 2.6vw, 40px) max(28px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--soft); }
 .foot a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
