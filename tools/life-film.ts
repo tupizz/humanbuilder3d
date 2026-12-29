@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { RADIUS } from '../src/life/ball.ts'
 import { cast } from '../src/life/cast.ts'
+import { here } from '../src/motion/analyse.ts'
 import { Waiting } from '../src/life/waiting.ts'
 import { ball, clothed, film, fitted } from './life-clay.ts'
 import { writePng } from './preview/png.ts'
@@ -23,7 +24,7 @@ const taps: [number, number, number][] = kind === 'turn' ? [[1, -1.2, -1.5], [8.
 const [length, every] = kind === 'turn' ? [15, 4] : [20, 4]
 
 const members = cast(Number(values.cast)), bodies = members.map((m) => figure(m.person)), outfits = bodies.map(outfitOf), clothes = bodies.map((b, i) => wear(b, outfits[i]))
-const waiting = new Waiting(members, kind !== 'before', undefined, bodies.map((b, i) => fitted(b, outfits[i])))
+const waiting = new Waiting(members, kind !== 'before', undefined, bodies.map((b, i) => fitted(b, outfits[i])), here)
 const draw = (i: number) => {
   const { frame, spot } = waiting.people[i], sin = Math.sin(spot.turn), cos = Math.cos(spot.turn), meshes = clothed(clothes[i](frame.pose), outfits[i])
   for (const { positions, normals } of meshes) for (const [p, x0, z0] of [[positions, spot.x, spot.z], [normals!, 0, 0]] as const) for (let k = 0; k < p.length; k += 3) {

@@ -197,6 +197,16 @@ function add(out: Float32Array, { data, scale }: Table, row: number, weight: num
   if (w) for (let i = 0, at = row * out.length; i < out.length; i++) out[i] += w * data[at + i]
 }
 
+/** Every row by its weight, eight at a time: a head has over a hundred, and one by one they take most of the time it is made in. */
+function addAll(out: Float32Array, table: Table, weights: number[]) {
+  const { data, scale } = table, n = out.length, whole = weights.length - (weights.length % 8)
+  for (let row = 0; row < whole; row += 8) {
+    const [a, b, c, d, e, f, g, h] = weights.slice(row, row + 8).map((w, k) => w * scale![row + k])
+    for (let o = 0, i = row * n; o < n; o++, i++) out[o] += a * data[i] + b * data[i + n] + c * data[i + 2 * n] + d * data[i + 3 * n] + e * data[i + 4 * n] + f * data[i + 5 * n] + g * data[i + 6 * n] + h * data[i + 7 * n]
+  }
+  for (let row = whole; row < weights.length; row++) add(out, table, row, weights[row])
+}
+
 /** `hang` is how far the corners lie below the middle of the lips, mm; about 3 is a level mouth. The rest of it is taken back by the muscle that draws them down, which leaves the mouth as wide as it is.
  * The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike. */
 function corners(seed: number, hang: number): Expression {
@@ -259,13 +269,11 @@ export const buildBaseHead = (base: Base, person: Person, expression: Expression
 
 /** One person, ready to be built with any expression; every build has the same vertices in the same order. */
 export function poser(base: Base, person: Person): (expression?: Expression) => Built {
-  const { tables } = base, identity = identityOf(base, person), { data, scale } = tables.template
-  const calm = Float32Array.from(data, (v) => v * scale![0])
+  const { tables } = base, identity = identityOf(base, person), calm = new Float32Array(tables.template.data.length)
+  add(calm, tables.template, 0, 1)
+  addAll(calm, tables.identity, Array.from(tables.kept.data, (mode) => identity[mode]))
   const eyes = Float32Array.from(tables.eyes.data.subarray(0, 6))
-  tables.kept.data.forEach((mode, row) => {
-    add(calm, tables.identity, row, identity[mode])
-    for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k]
-  })
+  tables.kept.data.forEach((mode, row) => { for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k] })
   const { bmi, old } = lifeOf(person), hers = herYears(person, old), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
   // Fat fills the hollows and weighs on the jowl. The average head is of no age: the young are fuller and smoother than it.
   const young = smoothstep(42, 24, person.age)

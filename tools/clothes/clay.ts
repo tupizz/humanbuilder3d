@@ -3,7 +3,7 @@ import { bone } from '../../src/body/skeleton.ts'
 import { skin, skinMatrices } from '../../src/body/pose.ts'
 import type { Angles } from '../../src/body/joints.ts'
 import { grounded, POSES } from '../../src/body/poses.ts'
-import { record } from '../../src/motion/analyse.ts'
+import { here, record } from '../../src/motion/analyse.ts'
 import { usual } from '../../src/clothes/usual.ts'
 import { createRig } from '../../src/motion/solver.ts'
 import { learning, moving } from '../../src/clothes/moves.ts'
@@ -30,7 +30,7 @@ const step: Angles = { l: { leg: { flex: 27 * r, knee: 6 * r }, arm: { flex: -20
 const aside = (deg: number): Angles => { const arm = { abd: deg * r, rot: -Math.min(45, deg / 2) * r, elbow: 8 * r }; return { l: { arm }, r: { arm } } }
 /** the pose at rest, how the engine lets somebody stand, five moments of one walking stride, of a run, and a stair up and down, from the engine itself */
 function filmed(f: ReturnType<typeof figure>, name: string) {
-  if (name === 'ease') return usual(f.measures, f.person, [[1, { action: 'stop' }]]).at(-1)!
+  if (name === 'ease') return usual(f.measures, f.person, here, [[1, { action: 'stop' }]]).at(-1)!
   if (name === 'rest') return { rotations: f.rest.map(() => [0, 0, 0, 1] as [number, number, number, number]), translation: [0, 0, 0] as [number, number, number] }
   const [, kind, at] = /^(walk|run|up|down)(\d)$/.exec(name)!, command = kind === 'walk' || kind === 'run' ? { action: kind } as const : { action: 'stairs', direction: kind as 'up' | 'down' } as const
   const film = record(createRig(f.measures), f.person, [{ at: 0, command }], 4, 30), from = film.findIndex((m, i) => i > 60 && m.frame.phase.l < film[i - 1].frame.phase.l), next = film.findIndex((m, i) => i > from && m.frame.phase.l < film[i - 1].frame.phase.l)
@@ -60,7 +60,7 @@ export function dress(query: string) {
   const f = figure(fromQuery(query)), started = performance.now(), worn = outfit(cut, f.joined, f.measures), ms = performance.now() - started, live = new Float32Array(f.joined.positions.length), area = relaxed(f.joined.positions, f.joined.indices, f.rest, f.body.scale), fit = wearing(worn, f.joined)
   let known: ReturnType<typeof learn> | undefined
   /** what the page lets the clothes learn */
-  const learn = () => { const steps = learning(worn, f.joined, f.measures, FOLDS, f.body.scale, usual(f.measures, f.person)); for (;;) { const { done, value } = steps.next(); if (done) return value } }, learnt = () => (known ??= learn())
+  const learn = () => { const steps = learning(worn, f.joined, f.measures, FOLDS, f.body.scale, usual(f.measures, f.person, here)); for (;;) { const { done, value } = steps.next(); if (done) return value } }, learnt = () => (known ??= learn())
   return { ...worn, f, ms, learnt, pose(name: string) {
     const up = /^arms(\d+)$/.exec(name), held = up ? aside(+up[1]) : { ...POSES, step }[name], at = held ? grounded(f.measures, held) : filmed(f, name), world = forward(f.rest, at), m = skinMatrices(f.rest, world)
     fold(FOLDS, world, f.body.scale, live)

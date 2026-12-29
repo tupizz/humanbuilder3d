@@ -1,8 +1,8 @@
 /** Waiting people are not stiff: what trunk, look, turn and hands do together, read from the finished poses. */
 import { describe, expect, test } from 'vitest'
 import { bone } from '../body/skeleton.ts'
-import { groundForce, type Moment } from '../motion/analyse.ts'
-import { Mover, type Frame } from '../motion/mover.ts'
+import { groundForce, here, moves, type Moment } from '../motion/analyse.ts'
+import type { Frame } from '../motion/mover.ts'
 import type { Ask } from '../motion/ask.ts'
 import { createRig } from '../motion/solver.ts'
 import { measure } from '../person/measure.ts'
@@ -22,7 +22,7 @@ const raised = (f: Frame, name: string) => {
 }
 const settle = (age: number, ask: Ask, seconds = 6) => {
   const person = createPerson(3, { age })
-  const mover = new Mover(createRig(measure(person)), person)
+  const mover = moves(createRig(measure(person)), person)
   for (let i = 0; i < seconds * 60; i++) mover.advance(TICK, ask)
   return mover.current
 }
@@ -39,7 +39,7 @@ describe.each([['l', 0.87], ['r', 0.13]] as const)('resting on the %s leg', (sid
 })
 
 test('a look far to the side goes through the back, feet still', () => {
-  const waiting = new Waiting(cast(0), true)
+  const waiting = new Waiting(cast(0), true, undefined, undefined, here)
   const shares: number[] = []
   for (let i = 0; i < 40 * 60; i++) {
     if (i === 600) waiting.roll(1.6, 0.2)
@@ -68,7 +68,7 @@ test('a look at the floor bends the upper back a little', () => {
 })
 
 describe('three people turning round for the same ball', () => {
-  const waiting = new Waiting(cast(0), true)
+  const waiting = new Waiting(cast(0), true, undefined, undefined, here)
   const turns = waiting.people.map(() => ({ lifts: [] as ('l' | 'r')[], start: 0, end: 0, arms: 0 }))
   const moments: Moment[][] = waiting.people.map(() => [])
   let alike = 1
@@ -111,7 +111,7 @@ describe('three people turning round for the same ball', () => {
 test('neighbours in seed turn in their own way', () => {
   const ways = new Set<string>()
   for (let number = 0; number < 6; number++) {
-    const waiting = new Waiting(cast(number), true)
+    const waiting = new Waiting(cast(number), true, undefined, undefined, here)
     for (let i = 0; i < 2; i++) waiting.step()
     for (const p of waiting.people) ways.add(JSON.stringify(p.life!.manner))
   }
@@ -120,7 +120,7 @@ test('neighbours in seed turn in their own way', () => {
 
 test('the resting hands also hold while walking, left unlike right', () => {
   const person = createPerson(3, { age: 30 })
-  const mover = new Mover(createRig(measure(person)), person)
+  const mover = moves(createRig(measure(person)), person)
   mover.command({ action: 'walk' })
   const hand = (curl: number) => ({ kind: 'side' as const, loose: 0.5, hand: { curl, wrist: 0, deviation: 0, turn: 0 } })
   for (let i = 0; i < 360; i++) mover.advance(TICK, { rest: { l: hand(0.15), r: hand(0.45) } })

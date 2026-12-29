@@ -8,6 +8,7 @@ import { learnedMeasures } from '../person/learned.ts'
 import type { Person } from '../person/person.ts'
 import { solve } from '../person/solve.ts'
 import { targets } from '../person/targets.ts'
+import { here } from '../motion/analyse.ts'
 import { cast } from './cast.ts'
 import { keyOf, markOf, pack, same, unpack } from './kept.ts'
 import { skinOf } from './skin.ts'
@@ -27,7 +28,7 @@ const spread = (v: number[]) => Math.max(...v) - Math.min(...v)
 const [first] = cast(0), { rest, skin, scale } = bodyOf(first.person), FIT = fit(rest, skinOf(skin, rest, FOLDS, scale))
 
 test.each([0, 1, 2])('group %i lives with loose arms until its hands are known', (number) => {
-  const waiting = new Waiting(cast(number), true)
+  const waiting = new Waiting(cast(number), true, undefined, undefined, here)
   for (const p of waiting.people) p.life!.loose()
   const seen = waiting.people.map(() => ({ hips: [] as number[], head: [] as number[], breath: [] as number[], elbow: 0, touching: 0 }))
   for (let i = 0; i < 50 * 60; i++) {
@@ -52,7 +53,7 @@ test.each([0, 1, 2])('group %i lives with loose arms until its hands are known',
 }, 180_000)
 
 test('whoever gets their hands first rests them first, without a jump', () => {
-  const waiting = new Waiting(cast(0), true)
+  const waiting = new Waiting(cast(0), true, undefined, undefined, here)
   for (const p of waiting.people) p.life!.loose()
   for (let i = 0; i < 10 * 60; i++) waiting.step()
   const [a, b, c] = waiting.people, elbow = () => SIDES.map((s) => a.frame.angles[s]!.arm!.elbow!)

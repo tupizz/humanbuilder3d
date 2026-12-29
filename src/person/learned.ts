@@ -1,16 +1,32 @@
 /** The sizes of the finished learned body, for everybody who asks how big a person is. */
 import { BONES, bone } from '../body/skeleton.ts'
 import type { Person } from './person.ts'
+import { carried } from './posture.ts'
 import { bonePlace, point, solve, tape, type Solution } from './solve.ts'
 import { targets, type Measures } from './targets.ts'
 import type { Vec3 } from './vec.ts'
 
+const CHEST = bone('spine_03'), HAND = bone('hand_l')
+
+const known = new WeakMap<Person, Measures>()
+
+/** Solved once for each person: the head, the hair and the resting pose all ask again. */
+export function learnedMeasures(person: Person, asked?: Measures, body?: Solution): Measures {
+  let measures = body ? undefined : known.get(person)
+  if (!measures) {
+    asked ??= targets(person)
+    known.set(person, (measures = read(person, asked, body ?? solve(person, asked))))
+  }
+  return measures
+}
+
 /** What is not read from the body itself stays as it was asked. */
-export function learnedMeasures(person: Person, asked: Measures = targets(person), body: Solution = solve(person, asked)): Measures {
+function read(person: Person, asked: Measures, body: Solution): Measures {
   const { numbers: x, scale: s } = body
   const place = (p: Vec3): Vec3 => [p[0] * s, (p[1] - body.floor) * s, (p[2] - body.ankle) * s]
-  const rest = BONES.map((name, i): Vec3 => (name === 'root' ? [0, 0, 0] : place(bonePlace(i, x))))
-  const at = (name: string) => rest[bone(name)], skin = (name: Parameters<typeof point>[0]) => place(point(name, x))
+  const bent = (b: number, p: Vec3) => (body.bend ? carried(body.bend, b, p) : p)
+  const rest = BONES.map((name, i): Vec3 => (name === 'root' ? [0, 0, 0] : place(bent(i, bonePlace(i, x)))))
+  const at = (name: string) => rest[bone(name)], skin = (name: Parameters<typeof point>[0]) => place(name === 'notch' ? bent(CHEST, point(name, x)) : name === 'fingertip' || name.startsWith('hand') ? bent(HAND, point(name, x)) : point(name, x))
   const apart = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
   const ring = Object.fromEntries((['neck', 'chest', 'waist', 'seat', 'thigh', 'lowerThigh', 'calf', 'upperArm', 'forearm', 'wrist', 'ankle'] as const).map((name) => [name, tape(name, x)])) as Record<'neck' | 'chest' | 'waist' | 'seat' | 'thigh' | 'lowerThigh' | 'calf' | 'upperArm' | 'forearm' | 'wrist' | 'ankle', ReturnType<typeof tape>>
   const ankle = at('foot_l'), ball = at('ball_l'), heel = skin('heel'), toe = skin('toe')

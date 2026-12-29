@@ -1,0 +1,75 @@
+Movement from the Carnegie Mellon University motion capture database
+
+This notice covers three files of this folder,
+
+  run.json     the curves of the run, learned from 15 stretches of 7 people
+  steps.json   first steps and stops
+  acts.json    crouching, lifting and picking up,
+
+and one of tools/base-movimento/data, which is not part of the package:
+
+  band-run.json   mean and spread of the joint angles of the run, for a test
+
+The other files of both folders come from other recordings and are not covered. See docs/SOURCES.md.
+The licence of our code does not cover these four files either.
+
+The terms, in the words of the database
+---------------------------------------
+
+We read them on 2026-12-27 and again on 2026-12-28. The site did not answer on
+either day, so we read the copies of its pages that web.archive.org keeps.
+
+"This dataset of motions is free for all uses."
+
+"You may include this data in commercially-sold products, but you may not
+resell this data directly, even in converted form."
+
+  Front page of mocap.cs.cmu.edu, copy of 2026-01-03:
+  https://web.archive.org/web/20260103161944/http://mocap.cs.cmu.edu/
+
+"The motion capture data may be copied, modified, or redistributed without
+permission."
+
+  Questions and answers of mocap.cs.cmu.edu, copy of 2026-02-05:
+  https://web.archive.org/web/20260205080551/http://mocap.cs.cmu.edu/faqs.php
+
+The line the database asks for
+------------------------------
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+
+Where our copy came from
+------------------------
+
+We downloaded the recordings from the mirror github.com/una-dinosauria/cmu-mocap,
+which states no licence of its own. They are in the BVH conversion by Bruce Hahne,
+whose READMEFIRST.txt says:
+
+"I (Bruce) place no additional restrictions on the use of this particular BVH
+conversion."
+
+What we changed
+---------------
+
+No recording is here. The programs in tools/base-movimento read the recordings,
+turn them into the joint angles of our own skeleton and reduce them:
+
+  run.json     each stretch becomes one mean stride, written as a few waves and
+               samples. What is kept is the mean of the 7 people, how it changes
+               with speed, and four ways in which people differ. The ranges of
+               some joints were adjusted to come out right on our body.
+               Program: learn.py
+  steps.json   short stretches, 30 poses a second, with lengths divided by the
+  acts.json    length of the leg and times by its square root, smoothed and
+               rounded to thousandths. Program: pieces.py
+
+Older versions
+--------------
+
+The same terms hold for earlier versions of these pieces in the history of this
+repository, which had other names or shared a file with movement from elsewhere:
+
+  src/motion/real/data/gait.json             held the run, under "run"
+  tools/base-movimento/data/curves.json      held the run, under "run"
+  tools/base-movimento/data/pieces.json      held the steps and what is done standing

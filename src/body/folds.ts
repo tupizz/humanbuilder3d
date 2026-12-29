@@ -23,6 +23,8 @@ export interface FoldData {
   weight: Float32Array
   start: Uint32Array
   vertex: Uint16Array
+  /** 1 for each vertex that any shape moves */
+  moved: Uint8Array
   delta: Int8Array
   unit: Float32Array
   /** what the net says at rest, and what it hears there */
@@ -41,8 +43,11 @@ export async function readFolds(bytes: Uint8Array): Promise<FoldData> {
   for (let c = 0; c < SHAPES; c++) first[c + 1] += first[c]
   const vertex = Uint16Array.from(file.array('vertex')), unitOf = file.index.arrays.weight.units![0]
   for (let c = 0; c < SHAPES; c++) for (let i = start[c] + 1; i < start[c + 1]; i++) vertex[i] += vertex[i - 1]
-  const planes = file.array('delta'), n = vertex.length, delta = new Int8Array(n * 3)
-  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) delta[i * 3 + k] = planes[k * n + i]
+  const planes = file.array('delta'), n = vertex.length, delta = new Int8Array(n * 3), moved = new Uint8Array(1 << 16)
+  for (let i = 0; i < n; i++) {
+    moved[vertex[i]] = 1
+    for (let k = 0; k < 3; k++) delta[i * 3 + k] = planes[k * n + i]
+  }
   const data: FoldData = {
     parent: file.array('parent') as Uint8Array,
     bone: file.array('bone') as Uint8Array,
@@ -52,7 +57,7 @@ export async function readFolds(bytes: Uint8Array): Promise<FoldData> {
     first,
     heard: file.array('heard') as Uint16Array,
     weight: Float32Array.from(file.array('weight'), (w) => w * unitOf),
-    start, vertex, delta,
+    start, vertex, moved, delta,
     unit: file.array('unit') as Float32Array,
     still: { heard: new Float32Array(0), acts: new Float64Array(SHAPES) },
   }

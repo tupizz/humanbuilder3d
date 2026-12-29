@@ -10,14 +10,14 @@ const ENGLISH: Record<string, string> = {
   Pessoa: 'Person', Corpo: 'Body', Rosto: 'Face', Movimento: 'Movement', Vida: 'Life',
   // buttons
   Andar: 'Walk', Correr: 'Run', Agachar: 'Crouch', Subir: 'Upstairs', Descer: 'Downstairs', Parar: 'Stop', 'Em pé': 'Stand', 'Braços no alto': 'Arms up',
-  'Outra pessoa': 'Another person', 'Outras três': 'Another three', Antes: 'Before', Depois: 'After', Copiar: 'Copy', Copiado: 'Copied',
+  'Outra pessoa': 'Another person', 'Outras três': 'Another three', Paradas: 'Still', Vivas: 'Alive', Depois: 'After', Copiar: 'Copy', Copiado: 'Copied',
   // sliders
   Altura: 'Height', Peso: 'Weight', Gordura: 'Body fat', Músculo: 'Muscle', Sexo: 'Sex', Idade: 'Age', Velocidade: 'Speed', Pele: 'Skin', Mandíbula: 'Jaw', Nariz: 'Nose', Olhos: 'Eyes',
   mulher: 'woman', homem: 'man', meio: 'between', anos: 'years',
   // hair
-  'Tipo de cabelo': 'Hair type', Cor: 'Colour', Corte: 'Cut', Careca: 'Bald',
+  'Tipo de cabelo': 'Hair type', Cor: 'Color', Corte: 'Cut', Careca: 'Bald',
   Liso: 'Straight', Ondulado: 'Wavy', Cacheado: 'Curly', Crespo: 'Coily',
-  Preto: 'Black', 'Castanho escuro': 'Dark brown', Castanho: 'Brown', 'Castanho claro': 'Light brown', Loiro: 'Blond', Ruivo: 'Red', Grisalho: 'Grey',
+  Preto: 'Black', 'Castanho escuro': 'Dark brown', Castanho: 'Brown', 'Castanho claro': 'Light brown', Loiro: 'Blond', Ruivo: 'Red', Grisalho: 'Gray',
   Raspado: 'Shaved', Curto: 'Short', Médio: 'Medium', Longo: 'Long', Preso: 'Tied', Tranças: 'Braids', Dreads: 'Locs',
   Máquina: 'Buzz cut', Militar: 'Crew cut', 'Crop texturizado': 'Textured crop', 'Curto natural': 'Natural short', 'Risca lateral': 'Side part', 'Penteado para trás': 'Slicked back', Topete: 'Quiff', 'Cachos com degradê': 'Curly top fade',
   'Crespo com degradê': 'Coily fade', Pixie: 'Pixie', Bixie: 'Bixie', 'Cachos curtos': 'Short curls', 'Crespo curto': 'Short coils', 'Franja ao meio': 'Curtains', 'Solto para trás': 'Flow', Mullet: 'Mullet', Chanel: 'Bob',

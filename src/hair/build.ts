@@ -4,6 +4,7 @@ import type { Head } from '../head/head.ts'
 import { vertexNormals } from '../person/part.ts'
 import { measure } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
+import { zoneColor } from '../skin/tone/tone.ts'
 import type { Rgb } from './color.ts'
 import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
@@ -22,8 +23,11 @@ export interface HairData {
   parts: { head: Ribbons; brows: Ribbons; lashes: Ribbons; beard: Ribbons }
   /** the texture of the ribbons, sent along by a worker the first time so that the page need not bake it */
   atlas?: Mips
-  colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb; root: Rgb }
+  colors: { head: Rgb; brows: Rgb; lashes: Rgb; beard: Rgb; white: Rgb; /** the white hairs of the beard */ grizzle: Rgb; root: Rgb }
 }
+
+/** triangles of head, brows and lashes together; a beard comes on top. Tied hair shows its whole outline and every lock's way, and needs more. */
+const MOST = 40000, TIED = 49500
 
 const centreOf = (at: Places): V3 => add(at.origin, [0, 0.03, -0.008])
 
@@ -69,17 +73,20 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   // A beard lies as close as a brow; lit from outside its hairs would all shine grey.
   const inBeard = spec.beardLength > 4 ? depthOf(strands.beard, field) : open
   const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
+  const browParts = ribbons(strands.brows, { centre, depth: among, weights, close: 0.00008 }), lashParts = lashRibbons(at, strands.lashes, weights)
   const parts = {
-    head: ribbons(strands.head, { centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? 0.0012 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy' }),
-    brows: ribbons(strands.brows, { centre, depth: among, weights, close: 0.00008 }),
-    lashes: lashRibbons(at, strands.lashes, weights),
+    head: ribbons(strands.head, { most: (spec.cut === 'tied' ? TIED : MOST) - (browParts.indices.length + lashParts.indices.length) / 3, centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', taut: spec.cut === 'tied' ? 0.16 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly') }),
+    brows: browParts,
+    lashes: lashParts,
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),
   }
   const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
+  // Among dark hairs a white one takes some of their colour from the light between them; pure white it would be a splinter on the cheek.
+  const pure = 0.45 + 0.55 * Math.min(1, spec.grey / 0.6), amongDark = spec.white.map((c, k) => spec.natural[k] + (c - spec.natural[k]) * pure) as Rgb
   return {
     spec,
     strands,
     parts,
-    colors: { head: spec.color, brows: darker(spec.natural, 0.6), lashes: darker(spec.natural, 0.25), beard: darker(spec.natural, 1.1), white: spec.white, root: spec.natural },
+    colors: { head: spec.color, brows: darker(spec.natural, 0.6), lashes: darker(spec.natural, 0.25), beard: darker(spec.natural, 1.1), white: spec.white, grizzle: spec.beardLength < 2 ? (zoneColor(person.skin, 'face').map((c, k) => 0.62 * c ** 0.8 * spec.white[k] ** 0.2) as Rgb) : amongDark, root: spec.natural },
   }
 }

@@ -5,6 +5,7 @@ import type { Member } from '../../life/cast.ts'
 import { keyOf } from '../../life/kept.ts'
 import type { Fit } from '../../life/touch.ts'
 import { TICK, Waiting } from '../../life/waiting.ts'
+import { shared } from '../../motion/files.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { kept } from './store.ts'
 
@@ -13,8 +14,8 @@ export interface Shot { pose: Pose; breath: number; head: Vec3; looking?: 'ball'
 export interface Tick { time: number; ball: { at: [number, number]; velocity: [number, number] }; people: Shot[]; cost: { life: number; move: number } }
 /** `from`: seconds they have already waited when first seen */
 export interface Start { members: Member[]; alive: boolean; from: number; dressed: boolean; measuring: boolean }
-/** `first`: a group from its start, whatever had been asked for before */
-export interface Sent { ticks: Tick[]; first?: true }
+/** `first`: a group from its start, whatever had been asked for before; `missing`: why nobody can take a step */
+export interface Sent { ticks: Tick[]; first?: true; missing?: string }
 export type Told = { start: Start } | { more: number } | { roll: [number, number] } | { who: number; fit: Fit; known: boolean }
 
 const HEAD = bone('head')
@@ -39,13 +40,14 @@ const further = (w: Waiting) => (w.step(), tick(w))
 
 async function begin() {
   const { members, alive, from, dressed, measuring } = start
-  const known = await Promise.all(members.map((m) => (alive ? kept(keyOf(m.person, dressed)) : undefined)))
+  const curves = shared().bring('walk').then(() => undefined, (why: Error) => why.message)
+  const known = await Promise.all(members.map((m) => (alive ? kept(keyOf(m.person, dressed)) : undefined))), missing = await curves
   const fits = members.map((_, i) => found.get(i)?.fit ?? known[i]?.fit)
   had = fits.map(Boolean)
   const w = new Waiting(members, alive, measuring ? () => performance.now() : undefined, fits as Fit[])
   w.people.forEach(({ life }, i) => had[i] || life?.loose())
   while (w.time < from - TICK / 2) w.step()
-  postMessage({ ticks: [tick(w), further(w)], first: true } satisfies Sent)
+  postMessage({ ticks: [tick(w), further(w)], first: true, missing } satisfies Sent)
   waiting = w
 }
 

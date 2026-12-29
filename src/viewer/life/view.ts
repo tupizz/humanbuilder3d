@@ -8,7 +8,8 @@ import { choices } from '../shell/controls.ts'
 import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import type { Sight } from '../../head/gaze.ts'
-import { build, lidsOf, movesOf, type Built } from '../person/builder.ts'
+import { LENS } from '../../render/light.ts'
+import { leave, take, type Stood } from '../person/bench.ts'
 import { ballMesh } from './ball.ts'
 import { figure, type Figure } from './figure.ts'
 import { fitted } from './fits.ts'
@@ -20,20 +21,24 @@ import { proof } from './proof.ts'
 /** seconds the group has already waited when it is first seen */
 const BEFORE = 6
 
+const pause = () => new Promise((yes) => setTimeout(yes))
+
 /** degrees round the group that the camera starts from, and metres beside the outermost person */
 const AZIMUTH = 12, ROOM = 0.45
+/** metres of height that three people fill well. A screen higher than wide needs more, or the ball rolls out at the sides. */
+const CLOSE = 3.2
+/** how much wider the picture gets for every metre away from the camera, on a screen half as wide as high */
+const SPREAD = 0.5 * Math.tan((LENS.group * THREE.MathUtils.DEG2RAD) / 2)
 
 export const view: View = {
-  id: 'life',
-  label: 'Vida',
-  order: 3,
-  mount({ stage, panel }) {
+  people: () => cast(0).map((m) => m.person),
+  mount({ stage, panel, arrived }) {
     const query = new URLSearchParams(location.search)
     const measuring = query.has('measure'), blind = query.has('prova'), frozen = query.has('t')
     // ?roupa=pintada: clothes that cost nothing, for measuring
-    const clothes = query.get('roupa') === 'pintada' ? 'painted' : 'fitted'
+    const painted = query.get('roupa') === 'pintada'
     let number = Number(query.get('n') ?? 0), alive = query.get('lado') !== 'antes'
-    let members: Member[] = [], waiting: Group | undefined, figures: Figure[] = [], hands: (Fit | undefined)[] = [], places: THREE.Group[] = []
+    let members: Member[] = [], waiting: Group | undefined, figures: Figure[] = [], hands: (Fit | undefined)[] = [], places: THREE.Group[] = [], standing: Stood[] = []
     const world = new THREE.Group()
     const ball = ballMesh()
     world.add(ball.object)
@@ -49,7 +54,7 @@ export const view: View = {
       next?.stop()
       next = new Group({
         members: story ? people.map((m) => ({ ...m, id: `${m.id}${story}` })) : people,
-        alive, from: BEFORE + (frozen ? frames : 0), dressed: clothes === 'fitted', measuring,
+        alive, from: BEFORE + (frozen ? frames : 0), dressed: !painted, measuring,
       })
       hands.forEach((fit, i) => fit && next!.hands(i, fit, true))
       return next
@@ -59,75 +64,87 @@ export const view: View = {
       waiting = group
       next = undefined
     }
+    const failed = (why: string) => void (gone || panel.replaceChildren(why))
 
     /** The camera looks at the middle of the group, from as far as shows all of them on a narrow screen. */
     const frame = (people: Member[]) => {
-      const middle = (key: 'x' | 'z') => (Math.min(...people.map((p) => p.spot[key])) + Math.max(...people.map((p) => p.spot[key]))) / 2
-      const x = middle('x'), z = middle('z'), side = AZIMUTH * THREE.MathUtils.DEG2RAD
-      const half = Math.max(...people.map(({ spot }) => Math.abs((spot.x - x) * Math.cos(side) - (spot.z - z) * Math.sin(side))))
+      const deep = people.map(({ spot }) => spot.z), z = (Math.min(...deep) + Math.max(...deep)) / 2
+      const angle = AZIMUTH * THREE.MathUtils.DEG2RAD, sin = Math.sin(angle), cos = Math.cos(angle)
+      // whoever stands nearer to the camera takes more of the width
+      const edge = (side: number) => Math.max(...people.map(({ spot: { x, z: at } }) => side * (x * cos - (at - z) * sin) + (x * sin + (at - z) * cos) * SPREAD))
+      const left = edge(-1), right = edge(1), half = (left + right) / 2, x = (right - left) / 2 / cos
       if (people.length !== members.length) stage.reframe()
       // the stage fits half of the height it is given into the width
-      stage.look([x, 0.88, z], Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
+      const wide = stage.camera.aspect >= 1 && people.length <= 3
+      stage.look([x, 0.88, z], wide ? CLOSE : Math.max(3.8, 4 * (half + ROOM)), AZIMUTH)
     }
 
     const gather = async (people: Member[]) => {
-      const mine = ++asked
+      const mine = ++asked, late = () => gone || mine !== asked
       frame(people)
       hands = []
-      let built: Built[]
-      let group = start(people)
+      let group = start(people), came: Stood[]
       try {
-        built = await Promise.all(people.map(async (m, i) => {
-          const one = await build(m.person, clothes)
-          // they are there with loose arms before anybody knows how their hands lie
-          void fitted(one).then(({ fit, known }) => {
-            if (gone || mine !== asked) return
-            hands[i] = fit
-            group.hands(i, fit, known)
-            if (shown === mine) for (const g of [waiting, next]) if (g !== group) g?.hands(i, fit, known)
-          }).catch(console.error)
-          return one
-        }))
-        // the other side may have been asked for meanwhile
-        if (group.start.alive !== alive) group = start(people)
-        await group.ready
+        came = await Promise.all(people.map((m) => take(m.person, painted)))
       } catch (error) {
         console.error(error)
-        if (!gone) panel.replaceChildren(`${say('As pessoas não carregaram')}.`)
-        return
+        return failed(`${say('As pessoas não carregaram')}.`)
       }
-      if (gone || mine !== asked) return
+      const drop = () => came.forEach((one) => leave(one, painted))
+      if (late()) return drop()
+      // the other side may have been asked for meanwhile
+      if (group.start.alive !== alive) group = start(people)
+      try {
+        // without the curves they are shown standing, and the page says why
+        const missing = await group.ready
+        if (missing) failed(`${say('O movimento não carregou')} (${missing}).`)
+      } catch (error) {
+        console.error(error)
+        failed(`${say('As pessoas não carregaram')}.`)
+        return drop()
+      }
+      if (late()) return drop()
+      // the first pose, one at a time: whoever is on the stage goes on moving
+      const stand: Figure[] = []
+      for (const [i, one] of came.entries()) {
+        stand.push(figure(one.built, one.figure))
+        await pause()
+        stand[i].pose(group.before.people[i], group.now.people[i], 1, 0, {})
+        await pause()
+      }
+      if (late()) return drop()
+      if (group.start.alive !== alive) await (group = start(people)).ready
+      if (late()) return drop()
+      clear()
       show(group)
       shown = mine
-      clear()
       members = people
-      figures = built.map(figure)
+      standing = came
+      figures = stand
       places = people.map(({ spot }, i) => {
-        const group = new THREE.Group()
-        group.position.set(spot.x, 0, spot.z)
-        group.rotation.y = spot.turn
-        group.add(figures[i].object)
-        world.add(group)
-        return group
+        const place = new THREE.Group()
+        place.position.set(spot.x, 0, spot.z)
+        place.rotation.y = spot.turn
+        place.add(figures[i].object)
+        world.add(place)
+        return place
       })
       world.visible = running = true
       test?.begin()
+      arrived()
       page.PERSON = true
-      for (const [i, b] of built.entries()) {
-        const { lids } = await lidsOf(b)
-        if (gone || mine !== asked) return
-        figures[i].learn(lids)
-      }
-      for (const [i, b] of built.entries()) {
-        const worn = await movesOf(b)
-        if (gone || mine !== asked) return
-        if (worn?.moves) figures[i].wear(worn.moves)
-      }
+      // they are there with loose arms before anybody knows how their hands lie
+      for (const [i, one] of came.entries()) void fitted(one.built).then(({ fit, known }) => {
+        if (late()) return
+        hands[i] = fit
+        for (const g of [waiting, next]) g?.hands(i, fit, known)
+      }).catch(console.error)
     }
     const clear = () => {
       for (const g of places) world.remove(g)
-      for (const f of figures) f.dispose()
+      for (const one of standing) leave(one, painted)
       figures = []
+      standing = []
     }
 
     /** What this person was told to watch, in the frame they move in. */
@@ -149,7 +166,7 @@ export const view: View = {
     const marked = () => (waiting ? waiting.now.time - BEFORE : 0)
     const test = blind ? proof(panel, { side, roll: (x, z) => waiting?.roll(x, z), run: (on) => (running = on), marked }) : undefined
     if (!blind) {
-      choices(panel, [{ id: 'antes', label: 'Antes' }, { id: 'depois', label: 'Depois' }], alive ? 'depois' : 'antes', (id) => void side(id === 'depois'))
+      choices(panel, [{ id: 'antes', label: 'Paradas' }, { id: 'depois', label: 'Vivas' }], alive ? 'depois' : 'antes', (id) => void side(id === 'depois'))
       const other = document.createElement('button')
       other.type = 'button'
       other.textContent = say('Outras três')

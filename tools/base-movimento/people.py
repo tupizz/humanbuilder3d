@@ -60,7 +60,7 @@ def turn(rec, yaw):
     """Turns a recording so that heading `yaw` becomes +Z."""
     c, s = np.cos(-yaw), np.sin(-yaw)
     q = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
-    for k in ('pelvis', *PAIRS):
+    for k in ('pelvis', *PAIRS, *(('middle',) if 'middle' in rec else ())):
         rec[k] = rec[k] @ q.T
     for k in ('R_pelvis', 'R_chest', 'R_head'):
         rec[k] = q @ rec[k]
@@ -113,6 +113,7 @@ def van_criekinge():
             rec['head'] = q['HEDO']
             hand = [q.get(k + 'HNO') for k in 'LR']
             rec['hand'] = np.stack(hand) if all(h is not None for h in hand) else None
+            rec['middle'] = rec['pelvis']
             rec['hip'] = hip_centres(rec['R_pelvis'], rec['pelvis'], rec['knee'], along)
             rec['pelvis'] = rec['hip'].mean(0)
             start = a / d['rate']

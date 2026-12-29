@@ -8,13 +8,14 @@ import { fit, type Fit } from '../../life/touch.ts'
 import type { Person } from '../../person/person.ts'
 import type { Whole } from '../../person/whole.ts'
 import { bytes } from '../body/bytes.ts'
+import { gathering, type Piece } from './pieces.ts'
 import { keep, kept } from './store.ts'
 
 export type Asked = Pick<Whole, 'measures' | 'scale'> & { person: Person; joined: Whole['body']; outfit?: Outfit }
 /** `known`: what was kept is of this very body and these clothes */
 export type Answer = { fit: Fit; known: boolean } | { error: string }
 
-self.onmessage = async ({ data: { person, joined, measures, scale, outfit } }: MessageEvent<Asked>) => {
+async function answer({ person, joined, measures, scale, outfit }: Asked) {
   try {
     const key = keyOf(person, Boolean(outfit)), mark = markOf(joined, outfit), found = await kept(key)
     if (found && same(found.mark, mark)) return postMessage({ fit: found.fit, known: true } satisfies Answer)
@@ -27,4 +28,10 @@ self.onmessage = async ({ data: { person, joined, measures, scale, outfit } }: M
   } catch (error) {
     postMessage({ error: String(error) } satisfies Answer)
   }
+}
+
+const take = gathering<Asked>()
+self.onmessage = ({ data }: MessageEvent<Piece>) => {
+  const asked = take(data)
+  if (asked) void answer(asked)
 }

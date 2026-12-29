@@ -37,7 +37,9 @@ Third exception, decided by the owner on 2026-12-27 after seeing film 1 of `move
 - Two forms are allowed: curves reduced from many people (a mean and its main variations, steered by speed, height, weight, age and sex), and short pieces of one recording for what happens once, such as stopping from a run or lifting a box.
 - The source page must allow use in a commercial product. The sentence, link and date go to `docs/SOURCES.md`, and the notice each source asks for goes with the product. An unclear licence means the data stays out.
 - Only our own reduced files enter git. Recordings stay outside it, and the scripts that reduce them are in `tools/base-movimento`.
-- Nothing learned from the CMU library is offered as a file of movement, for sale or for download on its own. Its terms forbid reselling the data, even converted.
+- Nothing learned from the CMU library is sold, or offered as a library of movement. Its terms allow free copies and use inside paid products, and forbid reselling the data, even converted.
+  In the open repository its reduced pieces travel free, as part of the engine. They stay in files of their own, with the CMU notice beside them.
+- Numbers under a share-alike licence never share a file with ours, and stay out of the package when a result computed from them is enough.
 - The engine keeps the last word: where and when a foot lands, balance, direction, contacts, joint limits, and the same bytes for the same person. What is learned passes through our angles.
 - Where no usable recording exists, our own movement stays, and `docs/movement.md` says so by name.
 - No movement is made to be recognised as one real person.
@@ -124,8 +126,9 @@ Until everybody has switched to the learned body, the paragraphs above on rest p
 
 One person is one surface on screen. During the work it has two owners.
 
-- The seam is a closed ring of **48 vertices** around the neck. Its plane tilts down towards the front: it passes just below the larynx in front and just above the seventh neck vertebra behind.
-- Vertex 0 is at the front centre. The order goes towards the person's left. Vertex `i` mirrors vertex `(48 - i) % 48`; 0 and 24 are on the midline.
+- The seam is a closed ring of **24 vertices** around the neck. Its plane tilts down towards the front: it passes just below the larynx in front and just above the seventh neck vertebra behind.
+- Vertex 0 is at the front centre. The order goes towards the person's left. Vertex `i` mirrors vertex `(24 - i) % 24`; 0 and 12 are on the midline.
+- The mesh of the head also draws the skin of the body below the seam, in finer triangles. The band takes the triangles with a corner less than 6 cm from the ring on the average body, and ends sooner where the shirt painted on the body begins (`refineNeck` in `src/person/band.ts`). The body leaves those triangles out.
 - `neckRing(measures)` in `src/person/neck.ts` returns, for each vertex, position, outward normal, upward tangent and the weights of `neck_01` and `neck_02`. Both meshes start from exactly these numbers.
 - `joinPerson(body, head)` welds the ring and computes normals once over the joined surface. The seam must not be visible in clay, in raking light or with the head turned 60 degrees.
 - Skin colour is computed from the same pigment values and the same function on both sides. Head and body never get separate colours.
@@ -164,9 +167,14 @@ The page keeps to 8 vertex buffers per mesh, the default limit of WebGPU: interl
 | Live morphs | up to 52 on the head, up to 12 on the body | up to 8 | none |
 
 Hair is counted apart: aim for up to 40,000 triangles close, 6,000 at normal distance, and a plain cap far away.
+Hair that is tied may take up to 49,500 close.
 Clothes are counted apart too: aim for up to 20,000 triangles close and 6,000 at normal distance for the whole set. Skin hidden under a garment is not drawn.
 Quality comes first. These numbers say what to measure, not what to cut.
 A changed slider shows the new person in under 100 ms.
+While a finger moves, a second copy of the worker makes only the body and the face (`src/worker/near.ts`) and carries the hair and clothes that are there along with the skin.
+When it rests, the first copy makes the exact person, who takes that place in one picture with the materials of the one before, so no shader is compiled.
+What was made for an older wish is thrown away.
+There is one worker for the page and the library, `src/worker/people.ts`, and one way to it, `src/three/workshop.ts`.
 
 ## 9. Who owns which files
 
@@ -229,6 +237,13 @@ It is the daily tool. The browser is for materials, light and movement on the re
 **Head promises.** Whatever head is chosen, it gives eye centres, shut lids, lids looking down and up, and eight face shapes as `Shape`, plus one mouth opening from 0 to 1. Whether a bone or a shape opens the mouth stays inside the head. The `jaw` bone keeps its name. The head never moves by itself.
 
 **Hair promises.** It follows the bones. Behaviour never speaks to it.
+
+**Clothes tell movement how high they lie.** `wear({ lap })` of `src/motion/moves.ts` takes what `src/motion/worn.ts` describes: four heights in metres, straight above the line from the hip joint to the knee joint, at 0.8, 0.9, 1 and 1.1 of the way to the knee, with the legs bent as at the bottom of a crouch.
+Each is the highest point a palm would meet there, of cloth or, past the leg of a pair of shorts, of bare skin.
+The clothes measure it, once for each person and outfit; the page hands it over as soon as it is known, and again when the outfit changes.
+It is optional: without it the hands go where trousers of a middling cut would be.
+Whoever is already down heeds it at the next crouch.
+A height that cannot be is refused with a `RangeError`, and nothing changes.
 
 **One mixer.** `src/three/mixer.ts` sums folds, breath and face into the one live offset of section 7. Nobody else writes it.
 

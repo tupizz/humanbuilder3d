@@ -11,6 +11,7 @@ import { solve } from '../person/solve.ts'
 import { targets } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { Frame } from '../motion/mover.ts'
+import { here } from '../motion/analyse.ts'
 import { cast } from './cast.ts'
 import { deg } from './chance.ts'
 import { skinOf } from './skin.ts'
@@ -41,7 +42,7 @@ function over(f: Frame): number | undefined {
 }
 
 describe.each([0, 1, 2])('three people of group %i', (number) => {
-  const fits = cast(number).map((m) => hands(m.person)), waiting = new Waiting(cast(number), true, undefined, fits)
+  const fits = cast(number).map((m) => hands(m.person)), waiting = new Waiting(cast(number), true, undefined, fits, here)
   const seen: Frame[][] = waiting.people.map(() => [])
   for (let i = 0; i < 26 * 60; i++) {
     waiting.step()
@@ -95,7 +96,7 @@ describe.each([0, 1, 2])('three people of group %i', (number) => {
 })
 
 test.each([1, 4])('no hand goes through a leg that swings out in a turn, group %i', (number) => {
-  const fits = cast(number).map((m) => hands(m.person)), waiting = new Waiting(cast(number), true, undefined, fits), shapes = fits.map((f) => new Shape(f.form))
+  const fits = cast(number).map((m) => hands(m.person)), waiting = new Waiting(cast(number), true, undefined, fits, here), shapes = fits.map((f) => new Shape(f.form))
   let deepest = 1
   for (let i = 0; i < 10 * 60; i++) {
     if (i === 60) waiting.roll(-1.2, -1.5)
@@ -127,7 +128,7 @@ function changes(frames: Frame[]): number {
 }
 
 test('in the first group the man changes legs or arms at least twice, and the old woman turns from hips and chest', () => {
-  const waiting = new Waiting(cast(0), true, undefined, cast(0).map((m) => hands(m.person)))
+  const waiting = new Waiting(cast(0), true, undefined, cast(0).map((m) => hands(m.person)), here)
   const chest: number[] = [], hips: number[] = []
   const man: Frame[] = []
   for (let i = 0; i < 26 * 60; i++) {
@@ -149,7 +150,7 @@ test.each([0, 1, 2, 3, 4, 5, 6, 7])('the furthest sways of the recordings topple
   const spy = vi.spyOn(Wait.prototype, 'step').mockImplementation(function (this: Wait, ...given) {
     return { ...step.apply(this, given), ahead: tick % 480 < 240 ? -0.09 : 0.07 }
   })
-  const waiting = new Waiting(cast(number), true)
+  const waiting = new Waiting(cast(number), true, undefined, undefined, here)
   const start = waiting.people.map((p) => at(p.frame, 'pelvis')[1])
   let away = 0, sunk = 0
   for (; tick < 16 * 60; tick++) {
@@ -168,7 +169,7 @@ test.each([0, 1, 2, 3, 4, 5, 6, 7])('the furthest sways of the recordings topple
 /** What both hands do, one word for the two, and from which second on. What lasts less than 0.7 s belongs to the one before, as in the recordings. */
 type Pose = { hands: string[]; from: number; to: number }
 const poses = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((number) => {
-  const waiting = new Waiting(cast(number), true), out: Pose[][] = waiting.people.map(() => [])
+  const waiting = new Waiting(cast(number), true, undefined, undefined, here), out: Pose[][] = waiting.people.map(() => [])
   for (let i = 0; i < 66 * 60; i++) {
     waiting.step()
     if (i >= 360) waiting.people.forEach((p, k) => {

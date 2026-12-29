@@ -36,13 +36,19 @@ export function beardAt(pixel: number): Far {
 export const softEnds = (spec: HairSpec, part: Part) => part === 'head' && spec.cut === 'short'
 
 /**
- * How much firmer a lock covers what is behind it when it stands for `wide` as many. Close by, ten layers of locks that each
- * let some light through close up; of the few that are left from afar the holes would line up as dots.
+ * How much firmer a lock covers what is behind it when it stands for `wide` as many. Ten layers of locks that each let some
+ * light through close up; of one alone over the shoulder, or the few that are left from afar, the holes would line up as dots.
  */
-export const firmAt = (spec: HairSpec, part: Part, wide: number) => (part === 'head' && !softEnds(spec, part) ? Math.min(2, wide) : 1)
+export const firmAt = (spec: HairSpec, part: Part, wide: number) => (part === 'head' && !softEnds(spec, part) ? Math.min(2, Math.max(1.6, wide)) : 1)
+
+/** So one alone also shows what is behind it in dashes between its own hairs. Its coverage is read `coarser` levels up as well, over a few pixels: from `open` on that begins to close them, and at `shut` nothing shows through. */
+export const CLOSED = { coarser: 2, open: 0.2, shut: 0.42 }
 
 export type Part = 'head' | 'brows' | 'lashes' | 'beard'
 export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }
+
+/** A white hair is white and its neighbour dark, until one stands for so many of both that it would be a white dot: from there on it is as grey as they are together. */
+export const BLENDS = [3.2, 4] as const
 
 /** A lash ends where it covers less than this share of its pixels; thinner still it would only leave dots in the air. */
 export const LASH_END = 0.4

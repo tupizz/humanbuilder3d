@@ -3,9 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { fingerprint } from './golden.ts'
 import golden from './golden.json' with { type: 'json' }
 
-const scenarios = Object.entries(golden.scenarios) as [Parameters<typeof fingerprint>[0], string][]
-
-// another Node may round a sine otherwise, which says nothing about the engine
+// another Node may round a sine otherwise, which says nothing about the movement
 describe.skipIf(golden.node.split('.')[0] !== process.version.split('.')[0])('an empty wish', () => {
-  test.each(scenarios)('%s', (name, hash) => expect(fingerprint(name, (mover) => mover.advance(1 / 60, {}))).toBe(hash))
+  test.each(Object.entries(golden.page) as [Parameters<typeof fingerprint>[0], string][])('%s', (name, hash) => expect(fingerprint(name, (mover) => mover.advance(1 / 60, {}))).toBe(hash))
 })

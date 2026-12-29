@@ -14,7 +14,7 @@ import { cast } from '../src/life/cast.ts'
 import { free, WAYS, type Hold } from '../src/life/touch.ts'
 import { Wait } from '../src/life/wait.ts'
 import { Waiting } from '../src/life/waiting.ts'
-import { slip, type Moment } from '../src/motion/analyse.ts'
+import { here, slip, type Moment } from '../src/motion/analyse.ts'
 import { fromQuery } from '../src/person/url.ts'
 import { PEOPLE } from './clothes/clay.ts'
 import { clothGap } from './cloth-gap.ts'
@@ -39,7 +39,7 @@ if (HELD[kind]) {
 }
 
 const members = group === 'bodies' ? cast(0).map((m, i) => ({ ...m, person: fromQuery(PEOPLE[['lean', 'average', 'heavy'][i]]) })) : cast(Number(group))
-const bodies = members.map((m) => figure(m.person)), outfits = bodies.map(outfitOf), waiting = new Waiting(members, true, undefined, bodies.map((b, k) => fitted(b, outfits[k])))
+const bodies = members.map((m) => figure(m.person)), outfits = bodies.map(outfitOf), waiting = new Waiting(members, true, undefined, bodies.map((b, k) => fitted(b, outfits[k])), here)
 const clothes = bodies.map((b, k) => ({ put: wear(b, outfits[k]), gap: clothGap(b, outfits[k]) }))
 const moments: Moment[][] = members.map(() => []), paths = members.map(() => [[], []] as number[][][])
 /** of each hand and forearm in turn: the gap, where, when, and whether the hand rests on something */

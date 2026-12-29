@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs'
 import { grounded } from '../src/body/poses.ts'
 import { bone } from '../src/body/skeleton.ts'
 import { cast } from '../src/life/cast.ts'
+import { here } from '../src/motion/analyse.ts'
 import { QUARTER } from '../src/life/shape.ts'
 import { ROUND } from '../src/life/touch.ts'
 import { Waiting } from '../src/life/waiting.ts'
@@ -51,7 +52,7 @@ function holds() {
 }
 
 function moving(group: number, seconds: number) {
-  const members = cast(group), bodies = members.map((m) => figure(m.person)), waiting = new Waiting(members, true, undefined, bodies.map((b) => fitted(b, outfitOf(b))))
+  const members = cast(group), bodies = members.map((m) => figure(m.person)), waiting = new Waiting(members, true, undefined, bodies.map((b) => fitted(b, outfitOf(b))), here)
   const skins = bodies.map((f) => ({ l: [fore(f, 'l'), arm(f, 'r')], r: [fore(f, 'r'), arm(f, 'l')] }))
   const deep = members.map(() => [] as number[]), fast = members.map(() => 0)
   let near = Infinity

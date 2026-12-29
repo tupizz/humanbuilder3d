@@ -4,7 +4,7 @@
  */
 import type { V3 } from './algebra.ts'
 
-export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh', 'hand', 'handTaper', 'handHeel', 'knuckles', 'flesh', 'relief', 'throat', 'muscle', 'chest', 'cut', 'hang', 'bow', 'calfUp', 'calfBack', 'thighFront', 'kneeFore', 'soft'] as const
+export const FORMS = ['seat', 'waist', 'ribs', 'belly', 'bust', 'arm', 'shoulder', 'flank', 'hip', 'back', 'square', 'droop', 'knee', 'thigh', 'hand', 'handTaper', 'handHeel', 'knuckles', 'flesh', 'relief', 'throat', 'muscle', 'chest', 'cut', 'hang', 'bow', 'calfUp', 'calfBack', 'thighFront', 'kneeFore', 'soft', 'years', 'fall'] as const
 export type Form = (typeof FORMS)[number]
 /** How much of each is already in the average body; its number says how much more or less a person has. */
 const TYPICAL: Partial<Record<Form, number>> = { seat: 0.82, waist: 1, knee: 1 }

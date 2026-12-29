@@ -1,5 +1,10 @@
 import type { Built } from '../person/builder.ts'
+import { pieces } from './pieces.ts'
 import type { Answer, Asked } from './worker.ts'
+
+/** milliseconds of sending between two pictures */
+const SLICE = 3
+const pause = () => new Promise((yes) => setTimeout(yes))
 
 /** How the hands of one person lie on them, in a thread of its own that ends once it has kept what it found. */
 export const fitted = ({ person, whole: { body, measures, scale }, outfit }: Built) => new Promise<Exclude<Answer, { error: string }>>((done, fail) => {
@@ -15,5 +20,14 @@ export const fitted = ({ person, whole: { body, measures, scale }, outfit }: Bui
     if (data.known) worker.terminate()
   }
   worker.onerror = ({ message }) => failed(message)
-  worker.postMessage({ person, joined: body, measures, scale, outfit } satisfies Asked)
+  const send = async () => {
+    let until = performance.now() + SLICE
+    for (const piece of pieces({ person, joined: body, measures, scale, outfit } satisfies Asked)) {
+      worker.postMessage(piece)
+      if (performance.now() < until) continue
+      await pause()
+      until = performance.now() + SLICE
+    }
+  }
+  send().catch((why) => failed(String(why)))
 })

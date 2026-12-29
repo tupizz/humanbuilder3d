@@ -14,8 +14,8 @@ export class Group {
   now!: Tick
   share = 0
   readonly start: Start
-  /** there is something to draw */
-  readonly ready: Promise<void>
+  /** there is something to draw; what comes with it is why they can only stand */
+  readonly ready: Promise<string | undefined>
   private readonly worker = new Worker(new URL('./group.worker.ts', import.meta.url), { type: 'module' })
   private next: Tick[] = []
   private coming = 0
@@ -24,7 +24,7 @@ export class Group {
     this.start = start
     this.ready = new Promise((done, fail) => {
       this.worker.onerror = ({ message }) => fail(new Error(message))
-      this.worker.onmessage = ({ data: { ticks, first } }: MessageEvent<Sent>) => {
+      this.worker.onmessage = ({ data: { ticks, first, missing } }: MessageEvent<Sent>) => {
         if (!first) {
           this.coming -= ticks.length
           this.next.push(...ticks)
@@ -33,7 +33,7 @@ export class Group {
         ;[this.before, this.now] = ticks
         this.next = []
         this.coming = 0
-        done()
+        done(missing)
       }
     })
     this.tell({ start })
