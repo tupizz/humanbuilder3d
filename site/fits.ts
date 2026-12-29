@@ -1,5 +1,7 @@
 /**
- * node site/fits.ts [<folder for photos>] : opens every page of the built documentation, in both languages, on a phone 375 and 390 wide and on a desk.
+ * node site/fits.ts [<folder for photos>] [docs|wait ...] : looks at the built site, in dist or in the folder DIST.
+ * `wait` compares the drawing of the wait with the person who comes, on the start and in the demo, and says what to run when they are no longer the same. SOFT=1 does it without a graphics card.
+ * `docs` opens every page of the built documentation, in both languages, on a phone 375 and 390 wide and on a desk.
  * Fails when a page or a table is wider than its screen, when a cell is cut or a word is broken in two, when the name of an option and its range stand on two lines, when a row is much taller than what it says,
  * or when the pictures of the options differ in width, leave an empty hole until they arrive, or never arrive.
  */
@@ -8,13 +10,17 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { addressOf, docs } from './pages.ts'
 import { serve } from './serve.ts'
+import { waits } from './wait.ts'
 
-const to = process.argv[2], server = await serve(join(import.meta.dirname, '../dist')), browser = await chromium.launch(), wrong: string[] = []
+const PARTS = ['docs', 'wait'], asked = process.argv.slice(2), to = asked.find((a) => !PARTS.includes(a)), wants = (part: string) => !asked.some((a) => PARTS.includes(a)) || asked.includes(part), soft = !!process.env.SOFT
+const server = await serve(process.env.DIST ?? join(import.meta.dirname, '../dist')), wrong: string[] = []
+const browser = await chromium.launch({ channel: 'chromium', args: soft ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-features=WebGPU'] : ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 if (to) mkdirSync(to, { recursive: true })
 const paths = [...new Set(docs.flatMap((d) => [addressOf(d, 'en'), addressOf(d, 'pt')])), '/examples', '/pt/examples', '/licenses']
 let tables = 0
 try {
-  for (const width of [375, 390, 1440]) {
+  if (wants('wait')) wrong.push(...await waits(browser, server.base, soft, to))
+  if (wants('docs')) for (const width of [375, 390, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, ...(width < 600 && { isMobile: true, hasTouch: true }) }), page = await context.newPage()
     // the pictures of the options wait until the page was looked at without them, as somebody who scrolls fast sees it
     let arrive = () => {}, held = Promise.resolve()
@@ -73,5 +79,5 @@ try {
   await browser.close()
   server.close()
 }
-console.log(`${paths.length} pages at 3 widths, ${tables} tables`)
+if (wants('docs')) console.log(`${paths.length} pages at 3 widths, ${tables} tables`)
 if (wrong.length) console.error(`${wrong.length} wrong\n${wrong.slice(0, 40).join('\n')}`), process.exit(1)

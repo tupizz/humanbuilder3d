@@ -26,7 +26,11 @@
 #making.over { opacity: 0; pointer-events: none; }
 /* after a tap it stands in front of the people alone: whoever was there stays in sight, and the tabs and the controls in reach */
 #stage #making { position: absolute; z-index: auto; background: none; pointer-events: none; }
-#making .figure { height: calc(100% - var(--sheet)); }
+/* exactly where #poster and the living person are: between the tabs and the sheet */
+#making .figure { top: var(--tabs); height: calc(100% - var(--tabs) - var(--sheet)); }
+/* whoever asked for less movement sees no line rise, so the one who was there steps back */
+@media (prefers-reduced-motion: reduce) { #stage #making { background: rgb(43 40 38 / 0.5); } }
+#making .none { display: none; }
 #making .failed { position: absolute; left: 0; right: 0; bottom: 24px; max-width: 520px; margin: 0 auto; width: calc(100% - 32px); }
 .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 :root { --paper-line: #dedbd5; --on-paper: #1d1c1a; }

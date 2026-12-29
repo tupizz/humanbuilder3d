@@ -129,12 +129,13 @@ try {
     await page.close()
   }
   if (wants('demo')) {
-    // the demo frames its first person itself, in the shape of #poster
-    const page = await browser.newPage({ viewport: { width: 457, height: 508 } })
+    // the demo frames its first person itself; the picture is what the tabs and the sheet of a phone leave free, as in tools/first.ts
+    const FREE = { y: 58, height: 508 }, SHEET = 290, page = await browser.newPage({ viewport: { width: 457, height: FREE.y + FREE.height + SHEET } })
     await page.goto(new URL('/demo?view=person&t=0&ui=0', server.resolvedUrls!.local[0]).href)
     await page.waitForFunction('window.PERSON', undefined, { timeout: 60_000 })
+    await page.evaluate(`PERSONVIEW.stage.cover(${SHEET}, ${FREE.y})`)
     await page.waitForTimeout(800)
-    writeFileSync(join(import.meta.dirname, 'demo-figure.json'), `${JSON.stringify(await page.evaluate(`import('/site/bones.ts').then(({ bonesOf }) => bonesOf(PERSONVIEW.stage.scene, PERSONVIEW.stage.camera, document.querySelector('canvas')))`), null, 2)}\n`)
+    writeFileSync(join(import.meta.dirname, 'demo-figure.json'), `${JSON.stringify(await page.evaluate(`import('/site/bones.ts').then(({ bonesOf }) => bonesOf(PERSONVIEW.stage.scene, PERSONVIEW.stage.camera, document.querySelector('canvas'), ${JSON.stringify(FREE)}))`), null, 2)}\n`)
     await page.close()
   }
   for (const [name, { size, people, look }] of Object.entries(SCENES)) if (wants(name)) {

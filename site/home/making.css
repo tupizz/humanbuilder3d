@@ -7,7 +7,7 @@
 /* who is coming, still in the dark */
 .shade { filter: brightness(0); opacity: 0; }
 .making .shade { opacity: 0.34; }
-.bones { fill: none; stroke: #cfc8bf; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.bones { fill: none; stroke: #cfc8bf; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity 0.3s; }
 .ruler { fill: #c9c4bd; stroke: #c9c4bd; stroke-width: 1.4; font: 17px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; opacity: 0; transition: opacity 0.5s; }
 .ruler text { stroke: none; }
 @media (max-width: 899px) { .ruler text { display: none; } }
@@ -20,7 +20,7 @@
 .making .line { --at: calc(var(--feet) * 100%); }
 @media (prefers-reduced-motion: reduce) {
   .making :is(.ruler, .line) { opacity: 0; }
-  .making .bones { opacity: 0.75; }
+  .bones { transition: none; }
   .clip { transition: opacity 0.4s; }
   .making .clip { opacity: 0; }
 }
