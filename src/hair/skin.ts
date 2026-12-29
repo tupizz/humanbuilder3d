@@ -24,6 +24,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const plain = spec.cut === 'tied' ? 0.45 : spec.cut === 'short' ? 0.8 * smoothstep(22, 12, spec.top) : flat ? 0.85 : 0, even = evenTone(spec.color)
   // Light hair of any colour hands the light on from hair to hair: a gap in it is no darker than what lies round it.
   const fair = Math.max(pale, blondness(spec.color)), blond = fair * (1 - pale)
+  // Drawn tight, light brown and red do so too: beside their shine a gap in the shade of the hair would be a black line.
+  const airy = spec.cut === 'tied' ? Math.max(fair, 0.7 * smoothstep(0.025, 0.08, even)) : fair
   const cast = (k: number, deep: number) => lerp(1.5 * lerp(spec.color[k] ** 0.85, even, plain * (1 - 0.6 * fair)), spec.white[k] * lerp(0.6, 0.85, deep), pale)
   const light = spec.shade === 'blond' || spec.shade === 'lightbrown' || spec.shade === 'red', hairTone = Math.max(even, lerp(even, evenTone(spec.white), pale))
   const brow = browShade(places, spec, person.seed)
@@ -57,7 +59,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // The first hairs of a white head stand on bare skin: painted white before the locks close over it, that is a band round the face.
     const roots = tied ? smoothstep(14, 32, d) : smoothstep(1, 8, d)
     const beard = beardShare(places, spec, p, i, person.seed)
-    paint.stubble[to] = Math.max(density * sown * (tied ? lerp(1, roots, pale) : 1) * smoothstep(0, cropped ? 6 : 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * blond)
+    paint.stubble[to] = Math.max(density * sown * (tied ? lerp(1, roots, pale) : 1) * smoothstep(0, cropped ? 6 : 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * (spec.cut === 'tied' ? airy * (1 - pale) : blond))
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Beside the parting the locks have only begun, and between them one looks at the skin of the line itself.
     const line = flat ? Math.max(smoothstep(4, 14, Math.abs(scalp.parting(q))), smoothstep(-10, -40, q[2])) : smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
@@ -80,11 +82,11 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     // At the whorl the hair parts, and one looks right down between it.
     const parts = twists ? 0 : density * sown * smoothstep(18, 28, length) * smoothstep(38, 20, fromWhorl) * (1 - 0.85 * pale)
     under += (0.95 - under) * parts
-    paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * fair))
+    paint.cavity[to] = Math.max(paint.cavity[to], under * (1 - 0.75 * airy))
     // And it has no shine of its own: the more hair lies over it, the less. The ramp is wider than the triangles of the head, or its edge would show them.
     const bearded = beard * smoothstep(1, 5, spec.beardLength), matt = Math.max(0.65 * bearded, density * sown * (1 - 0.8 * whisker(spec, q)) * smoothstep(8, 30, d) * smoothstep(3, 14, length) * line * (roped ? 0.45 : 1))
     paint.oil[to] *= 1 - matt
-    const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * fair) * open * (falls ? 0.5 : 1)
+    const deeper = (1 - paint.cavity[to]) * matt * (1 - 0.75 * airy) * open * (falls ? 0.5 : 1)
     // The skin material darkens by 0.38 of the cavity; the colour below is dark enough already.
     const kept = (1 - 0.38 * paint.cavity[to]) / (1 - 0.38 * (paint.cavity[to] + deeper))
     paint.cavity[to] += deeper
