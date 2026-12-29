@@ -182,12 +182,12 @@ export interface Folding { steps: Int32Array; sum: Int32Array }
 
 export const folding = (count: number): Folding => ({ steps: new Int32Array(SHAPES), sum: new Int32Array(count * 3) })
 
-/** Brings `sum`, 3 per vertex and in steps, to this pose. */
-export function refold(data: FoldData, world: World, scale: number, { steps, sum }: Folding): void {
+/** Brings `sum`, 3 per vertex and in steps, to this pose. With a larger `grain` each shape goes by that many steps at once, so fewer of them change from picture to picture. */
+export function refold(data: FoldData, world: World, scale: number, { steps, sum }: Folding, grain = 1): void {
   const { start, vertex, delta } = data
   shares(data, world, scale, now)
   for (let c = 0; c < SHAPES; c++) {
-    const step = Math.round(now[c] / STEP), more = step - steps[c]
+    const step = Math.round(now[c] / (STEP * grain)) * grain, more = step - steps[c]
     if (!more) continue
     steps[c] = step
     for (let i = start[c], k = i * 3, end = start[c + 1]; i < end; i++, k += 3) {

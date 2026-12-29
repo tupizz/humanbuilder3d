@@ -12,7 +12,7 @@ import type { Measures } from '../person/measure.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { mixer } from '../three/mixer.ts'
 import { thinned } from '../levels/thin.ts'
-import { stacked, type Level } from './levels.ts'
+import { GRAIN, stacked, type Level } from './levels.ts'
 
 export interface BodyMesh {
   object: THREE.Group
@@ -186,7 +186,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
     last = undefined
   }
   /** the pose that the folds are of, for somebody whose folds may wait */
-  let last: Pose | undefined
+  let last: Pose | undefined, now: Level = 0
   hide()
 
   const mesh = new THREE.SkinnedMesh(geometry, materials)
@@ -199,12 +199,12 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
 
   return {
     object, mesh, live, hide, whole,
-    show: (level) => show(level),
+    show: (level) => show((now = level)),
     pose(pose, travelled, weights, slack = 0) {
       move(pose, travelled)
       if (slack && last && turned(last, pose) * CREASE * scale < slack) return false
       last = slack ? copied(pose) : undefined
-      mix(pose, weights)
+      mix(pose, weights, slack ? GRAIN[now] : 1)
       return true
     },
     reshape(body, measures, scale) {

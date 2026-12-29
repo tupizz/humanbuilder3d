@@ -11,7 +11,8 @@ import type { Vec3 } from '../person/vec.ts'
 export interface Mixer {
   /** position, then normal, 6 per vertex */
   live: THREE.InterleavedBuffer
-  mix(pose: Pose, weights?: Record<string, number>): void
+  /** `grain`: see `refold` */
+  mix(pose: Pose, weights?: Record<string, number>, grain?: number): void
   /** From here on only these vertices are worked out, which must be all that anybody draws or reads; `whole` still gives the others. */
   only(...vertices: ArrayLike<number>[]): void
   /** how far the last pose moved every vertex, 3 numbers each, drawn or not */
@@ -234,7 +235,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
       scale = next
       stood.fill(NaN)
     },
-    mix(pose, weights = {}) {
+    mix(pose, weights = {}, grain = 1) {
       if (asked) sortOut(asked)
       asked = undefined
       const moved = moves(pose), breathed = breathes(weights)
@@ -242,7 +243,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
       if (moved) {
         world = forward(rest, pose)
         const { sum } = folded
-        refold(seen, world, scale, folded)
+        refold(seen, world, scale, folded, grain)
         for (let n = 0; n < needed.length; n++) for (let i = needed[n] * 3, k = 0; k < 3; k++) bent[i + k] = sum[i + k] * STEP
         const matrices = skinMatrices(rest, world)
         relax(area, positions, skinIndex, skinWeight, matrices, bent, blend(matrices, skinIndex, skinWeight, blended, turns))

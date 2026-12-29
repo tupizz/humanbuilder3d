@@ -26,6 +26,9 @@ export function stacked(geometry: THREE.BufferGeometry, all: Uint32Array[][]): (
 /** Height on the screen, in pixels, below which a person goes over to the next version, and above which they come back. */
 export const SWITCH = [{ under: 560, over: 620 }, { under: 125, over: 145 }] as const
 
+/** How many of the finest steps of `refold` each version folds the skin by at once: a sixth of a pixel at most, for half of the additions. One number for each version, because another step moves nearly every shape. */
+export const GRAIN = [1, 8, 32] as const
+
 /** Folds and cloth of whoever is small may lie this many pixels from where they belong before they are worked out again. */
 const SLACK = 0.5
 /** Everybody has a turn once in so many frames, in which they already go at three quarters of that: people in step would otherwise all need it in the same frame. */
