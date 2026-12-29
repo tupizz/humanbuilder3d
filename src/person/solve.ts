@@ -6,6 +6,7 @@ import { bone } from '../body/skeleton.ts'
 import { female, male, type Measure } from './anthropometry.ts'
 import { BODY_TABLE } from './bodyTable.ts'
 import { clamp, mix, weightOf, type Person } from './person.ts'
+import { patternAdds } from './pattern.ts'
 import { bendOf, carried, type Bend } from './posture.ts'
 import { createRng } from './rng.ts'
 import { targets, usualFat, type Measures } from './targets.ts'
@@ -133,7 +134,7 @@ export function tape(name: Ring, x: Float64Array, slope?: Float64Array, widening
  * What the tape should say: ring, the survey's name for it, what the flexed or lower tape of the survey adds, and how
  * tightly it holds, 1 being the spread that real people of one height and weight have.
  */
-const ASK: [Ring, 'chestcircumference' | 'waistcircumference' | 'buttockcircumference' | 'thighcircumference' | 'lowerthighcircumference' | 'calfcircumference' | 'bicepscircumferenceflexed' | 'forearmcircumferenceflexed' | 'wristcircumference' | 'anklecircumference', number, number][] = [
+const ASK: [Exclude<Ring, 'neck' | 'flank' | 'palm'>, 'chestcircumference' | 'waistcircumference' | 'buttockcircumference' | 'thighcircumference' | 'lowerthighcircumference' | 'calfcircumference' | 'bicepscircumferenceflexed' | 'forearmcircumferenceflexed' | 'wristcircumference' | 'anklecircumference', number, number][] = [
   ['chest', 'chestcircumference', 1, 0.52],
   ['waist', 'waistcircumference', 1, 0.26],
   ['seat', 'buttockcircumference', 1, 0.45],
@@ -170,14 +171,15 @@ const AGED: Partial<Record<Ring, (p: Person) => number>> = { chest: YEARS.chest,
 const PULLED: typeof AGED = { waist: PULL.waist, seat: PULL.seat, thigh: PULL.thigh, lowerThigh: (p) => PULL.thigh(p) * 0.6 }
 
 export function askedSizes(p: Person): { ring: Ring; want: number; give: number }[] {
-  const weight = weightOf(p), root = Math.sqrt(weight / p.height), extraKg = (p.fat - usualFat(weight / p.height ** 2, p.sex)) * weight, pattern = p.fatPattern - mix(0.25, 0.75, p.sex)
+  const weight = weightOf(p), root = Math.sqrt(weight / p.height), extraKg = (p.fat - usualFat(weight / p.height ** 2, p.sex)) * weight, pattern = 0.5 - mix(0.25, 0.75, p.sex)
   return ASK.map(([ring, name, factor, tight]) => {
     const size = (m: Measure) => m.fit[0] + m.fit[1] * p.height + (m.fit[2] ?? 0) * root
     let want = mix(size(female[name]), size(male[name]), p.sex) * factor
     // a kilo of muscle that becomes fat at the same weight adds 1.4 cm there
     // and the leanest of the survey are never slimmer than the share of their height
-    if (ring === 'waist') want = Math.max(want + SOFT * Math.tanh((extraKg * 0.014 + pattern * 0.14) / SOFT), p.height * mix(0.411, 0.4, p.sex))
+    if (ring === 'waist') want = Math.max(want + SOFT * Math.tanh((extraKg * 0.014 + pattern * 0.14) / SOFT) + patternAdds(p, 'waist'), p.height * mix(0.411, 0.4, p.sex))
     if (ring === 'seat') want -= pattern * 0.08
+    if (ring !== 'waist') want += patternAdds(p, ring)
     want += Math.max(0, -extraKg) * (PER_KILO[ring] ?? 0)
     want += AGED[ring]?.(p) ?? 0
     return { ring, want, give: mix(female[name].res, male[name].res, p.sex) * tight }
@@ -185,7 +187,7 @@ export function askedSizes(p: Person): { ring: Ring; want: number; give: number 
 }
 const chestDepth = (p: Person) => {
   const root = Math.sqrt(weightOf(p) / p.height), size = (m: Measure) => m.fit[0] + m.fit[1] * p.height + (m.fit[2] ?? 0) * root
-  return mix(size(female.chestdepth), size(male.chestdepth), p.sex) + YEARS.chestDepth(p)
+  return mix(size(female.chestdepth), size(male.chestdepth), p.sex) + YEARS.chestDepth(p) + patternAdds(p, 'chestDeep')
 }
 
 /** The second number is what most tells a woman's body from a man's: the seed leaves its middle only a little. */
@@ -328,21 +330,23 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
     return (back('ribsFront') - (back('chestFront') + back('navelFront')) / 2) * scale
   }
   // the leanest people of the survey are never narrower or flatter at the navel than this
-  const waist = { wide: Math.max(asked.breadth.waist, p.height * mix(0.1455, 0.1475, p.sex)), deep: Math.max(asked.depth.waist, p.height * mix(0.103, 0.097, p.sex)) }
+  const waist = { wide: Math.max(asked.breadth.waist + patternAdds(p, 'waistWide'), p.height * mix(0.1455, 0.1475, p.sex)), deep: Math.max(asked.depth.waist + patternAdds(p, 'waistDeep'), p.height * mix(0.103, 0.097, p.sex)) }
+  // the further the pattern is from its middle, the harder the tapes pull and the closer the shape stays to the seed's
+  const far = Math.abs(2 * p.fatPattern - 1), firm = 1 + far / 2
   for (let round = 0; round < 4; round++) {
     hands()
     A.fill(0)
     for (let a = 0; a < N; a++) {
-      const w = 1 / freedom(FREE[a]) ** 2
+      const w = (FREE[a] <= BODY ? 1 + far : 1) / freedom(FREE[a]) ** 2
       A[a * N + a] = w
       r[a] = w * (seed[FREE[a]] - x[FREE[a]])
     }
     for (const goal of goals) {
       slope.fill(0)
       const { girth, wide, deep } = tape(goal.ring, x, slope, widening, deepening)
-      pull((goal.want + (PULLED[goal.ring]?.(p) ?? 0)) / scale - girth, goal.give / scale, slope)
+      pull((goal.want + (PULLED[goal.ring]?.(p) ?? 0)) / scale - girth, goal.give / firm / scale, slope)
       if (goal.ring === 'seat') {
-        pull((asked.breadth.hip - HIP_BELOW) / scale - wide, GIVE.breadth / scale, widening)
+        pull((asked.breadth.hip + patternAdds(p, 'seatWide') - HIP_BELOW) / scale - wide, GIVE.breadth / scale, widening)
         pull(asked.depth.buttock / scale - deep, GIVE.depth / scale, deepening)
       }
       if (goal.ring === 'waist') {
@@ -350,9 +354,9 @@ export function solve(p: Person, asked: Measures = targets(p)): Solution {
         pull((waist.deep + FURROW) / scale - deep, GIVE.depth / scale, deepening)
       }
     }
-    // the ribs are bone: they never draw in to a point over the waist
+    // the ribs are bone: they never draw in to a point over the waist, and follow three quarters of what the pattern does there
     const { wide } = tape('flank', x, undefined, widening)
-    pull((waist.wide * mix(0.89, 1.02, p.sex)) / scale - wide, GIVE.ribs / scale, widening)
+    pull(((waist.wide - patternAdds(p, 'waistWide') / 4) * mix(0.89, 1.02, p.sex)) / scale - wide, GIVE.ribs / scale, widening)
     hold([['bust', 0, 0, 1], ['back', 0, 0, -1]], chestDepth(p) + 0.01 * size, mix(0.007, 0.012, p.sex))
     if (woman) hold([['bust', 0, 0, 1], ['chestFront', 0, 0, -1]], 0.019 + 0.004 * size, 0.003 / woman)
     // the line of the front: straight from the ribs to the navel, or hanging out below them
