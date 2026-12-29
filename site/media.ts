@@ -39,13 +39,39 @@ const webp = (name: string, png: Buffer, quality = 82) => {
   execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', '-alpha_q', '60', from, '-o', join(out, name)])
   rmSync(dir, { recursive: true })
 }
+/** Pictures of one width, one under the other. */
+function stack(rows: Buffer[]): Buffer {
+  if (rows.length === 1) return rows[0]
+  const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), files = rows.map((row, i) => { const file = join(dir, `${i}.png`); writeFileSync(file, row); return file })
+  const whole = execFileSync('ffmpeg', ['-loglevel', 'error', ...files.flatMap((f) => ['-i', f]), '-filter_complex', `vstack=inputs=${rows.length}`, '-f', 'image2pipe', '-c:v', 'png', '-'], { maxBuffer: 1e8 })
+  rmSync(dir, { recursive: true })
+  return whole
+}
+/** Pictures of one height, one beside the other, with thin lines over all of them: `[x, y, width, height]` in pixels. */
+function beside(columns: Buffer[], lines: number[][] = []): Buffer {
+  const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), files = columns.map((column, i) => { const file = join(dir, `${i}.png`); writeFileSync(file, column); return file })
+  const draw = lines.map((l) => `,drawbox=${l.map(Math.round).join(':')}:white@0.75:fill`).join('')
+  const whole = execFileSync('ffmpeg', ['-loglevel', 'error', ...files.flatMap((f) => ['-i', f]), '-filter_complex', `hstack=inputs=${columns.length}${draw}`, '-f', 'image2pipe', '-c:v', 'png', '-'], { maxBuffer: 1e8 })
+  rmSync(dir, { recursive: true })
+  return whole
+}
+interface Near { bone: string; move: [number, number, number]; /** metres of the world in the picture, from top to bottom */ height: number; side: number; /** height of the picture on the page */ tall: number; hold?: boolean; who?: object; ends?: unknown[]; /** the low end is measured here and drawn on both */ line?: { bone: string; down: number; across?: boolean } }
+/** What changes little or in a small place: each end is photographed alone, from the same distance. */
+const NEAR: Record<string, Near> = {
+  'proportions.hands': { bone: 'hand_l', move: [0, -0.085, 0.01], height: 0.29, side: 90, tall: 170 },
+  'proportions.feet': { bone: 'foot_l', move: [0, 0, 0.055], height: 0.36, side: 90, tall: 170 },
+  'proportions.shoulders': { bone: 'spine_03', move: [0, 0.02, 0], height: 0.66, side: 0, tall: 190, line: { bone: 'upperarm_l', down: 0.05, across: true } },
+  'proportions.hips': { bone: 'pelvis', move: [0, -0.02, 0], height: 0.66, side: 0, tall: 190, line: { bone: 'thigh_l', down: 0, across: true } },
+  'proportions.arms': { bone: 'pelvis', move: [0, 0.03, 0], height: 1.08, side: 0, tall: 240, line: { bone: 'middle_03_l', down: 0.025 } },
+  'proportions.neck': { bone: 'neck_01', move: [0, 0.05, 0.03], height: 0.34, side: 20, tall: 170, hold: true },
+}
 /** `[options, x, facing]` for each person, then where the camera looks. */
 const SCENES: Record<string, { size: [number, number]; people: unknown[]; look: [number[], number, number] }> = {
   bodies: {
     size: [1440, 720],
     people: [
       [{ seed: 21, sex: 'female', height: 1.52, weight: 47, age: 71 }, -1.65],
-      [{ seed: 12, sex: 'male', height: 1.93, weight: 84, age: 27 }, -0.85],
+      [{ seed: 15, sex: 'male', height: 1.93, weight: 84, age: 27 }, -0.85],
       [{ seed: 7, sex: 'female', height: 1.68, weight: 64 }, 0],
       [{ seed: 33, sex: 'male', height: 1.74, weight: 118, age: 45 }, 0.9],
       [{ seed: 5, sex: 'female', height: 1.8, weight: 72, age: 22 }, 1.75],
@@ -139,24 +165,46 @@ try {
     await page.close()
   }
   // one person at both ends of every option, or with every value of it, side by side
-  if (wants('options')) {
+  if (wants('options') || wanted.some((w) => w.startsWith('option-'))) {
+    const asked = (name: string) => wants('options') || wanted.includes(`option-${name}`)
     const base = { seed: 7, sex: 'female', age: 34, height: 1.68, hair: { style: 'pixie' } } as const, man = { seed: 12, sex: 'male', age: 34, hair: { style: 'crop' } } as const
     const HEAD = /^(age|proportions\.(head|neck)|skin|origins|hair)/
     for (const { name, female, values } of describe().person as { name: string; female?: [number, number]; values?: string[] }[]) {
-      if (name === 'seed' || name === 'hair.style' || name === 'skin.freckles') continue
-      const [low, high] = weightLimits(createPerson(base)), ends: unknown[] = name === 'weight' ? [Math.ceil(low), Math.floor(high)] : (values ?? female ?? [0, 1])
+      // freckles are not drawn yet, and nobody sees the tan or the place of the fat in a picture, nor what an origin does by one person
+      if (name === 'seed' || name === 'hair.style' || name === 'skin.freckles' || name === 'skin.tan' || name === 'fatPattern' || name.startsWith('origins.') || !asked(name)) continue
+      const [low, high] = weightLimits(createPerson(base)), ends: unknown[] = name === 'weight' ? [Math.ceil(low), Math.floor(high)] : (name === 'skin.blood' ? [0.3, 0.7] : values ?? female ?? [0, 1])
       const people = ends.map((value) => {
-        const [part, inner] = name.split('.'), who: Record<string, unknown> = { ...(name === 'hair.beard' ? man : base) }
-        if (part === 'origins') who.origins = value ? { [inner]: 1 } : Object.fromEntries(['europe', 'africa', 'americas', 'eastAsia', 'westAsia'].filter((o) => o !== inner).map((o) => [o, 1]))
-        else if (name === 'hair.color' || name === 'hair.beard') who.hair = { ...(who.hair as object), [inner]: value }
-        else who[part] = inner ? { [inner]: value } : value
+        const [part, inner] = name.split('.'), who: Record<string, unknown> = { ...(name === 'hair.beard' ? man : base), ...NEAR[name]?.who }
+        if (name === 'hair.color' || name === 'hair.beard') who.hair = { ...(who.hair as object), [inner]: value }
+        else who[part] = inner ? { ...(who[part] as object), [inner]: value } : value
         return who
       })
-      const head = HEAD.test(name), apart = head ? 0.27 : 0.86, wide = head ? 150 : 170, high_ = head ? 200 : 330
-      const page = await open(people.length * wide, high_)
-      await page.evaluate(`STUDIO.stand(${JSON.stringify(people.map((who, i) => [who, (i - (people.length - 1) / 2) * apart]))}, ${JSON.stringify(head ? [null, 0.36, 0] : name === 'height' ? [[0, 0.95, 0], 2.2, 0] : [[0, 0.83, 0], 1.9, 0])})`)
-      await page.waitForTimeout(1200)
-      webp(`option-${name}.webp`, await page.screenshot(), 78)
+      const near = NEAR[name]
+      if (near) {
+        const page = await open(170, near.tall), ends: Buffer[] = [], lines: number[][] = []
+        for (const [i, who] of people.entries()) {
+          const [row] = await page.evaluate<number[]>(`STUDIO.part(${JSON.stringify(who)}, ${JSON.stringify({ ...near, hold: near.hold && i > 0, marks: near.line ? [near.line.bone] : [] })})`)
+          await page.waitForTimeout(1200)
+          ends.push(await page.screenshot())
+          if (i || !near.line) continue
+          const at = row + near.line.down / near.height, high = near.tall * 2
+          if (!near.line.across) lines.push([0, at * high, 680, 2])
+          else for (const x of await page.evaluate<number[]>(`STUDIO.ends(${JSON.stringify((await cut(page)).toString('base64'))}, ${at})`)) for (const from of [0, 340]) lines.push([from + x * 340, (at - 0.1) * high, 2, 0.2 * high])
+        }
+        webp(`option-${name}.webp`, beside(ends, lines), 82)
+        await page.close()
+        continue
+      }
+      // every picture is 340 wide on the page: more than two people stand in rows, each row photographed alone so that it is centred
+      const head = HEAD.test(name), apart = head ? 0.27 : 0.86, columns = people.length === 4 ? 2 : Math.min(people.length, 3), width = columns * 170
+      const page = await open(width, head ? 225 : 330, 680 / width), rows: Buffer[] = []
+      for (let from = 0; from < people.length; from += columns) {
+        const row = people.slice(from, from + columns)
+        await page.evaluate(`STUDIO.stand(${JSON.stringify(row.map((who, i) => [who, (i - (row.length - 1) / 2) * apart]))}, ${JSON.stringify(head ? [null, 0.36, 0] : name === 'height' ? [[0, 0.95, 0], 2.2, 0] : [[0, 0.83, 0], 1.9, 0])})`)
+        await page.waitForTimeout(1200)
+        rows.push(await page.screenshot())
+      }
+      webp(`option-${name}.webp`, stack(rows), 78)
       await page.close()
     }
   }

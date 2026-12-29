@@ -33,6 +33,15 @@ const heads = (): [number, number, number] => {
   }
   return sum.divideScalar(people.humans.size).add(new THREE.Vector3(0, 0.05, 0.02)).toArray()
 }
+/** Where a bone of whoever stands here is. */
+const boneAt = (name: string): THREE.Vector3 => {
+  let found: THREE.Object3D | undefined
+  people.object.updateMatrixWorld(true)
+  people.object.traverse((o) => void (found ??= o instanceof THREE.SkinnedMesh ? o.skeleton.bones.find((b) => b.name === name) : undefined))
+  if (!found) throw new Error(`nobody here has the bone ${name}`)
+  return found.getWorldPosition(new THREE.Vector3())
+}
+let held: [number, number, number] | undefined
 const FILMS: Record<string, () => Promise<void>> = {
   async walk() {
     follow = await people.add({ seed: 12, sex: 'male', height: 1.82, weight: 80, hair: { style: 'crop' } })
@@ -69,10 +78,34 @@ Object.assign(window, { STUDIO: {
     await people.add({ seed })
   },
   async stand(list: [PersonOptions, number, Clothes?][], [at, height, side]: [[number, number, number] | null, number, number]) {
+    for (const human of people.humans.values()) people.remove(human)
+    // time stands until all are here: whoever came first would blink by then
+    still = true
     for (const [who, x, clothes] of list) await people.add(who, { at: [x, 0, 0], clothes })
     studio.look(at ?? heads(), height, side)
     calm()
     studio.look(at ?? heads(), height, side)
+  },
+  /** One person alone, seen near one bone. With `hold` the camera stays where the last one had it. Answers how far down the picture each bone of `marks` is, from 0 to 1. */
+  async part(who: PersonOptions, { bone, move, height, side, hold, marks = [] }: { bone: string; move: [number, number, number]; height: number; side: number; hold?: boolean; marks?: string[] }) {
+    for (const human of people.humans.values()) people.remove(human)
+    still = true
+    await people.add(who)
+    // the eyes go to the camera, so it is there before they settle
+    studio.look([0, 1.5, 0], height, side)
+    calm()
+    const at = boneAt(bone)
+    if (!hold || !held) held = [at.x + move[0], at.y + move[1], at.z + move[2]]
+    studio.look(held, height, side)
+    await drawn()
+    return marks.map((name) => (1 - boneAt(name).project(camera).y) / 2)
+  },
+  /** From the middle of the picture outwards, where the clothes end in one row of it, at the air or at a bare arm: both from 0 to 1. */
+  async ends(cutOut: string, row: number) {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${cutOut}`)).blob()), to = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+    to.drawImage(image, 0, 0)
+    const { data } = to.getImageData(0, Math.round(row * image.height), image.width, 1), dressed = (x: number) => data[x * 4 + 3] > 128 && data[x * 4] < data[x * 4 + 1] * 1.15, end = (step: number) => { let x = image.width >> 1; while (x > 0 && x < image.width - 1 && dressed(x)) x += step; return x / image.width }
+    return [end(-1), end(1)]
   },
   async head(who: PersonOptions, side: number, height: number) {
     for (const human of people.humans.values()) people.remove(human)
