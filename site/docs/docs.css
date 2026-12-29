@@ -55,8 +55,28 @@ th, td { padding: 10px 20px 10px 0; text-align: left; vertical-align: top; borde
 td:nth-child(2) { min-width: 15em; }
 tr:has(+ .seen) td { border-bottom: 0; }
 .seen td { padding-top: 0; }
-.seen img { border-radius: 10px; }
+.seen img { width: 340px; height: auto; border-radius: 10px; background: var(--raised); }
+.values { display: grid; grid-template-columns: repeat(var(--of), 1fr); width: 340px; max-width: 100%; margin-top: 6px; color: var(--soft); font: 12px/1.4 var(--mono); text-align: center; }
+.options :is(th, td) { padding-right: 12px; }
+.options :is(th, td):last-child { padding-right: 0; }
+.options td:nth-child(2) { min-width: 14.4em; }
+.options td:nth-child(5) { min-width: 9.4em; }
 th { font-weight: 650; }
+:is(th, td:first-child) > code, .short { white-space: nowrap; }
+@media (max-width: 699px) {
+  th, td, td:nth-child(2) { min-width: 0; padding-right: 14px; }
+  th:last-child, td:last-child { padding-right: 0; }
+  .options :is(table, tbody) { display: block; }
+  .options thead, .options td:empty, .options .same { display: none; }
+  .options tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .options tr:has(+ .seen) { padding-bottom: 10px; border-bottom: 0; }
+  .options tr.seen { padding-top: 0; }
+  .options td, .options td:nth-child(2), .options td:nth-child(5) { min-width: 0; padding: 0; border: 0; overflow-wrap: break-word; }
+  .options td:nth-child(n + 3) { color: var(--soft); font-size: 14px; }
+  .options td:nth-child(2) { order: 1; width: 100%; }
+  .options :is(.list, .long, td:nth-child(5)) { order: 2; width: 100%; }
+  .options :is(.long, td:nth-child(5))::before { content: attr(data-name) ': '; }
+}
 .after { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; max-width: 46rem; margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); }
 .after a { display: inline-flex; align-items: center; min-height: 44px; }
 .after a:last-child { color: var(--soft); }

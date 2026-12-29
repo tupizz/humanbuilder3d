@@ -28,6 +28,8 @@ export function lead(to: string, from: string, lang: Lang, md = false): string {
 /** Width and height of a WebP picture without alpha. */
 const size = (webp: Buffer) => [webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff]
 
+/** What stands in a picture when it is not both ends of the range: said under it, one for each column. */
+const SHOWN: Record<string, string[]> = { 'skin.blood': ['0.3', '0.7'] }
 export interface Part { depth: number; id: string; text: string }
 export interface Page { title: string; about: string; html: string; parts: Part[]; /** what the search reads, by heading */ words: { id: string; text: string; body: string }[] }
 
@@ -37,8 +39,9 @@ export function render(file: string, lang: Lang): Page {
   const seen = (option: string, range: string, columns: number) => {
     const name = option.replace(/`/g, ''), picture = `site/media/option-${name}.webp`
     if (!/^[\w.]+$/.test(name) || !file.endsWith('parameters.md') || !existsSync(join(root, picture))) return ''
-    const [width, height] = size(readFileSync(join(root, picture)))
-    return `<tr class="seen"><td colspan="${columns}"><img src="/${picture}" alt="${escape(`${name}: ${range.replace(/`/g, '')}`)}" width="${width / 2}" height="${height / 2}" loading="lazy" /></td></tr>`
+    const [width, height] = size(readFileSync(join(root, picture))), shown = SHOWN[name], values = shown?.join(', ') ?? range.replace(/`/g, '')
+    const under = shown ? `<div class="values" style="--of: ${shown.length}">${shown.map((v) => `<span>${v}</span>`).join('')}</div>` : ''
+    return `<tr class="seen"><td colspan="${columns}"><img src="/${picture}" alt="${escape(`${name}: ${values}`)}" width="${width / 2}" height="${height / 2}" loading="lazy" />${under}</td></tr>`
   }
   const marked = new Marked({
     renderer: {
@@ -55,8 +58,16 @@ export function render(file: string, lang: Lang): Page {
       },
       image: ({ href, text }) => `<img src="${/^https?:/.test(href) ? href : `/${relative(root, join(root, dirname(file), href))}`}" alt="${escape(text)}" loading="lazy" />`,
       table(token) {
-        const row = (cells: typeof token.header, tag: string) => `<tr>${cells.map((c) => `<${tag}>${this.parser.parseInline(c.tokens)}</${tag}>`).join('')}</tr>`
-        return `<div class="table" tabindex="0"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((r) => row(r, 'td') + seen(r[0].text, r[2]?.text ?? '', token.header.length)).join('')}</tbody></table></div>`
+        // on a phone an option is a small block: what does not fit beside its name goes below, and what the page already said for all of them is left out
+        const wide = token.header.length > 3, kind = (text: string, i: number) => (!wide ? (i && text.length < 9 ? 'short' : '') : i === 2 && text.includes('`') ? 'list' : i === 3 && text.length > 12 ? 'long' : i === 4 && text === 'from the seed' ? 'same' : '')
+        const row = (cells: typeof token.header, tag: string) => `<tr>${cells.map((c, i) => {
+          const how = tag === 'td' ? kind(c.text, i) : '', before = tag === 'td' && i ? kind(cells[i - 1].text, i - 1) : ''
+          // a list of values has no unit, and takes its place
+          if (before === 'list' && !c.text) return ''
+          const inside = this.parser.parseInline(c.tokens), text = how === 'list' ? inside.replace(/<code>[^<]*<\/code>,/g, '<span class="short">$&</span>') : inside
+          return `<${tag}${how && ` class="${how}"`}${how === 'list' && !cells[i + 1]?.text ? ' colspan="2"' : ''}${wide && tag === 'td' && i > 2 ? ` data-name="${escape(token.header[i].text)}"` : ''}>${text}</${tag}>`
+        }).join('')}</tr>`
+        return `<div class="table${wide ? ' options' : ''}" tabindex="0"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((r) => row(r, 'td') + seen(r[0].text, r[2]?.text ?? '', token.header.length)).join('')}</tbody></table></div>`
       },
     },
   })
