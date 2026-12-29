@@ -1,4 +1,6 @@
 /** One recorded piece, fitted to a leg, a side and a speed; and what a source of movement says at one moment. */
+import type { Quat } from '../../body/quat.ts'
+import type { Grasp } from './handed.ts'
 import { planted, type FootShape } from '../feet.ts'
 import type { Block } from './hand.ts'
 import type { Ask } from '../ask.ts'
@@ -26,7 +28,7 @@ const LEANS = [5, 8] as const
 /** a bent thigh as fingers feel it: round about the line from `from` along `line`, and as far from it as `high` says at each `at`, metres; `loose` tells one hand from another, -1 to 1 */
 export interface Lap { from: Vec3; line: Vec3; at: number[]; high: number[]; loose: number }
 /** a hand on something: where the palm touches, away from the thing, along the fingers; `weight` is how far the arm has given itself to it */
-export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3; /** what the fingers lie on */ over?: Lap; /** what they close round */ box?: Block }
+export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3; /** what the fingers lie on */ over?: Lap; /** what they close round */ box?: Block; /** or how they are closed already, and how far */ shut?: { fingers: [name: string, turn: (share: number) => Quat][]; share: number } }
 /** hips, trunk, head and arms in the world, by name; angles in radians */
 export type Body = Record<string, number>
 export interface Stand { x: number; z: number; yaw: number }
@@ -453,6 +455,10 @@ export class Playing implements Source {
   }
   get laden() {
     return false
+  }
+  /** what is in one hand, taken and not about to be laid down: how that has it, and how far aside of the own weight */
+  get single(): { grasp: Grasp; off: number } | undefined {
+    return undefined
   }
   /** how long the hands have been on their way to where they carry it, seconds after the body came to rest: see `shifted` */
   get moved() {

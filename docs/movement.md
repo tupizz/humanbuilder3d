@@ -12,7 +12,7 @@ Turning on the spot, and waiting, still take it from the engine's own formulas.
 | `src/motion/real/people.ts` | What the page moves. It has the surface of the engine and chooses what leads: the learned gait, a recorded piece, or the engine where nothing is learned yet. |
 | `src/motion/real/learned.ts`, `gait.ts` | The learned walk and run: curves for this sex, age, height, build and speed, on the engine's footsteps. |
 | `src/motion/real/piece.ts` | First steps and stops: fourteen short pieces, mirrored, turned and bent to the feet that are there. |
-| `src/motion/real/acting.ts`, `doing.ts`, `shoulder.ts`, `squat.ts`, `hand.ts` | What is done standing: crouch, lift a box, pick up something light. Feet and hands are solved by us, the way of the body is recorded. |
+| `src/motion/real/acting.ts`, `doing.ts`, `shoulder.ts`, `handed.ts`, `squat.ts`, `hand.ts` | What is done standing: crouch, lift a box, pick up something light. Feet and hands are solved by us, the way of the body is recorded. |
 | `src/motion/real/known.ts` | What is known of people so far, shared by everybody on the page. It fetches the rest the first time somebody needs it. |
 | `src/motion/real/data/` | The curves, in five files. |
 | `src/motion/moves.ts` | The one door: `curves(files)` for the curves everybody shares, `move(rig, person, curves)` for somebody who moves. |

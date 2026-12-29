@@ -99,6 +99,21 @@ They are not a measure of a box, nor of adults.
 - To be set down the box goes the same way back before the belly, and to the floor from there.
 - It may be 0.8 of the arm long at most: 40 centimetres for a woman of 1.50 metres, 44 for the one of 75 in our tests.
 
+## Something light in one hand
+
+The ten people above also walked with 11.3 kg in one hand, and what that did to them is what a lighter thing does to ours, by its share of the weight.
+How they pick it up comes from one recording of somebody who takes something from the floor, and for those who keep both feet down from two of the lifts.
+The hand, the way of the arm, and setting it down again are our choice.
+
+- The arm that has it swings less: a third of the usual at 11.3 kg, four fifths at 5 kg, and with a ball nobody sees a difference. The chest turns less on the hips and the free arm goes out by up to 3.3 degrees.
+- The ten did not agree on leaning to the side, from 2.5 degrees one way to 2.2 the other. Ours lean away from the load by up to 2.5, and the hips do the rest until both weights are over the feet.
+- The arm with it hangs further out, so that nothing touches the thigh: 5.5 degrees for a ball of 7 centimetres.
+- Something round goes into the palm. Something with sides is taken from above, fingers down one side and thumb down the other, on a hand laid back by 38 degrees, and it stays in the hand as it was taken.
+- `asks('pick', thing)` takes it with the right hand and `asks('pick', thing, 'l')` with the left one. `putDown()` sets it on the floor before the feet, and somebody who walks stops first.
+- Whoever has it walks, turns, runs, takes the stairs and stops. They do not crouch or take a second thing until it is down, and the error says so.
+- Refused with the limit of this person in the error: more than 5 kg or 8 % of the own weight, wider than the hand goes round (9 to 11 centimetres), longer than 35 centimetres, and too flat for the thumb to get down to (below 6 to 8 centimetres, unless it is round). A phone or a sheet of paper on the floor is therefore refused.
+- On the skin of five people the hand is pressed by 3 to 7 mm where it holds, and nothing else touches the thing in a walk or a run. The nearest was 11 mm, on a runner of 1.50 metres. Clothes were not measured.
+
 ## From being asked to setting it down
 
 All of this is our choice too: we have no recording of somebody who sets a box down that we may use.

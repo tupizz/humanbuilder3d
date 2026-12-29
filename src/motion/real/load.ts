@@ -14,10 +14,14 @@ const MOST = 1.3
 export interface Lifts { mass: number; share: number }
 /** Until told otherwise: the limit NIOSH recommends for work in the best of cases, which many people can lift more than, and for somebody light a share that is our choice. */
 export const LIFTS: Lifts = { mass: 23, share: 0.37 }
+/** And in one hand, our choice: `pick` is for what is light. */
+export const LIGHT: Lifts = { mass: 5, share: 0.08 }
 export const heaviest = (weight: number, { mass, share }: Lifts) => Math.min(mass, share * weight)
 
 /** How much a load of `mass` changes somebody of `weight`, 1 for those who were measured. */
 export const burden = (mass: number, weight: number) => Math.min(MOST, mass / weight / CARRIED)
+/** The same for something in one hand: theirs was 11.3 kg there. */
+export const inOne = (mass: number, weight: number) => (burden(mass, weight) * 13.6) / 11.3
 /** How much less time and speed a load leaves, shares. */
 export interface Change { time: number; speed: number }
 export const FREE: Change = { time: 0, speed: 0 }

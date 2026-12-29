@@ -1,5 +1,5 @@
 /** The hand of the learned body as its own bones lie: which way its fingers and its palm look, and the angles that turn it as asked. */
-import { axisAngle, inverse, mul, rotate, type Quat } from '../../body/quat.ts'
+import { axisAngle, between, inverse, mul, rotate, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import type { Rig } from '../solver.ts'
 import { BODY_TABLE } from '../../person/bodyTable.ts'
@@ -19,6 +19,13 @@ export function handFrame(rig: Rig, side: 'l' | 'r'): { d: Vec3; u: Vec3; palm: 
   const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
   const fingers = less(at('middle_01'), at('hand')), d = unit(fingers), u = unit(cross(d, less(at('pinky_01'), at('index_01'))))
   return { d, u: side === 'l' ? u : (u.map((v) => -v) as Vec3), palm: Math.hypot(...fingers) * LONG }
+}
+
+/** How a hand that is `h` at rest is turned for its fingers to point `along` and its back to look `out`. */
+export function turnOf(h: { d: Vec3; u: Vec3 }, along: Vec3, out: Vec3): Quat {
+  // from the frame of the resting hand to the asked one, by way of the upright frame of a hand that points down
+  const first = between(h.d, along), back = rotate(first, h.u), sin = cross(back, out).reduce((a, v, k) => a + v * along[k], 0), cos = back.reduce((a, v, k) => a + v * out[k], 0)
+  return mul(axisAngle(along, Math.atan2(sin, cos)), first)
 }
 
 /** Forearm and wrist for a hand turned to `hand` on a forearm turned to `fore`, both in the world: the way src/body/learnedJoints.ts composes them, undone. */
@@ -121,4 +128,35 @@ export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Bloc
       return [`${digit}_0${k + 1}_${side}`, (share) => axisAngle(axis as unknown as Vec3, share * (angle * deg - bend))]
     })
   })
+}
+
+/** How far the thumb goes from where it lies at rest to stand against the fingers, degrees, and how it is searched: turns of its first bone, and bends of the other two. */
+const AGAINST = { most: 62, steps: [12, 24, 36, 48, 62], ways: 16, bends: [-8, 8, 24, 40] }
+/** The way the thumb is turned that stands against the fingers of a hand which takes a box between them: its last bone lies on the side that looks at `face`, about `high` over the middle. */
+export function opposed(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Block, face: Vec3, high: number): [name: string, turn: (share: number) => Quat][] {
+  const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], half = PAD * handFrame(rig, side).palm * 1.15, limb = BODY_TABLE.limbs[side].fingers.thumb, c = Math.cos(box.yaw), s = Math.sin(box.yaw)
+  const joints = [1, 2, 3].map((k) => at(`thumb_0${k}`)), long = [less(joints[1], joints[0]), less(joints[2], joints[1])], bones = [...long, long[1].map((v) => v * LAST) as Vec3], from = wrist.map((v, k) => v + rotate(hand, less(joints[0], at('hand')))[k]) as Vec3
+  const seen = (p: Vec3): Vec3 => { const [x, y, z] = less(p, box.at); return [x * c - z * s, y, x * s + z * c] }
+  const air = (p: Vec3) => { const o = seen(p).map((v, k) => Math.abs(v) - box.size[k] / 2); return Math.hypot(...o.map((v) => Math.max(0, v))) + Math.min(0, Math.max(...o)) - half }
+  // how far a point is before the side it is to lie on
+  const before = (p: Vec3) => { const q = less(p, box.at), on = q[0] * face[0] + q[1] * face[1] + q[2] * face[2]; return on - (Math.abs(face[0] * c - face[2] * s) > 0.5 ? box.size[0] : box.size[2]) / 2 - half }
+  const way = unit(bones[0]), aside = unit(cross(way, Math.abs(way[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), third = cross(way, aside)
+  let best = Infinity, found: Quat[] = []
+  for (const by of AGAINST.steps) for (let i = 0; i < AGAINST.ways; i++) {
+    const a = (i / AGAINST.ways) * 2 * Math.PI, first = axisAngle(aside.map((v, k) => v * Math.cos(a) + third[k] * Math.sin(a)) as Vec3, by * deg)
+    for (const two of AGAINST.bends) for (const three of AGAINST.bends) {
+      const turns = [first, axisAngle(limb[1].axis as unknown as Vec3, two * deg - limb[1].bend), axisAngle(limb[2].axis as unknown as Vec3, three * deg - limb[2].bend)]
+      let q = hand, p = from, cost = by * 0.00012 + (Math.abs(two - 8) + Math.abs(three - 8)) * 0.00004
+      const on: Vec3[] = []
+      turns.forEach((turn, k) => { q = mul(q, turn); const o = rotate(q, bones[k]), was = p; p = p.map((v, i) => v + o[i]) as Vec3; on.push(was.map((v, i) => (v + p[i]) / 2) as Vec3, p) })
+      for (const r of on) cost += 6 * Math.max(0, -air(r))
+      // the last bone lies on it, over its middle, and not over its edge
+      for (const r of on.slice(-2)) cost += Math.abs(before(r))
+      const tip = less(on.at(-1)!, box.at), along = tip[0] * -face[2] + tip[2] * face[0]
+      cost += 0.35 * Math.abs(along) + 0.25 * Math.abs(tip[1] - high)
+      if (cost < best) (best = cost), (found = turns)
+    }
+  }
+  const none: Quat = [0, 0, 0, 1], part = (q: Quat, k: number): Quat => { const v = none.map((n, i) => n + (q[i] * Math.sign(q[3] || 1) - n) * k), n = Math.hypot(...v); return v.map((x) => x / n) as Quat }
+  return found.map((turn, k) => [`thumb_0${k + 1}_${side}`, (share: number) => part(turn, share)])
 }

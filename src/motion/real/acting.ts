@@ -7,7 +7,7 @@
  */
 import { localRotations } from '../../body/joints.ts'
 import { forward, type World } from '../../body/pose.ts'
-import { rotate } from '../../body/quat.ts'
+import { rotate, ry, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import type { Ask } from '../ask.ts'
 import { planted, type FootShape } from '../feet.ts'
@@ -18,13 +18,15 @@ import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import { first, type Work } from './work.ts'
 import { below, gripOf, HANGS, handOn, placesOf, shifted, SHIFTS, sides, ROCKS, tipped } from './clasp.ts'
-import { handFrame } from './hand.ts'
+import { handFrame, turnOf } from './hand.ts'
+import { aside as besides, bears, beside, between, FIST, graspOf, inHand, type Grasp } from './handed.ts'
+import { inOne } from './load.ts'
 import { deg, gentle, other, SIDES, smooth, type Side } from './legs.ts'
 import { aside, during, FLESH, HEADS, HOIST, hoisted, hoistedHands, leaning, DEEP, LEANS, LEAVES, passes, THERE, turned, works, type Way } from './shoulder.ts'
 import { Playing, put, type Body, type Hold, type Look, type Lying, type Piece, type Place, type Recorded } from './piece.ts'
 
 /** A thing in the world: breadth, height and depth in metres, mass, its middle, and its turns about the vertical and forward. */
-export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; round?: boolean; /** where along it the hands below it are as it leaves the floor and as it is carried, of its depth from its middle */ place?: readonly [number, number] }
+export interface Thing { size: Vec3; mass: number; at: Vec3; yaw: number; roll: number; /** how it is turned in the world while one hand has it, instead of those two */ turn?: Quat; round?: boolean; /** where along it the hands below it are as it leaves the floor and as it is carried, of its depth from its middle */ place?: readonly [number, number] }
 
 const TAU = Math.PI * 2
 /** air between the body and what it carries, metres */
@@ -69,8 +71,6 @@ const OVER = 0.15
 const mean = (a: Vec3, b: Vec3) => a.map((v, k) => (v + b[k]) / 2) as Vec3
 /** Where the elbows go down there, out, down and back: over the knees of somebody who squats, nearly hanging for somebody who stoops. Higher up they hang. */
 const SQUAT = [0.95, -0.2, 0.05], STOOP = [0.62, 0.28, 0.38]
-/** a small round thing between thumb and fingers: its middle along the fingers, off the palm and towards the thumb, in palms, and how closed the hand is. Found on the skin. */
-const PINCH = { along: 1.15, off: 0.44, thumb: 0.02, fist: 0.05 }, HELD = { along: 0.75, off: 0.2, thumb: -0.04, fist: 0.05 }
 /** how far the trunk leans at most: the recorded stoops reached 88 to 96 degrees, and short arms round a wide box need a few more */
 const MOST = 102 * deg
 /** how low the hips come above the ankles for a lift, in legs: the recorded ones came to 0.46 to 0.53 with bent knees */
@@ -214,7 +214,7 @@ const TAKES = { each: 0.08, old: { down: 0.35, up: 0.18 } }
 /** One of the two recordings of a crouch begins with the hips already low, `bent` of the leg under their height at the end, and there somebody upright gets
  *  `bows` seconds more to come to it. The other begins upright, bows first and then went down in two thirds of the time of the first: it takes `slower` times as long. */
 const DROP = { bent: 0.16, bows: 0.5, slower: 1.35 }
-export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; /** the recording that is of */ by?: Recorded; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** which hand takes something light */ hand?: Side; /** the box goes on up to that shoulder */ up?: Side; /** set down instead of taken up */ down?: boolean; /** whoever walks with it takes the hands to where they set it down */ carried?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number; /** how high over the hips the box is carried */ stays?: number; /** the hands go below it */ under?: boolean; /** the best place along it that they get to */ place?: number; worn?: Worn }
+export interface Act { /** years */ age: number; /** drawn once for each person, seconds */ odd?: number; /** the same: how slow this person is, -1.6 to 1.6 */ calm?: number; /** the same: which hand goes first, and how long before the other */ lead?: number; piece: Piece; /** the recording that is of */ by?: Recorded; at: Place; leg: number; shape: FootShape; hands: Body; rest: Body; rig: Rig; thing?: Thing; /** the foot that may step out first */ free?: Side; /** the one hand that takes something light */ hand?: Side; /** the box goes on up to that shoulder */ up?: Side; /** set down instead of taken up */ down?: boolean; /** whoever walks with it takes the hands to where they set it down */ carried?: boolean; /** how deep a crouch, 1 for all of it */ depth?: number; /** how high over the hips the box is carried */ stays?: number; /** the hands go below it */ under?: boolean; /** the best place along it that they get to */ place?: number; worn?: Worn }
 
 /** Somebody who stays down, or upright with a box, our choice: seconds until they sway, degrees the back goes up with a breath, metres they sway aside and back: not ahead, where the ankles have no way left */
 const DOWN = { after: 0.7, breath: 1.3, aside: 0.004, back: 0.005 }
@@ -253,6 +253,14 @@ const NEAR = 0.05
 const EARLY = 0.42
 /** and how long before that somebody begins who sets it down, seconds */
 const SOON = 0.2
+/** something light leaves the floor before it goes aside, and comes to where it lies before it is down: so much of the first of its way */
+const LIFTS_OFF = 0.15
+/** a hand that takes something from above comes straight down from so high over it, metres, already that far closed */
+const ABOVE = 0.13, AJAR = 0.8, DOWNWARD: Vec3 = [0, -1, 0]
+/** and how far up the hand has it before the arm hangs again, metres: with a back that stays down it was drawn along the floor */
+const UPWARD = 0.3
+/** and something light, in one hand */
+const LAYS = 1.1
 /** and how many times as long as up it takes down, our choice: nobody was recorded who set one down */
 const EASY = 1.25
 
@@ -285,14 +293,17 @@ export class Acting extends Playing {
   private slow: number = 1
   /** the same for the way from the belly to a shoulder and back */
   private heaves = 1
+  /** the one hand that takes it, and how */
   private readonly hand: Side
+  readonly grasp?: Grasp
   private readonly free?: Side
   /** the way of the box in the frame of the piece: height and depth of its middle every so often */
   private way?: { from: number; to: number; x: number; y: number[]; z: number[]; grip: number; /** the hands go below it */ under: boolean; /** and where along it, as it leaves the floor and as it is carried */ place: number; stays: number; /** how far the elbows have bent on the way */ bent: number[] }
   private high = 0
   /** seconds a heavy box has been tipped on the floor for the hands to go below it */
   private tips = 0
-  private off?: Vec3
+  /** how far off the hand was as it closed */
+  private miss?: Vec3
   /** when the hands begin to go for the box, and when they are beside it */
   private come: { begin: number; side: number } = { begin: 0, side: 0 }
   private spot?: Vec3
@@ -326,10 +337,11 @@ export class Acting extends Playing {
     this.lags = lead < 0 ? { l: -apart, r: apart } : { l: apart, r: -apart }
     this.weighs.side = (a.odd ?? 0) < 0 ? -1 : 1
     const old = clamp((a.age - 50) / 25, 0, 1), own = 1 + TAKES.each * (a.calm ?? 0)
-    if (a.piece.kind === 'crouch' || a.thing?.round) this.takes = { down: own * (1 + TAKES.old.down * old), up: own * (1 + TAKES.old.up * old) }
+    if (a.piece.kind === 'crouch' || a.hand) this.takes = { down: own * (1 + TAKES.old.down * old), up: own * (1 + TAKES.old.up * old) }
     this.thing = a.thing
     this.free = a.free
     this.hand = a.hand ?? 'r'
+    if (a.hand && a.thing) this.grasp = graspOf(a.rig, a.hand, a.thing)
     this.room = new Room(a.rig, a.shape)
     const { piece } = this
     this.steps = !!a.free && piece.stands[a.free].length > 1
@@ -353,7 +365,7 @@ export class Acting extends Playing {
         while (this.extra < 0.7 && this.room.weight(this.bodyAt(piece.low, this.deep, this.extra), feet, yaw, [0, feet.l[1] + 0.4 * this.leg, middle + 0.35 * this.leg], 0) < middle + AHEAD) this.extra += 0.01
       }
     }
-    if (this.kind === 'lift' && a.thing?.round) {
+    if (this.kind === 'lift' && a.thing && this.grasp) {
       const { deep, extra, back, spot } = this.stoop(a.thing)
       Object.assign(this, { deep, extra, back })
       this.spot = spot
@@ -362,7 +374,7 @@ export class Acting extends Playing {
   /** What takes a while to work out: everything about what is taken. Nothing can be done with this before it is through. */
   *ready(a: Act): Work<this> {
     const { piece } = this
-    if (this.kind === 'lift' && a.thing && !a.thing.round) {
+    if (this.kind === 'lift' && a.thing && !this.grasp) {
       this.slow = this.heaves = 1 + 0.6 * smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.2)
       let plan: { deep: number; extra: number; back: number; way: NonNullable<Acting['way']> } | undefined
       // what is in the hands is set down with them where they took it, or further back where feet that stand otherwise by now do not let them get so far
@@ -380,18 +392,18 @@ export class Acting extends Playing {
       this.slow = Math.max(this.slow, fastest / mix(RISES[0], RISES[1], smooth((a.thing.mass / a.rig.measures.weight - 0.04) / 0.15)))
       this.near = from + step * y.findIndex((v) => v > y.at(-1)! - NEAR)
     }
-    if (this.kind === 'pick' && a.thing) {
+    if (this.kind === 'pick' && a.thing && this.grasp) {
       const S = this.hand.toUpperCase(), tip = 0.075
       // it lies where the recorded hand went down to, a little ahead of the wrist
       this.spot = [this.leg * piece.at('wristX' + S, piece.low), a.thing.size[1] / 2, this.leg * piece.at('wristZ' + S, piece.low) + tip]
       // the standing knee gives until the arm has the last of the way
-      const { along, out } = this.towards(0), off = this.pinched(along, out, this.room.palm, this.hand), wrist = this.spot.map((v, k) => v - off[k]) as Vec3, g = this.hand
+      const off = this.pinched(0), wrist = this.spot.map((v, k) => v - off[k]) as Vec3, g = this.hand
       const lacks = (extra: number) => { const s = this.room.joints(this.bodyAt(piece.low, 1, extra), this.ankles(), { l: 0, r: 0 }).shoulder[g]; return Math.hypot(...s.map((v, k) => v - wrist[k])) - 0.94 * this.room.reach }
       let extra = 0
       while (extra < 0.5 && lacks(extra) > 0) extra += 0.01
       this.extra = extra
     }
-    if (this.kind === 'lift' && a.thing && !a.thing.round) {
+    if (this.kind === 'lift' && a.thing && !this.grasp) {
       // the hands are beside the box before they are as low as its top
       const high = (t: number) => (Math.min(piece.at('wristYL', t), piece.at('wristYR', t)) - Math.min(piece.at('wristYL', piece.low), piece.at('wristYR', piece.low))) * this.leg
       let side = piece.low - 0.12
@@ -404,11 +416,16 @@ export class Acting extends Playing {
   }
   /** where along the box the hands have to be */
   get place() {
-    return this.way!.place
+    return this.way?.place ?? 0
   }
   /** It begins to go down, from where it is now. */
   begins() {
     const thing = this.thing!, from = [...thing.at], { yaw } = thing
+    if (this.grasp) {
+      this.t = this.rest!.from + this.rest!.long
+      this.down = { off: [0, 0, 0], goes: [0, 0, 0], since: 0, free: 0 }
+      return
+    }
     // from just before it leaves the belly, unless the hands have to go somewhere else first
     this.t = this.held
     if (this.top) this.t = this.top.from + THERE
@@ -499,6 +516,7 @@ export class Acting extends Playing {
   }
   /** With a box in both hands before the belly, come to rest. */
   override get laden() {
+    if (this.grasp) return !this.down && this.quiet
     return !!this.way && !this.down && this.t >= (this.top ? this.top.from + THERE : this.way.to - EARLY)
   }
   /** the box lies on a shoulder, and how */
@@ -511,6 +529,7 @@ export class Acting extends Playing {
   }
   /** how far the hips stay back for both weights to be over the feet, as People does it for `look().load` */
   borne(com: Vec3): [number, number] {
+    if (this.grasp) return this.gives()
     const { at, mass } = this.thing!, part = mass / (mass + this.room.weightOf)
     if (this.top) return aside(this.top.lies, part, at, com, this.at.heading, leaning(this.on))
     const by = [part * (at[0] - com[0]), part * (at[2] - com[2])], far = Math.hypot(...by), left = far > 0 ? Math.max(0, far - this.gone) / far : 0
@@ -521,6 +540,20 @@ export class Acting extends Playing {
   }
   override get sees() {
     return (this.down ? this.t > this.piece.low && this.on <= 0 : this.t < this.piece.low) ? this.thing : undefined
+  }
+  /** how far aside of the own weight the one hand has it, metres */
+  private off = 0
+  override get single() {
+    return this.grasp && !this.down ? { grasp: this.grasp, off: this.off } : undefined
+  }
+  /** how much of the thing the one hand has: from when it closes to when it hangs */
+  private get bearing() {
+    return smooth((this.t - this.piece.low) / 0.6)
+  }
+  /** how far the hips go to the other side for it */
+  private gives(): [number, number] {
+    const { mass } = this.thing!, own = this.room.weightOf
+    return besides(this.hand, mass / (mass + own), inOne(mass, own), this.off, this.at.heading, this.bearing)
   }
   override get quiet() {
     return this.down ? this.over : !this.way && super.quiet && !this.hold
@@ -554,8 +587,16 @@ export class Acting extends Playing {
     this.carry()
   }
 
+  /** Something light goes down in the one hand, by the way it came up. */
+  private lays(dt: number) {
+    const d = this.down!, { low } = this.piece
+    d.since += dt
+    this.t = Math.max(0, this.t - (dt * smooth(d.since / 0.4)) / mix(this.takes.up, LAYS * this.takes.down, smooth((this.t - low) / 0.3)))
+    this.carry()
+  }
+
   override advance(dt: number, ask?: Ask) {
-    if (this.down) return this.sets(dt)
+    if (this.down) return this.grasp ? this.lays(dt) : this.sets(dt)
     if (this.kind === 'crouch' || this.way) {
       // down there, or upright with a box that has come to where it stays
       const { alive } = this, still = this.way ? this.t > (this.top ? this.top.from + HOIST.leave[0] : this.way.to) : this.hold && this.piece.low - this.t < 0.12
@@ -624,10 +665,10 @@ export class Acting extends Playing {
 
   /** On both feet to something light on the floor, for whoever does not trust one leg: hips down and trunk ahead until the right arm has the last of the way. */
   private stoop(thing: Thing): { deep: number; extra: number; back: number; spot: Vec3 } {
-    const { piece, room, leg: L } = this, g = this.hand, feet = this.ankles(), { l, r } = piece.stands, yaw = { l: l.at(-1)!.yaw, r: r.at(-1)!.yaw }, low = piece.low, middle = (feet.l[2] + feet.r[2]) / 2, half = thing.size[1] / 2
+    const { piece, room, leg: L } = this, g = this.hand, feet = this.ankles(), { l, r } = piece.stands, yaw = { l: l.at(-1)!.yaw, r: r.at(-1)!.yaw }, low = piece.low, middle = (feet.l[2] + feet.r[2]) / 2, half = thing.size[1] / 2, ahead = thing.size[this.grasp!.yaw ? 0 : 2] / 2
     const toes = Math.max(...SIDES.flatMap((s) => piece.stands[s].map((f) => f.z + this.shape.toe * Math.cos(f.yaw))))
     // before the toes, between the feet and nearer to the hand that takes it
-    const spot: Vec3 = [feet[g][0] + (g === 'l' ? 1 : -1) * 0.08, half, toes + half + 0.05], { along, out } = this.towards(0), off = this.pinched(along, out, room.palm, g), wrist = spot.map((v, k) => v - off[k]) as Vec3
+    const spot: Vec3 = [feet[g][0] + (g === 'l' ? 1 : -1) * 0.08, half, toes + ahead + 0.05], off = this.pinched(0), wrist = spot.map((v, k) => v - off[k]) as Vec3
     const lacks = (deep: number, extra: number, back: number) => { const s = room.joints(this.bodyAt(low, deep, extra, back), feet, yaw).shoulder[g]; return Math.hypot(...s.map((v, k) => v - wrist[k])) - 0.95 * room.reach }
     let deep = 0.6, extra = 0, back = 0
     for (let turn = 0; turn < 4; turn++) {
@@ -841,26 +882,32 @@ export class Acting extends Playing {
     } else if (this.spot && this.t <= this.piece.low) {
       const [X, Z] = put(o, this.spot[0], this.spot[2])
       thing.at = [X, o.y + this.spot[1], Z]
-      thing.yaw = o.heading
+      thing.yaw = o.heading + (this.grasp?.yaw ?? 0)
+      thing.turn = undefined
     }
   }
 
-  /** from the wrist to the middle of what is pinched, for a hand with its fingers along `d` and its back towards `u` */
-  private pinched(d: Vec3, u: Vec3, palm: number, side: Side, held = 0): Vec3 {
-    const g = side === 'l' ? 1 : -1, w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], r = this.thing!.size[0] / 2, of = (n: 'along' | 'off' | 'thumb') => mix(PINCH[n], HELD[n], held)
-    return [0, 1, 2].map((k) => d[k] * of('along') * palm - u[k] * (of('off') * palm + r) + g * w[k] * of('thumb') * palm) as Vec3
+  /** from the wrist to the middle of what is taken, for somebody who faces `heading` */
+  private pinched(heading: number): Vec3 {
+    const g = this.grasp!, h = handFrame(this.room.rig, this.hand)
+    return rotate(ry(heading), rotate(turnOf(h, g.along, g.out), g.from))
+  }
+  /** How far somebody has risen with something light, 0 while the hand is still down there: a back that stoops comes up late. */
+  private get rises() {
+    const u = (this.t - this.piece.low) / 0.6
+    return this.kind === 'pick' ? u : Math.min(u, (1 - this.sunk(this.t)) / 0.35)
   }
   /** Something light goes where the hand goes, from the moment it is taken. */
-  follow(f: { world: World }, rig: Rig) {
-    if (!this.spot || !this.thing || this.t <= this.piece.low) return
-    const s = this.hand, h = handFrame(rig, s), to = this.pinched(h.d, h.u, h.palm, s, gentle((this.t - this.piece.low - 0.1) / 0.6)), k = bone(`hand_${s}`), q = f.world.rotation[k], p = f.world.position[k]
-    const on = rotate(q, to)
-    const at = [p[0] + on[0], p[1] + on[1], p[2] + on[2]] as Vec3
+  follow(f: { world: World; com: Vec3 }) {
+    const { thing, grasp, spot, piece: { low }, t } = this
+    if (!spot || !thing || !grasp || t <= low) return
+    const { at, turn } = inHand(grasp, f.world, gentle(this.rises - 0.2)), [X, Z] = put(this.at, spot[0], spot[2]), lay = [X, this.at.y + spot[1], Z], up = this.rises * 1.5, on = gentle(up), aside = gentle((up - LIFTS_OFF) / (1 - LIFTS_OFF))
     // what the hand was off as it closed goes away while it rises
-    this.off ??= this.thing.at.map((v, c) => v - at[c]) as Vec3
-    const left = 1 - gentle((this.t - this.piece.low) / 0.4)
-    this.thing.at = at.map((v, c) => v + this.off![c] * left) as Vec3
-    this.thing.at[1] = Math.max(this.thing.at[1], this.at.y + this.thing.size[1] / 2)
+    if (!this.down) this.miss ??= lay.map((v, c) => v - at[c]) as Vec3
+    thing.at = at.map((v, c) => (this.miss ? v + this.miss[c] * (1 - on) : mix(lay[c], v, c === 1 ? on : aside))) as Vec3
+    thing.at[1] = Math.max(thing.at[1], this.at.y + thing.size[1] / 2)
+    if (!thing.round) thing.turn = between(ry(this.at.heading + grasp.yaw), turn, on)
+    this.off = clamp(beside(thing.at, f.com, this.at.heading), -0.6, 0.6)
   }
 
   override look(): Look {
@@ -1008,21 +1055,18 @@ export class Acting extends Playing {
     return aside(this.top!.lies, 0, [0, 0, 0], [0, 0, 0], this.at.heading, leaning(this.on))
   }
 
-  /** how a hand goes to something on the floor: the way of its fingers and of its back, for somebody who faces `heading` */
-  private towards(heading: number): { along: Vec3; out: Vec3 } {
-    const g = this.hand === 'l' ? 1 : -1, c = Math.cos(heading), s = Math.sin(heading)
-    return { along: [0.66 * s, -0.751, 0.66 * c], out: [g * c, 0, -g * s] }
-  }
   private holdLight(now: Look) {
-    const { low } = this.piece, t = this.t, o = this.at, s = this.hand
+    const { low } = this.piece, t = this.t, o = this.at, s = this.hand, g = this.grasp!, b = now.body
     // the arm leaves the recorded way only to close the last of it
-    const weight = gentle((t - low + 0.55) / 0.5) * (1 - gentle((t - low) / 0.6)), [X, Z] = put(o, this.spot![0], this.spot![2])
-    const { along, out } = this.towards(o.heading), palm = this.room.palm
+    const weight = (g.shut ? gentle((t - low + 0.65) / 0.42) : gentle((t - low + 0.55) / 0.5)) * (1 - gentle(this.rises)), [X, Z] = put(o, this.spot![0], this.spot![2]), palm = this.room.palm, face = ry(o.heading), along = rotate(face, g.along), out = rotate(face, g.out)
     // where the palm is when the thing lies between thumb and fingers, which come at it along their own way
-    const off = this.pinched(along, out, palm, s), short = 0.11 * (1 - smooth((t - low + 0.32) / 0.3)), at = [X, o.y + this.spot![1], Z].map((v, k) => v - along[k] * short)
-    const on = at.map((v, k) => v - off[k] + along[k] * 0.62 * palm - out[k] * 0.36 * palm) as Vec3, held = smooth((t - low) / 0.6)
-    now.hands = { [s]: { palm: on, out, along, weight, fist: weight > 0 && t < low ? mix(-0.25, PINCH.fist, smooth((t - low + 0.08) / 0.08)) * weight : PINCH.fist, elbow: [0.4, 0.3, 0.8] } }
-    // the thing needs room between hand and thigh
-    now.body[`${s}.abd`] += 9 * deg * held
+    const off = this.pinched(o.heading), short = g.shut ? ABOVE * (1 - smooth((t - low + 0.28) / 0.27)) : 0.11 * (1 - smooth((t - low + 0.32) / 0.3)), comes = g.shut ? DOWNWARD : along, lift = UPWARD * gentle(this.rises), at = [X, o.y + this.spot![1] + lift, Z].map((v, k) => v - comes[k] * short)
+    const on = at.map((v, k) => v - off[k] + along[k] * 0.62 * palm - out[k] * 0.36 * palm) as Vec3, shut = g.shut ? AJAR * smooth((t - low + 0.6) / 0.3) + (1 - AJAR) * smooth((t - low + 0.07) / 0.07) : smooth((t - low + 0.08) / 0.08), held = g.shut ? 0 : FIST
+    now.hands = { [s]: { palm: on, out, along, weight, fist: t < low ? mix(b[`${s}.fist`], mix(-0.25, held, shut), weight) : held, elbow: [0.4, 0.3, 0.8], shut: g.shut && { fingers: g.shut, share: shut } } }
+    // it needs room beside the thigh, and the trunk leans to the other side for it
+    bears(b, g, inOne(this.thing!.mass, this.room.weightOf), this.bearing)
+    now.load = { at: [0, 0, 0], mass: 0, share: 0, leant: this.gives() }
+    // backwards a foot lands where it would have left
+    if (this.down) for (const q of SIDES) if (!now.feet[q].stand) now.feet[q].left = Math.max(0, t - (this.piece.stands[q].findLast((f) => f.to < t)?.to ?? 0))
   }
 }

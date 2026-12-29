@@ -1,7 +1,7 @@
 /** What people do besides going from place to place: crouch, lift and pick up. Fetched when somebody first does it. */
 import { LIMITS, localRotations, type Angles, type Arm } from '../../body/joints.ts'
 import { forward } from '../../body/pose.ts'
-import { axisAngle, between, inverse, mul, rotate, rx, rz, type Quat } from '../../body/quat.ts'
+import { inverse, mul, rotate, rx, rz, type Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
@@ -11,8 +11,9 @@ import type { Worn } from '../worn.ts'
 import { SET, Acting, TooHeavy, TooWide, type Act, type Thing } from './acting.ts'
 import { heavy } from './clasp.ts'
 import type { Work } from './work.ts'
-import { heaviest, type Lifts } from './load.ts'
-import { clasped, draped, handFrame, wristAngles } from './hand.ts'
+import { heaviest, LIGHT, type Lifts } from './load.ts'
+import { Handed, longest, lowest, span, type Grasp } from './handed.ts'
+import { clasped, draped, handFrame, turnOf, wristAngles } from './hand.ts'
 import type { Gait } from './gait.ts'
 import { Laden, stays } from './laden.ts'
 import { Shouldered } from './shoulder.ts'
@@ -51,7 +52,7 @@ export class Doing {
     // both hands have to go round a box beside the head
     if (up && wide * 100 > longest) throw new TooWide(`a box ${Math.round(wide * 100)} cm long is too long for this shoulder: up to ${longest} cm`)
     const under = !!thing && heavy(thing.mass, m.weight), acting = (r: Recorded) => { const a = this.act(names, r, who, thing, up, depth); a.under = under; return { a, act: new Acting(a) } }
-    if (!thing || thing.round || from[0].kind !== 'lift') { const { a, act } = acting(from[0]); return yield* act.ready(a) }
+    if (!thing || from[0].kind !== 'lift') { const { a, act } = acting(from[0]); return yield* act.ready(a) }
     const all: { a: Act; act: Acting }[] = [], can: { a: Act; act: Acting; place: number }[] = []
     for (const r of from) {
       const one = acting(r)
@@ -73,6 +74,22 @@ export class Doing {
     throw new TooWide(`a box ${Math.round(wide * 100)} cm wide is too wide for these arms: up to ${Math.min(widest, Math.floor(wide * 100) - 1)} cm they can hold`)
   }
 
+  /** Something light taken with one hand, or an error that says how heavy or how wide it may be. */
+  *picks(names: Library['names'], from: Recorded, who: Doer, thing: Thing, hand: Side): Work<Acting> {
+    const m = this.rig.measures, most = heaviest(m.weight, LIGHT), wide = Math.min(thing.size[0], thing.size[2]), long = Math.max(thing.size[1], thing.size[0] + thing.size[2] - wide), widest = Math.floor(100 * span(this.rig))
+    if (thing.mass > most) throw new TooHeavy(`a thing of ${Math.round(10 * thing.mass) / 10} kg is too heavy for one hand of this person: up to ${Math.floor(10 * most) / 10} kg`)
+    if (100 * wide > widest + 1e-6) throw new TooWide(`a thing ${Math.round(100 * wide)} cm wide is too wide for this hand: up to ${widest} cm`)
+    if (long > longest + 1e-9) throw new TooWide(`a thing ${Math.round(100 * long)} cm long is too long for one hand: up to ${Math.round(100 * longest)} cm`)
+    if (!thing.round && thing.size[1] < lowest(this.rig) - 1e-9) throw new TooWide(`a thing ${Math.round(1000 * thing.size[1]) / 10} cm high is too flat for one hand: from ${Math.ceil(100 * lowest(this.rig))} cm on`)
+    const a = this.act(names, from, who, thing, undefined, 1, false, hand)
+    return yield* new Acting(a).ready(a)
+  }
+  /** The same backwards: it goes from the hand to the floor. */
+  *lays(names: Library['names'], by: Recorded, who: Doer, thing: Thing, hand: Side): Work<Acting> {
+    const a = this.act(names, by, who, thing, undefined, 1, true, hand)
+    return yield* new Acting(a).ready(a)
+  }
+
   /** The lift backwards: `thing` goes from the hands to the floor by the recording it was taken up by, which has room for it. */
   *lowers(names: Library['names'], by: Recorded, who: Doer, thing: Thing, carried: boolean, up?: Side): Work<Acting> {
     const a = this.act(names, by, who, thing, up, 1, true)
@@ -84,8 +101,8 @@ export class Doing {
   }
 
   /** One recorded act for this person, from where they stand. What it takes hold of now lies where it will be taken. */
-  private act(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up?: Side, depth = 1, down = false): Act {
-    const { kind } = r, piece = new Piece(names, r, who.leg, false, 1), { prints, heading, ease: e } = who, { free, body: b } = e, { l, r: right } = piece.stands
+  private act(names: Library['names'], r: Recorded, who: Doer, thing?: Thing, up?: Side, depth = 1, down = false, one?: Side): Act {
+    const { kind } = r, piece = new Piece(names, r, who.leg, kind === 'pick' && one === 'l', 1), { prints, heading, ease: e } = who, { free, body: b } = e, { l, r: right } = piece.stands
     // a box is taken straight ahead, also by somebody who had theirs a little to the side
     if (kind !== 'pick') piece.calm(['x', 'list', 'turn', 'side', 'twist', 'roll', 'face'], kind === 'lift' ? 0.15 : 0.5)
     // the middle of the recorded feet comes to the middle of these
@@ -97,7 +114,11 @@ export class Doing {
     if (fixed) {
       // nobody shifts their feet to crouch: those of the two who were recorded only stood wider
       for (const s of SIDES) pin(piece.stands[s][0], prints[s], at)
-      if (kind === 'pick') settle(piece, e.feet)
+      if (kind === 'pick') {
+        settle(piece, e.feet)
+        // it is played backwards then, and ends where it would have begun
+        if (down) for (const s of SIDES) pin(piece.stands[s].at(-1)!, prints[s], at)
+      }
     } else {
       // the feet go as far apart as the recorded ones, by two small steps
       for (const s of SIDES) {
@@ -110,7 +131,7 @@ export class Doing {
     // on both feet the weight is in the middle; back in the own stance it is where this person has it
     const own = fixed, [px, pz] = put(at, mx + (own ? b.x - (e.feet.l.x + e.feet.r.x) / 2 : 0), mz + b.z - (e.feet.l.z + e.feet.r.z) / 2)
     const rest = { ...b, x: px, z: pz, y: b.y + at.y, turn: b.turn + heading, face: b.face + heading, ...(own ? {} : { list: 0, side: 0 }) }
-    return { age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, by: r, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, down, depth, worn: who.worn, free: own ? undefined : free, hand: 'r' }
+    return { age: who.age, odd: who.odd, calm: who.calm, lead: who.lead, piece, by: r, at, leg: who.leg, shape: who.shape, hands: who.body, rest, rig: this.rig, thing, up, down, depth, worn: who.worn, free: own ? undefined : free, hand: one }
   }
 
   /** Somebody goes off with the box that is in their hands: `hips` where the middle of their hip joints is now. */
@@ -123,6 +144,11 @@ export class Doing {
     return new Shouldered(this.rig, thing, lies, pose)
   }
 
+  /** Or with something in one hand, `off` how far aside of the own weight. */
+  hands(thing: Thing, grasp: Grasp, rest: Body, off: number, heading: number): Handed {
+    return new Handed(this.rig, thing, grasp, rest, off, heading)
+  }
+
   /** Legs that bend deeper than the solver of the engine can. */
   legs(solved: Solved, position: Vec3, pelvis: Quat, goals: Record<Side, FootGoal>, before: Angles): Solved {
     const angles = { ...solved.angles }
@@ -133,10 +159,7 @@ export class Doing {
 
   /** Where the wrist is and how the hand is turned for its palm to lie on something. */
   private wristOf(hold: Hold, side: Side): { at: Vec3; turn: Quat } {
-    const h = handFrame(this.rig, side), cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-    // from the frame of the resting hand to the asked one, by way of the upright frame of a hand that points down
-    const first = between(h.d, hold.along), back = rotate(first, h.u), about = hold.along, sin = cross(back, hold.out).reduce((a, v, k) => a + v * about[k], 0), cos = back.reduce((a, v, k) => a + v * hold.out[k], 0)
-    const turn = mul(axisAngle(about, Math.atan2(sin, cos)), first), on = rotate(turn, [0, 1, 2].map((k) => h.d[k] * 0.62 * h.palm - h.u[k] * PALM * h.palm) as Vec3)
+    const h = handFrame(this.rig, side), turn = turnOf(h, hold.along, hold.out), on = rotate(turn, [0, 1, 2].map((k) => h.d[k] * 0.62 * h.palm - h.u[k] * PALM * h.palm) as Vec3)
     return { at: [0, 1, 2].map((k) => hold.palm[k] - on[k]) as Vec3, turn }
   }
   /** Brings the palms to what they hold: the elbow from two bones, back and down, then forearm and wrist until the palm lies as asked. */
@@ -149,6 +172,7 @@ export class Doing {
     for (const side of SIDES) {
       const hold = holds[side], L = LIMITS.arm
       if (!hold) continue
+      if (hold.shut) for (const f of hold.shut.fingers) fingers.push(f), shares.push(hold.shut.share)
       if (hold.weight <= 0) {
         this.halfTurn[side] = 0
         angles[side] = { ...solved.angles[side], arm: { ...solved.angles[side]!.arm!, fist: hold.fist } }

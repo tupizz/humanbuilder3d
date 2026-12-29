@@ -26,6 +26,7 @@ import { Clearance } from './clear.ts'
 import type { Doer, Doing } from './doing.ts'
 import type { Laden } from './laden.ts'
 import type { Shouldered } from './shoulder.ts'
+import type { Handed } from './handed.ts'
 import { drawOf } from './gait.ts'
 import { FIT, Learned } from './learned.ts'
 import { FREE, LIFTS, shorter, type Lifts } from './load.ts'
@@ -238,7 +239,8 @@ export class People {
 
   /** A promise only when curves have to come first; it rejects when they cannot be had, and then nothing changes. */
   command(c: Command): Promise<void> | undefined {
-    const full = this.laden || (this.source instanceof Playing && this.source.boxed)
+    const full = (this.laden && !this.one) || (this.source instanceof Playing && this.source.boxed)
+    if (this.one && c.action === 'crouch') throw new Error('nobody can crouch with something in one hand: put it down first')
     if (full && c.action !== 'walk' && c.action !== 'turn' && c.action !== 'stop') throw new Error(`nobody can ${c.action === 'stairs' ? 'take the stairs' : c.action} with both hands full: put the box down first`)
     if (c.action !== 'turn') this.wanted = undefined
     const load = c.action === 'stairs' ? this.known.need('stairs') : c.action === 'crouch' ? this.known.need('acts') : undefined
@@ -299,9 +301,21 @@ export class People {
   private get acting() {
     return this.source instanceof Playing && this.source.hold !== undefined ? this.source : undefined
   }
+  /** What one hand has, of somebody who goes about or has just taken it. */
+  private get one() {
+    return !!this.laden && 'grasp' in this.laden
+  }
+  /** Whoever has taken something with one hand and stands has it from now on, whatever they do. */
+  private keeps() {
+    const { acting } = this, has = acting?.single
+    if (!has || !acting?.laden) return
+    const laden = (this.laden = this.doing!.hands(acting.thing!, has.grasp, this.ease.body, has.off, this.facing()))
+    this.body = laden.bare(this.body)
+    this.bodyWas = laden.bare(this.bodyWas)
+  }
   /** Sets down the box that is in both hands, before the feet; somebody who walks stops first. */
   putDown() {
-    if (!this.laden && !this.acting?.boxed) return
+    if (!this.laden && !this.acting?.boxed && !this.acting?.single) return
     this.later.splice(0)
     this.lowers = true
     this.laden?.ready(true)
@@ -314,14 +328,19 @@ export class People {
   private low?: Acting
   /** Works out how, a little in each tick, from the last steps on: where the feet will be is known then. It begins once they are there, and the hands as well. */
   private lower() {
+    if (this.acting?.laden && this.acting.single) this.fresh()
     const { laden, acting } = this
     if (laden ? !this.landed && !this.stopping : !acting?.laden || acting.moved < SHIFTS.all) return false
-    if (!this.low && !this.wish) this.wish = { is: { state: 'thinks' }, sees: true, work: this.doing!.lowers(this.known.lib.names, this.by!, this.doer(!this.landed), (laden?.thing ?? acting?.thing)!, !!laden, (laden ?? acting)?.lies?.side), owes: 0, then: (act) => { laden?.reach(act.place); return !!(this.low = act) } }
+    if (!this.low && !this.wish) this.wish = { is: { state: 'thinks' }, sees: true, work: this.lowering(), owes: 0, then: (act) => { laden?.reach(act.place); return !!(this.low = act) } }
     if (!this.low || (laden && !(this.landed && laden.still))) return false
     this.lowers = false
     this.sets(this.low)
     this.low = undefined
     return true
+  }
+  private lowering() {
+    const { laden, acting } = this, { names } = this.known.lib, who = this.doer(!this.landed), thing = (laden?.thing ?? acting?.thing)!
+    return laden && 'grasp' in laden ? this.doing!.lays(names, this.by!, who, thing, laden.grasp.side) : this.doing!.lowers(names, this.by!, who, thing, !!laden, (laden ?? acting)?.lies?.side)
   }
   /** the recorded end of a walk plays: the last footprints are known */
   private get stopping() {
@@ -337,8 +356,8 @@ export class People {
     this.change(act, 1 / 60)
     return true
   }
-  /** what is in both hands of somebody who goes about */
-  private laden?: Laden | Shouldered
+  /** what is in the hands of somebody who goes about */
+  private laden?: Laden | Shouldered | Handed
   private takes({ thing, moved, lies }: Playing) {
     if (!lies) return void (this.laden = this.doing!.carries(thing!, this.shape, this.middle(this.frame), this.facing(), this.ease.body, this.gait.walk, moved))
     const laden = (this.laden = this.doing!.shoulders(thing!, lies, this.frame))
@@ -367,12 +386,17 @@ export class People {
     // a leg behind is for those who trust the other one: from 60 on, or heavy, people keep both feet down and stoop, as the two who bent their backs most for a box
     const both = kind === 'pick' && (this.person.age >= 60 || this.rig.measures.bmi >= 30), all = both ? of('lift').sort((a, b) => lean(b) - lean(a)).slice(0, 2) : of(kind)
     if (!Doing) throw new Error(`nothing is known yet of how people ${kind}`)
+    if (this.laden || this.acting?.boxed || this.acting?.single) throw new Error(`nobody can ${kind} with something in their hands: put it down first`)
     this.doing ??= new Doing(this.rig)
     const who = this.doer()
     const first = (this.only?.piece ?? this.count++) % all.length, from = this.only?.piece !== undefined ? [all[first]] : [...all.slice(first), ...all.slice(0, first)]
+    if (kind === 'pick') {
+      if (!thing) throw new Error('nobody can pick up nothing')
+      return this.doing.picks(lib.names, from[0], who, thing, up === 'l' ? 'l' : 'r')
+    }
     return this.doing.ready(lib.names, from, who, thing, up === true ? 'r' : up || undefined, depth)
   }
-  /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. `up` takes a box on to a shoulder: that one, or the right one. */
+  /** Asks for something to be done as soon as it is worked out, a little in each tick, so that no picture waits for it. Whatever is asked for next takes its place. `up` takes a box on to a shoulder: that one, or the right one; for something light it is the hand that takes it. */
   asks(kind: 'crouch' | 'lift' | 'pick', thing?: Thing, up: boolean | Side = false): Wish {
     if (this.wish) this.wish.is.state = 'dropped'
     this.wish = undefined
@@ -411,7 +435,7 @@ export class People {
   act() {
     if (!this.next || !(this.next.piece.kind === 'crouch' ? this.landed : this.standing)) return false
     this.waiting = false
-    if (this.next.piece.kind === 'lift') this.by = this.next.by
+    if (this.next.thing) this.by = this.next.by
     this.change(this.next, 1 / 60)
     this.next = undefined
     return true
@@ -457,6 +481,7 @@ export class People {
       this.body = this.read(this.frame.angles, this.frame.world)
     } else this.frame = this.pose(dt)
     this.source.follow?.(this.frame, this.rig)
+    if (this.laden && 'grasp' in this.laden) this.laden.follow(this.frame.world, this.frame.com, dt)
     if (this.spare) this.warm()
     this.thinks()
     if (this.waiting && was) for (const s of SIDES) {
@@ -537,6 +562,7 @@ export class People {
     return (this.body.x - at.x) * Math.sin(at.heading) + (this.body.z - at.z) * Math.cos(at.heading)
   }
   private setOff(c: { speed?: number; heading?: number }) {
+    this.keeps()
     const gait = this.newGait(), speed = c.speed ?? gait.chosen
     gait.command({ action: 'walk', speed })
     if (c.heading !== undefined) this.later.push({ action: 'turn', heading: c.heading })
@@ -585,6 +611,7 @@ export class People {
 
   /** The engine stands where this person stands, for whatever has no recording yet. */
   private fresh() {
+    this.keeps()
     const gait = this.newGait(), p = this.prints()
     this.walking = new Walking(gait, (a, w) => this.read(a, w), { x: (p.l.x + p.r.x) / 2, y: this.level(), z: (p.l.z + p.r.z) / 2, heading: this.facing() }).among(this.flights)
     this.change(this.walking, 1 / 60)
@@ -781,7 +808,7 @@ export class People {
         if (need > -soft) goal.ankle[1] += need > soft ? need : (need + soft) ** 2 / (4 * soft)
         const far = Math.hypot(...goal.ankle.map((k, i) => k - h[i]))
         // with a load the hips are further back, and come down for the leg in front before it lands
-        drop = Math.max(drop, lower(goal.ankle, h, stretch(far, L) - (laden ? SOONER * L : 0)) * smooth((u - 0.5) / 0.3))
+        drop = Math.max(drop, lower(goal.ankle, h, stretch(far, L) - (laden && !this.one ? SOONER * L : 0)) * smooth((u - 0.5) / 0.3))
         goals[side] = goal
       }
       st.source = now.goal
