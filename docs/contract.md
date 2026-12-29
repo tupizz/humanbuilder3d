@@ -242,6 +242,7 @@ It is the daily tool. The browser is for materials, light and movement on the re
 Each is the highest point a palm would meet there, of cloth or, past the leg of a pair of shorts, of bare skin.
 The clothes measure it, once for each person and outfit; the page hands it over as soon as it is known, and again when the outfit changes.
 It is optional: without it the hands go where trousers of a middling cut would be.
+`wear({})` says that nothing is worn there, and the palm lies on the skin.
 Whoever is already down heeds it at the next crouch.
 A height that cannot be is refused with a `RangeError`, and nothing changes.
 
