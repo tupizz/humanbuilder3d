@@ -80,8 +80,9 @@ interface Body {
   handOver(): Left
   /** whether nothing is in their hands */
   readonly free: boolean
-  /** Does it as soon as nothing is in their hands, or they are gone: whoever has something keeps the body whose hands are on it. It is done in the very tick, before anybody can ask for more. */
-  empty<T>(then: () => T): Promise<T>
+  /** Does it as soon as nothing is in their hands, or they are gone: whoever has something keeps the body whose hands are on it. It is done in the very tick, before anybody can ask for more.
+   *  What nobody waits for any more is forgotten at once. */
+  empty<T>(then: () => T, signal: AbortSignal): Promise<T>
   wear(next: Ready): void
   /** the body they will have, as well as it can be told at once */
   near(near: Near, person: Person): void
@@ -126,8 +127,19 @@ export class Human {
         get built() { return dressed },
         get knows() { return knows },
         get free() { return free() },
-        empty: (then) => new Promise((yes, no) => {
-          waits.push(() => { try { yes(then()) } catch (why) { no(why) } })
+        empty: (then, signal) => new Promise((yes, no) => {
+          const does = () => {
+            signal.removeEventListener('abort', leaves)
+            try { yes(then()) } catch (why) { no(why) }
+          }
+          const leaves = () => {
+            const at = waits.indexOf(does)
+            if (at >= 0) waits.splice(at, 1)
+            no(signal.reason)
+          }
+          if (signal.aborted) return leaves()
+          signal.addEventListener('abort', leaves, { once: true })
+          waits.push(does)
           turn()
         }),
         handOver() {
@@ -266,16 +278,6 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
   // what the workers say before there is a figure is kept for it: one that takes the place of another may have to wait for empty hands
   let shown: Figure | undefined, hangs: Hung | undefined, blinks: Lids | undefined, moved: Moves | undefined, learnt = Promise.resolve(), dropped = false, done!: () => void, lie!: () => void
   const taught = new Promise<void>((yes) => (done = yes)), hung = new Promise<void>((yes) => (lie = yes))
-  const order = shop.make(person, {
-    hung(hung) {
-      hangs = hung
-      if (!dropped) shown?.hang(hung)
-      lie()
-    },
-    lids(lids) {
-      blinks = lids
-      if (shown) learns(shown, lids)
-    },
   const learns = (on: Figure, lids: Lids) => {
     learnt = new Promise((end) => {
       const steps = on.learning(lids), step = () => (dropped || steps.next().done ? end() : void setTimeout(step))
@@ -286,6 +288,16 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
     if (!dropped) shown?.wear(moves)
     void learnt.then(done)
   }
+  const order = shop.make(person, {
+    hung(hung) {
+      hangs = hung
+      if (!dropped) shown?.hang(hung)
+      lie()
+    },
+    lids(lids) {
+      blinks = lids
+      if (shown) learns(shown, lids)
+    },
     moves(moves) {
       moved = moves
       if (shown || dropped) goes(moves)
@@ -317,6 +329,8 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
       }
       if (!onto) dye(made, person, clothes)
       shown = made
+      if (blinks) learns(made, blinks)
+      if (moved) goes(moved)
       return { person, clothes, built, figure: made, hung, taught, stop: stopped }
     }
     return onto ? await wait(onto.puts(make)) : make()
@@ -329,8 +343,6 @@ interface Ready { person: Person; clothes: Clothes; built: Built; figure: Figure
 const keyOf = (person: Person, clothes: Clothes) => JSON.stringify([person, clothes])
 
 /** The people of one scene, and the worker that makes them. */
-      if (blinks) learns(made, blinks)
-      if (moved) goes(moved)
 export class People {
   /** Everybody. Add it to your scene. */
   readonly object = new THREE.Group()
@@ -505,11 +517,14 @@ export class People {
           const next = make()
           wear(next)
           return next
-        })
+        }, wish.stop.signal)
         await prepared(this.shop, wish.person, wish.clothes, wish.stop.signal, { knows: body.knows, left: () => body.handOver(), puts })
       } else {
         const next = await this.ready(wish.person, wish.clothes, wish.stop.signal)
-        await body.empty(() => wear(next))
+        await body.empty(() => wear(next), wish.stop.signal).catch((why) => {
+          if (!current()) next.figure.dispose()
+          throw why
+        })
       }
     } catch (why) {
       // a newer wish took the place of this one, or they were removed

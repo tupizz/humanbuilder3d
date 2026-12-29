@@ -1,6 +1,8 @@
 /** People made by the real workers, without a picture. */
-import { expect, test } from 'vitest'
+import { BufferGeometry, type Mesh } from 'three/webgpu'
+import { expect, test, vi } from 'vitest'
 import { createPerson, weigh } from '../index.ts'
+import type { Human } from './people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
 
 const soon = <T>(what: Promise<T>, ms = 30_000) => Promise.race([what.then(() => 'came', (why: Error) => why.message), new Promise<string>((no) => setTimeout(() => no('never settled'), ms))])
@@ -134,5 +136,63 @@ test('somebody with empty hands is changed at once, and somebody removed with a 
   expect(await soon(end)).toBe('came')
   expect(ana.person).toBe(now)
   expect(ana.object.children).toHaveLength(0)
+  all.dispose()
+})
+
+/** where the clothes lie on somebody, metres, as the page draws them before the bones bend them */
+const clothes = ({ object }: Human) => {
+  const out: Float32Array[] = []
+  object.traverse((o) => { const g = (o as Mesh).geometry; if (g?.hasAttribute('rest') && g.hasAttribute('cut')) out.push(g.getAttribute('position').array as Float32Array) })
+  return out
+}
+const apart = (a: Float32Array, b: Float32Array) => { let sum = 0; for (let i = 0; i < a.length; i += 3) sum += Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]); return (3000 * sum) / a.length }
+
+test('whoever waits for the box has the clothes of the new body as they learnt to move, like somebody whose hands were empty', { timeout: 240_000 }, async () => {
+  const some = await somebody(), { all, ana, made } = some, leo = await all.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [4, 0, 1], facing: 1 })
+  await Promise.all([ana.ready, leo.ready])
+  takes(some)
+  const learnt = () => made.reduce((n, { said }) => n + said.filter(({ what }) => what === 'lap').length, 0)
+  /** goes on until the workers have said all there is to say about so many people */
+  const told = async (people: number) => { while (learnt() < people) { all.step(1 / 60); await new Promise((next) => setTimeout(next, 10)) } await settled() }
+  await told(2)
+  const end = Promise.all([all.change(ana, { weight: 95 }), all.change(leo, { weight: 95 })])
+  await told(4)
+  expect(weigh(leo.person)).toBeCloseTo(95, 0)
+  expect(weigh(ana.person)).toBeCloseTo(64, 0)
+  ana.do('put')
+  steps(all, 8)
+  await end
+  await Promise.all([ana.ready, leo.ready])
+  for (let i = 0; i < 40; i++) { all.step(1 / 20); await new Promise((next) => setTimeout(next, 5)) }
+  const [a, b] = [clothes(ana), clothes(leo)]
+  expect(a).toHaveLength(2)
+  for (const i of [0, 1]) expect(apart(a[i], b[i]), 'mm').toBeLessThan(3)
+  all.dispose()
+})
+
+test.each([
+  ['somebody else', (i: number) => [createPerson({ seed: 20 + i })] as const],
+  ['another shirt', (i: number) => [{}, { shirt: ['#7a2e2e', '#54677f', '#2e7a4a'][i] }] as const],
+])('a change that another one took the place of leaves nothing behind while the box is up: %s', { timeout: 240_000 }, async (_, what) => {
+  const some = await somebody(), { all, ana } = some
+  takes(some)
+  const gone = vi.spyOn(BufferGeometry.prototype, 'dispose'), ends: Promise<string>[] = []
+  try {
+    for (let i = 0; i < 3; i++) {
+      const [who, wears] = what(i)
+      ends.push(soon(all.change(ana, who, wears), 60_000))
+      // each is made before the next is asked for
+      await new Promise((next) => setTimeout(next, 6000))
+      all.step(1 / 60)
+    }
+    expect(await Promise.all(ends.slice(0, 2))).toEqual(['came', 'came'])
+    // a figure is some fifteen meshes; whoever is not made yet when the next wish comes has none
+    expect(gone.mock.calls.length).toBeGreaterThan(10)
+    expect(ana.has?.thing).toBe(box)
+    ana.do('put')
+    steps(all, 8)
+    expect(await ends[2]).toBe('came')
+    expect(ana.object.children).toHaveLength(1)
+  } finally { gone.mockRestore() }
   all.dispose()
 })
