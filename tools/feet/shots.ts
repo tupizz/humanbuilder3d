@@ -1,6 +1,6 @@
 /**
  * Photographs where feet meet the floor, on the pages people use: `node tools/feet/shots.ts <folder> [name,name]`.
- * Ten people, one alone, and feet close up in five poses, one of them on stairs and one with a foot in the air.
+ * Ten people, the same ten in a scene that the page has turned, one alone, and feet close up in five poses, one of them on stairs and one with a foot in the air.
  * ROOT=<checkout> photographs the page of another commit with the same cameras, so that two folders can be laid side by side.
  */
 import { mkdirSync } from 'node:fs'
@@ -8,9 +8,10 @@ import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
-/** `near` is how many meters around the feet fill the width of a picture, and `held` how many seconds after the first step on the stairs time stops. */
-const SHOTS: { name: string; query: string; near: (number | undefined)[]; held?: number }[] = [
+/** `near` is how many meters around the feet fill the width of a picture, and `held` how many seconds after the first step on the stairs time stops. `turned` is how many degrees the page turns its scene. */
+const SHOTS: { name: string; query: string; near: (number | undefined)[]; held?: number; turned?: number }[] = [
   { name: 'ten', query: 'view=life&measure=10&t=0', near: [3.4] },
+  { name: 'ten-turned', query: 'view=life&measure=10&t=0', near: [3.4], turned: 40 },
   { name: 'alone', query: 'view=person&ui=0&t=0', near: [undefined, 0.9] },
   { name: 'alone-gl', query: 'view=person&ui=0&t=0&gl=1', near: [undefined, 0.9] },
   { name: 'walk', query: 'view=body&pose=walk&t=4.1', near: [1.1] },
@@ -24,7 +25,7 @@ mkdirSync(out, { recursive: true })
 const server = await createServer({ root, configFile: `${root}/vite.config.ts`, cacheDir: `${root}/out/.vite-feet${only ? `-${only}` : ''}`, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
 await server.listen()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] }), problems = new Set<string>()
-const shoot = async ({ name, query, near, held }: (typeof SHOTS)[number]) => {
+const shoot = async ({ name, query, near, held, turned }: (typeof SHOTS)[number]) => {
   const page = await browser.newPage({ viewport: { width: 780, height: 520 }, deviceScaleFactor: 2 })
   page.setDefaultTimeout(240_000)
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && problems.add(`${name}: ${m.text()}`))
@@ -51,6 +52,7 @@ const shoot = async ({ name, query, near, held }: (typeof SHOTS)[number]) => {
   await page.goto(`${server.resolvedUrls!.local[0]}demo?${query}`)
   await page.addStyleTag({ content: '#stage > :not(canvas, canvas + img), #sheet, #stage ~ * { display: none !important }' })
   await page.waitForFunction(`window.READY && window.PERSON && window.SEEN && (window.HELD || ${!held})`)
+  if (turned) await page.evaluate((degrees) => void ((window as any).SEEN.scene.rotation.y = (degrees * Math.PI) / 180), turned)
   await page.waitForTimeout(1500)
   for (const [i, wide] of near.entries()) {
     // the same camera and light, and only a part of the picture, drawn larger
