@@ -19,6 +19,8 @@ renderer.setPixelRatio(1)
 const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean; gl?: WebGL2RenderingContext; get(of: unknown): { buffer?: GPUBuffer; bufferGPU?: WebGLBuffer } }
 const people = await People.create({ renderer, camera }), draw = () => renderer.render(scene, camera), onStage = (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE
 
+scene.add(people.object)
+
 const count = () => ({ programs: renderer.info.memory.programs, shaders: ASKED.shaders, pipelines: ASKED.pipelines })
 /** bytes of the buffer that a list of numbers got on the card, or none while nothing has drawn it */
 function onCard(of: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): number | undefined {
@@ -36,6 +38,7 @@ function bytes(of: THREE.Object3D) {
   of.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return
     const { attributes: a } = o.geometry as THREE.BufferGeometry<Record<string, THREE.BufferAttribute>>, name = o.name || (a.cut ? (rows.shirt ? 'trousers' : 'shirt') : Array.isArray(o.material) ? 'skin' : 'head'), all = new Map(Object.values(a).map((one) => [(one as unknown as THREE.InterleavedBufferAttribute).data ?? one, onCard(one) ?? 0]))
+    if (!onCard(a.position)) throw new Error(`${name} was never drawn`)
     rows[name] = { points: a.position.count, joints: onCard(a.skinIndex), weights: onCard(a.skinWeight), all: [...all.values()].reduce((sum, n) => sum + n, 0), buffers: all.size }
   })
   return rows
