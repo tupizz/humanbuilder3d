@@ -41,12 +41,12 @@ const panels = sides.flatMap(([side, all], r) => PLACES.map((place, c) => {
   const profile = all.find((p) => p.place === place && p.melanin === +melanin && !p.shadow), line = profile ? even(profile.points) : [], edge = at(line, 0)
   return `<g transform="translate(${LEFT + c * (W + GAP)} ${TOP + r * (H + 74)})">
     <text y="-12" font-size="15" font-weight="600" fill="#191919">${NAMES[place]}, ${side.toLowerCase()}</text>
-    ${edge ? `<text x="${W}" y="-12" text-anchor="end" font-size="13" fill="#666">at the edge ${edge.map((v) => (100 * v).toFixed(1)).join(' / ')} %</text>` : ''}
     ${[0, 0.1, 0.2, 0.3].map((v) => `<line x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#e6e6e6"/>${c ? '' : `<text x="-8" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#666">${v * 100} %</text>`}`).join('')}
     <line x1="${x(0)}" x2="${x(0)}" y2="${H}" stroke="#b5b5b5"/>
     ${[-10, 0, 10, 20].map((v) => `<text x="${x(v)}" y="${H + 18}" text-anchor="middle" font-size="12" fill="#666">${v}°</text>`).join('')}
     <path d="${path(Array.from({ length: TO - FROM + 1 }, (_, i) => [FROM + i, Math.max(0, -Math.sin(((FROM + i) * Math.PI) / 180))]))}" fill="none" stroke="#9c9c9c" stroke-width="1.5" stroke-dasharray="3 3"/>
     ${[2, 1, 0].map((k) => `<path d="${path(line.map((p) => [p.past, p.light[k]]))}" fill="none" stroke="${COLOURS[k][1]}" stroke-width="2" stroke-linejoin="round"/>`).join('')}
+    ${edge ? `<text x="${W - 4}" y="18" text-anchor="end" font-size="13" fill="#666">at the edge ${edge.map((v) => (100 * v).toFixed(1)).join(' / ')} %</text>` : ''}
   </g>`
 }))
 const width = LEFT + 3 * W + 2 * GAP + 24, height = TOP + 2 * H + 74 + 58
