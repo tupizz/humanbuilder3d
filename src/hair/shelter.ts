@@ -16,7 +16,7 @@ const WIDER = [3, 2.2, 1.6, 1.25, 1]
 /** share of a lock's width that hides what is behind it: its outermost hairs lie by themselves */
 const DENSE = 0.8
 /** metres from one spot to the next */
-const APART = 0.006
+const APART = 0.005
 
 /** Spots all over both ears, some millimetres apart. */
 export function spotsOf(positions: Float32Array, normals: Float32Array, isEar: (vertex: number) => boolean): Spot[] {

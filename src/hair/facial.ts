@@ -220,6 +220,9 @@ export function lashes(at: Places, spec: HairSpec, seed: number, normals: Float3
   return out
 }
 
+/** Smooth noise over the face, -1..1, by place and `which`: hairs beside each other grow the same way, in the same light. */
+const drift = (seed: number, p: V3, size: number, which: number) => wobble(seed + which, (p[0] + 0.6 * p[2]) / size) * 0.5 + wobble(seed + which + 11, (p[1] - 0.5 * p[2]) / size) * 0.5
+
 interface BeardPlace { share: number; /** how often a root is taken here, against the rest */ close: number; flow: V3; length: number; moustache: boolean; /** 1 under the jaw */ below: number }
 
 /** Where a beard grows: how dense, which way and how long at this point of the face. */
@@ -240,8 +243,12 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   if (ax < half) share *= smoothstep(0, -0.002, y - at.noseBase[1])
   if (share <= 0) return
   const moustache = y > mouth && ax < half + 0.006 && z > 0.06
+  // By itself it ends in fine hairs; in a beard it goes over into the rest.
+  if (moustache && spec.beard === 'moustache') share *= smoothstep(half + 0.007, half - 0.001, ax + ragged)
   const chin = !moustache && ax < half * 0.95 && y < mouth - 0.01 && y > at.chin[1] - 0.02 && z > 0.05
   if (spec.beard === 'moustache' && !moustache) return
+  // Under the jaw it comes to its end before the throat, or from the side a wedge of it would point at the ear.
+  if (spec.beard === 'goatee' && chin) share *= smoothstep(0.05, 0.068, z + ragged)
   if (spec.beard === 'goatee' && !moustache && !chin && !(Math.abs(ax - half) < 0.008 && y > at.chin[1] && z > 0.05)) return
   // The patch under the lower lip stays thinner, as do the cheeks high up.
   if (!moustache) share *= 1 - 0.65 * smoothstep(half + 0.004, half - 0.006, ax + ragged) * smoothstep(mouth - 0.02, mouth - 0.011, y + ragged) * smoothstep(0.003, 0.009, ax)
@@ -251,7 +258,8 @@ function beardAt(at: Places, spec: HairSpec, p: V3, vertex: number, seed: number
   const below = moustache ? 0 : smoothstep(0.006, -0.012, y - at.chin[1])
   const flow: V3 = moustache
     // Under the nose it grows straight down and turns aside only little by little: parted along the middle it would leave the skin bare there.
-    ? [sign * (0.3 + ax / half) * smoothstep(0, 0.012, ax), -0.85, 0.05]
+    // At the corner of the mouth it bends down into the rest, or its ends would stand off from the cheek.
+    ? [sign * (0.3 + ax / half) * smoothstep(0, 0.012, ax) * (1 - 0.75 * smoothstep(half * 0.6, half * 1.1, ax)), -0.85, 0.05]
     : mix([sign * 0.12, -1, 0.1 + 0.7 * smoothstep(half * 1.3, half * 0.4, ax) * smoothstep(mouth - 0.012, at.chin[1], y)], [-sign * 0.7 * smoothstep(0, 0.03, ax), -1, 0.45], below)
   const length = spec.beardLength * (moustache ? (spec.beard === 'full' ? 0.6 : 0.9) : chin ? 1.2 : 0.8) * (1 - 0.7 * smoothstep(low - 0.004, low - 0.026, y))
   return { share: share * spec.adult, close: moustache ? 1 + smoothstep(0.009, 0.003, ax) : 0.4, flow, length, moustache, below }
@@ -270,7 +278,7 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
   // Stubble is single hairs. Longer beards are patches of cut hair, then locks.
   const count = { none: 0, stubble: 4200, short: 7600, full: 4600, moustache: 900, goatee: 2300 }[spec.beard]
   const out: Strand[] = [], shares: number[] = []
-  for (let tries = 0, made = 0; made < count && tries < count * 20; tries++) {
+  for (let tries = 0, made = 0; made < count && tries < count * (spec.beard === 'moustache' ? 34 : 20); tries++) {
     const root = mesh.draw(random)
     const place = beardAt(at, spec, root.p, at.indices[root.triangle * 3], seed)
     if (!place || random.next() > place.share * place.close) continue
@@ -280,15 +288,17 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
     const alone = stubble || random.next() > (place.moustache ? 0.45 : spec.beard === 'short' ? 0.5 : 0.62) * smoothstep(place.moustache ? 0.5 : spec.beard === 'short' ? 0.8 : 0.6, 0.97, place.share)
     // The edge stays short and thin, so the beard has no border.
     // On the neck one of a millimetre is a dot and no hair: those that are left there are few, and long enough to be seen lying.
-    const length = Math.max(stubble ? 0.4 : lerp(0.4, 2.8, place.below), place.length * (stubble ? 0.7 + random.next() * 0.6 : 0.5 + random.next() ** 1.4) * (stubble ? 1 : 0.2 + 0.8 * place.share)) * (coiled && long ? 0.62 : 1)
+    const length = Math.max(stubble ? 0.4 : lerp(0.4, 2.8, place.below), place.length * (stubble ? 0.7 + random.next() * 0.6 : 0.5 + random.next() ** 1.4) * (stubble ? 1 : 0.2 + 0.8 * place.share)) * (coiled && long ? 0.8 : 1)
     const reach = alone || long ? length : Math.max(5, length * 1.7)
     const along = sub(place.flow, scale(root.n, dot(place.flow, root.n)))
-    const flow = normalize(add(normalize(along), scale([random.normal(), random.normal(), random.normal()], stubble ? 0.2 : lerp(0.26, 0.12, place.below))))
+    // Neighbours turn aside together, and each by itself only a little: every which way they would be a heap of leaves.
+    const own: V3 = [random.normal(), random.normal(), random.normal()], turn = stubble ? 0 : 0.3 * drift(seed, root.p, 0.009, 21)
+    const flow = normalize(add(add(normalize(along), scale(own, stubble ? 0.2 : alone ? 0.14 : 0.08)), scale(cross(root.n, normalize(along)), turn)))
     // Down the neck and along its other borders it runs out in ever finer hairs that lie on the skin.
     const inner = stubble ? 1 : smoothstep(0.05, 0.9, place.share)
     const lift = stubble ? 0.8 : (0.25 + random.next() * 0.45) * (0.2 + 0.8 * inner)
     let d = normalize(add(scale(flow, Math.cos(lift)), scale(root.n, Math.sin(lift))))
-    const steps = long ? (alone ? 3 : 4) : alone ? 1 : 2, bend = stubble ? [0, 0, 0] : scale(cross(root.n, flow), lerp(0.3, 0.12, place.below) * random.normal())
+    const steps = long ? (alone ? 3 : 4) : alone ? 1 : 2, bend = stubble ? [0, 0, 0] : scale(cross(root.n, flow), lerp(alone ? 0.3 : 0.15, 0.12, place.below) * random.normal())
     let p: V3 = add(root.p, scale(root.n, -0.1 * mm))
     const points: number[] = [...p]
     // A moustache is trimmed at the red of the lip.
@@ -304,13 +314,12 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
       }
       points.push(...p)
     }
-    const roll = random.next()
     shares.push(place.share)
-    const [column, width] = alone ? [Column.hair, stubble ? 0.13 : place.moustache ? 0.12 : lerp(0.085, 0.12, black)] : long ? [coiled && roll < 0.3 ? Column.frizz : roll < 0.55 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp, coiled && roll < 0.3 ? 3.2 : 2.9] : [Column.clipped, place.moustache ? 3 : 4.4]
+    const [column, width] = alone ? [Column.hair, stubble ? 0.13 : place.moustache ? 0.12 : lerp(0.085, 0.12, black)] : long ? [Column.whisker, 4.2 * Math.min(1, Math.sqrt(reach / 14))] : [Column.clipped, place.moustache ? 3 : 4.4]
     out.push({
-      points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 0.35 + 0.65 * (place.moustache || place.below > 0.5 ? inner : smoothstep(0.05, 0.5, place.share)) : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone || long ? 0.2 : 1,
-      column, from: column >= Column.coil ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: random.next(),
-      ends: long && column < Column.hair ? 0.45 * reach * mm : undefined,
+      points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 0.35 + 0.65 * (place.moustache || place.below > 0.5 ? inner : smoothstep(0.05, 0.5, place.share)) : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone ? 0.2 : 1,
+      // A patch as bright or dark as it likes would stand out among the others by its outline.
+      column, from: column === Column.clipped ? Math.max(0, 1 - (length / 40) * 1.2) : 0, random: alone ? random.next() : clamp(0.5 + 0.25 * drift(seed, root.p, 0.012, 33) + 0.3 * (random.next() - 0.5), 0, 1),
     })
   }
   return stubble ? out : together(out, shares, at.chin[1] - 0.012)
@@ -329,17 +338,18 @@ function together(strands: Strand[], shares: number[], low: number): Strand[] {
 
 /** Those with more than `least` within five millimetres, themselves included. */
 function accompanied(strands: Strand[], least: (s: Strand, i: number) => number): Strand[] {
-  const near = 5 * mm, cells = new Map<string, Strand[]>(), cell = (s: Strand, by = [0, 0, 0]) => by.map((d, k) => Math.floor(s.points[k] / near) + d).join()
+  const near = 5 * mm, cells = new Map<number, Strand[]>(), side = 1024
+  const cell = ({ points: [x, y, z] }: Strand) => (Math.floor(x / near) * side + Math.floor(y / near)) * side + Math.floor(z / near)
   for (const s of strands) {
-    const here = cells.get(cell(s))
+    const at = cell(s), here = cells.get(at)
     if (here) here.push(s)
-    else cells.set(cell(s), [s])
+    else cells.set(at, [s])
   }
-  const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z])))
+  const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => (x * side + y) * side + z)))
   return strands.filter((s, i) => {
-    const most = least(s, i)
+    const most = least(s, i), at = cell(s)
     let found = 0
-    for (const by of around) for (const o of cells.get(cell(s, by)) ?? []) if (Math.hypot(o.points[0] - s.points[0], o.points[1] - s.points[1], o.points[2] - s.points[2]) < near && ++found > most) return true
+    for (const by of around) for (const o of cells.get(at + by) ?? []) if (Math.hypot(o.points[0] - s.points[0], o.points[1] - s.points[1], o.points[2] - s.points[2]) < near && ++found > most) return true
     return false
   })
 }

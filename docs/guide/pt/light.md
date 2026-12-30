@@ -19,6 +19,7 @@ Sem esse valor, são 20 graus.
 Depois que o visitante mexe na câmera, `look` mantém o ângulo dele e ignora os graus.
 O chão some aos poucos, de 2 m a 4 m do meio da cena.
 A sombra cobre cerca de 2,4 m, ou 4,4 m quando você mostra 2,7 m ou mais, e menos quando você mostra só um rosto.
+Dez pessoas ao mesmo tempo têm sombra neste chão: as dez que aparecem maiores na imagem.
 Use o estúdio para uma pessoa ou para algumas que ficam próximas.
 
 `studio.scene` é uma cena comum, e você pode adicionar coisas a ela.
