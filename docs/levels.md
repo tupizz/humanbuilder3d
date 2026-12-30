@@ -112,5 +112,6 @@ node tools/levels/film.ts time out/time.json                   # 1, 10 and 50 pe
 node tools/levels/film.ts goal                                 # ten reduced people against the goal of 8 ms
 node tools/levels/behind.ts out/behind.json                    # five in the picture and five behind the camera, without a browser
 node tools/levels/around.ts out/around 72 near                 # a camera that turns once in the middle of eight people, with their shadows
+node tools/levels/cases.ts out/cases                           # a turned scene, a mirror, a bundle and other things that pages do; `gl` at the end draws with WebGL 2
 node tools/levels/around.ts same out/before out/after          # how far apart the pictures of two versions of this repository are
 ```
