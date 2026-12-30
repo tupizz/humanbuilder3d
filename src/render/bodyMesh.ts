@@ -12,6 +12,7 @@ import type { Measures } from '../person/measure.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { mixer } from '../three/mixer.ts'
 import { thinned } from '../levels/thin.ts'
+import { boned } from './boned.ts'
 import { GRAIN, stacked, type Level } from './levels.ts'
 
 export interface BodyMesh {
@@ -74,9 +75,7 @@ export function bodyMesh(joined: JoinedPerson, cloth: Uint8Array, measures: Meas
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
-  // three widens 16 bits to 32 when it uploads them, and its program key holds the type: with 16 the second person would compile again
-  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(joined.skinIndex, 4))
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
+  boned(geometry, joined.skinIndex, joined.skinWeight)
   // offset and normal share one vertex buffer, so the mesh stays well inside the eight WebGPU allows
   const live = new THREE.InterleavedBuffer(new Float32Array((joined.positions.length / 3) * 6), 6)
   live.setUsage(THREE.DynamicDrawUsage)
@@ -174,8 +173,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   geometry.setAttribute('position', new THREE.BufferAttribute(joined.positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(joined.normals, 3))
   geometry.setAttribute('uv', new THREE.BufferAttribute(joined.uvs, 2))
-  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(joined.skinIndex, 4))
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(joined.skinWeight, 4))
+  boned(geometry, joined.skinIndex, joined.skinWeight)
   const rest = restJoints(measures), { live, mix, only, whole, reshape } = mixer(joined, rest, folds, scale, shapes)
   geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
   geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))

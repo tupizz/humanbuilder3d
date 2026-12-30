@@ -73,6 +73,7 @@ Two consequences are easy to miss:
 A change makes the body again and ends what the person was doing.
 They stand in the same place afterwards, so tell them to walk again if they should go on.
 What they look at stays.
+If only the colors of the clothes change, the body stays and the person goes on with what they were doing.
 
 Pass a whole person instead of options, and somebody else stands there: `people.change(ana, createPerson({ seed: 8 }))`.
 
