@@ -269,7 +269,7 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
   const coiled = spec.curl === 'coily' || spec.curl === 'curly', black = blackness(spec.color)
   // Stubble is single hairs. Longer beards are patches of cut hair, then locks.
   const count = { none: 0, stubble: 4200, short: 7600, full: 4600, moustache: 900, goatee: 2300 }[spec.beard]
-  const out: Strand[] = []
+  const out: Strand[] = [], shares: number[] = []
   for (let tries = 0, made = 0; made < count && tries < count * 20; tries++) {
     const root = mesh.draw(random)
     const place = beardAt(at, spec, root.p, at.indices[root.triangle * 3], seed)
@@ -305,6 +305,7 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
       points.push(...p)
     }
     const roll = random.next()
+    shares.push(place.share)
     const [column, width] = alone ? [Column.hair, stubble ? 0.13 : place.moustache ? 0.12 : lerp(0.085, 0.12, black)] : long ? [coiled && roll < 0.3 ? Column.frizz : roll < 0.55 ? Column.lock : roll < 0.8 ? Column.thin : Column.wisp, coiled && roll < 0.3 ? 3.2 : 2.9] : [Column.clipped, place.moustache ? 3 : 4.4]
     out.push({
       points, width: (width / 2) * mm * (0.75 + random.next() * 0.5) * (alone ? 0.35 + 0.65 * (place.moustache || place.below > 0.5 ? inner : smoothstep(0.05, 0.5, place.share)) : 0.5 + 0.5 * place.share), tip: stubble ? 0.8 : alone || long ? 0.2 : 1,
@@ -312,11 +313,22 @@ export function beard(at: Places, spec: HairSpec, seed: number, skin: Surface, f
       ends: long && column < Column.hair ? 0.45 * reach * mm : undefined,
     })
   }
-  return stubble ? out : together(out, at.chin[1] - 0.012)
+  return stubble ? out : together(out, shares, at.chin[1] - 0.012)
 }
 
-/** Without the hairs that stand by themselves past the edge: a pen stroke on the neck, where from `low` down they need more company than on the cheek. */
-function together(strands: Strand[], low: number): Strand[] {
+/** From this share on a place is beard and no border of it. */
+const FULL = 0.7
+
+/** Without the hairs that stand by themselves past the edge: a pen stroke on the neck, where from `low` down they need more company than on the cheek. Only where the beard runs out, by `shares`: under the chin hairs stand further apart, and asked for that much company they would leave a bare patch. */
+function together(strands: Strand[], shares: number[], low: number): Strand[] {
+  let left = accompanied(strands, (s, i) => (s.points[1] < low && shares[i] < FULL ? 20 : 3))
+  // Down there some had only those that have gone now, and so on.
+  for (let before = Infinity; left.length < before;) (before = left.length), (left = accompanied(left, (s) => (s.points[1] < low ? 3 : 0)))
+  return left
+}
+
+/** Those with more than `least` within five millimetres, themselves included. */
+function accompanied(strands: Strand[], least: (s: Strand, i: number) => number): Strand[] {
   const near = 5 * mm, cells = new Map<string, Strand[]>(), cell = (s: Strand, by = [0, 0, 0]) => by.map((d, k) => Math.floor(s.points[k] / near) + d).join()
   for (const s of strands) {
     const here = cells.get(cell(s))
@@ -324,8 +336,8 @@ function together(strands: Strand[], low: number): Strand[] {
     else cells.set(cell(s), [s])
   }
   const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z])))
-  return strands.filter((s) => {
-    const most = s.points[1] < low ? 20 : 3
+  return strands.filter((s, i) => {
+    const most = least(s, i)
     let found = 0
     for (const by of around) for (const o of cells.get(cell(s, by)) ?? []) if (Math.hypot(o.points[0] - s.points[0], o.points[1] - s.points[1], o.points[2] - s.points[2]) < near && ++found > most) return true
     return false
