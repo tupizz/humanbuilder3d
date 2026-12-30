@@ -49,14 +49,14 @@ try {
     }, view)))
     const found = await now.page.evaluate(async ([a, b]) => {
       const read = async (data: string) => { const picture = new Image(); picture.src = data; await picture.decode(); const c = new OffscreenCanvas(picture.width, picture.height), to = c.getContext('2d')!; to.drawImage(picture, 0, 0); return to.getImageData(0, 0, c.width, c.height).data }
-      const [one, two] = await Promise.all([a, b].map(read))
-      let most = one.length === two.length ? 0 : 255, points = 0, bright = 0
-      for (let p = 0; p < one.length; p += 4) { const by = Math.max(...[0, 1, 2].map((k) => Math.abs(one[p + k] - two[p + k]))); if (by) points++; if (by > most) most = by; if (Math.min(one[p], one[p + 1], one[p + 2]) > 215) bright++ }
-      return { most, points, bright, all: one.length / 4 }
+      const [one, two] = await Promise.all([a, b].map(read)), wide = 480
+      let most = one.length === two.length ? 0 : 255, points = 0, bright = 0, first = ''
+      for (let p = 0; p < one.length; p += 4) { const by = Math.max(...[0, 1, 2].map((k) => Math.abs(one[p + k] - two[p + k]))); if (by && !points++) first = `, the first at ${(p / 4) % wide}, ${Math.floor(p / 4 / wide)}`; if (by > most) most = by; if (Math.min(one[p], one[p + 1], one[p + 2]) > 215) bright++ }
+      return { most, points, bright, first, all: one.length / 4 }
     }, [a, b])
     most = Math.max(most, found.most)
     points += found.points
-    console.log(`${found.points ? 'DIFFERS' : 'same   '} ${JSON.stringify(view)} ${found.points} of ${found.all} points, by ${found.most} at most; ${found.bright} bright ones`)
+    console.log(`${found.points ? 'DIFFERS' : 'same   '} ${JSON.stringify(view)} ${found.points} of ${found.all} points, by ${found.most} at most${found.first}; ${found.bright} bright ones`)
     if (out) { mkdirSync(out, { recursive: true }); for (const [name, data] of [['now', a], ['then', b]]) if (found.points || i < 3) writeFileSync(join(out, `${kind}-${i}-${name}.png`), Buffer.from(data.split(',')[1], 'base64')) }
   }
   console.log(`${kind}${GL ? ', WebGL 2' : ', WebGPU'}: ${views.length} pictures, ${points} points differ, by ${most} at most`)
