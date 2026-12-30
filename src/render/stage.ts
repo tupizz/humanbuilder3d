@@ -303,8 +303,11 @@ function underfoot({ nodes }: Spots) {
 interface Sole { bone: THREE.Bone; under: THREE.Vector3; radius: number }
 /** `tips` are the last bones on the way to the soles. */
 interface Body { soles: Sole[]; tips: THREE.Bone[]; tall: number }
-/** `share` is how much of their two shades lies on the floor, undefined until they are seen there, and `place` is where in the scene their first sole is. */
+/** `share` is how much of their two shades lies on the floor, undefined until they are seen there, and `place` is where in the scene their first sole was then. */
 interface Someone extends Body { share?: number; place: THREE.Vector3 }
+/** Whoever comes this close to where somebody has just gone takes over their shades: it is the same person in another body or other clothes. Meters. */
+const SAME = 0.5
+
 /** Lays both shades where the heels and balls of the feet of the people on the stage touch the floor, read from their bones. */
 function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots, floor: Stage['floor']) {
   const dark = underfoot(spots), known = new WeakMap<THREE.Skeleton, Body>()
@@ -359,12 +362,17 @@ function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots,
     stand(passed: number) {
       const seen = new Map<THREE.Bone, Someone>()
       find(scene, seen)
-      const all = [...seen.values()]
+      const all = [...seen.values()], gone = [...before].filter(([bone]) => !seen.has(bone)).map(([, one]) => one)
       before = seen
       // three.js moves the bones along only when it draws, and that would be one picture late
       for (const { tips } of all) for (const tip of tips) tip.updateWorldMatrix(true, false)
       inside.copy(scene.matrixWorld).invert()
-      for (const { place, soles } of all) place.setFromMatrixPosition(soles[0].bone.matrixWorld).applyMatrix4(inside)
+      for (const one of all) {
+        one.place.setFromMatrixPosition(one.soles[0].bone.matrixWorld).applyMatrix4(inside)
+        if (one.share !== undefined || !gone.length) continue
+        const away = gone.map(({ place }) => place.distanceTo(one.place)), nearest = away.indexOf(Math.min(...away))
+        if (away[nearest] < SAME) one.share = gone.splice(nearest, 1)[0].share
+      }
       const chosen = all.length > MANY ? largest(all) : new Set(all), step = passed / HANDOVER
       let taken = 0, n = 0
       for (const { share } of all) if (share) taken++

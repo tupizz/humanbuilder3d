@@ -163,3 +163,42 @@ test.each([3.8, 4.2])('ten people %d m from the middle, where the floor ends, le
   pictures(60)
   expect(strongest(middle.group.position)).toBeCloseTo(FULL)
 })
+
+test.each([1.7, 1.2])('one of twelve people who becomes somebody %d m tall does not lose their shades from one picture to the next', async (tall) => {
+  const jumps: number[] = []
+  let had = 0
+  for (let who = 0; who < 12; who++) {
+    stage.dispose()
+    stage = await createStage(canvas())
+    const { camera, controls, scene } = stage, from = (degrees: number) => {
+      const turn = (degrees * Math.PI) / 180
+      camera.position.set(Math.sin(turn) * 11, 8, Math.cos(turn) * 11)
+      controls.update()
+    }
+    stage.look([0, 0.7, 0], 3.4, 0)
+    // each in a group that stays when they change, as in `People`
+    const places = Array.from({ length: 12 }, (_, i) => {
+      const turn = ((i + 0.5) / 12) * 2 * Math.PI, place = new THREE.Group().add(somebody().group)
+      place.position.set(1.75 * Math.sin(turn), 0, 1.75 * Math.cos(turn))
+      return place
+    })
+    scene.add(...places)
+    from(0)
+    pictures(60)
+    // far enough round that some of them keep their shades only because they had them
+    from(20)
+    pictures(60)
+    let was = strongest(places[who].position)
+    if (was > 0.8) had++
+    places[who].clear().add(somebody(0, 0, tall).group)
+    for (let i = 0; i < 30; i++) {
+      pictures()
+      const is = strongest(places[who].position)
+      jumps.push(Math.abs(is - was))
+      was = is
+    }
+  }
+  expect(had).toBe(10)
+  // a hand-over takes 0.3 s, which is 18 pictures
+  expect(Math.max(...jumps)).toBeLessThan((1.1 * FULL) / 18)
+})
