@@ -50,7 +50,8 @@ export function street({ file, player }: Cast, count: number, aspect: number, se
       const sum = (of: 'seconds' | 'metres') => list.reduce((s, p) => s + p.clip[of] * p.turns, 0)
       if (chance() < 0.4) list.push(one('walk', 2), one('stop'))
       while (sum('seconds') < seconds + 5) {
-        list.push(...(chance() < 0.35 ? [one('to-other'), one('stand-other'), one('from-other')] : [one('stand')]))
+        // the package of a street has no leaning on the other leg
+        list.push(...(chance() < 0.35 && clips.has('to-other') ? [one('to-other'), one('stand-other'), one('from-other')] : [one('stand')]))
         if (sum('metres') > WALK - 3) continue
         const gait = chance()
         list.push(one(chance() < 0.5 ? 'start-left' : 'start-right'), one('walk', 1), ...(gait < 0.3 ? [one('walk-fast', 1)] : gait < 0.55 ? [one('walk-slow', 1)] : [one('walk', 1)]), one('stop'))
