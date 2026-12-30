@@ -212,10 +212,10 @@ const over = (v: number, soft: number) => soft * Math.log1p(Math.exp(v / soft))
 
 /**
  * What pulls a resting face down is mostly taken back, whether the years, the weight or the draw did it, so that nobody looks sad for it. A mouth that hangs
- * keeps about a quarter of what lies under `level`, one more and another less, so some stay serious; the outer end of a brow that falls gets back about half of what lies under `tail`.
+ * keeps about a quarter of what lies under `level`, which is higher in one and lower in another by `apart`, so some stay serious; the outer end of a brow that falls gets back about half of what lies under `tail`.
  * Millimetres: the corner of the mouth over its middle, and the end of the brow over its head.
  */
-const EASE = { level: 0.4, mouth: 0.76, tail: -3.2, brow: 0.13 }
+const EASE = { level: 0.57, apart: 0.36, mouth: 0.76, tail: -3.2, brow: 0.13 }
 
 /**
  * `hang` is how far the corners lie below the middle of the upper lip, `sides` how far each lies above the line between the lips, mm.
@@ -223,11 +223,11 @@ const EASE = { level: 0.4, mouth: 0.76, tail: -3.2, brow: 0.13 }
  * The muscle that draws them down gives way, which makes the mouth narrower, and the one that lifts them takes just so much of the rest that it stays as wide as it is.
  */
 function corners(seed: number, hang: number, sides: number[]): Expression {
-  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), lift = clamp((hang - 2.5) / 6, 0, 0.6), apart = 0.015 * random.normal(), mine = EASE.mouth + 0.09 * clamp(random.normal(), -1.8, 1.8)
+  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), lift = clamp((hang - 2.5) / 6, 0, 0.6), apart = 0.015 * random.normal(), mine = EASE.level + EASE.apart * clamp(random.normal(), -1.8, 1.8)
   const pull = [Math.max(0, both + apart), Math.max(0, both - apart)], pose: Expression = {}
   for (const [i, side] of ['l', 'r'].entries()) {
     // Millimetres each expression moves a corner against the middle at full strength; the pull on one side draws the middle along, and the other corner seems to sink.
-    const level = sides[i] + 8.3 * pull[i] - 3.05 * pull[1 - i] + 4.5 * lift, ease = Math.min(0.5, (mine * over(EASE.level - level, 0.18)) / 5.9)
+    const level = sides[i] + 8.3 * pull[i] - 3.05 * pull[1 - i] + 4.5 * lift, ease = Math.min(0.5, (EASE.mouth * over(mine - level, 0.18)) / 5.9)
     pose[`lip_corner_puller_${side}`] = pull[i] + 0.27 * ease
     pose[`lip_corner_depressor_${side}`] = -lift - ease
   }
