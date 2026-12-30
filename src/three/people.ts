@@ -79,7 +79,7 @@ interface Body {
   handOver(): Left
   /** whether nothing is in their hands */
   readonly free: boolean
-  /** whether they are shown as they were made, and not as they will be about */
+  /** whether the body on show is the one of their record, and not about the next one */
   readonly exact: boolean
   /** Does it as soon as nothing is in their hands, or they are gone: whoever has something keeps the body whose hands are on it. It is done in the very tick, before anybody can ask for more.
    *  What nobody waits for any more is forgotten at once. */
@@ -505,6 +505,7 @@ export class People {
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
     const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes }, stop: new AbortController() }
     const body = hidden.get(human)!
+    // nothing but colors, and those are only values
     if (body.exact && keyOf(wish.person, {}) === keyOf(human.person, {})) {
       this.changes.delete(human)
       had?.stop.abort()
