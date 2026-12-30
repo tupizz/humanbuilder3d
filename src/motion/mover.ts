@@ -22,7 +22,7 @@ import type { Ask, FreeFoot, Told } from './ask.ts'
 import { legAt, runCycle, stairCycle, walkCycle, type Cycle, type Leg3 } from './curves.ts'
 import { footShape, goalSole, planted, sole, type FootShape } from './feet.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from './solver.ts'
-import { along, ground, treadFor, type Flight } from './terrain.ts'
+import { along, back, ground, treadFor, type Flight } from './terrain.ts'
 import { breathing, FREE_STEP, smallStep } from './stand.ts'
 import { WALKING_BANDS } from './studies.ts'
 import { STANDS, traits, type Traits } from './traits.ts'
@@ -51,8 +51,17 @@ function hipsUnder(position: World['position']): { hips: number; l: number; r: n
 /** what a resting hand changes more slowly than its arm */
 const HAND_KEYS = new Set(['pronation', 'wrist', 'deviation', 'fist'])
 
+/** this near to where they want to face somebody closes their feet, radians: nearer than the library asks for, or its order would never end */
+const SQUARE = 2.5 * deg
 /** how far the tip of a shoe stays from the next riser, metres: our choice */
 const TIP = 0.02
+/** and how far the middle of a sole stays from the edge of its tread */
+const BEARS = 0.015
+
+/** On a flight, and this near to one, somebody turns on the spot until they face to within this of where they want to go, metres and radians; across the treads they go no faster than this, metres a second: our choice.
+ *  Who sets off does so with stairs as far away as `STARTS`: a bend would take them aside, and past the stairs. */
+export const STARTS = 4
+const BESIDE = 1.2, ROUND = 20 * deg, ACROSS = 0.5
 
 /** Shape constants of the gait, fitted to the measured joint angles by tools/gait-tune.ts. */
 export const SHAPE = {
@@ -212,6 +221,8 @@ export interface Frame extends Solved {
 
 /** How far one step of a run goes round, radians, the opening foot and the closing one: a push of a quarter of the weight to the side at 3 m/s. */
 const RUN_ROUND = [12 * deg, 9 * deg]
+/** the first foot leaves the floor so long after somebody standing sets off, seconds: the weight goes onto the other one first */
+const LEADS = 0.32
 /** a walk turns into a run from this share of `runSpeed` on, and nobody runs who wants to go slower */
 const RUNS_FROM = 0.72
 /** how much speed a runner loses with one step at most, metres a second */
@@ -367,6 +378,8 @@ export class Mover {
         this.goal.heading = c.heading
         break
       case 'stop':
+        // on stairs they went along them, whatever way they were sent, and do not turn to that way as they stop
+        if (this.goal.speed > 0 && this.within(this.last, 0) && this.pendingFlight(this.last)?.on) this.goal.heading = this.heading
         this.goal.speed = 0
         this.goal.run = false
         break
@@ -437,15 +450,15 @@ export class Mover {
     const t = this.traits
     const side = other(from.side)
     // the foot on the side of the turn opens into it; the other follows without crossing in front
-    const wanted = wrap(this.goal.heading - from.heading)
+    const pending = this.pendingFlight(from)
+    const wanted = wrap((pending?.on && this.goal.speed > 0 ? pending.f.heading : this.goal.heading) - from.heading)
     const spot = this.ask.face !== undefined && this.goal.speed <= 0 && from.speed < 0.1
     const { wide = 1, pace = 1 } = this.ask.turn ?? {}
     // the foot that opens lands within what the hip has left, 24 degrees of pelvis and 37 of leg
     const [open, close] = spot ? [Math.min(60 * deg * wide, 59 * deg - t.toeOut), 35 * deg * wide] : from.kind === 'run' ? RUN_ROUND : [40 * deg, 9 * deg]
     const turn = clamp(wanted, side === 'r' ? -open : -close, side === 'l' ? open : close)
     const heading = from.heading + turn
-    const pending = this.pendingFlight(from)
-    const { speed: speedGoal, run: told } = this.wish(from)
+    const { speed: speedGoal, run: told } = this.wish(from, heading)
     // somebody told to run slower than a walk turns into a run walks at that speed
     const wantsRun = told && speedGoal > this.runSpeed * RUNS_FROM
     // speed changes by what a person gains or loses in one step
@@ -456,7 +469,7 @@ export class Mover {
     const run = running ? wantsRun || from.speed > this.runSpeed * 0.9 : wantsRun && from.speed > this.runSpeed * RUNS_FROM
     if (!run && !wantsRun) speed = Math.min(speed, this.runSpeed * 0.98)
     if (run) speed = Math.max(speed, this.runSpeed * (wantsRun ? 1 : 0.8))
-    const stop = speedGoal <= 0 && from.speed <= 0.75 && Math.abs(wrap(this.goal.heading - heading)) < 3 * deg
+    const stop = speedGoal <= 0 && from.speed <= 0.75 && Math.abs(wrap(this.goal.heading - heading)) < SQUARE
     if (stop || speed < 0.02) speed = 0
     if (speedGoal > 0) speed = Math.max(speed, Math.min(speedGoal, 0.45))
 
@@ -483,16 +496,24 @@ export class Mover {
     const cx = stop ? from.x - Math.cos(from.heading) * signOf(from.side) * this.lateral(from) : from.cx + Math.sin(heading) * length
     const cz = stop ? from.z + Math.sin(from.heading) * signOf(from.side) * this.lateral(from) : from.cz + Math.cos(heading) * length
     this.place(step, cx, cz, width)
-    if (pending) this.onStairs(step, from, pending, length, width)
+    // whoever comes at an angle is turned to it by the steps before
+    const faces = pending && Math.cos(pending.f.heading - heading) > 0.99
+    if (faces && length > 0) this.onStairs(step, from, pending, length, width)
+    else this.whole(step, from, length <= 0)
     step.y = this.under(step)
     const rise = step.y - from.y
-    if (Math.abs(rise) > 0.02 && !stop) {
+    // feet come to rest side by side on one tread, or on two where that has been tried in vain
+    if (rise && !(from.riser && !from.speed)) step.closing = false
+    if (Math.abs(rise) > 0.02) {
       step.kind = rise > 0 ? 'up' : 'down'
       step.riser = Math.abs(rise)
       step.gait = 1
       // cadence on stairs: 76 steps a minute up and 93 down at 18 cm (Lencioni 2019)
       step.time = (rise > 0 ? 0.74 : 0.63) * Math.sqrt(t.leg / 0.9) / Math.sqrt(t.agility)
-      step.speed = Math.hypot(step.x - from.x, step.z - from.z) / step.time
+      // a tread higher or lower taken in a turn on the spot is no way made: they would walk on by it, off the side of the stairs
+      step.speed = length > 0 ? Math.hypot(step.x - from.x, step.z - from.z) / step.time : 0
+      // the first step out of standing is a short one, and not for a foot that has a riser to climb
+      if (!from.gait && !from.speed) earliest = Math.max(earliest, this.began + LEADS + 0.6 * step.time)
     }
     step.strike = Math.max(from.strike + from.time, earliest)
     return step
@@ -521,9 +542,13 @@ export class Mover {
   }
 
   /** What somebody wants after this step: stairs are walked, whatever was asked for. */
-  private wish(from: Step): { speed: number; run: boolean } {
-    const { speed } = this.goal
-    return this.pendingFlight(from)?.on ? { speed: Math.min(speed, this.traits.comfortable), run: false } : { speed, run: this.eager }
+  private wish(from: Step, heading = from.heading): { speed: number; run: boolean } {
+    const { speed } = this.goal, pending = this.pendingFlight(from)
+    // on a flight and beside it nobody walks round in a bend: they turn on the spot first
+    if (speed > 0 && Math.abs(wrap((pending?.on ? pending.f.heading : this.goal.heading) - heading)) > ROUND && this.within(from, from.speed < 0.1 ? STARTS : BESIDE)) return { speed: 0, run: false }
+    if (!pending && this.within(from, 0)) return { speed: Math.min(speed, ACROSS), run: false }
+    if (!pending && this.meets(from, heading)) return { speed: Math.min(speed, this.traits.comfortable), run: false }
+    return pending?.on ? { speed: Math.min(speed, this.traits.comfortable), run: false } : { speed, run: this.eager }
   }
 
   /** How far before a riser somebody has to begin to slow down, metres: a runner loses a little with each step, and walks the last ones. */
@@ -539,16 +564,97 @@ export class Mover {
     return far
   }
 
-  /** The flight the person is approaching or on, if any. */
+  /** The flight the person is approaching or on, if any, as it lies before them: whoever comes back over one that goes up goes down. */
   private pendingFlight(from: Step): { f: Flight; on: boolean } | undefined {
-    for (const f of this.flights) {
+    let next: { f: Flight; on: boolean } | undefined, most = -Infinity
+    for (const flight of this.flights) for (const f of [flight, back(flight)]) {
+      // it is one for them only if they go its way, and want to
+      if (Math.cos(f.heading - from.heading) < 0.7 || Math.cos(f.heading - this.goal.heading) < 0.7) continue
       const s = along(f, from.cx, from.cz)
       const end = f.tread * (f.count - 1) + 0.12
-      if (Math.cos(f.heading - from.heading) < 0.7) continue
       const far = this.approach(from)
-      if (s < end && s > -Math.max(4, far)) return { f, on: along(f, from.x, from.z) > -far }
+      if (s < end && s > -Math.max(4, far) && s > most) (most = s), (next = { f, on: along(f, from.x, from.z) > -far })
     }
-    return undefined
+    return next
+  }
+
+  /** Whether the way somebody goes takes them over the first riser of a flight or the last, at whatever angle, before they could slow down. */
+  private meets(from: Step, heading: number) {
+    const far = this.approach(from)
+    return this.flights.some((flight) => [flight, back(flight)].some((f) => {
+      const s = along(f, from.x, from.z)
+      return s < 0 && -s < far * Math.cos(heading - f.heading)
+    }))
+  }
+
+  /** Whether a foot stands between the first riser of a flight and its last, or no further than `far` from there, metres. */
+  within(step: { x: number; z: number }, far: number) {
+    return this.flights.some((f) => { const s = along(f, step.x, step.z); return s > -far && s < f.tread * (f.count - 1) + far })
+  }
+
+  /** Whether a step that begins, ends or changes its height on a flight goes any other way than along it, as those of somebody do who turns round there. */
+  aslant(from: Step, to: Step) {
+    // up or down past the other foot, and not a tread for this one
+    if ((to.kind === 'up' || to.kind === 'down') && Math.abs(to.y - from.y) < 0.02) return true
+    // the last tread, taken only to stand beside the other foot
+    if (to.kind === 'walk' && to.y - from.y > 0.02 && Math.hypot(to.x - from.x, to.z - from.z) < 0.5 * this.traits.leg) return true
+    if (Math.abs(to.y - from.y) < 0.02 && !this.within(from, 0) && !this.within(to, 0)) return false
+    const x = to.x - from.x, z = to.z - from.z, far = Math.hypot(x, z)
+    if (far > 0.05 && Math.sin(to.heading) * x + Math.cos(to.heading) * z < 0.9 * far) return true
+    return !this.flights.some((f) => [from, to].every((s) => Math.abs(Math.cos(s.heading - f.heading)) > 0.94))
+  }
+
+  /** The tread a foot stands on, told by the middle of its sole as in `under`: -1 before the first riser, `count - 1` past the last. */
+  private treadOf(f: Flight, step: Step) {
+    const s = along(f, step.x, step.z) + (this.foot.ball / 2) * Math.cos(step.heading - f.heading)
+    return clamp(Math.floor(s / f.tread + 1e-6), -1, f.count - 1)
+  }
+
+  /** A foot that goes over a flight any other way than along it, as somebody's does who turns round there, stands on one tread, and never in the next riser:
+   *  the one it was meant for, no more than one higher or lower than the other foot. Where the tread is too short for the shoe it stands out over the edge,
+   *  but not with the middle of its sole. Whoever stays on the spot keeps the tread they stand on: the foot on the uphill side goes up to the riser, as far as
+   *  the other one needs it. Room that is still missing beside that one is made up along the tread. */
+  private whole(step: Step, from: Step, stays: boolean) {
+    for (const f of this.flights) {
+      const sin = Math.sin(f.heading), cos = Math.cos(f.heading), turned = step.heading - f.heading, across = Math.sin(turned), ahead = Math.cos(turned), top = f.count - 1
+      // from here on uphill is ahead, whichever way the flight was made
+      const up = f.riser > 0 ? 1 : -1, now = up * along(f, step.x, step.z), sideways = -signOf(step.side) * up * across, pair = 2 * this.foot.halfWidth + 0.01, stood = this.treadOf(f, from)
+      // the feet of somebody who stays there, or walks along a tread, stand side by side or pass on one of them
+      const beside = stays || (Math.abs(ahead) < 0.5 && stood >= 0 && stood < top)
+      let by = 0
+      /** how much room is missing beside the other foot */
+      const lacks = () => pair - signOf(step.side) * ((step.x + sin * up * by - from.x) * Math.cos(step.heading) - (step.z + cos * up * by - from.z) * Math.sin(step.heading))
+      const onto = (k: number) => {
+        const ends = [k < 0 ? -Infinity : k * f.tread, k === top ? Infinity : (k + 1) * f.tread], [edge, riser] = up > 0 ? ends : [-ends[1], -ends[0]]
+        /** where on that tread a foot may stand: from where the middle of its sole is still over it, or better with all of it, to the riser */
+        const room = (side: Side, turned: number) => {
+          const ahead = Math.cos(turned), yaw = turned + signOf(side) * this.traits.toeOut, c = up * Math.cos(yaw), aside = this.foot.halfWidth * Math.abs(Math.sin(yaw))
+          return { out: edge + BEARS - (this.foot.ball / 2) * up * ahead, flat: edge - Math.min(-this.foot.heel * c, this.foot.toe * c) + aside, most: riser - TIP - Math.max(-this.foot.heel * c, this.foot.toe * c) - aside }
+        }
+        const { out, flat, most } = room(step.side, turned)
+        let least = flat, far = most
+        // the other foot is to find its place beside this one, now and once they have turned further
+        if (beside) for (const way of [turned, turned + clamp(wrap(this.goal.heading - step.heading), -45 * deg, 45 * deg)]) {
+          const its = room(other(step.side), way), apart = pair * Math.abs(Math.sin(way))
+          if (Math.sin(way) * across <= 0) continue
+          if (sideways > 0) least = Math.max(least, its.out + apart)
+          else far = Math.min(far, its.most - apart)
+        }
+        by = Math.max(Math.min(Math.max(now, least), far, most), out) - now
+        // away from the other foot as far as this tread goes
+        if (beside && by && lacks() > 0 && Math.abs(across) > 0.1) by = clamp(now + by + lacks() / sideways, Math.min(now + by, out), Math.max(now + by, most)) - now
+      }
+      onto(clamp(stays ? stood : this.treadOf(f, step), stood - 1, stood + 1))
+      // whoever comes to a stop as they walk across may have left no room there, and so may a long shoe that is turned: this foot stops on the next tread, and the other one follows
+      if (stays && lacks() > (from.speed > 0 ? 0.005 : stood >= 0 && stood < top ? 0.04 : Infinity) && Math.abs(ahead) < 0.5) onto(clamp(stood + Math.sign(sideways) * up, -1, top))
+      // and what is missing still is made up along the tread
+      const slides = by && lacks() > 0 && Math.abs(ahead) > 0.3 ? (signOf(step.side) * lacks()) / ahead : 0
+      const x = sin * up * by + cos * slides, z = cos * up * by - sin * slides
+      step.x += x
+      step.z += z
+      step.cx += x
+      step.cz += z
+    }
   }
 
   /** How much of the eyes the steps get. People look five steps ahead going up and two going down, and fix on about half of
@@ -567,20 +673,17 @@ export class Mover {
 
   /** Fits the steps to a flight: shortened or stretched on the way there, then one tread each. */
   private onStairs(step: Step, from: Step, { f }: { f: Flight }, length: number, width: number) {
-    if (length <= 0) return
     const up = f.riser > 0
     // where the ankle stands on a tread, from its near edge. Up, on the ball: the tip stops short of the next riser, and of a
     // shoe longer than the tread the heel stays out. Down, the heel is just clear of the riser and a long shoe passes the edge,
-    // but never with its ball
+    // but not with its ball while there is room for the heel
     const rest = (k: number) => {
       const free = f.tread > 1 ? 0.3 : f.tread, next = k + 1 < f.count ? f.tread : Infinity
       if (up) return k * f.tread + Math.min(clamp(free / 2 - this.foot.ball * 0.6, -0.02, 0.1) + SHAPE.upTread, next - this.foot.toe - TIP)
-      return k * f.tread + Math.min(this.foot.heel + SHAPE.downTread, next - this.foot.ball - 0.01)
+      return k * f.tread + Math.max(this.foot.heel + 0.005, Math.min(this.foot.heel + SHAPE.downTread, next - this.foot.ball - 0.01))
     }
     const now = along(f, from.x, from.z)
     const place = (s: number) => this.place(step, step.cx + Math.sin(f.heading) * (s - along(f, step.cx, step.cz)), step.cz + Math.cos(f.heading) * (s - along(f, step.cx, step.cz)), width)
-    step.heading = f.heading
-    step.yaw = f.heading + signOf(step.side) * this.traits.toeOut
     step.closing = false
     // the tread it stands on is told by the middle of the sole, as in `under`
     const bears = now + this.foot.ball / 2
@@ -596,7 +699,6 @@ export class Mover {
     const k = Math.floor(bears / f.tread + 1e-6)
     if (k + 1 < f.count) {
       place(rest(k + 1))
-      step.heading = f.heading
     }
   }
 
@@ -624,7 +726,8 @@ export class Mover {
     }
     foot.next = step
     foot.takeoff = undefined
-    if (step.y !== this.last.y) this.ramps.push({ step, rise: step.y - this.last.y })
+    // its times as they are now: a step that is stood on becomes the one before the next walk, and gets others
+    if (step.y !== this.last.y) this.ramps.push({ strike: step.strike, time: step.time, rise: step.y - this.last.y })
     this.last = step
   }
 
@@ -634,9 +737,9 @@ export class Mover {
    */
   private floorLevel(at = this.time): { y: number; moving: boolean } {
     let y = 0, moving = false
-    for (const { step, rise } of this.ramps) {
-      const start = step.strike - (rise < 0 ? SHAPE.downStart : SHAPE.upStart) * step.time
-      const u = clamp((at - start) / step.time, 0, 1)
+    for (const { strike, time, rise } of this.ramps) {
+      const start = strike - (rise < 0 ? SHAPE.downStart : SHAPE.upStart) * time
+      const u = clamp((at - start) / time, 0, 1)
       if (u > 0 && u < 1) moving = true
       y += rise * mix(u, smooth(u), 0.5)
     }
@@ -650,21 +753,24 @@ export class Mover {
   /** Decides when somebody standing should start to move. */
   private start() {
     const turned = wrap(this.goal.heading - this.heading)
-    const wantsMove = this.goal.speed > 0 || Math.abs(turned) > 4 * deg
+    const wantsMove = this.goal.speed > 0 || Math.abs(turned) > SQUARE
     if (!wantsMove || this.crouch.x > 0.02 || this.feet.l.next || this.feet.r.next) return
     const spot = this.ask.face !== undefined && this.goal.speed <= 0
     // the foot on the side of the turn leads; otherwise the one that carries less
     const { l: { current: a }, r: { current: b } } = this.feet
     const onLeft = (this.cop[0] - (a.x + b.x) / 2) * Math.cos(this.heading) - (this.cop[1] - (a.z + b.z) / 2) * Math.sin(this.heading) > 0
-    let lead: Side = Math.abs(turned) > 4 * deg ? (turned > 0 ? 'l' : 'r') : onLeft ? 'r' : 'l'
+    let lead: Side = Math.abs(turned) > SQUARE ? (turned > 0 ? 'l' : 'r') : onLeft ? 'r' : 'l'
     const way = this.ask.turn
     if (spot && way?.first === 'far') lead = other(lead)
     // resting on that foot, the other one is free to go first
     if (spot && this.shareOf(lead) > 0.65) lead = other(lead)
     this.standing = false
     this.began = this.time
+    this.kept = this.move.x
     const support = this.feet[other(lead)].current
-    this.feet[lead].current.lift = this.time + 0.32
+    this.feet[lead].current.lift = this.time + LEADS
+    // whoever rested with a foot on each of two treads leaves from the one they stand on
+    if (support.y !== this.last.y) this.ramps.push({ strike: this.time + LEADS, time: 0.6, rise: support.y - this.last.y })
     // the standing foot is treated as the step before the first one
     Object.assign(support, { kind: 'walk', closing: false, riser: 0, strike: this.time - 0.25, time: 0.32 + (spot ? 0.44 * (1 + 0.2 * (1 - this.traits.agility)) * (way?.pace ?? 1) : 0.45 / this.traits.agility) - 0.25, speed: 0, gait: 0, cx: (this.feet.l.current.x + this.feet.r.current.x) / 2, cz: (this.feet.l.current.z + this.feet.r.current.z) / 2 })
     this.last = support
@@ -672,6 +778,8 @@ export class Mover {
 
   /** when somebody last left from standing */
   private began = 0
+  /** and how much of the walk before was left in them then */
+  private kept = 0
 
   private shareOf(side: Side) {
     return side === 'l' ? this.left.x : 1 - this.left.x
@@ -1058,7 +1166,8 @@ export class Mover {
     let pitch = this.standing || s.lift === Infinity ? 0 : this.stancePitch(s, following, phase, stance)
     if (s.lift === Infinity && !this.standing) pitch = this.stancePitch(s, undefined, Math.min(phase, 0.24), stance)
     // out of standing the heel comes up as the body gets going, not at once
-    const going = clamp(this.move.x / 0.3, 0, 1)
+    // and somebody who sets off again before they had come to rest does not take up what was left of the walk before
+    const going = clamp((this.move.x - this.kept * (1 - smooth((this.time - this.began) / 0.3))) / 0.3, 0, 1)
     pitch *= going
     let goal = planted(this.foot, s.x, s.y, s.z, s.yaw, pitch)
     // late in the stance, a heel that stays down would ask the leg to be longer than it is: it rises instead
@@ -1642,7 +1751,7 @@ export class Mover {
   }
 
   private source?: string
-  private ramps: { step: Step; rise: number }[] = []
+  private ramps: { strike: number; time: number; rise: number }[] = []
   private sag = 0
   private massHeight = 1
   private arcShare = spring()

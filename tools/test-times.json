@@ -45,6 +45,7 @@
  "src/motion/real/carry-heavy-old.test.ts": 65.5,
  "src/motion/real/boxturn.test.ts": 63.9,
  "src/hair/shelter-bob.test.ts": 61.6,
+ "src/motion/real/stairs.test.ts": 60,
  "src/hair/edge.test.ts": 60,
  "src/motion/golden.test.ts": 56.7,
  "src/worker/give.test.ts": 55.8,

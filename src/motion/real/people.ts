@@ -15,7 +15,7 @@ import { clamp, mix, type Person } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { Ask, Told } from '../ask.ts'
 import { footShape, goalSole, planted, sole, type FootShape } from '../feet.ts'
-import type { Command, Frame, Mover } from '../mover.ts'
+import { STARTS, type Command, type Frame, type Mover } from '../mover.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../solver.ts'
 import { ground, type Flight } from '../terrain.ts'
 import { SHIFTS } from './clasp.ts'
@@ -96,6 +96,10 @@ const QUICK = 1.5
 const FIRST = 0.72, SECOND = 0.92
 /** and in so much less time: a shorter step is a quicker one */
 const HASTE = 1.08
+/** how far to either side of its way the feet of a recorded stop may come down, metres */
+const FEET = 0.25
+/** how far ahead of a foot in the air an edge is looked for while the walk is not alone, metres, and how steeply it rises to it */
+const EDGE = Array.from({ length: 21 }, (_, k) => k / 100), STEEP = 0.9
 /** what somebody says who is to take or to put down something on a flight of stairs, or beside one */
 const STEPS = 'nobody can take or put down something on the stairs: go on to level floor first'
 /** to a place nearer than this nobody sets off with a recorded start, which is longer than the way, metres */
@@ -234,15 +238,26 @@ export class People {
   ground(x: number, z: number) {
     return ground(this.flights, x, z)
   }
+  /** The height of what a foot stands on with its ankle there, told by the middle of its sole: on a tread the ankle may be out past the edge. */
+  private bears(x: number, z: number, yaw: number) {
+    const mid = this.shape.ball / 2
+    return this.ground(x + mid * Math.sin(yaw), z + mid * Math.cos(yaw))
+  }
   /** Heel, ball and toe of both posed feet. */
   soles(frame: Frame = this.frame) {
     return { l: sole(this.rig, frame.world, 'l'), r: sole(this.rig, frame.world, 'r') }
   }
-  /** no stairs for so many metres ahead */
-  private clearFor(far: number) {
-    const { com, heading } = this.frame, y = this.level()
-    for (let d = 0; d <= far; d += 0.1) if (Math.abs(this.ground(com[0] + Math.sin(heading) * d, com[2] + Math.cos(heading) * d) - y) > 1e-6) return false
+  /** no stairs for so many metres ahead, or the way told, nor so far to either side of it */
+  private clearFor(far: number, heading = this.frame.heading, aside = 0) {
+    const { com } = this.frame, y = this.level(), sin = Math.sin(heading), cos = Math.cos(heading)
+    for (const by of aside ? [-aside, 0, aside] : [0]) for (let d = 0; d <= far; d += 0.1) if (Math.abs(this.ground(com[0] + sin * d + cos * by, com[2] + cos * d - sin * by) - y) > 1e-6) return false
     return true
+  }
+
+  /** whether both feet have left the stairs behind them, soles and all: a recorded stop knows nothing of the edge under one of them */
+  private off() {
+    const soles = this.soles(), y = Math.min(this.frame.step.l.y, this.frame.step.r.y)
+    return !this.flights.length || SIDES.every((s) => Object.values(soles[s]).every(([x, , z]) => Math.abs(this.ground(x, z) - y) < 1e-6))
   }
 
   /** Whether the floor is level where a foot or a thing may come to lie while somebody goes down for it. */
@@ -319,7 +334,8 @@ export class People {
     this.waiting = false
     if (still) {
       if (c.action === 'stop' && plays) return
-      if (c.action === 'walk' && !(c.far !== undefined && c.far < NEAR) && this.clearFor(4)) return this.setOff(c)
+      // a recorded start goes ahead first and then round in a bend: with stairs on their way they turn on the spot instead
+      if (c.action === 'walk' && !(c.far !== undefined && c.far < NEAR) && this.clearFor(STARTS) && this.clearFor(STARTS, c.heading)) return this.setOff(c)
       if (plays) this.fresh()
       return this.pass(c)
     }
@@ -328,7 +344,7 @@ export class People {
       // up first, then off
       this.pass({ action: 'stop' })
       this.later.push(c)
-    } else if (rests && (state === 'walk' || state === 'run') && this.frame.speed > SLOW && this.clearFor(state === 'run' ? 4 : 2.2)) {
+    } else if (rests && (state === 'walk' || state === 'run') && this.frame.speed > SLOW && this.clearFor(state === 'run' ? 4 : 2.2, undefined, FEET)) {
       this.waiting = true
       if (state === 'walk' && c.action === 'stop') this.pass({ action: 'walk', speed: this.frame.speed * BRAKE })
       if (c.action === 'crouch') this.later.push(c)
@@ -608,7 +624,7 @@ export class People {
     if (has && !this.one && !this.acting?.grasp) has.turn = mul(ry(has.yaw), rz(has.roll))
     if (this.spare) this.warm()
     this.thinks()
-    if (this.waiting && was) for (const s of SIDES) {
+    if (this.waiting && was && this.off()) for (const s of SIDES) {
       const lands = this.gait.current.contact[s] && !was[s], left = this.frame.step[s].strike - this.gait.time
       if (lands || (left > SOON && this.nears(s))) { this.halt(s, dt, lands ? 0 : left); break }
     }
@@ -911,7 +927,7 @@ export class People {
       if (now.stand) {
         st.runs = false
         if (!st.down) st.fix = { p: st.short ?? [0, 0, 0], yaw: 0, pitch: 0, toes: 0 }, (st.down = true), (st.t = dt)
-        const { x, z, yaw } = now.stand, dead = st.fix.pitch * (1 - smooth(st.t / 0.15)), under = this.ground(x + st.fix.p[0], z + st.fix.p[2])
+        const { x, z, yaw } = now.stand, dead = st.fix.pitch * (1 - smooth(st.t / 0.15)), under = this.bears(x + st.fix.p[0], z + st.fix.p[2], yaw)
         let pitch = now.goal.pitch + dead
         const set = (a: number) => planted(this.shape, x + st.fix.p[0], under, z + st.fix.p[2], yaw + st.fix.yaw, a)
         const reach = (a: number) => Math.hypot(...set(a).ankle.map((k, i) => k - h[i])), wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9998 * L), this.straight.x)
@@ -947,7 +963,13 @@ export class People {
           pitch: now.goal.pitch + st.fix.pitch * quick, yaw: now.goal.yaw + st.fix.yaw * w, toes: (now.goal.toes ?? 0) + st.fix.toes * quick,
         }
         const q = goalSole(this.shape, goal), clear = 0.012 * smooth(u * 5) * smooth((1 - u) * 5)
-        const need = Math.max(...[q.heel, q.ball, q.toe].map((k) => this.ground(k[0], k[2]) + clear - k[1]))
+        // a tip over the edge of the next tread does not send the foot up there
+        const top = Math.max(this.level(), this.frame.step.l.y, this.frame.step.r.y), ahead = [Math.sin(goal.yaw), Math.cos(goal.yaw)]
+        // and it rises for that edge on the way there, or it would hop over it, as far as it is off the way of its source, which sees to its own edges and may be that little behind
+        const off = smooth((Math.hypot(...st.fix.p) * soon) / 0.03)
+        const past = clamp((goal.ankle[0] - now.goal.ankle[0]) * ahead[0] + (goal.ankle[2] - now.goal.ankle[2]) * ahead[1], 0, 0.013) + 0.002
+        const floor = (k: Vec3) => Math.max(...(this.flights.length ? EDGE : [0]).map((d) => Math.min(this.ground(k[0] + ahead[0] * (d - past), k[2] + ahead[1] * (d - past)), top) - (d > 0 ? STEEP * d + 0.25 * (1 - smooth(u * 3) * off) : 0)))
+        const need = Math.max(...[q.heel, q.ball, q.toe].map((k) => floor(k) + clear - k[1]))
         // the margin comes in with the first ticks, or the foot would leave with a hop
         const soft = 0.015 * smooth(st.t / 0.06) + 1e-6
         if (need > -soft) goal.ankle[1] += need > soft ? need : (need + soft) ** 2 / (4 * soft)
@@ -1027,7 +1049,7 @@ export class People {
       for (let n = 0; n < 6; n++) {
         const miss = off(), was = goals[side], a = was.ankle
         if (miss < 1e-4 || (h[0] - a[0]) * Math.sin(b.turn) + (h[2] - a[2]) * Math.cos(b.turn) < 0.12 * L) break
-        goals[side] = planted(this.shape, on.x + fix.p[0], this.ground(on.x + fix.p[0], on.z + fix.p[2]), on.z + fix.p[2], on.yaw + fix.yaw, was.pitch - clamp(miss * 6, 0.3 * deg, 8 * deg))
+        goals[side] = planted(this.shape, on.x + fix.p[0], this.bears(on.x + fix.p[0], on.z + fix.p[2], on.yaw), on.z + fix.p[2], on.yaw + fix.yaw, was.pitch - clamp(miss * 6, 0.3 * deg, 8 * deg))
         solved = run()
         if (off() < miss) continue
         goals[side] = was
@@ -1040,7 +1062,7 @@ export class People {
       for (const side of SIDES) {
         const lift = contact[side] && Math.abs(goals[side].pitch) < 60 * deg ? heelLift(solved.world, side, goals[side]) : 0, on = look.feet[side].stand, fix = this.feet[side].fix
         if (lift < 0.3 * deg || !on) continue
-        goals[side] = planted(this.shape, on.x + fix.p[0], this.ground(on.x + fix.p[0], on.z + fix.p[2]), on.z + fix.p[2], on.yaw + fix.yaw, goals[side].pitch - lift * 1.1)
+        goals[side] = planted(this.shape, on.x + fix.p[0], this.bears(on.x + fix.p[0], on.z + fix.p[2], on.yaw), on.z + fix.p[2], on.yaw + fix.yaw, goals[side].pitch - lift * 1.1)
         again = true
       }
       if (again) solved = run()

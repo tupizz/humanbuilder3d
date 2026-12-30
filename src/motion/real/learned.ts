@@ -83,12 +83,23 @@ const YIELD = 0.35
 const UP = 0.5, DOWN = 0.8
 /** how far beyond its place on a step up a foot goes before it comes down, metres */
 const PAST = 0.008
+/** how far behind its hip a foot in the air may stay in a turn on a flight, of the leg */
+const TRAILS = 0.28
+/** how much faster a heel rises from one tick to the next */
+const GATHERS = 1.5 * deg
+/** how far behind a heel on its way down the edge of the tread above stays, metres: our choice */
+const CLEARS = 0.006
+/** the latest a foot of a turn begins to go down to a tread below, a part of its time in the air: our choice */
+const SINKS = 0.38
+/** from 0 to 1, at rest at both ends and without a push there */
+const settle = (x: number) => { const u = clamp(x, 0, 1); return u * u * u * (10 - 15 * u + 6 * u * u) }
+
 const lowest = (shape: FootShape, goal: FootGoal) => {
   const s = goalSole(shape, goal)
   return Math.min(s.heel[1], s.ball[1], s.toe[1])
 }
 
-interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3; /** higher and further back than the recorded path, for the edges of the steps */ raised: number; rate: number; back: number; high?: number; /** how far along its way it was in the last tick */ along?: number; /** and higher still, for the sole not to touch */ lifted?: number; /** the lowest point of the sole as it left */ low: number }; goal: FootGoal; /** how far ankle and pitch went in the last tick */ goes?: { ankle: Vec3; pitch: number }; /** the pitch the engine gives a foot that sets off, without its shaking */ heel: { x: number; v: number }; /** how far the foot on the floor has rolled, 0 to 1 */ rolled?: { of: Step; u: number } }
+interface FootState { takeoff?: { goal: FootGoal; time: number; from: Vec3; /** higher and further back than the recorded path, for the edges of the steps */ raised: number; rate: number; back: number; high?: number; /** how far along its way it was in the last tick */ along?: number; /** and higher still, for the sole not to touch */ lifted?: number; /** it has edges to clear, up to the end of its way */ edged?: boolean; /** it is one of a turn on a flight, which nobody was recorded in */ aslant?: boolean; /** when on its way to that tread below it begins to go down, 0 to 1 */ sinks?: number; /** how far it was behind its hip */ trails?: number; /** and from it, in all */ far: number; /** the lowest point of the sole as it left */ low: number }; goal: FootGoal; /** how far ankle and pitch went in the last tick */ goes?: { ankle: Vec3; pitch: number }; /** the pitch the engine gives a foot that sets off, without its shaking */ heel: { x: number; v: number }; /** how far the foot on the floor has rolled, 0 to 1 */ rolled?: { of: Step; u: number } }
 
 export class Learned {
   readonly mover: Mover
@@ -108,10 +119,14 @@ export class Learned {
   private yields = 0
   private readonly plain: { stepScale: number; stanceExtra: number; halfWidth: number }
   private way: 'up' | 'down' = 'up'
+  /** how much of the way of stairs is that of going up: whoever turns round on a flight goes from the one to the other over some time */
+  private upward = 1
+  /** how far the hips may go down for a leg, of its length */
+  private depth = 0.12
   /** the height of the floor that carries the body, following the steps without a corner */
   private carried = { x: 0, v: 0 }
   private count: { under?: Step; next: number; u: number; at: number; now: number } = { next: 0, u: 0, at: 0, now: 0 }
-  private ramp: { to?: Step; y: number; at: number; now: number } = { y: 0, at: 0, now: 0 }
+  private ramp: { to?: Step; /** on a tread, where `y` is what is left of the last height; otherwise it is that height */ over?: boolean; y: number; at: number; now: number } = { y: 0, at: 0, now: 0 }
   /** thigh and shin, metres */
   readonly leg: number
   /** middle of the hip joints from the pelvis joint */
@@ -269,16 +284,27 @@ export class Learned {
     this.sag += low
   }
 
+  /** How soon a foot of a turn may go down to a tread below, 0 to 1: once it is out over the edge, where the way down is long, or the thigh would come up to where no hip bends. It is at the end of its way at `goes`. */
+  private sinksFrom(off: { goal: FootGoal; low: number }, on: FootGoal, to: Step, goes: number) {
+    const way = Array.from({ length: 16 }, (_, i) => {
+      const u = i / 15, part = settle(u / goes), at = off.goal.ankle.map((v, k) => mix(v, on.ankle[k], part)) as Vec3, s = goalSole(this.shape, { ankle: at, pitch: 0, yaw: off.goal.yaw + wrap(to.yaw - off.goal.yaw) * part })
+      return { u, floor: Math.max(...[s.heel, s.ball, s.toe].map((p) => Math.min(off.low, this.mover.ground(p[0], p[2])))) }
+    })
+    const high = (u: number, from: number) => mix(off.low, to.y, smooth((u - from) / (1 - from))) + 0.035 * Math.sin(Math.PI * u) ** 2
+    for (let from = mix(SINKS, 0.1, smooth((off.low - to.y - 0.2) / 0.1)); from < SINKS; from += 0.04) if (way.every(({ u, floor }) => high(u, from) > Math.min(high(u, SINKS) - 1e-6, floor + 0.012 * smooth((1 - u) * 5)))) return from
+    return SINKS
+  }
+
   /** A foot in the air over stairs, as the engine does it: it rises early for an edge ahead, leaves one behind slowly, and waits behind an edge it is still under. */
-  private clearEdges(goal: FootGoal, off: { raised: number; rate: number; back: number; high?: number; along?: number }, to: Step, top: number, u: number, dt: number) {
+  private clearEdges(goal: FootGoal, off: { raised: number; rate: number; back: number; high?: number; along?: number }, to: Step, over: Step['kind'], top: number, u: number, dt: number) {
     const x = Math.sin(to.heading), z = Math.cos(to.heading), left = Math.max(0, to.strike - this.time), s = goalSole(this.shape, goal), points = [s.heel, s.ball, s.toe], floor = (p: Vec3, d: number) => this.mover.ground(p[0] + x * d, p[2] + z * d)
-    const end = smooth((1 - u) * (to.kind === 'up' ? 12 : 4)), clear = 0.016 * smooth(u * 5) * (to.kind === 'up' ? end : smooth((1 - u) * 5)), late = (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5, down = (1 - smooth((1 - u) * 4)) * 0.3, early = (1 - smooth(u * (to.kind === 'up' ? 4 : 3))) * 0.25, most = 2 * dt
+    const end = smooth((1 - u) * (over === 'up' ? 12 : 4)), clear = 0.016 * smooth(u * 5) * (over === 'up' ? end : smooth((1 - u) * 5)), late = (1 - smooth((1 - u) * 2.5 - 0.1)) * 0.5, down = (1 - smooth((1 - u) * 4)) * 0.3, early = (1 - smooth(u * (over === 'up' ? 4 : 3))) * 0.25, most = 2 * dt
     let need = 0
     // the filter below comes late: on its way down the foot is asked where it will be a sixtieth of a second on
-    const sinks = off.high === undefined || to.kind !== 'down' ? 0 : clamp(off.high - goal.ankle[1], 0, 2 * dt) / dt / 60
+    const sinks = off.high === undefined || over !== 'down' ? 0 : clamp(off.high - goal.ankle[1], 0, 2 * dt) / dt / 60
     off.high = goal.ankle[1]
     // and on its way up it sees the edge as far off as it will be then, or it would be lifted over it by 2 cm in one tick
-    const along = goal.ankle[0] * x + goal.ankle[2] * z, near = to.kind === 'up' && off.along !== undefined ? clamp(along - off.along, 0, 0.08) * 2 : 0
+    const along = goal.ankle[0] * x + goal.ankle[2] * z, near = over === 'up' && off.along !== undefined ? clamp(along - off.along, 0, 0.08) * 2 : 0
     off.along = along
     for (const p of points) {
       let high = Math.min(top, floor(p, 0))
@@ -289,7 +315,7 @@ export class Learned {
       need = Math.max(need, high + clear - p[1] + sinks * smooth((high + 0.05 + sinks - p[1]) / 0.05))
     }
     // the margin is gone by the landing, or the foot would stop short of the tread and then fall on it
-    const soft = 0.02 * (to.kind === 'up' ? end : smooth((1 - u) * 5)) + 1e-6, wanted = need > soft ? need : need > -soft ? (need + soft) ** 2 / (4 * soft) : 0
+    const soft = 0.02 * (over === 'up' ? end : smooth((1 - u) * 5)) + 1e-6, wanted = need > soft ? need : need > -soft ? (need + soft) ** 2 / (4 * soft) : 0
     const quick = wanted > off.raised ? 60 : 22, e = off.raised - wanted, k = off.rate + quick * e, fade = Math.exp(-quick * dt)
     off.raised = Math.min(Math.max(0, wanted + (e + k * dt) * fade), Math.max(0.02, 2 * left))
     off.rate = (off.rate - quick * k * dt) * fade
@@ -300,9 +326,19 @@ export class Learned {
     // further back it is still inside: what is in the way is the step it is leaving, and only going higher helps
     if (back >= 0.3) back = Math.max(0, off.back - most)
     off.back = back
-    goal.ankle[0] -= x * back
+    // on its way down a high step a foot stays out in front of the edge it has passed, or the heel would come back into the riser below it: the treads of common steps have room for that
+    let forth = 0
+    const high = smooth((to.riser - 0.17) / 0.01)
+    if (over === 'down' && high > 0) for (const p of points) {
+      const edge = floor(p, -CLEARS)
+      if (edge < to.y + 0.02) continue
+      let far = 0
+      while (far < 0.04 && floor(p, far - CLEARS) >= edge - 1e-6) far += 0.001
+      forth = Math.max(forth, far * smooth((0.04 - far) / 0.02) * smooth((edge + 0.06 - p[1] - off.raised) / 0.05) * high)
+    }
+    goal.ankle[0] += x * (forth - back)
     goal.ankle[1] += off.raised * end
-    goal.ankle[2] -= z * back
+    goal.ankle[2] += z * (forth - back)
   }
 
   /** a point from a hip: to the left, up and ahead of the way of travel */
@@ -396,13 +432,15 @@ export class Learned {
       // the curves of a flight count on one more tread: on the landing the walk takes over as the foot comes down, not when the next step is known
       kind = over?.kind ?? (under.kind === 'up' && next() <= under.y + 0.01 ? 'walk' : under.kind), onStairs = !this.inner.standing && (kind === 'up' || kind === 'down')
     if (onStairs) this.way = kind
+    const goesUp = this.way === 'up' ? 1 : 0
+    this.upward = this.climb > 0 ? clamp(this.upward + Math.sign(goesUp - this.upward) * Math.min(dt / ONTO, Math.abs(goesUp - this.upward)), 0, 1) : goesUp
     // the arms begin as soon as the next step is known to be one, and calm down as soon as nobody wants to run any more
     this.bends = clamp(this.bends + (((over?.kind ?? under.kind) === 'run' && this.inner.wish(under).run ? 1 : -1) * Math.max(0.9, this.beat.rate) * dt), 0, BENDS.swing)
     this.climb = clamp(this.climb + ((onStairs && this.stairs ? 1 : -1) * dt) / ONTO, 0, 1)
     const near = !this.stairs && !this.inner.standing && (this.edgeWithin(0.3 + 0.5 * speed * unit, e.heading) || Math.abs(feet.l.current.y - feet.r.current.y) > 0.01)
     this.yields = clamp(this.yields + ((onStairs && !this.stairs) || near ? dt : -dt) / YIELD, 0, 1)
-    const climb = smooth(this.climb), alone = smooth(this.yields), steps = this.stairs?.[this.way] ?? w
-    if (onStairs) this.ended = kind === 'down' && under.kind === 'down' && (over?.y ?? next()) > under.y - 0.01 ? Math.min(1, this.ended + dt / FOOT) : 0
+    const climb = smooth(this.climb), alone = smooth(this.yields), ups = smooth(this.upward)
+    if (onStairs) this.ended = kind === 'down' && under.kind === 'down' && (over?.y ?? next()) > under.y - 0.01 ? Math.min(1, this.ended + dt / FOOT) : Math.max(0, this.ended - dt / FOOT)
     else this.ended = this.climb > 0 && this.ended > 0 ? Math.min(1, this.ended + dt / FOOT) : 0
     /** how much of a gait this is at all, on the level and on stairs */
     const flat = smooth(speed / (w.slowest * 0.85)) * (1 - climb) * (1 - alone), g = flat + climb, stair = g > 0 ? climb / g : 0
@@ -422,15 +460,16 @@ export class Learned {
     // on stairs the body rises evenly from one tread to the next; what it does besides is in the curve
     // from where it is as the next tread is known to that tread as the foot lands on it
     const goal = over ?? under
-    const planned = this.ramp.to === goal
+    // whoever sets off from the last tread makes that very step one of a walk
+    const treads = under.kind === 'up' || under.kind === 'down', planned = this.ramp.to === goal && !!this.ramp.over === treads
     let tread: number
-    if (under.kind === 'up' || under.kind === 'down') {
+    if (treads) {
       // people rise or sink from the moment they land on a tread, before the other foot has left the last one: until that foot has a
       // plan, the floor ahead says how high the next tread is
       const ahead = over?.y ?? (under.kind === 'up' ? Math.max : Math.min)(under.y, next()), ends = over?.strike ?? under.strike + under.time
       const part = clamp((this.time - under.strike) / Math.max(0.1, ends - under.strike), 0, 1)
       const line = mix(under.y, ahead, part - (under.kind === 'up' ? HEAVY * Math.sin(Math.PI * part) : 0))
-      if (!planned) this.ramp = { to: goal, y: this.ramp.now - line, at: this.time - dt, now: this.ramp.now }
+      if (!planned) this.ramp = { to: goal, over: true, y: this.ramp.now - line, at: this.time - dt, now: this.ramp.now }
       tread = line + this.ramp.y * Math.exp(-10 * (this.time - this.ramp.at))
     } else {
       if (!planned) this.ramp = { to: goal, y: this.ramp.now, at: this.time - dt, now: this.ramp.now }
@@ -439,7 +478,7 @@ export class Learned {
     }
     this.ramp.now = tread
     const level = follow(this.carried, tread, CARRY, dt) + (2 / CARRY) * this.carried.v
-    return { moment: e, feet, way, running, w, r, climb, alone, steps, flat, g, stair, swing, quick, q, tread, level }
+    return { moment: e, feet, way, running, w, r, climb, alone, ups, flat, g, stair, swing, quick, q, tread, level }
   }
 
   /** how far the arms go in a run, of a young runner's: only young people were recorded running, so the old swing less by as much as they do in a walk */
@@ -448,7 +487,7 @@ export class Learned {
   }
 
   private tick(dt: number) {
-    const { moment, feet, way, running, w, r, climb, alone, steps, flat, g, stair, swing, quick, q, tread, level } = this.goes(dt), L = this.leg
+    const { moment, feet, way, running, w, r, climb, alone, ups, flat, g, stair, swing, quick, q, tread, level } = this.goes(dt), L = this.leg
     // the engine makes a body only where some of it is left to see: solving two of them for one frame is dear
     const whole = g >= 1 && climb < 1e-3, e = whole ? this.mover.outline(moment) : this.mover.pose(moment)
     const p = this.beat.p
@@ -458,11 +497,20 @@ export class Learned {
       const arms = ARMS.includes(name), runs = arms ? bent : q
       return (runs < 1 ? w.body(name, at, swing, side) * (1 - runs) : 0) + (runs > 0 ? r.body(name, at, (name === 'armFlex' ? this.swings : 1) * (arms ? swung / runs : 1), side) * runs : 0)
     }
-    const both = (name: string, at = p, side: Side = 'l') => (stair < 1 ? level2(name, at, side) * (1 - stair) : 0) + (stair > 0 ? steps.body(name, at, 1, side) * stair : 0)
+    /** the body of somebody on stairs */
+    const steps = (name: string, at: number, side: Side) => {
+      const { stairs } = this
+      if (!stairs) return w.body(name, at, 1, side)
+      return (ups < 1 ? stairs.down.body(name, at, 1, side) * (1 - ups) : 0) + (ups > 0 ? stairs.up.body(name, at, 1, side) * ups : 0)
+    }
+    const fit = { up: mix(FIT.down.up, FIT.up.up, ups), ahead: mix(FIT.down.ahead, FIT.up.ahead, ups) }
+    const both = (name: string, at = p, side: Side = 'l') => (stair < 1 ? level2(name, at, side) * (1 - stair) : 0) + (stair > 0 ? steps(name, at, side) * stair : 0)
     const onto = (name: string, engine: number) => mix(engine, both(name), g)
 
     // nothing learned is left in it: the engine stands, waits, crouches and turns round by itself
-    if (g < 1e-3 && this.idle(e, alone === 1)) return
+    // on a flight not before hips that went down for a foot are up again
+    const down = this.sag > 5e-4 && SIDES.some((s) => this.mover.within(feet[s].current, 0))
+    if (g < 1e-3 && (alone === 1 || !down) && this.idle(e, alone === 1)) return
     // --- pelvis, trunk, head
     const at = e.angles
     const turning = at.pelvis!.turn! - e.heading
@@ -481,13 +529,13 @@ export class Learned {
     // --- where the pelvis would be, to know what the legs can reach
     const plan = this.inner.com as [number, number]
     // the plan knows a mass on a stick; measured hips travel a little ahead of where that puts them
-    const lead = (mix((FIT.walk.ahead + QUICK.ahead * quick) * swing, FIT.run.ahead, this.leads.x) * flat + FIT[this.way].ahead * climb) * L
+    const lead = (mix((FIT.walk.ahead + QUICK.ahead * quick) * swing, FIT.run.ahead, this.leads.x) * flat + fit.ahead * climb) * L
     this.held = this.held.map((v) => v * Math.exp(-10 * dt)) as [number, number]
     const com: [number, number] = [plan[0] + Math.sin(e.heading) * lead + this.held[0], plan[1] + Math.cos(e.heading) * lead + this.held[1]]
     const local = localRotations(this.rig.measures, { pelvis })[bone('pelvis')]
     const middle = rotate(local, this.hips)
     const flight = stair * (1 - smooth(this.ended))
-    const walked = level + this.shape.ankle + ((flight < 1 ? w.body('height', p, swing, 'l') + FIT.walk.up + QUICK.up * quick + follow(this.rise, this.rise.to, 4, dt) * (0.5 + 0.5 * Math.cos(2 * TAU * p)) * swing * (1 - q) : 0) * (1 - flight) + (flight > 0 ? (steps.body('height', p, 1, 'l') + FIT[this.way].up) * flight : 0)) * L - middle[1]
+    const walked = level + this.shape.ankle + ((flight < 1 ? w.body('height', p, swing, 'l') + FIT.walk.up + QUICK.up * quick + follow(this.rise, this.rise.to, 4, dt) * (0.5 + 0.5 * Math.cos(2 * TAU * p)) * swing * (1 - q) : 0) * (1 - flight) + (flight > 0 ? (steps('height', p, 'l') + fit.up) * flight : 0)) * L - middle[1]
     const last = this.frame.com[1] - this.frame.world.position[bone('pelvis')][1]
     const caught = this.throws(dt, feet, (at, onto) => {
       const left = onto ? Math.max(0, onto.strike - this.time) : 0, far = onto ? Math.sin(e.heading) * (onto.x - com[0] - way[0] * left) + Math.cos(e.heading) * (onto.z - com[1] - way[1] * left) : 0
@@ -513,6 +561,8 @@ export class Learned {
     /** how a foot would lie if its leg were long enough */
     const asked: Partial<Record<Side, number>> = {}
     let drop = 0
+    /** how long a leg was in the last tick, from hip to ankle */
+    const legWas = (side: Side) => Math.hypot(...[0, 1, 2].map((k) => this.frame.world.position[bone(`foot_${side}`)][k] - this.frame.world.position[bone(`thigh_${side}`)][k]))
     const place = (side: Side) => {
       const foot = feet[side], st = this.state[side], c = foot.current
       const of = (k: Step['kind']) => (k === 'run' ? r : k === 'up' || k === 'down' ? (this.stairs?.[k] ?? w) : w), model = of((foot.next ?? c).kind)
@@ -524,10 +574,14 @@ export class Learned {
         const long = Math.max(0.1, lift - c.strike), due = clamp((this.time - c.strike) / long, 0, 1), u = st.rolled?.of === c ? Math.min(due, st.rolled.u + (HURRY * dt) / long) : due
         st.rolled = { of: c, u }
         const full = c.strike < -1e8 ? 0 : smooth(c.gait * 1.1) * (c.lift < Infinity || u < 0.5 ? 1 : 0)
+        // in a turn on a flight the other foot goes another way, and this one is not rolled off over its toes: it would be left behind on a tread above
+        const beside = feet[other(side)], turns = Math.abs(wrap((beside.next ?? beside.current).heading - c.heading)), across = this.mover.within(c, 0) || Math.abs((beside.next ?? beside.current).y - c.y) > 0.02 ? 1 - smooth((turns - 15 * deg) / (25 * deg)) * smooth((u - 0.15) / 0.3) : 1
         const share = (u < 0.4 ? full : full * g) * (1 - alone)
         // out of standing the engine lifts the heel for hips that shake by a millimetre as the other foot goes
-        const own = this.straight.x > 0.02 && this.frame.contact[side] && !contact[other(side)] ? follow(st.heel, e.feet[side].pitch, 30, dt) : (st.heel = { x: e.feet[side].pitch, v: 0 }).x
-        let pitch = mix(own, of(c.kind).foot('stancePitch', u, side), share)
+        let own = this.straight.x > 0.02 && this.frame.contact[side] && !contact[other(side)] ? follow(st.heel, e.feet[side].pitch, 30, dt) : (st.heel = { x: e.feet[side].pitch, v: 0 }).x
+        // on a flight a heel that already rose for its leg is overtaken by that of the engine: it gathers speed, and does not take it on in one tick
+        if (st.goes && this.frame.contact[side] && this.mover.within(c, 1)) own = Math.max(own, st.goal.pitch + Math.min(0, st.goes.pitch) - GATHERS)
+        let pitch = mix(own, of(c.kind).foot('stancePitch', u, side), share) * across
         const reach = (x: number) => {
           const f = planted(this.shape, c.x, c.y, c.z, c.yaw, x), h = hipOf(side)
           return Math.hypot(f.ankle[0] - h[0], f.ankle[1] - h[1], f.ankle[2] - h[2])
@@ -536,7 +590,7 @@ export class Learned {
         const wanted = mix(stretch(reach(pitch), L), Math.min(reach(pitch), 0.9998 * L), this.straight.x)
         if (wanted < reach(pitch) - 1e-5) {
           // late in the stance the heel rises for it, early on the pelvis comes down
-          const heel = smooth((u - 0.35) / 0.2)
+          const heel = smooth((u - 0.35) / 0.2) * across
           let lo = Math.max(-75 * deg, pitch - 0.6), hi = pitch
           for (let i = 0; i < 16; i++) {
             const half = (lo + hi) / 2
@@ -551,23 +605,27 @@ export class Learned {
         }
         goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, pitch)
       } else {
-        const to = foot.next!
+        const to = foot.next!, climbs = to.y - c.y
+        // the last step off a flight, beside or past the foot that is there already, is one of a walk to the plan, and one of stairs to the leg that still has its tread to climb
+        const over: Step['kind'] = to.kind === 'walk' && Math.abs(climbs) > 0.02 ? (climbs > 0 ? 'up' : 'down') : to.kind, riser = to.riser || Math.abs(climbs), rises = over === 'up' || over === 'down', swings = of(over)
         // seen from where the hip was in that last tick on the floor, or the foot starts a step's worth of a tick too far back
-        if (!st.takeoff) st.takeoff = { goal: st.goal, time: this.time - dt, from: this.fromHip(st.goal.ankle, this.frame.world.position[bone(`thigh_${side}`)], to.heading), raised: 0, rate: 0, back: 0, low: lowest(this.shape, st.goal) }
+        // and on stairs from where it would have been without going down for a leg, as the hips do below, or the foot sets off with a hop as high as that
+        const [hx, hy, hz] = this.frame.world.position[bone(`thigh_${side}`)], held = rises || climb > 0 || this.mover.within(c, 1) ? this.sag : 0
+        if (!st.takeoff) st.takeoff = { goal: st.goal, time: this.time - dt, from: this.fromHip(st.goal.ankle, [hx, hy + held, hz], to.heading), raised: 0, rate: 0, back: 0, low: lowest(this.shape, st.goal), far: legWas(side), aslant: this.mover.aslant(c, to) }
         const off = st.takeoff, u = clamp((this.time - off.time) / Math.max(0.08, to.strike - off.time), 0, 1)
         const landing = model.foot('stancePitch', 0, side) * smooth(to.gait * 1.1)
         const on = planted(this.shape, to.x, to.y, to.z, to.yaw, landing)
-        const out = model.foot('swingAside', u, side) * L * (side === 'l' ? 1 : -1)
+        const out = swings.foot('swingAside', u, side) * L * (side === 'l' ? 1 : -1)
         const span = Math.hypot(on.ankle[0] - off.goal.ankle[0], on.ankle[2] - off.goal.ankle[2])
         // a short step is a small copy of a full one
         // on stairs it is as much as it climbs: two risers are a full one
-        const rises = to.kind === 'up' || to.kind === 'down', from = off.goal.ankle[1] - this.shape.ankle
-        const size = rises ? clamp(Math.abs(on.ankle[1] - off.goal.ankle[1]) / (2 * Math.max(0.05, to.riser)), 0.6, 1) : clamp(span / (2 * model.scale('step') * L), 0, 1.1)
+        const from = off.goal.ankle[1] - this.shape.ankle
+        const size = rises ? clamp(Math.abs(on.ankle[1] - off.goal.ankle[1]) / (2 * Math.max(0.05, riser)), 0.6, 1) : clamp(span / (2 * model.scale('step') * L), 0, 1.1)
         const yaw = off.goal.yaw + wrap(to.yaw - off.goal.yaw) * smooth(u)
         // the people our curves come from went down treads of 44 cm: on common ones the thigh of another study rises 10 degrees less and sinks sooner, and the toes point down where theirs were nearly level
-        const common = to.kind === 'down' ? stairCycle('down', Math.min(to.riser, COMMON.riser)) : undefined
+        const common = over === 'down' ? stairCycle('down', Math.min(riser, COMMON.riser)) : undefined
         const points = (x: number) => {
-          if (!common) return model.foot('swingPitch', x, side) * size
+          if (!common) return swings.foot('swingPitch', x, side) * size
           const at = legAt(common, Math.min(0.9999, mix(COMMON.leaves, 1, x)))
           return (at.thigh - at.knee + at.ankle) * deg * size
         }
@@ -576,10 +634,10 @@ export class Learned {
         // the leg swings from the hip as measured; where it left the floor and where it has to land bend that path
         // the difference at the start is one of angles: the recorded shortening of a bent knee would snap a straight one
         // on our treads, shorter than the recorded ones, the thigh begins steeper: kept on for long it would lift the knee to the hip
-        const a0 = 1 - smooth(u / (to.kind === 'down' ? 0.35 : 0.7)), a1 = smooth((u - 0.3) / 0.7), [upper, lowerLeg] = this.segments
+        const a0 = 1 - smooth(u / (over === 'down' ? 0.35 : 0.7)), a1 = smooth((u - 0.3) / 0.7), [upper, lowerLeg] = this.segments
         const chain = (thigh: number, knee: number) => [upper * Math.sin(thigh) + lowerLeg * Math.sin(thigh - knee), -upper * Math.cos(thigh) - lowerLeg * Math.cos(thigh - knee)]
         const recorded = (x: number) => {
-          const own = [model.foot('swingThigh', x, side) * size, model.foot('swingKnee', x, side) * size]
+          const own = [swings.foot('swingThigh', x, side) * size, swings.foot('swingKnee', x, side) * size]
           if (!common) return own
           const at = legAt(common, Math.min(0.9999, mix(COMMON.leaves, 1, x)))
           return [mix(own[0], at.thigh * deg * size, COMMON.share), mix(own[1], at.knee * deg * size, COMMON.share)]
@@ -594,11 +652,13 @@ export class Learned {
         // the foot of a run slows down before it lands: the last of its way is shorter
         ahead += 0.2 * q * (to.strike - off.time) * (1 - u) * smooth((u - 0.6) / 0.4)
         // brought down a single step, a foot goes out past the edge first and down after it; its recorded path is one of two steps
-        const falls = off.goal.ankle[1] - on.ankle[1], single = smooth((0.6 - span / L) / 0.2) * smooth(falls / 0.06 - 1) * (rises ? smooth((1.7 - falls / Math.max(0.05, Math.abs(to.riser))) / 0.5) : 1)
-        const goes = sin * (h[0] - off.goal.ankle[0]) + cos * (h[2] - off.goal.ankle[2]) + ahead, past = goes - span
-        if (single > 0) ahead += (span * smooth(u / 0.6) - goes) * single
+        const falls = off.goal.ankle[1] - on.ankle[1], single = smooth((0.6 - span / L) / 0.2) * smooth(falls / 0.06 - 1) * (rises ? smooth((1.7 - falls / Math.max(0.05, riser)) / 0.5) : 1)
+        const goes = sin * (h[0] - off.goal.ankle[0]) + cos * (h[2] - off.goal.ankle[2]) + ahead
+        // as much of its way as lies ahead: whoever turns round on a flight puts it down beside them
+        const onward = sin * (on.ankle[0] - off.goal.ankle[0]) + cos * (on.ankle[2] - off.goal.ankle[2]), past = goes - onward
+        if (single > 0) ahead += (onward * smooth(u / 0.6) - goes) * single
         // people drew the foot back onto treads of 41 cm; onto a common one it would come back sliding
-        else if (to.kind === 'up' && past > 0) ahead -= past - PAST * (1 - Math.exp(-past / PAST))
+        else if (over === 'up' && past > 0) ahead -= past - PAST * (1 - Math.exp(-past / PAST))
         const up = now[1] + (off.from[1] - begin[1]) * a0 + (land[1] - last2[1]) * a1
         const aside = mix(off.from[0], land[0], smooth(u)) + out * size
         const mine: FootGoal = {
@@ -609,11 +669,29 @@ export class Learned {
           const height = mix(off.low, to.y, smooth((u - 0.45) / 0.55)) + 0.035 * Math.sin(Math.PI * smooth(u))
           mine.ankle[1] += (height - lowest(this.shape, mine)) * single
         }
-        if (climb > 0.01) this.clearEdges(mine, off, to, Math.max(from, to.y), u, dt)
+        off.edged ||= climb > 0.01 || rises || this.mover.within(to, NEXT)
+        if (off.aslant) {
+          // up, over the edge and down behind it: the recorded leg swings ahead, and here the foot goes to the side or back
+          const down = climbs < -0.02, wide = smooth((Math.hypot(on.ankle[0] - off.goal.ankle[0], on.ankle[2] - off.goal.ankle[2]) / L - 0.7) / 0.4)
+          // a stride of somebody who walks on has a long way to go, and takes more of its time for it
+          const goes = mix(0.6, 0.85, wide), part = settle(down ? u / goes : climbs > 0.02 ? (u - mix(0.2, 0.15, wide)) / mix(0.65, 0.83, wide) : u)
+          if (down) off.sinks ??= this.sinksFrom(off, on, to, goes)
+          const sinks = off.sinks ?? 0, high = smooth(down ? (u - sinks) / (1 - sinks) : u / mix(0.45, 0.36, wide))
+          mine.ankle = off.goal.ankle.map((v, k) => mix(v, on.ankle[k], part)) as Vec3
+          mine.pitch = mix(off.goal.pitch, on.pitch, climbs > 0.02 ? part : smooth(u / 0.7))
+          mine.yaw = off.goal.yaw + wrap(to.yaw - off.goal.yaw) * part
+          mine.ankle[1] += mix(off.low, to.y, high) + 0.035 * Math.sin(Math.PI * u) ** 2 - lowest(this.shape, mine)
+        } else if (off.edged) this.clearEdges(mine, off, to, over, Math.max(from, to.y), u, dt)
+        // a foot that leaves flat, as out of standing, sets off softly: the recorded ones were rolling over their toes already
+        if (rises && !off.aslant) {
+          const calm = smooth(1 + off.goal.pitch / (10 * deg)) * (1 - smooth(u / 0.25))
+          mine.ankle = mine.ankle.map((v, k) => mix(v, off.goal.ankle[k], calm)) as Vec3
+          mine.pitch = mix(mine.pitch, off.goal.pitch, calm)
+        }
         const its = e.feet[side]
         if (alone > 0) Object.assign(mine, { ankle: mine.ankle.map((v, k) => mix(v, its.ankle[k], alone)), pitch: mix(mine.pitch, its.pitch, alone), yaw: mine.yaw + wrap(its.yaw - mine.yaw) * alone, toes: mix(mine.toes ?? 0, its.toes ?? 0, alone) })
         // the sole stays clear of the floor, but a tip over the edge of the next tread does not send the foot up there
-        const top = Math.max(from, to.y)
+        const top = Math.max(off.aslant ? off.low : from, to.y)
         const s = goalSole(this.shape, mine), clear = 0.012 * smooth(u * (to.kind === 'run' || q > 0.5 ? 10 : 5)) * smooth((1 - u) * 5)
         // the solved toe lies a millimetre off the one asked for: a step is left behind only 2 mm past its edge
         const under = (x: Vec3) => Math.max(this.mover.ground(x[0], x[2]), this.mover.ground(x[0] - sin * 0.002, x[2] - cos * 0.002))
@@ -621,31 +699,50 @@ export class Learned {
         // it lands from no height at all: 4 mm that were left at the last tick straightened the knee for one
         const soft = 0.015 * mix(smooth((1 - u) * 14), 1, q) + 1e-6
         // over the edge of a step the lift goes in a few ticks: gone in one the ankle twitched
-        off.lifted = Math.max(need > soft ? need : need > -soft ? (need + soft) ** 2 / (4 * soft) : 0, climb > 0.01 ? Math.min((off.lifted ?? 0) - 0.3 * dt, left * 0.1) : 0)
+        off.lifted = Math.max(need > soft ? need : need > -soft ? (need + soft) ** 2 / (4 * soft) : 0, off.edged ? Math.min((off.lifted ?? 0) - 0.3 * dt, left * 0.1) : 0)
         mine.ankle[1] += off.lifted * (1 - alone)
         const far = Math.hypot(mine.ankle[0] - h[0], mine.ankle[1] - h[1], mine.ankle[2] - h[2])
         // a foot in the air that is told to land further off does not pull the hips down in one tick
         drop = Math.max(drop, Math.min(lower(mine.ankle, h, stretch(far, L)) * smooth((u - 0.5) / 0.3), this.sag + SINK * dt))
+        // nor does a tread below come as a surprise to somebody who turns round there: they go down for it on the way
+        if (off.aslant) drop = Math.max(drop, Math.min(lower(on.ankle, h, stretch(Math.hypot(...on.ankle.map((v, k) => v - h[k])), L)) * smooth((u - 0.2) / 0.7), this.sag + SINK * dt))
+        // a long step up to a flight is known beforehand too, and the hips do not wait for the foot to stand
+        else if (off.edged && !rises && !caught) drop = Math.max(drop, Math.min(lower(on.ankle, there, stretch(Math.hypot(...on.ankle.map((v, k) => v - there[k])), L)) * smooth((u - 0.4) / 0.55), this.sag + SINK * dt))
         // nothing pulls down a body that flies: its foot stays where the leg reaches, or the knee snapped straight for one that lands far ahead
         if (caught && far > 0) mine.ankle = mine.ankle.map((v, k) => h[k] + ((v - h[k]) * Math.min(far, stretch(far, L))) / far) as Vec3
         goals[side] = mine
       }
     }
     for (const side of SIDES) place(side)
+    /** Somebody who turns round on a flight leaves on a leg that may be all but straight, and bends it as it goes: seen from where the hips really are. */
+    const tether = (side: Side) => {
+      const off = this.state[side].takeoff, to = feet[side].next
+      if (!off?.aslant || !to) return
+      const h = hipOf(side), { ankle } = goals[side], u = clamp((this.time - off.time) / Math.max(0.08, to.strike - off.time), 0, 1)
+      // nor does it stay behind further than the hip lets it: the body draws it along, once it is over the edge
+      const s = Math.sin(e.heading), c = Math.cos(e.heading), behind = (p: Vec3) => (h[0] - p[0]) * s + (h[2] - p[2]) * c, trails = behind(ankle), least = Math.max(TRAILS * L, behind(planted(this.shape, to.x, to.y, to.z, to.yaw, 0).ankle))
+      off.trails ??= Math.max(least, trails)
+      const by = Math.max(0, trails - mix(off.trails, least, smooth(u / 0.4))) * (to.y - feet[side].current.y > 0.02 ? smooth(u / 0.45 - 0.3) : 1), at = [ankle[0] + s * by, ankle[1], ankle[2] + c * by]
+      const long = Math.hypot(...at.map((v, k) => v - h[k])), most = mix(Math.min(long, off.far, 0.9998 * L), stretch(long, L), smooth(u / 0.4))
+      goals[side] = { ...goals[side], ankle: at.map((v, k) => h[k] + ((v - h[k]) * Math.min(1, most / long))) as Vec3 }
+    }
     /** a foot that lets go before its time is on its way in the same tick, or it would hang there for one: where to, or as it was going until that is known */
     const release = (side: Side) => {
       const { goal, goes } = this.state[side]
       this.early[side] = feet[side].current
       contact[side] = false
-      if (feet[side].next) place(side)
+      if (feet[side].next) place(side), tether(side)
       else if (goes) goals[side] = { ...goals[side], ankle: goal.ankle.map((v, k) => v + goes.ankle[k]) as Vec3, pitch: goal.pitch + goes.pitch }
     }
+    // whoever turns round on a flight has their feet on two treads and goes down further than anybody who walks
+    this.depth = clamp(this.depth + (SIDES.some((s) => !contact[s] && this.state[s].takeoff?.aslant) ? dt : -dt) * 0.3, 0.12, 0.2)
     // hips that went down for a foot go on for a moment once it is there, and come up again: turned round in one tick they jolted by 16 mm on the way to stairs
     const kept = this.sag, eases = mix(EASES.comes, EASES.climbs, climb), goes = this.sinks - eases * (eases * this.sag + 2 * this.sinks) * dt
-    this.sag = clamp(Math.max(drop * 1.05, this.sag + goes * dt), 0, 0.12 * L)
+    this.sag = clamp(Math.max(drop * 1.05, this.sag + goes * dt), 0, this.depth * L)
     if (caught) this.sag = 0
     this.sinks = caught ? 0 : (this.sag - kept) / dt
     position[1] -= this.sag
+    for (const side of SIDES) if (!contact[side]) tether(side)
 
     // --- arms
     const arm = (side: Side): ArmGoal => {
@@ -674,7 +771,7 @@ export class Learned {
       return out
     }
     const late = caught ? 0.14 : 0.3 // a run is on each foot for a third of the stride, a walk for two
-    const highest = -(60 + 2 * q) * deg // people leave the floor of a run on their toes, 37 to 75 degrees
+    const highest = -(climb > 0 ? 75 : 60 + 2 * q) * deg // people leave the floor of a run on their toes, 37 to 75 degrees
     let solved = run()
     /** the pitch last tried for a foot that was missed, and by how much it was */
     const tried: Partial<Record<Side, { pitch: number; miss: number }>> = {}
@@ -706,6 +803,8 @@ export class Learned {
           if (flat !== undefined && pass < 3 && this.straight.x > 0.02 && over(goals[side].pitch) < 1e-5 && over(goals[side].pitch + 0.1 * deg) < 1e-5) {
             let lo = goals[side].pitch, hi = Math.max(lo, flat)
             for (let i = 0; i < 14; i++) over((lo + hi) / 2) > 1e-5 ? (hi = (lo + hi) / 2) : (lo = (lo + hi) / 2)
+            // on stairs it goes with the last of the standing, not in the one tick in which that ends
+            if (climb > 0) lo = mix(goals[side].pitch, lo, smooth((this.straight.x - 0.02) / 0.1) * (1 - smooth(climb / 0.4)))
             if (lo - goals[side].pitch > 0.1 * deg) {
               goals[side] = planted(this.shape, c.x, c.y, c.z, c.yaw, lo)
               again = true
