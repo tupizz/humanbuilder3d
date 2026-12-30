@@ -1,6 +1,6 @@
 /**
- * node tools/hair-page.ts  -  on a phone-sized screen, picks kind, cut and colour of the hair of the person who walks,
- * and checks that the hair really changes. Writes out/hair/page.json and out/hair/page-<n>.png.
+ * node tools/hair-page.ts [--gl]  -  on a phone-sized screen, picks kind, cut and colour of the hair in the face tab,
+ * and checks that the hair really changes. Writes out/hair/page.json and out/hair/page-<n>.png, or page-gl.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
@@ -10,23 +10,24 @@ const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: f
 await server.listen()
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 mkdirSync('out/hair', { recursive: true })
-const results: Record<string, unknown>[] = []
+const results: Record<string, unknown>[] = [], gl = process.argv.includes('--gl'), name = `out/hair/page${gl ? '-gl' : ''}`
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+  page.setDefaultTimeout(120000)   // without a graphics card one picture takes more than half a minute
   const problems: string[] = []
   page.on('pageerror', (e) => problems.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
-  await page.goto(`${server.resolvedUrls!.local[0]}demo?view=person&s=4&sx=0&a=30&hr.type=wavy&hr.length=long`)
-  await page.waitForFunction('window.HAIR === true', undefined, { timeout: 120000 })
+  await page.goto(`${server.resolvedUrls!.local[0]}demo?view=face&s=4&sx=0&a=30&hr.type=wavy&hr.length=long${gl ? '&gl=1' : ''}`)
+  await page.waitForFunction('window.PERSON === true', undefined, { timeout: 120000 })
   const choice = (label: string) => page.getByRole('combobox', { name: label, exact: true })
   const seen = async (step: string, ok: boolean, more: object = {}) => {
-    await page.screenshot({ path: `out/hair/page-${results.length}.png` })
-    results.push({ step, ok, ...more, ...(await page.evaluate('({ hairMs: PERSONVIEW.hairMs, triangles: PERSONVIEW.hairTriangles, stats: { ...window.STATS } })') as object) })
+    await page.screenshot({ path: `${name}-${results.length}.png` })
+    results.push({ step, ok, ...more, ...(await page.evaluate('({ hairMs: FACE.hairMs, stats: { ...FACE.stats } })') as object) })
   }
   const pick = async (label: string, value: string) => {
-    await page.evaluate('window.HAIR = false')
+    await page.evaluate('window.PERSON = false')
     await choice(label).selectOption(value)
-    await page.waitForFunction('window.HAIR === true', undefined, { timeout: 60000 })
+    await page.waitForFunction('window.PERSON === true', undefined, { timeout: 60000 })
     await page.waitForTimeout(400)
   }
   const cuts = () => choice('Cut').locator('option').evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value))
@@ -34,7 +35,7 @@ try {
   await seen('walks with the hair the address asks for', ['long', 'layers', 'longbangs', 'wolf'].includes(await choice('Cut').inputValue()))
   await pick('Cut', 'longbangs')
   await seen('another cut', (await choice('Cut').inputValue()) === 'longbangs')
-  await pick('Colour', 'red')
+  await pick('Color', 'red')
   await seen('another colour keeps the cut', (await choice('Cut').inputValue()) === 'longbangs')
   await pick('Hair type', 'coily')
   const offered = await cuts()
@@ -42,13 +43,13 @@ try {
   await pick('Cut', 'boxbraids')
   await seen('braids', (await choice('Cut').inputValue()) === 'boxbraids')
   await page.waitForFunction(() => location.search.includes('hr.style=boxbraids'))
-  await page.evaluate('window.HAIR = false')
+  await page.evaluate('window.PERSON = false')
   await page.reload()
-  await page.waitForFunction('window.HAIR === true', undefined, { timeout: 120000 })
+  await page.waitForFunction('window.PERSON === true', undefined, { timeout: 120000 })
   await seen('the address brings the same hair back', (await choice('Cut').inputValue()) === 'boxbraids')
   results.push({ step: 'no errors', ok: problems.length === 0, problems })
 } finally {
-  writeFileSync('out/hair/page.json', JSON.stringify(results, null, 1))
+  writeFileSync(`${name}.json`, JSON.stringify(results, null, 1))
   await browser.close()
   await server.close()
 }
