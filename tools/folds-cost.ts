@@ -32,7 +32,7 @@ const does = (what: string) => new RegExp(process.env.ONLY ?? '').test(what), fi
 
 /** What is timed one by one, by the names of the functions, and which of them runs inside which. */
 const PARTS: Record<string, string[]> = {
-  'src/three/mixer.ts': ['turned', 'facing'], 'src/body/folds.ts': ['refold', 'shares', 'hear'], 'src/body/relax.ts': ['relax', 'even', 'kneel'],
+  'src/three/mixer.ts': ['turned', 'facing'], 'src/body/folds.ts': ['refold', 'shares', 'hear'], 'src/body/relax.ts': ['relax', 'even', 'kneel', 'blend'],
   'src/body/pose.ts': ['forward', 'skinMatrices', 'blend'], 'src/body/live.ts': ['addShapes'],
 }
 const copies = resolve('out', `folds-cost-${process.pid}`)
