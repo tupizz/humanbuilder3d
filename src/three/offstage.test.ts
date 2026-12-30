@@ -24,7 +24,7 @@ import { threaded, unseen, type Made } from './testing.ts'
 
 const TALL = 2000, FRAME = 1 / 60, FOUR = 4 * FRAME, WHO = { seed: 7, sex: 'female', height: 1.7, hair: { style: 'long', type: 'straight' } } as const
 const made: Made[] = []
-let people: People, ana: Human, eva: Human, card: Blank, learnt: Both
+let people: People, ana: Human, eva: Human, card: Blank, learnt: Both, twice: number
 const scene = new THREE.Scene()
 /** the layer that somebody and whoever looks at them are on */
 const layer = (human: Human) => (human === ana ? 1 : 2)
@@ -39,6 +39,21 @@ async function meanwhile(steps: number, what?: () => boolean): Promise<void> {
 }
 /** for so many people the workers have said all there is to say */
 const told = (people: number) => () => made.reduce((n, { said }) => n + said.filter(({ what }) => what === 'lap').length, 0) >= people
+/** How often ana is worked out in the picture of a cut that shows her from far away, and in the step and the picture after it. */
+function small(): number {
+  const [far, away] = [facing(ana), facing(ana, true)].map((camera) => { camera.position.z += 17; return camera }), looksOn = (seconds: number, camera = far) => { passes(seconds); picture(facing(eva)); picture(camera) }
+  both(true)
+  const near = worked(ana)
+  passes(FRAME)
+  const once = worked(ana) - near
+  // nobody was closer to her for a while
+  for (const seconds of [2.1, 1.1, FRAME]) looksOn(seconds)
+  for (let i = 0; i < 60; i++) looksOn(FOUR, away)
+  const was = worked(ana)
+  picture(far)
+  looksOn(FRAME)
+  return (worked(ana) - was) / once
+}
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['performance'] })
   card = await blank(1.5 * TALL, TALL)
@@ -51,6 +66,7 @@ beforeAll(async () => {
   await meanwhile(10, told(2))
   await Promise.all([ana.ready, eva.ready])
   await meanwhile(10)
+  twice = small()
   // the first walk takes their clothes over to how they learnt to move, seen or not
   tell((human) => human.do('walk', { heading: 0 }))
   await meanwhile(60)
@@ -140,14 +156,15 @@ function apart(one: ReturnType<typeof drawn>, other: ReturnType<typeof drawn>) {
     // the liveOffset has the normal beside it, so the skin is right to the last number of both
     if (/normal/.test(name)) continue
     const to = other.get(name)!, part = /cloth|hair-(head|beard)/.test(name) ? 'cloth' : 'skin'
-    for (let i = 0; i < list.length; i++) off[part] = Math.max(off[part], Math.abs(list[i] - to[i]) * 1000)
+    // most numbers are the same, and this is asked for every mesh that goes into a map
+    for (let i = 0; i < list.length; i++) if (list[i] !== to[i]) off[part] = Math.max(off[part], Math.abs(list[i] - to[i]) * 1000)
   }
   return off
 }
 /** Every bone, both eyes and the place: what they do, whoever sees it. */
 const stands = ({ object, at, facing, speed, doing, has }: Human) => { const all: number[] = [...at, facing, speed, ...(has ? [...has.at, ...has.turn] : [])]; object.traverse((o) => { if (o !== object) all.push(...o.position.toArray(), ...o.quaternion.toArray()) }); return { doing, all } }
 /** how often the skin of somebody was worked out so far */
-const worked = (human: Human) => meshes(human).reduce((n, { geometry }) => n + ((geometry.getAttribute('liveOffset') as unknown as { data?: THREE.InterleavedBuffer } | undefined)?.data?.version ?? 0), 0)
+const worked = (human: Human) => Math.max(...meshes(human).map(({ geometry }) => (geometry.getAttribute('liveOffset') as unknown as { data?: THREE.InterleavedBuffer } | undefined)?.data?.version ?? 0))
 /** Clothes are fitted again once a joint has turned by a degree, so on eva they may be that much late: src/render/cloth.ts. */
 const DEGREE = 1.5
 const now = (human: Human) => ({ does: stands(human), drawn: drawn(human) })
@@ -167,15 +184,16 @@ function until(steps: number, more = () => false): void {
 beforeEach(() => {
   people.object.scale.setScalar(1)
   tell((human) => (human.has ? human.do('put') : human.stop()))
-  until(40, () => !!(ana.has || eva.has))
+  until(10, () => [ana, eva].some(({ has, doing, speed }) => has || doing !== 'stand' || speed > 0))
   tell((human) => human.place({ at: [0, 0, 0], facing: 0 }))
   vi.advanceTimersByTime(5000)
-  goes(3, true)
+  goes(1, true)
   alike()
   leaves()
 }, 60_000)
 
 test('clothes and lids that learnt while nobody saw them are right in the first picture', () => alike(learnt))
+test('a cut to somebody small who only ever stood has them worked out once, and not again in the next picture', () => expect(twice).toBeLessThan(2))
 test('whoever walks behind the camera gets there, and is not worked out on the way', () => {
   const was = worked(ana), hers = worked(eva), from = ana.at
   tell((human) => human.do('walk', { heading: 0.4 }))
@@ -217,7 +235,7 @@ test.each<[string, Acts[]]>([
 
 test('a camera that turns while everybody is paused shows them as they are now', () => {
   tell((human) => human.do('crouch'))
-  goes(50)
+  goes(13, false, undefined, FOUR)
   expect(ana.doing).toBe('crouch')
   picture(facing(ana))
   alike()
@@ -235,7 +253,7 @@ test('one camera is enough, whichever is asked first, also one without perspecti
   tell((human) => human.do('walk', { heading: 0 }))
   const away = () => picture(facing(ana, true)), seen = [() => { away(); picture(facing(ana)) }, () => { picture(facing(ana)); away() }, () => { away(); picture(facing(ana, false, flat())) }, () => { picture(facing(ana, false, flat())); away() }]
   for (const show of seen) {
-    goes(12)
+    goes(3, false, undefined, FOUR)
     for (let i = 0; i < 4; i++) {
       passes(FRAME)
       picture(facing(eva))
@@ -243,11 +261,11 @@ test('one camera is enough, whichever is asked first, also one without perspecti
       alike()
     }
   }
-  for (let i = 1; i <= 100; i++) {
-    passes(FRAME)
+  for (let i = 1; i <= 26; i++) {
+    passes(FOUR)
     picture(facing(eva))
     away()
-    if (i % 50) continue
+    if (i % 13) continue
     picture(facing(ana))
     alike()
   }
@@ -265,7 +283,7 @@ test('a picture all around has whoever stands behind the camera', () => {
   cube.coordinateSystem = THREE.WebGPUCoordinateSystem
   cube.updateCoordinateSystem()
   tell((human) => human.do('walk', { heading: 0 }))
-  goes(30)
+  goes(8, false, undefined, FOUR)
   cube.position.set(ana.at[0], 1.2, ana.at[2] + 2)
   scene.add(cube)
   for (const face of cube.children as THREE.PerspectiveCamera[]) {
@@ -280,7 +298,7 @@ test('somebody who is hidden is not worked out, and is right in the picture in w
   goes(5, true)
   ana.object.visible = false
   const was = worked(ana)
-  goes(40, true)
+  goes(10, true, undefined, FOUR)
   expect(worked(ana)).toBe(was)
   ana.object.visible = true
   picture(facing(ana))
@@ -335,7 +353,7 @@ test.each<[string, () => THREE.Light, boolean?]>([
   const mirror = mirrored ? facing(ana, true) : undefined
   mirror?.lookAt(mirror.position.x, 50, mirror.position.z + 20)
   tell((human) => human.do('walk', { heading: 0 }))
-  goes(30)
+  goes(8, false, undefined, FOUR)
   for (let i = 0; i < 4; i++) {
     passes(FRAME)
     picture(facing(eva))
