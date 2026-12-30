@@ -200,8 +200,8 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle, r
     say.forEach((_, v) => (say[v] = 1 - trousers.fly[v] - both * (loose[v] - trousers.fly[v])))
     const low = beneath.fit(put(trousers, 1, offset, matrices), skinned, normals, (v) => {
       const [x, y] = trousers.positions.subarray(v * 3), left = smooth(-0.06, 0.06, x)
-      // between the legs, and where the shirt has to pass over
-      return (1 - loose[v]) * Math.max(both * smooth(0.12, 0.05, Math.abs(x)) * smooth(top - 0.5, top - 0.4, y), (left * l + (1 - left) * r) * Math.max(smooth(hem - 0.16, hem - 0.03, y), short ? 0.9 * smooth(hem - 0.08, hem - 0.2, y) : 0))
+      // between the legs, and all of shorts; long legs keep their line under the shirt, or the seat would be dented along its hem
+      return (1 - loose[v]) * Math.max(both * smooth(0.12, 0.05, Math.abs(x)) * smooth(top - 0.5, top - 0.4, y), short ? (left * l + (1 - left) * r) * Math.max(smooth(hem - 0.16, hem - 0.03, y), 0.9 * smooth(hem - 0.08, hem - 0.2, y)) : 0)
     }, (v) => Math.max(apart, knee[v]))
     if (!short) ride(low, (v) => ankles[trousers.positions[v * 3] > 0 ? 0 : 1])
     cuffs.forEach((rest) => rest(low, skinned, normals))
