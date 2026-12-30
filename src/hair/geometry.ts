@@ -2,7 +2,7 @@
 import { smoothstep, type V3 } from '../head/math.ts'
 import { bone } from '../body/skeleton.ts'
 import type { Measures } from '../person/measure.ts'
-import { COVER, Column, isFlat, isRope, type Strand } from './strand.ts'
+import { COVER, Column, isFlat, isRope, repeats, type Strand } from './strand.ts'
 import { sheltered, type Spot } from './shelter.ts'
 import type { Field } from './surface.ts'
 
@@ -303,7 +303,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
     // The narrower a spring, the tighter it winds.
     const sizes = s.phase === undefined ? undefined : gone.map((g) => spring(g / whole, s.tip)), wound = [0]
     if (sizes) for (let i = 1; i < n; i++) wound.push(wound[i - 1] + (gone[i] - gone[i - 1]) / (WIND * Math.max(0.35, (sizes[i] + sizes[i - 1]) / 2)))
-    const stretch = 1 - s.from, start = s.from - (s.column >= Column.braid ? s.random * 7.3 % 1 : 0)
+    const stretch = 1 - s.from, start = s.from - (repeats(s.column) ? s.random * 7.3 % 1 : 0)
     for (let i = 0; i < n; i++) {
       let from = Math.max(0, i - 1), to = Math.min(n - 1, i + 1)
       // The hairs of a lock do not all bend at the same place, so it turns more softly than its middle line.
