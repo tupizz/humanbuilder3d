@@ -9,9 +9,13 @@ import { planNeck } from '../person/join.ts'
 import { createPerson, type Person, type PersonPatch } from '../person/person.ts'
 import { shapeWhole, underHair } from '../person/whole.ts'
 import { Region } from '../head/cage.ts'
+import { ATLAS_COLUMNS, lockAtlas } from './atlas.ts'
 import { buildHair, type HairData } from './build.ts'
 import { drawnAt, locksAt } from './far.ts'
-import { Column } from './strand.ts'
+import { placesOf } from './places.ts'
+import { scalpOf } from './scalp.ts'
+import { paintRoots } from './skin.ts'
+import { Column, COVER, type Strand } from './strand.ts'
 
 export type Case = [string, number, PersonPatch]
 
@@ -139,4 +143,90 @@ export function hides(style: string, types: string[]) {
     }
     expect(open).toEqual([])
   }, 240_000)
+}
+
+const between = (s: Strand, i: number, t: number) => [0, 1, 2].map((k) => s.points[i * 3 + k] + (s.points[i * 3 + 3 + k] - s.points[i * 3 + k]) * t)
+
+/** Pieces of hair at most 1 mm long, by cells of `size`: where each lies, how wide it is and what share of that is hair. */
+function pieces(strands: Strand[], size: number) {
+  type Piece = { p: number[]; half: number; area: number }
+  const cells = new Map<number, Piece[]>(), at = (v: number) => Math.floor(v / size) + 512, id = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z, key = ([x, y, z]: number[]) => id(at(x), at(y), at(z))
+  for (const s of strands) for (let i = 0, last = s.points.length / 3 - 1; i < last; i++) {
+    const a = between(s, i, 0), b = between(s, i, 1), long = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), parts = Math.max(1, Math.ceil(long / 0.001))
+    for (let j = 0; j < parts; j++) {
+      const p = between(s, i, (j + 0.5) / parts), one = { p, half: s.width, area: (2 * s.width * long * COVER[s.column]) / parts }, k = key(p)
+      cells.get(k)?.push(one) ?? cells.set(k, [one])
+    }
+  }
+  return (p: number[]) => { const [x, y, z] = p.map(at), found: Piece[] = []; for (let n = 0; n < 27; n++) for (const one of cells.get(id(x + (n % 3) - 1, y + (((n / 3) | 0) % 3) - 1, z + ((n / 9) | 0) - 1)) ?? []) found.push(one); return found }
+}
+
+/** What the roots leave on a skin of one even colour: the share of the light that is lost in each point of the head. */
+function shadowOf({ person, head, hair }: ReturnType<typeof make>) {
+  const n = head.positions.length / 3, paint = { color: new Float32Array(n * 3).fill(0.4), stubble: new Float32Array(n), cavity: new Float32Array(n), oil: new Float32Array(n) }
+  paintRoots(paint, head, person, undefined, hair.strands.head)
+  return Float32Array.from({ length: n }, (_, v) => Math.max(0, 1 - (paint.color[v * 3 + 1] / 0.4) * (1 - 0.38 * paint.cavity[v])))
+}
+
+/** Painted skin of forehead, temples, crown and nape against the hair that grew there: points between those of the net too, for the paint runs on from one to the next. */
+export function paintedAlone(one: ReturnType<typeof make>) {
+  const { head, hair, person } = one, at = placesOf(head), scalp = scalpOf(at, hair.spec, person.seed), shadow = shadowOf(one), near = pieces(hair.strands.head, 0.006), P = head.positions, I = head.indices
+  let far = 0, most = 0, bare = 0, all = 0
+  for (let t = 0; t < I.length; t += 3) {
+    const v = [I[t], I[t + 1], I[t + 2]]
+    if (v.some((i) => at.isEar(i))) continue
+    for (const [a, b, c] of [[0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8], [0.34, 0.33, 0.33]]) {
+      const p = [0, 1, 2].map((k) => a * P[v[0] * 3 + k] + b * P[v[1] * 3 + k] + c * P[v[2] * 3 + k]) as [number, number, number], q = scalp.local(p)
+      // Brows and beard have a tone of their own.
+      // What lies under a tie is hidden by all that runs together there.
+      if ((q[1] < 52 && q[2] > -25) || (hair.spec.tie && Math.hypot(q[0], q[1] - scalp.tie[1], q[2] - scalp.tie[2]) < 25) || at.brow.some((b) => Math.hypot(Math.abs(p[0]) - b[0], p[1] - b[1]) < 0.014)) continue
+      const dark = a * shadow[v[0]] + b * shadow[v[1]] + c * shadow[v[2]]
+      if (dark < 0.04) continue
+      const here = near(p), gap = Math.min(...here.map((h) => 1000 * (Math.hypot(h.p[0] - p[0], h.p[1] - p[1], h.p[2] - p[2]) - h.half)), 12)
+      if (gap > 4) far++
+      most = Math.max(most, gap)
+      if (scalp.inside(q) > 25) continue
+      all++
+      // how much of the skin within 6 mm hair hides
+      const hides = here.reduce((sum, h) => sum + (Math.hypot(h.p[0] - p[0], h.p[1] - p[1], h.p[2] - p[2]) < 0.006 ? h.area : 0), 0) / (Math.PI * 0.006 ** 2)
+      if (dark > 0.3 && hides < 0.25) bare++
+    }
+  }
+  return { far, most, bare: bare / Math.max(1, all) }
+}
+
+const { width: ACROSS, height: ROWS, data: ATLAS } = lockAtlas().levels[0], WIDE = ACROSS / ATLAS_COLUMNS
+/** The share of a lock that is hair, `t` of the way from its root: the roots of a patch lie scattered, so it begins with next to none. */
+const HAIRS = Array.from({ length: ATLAS_COLUMNS }, (_, c) => Float32Array.from({ length: ROWS }, (_, y) => { let sum = 0; for (let x = 0; x < WIDE; x++) sum += ATLAS[(y * ACROSS + c * WIDE + x) * 4]; return sum / 255 / WIDE }))
+const hairsAt = (s: Strand, t: number) => HAIRS[s.column][Math.min(ROWS - 1, Math.floor((((s.from + (1 - s.from) * t) % 1) + 1) % 1 * ROWS))]
+
+/** mm of skin across the parting that is seen as skin, from above: near its front end, in its middle and near its back end. */
+export function bareLine(one: ReturnType<typeof make>) {
+  const { head, hair, person } = one, scalp = scalpOf(placesOf(head), hair.spec, person.seed), cell = 0.5, wide = 81, long = 320, over = new Float32Array(wide * long), by = new Int32Array(wide * long).fill(-1), [first, last] = scalp.runs
+  hair.strands.head.forEach((s, n) => {
+    for (let i = 0, end = s.points.length / 3 - 1; i < end; i++) for (let j = 0; j < 24; j++) {
+      const q = scalp.local(between(s, i, (j + 0.5) / 24) as [number, number, number])
+      if (q[1] < 60 || Math.abs(q[0]) > 60) continue
+      const x = scalp.across(q) / cell + wide / 2, z = (q[2] + 60) / cell, half = (s.width * 1000) / cell, r = Math.max(half, 0.5)
+      for (let a = Math.max(0, Math.round(x - r)); a <= Math.min(wide - 1, Math.round(x + r)); a++) for (let b = Math.max(0, Math.round(z - r)); b <= Math.min(long - 1, Math.round(z + r)); b++) {
+        const at = b * wide + a
+        if (by[at] === n || (a - x) ** 2 + (b - z) ** 2 > r * r) continue
+        by[at] = n
+        over[at] += hairsAt(s, (i + (j + 0.5) / 24) / end) * Math.min(1, half / r)
+      }
+    }
+  })
+  // What the paint leaves of the light of the skin, laid over the same picture.
+  const shadow = shadowOf(one), P = head.positions, points = Array.from(shadow, (dark, v) => ({ dark, q: scalp.local([P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]) })).filter(({ q }) => q[1] > 60).map(({ dark, q }) => ({ dark, x: scalp.across(q), z: q[2] })).filter(({ x }) => Math.abs(x) < 28)
+  const lit = (x: number, z: number) => { let sum = 0, all = 0; for (const o of points) { const d = (o.x - x) ** 2 + (o.z - z) ** 2; if (d < 64) { const w = 1 / (0.3 + d) ** 2; (sum += w * o.dark), (all += w) } } return all ? 1 - sum / all : 1 }
+  /** the skin that comes through within 12 mm of the line, as the width of a line that is quite bare */
+  const open = (z: number) => {
+    const row = Math.round((z + 60) / cell) * wide, middle = wide >> 1
+    let sum = 0
+    for (let a = middle - 24; a <= middle + 24; a++) sum += cell * Math.max(0, 1 - over[row + a]) * Math.max(0, lit((a + 0.5 - wide / 2) * cell, z) - 0.4) / 0.6
+    return sum
+  }
+  const mean = (from: number, to: number) => { let sum = 0, n = 0; for (let z = from; z <= to; z += 2 * cell) (sum += open(z)), n++; return sum / n }
+  const at = (t: number) => last + t * (first - last)
+  return { front: mean(first - 7, first - 1), middle: mean(at(0.35), at(0.65)), back: mean(last + 1, last + 7), widest: Math.max(...Array.from({ length: Math.floor((first - last) / 6) + 1 }, (_, i) => mean(first - 6 * i - 5, first - 6 * i))) }
 }

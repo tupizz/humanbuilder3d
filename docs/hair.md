@@ -12,7 +12,7 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 4. `grow.ts` lays the locks: cut, hanging, coiled, tied or wound in a bun, braided, braided on the skin, locs, shaved and bald. `facial.ts` does brows, lashes and beard.
 5. `surface.ts` keeps them out of skin, ears, neck and shoulders with a grid of distances to the skin.
 6. `geometry.ts` turns strands into ribbons and measures how deep each point lies in the hair, which gives the shade inside the mass.
-7. `src/render/hair.ts` draws them, and `src/hair/skin.ts` darkens the skin at the roots.
+7. `src/render/hair.ts` draws them, and `src/hair/skin.ts` darkens the skin at the roots. It is given the strands, so the hair of a person grows before the skin is painted (`painted` in `src/person/whole.ts`).
 
 ## Cuts
 
@@ -95,11 +95,16 @@ The lock ribbons were kept and the other two deleted.
 - Long hair that slides off the shoulder to the back comes straight at someone behind it, so slits open there: `mended` lays locks between, and takes out one that folds over the shoulder.
 - A longer beard is made of bunches of a few hairs that start and end at different heights, with skin between them (`whisker` in `atlas.ts`). The locks of the head are filled in, and each one of a beard was a leaf with a shade and a direction of its own. Neighbours turn aside together.
 - The tone painted under a beard ends before its last hairs do. As wide as they are, it was a dark smear on the cheek.
+- The tone of the scalp goes only as far as hair that really grew (`standing` in `skin.ts`): for each point it adds up the hair within 8 mm, and the tone is full where that would hide the skin twice over (`HIDES`). It used to follow the map of the hairline alone. On hair that is tied back it was full 7 to 9 mm behind the line, where hair hid 7 to 40 % of the skin, and began 5 mm before it: a smear on the forehead with an edge of its own. Shaved and bald heads and the skin between cornrows keep the map, because there the tone stands for the stubble itself.
+- Between the first single hairs of tied hair and its first locks lie more single hairs (`hair.between` in `grow.ts`), closer and thicker on the way in, so the line dissolves in hairs and not in a shade.
 - So does the tone beside a bare crown. It comes up over some five centimetres, by how full the hair stands around each point (`amid` in `skin.ts`). Taken from the point alone it rose within one triangle of the head, and the edge was a line with teeth.
-- The parting is made of patches of cut hair whose picture has the roots scattered over its first third. Each has to start at the start of the picture: cut off inside it, a patch begins as a straight edge, and together they were steps. They also start narrow, and the line opens a little at the forehead (`FLARE` in `grow.ts`), or it would end there in two square corners.
+- The parting is made of patches of cut hair whose picture has the roots scattered over its first third. Each has to start at the start of the picture: cut off inside it, a patch begins as a straight edge, and together they were steps. They also start narrow.
+- A parting closes over its last three centimetres towards the forehead, or towards the bangs (`shut` in `scalp.ts`). It used to keep its width up to its end, and from the front that end was a spot of bare skin the size of a nail. The hair that closes it is laid last and with a draw of its own (`shutting` in `grow.ts`, and the last roots of `growRopes`): drawn with the rest, it moved the locks at the side of the face, and an ear lay bare. The distance is counted along the line, because on top of the head `inside` falls once more.
+- Long locs and braids get the same, and more of them wherever the skin beside the parting is not covered. That costs 5 % more triangles on braids and 8 % on locs, the mean of four heads each. No light stripe is painted along their parting any more.
 - On a shaved head `shavedShare` gives both the stubs and the tint of the skin, by the true distance to the hairline.
 - Under white hair the skin is painted lighter than white where the hair covers it well. White hairs hand light on to each other, which the lamps of the scene do not know; without it every gap was a brown hole.
 - The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
+- Hair drawn up from the nape loses up to 0.7 of its shine there (`NAPE` in `build.ts`). It lies at one slant, all of it in the band of the shine at once, and from the side of the lamp brown hair looked nearly white. It is a number in the geometry, as for loose hair, and costs the graphics card nothing. What hangs from the tie keeps its shine.
 
 ## Bytes on the graphics card
 
@@ -158,6 +163,13 @@ All films are 1440 by 900 at one pixel a point.
 Known limit: the grey afro blinks once in a full turn in either mode, accepted under the limit for grey hair.
 Dots that stay for more than one frame reach 0.313 on the grey afro, 0.254 on the bun and 0.223 on the box braids.
 Every other cut was not filmed for this tag.
+
+## How the edge is checked
+
+`src/hair/edge.test.ts` paints fifteen heads with an even skin and looks at points all over forehead, temples, crown and nape, between the points of the net too.
+None may be darker by 4 % or more beyond 4 mm of a hair, and where the tone takes more than 30 % of the light, hair has to hide at least a quarter of the skin within 6 mm.
+Distance is taken to the whole strand and not to its root alone: pulled hair starts at the line and covers skin a hand further back.
+Of a parting it measures the skin that is seen across it, in the middle and at both ends.
 
 ## Movement
 

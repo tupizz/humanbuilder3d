@@ -39,7 +39,7 @@ This height is worked out by us from the lengths, not measured by anybody.
 | Shape of its border | small clusters like badly drawn triangles, with gaps between; seen from afar one to three gentle bays | same |
 | Hairs in it | single and finest at the very front, then in pairs, then in groups | same |
 | How flat they lie | 15 to 20 degrees at the forehead, 5 to 10 at the temple | same |
-| Order of the layers | the hairline painted on the skin, thin sparse cards, baby hairs, and only then the full locks, which start behind the line | videos rpGX7zYYDIQ and PoVmPVAO2m0 |
+| Order of the layers | the hairline painted on the skin (ours only below hair that is there, see [hair](hair.md)), thin sparse cards, baby hairs, and only then the full locks, which start behind the line | videos rpGX7zYYDIQ and PoVmPVAO2m0 |
 | Hairs of the edge | thinner than the rest, a lower thickness painted along the border | video RkpJ4LGJrf8 |
 | Hair in the transition on the nape and at the temple | a second, softer hair between head and face | video RkpJ4LGJrf8 |
 | Width of the zone at the nape | 15 to 20 mm | guess |
