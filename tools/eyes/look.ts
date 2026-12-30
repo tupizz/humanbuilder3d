@@ -85,10 +85,11 @@ try {
   if (kind === 'programs') {
     const page = await open([1, 6], '&prepare', { width: 320, height: 160 }), now = () => page.evaluate(() => window.eyes.programs()), rows = [`prepared: ${await page.evaluate(() => window.eyes.ahead)}`]
     const scenes: Partial<Scene>[] = [{}, { turn: -70 }, { turn: 170 }, { light: 'night' }, { light: 'cloudy' }, { light: 'dark' }, { light: 'two', second: 4 }, { wall: true }, { whole: 90 }]
-    let first = 0
+    // the wall has programs of its own, which are none of the eyes' business
+    await page.evaluate((s) => void window.eyes.shot(s), { who: 1, light: 'day', turn: 40, wall: true } as Scene)
+    const first = await now()
     for (const who of [1, 6]) for (const scene of scenes) {
       await page.evaluate((s) => void window.eyes.shot(s), { who, light: 'day', turn: 40, ...scene } as Scene)
-      first ||= await now()
       rows.push(`${who} ${JSON.stringify(scene)}: ${await now()}`)
     }
     console.log(rows.join('\n'))
