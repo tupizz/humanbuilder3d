@@ -48,7 +48,7 @@ for (const name of who.split(',')) {
   for (const pose of poses.split(',')) {
     const q = d.pose(pose), normals = vertexNormals(q.bare, DATA.worn.indices), line = [name.padEnd(11), pose.padEnd(8)]
     for (const [label, g, seen] of sets) {
-      const cloth = label === 'shirt' ? q.shirt : q.trousers, open = g.indices.subarray(0, g.outerIndices), own = Float32Array.from({ length: g.outer }, (_, v) => limb(g.from[v][0][0]))
+      const cloth = label === 'shirt' ? q.shirt : q.trousers, open = g.indices.subarray(0, g.outerIndices), own = Float32Array.from({ length: g.outer }, (_, v) => limb(g.from.vertex[g.from.start[v]]))
       const toSkin = surface(q.bare, DATA.worn.indices, normals, limbs), gaps = Float64Array.from({ length: g.outer }, (_, v) => toSkin(cloth, v * 3, own[v])).sort()
       const where: string[] = [], toCloth = surface(cloth, open, vertexNormals(cloth, open), own), through = seen.map((v) => { const o = toCloth(q.bare, v * 3, limbs[v]); if (process.env.WHERE && o > 0.5 && o < CELL * 1000 - 0.01) where.push([0, 1, 2].map((k) => d.f.joined.positions[v * 3 + k].toFixed(2)).join('/') + ' ' + o.toFixed(1)); return o }).filter((o) => o > 0.5 && o < CELL * 1000 - 0.01)
       line.push(`| ${label} least ${gaps[0].toFixed(1)} under 4: ${gaps.filter((v) => v < 3.95).length}/${g.outer} skin out ${through.length} ${Math.max(0, ...through).toFixed(1)}${where.length ? ' [' + where.slice(0, 6).join(', ') + ']' : ''}`)
