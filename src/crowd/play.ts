@@ -37,16 +37,26 @@ export class Player {
     for (let i = 0; i < this.bones; i++) {
       const p = a + i * 7, q = b + i * 7, same = m[p] * m[q] + m[p + 1] * m[q + 1] + m[p + 2] * m[q + 2] + m[p + 3] * m[q + 3] < 0 ? -w : w
       let X = m[p] * (1 - w) + m[q] * same, Y = m[p + 1] * (1 - w) + m[q + 1] * same, Z = m[p + 2] * (1 - w) + m[q + 2] * same, W = m[p + 3] * (1 - w) + m[q + 3] * same
-      const l = Math.hypot(X, Y, Z, W) || TURN
+      // Math.hypot makes a list for each call
+      const l = Math.sqrt(X * X + Y * Y + Z * Z + W * W) || TURN
       X /= l; Y /= l; Z /= l; W /= l
-      const r = [1 - 2 * (Y * Y + Z * Z), 2 * (X * Y - Z * W), 2 * (X * Z + Y * W), 2 * (X * Y + Z * W), 1 - 2 * (X * X + Z * Z), 2 * (Y * Z - X * W), 2 * (X * Z - Y * W), 2 * (Y * Z + X * W), 1 - 2 * (X * X + Y * Y)]
-      const place = (k: number) => (m[p + 4 + k] * (1 - w) + m[q + 4 + k] * w) / UNIT, t = [0, 1, 2].map((k) => place(k) - r[k * 3] * j[i * 3] - r[k * 3 + 1] * j[i * 3 + 1] - r[k * 3 + 2] * j[i * 3 + 2])
-      t[2] += way
+      // plain numbers, no lists: this runs for every bone of everybody in every frame (tools/crowd/same.ts)
+      const xx = 1 - 2 * (Y * Y + Z * Z), xy = 2 * (X * Y - Z * W), xz = 2 * (X * Z + Y * W), yx = 2 * (X * Y + Z * W), yy = 1 - 2 * (X * X + Z * Z), yz = 2 * (Y * Z - X * W), zx = 2 * (X * Z - Y * W), zy = 2 * (Y * Z + X * W), zz = 1 - 2 * (X * X + Y * Y)
+      const jx = j[i * 3], jy = j[i * 3 + 1], jz = j[i * 3 + 2]
+      const left = (m[p + 4] * (1 - w) + m[q + 4] * w) / UNIT - xx * jx - xy * jy - xz * jz, up = (m[p + 5] * (1 - w) + m[q + 5] * w) / UNIT - yx * jx - yy * jy - yz * jz, ahead = (m[p + 6] * (1 - w) + m[q + 6] * w) / UNIT - zx * jx - zy * jy - zz * jz + way
       const o = at + i * 12
-      for (let k = 0; k < 3; k++) { const ahead = r[6 + k], left = r[k]; out[o + k] = left * cos + ahead * sin; out[o + 4 + k] = r[3 + k]; out[o + 8 + k] = ahead * cos - left * sin }
-      out[o + 3] = t[0] * cos + t[2] * sin + spot.x
-      out[o + 7] = t[1]
-      out[o + 11] = t[2] * cos - t[0] * sin + spot.z
+      out[o] = xx * cos + zx * sin
+      out[o + 1] = xy * cos + zy * sin
+      out[o + 2] = xz * cos + zz * sin
+      out[o + 3] = left * cos + ahead * sin + spot.x
+      out[o + 4] = yx
+      out[o + 5] = yy
+      out[o + 6] = yz
+      out[o + 7] = up
+      out[o + 8] = zx * cos - xx * sin
+      out[o + 9] = zy * cos - xy * sin
+      out[o + 10] = zz * cos - xz * sin
+      out[o + 11] = ahead * cos - left * sin + spot.z
     }
     return { clip, way, share: x / clip.frames }
   }
