@@ -1,7 +1,7 @@
 /** Whether a picture shows anything of somebody: themselves, or a shadow of theirs that falls into it. */
 import * as THREE from 'three/webgpu'
 
-/** From the hips to the furthest point of somebody, in body heights: the fingertips of an arm held up are 0.73 away. */
+/** From the hips to the furthest point of somebody, in body heights: the fingertips of an arm held up are 0.72 away. */
 const REACH = 0.85
 
 const through = new THREE.Matrix4(), from = new THREE.Vector3(), along = new THREE.Vector3(), way = new THREE.Vector3(), around = new THREE.Sphere(), last = new THREE.Sphere()
@@ -32,8 +32,8 @@ function thrown(ball: THREE.Sphere, lamp: THREE.OrthographicCamera | THREE.Persp
 }
 
 export interface Sighted {
-  /** Asked when a camera looks through the scene: whether they are in its picture. */
-  looks(camera: THREE.Camera): boolean
+  /** Asked when a camera looks through the scene: whether they are in its picture. With `always` they are, wherever they stand. */
+  looks(camera: THREE.Camera, always?: boolean): boolean
   /** Asked when a lamp draws them into its map, for the camera that looked last: whether their shadow may fall into that picture. */
   shades(lamp: THREE.Camera): boolean
   /** Asked once in every step: whether anybody saw them or their shadow since the last one. As long as nobody has looked it stays as it was, and it begins with yes. */
@@ -50,10 +50,10 @@ export function sighted(hips: THREE.Object3D, tall: () => number): Sighted {
     return around
   }
   return {
-    looks(camera) {
+    looks(camera, always = false) {
       asked = true
       views(camera, eyes)
-      const here = ball(), sees = eyes.some((eye) => meets(eye, here, here))
+      const here = ball(), sees = always || eyes.some((eye) => meets(eye, here, here))
       now ||= sees
       return sees
     },

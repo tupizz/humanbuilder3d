@@ -35,7 +35,7 @@ afterAll(() => {
   people.dispose()
 })
 
-const renderer = { sortObjects: false, getDrawingBufferSize: (to: THREE.Vector2) => to.set(TALL, TALL), getRenderTarget: () => null }
+const renderer = { sortObjects: false, backend: {}, getDrawingBufferSize: (to: THREE.Vector2) => to.set(TALL, TALL), getRenderTarget: () => null }
 type Item = { object: THREE.Mesh; group: unknown }
 /** What three.js does first in a picture: the camera, or that of a lamp, looks through the scene. */
 function looks(camera: THREE.Camera, lamp = false): Item[] {
@@ -46,13 +46,17 @@ function looks(camera: THREE.Camera, lamp = false): Item[] {
   return list
 }
 const draws = (list: Item[], camera: THREE.Camera, each?: (object: THREE.Mesh) => void) => { for (const { object, group } of list) { each?.(object); object.onBeforeRender(renderer as never, scene, camera, object.geometry, object.material as THREE.Material, group as never) } }
-/** A whole picture: the camera looks through the scene, then every lamp draws who throws a shadow, and then all is drawn. `shaded` is told when a mesh goes into the map of a lamp. */
-function picture(camera: THREE.Camera, lamps: THREE.Light[] = [], shaded?: (object: THREE.Mesh) => void): void {
-  // a new body comes without layers
-  for (const human of [ana, eva]) human.object.traverse((o) => o.layers.set(layer(human)))
+/** A whole picture: the camera looks through the scene, then every lamp draws who throws a shadow, and then all is drawn. `shaded` is told when a mesh goes into the map of a lamp, and `mirror` is a camera that three.js draws with in between. */
+function picture(camera: THREE.Camera, lamps: THREE.Light[] = [], shaded?: (object: THREE.Mesh) => void, mirror?: THREE.Camera): void {
+  // a new body comes without layers, and a game may well put nothing but the meshes on one
+  for (const human of [ana, eva]) for (const mesh of meshes(human)) mesh.layers.set(layer(human))
   scene.updateMatrixWorld(true)
   camera.updateMatrixWorld()
   const list = looks(camera)
+  if (mirror) {
+    mirror.updateMatrixWorld()
+    looks(mirror)
+  }
   for (const lamp of lamps) {
     const { shadow } = lamp as THREE.DirectionalLight, faces = lamp instanceof THREE.PointLight ? [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] : [undefined]
     for (const face of faces) {
@@ -251,6 +255,24 @@ test('somebody who is hidden is not worked out, and is right in the picture in w
   picture(facing(ana))
   alike()
 })
+test('somebody in a bundle, which three.js records once and then draws without asking, goes on being worked out', () => {
+  const bundle = new THREE.BundleGroup(), { parent } = ana.object
+  scene.add(bundle)
+  bundle.add(ana.object)
+  try {
+    tell((human) => human.do('walk', { heading: 0 }))
+    goes(2)
+    for (let i = 0; i < 20; i++) {
+      vi.advanceTimersByTime(FRAME)
+      people.step(1 / 60)
+      picture(facing(eva))
+      alike()
+    }
+  } finally {
+    parent!.add(ana.object)
+    bundle.removeFromParent()
+  }
+})
 test('people that no picture was ever taken of are worked out, for whoever reads them without drawing', async () => {
   const was = worked(ana)
   // without a picture in between nothing new is known: she was seen last
@@ -274,11 +296,14 @@ const lampAt = <L extends THREE.SpotLight | THREE.PointLight>(lamp: L, height: n
   if (lamp instanceof THREE.SpotLight) lamp.target.position.set(ana.at[0], 0, ana.at[2] + 1.5)
   return lamp
 }
-test.each<[string, () => THREE.Light]>([
+test.each<[string, () => THREE.Light, boolean?]>([
   ['the sun', () => sun(22, true)],
+  ['the sun, beside a mirror that shows neither them nor their shadow', () => sun(22, true), true],
   ['a street lamp', () => lampAt(new THREE.SpotLight('#fff', 9, 0, 1), 3, -2.5)],
   ['a bulb', () => lampAt(new THREE.PointLight(), 2.2, -2)],
-])('a shadow that falls into the picture is that of the pose its owner has now, though they stand behind the camera: %s', (_, make) => {
+])('a shadow that falls into the picture is that of the pose its owner has now, though they stand behind the camera: %s', (_, make, mirrored) => {
+  const mirror = mirrored ? facing(ana, true) : undefined
+  mirror?.lookAt(mirror.position.x, 50, mirror.position.z + 20)
   tell((human) => human.do('walk', { heading: 0 }))
   goes(30)
   for (let i = 0; i < 4; i++) {
@@ -288,7 +313,7 @@ test.each<[string, () => THREE.Light]>([
     const lamp = make(), hers = new Set(meshes(ana)), maps: string[] = []
     scene.add(lamp)
     if (lamp instanceof THREE.DirectionalLight || lamp instanceof THREE.SpotLight) scene.add(lamp.target)
-    picture(facing(ana, true), [lamp], (mesh) => { if (hers.has(mesh)) { maps.push(mesh.name); alike() } })
+    picture(facing(ana, true), [lamp], (mesh) => { if (hers.has(mesh)) { maps.push(mesh.name); alike() } }, mirror)
     // skin, head, shirt, trousers and hair at the least, whether they are in the picture or not
     expect(maps.length).toBeGreaterThan(4)
     lamp.removeFromParent()

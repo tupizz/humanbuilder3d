@@ -163,12 +163,18 @@ export function figure(built: Built, before?: Left): Figure {
   // Three.js asks this first of all, each time a camera looks through the scene: the version is right in that very picture, also after a cut and while nobody moves.
   const watch = new THREE.LOD()
   watch.name = 'watch'
+  // whoever draws the skin asks, also when a game puts the meshes alone on a layer that only some camera sees
+  watch.layers = body.mesh.layers
   watch.update = (camera) => {
-    let scene: THREE.Object3D = watch
-    while (scene.parent) scene = scene.parent
+    let scene: THREE.Object3D = watch, recorded = false
+    while (scene.parent) {
+      scene = scene.parent
+      recorded ||= !!(scene as THREE.BundleGroup).isBundleGroup
+    }
     // without a scene around them they are only compiled
     if (!(scene as THREE.Scene).isScene || isShadow(scene)) return
-    const seen = sight.looks(camera)
+    // whoever is recorded in a bundle is drawn by every camera from then on, without being asked again
+    const seen = sight.looks(camera, recorded)
     if (renderer) {
       see(camera)
       const was = level.now
