@@ -1,7 +1,6 @@
 name: check
+# main only moves forward to a commit whose pull request passed, so it is not tested twice.
 on:
-  push:
-    branches: [main]
   pull_request:
 permissions:
   contents: read
