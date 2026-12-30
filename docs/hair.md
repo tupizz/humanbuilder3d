@@ -173,6 +173,12 @@ None may be darker by 4 % or more beyond 4 mm of a hair, and where the tone take
 Distance is taken to the whole strand and not to its root alone: pulled hair starts at the line and covers skin a hand further back.
 Of a parting it measures the skin that is seen across it, in the middle and at both ends.
 
+`node tools/hair/partings.ts` counts two more things on people nobody chose, drawn in Node with their clothes on: dark patches on the front of a parting, and ropes that go through the shirt.
+A patch is 12 mm2 or more that are 7 L* darker than all that surrounds them and than the bare skin; a gap between two locks beside the line counts too.
+The count also tells partings whose front end lies open, so that one fault is not traded for the other.
+Forty seeds with every rope and a third of the cuts take about a minute, `--every` puts all cuts on them, and `--query` measures one person.
+`tools/hair/partings.test.ts` holds seven people to the same measure.
+
 ## Movement
 
 Hair follows the head, and what hangs below the chin follows neck and chest.
