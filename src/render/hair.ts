@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu'
 import type { Move } from './lidded.ts'
 import {
-  abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
+  abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, exp2, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
   normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenCoordinate, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
 import { bone } from '../body/skeleton.ts'
@@ -212,7 +212,9 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   // Nor may a patch of stubs seen from afar read the column beside its own.
   const lies = varying(flat), middle = varying(hair.y.add(0.5).div(ATLAS_COLUMNS)), edge = mix(1, fwidth(uv.x).mul(-ATLAS_COLUMNS).add(0.5).max(0.05), lies).div(ATLAS_COLUMNS)
   const until = (rows: number) => vec2(uv.x.clamp(middle.sub(edge), middle.add(edge)), uv.y.min(row.mul(-rows).add(1).max(0.5).add(repeats.mul(9))))
-  const read = texture(atlas(), until(1)), coarse = texture(atlas(), until(2 ** CLOSED.coarser)).bias(float(CLOSED.coarser))
+  // The level is worked out here: left to the card, with a bias, it goes by the way along the lock, where the picture is hardly made smaller, and a gap wider than a pixel stays open as a row of dashes.
+  const level = log2(max(fwidth(uv.x).mul(width), 1)).add(CLOSED.coarser).min(CLOSED.most)
+  const read = texture(atlas(), until(1)), coarse = texture(atlas(), vec2(until(1).x, uv.y.min(exp2(level).div(height).oneMinus().add(repeats.mul(9))))).level(level)
   const body = varying(step(hair.y, Column.wisp + 0.5))
   // A gap that is closed takes the shade of the hairs around it, not the dark of the hole.
   const lock = soft ? read : mix(read, coarse, read.r.mul(2).min(1).oneMinus().mul(body)).toVar()
@@ -251,7 +253,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.
   // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
-  material.opacityNode = blended ? cover : cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
+  // What covers all of a pixel keeps all its samples: one less, and a pale shirt behind the lock shows through as rows of dots.
+  material.opacityNode = blended ? cover : cover.add(grain.sub(0.5).mul(cover.oneMinus().mul(8).min(1)).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
   material.maskShadowNode = cover.greaterThan(0.4)
   // graphics cards carry sixteen values from corner to pixel, and this material is near that: `N` is there already
   material.receivedShadowPositionNode = offSurface(cameraViewMatrix.transpose().mul(vec4(N, 0)).xyz.normalize() as V3)
