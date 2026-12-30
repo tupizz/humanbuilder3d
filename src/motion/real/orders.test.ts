@@ -8,22 +8,11 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { Quat } from '../../body/quat.ts'
 import { bone } from '../../body/skeleton.ts'
-import { measure } from '../../person/measure.ts'
-import { createPerson, type PersonPatch } from '../../person/person.ts'
+import type { PersonPatch } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
-import { known } from '../analyse.ts'
 import { FIVE } from '../scenarios.ts'
-import { createRig } from '../solver.ts'
-import { Room, type Thing } from './acting.ts'
-import { drawOf } from './gait.ts'
-import { People, type Wish } from './people.ts'
-
-const FPS = 60, deg = Math.PI / 180, WHO = Object.keys(FIVE) as (keyof typeof FIVE)[]
-const someone = (patch: PersonPatch = FIVE.man as PersonPatch) => { const own = createPerson(1, patch), m = new People(createRig(measure(own)), own, known, drawOf(1)); m.advance(1 / FPS); return m }
-const thing = (size: Vec3, mass: number): Thing => ({ size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }), box = () => thing([0.34, 0.28, 0.28], 8), tin = () => thing([0.08, 0.12, 0.08], 1)
-const go = (m: People, seconds: number, each?: () => void) => { for (let i = 0; i < seconds * FPS; i++) { m.advance(1 / FPS); each?.() } }
-const until = (m: People, wish: Wish, each?: () => void) => { for (let i = 0; i < 20 * FPS && (wish.state === 'thinks' || wish.state === 'goes'); i++) { m.advance(1 / FPS); each?.() } }
-const turned = (a: Quat, b: Quat) => (2 * Math.acos(Math.min(1, Math.abs(a.reduce((sum, v, k) => sum + v * b[k], 0))))) / deg
+import { Room } from './acting.ts'
+import { FPS, deg, WHO, someone, thing, box, tin, go, until, turned } from './testing-orders.ts'
 
 test.each(['from the floor', 'from the belly'])('a box that goes up to the shoulder %s is there all the way, and turns with the hands', (way) => {
   const m = someone(), b = box()
@@ -114,56 +103,6 @@ test.each([0.01, 0.03, 0.05, 0.08, 0.12])('a heavy plank %f m wide on its edge i
   const down = m.putDown()
   until(m, down, sees)
   expect(down.state).toBe('done')
-})
-
-// hands on the knees were written down as they lay there, with the room they keep from the body, and got that room a second time
-test.each([['walk', { action: 'walk' }], ['turn', { action: 'turn', heading: 2 }], ['run', { action: 'run' }]] as const)('told to %s out of a crouch nobody has a hand that jumps', (_, order) => {
-  const wrong: string[] = []
-  for (const seed of [5, 12, 20, 25, 34, 35, 1, 2, 3, 4]) for (const down of [0.9, 2.6]) {
-    const own = createPerson(seed), m = new People(createRig(measure(own)), own, known, drawOf(seed)), at = () => ['hand_l', 'hand_r', 'pelvis'].map((n) => [...m.current.world.position[bone(n)]])
-    m.advance(1)
-    m.command({ action: 'crouch' })
-    go(m, down)
-    m.command(order)
-    let was = at(), before: number[][] | undefined, far = 0
-    go(m, 5, () => {
-      // how each hand goes past the hips in this tick, against the tick before: one that falls from the knee is quick, and quick for many ticks. In the walk that follows it is up to 3 cm for people whose hands never jumped
-      const now = at(), goes = [0, 1].map((i) => now[i].map((v, k) => v - was[i][k] - (now[2][k] - was[2][k])))
-      if (before) far = Math.max(far, ...goes.map((v, i) => Math.hypot(...v.map((c, k) => c - before![i][k]))))
-      before = goes
-      was = now
-    })
-    if (far > 0.032) wrong.push(`person ${seed} after ${down} s: ${(100 * far).toFixed(1)} cm`)
-  }
-  expect(wrong).toEqual([])
-}, 120_000)
-
-// told to go in the very tick in which the thing is theirs, as `await do('take').done` does: the arm is still on its way down then, and it went there at once
-const ODD = (n: number) => ({ who: `person ${n}`, seed: n, patch: {} as PersonPatch }), AGED = (n: number) => ({ who: `somebody of ${60 + (n % 24)}`, seed: n, patch: { age: 60 + (n % 24) } as PersonPatch })
-// how far it goes in a tick further than the hips, metres: an arm that swings in a walk takes it along by up to 4 cm
-describe.each([['walk', { action: 'walk' }, 0.045], ['turn', { action: 'turn', heading: 2 }, 0.02], ['run', { action: 'run' }, 0.025]] as const)('told to %s as soon as they have something in one hand', (_, order, swings) => {
-  test.each([Array.from({ length: 20 }, (_, i) => ODD(i + 1)), Array.from({ length: 20 }, (_, i) => AGED(i + 1)), Array.from({ length: 20 }, (_, i) => AGED(i + 21))].map((some) => [`${some[0].who} (${some[0].seed}) and nineteen more`, some] as const))('%s take it along without a jump', (_, some) => {
-    const wrong: string[] = []
-    for (const { who, seed, patch } of some) for (const b of [tin(), { ...thing([0.07, 0.07, 0.07], 0.15), round: true }]) {
-      const own = createPerson(seed, patch), m = new People(createRig(measure(own)), own, known, drawOf(seed))
-      m.advance(1 / FPS)
-      const up = m.asks('pick', b)
-      until(m, up)
-      if (up.state !== 'done') { wrong.push(`${seed}: ${up.state}`); continue }
-      m.command(order)
-      const hips = () => m.current.world.position[bone('pelvis')]
-      let at = [...b.at], turn = [...b.turn!] as unknown as Quat, body = [...hips()], far = 0, round = 0
-      go(m, 2, () => {
-        far = Math.max(far, Math.hypot(...b.at.map((v, k) => v - at[k])) - Math.hypot(...hips().map((v, k) => v - body[k])))
-        round = Math.max(round, turned(b.turn!, turn))
-        at = [...b.at]
-        turn = [...b.turn!] as unknown as Quat
-        body = [...hips()]
-      })
-      if (far > swings || round > 8) wrong.push(`${who} (${seed}), ${b.round ? 'ball' : 'tin'}: ${(100 * far).toFixed(1)} cm, ${round.toFixed(0)} degrees`)
-    }
-    expect(wrong).toEqual([])
-  }, 120_000)
 })
 
 test.each([1.5, 1.65, 1.78, 1.9, 2])('a plank on a shoulder does not spring in the hand below it, or is refused with how long it has to be: somebody of %f m', (height) => {
