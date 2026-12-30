@@ -392,6 +392,7 @@ What still fails, by kind:
 
 Stairs are walked, whatever was asked for.
 A runner loses up to 0.7 m/s with each step, so they begin to slow down as far before the first riser as those steps are long, and walk the last ones.
+That holds at whatever angle they come to a riser.
 They came to it at 0.5 to 0.75 m/s in 96 approaches of six people from 1.5 to 2 m, up and down, and no joint jolted by more than 43 g, which is what a runner of 2 m does on a level floor too when the run turns into a walk.
 Before, some ran on up the treads and a foot jolted by up to 190 g.
 A flight is there from both of its ends: whoever climbed it and is sent back comes down it.
@@ -399,8 +400,13 @@ Before, it was only known in the direction it was made for, and the body of some
 On a flight, and within 1.2 m of one that lies ahead or on the way they are told to go, somebody turns on the spot before they set off another way.
 Who stands does so with stairs as far as 4 m away: a bend out of standing took them 3 m to the side, and past the stairs.
 Whoever stands at the top and sets off along the edge, or away from it, still goes in a bend.
-Each foot stands on one tread and never in the next riser. Where the tread is shorter than the shoe it stands out over the edge, but not with the middle of its sole.
-A turn on the spot stays there: at the top or at the bottom it ends at that height, and in the middle no more than one tread from where it began.
+Each foot stands on one tread and never in the next riser.
+On its way up a single step of 20 cm or more, the toe of the second foot can be in the riser for two or three frames.
+Where the tread is shorter than the shoe it stands out over the edge, but not with the middle of its sole.
+Whoever stands and turns stays there: at the top or at the bottom the turn ends at that height, and in the middle no more than one tread from where it began.
+Whoever is still climbing when they are told to turn takes up to three more treads first, to lose their pace.
+Somebody sent aslant over the treads who is told to stop does so within a tread, and stays as they face.
+A place on the treads may take more than one try.
 People may stop with their feet on two treads, as they do when they stand sideways on stairs.
 Across the treads they are planned at 0.5 m/s, and twelve people went 0.52 to 0.59 m in their quickest second. The distances, the turn and that speed are our choice.
 Nobody was recorded turning round on stairs or going aside on them, so those feet follow a path of our own: up, over the edge and down behind it.
