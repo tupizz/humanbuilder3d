@@ -251,6 +251,42 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     learn({ ...before.moves, mean: before.moves.mean.map((v, i) => v + lay[i] - before.cut[i]) })
   }
   let start = before?.lay, now: Level = 0, bare = false
+  /** `skin` works out the skin beneath */
+  const laidOn = (skin: (slack: number) => boolean, pose: Pose, weights: Record<string, number>, slack: number): boolean => {
+    const settling = since !== undefined, off = slack && last && !settling && !start && !stood ? apart(pose) : Infinity, strange = off === Infinity
+    const waits = slack > 0 && !bare && !!last && !settling && !start && (strange ? turned(last.pose, pose, BENDING) * SWING : off) < slack
+    // cloth that is fitted to the skin needs the skin of this very pose
+    const folded = skin(strange && !waits ? 0 : slack)
+    if (since !== undefined) {
+      const t = Math.min(1, (performance.now() - since) / 1000 / SETTLES)
+      share = 1 - t * t * (3 - 2 * t)
+      if (t === 1) since = undefined
+    }
+    if (waits) return folded
+    if (last && !bare && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
+    last = { pose: copied(pose), weights: { ...weights } }
+    bare = false
+    const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose, BENDING) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
+    if (start) {
+      for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]
+      start = undefined
+      share = 1
+      // borrowed moves are those of another body: only the own ones are worth going over to
+      since = borrowed || stood ? undefined : performance.now()
+    }
+    if (stood) {
+      share = Math.min(share, 1 - THREE.MathUtils.smoothstep(turned(stood, pose, BENDING), LEAVES, LEFT))
+      if (!share) stood = undefined
+    }
+    if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
+    laid = cloth
+    for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
+    const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
+    live.set(creased(world.position as Vec3[]))
+    shirt.move(cloth.subarray(0, first), matrices)
+    trousers.move(cloth.subarray(first), matrices)
+    return true
+  }
   return {
     ...body, moved,
     show(level) {
@@ -259,41 +295,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (level < now) bare = true
       now = level
     },
-    pose(pose, travelled, weights = {}, slack = 0) {
-      const settling = since !== undefined, off = slack && last && !settling && !start && !stood ? apart(pose) : Infinity, strange = off === Infinity
-      const waits = slack > 0 && !bare && !!last && !settling && !start && (strange ? turned(last.pose, pose, BENDING) * SWING : off) < slack
-      // cloth that is fitted to the skin needs the skin of this very pose
-      const folded = body.pose(pose, travelled, weights, strange && !waits ? 0 : slack)
-      if (since !== undefined) {
-        const t = Math.min(1, (performance.now() - since) / 1000 / SETTLES)
-        share = 1 - t * t * (3 - 2 * t)
-        if (t === 1) since = undefined
-      }
-      if (waits) return folded
-      if (last && !bare && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
-      last = { pose: copied(pose), weights: { ...weights } }
-      bare = false
-      const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose, BENDING) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
-      if (start) {
-        for (let i = 0; i < cloth.length; i++) shift[i] = start[i] - cloth[i]
-        start = undefined
-        share = 1
-        // borrowed moves are those of another body: only the own ones are worth going over to
-        since = borrowed || stood ? undefined : performance.now()
-      }
-      if (stood) {
-        share = Math.min(share, 1 - THREE.MathUtils.smoothstep(turned(stood, pose, BENDING), LEAVES, LEFT))
-        if (!share) stood = undefined
-      }
-      if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
-      laid = cloth
-      for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
-      const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
-      live.set(creased(world.position as Vec3[]))
-      shirt.move(cloth.subarray(0, first), matrices)
-      trousers.move(cloth.subarray(first), matrices)
-      return true
-    },
+    pose: (pose, travelled, weights = {}, slack = 0) => laidOn((slack) => body.pose(pose, travelled, weights, slack), pose, weights, slack),
+    refine: (pose, weights = {}, slack = 0) => laidOn((slack) => body.refine(pose, weights, slack), pose, weights, slack),
     prepare: () => void prepare(),
     hang: (as) => void (hung = as),
     learn(moves) {

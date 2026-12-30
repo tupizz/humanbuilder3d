@@ -81,7 +81,9 @@ function counter(files: number) {
 }
 
 async function open(files: Record<FileName, string>, follows = false, helper?: MessagePort) {
-  const count = follows ? undefined : counter(FILES.length)
+  // a page from before the lighter versions knows nothing of their file, and draws everybody near
+  const thins = !follows && !!files['levels-1.bin']
+  const count = follows ? undefined : counter(FILES.filter((name) => files[name]).length)
   const read = async (name: FileName): Promise<Uint8Array> => {
     const reply = await fetch(files[name]).catch((why) => { throw new Error(`${name} could not be fetched from ${files[name]} (${why instanceof Error ? why.message : why}).`) })
     if (!reply.ok) throw new Error(`${name} was not found at ${files[name]} (${reply.status}).`)
@@ -99,7 +101,7 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
     return bytes
   }
   const cutThere = helper && new Promise<Cut>((got) => (helper.onmessage = ({ data }) => got(data)))
-  const [body, base, neck, folds, thinner] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), follows ? undefined : read('levels-1.bin').then(readLevels)])
+  const [body, base, neck, folds, thinner] = await Promise.all([read('person-2.bin').then((bytes) => (helper?.postMessage(bytes), readSkin(bytes))), read('head-1.bin').then(unpack).then(prepareBase), read('neck-1.bin').then(unpack), read('folds-2.bin').then(readFolds), thins ? read('levels-1.bin').then(readLevels) : undefined])
   const plan = refineNeck(planNeck(neck, base.surfaces.skin, body), body)
   if (!follows) answer({ fixed: { plan, mark: body.worn.mark, folds } })
   let known: Promise<Cut> | undefined

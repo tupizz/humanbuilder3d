@@ -143,6 +143,8 @@ export interface SkinMesh {
    * As long as no point is `slack` meters from where it belongs the bones carry everything as it is; it answers whether more was done.
    */
   pose(pose: Pose, travelled: number, weights?: Record<string, number>, slack?: number): boolean
+  /** The same without moving a bone, for a picture that needs them finer than they were left in this pose. Somebody else may have turned a bone since. */
+  refine(pose: Pose, weights?: Record<string, number>, slack?: number): boolean
   /** another shape of the same skin on other joints; it shows with the next pose */
   reshape(body: Pick<JoinedPerson, 'positions' | 'normals'>, measures: Measures, scale: number): void
   dispose(): void
@@ -210,15 +212,18 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   object.updateMatrixWorld(true)
   mesh.bind(new THREE.Skeleton(bones))
 
+  const refine: SkinMesh['refine'] = (pose, weights, slack = 0) => {
+    if (slack && last && turned(last, pose) * CREASE * scale < slack) return false
+    last = slack ? copied(pose) : undefined
+    mix(pose, weights, slack ? GRAIN[now] : 1)
+    return true
+  }
   return {
-    object, mesh, live, hide, whole,
+    object, mesh, live, hide, whole, refine,
     show: (level) => show((now = level)),
-    pose(pose, travelled, weights, slack = 0) {
+    pose(pose, travelled, weights, slack) {
       move(pose, travelled)
-      if (slack && last && turned(last, pose) * CREASE * scale < slack) return false
-      last = slack ? copied(pose) : undefined
-      mix(pose, weights, slack ? GRAIN[now] : 1)
-      return true
+      return refine(pose, weights, slack)
     },
     reshape(body, measures, scale) {
       joined.positions.set(body.positions)

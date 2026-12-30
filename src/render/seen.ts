@@ -10,5 +10,6 @@ export const isShadow = (scene: THREE.Object3D): boolean => !!((scene as THREE.S
 
 /** Pixels that a meter of somebody covers, in a picture `tall` pixels high: `at` is a place on them in the world, and `matrix` belongs to anything of theirs, because their group may have a size of its own. The camera may hang in a group too. */
 export function pixelsPerMeter(at: THREE.Vector3, matrix: THREE.Matrix4, camera: THREE.PerspectiveCamera, tall: number): number {
-  return (matrix.getMaxScaleOnAxis() * camera.projectionMatrix.elements[5] * tall) / (2 * at.distanceTo(eye.setFromMatrixPosition(camera.matrixWorld)))
+  // a CubeCamera looks at a world that is upside down, so its height comes negative
+  return (matrix.getMaxScaleOnAxis() * Math.abs(camera.projectionMatrix.elements[5]) * tall) / (2 * at.distanceTo(eye.setFromMatrixPosition(camera.matrixWorld)))
 }
