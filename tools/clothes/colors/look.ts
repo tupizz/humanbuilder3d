@@ -1,6 +1,7 @@
 /** What both pages wear, count and show. */
 import type { WebGPURenderer } from 'three/webgpu'
 import type { Clothes } from '../../../src/three/people.ts'
+import type { Figure, OnStage } from '../../../src/viewer/person/figure.ts'
 
 /** ten shirts and ten pairs of trousers, no color twice */
 export const PAIRS: Required<Clothes>[] = [
@@ -8,6 +9,9 @@ export const PAIRS: Required<Clothes>[] = [
   ['#e0b23c', '#5b3a29'], ['white', '#1c3f5e'], ['black', '#8b8f94'], ['#d35f8d', '#3f4a2f'], ['#4b3a78', '#d9d4c7'],
 ].map(([shirt, trousers]) => ({ shirt, trousers }))
 export const ANA = { seed: 7, sex: 'female', height: 1.68, weight: 64 } as const
+
+/** Which version of the person of this seed who was made last is drawn. A new body starts in the nearest one and goes further by its size in the picture, while one that stays keeps the version it had: for a picture that shows colors, both have to be told. */
+export const versionOf = (seed: number): Figure['level'] => (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE[seed].level
 
 /** What the browser was asked to compile, counted by the driver before three.js is there, and what was sent to the workers. */
 interface Asked { shaders: number; pipelines: number; sent: number }
