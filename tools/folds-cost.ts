@@ -1,21 +1,23 @@
 /**
  * node tools/folds-cost.ts <before> <after> : what the folds of the skin cost in two commits, and whether they are the same to the last bit.
  * No browser: a graphics card has no part in this. `.` stands for the files as they lie here.
- * ONLY='same' | 'time' | 'waste' does one of the three; ROUNDS=6 of every film for the times; PEOPLE='heavy' and MOVES='walk' take those whose name fits.
+ * ONLY='same' | 'time' | 'waste' | 'first' does one of the four; ROUNDS=6 of every film for the times, which are those close by or of VERSION=1 or 2; PEOPLE='heavy' and MOVES='walk' take those whose name fits.
  *
  * same   every number of the live offset and of `whole()`, close by, reduced and far, and of the clothes that lie on it; ends with 1 when one differs
  * time   one picture of the one commit, then the same picture of the other, turn about; of each picture the quickest round counts, what is told is the middle one
  * waste  what one picture leaves to the garbage collector
+ * first  the first picture of the first person of a page, when nothing was ever run and the shapes are sorted for these clothes, and that of the next one, each time in a process of its own
  *
- * Each of the three may run in a process of its own; `same` and `waste` also person by person, all at once. `time` wants the computer to itself.
+ * Each of them may run in a process of its own; `same` and `waste` also person by person, all at once. `time` wants the computer to itself.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { Session } from 'node:inspector/promises'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { getHeapStatistics } from 'node:v8'
 import type { Pose } from '../src/body/pose.ts'
+import { BONES } from '../src/body/skeleton.ts'
 import { createPerson } from '../src/human/fields.ts'
 import { moves } from '../src/motion/analyse.ts'
 import type { Thing } from '../src/motion/real/acting.ts'
@@ -26,7 +28,11 @@ import type { Level } from '../src/render/levels.ts'
 import type { Mixer } from '../src/three/mixer.ts'
 import { turnHead } from '../src/viewer/person/presence.ts'
 
-const commits = process.argv.slice(2), rounds = Number(process.env.ROUNDS ?? 6), FPS = 60
+if (process.env.FIRST) {
+  await opening(process.env.FIRST)
+  process.exit()
+}
+const commits = process.argv.slice(2), rounds = Number(process.env.ROUNDS ?? 6), version = Number(process.env.VERSION ?? 0) as Level, FPS = 60
 if (commits.length !== 2) throw new Error('node tools/folds-cost.ts <before> <after>')
 const does = (what: string) => new RegExp(process.env.ONLY ?? '').test(what), fits = (names: string | undefined) => ([name]: [string, ...unknown[]]) => new RegExp(names ?? '').test(name)
 
@@ -77,10 +83,10 @@ async function open(root: string) {
   return {
     root, GRAIN,
     /** the mixer alone, told what the page would draw and read */
-    bare(person: Person): Mixer {
-      const { shape, shapes, skin } = made(person), one = mixer(shape.body, restJoints(shape.measures), folds, shape.scale, shapes)
-      one.only(skin.mesh.geometry.getIndex()!.array, read)
-      return one
+    bare(person: Person): Mixer & { dress(): void; undress(): void; grow(by: number): void } {
+      const { shape, shapes, skin } = made(person), one = mixer(shape.body, restJoints(shape.measures), folds, shape.scale, shapes), dress = () => one.only(skin.mesh.geometry.getIndex()!.array, read)
+      dress()
+      return { ...one, dress, undress: () => one.only(shape.body.indices), grow: (by) => one.reshape(shape.scale * by) }
     },
     dressed(person: Person) {
       const { shape, worn, hidden, skin } = made(person), one = clothe(skin, { ...worn, hidden }, shape.body, shape.measures, undefined, undefined, levels)
@@ -124,6 +130,12 @@ let off = 0
 type All = { name: string; person: Person; films: { move: string; pictures: Picture[] }[] }[]
 const bytes = (list: ArrayLike<number>) => { const l = list as Float32Array; return Buffer.from(l.buffer, l.byteOffset, l.byteLength) }
 
+const LEAPS = 80
+/** Every joint turned about an axis of its own, by up to 2.4 radians. */
+const leap = (i: number): Pose => ({ translation: [0, 0, 0], rotations: BONES.map((_, b) => {
+  const [x, y, z, much] = [1, 2, 3, 4].map((k) => (((Math.sin(i * 12.9898 + b * 78.233 + k * 37.719) * 43758.5453) % 1) + 1) % 1), n = [x - 0.5, y - 0.5, z - 0.5], long = Math.hypot(...n), half = 1.2 * much ** 2
+  return [...n.map((v) => (v / long) * Math.sin(half)), Math.cos(half)] as Pose['rotations'][number]
+}) })
 async function same(a: Side, b: Side, all: All) {
   let compared = 0, pictures = 0
   const check = (what: string, x: ArrayLike<number>, y: ArrayLike<number>) => {
@@ -152,6 +164,15 @@ async function same(a: Side, b: Side, all: All) {
         if (k < 3) for (let v = 0; v < x.live.array.length; v += 6) moved[k] = Math.max(moved[k], Math.abs(x.live.array[v]))
       }
     }
+    // Nothing is like the picture before: every joint anywhere, so that far more steps change at once than fit into a word; clothes that come off and on again, and another size.
+    for (let i = 0; i < LEAPS; i++) for (const [k, [x, y]] of pairs.entries()) {
+      for (const one of [x, y]) if (i === LEAPS / 4) one.undress(); else if (i === LEAPS / 2) one.dress(); else if (i === (3 * LEAPS) / 4) one.grow(1.07)
+      const level = (k < 3 ? k : i % 3) as Level, weights = { belly: Math.sin(i), ribs: Math.cos(i) }
+      x.mix(leap(i), weights, a.GRAIN[level])
+      y.mix(leap(i), weights, b.GRAIN[level])
+      check(`${name}, leap ${i}, version ${level}`, x.live.array, y.live.array)
+      check(`${name}, leap ${i}, version ${level}, all of the skin`, x.whole(), y.whole())
+    }
     console.log(`same   ${name}: skin at ${pictures} pictures so far in three versions, folds up to ${moved.map((m) => `${(m * 1000).toFixed(1)} mm`).join(', ')} sideways, ${off} differ`)
     // the page as a whole: bones, skin, slack and clothes that lie on it
     const [x, y] = [a.dressed(person), b.dressed(person)], parts = (one: typeof x.one) => [one.live.array, one.moved, one.whole(), ...one.object.children.flatMap((c) => { const g = (c as unknown as { geometry?: typeof one.mesh.geometry }).geometry; return g && c !== one.mesh ? [g.getAttribute('position').array, g.getAttribute('normal').array] : [] })]
@@ -163,7 +184,7 @@ async function same(a: Side, b: Side, all: All) {
     }
     if (x.moves() !== y.moves()) off++
   }
-  console.log(`same   ${pictures} pictures, ${(compared / 2 ** 30).toFixed(1)} GB compared: ${off ? `${off} lists DIFFER` : 'no byte differs'}`)
+  console.log(`same   ${pictures} pictures and ${all.length * LEAPS} leaps, ${(compared / 2 ** 30).toFixed(1)} GB compared: ${off ? `${off} lists DIFFER` : 'no byte differs'}`)
 }
 
 const SAMPLED = 20
@@ -210,17 +231,17 @@ async function waste(sides: Side[], all: All) {
 async function time(plain: Side[], all: All) {
   const marked = [await open(copy(commits[0], 'before-marked', true)), await open(copy(commits[1], 'after-marked', true))]
   /** of every picture the quickest round, for both commits: all of `mix`, then its parts */
-  const total: Record<string, number[][]> = {}, parts: Record<string, Record<string, number[]>[]> = {}
+  const grain = plain[0].GRAIN[version], total: Record<string, number[][]> = {}, parts: Record<string, Record<string, number[]>[]> = {}
   for (const { name, person, films } of all) {
     const [p, m] = [plain, marked].map((sides) => sides.map((side) => side.bare(person)))
     for (const { move, pictures } of films) {
       const least = [0, 1].map(() => pictures.map(() => Infinity)), of = [0, 1].map(() => pictures.map((): Marks => ({})))
       for (let round = 0; round < rounds; round++) for (const [i, { pose, weights }] of pictures.entries()) for (const s of (i + round) % 2 ? [1, 0] : [0, 1]) {
         const from = performance.now()
-        p[s].mix(pose, weights, 1)
+        p[s].mix(pose, weights, grain)
         least[s][i] = Math.min(least[s][i], performance.now() - from)
         clock.spent = {}
-        m[s].mix(pose, weights, 1)
+        m[s].mix(pose, weights, grain)
         for (const [part, ms] of Object.entries(clock.spent)) of[s][i][part] = Math.min(of[s][i][part] ?? Infinity, ms)
       }
       for (const key of [name, move, 'all']) {
@@ -233,7 +254,7 @@ async function time(plain: Side[], all: All) {
       }
     }
   }
-  console.log(`time   microseconds of one person in one picture close by, the middle one of all; ${rounds} rounds`)
+  console.log(`time   microseconds of one person in one picture ${['close by', 'reduced', 'far away'][version]}, the middle one of all; ${rounds} rounds`)
   for (const [key, [x, y]] of Object.entries(total)) {
     console.log(`       ${key.padEnd(29)}${us(1000 * middle(x))} ${us(1000 * middle(y))} ${share(middle(x), middle(y))}`)
     if (key === 'all' || process.env.PARTS) for (const part of Object.keys(parts[key][0])) { const [p, q] = parts[key].map((of) => middle(of[part] ?? [0])); console.log(`         ${part.padEnd(27)}${us(1000 * p)} ${us(1000 * q)} ${share(p, q)}`) }
@@ -250,6 +271,26 @@ function own(t: Marks, whole: number): Marks {
   }
 }
 
+/** In a process of its own: how long the first pictures of two people take, milliseconds, and the clothes of the first one on them again. */
+async function opening(root: string) {
+  const side = await open(root), took = [[1, 1.78], [2, 1.7]].map(([seed, height]) => {
+    const one = side.bare(createPerson({ seed, height, sex: 'male' })), from = performance.now()
+    one.mix({ translation: [0, 0, 0], rotations: BONES.map((_, i) => [Math.sin(i) * 0.1, 0, 0, Math.cos(Math.asin(Math.sin(i) * 0.1))]) }, { belly: 0.1, ribs: 0.1 })
+    return performance.now() - from
+  })
+  console.log(JSON.stringify(took))
+}
+function first(sides: Side[]) {
+  const took: number[][][] = [[], []], me = fileURLToPath(import.meta.url)
+  for (let i = 0; i < rounds; i++) for (const s of i % 2 ? [1, 0] : [0, 1]) took[s].push(JSON.parse(spawnSync(process.execPath, [me], { env: { ...process.env, FIRST: sides[s].root }, encoding: 'utf8' }).stdout))
+  console.log(`first  milliseconds of a first picture, the quickest and the middle one of ${rounds}`)
+  for (const [k, who] of ['the first person', 'the next one'].entries()) {
+    const [x, y] = took.map((all) => all.map((one) => one[k]))
+    console.log(`       ${`${who}, quickest`.padEnd(29)}${us(Math.min(...x))} ${us(Math.min(...y))} ${share(Math.min(...x), Math.min(...y))}`)
+    console.log(`       ${`${who}, middle`.padEnd(29)}${us(middle(x))} ${us(middle(y))} ${share(middle(x), middle(y))}`)
+  }
+}
+
 try {
   const [a, b] = [await open(copy(commits[0], 'before')), await open(copy(commits[1], 'after'))]
   const all = WHO.map(({ name, person }) => ({ name, person, films: FILMS.map(([move, how]) => ({ move, pictures: film(person, how) })) }))
@@ -257,6 +298,7 @@ try {
   if (does('same')) await same(a, b, all)
   if (does('waste')) await waste([a, b], all)
   if (does('time')) await time([a, b], all)
+  if (does('first')) first([a, b])
 } finally {
   rmSync(copies, { recursive: true, force: true })
 }
