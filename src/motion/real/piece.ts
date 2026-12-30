@@ -397,7 +397,8 @@ export class Playing implements Source {
     this.at = at
     this.leg = leg
     this.shape = shape
-    this.hands = hands
+    // its own: whoever hands it over goes on writing in theirs
+    this.hands = { ...hands }
     if (rest) {
       const last = Math.max(...SIDES.map((s) => piece.stands[s].at(-1)!.from))
       this.last = last
