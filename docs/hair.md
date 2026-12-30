@@ -101,10 +101,30 @@ The lock ribbons were kept and the other two deleted.
 - Under white hair the skin is painted lighter than white where the hair covers it well. White hairs hand light on to each other, which the lamps of the scene do not know; without it every gap was a brown hole.
 - The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
 
+## Bytes on the graphics card
+
+A point of hair takes 56 bytes. With 32 bits for every number it would take 100.
+`src/render/ribboned.ts` writes the lists and has the few lines of shader that read them back. `src/hair` still makes full numbers, and what is worked out on the CPU goes on with those.
+
+| List | Bytes | How it lies |
+| --- | --- | --- |
+| position | 12 | 32 bits: hair that lies on skin or on a shirt is moved by the CPU |
+| way of the hair | 8 | 16 bits; the lashes keep 32 (12 bytes), because the CPU turns them with every blink |
+| way out, random number | 8 | 16 bits |
+| half width, column, place, share of the length | 8 | 16 bits, with a scale of its own for each mesh |
+| hair crossed, shine lost | 8 | 16 bits, with a scale for each mesh, and the rest of the random number |
+| bones and shares | 12 | `boned`, as for skin and clothes |
+
+- Half a hair is 0.06 mm wide on a brow and 10 mm on a lock that is tied up, and a spring winds through its picture up to 26 times. One scale for all would be too coarse for a brow, so each mesh has its own. It is a value of the material and no other shader.
+- A hair draws its roll, its white and its grain from the last digits of its random number (times 43.7, 7.31 and 97.31). In 16 bits alone, 319 of 945,001 hairs on 85 heads would change their roll and 655 their grain. What rounding leaves lies in the fourth place of `depth`, which is free otherwise, and none changes.
+- The way of the hair is three wide in the shader for every part. Four wide, a beard could not share the vertex shader of the lashes, and the page would compile one more.
+- `node tools/hair-lists.ts` tells the range of every number on those 85 heads and how far it lies from the full one: a five hundredth of a degree, 0.16 thousandths of a millimetre in width, and a fifth of a row of the picture at most.
+- `node tools/bones/card.ts <folder> <commit>` counts bytes and programs on the card and takes the pictures (`locks`, `coils`, `faces`), in WebGPU and in WebGL 2.
+
 ## Measured in the page
 
 One run just before `hair-3`, WebGPU, a head 390 by 440 points at two pixels a point, on a Mac loaded with other work.
-Triangles count brows, lashes and beard. Flicker is the error against the finer picture that changes from one frame to the next, as a share of full white; motion is what truly changes between two finer pictures.
+Triangles count brows, lashes and beard. Memory is from when every number had 32 bits. Flicker is the error against the finer picture that changes from one frame to the next, as a share of full white; motion is what truly changes between two finer pictures.
 
 | | Triangles | Memory | Growth, median (least) | Drawing, with hair / bald | Flicker / motion | Pixels that jump by more than 0.15 |
 | --- | --- | --- | --- | --- | --- | --- |
