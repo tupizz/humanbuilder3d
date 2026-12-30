@@ -80,6 +80,8 @@ const FLARES = { full: 0.35, free: 0.4 }
 const SWING = 0.67, TURN = 0.3, ELBOW = 2.5, OPEN = 3.3, TIME = 0.015
 /** how long the arm takes to swing like that, seconds */
 const COMES = 0.9
+/** and something round to come the rest of its way from the fingertips to the palm */
+const ROLLS = 0.4
 
 const running = (elbow: number) => smooth((elbow - RUNS[0]) / (RUNS[1] - RUNS[0]))
 /** What a thing in that hand does to the body of somebody upright, `k` of it. */
@@ -112,8 +114,11 @@ export class Handed {
   private readonly off: { x: number; v: number }
   private heading: number
   private t = 0
+  /** how far it had come into the palm when this began, 0 to 1 */
+  private readonly held: number
 
-  constructor(rig: Rig, thing: Thing, grasp: Grasp, rest: Body, off: number, heading: number) {
+  constructor(rig: Rig, thing: Thing, grasp: Grasp, rest: Body, off: number, heading: number, held = 1) {
+    this.held = held
     this.thing = thing
     this.grasp = grasp
     this.much = inOne(thing.mass, rig.measures.weight)
@@ -157,7 +162,7 @@ export class Handed {
   }
   /** It goes where the hand went. */
   follow(world: World, com: Vec3, dt: number) {
-    const { at, turn } = inHand(this.grasp, world), { thing } = this
+    const { at, turn } = inHand(this.grasp, world, mix(this.held, 1, gentle(this.t / ROLLS))), { thing } = this
     this.goes = at.map((v, k) => (v - thing.at[k]) / dt) as Vec3
     thing.at = at
     thing.turn = turn
