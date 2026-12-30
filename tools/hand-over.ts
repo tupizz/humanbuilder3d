@@ -3,7 +3,7 @@
  * `node tools/library/build.ts <folder>` writes a package. Its people are added, changed, dyed, held and removed while they are made. Of two packages every point
  * of everybody and every picture must be the same. Writes out/hand-over; ends with 1 when somebody is missing, something fails or something differs.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, extname, join, resolve } from 'node:path'
@@ -16,6 +16,8 @@ type Found = { costs: Record<string, Record<string, Record<string, number>>>; pe
 
 const packages = process.argv.slice(2).map((folder) => resolve(folder)), out = 'out/hand-over'
 if (!packages.length || packages.length > 2) throw new Error('name one or two folders that tools/library/build.ts wrote')
+// a picture of an earlier run would pass for one of this
+rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
 
 /** Stands before the code of the worker: notes what each message weighs, what of it is gone afterwards because it was given, and for how long the worker is held up. */
@@ -166,11 +168,13 @@ const visits = await Promise.all(packages.map(async (folder) => {
   const { address, end } = await serve(folder), found: Found = { costs: {}, people: {}, problems: [] }
   return { found, end, does: async (part: string) => {
     const page = await browser.newPage({ viewport: { width: 640, height: 480 }, deviceScaleFactor: 1 }), problem = (why: string) => found.problems.push(`${part}: ${why}`)
+    // without a graphics card and beside others a picture may take longer than the usual half minute
+    page.setDefaultTimeout(180_000)
     page.on('pageerror', (e) => problem(e.message))
     page.on('console', (m) => (m.type() === 'error' || /humanbuilder3d/.test(m.text())) && !/favicon/.test(m.location().url) && problem(m.text()))
     try {
       await page.goto(address)
-      await page.waitForFunction('window.T', undefined, { timeout: 180_000 })
+      await page.waitForFunction('window.T')
       let since = performance.now()
       await PARTS[part](page, found, async (name) => {
         console.log(`${basename(folder)}, ${name}: ${((performance.now() - since) / 1000).toFixed(0)} s`)
@@ -192,13 +196,13 @@ try {
 }
 const all = visits.map(({ found }) => found), problems = all.flatMap(({ problems }, i) => problems.map((one) => `${basename(packages[i])}, ${one}`))
 all.forEach(({ costs }, i) => { for (const [name, table] of Object.entries(costs)) { console.log(`\n${basename(packages[i])}, ${name}`); console.table(table) } })
-for (const [name, print] of Object.entries(all[0].people)) {
-  const arrays = Object.keys(print).length, other = all[1]?.people[name]
+for (const name of new Set(all.flatMap(({ people }) => Object.keys(people)))) {
+  const print = all[0].people[name] ?? {}, arrays = Object.keys(print).length, other = all[1]?.people[name]
   if (!arrays) problems.push(`${name}: nobody is there`)
   if (!all[1]) { console.log(`${name}: ${arrays} arrays`); continue }
-  const differ = [...new Set([...Object.keys(print), ...Object.keys(other ?? {})])].filter((key) => print[key] !== other?.[key]), [a, b] = packages.map((folder) => readFileSync(join(out, `${basename(folder)}, ${name}.png`)))
-  console.log(`${name}: ${arrays} arrays, ${differ.length} differ, ${a.equals(b) ? 'same picture' : 'another picture'}`)
-  if (differ.length || !a.equals(b)) problems.push(`${name} differs: ${differ.slice(0, 5).join('; ') || 'the picture'}`)
+  const differ = [...new Set([...Object.keys(print), ...Object.keys(other ?? {})])].filter((key) => print[key] !== other?.[key]), [a, b] = packages.map((folder) => join(out, `${basename(folder)}, ${name}.png`)).map((file) => (existsSync(file) ? readFileSync(file) : undefined)), same = !!a && !!b && a.equals(b)
+  console.log(`${name}: ${arrays} arrays, ${differ.length} differ, ${same ? 'same picture' : a && b ? 'another picture' : 'a picture is missing'}`)
+  if (differ.length || !same) problems.push(`${name} differs: ${differ.slice(0, 5).join('; ') || 'the picture'}`)
 }
 writeFileSync(join(out, 'found.json'), JSON.stringify({ packages, browser: browser.version(), found: all, problems }, null, 1))
 console.log(problems.length ? `\n${problems.join('\n')}` : '\nnothing failed')
