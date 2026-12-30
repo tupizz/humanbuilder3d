@@ -718,6 +718,7 @@ export class Mover {
       const foot = this.feet[side]
       // a new step is decided when its foot is about to leave the floor
       if (foot.next || this.time < foot.current.lift || this.last.side === side) continue
+    this.kept = this.move.x
       this.commit(this.plan(this.last, this.time + (this.last.kind === 'run' ? 0.2 : 0.28)))
     }
     for (const side of ['l', 'r'] as const) {
@@ -727,6 +728,8 @@ export class Mover {
         this.answer.landed.push(foot.next)
         foot.next = undefined
         foot.takeoff = undefined
+  /** and how much of the walk before was left in them then */
+  private kept = 0
       }
     }
     const { l, r } = this.feet
@@ -1053,7 +1056,8 @@ export class Mover {
     let pitch = this.standing || s.lift === Infinity ? 0 : this.stancePitch(s, following, phase, stance)
     if (s.lift === Infinity && !this.standing) pitch = this.stancePitch(s, undefined, Math.min(phase, 0.24), stance)
     // out of standing the heel comes up as the body gets going, not at once
-    const going = clamp(this.move.x / 0.3, 0, 1)
+    // and somebody who sets off again before they had come to rest does not take up what was left of the walk before
+    const going = clamp((this.move.x - this.kept * (1 - smooth((this.time - this.began) / 0.3))) / 0.3, 0, 1)
     pitch *= going
     let goal = planted(this.foot, s.x, s.y, s.z, s.yaw, pitch)
     // late in the stance, a heel that stays down would ask the leg to be longer than it is: it rises instead
