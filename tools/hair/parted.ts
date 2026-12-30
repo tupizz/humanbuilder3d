@@ -47,6 +47,18 @@ export const PARTED = STYLE_NAMES.filter((name) => { const s: Style = STYLES[nam
 const SIDE = 22, ALONG = 60, AHEAD = 6
 const PIXELS = 140, SPAN = 0.1, UP = Math.PI / 3
 
+/** L* of a square picture round a point of it, over a disc of so many pixels: hairs are finer than what they leave open. */
+export function lightness(rgb: ArrayLike<number>, pixels: number): (x: number, y: number, radius: number) => number {
+  const linear = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4), light = Float32Array.from({ length: pixels * pixels }, (_, i) => 0.2126 * linear(rgb[i * 3]) + 0.7152 * linear(rgb[i * 3 + 1]) + 0.0722 * linear(rgb[i * 3 + 2]))
+  return (px, py, radius) => {
+    const x = Math.floor(px), y = Math.floor(py)
+    let sum = 0, n = 0
+    for (let a = -radius; a <= radius; a++) for (let b = -radius; b <= radius; b++) if (a * a + b * b < radius * radius + 1 && x + a >= 0 && x + a < pixels && y + b >= 0 && y + b < pixels) (sum += light[(y + b) * pixels + x + a]), n++
+    const l = sum / n
+    return l > 0.008856 ? 116 * Math.cbrt(l) - 16 : 903.3 * l
+  }
+}
+
 /** The light of the picture on each square millimetre round the front of the parting, as if the skin were laid flat. */
 function flat(head: Head, paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'>, hair: HairData | undefined, scalp: Scalp): Float32Array {
   const wide = 2 * SIDE + 1, first = scalp.runs[0] + AHEAD, P = head.positions, I = head.indices, high = new Float32Array(wide * ALONG).fill(-1)
@@ -63,16 +75,11 @@ function flat(head: Head, paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'>
   const world = (i: number, j: number): V3 => { const y = high[j * wide + i], z = first - j; return scalp.world([i - SIDE - scalp.across([0, y, z]), y, z]) }
   const target = world(SIDE, AHEAD + 20), far = SPAN / (2 * Math.tan((LENS.face * Math.PI) / 360))
   const { rgb } = picture([{ positions: P, normals: vertexNormals(P, I), indices: I, colors: paint.color, stubble: paint.stubble, cavity: paint.cavity }], hair, { target, span: SPAN, azimuth: 0, elevation: (UP * 180) / Math.PI, light: 'studio', skull: skullOf(head) }, PIXELS, PIXELS, 1)
-  const linear = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4), light = Float32Array.from({ length: PIXELS * PIXELS }, (_, i) => 0.2126 * linear(rgb[i * 3]) + 0.7152 * linear(rgb[i * 3 + 1]) + 0.0722 * linear(rgb[i * 3 + 2]))
-  // Hairs are finer than what a patch is made of, so each place takes the mean of 4 mm round it.
-  const out = new Float32Array(wide * ALONG).fill(NaN)
+  const light = lightness(rgb, PIXELS), out = new Float32Array(wide * ALONG).fill(NaN)
   for (let j = 0; j < ALONG; j++) for (let i = 0; i < wide; i++) {
     if (high[j * wide + i] < 0) continue
     const d = world(i, j).map((v, k) => v - target[k]), size = (PIXELS / SPAN) * (far / (far - d[1] * Math.sin(UP) - d[2] * Math.cos(UP)))
-    const x = Math.floor(PIXELS / 2 + d[0] * size), y = Math.floor(PIXELS / 2 - (d[1] * Math.cos(UP) - d[2] * Math.sin(UP)) * size)
-    let sum = 0, n = 0
-    for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) if (a * a + b * b < 10 && x + a >= 0 && x + a < PIXELS && y + b >= 0 && y + b < PIXELS) (sum += light[(y + b) * PIXELS + x + a]), n++
-    if (n) { const l = sum / n; out[j * wide + i] = l > 0.008856 ? 116 * Math.cbrt(l) - 16 : 903.3 * l }
+    out[j * wide + i] = light(PIXELS / 2 + d[0] * size, PIXELS / 2 - (d[1] * Math.cos(UP) - d[2] * Math.sin(UP)) * size, 3)
   }
   return out
 }
@@ -194,19 +201,26 @@ function through(hair: HairData, { positions: P, indices: I, outer, band }: Outf
   return bad
 }
 
-/** Dresses people, grows their hair and measures it. Those who come one after the other with the same `body` share it, for hair changes neither body nor clothes. */
-export async function measurer(): Promise<(person: Person, body?: string) => Found> {
+/** Dresses people and grows their hair. Those who come one after the other with the same `body` share it, for hair changes neither body nor clothes. */
+export async function dresser() {
   const file = (path: string) => new Uint8Array(readFileSync(path))
   const body = await readSkin(file('src/body/data/person-2.bin')), base = prepareBase(await unpack(file('src/head/data/head-1.bin'))), plan = refineNeck(planNeck(await unpack(file('src/person/data/neck-1.bin')), base.surfaces.skin, body), body), cut = middleCut(body)
-  const made = (person: Person) => { const shape = shapeWhole(body, base, plan, person), worn = outfit(cut, shape.body, shape.measures); return { shape, worn, under: underHair(plan, shape, worn), skin: paintSkin(shape.head, person) } }
+  const made = (person: Person) => { const shape = shapeWhole(body, base, plan, person), worn = outfit(cut, shape.body, shape.measures); return { head: shape.head, worn, under: underHair(plan, shape, worn), bare: paintSkin(shape.head, person) } }
   let last: { of: string | undefined } & ReturnType<typeof made> | undefined
-  return (person, of) => {
+  return (person: Person, of?: string) => {
     if (!last || !of || last.of !== of) last = { of, ...made(person) }
-    const { shape: { head }, worn, under, skin } = last, hair = buildHair(person, head, under), { style, curl, shade, side } = hair.spec, scalp = scalpOf(placesOf(head), hair.spec, person.seed), one = { style: style!, curl, shade }
-    if (ROPES.includes(style!)) return { ...one, through: through(hair, worn.shirt, scalp) }
-    const paint = { color: skin.color.slice(), stubble: skin.stubble.slice(), cavity: skin.cavity.slice(), oil: skin.oil.slice() }
+    const { head, worn, under, bare } = last, hair = buildHair(person, head, under), paint = { color: bare.color.slice(), stubble: bare.stubble.slice(), cavity: bare.cavity.slice(), oil: bare.oil.slice() }
     paintRoots(paint, head, person, undefined, hair.strands.head)
+    return { head, worn, hair, scalp: scalpOf(placesOf(head), hair.spec, person.seed), bare, paint }
+  }
+}
+
+export async function measurer(): Promise<(person: Person, body?: string) => Found> {
+  const dress = await dresser()
+  return (person, of) => {
+    const { head, worn, hair, scalp, bare, paint } = dress(person, of), { style, curl, shade, side } = hair.spec, one = { style: style!, curl, shade }
+    if (ROPES.includes(style!)) return { ...one, through: through(hair, worn.shirt, scalp) }
     const light = flat(head, paint, hair, scalp)
-    return { ...one, ...patchOf(light, flat(head, skin, undefined, scalp)), open: side < SHORT || curl === 'coily' ? undefined : openAt(light) }
+    return { ...one, ...patchOf(light, flat(head, bare, undefined, scalp)), open: side < SHORT || curl === 'coily' ? undefined : openAt(light) }
   }
 }

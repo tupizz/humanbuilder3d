@@ -8,11 +8,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
-import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
+import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { STYLES, type Style } from '../../src/hair/styles.ts'
 import { createPerson, type Person, type PersonPatch } from '../../src/person/person.ts'
 import { fromQuery, toQuery } from '../../src/person/url.ts'
 import { LOOSE, measurer, OPEN, PARTED, ROPES, WIDE, type Found } from './parted.ts'
+import { shared } from './pool.ts'
 
 /** one person of the count */
 type Counted = Found & { seed: number; sex: number; query: string }
@@ -36,11 +37,8 @@ if (!isMainThread) {
   // A seed has one body for each sex, so those of one sex come together.
   for (const [seed, n] of workerData as [number, number][]) for (const person of cases(seed, n).sort((a, b) => a.sex - b.sex)) parentPort!.postMessage({ ...measure(person, values.query ? undefined : `${seed} ${person.sex}`), seed, sex: person.sex, query: toQuery(person) })
 } else {
-  const start = performance.now(), count = Number(values.workers), all: Counted[] = [], seeds = values.query?.map((query, n): [number, number] => [fromQuery(query).seed, n]) ?? Array.from({ length: Number(values.seeds) }, (_, n): [number, number] => [Number(values.from) + n, n])
-  await Promise.all(Array.from({ length: count }, (_, w) => new Promise<void>((done, failed) => {
-    const worker = new Worker(new URL(import.meta.url), { argv: process.argv.slice(2), workerData: seeds.filter((_, i) => i % count === w) })
-    worker.on('message', (one: Counted) => all.push(one)).on('error', failed).on('exit', () => done())
-  })))
+  const start = performance.now(), seeds = values.query?.map((query, n): [number, number] => [fromQuery(query).seed, n]) ?? Array.from({ length: Number(values.seeds) }, (_, n): [number, number] => [Number(values.from) + n, n])
+  const all = await shared<Counted>(import.meta.url, seeds, Number(values.workers))
   all.sort((a, b) => PARTED.indexOf(a.style) - PARTED.indexOf(b.style) || a.seed - b.seed)
   const bare = (f: Counted) => (f.open ?? 0) > OPEN, bad = (f: Counted) => (f.through ? f.through.length > 0 : f.patch! >= WIDE)
   for (const style of PARTED) {
