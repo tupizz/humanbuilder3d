@@ -378,7 +378,7 @@ export class People {
   private readonly end = new AbortController()
 
   private constructor(options: PeopleOptions) {
-    this.shop = workshop(options, options.progress && ((share) => options.progress!({ part: 'files', share })))
+    this.shop = workshop(options, options.progress && ((share) => options.progress!({ part: 'files', share })), () => { if (this.held) void this.trail(this.held) })
     this.renderer = options.renderer
     this.camera = options.camera
     this.object.name = 'people'
@@ -568,7 +568,7 @@ export class People {
         // who was made meanwhile knows better, and hands that have something stay on it
         if (!near || !this.changes.has(human) || this.all.get(human.id) !== human || !hidden.get(human)!.free) return
         hidden.get(human)!.near(near, wish.person)
-        shown = wish
+        shown = near.more ? undefined : wish
       }
     } finally {
       this.trailing = false

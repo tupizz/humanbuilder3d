@@ -3,7 +3,7 @@ import type { Mesh } from 'three/webgpu'
 import { expect, test } from 'vitest'
 import { weigh } from '../index.ts'
 import type { Human } from './people.ts'
-import { threaded, unseen } from './testing.ts'
+import { threaded, unseen, type Made } from './testing.ts'
 
 /** How sharply the clothes that are drawn bend from one triangle to the next, degrees: what the sharpest twentieth of all edges has at least. Cloth that is pressed together has about twice of what lies. */
 function sharp({ object }: Human): number {
@@ -71,5 +71,44 @@ test('clothes stay smooth from heavy to light, as soon as somebody is held, righ
   const again = await drag(60)
   expect(again.about, 'somebody else, soon after').toBeGreaterThan(3)
   expect(again.sharp, 'somebody else, soon after').toBeLessThan(1.25)
+  all.dispose()
+})
+
+/*
+ * What could go wrong: the finger gets no answer before the light and the heavy clothes are there, which takes a second; or the clothes are pressed together until then, or are those of the one before; or they are
+ * elsewhere in one picture once those are there; or they stay too wide, because the finger rests and nobody asks again.
+ */
+test('somebody new answers at once, and clothes become right by and by while the finger rests', { timeout: 200_000 }, async () => {
+  const workers: Made[] = [], all = await unseen({ worker: threaded(workers) }), ana = await all.add({ seed: 7, sex: 'female', height: 1.68, weight: 100 }), first = ana.person, ends = () => workers.flatMap(({ said }) => said).filter(({ what }) => what === 'ends').length
+  const lay = () => { const places: Float32Array[] = []; ana.object.traverse((o) => { const g = (o as Mesh).geometry; if (g?.hasAttribute('rest') && g.hasAttribute('cut')) places.push((g.getAttribute('position').array as Float32Array).slice()) }); return places }
+  /** how far the twentieth of the cloth that is furthest apart is, millimeters */
+  const apart = (a: Float32Array[], b: Float32Array[]) => { const all = a.flatMap((p, g) => Array.from({ length: p.length / 3 }, (_, v) => 1000 * Math.hypot(p[v * 3] - b[g][v * 3], p[v * 3 + 1] - b[g][v * 3 + 1], p[v * 3 + 2] - b[g][v * 3 + 2]))); return all.sort((a, b) => a - b)[Math.floor(all.length * 0.95)] }
+  all.hold(ana)
+  while (!ends()) await new Promise((next) => setTimeout(next, 20))
+  for (const [seed, what] of [[8, { height: 1.8 }], [9, { age: 70 }], [10, { weight: 52 }]] as const) {
+    const how = JSON.stringify(what)
+    await all.change(ana, { ...first, seed })
+    const before = ends()
+    let over = false, early = false, last: Float32Array[] | undefined, step = 0, worst = 0
+    const end = all.change(ana, what).then(() => (over = true))
+    while (!over) {
+      all.step(1 / 60)
+      if (ana.shown !== ana.person) {
+        early ||= ends() === before
+        const now = lay()
+        // the first of them has another body
+        if (last) step = Math.max(step, apart(now, last))
+        last = now
+        worst = Math.max(worst, sharp(ana))
+      }
+      await new Promise((next) => setTimeout(next, 8))
+    }
+    await end
+    expect(early, `${how} before the ends`).toBe(true)
+    expect(ends(), `${how}: the ends come first`).toBeGreaterThan(before)
+    expect(worst / sharp(ana), how).toBeLessThan(1.25)
+    expect(step, `${how}: millimeters in one picture`).toBeLessThan(20)
+    expect(apart(lay(), last!), `${how}: millimeters from the last guess to what they wear`).toBeLessThan(25)
+  }
   all.dispose()
 })

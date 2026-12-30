@@ -13,11 +13,14 @@ import { started } from './start.ts'
 export type Built = Made & Fixed & { atlas: Mips; levels: Onto[] }
 interface Wait { made(built: Made): void; failed(why: Error): void; hung?(hung: Hung): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
 
+/** answers in which the clothes of whoever follows a finger go over to a better guess */
+const OVER = 8
 /** of how many people the light and the heavy clothes are kept */
 const FAMILIES = 8
 export const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }).'
 
-export function workshop(options: WorkshopOptions, loading?: (share: number) => void) {
+/** `better` is told when `near` starts to know more about whoever is held: it is worth asking about the same person again. */
+export function workshop(options: WorkshopOptions, loading?: (share: number) => void, better?: () => void) {
   const { make, files, placed, worker, helper, replay } = started(options)
   const waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
   /** The light and the heavy clothes, by who wears them; somebody who only got thinner has the same. */
@@ -32,13 +35,15 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     if (fittings.size > FAMILIES) fittings.delete(fittings.keys().next().value!)
     return had
   }
-  /** Who follows the finger, and whose ends the second worker has: those of one person serve at every height and age until their own ends are made, so that no change leaves them without. */
-  let held: { seed: number; clothes?: ReturnType<typeof fit> } | undefined, dressed: number | undefined, given: Ends | undefined
+  /** Who follows the finger, and whose ends the second worker has: those of one person serve at every height and age until their own ends are made, so that no change leaves them without. `sure` is how much of them the last answer counted, 0 to 1. */
+  let held: { seed: number; clothes?: ReturnType<typeof fit> } | undefined, dressed: number | undefined, given: Ends | undefined, sure = 1
   const dress = () => {
     if (!held?.clothes?.ends) return
+    const first = dressed !== held.seed
     dressed = held.seed
     given = held.clothes.ends
     second!.send({ ends: given })
+    if (first) better?.()
   }
   let last = 0, broken: Error | undefined, know!: (fixed: Fixed) => void, refuse!: (why: Error) => void
   const fixed = new Promise<Fixed>((yes, no) => ((know = yes), (refuse = no)))
@@ -153,18 +158,20 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
       second.send({ hold: { person, whole, hair, outfit } })
       held = { seed: person.seed, clothes: outfit && fit(person, dressed !== person.seed) }
       dress()
+      sure = 1
     },
     /** Makes the light and the heavy clothes of somebody who may be changed soon, once nobody waits. */
     fit: (person: Person): void => void fit(person),
-    /** Whether `near` answers at once: not before there are clothes to guess with, for cloth that only went along with the skin would be crumpled. */
-    get follows(): boolean { return !!second?.ready && !!held && (!held.clothes || dressed === held.seed) },
-    /** The body and face of `person` in the hair and clothes of the one that is held, a few hundredths of a second from now; ask for the next when this one is there. */
-    near(person: Person): Promise<Near | undefined> {
+    /** Whether `near` answers at once. */
+    get follows(): boolean { return !!second?.ready && !!held },
+    /** The body and face of `person` in the hair and clothes of the one that is held, a few hundredths of a second from now; ask for the next when this one is there. With `more` the next one about the same person is better. */
+    near(person: Person): Promise<(Near & { more: boolean }) | undefined> {
       return new Promise((yes) => {
         if (!second || !this.follows) return yes(undefined)
-        const ends = given
-        second.answer = (near) => yes(near && { ...near, trousers: near.like === undefined ? undefined : ends?.[near.like].trousers })
-        second.send({ near: person, id: 0 })
+        const ends = given, mine = !held!.clothes || dressed === held!.seed
+        sure = mine ? Math.min(1, sure + 1 / OVER) : 0
+        second.answer = (near) => yes(near && { ...near, more: mine && sure < 1, trousers: near.like === undefined ? undefined : ends?.[near.like].trousers })
+        second.send({ near: person, id: 0, sure })
       })
     },
     dispose(): void {

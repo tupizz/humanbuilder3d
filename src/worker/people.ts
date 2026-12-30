@@ -37,8 +37,8 @@ export type Lap = ReturnType<typeof lap>
 export interface Hung { pose: Pose; clothes: Float32Array }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
 export type Wearing = Pick<Made, 'person' | 'whole' | 'hair' | 'outfit'>
-/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. `fit` asks for the clothes of somebody almost as light and almost as heavy as they can be, once nobody waits for a person; with `now` a finger gets no answer before they are there, and they come first. */
-export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number; now?: boolean } | { ends: Ends } | { near: Person; id: number }
+/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. `fit` asks for the clothes of somebody almost as light and almost as heavy as they can be, once nobody waits for a person; with `now` a finger is waiting for them, and they come first. `sure` is how much of the ends counts, 0 to 1: they come in while somebody is looking. */
+export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number; now?: boolean } | { ends: Ends } | { near: Person; id: number; sure: number }
 /** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
 export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; ends: Ends } | { id?: number; error: string }
 
@@ -211,12 +211,12 @@ let held: Held | undefined, ends: Ends | undefined
 async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown } | { ends: unknown }>) {
   const { body, base, plan } = await shop!
   if ('hold' in data) {
-    // the ends stay until there are better ones: the page says which, and asks nothing before there are any
+    // the ends stay until there are better ones: the page says which, and how much they count
     held = hold(data.hold.person, data.hold.whole, data.hold.hair.parts, data.hold.outfit)
     return answer({ holds: true })
   }
   if ('ends' in data) return void (ends = data.ends)
-  const near = nearby(body, base, plan, held!, data.near, ends), { shape, hair, clothes } = near
+  const near = nearby(body, base, plan, held!, data.near, data.sure ? ends : undefined, data.sure), { shape, hair, clothes } = near
   answer({ id: data.id, near }, shape.body.positions, shape.body.normals, shape.worn, hair, clothes)
 }
 

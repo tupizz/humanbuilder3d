@@ -65,10 +65,10 @@ function addSkin(to: Float32Array<ArrayBuffer>, anchors: Anchors[], skin: Float3
  * Between the clothes that are held, which lie as they should, and those of the light or the heavy end, both pulled to the height of `person` as a whole.
  * Where the skin is not between theirs the cloth goes along, but not into every small hollow of it: it would be pressed together where a body gets smaller.
  */
-function guessed({ from, anchors, under, net }: Worn, [light, heavy]: Ends, person: Person, bare: Float32Array): Pick<Near, 'clothes' | 'like'> {
-  const own = buildOf(from.person), build = buildOf(person), shareOf = (end: Fitted) => (build - own) / (buildOf(end.person) - own) || 0
+function guessed({ from, anchors, under, net }: Worn, ends: Ends | undefined, sure: number, person: Person, bare: Float32Array): Pick<Near, 'clothes' | 'like'> {
+  const [light, heavy] = ends ?? [from, from], own = buildOf(from.person), build = buildOf(person), shareOf = (end: Fitted) => (build - own) / (buildOf(end.person) - own) || 0
   // whoever is held may be at an end or beyond it, and then the other one tells more
-  const ahead = build < own ? light : heavy, end = Math.abs(shareOf(ahead) - FAR / 2) <= FAR / 2 ? ahead : ahead === light ? heavy : light, t = shareOf(end)
+  const ahead = build < own ? light : heavy, end = Math.abs(shareOf(ahead) - FAR / 2) <= FAR / 2 ? ahead : ahead === light ? heavy : light, t = ends ? sure * shareOf(end) : 0
   const to = new Float32Array(from.clothes.length), off = addSkin(new Float32Array(to.length), anchors, bare)
   for (const [one, share] of [[from, 1 - t], [end, t]] as const) {
     if (!share) continue
@@ -187,12 +187,12 @@ function listening(positions: Float32Array, skin: Float32Array, points: number[]
 }
 
 /**
- * Whoever wears clothes needs `ends`: cloth that only went along with the skin would be pressed together where a heavy body gets thin.
- * They may have been made for the same person at another height or age, and then lie a few millimetres from where they should.
+ * Without `ends`, or as long as they are not `sure` (0 to 1), clothes only go along with the skin, evened out: smooth, but up to 3 cm too wide or too narrow where a heavy body gets thin or a thin one heavy.
+ * The ends may have been made for the same person at another height or age, and then clothes lie a few millimetres from where they should.
  */
-export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, points, hair, clothes }: Held, person: Person, ends?: Ends): Near {
+export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, points, hair, clothes }: Held, person: Person, ends?: Ends, sure = 1): Near {
   const shape = shapeWhole(data, base, plan, person), near: Near = { shape, hair: {} }, bare = skinOf(shape)
-  if (clothes) Object.assign(near, guessed(clothes, ends!, person, bare))
+  if (clothes) Object.assign(near, guessed(clothes, ends, sure, person, bare))
   const now = near.clothes ? joined(bare, near.clothes.subarray(0, skin.length - bare.length)) : bare, moved = new Float32Array(points.length * 3)
   points.forEach((v, p) => { for (let k = 0; k < 3; k++) moved[p * 3 + k] = now[v * 3 + k] - skin[v * 3 + k] })
   for (const [name, { from, on, share }] of Object.entries(hair) as [HairPart, Carried][]) {
