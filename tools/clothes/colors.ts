@@ -8,6 +8,8 @@
  * ten      the same person in ten pairs of colors
  * seeds    ten different people in what each took from the wardrobe
  * changed  the ten of `ten`, made in the colors of their neighbour and then given their own by people.change: the picture has to be that of `ten`
+ * studio   other colors for somebody in `createStudio`: before its first picture, in a scene that was turned and moved, and beside hidden meshes without bones
+ * swap     somebody else in the place of two of twelve in the studio, and other colors for them
  */
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -16,13 +18,15 @@ import { inflateSync } from 'node:zlib'
 import { chromium, type Browser } from 'playwright'
 import { createServer } from 'vite'
 import { writePng } from '../preview/png.ts'
-import type { Count } from './colors/page.ts'
+import type { Count, Pictures } from './colors/look.ts'
+import type { Dressing } from './colors/page.ts'
+import type { Studio } from './colors/studio.ts'
 
 interface Change { before: Count; after: Count; ms: number; stayed: boolean }
-interface Result { run: string; commit: string; backend: string; browser: string; counts: Count[]; changes?: Change[]; problems: string[] }
-const [folder, commit] = process.argv.slice(2), VIEWS = ['all', 'near'], KEYS = ['programs', 'cloth', 'clothFragments', 'shaders', 'pipelines'] as const
+interface Result { run: string; commit: string; backend: string; browser: string; counts: Count[]; changes?: Change[]; views: string[]; problems: string[] }
+const [folder, commit] = process.argv.slice(2), KEYS = ['programs', 'cloth', 'clothFragments', 'shaders', 'pipelines'] as const
 if (!folder) throw new Error('node tools/clothes/colors.ts <folder> [commit]')
-const RUNS = ['gpu', 'gl'].flatMap((card) => (['alike', 'ten', 'seeds', 'changed'] as const).map((how) => ({ how, card, name: `${how} ${card}` }))).filter(({ name }) => new RegExp(process.env.ONLY ?? '').test(name))
+const RUNS = ['gpu', 'gl'].flatMap((card) => (['alike', 'ten', 'seeds', 'changed', 'studio', 'swap'] as const).map((how) => ({ how, card, name: `${how} ${card}` }))).filter(({ name }) => new RegExp(process.env.ONLY ?? '').test(name))
 const copies = resolve('out', `colors-${process.pid}`)
 /** The library as it is in a commit, with the page of today. */
 async function serve(commit: string) {
@@ -56,17 +60,24 @@ async function read(browser: Browser, address: string, { how, card, name }: (typ
     counts(Worker, ['postMessage'], 'sent')
   })
   try {
-    await page.goto(`${address}tools/clothes/colors/index.html?${card}`)
+    const inStudio = how === 'studio' || how === 'swap'
+    await page.goto(`${address}tools/clothes/colors/${inStudio ? 'studio' : 'index'}.html?${card}`)
     await page.waitForFunction('window.colors?.ready').catch((e) => { throw new Error(problems.join('\n') || e.message) })
-    const { width, height, backend } = await page.evaluate(() => ({ width: window.colors.width, height: window.colors.height, backend: window.colors.backend }))
-    const counts = await page.evaluate(([h, s]) => window.colors.dress(h as 'ten', s as number), [how === 'changed' ? 'ten' : how, how === 'changed' ? 1 : 0])
-    const changes = how === 'changed' ? await page.evaluate(() => window.colors.recolor()) : undefined
-    for (const [view, text] of Object.entries(await page.evaluate(() => window.colors.pictures()))) {
-      const rgba = Buffer.from(text, 'base64'), rgb = Buffer.alloc(width * height * 3)
-      for (let i = 0; i < width * height; i++) rgba.copy(rgb, i * 3, i * 4, i * 4 + 3)
+    let backend: string, counts: Count[], changes: Change[] | undefined, pictures: Pictures
+    if (inStudio) ({ backend, counts, pictures } = await page.evaluate((how) => (window as unknown as { colors: Studio }).colors.play(how), how))
+    else {
+      const does = <T>(what: (page: Dressing) => T) => page.evaluate(`(${what})(window.colors)`) as Promise<Awaited<T>>
+      backend = await does((page) => page.backend)
+      counts = await (how === 'changed' ? does((page) => page.dress('ten', 1)) : how === 'ten' ? does((page) => page.dress('ten')) : how === 'alike' ? does((page) => page.dress('alike')) : does((page) => page.dress('seeds')))
+      if (how === 'changed') changes = await does((page) => page.recolor())
+      pictures = await does((page) => page.pictures())
+    }
+    for (const [view, { width, height, rgba }] of Object.entries(pictures)) {
+      const from = Buffer.from(rgba, 'base64'), rgb = Buffer.alloc(width * height * 3)
+      for (let i = 0; i < width * height; i++) from.copy(rgb, i * 3, i * 4, i * 4 + 3)
       writePng(`${folder}/${how}-${card}-${view}-${label}.png`, width, height, rgb)
     }
-    const result: Result = { run: name, commit: label, backend, browser: browser.version(), counts, changes, problems: [...new Set(problems)] }
+    const result: Result = { run: name, commit: label, backend, browser: browser.version(), counts, changes, views: Object.keys(pictures), problems: [...new Set(problems)] }
     writeFileSync(`${folder}/${how}-${card}-${label}.json`, JSON.stringify(result, null, 1))
     tell(result)
   } finally {
@@ -75,7 +86,7 @@ async function read(browser: Browser, address: string, { how, card, name }: (typ
 }
 function tell({ run, commit, backend, counts, changes, problems }: Result) {
   console.log(`${run}, ${commit}, on ${backend}`)
-  for (const key of KEYS) console.log(`  ${key.padEnd(15)} ${counts.map((c) => c[key]).join(' ')}   ${counts.at(-1)![key] - counts[1][key]} more for the other nine`)
+  for (const key of KEYS) console.log(`  ${key.padEnd(15)} ${counts.map((c) => c[key]).join(' ')}   ${counts.at(-1)![key] - counts[1][key]} more after the first`)
   const sum = (key: keyof Count) => changes!.reduce((n, c) => n + c.after[key] - c.before[key], 0)
   if (changes) console.log(`  ten changes     ${sum('shaders')} shaders compiled, ${sum('pipelines')} pipelines, ${sum('sent')} messages to the workers, ${changes.filter((c) => c.stayed).length} of 10 kept their body, ms ${changes.map((c) => Math.round(c.ms)).join(' ')}`)
   if (problems.length) console.log(`  said: ${problems.slice(0, 3).join('\n        ')}`)
@@ -115,10 +126,10 @@ if (commit) {
   const all = readdirSync(folder).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(`${folder}/${f}`, 'utf8')) as Result), of = ({ run, commit }: Result, view: string) => pixels(`${folder}/${run.replace(' ', '-')}-${view}-${commit}.png`)
   all.forEach(tell)
   let wrong = all.some(({ problems }) => problems.length)
-  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) if (a.run.replace('changed', 'ten') === b.run.replace('changed', 'ten') && (a.run === b.run || a.commit === b.commit)) for (const view of VIEWS) {
+  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) if (a.run.replace('changed', 'ten') === b.run.replace('changed', 'ten') && (a.run === b.run || a.commit === b.commit)) for (const view of a.views) {
     const { pixels, most, of: many, colors } = differ(of(a, view), of(b, view))
     wrong ||= pixels > 0
-    console.log(`${view.padEnd(4)}  ${a.run} ${a.commit} against ${b.run} ${b.commit}: ${pixels} of ${many} pixels differ, by ${most} of 255 at most; ${colors} colors in it`)
+    console.log(`${view.padEnd(7)}  ${a.run} ${a.commit} against ${b.run} ${b.commit}: ${pixels} of ${many} pixels differ, by ${most} of 255 at most; ${colors} colors in it`)
   }
   process.exitCode = wrong ? 1 : 0
 }
