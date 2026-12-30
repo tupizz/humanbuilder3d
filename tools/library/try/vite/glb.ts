@@ -24,7 +24,7 @@ const skeleton = new THREE.Skeleton(body.skeleton.bones.map((b) => bones.get(b)!
 function cut(g: THREE.BufferGeometry, start: number, count: number, coloured: boolean, edit?: (g: THREE.BufferGeometry) => void) {
   const index = g.index!.array.slice(start, start + count), used = [...new Set(index)], at = new Map(used.map((v, i) => [v, i])), next = new THREE.BufferGeometry()
   const take = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, n = a.itemSize) => { const array = a.normalized ? new Float32Array(used.length * n) : new (a.array.constructor as any)(used.length * n); used.forEach((v, i) => { for (let k = 0; k < n; k++) array[i * n + k] = a.getComponent(v, k) }); return new THREE.BufferAttribute(array, n) }
-  for (const name of ['position', 'normal', 'skinIndex', 'skinWeight', ...(coloured ? ['color'] : []), 'uv']) if (g.attributes[name]) next.setAttribute(name, take(g.attributes[name] as THREE.BufferAttribute))
+  for (const name of ['position', 'normal', 'skinIndex', 'skinWeight', ...(coloured ? ['color'] : []), 'uv']) if (g.attributes[name]) next.setAttribute(name, take(g.attributes[name] as THREE.BufferAttribute, name === 'color' ? 3 : undefined))
   // glTF takes the numbers of the joints in 8 or 16 bits, whatever the library draws with
   if (next.attributes.skinIndex) next.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(next.attributes.skinIndex.array), 4))
   next.setIndex(new THREE.BufferAttribute(Uint32Array.from(index, (v) => at.get(v)!), 1))

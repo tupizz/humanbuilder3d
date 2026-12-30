@@ -61,7 +61,7 @@ export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
 export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person, roots = paintRoots): Whole {
   const shape = shapeWhole(data, base, plan, person), own = paintSkin(shape.head, person)
   roots(own, shape.head, person, undefined)
-  return { ...shape, paint: paintWhole(plan, own, shape.head, person, shape.body.positions, palmsOf(data), restJoints(shape.measures)[bone('neck_01')][1]) }
+  return { ...shape, paint: paintWhole(plan, own, shape.head, person, shape.body, palmsOf(data), restJoints(shape.measures)[bone('neck_01')][1]) }
 }
 
 const palms = new WeakMap<SkinData, Float32Array>()

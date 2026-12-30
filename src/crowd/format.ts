@@ -134,8 +134,13 @@ export function writePerson({ points, joints, colors }: FarPerson): Uint8Array {
   out.set(colors, all + joints.length * 2)
   return out
 }
+/** What a row holds once for the person: where the bones rest, and the colors. */
+export function readBody(file: CrowdFile, bytes: ArrayBuffer, index: number): Pick<FarPerson, 'joints' | 'colors'> {
+  const start = file.row * index + file.nets.reduce((s, n) => s + netBytes(n.points), 0), b = file.bones.length, view = new DataView(bytes, start, b * 6)
+  return { joints: Float32Array.from({ length: b * 3 }, (_, i) => view.getInt16(i * 2, true) / UNIT), colors: new Uint8Array(bytes, start + b * 6, file.paints.length * 3).slice() }
+}
 export function readPerson(file: CrowdFile, bytes: ArrayBuffer, index: number): FarPerson {
-  const view = new DataView(bytes, file.row * index, file.row), raw = new Uint8Array(bytes, file.row * index, file.row), b = file.bones.length
+  const view = new DataView(bytes, file.row * index, file.row), raw = new Uint8Array(bytes, file.row * index, file.row)
   let start = 0
   const points = file.nets.map(({ points: n }): Points => {
     const at = start
@@ -146,7 +151,7 @@ export function readPerson(file: CrowdFile, bytes: ArrayBuffer, index: number): 
       tone: Float32Array.from({ length: n }, (_, v) => raw[at + v * POINT + 6] / TONE), room: Float32Array.from({ length: n }, (_, v) => raw[at + v * POINT + 7] / ROOM),
     }
   })
-  return { points, joints: Float32Array.from({ length: b * 3 }, (_, i) => view.getInt16(start + i * 2, true) / UNIT), colors: raw.slice(start + b * 6, start + b * 6 + file.paints.length * 3) }
+  return { points, ...readBody(file, bytes, index) }
 }
 
 export interface Frame { turn: [number, number, number, number][]; place: [number, number, number][] }

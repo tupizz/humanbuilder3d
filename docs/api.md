@@ -2,8 +2,9 @@
 
 <!-- Written by tools/library/reference.ts from the code. Change the comments in src and run it again. -->
 
-`humanbuilder3d/three` has everything on this page but `early`.
+`humanbuilder3d/three` has everything on this page but `early` and the crowd.
 `humanbuilder3d/early` has only that, and does not load three.js.
+`humanbuilder3d/crowd` has the crowd and its lists, and `humanbuilder3d/crowd/lists` the lists alone, without three.js.
 `humanbuilder3d` has only the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md).
@@ -120,6 +121,7 @@ update(ms: number): void;
 #### people.step
 
 Moves everybody on by some seconds, for games that keep their own time. Use this or `update`, not both.
+Whoever is in no picture goes on like the others, and costs little: their skin, clothes and lids wait for the first picture that shows them or their shadow.
 
 ```ts signature
 step(seconds: number): void;
@@ -167,6 +169,14 @@ The whole record of this person. Pass it to `people.add` or `toQuery` to have th
 
 ```ts signature
 get person(): Person;
+```
+
+#### human.shown
+
+Whose body is drawn: `person`, or, while they follow a finger after `people.hold`, about who they are asked to become.
+
+```ts signature
+get shown(): Person;
 ```
 
 #### human.clothes
@@ -593,6 +603,381 @@ The room of the studio, walls and bright windows, turned into the light that com
 
 ```ts signature
 function room(renderer: THREE.WebGPURenderer): THREE.RenderTarget;
+```
+
+## A crowd
+
+### Crowd
+
+Many people far away, who walk, stand and do what their clips have, drawn in two calls.
+
+#### crowd.object
+
+Everybody. Add it to your scene.
+
+```ts signature
+readonly object: THREE.Group<THREE.Object3DEventMap>;
+```
+
+#### Crowd.create
+
+Gets the data of the people, and is ready to add them.
+
+```ts signature
+static create(options: CrowdOptions): Promise<Crowd>;
+```
+
+```ts
+const crowd = await Crowd.create({ renderer, camera, data: '/street.bin', most: 200 })
+scene.add(crowd.object)
+```
+
+#### crowd.people
+
+Everybody who is in the crowd.
+
+```ts signature
+get people(): readonly Someone[];
+```
+
+#### crowd.add
+
+Lets somebody in, from the next `step` on. Without a `person` everybody is the next one of the data.
+
+```ts signature
+add(options?: JoinOptions): Someone;
+```
+
+```ts
+const one = crowd.add({ at: [2, 0, -20], facing: Math.PI / 2, moves: ['walk'], since: 0.4 })
+```
+
+#### crowd.remove
+
+Lets somebody go, from the next `step` on. Their place is free for somebody else.
+
+```ts signature
+remove(someone: Someone): void;
+```
+
+#### crowd.play
+
+Tells somebody what to do next: clips by name, one after the other. The last one goes on for as long as it can.
+They end the turn of the clip that they are in, and go on from where they are then.
+
+```ts signature
+play(someone: Someone, moves: readonly Move[], options?: PlayOptions): void;
+```
+
+```ts
+crowd.play(one, ['stop', { clip: 'stand', turns: 2 }, 'start-left', 'walk'])
+```
+
+#### crowd.step
+
+Moves everybody on by some seconds. Call it once a picture, before rendering. Whoever came or went shows after it, also after `step(0)`.
+
+```ts signature
+step(seconds: number): void;
+```
+
+#### crowd.dispose
+
+Frees what the crowd used, and takes it out of the scene.
+
+```ts signature
+dispose(): void;
+```
+
+### CrowdOptions
+
+```ts signature
+interface CrowdOptions {
+  // The renderer that draws the scene. It must be a WebGPURenderer, which also runs on WebGL 2.
+  renderer: THREE.WebGPURenderer;
+  // Whom the crowd is made of: the address of a `street.bin`, or what `openStreet` or `openCrowd` gave. Several crowds may share it.
+  data: string | URL | CrowdData;
+  // How many people there is room for. Everything is made for so many at the start, and nothing grows. It is 200 when left out.
+  most?: number;
+  // The camera that decides who is far enough for the simple net. Without it, or with an OrthographicCamera, everybody is drawn with the finer one.
+  camera?: THREE.Camera;
+  // Whoever of 1.70 m would be fewer pixels of the screen tall than this is drawn with the simple net. It is 54 when left out.
+  swap?: number;
+}
+```
+
+### JoinOptions
+
+```ts signature
+interface JoinOptions extends Spot {
+  // Their place in the list of people of the data. Without it everybody is the next one, and after the last comes the first again.
+  person?: number;
+  // What they do, one after the other. Without it they stand.
+  moves?: readonly Move[];
+  // Seconds since they began with it, so that a crowd does not step as one. `at` is where they began, so somebody who walks is that much further on.
+  since?: number;
+}
+```
+
+### Move
+
+A clip by its name, once, or for so many turns. Without `turns` the last one of a list goes on for as long as it can.
+
+```ts signature
+type Move = string | {
+  clip: string;
+  turns?: number;
+};
+```
+
+### PlayOptions
+
+```ts signature
+interface PlayOptions extends Spot {
+  // Begins at once. Without this they end the turn of the clip that they are in, and then no leg jumps.
+  now?: boolean;
+}
+```
+
+### Someone
+
+Somebody in a crowd. `crowd.add` makes them.
+
+#### one.person
+
+Their place in the list of people of the data.
+
+```ts signature
+get person(): number;
+```
+
+#### one.at
+
+Where they are now, on the floor, in the space of the crowd.
+
+```ts signature
+get at(): Vec3;
+```
+
+#### one.facing
+
+The way they face, in radians: 0 along +Z, a quarter turn along +X.
+
+```ts signature
+get facing(): number;
+```
+
+#### one.doing
+
+The name of the clip that plays.
+
+```ts signature
+get doing(): string;
+```
+
+#### one.box
+
+What they lift or put down, or will lift, and where it is. `since` is the second of the crowd at which they last had it.
+
+```ts signature
+get box(): Box | undefined;
+```
+
+### Box
+
+A box in the world: its middle, its size and which way it is turned.
+
+```ts signature
+interface Box {
+  size: number[];
+  at: [number, number, number];
+  yaw: number;
+  // when the clip began that moved it last
+  since: number;
+}
+```
+
+## The lists of a crowd
+
+### CrowdLists
+
+Who is in a crowd, and the lists they are drawn from. They hold what the last `step` left there.
+
+```ts
+const lists = new CrowdLists(openStreet(await (await fetch('/street.bin')).arrayBuffer()), { most: 200 })
+```
+
+#### lists.data
+
+```ts signature
+readonly data: CrowdData;
+```
+
+#### lists.most
+
+```ts signature
+readonly most: number;
+```
+
+#### lists.bones
+
+`RGBA32F`: a line for each person who is there, three texels to a bone. Only the first `people.length` lines are in use.
+
+```ts signature
+readonly bones: Table<Float32Array>;
+```
+
+#### lists.who
+
+`RG32UI`: a line for each net. Its instance `i` is the person whose line of `bones` and whose place in the data stand there.
+
+```ts signature
+readonly who: Table<Uint32Array>;
+```
+
+#### lists.counts
+
+How many people each net draws.
+
+```ts signature
+readonly counts: Uint32Array;
+```
+
+#### lists.people
+
+Everybody who is there. Whoever stands at place `i` here has line `i` of `bones`.
+
+```ts signature
+get people(): readonly Someone[];
+```
+
+#### lists.add
+
+Lets somebody in. They are drawn from the next `step` on.
+
+```ts signature
+add({ person, at, facing, moves, since }?: JoinOptions): Someone;
+```
+
+#### lists.remove
+
+Lets somebody go. The next `step` draws the others only.
+
+```ts signature
+remove(someone: Someone): void;
+```
+
+#### lists.play
+
+Tells somebody what to do next. They go on from where they are then, or from another place or another way if you name one.
+
+```ts signature
+play(someone: Someone, moves: readonly Move[], { at, facing, now }?: PlayOptions): void;
+```
+
+#### lists.step
+
+Moves everybody on by some seconds and writes the lists. Without an `eye` the finest net draws everybody.
+
+```ts signature
+step(seconds: number, eye?: Eye): void;
+```
+
+### ListsOptions
+
+```ts signature
+interface ListsOptions {
+  // How many people there is room for. The lists are made for so many and never grow.
+  most: number;
+  // Whoever of 1.70 m would be fewer pixels tall than this is drawn with the simple net. It is 54 when left out.
+  swap?: number;
+}
+```
+
+### Eye
+
+Where a crowd is seen from.
+
+```ts signature
+interface Eye {
+  // The place of the camera, meters, in the space of the crowd.
+  x: number;
+  y: number;
+  z: number;
+  // How many pixels tall one meter is, one meter away: `height / (2 * Math.tan(fov / 2))`.
+  pixels: number;
+}
+```
+
+### openStreet
+
+Opens `street.bin`, the package of a street. Throws when the bytes are something else, are cut short, or are of a version that this code does not know.
+
+```ts signature
+function openStreet(bytes: ArrayBuffer): CrowdData;
+```
+
+### openCrowd
+
+Opens the four files of `tools/crowd/build.ts`: `crowd.json`, already parsed, `net.bin`, `people.bin` and `moves.bin`. There everybody has clips of their own.
+
+```ts signature
+function openCrowd(file: CrowdFile, nets: ArrayBuffer, people: ArrayBuffer, moves: ArrayBuffer): CrowdData;
+```
+
+### CrowdData
+
+Whom a crowd is made of. It never changes, and several crowds may share it. `openStreet` and `openCrowd` make it.
+
+```ts signature
+interface CrowdData {
+  // Who they are: age, height, hair, and the names of their clips.
+  file: CrowdFile;
+  // From the finest to the simplest.
+  nets: CrowdNet[];
+  // `R32UI`: the rows of `people.bin` one after the other, `file.row / 4` words each.
+  rows: Table<Uint32Array>;
+  // `RGBA32F`: a line for each person with the linear color of each zone, in a T-shirt and long trousers.
+  paints: Table<Float32Array>;
+}
+```
+
+### CrowdNet
+
+One of the two nets that everybody shares.
+
+```ts signature
+interface CrowdNet {
+  indices: Uint16Array;
+  // One number for each point: its first bone, its second bone, the share of the first out of 255, and its zone, a byte each from the lowest.
+  carried: Uint32Array;
+  // Words of a row before its points.
+  first: number;
+  // Bytes of a row before the normals of this net.
+  normals: number;
+}
+```
+
+### Table
+
+A list, and the size of the texture that it fills. The entries stand one after the other, so a buffer reads the same list without the size.
+
+```ts signature
+interface Table<A> {
+  data: A;
+  width: number;
+  height: number;
+}
+```
+
+### GLSL
+
+For the vertex shader of a WebGL 2 page, which draws a net with `drawElementsInstanced`: `crowdPoint()` is where the point is in the
+world, `crowdFacing()` the way its surface faces there, and `crowdPaint()` its linear color. The one thing it is not given by a
+texture is `crowdCarried`, the list of the net, as an attribute of whole numbers.
+
+```ts signature
+const GLSL: string;
 ```
 
 ## The record of a person

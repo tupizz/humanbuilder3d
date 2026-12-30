@@ -1,0 +1,266 @@
+/** Films of people who lift a box, walk with it and stop, and how they are measured. */
+import { describe, expect, test } from 'vitest'
+import { bone, BONES } from '../../body/skeleton.ts'
+import { rotate } from '../../body/quat.ts'
+import { measure } from '../../person/measure.ts'
+import { createPerson, type PersonPatch } from '../../person/person.ts'
+import type { Vec3 } from '../../person/vec.ts'
+import { figure } from '../../../tools/preview/subjects/learned.ts'
+import { known, slide, type Moment } from '../analyse.ts'
+import type { Command, Frame } from '../mover.ts'
+import { FIVE } from '../scenarios.ts'
+import { createRig, type Rig } from '../solver.ts'
+import type { Thing } from './acting.ts'
+import { drawOf } from './gait.ts'
+import { handFrame } from './hand.ts'
+import { People } from './people.ts'
+
+export const FPS = 60, SIDES = ['l', 'r'] as const, deg = Math.PI / 180
+export const SMALL: Vec3 = [0.32, 0.24, 0.24], LARGE: Vec3 = [0.46, 0.34, 0.34]
+export interface Now { frame: Frame; box: Thing; soles: Moment['soles'] }
+export interface Film { rig: Rig; now: Now[]; /** when the walk was asked for, and the stop, ticks */ walk: number; stop: number; person: People }
+
+export const LIFTED = 7.5, WALKED = 6
+/** milliseconds for what looks at the whole skin many times over, on a machine that has other things to do */
+export const SKIN = 240_000
+export const films = new Map<string, Film>()
+/** lifts, walks for six seconds and stops */
+export function film(name: string, size: Vec3, mass: number, during: [number, Command][] = [], seed = 1): Film {
+  const key = JSON.stringify([name, size, mass, during, seed]), had = films.get(key)
+  if (had) return had
+  const own = createPerson(seed, FIVE[name as keyof typeof FIVE] as PersonPatch), rig = createRig(measure(own)), person = new People(rig, own, known, drawOf(seed)), box: Thing = { size, mass, at: [0, 0, 0], yaw: 0, roll: 0 }
+  person.advance(1 / FPS)
+  person.prepare('lift', box)
+  person.act()
+  const orders: [number, Command][] = [[LIFTED, { action: 'walk' }], ...during, [LIFTED + WALKED, { action: 'stop' }]], now: Now[] = []
+  for (let i = 0; i < (LIFTED + WALKED + 5) * FPS; i++) {
+    while (orders.length && orders[0][0] * FPS <= i) person.command(orders.shift()![1])
+    const frame = person.advance(1 / FPS)
+    now.push({ frame, box: { ...box, at: [...box.at] }, soles: person.soles() })
+  }
+  const out = { rig, now, walk: LIFTED * FPS, stop: (LIFTED + WALKED) * FPS, person }
+  films.set(key, out)
+  return out
+}
+/** a point seen from the middle of the box: to its left, up and ahead */
+export const into = (b: Thing, p: Vec3): Vec3 => { const [x, y, z] = p.map((v, k) => v - b.at[k]), c = Math.cos(b.yaw), s = Math.sin(b.yaw), u = x * c - z * s, r = Math.cos(b.roll), t = Math.sin(b.roll); return [u * r + y * t, y * r - u * t, x * s + z * c] }
+export const palmOf = (rig: Rig, f: Frame, s: 'l' | 'r'): Vec3 => { const h = handFrame(rig, s), k = bone(`hand_${s}`), on = rotate(f.world.rotation[k], [0, 1, 2].map((c) => (h.d[c] * 0.62 - h.u[c] * 0.36) * h.palm) as Vec3); return f.world.position[k].map((v, c) => v + on[c]) as Vec3 }
+
+/** how far each palm is from the box, and how far it wanders on it, metres */
+export function hands({ rig, now, walk }: Film) {
+  let off = 0, wander = 0
+  for (const s of SIDES) {
+    const first = into(now[walk].box, palmOf(rig, now[walk].frame, s))
+    for (const m of now.slice(walk)) {
+      const p = into(m.box, palmOf(rig, m.frame, s))
+      const out = p.map((v, k) => Math.abs(v) - m.box.size[k] / 2)
+      off = Math.max(off, Math.abs(Math.hypot(...out.map((v) => Math.max(0, v))) + Math.min(0, Math.max(...out))))
+      wander = Math.max(wander, Math.hypot(p[1] - first[1], p[2] - first[2]))
+    }
+  }
+  return { off, wander }
+}
+/** the least air between the box and the thighs, and the box and the line from hips to chest, metres; the flesh is taken off by the girth of the leg and the depth of the trunk */
+export function room({ rig, now, walk }: Film) {
+  const g = rig.measures.girth, m = rig.measures.depth
+  let thigh = Infinity, trunk = Infinity
+  const gap = (b: Thing, p: Vec3) => Math.hypot(...into(b, p).map((v, k) => Math.max(0, Math.abs(v) - b.size[k] / 2)))
+  for (const { frame, box } of now.slice(walk)) {
+    const at = (n: string) => frame.world.position[bone(n)]
+    for (const s of SIDES) for (let i = 0; i <= 10; i++) {
+      const u = i / 10, p = at(`thigh_${s}`).map((v, k) => v + (at(`calf_${s}`)[k] - v) * u) as Vec3
+      thigh = Math.min(thigh, gap(box, p) - (g.thigh + (g.lowerThigh - g.thigh) * u) / (2 * Math.PI))
+    }
+    for (let i = 0; i <= 10; i++) { const p = at('spine_01').map((v, k) => v + (at('spine_03')[k] - v) * (i / 10)) as Vec3; trunk = Math.min(trunk, gap(box, p) - m.waist * 0.45) }
+  }
+  return { thigh, trunk }
+}
+/** the hardest push on the box, in g, and the hardest change of it from one tick to the next */
+export function jolts({ now, walk }: Film) {
+  let push = 0, snap = 0, was = [0, 0, 0]
+  for (let i = walk + 1; i < now.length - 1; i++) {
+    const a = [0, 1, 2].map((k) => ((now[i + 1].box.at[k] - 2 * now[i].box.at[k] + now[i - 1].box.at[k]) * FPS * FPS) / 9.81)
+    push = Math.max(push, Math.hypot(...a))
+    if (i > walk + 1) snap = Math.max(snap, Math.hypot(...a.map((v, k) => v - was[k])))
+    was = a
+  }
+  return { push, snap }
+}
+/** over whole strides of the walk: how far the trunk leans ahead, degrees, how much the chest turns on the hips, and the length and time of a step */
+export function gait({ now, walk, stop }: Film) {
+  const lands = now.flatMap((m, i) => (i > walk + 2.5 * FPS && i < stop && m.frame.contact.l && !now[i - 1].frame.contact.l ? [i] : [])), [a, b] = [lands[0], lands.at(-1)!], some = now.slice(a, b), n = lands.length - 1
+  const lean = (f: Frame) => { const p = f.world.position, d = p[bone('spine_03')].map((v, k) => v - p[bone('pelvis')][k]); return Math.atan2(d[0] * Math.sin(f.heading) + d[2] * Math.cos(f.heading), d[1]) / deg }
+  const twist = some.map((m) => m.frame.angles.spine!.twist! / deg), far = Math.hypot(...[0, 2].map((k) => now[b].frame.com[k] - now[a].frame.com[k]))
+  return { lean: some.reduce((s, m) => s + lean(m.frame), 0) / some.length, twist: Math.max(...twist) - Math.min(...twist), step: far / (2 * n), time: (b - a) / FPS / (2 * n), speed: far / ((b - a) / FPS) }
+}
+
+export const WHO = Object.keys(FIVE), BOTH = [['small box of 2 kg', SMALL, 2], ['large box of 15 kg', LARGE, 15]] as const
+
+export const FINGERS = ['index', 'middle', 'ring', 'pinky']
+/** from the frame of the box: the ends of the fingers, which go on a little beyond their last joint */
+export const tips = ({ frame, box }: Now, s: 'l' | 'r') => FINGERS.map((d) => { const p = frame.world.position, [a, b] = [p[bone(`${d}_02_${s}`)], p[bone(`${d}_03_${s}`)]]; return into(box, b.map((v, k) => v + 0.8 * (v - a[k])) as Vec3) })
+/** degrees between the forearm and a plumb line */
+export const steep = ({ frame }: Now, s: 'l' | 'r') => { const p = frame.world.position, d = p[bone(`hand_${s}`)].map((v, k) => v - p[bone(`lowerarm_${s}`)][k]); return Math.acos(-d[1] / Math.hypot(...d)) / deg }
+/** how far over the floor the lowest corner of a box is */
+export const over = (b: Thing) => b.at[1] - (b.size[1] / 2) * Math.cos(b.roll) - (b.size[0] / 2) * Math.abs(Math.sin(b.roll))
+/** what a hand does for the box: fingers under it, or the palm on its side with the fingers along it */
+export const bears = (m: Now, s: 'l' | 'r') => tips(m, s).filter(([x, y]) => y < -m.box.size[1] / 2 && Math.abs(x) < m.box.size[0] / 2).length >= 2
+export const presses = (f: Film, m: Now, s: 'l' | 'r') => { const p = into(m.box, palmOf(f.rig, m.frame, s)); return Math.abs(Math.abs(p[0]) - m.box.size[0] / 2) < 0.012 && Math.abs(p[1]) < m.box.size[1] / 2 && Math.abs(p[2]) < m.box.size[2] / 2 }
+
+/** on the skin, from the moment the hands are at the box until it is up, metres: the least air between it and face, head and neck, and how deep anything is in it */
+const HEAD = ['head', 'neck_01', 'neck_02']
+const figures = new Map<string, ReturnType<typeof figure>>()
+/** the skin of somebody, made once */
+function skinned(name: string, seed = 1) {
+  const key = `${name} ${seed}`, had = figures.get(key) ?? figure(createPerson(seed, FIVE[name as keyof typeof FIVE] as PersonPatch))
+  figures.set(key, had)
+  return had
+}
+function skin(name: string, { now, walk }: Film, seed = 1) {
+  const f = skinned(name, seed), { skinIndex, skinWeight } = f.joined, own: number[] = []
+  for (let v = 0; v < skinWeight.length / 4; v++) { let k = 0; for (let i = 1; i < 4; i++) if (skinWeight[4 * v + i] > skinWeight[4 * v + k]) k = i; if (HEAD.includes(BONES[skinIndex[4 * v + k]])) own.push(3 * v) }
+  const out = (b: Thing, p: Float32Array, v: number) => into(b, [p[v], p[v + 1], p[v + 2]]).map((x, k) => Math.abs(x) - b.size[k] / 2), taken = now.findIndex((m) => over(m.box) > 0.002) - 20
+  let face = Infinity, inside = 0
+  for (const { frame, box } of now.slice(taken, walk).filter((_, i) => i % 8 === 0)) {
+    const p = f.pose(frame.pose).positions
+    for (const v of own) face = Math.min(face, Math.hypot(...out(box, p, v).map((x) => Math.max(0, x))))
+    for (let v = 0; v < p.length; v += 3) inside = Math.max(inside, -Math.max(...out(box, p, v)))
+  }
+  return { face, inside }
+}
+/** how near the rear of a box comes to the skin of the thighs on its way from the knees to the hips, metres */
+function rests(name: string, { now, walk }: Film) {
+  const f = skinned(name), { skinIndex, skinWeight } = f.joined, own: number[] = []
+  for (let v = 0; v < skinWeight.length / 4; v++) { let k = 0; for (let i = 1; i < 4; i++) if (skinWeight[4 * v + i] > skinWeight[4 * v + k]) k = i; if (BONES[skinIndex[4 * v + k]].startsWith('thigh')) own.push(3 * v) }
+  let near = Infinity
+  for (const { frame, box } of now.slice(0, walk).filter((m, i) => i % 4 === 0 && over(m.box) > 0.15 && over(m.box) < 0.5)) {
+    const p = f.pose(frame.pose).positions
+    for (const v of own) near = Math.min(near, Math.hypot(...into(box, [p[v], p[v + 1], p[v + 2]]).map((x, k) => Math.max(0, Math.abs(x) - box.size[k] / 2))))
+  }
+  return near
+}
+/** degrees the line from hips to shoulders leans, and the elbows are bent */
+export const trunk = ({ frame }: Now) => { const p = frame.world.position, v = [0, 1, 2].map((k) => p[bone('upperarm_l')][k] + p[bone('upperarm_r')][k] - p[bone('thigh_l')][k] - p[bone('thigh_r')][k]); return Math.acos(v[1] / Math.hypot(...v)) / deg }
+export const elbows = ({ frame }: Now) => SIDES.reduce((sum, s) => { const p = frame.world.position, [a, b, c] = ['upperarm', 'lowerarm', 'hand'].map((n) => p[bone(`${n}_${s}`)]), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - b[k]); return sum + Math.acos(u.reduce((t, v, k) => t + v * w[k], 0) / Math.hypot(...u) / Math.hypot(...w)) / deg / 2 }, 0)
+/** while a box is in the air: how far its middle is ahead of the fingertips below it, of its depth, and how far a palm goes along it, metres */
+function bearing({ rig, now }: Film) {
+  const up = now.filter((m) => over(m.box) > 0.045 && m.box.roll === 0), along = SIDES.map((s) => up.map((m) => into(m.box, palmOf(rig, m.frame, s))[2]))
+  return { past: Math.max(...up.map((m) => -Math.min(...SIDES.map((s) => Math.max(...tips(m, s).map((p) => p[2])))))) / up[0].box.size[2], slides: Math.max(...along.map((z) => Math.max(...z) - Math.min(...z))) }
+}
+
+/** What is asked of whoever has a box in both hands. Their films are the work, so the people are shared out among files and every film is made in one of them only. */
+export function held(WHO: readonly string[]) {
+  describe.each(BOTH)('with a %s', (_, size, mass) => {
+    test.each(WHO)('%s goes on and the box goes along, in both hands', (name) => {
+      const f = film(name, size, mass), { off, wander } = hands(f), [a, b] = [f.now[f.walk], f.now.at(-1)!]
+      expect(b.box.at[2] - a.box.at[2]).toBeGreaterThan(3)
+      // thickness of a palm by the bones alone: the skin itself is held against the box by tools/base-movimento/checks-acts.ts
+      expect(off).toBeLessThan(0.012)
+      expect(wander).toBeLessThan(0.012)
+    })
+    test.each(WHO)('%s keeps it out of thighs and belly', (name) => {
+      const { thigh, trunk } = room(film(name, size, mass))
+      expect(thigh).toBeGreaterThan(0)
+      expect(trunk).toBeGreaterThan(0)
+    })
+    test.each(WHO)('%s does not jolt it, on the way or where one movement goes over into the next', (name) => {
+      const { push, snap } = jolts(film(name, size, mass))
+      // the body itself is pushed by up to half its weight in a brisk walk
+      expect(push).toBeLessThan(0.9)
+      expect(snap).toBeLessThan(0.4)
+    })
+    test.each(WHO)('%s has feet that stay where they stand', (name) => {
+      const f = film(name, size, mass)
+      expect(slide(f.now.slice(f.walk) as unknown as Moment[])).toBeLessThan(0.005)
+    })
+    test.each(WHO)('%s stands with both weights over the feet afterwards', (name) => {
+      const f = film(name, size, mass), { frame, box, soles } = f.now.at(-1)!, own = f.rig.measures.weight, z = (frame.com[2] * own + box.at[2] * mass) / (own + mass), all = SIDES.flatMap((s) => [soles[s].heel, soles[s].ball].map((p) => p[2]))
+      expect(z).toBeGreaterThan(Math.min(...all))
+      expect(z).toBeLessThan(Math.max(...all))
+    })
+  })
+
+  // what tells 15 kg from 2 at a glance: the hands bear it from below, on arms that hang more, with the box at the body
+  test.each(WHO)('%s bears 15 kg from below, and holds 2 kg by its sides', (name) => {
+    for (const size of [SMALL, LARGE]) {
+      const heavy = film(name, size, 15), light = film(name, size, 2), h = size[1] / 2, w = size[0] / 2
+      for (const s of SIDES) {
+        const some = (f: Film) => f.now.slice(f.walk).filter((_, i) => i % 6 === 0), mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
+        for (const m of some(heavy)) {
+          expect(into(m.box, palmOf(heavy.rig, m.frame, s))[1]).toBeLessThan(-h + 0.03)
+          for (const [x, y] of tips(m, s)) { expect(y).toBeLessThan(-h); expect(Math.abs(x)).toBeLessThan(w) }
+        }
+        for (const m of some(light)) expect(into(m.box, palmOf(light.rig, m.frame, s))[1]).toBeGreaterThan(-h + 0.08)
+        expect(mean(some(light).map((m) => steep(m, s))) - mean(some(heavy).map((m) => steep(m, s)))).toBeGreaterThan(4)
+      }
+      // against the belly, not before it
+      expect(room(heavy).trunk).toBeLessThan(0.085)
+    }
+  })
+
+  test.each(WHO)('%s never has a box in the air that nobody holds', (name) => {
+    for (const size of [SMALL, LARGE]) for (const mass of [2, 15]) {
+      const f = film(name, size, mass), up = f.now.filter((m) => over(m.box) > 0.002)
+      expect(up.length).toBeGreaterThan(8 * FPS)
+      for (const m of up) expect(bears(m, 'l') || bears(m, 'r') || (presses(f, m, 'l') && presses(f, m, 'r'))).toBe(true)
+      // a heavy one leaves the floor on both
+      if (mass > 10) for (const m of up.filter((m) => over(m.box) > 0.05)) for (const s of SIDES) expect(bears(m, s)).toBe(true)
+      // it is tipped on the floor, not through it
+      expect(Math.min(...f.now.map((m) => over(m.box)))).toBeGreaterThan(-0.0005)
+    }
+  })
+  test.each(WHO)('%s has no finger in the air', (name) => {
+    for (const [, size, mass] of BOTH) {
+      const f = film(name, size, mass)
+      for (const m of f.now.slice(f.walk).filter((_, i) => i % 6 === 0)) for (const s of SIDES) for (const p of tips(m, s)) expect(Math.hypot(...p.map((v, k) => Math.max(0, Math.abs(v) - size[k] / 2)))).toBeLessThan(0.025)
+    }
+  }, SKIN)
+
+  // it comes up with the body, in the hands that took it: whoever goes off has it where it stays
+  test.each(WHO)('%s has the box up before they go, no faster than its weight allows', (name) => {
+    for (const [, size, mass] of BOTH) {
+      const { now, walk } = film(name, size, mass), hips = (m: Now) => m.box.at[1] - (m.frame.world.position[bone('thigh_l')][1] + m.frame.world.position[bone('thigh_r')][1]) / 2
+      expect(Math.max(...now.slice(walk).map(hips)) - hips(now[walk])).toBeLessThan(0.05)
+      expect(Math.max(...now.slice(1).map((m, i) => (m.box.at[1] - now[i].box.at[1]) * FPS))).toBeLessThan(mass > 10 ? 0.8 : 1.5)
+    }
+  })
+
+  // a box that was up before the trunk came to the chin of a short woman and of somebody of 75
+  test.each(WHO)('%s keeps face and neck off a box that comes up, and arms and body out of it', (name) => {
+    for (const [, size, mass] of BOTH) {
+      const { face, inside } = skin(name, film(name, size, mass))
+      // the two whose arms are shortest for the large one bend so low that it passes 3 to 4 cm before the chin
+      expect(face).toBeGreaterThan(size === LARGE && (name === 'small' || name === 'old') ? 0.029 : 0.05)
+      expect(inside).toBeLessThan(0.01)
+    }
+  }, SKIN)
+  // hands at the rear corners cannot hold what lies ahead of them: the middle of the box is over the hands, or no further ahead of the fingertips than a tenth of its depth, which
+  // fingers below and the ball of the hand on the side can hold. The arms of somebody of 1.50 m do not get so far round 46 cm: her fingertips end up to a quarter of the depth behind the middle, with the box close to the thighs,
+  // and those of the woman of 75, whose thighs are in the way, up to an eighth
+  test.each(WHO)('%s has a heavy box from below its middle, and both hands stay where they took it', (name) => {
+    for (const size of [SMALL, LARGE]) {
+      const f = film(name, size, 15), { past, slides } = bearing(f), short = (name === 'small' || name === 'old') && size === LARGE
+      expect(past).toBeLessThan(short ? (name === 'small' ? 0.32 : 0.13) : 0.1)
+      if (short) expect(rests(name, f)).toBeLessThan(0.025)
+      else expect(slides).toBeLessThan(0.015)
+    }
+  }, SKIN)
+  // those of the recorded people who hung a load on their arms had them bent by 5 to 28 degrees there (docs/carrying.md); ten more for a hand below the box
+  test.each(WHO)('%s hangs 15 kg on long arms until the trunk is up', (name) => {
+    const { now, walk } = film(name, LARGE, 15), up = now.slice(0, walk).filter((m) => over(m.box) > 0.06 && m.box.roll === 0), bent = up.filter((m) => trunk(m) > 45)
+    expect(bent.length).toBeGreaterThan(5)
+    expect(Math.max(...bent.map(elbows))).toBeLessThan(38)
+  })
+
+  // ten people with 13.6 kg, 19 % of their weight: strides 6 % quicker, the chest turned 3.8 of 8.7 degrees less (docs/carrying.md)
+  test.each(WHO)('%s walks otherwise with 15 kg than with 2', (name) => {
+    const light = gait(film(name, SMALL, 2)), heavy = gait(film(name, SMALL, 15))
+    expect(light.lean - heavy.lean).toBeGreaterThan(2)
+    expect(light.lean - heavy.lean).toBeLessThan(9)
+    expect(heavy.step / light.step).toBeLessThan(0.95)
+    expect(heavy.time / light.time).toBeLessThan(0.98)
+    expect(heavy.time / light.time).toBeGreaterThan(0.88)
+    expect(heavy.speed / light.speed).toBeLessThan(0.99)
+    expect(heavy.twist / light.twist).toBeLessThan(0.85)
+  })
+}

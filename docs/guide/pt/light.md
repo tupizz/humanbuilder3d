@@ -79,6 +79,14 @@ Dois ajustes importam:
 
 A luz não precisa de `bias` nem de `normalBias` para as pessoas: a pele, o cabelo e as roupas já leem a sombra um pouco afastada da superfície.
 
+## O brilho nos olhos
+
+Os olhos refletem a luz direta mais forte que chega até eles, com a direção e a cor dela.
+Valem as luzes direcional, pontual, spot e de área, e não há nada para configurar.
+Onde nenhuma luz dessas chega, eles só refletem `scene.environment`, de leve.
+
+Uma parede só esconde a luz dos olhos quando as duas têm `castShadow`, como em qualquer outra sombra.
+
 Quando as pessoas andam para longe, mantenha os ajustes de sombra acima e leve a luz junto:
 
 ```ts

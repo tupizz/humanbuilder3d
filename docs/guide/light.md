@@ -79,6 +79,14 @@ Two settings matter:
 
 The light needs no `bias` or `normalBias` for people: their skin, hair and clothes read the shadow a little off their surface by themselves.
 
+## The glint in the eyes
+
+Eyes mirror the strongest direct light that reaches them, with its direction and its color.
+A directional, point, spot or area light counts, and there is nothing to set.
+Where no such light reaches them, they only mirror `scene.environment`, faintly.
+
+A wall hides the light from the eyes only when both have `castShadow`, as with any other shadow.
+
 When people walk far, keep the shadow settings from above and move the light along:
 
 ```ts

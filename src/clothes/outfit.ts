@@ -5,7 +5,7 @@ import type { JoinedPerson } from '../person/join.ts'
 import { regionId } from '../person/part.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
-import { ARM, at, smooth, type Body, type Garment } from './drape.ts'
+import { ARM, at, everyShare, smooth, type Body, type Garment } from './drape.ts'
 import { unroll, type Live, type Relief } from './relief.ts'
 import { balls, bent, clear, flexed, gathered, hung, lifted, onLap, raised, resting, rider, taut, tucked, yielding, atOnce, type Ball } from './ride.ts'
 import { drapeShirt, shirtPattern, type Shirt, type Tee } from './shirt.ts'
@@ -154,7 +154,7 @@ export function* tailoring({ shirt, trousers, worn, relief, neck, hips, ankle, r
   const put = (g: Garment, k: number, offset: Float32Array, matrices: Float64Array, free?: Float32Array) => {
     const q = folded[k]
     q.set(g.positions)
-    g.from.forEach((a, i) => { const own = 1 - (free?.[i] ?? 0); for (const [v, w] of a) for (let c = 0; c < 3; c++) q[i * 3 + c] += own * w * offset[v * 3 + c] })
+    everyShare(g.from, (i, v, w) => { const own = 1 - (free?.[i] ?? 0); for (let c = 0; c < 3; c++) q[i * 3 + c] += own * w * offset[v * 3 + c] })
     return skin(q, g.skinIndex, g.skinWeight, matrices, posed[k])
   }
   const [pelvis, chest] = [at('pelvis'), at('spine_03')], legs = ['l', 'r'].map((s) => [at(`thigh_${s}`), at(`calf_${s}`), at(`foot_${s}`)]), arms = ['l', 'r'].map((s) => [at(`upperarm_${s}`), at(`lowerarm_${s}`)])

@@ -201,6 +201,8 @@ export interface Clothed extends SkinMesh {
   hang(hung: { pose: Pose; clothes: Float32Array }): void
   /** from here on the clothes move as they learnt, and are fitted only in poses far from all they know */
   learn(moves: Moves): void
+  /** Whether this pose takes them on their way from how they lay to what they learnt. They have to be worked out in it even if nobody looks, or they would start from there when somebody does. */
+  passes(pose: Pose): boolean
   /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
   carry(lay: Float32Array, hangs?: { pose: Pose; clothes: Float32Array }): void
   /** for `clothe` on the same person; `dispose` then leaves the cloth */
@@ -267,10 +269,12 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   let start = before?.lay, now: Level = 0, bare = false
   /** `skin` works out the skin beneath */
   const laidOn = (skin: (slack: number) => boolean, pose: Pose, weights: Record<string, number>, slack: number): boolean => {
-    const settling = since !== undefined, off = slack && last && !settling && !start && !stood ? apart(pose) : Infinity, strange = off === Infinity
-    const waits = slack > 0 && !bare && !!last && !settling && !start && (strange ? turned(last.pose, pose, BENDING) * SWING : off) < slack
-    // cloth that is fitted to the skin needs the skin of this very pose
-    const folded = skin(strange && !waits ? 0 : slack)
+    const settling = since !== undefined
+    /** how far this pose moves the cloth, endless where only a fit knows */
+    const off = slack && last ? apart(pose) : Infinity
+    const waits = slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
+    // cloth that is fitted to the skin needs the skin of this very pose, and what it learnt does not, also while it is on its way there
+    const folded = skin(off === Infinity && !waits ? 0 : slack)
     if (since !== undefined) {
       const t = Math.min(1, (performance.now() - since) / 1000 / SETTLES)
       share = 1 - t * t * (3 - 2 * t)
@@ -330,6 +334,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       clearTimeout(later)
       later = setTimeout(soon)
     },
+    passes: (pose) => !!start || since !== undefined || (!!stood && turned(stood, pose, BENDING) >= LEFT),
     carry(to, hangs) {
       const [from, now] = hangs && learnt ? [learnt(hangs.pose), hangs.clothes] : [lay, to]
       for (let i = 0; i < to.length; i++) shift[i] = now[i] - from[i]

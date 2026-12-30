@@ -103,6 +103,7 @@ export class Human {
   readonly object = new THREE.Group()
   private mind!: Mind
   private worn!: { person: Person; clothes: Clothes }
+  private drawn!: Person
   private watched?: Look
   private removed = false
   private taught!: Promise<void>
@@ -157,6 +158,7 @@ export class Human {
           human.taught = knows ? Promise.resolve() : taught
           void taught.then(() => { if (shown === next) knows = true })
           human.worn = { person, clothes }
+          human.drawn = person
           human.mind = new Mind(person, built.whole.measures, was ? { at: was.at, facing: was.facing } : spot, from, same ? was : undefined)
           was?.end()
           const { head, measures } = built.whole
@@ -183,6 +185,7 @@ export class Human {
         },
         near(near, person) {
           shown.reshape(near, hairSpec(person).grey)
+          human.drawn = person
           bones ??= rest
           rest = near.shape.measures.rest as Point[]
         },
@@ -224,6 +227,8 @@ export class Human {
 
   /** The whole record of this person. Pass it to `people.add` or `toQuery` to have them again. */
   get person(): Person { return this.worn.person }
+  /** Whose body is drawn: `person`, or, while they follow a finger after `people.hold`, about who they are asked to become. */
+  get shown(): Person { return this.drawn }
   /** The colors that were asked for. */
   get clothes(): Clothes { return this.worn.clothes }
   /** Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`. */
@@ -579,7 +584,10 @@ export class People {
     this.step(seconds)
   }
 
-  /** Moves everybody on by some seconds, for games that keep their own time. Use this or `update`, not both. */
+  /**
+   * Moves everybody on by some seconds, for games that keep their own time. Use this or `update`, not both.
+   * Whoever is in no picture goes on like the others, and costs little: their skin, clothes and lids wait for the first picture that shows them or their shadow.
+   */
   step(seconds: number): void {
     this.owed += seconds
     let ticks = Math.floor(this.owed / TICK + 1e-6)

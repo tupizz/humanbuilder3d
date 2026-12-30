@@ -82,6 +82,9 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     const one = waiting.get(data.id)
     if (!one) return
     if ('made' in data) {
+      const { outfit, whole: { paint } } = data.made
+      // said now: such clothes would stop the picture as soon as somebody crouches, and skin without its bend cannot be drawn
+      if ((outfit && !outfit.shirt.from.start) || !paint.body.bend) return fail('worker.js comes from another version of humanbuilder3d than this page. Copy dist/worker.js and dist/data again, or empty the cache.')
       if (!thinned) {
         thinned = true
         console.warn('humanbuilder3d: worker.js comes from an older version, so people far away are drawn as heavy as those close by. Copy dist/worker.js and dist/data again, or empty the cache.')

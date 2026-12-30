@@ -1,19 +1,38 @@
-// Skin in TSL: light wraps under the surface, shine by region, and a relief of pores, furrows and lines of age.
+// Skin in TSL: light spreads under the surface, further where it curves more, shine by region, and a relief of pores, furrows and lines of age.
 import * as THREE from 'three/webgpu'
-import { Fn, atan, attribute, cameraWorldMatrix, diffuseColor, faceDirection, float, mix, mx_noise_float, normalGeometry, normalView, positionGeometry, positionView, positionViewDirection, reflect, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { BRDF_Lambert, F_Schlick, Fn, atan, attribute, cameraWorldMatrix, diffuseColor, diffuseContribution, faceDirection, float, mix, mx_noise_float, normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, reflect, smoothstep, specularColor, specularF90, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { bone } from '../body/skeleton.ts'
 import type { Vec3 as At } from '../person/vec.ts'
 import { blocker } from './light.ts'
 import { offSurface } from './off.ts'
 import { COARSE_TILE, FINE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
+import { ACROSS, DOWN, left, reach, scatterTable, SHARPEST } from '../skin/scatter.ts'
+
+let table: THREE.DataTexture | undefined
+/** How much light the skin gives back where a lamp stands at this cosine: all three colours alike on flat skin, and past the edge of the shade the more red the more it curves. */
+function scattered(cosine: THREE.Node<'float'>): THREE.Node<'vec3'> {
+  if (!table) {
+    table = new THREE.DataTexture(Uint16Array.from(scatterTable(), THREE.DataUtils.toHalfFloat), ACROSS, DOWN, THREE.RGBAFormat, THREE.HalfFloatType)
+    table.magFilter = table.minFilter = THREE.LinearFilter
+    table.needsUpdate = true
+  }
+  const bend = attribute<'vec4'>('color', 'vec4').w.div(SHARPEST)
+  // both ends of the table lie in the middle of a texel
+  const place = (share: THREE.Node<'float'>, steps: number) => share.clamp(0, 1).mul(steps - 1).add(0.5).div(steps)
+  return texture(table, vec2(place(cosine.mul(0.5).add(0.5), ACROSS), place(bend, DOWN))).level(float(0)).rgb
+}
+/** How far apart pores lie and how long the waves of uneven skin are, metres: half of the relief of each tile is wider than this. */
+const PORES = 0.0007, WAVES = 0.0039
 
 class SkinLightingModel extends THREE.PhysicalLightingModel {
   skull: ReturnType<typeof blocker>
   haired: THREE.Node<'float'>
-  constructor(skull: ReturnType<typeof blocker>, haired: THREE.Node<'float'>) {
+  even: THREE.Node<'vec3'>
+  constructor({ skull, haired, evenNode }: SkinMaterial) {
     super(true)
     this.skull = skull
     this.haired = haired
+    this.even = evenNode
   }
 
   direct(input: Parameters<THREE.PhysicalLightingModel['direct']>[0], builder: THREE.NodeBuilder) {
@@ -23,17 +42,16 @@ class SkinLightingModel extends THREE.PhysicalLightingModel {
     const light = { ...input, lightColor: (input.lightColor as THREE.Node<'vec3'>).mul(past) } as typeof input
     const { lightDirection, lightColor, reflectedLight } = light as unknown as { lightDirection: THREE.Node<'vec3'>; lightColor: THREE.Node<'vec3'>; reflectedLight: { directDiffuse: THREE.Node<'vec3'>; directSpecular: THREE.Node<'vec3'> } }
     // Seen at a low angle even dull skin would mirror the lamp behind it as a white line or a grey bloom: most of that is left out, and its light in the colour of the skin stays.
-    const shine = [reflectedLight.directSpecular, this.clearcoatSpecularDirect as THREE.Node<'vec3'>], before = shine.map((s) => s.toVar()), kept = this.skull.behind(toLamp).mul(-0.8).add(1)
+    const shine = [reflectedLight.directSpecular, this.clearcoatSpecularDirect as THREE.Node<'vec3'>], before = shine.map((s) => s.toVar()), kept = this.skull.behind(toLamp).mul(-0.8).add(1), others = reflectedLight.directDiffuse.toVar()
     super.direct(light, builder)
     shine.forEach((s, i) => s.assign(mix(before[i], s, kept)))
-    const nl = normalView.dot(lightDirection)
-    // Red travels furthest below the surface, so the shade line turns warm instead of grey.
-    const wrap = vec3(0.17, 0.09, 0.05)
-    const soft = vec3(nl).add(wrap).div(wrap.add(1)).clamp(0, 1).pow(vec3(1.25))
-    const scattered = soft.sub(nl.clamp(0, 1)).max(0)
+    // Only the shine sees every pore. Light that has been under the skin comes out over the finest relief as if most of it were not there, red more so than blue.
+    const nl = normalView.dot(lightDirection), given = mix(scattered(this.even.dot(lightDirection)), scattered(nl), vec3(...left(PORES)))
+    const mirrored = F_Schlick({ f0: specularColor, f90: specularF90, dotVH: positionViewDirection.dot(lightDirection.add(positionViewDirection).normalize()).clamp() }) as unknown as THREE.Node<'vec3'>
+    const skin = lightColor.mul(given).mul(BRDF_Lambert({ diffuseColor: diffuseContribution }) as unknown as THREE.Node<'vec3'>).mul(mirrored.oneMinus())
     const through = positionViewDirection.dot(lightDirection.negate()).clamp(0, 1).pow(3).add(nl.negate().clamp(0, 1).mul(0.35))
     const blood = vec3(0.9, 0.22, 0.1).mul(attribute<'vec4'>('marks', 'vec4').y).mul(through).mul(0.35)
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(diffuseColor.rgb).mul(scattered.add(blood)).mul(1 / Math.PI))
+    reflectedLight.directDiffuse.assign(others.add(skin).add(lightColor.mul(diffuseColor.rgb).mul(blood).mul(1 / Math.PI)))
   }
 }
 
@@ -42,8 +60,12 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
   /** 1 when hair stands on the scalp */
   haired = uniform(0)
   receivedShadowPositionNode = offSurface()
+  /** How far red light spreads below the surface beyond what green does, metres: the shadows of the studio end in that colour on this material. */
+  under = Math.sqrt(reach[0] ** 2 - reach[1] ** 2)
+  /** The normal in the view as light under the skin meets it: with lines and moles, half of the waves and no pores. */
+  evenNode = normalViewGeometry as THREE.Node<'vec3'>
   setupLightingModel() {
-    return new SkinLightingModel(this.skull, this.haired)
+    return new SkinLightingModel(this)
   }
 }
 
@@ -70,9 +92,9 @@ function grainTiles() {
 /** The shaded normal for a surface raised by a height whose change across the screen is known (Mikkelsen 2010). */
 const raised = Fn(([dx, dy]: [Float, Float]) => {
   const across = positionView.dFdx(), up = positionView.dFdy()
-  const r1 = up.cross(normalView), r2 = normalView.cross(across)
+  const flat = normalViewGeometry as Vec3, r1 = up.cross(flat), r2 = flat.cross(across)
   const det = across.dot(r1).mul(faceDirection)
-  return det.abs().mul(normalView).sub(det.sign().mul(dx.mul(r1).add(dy.mul(r2)))).normalize()
+  return det.abs().mul(flat).sub(det.sign().mul(dx.mul(r1).add(dy.mul(r2)))).normalize()
 })
 
 /** The lines of a palm as arcs, in lengths of the palm from the wrist: towards the fingers, then towards the thumb. */
@@ -97,7 +119,7 @@ export function skinMaterial() {
 
   // stubble, thin, cavity, lip; then pores, lines, oil, uneven
   const marks = attribute<'vec4'>('marks', 'vec4'), grain = attribute<'vec4'>('grain', 'vec4')
-  const albedo = attribute<'vec3'>('color', 'vec3')
+  const albedo = attribute<'vec4'>('color', 'vec4').xyz
   const lip = smoothstep(0.1, 0.45, marks.w), wet = smoothstep(0.62, 0.98, marks.w)
 
   // Each tile is laid on from the three axes and blended by where the skin faces.
@@ -117,9 +139,8 @@ export function skinMaterial() {
   const pore = broad.sum.w.max(0), blotch = broad.sum.z
   // Lips have upright furrows: the net of the skin drawn out tall.
   const upright = texture(fine, vec2(p.x.div(FINE_TILE * 0.75), p.y.div(FINE_TILE * 5))).sub(0.502).mul(2)
-  const relief = slope(near, 'xy').mul(grain.x).mul(0.85)
-    .add(slope(near, 'zw').mul(grain.y).mul(0.75))
-    .add(slope(broad, 'xy').mul(grain.w).mul(0.2))
+  const pores = slope(near, 'xy').mul(grain.x).mul(0.85).add(slope(near, 'zw').mul(grain.y).mul(0.75)).mul(lip.oneMinus())
+  const waves = slope(broad, 'xy').mul(grain.w).mul(0.2)
     .mul(lip.oneMinus())
     .add(vec3(upright.z, 0, 0).mul(lip).mul(wet.oneMinus().mul(0.7).add(0.3)).mul(old.mul(0.5).add(0.9)))
 
@@ -156,8 +177,9 @@ export function skinMaterial() {
     return { cover: t.mul(t).mul(t.mul(-2).add(3)).mul(there), tone, slope: out.div(long).mul(t.mul(t.oneMinus()).mul(place.w.div(wide)).mul(tone).mul(there).mul(-0.9)) }
   })
   const mole = domes.reduce<Float>((sum, { cover }) => sum.max(cover), float(0)), toned = domes.reduce<Float>((sum, { cover, tone }) => sum.max(cover.mul(tone)), float(0))
-  const steep = domes.reduce<Vec3>((sum, { slope }) => sum.add(slope), relief)
-  material.normalNode = raised(steep.dot(p.dFdx()).add(depth.dFdx()), steep.dot(p.dFdy()).add(depth.dFdy()))
+  const steep = domes.reduce<Vec3>((sum, { slope }) => sum.add(slope), vec3(0)), over = (slope: Vec3) => raised(slope.dot(p.dFdx()).add(depth.dFdx()), slope.dot(p.dFdy()).add(depth.dFdy())) as Vec3
+  material.normalNode = over(steep.add(waves).add(pores))
+  material.evenNode = over(steep.add(waves.mul(left(WAVES)[1])))
 
   // Blood and pigment in small uneven patches on top of what each vertex carries.
   const flush = blotch.mul(grain.w.mul(0.5).add(0.5))

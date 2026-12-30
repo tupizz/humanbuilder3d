@@ -2,7 +2,7 @@
 import { SEAM, shirtFolds, type Folds } from './relief.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { cut, largest, refine, rings, whole, type Anchor, type Pattern } from './cut.ts'
-import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, round, sew, shareOf, smooth, spanned, turnOf, under, type Body, type Garment } from './drape.ts'
+import { ARM, at, curtain, dots, everyShare, GAP, HEAD, HEM, LEG, mean, NT, NY, read, round, sew, shareOf, smooth, spanned, turnOf, under, type Body, type Garment } from './drape.ts'
 
 /** How much further than off the skin a shirt hangs off trousers, metres. */
 const OVER = 0.022
@@ -147,14 +147,16 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const garment = sew(shirt.pattern, body, goal, hold, skin, normal, [{ ring: hem, rows: HEM, seamed: true }, ...sleeves.map((ring) => ({ ring, rows: HEM, seamed: true }))], isBand, (b) => (LEG.has(b) ? PELVIS : b), undefined, [neck, shirt.edge.seam], { triangles: all, seam: shirt.edge.seam, edge: neck, proud: CUTOFF.proud })
   // the skin of the armpit stretches as the arm goes up, the hem of the sleeve does not
   const { positions, from, skinIndex, skinWeight } = garment, spot = (v: number) => positions.subarray(v * 3, v * 3 + 3)
-  const mouth = Float32Array.from(from, (a, v) => { const [x, y, z] = spot(v); return smooth(0.1, 0.5, a.reduce((s, [b, w]) => s + w * armOf[b], 0)) * smooth(0.3, 0.44, inArm(x, y, z).t / long) })
-  const cap = Float32Array.from(from, (_, v) => { const [x, y, z] = spot(v); return smooth(0.12, 0.06, Math.hypot(Math.abs(x) - S[0], y - S[1] - 0.03, z - S[2])) })
-  const hollow = Float32Array.from(from, (_, v) => { const [x, y, z] = spot(v); return smooth(0.11, 0.05, Math.hypot(Math.abs(x) - S[0] - 0.01, y - S[1] + 0.09, z - S[2] - 0.065)) })
+  const onArm = new Float64Array(positions.length / 3)
+  everyShare(from, (v, b, w) => (onArm[v] += w * armOf[b]))
+  const mouth = Float32Array.from(onArm, (own, v) => { const [x, y, z] = spot(v); return smooth(0.1, 0.5, own) * smooth(0.3, 0.44, inArm(x, y, z).t / long) })
+  const cap = Float32Array.from(onArm, (_, v) => { const [x, y, z] = spot(v); return smooth(0.12, 0.06, Math.hypot(Math.abs(x) - S[0], y - S[1] - 0.03, z - S[2])) })
+  const hollow = Float32Array.from(onArm, (_, v) => { const [x, y, z] = spot(v); return smooth(0.11, 0.05, Math.hypot(Math.abs(x) - S[0] - 0.01, y - S[1] + 0.09, z - S[2] - 0.065)) })
   // with the hand up the weight of the cloth draws it to the shoulder: it bags over the deltoid, and the hem lies round the arm, looser on the side that hung below
   const falls = new Float32Array(mouth.length), aloft = falls.slice()
-  from.forEach((a, v) => {
+  onArm.forEach((own, v) => {
     const q = inArm(...(spot(v) as unknown as Vec3)), t = q.t / long, below = 0.5 - 0.5 * (q.a / (Math.hypot(q.a, q.b) || 1)), bag = smooth(0.2, 0.32, t) * smooth(0.5, 0.36, t)
-    falls[v] = smooth(0.5, 0.9, a.reduce((s, [b, w]) => s + w * armOf[b], 0)) * smooth(0.16, 0.34, t)
+    falls[v] = smooth(0.5, 0.9, own) * smooth(0.16, 0.34, t)
     aloft[v] = 0.005 + 0.003 * below + 0.016 * bag + 0.002 * Math.sin(3 * Math.atan2(q.a, q.b) + 0.8)
   })
   const turns = [1, -1].map((side) => {

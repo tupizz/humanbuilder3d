@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { diffuseColor, Fn, float, If, instanceIndex, Loop, max, min, mix, positionGeometry, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uniformArray, varying, vec2, vec3, vec4, vogelDiskSample } from 'three/tsl'
-import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
+import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, mirrored, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
 import { pixelsPerMeter } from './seen.ts'
 
 type F = THREE.Node<'float'>
@@ -137,21 +137,27 @@ function grain(): THREE.DataTexture {
  * The shadow of a window. Every layer of `EDGE` counts only what stands between its own distance and that of the next,
  * so no place is counted twice and a wide edge never finds the skin it falls on.
  * The four pixels of a square read a quarter of a step apart and share the mean, so each shows four times the readings it pays for.
+ * A material that light travels in says how far red spreads there beyond green, `under`, metres. The same readings then lie further apart, and green and blue count the outer ones less:
+ * their edge stays as wide as on any other material and the red one is wider. Where all readings agree the shade has no colour.
  */
-const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => {
+const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }, builder: THREE.NodeBuilder) => {
+  const { under } = builder.material as { under?: number }
   const pixel = screenCoordinate.xy.floor(), odd = pixel.mod(2).toVar()
   const own = texture(noise, pixel.div(2).floor().add(0.5).div(GRAIN)).level(float(0)).x.add(odd.x.mul(0.25)).add(odd.y.mul(0.5)).fract().toVar(), spin = own.mul(2 * Math.PI)
   // where one layer ends and the next begins lies elsewhere for every reading, or a line of light would show there
   const about = (t: number) => own.add(t * 0.618).fract().mul(1.2).add(0.4)
   const dark = EDGE.reduce<F>((sum, { from, wide, taps: all }, i) => {
     const next = EDGE[i + 1], taps = Math.max(3, Math.round(all * share))
+    // no further than where green and blue would have to count the outermost reading less than not at all
+    const far = under ? Math.min(Math.hypot(wide, 2 * under), wide * Math.sqrt(1.5)) : wide, less = 3 * (1 - (wide / far) ** 2)
     for (let t = 0; t < taps; t++) {
-      const at = shadowCoord.xy.add(vogelDiskSample(t, taps, spin).mul(wide).div(span))
+      const at = shadowCoord.xy.add(vogelDiskSample(t, taps, spin).mul(far).div(span))
       const lit = (away: number) => texture(depthTexture, at).compare(shadowCoord.z.sub(about(t).mul(away / (FAR - NEAR)))) as unknown as F
-      sum = sum.add((next ? lit(next.from) : float(1)).sub(lit(from)).div(taps)) as F
+      const part = (next ? lit(next.from) : float(1)).sub(lit(from)).div(taps) as F, still = 1 + less * (1 - (2 * t + 1) / taps)
+      sum = sum.add(under ? part.mul(vec3(1, still, still)) as unknown as F : part) as F
     }
     return sum
-  }, float(0) as F).toVar()
+  }, (under ? vec3(0) : float(0)) as F).toVar()
   const half = float(0.5).sub(odd)
   return dark.add(dark.dFdx().mul(odd.x.dFdx()).mul(half.x)).add(dark.dFdy().mul(odd.y.dFdy()).mul(half.y)).oneMinus().clamp(0, 1)
 })
@@ -178,6 +184,7 @@ export function lamps(scene: THREE.Object3D, softness = 1): Lamps {
   }
   // Views take the first directional light for the key.
   const key = lamp(KEY), rim = lamp(RIM), noise = grain(), { shadow } = key
+  mirrored.set(key, true).set(rim, false)
   key.castShadow = true
   shadow.mapSize.set(2048, 2048)
   shadow.camera.near = NEAR

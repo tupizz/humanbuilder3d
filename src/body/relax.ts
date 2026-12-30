@@ -1,6 +1,5 @@
 /** Evens out the creases that the bones leave around the shoulder: the skin there keeps its own relief and loses the corners. Behind a knee that is far bent it keeps thigh and calf from passing through each other. */
 import { dot, normalize, sub, type Vec3 } from '../person/vec.ts'
-import { blend } from './pose.ts'
 import { bone, PARENTS } from './skeleton.ts'
 
 /** how far round the joint the skin is evened out, metres, for a shoulder that stands THICK or less from the line of the arm */
@@ -165,18 +164,57 @@ export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec
   return area
 }
 
-/** How far each arm is up, 0 to 1, and the way from its armpit into the body. */
-const CHEST = bone('spine_03') * 12, UPPER = [bone('upperarm_l') * 12, bone('upperarm_r') * 12]
-const raised = ({ arms }: Relax, m: Float64Array) => arms.map(({ along, joint, top }, i) => {
-  const turn = (o: number, v: Vec3) => [0, 4, 8].map((r) => m[o + r] * v[0] + m[o + r + 1] * v[1] + m[o + r + 2] * v[2]), place = (o: number, v: Vec3) => turn(o, v).map((c, r) => c + m[o + r * 4 + 3])
-  const arm = turn(UPPER[i], along), down = turn(CHEST, [0, -1, 0]), angle = Math.acos(Math.max(-1, Math.min(1, arm[0] * down[0] + arm[1] * down[1] + arm[2] * down[2])))
-  const a = place(UPPER[i], top), b = place(CHEST, top), to = place(UPPER[i], joint), inward = to.map((v, k) => v - (a[k] + b[k]) / 2), long = Math.hypot(...inward) || 1
-  return { up: ramp((angle - RISES[0]) / (RISES[1] - RISES[0])), inward: inward.map((v) => v / long) }
-})
+/**
+ * The 3x4 matrix that takes each vertex to its place, 12 numbers per vertex; the bones of a vertex come heaviest first. `only` names the vertices wanted.
+ * Most have four bones, and for those a loop over the twelve would take twice as long.
+ */
+export function blend(m: Float64Array, skinIndex: Uint16Array, skinWeight: Float32Array, only: Uint32Array, out: Float64Array = new Float64Array(skinIndex.length * 3)): Float64Array {
+  for (let i = 0; i < only.length; i++) {
+    const v = only[i] * 4, t = v * 3, w = skinWeight[v], x = skinWeight[v + 1], y = skinWeight[v + 2], z = skinWeight[v + 3], a = skinIndex[v] * 12
+    if (z > 0) {
+      const b = skinIndex[v + 1] * 12, c = skinIndex[v + 2] * 12, d = skinIndex[v + 3] * 12
+      out[t] = w * m[a] + x * m[b] + y * m[c] + z * m[d]
+      out[t + 1] = w * m[a + 1] + x * m[b + 1] + y * m[c + 1] + z * m[d + 1]
+      out[t + 2] = w * m[a + 2] + x * m[b + 2] + y * m[c + 2] + z * m[d + 2]
+      out[t + 3] = w * m[a + 3] + x * m[b + 3] + y * m[c + 3] + z * m[d + 3]
+      out[t + 4] = w * m[a + 4] + x * m[b + 4] + y * m[c + 4] + z * m[d + 4]
+      out[t + 5] = w * m[a + 5] + x * m[b + 5] + y * m[c + 5] + z * m[d + 5]
+      out[t + 6] = w * m[a + 6] + x * m[b + 6] + y * m[c + 6] + z * m[d + 6]
+      out[t + 7] = w * m[a + 7] + x * m[b + 7] + y * m[c + 7] + z * m[d + 7]
+      out[t + 8] = w * m[a + 8] + x * m[b + 8] + y * m[c + 8] + z * m[d + 8]
+      out[t + 9] = w * m[a + 9] + x * m[b + 9] + y * m[c + 9] + z * m[d + 9]
+      out[t + 10] = w * m[a + 10] + x * m[b + 10] + y * m[c + 10] + z * m[d + 10]
+      out[t + 11] = w * m[a + 11] + x * m[b + 11] + y * m[c + 11] + z * m[d + 11]
+      continue
+    }
+    for (let c = 0; c < 12; c++) out[t + c] = w * m[a + c]
+    for (let k = v + 1; skinWeight[k] > 0; k++) for (let c = 0, by = skinWeight[k], b = skinIndex[k] * 12; c < 12; c++) out[t + c] += by * m[b + c]
+  }
+  return out
+}
+
+const CHEST = bone('spine_03') * 12, UPPER = [bone('upperarm_l') * 12, bone('upperarm_r') * 12], DOWN: Vec3 = [0, -1, 0]
+/** how far each arm is up, 0 to 1, and the way from its armpit into the body */
+const ups = new Float64Array(2), inward = new Float64Array(6)
+/** One row of a bone turns `v`. */
+const row = (m: Float64Array, o: number, v: Vec3) => m[o] * v[0] + m[o + 1] * v[1] + m[o + 2] * v[2]
+function raise({ arms }: Relax, m: Float64Array): void {
+  for (let i = 0; i < 2; i++) {
+    const { along, joint, top } = arms[i], o = UPPER[i]
+    const angle = Math.acos(Math.max(-1, Math.min(1, row(m, o, along) * row(m, CHEST, DOWN) + row(m, o + 4, along) * row(m, CHEST + 4, DOWN) + row(m, o + 8, along) * row(m, CHEST + 8, DOWN))))
+    // from the middle between where the arm and where the chest take the armpit
+    const into = (r: number) => row(m, o + r, joint) + m[o + r + 3] - (row(m, o + r, top) + m[o + r + 3] + (row(m, CHEST + r, top) + m[CHEST + r + 3])) / 2
+    const x = into(0), y = into(4), z = into(8), long = Math.hypot(x, y, z) || 1
+    ups[i] = ramp((angle - RISES[0]) / (RISES[1] - RISES[0]))
+    inward[i * 3] = x / long
+    inward[i * 3 + 1] = y / long
+    inward[i * 3 + 2] = z / long
+  }
+}
 
 /** Thigh and calf stop at the plane halfway between them. Adds to `offset`; `turns` gets the matrices of these vertices. */
 function apart({ thigh, calf, foot, joints, vertex, share }: Knee, scale: number, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, m: Float64Array, offset: Float32Array, turns: Float64Array): void {
-  const place = (b: number, [x, y, z]: Vec3) => [0, 4, 8].map((r) => m[b * 12 + r] * x + m[b * 12 + r + 1] * y + m[b * 12 + r + 2] * z + m[b * 12 + r + 3]) as Vec3
+  const place = (b: number, p: Vec3): Vec3 => [row(m, b * 12, p) + m[b * 12 + 3], row(m, b * 12 + 4, p) + m[b * 12 + 7], row(m, b * 12 + 8, p) + m[b * 12 + 11]]
   const knee = place(calf, joints[1]), up = normalize(sub(place(thigh, joints[0]), knee)), down = normalize(sub(place(foot, joints[2]), knee))
   const bent = ramp((Math.PI - Math.acos(Math.max(-1, Math.min(1, dot(up, down)))) - MEETS[0]) / (MEETS[1] - MEETS[0]))
   if (!bent) return
@@ -206,15 +244,23 @@ let points = new Float64Array(0), smoothed = [points, points]
 
 /** Adds to `offset`, which moves the skin before the bones do. `turns` holds the blended matrix of every vertex in `read`. */
 export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array, turns = blend(matrices, skinIndex, skinWeight, area.read)): void {
-  const { read, vertex, share, relief, spread, side, pit, scale } = area, lift = raised(area, matrices)
+  const { read, vertex, share, relief, spread, side, pit, scale } = area
+  raise(area, matrices)
   if (points.length < read.length * 3) {
     points = new Float64Array(read.length * 3)
     smoothed = [new Float64Array(points.length), new Float64Array(points.length)]
   }
-  for (let i = 0; i < spread.length; i++) offset[vertex[(i / 3) | 0] * 3 + (i % 3)] += spread[i] * lift[side[(i / 3) | 0]].up
-  for (let i = 0; i < read.length; i++) {
+  for (let i = 0, l = 0; i < vertex.length; i++, l += 3) {
+    const v = vertex[i] * 3, up = ups[side[i]]
+    offset[v] += spread[l] * up
+    offset[v + 1] += spread[l + 1] * up
+    offset[v + 2] += spread[l + 2] * up
+  }
+  for (let i = 0, l = 0; i < read.length; i++, l += 3) {
     const v = read[i] * 3, t = v * 4, x = positions[v] + offset[v], y = positions[v + 1] + offset[v + 1], z = positions[v + 2] + offset[v + 2]
-    for (let r = 0; r < 3; r++) points[i * 3 + r] = turns[t + r * 4] * x + turns[t + r * 4 + 1] * y + turns[t + r * 4 + 2] * z + turns[t + r * 4 + 3]
+    points[l] = turns[t] * x + turns[t + 1] * y + turns[t + 2] * z + turns[t + 3]
+    points[l + 1] = turns[t + 4] * x + turns[t + 5] * y + turns[t + 6] * z + turns[t + 7]
+    points[l + 2] = turns[t + 8] * x + turns[t + 9] * y + turns[t + 10] * z + turns[t + 11]
   }
   smoothed[0].set(points)
   const smooth = even(area, smoothed[0], smoothed[1])
@@ -224,9 +270,9 @@ export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Arr
     const p = e * j - f * h, q = f * g - d * j, r = d * h - e * g, whole = a * p + b * q + c * r
     const help = (share[i] * Math.min(1, Math.max(0, (whole - 0.05) / 0.2))) / whole
     if (!(help > 0)) continue
-    const { up, inward } = lift[side[i]], keep = 1 - up, deep = up * pit[i] * DEPTH * scale
+    const up = ups[side[i]], to = side[i] * 3, keep = 1 - up, deep = up * pit[i] * DEPTH * scale
     const l = i * 3, u = relief[l] * keep, v = relief[l + 1] * keep, w = relief[l + 2] * keep, o = vertex[i] * 3
-    const x = (smooth[l] + a * u + b * v + c * w + inward[0] * deep - points[l]) * help, y = (smooth[l + 1] + d * u + e * v + f * w + inward[1] * deep - points[l + 1]) * help, z = (smooth[l + 2] + g * u + h * v + j * w + inward[2] * deep - points[l + 2]) * help
+    const x = (smooth[l] + a * u + b * v + c * w + inward[to] * deep - points[l]) * help, y = (smooth[l + 1] + d * u + e * v + f * w + inward[to + 1] * deep - points[l + 1]) * help, z = (smooth[l + 2] + g * u + h * v + j * w + inward[to + 2] * deep - points[l + 2]) * help
     offset[o] += p * x + (c * h - b * j) * y + (b * f - c * e) * z
     offset[o + 1] += q * x + (a * j - c * g) * y + (c * d - a * f) * z
     offset[o + 2] += r * x + (b * g - a * h) * y + (a * e - b * d) * z

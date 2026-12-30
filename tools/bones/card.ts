@@ -2,7 +2,7 @@
  * What joints and weights take on the graphics card, whether another person needs another shader program for them, and whether people look the same in every commit.
  *   node tools/bones/card.ts <folder> <commit>    draws, counts and takes the pictures; `.` stands for the files as they are now
  *   node tools/bones/card.ts <folder>             compares what is in the folder; ends with 1 when a program is added, something complains, or a picture differs by more than an edge
- * ONLY='people gl' takes the runs whose name fits, so that several can go at once: people, near, studio and crowd, each on gpu and gl.
+ * ONLY='people gl' takes the runs whose name fits, so that several can go at once: people, near, studio and crowd, and every kind of hair in locks, coils and faces, each on gpu and gl.
  * Without a graphics card the counts, bytes and formats are the same, and times mean nothing; SO_NA_FOTO=0 keeps the pictures large on the machine of the agents.
  */
 import { execFileSync } from 'node:child_process'
@@ -17,7 +17,7 @@ import type { Told } from './card/page.ts'
 interface Result { run: string; commit: string; backend: string; browser: string; asked: { bones: Record<string, number>; buffers: number }; told: Omit<Told, 'pictures'>; problems: string[] }
 const [folder, commit] = process.argv.slice(2)
 if (!folder) throw new Error('node tools/bones/card.ts <folder> [commit]')
-const RUNS = ['gpu', 'gl'].flatMap((card) => ['people', 'near', 'studio', 'crowd'].map((how) => ({ how, card, name: `${how} ${card}` }))).filter(({ name }) => new RegExp(process.env.ONLY ?? '').test(name))
+const RUNS = ['gpu', 'gl'].flatMap((card) => ['people', 'near', 'studio', 'crowd', 'locks', 'coils', 'faces'].map((how) => ({ how, card, name: `${how} ${card}` }))).filter(({ name }) => new RegExp(process.env.ONLY ?? '').test(name))
 const copies = resolve('out', `card-${process.pid}`), label = commit === '.' ? 'now' : commit, say = (o: object) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ')
 /** The library as it is in a commit, with the page of today. */
 async function serve(commit: string) {
@@ -129,9 +129,11 @@ if (commit) {
       for (const file of files.filter((f) => f.startsWith(`${at}-`) && f.endsWith('-now.png'))) {
         const old = file.replace(/now\.png$/, `${was.commit}.png`)
         if (!existsSync(`${folder}/${old}`)) { console.log(`  ${file}: NO PICTURE from ${was.commit}`); bad = true; continue }
-        const d = differ(pixels(`${folder}/${old}`), pixels(`${folder}/${file}`)), off = d.colors < 500 || d.much > d.of * 0.0005 || d.mean > 0.25
+        const [a, b] = [old, file].map((f) => pixels(`${folder}/${f}`)), d = differ(a, b), wide = readFileSync(`${folder}/${file}`).readUInt32BE(16), off = d.colors < 500 || d.much > d.of * 0.0005 || d.mean > 0.25
         console.log(`  ${file.replace('-now.png', '').padEnd(34)} ${d.any} of ${d.of} pixels differ, ${d.much} by more than 32 of 255, the worst by ${d.most}, mean ${d.mean.toFixed(4)}, ${d.colors} colors${off ? '  NOT THE SAME' : ''}`)
         bad ||= off
+        // where they differ, eight times as bright, for whoever has to look
+        writePng(`${folder}/${file.replace(/now\.png$/, 'differs.png')}`, wide, a.length / 3 / wide, Buffer.from(a.map((v, i) => Math.min(255, Math.abs(v - b[i]) * 8))))
       }
     }
   }

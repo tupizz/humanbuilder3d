@@ -3,7 +3,7 @@
  *   node tools/crowd/film.ts street <folder> <out.mp4> [seconds] [people]     people who stand, start, walk and stop, near to far
  *   node tools/crowd/film.ts acts <folder> <out.mp4> [seconds] [people]       crouching, lifting and putting down
  *   node tools/crowd/film.ts time <folder> <out.json> [frames] [100,500,1000] ms of a frame and draw calls
- * A picture file instead of a film keeps the single moment `seconds`.
+ * A picture file instead of a film keeps the single moment `seconds`. One more word at the end goes into the address of the page: '&gl' draws with WebGL 2.
  */
 import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -27,7 +27,7 @@ try {
   if (kind === 'time') {
     const results = []
     for (const n of people.split(',')) for (const [name, extra] of [['both nets', ''], ['the bigger net for all', '&swap=0']]) {
-      await open(n, extra)
+      await open(n, extra + more)
       results.push({ nets: name, ...(await page.evaluate((frames) => window.stage.time(frames), +amount)) })
       console.log(JSON.stringify(results.at(-1)))
     }
