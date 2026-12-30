@@ -78,6 +78,7 @@
  "src/head/gaze.test.ts": 5.9,
  "src/three/mixer.test.ts": 5.8,
  "src/person/profile.test.ts": 5.6,
+ "src/render/ribboned.test.ts": 4.8,
  "src/motion/restart.test.ts": 4.7,
  "src/person/pattern.test.ts": 3.9,
  "src/crowd/lists.test.ts": 3,
