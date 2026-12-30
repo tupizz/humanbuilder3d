@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu'
 import type { Move } from './lidded.ts'
 import {
-  abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, exp2, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
+  abs, asin, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, exp2, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
   normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenCoordinate, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
 import { bone } from '../body/skeleton.ts'
@@ -16,6 +16,7 @@ import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
 import { offSurface } from './off.ts'
+import { read as pointOf, ribboned, type Spans } from './ribboned.ts'
 import { isShadow, pixelsPerMeter, tallOf } from './seen.ts'
 
 type F = THREE.Node<'float'>
@@ -165,9 +166,9 @@ const HEAD = bone('head'), middle = new THREE.Vector3()
 const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) as unknown as { setInterpolation(type: string, sampling: string): T }).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID)
 
 /** What a drawing of hair knows of its person, in numbers that may change while it is shown. `soft` and `least` choose the shader itself. */
-interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; shade: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number>; tied: F }
+interface Dye { rgb: V3; root: V3; reach: F; white: V3; grey: F; gloss: F; floor: F; shade: F; wide: THREE.UniformNode<'float', number>; firm: THREE.UniformNode<'float', number>; tied: F; spans: Spans<THREE.UniformNode<'vec4', THREE.Vector4>> }
 
-function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wide, firm, tied }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>, blended: boolean) {
+function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wide, firm, tied, spans }: Dye, least: number, soft: boolean, skull: ReturnType<typeof blocker>, blended: boolean) {
   const material = new HairMaterial()
   material.skull = skull
   material.side = THREE.DoubleSide
@@ -181,7 +182,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   material.blendDst = blended ? THREE.OneMinusSrcAlphaFactor : THREE.ZeroFactor
   material.blendSrcAlpha = THREE.ZeroFactor
   material.blendDstAlpha = THREE.OneFactor
-  const hair = attribute<'vec4'>('hair', 'vec4'), depth = attribute<'vec3'>('depth', 'vec3')
+  const { hair, depth, own: random } = pointOf(spans)
   // `normal` carries the direction of the fibre and `tangent` the way out of the hair, so skinning turns both.
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
   const view = eye.sub(positionLocal)
@@ -189,7 +190,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   // Seen along its length a lock lies on the hair below, or it would stand up as a card.
   const lying = smoothstep(...ALONG, abs(dot(normalLocal.normalize(), view.normalize()))).mul(step(hair.y, Column.wisp + 0.5)).max(flat)
   const across = cross(normalLocal.normalize(), mix(view.normalize(), tangentLocal.xyz, lying)).normalize()
-  const roll = fract(attribute<'vec4'>('tangent', 'vec4').w.mul(43.7)).sub(0.5).mul(2 * ROLL).mul(step(hair.y, Column.wisp + 0.5)).mul(smoothstep(0.08, 0.35, hair.w))
+  const roll = fract(random.mul(43.7)).sub(0.5).mul(2 * ROLL).mul(step(hair.y, Column.wisp + 0.5)).mul(smoothstep(0.08, 0.35, hair.w))
     // Hair pulled tight has a smooth outline, so there its locks stay flat.
     .mul(mix(1, smoothstep(...OUTLINE, abs(dot(tangentLocal.xyz, view.normalize()))).mul(1 - EDGED).add(EDGED), tied))
   const side = across.add(cross(across, normalLocal.normalize()).mul(roll))
@@ -223,7 +224,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   const N = inside(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz as V3).normalize()
   const lean = lock.a.sub(128 / 255).mul(Math.PI)
   const over = cross(T, positionViewDirection).normalize()
-  const told = inside(depth as V3), mean = told.x.mul(shade), less = told.y.mul(shade), aged = told.z
+  const told = inside(depth), mean = told.x.mul(shade), less = told.y.mul(shade), aged = told.z
   material.fibre = {
     tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
     out: N as V3, mean, less, gloss: smoothstep(0.35, 0.9, hair.w).mul(WORN).max(aged).oneMinus().mul(gloss), inner: aged.mul(INNER).oneMinus() as F, floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
@@ -231,7 +232,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   }
   material.normalNode = N
 
-  const own = varying(attribute<'vec4'>('tangent', 'vec4').w)
+  const own = varying(random)
   // White hairs are whole hairs; from afar their share is what remains.
   // Of the last few that keep their colour each would lie alone on the white, like a crack.
   const share = mix(clamp(own.mul(0.6).add(0.7).mul(grey), 0, 1), 1, smoothstep(0.85, 0.95, grey))
@@ -267,8 +268,8 @@ export interface HairDye { skull: ReturnType<typeof blocker>; parts: Partial<Rec
 
 /** `kinds` says of each material whether it is blended. */
 function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typeof blocker>) {
-  const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, shade, wide, firm, tied] = [1, 0, 1, 0, 1, 1, 1, 0].map((v) => uniform(v))
-  const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, shade, wide, firm, tied }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
+  const [rgb, root, white] = [0, 0, 0].map(() => uniform(new THREE.Color())), [reach, grey, gloss, floor, shade, wide, firm, tied] = [1, 0, 1, 0, 1, 1, 1, 0].map((v) => uniform(v)), spans = { hair: uniform(new THREE.Vector4()), depth: uniform(new THREE.Vector4()) }
+  const make = (blended: boolean) => ribbonMaterial({ rgb: rgb as unknown as V3, root: root as unknown as V3, white: white as unknown as V3, reach, grey, gloss, floor, shade, wide, firm, tied, spans }, name === 'lashes' ? LASH_END : 0, soft, skull, blended)
   const materials = kinds.map(make)
   let worn: HairData['spec']
   return {
@@ -278,8 +279,10 @@ function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typ
       if (name !== 'beard') white.value.setRGB(...amongDark(worn, share))
       shade.value = shadeOf(name, { ...worn, grey: share })
     },
-    wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>) {
+    wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>, { hair, depth }: Spans) {
       worn = spec
+      spans.hair.value.set(...hair)
+      spans.depth.value.set(...depth)
       rgb.value.setRGB(...colors[name])
       root.value.setRGB(...(name === 'head' ? colors.root : colors[name]))
       white.value.setRGB(...(name === 'beard' ? colors.grizzle : colors.white))
@@ -306,19 +309,6 @@ export interface HairObject {
   dispose(): void
 }
 
-function ribbonGeometry(r: Ribbons) {
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(r.positions, 3))
-  g.setAttribute('normal', new THREE.BufferAttribute(r.tangents, 3))
-  g.setAttribute('tangent', new THREE.BufferAttribute(r.mass, 4))
-  g.setAttribute('hair', new THREE.BufferAttribute(r.hair, 4))
-  g.setAttribute('depth', new THREE.BufferAttribute(r.depth, 3))
-  g.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(r.skinIndex, 4))
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(r.skinWeight, 4))
-  g.setIndex(new THREE.BufferAttribute(r.indices, 1))
-  return g
-}
-
 /** The meshes of one person's hair. `skeleton` makes them follow the body; without it they are a rigid part of what holds them. */
 export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleton: THREE.Skeleton; bindMatrix: THREE.Matrix4 }, head?: Skull, before?: HairDye): HairObject {
   const { skull, parts: left } = before ?? { skull: blocker(), parts: {} }, parts: HairDye['parts'] = {}
@@ -334,9 +324,10 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
     if (!same) old?.materials.forEach((m) => m.dispose())
     if (!indices.length) continue
     const dye = same ? old : dyed(name, soft, kinds, skull), { wide, firm, materials } = dye, far = farOf[name]
-    dye.wear(data)
+    // what the lids do to the lashes is added up on the CPU (lidded.ts)
+    const { geometry, spans } = ribboned(data.parts[name], name === 'lashes')
+    dye.wear(data, spans)
     parts[name] = dye
-    const geometry = ribbonGeometry(data.parts[name])
     if (kinds.length > 1) for (const [start, end, which] of [[0, ropes, 0], [ropes, stubble, 1], [stubble, singles, 0], [singles, indices.length, 1]]) if (end > start) geometry.addGroup(start, end - start, which)
     const worn = kinds.length > 1 ? materials : materials[0]
     const mesh: THREE.Mesh = skeleton ? new THREE.SkinnedMesh(geometry, worn) : new THREE.Mesh(geometry, worn)
