@@ -774,6 +774,8 @@ export class People {
   /** From now on `source` leads, with a foot that lands in `lands` seconds if one is about to. It says the present moment; what the body does differently dies away, and with it, where the arms `hang` by what they have, the way we kept them off the body. */
   private change(source: Source, dt: number, lands = 0, hangs = false) {
     const now = source.look(), stood = this.prints(), f = this.frame
+    // hands that still lie on the knees of somebody who comes up go on from where they are
+    if (this.acting?.piece.kind === 'crouch') for (const s of SIDES) if (this.holds[s]) this.clear.off(s, this.body, this.bodyWas, dt)
     // the arms of the gait are out of the body's way already: from here on that is ours to hold, and not to die away with the rest
     if (this.source === this.walking) this.clear.take(this.gait.clear, this.own ? this.yields() : 0, this.body, this.bodyWas, dt)
     else if (source === this.walking) this.clear.give(now.state === 'stand' ? undefined : this.gait.clear, this.body, this.bodyWas, now.body, dt)
