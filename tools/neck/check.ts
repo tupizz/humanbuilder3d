@@ -39,7 +39,7 @@ for (let seed = from; seed < from + people; seed++) {
   for (let i = 1; i < w.worn.positions.length; i += 3) crown = Math.max(crown, w.worn.positions[i])
   note('crown off the stature, mm', Math.abs(crown - person.height) * 1000, seed)
   note('head larger than the model, %', Math.abs(w.size - 1) * 100, seed)
-  plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) note('colour step at the cut', Math.abs(w.paint.body.color[v * 3 + k] - w.paint.head.color[i * 3 + k]), seed) })
+  plan.cut.forEach((v, i) => { for (let k = 0; k < 3; k++) note('colour step at the cut', Math.abs(w.paint.body.color[v * 3 + k] - w.paint.head.color[i * 3 + k]), seed); note('step of the bend at the cut, 1/m', Math.abs(w.paint.body.bend[v] - w.paint.head.bend[i]), seed) })
   const lengths = (p: Float32Array) => atNeck.map(([key]) => { const a = Math.floor(key / 1e5) * 3, b = (key % 1e5) * 3; return Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]) })
   let still: number[] = []
   for (const turn of [0, 60, -60]) {
