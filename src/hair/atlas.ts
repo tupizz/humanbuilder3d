@@ -5,7 +5,7 @@ import { Column } from './strand.ts'
 
 export interface Mips { width: number; height: number; levels: { width: number; height: number; data: Uint8Array }[] }
 
-export const ATLAS_COLUMNS = 17
+export const ATLAS_COLUMNS = 18
 const WIDE = 128, TALL = 512
 /** samples per texel, across and along */
 const SX = 3, SY = 2
@@ -184,6 +184,23 @@ function fringe(random: Rng, count: number): Hair[] {
   })
 }
 
+/** A few hairs of a beard: they start scattered, close to thin bunches and end one bunch after another, with gaps between them all the way, so the patch has no outline of its own. Stands for 4 by 20 mm. */
+function whiskers(random: Rng, count: number): Hair[] {
+  const bunches = Array.from({ length: 6 }, (_, i) => ({ x: 0.1 + (0.8 * (i + 0.15 + 0.7 * random.next())) / 6, from: 0.02 + random.next() * 0.22, to: 0.6 + random.next() * 0.37, lean: random.normal() * 0.05, bend: random.normal() * 0.05, z: random.next(), shade: random.next() }))
+  return Array.from({ length: count }, (_, i) => {
+    const b = bunches[i % bunches.length], off = random.normal() * 0.04, from = b.from + random.next() * 0.16, to = b.to - random.next() ** 2 * 0.25, z = random.next(), own = 0.65 * b.shade + 0.35 * random.next()
+    return {
+      samples: 1000, half: 0.0065, shade: own,
+      at(t, out) {
+        const v = from + (to - from) * t
+        out[0] = Math.max(0.03, Math.min(0.97, b.x + off * (1 - 0.8 * v) + b.lean * v + b.bend * v * v))
+        out[1] = 0.32 + 0.4 * b.z + 0.28 * z
+        out[2] = v
+      },
+    }
+  })
+}
+
 /** Hair of one or two millimetres, with no border to the patch: the stubs thin out towards all its sides. Stands for 10 by 10 mm. */
 function stubble(random: Rng, count: number): Hair[] {
   return Array.from({ length: count }, () => {
@@ -271,5 +288,6 @@ export function lockAtlas(): Mips {
   bake(data, Column.ringlet, ringlet(random, 95, 1))
   bake(data, Column.mirrored, ringlet(random, 95, -1))
   bake(data, Column.fringe, fringe(random, 24))
+  bake(data, Column.whisker, whiskers(random, 42))
   return mips(WIDE * ATLAS_COLUMNS, TALL, data)
 }

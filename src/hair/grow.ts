@@ -455,7 +455,10 @@ function growLong(g: Growth): Strand[] {
     if (astray(points, l.q) || ((column === Column.thin || column === Column.wisp) && overEar(g, points))) continue
     // What does not reach the line where the hair is cut runs out thin, or its end would show as a square.
     const cut = spec.level !== null && points[points.length - 1][1] < chin + (spec.level + 7) / 1000
-    push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : full ? 0.25 : cut || scalp.bangs(l.q) ? 0.5 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + (width > 6 ? 0.3 : 0.55) * (random.next() - 0.5), undefined, scalp.bangs(l.q) ? random.range(6, 16) : cut ? random.range(10, 32) : Math.min(0.4 * l.length, random.range(45, 90)))
+    const shade = (width > 6 ? 0.3 : 0.55) * (random.next() - 0.5), ends = scalp.bangs(l.q) ? random.range(6, 16) : cut ? random.range(10, 32) : Math.min(0.4 * l.length, random.range(45, 90))
+    // The few that start at the low corner of the hairline stand off by themselves and leave a step at the temple.
+    if (full && whisker(spec, l.q) > 0.3) continue
+    push(column >= Column.coil ? points : round(points), width, column, column === Column.curl ? 1 - l.length / (width * 5) : curly ? Math.max(0, 1 - l.length / (width * 6.6)) : 0, curly ? 0.8 : full ? 0.25 : cut || scalp.bangs(l.q) ? 0.5 : 0.3, 0.5 + 0.2 * drift(noise + 9, l.q, 16) + shade, undefined, ends)
     // Bends show on the outside and beside the face; what lies under at the back needs fewer points.
     if (!curly) out[out.length - 1].slack = l.rank > 0.55 || l.q[2] > 10 ? 0.45 : l.rank < 0.35 ? 2 : 1
   }
@@ -620,28 +623,33 @@ function mended(g: Growth, strands: Strand[]): Strand[] {
     if (s.column >= Column.hair || scalp.local([s.points[s.points.length - 3], s.points[s.points.length - 2], s.points[s.points.length - 1]])[2] > -100) return true
     return !kinks(pathOf(s), g.at.chin[1], 0.92, (p) => { const q = scalp.local(p); return Math.abs(q[0]) > 60 && q[1] > -150 })
   })
-  const all = strands.flatMap((s) => (s.column < Column.hair && s.width > 0.001 ? [{ s, path: pathOf(s), local: pathOf(s).map((p) => scalp.local(p)) }] : [])), added: Strand[] = []
+  const hung = (s: Strand, path = pathOf(s)) => ({ s, path, local: path.map((p) => scalp.local(p)) }), all = strands.filter((s) => s.column < Column.hair && s.width > 0.001).map((s) => hung(s)), added: Strand[] = []
   type Hung = (typeof all)[number]
   /** where along a lock, 0..1, it passes a level on its way down */
   const passes = ({ local }: Hung, level: number) => { const i = local.findIndex((b, k) => k > 0 && b[1] <= level && local[k - 1][1] > level); return i < 1 ? undefined : { i, f: (local[i - 1][1] - level) / (local[i - 1][1] - local[i][1]) } }
   const along = (path: V3[], t: number) => { const j = Math.min(path.length - 1.001, t * (path.length - 1)), a = Math.floor(j); return lerpTo(path[a], path[a + 1], j - a) }
-  for (const side of [-1, 1]) for (const level of [40, 25, 10, -5, -20, -35]) {
-    const row = all.flatMap((l) => { const at = passes(l, level); if (!at) return []; const b = lerpTo(l.local[at.i - 1], l.local[at.i], at.f); return b[0] * side > 40 && b[2] > -40 ? [{ l, z: b[2], half: l.s.width * 1000 * 0.8 }] : [] }).sort((a, b) => b.z + b.half - a.z - a.half)
-    let last = row[0]
-    for (const next of row.slice(1)) {
-      const gap = last.z - last.half - next.z - next.half
-      if (gap > 0.3 && gap < 30) {
-        const count = Math.ceil(gap / 9)
-        for (let k = 1; k <= count; k++) {
-          const points = Array.from({ length: 16 }, (_, i) => lerpTo(along(last.l.path, i / 15), along(next.l.path, i / 15), k / (count + 1)))
-          for (const p of points.slice(1)) field.clear(p, 0.002)
-          smooth(points)
-          const s: Strand = { ...last.l.s, points: points.flat(), width: (gap / count + 5) / 2000, column: Column.full, random: lerp(last.l.s.random, next.l.s.random, k / (count + 1)) + 0.1 * (random.next() - 0.5), slack: 0.45 }
-          added.push(s)
-          all.push({ s, path: points, local: points.map((p) => scalp.local(p)) })
+  for (const side of [-1, 1]) {
+    const here = all.filter(({ local }) => local.some((b) => b[0] * side > 40))
+    for (const level of [70, 55, 40, 25, 10, -5, -20, -35]) {
+      const row = here.flatMap((l) => { const at = passes(l, level); if (!at) return []; const b = lerpTo(l.local[at.i - 1], l.local[at.i], at.f); return b[0] * side > 40 && b[2] > -40 ? [{ l, z: b[2], half: l.s.width * 1000 * 0.8 }] : [] }).sort((a, b) => b.z + b.half - a.z - a.half)
+      let last = row[0]
+      for (const next of row.slice(1)) {
+        const gap = last.z - last.half - next.z - next.half
+        if (gap > 0.3 && gap < 30) {
+          const count = Math.ceil(gap / 9)
+          for (let k = 1; k <= count; k++) {
+            const points = Array.from({ length: 16 }, (_, i) => lerpTo(along(last.l.path, i / 15), along(next.l.path, i / 15), k / (count + 1)))
+            for (const p of points.slice(1)) field.clear(p, 0.002)
+            smooth(points)
+            const s: Strand = { ...last.l.s, points: points.flat(), width: (gap / count + 5) / 2000, column: Column.full, random: lerp(last.l.s.random, next.l.s.random, k / (count + 1)) + 0.1 * (random.next() - 0.5), slack: 0.45 }
+            added.push(s)
+            const lock = hung(s, points)
+            here.push(lock)
+            all.push(lock)
+          }
         }
+        if (next.z - next.half < last.z - last.half) last = next
       }
-      if (next.z - next.half < last.z - last.half) last = next
     }
   }
   // What slides off the shoulder to the back comes nearly straight at someone who stands behind, turns its edge there and opens a slit onto the dark side of the hair in front.
@@ -661,7 +669,7 @@ function mended(g: Growth, strands: Strand[]): Strand[] {
 /** mm below the ears where long hair leaves the shoulder for the back */
 const SLIDES = -108
 
-/** Without the few locks that hang by themselves before all others, with a slit of skin behind them. */
+/** Without the few locks that hang by themselves before all others, with a slit of skin behind them wider than `mended` fills. */
 function closed(g: Growth, strands: Strand[]): Strand[] {
   const paths = strands.map((s) => (s.column < Column.hair ? Array.from({ length: s.points.length / 3 }, (_, i) => g.scalp.local([s.points[i * 3], s.points[i * 3 + 1], s.points[i * 3 + 2]])) : []))
   const alone = new Set<number>()
@@ -675,7 +683,7 @@ function closed(g: Growth, strands: Strand[]): Strand[] {
     let ahead = 0
     for (let k = 0; k < Math.min(12, cross.length - 1) && ahead < 30; k++) {
       ahead += 2 * cross[k].half
-      if (cross[k].z - cross[k].half - cross[k + 1].z - cross[k + 1].half > 1) for (let m = 0; m <= k; m++) alone.add(cross[m].which)
+      if (cross[k].z - cross[k].half - cross[k + 1].z - cross[k + 1].half > 25) for (let m = 0; m <= k; m++) alone.add(cross[m].which)
     }
   }
   return strands.filter((_, i) => !alone.has(i))
