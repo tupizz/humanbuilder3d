@@ -11,6 +11,7 @@ import { atEase } from '../../src/life/ease.ts'
 import type { Measures } from '../../src/person/measure.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
 import type { Near } from './near.ts'
+import { WALKING } from './walking.ts'
 
 /** A checkout whose `src/motion` holds the recorded movement, such as this one; without it people only stand still. */
 const ENGINE = process.env.CROWD_ENGINE
@@ -334,8 +335,8 @@ function finished(name: string, cut: Cut, rig: Rig): Made {
 }
 const backwards = (c: Cut): Cut => ({ ...c, list: [...c.list].reverse(), gone: [...c.gone].reverse(), down: { l: [...c.down.l].reverse(), r: [...c.down.r].reverse() }, box: c.box && [...c.box].reverse() })
 
-/** The clips of one person. `rate` is frames in a second of what moves; who only breathes needs a third. */
-export function moves(who: Near, rate = 30): Made[] {
+/** The clips of one person. `rate` is frames in a second of what moves; who only breathes needs a third. `walking` films WALKING and nothing else: nobody runs, crouches, lifts or climbs. */
+export function moves(who: Near, rate = 30, walking = false): Made[] {
   const { whole, person, rest } = who
   if (!engine) return [{ name: 'pose', frames: 1, seconds: 0, loops: true, metres: 0, left: [[0, 0]], right: [[0, 0]], list: [frameOf(forward(rest, grounded(whole.measures, atEase(person))))] }]
   const rig = engine.createRig(whole.measures) as Rig, slow = rate / 3, film = new Film(who), clips: [string, Cut][] = []
@@ -359,7 +360,7 @@ export function moves(who: Near, rate = 30): Made[] {
   const rested = film.now
   let t = rested
   film.tell({ action: 'walk' }).go(3)
-  for (const [name, c] of [['walk-slow', { action: 'walk', speed: pace * 0.72 }], ['walk-fast', { action: 'walk', speed: pace * 1.28 }], ['run', { action: 'run' }]] as const) {
+  for (const [name, c] of [['walk-slow', { action: 'walk', speed: pace * 0.72 }], ['walk-fast', { action: 'walk', speed: pace * 1.28 }], ...(walking ? [] : [['run', { action: 'run' }]] as const)] as const) {
     t = film.now
     film.tell(c).go(2.5)
     const gait = cycle(film, t + 2.5, rate), n = gait.list.length
@@ -379,7 +380,7 @@ export function moves(who: Near, rate = 30): Made[] {
     clips.push([name, joined(stretch(film, start, end + OVER, rate, foot(start)), loop, rests)])
   }
   stop('stop', halt, rested, walk)
-  stop('stop-run', sprint, film.now, run)
+  if (!walking) stop('stop-run', sprint, film.now, run)
 
   // 2. the first step, once with each foot: the weight goes to the other one first
   const start = (name: string, begin: number) => {
@@ -395,6 +396,9 @@ export function moves(who: Near, rate = 30): Made[] {
     const first = SIDES.reduce((x, y) => (film.ticks.findIndex((q, i) => i > (begin + 1) * TICK && !q.down[x]) <= film.ticks.findIndex((q, i) => i > (begin + 1) * TICK && !q.down[y]) ? x : y))
     start(first === 'l' ? 'start-left' : 'start-right', begin + 0.6)
   }
+
+  const finish = (list: [string, Cut][]) => list.map(([name, c]) => finished(name, /^(start|stop|stairs)/.test(name) ? calmed(c, rate, name === 'stop-run' ? KNEE.run : KNEE.walk) : c, rig))
+  if (walking) return finish(clips.filter(([name]) => WALKING.includes(name)))
 
   // 3. down on the haunches, there, and up again
   const low = film.now
@@ -421,7 +425,7 @@ export function moves(who: Near, rate = 30): Made[] {
     while (own.climbed < STEADY && own.now < 60) own.go(0.1)
     clips.push([`stairs-${direction}`, climb(own, rate)])
   }
-  return clips.map(([name, c]) => finished(name, /^(start|stop|stairs)/.test(name) ? calmed(c, rate, name === 'stop-run' ? KNEE.run : KNEE.walk) : c, rig))
+  return finish(clips)
 }
 /** One turn on the stairs, as soon as they are climbed steadily. */
 function climb(film: Film, rate: number): Cut {
