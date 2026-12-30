@@ -92,7 +92,7 @@ const FROM = [35, 60, 90].flatMap((a) => [a, -a])
 const hiding = new Set<number>([Column.full, Column.lock, Column.thin, Column.wisp, Column.coil, Column.curl, Column.ringlet, Column.mirrored])
 
 /** What share of an ear somebody sees who looks from `angle`, by a picture of it in points of 2 mm: with the given share of the hair, each lock `wide` times as wide. */
-function earInSight({ head, hair }: ReturnType<typeof make>, angle: number): (share: number, wide: number) => number {
+export function earInSight({ head, hair }: ReturnType<typeof make>, angle: number): (share: number, wide: number) => number {
   const cell = 0.002, w = 150, h = 170, a = (angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), [ox, oy, oz] = head.origin
   const seen = (x: number, y: number, z: number) => [w / 2 + ((x - ox) * c - (z - oz) * s) / cell, h / 2 - (y - oy) / cell, (x - ox) * s + (z - oz) * c]
   const fill = (p: number[], q: number[], r: number[], hit: (at: number, near: number) => void) => {

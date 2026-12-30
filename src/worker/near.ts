@@ -1,6 +1,7 @@
 /** Somebody a little different from the person who is made, fast enough to follow a finger: a body and a face of their own, in the hair and the clothes they already wear. */
 import type { Pose } from '../body/pose.ts'
 import type { SkinData } from '../body/skin.ts'
+import { everyShare, type Anchors } from '../clothes/drape.ts'
 import type { Outfit } from '../clothes/outfit.ts'
 import type { HairData } from '../hair/build.ts'
 import type { Base } from '../head/base/face.ts'
@@ -24,8 +25,8 @@ export interface Near {
 const APART = 0.012, HEARD = 6
 
 interface Carried { from: Float32Array; on: Uint16Array; share: Float32Array }
-/** `start` tells where in `on` and `share` what each point of the cloth listens to begins */
-interface Clothes { from: Float32Array; start: Uint32Array; on: Uint16Array; share: Float32Array }
+/** where both garments lie, shirt first, and what the points of each listen to */
+interface Clothes { from: Float32Array; anchors: Anchors[] }
 /** `skin` is the body, the head and the shirt, which hair lies on alike */
 export interface Held { skin: Float32Array; points: Uint32Array; hair: Partial<Record<HairPart, Carried>>; clothes?: Clothes }
 
@@ -49,11 +50,12 @@ function between(fitted: Fitted[], build: number): [Fitted, Fitted, number] {
 }
 const blend = (a: Float32Array, b: Float32Array, t: number) => a.map((v, i) => v + t * (b[i] - v))
 /** `bare` holds at least the points of the body. */
-function carried({ from, start, on, share }: Clothes, skin: Float32Array, bare: Float32Array): Float32Array {
+function carried({ from, anchors }: Clothes, skin: Float32Array, bare: Float32Array): Float32Array {
   const to = new Float32Array(from)
-  for (let i = 0; i < start.length - 1; i++) for (let a = start[i]; a < start[i + 1]; a++) {
-    const v = on[a] * 3, w = share[a]
-    for (let k = 0; k < 3; k++) to[i * 3 + k] += w * (bare[v + k] - skin[v + k])
+  let first = 0
+  for (const own of anchors) {
+    everyShare(own, (i, v, share) => { const w = Math.fround(share); for (let k = 0; k < 3; k++) to[(first + i) * 3 + k] += w * (bare[v * 3 + k] - skin[v * 3 + k]) })
+    first += own.start.length - 1
   }
   return to
 }
@@ -82,12 +84,7 @@ export function hold(whole: Shape, parts: Record<HairPart, { positions: Float32A
   return { skin, points: Uint32Array.from(points), hair, clothes: outfit && worn(outfit) }
 }
 
-function worn({ shirt, trousers }: Outfit): Clothes {
-  const anchors = [...shirt.from, ...trousers.from], start = new Uint32Array(anchors.length + 1)
-  anchors.forEach((a, i) => (start[i + 1] = start[i] + a.length))
-  const all = anchors.flat()
-  return { from: joined(shirt.positions, trousers.positions), start, on: Uint16Array.from(all, ([v]) => v), share: Float32Array.from(all, ([, w]) => w) }
-}
+const worn = ({ shirt, trousers }: Outfit): Clothes => ({ from: joined(shirt.positions, trousers.positions), anchors: [shirt.from, trousers.from] })
 
 function joined(a: Float32Array, b: Float32Array): Float32Array {
   const all = new Float32Array(a.length + b.length)

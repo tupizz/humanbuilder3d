@@ -4,17 +4,14 @@ import { expect, test, vi } from 'vitest'
 import { createPerson } from '../index.ts'
 import { soon, box, settled, somebody, steps, takes, hung } from './testing-box.ts'
 
-test.each([
-  ['somebody else', (i: number) => [createPerson({ seed: 20 + i })] as const],
-  ['another shirt', (i: number) => [{}, { shirt: ['#7a2e2e', '#54677f', '#2e7a4a'][i] }] as const],
-])('a change that another one took the place of leaves nothing behind while the box is up: %s', { timeout: 240_000 }, async (_, what) => {
+test('somebody else whose place another one took leaves nothing behind while the box is up', { timeout: 240_000 }, async () => {
   const some = await somebody(), { all, ana } = some
   takes(some)
   const gone = vi.spyOn(BufferGeometry.prototype, 'dispose'), ends: Promise<string>[] = []
   try {
     for (let i = 0; i < 3; i++) {
-      const [who, wears] = what(i), before = hung(some)
-      ends.push(soon(all.change(ana, who, wears), 120_000))
+      const before = hung(some)
+      ends.push(soon(all.change(ana, createPerson({ seed: 20 + i })), 120_000))
       // each is made before the next is asked for
       while (hung(some) === before) await new Promise((next) => setTimeout(next, 5))
       await settled()

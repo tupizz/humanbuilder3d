@@ -102,5 +102,6 @@ Em `people.change`, elas são o terceiro argumento:
 await people.change(ana, {}, { shirt: 'navy' })
 ```
 
-Isso mantém a pessoa e muda só a camisa.
+Isso mantém a pessoa e muda só a camisa, já no próximo quadro.
+Pessoas com cores diferentes usam os mesmos shaders, então uma cor nova não compila nada.
 `ana.clothes` tem as cores que você pediu, e não as que a seed sorteou.

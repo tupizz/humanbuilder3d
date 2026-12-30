@@ -55,6 +55,8 @@ export const view: View = {
     let moving: { built: Built; figure: Figure; pace: Pace; floor: ReturnType<typeof terrain>; person: Person; level: number } | undefined
     const world = new THREE.Group()
     stage.scene.add(world)
+    // the dark under the soles lies on the steps too, above the lines across them
+    stage.floor.height = (x, z) => (moving ? moving.pace.mover.ground(x - world.position.x, z - world.position.z) + world.position.y + 0.002 : 0)
     const info = ((window as unknown as { STATS: Record<string, number | string> }).STATS = {} as Record<string, number | string>)
 
     const costs = meter({ person: 'pessoa', folds: 'dobras', move: 'movimento' })
@@ -138,6 +140,7 @@ export const view: View = {
       moving?.floor.dispose()
       costs?.remove()
       stage.scene.remove(world)
+      stage.floor.height = () => 0
       if (studioFloor) studioFloor.visible = true
       panel.replaceChildren()
     }
