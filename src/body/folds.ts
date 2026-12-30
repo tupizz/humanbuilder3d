@@ -302,8 +302,8 @@ export interface Folding { steps: Int32Array; sum: Int32Array }
 
 export const folding = (count: number): Folding => ({ steps: new Int32Array(SHAPES), sum: new Int32Array(count * 3) })
 
-/** So many steps in all may be added up in words: `delta` ends at 127, and half a word at 32767. In a picture a joint seldom goes a hundred. */
-const ROOM = 257
+/** So many steps in all may be added up in words: `delta` ends at 128, and half a word at 32767. In a picture a joint seldom goes a hundred. */
+const ROOM = 255
 let adds = new Int32Array(0)
 const which = new Uint32Array(SHAPES), much = new Int32Array(SHAPES)
 
