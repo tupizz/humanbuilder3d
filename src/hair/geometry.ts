@@ -139,7 +139,7 @@ export interface RibbonOptions {
   taut?: number
   /** the first locks of the list cover the whole head by themselves, its fine edge too */
   covers?: boolean
-  /** the middle of a head whose hair lies close to it: the first locks of the list are those that hide most of the skin, seen from all around */
+  /** the middle of a head with short or medium hair: the first locks of the list are those that hide most of the skin, seen from all around */
   hides?: V3
   /** where the ears are that the hair hangs over: what all of it hides, any start of the list hides too */
   ears?: Spot[]

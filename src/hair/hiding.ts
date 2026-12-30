@@ -1,4 +1,4 @@
-// Which locks keep the skin of a cropped head hidden while only the start of the list is drawn.
+// Which locks keep the skin under short and medium hair hidden while only the start of the list is drawn.
 import { lerp, smoothstep, type V3 } from '../head/math.ts'
 import { Column, COVER, isFlat, isRope, type Strand } from './strand.ts'
 
