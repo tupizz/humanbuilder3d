@@ -270,7 +270,7 @@ export function figure(built: Built, before?: Left): Figure {
       catchUp()
       dressed?.learn(moves)
     },
-    reshape({ shape, hair: places, clothes, hangs }, grey) {
+    reshape({ shape, hair: places, clothes, trousers }, grey) {
       if (taught) blink(names.map(() => 0))
       Object.assign(measures, shape.measures)
       body.reshape(shape.body, shape.measures, shape.scale)
@@ -288,7 +288,7 @@ export function figure(built: Built, before?: Left): Figure {
       for (const part of moving.values()) part.rest()
       shutBy = undefined
       tintRoots(look, { colors: hair.colors, spec: { ...hair.spec, grey } })
-      if (clothes) dressed?.carry(clothes, hangs)
+      if (clothes) dressed?.carry(clothes, trousers)
     },
     handOver() {
       // the next one goes on from how the clothes of this one lie now

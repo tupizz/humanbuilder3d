@@ -13,7 +13,7 @@ import { unpack } from '../../src/head/base/file.ts'
 import { planNeck } from '../../src/person/join.ts'
 import { createPerson, type Person } from '../../src/person/person.ts'
 import type { Vec3 } from '../../src/person/vec.ts'
-import { buildWhole, underHair, type Whole } from '../../src/person/whole.ts'
+import { buildWhole, painted, shapeWhole, underHair, type Whole } from '../../src/person/whole.ts'
 import { zoneOf } from '../../src/crowd/zones.ts'
 
 const file = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url))
@@ -65,7 +65,7 @@ function curled(positions: Float32Array, whole: Whole, rest: Vec3[]): Float32Arr
 }
 
 export function near(person: Person): Near {
-  const whole = buildWhole(data, base, plan, person), clothes = outfit(cut, whole.body, whole.measures), hair = buildHair(person, whole.head, underHair(plan, whole, clothes)), rest = restJoints(whole.measures)
+  const shape = shapeWhole(data, base, plan, person), clothes = outfit(cut, shape.body, shape.measures), hair = buildHair(person, shape.head, underHair(plan, shape, clothes)), whole = painted(data, plan, person, shape, hair.strands.head), rest = restJoints(whole.measures)
   const flat = new Float32Array(COUNT * 3)
   flat.set(whole.body.positions)
   flat.set(whole.worn.positions, BODY * 3)

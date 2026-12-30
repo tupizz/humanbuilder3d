@@ -11,7 +11,8 @@ import { vertexNormals } from '../src/person/part.ts'
 import { createPerson, type Person } from '../src/person/person.ts'
 import { solve } from '../src/person/solve.ts'
 import { targets } from '../src/person/targets.ts'
-import { buildWhole, shapeWhole, underHair } from '../src/person/whole.ts'
+import { buildHair } from '../src/hair/build.ts'
+import { painted, shapeWhole, underHair } from '../src/person/whole.ts'
 import type { Solid } from './hair-render.ts'
 
 const file = (path: string) => new Uint8Array(readFileSync(path))
@@ -33,7 +34,7 @@ export function shaped(person: Person) {
 
 /** One person: the head and what lies under the hair, and everything but the hair as solids to draw. */
 export function dressed(person: Person) {
-  const whole = buildWhole(body, base, plan, person), worn = outfit(cut, whole.body, whole.measures)
+  const shape = shapeWhole(body, base, plan, person), worn = outfit(cut, shape.body, shape.measures), under = underHair(plan, shape, worn), hair = buildHair(person, shape.head, under), whole = painted(body, plan, person, shape, hair.strands.head)
   const { shirt, trousers } = worn, { head } = whole, { cornea } = whole.parts, paint = whole.paint.head
   // The iris is drawn by a shader on the page; here a dark disc stands for it.
   const eye = plain(cornea.positions, cornea.indices, [0.6, 0.57, 0.53])
@@ -48,5 +49,5 @@ export function dressed(person: Person) {
     plain(trousers.positions, trousers.indices, [0.13, 0.1, 0.07]),
     eye,
   ]
-  return { head, under: underHair(plan, whole, worn), solids }
+  return { head, under, hair, solids }
 }

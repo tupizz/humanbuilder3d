@@ -132,6 +132,8 @@ export interface RibbonOptions {
   combed?: boolean
   /** hangs past the chin, half of it before the shoulders and half over the head: the light tells the hair that lies outside from the head below it */
   loose?: boolean
+  /** share of its shine that hair lying at a place loses, 0..1 */
+  dull?: (p: V3) => number
   /** pulled tight: each lock lies at a slightly different angle, as a tangent */
   taut?: number
   /** the first locks of the list cover the whole head by themselves, its fine edge too */
@@ -263,7 +265,7 @@ function covering(strands: Strand[]): Map<number, number> {
   return turns
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, combed = false, loose = false, taut = 0, covers = false, ears, most = Infinity }: RibbonOptions): Ribbons {
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, combed = false, loose = false, dull, taut = 0, covers = false, ears, most = Infinity }: RibbonOptions): Ribbons {
   let strands = fair(grown, mixed, covers), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
   const stays = under(most, strands, kept)
   if (stays) (strands = stays.map(([i, wide]) => ({ ...strands[i], width: strands[i].width * wide }))), (turns = stays.map(([i]) => turns[i])), (kept = stays.map(([i]) => kept[i]))
@@ -348,7 +350,7 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
         out.tangents[v3] = fx / fl; out.tangents[v3 + 1] = fy / fl; out.tangents[v3 + 2] = fz / fl
         out.mass[v4] = nx; out.mass[v4 + 1] = ny; out.mass[v4 + 2] = nz; out.mass[v4 + 3] = s.random
         out.hair[v4] = side * half; out.hair[v4 + 1] = s.column; out.hair[v4 + 2] = sizes ? s.phase! + wound[i] - wound[n - 1] : start + stretch * place; out.hair[v4 + 3] = matt ? 1 : along
-        out.depth[v * 3] = d[0]; out.depth[v * 3 + 1] = less; out.depth[v * 3 + 2] = loose ? AGED * smoothstep(...AGES, gone[i]) : 0
+        out.depth[v * 3] = d[0]; out.depth[v * 3 + 1] = less; out.depth[v * 3 + 2] = loose ? AGED * smoothstep(...AGES, gone[i]) : dull && !s.hangs ? dull([p[c], p[c + 1], p[c + 2]]) : 0
         if (s.edge) out.edge!.set(s.edge, v * 2)
         weights(p[c + 1], out.skinIndex, out.skinWeight, v4)
         v++

@@ -5,7 +5,6 @@
  */
 import { mkdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { buildHair } from '../src/hair/build.ts'
 import { fromQuery } from '../src/person/url.ts'
 import { skullOf } from '../src/render/light.ts'
 import { picture, type View } from './hair-render.ts'
@@ -32,10 +31,8 @@ mkdirSync('out/hair', { recursive: true })
 const rows: Picture[][] = []
 for (const query of values.query) {
   const person = fromQuery(query)
-  const { head, under, solids } = dressed(person)
-  const start = performance.now()
-  const hair = values.bald ? undefined : buildHair(person, head, under)
-  const ms = performance.now() - start
+  const start = performance.now(), { head, hair: grown, solids } = dressed(person), ms = performance.now() - start
+  const hair = values.bald ? undefined : grown
   if (values.bald) solids[0].stubble?.fill(0)
   const skull = skullOf(head)
   const o = head.origin, l = head.landmarks
@@ -46,7 +43,7 @@ for (const query of values.query) {
   }
   if (hair) {
     const count = Object.entries(hair.parts).map(([k, r]) => `${k} ${hair.strands[k as 'head'].length}/${r.indices.length / 3}`)
-    console.log(query, `${hair.spec.curl} ${hair.spec.cut}`, `${ms.toFixed(0)} ms`, 'strands/triangles:', count.join(', '))
+    console.log(query, `${hair.spec.curl} ${hair.spec.cut}`, `${ms.toFixed(0)} ms with body and clothes`, 'strands/triangles:', count.join(', '))
   }
   const size = Number(values.size)
   // One build, every view: "--views 0,90,temple:20" mixes whole heads with details.
