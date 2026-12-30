@@ -467,7 +467,7 @@ export class Playing implements Source {
     return undefined
   }
   /** what is in one hand, taken and not about to be laid down: how that has it, and how far aside of the own weight */
-  get single(): { grasp: Grasp; off: number } | undefined {
+  get single(): { grasp: Grasp; off: number; held: number } | undefined {
     return undefined
   }
   /** how long the hands have been on their way to where they carry it, seconds after the body came to rest: see `shifted` */

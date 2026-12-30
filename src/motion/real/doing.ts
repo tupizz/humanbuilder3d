@@ -184,8 +184,8 @@ export class Doing {
   }
 
   /** Or with something in one hand, `off` how far aside of the own weight. */
-  hands(thing: Thing, grasp: Grasp, rest: Body, off: number, heading: number): Handed {
-    return new Handed(this.rig, thing, grasp, rest, off, heading)
+  hands(thing: Thing, grasp: Grasp, rest: Body, off: number, heading: number, held: number): Handed {
+    return new Handed(this.rig, thing, grasp, rest, off, heading, held)
   }
 
   /** Legs that bend deeper than the solver of the engine can. */

@@ -122,8 +122,8 @@ const ODD = (n: number) => ({ who: `person ${n}`, seed: n, patch: {} as PersonPa
 describe.each([['walk', { action: 'walk' }, 0.045], ['turn', { action: 'turn', heading: 2 }, 0.02], ['run', { action: 'run' }, 0.025]] as const)('told to %s as soon as they have something in one hand', (_, order, swings) => {
   test.each([Array.from({ length: 20 }, (_, i) => ODD(i + 1)), Array.from({ length: 20 }, (_, i) => AGED(i + 1)), Array.from({ length: 20 }, (_, i) => AGED(i + 21))].map((some) => [`${some[0].who} (${some[0].seed}) and nineteen more`, some] as const))('%s take it along without a jump', (_, some) => {
     const wrong: string[] = []
-    for (const { who, seed, patch } of some) {
-      const own = createPerson(seed, patch), m = new People(createRig(measure(own)), own, known, drawOf(seed)), b = tin()
+    for (const { who, seed, patch } of some) for (const b of [tin(), { ...thing([0.07, 0.07, 0.07], 0.15), round: true }]) {
+      const own = createPerson(seed, patch), m = new People(createRig(measure(own)), own, known, drawOf(seed))
       m.advance(1 / FPS)
       const up = m.asks('pick', b)
       until(m, up)
@@ -138,7 +138,7 @@ describe.each([['walk', { action: 'walk' }, 0.045], ['turn', { action: 'turn', h
         turn = [...b.turn!] as unknown as Quat
         body = [...hips()]
       })
-      if (far > swings || round > 8) wrong.push(`${who} (${seed}): ${(100 * far).toFixed(1)} cm, ${round.toFixed(0)} degrees`)
+      if (far > swings || round > 8) wrong.push(`${who} (${seed}), ${b.round ? 'ball' : 'tin'}: ${(100 * far).toFixed(1)} cm, ${round.toFixed(0)} degrees`)
     }
     expect(wrong).toEqual([])
   }, 120_000)

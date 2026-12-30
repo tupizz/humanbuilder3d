@@ -629,7 +629,7 @@ export class Acting extends Playing {
   /** how far aside of the own weight the one hand has it, metres */
   private off = 0
   override get single() {
-    return this.grasp && !this.down ? { grasp: this.grasp, off: this.off } : undefined
+    return this.grasp && !this.down ? { grasp: this.grasp, off: this.off, held: this.settled } : undefined
   }
   /** how much of the thing the one hand has: from when it closes to when it hangs */
   private get bearing() {
@@ -1024,11 +1024,15 @@ export class Acting extends Playing {
     const v = (1 - this.sunk(this.t)) / 0.35, near = Math.max(0, 0.3 - Math.abs(u - v))
     return Math.min(u, v) - near ** 2 / 1.2
   }
+  /** how far something round has come from the fingertips that took it to the palm that carries it, 0 to 1 */
+  private get settled() {
+    return gentle(this.rises - 0.2)
+  }
   /** Something light goes where the hand goes, from the moment it is taken. */
   follow(f: { world: World; com: Vec3 }) {
     const { thing, grasp, spot, piece: { low }, t } = this
     if (!spot || !thing || !grasp || t <= low) return
-    const { at, turn } = inHand(grasp, f.world, gentle(this.rises - 0.2)), [X, Z] = put(this.at, spot[0], spot[2]), stands = ry(this.at.heading + grasp.yaw), own = f.world.rotation[bone(`hand_${this.hand}`)], back = inverse(own)
+    const { at, turn } = inHand(grasp, f.world, this.settled), [X, Z] = put(this.at, spot[0], spot[2]), stands = ry(this.at.heading + grasp.yaw), own = f.world.rotation[bone(`hand_${this.hand}`)], back = inverse(own)
     if (this.down) {
       // It goes down as the hand has it and lies where that has put it, a few millimetres from where it was meant to: an arm that comes short would push it the rest of the way.
       // What is left of its height and its turn goes away in the last of the way, and before the hand opens
