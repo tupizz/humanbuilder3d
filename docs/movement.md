@@ -448,7 +448,7 @@ Every run of the tests asks those who failed and the worst of the others, 25 cas
 All 200 people take several minutes and are asked once before every tag of the movement:
 
 ```sh
-CROWD=200 npx vitest run src/motion/real/crowd.test.ts
+CROWD=200 npx vitest run src/motion/real/crowd
 ```
 
 Nobody was recorded with their hands on their thighs, so the arms there are held to one and a half times the fastest recorded elbow.

@@ -10,13 +10,18 @@ import type { Thing } from './acting.ts'
 import { drawOf } from './gait.ts'
 import { People } from './people.ts'
 
+/** everybody in their clothes, sewn once however often they are asked for, and how high these lie on the thigh */
+const dressed = new Map<string, { body: ReturnType<typeof lap>; lies?: ReturnType<typeof worn> }>()
+const wears = (who: string) => { const had = dressed.get(who) ?? { body: lap(who) }; dressed.set(who, had); return had }
+const clothed = (who: string) => wears(who).body, lies = (who: string) => { const had = wears(who); return (had.lies ??= worn(had.body)) }
+
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const, deg = Math.PI / 180
 
 describe.each(['lean', 'average', 'heavy', 'heavywoman'])('%s', (who) => {
-  const body = lap(who)
+  const body = clothed(who)
   test.each([['told how high the cloth lies', true], ['not told', false]] as const)('hands lie on the cloth, and neither they nor the forearms go into it, down, there and up again: %s', (_, told) => {
     const m = moves(createRig(body.f.measures), body.f.person), deep: number[] = []
-    if (told) m.wear({ lap: worn(body) })
+    if (told) m.wear({ lap: lies(who) })
     void m.command({ action: 'crouch', depth: 1 })
     for (let i = 0; i < 6 * 60; i++) {
       if (i === 150) void m.command({ action: 'stop' })
@@ -54,8 +59,8 @@ describe.each(['lean', 'average', 'heavy', 'heavywoman'])('%s', (who) => {
 // They stoop for something light with one hand on the thigh, which slides over the knee as the trunk comes down to it
 const STOOPS = ['heavywoman', 's=5&sx=0&a=75&h=1.6&f=0.38&m=17', 's=8&sx=1&a=75&h=1.7&f=0.28&m=20', 's=9&sx=1&a=40&h=1.75&f=0.48&m=24']
 test.each(STOOPS.flatMap((who) => [[who, true], [who, false]] as const))('%s stoops for something light: the hand that leans on the thigh lies on the cloth, and neither it nor the forearm goes into it, told how high that lies: %s', (who, told) => {
-  const body = lap(who), own = body.f.person, m = new People(createRig(body.f.measures), own, known, drawOf(own.seed)), deep: number[] = [], at = (n: string) => m.current.world.position[bone(n)][1], stood = at('upperarm_l'), thing: Thing = { size: [0.08, 0.12, 0.08], mass: 1, at: [0, 0, 0], yaw: 0, roll: 0 }
-  if (told) m.wear({ lap: worn(body) })
+  const body = clothed(who), own = body.f.person, m = new People(createRig(body.f.measures), own, known, drawOf(own.seed)), deep: number[] = [], at = (n: string) => m.current.world.position[bone(n)][1], stood = at('upperarm_l'), thing: Thing = { size: [0.08, 0.12, 0.08], mass: 1, at: [0, 0, 0], yaw: 0, roll: 0 }
+  if (told) m.wear({ lap: lies(who) })
   m.advance(1 / 60)
   m.prepare('pick', thing, 'r')
   m.act()
@@ -74,7 +79,7 @@ test.each(STOOPS.flatMap((who) => [[who, true], [who, false]] as const))('%s sto
 
 const MORE = { lean: 'lean', average: 'average', heavy: 'heavy', 'heavy woman': 'heavywoman', 'short woman of 25': 's=12&sx=0&a=25&h=1.5&f=0.25&m=18', 'very heavy man': 's=9&sx=1&a=40&h=1.75&f=0.48&m=24', 'very heavy woman': 's=5&sx=0&a=40&h=1.6&f=0.52&m=20', 'man of 75': 's=8&sx=1&a=75&h=1.7&f=0.28&m=20', 'tall man': 's=3&sx=1&a=25&h=1.95&f=0.15&m=22' }
 test.each(Object.entries(MORE))('%s: at rest the arms hang beside shirt and trousers, not in them, and not held away either', (name, who) => {
-  const body = lap(who)
+  const body = clothed(who)
   // the page shows them from their first frame, so nobody starts by letting their arms down
   const fresh = moves(createRig(body.f.measures), body.f.person), aside = (s: 'l' | 'r') => { const { position: p } = fresh.current.world, [a, b] = [p[bone(`hand_${s}`)], p[bone(`upperarm_${s}`)]]; return Math.abs(a[0] - b[0]) }
   fresh.advance(1 / 60)

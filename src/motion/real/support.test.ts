@@ -24,7 +24,17 @@ const make = (name: string) => { const own = createPerson(1, FIVE[name as keyof 
 const box = (deep: number, mass: number): Thing => ({ size: [LONG, HIGH, deep], mass, at: [0, 0, 0], yaw: 0, roll: 0 })
 const takes = (name: string, deep: number, mass: number) => { const { m } = make(name); m.advance(1 / FPS); try { m.prepare('lift', box(deep, mass), 'r'); return true } catch { return false } }
 /** the narrowest and the widest they take, to the centimetre */
-const ends = (name: string, mass: number) => { let a = 0.06, b = 0.9; while (!takes(name, a, mass)) a += 0.01; while (!takes(name, b, mass)) b -= 0.02; return [a, b] }
+const found = new Map<string, readonly [number, number]>()
+const ends = (name: string, mass: number) => {
+  const key = `${name} ${mass}`, had = found.get(key)
+  if (had) return had
+  let a = 0.06, b = 0.9
+  while (!takes(name, a, mass)) a += 0.01
+  while (!takes(name, b, mass)) b -= 0.02
+  const out = [a, b] as const
+  found.set(key, out)
+  return out
+}
 
 /** across the body from the near side of the box, metres: the skin of head and neck, where the shoulder has it and where the hand has it, each part of the skin as much as it is pressed */
 function under(fig: ReturnType<typeof figure>, f: Frame, b: Thing) {
@@ -40,9 +50,10 @@ function under(fig: ReturnType<typeof figure>, f: Frame, b: Thing) {
 }
 
 describe.each(['man', 'small', 'tall', 'old'])('%s', (name) => {
+  let skin: ReturnType<typeof figure> | undefined
   test.each([['the floor', 2], ['the floor', 14], ['the belly', 2], ['the belly', 14]] as const)('from %s, %d kg: shoulder and palm have the middle of the box between them, and it lies against the head', (from, mass) => {
     for (const deep of ends(name, mass)) {
-      const own = make(name), { m } = own, fig = figure(own.own), thing = box(deep, mass), go = (n: number) => { let f!: Frame; for (let i = 0; i < n * FPS; i++) f = m.advance(1 / FPS); return f }
+      const own = make(name), { m } = own, fig = (skin ??= figure(own.own)), thing = box(deep, mass), go = (n: number) => { let f!: Frame; for (let i = 0; i < n * FPS; i++) f = m.advance(1 / FPS); return f }
       go(1 / FPS)
       m.prepare('lift', thing, from === 'the floor' ? 'r' : undefined)
       m.act()
