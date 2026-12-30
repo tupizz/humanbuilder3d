@@ -16,7 +16,7 @@ function stand({ object }: Human): { turns: Quaternion[]; ankle: number } {
 
 /*
  * What could go wrong when a new body takes the place of the old one: a heavy body stands with its arms and legs further apart than a light one, and all of them would be elsewhere in one picture,
- * under a finger, without one, with a second body right after the first, or for somebody who was walking and faces elsewhere; or they would go over slowly and sink into the floor meanwhile.
+ * under a finger, without one, with a second body right after the first, or for somebody who faces elsewhere or stands higher up; or they would go over slowly and sink into the floor meanwhile.
  */
 test('arms and legs go over to how the new body stands, with the feet on the floor', { timeout: 200_000 }, async () => {
   const all = await unseen(), ana = await all.add({ seed: 7, sex: 'female', height: 1.68, weight: 100 })
@@ -55,5 +55,12 @@ test('arms and legs go over to how the new body stands, with the feet on the flo
   expect(turn.status).toBe('done')
   all.step(1)
   smooth(await watch(all.change(ana, { weight: 60 })), 'facing elsewhere')
+  const stairs = ana.do('stairs', { direction: 'up', count: 3 })
+  for (let i = 0; i < 100 && ana.at[1] < 0.3 && stairs.status === 'running'; i++) (all.step(0.05), await new Promise((next) => setTimeout(next)))
+  ana.stop()
+  all.step(2)
+  const up = ana.at[1]
+  expect(up).toBeGreaterThan(0.3)
+  smooth(await watch(all.change(ana, { weight: 100 })), 'up the stairs')
   all.dispose()
 })
