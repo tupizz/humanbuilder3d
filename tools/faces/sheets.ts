@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createRng } from '../../src/person/rng.ts'
-import { TWELVE, WORST, type Who } from './people.ts'
+import { CLAY, TWELVE, WORST, type Who } from './people.ts'
 
 const FROM = 'out/rest/shots', OUT = 'out/rest', random = createRng(Number(process.argv[2] ?? 1), 'sides')
 const file = (list: string, i: number, view: string, way: string) => `${FROM}/${list}-${String(i + 1).padStart(2, '0')}-${view}-${way}.png`
@@ -19,12 +19,12 @@ async function contact(rows: Cell[][], width: number, path: string, title = '') 
 }
 const key: Record<string, { left: string; right: string }> = {}
 try {
-  for (const [list, who] of [['twelve', TWELVE], ['worst', WORST]] as [string, Who[]][]) for (const view of ['front', 'three', 'mouth', 'brow']) {
+  for (const [list, who] of [['twelve', TWELVE], ['worst', WORST], ['clay', CLAY]] as [string, Who[]][]) for (const view of ['front', 'three', 'mouth', 'brow']) {
     if (!who.every((_, i) => ['before', 'after'].every((way) => existsSync(file(list, i, view, way))))) continue
     const rows: Cell[][] = []
-    for (let from = 0; from < who.length; from += 3) rows.push([0, 1, 2].flatMap((k) => ['before', 'after'].map((way) => ({ path: file(list, from + k, view, way), label: `${way}: ${who[from + k].name}` }))))
+    for (let from = 0; from < who.length; from += 3) rows.push([0, 1, 2].filter((k) => who[from + k]).flatMap((k) => ['before', 'after'].map((way) => ({ path: file(list, from + k, view, way), label: `${way}: ${who[from + k].name}` }))))
     await contact(rows, 320, `${OUT}/${list}-${view}.png`, 'Pairs of the same person: before on the left, after on the right')
-    if (view === 'mouth' || view === 'brow') continue
+    if (view === 'mouth' || view === 'brow' || list === 'clay') continue
     for (const [i, { name }] of who.entries()) {
       const [left, right] = random.next() < 0.5 ? ['before', 'after'] : ['after', 'before'], id = `${list}-${String(i + 1).padStart(2, '0')}-${view}`
       key[id] = { left, right }

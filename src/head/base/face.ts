@@ -215,7 +215,7 @@ const over = (v: number, soft: number) => soft * Math.log1p(Math.exp(v / soft))
  * keeps about a quarter of what lies under `level`, which is higher in one and lower in another by `apart`, so some stay serious; the outer end of a brow that falls gets back about half of what lies under `tail`.
  * Millimetres: the corner of the mouth over its middle, and the end of the brow over its head.
  */
-const EASE = { level: 0.57, apart: 0.36, mouth: 0.76, tail: -3.2, brow: 0.13 }
+const EASE = { level: 0.57, apart: 0.36, mouth: 0.76, tail: -3.2, brow: 0.16 }
 
 /**
  * `hang` is how far the corners lie below the middle of the upper lip, `sides` how far each lies above the line between the lips, mm.
@@ -236,11 +236,11 @@ function corners(seed: number, hang: number, sides: number[]): Expression {
 
 /**
  * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
- * back: the upper lid covers the edge of the iris, the lower one touches it, and no brow presses on the eye.
+ * back: the upper lid covers the edge of the iris, the lower one touches it, and no brow presses on the eye. The ends of the brows go up in `all` itself.
  */
-function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: number, person: Person): Expression {
+function awake({ tables, expressions }: Base, all: Float32Array, eyes: Float32Array, old: number, person: Person): Expression {
   const { seed, sex } = person, usual = 21 + HERS.brow * herYears(person, old) - 2.5 * sex + (1.5 * sex - 0.5) * old
-  const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data
+  const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data, tails = new Float32Array(all.length)
   // Rested lids stand 3.5 to 5 mm above the middle of the pupil and touch the iris below; where between is each person's own.
   const random = createRng(seed, 'face.lids'), own = () => clamp(random.normal(), -1.7, 1.7)
   const rest = 4.4 - 0.2 * old + 0.42 * own(), below = -5.3 + 0.42 * own()
@@ -256,8 +256,16 @@ function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: numbe
     const lift = clamp((usual - above) / 7.2, 0, 0.5)
     // An end that has fallen goes up again. The head of the brow stays, or it would be surprise.
     const [end, head] = eye ? [17, 21] : [26, 22], falls = (markOf(tables, all, end)[1] - markOf(tables, all, head)[1]) * 1000 - 1.3 * lift, ease = Math.min(0.4, EASE.brow * over(EASE.tail - falls, 0.4))
-    pose[`inner_brow_raiser_${side}`] = 0.65 * lift - 0.35 * ease
-    pose[`outer_brow_raiser_${side}`] = lift + ease
+    add(tails, tables.expression, expressions.indexOf(`outer_brow_raiser_${side}`), ease)
+    add(tails, tables.expression, expressions.indexOf(`inner_brow_raiser_${side}`), -0.6 * ease)
+    pose[`inner_brow_raiser_${side}`] = 0.65 * lift
+    pose[`outer_brow_raiser_${side}`] = lift
+  }
+  // The muscle would pull the forehead along up to the hairline, and the root of the nose that the hairline is measured from: the hair would grow otherwise.
+  const [, top, front] = markOf(tables, all, 24)
+  for (let v = 0; v < tails.length; v += 3) {
+    const goes = smoothstep(top + 0.026, top + 0.006, all[v + 1]) * smoothstep(front - 0.045, front - 0.025, all[v + 2]) * smoothstep(0.004, 0.018, Math.abs(all[v]))
+    if (goes) for (let k = 0; k < 3; k++) all[v + k] += goes * tails[v + k]
   }
   return pose
 }
@@ -321,7 +329,7 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   }
   seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
-  const resting: Expression = { ...corners(person.seed, 1000 * (at(62)[1] - (at(48)[1] + at(54)[1]) / 2), [54, 48].map((m) => 1000 * (at(m)[1] - (at(62)[1] + at(66)[1]) / 2))), lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person) }
+  const resting: Expression = { ...corners(person.seed, 1000 * (at(62)[1] - (at(48)[1] + at(54)[1]) / 2), [54, 48].map((m) => 1000 * (at(m)[1] - (at(62)[1] + at(66)[1]) / 2))), lips_toward: 0.04 * old, ...awake(base, calm, eyes, old, person) }
   // At rest the muscles have moved the cheeks already, so that is where the jaws have to fit.
   const rested = calm.slice()
   for (const [name, weight] of Object.entries(resting)) add(rested, tables.expression, base.expressions.indexOf(name), weight)

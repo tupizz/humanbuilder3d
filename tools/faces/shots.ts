@@ -1,14 +1,14 @@
 /**
- * node tools/faces/shots.ts <folder of another checkout> [twelve|worst ...] : the same people on the page of that checkout and on this one, with the same light and camera -> out/rest/shots/<list>-<n>-<view>-<before|after>.png
+ * node tools/faces/shots.ts <folder of another checkout> [twelve|worst|clay ...] : the same people on the page of that checkout and on this one, with the same light and camera -> out/rest/shots/<list>-<n>-<view>-<before|after>.png
  * Then `node tools/faces/sheets.ts` lays them side by side.
  */
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { TWELVE, WORST, type Who } from './people.ts'
+import { CLAY, TWELVE, WORST, type Who } from './people.ts'
 
-const [other, ...asked] = process.argv.slice(2), lists: Record<string, Who[]> = { twelve: TWELVE, worst: WORST }, OUT = 'out/rest/shots', SIZE = { width: 480, height: 600 }
+const [other, ...asked] = process.argv.slice(2), lists: Record<string, Who[]> = { twelve: TWELVE, worst: WORST, clay: CLAY }, OUT = 'out/rest/shots', SIZE = { width: 480, height: 600 }
 const serve = async (root: string) => {
   const server = await createServer({ root: resolve(root), cacheDir: resolve('out/rest/vite', root === '.' ? 'after' : 'before'), server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
   await server.listen()
