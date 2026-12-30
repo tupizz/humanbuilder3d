@@ -120,3 +120,40 @@ export function legInLeg(d: Dressed, p: Points): Worst {
   }
   return worst
 }
+
+/** How much of the trousers shows in the middle of the shirt, square metres: patches with shirt all around them, summed over eight sides from which somebody may look. What shows past the hem touches something else as well. */
+export function throughShirt(d: Dressed, shirt: Points, trousers: Points, middle: ArrayLike<number>): number {
+  const STEP = 0.002, SIDE = 500, SHIRT = 1, TROUSERS = 2, spots = SIDE * SIDE
+  let sum = 0
+  for (let turn = 0; turn < 8; turn++) {
+    const c = Math.cos((turn * Math.PI) / 4), s = Math.sin((turn * Math.PI) / 4), near = new Float32Array(spots).fill(-Infinity), what = new Uint8Array(spots)
+    const draw = (p: Points, idx: ArrayLike<number>, name: number) => {
+      for (let t = 0; t < idx.length; t += 3) {
+        const [A, B, C] = [0, 1, 2].map((k) => { const v = idx[t + k] * 3, x = p[v] - middle[0], z = p[v + 2] - middle[2]; return [(x * c - z * s) / STEP + SIDE / 2, (p[v + 1] - middle[1]) / STEP + SIDE / 2, x * s + z * c] }), whole = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])
+        if (!whole) continue
+        const from = (k: number) => Math.max(0, Math.ceil(Math.min(A[k], B[k], C[k]))), to = (k: number) => Math.min(SIDE - 1, Math.max(A[k], B[k], C[k]))
+        for (let y = from(1); y <= to(1); y++) for (let x = from(0); x <= to(0); x++) {
+          const b = ((x - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (y - A[1])) / whole, e = ((B[0] - A[0]) * (y - A[1]) - (x - A[0]) * (B[1] - A[1])) / whole, far = A[2] + b * (B[2] - A[2]) + e * (C[2] - A[2]), at = y * SIDE + x
+          if (b >= 0 && e >= 0 && b + e <= 1 && far > near[at]) (near[at] = far), (what[at] = name)
+        }
+      }
+    }
+    draw(shirt, d.shirt.indices.subarray(0, d.shirt.outerIndices), SHIRT)
+    draw(trousers, d.worn, TROUSERS)
+    for (let i = 0; i < spots; i++) {
+      if (what[i] !== TROUSERS) continue
+      const open = [i]
+      let size = 0, amid = true
+      what[i] = 3
+      for (let v = open.pop(); v !== undefined; v = open.pop()) {
+        size++
+        for (const o of [v - 1, v + 1, v - SIDE, v + SIDE]) {
+          if (what[o] === TROUSERS) (what[o] = 3), open.push(o)
+          else if (what[o] !== SHIRT && what[o] !== 3) amid = false
+        }
+      }
+      if (amid) sum += size * STEP * STEP
+    }
+  }
+  return sum
+}
