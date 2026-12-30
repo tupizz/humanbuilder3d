@@ -207,11 +207,31 @@ function addAll(out: Float32Array, table: Table, weights: number[]) {
   for (let row = whole; row < weights.length; row++) add(out, table, row, weights[row])
 }
 
-/** `hang` is how far the corners lie below the middle of the lips, mm; about 3 is a level mouth. The rest of it is taken back by the muscle that draws them down, which leaves the mouth as wide as it is.
- * The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike. */
-function corners(seed: number, hang: number): Expression {
-  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), lift = clamp((hang - 2.5) / 6, 0, 0.6), apart = 0.015 * random.normal()
-  return { lip_corner_puller_l: Math.max(0, both + apart), lip_corner_puller_r: Math.max(0, both - apart), lip_corner_depressor_l: -lift, lip_corner_depressor_r: -lift }
+/** How much of `v` lies above zero, without a kink there. */
+const over = (v: number, soft: number) => soft * Math.log1p(Math.exp(v / soft))
+
+/**
+ * What pulls a resting face down is mostly taken back, whether the years, the weight or the draw did it, so that nobody looks sad for it. A mouth that hangs
+ * keeps about a quarter of what lies under `level`, one more and another less, so some stay serious; the outer end of a brow that falls gets back about half of what lies under `tail`.
+ * Millimetres: the corner of the mouth over its middle, and the end of the brow over its head.
+ */
+const EASE = { level: 0.4, mouth: 0.76, tail: -3.2, brow: 0.13 }
+
+/**
+ * `hang` is how far the corners lie below the middle of the upper lip, `sides` how far each lies above the line between the lips, mm.
+ * The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike.
+ * The muscle that draws them down gives way, which makes the mouth narrower, and the one that lifts them takes just so much of the rest that it stays as wide as it is.
+ */
+function corners(seed: number, hang: number, sides: number[]): Expression {
+  const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), lift = clamp((hang - 2.5) / 6, 0, 0.6), apart = 0.015 * random.normal(), mine = EASE.mouth + 0.09 * clamp(random.normal(), -1.8, 1.8)
+  const pull = [Math.max(0, both + apart), Math.max(0, both - apart)], pose: Expression = {}
+  for (const [i, side] of ['l', 'r'].entries()) {
+    // Millimetres each expression moves a corner against the middle at full strength; the pull on one side draws the middle along, and the other corner seems to sink.
+    const level = sides[i] + 8.3 * pull[i] - 3.05 * pull[1 - i] + 4.5 * lift, ease = Math.min(0.5, (mine * over(EASE.level - level, 0.18)) / 5.9)
+    pose[`lip_corner_puller_${side}`] = pull[i] + 0.27 * ease
+    pose[`lip_corner_depressor_${side}`] = -lift - ease
+  }
+  return pose
 }
 
 /**
@@ -234,8 +254,10 @@ function awake(tables: Tables, all: Float32Array, eyes: Float32Array, old: numbe
     const above = (all[brow[(eye ? 19 : 24) * 3] * 3 + 1] - eyes[eye * 3 + 1]) * 1000
     // The inner end goes up less than the rest of the brow, or the face worries.
     const lift = clamp((usual - above) / 7.2, 0, 0.5)
-    pose[`inner_brow_raiser_${side}`] = 0.65 * lift
-    pose[`outer_brow_raiser_${side}`] = lift
+    // An end that has fallen goes up again. The head of the brow stays, or it would be surprise.
+    const [end, head] = eye ? [17, 21] : [26, 22], falls = (markOf(tables, all, end)[1] - markOf(tables, all, head)[1]) * 1000 - 1.3 * lift, ease = Math.min(0.4, EASE.brow * over(EASE.tail - falls, 0.4))
+    pose[`inner_brow_raiser_${side}`] = 0.65 * lift - 0.35 * ease
+    pose[`outer_brow_raiser_${side}`] = lift + ease
   }
   return pose
 }
@@ -277,7 +299,11 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   const { bmi, old } = lifeOf(person), hers = herYears(person, old), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
   // Fat fills the hollows and weighs on the jowl. The average head is of no age: the young are fuller and smoother than it.
   const young = smoothstep(42, 24, person.age)
-  add(calm, tables.own, 0, much() * clamp(1 + 0.05 * bmi, 0.6, 1.6) * (0.7 + 0.3 * person.sex) - 0.35 * young)
+  const sags = much() * (0.7 + 0.3 * person.sex), weighs = clamp(1 + 0.05 * bmi, 0.6, 1.6), jowl = new Float32Array(calm.length)
+  add(calm, tables.own, 0, sags * Math.min(1, weighs) - 0.35 * young)
+  // What a heavy person adds to that hangs below the eyes: there is no fat in a brow or a lid that could press on the eye and make it stern.
+  add(jowl, tables.own, 0, sags * Math.max(0, weighs - 1))
+  for (let v = 0; v < jowl.length; v += 3) { const low = smoothstep(eyes[1] - 0.002, eyes[1] - 0.012, calm[v + 1]); if (low) for (let k = 0; k < 3; k++) calm[v + k] += low * jowl[v + k] }
   add(calm, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi) - 0.15 * young)
   add(calm, tables.own, 2, lerp(1, HERS.sag, hers) * much() * clamp(1 + 0.03 * bmi, 0.7, 1.4) - 0.5 * young)
   add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
@@ -295,7 +321,7 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   }
   seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
-  const resting: Expression = { ...corners(person.seed, 1000 * (at(62)[1] - (at(48)[1] + at(54)[1]) / 2)), lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person) }
+  const resting: Expression = { ...corners(person.seed, 1000 * (at(62)[1] - (at(48)[1] + at(54)[1]) / 2), [54, 48].map((m) => 1000 * (at(m)[1] - (at(62)[1] + at(66)[1]) / 2))), lips_toward: 0.04 * old, ...awake(tables, calm, eyes, old, person) }
   // At rest the muscles have moved the cheeks already, so that is where the jaws have to fit.
   const rested = calm.slice()
   for (const [name, weight] of Object.entries(resting)) add(rested, tables.expression, base.expressions.indexOf(name), weight)
