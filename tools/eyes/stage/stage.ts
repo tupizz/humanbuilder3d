@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js'
 import { People, type Human } from '../../../src/three/people.ts'
 import type { PersonOptions } from '../../../src/human/fields.ts'
+import { irises } from './iris.ts'
 
 const asked = new URLSearchParams(location.search), WIDE = +(asked.get('width') ?? 900), HIGH = +(asked.get('height') ?? 480)
 /** Four tones of skin, each with the darkest and the lightest eyes that the seed gives somebody of that tone. */
@@ -25,7 +26,7 @@ const lamp = <L extends THREE.DirectionalLight | THREE.SpotLight | THREE.Hemisph
   if (!half || light instanceof THREE.HemisphereLight) return light
   light.castShadow = true
   light.shadow.mapSize.set(2048, 2048)
-  if (light instanceof THREE.DirectionalLight) Object.assign(light.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 0.5, far: 20 })
+  Object.assign(light.shadow.camera, { near: 0.5, far: 20 }, light instanceof THREE.DirectionalLight && { left: -half, right: half, top: half, bottom: -half })
   return light
 }
 // every light is there from the start and only its strength changes, so no program is made for a scene
@@ -149,27 +150,10 @@ const stage = {
     renderer.render(world, camera)
     return renderer.domElement.toDataURL()
   },
-  /**
-   * The same picture, with where the window lies in each eye, as a share of the iris from its middle, right eye of the person first, the brightest and the mean tone of its two halves out of 765, and how much lighter their left side of the nose is than the right one.
-   * The window is whatever is nearly white inside a dark iris.
-   */
+  /** The same picture, with what is in the eyes. */
   async sides(scene: Scene) {
-    const data = stage.shot(scene), pixels = async (from: string) => { const picture = new Image(); picture.src = from; await picture.decode(); const c = new OffscreenCanvas(WIDE, HIGH), to = c.getContext('2d')!; to.drawImage(picture, 0, 0); return to.getImageData(0, 0, WIDE, HIGH).data }
-    const seen = await pixels(data), human = humans.get(scene.who)!, places: THREE.Vector3[] = []
-    human.object.traverse((o) => { if (/^eye\d$/.test(o.name) && o.userData.part === 'cornea') places.push(o.getWorldPosition(new THREE.Vector3())) })
-    const on = (p: THREE.Vector3) => { const q = p.clone().project(camera); return [((q.x + 1) / 2) * WIDE, ((1 - q.y) / 2) * HIGH] }, meter = HIGH / (scene.tall ?? 0.075), tone = (x: number, y: number) => { const i = (Math.round(y) * WIDE + Math.round(x)) * 4; return seen[i] + seen[i + 1] + seen[i + 2] }
-    const peaks: number[][] = [], means: number[][] = [], at = places.sort((a, b) => a.x - b.x).map((place) => {
-      const [x, y] = on(place), wide = 0.006 * meter, most = [0, 0], light = [0, 0], many = [0, 0]
-      let sum = 0, all = 0
-      for (let j = -wide * 0.8; j <= wide * 0.8; j++) for (let i = -wide * 0.8; i <= wide * 0.8; i++) if (i * i + j * j < wide * wide * 0.64) { const t = tone(x + i, y + j), half = +(i > 0); most[half] = Math.max(most[half], t); light[half] += t; many[half]++ }
-      peaks.push(most)
-      means.push(light.map((l, k) => l / many[k]))
-      for (let j = -wide; j <= wide; j++) for (let i = -wide; i <= wide; i++) if (i * i + j * j < wide * wide && tone(x + i, y + j) > 540) (sum += i), all++
-      return all > 12 ? sum / all / wide : undefined
-    })
-    const [x, y] = on(places[0].clone().add(places[1]).multiplyScalar(0.5)), patch = (side: number) => { let sum = 0; for (let j = 0; j < 20; j++) for (let i = 0; i < 6; i++) sum += tone(x + side * (0.011 + i * 0.001) * meter, y + (0.016 + j * 0.001) * meter); return sum }
-    const [right, left] = [patch(-1), patch(1)]
-    return { data, window: at, peaks, means, nose: (left - right) / (left + right), programs: stage.programs() }
+    const data = stage.shot(scene)
+    return { data, ...(await irises(data, humans.get(scene.who)!.object, camera, HIGH / (scene.tall ?? 0.075))), programs: stage.programs() }
   },
   programs: () => (renderer.info.memory as unknown as { programs: number }).programs,
   backend: () => ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2'),

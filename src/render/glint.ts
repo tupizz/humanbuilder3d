@@ -105,17 +105,20 @@ class Glint {
 
   /** 1 where nothing stands between the lamp and the face, read once from the map of shadows that the lamp has anyway; nothing for a lamp without one. */
   reaches(builder: THREE.NodeBuilder, shadowNode: Shadowed | null): F | undefined {
-    const { shadow } = this.light as THREE.DirectionalLight, map = shadow?.map?.depthTexture
-    // a map of variances is no map of depths, and one in tiles or steps has a node of its own
-    if (mirrored.get(this.light) || !this.light.castShadow || !map?.compareFunction || !shadowNode?.setupShadowFilter) return undefined
+    const { shadow } = this.light as THREE.DirectionalLight, map = shadowNode?.vsmShadowMapHorizontal?.texture ?? shadow?.map?.depthTexture
+    // shadows in tiles or steps have a node of their own, which cannot be asked for another place
+    if (mirrored.get(this.light) || !this.light.castShadow || !map || !shadowNode?.setupShadowFilter) return undefined
+    const once = ({ depthTexture, shadowCoord: at }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => texture(depthTexture, at.xy).compare(at.z)
+    const filterFn = this.light instanceof THREE.PointLight ? shadowNode.getShadowFilterFn(THREE.BasicShadowMap) : shadowNode.vsmShadowMapHorizontal ? shadowNode.getShadowFilterFn(THREE.VSMShadowMap) : once
     const shadowCoord = shadowNode.setupShadowCoord(builder, lightShadowMatrix(this.light).mul(vec4(this.from, 1)))
-    const filterFn = this.light instanceof THREE.PointLight ? undefined : ({ depthTexture, shadowCoord: at }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }) => texture(depthTexture, at.xy).compare(at.z)
-    return shadowNode.setupShadowFilter(builder, { filterFn: filterFn ?? shadowNode.getShadowFilterFn(THREE.BasicShadowMap), depthTexture: map, shadowCoord, shadow, depthLayer: shadowNode.depthLayer }).toVar() as unknown as F
+    return shadowNode.setupShadowFilter(builder, { filterFn, depthTexture: map, shadowCoord, shadow, depthLayer: shadowNode.depthLayer }).toVar() as unknown as F
   }
 }
 /** What three.js has around a shadow map, for a lamp of any kind. */
 interface Shadowed {
   depthLayer: number
+  /** the blurred map, where shadows are of the kind that has one */
+  vsmShadowMapHorizontal?: THREE.RenderTarget | null
   getShadowFilterFn(type: number): unknown
   setupShadowCoord(builder: THREE.NodeBuilder, position: THREE.Node<'vec4'>): unknown
   setupShadowFilter?(builder: THREE.NodeBuilder, inputs: object): F
