@@ -483,7 +483,9 @@ export class Learned {
     const onto = (name: string, engine: number) => mix(engine, both(name), g)
 
     // nothing learned is left in it: the engine stands, waits, crouches and turns round by itself
-    if (g < 1e-3 && this.idle(e, alone === 1)) return
+    // on a flight not before hips that went down for a foot are up again
+    const down = this.sag > 5e-4 && SIDES.some((s) => this.mover.within(feet[s].current, 0))
+    if (g < 1e-3 && (alone === 1 || !down) && this.idle(e, alone === 1)) return
     // --- pelvis, trunk, head
     const at = e.angles
     const turning = at.pelvis!.turn! - e.heading
