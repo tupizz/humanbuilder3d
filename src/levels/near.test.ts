@@ -80,4 +80,12 @@ describe('the clothes of somebody who was changed, by the second worker', () => 
     const near = nearby(data, base, plan, hold(one.person, one.shape, {} as Parameters<typeof hold>[2], one.worn), exact.person, ends)
     expect(creases(one, near.clothes!, near.like === undefined ? undefined : ends[near.like].trousers.indices)).toBeLessThanOrEqual(1.25 * creases(exact, joined(exact)))
   })
+
+  it('keep each leg on its own side before there are lighter and heavier clothes', () => {
+    const [low, high] = weightRange(first.person), at = (t: number) => made(withWeight(first.person, low + (0.1 + 0.8 * t) * (high - low))), one = at(0.2), exact = at(0.8), { shirt, trousers } = one.worn
+    const clothes = nearby(data, base, plan, hold(one.person, one.shape, {} as Parameters<typeof hold>[2], one.worn), exact.person).clothes!
+    /** how far a point that hangs from one thigh lies on the side of the other leg, millimeters */
+    const over = Array.from({ length: trousers.outer }, (_, v) => (trousers.positions[v * 3 + 1] < trousers.fork ? -1000 : 0) * Math.sign(trousers.positions[v * 3]) * clothes[shirt.positions.length + v * 3])
+    expect(Math.max(...over)).toBeLessThan(1)
+  })
 })
