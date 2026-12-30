@@ -378,6 +378,8 @@ export class Mover {
         this.goal.heading = c.heading
         break
       case 'stop':
+        // on stairs they went along them, whatever way they were sent, and do not turn to that way as they stop
+        if (this.goal.speed > 0 && this.within(this.last, 0) && this.pendingFlight(this.last)?.on) this.goal.heading = this.heading
         this.goal.speed = 0
         this.goal.run = false
         break

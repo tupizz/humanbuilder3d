@@ -168,6 +168,17 @@ describe('on stairs, whatever comes next', () => {
     expect(through).toBeLessThan(20)
   })
 
+  // they turned by up to 34 degrees to the way they had been sent, which nobody on stairs walks
+  test.each([[one, 0.6], [three, -0.6], [seven, 0.45], [small, -0.75]] as [Who, number][])('somebody of seed %j sent %f rad aslant up the stairs who is told to stop does so as they stand, within a tread', (who, heading) => {
+    measured(who, (m, wait, end) => {
+      m.do('stairs', { direction: 'up', count: 12 }); wait(4); m.do('walk', { heading }); wait(1.5)
+      const from = m.facing, high = y(m)
+      end(m.do('stop', {})); wait(1)
+      expect(Math.abs(m.facing - from)).toBeLessThan(0.05)
+      expect(Math.abs(y(m) - high)).toBeLessThan(0.2)
+    })
+  })
+
   test.each([[49915, { sex: 0, age: 82, height: 1.66 }], [11654, { sex: 1, age: 80, height: 1.86 }]] as Who[])('somebody of seed %j who turns at the foot of the stairs keeps the foot in the air out of the last step', (...who) => {
     const { through, legs } = measured(who, (m, _, end) => (end(m.do('stairs', { direction: 'down', count: 4 })), end(m.do('turn', { to: -quarter }))))
     expect(through).toBeLessThan(20)
