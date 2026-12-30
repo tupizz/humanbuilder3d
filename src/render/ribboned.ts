@@ -51,8 +51,8 @@ export function ribboned(r: Ribbons, written = false): { geometry: THREE.BufferG
   for (let i = 3; i < mass.length; i += 4) depth[i] = whole((r.mass[i] * ONE - mass[i]) * ONE)
   const put = (name: string, steps: Int16Array) => geometry.setAttribute(name, new THREE.BufferAttribute(steps, 4, true))
   geometry.setAttribute('position', new THREE.BufferAttribute(r.positions, 3))
-  if (written) geometry.setAttribute('normal', new THREE.BufferAttribute(r.tangents, 3))
-  else put('normal', inSteps(r.tangents, 3))
+  // Three wide in either case, or lashes and beard would need a vertex shader each; read four apart, because a point has to begin at a whole four bytes.
+  geometry.setAttribute('normal', written ? new THREE.BufferAttribute(r.tangents, 3) : new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(inSteps(r.tangents, 3), 4), 3, 0, true))
   put('tangent', mass)
   put('hair', inSteps(r.hair, 4, spans.hair))
   put('depth', depth)

@@ -1,7 +1,8 @@
 /**
  * Hair in fewer bytes. Written before the code, from what could go wrong: a hair that draws another lot, because its random number is multiplied by 43.7 and only the rest of that
  * counts; the end of a lock that rounds to no width and so loses its side; a point that reads the column beside its own; a number past the range that comes round from the other end;
- * lashes that go wild, because the CPU writes to them with every blink; and a list that goes back to 32 bits unseen.
+ * lashes that go wild, because the CPU writes to them with every blink; a list that goes back to 32 bits unseen; and a beard that needs a vertex shader of its own beside the lashes,
+ * because three.js writes the width of every list into the shader.
  */
 import * as THREE from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
@@ -99,5 +100,8 @@ describe('the points of hair', () => {
       expect(itemSize).toBe(3)
     }
     expect(geometry.getAttribute('normal').array).toEqual(lashes.tangents)
+    // as wide in the shader as those of every other part
+    const others = onCard(lashes).geometry, wide = (g: THREE.BufferGeometry) => Object.entries(g.attributes).map(([name, a]) => `${name} ${a.itemSize}`)
+    expect(wide(others)).toEqual(wide(geometry))
   })
 })
