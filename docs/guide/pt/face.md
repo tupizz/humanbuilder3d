@@ -63,8 +63,9 @@ Os [outros cortes](../../parameters.md#hair-styles) são experimentais: funciona
 Se você não informa nem corte nem comprimento, a seed só sorteia cortes prontos.
 `describe().finishedStyles` traz a lista para o seu próprio menu.
 
-`length` pede qualquer corte daquele comprimento, por exemplo `short` ou `bald`.
-O sorteado pode ser um corte experimental: `shaved` só tem o `buzz`, e em `tied` o `hightail` e o `puff` são experimentais.
+`length` pede qualquer corte pronto daquele comprimento, por exemplo `short` ou `bald`.
+Quando não há nenhum para aquele tipo de cabelo, vem o corte pronto de comprimento mais próximo: `long` em cabelo crespo dá `afro`.
+`shaved` sempre dá `buzz`, o único que existe, embora ainda seja experimental.
 Um `style` vale mais do que um `length`, mesmo quando o corte foi definido antes.
 Desfaça o corte para mudar pelo comprimento:
 

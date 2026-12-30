@@ -17,7 +17,9 @@ The texture itself is baked from locks of our own strands. No scan, photo or rea
 ## Cuts
 
 `hr.style` in the address, or `hair.style` in the record, asks for one by name; without it the seed picks one that suits the curl, the sex, the age and the length that was asked for.
-To add a cut, add a row to `src/hair/styles.ts` and look at it with `node tools/hair-preview.ts --query "s=3&sx=1&hr.type=wavy&hr.style=mullet"`.
+Only finished cuts are picked that way; where hair of that kind has none of that length, the finished cut nearest in length is taken.
+A shaved head is the exception: whoever asks for `shaved` gets `buzz`, finished or not.
+To add a cut, add a row to `src/hair/styles.ts` and look at it with `node tools/hair-preview.ts --query "s=3&sx=1&hr.type=wavy&hr.style=quiff"`.
 
 `hr.loss`, or `hair.loss`, asks for how much hair is lost: `none`, `temples` (bare temples), `crown` (the crown thin as well) or `ring` (only the ring at the sides).
 It then holds at every age. Women thin evenly over the top, so for them every value but `none` means that.
@@ -28,7 +30,7 @@ White hairs, and the thin top of women, start at an age of each person's own and
 | --- | --- |
 | shaved | buzz |
 | short | crewcut, crop, brushed, sidepart, slickback, quiff, curlytop, coilfade, pixie, bixie, curlycrop, coils |
-| medium | curtains, flow, mullet, bob, frenchbob, lob, shag, rounded, afro |
+| medium | curtains, flow, bob, frenchbob, lob, shag, rounded, afro |
 | long | long, layers, longbangs, wolf, bigafro |
 | tied | ponytail, hightail, bun, puff |
 | braids, locs | boxbraids, cornrows, locs, twists |
@@ -65,6 +67,7 @@ The lock ribbons were kept and the other two deleted.
 - Seen from a lamp a ribbon keeps its own width. Widened to a pixel there, every lock would count as thin air and throw no shadow.
 - Braids and locs come first in that list and are always drawn, at their own width: a lost lock closes up behind its neighbours, a lost braid leaves a bare row.
 - Under long, tied and medium curly hair the list starts with the locks that cover the head by themselves: each next one is the one furthest from all before it (`covering` in `geometry.ts`). Picked by chance, the quarter that is drawn from afar left black slits.
+- Locks that hang over an ear are moved to where any start of the list hides as much of the ear as all of them do (`sheltered` in `shelter.ts`). Left to chance, the first of them could come after an eighth of the list, and on a screen with one pixel to a point the start of the site draws no more than that: the ear stood out of a bob that covers it close up. Only the order changes, so close up every lock is the same.
 - Long hair comes to lie on whatever is under it, skin or shirt. What grows in front, and the lower layers of the sides, goes before the shoulders; the upper layer goes down the back in the full width of the head and narrows to a V. A lock that would end on top of the shoulder is left out.
 - A lock thins out over a set length before its tip (`ends` of a strand): one to three centimetres on a bob, whatever the length of the hair. Stretched with the lock, as the texture has it, that would be a third of the hair, and the end of a bob would be a grey comb.
 - Brows have a rule of their own (`src/hair/far.ts`): their hairs are thinner than a pixel in a portrait, so fewer and wider ones are drawn from there on. All of them drawn faintly look like a pencil line.
@@ -81,7 +84,16 @@ The lock ribbons were kept and the other two deleted.
 - The locks of longer hair grow firmer as fewer of them are drawn (`firmAt` in `far.ts`). Of ten layers close by the last holes close up; of the two that are left from afar they lined up as bright dots before a pale shirt.
 - A lock that hangs by itself before all others, with a slit of skin behind it, is left out (`closed` in `grow.ts`), and so is a twist that ends alone over the forehead.
 - Light takes the direction of a lock softened over two centimetres and laid along the surface of the hair (`SOFT`, `LIES` in `geometry.ts`), so the shine is one band and not a patch for each lock. Ends shine less than roots (`WORN`).
+- Long hair hangs in two places at once, over the head and before the shoulders, and both have to look like one head of hair. The depth of a point is a straight line from its inner side to its outer one, and over the head most of that line is the skull: a sun from the side was told that 36 % of it arrives where 77 % does, while the locks before the shoulders were told 94 % for 87 %. `loose` in `geometry.ts` puts most of the fall (`SHELL`) on every side that looks out and leaves some hair before the outermost locks (`LEFT`), fitted to the shadow traced from the lamp. It changes numbers in the geometry and costs the graphics card nothing. Above the middle of the head (`TOP`) it is left out: the band of the shine runs there, and more contrast made single pixels blink as the head turns.
+- The grid of distances that keeps long hair out of the body goes as far back as that body does. It used to end 24 cm behind the head, and on a back bent by age the hair fell through the shirt from there on.
+- Such hair also loses its shine from the ear to the chin (`AGED` and `AGES` in `geometry.ts`), counted in centimetres from the root, so the short hair beside the parting keeps it. They lie on the chest at one slant, so all of a lock was in the band of the shine at once and turned grey.
 - Locs and twists have a column each: a loc is felt with an uneven edge and no visible winding, a twist is two strands wound evenly. Both keep their width to a round tip (`blunt` in `geometry.ts`) and start thin at the skin. Under braids and long locs the scalp is tinted less, so the partings keep the tone of the skin.
+- Fine hairs at the temple of hair that falls grow the way of the sideburn, down and a little back (`BURNS` in `grow.ts`), and the first of them are the finest. Combed with the rest they lay across the cheek like scratches. One that would end on bare skin is left out.
+- The outer side of combed hair is square to the lock (`combed` in `geometry.ts`). Where many locks start, as at the whorl, the hair gets thinner along them, and turned that way they lay in a dark patch of their own.
+- Long hair that slides off the shoulder to the back comes straight at someone behind it, so slits open there: `mended` lays locks between, and takes out one that folds over the shoulder.
+- The tone painted under a beard ends before its last hairs do. As wide as they are, it was a dark smear on the cheek.
+- So does the tone beside a bare crown. It comes up over some five centimetres, by how full the hair stands around each point (`amid` in `skin.ts`). Taken from the point alone it rose within one triangle of the head, and the edge was a line with teeth.
+- The parting is made of patches of cut hair whose picture has the roots scattered over its first third. Each has to start at the start of the picture: cut off inside it, a patch begins as a straight edge, and together they were steps. They also start narrow, and the line opens a little at the forehead (`FLARE` in `grow.ts`), or it would end there in two square corners.
 - On a shaved head `shavedShare` gives both the stubs and the tint of the skin, by the true distance to the hairline.
 - Under white hair the skin is painted lighter than white where the hair covers it well. White hairs hand light on to each other, which the lamps of the scene do not know; without it every gap was a brown hole.
 - The blue of both pigments is weaker than published. The curve takes blue away first, and pale hair went olive.
