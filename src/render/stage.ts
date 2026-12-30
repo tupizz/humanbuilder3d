@@ -280,6 +280,8 @@ function underfoot({ nodes }: Spots) {
   const square = new THREE.InstancedBufferGeometry(), { index, attributes } = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
   square.setIndex(index)
   square.setAttribute('position', attributes.position)
+  // three.js starts at Infinity, which WebGPU refuses, and a page may draw before anybody was looked for
+  square.instanceCount = 0
   const material = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false })
   const [at, how, edge] = [nodes.at, nodes.how, nodes.edge].map((list) => list.element(instanceIndex) as unknown as V4), { x, z } = positionGeometry
   const off = vec2(select(x.lessThan(0), edge.x.negate(), edge.y), select(z.lessThan(0), edge.z.negate(), edge.w))
