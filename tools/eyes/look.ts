@@ -3,6 +3,9 @@
  *   node tools/eyes/look.ts sides <folder> [root]            the same person with the sun on each side, at night, and without a lamp
  *   node tools/eyes/look.ts tones <folder> [root] [who,who]  tones of skin with dark and light eyes, close and from 3 m: day, light from behind, night, no lamp
  *   node tools/eyes/look.ts round <folder> [root] [step]     the sun once round the person: whether the window and the light side of the nose agree, and how many programs there are
+ *   node tools/eyes/look.ts kinds <folder> [root]            a bulb, a panel, a wall in the way of each lamp, and another lamp that the wall leaves
+ *   node tools/eyes/look.ts two <folder> [root]              two lamps, of which one gets as strong as the other and stronger: no step from one picture to the next
+ *   SHADOW=0|1|3 with any of them takes the shadow maps of three.js called Basic, PCF and VSM
  * `root` is the folder of another version of the project, which gets this stage.
  */
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -21,7 +24,7 @@ const open = async (who: number[], extra = '', size = { width: 900, height: 480 
   const page = await browser.newPage({ viewport: size }), begun = performance.now()
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && !/404/.test(m.text()) && problems.add(m.text().slice(0, 500)))
   page.on('pageerror', (e) => problems.add(String(e)))
-  await page.goto(`${server.resolvedUrls!.local[0]}tools/eyes/stage/index.html?who=${who}&width=${size.width}&height=${size.height}${GL ? '&gl' : ''}${extra}`)
+  await page.goto(`${server.resolvedUrls!.local[0]}tools/eyes/stage/index.html?who=${who}&width=${size.width}&height=${size.height}${GL ? '&gl' : ''}${process.env.SHADOW ? `&shadow=${process.env.SHADOW}` : ''}${extra}`)
   await page.waitForFunction('window.eyes?.ready', undefined, { timeout: 500_000 }).catch((e) => { throw new Error([...problems].join('\n') || e.message) })
   console.log(`ready after ${((performance.now() - begun) / 1000).toFixed(1)} s`)
   return page
@@ -48,6 +51,42 @@ try {
       // as many pixels as a phone 1080 high gives somebody 3 m away
       if (name === 'day' || name === 'night') await shot(page, `${one}-${name}-3m`, { who: one, tall: (1.6 * 300) / 1080, away: 3, ...scene } as Scene)
     }
+  }
+  if (kind === 'kinds') {
+    const page = await open([1], '&kinds', { width: 480, height: 240 }), wrong: string[] = []
+    /** whether each half of an iris has a window: the right of the person first */
+    const says = async (name: string, scene: Partial<Scene>, right: boolean, left: boolean) => {
+      const { data, peaks } = await page.evaluate((s) => window.eyes.sides(s), { who: 1, tall: 0.05, up: 30, turn: 45, light: 'day', ...scene } as Scene)
+      writeFileSync(join(out, `${name}.png`), Buffer.from(data.split(',')[1], 'base64'))
+      const good = peaks.every(([r, l]) => (r > 500) === right && (l > 500) === left)
+      if (!good) wrong.push(name)
+      console.log(`${good ? 'ok   ' : 'WRONG'} ${name}: ${JSON.stringify(peaks)}`)
+    }
+    await says('sun', {}, false, true)
+    await says('sun behind a wall', { wall: true }, false, false)
+    await says('sun behind a wall, and another lamp', { wall: true, second: 2.5 }, true, false)
+    await says('sun, and another lamp half as strong', { second: 1.5 }, false, true)
+    await says('post', { light: 'night' }, false, true)
+    await says('post behind a wall', { light: 'night', wall: true }, false, false)
+    await says('bulb', { light: 'bulb' }, false, true)
+    await says('bulb behind a wall', { light: 'bulb', wall: true }, false, false)
+    await says('panel', { light: 'panel' }, false, true)
+    await says('sun, the whole scene turned', { whole: 130 }, false, true)
+    console.log(`${wrong.length} wrong`)
+    process.exitCode = wrong.length ? 1 : 0
+  }
+  if (kind === 'two') {
+    const page = await open([1], '', { width: 480, height: 240 })
+    let before: number[] | undefined, most = 0
+    for (const second of [1.8, 2.1, 2.3, 2.5, 2.7, 2.9, 3, 3.1, 3.3, 3.5, 3.7, 3.9, 4.1, 4.3, 4.8]) {
+      const { data, means } = await page.evaluate((s) => window.eyes.sides(s), { who: 1, tall: 0.05, up: 30, turn: 60, light: 'two', second } as Scene), now = means.flat()
+      writeFileSync(join(out, `${second.toFixed(1)}.png`), Buffer.from(data.split(',')[1], 'base64'))
+      const step = before ? Math.max(...now.map((v, i) => Math.abs(v - before![i]))) : 0
+      most = Math.max(most, step)
+      console.log(`first 3, second ${second.toFixed(1)}: half of the iris ${now.map((v) => v.toFixed(0)).join(' ')}, step ${step.toFixed(1)}`)
+      before = now
+    }
+    console.log(`the largest step of half an iris is ${most.toFixed(1)} of 765`)
   }
   if (kind === 'round') {
     const step = +(more ?? 15), page = await open([1], '', { width: 640, height: 480 }), rows: string[] = []
