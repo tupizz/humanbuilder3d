@@ -19,7 +19,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | `src/life/ease.ts` | `atEase(person)`: the angles of one still rest, for pages and sheets, as uneven at hips and shoulders as fifty recorded people. It is solved once, without the engine: about 3 ms each here. |
 | `src/life/look.ts` | `EYES_ALONE`: the eyes turn at most 15 degrees, then the head comes along. |
 | `src/life/chance.ts` | Waits with a long tail, one stream of draws for each part of each person. |
-| `src/life/cast.ts`, `ball.ts`, `waiting.ts` | Who waits and where, the ball, and all of them on one clock of 1/60 s. |
+| `src/life/cast.ts`, `ball.ts`, `waiting.ts`, `tick.ts` | Who waits and where, the ball, and all of them on one clock of 1/60 s. |
 | `src/motion/ask.ts`, `stand.ts`, `arms.ts` | The door to the engine, the small steps, the named rests of an arm. |
 | `src/viewer/person/builder.ts` | The only place where a page asks for a body, the same in every tab. `src/viewer/life/figure.ts` poses it between two ticks. |
 | `src/viewer/life/group.ts`, `group.worker.ts`, `store.ts` | The group lives in a thread of its own, five ticks ahead of the picture. It asks `store.ts` for kept fits, in the file or on the device (`shelf.ts`), and checks their marks; only for somebody without one does the page start `worker.ts`. The page gets the clothes ready between the pictures before the first pose, so that nothing stops when the group comes. |
