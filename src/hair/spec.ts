@@ -130,6 +130,8 @@ function ofLength(length: string | undefined, worn: (name: StyleName) => boolean
   const all = STYLE_NAMES.filter((name) => STYLES[name].cut === length), ready = all.filter((name) => READY.has(name))
   const plaited = (name: StyleName) => ['braids', 'locs'].includes(STYLES[name].cut)
   if (!all.length || all.some(plaited)) return ready
+  // Whoever asks for a shaved head means that and no other cut, finished or not.
+  if (length === 'shaved') return ready.length ? ready : all
   if (ready.some(worn)) return ready.filter(worn)
   const like = all.some(worn) ? all.filter(worn) : all, target = like.reduce((sum, name) => sum + middle(name) / like.length, 0)
   const off = (name: StyleName) => Math.abs(middle(name) - target)

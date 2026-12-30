@@ -123,12 +123,13 @@ describe('hair', () => {
 
   it('a length without a cut gives only finished cuts, and the nearest length where that hair has none', () => {
     const given = (sex: number, type: Curl, length: Cut) => new Set(Array.from({ length: 60 }, (_, i) => hairSpec(createPerson(i + 1, { sex, age: 30, hair: { type, length } })).style!))
-    for (const sex of [0, 1]) for (const type of CURLS) for (const length of CUTS) if (length !== 'bald') {
+    for (const sex of [0, 1]) for (const type of CURLS) for (const length of CUTS) if (length !== 'bald' && length !== 'shaved') {
       for (const style of given(sex, type, length)) expect(READY.has(style), `${sex} ${type} ${length}: ${style}`).toBe(true)
     }
     for (const style of given(0, 'wavy', 'medium')) expect(['bob', 'lob']).toContain(style)
     for (const style of given(0, 'straight', 'braids')) expect(['boxbraids', 'cornrows']).toContain(style)
-    expect([...given(1, 'straight', 'shaved')]).toEqual(['crewcut'])
+    // Shaved is a cut by its name, and one is all there is.
+    for (const sex of [0, 1]) for (const type of CURLS) expect([...given(sex, type, 'shaved')], `${sex} ${type}`).toEqual(['buzz'])
     expect([...given(0, 'coily', 'long')]).toEqual(['afro'])
     // Medium is worn loose, so no bun.
     expect([...given(1, 'curly', 'medium')]).toEqual(['curlycrop'])
