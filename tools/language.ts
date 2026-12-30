@@ -1,5 +1,5 @@
 /**
- * node tools/language.ts [phone|desktop]  -  every tab in English and in Portuguese: nothing left in the other language, cut or covered;
+ * node tools/language.ts [phone|desktop]  -  every tab of the demo in English and in Portuguese: nothing left in the other language, cut or covered;
  * the button, `?lang=`, the memory of the choice and the message of a failed load. Writes out/language/*.png and report-<size>.json; ends with 1 when one is off.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -11,7 +11,7 @@ const size = process.argv[2] === 'desktop' ? 'desktop' : 'phone'
 const TABS = { person: '', body: 'view=body&measure=1', face: 'view=face&s=4&sx=0&a=30', move: 'view=move', life: 'view=life', measure: 'view=life&measure=3', pairs: 'view=life&prova=1' }
 const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
 await server.listen()
-const base = server.resolvedUrls!.local[0]
+const base = `${server.resolvedUrls!.local[0]}demo`
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
 mkdirSync('out/language', { recursive: true })
 const results: { step: string; ok: boolean; more?: unknown }[] = []
@@ -93,7 +93,7 @@ try {
   await Promise.all([tabs('en'), tabs('pt'), choice()])
 
   // names that are the same in both languages
-  const same = /^(Pixie|Bixie|Mullet|Long bob|Shag|Wolf cut|Puff|Box braids|Twists|[\d.,]+ (cm|kg|km\/h)|\d+ kg)$/
+  const same = /^(humanbuilder3d|Pixie|Bixie|Long bob|Shag|Wolf cut|Puff|Box braids|Twists|[\d.,]+ (cm|kg|km\/h)|\d+ kg)$/
   for (const tab of Object.keys(TABS)) {
     const mixed = words.en[tab].filter((w) => words.pt[tab].includes(w) && !same.test(w)), accents = words.en[tab].filter((w) => /[ãõçáéíóúâêô]/i.test(w))
     check(`${tab}: no word of one language in the other`, !mixed.length && !accents.length, { mixed, accents })

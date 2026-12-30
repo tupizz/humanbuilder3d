@@ -5,7 +5,7 @@ Besides its code, the library loads these files:
 | File | Size | What it is |
 | --- | --- | --- |
 | `dist/worker.js` | 1.3 MB | Makes the people, outside the thread of the page |
-| `dist/data/*.bin`, four files | 6 MB | The shapes of the body and the head |
+| `dist/data/*.bin`, five files | 6 MB | The shapes of the body and the head |
 | `dist/data/gait.json`, `run.json` and `steps.json` | 221 kB | How people walk, run, start and stop |
 | `dist/data/stairs.json` | 22 kB | How they climb and descend stairs |
 | `dist/data/acts.json` | 67 kB | How they crouch and get up |
@@ -15,7 +15,8 @@ Those come with the first `do('stairs')` or `do('crouch')`, and the person stand
 To have them sooner, call `people.bring('stairs')` or `people.bring('crouch')`.
 
 Vite and Next.js find them by themselves and put them in your build.
-Read on if yours does not, or if the files should come from a CDN.
+A build by Vite holds the worker twice. The browser loads one of the two: the other is for a library that comes from another address.
+Read on if your build tool does not find them, or if the files should come from a CDN.
 
 ## Data from a folder of yours
 
@@ -43,6 +44,11 @@ const people = await People.create({
   worker: () => new Worker('/worker.js', { type: 'module' }),
 })
 ```
+
+The library calls this function two or three times, because it works on several threads, so return a new worker each time.
+
+Copy `worker.js` again too when you update the library.
+If browsers or a CDN keep files for long, give it a new address with each version, such as `/worker.js?v=2`.
 
 ## The library itself from a CDN
 

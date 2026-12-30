@@ -25,7 +25,7 @@ Stage 1: three people wait, each in their own way, and each notices a ball.
 | `src/viewer/life/group.ts`, `group.worker.ts`, `store.ts` | The group lives in a thread of its own, five ticks ahead of the picture. It asks `store.ts` for kept fits, in the file or on the device (`shelf.ts`), and checks their marks; only for somebody without one does the page start `worker.ts`. The page gets the clothes ready between the pictures before the first pose, so that nothing stops when the group comes. |
 
 Legs, hips and balance are asked for, never named: headings, a share of weight, a place for the free foot and a named rest, and the engine does it or says why not in `Mover.told`.
-An empty `Ask` gives the same bytes as no `Ask`: `src/motion/golden.test.ts` holds that.
+An empty `Ask` puts everybody in the same places as no `Ask`: `src/motion/golden.test.ts` holds that.
 
 ## Rules
 

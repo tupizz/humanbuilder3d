@@ -5,16 +5,17 @@ https://github.com/facebookresearch/MHR
 These files of this repository derive from it:
   src/body/data/person-2.bin, src/body/data/folds-2.bin, src/person/bodyTable.ts
   src/person/data/neck-1.bin, which joins it to the head of GNM
+  src/levels/data/levels-1.bin, which names the points that stay when a person is drawn from further away
   src/body/skin.ts, src/body/folds.ts, tools/mhr/mhr.ts
   the tables of the reduced bodies for people far away, where a version has them: body-*.pack, folds-*.pack and the *-net.json beside them
 
-In the installed package they are dist/data/person-2.bin, folds-2.bin and neck-1.bin and parts of dist/worker.js and dist/three.js.
+In the installed package they are dist/data/person-2.bin, folds-2.bin, neck-1.bin and levels-1.bin and parts of dist/worker.js and dist/three.js.
 
 Changes made here:
   only level of detail 2, 20 of the 45 identity shapes, 3 more for the hands, and 5 more merged into one that goes from a woman's face to a man's;
   posed anew with straight legs and a relaxed hand, in meters;
   cut along the hems of a shirt, shorts and shoes; vertices added at the end;
-  stretches of foot, hand and fingers and 31 forms of the body of our own; the crease of the underwear smoothed away; numbers rounded to 8 and 16 bits; joints renamed and merged;
+  stretches of foot, hand and fingers and 31 forms of the body of our own; the crease of the underwear and a lump at the root of the index finger smoothed away; numbers rounded to 8 and 16 bits; joints renamed and merged;
   the forward pass and the net of pose correctives written again in TypeScript.
 
 The full license follows.

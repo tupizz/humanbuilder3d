@@ -5,8 +5,8 @@
     PRIVATE_EMAIL=... PUBLIC_EMAIL=... python3 tools/library/export.py --check <folder of the public repository>
 
 The public repository gets the branch `main`, which is the history of the commit, and the tags named, and nothing else.
-Three things change on the way: the private address becomes the public one, the folder out/ is left out of every commit,
-and the files in SWAPPED give way to a later version of themselves.
+Four things change on the way: the private address becomes the public one, the folder out/ is left out of every commit,
+the files in SWAPPED give way to a later version of themselves, and in messages a path of this computer becomes the name of its last folder.
 The same history always gives the same commits, so a later export only adds to an earlier one and is pushed without force.
 
 Everything is made in a temporary folder and searched there. If the search finds something, the public repository is not touched
@@ -25,6 +25,8 @@ RECORDING = re.compile(rb'(?i)SUBJ?\d+[^\n/]{0,40}\.c3d')
 FINE = re.compile(rb'"lively"\s*:\s*\d*\.\d')
 # An old version of src/life/waits.json with those numbers, and the later one that says it in three levels.
 SWAPPED = {b'56e9157dc85242368a40d9fe508bbb14165159b2': b'65cb10261e40cf73c71c2b58caa3569aedfdf4bd'}
+# A path in the home folder, as git writes it when a branch is merged from another folder.
+PLACE = re.compile(re.escape(HOME.encode()) + rb'(?![\w.-])[^\s\'"`()<>,;:]*', re.I)
 PEOPLE = (b'author ', b'committer ', b'tagger ')
 
 
@@ -36,16 +38,38 @@ def outside(path):
     return path.lstrip(b'"').startswith(b'out/')
 
 
+def placeless(words):
+    """A message without the paths of this computer: each becomes its last folder, which git need not repeat after the branch of the same name."""
+    def last(found):
+        # where more of the path may follow a space, nothing is changed, and the search at the end stops here
+        rest = found.string[found.end():].split(b'\n')[0]
+        if rest.startswith(b' ') and b'/' in rest:
+            return found[0]
+        path = found[0][len(HOME.encode()):]
+        names = [name for name in path.split(b'/') if name.strip(b'.')]
+        return names[-1].rstrip(b'.') + (b'.' if path.endswith(names[-1]) and names[-1].endswith(b'.') else b'') if names else b'~'
+    return re.sub(rb"(branch '([^'\n]+)') of \2(?=\s|$)", rb'\1', PLACE.sub(last, words)) if PLACE.search(words) else words
+
+
 def change(source, target, old, new, later):
-    """The stream of git fast-export, with the address changed and out/ gone. File contents pass through untouched, except those of SWAPPED."""
-    instead = None
+    """The stream of git fast-export, with the address changed, out/ gone and no paths in messages. File contents pass through untouched, except those of SWAPPED."""
+    instead, message = None, False
     while line := source.readline():
         if line.startswith(b'original-oid '):
             name = line.split()[1]
             instead = later(SWAPPED[name]) if name in SWAPPED else None
             continue
+        if line == b'blob\n' or line.startswith((b'commit ', b'tag ')):
+            message = line != b'blob\n'
         if line.startswith(b'data '):
             left = int(line[5:])
+            if message:
+                words = source.read(left)
+                if len(words) < left:
+                    raise SystemExit('git fast-export ended early.')
+                words = placeless(words)
+                target.write(b'data %d\n' % len(words) + words)
+                continue
             if instead is not None:
                 source.read(left)
                 target.write(b'data %d\n' % len(instead) + instead)

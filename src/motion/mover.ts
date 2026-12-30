@@ -101,7 +101,8 @@ const smooth = (t: number) => {
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 export type Command =
-  | { action: 'walk' | 'run'; speed?: number; heading?: number }
+  /** `far` is how much way is left until they stop, metres; without it they go on */
+  | { action: 'walk' | 'run'; speed?: number; heading?: number; far?: number }
   | { action: 'stop' }
   | { action: 'turn'; heading: number }
   | { action: 'crouch'; depth?: number }
@@ -211,6 +212,8 @@ export interface Frame extends Solved {
 
 /** How far one step of a run goes round, radians, the opening foot and the closing one: a push of a quarter of the weight to the side at 3 m/s. */
 const RUN_ROUND = [12 * deg, 9 * deg]
+/** a walk turns into a run from this share of `runSpeed` on, and nobody runs who wants to go slower */
+const RUNS_FROM = 0.72
 /** how much speed a runner loses with one step at most, metres a second */
 const LOSES = 0.7
 /** and when all they want is to go slower, for a leg of 87 cm: with the 0.7 the foot came down so far ahead that the body fell onto it, twice as deep as in recorded people.
@@ -442,12 +445,15 @@ export class Mover {
     const turn = clamp(wanted, side === 'r' ? -open : -close, side === 'l' ? open : close)
     const heading = from.heading + turn
     const pending = this.pendingFlight(from)
-    const { speed: speedGoal, run: wantsRun } = this.wish(from)
+    const { speed: speedGoal, run: told } = this.wish(from)
+    // somebody told to run slower than a walk turns into a run walks at that speed
+    const wantsRun = told && speedGoal > this.runSpeed * RUNS_FROM
     // speed changes by what a person gains or loses in one step
     const running = from.kind === 'run'
     let speed = from.speed + clamp(speedGoal - from.speed, running ? -(speedGoal > 0 && !pending ? EASES_OFF * Math.sqrt(t.leg / 0.87) : LOSES) : -0.45, running ? 0.55 : 0.4)
     // a run slows down over running steps until a walk can take over
-    const run = running ? (wantsRun ? speed > this.runSpeed * 0.9 : from.speed > this.runSpeed * 0.9) : wantsRun && from.speed > this.runSpeed * 0.72
+    // and whoever wants to run stays in it, slow as they may be: they do not walk every other step
+    const run = running ? wantsRun || from.speed > this.runSpeed * 0.9 : wantsRun && from.speed > this.runSpeed * RUNS_FROM
     if (!run && !wantsRun) speed = Math.min(speed, this.runSpeed * 0.98)
     if (run) speed = Math.max(speed, this.runSpeed * (wantsRun ? 1 : 0.8))
     const stop = speedGoal <= 0 && from.speed <= 0.75 && Math.abs(wrap(this.goal.heading - heading)) < 3 * deg
@@ -602,8 +608,9 @@ export class Mover {
       const contact = this.contactTime(step)
       step.lift = step.strike + contact
       const flight = step.time - contact
-      // the other foot must have left the floor before this one lands
-      if (support.current.lift > step.strike - flight * 0.6) support.current.lift = Math.max(this.time + 0.05, step.strike - flight)
+      // the other foot must have left the floor before this one lands, also when it is a step of walking still in the air
+      const held = support.next ?? support.current
+      if (held.lift > step.strike - flight * 0.6) held.lift = Math.max(this.time + 0.05, step.strike - flight)
       this.aimRunStep(step)
     } else if (step.closing) {
       ;(support.next ?? support.current).lift = Infinity

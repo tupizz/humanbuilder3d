@@ -1,7 +1,7 @@
-/** Evens out the creases that the bones leave around the shoulder: the skin there keeps its own relief and loses the corners. */
-import { dot, sub, type Vec3 } from '../person/vec.ts'
+/** Evens out the creases that the bones leave around the shoulder: the skin there keeps its own relief and loses the corners. Behind a knee that is far bent it keeps thigh and calf from passing through each other. */
+import { dot, normalize, sub, type Vec3 } from '../person/vec.ts'
 import { blend } from './pose.ts'
-import { bone } from './skeleton.ts'
+import { bone, PARENTS } from './skeleton.ts'
 
 /** how far round the joint the skin is evened out, metres, for a shoulder that stands THICK or less from the line of the arm */
 const REACH = 0.14, THICK = 0.055, ROUNDS = 12
@@ -11,6 +11,8 @@ const TOP: Vec3 = [0.02, -0.107, 0], DEPTH = 0.02
 const CAP = 0.015
 /** the shoulder takes its raised form while the arm goes from the first to the second, radians from hanging; at rest it hangs at 0.74 */
 const RISES = [0.8, 1.4]
+/** thigh and calf are kept apart from the first bend of the knee on, and wholly at the second, radians: below it they do not touch. In the last SOFT metres they give way; both by eye */
+const MEETS = [1.76, 2.2], SOFT = 0.006
 
 export interface Relax {
   vertex: Uint32Array
@@ -31,7 +33,11 @@ export interface Relax {
   /** for each vertex that moves: the arm it belongs to, and how much of the pit it has */
   side: Uint8Array
   pit: Float32Array
+  knees: Knee[]
 }
+
+/** The skin on the inner side of a knee: and how much each vertex has of it. */
+export interface Knee { thigh: number; calf: number; foot: number; joints: Vec3[]; vertex: Uint32Array; share: Float32Array }
 
 const ramp = (v: number) => {
   const t = Math.min(1, Math.max(0, v))
@@ -97,6 +103,17 @@ function around(indices: Uint32Array, share: Float32Array): Pick<Relax, 'vertex'
   return { vertex, start, near: near.slice(0, to), read: list.slice(0, all) }
 }
 
+function kneeOf(side: 'l' | 'r', positions: Float32Array, rest: Vec3[], scale: number): Knee {
+  const bones = ['thigh', 'calf', 'foot'].map((name) => bone(`${name}_${side}`)), [thigh, calf, foot] = bones, joint = rest[calf], vertex: number[] = [], share: number[] = []
+  for (let v = 0; v < positions.length / 3; v++) {
+    const x = positions[v * 3], inner = ((joint[0] - x) * Math.sign(joint[0])) / scale, y = Math.abs(positions[v * 3 + 1] - joint[1]) / scale, ahead = (positions[v * 3 + 2] - joint[2]) / scale
+    if (inner <= 0 || x * joint[0] < 0 || y >= 0.25 || ahead >= 0.03) continue
+    vertex.push(v)
+    share.push(ramp(inner / 0.025) * ramp((0.25 - y) / 0.05) * ramp((0.03 - ahead) / 0.02))
+  }
+  return { thigh, calf, foot, joints: bones.map((b) => rest[b]), vertex: Uint32Array.from(vertex), share: Float32Array.from(share) }
+}
+
 /** `scale` is the size of this person against the average one. */
 export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec3[], scale: number): Relax {
   const count = positions.length / 3, share = new Float32Array(count)
@@ -136,7 +153,7 @@ export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec
     own[i] = share[vertex[i]]
   }
   for (let i = 0; i < points.length; i++) points[i] = positions[read[(i / 3) | 0] * 3 + (i % 3)]
-  const area: Relax = { vertex, share: own, start, near, read, relief: new Float32Array(n * 3), spread: new Float32Array(n * 3), scale, arms, side, pit }
+  const area: Relax = { vertex, share: own, start, near, read, relief: new Float32Array(n * 3), spread: new Float32Array(n * 3), scale, arms, side, pit, knees: [kneeOf('l', positions, rest, scale), kneeOf('r', positions, rest, scale)] }
   const smooth = even(area, points.slice(), points.slice())
   for (let i = 0; i < area.relief.length; i++) area.relief[i] = points[i] - smooth[i]
   const over = new Float64Array(read.length * 3)
@@ -156,6 +173,34 @@ const raised = ({ arms }: Relax, m: Float64Array) => arms.map(({ along, joint, t
   const a = place(UPPER[i], top), b = place(CHEST, top), to = place(UPPER[i], joint), inward = to.map((v, k) => v - (a[k] + b[k]) / 2), long = Math.hypot(...inward) || 1
   return { up: ramp((angle - RISES[0]) / (RISES[1] - RISES[0])), inward: inward.map((v) => v / long) }
 })
+
+/** Thigh and calf stop at the plane halfway between them. Adds to `offset`; `turns` gets the matrices of these vertices. */
+function apart({ thigh, calf, foot, joints, vertex, share }: Knee, scale: number, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, m: Float64Array, offset: Float32Array, turns: Float64Array): void {
+  const place = (b: number, [x, y, z]: Vec3) => [0, 4, 8].map((r) => m[b * 12 + r] * x + m[b * 12 + r + 1] * y + m[b * 12 + r + 2] * z + m[b * 12 + r + 3]) as Vec3
+  const knee = place(calf, joints[1]), up = normalize(sub(place(thigh, joints[0]), knee)), down = normalize(sub(place(foot, joints[2]), knee))
+  const bent = ramp((Math.PI - Math.acos(Math.max(-1, Math.min(1, dot(up, down)))) - MEETS[0]) / (MEETS[1] - MEETS[0]))
+  if (!bent) return
+  const across = normalize(sub(up, down)), back = normalize([up[0] + down[0], up[1] + down[1], up[2] + down[2]]), soft = SOFT * scale
+  blend(m, skinIndex, skinWeight, vertex, turns)
+  for (let i = 0; i < vertex.length; i++) {
+    const v = vertex[i] * 3, t = v * 4, X = positions[v] + offset[v], Y = positions[v + 1] + offset[v + 1], Z = positions[v + 2] + offset[v + 2]
+    const a = turns[t], b = turns[t + 1], c = turns[t + 2], d = turns[t + 4], e = turns[t + 5], f = turns[t + 6], g = turns[t + 8], h = turns[t + 9], j = turns[t + 10]
+    const from: Vec3 = [a * X + b * Y + c * Z + turns[t + 3] - knee[0], d * X + e * Y + f * Z + turns[t + 7] - knee[1], g * X + h * Y + j * Z + turns[t + 11] - knee[2]], deep = dot(from, back)
+    if (deep <= 0) continue
+    let low = 0
+    for (let k = vertex[i] * 4, end = k + 4; k < end; k++) if (skinIndex[k] === calf || PARENTS[skinIndex[k]] === calf) low += skinWeight[k]
+    // skin that belongs to both halves alike lies in the plane itself
+    const own = low > 0.5 ? -1 : 1, high = dot(from, across) * own, kept = high > soft ? high : high < -soft ? 0 : (high + soft) ** 2 / (4 * soft)
+    const by = own * (kept * ramp(Math.abs(low - 0.5) / 0.15) - high) * share[i] * bent * ramp(deep / (0.02 * scale))
+    // back to before the bones
+    const p = e * j - f * h, q = f * g - d * j, r = d * h - e * g, whole = a * p + b * q + c * r, help = (by * Math.min(1, Math.max(0, (whole - 0.02) / 0.03))) / whole
+    if (!help) continue
+    const x = across[0] * help, y = across[1] * help, z = across[2] * help
+    offset[v] += p * x + (c * h - b * j) * y + (b * f - c * e) * z
+    offset[v + 1] += q * x + (a * j - c * g) * y + (c * d - a * f) * z
+    offset[v + 2] += r * x + (b * g - a * h) * y + (a * e - b * d) * z
+  }
+}
 
 let points = new Float64Array(0), smoothed = [points, points]
 
@@ -186,4 +231,13 @@ export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Arr
     offset[o + 1] += q * x + (a * j - c * g) * y + (c * d - a * f) * z
     offset[o + 2] += r * x + (b * g - a * h) * y + (a * e - b * d) * z
   }
+  kneel(area, positions, skinIndex, skinWeight, matrices, offset, turns)
 }
+
+/** The part of `relax` behind the knees, where no vertex goes by another. It fills `turns` itself. */
+export function kneel({ knees, scale }: Pick<Relax, 'knees' | 'scale'>, positions: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array, matrices: Float64Array, offset: Float32Array, turns: Float64Array): void {
+  for (const knee of knees) apart(knee, scale, positions, skinIndex, skinWeight, matrices, offset, turns)
+}
+
+/** The knees of the vertices that `keep` marks with `as`. */
+export const kneesOf = ({ knees }: Relax, keep: Uint8Array, as: 0 | 1): Knee[] => knees.map((knee) => ({ ...knee, vertex: knee.vertex.filter((v) => keep[v] === as), share: knee.share.filter((_, i) => keep[knee.vertex[i]] === as) }))

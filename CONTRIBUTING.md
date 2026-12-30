@@ -36,12 +36,40 @@ sh tools/library/try/setup.sh ../humanbuilder3d-projects
 
 The second command installs it in every project of `examples` and in some more, in a folder outside the repository.
 
+Then run every piece of code in the documentation, on a computer with a graphics card:
+
+```sh
+REPO=$PWD node ../humanbuilder3d-projects/drive/drive.mjs snippets
+```
+
+GitHub compiles all of them but runs only these five, because its machines have no graphics card.
+Without one, the others took about two minutes or more on a busy Mac, or were not timed:
+
+- `docs/api.md`: `createPerson`
+- `docs/install.md`: the first page and the React scene
+- `docs/troubleshooting.md`: the shadow of your own sun
+- `docs/webgl-renderer.md`: the renderer
+
+If you change any of the others, run them yourself. The list is in `tools/library/try/pages.ts`.
+
+While the start page and the demo load, they show a drawing of their first person.
+When you change how people look, compare it with the living one:
+
+```sh
+npm run build
+node site/fits.ts wait
+```
+
+It says which command draws it again if the two are no longer the same.
+GitHub runs it too, on one phone screen with WebGL 2.
+
 ## Where things are
 
 - `src/three` is the public part that draws, and `src/index.ts` the part that does not.
 - `src/person`, `src/body`, `src/head`, `src/hair` and `src/motion` make people and move them. They never import three.js.
 - `src/render` holds the materials and the light.
-- `src/viewer` is the page.
+- `src/viewer` is what the demo shows.
+- `site` is the website: start page, documentation, examples and the page around the demo.
 - `docs/api.md` and `docs/parameters.md` are written from the code by `node tools/library/reference.ts`.
 
 [docs/contract.md](docs/contract.md) says how the parts fit together.

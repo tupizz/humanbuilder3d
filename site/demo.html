@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>humanbuilder3d: 3D people for three.js</title>
     <meta name="description" content="humanbuilder3d makes 3D people in code. You change their height, weight, age, face and hair, in the browser." />
     <meta property="og:type" content="website" />
@@ -17,19 +18,28 @@
     <meta property="og:image:alt" content="Three people made by humanbuilder3d, seen close up" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/site/home/making.css" />
+    <link rel="stylesheet" href="/site/demo.css" />
   </head>
   <body>
     <div id="stage">
       <canvas></canvas>
       <img id="poster" src="/src/viewer/shell/first.webp" alt="" fetchpriority="high" />
       <script>
-        // another person, another tab or a still moment has no picture
-        if (location.search.replace(/^\?(gl=1|lang=\w+)?$/, '')) document.querySelector('#poster').remove()
+        // another person, another tab or a still moment has no picture; the page itself writes view=person into the address
+        const asked = new URLSearchParams(location.search)
+        if ([...asked].some(([name, value]) => name !== 'gl' && name !== 'lang' && !(name === 'view' && value === 'person'))) document.querySelector('#poster').remove()
+        // the page shows all its tabs when the address names one
+        if (!asked.has('view')) asked.set('view', 'person'), history.replaceState(null, '', `?${asked}`)
       </script>
       <div id="tabs"></div>
       <button id="language" type="button"></button>
+      <a id="home" href="/">humanbuilder3d</a>
+      <button id="take" type="button"></button>
     </div>
     <div id="sheet"><div id="panel"></div></div>
+    <!-- the loading first: it has to be there when the page itself cannot open -->
+    <script type="module" src="/site/demo.ts"></script>
     <script type="module" src="/src/viewer/shell/main.ts"></script>
   </body>
 </html>

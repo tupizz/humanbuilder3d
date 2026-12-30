@@ -64,7 +64,6 @@ export const STYLES = {
 
   curtains: { cut: 'medium', curls: soft, men: 7, women: 0, older: 0.1, top: [118, 145], side: [20, 32], way: 'parted', parting: [0, 5], lift: [0.2, 0.5] },
   flow: { cut: 'medium', curls: soft, men: 7, women: 0, top: [150, 185], side: [110, 140], way: 'back', layers: 0.15, chop: 0.3 },
-  mullet: { cut: 'medium', curls: soft, men: 5, women: 1, older: 0.2, top: [48, 62], side: [13, 22], nape: [110, 150], way: 'forward', chop: 0.9 },
   bob: { cut: 'medium', curls: soft, men: 0, women: 11, older: 1.6, top: [330, 330], way: 'parted', parting: [0, 34], level: [-12, 6] },
   frenchbob: { cut: 'medium', curls: soft, men: 0, women: 5, top: [300, 300], way: 'parted', parting: [0, 4], level: [6, 22], bangs: 'full' },
   lob: { cut: 'medium', curls: soft, men: 0, women: 11, top: [380, 380], way: 'parted', parting: [18, 36], level: [-70, -40], frame: 0.1 },
@@ -90,6 +89,10 @@ export const STYLES = {
 } satisfies Record<string, Style>
 
 export type StyleName = keyof typeof STYLES
-/** The cuts a person is given who asks for none. The others are not good enough yet; each can still be asked for, by name or by length. */
-export const READY = new Set<StyleName>(['crewcut', 'crop', 'brushed', 'sidepart', 'slickback', 'quiff', 'curlytop', 'coilfade', 'pixie', 'curlycrop', 'coils', 'afro', 'bob', 'lob', 'rounded', 'long', 'boxbraids', 'cornrows', 'locs'])
+/** The first cuts that were good enough for a person who asks for none, drawn from together. The list is closed: one more in it would give other people a new cut too. */
+export const FIRST = new Set<StyleName>(['crewcut', 'crop', 'brushed', 'sidepart', 'slickback', 'quiff', 'curlytop', 'coilfade', 'pixie', 'curlycrop', 'coils', 'afro', 'bob', 'lob', 'rounded', 'long', 'boxbraids', 'cornrows', 'locs'])
+/** Those that became good enough later, in that order; the next goes to the end. Each has a draw of its own, takes its share of the people and leaves the others as they were. */
+export const LATER: StyleName[] = ['ponytail', 'bun']
+/** The others are not good enough yet; each can still be asked for by name. */
+export const READY = new Set<StyleName>([...FIRST, ...LATER])
 export const STYLE_NAMES = Object.keys(STYLES) as StyleName[]

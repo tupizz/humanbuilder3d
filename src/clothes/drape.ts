@@ -39,6 +39,24 @@ export function curtain(points: Float32Array, ease: (angle: number, level: numbe
   }
   return out
 }
+/** Cloth goes straight over what is hollow between two places that carry it, one above the other: chest and hip, shoulder blade and seat. Its weight lets it sink in by `sink` of the hollow. */
+export function spanned(map: Float32Array, sink: number): Float32Array {
+  const out = map.slice(), at = (i: number, l: number) => map[l * NT + i]
+  for (let i = 0; i < NT; i++) {
+    // the places that carry it, from the hem up
+    const on: number[] = []
+    for (let l = 0; l < NY; l++) {
+      while (on.length > 1) {
+        const a = on[on.length - 2], b = on[on.length - 1]
+        if ((at(i, b) - at(i, a)) * (l - a) > (at(i, l) - at(i, a)) * (b - a)) break
+        on.pop()
+      }
+      on.push(l)
+    }
+    for (let k = 1; k < on.length; k++) for (let a = on[k - 1], b = on[k], l = a + 1; l < b; l++) { const line = at(i, a) + ((at(i, b) - at(i, a)) * (l - a)) / (b - a); out[l * NT + i] = line - sink * (line - at(i, l)) }
+  }
+  return out
+}
 /** The outline of a curtain without its corners: each direction takes the mean of those within 25 degrees. */
 export const round = (map: Float32Array) => map.map((_, k) => { let s = 0, w = 0; for (let by = -5; by <= 5; by++) { const q = 6 - Math.abs(by); s += q * map[k - (k % NT) + ((k % NT) + by + NT) % NT]; w += q } return s / w })
 export const read = (map: Float32Array, turn: number, level: number) => {

@@ -14,8 +14,9 @@ export interface Studio {
   controls: OrbitControls
   /** Calls `update` before every picture with the time in milliseconds, and returns what takes it out again. */
   onFrame(update: (ms: number) => void): () => void
-  /** Points the camera at a place and shows this many meters of the world from top to bottom. */
+  /** Points the camera at a place and shows this many meters of the world from top to bottom. Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees. */
   look(at: readonly [number, number, number], height: number, degrees?: number): void
+  /** Stops drawing and gives back what the studio made. People and whatever else you added are yours to dispose of, before this. */
   dispose(): void
 }
 
@@ -31,16 +32,6 @@ export async function createStudio(canvas: HTMLCanvasElement, { forceWebGL }: St
       stage.reframe()
       stage.look([...at], height, degrees)
     },
-    dispose() {
-      renderer.setAnimationLoop(null)
-      controls.dispose()
-      scene.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return
-        o.geometry.dispose()
-        for (const m of [o.material].flat() as THREE.Material[]) m.dispose()
-      })
-      scene.environment?.dispose()
-      renderer.dispose()
-    },
+    dispose: () => stage.dispose(),
   }
 }

@@ -44,8 +44,8 @@ export function lidded(moves: Move[]): Lidded {
 }
 
 /** A mesh of its own that goes with the lids. `rest` is called after somebody else has moved its points. */
-export function lidMesh(mesh: THREE.Mesh, moves: Move[]): { show(weights: number[]): void; rest(): void } {
-  const { points, mix } = lidded(moves), position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute, normal = mesh.geometry.getAttribute('normal') as THREE.BufferAttribute
+export function lidMesh(mesh: THREE.Mesh, { points, mix }: Lidded): { show(weights: number[]): void; rest(): void } {
+  const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute, normal = mesh.geometry.getAttribute('normal') as THREE.BufferAttribute
   const read = () => gather(points, position.array, normal.array)
   let base = read()
   return {

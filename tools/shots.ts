@@ -1,6 +1,6 @@
 /**
  * npm run shots -- [--query "view=body&s=3&t=0"] [--name x] [--size 390x844]
- * Screenshots of the real page, served by Vite, in headless Chrome, as installed, with the Mac's GPU. --query may repeat.
+ * Screenshots of the demo, served by Vite, in headless Chrome, as installed, with the Mac's GPU. --query may repeat.
  */
 import { mkdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -26,7 +26,7 @@ try {
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && problems.push(m.text()))
   page.on('pageerror', (e) => problems.push(String(e)))
   for (const [i, query] of values.query.entries()) {
-    await page.goto(`${base}?${query}`)
+    await page.goto(`${base}demo?${query}`)
     await page.waitForFunction("window.READY === true && window.PERSON === true", undefined, { timeout: 120000 })
     await page.waitForTimeout(1500)
     const path = `out/${values.name}${values.query.length > 1 ? `-${i + 1}` : ''}.png`

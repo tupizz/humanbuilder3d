@@ -47,7 +47,7 @@ for (let seed = from; seed < from + people; seed++) {
     for (const [b, share] of [['neck_01', 0.25], ['neck_02', 0.3], ['head', 0.45]] as const) rotations[bone(b)] = axisAngle([0, 1, 0], (turn * share * Math.PI) / 180)
     const world = forward(rest, { rotations, translation: [0, 0, 0] }), matrices = skinMatrices(rest, world), live = fold(folds, world, w.scale, new Float32Array(positions.length)), moved = new Float32Array(w.worn.positions.length)
     relax(area, positions, skinIndex, skinWeight, matrices, live)
-    neckMoves(plan, (v, k) => live[v * 3 + k], moved)
+    neckMoves(plan, live, 3, moved)
     const below = skin(positions.subarray(0, count * 3).map((v, i) => v + live[i]), skinIndex, skinWeight, matrices), above = skin(w.worn.positions.map((v, i) => v + moved[i]), plan.skinIndex, plan.skinWeight, matrices)
     plan.cut.forEach((v, i) => note('gap at the cut, mm', Math.hypot(...[0, 1, 2].map((k) => below[v * 3 + k] - above[i * 3 + k])) * 1000, seed))
     const all = new Float32Array(below.length + above.length)

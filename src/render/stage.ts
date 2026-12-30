@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { diffuseColor, Fn, float, max, min, mix, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, vec2, vec3, vogelDiskSample } from 'three/tsl'
+import { diffuseColor, Fn, float, If, instanceIndex, Loop, max, min, mix, positionGeometry, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uniformArray, varying, vec2, vec3, vec4, vogelDiskSample } from 'three/tsl'
 import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
+import { pixelsPerMeter } from './seen.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
+type V4 = THREE.Node<'vec4'>
 
 export interface Stage {
   renderer: THREE.WebGPURenderer
@@ -19,7 +21,7 @@ export interface Stage {
   }
   /** how many pixels are covered below and above: a person stands in the middle of what is free */
   cover(below: number, above?: number): void
-  /** the studio floor, whose material also suits other shapes, and how high the ground lies at a point where it is not flat */
+  /** the studio floor, whose material also suits other shapes, and how high the ground lies at a point where it is not flat: a hair above a floor that is solid, so that the dark under the soles is seen on it */
   floor: { mesh: THREE.Mesh; height: (x: number, z: number) => number }
   /** milliseconds of the last frame's update and render, on the CPU */
   stats: { frameMs: number; drawCalls: number; triangles: number }
@@ -88,7 +90,7 @@ function backdrop(): V3 {
   return before(sRGBTransferEOTF(mix(shown(BACKDROP.middle), shown(BACKDROP.corner), smoothstep(0, 1, away))) as V3)
 }
 
-/** The room made in code: walls and bright windows, turned into the light that comes from everywhere. Its `texture` is for `scene.environment`. */
+/** The room of the studio, walls and bright windows, turned into the light that comes from everywhere. Its `texture` is for `scene.environment`; call its `dispose` when the scene ends. */
 export function room(renderer: THREE.WebGPURenderer): THREE.RenderTarget {
   const scene = new THREE.Scene()
   const tint = (hex: number, radiance: number) => vec3(...new THREE.Color(hex).toArray()).mul(radiance)
@@ -154,18 +156,20 @@ const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture
   return dark.add(dark.dFdx().mul(odd.x.dFdx()).mul(half.x)).add(dark.dFdy().mul(odd.y.dFdy()).mul(half.y)).oneMinus().clamp(0, 1)
 })
 
-type Hold = keyof typeof SHADOW
 export interface Lamps {
+  /** The bright lamp, the one with a shadow. */
   key: THREE.DirectionalLight
+  /** The lamp from behind, without a shadow. */
   rim: THREE.DirectionalLight
-  /** how much of the world the shadow holds: a head, a person or a group, and half its width in metres where that is not enough */
-  hold(what: Hold, half?: number): void
-  /** puts both round `target`, turned by `turn` radians; the room turns with them by `scene.environmentRotation.y` */
+  /** Says how much of the world the shadow holds: a head, a person or a group, and half its width in meters where that is not enough. */
+  hold(what: 'head' | 'person' | 'group', half?: number): void
+  /** Puts both lamps around `target`, turned by `turn` radians. Give `scene.environmentRotation.y` the same number, and the room turns with them. */
   aim(target: THREE.Vector3, turn?: number): void
+  /** Takes both lamps out of the scene and gives back what they made. */
   dispose(): void
 }
 
-/** The two lamps of the studio, added to `scene`, the key with its soft shadow; `softness` as in `StageOptions`. */
+/** Adds the two lamps of the studio to `scene`. Call `hold` and `aim` once before the first picture. A `softness` below 1 draws the edge of the shadow with less work and more grain. */
 export function lamps(scene: THREE.Object3D, softness = 1): Lamps {
   const lamp = (l: Lamp) => {
     const light = new THREE.DirectionalLight(l.color, l.intensity)
@@ -210,17 +214,40 @@ export function lamps(scene: THREE.Object3D, softness = 1): Lamps {
 }
 
 /** How dark the shadow of the lamp lies on the floor, how far from a sole it has mostly gone, and the dark under a foot that stands on it. */
-const CAST = 0.6, REACH = 0.42, UNDER = 0.85, SPOTS = 12
+const CAST = 0.6, REACH = 0.42, UNDER = 0.85
+/** How many people have both on the floor, the largest in the picture first, and the seconds in which one of them makes room for another. */
+const MANY = 10, HANDOVER = 0.3
+/** Whoever has them keeps them until somebody is this many times as large. */
+const KEEPS = 1.1
+/** A heel and a ball for each foot, and how many radii away from one the dark has gone. */
+const SPOTS = 4 * MANY, WIDE = 3
+
+/** Where people stand, read by the floor and by the dark under their soles. */
+class Spots {
+  many = uniform(1, 'int')
+  /** x, y, z and radius of each heel and ball */
+  at = Array.from({ length: SPOTS }, () => new THREE.Vector4())
+  /** its strength, and how much further away than it is the shadow of the lamp takes it to be, square metres */
+  how = Array.from({ length: SPOTS }, () => new THREE.Vector4())
+  /** how far the floor goes on at that height, to -x, +x, -z and +z */
+  edge = Array.from({ length: SPOTS }, () => new THREE.Vector4())
+  nodes = { at: uniformArray(this.at, 'vec4'), how: uniformArray(this.how, 'vec4'), edge: uniformArray(this.edge, 'vec4') }
+}
+/** The floor is whole this far from the middle, and has ended this far, meters. */
+const WHOLE = 2, ENDS = 4
+/** Where on the floor a point is. A page may turn, move or resize the scene, and the floor, its height and the soles go along: all of them are measured inside it. */
+const within = uniform(new THREE.Matrix4()).onRenderUpdate(({ scene }, own) => void own.value.copy(scene!.matrixWorld).invert())
+const onFloor = varying(within.mul(vec4(positionWorld, 1)).xz) as unknown as THREE.Node<'vec2'>
+/** The floor ends without a line. */
+const fading = () => smoothstep(ENDS, WHOLE, onFloor.length())
 
 /** The floor has no colour: the backdrop shows through it, darker where the light is kept out. */
 class GroundModel extends THREE.LightingModel {
   shadow = float(1).toVar()
-  open: F
-  cast: F
-  constructor(open: F, cast: F) {
+  spots: Spots
+  constructor(spots: Spots) {
     super()
-    this.open = open
-    this.cast = cast
+    this.spots = spots
   }
   direct({ lightNode }: Parameters<THREE.LightingModel['direct']>[0]) {
     const { shadowNode } = lightNode as unknown as { shadowNode: F | null }
@@ -228,62 +255,152 @@ class GroundModel extends THREE.LightingModel {
   }
   finish(builder: THREE.NodeBuilder) {
     const { outgoingLight } = builder.context as { outgoingLight: V3 }
-    const lit = this.shadow.oneMinus().mul(this.cast).oneMinus().mul(this.open)
-    diffuseColor.a.mulAssign(lit.oneMinus())
+    const { many, nodes: { at, how } } = this.spots
+    // the eye stays on the person: the shadow is spent before it leaves the picture. Where the lamp shines nobody has to ask how far they are
+    const cast = Fn(() => {
+      const most = float(0).toVar()
+      If(this.shadow.lessThan(1), () => {
+        const least = float(1e4).toVar()
+        Loop({ start: 0, end: many, type: 'int' }, ({ i }: { i: THREE.Node<'int'> }) => {
+          const off = onFloor.sub((at.element(i) as unknown as V4).xz)
+          least.assign(min(least, off.dot(off).add((how.element(i) as unknown as V4).y)))
+        })
+        most.assign(least.div(REACH * REACH).negate().exp().mul(CAST))
+      })
+      return most
+    })()
+    diffuseColor.a.mulAssign(this.shadow.oneMinus().mul(cast))
     outgoingLight.assign(vec3(0))
   }
 }
 class GroundMaterial extends THREE.ShadowNodeMaterial {
-  spots = Array.from({ length: SPOTS }, () => uniform(new THREE.Vector4(0, 0, 1, 0)))
+  spots = new Spots()
   setupLightingModel() {
-    // x, z, radius and strength of each heel and ball
-    const open = this.spots.reduce<F>((left, s) => {
-      const far = positionWorld.xz.sub(s.xy).div(s.z)
-      return left.mul(far.dot(far).negate().exp().mul(s.w).oneMinus()) as F
-    }, float(1) as F)
-    // the eye stays on the person: the shadow is spent before it leaves the picture
-    const near = this.spots.reduce<F>((least, s) => least.min(positionWorld.xz.distance(s.xy)) as F, float(100) as F).div(REACH)
-    return new GroundModel(open, near.mul(near).negate().exp().mul(CAST) as F) as unknown as ReturnType<THREE.ShadowNodeMaterial['setupLightingModel']>
+    return new GroundModel(this.spots) as unknown as ReturnType<THREE.ShadowNodeMaterial['setupLightingModel']>
   }
 }
 
+/** The dark under every sole: a small square for each, that lies on whatever floor the page has and costs only the pixels around the feet. */
+function underfoot({ nodes }: Spots) {
+  const square = new THREE.InstancedBufferGeometry(), { index, attributes } = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
+  square.setIndex(index)
+  square.setAttribute('position', attributes.position)
+  // three.js starts at Infinity, which WebGPU refuses, and a page may draw before anybody was looked for
+  square.instanceCount = 0
+  const material = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false })
+  const [at, how, edge] = [nodes.at, nodes.how, nodes.edge].map((list) => list.element(instanceIndex) as unknown as V4), { x, z } = positionGeometry
+  const off = vec2(select(x.lessThan(0), edge.x.negate(), edge.y), select(z.lessThan(0), edge.z.negate(), edge.w))
+  material.positionNode = vec3(at.x.add(off.x), at.y, at.z.add(off.y))
+  const far = varying(off.div(at.w)) as unknown as THREE.Node<'vec2'>
+  material.opacityNode = far.dot(far).negate().exp().mul(varying(how.x)).mul(fading())
+  const mesh = new THREE.Mesh(square, material)
+  mesh.frustumCulled = false
+  // nobody means to point at it
+  mesh.raycast = () => {}
+  return mesh
+}
+
 interface Sole { bone: THREE.Bone; under: THREE.Vector3; radius: number }
-/** Where the heels and balls of the feet of everybody on the stage touch the floor, read from their bones. */
-function feet(scene: THREE.Scene, spots: GroundMaterial['spots'], floor: Stage['floor']): () => void {
-  const known = new WeakMap<THREE.Skeleton, Sole[]>(), rest = new THREE.Matrix4(), at = new THREE.Vector3()
-  const solesOf = (skeleton: THREE.Skeleton) => {
-    let soles = known.get(skeleton)
-    if (soles) return soles
-    soles = ['foot_l', 'ball_l', 'foot_r', 'ball_r'].flatMap((name) => {
-      const i = skeleton.bones.findIndex((b) => b.name === name)
-      if (i < 0) return []
-      const height = at.setFromMatrixPosition(rest.copy(skeleton.boneInverses[i]).invert()).y, heel = name.startsWith('foot')
-      return [{ bone: skeleton.bones[i], under: new THREE.Vector3(0, -height, heel ? -0.03 : 0.01), radius: heel ? 0.05 : 0.06 }]
+/** `tips` are the last bones on the way to the soles. */
+interface Body { soles: Sole[]; tips: THREE.Bone[]; tall: number }
+/** `share` is how much of their two shades lies on the floor, undefined until they are seen there, and `place` is where in the scene their first sole was then. */
+interface Someone extends Body { share?: number; place: THREE.Vector3 }
+/** Whoever comes this close to where somebody has just gone takes over their shades: it is the same person in another body or other clothes. Meters. */
+const SAME = 0.5
+
+/** Lays both shades where the heels and balls of the feet of the people on the stage touch the floor, read from their bones. */
+function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots, floor: Stage['floor']) {
+  const dark = underfoot(spots), known = new WeakMap<THREE.Skeleton, Body>()
+  const matrix = new THREE.Matrix4(), inside = new THREE.Matrix4(), at = new THREE.Vector3(), view = new THREE.Frustum(), around = new THREE.Sphere(new THREE.Vector3(), 2 * REACH)
+  scene.add(dark)
+  const bodyOf = (skeleton: THREE.Skeleton): Body => {
+    let body = known.get(skeleton)
+    if (body) return body
+    const { bones, boneInverses } = skeleton, heights = boneInverses.map((m) => at.setFromMatrixPosition(matrix.copy(m).invert()).y)
+    const soles = ['foot_l', 'ball_l', 'foot_r', 'ball_r'].flatMap((name) => {
+      const i = bones.findIndex((b) => b.name === name), heel = name.startsWith('foot')
+      return i < 0 ? [] : [{ bone: bones[i], under: new THREE.Vector3(0, -heights[i], heel ? -0.03 : 0.01), radius: heel ? 0.05 : 0.06 }]
     })
-    known.set(skeleton, soles)
-    return soles
+    known.set(skeleton, (body = { soles, tips: soles.map(({ bone }) => bone).filter((bone, _, all) => !all.some(({ parent }) => parent === bone)), tall: Math.max(...heights) }))
+    return body
   }
-  return () => {
-    let n = 0
-    const seen = new Set<THREE.Bone>()
-    const visit = (o: THREE.Object3D) => {
-      if (n === SPOTS || !o.visible || (o as THREE.Bone).isBone) return
-      if (o instanceof THREE.SkinnedMesh && !seen.has(o.skeleton.bones[0])) {
-        // clothes hang on the bones of the body that stands before them
-        seen.add(o.skeleton.bones[0])
-        for (const { bone, under, radius } of solesOf(o.skeleton)) {
-          if (n === SPOTS) break
-          at.copy(under).applyMatrix4(bone.matrixWorld)
+  /** Everybody who is seen, by the bone of their first sole: clothes hang on the bones of the body that stands before them. */
+  const find = (o: THREE.Object3D, all: Map<THREE.Bone, Someone>) => {
+    if (!o.visible || (o as THREE.Bone).isBone) return
+    // a page may bind its mesh later
+    if (o instanceof THREE.SkinnedMesh && o.skeleton) {
+      const body = bodyOf(o.skeleton), first = body.soles[0]?.bone
+      if (first && !all.has(first)) all.set(first, { ...body, share: before.get(first)?.share, place: new THREE.Vector3() })
+    }
+    for (const child of o.children) find(child, all)
+  }
+  /** Those who are largest in the picture, less so where the floor fades. Who has no floor left comes after them, and whose feet are outside the picture last. */
+  const largest = (all: Someone[]): Set<Someone> => {
+    view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem)
+    const size = new Map(all.map((one) => {
+      const { matrixWorld } = one.soles[0].bone, floor = 1 - THREE.MathUtils.smoothstep(Math.hypot(one.place.x, one.place.z), WHOLE, ENDS)
+      around.center.setFromMatrixPosition(matrixWorld)
+      return [one, view.intersectsSphere(around) ? one.tall * pixelsPerMeter(around.center, matrixWorld, camera, 1) * (one.share ? KEEPS : 1) * Math.max(floor, 1e-3) : 0]
+    }))
+    return new Set([...all].sort((a, b) => size.get(b)! - size.get(a)!).slice(0, MANY))
+  }
+  /** How far the floor goes on level from (x, y, z) to one side, at most `most`. */
+  const level = (x: number, y: number, z: number, dx: number, dz: number, most: number) => {
+    const same = (far: number) => Math.abs(floor.height(x + dx * far, z + dz * far) - y) < 0.01
+    if (same(most)) return most
+    let from = 0, to = most
+    for (let i = 0; i < 7; i++) {
+      const middle = (from + to) / 2
+      if (same(middle)) from = middle
+      else to = middle
+    }
+    return from
+  }
+  let before = new Map<THREE.Bone, Someone>()
+  return {
+    /** once a picture, with the seconds since the last one */
+    stand(passed: number) {
+      const seen = new Map<THREE.Bone, Someone>()
+      find(scene, seen)
+      const all = [...seen.values()], gone = [...before].filter(([bone]) => !seen.has(bone)).map(([, one]) => one)
+      before = seen
+      // three.js moves the bones along only when it draws, and that would be one picture late
+      for (const { tips } of all) for (const tip of tips) tip.updateWorldMatrix(true, false)
+      inside.copy(scene.matrixWorld).invert()
+      for (const one of all) {
+        one.place.setFromMatrixPosition(one.soles[0].bone.matrixWorld).applyMatrix4(inside)
+        if (one.share !== undefined || !gone.length) continue
+        const away = gone.map(({ place }) => place.distanceTo(one.place)), nearest = away.indexOf(Math.min(...away))
+        if (away[nearest] < SAME) one.share = gone.splice(nearest, 1)[0].share
+      }
+      const chosen = all.length > MANY ? largest(all) : new Set(all), step = passed / HANDOVER
+      let taken = 0, n = 0
+      for (const { share } of all) if (share) taken++
+      for (const one of all) {
+        // whoever comes brings their shades along. Later nobody gets them before somebody else has let go of theirs
+        const free = one.share || taken < MANY
+        if (!one.share && chosen.has(one) && free) taken++
+        if (one.share === undefined) one.share = chosen.has(one) && free ? 1 : 0
+        else one.share = THREE.MathUtils.clamp(one.share + (!chosen.has(one) ? -step : free ? step : 0), 0, 1)
+        if (!one.share) continue
+        for (const { bone, under, radius } of one.soles) {
+          const { x, y: sole, z } = at.copy(under).applyMatrix4(bone.matrixWorld).applyMatrix4(inside), y = floor.height(x, z)
           // gone when the sole is 10 cm up, and wider and softer on the way
-          const up = Math.min(1, Math.max(0, (at.y - floor.height(at.x, at.z)) / 0.1))
-          spots[n++].value.set(at.x, at.z, radius * (1 + up), UNDER * (1 - up) ** 2)
+          const up = THREE.MathUtils.clamp((sole - y) / 0.1, 0, 1), wide = radius * (1 + up), most = up < 1 ? WIDE * wide : 0
+          spots.at[n].set(x, y, z, wide)
+          spots.how[n].set(one.share * UNDER * (1 - up) ** 2, -Math.log(one.share) * REACH ** 2, 0, 0)
+          spots.edge[n++].set(level(x, y, z, -1, 0, most), level(x, y, z, 1, 0, most), level(x, y, z, 0, -1, most), level(x, y, z, 0, 1, most))
         }
       }
-      o.children.forEach(visit)
-    }
-    visit(scene)
-    // without bones the middle of the stage is the best guess
-    while (n < SPOTS) spots[n].value.set(n ? 1000 : 0, 0, 1, 0), n++
+      // without bones the middle of the stage is the best guess
+      if (!n) spots.at[n].set(0, 0, 0, 1), spots.how[n].set(0, 0, 0, 0), spots.edge[n++].set(0, 0, 0, 0)
+      dark.geometry.instanceCount = spots.many.value = n
+    },
+    dispose() {
+      dark.removeFromParent()
+      dark.geometry.dispose()
+      dark.material.dispose()
+    },
   }
 }
 
@@ -298,7 +415,10 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   renderer.toneMappingExposure = EXPOSURE
   renderer.dithering = true
   renderer.shadowMap.enabled = true
-  await renderer.init()
+  await renderer.init().catch((why) => {
+    // three.js only stumbles over what is not there
+    throw navigator.gpu || document.createElement('canvas').getContext('webgl2') ? why : new Error('This browser has neither WebGPU nor WebGL 2.', { cause: why })
+  })
 
   const scene = new THREE.Scene()
   scene.backgroundNode = backdrop()
@@ -306,16 +426,15 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
   scene.environment = surround.texture
 
   const ground = new GroundMaterial()
-  ground.opacityNode = smoothstep(4, 2, positionWorld.xz.length())
+  ground.opacityNode = fading()
   ground.depthWrite = false
   // The walking view finds the floor by this shape.
   const disc = new THREE.Mesh(new THREE.CircleGeometry(4, 64), ground), floor: Stage['floor'] = { mesh: disc, height: () => 0 }
   disc.rotation.x = -Math.PI / 2
   disc.receiveShadow = true
   scene.add(disc)
-  const stand = feet(scene, ground.spots, floor)
 
-  const camera = new THREE.PerspectiveCamera(LENS.person, 1, 0.05, 60)
+  const camera = new THREE.PerspectiveCamera(LENS.person, 1, 0.05, 60), people = feet(scene, camera, ground.spots, floor)
   const controls = new OrbitControls(camera, canvas)
   controls.enableDamping = true
   controls.enablePan = false
@@ -405,7 +524,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
     camera.position.add(step)
     controls.update()
     trail(passed)
-    stand()
+    people.stand(frozen ? HANDOVER : passed)
     renderer.render(scene, camera)
     stats.frameMs += (performance.now() - start - stats.frameMs) * 0.05
     stats.drawCalls = renderer.info.render.drawCalls
@@ -452,6 +571,7 @@ export async function createStage(canvas: HTMLCanvasElement, options: StageOptio
       watch.disconnect()
       timer.dispose()
       controls.dispose()
+      people.dispose()
       disc.removeFromParent()
       disc.geometry.dispose()
       ground.dispose()

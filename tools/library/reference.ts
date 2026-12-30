@@ -17,7 +17,7 @@ const range = (r?: readonly [number, number]) => (r ? `${show(r[0])} to ${show(r
 const options = (f: Field) => f.values ? f.values.map((v) => `\`${v}\``).join(', ') : f.female && f.male && range(f.female) !== range(f.male) ? `women ${range(f.female)}, men ${range(f.male)}` : range(f.female)
 
 export function parameters(): string {
-  const { person, finishedStyles } = fields(), rows = person.map((f) => `| \`${f.name}\` | ${f.about} | ${options(f) || (f.unit === '0 or more' ? '0 or more' : 'see below')} | ${f.unit && f.unit !== '0 or more' ? f.unit.replace(/, range from the height$/, '') : ''} | ${f.name === 'seed' ? '1 in `createPerson`; the next number in `people.add`' : 'from the seed'} |`)
+  const { person, finishedStyles } = fields(), experimental = STYLE_NAMES.filter((s) => !finishedStyles.includes(s)), rows = person.map((f) => `| \`${f.name}\` | ${f.about} | ${options(f) || (f.unit === '0 or more' ? '0 or more' : 'see below')} | ${f.unit && f.unit !== '0 or more' ? f.unit.replace(/, range from the height$/, '') : ''} | ${f.name === 'seed' ? '1, or the next number in `people.add`' : 'from the seed'} |`)
   return `# Options of a person
 
 ${NOTE}
@@ -39,10 +39,18 @@ A name with a dot is an object inside the options: \`skin.melanin\` is \`{ skin:
 These three depend on each other, so give two of them at most.
 The range of the weight follows from the height and the sex, and \`weightLimits(person)\` returns it in kilograms.
 
+## Origins
+
+An origin leans the shape of the face and the default skin tone.
+Only the proportion between the numbers counts.
+\`eastAsia\` and \`americas\` use the same face shape.
+The faces of two people of the same origin usually differ more than the typical faces of two origins.
+To choose the skin tone, use \`skin.melanin\`.
+
 ## Hair styles
 
 These cuts look finished: ${finishedStyles.map((s) => `\`${s}\``).join(', ')}.
-The others work and still look rough.
+These are experimental, they work and still look rough: ${experimental.map((s) => `\`${s}\``).join(', ')}.
 `
 }
 
@@ -126,15 +134,15 @@ function written(p: Part): string {
   })].filter(Boolean).join('\n\n')
 }
 
-const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight']
+const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight', 'Load', 'Held']
 export function api(types: string): string {
-  const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), one = (name: string) => [...draws, ...record].find((p) => p.name === name)!
+  const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), start = entry(types, 'early.d.ts').filter((p) => p.name === 'early'), one = (name: string) => [...draws, ...record, ...start].find((p) => p.name === name)!
   const isThing = (p: Part) => p.kind === 'class' || p.kind === 'function' || p.kind === 'const', used = new Set<string>()
   const section = (name: string, list: Part[]) => { for (const p of list) used.add(p.name); return `## ${name}\n\n${list.map(written).join('\n\n')}` }
   const body = [
-    section('People in a scene', ['People', 'Human', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look'].map(one)),
+    section('People in a scene', ['People', 'Human', 'early', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look'].map(one)),
     section('What people do', LATER.map(one)),
-    section('A studio', ['createStudio', 'StudioOptions', 'Studio'].map(one)),
+    section('A studio', ['createStudio', 'StudioOptions', 'Studio', 'lamps', 'Lamps', 'room'].map(one)),
     section('The record of a person', record.filter((p) => !LATER.includes(p.name)).sort((a, b) => +isThing(b) - +isThing(a))),
   ]
   const missing = [...draws, ...record].filter((p) => !used.has(p.name))
@@ -143,7 +151,8 @@ export function api(types: string): string {
 
 ${NOTE}
 
-\`humanbuilder3d/three\` has everything on this page.
+\`humanbuilder3d/three\` has everything on this page but \`early\`.
+\`humanbuilder3d/early\` has only that, and does not load three.js.
 \`humanbuilder3d\` has only the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md).

@@ -4,7 +4,7 @@
  * of the camera, `up` above the horizon. `rigTurn` turns all of it about the vertical at once.
  */
 import * as THREE from 'three/webgpu'
-import { cameraWorldMatrix, float, mix, positionWorld, smoothstep, uniform, vec3, vec4 } from 'three/tsl'
+import { cameraWorldMatrix, cross, float, mix, positionWorld, smoothstep, uniform, vec3, vec4 } from 'three/tsl'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -97,6 +97,36 @@ function carry(object: THREE.Object3D, name: string): THREE.Matrix4 {
   return i < 0 ? object.matrixWorld : carried.multiplyMatrices(object.skeleton.bones[i].matrixWorld, object.skeleton.boneInverses[i])
 }
 
+/** A direction that lighting models have in view space, in the world. */
+const rayOf = (direction: V3) => cameraWorldMatrix.mul(vec4(direction, 0)).xyz.normalize().toVar() as V3
+/** 1 for the lamp behind the person, 0 for any other */
+export const behind = (direction: V3) => smoothstep(0.9, 0.99, rayOf(direction).dot(turned(towards(RIM)))) as F
+
+/**
+ * How much of the rim gets past the trunk of whoever wears the mesh, 1 all of it. The trunk is a card between the shoulders
+ * that goes on down for ever: what lies in front of it, such as the crease between chest and sleeve, has it in the way.
+ */
+export function pastTrunk() {
+  const at = new THREE.Vector3(), whole = new THREE.Matrix4()
+  const card = (tell: (rest: THREE.Vector3, chest: THREE.Matrix4) => THREE.Vector3) => uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => {
+    const { bones, boneInverses } = (object as THREE.SkinnedMesh).skeleton, i = bones.findIndex((b) => b.name === 'upperarm_l')
+    self.value.copy(tell(at.setFromMatrixPosition(whole.copy(boneInverses[i]).invert()), carry(object!, 'spine_03')))
+  })
+  const middle = card((rest, chest) => rest.setX(0).applyMatrix4(chest)), across = card((rest, chest) => rest.setFromMatrixColumn(chest, 0)), up = card((rest, chest) => rest.setFromMatrixColumn(chest, 1))
+  const wide = uniform(0).onObjectUpdate(({ object }, self) => {
+    const { bones, boneInverses } = (object as THREE.SkinnedMesh).skeleton
+    self.value = Math.abs(boneInverses[bones.findIndex((b) => b.name === 'upperarm_l')].elements[12])
+  })
+  return (direction: V3): F => {
+    const ray = rayOf(direction), ahead = cross(across, up).toVar(), from = positionWorld.sub(middle).toVar(), near = from.dot(ahead).toVar()
+    const there = from.add(ray.mul(near.div(ray.dot(ahead).negate().max(0.2)))).toVar()
+    // its upper edge climbs from the shoulders to the neck; the far side of an arm looks past it
+    const aside = there.dot(across).abs().toVar(), top = wide.sub(aside).max(0).mul(0.6).add(0.07)
+    const inside = smoothstep(wide.add(0.065), wide.add(0.035), aside).mul(smoothstep(top.add(0.04), top, there.dot(up)))
+    return smoothstep(0.02, 0.06, near).mul(smoothstep(0.2, 0.4, ray.dot(ahead).negate())).mul(inside).oneMinus() as F
+  }
+}
+
 /**
  * The rim casts no shadow, so skin and hair would let it shine through the head. This tells how much of a lamp gets past
  * the head and neck of one person, 1 all of it. Each person's materials hold their own.
@@ -113,7 +143,6 @@ export function blocker() {
     self.value.set(place.x, place.y, place.z, skull.breadth)
   })
   const crown = smoothstep(0.12, 0.45, positionWorld.y.sub(ball.y).div(ball.w)) as F
-  const rayOf = (direction: V3) => cameraWorldMatrix.mul(vec4(direction, 0)).xyz.normalize().toVar() as V3
   /** `direction` leads to the lamp, in view space as the lighting models have it */
   const open = (direction: V3): F => {
     const ray = rayOf(direction)
@@ -124,8 +153,6 @@ export function blocker() {
     const throat = smoothstep(neck.w.mul(1.1), neck.w.mul(0.6), near.xz.distance(neck.xz)).mul(smoothstep(0, 0.03, travel)).mul(smoothstep(neck.y.add(0.03), neck.y.sub(0.02), near.y))
     return head.oneMinus().mul(throat.oneMinus()) as F
   }
-  /** 1 for the lamp behind the person, 0 for any other */
-  const behind = (direction: V3) => smoothstep(0.9, 0.99, rayOf(direction).dot(turned(towards(RIM)))) as F
   return {
     /** whose head it is; until then nothing is blocked */
     wear: (worn: Skull) => void Object.assign(skull, worn),

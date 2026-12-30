@@ -1,40 +1,25 @@
-/** The worker that makes people, and where the data files are. */
+/** The workers that make people, and what is asked of them. */
 import type { Person } from '../person/person.ts'
 import type { Fitted, Near } from '../worker/near.ts'
-import type { Answer, Asked, FileName, Fixed, Lap, Lids, Made } from '../worker/people.ts'
+import type { Mips } from '../hair/atlas.ts'
+import type { Answer, Asked, Fixed, Hung, Lap, Lids, Made } from '../worker/people.ts'
 import type { Moves } from '../clothes/moves.ts'
-import { beside as movementBeside, shared } from '../motion/files.ts'
-import { CURVE_FILES, curves, type CurveFile } from '../motion/moves.ts'
+import type { Onto } from '../levels/thin.ts'
+import { shared } from '../motion/files.ts'
+import { curves } from '../motion/moves.ts'
 import type { WorkshopOptions } from './options.ts'
+import { started } from './start.ts'
 
-export type Built = Made & Fixed
-interface Wait { made(built: Made): void; failed(why: Error): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
+export type Built = Made & Fixed & { atlas: Mips; levels: Onto[] }
+interface Wait { made(built: Made): void; failed(why: Error): void; hung?(hung: Hung): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
 
-// Each address stands here whole, because that is what bundlers look for.
-const beside = (): Record<FileName, URL> => ({
-  'person-2.bin': new URL('../body/data/person-2.bin', import.meta.url),
-  'folds-2.bin': new URL('../body/data/folds-2.bin', import.meta.url),
-  'head-1.bin': new URL('../head/data/head-1.bin', import.meta.url),
-  'neck-1.bin': new URL('../person/data/neck-1.bin', import.meta.url),
-})
-function own(): Worker {
-  try {
-    return new Worker(new URL('../worker/people.ts', import.meta.url), { type: 'module' })
-  } catch {
-    // a browser refuses a worker from another address, such as a CDN, unless a page of its own fetches it
-    const from = URL.createObjectURL(new Blob([`import ${JSON.stringify(new URL('../worker/people.ts', import.meta.url).href)}`], { type: 'text/javascript' }))
-    return new Worker(from, { type: 'module' })
-  }
-}
 /** of how many people the clothes for other weights are kept */
 const FAMILIES = 8
 export const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }).'
 
-export function workshop({ base, worker: make = own }: WorkshopOptions, loading?: (share: number) => void) {
-  const folder = base === undefined ? undefined : new URL(String(base).replace(/\/?$/, '/'), document.baseURI)
-  const files = Object.fromEntries(Object.entries(beside()).map(([name, url]) => [name, (folder ? new URL(name, folder) : url).href])) as Record<FileName, string>
-  const placed = folder && (Object.fromEntries(CURVE_FILES.map((name) => [name, new URL(name, folder).href])) as Record<CurveFile, string>)
-  const worker = make(), waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
+export function workshop(options: WorkshopOptions, loading?: (share: number) => void) {
+  const { make, files, placed, worker, helper, replay } = started(options)
+  const waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
   /** Clothes made for other weights, by who wears them; somebody who only got thinner has the same. */
   const fittings = new Map<string, { id: number; done: Fitted[] }>()
   const familyOf = (person: Person) => JSON.stringify({ ...person, fat: 0, muscle: 0, hair: 0 })
@@ -50,17 +35,42 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
   let last = 0, broken: Error | undefined, know!: (fixed: Fixed) => void, refuse!: (why: Error) => void
   const fixed = new Promise<Fixed>((yes, no) => ((know = yes), (refuse = no)))
   fixed.catch(() => {})
+  /** how everybody is drawn in fewer triangles, which is known once the clothes are cut */
+  let thin!: (levels: Onto[]) => void, thick!: (why: Error) => void, thinned = false
+  const levels = new Promise<Onto[]>((yes, no) => ((thin = yes), (thick = no)))
+  levels.catch(() => {})
+  /** What is said of people before the hair is painted: they cannot be put together yet, and what they learn has to come after that. */
+  let unheard: Answer[] | undefined = []
+  let paint!: (atlas: Mips) => void
+  const atlas = new Promise<Mips>((yes) => (paint = yes))
+  const painted = async (mips: Mips) => {
+    paint(mips)
+    for (let next; (next = unheard?.shift());) {
+      hear(next)
+      await new Promise((turn) => setTimeout(turn))
+    }
+    unheard = undefined
+  }
   const fail = (why: string) => {
     broken ??= new Error(why)
     refuse(broken)
-    for (const one of waiting.values()) one.failed(broken)
+    thick(broken)
+    for (const one of waiting.values()) {
+      one.failed(broken)
+      // whoever is made already waits for nothing more
+      one.untaught?.()
+    }
     waiting.clear()
     worker.terminate()
+    helper.terminate()
   }
   worker.onerror = (e) => fail(`The worker of humanbuilder3d did not start${e.message ? `: ${e.message}` : ''}.${HELP}`)
-  worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+  worker.onmessage = ({ data }: MessageEvent<Answer>) => void (unheard && 'id' in data && data.id !== undefined ? unheard.push(data) : hear(data))
+  const hear = (data: Answer): void => {
     if ('fixed' in data) return know(data.fixed)
+    if ('levels' in data) return void ((thinned = true), thin(data.levels))
     if ('loaded' in data) return loading?.(data.loaded)
+    if ('atlas' in data) return void painted(data.atlas)
     if ('holds' in data) return
     if (data.id === undefined) return fail(('error' in data ? data.error : '') + HELP)
     if ('fitted' in data) {
@@ -71,14 +81,26 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
     }
     const one = waiting.get(data.id)
     if (!one) return
-    if ('made' in data) one.made(data.made)
+    if ('made' in data) {
+      if (!thinned) {
+        thinned = true
+        console.warn('humanbuilder3d: worker.js comes from an older version, so people far away are drawn as heavy as those close by. Copy dist/worker.js and dist/data again, or empty the cache.')
+        thin([])
+      }
+      one.made(data.made)
+    }
+    else if ('hung' in data) one.hung?.(data.hung)
     else if ('lids' in data) one.lids(data.lids)
     else if ('moves' in data) one.moves(data.moves)
     else if ('lap' in data) { one.lap(data.lap); waiting.delete(data.id) }
     else if ('untaught' in data) { one.untaught?.(); waiting.delete(data.id) }
     else if ('error' in data) { one.failed(new Error(data.error)); waiting.delete(data.id) }
   }
-  send({ files, curves: placed ?? movementBeside() })
+  // the first one does the work of both then
+  const lone = () => send({ alone: true })
+  helper.onerror = lone
+  helper.onmessage = ({ data }: MessageEvent<Answer>) => void ('atlas' in data ? painted(data.atlas) : lone())
+  replay()
 
   /** The worker that follows a finger: made for the first one who may be changed, beside the one that is busy with exact people. */
   let second: { send(message: Asked): void; ready: boolean; answer?(near?: Near): void; end(): void } | undefined
@@ -91,6 +113,7 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
     helper.onerror = lost
     helper.onmessage = ({ data }: MessageEvent<Answer>) => {
       if ('holds' in data) own.ready = true
+      else if ('atlas' in data) return
       else if ('near' in data) own.answer?.(data.near)
       else if ('loaded' in data) return
       else lost()
@@ -102,15 +125,15 @@ export function workshop({ base, worker: make = own }: WorkshopOptions, loading?
     ready: fixed.then(() => {}),
     /** The curves everybody of this workshop moves by. Without a `base` the whole page has one copy. */
     movement: placed ? curves(placed) : shared(),
-    /** `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. */
-    make(person: Person, later: Pick<Wait, 'lids' | 'moves' | 'untaught'>, painted = false): { built: Promise<Built>; forget(): void } {
+    /** `hung`, `lids` and `moves` come later, one after the other, and at last `built.lap`. Forgetting stops them. */
+    make(person: Person, later: Pick<Wait, 'hung' | 'lids' | 'moves' | 'untaught'>, painted = false): { built: Promise<Built>; forget(): void } {
       const id = ++last
       const made = new Promise<Made>((yes, no) => {
         if (broken) return no(broken)
         waiting.set(id, { made: yes, failed: no, lap: (lap) => void built.then((one) => (one.lap = lap)), ...later })
         send({ make: person, id, painted })
       })
-      const built: Promise<Built> = Promise.all([made, fixed]).then(([one, all]) => ({ ...one, ...all }))
+      const built: Promise<Built> = Promise.all([made, fixed, atlas, levels]).then(([one, all, atlas, levels]) => ({ ...one, ...all, atlas, levels }))
       return { built, forget: () => void (waiting.delete(id) && send({ forget: id })) }
     },
     /** From now on `near` can tell how this person would look a little different. */

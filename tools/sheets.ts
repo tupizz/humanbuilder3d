@@ -1,14 +1,8 @@
 /**
- * node tools/sheets.ts [people|poses|close|walk ...]  -  the review pictures, into out/.
+ * node tools/sheets.ts [people|poses|close ...]  -  the review pictures, into out/.
  */
 import { FOCUS, clay, posed } from '../src/body/preview.ts'
 import { buildBody } from '../src/body/build.ts'
-import { headStandin } from '../src/body/headStandin.ts'
-import { skin, skinMatrices } from '../src/body/pose.ts'
-import { createRig } from '../src/motion/solver.ts'
-import { here } from '../src/motion/analyse.ts'
-import { gait, walk } from '../src/motion/walk.ts'
-import { joinPerson } from '../src/person/join.ts'
 import { POSES } from '../src/body/poses.ts'
 import { fromQuery } from '../src/person/url.ts'
 import { writePng } from './preview/png.ts'
@@ -72,26 +66,6 @@ const makers: Record<string, () => void> = {
           return [35, 90].map((azimuth, k) => cell(k ? '' : `${name} ${pose}`, clay(body, positions), { azimuth, elevation: 6, target: [0, Math.max(h, hi) / 2, 0.05], span }, { width: 360, height: 560 }, 2))
         }),
       ))
-    }
-  },
-  walk() {
-    const person = fromQuery(THREE[1][1] + '&a=30&h=1.7&f=0.24&m=18')
-    const body = buildBody(person)
-    const rig = createRig(body.measures)
-    const joined = joinPerson(body, headStandin(body.measures))
-    const speed = 1.3
-    const period = gait(person, rig, speed).period
-    let previous: ReturnType<typeof walk> | undefined
-    const moments = Array.from({ length: 8 }, (_, i) => {
-      const frame = (previous = walk(rig, person, speed, (i / 8) * period, previous?.angles, here))
-      const positions = skin(joined.positions, joined.skinIndex, joined.skinWeight, skinMatrices(rig.rest, frame.world))
-      return { frame, meshes: clay(body, positions) }
-    })
-    for (const [view, azimuth] of [['side', 90], ['front', 0]] as const) {
-      const cells = moments.map(({ frame, meshes }, i) =>
-        cell(`${i}/8`, meshes, { azimuth, elevation: 3, target: [0, person.height / 2, frame.travelled], span: person.height * 1.08 }, { width: view === 'side' ? 480 : 400, height: 820 }),
-      )
-      save(`walk-${view}`, [cells.slice(0, 4), cells.slice(4)])
     }
   },
   close() {

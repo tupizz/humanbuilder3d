@@ -5,6 +5,7 @@ import { shared } from '../../motion/files.ts'
 import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
 import type { Stage } from '../../render/stage.ts'
+import { waits } from '../shell/ready.ts'
 import { wholeBuilder } from './builder.ts'
 import { figure, replace, type Figure } from './figure.ts'
 import { createPace, type Pace } from './pace.ts'
@@ -63,8 +64,9 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
     moves: (moves) => shown?.figure.wear(moves),
     failed,
   })
-  const stop = stage.onFrame((time, delta) => {
+  const stop = stage.onFrame((time, passed) => {
     if (!shown) return
+    const delta = waits() ? 0 : passed
     const { pace, figure } = shown
     let frame = pace.advance(still ? 0 : Math.min(delta, 0.05))
     if (still && pace.ready) while (pace.mover.time < time) frame = pace.advance(1 / 60)

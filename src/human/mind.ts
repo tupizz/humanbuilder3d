@@ -3,19 +3,33 @@ import type { Pose } from '../body/pose.ts'
 import { bone } from '../body/skeleton.ts'
 import { shared } from '../motion/files.ts'
 import type { Command, Frame } from '../motion/mover.ts'
-import { move, type Moving, type Shared } from '../motion/moves.ts'
+import { move, type Moving, type Shared, type Taken, type Thing, type Wish } from '../motion/moves.ts'
 import { createRig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Worn } from '../motion/worn.ts'
 import type { Person } from '../person/person.ts'
 import { createRng } from '../person/rng.ts'
-import type { Action, Actions, Flight, Job, Spot, Target, Vec3 } from './act.ts'
+import type { Action, Actions, Flight, Held, Job, Load, Spot, Target, Vec3 } from './act.ts'
 
 export const TICK = 1 / 60
 const HEAD = bone('head'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], stop: [] }
-/** metres from the goal at which somebody stops, and how much of the way left they walk in a second */
+const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], take: ['thing', 'to', 'side'], put: [], stop: [] }
+const PLACES: readonly Taken[] = ['belly', 'shoulder', 'hand']
+/** metres from the goal at which nobody has to go any more, and how much of the way left they walk in a second */
 const NEAR = 0.3, EASE = 0.75, SLOWEST = 0.35
+/** How far somebody still goes who is told to stop, metres: so much, and so much for each metre a second of their pace. Chosen so that people end about as often short of the
+ *  place as past it, 0.15 m either way: a step is a step. Slower than `STEPS` they are only setting off. */
+const COASTS = [0.3, 0.44], STEPS = 0.45
+/** Off by less than this they have the place in front of them, radians; and farther from it than this, metres, they have missed it and try again, so many times. */
+const FACED = 0.3, MISSED = 0.4, TRIES = 3
+/** From this far on, metres, there is room to turn on the way: so many radians for each metre. */
+const BENDS = 2.5, BEND = 0.32
+/** slower than this with both feet down somebody has arrived, metres a second: from there on a recorded stop only settles */
+const RESTS = 0.08
+/** A goal that went farther than `STIRS` metres in the last `CALM` ticks is still on its way: nobody has arrived there yet. */
+const STIRS = 0.1, CALM = 30
+/** ticks somebody may stand about on the way before they decide again, and before the order is given up */
+const PAUSE = 60, STUCK = 180
 
 /** Told apart as an array, because arrays have a method called `at`. */
 export const placeOf = (target: Target): Vec3 => (Array.isArray(target) ? (target as Vec3) : (target as { at: Vec3 }).at)
@@ -27,7 +41,15 @@ function number(value: number | undefined, name: string, least: number, most: nu
   if (value !== undefined && !(value >= least && value <= most)) throw new RangeError(`${name} must be a number from ${least} to ${most}, not ${value}.`)
 }
 
+function loaded(thing: Load): Load {
+  if (!thing || !Array.isArray(thing.size) || thing.size.length !== 3 || !thing.size.every((v) => v > 0 && v < Infinity)) throw new TypeError('`thing` needs a `size` of three lengths in metres.')
+  if (!(thing.mass > 0 && thing.mass < Infinity)) throw new TypeError(`\`thing\` needs a \`mass\` in kilograms, not ${thing.mass}.`)
+  return thing
+}
+
 interface Running extends Job { status: Job['status']; error?: Error; end(how: 'done' | 'interrupted'): void; follow?: () => void }
+/** where something is in one tick, in the frame of the pose */
+interface Lies { at: Vec3; turn: Held['turn'] }
 
 export class Mind {
   readonly person: Person
@@ -41,30 +63,42 @@ export class Mind {
   private turn = 0
   private worn?: Worn
   private job?: Running
+  /** orders whose curves are on the way: whoever stands meanwhile is not stuck */
+  private coming = 0
   private breath: number
+  /** what they were last told to take: as it was given, and as movement writes it */
+  private load?: { given: Load; thing: Thing }
+  private lay?: Lies
+  private lies?: Lies
+  private share = 1
   private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
 
-  /** `from`: the curves of movement, one set for everybody */
-  constructor(person: Person, measures: Measures, spot: Spot = {}, from: Shared = shared()) {
+  /** `from`: the curves of movement, one set for everybody. `was` is the same person before their body changed: their breath and how they shift their weight go on. */
+  constructor(person: Person, measures: Measures, spot: Spot = {}, from: Shared = shared(), was?: Mind) {
     this.person = person
     this.measures = measures
     this.from = from
     const lungs = createRng(person.seed, 'human.breath')
     this.pace = lungs.range(12, 16) / 60
-    this.breath = lungs.next()
-    this.place(spot)
+    this.breath = was?.breath ?? lungs.next()
+    this.place(spot, was?.mover.time)
   }
 
   /** A cut to another place: standing, with nothing left to do. */
-  place({ at = [0, 0, 0], facing = 0 }: Spot): void {
+  place({ at = [0, 0, 0], facing = 0 }: Spot, time = 0): void {
     checked(at, 'at')
     if (!Number.isFinite(facing)) throw new TypeError(`facing must be a number of radians, not ${facing}.`)
+    if (this.mover?.has) throw new Error('nobody can be put elsewhere with something in their hands: put it down first')
     this.job?.end('interrupted')
+    this.load = this.lay = this.lies = undefined
     this.origin = [...at]
     this.turn = facing
-    this.mover = move(createRig(this.measures), this.person, this.from)
+    this.mover = move(createRig(this.measures), this.person, this.from, time)
     this.mover.wear(this.worn)
     this.before = this.now = this.mover.advance(0)
+    // the pose begins with the feet a little before its origin
+    const [x, , z] = this.at
+    this.origin = [this.origin[0] + at[0] - x, at[1], this.origin[2] + at[2] - z]
   }
 
   /** How high their clothes lie over a thigh, for the hands of a crouch. */
@@ -82,6 +116,20 @@ export class Mind {
   get speed(): number { return this.now.speed }
   get doing(): Frame['state'] { return this.now.state }
   get stairs(): readonly Flight[] { return this.mover.flights.map((f) => ({ at: this.outside(f.x, this.mover.ground(f.x - 0.01 * Math.sin(f.heading), f.z - 0.01 * Math.cos(f.heading)), f.z), facing: wrap(this.turn + f.heading), riser: f.riser, tread: f.tread, count: f.count })) }
+  /** What is in their hands, or on its way there or down, as it is in the pose last asked for. */
+  get has(): Held | undefined {
+    const { lies: b, lay: a = b, load, share } = this
+    if (!a || !b || !load) return undefined
+    const same = a.turn[0] * b.turn[0] + a.turn[1] * b.turn[1] + a.turn[2] * b.turn[2] + a.turn[3] * b.turn[3] < 0 ? -1 : 1, mix = (p: number, q: number) => p * (1 - share) + q * share
+    const [x, y, z, w] = b.turn.map((q, k) => mix(a.turn[k] * same, q)), s = Math.sin(this.turn / 2), c = Math.cos(this.turn / 2), size = Math.hypot(x, y, z, w)
+    return {
+      thing: load.given,
+      at: this.outside(mix(a.at[0], b.at[0]), mix(a.at[1], b.at[1]), mix(a.at[2], b.at[2])),
+      turn: [(c * x + s * z) / size, (c * y + s * w) / size, (c * z - s * x) / size, (c * w - s * y) / size],
+    }
+  }
+  /** Whether nothing is in their hands, on its way there or still being set down, and nobody waits for them to take it. */
+  get free(): boolean { return !this.mover.has && this.job?.action !== 'put' && this.job?.action !== 'take' }
   /** The middle of the head in the frame of the pose. */
   get head(): Vec3 { return this.now.world.position[HEAD] }
 
@@ -97,7 +145,10 @@ export class Mind {
   /** An order whose curves cannot be had ends the job with the reason, and leaves nobody walking on. */
   private tell(c: Command): void {
     const { mover } = this
-    mover.command(c)?.catch((why: Error) => {
+    const comes = mover.command(c)
+    if (!comes) return
+    this.coming++
+    comes.finally(() => this.coming--).catch((why: Error) => {
       const { job } = this
       if (mover !== this.mover || !job) return
       job.error = why
@@ -111,11 +162,16 @@ export class Mind {
     const takes = TAKES[action], given = how as Record<string, unknown>
     if (!takes) throw new TypeError(`Nobody knows how to "${action}". They can ${Object.keys(TAKES).join(', ')}.`)
     for (const key of Object.keys(given)) if (!takes.includes(key)) throw new TypeError(`"${action}" does not take "${key}".${takes.length ? ` It takes ${takes.join(', ')}.` : ''}`)
-    const run = this.order(action, given as never)
+    const run = this.order(action, given as never), wish = this.barred(action) ?? this.wishes(action, given)
+    // what they cannot do is said at once, and what they do goes on
+    if (wish instanceof Error) return { action, status: 'interrupted', error: wish, done: Promise.resolve('interrupted'), stop() {} }
     this.job?.end('interrupted')
     let tell!: (how: 'done' | 'interrupted') => void
     const job: Running = {
-      action, status: 'running', done: new Promise((resolve) => (tell = resolve)), follow: run(() => job.end('done')),
+      action, status: 'running', done: new Promise((resolve) => (tell = resolve)), follow: run((is) => {
+        if (is?.error) job.error = is.error
+        job.end(is && is.state !== 'done' ? 'interrupted' : 'done')
+      }, (why) => { job.error = new Error(why); job.end('interrupted') }, wish),
       end: (how) => {
         if (job.status !== 'running') return
         job.status = how
@@ -132,10 +188,19 @@ export class Mind {
     return job
   }
 
+  /** Why this cannot be done with what they have, or without anything. What goes on is not touched by it. */
+  private barred(action: Action): Error | undefined {
+    const { has } = this.mover, one = this.to === 'hand'
+    if (action === 'put') return has ? undefined : new Error('nobody can put down what they do not have')
+    if (has && (action === 'crouch' || (!one && (action === 'run' || action === 'stairs')))) return new Error(`nobody can ${action === 'stairs' ? 'take the stairs' : action} with ${one ? 'something in one hand' : 'both hands full'}: put it down first`)
+    return undefined
+  }
+
   /** Checks an order and gives back what starts it, which gives back what goes on in every tick. */
-  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: () => void) => (() => void) | undefined {
+  private order(action: Action, how: Actions['walk'] & Partial<Actions['stairs']> & { to?: Target | number; depth?: number }): (finish: (is?: Wish) => void, fail: (why: string) => void, wish?: Wish) => (() => void) | undefined {
     const say = (c: Command) => this.tell(c), { to } = how
-    if (to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
+    // whatever is taken goes to a part of the body, and everybody else to a place
+    if (action !== 'take' && to !== undefined && typeof to !== 'number') checked(placeOf(to), 'to')
     const heading = (at: Vec3) => { const [x, , z] = this.inside(at); return Math.atan2(x - this.now.com[0], z - this.now.com[2]) }
     switch (action) {
       case 'walk':
@@ -145,26 +210,48 @@ export class Mind {
         if (to === undefined) return () => { say({ action, speed: how.speed, heading: how.heading === undefined ? undefined : how.heading - this.turn }); return undefined }
         if (typeof to === 'number') throw new TypeError(`"${action}" goes to a place. For a direction use heading: ${to}.`)
         if (how.heading !== undefined) throw new TypeError('Give `to` or `heading`, not both.')
-        return (finish) => {
-          let stopping = false, facing = false, top = how.speed ?? 0
-          say({ action, speed: how.speed, heading: heading(placeOf(to)) })
+        return (finish, fail) => {
+          let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0, asked = 0, since = 0, idle = 0, calm = CALM, spot = [...placeOf(to)]
+          const [still, each] = COASTS
+          const turn = (way: number) => { phase = 'turn'; asked = way; since = 0; say({ action: 'turn', heading: way }) }
           return () => {
-            const [x, , z] = this.inside(placeOf(to)), far = Math.hypot(x - this.now.com[0], z - this.now.com[2])
-            top = Math.max(top, this.now.speed)
-            if (stopping) return void (this.now.state === 'stand' && this.now.speed < 0.05 && finish())
-            if (far < NEAR) return (stopping = true), say({ action: 'stop' })
-            const calm = Math.max(SLOWEST, far * EASE), way = heading(placeOf(to))
-            // a place close by and off to the side is faced first, or they would walk round it for ever
-            const off = Math.abs(wrap(way - this.now.heading))
-            if (far < 2 && off > (facing ? 0.3 : 0.8)) {
-              if (!facing) say({ action: 'stop' })
-              facing = true
-              return say({ action: 'turn', heading: way })
+            const goal = placeOf(to)
+            if (Math.hypot(goal[0] - spot[0], goal[2] - spot[2]) > STIRS) { spot = [...goal]; calm = tries = 0 } else calm++
+            const { com, heading: facing, state, speed, contact } = this.now, [x, , z] = this.inside(goal), far = Math.hypot(x - com[0], z - com[2])
+            const way = heading(goal), aside = Math.abs(wrap(way - facing)), down = contact.l && contact.r, stands = state === 'stand' && down
+            // whoever takes something, puts it down or comes up again is at work, and not stuck
+            idle = state === 'stand' && speed < RESTS && far > MISSED && !this.coming ? idle + 1 : 0
+            if (idle > STUCK) return say({ action: 'stop' }), fail(`They did not get to [${goal.map((v) => v.toFixed(2)).join(', ')}].`)
+            if (phase === 'stop') {
+              if (down && speed < RESTS && calm >= CALM && (far < MISSED || tries >= TRIES)) return finish()
+              if (!stands || speed >= RESTS || far < MISSED) return
+              tries++
+              phase = 'stand'
             }
-            facing = false
+            if (phase === 'turn') {
+              since++
+              if (stands && aside <= FACED) phase = 'stand'
+              // the place has moved on, or the order was not heard
+              else return void ((Math.abs(wrap(way - asked)) > FACED || (stands && speed < RESTS && since > PAUSE)) && turn(way))
+            }
+            if (phase === 'stand' && stands) {
+              if (far < NEAR) {
+                if (calm < CALM) return
+                // what was asked for before may have set them off already: they stop, and come back if that took them away. It shows within the next half second
+                calm = 0
+                return (phase = 'stop'), say({ action: 'stop' })
+              }
+              // they face the place first, unless there is room to turn to it on the way: near it they would walk round it
+              if (aside > Math.max(FACED, far < BENDS ? 0 : far * BEND)) return turn(way)
+            }
+            phase = 'go'
+            top = Math.max(top, speed)
+            // past it, or beside it: they stop, and turn to it standing
+            if (far < (speed > STEPS ? still + each * speed : NEAR) || (far < 2 && aside > 0.8 && speed > 0.05)) return (phase = 'stop'), say({ action: 'stop' })
+            const pace = Math.max(SLOWEST, far * EASE)
             // the last metres of a run are walked
-            if (calm < top || (action === 'run' && far < 1.6 * top)) say({ action: 'walk', speed: Math.min(calm, 1.6), heading: way })
-            else say({ action, speed: how.speed, heading: way })
+            if (pace < top || (action === 'run' && far < 1.6 * top)) say({ action: 'walk', speed: Math.min(pace, 1.6), heading: way, far })
+            else say({ action, speed: how.speed, heading: way, far })
           }
         }
       }
@@ -194,8 +281,41 @@ export class Mind {
           }
         }
       }
+      case 'take':
+        this.checks(how as Actions['take'])
+      // both wait for what movement makes of it
+      case 'put':
+        return (finish, _, wish) => this.waits(wish!, finish)
       case 'stop':
         return (finish) => { say({ action: 'stop' }); return () => void (this.now.state === 'stand' && this.now.speed < 0.05 && finish()) }
+    }
+  }
+
+  /** where the last thing was to go */
+  private to: Taken = 'belly'
+  private checks({ thing, to = 'belly', side = 'right' }: Actions['take']): void {
+    if (!PLACES.includes(to)) throw new TypeError(`"take" goes to ${PLACES.join(', ')}, not "${to}".`)
+    if (side !== 'left' && side !== 'right') throw new TypeError(`\`side\` is 'left' or 'right', not "${side}".`)
+    if (thing) loaded(thing)
+    else if (!this.mover.has) throw new TypeError('"take" needs a `thing`: { size: [x, y, z], mass }.')
+  }
+  /** Asks movement to take something or to put it down: what comes of it, or why it cannot be. */
+  private wishes(action: Action, how: Actions['take']): Wish | Error | undefined {
+    if (action !== 'take' && action !== 'put') return undefined
+    const { thing, to = 'belly', side = 'right' } = how, had = this.mover.has && this.load
+    const load = had && (!thing || thing === had.given) ? had : { given: thing!, thing: { ...thing!, at: [0, 0, 0], yaw: 0, roll: 0 } as Thing }
+    const wish = action === 'put' ? this.mover.putDown() : this.mover.take(load.thing, to, side === 'left' ? 'l' : 'r')
+    if (wish.state === 'refused') return wish.error
+    // with their hands full the answer is no, and what they have stays theirs
+    if (action === 'take' && !had) [this.load, this.to] = [load, to]
+    return wish
+  }
+  private waits(wish: Wish, finish: (is: Wish) => void): () => void {
+    return () => {
+      if (wish.state === 'thinks' || wish.state === 'goes') return
+      // no curves is a fault, too heavy is an answer
+      if (wish.error && !this.from.known?.Doing) console.error(wish.error)
+      finish(wish)
     }
   }
 
@@ -204,11 +324,15 @@ export class Mind {
     this.breath = (this.breath + TICK * this.pace) % 1
     this.before = this.now
     this.now = this.mover.advance(TICK, { breath: { phase: this.breath, depth: 1 } })
+    const { has } = this.mover
+    this.lay = has && this.lies
+    this.lies = has && { at: [...has.at], turn: has.turn ? [...has.turn] : [0, Math.sin(has.yaw / 2), 0, Math.cos(has.yaw / 2)] }
   }
 
   /** The pose between the last two ticks, and how far the chest is raised. The same object every time. */
   pose(share: number): { pose: Pose; breath: number } {
     const a = this.before.pose, b = this.now.pose, out = this.between
+    this.share = share
     b.rotations.forEach((q, i) => {
       const p = a.rotations[i], to = (out.rotations[i] ??= [0, 0, 0, 1]), same = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0 ? -1 : 1
       let size = 0

@@ -1,24 +1,29 @@
 /** The one writer of the live offset: the folds of the pose, then every shape with its weight. */
 import * as THREE from 'three/webgpu'
-import { folding, refold, STEP, type FoldData } from '../body/folds.ts'
-import { addShapes, type Shape } from '../body/live.ts'
-import { blend, forward, skinMatrices, type Pose } from '../body/pose.ts'
-import { relax, relaxed, type Relax } from '../body/relax.ts'
-import { bone } from '../body/skeleton.ts'
+import { folding, parted, refold, STEP, type FoldData } from '../body/folds.ts'
+import { addShapes, partOf, type Shape } from '../body/live.ts'
+import { blend, forward, skinMatrices, type Pose, type World } from '../body/pose.ts'
+import { kneel, kneesOf, relax, relaxed, type Relax } from '../body/relax.ts'
+import { BONES } from '../body/skeleton.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Vec3 } from '../person/vec.ts'
 
 export interface Mixer {
   /** position, then normal, 6 per vertex */
   live: THREE.InterleavedBuffer
-  mix(pose: Pose, weights?: Record<string, number>): void
+  /** `grain`: see `refold` */
+  mix(pose: Pose, weights?: Record<string, number>, grain?: number): void
+  /** From here on only these vertices are worked out, which must be all that anybody draws or reads; `whole` still gives the others. */
+  only(...vertices: ArrayLike<number>[]): void
+  /** how far the last pose moved every vertex, 3 numbers each, drawn or not */
+  whole(): Float32Array
   /** after the skin and the resting joints were changed in place */
   reshape(scale: number): void
 }
 
 /** Where the skin of one person is before the bones turn it; everybody goes through these one after the other. */
 let bent = new Float32Array(0)
-/** Around the shoulders alone: where the bones take the skin, the sums of its normals there, and the 3x4 matrix that takes each vertex there. */
+/** Where the bones pull the skin out of shape alone: where they take it, the sums of its normals there, and the 3x4 matrix that takes each vertex there. */
 let there = new Float32Array(0), sums = new Float32Array(0), turns = new Float64Array(0)
 
 /** Adds the normal of each triangle, as long as twice its area, to its three corners: `step` numbers per vertex, from `first` on. */
@@ -52,7 +57,7 @@ function turned({ faces, inside, turning }: Faces, normals: Float32Array, out: F
 }
 
 /**
- * The same around the shoulders, from the skin after the bones. The screen turns every normal with the bones, which is
+ * The same around the neck, the shoulders, the elbows and the knees, from the skin after the bones. The screen turns every normal with the bones, which is
  * wrong where they stretch or press the skin as much as there, so each is first turned the other way.
  */
 function facing({ faces, border, pulled: vertex, read }: Faces, normals: Float32Array, out: Float32Array): void {
@@ -80,19 +85,23 @@ function facing({ faces, border, pulled: vertex, read }: Faces, normals: Float32
 const LONGEST = 4
 
 interface Faces {
-  /** the triangles that can turn: away from the shoulders, then from `border` on those that touch `pulled`, then from `inside` on those wholly in it */
+  /** the triangles that can turn: away from the pulled skin, then from `border` on those that touch `pulled`, then from `inside` on those wholly in it */
   faces: Uint32Array
   border: number
   inside: number
   /** the vertices whose normal comes from the skin before the bones; the rest of the skin never moves there */
   turning: Uint32Array
-  /** those around the shoulders, which the bones pull out of shape, and every vertex of their triangles */
+  /** those around the neck, shoulders, elbows and knees, which the bones pull out of shape, and every vertex of their triangles */
   pulled: Uint32Array
   read: Uint32Array
 }
 
-const NECK = bone('neck_01'), CLAVICLE = [bone('clavicle_l'), bone('clavicle_r')]
+/** The joints in sight where skin that two bones share is pulled out of shape: neck, elbow and knee; the shoulder comes with `Relax`. What the others are off by is in docs/body-base.md. */
+const PAIRS = [[/^neck_01/, /^(clavicle|spine)/], [/^(neck_02|head)/, /^(neck_01|clavicle|spine)/], [/^head/, /^neck_02/], [/^upperarm/, /^lowerarm/], [/^thigh/, /^calf/]]
+/** for each bone, a bit for every half of a pair that it belongs to */
+const HALVES = BONES.map((name) => PAIRS.flat().reduce((bits, half, i) => bits | (half.test(name) ? 1 << i : 0), 0))
 
+/** The vertices that are marked. */
 function listed(marks: Uint8Array): Uint32Array {
   const list = new Uint32Array(marks.length)
   let n = 0
@@ -100,18 +109,19 @@ function listed(marks: Uint8Array): Uint32Array {
   return list.slice(0, n)
 }
 
-function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex }: Relax): Faces {
-  const count = positions.length / 3, pulled = new Uint8Array(count), moves = new Uint8Array(count), turns = new Uint8Array(count), read = new Uint8Array(count), [left, right] = CLAVICLE, kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
+/** For the vertices in `wanted` alone. */
+function sorted({ positions, indices: all, skinIndex, skinWeight }: JoinedPerson, folds: FoldData, { vertex, knees }: Relax, wanted: Uint8Array): Faces {
+  let indices = new Uint32Array(all.length), used = 0
+  for (let i = 0; i < all.length; i += 3) if (wanted[all[i]] || wanted[all[i + 1]] || wanted[all[i + 2]]) for (let c = 0; c < 3; c++) indices[used++] = all[i + c]
+  indices = indices.subarray(0, used)
+  const count = positions.length / 3, [pulled, moves, turns, read] = [0, 0, 0, 0].map(() => new Uint8Array(count)), kind = new Uint8Array(indices.length / 3), sizes = [0, 0, 0, 0]
   moves.set(folds.moved.subarray(0, count))
-  for (const v of vertex) pulled[v] = moves[v] = 1
-  // the foot of the neck, where a raised arm lifts the collar bone against it
+  for (const list of [vertex, ...knees.map((k) => k.vertex)]) for (const v of list) pulled[v] = moves[v] = 1
   for (let v = 0; v < count; v++) {
-    let neck = false, clavicle = false
-    for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k] > 0) {
-      if (skinIndex[k] === NECK) neck = true
-      else if (skinIndex[k] === left || skinIndex[k] === right) clavicle = true
-    }
-    if (neck && clavicle) pulled[v] = 1
+    let bits = 0
+    for (let k = v * 4; k < v * 4 + 4; k++) if (skinWeight[k] > 0) bits |= HALVES[skinIndex[k]]
+    // both halves of a pair stand side by side
+    if (bits & (bits >> 1) & 0x55555555) pulled[v] = 1
   }
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i], b = indices[i + 1], c = indices[i + 2]
@@ -120,7 +130,7 @@ function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, fol
   }
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i], b = indices[i + 1], c = indices[i + 2], n = pulled[a] + pulled[b] + pulled[c]
-    // away from the shoulders, touching them, wholly in them, or never turned
+    // away from the pulled skin, touching it, wholly in it, or never turned
     sizes[(kind[i / 3] = n === 3 ? 2 : n ? 1 : turns[a] || turns[b] || turns[c] ? 0 : 3)] += 3
   }
   const border = sizes[0], inside = border + sizes[1], faces = new Uint32Array(inside + sizes[2]), to = [0, border, inside]
@@ -128,9 +138,32 @@ function sorted({ positions, indices, skinIndex, skinWeight }: JoinedPerson, fol
     const k = kind[i / 3]
     if (k < 3) for (let c = 0; c < 3; c++) faces[to[k]++] = indices[i + c]
   }
-  for (let v = 0; v < count; v++) if (pulled[v]) turns[v] = 0
-  return { faces, border, inside, turning: listed(turns), pulled: listed(pulled), read: listed(read) }
+  const both = (keep: (v: number) => boolean) => { const out = new Uint8Array(count); for (let v = 0; v < count; v++) out[v] = +(wanted[v] && keep(v)); return listed(out) }
+  return { faces, border, inside, turning: both((v) => !!turns[v] && !pulled[v]), pulled: both((v) => !!pulled[v]), read: listed(read) }
 }
+
+/** The folds in two parts, for whoever is dressed alike. */
+const divided = new WeakMap<FoldData, { keep: Uint8Array; parts: [FoldData, FoldData] }[]>()
+function divide(folds: FoldData, needed: Uint8Array, indices: Uint32Array): { keep: Uint8Array; parts: [FoldData, FoldData] } {
+  const known = divided.get(folds) ?? [], fitting = known.find(({ keep }) => {
+    let own = 0, kept = 0
+    for (let i = 0; i < keep.length; i++) {
+      if (needed[i] > keep[i]) return false
+      own += needed[i]
+      kept += keep[i]
+    }
+    return kept < own * SPARE
+  })
+  if (fitting) return fitting
+  // one more ring of the skin, and the next person, whose hem lies a little elsewhere, needs no parts of their own
+  const keep = needed.slice()
+  for (let i = 0; i < indices.length; i += 3) if (needed[indices[i]] || needed[indices[i + 1]] || needed[indices[i + 2]]) keep[indices[i]] = keep[indices[i + 1]] = keep[indices[i + 2]] = 1
+  const made = { keep, parts: parted(folds, keep) }
+  divided.set(folds, [...known, made])
+  return made
+}
+/** how much more skin than their own somebody may work out before the folds are divided anew */
+const SPARE = 1.06
 
 export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale: number, shapes: Record<string, Shape>): Mixer {
   const { positions, normals, indices, skinIndex, skinWeight } = joined, count = positions.length / 3
@@ -140,9 +173,12 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     ;[bent, there, sums] = [0, 0, 0].map(() => new Float32Array(count * 3))
     turns = new Float64Array(count * 12)
   }
-  const folded = folding(count), area = relaxed(positions, indices, rest, scale), faces = sorted(joined, folds, area), names = Object.keys(shapes)
+  const area = relaxed(positions, indices, rest, scale), names = Object.keys(shapes)
+  let folded = folding(count), others = folding(count), faces: Faces, keep: Uint8Array, seen: FoldData, unseen: FoldData, needed: Uint32Array, blended: Uint32Array, own: Record<string, Shape>, world: World | undefined
+  /** `area` with the knees that are drawn, and the knees that clothes hide */
+  let bared = area, hidden = area
   // the skin that shapes move, as the pose alone leaves it: a breath without a move starts from here
-  const breathing = Uint32Array.from(new Set(names.flatMap((n) => [...shapes[n].ids]))), still = new Float32Array(breathing.length * 6)
+  let breathing: Uint32Array, still: Float32Array
   const stood = new Float64Array(rest.length * 4).fill(NaN), weighed = new Float64Array(names.length)
 
   /** Whether a number differs from the last time; keeps the new ones. */
@@ -151,6 +187,8 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     for (let i = 0, k = 0; i < rotations.length; i++) for (let c = 0; c < 4; c++, k++) if (stood[k] !== rotations[i][c]) (stood[k] = rotations[i][c]), (any = true)
     return any
   }
+  /** the steps that the folds are of */
+  let by = 1
   const breathes = (weights: Record<string, number>) => {
     let any = false
     names.forEach((name, i) => {
@@ -160,27 +198,70 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     return any
   }
 
+  /** what was asked for since the last pose; it is sorted out with the next one */
+  let asked: ArrayLike<number>[] | undefined = [indices]
+  const sortOut = (vertices: ArrayLike<number>[]) => {
+    const wanted = new Uint8Array(count)
+    for (const list of vertices) for (let i = 0; i < list.length; i++) wanted[list[i]] = 1
+    faces = sorted(joined, folds, area, wanted)
+    const read = wanted.slice()
+    // its normal takes the neighbors of a vertex, and evening out a shoulder takes all of it
+    for (const list of [faces.faces, faces.read, area.read]) for (let i = 0; i < list.length; i++) read[list[i]] = 1
+    ;({ keep, parts: [seen, unseen] } = divide(folds, read, indices))
+    needed = listed(keep)
+    bared = { ...area, knees: kneesOf(area, keep, 1) }
+    hidden = { ...area, knees: kneesOf(area, keep, 0) }
+    const turned = new Uint8Array(count)
+    for (const list of [faces.read, area.read]) for (let i = 0; i < list.length; i++) turned[list[i]] = 1
+    blended = listed(turned)
+    own = Object.fromEntries(names.map((n) => [n, partOf(shapes[n], keep)]))
+    breathing = Uint32Array.from(new Set(names.flatMap((n) => [...own[n].ids])))
+    still = new Float32Array(breathing.length * 6)
+    folded = folding(count)
+    others = folding(count)
+    out.fill(0)
+    stood.fill(NaN)
+  }
   return {
     live,
+    only: (...vertices) => void (asked = vertices),
+    whole() {
+      const all = new Float32Array(count * 3)
+      if (!world) return all
+      refold(unseen, world, scale, others)
+      const { sum } = others
+      for (let i = 0; i < all.length; i++) all[i] = sum[i] * STEP
+      kneel(hidden, positions, skinIndex, skinWeight, skinMatrices(rest, world), all, turns)
+      for (let v = 0; v < count; v++) if (keep[v]) for (let k = 0; k < 3; k++) all[v * 3 + k] = out[v * 6 + k]
+      names.forEach((name, n) => {
+        const w = weighed[n], { ids, delta } = shapes[name]
+        if (Math.abs(w) >= 0.001) ids.forEach((v, i) => { if (!keep[v]) for (let k = 0; k < 3; k++) all[v * 3 + k] += w * delta[i * 6 + k] })
+      })
+      return all
+    },
     reshape(next) {
       scale = next
       stood.fill(NaN)
     },
-    mix(pose, weights = {}) {
-      const moved = moves(pose), breathed = breathes(weights)
+    mix(pose, weights = {}, grain = 1) {
+      if (asked) sortOut(asked)
+      asked = undefined
+      const moved = moves(pose) || grain !== by, breathed = breathes(weights)
       if (!moved && !breathed) return
       if (moved) {
-        const world = forward(rest, pose), { sum } = folded
-        refold(folds, world, scale, folded)
-        for (let i = 0; i < sum.length; i++) bent[i] = sum[i] * STEP
+        by = grain
+        world = forward(rest, pose)
+        const { sum } = folded
+        refold(seen, world, scale, folded, grain)
+        for (let n = 0; n < needed.length; n++) for (let i = needed[n] * 3, k = 0; k < 3; k++) bent[i + k] = sum[i + k] * STEP
         const matrices = skinMatrices(rest, world)
-        relax(area, positions, skinIndex, skinWeight, matrices, bent, blend(matrices, skinIndex, skinWeight, faces.read, turns))
-        for (let i = 0, o = 0; i < sum.length; i += 3, o += 6) for (let k = 0; k < 3; k++) bent[i + k] = positions[i + k] + (out[o + k] = bent[i + k])
+        relax(bared, positions, skinIndex, skinWeight, matrices, bent, blend(matrices, skinIndex, skinWeight, blended, turns))
+        for (let n = 0; n < needed.length; n++) for (let i = needed[n] * 3, k = 0; k < 3; k++) bent[i + k] = positions[i + k] + (out[i * 2 + k] = bent[i + k])
         turned(faces, normals, out)
         facing(faces, normals, out)
         for (let i = 0; i < breathing.length; i++) for (let k = 0; k < 6; k++) still[i * 6 + k] = out[breathing[i] * 6 + k]
       } else for (let i = 0; i < breathing.length; i++) for (let k = 0; k < 6; k++) out[breathing[i] * 6 + k] = still[i * 6 + k]
-      addShapes(shapes, weights, out)
+      addShapes(own, weights, out)
       live.needsUpdate = true
     },
   }

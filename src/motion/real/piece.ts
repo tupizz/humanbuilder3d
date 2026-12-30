@@ -1,11 +1,15 @@
 /** One recorded piece, fitted to a leg, a side and a speed; and what a source of movement says at one moment. */
+import type { Quat } from '../../body/quat.ts'
+import type { Grasp } from './handed.ts'
 import { planted, type FootShape } from '../feet.ts'
+import type { Block } from './hand.ts'
 import type { Ask } from '../ask.ts'
 import type { Frame } from '../mover.ts'
 import type { FootGoal, Rig } from '../solver.ts'
 import type { Gait } from './gait.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
+import type { Thing } from './acting.ts'
 import { deg, G, gentle, lower, other, SIDES, smooth, within, wrap, type Side } from './legs.ts'
 
 export type Kind = 'stop' | 'halt' | 'start' | 'crouch' | 'lift' | 'pick'
@@ -22,15 +26,17 @@ export const BEND: Record<Kind, [number, number]> = { stop: [0.6, 1.35], halt: [
 const LEANS = [5, 8] as const
 
 /** a bent thigh as fingers feel it: round about the line from `from` along `line`, and as far from it as `high` says at each `at`, metres; `loose` tells one hand from another, -1 to 1 */
-export interface Lap { from: Vec3; line: Vec3; at: number[]; high: number[]; loose: number }
+export interface Lap { from: Vec3; line: Vec3; at: number[]; high: number[]; loose: number; /** past the knee, `at` metres along: flat sides about the joint, the sine and cosine of how far each is turned from the top of the thigh to straight ahead, and how far it is */ knee?: { at: number; sides: number[][] } }
 /** a hand on something: where the palm touches, away from the thing, along the fingers; `weight` is how far the arm has given itself to it */
-export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3; /** what the fingers lie on */ over?: Lap }
+export interface Hold { palm: Vec3; out: Vec3; along: Vec3; weight: number; fist: number; /** where the elbow goes: out, down and back */ elbow: Vec3; /** how much further the elbow bends and the arm goes out and ahead halfway there: a hand on its way to a thigh goes round it */ round?: Vec3; /** what the fingers lie on */ over?: Lap; /** what they close round */ box?: Block; /** or how they are closed already, and how far */ shut?: { fingers: [name: string, turn: (share: number) => Quat][]; share: number } }
 /** hips, trunk, head and arms in the world, by name; angles in radians */
 export type Body = Record<string, number>
 export interface Stand { x: number; z: number; yaw: number }
 /** a foot of a source: its footprint while it is down, else how long until it lands */
-export interface Foot { stand?: Stand; goal: FootGoal; left: number }
-export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number } }
+export interface Foot { stand?: Stand; goal: FootGoal; left: number; /** where its ankle will be as it lands */ lands?: Vec3 }
+export interface Look { body: Body; feet: Record<Side, Foot>; state: Frame['state']; /** how far the body has come to rest */ still: number; hands?: Partial<Record<Side, Hold>>; /** what is carried, and how much of it by now */ load?: { at: Vec3; mass: number; share: number; /** how far the hips already went back for it, metres */ gone?: number; /** and how far a trunk that leans to the other side takes the own weight there, metres in the world */ leant?: [number, number] } }
+/** what is known of a box that lies on a shoulder */
+export interface Lying { side: Side; /** how far the trunk leans, radians, and how far that takes the own weight, metres */ lean: number; leant: number; /** how high on its sides the hands had it, and whether they were below it */ grip: number; under: boolean; /** how far that shoulder is from the middle of the body, and the middle of the box, metres */ shoulder: number; off: number }
 export interface Place { x: number; y: number; z: number; heading: number }
 export interface Source { at: Place; look(): Look; advance(dt: number, ask?: Ask): void; /** learns the pose that came of it */ follow?(frame: Frame, rig: Rig): void }
 
@@ -251,7 +257,8 @@ export class Piece {
    *  recording, over what it does in that walk. `free` steps first. */
   walks(gait: Gait, free: Side, bowed: number) {
     const lands = SIDES.flatMap((s) => this.stands[s].filter((q) => q.from > this.from).map((q) => ({ s, t: q.from }))).sort((a, b) => a.t - b.t)
-    const off = this.stands[free][0].to, start = free === 'l' ? 0 : 0.5
+    // a foot that is in the air from the first moment has no footprint left: feet far apart, as after a stoop, set off like that, and the next print is where it lands
+    const [print] = this.stands[free], off = print.from > this.from ? this.from : print.to, start = free === 'l' ? 0 : 0.5
     // where in a stride of the walk each moment is: a foot lands every half of it, and leaves the floor two fifths before
     const marks = [[off - 0.5 * (lands[0].t - off), start - 0.5], [off, start - 0.4], ...lands.map((l, i) => [l.t, start + i / 2])]
     const phase = (t: number) => {
@@ -354,9 +361,9 @@ export function pin(q: Stand, on: Stand, at: Place) {
   const c = Math.cos(at.heading), s = Math.sin(at.heading), a = on.x - at.x, b = on.z - at.z
   Object.assign(q, { x: a * c - b * s, z: a * s + b * c, yaw: wrap(on.yaw - at.heading) })
 }
-/** The last footprints of a piece become those of a person at ease, about where the recorded ones were. */
-export function settle(piece: Piece, ease: Record<Side, Stand>): [number, number] {
-  const ends = { l: piece.stands.l.at(-1)!, r: piece.stands.r.at(-1)! }
+/** The last footprints of a piece, or the first of one that is played `backwards`, become those of a person at ease, about where the recorded ones were. */
+export function settle(piece: Piece, ease: Record<Side, Stand>, backwards = false): [number, number] {
+  const i = backwards ? 0 : -1, ends = { l: piece.stands.l.at(i)!, r: piece.stands.r.at(i)! }
   const mx = (ends.l.x + ends.r.x - ease.l.x - ease.r.x) / 2, mz = (ends.l.z + ends.r.z - ease.l.z - ease.r.z) / 2
   for (const s of SIDES) Object.assign(ends[s], { x: ease[s].x + mx, z: ease[s].z + mz, yaw: ease[s].yaw })
   return [mx, mz]
@@ -390,7 +397,8 @@ export class Playing implements Source {
     this.at = at
     this.leg = leg
     this.shape = shape
-    this.hands = hands
+    // its own: whoever hands it over goes on writing in theirs
+    this.hands = { ...hands }
     if (rest) {
       const last = Math.max(...SIDES.map((s) => piece.stands[s].at(-1)!.from))
       this.last = last
@@ -442,6 +450,38 @@ export class Playing implements Source {
   get holding() {
     return false
   }
+  readonly thing?: Thing
+  /** a box is in both hands, or about to be; and whether somebody has come to rest with it */
+  get boxed() {
+    return false
+  }
+  get laden() {
+    return false
+  }
+  /** what is in the hands is on its way to the floor, or lies there already */
+  get sinks() {
+    return false
+  }
+  /** how one hand takes or lays down something light, which says itself how that is turned */
+  get grasp(): Grasp | undefined {
+    return undefined
+  }
+  /** what is in one hand, taken and not about to be laid down: how that has it, and how far aside of the own weight */
+  get single(): { grasp: Grasp; off: number; held: number } | undefined {
+    return undefined
+  }
+  /** how long the hands have been on their way to where they carry it, seconds after the body came to rest: see `shifted` */
+  get moved() {
+    return Infinity
+  }
+  /** and how it lies on a shoulder, for a box that is taken there */
+  get lies(): Lying | undefined {
+    return undefined
+  }
+  /** what they are about to take or to set down, which is what they look at */
+  get sees(): Thing | undefined {
+    return undefined
+  }
   /** near enough to rest to set off again */
   get quiet() {
     return !!this.rest && this.t > this.rest.from + this.rest.long * 0.1
@@ -481,7 +521,7 @@ export class Playing implements Source {
       const here = path(t), a = path(t0), b = path(t1), off = last ? print(last, t0) : undefined, land = next ? print(next, t1) : undefined
       const ankle = here.map((k, i) => k + (off ? (off.ankle[i] - a[i]) * (1 - w) : 0) + (land ? (land.ankle[i] - b[i]) * w : 0)) as Vec3
       const yaw = o.heading + (off && land ? mix(last!.yaw, next!.yaw, w) : (last ?? next)!.yaw)
-      feet[s] = { goal: { ankle, pitch: p.at('pitch' + S, t), yaw, toes: (off?.toes ?? 0) * (1 - smooth(u * 2.2)) + (land?.toes ?? 0) * smooth(u * 3 - 2) }, left: Math.max(0, t1 - t) }
+      feet[s] = { goal: { ankle, pitch: p.at('pitch' + S, t), yaw, toes: (off?.toes ?? 0) * (1 - smooth(u * 2.2)) + (land?.toes ?? 0) * smooth(u * 3 - 2) }, left: Math.max(0, t1 - t), lands: land?.ankle }
     }
     return { body, feet, state, still }
   }

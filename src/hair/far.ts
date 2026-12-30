@@ -5,10 +5,15 @@ import type { HairSpec } from './spec.ts'
 
 export interface Far { share: number; wide: number }
 
+/** how fast the locks that are left grow wider */
+const GROWS = 0.4
+/** The share of the locks at which each stands `wide` times as wide as it is. */
+export const shareAt = (wide: number) => wide ** (-1 / GROWS)
+
 /** All of the locks close by, about a fifth with the whole person on a phone, and a last few that are no more than a cap far away. */
 export function locksAt(pixel: number): Far {
   const share = Math.min(1, Math.max(0.03, (0.00055 / pixel) ** 1.2))
-  return { share, wide: Math.min(3, share ** -0.4) }
+  return { share, wide: Math.min(3, share ** -GROWS) }
 }
 
 /**
@@ -26,9 +31,9 @@ export function lashAt(pixel: number): Far {
   return { share: wide ** -0.7, wide }
 }
 
-/** A beard is single hairs and narrow locks alike, thinned out together. Up to a portrait they stay little wider than they are, or its locks would be grains of rice. */
+/** A beard is single hairs and patches of cut hair, thinned out together. Up to a portrait they stay about as wide as they are, or one could count them. */
 export function beardAt(pixel: number): Far {
-  const wide = Math.min(1.6, Math.max(1, pixel / 0.00012)) * Math.min(2.5, Math.max(1, pixel / 0.0005))
+  const wide = Math.min(1.25, Math.max(1, pixel / 0.0002)) * Math.min(3.2, Math.max(1, pixel / 0.0005))
   return { share: 1 / wide, wide }
 }
 
@@ -41,8 +46,11 @@ export const softEnds = (spec: HairSpec, part: Part) => part === 'head' && spec.
  */
 export const firmAt = (spec: HairSpec, part: Part, wide: number) => (part === 'head' && !softEnds(spec, part) ? Math.min(2, Math.max(1.6, wide)) : 1)
 
-/** So one alone also shows what is behind it in dashes between its own hairs. Its coverage is read `coarser` levels up as well, over a few pixels: from `open` on that begins to close them, and at `shut` nothing shows through. */
-export const CLOSED = { coarser: 2, open: 0.2, shut: 0.42 }
+/** So one alone also shows what is behind it in dashes between its own hairs. Its coverage is read `coarser` levels up as well, over a few pixels: from `open` on that begins to close them, and at `shut` nothing shows through. At `most` a lock is four texels wide, or it would lose its sides. */
+export const CLOSED = { coarser: 2, most: 5, open: 0.15, shut: 0.32 }
+
+/** Along the side of a lock the outermost hairs lie by themselves, each a pixel wide, and would show as a dotted line. Where the coarser reading covers less than this, from the first to the second, they go; only its end may run out into single hairs, over this share of its length. */
+export const LONE = { from: 0.08, to: 0.2, end: [0.6, 0.85] as const }
 
 export type Part = 'head' | 'brows' | 'lashes' | 'beard'
 export const farOf: Record<Part, (pixel: number) => Far> = { head: locksAt, brows: browAt, lashes: lashAt, beard: beardAt }

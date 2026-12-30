@@ -156,6 +156,24 @@ export function fold(data: FoldData, world: World, scale: number, out: Float32Ar
   return out
 }
 
+/** The same shapes in two parts: what they do to the vertices to keep, and what they do to all others. */
+export function parted(data: FoldData, keep: Uint8Array): [FoldData, FoldData] {
+  const { start, vertex, delta } = data
+  let kept = 0
+  for (let i = 0; i < vertex.length; i++) kept += keep[vertex[i]]
+  const parts = [vertex.length - kept, kept].map((n) => ({ start: new Uint32Array(start.length), vertex: new Uint16Array(n), delta: new Int8Array(n * 3) })), next = [0, 0]
+  for (let c = 0; c + 1 < start.length; c++) {
+    for (let i = start[c]; i < start[c + 1]; i++) {
+      const k = keep[vertex[i]], to = parts[k], n = next[k]++
+      to.vertex[n] = vertex[i]
+      for (let d = 0; d < 3; d++) to.delta[n * 3 + d] = delta[i * 3 + d]
+    }
+    parts[0].start[c + 1] = next[0]
+    parts[1].start[c + 1] = next[1]
+  }
+  return [{ ...data, ...parts[1] }, { ...data, ...parts[0] }]
+}
+
 /** One step of a shape moves no vertex by more than 0.01 mm: `delta` ends at 127 on each axis. */
 export const STEP = 8e-8
 
@@ -164,12 +182,12 @@ export interface Folding { steps: Int32Array; sum: Int32Array }
 
 export const folding = (count: number): Folding => ({ steps: new Int32Array(SHAPES), sum: new Int32Array(count * 3) })
 
-/** Brings `sum`, 3 per vertex and in steps, to this pose. */
-export function refold(data: FoldData, world: World, scale: number, { steps, sum }: Folding): void {
+/** Brings `sum`, 3 per vertex and in steps, to this pose. With a larger `grain` each shape goes by that many steps at once, so fewer of them change from picture to picture. */
+export function refold(data: FoldData, world: World, scale: number, { steps, sum }: Folding, grain = 1): void {
   const { start, vertex, delta } = data
   shares(data, world, scale, now)
   for (let c = 0; c < SHAPES; c++) {
-    const step = Math.round(now[c] / STEP), more = step - steps[c]
+    const step = Math.round(now[c] / (STEP * grain)) * grain, more = step - steps[c]
     if (!more) continue
     steps[c] = step
     for (let i = start[c], k = i * 3, end = start[c + 1]; i < end; i++, k += 3) {

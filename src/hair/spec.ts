@@ -2,7 +2,7 @@
 import { createRng, type Rng } from '../person/rng.ts'
 import type { Person } from '../person/person.ts'
 import { SHADES, pigmentColor, type Rgb, type Shade } from './color.ts'
-import { READY, STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
+import { FIRST, LATER, READY, STYLES, STYLE_NAMES, type Style, type StyleName } from './styles.ts'
 
 export const CURLS = ['straight', 'wavy', 'curly', 'coily'] as const
 export const CUTS = ['bald', 'shaved', 'short', 'medium', 'long', 'tied', 'braids', 'locs'] as const
@@ -123,6 +123,23 @@ export const LOSS_NAMES = Object.keys(LOSSES) as (keyof typeof LOSSES)[]
 /** Radius and turn length of each kind of hair, mm, by eye. */
 const COIL: Record<Curl, [number, number]> = { straight: [0, 100], wavy: [4.5, 55], curly: [6, 24], coily: [1.9, 5.5] }
 
+const middle = (name: StyleName) => (STYLES[name].top[0] + STYLES[name].top[1]) / 2
+
+/** The finished cuts of a length, or the finished one nearest to it where hair of this kind has none. Braids and locs are more than a length: whoever asks for them gets them in any hair. */
+function ofLength(length: string | undefined, worn: (name: StyleName) => boolean): StyleName[] {
+  const all = STYLE_NAMES.filter((name) => STYLES[name].cut === length), ready = all.filter((name) => READY.has(name))
+  const plaited = (name: StyleName) => ['braids', 'locs'].includes(STYLES[name].cut)
+  if (!all.length || all.some(plaited)) return ready
+  // Whoever asks for a shaved head means that and no other cut, finished or not.
+  if (length === 'shaved') return ready.length ? ready : all
+  if (ready.some(worn)) return ready.filter(worn)
+  const like = all.some(worn) ? all.filter(worn) : all, target = like.reduce((sum, name) => sum + middle(name) / like.length, 0)
+  const off = (name: StyleName) => Math.abs(middle(name) - target)
+  // Medium is worn loose; what is tied up stands in only for long.
+  const kind = (name: StyleName) => !plaited(name) && !(length === 'medium' && STYLES[name].cut === 'tied')
+  return [...READY].filter((name) => worn(name) && kind(name)).sort((a, b) => off(a) - off(b)).slice(0, 1)
+}
+
 export function hairSpec(person: Person): HairSpec {
   // What only some people of some ages need comes from `aged`: drawn from `random` it would shift every draw after it, and a birthday would move the parting.
   const random = createRng(person.seed, 'hair.spec'), aged = createRng(person.seed, 'hair.aged')
@@ -147,13 +164,20 @@ export function hairSpec(person: Person): HairSpec {
     const s: Style = STYLES[name]
     return s.curls.includes(curl) ? (male ? s.men : s.women) * (1 + ((s.older ?? 1) - 1) * older) * (1 + ((s.late ?? 1) - 1) * late) : 0
   }
-  // Of the length that was asked for; what nobody of this sex usually wears only if there is nothing else.
-  const asked = STYLE_NAMES.filter((name) => STYLES[name].cut === wanted.length)
+  const asked = ofLength(wanted.length, (name) => usual(name) > 0 && !(STYLES[name] as Style).asked?.includes(curl))
   // A man who has lost much of it keeps the rest short.
-  const from = asked.length ? asked : loss > 0.5 ? (['crewcut', 'coilfade'] as const) : STYLE_NAMES.filter((name) => READY.has(name) && !(STYLES[name] as Style).asked?.includes(curl) && person.muscle / (1 - person.fat) <= ((STYLES[name] as Style).heaviest ?? Infinity))
+  const suits = (name: StyleName) => !(STYLES[name] as Style).asked?.includes(curl) && person.muscle / (1 - person.fat) <= ((STYLES[name] as Style).heaviest ?? Infinity)
+  const free = !asked.length && loss <= 0.5
+  const from = asked.length ? asked : free ? STYLE_NAMES.filter((name) => FIRST.has(name) && suits(name)) : (['crewcut', 'coilfade'] as const)
   const some = from.some((name) => usual(name) > 0)
   const fits = from.some((name) => (STYLES[name].curls as Curl[]).includes(curl))
-  const drawn = weighted(random, Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))) as StyleName
+  const chances = Object.fromEntries(from.map((name) => [name, some ? usual(name) : !fits || (STYLES[name].curls as Curl[]).includes(curl) ? 1 : 0]))
+  let drawn = weighted(random, chances) as StyleName, before = Object.values(chances).reduce((a, b) => a + b)
+  // As likely in the end as if all had been drawn from together.
+  if (free) for (const name of LATER.filter(suits)) {
+    before += usual(name)
+    if (createRng(person.seed, `hair.style.${name}`).next() * before < usual(name)) drawn = name
+  }
   const style = bare ? null : pick(wanted.style, STYLE_NAMES, drawn)
   const cut: Cut = style ? STYLES[style].cut : 'bald'
 
@@ -161,7 +185,7 @@ export function hairSpec(person: Person): HairSpec {
   const fair = clamp01((0.7 - person.skin.melanin) / 0.45), light = 0.03 + 1.82 * fair ** 3
   const shadeDraw = weighted<Shade>(random, { black: 0.42, darkbrown: 0.3, brown: 0.05 + 0.13 * fair, lightbrown: 0.07 * light, blond: 0.04 * light, red: 0.02 * light, grey: 0 })
   const shade = pick(wanted.colour, SHADE_NAMES, shadeDraw)
-  // The first white hairs come at an age of one's own, men a little earlier, and from there on they spread, slowly at first. Tuned to Panhard et al. 2012: 74 % of people of 45 to 65 have some, 27 % of their hair; the curve and what comes after 65 are guesses.
+  // The first white hairs come at an age of one's own, men a little earlier, and from there on they spread, slowly at first. Tuned to Panhard et al. 2012: 74 % of people of 45 to 65 have some, 27 % of their hair, and 6 to 23 % of people of 50, by where they are from, have half of it white (abstract read). In 200 people of ours: 63 %, 32 % and 7 %. The curve and what comes after 65 are guesses.
   const greyYears = Math.max(0, age - 25 + (male ? 3 : 0) - 45 * random.next())
   const greyShare = (greyYears / 32) ** 2 * (0.35 + greyDepth * 1.1)
   const grey = shade === 'grey' ? 0.85 : clamp01(greyShare)

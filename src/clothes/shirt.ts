@@ -2,8 +2,12 @@
 import { SEAM, shirtFolds, type Folds } from './relief.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { cut, largest, refine, rings, whole, type Anchor, type Pattern } from './cut.ts'
-import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, round, sew, shareOf, smooth, turnOf, under, type Body, type Garment } from './drape.ts'
+import { ARM, at, curtain, dots, GAP, HEAD, HEM, LEG, mean, NT, NY, read, round, sew, shareOf, smooth, spanned, turnOf, under, type Body, type Garment } from './drape.ts'
 
+/** How much further than off the skin a shirt hangs off trousers, metres. */
+const OVER = 0.022
+/** How much of the hollow of a waist still shows through it. */
+const SINK = 0.2
 export const CUTOFF = { sleeve: 0.52, hem: 0.03, collar: 0.02, proud: 0.003 }
 const Part = { cloth: 0, band: 1 } as const
 
@@ -72,6 +76,11 @@ export interface Tee extends Garment {
   mouth: Float32Array
   cap: Float32Array
   hollow: Float32Array
+  /** the part of a sleeve that comes down on a raised arm, 0 to 1, and how far off the skin it lies there, metres */
+  falls: Float32Array
+  aloft: Float32Array
+  /** the bones that the mouths of the left and the right sleeve turn with, and their shares */
+  turns: number[][][]
 }
 
 /** `snug` cloth stays near the skin and shows the shape of the body. */
@@ -96,7 +105,9 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   // over the trousers it hangs as on anybody
   const close = (l: number) => shape * smooth(hip + 0.08, hip + 0.14, y0 + l * dy)
   const tight = (l: number) => +snug * smooth(hip + 0.1, hip + 0.16, y0 + l * dy)
-  const trunk = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy)
+  // the waistband of the trousers and the cloth under it carry the shirt as well
+  const carried = (l: number) => (snug ? 0 : OVER * smooth(hip + 0.17, hip + 0.09, y0 + l * dy))
+  const hung = curtain(spread, (_, l) => 0.012 - 0.004 * close(l) - 0.003 * tight(l) + carried(l), (l) => 0.05 + 0.15 * close(l) + 0.3 * tight(l), dy), trunk = snug ? hung : round(spanned(hung, SINK))
 
   // how far the cloth stands off the skin, and where the chest stands out
   const bare = new Float32Array(NT * NY); for (let i = 0; i < spread.length; i += 3) { const k = spread[i + 1] * NT + spread[i]; bare[k] = Math.max(bare[k], spread[i + 2]) }
@@ -139,6 +150,13 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
   const mouth = Float32Array.from(from, (a, v) => { const [x, y, z] = spot(v); return smooth(0.1, 0.5, a.reduce((s, [b, w]) => s + w * armOf[b], 0)) * smooth(0.3, 0.44, inArm(x, y, z).t / long) })
   const cap = Float32Array.from(from, (_, v) => { const [x, y, z] = spot(v); return smooth(0.12, 0.06, Math.hypot(Math.abs(x) - S[0], y - S[1] - 0.03, z - S[2])) })
   const hollow = Float32Array.from(from, (_, v) => { const [x, y, z] = spot(v); return smooth(0.11, 0.05, Math.hypot(Math.abs(x) - S[0] - 0.01, y - S[1] + 0.09, z - S[2] - 0.065)) })
+  // with the hand up the weight of the cloth draws it to the shoulder: it bags over the deltoid, and the hem lies round the arm, looser on the side that hung below
+  const falls = new Float32Array(mouth.length), aloft = falls.slice()
+  from.forEach((a, v) => {
+    const q = inArm(...(spot(v) as unknown as Vec3)), t = q.t / long, below = 0.5 - 0.5 * (q.a / (Math.hypot(q.a, q.b) || 1)), bag = smooth(0.2, 0.32, t) * smooth(0.5, 0.36, t)
+    falls[v] = smooth(0.5, 0.9, a.reduce((s, [b, w]) => s + w * armOf[b], 0)) * smooth(0.16, 0.34, t)
+    aloft[v] = 0.005 + 0.003 * below + 0.016 * bag + 0.002 * Math.sin(3 * Math.atan2(q.a, q.b) + 0.8)
+  })
   const turns = [1, -1].map((side) => {
     const sum = new Map<number, number>()
     for (const v of sleeves.find((ring) => positions[ring[0] * 3] * side > 0)!) for (let k = v * 4; k < v * 4 + 4; k++) if (ARM.has(skinIndex[k])) sum.set(skinIndex[k], (sum.get(skinIndex[k]) ?? 0) + skinWeight[k])
@@ -152,5 +170,5 @@ export function drapeShirt(shirt: Shirt, body: Body, snug = false): Tee {
     const best = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = best.reduce((s, [, w]) => s + w, 0)
     for (let k = 0; k < 4; k++) [skinIndex[v * 4 + k], skinWeight[v * 4 + k]] = best[k] ? [best[k][0], best[k][1] / all] : [0, 0]
   })
-  return { ...garment, mouth, cap, hollow, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
+  return { ...garment, mouth, cap, hollow, falls, aloft, turns, folds: shirtFolds({ pit, waist: waist.y, bust, hem: low, axis: zc, radius: waist.radius, loose }) }
 }

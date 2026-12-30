@@ -4,18 +4,19 @@
 import * as THREE from 'three/webgpu'
 import type { Move } from './lidded.ts'
 import {
-  abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
+  abs, asin, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, diffuseColor, dot, exp, exp2, float, fract, fwidth, log2, max, mix, modelViewMatrix, modelWorldMatrixInverse,
   normalLocal, positionLocal, positionViewDirection, cameraViewMatrix, screenCoordinate, screenSize, select, sign, sin, smoothstep, sqrt, step, tangentLocal, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
 import { bone } from '../body/skeleton.ts'
 import { ATLAS_COLUMNS, lockAtlas, type Mips } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
-import { floorOf, glossOf, greyOf, grownOut, shadeOf } from '../hair/color.ts'
-import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, softEnds } from '../hair/far.ts'
+import { amongDark, floorOf, glossOf, greyOf, grownOut, shadeOf } from '../hair/color.ts'
+import { BLENDS, CLOSED, drawnAt, farOf, firmAt, LASH_END, LONE, softEnds } from '../hair/far.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { Column } from '../hair/strand.ts'
 import { blocker, towards, turned, windowLight, WINDOWS, type Skull } from './light.ts'
 import { offSurface } from './off.ts'
+import { isShadow, pixelsPerMeter, tallOf } from './seen.ts'
 
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
@@ -52,6 +53,8 @@ interface Fibre {
   /** what `glossOf` and `floorOf` tell */
   gloss: F
   floor: F
+  /** share of the light round the inside that its age leaves */
+  inner: F
   /** 0..1, how near the front of its lock */
   front: F
   /** each hair throws its light a little differently */
@@ -64,6 +67,8 @@ const BEHIND = 0.7
 const AROUND = 1.2
 /** The ends are old and rough, and throw back less than the roots by this share. */
 const WORN = 0.78
+/** What hair has lost of its shine by its age it has lost by this share of the light that goes once round inside. */
+const INNER = 0.54
 /** How much the shine off the surface takes the colour of the hair: white as the light it would make the bright ends look grey. */
 const TINT = 0.25
 /** How far locks are rolled about their own axis, as a tangent, so that one comes out of another along a wedge and not at a square cut. Near the root they lie flat, or one edge would sink into the skin. */
@@ -104,7 +109,7 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const tt = lobe(x.sub(0.07), 0.12).mul(exp(cosPhi.mul(-3.65).sub(3.98))).mul(0.7)
   // Once round inside: the colour of the hair, moved towards the tip.
   const back = color.pow(vec3(float(0.55).div(cosD)))
-  const trt = lobe(x.sub(0.2), 0.34 * soft).mul(exp(cosPhi.mul(17).sub(16.78)).mul(0.5).add(0.12)).mul(0.55)
+  const trt = lobe(x.sub(0.2), 0.34 * soft).mul(exp(cosPhi.mul(17).sub(16.78)).mul(0.5).add(0.12)).mul(0.55).mul(f.inner)
   const nl = dot(f.out, L)
   const facing = smoothstep(-0.3, 0.45, nl)
   const wrap = clamp(nl.add(0.35).div(1.35), 0, 1)
@@ -154,7 +159,7 @@ class HairMaterial extends THREE.MeshStandardNodeMaterial {
   }
 }
 
-const HEAD = bone('head'), middle = new THREE.Vector3(), screen = new THREE.Vector2()
+const HEAD = bone('head'), middle = new THREE.Vector3()
 
 /** a value along a triangle, taken where the triangle is and not at the middle of the pixel */
 const inside = <T extends THREE.Node>(value: T): T => (varying(value as never) as unknown as { setInterpolation(type: string, sampling: string): T }).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID)
@@ -176,7 +181,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   material.blendDst = blended ? THREE.OneMinusSrcAlphaFactor : THREE.ZeroFactor
   material.blendSrcAlpha = THREE.ZeroFactor
   material.blendDstAlpha = THREE.OneFactor
-  const hair = attribute<'vec4'>('hair', 'vec4'), depth = attribute<'vec2'>('depth', 'vec2')
+  const hair = attribute<'vec4'>('hair', 'vec4'), depth = attribute<'vec3'>('depth', 'vec3')
   // `normal` carries the direction of the fibre and `tangent` the way out of the hair, so skinning turns both.
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
   const view = eye.sub(positionLocal)
@@ -192,7 +197,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
   // Only a camera has pixels to fill. Widened for the map of a lamp, which looks without perspective, a lock would count as thin air.
   const lamp = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(3).element(3)
-  const pixel = view.length().mul(2).div(focal.mul(tall)).mul(lamp.oneMinus())
+  // The cameras of a CubeCamera stand on their heads and have a negative one; without its sign taken away no hair would be widened there.
+  const pixel = view.length().mul(2).div(abs(focal).mul(tall)).mul(lamp.oneMinus())
   const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.twist + 0.5))
   const ends = soft ? smoothstep(0.35, 0.9, hair.w).mul(step(hair.y, Column.wisp + 0.5)) : float(0)
   const real = abs(hair.x).mul(mix(wide, 1, rope.max(ends))), drawn = real.max(pixel.mul(0.62))
@@ -206,7 +212,9 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   // Nor may a patch of stubs seen from afar read the column beside its own.
   const lies = varying(flat), middle = varying(hair.y.add(0.5).div(ATLAS_COLUMNS)), edge = mix(1, fwidth(uv.x).mul(-ATLAS_COLUMNS).add(0.5).max(0.05), lies).div(ATLAS_COLUMNS)
   const until = (rows: number) => vec2(uv.x.clamp(middle.sub(edge), middle.add(edge)), uv.y.min(row.mul(-rows).add(1).max(0.5).add(repeats.mul(9))))
-  const read = texture(atlas(), until(1)), coarse = texture(atlas(), until(2 ** CLOSED.coarser)).bias(float(CLOSED.coarser))
+  // The level is worked out here: left to the card, with a bias, it goes by the way along the lock, where the picture is hardly made smaller, and a gap wider than a pixel stays open as a row of dashes.
+  const level = log2(max(fwidth(uv.x).mul(width), 1)).add(CLOSED.coarser).min(CLOSED.most)
+  const read = texture(atlas(), until(1)), coarse = texture(atlas(), vec2(until(1).x, uv.y.min(exp2(level).div(height).oneMinus().add(repeats.mul(9))))).level(level)
   const body = varying(step(hair.y, Column.wisp + 0.5))
   // A gap that is closed takes the shade of the hairs around it, not the dark of the hole.
   const lock = soft ? read : mix(read, coarse, read.r.mul(2).min(1).oneMinus().mul(body)).toVar()
@@ -215,10 +223,10 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   const N = inside(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz as V3).normalize()
   const lean = lock.a.sub(128 / 255).mul(Math.PI)
   const over = cross(T, positionViewDirection).normalize()
-  const mean = inside(depth.x as F).mul(shade), less = inside(depth.y as F).mul(shade)
+  const told = inside(depth as V3), mean = told.x.mul(shade), less = told.y.mul(shade), aged = told.z
   material.fibre = {
     tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
-    out: N as V3, mean, less, gloss: smoothstep(0.35, 0.9, hair.w).mul(-WORN).add(1).mul(gloss), floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
+    out: N as V3, mean, less, gloss: smoothstep(0.35, 0.9, hair.w).mul(WORN).max(aged).oneMinus().mul(gloss), inner: aged.mul(INNER).oneMinus() as F, floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
     front: lock.g.mul(0.78).add(0.22), shift: lock.b.sub(0.5).mul(0.22),
   }
   material.normalNode = N
@@ -231,20 +239,22 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   const single = varying(step(Column.hair - 0.5, hair.y).mul(step(hair.y, Column.hair + 0.5)))
   const among = mix(smoothstep(float(0.9).sub(share), float(1.1).sub(share), lock.b), share, far)
   // The soft edges of both choices reach past nothing: without grey there is no white hair.
-  const isWhite = mix(among, mix(smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), share, smoothstep(...BLENDS, wide)), single).mul(share.mul(10).min(1))
+  const isWhite = mix(among.mul(share.mul(10).min(1)), mix(smoothstep(float(0.98).sub(share), float(1.02).sub(share), fract(own.mul(7.31))), share, smoothstep(...BLENDS, wide)).mul(share.mul(40).min(1)), single)
   // Each hair absorbs a little more or less, and the tip, which has seen most sun, the least.
   const absorb = clamp(float(1.12).sub(own.mul(0.3)).sub(lock.b.sub(0.5).mul(0.35)).sub(hair.w.mul(0.07)), 0.5, 1.5)
   material.colorNode = vec4(mix(mix(root, rgb, smoothstep(reach.mul(0.3), reach, hair.w)), white, isWhite).pow(vec3(absorb)), 1)
   // Faint coverage would show as an even grey rim; what is left of it gets firmer.
   const closed = soft ? float(0) : smoothstep(CLOSED.open, CLOSED.shut, coarse.r).mul(body)
   const begun = smoothstep(0, FADES, hair.w.sub(lock.b.mul(BEGINS))).oneMinus().mul(body).mul(tied).oneMinus()
-  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).max(closed).clamp(0, 1).mul(thin).mul(begun)
+  const beside = soft ? float(1) : mix(1, smoothstep(LONE.from, LONE.to, coarse.r).max(smoothstep(...LONE.end, hair.w)), body)
+  const firmer = read.r.mul(1.45).sub(0.17).mul(mix(1, firm, body)).mul(beside).max(closed).clamp(0, 1).mul(thin).mul(begun)
   // The stubs of a shaved head run together from afar. Made firmer only their peaks would be left, as dark dots in rows, and paler skin; as they are the tone stays the same.
   const cover = mix(firmer, read.r, lies)
   // Four samples a pixel know five coverages; grain between them keeps single hairs that cover less than one.
   // Every lock has a grain of its own, or the holes of all layers would fall on the same pixels and show as a mesh.
   const grain = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own.mul(97.31)))
-  material.opacityNode = blended ? cover : cover.add(grain.sub(0.5).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
+  // What covers all of a pixel keeps all its samples: one less, and a pale shirt behind the lock shows through as rows of dots.
+  material.opacityNode = blended ? cover : cover.add(grain.sub(0.5).mul(cover.oneMinus().mul(8).min(1)).mul(0.125)).mul(step(0.004, cover)).mul(step(least, thin))
   material.maskShadowNode = cover.greaterThan(0.4)
   // graphics cards carry sixteen values from corner to pixel, and this material is near that: `N` is there already
   material.receivedShadowPositionNode = offSurface(cameraViewMatrix.transpose().mul(vec4(N, 0)).xyz.normalize() as V3)
@@ -265,6 +275,7 @@ function dyed(name: Name, soft: boolean, kinds: boolean[], skull: ReturnType<typ
     materials, kinds, soft, wide, firm,
     grey(share: number) {
       grey.value = greyOf(name, worn, share)
+      if (name !== 'beard') white.value.setRGB(...amongDark(worn, share))
       shade.value = shadeOf(name, { ...worn, grey: share })
     },
     wear({ colors, spec }: Pick<HairData, 'colors' | 'spec'>) {
@@ -301,8 +312,8 @@ function ribbonGeometry(r: Ribbons) {
   g.setAttribute('normal', new THREE.BufferAttribute(r.tangents, 3))
   g.setAttribute('tangent', new THREE.BufferAttribute(r.mass, 4))
   g.setAttribute('hair', new THREE.BufferAttribute(r.hair, 4))
-  g.setAttribute('depth', new THREE.BufferAttribute(r.depth, 2))
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(r.skinIndex, 4))
+  g.setAttribute('depth', new THREE.BufferAttribute(r.depth, 3))
+  g.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(r.skinIndex, 4))
   g.setAttribute('skinWeight', new THREE.BufferAttribute(r.skinWeight, 4))
   g.setIndex(new THREE.BufferAttribute(r.indices, 1))
   return g
@@ -336,15 +347,14 @@ export function hairObject(data: Omit<HairData, 'strands'>, skeleton?: { skeleto
     mesh.castShadow = name === 'head'
     mesh.receiveShadow = name !== 'head'
     geometry.computeBoundingSphere()
-    mesh.onBeforeRender = (renderer, _scene, camera) => {
-      if (!(camera instanceof THREE.PerspectiveCamera)) return
+    mesh.onBeforeRender = (renderer, scene, camera) => {
+      if (!(camera instanceof THREE.PerspectiveCamera) || isShadow(scene)) return
       middle.copy(mesh.geometry.boundingSphere!.center)
       // whoever walks leaves the place of the mesh behind, and the hair is where the head is
       if (mesh instanceof THREE.SkinnedMesh) middle.applyMatrix4(mesh.skeleton.boneInverses[HEAD]).applyMatrix4(mesh.skeleton.bones[HEAD].matrixWorld)
       else middle.applyMatrix4(mesh.matrixWorld)
-      const away = middle.distanceTo(camera.position)
-      const tall = pictureHeight.value || renderer.getDrawingBufferSize(screen).y
-      const drawn = far((2 * away) / (camera.projectionMatrix.elements[5] * tall))
+      const tall = pictureHeight.value || tallOf(renderer as unknown as THREE.WebGPURenderer)
+      const drawn = far(1 / pixelsPerMeter(middle, mesh.matrixWorld, camera, tall))
       wide.value = drawn.wide
       firm.value = firmAt(data.spec, name, drawn.wide)
       mesh.geometry.setDrawRange(0, drawnAt(data.parts[name], drawn.share))

@@ -1,0 +1,68 @@
+# Servir os arquivos de outro endereço
+
+Além do código, a biblioteca carrega estes arquivos:
+
+| Arquivo | Tamanho | O que é |
+| --- | --- | --- |
+| `dist/worker.js` | 1,3 MB | Cria as pessoas, fora da thread da página |
+| `dist/data/*.bin`, cinco arquivos | 6 MB | As formas do corpo e da cabeça |
+| `dist/data/gait.json`, `run.json` e `steps.json` | 221 kB | Como as pessoas andam, correm, começam e param |
+| `dist/data/stairs.json` | 22 kB | Como sobem e descem escadas |
+| `dist/data/acts.json` | 67 kB | Como agacham e levantam |
+
+Todos chegam quando `People.create` roda, menos os dois últimos.
+Esses chegam com o primeiro `do('stairs')` ou `do('crouch')`, e a pessoa fica de pé até eles estarem aqui.
+Para ter antes, chame `people.bring('stairs')` ou `people.bring('crouch')`.
+
+O Vite e o Next.js encontram esses arquivos sozinhos e colocam todos no seu build.
+Um build do Vite contém o worker duas vezes. O navegador carrega um dos dois: o outro serve para uma biblioteca que vem de outro endereço.
+Continue lendo se a sua ferramenta não faz isso, ou se os arquivos devem vir de um CDN.
+
+## Dados de uma pasta sua
+
+Copie a pasta `node_modules/humanbuilder3d/dist/data` para onde o seu site serve arquivos, por exemplo `public/data`.
+Depois diga onde ela está:
+
+```ts
+const people = await People.create({ renderer, camera, base: '/data/' })
+```
+
+`base` também pode ser um endereço completo, como `https://cdn.example.com/humanbuilder3d/`.
+Nesse caso, o servidor precisa enviar o cabeçalho `Access-Control-Allow-Origin`.
+
+Copie a pasta de novo quando atualizar a biblioteca, porque o código e os dados andam juntos.
+
+## Um worker de uma pasta sua
+
+Copie `node_modules/humanbuilder3d/dist/worker.js` para a sua pasta pública e crie o worker você mesmo:
+
+```ts
+const people = await People.create({
+  renderer,
+  camera,
+  base: '/data/',
+  worker: () => new Worker('/worker.js', { type: 'module' }),
+})
+```
+
+A biblioteca chama essa função duas ou três vezes, porque trabalha em várias threads, então devolva um worker novo a cada vez.
+
+Copie também o `worker.js` de novo quando atualizar a biblioteca.
+Se o navegador ou um CDN guarda os arquivos por muito tempo, dê a ele um endereço novo a cada versão, como `/worker.js?v=2`.
+
+## A própria biblioteca de um CDN
+
+O import map de [examples/html](../../examples/html) pode apontar para outro servidor.
+Os navegadores recusam um worker de outro endereço, então a biblioteca inicia o worker por um endereço `blob:`.
+O outro servidor precisa enviar `Access-Control-Allow-Origin` para o código, o worker e os dados.
+
+## Content-Security-Policy
+
+Se o seu site envia esse cabeçalho, ele precisa permitir o worker e os dados:
+
+| Onde estão os arquivos | `worker-src` | `connect-src` |
+| --- | --- | --- |
+| No seu próprio site | `'self'` | `'self'` |
+| Em outro servidor | `blob:` e esse servidor | esse servidor |
+
+`script-src` também precisa desse servidor quando o código vem dele.

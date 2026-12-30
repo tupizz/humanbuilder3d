@@ -42,7 +42,7 @@ for (const query of values.query) {
   const frames: Record<string, [[number, number, number], number]> = {
     head: [[0, o[1] + 0.005, o[2]], 0.36], bust: [[0, o[1] - 0.12, o[2]], 0.66], person: [[0, o[1] - 0.75, o[2]], 2.3], hairline: [[0.02, l.tr[1] - 0.004, l.tr[2]], 0.1],
     tie: [[0, o[1] + 0.04, o[2] - 0.12], 0.09], ear: [[0.07, o[1] + 0.03, o[2] - 0.012], 0.07], temple: [[0.07, o[1] + 0.03, o[2] + 0.02], 0.12], crown: [[0, o[1] + 0.11, o[2] - 0.03], 0.2],
-    brow: [[Math.abs(l.ex[0]) * 0.75, l.en[1] + 0.008, l.en[2]], 0.075], eye: [[Math.abs(l.ex[0]) * 0.72, l.en[1], l.en[2]], 0.045], brows: [[0, l.en[1] + 0.012, l.en[2]], 0.15], mouth: [[0, l.sto[1] - 0.012, l.sto[2]], 0.13],
+    brow: [[Math.abs(l.ex[0]) * 0.75, l.en[1] + 0.008, l.en[2]], 0.075], eye: [[Math.abs(l.ex[0]) * 0.72, l.en[1], l.en[2]], 0.045], brows: [[0, l.en[1] + 0.012, l.en[2]], 0.15], mouth: [[0, l.sto[1] - 0.012, l.sto[2]], 0.13], beard: [[0, l.sto[1] - 0.01, o[2] + 0.03], 0.19], chin: [[0, l.sto[1] - 0.03, o[2] + 0.04], 0.19],
   }
   if (hair) {
     const count = Object.entries(hair.parts).map(([k, r]) => `${k} ${hair.strands[k as 'head'].length}/${r.indices.length / 3}`)
@@ -53,7 +53,7 @@ for (const query of values.query) {
   const row = values.views.split(',').map((view) => {
     const [focus, azimuth] = view.includes(':') ? view.split(':') : [values.focus, view]
     const [target, span] = frames[focus]
-    return picture(solids, hair, { target, span, azimuth: Number(azimuth), elevation: focus === 'crown' ? 50 : Number(values.elevation), light: values.light as View['light'], skull }, size, Math.round(size * 1.1), Number(values.samples))
+    return picture(solids, hair, { target, span, azimuth: Number(azimuth), elevation: focus === 'crown' ? 50 : focus === 'chin' ? -35 : Number(values.elevation), light: values.light as View['light'], skull }, size, Math.round(size * 1.1), Number(values.samples))
   })
   rows.push(row)
   if (hair) console.log('  L* median, share under 6:', row.map(({ lightness: l }) => `${l.sort((a, b) => a - b)[l.length >> 1]?.toFixed(0)} ${((100 * l.filter((v) => v < 6).length) / l.length).toFixed(0)}%`).join(', '))
