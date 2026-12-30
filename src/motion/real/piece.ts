@@ -257,7 +257,8 @@ export class Piece {
    *  recording, over what it does in that walk. `free` steps first. */
   walks(gait: Gait, free: Side, bowed: number) {
     const lands = SIDES.flatMap((s) => this.stands[s].filter((q) => q.from > this.from).map((q) => ({ s, t: q.from }))).sort((a, b) => a.t - b.t)
-    const off = this.stands[free][0].to, start = free === 'l' ? 0 : 0.5
+    // a foot that is in the air from the first moment has no footprint left: feet far apart, as after a stoop, set off like that, and the next print is where it lands
+    const [print] = this.stands[free], off = print.from > this.from ? this.from : print.to, start = free === 'l' ? 0 : 0.5
     // where in a stride of the walk each moment is: a foot lands every half of it, and leaves the floor two fifths before
     const marks = [[off - 0.5 * (lands[0].t - off), start - 0.5], [off, start - 0.4], ...lands.map((l, i) => [l.t, start + i / 2])]
     const phase = (t: number) => {
