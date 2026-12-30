@@ -192,3 +192,38 @@ test.each(Object.entries(HOLDS))('%s: the people of the page take it up from han
   console.log('takes up', way, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
   expect(seen.filter(({ passing, seconds, there, back, off, leaving, left, over, ahead, down, under }) => Math.max(passing, leaving) > PASSING || Math.max(seconds, left) > BRIEFLY || there > LIMIT || back > BACK || off > OFF || over > 0 || down > AHEAD || ahead > Math.min(AHEAD, down + REACHING) || under > UNDER)).toEqual([])
 }, 900_000)
+
+test.each(['l', 'r'] as const)('from the chin (%s) to folded arms and back: no arm goes through the other one or the shirt', (top) => {
+  const own = Wait.prototype as unknown as { way(side: 'l' | 'r', ahead: number): string; begin(): void; anywhere(): void }, { way: asked, begin, anywhere } = own
+  // hanging, chin, folded, chin, folded, hanging
+  const turns = [2, 4.5, 7, 9.5, 12, 14]
+  let now = 0
+  own.way = (side) => (now < turns[0] || now >= turns[4] ? '' : side === top && (now < turns[1] || (now >= turns[2] && now < turns[3])) ? 'face' : 'cross')
+  own.begin = function () {
+    begin.call(Object.assign(this, { hanging: true, rest: 'hang' }))
+    Object.assign((this as unknown as { hold: Hold }).hold, { over: top })
+  }
+  own.anywhere = () => {}
+  const members = cast(0), people = members.map((m) => {
+    const body = figure(m.person), outfit = outfitOf(body)
+    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
+  })
+  const seen = members.map(() => ({ passing: 0, seconds: 0 })), EVERY = 2
+  try {
+    const waiting = new Waiting(members, true, undefined, people.map((p) => p.fit), here)
+    for (let i = 0; i < turns[5] * 60; i++) {
+      now = i / 60
+      waiting.step()
+      if (now < turns[0] || i % EVERY) continue
+      waiting.people.forEach(({ frame }, k) => {
+        const deep = Math.max(...people[k].gap(people[k].put(frame.pose)).flatMap(({ hand, fore }) => [-hand, -fore]))
+        seen[k].passing = Math.max(seen[k].passing, deep)
+        if (deep > LIMIT) seen[k].seconds += EVERY / 60
+      })
+    }
+  } finally {
+    Object.assign(own, { way: asked, begin, anywhere })
+  }
+  console.log('chin and folded', top, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v)))
+  expect(seen.filter(({ passing, seconds }) => passing > PASSING || seconds > BRIEFLY)).toEqual([])
+}, 900_000)

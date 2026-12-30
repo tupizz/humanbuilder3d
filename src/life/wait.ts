@@ -371,7 +371,7 @@ export class Wait {
       // one arm lies on the body first and the other passes over it; the same way back, unless it is already on its way
       if (PAIRS.includes(w) && w !== 'cross' && s === hold.over && this.way(under, ahead) === w && below[w] < 0.6) to = 0
       // to be folded, the arm on top is across first and the other comes in under it; that one stays until the one on top has let go
-      if (w === 'cross' && s === under && this.way(hold.over, ahead) === w && over[w] < LEADS) to = 0
+      if (w === 'cross' && s === under && !below[w] && this.way(hold.over, ahead) === w && over[w] < LEADS) to = 0
       if (PAIRS.includes(w) && s === under && !to && below[w] > 0.9 && over[w] > (w === 'cross' ? LETS_GO : 0.5) && this.way(hold.over, ahead) !== w) to = 1
       // a hand goes under an elbow once that arm is up
       if (w === 'cross' && !hold[s].cross && this.way(other(s), ahead) === 'face' && hold[other(s)].face < 0.6) to = 0

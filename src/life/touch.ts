@@ -115,6 +115,8 @@ const TURNED_BY = [0.75, 0.5], BENT_BY = [0.6, 0.75], SWINGS = 4
 const UNFOLDS = 0.1
 /** metres past the middle of the back that a fingertip goes */
 const ACROSS = 0.09
+/** from a hand at the chin to folded arms and back: from which part of the way on, and for how much of it, what each arm changes goes on, first of the arm that was at the chin: its turn, its elbow, the rest. The hand under the elbow has to be out of the way before its own arm bends, else it goes through the other */
+const FROM_CHIN = { turn: [[0.4, 0.6], [0, 0.6]], elbow: [[0, 0.5], [0.4, 0.6]], rest: [[0, 0.6], [0.2, 0.6]] }
 /** metres above the chin that the first knuckle may be */
 const UNDER = 0.01
 /** where the hand lies on the other upper arm, from the shoulder down */
@@ -876,6 +878,8 @@ export class Touch {
 
   private scene(world: World, q: number[], hold: Hold, near: Ball[] = []): Scene {
     const { worn } = this, held = worn ? LYING.flatMap((way) => { const share = ease(Math.max(hold.l[way], hold.r[way])); return share ? [{ reach: worn[way].reach, share, mirrored: hold.over === 'r' }] : [] }) : []
+  /** the side whose hand is between chin and folded arms */
+  private chin?: Side
     const scene: Scene = { trunk: this.shape.covered(this.shape.trunkOf(world), held), chest: world.rotation[CHEST], hold, arms: true, hands: true, head: [q[3] > 55 * deg, q[N + 3] > 55 * deg], near, press: [[], []], lie: [0, 1].map((i) => this.lie(hold, i)), open: 0, rested: [1, 1] }
     const [a, b] = [this.limb(scene, q, 0), this.limb(scene, q, 1)]
     scene.rested = [a, b].map((limb, i) => { const rest = this.rest(scene, i, () => [a, b][1 - i]); return rest ? rest.share * this.near(limb, rest, i) : 0 })
@@ -1119,10 +1123,16 @@ export class Touch {
     // only on the way: worked out at rest, the hands find each other better without
     scene.open = touching(hold.l.behind) * touching(hold.r.behind)
     const resting = SIDES.every((s, i) => scene.rested[i] === 1 || WAYS.every((w) => !hold[s][w])) && scene.rested.some((v) => v)
-    if (this.tick++ % (resting ? RESTING : EVERY) === 0) {
+    // between chin and folded arms the way is known to be clear, and a search would take the hand to the wrong side of the other arm
+    if (this.chin) this.found.fill(0)
+    else if (this.tick++ % (resting ? RESTING : EVERY) === 0) {
       // the answer hardly moves from one time to the next: it goes on from there
       // a head turns and nods: the hand at it follows with the wrist too
       const face = hold.l.face || hold.r.face, joints = face || scene.rested.some((v) => v) ? ALL : ROOM, stay = face ? 1 : STAY
+      if (this.chin) {
+        const [from, long] = FROM_CHIN[k === 2 ? 'turn' : k === ELBOW ? 'elbow' : 'rest'][this.chin === side ? 0 : 1]
+        return mix(propped[this.chin][s][k], folded[this.chin][s][k], ease((hold[this.chin].cross - from) / long))
+      }
       let best = this.settle(scene, wish, wish.map((v, i) => v + this.found[i]), joints, 1, stay)
       // far from what was wished: perhaps it is caught on the wrong side of the body
       const far = Math.max(...this.found.map(Math.abs)) / deg
@@ -1146,6 +1156,7 @@ export class Touch {
     const q = this.yielding(scene, this.slower(this.pin(scene, apart.map((v, i) => mix(v, out[i], settled)), dt), PARTING * dt))
     const open = this.opened(scene, q)
     this.open = this.last ? clamp(open, this.open - dt / CLOSING, this.open + dt / CLOSING) : open
+    this.chin = SIDES.find((s, i) => { const { cross, face } = hold[s]; return cross > 0 && cross < 1 && (face > 0 || this.chin === s) && hold[SIDES[1 - i]].cross === 1 && hold.over === s })
     this.last = q
     this.kept = q.map((v, i) => v - wish[i])
     const shown = this.handed(q, dt)
