@@ -233,11 +233,13 @@ class Spots {
   edge = Array.from({ length: SPOTS }, () => new THREE.Vector4())
   nodes = { at: uniformArray(this.at, 'vec4'), how: uniformArray(this.how, 'vec4'), edge: uniformArray(this.edge, 'vec4') }
 }
+/** The floor is whole this far from the middle, and has ended this far, meters. */
+const WHOLE = 2, ENDS = 4
 /** Where on the floor a point is. A page may turn, move or resize the scene, and the floor, its height and the soles go along: all of them are measured inside it. */
 const within = uniform(new THREE.Matrix4()).onRenderUpdate(({ scene }, own) => void own.value.copy(scene!.matrixWorld).invert())
 const onFloor = varying(within.mul(vec4(positionWorld, 1)).xz) as unknown as THREE.Node<'vec2'>
 /** The floor ends without a line. */
-const fading = () => smoothstep(4, 2, onFloor.length())
+const fading = () => smoothstep(ENDS, WHOLE, onFloor.length())
 
 /** The floor has no colour: the backdrop shows through it, darker where the light is kept out. */
 class GroundModel extends THREE.LightingModel {
@@ -301,8 +303,8 @@ function underfoot({ nodes }: Spots) {
 interface Sole { bone: THREE.Bone; under: THREE.Vector3; radius: number }
 /** `tips` are the last bones on the way to the soles. */
 interface Body { soles: Sole[]; tips: THREE.Bone[]; tall: number }
-/** `share` is how much of their two shades lies on the floor, undefined until they are seen there. */
-interface Someone extends Body { share?: number }
+/** `share` is how much of their two shades lies on the floor, undefined until they are seen there, and `place` is where in the scene their first sole is. */
+interface Someone extends Body { share?: number; place: THREE.Vector3 }
 /** Lays both shades where the heels and balls of the feet of the people on the stage touch the floor, read from their bones. */
 function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots, floor: Stage['floor']) {
   const dark = underfoot(spots), known = new WeakMap<THREE.Skeleton, Body>()
@@ -325,17 +327,17 @@ function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots,
     // a page may bind its mesh later
     if (o instanceof THREE.SkinnedMesh && o.skeleton) {
       const body = bodyOf(o.skeleton), first = body.soles[0]?.bone
-      if (first && !all.has(first)) all.set(first, { ...body, share: before.get(first)?.share })
+      if (first && !all.has(first)) all.set(first, { ...body, share: before.get(first)?.share, place: new THREE.Vector3() })
     }
     for (const child of o.children) find(child, all)
   }
-  /** Those who are largest in the picture. Whose feet are outside it come last. */
+  /** Those who are largest in the picture, less so where the floor fades. Who has no floor left comes after them, and whose feet are outside the picture last. */
   const largest = (all: Someone[]): Set<Someone> => {
     view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem)
     const size = new Map(all.map((one) => {
-      const { matrixWorld } = one.soles[0].bone
+      const { matrixWorld } = one.soles[0].bone, floor = 1 - THREE.MathUtils.smoothstep(Math.hypot(one.place.x, one.place.z), WHOLE, ENDS)
       around.center.setFromMatrixPosition(matrixWorld)
-      return [one, view.intersectsSphere(around) ? one.tall * pixelsPerMeter(around.center, matrixWorld, camera, 1) * (one.share ? KEEPS : 1) : 0]
+      return [one, view.intersectsSphere(around) ? one.tall * pixelsPerMeter(around.center, matrixWorld, camera, 1) * (one.share ? KEEPS : 1) * Math.max(floor, 1e-3) : 0]
     }))
     return new Set([...all].sort((a, b) => size.get(b)! - size.get(a)!).slice(0, MANY))
   }
@@ -362,6 +364,7 @@ function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots,
       // three.js moves the bones along only when it draws, and that would be one picture late
       for (const { tips } of all) for (const tip of tips) tip.updateWorldMatrix(true, false)
       inside.copy(scene.matrixWorld).invert()
+      for (const { place, soles } of all) place.setFromMatrixPosition(soles[0].bone.matrixWorld).applyMatrix4(inside)
       const chosen = all.length > MANY ? largest(all) : new Set(all), step = passed / HANDOVER
       let taken = 0, n = 0
       for (const { share } of all) if (share) taken++

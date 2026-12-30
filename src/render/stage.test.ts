@@ -155,3 +155,11 @@ test('somebody who is bound again in another rest pose stands on their new soles
   pictures(2)
   expect(strongest(group.position)).toBeCloseTo(FULL)
 })
+
+test.each([3.8, 4.2])('ten people %d m from the middle, where the floor ends, leave the one in the middle their shades', (front) => {
+  const middle = somebody()
+  stage.scene.add(middle.group, ...Array.from({ length: 10 }, (_, i) => somebody((i - 4.5) * 0.35, front).group))
+  stage.look([0, 0.9, 0], 4, 0)
+  pictures(60)
+  expect(strongest(middle.group.position)).toBeCloseTo(FULL)
+})
