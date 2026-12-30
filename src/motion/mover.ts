@@ -502,7 +502,8 @@ export class Mover {
       step.gait = 1
       // cadence on stairs: 76 steps a minute up and 93 down at 18 cm (Lencioni 2019)
       step.time = (rise > 0 ? 0.74 : 0.63) * Math.sqrt(t.leg / 0.9) / Math.sqrt(t.agility)
-      step.speed = Math.hypot(step.x - from.x, step.z - from.z) / step.time
+      // a tread higher or lower taken in a turn on the spot is no way made: they would walk on by it, off the side of the stairs
+      step.speed = length > 0 ? Math.hypot(step.x - from.x, step.z - from.z) / step.time : 0
       // the first step out of standing is a short one, and not for a foot that has a riser to climb
       if (!from.gait && !from.speed) earliest = Math.max(earliest, this.began + LEADS + 0.6 * step.time)
     }
