@@ -9,7 +9,7 @@
  *
  * All of it goes on with the same two people, because it takes the workers longer to make somebody than all the steps here: they learn unseen before the first test, and ana gets another body in the last one.
  * They are one person to the workers, who make her once and are heard twice, and the new body is made while the other tests run.
- * Nobody waits for the clock, which goes on with the steps. Where many steps are the same a picture is taken after every fourth or eighth, as on a page that is slow; both live by ticks of a sixtieth all the same, and one that ends differently leaves all bones after it elsewhere.
+ * Nobody waits for the clock, which goes on with the steps. Where many steps are the same a picture is taken after every fourth, eighth or sixteenth, as on a page that is slow; both live by ticks of a sixtieth all the same, and one that ends differently leaves all bones after it elsewhere.
  */
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js'
@@ -23,7 +23,7 @@ import { blank, type Blank } from '../../tools/levels/blank.ts'
 import type { Human, People } from './people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
 
-const TALL = 2000, FRAME = 1 / 60, FOUR = 4 * FRAME, EIGHT = 8 * FRAME, WHO = { seed: 7, sex: 'female', height: 1.7, hair: { style: 'long', type: 'straight' } } as const
+const TALL = 2000, FRAME = 1 / 60, FOUR = 4 * FRAME, EIGHT = 8 * FRAME, SIXTEEN = 16 * FRAME, WHO = { seed: 7, sex: 'female', height: 1.7, hair: { style: 'long', type: 'straight' } } as const
 const made: Made[] = [], make = threaded(made)
 /** What the workers say about the first one, of whom `twin` is the other, and everything they say while it waits in `later`. */
 let first: number | undefined, twin: number | undefined, later: (() => void)[] | undefined
@@ -275,7 +275,7 @@ type Acts = (human: Human) => { action: string; status: string }
 const does = (act: Acts) => {
   const jobs = [ana, eva].map(act)
   for (let i = 0; i < 1500 && jobs.some(({ status }) => status === 'running'); i++) {
-    goes(1, false, undefined, EIGHT)
+    goes(1, false, undefined, SIXTEEN)
     expect(jobs[0].status).toBe(jobs[1].status)
     together()
   }
@@ -465,6 +465,10 @@ const cam = (at: V, to: V, on = 1) => { const camera = new THREE.PerspectiveCame
 const ahead = (on = 1) => cam([0, 1.4, 1.7], [0, 0.4, 3.4], on)
 const low = <L extends THREE.Light>(lamp: L, x = 0, z = -1): L => { lamp.castShadow = true; lamp.position.set(19 * x, 5, 19 * z); return lamp }
 const wide = () => { const lamp = low(sun(0, true)); lamp.shadow.camera.left = lamp.shadow.camera.bottom = -12; lamp.shadow.camera.right = lamp.shadow.camera.top = 12; return lamp }
+/** The shaders of everybody are made anew for another lamp or floor, and that takes longer than all the pictures. */
+let plain: ReturnType<typeof wide> | undefined
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial())
+floor.receiveShadow = true
 /** Each says what else is in the scene, the camera whose picture counts, and what is drawn before it. */
 const REAL: [string, () => { things: THREE.Object3D[]; camera: THREE.Camera; before?: () => void; alone?: boolean }][] = [
   ['she, by a camera that sees so far that the plane at its end cannot be worked out', () => ({ things: [], camera: facing(ana, false, new THREE.PerspectiveCamera(50, 1.5, 1e-6, 1e27)) })],
@@ -483,21 +487,20 @@ const REAL: [string, () => { things: THREE.Object3D[]; camera: THREE.Camera; bef
     return { things: [lamp, lamp.target], camera: ahead() }
   }],
   ['her shadow, beside a small mirror that is drawn first and shows neither', () => {
-    const lamp = low(wide(), 1, 0), glass = reflector(), mirror = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), new THREE.MeshBasicNodeMaterial({ colorNode: glass }))
+    const lamp = low((plain ??= wide()), 1, 0), glass = reflector(), mirror = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), new THREE.MeshBasicNodeMaterial({ colorNode: glass }))
     mirror.add(glass.target)
     mirror.position.set(-5.5, 1, 2.5)
     mirror.renderOrder = -1
     return { things: [lamp, lamp.target, mirror], camera: cam([-4.8, 1.2, 4], [-4.8, 0.6, 0]) }
   }],
   ['the shadow of a player, whom their own camera does not draw, after a portrait of somebody else', () => {
-    const lamp = wide(), portrait = cam([30, 1.5, 0], [35, 1.5, 0])
+    const lamp = low((plain ??= wide())), portrait = cam([30, 1.5, 0], [35, 1.5, 0])
     lamp.shadow.camera.layers.enable(1)
     return { things: [lamp, lamp.target], camera: ahead(3), before: () => card.renderer.render(scene, portrait) }
   }],
 ]
 test.each(REAL)('what three.js itself draws of somebody who comes back is that of now: %s', (_, set) => {
-  const { things, camera, before, alone } = set(), floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial()), hers = new Set<THREE.Object3D>(meshes(ana))
-  floor.receiveShadow = true
+  const { things, camera, before, alone } = set(), hers = new Set<THREE.Object3D>(meshes(ana))
   // a lamp too is on a layer
   for (const thing of [floor, ...things]) thing.layers.enableAll(), scene.add(thing)
   if (alone) people.object.removeFromParent()
