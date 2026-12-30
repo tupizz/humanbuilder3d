@@ -17,12 +17,12 @@ document.body.append(renderer.domElement)
 const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, WIDE / HIGH, 0.05, 100), RAD = Math.PI / 180
 const floor = new THREE.Mesh(new THREE.CircleGeometry(12, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: '#8f8b83', roughness: 1 }))
 floor.receiveShadow = true
-const lamp = <L extends THREE.Light>(light: L, half = 0): L => {
+const lamp = <L extends THREE.DirectionalLight | THREE.SpotLight | THREE.HemisphereLight>(light: L, half = 0): L => {
   world.add(light)
-  if ('target' in light) world.add(light.target as THREE.Object3D)
-  if (!half) return light
+  if ('target' in light) world.add(light.target)
+  if (!half || light instanceof THREE.HemisphereLight) return light
   light.castShadow = true
-  light.shadow!.mapSize.set(2048, 2048)
+  light.shadow.mapSize.set(2048, 2048)
   if (light instanceof THREE.DirectionalLight) Object.assign(light.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 0.5, far: 20 })
   return light
 }

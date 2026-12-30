@@ -1,12 +1,10 @@
 // The eye: a shaded white, and a wet dome that draws the iris where the view ray meets it after refraction.
 // Each eyeball is a mesh of its own with the centre at zero, so it can turn and be carried anywhere.
 import * as THREE from 'three/webgpu'
-import { atan, cameraPosition, float, mix, modelWorldMatrixInverse, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflect, refract, smoothstep, step, uniform, vec2, vec3, vec4 } from 'three/tsl'
-import { KEY, towards, turned } from './light.ts'
+import { atan, cameraPosition, float, mix, modelWorldMatrixInverse, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflect, refract, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { WetLightingModel } from './glint.ts'
 
 const turn = new THREE.Quaternion()
-// The window an eye mirrors stands where the key does, lower so that the lid does not hide it.
-const PANE = 24, paneAt = (turn: number, up: number) => turned(towards({ turn: KEY.turn + turn, up }))
 
 export function eyeMaterials() {
   const iris = uniform(new THREE.Color(0x3a2314))
@@ -63,13 +61,9 @@ export function eyeMaterials() {
   cornea.ior = 1.376
   // The rough layer under the film would lay a grey veil over the pupil; the film mirrors the room, faintly.
   cornea.specularIntensity = 0.15
-  // One window of the room, mirrored small and bright beside the pupil: without it an eye looks dry.
-  const mirrored = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld)
-  const ahead = mirrored.dot(paneAt(0, PANE)), across = mirrored.dot(paneAt(90, 0)).div(ahead.max(0.05)), along = mirrored.dot(paneAt(180, 90 - PANE)).div(ahead.max(0.05))
-  // The film bends the window and blurs it: it has round corners and no hard edge.
-  const off = across.abs().div(0.3).pow(3).add(along.abs().div(0.36).pow(3)).pow(1 / 3)
-  const window = smoothstep(1.25, 0, off).mul(step(0.05, ahead)).mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(edge.add(0.2), edge.sub(1.2), height))
-  cornea.emissiveNode = vec3(1, 0.97, 0.92).mul(window).mul(1.3)
+  // The strongest light, mirrored small and bright beside the pupil: without it an eye looks dry. It ends at the edge of the iris and under the lid.
+  const mirror = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld), open = smoothstep(5.7, 5.2, r).mul(smoothstep(edge.add(0.2), edge.sub(1.2), height))
+  cornea.setupLightingModel = () => new WetLightingModel(mirror, open)
   // The shade under the lid is painted above. The map of shadows is read in front of the lashes: so close, it would break the edge of the lid into dots.
   sclera.receivedShadowPositionNode = cornea.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(0.009))
   return { sclera, cornea, iris, lid, plane }
