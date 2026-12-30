@@ -216,7 +216,7 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
 
   const refine: SkinMesh['refine'] = (pose, weights, slack = 0) => {
     if (slack && last && turned(last, pose) * CREASE * scale < slack) return false
-    last = slack ? copied(pose) : undefined
+    last = copied(pose)
     mix(pose, weights, slack ? GRAIN[now] : 1)
     return true
   }

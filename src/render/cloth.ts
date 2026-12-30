@@ -255,10 +255,12 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   let start = before?.lay, now: Level = 0, bare = false
   /** `skin` works out the skin beneath */
   const laidOn = (skin: (slack: number) => boolean, pose: Pose, weights: Record<string, number>, slack: number): boolean => {
-    const settling = since !== undefined, off = slack && last && !settling && !start && !stood ? apart(pose) : Infinity, strange = off === Infinity
-    const waits = slack > 0 && !bare && !!last && !settling && !start && (strange ? turned(last.pose, pose, BENDING) * SWING : off) < slack
-    // cloth that is fitted to the skin needs the skin of this very pose
-    const folded = skin(strange && !waits ? 0 : slack)
+    const settling = since !== undefined
+    /** how far this pose moves the cloth, endless where only a fit knows */
+    const off = slack && last ? apart(pose) : Infinity
+    const waits = slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
+    // cloth that is fitted to the skin needs the skin of this very pose, and what it learnt does not, also while it is on its way there
+    const folded = skin(off === Infinity && !waits ? 0 : slack)
     if (since !== undefined) {
       const t = Math.min(1, (performance.now() - since) / 1000 / SETTLES)
       share = 1 - t * t * (3 - 2 * t)
