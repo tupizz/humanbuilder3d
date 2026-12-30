@@ -89,7 +89,7 @@ export class Doing {
   fits(thing: Thing) {
     const { joints: { shoulder, elbow, wrist }, girth } = this.rig.measures, [wide, , deep] = thing.size.map((v) => Math.round(v * 1000) / 10), long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), arm = long(shoulder, elbow) + long(elbow, wrist), longest = Math.floor(ON_SHOULDER * arm * 100)
     if (wide > longest) throw new TooWide(`a box ${Math.round(wide)} cm long is too long for this shoulder: up to ${longest} cm`)
-    if (wide < SHORTEST) throw new TooWide(`a box ${Math.round(wide)} cm long is too short for this shoulder: from ${SHORTEST} cm`)
+    if (wide < SHORTEST) throw new TooWide(`a box ${Math.floor(wide)} cm long is too short for this shoulder: from ${SHORTEST} cm`)
     const [least, most] = depths(Math.abs(shoulder[0]), girth.neck, arm).map((v, k) => (k ? Math.floor(v * 100 + 1e-6) : Math.ceil(v * 100 - 1e-6)))
     if (deep < least) throw new TooWide(`a box ${Math.round(deep)} cm deep is too narrow for this shoulder: from ${least} cm`)
     if (deep > most) throw new TooWide(`a box ${Math.round(deep)} cm deep is too wide for this shoulder: up to ${most} cm`)
