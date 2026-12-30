@@ -46,6 +46,9 @@ export class Life {
   private readonly wait: Wait
   private moment: Moment
   private touch?: Touch
+  /** what is newly known of this body, until both hands hang, and the arms of the tick before */
+  private known?: Fit
+  private arm?: { l: Arm; r: Arm }
   /** how much of the learned wait shows in trunk, look and arms */
   private readonly trunk = new Soft(1)
   private readonly look = new Soft(1, 0.5)
@@ -77,9 +80,17 @@ export class Life {
     this.moment = this.wait.step(0, false)
   }
 
-  /** How the hands lie on this body is known: from the next change on they rest anywhere. */
+  /** How the hands lie on this body is known: from the next change on they rest anywhere. Hands that lie somewhere by what was known before come down first, in their own time. */
   hands(fit: Fit): void {
-    this.touch = new Touch(fit)
+    this.known = fit
+    this.wait.lower()
+  }
+
+  private learn(): void {
+    if (!this.known || this.wait.holding) return
+    this.touch = new Touch(this.known)
+    if (this.arm) this.touch.take(this.arm.l, this.arm.r)
+    this.known = undefined
     this.wait.anywhere()
   }
 
@@ -172,13 +183,15 @@ export class Life {
     const taken = { trunk: this.trunk.value, head: this.look.value, arms: this.arms.value }
     if (Math.max(taken.trunk, taken.head, taken.arms) < 0.001) {
       this.touch?.forget()
+      this.arm = undefined
       return this.clear(rig, frame)
     }
     // bent arms close the fingers a little
     const small = this.adjusting, { trunk } = this.moment.upper, upper = { ...this.moment.upper, trunk: { ...trunk, flex: trunk.flex - SMALL.trunk * small } }
     const hang = (arm: Arm, own: Hand, by: number): Arm => ({ ...arm, wrist: own.wrist! + SMALL.wrist * by, deviation: own.deviation, pronation: own.turn! + SMALL.turn * by, fist: SMALL.fist * by + 0.06 + 0.4 * own.curl + 0.1 * Math.min(1, (arm.elbow ?? 0) / 1.4) })
     const own = { ...upper, l: hang(upper.l, l, this.small.side === 'l' ? small : 0), r: hang(upper.r, r, this.small.side === 'r' ? small : 0) }, first = lay(rig, frame, own, facing, { ...taken, arms: 1 })
-    const arms = this.touch?.free(first.world, own.l, own.r, hold, dt, near) ?? own
+    this.learn()
+    const arms = (this.arm = this.touch?.free(first.world, own.l, own.r, hold, dt, near) ?? own)
     const done = lay(rig, frame, { ...upper, l: arms.l, r: arms.r }, facing, taken)
     const x = done.com[0] - frame.com[0], z = done.com[2] - frame.com[2], sin = Math.sin(facing), cos = Math.cos(facing)
     // on the way round the engine has its own balance

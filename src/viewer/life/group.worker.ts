@@ -20,9 +20,8 @@ export type Told = { start: Start } | { more: number } | { roll: [number, number
 
 const HEAD = bone('head')
 let start: Start, waiting: Waiting | undefined, known: (Kept | undefined)[] = []
-/** the fits the page made, by person, and who lies by one already */
+/** the fits the page made, by person */
 const made = new Map<number, Fit>()
-let had: boolean[] = []
 
 const tick = (w: Waiting): Tick => ({
   time: w.time,
@@ -43,9 +42,8 @@ async function begin() {
   const curves = shared().bring('walk').then(() => undefined, (why: Error) => why.message)
   known = await Promise.all(members.map((m) => (alive ? kept(keyOf(m.person, dressed)) : undefined)))
   const missing = await curves, fits = members.map((_, i) => made.get(i) ?? known[i]?.fit)
-  had = fits.map(Boolean)
   const w = new Waiting(members, alive, measuring ? () => performance.now() : undefined, fits as Fit[])
-  w.people.forEach(({ life }, i) => had[i] || life?.loose())
+  w.people.forEach(({ life }, i) => fits[i] || life?.loose())
   while (w.time < from - TICK / 2) w.step()
   postMessage({ ticks: [tick(w), further(w)], first: true, missing } satisfies Sent)
   waiting = w
@@ -58,16 +56,7 @@ self.onmessage = ({ data }: MessageEvent<Told>) => {
   }
   if ('fit' in data) {
     made.set(data.who, data.fit)
-    if (!waiting) return
-    if (!had[data.who]) {
-      had[data.who] = true
-      waiting.people[data.who].life?.hands(data.fit)
-    } else {
-      // what was kept is of another body
-      waiting = undefined
-      void begin()
-    }
-    return
+    return void waiting?.people[data.who].life?.hands(data.fit)
   }
   if ('mark' in data) {
     const { who, mark } = data, own = known[who]

@@ -13,7 +13,12 @@ import { cast } from './cast.ts'
 import { keyOf, markOf, pack, same, unpack } from './kept.ts'
 import { skinOf } from './skin.ts'
 import { version } from '../../tools/life-fits.ts'
-import { fit, WAYS } from './touch.ts'
+import { shaped } from '../../tools/people.ts'
+import { DIGITS } from '../body/learnedJoints.ts'
+import { bone } from '../body/skeleton.ts'
+import { long, less } from './shape.ts'
+import { fit, WAYS, type Way } from './touch.ts'
+import { Wait } from './wait.ts'
 import { Waiting, type Someone } from './waiting.ts'
 
 const FOLDS = await readFolds(readFileSync(new URL('../body/data/folds-2.bin', import.meta.url)))
@@ -73,6 +78,54 @@ test('whoever gets their hands first rests them first, without a jump', () => {
   expect(most).toBeLessThan(3.7 / 60)
 }, 180_000)
 
+const HOLDS: Record<string, [Way, Way]> = { hip: ['hip', 'hip'], behind: ['behind', 'behind'], cross: ['cross', 'cross'], face: ['face', 'cross'] }
+/** millimetres that a hand goes in a sixtieth of a second at most: at rest, and on its way, where recorded hands go up to 1.6 m/s; and of a fist that a digit closes meanwhile, a whole one in a fifth of a second */
+const STILL = 2, WENT = 30, CLOSED = 1 / 12
+
+test.each(Object.entries(HOLDS))('%s: what is learned of a body while its hands rest moves them no faster than hands move', (_, [left, right]) => {
+  // what was known before is of somebody with more fat
+  const fat = bodyOf({ ...first.person, fat: first.person.fat + 0.08 }), before = fit(fat.rest, skinOf(fat.skin, fat.rest, FOLDS, fat.scale))
+  const own = Wait.prototype as unknown as { hanging: boolean; way(side: 'l' | 'r'): string }, { way } = own
+  own.way = function (side) {
+    return this.hanging ? '' : side === 'l' ? left : right
+  }
+  try {
+    const waiting = new Waiting([first], true, undefined, [before], here), [p] = waiting.people
+    const now = () => {
+      const { position } = p.frame.world, chest = position[bone('spine_03')], { l, r } = p.frame.angles
+      return {
+        at: SIDES.flatMap((s) => [`hand_${s}`, `middle_03_${s}`].map((n) => less(position[bone(n)], chest))),
+        closed: [l!.arm!, r!.arm!].flatMap((arm) => DIGITS.map((d) => (arm.fist ?? 0) + (arm[d] ?? 0))),
+      }
+    }
+    // a hand may still be on its last centimetres when its time is over
+    let rested = 60
+    const rests = () => (rested = touching(p) === 1 && !p.life!['wait'].moving ? rested + 1 : 0) > 60
+    for (let i = 0; i < 4 * 60; i++) waiting.step()
+    const seen = { still: 0, went: 0, closed: 0 }
+    let was = now(), resting = rests(), hung = 0, back = 0
+    expect(resting).toBe(true)
+    for (let i = 0; i < 40 * 60 && back < 3 * 60; i++) {
+      if (i === 60) p.life!.hands(FIT)
+      waiting.step()
+      const is = now(), still = rests(), step = Math.max(...is.at.map((v, k) => long(less(v, was.at[k])) * 1000))
+      if (still && resting) seen.still = Math.max(seen.still, step)
+      else seen.went = Math.max(seen.went, step)
+      seen.closed = Math.max(seen.closed, ...is.closed.map((v, k) => Math.abs(v - was.closed[k])))
+      if (i > 60 && !p.life!['wait'].holding) hung++
+      if (hung && still) back++
+      ;(was = is), (resting = still)
+    }
+    console.log(left, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v)), 'hung', hung)
+    expect(back).toBeGreaterThan(0)
+    expect(seen.still).toBeLessThan(STILL)
+    expect(seen.went).toBeLessThan(WENT)
+    expect(seen.closed).toBeLessThan(CLOSED)
+  } finally {
+    own.way = way
+  }
+}, 240_000)
+
 test('a fit comes back from the file as it went in', () => {
   // as Node reads a file: a view into memory that others use too
   const mark = markOf(skin), file = pack('v', [{ key: 'a', mark, fit: FIT }]), [back] = unpack(Buffer.concat([Buffer.alloc(4), file]).subarray(4)).kept
@@ -97,4 +150,6 @@ test('the fits that come with the page are of its people and of the code as it i
   const file = unpack(readFileSync(new URL('./data/fits-1.bin', import.meta.url)))
   expect(file.version).toBe(version())
   expect(file.kept.map((k) => k.key)).toEqual(cast(0).map(({ person }) => keyOf(person, true)))
+  // bodies with the neck that the page gives them: a mark that is off has every visitor work the hands out again
+  expect(file.kept.map((k, i) => { const { body, outfit } = shaped(cast(0)[i].person); return same(k.mark, markOf(body, outfit)) })).toEqual([true, true, true])
 })

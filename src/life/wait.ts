@@ -39,6 +39,8 @@ const STAYS = [
 ]
 /** the holds of two hands */
 const PAIRS: Way[] = ['cross', 'front', 'behind']
+/** of folded arms, how far the one on top is there when the other sets out, and how far it still is when the other leaves */
+const LEADS = 0.3, LETS_GO = 0.95
 /** samples within which two hands leave together */
 const TOGETHER = 8
 /** how much less somebody likes to rest as the person beside them does */
@@ -215,6 +217,11 @@ export class Wait {
     this.begin()
   }
 
+  /** Both hands come down with the next piece, and stay there until they may go anywhere. */
+  lower(): void {
+    this.hanging = true
+  }
+
   anywhere(): void {
     this.hanging = false
   }
@@ -319,7 +326,10 @@ export class Wait {
     this.dt = dt
     this.beside = beside
     this.began = may && this.time >= this.length
-    if (this.began) this.next(false, this.hanging)
+    if (this.began) {
+      if (this.hanging) this.rest = 'hang'
+      this.next(false, this.hanging)
+    }
     this.time += dt * this.pace * this.flow.step(stirred && this.soon ? 0.1 : 1, dt)
     this.reach(dt)
     const { keys } = this.library, now = this.sample(this.time), side = Number(this.last[keys.indexOf('left')] > 50)
@@ -358,9 +368,11 @@ export class Wait {
     const { hold, travel } = this, under = other(hold.over), over = hold[hold.over], below = hold[under], ahead = travel / 2
     for (const s of SIDES) for (const w of WAYS) {
       let to = Number(this.way(s, ahead) === w)
-      // one arm lies on the body first and the other passes over it; the same way back, unless it is already on its way. To be folded both come up together, else the one on top finds the other in its way
-      if (PAIRS.includes(w) && s === hold.over && this.way(under, ahead) === w && below[w] < (w === 'cross' ? 0.05 : 0.6)) to = 0
-      if (PAIRS.includes(w) && s === under && !to && below[w] > 0.9 && over[w] > 0.5 && this.way(hold.over, ahead) !== w) to = 1
+      // one arm lies on the body first and the other passes over it; the same way back, unless it is already on its way
+      if (PAIRS.includes(w) && w !== 'cross' && s === hold.over && this.way(under, ahead) === w && below[w] < 0.6) to = 0
+      // to be folded, the arm on top is across first and the other comes in under it; that one stays until the one on top has let go
+      if (w === 'cross' && s === under && this.way(hold.over, ahead) === w && over[w] < LEADS) to = 0
+      if (PAIRS.includes(w) && s === under && !to && below[w] > 0.9 && over[w] > (w === 'cross' ? LETS_GO : 0.5) && this.way(hold.over, ahead) !== w) to = 1
       // a hand goes under an elbow once that arm is up
       if (w === 'cross' && !hold[s].cross && this.way(other(s), ahead) === 'face' && hold[other(s)].face < 0.6) to = 0
       // from the back the hand comes round the hip before it goes anywhere else, and the same way there
