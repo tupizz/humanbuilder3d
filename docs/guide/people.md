@@ -124,6 +124,7 @@ slider.addEventListener('input', () => people.change(ana, { weight: slider.value
 
 While the finger moves you see about how they will look, in the hair and clothes they have. The exact body comes once it rests.
 `hold` starts one more worker, and one human at a time can follow.
+It first makes their clothes for other weights. Until those are there, about a second, only the exact body comes.
 
 ## Save somebody in an address
 

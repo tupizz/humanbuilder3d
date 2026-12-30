@@ -124,6 +124,7 @@ slider.addEventListener('input', () => people.change(ana, { weight: slider.value
 
 Enquanto o dedo se move, aparece uma versão aproximada, com o cabelo e a roupa que a pessoa já tem. O corpo exato vem quando o dedo para.
 `hold` inicia mais um worker, e só uma pessoa por vez pode seguir o dedo.
+Antes ele faz as roupas dessa pessoa em outros pesos. Até elas ficarem prontas, em cerca de um segundo, só aparece o corpo exato.
 
 ## Salvar alguém em um endereço
 
