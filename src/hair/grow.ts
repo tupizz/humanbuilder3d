@@ -239,6 +239,9 @@ const HANGS = 62
 /** Does any of it hang below the ears? */
 export const hangs = (spec: HairSpec) => Math.max(spec.top, spec.side, spec.nape) > HANGS
 
+/** Is it grown with hair that closes its parting towards the forehead? Shorter hair and coils leave the line open up to its end. */
+export const closes = (spec: HairSpec) => spec.side > HANGS && spec.curl !== 'coily'
+
 /** The draw of a single hair that turns white before all others: the shader takes the part of 7.31 times it past the point. */
 const WHITENS = 0.1354
 
@@ -266,7 +269,7 @@ function growAll(g: Growth): Strand[] {
   if (spec.cut === 'shaved' || spec.cut === 'bald') return growClipped(g)
   if (spec.cut === 'tied') return growTied(g)
   if (spec.curl === 'coily') return growCoils(g)
-  return spec.side > HANGS ? growLong(g) : growShort(g)
+  return closes(spec) ? growLong(g) : growShort(g)
 }
 
 function collector(g: Growth, stream: string) {
