@@ -18,7 +18,8 @@ try {
   page.on('pageerror', (e) => console.log(String(e)))
   await page.goto(`${server.resolvedUrls!.local[0]}tools/feet/ring.html`)
   await page.waitForFunction('window.READY && window.RING')
-  await page.waitForTimeout(3000)
+  // who has shades is settled after 0.6 s of pictures, and a slow machine draws few of them
+  await page.waitForFunction('window.RING.drawn() > 40')
   const pictures = await page.evaluate((n) => (window as any).RING.cut(170, n), PICTURES) as string[]
   pictures.forEach((data, i) => writeFileSync(`${out}/${String(i).padStart(2, '0')}.png`, Buffer.from(data.split(',')[1], 'base64')))
   const steps = await page.evaluate(async (all) => {
