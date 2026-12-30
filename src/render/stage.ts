@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { diffuseColor, Fn, float, If, instanceIndex, Loop, max, min, mix, positionGeometry, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uniformArray, varying, vec2, vec3, vec4, vogelDiskSample } from 'three/tsl'
-import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
+import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, mirrored, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
 import { pixelsPerMeter } from './seen.ts'
 
 type F = THREE.Node<'float'>
@@ -178,6 +178,7 @@ export function lamps(scene: THREE.Object3D, softness = 1): Lamps {
   }
   // Views take the first directional light for the key.
   const key = lamp(KEY), rim = lamp(RIM), noise = grain(), { shadow } = key
+  mirrored.set(key, true).set(rim, false)
   key.castShadow = true
   shadow.mapSize.set(2048, 2048)
   shadow.camera.near = NEAR
