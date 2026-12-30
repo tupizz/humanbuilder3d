@@ -31,9 +31,9 @@ function turned(from: Quat, to: Quat, share: number): Quat {
 const WRIST = ['pronation', 'wrist', 'deviation'] as const
 /** the longest box that goes onto a shoulder, in arms: longer, one hand cannot stay on it */
 const ON_SHOULDER = 0.8
-/** And the shortest: 8 cm for arms of 52, and nine tenths of a centimetre more for each centimetre of arm. With a shorter one the elbow below it goes over to the other side of the arm, and the hand
- *  sprang by 10 to 24 cm in one tick: seen on 34 people of ours, and not repaired yet. */
-const SHORTEST = { arm: 0.52, box: 0.08, more: 0.9, least: 0.04 }
+/** And the shortest, centimetres. With one of 11 to 20 the elbow below it goes over to the other side of the arm in some people, and the hand sprang by 10 to 30 cm in one tick: not repaired yet.
+ *  From 25 on nobody's did. */
+const SHORTEST = 25
 /** how often the wrist is placed again for the way the hand really turned */
 const ROUNDS = 4
 
@@ -89,8 +89,7 @@ export class Doing {
   fits(thing: Thing) {
     const { joints: { shoulder, elbow, wrist }, girth } = this.rig.measures, [wide, , deep] = thing.size.map((v) => Math.round(v * 1000) / 10), long = (a: Vec3, b: Vec3) => Math.hypot(...a.map((v, k) => v - b[k])), arm = long(shoulder, elbow) + long(elbow, wrist), longest = Math.floor(ON_SHOULDER * arm * 100)
     if (wide > longest) throw new TooWide(`a box ${Math.round(wide)} cm long is too long for this shoulder: up to ${longest} cm`)
-    const shortest = Math.ceil(100 * Math.max(SHORTEST.least, SHORTEST.box + SHORTEST.more * (arm - SHORTEST.arm)) - 1e-6)
-    if (wide < shortest) throw new TooWide(`a box ${Math.round(wide)} cm long is too short for this shoulder: from ${shortest} cm`)
+    if (wide < SHORTEST) throw new TooWide(`a box ${Math.round(wide)} cm long is too short for this shoulder: from ${SHORTEST} cm`)
     const [least, most] = depths(Math.abs(shoulder[0]), girth.neck, arm).map((v, k) => (k ? Math.floor(v * 100 + 1e-6) : Math.ceil(v * 100 - 1e-6)))
     if (deep < least) throw new TooWide(`a box ${Math.round(deep)} cm deep is too narrow for this shoulder: from ${least} cm`)
     if (deep > most) throw new TooWide(`a box ${Math.round(deep)} cm deep is too wide for this shoulder: up to ${most} cm`)

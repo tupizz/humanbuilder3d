@@ -143,7 +143,7 @@ await ana.do('take', { thing: { size: [0.08, 0.12, 0.08], mass: 1 }, to: 'hand' 
 ```
 
 - `'belly'` é com as duas mãos, na frente da barriga. É o que acontece sem `to`.
-- `'shoulder'` é em um dos ombros, para uma caixa de uma mão de comprimento ou mais. Quem já tem uma caixa na frente da barriga leva ao ombro com `do('take', { to: 'shoulder' })`.
+- `'shoulder'` é em um dos ombros, para uma caixa de 25 cm de comprimento ou mais. Quem já tem uma caixa na frente da barriga leva ao ombro com `do('take', { to: 'shoulder' })`.
 - `'hand'` serve para algo pequeno, em uma mão só.
 
 Com as duas mãos ocupadas ninguém corre, agacha ou usa a escada, e `speed` não faz ninguém andar mais rápido do que se anda.
