@@ -116,14 +116,36 @@ test.each([0.01, 0.03, 0.05, 0.08, 0.12])('a heavy plank %f m wide on its edge i
   expect(down.state).toBe('done')
 })
 
+// hands on the knees were written down as they lay there, with the room they keep from the body, and got that room a second time
+test.each([['walk', { action: 'walk' }], ['turn', { action: 'turn', heading: 2 }], ['run', { action: 'run' }]] as const)('told to %s out of a crouch nobody has a hand that jumps', (_, order) => {
+  const wrong: string[] = []
+  for (const seed of [5, 12, 20, 25, 34, 35, 1, 2, 3, 4]) for (const down of [0.9, 2.6]) {
+    const own = createPerson(seed), m = new People(createRig(measure(own)), own, known, drawOf(seed)), at = () => ['hand_l', 'hand_r', 'pelvis'].map((n) => [...m.current.world.position[bone(n)]])
+    m.advance(1)
+    m.command({ action: 'crouch' })
+    go(m, down)
+    m.command(order)
+    let was = at(), before: number[][] | undefined, far = 0
+    go(m, 5, () => {
+      // how each hand goes past the hips in this tick, against the tick before: one that falls from the knee is quick, and quick for many ticks. In the walk that follows it is up to 3 cm for people whose hands never jumped
+      const now = at(), goes = [0, 1].map((i) => now[i].map((v, k) => v - was[i][k] - (now[2][k] - was[2][k])))
+      if (before) far = Math.max(far, ...goes.map((v, i) => Math.hypot(...v.map((c, k) => c - before![i][k]))))
+      before = goes
+      was = now
+    })
+    if (far > 0.032) wrong.push(`person ${seed} after ${down} s: ${(100 * far).toFixed(1)} cm`)
+  }
+  expect(wrong).toEqual([])
+}, 120_000)
+
 // told to go in the very tick in which the thing is theirs, as `await do('take').done` does: the arm is still on its way down then, and it went there at once
 const ODD = (n: number) => ({ who: `person ${n}`, seed: n, patch: {} as PersonPatch }), AGED = (n: number) => ({ who: `somebody of ${60 + (n % 24)}`, seed: n, patch: { age: 60 + (n % 24) } as PersonPatch })
 // how far it goes in a tick further than the hips, metres: an arm that swings in a walk takes it along by up to 4 cm
 describe.each([['walk', { action: 'walk' }, 0.045], ['turn', { action: 'turn', heading: 2 }, 0.02], ['run', { action: 'run' }, 0.025]] as const)('told to %s as soon as they have something in one hand', (_, order, swings) => {
   test.each([Array.from({ length: 20 }, (_, i) => ODD(i + 1)), Array.from({ length: 20 }, (_, i) => AGED(i + 1)), Array.from({ length: 20 }, (_, i) => AGED(i + 21))].map((some) => [`${some[0].who} (${some[0].seed}) and nineteen more`, some] as const))('%s take it along without a jump', (_, some) => {
     const wrong: string[] = []
-    for (const { who, seed, patch } of some) {
-      const own = createPerson(seed, patch), m = new People(createRig(measure(own)), own, known, drawOf(seed)), b = tin()
+    for (const { who, seed, patch } of some) for (const b of [tin(), { ...thing([0.07, 0.07, 0.07], 0.15), round: true }]) {
+      const own = createPerson(seed, patch), m = new People(createRig(measure(own)), own, known, drawOf(seed))
       m.advance(1 / FPS)
       const up = m.asks('pick', b)
       until(m, up)
@@ -138,7 +160,7 @@ describe.each([['walk', { action: 'walk' }, 0.045], ['turn', { action: 'turn', h
         turn = [...b.turn!] as unknown as Quat
         body = [...hips()]
       })
-      if (far > swings || round > 8) wrong.push(`${who} (${seed}): ${(100 * far).toFixed(1)} cm, ${round.toFixed(0)} degrees`)
+      if (far > swings || round > 8) wrong.push(`${who} (${seed}), ${b.round ? 'ball' : 'tin'}: ${(100 * far).toFixed(1)} cm, ${round.toFixed(0)} degrees`)
     }
     expect(wrong).toEqual([])
   }, 120_000)

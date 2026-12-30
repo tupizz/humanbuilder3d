@@ -126,7 +126,7 @@ studio.onFrame(() => {
 })
 
 await ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } }).done
-await ana.do('walk', { to: [0, 0, 3] }).done
+await ana.do('walk', { to: [0.6, 0, 0.6] }).done
 await ana.do('put').done
 ```
 
