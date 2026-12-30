@@ -12,6 +12,7 @@ import { createServer } from 'vite'
 const SHOTS: { name: string; query: string; near: (number | undefined)[]; held?: number }[] = [
   { name: 'ten', query: 'view=life&measure=10&t=0', near: [3.4] },
   { name: 'alone', query: 'view=person&ui=0&t=0', near: [undefined, 0.9] },
+  { name: 'alone-gl', query: 'view=person&ui=0&t=0&gl=1', near: [undefined, 0.9] },
   { name: 'walk', query: 'view=body&pose=walk&t=4.1', near: [1.1] },
   { name: 'squat', query: 'view=body&pose=squat&t=0', near: [0.9] },
   { name: 'raised', query: 'view=body&pose=kneeUp&t=0', near: [0.9] },
