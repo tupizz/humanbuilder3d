@@ -1,8 +1,8 @@
-// What people see of hair from close by: a beard of hairs and not of leaves.
+// What people see of hair from close by: a beard of hairs and not of leaves, and long hair that covers both ears.
 import { describe, expect, it } from 'vitest'
 import { ATLAS_COLUMNS, lockAtlas } from './atlas.ts'
 import { closes, Column, type Strand } from './strand.ts'
-import { make } from './testing.ts'
+import { earInSight, make } from './testing.ts'
 import type { PersonPatch } from '../person/person.ts'
 
 const level = lockAtlas().levels[0], WIDE = level.width / ATLAS_COLUMNS
@@ -37,5 +37,13 @@ describe('a full beard', () => {
       }
     })
     expect(((apart / pairs) * 180) / Math.PI).toBeLessThan(26)
+  })
+})
+
+describe('long hair beside the face', () => {
+  // On one side of these three the hair was gone from before the ear, for a slit of a few millimetres behind it.
+  for (const [seed, age, type] of [[7, 41, 'straight'], [13, 61, 'straight'], [17, 75, 'straight']] as const) it(`${seed}: falls over both ears`, () => {
+    const one = make(seed, { sex: 0, age, hair: { style: 'long', type } } as PersonPatch)
+    for (const angle of [-35, 35]) expect(earInSight(one, angle)(1, 1), `${angle}`).toBeLessThan(0.35)
   })
 })
