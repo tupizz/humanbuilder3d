@@ -1,8 +1,9 @@
 /**
  * node site/drag.ts [<built folder>] : how soon the person of the start answers a finger on height, weight and age, and how near what it shows is to the person who comes at last.
  * Five drags on each screen of SCREENS (wide,phone). The first one begins the moment the page can be used, and the others as DRAGS says.
- * `answers` is from the first `input` event to the first picture with another size, `follows` the longest from any other `input` event to the next picture with another size, and `exact` from letting go to the person of the record.
- * `answers` and `exact` are told twice: when the picture was handed to the graphics card, and when the card had drawn it. Without a graphics card only the first of the two says anything.
+ * `touch` is from the first touch that moves the slider to the first picture with another size, handed to the graphics card, and `heard` the same from when the page got to hear of it: what lies between is a page that is busy.
+ * `drawn` is `touch` until the card had drawn it, `follows` the longest `touch` of all the other steps, and `exact` from letting go to the person of the record, handed over and drawn.
+ * Without a graphics card the page is busy drawing: only one version against another says something then, and ESCALA=0.1 (on the machine of the agents) makes the picture small enough to see the rest.
  * `off` is how much taller the last answer stood than the exact person, `floor` the furthest that the lower sole was from the floor, `face` how much the breadth of the head changed before a new body came, all in millimeters.
  * `asked` is for how many exact people the worker was asked in that drag, and `taken back` how many of them were no longer wanted.
  * All pictures go to out/drag-<screen>.json, or to the folder OUT.
@@ -32,7 +33,7 @@ const MOVES = 30, EVERY = 33
 
 /** In the page: what was asked, and what every picture showed. */
 function watch(alone: boolean): void {
-  const seen = { asked: [] as object[], ups: [] as number[], pictures: [] as object[], makes: 0, forgets: 0 }
+  const seen = { asked: [] as object[], touched: NaN, ups: [] as number[], pictures: [] as object[], makes: 0, forgets: 0 }
   Object.assign(window, { DRAG: seen })
   const say = Worker.prototype.postMessage as (...what: unknown[]) => void
   Worker.prototype.postMessage = function (...what: unknown[]) {
@@ -42,7 +43,8 @@ function watch(alone: boolean): void {
     if ('forget' in message) seen.forgets++
     say.apply(this, what)
   }
-  addEventListener('input', (e) => { const { id, value } = e.target as HTMLInputElement; seen.asked.push({ at: e.timeStamp, id, value: Number(value) }) }, true)
+  for (const kind of ['pointerdown', 'pointermove', 'touchmove']) addEventListener(kind, (e) => void (seen.touched = e.timeStamp), true)
+  addEventListener('input', (e) => { const { id, value } = e.target as HTMLInputElement; seen.asked.push({ at: seen.touched, heard: performance.now(), id, value: Number(value) }) }, true)
   addEventListener('pointerup', (e) => seen.ups.push(e.timeStamp), true)
   const numbers = new WeakMap<object, number>(), marks = new WeakMap<object, { head: any; crown: number; ears: number[]; soles: number[] }>()
   let count = 0
@@ -78,25 +80,27 @@ function watch(alone: boolean): void {
   }, 5)
 }
 interface Picture { at: number; sent: number; done: number; /** which exact person, and which shape of them */ who: number; body: number; top: number; sole: number; face: number; up: number; side: number }
-interface Seen { asked: { at: number; id: string; value: number }[]; ups: number[]; pictures: Picture[]; makes: number; forgets: number }
+interface Seen { asked: { at: number; heard: number; id: string; value: number }[]; ups: number[]; pictures: Picture[]; makes: number; forgets: number }
 type Point = { x: number; y: number }
 
-function finger(page: Page, cdp: CDPSession, touch: boolean) {
+/** A mouse or a finger that keeps its own time: the page is told where it is and not waited for, as with a hand. */
+function finger(cdp: CDPSession, touch: boolean) {
+  const mouse = (type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', { x, y }: Point) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 })
   const tell = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Point[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
-  const hand = touch ? { down: (p: Point) => tell('touchStart', [p]), move: (p: Point) => tell('touchMove', [p]), up: () => tell('touchEnd', []) } : { down: ({ x, y }: Point) => page.mouse.move(x, y).then(() => page.mouse.down()), move: ({ x, y }: Point) => page.mouse.move(x, y), up: () => page.mouse.up() }
+  const hand = touch ? { down: (p: Point) => tell('touchStart', [p]), move: (p: Point) => tell('touchMove', [p]), up: () => tell('touchEnd', []) } : { down: (p: Point) => mouse('mousePressed', p), move: (p: Point) => mouse('mouseMoved', p), up: (p: Point) => mouse('mouseReleased', p) }
   /** `to` is a share of the slider. */
-  return async (id: string, to: number, moves = MOVES) => {
+  return async (page: Page, id: string, to: number, moves = MOVES) => {
     const [a, b] = await page.evaluate(({ id, to }) => {
       const e = document.querySelector<HTMLInputElement>(`#${id}`)!, { left, top, width, height } = e.getBoundingClientRect(), now = (Number(e.value) - Number(e.min)) / (Number(e.max) - Number(e.min))
       return [now, to].map((share) => ({ x: left + 8 + (width - 16) * share, y: top + height / 2 }))
     }, { id, to })
-    const start = performance.now()
-    await hand.down(a)
+    const start = performance.now(), sent = [hand.down(a)] as Promise<unknown>[]
     for (let k = 1; k <= moves; k++) {
       await new Promise((next) => setTimeout(next, Math.max(0, start + k * EVERY - performance.now())))
-      await hand.move({ x: a.x + ((b.x - a.x) * k) / moves, y: a.y })
+      sent.push(hand.move({ x: a.x + ((b.x - a.x) * k) / moves, y: a.y }))
     }
-    await hand.up()
+    sent.push(hand.up(b))
+    await Promise.all(sent)
   }
 }
 /** Until whoever is on the screen is the exact person of the sliders. */
@@ -123,7 +127,7 @@ const server = await serve(from), browser = await chromium.launch({ channel: 'ch
 const ms = (v = NaN) => (Number.isFinite(v) ? v.toFixed(0) : '-').padStart(6), mm = (v: number) => (v * 1000).toFixed(1).padStart(6)
 try {
   for (const screen of (process.env.SCREENS ?? 'wide,phone').split(',') as Screen[]) {
-    const context = await browser.newContext({ ...SCREENS[screen], ...(FILM && { recordVideo: { dir: OUT, size: SCREENS[screen].viewport } }) }), page = await context.newPage(), cdp = await context.newCDPSession(page), drag = finger(page, cdp, screen === 'phone'), problems: string[] = []
+    const context = await browser.newContext({ ...SCREENS[screen], ...(FILM && { recordVideo: { dir: OUT, size: SCREENS[screen].viewport } }) }), page = await context.newPage(), cdp = await context.newCDPSession(page), drag = finger(cdp, screen === 'phone'), problems: string[] = []
     page.on('pageerror', (e) => problems.push(String(e)))
     page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
     await page.addInitScript(watch, !!process.env.ALONE)
@@ -133,22 +137,22 @@ try {
     console.log(`\n== ${screen}, load ${loadavg()[0].toFixed(1)} on ${cpus().length} cores`)
     if (MANY) {
       console.log('before', await alive(page, cdp))
-      for (let k = 0; k < MANY; k++) await drag(k % 2 ? 'weight' : 'height', [0.8, 0.7, 0.2, 0.3][k % 4], 10)
+      for (let k = 0; k < MANY; k++) await drag(page, k % 2 ? 'weight' : 'height', [0.8, 0.7, 0.2, 0.3][k % 4], 10)
       console.log(`after ${MANY} drags`, await alive(page, cdp))
     } else {
-      console.log(`${''.padEnd(20)} answers, drawn | follows, bodies |  exact, drawn |    off  floor   face`)
+      console.log(`${''.padEnd(20)}  touch  heard  drawn | follows, bodies |  exact, drawn |    off  floor   face`)
       for (const { name, id, to, after } of DRAGS) {
         await page.waitForTimeout(after)
         await forget(page)
-        await drag(id, to)
+        await drag(page, id, to)
         await settled(page)
         await page.waitForTimeout(600)
-        const { asked, ups, pictures, makes, forgets } = (all[name] = await page.evaluate<Seen>('DRAG')), up = ups.at(-1)!, first = asked[0].at, was = pictures.filter((p) => p.at < first).at(-1) ?? pictures[0]
+        const { asked, ups, pictures, makes, forgets } = (all[name] = await page.evaluate<Seen>('DRAG')), up = ups.at(-1)!, [{ at: first, heard }] = asked, was = pictures.filter((p) => p.at < heard).at(-1) ?? pictures[0]
         const other = (p: Picture, q: Picture) => p.who !== q.who || p.body !== q.body || p.up !== q.up || p.side !== q.side
-        const answer = pictures.find((p) => p.at > first && other(p, was)), exact = pictures.findIndex((p) => p.who === pictures.at(-1)!.who), last = pictures[exact], before = pictures[exact - 1]
-        const waits = asked.slice(1).map(({ at }) => { const k = pictures.findIndex((p) => p.at > at); return (pictures.slice(k).find((p) => other(p, pictures[k - 1]))?.sent ?? NaN) - at }), slowest = Math.max(...pictures.slice(1).map((p, k) => (p.at < up ? p.at - pictures[k].at : 0))), bodies = pictures.filter((p, k) => k && p.body !== pictures[k - 1].body && p.who === was.who).length
+        const answer = pictures.find((p) => p.at > heard && other(p, was)), exact = pictures.findIndex((p) => p.who === pictures.at(-1)!.who), last = pictures[exact], before = pictures[exact - 1]
+        const waits = asked.slice(1).map(({ at, heard }) => { const k = pictures.findIndex((p) => p.at > heard); return (pictures.slice(k).find((p) => other(p, pictures[k - 1]))?.sent ?? NaN) - at }), slowest = Math.max(...pictures.slice(1).map((p, k) => (p.at < up ? p.at - pictures[k].at : 0))), bodies = pictures.filter((p, k) => k && p.body !== pictures[k - 1].body && p.who === was.who).length
         const faces = pictures.map((p, k) => (k && p.who === pictures[k - 1].who && p.body === pictures[k - 1].body ? Math.abs(p.face - pictures[k - 1].face) : 0))
-        console.log(name.padEnd(20), ms((answer?.sent ?? NaN) - first), ms((answer?.done || NaN) - first), ' | ', ms(Math.max(...waits)), ms(bodies), ' | ', ms(last.sent - up), ms((last.done || NaN) - up), ' | ', mm(before.top - last.top), mm(Math.max(...pictures.map((p) => Math.abs(p.sole)))), mm(Math.max(...faces)), `  widest pull ${Math.max(...pictures.map((p) => Math.abs(p.side - 1))).toFixed(2)}, tallest ${Math.max(...pictures.map((p) => Math.abs(p.up - 1))).toFixed(2)}, ${pictures.length} pictures, at most ${slowest.toFixed(0)} ms apart, asked ${makes}, taken back ${forgets}`)
+        console.log(name.padEnd(20), ms((answer?.sent ?? NaN) - first), ms((answer?.sent ?? NaN) - heard), ms((answer?.done || NaN) - first), ' | ', ms(Math.max(...waits)), ms(bodies), ' | ', ms(last.sent - up), ms((last.done || NaN) - up), ' | ', mm(before.top - last.top), mm(Math.max(...pictures.map((p) => Math.abs(p.sole)))), mm(Math.max(...faces)), `  widest pull ${Math.max(...pictures.map((p) => Math.abs(p.side - 1))).toFixed(2)}, tallest ${Math.max(...pictures.map((p) => Math.abs(p.up - 1))).toFixed(2)}, ${pictures.length} pictures, at most ${slowest.toFixed(0)} ms apart, ${asked.length} steps in ${(up - first).toFixed(0)} ms, asked ${makes}, taken back ${forgets}`)
       }
       writeFileSync(join(OUT, `drag-${screen}.json`), JSON.stringify(all))
     }
