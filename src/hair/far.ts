@@ -5,10 +5,15 @@ import type { HairSpec } from './spec.ts'
 
 export interface Far { share: number; wide: number }
 
+/** how fast the locks that are left grow wider */
+const GROWS = 0.4
+/** The share of the locks at which each stands `wide` times as wide as it is. */
+export const shareAt = (wide: number) => wide ** (-1 / GROWS)
+
 /** All of the locks close by, about a fifth with the whole person on a phone, and a last few that are no more than a cap far away. */
 export function locksAt(pixel: number): Far {
   const share = Math.min(1, Math.max(0.03, (0.00055 / pixel) ** 1.2))
-  return { share, wide: Math.min(3, share ** -0.4) }
+  return { share, wide: Math.min(3, share ** -GROWS) }
 }
 
 /**
