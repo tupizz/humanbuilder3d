@@ -24,13 +24,22 @@ function most(values: Float32Array, size: number, place: number): number {
   return far || 1
 }
 
+/** The nearest whole number: V8 takes five times as long over `Math.round`, and one head has a million of them. */
+const whole = (v: number) => Math.floor(v + 0.5)
+
 /**
  * Numbers in whole steps of `span / ONE`, four for each point: WebGPU knows no three of 16 bits. What is not nothing stays at least a step away from it,
  * or the end of a lock that has nearly closed would lose the side it lies on.
  */
 function inSteps(values: Float32Array, size: 3 | 4, spans: Four = UNIT): Int16Array {
   const out = new Int16Array((values.length / size) * 4)
-  for (let k = 0; k < size; k++) for (let i = k, to = k, by = ONE / spans[k]; i < values.length; i += size, to += 4) out[to] = Math.max(-ONE, Math.min(ONE, Math.round(values[i] * by) || Math.sign(values[i])))
+  for (let k = 0; k < size; k++) {
+    const by = ONE / spans[k]
+    for (let i = k, to = k; i < values.length; i += size, to += 4) {
+      const n = whole(values[i] * by)
+      out[to] = n > ONE ? ONE : n < -ONE ? -ONE : n || Math.sign(values[i])
+    }
+  }
   return out
 }
 
@@ -39,7 +48,7 @@ export function ribboned(r: Ribbons, written = false): { geometry: THREE.BufferG
   const geometry = new THREE.BufferGeometry(), spans: Spans = { hair: [most(r.hair, 4, 0), COLUMNS, most(r.hair, 4, 2), 1], depth: [most(r.depth, 3, 0), most(r.depth, 3, 1), 1, 1 / ONE] }
   const mass = inSteps(r.mass, 4), depth = inSteps(r.depth, 3, spans.depth)
   // A hair draws its lots from the last digits of its random number, so what rounding leaves of that lies in the place that `depth` has free. Without it one hair in 1400 draws another.
-  for (let i = 3; i < mass.length; i += 4) depth[i] = Math.round((r.mass[i] * ONE - mass[i]) * ONE)
+  for (let i = 3; i < mass.length; i += 4) depth[i] = whole((r.mass[i] * ONE - mass[i]) * ONE)
   const put = (name: string, steps: Int16Array) => geometry.setAttribute(name, new THREE.BufferAttribute(steps, 4, true))
   geometry.setAttribute('position', new THREE.BufferAttribute(r.positions, 3))
   if (written) geometry.setAttribute('normal', new THREE.BufferAttribute(r.tangents, 3))
