@@ -249,7 +249,7 @@ Both are read from the shoes that are drawn, at 60 moments a second, over standi
 
 ### Drawing it
 
-`openStreet` gives lists that are ready to be textures, and imports nothing but the reader of the files and the player: 8.1 KB in all.
+`openStreet` gives lists that are ready to be textures, and imports nothing but the reader of the files and the player: 8.3 KB in all.
 
 | List | Texture | Size for 24 people | Changes |
 | --- | --- | --- | --- |
