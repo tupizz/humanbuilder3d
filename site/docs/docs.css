@@ -26,10 +26,12 @@
 .pages summary::-webkit-details-marker { display: none; }
 .pages summary::after { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); }
 .pages[open] summary::after { transform: translateY(2px) rotate(225deg); }
-.pages nav { padding: 8px 0 12px; }
+.pages nav { padding: 10px 0; }
 .pages p, .parts p { padding: 0 14px; margin: 18px 0 4px; font-size: 15px; font-weight: 650; }
+/* a link of 44 px has 2 px of air above and below its words, which the space around a title gives back */
+.pages p { margin: 16px 0 2px; }
 .pages ul, .parts ul { padding: 0; list-style: none; }
-.pages a { display: flex; align-items: center; min-height: 40px; padding: 6px 14px; line-height: 1.3; font-size: 16px; color: var(--soft); text-decoration: none; border-radius: 999px; }
+.pages a { display: flex; align-items: center; min-height: 44px; padding: 6px 14px; line-height: 1.3; font-size: 16px; color: var(--soft); text-decoration: none; border-radius: 999px; }
 .pages a:hover { color: var(--ink); }
 .pages a[aria-current] { color: var(--ink); background: var(--raised); }
 main { min-width: 0; padding: 28px 0 72px; }

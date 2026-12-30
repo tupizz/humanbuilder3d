@@ -1,6 +1,7 @@
 /** People made by the real workers, without a picture. */
-import { BufferGeometry, type Mesh } from 'three/webgpu'
+import { BufferGeometry, type Mesh, type MeshPhysicalNodeMaterial } from 'three/webgpu'
 import { expect, test, vi } from 'vitest'
+import type { Anchors, Garment } from '../clothes/drape.ts'
 import { createPerson, weigh } from '../index.ts'
 import type { Human } from './people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
@@ -60,6 +61,27 @@ test('a page from before the lighter versions, with a worker.js of today, gets i
   expect(made.flatMap(({ said }) => said.map(({ what }) => what)).filter((what) => what === 'levels' || what === 'error')).toEqual([])
   expect(shares.at(-1)).toBe(1)
   warned.mockRestore()
+})
+
+test('a worker.js that lays the clothes out as before, kept by a browser, is refused at once, with what to do about it', { timeout: 240_000 }, async () => {
+  const lists = ({ start, vertex, share }: Anchors) => Array.from({ length: start.length - 1 }, (_, i) => Array.from(vertex.subarray(start[i], start[i + 1]), (v, k) => [v, share[start[i] + k]]))
+  const before = <G extends Garment>({ from, turnedIn: { on, inward }, ...rest }: G) => ({ ...rest, from: lists(from), turnedIn: lists(on).map((on, i) => ({ on, inward: inward[i] })) })
+  const people = await unseen({ worker: () => {
+    const real = threaded()(), old = { onmessage: null, onerror: null, postMessage: real.postMessage, terminate: real.terminate } as unknown as Worker
+    real.onmessage = ({ data }) => {
+      const worn = data.made?.outfit
+      if (worn) data.made.outfit = { ...worn, shirt: before(worn.shirt), trousers: before(worn.trousers) }
+      old.onmessage?.({ data } as MessageEvent)
+    }
+    return old
+  } })
+  const says = /worker\.js .*another version.*Copy dist\/worker\.js and dist\/data again, or empty the cache/
+  expect(await soon(people.add({ seed: 1 }))).toMatch(says)
+  expect(await soon(people.add({ seed: 2 }))).toMatch(says)
+  // nobody stands there who would stop the picture as soon as they crouch
+  expect(people.humans.size).toBe(0)
+  people.step(1 / 60)
+  people.dispose()
 })
 
 /*
@@ -201,17 +223,14 @@ test('whoever waits for the box has the clothes of the new body as they learnt t
   all.dispose()
 })
 
-test.each([
-  ['somebody else', (i: number) => [createPerson({ seed: 20 + i })] as const],
-  ['another shirt', (i: number) => [{}, { shirt: ['#7a2e2e', '#54677f', '#2e7a4a'][i] }] as const],
-])('a change that another one took the place of leaves nothing behind while the box is up: %s', { timeout: 240_000 }, async (_, what) => {
+test('somebody else whose place another one took leaves nothing behind while the box is up', { timeout: 240_000 }, async () => {
   const some = await somebody(), { all, ana } = some
   takes(some)
   const gone = vi.spyOn(BufferGeometry.prototype, 'dispose'), ends: Promise<string>[] = []
   try {
     for (let i = 0; i < 3; i++) {
-      const [who, wears] = what(i), before = hung(some)
-      ends.push(soon(all.change(ana, who, wears), 120_000))
+      const before = hung(some)
+      ends.push(soon(all.change(ana, createPerson({ seed: 20 + i })), 120_000))
       // each is made before the next is asked for
       while (hung(some) === before) await new Promise((next) => setTimeout(next, 5))
       await settled()
@@ -226,5 +245,53 @@ test.each([
     expect(await ends[2]).toBe('came')
     expect(ana.object.children).toHaveLength(1)
   } finally { gone.mockRestore() }
+  all.dispose()
+})
+
+/*
+ * What could go wrong when only a color changes: the body is made again, which takes seconds and ends what they do; it waits for empty hands; the color that was asked for before is forgotten, or shows
+ * when a change that was on the way arrives; what the seed drew does not come back; a new body in new colors is dressed as the old one was; somebody else of the same seed changes with them.
+ */
+/** the colors of shirt and trousers that the graphics card is told, as three.js writes them */
+const worn = ({ object }: Human) => {
+  const out: string[] = []
+  object.traverse((o) => { const { geometry: g, material } = o as Mesh; if (g?.hasAttribute('rest') && g.hasAttribute('cut')) out.push(`#${(material as MeshPhysicalNodeMaterial).color.getHexString()}`) })
+  return out
+}
+
+test('another color is on at once: the same body goes on with what it does, with a box in its hands too, and the workers hear nothing', { timeout: 240_000 }, async () => {
+  const some = await somebody(), { all, ana, made } = some, twin = await all.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [4, 0, 1] }), drawn = worn(ana)
+  await Promise.all([ana.ready, twin.ready])
+  await settled()
+  takes(some)
+  const said = () => made.reduce((n, one) => n + one.said.length, 0), before = said(), [body] = ana.object.children, { person } = ana, job = ana.do('walk', { to: [3, 0, 3] })
+  steps(all, 0.5, follows(some))
+  expect(await soon(all.change(ana, {}, { shirt: '#7a2e2e' }), 5_000)).toBe('came')
+  expect(worn(ana)).toEqual(['#7a2e2e', drawn[1]])
+  expect(await soon(all.change(ana, {}, { trousers: 'navy' }), 5_000)).toBe('came')
+  expect(worn(ana)).toEqual(['#7a2e2e', '#000080'])
+  expect(ana.clothes).toEqual({ shirt: '#7a2e2e', trousers: 'navy' })
+  expect(await soon(all.change(ana, {}, { shirt: undefined }), 5_000)).toBe('came')
+  expect(worn(ana)).toEqual([drawn[0], '#000080'])
+  expect(worn(twin)).toEqual(drawn)
+  expect(ana.object.children[0]).toBe(body)
+  expect(ana.person).toBe(person)
+  expect(job.status).toBe('running')
+  expect(said()).toBe(before)
+  all.dispose()
+})
+
+test('a new body in new colors wears them, and the color asked for last is on when one that was on the way arrives', { timeout: 240_000 }, async () => {
+  const some = await somebody(), { all, ana } = some, drawn = worn(ana)
+  await all.change(ana, { weight: 80 }, { shirt: '#7a2e2e' })
+  expect(weigh(ana.person)).toBeCloseTo(80, 0)
+  expect(worn(ana)).toEqual(['#7a2e2e', drawn[1]])
+  await Promise.all([all.change(ana, { weight: 70 }, { shirt: '#2e7a4a' }), all.change(ana, {}, { trousers: 'navy' })])
+  expect(weigh(ana.person)).toBeCloseTo(70, 0)
+  expect(worn(ana)).toEqual(['#2e7a4a', '#000080'])
+  expect(ana.object.children).toHaveLength(1)
+  await all.change(ana, createPerson({ seed: 8 }))
+  expect(ana.clothes).toEqual({ shirt: '#2e7a4a', trousers: 'navy' })
+  expect(worn(ana)).toEqual(['#2e7a4a', '#000080'])
   all.dispose()
 })

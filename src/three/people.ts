@@ -1,6 +1,5 @@
 /** People in a three.js scene: `People` makes and moves them, `Human` is one of them. */
 import * as THREE from 'three/webgpu'
-import { vec3 } from 'three/tsl'
 import type { Action, Actions, Doing, Flight, Held, Job, Spot, Target, Vec3 } from '../human/act.ts'
 import { changePerson, createPerson, type PersonOptions } from '../human/fields.ts'
 import { Mind, placeOf, TICK } from '../human/mind.ts'
@@ -11,7 +10,7 @@ import { bone } from '../body/skeleton.ts'
 import { createGaze, type Gaze } from '../head/gaze.ts'
 import type { Person } from '../person/person.ts'
 import type { Vec3 as Point } from '../person/vec.ts'
-import { coloursOf } from '../render/cloth.ts'
+import { colorCloth, coloursOf } from '../render/cloth.ts'
 import { hairSpec } from '../hair/spec.ts'
 import { figure, replace, type Figure, type Left } from '../viewer/person/figure.ts'
 import { liftOf } from '../viewer/person/pace.ts'
@@ -80,10 +79,14 @@ interface Body {
   handOver(): Left
   /** whether nothing is in their hands */
   readonly free: boolean
+  /** whether the body on show is the one of their record, and not about the next one */
+  readonly exact: boolean
   /** Does it as soon as nothing is in their hands, or they are gone: whoever has something keeps the body whose hands are on it. It is done in the very tick, before anybody can ask for more.
    *  What nobody waits for any more is forgotten at once. */
   empty<T>(then: () => T, signal: AbortSignal): Promise<T>
   wear(next: Ready): void
+  /** other colors on the clothes they have */
+  dye(clothes: Clothes): void
   /** the body they will have, as well as it can be told at once */
   near(near: Near, person: Person): void
   tick(): void; draw(share: number, seconds: number, camera: THREE.Camera | undefined): void
@@ -127,6 +130,7 @@ export class Human {
         get built() { return dressed },
         get knows() { return knows },
         get free() { return free() },
+        get exact() { return !bones },
         empty: (then, signal) => new Promise((yes, no) => {
           const does = () => {
             signal.removeEventListener('abort', leaves)
@@ -172,6 +176,10 @@ export class Human {
           }
           handed = false
           body.draw(1, 0, undefined)
+        },
+        dye(clothes) {
+          human.worn = { ...human.worn, clothes }
+          dye(shown, human.person, clothes)
         },
         near(near, person) {
           shown.reshape(near, hairSpec(person).grey)
@@ -268,15 +276,10 @@ export class Human {
   /** Stops walking and stands. */
   stop(): Job { return this.do('stop') }
 }
-/** Colors the cloth: what the material already does to its own color, thread and shade, stays. */
-function dye({ object }: Figure, person: Person, { shirt, trousers }: Clothes): void {
-  const cloth = object.children.filter((o): o is THREE.SkinnedMesh => o instanceof THREE.SkinnedMesh && o.geometry.hasAttribute('rest') && o.geometry.hasAttribute('cut')), had = coloursOf(person.seed)
-  for (const [mesh, wanted, was] of [[cloth[0], shirt, had.shirt], [cloth[1], trousers, had.trousers]] as const) {
-    if (wanted === undefined || !mesh) continue
-    const material = mesh.material as THREE.MeshPhysicalNodeMaterial, to = new THREE.Color(wanted), from = new THREE.Color(was)
-    material.colorNode = (material.colorNode as THREE.Node<'vec3'>).mul(vec3(to.r / from.r, to.g / from.g, to.b / from.b))
-    material.sheenColor.copy(to).lerp(new THREE.Color(0xffffff), 0.35)
-  }
+/** Colors the cloth. What nobody named is as the seed drew it. */
+function dye({ object }: Figure, person: Person, clothes: Clothes): void {
+  const cloth = object.children.filter((o): o is THREE.SkinnedMesh => o instanceof THREE.SkinnedMesh && o.geometry.hasAttribute('rest') && o.geometry.hasAttribute('cut')), drawn = coloursOf(person.seed)
+  for (const [i, part] of (['shirt', 'trousers'] as const).entries()) if (cloth[i]) colorCloth(cloth[i].material as THREE.MeshPhysicalNodeMaterial, clothes[part] ?? drawn[part])
 }
 
 /** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. */
@@ -333,7 +336,7 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
         stopped()
         dispose()
       }
-      if (!onto) dye(made, person, clothes)
+      dye(made, person, clothes)
       shown = made
       if (blinks) learns(made, blinks)
       if (moved) goes(moved)
@@ -493,6 +496,7 @@ export class People {
   /**
    * Changes what you name about a human and keeps the rest, in the same place. The old body stays until the new one is made, and then what they were doing ends.
    * Whoever has something in their hands keeps the old body until it is on the floor, and only then does the promise end.
+   * Where only colors change the body stays: the next picture shows them, and whatever they do goes on.
    * Give a whole `Person` and somebody else stands there. Of several changes asked for in a row only the last one shows, with all of them in it.
    * @example await people.change(ana, { weight: 72, hair: { style: 'bob' } }, { shirt: '#7a2e2e' })
    */
@@ -500,9 +504,16 @@ export class People {
     this.open()
     if (this.all.get(human.id) !== human) throw new Error(`"${human.id}" is not one of these people.`)
     const had = this.changes.get(human), from = had ?? human, wish: Wish = { person: isPerson(what) ? what : changePerson(from.person, what), clothes: { ...from.clothes, ...clothes }, stop: new AbortController() }
+    const body = hidden.get(human)!
+    // nothing but colors, and those are only values
+    if (body.exact && keyOf(wish.person, {}) === keyOf(human.person, {})) {
+      this.changes.delete(human)
+      had?.stop.abort()
+      return body.dye(wish.clothes)
+    }
     this.changes.set(human, wish)
     had?.stop.abort()
-    const body = hidden.get(human)!, current = () => this.changes.get(human) === wish && this.all.get(human.id) === human
+    const current = () => this.changes.get(human) === wish && this.all.get(human.id) === human
     const wear = (next: Ready) => {
       if (!current()) return next.figure.dispose()
       this.changes.delete(human)
@@ -513,7 +524,7 @@ export class People {
       setTimeout(() => this.inform())
     }
     try {
-      if (wish.person.seed === human.person.seed && keyOf(human.person, wish.clothes) === keyOf(human.person, human.clothes) && !this.kept.has(keyOf(wish.person, wish.clothes))) {
+      if (wish.person.seed === human.person.seed && !this.kept.has(keyOf(wish.person, wish.clothes))) {
         if (this.held === human && this.shop.follows) {
           void this.trail(human)
           await new Promise((rest) => setTimeout(rest, REST))
