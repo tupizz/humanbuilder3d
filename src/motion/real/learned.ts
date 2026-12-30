@@ -85,6 +85,8 @@ const UP = 0.5, DOWN = 0.8
 const PAST = 0.008
 /** how far behind its hip a foot in the air may stay in a turn on a flight, of the leg */
 const TRAILS = 0.28
+/** how much faster a heel rises from one tick to the next */
+const GATHERS = 1.5 * deg
 /** from 0 to 1, at rest at both ends and without a push there */
 const settle = (x: number) => { const u = clamp(x, 0, 1); return u * u * u * (10 - 15 * u + 6 * u * u) }
 
@@ -549,7 +551,9 @@ export class Learned {
         const beside = feet[other(side)], turns = Math.abs(wrap((beside.next ?? beside.current).heading - c.heading)), across = this.mover.within(c, 0) || Math.abs((beside.next ?? beside.current).y - c.y) > 0.02 ? 1 - smooth((turns - 15 * deg) / (25 * deg)) * smooth((u - 0.15) / 0.3) : 1
         const share = (u < 0.4 ? full : full * g) * (1 - alone)
         // out of standing the engine lifts the heel for hips that shake by a millimetre as the other foot goes
-        const own = this.straight.x > 0.02 && this.frame.contact[side] && !contact[other(side)] ? follow(st.heel, e.feet[side].pitch, 30, dt) : (st.heel = { x: e.feet[side].pitch, v: 0 }).x
+        let own = this.straight.x > 0.02 && this.frame.contact[side] && !contact[other(side)] ? follow(st.heel, e.feet[side].pitch, 30, dt) : (st.heel = { x: e.feet[side].pitch, v: 0 }).x
+        // on a flight a heel that already rose for its leg is overtaken by that of the engine: it gathers speed, and does not take it on in one tick
+        if (st.goes && this.frame.contact[side] && this.mover.within(c, 1)) own = Math.max(own, st.goal.pitch + Math.min(0, st.goes.pitch) - GATHERS)
         let pitch = mix(own, of(c.kind).foot('stancePitch', u, side), share) * across
         const reach = (x: number) => {
           const f = planted(this.shape, c.x, c.y, c.z, c.yaw, x), h = hipOf(side)
