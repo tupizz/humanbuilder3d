@@ -69,7 +69,7 @@ function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
   let count = 0
   const most = (all: Float32Array) => all.sort()[Math.floor(all.length * 0.95)]
   /** both garments: their meshes, what each point was cut on, and four corners for every edge that can be seen */
-  let looked: { mesh: any; from: any; outer: number; edges: Int32Array }[] = [], lookedAt: unknown, seed: number | undefined, before: Float32Array | undefined, cloth = { far: 0, sharp: 0, jump: 0 }, own = { far: 0, sharp: 0, leap: 0 }, made: Float32Array | undefined, versions = ''
+  let looked: { mesh: any; from: any; outer: number; edges: Int32Array }[] = [], lookedAt: unknown, seed: number | undefined, before: Float32Array | undefined, cloth = { far: 0, sharp: 0, jump: 0 }, own = { far: 0, sharp: 0, leap: 0 }, made: Float32Array | undefined, versions = '', drawn = 0
   /** the twentieth of all points that is furthest, millimeters */
   const length = (all: Float32Array) => most(Float32Array.from({ length: all.length / 3 }, (_, v) => 1000 * Math.hypot(all[v * 3], all[v * 3 + 1], all[v * 3 + 2])))
   /** from the skin that each point of the cloth was cut on to where it is, and how much the cloth bends */
@@ -95,6 +95,16 @@ function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
     })
     return { gaps, sharp: most(Float32Array.from(bends)) }
   }
+  const edgesOf = (index: Uint32Array, outer: number) => {
+    const third = new Map<number, number>(), edges: number[] = []
+    for (let t = 0; t < index.length; t += 3) if (Math.max(index[t], index[t + 1], index[t + 2]) < outer) for (let k = 0; k < 3; k++) {
+      const a = index[t + k], b = index[t + ((k + 1) % 3)], c = index[t + ((k + 2) % 3)], other = third.get(b * 1e5 + a)
+      if (other !== undefined) edges.push(a, b, c, other)
+      third.set(a * 1e5 + b, c)
+    }
+    return Int32Array.from(edges)
+  }
+  const drawnOf = () => looked[1].mesh.geometry.index.version
   const lookAt = ({ built, body: { mesh: skin } }: any, object: any): typeof cloth & { own: typeof own } => {
     if (lookedAt !== built) {
       // nobody else's clothes are where these were
@@ -102,23 +112,21 @@ function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
       seed = built.person.seed
       lookedAt = built
       const { shirt, trousers, worn } = built.outfit, meshes = object.children.filter((o: any) => o.isSkinnedMesh && o.geometry.hasAttribute('rest') && o.geometry.hasAttribute('cut'))
-      looked = [[shirt, shirt.indices], [trousers, worn]].map(([g, index], i) => {
-        const third = new Map<number, number>(), edges: number[] = []
-        for (let t = 0; t < index.length; t += 3) if (Math.max(index[t], index[t + 1], index[t + 2]) < g.outer) for (let k = 0; k < 3; k++) {
-          const a = index[t + k], b = index[t + ((k + 1) % 3)], c = index[t + ((k + 2) % 3)], other = third.get(b * 1e5 + a)
-          if (other !== undefined) edges.push(a, b, c, other)
-          third.set(a * 1e5 + b, c)
-        }
-        return { mesh: meshes[i], from: g.from, outer: g.outer, edges: looked[i]?.edges.length === edges.length ? looked[i].edges : Int32Array.from(edges) }
-      })
+      looked = [[shirt, shirt.indices], [trousers, worn]].map(([g, index], i) => ({ mesh: meshes[i], from: g.from, outer: g.outer, edges: edgesOf(index, g.outer) }))
       // what they really wear, before a finger gives this body another shape
       const { gaps, sharp } = measured(built.whole.body.positions, [shirt.positions, trousers.positions])
+      drawn = drawnOf()
       own = { far: length(gaps), sharp, leap: made ? length(gaps.map((v, i) => v - made![i])) : 0 }
       made = gaps
     }
     const now = [count, skin, ...looked.map(({ mesh }) => mesh)].map((one: any) => one.geometry?.getAttribute('position').version ?? one).join()
     if (now === versions) return { ...cloth, jump: 0, own }
     versions = now
+    // the trousers may be drawn with other triangles meanwhile: the versions are one after the other, the full one first
+    if (drawn !== (drawn = drawnOf())) {
+      const { mesh, outer } = looked[1], { index, drawRange } = mesh.geometry
+      looked[1].edges = edgesOf(index.array.subarray(0, drawRange.start || drawRange.count), outer)
+    }
     const place = (mesh: any): Float32Array => mesh.geometry.getAttribute('position').array, { gaps, sharp } = measured(place(skin), looked.map(({ mesh }) => place(mesh)))
     cloth = { far: length(gaps), sharp, jump: before ? length(gaps.map((v, i) => v - before![i])) : 0 }
     before = gaps
