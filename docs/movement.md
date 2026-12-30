@@ -394,6 +394,11 @@ Stairs are walked, whatever was asked for.
 A runner loses up to 0.7 m/s with each step, so they begin to slow down as far before the first riser as those steps are long, and walk the last ones.
 They came to it at 0.5 to 0.75 m/s in 96 approaches of six people from 1.5 to 2 m, up and down, and no joint jolted by more than 43 g, which is what a runner of 2 m does on a level floor too when the run turns into a walk.
 Before, some ran on up the treads and a foot jolted by up to 190 g.
+A flight is there from both of its ends: whoever climbed it and is sent back comes down it.
+Before, it was only known in the direction it was made for, and the body of somebody sent back jumped at every edge.
+On a flight, and within 1.2 m of one, somebody turns on the spot before they set off another way, and puts each foot on one tread with its whole sole.
+Who stands does so with stairs as far as 4 m away: a bend out of standing took them 3 m to the side, and past the stairs.
+Across the treads they go no faster than 0.5 m/s. The distance, the turn and that speed are our choice.
 On the last step before a flight the leg that swings gets long and pulls the hips down.
 They used to be let up again in one tick; now they go on for a moment and come up as on a spring, at a rate chosen for the least change.
 On the way to a tread below the toes point down by 19 to 22 degrees, as in people measured on common stairs.
