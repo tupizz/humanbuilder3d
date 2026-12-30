@@ -14,11 +14,13 @@ const results: Record<string, unknown>[] = [], gl = process.argv.includes('--gl'
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
   page.setDefaultTimeout(120000)   // without a graphics card one picture takes more than half a minute
+  /** The person stands there and nothing lies over the page any more. */
+  const there = 'window.PERSON === true && window.SHOWN > 0'
   const problems: string[] = []
   page.on('pageerror', (e) => problems.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
   await page.goto(`${server.resolvedUrls!.local[0]}demo?view=face&s=4&sx=0&a=30&hr.type=wavy&hr.length=long${gl ? '&gl=1' : ''}`)
-  await page.waitForFunction('window.PERSON === true', undefined, { timeout: 120000 })
+  await page.waitForFunction(there)
   const choice = (label: string) => page.getByRole('combobox', { name: label, exact: true })
   const seen = async (step: string, ok: boolean, more: object = {}) => {
     await page.screenshot({ path: `${name}-${results.length}.png` })
@@ -45,7 +47,7 @@ try {
   await page.waitForFunction(() => location.search.includes('hr.style=boxbraids'))
   await page.evaluate('window.PERSON = false')
   await page.reload()
-  await page.waitForFunction('window.PERSON === true', undefined, { timeout: 120000 })
+  await page.waitForFunction(there)
   await seen('the address brings the same hair back', (await choice('Cut').inputValue()) === 'boxbraids')
   results.push({ step: 'no errors', ok: problems.length === 0, problems })
 } finally {
