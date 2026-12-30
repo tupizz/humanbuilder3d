@@ -95,7 +95,7 @@ The lock ribbons were kept and the other two deleted.
 - Long hair that slides off the shoulder to the back comes straight at someone behind it, so slits open there: `mended` lays locks between, and takes out one that folds over the shoulder.
 - A longer beard is made of bunches of a few hairs that start and end at different heights, with skin between them (`whisker` in `atlas.ts`). The locks of the head are filled in, and each one of a beard was a leaf with a shade and a direction of its own. Neighbours turn aside together.
 - The tone painted under a beard ends before its last hairs do. As wide as they are, it was a dark smear on the cheek.
-- The tone of the scalp goes only as far as hair that really grew (`standing` in `skin.ts`): for each point it adds up the hair within 8 mm, and the tone is full where that would hide the skin twice over (`HIDES`). It used to follow the map of the hairline alone. On hair that is tied back it was full 7 to 9 mm behind the line, where hair hid 7 to 40 % of the skin, and began 5 mm before it: a smear on the forehead with an edge of its own. Shaved and bald heads and the skin between cornrows keep the map, because there the tone stands for the stubble itself.
+- The tone of the scalp goes only as far as hair that really grew (`standing` in `skin.ts`): for each point it adds up the hair within 8 mm, and the tone is full where that would hide the skin twice over (`HIDES`). It used to follow the map of the hairline alone. On hair that is tied back it was full 7 to 9 mm behind the line, where hair hid 7 to 40 % of the skin, and began 5 mm before it: a smear on the forehead with an edge of its own. Over the ear of a short cut the hairs are thin and many and count up to four times (`clipped`), as those of a sideburn and of the nape do: without that a V of bare skin opened there. Shaved and bald heads and the skin between cornrows keep the map, because there the tone stands for the stubble itself.
 - Between the first single hairs of tied hair and its first locks lie more single hairs (`hair.between` in `grow.ts`), closer and thicker on the way in, so the line dissolves in hairs and not in a shade.
 - So does the tone beside a bare crown. It comes up over some five centimetres, by how full the hair stands around each point (`amid` in `skin.ts`). Taken from the point alone it rose within one triangle of the head, and the edge was a line with teeth.
 - The parting is made of patches of cut hair whose picture has the roots scattered over its first third. Each has to start at the start of the picture: cut off inside it, a patch begins as a straight edge, and together they were steps. They also start narrow.
@@ -178,6 +178,9 @@ A patch is 12 mm2 or more that are 7 L* darker than all that surrounds them and 
 The count also tells partings whose front end lies open, so that one fault is not traded for the other.
 Forty seeds with every rope and a third of the cuts take about a minute, `--every` puts all cuts on them, and `--query` measures one person.
 `tools/hair/partings.test.ts` holds eight people to the same measure.
+
+`node tools/hair/ears.ts` counts how far bare skin reaches up past the hairline over the ear, on men and women in the short and medium cuts; from 10 mm on it looks like a gap in the hair.
+`tools/hair/ears.test.ts` holds two people to it.
 
 ## Movement
 
