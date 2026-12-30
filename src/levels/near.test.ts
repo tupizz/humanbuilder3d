@@ -29,13 +29,13 @@ function foldedOver(drawn: Uint32Array, lay: Float32Array, N: Float32Array): num
   return over
 }
 
-/** how many edges of the trousers are folded by more than 60 degrees, between the triangles that `one` draws; those under the shirt cannot be seen */
-function creases({ worn }: ReturnType<typeof made>, clothes: Float32Array): number {
-  const { shirt, trousers } = worn, lay = clothes.subarray(shirt.positions.length), across = new Map<string, number[]>()
+/** how many edges of the trousers are folded by more than 60 degrees, drawn with these triangles; those under the shirt cannot be seen */
+function creases({ worn: { shirt, trousers } }: ReturnType<typeof made>, clothes: Float32Array, indices = trousers.indices): number {
+  const lay = clothes.subarray(shirt.positions.length), across = new Map<string, number[]>()
   let hem = Infinity, count = 0
   for (let v = 1; v < shirt.outer * 3; v += 3) hem = Math.min(hem, clothes[v])
-  for (let t = 0; t < trousers.indices.length; t += 3) {
-    const corners = [...trousers.indices.subarray(t, t + 3)], [p, q, r] = corners.map((v) => lay.subarray(v * 3, v * 3 + 3))
+  for (let t = 0; t < indices.length; t += 3) {
+    const corners = [...indices.subarray(t, t + 3)], [p, q, r] = corners.map((v) => lay.subarray(v * 3, v * 3 + 3))
     if (corners.some((v) => v >= trousers.outer)) continue
     const u = [0, 1, 2].map((k) => q[k] - p[k]), w = [0, 1, 2].map((k) => r[k] - p[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1, way = n.map((x) => x / l)
     corners.forEach((a, k) => {
@@ -59,7 +59,7 @@ describe('the clothes of somebody who was changed, by the second worker', () => 
       one.show(level)
       one.pose(pose, 0, {}, level && 0.002)
       one.reshape(near.shape.body, near.shape.measures, near.shape.scale)
-      one.carry(near.clothes!)
+      one.carry(near.clothes!, near.like === undefined ? undefined : ends[near.like].trousers)
       one.pose(pose, 0, {}, level && 0.002)
       return one.object.children.filter((c) => c !== one.mesh && 'geometry' in c).map((c) => { const { geometry } = c as typeof one.mesh, { start, count } = geometry.drawRange; return { positions: geometry.getAttribute('position').array.slice() as Float32Array, normals: geometry.getAttribute('normal').array.slice(), drawn: geometry.getIndex()!.array.slice(start, start + count) as Uint32Array } })
     })
@@ -69,15 +69,15 @@ describe('the clothes of somebody who was changed, by the second worker', () => 
       expect(drawn.length).toBeGreaterThan(1000)
       expect(positions).toEqual(whole.positions)
       expect([...new Set(drawn)].filter((v) => [0, 1, 2].some((k) => normals[v * 3 + k] !== whole.normals[v * 3 + k]))).toEqual([])
-      // the lists were turned outwards on the body before the change; where the legs meet a few are folded over close by and in clothes made for the new body too, and a reduced version adds none to those
+      // the lists were turned outwards on the body before the change; where the legs meet a few are folded over close by, a few others in the reduced clothes of the new body itself, and there are no more than these
       const over = (indices: Uint32Array, lay: Float32Array) => foldedOver(indices, lay.subarray(from), N)
-      expect(over(drawn, nearly)).toBeLessThanOrEqual(Math.max(over(whole.drawn, nearly), over(drawn, exactly)))
+      expect(over(drawn, nearly)).toBeLessThanOrEqual(over(whole.drawn, nearly) + (version === seen[0] ? 0 : over(drawn, exactly)))
     }))
   })
 
   it.each([['thin', 'heavy', 0, 1], ['heavy', 'thin', 1, 0]] as const)('are no more creased between the legs than what somebody really wears, from %s to %s', (_, __, from, to) => {
     const [low, high] = weightRange(first.person), at = (t: number) => made(withWeight(first.person, low + (0.1 + 0.8 * t) * (high - low))), one = at(from), exact = at(to)
     const near = nearby(data, base, plan, hold(one.person, one.shape, {} as Parameters<typeof hold>[2], one.worn), exact.person, ends)
-    expect(creases(one, near.clothes!)).toBeLessThanOrEqual(1.5 * creases(exact, joined(exact)))
+    expect(creases(one, near.clothes!, near.like === undefined ? undefined : ends[near.like].trousers.indices)).toBeLessThanOrEqual(1.25 * creases(exact, joined(exact)))
   })
 })

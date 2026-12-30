@@ -13,14 +13,14 @@ import { started } from './start.ts'
 export type Built = Made & Fixed & { atlas: Mips; levels: Onto[] }
 interface Wait { made(built: Made): void; failed(why: Error): void; hung?(hung: Hung): void; lids(lids: Lids): void; moves(moves: Moves): void; untaught?(): void; lap(lap: Lap): void }
 
-/** of how many people the lightest and the heaviest clothes are kept */
+/** of how many people the light and the heavy clothes are kept */
 const FAMILIES = 8
 export const HELP = ' If your bundler or server moves files, copy the folder humanbuilder3d/dist/data to your public folder and say People.create({ base: \'/data/\' }).'
 
 export function workshop(options: WorkshopOptions, loading?: (share: number) => void) {
   const { make, files, placed, worker, helper, replay } = started(options)
   const waiting = new Map<number, Wait>(), send = (message: Asked) => worker.postMessage(message)
-  /** The lightest and the heaviest clothes, by who wears them; somebody who only got thinner has the same. */
+  /** The light and the heavy clothes, by who wears them; somebody who only got thinner has the same. */
   const fittings = new Map<string, { id: number; ends?: Ends }>()
   const familyOf = (person: Person) => JSON.stringify({ ...person, fat: 0, muscle: 0, hair: 0 })
   /** `now`: a finger is waiting for them, and not only somebody who may come */
@@ -33,11 +33,12 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     return had
   }
   /** Who follows the finger, and whose ends the second worker has: those of one person serve at every height and age until their own ends are made, so that no change leaves them without. */
-  let held: { seed: number; clothes?: ReturnType<typeof fit> } | undefined, dressed: number | undefined
+  let held: { seed: number; clothes?: ReturnType<typeof fit> } | undefined, dressed: number | undefined, given: Ends | undefined
   const dress = () => {
     if (!held?.clothes?.ends) return
     dressed = held.seed
-    second!.send({ ends: held.clothes.ends })
+    given = held.clothes.ends
+    second!.send({ ends: given })
   }
   let last = 0, broken: Error | undefined, know!: (fixed: Fixed) => void, refuse!: (why: Error) => void
   const fixed = new Promise<Fixed>((yes, no) => ((know = yes), (refuse = no)))
@@ -153,7 +154,7 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
       held = { seed: person.seed, clothes: outfit && fit(person, dressed !== person.seed) }
       dress()
     },
-    /** Makes the lightest and the heaviest clothes of somebody who may be changed soon, once nobody waits. */
+    /** Makes the light and the heavy clothes of somebody who may be changed soon, once nobody waits. */
     fit: (person: Person): void => void fit(person),
     /** Whether `near` answers at once: not before there are clothes to guess with, for cloth that only went along with the skin would be crumpled. */
     get follows(): boolean { return !!second?.ready && !!held && (!held.clothes || dressed === held.seed) },
@@ -161,7 +162,8 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     near(person: Person): Promise<Near | undefined> {
       return new Promise((yes) => {
         if (!second || !this.follows) return yes(undefined)
-        second.answer = yes
+        const ends = given
+        second.answer = (near) => yes(near && { ...near, trousers: near.like === undefined ? undefined : ends?.[near.like].trousers })
         second.send({ near: person, id: 0 })
       })
     },
