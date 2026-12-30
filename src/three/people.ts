@@ -244,7 +244,7 @@ export class Human {
    * })
    * const job = ana.do('take', { thing: { size: [0.34, 0.28, 0.28], mass: 8 } })
    * if (await job.done === 'interrupted') console.log(job.error?.message)
-   * await ana.do('walk', { to: [0, 0, 3] }).done
+   * await ana.do('walk', { to: [0.6, 0, 0.6] }).done
    * await ana.do('put').done
    */
   get has(): Held | undefined { return this.mind.has }
