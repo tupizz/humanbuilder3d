@@ -13,6 +13,7 @@ import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { reduced, type Onto } from '../levels/thin.ts'
 import { turned, type SkinMesh } from './bodyMesh.ts'
+import { boned } from './boned.ts'
 import { stacked, type Level } from './levels.ts'
 import { behind, pastTrunk } from './light.ts'
 import { offSurface } from './off.ts'
@@ -120,8 +121,7 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(g.positions), 3))
   // distance to the hem, share of the trunk, and whether it is the outer side
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
-  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(g.skinIndex, 4))
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(g.skinWeight, 4))
+  boned(geometry, g.skinIndex, g.skinWeight)
   if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
   const lists = [indices, ...reduced(g, indices, ontos)], show = stacked(geometry, lists.map((list) => [list])), parts: (Part | undefined)[] = []
   let part: Part | undefined

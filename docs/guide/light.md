@@ -19,6 +19,7 @@ Left out, it is 20 degrees.
 Once the visitor has touched the camera, `look` keeps their angle and ignores the degrees.
 The floor fades out from 2 m to 4 m around the middle of the scene.
 The shadow covers about 2.4 m, or 4.4 m when you show 2.7 m or more, and less when you show only a face.
+Ten people at once have a shadow on this floor: the ten who are largest in the picture.
 Use the studio for one person or a few who stand close together.
 
 `studio.scene` is an ordinary scene, and you can add to it.
