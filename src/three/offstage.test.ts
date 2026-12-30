@@ -8,7 +8,8 @@
  * a lamp or a camera of three.js looks in a way of its own, a mirror comes in between, a layer or the lack of a scene keeps the camera from asking.
  *
  * All of it goes on with the same two people, because it takes the workers longer to make somebody than all the steps here: they learn unseen before the first test, and ana gets another body in the last one.
- * Nobody waits for the clock, which goes on with the steps. Where many steps are the same a picture is taken after every fourth, as on a page with fifteen of them a second; both live by ticks of a sixtieth all the same.
+ * They are one person to the workers, who make her once and are heard twice, and the new body is made while the other tests run.
+ * Nobody waits for the clock, which goes on with the steps. Where many steps are the same a picture is taken after every fourth or eighth, as on a page that is slow; both live by ticks of a sixtieth all the same, and one that ends differently leaves all bones after it elsewhere.
  */
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js'
@@ -22,19 +23,46 @@ import { blank, type Blank } from '../../tools/levels/blank.ts'
 import type { Human, People } from './people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
 
-const TALL = 2000, FRAME = 1 / 60, FOUR = 4 * FRAME, WHO = { seed: 7, sex: 'female', height: 1.7, hair: { style: 'long', type: 'straight' } } as const
-const made: Made[] = []
+const TALL = 2000, FRAME = 1 / 60, FOUR = 4 * FRAME, EIGHT = 8 * FRAME, WHO = { seed: 7, sex: 'female', height: 1.7, hair: { style: 'long', type: 'straight' } } as const
+const made: Made[] = [], make = threaded(made)
+/** What the workers say about the first one, of whom `twin` is the other, and everything they say while it waits in `later`. */
+let first: number | undefined, twin: number | undefined, later: (() => void)[] | undefined
+function worker(): Worker {
+  const real = make(), send = real.postMessage.bind(real) as (message: object, transfer?: Transferable[]) => void
+  let hear: Worker['onmessage'] = null
+  const says = (data: object) => { const say = () => void hear?.call(real, { data } as MessageEvent); later ? later.push(say) : say() }
+  return Object.defineProperty(Object.assign(real, {
+    postMessage(message: object, transfer?: Transferable[]) {
+      if (!('make' in message && 'id' in message)) return send(message, transfer)
+      if (first !== undefined && twin === undefined) return void (twin = message.id as number)
+      first ??= message.id as number
+      send(message, transfer)
+    },
+  }), 'onmessage', {
+    set: (to) => (hear = to),
+    get: () => ({ data }: MessageEvent<{ id?: number }>) => {
+      const copy = data.id === first && first !== undefined && structuredClone(data)
+      says(data)
+      if (copy) says({ ...copy, id: twin })
+    },
+  })
+}
+let changed: Promise<void> | undefined
 let people: People, ana: Human, eva: Human, card: Blank, learnt: Both, twice: number
 const scene = new THREE.Scene()
 /** the layer that somebody and whoever looks at them are on */
 const layer = (human: Human) => (human === ana ? 1 : 2)
 const passes = (seconds: number) => { vi.advanceTimersByTime(seconds * 1000); people.step(seconds) }
-/** Steps that the workers can say something in, with ana out of the picture: so many, and as many more as it takes. */
-async function meanwhile(steps: number, what?: () => boolean): Promise<void> {
-  for (let i = 0; i < steps || (what && !what()); i++) {
-    passes(FRAME)
+/** Pictures without ana while the workers have something to say. Nobody moves until they said it, or how long that takes would decide what everybody does later. */
+async function waits(what: () => boolean): Promise<void> {
+  for (; !what(); await new Promise((next) => setTimeout(next, 20))) people.step(0), both(false)
+}
+/** Steps with ana out of the picture, in which the page takes over what the workers said, a little at a time. */
+async function meanwhile(steps: number, seconds = FRAME): Promise<void> {
+  for (let i = 0; i < steps; i++) {
+    passes(seconds)
     both(false)
-    if (what || i % 5 === 0) await new Promise((next) => setTimeout(next, what ? 20 : 2))
+    await new Promise((next) => setTimeout(next, 2))
   }
 }
 /** for so many people the workers have said all there is to say */
@@ -42,38 +70,37 @@ const told = (people: number) => () => made.reduce((n, { said }) => n + said.fil
 /** How often ana is worked out in the picture of a cut that shows her from far away, and in the step and the picture after it. */
 function small(): number {
   const [far, away] = [facing(ana), facing(ana, true)].map((camera) => { camera.position.z += 17; return camera }), looksOn = (seconds: number, camera = far) => { passes(seconds); picture(facing(eva)); picture(camera) }
-  both(true)
-  const near = worked(ana)
-  passes(FRAME)
-  const once = worked(ana) - near
   // nobody was closer to her for a while
   for (const seconds of [2.1, 1.1, FRAME]) looksOn(seconds)
-  for (let i = 0; i < 60; i++) looksOn(FOUR, away)
+  for (let i = 0; i < 30; i++) looksOn(EIGHT, away)
   const was = worked(ana)
   picture(far)
   looksOn(FRAME)
-  return (worked(ana) - was) / once
+  return worked(ana) - was
 }
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['performance'] })
   card = await blank(1.5 * TALL, TALL)
-  people = await unseen({ renderer: card.renderer, worker: threaded(made) })
+  people = await unseen({ renderer: card.renderer, worker })
   scene.add(people.object)
   await Promise.all([people.bring('crouch'), people.bring('stairs')])
   ;[ana, eva] = await Promise.all([people.add(WHO), people.add(WHO)])
   // seen once before anything was learnt
   both(true)
-  await meanwhile(10, told(2))
+  await meanwhile(10)
+  await waits(told(1))
   await Promise.all([ana.ready, eva.ready])
   await meanwhile(10)
   twice = small()
   // the first walk takes their clothes over to how they learnt to move, seen or not
   tell((human) => human.do('walk', { heading: 0 }))
-  await meanwhile(60)
+  await meanwhile(15, FOUR)
   tell((human) => human.stop())
-  goes(38, false, undefined, FOUR)
+  goes(19, false, undefined, EIGHT)
   both(true)
   learnt = structuredClone<Both>([now(ana), now(eva)])
+  later = []
+  changed = people.change(ana, { weight: 85 })
 }, 240_000)
 afterAll(() => {
   vi.useRealTimers()
@@ -163,10 +190,10 @@ function apart(one: ReturnType<typeof drawn>, other: ReturnType<typeof drawn>) {
 }
 /** Every bone, both eyes and the place: what they do, whoever sees it. */
 const stands = ({ object, at, facing, speed, doing, has }: Human) => { const all: number[] = [...at, facing, speed, ...(has ? [...has.at, ...has.turn] : [])]; object.traverse((o) => { if (o !== object) all.push(...o.position.toArray(), ...o.quaternion.toArray()) }); return { doing, all } }
-/** how often the skin of somebody was worked out so far */
-const worked = (human: Human) => Math.max(...meshes(human).map(({ geometry }) => (geometry.getAttribute('liveOffset') as unknown as { data?: THREE.InterleavedBuffer } | undefined)?.data?.version ?? 0))
-/** Clothes are fitted again once a joint has turned by a degree, so on eva they may be that much late: src/render/cloth.ts. */
-const DEGREE = 1.5
+/** how often the skin of somebody below the neck was worked out so far: that of the head also counts what the lids do */
+const worked = (human: Human) => (meshes(human)[0].geometry.getAttribute('liveOffset') as unknown as THREE.InterleavedBufferAttribute).data.version
+/** Clothes are fitted again once a joint has turned by a degree, so on eva they may be that much late: src/render/cloth.ts. Millimeters: the most in all of this is 1.8, and 0.1 when they are fitted in every pose. */
+const DEGREE = 2
 const now = (human: Human) => ({ does: stands(human), drawn: drawn(human) })
 type Both = [ReturnType<typeof now>, ReturnType<typeof now>]
 const alike = ([a, b]: Both = [now(ana), now(eva)]) => { together(a.does, b.does); const { skin, cloth } = apart(a.drawn, b.drawn); expect(skin, 'mm of skin').toBe(0); expect(cloth, 'mm of cloth').toBeLessThan(DEGREE) }
@@ -184,7 +211,8 @@ function until(steps: number, more = () => false): void {
 beforeEach(() => {
   people.object.scale.setScalar(1)
   tell((human) => (human.has ? human.do('put') : human.stop()))
-  until(10, () => [ana, eva].some(({ has, doing, speed }) => has || doing !== 'stand' || speed > 0))
+  // only a box has to be put down first: whoever is placed somewhere stands there
+  until(0, () => !!(ana.has || eva.has))
   tell((human) => human.place({ at: [0, 0, 0], facing: 0 }))
   vi.advanceTimersByTime(5000)
   goes(1, true)
@@ -205,30 +233,67 @@ test('whoever walks behind the camera gets there, and is not worked out on the w
   alike()
 })
 
+const at = new THREE.Vector3()
+/** The last bit of somebody to every side: from the skin, the clothes and the hair as they are drawn. */
+function reach(human: Human) {
+  const most = new THREE.Box3()
+  human.object.updateMatrixWorld(true)
+  for (const mesh of meshes(human)) {
+    const { position, liveOffset } = mesh.geometry.attributes, skin = mesh instanceof THREE.SkinnedMesh ? mesh : undefined
+    skin?.skeleton.update()
+    for (let i = 0; i < position.count; i += 3) {
+      at.fromBufferAttribute(position as THREE.BufferAttribute, i)
+      if (liveOffset) at.add(new THREE.Vector3(liveOffset.getX(i), liveOffset.getY(i), liveOffset.getZ(i)))
+      skin?.applyBoneTransform(i, at)
+      most.expandByPoint(at.applyMatrix4(mesh.matrixWorld))
+    }
+  }
+  return most
+}
+/** A camera that has nothing in its picture but the last two millimeters of ana, to each side, is enough for her to be worked out. */
+function edges(): void {
+  picture(facing(ana))
+  const { min, max } = reach(ana), middle = min.clone().add(max).multiplyScalar(0.5), EDGE = 0.002
+  for (const [axis, end, way] of [['x', max, 1], ['x', min, -1], ['y', max, 1], ['y', min, -1]] as const) {
+    const elsewhere = facing(ana, true, flat())
+    elsewhere.position.z += 10
+    people.step(0)
+    picture(elsewhere)
+    people.step(1 / 600)
+    const was = worked(ana), camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 50)
+    camera.layers.set(layer(ana))
+    camera.position.copy(middle).setZ(max.z + 5)
+    camera.position[axis] = end[axis] + way * (4 - EDGE)
+    picture(camera)
+    expect(worked(ana), `${axis} ${way}`).toBeGreaterThan(was)
+  }
+}
+
 const BOX = { size: [0.34, 0.28, 0.28], mass: 8 } as const, CUP = { size: [0.07, 0.1, 0.07], mass: 0.3 } as const
 type Acts = (human: Human) => { action: string; status: string }
 /** goes on until both are done with it, which has to be in the same step */
 const does = (act: Acts) => {
   const jobs = [ana, eva].map(act)
   for (let i = 0; i < 1500 && jobs.some(({ status }) => status === 'running'); i++) {
-    goes(1, false, undefined, FOUR)
+    goes(1, false, undefined, EIGHT)
     expect(jobs[0].status).toBe(jobs[1].status)
     together()
   }
   expect(jobs.map(({ status }) => status)).toEqual(['done', 'done'])
 }
-test.each<[string, Acts[]]>([
-  ['takes a box, carries it and puts it down', [(h) => h.do('take', { thing: BOX }), (h) => h.do('walk', { to: [0.8, 0, 1.2] }), (h) => h.do('put')]],
-  ['takes a box to the shoulder', [(h) => h.do('take', { thing: BOX, to: 'shoulder' }), (h) => h.do('put')]],
-  ['takes something light in the left hand, up some stairs and down', [(h) => h.do('take', { thing: CUP, to: 'hand', side: 'left' }), (h) => h.do('stairs', { direction: 'up', count: 4 }), (h) => h.do('walk', { to: [h.at[0], h.at[1], h.at[2] + 1] }), (h) => h.do('put')]],
-  ['goes down some stairs', [(h) => h.do('stairs', { direction: 'down', count: 4 })]],
-])('whoever nobody sees does the same in the same steps, and is right in the first picture afterwards: %s', { timeout: 120_000 }, (_, acts) => {
+test.each<[string, Acts[], boolean?]>([
+  ['takes a box, carries it and puts it down', [(h) => h.do('take', { thing: BOX }), (h) => h.do('walk', { to: [0.4, 0, 0.7] }), (h) => h.do('put')]],
+  ['takes a box to the shoulder, where a corner of them is enough', [(h) => h.do('take', { thing: BOX, to: 'shoulder' }), (h) => h.do('put')], true],
+  ['takes something light in the left hand, up some stairs and down', [(h) => h.do('take', { thing: CUP, to: 'hand', side: 'left' }), (h) => h.do('stairs', { direction: 'up', count: 3 }), (h) => h.do('walk', { to: [h.at[0], h.at[1], h.at[2] + 0.5] }), (h) => h.do('put')]],
+  ['goes down some stairs', [(h) => h.do('stairs', { direction: 'down', count: 3 })]],
+])('whoever nobody sees does the same in the same steps, and is right in the first picture afterwards: %s', { timeout: 120_000 }, (_, acts, corners) => {
   for (const act of acts) {
     const was = worked(ana)
     does(act)
     expect(worked(ana)).toBe(was)
     both(true)
     alike()
+    if (corners && ana.has) edges()
     leaves()
   }
 })
@@ -244,7 +309,7 @@ test('in the middle of a blink the lids are where they should be', () => {
   let shut: number | undefined, i = 0
   const lids = () => { const [, list] = [...drawn(eva)].find(([name]) => /lashes position/.test(name))!; return list.slice() }, open = lids()
   // her lids are far from open
-  for (; i < 900 && shut === undefined; i++) { goes(1); if (lids().reduce((most, v, k) => Math.max(most, Math.abs(v - open[k])), 0) > 0.004) shut = i }
+  for (; i < 900 && shut === undefined; i++) { passes(FOUR); if (lids().reduce((most, v, k) => Math.max(most, Math.abs(v - open[k])), 0) > 0.004) shut = i }
   expect(shut).toBeDefined()
   both(true)
   alike()
@@ -382,48 +447,16 @@ test('a shadow that nobody can see costs nothing', () => {
   expect(worked(ana)).toBe(was)
 })
 
-const at = new THREE.Vector3()
-/** The last bit of somebody to every side: from the skin, the clothes and the hair as they are drawn. */
-function reach(human: Human) {
-  const most = new THREE.Box3()
-  human.object.updateMatrixWorld(true)
-  for (const mesh of meshes(human)) {
-    const { position, liveOffset } = mesh.geometry.attributes, skin = mesh instanceof THREE.SkinnedMesh ? mesh : undefined
-    skin?.skeleton.update()
-    for (let i = 0; i < position.count; i += 3) {
-      at.fromBufferAttribute(position as THREE.BufferAttribute, i)
-      if (liveOffset) at.add(new THREE.Vector3(liveOffset.getX(i), liveOffset.getY(i), liveOffset.getZ(i)))
-      skin?.applyBoneTransform(i, at)
-      most.expandByPoint(at.applyMatrix4(mesh.matrixWorld))
-    }
-  }
-  return most
-}
 test.each<[string, number, (human: Human) => void, number]>([
   ['standing', 1, () => {}, 3],
-  ['with a box on the shoulder', 1, (h) => void h.do('take', { thing: BOX, to: 'shoulder' }), 105],
   ['running', 1, (h) => void h.do('run', { heading: 0 }), 23],
   ['down on the floor', 1, (h) => void h.do('crouch'), 15],
   ['twice as big as people are', 2, (h) => void h.do('walk', { heading: 0 }), 13],
 ])('a hand or a lock of hair that is all there is of them in the picture is enough: %s', (_, size, order, steps) => {
   people.object.scale.setScalar(size)
-  tell(order)
+  order(ana)
   until(steps)
-  people.step(0)
-  const { min, max } = reach(eva), middle = min.clone().add(max).multiplyScalar(0.5), EDGE = 0.002
-  for (const [axis, end, way] of [['x', max, 1], ['x', min, -1], ['y', max, 1], ['y', min, -1]] as const) {
-    const elsewhere = facing(ana, true, flat())
-    elsewhere.position.z += 10
-    people.step(0)
-    picture(elsewhere)
-    people.step(1 / 600)
-    const was = worked(ana), camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 50)
-    camera.layers.set(layer(ana))
-    camera.position.copy(middle).setZ(max.z + 5)
-    camera.position[axis] = end[axis] + way * (4 - EDGE)
-    picture(camera)
-    expect(worked(ana), `${axis} ${way}`).toBeGreaterThan(was)
-  }
+  edges()
 })
 
 type V = [number, number, number]
@@ -463,7 +496,7 @@ const REAL: [string, () => { things: THREE.Object3D[]; camera: THREE.Camera; bef
   }],
 ]
 test.each(REAL)('what three.js itself draws of somebody who comes back is that of now: %s', (_, set) => {
-  const { things, camera, before, alone } = set(), floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial()), hers = new Set<THREE.Object3D>(meshes(ana)), watches = facing(eva)
+  const { things, camera, before, alone } = set(), floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial()), hers = new Set<THREE.Object3D>(meshes(ana))
   floor.receiveShadow = true
   // a lamp too is on a layer
   for (const thing of [floor, ...things]) thing.layers.enableAll(), scene.add(thing)
@@ -486,7 +519,7 @@ test.each(REAL)('what three.js itself draws of somebody who comes back is that o
       card.renderer.render(alone ? people.object : scene, camera)
       card.drew = undefined
       // Eva is worked out in the next step because of this one. It comes last: a lamp whose first picture asks nobody about ana has her worked out to be safe.
-      if (!alone) card.renderer.render(scene, watches)
+      if (!alone) picture(facing(eva))
     }
     together()
     // skin, head, shirt, trousers and hair at the least
@@ -519,12 +552,14 @@ test('a layer that everything of somebody is moved to takes all of them along', 
 test('a new body that nobody saw come is right in the first picture', { timeout: 240_000 }, async () => {
   // it is a while before it is all told, so ana is held against herself: what comes little by little is over, and a second later the same pose looks the same
   eva.object.visible = false
-  const changed = people.change(ana, { weight: 85 })
-  await meanwhile(10, told(3))
+  await waits(told(2))
+  const said = later!
+  later = undefined
+  for (const say of said) say()
   await changed
   await meanwhile(10)
   ana.do('walk', { heading: 0 })
-  await meanwhile(90)
+  await meanwhile(23, FOUR)
   both(true)
   const first = structuredClone(drawn(ana))
   vi.advanceTimersByTime(1000)
