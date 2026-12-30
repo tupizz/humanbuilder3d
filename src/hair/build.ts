@@ -11,7 +11,7 @@ import { beard, brows, lashes } from './facial.ts'
 import { placesOf, type Places } from './places.ts'
 import { ribbons, depthOf, weightsBelow, type Depth, type Ribbons } from './geometry.ts'
 import { growHead, hangs } from './grow.ts'
-import { scalpOf } from './scalp.ts'
+import { nape, scalpOf } from './scalp.ts'
 import { spotsOf } from './shelter.ts'
 import { hairSpec, type HairSpec } from './spec.ts'
 import type { Strand } from './strand.ts'
@@ -29,6 +29,9 @@ export interface HairData {
 
 /** triangles of head, brows and lashes together; a beard comes on top. Tied hair shows its whole outline and every lock's way, and needs more. */
 const MOST = 40000, TIED = 49500
+
+/** Share of its shine that hair drawn up from the nape loses. It lies at one slant there, all of it in the band of the shine at once, and brown hair looked nearly white from the side of the lamp. */
+const NAPE = 0.7
 
 const centreOf = (at: Places): V3 => add(at.origin, [0, 0.03, -0.008])
 
@@ -87,7 +90,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
   const browParts = ribbons(strands.brows, { centre, depth: among, weights, close: 0.00008 }), lashParts = lashRibbons(at, strands.lashes, weights)
   const parts = {
-    head: ribbons(strands.head, { most: (spec.cut === 'tied' ? TIED : MOST) - (browParts.indices.length + lashParts.indices.length) / 3, centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', combed: spec.cut !== 'short' && (spec.curl === 'straight' || spec.curl === 'wavy'), loose: isLoose(spec), taut: spec.cut === 'tied' ? 0.16 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly'), ears: (spec.cut === 'medium' || spec.cut === 'long') && spec.curl !== 'coily' ? spotsOf(at.positions, normals, at.isEar) : undefined }),
+    head: ribbons(strands.head, { most: (spec.cut === 'tied' ? TIED : MOST) - (browParts.indices.length + lashParts.indices.length) / 3, centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', combed: spec.cut !== 'short' && (spec.curl === 'straight' || spec.curl === 'wavy'), loose: isLoose(spec), dull: spec.cut === 'tied' ? (p) => NAPE * nape(scalp.local(p)) : undefined, taut: spec.cut === 'tied' ? 0.16 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly'), ears: (spec.cut === 'medium' || spec.cut === 'long') && spec.curl !== 'coily' ? spotsOf(at.positions, normals, at.isEar) : undefined }),
     brows: browParts,
     lashes: lashParts,
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),

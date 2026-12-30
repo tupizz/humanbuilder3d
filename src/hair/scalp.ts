@@ -54,6 +54,12 @@ export interface Scalp {
   comb(q: V3, n: V3, fore?: boolean): V3
   /** distance from the parting line, mm, Infinity without one */
   parting(q: V3): number
+  /** the same with a sign, and also beyond both ends of the line */
+  across(q: V3): number
+  /** 0 where the parting lies open to 1 at its front end, up to which it closes */
+  shut(q: V3): number
+  /** z on the skull where the parting ends, first in front: at the bangs or a centimetre behind the hairline */
+  runs: [number, number]
   whorl: V3
   /** where it is tied */
   tie: V3
@@ -277,6 +283,13 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return q[0] - x
   }
   const parting = (q: V3) => (spec.parting === null || q[1] < 60 || q[2] < -45 || (spec.bangs === 'full' && bangs(q)) ? Infinity : across(q))
+  const runs: [number, number] = [SKULL.front, -45]
+  if (spec.parting !== null) for (; runs[0] > 0; runs[0]--) {
+    const z = runs[0], x = -across([0, 0, z]), q: V3 = [x, SKULL.top * Math.sqrt(Math.max(0, 1 - (x / SKULL.half) ** 2 - (z / SKULL.front) ** 2)), z]
+    if (spec.bangs === 'full' ? inside(q) > 0 && !bangs(q) : inside(q) > 12) break
+  }
+  // Three centimetres to close in: a line that keeps its width to the end leaves a spot of skin the size of a nail there. Counted along the line, for on top of the head `inside` falls once more.
+  const shut = (q: V3) => (spec.parting === null ? 0 : smoothstep(27, 1, runs[0] - q[2]))
 
   const length = kept((q) => {
     if (spec.cut === 'bald') return 6 + 6 * wobble(seed, q[2] / 30)
@@ -349,5 +362,5 @@ export function scalpOf(places: Places, spec: HairSpec, seed: number): Scalp {
     return Math.hypot(...t) < 1e-4 ? normalize(cross(n, [1, 0, 0])) : normalize(t)
   }
 
-  return { local, world, inside, density, rim, length, comb, parting, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
+  return { local, world, inside, density, rim, length, comb, parting, across, shut, runs, whorl, tie, bangs, fold: bared ? bared.fold : () => 0 }
 }

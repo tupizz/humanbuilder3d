@@ -4,6 +4,7 @@ import type { Action, Actions, Doing, Flight, Held, Job, Spot, Target, Vec3 } fr
 import { changePerson, createPerson, type PersonOptions } from '../human/fields.ts'
 import { Mind, placeOf, TICK } from '../human/mind.ts'
 import type { Shared } from '../motion/moves.ts'
+import { liftOf } from '../body/ease.ts'
 import { forward } from '../body/pose.ts'
 import { inverse, rotate } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
@@ -13,7 +14,6 @@ import type { Vec3 as Point } from '../person/vec.ts'
 import { colorCloth, coloursOf } from '../render/cloth.ts'
 import { hairSpec } from '../hair/spec.ts'
 import { figure, replace, type Figure, type Left } from '../viewer/person/figure.ts'
-import { liftOf } from '../viewer/person/pace.ts'
 import type { Near } from '../worker/near.ts'
 import { turnHead } from '../viewer/person/presence.ts'
 import { compiled, drawn } from './compiled.ts'
@@ -378,7 +378,7 @@ export class People {
   private readonly end = new AbortController()
 
   private constructor(options: PeopleOptions) {
-    this.shop = workshop(options, options.progress && ((share) => options.progress!({ part: 'files', share })))
+    this.shop = workshop(options, options.progress && ((share) => options.progress!({ part: 'files', share })), () => { if (this.held) void this.trail(this.held) })
     this.renderer = options.renderer
     this.camera = options.camera
     this.object.name = 'people'
@@ -475,6 +475,8 @@ export class People {
         one.then(({ figure }) => figure.dispose(), () => {})
       }
       await ready
+      // where a finger is followed, whoever comes next will be too
+      if (this.held) this.shop.fit(person)
       tell(key, 'upload', 1)
     }))
   }
@@ -566,7 +568,7 @@ export class People {
         // who was made meanwhile knows better, and hands that have something stay on it
         if (!near || !this.changes.has(human) || this.all.get(human.id) !== human || !hidden.get(human)!.free) return
         hidden.get(human)!.near(near, wish.person)
-        shown = wish
+        shown = near.more ? undefined : wish
       }
     } finally {
       this.trailing = false

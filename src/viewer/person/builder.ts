@@ -9,12 +9,12 @@ import { call, leave, take } from './bench.ts'
 import type { Figure } from './figure.ts'
 
 export type { Built }
-let shop: Workshop | undefined, loaded = 0, loading = (_: number) => {}, broken: Error | undefined, lost = (_: Error) => {}
+let shop: Workshop | undefined, loaded = 0, loading = (_: number) => {}, broken: Error | undefined, lost = (_: Error) => {}, better = () => {}
 /** The files or the worker failed, or somebody could not be made. */
 const lose = (why: unknown) => lost((broken = why instanceof Error ? why : new Error(String(why))))
 
 function open(): Workshop {
-  const opened = workshop({}, (share) => loading((loaded = share)))
+  const opened = workshop({}, (share) => loading((loaded = share)), () => better())
   // whoever asks next may try again
   opened.ready.catch((why) => {
     shop = undefined
@@ -122,8 +122,9 @@ export function wholeBuilder({ ready, near, lids, moves, failed }: Told): { ask(
     // an exact person that came first knows better
     if (stopped || shown === wished) return
     if (answer && shown?.seed === person.seed) settled = false, near(answer, person, hairSpec(person).grey, performance.now() - start)
-    if (answer && wished && wished !== person && wished.seed === person.seed) return follow(wished)
+    if (answer && wished && (answer.more || wished !== person) && wished.seed === person.seed) return follow(wished)
   }
+  better = () => { if (!stopped && !following && wished && wished !== shown && wished.seed === shown?.seed) void follow(wished) }
   return {
     ask(person) {
       wished = person

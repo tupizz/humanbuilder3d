@@ -1,5 +1,7 @@
 /** One person moving, without anything that draws: orders in, a pose out. The clock runs in sixtieths of a second. */
-import type { Pose } from '../body/pose.ts'
+import { EASE as OVER, easing, liftOf } from '../body/ease.ts'
+import { forward, type Pose } from '../body/pose.ts'
+import { inverse, mul, rotate, ry } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import { shared } from '../motion/files.ts'
 import type { Command, Frame } from '../motion/mover.ts'
@@ -8,11 +10,12 @@ import { createRig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Worn } from '../motion/worn.ts'
 import type { Person } from '../person/person.ts'
+import type { Vec3 as Point } from '../person/vec.ts'
 import { createRng } from '../person/rng.ts'
 import type { Action, Actions, Flight, Held, Job, Load, Spot, Target, Vec3 } from './act.ts'
 
 export const TICK = 1 / 60
-const HEAD = bone('head'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const HEAD = bone('head'), PELVIS = bone('pelvis'), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const TAKES: Record<Action, readonly string[]> = { walk: ['to', 'heading', 'speed'], run: ['to', 'heading', 'speed'], turn: ['to'], crouch: ['depth'], stairs: ['direction', 'riser', 'count'], take: ['thing', 'to', 'side'], put: [], stop: [] }
 const PLACES: readonly Taken[] = ['belly', 'shoulder', 'hand']
 /** metres from the goal at which nobody has to go any more, and how much of the way left they walk in a second */
@@ -72,8 +75,10 @@ export class Mind {
   private lies?: Lies
   private share = 1
   private readonly between: Pose = { rotations: [], translation: [0, 0, 0] }
+  /** on their way from how their body before this one stood, and how much of that is left */
+  private over?: { from: ReturnType<typeof easing>; left: number }
 
-  /** `from`: the curves of movement, one set for everybody. `was` is the same person before their body changed: their breath and how they shift their weight go on. */
+  /** `from`: the curves of movement, one set for everybody. `was` is the same person before their body changed: their breath and how they shift their weight go on, and arms and legs leave from where they were. */
   constructor(person: Person, measures: Measures, spot: Spot = {}, from: Shared = shared(), was?: Mind) {
     this.person = person
     this.measures = measures
@@ -82,6 +87,17 @@ export class Mind {
     this.pace = lungs.range(12, 16) / 60
     this.breath = was?.breath ?? lungs.next()
     this.place(spot, was?.mover.time)
+    if (was) this.over = { from: this.leaving(was), left: 1 }
+  }
+
+  /** From the pose of `was`, as this body would hold it at that place of the world. */
+  private leaving(was: Mind): ReturnType<typeof easing> {
+    const [rest, before] = [this.measures.rest as Point[], was.measures.rest as Point[]], old = was.pose(was.share).pose, now = this.now.pose, root = now.rotations[0], back = ry(was.turn - this.turn), stood = forward(rest, old), stands = forward(rest, now)
+    const [x, y, z] = rotate(back, stood.position[PELVIS]), [ox, oy, oz] = rotate(ry(-this.turn), [0, 1, 2].map((k) => was.origin[k] - this.origin[k]) as Point), at = stands.position[PELVIS]
+    const rotations = old.rotations.slice()
+    rotations[0] = root
+    rotations[PELVIS] = mul(inverse(root), back, stood.rotation[PELVIS])
+    return easing({ ...old, rotations }, now, [x + ox - at[0], y + oy + liftOf(before, rest, old) - at[1], z + oz - at[2]])
   }
 
   /** A cut to another place: standing, with nothing left to do. */
@@ -90,7 +106,7 @@ export class Mind {
     if (!Number.isFinite(facing)) throw new TypeError(`facing must be a number of radians, not ${facing}.`)
     if (this.mover?.has) throw new Error('nobody can be put elsewhere with something in their hands: put it down first')
     this.job?.end('interrupted')
-    this.load = this.lay = this.lies = undefined
+    this.load = this.lay = this.lies = this.over = undefined
     this.origin = [...at]
     this.turn = facing
     this.mover = move(createRig(this.measures), this.person, this.from, time)
@@ -322,6 +338,7 @@ export class Mind {
   tick(): void {
     this.job?.follow?.()
     this.breath = (this.breath + TICK * this.pace) % 1
+    if (this.over && (this.over.left -= TICK / OVER) <= 0) this.over = undefined
     this.before = this.now
     this.now = this.mover.advance(TICK, { breath: { phase: this.breath, depth: 1 } })
     const { has } = this.mover
@@ -329,7 +346,7 @@ export class Mind {
     this.lies = has && { at: [...has.at], turn: has.turn ? [...has.turn] : [0, Math.sin(has.yaw / 2), 0, Math.cos(has.yaw / 2)] }
   }
 
-  /** The pose between the last two ticks, and how far the chest is raised. The same object every time. */
+  /** The pose between the last two ticks, and how far the chest is raised. Mostly the same object every time. */
   pose(share: number): { pose: Pose; breath: number } {
     const a = this.before.pose, b = this.now.pose, out = this.between
     this.share = share
@@ -341,7 +358,8 @@ export class Mind {
     })
     for (let k = 0; k < 3; k++) out.translation[k] = a.translation[k] * (1 - share) + b.translation[k] * share
     // each shape is a whole breath in, and the person was made half way
-    return { pose: out, breath: (this.before.breath * (1 - share) + this.now.breath * share) / 2 }
+    const { over } = this, pose = over ? over.from(out, Math.min(1, over.left + ((1 - share) * TICK) / OVER)) : out
+    return { pose, breath: (this.before.breath * (1 - share) + this.now.breath * share) / 2 }
   }
 
   end(): void { this.job?.end('interrupted') }

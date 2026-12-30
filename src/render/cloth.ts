@@ -120,6 +120,11 @@ function woven(color: number, height: Height): ClothMaterial {
   return material
 }
 
+/** What is drawn of a garment close by: `worn` of its `indices`, turned the way it faces where its points lie. */
+export interface Drawn { positions: Float32Array; indices: Uint32Array; worn: Uint32Array }
+/** Corners that the reduced versions may have more of than on the body before, for each a hundredth of all. */
+const ROOM = 0.01
+
 function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skeleton: THREE.Skeleton, ontos: Uint16Array[]) {
   const geometry = new THREE.BufferGeometry(), count = g.positions.length / 3
   const position = new THREE.BufferAttribute(new Float32Array(g.positions), 3).setUsage(THREE.DynamicDrawUsage), normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage)
@@ -130,22 +135,33 @@ function sheet(g: Garment, indices: Uint32Array, material: THREE.Material, skele
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
   boned(geometry, g.skinIndex, g.skinWeight)
   if (ontos.some((onto) => onto.length !== g.positions.length / 3)) throw new Error('The levels were made for clothes of another cut: run tools/levels/bake.ts again.')
-  const lists = [indices, ...reduced(g, indices, ontos)], show = stacked(geometry, lists.map((list) => [list])), parts: (Part | undefined)[] = []
-  let part: Part | undefined
-  const mesh = new THREE.SkinnedMesh(geometry, material), face = facing(g)
+  const cutOf = ({ positions, indices, worn }: Drawn) => { const like = { ...g, positions, indices }; return { like, lists: [worn, ...reduced(like, worn, ontos)], face: facing(like), parts: [] as (Part | undefined)[] } }
+  const own = cutOf({ ...g, worn: indices }), others = new Map<Uint32Array, typeof own>(), stack = stacked(geometry, own.lists.map((list) => [list]), Math.ceil(own.lists.length * (g.indices.length * (1 + ROOM) - indices.length)))
+  let now = own, level: Level = 0, part: Part | undefined
+  const show = (next: Level) => {
+    level = next
+    stack.show(level)
+    part = level && now.lists[level] ? (now.parts[level] ??= partOf(now.like, now.lists[level])) : undefined
+  }
+  const mesh = new THREE.SkinnedMesh(geometry, material)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.bind(skeleton, new THREE.Matrix4())
   return {
     mesh,
     /** the normals of what only another version draws come with the next `move` */
-    show(level: Level) {
+    show,
+    /** Draws the same points with the triangles of somebody else, or with its own again. */
+    drawAs(cut?: Drawn) {
+      if (cut && !others.has(cut.worn)) others.set(cut.worn, cutOf(cut))
+      const next = cut ? others.get(cut.worn)! : own
+      if (next === now || !stack.change(next.lists.map((list) => [list]))) return
+      now = next
       show(level)
-      part = level && lists[level] ? (parts[level] ??= partOf(g, lists[level])) : undefined
     },
     move(cloth: Float32Array, matrices: Float64Array) {
       position.array.set(cloth)
-      face(cloth, matrices, normal.array as Float32Array, part)
+      now.face(cloth, matrices, normal.array as Float32Array, part)
       position.needsUpdate = normal.needsUpdate = true
     },
   }
@@ -176,8 +192,8 @@ function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
   }
 }
 
-/** What the next clothes of the same person go on from: how they moved, the rest they were cut for, and how they lay in the last picture. */
-export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array; lay?: Float32Array }
+/** What the next clothes of the same person go on from: how they moved, the rest they were cut for, how they lay in the last picture, and from which rest they did. */
+export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array; lay?: Float32Array; rest: Float32Array }
 
 /** milliseconds of work on the clothes between two pictures */
 const SLICE = 5
@@ -201,8 +217,8 @@ export interface Clothed extends SkinMesh {
   learn(moves: Moves): void
   /** Whether this pose takes them on their way from how they lay to what they learnt. They have to be worked out in it even if nobody looks, or they would start from there when somebody does. */
   passes(pose: Pose): boolean
-  /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
-  carry(lay: Float32Array, hangs?: { pose: Pose; clothes: Float32Array }): void
+  /** Where both garments lie at rest on a body that was reshaped, shirt first, and whose triangles draw the trousers there. They hang from there as they did. */
+  carry(lay: Float32Array, trousers?: Drawn): void
   /** for `clothe` on the same person; `dispose` then leaves the cloth */
   handOver(): Tailored
 }
@@ -259,7 +275,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     borrowed = true
     learn({ ...before.moves, mean: before.moves.mean.map((v, i) => v + lay[i] - before.cut[i]) })
   }
-  let start = before?.lay, now: Level = 0, bare = false
+  // as far from their rest as the last ones were from theirs: left where those lay, they would bare the skin that they hide, which is not drawn
+  let start = before?.lay?.map((v, i) => v + lay[i] - before.rest[i]), now: Level = 0, bare = false
   /** `skin` works out the skin beneath */
   const laidOn = (skin: (slack: number) => boolean, pose: Pose, weights: Record<string, number>, slack: number): boolean => {
     const settling = since !== undefined
@@ -323,16 +340,16 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       later = setTimeout(soon)
     },
     passes: (pose) => !!start || since !== undefined || (!!stood && turned(stood, pose, BENDING) >= LEFT),
-    carry(to, hangs) {
-      const [from, now] = hangs && learnt ? [learnt(hangs.pose), hangs.clothes] : [lay, to]
-      for (let i = 0; i < to.length; i++) shift[i] = now[i] - from[i]
+    carry(to, as) {
+      trousers.drawAs(as)
+      for (let i = 0; i < to.length; i++) shift[i] = to[i] - lay[i]
       base = to
       share = 1
       since = last = stood = undefined
     },
     handOver() {
       kept = true
-      return { wardrobe: wear, moves: known, cut: lay, lay: laid?.slice() }
+      return { wardrobe: wear, moves: known, cut: lay, lay: laid?.slice(), rest: base }
     },
     dispose() {
       clearTimeout(later)
