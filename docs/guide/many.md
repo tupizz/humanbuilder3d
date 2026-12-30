@@ -160,6 +160,8 @@ console.log(`${(performance.now() - from).toFixed(1)} ms for ${people.humans.siz
 ```
 
 It leaves out the graphics card, so watch the frame rate as well.
+It also leaves out whoever comes back into the picture, because their skin and clothes are worked out while that picture is drawn.
+When a cut brings many people close to the camera at once, that one picture takes longer than the ones after it.
 
 ## Distance
 
@@ -188,8 +190,129 @@ Shadows do not count, whatever lamp casts them.
 All three are the same person, with the same bones and the same clothes, so they go on walking through the change.
 The clothes and the folds of the skin of somebody small are worked out again only when they would be half a pixel off.
 
-People behind the camera are still moved.
 A lighter version saves work in every picture, but no memory and no download.
 With an `OrthographicCamera` everybody stays in the near version.
 
-Crowds are planned.
+## Out of the picture
+
+Whoever no camera sees goes on as before: they walk, arrive, carry things and take stairs, their promises end at the same moment, and `at`, `has` and the bones are up to date.
+What waits is the costly part, which is the folds of the skin, the clothes, the eyelids and the hair that lies on them.
+It is worked out in the first picture that shows them, before they are drawn, so they are right in that picture.
+
+There is nothing to turn on, and these count as seen:
+
+- anybody in the picture of any camera, also of a portrait, a mirror or an `OrthographicCamera`;
+- anybody out of the picture whose shadow may fall into it.
+
+Somebody with `human.object.visible = false` waits too, until you show them again.
+
+People whom you take out of the scene, or whose scene you stop drawing, may go on costing as much as in the picture, because no camera asks for them any more: set `people.object.visible = false` too.
+People in a `BundleGroup` are always worked out.
+
+A shadow map that three.js keeps (`shadow.autoUpdate = false`) or shares between two pictures of one frame shows people outside the first picture as they were last seen.
+Pictures share a map when the same camera object takes both, so use one for each. A mirror may share the map of the picture it is in.
+
+If you read the geometry yourself, for example to export it, to aim a ray at them or to measure a precise box, somebody out of the picture still has the folds and clothes of the last time they were seen.
+In a scene that was never drawn everybody is worked out in every step.
+
+## A crowd
+
+`Crowd` draws a street full of people in two draw calls, whether they are twenty or a thousand.
+They are simpler than the people of `People`.
+There are 24 different ones, adults in T-shirts and long trousers, who stand, set off, walk and stop, and whose faces do not move.
+They look right up to about 140 pixels of the screen tall.
+Nearer than that, use `People`; the same scene can hold both.
+
+The package does not bring these 24 people, because most pages do not need them.
+Make their file once, in a copy of the repository:
+
+```sh
+git clone https://github.com/tupizz/humanbuilder3d
+cd humanbuilder3d
+npm install
+CROWD_ENGINE=. node tools/crowd/build.ts --street --walking --out out/walking
+node tools/crowd/pack.ts out/walking out/street
+```
+
+Put `street.bin` from `out/street` where your page finds it, here in the folder `public`.
+It has 1.2 MB, or 0.7 MB with Brotli.
+`mhr.txt`, `gnm-head.txt`, `data.txt` and `LICENSE-CMU.txt` have to go with it, because the people and their movement come from the work of others.
+
+This is a whole program with 200 people:
+
+```ts
+import { Crowd } from 'humanbuilder3d/crowd'
+import * as THREE from 'three/webgpu'
+
+const renderer = new THREE.WebGPURenderer({ canvas: document.querySelector('canvas')!, antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.setSize(innerWidth, innerHeight)
+renderer.shadowMap.enabled = true
+
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 300)
+scene.background = new THREE.Color('#b9cbd6')
+camera.position.set(0, 9, 0)
+camera.lookAt(0, 0, -36)
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#9b978f' }))
+ground.rotation.x = -Math.PI / 2
+ground.receiveShadow = true
+const sun = new THREE.DirectionalLight('#fff0dc', 3)
+sun.position.set(-50, 90, -10)
+sun.target.position.set(0, 0, -45)
+sun.castShadow = true
+sun.shadow.mapSize.set(4096, 4096)
+Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, far: 220 })
+scene.add(ground, sun, sun.target, new THREE.HemisphereLight('#dfeaf2', '#8d8272', 2))
+
+const crowd = await Crowd.create({ renderer, camera, data: '/street.bin', most: 200 })
+scene.add(crowd.object)
+for (let i = 0; i < 200; i++) {
+  const lane = i % 20
+  crowd.add({ at: [lane * 1.5 - 14.25, 0, -20 - Math.floor(i / 20) * 6], facing: lane % 2 ? 0 : Math.PI, moves: [lane % 3 ? 'walk' : 'stand'], since: Math.random() * 4 })
+}
+
+let last = 0
+renderer.setAnimationLoop((ms) => {
+  crowd.step(Math.min(ms - last, 100) / 1000)
+  last = ms
+  renderer.render(scene, camera)
+})
+```
+
+`most` is how many people there is room for, and `add` throws an error when it is full.
+Without a `person`, each is the next of the 24.
+`since` lets them begin at different moments, so that they do not step together.
+With `camera`, whoever is less than 54 pixels tall is drawn in fewer triangles.
+
+`crowd.step` moves everybody, and whoever came or went shows after it.
+In Node, on a Linux machine that was busy with other work, it took 0.13 ms for 200 people and 0.67 ms for 1,000.
+
+Tell somebody what to do with `play`:
+
+```ts
+const [one] = crowd.people
+crowd.play(one, ['start-left', { clip: 'walk', turns: 4 }, 'stop', 'stand'])
+
+setTimeout(() => crowd.remove(one), 10_000)
+```
+
+The clips of `street.bin` are `stand`, `walk-slow`, `walk`, `walk-fast`, `start-left`, `start-right` and `stop`.
+Each begins when the one before it ends, and the last one goes on.
+Begin a walk with `start-left` or `start-right` and end it with `stop`, or the legs jump.
+
+Whoever walks goes on for ever.
+This brings the people of the example back to the other end:
+
+```ts
+setInterval(() => {
+  for (const one of crowd.people) {
+    const [x, , z] = one.at
+    if (z > -14) crowd.play(one, ['walk'], { at: [x, 0, -80], now: true })
+    if (z < -80) crowd.play(one, ['walk'], { at: [x, 0, -14], now: true })
+  }
+}, 500)
+```
+
+`crowd.dispose()` frees everything the crowd used.
+What `Crowd` is made of, and how to draw it with a renderer of your own, is in [crowd.md](../crowd.md).

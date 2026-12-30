@@ -17,6 +17,7 @@ import { lidded, lidMesh, type Lidded } from '../../render/lidded.ts'
 import { rooted } from '../../render/rooted.ts'
 import { skullOf } from '../../render/light.ts'
 import { isShadow, pixelsPerMeter, tallOf } from '../../render/seen.ts'
+import { sighted } from '../../render/sighted.ts'
 import { skinAttributes } from '../../skin/paint.ts'
 import { createLook } from '../face/look.ts'
 import { tintRoots } from '../hair/wear.ts'
@@ -27,7 +28,7 @@ import type { Hung, Lids } from '../../worker/people.ts'
 /** Lids that learn while somebody looks stay as they are, and go over to what they learnt while the eyes turn this many degrees away, or in the next blink. */
 const LEAVES = 8
 const INSIDE = ['upper', 'lower', 'gums', 'tongue'], THIN = ['tear', 'caruncle', 'hair-lashes']
-const names = Object.keys(LIDS) as Lid[], DEG = Math.PI / 180, HEAD = bone('head')
+const names = Object.keys(LIDS) as Lid[], DEG = Math.PI / 180, HEAD = bone('head'), HIPS = bone('pelvis')
 
 export interface Figure {
   object: THREE.Group
@@ -38,7 +39,7 @@ export interface Figure {
   hair: THREE.Group
   /** hangs in the bone of the head, in the coordinates of the person at rest */
   skull: THREE.Group
-  /** `weights` are those of the breath */
+  /** `weights` are those of the breath. The bones move at once. Skin, clothes and what lies on them wait for a picture that shows this person, or a shadow of theirs. */
   pose(pose: Pose, weights?: Record<string, number>): void
   /** where the eyes point and how far the lids are shut; the turn of the head belongs to the pose */
   look(look: Look): void
@@ -138,6 +139,11 @@ export function figure(built: Built, before?: Left): Figure {
     head.show(next)
     for (const part of small) part.mesh.visible = next < part.gone
   }
+  const sight = sighted(body.mesh.skeleton.bones[HIPS], () => measures.stature)
+  /** whether somebody sees them, so that what changes is worked out at once, and what has waited since nobody did */
+  let shown = true, waits = { shape: false, lids: false }
+  /** Whoever put them away, or the group they are in, does not see them either. */
+  const hidden = () => { for (let o: THREE.Object3D | null = body.object; o; o = o.parent) if (!o.visible) return true; return false }
   /** `work` is told how far skin and clothes may be off, and says whether it did anything */
   const shape = (work: (slack: number) => boolean) => {
     worked = level.now ? level.pixels : Infinity
@@ -146,25 +152,44 @@ export function figure(built: Built, before?: Left): Figure {
     bends.beard?.follow()
     bends.head?.follow()
   }
+  /** Somebody is about to see them: they are worked out for the pose they are in. Their bones and eyes stay as they are: whoever has the scene may have turned one since. */
+  const catchUp = () => {
+    const { shape: skin, lids } = waits
+    waits = { shape: false, lids: false }
+    shown = true
+    if (skin && doing) { const { pose, weights } = doing; shape((slack) => body.refine(pose, weights, slack)) }
+    if (lids && gazed) lidsAt(gazed)
+  }
   // Three.js asks this first of all, each time a camera looks through the scene: the version is right in that very picture, also after a cut and while nobody moves.
   const watch = new THREE.LOD()
   watch.name = 'watch'
+  // every camera asks, also one that draws nothing of them: their shadow may be in its picture
+  watch.layers.test = () => true
+  const parts: THREE.Mesh[] = []
+  body.object.traverse((part) => { if (part instanceof THREE.Mesh) parts.push(part) })
   watch.update = (camera) => {
-    let scene: THREE.Object3D = watch
-    while (scene.parent) scene = scene.parent
-    // without a scene around them they are only compiled
-    if (!renderer || !(scene as THREE.Scene).isScene || isShadow(scene)) return
-    see(camera)
-    const was = level.now
-    choose()
-    if (!doing || (level.now >= was && level.pixels < worked * GROWN)) return
-    // their bones and eyes stay as they are: whoever has the scene may have turned one since
-    const { pose, weights } = doing
-    shape((slack) => body.refine(pose, weights, slack))
-    if (was === 2 && gazed) lidsAt(gazed)
+    let scene: THREE.Object3D = watch, recorded = false
+    while (scene.parent) {
+      scene = scene.parent
+      recorded ||= !!(scene as THREE.BundleGroup).isBundleGroup
+    }
+    if (isShadow(scene)) return
+    // Without a scene around them they are drawn alone, or only compiled, which is no reason for another version. Whoever is recorded in a bundle is drawn by every camera from then on, without being asked again.
+    const alone = !(scene as THREE.Scene).isScene, drawn = parts.some(({ layers }) => layers.test(camera.layers)), seen = sight.looks(camera, drawn, alone || recorded)
+    if (renderer && drawn && !alone) {
+      see(camera)
+      const was = level.now
+      choose()
+      if (level.now < was || level.pixels >= worked * GROWN) waits.shape = true
+      if (level.now < was && was === 2) waits.lids = true
+    }
+    if (seen) catchUp()
   }
   body.object.add(watch)
   body.object.children.unshift(body.object.children.pop()!)
+  // a lamp does not ask: it draws whoever throws a shadow, one mesh after the other, and the first has to bring all of them up to date
+  // The camera that draws comes third. The fourth is that of the lamp, which SunLight does not use, and of which a map in tiles has several.
+  for (const part of parts) part.onBeforeShadow = (_by, _part, lamp) => { if (sight.shades(lamp)) catchUp() }
   // which renderer it is only a mesh is told
   head.mesh.onBeforeRender = (by, scene, camera) => {
     if (isShadow(scene)) return
@@ -217,7 +242,7 @@ export function figure(built: Built, before?: Left): Figure {
       if (!late.share) late = undefined
     }
     const next = names.map((lid) => weights[lid])
-    if (next.some((weight, i) => weight !== shutBy?.[i])) blink(next)
+    if (next.some((weight, i) => weight !== shutBy?.[i])) shown ? blink(next) : (waits.lids = true)
     look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - 9.5 * shut
   }
   const learn = (lids: Lids) => void [...learning(lids)]
@@ -228,13 +253,20 @@ export function figure(built: Built, before?: Left): Figure {
     pose(pose, weights) {
       choose()
       doing = { pose, weights }
-      shape((slack) => body.pose(pose, 0, weights, slack))
+      body.move(pose, 0)
+      waits.shape = true
+      shown = sight.seen() && !hidden()
+      if (shown || dressed?.passes(pose)) catchUp()
     },
     look: gaze,
     learn, learning,
     prepare: () => dressed?.prepare(),
     hang: (hung) => dressed?.hang(hung),
-    wear: (moves) => dressed?.learn(moves),
+    wear(moves) {
+      // they go over to what they learnt from how they lie now
+      catchUp()
+      dressed?.learn(moves)
+    },
     reshape({ shape, hair: places, clothes, hangs }, grey) {
       if (taught) blink(names.map(() => 0))
       Object.assign(measures, shape.measures)
@@ -256,6 +288,8 @@ export function figure(built: Built, before?: Left): Figure {
       if (clothes) dressed?.carry(clothes, hangs)
     },
     handOver() {
+      // the next one goes on from how the clothes of this one lie now
+      catchUp()
       kept = true
       return { look, materials: materials.splice(0), clothes: dressed?.handOver(), hair: grown.handOver(), lids: taught }
     },

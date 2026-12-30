@@ -1,10 +1,10 @@
-/** The package of a street in WebGL 2: two nets, two draw calls, whoever is in it. The people are read with `texelFetch` and `gl_InstanceID` out of the textures of src/crowd/street.ts. Driven by tools/crowd/webgl.ts. */
+/** A street for a page that has a WebGLRenderer: two nets, two draw calls, whoever is in it. The people are read with `texelFetch` and `gl_InstanceID` out of the lists of src/crowd/lists.ts, and the drawing is all in this file. Driven by tools/crowd/webgl.ts. */
 import * as THREE from 'three'
-import { carried, type Net } from '../../../src/crowd/format.ts'
+import { carried, readPerson, type Net } from '../../../src/crowd/format.ts'
+import { CrowdLists, GLSL, openStreet, type Table } from '../../../src/crowd/lists.ts'
 import { clipsOf, type Part, type Spot } from '../../../src/crowd/play.ts'
-import { GLSL, openStreet, type Table } from '../../../src/crowd/street.ts'
-import { lines, street as lanes } from './plan.ts'
-import { directed, set } from './set.ts'
+import { lines, played, street as lanes } from './plan.ts'
+import { set } from './set.ts'
 
 const asked = new URLSearchParams(location.search), get = (n: string, or: string) => asked.get(n) ?? or
 const load = (name: string) => fetch(`/${get('folder', '')}/${name}`)
@@ -24,13 +24,13 @@ renderer.setSize(width, height)
 document.body.append(renderer.domElement)
 renderer.shadowMap.enabled = asked.has('shadow')
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-const { eye, actors } = scene === 'street' ? lanes(street, COUNT, width / height) : lines(street, COUNT, height, +get('tall', '140'), +get('from', '0')), { world, camera } = set(THREE, scene, eye, width / height)
+const { view, actors } = scene === 'street' ? lanes(street, COUNT, width / height) : lines(street, COUNT, height, +get('tall', '140'), +get('from', '0')), { world, camera } = set(THREE, scene, view, width / height)
 // WebGPURenderer maps the tones of the sky too, and this one only those of what is drawn
 world.add(new THREE.Mesh(new THREE.SphereGeometry(390, 16, 8), new THREE.MeshBasicMaterial({ color: world.background as THREE.Color, side: THREE.BackSide })))
 
 const whole = (t: Table<Uint32Array>, two = false) => { const map = new THREE.DataTexture(t.data, t.width, t.height, two ? THREE.RGIntegerFormat : THREE.RedIntegerFormat, THREE.UnsignedIntType); map.internalFormat = two ? 'RG32UI' : 'R32UI'; map.needsUpdate = true; return map }
 const real = (t: Table<Float32Array>) => { const map = new THREE.DataTexture(t.data, t.width, t.height, THREE.RGBAFormat, THREE.FloatType); map.needsUpdate = true; return map }
-const bones = street.bones(COUNT), who = street.who(COUNT), textures = { crowdRows: { value: whole(rows) }, crowdWho: { value: whole(who, true) }, crowdBones: { value: real(bones) }, crowdPaints: { value: real(paints) } }
+const lists = new CrowdLists(street, { most: COUNT, swap: +get('swap', '54') }), { bones, who } = lists, textures = { crowdRows: { value: whole(rows) }, crowdWho: { value: whole(who, true) }, crowdBones: { value: real(bones) }, crowdPaints: { value: real(paints) } }
 const meshes = nets.map((net, line) => {
   const geometry = new THREE.InstancedBufferGeometry(), empty = new THREE.BufferAttribute(new Float32Array(net.carried.length * 3), 3), uniforms = { ...textures, crowdNet: { value: new THREE.Vector4(line, net.first, net.normals, WORDS) } }
   geometry.setIndex(new THREE.BufferAttribute(net.indices, 1))
@@ -55,9 +55,11 @@ const meshes = nets.map((net, line) => {
   return { mesh, geometry }
 })
 
-const choose = directed(actors, eye, height, +get('swap', '54'), bones.data, bones.width * 4)
+const [x, y, z] = view.at, eye = { x, y, z, pixels: height / (2 * Math.tan((view.fov * Math.PI) / 360)) }
+const { to } = played(lists, actors, (seconds) => lists.step(seconds, eye))
 function pose(seconds: number) {
-  choose(seconds).forEach((list, k) => { who.data.set(list, k * who.width * 2); meshes[k].geometry.instanceCount = list.length / 2; meshes[k].mesh.visible = list.length > 0 })
+  to(seconds)
+  meshes.forEach(({ mesh, geometry }, k) => { geometry.instanceCount = lists.counts[k]; mesh.visible = lists.counts[k] > 0 })
   textures.crowdBones.value.needsUpdate = textures.crowdWho.value.needsUpdate = true
 }
 function draw(seconds: number) {
@@ -71,7 +73,7 @@ function draw(seconds: number) {
 /** The same shader in a context of its own and without three.js: where the chip puts every point of everybody at ten moments, read back and held against src/crowd/format.ts and check.json. */
 async function check() {
   const { points, times, people } = (await (await load('check.json')).json()) as { points: number[]; times: number[]; people: { parts: [string, number][]; spot: Spot; places: number[][][] }[] }
-  const g = document.createElement('canvas').getContext('webgl2')!, N = file.people.length, lists = street.bones(N), order = street.who(N), program = g.createProgram()!
+  const g = document.createElement('canvas').getContext('webgl2')!, N = file.people.length, table = street.bones(N), order = street.who(N), read = file.people.map((_, i) => readPerson(file, rows.data.buffer as ArrayBuffer, i)), program = g.createProgram()!
   const shader = (type: number, source: string) => { const s = g.createShader(type)!; g.shaderSource(s, source); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(s)!); g.attachShader(program, s) }
   shader(g.VERTEX_SHADER, `#version 300 es\n${GLSL}\nout vec3 place, facing;\nvoid main() { place = crowdPoint(); facing = crowdFacing(); gl_Position = vec4(crowdPaint(), 1.0); }`)
   shader(g.FRAGMENT_SHADER, '#version 300 es\nvoid main() {}')
@@ -89,7 +91,7 @@ async function check() {
   // the last one is drawn first, so that nobody is where they stand in the list
   nets.forEach((_, k) => { for (let i = 0; i < N; i++) order.data.set([i, N - 1 - i], (k * N + i) * 2) })
   fill(0, 'crowdRows', rows, g.R32UI, g.RED_INTEGER, g.UNSIGNED_INT); fill(1, 'crowdWho', order, g.RG32UI, g.RG_INTEGER, g.UNSIGNED_INT); fill(2, 'crowdPaints', paints, g.RGBA32F, g.RGBA, g.FLOAT)
-  const again = fill(3, 'crowdBones', lists, g.RGBA32F, g.RGBA, g.FLOAT), size = lists.width * 4, seen = { points: 0, metres: 0, degrees: 0, five: 0, fiveMetres: 0, error: 0 }
+  const again = fill(3, 'crowdBones', table, g.RGBA32F, g.RGBA, g.FLOAT), size = table.width * 4, seen = { points: 0, metres: 0, degrees: 0, five: 0, fiveMetres: 0, error: 0 }
   const players = people.map(({ parts, spot }, i) => { const by = clipsOf(file, i); return street.player(i, parts.map(([n, turns]): Part => ({ clip: by.get(n)!, turns })), spot) })
   g.enable(g.RASTERIZER_DISCARD)
   for (const [k, net] of nets.entries()) {
@@ -99,12 +101,12 @@ async function check() {
     g.bindBufferBase(g.TRANSFORM_FEEDBACK_BUFFER, 0, out); g.bufferData(g.TRANSFORM_FEEDBACK_BUFFER, got.byteLength, g.STREAM_READ)
     g.uniform4i(g.getUniformLocation(program, 'crowdNet'), k, net.first, net.normals, WORDS)
     for (const [t, when] of times.entries()) {
-      for (let i = 0; i < N; i++) players[N - 1 - i].write(when, lists.data, i * size)
+      for (let i = 0; i < N; i++) players[N - 1 - i].write(when, table.data, i * size)
       again()
       g.beginTransformFeedback(g.POINTS); g.drawArraysInstanced(g.POINTS, 0, n, N); g.endTransformFeedback()
       g.getBufferSubData(g.TRANSFORM_FEEDBACK_BUFFER, 0, got)
       for (let i = 0; i < N; i++) {
-        const person = N - 1 - i, own = street.people[person].points[k], m = lists.data.subarray(i * size, (i + 1) * size), places = carried(shares, 2, own.positions, m), ways = carried(shares, 2, own.normals, m, true)
+        const person = N - 1 - i, own = read[person].points[k], m = table.data.subarray(i * size, (i + 1) * size), places = carried(shares, 2, own.positions, m), ways = carried(shares, 2, own.normals, m, true)
         for (let v = 0; v < n; v++) {
           const o = (i * n + v) * 6, w = ways.subarray(v * 3, v * 3 + 3), long = Math.hypot(...w) || 1
           seen.points++

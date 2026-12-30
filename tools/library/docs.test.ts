@@ -75,7 +75,7 @@ describe('the public pages', () => {
     const own = (text: string) => text.replace(/`[^`\n]*`|\]\([^)]*\)|https?:\S+/g, ' '), found: string[] = []
     const look = (name: string, text: string) => { for (const [word] of own(text).matchAll(british)) found.push(`${name}: ${word}`) }
     for (const page of [...PAGES.filter((p) => !portuguese(p)), 'LICENSE', 'NOTICE', 'THIRD_PARTY.md', 'site/demo.html']) look(page, read(page))
-    for (const f of readdirSync(join(pack, 'types'), { recursive: true }) as string[]) if (/^(index|human\/(act|fields)|three\/\w+|person\/(url|person))\.d\.ts$/.test(f)) look(f, readFileSync(join(pack, 'types', f), 'utf8').replace(/^declare const SPELLED[^]*?^\}.*$/m, ''))
+    for (const f of readdirSync(join(pack, 'types'), { recursive: true }) as string[]) if (/^(index|human\/(act|fields)|three\/\w+|crowd\/(crowd|lists|data)|person\/(url|person))\.d\.ts$/.test(f)) look(f, readFileSync(join(pack, 'types', f), 'utf8').replace(/^declare const SPELLED[^]*?^\}.*$/m, ''))
     for (const f of readdirSync(join(root, 'examples'), { recursive: true }) as string[]) if (/\.(tsx?|html|js|md)$/.test(f) && !/node_modules|\.next|dist/.test(f)) look(f, read('examples', f))
     expect(found).toEqual([])
   })
