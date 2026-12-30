@@ -1,6 +1,5 @@
 /** Evens out the creases that the bones leave around the shoulder: the skin there keeps its own relief and loses the corners. Behind a knee that is far bent it keeps thigh and calf from passing through each other. */
 import { dot, normalize, sub, type Vec3 } from '../person/vec.ts'
-import { blend } from './pose.ts'
 import { bone, PARENTS } from './skeleton.ts'
 
 /** how far round the joint the skin is evened out, metres, for a shoulder that stands THICK or less from the line of the arm */
@@ -165,6 +164,45 @@ export function relaxed(positions: Float32Array, indices: Uint32Array, rest: Vec
   return area
 }
 
+/**
+ * The 3x4 matrix that takes each vertex to its place, 12 numbers per vertex; the bones of a vertex come heaviest first. `only` names the vertices wanted.
+ * Number by number, because a loop over the twelve takes twice as long.
+ */
+export function blend(m: Float64Array, skinIndex: Uint16Array, skinWeight: Float32Array, only: Uint32Array, out: Float64Array = new Float64Array(skinIndex.length * 3)): Float64Array {
+  for (let i = 0; i < only.length; i++) {
+    const v = only[i] * 4, t = v * 3, first = skinIndex[v] * 12, own = skinWeight[v]
+    let a = own * m[first], b = own * m[first + 1], c = own * m[first + 2], d = own * m[first + 3], e = own * m[first + 4], f = own * m[first + 5], g = own * m[first + 6], h = own * m[first + 7], p = own * m[first + 8], q = own * m[first + 9], r = own * m[first + 10], s = own * m[first + 11]
+    for (let k = v + 1; k < v + 4 && skinWeight[k] > 0; k++) {
+      const w = skinWeight[k], n = skinIndex[k] * 12
+      a += w * m[n]
+      b += w * m[n + 1]
+      c += w * m[n + 2]
+      d += w * m[n + 3]
+      e += w * m[n + 4]
+      f += w * m[n + 5]
+      g += w * m[n + 6]
+      h += w * m[n + 7]
+      p += w * m[n + 8]
+      q += w * m[n + 9]
+      r += w * m[n + 10]
+      s += w * m[n + 11]
+    }
+    out[t] = a
+    out[t + 1] = b
+    out[t + 2] = c
+    out[t + 3] = d
+    out[t + 4] = e
+    out[t + 5] = f
+    out[t + 6] = g
+    out[t + 7] = h
+    out[t + 8] = p
+    out[t + 9] = q
+    out[t + 10] = r
+    out[t + 11] = s
+  }
+  return out
+}
+
 /** How far each arm is up, 0 to 1, and the way from its armpit into the body. */
 const CHEST = bone('spine_03') * 12, UPPER = [bone('upperarm_l') * 12, bone('upperarm_r') * 12]
 const raised = ({ arms }: Relax, m: Float64Array) => arms.map(({ along, joint, top }, i) => {
@@ -211,10 +249,17 @@ export function relax(area: Relax, positions: Float32Array, skinIndex: Uint16Arr
     points = new Float64Array(read.length * 3)
     smoothed = [new Float64Array(points.length), new Float64Array(points.length)]
   }
-  for (let i = 0; i < spread.length; i++) offset[vertex[(i / 3) | 0] * 3 + (i % 3)] += spread[i] * lift[side[(i / 3) | 0]].up
-  for (let i = 0; i < read.length; i++) {
+  for (let i = 0, l = 0; i < vertex.length; i++, l += 3) {
+    const v = vertex[i] * 3, { up } = lift[side[i]]
+    offset[v] += spread[l] * up
+    offset[v + 1] += spread[l + 1] * up
+    offset[v + 2] += spread[l + 2] * up
+  }
+  for (let i = 0, l = 0; i < read.length; i++, l += 3) {
     const v = read[i] * 3, t = v * 4, x = positions[v] + offset[v], y = positions[v + 1] + offset[v + 1], z = positions[v + 2] + offset[v + 2]
-    for (let r = 0; r < 3; r++) points[i * 3 + r] = turns[t + r * 4] * x + turns[t + r * 4 + 1] * y + turns[t + r * 4 + 2] * z + turns[t + r * 4 + 3]
+    points[l] = turns[t] * x + turns[t + 1] * y + turns[t + 2] * z + turns[t + 3]
+    points[l + 1] = turns[t + 4] * x + turns[t + 5] * y + turns[t + 6] * z + turns[t + 7]
+    points[l + 2] = turns[t + 8] * x + turns[t + 9] * y + turns[t + 10] * z + turns[t + 11]
   }
   smoothed[0].set(points)
   const smooth = even(area, smoothed[0], smoothed[1])
