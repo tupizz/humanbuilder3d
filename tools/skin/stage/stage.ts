@@ -40,6 +40,12 @@ export interface Scene {
   /** turns of bones of the first pose, three angles each in degrees about the axes of the world */
   bent?: Record<string, [number, number, number]>
   bald?: boolean
+  /** the skin black and without light, so that all that is left to see is what stands on it and around it */
+  others?: boolean
+  /** the shadow of the key on skin without its colour */
+  grey?: boolean
+  /** the whole scene and the camera turned by so many degrees and moved */
+  carried?: [number, [number, number, number]]
 }
 const next = () => new Promise((done) => requestAnimationFrame(done))
 
@@ -76,7 +82,18 @@ function placeOf({ built, body: { mesh: { skeleton } } }: One, at: string, off: 
 }
 const around = (turn: number, up: number) => new THREE.Vector3(Math.sin(turn * RAD) * Math.cos(up * RAD), Math.sin(up * RAD), Math.cos(turn * RAD) * Math.cos(up * RAD))
 
+/** A ball beside the face, for the shadow on something that is neither person nor floor, and what skin turns into where only the rest counts. */
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.05, 48, 32), new THREE.MeshStandardNodeMaterial({ color: 0xb9b2a6 })), black = new THREE.MeshBasicNodeMaterial({ color: 0 }), dressed = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>()
+ball.receiveShadow = ball.castShadow = true
+const greyed = new Map<THREE.Material, number>()
+const skins = (of: THREE.Object3D) => { const found: THREE.SkinnedMesh[] = []; of.traverse((o) => { if (o instanceof THREE.SkinnedMesh && o.geometry?.hasAttribute('marks')) found.push(o) }); return found }
+
 async function put(s: Scene) {
+  scene.position.set(0, 0, 0)
+  scene.rotation.set(0, 0, 0)
+  scene.updateMatrixWorld(true)
+  for (const [mesh, material] of dressed) mesh.material = material
+  dressed.clear()
   const one = await take(s), { now } = placeOf(one, s.at, s.off), azimuth = s.azimuth ?? 0, turn = s.turn ?? azimuth + KEY.turn
   reframe()
   look(now.toArray() as [number, number, number], s.tall, azimuth)
@@ -91,6 +108,24 @@ async function put(s: Scene) {
   }
   rim.intensity = s.hard ? 0 : full.rim
   scene.environmentIntensity = s.hard ? 0 : full.room
+  if (s.others) {
+    for (const mesh of skins(one.human.object)) { dressed.set(mesh, mesh.material); mesh.material = black }
+    ball.position.copy(now).add(around(turn + 180, 0).multiplyScalar(0.17))
+    scene.add(ball)
+  } else ball.removeFromParent()
+  for (const { material } of skins(one.human.object) as { material: THREE.Material & { under?: number } }[]) if (s.grey ? material.under : greyed.has(material)) {
+    if (s.grey) greyed.set(material, material.under!)
+    material.under = s.grey ? 0 : greyed.get(material)
+    if (!s.grey) greyed.delete(material)
+    material.needsUpdate = true
+  }
+  if (s.carried) {
+    scene.rotation.y = s.carried[0] * RAD
+    scene.position.set(...s.carried[1])
+    scene.updateMatrix()
+    camera.updateMatrix()
+    camera.applyMatrix4(scene.matrix)
+  }
   scene.updateMatrixWorld(true)
   return one
 }
@@ -174,7 +209,7 @@ async function profile(s: Scene, wide: number, shadow: number) {
 }
 
 const stage = {
-  ready: true, renderer, scene, people, humans, put, profile,
+  ready: true, THREE, canvas, camera, look, renderer, scene, people, humans, put, profile,
   backend: () => ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2'),
   programs: () => (renderer.info.memory as unknown as { programs: number }).programs,
   /** after the page has changed its size */
@@ -187,11 +222,25 @@ const stage = {
     return canvas.toDataURL()
   },
   /** vertex buffers of every skin on the stage */
-  buffers: () => [...humans.values()].flatMap(({ human: { object } }) => {
-    const found: number[] = []
-    object.traverse((o) => { if (o instanceof THREE.SkinnedMesh && o.geometry.hasAttribute('marks')) found.push(new Set(Object.values(o.geometry.attributes as Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>).map((a) => ('data' in a ? a.data : a))).size) })
-    return found
-  }),
+  buffers: () => skins(people.object).map((mesh) => new Set(Object.values(mesh.geometry.attributes as Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>).map((a) => ('data' in a ? a.data : a))).size),
+  /** the middle of a picture: its mean colour, the same before the curve of the screen, and how far it is from that of another picture, on average and at most, all from 0 to 255 */
+  async middle(picture: string, other = picture, share = 0.4) {
+    const [a, b] = await Promise.all([picture, other].map(async (address) => {
+      const image = await createImageBitmap(await (await fetch(address)).blob()), w = Math.round(image.width * share), h = Math.round(image.height * share), flat = new OffscreenCanvas(w, h).getContext('2d')!
+      flat.drawImage(image, -(image.width - w) / 2, -(image.height - h) / 2)
+      return flat.getImageData(0, 0, w, h).data
+    }))
+    const sum = [0, 0, 0], light = [0, 0, 0]
+    let mean = 0, most = 0
+    for (let i = 0; i < a.length; i++) if (i % 4 < 3) {
+      const d = Math.abs(a[i] - b[i])
+      sum[i % 4] += a[i] / (a.length / 4)
+      light[i % 4] += (a[i] <= 10 ? a[i] / 3294.6 : ((a[i] / 255 + 0.055) / 1.055) ** 2.4) / (a.length / 4)
+      mean += d / (a.length * 0.75)
+      most = Math.max(most, d)
+    }
+    return { colour: sum.map((v) => +v.toFixed(2)), light: light.map((v) => +v.toFixed(5)), mean: +mean.toFixed(3), most }
+  },
 }
 declare global { interface Window { skin: typeof stage } }
 window.skin = stage
