@@ -49,8 +49,8 @@ const show = ({ id, to, files, film, ...told }: Show, lang: Lang) => {
   return `<section class="show ${id}">${seen}<div><h2>${title}</h2><p>${text}</p><a href="${lang === 'pt' ? '/pt' : ''}${to}">${lang === 'pt' ? 'Como fazer' : 'How to'}</a></div></section>`
 }
 const LIMITS: Record<Lang, string[]> = {
-  en: ['Adults only, from 18 to 90.', 'The renderer must be a <code>WebGPURenderer</code>. It also runs in browsers that only have WebGL 2.', 'Nothing has been measured on a phone yet.', 'Carrying things and crowds are planned, not made.'],
-  pt: ['Só adultos, de 18 a 90 anos.', 'O renderizador precisa ser um <code>WebGPURenderer</code>. Ele também roda em navegadores que só têm WebGL 2.', 'Nada foi medido em celular ainda.', 'Carregar objetos e multidões estão planejados, não feitos.'],
+  en: ['Adults only, from 18 to 90.', 'The renderer must be a <code>WebGPURenderer</code>. It also runs in browsers that only have WebGL 2.', 'Nothing has been measured on a phone yet.', 'Crowds are planned, not made.'],
+  pt: ['Só adultos, de 18 a 90 anos.', 'O renderizador precisa ser um <code>WebGPURenderer</code>. Ele também roda em navegadores que só têm WebGL 2.', 'Nada foi medido em celular ainda.', 'Multidões estão planejadas, não feitas.'],
 }
 const LICENSE: Record<Lang, string> = {
   en: `<p>Our code is under the <a href="${REPO}/blob/main/LICENSE">MIT License</a>. The shape of the body is learned from MHR (Meta) and the shape of the head from GNM Head (Google), both under Apache 2.0. No generated person copies a real one.</p><p>In your product, put the files <code>LICENSE</code> and <code>THIRD_PARTY_NOTICES.txt</code> of the package where people can find them, for example behind a link called Licenses.</p><p>Some movement data comes from the CMU motion capture database. You may use it in a product you sell, but you may not sell the data itself, even converted.</p><p><a href="/licenses">All licenses and credits</a></p>`,

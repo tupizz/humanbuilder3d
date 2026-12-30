@@ -1,6 +1,8 @@
 /** People made by the real workers, without a picture. */
+import { BufferGeometry, type Mesh } from 'three/webgpu'
 import { expect, test, vi } from 'vitest'
-import { createPerson } from '../index.ts'
+import { createPerson, weigh } from '../index.ts'
+import type { Human } from './people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
 
 const soon = <T>(what: Promise<T>, ms = 30_000) => Promise.race([what.then(() => 'came', (why: Error) => why.message), new Promise<string>((no) => setTimeout(() => no('never settled'), ms))])
@@ -58,4 +60,171 @@ test('a page from before the lighter versions, with a worker.js of today, gets i
   expect(made.flatMap(({ said }) => said.map(({ what }) => what)).filter((what) => what === 'levels' || what === 'error')).toEqual([])
   expect(shares.at(-1)).toBe(1)
   warned.mockRestore()
+})
+
+/*
+ * What could go wrong when a body is changed while its owner has something: the box is gone with the old body, or jumps; the new body comes while the box is still in the air;
+ * the promise ends before anything changed, or never; somebody who takes a box while their new body is being made loses it; setting it down counts as broken off, or the change
+ * takes the box away from whoever takes it again at once; of several changes an older one shows; somebody who is removed meanwhile comes back or keeps the promise waiting.
+ */
+const box = { size: [0.34, 0.28, 0.28], mass: 8 } as const, settled = () => new Promise((r) => setTimeout(r, 60))
+async function somebody() {
+  const made: Made[] = [], all = await unseen({ worker: threaded(made) })
+  await all.bring('crouch')
+  return { made, all, ana: await all.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [2, 0, 1], facing: 1 }) }
+}
+type Somebody = Awaited<ReturnType<typeof somebody>>
+const steps = (all: Somebody['all'], seconds: number, each?: () => void) => { for (let i = 0; i < seconds * 60; i++) { all.step(1 / 60); each?.() } }
+const takes = ({ all, ana }: Somebody) => { const job = ana.do('take', { thing: box }); for (let i = 0; i < 1500 && job.status === 'running'; i++) all.step(1 / 60); expect(job.status).toBe('done') }
+/** Sees to it that something never jumps from one picture to the next. */
+const follows = ({ ana }: Somebody) => { let was: readonly number[] | undefined; return () => { const { has } = ana; expect(has?.thing).toBe(box); if (was) expect(Math.hypot(...has!.at.map((v, k) => v - was![k]))).toBeLessThan(0.02); was = has!.at } }
+/** of how many people the workers have said how their clothes hang */
+const hung = ({ made }: Somebody) => made.reduce((n, { said }) => n + said.filter(({ what }) => what === 'hung').length, 0)
+/** Asks for another weight; `ready` waits until the workers have made that body and its clothes. */
+const changed = (some: Somebody, weight: number) => {
+  const { all, ana } = some, is = { over: false }, count = () => hung(some), before = count(), end = all.change(ana, { weight }).then(() => void (is.over = true))
+  return { is, end, ready: async () => { while (count() === before) await new Promise((next) => setTimeout(next, 5)); await settled() } }
+}
+
+test('somebody with a box keeps their body and the box until it is on the floor, and only then has the new one', { timeout: 240_000 }, async () => {
+  const some = await somebody(), { all, ana } = some
+  takes(some)
+  const old = ana.person, [body] = ana.object.children, { is, ready } = changed(some, 95)
+  await ready()
+  steps(all, 3, follows(some))
+  await settled()
+  expect(ana.person).toBe(old)
+  expect(ana.object.children[0]).toBe(body)
+  expect(is.over).toBe(false)
+  const down = ana.do('put')
+  let last: readonly number[] = [], had = true
+  for (let i = 0; i < 1500 && ana.person === old; i++) {
+    const at = ana.at
+    all.step(1 / 60)
+    if (ana.has) { last = ana.has.at; expect(ana.person).toBe(old) }
+    had = !!ana.has
+    expect(Math.hypot(...ana.at.map((v, k) => v - at[k]))).toBeLessThan(0.02)
+  }
+  await settled()
+  expect(had).toBe(false)
+  expect(last[1]).toBeCloseTo(0.14, 2)
+  await expect(down.done).resolves.toBe('done')
+  expect(is.over).toBe(true)
+  expect(ana.person).not.toBe(old)
+  expect(ana.object.children).toHaveLength(1)
+  // and they go on in it
+  takes(some)
+  all.dispose()
+})
+
+test('a box taken while the new body is being made is not lost, nor one that is taken again as soon as it is down', { timeout: 240_000 }, async () => {
+  const some = await somebody(), { all, ana } = some, old = ana.person, { is, ready } = changed(some, 95)
+  takes(some)
+  await ready()
+  steps(all, 1, follows(some))
+  await settled()
+  expect(ana.person).toBe(old)
+  expect(is.over).toBe(false)
+  const down = ana.do('put'), again = down.done.then(() => ana.do('take', { thing: box }))
+  for (let i = 0; i < 900 && down.status === 'running'; i++) { all.step(1 / 60); await Promise.resolve() }
+  expect(down.status).toBe('done')
+  const job = await again
+  expect(ana.person).not.toBe(old)
+  for (let i = 0; i < 1500 && job.status === 'running'; i++) all.step(1 / 60)
+  await settled()
+  expect(job.status).toBe('done')
+  expect(ana.has?.thing).toBe(box)
+  expect(is.over).toBe(true)
+  all.dispose()
+})
+
+test('of several changes that wait for the box only the last shows, and all of them end', { timeout: 240_000 }, async () => {
+  const some = await somebody(), { all, ana } = some
+  takes(some)
+  const seen = new Set<unknown>([ana.person]), first = changed(some, 95)
+  await first.ready()
+  const second = changed(some, 50)
+  await second.ready()
+  steps(all, 0.5, follows(some))
+  expect(seen).toContain(ana.person)
+  ana.do('put')
+  steps(all, 15, () => seen.add(ana.person))
+  await Promise.all([first.end, second.end])
+  seen.add(ana.person)
+  expect(seen.size).toBe(2)
+  expect(weigh(ana.person)).toBeLessThan(60)
+  all.dispose()
+})
+
+test('somebody with empty hands is changed at once, and somebody removed with a box ends the wait', { timeout: 240_000 }, async () => {
+  const some = await somebody(), { all, ana } = some, old = ana.person
+  await all.change(ana, { weight: 80 })
+  expect(ana.person).not.toBe(old)
+  takes(some)
+  const now = ana.person, { end, ready } = changed(some, 60)
+  await ready()
+  all.remove(ana)
+  expect(await soon(end)).toBe('came')
+  expect(ana.person).toBe(now)
+  expect(ana.object.children).toHaveLength(0)
+  all.dispose()
+})
+
+/** where the clothes lie on somebody, metres, as the page draws them before the bones bend them */
+const clothes = ({ object }: Human) => {
+  const out: Float32Array[] = []
+  object.traverse((o) => { const g = (o as Mesh).geometry; if (g?.hasAttribute('rest') && g.hasAttribute('cut')) out.push(g.getAttribute('position').array as Float32Array) })
+  return out
+}
+const apart = (a: Float32Array, b: Float32Array) => { let sum = 0; for (let i = 0; i < a.length; i += 3) sum += Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]); return (3000 * sum) / a.length }
+
+test('whoever waits for the box has the clothes of the new body as they learnt to move, like somebody whose hands were empty', { timeout: 240_000 }, async () => {
+  const some = await somebody(), { all, ana, made } = some, leo = await all.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [4, 0, 1], facing: 1 })
+  await Promise.all([ana.ready, leo.ready])
+  takes(some)
+  const learnt = () => made.reduce((n, { said }) => n + said.filter(({ what }) => what === 'lap').length, 0)
+  /** goes on until the workers have said all there is to say about so many people */
+  const told = async (people: number) => { while (learnt() < people) { all.step(1 / 60); await new Promise((next) => setTimeout(next, 10)) } await settled() }
+  await told(2)
+  const end = Promise.all([all.change(ana, { weight: 95 }), all.change(leo, { weight: 95 })])
+  await told(4)
+  expect(weigh(leo.person)).toBeCloseTo(95, 0)
+  expect(weigh(ana.person)).toBeCloseTo(64, 0)
+  ana.do('put')
+  steps(all, 8)
+  await end
+  await Promise.all([ana.ready, leo.ready])
+  for (let i = 0; i < 40; i++) { all.step(1 / 20); await new Promise((next) => setTimeout(next, 5)) }
+  const [a, b] = [clothes(ana), clothes(leo)]
+  expect(a).toHaveLength(2)
+  for (const i of [0, 1]) expect(apart(a[i], b[i]), 'mm').toBeLessThan(3)
+  all.dispose()
+})
+
+test.each([
+  ['somebody else', (i: number) => [createPerson({ seed: 20 + i })] as const],
+  ['another shirt', (i: number) => [{}, { shirt: ['#7a2e2e', '#54677f', '#2e7a4a'][i] }] as const],
+])('a change that another one took the place of leaves nothing behind while the box is up: %s', { timeout: 240_000 }, async (_, what) => {
+  const some = await somebody(), { all, ana } = some
+  takes(some)
+  const gone = vi.spyOn(BufferGeometry.prototype, 'dispose'), ends: Promise<string>[] = []
+  try {
+    for (let i = 0; i < 3; i++) {
+      const [who, wears] = what(i), before = hung(some)
+      ends.push(soon(all.change(ana, who, wears), 120_000))
+      // each is made before the next is asked for
+      while (hung(some) === before) await new Promise((next) => setTimeout(next, 5))
+      await settled()
+      all.step(1 / 60)
+    }
+    expect(await Promise.all(ends.slice(0, 2))).toEqual(['came', 'came'])
+    // a figure is some fifteen meshes; whoever is not made yet when the next wish comes has none
+    expect(gone.mock.calls.length).toBeGreaterThan(10)
+    expect(ana.has?.thing).toBe(box)
+    ana.do('put')
+    steps(all, 8)
+    expect(await ends[2]).toBe('came')
+    expect(ana.object.children).toHaveLength(1)
+  } finally { gone.mockRestore() }
+  all.dispose()
 })

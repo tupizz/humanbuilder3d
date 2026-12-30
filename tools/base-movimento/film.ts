@@ -4,6 +4,7 @@
  *   node tools/base-movimento/film.ts --join a,b,c <name>   scenes one after the other  ->  out/base-movimento/<name>.mp4
  *   node tools/base-movimento/film.ts <scene> --strip <from> <step>   a dense strip of frames as one picture
  */
+import { rotate } from '../../src/body/quat.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import type { Command, Frame } from '../../src/motion/mover.ts'
@@ -63,6 +64,12 @@ const DONE: [string, number, NonNullable<Scene['act']>['kind'], number, () => Th
   ['shoulder-man', 0, 'lift', 2, BIG, 6, true], ['shoulder-woman', 1, 'lift', 0, SMALL, 6, true], ['shoulder-heavy', 3, 'lift', 2, BIG, 6, true], ['pick-man', 0, 'pick', 0, BALL, 4], ['pick-woman', 1, 'pick', 0, BALL, 4],
 ]
 for (const [name, who, kind, piece, thing, to, up] of DONE) SCENES[name] = { actors: [{ patch: FIVE[who][0], seed: FIVE[who][1] }], script: [], from: 0.2, to, views: [{ ...SIDE, high: up ? 1.05 : undefined }, { azimuth: -38, span: 2.25, high: up ? 1.05 : undefined }], act: { at: 0.5, kind, piece, thing: thing(), up } }
+/** Part E: a box from the floor, a walk with it in both hands, and a stop: a small one of 2 kg and a large one of 15. */
+const LOADED: [string, PersonPatch, number, number][] = [['woman', { sex: 0, age: 33, fat: 0.28, height: 1.64 }, 5, 0], ['lean', { sex: 1, age: 28, fat: 0.13, height: 1.8 }, 1, 2], ['heavy', { sex: 1, age: 45, fat: 0.42, height: 1.72 }, 14, 3], ['short', { sex: 0, age: 25, fat: 0.2, height: 1.5 }, 12, 1], ['old', { sex: 1, age: 75, fat: 0.28, height: 1.7 }, 8, 1]]
+for (const [who, patch, seed, piece] of LOADED) for (const kg of [2, 15]) SCENES[`carry-${who}-${kg}`] = {
+  actors: [{ patch, seed }], script: [[1, { action: 'walk' }], [12.4, { action: 'stop' }]], from: 0.2, to: 15, views: [SIDE, { azimuth: -32, span: 2.25 }],
+  act: { at: 0.4, kind: 'lift', piece, thing: { ...(kg === 2 ? SMALL() : BIG()), mass: kg } },
+}
 /** What the page does with all of it, one thing into the next, beside the engine alone. */
 const PAGE: [PersonPatch, number][] = [[MAN, 1], [{ sex: 0, age: 25, fat: 0.2, height: 1.5 }, 12], [{ sex: 0, age: 68, fat: 0.33, height: 1.6 }, 3], [{ sex: 1, age: 45, fat: 0.42, height: 1.72 }, 14], [{ sex: 1, age: 75, fat: 0.28, height: 1.7 }, 8]]
 PAGE.forEach(([patch, seed], i) => {
@@ -121,7 +128,7 @@ function floorMesh(ground: (x: number, z: number) => number, z0: number, wide: n
 /** A cardboard box with dark seams, or a ball. */
 export function thingMesh(o: Thing): PreviewMesh {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [], c = Math.cos(o.yaw), s = Math.sin(o.yaw), cr = Math.cos(o.roll), sr = Math.sin(o.roll)
-  const put = (x: number, y: number, z: number) => { const a = x * cr - y * sr, b = x * sr + y * cr; positions.push(o.at[0] + a * c + z * s, o.at[1] + b, o.at[2] - a * s + z * c) }
+  const put = (x: number, y: number, z: number) => { if (o.turn) return void positions.push(...rotate(o.turn, [x, y, z]).map((v, k) => v + o.at[k])); const a = x * cr - y * sr, b = x * sr + y * cr; positions.push(o.at[0] + a * c + z * s, o.at[1] + b, o.at[2] - a * s + z * c) }
   const [w, h, d] = o.size.map((v) => v / 2)
   if (o.round) {
     const N = 14, M = 9
@@ -170,7 +177,7 @@ export function* play(name: string, kinds: Performer[], times?: number[], size: 
         for (const a of side.all) a.m.command(scene.script[side.next][1])
         side.next++
       }
-      if (act && i === Math.round(act.at * 60)) for (const a of side.all) (a.m as People).act()
+      if (act && i === Math.round(act.at * 60)) for (const a of side.all) (a.m as People).act(), ((a.m as People).only = undefined)
       for (const a of side.all) a.f = a.m.advance(1 / 60)
     }
     const t = i / 60
