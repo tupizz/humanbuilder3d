@@ -338,17 +338,18 @@ function together(strands: Strand[], shares: number[], low: number): Strand[] {
 
 /** Those with more than `least` within five millimetres, themselves included. */
 function accompanied(strands: Strand[], least: (s: Strand, i: number) => number): Strand[] {
-  const near = 5 * mm, cells = new Map<string, Strand[]>(), cell = (s: Strand, by = [0, 0, 0]) => by.map((d, k) => Math.floor(s.points[k] / near) + d).join()
+  const near = 5 * mm, cells = new Map<number, Strand[]>(), side = 1024
+  const cell = ({ points: [x, y, z] }: Strand) => (Math.floor(x / near) * side + Math.floor(y / near)) * side + Math.floor(z / near)
   for (const s of strands) {
-    const here = cells.get(cell(s))
+    const at = cell(s), here = cells.get(at)
     if (here) here.push(s)
-    else cells.set(cell(s), [s])
+    else cells.set(at, [s])
   }
-  const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z])))
+  const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => (x * side + y) * side + z)))
   return strands.filter((s, i) => {
-    const most = least(s, i)
+    const most = least(s, i), at = cell(s)
     let found = 0
-    for (const by of around) for (const o of cells.get(cell(s, by)) ?? []) if (Math.hypot(o.points[0] - s.points[0], o.points[1] - s.points[1], o.points[2] - s.points[2]) < near && ++found > most) return true
+    for (const by of around) for (const o of cells.get(at + by) ?? []) if (Math.hypot(o.points[0] - s.points[0], o.points[1] - s.points[1], o.points[2] - s.points[2]) < near && ++found > most) return true
     return false
   })
 }

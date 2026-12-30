@@ -623,28 +623,33 @@ function mended(g: Growth, strands: Strand[]): Strand[] {
     if (s.column >= Column.hair || scalp.local([s.points[s.points.length - 3], s.points[s.points.length - 2], s.points[s.points.length - 1]])[2] > -100) return true
     return !kinks(pathOf(s), g.at.chin[1], 0.92, (p) => { const q = scalp.local(p); return Math.abs(q[0]) > 60 && q[1] > -150 })
   })
-  const all = strands.flatMap((s) => (s.column < Column.hair && s.width > 0.001 ? [{ s, path: pathOf(s), local: pathOf(s).map((p) => scalp.local(p)) }] : [])), added: Strand[] = []
+  const hung = (s: Strand, path = pathOf(s)) => ({ s, path, local: path.map((p) => scalp.local(p)) }), all = strands.filter((s) => s.column < Column.hair && s.width > 0.001).map((s) => hung(s)), added: Strand[] = []
   type Hung = (typeof all)[number]
   /** where along a lock, 0..1, it passes a level on its way down */
   const passes = ({ local }: Hung, level: number) => { const i = local.findIndex((b, k) => k > 0 && b[1] <= level && local[k - 1][1] > level); return i < 1 ? undefined : { i, f: (local[i - 1][1] - level) / (local[i - 1][1] - local[i][1]) } }
   const along = (path: V3[], t: number) => { const j = Math.min(path.length - 1.001, t * (path.length - 1)), a = Math.floor(j); return lerpTo(path[a], path[a + 1], j - a) }
-  for (const side of [-1, 1]) for (const level of [70, 55, 40, 25, 10, -5, -20, -35]) {
-    const row = all.flatMap((l) => { const at = passes(l, level); if (!at) return []; const b = lerpTo(l.local[at.i - 1], l.local[at.i], at.f); return b[0] * side > 40 && b[2] > -40 ? [{ l, z: b[2], half: l.s.width * 1000 * 0.8 }] : [] }).sort((a, b) => b.z + b.half - a.z - a.half)
-    let last = row[0]
-    for (const next of row.slice(1)) {
-      const gap = last.z - last.half - next.z - next.half
-      if (gap > 0.3 && gap < 30) {
-        const count = Math.ceil(gap / 9)
-        for (let k = 1; k <= count; k++) {
-          const points = Array.from({ length: 16 }, (_, i) => lerpTo(along(last.l.path, i / 15), along(next.l.path, i / 15), k / (count + 1)))
-          for (const p of points.slice(1)) field.clear(p, 0.002)
-          smooth(points)
-          const s: Strand = { ...last.l.s, points: points.flat(), width: (gap / count + 5) / 2000, column: Column.full, random: lerp(last.l.s.random, next.l.s.random, k / (count + 1)) + 0.1 * (random.next() - 0.5), slack: 0.45 }
-          added.push(s)
-          all.push({ s, path: points, local: points.map((p) => scalp.local(p)) })
+  for (const side of [-1, 1]) {
+    const here = all.filter(({ local }) => local.some((b) => b[0] * side > 40))
+    for (const level of [70, 55, 40, 25, 10, -5, -20, -35]) {
+      const row = here.flatMap((l) => { const at = passes(l, level); if (!at) return []; const b = lerpTo(l.local[at.i - 1], l.local[at.i], at.f); return b[0] * side > 40 && b[2] > -40 ? [{ l, z: b[2], half: l.s.width * 1000 * 0.8 }] : [] }).sort((a, b) => b.z + b.half - a.z - a.half)
+      let last = row[0]
+      for (const next of row.slice(1)) {
+        const gap = last.z - last.half - next.z - next.half
+        if (gap > 0.3 && gap < 30) {
+          const count = Math.ceil(gap / 9)
+          for (let k = 1; k <= count; k++) {
+            const points = Array.from({ length: 16 }, (_, i) => lerpTo(along(last.l.path, i / 15), along(next.l.path, i / 15), k / (count + 1)))
+            for (const p of points.slice(1)) field.clear(p, 0.002)
+            smooth(points)
+            const s: Strand = { ...last.l.s, points: points.flat(), width: (gap / count + 5) / 2000, column: Column.full, random: lerp(last.l.s.random, next.l.s.random, k / (count + 1)) + 0.1 * (random.next() - 0.5), slack: 0.45 }
+            added.push(s)
+            const lock = hung(s, points)
+            here.push(lock)
+            all.push(lock)
+          }
         }
+        if (next.z - next.half < last.z - last.half) last = next
       }
-      if (next.z - next.half < last.z - last.half) last = next
     }
   }
   // What slides off the shoulder to the back comes nearly straight at someone who stands behind, turns its edge there and opens a slit onto the dark side of the hair in front.
