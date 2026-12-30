@@ -160,6 +160,8 @@ console.log(`${(performance.now() - from).toFixed(1)} ms for ${people.humans.siz
 ```
 
 It leaves out the graphics card, so watch the frame rate as well.
+It also leaves out whoever comes back into the picture, because their skin and clothes are worked out while that picture is drawn.
+When a cut brings many people close to the camera at once, that one picture takes longer than the ones after it.
 
 ## Distance
 
@@ -188,8 +190,29 @@ Shadows do not count, whatever lamp casts them.
 All three are the same person, with the same bones and the same clothes, so they go on walking through the change.
 The clothes and the folds of the skin of somebody small are worked out again only when they would be half a pixel off.
 
-People behind the camera are still moved.
 A lighter version saves work in every picture, but no memory and no download.
 With an `OrthographicCamera` everybody stays in the near version.
+
+## Out of the picture
+
+Whoever no camera sees goes on as before: they walk, arrive, carry things and take stairs, their promises end at the same moment, and `at`, `has` and the bones are up to date.
+What waits is the costly part, which is the folds of the skin, the clothes, the eyelids and the hair that lies on them.
+It is worked out in the first picture that shows them, before they are drawn, so they are right in that picture.
+
+There is nothing to turn on, and these count as seen:
+
+- anybody in the picture of any camera, also of a portrait, a mirror or an `OrthographicCamera`;
+- anybody out of the picture whose shadow may fall into it.
+
+Somebody with `human.object.visible = false` waits too, until you show them again.
+
+People whom you take out of the scene, or whose scene you stop drawing, may go on costing as much as in the picture, because no camera asks for them any more: set `people.object.visible = false` too.
+People in a `BundleGroup` are always worked out.
+
+A shadow map that three.js keeps (`shadow.autoUpdate = false`) or shares between two pictures of one frame shows people outside the first picture as they were last seen.
+Pictures share a map when the same camera object takes both, so use one for each. A mirror may share the map of the picture it is in.
+
+If you read the geometry yourself, for example to export it, to aim a ray at them or to measure a precise box, somebody out of the picture still has the folds and clothes of the last time they were seen.
+In a scene that was never drawn everybody is worked out in every step.
 
 Crowds are planned.

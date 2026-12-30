@@ -120,6 +120,7 @@ update(ms: number): void;
 #### people.step
 
 Moves everybody on by some seconds, for games that keep their own time. Use this or `update`, not both.
+Whoever is in no picture goes on like the others, and costs little: their skin, clothes and lids wait for the first picture that shows them or their shadow.
 
 ```ts signature
 step(seconds: number): void;

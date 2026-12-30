@@ -579,7 +579,10 @@ export class People {
     this.step(seconds)
   }
 
-  /** Moves everybody on by some seconds, for games that keep their own time. Use this or `update`, not both. */
+  /**
+   * Moves everybody on by some seconds, for games that keep their own time. Use this or `update`, not both.
+   * Whoever is in no picture goes on like the others, and costs little: their skin, clothes and lids wait for the first picture that shows them or their shadow.
+   */
   step(seconds: number): void {
     this.owed += seconds
     let ticks = Math.floor(this.owed / TICK + 1e-6)

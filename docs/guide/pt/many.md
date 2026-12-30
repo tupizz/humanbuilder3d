@@ -160,6 +160,8 @@ console.log(`${(performance.now() - from).toFixed(1)} ms for ${people.humans.siz
 ```
 
 A placa de vídeo fica de fora dessa conta, então observe também a taxa de quadros.
+Quem volta à imagem também fica de fora, porque a pele e a roupa dessa pessoa são calculadas durante o desenho daquele quadro.
+Quando um corte traz muita gente para perto da câmera de uma vez, esse quadro demora mais do que os seguintes.
 
 ## Distância
 
@@ -188,8 +190,29 @@ As sombras não contam, seja qual for a luz.
 As três são a mesma pessoa, com os mesmos ossos e a mesma roupa, então ela continua andando durante a troca.
 A roupa e as dobras da pele de quem está pequeno só são refeitas quando ficariam meio ponto fora do lugar.
 
-Quem está atrás da câmera continua se movendo.
 A versão mais leve poupa trabalho em cada imagem, mas não poupa memória nem download.
 Com uma `OrthographicCamera`, todos ficam na versão de perto.
+
+## Fora da imagem
+
+Quem nenhuma câmera vê continua como antes: anda, chega, carrega coisas e sobe escadas, as promessas terminam no mesmo instante, e `at`, `has` e os ossos ficam em dia.
+O que espera é a parte cara, ou seja, as dobras da pele, a roupa, as pálpebras e o cabelo que se apoia nelas.
+Ela é calculada no primeiro quadro que mostra a pessoa, antes do desenho, então a pessoa já aparece certa nesse quadro.
+
+Você não precisa ligar nada, e estas pessoas contam como vistas:
+
+- quem está na imagem de qualquer câmera, inclusive de um retrato, de um espelho ou de uma `OrthographicCamera`;
+- quem está fora da imagem, mas pode projetar a sombra dentro dela.
+
+Quem está com `human.object.visible = false` também espera, até você mostrar a pessoa de novo.
+
+Quem você tira da cena, ou está em uma cena que você parou de desenhar, pode continuar custando o mesmo que na imagem, porque nenhuma câmera pergunta mais por essa pessoa: use também `people.object.visible = false`.
+Quem está em um `BundleGroup` é sempre calculado.
+
+Um mapa de sombra que o three.js guarda (`shadow.autoUpdate = false`) ou divide entre duas imagens do mesmo quadro mostra quem está fora da primeira imagem como foi visto pela última vez.
+Duas imagens dividem o mapa quando saem do mesmo objeto de câmera, então use um para cada imagem. Um espelho pode dividir o mapa da imagem em que aparece.
+
+Se você lê a geometria por conta própria, por exemplo para exportar, lançar um raio ou medir uma caixa precisa, quem está fora da imagem ainda tem as dobras e a roupa da última vez em que foi visto.
+Em uma cena que nunca foi desenhada, todos são calculados a cada passo.
 
 Multidões estão nos planos.
