@@ -1,8 +1,11 @@
 #!/bin/sh
 # sh tools/library/try/setup.sh <empty folder outside the repository> : packs the library and installs it, as a stranger would, in every project of examples/ and in some more of this folder.
 # Then: REPO=$PWD node <folder>/drive/drive.mjs    opens every project in a browser and writes pictures and what it found to <folder>/shots
+# STREET=<folder> with the street.bin of docs/crowd.md also opens the pages about a crowd, which are left out without it.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../../.." && pwd); to=${1:?name an empty folder outside the repository}
+[ -z "${STREET:-}" ] || STREET=$(cd "$STREET" && pwd)
+export STREET="${STREET:-}"
 mkdir -p "$to/pack" "$to/shots" "$to/examples"; to=$(cd "$to" && pwd)
 case "$to/" in "$repo"/*) echo 'The folder must lie outside the repository, or its node_modules would help.' >&2; exit 1;; esac
 cp -R "$here"/. "$to"; rm "$to/setup.sh"
@@ -15,7 +18,7 @@ node "$here/pages.ts" "$to/snippets"
 one() { cd "$to/$1" && npm install --no-audit --no-fund --prefer-offline && case $1 in
   examples/html) ;;
   range) npm install --no-save --legacy-peer-deps "$to/pack/humanbuilder3d.tgz";; # its versions of three.js are not all in the range the package allows
-  snippets) mkdir -p public && cp -R node_modules/humanbuilder3d/dist/data node_modules/humanbuilder3d/dist/worker.js public && npx tsc && npx vite build;; # what docs/serving-files.md tells people to copy
+  snippets) mkdir -p public && cp -R node_modules/humanbuilder3d/dist/data node_modules/humanbuilder3d/dist/worker.js public && if [ -n "$STREET" ]; then cp "$STREET/street.bin" public; fi && npx tsc && npx vite build;; # what docs/serving-files.md tells people to copy
   cdn) ;;
   *) npm run build;;
   esac; }

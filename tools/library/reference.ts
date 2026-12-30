@@ -117,6 +117,9 @@ function entry(types: string, file: string): Part[] {
   return out
 }
 
+/** What an entry says itself, and what it hands on by name. */
+const whole = (types: string, file: string) => [...parts(join(types, file)), ...entry(types, file)]
+
 const fence = (code: string, how = 'signature') => `\`\`\`ts${how ? ` ${how}` : ''}\n${code}\n\`\`\``
 const plain = (code: string) => spelled(code).replace(/\/\*\*[^]*?\*\/\n?/g, '').replace(/\n\s*\n/g, '\n').replace(/^ {4}/gm, '  ').replace(/\n\s+$/g, '\n')
 /** Names the code keeps in lists; the page spells them out, or sends the reader to the table where there are many. */
@@ -125,34 +128,41 @@ const oneOf = (names: readonly string[]) => names.map((n) => `'${n}'`).join(' | 
 const spelled = (code: string) => code.replace(/\(typeof (\w+)\)\[number\]/g, (_, list: string) => oneOf(LISTS[list])).replace(/style\?: StyleName/, `style?: string`).replace(/color\?: Color;/, `color?: ${oneOf(valuesOf('hair.color'))};`).replace(/beard\?: Beard;/, `beard?: ${oneOf(valuesOf('hair.beard'))};`)
 const title = ({ code }: { code: string }) => code.match(/^(?:static |readonly |get )*(\w+)/)![1]
 
+/** What the examples call one of them. */
+const CALLED: Record<string, string> = { People: 'people', Human: 'human', Crowd: 'crowd', CrowdLists: 'lists', Someone: 'one' }
 function written(p: Part): string {
   const { text, example } = told(p.about), head = [`### ${p.name}`, text, example && fence(example, '')]
   if (p.kind !== 'class') return [...head, fence(plain(p.kind === 'interface' && p.members.some((m) => m.about) ? p.code.replace(/\/\*\*([^]*?)\*\//g, (_, c: string) => `// ${words(`/**${c}*/`).split('@example')[0].trim().replace(/\n/g, ' ')}`) : p.code))].filter(Boolean).join('\n\n')
   return [...head, ...p.members.filter((m) => !m.code.startsWith('constructor')).flatMap((m) => {
     const { text: about, example: shown } = told(m.about)
-    return [`#### ${p.name === 'People' && m.code.startsWith('static') ? 'People.' : `${p.name === 'People' ? 'people' : 'human'}.`}${title(m)}`, about, fence(m.code), shown && fence(shown, '')]
+    return [`#### ${m.code.startsWith('static') ? p.name : CALLED[p.name]}.${title(m)}`, about, fence(m.code), shown && fence(shown, '')]
   })].filter(Boolean).join('\n\n')
 }
 
+const CROWD = ['Crowd', 'CrowdOptions', 'JoinOptions', 'Move', 'PlayOptions', 'Someone', 'Box'], LISTS_OF_IT = ['CrowdLists', 'ListsOptions', 'Eye', 'openStreet', 'openCrowd', 'CrowdData', 'CrowdNet', 'Table', 'GLSL']
 const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight', 'Load', 'Held']
 export function api(types: string): string {
   const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), start = entry(types, 'early.d.ts').filter((p) => p.name === 'early'), one = (name: string) => [...draws, ...record, ...start].find((p) => p.name === name)!
+  const crowd = [...whole(types, 'crowd/crowd.d.ts'), ...whole(types, 'crowd/lists.d.ts')], ofCrowd = (name: string) => crowd.find((p) => p.name === name)!
   const isThing = (p: Part) => p.kind === 'class' || p.kind === 'function' || p.kind === 'const', used = new Set<string>()
   const section = (name: string, list: Part[]) => { for (const p of list) used.add(p.name); return `## ${name}\n\n${list.map(written).join('\n\n')}` }
   const body = [
     section('People in a scene', ['People', 'Human', 'early', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look'].map(one)),
     section('What people do', LATER.map(one)),
     section('A studio', ['createStudio', 'StudioOptions', 'Studio', 'lamps', 'Lamps', 'room'].map(one)),
+    section('A crowd', CROWD.map(ofCrowd)),
+    section('The lists of a crowd', LISTS_OF_IT.map(ofCrowd)),
     section('The record of a person', record.filter((p) => !LATER.includes(p.name)).sort((a, b) => +isThing(b) - +isThing(a))),
   ]
-  const missing = [...draws, ...record].filter((p) => !used.has(p.name))
+  const missing = [...draws, ...record, ...crowd].filter((p) => !used.has(p.name))
   if (missing.length) throw new Error(`no place in docs/api.md for ${missing.map((p) => p.name).join(', ')}`)
   return `# API
 
 ${NOTE}
 
-\`humanbuilder3d/three\` has everything on this page but \`early\`.
+\`humanbuilder3d/three\` has everything on this page but \`early\` and the crowd.
 \`humanbuilder3d/early\` has only that, and does not load three.js.
+\`humanbuilder3d/crowd\` has the crowd and its lists, and \`humanbuilder3d/crowd/lists\` the lists alone, without three.js.
 \`humanbuilder3d\` has only the record of a person. It draws nothing and also runs in a worker or in Node.
 
 The options of a person, with their ranges, are in [parameters.md](parameters.md).

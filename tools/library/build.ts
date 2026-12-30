@@ -47,6 +47,8 @@ const make = async (input: Record<string, string>, whole: boolean, ...plugins: P
 }
 await make({ worker: 'src/worker/people.ts' }, true)
 await make({ index: 'src/index.ts', early: 'src/early.ts', three: 'src/three/index.ts' }, false, light)
+// by itself, so that whoever does not use it gets the same files as before
+await make({ crowd: 'src/crowd/crowd.ts', 'crowd-lists': 'src/crowd/lists.ts' }, false)
 for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/.test(readFileSync(join(dist, f), 'utf8').slice(-2000))) throw new Error('the worker must stand alone')
 
 // ---- types: only the files that the entries reach
@@ -62,6 +64,7 @@ const kept = new Set<string>(), reach = (file: string) => {
 reach(join(types, 'index.d.ts'))
 reach(join(types, 'early.d.ts'))
 reach(join(types, 'three/index.d.ts'))
+reach(join(types, 'crowd/crowd.d.ts'))
 const sweep = (dir: string) => {
   for (const f of readdirSync(dir)) {
     const path = join(dir, f)
@@ -80,6 +83,8 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
     '.': { types: './types/index.d.ts', default: './dist/index.js' },
     './three': { types: './types/three/index.d.ts', default: './dist/three.js' },
     './early': { types: './types/early.d.ts', default: './dist/early.js' },
+    './crowd': { types: './types/crowd/crowd.d.ts', default: './dist/crowd.js' },
+    './crowd/lists': { types: './types/crowd/lists.d.ts', default: './dist/crowd-lists.js' },
     './worker': './dist/worker.js',
     './data/*': './dist/data/*',
     './package.json': './package.json',
