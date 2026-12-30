@@ -43,7 +43,8 @@ export function scatter(mesh: Surface, keep: (centre: V3, triangle: number) => b
   return { draw, area }
 }
 
-const CELL = 0.008
+/** metres from one point of the grid to the next */
+export const CELL = 0.008
 const REACH = 2
 /** What a cell far from any surface reads: clear of it. */
 const FAR = 0.02

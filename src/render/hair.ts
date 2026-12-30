@@ -53,6 +53,8 @@ interface Fibre {
   /** what `glossOf` and `floorOf` tell */
   gloss: F
   floor: F
+  /** share of the light round the inside that its age leaves */
+  inner: F
   /** 0..1, how near the front of its lock */
   front: F
   /** each hair throws its light a little differently */
@@ -65,6 +67,8 @@ const BEHIND = 0.7
 const AROUND = 1.2
 /** The ends are old and rough, and throw back less than the roots by this share. */
 const WORN = 0.78
+/** What hair has lost of its shine by its age it has lost by this share of the light that goes once round inside. */
+const INNER = 0.54
 /** How much the shine off the surface takes the colour of the hair: white as the light it would make the bright ends look grey. */
 const TINT = 0.25
 /** How far locks are rolled about their own axis, as a tangent, so that one comes out of another along a wedge and not at a square cut. Near the root they lie flat, or one edge would sink into the skin. */
@@ -105,7 +109,7 @@ function scatter(f: Fibre, L: V3, light: V3, open: F, soft: number): V3 {
   const tt = lobe(x.sub(0.07), 0.12).mul(exp(cosPhi.mul(-3.65).sub(3.98))).mul(0.7)
   // Once round inside: the colour of the hair, moved towards the tip.
   const back = color.pow(vec3(float(0.55).div(cosD)))
-  const trt = lobe(x.sub(0.2), 0.34 * soft).mul(exp(cosPhi.mul(17).sub(16.78)).mul(0.5).add(0.12)).mul(0.55)
+  const trt = lobe(x.sub(0.2), 0.34 * soft).mul(exp(cosPhi.mul(17).sub(16.78)).mul(0.5).add(0.12)).mul(0.55).mul(f.inner)
   const nl = dot(f.out, L)
   const facing = smoothstep(-0.3, 0.45, nl)
   const wrap = clamp(nl.add(0.35).div(1.35), 0, 1)
@@ -177,7 +181,7 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   material.blendDst = blended ? THREE.OneMinusSrcAlphaFactor : THREE.ZeroFactor
   material.blendSrcAlpha = THREE.ZeroFactor
   material.blendDstAlpha = THREE.OneFactor
-  const hair = attribute<'vec4'>('hair', 'vec4'), depth = attribute<'vec2'>('depth', 'vec2')
+  const hair = attribute<'vec4'>('hair', 'vec4'), depth = attribute<'vec3'>('depth', 'vec3')
   // `normal` carries the direction of the fibre and `tangent` the way out of the hair, so skinning turns both.
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz
   const view = eye.sub(positionLocal)
@@ -193,7 +197,8 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   const focal = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(1).element(1)
   // Only a camera has pixels to fill. Widened for the map of a lamp, which looks without perspective, a lock would count as thin air.
   const lamp = (cameraProjectionMatrix as unknown as { element(i: number): { element(j: number): F } }).element(3).element(3)
-  const pixel = view.length().mul(2).div(focal.mul(tall)).mul(lamp.oneMinus())
+  // The cameras of a CubeCamera stand on their heads and have a negative one; without its sign taken away no hair would be widened there.
+  const pixel = view.length().mul(2).div(abs(focal).mul(tall)).mul(lamp.oneMinus())
   const rope = step(Column.braid - 0.5, hair.y).mul(step(hair.y, Column.twist + 0.5))
   const ends = soft ? smoothstep(0.35, 0.9, hair.w).mul(step(hair.y, Column.wisp + 0.5)) : float(0)
   const real = abs(hair.x).mul(mix(wide, 1, rope.max(ends))), drawn = real.max(pixel.mul(0.62))
@@ -216,10 +221,10 @@ function ribbonMaterial({ rgb, root, reach, white, grey, gloss, floor, shade, wi
   const N = inside(modelViewMatrix.mul(vec4(tangentLocal, 0)).xyz as V3).normalize()
   const lean = lock.a.sub(128 / 255).mul(Math.PI)
   const over = cross(T, positionViewDirection).normalize()
-  const mean = inside(depth.x as F).mul(shade), less = inside(depth.y as F).mul(shade)
+  const told = inside(depth as V3), mean = told.x.mul(shade), less = told.y.mul(shade), aged = told.z
   material.fibre = {
     tangent: T.mul(cos(lean)).add(over.mul(sin(lean))).normalize().toVar() as V3,
-    out: N as V3, mean, less, gloss: smoothstep(0.35, 0.9, hair.w).mul(-WORN).add(1).mul(gloss), floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
+    out: N as V3, mean, less, gloss: smoothstep(0.35, 0.9, hair.w).mul(WORN).max(aged).oneMinus().mul(gloss), inner: aged.mul(INNER).oneMinus() as F, floor, before: max(mean.sub(less.mul(dot(N, positionViewDirection))), 0).mul(BEHIND).toVar() as F,
     front: lock.g.mul(0.78).add(0.22), shift: lock.b.sub(0.5).mul(0.22),
   }
   material.normalNode = N
@@ -304,7 +309,7 @@ function ribbonGeometry(r: Ribbons) {
   g.setAttribute('normal', new THREE.BufferAttribute(r.tangents, 3))
   g.setAttribute('tangent', new THREE.BufferAttribute(r.mass, 4))
   g.setAttribute('hair', new THREE.BufferAttribute(r.hair, 4))
-  g.setAttribute('depth', new THREE.BufferAttribute(r.depth, 2))
+  g.setAttribute('depth', new THREE.BufferAttribute(r.depth, 3))
   g.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(r.skinIndex, 4))
   g.setAttribute('skinWeight', new THREE.BufferAttribute(r.skinWeight, 4))
   g.setIndex(new THREE.BufferAttribute(r.indices, 1))

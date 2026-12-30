@@ -57,9 +57,10 @@ export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane }
 }
 
-export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Whole {
+/** `roots` paints what the hair leaves on the skin. */
+export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person, roots = paintRoots): Whole {
   const shape = shapeWhole(data, base, plan, person), own = paintSkin(shape.head, person)
-  paintRoots(own, shape.head, person, undefined)
+  roots(own, shape.head, person, undefined)
   return { ...shape, paint: paintWhole(plan, own, shape.head, person, shape.body.positions, palmsOf(data), restJoints(shape.measures)[bone('neck_01')][1]) }
 }
 

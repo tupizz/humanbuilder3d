@@ -5,16 +5,17 @@ import { vertexNormals } from '../person/part.ts'
 import { measure } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
 import { zoneColor } from '../skin/tone/tone.ts'
-import { amongDark, type Rgb } from './color.ts'
+import { amongDark, isLoose, type Rgb } from './color.ts'
 import type { Mips } from './atlas.ts'
 import { beard, brows, lashes } from './facial.ts'
 import { placesOf, type Places } from './places.ts'
 import { ribbons, depthOf, weightsBelow, type Depth, type Ribbons } from './geometry.ts'
 import { growHead, hangs } from './grow.ts'
 import { scalpOf } from './scalp.ts'
+import { spotsOf } from './shelter.ts'
 import { hairSpec, type HairSpec } from './spec.ts'
 import type { Strand } from './strand.ts'
-import { distanceField, scatter, type Surface } from './surface.ts'
+import { CELL, distanceField, scatter, type Surface } from './surface.ts'
 
 export interface HairData {
   spec: HairSpec
@@ -40,6 +41,9 @@ export function lashesOn(person: Person, head: Head): Ribbons {
   return lashRibbons(at, lashes(at, hairSpec(person), person.seed, vertexNormals(at.positions, at.indices)), weightsBelow(measure(person), at.chin[1]))
 }
 
+/** how far the grid goes on behind the back, metres: beyond it nothing is near enough to touch */
+const ROOM = 0.015
+
 export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const spec = hairSpec(person)
   const measures = measure(person)
@@ -49,7 +53,11 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const skin: Surface = { positions: at.positions, indices: at.indices, normals }
   const [, oy] = at.origin
   const long = hangs(spec)
-  const field = distanceField(body, [-0.24, oy - (long ? 0.55 : 0.2), at.origin[2] - 0.24], [0.24, oy + 0.21, at.origin[2] + 0.2])
+  const low = oy - (long ? 0.55 : 0.2), rear = at.origin[2] - 0.24
+  // A back that age has bent or that is heavy stands out further than the head: left out of the grid, long hair would fall through it. Whole cells, so nobody else's hair moves.
+  let back = rear + ROOM
+  if (long) for (let i = 0, P = body.positions; i < P.length; i += 3) if (P[i + 2] < back && P[i + 1] > low && Math.abs(P[i]) < 0.24) back = P[i + 2]
+  const field = distanceField(body, [-0.24, low, rear - CELL * Math.ceil((rear + ROOM - back) / CELL)], [0.24, oy + 0.21, at.origin[2] + 0.2])
 
   const scalpSkin = scatter(skin, (c, t) => {
     return !at.isEar(at.indices[t * 3]) && scalp.inside(scalp.local(c)) > -6
@@ -79,7 +87,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   const close: Depth = (x, y, z, out) => (inBeard(x, y, z, out), void (out[0] = Math.max(out[0], 1.7)))
   const browParts = ribbons(strands.brows, { centre, depth: among, weights, close: 0.00008 }), lashParts = lashRibbons(at, strands.lashes, weights)
   const parts = {
-    head: ribbons(strands.head, { most: (spec.cut === 'tied' ? TIED : MOST) - (browParts.indices.length + lashParts.indices.length) / 3, centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', taut: spec.cut === 'tied' ? 0.16 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly') }),
+    head: ribbons(strands.head, { most: (spec.cut === 'tied' ? TIED : MOST) - (browParts.indices.length + lashParts.indices.length) / 3, centre, depth: depthOf(strands.head, field), weights, close: spec.cut === 'long' && spec.curl !== 'curly' ? (spec.curl === 'wavy' ? 0.0024 : 0.0012) : spec.cut === 'short' && spec.curl === 'curly' ? 0.0005 : spec.style === 'rounded' ? 0.0022 : spec.cut === 'tied' ? 0.0006 : 0.0008, sleek: spec.curl === 'straight' || spec.curl === 'wavy', combed: spec.cut !== 'short' && (spec.curl === 'straight' || spec.curl === 'wavy'), loose: isLoose(spec), taut: spec.cut === 'tied' ? 0.16 : 0, covers: ((spec.cut === 'long' || spec.cut === 'tied') && spec.curl !== 'coily') || (spec.cut === 'medium' && spec.curl === 'curly'), ears: (spec.cut === 'medium' || spec.cut === 'long') && spec.curl !== 'coily' ? spotsOf(at.positions, normals, at.isEar) : undefined }),
     brows: browParts,
     lashes: lashParts,
     beard: ribbons(strands.beard, { centre, depth: close, weights, mixed: true }),

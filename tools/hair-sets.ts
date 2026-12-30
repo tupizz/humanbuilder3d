@@ -29,7 +29,7 @@ const CUTS: PersonPatch[] = [{ sex: 1, hair: { type: 'straight', length: 'short'
 
 /** The cuts of now, each on somebody the seed itself gives that cut, kind and colour of hair. */
 const cuts = (sex: 0 | 1, rows: [number, StyleName][]) => rows.map(([seed, style]) => who(seed, { sex, hair: { style } }))
-const MEN = cuts(1, [[498, 'crop'], [305, 'sidepart'], [532, 'slickback'], [626, 'quiff'], [762, 'curlytop'], [662, 'curtains'], [5441, 'flow'], [851, 'mullet'], [1131, 'twists'], [2748, 'coilfade'], [4766, 'locs'], [875, 'bun']])
+const MEN = cuts(1, [[498, 'crop'], [305, 'sidepart'], [532, 'slickback'], [626, 'quiff'], [762, 'curlytop'], [662, 'curtains'], [5441, 'flow'], [1131, 'twists'], [2748, 'coilfade'], [4766, 'locs'], [875, 'bun']])
 const WOMEN = cuts(0, [[33, 'bob'], [165, 'frenchbob'], [565, 'lob'], [775, 'shag'], [58, 'wolf'], [1403, 'layers'], [171, 'pixie'], [4582, 'bixie'], [120, 'rounded'], [361, 'afro'], [4728, 'cornrows'], [1465, 'hightail']])
 
 /** The cast, the woman in the two cuts she may wear. */

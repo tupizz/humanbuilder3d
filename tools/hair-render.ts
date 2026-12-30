@@ -63,7 +63,7 @@ function past(skull: Skull | undefined, p: V, L: V): number {
 
 /** As in src/render/hair.ts, where they are told. */
 const BEHIND = 0.7, AROUND = 1.2, ROLL = 0.7, ALONG = [0.6, 0.9] as const, OUTLINE = [0.05, 0.4] as const, EDGED = 0.2, BEGINS = 0.08, FADES = 0.03
-const WORN = 0.78, TINT = 0.25
+const WORN = 0.78, INNER = 0.54, TINT = 0.25
 const lobe = (x: number, w: number) => Math.exp((-x * x) / (2 * w * w)) / (w * 2.5066)
 const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
 
@@ -71,7 +71,7 @@ const fresnel = (c: number) => 0.047 + 0.45 * (1 - clamp(c)) ** 5
  * One hair lit from L with the share `open` of the light arriving; adds to out.
  * The curves across the fibre of the second and third path are fitted ones from Karis, "Physically Based Hair Shading in Unreal" (Epic Games, 2016).
  */
-export function fibre(T: V, N: V, V_: V, L: V, light: V, color: V, open: number, thin: number, shift: number, out: V, soft = 1, gloss = 1, floor = 0) {
+export function fibre(T: V, N: V, V_: V, L: V, light: V, color: V, open: number, thin: number, shift: number, out: V, soft = 1, gloss = 1, floor = 0, inner = 1) {
   const sinL = clamp(dot(T, L), -0.999, 0.999), sinV = clamp(dot(T, V_), -0.999, 0.999)
   const cosL = Math.sqrt(1 - sinL * sinL)
   const cosD = Math.max(0.05, Math.cos(Math.abs(Math.asin(sinV) - Math.asin(sinL)) / 2))
@@ -82,7 +82,7 @@ export function fibre(T: V, N: V, V_: V, L: V, light: V, color: V, open: number,
   const r = gloss * lobe(x + 0.14, 0.13 * soft) * half * fresnel(Math.sqrt(clamp(0.5 + 0.5 * dot(V_, L))))
   const h = (1 + half * (0.6 - 0.8 * cosPhi)) * half * 0.6
   const tt = lobe(x - 0.07, 0.12) * Math.exp(-3.65 * cosPhi - 3.98) * 0.7
-  const trt = lobe(x - 0.2, 0.34 * soft) * (Math.exp(17 * cosPhi - 16.78) * 0.5 + 0.12) * 0.55
+  const trt = lobe(x - 0.2, 0.34 * soft) * (Math.exp(17 * cosPhi - 16.78) * 0.5 + 0.12) * 0.55 * inner
   const nl = dot(N, L)
   const facing = step(-0.3, 0.45, nl)
   const wrap = clamp((nl + 0.35) / 1.35)
@@ -212,7 +212,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
 
   const shades = parts.map((p) => shadeOf(p.name, hair!.spec))
   const greys = parts.map((p) => greyOf(p.name, hair!.spec, hair!.spec.grey))
-  // Shadow of everything on the skin.
+  // Shadow of everything on the skin; of the hair where it covers more than the page lets through.
   const S = 1200, span = Math.max(0.45, view.span * 1.2)
   const lamp = eyeAt([view.target[0] + L[0] * 2, view.target[1] + L[1] * 2, view.target[2] + L[2] * 2], view.target, S / span, true)
   const solidMap = new Float32Array(S * S).fill(Infinity), hairMap = new Float32Array(S * S).fill(Infinity)
@@ -235,7 +235,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm * beside : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
   }
   // The samples of a pixel fill in the same order everywhere, as alpha to coverage does on the card.
-  const dither = (i: number, wide: number, n = ss) => (((i % wide % n) * (n + 1) + (((i / wide) | 0) % n) * n * 2) % (n * n) + 0.5) / (n * n)
+  const dither = (i: number, wide: number) => (((i % wide % ss) * (ss + 1) + (((i / wide) | 0) % ss) * ss * 2) % (ss * ss) + 0.5) / (ss * ss)
   // Grain between the few coverages a pixel can hold, as on the page.
   const grain = (i: number, own: number) => {
     const v = ((((i % w) / ss) | 0) * 0.06711056 + ((((i / w) | 0) / ss) | 0) * 0.00583715) % 1
@@ -244,7 +244,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   for (const p of parts) {
     if (p.name !== 'head') continue
     const t = turned(p.ribbons, lamp, 0.5, p.wide, p.soft, hair!.spec.cut === 'tied')
-    raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > dither(i, S, 1)) hairMap[i] = z })
+    raster(t.positions, p.ribbons.indices, lamp, S, S, hairMap, (i, k, u, v, z) => { if (cover(p.ribbons, t.share, k, u, v, 2) > 0.4) hairMap[i] = z })
   }
 
   const depth = new Float32Array(w * h).fill(Infinity)
@@ -269,11 +269,11 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     const d: V = [p[0] - lamp.at[0], p[1] - lamp.at[1], p[2] - lamp.at[2]]
     const x = S / 2 + dot(d, lamp.right) * lamp.focal, y = S / 2 - dot(d, lamp.up) * lamp.focal, z = dot(d, lamp.to)
     let lit = 0
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const u = (x + i * 2.5) | 0, v = (y + j * 2.5) | 0
+    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
+      const u = (x + i) | 0, v = (y + j) | 0
       if (u < 0 || v < 0 || u >= S || v >= S || z < map[v * S + u] + bias) lit++
     }
-    return lit / 9
+    return lit / 49
   }
   for (let i = 0; i < w * h; i++) {
     const px = (((i / w) | 0) / ss | 0) * width + (((i % w) / ss) | 0)
@@ -323,7 +323,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const side = unit([T[1] * V_[2] - T[2] * V_[1], T[2] * V_[0] - T[0] * V_[2], T[0] * V_[1] - T[1] * V_[0]])
         const t0 = unit(T), n0 = unit(N)
         const dir = unit([t0[0] * Math.cos(lean) + side[0] * Math.sin(lean), t0[1] * Math.cos(lean) + side[1] * Math.sin(lean), t0[2] * Math.cos(lean) + side[2] * Math.sin(lean)])
-        const shade = shades[id - 100], mean = shade * (o * r.depth[A * 2] + u * r.depth[B * 2] + v * r.depth[C * 2]), less = shade * (o * r.depth[A * 2 + 1] + u * r.depth[B * 2 + 1] + v * r.depth[C * 2 + 1])
+        const shade = shades[id - 100], mean = shade * (o * r.depth[A * 3] + u * r.depth[B * 3] + v * r.depth[C * 3]), less = shade * (o * r.depth[A * 3 + 1] + u * r.depth[B * 3 + 1] + v * r.depth[C * 3 + 1])
         const lock = r.mass[A * 4 + 3], single = r.hair[A * 4 + 1] === Column.hair
         const along = o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]
         // White hairs are whole hairs; from afar their share is what remains.
@@ -334,11 +334,11 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         const p = clamp(1.12 - 0.3 * lock - 0.35 * (own - 0.5) - 0.07 * along, 0.5, 1.5)
         const reach = grownOut(hair!.spec.top), dye = step(reach * 0.3, reach, along), roots = parts[id - 100].name === 'head' ? hair!.colors.root : color
         const base = color.map((c, k) => { const x = roots[k] + (c - roots[k]) * dye; return (x + (grey[k] - x) * white) ** p }) as V
-        const shine = glossOf(hair!.spec, parts[id - 100].name) * (1 - WORN * step(0.35, 0.9, along)), floor = floorOf(parts[id - 100].name, color)
+        const aged = o * r.depth[A * 3 + 2] + u * r.depth[B * 3 + 2] + v * r.depth[C * 3 + 2], inner = 1 - INNER * aged, shine = glossOf(hair!.spec, parts[id - 100].name) * (1 - Math.max(WORN * step(0.35, 0.9, along), aged)), floor = floorOf(parts[id - 100].name, color)
         const front = 0.22 + 0.78 * near, seenThrough = BEHIND * Math.max(0, mean - less * dot(n0, V_))
         for (const [to, light] of [[L, key], [rimAt, rim]] as const) {
           const seen = past(view.skull, P, to) * (to === L && parts[id - 100].name !== 'head' ? shadowAt(solidMap, P, 0.003) * shadowAt(hairMap, P, 0.003) : 1)
-          if (seen) fibre(dir, n0, V_, to, light.map((v) => v * seen) as V, base, Math.exp(-0.75 * Math.max(0, mean - less * dot(n0, to) - seenThrough)) * front, Math.exp(-mean), (own - 0.5) * 0.22, c, 1, shine, floor)
+          if (seen) fibre(dir, n0, V_, to, light.map((v) => v * seen) as V, base, Math.exp(-0.75 * Math.max(0, mean - less * dot(n0, to) - seenThrough)) * front, Math.exp(-mean), (own - 0.5) * 0.22, c, 1, shine, floor, inner)
         }
         // The room: its light through the hair, and its windows as broad second shines.
         around(n0, turn, ambient)
@@ -346,7 +346,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         for (let k = 0; k < 3; k++) c[k] += (ambient[k] * (base[k] ** 0.85 + floor) * sky) / Math.PI
         for (const { at, light } of panes) {
           const open = past(view.skull, P, at)
-          fibre(dir, n0, V_, at, light.map((x) => x * open) as V, base, sky, Math.exp(-mean), (own - 0.5) * 0.22, c, 1.6, shine, floor)
+          fibre(dir, n0, V_, at, light.map((x) => x * open) as V, base, sky, Math.exp(-mean), (own - 0.5) * 0.22, c, 1.6, shine, floor, inner)
           for (let k = 0; k < 3; k++) c[k] += (light[k] * (1 - open) * base[k] ** 0.6 * front * AROUND) / Math.PI
         }
       }

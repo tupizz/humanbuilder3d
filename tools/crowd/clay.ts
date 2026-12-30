@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { carried, readNets, readPerson, type CrowdFile } from '../../src/crowd/format.ts'
 import { writePng } from '../preview/png.ts'
-import { acts, street } from './stage/plan.ts'
+import { acts, cast, street } from './stage/plan.ts'
 
 const FPS = 30, WORKERS = 4, SWAP = 54, args: string[] = isMainThread ? process.argv.slice(2) : workerData.args
 const [kind, folder, out, amount = '16', people = kind === 'acts' ? '4' : '200', from = '0'] = args
@@ -20,7 +20,7 @@ const size = kind === 'acts' ? { width: 1080, height: 1350 } : { width: 780, hei
 function painter() {
   const { width, height } = size, W = width * 2, H = height * 2, bytes = (name: string) => { const b = readFileSync(join(folder, name)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer }
   const file: CrowdFile = JSON.parse(readFileSync(join(folder, 'crowd.json'), 'utf8')), nets = readNets(file, bytes('net.bin')), rows = bytes('people.bin'), read = file.people.map((_, i) => readPerson(file, rows, i)), moves = new Int16Array(bytes('moves.bin')), joints = read.map((p) => p.joints)
-  const { eye, actors, boxes } = kind === 'acts' ? acts(file, moves, joints, +people, +from) : street(file, moves, joints, +people, width / height)
+  const { eye, actors, boxes } = kind === 'acts' ? acts(cast(file, moves, joints), +people, +from) : street(cast(file, moves, joints), +people, width / height)
   const linear = (v: number) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, paint = file.zones.map((z) => file.paints.indexOf(z === 'forearm' ? 'skin' : z === 'shin' ? 'trousers' : z))
   const ahead = eye.to.map((v, k) => v - eye.at[k]), long = Math.hypot(...ahead), f = ahead.map((v) => v / long), side = Math.hypot(f[0], f[2]), r = [-f[2] / side, 0, f[0] / side], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], zoom = H / 2 / Math.tan((eye.fov * Math.PI) / 360)
   const sun = [-0.42, 0.78, 0.46], bones = new Float32Array(file.bones.length * 12), depth = new Float32Array(W * H), shade = new Uint8Array(W * H), picture = new Float32Array(W * H * 3), simple = actors.map(() => false)
