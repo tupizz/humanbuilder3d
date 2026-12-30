@@ -82,6 +82,8 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     const one = waiting.get(data.id)
     if (!one) return
     if ('made' in data) {
+      // said now: such clothes would stop the picture as soon as somebody crouches
+      if (data.made.outfit && !data.made.outfit.shirt.from.start) return fail('worker.js comes from another version of humanbuilder3d than this page. Copy dist/worker.js and dist/data again, or empty the cache.')
       if (!thinned) {
         thinned = true
         console.warn('humanbuilder3d: worker.js comes from an older version, so people far away are drawn as heavy as those close by. Copy dist/worker.js and dist/data again, or empty the cache.')
