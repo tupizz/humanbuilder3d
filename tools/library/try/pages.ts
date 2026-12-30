@@ -13,7 +13,8 @@ const SOFT = [
 ]
 const to = resolve(process.argv[2]), write = (name: string, text: string) => writeFileSync(join(to, name), text)
 mkdirSync(to, { recursive: true })
-const all = snippets().filter((s) => ['ts', 'tsx'].includes(s.lang)), input = all.map((s, i) => {
+// no package has the people of a crowd: setup.sh is told where they are
+const all = snippets().filter((s) => ['ts', 'tsx'].includes(s.lang) && (process.env.STREET || !program(s).includes('street.bin'))), input = all.map((s, i) => {
   // a component is only a program once somebody shows it
   const shown = s.lang === 'tsx' ? `\nimport { createRoot } from 'react-dom/client'\ncreateRoot(document.body.appendChild(Object.assign(document.createElement('div'), { style: 'height:100vh' }))).render(<Scene />)\nawait new Promise((ok) => setTimeout(ok, 1500))\n` : ''
   write(`${i}.${s.lang}`, program({ ...s, code: s.code + shown }))

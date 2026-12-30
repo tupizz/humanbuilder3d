@@ -123,7 +123,9 @@ export class Crowd {
 
   /**
    * Gets the data of the people, and is ready to add them.
-   * @example const crowd = await Crowd.create({ renderer, camera, data: '/street.bin', most: 200 }); scene.add(crowd.object)
+   * @example
+   * const crowd = await Crowd.create({ renderer, camera, data: '/street.bin', most: 200 })
+   * scene.add(crowd.object)
    */
   static async create(options: CrowdOptions): Promise<Crowd> {
     const { renderer, data } = options ?? {}

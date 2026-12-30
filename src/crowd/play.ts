@@ -144,6 +144,12 @@ export class Player {
   }
 }
 /** A box in the world: its middle, its size and which way it is turned. */
-export interface Box { size: number[]; at: [number, number, number]; yaw: number; /** when the clip began that moved it last */ since: number }
+export interface Box {
+  size: number[]
+  at: [number, number, number]
+  yaw: number
+  /** when the clip began that moved it last */
+  since: number
+}
 /** The clips of a person by name. */
 export const clipsOf = (file: CrowdFile, person: number) => new Map(file.people[person].moves.map((m) => [m.name, m]))

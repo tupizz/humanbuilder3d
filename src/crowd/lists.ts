@@ -67,7 +67,10 @@ export class Someone {
 }
 const placeAt = (player: Player, moment: number) => { const { x, y = 0, z, yaw } = player.spot, { way } = player.at(moment); return { x: x + way * Math.sin(yaw), y, z: z + way * Math.cos(yaw), yaw } }
 
-/** Who is in a crowd, and the lists they are drawn from. They hold what the last `step` left there. */
+/**
+ * Who is in a crowd, and the lists they are drawn from. They hold what the last `step` left there.
+ * @example const lists = new CrowdLists(openStreet(await (await fetch('/street.bin')).arrayBuffer()), { most: 200 })
+ */
 export class CrowdLists {
   readonly data: CrowdData
   readonly most: number
@@ -94,7 +97,7 @@ export class CrowdLists {
     this.counts = new Uint32Array(data.nets.length)
   }
 
-  /** Everybody who is there. */
+  /** Everybody who is there. Whoever stands at place `i` here has line `i` of `bones`. */
   get people(): readonly Someone[] { return this.all }
 
   /** Lets somebody in. They are drawn from the next `step` on. */

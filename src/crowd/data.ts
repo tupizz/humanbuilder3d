@@ -39,8 +39,9 @@ export interface CrowdData {
 }
 const linear = (v: number) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
 
+/** @internal */
 export const readBodies = (file: CrowdFile, rows: ArrayBuffer) => file.people.map((_, i) => readBody(file, rows, i))
-/** The lists of `file`, out of its nets and rows. `player` knows the clips. */
+/** @internal The lists of `file`, out of its nets and rows. `player` knows the clips. */
 export function listed(file: CrowdFile, nets: Net[], all: ArrayBuffer, people: Pick<FarPerson, 'colors'>[], player: CrowdData['player']): CrowdData {
   if (file.carry !== 2) throw new Error(`A crowd is drawn with two bones to a point, and this one has ${file.carry}.`)
   const { zones, paints, row } = file, height = Math.ceil(((row / 4) * people.length) / WIDE), rows = { data: new Uint32Array(height * WIDE), width: WIDE, height }

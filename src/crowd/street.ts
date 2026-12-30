@@ -58,7 +58,7 @@ export function openStreet(bytes: ArrayBuffer): CrowdData {
  * world, `crowdFacing()` the way its surface faces there, and `crowdPaint()` its linear color. The one thing it is not given by a
  * texture is `crowdCarried`, the list of the net, as an attribute of whole numbers.
  */
-export const GLSL = /* glsl */ `
+export const GLSL: string = /* glsl */ `
 uniform highp usampler2D crowdRows, crowdWho;
 uniform highp sampler2D crowdBones, crowdPaints;
 // the line of the net in crowdWho, its \`first\` and its \`normals\`, and the words of a row
