@@ -25,7 +25,7 @@ export function atOnce<T>(work: Generator<void, T>): T {
   for (;;) { const { done, value } = work.next(); if (done) return value }
 }
 
-/** What `from` has at each anchor, three numbers each, for as many as `to` has room for. */
+/** What `from` has at each anchor, three numbers each, for as many as `to` has room for. Points are in single precision, and so are the shares here. */
 function gather({ start, vertex, share }: Anchors, from: Float32Array, to: Float32Array) {
   for (let i = 0, k = 0; i < to.length; i += 3) {
     let x = 0, y = 0, z = 0

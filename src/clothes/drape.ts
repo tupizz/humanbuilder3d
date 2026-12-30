@@ -239,7 +239,7 @@ export function sew(pattern: Pattern, { joined }: Body, goal: Float32Array, hold
   }
   if (overlay) {
     const { triangles, seam, edge, proud } = overlay, over = new Map<number, number>()
-    const add = (v: number, at: number[], under: Anchor, inward: number) => { positions.push(...at.map((c, k) => c - inward * facing[v * 3 + k])); from.push(from[v]); on.push(under); inwards.push(inward); bones.push(bones[v]); band.push(1); return from.length - 1 }
+    const add = (v: number, at: number[], onto: Anchor, inward: number) => { positions.push(...at.map((c, k) => c - inward * facing[v * 3 + k])); from.push(from[v]); on.push(onto); inwards.push(inward); bones.push(bones[v]); band.push(1); return from.length - 1 }
     const copy = (v: number) => { let i = over.get(v); if (i === undefined) over.set(v, (i = add(v, [...q.subarray(v * 3, v * 3 + 3)], [[v, 1]], -proud))); return i }
     for (const v of triangles) indices.push(copy(v))
     // round edges: down to the cloth at the seam, over and in at the neck
