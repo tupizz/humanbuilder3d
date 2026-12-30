@@ -99,6 +99,7 @@ A forehead that went along with the brow would move the hairline, and the seed w
 So the brow goes up alone, and the root of the nose, the hairline, the ears and the eyes stay where they were, within 0.1 mm.
 The wing of the nose goes 0.2 mm with the mouth on average and 0.9 at the most; chin and jaw 0.1 and 0.6 at the most.
 Single locks can still fall in another place, because hair feels for the brow, the cheek and the jaw as it grows.
+A mole can too: it is drawn again when it would lie on the border of a lip or a lid, and those moved. Of 344 moles on 240 heads, 15 lie more than 2 mm from where they were, and four of them more than 2 cm away.
 
 It takes about 0.6 ms more for each person, in Node on a busy Mac, and 0.4 kB of code, compressed.
 
