@@ -9,7 +9,7 @@
  * All pictures go to out/drag-<screen>.json, or to the folder OUT.
  * ALONE=1 keeps the worker that follows a finger from ever being ready, as in the first seconds of the page: then only the stretching answers.
  * CLOTHES=1 looks at the clothes in every picture, which takes milliseconds of each: `far` is how far they are from the skin that they were cut on, millimeters, and `sharp` how much they bend from one triangle to the next, degrees,
- * both for the twentieth of the cloth that has most of it; `jump` is how far the same twentieth moved over the skin from one picture to the next. Trousers under the shirt are left out. A drag fails, and the tool ends with 1, where that is more than what the exact people at both ends of it really wear, as LIMITS says.
+ * both for the twentieth of the cloth that has most of it; `jump` is how far the twentieth that moved most went from one picture to the next, while the skin is taken to stand still: a hem in any direction, and the rest of the cloth in or out, since plain cloth that slides along itself looks the same. Trousers under the shirt bend and jump unseen, and are left out. `limbs` is how far an arm or a leg turned at most from one picture to the next, degrees. A drag fails, and the tool ends with 1, where that is more than what the exact people at both ends of it really wear, as LIMITS says.
  * STORY=usual,heavy,light,old names the rows of drags, each on a page of its own: `usual` are the five above. WHO=belly or WHO=eighty opens the page with somebody else, and GL=1 draws on WebGL 2.
  * MANY=20 drags that often in a row instead, and counts who is alive before and after. FILM=1 writes the page as it was seen beside the pictures.
  */
@@ -38,15 +38,15 @@ const STORIES: Record<string, Drag[]> = {
   usual: USUAL,
   heavy: [soon('weight', 0.9), soon('weight', 0.1), soon('weight', 0.9), soon('height', 0.8), soon('weight', 0.1)],
   light: [soon('height', 0.8), soon('weight', 0.9), soon('another'), soon('weight', 0.9), soon('weight', 0.1), soon('age', 0.8)],
-  old: [soon('age', 0.85), soon('weight', 0.9), soon('weight', 0.1), soon('height', 0.2), soon('age', 0.1)],
+  old: [soon('age', 0.95), soon('weight', 0.9), soon('weight', 0.1), soon('height', 0.2), soon('age', 0.1)],
 }
 /** Who the page opens with, in place of its own first person. */
 const WHO: Record<string, string> = {
   belly: `{seed:11,sex:'male',age:45,height:1.78,weight:105,hair:{style:'crop',type:'wavy',beard:'full'}}`,
   eighty: `{seed:322,sex:'female',age:80,origins:{europe:1},hair:{style:'pixie',type:'wavy'}}`,
 }
-/** millimeters, a share of what the exact clothes have, and millimeters */
-const LIMITS = { far: 12, sharp: 1.25, jump: 12 }
+/** millimeters, a share of what the exact clothes have, millimeters, and degrees in a sixtieth of a second */
+const LIMITS = { far: 12, sharp: 1.25, jump: 12, limbs: 2.5 }
 /** pictures of a second in which the finger is on its way */
 const MOVES = 30, EVERY = 33
 
@@ -68,24 +68,47 @@ function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
   const numbers = new WeakMap<object, number>(), marks = new WeakMap<object, { head: any; crown: number; ears: number[]; soles: number[] }>()
   let count = 0
   const most = (all: Float32Array) => all.sort()[Math.floor(all.length * 0.95)]
-  /** both garments: their meshes, what each point was cut on, and four corners for every edge that can be seen */
-  let looked: { mesh: any; from: any; outer: number; edges: Int32Array }[] = [], lookedAt: unknown, seed: number | undefined, before: Float32Array | undefined, cloth = { far: 0, sharp: 0, jump: 0 }, own = { far: 0, sharp: 0, leap: 0 }, made: Float32Array | undefined, versions = '', drawn = 0
+  /** the outside of a garment: its triangles, four corners for every edge between two of them, and the points where it ends */
+  interface Drawn { triangles: number[]; edges: number[]; hem: Set<number> }
+  /** both garments: their meshes, what each point was cut on, and how they are drawn */
+  let looked: { mesh: any; from: any; outer: number; drawn: Drawn }[] = [], lookedAt: unknown, seed: number | undefined, before: Float32Array | undefined, cloth = { far: 0, sharp: 0, jump: 0 }, own = { far: 0, sharp: 0, leap: 0 }, made: Float32Array | undefined, versions = '', drawn = 0
   /** the twentieth of all points that is furthest, millimeters */
   const length = (all: Float32Array) => most(Float32Array.from({ length: all.length / 3 }, (_, v) => 1000 * Math.hypot(all[v * 3], all[v * 3 + 1], all[v * 3 + 2])))
-  /** from the skin that each point of the cloth was cut on to where it is, and how much the cloth bends */
+  /** millimeters from one picture to the next, over the skin; `ways` tells in which direction each point is seen to move */
+  const jumped = (now: Float32Array, then: Float32Array, ways: Float32Array) => {
+    const all: number[] = []
+    for (let v = 0; v < now.length; v += 3) {
+      const x = now[v] - then[v], y = now[v + 1] - then[v + 1], z = now[v + 2] - then[v + 2]
+      if (ways[v] === ANY) all.push(1000 * Math.hypot(x, y, z))
+      else if (ways[v] !== NONE) all.push(1000 * Math.abs(x * ways[v] + y * ways[v + 1] + z * ways[v + 2]))
+    }
+    return most(Float32Array.from(all))
+  }
+  const ANY = 2, NONE = 3
+  /** from the skin that each point of the cloth was cut on to where it is, how much the cloth bends, and where each point faces */
   const measured = (skin: Float32Array, cloth: Float32Array[]) => {
-    const gaps = new Float32Array(looked.reduce((n, { outer }) => n + outer * 3, 0)), bends: number[] = []
+    const gaps = new Float32Array(looked.reduce((n, { outer }) => n + outer * 3, 0)), ways = new Float32Array(gaps.length), bends: number[] = []
     let at = 0, hem = Infinity
     for (let v = 1; v < looked[0].outer * 3; v += 3) hem = Math.min(hem, cloth[0][v])
     // the waist of the trousers lies in folds under the shirt, and how much of it is drawn is not the same for everybody
     const covered = (p: Float32Array, v: number) => p[v * 3 + 1] > hem + 0.05
-    looked.forEach(({ from: { start, vertex, share }, outer, edges }, i) => {
+    looked.forEach(({ from: { start, vertex, share }, outer, drawn: { triangles, edges, hem: ends } }, i) => {
       const p = cloth[i], face = (a: number, b: number, c: number) => {
         const ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2], vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1
         return [x / l, y / l, z / l]
       }
       for (let v = 0; v < outer * 3; v++) gaps[at + v] = p[v]
       for (let v = 0; v < outer; v++) for (let i = start[v]; i < start[v + 1]; i++) for (let k = 0; k < 3; k++) gaps[at + v * 3 + k] -= share[i] * skin[vertex[i] * 3 + k]
+      for (let t = 0; t < triangles.length; t += 3) {
+        const n = face(triangles[t], triangles[t + 1], triangles[t + 2])
+        for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) ways[at + triangles[t + c] * 3 + k] += n[k]
+      }
+      for (let v = 0; v < outer; v++) {
+        const w = at + v * 3, l = Math.hypot(ways[w], ways[w + 1], ways[w + 2])
+        if (!l || (i && covered(p, v))) ways[w] = NONE
+        else if (ends.has(v)) ways[w] = ANY
+        else for (let k = 0; k < 3; k++) ways[w + k] /= l
+      }
       at += outer * 3
       for (let e = 0; e < edges.length; e += 4) {
         if (i && covered(p, edges[e])) continue
@@ -93,18 +116,27 @@ function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
         bends.push((Math.acos(Math.min(1, Math.max(-1, m[0] * n[0] + m[1] * n[1] + m[2] * n[2]))) * 180) / Math.PI)
       }
     })
-    return { gaps, sharp: most(Float32Array.from(bends)) }
+    return { gaps, ways, sharp: most(Float32Array.from(bends)) }
   }
-  const edgesOf = (index: Uint32Array, outer: number) => {
-    const third = new Map<number, number>(), edges: number[] = []
+  const drawnAs = (index: Uint32Array, outer: number): Drawn => {
+    const third = new Map<number, number>(), triangles: number[] = [], edges: number[] = [], open = new Set<number>()
     for (let t = 0; t < index.length; t += 3) if (Math.max(index[t], index[t + 1], index[t + 2]) < outer) for (let k = 0; k < 3; k++) {
       const a = index[t + k], b = index[t + ((k + 1) % 3)], c = index[t + ((k + 2) % 3)], other = third.get(b * 1e5 + a)
-      if (other !== undefined) edges.push(a, b, c, other)
+      triangles.push(a)
+      if (other === undefined) open.add(a * 1e5 + b)
+      else edges.push(a, b, c, other), open.delete(b * 1e5 + a)
       third.set(a * 1e5 + b, c)
     }
-    return Int32Array.from(edges)
+    return { triangles, edges, hem: new Set([...open].flatMap((edge) => [Math.floor(edge / 1e5), edge % 1e5])) }
   }
   const drawnOf = () => looked[1].mesh.geometry.index.version
+  /** how far arms and legs turned since the last picture, degrees */
+  let held: number[][] | undefined
+  const turned = ({ skeleton }: any): number => {
+    const now: number[][] = skeleton.bones.filter(({ name }: any) => /^(upperarm|lowerarm|thigh|calf)_[lr]$/.test(name)).map(({ quaternion: q }: any) => [q.x, q.y, q.z, q.w]), then = held
+    held = now
+    return then ? Math.max(...now.map((q, i) => (2 * Math.acos(Math.min(1, Math.abs(q.reduce((sum, v, k) => sum + v * then[i][k], 0)))) * 180) / Math.PI)) : 0
+  }
   const lookAt = ({ built, body: { mesh: skin } }: any, object: any): typeof cloth & { own: typeof own } => {
     if (lookedAt !== built) {
       // nobody else's clothes are where these were
@@ -112,11 +144,11 @@ function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
       seed = built.person.seed
       lookedAt = built
       const { shirt, trousers, worn } = built.outfit, meshes = object.children.filter((o: any) => o.isSkinnedMesh && o.geometry.hasAttribute('rest') && o.geometry.hasAttribute('cut'))
-      looked = [[shirt, shirt.indices], [trousers, worn]].map(([g, index], i) => ({ mesh: meshes[i], from: g.from, outer: g.outer, edges: edgesOf(index, g.outer) }))
+      looked = [[shirt, shirt.indices], [trousers, worn]].map(([g, index], i) => ({ mesh: meshes[i], from: g.from, outer: g.outer, drawn: drawnAs(index, g.outer) }))
       // what they really wear, before a finger gives this body another shape
-      const { gaps, sharp } = measured(built.whole.body.positions, [shirt.positions, trousers.positions])
+      const { gaps, ways, sharp } = measured(built.whole.body.positions, [shirt.positions, trousers.positions])
       drawn = drawnOf()
-      own = { far: length(gaps), sharp, leap: made ? length(gaps.map((v, i) => v - made![i])) : 0 }
+      own = { far: length(gaps), sharp, leap: made ? jumped(gaps, made, ways) : 0 }
       made = gaps
     }
     const now = [count, skin, ...looked.map(({ mesh }) => mesh)].map((one: any) => one.geometry?.getAttribute('position').version ?? one).join()
@@ -125,10 +157,10 @@ function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
     // the trousers may be drawn with other triangles meanwhile: the versions are one after the other, the full one first
     if (drawn !== (drawn = drawnOf())) {
       const { mesh, outer } = looked[1], { index, drawRange } = mesh.geometry
-      looked[1].edges = edgesOf(index.array.subarray(0, drawRange.start || drawRange.count), outer)
+      looked[1].drawn = drawnAs(index.array.subarray(0, drawRange.start || drawRange.count), outer)
     }
-    const place = (mesh: any): Float32Array => mesh.geometry.getAttribute('position').array, { gaps, sharp } = measured(place(skin), looked.map(({ mesh }) => place(mesh)))
-    cloth = { far: length(gaps), sharp, jump: before ? length(gaps.map((v, i) => v - before![i])) : 0 }
+    const place = (mesh: any): Float32Array => mesh.geometry.getAttribute('position').array, { gaps, ways, sharp } = measured(place(skin), looked.map(({ mesh }) => place(mesh)))
+    cloth = { far: length(gaps), sharp, jump: before ? jumped(gaps, before, ways) : 0 }
     before = gaps
     return { ...cloth, own }
   }
@@ -157,13 +189,13 @@ function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
         marks.set(built, { head, crown, ears: [beside(1), beside(-1)], soles: [1, -1].map((side) => best(mesh, (x, y) => (x * side > 0 ? -y : -Infinity))) })
       }
       const { head, crown, ears, soles } = marks.get(built)!, place = (of: any, v: number) => of.localToWorld(of.getVertexPosition(v, of.position.clone())), [left, right] = ears.map((v) => place(head, v))
-      const picture = { at, sent, done: 0, who: numbers.get(built), body: mesh.geometry.getAttribute('position').version, top: place(head, crown).y, sole: Math.min(...soles.map((v) => place(mesh, v).y)), face: left.distanceTo(right), up: group.scale.y, side: group.scale.x, ...(clothes && { cloth: lookAt(one, object) }) }
+      const picture = { at, sent, done: 0, who: numbers.get(built), body: mesh.geometry.getAttribute('position').version, top: place(head, crown).y, sole: Math.min(...soles.map((v) => place(mesh, v).y)), face: left.distanceTo(right), up: group.scale.y, side: group.scale.x, ...(clothes && { cloth: { ...lookAt(one, object), limbs: turned(mesh) } }) }
       seen.pictures.push(picture)
       void renderer.backend.device?.queue.onSubmittedWorkDone().then(() => void (picture.done = performance.now()))
     }
   }, 5)
 }
-interface Picture { at: number; sent: number; done: number; /** which exact person, and which shape of them */ who: number; body: number; top: number; sole: number; face: number; up: number; side: number; cloth?: { far: number; sharp: number; jump: number; own: { far: number; sharp: number; leap: number } } }
+interface Picture { at: number; sent: number; done: number; /** which exact person, and which shape of them */ who: number; body: number; top: number; sole: number; face: number; up: number; side: number; cloth?: { far: number; sharp: number; jump: number; limbs: number; own: { far: number; sharp: number; leap: number } } }
 interface Seen { asked: { at: number; heard: number; id: string; value: number }[]; ups: number[]; pictures: Picture[]; makes: number; forgets: number }
 type Point = { x: number; y: number }
 
@@ -217,10 +249,12 @@ function clothesOf(name: string, { pictures }: Seen): string {
   const leap = Math.max(...all.map(({ own }, i) => (i && pictures[i].who !== pictures[i - 1].who ? own.leap : 0)))
   const first = pictures.findIndex(({ who, body }, i) => i && (who !== pictures[i - 1].who || (body && !pictures[i - 1].body)))
   const jumps = all.some(({ jump }, i) => jump > LIMITS.jump + (i === first ? leap : 0))
-  const wrong = [top('far') > most('far') + LIMITS.far && 'FAR FROM THE SKIN', top('sharp') > most('sharp') * LIMITS.sharp && 'CRUMPLED', jumps && 'JUMPS'].filter(Boolean)
+  // somebody else stands in a way of their own
+  const flung = name !== 'somebody else' && all.some(({ limbs }, i) => i && limbs > LIMITS.limbs * Math.max(1, ((pictures[i].at - pictures[i - 1].at) * 60) / 1000))
+  const wrong = [top('far') > most('far') + LIMITS.far && 'FAR FROM THE SKIN', top('sharp') > most('sharp') * LIMITS.sharp && 'CRUMPLED', jumps && 'JUMPS', flung && 'LIMBS JUMP'].filter(Boolean)
   failed ||= wrong.length > 0
   const say = (key: 'far' | 'sharp') => `${key} ${top(key).toFixed(1)}, at the end ${all.at(-1)![key].toFixed(1)}, exact ${most(key).toFixed(1)}`
-  return `${name.padEnd(20)}  clothes: ${say('far')} | ${say('sharp')} | jump ${top('jump').toFixed(1)}, exact ${leap.toFixed(1)} | ${wrong.join(', ') || 'whole and smooth'}`
+  return `${name.padEnd(20)}  clothes: ${say('far')} | ${say('sharp')} | jump ${top('jump').toFixed(1)}, exact ${leap.toFixed(1)} | limbs ${Math.max(...all.slice(1).map(({ limbs }) => limbs)).toFixed(1)} | ${wrong.join(', ') || 'whole and smooth'}`
 }
 const ms = (v = NaN) => (Number.isFinite(v) ? v.toFixed(0) : '-').padStart(6), mm = (v: number) => (v * 1000).toFixed(1).padStart(6)
 try {

@@ -27,8 +27,8 @@ export interface Near {
 const APART = 0.012, HEARD = 6
 
 interface Carried { from: Float32Array; on: Uint16Array; share: Float32Array }
-/** the clothes of whoever is held, what the points of each garment listen to, shirt first, where that skin was under the clothes that were asked about, and how the cloth hangs together */
-interface Worn { from: Fitted; anchors: Anchors[]; under: WeakMap<Fitted, Float32Array>; net: Net }
+/** the clothes of whoever is held, where the numbers of the trousers begin and how high their legs do, what the points of each garment listen to, shirt first, where that skin was under the clothes that were asked about, and how the cloth hangs together */
+interface Worn { from: Fitted; trousers: number; fork: number; anchors: Anchors[]; under: WeakMap<Fitted, Float32Array>; net: Net }
 /** `skin` is the body, the head and the shirt, which hair lies on alike */
 export interface Held { skin: Float32Array; points: Uint32Array; hair: Partial<Record<HairPart, Carried>>; clothes?: Worn }
 
@@ -65,7 +65,7 @@ function addSkin(to: Float32Array<ArrayBuffer>, anchors: Anchors[], skin: Float3
  * Between the clothes that are held, which lie as they should, and those of the light or the heavy end, both pulled to the height of `person` as a whole.
  * Where the skin is not between theirs the cloth goes along, but not into every small hollow of it: it would be pressed together where a body gets smaller.
  */
-function guessed({ from, anchors, under, net }: Worn, ends: Ends | undefined, sure: number, person: Person, bare: Float32Array): Pick<Near, 'clothes' | 'like'> {
+function guessed({ from, trousers, fork, anchors, under, net }: Worn, ends: Ends | undefined, sure: number, person: Person, bare: Float32Array): Pick<Near, 'clothes' | 'like'> {
   const [light, heavy] = ends ?? [from, from], own = buildOf(from.person), build = buildOf(person), shareOf = (end: Fitted) => (build - own) / (buildOf(end.person) - own) || 0
   // whoever is held may be at an end or beyond it, and then the other one tells more
   const ahead = build < own ? light : heavy, end = Math.abs(shareOf(ahead) - FAR / 2) <= FAR / 2 ? ahead : ahead === light ? heavy : light, t = ends ? sure * shareOf(end) : 0
@@ -80,15 +80,19 @@ function guessed({ from, anchors, under, net }: Worn, ends: Ends | undefined, su
       off[i] -= pull * skin[i]
     }
   }
-  const smooth = evened(off, net)
+  const smooth = evened(off, net, Math.round(ROUNDS + (1 - sure) * MORE))
   for (let i = 0; i < to.length; i++) to[i] += smooth[i]
+  // thighs that get heavy press against each other, and the skin of each would take its cloth into the other
+  if (sure < 1) for (let i = trousers; i < to.length; i += 3) if (from.clothes[i + 1] < fork && to[i] / from.clothes[i] < LEAST) to[i] = LEAST * from.clothes[i]
   return { clothes: to, like: t > 0.5 ? (end === light ? 0 : 1) : undefined }
 }
-/** What each point has is shared with its neighbors so many times. */
-const ROUNDS = 5
-function evened(off: Float32Array<ArrayBuffer>, { start, next }: Net): Float32Array {
+/** As much of its way from the middle a leg of the trousers keeps at least. */
+const LEAST = 0.05
+/** What each point has is shared with its neighbors so many times, and so many more without the ends: a heavy thigh lies in a fold over the knee, which cloth does not follow. */
+const ROUNDS = 5, MORE = 35
+function evened(off: Float32Array<ArrayBuffer>, { start, next }: Net, rounds: number): Float32Array {
   let now = off, then = new Float32Array(off.length)
-  for (let round = 0; round < ROUNDS; round++) {
+  for (let round = 0; round < rounds; round++) {
     for (let v = 0; v < start.length - 1; v++) {
       let x = 0, y = 0, z = 0
       for (let i = start[v]; i < start[v + 1]; i++) { const o = next[i] * 3; x += now[o]; y += now[o + 1]; z += now[o + 2] }
@@ -138,7 +142,7 @@ export function hold(person: Person, whole: Shape, parts: Record<HairPart, { pos
   const hair: Held['hair'] = {}
   for (const [name, { positions }] of Object.entries(parts) as [HairPart, { positions: Float32Array }][]) if (positions.length) hair[name] = listening(positions, skin, points)
   const from = outfit && fitted(person, whole, outfit)
-  return { skin, points: Uint32Array.from(points), hair, clothes: from && { from, anchors: [outfit!.shirt.from, outfit!.trousers.from], under: new WeakMap(), net: netOf(outfit!) } }
+  return { skin, points: Uint32Array.from(points), hair, clothes: from && { from, trousers: outfit!.shirt.positions.length, fork: outfit!.trousers.fork, anchors: [outfit!.shirt.from, outfit!.trousers.from], under: new WeakMap(), net: netOf(outfit!) } }
 }
 
 export function fitted(person: Person, { body }: Pick<Shape, 'body'>, { shirt, trousers, worn }: Outfit): Fitted {
@@ -190,7 +194,7 @@ function listening(positions: Float32Array, skin: Float32Array, points: number[]
  * Without `ends`, or as long as they are not `sure` (0 to 1), clothes only go along with the skin, evened out: smooth, but up to 3 cm too wide or too narrow where a heavy body gets thin or a thin one heavy.
  * The ends may have been made for the same person at another height or age, and then clothes lie a few millimetres from where they should.
  */
-export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, points, hair, clothes }: Held, person: Person, ends?: Ends, sure = 1): Near {
+export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, points, hair, clothes }: Held, person: Person, ends?: Ends, sure = ends ? 1 : 0): Near {
   const shape = shapeWhole(data, base, plan, person), near: Near = { shape, hair: {} }, bare = skinOf(shape)
   if (clothes) Object.assign(near, guessed(clothes, ends, sure, person, bare))
   const now = near.clothes ? joined(bare, near.clothes.subarray(0, skin.length - bare.length)) : bare, moved = new Float32Array(points.length * 3)

@@ -93,11 +93,11 @@ export class Mind {
   /** From the pose of `was`, as this body would hold it at that place of the world. */
   private leaving(was: Mind): ReturnType<typeof easing> {
     const [rest, before] = [this.measures.rest as Point[], was.measures.rest as Point[]], old = was.pose(was.share).pose, now = this.now.pose, root = now.rotations[0], back = ry(was.turn - this.turn), stood = forward(rest, old), stands = forward(rest, now)
-    const [x, y, z] = rotate(back, stood.position[PELVIS]), [ox, , oz] = rotate(ry(-this.turn), [was.origin[0] - this.origin[0], 0, was.origin[2] - this.origin[2]]), at = stands.position[PELVIS]
+    const [x, y, z] = rotate(back, stood.position[PELVIS]), [ox, oy, oz] = rotate(ry(-this.turn), [0, 1, 2].map((k) => was.origin[k] - this.origin[k]) as Point), at = stands.position[PELVIS]
     const rotations = old.rotations.slice()
     rotations[0] = root
     rotations[PELVIS] = mul(inverse(root), back, stood.rotation[PELVIS])
-    return easing({ ...old, rotations }, now, [x + ox - at[0], y + liftOf(before, rest, old) - at[1], z + oz - at[2]])
+    return easing({ ...old, rotations }, now, [x + ox - at[0], y + oy + liftOf(before, rest, old) - at[1], z + oz - at[2]])
   }
 
   /** A cut to another place: standing, with nothing left to do. */

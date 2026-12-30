@@ -22,7 +22,7 @@ import type { Onto } from '../levels/thin.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
 import type { Person } from '../person/person.ts'
-import { buildWhole, LAID, lidMoves, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
+import { LAID, lidMoves, painted as paintedWhole, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
 import { memoryOf } from './give.ts'
 import { endsOf, fitted, hold, nearby, type Ends, type Fitted, type Held, type Near } from './near.ts'
 
@@ -143,8 +143,9 @@ async function work(): Promise<void> {
       } else if (next) {
         const { id, person, painted } = next
         try {
-          const start = performance.now(), whole = buildWhole(body, base, plan, person), air = breaths(whole.body, restJoints(whole.measures), person), built = performance.now()
-          const worn = painted ? undefined : outfit(await cut(), whole.body, whole.measures), dressed = performance.now(), { strands: _, ...hair } = buildHair(person, whole.head, underHair(plan, whole, worn))
+          const start = performance.now(), shape = shapeWhole(body, base, plan, person), air = breaths(shape.body, restJoints(shape.measures), person), built = performance.now()
+          const worn = painted ? undefined : outfit(await cut(), shape.body, shape.measures), dressed = performance.now(), { strands, ...hair } = buildHair(person, shape.head, underHair(plan, shape, worn))
+          const whole = paintedWhole(body, plan, person, shape, strands.head)
           const roots: Made['roots'] = { beard: rootOn({ ...plan, positions: whole.worn.positions }, hair.parts.beard) }
           if (worn) roots.head = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
           const made: Made = { id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: performance.now() - dressed, clothesMs: dressed - built }

@@ -9,6 +9,7 @@ import { beardShare, browShade } from './facial.ts'
 import { placesOf } from './places.ts'
 import { before, island, nape, planted, scalpOf, shavedShare, temple, whisker, type Scalp } from './scalp.ts'
 import { hairSpec } from './spec.ts'
+import { COVER, type Strand } from './strand.ts'
 
 /** mm to either side over which the tone under the hair beside a bare crown comes up. Over the two or three that the hair itself takes to stand full, it was a patch with an outline, toothed by the triangles of the head. */
 const FADES = 28
@@ -19,8 +20,39 @@ const ROUND: V3[] = [1, -1].flatMap((a) => [[a, 0, 0], [0, a, 0], [0, 0, a], ...
 const amid = ({ rim, inside }: Pick<Scalp, 'rim' | 'inside'>, q: V3) =>
   ROUND.reduce((sum, [x, y, z]) => { const p: V3 = [q[0] + FADES * x, q[1] + FADES * y, q[2] + FADES * z]; return sum + lerp(1, rim(p), smoothstep(12, 26, inside(p))) }, rim(q)) / (ROUND.length + 1)
 
-/** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head. */
-export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity' | 'oil'>, head: Head, person: Person, at: ArrayLike<number> | undefined): void {
+/** mm around a point of skin in which hair counts as standing over it: wider than the triangles of the head, or the tone would be as spotted as the roots */
+const NEAR = 8
+/** the share of the skin that hair hides from which a tone begins below it, and from which it is full */
+const HIDES = [0.15, 2.1] as const
+
+/** How well the hairs that really grew hide the skin around a point: the area of the hair over the area of the skin. The maps of the scalp only say where hair may stand: a lock that found no way to the tie is not there, and the first hairs of a line hide nothing. */
+function standing(strands: Strand[]): (p: V3) => number {
+  const cell = NEAR / 2000, key = (x: number, y: number, z: number) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512
+  // x, y, z and area of the hair in each cell
+  const cells = new Map<number, [number, number, number, number]>()
+  for (const { points: P, width, tip, column } of strands) for (let i = 3; i < P.length; i += 3) {
+    const dx = P[i] - P[i - 3], dy = P[i + 1] - P[i - 2], dz = P[i + 2] - P[i - 1], long = Math.hypot(dx, dy, dz), parts = Math.max(1, Math.ceil(long / cell))
+    for (let j = 0; j < parts; j++) {
+      const t = (j + 0.5) / parts, x = P[i - 3] + dx * t, y = P[i - 2] + dy * t, z = P[i - 1] + dz * t, k = key(Math.floor(x / cell), Math.floor(y / cell), Math.floor(z / cell))
+      const area = ((2 * width * long) / parts) * COVER[column] * lerp(1, tip, (i / 3 - 1 + t) / (P.length / 3 - 1)), held = cells.get(k)
+      if (held) (held[0] += x * area), (held[1] += y * area), (held[2] += z * area), (held[3] += area)
+      else cells.set(k, [x * area, y * area, z * area, area])
+    }
+  }
+  const reach = (NEAR / 1000) ** 2, disc = (Math.PI * reach) / 2
+  return ([x, y, z]) => {
+    const a = Math.floor(x / cell), b = Math.floor(y / cell), c = Math.floor(z / cell)
+    let sum = 0
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {
+      const held = cells.get(key(a + i, b + j, c + k))
+      if (held) sum += held[3] * Math.max(0, 1 - ((held[0] / held[3] - x) ** 2 + (held[1] / held[3] - y) ** 2 + (held[2] / held[3] - z) ** 2) / reach)
+    }
+    return sum / disc
+  }
+}
+
+/** Paints the roots into `paint`; `at` gives the vertex of `paint` for each vertex of the head, `strands` the hair that grew on it. */
+export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity' | 'oil'>, head: Head, person: Person, at: ArrayLike<number> | undefined, strands: Strand[]): void {
   const spec = hairSpec(person)
   const places = placesOf(head)
   const scalp = scalpOf(places, spec, person.seed)
@@ -45,6 +77,8 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
   const falls = spec.cut === 'medium' || spec.cut === 'long' || spec.cut === 'tied' || roped
   const twists = spec.cut === 'locs' && !roped
   const shaven = spec.male ? 0.2 * spec.adult : 0
+  // Clipped hair is the tone itself, and its patches hide next to nothing.
+  const stands = spec.cut === 'shaved' || spec.cut === 'bald' ? () => Infinity : standing(strands)
   for (let i = 0; i < places.positions.length / 3; i++) {
     const to = at ? at[i] : i
     if (places.isEar(i)) {
@@ -57,11 +91,12 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const length = scalp.length(q)
     // Over the forehead and the temples the roots fade in further back than the hair itself, or their edge would show as a painted one.
     const bare = smoothstep(0, 40, q[2])
-    // Under hair drawn up from the nape the skin is seen between the first hairs, and in front of the ear nothing but fine hair is left.
-    const tied = spec.cut === 'tied', low = tied || (spec.cut === 'short' && spec.male) ? nape(q) : 0, wisps = tied && !spec.male ? 1 - 0.55 * whisker(spec, q) : 1
     // In front of the ear long hair falls clear of its first centimetres, and its shade would be a smudge on the bare temple.
     const clear = flat || hung ? 1 - smoothstep(-5, 15, q[2]) * smoothstep(28, 45, Math.abs(q[0])) * Math.max(smoothstep(22, 8, d), smoothstep(62, 45, q[1]) * smoothstep(28, 12, before(scalp, q))) : 1 - 0.85 * temple(spec, scalp, q)
-    const density = clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare + 12 * low, d)))
+    // Under hair drawn up from the nape the skin is seen between the first hairs, and in front of the ear nothing but fine hair is left.
+    const tied = spec.cut === 'tied', low = tied || (spec.cut === 'short' && spec.male) ? nape(q) : 0, wisps = tied && !spec.male ? 1 - 0.55 * whisker(spec, q) : 1
+    // Further in a slit shows more hair and not skin, but for ropes that hang. The hairs of a sideburn and of a nape are thin and many, and tone the skin more than they hide of it.
+    const sure = spec.style === 'cornrows' ? smoothstep(4, 12, d) : roped ? 0 : smoothstep(26, 44, d), hides = sure === 1 || d < -8 ? sure : Math.max(sure, smoothstep(...HIDES, stands(p) * (1 + 3 * whisker(spec, q) + 1.2 * low))), density = hides * clear * (spec.cut === 'shaved' ? shavedShare(scalp.density(q)) : scalp.density(q) * wisps * (roped ? planted(spec, q) : 1) * (tied ? smoothstep(-2, 11 + 15 * low, d) : smoothstep(-1 + 2 * bare, 10 + (roped ? 16 : 6) * bare + 12 * low, d)))
     // Where the crown has thinned white hairs stand on bare skin, and neither shade it nor light it. Dark ones shade it only where they already lie over it, or the shade would end before them as the edge of a cap.
     const cropped = spec.cut === 'short'
     const sown = (cropped && gone ? lerp(scalp.rim(q) > 0 ? smoothstep(spec.curl === 'curly' ? CURLED : EDGE, 1, amid(scalp, q)) * lerp(1, smoothstep(spec.curl === 'curly' ? 0.95 : 0.88, 1, scalp.rim(q)), smoothstep(26, 12, d)) : 0, scalp.rim(q) ** 4, pale) * (1 - island(spec, q)) : 1) * (cropped && q[2] > 0 ? 1 - Math.max(pale, gone) * smoothstep(35, 50, Math.abs(q[0])) * smoothstep(lerp(20, lerp(60, 52, pale), gone), lerp(6, lerp(10, 28, pale), gone), before(scalp, q)) : 1)
@@ -71,7 +106,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     paint.stubble[to] = Math.max(density * sown * (tied ? lerp(1, roots, pale) : 1) * smoothstep(0, cropped ? 6 : 2, length) * (roped ? 0.4 : 1), beard * (spec.beard === 'none' ? shaven : 0.45 * (1 - 0.7 * smoothstep(1, 5, spec.beardLength)) * (1 - 0.9 * pale))) * (1 - 0.5 * pale * density) * (1 - 0.8 * (spec.cut === 'tied' ? airy * (1 - pale) : blond))
     const fromWhorl = Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])
     // Beside the parting the locks have only begun, and between them one looks at the skin of the line itself.
-    const line = flat ? Math.max(smoothstep(4, 14, Math.abs(scalp.parting(q))), smoothstep(-10, -40, q[2])) : smoothstep(0.5, 5, Math.abs(scalp.parting(q)))
+    const off = Math.abs(scalp.parting(q)) + 10 * scalp.shut(q), line = flat ? Math.max(smoothstep(4, 14, off), smoothstep(-10, -40, q[2])) : roped ? 1 : smoothstep(0.5, 5, off)
     // Little light gets down to skin that hair covers, and what comes back has the colour of the hair.
     let under = (flat ? lerp(0.8, 0.95, smoothstep(30, 12, Math.abs(scalp.parting(q)))) : 0.8) * density * (1 - 0.8 * whisker(spec, q)) * smoothstep(1, falls ? 26 : 12, d) * smoothstep(1, 9, length) * (0.55 + 0.45 * Math.max(spec.curl === 'coily' ? 1 : 0, smoothstep(6, 18, length), smoothstep(40, 20, Math.hypot(q[0] - scalp.whorl[0], q[1] - scalp.whorl[1], q[2] - scalp.whorl[2])))) * line
     // Between braids one looks at the skin itself.
@@ -99,7 +134,7 @@ export function paintRoots(paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'
     const kept = (1 - 0.38 * paint.cavity[to]) / (1 - 0.38 * (paint.cavity[to] + deeper))
     paint.cavity[to] += deeper
     // Between the first short hairs the skin is a little darker already, so forehead and temples pass softly into the hair.
-    const soft = tied ? 0.62 * (1 - 0.8 * pale) * smoothstep(-6 + 3 * low, 9 + 15 * low, d) * lerp(1, 0.25 + 0.75 * smoothstep(0, 30, q[1]), spec.male ? 0 : whisker(spec, q)) : spec.cut === 'short' ? 0.4 * (1 - 0.8 * pale) * smoothstep(-5, 11 + 12 * low, d) * lerp(1, sown, gone) : 0
+    const soft = hides * (tied ? 0.62 * (1 - 0.8 * pale) * smoothstep(-6 + 3 * low, 9 + 15 * low, d) * lerp(1, 0.25 + 0.75 * smoothstep(0, 30, q[1]), spec.male ? 0 : whisker(spec, q)) : spec.cut === 'short' ? 0.4 * (1 - 0.8 * pale) * smoothstep(-5, 11 + 12 * low, d) * lerp(1, sown, gone) : 0)
     // Where long hair lies in many layers a gap between the locks shows the layer below, lit nearly as they are.
     const layers = hung ? smoothstep(25, 60, d) * smoothstep(12, 35, Math.abs(scalp.parting(q))) * (1 - parts) * (1 - pale) : tied ? 0.32 * smoothstep(12, 30, d) * (1 - pale) : 0
     // Curls that stand up shade each other, and the light of the page does not know that they shade the skin between them too.

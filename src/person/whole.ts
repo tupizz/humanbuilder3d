@@ -2,9 +2,10 @@
 import { restJoints } from '../body/rig.ts'
 import { bone } from '../body/skeleton.ts'
 import { learnedSkin, MARK, type SkinData } from '../body/skin.ts'
-import { lashesOn } from '../hair/build.ts'
+import { buildHair, lashesOn } from '../hair/build.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { paintRoots } from '../hair/skin.ts'
+import type { Strand } from '../hair/strand.ts'
 import { headJoint, LIDS, poser, type Base, type Built, type Lid } from '../head/base/face.ts'
 import type { Head } from '../head/head.ts'
 import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
@@ -57,11 +58,17 @@ export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane }
 }
 
-/** `roots` paints what the hair leaves on the skin. */
-export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person, roots = paintRoots): Whole {
-  const shape = shapeWhole(data, base, plan, person), own = paintSkin(shape.head, person)
-  roots(own, shape.head, person, undefined)
+/** The skin of somebody whose hair has grown: its tone goes no further than hairs really stand. `roots` paints what the hair leaves on the skin. */
+export function painted(data: SkinData, plan: NeckPlan, person: Person, shape: Shape, strands: Strand[], roots = paintRoots): Whole {
+  const own = paintSkin(shape.head, person)
+  roots(own, shape.head, person, undefined, strands)
   return { ...shape, paint: paintWhole(plan, own, shape.head, person, shape.body, palmsOf(data), restJoints(shape.measures)[bone('neck_01')][1]) }
+}
+
+/** For whoever does not need the hair itself. */
+export function buildWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Whole {
+  const shape = shapeWhole(data, base, plan, person)
+  return painted(data, plan, person, shape, buildHair(person, shape.head, underHair(plan, shape)).strands.head)
 }
 
 const palms = new WeakMap<SkinData, Float32Array>()
