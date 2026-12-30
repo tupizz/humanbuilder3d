@@ -34,7 +34,6 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   const human: Human = await people.add(person)
   const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
   frame()
-  const framed = moveByKeys(canvas, studio)
 
   /** Who is on the screen, and what the scene was last told that they do. */
   let shown = person, doing = human.doing
@@ -44,6 +43,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     const now = nameOf(shown, doing !== 'stand', portuguese ? 'pt' : 'en')
     if (canvas.getAttribute('aria-label') !== now) canvas.setAttribute('aria-label', now)
   }
+
+  const framed = moveByKeys(canvas, studio, () => shown.height)
 
   // The person stands still until they are seen, so that they are in the pose of the picture.
   let live = false, spot = [human.at[0], human.at[2]]
