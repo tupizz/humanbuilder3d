@@ -163,19 +163,20 @@ export function figure(built: Built, before?: Left): Figure {
   // Three.js asks this first of all, each time a camera looks through the scene: the version is right in that very picture, also after a cut and while nobody moves.
   const watch = new THREE.LOD()
   watch.name = 'watch'
-  // whoever draws the skin asks, also when a game puts the meshes alone on a layer that only some camera sees
-  watch.layers = body.mesh.layers
+  // every camera asks, also one that draws nothing of them: their shadow may be in its picture
+  watch.layers.test = () => true
+  const parts: THREE.Mesh[] = []
+  body.object.traverse((part) => { if (part instanceof THREE.Mesh) parts.push(part) })
   watch.update = (camera) => {
     let scene: THREE.Object3D = watch, recorded = false
     while (scene.parent) {
       scene = scene.parent
       recorded ||= !!(scene as THREE.BundleGroup).isBundleGroup
     }
-    // without a scene around them they are only compiled
-    if (!(scene as THREE.Scene).isScene || isShadow(scene)) return
-    // whoever is recorded in a bundle is drawn by every camera from then on, without being asked again
-    const seen = sight.looks(camera, recorded)
-    if (renderer) {
+    if (isShadow(scene)) return
+    // Without a scene around them they are drawn alone, or only compiled, which is no reason for another version. Whoever is recorded in a bundle is drawn by every camera from then on, without being asked again.
+    const alone = !(scene as THREE.Scene).isScene, drawn = parts.some(({ layers }) => layers.test(camera.layers)), seen = sight.looks(camera, drawn, alone || recorded)
+    if (renderer && drawn && !alone) {
       see(camera)
       const was = level.now
       choose()
@@ -187,7 +188,8 @@ export function figure(built: Built, before?: Left): Figure {
   body.object.add(watch)
   body.object.children.unshift(body.object.children.pop()!)
   // a lamp does not ask: it draws whoever throws a shadow, one mesh after the other, and the first has to bring all of them up to date
-  body.object.traverse((part) => { if (part instanceof THREE.Mesh) part.onBeforeShadow = (_by, _scene, _camera, lamp) => { if (sight.shades(lamp)) catchUp() } })
+  // The camera that draws comes third. The fourth is that of the lamp, which SunLight does not use, and of which a map in tiles has several.
+  for (const part of parts) part.onBeforeShadow = (_by, _part, lamp) => { if (sight.shades(lamp)) catchUp() }
   // which renderer it is only a mesh is told
   head.mesh.onBeforeRender = (by, scene, camera) => {
     if (isShadow(scene)) return
