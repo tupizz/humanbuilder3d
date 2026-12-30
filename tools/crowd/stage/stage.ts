@@ -2,7 +2,8 @@
 import * as THREE from 'three/webgpu'
 import { attributeArray, Fn, float, instanceIndex, normalize, transformNormalToView, uint, varying, vec3, vec4, vertexIndex } from 'three/tsl'
 import { NORMAL, POINT, netBytes, readNets, readPerson, type CrowdFile } from '../../../src/crowd/format.ts'
-import { acts, street } from './plan.ts'
+import { acts, cast, lines, street } from './plan.ts'
+import { directed, set } from './set.ts'
 
 const asked = new URLSearchParams(location.search), get = (n: string, or: string) => asked.get(n) ?? or
 const load = async (name: string) => (await fetch(`/${get('folder', '')}/${name}`)).arrayBuffer()
@@ -14,23 +15,13 @@ const SWAP = +get('swap', '54')
 const renderer = new THREE.WebGPURenderer({ antialias: true })
 await renderer.init()
 renderer.setPixelRatio(1)
-renderer.setSize(+get('width', '780'), +get('height', '1688'))
+const width = +get('width', '780'), height = +get('height', '1688')
+renderer.setSize(width, height)
 document.body.append(renderer.domElement)
 renderer.shadowMap.enabled = true
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-const { width, height } = renderer.domElement
-const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, width / height, 0.5, 400)
-world.background = new THREE.Color(0xb9cbd6)
-world.add(new THREE.HemisphereLight(0xdfeaf2, 0x8d8272, 1.9))
-const sun = new THREE.DirectionalLight(0xfff0dc, 3.2)
-sun.castShadow = true
-sun.shadow.mapSize.set(4096, 4096)
-sun.shadow.bias = -0.0008
-world.add(sun, sun.target)
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 500), new THREE.MeshStandardNodeMaterial({ color: 0x9b978f, roughness: 1 }))
-ground.rotation.x = -Math.PI / 2
-ground.receiveShadow = true
-world.add(ground)
+const everybody = cast(file, moves, file.people.map((_, i) => readPerson(file, people, i).joints)), from = +get('from', '0')
+const { eye, actors: players, boxes: left } = scene === 'acts' ? acts(everybody, COUNT, from) : scene === 'lines' ? lines(everybody, COUNT, height, +get('tall', '140'), from) : street(everybody, COUNT, width / height), { world, camera } = set(THREE, scene, eye, width / height)
 
 // what the graphics chip reads: the rows as they are in the file, the paints, the bones of everybody in this frame, and who is drawn with which net
 const rows = attributeArray(new Uint32Array(people), 'uint'), bones = attributeArray(new Float32Array(COUNT * BONES * 12), 'vec4')
@@ -70,27 +61,12 @@ const meshes = nets.map((net) => {
   return { mesh, who }
 })
 
-const { eye, actors: players, boxes: left } = scene === 'acts' ? acts(file, moves, read.map((p) => p.joints), COUNT, +get('from', '0')) : street(file, moves, read.map((p) => p.joints), COUNT, camera.aspect)
-camera.fov = eye.fov
-camera.updateProjectionMatrix()
-camera.position.set(...eye.at)
-camera.lookAt(...eye.to)
 const boxes = left.map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ color: 0xa9804f, roughness: 0.9 })); m.castShadow = m.receiveShadow = true; world.add(m); return m })
-if (scene === 'acts') { sun.position.set(-6, 12, 9); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 }) }
-else { sun.position.set(-50, 90, -30); sun.target.position.set(0, 0, -75); Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, near: 10, far: 220 }) }
 
-const matrices = bones.value.array as Float32Array, at = new THREE.Vector3(), simple = players.map(() => false)
+const choose = directed(players, eye, height, SWAP, bones.value.array as Float32Array, BONES * 12)
 /** One moment of the scene. Gives back how long the processor took over the movement, in ms. */
 function pose(seconds: number): number {
-  const begun = performance.now(), lists: number[][] = [[], []]
-  players.forEach(({ player, person, shift }, i) => {
-    player.write(seconds + shift, matrices, i * BONES * 12)
-    at.set(matrices[i * BONES * 12 + 3], 0.9, matrices[i * BONES * 12 + 11])
-    const pixels = (1.7 * height) / (2 * Math.tan((eye.fov * Math.PI) / 360) * at.distanceTo(camera.position))
-    // a little further out than in, so that nobody flickers between the two
-    simple[i] = pixels < SWAP * (simple[i] ? 1.06 : 1)
-    lists[+simple[i]].push(i, person)
-  })
+  const begun = performance.now(), lists = choose(seconds)
   left.forEach((where, i) => { const { size, at: [x, y, z], yaw } = where(seconds), box = boxes[i]; box.scale.set(size[0], size[1], size[2]); box.position.set(x, y, z); box.rotation.y = yaw })
   bones.value.needsUpdate = true
   meshes.forEach(({ mesh, who }, k) => { (who.value.array as Uint32Array).set(lists[k]); who.value.needsUpdate = true; mesh.count = lists[k].length / 2; mesh.visible = mesh.count > 0 })
