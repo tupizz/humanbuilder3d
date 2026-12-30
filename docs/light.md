@@ -33,3 +33,32 @@ Shadows in tiles or steps have a node of their own that cannot be asked for anot
 The lids cover what comes from high up, so the window stands nearer to the horizon than its light: the key, 38 degrees up, is mirrored at 24.
 The key of the studio is turned in the shader, as in the rest of the picture; turned in JavaScript, 4 points of a close picture were rounded to the next tone.
 The rim of the studio leaves no window.
+
+# From light into shade on skin
+
+Light that enters the skin comes out a little further on, and red goes furthest: 2.8 mm to one side, against 1.0 for green and 0.5 for blue (standard deviations of the profile in `src/skin/scatter.ts`).
+On a flat place this changes nothing, because as much comes in from one neighbour as goes out to the other.
+On a bent one some of it reaches skin that the lamp does not see, so there the light goes on past the edge of the shade, in red.
+
+`scatterTable` works this out before the first picture: 129 steps of the cosine to the lamp by 17 of the curvature, up to a ball of 3 mm radius.
+It lays the published profile over the light that falls on a ball, ring by ring.
+No light is made: every row gives back a quarter of what the lamp sends, as a matt surface does.
+The lighting before this one added 4.7 % in red and gave the forehead nearly as red an edge as the nose: 6.5 and 8.7 % of the light that comes back with the lamp straight ahead, at melanin 0.35.
+Now it is 1.0 and 10.2 % (`tools/skin/shade.ts profile`, `tools/skin/chart.ts`).
+
+How far light travels was measured by Jensen and others in 2001.
+The mean of the 149 faces that Weyrich and others measured in 2006 is half as far in red (1.8 mm against 3.7), and their clearest face lies between the two (2.8 mm).
+With that mean the edge on the nose showed no colour beside the old picture, so the longer distance was taken, by looking at both.
+
+`bends` measures the curvature at every point of the mesh, the root mean square of both main curvatures, evened out over two rounds of neighbours.
+It travels as the fourth number of `color`, so the skin still has eight vertex buffers.
+Head and body share the value at the cut of the neck, and the three versions of a person share the points it was measured at.
+Over three people the forehead curves like a ball of 48 to 62 mm, the cheek of 33 to 52, the wing of the nose of 9 to 10 and the ear of 8 to 9.
+
+Shine comes off the top of the skin and keeps every pore.
+The light from below meets a smoother surface (`evenNode` in `src/render/skin.ts`): lines of age and moles stay whole, about half is left of the waves of uneven skin, which are some 4 mm long, and of pores 0.7 mm apart a twentieth in red to a quarter in blue.
+
+The shadow of the key ends in red as well (`windowShadow` in `src/render/stage.ts`).
+Skin reads the shadow map as often as cloth does, a little further apart, and green and blue count the outer readings less: their edge stays as wide as it was, and that of red gets wider.
+Where all readings agree, in the light, in the middle of the shade and under even hair, the three colours agree too.
+A scene with lamps of its own keeps the shadows of three.js, whose edge has no colour.

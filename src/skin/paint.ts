@@ -6,6 +6,7 @@ import type { JoinedPerson, NeckPlan } from '../person/join.ts'
 import { regionId } from '../person/part.ts'
 import { Region } from '../head/cage.ts'
 import { clamp, distance, lerp, smoothstep, vertexNormals, type V3 } from '../head/math.ts'
+import { bends } from './bend.ts'
 import { skinColor, zoneColor, zoneOffset, type Rgb } from './tone/tone.ts'
 
 export type SkinPaint = {
@@ -18,6 +19,7 @@ export type SkinPaint = {
   lines: Float32Array // the fine net of furrows, 0..1
   oil: Float32Array // 0 dry .. 1 shiny
   uneven: Float32Array // how much the surface undulates, 0..1
+  bend: Float32Array // how much the surface curves, one over metres
 }
 
 export type HairColor = Rgb
@@ -61,7 +63,7 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
   const count = head.zone.length, l = head.landmarks, random = createRng(person.seed, 'face.paint')
   const field = () => new Float32Array(count)
   const out: SkinPaint = {
-    color: new Float32Array(count * 3), stubble: field(), thin: field(), cavity: field(), lip: field(), pores: field(), lines: field(), oil: field(), uneven: field(),
+    color: new Float32Array(count * 3), stubble: field(), thin: field(), cavity: field(), lip: field(), pores: field(), lines: field(), oil: field(), uneven: field(), bend: bends(head.positions, vertexNormals(head.positions, head.indices), head.indices),
   }
   const old = head.shape.ageing, young = smoothstep(42, 24, person.age), male = person.sex * smoothstep(16, 24, person.age)
   const colour = palette(person)
@@ -261,24 +263,30 @@ export function paintPerson(joined: JoinedPerson, head: Head, person: Person): S
 }
 
 /** The paint of the body and of the worn head: the head as painted, fading down the neck into the skin of the body. */
-export function paintWhole(plan: NeckPlan, own: SkinPaint, head: Head, person: Person, body: Float32Array, palm: Float32Array, neckHeight: number): { body: SkinPaint; head: SkinPaint } {
+export function paintWhole(plan: NeckPlan, own: SkinPaint, head: Head, person: Person, { positions: body, normals, indices }: Pick<JoinedPerson, 'positions' | 'normals' | 'indices'>, palm: Float32Array, neckHeight: number): { body: SkinPaint; head: SkinPaint } {
   const plain = zoneColor(person.skin, 'face'), neck = zoneColor(person.skin, 'neck'), hand = zoneColor(person.skin, 'palm')
   const values = { stubble: 0, thin: 0, cavity: 0, lip: 0, pores: 0.12, lines: 0.5 + 0.4 * head.shape.ageing, oil: 0.05, uneven: 0.3 }
-  const bare = (count: number) => ({ color: new Float32Array(count * 3), ...Object.fromEntries(FIELDS.map((name) => [name, new Float32Array(count).fill(values[name])])) }) as SkinPaint
+  const bare = (count: number) => ({ color: new Float32Array(count * 3), bend: new Float32Array(count), ...Object.fromEntries(FIELDS.map((name) => [name, new Float32Array(count).fill(values[name])])) }) as SkinPaint
   const below = bare(body.length / 3), first = plan.cut.length, above = bare(plan.skinWeight.length / 4)
   for (let v = 0; v < body.length / 3; v++) {
     const down = smoothstep(neckHeight, neckHeight - 0.12, body[v * 3 + 1])
     below.color.set(neck.map((c, k) => lerp(lerp(c, plain[k], down), hand[k], palm[v] ?? 0)), v * 3)
   }
-  plan.cut.forEach((v, i) => above.color.set(below.color.subarray(v * 3, v * 3 + 3), i * 3))
+  below.bend = bends(body, normals, indices)
+  plan.cut.forEach((v, i) => {
+    above.color.set(below.color.subarray(v * 3, v * 3 + 3), i * 3)
+    above.bend[i] = below.bend[v]
+  })
   const fade = new Float32Array(above.oil.length)
   for (const { vertex, rule, ids, shares } of plan.neck) {
     fade[vertex] = smoothstep(0.15, 0.95, rule)
+    for (let j = 0; j < ids.length; j++) above.bend[vertex] += shares[j] * below.bend[ids[j]]
     if (vertex >= first + plan.own.length) for (let j = 0; j < ids.length; j++) for (let k = 0; k < 3; k++) above.color[vertex * 3 + k] += shares[j] * below.color[ids[j] * 3 + k]
   }
   plan.own.forEach((from, i) => {
     const to = first + i, much = fade[to]
     for (let k = 0; k < 3; k++) above.color[to * 3 + k] = lerp(own.color[from * 3 + k], neck[k], much)
+    above.bend[to] = lerp(own.bend[from], above.bend[to], much)
     for (const name of FIELDS) above[name][to] = lerp(own[name][from], values[name], much)
   })
   return { body: below, head: above }
@@ -302,7 +310,17 @@ const four = (a: Float32Array, b: Float32Array, c: Float32Array, d: Float32Array
   return out
 }
 
-/** The masks as two vertex attributes: WebGPU allows eight vertex buffers. */
+/** The colour with the bend behind it, which leaves no vertex buffer more than before: WebGPU allows eight. */
+const bent = ({ color, bend }: SkinPaint) => {
+  const out = new Float32Array(bend.length * 4)
+  for (let i = 0; i < bend.length; i++) {
+    out.set(color.subarray(i * 3, i * 3 + 3), i * 4)
+    out[i * 4 + 3] = bend[i]
+  }
+  return out
+}
+
+/** What the material reads in each point, as three vertex attributes. */
 export const skinAttributes = (p: SkinPaint): Record<'color' | 'marks' | 'grain', [Float32Array, number]> => ({
-  color: [p.color, 3], marks: [four(p.stubble, p.thin, p.cavity, p.lip), 4], grain: [four(p.pores, p.lines, p.oil, p.uneven), 4],
+  color: [bent(p), 4], marks: [four(p.stubble, p.thin, p.cavity, p.lip), 4], grain: [four(p.pores, p.lines, p.oil, p.uneven), 4],
 })
