@@ -12,6 +12,8 @@ import { bone } from '../body/skeleton.ts'
 import { CURVE_FILES, curves, move, type CurveFile, type Moving } from './moves.ts'
 import type { Ask } from './ask.ts'
 import type { Frame } from './mover.ts'
+import type { Thing } from './real/acting.ts'
+import type { Wish } from './real/people.ts'
 import { FIVE } from './scenarios.ts'
 import { createRig } from './solver.ts'
 
@@ -169,4 +171,144 @@ test('somebody can begin at the clock of who stood there before, and stands as t
   expect(off((t) => t - 3)).toBeLessThan(0.002)
   // the measure sees a clock that began again
   expect(off(() => 0)).toBeGreaterThan(0.004)
+})
+
+/** What can go wrong with taking something, and is tried here: it is asked for before the curves are here, or they never come; by somebody who
+ *  walks, runs, crouches or is about to set off; nobody can tell when it is in the hands, or down again; another order takes its place and the
+ *  answer never comes; it is refused only after they stopped for nothing; and a box vanishes or is left behind when they run or take the stairs. */
+describe('what is taken and put down', () => {
+  const box = (mass = 4): Thing => ({ size: [0.32, 0.24, 0.24], mass, at: [0, 0, 0], yaw: 0, roll: 0 }), ball = (): Thing => ({ size: [0.07, 0.07, 0.07], mass: 0.1, at: [0, 0, 0], yaw: 0, roll: 0, round: true })
+  const there = async () => { const q = server(); await q.open(); const from = curves(files, q.get); await from.bring('crouch'); return someone(from) }
+  /** goes on until the answer is there, and says how many seconds that took */
+  const until = (m: Moving, wish: Wish, most = 15) => { let i = 0; while ((wish.state === 'thinks' || wish.state === 'goes') && i++ < most * 60) m.advance(1 / 60); return i / 60 }
+  test.each([['belly', box], ['shoulder', box], ['hand', ball]] as const)('to the %s: the answer ends when they have it, and again when it is down', async (to, make) => {
+    const m = await there(), thing = make()
+    expect(m.has).toBeUndefined()
+    const took = m.take(thing, to)
+    // something light is worked out at once, and is on its way
+    expect(['thinks', 'goes']).toContain(took.state)
+    expect(until(m, took)).toBeGreaterThan(2)
+    expect(took.state).toBe('done')
+    expect(m.has).toBe(thing)
+    expect(thing.at[1]).toBeGreaterThan(0.5)
+    m.command({ action: 'walk' })
+    go(m, 4)
+    expect(m.has).toBe(thing)
+    expect(Math.hypot(thing.at[0], thing.at[2])).toBeGreaterThan(2)
+    // asked while they walk
+    const down = m.putDown()
+    until(m, down)
+    expect(down.state).toBe('done')
+    expect(m.has).toBeUndefined()
+    expect(thing.at[1]).toBeCloseTo(thing.size[1] / 2, 2)
+    expect(m.current.state).toBe('stand')
+  })
+  test.each(['walk', 'run', 'crouch'] as const)('whoever does this first ends it: %s', async (action) => {
+    const m = await there(), thing = box()
+    void m.command({ action })
+    go(m, 5)
+    const took = m.take(thing)
+    until(m, took, 25)
+    expect(took.state).toBe('done')
+    expect(thing.at[1]).toBeGreaterThan(0.7)
+  })
+  test('asked for as they set off, they stop and take it', async () => {
+    const m = await there(), thing = box()
+    m.command({ action: 'walk' })
+    go(m, 0.3)
+    const took = m.take(thing)
+    until(m, took, 25)
+    expect(took.state).toBe('done')
+  })
+  test('asked for before the curves are here it is taken when they come, and what comes after it takes its place', async () => {
+    const s = server(), m = someone(curves(files, s.get)), other = someone(curves(files, s.get)), took = m.take(box()), left = other.take(box())
+    other.command({ action: 'walk' })
+    go(m, 1)
+    go(other, 1)
+    expect(took.state).toBe('thinks')
+    expect(left.state).toBe('dropped')
+    await s.open()
+    await settled()
+    until(m, took)
+    expect(took.state).toBe('done')
+    go(other, 4)
+    expect(gone(other)).toBeGreaterThan(2)
+    expect(other.has).toBeUndefined()
+  })
+  test('curves that do not come refuse it with their address', async () => {
+    const s = server()
+    s.broken.add('acts.json')
+    const m = someone(curves(files, s.get)), took = m.take(box())
+    await s.open()
+    await settled()
+    expect(took.state).toBe('refused')
+    expect(String(took.error)).toContain('acts.json')
+  })
+  test('what is too heavy is refused at once, and whoever walks goes on', async () => {
+    const m = await there()
+    m.command({ action: 'walk' })
+    go(m, 4)
+    for (const [thing, to] of [[box(80), 'belly'], [box(), 'hand']] as const) {
+      const took = m.take(thing, to)
+      expect(took.state).toBe('refused')
+      expect(String(took.error)).toMatch(/up to [\d.]+ (kg|cm)/)
+    }
+    const was = gone(m)
+    go(m, 2)
+    expect(gone(m)).toBeGreaterThan(was + 1.5)
+  })
+  test('walking again before they went for it leaves it there', async () => {
+    const m = await there(), took = m.take(box())
+    go(m, 0.05)
+    m.command({ action: 'walk' })
+    expect(took.state).toBe('dropped')
+    go(m, 4)
+    expect(gone(m)).toBeGreaterThan(2)
+    expect(m.has).toBeUndefined()
+  })
+  test('with a box nobody runs, crouches or takes stairs, and it stays where it is; with a ball they do', async () => {
+    const m = await there(), thing = box()
+    until(m, m.take(thing))
+    for (const c of [{ action: 'run' }, { action: 'crouch' }, { action: 'stairs', direction: 'up' }] as const) expect(() => m.command(c)).toThrow(/put the box down first/)
+    go(m, 1)
+    expect(m.has).toBe(thing)
+    expect(thing.at[1]).toBeGreaterThan(0.7)
+    const n = await there()
+    until(n, n.take(ball(), 'hand', 'l'))
+    n.command({ action: 'run' })
+    go(n, 6)
+    expect(n.current.state).toBe('run')
+    expect(n.has?.at[1]).toBeGreaterThan(0.5)
+  })
+  test('from the belly to the shoulder, and nothing to put down is an answer too', async () => {
+    const m = await there(), thing = box()
+    expect(m.putDown().state).toBe('refused')
+    until(m, m.take(thing))
+    const low = thing.at[1], up = m.take(thing, 'shoulder', 'l')
+    until(m, up)
+    expect(up.state).toBe('done')
+    expect(thing.at[1]).toBeGreaterThan(low + 0.3)
+  })
+})
+
+// Told to stop and to face another way at once, as whoever sends somebody to a place does, they walked on: the second order took back a stop that still waited for the right foot.
+describe('stop and face that way', () => {
+  test.each(['walk', 'run'] as const)('out of a %s they stop and stand facing it', async (action) => {
+    const s = server(), from = curves(files, s.get)
+    await s.open()
+    await from.bring('walk')
+    for (const after of [2, 2.2, 2.4, 2.6]) {
+      const m = someone(from)
+      m.command({ action })
+      for (let i = 0; i < after * 60; i++) m.advance(1 / 60)
+      const [x, , z] = m.current.com
+      m.command({ action: 'stop' })
+      // some say it once, some in every tick
+      for (let i = 0; i < 480; i++) { if (i === 0 || (after > 2.3 && i < 200)) m.command({ action: 'turn', heading: 2 }); m.advance(1 / 60) }
+      expect(m.current.state).toBe('stand')
+      expect(m.current.speed).toBeLessThan(0.05)
+      expect(Math.abs(m.current.heading - 2)).toBeLessThan(0.06)
+      expect(Math.hypot(m.current.com[0] - x, m.current.com[2] - z)).toBeLessThan(action === 'run' ? 5 : 2)
+    }
+  })
 })

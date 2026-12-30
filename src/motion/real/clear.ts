@@ -14,7 +14,7 @@ const QUICK = 16, CALM = 3, KEEN = 4, BACK = 0.03, MOST = 0.7
 /** room between arm and body at which it begins to give way, metres */
 const EARLY = 0.02
 /** how much of its way out an arm turns about itself, which carries a bent forearm along */
-const TURNS = 1.2
+export const TURNS = 1.2
 
 /**
  * Keeps forearms and hands out of the trunk and the thighs, without a jerk.
@@ -30,6 +30,10 @@ export class Clearance {
   free(arm: ArmGoal, side: Side): ArmGoal {
     const by = this.out[side]
     return { ...arm, abd: (arm.abd ?? 0) + by, rot: (arm.rot ?? 0) - by * TURNS }
+  }
+  /** Takes the way out off an arm that was written down as it was posed, now and `dt` earlier, or it would be given twice. */
+  off(side: Side, body: Record<string, number>, was: Record<string, number>, dt: number) {
+    for (const [b, out] of [[body, this.out[side]], [was, this.out[side] - this.pace[side] * dt]] as const) (b[`${side}.abd`] -= out), (b[`${side}.rot`] += out * TURNS)
   }
   /** Looks at a posed body and moves the arms out as far as they need to go, over the next ticks. */
   watch({ world }: { world: Frame['world'] }, dt: number, speed: number) {

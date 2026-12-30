@@ -35,5 +35,7 @@ export function threaded(all: Made[] = []): () => Worker {
 export async function unseen(options: Partial<PeopleOptions> = {}): Promise<People> {
   const real = globalThis.fetch
   globalThis.fetch = async (url, ...more) => (String(url).startsWith('file:') ? new Response(new Uint8Array(await readFile(new URL(String(url))))) : real(url as string, ...more))
+  // no picture is ever drawn: what waits for the next one goes on soon
+  globalThis.requestAnimationFrame ??= (then) => Number(setTimeout(() => then(performance.now()), 4))
   return People.create({ renderer: { isWebGPURenderer: true } as never, worker: threaded(), ...options })
 }
