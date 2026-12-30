@@ -207,7 +207,8 @@ function hollows(head: Head, { near, start }: Around): { small: Float32Array; wi
   return { small, wide }
 }
 
-export type Mole = { place: V3; radius: number; tone: number }
+/** `on` is the point of the skin it sits by, and `by` how far from it. */
+export type Mole = { on: number; by: V3; radius: number; tone: number }
 
 /** A few moles, each with its own place, size and darkness; many faces have none. Metres. */
 export function moles(head: Head, person: Person): Mole[] {
@@ -227,7 +228,7 @@ export function moles(head: Head, person: Person): Mole[] {
     while (!clear(place(v)))
     const nudge = () => (random.next() - 0.5) * 0.002
     return {
-      place: [head.positions[v * 3] + nudge(), head.positions[v * 3 + 1] + nudge(), head.positions[v * 3 + 2]],
+      on: v, by: [nudge(), nudge(), 0],
       radius: 0.0007 + 0.0012 * random.next() ** 2.4, tone: 0.25 + 0.6 * random.next(),
     }
   })

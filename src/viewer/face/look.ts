@@ -5,7 +5,7 @@ import type { V3 } from '../../head/math.ts'
 import type { Part } from '../../head/parts.ts'
 import type { Person } from '../../person/person.ts'
 import { createRng } from '../../person/rng.ts'
-import { hairColor, moles } from '../../skin/paint.ts'
+import { hairColor, type Mole } from '../../skin/paint.ts'
 import { eyeMaterials } from '../../render/eye.ts'
 import { skullOf } from '../../render/light.ts'
 import { skinMaterial } from '../../render/skin.ts'
@@ -76,11 +76,11 @@ export function createLook() {
     upper: tooth, lower: tooth, gums: gum, tongue: gum,
   }
 
-  /** the point of the skin each mole sits on, and how far from it */
-  let moled: { on: number; by: V3 }[] | undefined
+  // each stays on its own point of the skin while the face changes
+  let moled: Mole[] = []
 
   /** Everything the skin and the eyes are told about where this face lies. */
-  function place(head: Head, person: Person, size: number) {
+  function place(head: Head, size: number) {
     eyes.lid.value = (Math.max(...head.lashes[0].map((p) => p[1])) - head.eyes[0][1]) * 1000 / size
     const [ox, oy, oz] = head.origin
     skin.frame.value.set(ox, oy, oz, head.shape.ageing)
@@ -88,21 +88,9 @@ export function createLook() {
     skin.material.skull.wear(skullOf(head))
     const outer = head.lashes[0][head.lashes[0].length - 1]
     skin.corner.value.set(Math.abs(outer[0]), outer[1] - oy, outer[2])
-    // moles are drawn once and then stay on their skin while the face changes
-    moled ??= moles(head, person).map((mark, i) => {
-      const [x, y, z] = mark.place
-      let on = 0, best = Infinity
-      for (let v = 0; v < head.positions.length; v += 3) {
-        const far = (head.positions[v] - x) ** 2 + (head.positions[v + 1] - y) ** 2 + (head.positions[v + 2] - z) ** 2
-        if (far < best) (best = far), (on = v)
-      }
-      skin.moles[i].tone.value = mark.tone
-      skin.moles[i].place.value.w = mark.radius
-      return { on, by: [x - head.positions[on], y - head.positions[on + 1], z - head.positions[on + 2]] }
-    })
     moled.forEach(({ on, by }, i) => {
       const at = skin.moles[i].place.value
-      at.set(head.positions[on] + by[0], head.positions[on + 1] + by[1], head.positions[on + 2] + by[2], at.w)
+      at.set(head.positions[on * 3] + by[0], head.positions[on * 3 + 1] + by[1], head.positions[on * 3 + 2] + by[2], at.w)
     })
   }
   const eyeOf = (positions: Float32Array, eye: V3, size: number) => positions.map((v, i) => (v - eye[i % 3]) / size)
@@ -110,8 +98,8 @@ export function createLook() {
   return {
     skin, eyes, materials, browMaterial, lashMaterial,
     /** Moves the parts and all that hangs on them to another shape of the same face. */
-    reshape(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, size: number) {
-      place(head, person, size)
+    reshape(group: THREE.Object3D, head: Head, parts: Record<string, Part>, size: number) {
+      place(head, size)
       for (const mesh of group.children as THREE.Mesh[]) {
         const part = parts[mesh.userData.part as string], eye = mesh.userData.eye as number | undefined, position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute
         if (eye !== undefined) {
@@ -124,7 +112,7 @@ export function createLook() {
       }
     },
     /** The parts of the head as meshes, and every uniform that is this person's own. */
-    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, irisPlane = 10.2, size = 1) {
+    dress(group: THREE.Object3D, head: Head, parts: Record<string, Part>, person: Person, moles: Mole[], irisPlane = 10.2, size = 1) {
       eyes.plane.value = irisPlane
       for (const [name, part] of Object.entries(parts)) {
         // The cornea dome draws the iris itself.
@@ -146,7 +134,12 @@ export function createLook() {
         }
       }
       eyes.iris.value.set(irisColor(person))
-      place(head, person, size)
+      moled = moles
+      moled.forEach(({ radius, tone }, i) => {
+        skin.moles[i].tone.value = tone
+        skin.moles[i].place.value.w = radius
+      })
+      place(head, size)
       // Where the lines of the face start, how far apart they lie, how deep they run on the forehead and beside the eyes.
       const random = createRng(person.seed, 'face.lines')
       skin.own.value.set(random.next() * 20, 640 + 260 * random.next(), 0.5 + 0.9 * random.next(), 0.5 + 0.8 * random.next())

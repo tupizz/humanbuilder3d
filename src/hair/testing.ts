@@ -7,7 +7,7 @@ import { unpack } from '../head/base/file.ts'
 import { refineNeck } from '../person/band.ts'
 import { planNeck } from '../person/join.ts'
 import { createPerson, type Person, type PersonPatch } from '../person/person.ts'
-import { shapeWhole, underHair } from '../person/whole.ts'
+import { painted, shapeWhole, underHair, type Shape } from '../person/whole.ts'
 import { Region } from '../head/cage.ts'
 import { ATLAS_COLUMNS, lockAtlas } from './atlas.ts'
 import { buildHair, type HairData } from './build.ts'
@@ -22,10 +22,16 @@ export type Case = [string, number, PersonPatch]
 const base = prepareBase(await unpack(readFileSync('src/head/data/head-1.bin'))), skin = await readSkin(new Uint8Array(readFileSync('src/body/data/person-2.bin')))
 const plan = refineNeck(planNeck(await unpack(readFileSync('src/person/data/neck-1.bin')), base.surfaces.skin, skin), skin)
 
-export function grow(person: Person) {
-  const whole = shapeWhole(skin, base, plan, person), { head } = whole, body = underHair(plan, whole)
-  return { person, head, body, hair: buildHair(person, head, body) }
+/** `change` is told the shape of the person before any hair grows. */
+export function grow(person: Person, change?: (shape: Shape) => void) {
+  const whole = shapeWhole(skin, base, plan, person), { head } = whole
+  change?.(whole)
+  const body = underHair(plan, whole)
+  return { person, whole, head, body, hair: buildHair(person, head, body) }
 }
+
+/** The whole person with the paint that this hair leaves. */
+export const paintedOn = ({ person, whole, hair }: ReturnType<typeof grow>) => painted(skin, plan, person, whole, hair.strands.head)
 
 export function make(seed: number, patch: PersonPatch) {
   return grow(createPerson(seed, patch))

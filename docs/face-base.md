@@ -95,13 +95,23 @@ Everything built from a person gets this rest, because all of it goes through `p
 | head of the brow over the pupil, mm, before | 17.94 / 16.33 | 17.83 / 15.83 | 18.68 / 15.70 | 18.74 / 15.50 |
 | head of the brow over the pupil, mm, now | 18.01 / 16.35 | 18.09 / 16.00 | 19.01 / 16.04 | 19.12 / 15.95 |
 
-A forehead that went along with the brow would move the hairline, and the seed would grow other hair.
-So the brow goes up alone, and the root of the nose, the hairline, the ears and the eyes stay where they were, within 0.1 mm.
+The brow goes up without the forehead, so the root of the nose, the hairline, the ears and the eyes stay where they were, within 0.2 mm.
 The wing of the nose goes 0.2 mm with the mouth on average and 0.9 at the most; chin and jaw 0.1 and 0.6 at the most.
-Single locks can still fall in another place, because hair feels for the brow, the cheek and the jaw as it grows.
-A mole can too: it is drawn again when it would lie on the border of a lip or a lid, and those moved. Of 344 moles on 240 heads, 15 lie more than 2 mm from where they were, and four of them more than 2 cm away.
 
-It takes about 0.6 ms more for each person, in Node on a busy Mac, and 0.4 kB of code, compressed.
+### Hair and moles do not know how the face rests
+
+Every root of hair is drawn over the whole area of skin around it, so a millimetre at the temple moves all the roots that are drawn after it.
+Drawn on the resting face, 593,000 of the 605,000 hairs of 60 people changed with the first version of this rest, and four moles jumped more than 2 cm.
+So `poser(...).before()` gives the head as years and weight left it, before the rest takes any of that back.
+The hair of the head, the tone it leaves on the skin, the beard and the moles find their places on that head.
+Beard, moustache and moles then go with the skin they stand on; brows and lashes are drawn on the face that is seen.
+`shapeWhole` keeps that first head beside the one that is shown, and `underHair` hands it on. It is made only when hair grows, and never sent to the page.
+
+`node tools/faces/hair.ts <other checkout>` compares 60 people hair by hair.
+Against `main` before the calm rest all 602,730 hairs are the same to the last bit, and the mole that moved most went 0.6 mm with its skin.
+What is drawn of them can differ by a few ribbons, because brows and hair share one budget of triangles.
+
+The first head costs about 14 ms. `settle`, `shapeOwn` and `wearHead` became faster by almost as much without a change in what they give, so a person takes about 1 ms more than before, in Node on a busy Mac.
 
 `node tools/faces/rest.ts <0|1> 60 <other checkout>` writes this table for women or men, and says how far the face moved from the other checkout.
 `node tools/faces/shots.ts <other checkout>` takes the same people on both pages, and `node tools/faces/sheets.ts` lays them side by side.

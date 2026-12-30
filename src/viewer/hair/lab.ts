@@ -71,7 +71,7 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   mesh.mesh.geometry.deleteAttribute('uv')
   const face = new THREE.Group()
   face.add(headMesh(whole, plan, mesh, look.skin.material, skinAttributes(whole.paint.head)).mesh)
-  look.dress(face, head, parts, p, whole.irisPlane, whole.size)
+  look.dress(face, head, parts, p, whole.moles, whole.irisPlane, whole.size)
   look.skin.hold(restJoints(whole.measures))
   mesh.object.add(face)
 

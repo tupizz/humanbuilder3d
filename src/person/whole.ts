@@ -6,11 +6,11 @@ import { buildHair, lashesOn } from '../hair/build.ts'
 import type { Ribbons } from '../hair/geometry.ts'
 import { paintRoots } from '../hair/skin.ts'
 import type { Strand } from '../hair/strand.ts'
-import { headJoint, LIDS, poser, type Base, type Built, type Lid } from '../head/base/face.ts'
+import { headJoint, LIDS, poser, type Base, type Lid } from '../head/base/face.ts'
 import type { Head } from '../head/head.ts'
 import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
 import type { Part } from '../head/parts.ts'
-import { paintSkin, paintWhole, type SkinPaint } from '../skin/paint.ts'
+import { moles, paintSkin, paintWhole, type Mole, type SkinPaint } from '../skin/paint.ts'
 import type { Outfit } from '../clothes/outfit.ts'
 import { CUTOFF } from '../clothes/shirt.ts'
 import { joined, type Ground, type Surface } from '../hair/surface.ts'
@@ -34,10 +34,17 @@ export interface Whole {
   size: number
   irisPlane: number
   paint: { body: SkinPaint; head: SkinPaint }
+  moles: Mole[]
 }
 
 /** Everything but the paint, which takes a third of the time and changes little from one body to the next. */
-export type Shape = Omit<Whole, 'paint'>
+export type Shape = Omit<Whole, 'paint' | 'moles'>
+
+/** A head on its neck: what is known of it, and its skin as it is worn. */
+type Worn = Pick<Shape, 'head' | 'worn'>
+/** For the head of a shape the same one before it came to rest, which hair and moles are drawn on. It is made when somebody asks, since who only moves a face needs none, and it never leaves the thread it was made in. */
+const before = new WeakMap<Head, () => Worn>()
+const firstOf = (shape: Worn): Worn => before.get(shape.head)?.() ?? shape
 
 export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: Person): Shape {
   const asked = targets(person), solution = solve(person, asked), body = learnedSkin(data, solution), measures = learnedMeasures(person, asked, solution)
@@ -47,23 +54,28 @@ export function shapeWhole(data: SkinData, base: Base, plan: NeckPlan, person: P
   let crown = -Infinity
   for (let i = 1; i < body.positions.length; i += 3) crown = Math.max(crown, body.positions[i])
 
-  const built = poser(base, person)(), at = placeHead(built.head.positions, asked.head, person.sex, headJoint(base, person), high, crown)
+  const make = poser(base, person), built = make(), at = placeHead(built.head.positions, asked.head, person.sex, headJoint(base, person), high, crown)
   const place = (p: ArrayLike<number>) => placed(p, at), point = (p: V3) => [...place(p)] as V3
-  const skin = place(built.head.positions), positions = wearHead(plan, skin, body.positions, body.normals), first = plan.cut.length
-  plan.own.forEach((v, i) => skin.set(positions.subarray((first + i) * 3, (first + i) * 3 + 3), v * 3))
-  const normals = vertexNormals(positions, plan.indices)
-  neckNormals(plan, positions, body.normals, normals)
-
-  const { head, parts } = settle(built, skin, place, point)
-  roundLip(base, plan, head, positions, normals)
-  return { body, measures, scale: solution.scale, worn: { positions, normals }, head, parts, size: at.scale, irisPlane: built.irisPlane }
+  const wear = (own: Head): Worn => {
+    const skin = place(own.positions), positions = wearHead(plan, skin, body.positions, body.normals), first = plan.cut.length
+    plan.own.forEach((v, i) => skin.set(positions.subarray((first + i) * 3, (first + i) * 3 + 3), v * 3))
+    const normals = vertexNormals(positions, plan.indices)
+    neckNormals(plan, positions, body.normals, normals)
+    const head = moved(own, skin, point)
+    roundLip(base, plan, head, positions, normals)
+    return { head, worn: { positions, normals } }
+  }
+  const { head, worn } = wear(built.head), parts = Object.fromEntries(Object.entries(built.parts).map(([name, part]) => [name, { ...part, positions: place(part.positions) }]))
+  let first: Worn | undefined
+  before.set(head, () => (first ??= wear(make.before())))
+  return { body, measures, scale: solution.scale, worn, head, parts, size: at.scale, irisPlane: built.irisPlane }
 }
 
 /** The skin of somebody whose hair has grown: its tone goes no further than hairs really stand. `roots` paints what the hair leaves on the skin. */
 export function painted(data: SkinData, plan: NeckPlan, person: Person, shape: Shape, strands: Strand[], roots = paintRoots): Whole {
-  const own = paintSkin(shape.head, person)
-  roots(own, shape.head, person, undefined, strands)
-  return { ...shape, paint: paintWhole(plan, own, shape.head, person, shape.body, palmsOf(data), restJoints(shape.measures)[bone('neck_01')][1]) }
+  const own = paintSkin(shape.head, person), { head } = firstOf(shape)
+  roots(own, head, person, undefined, strands)
+  return { ...shape, moles: moles(head, person), paint: paintWhole(plan, own, shape.head, person, shape.body, palmsOf(data), restJoints(shape.measures)[bone('neck_01')][1]) }
 }
 
 /** For whoever does not need the hair itself. */
@@ -122,12 +134,13 @@ function roundLip(base: Base, plan: NeckPlan, { landmarks: { sto, li, ch } }: He
 export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<Lid, Float32Array> }
 
 /** What the hair rests on: the skin of the head as it is worn, the body below it, and the shirt over that. */
-export function underHair(plan: NeckPlan, { body, worn }: Shape, outfit?: Outfit): Ground {
+export function underHair(plan: NeckPlan, shape: Shape, outfit?: Outfit): Ground {
+  const { body } = shape, { head, worn } = firstOf(shape)
   const skins = [
     { ...body, indices: body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0] && !outfit?.shirt.hidden[(i / 3) | 0]) },
     { ...worn, indices: plan.indices },
   ]
-  return outfit ? { ...joined([...skins, outside(outfit, 0)]), collar: () => joined([...skins, outside(outfit, CUTOFF.proud), lip(outfit)]) } : joined(skins)
+  return outfit ? { ...joined([...skins, outside(outfit, 0)]), head, collar: () => joined([...skins, outside(outfit, CUTOFF.proud), lip(outfit)]) } : { ...joined(skins), head }
 }
 
 /** The side of the shirt that is seen, lifted by the thickness of the cloth, and by so much more where the band of the collar lies on it. */
@@ -213,16 +226,14 @@ export function lidMoves(base: Base, plan: NeckPlan, person: Person, { worn, hea
   }
   const point = (p: V3) => p.map((v, k) => head.origin[k] + (v - rest.head.origin[k]) * size) as V3, place = (p: ArrayLike<number>) => Float32Array.from(p, (v, i) => head.origin[i % 3] + (v - rest.head.origin[i % 3]) * size)
   return {
-    lashes: poses.map((p) => lashesOn(person, settle(p, place(p.head.positions), place, point).head)),
+    lashes: poses.map((p) => lashesOn(person, moved(p.head, place(p.head.positions), point))),
     skin: moves(worn.positions, plan.indices, rest.head.positions, poses.map((p) => p.head.positions), (v) => plan.own[v - plan.cut.length] ?? -1),
     parts: Object.fromEntries(['tear', 'caruncle'].map((name) => [name, moves(parts[name].positions, parts[name].indices, rest.parts[name].positions, poses.map((p) => p.parts[name].positions), (v) => v)])),
   }
 }
 
-function settle({ head: h, parts }: Built, positions: Float32Array, place: (p: ArrayLike<number>) => Float32Array, point: (p: V3) => V3): { head: Head; parts: Record<string, Part> } {
-  const head = {
-    ...h, positions, origin: point(h.origin), eyes: h.eyes.map(point) as Head['eyes'], lashes: h.lashes.map((line) => line.map(point)),
-    landmarks: Object.fromEntries(Object.entries(h.landmarks).map(([name, p]) => [name, point(p)])),
-  } as Head
-  return { head, parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, { ...part, positions: place(part.positions) }])) }
-}
+/** The same head at another place, where its skin is already. */
+const moved = (h: Head, positions: Float32Array, point: (p: V3) => V3) => ({
+  ...h, positions, origin: point(h.origin), eyes: h.eyes.map(point) as Head['eyes'], lashes: h.lashes.map((line) => line.map(point)),
+  landmarks: Object.fromEntries(Object.entries(h.landmarks).map(([name, p]) => [name, point(p)])),
+}) as Head

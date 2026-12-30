@@ -235,24 +235,24 @@ const EASE = { level: 0.57, apart: 0.36, mouth: 0.76, tail: -3.2, brow: 0.17 }
  * `hang` is how far the corners lie below the middle of the upper lip, `sides` how far each lies above the line between the lips, mm.
  * The average face of the model rests with corners of the mouth that hang. At ease they are level, in some a little up, in others down, and seldom both alike.
  * The muscle that draws them down gives way, which makes the mouth narrower, and the one that lifts them takes just so much of the rest that it stays as wide as it is.
+ * Without `eased` nothing of what hangs is taken back.
  */
-function corners(seed: number, hang: number, sides: number[]): Expression {
+function corners(seed: number, hang: number, sides: number[], eased: boolean): Expression {
   const random = createRng(seed, 'face.corners'), both = 0.1 + 0.055 * clamp(random.normal(), -1.8, 1.8), lift = clamp((hang - 2.5) / 6, 0, 0.6), apart = 0.015 * random.normal(), mine = EASE.level + EASE.apart * clamp(random.normal(), -1.8, 1.8)
-  const pull = [Math.max(0, both + apart), Math.max(0, both - apart)], pose: Expression = {}
-  for (const [i, side] of ['l', 'r'].entries()) {
+  const pull = [Math.max(0, both + apart), Math.max(0, both - apart)]
+  const [l, r] = pull.map((own, i) => {
     // Millimetres each expression moves a corner against the middle at full strength; the pull on one side draws the middle along, and the other corner seems to sink.
-    const level = sides[i] + 8.3 * pull[i] - 3.05 * pull[1 - i] + 4.5 * lift, ease = Math.min(0.5, (EASE.mouth * over(mine - level, 0.18)) / 5.9)
-    pose[`lip_corner_puller_${side}`] = pull[i] + 0.27 * ease
-    pose[`lip_corner_depressor_${side}`] = -lift - ease
-  }
-  return pose
+    const level = sides[i] + 8.3 * own - 3.05 * pull[1 - i] + 4.5 * lift, ease = eased ? Math.min(0.5, (EASE.mouth * over(mine - level, 0.18)) / 5.9) : 0
+    return { up: own + 0.27 * ease, down: -lift - ease }
+  })
+  return { lip_corner_puller_l: l.up, lip_corner_puller_r: r.up, lip_corner_depressor_l: l.down, lip_corner_depressor_r: r.down }
 }
 
 /**
  * Scanned faces hold their eyes wide or narrow, which reads as fear or anger on a still head. Most of that is taken
- * back: the upper lid covers the edge of the iris, the lower one touches it, and no brow presses on the eye. The ends of the brows go up in `all` itself.
+ * back: the upper lid covers the edge of the iris, the lower one touches it, and no brow presses on the eye. The ends of the brows go up in `all` itself, if `eased`.
  */
-function awake({ tables, expressions }: Base, all: Float32Array, eyes: Float32Array, old: number, person: Person): Expression {
+function awake({ tables, expressions }: Base, all: Float32Array, eyes: Float32Array, old: number, person: Person, eased: boolean): Expression {
   const { seed, sex } = person, usual = 21 + HERS.brow * herYears(person, old) - 2.5 * sex + (1.5 * sex - 0.5) * old
   const pose: Expression = {}, { data, shape } = tables.lines, brow = tables.marks.data, tails = new Float32Array(all.length)
   // Rested lids stand 3.5 to 5 mm above the middle of the pupil and touch the iris below; where between is each person's own.
@@ -269,12 +269,15 @@ function awake({ tables, expressions }: Base, all: Float32Array, eyes: Float32Ar
     // The inner end goes up less than the rest of the brow, or the face worries.
     const lift = clamp((usual - above) / 7.2, 0, 0.5)
     // An end that has fallen goes up again. The head of the brow stays, or it would be surprise.
-    const [end, head] = eye ? [17, 21] : [26, 22], falls = (markOf(tables, all, end)[1] - markOf(tables, all, head)[1]) * 1000 - 1.3 * lift, ease = Math.min(0.4, EASE.brow * over(EASE.tail - falls, 0.4))
-    add(tails, tables.expression, expressions.indexOf(`outer_brow_raiser_${side}`), ease)
-    add(tails, tables.expression, expressions.indexOf(`inner_brow_raiser_${side}`), -0.6 * ease)
+    if (eased) {
+      const [end, head] = eye ? [17, 21] : [26, 22], falls = (markOf(tables, all, end)[1] - markOf(tables, all, head)[1]) * 1000 - 1.3 * lift, ease = Math.min(0.4, EASE.brow * over(EASE.tail - falls, 0.4))
+      add(tails, tables.expression, expressions.indexOf(`outer_brow_raiser_${side}`), ease)
+      add(tails, tables.expression, expressions.indexOf(`inner_brow_raiser_${side}`), -0.6 * ease)
+    }
     pose[`inner_brow_raiser_${side}`] = 0.65 * lift
     pose[`outer_brow_raiser_${side}`] = lift
   }
+  if (!eased) return pose
   // The muscle would pull the forehead along up to the hairline, and the root of the nose that the hairline is measured from: the hair would grow otherwise.
   const [, top, front] = markOf(tables, all, 24)
   for (let v = 0; v < tails.length; v += 3) {
@@ -311,21 +314,47 @@ export const LID_REACH = { up: 25, down: 25, left: 30, right: 30 }
 
 export const buildBaseHead = (base: Base, person: Person, expression: Expression = {}): Built => poser(base, person)(expression)
 
-/** One person, ready to be built with any expression; every build has the same vertices in the same order. */
-export function poser(base: Base, person: Person): (expression?: Expression) => Built {
-  const { tables } = base, identity = identityOf(base, person), calm = new Float32Array(tables.template.data.length)
-  add(calm, tables.template, 0, 1)
-  addAll(calm, tables.identity, Array.from(tables.kept.data, (mode) => identity[mode]))
+/**
+ * One person, ready to be built with any expression; every build has the same vertices in the same order.
+ * `before` is the head as years and weight left it, before the rest took any of that back. Hair and moles find their places there: drawn on the face as it rests,
+ * a millimetre at the mouth would draw every one of them anew. Its mouth is not fitted, for nothing grows in there.
+ */
+export function poser(base: Base, person: Person): ((expression?: Expression) => Built) & { before(): Head } {
+  const { tables } = base, identity = identityOf(base, person), drawn = new Float32Array(tables.template.data.length)
+  add(drawn, tables.template, 0, 1)
+  addAll(drawn, tables.identity, Array.from(tables.kept.data, (mode) => identity[mode]))
   const eyes = Float32Array.from(tables.eyes.data.subarray(0, 6))
   tables.kept.data.forEach((mode, row) => { for (let k = 0; k < 6; k++) eyes[k] += identity[mode] * tables.eyes.data[(row + 1) * 6 + k] })
-  const { bmi, old } = lifeOf(person), hers = herYears(person, old), aged = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * aged.next())
+  const { calm, resting, mouth } = aged(base, person, drawn.slice(), eyes, true)
+  // At rest the muscles have moved the cheeks already, so that is where the jaws have to fit.
+  const rested = calm.slice()
+  for (const [name, weight] of Object.entries(resting)) add(rested, tables.expression, base.expressions.indexOf(name), weight)
+  const unfitted = rested.slice()
+  settle(rested, base, mouth)
+  rested.forEach((v, i) => (calm[i] += v - unfitted[i]))
+  return Object.assign((expression = {}) => {
+    const { head, all } = pose(base, person, calm, eyes, resting, expression), { cornea, upper, lower, gums, tongue } = base.surfaces
+    return { head, irisPlane: 13.1, parts: { cornea: partOf(all, cornea), upper: partOf(all, upper), lower: partOf(all, lower), gums: partOf(all, gums), tongue: partOf(all, tongue), ...wetEye(head, 0.9) } }
+  }, {
+    before: () => {
+      const first = aged(base, person, drawn.slice(), eyes, false)
+      return pose(base, person, first.calm, eyes, first.resting, {}).head
+    },
+  })
+}
+
+/** What years, weight and the own draw make of the head in `calm`, and the muscles it rests with: `eased`, most of what hangs is taken back. */
+function aged(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, eased: boolean): { calm: Float32Array; resting: Expression; mouth: V3 } {
+  const { tables } = base, { bmi, old } = lifeOf(person), hers = herYears(person, old), draw = createRng(person.seed, 'face.aged'), much = () => old * (0.75 + 0.5 * draw.next())
   // Fat fills the hollows and weighs on the jowl. The average head is of no age: the young are fuller and smoother than it.
-  const young = smoothstep(42, 24, person.age)
-  const sags = much() * (0.7 + 0.3 * person.sex), weighs = clamp(1 + 0.05 * bmi, 0.6, 1.6), jowl = new Float32Array(calm.length)
-  add(calm, tables.own, 0, sags * Math.min(1, weighs) - 0.35 * young)
-  // What a heavy person adds to that hangs below the eyes: there is no fat in a brow or a lid that could press on the eye and make it stern.
-  add(jowl, tables.own, 0, sags * Math.max(0, weighs - 1))
-  for (let v = 0; v < jowl.length; v += 3) { const low = smoothstep(eyes[1] - 0.002, eyes[1] - 0.012, calm[v + 1]); if (low) for (let k = 0; k < 3; k++) calm[v + k] += low * jowl[v + k] }
+  const young = smoothstep(42, 24, person.age), sags = much(), weighs = clamp(1 + 0.05 * bmi, 0.6, 1.6), share = 0.7 + 0.3 * person.sex
+  add(calm, tables.own, 0, sags * weighs * share - 0.35 * young)
+  if (eased && weighs > 1) {
+    // What a heavy person adds to that hangs below the eyes: there is no fat in a brow or a lid that could press on the eye and make it stern.
+    const more = new Float32Array(calm.length)
+    add(more, tables.own, 0, sags * (weighs - 1) * share)
+    for (let v = 0; v < more.length; v += 3) { const high = smoothstep(eyes[1] - 0.012, eyes[1] - 0.002, calm[v + 1] - more[v + 1]); if (high) for (let k = 0; k < 3; k++) calm[v + k] -= high * more[v + k] }
+  }
   add(calm, tables.own, 1, Math.max(0, much() * 0.9 - 0.05 * bmi) - 0.15 * young)
   add(calm, tables.own, 2, lerp(1, HERS.sag, hers) * much() * clamp(1 + 0.03 * bmi, 0.7, 1.4) - 0.5 * young)
   add(calm, tables.own, 3, clamp(bmi / 10, -0.35, 1.5))
@@ -343,14 +372,14 @@ export function poser(base: Base, person: Person): (expression?: Expression) => 
   }
   seal(calm, base.seal)
   // Lips lose height with the years and would show the teeth.
-  const resting: Expression = { ...corners(person.seed, 1000 * (at(62)[1] - (at(48)[1] + at(54)[1]) / 2), [54, 48].map((m) => 1000 * (at(m)[1] - (at(62)[1] + at(66)[1]) / 2))), lips_toward: 0.04 * old, ...awake(base, calm, eyes, old, person) }
-  // At rest the muscles have moved the cheeks already, so that is where the jaws have to fit.
-  const rested = calm.slice()
-  for (const [name, weight] of Object.entries(resting)) add(rested, tables.expression, base.expressions.indexOf(name), weight)
-  const before = rested.slice()
-  settle(rested, base, mix(high, low, 0.5))
-  rested.forEach((v, i) => (calm[i] += v - before[i]))
-  return (expression = {}) => pose(base, person, calm, eyes, resting, expression)
+  const resting: Expression = { ...corners(person.seed, 1000 * (at(62)[1] - (at(48)[1] + at(54)[1]) / 2), [54, 48].map((m) => 1000 * (at(m)[1] - (at(62)[1] + at(66)[1]) / 2)), eased), lips_toward: 0.04 * old, ...awake(base, calm, eyes, old, person, eased) }
+  return { calm, resting, mouth: mix(high, low, 0.5) }
+}
+
+function partOf(all: Float32Array, { vertices, indices }: Surface): Part {
+  const positions = new Float32Array(vertices.length * 3)
+  vertices.forEach((v, i) => { for (let k = 0; k < 3; k++) positions[i * 3 + k] = all[v * 3 + k] })
+  return { positions, indices }
 }
 
 function markOf(tables: Tables, all: Float32Array, m: number): V3 {
@@ -374,7 +403,7 @@ function browLine(marks: V3[], male: number, wing: V3, corner: V3): V3[] {
   })
 }
 
-function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, resting: Expression, expression: Expression): Built {
+function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array, resting: Expression, expression: Expression): { head: Head; all: Float32Array } {
   const { tables } = base, all = calm.slice(), pose = { ...resting }
   for (const side of 'lr') {
     // A closing lid gives back what it was moved at rest.
@@ -387,11 +416,6 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
 
   const at = (v: number): V3 => [all[v * 3], all[v * 3 + 1], all[v * 3 + 2]]
   const mark = (m: number) => markOf(tables, all, m)
-  const part = ({ vertices, indices }: Surface): Part => {
-    const positions = new Float32Array(vertices.length * 3)
-    vertices.forEach((v, i) => positions.set(all.subarray(v * 3, v * 3 + 3), i * 3))
-    return { positions, indices }
-  }
   let from = 0
   const edges = tables.lines.shape.map((n) => tables.lines.data.subarray(from, (from += n)))
   // Learned from open and shut eyes one by one, a shut pair of lids can miss by half a millimetre: the edges are brought together.
@@ -405,7 +429,7 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
   }
   const lines = edges.map((edge) => Array.from(edge, at))
 
-  const skin = part(base.surfaces.skin)
+  const skin = partOf(all, base.surfaces.skin)
   const [n, prn, sn, gn, al, en, ex, ch, li, ls] = [27, 30, 33, 8, 35, 42, 45, 54, 57, 51].map(mark)
   // The furthest forward the middle of the face reaches between two heights.
   const foremost = (low: number, high: number) => {
@@ -440,9 +464,5 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
     eyes: [[...eyes.subarray(0, 3)], [...eyes.subarray(3, 6)]], lashes: lines, wet: lines,
     shape: { ageing: clamp((person.age - 28) / 48, 0, 1.1), mouthWidth: 2000 * ch[0], browHeight: ((browStart - eyeY) * 1000 - 2) / 0.62, browArch: ((browTop - browStart) * 1000) / 3.2 },
   } as unknown as Head
-  const { cornea, upper, lower, gums, tongue } = base.surfaces
-  return {
-    head, irisPlane: 13.1,
-    parts: { cornea: part(cornea), upper: part(upper), lower: part(lower), gums: part(gums), tongue: part(tongue), ...wetEye(head, 0.9) },
-  }
+  return { head, all }
 }
