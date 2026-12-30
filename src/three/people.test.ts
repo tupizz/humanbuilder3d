@@ -1,6 +1,7 @@
 /** People made by the real workers, without a picture. */
 import { BufferGeometry, type Mesh, type MeshPhysicalNodeMaterial } from 'three/webgpu'
 import { expect, test, vi } from 'vitest'
+import type { Anchors, Garment } from '../clothes/drape.ts'
 import { createPerson, weigh } from '../index.ts'
 import type { Human } from './people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
@@ -60,6 +61,27 @@ test('a page from before the lighter versions, with a worker.js of today, gets i
   expect(made.flatMap(({ said }) => said.map(({ what }) => what)).filter((what) => what === 'levels' || what === 'error')).toEqual([])
   expect(shares.at(-1)).toBe(1)
   warned.mockRestore()
+})
+
+test('a worker.js that lays the clothes out as before, kept by a browser, is refused at once, with what to do about it', { timeout: 240_000 }, async () => {
+  const lists = ({ start, vertex, share }: Anchors) => Array.from({ length: start.length - 1 }, (_, i) => Array.from(vertex.subarray(start[i], start[i + 1]), (v, k) => [v, share[start[i] + k]]))
+  const before = <G extends Garment>({ from, turnedIn: { on, inward }, ...rest }: G) => ({ ...rest, from: lists(from), turnedIn: lists(on).map((on, i) => ({ on, inward: inward[i] })) })
+  const people = await unseen({ worker: () => {
+    const real = threaded()(), old = { onmessage: null, onerror: null, postMessage: real.postMessage, terminate: real.terminate } as unknown as Worker
+    real.onmessage = ({ data }) => {
+      const worn = data.made?.outfit
+      if (worn) data.made.outfit = { ...worn, shirt: before(worn.shirt), trousers: before(worn.trousers) }
+      old.onmessage?.({ data } as MessageEvent)
+    }
+    return old
+  } })
+  const says = /worker\.js .*another version.*Copy dist\/worker\.js and dist\/data again, or empty the cache/
+  expect(await soon(people.add({ seed: 1 }))).toMatch(says)
+  expect(await soon(people.add({ seed: 2 }))).toMatch(says)
+  // nobody stands there who would stop the picture as soon as they crouch
+  expect(people.humans.size).toBe(0)
+  people.step(1 / 60)
+  people.dispose()
 })
 
 /*

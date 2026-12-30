@@ -3,7 +3,7 @@ import type { JoinedPerson } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
 import type { Vec3 } from '../person/vec.ts'
 import type { Anchor } from './cut.ts'
-import { smooth, type Garment } from './drape.ts'
+import { flat, smooth, type Anchors, type Garment } from './drape.ts'
 import type { Tie } from './trousers.ts'
 
 const ROUNDS = 6, NEAR = 32
@@ -25,14 +25,12 @@ export function atOnce<T>(work: Generator<void, T>): T {
   for (;;) { const { done, value } = work.next(); if (done) return value }
 }
 
-/** Three points and their shares for each anchor, side by side. */
-const flat = (anchors: Anchor[]) => ({ at: Uint32Array.from(anchors.flatMap((a) => [0, 1, 2].map((k) => (a[k]?.[0] ?? 0) * 3))), share: Float32Array.from(anchors.flatMap((a) => [0, 1, 2].map((k) => a[k]?.[1] ?? 0))) })
-function gather({ at, share }: ReturnType<typeof flat>, from: Float32Array, to: Float32Array) {
-  for (let i = 0; i < at.length; i += 3) {
-    const a = at[i], b = at[i + 1], c = at[i + 2], u = share[i], v = share[i + 1], w = share[i + 2]
-    to[i] = from[a] * u + from[b] * v + from[c] * w
-    to[i + 1] = from[a + 1] * u + from[b + 1] * v + from[c + 1] * w
-    to[i + 2] = from[a + 2] * u + from[b + 2] * v + from[c + 2] * w
+/** What `from` has at each anchor, three numbers each, for as many as `to` has room for. Points are in single precision, and so are the shares here. */
+function gather({ start, vertex, share }: Anchors, from: Float32Array, to: Float32Array) {
+  for (let i = 0, k = 0; i < to.length; i += 3) {
+    let x = 0, y = 0, z = 0
+    for (const end = start[i / 3 + 1]; k < end; k++) { const o = vertex[k] * 3, w = Math.fround(share[k]); x += w * from[o]; y += w * from[o + 1]; z += w * from[o + 2] }
+    to[i] = x; to[i + 1] = y; to[i + 2] = z
   }
 }
 
@@ -83,7 +81,7 @@ function* evener(rest: Float32Array, firm: Float32Array, tie: Tie) {
 
 /** Fits one garment to one person, frame by frame. `keep` is the least distance to the skin at each vertex, `firm` how much of its own shape it holds where the skin folds, `loft` the most it keeps off the skin where it settles, `grip` how much the skin has a say, read at every frame; `tie` which vertices hold that shape together. */
 export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32Array, keep: Float32Array, firm = new Float32Array(g.outer), loft = Infinity, grip = new Float32Array(g.outer).fill(1), tie: Tie = () => 1) {
-  const n = g.outer, anchors = flat(g.from.slice(0, n)), hems = flat(g.turnedIn.map((h) => h.on)), inward = Float32Array.from(g.turnedIn, (h) => h.inward), outer = g.indices.slice(0, g.outerIndices)
+  const n = g.outer, { on: hems, inward } = g.turnedIn, outer = g.indices.slice(0, g.outerIndices)
   const at = new Float32Array(n * 3), out = new Float32Array(n * 3), hem = new Float32Array(inward.length * 3), facing = new Float32Array(inward.length * 3)
   let push = new Float32Array(n * 3), next = new Float32Array(n * 3)
   const near: Set<number>[] = Array.from({ length: n }, () => new Set())
@@ -94,8 +92,8 @@ export function* rider(g: Garment, restSkin: Float32Array, restNormals: Float32A
   yield
   const even = yield* evener(g.positions.subarray(0, n * 3), firm, tie)
   const place = (skin: Float32Array, normals: Float32Array) => {
-    gather(anchors, skin, at)
-    gather(anchors, normals, out)
+    gather(g.from, skin, at)
+    gather(g.from, normals, out)
     for (let i = 0; i < n * 3; i += 3) {
       const l = 1 / (Math.sqrt(out[i] ** 2 + out[i + 1] ** 2 + out[i + 2] ** 2) || 1)
       out[i] *= l; out[i + 1] *= l; out[i + 2] *= l
