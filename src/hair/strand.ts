@@ -37,6 +37,9 @@ export interface Strand {
 /** Columns of the lock atlas. */
 export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, frizz: 6, clipped: 7, stubble: 8, sparse: 9, braid: 10, loc: 11, twist: 12, curl: 13, ringlet: 14, mirrored: 15, fringe: 16 } as const
 
+/** A whole lock, straight or curled: enough hair to hide what is behind it. */
+export const isLock = (column: number) => column <= Column.lock || column === Column.coil || (column >= Column.curl && column <= Column.mirrored)
+
 /** Patches that lie flat on the skin; everything else turns to the camera. */
 export const isFlat = (column: number) => column === Column.stubble || column === Column.sparse
 
