@@ -9,7 +9,7 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # The tests are 113 minutes of work for one process. Four run at once on a machine, and tools/sequence.ts deals the files out by how long each takes.
+  # The tests are 115 minutes of work for one process. Four run at once on a machine, and tools/sequence.ts deals the files out by how long each takes.
   code:
     strategy:
       fail-fast: false
