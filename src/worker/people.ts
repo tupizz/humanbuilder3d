@@ -23,6 +23,7 @@ import { refineNeck } from '../person/band.ts'
 import { planNeck, type NeckPlan } from '../person/join.ts'
 import type { Person } from '../person/person.ts'
 import { buildWhole, LAID, lidMoves, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
+import { memoryOf } from './give.ts'
 import { buildOf, fittings, hold, nearby, type Fitted, type Held, type Near } from './near.ts'
 
 export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin', 'levels-1.bin'] as const
@@ -41,11 +42,12 @@ export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile
 /** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
 export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; fitted: Fitted } | { id?: number; error: string }
 
-const answer = (message: Answer) => postMessage(message)
+/** `gives` is what of the message goes over without a copy: only what was made for it alone, and nothing here reads again. */
+const answer = (message: Answer, ...gives: unknown[]) => postMessage(message, { transfer: memoryOf(...gives) })
 
 const paint = () => {
   const atlas = lockAtlas()
-  postMessage({ atlas } satisfies Answer, { transfer: atlas.levels.map(({ data }) => data.buffer as ArrayBuffer) })
+  answer({ atlas }, atlas)
 }
 /** how long the helper waits for the body before it paints the hair first, milliseconds: a first visit takes seconds to get it */
 const SOON = 150
@@ -117,7 +119,7 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
 }
 
 let shop: ReturnType<typeof open> | undefined
-const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Made; step: 'hung' | 'lids' | 'moves' | 'lap'; lay?: ReturnType<typeof lying> }[] = [], fits: { id: number; people: Person[]; pose?: Pose }[] = [], gone = new Set<number>()
+const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Pick<Made, 'person' | 'whole' | 'outfit'>; step: 'hung' | 'lids' | 'moves' | 'lap'; lay?: ReturnType<typeof lying> }[] = [], fits: { id: number; people: Person[]; pose?: Pose }[] = [], gone = new Set<number>()
 const breathe = () => new Promise((next) => setTimeout(next))
 let busy = false
 let given: Shared | undefined
@@ -140,7 +142,8 @@ async function work(): Promise<void> {
           if (worn) roots.head = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
           const made: Made = { id, person, whole, breaths: air, hair, roots, outfit: worn, buildMs: built - start, hairMs: performance.now() - dressed, clothesMs: dressed - built }
           await told
-          answer({ id, made })
+          // the steps to come read the body and the clothes, and parts of these belong to everybody
+          answer({ id, made }, hair.parts, roots)
           // the last one asked for is the one who is waited for
           later.unshift({ id, made, step: worn ? 'hung' : 'lids' })
         } catch (error) {
@@ -156,7 +159,8 @@ async function work(): Promise<void> {
           clothes.set(worn.trousers.positions, worn.shirt.positions.length)
           // all of them in one pose, or the arms would tell them apart
           const pose = (wish.pose ??= move(createRig(measures), person, movement()).current.pose)
-          answer({ id: wish.id, fitted: { person, skin: joined.positions, clothes, pose, hanging: lying(worn, joined, measures, folds, scale)(pose) } })
+          const hanging = lying(worn, joined, measures, folds, scale)(pose)
+          answer({ id: wish.id, fitted: { person, skin: joined.positions, clothes, pose, hanging } }, joined.positions, clothes, hanging)
           if (!wish.people.length) fits.shift()
           await breathe()
           continue
@@ -168,13 +172,15 @@ async function work(): Promise<void> {
           const lay = lying(worn!, whole.body, whole.measures, folds, whole.scale), from = movement()
           await from.bring('walk').catch(() => {})
           const { pose } = move(createRig(whole.measures), person, from).current
-          answer({ id, hung: { pose, clothes: lay(pose) } })
+          const clothes = lay(pose)
+          answer({ id, hung: { pose, clothes } }, clothes)
           later.unshift({ ...task, step: 'lids', lay })
           await breathe()
           continue
         }
         if (step === 'lids') {
-          answer({ id, lids: lidMoves(base, plan, person, whole) })
+          const lids = lidMoves(base, plan, person, whole)
+          answer({ id, lids }, lids)
           if (worn) later.unshift({ ...task, step: 'moves' })
         } else if (worn && step === 'lap') {
           answer({ id, lap: lap(worn, whole.body, whole.measures, folds, whole.scale) })
@@ -189,7 +195,7 @@ async function work(): Promise<void> {
           for (let i = 1; ; i++) {
             const { done, value } = steps.next()
             if (done) {
-              answer({ id, moves: value })
+              answer({ id, moves: value }, value)
               // only hands on a bent thigh ask for it, and somebody else may still be waited for
               later.push({ ...task, step: 'lap' })
               break
@@ -217,7 +223,7 @@ async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown }
   }
   if ('fitted' in data) return void (fitted = data.fitted.sort((a, b) => buildOf(a.person) - buildOf(b.person)))
   const near = nearby(body, base, plan, held!, data.near, fitted), { shape, hair, clothes, hangs } = near
-  postMessage({ id: data.id, near } satisfies Answer, { transfer: [shape.body.positions, shape.body.normals, shape.worn.positions, shape.worn.normals, ...Object.values(hair), ...(clothes ? [clothes] : []), ...(hangs ? [hangs.clothes] : [])].map((a) => a.buffer as ArrayBuffer) })
+  answer({ id: data.id, near }, shape.body.positions, shape.body.normals, shape.worn, hair, clothes, hangs?.clothes)
 }
 
 self.onmessage = ({ data }: MessageEvent<Asked>) => {

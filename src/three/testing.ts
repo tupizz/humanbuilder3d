@@ -8,21 +8,21 @@ const FETCH = `{ const real = globalThis.fetch; globalThis.fetch = async (url, .
 const INSIDE = `${FETCH}
 const { parentPort } = await import('node:worker_threads')
 globalThis.self = globalThis
-globalThis.postMessage = (message, options) => parentPort.postMessage(message, options?.transfer)
+globalThis.postMessage = (message, { transfer = [] } = {}) => parentPort.postMessage({ message, given: transfer.reduce((sum, { byteLength }) => sum + byteLength, 0) }, transfer)
 globalThis.close = () => parentPort.close()
 const early = []
 parentPort.on('message', (data) => (globalThis.onmessage ? globalThis.onmessage({ data }) : early.push(data)))
 await import(${JSON.stringify(new URL('../worker/people.ts', import.meta.url).href)})
 for (const data of early) globalThis.onmessage({ data })`
 
-export interface Made { /** what it said, by its first key that is not \`id\`, and when, ms */ said: { id?: number; what: string; at: number }[]; worker: Worker; /** as when a browser runs out of memory */ die(): void }
+export interface Made { /** what it said, by its first key that is not \`id\`, when, ms, and how many bytes of it were given and not copied */ said: { id?: number; what: string; at: number; given: number }[]; worker: Worker; /** as when a browser runs out of memory */ die(): void }
 /** A worker as the page sees one. */
 export function threaded(all: Made[] = []): () => Worker {
   return () => {
     const thread = new Thread(new URL(`data:text/javascript,${encodeURIComponent(INSIDE)}`)), said: Made['said'] = []
     const worker = { onmessage: null, onerror: null, postMessage: (message: unknown, transfer: Transferable[] = []) => thread.postMessage(message, transfer), terminate: () => void thread.terminate() } as unknown as Worker
-    thread.on('message', (data) => {
-      said.push({ id: data.id, what: Object.keys(data).find((k) => k !== 'id')!, at: performance.now() })
+    thread.on('message', ({ message: data, given }) => {
+      said.push({ id: data.id, what: Object.keys(data).find((k) => k !== 'id')!, at: performance.now(), given })
       worker.onmessage?.({ data } as MessageEvent)
     })
     thread.on('error', (why) => worker.onerror?.({ message: String(why) } as ErrorEvent))
