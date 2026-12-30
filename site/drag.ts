@@ -8,6 +8,9 @@
  * `asked` is for how many exact people the worker was asked in that drag, and `taken back` how many of them were no longer wanted.
  * All pictures go to out/drag-<screen>.json, or to the folder OUT.
  * ALONE=1 keeps the worker that follows a finger from ever being ready, as in the first seconds of the page: then only the stretching answers.
+ * CLOTHES=1 looks at the clothes in every picture, which takes milliseconds of each: `far` is how far they are from the skin that they were cut on, millimeters, and `sharp` how much they bend from one triangle to the next, degrees,
+ * both for the twentieth of the cloth that has most of it; `jump` is how far the same twentieth moved over the skin from one picture to the next. A drag fails, and the tool ends with 1, where that is more than what the exact people at both ends of it really wear, as LIMITS says.
+ * STORY=usual,heavy,light,old names the rows of drags, each on a page of its own: `usual` are the five above. WHO=belly or WHO=eighty opens the page with somebody else, and GL=1 draws on WebGL 2.
  * MANY=20 drags that often in a row instead, and counts who is alive before and after. FILM=1 writes the page as it was seen beside the pictures.
  */
 import { cpus, loadavg } from 'node:os'
@@ -21,18 +24,34 @@ mkdirSync(OUT, { recursive: true })
 const SCREENS = { wide: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } }
 type Screen = keyof typeof SCREENS
 /** where each drag goes, as a share of the slider, and how long after the last exact person it begins, milliseconds */
-const DRAGS = [
+interface Drag { name: string; /** the slider, or the button for somebody else */ id: 'height' | 'weight' | 'age' | 'another'; to: number; after: number }
+const USUAL: Drag[] = [
   { name: 'height, at once', id: 'height', to: 0.8, after: 0 },
   { name: 'weight', id: 'weight', to: 0.75, after: 3000 },
   { name: 'height, soon again', id: 'height', to: 0.2, after: 0 },
   { name: 'weight, soon again', id: 'weight', to: 0.2, after: 0 },
   { name: 'age', id: 'age', to: 0.8, after: 3000 },
 ]
+const soon = (id: Drag['id'], to = 0): Drag => ({ name: id === 'another' ? 'somebody else' : `${id} to ${to}`, id, to, after: 0 })
+/** Every slider as the first that is touched, from heavy to light and back, after each of the others and after somebody else came. */
+const STORIES: Record<string, Drag[]> = {
+  usual: USUAL,
+  heavy: [soon('weight', 0.9), soon('weight', 0.1), soon('weight', 0.9), soon('height', 0.8), soon('weight', 0.1)],
+  light: [soon('height', 0.8), soon('weight', 0.9), soon('another'), soon('weight', 0.9), soon('weight', 0.1), soon('age', 0.8)],
+  old: [soon('age', 0.85), soon('weight', 0.9), soon('weight', 0.1), soon('height', 0.2), soon('age', 0.1)],
+}
+/** Who the page opens with, in place of its own first person. */
+const WHO: Record<string, string> = {
+  belly: `{seed:11,sex:'male',age:45,height:1.78,weight:105,hair:{style:'crop',type:'wavy',beard:'full'}}`,
+  eighty: `{seed:322,sex:'female',age:80,origins:{europe:1},hair:{style:'pixie',type:'wavy'}}`,
+}
+/** millimeters, a share of what the exact clothes have, and millimeters */
+const LIMITS = { far: 12, sharp: 1.25, jump: 12 }
 /** pictures of a second in which the finger is on its way */
 const MOVES = 30, EVERY = 33
 
 /** In the page: what was asked, and what every picture showed. */
-function watch(alone: boolean): void {
+function watch({ alone, clothes }: { alone: boolean; clothes: boolean }): void {
   const seen = { asked: [] as object[], touched: NaN, ups: [] as number[], pictures: [] as object[], makes: 0, forgets: 0 }
   Object.assign(window, { DRAG: seen })
   const say = Worker.prototype.postMessage as (...what: unknown[]) => void
@@ -48,6 +67,58 @@ function watch(alone: boolean): void {
   addEventListener('pointerup', (e) => seen.ups.push(e.timeStamp), true)
   const numbers = new WeakMap<object, number>(), marks = new WeakMap<object, { head: any; crown: number; ears: number[]; soles: number[] }>()
   let count = 0
+  const most = (all: Float32Array) => all.sort()[Math.floor(all.length * 0.95)]
+  /** both garments: their meshes, what each point was cut on, and four corners for every edge that can be seen */
+  let looked: { mesh: any; from: any; outer: number; edges: Int32Array }[] = [], lookedAt: unknown, seed: number | undefined, before: Float32Array | undefined, cloth = { far: 0, sharp: 0, jump: 0 }, own = { far: 0, sharp: 0 }, versions = ''
+  /** the twentieth of all points that is furthest, millimeters */
+  const length = (all: Float32Array) => most(Float32Array.from({ length: all.length / 3 }, (_, v) => 1000 * Math.hypot(all[v * 3], all[v * 3 + 1], all[v * 3 + 2])))
+  /** from the skin that each point of the cloth was cut on to where it is, and how much the cloth bends */
+  const measured = (skin: Float32Array, cloth: Float32Array[]) => {
+    const gaps = new Float32Array(looked.reduce((n, { outer }) => n + outer * 3, 0)), bends: number[] = []
+    let at = 0
+    looked.forEach(({ from: { start, vertex, share }, outer, edges }, i) => {
+      const p = cloth[i], face = (a: number, b: number, c: number) => {
+        const ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2], vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1
+        return [x / l, y / l, z / l]
+      }
+      for (let v = 0; v < outer * 3; v++) gaps[at + v] = p[v]
+      for (let v = 0; v < outer; v++) for (let i = start[v]; i < start[v + 1]; i++) for (let k = 0; k < 3; k++) gaps[at + v * 3 + k] -= share[i] * skin[vertex[i] * 3 + k]
+      at += outer * 3
+      for (let e = 0; e < edges.length; e += 4) {
+        const m = face(edges[e], edges[e + 1], edges[e + 2]), n = face(edges[e + 1], edges[e], edges[e + 3])
+        bends.push((Math.acos(Math.min(1, Math.max(-1, m[0] * n[0] + m[1] * n[1] + m[2] * n[2]))) * 180) / Math.PI)
+      }
+    })
+    return { gaps, sharp: most(Float32Array.from(bends)) }
+  }
+  const lookAt = ({ built, body: { mesh: skin } }: any, object: any): typeof cloth & { own: typeof own } => {
+    if (lookedAt !== built) {
+      // nobody else's clothes are where these were
+      if (seed !== built.person.seed) before = undefined
+      seed = built.person.seed
+      lookedAt = built
+      const { shirt, trousers, worn } = built.outfit, meshes = object.children.filter((o: any) => o.isSkinnedMesh && o.geometry.hasAttribute('rest') && o.geometry.hasAttribute('cut'))
+      looked = [[shirt, shirt.indices], [trousers, worn]].map(([g, index], i) => {
+        const third = new Map<number, number>(), edges: number[] = []
+        for (let t = 0; t < index.length; t += 3) if (Math.max(index[t], index[t + 1], index[t + 2]) < g.outer) for (let k = 0; k < 3; k++) {
+          const a = index[t + k], b = index[t + ((k + 1) % 3)], c = index[t + ((k + 2) % 3)], other = third.get(b * 1e5 + a)
+          if (other !== undefined) edges.push(a, b, c, other)
+          third.set(a * 1e5 + b, c)
+        }
+        return { mesh: meshes[i], from: g.from, outer: g.outer, edges: looked[i]?.edges.length === edges.length ? looked[i].edges : Int32Array.from(edges) }
+      })
+      // what they really wear, before a finger gives this body another shape
+      const { gaps, sharp } = measured(built.whole.body.positions, [shirt.positions, trousers.positions])
+      own = { far: length(gaps), sharp }
+    }
+    const now = [count, skin, ...looked.map(({ mesh }) => mesh)].map((one: any) => one.geometry?.getAttribute('position').version ?? one).join()
+    if (now === versions) return { ...cloth, jump: 0, own }
+    versions = now
+    const place = (mesh: any): Float32Array => mesh.geometry.getAttribute('position').array, { gaps, sharp } = measured(place(skin), looked.map(({ mesh }) => place(mesh)))
+    cloth = { far: length(gaps), sharp, jump: before ? length(gaps.map((v, i) => v - before![i])) : 0 }
+    before = gaps
+    return { ...cloth, own }
+  }
   const wait = setInterval(() => {
     const stage = (window as any).PERSONVIEW?.stage
     if (!stage) return
@@ -73,13 +144,13 @@ function watch(alone: boolean): void {
         marks.set(built, { head, crown, ears: [beside(1), beside(-1)], soles: [1, -1].map((side) => best(mesh, (x, y) => (x * side > 0 ? -y : -Infinity))) })
       }
       const { head, crown, ears, soles } = marks.get(built)!, place = (of: any, v: number) => of.localToWorld(of.getVertexPosition(v, of.position.clone())), [left, right] = ears.map((v) => place(head, v))
-      const picture = { at, sent, done: 0, who: numbers.get(built), body: mesh.geometry.getAttribute('position').version, top: place(head, crown).y, sole: Math.min(...soles.map((v) => place(mesh, v).y)), face: left.distanceTo(right), up: group.scale.y, side: group.scale.x }
+      const picture = { at, sent, done: 0, who: numbers.get(built), body: mesh.geometry.getAttribute('position').version, top: place(head, crown).y, sole: Math.min(...soles.map((v) => place(mesh, v).y)), face: left.distanceTo(right), up: group.scale.y, side: group.scale.x, ...(clothes && { cloth: lookAt(one, object) }) }
       seen.pictures.push(picture)
       void renderer.backend.device?.queue.onSubmittedWorkDone().then(() => void (picture.done = performance.now()))
     }
   }, 5)
 }
-interface Picture { at: number; sent: number; done: number; /** which exact person, and which shape of them */ who: number; body: number; top: number; sole: number; face: number; up: number; side: number }
+interface Picture { at: number; sent: number; done: number; /** which exact person, and which shape of them */ who: number; body: number; top: number; sole: number; face: number; up: number; side: number; cloth?: { far: number; sharp: number; jump: number; own: { far: number; sharp: number } } }
 interface Seen { asked: { at: number; heard: number; id: string; value: number }[]; ups: number[]; pictures: Picture[]; makes: number; forgets: number }
 type Point = { x: number; y: number }
 
@@ -124,43 +195,69 @@ async function alive(page: Page, cdp: CDPSession): Promise<Record<string, number
 }
 
 const server = await serve(from), browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
+const who = process.env.WHO
+let opened = false, failed = false
+/** The worst that was seen of the clothes in a drag, against the two bodies that it goes between. */
+function clothesOf(name: string, { pictures }: Seen): string {
+  const all = pictures.map((p) => p.cloth!), ends = [all[0].own, all.at(-1)!.own], top = (key: 'far' | 'sharp' | 'jump') => Math.max(...all.map((one) => one[key])), most = (key: 'far' | 'sharp') => Math.max(...ends.map((own) => own[key]))
+  const wrong = [top('far') > most('far') + LIMITS.far && 'FAR FROM THE SKIN', top('sharp') > most('sharp') * LIMITS.sharp && 'CRUMPLED', top('jump') > LIMITS.jump && 'JUMPS'].filter(Boolean)
+  failed ||= wrong.length > 0
+  const say = (key: 'far' | 'sharp') => `${key} ${top(key).toFixed(1)}, at the end ${all.at(-1)![key].toFixed(1)}, exact ${most(key).toFixed(1)}`
+  return `${name.padEnd(20)}  clothes: ${say('far')} | ${say('sharp')} | jump ${top('jump').toFixed(1)} | ${wrong.join(', ') || 'whole and smooth'}`
+}
 const ms = (v = NaN) => (Number.isFinite(v) ? v.toFixed(0) : '-').padStart(6), mm = (v: number) => (v * 1000).toFixed(1).padStart(6)
 try {
-  for (const screen of (process.env.SCREENS ?? 'wide,phone').split(',') as Screen[]) {
+  for (const screen of (process.env.SCREENS ?? 'wide,phone').split(',') as Screen[]) for (const story of (process.env.STORY ?? 'usual').split(',')) {
+    const saved = `drag-${screen}${story === 'usual' ? '' : `-${story}`}`
     const context = await browser.newContext({ ...SCREENS[screen], ...(FILM && { recordVideo: { dir: OUT, size: SCREENS[screen].viewport } }) }), page = await context.newPage(), cdp = await context.newCDPSession(page), drag = finger(cdp, screen === 'phone'), problems: string[] = []
     page.on('pageerror', (e) => problems.push(String(e)))
     page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
-    await page.addInitScript(watch, !!process.env.ALONE)
+    await page.addInitScript(watch, { alone: !!process.env.ALONE, clothes: !!process.env.CLOTHES })
+    if (who) await page.route('**/*.js', async (route) => {
+      const reply = await route.fetch(), text = await reply.text(), next = text.replace(/\{seed:301,sex:(?:[^{}]|\{[^{}]*\})*\}/, WHO[who])
+      if (next !== text) opened = true
+      await route.fulfill({ response: reply, body: next })
+    })
     const all: Record<string, Seen> = {}
-    await page.goto(server.base)
+    await page.goto(server.base + (process.env.GL ? '/?gl=1' : ''))
     await page.waitForFunction('window.SHOWN', undefined, { timeout: 180_000, polling: 20 })
-    console.log(`\n== ${screen}, load ${loadavg()[0].toFixed(1)} on ${cpus().length} cores`)
+    if (who && !opened) throw new Error('the page no longer names its first person where this looks for them')
+    console.log(`\n== ${[screen, story, who, process.env.GL && 'WebGL 2'].filter(Boolean).join(', ')}, load ${loadavg()[0].toFixed(1)} on ${cpus().length} cores`)
     if (MANY) {
       console.log('before', await alive(page, cdp))
       for (let k = 0; k < MANY; k++) await drag(page, k % 2 ? 'weight' : 'height', [0.8, 0.7, 0.2, 0.3][k % 4], 10)
       console.log(`after ${MANY} drags`, await alive(page, cdp))
     } else {
       console.log(`${''.padEnd(20)}  touch  heard  drawn | follows, bodies |  exact, drawn |    off  floor   face`)
-      for (const { name, id, to, after } of DRAGS) {
+      for (const [k, { name, id, to, after }] of STORIES[story].entries()) {
         await page.waitForTimeout(after)
         await forget(page)
-        await drag(page, id, to)
-        await settled(page)
+        if (id === 'another') {
+          await page.evaluate(() => document.querySelector<HTMLButtonElement>('#another')!.click())
+          await page.waitForFunction('DRAG.pictures.at(-1).who > BEFORE', undefined, { timeout: 120_000 })
+        } else {
+          await drag(page, id, to)
+          await settled(page)
+        }
         await page.waitForTimeout(600)
-        const { asked, ups, pictures, makes, forgets } = (all[name] = await page.evaluate<Seen>('DRAG')), up = ups.at(-1)!, [{ at: first, heard }] = asked, was = pictures.filter((p) => p.at < heard).at(-1) ?? pictures[0]
+        const seen = (all[`${k + 1}. ${name}`] = await page.evaluate<Seen>('DRAG'))
+        if (process.env.CLOTHES) console.log(clothesOf(name, seen))
+        if (id === 'another') continue
+        const { asked, ups, pictures, makes, forgets } = seen, up = ups.at(-1)!, [{ at: first, heard }] = asked, was = pictures.filter((p) => p.at < heard).at(-1) ?? pictures[0]
         const other = (p: Picture, q: Picture) => p.who !== q.who || p.body !== q.body || p.up !== q.up || p.side !== q.side
         const answer = pictures.find((p) => p.at > heard && other(p, was)), exact = pictures.findIndex((p) => p.who === pictures.at(-1)!.who), last = pictures[exact], before = pictures[exact - 1]
         const waits = asked.slice(1).map(({ at, heard }) => { const k = pictures.findIndex((p) => p.at > heard); return (pictures.slice(k).find((p) => other(p, pictures[k - 1]))?.sent ?? NaN) - at }), slowest = Math.max(...pictures.slice(1).map((p, k) => (p.at < up ? p.at - pictures[k].at : 0))), bodies = pictures.filter((p, k) => k && p.body !== pictures[k - 1].body && p.who === was.who).length
         const faces = pictures.map((p, k) => (k && p.who === pictures[k - 1].who && p.body === pictures[k - 1].body ? Math.abs(p.face - pictures[k - 1].face) : 0))
         console.log(name.padEnd(20), ms((answer?.sent ?? NaN) - first), ms((answer?.sent ?? NaN) - heard), ms((answer?.done || NaN) - first), ' | ', ms(Math.max(...waits)), ms(bodies), ' | ', ms(last.sent - up), ms((last.done || NaN) - up), ' | ', mm(before.top - last.top), mm(Math.max(...pictures.map((p) => Math.abs(p.sole)))), mm(Math.max(...faces)), `  widest pull ${Math.max(...pictures.map((p) => Math.abs(p.side - 1))).toFixed(2)}, tallest ${Math.max(...pictures.map((p) => Math.abs(p.up - 1))).toFixed(2)}, ${pictures.length} pictures, at most ${slowest.toFixed(0)} ms apart, ${asked.length} steps in ${(up - first).toFixed(0)} ms, asked ${makes}, taken back ${forgets}`)
       }
-      writeFileSync(join(OUT, `drag-${screen}.json`), JSON.stringify(all))
+      writeFileSync(join(OUT, `${saved}.json`), JSON.stringify(all))
     }
     if (problems.length) console.log('errors:', problems.join('\n'))
     await context.close()
-    if (FILM) await page.video()!.saveAs(join(OUT, `drag-${screen}.webm`))
+    if (FILM) await page.video()!.saveAs(join(OUT, `${saved}.webm`))
   }
 } finally {
   await browser.close()
   server.close()
 }
+if (failed) process.exitCode = 1
