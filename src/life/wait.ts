@@ -40,7 +40,7 @@ const STAYS = [
 /** the holds of two hands */
 const PAIRS: Way[] = ['cross', 'front', 'behind']
 /** of folded arms, how far the one on top is there when the other sets out, and how far it still is when the other leaves */
-const LEADS = 0.3, LETS_GO = 0.95
+const LEADS = 0.2, LETS_GO = 0.95
 /** samples within which two hands leave together */
 const TOGETHER = 8
 /** how much less somebody likes to rest as the person beside them does */

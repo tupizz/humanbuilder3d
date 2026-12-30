@@ -269,9 +269,9 @@ const INWARDS = [-1, 0, 1].map((k) => [Math.cos((k * Math.PI) / 4), Math.sin((k 
 export interface Gaps { hand: number; palm: number; quarters: number[]; ends: number[]; middles: number[]; roots: number[] }
 
 /** Answers how far a hand really is in a pose, point by point, from what covers the trunk or from the other arm. */
-export function measured(skin: Skin, onto: 'trunk' | 'arm' = 'trunk', own = OWN): (world: World, side: 'l' | 'r') => Gaps {
+export function measured(skin: Skin, onto: 'trunk' | 'arm' | 'head' = 'trunk', own = OWN): (world: World, side: 'l' | 'r') => Gaps {
   const names = strongest(skin), indices = Uint32Array.from(skin.indices), seen = [...new Set(indices)], under = (which: RegExp) => seen.filter((v) => which.test(names[v]))
-  const to = onto === 'trunk' ? { l: under(TRUNK), r: under(TRUNK) } : { l: under(/^(upperarm|lowerarm|hand).*_r$/), r: under(/^(upperarm|lowerarm|hand).*_l$/) }
+  const to = onto !== 'arm' ? { l: under(onto === 'head' ? /^(head|jaw|neck)/ : TRUNK), r: under(onto === 'head' ? /^(head|jaw|neck)/ : TRUNK) } : { l: under(/^(upperarm|lowerarm|hand).*_r$/), r: under(/^(upperarm|lowerarm|hand).*_l$/) }
   const hands = { l: seen.filter((v) => own.l.test(names[v])), r: seen.filter((v) => own.r.test(names[v])) }, round = new Map<number, number[]>([...to.l, ...to.r].map((v) => [v, []]))
   for (let t = 0; t < indices.length; t += 3) if ([0, 1, 2].every((k) => round.has(indices[t + k]))) for (let k = 0; k < 3; k++) round.get(indices[t + k])!.push(t)
   return (world, side) => {

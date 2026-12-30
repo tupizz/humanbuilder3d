@@ -33,7 +33,7 @@ const THICK = [0.032, 0.026, 0.016]
 /** metres of cloth that smooth its surface, and that a hand sinks into it unseen */
 const SMOOTH = 0.009, GIVE = 0
 /** metres that a palm laid really weighs into the cloth, and that a digit may be in it */
-const WEIGHS = 0.002, DEEP = 0.003
+const WEIGHS = 0.002, DEEP = 0.0015
 /** steps for the bones alone, then for the skin, and after how many the cloth is asked again */
 const BONES_ONLY = 8, STEPS = 28, AGAIN = 8
 /** times that the hand is asked how it really lies, and the part of what is wrong that it then moves */
@@ -149,7 +149,7 @@ export function laid(skin: Skin, rest: Vec3[], waist: number, pose: (arm: number
   settle(lying, STEPS)
   // the search knows the cloth only smoothed: the heel, the knuckles on both sides, and each digit that is deeper than skin gives way, move by what they really are off
   const parts = ({ quarters: [a, b, c, d] }: Gaps) => [Math.min(a, b), Math.min(a, b), c, d]
-  const bad = ({ gaps }: ReturnType<typeof closing>) => 3 * Math.max(0, -DEEP - gaps.hand) + parts(gaps).slice(1).reduce((s, v) => s + Math.abs(v + WEIGHS), 0)
+  const bad = ({ gaps }: ReturnType<typeof closing>) => 8 * Math.max(0, -DEEP - gaps.hand) + parts(gaps).slice(1).reduce((s, v) => s + Math.abs(v + WEIGHS), 0)
   let best = closing(q)
   for (let i = 0, last = best; i < ROUNDS; i++) {
     const { ends, middles, roots } = last.gaps, quarters = parts(last.gaps)
