@@ -2,6 +2,7 @@
  * What people cost whom no camera sees, without a browser: ten people, all of them in the picture, five of them behind the camera, and the five in front alone.
  *   node tools/levels/behind.ts [out.json] [frames]
  * It takes about a minute. Milliseconds a frame, the middle one of all: `step` is `people.step`, and `look` is what is worked out when the camera looks through the scene, as three.js does it.
+ * `near` says how many of the five in front are drawn in the nearest version, where skin and clothes are worked out in every frame. It has to be five.
  * `cpu` is what both took of the processor on average, which other work on the machine disturbs least.
  */
 import { writeFileSync } from 'node:fs'
@@ -9,10 +10,11 @@ import * as THREE from 'three/webgpu'
 // what every picture of three.js begins with, taken from three.js itself
 import StandardDrawingPipeline from 'three/src/renderers/common/StandardDrawingPipeline.js'
 import type { Human } from '../../src/three/people.ts'
+import type { OnStage } from '../../src/viewer/person/figure.ts'
 import { unseen } from '../../src/three/testing.ts'
 import { CAST } from './stage/cast.ts'
 
-const [out, frames = '120'] = process.argv.slice(2), TALL = 1080, HALF = 5
+const [out, frames = '100'] = process.argv.slice(2), TALL = 2532, HALF = 5
 const camera = new THREE.PerspectiveCamera(60, 1.6, 0.1, 100), scene = new THREE.Scene(), people = await unseen({ camera }), humans: Human[] = []
 camera.position.set(0, 1.6, 0)
 scene.add(camera, people.object)
@@ -58,9 +60,10 @@ async function run(walking: boolean) {
   return { step: round(middle(step)), look: round(middle(seen)), both: round(middle(step.map((s, i) => s + seen[i]))), cpu: round((process.threadCpuUsage().user - cpu) / 1000 / +frames) }
 }
 
+const levels = (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE
 const all: Record<string, unknown>[] = [], measure = async (who: string) => {
   for (const how of ['standing', 'walking']) {
-    all.push({ who, how, ...(await run(how === 'walking')) })
+    all.push({ who, how, ...(await run(how === 'walking')), near: humans.slice(0, HALF).filter((h) => levels[h.person.seed].level.now === 0).length })
     console.log(JSON.stringify(all.at(-1)))
   }
 }
