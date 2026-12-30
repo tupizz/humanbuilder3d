@@ -218,19 +218,19 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const solidMap = new Float32Array(S * S).fill(Infinity), hairMap = new Float32Array(S * S).fill(Infinity)
   for (const s of solids) raster(s.positions, s.indices, lamp, S, S, solidMap, (i, _t, _u, _v, z) => (solidMap[i] = z))
   const texel = new Float32Array(4), coarse = new Float32Array(4)
-  const cover = (r: Ribbons, share: Float32Array, t: number, u: number, v: number, level: number, least = 0, wide = 1, firm = 1) => {
+  const cover = (r: Ribbons, share: Float32Array, t: number, u: number, v: number, level: number, least = 0, wide = 1, firm = 1, closes = false) => {
     const A = r.indices[t], B = r.indices[t + 1], C = r.indices[t + 2], o = 1 - u - v
     const side = o * Math.sign(r.hair[A * 4]) + u * Math.sign(r.hair[B * 4]) + v * Math.sign(r.hair[C * 4])
     const along = o * r.hair[A * 4 + 2] + u * r.hair[B * 4 + 2] + v * r.hair[C * 4 + 2]
     sample((r.hair[A * 4 + 1] + 0.5 + side * 0.49) / ATLAS_COLUMNS, along, level, texel)
-    if (firm > 1 && r.hair[A * 4 + 1] <= Column.wisp) sample((r.hair[A * 4 + 1] + 0.5 + side * 0.49) / ATLAS_COLUMNS, along, level + CLOSED.coarser, coarse)
+    if (closes && r.hair[A * 4 + 1] <= Column.wisp) sample((r.hair[A * 4 + 1] + 0.5 + side * 0.49) / ATLAS_COLUMNS, along, Math.min(level + CLOSED.coarser, CLOSED.most), coarse)
     else coarse[0] = 0
     // Faint coverage would show as an even grey rim; what is left of it gets firmer.
     const thin = o * share[A] + u * share[B] + v * share[C]
     const gone = wide > 1 && r.hair[A * 4 + 1] <= Column.wisp ? step(0.35, 0.9, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3]) : 0
     const bare = isFlat(r.hair[A * 4 + 1]) ? texel[0] : Math.max(0, texel[0] * 1.45 - 0.17)
     if (coarse[0]) for (let k = 1, own = Math.min(1, texel[0] * 2); k < 4; k++) texel[k] = coarse[k] + (texel[k] - coarse[k]) * own
-    const beside = firm > 1 ? Math.max(step(LONE.from, LONE.to, coarse[0]), step(...LONE.end, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3])) : 1
+    const beside = closes && r.hair[A * 4 + 1] <= Column.wisp ? Math.max(step(LONE.from, LONE.to, coarse[0]), step(...LONE.end, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3])) : 1
     const begun = hair!.spec.cut === 'tied' && r.hair[A * 4 + 1] <= Column.wisp ? step(0, FADES, o * r.hair[A * 4 + 3] + u * r.hair[B * 4 + 3] + v * r.hair[C * 4 + 3] - texel[2] * BEGINS) : 1
     return thin < least ? 0 : Math.min(1, Math.max(step(CLOSED.open, CLOSED.shut, coarse[0]), bare * (r.hair[A * 4 + 1] <= Column.wisp ? firm * beside : 1))) * thin * begun * (1 + (1 / wide - 1) * gone)
   }
@@ -259,7 +259,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
       const half = Math.abs(p.ribbons.hair[p.ribbons.indices[k] * 4])
       return Math.max(0, Math.round(Math.log2((128 / ((half * p.wide * 2 * eye.focal) / ss / far)) * 0.7)))
     }
-    raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { const c = cover(p.ribbons, t.share, k, u, v, levelOf(k), p.name === 'lashes' ? LASH_END : 0, p.soft ? p.wide : 1, p.firm); if (c > 0.004 && c + grain(i, p.ribbons.mass[p.ribbons.indices[k] * 4 + 3]) > dither(i, w)) put(i, k, u, v, z) })
+    raster(t.positions, p.ribbons.indices, eye, w, h, depth, (i, k, u, v, z) => { const c = cover(p.ribbons, t.share, k, u, v, levelOf(k), p.name === 'lashes' ? LASH_END : 0, p.soft ? p.wide : 1, p.firm, !p.soft); if (c > 0.004 && c + grain(i, p.ribbons.mass[p.ribbons.indices[k] * 4 + 3]) > dither(i, w)) put(i, k, u, v, z) })
     return { ...t, levelOf }
   })
 
@@ -314,7 +314,7 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
         }
       } else {
         const { ribbons: r, color } = parts[id - 100], t2 = turnedParts[id - 100]
-        cover(r, t2.share, t, u, v, t2.levelOf(t), 0, 1, parts[id - 100].firm)
+        cover(r, t2.share, t, u, v, t2.levelOf(t), 0, 1, parts[id - 100].firm, !parts[id - 100].soft)
         for (let k = 0; k < 3; k++) {
           T[k] = o * r.tangents[A * 3 + k] + u * r.tangents[B * 3 + k] + v * r.tangents[C * 3 + k]
           N[k] = o * r.mass[A * 4 + k] + u * r.mass[B * 4 + k] + v * r.mass[C * 4 + k]
