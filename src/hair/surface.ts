@@ -182,20 +182,33 @@ export interface Close {
 /** The triangles themselves between two heights, for what is laid on them: the grid has cells wider than the gap between neck and collar, and knows no cloth there. */
 export function closeTo(ground: Ground, below: number, above: number): Close {
   const { positions: P, normals: N, indices: I } = ground.collar?.() ?? ground
-  const cells = new Map<number, number[]>(), at = (v: number) => Math.floor(v / NEAR) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z
+  const cells = new Map<number, number[]>(), near = new Map<number, number[]>(), at = (v: number) => Math.floor(v / NEAR) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z
   /** of each triangle: where it starts in the list, a corner, two sides, and a ball round it */
-  const corners: number[] = [], shape: number[] = []
+  const corners = new Uint32Array(I.length / 3), S = new Float64Array(corners.length * 13)
+  let count = 0
   for (let t = 0; t < I.length; t += 3) {
-    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, high = Math.max(P[a + 1], P[b + 1], P[c + 1])
-    if (Math.min(P[a + 1], P[b + 1], P[c + 1]) > below || high < above) continue
-    const x = (P[a] + P[b] + P[c]) / 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3, n = corners.length
-    corners.push(t)
-    shape.push(P[a], P[a + 1], P[a + 2], P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2], P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2], x, y, z, Math.max(...[a, b, c].map((v) => Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z))))
-    // Filed in every cell from which it is within reach, so that a point looks into its own cell alone.
-    const lo = [0, 1, 2].map((k) => at(Math.min(P[a + k], P[b + k], P[c + k]) - NEAR)), hi = [0, 1, 2].map((k) => at(Math.max(P[a + k], P[b + k], P[c + k]) + NEAR))
-    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = key(x, y, z), held = cells.get(k); if (held) held.push(n); else cells.set(k, [n]) }
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, lowest = Math.min(P[a + 1], P[b + 1], P[c + 1]), highest = Math.max(P[a + 1], P[b + 1], P[c + 1])
+    if (lowest > below || highest < above) continue
+    const x = (P[a] + P[b] + P[c]) / 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3, s = count * 13
+    for (let k = 0; k < 3; k++) (S[s + k] = P[a + k]), (S[s + 3 + k] = P[b + k] - P[a + k]), (S[s + 6 + k] = P[c + k] - P[a + k])
+    S[s + 9] = x
+    S[s + 10] = y
+    S[s + 11] = z
+    S[s + 12] = Math.max(Math.hypot(P[a] - x, P[a + 1] - y, P[a + 2] - z), Math.hypot(P[b] - x, P[b + 1] - y, P[b + 2] - z), Math.hypot(P[c] - x, P[c + 1] - y, P[c + 2] - z))
+    const right = at(Math.max(P[a], P[b], P[c])), top = at(highest), front = at(Math.max(P[a + 2], P[b + 2], P[c + 2]))
+    for (let i = at(Math.min(P[a], P[b], P[c])); i <= right; i++) for (let j = at(lowest); j <= top; j++) for (let l = at(Math.min(P[a + 2], P[b + 2], P[c + 2])); l <= front; l++) { const k = key(i, j, l), held = cells.get(k); if (held) held.push(count); else cells.set(k, [count]) }
+    corners[count++] = t
   }
-  const S = Float64Array.from(shape), around = (x: number, y: number, z: number) => cells.get(key(at(x), at(y), at(z))) ?? []
+  /** What lies in the cell of a point and in those round it, put together once somebody asks: ropes touch few of them. */
+  const around = (x: number, y: number, z: number) => {
+    const i = at(x), j = at(y), l = at(z), k = key(i, j, l), known = near.get(k)
+    if (known) return known
+    const all = new Set<number>()
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const n of cells.get(key(i + a, j + b, l + c)) ?? []) all.add(n)
+    const found = [...all].sort((a, b) => a - b)
+    near.set(k, found)
+    return found
+  }
   const over = ([x, y, z]: V3) => {
     let least = NEAR, best = -1, u = 0, v = 0
     for (const n of around(x, y, z)) {
