@@ -169,6 +169,14 @@ The whole record of this person. Pass it to `people.add` or `toQuery` to have th
 get person(): Person;
 ```
 
+#### human.shown
+
+Whose body is drawn: `person`, or, while they follow a finger after `people.hold`, about who they are asked to become.
+
+```ts signature
+get shown(): Person;
+```
+
 #### human.clothes
 
 The colors that were asked for.
