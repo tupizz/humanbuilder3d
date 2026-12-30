@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { diffuseColor, Fn, float, If, instanceIndex, Loop, max, min, mix, positionGeometry, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uniformArray, varying, vec2, vec3, vogelDiskSample } from 'three/tsl'
+import { diffuseColor, Fn, float, If, instanceIndex, Loop, max, min, mix, positionGeometry, positionWorld, screenCoordinate, screenUV, select, smoothstep, sRGBTransferEOTF, texture, uniform, uniformArray, varying, vec2, vec3, vec4, vogelDiskSample } from 'three/tsl'
 import { BACKDROP, COLOUR, EDGE, EXPOSURE, KEY, LENS, RIM, rigTurn, ROOM, SHADOW, SLACK, TOE, towards, WINDOWS, type Lamp } from './light.ts'
 import { pixelsPerMeter } from './seen.ts'
 
@@ -233,8 +233,11 @@ class Spots {
   edge = Array.from({ length: SPOTS }, () => new THREE.Vector4())
   nodes = { at: uniformArray(this.at, 'vec4'), how: uniformArray(this.how, 'vec4'), edge: uniformArray(this.edge, 'vec4') }
 }
+/** Where on the floor a point is. A page may turn, move or resize the scene, and the floor, its height and the soles go along: all of them are measured inside it. */
+const within = uniform(new THREE.Matrix4()).onRenderUpdate(({ scene }, own) => void own.value.copy(scene!.matrixWorld).invert())
+const onFloor = varying(within.mul(vec4(positionWorld, 1)).xz) as unknown as THREE.Node<'vec2'>
 /** The floor ends without a line. */
-const fading = () => smoothstep(4, 2, positionWorld.xz.length())
+const fading = () => smoothstep(4, 2, onFloor.length())
 
 /** The floor has no colour: the backdrop shows through it, darker where the light is kept out. */
 class GroundModel extends THREE.LightingModel {
@@ -250,14 +253,14 @@ class GroundModel extends THREE.LightingModel {
   }
   finish(builder: THREE.NodeBuilder) {
     const { outgoingLight } = builder.context as { outgoingLight: V3 }
-    const { many, nodes: { at, how } } = this.spots, here = positionWorld.xz
+    const { many, nodes: { at, how } } = this.spots
     // the eye stays on the person: the shadow is spent before it leaves the picture. Where the lamp shines nobody has to ask how far they are
     const cast = Fn(() => {
       const most = float(0).toVar()
       If(this.shadow.lessThan(1), () => {
         const least = float(1e4).toVar()
         Loop({ start: 0, end: many, type: 'int' }, ({ i }: { i: THREE.Node<'int'> }) => {
-          const off = here.sub((at.element(i) as unknown as V4).xz)
+          const off = onFloor.sub((at.element(i) as unknown as V4).xz)
           least.assign(min(least, off.dot(off).add((how.element(i) as unknown as V4).y)))
         })
         most.assign(least.div(REACH * REACH).negate().exp().mul(CAST))
@@ -303,7 +306,7 @@ interface Someone extends Body { share?: number }
 /** Lays both shades where the heels and balls of the feet of the people on the stage touch the floor, read from their bones. */
 function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots, floor: Stage['floor']) {
   const dark = underfoot(spots), known = new WeakMap<THREE.Skeleton, Body>()
-  const matrix = new THREE.Matrix4(), at = new THREE.Vector3(), view = new THREE.Frustum(), around = new THREE.Sphere(new THREE.Vector3(), 2 * REACH)
+  const matrix = new THREE.Matrix4(), inside = new THREE.Matrix4(), at = new THREE.Vector3(), view = new THREE.Frustum(), around = new THREE.Sphere(new THREE.Vector3(), 2 * REACH)
   scene.add(dark)
   const bodyOf = (skeleton: THREE.Skeleton): Body => {
     let body = known.get(skeleton)
@@ -358,6 +361,7 @@ function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots,
       before = seen
       // three.js moves the bones along only when it draws, and that would be one picture late
       for (const { tips } of all) for (const tip of tips) tip.updateWorldMatrix(true, false)
+      inside.copy(scene.matrixWorld).invert()
       const chosen = all.length > MANY ? largest(all) : new Set(all), step = passed / HANDOVER
       let taken = 0, n = 0
       for (const { share } of all) if (share) taken++
@@ -369,7 +373,7 @@ function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots,
         else one.share = THREE.MathUtils.clamp(one.share + (!chosen.has(one) ? -step : free ? step : 0), 0, 1)
         if (!one.share) continue
         for (const { bone, under, radius } of one.soles) {
-          const { x, y: sole, z } = at.copy(under).applyMatrix4(bone.matrixWorld), y = floor.height(x, z)
+          const { x, y: sole, z } = at.copy(under).applyMatrix4(bone.matrixWorld).applyMatrix4(inside), y = floor.height(x, z)
           // gone when the sole is 10 cm up, and wider and softer on the way
           const up = THREE.MathUtils.clamp((sole - y) / 0.1, 0, 1), wide = radius * (1 + up), most = up < 1 ? WIDE * wide : 0
           spots.at[n].set(x, y, z, wide)

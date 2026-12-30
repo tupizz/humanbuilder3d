@@ -94,6 +94,32 @@ test.each<[string, (mesh: THREE.SkinnedMesh) => void]>([
   expect(strongest({ x: 1, z: 0 })).toBeCloseTo(FULL)
 })
 
+test.each<[string, (scene: THREE.Scene) => void]>([
+  ['stays as it is', () => {}],
+  ['is turned', (scene) => void (scene.rotation.y = 1)],
+  ['is moved to the side', (scene) => void (scene.position.x = -1)],
+  ['is lowered', (scene) => void (scene.position.y = -0.5)],
+  ['is turned, moved, tilted and made larger', (scene) => { scene.rotation.set(0.2, 2, 0.1); scene.position.set(0.4, 0.3, -1); scene.scale.setScalar(1.5) }],
+])('the dark is under the soles when the scene %s', (_, move) => {
+  const { group, bones } = somebody(1, 0.5)
+  stage.scene.add(group)
+  // stairs of the page hang in the scene as well: this foot is on the first step
+  stage.floor.height = (x) => (x > 1 ? 0.17 : 0)
+  bones.foot_l.position.y += 0.17
+  move(stage.scene)
+  pictures(2)
+  const all = shades(), size = stage.scene.scale.x
+  expect(all).toHaveLength(4)
+  for (const [bone, high] of [[bones.foot_l, 0.08], [bones.ball_l, 0.02], [bones.foot_r, 0.08], [bones.ball_r, 0.02]] as const) {
+    // the sole is under the bone, straight down for whoever stands in the scene
+    const sole = bone.getWorldPosition(new THREE.Vector3()).addScaledVector(new THREE.Vector3().setFromMatrixColumn(stage.scene.matrixWorld, 1).normalize(), -high * size)
+    const near = all.reduce((a, b) => (a.at.distanceTo(sole) < b.at.distanceTo(sole) ? a : b))
+    // a heel reaches 3 cm behind its bone
+    expect(near.at.distanceTo(sole) / size).toBeLessThan(0.035)
+    expect(near.strong).toBeCloseTo(FULL)
+  }
+})
+
 test('a group that hangs something on whoever comes, and takes it away when they go, may do so', () => {
   const crowd = new THREE.Group(), { group } = somebody(), tag = new THREE.Object3D()
   crowd.addEventListener('childadded', ({ child }) => void child.add(tag))
