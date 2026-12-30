@@ -30,8 +30,8 @@ function inSteps(weights: ArrayLike<number>): Int16Array {
  */
 export function boned(geometry: THREE.BufferGeometry, skinIndex: ArrayLike<number>, skinWeight: ArrayLike<number>): void {
   // On the way to WebGPU three.js makes 32 bits of whole numbers of 8 and 16, unless they are interleaved or normalized, and its program key holds the type:
-  // made wide on the first picture, they would have the second person compile again. WebGL 2 is told that these stay whole numbers.
-  const bones = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(Uint8Array.from(skinIndex), 4), 4, 0)
-  geometry.setAttribute('skinIndex', Object.assign(bones, { gpuType: THREE.IntType }))
+  // made wide on the first picture, they would have the second person compile again. In WebGL 2 the shader reads them as numbers and makes them whole again;
+  // `gpuType` would only tell the shader of whole numbers and not the buffer, and then nothing is drawn.
+  geometry.setAttribute('skinIndex', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(Uint8Array.from(skinIndex), 4), 4, 0))
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(inSteps(skinWeight), 4, true))
 }
