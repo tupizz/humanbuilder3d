@@ -41,3 +41,8 @@ Over three people the forehead curves like a ball of 48 to 62 mm, the cheek of 3
 
 Shine comes off the top of the skin and keeps every pore.
 The light from below meets a smoother surface (`evenNode` in `src/render/skin.ts`): lines of age and moles stay whole, about half is left of the waves of uneven skin, which are some 4 mm long, and of pores 0.7 mm apart a tenth to a quarter, least in red.
+
+The shadow of the key ends in red as well (`windowShadow` in `src/render/stage.ts`).
+Skin reads the shadow map as often as cloth does, a little further apart, and green and blue count the outer readings less: their edge stays as wide as it was, and that of red gets wider.
+Where all readings agree, in the light, in the middle of the shade and under even hair, the three colours agree too.
+A scene with lamps of its own keeps the shadows of three.js, whose edge has no colour.

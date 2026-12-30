@@ -6,7 +6,7 @@ import type { Vec3 as At } from '../person/vec.ts'
 import { blocker } from './light.ts'
 import { offSurface } from './off.ts'
 import { COARSE_TILE, FINE_TILE, GRAIN, skinGrain } from '../skin/grain.ts'
-import { ACROSS, DOWN, left, scatterTable, SHARPEST } from '../skin/scatter.ts'
+import { ACROSS, DOWN, left, reach, scatterTable, SHARPEST } from '../skin/scatter.ts'
 
 let table: THREE.DataTexture | undefined
 /** How much light the skin gives back where a lamp stands at this cosine: all three colours alike on flat skin, and past the edge of the shade the more red the more it curves. */
@@ -60,6 +60,8 @@ export class SkinMaterial extends THREE.MeshPhysicalNodeMaterial {
   /** 1 when hair stands on the scalp */
   haired = uniform(0)
   receivedShadowPositionNode = offSurface()
+  /** How far red light spreads below the surface beyond what green does, metres: the shadows of the studio end in that colour on this material. */
+  under = Math.sqrt(reach[0] ** 2 - reach[1] ** 2)
   /** The normal in the view as light under the skin meets it: with lines and moles, half of the waves and no pores. */
   evenNode = normalViewGeometry as THREE.Node<'vec3'>
   setupLightingModel() {
