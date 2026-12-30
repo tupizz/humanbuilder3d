@@ -811,6 +811,23 @@ function draped(points: V3[], field: Field, close: Close, below: number): V3[] {
   return out
 }
 
+/** The cosine of the sharpest turn a rope takes on neck and shoulder, from so many metres before a place to as many after it. */
+const TURNS = Math.cos((40 * Math.PI) / 180), WITHIN = 0.008
+
+/** A rope that slid sideways over a shoulder lay there like a hook: it ends where it would turn too sharply. */
+function unhooked(points: V3[], below: number): V3[] {
+  const along = (i: number, step: number): V3 => {
+    let left = WITHIN
+    for (; points[i + step]; i += step) { const far = distance(points[i], points[i + step]); if (far >= left) return lerpTo(points[i], points[i + step], left / far); left -= far }
+    return points[i]
+  }
+  for (let i = 3; i < points.length - 1; i++) {
+    if (points[i][1] > below) continue
+    if (dot(normalize(sub(points[i], along(i, -1))), normalize(sub(along(i, 1), points[i]))) < TURNS) return points.slice(0, i + 1)
+  }
+  return points
+}
+
 /** Takes the kinks out of a path that met neck or shoulder. */
 function smooth(points: V3[]) {
   for (let pass = 0; pass < 2; pass++) for (let i = 2; i < points.length - 1; i++) {
@@ -909,7 +926,7 @@ function growRopes(g: Growth): Strand[] {
     // One alone on the temple belongs to nothing.
     if (short && q[1] < 82 && q[2] > 15 && overFace(g, points)) continue
     if (!short && (overFace(g, points) || (locs && q[1] < 75 && overEar(g, points)))) continue
-    if (!short) points = draped(points, field, g.close(), at.ear.bottom)
+    if (!short) points = unhooked(draped(points, field, g.close(), at.ear.bottom), at.ear.bottom)
     const width = (short ? 7.5 : locs ? 9 : 7) * (locs && !short ? 0.7 + 0.6 * random.next() : 0.85 + 0.3 * random.next())
     if (locs) {
       // Close points at the tip, to round it, and at the root of a long one.
