@@ -111,7 +111,7 @@ export class Learned {
   /** the height of the floor that carries the body, following the steps without a corner */
   private carried = { x: 0, v: 0 }
   private count: { under?: Step; next: number; u: number; at: number; now: number } = { next: 0, u: 0, at: 0, now: 0 }
-  private ramp: { to?: Step; y: number; at: number; now: number } = { y: 0, at: 0, now: 0 }
+  private ramp: { to?: Step; /** on a tread, where `y` is what is left of the last height; otherwise it is that height */ over?: boolean; y: number; at: number; now: number } = { y: 0, at: 0, now: 0 }
   /** thigh and shin, metres */
   readonly leg: number
   /** middle of the hip joints from the pelvis joint */
@@ -422,15 +422,16 @@ export class Learned {
     // on stairs the body rises evenly from one tread to the next; what it does besides is in the curve
     // from where it is as the next tread is known to that tread as the foot lands on it
     const goal = over ?? under
-    const planned = this.ramp.to === goal
+    // whoever sets off from the last tread makes that very step one of a walk
+    const treads = under.kind === 'up' || under.kind === 'down', planned = this.ramp.to === goal && !!this.ramp.over === treads
     let tread: number
-    if (under.kind === 'up' || under.kind === 'down') {
+    if (treads) {
       // people rise or sink from the moment they land on a tread, before the other foot has left the last one: until that foot has a
       // plan, the floor ahead says how high the next tread is
       const ahead = over?.y ?? (under.kind === 'up' ? Math.max : Math.min)(under.y, next()), ends = over?.strike ?? under.strike + under.time
       const part = clamp((this.time - under.strike) / Math.max(0.1, ends - under.strike), 0, 1)
       const line = mix(under.y, ahead, part - (under.kind === 'up' ? HEAVY * Math.sin(Math.PI * part) : 0))
-      if (!planned) this.ramp = { to: goal, y: this.ramp.now - line, at: this.time - dt, now: this.ramp.now }
+      if (!planned) this.ramp = { to: goal, over: true, y: this.ramp.now - line, at: this.time - dt, now: this.ramp.now }
       tread = line + this.ramp.y * Math.exp(-10 * (this.time - this.ramp.at))
     } else {
       if (!planned) this.ramp = { to: goal, y: this.ramp.now, at: this.time - dt, now: this.ramp.now }

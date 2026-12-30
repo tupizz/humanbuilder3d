@@ -618,7 +618,8 @@ export class Mover {
     }
     foot.next = step
     foot.takeoff = undefined
-    if (step.y !== this.last.y) this.ramps.push({ step, rise: step.y - this.last.y })
+    // its times as they are now: a step that is stood on becomes the one before the next walk, and gets others
+    if (step.y !== this.last.y) this.ramps.push({ strike: step.strike, time: step.time, rise: step.y - this.last.y })
     this.last = step
   }
 
@@ -628,9 +629,9 @@ export class Mover {
    */
   private floorLevel(at = this.time): { y: number; moving: boolean } {
     let y = 0, moving = false
-    for (const { step, rise } of this.ramps) {
-      const start = step.strike - (rise < 0 ? SHAPE.downStart : SHAPE.upStart) * step.time
-      const u = clamp((at - start) / step.time, 0, 1)
+    for (const { strike, time, rise } of this.ramps) {
+      const start = strike - (rise < 0 ? SHAPE.downStart : SHAPE.upStart) * time
+      const u = clamp((at - start) / time, 0, 1)
       if (u > 0 && u < 1) moving = true
       y += rise * mix(u, smooth(u), 0.5)
     }
@@ -1636,7 +1637,7 @@ export class Mover {
   }
 
   private source?: string
-  private ramps: { step: Step; rise: number }[] = []
+  private ramps: { strike: number; time: number; rise: number }[] = []
   private sag = 0
   private massHeight = 1
   private arcShare = spring()
