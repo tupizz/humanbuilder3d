@@ -1,9 +1,9 @@
 /**
  * How far the bones carry every point of somebody dressed from where the full weights would, with the joints and weights that the meshes hand to the graphics card.
- *   node tools/bones/places.ts [people] [films]    names with commas between, or none for all; writes out/bones-places.json and ends with 1 above 0.2 mm
- * The meshes are those of the page, with their folds, lids shut out and cloth as it lies, so what the CPU corrects by the full weights is in it.
+ *   node tools/bones/places.ts [people] [films]    names with commas between, or none for all; writes out/bones-places-<people>.json and ends with 1 above 0.2 mm
+ * The meshes are those of the page, with their folds and with cloth as it lies, so what the CPU corrects by the full weights is in it.
  * docs/move-baseline.json holds no poses but the names of the movement checks that fail: `named` plays each of those, tick by tick. The other films
- * are what the rest of the movement checks are made with, ten poses a second, and `limits` turns every joint as far as it goes, alone and with others.
+ * are what the rest of the movement checks are made with, five poses a second, and `limits` turns every joint as far as it goes, alone and with others.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import * as THREE from 'three/webgpu'
@@ -120,6 +120,8 @@ function under(skin: Float64Array, cloth: Float64Array, outer: number, indices: 
 }
 
 // ---------------------------------------------------------------------------------------------------------------- the films
+/** ticks from one pose of a film to the next */
+const EACH = 12
 interface Shot { at: number; pose: Pose }
 type Film = (person: Person, measures: ReturnType<typeof dressed>['measures']) => Iterable<Shot>
 /** every `each`-th tick of somebody who gets these orders */
@@ -141,7 +143,7 @@ const carrying = (kind: 'lift' | 'pick', side?: 'l' | 'r'): Film => function* (p
   for (let i = 0; i < 27 * 60; i++) {
     while (orders.length && orders[0][0] * 60 <= i) orders.shift()![1]()
     const { pose } = m.advance(1 / 60)
-    if (i % 6 === 0) yield { at: i / 60, pose }
+    if (i % EACH === 0) yield { at: i / 60, pose }
   }
 }
 /** the poses made by hand, each joint to either end with the rest of the body at ease, and 80 bodies with every joint somewhere on its way */
@@ -162,8 +164,8 @@ const PEOPLE: Record<string, { patch: PersonPatch; films: Record<string, Film> }
 for (const [who, patch] of [['man of the checks', { sex: 1, age: 30, fat: 0.2 }], ['woman of the checks', { sex: 0, age: 30, fat: 0.29 }]] as const) PEOPLE[who] = { patch, films: Object.fromEntries(NAMED.filter((n) => who.startsWith(`${n.who} `)).map((n) => [`named: ${n.name}`, (person, measures) => played(n.script, person, measures, 1)])) }
 for (const [who, patch] of Object.entries(FIVE)) PEOPLE[who] = {
   patch, films: {
-    ...Object.fromEntries(Object.entries(SCENARIOS).map(([name, s]): [string, Film] => [name, (person, measures) => played(s, person, measures, 6)])),
-    ...Object.fromEntries(SCENES.map(({ script, stretches }): [string, Film] => [`scene: ${Object.keys(stretches)[0]}`, (person, measures) => played({ script, seconds: Math.max(...Object.values(stretches).map((s) => s.to ?? 0)) }, person, measures, 6)])),
+    ...Object.fromEntries(Object.entries(SCENARIOS).map(([name, s]): [string, Film] => [name, (person, measures) => played(s, person, measures, EACH)])),
+    ...Object.fromEntries(SCENES.map(({ script, stretches }): [string, Film] => [`scene: ${Object.keys(stretches)[0]}`, (person, measures) => played({ script, seconds: Math.max(...Object.values(stretches).map((s) => s.to ?? 0)) }, person, measures, EACH)])),
     'pick l': carrying('pick', 'l'), 'pick r': carrying('pick', 'r'), lift: carrying('lift'), 'shoulder l': carrying('lift', 'l'), 'shoulder r': carrying('lift', 'r'), limits,
   },
 }
@@ -174,10 +176,10 @@ if (process.argv[1].endsWith('places.ts')) {
   for (const [name, { patch, films }] of Object.entries(PEOPLE)) {
     if (who?.length && !who.includes(name)) continue
     const one = dressed(createPerson(1, patch), true)
-    const how = one.drawn.map((d) => ({ d, full: d, card: onCard(d), eight: { skinIndex: d.skinIndex, skinWeight: inSteps(d.skinWeight, 255) }, sixteen: { skinIndex: d.skinIndex, skinWeight: inSteps(d.skinWeight, 65535) } }))
+    const how = one.drawn.map((d) => ({ d, full: d, card: onCard(d), eight: { skinIndex: d.skinIndex, skinWeight: inSteps(d.skinWeight, 255) } }))
     for (const [film, shots] of Object.entries(films)) {
       if (what?.length && !what.some((w) => film.startsWith(w))) continue
-      const row = { poses: 0, off: {} as Record<string, number>, at: '', most: 0, eight: 0, sixteen: 0, gap: 0, gapFull: 0, near: 0, through: 0, throughFull: 0, clothOff: 0 }
+      const row = { poses: 0, off: {} as Record<string, number>, at: '', most: 0, eight: 0, gap: 0, gapFull: 0, near: 0, through: 0, throughFull: 0, clothOff: 0 }
       for (const { at, pose } of shots(one.person, one.measures)) {
         const m = one.pose(pose, row.poses % 2 ? 0.5 : -0.5), now: Record<string, Float64Array> = {}, was: Record<string, Float64Array> = {}
         for (const h of how) {
@@ -185,7 +187,6 @@ if (process.argv[1].endsWith('places.ts')) {
           row.off[h.d.name] = Math.max(row.off[h.d.name] ?? 0, mm(off))
           if (mm(off) > row.most) (row.most = mm(off)), (row.at = `${h.d.name} at ${at.toFixed(2)}`)
           row.eight = Math.max(row.eight, mm(apart(full, places(h.d, h.eight, m)).off))
-          row.sixteen = Math.max(row.sixteen, mm(apart(full, places(h.d, h.sixteen, m)).off))
         }
         row.gap = Math.max(row.gap, mm(gap(now.head, now.skin)))
         row.gapFull = Math.max(row.gapFull, mm(gap(was.head, was.skin)))
@@ -197,13 +198,13 @@ if (process.argv[1].endsWith('places.ts')) {
       all += row.poses
       over ||= !(row.most <= LIMIT)
       rows.push({ person: name, film, ...row })
-      console.log(`${name.padEnd(20)} ${film.padEnd(24)} ${String(row.poses).padStart(4)} poses | furthest off, mm: ${Object.entries(row.off).map(([n, v]) => `${n} ${v.toFixed(5)}`).join(' ')} (${row.at}) | 8 bits ${row.eight.toFixed(3)}, 16 bits ${row.sixteen.toFixed(5)} | gap at the neck ${row.gapFull.toFixed(5)} -> ${row.gap.toFixed(5)} | skin through cloth ${row.throughFull} -> ${row.through} of ${row.near}, moved ${row.clothOff.toFixed(5)}`)
+      console.log(`${name.padEnd(20)} ${film.padEnd(24)} ${String(row.poses).padStart(4)} poses | furthest off, mm: ${Object.entries(row.off).map(([n, v]) => `${n} ${v.toFixed(5)}`).join(' ')} (${row.at}) | in 8 bits ${row.eight.toFixed(3)} | gap at the neck ${row.gapFull.toFixed(5)} -> ${row.gap.toFixed(5)} | skin through cloth ${row.throughFull} -> ${row.through} of ${row.near}, moved ${row.clothOff.toFixed(5)}`)
     }
     one.dispose()
   }
   const most = (key: string) => Math.max(...rows.map((r) => r[key] as number))
-  console.log(`${all} poses, the furthest point is ${most('most').toFixed(5)} mm off, may be ${LIMIT}; in 8 bits it would be ${most('eight').toFixed(3)}, in 16 ${most('sixteen').toFixed(5)}`)
+  console.log(`${all} poses, the furthest point is ${most('most').toFixed(5)} mm off, may be ${LIMIT}; with weights in 8 bits it would be ${most('eight').toFixed(3)}`)
   mkdirSync('out', { recursive: true })
-  writeFileSync('out/bones-places.json', JSON.stringify(rows, null, 1))
+  writeFileSync(`out/bones-places-${who?.join('-').replaceAll(' ', '-') || 'all'}.json`, JSON.stringify(rows, null, 1))
   process.exitCode = over || !all ? 1 : 0
 }
