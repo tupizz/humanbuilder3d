@@ -12,12 +12,6 @@ export interface Flight {
 
 export const along = (f: Flight, x: number, z: number) => (x - f.x) * Math.sin(f.heading) + (z - f.z) * Math.cos(f.heading)
 
-/** The same flight for whoever comes back over it: its last riser is their first, and it goes the other way. */
-export function back(f: Flight): Flight {
-  const far = f.tread * (f.count - 1)
-  return { ...f, x: f.x + Math.sin(f.heading) * far, z: f.z + Math.cos(f.heading) * far, heading: f.heading + Math.PI, riser: -f.riser }
-}
-
 export function ground(flights: Flight[], x: number, z: number): number {
   let y = 0
   for (const f of flights) {
