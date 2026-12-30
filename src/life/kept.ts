@@ -1,6 +1,6 @@
 /**
  * How the hands of somebody lie on them, made earlier and kept: numbers worked out from body and clothes, nothing recorded.
- * A mark of both goes along, and a fit whose mark is not that of the body in hand is never used.
+ * A mark of both goes along: a fit whose mark is not that of the body in hand is worked out anew.
  */
 import type { Person } from '../person/person.ts'
 import type { Fit } from './touch.ts'

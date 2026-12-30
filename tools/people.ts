@@ -11,7 +11,7 @@ import { vertexNormals } from '../src/person/part.ts'
 import { createPerson, type Person } from '../src/person/person.ts'
 import { solve } from '../src/person/solve.ts'
 import { targets } from '../src/person/targets.ts'
-import { buildWhole, underHair } from '../src/person/whole.ts'
+import { buildWhole, shapeWhole, underHair } from '../src/person/whole.ts'
 import type { Solid } from './hair-render.ts'
 
 const file = (path: string) => new Uint8Array(readFileSync(path))
@@ -24,6 +24,12 @@ const cut = cutOut(learnedSkin(body, solved), learnedMeasures(middle, asked, sol
 const plain = (positions: Float32Array, indices: Uint32Array, color: number[]): Solid => ({
   positions, indices, normals: vertexNormals(positions, indices), colors: new Float32Array(positions.length).map((_, i) => color[i % 3]),
 })
+
+/** One person without paint, and the clothes. */
+export function shaped(person: Person) {
+  const shape = shapeWhole(body, base, plan, person)
+  return { ...shape, outfit: outfit(cut, shape.body, shape.measures) }
+}
 
 /** One person: the head and what lies under the hair, and everything but the hair as solids to draw. */
 export function dressed(person: Person) {

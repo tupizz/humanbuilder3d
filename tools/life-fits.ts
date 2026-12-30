@@ -1,11 +1,13 @@
 /** node tools/life-fits.ts: how the hands of the page's own three people lie on them, worked out here so that nobody waits for it. */
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { restJoints } from '../src/body/rig.ts'
 import { cast } from '../src/life/cast.ts'
 import { keyOf, markOf, pack } from '../src/life/kept.ts'
-import { fitted } from './life-clay.ts'
-import { figure } from './preview/subjects/learned.ts'
-import { outfitOf } from './worn.ts'
+import { clothedSkin } from '../src/life/skin.ts'
+import { fit } from '../src/life/touch.ts'
+import { shaped } from './people.ts'
+import { FOLDS } from './preview/subjects/learned.ts'
 
 const root = new URL('../', import.meta.url), FILE = new URL('src/life/data/fits-1.bin', root)
 
@@ -18,8 +20,8 @@ export function version(): string {
 
 if (process.argv[1]?.endsWith('life-fits.ts')) {
   const file = pack(version(), cast(0).map(({ person }) => {
-    const body = figure(person), outfit = outfitOf(body)
-    return { key: keyOf(person, true), mark: markOf(body.joined, outfit), fit: fitted(body, outfit) }
+    const { body, measures, scale, outfit } = shaped(person), rest = restJoints(measures)
+    return { key: keyOf(person, true), mark: markOf(body, outfit), fit: fit(rest, clothedSkin(body, rest, FOLDS, scale, outfit)) }
   }))
   mkdirSync(new URL('.', FILE), { recursive: true })
   writeFileSync(FILE, file)
