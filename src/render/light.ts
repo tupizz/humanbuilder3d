@@ -57,6 +57,8 @@ export const SLACK = 30
 
 /** Radians about the vertical, the same way round as the azimuth of the camera. */
 export const rigTurn = uniform(0)
+/** What eyes make of the two lamps of the studio: the key is a window too wide for anybody to stand before, and the one from behind is never seen in an eye. Any other lamp is looked at as it is. */
+export const mirrored = new WeakMap<THREE.Light, boolean>()
 
 const RAD = Math.PI / 180
 /** Towards a lamp or window, before the rig is turned. */
