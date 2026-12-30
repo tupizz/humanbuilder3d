@@ -1,24 +1,24 @@
 // The bench of the hair session: one person standing, any camera and light, driven by tools/hair-shots.ts.
 import * as THREE from 'three/webgpu'
-import { buildBody } from '../../body/build.ts'
-import { buildBaseHead, prepareBase } from '../../head/base/face.ts'
+import { readFolds } from '../../body/folds.ts'
+import { restJoints } from '../../body/rig.ts'
+import { readSkin } from '../../body/skin.ts'
+import { LIDS, prepareBase, type Lid } from '../../head/base/face.ts'
 import { unpack } from '../../head/base/file.ts'
-import { measure } from '../../person/measure.ts'
-import { vertexNormals } from '../../person/part.ts'
-import type { Person } from '../../person/person.ts'
+import { refineNeck } from '../../person/band.ts'
+import { planNeck } from '../../person/join.ts'
 import { fromQuery } from '../../person/url.ts'
-import { bodyMesh } from '../../render/bodyMesh.ts'
+import { buildWhole, lidMoves, shapeWhole, underHair } from '../../person/whole.ts'
+import { folding, skinMesh } from '../../render/bodyMesh.ts'
 import { hairObject, pictureHeight, type HairObject } from '../../render/hair.ts'
+import { headMesh } from '../../render/headMesh.ts'
 import { LENS, skullOf } from '../../render/light.ts'
 import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import * as ours from '../../hair/build.ts'
 import * as ourSkin from '../../hair/skin.ts'
-import { placesOf } from '../../hair/places.ts'
-import { bodyShift, fitted, withBody } from '../../hair/under.ts'
-import { paintSkin, skinAttributes } from '../../skin/paint.ts'
-import { zoneColor } from '../../skin/tone/tone.ts'
+import { skinAttributes } from '../../skin/paint.ts'
 import { bytes } from '../body/bytes.ts'
-import { createLook, geometry } from '../face/look.ts'
+import { createLook } from '../face/look.ts'
 import { tintRoots } from './wear.ts'
 
 export interface Shot {
@@ -36,8 +36,11 @@ stage.controls.enableDamping = false
 stage.controls.minDistance = 0.01
 stage.rig.lock(true)
 
-const base = prepareBase(await unpack(await bytes(new URL('../../head/data/head-1.bin', import.meta.url))))
-const headOf = (p: Person, blink = 0) => buildBaseHead(base, p, { eyes_closed_l: blink, eyes_closed_r: blink })
+// written with +: Vite turns a template here into a list of modules, and the data are none
+const file = (path: string) => bytes(new URL('../../' + path, import.meta.url))
+const [skin, folds, neck, base] = await Promise.all([file('body/data/person-2.bin').then(readSkin), file('body/data/folds-2.bin').then(readFolds), file('person/data/neck-1.bin').then(unpack), file('head/data/head-1.bin').then(unpack).then(prepareBase)])
+const plan = refineNeck(planNeck(neck, base.surfaces.skin, skin), skin), LID = Object.keys(LIDS) as Lid[]
+folding(look.skin.material)
 
 let shown: { root: THREE.Object3D; hair?: HairObject; dispose(): void } | undefined
 let anchors: Record<string, [number, number, number]> = {}
@@ -47,26 +50,29 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   const [{ buildHair }, { paintRoots }]: [typeof ours, typeof ourSkin] = options.from ? await Promise.all([import(/* @vite-ignore */ `${options.from}/build.ts`), import(/* @vite-ignore */ `${options.from}/skin.ts`)]) : [ours, ourSkin]
   const started = performance.now()
   const p = fromQuery(query)
-  const body = buildBody(p)
-  const { head, parts, irisPlane } = headOf(p, options.blink)
-  const at = placesOf(head), under = withBody(p, at, body), shift = bodyShift(p, at)
+  const whole = buildWhole(skin, base, plan, p, options.bald ? () => {} : paintRoots), { head, parts } = whole
   const built = performance.now()
-  const hair = options.bald ? undefined : buildHair(p, head, under)
+  const hair = options.bald ? undefined : buildHair(p, head, underHair(plan, whole))
   const grown = performance.now()
-  const paint = paintSkin(head, p)
-  if (options.bald) paint.stubble.fill(0)
-  else paintRoots(paint, head, p, undefined)
+  if (options.bald) whole.paint.head.stubble.fill(0)
+  if (options.blink) {
+    const moves = lidMoves(base, plan, p, whole), add = (to: Float32Array, by: Float32Array) => by.forEach((v, i) => (to[i] += options.blink! * v))
+    add(whole.worn.positions, moves.skin.position.shut)
+    add(whole.worn.normals, moves.skin.normal.shut)
+    for (const [name, { position }] of Object.entries(moves.parts)) add(parts[name].positions, position.shut)
+    if (hair) hair.parts.lashes = moves.lashes[LID.indexOf('shut')]
+  }
 
-  const mesh = bodyMesh({ ...body, normals: vertexNormals(body.positions, body.indices), headVertex: new Uint32Array() }, body.cloth, measure(p))
-  const surface = mesh.object.children.find((c): c is THREE.SkinnedMesh => c instanceof THREE.SkinnedMesh)!
-  ;(surface.material as THREE.MeshStandardMaterial[])[0].color.setRGB(...zoneColor(p.skin, 'neck'))
-  // The head stands where the head of this body would.
+  const mesh = skinMesh(whole.body, skin.mark, whole.measures, folds, whole.scale), materials = mesh.mesh.material as THREE.Material[], [plain] = materials
+  mesh.hide(plan.hidden)
+  materials[0] = look.skin.material
+  for (const [name, [values, size]] of Object.entries(skinAttributes(whole.paint.body))) mesh.mesh.geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
+  // WebGPU allows eight vertex buffers, and nothing here reads this one.
+  mesh.mesh.geometry.deleteAttribute('uv')
   const face = new THREE.Group()
-  face.position.set(-shift[0], -shift[1], -shift[2])
-  const skin = new THREE.Mesh(geometry(fitted(p, at), skinAttributes(paint)), look.skin.material)
-  skin.castShadow = skin.receiveShadow = true
-  face.add(skin)
-  look.dress(face, head, parts, p, irisPlane)
+  face.add(headMesh(whole, plan, mesh, look.skin.material, skinAttributes(whole.paint.head)).mesh)
+  look.dress(face, head, parts, p, whole.irisPlane, whole.size)
+  look.skin.hold(restJoints(whole.measures))
   mesh.object.add(face)
 
   shown?.dispose()
@@ -77,7 +83,7 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   look.skin.material.haired.value = hair && hair.spec.top > 6 ? 1 : 0
   if (object) face.add(object.object)
   if (hair) tintRoots(look, hair)
-  shown = { root: mesh.object, hair: object, dispose: () => (mesh.dispose(), object?.dispose(), face.children.forEach((c) => c instanceof THREE.Mesh && c.geometry.dispose())) }
+  shown = { root: mesh.object, hair: object, dispose: () => ((materials[0] = plain), mesh.dispose(), object?.dispose(), face.children.forEach((c) => c instanceof THREE.Mesh && c.geometry.dispose())) }
 
   const l = head.landmarks, o = head.origin
   const [ex, ey] = [l.ex[0], l.en[1]]
@@ -94,7 +100,6 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
     mouth: [0, l.sto[1] - 0.01, l.sto[2]],
     crown: [0, o[1] + 0.12, o[2] - 0.04],
   }
-  for (const a of Object.values(anchors)) a.forEach((v, k) => (a[k] = v - shift[k]))
   anchors.person = [0, p.height * 0.52, 0]
   // where the studio light throws the shadow of the head
   anchors.floor = [p.height * 0.73, 0, -p.height * 0.93]
@@ -221,10 +226,10 @@ function lightness() {
 /** Milliseconds to grow the hair of one person, several times over. */
 function grow(query: string, times = 9) {
   const p = fromQuery(query)
-  const { head } = headOf(p), body = buildBody(p)
+  const whole = shapeWhole(skin, base, plan, p)
   const ms = Array.from({ length: times }, () => {
     const start = performance.now()
-    ours.buildHair(p, head, withBody(p, placesOf(head), body))
+    ours.buildHair(p, whole.head, underHair(plan, whole))
     return performance.now() - start
   })
   return { first: ms[0], median: ms.slice(1).sort((a, b) => a - b)[(times - 1) >> 1], least: Math.min(...ms) }

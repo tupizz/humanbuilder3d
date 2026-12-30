@@ -1,5 +1,6 @@
 /**
  * Writes the far version of many people: `node tools/crowd/build.ts --seeds 0-199 --out <folder>`, or `--street` for the twenty-four of street.ts (`--only 0,3` for some of them).
+ * `--walking` makes only the clips of a pavement: standing, three walks, the first steps and the stop.
  * `--keep <folder>` puts each person there as soon as they are made, and the same command goes on from there after it was stopped; empty it when the code changed.
  * crowd.json tells what is where, net.bin is shared by everybody, people.bin has a row for each person and moves.bin their movement.
  */
@@ -27,7 +28,7 @@ if (!isMainThread) {
   // one person at a time, until nobody is left
   parentPort!.on('message', (index: number | undefined) => {
     if (index === undefined) return parentPort!.close()
-    const start = performance.now(), { far, file, near: who } = makeFar(near(people[index])), made = moves(who), written = made.map((m) => writeFrames(m.list))
+    const start = performance.now(), { far, file, near: who } = makeFar(near(people[index])), made = moves(who, 30, workerData.walking), written = made.map((m) => writeFrames(m.list))
     let at = 0
     const clips = made.map(({ list, film, ...clip }, i): Clip => { const here = { ...clip, at }; at += written[i].length; return here })
     parentPort!.postMessage({ index, row: writePerson(far), moves: Buffer.concat(written), file: { ...file, moves: clips }, films: Object.fromEntries(made.flatMap((m) => (m.film ? [[m.name, m.film]] : []))), ms: performance.now() - start } satisfies Made)
@@ -36,15 +37,15 @@ if (!isMainThread) {
 } else {
   const given = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1] ?? '' }
   const seeds = given('seeds'), out = given('out')
-  if (!out || (seeds === undefined && given('street') === undefined)) throw new Error('usage: node tools/crowd/build.ts --seeds 0-199 --out <folder> [--workers 4], or --street instead of --seeds')
-  const only = given('only')?.split(',').map(Number)
+  if (!out || (seeds === undefined && given('street') === undefined)) throw new Error('usage: node tools/crowd/build.ts --seeds 0-199 --out <folder> [--workers 4] [--walking], or --street instead of --seeds')
+  const walking = given('walking') !== undefined, only = given('only')?.split(',').map(Number)
   const [from, to] = (seeds ?? '').split('-').map(Number), people = seeds === undefined ? (only ? only.map((i) => STREET[i]) : STREET) : Array.from({ length: (to ?? from) - from + 1 }, (_, i) => createPerson(from + i))
   const keep = given('keep'), kept = (name: string | number) => join(keep!, `${name}.v8`), save = (name: string | number, thing: unknown) => { writeFileSync(kept('half'), serialize(thing)); renameSync(kept('half'), kept(name)) }
   if (keep) mkdirSync(keep, { recursive: true })
   const made: Made[] = keep ? people.flatMap((_, i) => (existsSync(kept(i)) ? [deserialize(readFileSync(kept(i)))] : [])) : [], done = new Set(made.map((m) => m.index)), todo = people.flatMap((_, i) => (done.has(i) ? [] : [i]))
   const step = Math.min(todo.length, Number(given('workers') ?? 4)), started = performance.now()
   if (done.size) console.log(done.size, 'people were made before')
-  const workers = Array.from({ length: step }, () => new Worker(new URL(import.meta.url), { workerData: { people } }))
+  const workers = Array.from({ length: step }, () => new Worker(new URL(import.meta.url), { workerData: { people, walking } }))
   const { levels, shared } = await import('./far.ts'), own = shared(CARRY), nets: CrowdFile['nets'] = own.map((n) => ({ points: n.zone.length, triangles: n.indices.length / 3 }))
   await Promise.all(workers.map((worker) => new Promise<void>((done, fail) => {
     worker.on('message', (m: Made | 'ready') => { if (m !== 'ready') { made.push(m); if (keep) save(m.index, m) } worker.postMessage(todo.shift()) }).on('error', fail).on('exit', (code) => (code ? fail(new Error(`a worker ended with ${code}`)) : done()))
