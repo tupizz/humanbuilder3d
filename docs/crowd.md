@@ -191,7 +191,7 @@ With `--spoiled` it spoils a clip for each rule and says whether the rule found 
 
 ## The package of a street
 
-A page that draws with WebGL 2 takes one file instead of four.
+A page takes one file instead of four.
 It has the twenty-four people of the street and only the clips of `--walking`, which they share in six families.
 
 ```
@@ -213,7 +213,7 @@ The parts were compressed one by one, so they do not add up to the whole.
 The package also holds the four notices (32.8 KB), which have to stay beside the file, and two things that no page loads:
 
 - `check.json`: where five points of everybody are at ten moments. Another reader of the file, in another repository, has to come to the same places within 0.01 mm.
-- `written`: the same people in the files of `build.ts`, with the clips of their family written out for each. `sheet.ts`, `film.ts` and the page in WebGPU read it.
+- `written`: the same people in the files of `build.ts`, with the clips of their family written out for each. `sheet.ts` and `film.ts` read it.
 
 ### The layout
 
@@ -249,31 +249,38 @@ Both are read from the shoes that are drawn, at 60 moments a second, over standi
 
 ### Drawing it
 
-`openStreet` gives lists that are ready to be textures, and imports nothing but the reader of the files and the player: 8.3 KB in all.
+`Crowd` of `humanbuilder3d/crowd` draws it with `WebGPURenderer`, on WebGPU and on WebGL 2.
+[The guide](guide/many.md#a-crowd) has a whole page of it with 200 people.
+
+A page with a renderer of its own, `WebGLRenderer` too, takes the lists that `Crowd` draws from.
+`humanbuilder3d/crowd/lists` has them and does not import three.js.
+`CrowdLists` has the same `add`, `remove`, `play` and `step` as `Crowd`, and its lists are ready to be textures:
 
 | List | Texture | Size for 24 people | Changes |
 | --- | --- | --- | --- |
-| `rows` | `R32UI` | 1024 x 96 | never |
-| `paints` | `RGBA32F`, linear | 11 x 24 | when somebody changes clothes |
-| `bones(people)` | `RGBA32F`, three texels to a bone | 72 x 24 | every frame |
-| `who(people)` | `RG32UI`, a line for each net | 24 x 2 | when somebody comes, goes or changes the net |
+| `data.rows` | `R32UI` | 1024 x 96 | never |
+| `data.paints` | `RGBA32F`, linear | 11 x 24 | when somebody changes clothes |
+| `bones` | `RGBA32F`, three texels to a bone | 72 x `most` | in every `step` |
+| `who` | `RG32UI`, a line for each net | `most` x 2 | in every `step` |
 
 ```ts
-import { clipsOf } from '../src/crowd/play.ts'
-import { GLSL, openStreet } from '../src/crowd/street.ts'
+import { CrowdLists, GLSL, openStreet } from 'humanbuilder3d/crowd/lists'
 
-const street = openStreet(await (await fetch('street.bin')).arrayBuffer()), bones = street.bones(1), who = street.who(1)
-const clips = clipsOf(street.file, 7), someone = street.player(7, [{ clip: clips.get('walk')!, turns: 100 }], { x: 0, z: 0, yaw: 0 })
+const lists = new CrowdLists(openStreet(await (await fetch('/street.bin')).arrayBuffer()), { most: 200 })
+for (let i = 0; i < 200; i++) lists.add({ at: [i % 20, 0, -20 - i / 5], moves: ['walk'] })
 
-// every frame: line 0 of the bones is this person, and the first net draws them
-someone.write(seconds, bones.data, 0)
-who.data.set([0, 7])
+// every picture: send `bones` and `who` again, and draw net `k` for `lists.counts[k]` people
+lists.step(1 / 60, { x: 0, y: 9, z: 0, pixels: innerHeight / (2 * Math.tan(Math.PI / 9)) })
 ```
 
-`GLSL` is the part of the vertex shader that reads them, with `texelFetch` and `gl_InstanceID`: `crowdPoint()`, `crowdFacing()` and `crowdPaint()`.
+`step` makes no object, so nothing is left for the collector.
+Without its second part, which says where the camera is, the first net draws everybody.
+
+`GLSL` is the part of the vertex shader that reads the lists, with `texelFetch` and `gl_InstanceID`: `crowdPoint()`, `crowdFacing()` and `crowdPaint()`.
 `gl_InstanceID` counts who is drawn, and `who` says which line of the bones and which person that is.
 Each net is one `drawElementsInstanced`, however many people there are.
-To know how far a point moved since the last frame, keep two lists of `bones` and take turns with them; in the first frame of somebody both hold the same.
+To know how far a point moved since the last picture, keep a copy of `bones` from before `step`.
+Whoever stands at place `i` of `lists.people` has line `i`, and when somebody goes the last one takes their line, so keep a copy of `people` too.
 A texture may be 2,048 texels high everywhere, which is enough for as many people at once.
 
 `tools/crowd/stage/webgl.ts` is a whole page of it, with `WebGLRenderer` and its lights.
@@ -286,8 +293,27 @@ node tools/crowd/webgl.ts photos <package> <pictures>
 
 The first reads the file as the shader does and needs no browser.
 The second reads back from the graphics chip where every point of both nets went.
-The third takes the same people with the same camera from this page and from the one in WebGPU, and tells how far the two pictures are apart.
+The third takes the same people with the same camera from this page and from the one that uses `Crowd`, and tells how far the two pictures are apart.
 To see them move in any browser, run `npm run dev` and open `/tools/crowd/stage/webgl.html?folder=<package>&scene=street&width=390&height=844&play`.
+
+### Holding it against an older one
+
+`tools/crowd/stage/stage.ts` is the page of the demo, and draws with `Crowd`.
+With `gl` in its address it draws with WebGL 2, and with `street` it reads `street.bin` instead of the four files.
+
+```
+node tools/crowd/drawn.ts same <folder> <pictures> <older checkout>
+node tools/crowd/drawn.ts both <folder> <pictures>
+node tools/crowd/drawn.ts guests <folder>
+node tools/crowd/step.ts <folder> <older checkout>
+```
+
+`same` draws the same moments with the code of an older commit, and the pictures have to be the same bytes.
+`both` puts WebGPU above WebGL 2 and says how far they are apart.
+On a Linux machine without a graphics card 99 of 100 points on people and their shadows were within one step of 255 when the edges were not smoothed; WebGPU and WebGL 2 smooth them in different ways.
+`guests` lets a thousand people come and go and makes and frees twenty crowds, and prints what the page and the graphics chip hold after it.
+All three count the draw calls where they reach the graphics chip: two in the picture and two in the shadow.
+`step.ts` times one picture of a street, before and after, and holds the bones of the two against each other.
 
 ## Two bones a point
 
@@ -353,8 +379,9 @@ These numbers are from one Mac that had much other work, in Chrome with WebGPU a
 | 500 | 3.2 ms | 3.6 ms | 608,000 | 6 |
 | 1,000 | 5.4 ms | 6.2 ms | 1,003,000 | 6 |
 
-The bones of a thousand people take 0.8 ms of one core for each frame, measured in Node on a Linux machine that other work kept busy.
-`tools/crowd/same.ts` measures it, and holds `Player` against an older version of itself, number by number.
+Moving a thousand people takes 0.67 ms of one core for each frame, and two hundred 0.13 ms, measured in Node on a Linux machine that other work kept busy.
+`tools/crowd/step.ts` measures it.
+`tools/crowd/same.ts` holds `Player` alone against an older version of itself, number by number, in every clip.
 
 ## Notices
 

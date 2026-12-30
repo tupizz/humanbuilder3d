@@ -192,4 +192,104 @@ Quem está atrás da câmera continua se movendo.
 A versão mais leve poupa trabalho em cada imagem, mas não poupa memória nem download.
 Com uma `OrthographicCamera`, todos ficam na versão de perto.
 
-Multidões estão nos planos.
+## Uma multidão
+
+`Crowd` desenha uma rua cheia em duas chamadas de desenho, sejam vinte pessoas ou mil.
+Elas são mais simples que as pessoas de `People`.
+São 24 pessoas diferentes, adultas, de camiseta e calça comprida, que ficam paradas, começam a andar, andam e param, e o rosto delas não se mexe.
+A aparência é boa até cerca de 140 pontos de altura na tela.
+Mais perto do que isso, use `People`; a mesma cena aceita os dois.
+
+O pacote não traz essas 24 pessoas, porque a maioria das páginas não precisa delas.
+Gere o arquivo uma vez, em uma cópia do repositório:
+
+```sh
+git clone https://github.com/tupizz/humanbuilder3d
+cd humanbuilder3d
+npm install
+CROWD_ENGINE=. node tools/crowd/build.ts --street --walking --out out/walking
+node tools/crowd/pack.ts out/walking out/street
+```
+
+Coloque o `street.bin` de `out/street` onde a sua página o encontre, aqui na pasta `public`.
+Ele tem 1,2 MB, ou 0,7 MB com Brotli.
+`mhr.txt`, `gnm-head.txt`, `data.txt` e `LICENSE-CMU.txt` precisam ir junto, porque as pessoas e o movimento delas vêm do trabalho de outros.
+
+Este é um programa inteiro com 200 pessoas:
+
+```ts
+import { Crowd } from 'humanbuilder3d/crowd'
+import * as THREE from 'three/webgpu'
+
+const renderer = new THREE.WebGPURenderer({ canvas: document.querySelector('canvas')!, antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.setSize(innerWidth, innerHeight)
+renderer.shadowMap.enabled = true
+
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 300)
+scene.background = new THREE.Color('#b9cbd6')
+camera.position.set(0, 9, 0)
+camera.lookAt(0, 0, -36)
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#9b978f' }))
+ground.rotation.x = -Math.PI / 2
+ground.receiveShadow = true
+const sun = new THREE.DirectionalLight('#fff0dc', 3)
+sun.position.set(-50, 90, -10)
+sun.target.position.set(0, 0, -45)
+sun.castShadow = true
+sun.shadow.mapSize.set(4096, 4096)
+Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, far: 220 })
+scene.add(ground, sun, sun.target, new THREE.HemisphereLight('#dfeaf2', '#8d8272', 2))
+
+const crowd = await Crowd.create({ renderer, camera, data: '/street.bin', most: 200 })
+scene.add(crowd.object)
+for (let i = 0; i < 200; i++) {
+  const lane = i % 20
+  crowd.add({ at: [lane * 1.5 - 14.25, 0, -20 - Math.floor(i / 20) * 6], facing: lane % 2 ? 0 : Math.PI, moves: [lane % 3 ? 'walk' : 'stand'], since: Math.random() * 4 })
+}
+
+let last = 0
+renderer.setAnimationLoop((ms) => {
+  crowd.step(Math.min(ms - last, 100) / 1000)
+  last = ms
+  renderer.render(scene, camera)
+})
+```
+
+`most` diz quantas pessoas cabem, e `add` gera um erro quando não há mais lugar.
+Sem `person`, cada uma é a próxima das 24.
+`since` faz cada uma começar em um momento diferente, para que os passos não saiam juntos.
+Com `camera`, quem tem menos de 54 pontos de altura é desenhado com menos triângulos.
+
+`crowd.step` move todo mundo, e quem entrou ou saiu aparece depois dele.
+No Node, em uma máquina Linux ocupada com outras tarefas, ele levou 0,13 ms com 200 pessoas e 0,67 ms com 1.000.
+
+Diga a alguém o que fazer com `play`:
+
+```ts
+const [one] = crowd.people
+crowd.play(one, ['start-left', { clip: 'walk', turns: 4 }, 'stop', 'stand'])
+
+setTimeout(() => crowd.remove(one), 10_000)
+```
+
+Os clipes de `street.bin` são `stand`, `walk-slow`, `walk`, `walk-fast`, `start-left`, `start-right` e `stop`.
+Cada um começa quando o anterior termina, e o último continua.
+Comece a andar com `start-left` ou `start-right` e termine com `stop`, senão as pernas dão um salto.
+
+Quem anda segue andando para sempre.
+Isto traz as pessoas do exemplo de volta para a outra ponta:
+
+```ts
+setInterval(() => {
+  for (const one of crowd.people) {
+    const [x, , z] = one.at
+    if (z > -14) crowd.play(one, ['walk'], { at: [x, 0, -80], now: true })
+    if (z < -80) crowd.play(one, ['walk'], { at: [x, 0, -14], now: true })
+  }
+}, 500)
+```
+
+`crowd.dispose()` libera tudo o que a multidão usava.
+Do que `Crowd` é feito, e como desenhar com um renderizador seu, está em [crowd.md](../../crowd.md), em inglês.
