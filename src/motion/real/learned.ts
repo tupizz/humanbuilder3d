@@ -662,7 +662,7 @@ export class Learned {
         const its = e.feet[side]
         if (alone > 0) Object.assign(mine, { ankle: mine.ankle.map((v, k) => mix(v, its.ankle[k], alone)), pitch: mix(mine.pitch, its.pitch, alone), yaw: mine.yaw + wrap(its.yaw - mine.yaw) * alone, toes: mix(mine.toes ?? 0, its.toes ?? 0, alone) })
         // the sole stays clear of the floor, but a tip over the edge of the next tread does not send the foot up there
-        const top = Math.max(from, to.y)
+        const top = Math.max(off.aslant ? off.low : from, to.y)
         const s = goalSole(this.shape, mine), clear = 0.012 * smooth(u * (to.kind === 'run' || q > 0.5 ? 10 : 5)) * smooth((1 - u) * 5)
         // the solved toe lies a millimetre off the one asked for: a step is left behind only 2 mm past its edge
         const under = (x: Vec3) => Math.max(this.mover.ground(x[0], x[2]), this.mover.ground(x[0] - sin * 0.002, x[2] - cos * 0.002))
