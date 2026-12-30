@@ -1,7 +1,8 @@
 /**
  * Orders that send somebody over stairs in another way than straight to their end. What went wrong, and is tried here: somebody told to go back
  * over the stairs they had climbed did not see them from the other side and was lifted or dropped by as much as 70 cm in a sixtieth of a second;
- * told to run to one side in the middle of a flight they walked through its edges; and told to walk on as the stairs ended, their hips fell by 6 cm.
+ * told to run to one side in the middle of a flight they walked through its edges; and told to walk on as the stairs ended, their hips fell by 6 cm;
+ * and on the way back they left the stairs by the side, 3 m from the middle.
  * Nobody may change the speed of any bone much more than the same person does who climbs, comes down and walks without another order,
  * no sole that stands slides, and none stands in a tread.
  */
@@ -19,16 +20,20 @@ type Go = (mind: Mind, wait: (seconds: number) => void, end: (job: Job) => void)
 const BONES = ['pelvis', 'spine_03', 'head', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'ball_l', 'ball_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'].map((name) => bone(name as Parameters<typeof bone>[0]))
 const TICK = 1 / 60
 
-/** The most that any bone changes its way from one tick to the next, how far a sole slides that stands, and how deep one stands in a tread, all in millimetres. */
+/** The most that any bone changes its way from one tick to the next, how far a sole slides that stands, and how deep one stands in a tread, all in millimetres; and how far from the middle of the stairs they get while on them, metres. */
 function measured([seed, patch]: Who, go: Go) {
   const person = createPerson(seed, patch), mind = new Mind(person, measure(person), {}, here), inner = mind as unknown as { now: Frame; mover: { people: People } }
-  const worst = { jerk: 0, slide: 0, sinks: 0 }, rests = new Map<string, number[]>()
+  const worst = { jerk: 0, slide: 0, sinks: 0, aside: 0 }, rests = new Map<string, number[]>()
   let was: number[][] | undefined, way: number[][] | undefined
   const tick = () => {
     mind.tick()
     const { now, mover: { people } } = inner, at = BONES.map((b) => now.world.position[b].map((v) => v * 1000)), goes = was && at.map((p, i) => p.map((v, k) => v - was![i][k]))
     goes?.forEach((v, i) => { if (way) worst.jerk = Math.max(worst.jerk, Math.hypot(...v.map((c, k) => c - way![i][k]))) })
     ;[was, way] = [at, goes]
+    for (const f of people.flights) {
+      const x = now.com[0] - f.x, z = now.com[2] - f.z, along = x * Math.sin(f.heading) + z * Math.cos(f.heading)
+      if (along > 0 && along < f.tread * (f.count - 1)) worst.aside = Math.max(worst.aside, Math.abs(x * Math.cos(f.heading) - z * Math.sin(f.heading)))
+    }
     for (const [side, sole] of Object.entries(people.soles(now)) as ['l' | 'r', Record<'heel' | 'ball' | 'toe', number[]>][]) for (const part of ['heel', 'ball', 'toe'] as const) {
       const [x, y, z] = sole[part], floor = people.ground(x, z), key = side + part, rest = rests.get(key)
       if (!now.contact[side] || y - floor > 0.004) { rests.delete(key); continue }
@@ -54,7 +59,7 @@ const own = (who: Who) => {
 const MORE = 1.5
 
 const one: Who = [1, {}], three: Who = [3, {}], seven: Who = [7, {}], small: Who = [3016, { sex: 0, age: 52, height: 1.58 }]
-const home: Go = (m, _, end) => (end(m.do('stairs', { direction: 'up', count: 4 })), end(m.do('walk', { to: [0, 0, 0] })))
+const back = (count: number): Go => (m, _, end) => (end(m.do('stairs', { direction: 'up', count })), end(m.do('walk', { to: [0, 0, 0] }))), home = back(4)
 const cases: [string, Who, Go][] = [
   ['climbs four steps and is sent back to where they began', one, home],
   ['climbs four steps and is sent back to where they began, another person', three, home],
@@ -74,7 +79,10 @@ describe('on stairs, whatever comes next', () => {
     expect(sinks).toBeLessThan(3)
   })
 
-  test('somebody sent back over the stairs arrives where they began', () => {
-    expect(measured(one, home).far).toBeLessThan(0.3)
+  // a step in a turn on the treads once counted as way made, and they left the stairs by the side; so did whoever set off at the top in a bend
+  test.each([4, 12])('somebody sent back over %i steps comes down the middle of the stairs, to where they began', (count) => {
+    const { far, aside } = measured(one, back(count))
+    expect(far).toBeLessThan(0.3)
+    expect(aside).toBeLessThan(0.2)
   })
 })
