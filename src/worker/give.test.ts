@@ -5,7 +5,7 @@ import { CURVE_FILES } from '../motion/where.ts'
 import { createPerson } from '../person/person.ts'
 import { threaded, type Made as Heard } from '../three/testing.ts'
 import { memoryOf } from './give.ts'
-import type { Answer } from './people.ts'
+import type { Answer, Made } from './people.ts'
 
 const sent = <T>(message: T, ...gives: unknown[]): T => structuredClone(message, { transfer: memoryOf(...gives) })
 
@@ -54,6 +54,9 @@ test('hair, lids and clothes come without a copy, and the same person made again
     worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       if ('error' in data) return no(new Error(data.error))
       if (!('id' in data) || data.id === undefined) return
+      const [what, value] = Object.entries(data).find(([key]) => key !== 'id')!
+      // to the byte, because what the worker still reads must stay; and at once, because a step that misses something says nothing and never ends
+      try { expect({ [what]: heard[0].said.at(-1)!.given }).toEqual({ [what]: bytes('made' in data ? [data.made.hair.parts, data.made.roots] : value) }) } catch (why) { return no(why) }
       Object.assign(said[data.id], data)
       if ('lap' in data) data.id === 1 ? worker.postMessage({ make: createPerson(7), id: 2 }) : yes()
     }
@@ -62,10 +65,7 @@ test('hair, lids and clothes come without a copy, and the same person made again
     worker.postMessage({ alone: true })
     worker.postMessage({ make: createPerson(7), id: 1 })
   }).finally(() => worker.terminate())
-  const { made, hung, lids, moves } = said[1] as { made: { hair: { parts: unknown }; roots: unknown }; hung: unknown; lids: unknown; moves: unknown }
-  const given = (what: string) => heard[0].said.filter((one) => one.what === what && one.id === 1)[0].given
-  expect(bytes(made.hair.parts)).toBeGreaterThan(5e6)
-  // to the byte: what the worker still reads must stay
-  expect({ made: given('made'), hung: given('hung'), lids: given('lids'), moves: given('moves') }).toEqual({ made: bytes([made.hair.parts, made.roots]), hung: bytes(hung), lids: bytes(lids), moves: bytes(moves) })
+  expect(Object.keys(said[1])).toEqual(['id', 'made', 'hung', 'lids', 'moves', 'lap'])
+  expect(bytes((said[1] as { made: Made }).made.hair.parts)).toBeGreaterThan(5e6)
   expect(print(said[2])).toEqual(print(said[1]))
 })
