@@ -190,18 +190,19 @@ export function wearHead(plan: NeckPlan, skin: Float32Array, body: Float32Array,
 
 /** How far the back of a neck is from its middle, by the angle from straight back and the height; 0 where it has no skin. */
 function girthOf({ around }: NeckPlan, points: Float32Array, middle: number): (angle: number, y: number) => number {
-  const HIGH = 0.004, rows: number[][] = [], row = (y: number) => Math.max(0, Math.floor(y / HIGH))
+  // the skin sorted by height and by angle, so that a place asks only the few triangles that can lie over it
+  const HIGH = 0.004, WIDE = 0.1, ROUND = 64, cells: number[][] = [], row = (y: number) => Math.max(0, Math.floor(y / HIGH)), column = (angle: number) => Math.floor((angle + Math.PI) / WIDE)
   const angles = new Float64Array(points.length / 3).fill(NaN), far = new Float64Array(points.length / 3)
   for (const v of around) if (Number.isNaN(angles[v])) (angles[v] = Math.atan2(points[v * 3], middle - points[v * 3 + 2])), (far[v] = Math.hypot(points[v * 3], middle - points[v * 3 + 2]))
   for (let i = 0; i < around.length; i += 3) {
     const p = around[i], q = around[i + 1], r = around[i + 2], left = Math.min(angles[p], angles[q], angles[r]), right = Math.max(angles[p], angles[q], angles[r])
     if (left < -2.6 || right > 2.6) continue
     const a = points[p * 3 + 1], b = points[q * 3 + 1], c = points[r * 3 + 1], top = row(Math.max(a, b, c))
-    for (let y = row(Math.min(a, b, c)); y <= top; y++) (rows[y] ??= []).push(i)
+    for (let y = row(Math.min(a, b, c)); y <= top; y++) for (let x = column(left); x <= column(right); x++) (cells[y * ROUND + x] ??= []).push(i)
   }
   return (angle, y) => {
     let most = 0
-    for (const i of rows[row(y)] ?? []) {
+    for (const i of cells[row(y) * ROUND + column(angle)] ?? []) {
       const p = around[i], q = around[i + 1], r = around[i + 2], ax = angles[p] - angle, bx = angles[q] - angle, cx = angles[r] - angle
       if ((ax > 0 && bx > 0 && cx > 0) || (ax < 0 && bx < 0 && cx < 0)) continue
       const ay = points[p * 3 + 1] - y, by = points[q * 3 + 1] - y, cy = points[r * 3 + 1] - y

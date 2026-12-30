@@ -86,21 +86,35 @@ function seal(all: Float32Array, { pairs, around }: Seal) {
 /** How deep teeth and gums lie under the skin at the least, and the lining of the mouth, metres. */
 const UNDER = 0.0012, LINED = 0.001
 
+/** Finds which of these points is nearest to a place, the first of them where two are as near; -1 when there are none. */
+function finder(positions: Float32Array, points: number[]): (x: number, y: number, z: number) => number {
+  // from one side of the face to the other: the search goes out from the place both ways, and ends where the way across alone is longer than to the best so far
+  const order = Uint32Array.from(points).sort((a, b) => positions[a * 3] - positions[b * 3]), at = Float64Array.from([...order].flatMap((i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]])), count = order.length
+  return (x, y, z) => {
+    let low = 0, high = count, best = Infinity, found = -1
+    while (low < high) { const mid = (low + high) >> 1; if (at[mid * 3] < x) low = mid + 1; else high = mid }
+    for (const way of [-1, 1]) for (let i = way < 0 ? low - 1 : low; i >= 0 && i < count; i += way) {
+      const across = (at[i * 3] - x) ** 2
+      if (across > best) break
+      const d = across + (at[i * 3 + 1] - y) ** 2 + (at[i * 3 + 2] - z) ** 2
+      if (d < best || (d === best && order[i] < found)) (best = d), (found = order[i])
+    }
+    return found
+  }
+}
+
 /** A small face drawn far from the average has cheeks that sink in further than its jaws are wide. The jaws are made narrower until the skin covers them. */
 function settle(all: Float32Array, { surfaces, zone }: Base, mouth: V3) {
   const { vertices, indices } = surfaces.skin, positions = new Float32Array(vertices.length * 3)
   vertices.forEach((v, i) => { for (let k = 0; k < 3; k++) positions[i * 3 + k] = all[v * 3 + k] })
   const near = (y: number, z: number) => Math.abs(y - mouth[1]) < 0.035 && z > mouth[2] - 0.05
   const normals = vertexNormals(positions, indices), cheek = [...vertices.keys()].filter((i) => (zone[i] === Region.skin || zone[i] === Region.lip) && near(positions[i * 3 + 1], positions[i * 3 + 2]))
+  const nearestTo = finder(positions, cheek)
   /** how far a vertex stands out of the skin nearest to it, and which way that skin faces */
   const out = (v: number) => {
     const [x, y, z] = all.subarray(v * 3, v * 3 + 3)
     if (!near(y, z)) return
-    let best = 1, at = -1
-    for (const i of cheek) {
-      const d = (positions[i * 3] - x) ** 2 + (positions[i * 3 + 1] - y) ** 2 + (positions[i * 3 + 2] - z) ** 2
-      if (d < best) (best = d), (at = i)
-    }
+    const at = nearestTo(x, y, z)
     if (at < 0 || zone[at] === Region.lip) return
     const normal = normals.subarray(at * 3, at * 3 + 3) as unknown as V3
     return { far: (x - positions[at * 3]) * normal[0] + (y - positions[at * 3 + 1]) * normal[1] + (z - positions[at * 3 + 2]) * normal[2], normal }
@@ -397,7 +411,7 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
   const foremost = (low: number, high: number) => {
     let best: V3 = [0, low, -1]
     for (let i = 0; i < skin.positions.length; i += 3) {
-      const [x, y, z] = skin.positions.subarray(i, i + 3)
+      const x = skin.positions[i], y = skin.positions[i + 1], z = skin.positions[i + 2]
       if (Math.abs(x) < 0.004 && y > low && y < high && z > best[2]) best = [0, y, z]
     }
     return best
@@ -406,7 +420,7 @@ function pose(base: Base, person: Person, calm: Float32Array, eyes: Float32Array
   const forehead = (height: number): V3 => {
     const line: V3[] = []
     for (let i = 0; i < skin.positions.length; i += 3) {
-      const [x, y, z] = skin.positions.subarray(i, i + 3)
+      const x = skin.positions[i], y = skin.positions[i + 1], z = skin.positions[i + 2]
       if (Math.abs(x) < 0.004 && Math.abs(y - height) < 0.02 && z > n[2] - 0.05) line.push([0, y, z])
     }
     const [below, above] = [-1, 1].map((way) => line.filter((p) => (p[1] - height) * way >= 0).reduce((a, b) => (Math.abs(a[1] - height) < Math.abs(b[1] - height) ? a : b)))
