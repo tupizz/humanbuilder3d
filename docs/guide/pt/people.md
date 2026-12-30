@@ -73,6 +73,7 @@ Duas consequências passam despercebidas com facilidade:
 Uma mudança refaz o corpo e encerra o que a pessoa estava fazendo.
 Depois ela fica em pé no mesmo lugar, então mande andar de novo se ela deve continuar.
 O que ela olha continua o mesmo.
+Se só as cores da roupa mudam, o corpo fica e a pessoa segue com o que estava fazendo.
 
 Passe uma pessoa inteira no lugar das opções, e outra pessoa fica ali: `people.change(ana, createPerson({ seed: 8 }))`.
 

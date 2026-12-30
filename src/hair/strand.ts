@@ -35,10 +35,13 @@ export interface Strand {
 }
 
 /** Columns of the lock atlas. */
-export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, frizz: 6, clipped: 7, stubble: 8, sparse: 9, braid: 10, loc: 11, twist: 12, curl: 13, ringlet: 14, mirrored: 15, fringe: 16 } as const
+export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, frizz: 6, clipped: 7, stubble: 8, sparse: 9, braid: 10, loc: 11, twist: 12, curl: 13, ringlet: 14, mirrored: 15, fringe: 16, whisker: 17 } as const
 
 /** A whole lock, straight or curled: enough hair to hide what is behind it. */
 export const isLock = (column: number) => column <= Column.lock || column === Column.coil || (column >= Column.curl && column <= Column.mirrored)
+
+/** Straight locks lie over each other in many layers. The gaps between the hairs of one are closed, or what is behind the last would show through as dashes. */
+export const closes = (column: number) => column <= Column.wisp
 
 /** Patches that lie flat on the skin; everything else turns to the camera. */
 export const isFlat = (column: number) => column === Column.stubble || column === Column.sparse
@@ -46,5 +49,8 @@ export const isFlat = (column: number) => column === Column.stubble || column ==
 /** A braid or a loc: few and thick, so each one counts from any distance. */
 export const isRope = (column: number) => column >= Column.braid && column <= Column.twist
 
+/** Pictures without a seam, which a ribbon may start anywhere in and run through more than once. */
+export const repeats = (column: number) => column >= Column.braid && column <= Column.mirrored
+
 /** Share of the ribbon that hair covers, by column: what the atlas really has (checked in the tests). */
-export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.7, 0.72, 0.46, 0.34, 0.33, 0.17]
+export const COVER = [0.6, 0.4, 0.26, 0.12, 0.8, 0.43, 0.2, 0.29, 0.07, 0.03, 0.63, 0.7, 0.72, 0.46, 0.34, 0.33, 0.17, 0.22]

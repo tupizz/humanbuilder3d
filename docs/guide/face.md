@@ -102,5 +102,6 @@ In `people.change` they are the third argument:
 await people.change(ana, {}, { shirt: 'navy' })
 ```
 
-This keeps the person and changes only the shirt.
+This keeps the person and changes only the shirt, in the next picture.
+People in different colors share their shaders, so a new color compiles nothing.
 `ana.clothes` has the colors you asked for, and not those that the seed drew.
