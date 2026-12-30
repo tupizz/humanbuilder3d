@@ -169,6 +169,15 @@ test.each([1, 3, 7])('somebody of seed %i who turns a little further than their 
   measured([seed, {}], (m, _, end) => end(m.do('turn', { to: 1.6045 })))
 })
 
+// the first order had already lifted a foot, and they walked round in a circle for ever
+test.each([[21, false, 0], [22, false, 0], [21, true, 3], [23, true, 3]] as const)('somebody of seed %i (on stairs: %s) who is told to walk, and %i ticks later to go back, gets there', (seed, stairs, ticks) => {
+  measured([seed, {}], (m, wait, end) => {
+    if (stairs) end(m.do('stairs', { direction: 'up', count: 4 })), wait(0.5)
+    m.do('walk', {}); wait(ticks * TICK)
+    end(m.do('walk', { to: stairs ? [0, 0, 0] : [0.3, 0, -3] }))
+  })
+})
+
 // somebody told to face the way they already almost faced stood still, and the turn never ended
 test.each([[1, 0.055], [3, -0.055], [7, 0.066]])('somebody of seed %i who stands and is told to turn by %f does it', (seed, to) => {
   measured([seed, {}], (m, _, end) => (end(m.do('turn', { to })), expect(Math.abs(m.facing - to)).toBeLessThan(0.05)))
