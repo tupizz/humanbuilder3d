@@ -11,7 +11,7 @@ const load = async (name: string) => (await fetch(`/${get('folder', '')}/${name}
 const data = asked.has('street') ? openStreet(await load('street.bin')) : openCrowd(JSON.parse(new TextDecoder().decode(await load('crowd.json'))) as CrowdFile, await load('net.bin'), await load('people.bin'), await load('moves.bin'))
 const scene = get('scene', 'street'), COUNT = +get('count', '200'), from = +get('from', '0')
 
-const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: asked.has('gl') })
+const renderer = new THREE.WebGPURenderer({ antialias: !asked.has('hard'), forceWebGL: asked.has('gl') })
 await renderer.init()
 renderer.setPixelRatio(1)
 const width = +get('width', '780'), height = +get('height', '1688')
@@ -19,7 +19,7 @@ renderer.setSize(width, height)
 document.body.append(renderer.domElement)
 renderer.shadowMap.enabled = true
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-const { view, actors, pairs } = scene === 'acts' ? acts(data, COUNT, from) : scene === 'lines' ? lines(data, COUNT, height, +get('tall', '140'), from) : street(data, COUNT, width / height), { world, camera } = set(THREE, scene, view, width / height)
+const { view, actors, pairs } = scene === 'acts' ? acts(data, COUNT, from) : scene === 'lines' ? lines(data, COUNT, height, +get('tall', '140'), from) : street(data, COUNT, width / height), { world, camera } = set(THREE, scene, view, width / height, +get('shadow', '4096'))
 
 const crowd = await Crowd.create({ renderer, camera, data, most: actors.length, swap: +get('swap', '54') }), nets = crowd.object.children as THREE.Mesh<THREE.InstancedBufferGeometry>[]
 world.add(crowd.object)
@@ -34,7 +34,8 @@ function pose(seconds: number): number {
   return performance.now() - begun
 }
 const stage = {
-  ready: true, crowd, renderer, world, camera,
+  // tools/crowd/drawn.ts plays with these
+  ready: true, crowd, renderer, world, camera, data, create: Crowd.create,
   draw(seconds: number) { pose(seconds); renderer.render(world, camera) },
   /** Frames as fast as the screen asks for them: ms of the processor for the movement and for all of a frame, of the graphics chip, and between two frames. */
   async time(frames: number) {

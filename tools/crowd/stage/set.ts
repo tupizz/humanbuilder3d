@@ -3,11 +3,11 @@ import type * as Three from 'three'
 import type { View } from './plan.ts'
 
 /** `THREE` is the one of the page: `three` and `three/webgpu` do not know each other's lights. */
-export function set(THREE: Pick<typeof Three, 'Scene' | 'PerspectiveCamera' | 'DirectionalLight' | 'HemisphereLight' | 'Color' | 'Mesh' | 'PlaneGeometry' | 'MeshStandardMaterial'>, scene: string, view: View, aspect: number): { world: Three.Scene; camera: Three.PerspectiveCamera } {
+export function set(THREE: Pick<typeof Three, 'Scene' | 'PerspectiveCamera' | 'DirectionalLight' | 'HemisphereLight' | 'Color' | 'Mesh' | 'PlaneGeometry' | 'MeshStandardMaterial'>, scene: string, view: View, aspect: number, shadow = 4096): { world: Three.Scene; camera: Three.PerspectiveCamera } {
   const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera(view.fov, aspect, 0.5, 400), sun = new THREE.DirectionalLight(0xfff0dc, 3.2)
   world.background = new THREE.Color(0xb9cbd6)
   sun.castShadow = true
-  sun.shadow.mapSize.set(4096, 4096)
+  sun.shadow.mapSize.set(shadow, shadow)
   sun.shadow.bias = -0.0008
   if (scene === 'street') { sun.position.set(-50, 90, -30); sun.target.position.set(0, 0, -75); Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, near: 10, far: 220 }) }
   else { sun.position.set(-6, 12, 9); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 }) }
