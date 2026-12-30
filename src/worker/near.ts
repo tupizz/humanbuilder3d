@@ -22,8 +22,8 @@ export interface Near {
 const APART = 0.012, HEARD = 6
 
 interface Carried { from: Float32Array; on: Uint16Array; share: Float32Array }
-/** the clothes of whoever is held, and what the points of each garment listen to, shirt first */
-interface Worn { from: Fitted; anchors: Anchors[] }
+/** the clothes of whoever is held, what the points of each garment listen to, shirt first, and how the clothes that were asked about lie over the skin */
+interface Worn { from: Fitted; anchors: Anchors[]; over: WeakMap<Fitted, Float32Array> }
 /** `skin` is the body, the head and the shirt, which hair lies on alike */
 export interface Held { skin: Float32Array; points: Uint32Array; hair: Partial<Record<HairPart, Carried>>; clothes?: Worn }
 
@@ -37,22 +37,45 @@ const buildOf = (person: Person) => weightOf(person) / person.height ** 2
 
 /** Whoever is taller is wider too, by this power of it: site/home/stretch.ts tells how it was measured. */
 const WIDER = 0.62
-/** The clothes of `one` on somebody else: pulled to their height as a whole, and along with the skin for the rest. On the skin alone cloth is pressed together where a body gets smaller. `bare` holds at least the points of the body. */
-function onto({ person, skin, clothes }: Fitted, anchors: Anchors[], { height }: Person, bare: Float32Array): Float32Array {
-  const up = height / person.height, side = up ** WIDER, pull = [side, up, side], to = clothes.map((v, i) => v * pull[i % 3])
+/** How far the clothes of `one` lie from what their anchors say about the skin. */
+function overSkin({ skin, clothes }: Fitted, anchors: Anchors[]): Float32Array {
+  const over = clothes.slice()
+  addSkin(over, anchors, skin, -1)
+  return over
+}
+/** `skin` holds at least the points of the body. */
+function addSkin(to: Float32Array, anchors: Anchors[], skin: Float32Array, times = 1): void {
   let first = 0
   for (const own of anchors) {
-    everyShare(own, (i, v, share) => { const w = Math.fround(share); for (let k = 0; k < 3; k++) to[(first + i) * 3 + k] += w * (bare[v * 3 + k] - pull[k] * skin[v * 3 + k]) })
+    const at = first
+    everyShare(own, (i, v, share) => {
+      const w = times * share, p = (at + i) * 3, q = v * 3
+      to[p] += w * skin[q]
+      to[p + 1] += w * skin[q + 1]
+      to[p + 2] += w * skin[q + 2]
+    })
     first += own.start.length - 1
   }
-  return to
 }
-/** Between the clothes that are held, which lie as they should, and those of the lighter or the heavier end. */
-function guessed({ from, anchors }: Worn, [lightest, heaviest]: Ends, person: Person, bare: Float32Array): Float32Array {
-  const own = buildOf(from.person), build = buildOf(person), end = build < own ? lightest : heaviest, t = Math.min(1, (build - own) / (buildOf(end.person) - own) || 0), near = onto(from, anchors, person, bare)
-  if (!t) return near
-  const far = onto(end, anchors, person, bare)
-  return near.map((v, i) => v + t * (far[i] - v))
+/**
+ * Between the clothes that are held, which lie as they should, and those of the lighter or the heavier end.
+ * Both are pulled to the height of `person` as a whole: along with the skin alone, cloth is pressed together where a body gets smaller.
+ */
+function guessed({ from, anchors, over }: Worn, [lightest, heaviest]: Ends, person: Person, bare: Float32Array): Float32Array {
+  const own = buildOf(from.person), build = buildOf(person), end = build < own ? lightest : heaviest, t = Math.min(1, (build - own) / (buildOf(end.person) - own) || 0)
+  const to = new Float32Array(from.clothes.length)
+  for (const [one, share] of [[from, 1 - t], [end, t]] as const) {
+    if (!share) continue
+    if (!over.has(one)) over.set(one, overSkin(one, anchors))
+    const lies = over.get(one)!, up = person.height / one.person.height, y = share * up, x = share * up ** WIDER
+    for (let i = 0; i < to.length; i += 3) {
+      to[i] += x * lies[i]
+      to[i + 1] += y * lies[i + 1]
+      to[i + 2] += x * lies[i + 2]
+    }
+  }
+  addSkin(to, anchors, bare)
+  return to
 }
 
 const skinOf = ({ body, worn }: Shape) => joined(body.positions, worn.positions)
@@ -76,7 +99,7 @@ export function hold(person: Person, whole: Shape, parts: Record<HairPart, { pos
   points.sort((a, b) => skin[a * 3 + 1] - skin[b * 3 + 1])
   const hair: Held['hair'] = {}
   for (const [name, { positions }] of Object.entries(parts) as [HairPart, { positions: Float32Array }][]) if (positions.length) hair[name] = listening(positions, skin, points)
-  return { skin, points: Uint32Array.from(points), hair, clothes: outfit && { from: fitted(person, whole, outfit), anchors: [outfit.shirt.from, outfit.trousers.from] } }
+  return { skin, points: Uint32Array.from(points), hair, clothes: outfit && { from: fitted(person, whole, outfit), anchors: [outfit.shirt.from, outfit.trousers.from], over: new WeakMap() } }
 }
 
 export const fitted = (person: Person, { body }: Pick<Shape, 'body'>, { shirt, trousers }: Outfit): Fitted => ({ person, skin: body.positions, clothes: joined(shirt.positions, trousers.positions) })
