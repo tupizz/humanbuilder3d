@@ -15,7 +15,7 @@ import { clamp, mix, type Person } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { Ask, Told } from '../ask.ts'
 import { footShape, goalSole, planted, sole, type FootShape } from '../feet.ts'
-import type { Command, Frame, Mover } from '../mover.ts'
+import { STARTS, type Command, type Frame, type Mover } from '../mover.ts'
 import { centreOfMass, solve, type ArmGoal, type FootGoal, type Rig, type Solved } from '../solver.ts'
 import { ground, type Flight } from '../terrain.ts'
 import { SHIFTS } from './clasp.ts'
@@ -245,9 +245,9 @@ export class People {
   soles(frame: Frame = this.frame) {
     return { l: sole(this.rig, frame.world, 'l'), r: sole(this.rig, frame.world, 'r') }
   }
-  /** no stairs for so many metres ahead */
-  private clearFor(far: number) {
-    const { com, heading } = this.frame, y = this.level()
+  /** no stairs for so many metres ahead, or the way told */
+  private clearFor(far: number, heading = this.frame.heading) {
+    const { com } = this.frame, y = this.level()
     for (let d = 0; d <= far; d += 0.1) if (Math.abs(this.ground(com[0] + Math.sin(heading) * d, com[2] + Math.cos(heading) * d) - y) > 1e-6) return false
     return true
   }
@@ -326,7 +326,8 @@ export class People {
     this.waiting = false
     if (still) {
       if (c.action === 'stop' && plays) return
-      if (c.action === 'walk' && !(c.far !== undefined && c.far < NEAR) && this.clearFor(4)) return this.setOff(c)
+      // a recorded start goes ahead first and then round in a bend: with stairs on their way they turn on the spot instead
+      if (c.action === 'walk' && !(c.far !== undefined && c.far < NEAR) && this.clearFor(STARTS) && this.clearFor(STARTS, c.heading)) return this.setOff(c)
       if (plays) this.fresh()
       return this.pass(c)
     }

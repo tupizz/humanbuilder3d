@@ -54,7 +54,9 @@ const HAND_KEYS = new Set(['pronation', 'wrist', 'deviation', 'fist'])
 /** how far the tip of a shoe stays from the next riser, metres: our choice */
 const TIP = 0.02
 
-/** On a flight, and this near to one, somebody turns on the spot until they face to within this of where they want to go, metres and radians; across the treads they go no faster than this, metres a second: our choice. */
+/** On a flight, and this near to one, somebody turns on the spot until they face to within this of where they want to go, metres and radians; across the treads they go no faster than this, metres a second: our choice.
+ *  Who sets off does so with stairs as far away as `STARTS`: a bend would take them aside, and past the stairs. */
+export const STARTS = 4
 const BESIDE = 1.2, ROUND = 20 * deg, ACROSS = 0.5
 
 /** Shape constants of the gait, fitted to the measured joint angles by tools/gait-tune.ts. */
@@ -537,7 +539,7 @@ export class Mover {
   private wish(from: Step, heading = from.heading): { speed: number; run: boolean } {
     const { speed } = this.goal, pending = this.pendingFlight(from)
     // on a flight and beside it nobody walks round in a bend: they turn on the spot first
-    if (speed > 0 && Math.abs(wrap((pending?.on ? pending.f.heading : this.goal.heading) - heading)) > ROUND && this.within(from, BESIDE)) return { speed: 0, run: false }
+    if (speed > 0 && Math.abs(wrap((pending?.on ? pending.f.heading : this.goal.heading) - heading)) > ROUND && this.within(from, from.speed < 0.1 ? STARTS : BESIDE)) return { speed: 0, run: false }
     if (!pending && this.within(from, 0)) return { speed: Math.min(speed, ACROSS), run: false }
     return pending?.on ? { speed: Math.min(speed, this.traits.comfortable), run: false } : { speed, run: this.eager }
   }
