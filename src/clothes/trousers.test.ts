@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { dress } from '../../tools/clothes/clay.ts'
-import { dentInSeat, legInLeg, turnOverKnee } from '../../tools/clothes/trousers.ts'
+import { dentInSeat, legInLeg, throughShirt, turnOverKnee } from '../../tools/clothes/trousers.ts'
 import { createPerson } from '../person/person.ts'
 import { inRange, weightRange, withWeight } from '../person/range.ts'
 import { toQuery } from '../person/url.ts'
@@ -18,6 +18,15 @@ describe('the trousers of the heaviest', () => {
     expect.soft(legInLeg(worn, stands).most, 'stands').toBeLessThan(0.002)
     // 4 mm over a ring of 5 cm is a slope of 5 degrees, half of what a fold of the shirt has
     for (const pose of ['crouch35', 'crouch65', 'crouch100']) expect.soft(dentInSeat(worn, worn.pose(pose).trousers).most, pose).toBeLessThan(0.004)
+  })
+})
+
+describe('the shirt over the trousers in a crouch', () => {
+  // 2 square centimetres from eight sides together are a few threads in the fold of the belly. Two men show more than that, and this is how much: less is welcome, more is not
+  const KNOWN: Record<string, number> = { 1.54: 0.0011, 1.9: 0.0023 }
+  for (const who of PEOPLE) test(`${who[1] ? 'man' : 'woman'} of ${who[2]}, ${who[3]} m`, () => {
+    const worn = wearer(who), { shirt, trousers, world } = worn.pose('crouch100')
+    expect(throughShirt(worn, shirt, trousers, world.position[1])).toBeLessThan(KNOWN[who[3]] ?? 0.0002)
   })
 })
 
