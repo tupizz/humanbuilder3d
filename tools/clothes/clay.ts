@@ -28,10 +28,22 @@ const r = Math.PI / 180
 const step: Angles = { l: { leg: { flex: 27 * r, knee: 6 * r }, arm: { flex: -20 * r, abd: 8 * r, elbow: 12 * r } }, r: { leg: { flex: -16 * r, knee: 18 * r, dorsi: 6 * r }, arm: { flex: 18 * r, abd: 8 * r, elbow: 22 * r } } }
 /** both arms this many degrees up to the side, the palms turning ahead on the way */
 const aside = (deg: number): Angles => { const arm = { abd: deg * r, rot: -Math.min(45, deg / 2) * r, elbow: 8 * r }; return { l: { arm }, r: { arm } } }
-/** the pose at rest, how the engine lets somebody stand, five moments of one walking stride, of a run, and a stair up and down, from the engine itself */
+/** the crouches of a figure, recorded once */
+const films = new WeakMap<object, Map<string, ReturnType<typeof record>>>()
+/** the pose at rest, how the engine lets somebody stand, the bottom of a crouch and nine moments on the way there, five moments of one walking stride, of a run, and a stair up and down, from the engine itself */
 function filmed(f: ReturnType<typeof figure>, name: string) {
+  const own = films.get(f) ?? new Map<string, ReturnType<typeof record>>()
+  films.set(f, own)
   if (name === 'ease') return usual(f.measures, f.person, here, [[1, { action: 'stop' }]]).at(-1)!
   if (name === 'rest') return { rotations: f.rest.map(() => [0, 0, 0, 1] as [number, number, number, number]), translation: [0, 0, 0] as [number, number, number] }
+  const low = /^(crouch|lower)(\d+)$/.exec(name)
+  if (low) {
+    // `crouch65` is 65 hundredths of the way down, `lower0` to `lower9` go as far as they can
+    const [, kind, at] = low, depth = kind === 'lower' ? 1 : Number(at) / 100, film = own.get(`crouch${depth}`) ?? record(createRig(f.measures), f.person, [{ at: 0, command: { action: 'crouch', depth } }], 5, 30), high = (i: number) => film[i].frame.world.position[bone('pelvis')][1]
+    own.set(`crouch${depth}`, film)
+    const bottom = film.reduce((least, _, i) => (high(i) < high(least) ? i : least), 0), start = film.findLastIndex((_, i) => i < bottom && high(i) > high(0) - 0.01), { pose } = film[kind === 'lower' ? Math.round(start + ((bottom - start) * Number(at)) / 9) : bottom].frame
+    return { ...pose, translation: [0, pose.translation[1], 0] as [number, number, number] }
+  }
   const [, kind, at] = /^(walk|run|up|down)(\d)$/.exec(name)!, command = kind === 'walk' || kind === 'run' ? { action: kind } as const : { action: 'stairs', direction: kind as 'up' | 'down' } as const
   const film = record(createRig(f.measures), f.person, [{ at: 0, command }], 4, 30), from = film.findIndex((m, i) => i > 60 && m.frame.phase.l < film[i - 1].frame.phase.l), next = film.findIndex((m, i) => i > from && m.frame.phase.l < film[i - 1].frame.phase.l)
   const { pose } = film[Math.round(from + ((next < 0 ? film.length - 1 : next) - from) * Number(at) / 5)].frame
