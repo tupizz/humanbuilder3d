@@ -17,8 +17,10 @@ export interface Fit {
   /** how far each joint is from where the clip at that scale has it: x, y, z in the frame of the bone it hangs from, meters */
   off: Float32Array
 }
-/** The clips of `lent` on the ground that `own` covers with them, and what `Player` needs to wear them. Both are resting places of the bones. */
+/** The clips of `lent` on the ground that `own` covers with them, and what `Player` needs to wear them. Both are resting places of the bones. A stair and a box are as large for everybody, so clips with one are not lent. */
 export function borrowed({ bones, parents }: Pick<CrowdFile, 'bones' | 'parents'>, clips: Clip[], own: Float32Array, lent: Float32Array): { moves: Clip[]; fit: Fit } {
+  const fixed = clips.find((c) => c.box || c.edge !== undefined)
+  if (fixed) throw new Error(`The clip ${fixed.name} fits nobody but the body that it was made on.`)
   const along = (j: Float32Array, b: number, k: number) => j[b * 3 + k] - j[parents[b] * 3 + k], leg = (j: Float32Array) => ['calf_l', 'foot_l'].map((n) => bones.indexOf(n)).reduce((s, b) => s + Math.hypot(along(j, b, 0), along(j, b, 1), along(j, b, 2)), 0)
   const scale = leg(own) / leg(lent), off = new Float32Array(bones.length * 3), ankle = bones.indexOf('foot_l') * 3 + 1
   bones.forEach((name, b) => {

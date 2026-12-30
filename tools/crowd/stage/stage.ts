@@ -20,13 +20,13 @@ renderer.setSize(width, height)
 document.body.append(renderer.domElement)
 renderer.shadowMap.enabled = true
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-const everybody = cast(file, moves, file.people.map((_, i) => readPerson(file, people, i).joints)), from = +get('from', '0')
+const read = file.people.map((_, i) => readPerson(file, people, i)), everybody = cast(file, moves, read.map((p) => p.joints)), from = +get('from', '0')
 const { eye, actors: players, boxes: left } = scene === 'acts' ? acts(everybody, COUNT, from) : scene === 'lines' ? lines(everybody, COUNT, height, +get('tall', '140'), from) : street(everybody, COUNT, width / height), { world, camera } = set(THREE, scene, eye, width / height)
 
 // what the graphics chip reads: the rows as they are in the file, the paints, the bones of everybody in this frame, and who is drawn with which net
 const rows = attributeArray(new Uint32Array(people), 'uint'), bones = attributeArray(new Float32Array(COUNT * BONES * 12), 'vec4')
 const linear = (v: number) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-const read = file.people.map((_, i) => readPerson(file, people, i)), PAINT = file.zones.map((z) => file.paints.indexOf(z === 'forearm' ? 'skin' : z === 'shin' ? 'trousers' : z))
+const PAINT = file.zones.map((z) => file.paints.indexOf(z === 'forearm' ? 'skin' : z === 'shin' ? 'trousers' : z))
 const paints = attributeArray(Float32Array.from(read.flatMap((p) => PAINT.flatMap((c) => [...[0, 1, 2].map((k) => linear(p.colors[c * 3 + k])), 1]))), 'vec4')
 let start = 0
 const meshes = nets.map((net) => {
