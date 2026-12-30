@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createPerson, type PersonPatch } from '../person/person.ts'
+import { buildHair } from './build.ts'
 import { evenTone, toneOf, type Rgb } from './color.ts'
 import { paintRoots } from './skin.ts'
 import { hairSpec } from './spec.ts'
@@ -10,7 +11,7 @@ import { make } from './testing.ts'
 const SKINS = [[0.62, 0.4, 0.3], [0.36, 0.2, 0.125], [0.12, 0.055, 0.03]] as Rgb[]
 // The lightest bare skin gives back about 0.65 of the red light and light hair less, so nothing on a head is lighter than this.
 const LIGHTEST = 0.7
-const heads = [0, 1].map((sex) => make(4, { sex, age: 35 }).head)
+const heads = [0, 1].map((sex) => make(4, { sex, age: 35 }))
 const COLOURS: Record<string, PersonPatch> = {
   'blond': { age: 30, hair: { colour: 'blond' } },
   'light brown': { age: 30, hair: { colour: 'lightbrown' } },
@@ -24,10 +25,10 @@ const COLOURS: Record<string, PersonPatch> = {
 describe('skin under hair', () => {
   for (const [name, patch] of Object.entries(COLOURS)) it(`is never lighter than the hair or the bare skin: ${name}`, () => {
     const worst: string[] = []
-    for (const style of STYLE_NAMES) for (const [sex, head] of heads.entries()) {
+    for (const style of STYLE_NAMES) for (const [sex, { head, body }] of heads.entries()) {
       const person = createPerson(sex ? 4 : 9, { ...patch, sex, hair: { ...patch.hair, style } }), spec = hairSpec(person), n = head.positions.length / 3
       const paint = { color: Float32Array.from({ length: n * 3 }, (_, i) => SKINS[Math.floor(i / 3) % 3][i % 3]), stubble: new Float32Array(n), cavity: new Float32Array(n), oil: new Float32Array(n) }
-      paintRoots(paint, head, person, undefined)
+      paintRoots(paint, head, person, undefined, buildHair(person, head, body).strands.head)
       const hair = Math.max(evenTone(spec.color), spec.grey > 0 ? evenTone(spec.white) : 0)
       let over = 0
       for (let i = 0; i < n; i++) {

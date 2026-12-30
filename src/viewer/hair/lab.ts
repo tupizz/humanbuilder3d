@@ -8,7 +8,7 @@ import { unpack } from '../../head/base/file.ts'
 import { refineNeck } from '../../person/band.ts'
 import { planNeck } from '../../person/join.ts'
 import { fromQuery } from '../../person/url.ts'
-import { buildWhole, lidMoves, shapeWhole, underHair } from '../../person/whole.ts'
+import { lidMoves, painted, shapeWhole, underHair } from '../../person/whole.ts'
 import { folding, skinMesh } from '../../render/bodyMesh.ts'
 import { hairObject, pictureHeight, type HairObject } from '../../render/hair.ts'
 import { headMesh } from '../../render/headMesh.ts'
@@ -50,10 +50,10 @@ async function person(query: string, options: { bald?: boolean; blink?: number; 
   const [{ buildHair }, { paintRoots }]: [typeof ours, typeof ourSkin] = options.from ? await Promise.all([import(/* @vite-ignore */ `${options.from}/build.ts`), import(/* @vite-ignore */ `${options.from}/skin.ts`)]) : [ours, ourSkin]
   const started = performance.now()
   const p = fromQuery(query)
-  const whole = buildWhole(skin, base, plan, p, options.bald ? () => {} : paintRoots), { head, parts } = whole
+  const shape = shapeWhole(skin, base, plan, p), { head, parts } = shape
   const built = performance.now()
-  const hair = options.bald ? undefined : buildHair(p, head, underHair(plan, whole))
-  const grown = performance.now()
+  const hair = options.bald ? undefined : buildHair(p, head, underHair(plan, shape))
+  const grown = performance.now(), whole = painted(skin, plan, p, shape, hair?.strands.head ?? [], options.bald ? () => {} : paintRoots)
   if (options.bald) whole.paint.head.stubble.fill(0)
   if (options.blink) {
     const moves = lidMoves(base, plan, p, whole), add = (to: Float32Array, by: Float32Array) => by.forEach((v, i) => (to[i] += options.blink! * v))
