@@ -215,7 +215,7 @@ const over = (v: number, soft: number) => soft * Math.log1p(Math.exp(v / soft))
  * keeps about a quarter of what lies under `level`, which is higher in one and lower in another by `apart`, so some stay serious; the outer end of a brow that falls gets back about half of what lies under `tail`.
  * Millimetres: the corner of the mouth over its middle, and the end of the brow over its head.
  */
-const EASE = { level: 0.57, apart: 0.36, mouth: 0.76, tail: -3.2, brow: 0.16 }
+const EASE = { level: 0.57, apart: 0.36, mouth: 0.76, tail: -3.2, brow: 0.17 }
 
 /**
  * `hang` is how far the corners lie below the middle of the upper lip, `sides` how far each lies above the line between the lips, mm.
