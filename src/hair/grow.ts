@@ -5,7 +5,7 @@ import { createRng, type Rng } from '../person/rng.ts'
 import { paleness } from './color.ts'
 import { Column, type Strand } from './strand.ts'
 import type { Field, Root } from './surface.ts'
-import { before, island, nape, planted, shavedShare, sparse, temple, whisker, type Scalp } from './scalp.ts'
+import { before, island, nape, planted, shavedShare, temple, whisker, type Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
 import type { Places } from './places.ts'
 
@@ -538,7 +538,7 @@ function growLong(g: Growth): Strand[] {
   single(10100 + 7000 * bared, 'hair.front', (q) => { const d = scalp.inside(q); return d > -1 && d < 14 ? bared * smoothstep(-1, 7, d) * (1 - whisker(spec, q)) : 0 }, g.edge)
   if (spec.way === 'back') sideburns(g, push, random)
   fineHairs(g, push, random)
-  return thinned(g, curly ? out : tucked(g, mended(g, spec.bangs !== 'none' ? out : closed(g, out))))
+  return curly ? out : tucked(g, mended(g, spec.bangs !== 'none' ? out : closed(g, out)))
 }
 
 /** With hair of its own down to the ear on a side where all that hangs has gone behind it, and the skin over it would look shaved. */
@@ -593,30 +593,6 @@ function tucked(g: Growth, strands: Strand[]): Strand[] {
   for (const { root, q } of spread(g, 30000, 'hair.tucked.first', (q) => share(q) * smoothstep(-2, 3, inside(q)) * smoothstep(16, 9, inside(q)), g.ear))
     push(over(root, 12 + 16 * random.next(), 0.3 + 0.5 * random.next(), 2, 0.15 * drift(noise, q, 14) + 0.2 * random.normal()), 0.09, Column.hair, 0, 0.3)
   return [...strands, ...out]
-}
-
-/** Beside the parting of a woman who loses hair there are fewer locks and finer ones, and the skin is seen in between. */
-function thinned(g: Growth, strands: Strand[]): Strand[] {
-  if (!g.spec.thinning) return strands
-  const random = createRng(g.seed, 'hair.thinned')
-  return strands.flatMap((s) => {
-    if (s.column === Column.hair) return [s]
-    const thin = sparse(g.spec, g.scalp, g.scalp.local([s.points[0], s.points[1], s.points[2]]))
-    // Of a lost lock a hair or two are left. Nothing lies below to carry them, so they sink to the skin until the others take them in.
-    if (random.next() < 0.75 * thin) return [0, 1].map((): Strand => {
-      const root: V3 = [s.points[0], s.points[1], s.points[2]], n = g.field.normal(root, [0, 1, 0]), any = [0, 1, 2].map(() => 0.002 * random.normal()) as V3, by = sub(any, scale(n, dot(any, n))), points: number[] = []
-      let gone = 0
-      for (let i = 0; i < s.points.length; i += 3) {
-        if (i) gone += Math.hypot(s.points[i] - s.points[i - 3], s.points[i + 1] - s.points[i - 2], s.points[i + 2] - s.points[i - 1])
-        const p = add([s.points[i], s.points[i + 1], s.points[i + 2]], by), off = g.field.distance(...p)
-        points.push(...(i ? sub(p, scale(g.field.normal(p, n), 0.75 * Math.max(0, off - 0.0005) * smoothstep(0.06, 0.03, gone))) : p))
-      }
-      return { ...s, points, width: 0.09 / 2000, column: Column.hair, from: 0, tip: 0.3, random: random.next(), ends: undefined }
-    })
-    s.width *= 1 - 0.55 * thin
-    if (s.column < Column.wisp && random.next() < thin) s.column = random.next() < 0.5 ? Column.thin : Column.wisp
-    return [s]
-  })
 }
 
 /** Long hair before the shoulders, cut to one length: every lock ends where most of them do, and stays full nearly to its end. */
