@@ -28,12 +28,12 @@ const SETTLED = 5, LOOK = 0.1
 /** points that make a place */
 const PATCH = 12
 
-/** Does something with everybody held in one hold. */
-export function held<T>(name: string, act: () => T): T {
+/** Does something with everybody held in one hold; `over` is the arm on top, for everybody the same or each their own. */
+export function held<T>(name: string, act: () => T, over: 'l' | 'r' | undefined = name === 'face' || name === 'behind' ? 'l' : undefined): T {
   const step = Wait.prototype.step
   Wait.prototype.step = function (...given) {
     const moment = step.apply(this, given)
-    return { ...moment, hold: { ...HOLDS[name], over: name === 'face' || name === 'behind' ? 'l' : moment.hold.over } }
+    return { ...moment, hold: { ...HOLDS[name], over: over ?? moment.hold.over } }
   }
   try {
     return act()

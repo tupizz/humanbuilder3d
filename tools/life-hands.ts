@@ -1,13 +1,11 @@
 /**
- * node tools/life-hands.ts [sheet]                    every hold large, on three bodies, dressed, with the gap from the hand to what it lies on: out/life/hands.png
+ * node tools/life-hands.ts [sheet]                    every hold large as three people live in it, dressed, with the gap from the hand to what it lies on: out/life/hands.png
  * node tools/life-hands.ts wait <group> [seconds]     the same three people in movement, ten times a second: how deep one arm goes into the other, how near two people come, how fast a hand is
  */
 import { mkdirSync } from 'node:fs'
-import { grounded } from '../src/body/poses.ts'
 import { bone } from '../src/body/skeleton.ts'
 import { cast } from '../src/life/cast.ts'
 import { here } from '../src/motion/analyse.ts'
-import { QUARTER } from '../src/life/shape.ts'
 import { ROUND } from '../src/life/touch.ts'
 import { Waiting } from '../src/life/waiting.ts'
 import { PEOPLE } from '../src/motion/scenarios.ts'
@@ -18,6 +16,7 @@ import { writePng } from './preview/png.ts'
 import { render, type Picture } from './preview/raster.ts'
 import { label, sheet } from './preview/sheet.ts'
 import { DATA, figure, type Figure } from './preview/subjects/learned.ts'
+import { held } from './life-slip.ts'
 import { gaps, part } from './skin-gap.ts'
 import { outfitOf, wear } from './worn.ts'
 
@@ -26,25 +25,26 @@ const arm = (f: Figure, s: string) => part(f.joined, indices, new RegExp(`^(uppe
 const fore = (f: Figure, s: string) => part(f.joined, indices, new RegExp(`^(lowerarm|${HAND}).*_${s}$`))
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b), 60)
 
+/** What is seen of each hold: its name, the hold, the hand in the middle, from where. */
+const VIEWS = [['bracos cruzados', 'cross', 'l', -30, 6], ['mao de baixo', 'cross', 'r', 40, 6], ['atras', 'behind', 'r', 180, 6], ['apoiado', 'face', 'r', 25, -4], ['queixo', 'face', 'l', 20, 6], ['quadril', 'hip', 'l', 45, 6]] as const
+/** seconds after which every hand has long come to rest */
+const RESTS = 8
+
 function holds() {
-  const people = [['medio', cast(0)[1].person], ['pesado', createPerson(1, PEOPLE.heavy)], ['mulher', cast(0)[2].person]] as const
-  const rows: Picture[][] = []
-  for (const [name, person] of people) {
-    const f = figure(person), outfit = outfitOf(f), put = wear(f, outfit), gap = clothGap(f, outfit), { folded, propped, front, behind, hip, face } = fitted(f, outfit).holds
-    const joints = (q: number[]) => ({ flex: q[0], abd: q[1], rot: q[2], elbow: q[3], pronation: q[4], wrist: q[5], deviation: q[6], fist: q[7] / QUARTER })
-    const views = [
-      ['bracos cruzados', folded.l, 'l', -30, 6], ['mao de baixo', folded.l, 'r', 40, 6], ['na frente', front.l, 'l', 0, 6], ['atras', behind.l, 'r', 180, 6],
-      ['apoiado', propped.l, 'r', 25, -4], ['queixo', [face[0], hip[1]], 'l', 20, 6], ['quadril', hip, 'l', 45, 6],
-    ] as const
-    rows.push(views.map(([what, [l, r], side, azimuth, elevation]) => {
-      const worn = put(grounded(f.measures, { l: { arm: joints(l) }, r: { arm: joints(r) } })), near = gap(worn)[side === 'l' ? 0 : 1]
+  const people = [['medio', cast(0)[1].person], ['pesado', createPerson(1, PEOPLE.heavy)], ['mulher', cast(0)[2].person]] as const, members = cast(0).map((m, i) => ({ ...m, person: people[i][1] }))
+  const bodies = members.map(({ person }) => { const f = figure(person), outfit = outfitOf(f); return { f, outfit, fit: fitted(f, outfit), put: wear(f, outfit), gap: clothGap(f, outfit) } }), rows: Picture[][] = people.map(() => [])
+  for (const [what, way, side, azimuth, elevation] of VIEWS) held(way, () => {
+    const waiting = new Waiting(members, true, undefined, bodies.map((b) => b.fit), here)
+    for (let i = 0; i < RESTS * 60; i++) waiting.step()
+    waiting.people.forEach(({ frame }, k) => {
+      const { outfit, put, gap } = bodies[k], worn = put(frame.pose), near = gap(worn)[side === 'l' ? 0 : 1]
       const [x, y, z] = worn.world.position[bone(`middle_01_${side}`)], p = render(clothed(worn, outfit), { azimuth, elevation, target: [x, y + 0.02, z], span: 0.3 }, { width: 420, height: 420, supersample: 2 })
-      console.log(name.padEnd(7), what.padEnd(16), `${near.hand.toFixed(1)} mm to the ${near.on}`)
-      label(p, `${name} ${what}`, 8, 8, 2)
+      console.log(people[k][0].padEnd(7), what.padEnd(16), `${near.hand.toFixed(1)} mm to the ${near.on}`)
+      label(p, `${people[k][0]} ${what}`, 8, 8, 2)
       label(p, `mm ${near.hand.toFixed(1)}`, 8, 400, 2)
-      return p
-    }))
-  }
+      rows[k].push(p)
+    })
+  }, 'l')
   // a column for each body
   const s = sheet(rows[0].map((_, i) => rows.map((r) => r[i])))
   mkdirSync('out/life', { recursive: true })
