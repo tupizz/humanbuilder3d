@@ -41,6 +41,8 @@ const middle = (all: number[]) => [...all].sort((a, b) => a - b)[all.length >> 1
 async function run(walking: boolean) {
   const step: number[] = [], seen: number[] = []
   let cpu = 0
+  // whoever was just put somewhere stands stock-still for the first seconds
+  for (let i = 0; i < 75; i++) people.step(1 / 15), i % 25 || look()
   for (let i = -40; i < +frames; i++) {
     // to and fro across the picture
     if (walking && (i + 40) % 90 === 0) humans.forEach((h) => people.humans.has(h.id) && h.do('walk', { heading: ((i + 40) / 90) % 2 ? Math.PI / 2 : -Math.PI / 2, speed: 1.2 }))
@@ -62,6 +64,9 @@ const all: Record<string, unknown>[] = [], measure = async (who: string) => {
     console.log(JSON.stringify(all.at(-1)))
   }
 }
+stand(false)
+// everything compiled, and the clothes gone over to how they learnt to move
+await run(true)
 stand(false)
 await measure('ten in the picture')
 stand(true)
