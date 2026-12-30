@@ -2,8 +2,9 @@
  * The package of a street: one file with the nets, the people and the clips that they share in families, and the lists that a WebGL 2
  * page makes textures of (docs/crowd.md, "The package of a street"). Nothing here needs three.js or a browser.
  */
-import { netBytes, NORMAL, POINT, readNets, readPerson, type Clip, type CrowdFile, type FarPerson, type PersonFile } from './format.ts'
-import { borrowed, Player, type Part, type Spot } from './play.ts'
+import { listed, readBodies, WIDE, type CrowdData } from './data.ts'
+import { NORMAL, POINT, readNets, type Clip, type CrowdFile, type PersonFile } from './format.ts'
+import { borrowed, Player } from './play.ts'
 
 /** Another number is another layout: whoever reads the file refuses what they do not know. */
 export const VERSION = 1
@@ -11,8 +12,6 @@ export const VERSION = 1
 const MARK = 0x53443347
 /** Bytes before the text: mark, version and length of the text. */
 const HEAD = 12
-/** Texels in a line of the table of rows. */
-export const WIDE = 1024
 
 type Shared = Omit<CrowdFile, 'version' | 'people'>
 export interface StreetText extends Shared {
@@ -38,36 +37,8 @@ export function writeStreet(text: Omit<StreetText, 'parts'>, nets: Uint8Array, p
   return out
 }
 
-/** A list and the size of the texture that it fills. */
-export interface Table<A> { data: A; width: number; height: number }
-export interface StreetNet {
-  indices: Uint16Array
-  /** one number for each point: its first bone, its second bone, the share of the first out of 255, and its zone, a byte each from the lowest */
-  carried: Uint32Array
-  /** words of a row before its points, and bytes of a row before their normals */
-  first: number
-  normals: number
-}
-export interface Street {
-  /** as crowd.json tells it. Everybody has the clips of their family, with the ground that they cover themselves. */
-  file: CrowdFile
-  people: FarPerson[]
-  nets: StreetNet[]
-  /** R32UI: the rows one after the other, `file.row / 4` words each */
-  rows: Table<Uint32Array>
-  /** RGBA32F: a line for each person with the linear color of each zone, in a T-shirt and long trousers */
-  paints: Table<Float32Array>
-  /** RGBA32F: a line for each of so many people on the street, with three texels for each bone. `Player.write(seconds, bones.data, line * 4 * bones.width)` fills one. */
-  bones(people: number): Table<Float32Array>
-  /** RG32UI: a line for each net. Its instance `i` is the person whose line of `bones` and whose place in `file.people` stand there. */
-  who(people: number): Table<Uint32Array>
-  /** somebody on the street, who plays clips out of `file.people[person].moves` */
-  player(person: number, parts: Part[], spot: Spot): Player
-}
-const linear = (v: number) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-
-/** Throws when the bytes are not a street, are cut short, or are of a version that this code does not know. */
-export function openStreet(bytes: ArrayBuffer): Street {
+/** Opens `street.bin`, the package of a street. Throws when the bytes are something else, are cut short, or are of a version that this code does not know. */
+export function openStreet(bytes: ArrayBuffer): CrowdData {
   const [mark, version, long] = bytes.byteLength < HEAD ? [] : new Uint32Array(bytes, 0, 3)
   if (mark !== MARK) throw new Error('This is not the package of a street.')
   if (version !== VERSION) throw new Error(`This package of a street has version ${version}, and this reader knows version ${VERSION} alone.`)
@@ -75,26 +46,11 @@ export function openStreet(bytes: ArrayBuffer): Street {
   const { people: told, families, parts, notices: _, ...shared } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, HEAD, long))) as StreetText, start = HEAD + long, end = start + parts.nets + parts.people
   if (end + parts.moves !== bytes.byteLength) throw new Error('This package of a street is cut short.')
 
-  const file: CrowdFile = { version: 1, ...shared, people: told.map((p) => ({ ...p, moves: [] })) }, { zones, paints, row } = file, words = row / 4, moves = new Int16Array(bytes, end, parts.moves / 2), all = bytes.slice(start + parts.nets, end)
-  const people = told.map((_, i) => readPerson(file, all, i)), worn = told.map(({ family }, i) => borrowed(file, families[family].moves, people[i].joints, people[families[family].person].joints))
+  const file: CrowdFile = { version: 1, ...shared, people: told.map((p) => ({ ...p, moves: [] })) }, moves = new Int16Array(bytes, end, parts.moves / 2), all = bytes.slice(start + parts.nets, end)
+  const people = readBodies(file, all), worn = told.map(({ family }, i) => borrowed(file, families[family].moves, people[i].joints, people[families[family].person].joints))
+  // everybody has the clips of their family, with the ground that they cover themselves
   file.people.forEach((p, i) => { p.moves = worn[i].moves })
-
-  let at = 0
-  const nets = readNets(file, bytes.slice(start, start + parts.nets)).map(({ indices, zone, bone, share }): StreetNet => {
-    const first = at
-    at += netBytes(zone.length)
-    return { indices, carried: Uint32Array.from(zone, (z, v) => bone[v * 2] | (bone[v * 2 + 1] << 8) | (share[v * 2] << 16) | (z << 24)), first: first / 4, normals: first + zone.length * POINT }
-  })
-  const rows = { data: new Uint32Array(Math.ceil((words * told.length) / WIDE) * WIDE), width: WIDE, height: Math.ceil((words * told.length) / WIDE) }
-  rows.data.set(new Uint32Array(all))
-  const paint = zones.map((z) => paints.indexOf(z === 'forearm' ? 'skin' : z === 'shin' ? 'trousers' : z))
-  return {
-    file, people, nets, rows,
-    paints: { data: Float32Array.from(people.flatMap(({ colors }) => paint.flatMap((c) => [linear(colors[c * 3]), linear(colors[c * 3 + 1]), linear(colors[c * 3 + 2]), 1]))), width: zones.length, height: told.length },
-    bones: (n) => ({ data: new Float32Array(n * file.bones.length * 12), width: file.bones.length * 3, height: n }),
-    who: (n) => ({ data: new Uint32Array(n * nets.length * 2), width: n, height: nets.length }),
-    player: (i, list, spot) => new Player(moves, people[i].joints, list, spot, families[told[i].family].person === i ? undefined : worn[i].fit),
-  }
+  return listed(file, readNets(file, bytes.slice(start, start + parts.nets)), all, people, (i, list, spot, from) => new Player(moves, people[i].joints, list, spot, families[told[i].family].person === i ? undefined : worn[i].fit, from))
 }
 
 /**

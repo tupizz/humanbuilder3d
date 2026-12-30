@@ -9,21 +9,23 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { carried, readNets, readPerson, type CrowdFile } from '../../src/crowd/format.ts'
+import { CrowdLists, openCrowd } from '../../src/crowd/lists.ts'
 import { writePng } from '../preview/png.ts'
-import { acts, cast, street } from './stage/plan.ts'
+import { acts, boxOf, played, street } from './stage/plan.ts'
 
-const FPS = 30, WORKERS = 4, SWAP = 54, args: string[] = isMainThread ? process.argv.slice(2) : workerData.args
+const FPS = 30, WORKERS = 4, args: string[] = isMainThread ? process.argv.slice(2) : workerData.args
 const [kind, folder, out, amount = '16', people = kind === 'acts' ? '4' : '200', from = '0'] = args
 const size = kind === 'acts' ? { width: 1080, height: 1350 } : { width: 780, height: 1688 }
 
 /** Draws the scene at one moment. */
 function painter() {
   const { width, height } = size, W = width * 2, H = height * 2, bytes = (name: string) => { const b = readFileSync(join(folder, name)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer }
-  const file: CrowdFile = JSON.parse(readFileSync(join(folder, 'crowd.json'), 'utf8')), nets = readNets(file, bytes('net.bin')), rows = bytes('people.bin'), read = file.people.map((_, i) => readPerson(file, rows, i)), moves = new Int16Array(bytes('moves.bin')), joints = read.map((p) => p.joints)
-  const { eye, actors, boxes } = kind === 'acts' ? acts(cast(file, moves, joints), +people, +from) : street(cast(file, moves, joints), +people, width / height)
+  const file: CrowdFile = JSON.parse(readFileSync(join(folder, 'crowd.json'), 'utf8')), nets = readNets(file, bytes('net.bin')), rows = bytes('people.bin'), read = file.people.map((_, i) => readPerson(file, rows, i)), data = openCrowd(file, bytes('net.bin'), rows, bytes('moves.bin'))
+  const { view: eye, actors, pairs } = kind === 'acts' ? acts(data, +people, +from) : street(data, +people, width / height), lists = new CrowdLists(data, { most: actors.length }), { bones, who, counts } = lists, line = bones.width * 4
+  const [ex, ey, ez] = eye.at, seenFrom = { x: ex, y: ey, z: ez, pixels: height / (2 * Math.tan((eye.fov * Math.PI) / 360)) }, { people: here, to } = played(lists, actors, (seconds) => lists.step(seconds, seenFrom))
   const linear = (v: number) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, paint = file.zones.map((z) => file.paints.indexOf(z === 'forearm' ? 'skin' : z === 'shin' ? 'trousers' : z))
   const ahead = eye.to.map((v, k) => v - eye.at[k]), long = Math.hypot(...ahead), f = ahead.map((v) => v / long), side = Math.hypot(f[0], f[2]), r = [-f[2] / side, 0, f[0] / side], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], zoom = H / 2 / Math.tan((eye.fov * Math.PI) / 360)
-  const sun = [-0.42, 0.78, 0.46], bones = new Float32Array(file.bones.length * 12), depth = new Float32Array(W * H), shade = new Uint8Array(W * H), picture = new Float32Array(W * H * 3), simple = actors.map(() => false)
+  const sun = [-0.42, 0.78, 0.46], depth = new Float32Array(W * H), shade = new Uint8Array(W * H), picture = new Float32Array(W * H * 3)
   const sky = [0.5, 0.6, 0.68], floor = [0.33, 0.32, 0.3], X = new Float32Array(4096), Y = new Float32Array(4096), Z = new Float32Array(4096)
   const seen = (x: number, y: number, z: number, i: number) => { const a = x - eye.at[0], b = y - eye.at[1], c = z - eye.at[2], d = a * f[0] + b * f[1] + c * f[2]; X[i] = W / 2 + ((a * r[0] + b * r[1] + c * r[2]) * zoom) / d; Y[i] = H / 2 - ((a * u[0] + b * u[1] + c * u[2]) * zoom) / d; Z[i] = 1 / d }
   const fill = (a: number, b: number, c: number, put: (at: number, p: number, q: number, z: number) => void) => {
@@ -53,14 +55,14 @@ function painter() {
   const CUBE = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]].map(([axis, way]) => { const n = [0, 0, 0]; n[axis] = way; return { n, corners: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const c = [0, 0, 0]; c[axis] = way; c[(axis + 1) % 3] = a; c[(axis + 2) % 3] = b; return c }) } })
   return (seconds: number): Uint8Array => {
     depth.fill(0); shade.fill(0)
-    actors.forEach(({ player, person, shift }, i) => {
-      player.write(seconds + shift, bones, 0)
-      const far = Math.hypot(bones[3] - eye.at[0], 0.9 - eye.at[1], bones[11] - eye.at[2])
-      simple[i] = (1.7 * height) / (2 * Math.tan((eye.fov * Math.PI) / 360) * far) < SWAP * (simple[i] ? 1.06 : 1)
-      const net = nets[+simple[i]], p = read[person], own = p.points[+simple[i]]
-      mesh(carried(net, file.carry, own.positions, bones), net.indices, carried(net, file.carry, own.normals, bones, true), (v, k) => linear(p.colors[paint[net.zone[v]] * 3 + k]) * own.tone[v])
+    to(seconds)
+    nets.forEach((net, n) => {
+      for (let i = 0; i < counts[n]; i++) {
+        const [one, person] = who.data.subarray((n * who.width + i) * 2), m = bones.data.subarray(one * line, (one + 1) * line), p = read[person], own = p.points[n]
+        mesh(carried(net, file.carry, own.positions, m), net.indices, carried(net, file.carry, own.normals, m, true), (v, k) => linear(p.colors[paint[net.zone[v]] * 3 + k]) * own.tone[v])
+      }
     })
-    for (const { size: s, at, yaw } of boxes.map((b) => b(seconds))) {
+    for (const { size: s, at, yaw } of pairs.map(([a, b]) => boxOf(here[a], here[b]))) {
       const cos = Math.cos(yaw), sin = Math.sin(yaw), positions: number[] = [], normals: number[] = []
       for (const { n, corners } of CUBE) for (const c of corners) { const q = c.map((v, k) => (v * s[k]) / 2); positions.push(q[0] * cos + q[2] * sin + at[0], q[1] + at[1], q[2] * cos - q[0] * sin + at[2]); normals.push(n[0] * cos + n[2] * sin, n[1], n[2] * cos - n[0] * sin) }
       mesh(Float32Array.from(positions), CUBE.flatMap((_, k) => [0, 1, 2, 0, 2, 3].map((v) => v + k * 4)), Float32Array.from(normals), (_, k) => [0.42, 0.24, 0.09][k])
