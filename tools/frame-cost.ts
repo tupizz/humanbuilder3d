@@ -1,6 +1,6 @@
 /**
  * node tools/frame-cost.ts <before> <after> : what a frame of the page costs in two commits, on this computer.
- * Person tab, walking, and life tab, each with WebGPU and with ?gl=1. Needs a graphics card: numbers from a computer without one mean nothing.
+ * Person tab, walking, life tab, and life tab with ten people, each with WebGPU and with ?gl=1. Needs a graphics card: numbers from a computer without one mean nothing.
  * SECONDS=4 of every reading and ROUNDS=2 of both commits, every other round the other way about; ONLY='person' takes the pages whose name fits.
  * One page after another, and nothing else may be drawing meanwhile.
  *
@@ -18,7 +18,7 @@ interface Reading { frame: number[]; cpu: number[]; card: number[]; programs: nu
 
 const commits = process.argv.slice(2), seconds = Number(process.env.SECONDS ?? 4), rounds = Number(process.env.ROUNDS ?? 2)
 if (commits.length !== 2) throw new Error('node tools/frame-cost.ts <before> <after>')
-const PAGES = ['person', 'life'].flatMap((tab) => ['', '&gl=1'].map((gl) => ({ name: `${tab}${gl ? ' gl=1' : ''}`, query: `view=${tab}${tab === 'person' ? '&do=walk' : ''}${gl}` }))).filter(({ name }) => new RegExp(process.env.ONLY ?? '').test(name))
+const PAGES = Object.entries({ person: 'view=person&do=walk', life: 'view=life', ten: 'view=life&measure=10' }).flatMap(([name, query]) => ['', '&gl=1'].map((gl) => ({ name: `${name}${gl ? ' gl=1' : ''}`, query: `${query}${gl}` }))).filter(({ name }) => new RegExp(process.env.ONLY ?? '').test(name))
 const at = (list: number[], share: number) => [...list].sort((a, b) => a - b)[Math.floor((list.length - 1) * share)] ?? NaN
 const ms = (value: number) => (Number.isNaN(value) ? '-' : value.toFixed(2)).padStart(7)
 
