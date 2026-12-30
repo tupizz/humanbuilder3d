@@ -101,6 +101,8 @@ beforeAll(async () => {
   learnt = structuredClone<Both>([now(ana), now(eva)])
   later = []
   changed = people.change(ana, { weight: 85 })
+  // when the last test is not asked for nobody waits for it
+  changed.catch(() => {})
 }, 240_000)
 afterAll(() => {
   vi.useRealTimers()
@@ -342,6 +344,14 @@ test('a camera without perspective that looks elsewhere does not have them worke
   tell((human) => human.do('walk', { heading: 0 }))
   for (let i = 0; i < 20; i++) people.step(FRAME), picture(facing(ana, true, flat()))
   expect(worked(ana)).toBe(was)
+})
+test('somebody on a layer that no camera draws is not worked out, and is right in the first picture of one that does', () => {
+  const was = worked(ana)
+  tell((human) => human.do('walk', { heading: 0 }))
+  for (let i = 0; i < 10; i++) passes(FOUR), picture(facing(eva)), together()
+  expect(worked(ana)).toBe(was)
+  picture(facing(ana))
+  alike()
 })
 test('a picture all around has whoever stands behind the camera', () => {
   const cube = new THREE.CubeCamera(0.1, 100, new THREE.CubeRenderTarget(TALL))
