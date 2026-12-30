@@ -9,7 +9,8 @@ import { stopAt, way } from './ball.ts'
 import { cast } from './cast.ts'
 import { createChance, deg } from './chance.ts'
 import { Life, type Seen } from './life.ts'
-import { TICK, Waiting } from './waiting.ts'
+import { TICK } from './tick.ts'
+import { Waiting } from './waiting.ts'
 
 const stub = (seed: number, age: number, attention = 0.7, id = 'stub') => {
   const person = createPerson(seed, { age })

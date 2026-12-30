@@ -9,7 +9,8 @@ import { measure } from '../person/measure.ts'
 import { createPerson } from '../person/person.ts'
 import { cast } from './cast.ts'
 import { deg, wrap } from './chance.ts'
-import { TICK, Waiting } from './waiting.ts'
+import { TICK } from './tick.ts'
+import { Waiting } from './waiting.ts'
 
 const turned = (f: Frame, name: string) => {
   const q = f.world.rotation[bone(name)]

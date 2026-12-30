@@ -48,9 +48,10 @@ An empty `Ask` puts everybody in the same places as no `Ask`: `src/motion/golden
 - In folded arms the arm below goes behind the one on top: its hand stays behind the middle of that forearm, hidden from above and nearly so from below.
 - To fold, the arm on top is across the belly first and the other comes in under it. Both forearms are bent and turned in while the upper arms are still down; the other way about they reach out ahead, as if for somebody. To let go, the hand on top leaves first and both arms open and go down close to the body.
   In 28 recorded ways there, of 24 people, the higher wrist stays 19 cm below the shoulders in the middle one, and the wrist comes 21 cm ahead of them, 36 at most. In 27 ways back, of 19 people, it never rises over them and comes 24 cm ahead, 33 at most. Ours is held to that: no hand over the shoulder, no wrist more than 35 cm ahead of the chest, and no more than 3 cm further ahead there than back.
+- From the chin to folded arms the hand under the elbow gets out of the way first, and only then the arm that was at the chin bends down over it; back again it is the other way round. No search runs meanwhile: it took the hand to the wrong side of the other arm.
 - At rest the forearm on top is kept out of the hand under it, however the trunk turns.
-- The hand on top lies on the other upper arm, above the hollow of the elbow, with the palm turned to it from the index to the little finger. The fingers bend as one, so that their tips make an arc, until the first of them meets the arm. That elbow goes no more than about 45 degrees ahead of the shoulder. The arm below rests on the shirt. A few starts are tried and judged on the real skin with the weight on either leg, and then hand and forearm are put right by turns, because each moves the other.
-- The hand at the chin keeps its fingers half closed and goes with the head alone, and the arm that props it comes after. Both forearms are kept out of the shirt by as much as the real skin says.
+- The hand on top lies on the other upper arm, above the hollow of the elbow, with the palm turned to it from the index to the little finger. The fingers bend as one, so that their tips make an arc, until the first of them meets the arm. That elbow goes no more than about 45 degrees ahead of the shoulder. The arm below rests on the shirt, and its fingers open as far as that shirt asks for, no finger alone. A few starts are tried and judged on the real skin with the weight on either leg, and then hand and forearm are put right by turns, because each moves the other.
+- The hand at the chin keeps its fingers half closed and goes with the head alone, and the arm that props it comes after. It is put right on the head once it is where it rests, with the head turned to either side. Both forearms are kept out of the shirt by as much as the real skin says.
 - A hand that rests holds one place: a point and two directions, chosen for the body once and kept as seen from what carries it, which is the cloth's own mix of bones on the trunk, the other hand, upper arm or forearm, or the head. In every tick the arm is solved for that place, so the shoulder and the forearm take up what the body does and the hand does not slide. Only the cloth coming out or in moves it, slowly, and not before the hand is there. The cloth is measured where the hand is laid, not where the arm happens to be. What the arm went round on its way is let go of as the hand arrives.
 - A hand is put on its place only once it is beside it: drawn there from further off, the forearm went straight through the trunk or the other arm. Until then it goes round: past the hip to the back, and under an elbow only once that arm is up. While either arm is on its way, the one below waits rather than go further into the other.
 - Cloth goes over the bones as legs and trunk move, and the skin of an elbow as that arm bends and turns. Both are measured on each body, and the place goes along. The hand under an elbow turns about the very skin that touches.
@@ -108,7 +109,7 @@ node tools/life-film.ts wait            # twenty seconds with nothing happening,
 node tools/life-film.ts turn            # a ball behind them on one side, then the other
 node tools/life-film.ts turn --sheet 0.8,10,20   # the same as one picture of frames in order
 node tools/life-check.ts                # rests, order of the turn, feet, force; the head moves by itself now, which blurs when it starts
-node tools/life-hands.ts                # every hold large on three bodies, with the gap of each fingertip, out/life/hands.png
+node tools/life-hands.ts                # every hold large as three people live in it, with the gap to what the hand lies on, out/life/hands.png
 node tools/life-hands.ts wait 0         # the same in movement: one arm in the other, two people, the fastest hand
 node tools/life-fits.ts                # the file of ready fits, after every change to bodies, clothes or hands
 node tools/life-slip.ts hip 0 30          # how far resting hands go over what they lie on in any second
@@ -127,7 +128,7 @@ node tools/life-record.ts hip bodies 8  # a lean, an average and a heavy person 
 It passes when nobody falls, no planted foot slides a millimetre and no hand goes deeper than 3 mm into cloth, bare skin or the other arm, and no resting hand is more than 8 mm off.
 It is measured on the finished person in shirt and trousers, in the pose of that moment (`tools/worn.ts`, `cloth-gap.ts`).
 
-`src/life/dressed.test.ts` and `slip.test.ts` hold the limits for hands that rest, on the finished skin and clothes:
+`src/life/dressed*.test.ts` and `slip*.test.ts` hold the limits for hands that rest, on the finished skin and clothes:
 every hold on a lean, an average and a heavy body from 5 to 11 s, nothing deeper than 5 mm, and on the hip the heel of the hand, the knuckles and every fingertip no more than 8 mm off;
 and in the page's own three people for 30 s, no hand that goes more than 5 mm in any second over what it lies on.
 The worst of each, before and after hands kept one place:
@@ -145,6 +146,13 @@ The page's three people also take up every hold from hanging arms: on the way th
 As arms fold and come down, the hand below is never more than 3 mm in the other arm (1.1 at most), the highest hand stays 5 cm under the shoulder, and the furthest wrist comes 16, 22 and 19 cm ahead of the three chests there and 20, 20 and 21 cm back.
 Behind the back the heaviest of a thousand groups does it too, 142 kg: 9 mm at most, and once there one hand is no more than 10 mm off the back (2.7 at most).
 The scenarios are simulated: the page and a real phone are not part of them.
+
+## Limits
+
+- The shirt hangs free from the chest to the hip, so it turns with the chest while the hand on the hip stays with the pelvis. The cloth shears under the hand, and no hand that keeps its form can follow all of it: the best one still slides 4 to 8 mm over some part of the shirt in a second. Ours goes at most 9 mm there in any second, against 5 in the other holds. The tip of the thumb, furthest up, slides up to 34 mm. A real hand would hold the cloth in place. Ours does not pull it along.
+- In folded arms the back of the lower hand can be pressed up to 7.3 mm into the forearm over it, for as long as the hold lasts. In the 18 people of groups 2 to 7 that is one, the second of group 2, with the left arm on top; the heavy man of `life-hands.ts` comes to 6.9. From the front, from both sides and from above it looks like an arm that rests on a hand.
+- On the way to a hold a hand may brush cloth, skin or the other arm by up to 15 mm, for at most 0.35 s.
+- Nothing was tried on a real phone.
 
 The page is `?view=life`.
 `&n=3` gives another three, `&t=4` one moment, `&measure=3` the cost on this device, `&prova=1` the blind pairs.

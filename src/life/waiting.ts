@@ -8,10 +8,10 @@ import { measure } from '../person/measure.ts'
 import { Ball, RADIUS } from './ball.ts'
 import type { Member } from './cast.ts'
 import type { Ball as Round } from './shape.ts'
+import { TICK } from './tick.ts'
 import { ROUND, type Fit } from './touch.ts'
 import { Life, type Seen } from './life.ts'
 
-export const TICK = 1 / 60
 /** metres from a hand within which other people matter to it */
 const CLOSE = 0.35
 

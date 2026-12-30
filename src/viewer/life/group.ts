@@ -1,6 +1,6 @@
 /** A group as the page sees it: two ticks to draw between, and a few more already on their way. */
 import type { Fit } from '../../life/touch.ts'
-import { TICK } from '../../life/waiting.ts'
+import { TICK } from '../../life/tick.ts'
 import type { Sent, Start, Tick, Told } from './group.worker.ts'
 
 /** ticks asked for ahead of the picture, and so how much later a touch is answered */
