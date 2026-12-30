@@ -1,0 +1,75 @@
+/** The clothes of somebody who follows a finger: in every picture they are as smooth as those they would really wear. */
+import type { Mesh } from 'three/webgpu'
+import { expect, test } from 'vitest'
+import { weigh } from '../index.ts'
+import type { Human } from './people.ts'
+import { threaded, unseen } from './testing.ts'
+
+/** How sharply the clothes that are drawn bend from one triangle to the next, degrees: what the sharpest twentieth of all edges has at least. Cloth that is pressed together has about twice of what lies. */
+function sharp({ object }: Human): number {
+  const all: number[] = []
+  object.traverse((o) => {
+    const g = (o as Mesh).geometry
+    if (!g?.hasAttribute('rest') || !g.hasAttribute('cut')) return
+    const p = g.getAttribute('position').array, cut = g.getAttribute('cut'), index = g.getIndex()!.array.slice(g.drawRange.start, g.drawRange.start + Math.min(g.drawRange.count, g.getIndex()!.count)), beside = new Map<number, number[]>()
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = index.subarray(i, i + 3)
+      // the hems that are turned in cannot be seen
+      if (!cut.getZ(a) || !cut.getZ(b) || !cut.getZ(c)) continue
+      const [ux, uy, uz, vx, vy, vz] = [b, c].flatMap((v) => [0, 1, 2].map((k) => p[v * 3 + k] - p[a * 3 + k])), n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...n) || 1
+      for (const [from, to] of [[a, b], [b, c], [c, a]]) {
+        const other = beside.get(to * 1e5 + from)
+        if (other) all.push((Math.acos(Math.min(1, Math.max(-1, n.reduce((sum, x, k) => sum + (x / l) * other[k], 0)))) * 180) / Math.PI)
+        beside.set(from * 1e5 + to, n.map((x) => x / l))
+      }
+    }
+  })
+  return all.sort((a, b) => a - b)[Math.floor(all.length * 0.95)]
+}
+
+/*
+ * What could go wrong while a finger goes from heavy to light: the clothes only go along with the skin and are pressed together, because nobody has made any for this person yet, because
+ * those that were made are thrown away with every new body, or because another height or age counts as somebody else; or nobody answers the finger at all, which would be smooth as well.
+ */
+test('clothes stay smooth from heavy to light, as soon as somebody is held, right after another height and another age, and on somebody else', { timeout: 300_000 }, async () => {
+  const all = await unseen({ worker: threaded() }), ana = await all.add({ seed: 7, sex: 'female', height: 1.68, weight: 100 })
+  all.hold(ana)
+  /** goes to a weight as a finger does, and says how many pictures showed about them, and how sharp the clothes were in the worst, when the exact body came and when it had learnt to move, against the exact ones */
+  const drag = async (to: number) => {
+    const from = weigh(ana.person), worst: number[] = []
+    let about = 0
+    let end!: Promise<void>, over = false
+    for (let i = 1; !over; i++) {
+      if (i <= 20) (end = all.change(ana, { weight: from + ((to - from) * i) / 20 })), i === 20 && void end.then(() => (over = true))
+      all.step(1 / 30)
+      if (ana.shown !== ana.person) about++, worst.push(sharp(ana))
+      await new Promise((next) => setTimeout(next, 33))
+    }
+    // what they really wear is seen on somebody who came as they are now, and never followed anybody
+    const same = await all.add(ana.person)
+    all.step(0)
+    const exact = sharp(same)
+    all.remove(same)
+    worst.push(sharp(ana))
+    await ana.ready
+    all.step(1 / 30)
+    return { about, sharp: Math.max(sharp(ana), ...worst) / exact }
+  }
+  expect((await drag(52)).sharp, 'at once').toBeLessThan(1.25)
+  await all.change(ana, { weight: 100 })
+  for (const what of [{ height: 1.8 }, { age: 70 }]) {
+    await all.change(ana, what)
+    const { about, sharp } = await drag(60)
+    expect(about, `after ${JSON.stringify(what)}`).toBeGreaterThan(3)
+    expect(sharp, `after ${JSON.stringify(what)}`).toBeLessThan(1.25)
+    await all.change(ana, { weight: 105 })
+  }
+  await all.change(ana, { ...ana.person, seed: 8 })
+  expect((await drag(60)).sharp, 'somebody else').toBeLessThan(1.25)
+  // and by then they answer the finger as well
+  await all.change(ana, { weight: 95 })
+  const again = await drag(60)
+  expect(again.about, 'somebody else, soon after').toBeGreaterThan(3)
+  expect(again.sharp, 'somebody else, soon after').toBeLessThan(1.25)
+  all.dispose()
+})

@@ -9,6 +9,7 @@ import type { NeckPlan } from '../person/join.ts'
 import { weightOf, type Person } from '../person/person.ts'
 import { weightRange, withWeight } from '../person/range.ts'
 import { shapeWhole, type Shape } from '../person/whole.ts'
+import { WEIGHTS } from './weights.ts'
 
 export type HairPart = keyof HairData['parts']
 export interface Near {
@@ -25,15 +26,12 @@ export interface Near {
 const APART = 0.012, HEARD = 6
 
 interface Carried { from: Float32Array; on: Uint16Array; share: Float32Array }
-/** where both garments lie, shirt first, and what the points of each listen to */
-interface Clothes { from: Float32Array; anchors: Anchors[] }
-/** `skin` is the body, the head and the shirt, which hair lies on alike */
-export interface Held { skin: Float32Array; points: Uint32Array; hair: Partial<Record<HairPart, Carried>>; clothes?: Clothes }
+/** `skin` is the body, the head and the shirt, which hair lies on alike; `clothes` is what the points of each garment listen to, shirt first */
+export interface Held { skin: Float32Array; points: Uint32Array; hair: Partial<Record<HairPart, Carried>>; clothes?: Anchors[] }
 
 /** The same person at another weight, in clothes made for it: the skin of the body, and both garments, shirt first, at rest and as they hang in `pose`. */
 export interface Fitted { person: Person; skin: Float32Array; clothes: Float32Array; pose: Pose; hanging: Float32Array }
-/** The weights at which clothes are made: with the lightest and the heaviest known, those between are better guessed. */
-const WEIGHTS = [0, 1, 1 / 3, 2 / 3]
+/** Who has to be dressed so that this person can be guessed at every weight. */
 export const fittings = (person: Person): Person[] => {
   const [low, high] = weightRange(person)
   return WEIGHTS.map((t) => withWeight(person, low + t * (high - low)))
@@ -49,8 +47,8 @@ function between(fitted: Fitted[], build: number): [Fitted, Fitted, number] {
   return [a, b, Math.min(1, Math.max(0, (build - from) / (buildOf(b.person) - from)))]
 }
 const blend = (a: Float32Array, b: Float32Array, t: number) => a.map((v, i) => v + t * (b[i] - v))
-/** `bare` holds at least the points of the body. */
-function carried({ from, anchors }: Clothes, skin: Float32Array, bare: Float32Array): Float32Array {
+/** Where clothes go that lay at `from` on `skin`. `bare` holds at least the points of the body. */
+function carried(from: Float32Array, anchors: Anchors[], skin: Float32Array, bare: Float32Array): Float32Array {
   const to = new Float32Array(from)
   let first = 0
   for (const own of anchors) {
@@ -81,10 +79,8 @@ export function hold(whole: Shape, parts: Record<HairPart, { positions: Float32A
   points.sort((a, b) => skin[a * 3 + 1] - skin[b * 3 + 1])
   const hair: Held['hair'] = {}
   for (const [name, { positions }] of Object.entries(parts) as [HairPart, { positions: Float32Array }][]) if (positions.length) hair[name] = listening(positions, skin, points)
-  return { skin, points: Uint32Array.from(points), hair, clothes: outfit && worn(outfit) }
+  return { skin, points: Uint32Array.from(points), hair, clothes: outfit && [outfit.shirt.from, outfit.trousers.from] }
 }
-
-const worn = ({ shirt, trousers }: Outfit): Clothes => ({ from: joined(shirt.positions, trousers.positions), anchors: [shirt.from, trousers.from] })
 
 function joined(a: Float32Array, b: Float32Array): Float32Array {
   const all = new Float32Array(a.length + b.length)
@@ -126,15 +122,17 @@ function listening(positions: Float32Array, skin: Float32Array, points: number[]
   return { from: positions, on, share }
 }
 
-/** `fitted` goes from the lightest to the heaviest. Cloth that only went along with the skin would be pressed together where a heavy body gets thin. */
-export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, points, hair, clothes }: Held, person: Person, fitted: Fitted[] = []): Near {
+/**
+ * `fitted` goes from the lightest to the heaviest, and whoever wears clothes needs `ENOUGH` of them. Cloth that went along with the skin of the one who is held would be pressed together where a heavy body gets thin.
+ * They may have been made for the same person at another height or age: over that the cloth goes along with the skin, and lies one or two millimetres from where it should.
+ */
+export function nearby(data: SkinData, base: Base, plan: NeckPlan, { skin, points, hair, clothes }: Held, person: Person, fitted: Fitted[]): Near {
   const shape = shapeWhole(data, base, plan, person), near: Near = { shape, hair: {} }, bare = skinOf(shape)
-  if (clothes && fitted.length > 1) {
+  if (clothes) {
     const [a, b, t] = between(fitted, buildOf(person)), rest = blend(a.clothes, b.clothes, t), hanging = blend(a.hanging, b.hanging, t)
-    // what is left goes along: another height, another age
-    near.clothes = carried({ ...clothes, from: rest }, blend(a.skin, b.skin, t), bare)
+    near.clothes = carried(rest, clothes, blend(a.skin, b.skin, t), bare)
     near.hangs = { pose: a.pose, clothes: hanging.map((v, i) => v + near.clothes![i] - rest[i]) }
-  } else if (clothes) near.clothes = carried(clothes, skin, bare)
+  }
   const now = near.clothes ? joined(bare, near.clothes.subarray(0, skin.length - bare.length)) : bare, moved = new Float32Array(points.length * 3)
   points.forEach((v, p) => { for (let k = 0; k < 3; k++) moved[p * 3 + k] = now[v * 3 + k] - skin[v * 3 + k] })
   for (const [name, { from, on, share }] of Object.entries(hair) as [HairPart, Carried][]) {

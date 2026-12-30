@@ -5,6 +5,7 @@ import type { Mips } from '../hair/atlas.ts'
 import type { Answer, Asked, Fixed, Hung, Lap, Lids, Made } from '../worker/people.ts'
 import type { Moves } from '../clothes/moves.ts'
 import type { Onto } from '../levels/thin.ts'
+import { ENOUGH, WEIGHTS } from '../worker/weights.ts'
 import { shared } from '../motion/files.ts'
 import { curves } from '../motion/moves.ts'
 import type { WorkshopOptions } from './options.ts'
@@ -23,15 +24,23 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
   /** Clothes made for other weights, by who wears them; somebody who only got thinner has the same. */
   const fittings = new Map<string, { id: number; done: Fitted[] }>()
   const familyOf = (person: Person) => JSON.stringify({ ...person, fat: 0, muscle: 0, hair: 0 })
-  const fit = (person: Person) => {
+  /** `now`: a finger is waiting for them, and not only somebody who may come */
+  const fit = (person: Person, now = false) => {
     const of = familyOf(person), had = fittings.get(of) ?? { id: ++last, done: [] }
-    if (!fittings.has(of)) send({ fit: person, id: had.id })
+    if (!fittings.has(of) || (now && had.done.length < ENOUGH)) send({ fit: person, id: had.id, now })
     fittings.delete(of)
     fittings.set(of, had)
     if (fittings.size > FAMILIES) fittings.delete(fittings.keys().next().value!)
     return had
   }
-  let held: ReturnType<typeof fit> | undefined
+  /** Who follows the finger, and whose clothes the second worker has: those of one person serve at every height and age until their own are made, so that no change leaves them without. */
+  let held: { seed: number; clothes?: ReturnType<typeof fit> } | undefined, dressed: number | undefined
+  const dress = () => {
+    const done = held?.clothes?.done
+    if (!done || done.length < (dressed === held!.seed ? WEIGHTS.length : ENOUGH)) return
+    dressed = held!.seed
+    second!.send({ fitted: done })
+  }
   let last = 0, broken: Error | undefined, know!: (fixed: Fixed) => void, refuse!: (why: Error) => void
   const fixed = new Promise<Fixed>((yes, no) => ((know = yes), (refuse = no)))
   fixed.catch(() => {})
@@ -75,8 +84,8 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     if (data.id === undefined) return fail(('error' in data ? data.error : '') + HELP)
     if ('fitted' in data) {
       const mine = [...fittings.values()].find(({ id }) => id === data.id)
-      mine?.done.push(data.fitted)
-      if (mine && mine === held) second?.send({ fitted: mine.done })
+      if (mine && mine.done.length < WEIGHTS.length) mine.done.push(data.fitted)
+      if (mine && mine === held?.clothes) dress()
       return
     }
     const one = waiting.get(data.id)
@@ -143,17 +152,17 @@ export function workshop(options: WorkshopOptions, loading?: (share: number) => 
     hold({ person, whole, hair, outfit }: Built): void {
       second ??= follower()
       second.send({ hold: { whole, hair, outfit } })
-      held = outfit && fit(person)
-      if (held?.done.length) second.send({ fitted: held.done })
+      held = { seed: person.seed, clothes: outfit && fit(person, dressed !== person.seed) }
+      dress()
     },
     /** Makes clothes for the other weights of somebody who may be changed soon, once nobody waits. */
     fit: (person: Person): void => void fit(person),
-    /** Whether `near` answers at once. */
-    get follows(): boolean { return !!second?.ready },
+    /** Whether `near` answers at once: not before there are clothes to guess with, for cloth that only went along with the skin would be crumpled. */
+    get follows(): boolean { return !!second?.ready && !!held && (!held.clothes || dressed === held.seed) },
     /** The body and face of `person` in the hair and clothes of the one that is held, a few hundredths of a second from now; ask for the next when this one is there. */
     near(person: Person): Promise<Near | undefined> {
       return new Promise((yes) => {
-        if (!second?.ready) return yes(undefined)
+        if (!second || !this.follows) return yes(undefined)
         second.answer = yes
         second.send({ near: person, id: 0 })
       })

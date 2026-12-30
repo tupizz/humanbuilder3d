@@ -25,6 +25,7 @@ import type { Person } from '../person/person.ts'
 import { buildWhole, LAID, lidMoves, rootOn, shapeWhole, underHair, type Roots, type Whole } from '../person/whole.ts'
 import { memoryOf } from './give.ts'
 import { buildOf, fittings, hold, nearby, type Fitted, type Held, type Near } from './near.ts'
+import { ENOUGH, WEIGHTS } from './weights.ts'
 
 export const FILES = ['person-2.bin', 'folds-2.bin', 'head-1.bin', 'neck-1.bin', 'levels-1.bin'] as const
 export type FileName = (typeof FILES)[number]
@@ -37,8 +38,8 @@ export type Lap = ReturnType<typeof lap>
 export interface Hung { pose: Pose; clothes: Float32Array }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
 export type Wearing = Pick<Made, 'whole' | 'hair' | 'outfit'>
-/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. */
-export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number } | { fitted: Fitted[] } | { near: Person; id: number }
+/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. `fit` asks for the clothes of somebody at other weights, once nobody waits; with `now` a finger waits for the first of them, and they come before everybody. */
+export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number; now?: boolean } | { fitted: Fitted[] } | { near: Person; id: number }
 /** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
 export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; fitted: Fitted } | { id?: number; error: string }
 
@@ -119,20 +120,23 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
 }
 
 let shop: ReturnType<typeof open> | undefined
-const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Pick<Made, 'person' | 'whole' | 'outfit'>; step: 'hung' | 'lids' | 'moves' | 'lap'; lay?: ReturnType<typeof lying> }[] = [], fits: { id: number; people: Person[]; pose?: Pose }[] = [], gone = new Set<number>()
+const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Pick<Made, 'person' | 'whole' | 'outfit'>; step: 'hung' | 'lids' | 'moves' | 'lap'; lay?: ReturnType<typeof lying> }[] = [], fits: { id: number; people: Person[]; pose?: Pose; now?: boolean }[] = [], gone = new Set<number>()
 const breathe = () => new Promise((next) => setTimeout(next))
 let busy = false
 let given: Shared | undefined
 const movement = () => given ?? shared()
 
-/** Somebody new always comes first, but for the clothes of the one before, who cannot be shown until they hang; how lids and clothes move is learnt when nobody waits. */
+/** Whose clothes for other weights a finger waits for: until there are enough of them it gets no answer but the exact person. */
+const pressing = () => fits.find(({ now, people }) => now && people.length > WEIGHTS.length - ENOUGH)
+
+/** Somebody new always comes first, but for the clothes of the one before, who cannot be shown until they hang, and for those that a finger waits for; how lids and clothes move is learnt when nobody waits. */
 async function work(): Promise<void> {
   if (busy || !shop) return
   busy = true
   try {
     const { body, base, plan, folds, cut, told } = await shop
     for (;;) {
-      const next = later[0]?.step === 'hung' ? undefined : people.shift()
+      const hangs = later[0]?.step === 'hung', urgent = hangs ? undefined : pressing(), next = hangs || urgent ? undefined : people.shift()
       if (next) {
         const { id, person, painted } = next
         try {
@@ -150,9 +154,9 @@ async function work(): Promise<void> {
           answer({ id, error: String(error) })
         }
       } else {
-        const task = later.shift()
+        const task = urgent ? undefined : later.shift()
         if (!task) {
-          const wish = fits[0], person = wish?.people.shift()
+          const wish = urgent ?? fits[0], person = wish?.people.shift()
           if (!person) break
           const { body: joined, measures, scale } = shapeWhole(body, base, plan, person), worn = outfit(await cut(), joined, measures), clothes = new Float32Array(worn.shirt.positions.length + worn.trousers.positions.length)
           clothes.set(worn.shirt.positions)
@@ -161,7 +165,7 @@ async function work(): Promise<void> {
           const pose = (wish.pose ??= move(createRig(measures), person, movement()).current.pose)
           const hanging = lying(worn, joined, measures, folds, scale)(pose)
           answer({ id: wish.id, fitted: { person, skin: joined.positions, clothes, pose, hanging } }, joined.positions, clothes, hanging)
-          if (!wish.people.length) fits.shift()
+          if (!wish.people.length) fits.splice(fits.indexOf(wish), 1)
           await breathe()
           continue
         }
@@ -201,7 +205,7 @@ async function work(): Promise<void> {
               break
             }
             if (i % 4 === 0) await breathe()
-            if (people.length) { later.unshift(task); break }
+            if (people.length || pressing()) { later.unshift(task); break }
             if (gone.delete(id)) break
           }
         }
@@ -217,7 +221,7 @@ let held: Held | undefined, fitted: Fitted[] = []
 async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown } | { fitted: unknown }>) {
   const { body, base, plan } = await shop!
   if ('hold' in data) {
-    fitted = []
+    // the clothes for other weights stay until there are better ones: the page says which, and asks nothing before there are any
     held = hold(data.hold.whole, data.hold.hair.parts, data.hold.outfit)
     return answer({ holds: true })
   }
@@ -245,7 +249,12 @@ self.onmessage = ({ data }: MessageEvent<Asked>) => {
     if (people.some((p) => p.id === data.forget)) people.splice(people.findIndex((p) => p.id === data.forget), 1)
     else if (later.some((l) => l.id === data.forget)) gone.add(data.forget)
     return
-  } else if ('fit' in data) fits.push({ id: data.id, people: fittings(data.fit) })
-  else people.push({ id: data.id, person: data.make, painted: data.painted })
+  } else if ('fit' in data) {
+    // a finger waits for one person at a time
+    if (data.now) for (const one of fits) one.now = false
+    const asked = fits.find(({ id }) => id === data.id)
+    if (asked) asked.now ||= data.now
+    else fits.push({ id: data.id, people: fittings(data.fit), now: data.now })
+  } else people.push({ id: data.id, person: data.make, painted: data.painted })
   work().catch(() => {})
 }

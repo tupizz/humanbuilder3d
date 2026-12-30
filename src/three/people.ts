@@ -475,6 +475,8 @@ export class People {
         one.then(({ figure }) => figure.dispose(), () => {})
       }
       await ready
+      // where a finger is followed, whoever comes next will be too
+      if (this.held) this.shop.fit(person)
       tell(key, 'upload', 1)
     }))
   }

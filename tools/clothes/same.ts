@@ -41,8 +41,14 @@ async function shop(root: string) {
         learnt(worn: ReturnType<typeof make>, lay: ReturnType<typeof lying>) { for (const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, day, lay); ;) { const { done, value } = steps.next(); if (done) return value } },
         lap: (worn: ReturnType<typeof make>) => lap(worn, whole.body, whole.measures, folds, whole.scale),
         hold: (worn: ReturnType<typeof make>) => hold(whole, {} as Parameters<typeof hold>[1], worn),
-        /** the same person at four weights, as the second worker carries the clothes along */
-        carried(worn: ReturnType<typeof make>) { const held = hold(whole, {} as Parameters<typeof hold>[1], worn); return fittings(person).map((other) => nearby(data, base, plan, held, other).clothes) },
+        /** the same person at four weights, as the second worker guesses their clothes between the lightest and the heaviest; how they hang there counts for nothing here */
+        carried(worn: ReturnType<typeof make>) {
+          const held = hold(whole, {} as Parameters<typeof hold>[1], worn), people = fittings(person), fitted = people.slice(0, 2).map((one) => {
+            const shape = shapeWhole(data, base, plan, one), { shirt, trousers } = outfit(sports ? sport : cut, shape.body, shape.measures), clothes = Float32Array.from([...shirt.positions, ...trousers.positions])
+            return { person: one, skin: shape.body.positions, clothes, pose: day[0], hanging: clothes }
+          })
+          return people.map((other) => nearby(data, base, plan, held, other, fitted).clothes)
+        },
       }
     },
   }
