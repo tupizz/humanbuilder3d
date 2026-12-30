@@ -1,6 +1,6 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
-import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
@@ -93,8 +93,15 @@ class ClothMaterial extends THREE.MeshPhysicalNodeMaterial {
   }
 }
 
+const WHITE = new THREE.Color(0xffffff)
+/** Gives cloth a color. It is a value that the shader reads, so cloth of every color shares one shader, and a new color shows in the next picture. */
+export function colorCloth({ color, sheenColor }: THREE.MeshPhysicalNodeMaterial, to: THREE.ColorRepresentation): void {
+  sheenColor.copy(color.set(to)).lerp(WHITE, 0.35)
+}
+
 function woven(color: number, height: Height): ClothMaterial {
-  const material = new ClothMaterial({ color, roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35) })
+  const material = new ClothMaterial({ roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55 })
+  colorCloth(material, color)
   material.specularIntensity = 0.5
   const at = attribute<'vec3'>('rest', 'vec3'), cut = attribute<'vec3'>('cut', 'vec3'), edge = cut.x, trunk = cut.y
   const here = height(at, edge, trunk).toVar()
@@ -105,7 +112,7 @@ function woven(color: number, height: Height): ClothMaterial {
   const thread = at.mul(TURN / 0.0016), facing = at.dFdx().cross(at.dFdy()).normalize().abs().pow(8).toVar(), wave = thread.sin().toVar(), fast = thread.fwidth().toVar()
   const seen = (a: F, b: F) => smoothstep(TURN / 4, TURN / 2, a.add(b)).oneMinus()
   const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
-  material.colorNode = vec3(...new THREE.Color(color).toArray()).mul(float(1).sub(weave.mul(0.06)))
+  material.colorNode = uniform(material.color).mul(float(1).sub(weave.mul(0.06)))
   material.receivedShadowPositionNode = offSurface()
   // from inside, the cloth sees little but itself and the body
   material.aoNode = mix(INSIDE, 1, outside)
