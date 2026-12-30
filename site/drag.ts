@@ -1,18 +1,21 @@
 /**
- * node site/drag.ts [<built folder>] : how soon the person of the start answers a finger on height, weight and age, and how near the first answer is to the person who comes at last.
+ * node site/drag.ts [<built folder>] : how soon the person of the start answers a finger on height, weight and age, and how near what it shows is to the person who comes at last.
  * Five drags on each screen of SCREENS (wide,phone). The first one begins the moment the page can be used, and the others as DRAGS says.
- * `answers` is from the first `input` event to the first picture in which the body is another one, `follows` the longest such wait while the finger moves, and `exact` from letting go to the person of the record.
- * Each time is told twice: when the picture was handed to the graphics card, and when the card had drawn it. Without a graphics card only the first of the two says anything.
- * `off` is how far head and soles of the last answer are from those of the exact person, in millimeters, `floor` the furthest that the lower sole was from the floor, and `jump` how far the head moved in the picture of the change.
- * MANY=20 drags that often in a row afterwards, and counts who is alive. FILM=<folder> writes a picture for every one that was drawn.
+ * `answers` is from the first `input` event to the first picture with another size, `follows` the longest from any other `input` event to the next picture with another size, and `exact` from letting go to the person of the record.
+ * `answers` and `exact` are told twice: when the picture was handed to the graphics card, and when the card had drawn it. Without a graphics card only the first of the two says anything.
+ * `off` is how much taller the last answer stood than the exact person, `floor` the furthest that the lower sole was from the floor, `face` how much the breadth of the head changed before a new body came, all in millimeters.
+ * All pictures go to out/drag-<screen>.json, or to the folder OUT.
+ * ALONE=1 keeps the worker that follows a finger from ever being ready, as in the first seconds of the page: then only the stretching answers.
+ * MANY=20 drags that often in a row instead, and counts who is alive before and after. FILM=1 writes the page as it was seen beside the pictures.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
 import { join } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium, type CDPSession, type Page } from 'playwright'
 import { serve } from './serve.ts'
 
-const from = process.argv[2] ?? join(import.meta.dirname, '../dist'), MANY = Number(process.env.MANY ?? 0), FILM = process.env.FILM
+const from = process.argv[2] ?? join(import.meta.dirname, '../dist'), MANY = Number(process.env.MANY ?? 0), OUT = process.env.OUT ?? 'out', FILM = !!process.env.FILM
+mkdirSync(OUT, { recursive: true })
 const SCREENS = { wide: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } }
 type Screen = keyof typeof SCREENS
 /** where each drag goes, as a share of the slider, and how long after the last exact person it begins, milliseconds */
@@ -23,107 +26,127 @@ const DRAGS = [
   { name: 'weight, soon again', id: 'weight', to: 0.2, after: 0 },
   { name: 'age', id: 'age', to: 0.8, after: 3000 },
 ]
+/** pictures of a second in which the finger is on its way */
 const MOVES = 30, EVERY = 33
 
 /** In the page: what was asked, and what every picture showed. */
-function watch(film: boolean): void {
-  const seen = { asked: [] as { at: number; id: string; value: number }[], ups: [] as number[], pictures: [] as Record<string, unknown>[], alive: 0 }
+function watch(): void {
+  const seen = { asked: [] as object[], ups: [] as number[], pictures: [] as object[] }
   Object.assign(window, { DRAG: seen })
   addEventListener('input', (e) => { const { id, value } = e.target as HTMLInputElement; seen.asked.push({ at: e.timeStamp, id, value: Number(value) }) }, true)
   addEventListener('pointerup', (e) => seen.ups.push(e.timeStamp), true)
-  // three.js is not here to be asked, so its own objects are
-  const made = new WeakMap<object, number>(), crowns = new WeakMap<object, { top: number; soles: number[] }>()
+  const numbers = new WeakMap<object, number>(), marks = new WeakMap<object, { head: any; crown: number; ears: number[]; soles: number[] }>()
   let count = 0
   const wait = setInterval(() => {
     const stage = (window as any).PERSONVIEW?.stage
     if (!stage) return
     clearInterval(wait)
-    let drawn = 0
-    const { renderer } = stage, render = renderer.render.bind(renderer)
-    renderer.render = (scene: unknown, camera: unknown) => {
-      const began = performance.now()
-      render(scene, camera)
-      const people = Object.values((window as any).ONSTAGE ?? {}) as any[]
-      let object: any
-      stage.scene.traverse((o: any) => { if (o.name === 'watch' && o.parent) object = o.parent })
-      const one = people.find(({ body }) => body.object === object)
+    const { renderer, scene } = stage, render = renderer.render.bind(renderer)
+    let inside = false
+    renderer.render = (...what: unknown[]) => {
+      // the map of the lamp is drawn by the same call, in the middle of the picture
+      if (inside) return render(...what)
+      const at = performance.now()
+      inside = true
+      try { render(...what) } finally { inside = false }
+      const sent = performance.now(), group = scene.getObjectByName('people'), object = group?.getObjectByName('watch')?.parent
+      const one = object && (Object.values((window as any).ONSTAGE ?? {}) as any[]).find(({ body }) => body.object === object)
       if (!one) return
-      const { built, body } = one
-      if (!made.has(built)) made.set(built, ++count)
-      const head = object.children.find((o: any) => o.isSkinnedMesh && o !== body.mesh && o.geometry.attributes.position.count > 5000 && !o.name.startsWith('hair')) ?? body.mesh
-      const ys = (mesh: any, v: number) => mesh.localToWorld(mesh.getVertexPosition(v, mesh.position.clone())).y as number
-      let marks = crowns.get(built)
-      if (!marks) {
-        const high = (mesh: any, better: (a: number, b: number) => boolean, keep: (x: number) => boolean) => { const p = mesh.geometry.attributes.position; let best = -1; for (let v = 0; v < p.count; v++) if (keep(p.getX(v)) && (best < 0 || better(p.getY(v), p.getY(best)))) best = v; return best }
-        crowns.set(built, (marks = { top: high(head, (a, b) => a > b, () => true), soles: [high(body.mesh, (a, b) => a < b, (x) => x > 0), high(body.mesh, (a, b) => a < b, (x) => x < 0)] }))
+      const { built, body: { mesh } } = one
+      if (!numbers.has(built)) numbers.set(built, ++count)
+      if (!marks.has(built)) {
+        // the places are found on the body as it was made, and stay what they are on every other one
+        const head = object.children.find((o: any) => o.isSkinnedMesh && o !== mesh && o.geometry.getAttribute('position').count === built.whole.worn.positions.length / 3)
+        const best = (of: any, how: (x: number, y: number) => number) => { const p = of.geometry.getAttribute('position'); let found = 0, most = -Infinity; for (let v = 0; v < p.count; v++) { const n = how(p.getX(v), p.getY(v)); if (n > most) (most = n), (found = v) } return found }
+        const crown = best(head, (_, y) => y), top = head.geometry.getAttribute('position').getY(crown), beside = (side: number) => best(head, (x, y) => (y > top - 0.12 ? x * side : -Infinity))
+        marks.set(built, { head, crown, ears: [beside(1), beside(-1)], soles: [1, -1].map((side) => best(mesh, (x, y) => (x * side > 0 ? -y : -Infinity))) })
       }
-      const picture: Record<string, unknown> = { at: began, sent: performance.now(), done: 0, who: made.get(built), top: ys(head, marks.top), sole: Math.min(...marks.soles.map((v) => ys(body.mesh, v))), wide: body.mesh.geometry.attributes.position.version, n: ++drawn }
+      const { head, crown, ears, soles } = marks.get(built)!, place = (of: any, v: number) => of.localToWorld(of.getVertexPosition(v, of.position.clone())), [left, right] = ears.map((v) => place(head, v))
+      const picture = { at, sent, done: 0, who: numbers.get(built), body: mesh.geometry.getAttribute('position').version, top: place(head, crown).y, sole: Math.min(...soles.map((v) => place(mesh, v).y)), face: left.distanceTo(right), up: group.scale.y, side: group.scale.x }
       seen.pictures.push(picture)
-      const queue = renderer.backend.device?.queue
-      if (queue) void queue.onSubmittedWorkDone().then(() => void (picture.done = performance.now()))
-      if (film) picture.image = renderer.domElement.toDataURL('image/png')
+      void renderer.backend.device?.queue.onSubmittedWorkDone().then(() => void (picture.done = performance.now()))
     }
   }, 5)
 }
-
-interface Picture { at: number; sent: number; done: number; who: number; top: number; sole: number; wide: number; image?: string }
+interface Picture { at: number; sent: number; done: number; /** which exact person, and which shape of them */ who: number; body: number; top: number; sole: number; face: number; up: number; side: number }
 interface Seen { asked: { at: number; id: string; value: number }[]; ups: number[]; pictures: Picture[] }
+type Point = { x: number; y: number }
 
-async function thumb(page: Page, id: string, share?: number): Promise<{ x: number; y: number }> {
-  return page.evaluate(({ id, share }) => {
-    const e = document.querySelector<HTMLInputElement>(`#${id}`)!, { left, top, width, height } = e.getBoundingClientRect(), at = share ?? (Number(e.value) - Number(e.min)) / (Number(e.max) - Number(e.min))
-    return { x: left + 8 + (width - 16) * at, y: top + height / 2 }
-  }, { id, share })
-}
 function finger(page: Page, cdp: CDPSession, touch: boolean) {
-  const tell = (type: string, points: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: points })
-  return touch ? { down: (p: { x: number; y: number }) => tell('touchStart', [p]), move: (p: { x: number; y: number }) => tell('touchMove', [p]), up: () => tell('touchEnd', []) } : {
-    down: async ({ x, y }: { x: number; y: number }) => { await page.mouse.move(x, y); await page.mouse.down() }, move: ({ x, y }: { x: number; y: number }) => page.mouse.move(x, y), up: () => page.mouse.up(),
+  const tell = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Point[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const hand = touch ? { down: (p: Point) => tell('touchStart', [p]), move: (p: Point) => tell('touchMove', [p]), up: () => tell('touchEnd', []) } : { down: ({ x, y }: Point) => page.mouse.move(x, y).then(() => page.mouse.down()), move: ({ x, y }: Point) => page.mouse.move(x, y), up: () => page.mouse.up() }
+  /** `to` is a share of the slider. */
+  return async (id: string, to: number, moves = MOVES) => {
+    const [a, b] = await page.evaluate(({ id, to }) => {
+      const e = document.querySelector<HTMLInputElement>(`#${id}`)!, { left, top, width, height } = e.getBoundingClientRect(), now = (Number(e.value) - Number(e.min)) / (Number(e.max) - Number(e.min))
+      return [now, to].map((share) => ({ x: left + 8 + (width - 16) * share, y: top + height / 2 }))
+    }, { id, to })
+    const start = performance.now()
+    await hand.down(a)
+    for (let k = 1; k <= moves; k++) {
+      await new Promise((next) => setTimeout(next, Math.max(0, start + k * EVERY - performance.now())))
+      await hand.move({ x: a.x + ((b.x - a.x) * k) / moves, y: a.y })
+    }
+    await hand.up()
   }
 }
-const settled = (page: Page) => page.waitForFunction(() => { const { pictures, ups } = (window as any).DRAG, last = pictures.at(-1), one = (window as any).ONSTAGE; return last && last.at > ups.at(-1) && (Object.values(one) as any[]).some(({ built }) => Math.abs(built.person.height - Number(document.querySelector<HTMLInputElement>('#height')!.value)) < 0.006 && Math.abs(built.person.age - Number(document.querySelector<HTMLInputElement>('#age')!.value)) < 0.6 && built !== (window as any).BEFORE) }, undefined, { timeout: 120_000 })
+/** Until whoever is on the screen is the exact person of the sliders. */
+const settled = (page: Page) => page.waitForFunction(() => {
+  const { pictures, ups } = (window as any).DRAG, value = (id: string) => Number(document.querySelector<HTMLInputElement>(`#${id}`)!.value), last = pictures.at(-1)
+  return last?.at > ups.at(-1) && last.who > (window as any).BEFORE && (Object.values((window as any).ONSTAGE) as any[]).some(({ built: { person } }) => Math.abs(person.height - value('height')) < 0.006 && Math.abs(person.age - value('age')) < 0.6 && Math.abs((person.muscle * person.height ** 2) / (1 - person.fat) - value('weight')) < 0.6)
+}, undefined, { timeout: 120_000 })
+const forget = (page: Page) => page.evaluate(() => { const { DRAG } = window as any; DRAG.asked = []; DRAG.ups = []; DRAG.pictures = DRAG.pictures.slice(-1); (window as any).BEFORE = DRAG.pictures[0].who })
+
+/** What is there of people once nothing is being made any more. */
+async function alive(page: Page, cdp: CDPSession): Promise<Record<string, number>> {
+  const look = () => page.evaluate(() => { const { stage } = (window as any).PERSONVIEW; let bodies = 0; stage.scene.traverse((o: any) => void (bodies += Number(o.name === 'watch'))); return { bodies, geometries: stage.renderer.info.memory.geometries as number, textures: stage.renderer.info.memory.textures as number } })
+  for (let last = '', same = 0; same < 6; ) {
+    await page.waitForTimeout(1000)
+    const now = JSON.stringify(await look())
+    same = now === last ? same + 1 : 0
+    last = now
+  }
+  await cdp.send('HeapProfiler.collectGarbage')
+  return { ...(await look()), MB: Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6) }
+}
 
 const server = await serve(from), browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
-const ms = (v: number) => (Number.isFinite(v) ? v.toFixed(0) : '-').padStart(6), mm = (v: number) => (v * 1000).toFixed(1).padStart(6)
+const ms = (v = NaN) => (Number.isFinite(v) ? v.toFixed(0) : '-').padStart(6), mm = (v: number) => (v * 1000).toFixed(1).padStart(6)
 try {
   for (const screen of (process.env.SCREENS ?? 'wide,phone').split(',') as Screen[]) {
-    const page = await browser.newPage(SCREENS[screen]), cdp = await page.context().newCDPSession(page), touch = screen === 'phone', hand = finger(page, cdp, touch), problems: string[] = []
+    const context = await browser.newContext({ ...SCREENS[screen], ...(FILM && { recordVideo: { dir: OUT, size: SCREENS[screen].viewport } }) }), page = await context.newPage(), cdp = await context.newCDPSession(page), drag = finger(page, cdp, screen === 'phone'), problems: string[] = []
     page.on('pageerror', (e) => problems.push(String(e)))
     page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
-    await page.addInitScript(watch, !!FILM)
+    await page.addInitScript(watch)
+    if (process.env.ALONE) await page.addInitScript(() => { const say = Worker.prototype.postMessage; Worker.prototype.postMessage = function (...what: unknown[]) { if (!(what[0] as { follows?: boolean })?.follows) (say as (...what: unknown[]) => void).apply(this, what) } })
+    const all: Record<string, Seen> = {}
     await page.goto(server.base)
     await page.waitForFunction('window.SHOWN', undefined, { timeout: 180_000, polling: 20 })
-    console.log(`\n== ${screen}, load ${loadavg()[0].toFixed(1)} on ${cpus().length} cores\n${'drag'.padEnd(20)} answers, drawn | follows, drawn |  exact, drawn |    off  floor   jump`)
-    const drag = async (id: string, to: number, moves = MOVES) => {
-      await page.evaluate(() => { const w = window as any; w.BEFORE = (Object.values(w.ONSTAGE) as any[])[0]?.built; w.DRAG.asked = []; w.DRAG.ups = []; w.DRAG.pictures = w.DRAG.pictures.slice(-1) })
-      const a = await thumb(page, id), b = await thumb(page, id, to), start = performance.now()
-      await hand.down(a)
-      for (let k = 1; k <= moves; k++) {
-        await new Promise((next) => setTimeout(next, Math.max(0, start + k * EVERY - performance.now())))
-        await hand.move({ x: a.x + ((b.x - a.x) * k) / moves, y: a.y })
+    console.log(`\n== ${screen}, load ${loadavg()[0].toFixed(1)} on ${cpus().length} cores`)
+    if (MANY) {
+      console.log('before', await alive(page, cdp))
+      for (let k = 0; k < MANY; k++) await drag(k % 2 ? 'weight' : 'height', [0.8, 0.7, 0.2, 0.3][k % 4], 10)
+      console.log(`after ${MANY} drags`, await alive(page, cdp))
+    } else {
+      console.log(`${''.padEnd(20)} answers, drawn | follows, bodies |  exact, drawn |    off  floor   face`)
+      for (const { name, id, to, after } of DRAGS) {
+        await page.waitForTimeout(after)
+        await forget(page)
+        await drag(id, to)
+        await settled(page)
+        await page.waitForTimeout(600)
+        const { asked, ups, pictures } = (all[name] = await page.evaluate<Seen>('DRAG')), up = ups.at(-1)!, first = asked[0].at, was = pictures.filter((p) => p.at < first).at(-1) ?? pictures[0]
+        const other = (p: Picture, q: Picture) => p.who !== q.who || p.body !== q.body || p.up !== q.up || p.side !== q.side
+        const answer = pictures.find((p) => p.at > first && other(p, was)), exact = pictures.findIndex((p) => p.who === pictures.at(-1)!.who), last = pictures[exact], before = pictures[exact - 1]
+        const waits = asked.slice(1).map(({ at }) => { const k = pictures.findIndex((p) => p.at > at); return (pictures.slice(k).find((p) => other(p, pictures[k - 1]))?.sent ?? NaN) - at }), slowest = Math.max(...pictures.slice(1).map((p, k) => (p.at < up ? p.at - pictures[k].at : 0))), bodies = pictures.filter((p, k) => k && p.body !== pictures[k - 1].body && p.who === was.who).length
+        const faces = pictures.map((p, k) => (k && p.who === pictures[k - 1].who && p.body === pictures[k - 1].body ? Math.abs(p.face - pictures[k - 1].face) : 0))
+        console.log(name.padEnd(20), ms((answer?.sent ?? NaN) - first), ms((answer?.done || NaN) - first), ' | ', ms(Math.max(...waits)), ms(bodies), ' | ', ms(last.sent - up), ms((last.done || NaN) - up), ' | ', mm(before.top - last.top), mm(Math.max(...pictures.map((p) => Math.abs(p.sole)))), mm(Math.max(...faces)), `  widest pull ${Math.max(...pictures.map((p) => Math.abs(p.side - 1))).toFixed(2)}, tallest ${Math.max(...pictures.map((p) => Math.abs(p.up - 1))).toFixed(2)}, ${pictures.length} pictures, at most ${slowest.toFixed(0)} ms apart`)
       }
-      await hand.up()
-    }
-    for (const [i, { name, id, to, after }] of DRAGS.entries()) {
-      await page.waitForTimeout(after)
-      await drag(id, to)
-      await settled(page)
-      await page.waitForTimeout(600)
-      const { asked, ups, pictures } = await page.evaluate<Seen>('DRAG'), up = ups.at(-1)!, first = asked[0].at, was = pictures.filter((p) => p.at < first).at(-1)!
-      const other = (p: Picture, q: Picture) => p.who !== q.who || p.wide !== q.wide || Math.abs(p.top - q.top) > 0.0015
-      const answer = pictures.find((p) => p.at > first && other(p, was)), exact = pictures.findIndex((p) => p.at > up && p.who !== was.who && !pictures.some((q) => q.at > p.at && q.who !== p.who))
-      const changes = pictures.filter((p, k) => k && p.at > first && p.at <= up && other(p, pictures[k - 1])).map((p) => p.sent), gaps = [first, ...changes, up].slice(1).map((t, k) => t - [first, ...changes][k])
-      const last = pictures[exact], before = pictures[exact - 1]
-      console.log(name.padEnd(20), ms((answer?.sent ?? NaN) - first), ms((answer?.done ?? NaN) - first), ' | ', ms(Math.max(...gaps)), ms(changes.length), ' | ', ms(last.sent - up), ms(last.done - up), ' | ', mm(before.top - before.sole - (last.top - last.sole)), mm(Math.max(...pictures.map((p) => Math.abs(p.sole)))), mm(last.top - before.top), `  pictures ${pictures.length}`)
-      if (FILM) {
-        const folder = join(FILM, screen, `${i}-${id}`)
-        mkdirSync(folder, { recursive: true })
-        pictures.forEach(({ image }, k) => image && writeFileSync(join(folder, `${String(k).padStart(4, '0')}.png`), Buffer.from(image.split(',')[1], 'base64')))
-        writeFileSync(join(folder, 'pictures.json'), JSON.stringify({ asked, ups, pictures: pictures.map(({ image: _, ...p }) => p) }))
-      }
+      writeFileSync(join(OUT, `drag-${screen}.json`), JSON.stringify(all))
     }
     if (problems.length) console.log('errors:', problems.join('\n'))
-    await page.context().close()
+    await context.close()
+    if (FILM) await page.video()!.saveAs(join(OUT, `drag-${screen}.webm`))
   }
 } finally {
   await browser.close()
