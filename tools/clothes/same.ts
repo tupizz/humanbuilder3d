@@ -2,7 +2,7 @@
  * Holds the clothes against those of another checkout, byte by byte, and times both: `node --expose-gc tools/clothes/same.ts <folder of the other checkout> [rounds] [people]`.
  *   git archive <commit> src tools package.json | tar -x -C out/older && ln -s "$PWD/node_modules" out/older/node_modules
  * Five bodies in shirt and trousers and two of them in sports clothes: at rest, in every pose of src/body/poses.ts, at moments of a walk, a run and a crouch, as they learn to move, over a bent thigh,
- * and carried along to another weight. With 0 rounds nothing is timed, with others nothing is compared. `lean,heavywoman-sport` are two of the people. Ends with 1 when a byte differs. Writes out/clothes-same.
+ * and carried along to another weight. The other checkout has to be from 2026-12-30 or later, when the second worker began to guess between two weights. With 0 rounds nothing is timed, with others nothing is compared. `lean,heavywoman-sport` are two of the people. Ends with 1 when a byte differs. Writes out/clothes-same.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -16,13 +16,13 @@ if (!older) throw new Error('name the folder of another checkout')
 /** The clothes as one checkout makes them. */
 async function shop(root: string) {
   const from = <T>(path: string): Promise<T> => import(pathToFileURL(join(resolve(root), path)).href)
-  const [{ base, cut, data, folds, plan }, { cutOut, MIDDLE, outfit, wearing }, { learning, lying }, { usual }, { lap }, { hold, nearby, fittings }] = await Promise.all([
+  const [{ base, cut, data, folds, plan }, { cutOut, MIDDLE, outfit, wearing }, { learning, lying }, { usual }, { lap }, { endsOf, fitted, hold, nearby }] = await Promise.all([
     from<typeof import('../levels/people.ts')>('tools/levels/people.ts'), from<typeof import('../../src/clothes/outfit.ts')>('src/clothes/outfit.ts'), from<typeof import('../../src/clothes/moves.ts')>('src/clothes/moves.ts'),
     from<typeof import('../../src/clothes/usual.ts')>('src/clothes/usual.ts'), from<typeof import('../../src/clothes/lap.ts')>('src/clothes/lap.ts'), from<typeof import('../../src/worker/near.ts')>('src/worker/near.ts'),
   ])
-  const [{ buildWhole, shapeWhole }, { fromQuery }, { grounded, POSES }, { here: movement, record }, { createRig }, { breaths }, { restJoints }, { createPerson }] = await Promise.all([
+  const [{ buildWhole, shapeWhole }, { fromQuery }, { grounded, POSES }, { here: movement, record }, { createRig }, { breaths }, { restJoints }, { createPerson, weightOf }, { withWeight }] = await Promise.all([
     from<typeof import('../../src/person/whole.ts')>('src/person/whole.ts'), from<typeof import('../../src/person/url.ts')>('src/person/url.ts'), from<typeof import('../../src/body/poses.ts')>('src/body/poses.ts'), from<typeof import('../../src/motion/analyse.ts')>('src/motion/analyse.ts'),
-    from<typeof import('../../src/motion/solver.ts')>('src/motion/solver.ts'), from<typeof import('../../src/body/breath.ts')>('src/body/breath.ts'), from<typeof import('../../src/body/rig.ts')>('src/body/rig.ts'), from<typeof import('../../src/person/person.ts')>('src/person/person.ts'),
+    from<typeof import('../../src/motion/solver.ts')>('src/motion/solver.ts'), from<typeof import('../../src/body/breath.ts')>('src/body/breath.ts'), from<typeof import('../../src/body/rig.ts')>('src/body/rig.ts'), from<typeof import('../../src/person/person.ts')>('src/person/person.ts'), from<typeof import('../../src/person/range.ts')>('src/person/range.ts'),
   ])
   const middle = shapeWhole(data, base, plan, createPerson(1, MIDDLE)), sport = cutOut(middle.body, middle.measures, true)
   return {
@@ -40,9 +40,13 @@ async function shop(root: string) {
         lying: (worn: ReturnType<typeof make>) => lying(worn, whole.body, whole.measures, folds, whole.scale),
         learnt(worn: ReturnType<typeof make>, lay: ReturnType<typeof lying>) { for (const steps = learning(worn, whole.body, whole.measures, folds, whole.scale, day, lay); ;) { const { done, value } = steps.next(); if (done) return value } },
         lap: (worn: ReturnType<typeof make>) => lap(worn, whole.body, whole.measures, folds, whole.scale),
-        hold: (worn: ReturnType<typeof make>) => hold(whole, {} as Parameters<typeof hold>[1], worn),
-        /** the same person at four weights, as the second worker carries the clothes along */
-        carried(worn: ReturnType<typeof make>) { const held = hold(whole, {} as Parameters<typeof hold>[1], worn); return fittings(person).map((other) => nearby(data, base, plan, held, other).clothes) },
+        hold: (worn: ReturnType<typeof make>) => hold(person, whole, {} as Parameters<typeof hold>[2], worn),
+        /** the same person at four weights, as the second worker guesses their clothes */
+        carried(worn: ReturnType<typeof make>) {
+          const held = hold(person, whole, {} as Parameters<typeof hold>[2], worn), people = endsOf(person), [low, high] = people.map(weightOf)
+          const ends = people.map((one) => { const shape = shapeWhole(data, base, plan, one); return fitted(one, shape, outfit(sports ? sport : cut, shape.body, shape.measures)) }) as import('../../src/worker/near.ts').Ends
+          return [0, 1 / 3, 2 / 3, 1].map((t) => nearby(data, base, plan, held, withWeight(person, low + t * (high - low)), ends).clothes)
+        },
       }
     },
   }

@@ -4,23 +4,38 @@ import * as THREE from 'three/webgpu'
 /** 0 close by, 1 reduced, 2 far away */
 export type Level = 0 | 1 | 2
 
-/** Each version holds the triangles of each material; `show` picks one without touching the graphics card. */
-export function stacked(geometry: THREE.BufferGeometry, all: Uint32Array[][]): (level: Level) => void {
-  const list = new Uint32Array(all.flat().reduce((sum, g) => sum + g.length, 0))
-  let at = 0
-  const spans = all.map((version) => version.map((g, material) => {
-    list.set(g, at)
-    at += g.length
-    return { start: at - g.length, count: g.length, material }
-  }))
-  geometry.setIndex(new THREE.BufferAttribute(list, 1))
+/**
+ * Each version holds the triangles of each material; `show` picks one without touching the graphics card.
+ * `change` puts other triangles in their place, in the same buffer: `room` is how many more corners than at first it can take. Says whether they fit.
+ */
+export function stacked(geometry: THREE.BufferGeometry, all: Uint32Array[][], room = 0): { show(level: Level): void; change(all: Uint32Array[][]): boolean } {
+  const sum = (all: Uint32Array[][]) => all.flat().reduce((sum, g) => sum + g.length, 0), list = new Uint32Array(sum(all) + room), index = new THREE.BufferAttribute(list, 1)
+  let spans: { start: number; count: number; material: number }[][] = []
+  const fill = (all: Uint32Array[][]) => {
+    let at = 0
+    spans = all.map((version) => version.map((g, material) => {
+      list.set(g, at)
+      at += g.length
+      return { start: at - g.length, count: g.length, material }
+    }))
+  }
   const show = (level: Level) => {
     const own = spans[Math.min(level, spans.length - 1)]
     if (own.length > 1) geometry.groups = own.filter(({ count }) => count).map(({ start, count, material }) => ({ start, count, materialIndex: material }))
     else geometry.setDrawRange(own[0].start, own[0].count)
   }
+  fill(all)
+  geometry.setIndex(index)
   show(0)
-  return show
+  return {
+    show,
+    change(all) {
+      if (sum(all) > list.length) return false
+      fill(all)
+      index.needsUpdate = true
+      return true
+    },
+  }
 }
 
 /** Height on the screen, in pixels, below which a person goes over to the next version, and above which they come back. */

@@ -136,7 +136,8 @@ const PARTS: Record<string, Step> = {
     await change('held and lighter', async ({ people, until }) => {
       const ana = people.humans.get('ana')!
       people.hold(ana)
-      await Promise.all([until('holds', 1), until('fitted', 4)])
+      // a package from before 2026-12-30 says it for each of four weights
+      await Promise.all([until('holds', 1), Promise.race([until('ends', 1), until('fitted', 4)])])
       await Promise.all([until('near', 1), people.change(ana, { weight: 70 })])
     })
     await change('somebody else', ({ people }) => people.change(people.humans.get('ana')!, { ...people.humans.get('ana')!.person, seed: 8 }))

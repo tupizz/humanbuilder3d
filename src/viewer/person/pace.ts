@@ -1,6 +1,6 @@
 /** What moves one person of a tab, and goes on moving them while their body changes. */
-import { forward, type Pose } from '../../body/pose.ts'
-import { inverse, mul, type Quat } from '../../body/quat.ts'
+import { EASE, easing, liftOf } from '../../body/ease.ts'
+import type { Pose } from '../../body/pose.ts'
 import { bone } from '../../body/skeleton.ts'
 import { shared } from '../../motion/files.ts'
 import type { Command, Frame } from '../../motion/mover.ts'
@@ -11,9 +11,7 @@ import type { Measures } from '../../person/targets.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { Lap } from '../../worker/people.ts'
 
-const FEET = ['foot_l', 'foot_r'].map(bone), LEGS = ['thigh_l', 'calf_l', 'thigh_r', 'calf_r'].map(bone)
-/** seconds in which somebody made again goes over from how they stood to how they stand */
-const EASE = 0.35
+const LEGS = ['thigh_l', 'calf_l', 'thigh_r', 'calf_r'].map(bone)
 /** A new mover lives this many seconds before anybody sees them move, so that arms and stride have settled. */
 const LEAD = 3.5
 /** one step of a mover, and how many of them a new one is ahead by in every picture until it has settled */
@@ -25,18 +23,6 @@ const SAME = 0.002
 
 /** How far apart two poses hold their legs: 0 the same. */
 const apart = (a: Pose, b: Pose) => LEGS.reduce((sum, i) => sum + 1 - Math.abs(a.rotations[i].reduce((s, v, k) => s + v * b.rotations[i][k], 0)), 0)
-/** `share` of a turn. */
-const part = (q: Quat, share: number): Quat => {
-  const side = q[3] < 0 ? -share : share, out: Quat = [q[0] * side, q[1] * side, q[2] * side, 1 - share + q[3] * side], long = Math.hypot(...out)
-  return out.map((v) => v / long) as Quat
-}
-
-/** How much higher a body on `other` bones has to be put, so that in the same pose its lower foot stands on the floor as the one it was made for does. */
-export function liftOf(rest: Vec3[], other: Vec3[], pose: Pose): number {
-  const [low, now] = [rest, other].map((bones) => { const { position } = forward(bones, pose); return Math.min(...FEET.map((f) => position[f][1] - bones[f][1])) })
-  return low - now
-}
-
 /** `failed` is told why an order cannot be obeyed: they stand, and nobody moves in some other way. */
 export function createPace(measures: Measures, person: Person, command: Command, failed: (why: string) => void) {
   const from = shared(), tell = (to: Moving, order: Command) => void to.command(order)?.catch((why: Error) => { if (to === mover) failed(why.message) })
@@ -44,16 +30,13 @@ export function createPace(measures: Measures, person: Person, command: Command,
   /** the mover for the bones they have now, who catches up out of sight */
   let coming: { rig: typeof rig; mover: Moving; behind: number; seen: number; best: number } | undefined, slide = 0
   let worn: Lap | undefined
-  let ease: { turns: Quat[]; by: Vec3; left: number } | undefined
+  /** how somebody made again goes over from how they stood to how they stand */
+  let ease: { over: ReturnType<typeof easing>; left: number } | undefined
   tell(mover, command)
 
   /** where the hips are over the floor under the person */
   const over = ({ pose: { translation: [x, y, z] }, com }: Frame): Vec3 => [x - com[0], y, z - com[2]]
-  const eased = (now: Frame): Frame => {
-    if (!ease) return now
-    const share = ease.left * ease.left * (3 - 2 * ease.left), { turns, by } = ease, { rotations, translation } = now.pose
-    return { ...now, pose: { rotations: rotations.map((q, i) => mul(part(turns[i], share), q)), translation: translation.map((v, k) => v + share * by[k]) as Vec3 } }
-  }
+  const eased = (now: Frame): Frame => (ease ? { ...now, pose: ease.over(now.pose, ease.left) } : now)
   /** Takes the new mover when they are at the same place of the stride, a few steps of it in every picture so that none is late. */
   const catchUp = (delta: number) => {
     if (!coming) return
@@ -65,7 +48,7 @@ export function createPace(measures: Measures, person: Person, command: Command,
     coming.best = Math.min(coming.best, far)
     if (far > SAME && coming.seen++ < ENOUGH && (coming.seen < STRIDE || far > coming.best * 1.3)) return void next.advance(STEP)
     const from = over(frame), to = over(now)
-    ease = { turns: frame.pose.rotations.map((q, i) => mul(q, inverse(now.pose.rotations[i]))), by: [from[0] - to[0], from[1] + lift - to[1], from[2] - to[2]], left: 1 }
+    ease = { over: easing(frame.pose, now.pose, [from[0] - to[0], from[1] + lift - to[1], from[2] - to[2]]), left: 1 }
     slide += now.com[2] - frame.com[2]
     ;[rig, mover, lift, frame, other, coming] = [coming.rig, next, 0, eased(now), undefined, undefined]
   }
