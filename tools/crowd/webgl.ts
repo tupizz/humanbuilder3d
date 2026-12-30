@@ -13,9 +13,9 @@ import type { WebglStage } from './stage/webgl.ts'
 const [kind, folder, out = '', ...more] = process.argv.slice(2)
 /** Pixels to 1.70 m in the middle, people, the first of them, and the size of the picture. From far away it is the camera of 140 pixels on a smaller screen. */
 const VIEWS: Record<string, { tall: number; count: number; from: number; width: number; height: number; enlarge: number }> = {
-  near: { tall: 560, count: 5, from: 0, width: 1400, height: 760, enlarge: 1 },
-  140: { tall: 140, count: 24, from: 0, width: 1120, height: 440, enlarge: 1 },
-  54: { tall: 54, count: 24, from: 0, width: 432, height: 170, enlarge: 3 },
+  near: { tall: 480, count: 5, from: 0, width: 1400, height: 640, enlarge: 1 },
+  140: { tall: 140, count: 24, from: 0, width: 1260, height: 400, enlarge: 1 },
+  54: { tall: 54, count: 24, from: 0, width: 486, height: 154, enlarge: 3 },
 }
 const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
 await server.listen()

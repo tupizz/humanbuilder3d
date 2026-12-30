@@ -10,6 +10,7 @@ node tools/crowd/sheet.ts <folder> <picture.png> 130 9
 ```
 
 `--street` writes the twenty-four people of `tools/crowd/street.ts`.
+`--walking` makes only what people on a pavement do: `stand`, the three walks, the first steps and `stop`.
 `--workers 4` says how many processes share the work.
 `--keep <folder>` puts each person there as soon as they are made, and the same command goes on from there after it was stopped.
 Empty that folder when the code changed.
@@ -188,6 +189,105 @@ node tools/crowd/sheet.ts <folder> <picture.png> 200 6 1 0,60 0,1 far hammer 8
 `node tools/crowd/judge.ts 1,14` holds the clips of two people of the street against the rules of the near engine: planted feet, jolts, knees, trembling, repeated poses, and the seams between clips.
 With `--spoiled` it spoils a clip for each rule and says whether the rule found it.
 
+## The package of a street
+
+A page that draws with WebGL 2 takes one file instead of four.
+It has the twenty-four people of the street and only the clips of `--walking`, which they share in six families.
+
+```
+CROWD_ENGINE=. node tools/crowd/build.ts --street --walking --out <folder>
+node tools/crowd/pack.ts <folder> <package>
+```
+
+| Part of `street.bin` | Plain | Gzip | Brotli |
+| --- | --- | --- | --- |
+| Head and text: counts, names, people, families, clips | 21.3 KB | 6.0 KB | 4.3 KB |
+| Both nets | 23.6 KB | 14.5 KB | 9.0 KB |
+| 24 people, shape and colors | 392.7 KB | 324.8 KB | 249.7 KB |
+| The clips of six families | 736.2 KB | 553.9 KB | 465.3 KB |
+| The whole file | 1,173.8 KB | 900.4 KB | 728.4 KB |
+
+With clips of their own for each of them the clips alone would be 2,965.9 KB.
+The parts were compressed one by one, so they do not add up to the whole.
+
+The package also holds the four notices (32.8 KB), which have to stay beside the file, and two things that no page loads:
+
+- `check.json`: where five points of everybody are at ten moments. Another reader of the file, in another repository, has to come to the same places within 0.01 mm.
+- `written`: the same people in the files of `build.ts`, with the clips of their family written out for each. `sheet.ts`, `film.ts` and the page in WebGPU read it.
+
+### The layout
+
+All numbers are little-endian.
+
+1. The four letters `G3DS`.
+2. The version and the bytes of the text, 32 bits each. The version is 1.
+3. The text, JSON in UTF-8, with spaces up to a multiple of four bytes. `people[i].family` is a place in `families`, `families[f].moves` are clips as `crowd.json` has them, and `parts` tells how many bytes each of the next three takes.
+4. The nets, the people and the clips, as in `net.bin`, `people.bin` and `moves.bin`.
+
+`openStreet` in `src/crowd/street.ts` throws when the version is another one, when the file is something else and when it is cut short.
+A page that catches the error goes on without people.
+
+### Families
+
+A foot goes where the foot of the lender goes, further or less far by the length of the legs, and the ground covered grows with it.
+Hips, back, head and arms keep the measures of whoever wears the clip, so everybody has their own height and build.
+Thigh and shin give way by up to 9 mm, and the ball of the foot by up to 15 mm, where two bodies have other proportions.
+
+`pack.ts` tries every choice of six lenders and keeps the one whose clips come closest to what each person does in clips of their own.
+Only people of the same sex lend to each other, and a year between them counts as much as 0.3 mm between the joints.
+Nobody wears clips with which a foot slides or sinks more than 20 mm; if that leaves somebody without a lender, there is one family more.
+Six were enough.
+
+| Worst of the 24 people | Own clips | Clips of the family |
+| --- | --- | --- |
+| A foot slides while it stands | 6.0 mm | 10.1 mm |
+| A shoe is in the floor | 10.2 mm | 12.4 mm |
+
+Both are read from the shoes that are drawn, at 60 moments a second, over standing, first steps, walking, stopping and three turns of the slow and the fast walk.
+`judge.ts` looks at the bones and not at the shoes, so its numbers are other ones.
+`pack.ts` prints a line for each person.
+
+### Drawing it
+
+`openStreet` gives lists that are ready to be textures, and imports nothing but the reader of the files and the player: 8.1 KB in all.
+
+| List | Texture | Size for 24 people | Changes |
+| --- | --- | --- | --- |
+| `rows` | `R32UI` | 1024 x 96 | never |
+| `paints` | `RGBA32F`, linear | 11 x 24 | when somebody changes clothes |
+| `bones(people)` | `RGBA32F`, three texels to a bone | 72 x 24 | every frame |
+| `who(people)` | `RG32UI`, a line for each net | 24 x 2 | when somebody comes, goes or changes the net |
+
+```ts
+import { clipsOf } from '../src/crowd/play.ts'
+import { GLSL, openStreet } from '../src/crowd/street.ts'
+
+const street = openStreet(await (await fetch('street.bin')).arrayBuffer()), bones = street.bones(1), who = street.who(1)
+const clips = clipsOf(street.file, 7), someone = street.player(7, [{ clip: clips.get('walk')!, turns: 100 }], { x: 0, z: 0, yaw: 0 })
+
+// every frame: line 0 of the bones is this person, and the first net draws them
+someone.write(seconds, bones.data, 0)
+who.data.set([0, 7])
+```
+
+`GLSL` is the part of the vertex shader that reads them, with `texelFetch` and `gl_InstanceID`: `crowdPoint()`, `crowdFacing()` and `crowdPaint()`.
+`gl_InstanceID` counts who is drawn, and `who` says which line of the bones and which person that is.
+Each net is one `drawElementsInstanced`, however many people there are.
+To know how far a point moved since the last frame, keep two lists of `bones` and take turns with them; in the first frame of somebody both hold the same.
+A texture may be 2,048 texels high everywhere, which is enough for as many people at once.
+
+`tools/crowd/stage/webgl.ts` is a whole page of it, with `WebGLRenderer` and its lights.
+
+```
+node tools/crowd/street-check.ts <package>
+node tools/crowd/webgl.ts check <package>
+node tools/crowd/webgl.ts photos <package> <pictures>
+```
+
+The first reads the file as the shader does and needs no browser.
+The second reads back from the graphics chip where every point of both nets went.
+The third takes the same people with the same camera from this page and from the one in WebGPU, and tells how far the two pictures are apart.
+
 ## Two bones a point
 
 Each point goes with two bones at most.
@@ -251,6 +351,9 @@ These numbers are from one Mac that had much other work, in Chrome with WebGPU a
 | 100 | 1.1 ms | 1.6 ms | 292,000 | 6 |
 | 500 | 3.2 ms | 3.6 ms | 608,000 | 6 |
 | 1,000 | 5.4 ms | 6.2 ms | 1,003,000 | 6 |
+
+The bones of a thousand people take 0.8 ms of one core for each frame, measured in Node on a Linux machine that other work kept busy.
+`tools/crowd/same.ts` measures it, and holds `Player` against an older version of itself, number by number.
 
 ## Notices
 
