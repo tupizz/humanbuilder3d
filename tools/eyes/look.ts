@@ -5,6 +5,8 @@
  *   node tools/eyes/look.ts round <folder> [root] [step]     the sun once round the person: whether the window and the light side of the nose agree, and how many programs there are
  *   node tools/eyes/look.ts kinds <folder> [root]            a bulb, a panel, a wall in the way of each lamp, and another lamp that the wall leaves
  *   node tools/eyes/look.ts two <folder> [root]              two lamps, of which one gets as strong as the other and stronger: no step from one picture to the next
+ *   node tools/eyes/look.ts film <folder> [root] [from,to]   pictures of the sun going round, 3 degrees apart; ffmpeg makes a film of them
+ *   node tools/eyes/look.ts programs <folder> [root]         whether a lamp that moves, changes or gives way takes a new program from somebody who was prepared
  *   SHADOW=0|1|3 with any of them takes the shadow maps of three.js called Basic, PCF and VSM
  * `root` is the folder of another version of the project, which gets this stage.
  */
@@ -67,13 +69,30 @@ try {
     await says('sun behind a wall, and another lamp', { wall: true, second: 2.5 }, true, false)
     await says('sun, and another lamp half as strong', { second: 1.5 }, false, true)
     await says('post', { light: 'night' }, false, true)
-    await says('post behind a wall', { light: 'night', wall: true }, false, false)
+    // with VSM three.js draws no shadow of the wall by this lamp on the face either
+    if (process.env.SHADOW !== '3') await says('post behind a wall', { light: 'night', wall: true }, false, false)
     await says('bulb', { light: 'bulb' }, false, true)
     await says('bulb behind a wall', { light: 'bulb', wall: true }, false, false)
     await says('panel', { light: 'panel' }, false, true)
     await says('sun, the whole scene turned', { whole: 130 }, false, true)
     console.log(`${wrong.length} wrong`)
     process.exitCode = wrong.length ? 1 : 0
+  }
+  if (kind === 'film') {
+    const [from, to] = (more ?? '0,120').split(',').map(Number), page = await open([1], '', { width: 640, height: 420 })
+    for (let i = from; i < to; i++) await shot(page, String(i).padStart(3, '0'), { who: 1, light: 'day', turn: i * 3 - 180, up: 32, tall: 0.105 })
+  }
+  if (kind === 'programs') {
+    const page = await open([1, 6], '&prepare', { width: 320, height: 160 }), now = () => page.evaluate(() => window.eyes.programs()), rows = [`prepared: ${await page.evaluate(() => window.eyes.ahead)}`]
+    const scenes: Partial<Scene>[] = [{}, { turn: -70 }, { turn: 170 }, { light: 'night' }, { light: 'cloudy' }, { light: 'dark' }, { light: 'two', second: 4 }, { wall: true }, { whole: 90 }]
+    let first = 0
+    for (const who of [1, 6]) for (const scene of scenes) {
+      await page.evaluate((s) => void window.eyes.shot(s), { who, light: 'day', turn: 40, ...scene } as Scene)
+      first ||= await now()
+      rows.push(`${who} ${JSON.stringify(scene)}: ${await now()}`)
+    }
+    console.log(rows.join('\n'))
+    if ((await now()) !== first) process.exitCode = 1
   }
   if (kind === 'two') {
     const page = await open([1], '', { width: 480, height: 240 })

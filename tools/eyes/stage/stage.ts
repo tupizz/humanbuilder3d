@@ -59,6 +59,9 @@ world.environmentIntensity = 0
 const people = await People.create({ renderer, camera })
 world.add(people.object)
 const wanted = (asked.get('who') ?? '0').split(',').map(Number), humans = new Map<number, Human>()
+// ahead of time, as pages do, so that whoever is added is drawn with what was compiled
+if (asked.has('prepare')) await people.prepare(wanted.map((who) => CAST[who]), { scene: world })
+const ahead = (renderer.info.memory as unknown as { programs: number }).programs
 await Promise.all(wanted.map(async (who) => humans.set(who, await people.add(CAST[who]))))
 await Promise.all([...humans.values()].map((h) => h.ready))
 
@@ -155,6 +158,8 @@ const stage = {
     const data = stage.shot(scene)
     return { data, ...(await irises(data, humans.get(scene.who)!.object, camera, HIGH / (scene.tall ?? 0.075))), programs: stage.programs() }
   },
+  /** how many programs there were when they were prepared */
+  ahead,
   programs: () => (renderer.info.memory as unknown as { programs: number }).programs,
   backend: () => ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2'),
 }
