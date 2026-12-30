@@ -68,6 +68,11 @@ The lock ribbons were kept and the other two deleted.
 - Seen from a lamp a ribbon keeps its own width. Widened to a pixel there, every lock would count as thin air and throw no shadow.
 - Braids and locs come first in that list and are always drawn, at their own width: a lost lock closes up behind its neighbours, a lost braid leaves a bare row.
 - Under long, tied and medium curly hair the list starts with the locks that cover the head by themselves: each next one is the one furthest from all before it (`covering` in `geometry.ts`). Picked by chance, the quarter that is drawn from afar left black slits.
+- Short hair and other medium hair lie close to the skin, so there the list starts with the locks that hide most of it (`hiding.ts`).
+  The head is parted into cells of some 4 mm as seen from its middle, and each next lock is the one that hides most skin that still shows, for the triangles it takes.
+  Three tenths of the triangles still go to locks as they come: without them the head was a smooth cap.
+  All by chance, a person a few metres away had dark slits as long as a finger where the hair runs apart, behind the ear and at the temples.
+  Only the order changes, so close up every lock is the same.
 - Locks that hang over an ear are moved to where any start of the list hides as much of the ear as all of them do (`sheltered` in `shelter.ts`). Left to chance, the first of them could come after an eighth of the list, and on a screen with one pixel to a point the start of the site draws no more than that: the ear stood out of a bob that covers it close up. Only the order changes, so close up every lock is the same.
 - Long hair comes to lie on whatever is under it, skin or shirt. What grows in front, and the lower layers of the sides, goes before the shoulders; the upper layer goes down the back in the full width of the head and narrows to a V. A lock that would end on top of the shoulder is left out.
 - A lock thins out over a set length before its tip (`ends` of a strand): one to three centimetres on a bob, whatever the length of the hair. Stretched with the lock, as the texture has it, that would be a third of the hair, and the end of a bob would be a grey comb.
@@ -179,5 +184,7 @@ Hair that swings is not built. Its place is ready: `hair.w` is the share of the 
 ## Tools
 
 - `node tools/hair-preview.ts --query "s=4&sx=0&hr.length=long" --views head:0,crown:180` draws in Node in a few seconds.
+- `node tools/hair/cracks.ts --seeds 72` counts dark slits in short and medium hair in about a minute, on people nobody chose, from six sides, at the size a person has on a page.
+  With `--whole` it draws every lock at that size, which tells the slits that come from leaving locks out from all others.
 - `node tools/hair-shots.ts twelve` takes a sheet in the page; the sheets are listed in `tools/hair-sets.ts`. Add `--gl` for WebGL2.
 - `node tools/hair-shots.ts numbers` measures growth, drawing and flicker: the camera turns 0.5 degrees a frame for 60 frames, and each frame is compared with itself drawn three times finer.
