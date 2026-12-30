@@ -62,8 +62,9 @@ export function eyeMaterials() {
   // The rough layer under the film would lay a grey veil over the pupil; the film mirrors the room, faintly.
   cornea.specularIntensity = 0.15
   // The strongest light, mirrored small and bright beside the pupil: without it an eye looks dry. It ends at the edge of the iris and under the lid.
-  const mirror = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld), open = smoothstep(5.7, 5.2, r).mul(smoothstep(edge.add(0.2), edge.sub(1.2), height))
-  cornea.setupLightingModel = () => new WetLightingModel(mirror, open)
+  const mirror = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorld) as THREE.Node<'vec3'>
+  const clip = (window: THREE.Node<'float'>) => window.mul(smoothstep(5.7, 5.2, r)).mul(smoothstep(edge.add(0.2), edge.sub(1.2), height)) as THREE.Node<'float'>
+  cornea.setupLightingModel = () => new WetLightingModel(mirror, clip)
   // The shade under the lid is painted above. The map of shadows is read in front of the lashes: so close, it would break the edge of the lid into dots.
   sclera.receivedShadowPositionNode = cornea.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(0.009))
   return { sclera, cornea, iris, lid, plane }
