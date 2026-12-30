@@ -296,51 +296,40 @@ function underfoot({ nodes }: Spots) {
 }
 
 interface Sole { bone: THREE.Bone; under: THREE.Vector3; radius: number }
-/** `tips` are the last bones on the way to the soles; `share` is how much of their two shades lies on the floor, undefined until they are seen there. */
-interface Someone { soles: Sole[]; tips: THREE.Bone[]; tall: number; share?: number }
-
-/** Everything in the scene that hangs on bones. Three.js tells of whoever comes and goes, so nobody has to look for them. */
-function comers(scene: THREE.Scene) {
-  const worn = new Set<THREE.SkinnedMesh>(), came = ({ child }: { child: THREE.Object3D }) => comes(child), left = ({ child }: { child: THREE.Object3D }) => goes(child)
-  const comes = (o: THREE.Object3D) => {
-    if ((o as THREE.Bone).isBone) return
-    o.addEventListener('childadded', came)
-    o.addEventListener('childremoved', left)
-    if (o instanceof THREE.SkinnedMesh) worn.add(o)
-    o.children.forEach(comes)
-  }
-  const goes = (o: THREE.Object3D) => {
-    if ((o as THREE.Bone).isBone) return
-    o.removeEventListener('childadded', came)
-    o.removeEventListener('childremoved', left)
-    worn.delete(o as THREE.SkinnedMesh)
-    o.children.forEach(goes)
-  }
-  comes(scene)
-  return { worn, dispose: () => goes(scene) }
-}
-const visible = (o: THREE.Object3D | null): boolean => !o || (o.visible && visible(o.parent))
-
+/** `tips` are the last bones on the way to the soles. */
+interface Body { soles: Sole[]; tips: THREE.Bone[]; tall: number }
+/** `share` is how much of their two shades lies on the floor, undefined until they are seen there. */
+interface Someone extends Body { share?: number }
 /** Lays both shades where the heels and balls of the feet of the people on the stage touch the floor, read from their bones. */
 function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots, floor: Stage['floor']) {
-  const dark = underfoot(spots), { worn, dispose } = comers(scene), known = new WeakMap<THREE.Bone, Someone>()
+  const dark = underfoot(spots), known = new WeakMap<THREE.Skeleton, Body>()
   const matrix = new THREE.Matrix4(), at = new THREE.Vector3(), view = new THREE.Frustum(), around = new THREE.Sphere(new THREE.Vector3(), 2 * REACH)
   scene.add(dark)
-  const someone = ({ bones, boneInverses }: THREE.Skeleton): Someone => {
-    let one = known.get(bones[0])
-    if (one) return one
-    const heights = boneInverses.map((m) => at.setFromMatrixPosition(matrix.copy(m).invert()).y)
+  const bodyOf = (skeleton: THREE.Skeleton): Body => {
+    let body = known.get(skeleton)
+    if (body) return body
+    const { bones, boneInverses } = skeleton, heights = boneInverses.map((m) => at.setFromMatrixPosition(matrix.copy(m).invert()).y)
     const soles = ['foot_l', 'ball_l', 'foot_r', 'ball_r'].flatMap((name) => {
       const i = bones.findIndex((b) => b.name === name), heel = name.startsWith('foot')
       return i < 0 ? [] : [{ bone: bones[i], under: new THREE.Vector3(0, -heights[i], heel ? -0.03 : 0.01), radius: heel ? 0.05 : 0.06 }]
     })
-    known.set(bones[0], (one = { soles, tips: soles.map(({ bone }) => bone).filter((bone, _, all) => !all.some(({ parent }) => parent === bone)), tall: Math.max(...heights) }))
-    return one
+    known.set(skeleton, (body = { soles, tips: soles.map(({ bone }) => bone).filter((bone, _, all) => !all.some(({ parent }) => parent === bone)), tall: Math.max(...heights) }))
+    return body
+  }
+  /** Everybody who is seen, by the bone of their first sole: clothes hang on the bones of the body that stands before them. */
+  const find = (o: THREE.Object3D, all: Map<THREE.Bone, Someone>) => {
+    if (!o.visible || (o as THREE.Bone).isBone) return
+    // a page may bind its mesh later
+    if (o instanceof THREE.SkinnedMesh && o.skeleton) {
+      const body = bodyOf(o.skeleton), first = body.soles[0]?.bone
+      if (first && !all.has(first)) all.set(first, { ...body, share: before.get(first)?.share })
+    }
+    for (const child of o.children) find(child, all)
   }
   /** Those who are largest in the picture. Whose feet are outside it come last. */
-  const largest = (all: Set<Someone>): Set<Someone> => {
+  const largest = (all: Someone[]): Set<Someone> => {
     view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem)
-    const size = new Map([...all].map((one) => {
+    const size = new Map(all.map((one) => {
       const { matrixWorld } = one.soles[0].bone
       around.center.setFromMatrixPosition(matrixWorld)
       return [one, view.intersectsSphere(around) ? one.tall * pixelsPerMeter(around.center, matrixWorld, camera, 1) * (one.share ? KEEPS : 1) : 0]
@@ -359,22 +348,17 @@ function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots,
     }
     return from
   }
-  let before = new Set<Someone>()
+  let before = new Map<THREE.Bone, Someone>()
   return {
     /** once a picture, with the seconds since the last one */
     stand(passed: number) {
-      const all = new Set<Someone>()
-      for (const mesh of worn) {
-        // clothes hang on the bones of the body that stands before them
-        const one = someone(mesh.skeleton)
-        if (!one.soles.length || all.has(one) || !visible(mesh)) continue
-        all.add(one)
-        // three.js moves the bones along only when it draws, and that would be one picture late
-        for (const tip of one.tips) tip.updateWorldMatrix(true, false)
-      }
-      for (const one of before) if (!all.has(one)) one.share = undefined
-      before = all
-      const chosen = all.size > MANY ? largest(all) : all, step = passed / HANDOVER
+      const seen = new Map<THREE.Bone, Someone>()
+      find(scene, seen)
+      const all = [...seen.values()]
+      before = seen
+      // three.js moves the bones along only when it draws, and that would be one picture late
+      for (const { tips } of all) for (const tip of tips) tip.updateWorldMatrix(true, false)
+      const chosen = all.length > MANY ? largest(all) : new Set(all), step = passed / HANDOVER
       let taken = 0, n = 0
       for (const { share } of all) if (share) taken++
       for (const one of all) {
@@ -398,7 +382,6 @@ function feet(scene: THREE.Scene, camera: THREE.PerspectiveCamera, spots: Spots,
       dark.geometry.instanceCount = spots.many.value = n
     },
     dispose() {
-      dispose()
       dark.removeFromParent()
       dark.geometry.dispose()
       dark.material.dispose()

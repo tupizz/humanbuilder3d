@@ -32,3 +32,100 @@ test.each<[string, () => void]>([
   })
   expect({ errors, reach }).toEqual({ errors: [], reach: [true, true, true] })
 })
+
+/** The dark under each heel and ball of the last picture: where it lies in the world and how strong it is, as the shader works it out from what the card was given. */
+function shades(): { at: THREE.Vector3; strong: number }[] {
+  const { copies, vertex, groups } = draws.findLast(({ count, vertex }) => count === 6 && /positionLocal = .*\[ instanceIndex \]/.test(vertex))!
+  const name = (where: RegExp) => vertex.match(where)![1]
+  const bound = (of: string) => { const [, binding, group] = vertex.match(new RegExp(`@binding\\( (\\d+) \\) @group\\( (\\d+) \\)\\s*var<uniform> ${of} `))!; return new Float32Array(groups[+group].find((e) => e.binding === +binding)!.resource.buffer!.data) }
+  const at = bound(name(/positionLocal = vec3<f32>\( \( (\w+)\.value/)), strong = bound(name(/varyings\.\w+ = (\w+)\.value\[ instanceIndex \]\.x;/))
+  // the matrix that takes the squares into the world, wherever it stands among the numbers of the object
+  const wanted = name(/v_positionWorld = \( object\.(\w+) \*/), sizes: Record<string, [align: number, size: number]> = { 'f32': [1, 1], 'i32': [1, 1], 'u32': [1, 1], 'vec2<f32>': [2, 2], 'vec3<f32>': [4, 3], 'vec4<f32>': [4, 4], 'mat3x3<f32>': [4, 12], 'mat4x4<f32>': [4, 16] }
+  let from = 0
+  for (const [, member, type] of name(/struct objectStruct \{([^}]*)\}/).matchAll(/(\w+) : ([\w<>]+)/g)) {
+    from = Math.ceil(from / sizes[type][0]) * sizes[type][0]
+    if (member === wanted) break
+    from += sizes[type][1]
+  }
+  const matrix = new THREE.Matrix4().fromArray(bound('object'), from)
+  return Array.from({ length: copies }, (_, i) => ({ at: new THREE.Vector3().fromArray(at, i * 4).applyMatrix4(matrix), strong: strong[i * 4] }))
+}
+/** How strong the dark is around a place on the floor. */
+const strongest = ({ x, z }: { x: number; z: number }) => Math.max(0, ...shades().filter(({ at }) => Math.hypot(at.x - x, at.z - z) < 0.3).map(({ strong }) => strong))
+/** what a foot flat on the floor has */
+const FULL = 0.85
+
+const bare = () => new THREE.SkinnedMesh(new THREE.BoxGeometry(0.3, 1.7, 0.3), new THREE.MeshStandardNodeMaterial())
+/** Somebody who stands flat on the floor, in a group of their own. */
+function somebody(x = 0, z = 0, tall = 1.7) {
+  const bones = Object.fromEntries(['root', 'pelvis', 'foot_l', 'ball_l', 'foot_r', 'ball_r', 'head'].map((name) => [name, Object.assign(new THREE.Bone(), { name })])), hips = tall * 0.55
+  bones.root.add(bones.pelvis.add(bones.head, bones.foot_l.add(bones.ball_l), bones.foot_r.add(bones.ball_r)))
+  bones.pelvis.position.y = hips
+  bones.head.position.y = tall - hips
+  bones.foot_l.position.set(0.1, 0.08 - hips, 0)
+  bones.foot_r.position.set(-0.1, 0.08 - hips, 0)
+  for (const ball of [bones.ball_l, bones.ball_r]) ball.position.set(0, -0.06, 0.13)
+  const mesh = bare(), group = new THREE.Group().add(bones.root, mesh), { geometry } = mesh, many = geometry.attributes.position.count
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(4 * many), 4))
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.from({ length: 4 * many }, (_, i) => +(i % 4 === 0)), 4))
+  group.updateMatrixWorld(true)
+  mesh.bind(new THREE.Skeleton(Object.values(bones)), new THREE.Matrix4())
+  group.position.set(x, 0, z)
+  return { group, mesh, bones }
+}
+
+test.each<[string, (mesh: THREE.SkinnedMesh) => void]>([
+  ['a hidden body that has no bones yet', (mesh) => void (mesh.visible = false)],
+  ['a hidden body with an empty skeleton', (mesh) => { mesh.visible = false; mesh.bind(new THREE.Skeleton([]), new THREE.Matrix4()) }],
+])('%s stops nobody, and has its shades once it stands there', (_, waits) => {
+  const there = somebody(-1), late = somebody(1), { skeleton } = late.mesh
+  const mesh = bare()
+  mesh.geometry = late.mesh.geometry
+  waits(mesh)
+  late.group.remove(late.mesh)
+  late.group.add(mesh)
+  stage.scene.add(there.group, late.group)
+  pictures(2)
+  expect(draws.some(({ page }) => page)).toBe(true)
+  expect([strongest({ x: -1, z: 0 }), strongest({ x: 1, z: 0 })]).toEqual([expect.closeTo(FULL), 0])
+  mesh.bind(skeleton, new THREE.Matrix4())
+  mesh.visible = true
+  pictures(2)
+  expect(strongest({ x: 1, z: 0 })).toBeCloseTo(FULL)
+})
+
+test('a group that hangs something on whoever comes, and takes it away when they go, may do so', () => {
+  const crowd = new THREE.Group(), { group } = somebody(), tag = new THREE.Object3D()
+  crowd.addEventListener('childadded', ({ child }) => void child.add(tag))
+  crowd.addEventListener('childremoved', () => void tag.removeFromParent())
+  stage.scene.add(crowd)
+  crowd.add(group)
+  pictures(2)
+  expect(strongest(group.position)).toBeCloseTo(FULL)
+  crowd.remove(group)
+  pictures(2)
+  expect(strongest(group.position)).toBe(0)
+})
+
+test('a hidden version with fewer bones does not take the shades of the one that is seen', () => {
+  const { group, mesh, bones } = somebody(), far = mesh.clone()
+  far.bind(new THREE.Skeleton([bones.root, bones.pelvis, bones.head]), new THREE.Matrix4())
+  far.visible = false
+  group.remove(mesh)
+  group.add(far, mesh)
+  stage.scene.add(group)
+  pictures(2)
+  expect(strongest(group.position)).toBeCloseTo(FULL)
+})
+
+test('somebody who is bound again in another rest pose stands on their new soles', () => {
+  const { group, mesh, bones } = somebody()
+  stage.scene.add(group)
+  pictures(2)
+  // shoes with a sole of 7 cm
+  for (const foot of [bones.foot_l, bones.foot_r]) foot.position.y += 0.07
+  group.updateMatrixWorld(true)
+  mesh.bind(new THREE.Skeleton(mesh.skeleton.bones), new THREE.Matrix4())
+  pictures(2)
+  expect(strongest(group.position)).toBeCloseTo(FULL)
+})

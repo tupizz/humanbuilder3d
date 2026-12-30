@@ -45,7 +45,8 @@ const device = thing({
   },
   createTexture: texture,
   createShaderModule: ({ code }: { code: string }) => thing({ code }),
-  createBindGroup: ({ entries }: { entries: Bound[] }) => thing({ entries }),
+  // three.js fills the same list again for the next one
+  createBindGroup: ({ entries }: { entries: Bound[] }) => thing({ entries: entries.map(({ binding, resource }) => ({ binding, resource: resource.buffer ? { ...resource } : resource })) }),
   createRenderPipeline: pipeline,
   createRenderPipelineAsync: async (told: any) => pipeline(told),
   createCommandEncoder: () => thing({ beginRenderPass: pass }),
