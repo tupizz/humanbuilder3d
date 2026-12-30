@@ -100,24 +100,30 @@ const SHARED = [...plan.cut.map((v, i) => [i, v]), ...plan.neck.filter((n) => n.
 const gap = (head: Float64Array, skin: Float64Array) => Math.max(...SHARED.map(([h, b]) => Math.hypot(head[h * 3] - skin[b * 3], head[h * 3 + 1] - skin[b * 3 + 1], head[h * 3 + 2] - skin[b * 3 + 2])).filter((d) => !Number.isNaN(d)))
 
 const CELL = 0.015
-/** How far each point of the skin in sight is under the outer side of the cloth beside it, metres: less than nothing is skin that comes through. NaN away from cloth. */
-function under(skin: Float64Array, cloth: Float64Array, outer: number, indices: ArrayLike<number>): Float64Array {
-  const cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512, normals = new Float64Array(cloth.length)
-  for (let i = 0; i < indices.length; i += 3) {
-    const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3], u = [0, 1, 2].map((k) => cloth[b + k] - cloth[a + k]), w = [0, 1, 2].map((k) => cloth[c + k] - cloth[a + k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
-    if (a < outer * 3 && b < outer * 3 && c < outer * 3) for (const v of [a, b, c]) for (let k = 0; k < 3; k++) normals[v + k] += n[k]
-  }
-  for (let v = 0; v < outer * 3; v += 3) if (normals[v] || normals[v + 1] || normals[v + 2]) { const k = key(cloth[v], cloth[v + 1], cloth[v + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(v) }
-  return Float64Array.from({ length: skin.length / 3 }, (_, i) => {
+/** For each point of the skin in sight the one of the outer side of the cloth that is nearest, or -1 away from cloth. */
+function beside(skin: Float64Array, cloth: Float64Array, outer: number): Int32Array {
+  const cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (Math.floor(x / CELL) + 512) * 1048576 + (Math.floor(y / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512
+  for (let v = 0; v < outer * 3; v += 3) if (!Number.isNaN(cloth[v])) { const k = key(cloth[v], cloth[v + 1], cloth[v + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(v) }
+  return Int32Array.from({ length: skin.length / 3 }, (_, i) => {
     const [x, y, z] = skin.subarray(i * 3, i * 3 + 3)
     let best = CELL ** 2, at = -1
-    if (Number.isNaN(x)) return NaN
+    if (Number.isNaN(x)) return at
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const v of cells.get(key(x + a * CELL, y + b * CELL, z + c * CELL)) ?? []) { const d = (cloth[v] - x) ** 2 + (cloth[v + 1] - y) ** 2 + (cloth[v + 2] - z) ** 2; if (d < best) (best = d), (at = v) }
-    if (at < 0) return NaN
-    const n = normals.subarray(at, at + 3)
-    return ((cloth[at] - x) * n[0] + (cloth[at + 1] - y) * n[1] + (cloth[at + 2] - z) * n[2]) / Math.hypot(...n)
+    return at
   })
 }
+/** The way out of the cloth at each point of its outer side. */
+function outward(cloth: Float64Array, outer: number, indices: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(cloth.length)
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3], u = [0, 1, 2].map((k) => cloth[b + k] - cloth[a + k]), w = [0, 1, 2].map((k) => cloth[c + k] - cloth[a + k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+    if (a < outer * 3 && b < outer * 3 && c < outer * 3) for (const v of [a, b, c]) for (let k = 0; k < 3; k++) out[v + k] += n[k]
+  }
+  for (let v = 0; v < out.length; v += 3) { const long = Math.hypot(out[v], out[v + 1], out[v + 2]) || 1; for (let k = 0; k < 3; k++) out[v + k] /= long }
+  return out
+}
+/** How far each point of the skin is under that point of the cloth, metres: less than nothing is skin that comes through. */
+const under = (skin: Float64Array, cloth: Float64Array, out: Float64Array, pairs: Int32Array) => Float64Array.from(pairs, (at, i) => (at < 0 ? NaN : [0, 1, 2].reduce((sum, k) => sum + (cloth[at + k] - skin[i * 3 + k]) * out[at + k], 0)))
 
 // ---------------------------------------------------------------------------------------------------------------- the films
 /** ticks from one pose of a film to the next */
@@ -191,7 +197,7 @@ if (process.argv[1].endsWith('places.ts')) {
         row.gap = Math.max(row.gap, mm(gap(now.head, now.skin)))
         row.gapFull = Math.max(row.gapFull, mm(gap(was.head, was.skin)))
         if (row.poses++ % 10 === 0) for (const cloth of ['shirt', 'trousers'] as const) for (const skin of ['skin', 'head']) {
-          const [a, b] = [was, now].map((p) => under(p[skin], p[cloth], one.outer[cloth], how.find((h) => h.d.name === cloth)!.d.mesh.geometry.getIndex()!.array))
+          const pairs = beside(was[skin], was[cloth], one.outer[cloth]), out = outward(was[cloth], one.outer[cloth], how.find((h) => h.d.name === cloth)!.d.mesh.geometry.getIndex()!.array), [a, b] = [was, now].map((p) => under(p[skin], p[cloth], out, pairs))
           for (let v = 0; v < a.length; v++) if (!Number.isNaN(a[v]) && !Number.isNaN(b[v])) { row.near++; row.throughFull += +(a[v] < 0); row.through += +(b[v] < 0); row.clothOff = Math.max(row.clothOff, mm(Math.abs(a[v] - b[v]))) }
         }
       }

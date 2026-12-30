@@ -1,19 +1,25 @@
 /** The bones that hold each point of a mesh, as the graphics card gets them: 12 bytes a point, where whole numbers and shares of 32 bits take 32. */
 import * as THREE from 'three/webgpu'
 
-/** The largest whole number of 16 bits. In 8 bits the shares are too coarse: the leg of somebody who crouches would lie up to 1.2 mm from where the CPU takes it to be. */
-const ONE = 65535
+/** The largest whole number of 16 bits with a sign. In 8 bits the shares are too coarse: the leg of somebody who crouches would lie more than a millimetre from where the CPU takes it to be. */
+const ONE = 32767
 
-/** Shares in steps of `1 / ONE`. What rounding leaves over goes to the largest of the four, so that they still make one whole. Some points of the neck come with a share a hair below nothing, which has no such step: they get none. */
-function inSteps(weights: ArrayLike<number>): Uint16Array {
-  const out = new Uint16Array(weights.length)
+/**
+ * Shares in steps of `1 / ONE`. The largest of the four takes what rounding leaves over, so that they still make one whole.
+ * Some points of the neck have a share a little below nothing, and so another above one. More than one whole has no such step: then those below nothing give way.
+ */
+function inSteps(weights: ArrayLike<number>): Int16Array {
+  const out = new Int16Array(weights.length)
   for (let v = 0; v < out.length; v += 4) {
-    let left = ONE, most = v
-    for (let k = v; k < v + 4; k++) {
-      left -= out[k] = Math.round(Math.max(0, weights[k]) * ONE)
-      if (weights[k] > weights[most]) most = k
+    let most = v, left = ONE
+    for (let k = v + 1; k < v + 4; k++) if (weights[k] > weights[most]) most = k
+    for (let k = v; k < v + 4; k++) if (k !== most) left -= out[k] = Math.round(weights[k] * ONE)
+    for (let k = v; left > ONE; k++) if (out[k] < 0) {
+      const back = Math.min(left - ONE, -out[k])
+      out[k] += back
+      left -= back
     }
-    out[most] += left
+    out[most] = left
   }
   return out
 }

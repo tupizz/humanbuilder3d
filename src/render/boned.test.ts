@@ -15,15 +15,15 @@ const read = (g: THREE.BufferGeometry, name: string) => { const a = g.getAttribu
 
 describe('the bones of a mesh', () => {
   it('keep their numbers, and their shares make one whole to the last step', () => {
-    const third = 1 / 3, shares = [[third, third, third, 0], [0.25, 0.25, 0.25, 0.25], [1, 0, 0, 0], [0.999995, 0.000005, 0, 0], [0.1, 0.2, 0.3, 0.4], [0.5, 0.5, 0, 0], [0.142857, 0.285714, 0.571429, 0], [1.00006, 0, -0.00001, -0.00005]]
+    const third = 1 / 3, shares = [[third, third, third, 0], [0.25, 0.25, 0.25, 0.25], [1, 0, 0, 0], [0.999995, 0.000005, 0, 0], [0.1, 0.2, 0.3, 0.4], [0.5, 0.5, 0, 0], [0.142857, 0.285714, 0.571429, 0], [1.0003, 0, -0.0001, -0.0002], [0.801, 0.2, -0.001, 0]]
     const bones = shares.map((_, i) => [96, i, 0, 95]), g = new THREE.BufferGeometry()
     boned(g, Uint16Array.from(bones.flat()), Float32Array.from(shares.flat()))
     expect(read(g, 'skinIndex')).toEqual(bones)
-    const weights = g.getAttribute('skinWeight'), top = 2 ** (8 * weights.array.BYTES_PER_ELEMENT) - 1
+    const weights = g.getAttribute('skinWeight'), top = 2 ** (8 * weights.array.BYTES_PER_ELEMENT - 1) - 1
     read(g, 'skinWeight').forEach((w, v) => {
       expect(w.reduce((sum, one) => sum + Math.round(one * top), 0)).toBe(top)
-      // a bone without a share gets none
-      w.forEach((one, k) => (shares[v][k] > 0 ? expect(Math.abs(one - shares[v][k])).toBeLessThan(5 / top) : expect(one).toBe(0)))
+      // a bone without a share gets none, and none gets more than one whole
+      w.forEach((one, k) => (shares[v][k] ? expect(Math.abs(one - Math.min(1, shares[v][k]))).toBeLessThan(shares[v][0] > 1 ? 0.0003 : 2 / top) : expect(one).toBe(0)))
     })
   })
 
