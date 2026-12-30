@@ -7,6 +7,7 @@ import { drawn, fewerPixels, restOutOfSight } from '../ease.ts'
 import { moveByKeys } from './keys.ts'
 import { steady, type Part } from './making.ts'
 import { nameOf } from './name.ts'
+import { createStretch } from './stretch.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
 /** How the picture of the first person was framed: site/media.ts uses the same numbers. */
@@ -37,6 +38,9 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
 
   /** Who is on the screen, and what the scene was last told that they do. */
   let shown = person, doing = human.doing
+  /** How tall whoever is on the screen shall be, meters. */
+  let tall = person.height
+  const stretch = createStretch(people.object, human)
   /** Written when it changes, and not with every picture. */
   const name = () => {
     doing = human.doing
@@ -44,7 +48,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     if (canvas.getAttribute('aria-label') !== now) canvas.setAttribute('aria-label', now)
   }
 
-  const framed = moveByKeys(canvas, studio, () => shown.height)
+  const framed = moveByKeys(canvas, studio, () => tall)
 
   // The person stands still until they are seen, so that they are in the pose of the picture.
   let live = false, spot = [human.at[0], human.at[2]]
@@ -55,9 +59,12 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     // for whoever measures the page: when the first step came
     if (!canvas.dataset.walked && human.speed > 0.05) canvas.dataset.walked = String(performance.now())
     // whoever walks stays before the camera, and whoever stands keeps their feet on the ground
-    const [x, , z] = human.at, { position } = people.object
-    if (walks || human.speed > 0.05) position.set(spot[0] - x, 0, spot[1] - z)
-    else spot = [x + position.x, z + position.z]
+    const [x, , z] = human.at, { position, scale } = people.object
+    if (!walks && human.speed <= 0.05) spot = [x * scale.x + position.x, z * scale.z + position.z]
+    // somebody else who is on their way does not pull at the one who is still here
+    if (person.seed === human.shown.seed) tall = person.height
+    stretch(tall)
+    position.set(spot[0] - x * scale.x, 0, spot[1] - z * scale.z)
   })
 
   await steady(progress)
