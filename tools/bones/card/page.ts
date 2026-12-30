@@ -2,7 +2,9 @@
 import * as THREE from 'three/webgpu'
 import { grounded, POSES } from '../../../src/body/poses.ts'
 import type { Angles } from '../../../src/body/joints.ts'
+import { bone } from '../../../src/body/skeleton.ts'
 import { createPerson } from '../../../src/human/fields.ts'
+import { rigTurn } from '../../../src/render/light.ts'
 import { People, type Human } from '../../../src/three/people.ts'
 import { createStudio } from '../../../src/three/studio.ts'
 import { figure, type OnStage } from '../../../src/viewer/person/figure.ts'
@@ -77,6 +79,65 @@ const VIEWS: Record<string, { angles: Angles; at: [number, number, number]; span
   'hip knee up': { angles: POSES.kneeUp, at: [0.06, 0.95, 0.05], span: 0.62, round: 35 },
   'neck turned': { angles: { l: arm(8), r: arm(8), neck: { twist: 34 * d, flex: 8 * d }, head: { twist: 34 * d } }, at: [0, 1.43, 0], span: 0.32, round: 15 },
   'neck back': { angles: { l: arm(8), r: arm(8), neck: { flex: -26 * d, side: 14 * d }, head: { flex: -26 * d } }, at: [0, 1.43, 0], span: 0.32, round: 40 },
+}
+
+/** Every kind of hair, each on somebody whose seed is that of its place here, in lots that may be drawn at once. */
+const HAIR: Record<string, Record<string, Parameters<People['add']>[0]>> = {
+  locks: {
+    straight: { seed: 35, sex: 'female', age: 30, hair: { type: 'straight', style: 'long' } },
+    // a spring winds through its picture 26 times here, more than on anybody else
+    curls: { seed: 142, sex: 'female', age: 27, hair: { type: 'curly', style: 'long' } },
+    short: { seed: 3, sex: 'male', age: 30, hair: { type: 'straight', style: 'brushed', beard: 'stubble' } },
+  },
+  coils: {
+    coils: { seed: 5, sex: 'female', age: 25, hair: { type: 'coily', style: 'coils' } },
+    braids: { seed: 14, sex: 'female', age: 24, hair: { type: 'coily', style: 'boxbraids' } },
+    locs: { seed: 21, sex: 'male', age: 34, hair: { type: 'coily', style: 'locs', beard: 'short' } },
+  },
+  faces: {
+    tied: { seed: 120, sex: 'female', age: 33, hair: { type: 'curly', style: 'hightail' } },
+    bald: { seed: 112, sex: 'male', age: 61, hair: { length: 'bald', beard: 'full' } },
+    grey: { seed: 106, sex: 'male', age: 74, hair: { type: 'straight', style: 'sidepart', beard: 'mustache' } },
+  },
+}
+/** The lamps, the windows and the room behind whoever is looked at, until the camera is put elsewhere. */
+function behind() {
+  rigTurn.value += Math.PI
+  scene.environmentRotation.y += Math.PI
+  for (const lamp of scene.children) if (lamp instanceof THREE.DirectionalLight) lamp.position.set(2 * lamp.target.position.x - lamp.position.x, lamp.position.y, 2 * lamp.target.position.z - lamp.position.z)
+}
+/** One lot of hair: from far and near, with the light behind it, over the shoulder, the brow with its lashes, and the lids shut. */
+async function grown(lot: keyof typeof HAIR): Promise<Told> {
+  const pictures: Told['pictures'] = {}, lies: Told['bytes'] = {}, counts: Told['counts'] = {}
+  studio.controls.minDistance = 0.01
+  for (const [name, options] of Object.entries(HAIR[lot])) {
+    const human = await people.add(options)
+    await settled([human])
+    const lashes = human.object.getObjectByName('hair-lashes') as THREE.SkinnedMesh, { landmarks: l, origin: o } = onStage[human.person.seed].built.whole.head, HEAD = bone('head')
+    /** a place on the head at rest, where the bones have it now */
+    const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(lashes.skeleton.boneInverses[HEAD]).applyMatrix4(lashes.skeleton.bones[HEAD].matrixWorld).toArray()
+    const take = async (view: string, place: [number, number, number], span: number, round: number, back = false) => {
+      studio.look(place, span, round)
+      if (back) behind()
+      pictures[`${name} ${view}`] = await shot()
+    }
+    const head = at(0, o[1] + 0.02, o[2]), brow = at(l.ex[0] * 0.7, l.en[1] + 0.012, l.en[2])
+    await take('far', [0, 0.9, 0], 2.05, 20)
+    await take('near', head, 0.34, 25)
+    await take('light behind', head, 0.34, 25, true)
+    await take('shoulder', at(0.08, o[1] - 0.17, o[2]), 0.3, 40)
+    await take('mouth', at(0, l.sto[1] - 0.01, l.sto[2]), 0.1, 25)
+    await take('brow', brow, 0.07, 15)
+    for (const [mesh, b] of Object.entries(bytes(human.object))) if (mesh.startsWith('hair-')) lies[`${name} ${mesh}`] = b
+    // time goes on until the lids come down; the lashes tell, for they are written to
+    const place = lashes.geometry.getAttribute('position').array as Float32Array, open = Float32Array.from(place), down = () => place.reduce((most, v, i) => Math.max(most, open[i] - v), 0)
+    for (let i = 0; i < 900 && down() < 0.005; i++) people.step(1 / 60)
+    if (down() < 0.005) throw new Error(`${name} never shut their eyes`)
+    await take('blink', brow, 0.07, 15)
+    counts[name] = count()
+    people.remove(human)
+  }
+  return { pictures, bytes: lies, counts }
 }
 
 type Told = { counts?: Record<string, ReturnType<typeof count>>; bytes?: ReturnType<typeof bytes>; pictures: Record<string, Awaited<ReturnType<typeof shot>>>; share?: { least: number; most: number; sum: number } }
@@ -166,6 +227,9 @@ const cases: Record<string, () => Promise<Told>> = {
     counts['one is another'] = count()
     return { counts, pictures }
   },
+  locks: () => grown('locks'),
+  coils: () => grown('coils'),
+  faces: () => grown('faces'),
 }
 const page = { ready: true, backend: backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2', run: (name: string) => cases[name](), asked: () => ASKED }
 export type { Told }
