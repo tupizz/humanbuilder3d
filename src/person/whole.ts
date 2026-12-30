@@ -123,18 +123,17 @@ export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<
 
 /** What the hair rests on: the skin of the head as it is worn, the body below it, and the shirt over that. */
 export function underHair(plan: NeckPlan, { body, worn }: Shape, outfit?: Outfit): Ground {
-  const layers = [
+  const skins = [
     { ...body, indices: body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0] && !outfit?.shirt.hidden[(i / 3) | 0]) },
     { ...worn, indices: plan.indices },
-    ...(outfit ? [outside(outfit)] : []),
   ]
-  return { ...joined(layers), lip: outfit && lip(outfit) }
+  return outfit ? { ...joined([...skins, outside(outfit, 0)]), collar: () => joined([...skins, outside(outfit, CUTOFF.proud), lip(outfit)]) } : joined(skins)
 }
 
-/** The side of the shirt that is seen, lifted by the thickness of the cloth, and round the neck by the band that lies on it: left out, hair would rest inside the collar and come out of it further on. */
-function outside({ shirt }: Outfit): Surface {
+/** The side of the shirt that is seen, lifted by the thickness of the cloth, and by so much more where the band of the collar lies on it. */
+function outside({ shirt }: Outfit, band: number): Surface {
   const count = shirt.outer, positions = shirt.positions.slice(0, count * 3), indices = shirt.indices.filter((_, i) => { const t = i - (i % 3); return [0, 1, 2].every((k) => shirt.indices[t + k] < count) }), normals = vertexNormals(positions, indices)
-  return { positions: positions.map((p, i) => p + (THICK + CUTOFF.proud * shirt.band[(i / 3) | 0]) * normals[i]), normals, indices }
+  return { positions: positions.map((p, i) => p + (THICK + band * shirt.band[(i / 3) | 0]) * normals[i]), normals, indices }
 }
 const THICK = 0.0015
 

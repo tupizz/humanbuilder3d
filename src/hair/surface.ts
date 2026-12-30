@@ -3,8 +3,8 @@ import { clamp, cross, dot, normalize, sub, type V3 } from '../head/math.ts'
 import type { Rng } from '../person/rng.ts'
 
 export interface Surface { positions: Float32Array; normals: Float32Array; indices: Uint32Array }
-/** What hair rests on. The fold at the edge of a collar is thinner than the cells of the grid, where hair would fall through both its sides, so it is told apart. */
-export interface Ground extends Surface { lip?: Surface }
+/** What hair rests on, and the same with the collar as it is drawn, for what is laid on it with care: the band stands over the cloth, and its fold is thinner than the cells of the grid, where hair would fall through both its sides. */
+export interface Ground extends Surface { collar?: () => Surface }
 
 export function joined(layers: Surface[]): Surface {
   const count = layers.reduce((sum, l) => sum + l.positions.length, 0), all: Surface = { positions: new Float32Array(count), normals: new Float32Array(count), indices: new Uint32Array(layers.reduce((sum, l) => sum + l.indices.length, 0)) }
@@ -181,7 +181,7 @@ export interface Close {
 
 /** The triangles themselves between two heights, for what is laid on them: the grid has cells wider than the gap between neck and collar, and knows no cloth there. */
 export function closeTo(ground: Ground, below: number, above: number): Close {
-  const { positions: P, normals: N, indices: I } = ground.lip ? joined([ground, ground.lip]) : ground
+  const { positions: P, normals: N, indices: I } = ground.collar?.() ?? ground
   const cells = new Map<number, number[]>(), at = (v: number) => Math.floor(v / NEAR) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z
   /** of each triangle: where it starts in the list, a corner, two sides, and a ball round it */
   const corners: number[] = [], shape: number[] = []
