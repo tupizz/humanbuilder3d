@@ -176,8 +176,14 @@ function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
   }
 }
 
-/** What the next clothes of the same person go on from: how they moved, the rest they were cut for, and how they lay in the last picture. */
-export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array; lay?: Float32Array }
+/** What the next clothes of the same person go on from: how they moved, the rest they were cut for, how they lay in the last picture, and on which skin and from which rest they did. */
+export interface Tailored { wardrobe: Wardrobe; moves?: Moves; cut: Float32Array; lay?: Float32Array; skin: Float32Array; rest: Float32Array }
+/** Metres that two skins of one body may differ by. */
+const ONE = 1e-4
+/** How the last clothes would lie on the next body. On the one they were shown on they stay where they are, and on another they are as far from their rest there as they were from it here: left behind, they would bare the skin that they hide, which is not drawn. */
+function onto({ lay, skin, rest }: Tailored, next: Float32Array, cut: Float32Array): Float32Array | undefined {
+  return !lay || skin.every((v, i) => Math.abs(v - next[i]) < ONE) ? lay : lay.map((v, i) => v + cut[i] - rest[i])
+}
 
 /** milliseconds of work on the clothes between two pictures */
 const SLICE = 5
@@ -259,7 +265,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     borrowed = true
     learn({ ...before.moves, mean: before.moves.mean.map((v, i) => v + lay[i] - before.cut[i]) })
   }
-  let start = before?.lay, now: Level = 0, bare = false
+  let start = before && onto(before, joined.positions, lay), now: Level = 0, bare = false
   /** `skin` works out the skin beneath */
   const laidOn = (skin: (slack: number) => boolean, pose: Pose, weights: Record<string, number>, slack: number): boolean => {
     const settling = since !== undefined
@@ -332,7 +338,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     },
     handOver() {
       kept = true
-      return { wardrobe: wear, moves: known, cut: lay, lay: laid?.slice() }
+      return { wardrobe: wear, moves: known, cut: lay, lay: laid?.slice(), skin: joined.positions, rest: base }
     },
     dispose() {
       clearTimeout(later)
