@@ -2,6 +2,7 @@
 import { expect, test, vi } from 'vitest'
 import type { Anchors, Garment } from '../clothes/drape.ts'
 import { createPerson } from '../index.ts'
+import type { Made as Told } from '../worker/people.ts'
 import { threaded, unseen, type Made } from './testing.ts'
 import { soon } from './testing-box.ts'
 
@@ -61,16 +62,25 @@ test('a page from before the lighter versions, with a worker.js of today, gets i
   warned.mockRestore()
 })
 
-test('a worker.js that lays the clothes out as before, kept by a browser, is refused at once, with what to do about it', { timeout: 240_000 }, async () => {
-  const lists = ({ start, vertex, share }: Anchors) => Array.from({ length: start.length - 1 }, (_, i) => Array.from(vertex.subarray(start[i], start[i + 1]), (v, k) => [v, share[start[i] + k]]))
-  const before = <G extends Garment>({ from, turnedIn: { on, inward }, ...rest }: G) => ({ ...rest, from: lists(from), turnedIn: lists(on).map((on, i) => ({ on, inward: inward[i] })) })
+/** What a worker.js of an earlier version, kept by a browser, says of somebody it made, out of what the one of today says. */
+const EARLIER: Record<string, (made: Told) => Told> = {
+  'lays the clothes out as before'({ outfit, ...made }) {
+    const lists = ({ start, vertex, share }: Anchors) => Array.from({ length: start.length - 1 }, (_, i) => Array.from(vertex.subarray(start[i], start[i + 1]), (v, k) => [v, share[start[i] + k]]))
+    const before = <G extends Garment>({ from, turnedIn: { on, inward }, ...rest }: G) => ({ ...rest, from: lists(from), turnedIn: lists(on).map((on, i) => ({ on, inward: inward[i] })) })
+    return { ...made, outfit: { ...outfit!, shirt: before(outfit!.shirt), trousers: before(outfit!.trousers) } as unknown as Told['outfit'] }
+  },
+  'does not measure how the skin bends': unbent,
+  'does not measure how the skin bends, for clothes that are painted on it': ({ outfit: _, ...made }) => unbent(made),
+}
+function unbent({ whole, ...made }: Told): Told {
+  const { body: { bend: _, ...body }, head: { bend: __, ...head } } = whole.paint
+  return { ...made, whole: { ...whole, paint: { body, head } as Told['whole']['paint'] } }
+}
+
+test.each(Object.keys(EARLIER))('a worker.js that %s, kept by a browser, is refused at once, with what to do about it', { timeout: 240_000 }, async (how) => {
   const people = await unseen({ worker: () => {
     const real = threaded()(), old = { onmessage: null, onerror: null, postMessage: real.postMessage, terminate: real.terminate } as unknown as Worker
-    real.onmessage = ({ data }) => {
-      const worn = data.made?.outfit
-      if (worn) data.made.outfit = { ...worn, shirt: before(worn.shirt), trousers: before(worn.trousers) }
-      old.onmessage?.({ data } as MessageEvent)
-    }
+    real.onmessage = ({ data }) => void old.onmessage?.({ data: data.made ? { ...data, made: EARLIER[how](data.made) } : data } as MessageEvent)
     return old
   } })
   const says = /worker\.js .*another version.*Copy dist\/worker\.js and dist\/data again, or empty the cache/
