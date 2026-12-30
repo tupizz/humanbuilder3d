@@ -20,6 +20,7 @@
  "src/motion/real/carry-put.test.ts": 148.5,
  "src/motion/real/people.test.ts": 147.6,
  "src/motion/real/near.test.ts": 144.1,
+ "src/three/offstage.test.ts": 140,
  "src/three/people-clothes.test.ts": 138.4,
  "src/three/people-colors.test.ts": 135,
  "src/motion/real/people-halt.test.ts": 133.5,
