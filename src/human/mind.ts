@@ -229,7 +229,7 @@ export class Mind {
         return (finish, fail) => {
           let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0, asked = 0, since = 0, idle = 0, calm = CALM, spot = [...placeOf(to)]
           const [still, each] = COASTS
-          const turn = (way: number) => { phase = 'turn'; asked = way; since = 0; say({ action: 'turn', heading: way }) }
+          const turn = (way: number) => { phase = 'turn'; asked = way; since = 0; say({ action: 'stop' }); say({ action: 'turn', heading: way }) }
           return () => {
             const goal = placeOf(to)
             if (Math.hypot(goal[0] - spot[0], goal[2] - spot[2]) > STIRS) { spot = [...goal]; calm = tries = 0 } else calm++
