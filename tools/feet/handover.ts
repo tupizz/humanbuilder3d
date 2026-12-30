@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
-const [out] = process.argv.slice(2), PICTURES = 14
+const [out] = process.argv.slice(2), PICTURES = 18
 mkdirSync(out, { recursive: true })
 const server = await createServer({ cacheDir: 'out/.vite-ring', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' })
 await server.listen()

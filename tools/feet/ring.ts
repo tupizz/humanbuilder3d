@@ -19,10 +19,13 @@ await Promise.all(Array.from({ length: COUNT }, (_, i) => {
   return people.add({ seed: 40 + i, height: 1.7 }, { at: [Math.sin(turn) * WIDE, 0, Math.cos(turn) * WIDE], facing: turn })
 }))
 
-let film: string[] | undefined, left = 0, done: ((pictures: string[]) => void) | undefined
+let film: string[] | undefined, left = 0, inside = false, done: ((pictures: string[]) => void) | undefined
 const draw = renderer.render.bind(renderer)
 renderer.render = (...all) => {
-  draw(...all)
+  // the shadow map is drawn by a render within the render: one picture
+  if (inside) return draw(...all)
+  inside = true
+  try { draw(...all) } finally { inside = false }
   if (!film || !left) return
   // a canvas can be read only right after it was drawn
   film.push(renderer.domElement.toDataURL())
@@ -30,6 +33,6 @@ renderer.render = (...all) => {
 }
 Object.assign(window, { RING: {
   ready: true,
-  /** So many pictures in a row: the last one before the cut, and those after it from a camera that stands still. */
+  /** So many pictures in a row from the cut on, by a camera that then stands still. */
   cut: (degrees: number, pictures: number) => new Promise<string[]>((yes) => { [film, left, done] = [[], pictures, yes]; from(degrees) }),
 } })
