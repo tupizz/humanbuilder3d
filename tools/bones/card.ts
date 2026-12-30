@@ -80,6 +80,8 @@ function tell({ run, commit, backend, asked, told: { counts, bytes, share }, pro
   if (share) console.log(`  shares of the hair    ${say(share)}`)
   if (problems.length) console.log(`  said: ${problems.slice(0, 4).join('\n        ')}`)
 }
+/** What the browser says, without the address of the canvas, which is another in every run. */
+const plain = (said: string): string => said.replace(/0x[0-9a-f]+/g, '')
 /** The pixels of a picture of `writePng`, which writes every row as it is, behind one byte. */
 function pixels(path: string): Buffer {
   const file = readFileSync(path), width = file.readUInt32BE(16), height = file.readUInt32BE(20), parts: Buffer[] = []
@@ -120,7 +122,7 @@ if (commit) {
     for (const was of before) {
       tell(was)
       tell(now)
-      const added = Object.entries(now.told.counts ?? {}).filter(([k, n]) => n.programs > was.told.counts![k].programs || n.shaders > was.told.counts![k].shaders || n.pipelines > was.told.counts![k].pipelines).map(([k]) => k), fresh = now.problems.filter((p) => !was.problems.includes(p))
+      const added = Object.entries(now.told.counts ?? {}).filter(([k, n]) => n.programs > was.told.counts![k].programs || n.shaders > was.told.counts![k].shaders || n.pipelines > was.told.counts![k].pipelines).map(([k]) => k), known = was.problems.map(plain), fresh = now.problems.filter((p) => !known.includes(plain(p)))
       if (now.told.counts) console.log(`  -> ${added.length ? `MORE PROGRAMS at: ${added.join(', ')}` : 'no program, shader or pipeline more at any step'}`)
       if (fresh.length) console.log(`  -> NEW COMPLAINTS: ${fresh.join('\n     ')}`)
       bad ||= added.length > 0 || fresh.length > 0
