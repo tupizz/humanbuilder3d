@@ -99,8 +99,8 @@ const stage = {
     const out: Record<string, string> = {}
     for (const [name, view] of Object.entries({ all, near })) {
       view()
-      people.step(0)
       draw()
+      people.step(0)
       out[name] = await shot()
     }
     return out

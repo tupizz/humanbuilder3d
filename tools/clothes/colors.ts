@@ -43,7 +43,8 @@ async function serve(commit: string) {
 async function read(browser: Browser, address: string, { how, card, name }: (typeof RUNS)[number]): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: 1 }), problems: string[] = []
   page.setDefaultTimeout(1_200_000)
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()) })
+  // reading a picture back holds the card up, and the browser says so
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver Message')) problems.push(m.text()) })
   page.on('pageerror', (e) => problems.push(e.message))
   await page.addInitScript(() => {
     const asked = ((globalThis as any).ASKED = { shaders: 0, pipelines: 0, sent: 0 })
