@@ -6,6 +6,7 @@ import { outfit } from '../clothes/outfit.ts'
 import { changePerson } from '../human/fields.ts'
 import { vertexNormals } from '../person/part.ts'
 import { createPerson, type Person } from '../person/person.ts'
+import { weightRange, withWeight } from '../person/range.ts'
 import { shapeWhole } from '../person/whole.ts'
 import { skinMesh } from '../render/bodyMesh.ts'
 import { clothe } from '../render/cloth.ts'
@@ -26,6 +27,24 @@ function foldedOver(drawn: Uint32Array, lay: Float32Array, N: Float32Array): num
     over += +(way.reduce((sum, n, k) => sum + n * (N[a * 3 + k] + N[b * 3 + k] + N[c * 3 + k]), 0) < 0)
   }
   return over
+}
+
+/** how many edges of the trousers are folded by more than 60 degrees, between the triangles that `one` draws; those under the shirt cannot be seen */
+function creases({ worn }: ReturnType<typeof made>, clothes: Float32Array): number {
+  const { shirt, trousers } = worn, lay = clothes.subarray(shirt.positions.length), across = new Map<string, number[]>()
+  let hem = Infinity, count = 0
+  for (let v = 1; v < shirt.outer * 3; v += 3) hem = Math.min(hem, clothes[v])
+  for (let t = 0; t < trousers.indices.length; t += 3) {
+    const corners = [...trousers.indices.subarray(t, t + 3)], [p, q, r] = corners.map((v) => lay.subarray(v * 3, v * 3 + 3))
+    if (corners.some((v) => v >= trousers.outer)) continue
+    const u = [0, 1, 2].map((k) => q[k] - p[k]), w = [0, 1, 2].map((k) => r[k] - p[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1, way = n.map((x) => x / l)
+    corners.forEach((a, k) => {
+      const b = corners[(k + 1) % 3], other = across.get(`${b},${a}`)
+      if (other && lay[a * 3 + 1] < hem + 0.05) count += +(other.reduce((sum, x, k) => sum + x * way[k], 0) < 0.5)
+      across.set(`${a},${b}`, way)
+    })
+  }
+  return count
 }
 
 /** One worker makes the clothes, and while somebody is changed another one only stretches them. */
@@ -54,5 +73,11 @@ describe('the clothes of somebody who was changed, by the second worker', () => 
       const over = (indices: Uint32Array, lay: Float32Array) => foldedOver(indices, lay.subarray(from), N)
       expect(over(drawn, nearly)).toBeLessThanOrEqual(Math.max(over(whole.drawn, nearly), over(drawn, exactly)))
     }))
+  })
+
+  it.each([['thin', 'heavy', 0, 1], ['heavy', 'thin', 1, 0]] as const)('are no more creased between the legs than what somebody really wears, from %s to %s', (_, __, from, to) => {
+    const [low, high] = weightRange(first.person), at = (t: number) => made(withWeight(first.person, low + (0.1 + 0.8 * t) * (high - low))), one = at(from), exact = at(to)
+    const near = nearby(data, base, plan, hold(one.person, one.shape, {} as Parameters<typeof hold>[2], one.worn), exact.person, ends)
+    expect(creases(one, near.clothes!)).toBeLessThanOrEqual(1.5 * creases(exact, joined(exact)))
   })
 })
