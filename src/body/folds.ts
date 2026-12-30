@@ -113,7 +113,8 @@ function hear({ parent, bone, fixed, rest, special }: FoldData, turns: Quat[], o
   const joints = parent.length
   if (placed.length < joints * 9) placed = new Float64Array(joints * 9)
   for (let j = 0; j < joints; j++) {
-    const [x, y, z, w] = turns[bone[j]]
+    // taken out one by one: four at a time makes an object of each
+    const turn = turns[bone[j]], x = turn[0], y = turn[1], z = turn[2], w = turn[3]
     local[0] = 1 - 2 * (y * y + z * z)
     local[1] = 2 * (x * y - z * w)
     local[2] = 2 * (x * z + y * w)

@@ -210,7 +210,7 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     const wanted = new Uint8Array(count)
     for (const list of vertices) for (let i = 0; i < list.length; i++) wanted[list[i]] = 1
     faces = sorted(joined, folds, area, wanted)
-    const read = wanted.slice(), { corners, inside } = faces
+    const read = wanted.slice(), { corners, inside } = faces, { moved } = folds
     // its normal takes the neighbors of a vertex, and evening out a shoulder takes all of it
     for (const list of [corners, faces.read]) for (let i = 0; i < list.length; i++) read[list[i] / 3] = 1
     for (let i = 0; i < area.read.length; i++) read[area.read[i]] = 1
@@ -220,22 +220,22 @@ export function mixer(joined: JoinedPerson, rest: Vec3[], folds: FoldData, scale
     own = Object.fromEntries(names.map((n) => [n, partOf(shapes[n], keep)]))
     breathing = Uint32Array.from(new Set(names.flatMap((n) => [...own[n].ids])))
     still = new Float32Array(breathing.length * 6)
-    const [turned, evened, folds3, beside, lit] = [0, 0, 0, 0, 0].map(() => new Uint8Array(count))
-    for (let i = 0; i < faces.read.length; i++) turned[faces.read[i] / 3] = 1
-    for (let i = 0; i < area.read.length; i++) turned[area.read[i]] = 1
-    blended = listed(turned)
-    for (const list of [area.read, ...bared.knees.map((k) => k.vertex)]) for (let i = 0; i < list.length; i++) evened[list[i]] = 1
+    const marks = () => new Uint8Array(count), carried = marks(), even = marks(), bends = marks(), resting = marks(), lit = marks()
+    for (let i = 0; i < faces.read.length; i++) carried[faces.read[i] / 3] = 1
+    for (let i = 0; i < area.read.length; i++) carried[area.read[i]] = 1
+    for (const list of [area.read, ...bared.knees.map((k) => k.vertex)]) for (let i = 0; i < list.length; i++) even[list[i]] = 1
     for (let i = 0; i < inside; i++) lit[corners[i] / 3] = 1
-    for (let v = 0; v < count; v++) if (keep[v] && !evened[v]) (folds.moved[v] ? folds3 : beside)[v] = 1
+    for (let v = 0; v < count; v++) if (keep[v] && !even[v]) (moved[v] ? bends : resting)[v] = 1
     // a breath is added to what is there, so that has to be laid anew each time
     for (let i = 0; i < breathing.length; i++) {
       const v = breathing[i]
       lit[v] = 1
-      if (beside[v]) (beside[v] = 0), (folds3[v] = 1)
+      if (resting[v]) (resting[v] = 0), (bends[v] = 1)
     }
-    led = listed(evened, 3)
-    loose = listed(folds3, 3)
-    firm = listed(beside, 3)
+    blended = listed(carried)
+    led = listed(even, 3)
+    loose = listed(bends, 3)
+    firm = listed(resting, 3)
     written = listed(lit, 3)
     folded = folding(count)
     others = folding(count)
