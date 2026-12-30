@@ -12,7 +12,7 @@ import { Column, isFlat, isRope } from '../src/hair/strand.ts'
 import type { Picture } from './preview/raster.ts'
 
 export interface Solid { positions: Float32Array; indices: Uint32Array; normals: Float32Array; colors: Float32Array; stubble?: Float32Array; cavity?: Float32Array }
-export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back'; skull?: Skull }
+export interface View { target: [number, number, number]; span: number; azimuth: number; elevation?: number; light?: 'studio' | 'side' | 'back'; skull?: Skull; /** metres a pixel spans for the choice of the locks alone, to see other hair at the same size */ pixel?: number; /** cells across the map of the shadows: a small picture needs few */ map?: number }
 
 type V = [number, number, number]
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -190,7 +190,7 @@ function raster(positions: Float32Array, indices: Uint32Array, eye: Eye, w: numb
   return { X, Y }
 }
 
-export function picture(solids: Solid[], hair: HairData | undefined, view: View, width: number, height: number, ss = 3): Picture & { lightness: number[] } {
+export function picture(solids: Solid[], hair: HairData | undefined, view: View, width: number, height: number, ss = 3): Picture & { lightness: number[]; /** the share of each pixel that hair of the head fills */ filled: Float32Array } {
   atlas ??= lockAtlas()
   const w = width * ss, h = height * ss
   const tan = Math.tan((LENS.face * Math.PI) / 360)
@@ -206,14 +206,14 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
   const panes = WINDOWS.map((w) => ({ at: along(w), light: linear(w.color, 0.64 * windowLight(w)) }))
   const middle = shown(BACKDROP.middle), corner = shown(BACKDROP.corner)
   const parts = hair ? (['head', 'brows', 'lashes', 'beard'] as const).map((name) => {
-    const { share, wide } = farOf[name](view.span / height), whole = hair.parts[name]
+    const { share, wide } = farOf[name](view.pixel ?? view.span / height), whole = hair.parts[name]
     return { name, wide, soft: softEnds(hair.spec, name), firm: firmAt(hair.spec, name, wide), ribbons: { ...whole, indices: whole.indices.subarray(0, drawnAt(whole, share)) }, color: hair.colors[name] }
   }).filter((p) => p.ribbons.indices.length) : []
 
   const shades = parts.map((p) => shadeOf(p.name, hair!.spec))
   const greys = parts.map((p) => greyOf(p.name, hair!.spec, hair!.spec.grey))
   // Shadow of everything on the skin; of the hair where it covers more than the page lets through.
-  const S = 1200, span = Math.max(0.45, view.span * 1.2)
+  const S = view.map ?? 1200, span = Math.max(0.45, view.span * 1.2)
   const lamp = eyeAt([view.target[0] + L[0] * 2, view.target[1] + L[1] * 2, view.target[2] + L[2] * 2], view.target, S / span, true)
   const solidMap = new Float32Array(S * S).fill(Infinity), hairMap = new Float32Array(S * S).fill(Infinity)
   for (const s of solids) raster(s.positions, s.indices, lamp, S, S, solidMap, (i, _t, _u, _v, z) => (solidMap[i] = z))
@@ -364,5 +364,5 @@ export function picture(solids: Solid[], hair: HairData | undefined, view: View,
     const y = dot(linear((rgb[i * 3] << 16) | (rgb[i * 3 + 1] << 8) | rgb[i * 3 + 2]), [0.2126, 0.7152, 0.0722])
     lightness.push(y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y)
   })
-  return { width, height, rgb, lightness }
+  return { width, height, rgb, lightness, filled: Float32Array.from(covered, (n) => n / (ss * ss)) }
 }
