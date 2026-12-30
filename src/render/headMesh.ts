@@ -4,6 +4,7 @@ import { neckMoves, neckNormals, readByNeck, type NeckPlan } from '../person/joi
 import type { Whole } from '../person/whole.ts'
 import type { SkinMesh } from './bodyMesh.ts'
 import { thinned } from '../levels/thin.ts'
+import { boned } from './boned.ts'
 import { stacked, type Level } from './levels.ts'
 import type { Lidded } from './lidded.ts'
 
@@ -28,8 +29,7 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
   const indices = Uint32Array.from(plan.indices.filter((_, i) => !covered?.[plan.of[(i / 3) | 0]])), show = stacked(geometry, [indices, ...ontos.map((onto) => thinned(indices, onto))].map((list) => [list]))
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-  geometry.setAttribute('skinIndex', new THREE.Uint32BufferAttribute(plan.skinIndex, 4))
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(plan.skinWeight, 4))
+  boned(geometry, plan.skinIndex, plan.skinWeight)
   for (const [name, [values, size]] of Object.entries(attributes)) geometry.setAttribute(name, new THREE.BufferAttribute(values, size))
   const live = new THREE.InterleavedBuffer(new Float32Array(count * 6), 6)
   live.setUsage(THREE.DynamicDrawUsage)
