@@ -12,7 +12,8 @@ import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
 import type { Part } from '../head/parts.ts'
 import { paintSkin, paintWhole, type SkinPaint } from '../skin/paint.ts'
 import type { Outfit } from '../clothes/outfit.ts'
-import type { Surface } from '../hair/surface.ts'
+import { CUTOFF } from '../clothes/shirt.ts'
+import { joined, type Ground, type Surface } from '../hair/surface.ts'
 import { fitNeck, neckNormals, placed, placeHead, wearHead, type JoinedPerson, type NeckPlan } from './join.ts'
 import { learnedMeasures } from './learned.ts'
 import { vertexNormals } from './part.ts'
@@ -121,30 +122,28 @@ function roundLip(base: Base, plan: NeckPlan, { landmarks: { sto, li, ch } }: He
 export interface LidMoves { position: Record<Lid, Float32Array>; normal: Record<Lid, Float32Array> }
 
 /** What the hair rests on: the skin of the head as it is worn, the body below it, and the shirt over that. */
-export function underHair(plan: NeckPlan, { body, worn }: Shape, outfit?: Outfit): Surface {
+export function underHair(plan: NeckPlan, { body, worn }: Shape, outfit?: Outfit): Ground {
   const layers = [
     { ...body, indices: body.indices.filter((_, i) => !plan.hidden[(i / 3) | 0] && !outfit?.shirt.hidden[(i / 3) | 0]) },
     { ...worn, indices: plan.indices },
     ...(outfit ? [outside(outfit)] : []),
   ]
-  const count = layers.reduce((sum, l) => sum + l.positions.length, 0), all: Surface = { positions: new Float32Array(count), normals: new Float32Array(count), indices: new Uint32Array(layers.reduce((sum, l) => sum + l.indices.length, 0)) }
-  let first = 0, at = 0
-  for (const { positions, normals, indices } of layers) {
-    all.positions.set(positions, first)
-    all.normals.set(normals, first)
-    indices.forEach((v, i) => (all.indices[at + i] = v + first / 3))
-    first += positions.length
-    at += indices.length
-  }
-  return all
+  return { ...joined(layers), lip: outfit && lip(outfit) }
 }
 
-/** The side of the shirt that is seen, lifted by the thickness of the cloth. */
+/** The side of the shirt that is seen, lifted by the thickness of the cloth, and round the neck by the band that lies on it: left out, hair would rest inside the collar and come out of it further on. */
 function outside({ shirt }: Outfit): Surface {
   const count = shirt.outer, positions = shirt.positions.slice(0, count * 3), indices = shirt.indices.filter((_, i) => { const t = i - (i % 3); return [0, 1, 2].every((k) => shirt.indices[t + k] < count) }), normals = vertexNormals(positions, indices)
-  return { positions: positions.map((p, i) => p + THICK * normals[i]), normals, indices }
+  return { positions: positions.map((p, i) => p + (THICK + CUTOFF.proud * shirt.band[(i / 3) | 0]) * normals[i]), normals, indices }
 }
 const THICK = 0.0015
+
+/** The edge of the band round the neck, over which its cloth is folded in: it stands nearer to the neck than the rest, and looks towards it on the inside. */
+function lip({ shirt: { positions, indices, band, outer, turnedIn } }: Outfit): Surface {
+  const edge = (v: number) => v >= outer && band[v] === 1, folded = (v: number) => turnedIn.inward[v - outer] > -0.9 * CUTOFF.proud
+  const kept = indices.filter((_, i) => { const t = i - (i % 3), v = [indices[t], indices[t + 1], indices[t + 2]]; return v.every(edge) && v.some(folded) }), normals = vertexNormals(positions, kept)
+  return { positions: positions.map((p, i) => p + THICK * (normals[i] || 0)), normals, indices: kept }
+}
 
 /** A ribbon is a row of pairs of points from the root down, each tied by triangles to the next. */
 function fade({ on, share }: Roots, positions: Float32Array, indices: Uint32Array, fades: number): void {

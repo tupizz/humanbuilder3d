@@ -15,7 +15,7 @@ import { nape, scalpOf } from './scalp.ts'
 import { spotsOf } from './shelter.ts'
 import { hairSpec, type HairSpec } from './spec.ts'
 import type { Strand } from './strand.ts'
-import { CELL, distanceField, scatter, type Surface } from './surface.ts'
+import { CELL, closeTo, distanceField, scatter, type Close, type Ground, type Surface } from './surface.ts'
 
 export interface HairData {
   spec: HairSpec
@@ -47,7 +47,7 @@ export function lashesOn(person: Person, head: Head): Ribbons {
 /** how far the grid goes on behind the back, metres: beyond it nothing is near enough to touch */
 const ROOM = 0.015
 
-export function buildHair(person: Person, head: Head, body: Surface): HairData {
+export function buildHair(person: Person, head: Head, body: Ground): HairData {
   const spec = hairSpec(person)
   const measures = measure(person)
   const at = placesOf(head)
@@ -62,6 +62,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
   if (long) for (let i = 0, P = body.positions; i < P.length; i += 3) if (P[i + 2] < back && P[i + 1] > low && Math.abs(P[i]) < 0.24) back = P[i + 2]
   const field = distanceField(body, [-0.24, low, rear - CELL * Math.ceil((rear + ROOM - back) / CELL)], [0.24, oy + 0.21, at.origin[2] + 0.2])
 
+  let touch: Close | undefined
   const scalpSkin = scatter(skin, (c, t) => {
     return !at.isEar(at.indices[t * 3]) && scalp.inside(scalp.local(c)) > -6
   })
@@ -73,7 +74,7 @@ export function buildHair(person: Person, head: Head, body: Surface): HairData {
     const q = scalp.local(c)
     return !at.isEar(at.indices[t * 3]) && Math.abs(q[0]) > 40 && Math.abs(scalp.inside(q)) < 26
   })
-  const grown = growHead({ at, spec, scalp, field, skin: scalpSkin, edge, ear, seed: person.seed })
+  const grown = growHead({ at, spec, scalp, field, close: () => (touch ??= closeTo(body, at.ear.bottom, low)), skin: scalpSkin, edge, ear, seed: person.seed })
   const strands = {
     head: grown,
     brows: brows(at, spec, person.seed, normals),

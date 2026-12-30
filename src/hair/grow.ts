@@ -4,7 +4,7 @@ import { add, clamp, cross, distance, dot, lerp, nearest, normalize, scale, smoo
 import { createRng, type Rng } from '../person/rng.ts'
 import { paleness } from './color.ts'
 import { Column, type Strand } from './strand.ts'
-import type { Field, Root } from './surface.ts'
+import type { Close, Field, Root } from './surface.ts'
 import { before, island, nape, planted, shavedShare, temple, whisker, type Scalp } from './scalp.ts'
 import type { HairSpec } from './spec.ts'
 import type { Places } from './places.ts'
@@ -14,6 +14,8 @@ export interface Growth {
   spec: HairSpec
   scalp: Scalp
   field: Field
+  /** the same skin and cloth by their triangles, for the few that are laid on them one by one */
+  close: () => Close
   /** the skin that grows hair, and the band along its edge; areas in m2 */
   skin: Patch
   edge: Patch
@@ -772,6 +774,43 @@ function relax(points: V3[], field: Field, height: number) {
   }
 }
 
+/** metres that the middle of a rope lies over skin and cloth, and from one place to the next where it is laid on them */
+const LIES = 0.0025, STEP = 0.005
+
+/** A rope laid on collar and shoulder as they really are. The grid does not know the gap between neck and collar, and from one point to the next a rope runs straight: it went through the edge and came out of the cloth further on. One that has fallen in behind the collar ends there. */
+function draped(points: V3[], field: Field, close: Close, below: number): V3[] {
+  const out = points.slice(0, 3)
+  // What is lifted carries the rest along, so that it slides on over the cloth and does not head into it again.
+  let by: V3 = [0, 0, 0], last = out[2], high = 0
+  for (let i = 3; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], steps = Math.max(1, Math.ceil(distance(a, b) / STEP))
+    for (let k = 1; k <= steps; k++) {
+      let p = add(lerpTo(a, b, k / steps), by), lies = false
+      if (p[1] < below && field.distance(p[0], p[1], p[2]) < 0.012) {
+        const met = close.over(p), way = high > 0 && (met?.height ?? STEP) > 0 && high + (met?.height ?? STEP) > distance(last, p) ? 0 : close.through(last, p)
+        high = met?.height ?? STEP
+        if (way > 0) return out
+        // Lifted off what it went into, however deep; beside the skin behind the collar it stays where it is.
+        lies = met !== undefined && (way < 0 || met.height >= 0) && met.height < LIES
+        if (lies && last !== out[out.length - 1]) out.push(last)
+        // Out of the shoulder it may come up into the collar that stands on it, and the other way round.
+        for (let more = lies ? met : undefined, tries = 0; more && more.height < LIES - 1e-4; more = close.over(p), tries++) {
+          // Wedged between the two it would go through one of them, and ends there.
+          if (tries === 6) return out
+          const lift = scale(more.out, LIES - more.height)
+          p = add(p, lift)
+          by = add(by, lift)
+          high = LIES
+        }
+        if (lies && close.through(last, p)) return out
+      } else high = 0
+      if (lies || k === steps) out.push(p)
+      last = p
+    }
+  }
+  return out
+}
+
 /** Takes the kinks out of a path that met neck or shoulder. */
 function smooth(points: V3[]) {
   for (let pass = 0; pass < 2; pass++) for (let i = 2; i < points.length - 1; i++) {
@@ -851,7 +890,7 @@ function growRopes(g: Growth): Strand[] {
     const fall = (forward: boolean) => {
       const points = hang(g, root, length, 3 + (locs ? 6 : 11) * rank, Math.max(4, Math.round(length / 15)), turn, forward)
       smooth(points)
-      for (let i = 1; i < points.length; i++) field.clear(points[i], 0.0025)
+      for (let i = 1; i < points.length; i++) field.clear(points[i], LIES)
       return points
     }
     let points = fall(forward)
@@ -870,6 +909,7 @@ function growRopes(g: Growth): Strand[] {
     // One alone on the temple belongs to nothing.
     if (short && q[1] < 82 && q[2] > 15 && overFace(g, points)) continue
     if (!short && (overFace(g, points) || (locs && q[1] < 75 && overEar(g, points)))) continue
+    if (!short) points = draped(points, field, g.close(), at.ear.bottom)
     const width = (short ? 7.5 : locs ? 9 : 7) * (locs && !short ? 0.7 + 0.6 * random.next() : 0.85 + 0.3 * random.next())
     if (locs) {
       // Close points at the tip, to round it, and at the root of a long one.

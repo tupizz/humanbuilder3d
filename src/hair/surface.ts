@@ -1,8 +1,23 @@
 // The skin that hair grows on and lies against: points drawn over triangles, and a distance grid for collision.
-import type { V3 } from '../head/math.ts'
+import { clamp, cross, dot, normalize, sub, type V3 } from '../head/math.ts'
 import type { Rng } from '../person/rng.ts'
 
 export interface Surface { positions: Float32Array; normals: Float32Array; indices: Uint32Array }
+/** What hair rests on. The fold at the edge of a collar is thinner than the cells of the grid, where hair would fall through both its sides, so it is told apart. */
+export interface Ground extends Surface { lip?: Surface }
+
+export function joined(layers: Surface[]): Surface {
+  const count = layers.reduce((sum, l) => sum + l.positions.length, 0), all: Surface = { positions: new Float32Array(count), normals: new Float32Array(count), indices: new Uint32Array(layers.reduce((sum, l) => sum + l.indices.length, 0)) }
+  let first = 0, at = 0
+  for (const { positions, normals, indices } of layers) {
+    all.positions.set(positions, first)
+    all.normals.set(normals, first)
+    indices.forEach((v, i) => (all.indices[at + i] = v + first / 3))
+    first += positions.length
+    at += indices.length
+  }
+  return all
+}
 
 export interface Root { p: V3; n: V3; triangle: number }
 
@@ -152,4 +167,68 @@ export function distanceField(mesh: Surface, min: V3, max: V3): Field {
     return moved
   }
   return { distance, clear, normal }
+}
+
+/** metres from a point to the farthest surface that `closeTo` still finds */
+const NEAR = 0.006
+
+export interface Close {
+  /** how far a point lies over the surface nearest to it, negative below it, and the way out; nothing where none is near */
+  over(p: V3): { height: number; out: V3 } | undefined
+  /** which way a short line goes through the surface first: 1 out of it, -1 into it, 0 not at all */
+  through(a: V3, b: V3): number
+}
+
+/** The triangles themselves between two heights, for what is laid on them: the grid has cells wider than the gap between neck and collar, and knows no cloth there. */
+export function closeTo(ground: Ground, below: number, above: number): Close {
+  const { positions: P, normals: N, indices: I } = ground.lip ? joined([ground, ground.lip]) : ground
+  const cells = new Map<number, number[]>(), at = (v: number) => Math.floor(v / NEAR) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z
+  /** of each triangle: where it starts in the list, a corner, two sides, and a ball round it */
+  const corners: number[] = [], shape: number[] = []
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, high = Math.max(P[a + 1], P[b + 1], P[c + 1])
+    if (Math.min(P[a + 1], P[b + 1], P[c + 1]) > below || high < above) continue
+    const x = (P[a] + P[b] + P[c]) / 3, y = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3, n = corners.length
+    corners.push(t)
+    shape.push(P[a], P[a + 1], P[a + 2], P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2], P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2], x, y, z, Math.max(...[a, b, c].map((v) => Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z))))
+    // Filed in every cell from which it is within reach, so that a point looks into its own cell alone.
+    const lo = [0, 1, 2].map((k) => at(Math.min(P[a + k], P[b + k], P[c + k]) - NEAR)), hi = [0, 1, 2].map((k) => at(Math.max(P[a + k], P[b + k], P[c + k]) + NEAR))
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = key(x, y, z), held = cells.get(k); if (held) held.push(n); else cells.set(k, [n]) }
+  }
+  const S = Float64Array.from(shape), around = (x: number, y: number, z: number) => cells.get(key(at(x), at(y), at(z))) ?? []
+  const over = ([x, y, z]: V3) => {
+    let least = NEAR, best = -1, u = 0, v = 0
+    for (const n of around(x, y, z)) {
+      const s = n * 13, far = least + S[s + 12], cx = x - S[s + 9], cy = y - S[s + 10], cz = z - S[s + 11]
+      if (cx * cx + cy * cy + cz * cz > far * far) continue
+      const ex = S[s + 3], ey = S[s + 4], ez = S[s + 5], fx = S[s + 6], fy = S[s + 7], fz = S[s + 8], dx = x - S[s], dy = y - S[s + 1], dz = z - S[s + 2]
+      const ee = ex * ex + ey * ey + ez * ez, ef = ex * fx + ey * fy + ez * fz, ff = fx * fx + fy * fy + fz * fz, de = dx * ex + dy * ey + dz * ez, df = dx * fx + dy * fy + dz * fz, all = ee * ff - ef * ef
+      const off = (i: number, j: number) => Math.hypot(dx - i * ex - j * fx, dy - i * ey - j * fy, dz - i * ez - j * fz)
+      let i = (ff * de - ef * df) / all, j = (ee * df - ef * de) / all, d: number
+      if (i >= 0 && j >= 0 && i + j <= 1) d = off(i, j)
+      else {
+        // the nearest place on its three sides
+        const a = clamp(de / ee, 0, 1), b = clamp(df / ff, 0, 1), c = clamp((df - de - ef + ee) / (ee - 2 * ef + ff), 0, 1), da = off(a, 0), db = off(0, b), dc = off(1 - c, c)
+        d = Math.min(da, db, dc)
+        ;[i, j] = d === da ? [a, 0] : d === db ? [0, b] : [1 - c, c]
+      }
+      if (d < least) (least = d), (best = n), (u = i), (v = j)
+    }
+    if (best < 0) return
+    const t = corners[best], s = best * 13, w = 1 - u - v, a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3
+    const out = normalize([0, 1, 2].map((k) => w * N[a + k] + u * N[b + k] + v * N[c + k]) as V3)
+    const side = [x, y, z].reduce((sum, p, k) => sum + (p - S[s + k] - u * S[s + 3 + k] - v * S[s + 6 + k]) * out[k], 0)
+    return { height: least * Math.sign(side), out }
+  }
+  const through = (a: V3, b: V3) => {
+    const d = sub(b, a)
+    let first = Infinity, way = 0
+    for (const n of around((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)) {
+      const o = n * 13, e: V3 = [S[o + 3], S[o + 4], S[o + 5]], f: V3 = [S[o + 6], S[o + 7], S[o + 8]], s: V3 = [a[0] - S[o], a[1] - S[o + 1], a[2] - S[o + 2]]
+      const h = cross(d, f), g = cross(s, e), det = dot(e, h), u = dot(s, h) / det, v = dot(d, g) / det, w = dot(f, g) / det
+      if (u >= 0 && v >= 0 && u + v <= 1 && w >= 0 && w <= 1 && w < first) (first = w), (way = det > 0 ? -1 : 1)
+    }
+    return way
+  }
+  return { over, through }
 }
