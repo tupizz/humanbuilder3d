@@ -169,6 +169,11 @@ test.each([1, 3, 7])('somebody of seed %i who turns a little further than their 
   measured([seed, {}], (m, _, end) => end(m.do('turn', { to: 1.6045 })))
 })
 
+// somebody told to face the way they already almost faced stood still, and the turn never ended
+test.each([[1, 0.055], [3, -0.055], [7, 0.066]])('somebody of seed %i who stands and is told to turn by %f does it', (seed, to) => {
+  measured([seed, {}], (m, _, end) => (end(m.do('turn', { to })), expect(Math.abs(m.facing - to)).toBeLessThan(0.05)))
+})
+
 test('the hips of somebody who stops a run they have only just begun do not drop', () => {
   // the heel left behind was held at 75 degrees, and the hips fell by 3 cm in one tick to reach it
   expect(measured([128, {}], (m, wait) => { m.do('run', {}); wait(2.5); m.do('stop', {}); wait(2) }).falls).toBeLessThan(10)

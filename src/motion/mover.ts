@@ -741,13 +741,13 @@ export class Mover {
   /** Decides when somebody standing should start to move. */
   private start() {
     const turned = wrap(this.goal.heading - this.heading)
-    const wantsMove = this.goal.speed > 0 || Math.abs(turned) > 4 * deg
+    const wantsMove = this.goal.speed > 0 || Math.abs(turned) > SQUARE
     if (!wantsMove || this.crouch.x > 0.02 || this.feet.l.next || this.feet.r.next) return
     const spot = this.ask.face !== undefined && this.goal.speed <= 0
     // the foot on the side of the turn leads; otherwise the one that carries less
     const { l: { current: a }, r: { current: b } } = this.feet
     const onLeft = (this.cop[0] - (a.x + b.x) / 2) * Math.cos(this.heading) - (this.cop[1] - (a.z + b.z) / 2) * Math.sin(this.heading) > 0
-    let lead: Side = Math.abs(turned) > 4 * deg ? (turned > 0 ? 'l' : 'r') : onLeft ? 'r' : 'l'
+    let lead: Side = Math.abs(turned) > SQUARE ? (turned > 0 ? 'l' : 'r') : onLeft ? 'r' : 'l'
     const way = this.ask.turn
     if (spot && way?.first === 'far') lead = other(lead)
     // resting on that foot, the other one is free to go first
