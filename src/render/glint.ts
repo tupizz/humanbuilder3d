@@ -21,12 +21,11 @@ const RIVAL = 0.7
 const FRONT = -0.35, BEHIND = -0.65
 /** What shades an eye is looked for from here on, meters: the nose, a brow or the hair hides a lamp from a point of the eye, not the window from all of it. */
 const CLEAR = 0.35
-
-/** the smallest half of a window that has a size: a smaller one would flicker */
+/** The smallest half of a window that has a size: a smaller one would flicker. */
 const LEAST = 0.05
-
-const RAD = Math.PI / 180, LOWER = ((KEY.up - PANE) * RAD) / Math.sin(2 * KEY.up * RAD)
-const here = new THREE.Vector3(), there = new THREE.Vector3(), aim = new THREE.Vector3(), ahead = new THREE.Vector3()
+/** The lids hide what comes from high up or from below, so a window stands nearer to the horizon than its lamp: by this much times the sine of twice the height, radians. The key of the studio comes down to `PANE`. */
+const LOWER = THREE.MathUtils.degToRad(KEY.up - PANE) / Math.sin(2 * THREE.MathUtils.degToRad(KEY.up))
+const here = new THREE.Vector3(), there = new THREE.Vector3(), aim = new THREE.Vector3(), axis = new THREE.Vector3()
 
 /** How far a lamp with a place shines, as three.js has it. */
 function fades(far: number, { distance, decay }: THREE.PointLight | THREE.SpotLight): number {
@@ -67,11 +66,12 @@ class Glint {
       there.divideScalar(far || 1)
       if (light instanceof THREE.RectAreaLight) {
         // it shines along its own -Z
-        strength *= (Math.max(0, aim.setFromMatrixColumn(light.matrixWorld, 2).normalize().dot(there)) * light.width * light.height) / far ** 2
-        half.set(Math.max(LEAST, light.width / 2 / far), Math.max(LEAST, light.height / 2 / far))
+        const off = Math.max(far, 0.1)
+        strength *= (Math.max(0, aim.setFromMatrixColumn(light.matrixWorld, 2).normalize().dot(there)) * light.width * light.height) / off ** 2
+        half.set(Math.max(LEAST, light.width / 2 / off), Math.max(LEAST, light.height / 2 / off))
       } else strength *= fades(far, light as THREE.PointLight | THREE.SpotLight)
       if (light instanceof THREE.SpotLight) {
-        const axis = aim.setFromMatrixPosition(light.matrixWorld).sub(ahead.setFromMatrixPosition(light.target.matrixWorld)).normalize()
+        axis.setFromMatrixPosition(light.matrixWorld).sub(aim.setFromMatrixPosition(light.target.matrixWorld)).normalize()
         strength *= THREE.MathUtils.smoothstep(axis.dot(there), Math.cos(light.angle), Math.cos(light.angle * (1 - light.penumbra)))
       }
     }
@@ -80,16 +80,16 @@ class Glint {
     // the same light out of a smaller window is brighter
     this.bright.value = (strength * SHARE * HALF[0] * HALF[1]) / (half.x * half.y)
     // the head bears the eye, which itself turns to and fro
-    const front = ahead.setFromMatrixColumn((eye.parent ?? eye).matrixWorld, 2).normalize().dot(there)
+    const front = aim.setFromMatrixColumn((eye.parent ?? eye).matrixWorld, 2).normalize().dot(there)
     this.weight.value = strength * (0.2126 * r + 0.7152 * g + 0.0722 * b) * THREE.MathUtils.smoothstep(front, BEHIND, FRONT)
-    // The lids hide what comes from high up or from below, so its window stands nearer to the horizon; straight above there is no lower side to go to.
-    const up = Math.asin(THREE.MathUtils.clamp(there.y, -1, 1)), pane = up - LOWER * Math.sin(2 * up), level = Math.hypot(there.x, there.z), [x, z] = level > 1e-6 ? [there.x / level, there.z / level] : [0, 1], c = Math.cos(pane), s = Math.sin(pane)
-    const ways = this.ways.map(({ value }) => value)
-    ways[0].set(x * c, s, z * c)
-    ways[1].set(z, 0, -x)
-    ways[2].set(-x * s, c, -z * s)
-    if (mirrored.get(light)) for (const [k, way] of ways.entries()) {
-      way.sub(aim.set(...STUDIO[k]).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rigTurn.value))
+    // straight above and below there is no side to lower it to
+    const up = Math.asin(THREE.MathUtils.clamp(there.y, -1, 1)), pane = up - LOWER * Math.sin(2 * up), c = Math.cos(pane), s = Math.sin(pane)
+    const level = Math.hypot(there.x, there.z), x = level > 1e-6 ? there.x / level : 0, z = level > 1e-6 ? there.z / level : 1
+    this.ways[0].value.set(x * c, s, z * c)
+    this.ways[1].value.set(z, 0, -x)
+    this.ways[2].value.set(-x * s, c, -z * s)
+    if (mirrored.get(light)) for (let k = 0; k < 3; k++) {
+      const way = this.ways[k].value.sub(aim.fromArray(STUDIO[k]).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rigTurn.value))
       if (way.length() < 1e-6) way.set(0, 0, 0)
     }
   }
@@ -114,6 +114,7 @@ class Glint {
     return shadowNode.setupShadowFilter(builder, { filterFn, depthTexture: map, shadowCoord, shadow, depthLayer: shadowNode.depthLayer }).toVar() as unknown as F
   }
 }
+
 /** What three.js has around a shadow map, for a lamp of any kind. */
 interface Shadowed {
   depthLayer: number
