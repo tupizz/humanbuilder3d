@@ -16,7 +16,7 @@ try {
   const problems: string[] = []
   page.on('pageerror', (e) => problems.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
-  await page.goto(`${server.resolvedUrls!.local[0]}?view=person&s=4&sx=0&a=30&hr.type=wavy&hr.length=long`)
+  await page.goto(`${server.resolvedUrls!.local[0]}demo?view=person&s=4&sx=0&a=30&hr.type=wavy&hr.length=long`)
   await page.waitForFunction('window.HAIR === true', undefined, { timeout: 120000 })
   const choice = (label: string) => page.getByRole('combobox', { name: label, exact: true })
   const seen = async (step: string, ok: boolean, more: object = {}) => {
