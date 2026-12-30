@@ -4,6 +4,7 @@ import { bone } from '../body/skeleton.ts'
 import type { Measures } from '../person/measure.ts'
 import { COVER, Column, isFlat, isRope, repeats, type Strand } from './strand.ts'
 import { sheltered, type Spot } from './shelter.ts'
+import { hiding } from './hiding.ts'
 import type { Field } from './surface.ts'
 
 export interface Ribbons {
@@ -138,6 +139,8 @@ export interface RibbonOptions {
   taut?: number
   /** the first locks of the list cover the whole head by themselves, its fine edge too */
   covers?: boolean
+  /** the middle of a head whose hair lies close to it: the first locks of the list are those that hide most of the skin, seen from all around */
+  hides?: V3
   /** where the ears are that the hair hangs over: what all of it hides, any start of the list hides too */
   ears?: Spot[]
   /** triangles it may have at most; past that it loses strands and the others grow as much wider */
@@ -228,10 +231,10 @@ const AROUND = 0.012, TOGETHER = 0.7
 const LINED = 0.25
 
 /** Every part of the list holds a fair share of the locks, those along the hairline all early, lower lashes and the single hairs of the head last, so that drawing only its start thins the hair evenly. Ropes come before all, then stubble. */
-function fair(strands: Strand[], mixed: boolean, covers: boolean): Strand[] {
-  const early = covers ? covering(strands) : undefined
+function fair(strands: Strand[], cost: (i: number) => number, mixed: boolean, covers: boolean, hides?: V3): number[] {
+  const early = hides ? hiding(strands, cost, hides) : covers ? covering(strands) : undefined
   const turn = (i: number) => (early?.get(i) ?? (i * 0.6180339887) % 1) * (strands[i].lines ? LINED : 1)
-  return strands.map((s, i) => ({ s, at: turn(i) + (s.edge ? s.edge[0] % 2 : (s.column === Column.hair || s.column === Column.fringe) && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.s)
+  return strands.map((s, i) => ({ i, at: turn(i) + (s.edge ? s.edge[0] % 2 : (s.column === Column.hair || s.column === Column.fringe) && !mixed ? 1 : isRope(s.column) ? -2 : isFlat(s.column) ? -1 : 0) })).sort((a, b) => a.at - b.at).map((e) => e.i)
 }
 
 /** Which strands stay, and how much wider, so that they are `most` triangles together; none if all fit. Locks and single hairs lose the same share, ropes and stubble nothing. */
@@ -265,8 +268,10 @@ function covering(strands: Strand[]): Map<number, number> {
   return turns
 }
 
-export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, combed = false, loose = false, dull, taut = 0, covers = false, ears, most = Infinity }: RibbonOptions): Ribbons {
-  let strands = fair(grown, mixed, covers), turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
+export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.0005, mixed = false, sleek = false, combed = false, loose = false, dull, taut = 0, covers = false, hides, ears, most = Infinity }: RibbonOptions): Ribbons {
+  let strands = grown, turns = strands.map(parted), kept = strands.map((s, i) => shaped(s.points, s.column === Column.hair ? (s.points.length < 24 ? 3 : 2) * close * (s.slack ?? 1) : s.phase !== undefined ? 0 : close * (s.slack ?? 1), turns[i])).map((keep, i) => (blunt(strands[i].column) ? [...new Set([...keep, ...(strands[i].column === Column.loc ? [1, 2, 3] : []), ...[4, 3, 2].map((k) => strands[i].points.length / 3 - k)])].sort((a, b) => a - b) : keep))
+  const put = <T>(list: T[], order: number[]): T[] => order.map((i) => list[i]), first = fair(strands, (i) => 2 * (kept[i].length - 1), mixed, covers, hides)
+  ;(strands = put(strands, first)), (turns = put(turns, first)), (kept = put(kept, first))
   const stays = under(most, strands, kept)
   if (stays) (strands = stays.map(([i, wide]) => ({ ...strands[i], width: strands[i].width * wide }))), (turns = stays.map(([i]) => turns[i])), (kept = stays.map(([i]) => kept[i]))
   // Only now, so that the same strands stay as without it and close up nothing changes. What comes before and after the locks keeps its place.
@@ -277,8 +282,8 @@ export function ribbons(grown: Strand[], { centre, depth, weights, close = 0.000
       for (let k = 3; k < points.length; k += 3) gone.push(gone[k / 3 - 1] + Math.hypot(points[k] - points[k - 3], points[k + 1] - points[k - 2], points[k + 2] - points[k - 1]))
       return { points, half: gone.map((g) => { const along = g / gone[gone.length - 1]; return width * (phase === undefined ? 1 - (1 - tip) * Math.max(0, (along - 0.5) / 0.5) ** 1.5 : spring(along, tip)) }) }
     }
-    const order = sheltered(strands, (i) => (kept[i].length - 1) / all, drawn, ears), put = <T>(list: T[]): T[] => order.map((i) => list[i])
-    ;(strands = put(strands)), (turns = put(turns)), (kept = put(kept))
+    const order = sheltered(strands, (i) => (kept[i].length - 1) / all, drawn, ears)
+    ;(strands = put(strands, order)), (turns = put(turns, order)), (kept = put(kept, order))
   }
   let points = 0
   for (const k of kept) points += k.length
