@@ -4,6 +4,7 @@ import { program } from '../code.ts'
 import { paint } from '../paint.ts'
 import { FIRST, NEXT } from './first.ts'
 import { drawn, fewerPixels, restOutOfSight } from '../ease.ts'
+import { moveByKeys } from './keys.ts'
 import { steady, type Part } from './making.ts'
 import { nameOf } from './name.ts'
 
@@ -33,6 +34,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   const human: Human = await people.add(person)
   const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
   frame()
+  const framed = moveByKeys(canvas, studio)
 
   /** Who is on the screen, and what the scene was last told that they do. */
   let shown = person, doing = human.doing
@@ -145,10 +147,12 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     await follow()
     if (mine !== person) return
     frame()
+    framed()
     void ahead()
   })
   return () => {
     live = true
+    canvas.tabIndex = 0
     restOutOfSight(canvas, studio)
     fewerPixels(studio)
     tell()
