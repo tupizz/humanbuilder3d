@@ -35,12 +35,12 @@ Somebody whom no camera sees only moves: orders, gait, arrival, gaze and bones g
 The folds, the clothes, the lids and the hair on them wait.
 `src/render/sighted.ts` says who is seen, and `src/viewer/person/figure.ts` does what has waited.
 
-- **A camera** is heard where the version is chosen, before it draws. A ball round the hips, 0.85 body heights wide to each side, is held against what the camera has in its picture. Whoever is in it is worked out at once, so nobody comes back in an old pose.
-- **A shadow** is found when a lamp draws somebody into its map, because three.js does not ask for the version there. The ball is carried along the light to the end of the map, and if that may cross the picture they are worked out before their first mesh goes into it. The floor is not known, so a low sun behind the camera has more people worked out than shadows show.
+- **A camera** is heard where the version is chosen, before it draws. A ball round the hips, 0.85 body heights wide to each side, is held against what the camera has in its picture. Whoever is in it is worked out at once, so nobody comes back in an old pose. Every camera is heard, also one whose layers leave them out, because their shadow may still be in its picture.
+- **A shadow** is found when a lamp draws somebody into its map, because three.js does not ask for the version there. The ball is carried along the light to the end of the map, and if that may cross the picture of any camera since the last step they are worked out before their first mesh goes into it. All those cameras count, because a mirror or a portrait may look between the main camera and its map. The floor is not known, so a lamp with a shadow has more people worked out than shadows show, about two of eight in a ring around the camera, whether the sun is high or low.
 - **The next step** goes by the last pictures: whoever was in one is worked out in the step, and the others wait. Without a new picture nothing changes.
 
 Clothes that have just learnt how to move are the one exception.
-They are worked out twice more, seen or not, because they go over to it from the pose they were in.
+They are worked out seen or not until they have gone over to it from the pose they were in: twice for somebody new, and in every step for a third of a second after `people.change`.
 
 `node tools/levels/behind.ts` says what those behind the camera cost, and `node tools/levels/around.ts` films a whole turn of the camera.
 

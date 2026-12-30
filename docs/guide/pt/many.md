@@ -161,6 +161,7 @@ console.log(`${(performance.now() - from).toFixed(1)} ms for ${people.humans.siz
 
 A placa de vídeo fica de fora dessa conta, então observe também a taxa de quadros.
 Quem volta à imagem também fica de fora, porque a pele e a roupa dessa pessoa são calculadas durante o desenho daquele quadro.
+Quando um corte traz muita gente para perto da câmera de uma vez, esse quadro demora mais do que os seguintes.
 
 ## Distância
 
@@ -205,7 +206,13 @@ Você não precisa ligar nada, e estas pessoas contam como vistas:
 
 Quem está com `human.object.visible = false` também espera, até você mostrar a pessoa de novo.
 
-Se você lê a geometria por conta própria, por exemplo para exportar, quem está fora da imagem ainda tem as dobras e a roupa da última vez em que foi visto.
+Quem você tira da cena, ou está em uma cena que você parou de desenhar, pode continuar custando o mesmo que na imagem, porque nenhuma câmera pergunta mais por essa pessoa: use também `people.object.visible = false`.
+Quem está em um `BundleGroup` é sempre calculado.
+
+Um mapa de sombra que o three.js guarda (`shadow.autoUpdate = false`) ou divide entre duas imagens do mesmo quadro mostra quem está fora da primeira imagem como foi visto pela última vez.
+Duas imagens dividem o mapa quando saem do mesmo objeto de câmera, então use um para cada imagem. Um espelho pode dividir o mapa da imagem em que aparece.
+
+Se você lê a geometria por conta própria, por exemplo para exportar, lançar um raio ou medir uma caixa precisa, quem está fora da imagem ainda tem as dobras e a roupa da última vez em que foi visto.
 Em uma cena que nunca foi desenhada, todos são calculados a cada passo.
 
 Multidões estão nos planos.
