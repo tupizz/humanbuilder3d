@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { base, cut, data, folds, mark, plan } from '../../tools/levels/people.ts'
 import { grounded } from '../body/poses.ts'
-import { lying } from '../clothes/moves.ts'
 import { outfit } from '../clothes/outfit.ts'
 import { changePerson } from '../human/fields.ts'
 import { vertexNormals } from '../person/part.ts'
@@ -11,20 +10,31 @@ import { shapeWhole } from '../person/whole.ts'
 import { skinMesh } from '../render/bodyMesh.ts'
 import { clothe } from '../render/cloth.ts'
 import type { Level } from '../render/levels.ts'
-import { fittings, hold, nearby } from '../worker/near.ts'
+import { endsOf, fitted, hold, nearby, type Ends } from '../worker/near.ts'
 import { readLevels } from './file.ts'
 
 const { levels } = await readLevels(readFileSync(new URL('data/levels-1.bin', import.meta.url)))
 const made = (person: Person) => { const shape = shapeWhole(data, base, plan, person); return { person, shape, worn: outfit(cut, shape.body, shape.measures) } }
-const both = ({ worn }: ReturnType<typeof made>) => Float32Array.from([...worn.shirt.positions, ...worn.trousers.positions])
+
+const joined = ({ worn }: ReturnType<typeof made>) => Float32Array.from([...worn.shirt.positions, ...worn.trousers.positions])
+/** how many triangles face away from the normals of their corners */
+function foldedOver(drawn: Uint32Array, lay: Float32Array, N: Float32Array): number {
+  let over = 0
+  for (let t = 0; t < drawn.length; t += 3) {
+    const [a, b, c] = drawn.subarray(t, t + 3), at = (v: number) => [0, 1, 2].map((k) => lay[v * 3 + k]), [p, q, r] = [at(a), at(b), at(c)], u = q.map((x, k) => x - p[k]), w = r.map((x, k) => x - p[k])
+    const way = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+    over += +(way.reduce((sum, n, k) => sum + n * (N[a * 3 + k] + N[b * 3 + k] + N[c * 3 + k]), 0) < 0)
+  }
+  return over
+}
 
 /** One worker makes the clothes, and while somebody is changed another one only stretches them. */
 describe('the clothes of somebody who was changed, by the second worker', () => {
   const first = made(createPerson(101)), pose = grounded(first.shape.measures, { l: { leg: { flex: 0.5, knee: 0.7 } }, r: { arm: { flex: 0.6 } } })
-  const fitted = fittings(first.person).slice(0, 2).map(made).map((one) => ({ person: one.person, skin: one.shape.body.positions, clothes: both(one), pose, hanging: lying(one.worn, one.shape.body, one.shape.measures, folds, one.shape.scale)(pose) }))
-  const held = hold(first.shape, {} as Parameters<typeof hold>[1], first.worn)
+  const ends = endsOf(first.person).map(made).map(({ person, shape, worn }) => fitted(person, shape, worn)) as Ends
+  const held = hold(first.person, first.shape, {} as Parameters<typeof hold>[2], first.worn)
   for (const fat of [0.08, 0.36]) it(`are the same in all three versions with ${fat * 100} % fat, and face outwards`, () => {
-    const exact = made(changePerson(first.person, { fat })), near = nearby(data, base, plan, held, exact.person, fitted)
+    const exact = made(changePerson(first.person, { fat })), near = nearby(data, base, plan, held, exact.person, ends)
     const seen = ([0, 1, 2] as Level[]).map((level) => {
       const own = shapeWhole(data, base, plan, first.person), one = clothe(skinMesh(own.body, mark, own.measures, folds, own.scale, {}, levels.map((l) => l.body)), first.worn, own.body, own.measures, undefined, undefined, levels)
       one.show(level)
@@ -34,21 +44,15 @@ describe('the clothes of somebody who was changed, by the second worker', () => 
       one.pose(pose, 0, {}, level && 0.002)
       return one.object.children.filter((c) => c !== one.mesh && 'geometry' in c).map((c) => { const { geometry } = c as typeof one.mesh, { start, count } = geometry.drawRange; return { positions: geometry.getAttribute('position').array.slice() as Float32Array, normals: geometry.getAttribute('normal').array.slice(), drawn: geometry.getIndex()!.array.slice(start, start + count) as Uint32Array } })
     })
-    const folded = seen.map((version) => version.map(({ positions, normals, drawn }, i) => {
-      const whole = seen[0][i], own = [exact.worn.shirt, exact.worn.trousers][i], lay = near.clothes!.subarray(i ? first.worn.shirt.positions.length : 0), N = vertexNormals(own.positions, own.indices)
+    const exactly = joined(exact), nearly = near.clothes!
+    seen.forEach((version) => version.forEach(({ positions, normals, drawn }, i) => {
+      const whole = seen[0][i], own = [exact.worn.shirt, exact.worn.trousers][i], from = i && exact.worn.shirt.positions.length, N = vertexNormals(own.positions, own.indices)
       expect(drawn.length).toBeGreaterThan(1000)
       expect(positions).toEqual(whole.positions)
       expect([...new Set(drawn)].filter((v) => [0, 1, 2].some((k) => normals[v * 3 + k] !== whole.normals[v * 3 + k]))).toEqual([])
-      // the lists were turned outwards on the body before the change
-      let over = 0
-      for (let t = 0; t < drawn.length; t += 3) {
-        const [a, b, c] = drawn.subarray(t, t + 3), at = (v: number) => [0, 1, 2].map((k) => lay[v * 3 + k]), [p, q, r] = [at(a), at(b), at(c)], u = q.map((x, k) => x - p[k]), w = r.map((x, k) => x - p[k])
-        const way = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
-        over += +(way.reduce((sum, n, k) => sum + n * (N[a * 3 + k] + N[b * 3 + k] + N[c * 3 + k]), 0) < 0)
-      }
-      return over
+      // the lists were turned outwards on the body before the change; where the legs meet a few are folded over close by and in clothes made for the new body too, and a reduced version adds none to those
+      const over = (indices: Uint32Array, lay: Float32Array) => foldedOver(indices, lay.subarray(from), N)
+      expect(over(drawn, nearly)).toBeLessThanOrEqual(Math.max(over(whole.drawn, nearly), over(drawn, exactly)))
     }))
-    // where the legs meet a few are folded over close by too, and a reduced version adds none
-    for (const version of folded) version.forEach((over, i) => expect(over).toBeLessThanOrEqual(folded[0][i]))
   })
 })

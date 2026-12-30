@@ -207,8 +207,8 @@ export interface Clothed extends SkinMesh {
   learn(moves: Moves): void
   /** Whether this pose takes them on their way from how they lay to what they learnt. They have to be worked out in it even if nobody looks, or they would start from there when somebody does. */
   passes(pose: Pose): boolean
-  /** where both garments lie at rest on a body that was reshaped, shirt first, and how they hang in some pose */
-  carry(lay: Float32Array, hangs?: { pose: Pose; clothes: Float32Array }): void
+  /** Where both garments lie at rest on a body that was reshaped, shirt first. They hang from there as they did. */
+  carry(lay: Float32Array): void
   /** for `clothe` on the same person; `dispose` then leaves the cloth */
   handOver(): Tailored
 }
@@ -329,9 +329,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       later = setTimeout(soon)
     },
     passes: (pose) => !!start || since !== undefined || (!!stood && turned(stood, pose, BENDING) >= LEFT),
-    carry(to, hangs) {
-      const [from, now] = hangs && learnt ? [learnt(hangs.pose), hangs.clothes] : [lay, to]
-      for (let i = 0; i < to.length; i++) shift[i] = now[i] - from[i]
+    carry(to) {
+      for (let i = 0; i < to.length; i++) shift[i] = to[i] - lay[i]
       base = to
       share = 1
       since = last = stood = undefined
