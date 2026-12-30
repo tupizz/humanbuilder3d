@@ -140,3 +140,5 @@ function empty() {
 const stage = { ready: true, draw, empty, check, time }
 export type WebglStage = typeof stage
 Object.assign(window, { stage })
+// opened by hand, on a phone or in Safari
+if (asked.has('play')) { const on = (now: number) => { draw((now / 1000) % 20); requestAnimationFrame(on) }; requestAnimationFrame(on) }

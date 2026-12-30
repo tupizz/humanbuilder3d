@@ -287,6 +287,7 @@ node tools/crowd/webgl.ts photos <package> <pictures>
 The first reads the file as the shader does and needs no browser.
 The second reads back from the graphics chip where every point of both nets went.
 The third takes the same people with the same camera from this page and from the one in WebGPU, and tells how far the two pictures are apart.
+To see them move in any browser, run `npm run dev` and open `/tools/crowd/stage/webgl.html?folder=<package>&scene=street&width=390&height=844&play`.
 
 ## Two bones a point
 
