@@ -63,8 +63,9 @@ The [other cuts](../parameters.md#hair-styles) are experimental: they work and s
 If you name neither a cut nor a length, the seed only draws finished ones.
 `describe().finishedStyles` has the list for your own menu.
 
-`length` asks for any cut of that length, for example `short` or `bald`.
-It may draw an experimental one: `shaved` has only `buzz`, and under `tied` `hightail` and `puff` are experimental.
+`length` asks for any finished cut of that length, for example `short` or `bald`.
+Where hair of that type has none, you get the finished cut nearest in length: `long` on coily hair gives `afro`.
+`shaved` always gives `buzz`, the only cut there is, though it is still experimental.
 A `style` wins over a `length`, also when the style was set earlier.
 Take it back to change by length:
 

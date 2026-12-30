@@ -16,8 +16,12 @@ export interface Strand {
   ends?: number
   /** how much further than others it may move to be drawn with fewer points */
   slack?: number
+  /** lies under all others and is seen through their gaps: lit nearly as they are, or a gap would be a dark patch with a ragged edge */
+  lining?: boolean
   /** it starts at the hairline over the forehead or at the parting, where from afar a lost lock would leave a step in the line */
   lines?: boolean
+  /** cut or fine hair beside the bare line of a parting: it starts narrow, or its full width would be a step in the line */
+  narrow?: boolean
   /** in a tied head: which strip of the comb it lies in, going round the tie; those of one strip shine alike */
   strip?: number
   /** in a tied head: it hangs from the tie and is not pulled */
@@ -32,6 +36,9 @@ export interface Strand {
 
 /** Columns of the lock atlas. */
 export const Column = { full: 0, lock: 1, thin: 2, wisp: 3, hair: 4, coil: 5, frizz: 6, clipped: 7, stubble: 8, sparse: 9, braid: 10, loc: 11, twist: 12, curl: 13, ringlet: 14, mirrored: 15, fringe: 16 } as const
+
+/** A whole lock, straight or curled: enough hair to hide what is behind it. */
+export const isLock = (column: number) => column <= Column.lock || column === Column.coil || (column >= Column.curl && column <= Column.mirrored)
 
 /** Patches that lie flat on the skin; everything else turns to the camera. */
 export const isFlat = (column: number) => column === Column.stubble || column === Column.sparse

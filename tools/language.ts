@@ -93,7 +93,7 @@ try {
   await Promise.all([tabs('en'), tabs('pt'), choice()])
 
   // names that are the same in both languages
-  const same = /^(humanbuilder3d|Pixie|Bixie|Mullet|Long bob|Shag|Wolf cut|Puff|Box braids|Twists|[\d.,]+ (cm|kg|km\/h)|\d+ kg)$/
+  const same = /^(humanbuilder3d|Pixie|Bixie|Long bob|Shag|Wolf cut|Puff|Box braids|Twists|[\d.,]+ (cm|kg|km\/h)|\d+ kg)$/
   for (const tab of Object.keys(TABS)) {
     const mixed = words.en[tab].filter((w) => words.pt[tab].includes(w) && !same.test(w)), accents = words.en[tab].filter((w) => /[ãõçáéíóúâêô]/i.test(w))
     check(`${tab}: no word of one language in the other`, !mixed.length && !accents.length, { mixed, accents })
