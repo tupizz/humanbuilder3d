@@ -143,7 +143,7 @@ await ana.do('take', { thing: { size: [0.08, 0.12, 0.08], mass: 1 }, to: 'hand' 
 ```
 
 - `'belly'` is with both hands, before the belly. It is what happens when you leave `to` out.
-- `'shoulder'` is on one shoulder, for a box as long as a hand or longer. Somebody who has a box before the belly takes it up with `do('take', { to: 'shoulder' })`.
+- `'shoulder'` is on one shoulder, for a box 25 cm long or longer. Somebody who has a box before the belly takes it up with `do('take', { to: 'shoulder' })`.
 - `'hand'` is for something small in one hand.
 
 With both hands full nobody runs, crouches or takes stairs, and `speed` makes a walk no faster than people walk.

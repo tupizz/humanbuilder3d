@@ -116,12 +116,39 @@ test.each([0.01, 0.03, 0.05, 0.08, 0.12])('a heavy plank %f m wide on its edge i
   expect(down.state).toBe('done')
 })
 
+// told to go in the very tick in which the thing is theirs, as `await do('take').done` does: the arm is still on its way down then, and it went there at once
+const ODD = (n: number) => ({ who: `person ${n}`, seed: n, patch: {} as PersonPatch }), AGED = (n: number) => ({ who: `somebody of ${60 + (n % 24)}`, seed: n, patch: { age: 60 + (n % 24) } as PersonPatch })
+// how far it goes in a tick further than the hips, metres: an arm that swings in a walk takes it along by up to 4 cm
+describe.each([['walk', { action: 'walk' }, 0.045], ['turn', { action: 'turn', heading: 2 }, 0.02], ['run', { action: 'run' }, 0.025]] as const)('told to %s as soon as they have something in one hand', (_, order, swings) => {
+  test.each([Array.from({ length: 20 }, (_, i) => ODD(i + 1)), Array.from({ length: 20 }, (_, i) => AGED(i + 1)), Array.from({ length: 20 }, (_, i) => AGED(i + 21))].map((some) => [`${some[0].who} (${some[0].seed}) and nineteen more`, some] as const))('%s take it along without a jump', (_, some) => {
+    const wrong: string[] = []
+    for (const { who, seed, patch } of some) {
+      const own = createPerson(seed, patch), m = new People(createRig(measure(own)), own, known, drawOf(seed)), b = tin()
+      m.advance(1 / FPS)
+      const up = m.asks('pick', b)
+      until(m, up)
+      if (up.state !== 'done') { wrong.push(`${seed}: ${up.state}`); continue }
+      m.command(order)
+      const hips = () => m.current.world.position[bone('pelvis')]
+      let at = [...b.at], turn = [...b.turn!] as unknown as Quat, body = [...hips()], far = 0, round = 0
+      go(m, 2, () => {
+        far = Math.max(far, Math.hypot(...b.at.map((v, k) => v - at[k])) - Math.hypot(...hips().map((v, k) => v - body[k])))
+        round = Math.max(round, turned(b.turn!, turn))
+        at = [...b.at]
+        turn = [...b.turn!] as unknown as Quat
+        body = [...hips()]
+      })
+      if (far > swings || round > 8) wrong.push(`${who} (${seed}): ${(100 * far).toFixed(1)} cm, ${round.toFixed(0)} degrees`)
+    }
+    expect(wrong).toEqual([])
+  }, 120_000)
+})
+
 test.each([1.5, 1.65, 1.78, 1.9, 2])('a plank on a shoulder does not spring in the hand below it, or is refused with how long it has to be: somebody of %f m', (height) => {
   const patch = { sex: height < 1.7 ? 0 : 1, age: 30, height }, no = someone(patch).asks('lift', thing([0.03, 0.3, 0.3], 5), 'r')
   expect(no.state).toBe('refused')
   const least = Number(/too short for this shoulder: from (\d+) cm/.exec(no.error?.message ?? '')?.[1])
-  expect(least).toBeGreaterThan(3)
-  expect(least).toBeLessThan(26)
+  expect(least).toBe(25)
   for (const wide of [least, least + 2]) {
     const m = someone(patch), b = thing([wide / 100, 0.3, 0.3], 5), hand = () => [...m.current.world.position[bone('hand_r')]]
     let was = hand(), most = 0

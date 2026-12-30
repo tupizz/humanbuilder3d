@@ -347,6 +347,8 @@ export class People {
     const { acting } = this, has = acting?.single
     if (!has || !acting?.laden) return
     const laden = (this.laden = this.doing!.hands(acting.thing!, has.grasp, this.ease.body, has.off, this.facing()))
+    // a hand that is still on its way to where it hangs goes on from where it is
+    if (this.holds[has.grasp.side]) this.clear.off(has.grasp.side, this.body, this.bodyWas, 1 / 60)
     this.body = laden.bare(this.body)
     this.bodyWas = laden.bare(this.bodyWas)
   }

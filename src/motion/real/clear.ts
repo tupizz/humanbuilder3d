@@ -31,6 +31,10 @@ export class Clearance {
     const by = this.out[side]
     return { ...arm, abd: (arm.abd ?? 0) + by, rot: (arm.rot ?? 0) - by * TURNS }
   }
+  /** Takes the way out off an arm that was written down as it was posed, now and `dt` earlier, or it would be given twice. */
+  off(side: Side, body: Record<string, number>, was: Record<string, number>, dt: number) {
+    for (const [b, out] of [[body, this.out[side]], [was, this.out[side] - this.pace[side] * dt]] as const) (b[`${side}.abd`] -= out), (b[`${side}.rot`] += out * TURNS)
+  }
   /** Looks at a posed body and moves the arms out as far as they need to go, over the next ticks. */
   watch({ world }: { world: Frame['world'] }, dt: number, speed: number) {
     if (dt <= 0) return
