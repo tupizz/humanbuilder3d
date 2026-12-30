@@ -7,6 +7,7 @@ import { program } from '../code.ts'
 import { box, shell, type Lang } from '../layout.ts'
 import { paint } from '../paint.ts'
 import { FIRST } from './first.ts'
+import { nameOf } from './name.ts'
 
 const media = (name: string) => existsSync(join(import.meta.dirname, '../media', name))
 /** Where the person of the picture stands in it: written by site/media.ts together with the picture. */
@@ -87,7 +88,7 @@ export function homePage(lang: Lang): string {
             <svg class="ruler" viewBox="0 0 ${f.width} ${f.height}"><g transform="translate(${Math.round(f.width * 0.22)} 0)">${ruler}</g></svg>
             <i class="line"></i>
           </div>
-          <canvas aria-label="${w.h1}" role="img"></canvas>
+          <canvas aria-label="${nameOf(person, false, lang)}" role="img"></canvas>
         </div>
         <div class="words"><h1>${w.h1}</h1><p>${w.about}</p></div>
         <p class="said" role="status" data-making="${w.making}" data-ready="${w.ready}"></p>
