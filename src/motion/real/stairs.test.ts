@@ -158,6 +158,16 @@ describe('on stairs, whatever comes next', () => {
     expect(through).toBeLessThan(20)
   })
 
+  test.each([[508052, { sex: 0, age: 84, height: 1.532, fat: 0.458 }, 0.157, -0.9]] as [...Who, number, number][])('somebody of seed %i %j who runs aslant over a step of %f m, %f rad off, slows down before it', (seed, patch, riser, way) => {
+    const { jerk, through } = measured([seed, patch], (m, wait, end) => {
+      end(m.do('stairs', { direction: 'down', count: 1, riser }))
+      end(m.do('walk', { to: [0, 0, m.stairs[0].at[2] - 2.8] }))
+      end(m.do('turn', { to: way })); wait(0.5); m.do('run', { heading: way }); wait(5)
+    })
+    expect(jerk).toBeLessThan(MORE * ANYBODY)
+    expect(through).toBeLessThan(20)
+  })
+
   test.each([[49915, { sex: 0, age: 82, height: 1.66 }], [11654, { sex: 1, age: 80, height: 1.86 }]] as Who[])('somebody of seed %j who turns at the foot of the stairs keeps the foot in the air out of the last step', (...who) => {
     const { through, legs } = measured(who, (m, _, end) => (end(m.do('stairs', { direction: 'down', count: 4 })), end(m.do('turn', { to: -quarter }))))
     expect(through).toBeLessThan(20)

@@ -545,6 +545,7 @@ export class Mover {
     // on a flight and beside it nobody walks round in a bend: they turn on the spot first
     if (speed > 0 && Math.abs(wrap((pending?.on ? pending.f.heading : this.goal.heading) - heading)) > ROUND && this.within(from, from.speed < 0.1 ? STARTS : BESIDE)) return { speed: 0, run: false }
     if (!pending && this.within(from, 0)) return { speed: Math.min(speed, ACROSS), run: false }
+    if (!pending && this.meets(from, heading)) return { speed: Math.min(speed, this.traits.comfortable), run: false }
     return pending?.on ? { speed: Math.min(speed, this.traits.comfortable), run: false } : { speed, run: this.eager }
   }
 
@@ -573,6 +574,15 @@ export class Mover {
       if (s < end && s > -Math.max(4, far) && s > most) (most = s), (next = { f, on: along(f, from.x, from.z) > -far })
     }
     return next
+  }
+
+  /** Whether the way somebody goes takes them over the first riser of a flight or the last, at whatever angle, before they could slow down. */
+  private meets(from: Step, heading: number) {
+    const far = this.approach(from)
+    return this.flights.some((flight) => [flight, back(flight)].some((f) => {
+      const s = along(f, from.x, from.z)
+      return s < 0 && -s < far * Math.cos(heading - f.heading)
+    }))
   }
 
   /** Whether a foot stands between the first riser of a flight and its last, or no further than `far` from there, metres. */
