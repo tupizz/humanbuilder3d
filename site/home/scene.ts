@@ -5,6 +5,7 @@ import { paint } from '../paint.ts'
 import { FIRST, NEXT } from './first.ts'
 import { drawn, fewerPixels, restOutOfSight } from '../ease.ts'
 import { steady, type Part } from './making.ts'
+import { nameOf } from './name.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
 /** How the picture of the first person was framed: site/media.ts uses the same numbers. */
@@ -33,11 +34,21 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
   frame()
 
+  /** Who is on the screen, and what the scene was last told that they do. */
+  let shown = person, doing = human.doing
+  /** Written when it changes, and not with every picture. */
+  const name = () => {
+    doing = human.doing
+    const now = nameOf(shown, doing !== 'stand', portuguese ? 'pt' : 'en')
+    if (canvas.getAttribute('aria-label') !== now) canvas.setAttribute('aria-label', now)
+  }
+
   // The person stands still until they are seen, so that they are in the pose of the picture.
   let live = false, spot = [human.at[0], human.at[2]]
   studio.onFrame((ms) => {
     if (!live) return people.step(0)
     people.update(ms)
+    if (human.doing !== doing) name()
     // for whoever measures the page: when the first step came
     if (!canvas.dataset.walked && human.speed > 0.05) canvas.dataset.walked = String(performance.now())
     // whoever walks stays before the camera, and whoever stands keeps their feet on the ground
@@ -72,9 +83,11 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     if (walks) await human.ready
     walks ? human.do('walk', { heading: 0 }) : human.stop()
   }
-  let shown = person
-  /** Who is on the screen, for whoever films the page. */
-  const mark = () => void (canvas.dataset.shown = `${shown.seed} ${Math.round(weigh(shown))}`)
+  const mark = () => {
+    name()
+    // for whoever films the page
+    canvas.dataset.shown = `${shown.seed} ${Math.round(weigh(shown))}`
+  }
   mark()
   const follow = async () => {
     const next = person
