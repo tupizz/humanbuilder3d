@@ -29,6 +29,23 @@ When their turn comes, two things are cheaper than close by:
 - The skin folds in larger steps, eight times as large in the reduced version and 32 times in the far one. That is a fifth of a pixel at most, for half of the additions. `GRAIN` in `src/render/levels.ts` has the steps.
 - Clothes get normals only at the points that a triangle of this version uses, exactly those they would have close by. All points of the cloth still go where they belong, because long hair lies on them. In Node that takes a quarter off the time of the clothes in the reduced version and nearly half in the far one.
 
+## Who is in no picture
+
+Somebody whom no camera sees only moves: orders, gait, arrival, gaze and bones go on in every step.
+The folds, the clothes, the lids and the hair on them wait.
+`src/render/sighted.ts` says who is seen, and `src/viewer/person/figure.ts` does what has waited.
+
+- **A camera** is heard where the version is chosen, before it draws. A ball round the hips, 0.85 body heights wide to each side, is held against what the camera has in its picture. Whoever is in it is worked out at once, so nobody comes back in an old pose.
+- **A shadow** is found when a lamp draws somebody into its map, because three.js does not ask for the version there. The ball is carried along the light to the end of the map, and if that may cross the picture they are worked out before their first mesh goes into it. The floor is not known, so a low sun behind the camera has more people worked out than shadows show.
+- **The next step** goes by the last pictures: whoever was in one is worked out in the step, and the others wait. Without a new picture nothing changes.
+
+Clothes that have just learnt how to move are the one exception.
+They are worked out twice more, seen or not, because they go over to it from the pose they were in.
+
+`node tools/levels/behind.ts` says what those behind the camera cost, and `node tools/levels/around.ts` films a whole turn of the camera.
+
+## What the lighter versions leave out
+
 From the reduced version on, teeth, gums and tongue are left out, because the mouth is shut; far away the lashes and the wet edge of the eye go too, and blinks stop.
 
 The cloth turned in at the hems is only drawn near, and the band round the neck not from far away.
@@ -93,4 +110,8 @@ node tools/levels/film.ts street out/street.png                # ten people from
 node tools/levels/film.ts away out/away.mp4 0                  # one of the twelve walks away, and with `7.5 0 back` comes back
 node tools/levels/film.ts time out/time.json                   # 1, 10 and 50 people
 node tools/levels/film.ts goal                                 # ten reduced people against the goal of 8 ms
+node tools/levels/behind.ts out/behind.json                    # five in the picture and five behind the camera, without a browser
+node tools/levels/around.ts out/around 72 near                 # a camera that turns once in the middle of eight people, with their shadows
+node tools/levels/cases.ts out/cases                           # a turned scene, a mirror, a bundle and other things that pages do; `gl` at the end draws with WebGL 2
+node tools/levels/around.ts same out/before out/after          # how far apart the pictures of two versions of this repository are
 ```
