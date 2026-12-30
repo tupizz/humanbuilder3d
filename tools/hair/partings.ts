@@ -12,7 +12,7 @@ import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { STYLES, type Style } from '../../src/hair/styles.ts'
 import { createPerson, type Person, type PersonPatch } from '../../src/person/person.ts'
 import { fromQuery, toQuery } from '../../src/person/url.ts'
-import { LOOSE, measurer, OPEN, PARTED, ROPES, WIDE, type Found } from './parted.ts'
+import { COLD, HOOK, LOOSE, measurer, OPEN, PARTED, ROPES, WIDE, type Found } from './parted.ts'
 import { shared } from './pool.ts'
 
 /** one person of the count */
@@ -47,6 +47,8 @@ if (!isMainThread) {
   }
   const loose = all.filter((f) => !f.through), tied = all.filter((f) => f.through)
   console.log(`${loose.filter(bad).length} of ${loose.length} heads with a dark patch on the parting, ${loose.filter(bare).length} with its front end open, ${tied.filter(bad).length} of ${tied.length} with a loc or braid through the shirt; ${seeds.length} seeds from ${seeds[0][0]}, ${((performance.now() - start) / 1000).toFixed(0)} s`)
+  if (loose.length) console.log(`${loose.filter((f) => f.cold! >= COLD).length} with a cold stain on it: ${loose.filter((f) => f.cold! >= COLD).map((f) => `${f.style} ${f.seed} ${f.shade} ${f.cold}`).join(', ') || 'none'}`)
+  if (tied.length) { const bends = tied.flatMap((f) => f.bends!), hooked = bends.filter((b) => b > HOOK).length; console.log(`${hooked} of ${bends.length} ropes turn by more than ${HOOK} degrees within 16 mm, on ${tied.filter((f) => f.bends![0] > HOOK).length} heads; the sharpest by ${Math.max(...bends)}`) }
   mkdirSync(dirname(values.out), { recursive: true })
   writeFileSync(values.out, JSON.stringify(all, null, 1))
   if (all.some(bad)) process.exitCode = 1

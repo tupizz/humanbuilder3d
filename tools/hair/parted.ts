@@ -26,6 +26,10 @@ import { picture } from '../hair-render.ts'
 export const DARK = 7, WIDE = 12
 /** and the front end of a parting lies open when it is so much lighter than the hair on both sides */
 export const OPEN = 12
+/** and a place on it is a cold stain when it is so many units of b* less yellow than hair and skin */
+export const COLD = 4
+/** degrees that a rope turns within a centimetre and a half: from here on it looks broken */
+export const HOOK = 60
 /** mm at the sides: hair shorter than that leaves its parting open up to the forehead */
 const SHORT = 62
 
@@ -37,8 +41,12 @@ export interface Found {
   at?: [number, number]
   /** how much lighter, L*, the front end of the parting is than the hair beside it: skin that shows where the line should have closed; only of cuts whose parting closes */
   open?: number
+  /** units of b* that a place on the line is less yellow than hair and skin */
+  cold?: number
   /** ropes that come out through the shirt or vanish below it, by the skull where they start */
   through?: string[]
+  /** the sharpest turn of each rope, degrees, the sharpest first */
+  bends?: number[]
 }
 
 export const PARTED = STYLE_NAMES.filter((name) => { const s: Style = STYLES[name]; return s.way === 'parted' && s.parting }), ROPES = PARTED.filter((name) => ['braids', 'locs'].includes(STYLES[name].cut)), LOOSE = PARTED.filter((name) => !ROPES.includes(name))
@@ -47,9 +55,12 @@ export const PARTED = STYLE_NAMES.filter((name) => { const s: Style = STYLES[nam
 const SIDE = 22, ALONG = 60, AHEAD = 6
 const PIXELS = 140, SPAN = 0.1, UP = Math.PI / 3
 
+/** How much each of red, green and blue adds to what the eye sees as light, and to the blue of a colour. */
+const LIGHT = [0.2126, 0.7152, 0.0722], BLUE = [0.0178, 0.1095, 0.8727]
+
 /** L* of a square picture round a point of it, over a disc of so many pixels: hairs are finer than what they leave open. */
-export function lightness(rgb: ArrayLike<number>, pixels: number): (x: number, y: number, radius: number) => number {
-  const linear = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4), light = Float32Array.from({ length: pixels * pixels }, (_, i) => 0.2126 * linear(rgb[i * 3]) + 0.7152 * linear(rgb[i * 3 + 1]) + 0.0722 * linear(rgb[i * 3 + 2]))
+export function lightness(rgb: ArrayLike<number>, pixels: number, share = LIGHT): (x: number, y: number, radius: number) => number {
+  const linear = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4), light = Float32Array.from({ length: pixels * pixels }, (_, i) => share[0] * linear(rgb[i * 3]) + share[1] * linear(rgb[i * 3 + 1]) + share[2] * linear(rgb[i * 3 + 2]))
   return (px, py, radius) => {
     const x = Math.floor(px), y = Math.floor(py)
     let sum = 0, n = 0
@@ -59,8 +70,8 @@ export function lightness(rgb: ArrayLike<number>, pixels: number): (x: number, y
   }
 }
 
-/** The light of the picture on each square millimetre round the front of the parting, as if the skin were laid flat. */
-function flat(head: Head, paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'>, hair: HairData | undefined, scalp: Scalp): Float32Array {
+/** The light of the picture on each square millimetre round the front of the parting, as if the skin were laid flat, and how yellow it is, as b*. */
+function flat(head: Head, paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'>, hair: HairData | undefined, scalp: Scalp): { light: Float32Array; yellow: Float32Array } {
   const wide = 2 * SIDE + 1, first = scalp.runs[0] + AHEAD, P = head.positions, I = head.indices, high = new Float32Array(wide * ALONG).fill(-1)
   const at = Array.from({ length: P.length / 3 }, (_, v) => { const q = scalp.local([P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]); return [scalp.across(q) + SIDE, q[1], first - q[2]] })
   for (let t = 0; t < I.length; t += 3) {
@@ -75,13 +86,15 @@ function flat(head: Head, paint: Pick<SkinPaint, 'color' | 'stubble' | 'cavity'>
   const world = (i: number, j: number): V3 => { const y = high[j * wide + i], z = first - j; return scalp.world([i - SIDE - scalp.across([0, y, z]), y, z]) }
   const target = world(SIDE, AHEAD + 20), far = SPAN / (2 * Math.tan((LENS.face * Math.PI) / 360))
   const { rgb } = picture([{ positions: P, normals: vertexNormals(P, I), indices: I, colors: paint.color, stubble: paint.stubble, cavity: paint.cavity }], hair, { target, span: SPAN, azimuth: 0, elevation: (UP * 180) / Math.PI, light: 'studio', skull: skullOf(head) }, PIXELS, PIXELS, 1)
-  const light = lightness(rgb, PIXELS), out = new Float32Array(wide * ALONG).fill(NaN)
+  const lightAt = lightness(rgb, PIXELS), blueAt = lightness(rgb, PIXELS, BLUE), light = new Float32Array(wide * ALONG).fill(NaN), yellow = light.slice()
   for (let j = 0; j < ALONG; j++) for (let i = 0; i < wide; i++) {
     if (high[j * wide + i] < 0) continue
     const d = world(i, j).map((v, k) => v - target[k]), size = (PIXELS / SPAN) * (far / (far - d[1] * Math.sin(UP) - d[2] * Math.cos(UP)))
-    out[j * wide + i] = light(PIXELS / 2 + d[0] * size, PIXELS / 2 - (d[1] * Math.cos(UP) - d[2] * Math.sin(UP)) * size, 3)
+    const x = PIXELS / 2 + d[0] * size, y = PIXELS / 2 - (d[1] * Math.cos(UP) - d[2] * Math.sin(UP)) * size, l = lightAt(x, y, 3)
+    light[j * wide + i] = l
+    yellow[j * wide + i] = (200 / 116) * (l - blueAt(x, y, 3))
   }
-  return out
+  return { light, yellow }
 }
 
 /**
@@ -118,6 +131,14 @@ function patchOf(seen: Float32Array, bare: Float32Array): Pick<Found, 'patch' | 
 function openAt(light: Float32Array): number {
   const wide = 2 * SIDE + 1, mean = (from: number, to: number) => { let sum = 0, n = 0; for (let j = AHEAD + 1; j < AHEAD + 9; j++) for (let x = from; x <= to; x++) { const l = light[j * wide + SIDE + x]; if (Number.isFinite(l)) (sum += l), n++ } return sum / n }
   return Math.round(mean(-2, 2) - Math.max(mean(-16, -9), mean(9, 16)))
+}
+
+/** How much less yellow a place on the line is than both the hair beside it and the skin: over a few units it is a cold stain on brown hair. */
+function coldOf(seen: Float32Array, bare: Float32Array): number {
+  const wide = 2 * SIDE + 1, mean = (of: Float32Array, j: number, from: number, to: number) => { let sum = 0, n = 0; for (let k = j - 2; k <= j + 2; k++) for (let x = from; x <= to; x++) { const b = of[k * wide + SIDE + x]; if (Number.isFinite(b)) (sum += b), n++ } return sum / n }
+  let most = -Infinity
+  for (let j = AHEAD + 4; j < AHEAD + 34; j++) most = Math.max(most, Math.min(mean(seen, j, -16, -9), mean(seen, j, 9, 16), mean(bare, j, -2, 2)) - mean(seen, j, -2, 2))
+  return Math.round(most)
 }
 
 /** The middle of each rope as it is drawn. */
@@ -201,6 +222,23 @@ function through(hair: HairData, { positions: P, indices: I, outer, band }: Outf
   return bad
 }
 
+/** The sharpest turn of a rope between the 8 mm before a place and the 8 mm after it; where it leaves the scalp it may turn as it likes. */
+function bend(path: V3[]): number {
+  const places: V3[] = [path[0]], reach = 4
+  let left = 0.002
+  for (let i = 1; i < path.length; i++) for (let a = path[i - 1], far = distance(a, path[i]); far > 0; far = distance(a, path[i])) {
+    if (far < left) { left -= far; break }
+    places.push((a = add(a, scale(sub(path[i], a), left / far))))
+    left = 0.002
+  }
+  let most = 0
+  for (let i = 10 + reach; i + reach < places.length; i++) {
+    const a = sub(places[i], places[i - reach]), b = sub(places[i + reach], places[i])
+    most = Math.max(most, (Math.acos(clamp(dot(a, b) / Math.sqrt(dot(a, a) * dot(b, b)), -1, 1)) * 180) / Math.PI)
+  }
+  return Math.round(most)
+}
+
 /** Dresses people and grows their hair. Those who come one after the other with the same `body` share it, for hair changes neither body nor clothes. */
 export async function dresser() {
   const file = (path: string) => new Uint8Array(readFileSync(path))
@@ -219,8 +257,8 @@ export async function measurer(): Promise<(person: Person, body?: string) => Fou
   const dress = await dresser()
   return (person, of) => {
     const { head, worn, hair, scalp, bare, paint } = dress(person, of), { style, curl, shade, side } = hair.spec, one = { style: style!, curl, shade }
-    if (ROPES.includes(style!)) return { ...one, through: through(hair, worn.shirt, scalp) }
-    const light = flat(head, paint, hair, scalp)
-    return { ...one, ...patchOf(light, flat(head, bare, undefined, scalp)), open: side < SHORT || curl === 'coily' ? undefined : openAt(light) }
+    if (ROPES.includes(style!)) return { ...one, through: through(hair, worn.shirt, scalp), bends: [...ropes(hair.parts.head)].map(bend).sort((a, b) => b - a) }
+    const { light, yellow } = flat(head, paint, hair, scalp), skin = flat(head, bare, undefined, scalp)
+    return { ...one, ...patchOf(light, skin.light), open: side < SHORT || curl === 'coily' ? undefined : openAt(light), cold: coldOf(yellow, skin.yellow) }
   }
 }
