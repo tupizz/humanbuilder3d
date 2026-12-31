@@ -5,7 +5,7 @@ import { relax, relaxed } from '../body/relax.ts'
 import { restJoints } from '../body/rig.ts'
 import { MARK } from '../body/skin.ts'
 import { clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
-import type { MoveName } from '../character/lists.ts'
+import { PIECES, type MoveName } from '../character/lists.ts'
 import { facing, fitter } from '../clothes/moves.ts'
 import { creased, outfit } from '../clothes/outfit.ts'
 import { buildHair } from '../hair/build.ts'
@@ -35,12 +35,19 @@ export interface ExportOptions {
   pose?: 'stand' | 'armsUp'
 }
 
+// The baked outfit implements only the three default pieces used by createCharacter.
+const outfitDefaults = new Map<string, string>((['top', 'bottom', 'shoes'] as const).map(place =>
+  [place, Object.keys(PIECES[place])[0]]))
+
 /** Make a portable, self-contained character from a versioned sheet. */
 export async function exportGLB(source: Character | string, options: ExportOptions = {}) {
   const character = readCharacter(source), { selections, skipped } = requested(await allowed(), character.move, options.moves)
   const level = sizes.indexOf(options.size ?? 'close'), poseName = options.pose ?? 'stand'
   if (level < 0) throw new RangeError('Size must be close, medium or far.')
   if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')
+  for (const [place, garment] of Object.entries(character.clothes)) {
+    if (garment.piece !== outfitDefaults.get(place)) throw new RangeError(`The exporter does not know the garment "${garment.piece}" yet.`)
+  }
   const person = personOf(character), colors = clothesOf(character)
   const { body: data, plan, cut, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
   const shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape
