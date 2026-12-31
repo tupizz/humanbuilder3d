@@ -13,9 +13,11 @@ import type { Request } from '../../src/motion/real/gesture.ts'
 import type { Frame } from '../../src/motion/mover.ts'
 
 const dense = process.argv[2] === 'dense'
-const stride = dense ? 1 : Number(process.env.EVERY ?? 24), dir = 'out/' + (stride ? 'dressed' : 'joints')
+const pointOnly = !dense && process.env.POINT_ONLY === '1'
+const stride = dense ? 1 : Number(process.env.EVERY ?? 24), dir = 'out/' + (pointOnly ? 'point-' : '') + (stride ? 'dressed' : 'joints')
 const path = (i: number) => dir + '/' + i + '.json'
-const names = ['small', 'broad', 'walk', 'point', 'talk'] as const
+const actions = ['small', 'broad', 'walk', 'point', 'talk'] as const
+const names = actions.filter(name => !pointOnly || name === 'point')
 function survey(index: number, select?: { name: typeof names[number]; start: number }) {
   const p = sample[index], f = figure(p), rig = createRig(f.measures)
   const dressed = stride ? sensor(f) : undefined

@@ -13,6 +13,26 @@ import { add, dot, normalize, sub, type Vec3 } from '../../src/person/vec.ts'
 import { turnHead } from '../../src/viewer/person/presence.ts'
 import { sample } from './check.ts'
 
+/** First sample different from an idle control, at 60 Hz. Frame zero is the first tick of the order. */
+export function onsets() {
+  return sample.map(p => {
+    const rig = createRig(measure(p)), { rest } = rig, pivot = rest[bone('head')]
+    const face = { eyes: [rest[bone('eye_l')], rest[bone('eye_r')]] as const, pivot }
+    const make = () => createGaze(p.seed, face, Math.max(0, p.age - 40) / 40)
+    const gaze = make(), restGaze = make(), one = move(rig, p, here), still = move(rig, p, here)
+    one.command({ action: 'point', to: () => [3, pivot[1], 4] })
+    let eye = Infinity, head = Infinity, arm = Infinity
+    for (let i = 0; i < 42; i++) {
+      const a = gaze.advance(1 / 60, { finger: [3, pivot[1], 4] }), b = restGaze.advance(1 / 60, {})
+      if (Math.abs(a.eyes[0].yaw - b.eyes[0].yaw) > 0.5) eye = Math.min(eye, i)
+      if (Math.abs(a.head.yaw - b.head.yaw) > 0.2) head = Math.min(head, i)
+      const delta = one.advance(1 / 60).angles.l!.arm!.flex! - still.advance(1 / 60).angles.l!.arm!.flex!
+      if (Math.abs(delta) > 0.003) arm = Math.min(arm, i)
+    }
+    return { seed: p.seed, eye, head, arm }
+  })
+}
+
 export function tracking() {
   const results = []
   const head = bone('head'), eyes = [bone('eye_l'), bone('eye_r')]
@@ -47,6 +67,7 @@ export function tracking() {
 }
 if (import.meta.main) {
   const result = tracking()
+  writeFileSync('out/pr/onsets.json', JSON.stringify(onsets()))
   writeFileSync('out/pr/tracking.json', JSON.stringify(result))
   console.log('Maximum eye error', Math.max(...result.map(r => r.error)))
 }

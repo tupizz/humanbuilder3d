@@ -6,11 +6,12 @@ import { readGesture, type Action } from '../../src/motion/real/gestureFile.ts'
 import { rotate } from '../../src/body/quat.ts'
 import { bone } from '../../src/body/skeleton.ts'
 import { deg } from '../../src/motion/real/legs.ts'
-import { add, dot, normalize, scale, sub, type Vec3 } from '../../src/person/vec.ts'
+import { dot, normalize, sub, type Vec3 } from '../../src/person/vec.ts'
 import { writePng } from '../preview/png.ts'
 import { label, sheet } from '../preview/sheet.ts'
 import { body, clayViews, LEAD, played, type Moment } from './beside.ts'
 import { film } from './film.ts'
+import { fingertip } from './sight.ts'
 
 const [, , one, oneName, other, otherName, what, mode = 'film'] = process.argv
 const action: Action = what === 'listen' ? 'talk' : what as Action, width = 220, height = 300
@@ -42,13 +43,13 @@ function numbers(film: Moment[], order: { to?: Vec3 }) {
     const yaw = film.map(m => facing(m, 'head') - facing(rest, 'head')), nod = film.map(m => rotate(m.world.rotation[bone('head')], [0, 0, 1])[1])
     return { 'wrist rise left': high[0], 'wrist rise right': high[1], 'head turn': Math.max(...yaw) - Math.min(...yaw), 'head nod': (Math.asin(Math.max(...nod)) - Math.asin(Math.min(...nod))) / deg }
   }
-  const { to } = order, still = film[LEAD + 130], tip = place(still, 'index_03_l'), eye = scale(add(place(still, 'eye_l'), place(still, 'eye_r')), 0.5), head = place(first, 'head')
+  const { to } = order, still = film[LEAD + 130], tip = fingertip(body, 'l')(body.pose(still.pose).positions), eye = place(still, 'eye_l'), head = place(first, 'head')
   const aside = Math.atan2(to[0] - head[0], to[2] - head[2]) / deg, move = (name: string) => facing(still, name) - facing(first, name)
   const speed = film.slice(1).map((m, i) => Math.hypot(...sub(place(m, 'hand_l'), place(film[i], 'hand_l'))) * 60)
   const upper = sub(place(still, 'lowerarm_l'), place(still, 'upperarm_l')), lower = sub(place(still, 'hand_l'), place(still, 'lowerarm_l'))
   return {
     'target aside': aside, 'head turn': move('head'), 'share of head': (move('head') - move('pelvis')) / aside, 'chest on pelvis': move('spine_03') - move('pelvis'), elbow: apart(upper, lower),
-    'finger off target': apart(sub(tip, place(still, 'index_01_l')), sub(to, tip)), 'eye to tip off target': apart(sub(tip, eye), sub(to, eye)),
+    'finger off target': apart(sub(place(still, 'index_03_l'), place(still, 'index_01_l')), sub(to, tip)), 'eye to tip off target': apart(sub(tip, eye), sub(to, eye)),
     'hand sets off': (speed.findIndex((v, i) => i > LEAD && v > 0.05) - LEAD) / 60, 'top speed': Math.max(...speed),
   }
 }

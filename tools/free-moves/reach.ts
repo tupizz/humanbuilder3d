@@ -1,5 +1,6 @@
 /** Compare the planned hand heights and elbow bends with the poses sent to the skin. */
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { bone } from '../../src/body/skeleton.ts'
 import { directions } from './sight.ts'
 import { measure } from '../../src/person/measure.ts'
 import { createRig } from '../../src/motion/solver.ts'
