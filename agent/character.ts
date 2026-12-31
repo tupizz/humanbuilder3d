@@ -1,4 +1,5 @@
 import { changePerson, characterSchema, createCharacter, createPerson, personOf, readCharacter, type Character, type PersonOptions } from '../src/index.ts'
+import { SOCK_COLOR } from '../src/character/character.ts'
 import { RequestError } from './files.ts'
 
 export type Args = Record<string, unknown>
@@ -27,6 +28,18 @@ export function edit(current: Character, args: Args): Character {
     args = { ...args, person: { fatPattern, ...patch, fat, muscle } }
   }
   const next = merge(base, args)
+  if (object(args.clothes) && object(next.clothes)) {
+    const clothes = next.clothes
+    if (clothes.socks === null) delete clothes.socks
+    else if (object(clothes.socks) && clothes.socks.color === undefined) clothes.socks = { ...clothes.socks, color: SOCK_COLOR }
+    for (const place of Object.keys(args.clothes)) {
+      const garment = clothes[place]
+      if (object(garment) && garment.pattern === null) {
+        const { pattern, ...plain } = garment
+        clothes[place] = plain
+      }
+    }
+  }
   if (!base.mood && object(args.mood)) next.mood = { strength: 1, ...args.mood }
   for (const field of ['move', 'mood', 'name']) if (next[field] === null) delete next[field]
   return readCharacter(next)

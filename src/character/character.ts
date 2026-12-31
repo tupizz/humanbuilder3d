@@ -44,6 +44,7 @@ export interface CharacterOptions {
   move?: CharacterMove
 }
 
+export const SOCK_COLOR = '#edeae1'
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
 
 /** Everything with a name that the seed draws for this person is written out: another version of the library may draw something else. */
@@ -63,8 +64,11 @@ function written(person: Person): CharacterPerson {
  */
 export function createCharacter(options: CharacterOptions): Character {
   const { person: who = {}, clothes = {}, mood, ...rest } = options, person = isPerson(who) ? written(who) : 'posture' in who ? (who as CharacterPerson) : written(createPerson(who as PersonOptions))
-  const { shirt, trousers } = coloursOf(person.seed), drawn: Partial<Record<Place, number>> = { top: shirt, bottom: trousers, shoes: SHOES, ...(clothes.socks !== undefined && { socks: 0xedeae1 }), ...(clothes.over !== undefined && { over: shirt }) }
-  const dress = (place: string, color: number) => { const own = (clothes as Record<string, unknown>)[place]; return own !== null && typeof own === 'object' || own === undefined ? { piece: Object.keys(PIECES[place as Place])[0], color: hex(color), ...own } : own }
+  const { shirt, trousers } = coloursOf(person.seed), drawn: Partial<Record<Place, string>> = {
+    top: hex(shirt), bottom: hex(trousers), shoes: hex(SHOES),
+    ...(clothes.socks !== undefined && { socks: SOCK_COLOR }), ...(clothes.over !== undefined && { over: hex(shirt) }),
+  }
+  const dress = (place: string, color: string) => { const own = (clothes as Record<string, unknown>)[place]; return own !== null && typeof own === 'object' || own === undefined ? { piece: Object.keys(PIECES[place as Place])[0], color, ...own } : own }
   return checked({
     format: FORMAT, version: VERSION, ...rest, person,
     clothes: { ...clothes, ...Object.fromEntries(Object.entries(drawn).map(([place, color]) => [place, dress(place, color)])) },
