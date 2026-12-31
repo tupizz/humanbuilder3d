@@ -897,7 +897,7 @@ export class Touch {
     const [a, b] = [this.limb(scene, q, 0), this.limb(scene, q, 1)]
     scene.rested = [a, b].map((limb, i) => { const rest = this.rest(scene, i, () => [a, b][1 - i]); return rest ? rest.share * this.near(limb, rest, i) : 0 })
     // a hand goes under an elbow once the other one is at the chin: before that the elbow is still on its way
-    if (hold.l.face !== hold.r.face) for (const i of [0, 1]) if (hold[SIDES[1 - i]].face) scene.rested[i] = Math.min(...scene.rested)
+    if (hold.l.face !== hold.r.face) for (const i of [0, 1]) if (hold[SIDES[i]].cross && hold[SIDES[1 - i]].face) scene.rested[i] = Math.min(...scene.rested)
     scene.press = [a, b].map(({ balls }) => balls.flatMap((ball, k) => (k >= ARM && !OUTER.includes(k) && this.shape.fromTrunk(scene.trunk, ball.at) - ball.radius < CLOSE ? [k] : [])))
     scene.hands = long(less(a.wrist, b.wrist)) < 0.34
     scene.arms = scene.hands || least([...this.shape.forearms(a, b), ...this.shape.forearms(b, a)]) < 0.15
