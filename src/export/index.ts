@@ -52,7 +52,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), weave()])
   const materials = {
     skin: doc.material('Skin', 0.58, undefined, doc.texture('Complexion', skin)),
-    eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes)),
+    eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes), { specular: 0.15 }),
     hair: doc.material('Hair', 0.83, undefined, doc.texture('Strands', locks), { cutoff: 0.32, specular: hair.spec.curl === 'straight' ? 0.55 : 0.42 }),
   }
   const fabric = doc.texture('Weave', cloth)
