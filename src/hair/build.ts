@@ -50,7 +50,8 @@ const ROOM = 0.015
 export function buildHair(person: Person, head: Head, body: Ground): HairData {
   const spec = hairSpec(person)
   const measures = measure(person)
-  const at = placesOf(head)
+  // The hair of the head and the beard are drawn on the skin below them; brows and lashes on the face that is seen.
+  const at = placesOf(body.head ?? head), seen = placesOf(head), face = vertexNormals(seen.positions, seen.indices)
   const scalp = scalpOf(at, spec, person.seed)
   const normals = vertexNormals(at.positions, at.indices)
   const skin: Surface = { positions: at.positions, indices: at.indices, normals }
@@ -77,9 +78,9 @@ export function buildHair(person: Person, head: Head, body: Ground): HairData {
   const grown = growHead({ at, spec, scalp, field, close: () => (touch ??= closeTo(body, at.ear.bottom, low)), skin: scalpSkin, edge, ear, seed: person.seed })
   const strands = {
     head: grown,
-    brows: brows(at, spec, person.seed, normals),
-    lashes: lashes(at, spec, person.seed, normals),
-    beard: beard(at, spec, person.seed, skin, field),
+    brows: brows(seen, spec, person.seed, face),
+    lashes: lashes(seen, spec, person.seed, face),
+    beard: beard(at, spec, person.seed, skin, field, seen.positions),
   }
   const centre = centreOf(at)
   const weights = weightsBelow(measures, at.chin[1])

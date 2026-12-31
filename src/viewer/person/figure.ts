@@ -98,7 +98,7 @@ export function figure(built: Built, before?: Left): Figure {
   body.object.updateMatrixWorld(true)
   skull.position.setFromMatrixPosition(neck.matrixWorld).negate()
   neck.add(skull)
-  look.dress(skull, whole.head, whole.parts, person, whole.irisPlane, whole.size)
+  look.dress(skull, whole.head, whole.parts, person, whole.moles, whole.irisPlane, whole.size)
   for (const part of skull.children) part.frustumCulled = false
   look.skin.hold(restJoints(whole.measures))
   const grown = hairObject({ ...hair, atlas }, { skeleton: body.mesh.skeleton, bindMatrix: body.mesh.bindMatrix }, skullOf(whole.head), before?.hair)
@@ -277,7 +277,7 @@ export function figure(built: Built, before?: Left): Figure {
       head.reshape(shape.worn)
       const rest = restJoints(shape.measures), at = rest[HEAD]
       skull.position.set(-at[0], -at[1], -at[2])
-      look.reshape(skull, shape.head, shape.parts, person, shape.size)
+      look.reshape(skull, shape.head, shape.parts, shape.size)
       look.skin.hold(rest)
       balls.forEach((one, i) => (one.z = shape.head.eyes[i % 2][2]))
       openLid = look.eyes.lid.value
