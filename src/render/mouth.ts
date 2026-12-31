@@ -9,14 +9,48 @@ import { offSurface } from './off.ts'
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
 
-/** The opening: a line above and one below, both from corner to corner, on a surface that curves back towards the corners. */
-export function opening() {
-  /** the middle between the corners and half the way from one to the other, their height and how far forward they are */
-  const corners = uniform(new THREE.Vector4(0, 1e-3, 0, 0))
-  /** the upper and the lower edge in the middle, how far forward they are there, and how far apart, all metres */
-  const middle = uniform(new THREE.Vector4())
-  /** how flat both edges run before they bend to the corners */
-  const flat = uniform(new THREE.Vector2(2, 2))
+/** The opening between the lips of one person: a line above and one below, both from corner to corner, on a surface that curves back towards the corners. It lies in `userData.lips` of all that is in their mouth. */
+export function lipsOf() {
+  const corners = new THREE.Vector4(0, 1e-3, 0, 0), middle = new THREE.Vector4(), flat = new THREE.Vector2(2, 2)
+  return {
+    /** the middle between the corners and half the way from one to the other, their height and how far forward they are */
+    corners,
+    /** the upper and the lower edge in the middle, how far forward they are there, and how far apart, all metres */
+    middle,
+    /** how flat both edges run before they bend to the corners */
+    flat,
+    /** `rim` goes along the edges from one corner to the other, an upper and a lower point by turns, 3 numbers each. */
+    tell(rim: Float32Array): void {
+      const pairs = rim.length / 6, at = (pair: number, low: number, k: number) => rim[pair * 6 + low * 3 + k], both = (pair: number, k: number) => (at(pair, 0, k) + at(pair, 1, k)) / 2, last = pairs - 1
+      const middleX = (both(0, 0) + both(last, 0)) / 2, half = (both(last, 0) - both(0, 0)) / 2, y = (both(0, 1) + both(last, 1)) / 2, z = (both(0, 2) + both(last, 2)) / 2
+      /** the height or the depth of one edge at this share of the way to a corner, both sides together */
+      const along = (share: number, low: number, k: number) => {
+        let sum = 0
+        for (const side of [-1, 1]) {
+          const x = middleX + side * share * half
+          let pair = 0
+          while (pair < last - 1 && at(pair + 1, low, 0) < x) pair++
+          const a = at(pair, low, 0), b = at(pair + 1, low, 0), t = b > a ? Math.min(1, Math.max(0, (x - a) / (b - a))) : 0
+          sum += at(pair, low, k) + (at(pair + 1, low, k) - at(pair, low, k)) * t
+        }
+        return sum / 2
+      }
+      const upper = along(0, 0, 1), lower = along(0, 1, 1)
+      corners.set(middleX, half, y, z)
+      middle.set(upper, lower, (along(0, 0, 2) + along(0, 1, 2)) / 2, upper - lower)
+      const bend = (low: number, mid: number) => { const left = Math.abs(mid - y) > 0.0005 ? (along(0.6, low, 1) - y) / (mid - y) : 0.64; return THREE.MathUtils.clamp(Math.log(1 - THREE.MathUtils.clamp(left, 0.2, 0.97)) / Math.log(0.6), 1, 6) }
+      flat.set(bend(0, upper), bend(1, lower))
+    },
+  }
+}
+export type Lips = ReturnType<typeof lipsOf>
+
+/** The same for the shader, which asks each part it draws. */
+function opening() {
+  const told = (object: THREE.Object3D | null) => object!.userData.lips as Lips
+  const corners = uniform(new THREE.Vector4()).onObjectUpdate(({ object }, self) => void self.value.copy(told(object).corners))
+  const middle = uniform(new THREE.Vector4()).onObjectUpdate(({ object }, self) => void self.value.copy(told(object).middle))
+  const flat = uniform(new THREE.Vector2()).onObjectUpdate(({ object }, self) => void self.value.copy(told(object).flat))
   const edges = (x: F) => {
     const t = x.sub(corners.x).div(corners.y).abs().clamp(0, 1)
     return {
@@ -42,41 +76,16 @@ export function opening() {
   }
   /** The cheeks stand close beside the rows of teeth: what lies at a corner is in their shade. */
   const beside = (at: V3): F => smoothstep(0.62, 1.0, at.x.sub(corners.x).div(corners.y).abs()).mul(0.9).oneMinus() as F
-  return {
-    through, open, beside,
-    /** `rim` goes along the edges from one corner to the other, an upper and a lower point by turns, 3 numbers each. */
-    tell(rim: Float32Array): void {
-      const pairs = rim.length / 6, at = (pair: number, low: number, k: number) => rim[pair * 6 + low * 3 + k], both = (pair: number, k: number) => (at(pair, 0, k) + at(pair, 1, k)) / 2, last = pairs - 1
-      const middleX = (both(0, 0) + both(last, 0)) / 2, half = (both(last, 0) - both(0, 0)) / 2, y = (both(0, 1) + both(last, 1)) / 2, z = (both(0, 2) + both(last, 2)) / 2
-      /** the height or the depth of one edge at this share of the way to a corner, both sides together */
-      const along = (share: number, low: number, k: number) => {
-        let sum = 0
-        for (const side of [-1, 1]) {
-          const x = middleX + side * share * half
-          let pair = 0
-          while (pair < last - 1 && at(pair + 1, low, 0) < x) pair++
-          const a = at(pair, low, 0), b = at(pair + 1, low, 0), t = b > a ? Math.min(1, Math.max(0, (x - a) / (b - a))) : 0
-          sum += at(pair, low, k) + (at(pair + 1, low, k) - at(pair, low, k)) * t
-        }
-        return sum / 2
-      }
-      const upper = along(0, 0, 1), lower = along(0, 1, 1)
-      corners.value.set(middleX, half, y, z)
-      middle.value.set(upper, lower, (along(0, 0, 2) + along(0, 1, 2)) / 2, upper - lower)
-      const bend = (low: number, mid: number) => { const left = Math.abs(mid - y) > 0.0005 ? (along(0.6, low, 1) - y) / (mid - y) : 0.64; return THREE.MathUtils.clamp(Math.log(1 - THREE.MathUtils.clamp(left, 0.2, 0.97)) / Math.log(0.6), 1, 6) }
-      flat.value.set(bend(0, upper), bend(1, lower))
-    },
-  }
+  return { through, open, beside }
 }
-export type Opening = ReturnType<typeof opening>
 
 /** A direction of the view in the space of the head. */
 const inHead = (way: V3): V3 => modelWorldMatrixInverse.mul(vec4(cameraWorldMatrix.mul(vec4(way, 0)).xyz, 0)).xyz.normalize() as V3
 
 /** Lamps shine in between the lips, softened by how large they are, and from nowhere else. */
 class MouthLightingModel extends THREE.PhysicalLightingModel {
-  lips: Opening
-  constructor(lips: Opening) {
+  lips: ReturnType<typeof opening>
+  constructor(lips: ReturnType<typeof opening>) {
     super(true)
     this.lips = lips
   }
@@ -93,7 +102,7 @@ const ENAMEL: Rgb = [0.66, 0.6, 0.49], NECK: Rgb = [0.55, 0.45, 0.3], EDGE: Rgb 
 const FLESH: Rgb = [0.055, 0.016, 0.013]
 
 /** Reads `mouth` from the geometry: where on its tooth a point lies (0 in the gum, 1 at the edge), and what it is: 0 tooth, 0.5 gum, 1 tongue. */
-export function mouthMaterial() {
+function made() {
   const material = new THREE.MeshPhysicalNodeMaterial(), lips = opening(), at = positionLocal as unknown as V3, told = attribute<'vec2'>('mouth', 'vec2'), along = told.x, soft = smoothstep(0.2, 0.4, told.y), tongue = smoothstep(0.7, 0.9, told.y)
   const patch = mx_noise_float(at.mul(420)).mul(0.5).add(mx_noise_float(at.mul(1300)).mul(0.25)) as F
   const enamel = mix(mix(vec3(...NECK), vec3(...ENAMEL), smoothstep(0.12, 0.55, along)), vec3(...EDGE), smoothstep(0.8, 1, along).mul(0.7)).mul(patch.mul(0.05).add(1))
@@ -112,5 +121,8 @@ export function mouthMaterial() {
   material.specularIntensityNode = lips.through(at, mirrored, 0.6).mul(beside).mul(0.6)
   material.setupLightingModel = () => new MouthLightingModel(lips)
   material.receivedShadowPositionNode = offSurface()
-  return { material, lips }
+  return material
 }
+let one: THREE.MeshPhysicalNodeMaterial | undefined
+/** One for everybody, so that its program is made once. */
+export const mouthMaterial = (): THREE.Material => (one ??= made())

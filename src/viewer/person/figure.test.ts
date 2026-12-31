@@ -107,6 +107,17 @@ describe('the mouth comes while a finger makes somebody taller', () => {
     for (const name of PARTS.slice(0, 4)) expect(apart(points(next, name), points(right, name)), name).toBeLessThan(1.5)
     expect(next.object.getObjectByName('lower')!.visible).toBe(true)
   }, 30_000)
+  it('and what is in a mouth is drawn only while the lips are apart', () => {
+    const who = stands(), drawn = () => PARTS.slice(0, 4).map((name) => who.object.getObjectByName(name)!.visible)
+    expect(drawn()).toEqual([false, false, false, false])
+    through(who.feeling(came()))
+    shows(who)
+    expect(drawn()).toEqual([false, false, false, false])
+    shows(who, 'laugh')
+    expect(drawn()).toEqual([true, true, true, true])
+    shows(who)
+    expect(drawn()).toEqual([false, false, false, false])
+  }, 30_000)
   it('and whoever goes back to the bench rests there', () => {
     const who = stands()
     through(who.feeling(came()))

@@ -11,7 +11,7 @@ export type Bring = (person: Person, at: Placed) => { feeling: Promise<Feeling>;
 
 /** `bring` fits the mouth of a person, away from the page. `failed` is told why it could not: the face stays at rest, and the next wish tries again. */
 export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
-  let acting: Acting | undefined, on: { figure: Figure; person: Person; whole: Pick<Shape, 'head' | 'size'> } | undefined, knows = false, came = false, asked: ReturnType<Bring> | undefined, pieces: Generator | undefined, wish: { mood: MoodName | null; amount: number } = { mood: null, amount: 1 }, at: Promise<void> = Promise.resolve()
+  let acting: Acting | undefined, on: { figure: Figure; person: Person; whole: Pick<Shape, 'head' | 'size'> } | undefined, knows = false, came = false, asked: ReturnType<Bring> | undefined, pieces: ReturnType<Figure['feeling']> | undefined, held: Promise<void> | undefined, wish: { mood: MoodName | null; amount: number } = { mood: null, amount: 1 }, at: Promise<void> = Promise.resolve()
   const ask = () => {
     const { figure, person, whole } = on!, mine = (asked = bring(person, { origin: whole.head.origin, size: whole.size }))
     at = mine.feeling.then((feeling) => {
@@ -25,8 +25,18 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
       failed(why)
     })
   }
+  /** the next piece, unless the last one is still being done elsewhere */
+  const go = () => {
+    if (held || !pieces) return
+    const { done, value } = pieces.next()
+    if (done) return void ((pieces = undefined), (knows = true))
+    if (!value) return
+    held = value
+    void value.then(() => { if (held === value) held = undefined })
+  }
   /** Nobody waits for what was asked for, nor for its last pieces. */
   const drop = () => {
+    held = undefined
     if (asked && !came) asked.forget()
     asked = pieces = undefined
     came = false
@@ -49,7 +59,7 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
     get ready(): Promise<void> { return at },
     /** What the face does `delta` seconds later, for eyes and head too, or nothing. */
     advance(delta: number): Felt | undefined {
-      if (pieces?.next().done) (pieces = undefined), (knows = true)
+      go()
       if (!knows || !on) return undefined
       if (!acting) acting = createActing(on.person.seed)
       acting.feel(wish.mood, wish.amount)
@@ -64,7 +74,7 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
     },
     /** For pictures: the expression is there at once. */
     settle(): void {
-      while (pieces) if (pieces.next().done) (pieces = undefined), (knows = true)
+      while (pieces) (held = undefined), go()
       if (!acting && knows && on) acting = createActing(on.person.seed)
       acting?.feel(wish.mood, wish.amount)
       acting?.advance(3)

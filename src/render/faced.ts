@@ -39,6 +39,8 @@ export interface Faced {
   carrier(positions: Float32Array, roots: ArrayLike<number>): { carried: Carried; carry(): Carried }
   /** the edges of the lips as they lie now, upper and lower by turns from the right corner to the left, 3 numbers each */
   rim(): Float32Array
+  /** how much farther apart than at rest the lips are where they are farthest, metres */
+  parted(): number
 }
 
 /** How many points of the skin a hair listens to, and how far away the nearest may be, metres. */
@@ -150,6 +152,14 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
     rim() {
       for (let i = 0; i < rim.length; i++) for (let k = 0, p = slot[rim[i]] * 3; k < 3; k++) edge[i * 3 + k] = from[p + k] + move[p + k]
       return edge
+    },
+    parted() {
+      let most = 0
+      for (let i = 0; i < rim.length; i += 2) {
+        const a = slot[rim[i]] * 3, b = slot[rim[i + 1]] * 3, x = from[a] - from[b], y = from[a + 1] - from[b + 1], z = from[a + 2] - from[b + 2]
+        most = Math.max(most, Math.hypot(x + move[a] - move[b], y + move[a + 1] - move[b + 1], z + move[a + 2] - move[b + 2]) - Math.hypot(x, y, z))
+      }
+      return most
     },
   }
 }
