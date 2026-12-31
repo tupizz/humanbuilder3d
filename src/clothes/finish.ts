@@ -21,7 +21,7 @@ export function neckFold({ shirt, long, rest }: Outfit) {
     const [x, y, z] = rotate(mul(...neckBones.map((k) => rotations[k])), [0, 0, 1])
     const bow = smooth(0.015, 0.6, -y)
     const lift = shoulders.map((b) => smooth(0.008, 0.037, 1 - Math.abs(rotations[b][3])))
-    if (!bow && !lift[0] && !lift[1]) return
+
     for (let i = 0; i < band.length; i += 4) {
       const v = band[i], amount = bow * band[i + 1]
       const ahead = smooth(0.004, 0.075, band[i + 3]) * smooth(-0.02, 0.055, band[i + 2] * x + band[i + 3] * z)
@@ -29,7 +29,8 @@ export function neckFold({ shirt, long, rest }: Outfit) {
       cloth[v + 2] += amount * ahead * 0.016
       const dx = band[i + 2], dz = band[i + 3] - 0.012
       const nape = 0.006 * bow * smooth(0.055, -0.03, dz)
-      const room = (lift[+(dx < 0)] * 0.012 + nape) * band[i + 1] / Math.max(0.04, Math.hypot(dx, dz))
+      const ease = 0.0045 * smooth(0.025, 0.055, Math.abs(dx)) * smooth(0.055, 0.02, dz)
+      const room = (lift[+(dx < 0)] * 0.012 + nape + ease) * band[i + 1] / Math.max(0.04, Math.hypot(dx, dz))
       cloth[v] += dx * room
       cloth[v + 2] += dz * room
     }

@@ -361,7 +361,7 @@ export function* gathered(g: Garment, by: Float32Array): Generator<void, (posed:
       const cost = Math.hypot(...e.map((c, k) => c - s * u[k] - r * w[k])) + Math.max(0, -s, -r, s + r - 1)
       if (cost < best) (best = cost), (found = [[a / 3, 1 - s - r], [b / 3, s], [c / 3, r]])
     }
-    onto.push(found)
+    onto.push(found.length ? found : [[v, 1]])
   }
   yield
   const from = flat(onto), to = new Float32Array(moved.length * 3)
