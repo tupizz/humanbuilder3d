@@ -1,15 +1,27 @@
 import { clothesOf, createStudio, People, personOf, type Character, type Human, type Progress, type Studio } from '../three/index.ts'
+import { dice } from './dice.ts'
 import type { Part } from './edit.ts'
 import type { BuilderOptions } from './index.ts'
 
 const close = (part: Part) => part === 'face' || part === 'hair' || part === 'mood'
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+type PreviewOptions = Pick<BuilderOptions, 'forceWebGL' | 'onReady' | 'onProgress'> & { parts: Part[] }
+
 /** One studio and one worker pair per mount. The editor can already change while they start. */
-export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, { forceWebGL, onReady: ready, onProgress }: Pick<BuilderOptions, 'forceWebGL' | 'onReady' | 'onProgress'>, error: (why: unknown) => void) {
+export function preview(canvas: HTMLCanvasElement, first: Character, initial: Part, { parts, forceWebGL, onReady: ready, onProgress }: PreviewOptions, error: (why: unknown) => void) {
   let studio: Studio | undefined, people: People | undefined, human: Human | undefined
   let part = initial, current = first, revision = 0, pending = true, frames = 0
   const stop = new AbortController()
+  const roll = dice(parts, async (next, signal) => {
+    if (!people || !studio || (same(next.person, current.person) && same(next.clothes, current.clothes))) return
+    await people.prepare([personOf(next)], { clothes: clothesOf(next), scene: studio.scene, signal })
+  })
+  function settled() {
+    canvas.parentElement?.classList.add('seen')
+    canvas.setAttribute('aria-busy', 'false')
+    roll.idle(current)
+  }
   const busy = () => { canvas.setAttribute('aria-busy', 'true'); frames = 0 }
   busy()
 
@@ -47,6 +59,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
   resize.observe(canvas)
 
   function release() {
+    roll.clear()
     people?.dispose()
     studio?.dispose()
     human = people = studio = undefined
@@ -96,13 +109,12 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
         if (opening) { opening = false; progress('upload', 1) }
         const reveal = ready
         ready = undefined
-        canvas.parentElement?.classList.add('seen')
         if (reveal) {
           void Promise.resolve(reveal(room)).then(() => {
             waiting = false
-            if (!stop.signal.aborted && !pending && frames >= 3) canvas.setAttribute('aria-busy', 'false')
+            if (!stop.signal.aborted && !pending && frames >= 3) settled()
           }).catch(failed)
-        } else if (!waiting) canvas.setAttribute('aria-busy', 'false')
+        } else if (!waiting) settled()
       }
     })
     pending = false
@@ -116,6 +128,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     human.do(name, how)
   }
   function change(previous: Character, next: Character) {
+    roll.clear()
     current = next
     if (!people || !human) return
     if (!same(previous.mood, next.mood)) human.feel(next.mood?.name ?? null, next.mood?.strength)
@@ -138,6 +151,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
   }
   return {
     change,
+    roll: () => roll.take(current),
     focus(next: Part) { part = next; busy(); look() },
     dispose() { resize.disconnect(); stop.abort(); release() },
   }

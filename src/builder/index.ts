@@ -84,7 +84,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   name.value = current().name ?? ''
   const undo = button(say('Undo'), () => step(false), 'undo', false)
   const redo = button(say('Redo'), () => step(true), 'redo', false)
-  const all = button(say('Randomize all'), () => set(randomize(current(), available)), 'dice', false)
+  const all = button(say('Randomize all'), () => set(view.roll()), 'dice', false)
   const roll = button(say('Randomize'), () => set(randomize(current(), [part])), 'random')
   heading.append(title, roll)
   editor.append(tabs, heading, panel)
@@ -101,7 +101,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     const unlock = () => { header.inert = sheet.inert = false }
     header.inert = sheet.inert = !!options.onReady && !!options.loading?.isConnected
     return preview(canvas, current(), part, {
-      forceWebGL: options.forceWebGL,
+      parts: available, forceWebGL: options.forceWebGL,
       onProgress: options.onProgress,
       onReady: options.onReady && (async (studio) => { await options.onReady!(studio); unlock() }),
     }, (why) => {

@@ -60,6 +60,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none }
 .loading { position: absolute; inset: 0; display: grid; place-content: center; color: white; gap: 12px; text-align: center }
 .loading button { color: var(--ink) }
 .loading:not(:has(button))::before { content: ""; margin: auto; width: 26px; height: 26px; border: 3px solid #fff3; border-top-color: white; border-radius: 50%; animation: spin .85s linear infinite }
+.stage.seen::after {
+  content: ""; pointer-events: none; position: absolute; right: 16px; bottom: 16px;
+  width: 15px; height: 15px; border-radius: 50%; border: 2px solid #fff4; border-top-color: white; opacity: 0;
+}
+.stage.seen:has(canvas[aria-busy=true])::after { opacity: 1; transition: opacity .12s linear .3s; animation: spin .85s linear infinite }
 @keyframes spin { to { transform: rotate(1turn) } }
 canvas[aria-busy=false] ~ .loading, .stage.seen .loading:not(:has(button)) { display: none }
 .sheet { background: var(--paper); border-radius: calc(var(--radius) * 1.6) calc(var(--radius) * 1.6) 0 0; overflow: hidden }
@@ -109,7 +114,7 @@ input[type=color] { width: 44px; padding: 5px; background: transparent; border: 
 @media (hover:hover) {
   button:enabled:hover { box-shadow: inset 0 0 0 1px currentColor }
 }
-@media (prefers-reduced-motion: reduce) { .loading::before { animation: none !important } }
+@media (prefers-reduced-motion: reduce) { .loading::before, .stage.seen::after { animation: none !important } }
 @container (min-width: 700px) {
   .builder { grid-template-columns: minmax(0,1fr) clamp(378px,36%,490px); grid-template-rows: 68px minmax(0,1fr) }
   .sheet { grid-area: 1 / 2 / -1 / 3; border-radius: 0 }
