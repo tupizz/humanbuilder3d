@@ -143,6 +143,8 @@ const REST = 0.0025, MOST = 0.02
 const GIVE = 0.001
 /** how far the thumb under an elbow may be stretched out, and the metres that each further one has to win */
 const SPREADS = [0, 0.25, 0.5, 0.75, 1], SPREADING = 5e-4
+/** how far the thumb round a wrist behind the back may be laid towards the index, of a stretched one */
+const TUCKS = [0, -0.15, -0.3, -0.45, -0.6]
 /** radians that legs and trunk are moved to see what the cloth does, and metres that it goes over them at most */
 const MOVED = 0.13, SLIDES = 0.025
 /** What legs and trunk do in people who stand and wait, for how fingers follow the cloth, radians: own leg out, forward and turned inwards, the other leg, then twist, side and bend of the trunk. First what they do together, the weight on either leg and the pelvis turned either way over the feet, then each alone, which counts for less. */
@@ -281,6 +283,8 @@ function outOf(p: Vec3, { hand }: Arms, sign: number, by: number): Vec3 {
 type Elbows = Record<(typeof LYING)[number] | 'propped', [number, number]>
 /** Legs and trunk away from how somebody stands, radians. */
 interface Moved { legs?: { flex?: number; abd?: number; rot?: number }[]; spine?: { flex?: number; side?: number; twist?: number } }
+/** Somebody in a hold, and the way to have them in it with other arms, digits, legs and trunk. */
+interface Standing { world: World; q: number[]; hold: Hold; stand(q: number[], digits?: Arm, of?: number, moved?: Moved): World }
 /** How much further each digit of a hand on the hip closes, of a fist, and last how many metres the palm goes in, as `Shape.posture` changes from what it was: by its numbers, then by their squares, since cloth comes out over a bent hip and does not go in as much. */
 interface Follows { posture: number[]; by: number[][] }
 /** How far an arm is bent, and how its hand is turned, radians. */
@@ -294,7 +298,7 @@ function said(posture: number[], was: number[]): number[] {
   return [...by, ...by.map((v) => v * v)]
 }
 /** What one body has to know once: its skin in numbers, and its arms in every hold. Plain, so that another thread can work it out. */
-export interface Fit { form: Form; holds: Holds; worn?: Record<(typeof LYING)[number], Worn>; clasps?: Record<(typeof CLASPS)[number], Clasp>; grasp?: number; fore?: number; prop?: [number, number]; spare?: { cross: number; propped: number }; flat?: Arm; pins?: Record<Pinned, Pin>; elbows?: Elbows; spread?: number; below?: number[]; follows?: Follows }
+export interface Fit { form: Form; holds: Holds; worn?: Record<(typeof LYING)[number], Worn>; clasps?: Record<(typeof CLASPS)[number], Clasp>; grasp?: number; fore?: number; prop?: [number, number]; spare?: { cross: number; propped: number }; flat?: Arm; pins?: Record<Pinned, Pin>; elbows?: Elbows; spread?: number; tuck?: number; below?: number[]; follows?: Follows }
 
 export function fit(rest: Vec3[], skin: Skin): Fit {
   const form = formOf(rest, skin), first = { form, holds: new Touch({ form, holds: {} as Holds }).solve() }, covered = new Touch(first).covers(skin)
@@ -328,7 +332,8 @@ export function fit(rest: Vec3[], skin: Skin): Fit {
   // one step of it moves the wrist, and that the fingers
   for (let i = 0; i < 3; i++) pins.chin = new Touch({ ...known, pins }).chinned(head)
   const last: Fit = { ...known, flat: flat.digits, holds: { ...known.holds, hip: [flat.arm, flat.arm] }, pins, spread, below: done.flattened(gap), elbows: done.elbowed(measured(skin, 'trunk', ELBOWS)) }
-  return { ...last, follows: new Touch(last).following(gap) }
+  const laidOn = new Touch(last)
+  return { ...last, follows: laidOn.following(gap), tuck: laidOn.tucked(arm) }
 }
 
 export class Touch {
@@ -350,6 +355,8 @@ export class Touch {
   private readonly elbows: Fit['elbows']
   /** how far the thumb under an elbow is stretched out */
   private readonly spread: number
+  /** how far the thumb round a wrist behind the back is laid towards the index */
+  private readonly tuck: number
   /** how much each digit of the hand below in folded arms opens for it to lie on the shirt, of a fist */
   private readonly below: number[]
   private readonly follows: Fit['follows']
@@ -358,7 +365,7 @@ export class Touch {
   private found: number[] = new Array(2 * N).fill(0)
   private pace: number[] = new Array(2 * N).fill(0)
 
-  constructor({ form, holds, worn, clasps, grasp = -PRESSED_PALM / 2, fore = FOREARM, prop = [0, 0], spare = { cross: 0, propped: 0 }, flat = {}, pins, elbows, spread = 0, below = DIGITS.map(() => 0), follows }: Fit) {
+  constructor({ form, holds, worn, clasps, grasp = -PRESSED_PALM / 2, fore = FOREARM, prop = [0, 0], spare = { cross: 0, propped: 0 }, flat = {}, pins, elbows, spread = 0, tuck = 0, below = DIGITS.map(() => 0), follows }: Fit) {
     this.shape = new Shape(form)
     this.holds = holds
     this.worn = worn
@@ -371,6 +378,7 @@ export class Touch {
     this.pins = pins
     this.elbows = elbows
     this.spread = spread
+    this.tuck = tuck
     this.below = below
     this.follows = follows
   }
@@ -409,7 +417,7 @@ export class Touch {
   }
 
   /** Standing on either leg in a hold on the trunk, with the arms gone along; with the hands on the hips, whose bones they feel most, on both too. With a hand at the chin, looking about as people then do. */
-  private standing(way: (typeof LYING)[number] | 'propped', leans = { hip: [-ASIDE, 0, ASIDE], behind: [-ASIDE, ASIDE], cross: [-ASIDE, ASIDE], propped: LOOKS }[way]): { world: World; q: number[]; hold: Hold; stand(q: number[], digits?: Arm, of?: number, moved?: Moved): World }[] {
+  private standing(way: (typeof LYING)[number] | 'propped', leans = { hip: [-ASIDE, 0, ASIDE], behind: [-ASIDE, ASIDE], cross: [-ASIDE, ASIDE], propped: LOOKS }[way]): Standing[] {
     const { rest } = this.shape.form, { q: from, hold } = this.pairOf(way)
     return leans.map((by) => {
       const [lean, look] = way === 'propped' ? [0, { flex: NOD / 2, twist: by / 2 }] : [by, {}]
@@ -467,22 +475,30 @@ export class Touch {
     return this.standing('hip', [0])[0].stand([...arm, ...arm], digits, 0, moved)
   }
 
+  /** Into a pose little by little, as people get there, with the hands resting: from too far off a hand does not find its place. */
+  private walked(way: number[], { stand, hold, q: from }: Pick<Standing, 'stand' | 'hold' | 'q'>): { scene: Scene; q: number[]; moved: Moved }[] {
+    let q = from
+    this.lift = [0, 0]
+    return Array.from({ length: WALKED + 1 }, (_, n) => {
+      const [abd, flex, rot, abd2, flex2, rot2, twist, side, bow] = way.map((v) => (v * n) / WALKED), moved = { legs: [{ abd, flex, rot }, { abd: abd2, flex: flex2, rot: rot2 }], spine: { twist, side, flex: bow } }
+      const scene = this.scene(stand(q, {}, 1, moved), q, hold)
+      for (let i = 0; i < PINNING; i++) q = this.pin(scene, q, LONG)
+      return n % LOOKED ? undefined : { scene, q, moved }
+    }).filter((v) => v !== undefined)
+  }
+
+  /** How far the thumb of the hand that holds a wrist behind the back is laid towards the index, for a trunk that moves not to press the wrist against it. */
+  tucked(gap: Gap): number {
+    const [still] = this.standing('behind', [0]), poses = TOGETHER.flatMap((way) => this.walked(way, still))
+    return TUCKS.map((tuck) => ({ tuck, deep: Math.max(SOFT, ...poses.map(({ scene, q, moved }) => { const { ends, middles, roots } = gap(still.stand(q, { ...this.clasping(scene, q, 1), stretch: tuck }, 1, moved), 'r'); return -Math.min(ends[0], middles[0], roots[0]) })) })).reduce((a, b) => (b.deep < a.deep - SPREADING ? b : a)).tuck
+  }
+
   /** What the digits of a hand on the hip do for the cloth under them to move: the palm goes along with it, and every tip stays as near as it was. */
   following(gap: Gap): Follows {
     const [{ stand, hold }] = this.standing('hip', [0]), [arm] = this.holds.hip, flat = [...arm, ...arm], tips = (world: World) => { const { ends, middles } = gap(world, 'l'); return ends.map((v, k) => Math.min(v, middles[k])) }
     const palm = (world: World) => { const { quarters: [a, b, c, d], roots } = gap(world, 'l'); return (Math.min(a, b) + Math.min(c, d) + roots[0]) / 3 }
     const closed = (by: number) => tips(stand(flat, { ...this.flat, ...Object.fromEntries(DIGITS.map((d) => [d, (this.flat[d] ?? 0) + by])) }, 0)), [open, shut] = [closed(-CLOSED), closed(CLOSED)]
-    // into every pose little by little, as people get there: from too far off a hand does not find its place
-    const walked = (way: number[]) => {
-      let q = flat
-      this.lift = [0, 0]
-      return Array.from({ length: WALKED + 1 }, (_, n) => {
-        const [abd, flex, rot, abd2, flex2, rot2, twist, side, bow] = way.map((v) => (v * n) / WALKED), moved = { legs: [{ abd, flex, rot }, { abd: abd2, flex: flex2, rot: rot2 }], spine: { twist, side, flex: bow } }
-        const scene = this.scene(stand(q, {}, 1, moved), q, hold)
-        for (let i = 0; i < PINNING; i++) q = this.pin(scene, q, LONG)
-        return n % LOOKED ? undefined : { posture: this.shape.posture(scene.trunk, 0), tips: tips(stand(q, this.flat, 0, moved)), palm: palm(stand(q, this.flat, 0, moved)) }
-      }).filter((v) => v !== undefined)
-    }
+    const walked = (way: number[]) => this.walked(way, { stand, hold, q: flat }).map(({ scene, q, moved }) => ({ posture: this.shape.posture(scene.trunk, 0), tips: tips(stand(q, this.flat, 0, moved)), palm: palm(stand(q, this.flat, 0, moved)) }))
     const ways = [...TOGETHER.map((way) => ({ way, counts: 1 })), ...ALONE.flatMap((most, k) => [-most, most].map((v) => ({ way: ALONE.map((_, j) => (j === k ? v : 0)), counts: COUNTS })))], [still] = walked(ALONE.map(() => 0))
     const poses = ways.flatMap(({ way, counts }) => walked(way).slice(1).map(({ posture, tips, palm }) => {
       // the fingers go in and out with the palm
@@ -829,7 +845,7 @@ export class Touch {
     const clasp = this.clasps?.[share === behind ? 'behind' : share === propped ? 'propped' : 'folded']
     if (!clasp || !share) return {}
     const tips = this.tips(this.limb(scene, q, i), this.limb(scene, q, 1 - i)), closed = clasp.closed.map((v, d) => v + (d ? clamp((tips[d - 1] - clasp.tips[d - 1] - ROOMY * propped) / TRAVEL, -0.3, 0.03) : 0))
-    return { ...digits(closed, q[i * N + FIST] / QUARTER, share), ...(propped && { stretch: propped * this.spread }) }
+    return { ...digits(closed, q[i * N + FIST] / QUARTER, share), ...(propped ? { stretch: propped * this.spread } : behind && { stretch: behind * this.tuck }) }
   }
 
   /** What the rule of a hand on the hip says for one digit, or after them for the palm. */
