@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { cast } from '../character/cast/index.ts'
-import { requested } from './licences.ts'
+import { freeFiles, requested } from './licences.ts'
 import { createCharacter, writeCharacter } from '../character/character.ts'
 import { MOVES, type MoveName } from '../character/lists.ts'
 import { bone, BONES } from '../body/skeleton.ts'
@@ -12,12 +12,13 @@ import { exportGLB } from './index.ts'
 import { restJoints } from '../body/rig.ts'
 
 const who = createCharacter({ person: { seed: 41, sex: 'female', hair: { style: 'bob' } }, name: 'Luísa', mood: { name: 'laugh' } })
+const cc0 = freeFiles('| `src/motion/real/data/gait.json` | Studio | CC0 |')
 const cmu = new Set(['steps.json', 'run.json', 'acts.json'])
 
 test('a restricted request fails before building a person, even when a free move is also requested', async () => {
   for (const name of Object.keys(MOVES) as MoveName[]) {
     if (name === 'walk' || !MOVES[name].data.some(f => cmu.has(f))) continue
-    const { selections, skipped } = requested(new Set(['gait.json']), { name }, ['walk'])
+    const { selections, skipped } = requested(cc0, { name }, ['walk'])
     expect(selections.map(s => s.move.name)).toEqual(['walk'])
     expect(skipped).toEqual([{ name, reason: expect.stringMatching(/CMU.*\.json.*converted/i) }])
     await expect(exportGLB(who, { moves: ['walk', name] })).rejects.toThrow(/CMU.*\.json.*converted/i)
@@ -31,11 +32,25 @@ test('a move with free data still needs a dedicated exporter', async () => {
   moves.future = { data: ['gait.json'], options: {} }
   try {
     const future = { name: 'future' as MoveName }
-    expect(requested(new Set(['gait.json']), future).skipped).toContainEqual({ name: 'future', reason: expect.stringMatching(/does not know/) })
-    expect(requested(new Set(), future, []).skipped).toContainEqual({ name: 'future', reason: expect.stringMatching(/license.*gait/) })
-    expect(() => requested(new Set(), future, [future.name])).toThrow(/license.*gait/)
+    expect(requested(cc0, future).skipped).toContainEqual({ name: 'future', reason: expect.stringMatching(/does not know/) })
+    expect(requested(freeFiles(''), future, []).skipped).toContainEqual({ name: 'future', reason: expect.stringMatching(/license.*gait/) })
+    expect(() => requested(freeFiles(''), future, [future.name])).toThrow(/license.*gait/)
     await expect(exportGLB(who, { moves: ['future' as MoveName] }).then(() => undefined)).rejects.toThrow(/exporter.*does not know.*future/i)
   } finally { delete moves.future }
+})
+
+test('attributed gestures report missing exporter support', () => {
+  const moves = MOVES as Record<string, unknown>
+  moves.gesture = { data: ['gesture.json'], options: {} }
+  try {
+    const name = 'gesture' as MoveName
+    for (const license of ['CC BY 4.0', 'MIT']) {
+      const files = freeFiles('| `src/motion/real/data/gesture.json` | Studio | ' + license + ' |')
+      expect(files.has('gesture.json')).toBe(false)
+      expect(requested(files, { name }, []).skipped).toEqual([{ name, reason: expect.stringMatching(/does not know.*gesture/) }])
+      expect(() => requested(files, undefined, [name])).toThrow(/does not know.*gesture/)
+    }
+  } finally { delete moves.gesture }
 })
 
 test('a running character still exports at rest without a restricted clip', async () => {

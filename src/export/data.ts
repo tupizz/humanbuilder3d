@@ -21,7 +21,7 @@ async function bytes(url: URL) {
 }
 
 const text = async (url: URL) => new TextDecoder().decode(await bytes(url))
-let licences: Promise<Set<string>> | undefined
+let licences: Promise<ReturnType<typeof freeFiles>> | undefined
 export const allowed = () => licences ??= text(new URL('../../docs/SOURCES.md', import.meta.url)).then(freeFiles).catch(error => { licences = undefined; throw error })
 export const curve = async (name: CurveFile) => JSON.parse(await text(new URL(beside()[name])))
 
