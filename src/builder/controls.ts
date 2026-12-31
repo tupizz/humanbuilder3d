@@ -112,7 +112,7 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
           // The place and the closed shoes both have the key 'shoes'.
           const title = name === 'shoes' ? 'Shoes' : name, garment = clothes[name]
           if (pieces.length > 1 || optional) select(panel, say, title, optional ? ['', ...pieces] : pieces, garment?.piece ?? '', (piece) => {
-            set({ ...current(), clothes: { ...clothes, [name]: piece ? { piece, color: garment?.color ?? palette[0] } : undefined } })
+            set({ ...current(), clothes: { ...clothes, [name]: piece ? { color: palette[0], ...garment, piece } : undefined } })
           })
           else panel.append(element('h3', '', say(title)))
           if (!garment) continue

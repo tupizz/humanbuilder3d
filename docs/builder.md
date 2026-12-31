@@ -81,6 +81,8 @@ Ctrl+Y works too.
 
 The die rolls all visible parts.
 **Randomize** changes only the open part.
+In **Clothes**, choosing a different garment keeps its color and pattern.
+Use **Randomize** on that tab to replace the outfit and clear its patterns.
 **New face** changes the blend of facial features and keeps the skin tone.
 The current head model leaves the individual face fields in the file untouched.
 A file always holds the whole character, including hidden parts.
