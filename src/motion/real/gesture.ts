@@ -180,7 +180,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         }
         for (const k of Object.keys(goal) as (keyof Arm)[]) {
           const desired = bound(k, mix(rest[k] ?? 0, goal[k]!, weight(link(k))))
-          const last = previous[s]?.[k] ?? rest[k] ?? 0, by = (fastest[k] || Infinity) * dt * 1.45
+          const last = previous[s]?.[k] ?? rest[k] ?? 0
+          const by = fastest[k] ? fastest[k] * dt * 1.45 : Infinity
           arm[k] = clamp(desired, last - by, last + by)
         }
         arms[s] = arm

@@ -92,3 +92,14 @@ test('a point behind turns before the reach', async () => {
   ticks(mind, 400)
   expect(Math.cos(mind.facing)).toBeLessThan(-0.98)
 })
+
+test('reading a gesture a second time without advancing its clock keeps a valid pose', async () => {
+  const { shared } = from()
+  await shared.bring('gesture')
+  const one = move(rig, p, shared)
+  one.command({ action: 'wave' })
+  for (let i = 0; i < 85; i++) one.advance(1 / 60)
+  const held = one.advance(0)
+  expect(held.pose.rotations.flat().every(Number.isFinite)).toBe(true)
+  expect(Number.isFinite(held.angles.r!.arm!.fist)).toBe(true)
+})
