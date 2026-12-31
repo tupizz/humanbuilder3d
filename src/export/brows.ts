@@ -32,7 +32,8 @@ export async function brows(doc: Document, hair: HairData, origin: Vec3, skin: S
       }
     }
   }
-  const rgba = new Uint8Array(w * h * 4)
+  const rgba = new Uint8Array(w * h * 4), total = [0, 0, 0]
+  let samples = 0
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const sum = [0, 0, 0], at = (j * w + i) * 4
     let n = 0
@@ -42,8 +43,17 @@ export async function brows(doc: Document, hair: HairData, origin: Vec3, skin: S
       for (let k = 0; k < 3; k++) sum[k] += color[3 * a + k]
       n++
     }
-    for (let k = 0; k < 3; k++) rgba[at + k] = Math.round(255 * (n ? sum[k] / n : color[k]) ** (1 / 2.2))
+    samples += n
+    for (let k = 0; k < 3; k++) {
+      total[k] += sum[k]
+      rgba[at + k] = Math.round(255 * (n ? sum[k] / n : color[k]) ** (1 / 2.2))
+    }
     rgba[at + 3] = Math.round(235 * n / supersample ** 2)
+  }
+  // Mipmaps include transparent pixels. Give them the visible mixture of gray and dark hairs.
+  if (hair.spec.grey > 0 && samples) {
+    const mean = total.map(c => Math.round(255 * (c / samples) ** (1 / 2.2)))
+    for (let i = 0; i < rgba.length; i += 4) if (!rgba[i + 3]) rgba.set(mean, i)
   }
   const uv = skin.uv!.map((v, i) => i % 2 ? (v * pixels - top) / h : (v * pixels - left) / w)
   const triangles: number[] = []

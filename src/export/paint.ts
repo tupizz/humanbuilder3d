@@ -171,6 +171,8 @@ export function ribbons(hair: HairData, part: Part, level: number) {
   // pick up more light from the color extended under the transparent texels.
   const base = part === 'head' && hair.spec.curl === 'coily' ? 1 : dark
   const grey = greyOf(part, hair.spec, hair.spec.grey)
+  const white = part === 'beard' ? hair.colors.grizzle : hair.colors.white
+  const mixed = (part === 'beard' && grey >= 0.01) || (part === 'head' && grey >= 0.1)
   for (let i = 0; i < p.length / 3; i++) {
     const a = i * 3, b = i * 4, tangent: Vec3 = [t[a], t[a + 1], t[a + 2]], out: Vec3 = [mass[b], mass[b + 1], mass[b + 2]]
     const column = h[b + 1], side = i % 2 ? 1 : -1
@@ -179,11 +181,8 @@ export function ribbons(hair: HairData, part: Part, level: number) {
     const roll = isFlat(column) || isRope(column) ? 0 : ((mass[b + 3] * 43.7 % 1) - 0.5) * 1.4 * smoothstep(0.08, 0.35, h[b + 3])
     const curled = column === Column.curl || column === Column.coil || column === Column.ringlet || column === Column.mirrored
     const width = Math.abs(h[b]) * (isRope(column) ? 1 : wide)
-    const white = part === 'beard' ? hair.colors.grizzle : hair.colors.white
-    // Wide locks share a vertex color. Average the pigments once gray hairs are
-    // common enough to cover a lock, while individual strands can still stand out.
-    const mixed = (part === 'beard' && grey >= 0.01) || (part === 'head' && grey >= 0.1)
-    const patch = mixed && column !== Column.hair && grey < 1
+    // A brow texel, like a wide lock, covers several hairs even at portrait distance.
+    const patch = part === 'brows' ? grey > 0 : mixed && column !== Column.hair && grey < 1
     const tone = patch ? lerp(hair.colors[part], white, clamp((0.7 + 0.6 * mass[b + 3]) * grey, 0, 1))
       : mass[b + 3] < grey ? white : hair.colors[part]
     const gain = part === 'brows' ? 0.78 : base + (1.28 - base) * smoothstep(0.08, 0.32, toneOf(tone))
