@@ -289,7 +289,8 @@ export class Human {
   }
   /**
    * Shows on their face how they feel, from there on: `'calm'`, `'smile'`, `'grin'`, `'laugh'`, `'attention'`, `'doubt'`, `'worry'` or `'tired'`, from 0 to 1 strong. `null` gives the face back its rest.
-   * The first time their mouth is fitted for it, which takes about a second away from the page. Whoever is small in the picture rests their face.
+   * Their mouth is fitted for it once they are near, away from the page, which takes about a second, and again when their body changes meanwhile.
+   * Whoever is less than 560 pixels of the screen tall rests their face, and takes the feeling up again above 620. That is from head to feet, with what the picture cuts off.
    * @example ana.feel('laugh', 0.8)
    */
   feel(mood: Mood | null, amount = 1): void {

@@ -118,6 +118,8 @@ export function createActing(seed: number) {
       since = now
     },
     get mood(): MoodName | null { return mood },
+    /** whether the face shows nothing, and is on its way to nothing */
+    get rests(): boolean { return !mood && !ways.size },
     /** `close`: somebody small in the picture lets go of the expression. */
     advance(delta: number, close = true): Felt {
       now += delta

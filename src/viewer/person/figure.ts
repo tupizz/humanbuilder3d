@@ -54,6 +54,8 @@ export interface Figure {
   /** From here on the face can move, once the last piece is done: what grows on the skin has to find where it stands, and that would hold up one picture. `express` tells how much of each muscle, how far the lids come down for it, 1 to the middle of the pupil, and how deep the skin folds; it shows with the next `look`. A piece that gives a promise is best gone on from once that is kept. */
   feeling(feeling: Feeling): Generator<Promise<void> | void, void>
   express(moves: Expression, lids?: number, lines?: Lines): void
+  /** whether an expression would show, as far as the last picture tells: somebody sees them, and from close by */
+  readonly near: boolean
   /** what the face does now, for another figure of the same person */
   readonly face: Face
   /** The face of a figure of the same person that knew nothing of this one goes on here. */
@@ -341,6 +343,7 @@ export function figure(built: Built, before?: Left): Figure {
     look: gaze,
     learn, learning,
     feeling, goOn,
+    get near() { return shown && (level.fixed ?? levelAt(level.pixels, level.now)) === 0 },
     get face() { return { felt: face?.handOver(), wanted } },
     express(moves, lids = 0, lines) {
       wanted = { moves, lids }

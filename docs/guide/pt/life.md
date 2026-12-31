@@ -33,8 +33,11 @@ O rosto passa de uma para outra sozinho: a sobrancelha e o olho começam, a boca
 ana.feel(null)
 ```
 
-Na primeira vez, a boca é ajustada fora da página, o que leva cerca de um segundo.
-Quem está pequeno na imagem descansa o rosto e retoma a expressão quando chega perto.
+Na primeira vez em que ela está perto, a boca é ajustada fora da página, o que leva cerca de um segundo.
+Abaixo de 560 pixels da tela, da cabeça aos pés, a pessoa descansa o rosto, e acima de 620 ela retoma a expressão.
+O que a imagem corta também conta, então um retrato está sempre perto o bastante.
+Numa tela com dois pixels para cada pixel do CSS, isso dá 280 e 310 pixels do CSS.
+Se o sorriso não aparece, aproxime a câmera: `studio.look([0, 1.15, 0], 1.3)` mostra a pessoa da cintura para cima.
 
 ## A câmera
 

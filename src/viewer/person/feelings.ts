@@ -6,22 +6,34 @@ import type { Placed, Shape } from '../../person/whole.ts'
 import type { Feeling } from '../../three/workshop.ts'
 import type { Figure } from './figure.ts'
 
+interface Wish { mood: MoodName | null; amount: number }
+
+/** After so many pictures a new figure knows whether it is near: it comes with the first, is drawn in the second, and says so with the pose of the third. Time may stand still meanwhile. */
+const KNOWN = 3
+
 /** Forgetting tells that nobody waits any more. */
 export type Bring = (person: Person, at: Placed) => { feeling: Promise<Feeling>; forget(): void }
 
-/** `bring` fits the mouth of a person, away from the page. `failed` is told why it could not: the face stays at rest, and the next wish tries again. */
+/** `bring` fits the mouth of a person, away from the page, once they are near enough to show it. `failed` is told why it could not: the face stays at rest, and the next wish tries again. */
 export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
-  let acting: Acting | undefined, on: { figure: Figure; person: Person; whole: Pick<Shape, 'head' | 'size'> } | undefined, knows = false, came = false, asked: ReturnType<Bring> | undefined, pieces: ReturnType<Figure['feeling']> | undefined, held: Promise<void> | undefined, wish: { mood: MoodName | null; amount: number } = { mood: null, amount: 1 }, at: Promise<void> = Promise.resolve()
+  let acting: Acting | undefined, on: { figure: Figure; person: Person; whole: Pick<Shape, 'head' | 'size'> } | undefined, knows = false, came = false, asked: ReturnType<Bring> | undefined, pieces: ReturnType<Figure['feeling']> | undefined, held: Promise<void> | undefined, wish: Wish = { mood: null, amount: 1 }, pictures = 0, tries = true, at: Promise<void> = Promise.resolve(), come: (() => void) | undefined
+  const wanted = () => !!wish.mood || (!!acting && !acting.rests)
+  /** From a wish until the mouth is there, or nobody waits for it any more. */
+  const wait = () => { if (on && wanted() && !asked && !come) at = new Promise((yes) => (come = yes)) }
+  const over = () => void (come?.(), (come = undefined))
   const ask = () => {
     const { figure, person, whole } = on!, mine = (asked = bring(person, { origin: whole.head.origin, size: whole.size }))
-    at = mine.feeling.then((feeling) => {
+    mine.feeling.then((feeling) => {
       if (asked !== mine) return
       came = true
       // a piece in each picture, and the face moves once the last is done
       pieces = figure.feeling(feeling)
+      over()
     }).catch((why) => {
       if (asked !== mine) return
       asked = undefined
+      tries = false
+      over()
       failed(why)
     })
   }
@@ -40,7 +52,7 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
     if (asked && !came) asked.forget()
     asked = pieces = undefined
     came = false
-    at = Promise.resolve()
+    over()
   }
   return {
     /** Another figure stands there: of the same person, who goes on as they were, or of somebody else. */
@@ -49,16 +61,22 @@ export function createFeelings(bring: Bring, failed: (why: unknown) => void) {
       on = { figure, person, whole }
       drop()
       if (!same) (acting = undefined), (knows = false)
-      if (acting || wish.mood) ask()
+      pictures = 0
+      tries = true
+      wait()
     },
     feel(mood: MoodName | null, amount: number): void {
       wish = { mood, amount }
-      if (mood && !acting && !asked && on) ask()
+      tries = true
+      if (wanted()) wait()
+      else if (!asked) over()
     },
-    /** Resolves once the face can move. */
+    /** Resolves once the face can move, which waits for whoever is small in the picture or out of it, or once nobody wants it to. */
     get ready(): Promise<void> { return at },
     /** What the face does `delta` seconds later, for eyes and head too, or nothing. */
     advance(delta: number): Felt | undefined {
+      if (on && !asked && tries && pictures >= KNOWN && on.figure.near && wanted()) ask()
+      pictures++
       go()
       if (!knows || !on) return undefined
       if (!acting) acting = createActing(on.person.seed)

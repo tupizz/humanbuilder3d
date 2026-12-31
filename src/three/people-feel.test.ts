@@ -1,4 +1,5 @@
 /** A face that is asked to show something: what comes with it, what stays when the body changes, and that nobody else pays for it. */
+import * as THREE from 'three/webgpu'
 import type { Mesh } from 'three/webgpu'
 import { expect, test } from 'vitest'
 import { changePerson } from '../human/fields.ts'
@@ -27,7 +28,7 @@ test('somebody laughs, changes their weight meanwhile, and comes to rest', { tim
 
   ana.feel('laugh')
   const brows = points(ana, 'hair-brows')
-  await until(() => said('mouth') === 1)
+  await until(() => { all.step(1 / 60); return said('mouth') === 1 })
   await new Promise((next) => setTimeout(next, 20))
   // a few pictures until all that grows on the face hangs on it
   steps(all, 0.12)
@@ -36,7 +37,7 @@ test('somebody laughs, changes their weight meanwhile, and comes to rest', { tim
   let was = shut, most = 0
   steps(all, 2, () => { const now = points(ana, 'lower'); most = Math.max(most, went(was, now)); was = now })
   expect(went(shut, was)).toBeGreaterThan(0.006)
-  expect(most).toBeLessThan(0.0015)
+  expect(most).toBeLessThan(CALM)
   expect(went(brows, points(ana, 'hair-brows'))).toBeGreaterThan(0.0005)
 
   // another body of the same person goes on laughing
@@ -45,7 +46,7 @@ test('somebody laughs, changes their weight meanwhile, and comes to rest', { tim
   let over = false
   void change.then(() => (over = true))
   await until(() => { all.step(1 / 60); return over })
-  await until(() => said('mouth') === 2)
+  await until(() => { all.step(1 / 60); return said('mouth') === 2 })
   await new Promise((next) => setTimeout(next, 20))
   steps(all, 0.5)
   const laughs = points(ana, 'lower')
@@ -57,7 +58,7 @@ test('somebody laughs, changes their weight meanwhile, and comes to rest', { tim
   const drawn: number[] = []
   steps(all, 2, () => { const now = points(ana, 'lower'); most = Math.max(most, went(was, now)); if (part(ana, 'lower').visible) drawn.push(went(now, laughs)); was = now })
   expect(level.now).toBe(1)
-  expect(most).toBeLessThan(0.0015)
+  expect(most).toBeLessThan(CALM)
   expect(went(laughs, was)).toBeGreaterThan(0.6 * open)
   expect(Math.max(...drawn)).toBeGreaterThan(0.9 * went(laughs, was))
   expect(part(ana, 'lower').visible).toBe(false)
@@ -73,6 +74,14 @@ test('somebody laughs, changes their weight meanwhile, and comes to rest', { tim
   // and the jaw stands still then
   steps(all, 0.5)
   expect(went(rests, points(ana, 'lower'))).toBe(0)
+
+  // a face at rest needs no other mouth for another body, until it is asked to show something again
+  await all.change(ana, { weight: 70 })
+  steps(all, 0.5)
+  await new Promise((next) => setTimeout(next, 800))
+  expect(said('mouth')).toBe(2)
+  ana.feel('smile')
+  await until(() => { all.step(1 / 60); return said('mouth') === 3 })
   all.dispose()
 })
 
@@ -95,5 +104,31 @@ test('somebody who laughs goes on laughing in the body that was prepared for the
   expect(ana.object.children[0]).not.toBe(before)
   expect(turns.most).toBeLessThan(CALM)
   expect(gap(ana) - shut).toBeGreaterThan(0.8 * open)
+  all.dispose()
+})
+
+test('no mouth is fitted for somebody who is far away or out of the picture, until they are near and seen', { timeout: 240_000 }, async () => {
+  const { all, ana, made } = await somebody(), said = (what: string) => made.flatMap(({ said }) => said).filter((one) => one.what === what).length
+  const scene = new THREE.Scene().add(all.object), renderer = { getDrawingBufferSize: (to: THREE.Vector2) => to.set(1200, 900), getRenderTarget: () => null }, camera = new THREE.PerspectiveCamera(30, 4 / 3, 0.1, 100)
+  /** what three.js asks of them in a picture */
+  const picture = (away: number, aside = 0) => {
+    all.step(1 / 60)
+    const [x, , z] = ana.at
+    camera.position.set(x, 1, z + away)
+    camera.lookAt(x + aside, 1, z)
+    camera.updateMatrixWorld()
+    scene.updateMatrixWorld(true)
+    ana.object.traverse((o) => { if (o instanceof THREE.LOD) o.update(camera) })
+    if (!aside) ana.object.traverse((o) => { if (o instanceof THREE.Mesh) o.onBeforeRender(renderer as never, scene, camera, o.geometry, o.material as THREE.Material, null as never) })
+  }
+  const pictures = async (away: number, aside?: number) => { for (let i = 0; i < 12; i++) picture(away, aside); await new Promise((next) => setTimeout(next, 1200)); picture(away, aside) }
+  // asked before the first picture was taken
+  ana.feel('laugh')
+  await pictures(3, 40)
+  expect(said('mouth'), 'out of the picture').toBe(0)
+  await pictures(14)
+  await pictures(14)
+  expect(said('mouth'), 'small in it').toBe(0)
+  await until(() => { picture(3); return said('mouth') === 1 })
   all.dispose()
 })

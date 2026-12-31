@@ -33,8 +33,11 @@ The face goes over into the next one by itself: the brow and the eye begin, the 
 ana.feel(null)
 ```
 
-The first time, her mouth is fitted for it in the worker, which takes about a second.
-Whoever is small in the picture rests their face, and takes the feeling up again when they come near.
+The first time she is near, her mouth is fitted for it in the worker, which takes about a second.
+Below 560 pixels of the screen, from head to feet, a person rests their face, and above 620 they take the feeling up again.
+What the picture cuts off counts as well, so a portrait is always near enough.
+On a screen with two pixels to each CSS pixel that is 280 and 310 CSS pixels.
+If a smile does not show, bring the camera closer: `studio.look([0, 1.15, 0], 1.3)` shows her from the waist up.
 
 ## The camera
 
