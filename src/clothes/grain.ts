@@ -15,7 +15,7 @@ export function grainOf(g: Garment, rest: Vec3[], full: boolean) {
     const t = upper(x, y, z), away = lower(x, y, z), blend = smooth(-0.054, 0.054, (t - span + away) / 2)
     const length = t * (1 - blend) + (span + away) * blend
     // Both sets of coordinates reach the seam independently. Mixing their phases first draws a fan in the armpit.
-    const arm = g.arm[v] ?? 0
+    const arm = g.arm[v] ?? +(full && x > elbow[0])
     out[v * 4] = shoulder[1] - length
     out[v * 4 + 1] = z - (shoulder[2] + (elbow[2] - shoulder[2]) * t / span + blend * away * (wrist[2] - elbow[2]) / lower(...wrist))
     out[v * 4 + 2] = arm

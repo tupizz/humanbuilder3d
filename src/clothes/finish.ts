@@ -1,0 +1,46 @@
+/** The learned poses do not include head motion. The ribbed fold yields to the chin after the rest of the shirt has settled. */
+import type { Pose } from '../body/pose.ts'
+import { mul, rotate } from '../body/quat.ts'
+import { at, smooth } from './drape.ts'
+import type { Outfit } from './outfit.ts'
+
+export const neckBones = ['neck_01', 'neck_02', 'head'].map(at)
+
+/** Weights in rest space survive skinning, including a turn as well as a nod. */
+export function neckFold({ shirt, long, rest }: Outfit) {
+  const neck = rest[neckBones[0]], jaw = rest[neckBones[2]]
+  const band: number[] = []
+  if (long) for (let v = 0; v < shirt.positions.length; v += 3) {
+    const x = shirt.positions[v], y = shirt.positions[v + 1], z = shirt.positions[v + 2]
+    const fall = smooth(jaw[1] - 0.135, jaw[1] - 0.062, y) * smooth(0.147, 0.086, Math.abs(x))
+    if (fall) band.push(v, fall, x, z - neck[2])
+  }
+  return (cloth: Float32Array, { rotations }: Pose) => {
+    if (!long) return
+    const [x, y, z] = rotate(mul(...neckBones.map((k) => rotations[k])), [0, 0, 1])
+    const bow = smooth(0.015, 0.6, -y)
+    if (!bow) return
+    for (let i = 0; i < band.length; i += 4) {
+      const v = band[i], amount = bow * band[i + 1]
+      const ahead = smooth(-0.045, 0.055, band[i + 2] * x + band[i + 3] * z)
+      cloth[v + 1] -= amount * ahead * 0.032
+      cloth[v + 2] += amount * (0.012 + 0.003 * ahead)
+    }
+  }
+}
+
+/** A padded tongue and counter take more room than the original low shoe. Let the trouser leg out at the hem. */
+export function legOpening({ trousers, rest, ankle }: Outfit) {
+  const extra = new Float32Array(trousers.positions.length), p = trousers.positions
+  for (let v = 0; v < p.length; v += 3) {
+    if (p[v + 1] > ankle[0] + 0.18) continue
+    const axis = rest[at(p[v] > 0 ? 'foot_l' : 'foot_r')], x = p[v] - axis[0], z = p[v + 2] - axis[2]
+    const ease = smooth(ankle[0] + 0.18, ankle[0] + 0.025, p[v + 1]) / (Math.hypot(x, z) || 1)
+    extra[v] = x * ease * 0.008
+    extra[v + 2] = z * ease * (z > 0 ? 0.017 : 0.01)
+  }
+  return (leg: Float32Array) => {
+    for (let i = 0; i < leg.length; i++) leg[i] += extra[i]
+    return leg
+  }
+}

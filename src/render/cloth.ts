@@ -5,6 +5,7 @@ import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { closeShirt, garmentLevels, layerLevels } from '../clothes/levels.ts'
 import { PATTERNS, type PatternName } from '../character/lists.ts'
 import type { Layer } from '../clothes/footwear.ts'
+import { legOpening, neckBones, neckFold } from '../clothes/finish.ts'
 import { grainOf } from '../clothes/grain.ts'
 import { vertexNormals } from '../person/part.ts'
 import { everyShare, type Garment } from '../clothes/drape.ts'
@@ -83,6 +84,7 @@ const INSIDE = 0.3, outside = step(0, faceDirection)
 /** The rim casts no shadow, so it would light the inside of the cloth, a seam on the side that is turned away, and a crease in front of the trunk. */
 class ClothMaterial extends THREE.MeshPhysicalNodeMaterial {
   print = uniform(0)
+  turned = uniform(0)
   past?: ReturnType<typeof pastTrunk>
   setupLightingModel() {
     const model = super.setupLightingModel(), direct = model.direct.bind(model)
@@ -134,7 +136,7 @@ function printed(material: THREE.MeshStandardNodeMaterial, style: ReturnType<typ
     return broad.mul(style.equal(1).toFloat()).add(checks.mul(style.equal(2).toFloat())).add(block.mul(style.equal(3).toFloat()))
   }
   const inked = bars(x, y)
-  const amount = sleeve ? mix(inked, bars(sleeve.y, sleeve.x), smoothstep(0.42, 0.58, sleeve.z)).mul(plain.oneMinus()) : inked
+  const amount = sleeve ? mix(inked, bars(sleeve.y, sleeve.x), smoothstep(0.493, 0.507, sleeve.z)).mul(plain.oneMinus()) : inked
   const bright = ink.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
   const second = mix(ink.mul(0.48).add(vec3(0.53, 0.48, 0.4)), ink.mul(0.27), smoothstep(0.16, 0.42, bright))
   return mix(ink, second, amount)
@@ -151,8 +153,12 @@ function woven(color: number, height: Height): ClothMaterial {
   colorCloth(material, color)
   material.specularIntensity = 0.5
   const at = attribute<'vec3'>('rest', 'vec3'), cut = attribute<'vec3'>('cut', 'vec3'), edge = cut.x, trunk = cut.y
-  const here = height(at, edge, trunk).toVar()
-  const step = (d: 'dFdx' | 'dFdy') => height(at.add(at[d]()) as V3, edge.add(edge[d]()) as F, trunk.add(trunk[d]()) as F).sub(here) as F
+  const seam = (at: V3, edge: F, trunk: F) => {
+    const roll = edge.sub(0.008).div(0.008).pow2().negate().exp().mul(0.0018)
+    return height(at, edge, trunk).add(material.turned.mul(roll)) as F
+  }
+  const here = seam(at, edge, trunk).toVar()
+  const step = (d: 'dFdx' | 'dFdy') => seam(at.add(at[d]()) as V3, edge.add(edge[d]()) as F, trunk.add(trunk[d]()) as F).sub(here) as F
   // the turned-in cloth has no relief
   material.normalNode = mix(normalView, raised(step('dFdx'), step('dFdy')) as V3, cut.z).normalize()
   // Threads run along the two directions that the cloth lies in. The weave fades from four pixels a thread to two: finer than that it would draw waves that are not in the cloth.
@@ -161,10 +167,13 @@ function woven(color: number, height: Height): ClothMaterial {
   const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
   const grain = attribute<'vec4'>('grain', 'vec4')
   const cuff = smoothstep(0.044, 0.046, edge).oneMinus().mul(smoothstep(0.4, 0.6, grain.w.negate()))
-  const collar = smoothstep(0.4, 0.6, grain.w), band = cuff.add(collar)
+  const collar = smoothstep(0.9, 0.99, grain.w), band = cuff.add(collar)
   const ribs = stripe(atan(at.x, at.z).mul(0.07), 0.0042, 0.44).mul(collar).add(stripe(grain.y, 0.0037, 0.48).mul(cuff))
   const ridge = smoothstep(0.037, 0.045, edge).mul(cuff).mul(0.29)
-  material.colorNode = printed(material, material.print, at.x, at.y, grain, band).mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.21)).sub(ridge))
+  const turn = smoothstep(0.018, 0.022, edge).oneMinus().mul(material.turned)
+  const shade = smoothstep(0, 0.004, edge.sub(0.021).abs()).oneMinus().mul(material.turned)
+  material.colorNode = printed(material, material.print, at.x, at.y, grain, band)
+    .mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.21)).sub(ridge).sub(turn.mul(0.18)).sub(shade.mul(0.23)))
   material.receivedShadowPositionNode = offSurface()
   // from inside, the cloth sees little but itself and the body
   material.aoNode = mix(INSIDE, 1, outside)
@@ -233,10 +242,13 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
   geometry.setAttribute('normal', normal)
   const here = attribute<'vec3'>('rest', 'vec3'), trim = attribute<'vec3'>('trim', 'vec3')
   const sock = layer.slot === 'socks'
-  const color = printed(material, material.print, here.x, sock ? here.y.mul(1.6) : here.z.mul(2.4))
+  const dyed = printed(material, material.print, here.x, sock ? here.y.mul(1.6) : here.z.mul(2.4))
+  const cap = smoothstep(0, 0.0015, trim.z).mul(smoothstep(0.15, 0.25, trim.z).oneMinus())
+  const color = sock ? dyed : mix(dyed, dyed.mul(0.64), cap)
   const thread = stripe(here.x.add(here.z), 0.004, 0.36)
   const seam = sock ? smoothstep(0.03, 0.032, trim.z).oneMinus().mul(thread).mul(0.24) :
-    smoothstep(0.0004, 0.0016, trim.z.sub(0.006).abs()).oneMinus().mul(0.18)
+    smoothstep(0.0004, 0.0016, trim.z.add(0.005).abs()).oneMinus().mul(0.28)
+      .add(smoothstep(0.0002, 0.001, trim.z.sub(0.003).abs()).oneMinus().mul(stripe(here.x, 0.004, 0.7)).mul(0.46))
   material.colorNode = mix(color, vec3(0.98, 0.91, 0.78), trim.y).mul(trim.x).mul(seam.oneMinus())
   material.receivedShadowPositionNode = offSurface()
   const mesh = new THREE.SkinnedMesh(geometry, material)
@@ -274,7 +286,9 @@ function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
   materials[0].past = pastTrunk()
   return {
     live, materials,
-    cut({ relief, ankle }) {
+    cut({ relief, ankle, long }) {
+      materials[0].turned.value = +long
+      materials[1].turned.value = +(ankle[0] < 0)
       folds.set(relief)
       leg.value.set(...ankle)
     },
@@ -320,7 +334,8 @@ export interface Clothed extends SkinMesh {
 export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }, before?: Tailored, levels: Onto[] = []): Clothed {
   const wear = before?.wardrobe ?? wardrobe(colors), { live, materials } = wear
   wear.cut(worn)
-  const maps = garmentLevels(worn, levels)
+  const maps = garmentLevels(worn, levels), foldNeck = neckFold(worn)
+  const opening = worn.ankle[0] > 0 && worn.layers.some((l) => l.slot === 'shoes') ? legOpening(worn) : undefined
   const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn, worn.shirt.indices, materials[0], skeleton, maps.shirt), trousers = sheet(worn.trousers, worn, worn.worn, materials[1], skeleton, maps.trousers)
   // the body may be reshaped in place later on, and the clothes were cut for this one
   const cutFor = { joined: { ...joined, positions: joined.positions.slice(), normals: joined.normals.slice() }, measures: { ...measures, rest: measures.rest?.map((p) => [...p]) } as Measures }
@@ -391,7 +406,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (t === 1) since = undefined
     }
     if (waits) return folded
-    if (last && !bare && !settling && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
+    if (last && !bare && !settling && (!worn.long || turned(last.pose, pose, neckBones) < SAME) && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
     last = { pose: copied(pose), weights: { ...weights } }
     bare = false
     const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose, BENDING) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
@@ -407,6 +422,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (!share) stood = undefined
     }
     if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
+    foldNeck(cloth, pose)
+    opening?.(cloth.subarray(first))
     laid = cloth
     for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
     const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)

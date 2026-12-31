@@ -1,0 +1,138 @@
+/** node tools/clothes/measure.ts [body indices, comma separated] [output directory] */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { fold } from '../../src/body/folds.ts'
+import { forward, skin, skinMatrices } from '../../src/body/pose.ts'
+import { relax, relaxed } from '../../src/body/relax.ts'
+import { LAST_SHAPE, SHOE_VERTICES } from '../../src/body/shoe.ts'
+import { MARK } from '../../src/body/skin.ts'
+import { at, everyShare } from '../../src/clothes/drape.ts'
+import { legOpening, neckFold } from '../../src/clothes/finish.ts'
+import { dressLayers } from '../../src/clothes/layers.ts'
+import { closeShirt, layerLevels } from '../../src/clothes/levels.ts'
+import { patterns } from '../../src/clothes/middle.ts'
+import { fitter, learning, moving } from '../../src/clothes/moves.ts'
+import { outfit } from '../../src/clothes/outfit.ts'
+import { atOnce } from '../../src/clothes/ride.ts'
+import { styleOf } from '../../src/clothes/style.ts'
+import { usual } from '../../src/clothes/usual.ts'
+import { here } from '../../src/motion/analyse.ts'
+import { neckMoves } from '../../src/person/join.ts'
+import type { Vec3 } from '../../src/person/vec.ts'
+import { shapeWhole } from '../../src/person/whole.ts'
+import { base, cut, data, folds, mark, plan } from '../levels/people.ts'
+import { bodies, outfits, sample } from './cases.ts'
+import { poses } from './poses.ts'
+import { ruler, type Hit, type Surface } from './ruler.ts'
+
+const design = patterns(data, cut)
+const indices = (all: Uint32Array, keep: (t: number) => boolean) => all.filter((_, i) => keep((i / 3) | 0))
+const original = indices(data.worn.indices, (t) => mark[t] === MARK.shoe && (data.worn.indices[3 * t] - data.count) % SHOE_VERTICES < (LAST_SHAPE.collar + 1) * LAST_SHAPE.ring)
+const names = ['top', 'neck', 'bottom', 'waist', 'sock', 'instep', 'boot', 'cuff'] as const
+type Checks = Partial<Record<(typeof names)[number], Hit>>
+function measure(id: number) {
+  const person = bodies[id], shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape, rest = measures.rest as Vec3[]
+  const fitting = { joined: body, rest, notch: measures.heights.suprasternale }
+  const ankle = rest[at('foot_l')][1], knee = rest[at('calf_l')][1]
+  const area = relaxed(body.positions, body.indices, rest, scale)
+  const take = poses(person, measures), film = take.filter(({ name, frame }, i) => !process.env.QUICK || name !== take[i + 1]?.name || frame % 6 === 0)
+  const frames = film.map(({ pose, name, frame }) => {
+    const world = forward(rest, pose), matrices = skinMatrices(rest, world), offset = new Float32Array(body.positions.length)
+    fold(folds, world, scale, offset)
+    relax(area, body.positions, body.skinIndex, body.skinWeight, matrices, offset)
+    const points = (p: Float32Array, index: Uint16Array, weight: Float32Array) => skin(p, index, weight, matrices)
+    const skinP = points(body.positions.map((v, i) => v + offset[i]), body.skinIndex, body.skinWeight)
+    const neck = new Float32Array(shape.worn.positions.length)
+    neckMoves(plan, offset, 3, neck)
+    const head = points(shape.worn.positions.map((v, i) => v + neck[i]), plan.skinIndex, plan.skinWeight)
+    return { pose, name, frame, offset, skinP, head, points }
+  })
+  const result: { outfit: number; name: string; frame: number; checks: Checks }[] = []
+  // Colors have no effect on geometry. Shoes and socks do not change the fit of the top and bottom.
+  const footChecks = new Map<string, Checks>()
+  for (const start of [0, 9, 18, 27]) {
+    const worn = outfit(design(styleOf(sample(id, start).clothes)), body, measures)
+    const { shirt, trousers, hidden } = worn, first = shirt.positions.length
+    const foldNeck = neckFold(worn), opening = legOpening(worn)
+    const fit = fitter(worn, body, measures), move = moving(atOnce(learning(worn, body, measures, folds, scale, usual(measures, person, here))))
+    const skinIndex = indices(body.indices, (t) => !hidden[t] && !plan.hidden[t] && mark[t] !== MARK.hidden && body.indices[t * 3] < data.count)
+    const neckIndex = indices(plan.indices, (t) => !hidden[plan.of[t]])
+    const high = closeShirt(worn).filter((_, i, all) => {
+      const t = i - i % 3
+      return (all[t] < shirt.outer && all[t + 1] < shirt.outer && all[t + 2] < shirt.outer) || !!(shirt.band[all[t]] && shirt.band[all[t + 1]] && shirt.band[all[t + 2]])
+    })
+    const low = indices(worn.worn, (t) => worn.worn[3 * t] < trousers.outer && worn.worn[3 * t + 1] < trousers.outer && worn.worn[3 * t + 2] < trousers.outer)
+    const pairs = outfits.slice(start, start + 9).map((_, j) => {
+      const style = styleOf(sample(id, start + j).clothes), extras = design(style).layers
+      const leg = indices(body.indices, (t) => !hidden[t] && !extras?.hidden[t] && mark[t] !== MARK.hidden && body.indices[t * 3] < data.count && body.positions[3 * body.indices[t * 3] + 1] < knee)
+      const layers = extras ? dressLayers(extras, fitting).map((l) => {
+        const list = layerLevels(l)[0]
+        // Only the upper covers the foot. Ignore the lining, laces and underside of the sole.
+        const rows = style.shoe === 'boot' ? 16 : 12, perSide = list.length / 2
+        const shell = l.slot === 'shoes' ? indices(list, (t) => (3 * t) % perSide < (LAST_SHAPE.ring / 2) * rows * 6 && t % (perSide / 3) % (2 * rows) < 2 * (rows - 2)) : list
+        return { ...l, indices: shell }
+      }) : []
+      return { leg, layers, style }
+    })
+    for (const { name, frame, pose, skinP, offset, head, points } of frames) {
+      const buffer = new Float32Array(first + trousers.positions.length), unknown = move(pose, buffer)
+      if (unknown) {
+        const exact = fit(pose, offset)
+        for (let i = 0; i < buffer.length; i++) buffer[i] += unknown * (exact[i] - buffer[i])
+      }
+      foldNeck(buffer, pose)
+      if (!buffer.every(Number.isFinite)) throw new Error('Non-finite cloth')
+      const top = { positions: points(buffer.subarray(0, first), shirt.skinIndex, shirt.skinWeight), indices: high, rest: shirt.positions }
+      const legs = { positions: points(buffer.subarray(first), trousers.skinIndex, trousers.skinWeight), indices: low, rest: trousers.positions }
+      const skin = { positions: skinP, indices: skinIndex, rest: body.positions }
+      const over = ruler(top), below = ruler(legs)
+      const padded = start === 0 ? ruler({ ...legs, positions: points(opening(buffer.slice(first)), trousers.skinIndex, trousers.skinWeight) }) : below
+      const torso: Checks = {
+        top: over(skin, (v) => !!shirt.under[v]),
+        neck: over({ positions: head, rest: shape.worn.positions, indices: neckIndex }, (v) => shape.worn.positions[v * 3 + 1] < rest[at('neck_01')][1] + (worn.long ? 0.074 : 0.03)),
+        bottom: below(skin, (v) => !!trousers.under[v] || (worn.ankle[0] < 0 && body.positions[v * 3 + 1] > knee && body.positions[v * 3 + 1] < worn.hips)),
+        waist: over(legs, (v) => legs.rest[v * 3 + 1] > worn.relief.low),
+      }
+      for (const [j, { leg, layers, style }] of pairs.entries()) {
+        const key = [start % 18, j, name, frame].join('/')
+        const cache = footChecks.get(key)
+        if (cache) {
+          result.push({ outfit: start + j, name, frame, checks: { ...torso, ...cache } })
+          continue
+        }
+        const checks: Checks = {}, bareLeg = { ...skin, indices: leg }
+        let shoe: Surface = { ...skin, indices: original }, sock: Surface | undefined
+        for (const l of layers) {
+          const rest = l.positions, q = rest.slice()
+          if (l.from) everyShare(l.from, (v, b, w) => { for (let k = 0; k < 3; k++) q[v * 3 + k] += offset[b * 3 + k] * w })
+          const part = { rest, positions: points(q, l.skinIndex, l.skinWeight), indices: l.indices }
+          if (l.slot === 'shoes') shoe = part
+          else sock = part
+        }
+        const upper = ruler({ ...shoe, paired: true })
+        const line = (p: Float32Array, v: number) => p[v * 3 + 1] < ankle + (style.shoe === 'boot' ? (style.short ? 0.107 : 0.051) : 0.009)
+        if (sock) {
+          checks.sock = ruler({ ...sock, paired: true })(bareLeg, (v) => body.positions[v * 3 + 1] < (style.sock === 'high' && style.short ? knee - 0.067 : ankle + 0.06))
+          checks.instep = upper(sock, (v) => line(sock!.rest, v))
+        } else checks.instep = upper(bareLeg, (v) => line(body.positions, v))
+        if (!style.short) {
+          const pants = style.shoe === 'plain' ? below : padded
+          if (sock) checks.cuff = pants(sock, (v) => sock!.rest[v * 3 + 1] > worn.ankle[0])
+          checks.boot = pants(shoe, (v) => shoe.rest[v * 3 + 1] > worn.ankle[0] && shoe.rest[v * 3 + 2] < 0.075)
+        }
+        footChecks.set(key, checks)
+        result.push({ outfit: start + j, name, frame, checks: { ...torso, ...checks } })
+      }
+    }
+  }
+  for (const key of names) {
+    const worst = result.filter((r) => r.checks[key]).sort((a, b) => b.checks[key]!.mm - a.checks[key]!.mm)[0]
+    if (worst) console.log(id, key, worst.outfit, worst.name, worst.frame, worst.checks[key]!.mm.toFixed(2), worst.checks[key]!.where, result.filter((r) => (r.checks[key]?.mm ?? 0) > 0.5).length)
+  }
+  return result
+}
+export type Results = ReturnType<typeof measure>
+if (import.meta.main) {
+  const dir = process.argv[3] ?? 'out/measure'
+  mkdirSync(dir, { recursive: true })
+  for (const i of (process.argv[2]?.split(',').map(Number) ?? bodies.map((_, i) => i))) writeFileSync(dir + '/' + i + '.json', JSON.stringify(measure(i)))
+}

@@ -131,6 +131,7 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
   yield
   // over the seat it stands off as the trousers do, and comes back to the skin along an uneven line
   const near = Float32Array.from({ length: shirt.outer }, (_, v) => { const a = Math.atan2(P[v * 3], -P[v * 3 + 2]), high = 0.14 + 0.03 * Math.sin(3 * a + 0.7) + 0.02 * Math.sin(7 * a); return free[v] ? 1 : trunk(v) * smooth(hips + 0.03 + high, hips + 0.01, P[v * 3 + 1]) }), stand = Float32Array.from(free, (f) => (f ? 0.03 : 0.005))
+  const collarRoom = Float32Array.from({ length: shirt.outer }, (_, v) => long && shirt.band[v] ? 0.008 : 0)
   const overSkin = yield* rider(shirt, joined.positions, joined.normals, stand, firm, SEATED, grip), beneath = yield* rider(trousers, joined.positions, joined.normals, keep, whole, 0.01, say, tied(trousers))
   // in a crouch the front of the shirt draws up out of the crease between belly and thigh
   const lap = yield* gathered(shirt, Float32Array.from({ length: shirt.outer }, (_, v) => trunk(v) * 0.13 * onLap(P[v * 3 + 2]) * Math.max(0, 1 - (P[v * 3 + 1] - relief.low) / 0.28)))
@@ -232,9 +233,11 @@ export function* tailoring({ long, shirt, trousers, worn, relief, neck, hips, an
     seat(high, () => both)
     level(high, matrices.subarray(pelvis * 12), 1 - both)
     // above the waistband the shirt finds its way back to the body, and a lap lifts it off only in front
-    const clears = (v: number) => 1 - side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])
+    const clears = (v: number) => 1 - (short ? 0.66 : 1) * side(v) * smooth(-0.02, 0.05, P[v * 3 + 2])
     makeRoom(high, low, down, (v) => clears(v) * smooth(hips + 0.22, hips + 0.07, P[v * 3 + 1]), (v) => both * smooth(-0.07, -0.13, P[v * 3 + 2]) * smooth(hem + 0.12, hem + 0.02, P[v * 3 + 1]), (v) => Math.max(smooth(0, 0.6, clears(v)), smooth(hem + 0.03, hem + 0.08, P[v * 3 + 1])))
     yields(high, J as Vec3[], J[pelvis], J[chest], (v) => overSkin.room(high, v), overSkin.out)
+    // Lifting both shoulders squeezes the skin beneath the folded collar.
+    if (long) overSkin.lay(high, (v) => collarRoom[v] && overSkin.room(high, v) < collarRoom[v] ? Math.max(...lifts) : 0, collarRoom)
     return { trousers: beneath.finish(low), shirt: overSkin.finish(high) }
   }
 }
