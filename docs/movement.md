@@ -491,13 +491,13 @@ Around one of 15 kg and 46 cm they are 6 to 7 mm off, and some fingers go up to 
 A box that is too wide for the arms, or longer than 0.8 of the arm and meant for the shoulder, is refused before anybody moves, and the error says how large one may be.
 The page has no button for taking and carrying yet: `do('take')` of the library does it, and `tools/base-movimento` films it.
 
-## Standing gestures and the open running trial
+## Standing gestures
 
 ### Targets set before posing
 
 The studies describe real people.
 The times for our transitions and the angles for the gestures below are design targets unless attributed to a study.
-Only angular samples enter the gesture player.
+The player receives joint angles and wrist height relative to arm length.
 
 | Action | Preparation | Stroke and hold | Release and support |
 | --- | --- | --- | --- |
@@ -548,7 +548,13 @@ They each draw from nine excerpts without replacement.
 The turns take 2.8 to 4.25 seconds with 150 ms between them.
 The bodies and the order of the excerpts can differ.
 A gesture continues until the job stops or another order replaces it.
-A stop waits for the hand to come down.
+A stop waits for the hand to come down and for the gait to reach a standstill.
+The next gesture starts during the release of the last one.
+The hand has extra room beside the thigh as the walker brakes, independently of the command clock.
+In `tools/free-moves/response.ts` we interrupt the same wave at ticks 78 and 320 while standing and walking at 1.31 m/s.
+Response means the first difference above 1° at any measured arm joint against continuing the same wave or just stopping it.
+The first response to a stop came after 83 ms, the other hand started waving after 83 to 100 ms, pointing after 500 ms and a conversation after 650 ms.
+The walker came to a stop in 1.78 to 1.90 s.
 
 ### What the takes tell us
 
@@ -556,6 +562,24 @@ Microsoft Rocketbox is the source of the two greetings, the presentation reach a
 **Capture is unconfirmed.**
 The reduction in `tools/free-moves/reduce.ts` keeps the upper arm direction, axial rotation, elbow, forearm and wrist in the frame of the chest.
 It keeps neither bone lengths nor a body.
+The chest, head and shoulder channels measure changes from the first frame of the excerpt.
+Both chest and head are measured relative to the pelvis, as flexion, side bend and twist in tenths of a degree.
+The player adds a share of the chest rotation to the current posture, subtracts that share from the head motion and splits the difference between neck and head.
+The gaze controller sees the new head frame.
+The five excerpts from the listening take run on the other person's clock and leave both arms at rest.
+
+Wrist rise is zero for an arm hanging straight down and one for a wrist level with the shoulder.
+We project the shoulder-to-wrist vector onto the upward trunk axis, divide by the sum of upper arm and forearm lengths and add one.
+In a conversation excerpt, a wrist that never rises by 20% of arm length leaves that arm in the person's own resting pose.
+The highest peak on an unused side was 12.7% and the lowest on a speaking side was 33.1%.
+On a speaking side the player blends from rest at 10% to the full gesture at 30%.
+This also fades the extra space for passing the shirt.
+A lateral bend of 1.22° shifted a relaxed finger inwards by 7 mm on one body.
+We limit lateral bend to 0.30° when a wrist is low and allow up to 1.30° with both hands raised.
+The paired presentation excerpts supply a reaching arm and a forward swing of the collarbone relative to the chest.
+Both windows last two seconds.
+We scale the measured swing by 2.7 and cap it at 10°.
+The upper arm compensates for that rotation so the index finger stays aimed at the target.
 For pointing we redirect the presentation towards the target and solve the wrist against the line from the first to the third joint of the index finger.
 The hand starts 420 ms after the target is given to the gaze controller.
 At 200 ms one subject started turning the head in the same tick as the shoulder.
@@ -583,14 +607,17 @@ The time is measured from the order to the highest wrist position, including the
 
 | Action | Median time to peak | Wrist height at peak, range | Median elbow bend at that instant |
 | --- | --- | --- | --- |
-| Small wave | 1.60 s | 79.4% to 86.9% | 98.9° |
-| Broad wave | 1.57 s | 97.7% to 107.0% | 44.1° |
-| Talk | 1.55 s | 68.4% to 78.2% | 91.4° |
+| Small wave | 1.60 s | 80.4% to 88.1% | 98.9° |
+| Broad wave | 1.57 s | 98.6% to 107.9% | 44.1° |
+| Talk | 1.54 s | 67.4% to 78.1% | 91.5° |
 
-With six targets per person, 4 m ahead and 2.3 m to either side, the largest pointing error at 1.5 s was below 0.37°.
+With six targets per person, 4 m ahead and 2.3 m to either side, the largest pointing error at 1.5 s was below 0.38°.
 The elbow retained 13.9° of bend.
 The targets were at heights of 0.6, 1.5 and 2.4 m.
 A separate test checks the order of the eye, head and shoulder responses against the same people at rest.
+In `tools/free-moves/tracking.ts` we lower a target 4 m ahead and 2.6 m to either side, with all 24 people.
+From 1.2 s until 4 s, the largest error of either eye after applying the gaze controller was 0.854°.
+At 1.5 s the chest had turned 3.98° towards the target and the reaching shoulder had advanced 14 to 23 mm relative to the chest.
 The arm player caps retargeted angular speeds at 1.45 times the fastest sample of that channel for the action.
 The test measures the result, including the release, against a limit of 1.5.
 Pronation stops at 82° and wrist flexion and extension at 60°.
@@ -606,21 +633,21 @@ The table gives maxima across each group of 480 starts.
 
 | Action | Foot drift, mm | Into floor, mm | Largest acceleration, g |
 | --- | --- | --- | --- |
-| Small wave | 0.101 | 0.001 | 19.43 |
-| Broad wave | 0.101 | 0.001 | 19.87 |
+| Small wave | 0.101 | 0.001 | 19.50 |
+| Broad wave | 0.101 | 0.001 | 19.91 |
 | Wave while walking | 2.94 | 0.022 | 38.14 |
-| Point | 0.101 | 0.001 | 9.52 |
-| Talk | 0.101 | 0.001 | 8.93 |
+| Point | 0.101 | 0.001 | 9.85 |
+| Talk | 0.101 | 0.001 | 16.91 |
 
 The hand test uses vertices of the deformed hand and fingers against the trunk, legs and the outer surfaces of a fitted shirt and trousers.
 Depth is lateral and a crossing between vertices can escape the test.
 With `EVERY=36`, the sampling tick shifts between starts.
 It checks 25,704 poses across the five actions.
-The `dense` option checks all 2,921 frames of seven selected starts, including the person whose fingers touched the trousers.
+The `dense` option checks all 3,349 frames of eight selected starts, including the person whose fingers touched the trousers.
 
 A final check uses `node tools/free-moves/watch.ts talk contacts`, or `wave`, `walk` and `point` in place of `talk`.
 It applies the clothing solver at every tick of the filmed orders, including the full 30 seconds of alternating turns and the return to rest.
-The 5,790 poses of the filmed people, the seven traces and the larger sample all had zero measured hand penetration.
+The 5,790 poses of the filmed people, the eight traces and the larger sample all had zero measured hand penetration.
 All 2,400 orders ended standing, with no joint outside its limits.
 The largest difference in foot positions against the control was below 0.001 mm.
 There were 328 starts with a one-frame reversal in a walking leg and one with a knee speed of 1.53 times the reference.
@@ -628,34 +655,8 @@ After 31 conversations the centre of mass was a little behind the reference rang
 All 360 findings occurred at the same time and with the same magnitude in the controls without gestures.
 Those gait and stance issues remain.
 
-### Running trial and decision
+### Running decision
 
-`Known.running(gait)` builds a separate study with only the open walk and no recorded starts or stops.
-The stance and flight use the existing Fukuchi leg reduction.
-The measurements stop at 3.5 m/s.
-At 4.5 m/s we extrapolate contact time, roll and peak knee bend.
-The laboratory placed no arm markers in this study.
-We retime the measured CC0 walking arms, change the average bend and move the elbow back.
-These adjustments are ours.
-The comparison substitutes Rocketbox shoulder and elbow motion over the same legs and clock in a third view.
-It never puts a Rocketbox run into the product.
-
-`node tools/free-moves/run.ts` measures a 1.76 m person between seconds 7 and 10 at 60 frames/s and compares successive strides at 240 frames/s.
-
-| Requested m/s | Measured m/s | Steps/min | Stride m | Contact ms | Knee peak | Forward lean | Largest joint difference at seam |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 2.5 | 2.43 | 163.6 | 1.78 | 269 | 96.0° | 6.7° | 0.32° |
-| 3.5 | 3.43 | 172.5 | 2.39 | 220 | 109.7° | 8.6° | 0.10° |
-| 4.5 | 4.44 | 181.5 | 2.93 | 185 | 118.5° | 8.6° | 0.45° |
-
-The fast trial misses the seam speed target at 0.17 m/s.
-Over the 480 starts in `tools/free-moves/check.ts`, the longest time from the stop command to standing was 6.20 s in the trial and 2.05 s in the current run.
-The maximum drift of a sole point while the planner marked it planted was 1.81 mm and 2.33 mm respectively.
-The independent floor test also counts toes that skim the ground.
-It found 21.46 mm and 21.47 mm respectively.
-Neither run passed all the transition checks.
-The open trial also failed the clothing check.
-In four full traces after a wider sample, a hand entered a trouser leg by up to 12.18 mm and a shirt by 6.70 mm.
-The longest total contact in a trace lasted 0.52 s.
-The trial stays separate.
-The public run and its existing terms are unchanged.
+The current run keeps its export restriction.
+The `free-run` branch contains the open running experiment and the measurements in `docs/free-run.md`.
+The trial took up to 6.20 seconds to stop and a hand entered the trousers by up to 12.18 mm.
