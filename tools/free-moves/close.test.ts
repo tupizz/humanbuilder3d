@@ -5,7 +5,10 @@ import { Mind } from '../../src/human/mind.ts'
 import { here } from '../../src/motion/analyse.ts'
 import { measure } from '../../src/person/measure.ts'
 import { distance, type Vec3 } from '../../src/person/vec.ts'
-import { bodies } from './boundaries.ts'
+import type { Quat } from '../../src/body/quat.ts'
+import { deg } from '../../src/motion/real/legs.ts'
+import { viewer } from './sight.ts'
+import { bodies, target } from './boundaries.ts'
 
 test('small depth errors near a vertical point do not keep swapping the feet or the arm', () => {
   const p = bodies[0], m = measure(p), a = new Mind(p, m, {}, here)
@@ -28,3 +31,29 @@ test('small depth errors near a vertical point do not keep swapping the feet or 
   expect(low).toBeGreaterThan(p.height * 0.85)
   expect(step).toBeLessThan(0.06)
 })
+
+test('the head eases across the near-target boundary on either side', () => {
+  const jumps = []
+  for (const p of bodies.slice(0, 4)) for (const angle of [60, -60, 75, -75]) {
+    const m = measure(p), a = new Mind(p, m, {}, here)
+    const rest = m.rest as Vec3[], head = bone('head'), see = viewer({ rest, person: p })
+    const to = { at: target(angle, 0.22) }
+    a.do('point', { to })
+    const change = (q: Quat, r: Quat) => 2 * Math.acos(Math.min(1, Math.abs(q.reduce((s, x, i) => s + x * r[i], 0)))) / deg
+    let raw = 0, shown = 0, last: Quat | undefined, visible: Quat | undefined
+    for (let i = 0; i < 540; i++) {
+      to.at = target(angle, 0.27 - 0.05 * Math.cos(Math.max(0, i - 120) * Math.PI / 180))
+      a.tick()
+      const { pose } = a.pose(1), q = forward(rest, pose).rotation[head]
+      const r = forward(rest, see(pose, a.inside(to.at))).rotation[head]
+      if (i >= 120) {
+        raw = Math.max(raw, change(q, last!))
+        shown = Math.max(shown, change(r, visible!))
+      }
+      last = q
+      visible = r
+    }
+    jumps.push({ seed: p.seed, angle, raw, shown })
+  }
+  expect(jumps.filter(j => j.raw > 2 || j.shown > 2)).toEqual([])
+}, 90000)

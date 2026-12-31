@@ -244,7 +244,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   const speaking = () => request.action !== 'talk' || request.turn === undefined || turn % 2 === request.turn
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
   const shoulderTime = 0.24
-  let opening = false, walking = 0, time = 0, settling = 0, direction = 0
+  let opening = false, walking = 0, time = 0, settling = 0, direction: number | undefined
   const releaseTime = point?.fall ?? 0.7
   const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
   // Directly above or below, a few millimetres of sway can reverse the
@@ -349,10 +349,14 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         // Use one bounded ray for the whole chain, even while the old reach
         // lowers and the pelvis turns underneath it. Never aim behind the arm.
         const raw = wrap(Math.atan2(x, z) - heading)
-        direction += wrap(raw - direction)
+        // At arm's length, filtering a position is enough. Within half a
+        // metre the same displacement can swing the head by several degrees
+        // in a tick as the aim changes between straight ahead and the target.
+        const radius = Math.hypot(x, z)
+        const limit = radius < 0.5 ? 120 * deg * dt : Math.PI
+        direction = direction === undefined ? raw : direction + clamp(wrap(raw - direction), -limit, limit)
         const bearing = mirror * clamp(mirror * direction, -10 * deg, turnBeyond)
         if (Math.abs(raw - bearing) > 1e-10) {
-          const radius = Math.hypot(x, z)
           aimAt = [pelvis[0] + radius * Math.sin(heading + bearing), target![1], pelvis[2] + radius * Math.cos(heading + bearing)]
         }
         azimuth = mirror * bearing / deg
