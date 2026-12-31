@@ -17,6 +17,28 @@ chromium.launch = async (options) => {
     context.on('request', (request) => {
       if (new URL(request.url()).hostname !== 'studio.invalid') record('unexpected request')
     })
+    if (existsSync('redraw')) {
+      context.on('console', (msg) => {
+        if (['redraw', 'mouth'].includes(msg.text())) record(msg.text())
+      })
+      // A density change clears the canvas between adding the body and
+      // human.ready. Trigger one while the real worker fits the eyelids.
+      await context.addInitScript(() => {
+        window.Worker = class extends Worker {
+          constructor(...args: ConstructorParameters<typeof Worker>) {
+            super(...args)
+            this.addEventListener('message', ({ data }) => {
+              if ('mouth' in data) console.log('mouth')
+              if ('lids' in data) {
+                const canvas = document.querySelector('canvas')!
+                canvas.width = canvas.width
+                console.log('redraw')
+              }
+            })
+          }
+        }
+      })
+    }
     const newPage = context.newPage.bind(context)
     context.newPage = async () => {
       const page = await newPage()

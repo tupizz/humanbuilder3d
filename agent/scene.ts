@@ -1,3 +1,4 @@
+import { PIECES, type Place } from '../src/character/lists.ts'
 import { clothesOf, createStudio, People, type Character, type Human } from '../src/three/index.ts'
 import type { Answer } from '../src/worker/people.ts'
 
@@ -13,9 +14,12 @@ const { renderer, camera, scene } = studio
 // Keep the studio's lighting and contact shadows. Draw only on demand.
 const draw = renderer.getAnimationLoop()!
 await renderer.setAnimationLoop(null)
-// A change of pixel density clears the backing buffer even when the canvas
-// keeps the same CSS size. The studio is idle between shots, so repaint it.
-new MutationObserver(() => draw(performance.now())).observe(canvas, { attributeFilter: ['width', 'height'] })
+// Resizing clears the canvas. Repaint a finished shot, but never show a
+// half-fitted figure to the previous camera. It could put the face to sleep.
+let human: Human | undefined, last: Character | undefined, elapsed = 0
+new MutationObserver(() => {
+  if (last) draw(performance.now())
+}).observe(canvas, { attributeFilter: ['width', 'height'] })
 
 // Human.ready covers clothes and lids. The mouth arrives separately, on
 // demand. Wait for that worker message before posing an expressive face.
@@ -33,17 +37,31 @@ const people = await People.create({
 scene.add(people.object)
 await people.bring('crouch')
 
-let human: Human | undefined, last: Character | undefined, elapsed = 0
+const slots = Object.keys(PIECES) as Place[]
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+function sameFigure(before: Character, after: Character) {
+  return same(before.person, after.person) && same(before.mood, after.mood)
+    && slots.every((slot) => before.clothes[slot]?.piece === after.clothes[slot]?.piece)
+}
+
+function frame(human: Human, view: View) {
+  const height = human.person.height
+  const [x, , z] = human.at
+  people.object.position.set(-x, 0, -z)
+  if (view === 'face') studio.look([0, height - 0.145, 0.04], 0.48, -24)
+  else studio.look([0, height * 0.51, 0], height * 1.18, view === 'back' ? 161 : view === 'pose' ? 64 : 10)
+}
+
 window.take = async ({ character, view, seconds }) => {
   const { move, ...standing } = character
-  if (!human || !same(last?.person, character.person) || !same(last?.mood, character.mood)) {
+  if (!human || !last || !sameFigure(last, character)) {
     if (human) people.remove(human)
     last = undefined
     people.object.position.set(0, 0, 0)
     human = await people.add(standing)
     await human.ready
     if (character.mood) {
+      frame(human, view)
       const mouth = new Promise<void>((resolve) => { fitted = resolve })
       // Settle the expression before starting the movement clock. These
       // zero-time steps fit the brow, beard and lids before the first draw.
@@ -53,7 +71,7 @@ window.take = async ({ character, view, seconds }) => {
       for (let i = 0; i < 6; i++) people.step(0)
       people.step(1.25)
     }
-  } else if (!same(last?.clothes, character.clothes)) {
+  } else if (!same(last.clothes, character.clothes)) {
     await people.change(human, human.person, clothesOf(character))
   }
   // A new camera angle, dye or movement can use the fitted body already here.
@@ -68,11 +86,7 @@ window.take = async ({ character, view, seconds }) => {
   last = character
   people.step(seconds - elapsed)
   elapsed = seconds
-  const height = human.person.height
-  const [x, , z] = human.at
-  people.object.position.set(-x, 0, -z)
-  if (view === 'face') studio.look([0, height - 0.145, 0.04], 0.48, -24)
-  else studio.look([0, height * 0.51, 0], height * 1.18, view === 'back' ? 161 : view === 'pose' ? 64 : 10)
+  frame(human, view)
   draw(performance.now())
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 }
