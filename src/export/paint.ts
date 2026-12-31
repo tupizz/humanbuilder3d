@@ -10,6 +10,7 @@ import type { Whole } from '../person/whole.ts'
 import { GRAIN, skinGrain } from '../skin/grain.ts'
 import type { SkinPaint } from '../skin/paint.ts'
 import { irisColor } from '../viewer/face/look.ts'
+import type { Document, Surface } from './glb.ts'
 import { png } from './png.ts'
 
 const byte = (x: number) => Math.round(clamp(x, 0, 255))
@@ -187,4 +188,43 @@ export function ribbons(hair: HairData, part: Part, level: number) {
     uv.set([(h[b + 1] + side * 0.49 + 0.5) / ATLAS_COLUMNS, h[b + 2]], i * 2)
   }
   return { positions, normals, uv, color, skinIndex, skinWeight, reverseSide: true, indices: r.indices.subarray(0, drawnAt(r, share)) }
+}
+
+/** Keep the depth and fine lines of a cutout among strands with fractional coverage.
+ * Each ribbon uses one material from root to tip. Its triangles and targets travel together. */
+export function ribbonLayers(doc: Document, hair: HairData, level: number, strands: number) {
+  const { spec } = hair, specular = spec.curl === 'straight' ? 0.55 : 0.42
+  let short: number | undefined
+  const regular = () => short ??= doc.material('Hair', 0.83, undefined, strands, { cutoff: 0.32, specular })
+  return (part: Exclude<Part, 'brows'>): Surface[] => {
+    const r = ribbons(hair, part, level)
+    if (!r.indices.length) return []
+    function split(sharp: (vertex: number) => boolean, cutout: () => number, blend: () => number) {
+      const layers: Surface[] = []
+      const solid = r.indices.filter(sharp), soft = r.indices.filter(v => !sharp(v))
+      if (solid.length) layers.push({ ...r, indices: solid, material: cutout() })
+      if (soft.length) layers.push({ ...r, indices: soft, material: blend() })
+      return layers
+    }
+    if (part === 'head' && spec.cut === 'long') {
+      return [{ ...r, material: doc.material('Long hair', 0.83, undefined, strands, { cutoff: 0.12, specular }) }]
+    }
+    if (part === 'head' && spec.cut === 'short' && spec.way === 'forward') {
+      // Locks that hang over the forehead taper in the atlas. Preserve those partial texels.
+      return split(v => {
+        const column = hair.parts.head.hair[4 * v + 1]
+        return column === Column.hair || column === Column.clipped
+      }, regular, () => doc.material('Fringe', 0.83, undefined, strands, { blend: 0.9, specular: specular * 0.8 }))
+    }
+    const full = spec.beard === 'full'
+    // Stubble has only individual hairs. A white, full beard needs its opaque volume.
+    if (part === 'beard' && spec.beard !== 'stubble' && !(full && greyOf(part, spec, spec.grey) >= 1)) {
+      // The shade seed is constant along a ribbon. Scramble it so dark and pale hairs mix in both layers.
+      const fraction = full ? 0.44 : 0.37
+      return split(v => hair.parts.beard.mass[4 * v + 3] * 43.7 % 1 < fraction,
+        () => doc.material('Beard strands', 0.83, undefined, strands, { cutoff: 0.47, specular: 0.25 }),
+        () => doc.material('Beard', 0.83, undefined, strands, { blend: full ? 0.92 : 0.61, specular: 0.25 }))
+    }
+    return [{ ...r, material: regular() }]
+  }
 }

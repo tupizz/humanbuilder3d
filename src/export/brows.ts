@@ -58,6 +58,6 @@ export async function brows(doc: Document, hair: HairData, origin: Vec3, skin: S
   return {
     ...skin, uv, color: undefined, indices: Uint32Array.from(triangles),
     positions: skin.positions.map((p, i) => p + 0.0001 * skin.normals![i]),
-    material: doc.material('Brows', 0.9, undefined, texture, { blend: true, specular: 0.15 }),
+    material: doc.material('Brows', 0.9, undefined, texture, { blend: 1, specular: 0.15 }),
   }
 }

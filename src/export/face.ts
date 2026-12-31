@@ -14,7 +14,7 @@ import { mouthOf, type Whole } from '../person/whole.ts'
 import { rootsOf } from '../render/faced.ts'
 import { openLips, thinMouth } from './mouth.ts'
 import { brows } from './brows.ts'
-import { ribbons, skinPaint } from './paint.ts'
+import { skinPaint } from './paint.ts'
 import type { Document, Surface } from './glb.ts'
 
 /** ARKit names use the wearer's left and right. A few controls combine several of the head's muscles. */
@@ -93,7 +93,7 @@ function expressionNormals(positions: Float32Array, indices: Uint32Array, deltas
 }
 
 export async function face(doc: Document, whole: Whole, base: Base, person: Person, plan: NeckPlan, indices: Uint32Array, offset: Float32Array,
-  hair: HairData, level: number, materials: { skin: number; eye: number; hair: () => number }, editable: boolean, mood?: CharacterMood) {
+  hair: HairData, level: number, materials: { skin: number; eye: number; hair: (part: 'lashes' | 'beard') => Surface[] }, editable: boolean, mood?: CharacterMood) {
   const { worn, size, head, parts } = whole
   const make = poser(base, person), rest = make()
   const asked = mood ? expressionOf(mood.name, mood.strength) : {}
@@ -193,8 +193,8 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   add({ ...eye, ...bind, uv, material: materials.eye }, targets)
   for (const part of ['lashes', 'beard'] as const) {
     if ((omit && part === 'lashes') || !hair.parts[part].indices.length) continue
-    const r = ribbons(hair, part, level)
-    add({ ...r, material: materials.hair() }, deltas.map(attach(worn.positions, hair, part)))
+    const targets = deltas.map(attach(worn.positions, hair, part))
+    for (const layer of materials.hair(part)) add(layer, targets)
   }
   doc.mesh('face', partsOfFace, editable ? names : undefined, weights)
 }

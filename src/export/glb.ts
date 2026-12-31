@@ -7,7 +7,7 @@ import { RATE, type Clip } from './motion.ts'
 
 interface Finish {
   doubleSided?: boolean
-  blend?: boolean
+  blend?: number
   normalMap?: number
   cutoff?: number
   specular?: number
@@ -167,10 +167,10 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       const { doubleSided = false, cutoff, specular } = finish
       return materials.push({
         name, doubleSided,
-        pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor, baseColorFactor: [...rgb, 1], baseColorTexture },
+        pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor, baseColorFactor: [...rgb, finish.blend ?? 1], baseColorTexture },
         ...(finish.normalMap !== undefined && { normalTexture: { index: finish.normalMap, texCoord: 1 } }),
         ...(cutoff !== undefined && { alphaMode: 'MASK', alphaCutoff: cutoff }),
-        ...(finish.blend && { alphaMode: 'BLEND' }),
+        ...(finish.blend !== undefined && { alphaMode: 'BLEND' }),
         ...(specular !== undefined && { extensions: { KHR_materials_specular: { specularFactor: specular } } }),
       }) - 1
     },
