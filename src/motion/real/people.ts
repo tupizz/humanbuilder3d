@@ -189,6 +189,7 @@ export class People {
   private readonly clear: Clearance
   /** whose hand is on something, or on its way there: the arm is told as it is posed then */
   private readonly holds: Record<Side, boolean> = { l: false, r: false }
+  private fromKnees?: Frame['pose']
   private worn?: Worn
   /** this person at ease, standing at the origin */
   private readonly ease: { body: Body; feet: Record<Side, Stand>; free: Side }
@@ -791,7 +792,8 @@ export class People {
   private change(source: Source, dt: number, lands = 0, hangs = false) {
     const now = source.look(), stood = this.prints(), f = this.frame
     // hands that still lie on the knees of somebody who comes up go on from where they are
-    if (this.acting?.piece.kind === 'crouch') for (const s of SIDES) if (this.holds[s]) this.clear.off(s, this.body, this.bodyWas, dt)
+    this.fromKnees = this.acting?.piece.kind === 'crouch' && (this.holds.l || this.holds.r) ? f.pose : undefined
+    if (this.fromKnees) for (const s of SIDES) if (this.holds[s]) this.clear.off(s, this.body, this.bodyWas, dt)
     // the arms of the gait are out of the body's way already: from here on that is ours to hold, and not to die away with the rest
     if (this.source === this.walking) this.clear.take(this.gait.clear, this.own ? this.yields() : 0, this.body, this.bodyWas, dt)
     else if (source === this.walking) this.clear.give(now.state === 'stand' ? undefined : this.gait.clear, this.body, this.bodyWas, now.body, dt)
@@ -992,6 +994,15 @@ export class People {
     position[1] -= this.sag
     const arm = (s: Side): ArmGoal => ({ ...(Object.fromEntries(ARM.map((n) => [n, b[`${s}.${n}`]])) as Arm), elbow: Math.max(2 * deg, b[`${s}.elbow`]) })
     const hands = { l: arm('l'), r: arm('r') }, gaze = this.sight(b, pelvis, spine, dt)
+    // A hand swinging in from the knee can reach the thigh before clearance
+    // reacts. Open towards five degrees beyond rest and let the gait inherit
+    // that room. Limit the correction while the elbow is still bent.
+    if (this.fromKnees && this.source instanceof Playing && this.source.piece.kind === 'start') {
+      for (const s of SIDES) {
+        const extra = this.ease.body[`${s}.abd`] + 5 * deg - hands[s].abd!
+        this.clear.out[s] = Math.max(this.clear.out[s], smooth(this.t / 0.16) * Math.min(9 * deg, extra))
+      }
+    }
     // a pose of the gait keeps its hands out of the body by itself: once the change is over ours has nothing to add, and was a jump of 8 mm as it ended
     const own = this.yields()
     const arms = (s: Side): ArmGoal => {
@@ -1084,6 +1095,8 @@ export class People {
     if (look.hands) {
       solved = this.doing!.grip(solved, look.hands)
     }
+    if (this.fromKnees || this.acting?.piece.kind === 'crouch')
+      solved = this.doing!.easeFingers(solved, this.frame.pose, dt, this.fromKnees, this.t)
     // what comes next takes the arms over from where they are, not from where they would hang; the tick in which a hand comes or goes is no jump of its arm, only another way to tell it
     for (const s of SIDES) {
       const holds = !!look.hands?.[s]?.weight, changes = holds !== this.holds[s]

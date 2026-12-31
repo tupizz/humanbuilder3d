@@ -1,0 +1,70 @@
+{
+  "format": "humanbuilder3d",
+  "version": 1,
+  "name": "Clara",
+  "person": {
+    "seed": 2003,
+    "sex": 0,
+    "age": 34,
+    "height": 1.65,
+    "fat": 0.423,
+    "muscle": 19.5,
+    "fatPattern": 0.21,
+    "proportions": {
+      "legs": 0.32,
+      "arms": 0.32,
+      "shoulders": -0.33,
+      "hips": 0.28,
+      "neck": 0.57,
+      "hands": -0.4,
+      "feet": -1.2,
+      "head": -0.8
+    },
+    "posture": {
+      "back": 0.57,
+      "pelvis": 1.8,
+      "head": -0.15
+    },
+    "skin": {
+      "melanin": 0.42,
+      "blood": 0.56,
+      "tan": 0.08,
+      "freckles": 0.01
+    },
+    "origins": {
+      "europe": 0.5,
+      "africa": 0.3,
+      "americas": 0.2,
+      "eastAsia": 0,
+      "westAsia": 0
+    },
+    "hair": {
+      "type": "straight",
+      "style": "lob",
+      "color": "darkbrown",
+      "beard": "none"
+    }
+  },
+  "clothes": {
+    "top": {
+      "piece": "tshirt",
+      "color": "#8c1f3b"
+    },
+    "bottom": {
+      "piece": "trousers",
+      "color": "#3b3a40"
+    },
+    "shoes": {
+      "piece": "shoes",
+      "color": "#5a3a2c"
+    }
+  },
+  "mood": {
+    "name": "smile",
+    "strength": 0.8
+  },
+  "move": {
+    "name": "walk",
+    "speed": 1.2
+  }
+}

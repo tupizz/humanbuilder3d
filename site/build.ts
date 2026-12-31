@@ -7,6 +7,7 @@ import { examplesPage, MAIN } from './examples/page.ts'
 import { homePage } from './home/page.ts'
 import { demoPage } from './demo-page.ts'
 import { plain, read, root } from './markdown.ts'
+import { schemaText } from '../tools/library/schema.ts'
 import { addressOf, docs, DOCS, EXAMPLES } from './pages.ts'
 
 /** Address to page. `/docs` is the file docs/index.html, so that the pages below it have a folder. */
@@ -23,15 +24,21 @@ const example = (name: (typeof EXAMPLES)[number]) => `## ${name}\n\n${REPO}/tree
 /** What agents read: every page as Markdown, and one list of them. */
 const TEXTS: Record<string, () => string> = {
   ...Object.fromEntries(docs.flatMap((d) => [[`${d.path}.md`, () => plain(d.file, 'en')], ...(d.pt ? [[`/pt${d.path}.md`, () => plain(d.pt!.file, 'pt')]] : [])])),
+  '/docs/agents.md': () => plain('docs/agents.md', 'en'),
   '/examples.md': () => `${plain('examples/README.md', 'en')}\n${EXAMPLES.map(example).join('\n')}`,
   '/docs/search.json': () => JSON.stringify(searchIndex('en')),
   '/pt/docs/search.json': () => JSON.stringify(searchIndex('pt')),
+  '/schema/character-1.json': schemaText,
   '/robots.txt': () => 'User-agent: *\nDisallow: /\n',
   '/llms.txt': () => `# humanbuilder3d
 
 > A TypeScript library that makes 3D people for three.js in the browser. Adults from 18 to 90. It needs three.js 0.187 or 0.188 and a WebGPURenderer, which also runs on WebGL 2.
 
 Install: \`${INSTALL}\`
+
+## Local MCP server
+
+- [Local character tools](/docs/agents.md) for Claude Code, Codex and Cursor. Use a source checkout to create and edit a character, open or save its JSON file, and return portraits or movement frames from headless Chromium.
 
 ${DOCS.map((g) => `## ${g.group}\n\n${g.pages.map((d) => `- [${d.name}](${d.path}.md)`).join('\n')}`).join('\n\n')}
 

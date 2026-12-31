@@ -1,4 +1,5 @@
 /** What somebody feels, from the wish to the face that shows it. Nothing is worked out for whoever was never asked to feel anything. */
+import { characterIn } from '../../character/link.ts'
 import { createActing, type Acting, type Felt } from '../../head/acting.ts'
 import { MOODS, type MoodName } from '../../head/moods.ts'
 import type { Person } from '../../person/person.ts'
@@ -11,8 +12,10 @@ let chosen: Wish | undefined
 /** What the visitor chose, which counts for more than the address and outlives its tab and the language of the page. */
 export const choose = (wish: Wish): void => void (chosen = wish)
 export const choice = (): Wish | undefined => chosen
-/** What the address asks for, ?mood=laugh&force=0.5: all of it where the force is no number, and rest for a mood that nobody knows. */
+/** What the address asks for, in its character or as ?mood=laugh&force=0.5, which counts for more: all of it where the force is no number, and rest for a mood that nobody knows. */
 export function wishOf(query: URLSearchParams): Wish {
+  const own = query.has('mood') ? undefined : characterIn(query)?.mood
+  if (own) return { mood: own.name, amount: own.strength }
   const mood = query.get('mood'), force = Number(query.get('force') ?? 1)
   return { mood: mood && Object.hasOwn(MOODS, mood) ? (mood as MoodName) : null, amount: Number.isNaN(force) ? 1 : Math.min(1, Math.max(0, force)) }
 }

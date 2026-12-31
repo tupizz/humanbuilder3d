@@ -2,12 +2,13 @@
 
 <!-- Written by tools/library/reference.ts from the code. Change the comments in src and run it again. -->
 
-`humanbuilder3d/three` has everything on this page but `early` and the crowd.
+`humanbuilder3d/three` has everything on this page but `early`, the crowd and the cast.
 `humanbuilder3d/early` has only that, and does not load three.js.
 `humanbuilder3d/crowd` has the crowd and its lists, and `humanbuilder3d/crowd/lists` the lists alone, without three.js.
-`humanbuilder3d` has only the record of a person. It draws nothing and also runs in a worker or in Node.
+`humanbuilder3d/cast` has the cast, without three.js.
+`humanbuilder3d` has only characters and the record of a person. It draws nothing and also runs in a worker or in Node.
 
-The options of a person, with their ranges, are in [parameters.md](parameters.md).
+The options of a person, with their ranges, are in [parameters.md](parameters.md), and what a character holds is in [character.md](character.md).
 
 ## People in a scene
 
@@ -38,10 +39,11 @@ const people = await People.create({ renderer, camera }); scene.add(people.objec
 #### people.bring
 
 Gets the data of a movement before the first order for it. Walking and running are here from the start.
-Without this the first `do('crouch')` or `do('stairs')` gets it, and the person stands until it is here.
+Use `'gesture'` for all three gestures or load `'wave'`, `'talk'` or `'point'` separately.
+The first order for a movement also loads any data it needs.
 
 ```ts signature
-bring(what: 'stairs' | 'crouch'): Promise<void>;
+bring(what: 'stairs' | 'crouch' | 'gesture' | 'wave' | 'talk' | 'point'): Promise<void>;
 ```
 
 ```ts
@@ -59,9 +61,10 @@ get humans(): ReadonlyMap<string, Human>;
 #### people.add
 
 Makes somebody and puts them in the scene. Without a `seed` everybody added is somebody else, in the same order every time.
+A character comes dressed, with their mood on their face, and begins what they do. `clothes` in the options goes before theirs.
 
 ```ts signature
-add(who?: PersonOptions | Person, options?: AddOptions): Promise<Human>;
+add(who?: PersonOptions | Person | Character, options?: AddOptions): Promise<Human>;
 ```
 
 ```ts
@@ -84,7 +87,7 @@ await people.prepare([{ seed: 7 }, { seed: 8 }], { scene, progress: ({ share }) 
 #### people.hold
 
 Gets one human ready to follow a finger: from then on `change` shows about how they will look within a few hundredths of a second, and the exact body once the finger rests.
-Hair, skin and clothes only go along until then. It takes a worker of its own, and one human at a time.
+Hair, skin and clothes only go along until then. It takes a worker of its own, which needs about half a second to open its files unless `People.create` was told `hold`, and one human at a time.
 
 ```ts signature
 hold(human: Human): void;
@@ -187,9 +190,23 @@ The colors that were asked for.
 get clothes(): Clothes;
 ```
 
+#### human.character
+
+All of them as they are now, for a file or a link: their name, body, clothes, what their face shows and what they go on doing. Where they stand, and a walk to some place, belong to the scene.
+A wave keeps its width. Its hand and walking speed, the turn in a conversation and a pointing target belong to the scene.
+It throws a `CharacterError` for somebody made from a record with values that no character may have.
+
+```ts signature
+get character(): Character;
+```
+
+```ts
+localStorage.setItem('ana', writeCharacter(ana.character))
+```
+
 #### human.ready
 
-Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`.
+Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`, unless they were asked for before they were ready.
 
 ```ts signature
 get ready(): Promise<void>;
@@ -331,6 +348,8 @@ interface PeopleOptions extends WorkshopOptions {
   camera?: THREE.Camera;
   // Told how far the files are.
   progress?: (progress: Progress) => void;
+  // Somebody will be held as soon as they are there: the worker for `people.hold` gets ready while the first person is made, so that the first touch is answered.
+  hold?: boolean;
 }
 ```
 
@@ -396,6 +415,7 @@ Colors of the clothes. What you leave out is drawn from the seed.
 interface Clothes {
   shirt?: THREE.ColorRepresentation;
   trousers?: THREE.ColorRepresentation;
+  shoes?: THREE.ColorRepresentation;
 }
 ```
 
@@ -415,6 +435,282 @@ What a face can show, from ease to tiredness.
 type Mood = 'calm' | 'smile' | 'grin' | 'laugh' | 'attention' | 'doubt' | 'worry' | 'tired';
 ```
 
+## A character
+
+### createCharacter
+
+Makes a character. Whatever the seed draws is written out, so that this stays the same person in later versions of the library.
+
+```ts
+const ana = createCharacter({ name: 'Ana', person: { seed: 7, sex: 'female', height: 1.68 }, clothes: { top: { color: '#7a2e2e' } }, mood: { name: 'smile', strength: 0.6 } })
+```
+
+```ts signature
+function createCharacter(options: CharacterOptions): Character;
+```
+
+### readCharacter
+
+Reads a character from the text of its file, or from an object that came from somewhere. It gives back a new object, and throws a `CharacterError` with every problem when something in it is not known.
+
+```ts
+const ana = readCharacter(await (await fetch('/ana.json')).text())
+```
+
+```ts signature
+const readCharacter: (source: string | object) => Character;
+```
+
+### writeCharacter
+
+The text of the file of a character.
+
+```ts signature
+const writeCharacter: (character: Character) => string;
+```
+
+### toLink
+
+A whole character as the text of a web address, about 300 letters.
+
+```ts
+const address = `https://example.com/play?${toLink(createCharacter({ person: { seed: 7 } }))}`
+```
+
+```ts signature
+const toLink: (character: Character) => string;
+```
+
+### fromLink
+
+Reads the character in an address, in what `toLink` wrote or in an older link of the demo. The rest of the address does not matter.
+
+```ts
+const { name, person } = fromLink('?s=7&hr.style=bob')
+```
+
+```ts signature
+function fromLink(address: string): Character;
+```
+
+### personOf
+
+The record of the person of a character, for whatever takes a `Person`.
+
+```ts
+const eva = createCharacter({ person: { seed: 8 } }), older = createCharacter({ ...eva, person: changePerson(personOf(eva), { age: 70 }) })
+```
+
+```ts signature
+function personOf({ person }: Character): Person;
+```
+
+### clothesOf
+
+The colors of the clothes of a character, as `people.prepare` and `people.change` take them.
+
+```ts signature
+const clothesOf: ({ clothes: { top, bottom, shoes } }: Character) => {
+  shirt: string;
+  trousers: string;
+  shoes: string;
+};
+```
+
+### characterSchema
+
+The JSON Schema of a character file, as it also lies in the package at `humanbuilder3d/schema/character-1.json`.
+
+```ts signature
+const characterSchema: () => Record<string, unknown>;
+```
+
+### CharacterError
+
+Says why a character cannot be read. `message` names every problem, and `problems` has them one by one.
+
+#### why.problems
+
+```ts signature
+readonly problems: readonly Problem[];
+```
+
+### Problem
+
+One thing that is wrong with a character.
+
+```ts signature
+interface Problem {
+  // Where it is, such as `clothes.top.piece`; empty for the whole.
+  path: string;
+  // What stands there, cut short; undefined when nothing does.
+  got?: string | number | boolean | null;
+  // The names that are taken there, when there is a list of them.
+  accepts?: readonly string[];
+  // The name of that list which is written most alike, if one is near.
+  nearest?: string;
+  // All of it in one sentence for people. It holds what was handed in, so a page shows it as text and never as HTML.
+  message: string;
+}
+```
+
+### Character
+
+A character as its file holds it. Make one with `createCharacter`, or read one with `readCharacter`.
+
+```ts signature
+interface Character {
+  format: 'humanbuilder3d';
+  version: 1;
+  name?: string;
+  person: CharacterPerson;
+  clothes: CharacterClothes;
+  mood?: CharacterMood;
+  move?: CharacterMove;
+}
+```
+
+### CharacterOptions
+
+What `createCharacter` takes: a person and what is known about the rest.
+
+```ts signature
+interface CharacterOptions {
+  name?: string;
+  // options as `people.add` takes them, the record of somebody, or the person of another character
+  person: PersonOptions | Person | CharacterPerson;
+  // What you leave out, a garment or only its color, is as the seed draws it.
+  clothes?: {
+      [At in Place]?: Partial<Garment<At>>;
+  };
+  // `strength` is 1 when left out.
+  mood?: {
+      name: MoodName;
+      strength?: number;
+  };
+  move?: CharacterMove;
+}
+```
+
+### CharacterPerson
+
+The person of a character, with every value written out. docs/character.md has the ranges.
+
+```ts signature
+interface CharacterPerson {
+  seed: number;
+  sex: number;
+  age: number;
+  height: number;
+  fat: number;
+  muscle: number;
+  fatPattern: number;
+  proportions: Proportions;
+  posture: Posture;
+  skin: Skin;
+  origins: Origins;
+  hair: CharacterHair;
+  // set by hand; kept, but not drawn yet
+  face?: Partial<Record<'width' | 'jaw' | 'cheeks' | 'forehead' | 'noseWidth' | 'noseProfile' | 'eyes' | 'mouth', number>>;
+}
+```
+
+### CharacterHair
+
+The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed.
+
+```ts signature
+interface CharacterHair {
+  type: NonNullable<HairOptions['type']>;
+  style: NonNullable<HairOptions['style']> | 'bald';
+  color: NonNullable<HairOptions['color']>;
+  beard: NonNullable<HairOptions['beard']>;
+  loss?: HairOptions['loss'];
+}
+```
+
+### CharacterClothes
+
+One garment for each place of the body. Trunk, legs and feet are always dressed.
+
+```ts signature
+interface CharacterClothes {
+  top: Garment<'top'>;
+  over?: Garment<'over'>;
+  bottom: Garment<'bottom'>;
+  socks?: Garment<'socks'>;
+  shoes: Garment<'shoes'>;
+}
+```
+
+### Garment
+
+One garment: which piece, and its color as `#rrggbb`.
+
+```ts signature
+type Garment<Place> =
+  // top
+  | { piece: 'tshirt'; color: string }
+  // bottom
+  | { piece: 'trousers'; color: string }
+  // shoes
+  | { piece: 'shoes'; color: string };
+```
+
+### CharacterMood
+
+What a face shows, and how strongly, from 0 to 1.
+
+```ts signature
+interface CharacterMood {
+  name: MoodName;
+  strength: number;
+}
+```
+
+### CharacterMove
+
+What somebody goes on doing, such as `{ name: 'walk', speed: 1.3 }`.
+
+```ts signature
+type CharacterMove =
+  | { name: 'walk'; speed?: number }
+  | { name: 'run'; speed?: number }
+  | { name: 'wave'; width?: number }
+  | { name: 'talk';  }
+  | { name: 'crouch'; depth?: number };
+```
+
+## The cast
+
+### cast
+
+The eight, in an order that puts unlike people side by side.
+
+```ts
+for (const [i, { character }] of cast.entries()) await people.add(character, { at: [i - 3.5, 0, 0] })
+```
+
+```ts signature
+const cast: readonly CastMember[];
+```
+
+### CastMember
+
+One of the eight, and a color for the page around them.
+
+```ts signature
+interface CastMember {
+  // Their name in small letters, as in the name of their file.
+  id: string;
+  character: Character;
+  // A flat color for a card or a button of theirs, as `#rrggbb`.
+  color: string;
+  // The color of text on it, dark or light.
+  text: string;
+}
+```
+
 ## What people do
 
 ### Actions
@@ -432,6 +728,20 @@ interface Actions {
       to?: Target;
       heading?: number;
       speed?: number;
+  };
+  // Waves until stopped or replaced. Width goes from 0 (small) to 1 (broad). Give a walking speed in m/s or continue an existing walk. At the destination the feet stop and the wave continues.
+  wave: {
+      width?: number;
+      side?: 'left' | 'right';
+      speed?: number;
+  };
+  // Points until stopped or replaced. Reads the target in world coordinates on each tick and turns to follow it.
+  point: {
+      to: Target;
+  };
+  // Gestures while talking until stopped or replaced. Start two people together with turns 0 and 1 to let them take turns.
+  talk: {
+      turn?: number;
   };
   // Turns on the spot toward a direction or a place.
   turn: {
@@ -474,7 +784,7 @@ Something a person was told to do.
 interface Job {
   readonly action: Action;
   readonly status: 'running' | 'done' | 'interrupted';
-  // Resolves with how it ended, and never rejects. Walking in a direction and crouching only end when something else begins.
+  // Resolves with how the order ended and never rejects. Walking or running in a direction, crouching, waving, talking and pointing continue until stopped or replaced.
   readonly done: Promise<'done' | 'interrupted'>;
   // Why it could not be done: the files it needs did not come, and asking again asks for them again, or they could not get to the place. It ended as `'interrupted'`.
   readonly error?: Error;

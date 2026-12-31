@@ -5,10 +5,10 @@ import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import type { Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
 import { creased, tailoring, type Outfit } from '../clothes/outfit.ts'
+import { SHIRTS, TROUSERS } from '../clothes/colors.ts'
 import { atOnce } from '../clothes/ride.ts'
 import { BREAK, HIGH, SEAM, STILL, WIDE, type Live, type Relief } from '../clothes/relief.ts'
 import type { JoinedPerson } from '../person/join.ts'
-import { createRng } from '../person/rng.ts'
 import type { Measures } from '../person/targets.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { reduced, type Onto } from '../levels/thin.ts'
@@ -21,12 +21,6 @@ import { offSurface } from './off.ts'
 type F = THREE.Node<'float'>
 type V3 = THREE.Node<'vec3'>
 
-const SHIRTS = [0xb9bfc2, 0x66756b, 0x8a5b50, 0x54677f, 0xc4b69e, 0x74616e], TROUSERS = [0x38445a, 0x45464a, 0x6e6252]
-/** What this person took from the wardrobe. */
-export function coloursOf(seed: number): { shirt: number; trousers: number } {
-  const rng = createRng(seed, 'wardrobe'), one = (from: number[]) => from[Math.floor(rng.next() * from.length)]
-  return { shirt: one(SHIRTS), trousers: one(TROUSERS) }
-}
 const TURN = 2 * Math.PI
 
 /** The shaded normal for a surface raised by a height whose change across the screen is known (Mikkelsen 2010). */

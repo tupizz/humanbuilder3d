@@ -4,6 +4,7 @@ import type { Head } from '../../head/head.ts'
 import { shared } from '../../motion/files.ts'
 import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
+import { dye, type Colors } from '../../render/dye.ts'
 import type { Stage } from '../../render/stage.ts'
 import { waits } from '../shell/ready.ts'
 import { feel, wholeBuilder } from './builder.ts'
@@ -18,12 +19,14 @@ interface Options {
   /** eyes follow one finger on the glass */
   finger?: boolean
   command: Command
+  /** the colors of their clothes, where they are not those of the seed */
+  clothes?(): Colors | undefined
   /** a person is about to stand there, or the same one in another shape; `middle` is where the head is between the ears, `before` the one who leaves */
   enter(shown: { person: Person; head: Head; figure: Figure; middle: THREE.Vector3; before: Person | undefined }): void
   failed(why: string): void
 }
 
-export function createActor({ stage, finger = false, command, enter, failed }: Options) {
+export function createActor({ stage, finger = false, command, clothes, enter, failed }: Options) {
   // For pictures: ?turn=degrees of the head, ?t= a still moment.
   const query = new URLSearchParams(location.search), turn = Number(query.get('turn') ?? 0), still = query.has('t')
   // ?mood=laugh&force=0.5 is there from the start, until the visitor has chosen something else.
@@ -38,6 +41,7 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
   const build = wholeBuilder({
     ready(built, changeMs, stood) {
       const { person, whole } = built, old = shown, again = !stood, pace = again && old ? old.pace : createPace(whole.measures, person, command, failed), next = stood ?? figure(built, old?.figure.handOver())
+      dye(next.object, person.seed, clothes?.())
       if (again) pace.again(whole.measures, person)
       sight.meet(person, whole.head)
       replace(world, old?.figure, next)

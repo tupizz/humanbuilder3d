@@ -124,7 +124,8 @@ slider.addEventListener('input', () => people.change(ana, { weight: slider.value
 
 While the finger moves you see about how they will look, in the hair and clothes they have. The exact body comes once it rests.
 `hold` starts one more worker, and one human at a time can follow.
-It also makes their clothes for other weights. Until those are there, about a second, the clothes can be a little too wide or too narrow after a big change of weight.
+That worker needs about half a second to open its files. If somebody may touch the slider as soon as the person is there, say `People.create({ renderer, camera, hold: true })`, and it opens them while the first person is made.
+It also makes their clothes for other weights. They are made with the first touch, or once nobody waits for anything else. Until those are there, about a second, the clothes can be a little too wide or too narrow after a big change of weight.
 
 ## Save somebody in an address
 
@@ -144,7 +145,7 @@ const human = await people.add(saved ? fromQuery(saved) : { seed: 7 })
 ```
 
 The text holds the person and not the colors of the clothes, the place or what they were doing.
-Save `ana.clothes` yourself if you asked for colors.
+To keep the clothes, a name, the mood and what they do as well, save a [character](../character.md), as a file or a link.
 
 `fromQuery` leaves out what it does not understand, and keeps age, height, fat and muscle inside their ranges.
 It does not check the numbers for the skin and the proportions.

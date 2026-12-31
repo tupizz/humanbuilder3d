@@ -4,7 +4,7 @@ import { createStage, stageOptionsFromUrl } from '../../render/stage.ts'
 import { choices } from './controls.ts'
 import { view as person } from '../person/view.ts'
 import { createCurtain } from './curtain.ts'
-import { languageButton, say } from './language.ts'
+import { introduce, languageButton, say } from './language.ts'
 import './style.css'
 import { createStore } from './store.ts'
 import { begin, fail } from './ready.ts'
@@ -22,19 +22,31 @@ const canvas = document.querySelector('canvas')!
 const panel = document.querySelector<HTMLElement>('#panel')!
 const sheet = document.querySelector<HTMLElement>('#sheet')!
 const tabs = document.querySelector<HTMLElement>('#tabs')!
+/** The one in the address. A mistake there is said in place of the person, before anything is made. */
+const open = () => {
+  try {
+    return createStore()
+  } catch (why) {
+    fail(why as Error)
+    throw why
+  }
+}
+const store = open()
 const stage = await createStage(canvas, stageOptionsFromUrl(location.search)).catch((why: Error) => {
   fail(why)
   throw why
 })
 let stands!: () => void, seen!: () => void
 const made = new Promise<void>((yes) => (stands = yes)), first = new Promise<void>((yes) => (seen = yes))
-const store = createStore(), curtain = createCurtain(stage, seen)
+const curtain = createCurtain(stage, seen)
+introduce(store.name)
 standOn(stage)
 expect(() => store.next(2))
 // before the views listen, so that their next look sets the camera for the new person
 let { seed } = store.get()
 store.subscribe((next) => {
   if (next.seed !== seed) stage.reframe()
+  introduce(store.name)
   seed = next.seed
 })
 

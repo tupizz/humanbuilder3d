@@ -124,7 +124,8 @@ slider.addEventListener('input', () => people.change(ana, { weight: slider.value
 
 Enquanto o dedo se move, aparece uma versão aproximada, com o cabelo e a roupa que a pessoa já tem. O corpo exato vem quando o dedo para.
 `hold` inicia mais um worker, e só uma pessoa por vez pode seguir o dedo.
-Ele também faz as roupas dessa pessoa em outros pesos. Até elas ficarem prontas, em cerca de um segundo, a roupa pode ficar um pouco larga ou justa depois de uma grande mudança de peso.
+Esse worker leva cerca de meio segundo para abrir os arquivos. Se alguém pode mexer no controle assim que a pessoa aparece, use `People.create({ renderer, camera, hold: true })`, e ele abre os arquivos enquanto a primeira pessoa é feita.
+Ele também faz as roupas dessa pessoa em outros pesos. Elas são feitas no primeiro toque, ou quando ninguém espera por mais nada. Até ficarem prontas, em cerca de um segundo, a roupa pode ficar um pouco larga ou justa depois de uma grande mudança de peso.
 
 ## Salvar alguém em um endereço
 
@@ -144,7 +145,7 @@ const human = await people.add(saved ? fromQuery(saved) : { seed: 7 })
 ```
 
 O texto guarda a pessoa, e não as cores da roupa, o lugar ou o que ela estava fazendo.
-Se você pediu cores, salve `ana.clothes` por conta própria.
+Para guardar também a roupa, um nome, o humor e o que ela faz, salve um [personagem](../../character.md), em arquivo ou em link.
 
 `fromQuery` ignora o que não entende e mantém idade, altura, gordura e músculo dentro das suas faixas.
 Ele não confere os números da pele e das proporções.

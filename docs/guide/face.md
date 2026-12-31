@@ -92,7 +92,7 @@ const joao = await people.add({ seed: 12, sex: 'male', hair: { type: 'wavy', sty
 ## Clothes
 
 Everybody wears a shirt, trousers and closed shoes.
-You choose the colors of the shirt and the trousers, in any form that three.js takes: `'#7a2e2e'`, `0x7a2e2e` or `'navy'`.
+You choose the colors, as `shirt`, `trousers` and `shoes`, in any form that three.js takes: `'#7a2e2e'`, `0x7a2e2e` or `'navy'`.
 There are no other garments yet.
 
 In `people.add` the colors go into the second object, as `clothes`.

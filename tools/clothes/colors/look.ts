@@ -4,7 +4,7 @@ import type { Clothes } from '../../../src/three/people.ts'
 import type { Figure, OnStage } from '../../../src/viewer/person/figure.ts'
 
 /** ten shirts and ten pairs of trousers, no color twice */
-export const PAIRS: Required<Clothes>[] = [
+export const PAIRS: Required<Pick<Clothes, 'shirt' | 'trousers'>>[] = [
   ['#7a2e2e', '#38445a'], ['#54677f', '#6e6252'], ['#2e7a4a', '#20242b'], ['#c4b69e', '#45464a'], ['navy', '#b9a77c'],
   ['#e0b23c', '#5b3a29'], ['white', '#1c3f5e'], ['black', '#8b8f94'], ['#d35f8d', '#3f4a2f'], ['#4b3a78', '#d9d4c7'],
 ].map(([shirt, trousers]) => ({ shirt, trousers }))

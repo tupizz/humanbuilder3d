@@ -1,13 +1,30 @@
 name: check
-# main only moves forward to a commit whose pull request passed, so it is not tested twice.
+# main only moves forward to a commit whose pull request passed, so a push to it is not tested twice. A release is, on the very commit it is made from: release.yml calls this file.
 on:
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            agent/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix agent --ignore-scripts
+      - run: npx tsc -p agent
+      - run: node --test agent/test/sheets.test.ts
   # The tests are 115 minutes of work for one process. Four run at once on a machine, and tools/sequence.ts deals the files out by how long each takes.
   code:
     strategy:
@@ -17,8 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -29,8 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -58,7 +75,7 @@ jobs:
           SOFT: 1
       - name: Compare the drawing of the wait with the person who comes
         run: npm run build && SOFT=1 node site/fits.ts "$RUNNER_TEMP/projects/shots" wait
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: found

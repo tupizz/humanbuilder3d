@@ -3,9 +3,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { program as handOut } from '../../site/code.ts'
-import { createPerson } from '../../src/index.ts'
-import { api, parameters } from './reference.ts'
+import { program as handOut, programOf } from '../../site/code.ts'
+import { createCharacter, createPerson, toLink } from '../../src/index.ts'
+import { api, character, parameters } from './reference.ts'
 import { links, PAGES, portuguese, program, snippets } from './snippets.ts'
 
 const root = join(import.meta.dirname, '../..'), read = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
@@ -28,7 +28,7 @@ describe('the public pages', () => {
     code.forEach((s, i) => writeFileSync(join(made, `${i}.ts`), program(s)))
     // what the site hands out: with options, walking, and as the text of an address
     const people = [createPerson({ seed: 7 }), createPerson({ seed: 5, skin: { melanin: 0.9 } })]
-    const handed = [handOut(people[0], { seed: 7 }), handOut(people[0], { seed: 7 }, true), handOut(people[1], { seed: 5, skin: { melanin: 0.9 } }), handOut(people[1])]
+    const handed = [handOut(people[0], { seed: 7 }), handOut(people[0], { seed: 7 }, true), handOut(people[1], { seed: 5, skin: { melanin: 0.9 } }), handOut(people[1]), programOf(toLink(createCharacter({ name: "D'Ávila", person: people[0], move: { name: 'walk' } })))]
     handed.forEach((text, i) => writeFileSync(join(made, `site-${i}.ts`), text))
     const flags = '--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib es2023,dom,dom.iterable --types three --skipLibCheck'.split(' ')
     const { stdout } = spawnSync(join(root, 'node_modules/.bin/tsc'), ['--ignoreConfig', ...flags, ...code.map((_, i) => `${i}.ts`), ...handed.map((_, i) => `site-${i}.ts`)], { cwd: made, encoding: 'utf8' })
@@ -38,7 +38,7 @@ describe('the public pages', () => {
 
   it('show no code in a language that nobody checks', () => {
     // the tests of examples and snippets in tools/library/try compile and run the tsx
-    expect(all.filter((s) => !['ts', 'tsx', 'sh', 'js', 'json', 'html', 'css'].includes(s.lang)).map((s) => `${s.page}:${s.line} ${s.lang}`)).toEqual([])
+    expect(all.filter((s) => !['ts', 'tsx', 'sh', 'js', 'json', 'html', 'css', 'text'].includes(s.lang)).map((s) => `${s.page}:${s.line} ${s.lang}`)).toEqual([])
     for (const s of of('json')) expect(() => JSON.parse(s.code), `${s.page}:${s.line}`).not.toThrow()
     for (const s of of('js')) {
       const file = join(made, 'one.mjs')
@@ -58,6 +58,7 @@ describe('the public pages', () => {
 
   it('hold the reference of the code as it is now', () => {
     expect(read('docs/parameters.md') === parameters(), 'docs/parameters.md is old: node tools/library/reference.ts').toBe(true)
+    expect(read('docs/character.md') === character(), 'docs/character.md is old: node tools/library/reference.ts').toBe(true)
     expect(read('docs/api.md') === api(join(pack, 'types')), 'docs/api.md is old: node tools/library/reference.ts').toBe(true)
   })
 
@@ -75,7 +76,7 @@ describe('the public pages', () => {
     const own = (text: string) => text.replace(/`[^`\n]*`|\]\([^)]*\)|https?:\S+/g, ' '), found: string[] = []
     const look = (name: string, text: string) => { for (const [word] of own(text).matchAll(british)) found.push(`${name}: ${word}`) }
     for (const page of [...PAGES.filter((p) => !portuguese(p)), 'LICENSE', 'NOTICE', 'THIRD_PARTY.md', 'site/demo.html']) look(page, read(page))
-    for (const f of readdirSync(join(pack, 'types'), { recursive: true }) as string[]) if (/^(index|human\/(act|fields)|three\/\w+|crowd\/(crowd|lists|data)|person\/(url|person))\.d\.ts$/.test(f)) look(f, readFileSync(join(pack, 'types', f), 'utf8').replace(/^declare const SPELLED[^]*?^\}.*$/m, ''))
+    for (const f of readdirSync(join(pack, 'types'), { recursive: true }) as string[]) if (/^(index|human\/(act|fields)|three\/\w+|crowd\/(crowd|lists|data)|person\/(url|person)|character\/(character|check|lists))\.d\.ts$/.test(f)) look(f, readFileSync(join(pack, 'types', f), 'utf8').replace(/^declare const SPELLED[^]*?^\}.*$/m, ''))
     for (const f of readdirSync(join(root, 'examples'), { recursive: true }) as string[]) if (/\.(tsx?|html|js|md)$/.test(f) && !/node_modules|\.next|dist/.test(f)) look(f, read('examples', f))
     expect(found).toEqual([])
   })

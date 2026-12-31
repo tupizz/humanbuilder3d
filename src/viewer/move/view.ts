@@ -1,10 +1,13 @@
 /** The movement tab: the same person doing whatever is tapped, one thing into the next. */
 import * as THREE from 'three/webgpu'
+import type { MoveName } from '../../character/lists.ts'
 import { shared } from '../../motion/files.ts'
 import type { Command } from '../../motion/mover.ts'
 import type { Person } from '../../person/person.ts'
 import type { Built } from '../../three/workshop.ts'
 import { anotherPerson, bodyControls } from '../body/controls.ts'
+import { dye } from '../../render/dye.ts'
+import { orderOf } from '../person/view.ts'
 import { wholeBuilder } from '../person/builder.ts'
 import { figure, replace, type Figure } from '../person/figure.ts'
 import { createPace, type Pace } from '../person/pace.ts'
@@ -15,9 +18,11 @@ import { say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
 import { SPACING, terrain } from './terrain.ts'
 
-const ACTIONS: { id: string; label: string; command: Command }[] = [
+const ACTIONS: { id: MoveName | 'up' | 'down' | 'stop'; label: string; command: Command }[] = [
   { id: 'walk', label: 'Andar', command: { action: 'walk' } },
   { id: 'run', label: 'Correr', command: { action: 'run' } },
+  { id: 'wave', label: 'Acenar', command: { action: 'wave' } },
+  { id: 'talk', label: 'Conversar', command: { action: 'talk' } },
   { id: 'crouch', label: 'Agachar', command: { action: 'crouch', depth: 1 } },
   { id: 'up', label: 'Subir', command: { action: 'stairs', direction: 'up' } },
   { id: 'down', label: 'Descer', command: { action: 'stairs', direction: 'down' } },
@@ -27,13 +32,18 @@ const ACTIONS: { id: string; label: string; command: Command }[] = [
 export const view: View = {
   mount({ stage, store, panel, arrived }) {
     const query = new URLSearchParams(location.search)
-    let action = ACTIONS.find((a) => a.id === query.get('do')) ?? ACTIONS[0]
+    const { move } = store, asked = ACTIONS.find((a) => a.id === query.get('do')) ?? ACTIONS.find((a) => a.id === move?.name)
+    // Keep the options the character brings, including the width of a wave.
+    let action = asked && asked.id === move?.name ? { ...asked, command: orderOf(move) } : asked ?? ACTIONS[0]
     // the studio floor would hide whatever is below the first level
     const studioFloor = stage.scene.children.find((o) => o instanceof THREE.Mesh && o.geometry.type === 'CircleGeometry')
     if (studioFloor) studioFloor.visible = false
 
     const buttons = choices(panel, ACTIONS, action.id, (id) => {
+      if (id === 'wave' && action.id === 'walk') moving?.pace.command({ action: 'stop' })
       action = ACTIONS.find((a) => a.id === id)!
+      const name = action.id
+      store.does(name === 'stop' || name === 'up' || name === 'down' ? undefined : { name })
       climbing = false
       moving?.pace.command(action.command)
     })
@@ -74,6 +84,7 @@ export const view: View = {
         if (old && !again) world.remove(old.floor.object), old.floor.dispose()
         replace(world, old?.figure, next)
         world.add(floor.object)
+        dye(next.object, person.seed, store.clothes)
         presence.meet(person, built.whole, next)
         moving = { built, figure: next, pace, floor, person, level: again && old ? old.level : 0 }
         info.buildMs = Math.round(buildMs)
