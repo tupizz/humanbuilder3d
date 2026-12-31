@@ -201,7 +201,7 @@ const tasks: [string, () => Promise<void>][] = [
     await page.evaluate(`document.querySelector('#who-${id}').click()`)
     await page.waitForFunction('!document.documentElement.classList.contains("changing")', undefined, { timeout: 60_000 })
     await page.evaluate(`(() => { const height = document.querySelector('#height'); height.value = ${meters}; height.dispatchEvent(new Event('input', { bubbles: true })) })()`)
-    await page.waitForFunction((meters) => document.querySelector('.stage canvas')!.getAttribute('aria-label')!.replace(',', '.').includes(meters), meters.toFixed(2), { timeout: 60_000 })
+    await page.waitForFunction((meters) => document.querySelector('.stage canvas')!.getAttribute('aria-label')!.replaceAll(',', '.').includes(meters), meters.toFixed(2), { timeout: 60_000 })
     const seen: string[] = []
     for (const share of [0, 0.15, 0.3, 0.5, 0.75, 1]) {
       const { face, over } = await page.evaluate(faceOf, share)
