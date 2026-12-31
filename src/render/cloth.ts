@@ -86,7 +86,6 @@ const INSIDE = 0.3, outside = step(0, faceDirection)
 /** The rim casts no shadow, so it would light the inside of the cloth, a seam on the side that is turned away, and a crease in front of the trunk. */
 class ClothMaterial extends THREE.MeshPhysicalNodeMaterial {
   print = uniform(0)
-  turned = uniform(0)
   past?: ReturnType<typeof pastTrunk>
   setupLightingModel() {
     const model = super.setupLightingModel(), direct = model.direct.bind(model)
@@ -184,14 +183,15 @@ export function printCloth(material: THREE.MeshPhysicalNodeMaterial, to: THREE.C
   if (material instanceof ClothMaterial) material.print.value = pattern ? PATTERNS.indexOf(pattern) + 1 : 0
 }
 
-function woven(color: number, height: Height, legs = false): ClothMaterial {
+function woven(color: number, height: Height, turned: boolean, legs = false): ClothMaterial {
   const material = new ClothMaterial({ roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55 })
   colorCloth(material, color)
   material.specularIntensity = 0.5
   const at = attribute<'vec3'>('rest', 'vec3'), cut = attribute<'vec3'>('cut', 'vec3'), edge = cut.x, trunk = cut.y
   const seam = (at: V3, edge: F, trunk: F) => {
+    if (!turned) return height(at, edge, trunk)
     const roll = edge.sub(0.008).div(0.008).pow2().negate().exp().mul(0.0018)
-    return height(at, edge, trunk).add(material.turned.mul(roll)) as F
+    return height(at, edge, trunk).add(roll) as F
   }
   const here = seam(at, edge, trunk).toVar()
   const step = (d: 'dFdx' | 'dFdy') => seam(at.add(at[d]()) as V3, edge.add(edge[d]()) as F, trunk.add(trunk[d]()) as F).sub(here) as F
@@ -202,18 +202,29 @@ function woven(color: number, height: Height, legs = false): ClothMaterial {
   const seen = (a: F, b: F) => smoothstep(TURN / 4, TURN / 2, a.add(b)).oneMinus()
   const weave = facing.x.mul(wave.y).mul(wave.z).mul(seen(fast.y, fast.z)).add(facing.y.mul(wave.x).mul(wave.z).mul(seen(fast.x, fast.z))).add(facing.z.mul(wave.x).mul(wave.y).mul(seen(fast.x, fast.y))).div(facing.x.add(facing.y).add(facing.z))
   const grain = attribute<'vec4'>('grain', 'vec4')
-  const cuff = smoothstep(0.044, 0.046, edge).oneMinus().mul(smoothstep(0.4, 0.6, grain.w.negate())).mul(material.turned)
-  const collar = smoothstep(0.9, 0.99, grain.w), band = cuff.add(collar)
-  const ribs = stripe(atan(at.x, at.z).mul(0.07), 0.0042, 0.44).mul(collar).add(stripe(atan(grain.w.add(1), grain.y).mul(0.04), TURN * 0.04 / 60, 0.48).mul(cuff))
-  const armhole = smoothstep(0.002, 0.018, grain.z.sub(0.5).abs()).oneMinus().mul(material.turned)
-  const ridge = smoothstep(0.037, 0.045, edge).mul(cuff).mul(0.29)
-  const turn = smoothstep(0.018, 0.022, edge).oneMinus().mul(material.turned)
-  const shade = smoothstep(0, 0.004, edge.sub(0.021).abs()).oneMinus().mul(material.turned)
-  const middle = legs ? smoothstep(0.0023, 0.0038, at.x.abs()).oneMinus().mul(grain.w).mul(material.print.greaterThan(0).toFloat()) : float(0)
-  const stitch = middle.mul(stripe(at.y, 0.0042, 0.62)).mul(smoothstep(0.0001, 0.0009, at.x.abs().sub(0.002).abs()).oneMinus())
-  material.colorNode = printed(material, material.print, legs ? atan(grain.y, grain.x) : atan(at.x, at.z), legs ? 10 : 18, at.y, grain, band.max(middle), legs)
-    .mul(float(1).sub(middle.mul(0.36)).add(stitch.mul(0.45)))
-    .mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.21)).sub(ridge).sub(armhole.mul(0.29)).sub(turn.mul(0.18)).sub(shade.mul(0.23)))
+  // Cuts get their own wardrobe. The plain one never needs the extra
+  // seams, ribbing, band relief or turned cuff of a long sleeve or shorts.
+  let plain: F = float(0), light = weave.mul(0.06).oneMinus()
+  if (turned) {
+    const turn = smoothstep(0.018, 0.022, edge).oneMinus()
+    const shade = smoothstep(0, 0.004, edge.sub(0.021).abs()).oneMinus()
+    light = light.sub(turn.mul(0.18)).sub(shade.mul(0.23))
+    if (legs) {
+      const middle = smoothstep(0.0023, 0.0038, at.x.abs()).oneMinus().mul(grain.w).mul(material.print.greaterThan(0).toFloat())
+      const stitch = middle.mul(stripe(at.y, 0.0042, 0.62)).mul(smoothstep(0.0001, 0.0009, at.x.abs().sub(0.002).abs()).oneMinus())
+      plain = middle
+      light = light.mul(float(1).sub(middle.mul(0.36)).add(stitch.mul(0.45)))
+    } else {
+      const cuff = smoothstep(0.044, 0.046, edge).oneMinus().mul(smoothstep(0.4, 0.6, grain.w.negate()))
+      const collar = smoothstep(0.9, 0.99, grain.w)
+      const ribs = stripe(atan(at.x, at.z), TURN / 105, 0.44, 105).mul(collar).add(stripe(atan(grain.w.add(1), grain.y), TURN / 60, 0.48, 60).mul(cuff))
+      const armhole = smoothstep(0.002, 0.018, grain.z.sub(0.5).abs()).oneMinus()
+      const ridge = smoothstep(0.037, 0.045, edge).mul(cuff).mul(0.29)
+      plain = cuff.add(collar)
+      light = light.sub(ribs.mul(0.21)).sub(ridge).sub(armhole.mul(0.29))
+    }
+  }
+  material.colorNode = printed(material, material.print, legs ? atan(grain.y, grain.x) : atan(at.x, at.z), legs ? 10 : 18, at.y, grain, plain, legs).mul(light)
   material.receivedShadowPositionNode = offSurface()
   // from inside, the cloth sees little but itself and the body
   material.aoNode = mix(INSIDE, 1, outside)
@@ -336,14 +347,12 @@ const SWING = 0.5
 
 /** The cloth itself, with nobody in it: it outlives its meshes, so that the same person can be dressed anew without compiling a shader. */
 export interface Wardrobe { live: Living; materials: THREE.MeshPhysicalNodeMaterial[]; cut(worn: Outfit): void; dispose(): void }
-function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
-  const live = living(), folds = folded(live), leg = uniform(new THREE.Vector3()), materials = [woven(colors.shirt, folds.height), woven(colors.trousers, broken(leg, live), true)]
+function wardrobe(colors: { shirt: number; trousers: number }, worn: Outfit): Wardrobe {
+  const live = living(), folds = folded(live), leg = uniform(new THREE.Vector3()), materials = [woven(colors.shirt, folds.height, worn.long), woven(colors.trousers, broken(leg, live), worn.ankle[0] < 0, true)]
   materials[0].past = pastTrunk()
   return {
     live, materials,
-    cut({ relief, ankle, long }) {
-      materials[0].turned.value = +long
-      materials[1].turned.value = +(ankle[0] < 0)
+    cut({ relief, ankle }) {
       folds.set(relief)
       leg.value.set(...ankle)
     },
@@ -387,7 +396,7 @@ export interface Clothed extends SkinMesh {
 
 /** The body with its clothes on, the skin beneath them left out; it is used and disposed like the bare one. */
 export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }, before?: Tailored, levels: Onto[] = []): Clothed {
-  const wear = before?.wardrobe ?? wardrobe(colors), { live, materials } = wear
+  const wear = before?.wardrobe ?? wardrobe(colors, worn), { live, materials } = wear
   wear.cut(worn)
   const maps = garmentLevels(worn, levels), foldNeck = neckFold(worn)
   const split = worn.ankle[0] < 0 ? separate(worn.trousers) : undefined
