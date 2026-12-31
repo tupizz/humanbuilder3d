@@ -57,7 +57,7 @@ const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' 
     const title = action === 'wave' ? i ? 'broad' : 'small' : action === 'talk' ? i ? 'b' : 'a' : action
     const { positions } = body.pose(at), normals = vertexNormals(positions, DATA.worn.indices)
     const viewsOf = views(materials.map(m => ({ ...m, positions, normals })), p.height * (action === 'wave' ? 1.09 : 1),
-      close ? 0.08 : 0, title, close ? 360 : action === 'walk' ? 308 : 252, close ? 360 : 332, close)
+      close ? 0.08 : 0, title, close ? 484 : action === 'walk' ? 308 : 252, close ? 360 : 332, close)
     label(viewsOf[1], (tick / 60).toFixed(2), 8, 8, 2)
     return viewsOf
   }
