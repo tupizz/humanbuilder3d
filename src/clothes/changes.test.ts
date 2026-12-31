@@ -1,11 +1,11 @@
 /** A stable pose can acquire extra folds when learning finishes, a drag can
  * strand the shoes, and an exact replacement can discard reusable materials. */
 import type { SkinnedMesh } from 'three/webgpu'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { createCharacter } from '../character/character.ts'
 import { BOOT, HIGH, LONG, SHORT, TRAINER } from '../character/lists.ts'
 import type { Human } from '../three/people.ts'
-import { unseen } from '../three/testing.ts'
+import { threaded, unseen, type Made } from '../three/testing.ts'
 
 const person = { seed: 7, height: 1.68, weight: 64 }
 function parts(human: Human) {
@@ -60,10 +60,13 @@ test('the two layer materials survive an exact refit', async () => {
 })
 
 test('the boot follows the foot before the exact taller body arrives', async () => {
-  const people = await unseen()
+  const workers: Made[] = [], people = await unseen({ hold: true, worker: threaded(workers) })
   try {
     const human = await people.add(createCharacter({ person, clothes: { bottom: { piece: SHORT }, socks: { piece: HIGH }, shoes: { piece: BOOT } } }))
     people.hold(human)
+    // Until the second worker reports that it holds this body, a single change can skip the preview.
+    const held = () => workers.some(({ said }) => said.some(({ what }) => what === 'holds'))
+    await vi.waitFor(() => expect(held()).toBe(true), { timeout: 30_000 })
     const length = () => {
       const p = position(parts(human).find((m) => m.name === 'shoes')!)
       const z = p.filter((_, i) => i % 3 === 2 && p[i - 2] > 0)
