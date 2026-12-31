@@ -27,7 +27,8 @@ const gaze = headFollows(subject.seed), waits = Math.ceil(gaze * 60)
 
 test('a single point file contains either an aggregate or a calibrated presentation', () => {
   expect(readGesture('point', file).point).toEqual(point)
-  for (const part of [{ headLead: [1, 0, 2] }, { fall: [1, 2] }, { clearance: fixed(-1) },
+  for (const part of [{ eyeError: fixed(-1) }, { chestLine: null }, { chestLine: { min: 60, max: 1, slope: 1, intercept: 0 } },
+    { chestLine: { min: 1, max: 30, slope: NaN, intercept: 0 } }, { headLead: [1, 0, 2] }, { fall: [1, 2] }, { clearance: fixed(-1) },
     { elbow: fixed(NaN) }, { chest: undefined }, { rise: fixed(0) }, { headShare: fixed(1.5) },
     { curve: [fixed(0), fixed(0.8)] }, { curve: [fixed(0), fixed(0.8), fixed(0.2), fixed(1)] },
     { curve: [fixed(0), [0.3, 0.2, 0.5], fixed(1)] }]) {
@@ -134,4 +135,13 @@ test('the installed pointing file exposes all three hold angles as ranges', () =
     expect(band[1]).toBeGreaterThanOrEqual(band[0])
     expect(band[1]).toBeLessThanOrEqual(band[2])
   }
+})
+
+test('the chest fit saturates at the measured azimuths and keeps a seeded offset', () => {
+  const data = { ...point, chest: [-3, -1, 3] as Range, chestLine: { min: -3, max: 76, intercept: -6.38, slope: 0.1051 } }
+  const turn = planPoint(data, 27).chest
+  expect(turn(0, -50)).toBe(turn(0, -3))
+  expect(turn(0, 100)).toBe(turn(0, 76))
+  expect(turn(0, 60) - turn(0, 0)).toBeCloseTo(6.306)
+  expect(turn(0, 45)).toBe(planPoint(data, 27).chest(0, 45))
 })

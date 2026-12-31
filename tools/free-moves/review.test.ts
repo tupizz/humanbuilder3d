@@ -39,25 +39,26 @@ test.each([false, true])('a new order interrupts a wave within one second, walki
   }
 }, 30000)
 
-// Bath trials of 23 people, 123 reaches (docs/movement.md, "How people point"): the chest turned
-// on the pelvis by -3.1, -1.8 and 1.3 degrees at 10%, 50% and 90%, positive towards the target.
+// Compare two target azimuths at a fixed distance. Each person should keep the same residual.
 // The trials do not measure the shoulder, so the installed data must not move it.
 test.each(['l', 'r'] as const)('pointing with the %s arm turns the chest as in the recordings and adds no shoulder advance', side => {
   const sign = side === 'l' ? 1 : -1
-  const turns = sample.map(p => {
+  const turns = (angle: number) => sample.map(p => {
     const rig = createRig(measure(p)), one = move(rig, p, here), still = move(rig, p, here)
-    one.command({ action: 'point', to: () => [sign * 2.6, 1.6, 4] })
+    one.command({ action: 'point', to: () => [sign * 5 * Math.sin(angle * deg), 1.6, 5 * Math.cos(angle * deg)] })
     let a = one.advance(1 / 60), b = still.advance(1 / 60)
     for (let i = 0; i < 90; i++) { a = one.advance(1 / 60); b = still.advance(1 / 60) }
     const forward = (f: typeof a) => rotate(inverse(f.world.rotation[bone('spine_03')]), sub(
       f.world.position[bone('upperarm_' + side)], f.world.position[bone('clavicle_' + side)]))[2]
     expect.soft(Math.abs(forward(a) - forward(b)), 'shoulder on seed ' + p.seed).toBeLessThan(0.001)
     return sign * (a.angles.spine!.twist! - b.angles.spine!.twist!) / deg
-  }).sort((a, b) => a - b)
-  expect(turns[0]).toBeGreaterThanOrEqual(-3.1)
-  expect(turns.at(-1)).toBeLessThanOrEqual(1.3)
-  expect(Math.abs((turns[11] + turns[12]) / 2 + 1.8)).toBeLessThan(1)
-})
+  })
+  const near = turns(10), far = turns(60)
+  const ordered = near.toSorted((a, b) => a - b)
+  expect(ordered.at(-1)! - ordered[0]).toBeGreaterThan(2)
+  expect(Math.abs((ordered[11] + ordered[12]) / 2 + 5.329)).toBeLessThan(1)
+  near.forEach((v, i) => expect(far[i] - v).toBeCloseTo(5.255, 0))
+}, 30000)
 
 test.each([undefined, 1.31])('the chest and head follow a wave at speed %s', speed => {
   const rig = createRig(measure(subject)), one = move(rig, subject, here), control = move(rig, subject, here)

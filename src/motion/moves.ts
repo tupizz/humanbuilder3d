@@ -243,7 +243,7 @@ class Someone implements Moving {
     if (c.action === 'point') {
       const [x, , z] = c.to(), f = this.current
       const heading = Math.atan2(x - f.com[0], z - f.com[2])
-      if (Math.abs(wrap(heading - f.heading)) > 1.15) this.people!.command({ action: 'turn', heading })
+      if (Math.abs(wrap(heading - f.heading)) > play.turnBeyond) this.people!.command({ action: 'turn', heading })
     }
     this.pending = undefined
     this.play = play

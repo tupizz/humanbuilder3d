@@ -115,10 +115,28 @@ export function across(trials: { person: string; value: number | undefined }[], 
 /** More than this and the arm is not reaching out but folded with the hand near the face. */
 export const FOLDED = 45
 
+/** Each person contributes one pair of medians per column, however many times they reached for it. */
+export function cellsOf<T extends { person: string; group: Group; azimuth: number }>(rows: T[], read: (r: T) => number) {
+  const own = new Map<string, T[]>()
+  for (const r of rows) own.set(r.person + ':' + r.group, [...own.get(r.person + ':' + r.group) ?? [], r])
+  return Array.from(own.values(), list => ({
+    person: list[0].person, x: quantile(list.map(r => r.azimuth), 0.5), y: quantile(list.map(read), 0.5),
+  }))
+}
+
+export function fit(points: { x: number; y: number }[]) {
+  const mean = (f: (p: (typeof points)[number]) => number) => points.reduce((a, p) => a + f(p), 0) / points.length
+  const mx = mean(p => p.x), my = mean(p => p.y)
+  const slope = mean(p => (p.x - mx) * (p.y - my)) / mean(p => (p.x - mx) ** 2)
+  return (x: number) => my + slope * (x - mx)
+}
+
 /** What `point.json` holds. The library always points with the arm on the side of the target, so reaches across the body stay out. */
 export function summary(trials: { person: string; measures: Measures }[]): PointMeasures {
   const kept = trials.filter(t => t.measures.group !== 'across')
   const of = (read: (m: Measures) => number | undefined, digits?: number) => across(kept.map(t => ({ person: t.person, value: read(t.measures) })), digits)
+  const cells = cellsOf(kept.map(({ person, measures }) => ({ person, ...measures })), r => r.chest)
+  const line = fit(cells), angles = cells.map(c => c.x)
   const none: Range = [0, 0, 0]
   const lead = of(m => m.headLead), spread = Array.from({ length: STEPS + 1 }, (_, i) => of(m => m.curve?.[i], 6))
   const lines = [0, 1, 2].map(k => smoothed(spread.map(r => r[k])))
@@ -128,5 +146,10 @@ export function summary(trials: { person: string; measures: Measures }[]): Point
     elbow: of(m => m.elbow < FOLDED ? m.elbow : undefined, 1), chest: of(m => m.chest, 1), headShare: of(m => m.headShare),
     // Without a marker on the body the shoulder hardly leaves the chest, and the panel was out of everybody's reach.
     clavicle: none, clearance: none,
+    chestLine: {
+      min: Math.round(Math.min(...angles)), max: Math.round(Math.max(...angles)),
+      intercept: Number(line(0).toFixed(2)), slope: Number((line(1) - line(0)).toFixed(4)),
+    },
+    eyeError: of(m => m.elbow < FOLDED ? m.fromEye : undefined, 1),
   }
 }

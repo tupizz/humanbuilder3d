@@ -16,6 +16,8 @@ export interface PointMeasures {
   elbow: Range
   clavicle: Range
   chest: Range
+  chestLine?: { min: number; max: number; intercept: number; slope: number }
+  eyeError?: Range
   presentation?: Presentation
 }
 
@@ -41,6 +43,12 @@ export function validPoint(data: PointMeasures | undefined, clips: number) {
   if (!data || !range(data.headLead, 0) || !range(data.rise, 0) || !range(data.fall, 0) ||
     !data.rise[0] || !data.fall[0] || !range(data.headShare, 0, 1) || !range(data.clearance, 0)) return false
   if (!range(data.elbow, 0, 145) || !range(data.clavicle, -90, 90) || !range(data.chest, -45, 45)) return false
+  if ('eyeError' in data && !range(data.eyeError!, 0, 90)) return false
+  if ('chestLine' in data) {
+    const line = data.chestLine
+    if (!line || ![line.min, line.max, line.intercept, line.slope].every(Number.isFinite) ||
+      line.min >= line.max || line.min < -180 || line.max > 180) return false
+  }
   const { curve } = data
   if (curve !== 'gentle' && !(Array.isArray(curve) && curve.length >= 2 &&
     curve.every((r, i) => range(r, 0, 1) && (!i || r.every((x, j) => x >= curve[i - 1][j]))) &&
@@ -88,14 +96,17 @@ export function planPoint(data: PointMeasures, seed: number, take?: Take) {
   const anchor = guide ? presentationHold(guide, take!) : { elbow: 0, clavicle: 0, chest: 0 }
   const elbow = sample(data.elbow, 'elbow') - anchor.elbow
   const clavicle = sample(data.clavicle, 'clavicle') - anchor.clavicle
-  const chest = sample(data.chest, 'chest') - anchor.chest
+  const line = data.chestLine
+  const chest = sample(data.chest, 'chest') - (line ? data.chest[1] : anchor.chest)
   return {
     headLead: sample(data.headLead, 'headLead'), rise, fall: sample(data.fall, 'fall'), progress,
     clearance: sample(data.clearance, 'clearance'), headShare: sample(data.headShare, 'headShare'),
+    eyeError: data.eyeError?.[1],
     guide, duration: guide?.duration ?? rise,
     elbow: (radians: number) => elbow * deg + (guide ? elbowOf(guide, radians) : 0),
     clavicle: (x: number) => clavicle + (guide ? shoulderOf(guide, x) : 0),
-    chest: (x: number) => chest + (guide ? chestOf(guide, x) : 0),
+    chest: (x: number, azimuth = 0) => chest + (line ? line.intercept + line.slope * clamp(azimuth, line.min, line.max) :
+      guide ? chestOf(guide, x) : 0),
   }
 }
 export type PointPlan = ReturnType<typeof planPoint>

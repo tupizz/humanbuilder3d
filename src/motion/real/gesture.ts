@@ -54,7 +54,7 @@ function bodyAt(take: Take, t: number) {
 /** Both samples are relative to the pelvis. Subtract the chest contribution before
  * distributing the remainder over neck and head. The eye controller sees this pose. */
 function follow(rig: Rig, base: Frame, values: number[], weight: number, mirror: number, action: Request['action'],
-  point?: PointPlan, headTurn = 0): Frame {
+  point?: PointPlan, headTurn = 0, azimuth = 0): Frame {
   // Side bending pivots a hanging hand in towards the thigh. Keep that displacement
   // near 2 mm for a 40 cm lever, and allow the full lean once both wrists rise.
   const sideLimit = action === 'talk' ? 0.3 + smooth((Math.min(values[7], values[8]) - 100) / 200) : 1.3
@@ -69,7 +69,7 @@ function follow(rig: Rig, base: Frame, values: number[], weight: number, mirror:
     const w = weight * deg * (j === 0 ? 1 : mirror)
     // Leave room for the pelvis to balance a step and for the eyes to track a target.
     const scale = (x: number, gain: number, cap: number) => w * cap * Math.tanh(gain * x / (10 * cap))
-    const turn = point && axis === 'twist' ? w * point.chest(values[j]) :
+    const turn = point && axis === 'twist' ? w * point.chest(values[j], azimuth) :
       scale(values[j] ?? 0, [0.6, 0.2, 0.65][j], [3.5, sideLimit, 4][j])
     const chest = add('spine', axis, turn)
     const head = point && !point.guide ? (axis === 'twist' ? headTurn : 0) :
@@ -160,6 +160,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   if (!takes.length && (request.action !== 'point' || data?.presentation)) throw new Error('No take for ' + request.action)
   const point = request.action === 'point' && data ? planPoint(data, seed, takes[0]) : undefined
   const measured = point && !point.guide
+  const turnBeyond = data?.chestLine ? data.chestLine.max * deg : 1.15
   // Retiming and redirecting a take can make a joint move faster than any of the inputs.
   // Compare with both arms across the whole action, before mirroring or narrowing a wave.
   const fastest: Arm = {}
@@ -189,6 +190,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   const releaseTime = point?.fall ?? 0.7
   const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
   return {
+    turnBeyond,
     get take() { return active() ? take?.id ?? 'point' : undefined },
     get done() { return released >= releaseTime },
     get finished() { return released >= releaseTime && (!walking || settling >= 1) },
@@ -217,7 +219,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       if (request.action === 'point' && !side) {
         const [x, , z] = request.to()
         const heading = Math.atan2(x - base.com[0], z - base.com[2])
-        if (Math.abs(wrap(heading - base.heading)) > 1.15) return base
+        if (Math.abs(wrap(heading - base.heading)) > turnBeyond) return base
       }
       elapsed += dt
       const gap = request.action === 'wave' ? 1.25 : 0.15
@@ -247,12 +249,14 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       const mirror = request.action === 'talk' || side === (take?.side ?? 'l') ? 1 : -1
       // With group measurements the head starts first. Its turn is relative to the
       // pelvis. The eyes track the remaining angle in the resulting head frame.
-      let headTurn = 0
+      let headTurn = 0, azimuth = 0
       if (measured) {
-        const [x, , z] = sub(target!, base.com)
-        headTurn = wrap(Math.atan2(x, z) - base.heading) * point.headShare * fade * point.progress((elapsed - cue) / point.rise)
+        const [x, , z] = sub(target!, base.world.position[bone('pelvis')])
+        const bearing = wrap(Math.atan2(x, z) - (base.angles.pelvis?.turn ?? base.heading))
+        azimuth = mirror * bearing / deg
+        headTurn = bearing * point.headShare * fade * point.progress((elapsed - cue) / point.rise)
       }
-      base = follow(rig, base, body, weight(0), mirror, request.action, point, headTurn)
+      base = follow(rig, base, body, weight(0), mirror, request.action, point, headTurn, azimuth)
       if (listener || t <= 0) return base
       const reach = point ? point.clavicle(body[6]) * deg * weight(0) : 0
       const arms: Partial<Record<Side, Arm>> = {}

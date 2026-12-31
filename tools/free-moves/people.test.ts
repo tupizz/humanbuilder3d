@@ -67,3 +67,8 @@ test('a recording that is not the one we checked is refused', () => {
   appendFileSync(join(dir, '100style/Waving_ID.bvh'), '\n')
   expect(() => run(join(dir, 'c'))).toThrow(/checksum/i)
 })
+
+test('the exported fit tracks the two distinct columns, with level chests and a two-degree miss', () => {
+  expect(point.point!.chestLine).toEqual({ min: 35, max: 70, intercept: 0, slope: 0 })
+  expect(point.point!.eyeError).toEqual([2, 2, 2])
+})

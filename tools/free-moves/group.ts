@@ -1,7 +1,7 @@
 /** The numbers of the whole group behind `point.json` and docs/movement.md. Prints nothing about a single person or trial.
  * node tools/free-moves/group.ts <folder with SHA256.txt> */
 import { originals, trials } from './people.ts'
-import { across, FOLDED, measure, quantile, type Measures } from './pointing.ts'
+import { cellsOf, fit, across, FOLDED, measure, quantile, type Measures } from './pointing.ts'
 
 const all = trials(originals(process.argv[2])).map(({ person, trial }) => ({ person, ...measure(trial) }))
 type Row = (typeof all)[number]
@@ -21,14 +21,7 @@ console.log('curve of the rise:', kept.filter(r => r.curve).length, 'reaches')
 
 /** A line through the medians of each person at each column, so whoever repeats a column does not weigh more. */
 function line(rows: Row[], read: (r: Row) => number) {
-  const own = new Map<string, Row[]>()
-  for (const r of rows) own.set(r.person + r.group, [...own.get(r.person + r.group) ?? [], r])
-  const cells = Array.from(own.values(), list => ({ person: list[0].person, x: quantile(list.map(r => r.azimuth), 0.5), y: quantile(list.map(read), 0.5) }))
-  const fit = (points: typeof cells) => {
-    const mean = (f: (p: (typeof cells)[number]) => number) => points.reduce((a, p) => a + f(p), 0) / points.length, mx = mean(p => p.x), my = mean(p => p.y)
-    const slope = mean(p => (p.x - mx) * (p.y - my)) / mean(p => (p.x - mx) ** 2)
-    return (x: number) => my + slope * (x - mx)
-  }
+  const cells = cellsOf(rows, read)
   const whole = fit(cells)
   // Each person is foretold from the others.
   const errors = cells.map(c => c.y - fit(cells.filter(o => o.person !== c.person))(c.x)), flat = cells.map(c => c.y - cells.filter(o => o.person !== c.person).reduce((a, o, _, l) => a + o.y / l.length, 0))
