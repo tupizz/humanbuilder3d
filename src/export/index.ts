@@ -51,6 +51,9 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')
   for (const [place, garment] of Object.entries(character.clothes)) {
     if (garment.piece !== implemented.get(place)) throw new RangeError(`The exporter does not know the garment "${garment.piece}" yet.`)
+    for (const field of Object.keys(garment)) {
+      if (field !== 'piece' && field !== 'color') throw new RangeError(`The exporter cannot draw "${garment.piece}" with the field "${field}" yet.`)
+    }
   }
   const person = personOf(character), colors = clothesOf(character)
   const { body: data, plan, cut, base, levels, folds, credits } = await assets(), onto = levels[level - 1]

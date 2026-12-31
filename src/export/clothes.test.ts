@@ -15,3 +15,14 @@ test('a valid new garment cannot disappear from the GLB or turn into the default
     await expect(exportGLB(sheet).then(() => undefined)).rejects.toThrow(new RegExp('exporter.*' + piece, 'i'))
   }
 })
+
+test('a newly accepted garment field must not disappear during export', async () => {
+  const module = await import('../character/character.ts')
+  const sheet = createCharacter({ person: { seed: 7 }, clothes: { top: { piece: 'tshirt' } } })
+  // Simulate the next sheet reader accepting a patterned garment.
+  Object.assign(sheet.clothes.top, { pattern: 'stripes' })
+  const reader = vi.spyOn(module, 'readCharacter').mockReturnValue(sheet)
+  try {
+    await expect(exportGLB(sheet).then(() => undefined)).rejects.toThrow(/tshirt.*pattern/)
+  } finally { reader.mockRestore() }
+}, 30_000)

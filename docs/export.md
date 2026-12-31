@@ -56,7 +56,8 @@ If the move is unavailable, you still get the character in the initial pose and 
 For a still character, leave `move` out of the sheet and request no extras.
 The file uses meters, Y up and +Z forward.
 The left hand is on the +X side.
-If the sheet names a garment the exporter cannot draw yet, it stops and names the garment.
+The exporter supports a piece and a color for each garment.
+It stops if it cannot draw a piece or a field accepted by the sheet and names the unsupported item.
 
 ## Play a clip
 
