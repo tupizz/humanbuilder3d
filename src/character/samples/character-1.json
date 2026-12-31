@@ -1,0 +1,27 @@
+{
+  "format": "humanbuilder3d",
+  "version": 1,
+  "name": "Marta Luz",
+  "person": {
+    "seed": 2026,
+    "sex": 0,
+    "age": 46,
+    "height": 1.63,
+    "fat": 0.35,
+    "muscle": 16.1,
+    "fatPattern": 0.31,
+    "proportions": { "legs": -0.42, "arms": 0.13, "shoulders": 0.2, "hips": 0.9, "neck": -0.31, "hands": 0.05, "feet": -0.77, "head": 0.4 },
+    "posture": { "back": 0.6, "pelvis": -0.2, "head": 1.1 },
+    "skin": { "melanin": 0.57, "blood": 0.44, "tan": 0.2, "freckles": 0.02 },
+    "origins": { "europe": 0.4, "africa": 0.45, "americas": 0.12, "eastAsia": 0, "westAsia": 0.03 },
+    "hair": { "type": "curly", "style": "rounded", "color": "darkbrown", "beard": "none", "loss": "none" },
+    "face": { "jaw": 0.5 }
+  },
+  "clothes": {
+    "top": { "piece": "tshirt", "color": "#c26b3f" },
+    "bottom": { "piece": "trousers", "color": "#2f3b52" },
+    "shoes": { "piece": "shoes", "color": "#35322f" }
+  },
+  "mood": { "name": "grin", "strength": 0.35 },
+  "move": { "name": "walk", "speed": 1.1 }
+}

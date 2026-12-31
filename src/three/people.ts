@@ -1,7 +1,7 @@
 /** People in a three.js scene: `People` makes and moves them, `Human` is one of them. */
 import * as THREE from 'three/webgpu'
 import type { Action, Actions, Doing, Flight, Held, Job, Spot, Target, Vec3 } from '../human/act.ts'
-import { changePerson, createPerson, type PersonOptions } from '../human/fields.ts'
+import { changePerson, createPerson, isPerson, type PersonOptions } from '../human/fields.ts'
 import { Mind, placeOf, TICK } from '../human/mind.ts'
 import type { Shared } from '../motion/moves.ts'
 import { liftOf } from '../body/ease.ts'
@@ -12,7 +12,8 @@ import { createGaze, type Gaze } from '../head/gaze.ts'
 import { MOODS, type MoodName } from '../head/moods.ts'
 import type { Person } from '../person/person.ts'
 import type { Vec3 as Point } from '../person/vec.ts'
-import { colorCloth, coloursOf } from '../render/cloth.ts'
+import { coloursOf } from '../clothes/colors.ts'
+import { colorCloth } from '../render/cloth.ts'
 import { hairSpec } from '../hair/spec.ts'
 import { createFeelings, type Bring } from '../viewer/person/feelings.ts'
 import { figure, replace, type Figure, type Left } from '../viewer/person/figure.ts'
@@ -71,7 +72,7 @@ type Args<P> = Record<never, never> extends P ? [how?: P] : [how: P]
 interface Wish { person: Person; clothes: Clothes; stop: AbortController }
 /** Milliseconds without a new wish after which somebody who follows a finger is made exactly. */
 const REST = 140
-const HEAD = bone('head'), LONGEST = 5, KEPT = 3, isPerson = (who: PersonOptions | Person): who is Person => 'proportions' in who && 'origins' in who && 'eyes' in who && 'face' in who
+const HEAD = bone('head'), LONGEST = 5, KEPT = 3
 
 /** What only `People` may do with a human. */
 const hidden = new WeakMap<Human, Body>()

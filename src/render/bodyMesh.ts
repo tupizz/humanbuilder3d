@@ -7,6 +7,7 @@ import { restJoints } from '../body/rig.ts'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { BONES, PARENTS } from '../body/skeleton.ts'
 import { MARK } from '../body/skin.ts'
+import { SHOES } from '../clothes/colors.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Vec3 } from '../person/vec.ts'
@@ -156,7 +157,7 @@ const CLAY = { color: 0xc2b5a8, roughness: 0.62 }
 const WORN: Partial<Record<number, { color: number; roughness: number }>> = {
   [MARK.shirt]: { color: 0x9aa0a6, roughness: 0.9 },
   [MARK.shorts]: { color: 0x2b303b, roughness: 0.88 },
-  [MARK.shoe]: { color: 0x35322f, roughness: 0.7 },
+  [MARK.shoe]: { color: SHOES, roughness: 0.7 },
   [MARK.sole]: { color: 0xc9c6bf, roughness: 0.8 },
 }
 

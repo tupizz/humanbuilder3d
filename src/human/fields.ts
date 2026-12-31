@@ -11,8 +11,10 @@ type Color = Spelled<(typeof SHADE_NAMES)[number]>
 type Beard = Spelled<(typeof BEARDS)[number]>
 const out = <Name extends string>(name: Name) => (SPELLED[name as keyof typeof SPELLED] ?? name) as Spelled<Name>, back = (name: string) => Object.entries(SPELLED).find(([, ours]) => ours === name)?.[0] ?? name
 const COLORS = SHADE_NAMES.map(out), BEARD_NAMES = BEARDS.map(out)
-const kept = ({ color, beard, ...hair }: HairOptions): Record<string, string> => ({ ...(hair as Record<string, string>), ...(color && { colour: back(color) }), ...(beard && { beard: back(beard) }) })
-const told = ({ colour, beard, ...hair }: Record<string, string>): HairOptions => ({ ...hair, ...(colour && { color: out(colour) as Color }), ...(beard && { beard: out(beard) as Beard }) })
+/** @internal The names outside to those of the record, and back. */
+export const hairNamed = ({ color, beard, ...hair }: HairOptions): Record<string, string> => ({ ...(hair as Record<string, string>), ...(color && { colour: back(color) }), ...(beard && { beard: back(beard) }) })
+/** @internal */
+export const hairTold = ({ colour, beard, ...hair }: Record<string, string>): HairOptions => ({ ...hair, ...(colour && { color: out(colour) as Color }), ...(beard && { beard: out(beard) as Beard }) })
 
 export interface HairOptions {
   /** how the hair grows */
@@ -88,6 +90,9 @@ const FIELDS: Field[] = [
 /** Every option of a person with its range, as plain data. `finishedStyles` are the cuts that look right today; the others can be asked for and are still rough. */
 export const describe = (): { person: Field[]; finishedStyles: string[] } => structuredClone({ person: FIELDS, finishedStyles: [...READY] })
 
+/** @internal Whether this is the whole record of somebody, and not options. */
+export const isPerson = (who: object): who is Person => 'proportions' in who && 'origins' in who && 'eyes' in who && 'face' in who
+
 const list = (names: readonly string[]) => names.map((n) => `'${n}'`).join(', ')
 const show = (v: number) => String(Math.round(v * 1000) / 1000)
 
@@ -139,7 +144,7 @@ export function createPerson(options: PersonOptions = {}): Person {
     if (value !== undefined && !(names as readonly string[]).includes(value)) throw new RangeError(`hair.${key} is ${JSON.stringify(value)}. It can be ${list(names)}.`)
   }
 
-  const person = fill(seed, { sex, age: options.age, height: options.height, fat, muscle, fatPattern: options.fatPattern, proportions, skin, origins, hair: kept(hair) })
+  const person = fill(seed, { sex, age: options.age, height: options.height, fat, muscle, fatPattern: options.fatPattern, proportions, skin, origins, hair: hairNamed(hair) })
   return weight === undefined ? person : weighing(person, weight, fat, muscle, who)
 }
 
@@ -170,7 +175,7 @@ export function changePerson(person: Person, { weight, ...what }: Omit<PersonOpt
   const { seed, age, height, fat, muscle, fatPattern, proportions, skin, origins, hair } = now
   const next = createPerson({
     seed, age, height: clamp(height, ...range.height), fat: clamp(fat, ...range.fat), muscle: clamp(muscle, ...range.muscle), fatPattern, origins, ...what, sex,
-    proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...told(hair), ...what.hair },
+    proportions: { ...proportions, ...what.proportions }, skin: { ...skin, ...what.skin }, hair: { ...hairTold(hair), ...what.hair },
   })
   if (weight === undefined) return next
   if (what.fat !== undefined && what.muscle !== undefined) throw new TypeError(THREE_GIVEN)
