@@ -1,94 +1,134 @@
-.home .bar { position: absolute; inset: 0 0 auto; background: none; }
-.hero { position: relative; }
-/* the backdrop of the studio, there before the studio */
-.stage { position: absolute; inset: 0 0 auto; height: var(--stage); overflow: hidden; background: radial-gradient(85% 100% at 50% 36%, #46423e, #2b2826); mask-image: linear-gradient(#000 78%, transparent); }
-.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.3s linear; touch-action: pan-y; }
-.shown .stage canvas { opacity: 1; }
-/* the ring lies in front of the stage, which fades out at the bottom and would take the lower edge with it */
-.stage canvas:focus-visible { outline: 0; }
-.hero:has(.stage canvas:focus-visible)::after { content: ''; position: absolute; z-index: 1; inset: 8px 8px auto; height: calc(max(var(--stage), 420px) - 16px); border: 2px solid; border-radius: 18px; pointer-events: none; }
-.gone .figure { visibility: hidden; }
+/* the same letters as in the buttons of every language; the page never waits for them nor moves when they come */
+@font-face { font-family: Bricolage; src: url('./text.woff2') format('woff2'); font-weight: 650; font-display: optional; }
 
-/* the controls wait for the person they move; words, code and command wait for nobody */
-.panel > * { transition: opacity 0.4s; }
-.panel[inert] > * { opacity: 0.38; }
-.words { position: relative; padding: 68px 16px 0; }
-.words h1 { font-size: 32px; }
-.words p { margin-top: 8px; font-size: 16px; line-height: 1.4; color: var(--soft); }
-.panel { background: var(--paper); color: var(--on-paper); padding: 10px 16px 8px; }
-.acts { display: flex; gap: 6px; margin-bottom: 2px; }
-.acts button { min-height: 44px; padding: 0 18px; border: 1px solid var(--paper-line); border-radius: 999px; background: none; }
-.acts #another { background: var(--on-paper); border-color: var(--on-paper); color: var(--paper); }
-.acts button:active { transform: scale(0.97); }
-.row { display: grid; grid-template-columns: 58px 1fr 66px; align-items: center; gap: 10px; height: 44px; font-size: 16px; }
-.row input { width: 100%; height: 44px; margin: 0; accent-color: var(--on-paper); }
-.row output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.made, .get { padding: 28px 16px 0; }
-.made h2, .get h2 { font-size: 20px; margin-bottom: 12px; }
-.made > a, .get > a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; }
-.made #made { grid-template-columns: minmax(0, 1fr); }
-.made #made .copy { position: absolute; top: -44px; right: 0; margin: 0; }
-.made #made pre { padding: 16px; font-size: 12.5px; }
-.get { padding-block: 40px 64px; }
+/* Posters: one flat color, words as large as the page, and people in front of them. */
+.home { --side: clamp(16px, 2.2vw, 32px); background: var(--field); }
+.home .bar { position: absolute; inset: 0 0 auto; background: none; color: var(--text); padding-inline: var(--side); }
+.home :is(.bar, .acts, .panel, .ways, .copy, summary), .license > div > p { font-family: Bricolage, -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-weight: 650; }
+.home .bar nav > * { color: inherit; }
+.home .bar a:hover { text-decoration: underline; }
+.home :focus-visible { border-radius: 999px; }
 
-/* on a phone the person stands between the words and the controls */
-.hero { --below: 208px; --stage: calc(100svh - var(--below)); }
-.words { height: var(--stage); min-height: 420px; pointer-events: none; }
-.stage { min-height: 420px; }
+/* ---- the first screen, and the one below it: the same person, and what changes them comes up from under the cast */
+.hero { --panel: 232px; --c: min(100svh - clamp(88px, 14svh, 148px), 200vw); --band: calc(100svh - var(--c)); --letters: 64px; --tall: 44%; position: relative; background: var(--field); color: var(--text); }
+.moves .hero { height: calc(100svh + var(--panel) + 40svh); }
+/* no line of the color between this and what follows, where a pixel is cut in two */
+.hero + * { margin-top: -1px; }
+.stage { position: sticky; top: 0; height: var(--c); overflow: hidden; background: var(--field); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; touch-action: pan-y; }
+.shown .stage canvas { opacity: 1; transition: opacity 0.2s linear; }
+.shown.changing .stage canvas { opacity: 0; transition: none; }
+.stage canvas:focus-visible { outline: 3px solid var(--text); outline-offset: -8px; border-radius: 20px; }
 
-@media (min-width: 900px) {
-  .hero { --stage: max(100svh, 680px); display: grid; grid-template: 1fr auto / minmax(0, 1fr) 400px; column-gap: 40px; min-height: var(--stage); padding: 0 clamp(24px, 2.6vw, 40px) 40px; }
-  .words { grid-area: 1 / 1 / 3 / 2; height: auto; padding: clamp(96px, 14vh, 150px) 0 0; }
-  .words h1 { font-size: clamp(44px, 4.4vw, 68px); line-height: 0.98; max-width: 6.2em; }
-  .words p { margin-top: 20px; font-size: 19px; max-width: 19em; }
-  .panel, .made { grid-column: 2; position: relative; }
-  .made { grid-row: 1; align-self: end; padding: 80px 0 20px; }
-  .made #made pre { font-size: 13px; line-height: 1.5; padding-bottom: 24px; max-height: max(200px, calc(100svh - 460px)); }
-  .panel { grid-row: 2; border-radius: 18px; padding: 14px 18px 10px; }
-  .figure .line { left: 18%; width: 64%; }
-  .failed { grid-column: 2; margin: 0; }
-  .get { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 28px; padding: 40px clamp(24px, 2.6vw, 40px) 72px; }
-  .get h2 { margin: 0; font-size: 26px; }
-  .get > a { margin: 0; }
+/* where site/media.ts found the person: the window of scene.ts, and a little above and below it */
+.stage :is(.figure, .clip.lettering) { top: -3.5%; height: 150%; }
+.lettering { position: absolute; inset: 0; color: var(--ink); }
+.lettering svg { overflow: visible; position: absolute; top: var(--letters); left: var(--side); width: calc(100% - 2 * var(--side)); height: var(--tall); fill: currentColor; }
+/* the word that is still to be filled */
+.lettering.still { color: color-mix(in srgb, var(--field) 84%, #000); opacity: 0; }
+.making .lettering.still { opacity: 1; }
+.lettering.clip { bottom: auto; }
+.lettering.clip > div { height: 100%; }
+.lettering.clip svg { top: calc(var(--letters) + 3.5% / 1.5); height: calc(var(--tall) / 1.5); }
+.figure .clip > div { width: 100%; height: 100%; }
+.making .hero .figure .clip img { transform: none; }
+.making .clip > div { transform: translateY(calc(var(--feet) * -100%)); }
+.hero .bones { stroke: var(--ink); stroke-width: 2; }
+/* the picture goes once the person covers it */
+.gone .figure { visibility: hidden; transition: visibility 0s 0.25s; }
+.gone.changing .figure { visibility: visible; transition: none; }
+.stage .figure { transform-origin: 50% 0; }
+/* the lines are those of the first person */
+.stage .shade { opacity: 0; }
+.making .stage .shade { opacity: 0.34; }
+
+.sheet { position: relative; z-index: 1; }
+.moves .sheet { position: sticky; top: calc(100svh - var(--band) - var(--panel)); }
+.acts { position: absolute; left: var(--side); bottom: calc(100% + 28px); display: flex; gap: 10px; transition: opacity 0.18s; }
+.acts a { display: grid; place-items: center; min-height: 56px; padding: 0 26px; border-radius: 999px; background: var(--field); color: var(--text); box-shadow: inset 0 0 0 2px var(--text); text-decoration: none; white-space: nowrap; }
+.low .acts { visibility: hidden; opacity: 0; transition: opacity 0.18s, visibility 0s 0.18s; }
+.acts a.create { background: var(--text); color: var(--field); }
+.acts a:active, .panel :is(a, button):active { transform: scale(0.97); }
+:is(.acts a, .cast label):focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+
+.cast { display: flex; height: var(--band); min-width: 0; margin: 0; padding: 0; border: 0; background: var(--field); }
+.cast label { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--own); cursor: pointer; transition: flex-grow 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.cast label:has(:checked) { flex-grow: 1.5; }
+.cast img { position: absolute; left: 50%; bottom: -14%; width: auto; height: 110%; max-width: none; transform: translateX(-50%); transform-origin: 50% 100%; transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.cast label:has(:focus-visible)::after { content: ''; position: absolute; inset: 6px; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 2px #17120f, inset 0 0 0 2px #17120f; }
+
+.panel { display: grid; grid-template-columns: 1fr 1fr; height: var(--panel); padding: 8px var(--side) 12px; column-gap: 24px; background: var(--ink); color: var(--on-ink); }
+.panel[inert] > * { opacity: 0.4; }
+.dial { display: grid; grid-template-columns: auto 1fr; align-items: baseline; align-content: center; }
+.dial label { font-size: 16px; }
+.dial output { text-align: right; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dial input { grid-column: 1 / 3; color: inherit; width: 100%; height: 44px; margin: -6px 0 -8px; background: none; appearance: none; cursor: grab; }
+.dial input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 32%, transparent); }
+.dial input::-moz-range-track { height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 32%, transparent); }
+.dial input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; background: currentColor; }
+.dial input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: currentColor; }
+.dial input:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
+.panel :is(a, button) { display: grid; place-items: center; align-self: center; height: 52px; padding: 0 24px; border: 0; border-radius: 999px; background: none; box-shadow: inset 0 0 0 2px var(--on-ink); color: inherit; font-weight: inherit; text-decoration: none; white-space: nowrap; }
+.panel a { grid-column: 1 / 3; background: var(--on-ink); color: var(--ink); }
+.panel :is(a, button):focus-visible { outline: 3px solid var(--on-ink); outline-offset: 3px; }
+/* nobody can be changed without the scene */
+html:not(.moves) .panel { display: none; }
+.failed { position: absolute; z-index: 2; left: var(--side); right: var(--side); top: calc(100svh - var(--band) - 190px); max-width: 520px; padding: 14px 18px; border-radius: 18px; background: #17120f; color: #fff; font-size: 16px; }
+.failed button { min-height: 44px; margin-left: 4px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; color: #17120f; }
+
+@media (max-width: 699px) {
+  .acts { right: var(--side); bottom: calc(100% + 12px); gap: 8px; }
+  .acts a { flex: 1 1 auto; min-height: 52px; padding: 0 8px; font-size: 16px; }
+}
+@media (min-width: 700px) {
+  .hero { --panel: 116px; --letters: 72px; --tall: 74%; }
+  .panel { grid-template-columns: repeat(3, 1fr) auto auto; column-gap: clamp(16px, 3vw, 56px); padding-block: 12px; }
+  .panel a { grid-column: auto; margin-left: calc(10px - clamp(16px, 3vw, 56px)); }
+  .panel button { min-width: 112px; }
+}
+@media (min-width: 700px) and (max-height: 500px) {
+  .hero { --c: calc(100svh - 64px); --panel: 84px; --letters: 52px; }
+  .acts { bottom: calc(100% + 12px); flex-direction: column; }
+  .acts a { min-height: 48px; }
+  .panel { padding-block: 4px; }
 }
 
-/* what a person can be: pictures as wide as the page, with the words on them or beside them, no two parts alike */
-.show { position: relative; background: #2b2826; }
-.show + .show { margin-top: 2px; }
-.show > div:last-child { padding: 18px 16px 44px; }
-/* the studio around them goes over into the page */
-.show > video { mask-image: linear-gradient(90deg, transparent, #000 16%); }
-.show.body img, .show.clothes img { mask-image: linear-gradient(#000 80%, transparent); }
-.show h2 { font-size: 30px; }
-.show p { margin-top: 8px; max-width: 32em; color: var(--soft); }
-.show a { display: inline-flex; align-items: center; min-height: 44px; }
-.show > :is(img, video) { width: 100%; }
-.show.body img { height: 62vw; object-fit: cover; }
-.show.clothes img { height: 80vw; object-fit: cover; }
-.heads { display: flex; gap: 2px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
-.heads img { flex: none; width: 58vw; scroll-snap-align: start; }
-:is(.hair, .skin) .heads img { width: 40vw; }
-.facts { display: grid; gap: 40px; padding: 56px 16px 72px; }
-.facts h2 { font-size: 22px; margin-bottom: 12px; }
-.facts ul { padding-left: 1.1em; }
-.facts li + li, .facts p + p { margin-top: 0.5em; }
-.facts code { font: 0.88em var(--mono); }
-.facts :is(li, p) { color: var(--soft); }
-@media (min-width: 900px) {
-  .show > div:last-child { position: absolute; left: clamp(24px, 2.6vw, 40px); bottom: 24px; width: 300px; padding: 0; }
-  .show h2 { font-size: 44px; }
-  .show.body img, .show.clothes img { height: auto; }
-  .show.body > div:last-child, .show.clothes > div:last-child { position: static; display: flex; gap: 40px; align-items: baseline; width: auto; padding: 20px clamp(24px, 2.6vw, 40px) 56px; }
-  .show :is(p) { margin: 12px 0 4px; }
-  .show.body p, .show.clothes p { margin: 0; }
-  .show:is(.face, .hair, .age, .skin) { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: end; padding-left: clamp(24px, 2.6vw, 40px); }
-  .show:is(.face, .hair, .age, .skin) > div:last-child { position: static; order: -1; padding-bottom: 24px; }
-  .heads img { width: 25%; min-width: 230px; }
-  .age .heads img { width: calc((100% - 4px) / 3); }
-  .hair .heads { flex-wrap: wrap; }
-  .skin .heads img { width: 20%; min-width: 0; }
-  .hair .heads img { width: calc(20% - 2px); min-width: 0; }
-  .show.walk video { width: 62%; margin-left: auto; }
-  .show.look video { width: 46%; margin-left: auto; }
-  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 88px clamp(24px, 2.6vw, 40px) 96px; }
+/* ---- the posters */
+.home h2 svg { display: block; width: 100%; height: auto; max-height: 62svh; overflow: visible; fill: var(--ink); }
+/* their pictures are not asked for while the person is on their way: that takes the line for itself */
+:is(.film, .range) { content-visibility: auto; contain-intrinsic-size: auto 100vw auto 50vw; }
+/* the picture is there first, and the film comes over it where it can play */
+.film { position: relative; overflow: hidden; background: var(--field); }
+.film :is(img, video) { width: 100%; }
+.film video { position: absolute; inset: 0; height: 100%; }
+.film.walk :is(img, video) { min-height: 62svh; object-fit: cover; }
+.range { position: relative; overflow: hidden; padding: clamp(24px, 4vw, 56px) var(--side) 0; background: var(--field); }
+.range .row { margin: -22% calc(var(--side) * -1) 0; overflow-x: auto; scrollbar-width: none; }
+.range .row img { width: 100%; min-width: 900px; height: auto; margin-inline: auto; max-width: none; }
+
+/* ---- how to have them */
+.use { padding: clamp(56px, 8vw, 112px) var(--side); background: #17120f; color: #fff; --ink: #fff; }
+.use .steps { display: grid; gap: 12px; margin-top: clamp(28px, 4vw, 56px); }
+.use .code { --code: #2a2420; align-content: start; }
+.ways { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 20px; }
+.ways a { display: inline-flex; align-items: center; min-height: 44px; }
+.license { padding: clamp(56px, 8vw, 112px) var(--side); background: var(--field); color: var(--text); }
+.license > div { margin-top: clamp(24px, 3vw, 40px); }
+.license p { max-width: 40em; }
+.license > div > p { font-size: clamp(20px, 1.8vw, 26px); line-height: 1.35; text-wrap: balance; }
+.license .code { margin-top: 24px; background: var(--text); color: var(--field); }
+.license .copy { background: var(--field); color: var(--text); }
+.license summary { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1px; cursor: pointer; list-style: none; }
+.license summary::-webkit-details-marker { display: none; }
+.license details p + p { margin-top: 0.6em; }
+.license code { font: 0.9em var(--mono); }
+.home .foot { border: 0; background: #17120f; color: #fff; }
+.home .foot a:hover { color: inherit; }
+@media (min-width: 1000px) {
+  .use .steps { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; }
+  .license { display: grid; grid-template-columns: 5fr 6fr; gap: 24px; align-items: end; }
+  .license > div { margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cast label, .cast img, .shown .stage canvas, .acts, .low .acts { transition: none; }
 }

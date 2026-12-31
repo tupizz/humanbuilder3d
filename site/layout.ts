@@ -23,6 +23,8 @@ export interface Shell {
   body: string
   /** a page with light and dark has the button that changes them */
   themes?: boolean
+  /** what the browser paints around the page, where it is not the ground of the site */
+  color?: string
 }
 
 const home = (lang: Lang) => (lang === 'pt' ? '/pt' : '/')
@@ -33,7 +35,7 @@ const THEME = `<script>{let t;try{t=localStorage.getItem('theme')}catch{}if(t)do
 /** On a phone the bar has no room for it, so a page with themes puts another one where there is. */
 export const themeButton = (lang: Lang) => `<button class="theme" type="button" aria-label="${WORDS[lang].theme}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/></svg></button>`
 
-export function shell({ lang, title, about, other, here, head = '', kind, body, themes }: Shell): string {
+export function shell({ lang, title, about, other, here, head = '', kind, body, themes, color = '#2b2826' }: Shell): string {
   const w = WORDS[lang], at = (name: Shell['here']) => (here === name ? ' aria-current="page"' : '')
   return `<!doctype html>
 <html lang="${LANGS[lang].tag}">
@@ -49,7 +51,7 @@ export function shell({ lang, title, about, other, here, head = '', kind, body, 
     <meta property="og:locale" content="${LANGS[lang].locale}" />
     <meta property="og:image" content="/src/viewer/shell/share.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#2b2826" />
+    <meta name="theme-color" content="${color}" />
     <link rel="icon" href="data:," />
     ${other ? `<link vite-ignore rel="alternate" hreflang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" href="${other}" />` : ''}
     ${themes ? THEME : ''}
@@ -61,7 +63,7 @@ export function shell({ lang, title, about, other, here, head = '', kind, body, 
     <header class="bar">
       <a class="name" href="${home(lang)}">humanbuilder3d</a>
       <nav>
-        <a href="/demo?lang=${lang}"${at('demo')}>Demo</a>
+        ${kind === 'home' ? '' : `<a href="/demo?lang=${lang}"${at('demo')}>Demo</a>`}
         <a href="${lang === 'pt' ? '/pt/docs' : '/docs'}"${at('docs')}>${w.docs}</a>
         <a href="/examples"${at('examples')}>${w.examples}</a>
         <a class="tongue" href="${other ?? home(lang === 'en' ? 'pt' : 'en')}" hreflang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" lang="${LANGS[lang === 'en' ? 'pt' : 'en'].tag}" aria-label="${w.other}">${w.short}</a>

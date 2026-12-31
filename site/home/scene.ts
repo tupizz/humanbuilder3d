@@ -1,20 +1,35 @@
 /** The living person of the start, made with the library as anybody would: only its public names are used. */
-import { createPerson, createStudio, describe, People, weigh, weightLimits, type Human, type Person, type PersonOptions } from 'humanbuilder3d/three'
+import { createPerson, createStudio, describe, People, toQuery, weigh, weightLimits, type Clothes, type Human, type PersonOptions, type Studio } from 'humanbuilder3d/three'
 import { program } from '../code.ts'
-import { paint } from '../paint.ts'
-import { FIRST, NEXT } from './first.ts'
 import { drawn, fewerPixels, restOutOfSight } from '../ease.ts'
+import { paint } from '../paint.ts'
+import { createBackdrop } from './backdrop.ts'
+import { CAST, clothesOf, idOf } from './cast.ts'
+import { createGaze } from './gaze.ts'
 import { moveByKeys } from './keys.ts'
 import { steady, type Part } from './making.ts'
 import { nameOf } from './name.ts'
 import { createStretch } from './stretch.ts'
 
 type Progress = (step: { part: Part; share: number }) => void
-/** How the picture of the first person was framed: site/media.ts uses the same numbers. */
-export const FRAME = { at: 0.66, shows: 1.52, side: 24 }
+/**
+ * How somebody is framed on the first screen: how much of them the picture shows from top to bottom, how far down it their crown is, both as shares, and from which side they are seen.
+ * site/media.ts draws the pictures of the cast through the same window, a little larger on all sides, as `.figure` in home.css says.
+ */
+export const FRAME = { shows: 0.8, crown: 0.14, side: 20 }
+/** What the pictures of the cast show of that window: from this share of it above its top, and this many times its height. */
+export const PICTURE = { above: 0.035, tall: 1.5 }
+/** Below the first screen: meters that stand between the bar and the feet, so that a tall person is seen to be taller, and the pixels kept free above and below. */
+const WHOLE = { meters: 2.04, above: 60, below: 34 }
 
-const next = (seed: number) => (Math.imul(seed, 1664525) + 1013904223) >>> 0
+/** Eyes and head to the camera, in the half second in which nobody blinks yet. The pictures of the cast are taken right after it too. */
+export function meet(human: Human, people: People, { camera }: Studio): void {
+  human.look({ at: camera.position.toArray() })
+  people.step(0.5)
+}
+
 const portuguese = document.documentElement.lang === 'pt-BR'
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 export async function open(hero: HTMLElement, progress: Progress): Promise<() => void> {
   const canvas = hero.querySelector('canvas')!, studio = await createStudio(canvas, { forceWebGL: location.search.includes('gl=1') }), { renderer, camera, scene, controls } = studio
@@ -23,18 +38,38 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   controls.enableZoom = false
   // a finger that goes up or down over the person moves the page, and one that goes aside turns them
   canvas.style.touchAction = 'pan-y'
+  const backdrop = createBackdrop(canvas, studio)
   const people = await People.create({ renderer, camera, progress: ({ share }) => progress({ part: 'files', share }) })
   scene.add(people.object)
 
-  let options: PersonOptions = { ...FIRST }, person = createPerson(options), walks = false
-  /** How many have been asked for, and who comes after `count` of them. */
-  let count = 0
-  const after = (count: number, seed: number): PersonOptions => NEXT[count] ?? { seed: next(seed) }
-  const upcoming = (from: Person) => { const a = createPerson(after(count, from.seed)); return [a, createPerson(after(count + 1, a.seed))] }
-  await people.prepare([person], { scene, sooner: true, progress: ({ share }) => progress({ part: 'people', share }) })
-  const human: Human = await people.add(person)
-  const frame = () => studio.look([0, FRAME.at * person.height, 0], FRAME.shows * person.height, FRAME.side)
-  frame()
+  // whoever was chosen while the page loaded is the one who comes
+  const chosen = () => CAST.find((one) => idOf(one) === hero.querySelector<HTMLInputElement>('.cast :checked')!.value)!
+  let star = chosen(), options: PersonOptions = star.character.person, clothes: Clothes = clothesOf(star), person = createPerson(options), walks = false
+  await people.prepare([person], { scene, clothes, sooner: true, progress: ({ share }) => progress({ part: 'people', share }) })
+  const human: Human = await people.add(person, { clothes })
+
+  // ---- the camera
+  /** The height of whoever the first screen is framed for. */
+  let base = person.height, seen = ''
+  const root = document.documentElement, panel = hero.querySelector<HTMLElement>('.panel')!, picture = hero.querySelector<HTMLElement>('.figure')!
+  /** From the first screen to the whole person, as far as the page has been scrolled. */
+  const frame = () => {
+    const { clientWidth: wide, clientHeight: tall } = canvas, gone = Math.max(0, -hero.getBoundingClientRect().top), covered = panel.offsetHeight, now = [wide, tall, covered, gone, base].join()
+    if (!tall || now === seen) return
+    seen = now
+    const way = calm.matches ? Number(gone > covered / 2) : Math.min(1, gone / (covered + innerHeight * 0.2)), share = way * way * (3 - 2 * way)
+    // the buttons over the legs make room for the whole person, and the panel has the first of them
+    root.classList.toggle('low', way > 0.15)
+    const { above, below } = WHOLE
+    /** pixels of a meter, and how far down the picture the floor is */
+    const near = tall / (FRAME.shows * base), far = Math.max(1, tall - covered - below - above) / WHOLE.meters, pixels = near * (far / near) ** share
+    const floor = (FRAME.crown * tall + base * near) * (1 - share) + (tall - covered - below) * share
+    studio.look([0, (floor - tall / 2) / pixels, 0], tall / pixels, FRAME.side)
+    framed()
+    // the picture that stands in for somebody who is on their way goes along
+    const size = pixels / near, crown = floor - base * pixels
+    picture.style.transform = share ? `translate(-50%, ${crown + PICTURE.above * tall - (FRAME.crown + PICTURE.above) * tall * size}px) scale(${size})` : ''
+  }
 
   /** Who is on the screen, and what the scene was last told that they do. */
   let shown = person, doing = human.doing
@@ -44,15 +79,20 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   /** Written when it changes, and not with every picture. */
   const name = () => {
     doing = human.doing
-    const now = nameOf(shown, doing !== 'stand', portuguese ? 'pt' : 'en')
+    const now = `${star.character.name}. ${nameOf(shown, doing !== 'stand', portuguese ? 'pt' : 'en')}`
     if (canvas.getAttribute('aria-label') !== now) canvas.setAttribute('aria-label', now)
   }
 
-  const framed = moveByKeys(canvas, studio, () => tall)
+  // the keys go back to where the first screen has the camera
+  let framed = () => {}
+  frame()
+  framed = moveByKeys(canvas, studio, () => tall)
 
-  // The person stands still until they are seen, so that they are in the pose of the picture.
+  // The person looks at whoever opened the page, and stands still until they are seen, so that they are in the pose of the picture.
+  meet(human, people, studio)
   let live = false, spot = [human.at[0], human.at[2]]
   studio.onFrame((ms) => {
+    frame()
     if (!live) return people.step(0)
     people.update(ms)
     if (human.doing !== doing) name()
@@ -73,11 +113,11 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
 
   // ---- the controls
   const field = (id: string) => hero.querySelector<HTMLInputElement>(`#${id}`)!, height = field('height'), weight = field('weight'), age = field('age'), walk = hero.querySelector<HTMLButtonElement>('#walk')!
-  const code = hero.querySelector('#made code')!, ranges = describe().person.find((f) => f.name === 'height')!, locale = portuguese ? 'pt-BR' : 'en-US'
+  const code = document.querySelector('#made code')!, ranges = describe().person.find((f) => f.name === 'height')!, locale = portuguese ? 'pt-BR' : 'en-US'
   const put = (input: HTMLInputElement, value: number, text: string) => {
     input.value = String(value)
     input.setAttribute('aria-valuetext', text)
-    input.nextElementSibling!.textContent = text
+    input.previousElementSibling!.textContent = text
   }
   const tell = () => {
     const [least, most] = (person.sex < 0.5 ? ranges.female : ranges.male)!, [light, heavy] = weightLimits(person)
@@ -87,6 +127,7 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     put(weight, Math.round(weigh(person)), `${Math.round(weigh(person))} kg`)
     put(age, person.age, `${Math.round(person.age)} ${portuguese ? 'anos' : 'years'}`)
     code.innerHTML = paint(program(person, options, walks), 'ts')
+    for (const link of hero.querySelectorAll<HTMLAnchorElement>(`.create.of-${idOf(star)}, .panel a`)) link.href = `/demo?${toQuery(person)}&lang=${portuguese ? 'pt' : 'en'}`
   }
   /** Whoever is asked to walk before their clothes know how to stands until then; the button says that it was heard. */
   const say = async () => {
@@ -101,20 +142,20 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
   mark()
   const follow = async () => {
     const next = person
-    await people.change(human, next)
+    await people.change(human, next, clothes)
     // a newer wish came first
     if (person !== next) return
     shown = next
     mark()
     if (walks) void say()
   }
-  /** One after the other, so that the next one is ready soonest. */
-  let preparing = new AbortController(), calm = 0
+  /** Those beside whoever is here in the cast, one after the other, so that the next one is ready soonest. */
+  let preparing = new AbortController(), soon = 0
   const ahead = async () => {
     preparing.abort()
-    const { signal } = (preparing = new AbortController())
+    const { signal } = (preparing = new AbortController()), at = CAST.indexOf(star)
     try {
-      for (const one of upcoming(person)) await people.prepare([one], { scene, signal })
+      for (const one of CAST.length > 2 ? [CAST[(at + 1) % CAST.length], CAST.at(at - 1)!] : []) await people.prepare([createPerson(one.character.person)], { scene, clothes: clothesOf(one), signal })
     } catch { /* they are made when they are asked for */ }
   }
   const change = (what: Omit<PersonOptions, 'seed'>) => {
@@ -132,8 +173,8 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     tell()
     // the body under the finger goes before anybody who may come later
     preparing.abort()
-    clearTimeout(calm)
-    calm = window.setTimeout(() => void ahead(), 1200)
+    clearTimeout(soon)
+    soon = window.setTimeout(() => void ahead(), 1200)
     void follow()
   }
   height.addEventListener('input', () => change({ height: Number(height.value) }))
@@ -146,24 +187,40 @@ export async function open(hero: HTMLElement, progress: Progress): Promise<() =>
     tell()
     void say()
   })
-  hero.querySelector('#another')!.addEventListener('click', async () => {
-    clearTimeout(calm)
-    options = after(count++, person.seed)
+  /** Somebody else: the page shows their name, color and picture with the tap, and they come in where the picture stands. */
+  const pick = async () => {
+    clearTimeout(soon)
+    root.classList.add('changing')
+    star = chosen()
+    options = star.character.person
+    clothes = clothesOf(star)
     person = createPerson(options)
+    base = person.height
+    if (walks) walk.click()
+    else tell()
+    backdrop()
     const mine = person
-    tell()
-    await follow()
+    await follow().catch((why) => console.error(why))
     if (mine !== person) return
-    frame()
-    framed()
+    human.feel(star.character.mood.name, star.character.mood.strength)
+    await drawn(studio)
+    await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)))
+    if (mine !== person) return
+    root.classList.remove('changing')
     void ahead()
-  })
+  }
+  hero.querySelector('.cast')!.addEventListener('change', () => void pick())
   return () => {
     live = true
     canvas.tabIndex = 0
     restOutOfSight(canvas, studio)
     fewerPixels(studio)
     tell()
+    human.look(null)
+    human.feel(star.character.mood.name, star.character.mood.strength)
+    createGaze(hero, canvas, studio, human, () => tall)
+    // somebody else was chosen while this one was made
+    if (star !== chosen()) return void pick()
     // the page is in use by now; whoever is asked for before they are ready comes a little later, and the one here stays until then,
     // but the one here learns to move first
     void human.ready.then(() => {

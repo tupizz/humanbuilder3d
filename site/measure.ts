@@ -92,9 +92,11 @@ try {
           await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
         }
         await act('standing', async () => {})
-        await act('another', () => page.tap('#another'), 2500)
+        // the start from before the cast has a button for it
+        const other = () => page.evaluate(`{ const all = [...document.querySelectorAll('.cast input')], old = document.querySelector('#another'); old ? old.click() : all[(all.findIndex((one) => one.checked) + 1) % all.length].click() }`)
+        await act('another', other, 2500)
         for (const id of ['height', 'weight', 'age']) await act(id, slide(id))
-        await act('walking', () => page.tap('#walk'), 3000)
+        await act('walking', () => page.evaluate(`document.querySelector('#walk').click()`), 3000)
         await act('turning', turn)
         if (slow === 1) {
           const heap = async () => {
@@ -104,7 +106,7 @@ try {
           const sizes = [await heap()]
           for (let k = 1; k <= 30; k++) {
             const code = await page.locator('#made code').textContent()
-            await page.tap('#another')
+            await other()
             await page.waitForFunction((old) => document.querySelector('#made code')!.textContent !== old, code)
             await page.waitForTimeout(700)
             if (k % 10 === 0) sizes.push(await heap())

@@ -13,7 +13,7 @@ const COLOUR = { upright: { whole: 3, head: 6.6 }, other: { whole: 7, head: 12 }
 const BESIDE = 0.02, UNDER = 0.06
 const SCREENS = [[320, 844], [390, 844], [844, 390], [1440, 900]] as const
 /** Who draws the picture and the lines of each page. */
-const AGAIN: Record<string, string> = { start: 'node site/media.ts first', demo: 'node tools/first.ts && node site/media.ts demo' }
+const AGAIN: Record<string, string> = { start: 'node site/media.ts cast', demo: 'node tools/first.ts && node site/media.ts demo' }
 
 /** In the page: time stands still at the moment the page shows the person, and what covered them stays to be looked at. */
 function stopAtTheMoment(): void {

@@ -1,0 +1,216 @@
+/**
+ * node site/home/check.ts [<folder for photos>] : looks at the start of the built site, in dist or in the folder DIST, on phones and desks, and fails when
+ * the name, the buttons or the cast are cut or lie over the face, the page is wider than its screen, the scene and the page differ in color, a tap or a key does not change the person at once,
+ * or somebody without JavaScript, without a scene or with an old address finds nothing.
+ */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium, type BrowserContextOptions, type Page } from 'playwright'
+import { serve } from '../serve.ts'
+import { CAST, idOf } from './cast.ts'
+import { drawing } from './letters.ts'
+import { contrast, tonesOf } from './tones.ts'
+
+const to = process.argv[2], wrong: string[] = [], server = await serve(process.env.DIST ?? join(import.meta.dirname, '../../dist'))
+if (to) mkdirSync(to, { recursive: true })
+const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
+/** Without a graphics card that draws in 3D. */
+const flat = await chromium.launch({ channel: 'chromium', args: ['--disable-gpu', '--disable-3d-apis', '--disable-features=WebGPU'] })
+const SCREENS = [[390, 844], [360, 740], [844, 390], [1440, 900], [1920, 1080]] as const
+const touch = (width: number): BrowserContextOptions => (width < 900 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {})
+const say = (where: string, ...what: unknown[]) => console.log(where.padEnd(24), ...what)
+const until = (page: Page) => page.waitForFunction('window.SHOWN', undefined, { timeout: 90_000 })
+const photo = (page: Page, name: string) => (to ? page.screenshot({ path: join(to, `${name}.png`) }).then(() => {}) : Promise.resolve())
+
+/** In the page: what is cut, and what lies over the head. */
+const fits = () => {
+  const found: string[] = [], box = (e: Element) => e.getBoundingClientRect(), stage = box(document.querySelector('.stage')!)
+  // as home/scene.ts frames everybody: the crown at 14 % and four fifths of the person from top to bottom
+  const tall = stage.height / 0.8, face = { left: stage.width / 2 - tall * 0.055, right: stage.width / 2 + tall * 0.055, top: stage.height * 0.14 - tall * 0.02, bottom: stage.height * 0.14 + tall * 0.13 }
+  const parts: [string, Element | undefined][] = [['the name', [...document.querySelectorAll('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')], ...[...document.querySelectorAll('.acts a, .cast label, .bar a')].filter((e) => box(e).width).map((e): [string, Element] => [e.textContent!.trim() || 'the cast', e])]
+  for (const [name, e] of parts) {
+    if (!e) { found.push(`${name} is not there`); continue }
+    const b = box(e)
+    if (b.left < -0.5 || b.top < -0.5 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5) found.push(`${name} is cut: ${[b.left, b.top, b.right, b.bottom].map(Math.round)}`)
+    if (e.matches('a') && b.height < 40) found.push(`${name} is ${b.height} px tall`)
+    if (name !== 'the name' && b.left < face.right && b.right > face.left && b.top < face.bottom && b.bottom > face.top) found.push(`${name} lies over the face`)
+  }
+  if (document.documentElement.scrollWidth > innerWidth) found.push(`the page is ${document.documentElement.scrollWidth} wide`)
+  return found
+}
+/** The colors of a picture at two places: beside the name and in the middle of its first letter. */
+async function colors(page: Page, places: [number, number][]): Promise<string[]> {
+  const png = (await page.screenshot()).toString('base64')
+  return page.evaluate(async ({ png, places, scale }) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), canvas = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+    canvas.drawImage(image, 0, 0)
+    return places.map(([x, y]) => `#${[...canvas.getImageData(x * scale, y * scale, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')}`)
+  }, { png, places, scale: await page.evaluate(() => devicePixelRatio) })
+}
+const far = (a: string, b: string) => Math.max(...[1, 3, 5].map((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16))))
+
+for (const star of CAST) {
+  const { field, ink, text, onInk } = tonesOf(star.color), pairs = { 'words on the ground': [text, field, 4.5], 'the name': [ink, field, 3], 'the controls': [onInk, ink, 4.5] } as const
+  for (const [what, [a, b, least]] of Object.entries(pairs)) if (contrast(a, b) < least) wrong.push(`${star.character.name}: ${what} ${contrast(a, b).toFixed(2)} to 1`)
+}
+/** Columns of the picture in which the color of the name goes on over or under it, which is what a texture does that is cut at a letter. */
+async function streaks(page: Page, ink: string): Promise<string[]> {
+  const png = (await page.screenshot()).toString('base64')
+  return page.evaluate(async ({ png, ink }) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), scale = devicePixelRatio, to = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+    to.drawImage(image, 0, 0)
+    const svg = [...document.querySelectorAll<SVGSVGElement>('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!, v = svg.viewBox.baseVal, b = svg.getBoundingClientRect(), s = Math.min(b.width / v.width, b.height / v.height), stage = document.querySelector('.stage')!.getBoundingClientRect()
+    const wanted = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)), left = b.left + (b.width - v.width * s) / 2, right = left + v.width * s, found: string[] = []
+    // round letters stand a little over and under the line
+    const over = v.height * s * 0.04 + 2
+    const look = (what: string, x: number, y: number, wide: number, tall: number, across: boolean) => {
+      const w = Math.floor(wide * scale), h = Math.floor(tall * scale)
+      if (w < 1 || h < 1) return
+      const { data } = to.getImageData(Math.ceil(x * scale), Math.ceil(y * scale), w, h), lines = across ? h : w, long = across ? w : h
+      let bad = 0
+      for (let i = 0; i < lines; i++) {
+        let same = 0
+        for (let k = 0; k < long; k++) { const at = (across ? i * w + k : k * w + i) * 4; if (wanted.every((c, j) => Math.abs(data[at + j] - c) < 14)) same++ }
+        if (same > long * 0.6) bad++
+      }
+      if (bad) found.push(`${bad} lines of the name ${what}`)
+    }
+    look('above it', 0, 0, innerWidth, b.top - over, false)
+    look('below it', 0, b.top + v.height * s + over, innerWidth, stage.bottom - b.top - v.height * s - over, false)
+    look('left of it', 0, b.top, left - over, v.height * s, true)
+    look('right of it', right + over, b.top, innerWidth - right - over, v.height * s, true)
+    return found
+  }, { png, ink })
+}
+const tasks: [string, () => Promise<void>][] = [
+  // the longest and the shortest name that a cast may have, and the ones it has
+  ...[['Jô', 'Maximiliana'], CAST.map(({ character }) => character.name)].map((names): [string, () => Promise<void>] => [`the name: ${names}`, async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    await page.goto(server.base)
+    await until(page)
+    // nobody's letters cover the streaks that are looked for
+    await page.addStyleTag({ content: '.bar, .acts { visibility: hidden !important }' })
+    for (const [i, name] of names.entries()) {
+      const { width, height, inner } = drawing(name), id = idOf(CAST[i])
+      await page.evaluate(({ id, width, height, inner }) => {
+        document.querySelector(`#of-${id}`)!.innerHTML = inner
+        for (const svg of document.querySelectorAll(`.lettering svg.of-${id}`)) svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
+      }, { id, width, height, inner })
+    }
+    for (const [wide, tall] of [[360, 740], [390, 844], [768, 1024], [1100, 800], [1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width: wide, height: tall })
+      for (const [i, name] of names.entries()) {
+        const id = idOf(CAST[i]), { ink } = tonesOf(CAST[i].color), where = `${name} at ${wide}`
+        await page.evaluate((id) => { document.querySelector<HTMLInputElement>('.cast input:not(:checked)')!.click(); document.querySelector<HTMLInputElement>(`#who-${id}`)!.click() }, id)
+        await page.waitForTimeout(60)
+        if (await page.evaluate(`document.documentElement.classList.contains('changing')`)) wrong.push(...(await streaks(page, ink)).map((f) => `${where}, on the way: ${f}`))
+        await page.waitForFunction(`!document.documentElement.classList.contains('changing')`, undefined, { timeout: 30_000 })
+        await page.waitForTimeout(350)
+        wrong.push(...(await streaks(page, ink)).map((f) => `${where}: ${f}`))
+        if (wide === 390 || wide === 1440) await photo(page, `name-${name}-${wide}`)
+      }
+    }
+    say('the name', names.join())
+    await page.close()
+  }]),
+  ...SCREENS.flatMap(([width, height]) => ['/', '/pt'].map((path): [string, () => Promise<void>] => [`${width}x${height} ${path}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), where = `${width}x${height} ${path}`
+    page.on('pageerror', (e) => wrong.push(`${where}: ${e.message}`))
+    await page.goto(server.base + path)
+    wrong.push(...(await page.evaluate(fits)).map((f) => `${where}, loading: ${f}`))
+    await until(page)
+    await page.waitForTimeout(1500)
+    wrong.push(...(await page.evaluate(fits)).map((f) => `${where}: ${f}`))
+    await photo(page, `${width}x${height}${path.replace('/', '-')}`)
+    if (path === '/') for (const star of CAST) {
+      const id = idOf(star)
+      const took = await page.evaluate(async (id) => {
+        const from = performance.now(), root = document.documentElement
+        document.querySelector<HTMLElement>(`#who-${id}`)!.click()
+        const named = document.querySelector('.lettering.still svg:not([style])') && [...document.querySelectorAll('.lettering.still svg')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.getAttribute('class')).join()
+        while (root.classList.contains('changing')) await new Promise(requestAnimationFrame)
+        return { named, ms: performance.now() - from }
+      }, id)
+      if (took.named !== `of-${id}`) wrong.push(`${where}: a tap on ${id} showed ${took.named}`)
+      await page.waitForTimeout(400)
+      const at = await page.evaluate(() => { const b = [...document.querySelectorAll('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!.getBoundingClientRect(), v = [...document.querySelectorAll<SVGSVGElement>('.lettering.still svg')].find((e) => getComputedStyle(e).display !== 'none')!.viewBox.baseVal, s = Math.min(b.width / v.width, b.height / v.height), left = b.left + (b.width - v.width * s) / 2; return { left, top: b.top, s, height: v.height } })
+      // every letter of the cast has ink at one of these places of its left edge
+      const rows = [0.06, 0.3, 0.5, 0.94].map((y): [number, number] => [at.left + 70 * at.s, at.top + at.height * at.s * y]), seen = await colors(page, [[3, at.top + 30], ...rows]), { field, ink } = tonesOf(star.color)
+      if (far(seen[0], field) > 2) wrong.push(`${where}: the ground of ${id} is ${seen[0]} in the scene and ${field} on the page`)
+      if (!seen.slice(1).some((c) => far(c, ink) <= 2)) wrong.push(`${where}: the name of ${id} is ${seen.slice(1)} in the scene and ${ink} on the page`)
+      say(where, id, `${took.ms.toFixed(0)} ms until they live, ground ${seen[0]}`)
+    }
+    // further down, the whole person stands between the bar and the cast, and everything that changes them is there
+    const below = await page.evaluate(async () => {
+      const panel = document.querySelector<HTMLElement>('.panel')!
+      scrollTo({ top: panel.offsetHeight + innerHeight * 0.3, behavior: 'instant' })
+      await new Promise((next) => setTimeout(next, 700))
+      const found = [...panel.querySelectorAll('input, a, button')].filter((e) => { const b = e.getBoundingClientRect(); return b.top < 0 || b.bottom > innerHeight + 0.5 || b.left < 0 || b.right > innerWidth || b.height < 40 }).map((e) => `${e.id || 'the link'} of the panel is cut or small`)
+      if (getComputedStyle(document.querySelector('.acts')!).visibility !== 'hidden') found.push('the buttons lie over the legs')
+      const { scene, camera } = (window as unknown as { PERSONVIEW: { stage: { scene: { traverse(what: (o: { isBone?: boolean; name: string; matrixWorld: { elements: number[] } }) => void): void }; camera: { projectionMatrix: { elements: number[] }; matrixWorldInverse: { elements: number[] } } } } }).PERSONVIEW.stage
+      const by = (m: number[], [x, y, z, w]: number[]) => [0, 1, 2, 3].map((i) => m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12] * w)
+      let foot = 0
+      scene.traverse((o) => { if (o.isBone && /^(ball|foot)_l$/.test(o.name)) { const [, y, , w] = by(camera.projectionMatrix.elements, by(camera.matrixWorldInverse.elements, o.matrixWorld.elements.slice(12, 16))); foot = Math.max(foot, (0.5 - y / w / 2) * document.querySelector<HTMLElement>('.stage')!.offsetHeight) } })
+      const edge = document.querySelector('.cast')!.getBoundingClientRect().top
+      if (!foot || foot > edge) found.push(`the feet are at ${Math.round(foot)}, and the cast begins at ${Math.round(edge)}`)
+      return found
+    })
+    wrong.push(...below.map((f) => `${where}, below: ${f}`))
+    await photo(page, `${width}x${height}${path.replace('/', '-')}-below`)
+    await context.close()
+  }])),
+  ['keys', async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+    await page.goto(server.base)
+    await until(page)
+    await page.locator('.cast :checked').focus()
+    await page.keyboard.press('ArrowRight')
+    const chosen = await page.evaluate('document.querySelector(".cast :checked").value')
+    if (chosen !== idOf(CAST[1])) wrong.push(`keys: the arrow chose ${chosen}`)
+    await page.waitForFunction(`document.querySelector('.stage canvas').getAttribute('aria-label').startsWith('${CAST[1].character.name}.')`, undefined, { timeout: 30_000 })
+    await photo(page, 'keys')
+    if (await page.evaluate('[...document.querySelectorAll("video")].some((v) => !v.controls || !v.paused)')) wrong.push('less movement: a film plays by itself')
+    say('keys', chosen)
+    await page.close()
+  }],
+  ['no JavaScript', async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false, ...touch(390) }), page = await context.newPage()
+    await page.goto(server.base)
+    await page.waitForTimeout(500)
+    await photo(page, 'no-javascript')
+    await page.locator('.cast label').nth(1).tap()
+    await page.waitForTimeout(700)
+    if (!await page.locator(`.figure .clip .of-${idOf(CAST[1])}`).isVisible() || !await page.locator(`.create.of-${idOf(CAST[1])}`).isVisible()) wrong.push('no JavaScript: the tap does not change the person')
+    await photo(page, 'no-javascript-tapped')
+    await context.close()
+  }],
+  ['no scene', async () => {
+    const context = await flat.newContext({ viewport: { width: 390, height: 844 }, ...touch(390) }), page = await context.newPage()
+    await page.goto(server.base)
+    await page.locator('.failed:not([hidden])').waitFor({ timeout: 60_000 })
+    await page.waitForTimeout(500)
+    wrong.push(...(await page.evaluate(fits)).map((f) => `no scene: ${f}`))
+    if (!await page.locator('.figure .clip img').first().isVisible()) wrong.push('no scene: no picture')
+    await photo(page, 'no-scene')
+    await context.close()
+  }],
+  ['old addresses', async () => {
+    const page = await browser.newPage()
+    for (const [from, path] of [['/?s=7&h=1.8', '/demo?s=7&h=1.8'], ['/?view=face', '/demo?view=face'], ['/?lang=pt', '/pt'], ['/pt?s=7', '/demo?s=7'], ['/pt', '/pt'], ['/#use', '/#use']]) {
+      await page.goto(server.base + from, { waitUntil: 'commit' })
+      await page.waitForURL((url) => url.pathname.replace(/\/$/, '') + url.search + url.hash === path.replace(/^\/#/, '#'), { timeout: 8000, waitUntil: 'commit' }).catch(() => wrong.push(`${from} led to ${page.url()}`))
+    }
+    await page.close()
+  }],
+]
+try {
+  // three at a time: more of them draw at once than one graphics card shows in time
+  const next = async () => { for (let task; (task = tasks.shift()); ) await task[1]().catch((why: Error) => wrong.push(`${task![0]}: ${why.message.split('\n')[0]}`)) }
+  await Promise.all([next(), next(), next()])
+} finally {
+  await browser.close()
+  await flat.close()
+  server.close()
+}
+console.log(wrong.length ? `\n${wrong.join('\n')}` : '\nThe start is as it should be.')
+process.exitCode = wrong.length ? 1 : 0
