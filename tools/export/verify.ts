@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { coincident } from './coincident.ts'
 import { createCharacter, readCharacter, writeCharacter, type Character } from '../../src/character/character.ts'
 import { exportGLB, type ExportOptions } from '../../src/export/index.ts'
 import { createRng } from '../../src/person/rng.ts'
@@ -38,6 +39,8 @@ async function check(stem: string, sheet: Character, options: ExportOptions, kee
   writeFileSync(path + '.character.json', json)
   const start = performance.now(), { glb, credits, maps } = await exportGLB(json, options)
   const ms = Math.round(performance.now() - start)
+  const overlap = coincident(glb)
+  if (Object.keys(overlap).length) throw new Error('Coincident faces in ' + stem + ' ' + JSON.stringify(overlap))
   const report = await validator.validateBytes(glb, { maxIssues: 40 })
   writeFileSync(path + '.report.json', JSON.stringify(report, null, 2))
   const gltf = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + new DataView(glb.buffer).getUint32(12, true))))

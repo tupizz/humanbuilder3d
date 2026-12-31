@@ -65,7 +65,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const materials = {
     skin: doc.material('Skin', 0.58, undefined, doc.texture('Complexion', skin), { specular: 0.65 }),
     eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes), { specular: 0.15 }),
-    hair: ribbonLayers(doc, hair, level, strands),
+    hair: ribbonLayers(doc, hair, level, strands, whole.head.origin[1]),
   }
   const fabric = doc.texture('Weave', cloth), normalMap = doc.texture('Hem', await seamMap(), true)
   const world = forward(rest, pose), matrices = skinMatrices(rest, world)

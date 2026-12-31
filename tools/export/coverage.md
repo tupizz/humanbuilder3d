@@ -37,6 +37,7 @@ node tools/export/hair-cases.ts out/pr
 node tools/export/compare.ts --sweep sample-08 short-dark short-light stubble full gray
 node tools/export/compare.ts --hair sample-08 short-dark short-light stubble full gray straight wavy coily salt-pepper wavy-fringe
 node tools/export/compare.ts --faces sample-01 sample-02 sample-03 sample-05 sample-06 laugh
+node tools/export/compare.ts --angles sample-01 sample-02 sample-05
 node tools/export/coverage-check.ts
 ```
 
@@ -48,3 +49,12 @@ The gray preset produced a uniform color, so a seventh beard with mixed pigmenta
 Keep it out of the original six-person averages.
 The first wavy draw has a receding hairline.
 Keep that case and use the next wavy draw for bangs across the forehead.
+
+## Hair seen from behind and below
+
+Inspect the long hair, white beard and blond hair from the front, back and a low angle.
+The page and both GLBs use the same camera at 40 cm.
+Pass those cameras to the Godot check with the other pose references.
+In the CLI test and both verification scripts, compare triangles within each exported mesh across all materials.
+Count a face as repeated if each of its three vertices lies within one micrometer of a distinct vertex of another triangle in the bind pose, in any order.
+The original duplicate back faces shadow the front in Blender Cycles.

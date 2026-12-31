@@ -191,27 +191,32 @@ export function ribbons(hair: HairData, part: Part, level: number) {
     }
     uv.set([(h[b + 1] + side * 0.49 + 0.5) / ATLAS_COLUMNS, h[b + 2]], i * 2)
   }
-  return { positions, normals, uv, color, skinIndex, skinWeight, reverseSide: true, indices: r.indices.subarray(0, drawnAt(r, share)) }
+  return { positions, normals, uv, color, skinIndex, skinWeight, indices: r.indices.subarray(0, drawnAt(r, share)) }
 }
 
-/** Keep the depth and fine lines of a cutout among strands with fractional coverage.
- * Each ribbon uses one material from root to tip. Its triangles and targets travel together. */
-export function ribbonLayers(doc: Document, hair: HairData, level: number, strands: number) {
+/** Pick a material for each triangle without drawing overlapping copies that cast shadows in Cycles. */
+export function ribbonLayers(doc: Document, hair: HairData, level: number, strands: number, earY: number) {
   const { spec } = hair, specular = spec.curl === 'straight' ? 0.55 : 0.42
   let short: number | undefined
   const regular = () => short ??= doc.material('Hair', 0.83, undefined, strands, { cutoff: 0.32, specular })
   return (part: Exclude<Part, 'brows'>): Surface[] => {
     const r = ribbons(hair, part, level)
     if (!r.indices.length) return []
-    function split(sharp: (vertex: number) => boolean, cutout: () => number, blend: () => number) {
-      const layers: Surface[] = []
-      const solid = r.indices.filter(sharp), soft = r.indices.filter(v => !sharp(v))
-      if (solid.length) layers.push({ ...r, indices: solid, material: cutout() })
-      if (soft.length) layers.push({ ...r, indices: soft, material: blend() })
-      return layers
+    function split(first: (a: number, b: number, c: number) => boolean, one: () => number, two: () => number) {
+      const groups: number[][] = [[], []]
+      for (let i = 0; i < r.indices.length; i += 3) {
+        const a = r.indices[i], b = r.indices[i + 1], c = r.indices[i + 2]
+        groups[first(a, b, c) ? 0 : 1].push(a, b, c)
+      }
+      return groups.flatMap((group, i) => group.length
+        ? [{ ...r, indices: Uint32Array.from(group), material: i ? two() : one() }] : [])
     }
-    if (part === 'head' && spec.cut === 'long') {
-      return [{ ...r, material: doc.material('Long hair', 0.83, undefined, strands, { cutoff: 0.12, specular }) }]
+    if (part === 'head' && ['medium', 'long', 'tied', 'braids', 'locs'].includes(spec.cut)) {
+      // Show the underside of hanging locks. Flipping normals at the crown would leave a black rim.
+      const cutoff = spec.cut === 'long' ? 0.12 : 0.32, y = (v: number) => hair.parts.head.positions[3 * v + 1]
+      return split((a, b, c) => Math.min(y(a), y(b), y(c)) >= earY,
+        spec.cut === 'long' ? () => doc.material('Long hair', 0.83, undefined, strands, { cutoff, specular }) : regular,
+        () => doc.material('Hanging hair', 0.83, undefined, strands, { cutoff, specular, doubleSided: true }))
     }
     if (part === 'head' && spec.cut === 'short' && spec.way === 'forward') {
       // Locks that hang over the forehead taper in the atlas. Preserve those partial texels.

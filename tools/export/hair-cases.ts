@@ -1,6 +1,7 @@
 /** Run once at the reference revision for out/before, then on the current exporter for out/pr. */
 import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { coincident } from './coincident.ts'
 import { createCharacter, readCharacter, writeCharacter } from '../../src/character/character.ts'
 import { createRng } from '../../src/person/rng.ts'
 import { exportGLB } from '../../src/export/index.ts'
@@ -31,6 +32,8 @@ for (const [name, age, hair] of samples) {
     ? createCharacter({ person: { seed, sex: 'male', age, hair, ...(name === 'short-light' && { skin: { melanin: 0.17 } }) } })
     : readCharacter(readFileSync('out/before/' + name + '.character.json', 'utf8'))
   const { glb, maps, credits } = await exportGLB(sheet, { expressions: true })
+  const overlap = folder === 'out/pr' ? coincident(glb) : {}
+  if (Object.keys(overlap).length) throw new Error('Coincident faces in ' + name + ' ' + JSON.stringify(overlap))
   const report = await validator.validateBytes(glb)
   if (report.issues.numErrors || report.issues.numWarnings) throw new Error(JSON.stringify(report.issues))
   writeFileSync(stem + '.character.json', writeCharacter(sheet))

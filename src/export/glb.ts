@@ -24,7 +24,6 @@ export interface Surface {
   tangent?: Float32Array
   color?: Float32Array
   material: number
-  reverseSide?: boolean
   targets?: Float32Array[]
   normalTargets?: Float32Array[]
 }
@@ -146,15 +145,7 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       POSITION: morph(take(a)),
       ...(s.normalTargets && { NORMAL: morph(take(s.normalTargets[i]), true) }),
     }))
-    const front = { attributes, indices: data(ids, 1, ELEMENT), material: s.material, targets }
-    if (!s.reverseSide) return [front]
-    // The other side must retain the same outward normals. Blender merges duplicate faces in one primitive.
-    const back = ids.slice()
-    for (let i = 0; i < ids.length; i += 3) {
-      back[i + 1] = ids[i + 2]
-      back[i + 2] = ids[i + 1]
-    }
-    return [front, { ...front, indices: data(back, 1, ELEMENT) }]
+    return { attributes, indices: data(ids, 1, ELEMENT), material: s.material, targets }
   }
   return {
     texture(name: string, png: Uint8Array, clamp = false) {
@@ -175,7 +166,7 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
       }) - 1
     },
     mesh(name: string, parts: Surface[], targetNames?: string[], weights?: number[]) {
-      const primitives = parts.filter(s => s.indices.length).flatMap(primitive)
+      const primitives = parts.filter(s => s.indices.length).map(primitive)
       if (!primitives.length) return
       const mesh = meshes.push({ name, primitives, ...(targetNames && { extras: { targetNames }, weights }) }) - 1
       scene.nodes.push(nodes.push({ name, mesh, skin: 0 }) - 1)
