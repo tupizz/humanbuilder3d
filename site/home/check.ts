@@ -152,26 +152,30 @@ async function margins(page: Page): Promise<[number, number]> {
     return [Math.round(left / scale), Math.round((width - 1 - right) / scale)] as [number, number]
   }, png)
 }
-/** How wide, how tall and how large whoever stands above the cast is, and the time at which it was seen, once `alone` ran. */
-interface Seen { at: number; value: number; came: boolean; wide: number; tall: number; area: number }
+/** How many pixels whoever stands above the cast has on the picture and how light their head is, where the finger was then, and whether they had come, once `alone` ran. */
+interface Seen { value: number; came: boolean; area: number; head: number }
 async function outline(page: Page): Promise<Seen> {
   const png = (await page.screenshot({ scale: 'css' })).toString('base64')
   return page.evaluate(async (png) => {
-    const { VALUE: value = 0 } = window as unknown as { VALUE?: number }, at = performance.now(), came = !document.documentElement.classList.contains('changing')
+    const { VALUE: value } = window as unknown as { VALUE: number }, came = !document.documentElement.classList.contains('changing')
     const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), { width } = image, height = Math.round(document.querySelector('.cast')!.getBoundingClientRect().top) - 2, to = new OffscreenCanvas(width, height).getContext('2d')!
     to.drawImage(image, 0, 0)
     const { data } = to.getImageData(0, 0, width, height)
-    let left = width, right = -1, top = height, bottom = -1, area = 0
-    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - data[0]) + Math.abs(data[i + 1] - data[1]) + Math.abs(data[i + 2] - data[2]) > 90) {
-      const x = (i / 4) % width, y = Math.floor(i / 4 / width)
-      area++
-      left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
+    // the head is the upper eighth
+    const rows: [number, number][] = []
+    for (let y = 0; y < height; y++) {
+      let count = 0, light = 0
+      for (let i = y * width * 4; i < (y + 1) * width * 4; i += 4) if (Math.abs(data[i] - data[0]) + Math.abs(data[i + 1] - data[1]) + Math.abs(data[i + 2] - data[2]) > 90) { count++; light += (data[i] + data[i + 1] + data[i + 2]) / 3 }
+      if (count > 2) rows.push([count, light])
     }
-    return { at, value, came, wide: right - left, tall: bottom - top, area }
+    const sum = (list: [number, number][], what: 0 | 1) => list.reduce((all, row) => all + row[what], 0), head = rows.slice(0, rows.length / 8)
+    return { value, came, area: sum(rows, 0), head: sum(head, 1) / sum(head, 0) }
   }, png)
 }
-/** Milliseconds in which the finger goes to one end; SLOW=20000 where a processor draws. */
-const SLOW = Number(process.env.SLOW ?? 1600), REST = SLOW / 2
+/** Milliseconds in which the finger goes to one end; SLOW=12000 where a processor draws. */
+const SLOW = Number(process.env.SLOW ?? 3000)
+/** What the finger takes, where it is seen, and the share by which that is another one at the end and past the middle of the way. The width would say less: somebody who shifts their weight is a tenth wider. Age moves the outline by half a percent and turns black hair white, so there it is Dario who comes last. */
+const FINGER = [['alma', 'weight', 'area', 0.08, 0.02], ['alma', 'height', 'area', 0.2, 0.08], ['dario', 'age', 'head', 0.1, 0.03]] as const
 const tasks: [string, () => Promise<void>][] = [
   // the longest and the shortest name that a cast may have, and the ones it has
   ...[['Jô', 'Maximiliana'], CAST.map(({ character }) => character.name!)].map((names): [string, () => Promise<void>] => [`the name: ${names}`, async () => {
@@ -291,45 +295,62 @@ const tasks: [string, () => Promise<void>][] = [
     await context.close()
   }])),
   // the body follows the finger, also that of somebody who was chosen a moment ago and is still on the way
-  ...([[390, 844], [1440, 900]] as const).flatMap(([width, height]) => (['weight', 'height', 'age'] as const).map((what): [string, () => Promise<void>] => [`the finger, ${what} ${width}x${height}`, async () => {
-    for (const wait of [500, 1500, 4000]) {
-      const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), where = `${what} at ${width}, ${wait} ms after the tap`
-      await page.goto(server.base)
-      await until(page)
-      await page.evaluate(alone)
-      await page.evaluate(`scrollTo({ top: document.querySelector('.panel').offsetHeight + innerHeight * 0.3, behavior: 'instant' })`)
-      // the finger goes up, rests, comes back and lets go, all timed in the page: pictures of it take their time
-      const from = await page.evaluate(async ({ what, wait, SLOW, REST }) => {
-        const pause = (ms: number) => new Promise((next) => setTimeout(next, ms))
-        for (const [i, id] of ['oscar', 'nilo', 'alma'].entries()) { if (i) await pause(900); document.querySelector<HTMLInputElement>(`#who-${id}`)!.click() }
-        const input = document.querySelector<HTMLInputElement>(`#${what}`)!, a = Number(input.value), z = a + (Number(input.max) - a) * 0.8, start = performance.now() + wait
-        const go = () => {
-          const t = performance.now() - start, p = Math.min(1, Math.max(0, t < SLOW + REST ? t / SLOW : 1 - (t - SLOW - REST) / SLOW))
-          if (t > 0 && Number(input.value) !== a + (z - a) * p) {
-            const before = input.value
-            input.value = String(a + (z - a) * p)
-            if (input.value !== before) input.dispatchEvent(new Event('input', { bubbles: true }))
-          }
+  ...([[390, 844], [1440, 900]] as const).flatMap(([width, height]) => FINGER.flatMap(([last, what, where, most, some]) => [500, 1500, 4000].map((wait): [string, () => Promise<void>] => [`the finger, ${what} ${width}x${height} ${wait}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), name = `${what} at ${width}, ${wait} ms after the tap`
+    await page.goto(server.base)
+    await until(page)
+    await page.evaluate(alone)
+    await page.evaluate(`scrollTo({ top: document.querySelector('.panel').offsetHeight + innerHeight * 0.3, behavior: 'instant' })`)
+    // timed in the page, as pictures of it take their time
+    const [start, end] = await page.evaluate(async ({ last, what, wait }) => {
+      const pause = (ms: number) => new Promise((next) => setTimeout(next, ms))
+      for (const [i, id] of ['oscar', 'nilo', last].entries()) { if (i) await pause(900); document.querySelector<HTMLInputElement>(`#who-${id}`)!.click() }
+      const input = document.querySelector<HTMLInputElement>(`#${what}`)!, [a, least, most] = [input.value, input.min, input.max].map(Number)
+      Object.assign(window, { VALUE: a })
+      await pause(wait)
+      return [a, a + ((most - a > a - least ? most : least) - a) * 0.8]
+    }, { last, what, wait })
+    /** The finger goes there, and then rests until the very body it asked for has come. */
+    const go = async (to: number): Promise<{ way: Seen[]; there: number; after: number }> => {
+      const way: Seen[] = []
+      let moves = true
+      const moved = page.evaluate(({ what, to, SLOW }) => new Promise<void>((done) => {
+        const input = document.querySelector<HTMLInputElement>(`#${what}`)!, a = Number(input.value), start = performance.now()
+        const step = () => {
+          const p = Math.min(1, (performance.now() - start) / SLOW), before = input.value
+          input.value = String(a + (to - a) * p)
+          if (input.value !== before) input.dispatchEvent(new Event('input', { bubbles: true }))
           Object.assign(window, { VALUE: Number(input.value) })
-          if (t < 2 * SLOW + REST) requestAnimationFrame(go)
+          p < 1 ? requestAnimationFrame(step) : done()
         }
-        go()
-        return start
-      }, { what, wait, SLOW, REST })
-      const seen: Seen[] = [], end = 2 * SLOW + REST
-      do seen.push(await outline(page)); while (seen.at(-1)!.at < from + end + REST + 1000)
-      const size = ({ wide, tall, area }: Seen) => (what === 'weight' ? wide : what === 'height' ? tall : area), part = (a: number, b: number) => seen.filter(({ at }) => at > from + a && at < from + b)
-      const mean = (list: Seen[]) => list.reduce((sum, s) => sum + size(s), 0) / list.length
-      // as they came, at the far end, and again as they came; and half way there, while the finger moves
-      const rest = size(seen.at(-1)!), far = mean(part(SLOW + REST / 2, SLOW + REST)), moving = mean(part(SLOW * 0.6, SLOW)), back = mean(part(SLOW * 1.4 + REST, end)), least = what === 'age' ? 0.01 : 0.03
-      say(`the ${where}`, `${rest} at rest, ${(moving / rest).toFixed(3)} on the way, ${(far / rest).toFixed(3)} at the end, ${(back / rest).toFixed(3)} on the way back, in ${seen.length} pictures`)
-      if (process.env.EACH) say('', seen.map((s) => `${Math.round(s.at - from)}:${s.value}${s.came ? '' : '*'}=${s.wide}/${s.tall}/${s.area}`).join(' '))
-      if (!seen.at(-1)!.came) wrong.push(`${where}: they never came, their picture still stands there`)
-      if (!(Math.abs(far / rest - 1) > least)) wrong.push(`${where}: the body is the same at the end, ${far} and ${rest} at rest`)
-      if (!(Math.abs(moving / rest - 1) > least / 2)) wrong.push(`${where}: the body does not go with the finger, ${moving} on the way and ${rest} at rest`)
-      await context.close()
+        step()
+      }), { what, to, SLOW }).finally(() => { moves = false })
+      while (moves) way.push(await outline(page))
+      await moved
+      const since = Date.now()
+      await page.waitForFunction((what) => {
+        const canvas = document.querySelector<HTMLElement>('.stage canvas')!, value = Number(document.querySelector<HTMLInputElement>(`#${what}`)!.value)
+        return !document.documentElement.classList.contains('changing') && (what === 'weight' ? canvas.dataset.shown!.endsWith(` ${Math.round(value)}`) : canvas.getAttribute('aria-label')!.includes(what === 'height' ? value.toFixed(2) : `${Math.round(value)}`))
+      }, what, { timeout: 20 * SLOW })
+      const after = Date.now() - since, sizes: number[] = []
+      for (let i = 0; i < 3; i++) sizes.push((await outline(page))[where])
+      return { way, there: sizes.reduce((a, b) => a + b) / sizes.length, after }
     }
-  }])),
+    try {
+      const up = await go(end), down = await go(start), rest = down.there, share = (size: number) => Math.abs(size / rest - 1)
+      // of the pictures past the middle of the way, those that show the person and not what stands in for them
+      const [there, back] = [up, down].map(({ way }) => way.filter(({ value, came }) => came && Math.abs(value - start) > Math.abs(end - start) * 0.4).map((s) => share(s[where])))
+      const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length, percent = (n: number) => (Number.isNaN(n) ? 'nobody yet' : `${(n * 100).toFixed(1)}%`)
+      say(`the ${name}`, `the ${where} is another one by ${percent(mean(there))} on the way there, ${percent(share(up.there))} at the end, ${percent(mean(back))} on the way back; the very body ${up.after} and ${down.after} ms after the finger rests; ${up.way.length} and ${down.way.length} pictures`)
+      if (process.env.EACH) say('', [...up.way, ...down.way].map(({ value, came, area, head }) => `${value}${came ? '' : '*'}=${area}/${Math.round(head)}`).join(' '), '|', Math.round(up.there), Math.round(rest))
+      if (share(up.there) < most) wrong.push(`${name}: the body at ${end} is the one at ${start}, ${percent(share(up.there))} apart`)
+      for (const [way, list] of [['there', there], ['back', back]] as const) if (list.length && mean(list) < some) wrong.push(`${name}: on the way ${way} the body does not go with the finger, ${percent(mean(list))}`)
+      if (!back.length) wrong.push(`${name}: nobody was seen on the way back`)
+    } catch (why) {
+      throw new Error(`${name}: they never came as they were asked for. ${(why as Error).message}`)
+    }
+    await context.close()
+  }]))),
   ...([[390, 844], [1440, 900]] as const).map(([width, height]): [string, () => Promise<void>] => [`words of the code, ${width}x${height}`, async () => {
     const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage()
     await page.goto(server.base)
