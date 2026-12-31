@@ -5,7 +5,8 @@ import { readFolds, type FoldData } from '../body/folds.ts'
 import { restJoints } from '../body/rig.ts'
 import { readSkin } from '../body/skin.ts'
 import { learning, lying, type Moves } from '../clothes/moves.ts'
-import { middleCut } from '../clothes/middle.ts'
+import type { Order } from '../clothes/style.ts'
+import { middleCut, patterns } from '../clothes/middle.ts'
 import { outfit, type Cut, type Outfit } from '../clothes/outfit.ts'
 import { usual } from '../clothes/usual.ts'
 import { lockAtlas, type Mips } from '../hair/atlas.ts'
@@ -116,7 +117,12 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
     if (wrong.length) console.error(`levels-1.bin was made for another net (${wrong.join(', ')}) and is left out: run tools/levels/bake.ts again.`)
     answer({ levels: wrong.length ? [] : levels })
   }).catch((error) => answer({ error: String(error) }))
-  return { body, base, plan, folds, cut, told }
+  let choose: ReturnType<typeof patterns> | undefined
+  const cutFor = async ({ cut: style }: Order) => {
+    const plain = await cut()
+    return style ? (choose ??= patterns(body, plain))(style) : plain
+  }
+  return { body, base, plan, folds, cutFor, told }
 }
 
 let shop: ReturnType<typeof open> | undefined
@@ -132,7 +138,7 @@ async function work(): Promise<void> {
   if (busy || !shop) return
   busy = true
   try {
-    const { body, base, plan, folds, cut, told } = await shop
+    const { body, base, plan, folds, cutFor, told } = await shop
     for (;;) {
       const feels = later[0]?.step === 'hung' || fits.some(({ now }) => now) || people.some(({ expected }) => !expected) ? undefined : feeling.shift()
       if (feels) {
@@ -150,7 +156,7 @@ async function work(): Promise<void> {
       const hangs = later[0]?.step === 'hung', fit = hangs ? undefined : (fits.find(({ now }) => now) ?? (people.length ? undefined : fits[0])), next = hangs || fit ? undefined : people.splice(Math.max(0, people.findIndex(({ expected }) => !expected)), 1)[0]
       if (fit) {
         const person = fit.people[fit.done.length], shape = shapeWhole(body, base, plan, person)
-        fit.done.push(fitted(person, shape, outfit(await cut(), shape.body, shape.measures)))
+        fit.done.push(fitted(person, shape, outfit(await cutFor(person), shape.body, shape.measures)))
         if (fit.done.length === fit.people.length) {
           if (fits.includes(fit)) fits.splice(fits.indexOf(fit), 1)
           answer({ id: fit.id, ends: fit.done as Ends }, fit.done)
@@ -159,7 +165,7 @@ async function work(): Promise<void> {
         const { id, person, painted } = next
         try {
           const start = performance.now(), shape = shapeWhole(body, base, plan, person), air = breaths(shape.body, restJoints(shape.measures), person), built = performance.now()
-          const worn = painted ? undefined : outfit(await cut(), shape.body, shape.measures), dressed = performance.now(), { strands, ...hair } = buildHair(person, shape.head, underHair(plan, shape, worn))
+          const worn = painted ? undefined : outfit(await cutFor(person), shape.body, shape.measures), dressed = performance.now(), { strands, ...hair } = buildHair(person, shape.head, underHair(plan, shape, worn))
           const whole = paintedWhole(body, plan, person, shape, strands.head)
           const roots: Made['roots'] = { beard: rootOn({ ...plan, positions: whole.worn.positions }, hair.parts.beard) }
           if (worn) roots.head = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
@@ -232,7 +238,9 @@ async function follow(data: Extract<Asked, { hold: unknown } | { near: unknown }
     return answer({ holds: true })
   }
   if ('ends' in data) return void (ends = data.ends)
-  const near = nearby(body, base, plan, held!, data.near, data.sure ? ends : undefined, data.sure), { shape, hair, clothes } = near
+  // A finger may still have the end fits of a different cut. Wait for matching nets before blending.
+  const sure = ends?.[0].clothes.length === held?.clothes?.from.clothes.length ? data.sure : 0
+  const near = nearby(body, base, plan, held!, data.near, sure ? ends : undefined, sure), { shape, hair, clothes } = near
   answer({ id: data.id, near }, shape.body.positions, shape.body.normals, shape.worn, hair, clothes)
 }
 
