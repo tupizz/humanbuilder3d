@@ -2,7 +2,7 @@
  * The stride and the supporting feet remain those of the engine. All angles go through joints.ts. */
 import { localRotations, LIMITS, type Arm, type Trunk } from '../../body/joints.ts'
 import { forward, type World } from '../../body/pose.ts'
-import { axisAngle, between, inverse, mul, rotate, ry } from '../../body/quat.ts'
+import { axisAngle, between, inverse, mul, rotate, ry, type Quat } from '../../body/quat.ts'
 import { bone, BONES } from '../../body/skeleton.ts'
 import { BODY_TABLE } from '../../person/bodyTable.ts'
 import { clamp, mix } from '../../person/person.ts'
@@ -31,6 +31,7 @@ export type Request =
   | { action: 'point'; to: () => Vec3 }
 
 const bones = BONES.flatMap((n, i) => /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|shoulder_half)_/.test(n) ? [i] : [])
+const fingers = new Set(bones.filter(i => /^(thumb|index|middle|ring|pinky)_/.test(BONES[i])))
 const link = (k: keyof Arm) => k === 'elbow' ? 0.05 : k === 'flex' || k === 'abd' || k === 'rot' ? 0 : 0.1
 const bound = (k: keyof Arm, x: number) => {
   const [lo, hi] = LIMITS.arm[k], unit = k === 'fist' ? 1 : deg
@@ -84,11 +85,22 @@ function follow(rig: Rig, base: Frame, values: number[], weight: number, mirror:
   return { ...base, angles, pose, world, com: centreOfMass(rig, world) }
 }
 
-function put(rig: Rig, base: Frame, arms: Partial<Record<Side, Arm>>, index = 0, reach = 0): Frame {
+// The fingers in the rendered pose can already be holding a grip or pointing.
+// Blend those local rotations before uncurling the index for the next reach.
+function blend(a: Quat, b: Quat, weight: number): Quat {
+  const sign = a.reduce((sum, v, i) => sum + v * b[i], 0) < 0 ? -1 : 1
+  const q = a.map((v, i) => mix(v, sign * b[i], weight))
+  const size = Math.hypot(...q)
+  return q.map(v => v / size) as Quat
+}
+
+function put(rig: Rig, base: Frame, arms: Partial<Record<Side, Arm>>, index = 0, reach = 0, weight = 1): Frame {
   const angles = { ...base.angles }
   for (const side of SIDES) if (arms[side]) angles[side] = { ...angles[side], arm: arms[side] }
   const changed = localRotations(rig.measures, angles), rotations = base.pose.rotations.slice()
-  for (const i of bones) if (arms[BONES[i].endsWith('_l') ? 'l' : 'r']) rotations[i] = changed[i]
+  for (const i of bones) if (arms[BONES[i].endsWith('_l') ? 'l' : 'r']) {
+    rotations[i] = weight < 1 && fingers.has(i) ? blend(rotations[i], changed[i], weight) : changed[i]
+  }
   if (index > 0) {
     const s = arms.l ? 'l' : 'r'
     // Swing the collarbone forwards without changing the solved upper arm direction.
@@ -266,7 +278,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
           const a = input.angles[s]!.arm!
           hands[s] = { ...a, abd: mix(a.abd!, Math.max(a.abd!, 16 * deg), by), rot: mix(a.rot!, Math.min(a.rot!, 5 * deg), by) }
         }
-        base = put(rig, input, hands)
+        // This pass only opens the shoulders. Leave both hands for the weighted stroke below.
+        base = put(rig, input, hands, 0, 0, 0)
       }
       if (released >= releaseTime) return base
       if (request.action === 'point' && !side) {
@@ -356,7 +369,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         if (lift || channels.some(k => Math.abs(arm[k]! - (rest[k] ?? 0)) > 1e-7)) arms[s] = arm
       }
       previous = arms
-      return arms.l || arms.r ? put(rig, base, arms, point ? weight(0.1) : 0, reach) : base
+      return arms.l || arms.r ? put(rig, base, arms, point ? weight(0.1) : 0, reach, weight(0.1)) : base
     },
   }
 }
