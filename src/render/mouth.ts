@@ -40,8 +40,10 @@ export function opening() {
     const high = sine(upper.sub(at.y) as F).sub(sine(lower.sub(at.y) as F)).mul(0.5).max(0), wide = sine(corners.x.add(corners.y).sub(at.x) as F).sub(sine(corners.x.sub(corners.y).sub(at.x) as F)).mul(0.5).max(0)
     return high.mul(wide) as F
   }
+  /** The cheeks stand close beside the rows of teeth: what lies at a corner is in their shade. */
+  const beside = (at: V3): F => smoothstep(0.62, 1.0, at.x.sub(corners.x).div(corners.y).abs()).mul(0.9).oneMinus() as F
   return {
-    through, open,
+    through, open, beside,
     /** `rim` goes along the edges from one corner to the other, an upper and a lower point by turns, 3 numbers each. */
     tell(rim: Float32Array): void {
       const pairs = rim.length / 6, at = (pair: number, low: number, k: number) => rim[pair * 6 + low * 3 + k], both = (pair: number, k: number) => (at(pair, 0, k) + at(pair, 1, k)) / 2, last = pairs - 1
@@ -79,7 +81,7 @@ class MouthLightingModel extends THREE.PhysicalLightingModel {
     this.lips = lips
   }
   direct(input: Parameters<THREE.PhysicalLightingModel['direct']>[0], builder: THREE.NodeBuilder) {
-    const way = inHead(input.lightDirection as V3), past = this.lips.through(positionLocal as unknown as V3, way, 0.35)
+    const way = inHead(input.lightDirection as V3), at = positionLocal as unknown as V3, past = this.lips.through(at, way, 0.35).mul(this.lips.beside(at))
     super.direct({ ...input, lightColor: (input.lightColor as V3).mul(past) } as typeof input, builder)
   }
 }
@@ -97,7 +99,7 @@ export function mouthMaterial() {
   const enamel = mix(mix(vec3(...NECK), vec3(...ENAMEL), smoothstep(0.12, 0.55, along)), vec3(...EDGE), smoothstep(0.8, 1, along).mul(0.7)).mul(patch.mul(0.05).add(1))
   const flesh = mix(vec3(...GUM), vec3(...TONGUE), tongue).mul(patch.mul(0.3).add(1))
   const colour = mix(enamel, flesh, soft)
-  const open = lips.open(at).toVar()
+  const beside = lips.beside(at).toVar(), open = lips.open(at).mul(beside).toVar()
   material.colorNode = colour
   material.aoNode = open
   // what comes back from the walls is the same red dusk everywhere
@@ -105,9 +107,9 @@ export function mouthMaterial() {
   material.roughnessNode = mix(float(0.34), float(0.5), soft)
   const mirrored = inHead(reflect(positionViewDirection.negate(), normalView) as unknown as V3)
   // a film of water lies on all of it, and shows the room as far as the lips leave it open
-  material.clearcoatNode = lips.through(at, mirrored, 0.25).mul(mix(float(0.9), float(0.55), soft))
+  material.clearcoatNode = lips.through(at, mirrored, 0.25).mul(beside).mul(mix(float(0.9), float(0.55), soft))
   material.clearcoatRoughnessNode = mix(float(0.07), float(0.2).add(patch.mul(0.12)), soft)
-  material.specularIntensityNode = lips.through(at, mirrored, 0.6).mul(0.6)
+  material.specularIntensityNode = lips.through(at, mirrored, 0.6).mul(beside).mul(0.6)
   material.setupLightingModel = () => new MouthLightingModel(lips)
   material.receivedShadowPositionNode = offSurface()
   return { material, lips }
