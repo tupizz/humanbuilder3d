@@ -77,6 +77,20 @@ function attach(skin: Float32Array, hair: HairData, part: 'lashes' | 'beard') {
   })
 }
 
+/** Preserve the shading at rest. Only a change of more than one degree needs a normal in the file. */
+function expressionNormals(positions: Float32Array, indices: Uint32Array, deltas: Float32Array[]) {
+  const flat = vertexNormals(positions, indices), limit = Math.cos(Math.PI / 180)
+  return deltas.map(delta => {
+    const turned = vertexNormals(positions.map((p, i) => p + delta[i]), indices)
+    for (let i = 0; i < turned.length; i += 3) {
+      const dot = flat[i] * turned[i] + flat[i + 1] * turned[i + 1] + flat[i + 2] * turned[i + 2]
+      if (dot >= limit) turned.fill(0, i, i + 3)
+      else for (let k = i; k < i + 3; k++) turned[k] -= flat[k]
+    }
+    return turned
+  })
+}
+
 export async function face(doc: Document, whole: Whole, base: Base, person: Person, plan: NeckPlan, indices: Uint32Array, offset: Float32Array,
   hair: HairData, level: number, materials: { skin: number; eye: number; hair: number }, editable: boolean, mood?: CharacterMood) {
   const { worn, size, head, parts } = whole
@@ -121,6 +135,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
     }
   }
   const skin: Surface = { positions, indices, normals: worn.normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }
+  if (editable) skin.normalTargets = expressionNormals(positions, indices, deltas)
   const brow = await brows(doc, hair, head.origin, skin, level)
   add(skin, deltas)
   if (brow) {

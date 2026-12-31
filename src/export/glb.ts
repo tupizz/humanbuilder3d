@@ -23,6 +23,7 @@ export interface Surface {
   material: number
   reverseSide?: boolean
   targets?: Float32Array[]
+  normalTargets?: Float32Array[]
 }
 
 type Values = Uint8Array | Uint16Array | Uint32Array | Float32Array
@@ -84,14 +85,14 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
   }
   // Most of a face stays still. Each target names only the points it moves.
   const still = new Map<number, number>()
-  function morph(deltas: Float32Array) {
+  function morph(deltas: Float32Array, sparseOnly = false) {
     const points: number[] = [], values: number[] = []
     for (let i = 0; i < deltas.length; i += 3) {
       const x = deltas[i], y = deltas[i + 1], z = deltas[i + 2]
       if (Math.abs(x) + Math.abs(y) + Math.abs(z) < 0.00001) deltas.fill(0, i, i + 3)
       else { points.push(i / 3); values.push(x, y, z) }
     }
-    if (values.length >= deltas.length * 0.85) return data(deltas, 3, VERTEX, true)
+    if (!sparseOnly && values.length >= deltas.length * 0.85) return data(deltas, 3, VERTEX, true)
     const count = deltas.length / 3, empty = !points.length
     // Unreal's importer rejects a primitive if any of its targets has no storage.
     if (empty) {
@@ -136,7 +137,11 @@ export function document(rest: Vec3[], pose: Pose, name: string, copyright: stri
     }
     const ids = n < 65535 ? new Uint16Array(s.indices.length) : new Uint32Array(s.indices.length)
     s.indices.forEach((v, i) => { ids[i] = remap.get(v)! })
-    const front = { attributes, indices: data(ids, 1, ELEMENT), material: s.material, targets: s.targets?.map(a => ({ POSITION: morph(take(a)) })) }
+    const targets = s.targets?.map((a, i) => ({
+      POSITION: morph(take(a)),
+      ...(s.normalTargets && { NORMAL: morph(take(s.normalTargets[i]), true) }),
+    }))
+    const front = { attributes, indices: data(ids, 1, ELEMENT), material: s.material, targets }
     if (!s.reverseSide) return [front]
     // The other side must retain the same outward normals. Blender merges duplicate faces in one primitive.
     const back = ids.slice()
