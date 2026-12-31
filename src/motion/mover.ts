@@ -206,6 +206,8 @@ export interface Frame extends Solved {
   feet: { l: FootGoal; r: FootGoal }
   /** true while the foot is on the floor */
   contact: { l: boolean; r: boolean }
+  /** Stronger of the two palm contacts over the knees, from zero to one. */
+  kneeSupport?: number
   /** share of its own stride each foot is at, 0 at contact */
   phase: { l: number; r: number }
   /** the step each foot is on or swinging to */
