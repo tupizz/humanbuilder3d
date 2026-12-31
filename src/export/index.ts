@@ -12,7 +12,7 @@ import { buildHair } from '../hair/build.ts'
 import { reduced, thinned } from '../levels/thin.ts'
 import { neckMoves } from '../person/join.ts'
 import { vertexNormals } from '../person/part.ts'
-import { painted, shapeWhole, underHair } from '../person/whole.ts'
+import { LAID, painted, rootOn, shapeWhole, underHair } from '../person/whole.ts'
 import { allowed, assets, copyright, curve } from './data.ts'
 import { face } from './face.ts'
 import { document } from './glb.ts'
@@ -59,6 +59,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const { body: data, plan, cut, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
   const shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape
   const worn = outfit(cut, body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
+  const roots = rootOn({ ...worn.shirt, positions: worn.shirt.positions.subarray(0, worn.shirt.outer * 3) }, hair.parts.head, LAID)
   const whole = painted(data, plan, person, shape, hair.strands.head)
   const rest = restJoints(measures), clips = await motions(person, measures, selections, curve)
   const pose = grounded(measures, POSES[poseName])
@@ -103,6 +104,14 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     const seam = seamCoordinates(positions, normals, indices, g.fromEdge)
     doc.mesh(name, [{ ...g, positions, indices, normals, uv, ...seam, material: doc.material(name, 0.91, linear(colors[key]), fabric, { doubleSided: true, normalMap }) }])
   }
+  // Carry the locks by the same shirt vertices as on the page, before the skeleton bends them.
+  roots.share.forEach((share, v) => {
+    if (!share) return
+    for (let k = 0; k < 3; k++) {
+      const from = roots.on[v] * 3 + k
+      hair.parts.head.positions[v * 3 + k] += share * (fitted[from] - worn.shirt.positions[from])
+    }
+  })
   doc.mesh('hair-head', materials.hair('head'))
   const delta = new Float32Array(whole.worn.positions.length)
   neckMoves(plan, offset, 3, delta)
