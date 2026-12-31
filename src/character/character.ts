@@ -115,7 +115,7 @@ export function personOf({ person }: Character): Person {
 export function clothesOf({ clothes }: Character): { shirt: string; trousers: string; shoes: string; pieces?: CharacterClothes } {
   const { top, bottom, shoes } = clothes
   // Passing a whole outfit to change also takes off socks and patterns from the previous one.
-  const plain = Object.values(clothes).every((g) => !g.pattern) && !clothes.socks && !clothes.over &&
+  const plain = Object.values(clothes).every((g) => !g?.pattern) && !clothes.socks && !clothes.over &&
     top.piece === Object.keys(PIECES.top)[0] && bottom.piece === Object.keys(PIECES.bottom)[0] && shoes.piece === Object.keys(PIECES.shoes)[0]
   return { shirt: top.color, trousers: bottom.color, shoes: shoes.color, pieces: plain ? undefined : structuredClone(clothes) }
 }

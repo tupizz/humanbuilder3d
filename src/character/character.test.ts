@@ -46,6 +46,13 @@ const withThis = (path: string, value: unknown): unknown => {
   return whole
 }
 
+it('treats undefined socks like an omitted pair when dressing a character', () => {
+  const character = sample()
+  const outfit = clothesOf(character)
+  character.clothes.socks = undefined
+  expect(clothesOf(character)).toStrictEqual(outfit)
+})
+
 describe('the same person again', () => {
   it('who was saved looks as they did, and nothing with a name is left to the seed', () => {
     for (const person of everybody) {
