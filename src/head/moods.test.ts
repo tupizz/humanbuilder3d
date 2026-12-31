@@ -51,6 +51,13 @@ test('a tired lid rests on the pupil, and no white lies under the iris', () => {
   for (const who of people) expect(eye(...who, 'tired', -6).lower).toBeGreaterThan(-IRIS)
 }, 120_000)
 
+test('doubt draws the mouth aside and does not smile, also on somebody whose mouth goes up at rest', () => {
+  for (const { corners } of faces) {
+    const rest = corners(null), doubt = corners('doubt')
+    for (const side of [0, 1]) expect(doubt[side] - rest[side]).toBeLessThan(0.15)
+  }
+}, 120_000)
+
 test('attention opens the eye without a white over the iris, or it is fright', () => {
   for (const who of people) expect(eye(...who, 'attention', 0).upper).toBeLessThan(IRIS + 0.2)
 }, 60_000)
