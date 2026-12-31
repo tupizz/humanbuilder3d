@@ -64,3 +64,7 @@ test('a new cut reaches the rendered meshes, survives recoloring and comes off a
     expect(read()).toHaveLength(2)
   } finally { people.dispose() }
 })
+
+test('null socks from JavaScript are rejected just as in a file', () => {
+  expect(() => createCharacter({ person, clothes: { socks: null as never } })).toThrow(/clothes\.socks is null/)
+})
