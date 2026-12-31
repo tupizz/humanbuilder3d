@@ -1,10 +1,11 @@
 /** Covers the demo until nothing in it can stop a picture any more, and gives the visitor the code of the person they made. The address holds that person whole, so the code is read from there. */
-import { program } from './code.ts'
+import { program, programOf } from './code.ts'
 import { copy } from './copy.ts'
+import { fromLink, toLink } from '../src/index.ts'
 import { createMaking, steady } from './home/making.ts'
 import { prepareAll, uncovered } from '../src/viewer/shell/ready.ts'
 import { locale } from '../src/viewer/shell/language.ts'
-import { personAt } from '../src/viewer/shell/store.ts'
+import { shownAt } from '../src/viewer/shell/store.ts'
 
 const take = document.querySelector<HTMLButtonElement>('#take')!, home = document.querySelector<HTMLAnchorElement>('#home')!
 // the page says its language only once it is there, and the loading speaks before
@@ -18,7 +19,8 @@ new MutationObserver(name).observe(document.documentElement, { attributeFilter: 
 name()
 // the address follows the person a quarter of a second later
 take.addEventListener('click', () => setTimeout(async () => {
-  const code = program(personAt(location.search))
+  // written again and not repeated: a link comes from anybody, and this goes into somebody's code
+  const code = new URLSearchParams(location.search).has('character') ? programOf(toLink(fromLink(location.search))) : program(shownAt(location.search).person)
   if (!(await copy(code, take))) show(code)
 }, 260))
 /** The code to be taken by hand, where the browser does not let the page copy it. */

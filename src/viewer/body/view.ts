@@ -10,6 +10,7 @@ import { choices, slider } from '../shell/controls.ts'
 import { meter } from '../shell/meter.ts'
 import { locale, say } from '../shell/language.ts'
 import type { View } from '../shell/view.ts'
+import { dye } from '../../render/dye.ts'
 import { wholeBuilder } from '../person/builder.ts'
 import { figure, replace, type Figure } from '../person/figure.ts'
 import { createPace, type Pace } from '../person/pace.ts'
@@ -57,6 +58,7 @@ export const view: View = {
         const [y, height] = view(person)
         if (shown) stage.follow(y, height)
         else stage.look([0, y, 0], height, Number(query.get('az') ?? 55))
+        dye(next.object, person.seed, store.clothes)
         presence.meet(person, built.whole, next)
         shown = { figure: next, pace, measures, person }
         costs?.add('person', changeMs)
