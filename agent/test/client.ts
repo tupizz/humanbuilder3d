@@ -18,8 +18,7 @@ export async function session(t: TestContext, probe = false) {
       ...(probe ? ['--import', join(import.meta.dirname, 'probe.ts')] : []),
       join(import.meta.dirname, '../server.ts'), root,
     ],
-    // The software renderer on a machine with no GPU is installed by a Node preload.
-    env: { NODE_OPTIONS: process.env.NODE_OPTIONS ?? '', SO_NA_FOTO: process.env.SO_NA_FOTO ?? '' },
+    env: process.env as Record<string, string>,
   })
   t.after(async () => {
     await client.close()
