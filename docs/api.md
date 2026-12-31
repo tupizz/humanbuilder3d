@@ -404,10 +404,11 @@ interface WorkshopOptions {
 
 ### Clothes
 
-Colors of the clothes. What you leave out is drawn from the seed.
+A complete outfit from a character, with optional color overrides. Omitted clothes come from the seed.
 
 ```ts signature
 interface Clothes {
+  pieces?: CharacterClothes;
   shirt?: THREE.ColorRepresentation;
   trousers?: THREE.ColorRepresentation;
   shoes?: THREE.ColorRepresentation;
@@ -502,13 +503,14 @@ function personOf({ person }: Character): Person;
 
 ### clothesOf
 
-The colors of the clothes of a character, as `people.prepare` and `people.change` take them.
+The clothes for `people.prepare` and `people.change`. The three colors can still be overridden separately.
 
 ```ts signature
-const clothesOf: ({ clothes: { top, bottom, shoes } }: Character) => {
+function clothesOf({ clothes }: Character): {
   shirt: string;
   trousers: string;
   shoes: string;
+  pieces?: CharacterClothes;
 };
 ```
 
@@ -640,16 +642,18 @@ interface CharacterClothes {
 
 ### Garment
 
-One garment: which piece, and its color as `#rrggbb`.
+One garment, its color as `#rrggbb` and an optional pattern.
 
 ```ts signature
 type Garment<Place> =
   // top
-  | { piece: 'tshirt'; color: string }
+  | { piece: 'tshirt'; color: string } | { piece: 'turtleneck'; color: string }
   // bottom
-  | { piece: 'trousers'; color: string }
+  | { piece: 'trousers'; color: string } | { piece: 'shorts'; color: string }
+  // socks
+  | { piece: 'ankle'; color: string } | { piece: 'knee'; color: string }
   // shoes
-  | { piece: 'shoes'; color: string };
+  | { piece: 'shoes'; color: string } | { piece: 'sneakers'; color: string } | { piece: 'boots'; color: string };
 ```
 
 ### CharacterMood
