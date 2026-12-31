@@ -43,6 +43,11 @@ Show `CharacterError.message` as text, since it can quote the file.
 | `pose` | `--pose stand` or `armsUp` | Initial pose and a short clip of the same name. Defaults to `stand`. |
 | `moves` | `--moves walk` or `--moves none` | Extra clips, separated by commas. Defaults to every eligible move. Use `[]` for no extras. |
 
+Choose `close` for portraits and facial animation.
+As a person recedes, the page switches to `medium` below 560 pixels of body height and to `far` below 125.
+At portrait scale the `far` mesh shows sharp corners around the eyes and mouth.
+Each GLB contains one level, so choose the size for the closest view in your scene.
+
 The sheet's move always counts as a request, even with `--moves none`.
 For a still character, leave `move` out of the sheet and request no extras.
 The file uses metres, Y up and +Z forward.
@@ -122,6 +127,7 @@ npm install --prefix out/validator --ignore-scripts --no-audit --no-fund --save-
 node tools/export/verify.ts
 node tools/export/photos.ts
 node tools/export/photos.ts close-editable:blink close-editable:jaw
+node tools/export/photos.ts medium-baked:stand far-baked:stand
 node tools/export/photos.ts sample-01:stand sample-02:stand sample-03:stand sample-04:stand
 node tools/export/photos.ts sample-05:stand sample-06:stand sample-07:stand sample-08:stand
 ```
