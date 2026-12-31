@@ -1,0 +1,60 @@
+# Visible skin under a beard
+
+Use the same close GLB and the same page figure in all three views.
+Aim at the mouth from 19 cm for the detail, then at the eyes from 40 cm and 120 cm.
+Keep a 12 degree camera angle and a 432 by 600 pixel viewport.
+The detail uses a 45 degree vertical field of view and the other two use 51 degrees.
+
+Measure transmission in a second, linear pass with four samples per pixel.
+Draw the face in white and the beard in black, retaining depth, skinning, expression weights, opacity, sampling and alpha rejection.
+A white pixel counts as exposed skin, a black pixel as covered and an intermediate value contributes its linear fraction.
+Use this pass for both lighting setups since no light enters the measurement.
+Do not infer visibility from the color of hair or shadow.
+
+Project three sample regions anchored to the resting mouth center as it moves with the head.
+All offsets below are millimeters in the head's local frame, with Y pointing up.
+
+| Region | X | Y | Z |
+| --- | --- | --- | --- |
+| Mustache | 4 to 20 on both sides | 9 to 14 | 0 |
+| Chin | -16 to 16 | -34 to -23 | -4 |
+| Jaw on the side facing the camera | 31 to 48 | -19 to -5 | -22 |
+
+Take each region's mean and give all three regions equal weight.
+Report the visible percentage for the page and each file, each component and the absolute gap in percentage points.
+The target is a mean absolute gap of at most five points at each distance across the six beards, and at most ten points for each individual view.
+Check the pictures too, since the same average could hide patches of missing hair or a hard outline.
+
+## Reproduce
+
+Keep the GLBs from `verify.ts` at the reference revision in `out/before`.
+Generate the ten new sheets at that revision with `node tools/export/hair-cases.ts out/before` using the current test script.
+Then run the following on the changed exporter.
+
+```sh
+node tools/export/verify.ts --samples
+node tools/export/hair-cases.ts out/pr
+node tools/export/compare.ts --sweep sample-08 short-dark short-light stubble full gray
+node tools/export/compare.ts --hair sample-08 short-dark short-light stubble full gray straight wavy coily salt-pepper wavy-fringe
+node tools/export/compare.ts --faces sample-01 sample-02 sample-03 sample-05 sample-06 laugh
+node tools/export/compare.ts --angles sample-01 sample-02 sample-05
+node tools/export/coverage-check.ts
+```
+
+The sweep measures the old file with four cutoffs and four blend opacities.
+The final comparison measures the untouched materials from both files.
+The raw JSON includes region bounds in pixels from the lower left and individual scores.
+The CSV repeats the mask result for each light.
+The gray preset produced a uniform color, so a seventh beard with mixed pigmentation checks the same ten-point limit separately.
+Keep it out of the original six-person averages.
+The first wavy draw has a receding hairline.
+Keep that case and use the next wavy draw for bangs across the forehead.
+
+## Hair seen from behind and below
+
+Inspect the long hair, white beard and blond hair from the front, back and a low angle.
+The page and both GLBs use the same camera at 40 cm.
+Pass those cameras to the Godot check with the other pose references.
+In the CLI test and both verification scripts, compare triangles within each exported mesh across all materials.
+Count a face as repeated if each of its three vertices lies within one micrometer of a distinct vertex of another triangle in the bind pose, in any order.
+The original duplicate back faces shadow the front in Blender Cycles.

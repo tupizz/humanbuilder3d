@@ -108,9 +108,20 @@ const PAD = 0.062, STEP = 6
 const THICKER = { thumb: [0, 0, 3], index: [2.4, 0.8, 0.6], middle: [1.6, 1.2, 1.2], ring: [1.6, 0.8, 2.6], pinky: [1.2, 0.2, 1.8], heavy: 1.8 } as const
 const thicker = (rig: Rig, digit: 'thumb' | 'index' | 'middle' | 'ring' | 'pinky', k: number) => (THICKER[digit][k] + THICKER.heavy * clamp((rig.measures.bmi - 24) / 11, 0, 1)) / 1000
 
+/** Open on the reach, close on the sides, then curl round the edge as the wrist turns. */
+export interface Preshape { open: number; close: number; wide: number; wrap: number; press: number }
+// Degrees against a flat side. The last two joints stay long. The shorter
+// fingers bend further at the knuckle while the wrists are turned down.
+const FLAT = { thumb: [12, 2, -10], index: 8, middle: 8, ring: 10, pinky: 10 } as const
+interface Grip {
+  small?: boolean
+  shape?: Preshape
+  thumb?: { last?: number; dt: number }
+}
+
 /** The way each finger is turned at its joints beyond how it lies at rest, for a hand at `wrist` turned to `hand` that closes round a box: each bone bends until it
  *  meets it, first the knuckle, then what is beyond. */
-export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Block, small = false): [name: string, turn: (share: number) => Quat][] {
+export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Block, { small, shape, thumb }: Grip = {}): [name: string, turn: (share: number) => Quat][] {
   const at = (n: string) => rig.rest[bone(`${n}_${side}`)], less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], half = PAD * handFrame(rig, side).palm, c = Math.cos(box.yaw), s = Math.sin(box.yaw), rc = Math.cos(box.roll), rs = Math.sin(box.roll)
   /** air between a point and the box, less than nothing inside it */
   const air = (p: Vec3) => {
@@ -122,6 +133,18 @@ export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Bloc
     let p = wrist.map((v, k) => v + rotate(hand, less(joints[0], at('hand')))[k]) as Vec3, q = hand
     const limb = BODY_TABLE.limbs[side].fingers[digit]
     return limb.map(({ axis, bend }, k): [string, (share: number) => Quat] => {
+      const turn = (angle: number): [string, (share: number) => Quat] =>
+        [`${digit}_0${k + 1}_${side}`, share => axisAngle(axis as unknown as Vec3, share * (angle * deg - bend))]
+      const [from, most] = CLOSES[kind][k]
+      let target = 0
+      if (shape) {
+        const straight = k ? from : digit === 'thumb' ? -8 : mix(2, from, shape.wide)
+        const flat = digit === 'thumb' ? FLAT.thumb[k] : k ? 0 : 21 + FLAT[digit] * shape.press
+        target = mix(straight, flat, shape.close)
+        // In the air there is no contact to search for. Against a side
+        // only the knuckles need a stop. The thumb clears the corner.
+        if (!shape.wrap && (!shape.close || k || digit === 'thumb')) return turn(mix(bend / deg, target, shape.open))
+      }
       const bent = (by: number, to: Quat, j = k) => mul(to, axisAngle(limb[j].axis as unknown as Vec3, by * deg - limb[j].bend)), end = (to: Quat, o: Vec3, share = 1, j = k) => { const on = rotate(to, bones[j]); return o.map((v, i) => v + on[i] * share) as Vec3 }
       // this bone, and those beyond it as straight as they go
       const meets = (by: number) => {
@@ -132,7 +155,6 @@ export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Bloc
         }
         return least
       }
-      const [from, most] = CLOSES[kind][k]
       let angle: number = from, free: number = from, least = Infinity, met = false
       for (let by: number = from; by <= most; by += STEP) {
         const gap = meets(by)
@@ -151,7 +173,19 @@ export function clasped(rig: Rig, side: Side, wrist: Vec3, hand: Quat, box: Bloc
       if (!met) angle = mix(angle, LOOSE[kind][k], clamp((least - 0.02) / 0.04, 0, 1))
       q = bent(angle, q)
       p = end(q, p)
-      return [`${digit}_0${k + 1}_${side}`, (share) => axisAngle(axis as unknown as Vec3, share * (angle * deg - bend))]
+      if (shape) {
+        // Follow the side only as far as the knuckle can safely go.
+        // Keep q and p on the full contact solution for the eventual wrap.
+        if (met && digit !== 'thumb') target = Math.min(target, angle)
+        angle = mix(bend / deg, mix(target, angle, shape.wrap), shape.open)
+      } else if (thumb && thumb.dt > 0 && digit === 'thumb' && k === 1) {
+        // A wide load can crowd the thumb as the arms straighten on a stop.
+        // Extrapolate the opening by 0.12 s, ignoring small changes in contact.
+        const speed = ((thumb.last ?? angle) - angle) / thumb.dt
+        thumb.last = angle
+        angle = Math.max(from, angle - clamp((speed - 18) * 0.12, 0, 5))
+      }
+      return turn(angle)
     })
   })
 }

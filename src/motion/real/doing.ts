@@ -27,6 +27,11 @@ function turned(from: Quat, to: Quat, share: number): Quat {
   return s < 1e-9 ? from : mul(axisAngle([(side * x) / s, (side * y) / s, (side * z) / s], 2 * share * Math.atan2(s, Math.abs(w))), from)
 }
 
+function limited(from: Quat, to: Quat, limit: number, threshold: number): Quat {
+  const dot = Math.abs(from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3])
+  return dot < threshold ? turned(from, to, limit / (2 * Math.acos(dot))) : to
+}
+
 /** what turns the hand on the arm */
 const WRIST = ['pronation', 'wrist', 'deviation'] as const
 /** the longest box that goes onto a shoulder, in arms: longer, one hand cannot stay on it */
@@ -36,7 +41,9 @@ const ON_SHOULDER = 0.8
 const SHORTEST = 25
 /** how often the wrist is placed again for the way the hand really turned */
 const ROUNDS = 4
-const DRAPED = BONES.flatMap((name, i) => /^(index|middle|ring|pinky)_0/.test(name) ? [i] : [])
+const drapedBones = (side: Side) => BONES.flatMap((name, i) => /^(index|middle|ring|pinky)_0/.test(name) && name.endsWith('_' + side) ? [i] : [])
+const GRIPPING = BONES.flatMap((name, i) => /^(thumb|index|middle|ring|pinky)_0/.test(name) ? [i] : [])
+const DRAPED = { l: drapedBones('l'), r: drapedBones('r') }
 
 /** Who does it, and how they stand as they begin. */
 export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; walk: Gait; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn; lifts: Lifts }
@@ -46,6 +53,7 @@ const MIDDLE = -1 / 6 - 1e-6
 
 export class Doing {
   private readonly rig: Rig
+  private readonly thumbs: Record<Side, { last?: number; dt: number }> = { l: { dt: 0 }, r: { dt: 0 } }
   /** which of the two ways to tell one direction of the upper arm is in use */
   private readonly halfTurn: Record<Side, number> = { l: 0, r: 0 }
   constructor(rig: Rig) {
@@ -205,24 +213,24 @@ export class Doing {
 
   /** While the knee straightens, contact can move from one phalanx to the next
    * in a tick. Once the feet take over, leave from the last actual bend. */
-  easeFingers(solved: Solved, previous: Pose, dt: number, leaving: Pose | undefined, elapsed: number): Solved {
+  easeFingers(solved: Solved, previous: Pose, dt: number, leaving: Pose | undefined, elapsed: number, hands?: Partial<Record<Side, Hold>>): Solved {
     const release = smooth(elapsed / 0.2)
     if (leaving && release === 1) return solved
     const { pose } = solved, limit = 270 * deg * dt, threshold = Math.cos(limit / 2)
     let changed = false
-    for (const k of DRAPED) {
+    // When picking up a small object only the free hand rests on a knee.
+    for (const side of SIDES) if (leaving || hands?.[side]?.over) for (const k of DRAPED[side]) {
       const from = previous.rotations[k], goal = pose.rotations[k]
       const to = leaving ? turned(leaving.rotations[k], goal, release) : goal
-      const dot = Math.abs(from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3])
-      if (dot < threshold) pose.rotations[k] = turned(from, to, limit / (2 * Math.acos(dot)))
-      else if (leaving) pose.rotations[k] = to
-      else continue
+      const turn = limited(from, to, limit, threshold)
+      if (turn === goal) continue
+      pose.rotations[k] = turn
       changed = true
     }
     return changed ? { ...solved, world: forward(this.rig.rest, pose) } : solved
   }
   /** Brings the palms to what they hold: the elbow from two bones, back and down, then forearm and wrist until the palm lies as asked. */
-  grip(solved: Solved, holds: Partial<Record<Side, Hold>>): Solved {
+  grip(solved: Solved, holds: Partial<Record<Side, Hold>>, previous: Pose, dt: number): Solved {
     const { rig } = this, m = rig.measures, dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
     const angles: Angles = { ...solved.angles }, translation = solved.pose.translation, chest = solved.world.rotation[bone('spine_03')], wide = rotate(chest, [1, 0, 0])
     // from shoulder to shoulder: the front of the chest looks at the floor, or behind, when somebody is bent double
@@ -291,7 +299,11 @@ export class Doing {
       if (hold.box) {
         angles[side] = { ...solved.angles[side], arm: full }
         const { position, rotation } = forward(rig.rest, { rotations: localRotations(m, angles), translation })
-        for (const f of clasped(rig, side, position[bone(`hand_${side}`)], rotation[bone(`hand_${side}`)], hold.box)) fingers.push(f), shares.push(smooth(hold.weight / 0.5))
+        const shape = hold.shape, thumb = this.thumbs[side]
+        thumb.dt = dt
+        if (shape) thumb.last = undefined
+        const grip = clasped(rig, side, position[bone(`hand_${side}`)], rotation[bone(`hand_${side}`)], hold.box, { shape, thumb: hold.box.size[0] > upper + fore ? thumb : undefined })
+        for (const f of grip) fingers.push(f), shares.push(shape ? 1 : smooth(hold.weight / 0.5))
       }
       // a hand comes off what it lies on before the arm goes its way: hanging, it would drag the palm down into it
       const share = hold.over ? 1 - (1 - hold.weight) ** 2 : hold.weight
@@ -312,6 +324,11 @@ export class Doing {
     }
     const pose = { translation, rotations: localRotations(m, angles) }
     fingers.forEach(([name, turn], i) => (pose.rotations[bone(name)] = mul(pose.rotations[bone(name)], turn(shares[i]))))
+    if (holds.l?.box || holds.r?.box) {
+      // As the box turns in the hands, a different joint may take the load.
+      const limit = 295 * deg * dt, threshold = Math.cos(limit / 2)
+      for (const k of GRIPPING) pose.rotations[k] = limited(previous.rotations[k], pose.rotations[k], limit, threshold)
+    }
     return { angles, pose, world: forward(rig.rest, pose) }
   }
 }

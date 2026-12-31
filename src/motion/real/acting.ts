@@ -1226,7 +1226,20 @@ export class Acting extends Playing {
 
   private holdBox(now: Look) {
     const q = this.way!, box = this.thing!, { low } = this.piece, t = this.t
-    const { begin, side } = this.come, weight = gentle((t - begin) / (side - begin)), away = 0.07 * (1 - smooth((t - low + 0.2) / 0.17))
+    const { begin, side } = this.come, weight = gentle((t - begin) / (side - begin))
+    // Reach and arm weight have different clocks. Both arms are fully aimed
+    // while the palms are still well above and apart from the box.
+    const reach = (t - begin) / (low - begin), wide = smooth((box.size[0] / this.room.reach - 0.68) / 0.32)
+    // Wider boxes need a larger opening for longer. The fingers reach
+    // full extension 62 to 77% of the way through the reach in time.
+    const peak = mix(0.62, 0.77, wide), open = smooth(reach / peak)
+    // On release t runs backwards. Open as the weight settles, 50 ms
+    // before low, while the palms are still against the sides.
+    const start = this.down ? mix(0.22, 0.09, wide) : Math.min((low - begin) * (1 - peak), mix(0.37, 0.09, wide))
+    const close = smooth((t - low + start) / (this.down ? start + 0.05 : mix(0.27, 0.15, wide)))
+    const away = (0.07 + 0.004 * wide) * (1 - smooth((t - low + 0.2) / 0.17))
+    // The wrists straighten as the box rises. Ease the knuckles first.
+    const press = 1 - smooth((this.up - 0.07 * (1 - wide)) / 0.09)
     const squat = clamp((80 * deg - this.piece.at('tilt', low) - this.piece.at('flex', low)) / (30 * deg), 0, 1)
     // they come down beside it as the recorded hands came
     const p = this.piece, soon = Math.min(low, Math.max(0, t) + 0.05), hand = (n: string, at: number) => (p.at(`wrist${n}L`, at) + p.at(`wrist${n}R`, at)) / 2, above = Math.max(0, hand('Y', soon) - hand('Y', low)) * this.leg, behind = Math.min(0, hand('Z', soon) - hand('Z', low)) * this.leg * smooth(above / 0.3 - 0.3)
@@ -1236,9 +1249,16 @@ export class Acting extends Playing {
     for (const s of SIDES) {
       const moves = shifted(q.place, s, this.t - q.to, q.under ? q.stays : q.place), c = q.under ? below(held, box.size, this.room.palm, under[s], this.bends, moves.place) : held, on = handOn(box.size, this.room.palm, s, c, away + moves.off), into = (v: Vec3) => { const a = v[0] * rc - v[1] * rs, b = v[0] * rs + v[1] * rc; return right.map((x, k) => x * a + ahead[k] * v[2] + (k === 1 ? b : 0)) as Vec3 }
       const elbow = [0.45, 0.6, 0.7].map((v, k) => mix(mix(mix(STOOP[k], SQUAT[k], squat), v, gentle(this.up * 1.6)), c.elbow[k], q.under ? gentle(this.bends * 1.6) : 0)).map((v, k) => mix(v, OUT[k], gentle(under[s]) * (1 - gentle(this.bends * 1.6)))) as Vec3
-      now.hands[s] = { palm: into(on.palm).map((v, k) => box.at[k] + v + (k === 1 ? above : 0) + ahead[k] * behind) as Vec3, out: into(on.out), along: into(on.along), weight, fist: 0, elbow, box }
+      const wrap = q.under ? gentle(under[s]) : smooth((this.up - 0.48) / 0.47)
+      const shape = wrap < 1 ? { open, close, wide, wrap, press } : undefined
+      now.hands[s] = { shape, palm: into(on.palm).map((v, k) => box.at[k] + v + (k === 1 ? above : 0) + ahead[k] * behind) as Vec3, out: into(on.out), along: into(on.along), weight, fist: now.body[`${s}.fist`] * (1 - open), elbow, box }
     }
-    if (this.top && this.on > 0) hoistedHands(now.hands as Record<Side, Hold>, this.on, box, this.at.heading, this.top.lies.side, this.top.lies)
+    if (this.top && this.on > 0) {
+      const { side } = this.top.lies
+      hoistedHands(now.hands as Record<Side, Hold>, this.on, box, this.at.heading, side, this.top.lies)
+      const free = other(side), hand = now.hands[free]!
+      hand.fist = mix(now.body[`${free}.fist`], hand.fist, hand.weight)
+    }
     now.load = { at: box.at, mass: box.mass, share: smooth((t - low + 0.02) / 0.14), gone: this.gone, leant: this.top && this.leant() }
   }
 

@@ -4,6 +4,9 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { rolldown, type Plugin } from 'rolldown'
 import { filesOf, licenses, notices } from './notices.ts'
+import { chmodSync } from 'node:fs'
+import { freeFiles } from '../../src/export/licences.ts'
+import { boneMaps } from '../../src/export/maps.ts'
 import { schemaText } from './schema.ts'
 
 const root = join(import.meta.dirname, '../..'), out = resolve(root, process.argv[2] ?? 'dist-lib'), dist = join(out, 'dist')
@@ -19,6 +22,7 @@ for (const file of [...DATA, ...MOVES.map((f) => `${CURVES}/${f}`)]) copyFileSyn
 const beside: Plugin = {
   name: 'beside',
   transform: (code, id) => {
+    if (id.endsWith('/src/export/data.ts')) return code.replace(/new URL\('\.\.\/[^']*\/data\/([^']+)'/g, "new URL('./data/$1'").replaceAll("../../docs/licences/", "../licenses/").replace("../../docs/SOURCES.md", "./data/motion-sources.txt")
     if (id.endsWith('/src/motion/where.ts')) {
       const moved = code.replaceAll("new URL('./real/data/", "new URL('./data/")
       if (moved.split("'./data/").length !== MOVES.length + 1) throw new Error('src/motion/where.ts names other files than its folder holds')
@@ -50,6 +54,14 @@ await make({ worker: 'src/worker/people.ts' }, true)
 await make({ index: 'src/index.ts', early: 'src/early.ts', three: 'src/three/index.ts' }, false, light)
 // by itself, so that whoever does not use it gets the same files as before
 await make({ crowd: 'src/crowd/crowd.ts', 'crowd-lists': 'src/crowd/lists.ts' }, false)
+await make({ export: 'src/export/index.ts', 'export-cli': 'tools/export/cli.ts' }, false, {
+  name: 'export-cli',
+  resolveId: id => id.startsWith('node:') ? { id, external: true } : null,
+})
+writeFileSync(join(dist, 'data/motion-sources.txt'), readFileSync(join(root, 'docs/SOURCES.md'), 'utf8').split('\n').filter(line => line.startsWith('| `src/motion/real/data/')).join('\n'))
+chmodSync(join(dist, 'export-cli.js'), 0o755)
+mkdirSync(join(dist, 'maps'))
+for (const [key, map] of Object.entries(boneMaps())) writeFileSync(join(dist, 'maps', key + '.json'), JSON.stringify(map, null, 2) + '\n')
 // Keep the editor out of the engine graph and reuse the exact engine files in the package.
 await make({ builder: 'src/builder/index.ts' }, false, {
   name: 'builder',
@@ -65,6 +77,7 @@ for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/
 // ---- types: only the files that the entries reach
 const types = join(out, 'types')
 execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/library/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
+execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/export/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
 // Extend the public entry points for this build only. Other writers may add entries to the shared config.
 const editorConfig = join(out, 'builder.tsconfig.json')
 writeFileSync(editorConfig, JSON.stringify({
@@ -84,6 +97,7 @@ reach(join(types, 'index.d.ts'))
 reach(join(types, 'early.d.ts'))
 reach(join(types, 'three/index.d.ts'))
 reach(join(types, 'crowd/crowd.d.ts'))
+reach(join(types, 'export/index.d.ts'))
 reach(join(types, 'builder/index.d.ts'))
 reach(join(types, 'character/cast/index.d.ts'))
 const sweep = (dir: string) => {
@@ -108,7 +122,10 @@ for (const f of readdirSync(join(root, CAST))) if (f.endsWith('.json')) copyFile
 const { name, version, description, keywords, repository, homepage, bugs, author, license, publishConfig, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 writeFileSync(join(out, 'package.json'), `${JSON.stringify({
   name, version, description, keywords, repository, homepage, bugs, author, license, type: 'module', sideEffects: false,
+  bin: { 'humanbuilder3d-export': './dist/export-cli.js' },
   exports: {
+    './export': { types: './types/export/index.d.ts', default: './dist/export.js' },
+    './maps/*': './dist/maps/*',
     '.': { types: './types/index.d.ts', default: './dist/index.js' },
     './builder': { types: './types/builder/index.d.ts', default: './dist/builder.js' },
     './three': { types: './types/three/index.d.ts', default: './dist/three.js' },
@@ -136,6 +153,16 @@ for (const f of filesOf('src')) if (/\.(bin|json|pack)$/.test(f) && !told.includ
 mkdirSync(join(out, 'licenses'))
 for (const f of texts) copyFileSync(join(root, f), join(out, 'licenses', basename(f)))
 writeFileSync(join(out, 'THIRD_PARTY_NOTICES.txt'), notices(false))
+
+// Check the URLs that survived bundling, including shared chunks. Package data and licenses must travel with the code.
+for (const name of readdirSync(dist).filter(f => f.endsWith('.js'))) {
+  const code = readFileSync(join(dist, name), 'utf8')
+  for (const [, path] of code.matchAll(/new URL\(\s*["'`]([^"'`]+)["'`]\s*,\s*import\.meta\.url\s*\)/g)) {
+    const file = resolve(dist, path)
+    if (relative(out, file).startsWith('..') || !existsSync(file)) throw new Error(`${name} points outside the package or to a missing file: ${path}`)
+  }
+}
+if (!freeFiles(readFileSync(join(dist, 'data/motion-sources.txt'), 'utf8')).has('gait.json')) throw new Error('The export package has no CC0 row for gait.json.')
 
 const size = (dir: string): number => readdirSync(dir).reduce((n, f) => { const path = join(dir, f), s = statSync(path); if (s.isDirectory()) return n + size(path); console.log(`${(s.size / 1000).toFixed(0).padStart(6)} kB  ${relative(out, path)}`); return n + s.size }, 0)
 console.log(`${(size(out) / 1e6).toFixed(2)} MB in ${relative(root, out)}`)
