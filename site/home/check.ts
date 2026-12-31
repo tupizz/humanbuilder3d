@@ -1,6 +1,6 @@
 /**
- * node site/home/check.ts [<folder for photos>] : looks at the start of the built site, in dist or in the folder DIST, on phones and desks, and fails when
- * the name, the buttons or the cast are cut or lie over the face, the page is wider than its screen, the scene and the page differ in color, a tap or a key does not change the person at once,
+ * node site/home/check.ts [<folder for photos>] [<part of the names of the checks to run>] : looks at the start of the built site, in dist or in the folder DIST, on phones and desks, and fails when
+ * the name, the buttons or the cast are cut or lie over the face of the shortest or the tallest person, the page is wider than its screen, the scene and the page differ in color, a tap or a key does not change the person at once,
  * or somebody without JavaScript, without a scene or with an old address finds nothing.
  */
 import { mkdirSync } from 'node:fs'
@@ -40,6 +40,35 @@ const fits = () => {
   }
   if (document.documentElement.scrollWidth > innerWidth) found.push(`the page is ${document.documentElement.scrollWidth} wide`)
   return found
+}
+const ENDS = [['clara', 1.4], ['nilo', 2.08]] as const
+/** In the page, `share` of the way from the first screen to where the whole person stands: where the face is in the window, and what lies over it. */
+const faceOf = async (share: number) => {
+  scrollTo({ top: share * (document.querySelector<HTMLElement>('.panel')!.offsetHeight + innerHeight * 0.3), behavior: 'instant' })
+  await new Promise((next) => setTimeout(next, 700))
+  interface Bone { isBone?: boolean; name: string; matrixWorld: { elements: number[] } }
+  const { scene, camera } = (window as unknown as { PERSONVIEW: { stage: { scene: { traverse(what: (o: Bone) => void): void }; camera: { projectionMatrix: { elements: number[] }; matrixWorldInverse: { elements: number[] } } } } }).PERSONVIEW.stage
+  const by = (m: number[], [x, y, z, w]: number[]) => [0, 1, 2, 3].map((i) => m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12] * w)
+  const stage = document.querySelector('.stage canvas')!.getBoundingClientRect(), xs: number[] = [], ys: number[] = [], over: string[] = []
+  // from under the chin to the hairline, and from ear to ear
+  scene.traverse((o) => {
+    if (!o.isBone || o.name !== 'head') return
+    const [x, y, z] = o.matrixWorld.elements.slice(12, 15)
+    for (const [a, b] of [[-0.09, -0.04], [0.09, 0.2]]) {
+      const [px, py, , w] = by(camera.projectionMatrix.elements, by(camera.matrixWorldInverse.elements, [x + a, y + b, z, 1]))
+      xs.push(stage.left + (0.5 + px / w / 2) * stage.width)
+      ys.push(stage.top + (0.5 - py / w / 2) * stage.height)
+    }
+  })
+  const face = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+  if (!xs.length) over.push('there is no head')
+  if (face[0] < 0 || face[1] < 0 || face[2] > innerWidth || face[3] > innerHeight) over.push(`the face leaves the window: ${face.map(Math.round)}`)
+  for (const e of document.querySelectorAll('.bar > *, .bar nav > *, .acts a, .panel, .cast, .failed:not([hidden]), .home section, .home .film')) {
+    const b = e.getBoundingClientRect()
+    if (e.contains(document.querySelector('.stage')) || !b.width || getComputedStyle(e).visibility === 'hidden') continue
+    if (b.left < face[2] && b.right > face[0] && b.top < face[3] && b.bottom > face[1]) over.push(`${e.className || e.textContent!.trim()} lies over the face`)
+  }
+  return { face, over }
 }
 /** The colors of a picture at two places: beside the name and in the middle of its first letter. */
 async function colors(page: Page, places: [number, number][]): Promise<string[]> {
@@ -162,6 +191,25 @@ const tasks: [string, () => Promise<void>][] = [
     await photo(page, `${width}x${height}${path.replace('/', '-')}-below`)
     await context.close()
   }])),
+  // the shortest and the tallest that a person can be: at no place of the page does anything lie over the face, and nobody leaves the picture
+  ...SCREENS.filter(([width]) => width < 900).flatMap(([width, height]) => ENDS.map(([id, meters]): [string, () => Promise<void>] => [`${id} at ${meters} m, ${width}x${height}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height }, ...touch(width) }), page = await context.newPage(), where = `${id} at ${meters} m, ${width}x${height}`
+    await page.goto(`${server.base}/pt`)
+    await until(page)
+    await page.evaluate(`document.querySelector('#who-${id}').click()`)
+    await page.waitForFunction('!document.documentElement.classList.contains("changing")', undefined, { timeout: 60_000 })
+    await page.evaluate(`(() => { const height = document.querySelector('#height'); height.value = ${meters}; height.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    await page.waitForFunction((meters) => document.querySelector('.stage canvas')!.getAttribute('aria-label')!.replace(',', '.').includes(meters), meters.toFixed(2), { timeout: 60_000 })
+    const seen: string[] = []
+    for (const share of [0, 0.15, 0.3, 0.5, 0.75, 1]) {
+      const { face, over } = await page.evaluate(faceOf, share)
+      wrong.push(...over.map((f) => `${where}, ${share * 100} % down: ${f}`))
+      seen.push(face.map(Math.round).join(' '))
+      if (share === 0 || share === 1) await photo(page, `${meters.toFixed(2)}m-${width}x${height}${share ? '-below' : ''}`)
+    }
+    say(where, seen.join(' | '))
+    await context.close()
+  }])),
   ['keys', async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
     await page.goto(server.base)
@@ -208,7 +256,7 @@ const tasks: [string, () => Promise<void>][] = [
 ]
 try {
   // three at a time: more of them draw at once than one graphics card shows in time
-  const next = async () => { for (let task; (task = tasks.shift()); ) await task[1]().catch((why: Error) => wrong.push(`${task![0]}: ${why.message.split('\n')[0]}`)) }
+  const wanted = tasks.filter(([name]) => new RegExp(process.argv[3] ?? '').test(name)), next = async () => { for (let task; (task = wanted.shift()); ) await task[1]().catch((why: Error) => wrong.push(`${task![0]}: ${why.message.split('\n')[0]}`)) }
   await Promise.all([next(), next(), next()])
 } finally {
   await browser.close()
