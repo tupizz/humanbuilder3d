@@ -1,0 +1,146 @@
+# Export a character
+
+Save a [character sheet](character.md) as `person.json`.
+In a project with the package installed, run the following command with Node.js.
+The examples use Node 26.
+
+```sh
+npx --no-install humanbuilder3d-export person.json person.glb --size medium --expressions
+```
+
+From this repository, use `npm run export -- person.json person.glb --size medium --expressions`.
+The command runs locally in Node and needs no browser or graphics card.
+It writes the GLB, `person.credits.txt` and four JSON bone maps next to the GLB.
+Choose a fresh output name to keep previous exports.
+
+## Use the library
+
+```ts
+import { createCharacter } from 'humanbuilder3d'
+import { exportGLB } from 'humanbuilder3d/export'
+
+const character = createCharacter({
+  person: { seed: 41, age: 36 },
+  mood: { name: 'smile', strength: 0.6 },
+  move: { name: 'walk', speed: 1.2 },
+})
+const { glb, credits, maps } = await exportGLB(character, {
+  size: 'medium',
+  expressions: true,
+})
+```
+
+The function accepts the character object or its JSON text.
+It returns the GLB as a `Uint8Array`, the credits as text and one map per program.
+In a browser, serve the package's data files and licences with its modules.
+The exporter builds the meshes on the calling thread, so a web worker is a good place to call it.
+Show `CharacterError.message` as text, since it can quote the file.
+
+| Option | Command | Result |
+| --- | --- | --- |
+| `size` | `--size close`, `medium` or `far` | The studio's three levels of detail, with smaller textures at each step. Defaults to `close`. |
+| `expressions` | `--expressions` | Adds 52 ARKit controls and sets their initial weights from the mood. By default the mesh holds the expression. |
+| `pose` | `--pose stand` or `armsUp` | Initial pose and a short clip of the same name. Defaults to `stand`. |
+| `moves` | `--moves walk` or `--moves none` | Extra clips, separated by commas. Defaults to every eligible move. Use `[]` for no extras. |
+
+The sheet's move always counts as a request, even with `--moves none`.
+For a still character, leave `move` out of the sheet and request no extras.
+The file uses metres, Y up and +Z forward.
+The left hand is on the +X side.
+
+## Play a clip
+
+Select `walk` in the destination's animation player and turn on looping.
+The clip has one full stride in place, sampled at 60 Hz.
+Its `extras.metres` gives the distance to move the character forward over one loop.
+The opening and closing poses match.
+Select the clip named after the initial pose to return to it.
+
+The exporter checks the data files listed by each move against the [source table](SOURCES.md#which-data-file-comes-from-which-source).
+It accepts CC0 curves and keeps unknown terms out.
+The walk uses only `gait.json`.
+It bypasses the recorded starts and stops and never reads the CMU curves.
+A request for `run` or `crouch` fails before writing any files.
+The CMU terms prohibit reselling motion data even after conversion, and a glTF animation track contains converted data.
+Stairs need a flight in the scene and have no standalone move in the sheet.
+For a new eligible command in `MOVES`, the exporter records the first four seconds.
+
+Keep the credits with the model when you distribute it.
+The GLB carries the notices for the adapted MHR body and GNM Head.
+The companion file includes the Apache 2.0 terms, the tongue credit and the source acknowledgements.
+
+## Connect the skeleton
+
+Each JSON key names a destination slot and its value names a joint in the GLB.
+The same maps are available from `boneMaps()` in `humanbuilder3d/export` and as `humanbuilder3d/maps/godot.json` and its siblings.
+The maps describe names only.
+Use the destination's rest pose tools to align another rig's axes and limb angles.
+
+| Program | File | Steps |
+| --- | --- | --- |
+| Blender | `person.blender.json` | Import the GLB through File > Import > glTF 2.0. Select the armature and choose the action in the Action Editor. A script that expects `.L` and `.R` can look up each source bone by the corresponding key. |
+| Godot | `person.godot.json` | Open Advanced Import Settings and select the skeleton. Under Retarget, create a BoneMap with SkeletonProfileHumanoid. Fill its slots from the JSON, reimport, then play the clip in AnimationPlayer. |
+| Unity | `person.unity.json` | Import through a glTF importer that exposes a skinned hierarchy. Build a Humanoid avatar, assign HumanBodyBones slots from the map, then check the T-pose in Configure. |
+| Unreal | `person.unreal.json` | Import a skeletal mesh. In an IK Rig, set the pelvis as retarget root and build chains using the UE4 mannequin names in the map. Align the poses in IK Retargeter. |
+
+Godot can set up the map in a script.
+
+```gdscript
+var slots = JSON.parse_string(FileAccess.get_file_as_string("res://person.godot.json"))
+var map = BoneMap.new()
+map.profile = SkeletonProfileHumanoid.new()
+for slot in slots:
+    map.set_skeleton_bone_name(slot, slots[slot])
+ResourceSaver.save(map, "res://person.tres")
+```
+
+Assign `person.tres` as the BoneMap in the import settings.
+Keep helpers and twist bones in the skeleton even when a target has no slot for them.
+
+## What changes in the picture
+
+Skin pigment, creases and facial hair use vertex colors.
+PNG textures carry skin detail, the iris, hair coverage and the weave.
+The exported material uses ordinary metallic-roughness shading.
+The eye has a painted reflection, hair cards keep a fixed orientation, and the cloth keeps the folds of the initial pose.
+Close up, you can see less depth in the eyes, less light through the skin, changes in curls and fewer small folds when an arm moves.
+
+The face stores its target names in `meshes[].extras.targetNames`.
+If an importer separates the face by material, drive the same target on each part.
+Use `eyeBlinkLeft` and `eyeBlinkRight` for the lids and `jawOpen` to move the chin, lower teeth and tongue together.
+When driving the jaw bone directly, leave `jawOpen` at zero to avoid applying the movement twice.
+
+## Reproduce the checks
+
+Run the integration test to build a disposable package, remove the three CMU data files and compare the API and command output byte for byte.
+The picture checks need Playwright and Chromium.
+Install the Khronos validator in the scratch folder and generate the fixtures.
+
+```sh
+node tools/export/package.ts
+npm install --prefix out/validator --ignore-scripts --no-audit --no-fund --save-exact gltf-validator@2.0.0-dev.3.10
+node tools/export/verify.ts
+node tools/export/photos.ts
+node tools/export/photos.ts close-editable:blink close-editable:jaw
+node tools/export/photos.ts sample-01:stand sample-02:stand sample-03:stand sample-04:stand
+node tools/export/photos.ts sample-05:stand sample-06:stand sample-07:stand sample-08:stand
+```
+
+Pass eight sheet paths to `verify.ts` to substitute a cast for the eight varied samples.
+Use `cast-01:stand` through `cast-08:stand` for those pictures.
+The other twelve seeds are drawn independently.
+The tools write validation reports, paired studio pictures and joint references under `out/pr`.
+The left image is the page's figure and the right image is the GLB loaded by three.js.
+Use a clean proof folder for each run.
+
+With Blender 4.5 LTS and Godot 4.5 on the path, run the import checks from the repository root.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/export/blender.py -- out/pr
+godot --path tools/export/godot --script check.gd -- "$PWD/out/pr"
+```
+
+Godot needs a display to take the pictures.
+The scripts import each GLB, render the poses with camera references and write per-joint distances in millimetres to `blender.json` and `godot.json`.
+They report an error for a difference over 1 mm.
+The Godot check also binds a native arm animation through the humanoid map and measures how far the hand moves.
