@@ -5,7 +5,7 @@ import { SHOE_VERTICES } from '../body/shoe.ts'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes/levels.ts'
 import { PATTERNS, type PatternName } from '../character/lists.ts'
-import { shoeAnchors, type Layer } from '../clothes/footwear.ts'
+import { resizeShoes, type Layer } from '../clothes/footwear.ts'
 import { legOpening, neckBones, neckFold } from '../clothes/finish.ts'
 import { separate, underShorts } from '../clothes/bend.ts'
 import { grainOf, grainPlanes } from '../clothes/grain.ts'
@@ -329,24 +329,26 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton, wear: Wardrobe) {
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.bind(skeleton, new THREE.Matrix4())
-  let feet: Layer['from']
-  const fit = (from: NonNullable<Layer['from']>, original: Float32Array, now: Float32Array, offset?: Float32Array) => {
-    const p = position.array as Float32Array
-    p.set(rest)
-    everyShare(from, (v, b, w) => {
-      for (let j = b * 3; j < b * 3 + 3; j++) p[v * 3 + j % 3] += w * (now[j] - original[j] + (offset?.[j] ?? 0))
-    })
+  const p = position.array as Float32Array
+  const update = () => {
     vertexNormals(p, layer.lists[0], normal.array as Float32Array<ArrayBuffer>)
     position.needsUpdate = normal.needsUpdate = true
   }
   return {
     mesh, show: stack.show,
     follow(offset: Float32Array, original: Float32Array, now: Float32Array) {
-      if (layer.from) fit(layer.from, original, now, offset)
+      if (!layer.from) return
+      p.set(rest)
+      everyShare(layer.from, (v, b, w) => {
+        for (let j = b * 3; j < b * 3 + 3; j++) p[v * 3 + j % 3] += w * (now[j] - original[j] + offset[j])
+      })
+      update()
     },
     reshape(original: Float32Array, now: Float32Array) {
       // Shoes hold their shape in a pose. Only the cut changes their size.
-      if (layer.slot === 'shoes') fit(feet ??= shoeAnchors(rest, original), original, now)
+      if (layer.slot !== 'shoes') return
+      resizeShoes(rest, original, now, p)
+      update()
     },
     dispose() { geometry.dispose() },
   }
