@@ -1,8 +1,8 @@
 /** What people do besides going from place to place: crouch, lift and pick up. Fetched when somebody first does it. */
 import { LIMITS, localRotations, type Angles, type Arm } from '../../body/joints.ts'
-import { forward } from '../../body/pose.ts'
+import { forward, type Pose } from '../../body/pose.ts'
 import { axisAngle, inverse, mul, rotate, rx, rz, type Quat } from '../../body/quat.ts'
-import { bone } from '../../body/skeleton.ts'
+import { bone, BONES } from '../../body/skeleton.ts'
 import { clamp, mix } from '../../person/person.ts'
 import type { Vec3 } from '../../person/vec.ts'
 import type { FootShape } from '../feet.ts'
@@ -36,6 +36,7 @@ const ON_SHOULDER = 0.8
 const SHORTEST = 25
 /** how often the wrist is placed again for the way the hand really turned */
 const ROUNDS = 4
+const DRAPED = BONES.flatMap((name, i) => /^(index|middle|ring|pinky)_0/.test(name) ? [i] : [])
 
 /** Who does it, and how they stand as they begin. */
 export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; walk: Gait; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn; lifts: Lifts }
@@ -200,6 +201,25 @@ export class Doing {
   private wristOf(hold: Hold, side: Side): { at: Vec3; turn: Quat } {
     const h = handFrame(this.rig, side), turn = turnOf(h, hold.along, hold.out), on = rotate(turn, [0, 1, 2].map((k) => h.d[k] * 0.62 * h.palm - h.u[k] * PALM * h.palm) as Vec3)
     return { at: [0, 1, 2].map((k) => hold.palm[k] - on[k]) as Vec3, turn }
+  }
+
+  /** While the knee straightens, contact can move from one phalanx to the next
+   * in a tick. Once the feet take over, leave from the last actual bend. */
+  easeFingers(solved: Solved, previous: Pose, dt: number, leaving: Pose | undefined, elapsed: number): Solved {
+    const release = smooth(elapsed / 0.2)
+    if (leaving && release === 1) return solved
+    const { pose } = solved, limit = 270 * deg * dt, threshold = Math.cos(limit / 2)
+    let changed = false
+    for (const k of DRAPED) {
+      const from = previous.rotations[k], goal = pose.rotations[k]
+      const to = leaving ? turned(leaving.rotations[k], goal, release) : goal
+      const dot = Math.abs(from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3])
+      if (dot < threshold) pose.rotations[k] = turned(from, to, limit / (2 * Math.acos(dot)))
+      else if (leaving) pose.rotations[k] = to
+      else continue
+      changed = true
+    }
+    return changed ? { ...solved, world: forward(this.rig.rest, pose) } : solved
   }
   /** Brings the palms to what they hold: the elbow from two bones, back and down, then forearm and wrist until the palm lies as asked. */
   grip(solved: Solved, holds: Partial<Record<Side, Hold>>): Solved {
