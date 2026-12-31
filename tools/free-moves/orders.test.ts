@@ -81,3 +81,14 @@ test('interrupting a broad wave with a new gesture does not drop the hand in one
   mind.do('talk', {})
   expect(Math.hypot(...sub(ticks(mind, 1)[wrist], up))).toBeLessThan(0.08)
 })
+
+test('a point behind turns before the reach', async () => {
+  const { shared } = from()
+  await shared.bring('gesture')
+  const mind = new Mind(p, m, {}, shared)
+  mind.do('point', { to: [0, 1.3, -4] })
+  const early = ticks(mind, 38)
+  for (const side of ['l', 'r']) expect(early[bone('hand_' + side)][1]).toBeLessThan(0.67 * p.height)
+  ticks(mind, 400)
+  expect(Math.cos(mind.facing)).toBeLessThan(-0.98)
+})

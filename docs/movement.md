@@ -557,7 +557,9 @@ Microsoft Rocketbox is the source of the two greetings, the presentation reach a
 The reduction in `tools/free-moves/reduce.ts` keeps the upper arm direction, axial rotation, elbow, forearm and wrist in the frame of the chest.
 It keeps neither bone lengths nor a body.
 For pointing we redirect the presentation towards the target and solve the wrist against the line from the first to the third joint of the index finger.
-The hand starts 200 ms after the target is given to the gaze controller.
+The hand starts 420 ms after the target is given to the gaze controller.
+At 200 ms one subject started turning the head in the same tick as the shoulder.
+The gaze controller has its own reaction time, which rises with age.
 The engine owns the gait, floor contact, joint limits and clearance.
 See [the source record](SOURCES.md#microsoft-rocketbox-arm-angles) for the licence and checksums.
 

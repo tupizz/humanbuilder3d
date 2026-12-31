@@ -25,3 +25,14 @@ test.each([[13, 0, 96], [0, 18, 114], [8, 2, 34]])('the talking hands and the fr
     if (i >= tick - 5) for (const depths of check(frame.world)) expect(depths, 'tick ' + i).toEqual({ skin: 0, shirt: 0, trousers: 0 })
   }
 }, 30000)
+
+test.each([[4, 8, 160], [5, 4, 476]])('the lowering wrist clears the hem on body %i', (index, n, tick) => {
+  const p = sample[index], body = figure(p), check = sensor(body)
+  const one = move(createRig(body.measures), p, here)
+  for (let i = 0; i <= tick + 5; i++) {
+    if (i === 12 + n * 3) one.command(index === 4 ? { action: 'wave', width: 0 } : { action: 'wave', speed: 1.31 })
+    if (i === 346) one.command({ action: 'stop' })
+    const frame = one.advance(1 / 60, { breath: { depth: 1, phase: (i / 240 + index / 24) % 1 } })
+    if (i >= tick - 5) for (const depths of check(frame.world)) expect(depths, 'tick ' + i).toEqual({ skin: 0, shirt: 0, trousers: 0 })
+  }
+}, 30000)

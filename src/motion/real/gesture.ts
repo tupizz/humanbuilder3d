@@ -11,7 +11,7 @@ import { lerp, normalize, sub, type Vec3 } from '../../person/vec.ts'
 import type { Frame } from '../mover.ts'
 import { centreOfMass, type Rig } from '../solver.ts'
 import { wristAngles } from './hand.ts'
-import { deg, gentle, SIDES, smooth, type Side } from './legs.ts'
+import { deg, gentle, SIDES, smooth, wrap, type Side } from './legs.ts'
 
 /** Tenths of a degree, left then right. */
 export const channels = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation'] as const
@@ -74,6 +74,17 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm) {
 export function gesture(rig: Rig, seed: number, library: Take[], request: Request) {
   const takes = library.filter(t => t.kind === request.action)
   if (!takes.length) throw new Error('No take for ' + request.action)
+  // Retiming and redirecting a take can make a joint move faster than any of the inputs.
+  // Compare with both arms across the whole action, before mirroring or narrowing a wave.
+  const fastest: Arm = {}
+  for (const take of takes) for (let i = 1; i < take.rows.length; i++) {
+    for (let j = 0; j < 2 * channels.length; j++) {
+      const k = channels[j % channels.length]
+      const speed = Math.abs(take.rows[i][j] - take.rows[i - 1][j]) * deg * take.fps / 10
+      fastest[k] = Math.max(fastest[k] ?? 0, speed)
+    }
+  }
+  let previous: Partial<Record<Side, Arm>> = {}
   const rng = createRng(seed, 'gesture.takes'), clock = createRng(76, 'gesture.turn')
   const bag: Take[] = []
   let last: Take | undefined
@@ -89,8 +100,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   const speaking = () => request.action !== 'talk' || request.turn === undefined || turn % 2 === request.turn
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
   let walking = false, time = 0
-  const releaseTime = () => walking ? 2.2 : 0.7
-  const delay = request.action === 'point' ? 0.2 : 0
+  const releaseTime = () => walking ? 3.25 : 0.7
+  const delay = request.action === 'point' ? 0.42 : 0
   return {
     get take() { return active() ? take.id : undefined },
     get done() { return released >= releaseTime() },
@@ -112,6 +123,11 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         base = put(rig, input, hands)
       }
       if (released >= 0.7) return base
+      if (request.action === 'point' && !side) {
+        const [x, , z] = request.to()
+        const heading = Math.atan2(x - base.com[0], z - base.com[2])
+        if (Math.abs(wrap(heading - base.heading)) > 1.15) return base
+      }
       elapsed += dt
       const gap = request.action === 'wave' ? 1.25 : 0.15
       if (request.action !== 'point' && elapsed >= duration + gap && released < 0) {
@@ -120,7 +136,10 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         if (speaking()) take = next()
         duration = length()
       }
-      if (!active() || elapsed <= delay) return base
+      if (!active() || elapsed <= delay) {
+        previous = {}
+        return base
+      }
       const t = elapsed - delay, point = request.action === 'point'
       if (request.action === 'point') {
         const p = request.to()
@@ -155,13 +174,18 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
             const raised = smooth((goal.flex! + goal.abd! - 30 * deg) / (110 * deg))
             goal.flex! -= 67 * deg * small * raised
             goal.elbow! += 52 * deg * small * raised
-            goal.abd! *= 1 - 0.42 * small * raised
-            goal.rot! -= 28 * deg * small * raised
+            goal.abd = Math.max(goal.abd! * (1 - 0.36 * small * raised), small * 20 * deg)
+            goal.rot! -= 38 * deg * small * raised
           }
         }
-        for (const k of Object.keys(goal) as (keyof Arm)[]) arm[k] = bound(k, mix(rest[k] ?? 0, goal[k]!, weight(link(k))))
+        for (const k of Object.keys(goal) as (keyof Arm)[]) {
+          const desired = bound(k, mix(rest[k] ?? 0, goal[k]!, weight(link(k))))
+          const last = previous[s]?.[k] ?? rest[k] ?? 0, by = (fastest[k] || Infinity) * dt * 1.45
+          arm[k] = clamp(desired, last - by, last + by)
+        }
         arms[s] = arm
       }
+      previous = arms
       return put(rig, base, arms, point ? weight(0.1) : 0)
     },
   }

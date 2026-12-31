@@ -222,6 +222,11 @@ class Someone implements Moving {
     this.begin()
     if (c.action === 'wave' && c.speed !== undefined) this.people!.command({ action: 'walk', speed: c.speed })
     else if (c.action !== 'wave' || this.current.state !== 'walk') this.people!.command({ action: 'stop' })
+    if (c.action === 'point') {
+      const [x, , z] = c.to(), f = this.current
+      const heading = Math.atan2(x - f.com[0], z - f.com[2])
+      if (Math.abs(wrap(heading - f.heading)) > 1.15) this.people!.command({ action: 'turn', heading })
+    }
     this.pending = undefined
     if (this.play) this.following = play
     else this.play = play
