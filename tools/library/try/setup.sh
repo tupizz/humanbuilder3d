@@ -23,7 +23,7 @@ one() { cd "$to/$1" && npm install --no-audit --no-fund --prefer-offline && case
   *) npm run build;;
   esac; }
 jobs=
-for p in vite cdn range snippets examples/vite examples/own-lights examples/react-three-fiber examples/next examples/html; do (one $p) > "$to/shots/$(basename $p)-$(dirname $p | tr -dc a-z).log" 2>&1 & jobs="$jobs $p:$!"; done
+for p in vite cdn range snippets examples/vite examples/builder examples/own-lights examples/react-three-fiber examples/next examples/html; do (one $p) > "$to/shots/$(basename $p)-$(dirname $p | tr -dc a-z).log" 2>&1 & jobs="$jobs $p:$!"; done
 (cd "$repo" && npx vite build --outDir "$to/page" --emptyOutDir) > "$to/shots/page.log" 2>&1 & jobs="$jobs page:$!"
 bad=0; for j in $jobs; do wait "${j#*:}" && echo "${j%%:*} is ready" || { bad=1; echo "${j%%:*} failed: see its .log in $to/shots" >&2; }; done
 exit $bad

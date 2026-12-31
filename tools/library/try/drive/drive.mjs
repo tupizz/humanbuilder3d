@@ -153,12 +153,13 @@ extra.examples = async (browser) => {
   const E = P + 'examples/', dev = (name, port, ...args) => () => run(E + name, 'npx', [...args, String(port)], port), kinds = {
     'vite-dev': [4901, dev('vite', 4901, 'vite', '--strictPort', '--port')], 'vite-build': [4902, () => files(E + 'vite/dist', 4902)], 'own-lights-dev': [4903, dev('own-lights', 4903, 'vite', '--strictPort', '--port')], 'own-lights-build': [4904, () => files(E + 'own-lights/dist', 4904)],
     'react-three-fiber-dev': [4905, dev('react-three-fiber', 4905, 'vite', '--strictPort', '--port')], 'react-three-fiber-build': [4906, () => files(E + 'react-three-fiber/dist', 4906)], 'next-dev': [4907, dev('next', 4907, 'next', 'dev', '-p')], 'next-build': [4908, dev('next', 4908, 'next', 'start', '-p')], html: [4909, dev('html', 4909, 'serve', '.', '-l')],
+    'builder-dev': [4910, dev('builder', 4910, 'vite', '--strictPort', '--port')], 'builder-build': [4911, () => files(E + 'builder/dist', 4911)], 'react-builder': [4912, () => files(E + 'react-three-fiber/dist', 4912), 'builder.html'],
   }, out = {}
   // next build and next dev share a folder, so the built one is served first
-  await inTurn(3, ['next-build', 'vite-dev', 'vite-build', 'own-lights-dev', 'own-lights-build', 'react-three-fiber-dev', 'react-three-fiber-build', 'html', 'next-dev'], async (_, name) => {
-    const [port, start] = kinds[name]; let end, page
+  await inTurn(3, ['next-build', 'vite-dev', 'vite-build', 'own-lights-dev', 'own-lights-build', 'react-three-fiber-dev', 'react-three-fiber-build', 'html', 'next-dev', 'builder-dev', 'builder-build', 'react-builder'], async (_, name) => {
+    const [port, start, path = ''] = kinds[name]; let end, page
     try {
-      end = await start(); page = await browser.newPage({ viewport: { width: 900, height: 700 } }); const heard = listening(page); await page.goto(`http://localhost:${port}/`)
+      end = await start(); page = await browser.newPage({ viewport: { width: 900, height: 700 } }); const heard = listening(page); await page.goto(`http://localhost:${port}/${path}`)
       const shot = () => page.locator('canvas').first().screenshot(); await page.locator('canvas').first().waitFor(); await page.waitForTimeout(6000)
       const one = await shot(); await page.waitForTimeout(1500); const two = await shot(); await page.waitForTimeout(2500); writeFileSync(`${P}shots/example-${name}.png`, await shot()); out[name] = { moves: !one.equals(two), heard: bad(heard) }
     } catch (e) { out[name] = { FAILED: e.message.slice(0, 300) } } finally { await page?.close(); end?.() }
