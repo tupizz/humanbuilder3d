@@ -1,13 +1,13 @@
-/** node src/builder/waist.ts compares the bodies received by the two real renderers, before animation and without clothing. */
+/** node tools/builder/waist.ts compares the bodies received by the two real renderers, before animation and without clothing. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { readSkin } from '../body/skin.ts'
-import { section } from '../body/tape.ts'
-import { changePerson, createCharacter, personOf, weigh, weightLimits } from '../index.ts'
-import { targets } from '../person/targets.ts'
+import { readSkin } from '../../src/body/skin.ts'
+import { section } from '../../src/body/tape.ts'
+import { changePerson, createCharacter, personOf, weigh, weightLimits } from '../../src/index.ts'
+import { targets } from '../../src/person/targets.ts'
 
 const skin = await readSkin(readFileSync('src/body/data/person-2.bin'))
 const original = createCharacter({ person: { seed: 808, sex: 1, height: 2.08, fat: 0.42, muscle: 24 } })
@@ -89,7 +89,7 @@ try {
     if (kg === 179) assert.deepEqual(waist, direct)
   }
   await page.evaluate('editor.dispose()')
-  const report = { command: 'node src/builder/waist.ts', commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+  const report = { command: 'node tools/builder/waist.ts', commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     chromium: browser.version(), units: 'metres and kilograms', method: 'Horizontal section of each body mesh at waist height, in bind pose. Full skin triangle index, no garments.', original, limits, direct, cases }
   writeFileSync('out/pr/waist.json', JSON.stringify(report, null, 2) + '\n')
 } finally {

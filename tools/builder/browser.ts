@@ -1,11 +1,11 @@
-/** node src/builder/browser.ts [demo|pair|legacy|example|react] [built folder or React project]. Run from the repository root. */
+/** node tools/builder/browser.ts [demo|pair|legacy|example|react] [built folder or React project]. Run from the repository root. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { serve } from '../../site/serve.ts'
-import { createCharacter, fromLink, readCharacter, toLink, writeCharacter } from '../index.ts'
+import { createCharacter, fromLink, readCharacter, toLink, writeCharacter } from '../../src/index.ts'
 
 const [, , which = 'demo', built] = process.argv
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
@@ -271,6 +271,6 @@ try {
   if (film) await page.video()!.saveAs('out/raw/builder.webm')
   await browser.close()
   await site.close()
-  writeFileSync(`out/pr/${which}.json`, JSON.stringify({ commit, command: `node src/builder/browser.ts ${which}${built ? ' <folder>' : ''}`,
+  writeFileSync(`out/pr/${which}.json`, JSON.stringify({ commit, command: `node tools/builder/browser.ts ${which}${built ? ' <folder>' : ''}`,
     chromium: browser.version(), viewport, touch: true, film: !!film, observations, errors }, null, 2))
 }
