@@ -46,7 +46,7 @@ They are worked out seen or not until they have gone over to it from the pose th
 
 ## What the lighter versions leave out
 
-From the reduced version on, teeth, gums and tongue are left out, because the mouth is shut; far away the lashes and the wet edge of the eye go too, and blinks stop.
+Teeth, gums and tongue are drawn only while the lips are apart; far away the lashes and the wet edge of the eye go too, and blinks stop.
 
 The cloth turned in at the hems is only drawn near, and the band round the neck not from far away.
 Thinned together with the outer cloth, the turned-in cloth came through as dark notches.

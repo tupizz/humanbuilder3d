@@ -8,6 +8,8 @@ export type Turn = { yaw: number; pitch: number }
 export type Look = { head: Turn & { roll: number }; eyes: [Turn, Turn]; shut: number }
 /** What there is to look at, in the space of the resting head. */
 export type Sight = { viewer?: V3; finger?: V3 }
+/** What an expression asks of the eyes: how the head is held, how far beside the viewer they would rather look, in degrees, and whether to blink now. */
+export type Feels = { head: Look['head']; aside: Turn; blink: boolean }
 export type Face = { eyes: readonly [V3, V3]; pivot: V3 }
 
 const TICK = 1 / 240, DEG = 180 / Math.PI
@@ -20,7 +22,7 @@ export function turned([x, y, z]: V3, { yaw, pitch, roll = 0 }: Turn & { roll?: 
   const [y2, z2] = [y1 * Math.cos(b) - z * Math.sin(b), y1 * Math.sin(b) + z * Math.cos(b)]
   return [x1 * Math.cos(a) + z2 * Math.sin(a), y2, z2 * Math.cos(a) - x1 * Math.sin(a)]
 }
-function unturned([x, y, z]: V3, { yaw, pitch, roll }: Look['head']): V3 {
+export function unturned([x, y, z]: V3, { yaw, pitch, roll }: Look['head']): V3 {
   const [a, b, c] = [-yaw / DEG, pitch / DEG, -roll / DEG]
   const [x1, z1] = [x * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - x * Math.sin(a)]
   const [y2, z2] = [y * Math.cos(b) - z1 * Math.sin(b), y * Math.sin(b) + z1 * Math.cos(b)]
@@ -64,7 +66,7 @@ export function createGaze(seed: number, face: Face, old = 0) {
   }
 
   /** With nothing in hand: some seconds with the viewer, then a moment elsewhere. */
-  function wander(viewer: V3 | undefined): Turn & { far: number } {
+  function wander(viewer: V3 | undefined, aside: Turn | undefined): Turn & { far: number } {
     if (now >= turnOver) {
       onViewer = !onViewer
       turnOver = now + (onViewer ? clamp(3.3 + 0.7 * rest.normal(), 1.8, 4.8) : rest.range(0.7, 2.3))
@@ -78,10 +80,10 @@ export function createGaze(seed: number, face: Face, old = 0) {
       else place = { yaw: place.yaw + rest.range(-4, 4), pitch: place.pitch + rest.range(-3, 3) }
     }
     const to = viewer && towards(between, viewer), near = to && Math.abs(to.yaw) < 40 ? to : { yaw: 0, pitch: 0, far: 2 }
-    return { yaw: near.yaw + place.yaw, pitch: near.pitch + place.pitch, far: onViewer ? near.far : 1.5 }
+    return { yaw: near.yaw + place.yaw + (aside?.yaw ?? 0), pitch: near.pitch + place.pitch + (aside?.pitch ?? 0), far: onViewer ? near.far : 1.5 }
   }
 
-  function tick(sight: Sight) {
+  function tick(sight: Sight, felt: Feels | undefined) {
     now += TICK
     if (sight.finger) {
       if (!finger) (seen = now), (bored = now + follow.range(4, 7)), (before = undefined)
@@ -110,7 +112,7 @@ export function createGaze(seed: number, face: Face, old = 0) {
         ;(onViewer = true), (turnOver = glance + 1), (nextPoint = now)
       }
     } else {
-      goal = wander(sight.viewer)
+      goal = wander(sight.viewer, felt?.aside)
       speed.yaw = speed.pitch = 0
       before = undefined
     }
@@ -143,11 +145,12 @@ export function createGaze(seed: number, face: Face, old = 0) {
     if (now >= nextBlink) startBlink()
   }
 
-  function settle() {
+  function settle(felt: Feels | undefined) {
     const wave = (i: number, size: number) => size * Math.sin(waves[i][0] * now + waves[i][1])
     look.head.yaw = neck.yaw + wave(0, 0.35) + wave(1, 0.2)
     look.head.pitch = neck.pitch + wave(2, 0.25) + wave(3, 0.15)
     look.head.roll = -0.1 * neck.yaw + wave(4, 0.25) + wave(5, 0.15)
+    if (felt) for (const k of ['yaw', 'pitch', 'roll'] as const) look.head[k] += felt.head[k]
     const point = turned([0, 0, line.far], line).map((v, k) => v + between[k]) as V3
     face.eyes.forEach((eye, i) => {
       const at = turned(eye.map((v, k) => v - face.pivot[k]) as V3, look.head).map((v, k) => v + face.pivot[k])
@@ -161,13 +164,15 @@ export function createGaze(seed: number, face: Face, old = 0) {
 
   return {
     /** The face after `delta` seconds. The object is used again by the next call. */
-    advance(delta: number, sight: Sight): Look {
+    advance(delta: number, sight: Sight, felt?: Feels): Look {
+      // one that is on its way does not begin again
+      if (felt?.blink && now - blinkStart > 0.6 * slow) startBlink()
       spare += delta
       while (spare >= TICK - 1e-9) {
-        tick(sight)
+        tick(sight, felt)
         spare -= TICK
       }
-      return settle()
+      return settle(felt)
     },
   }
 }

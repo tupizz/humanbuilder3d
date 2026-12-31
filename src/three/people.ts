@@ -9,10 +9,12 @@ import { forward } from '../body/pose.ts'
 import { inverse, rotate } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import { createGaze, type Gaze } from '../head/gaze.ts'
+import { MOODS, type MoodName } from '../head/moods.ts'
 import type { Person } from '../person/person.ts'
 import type { Vec3 as Point } from '../person/vec.ts'
 import { colorCloth, coloursOf } from '../render/cloth.ts'
 import { hairSpec } from '../hair/spec.ts'
+import { createFeelings, type Bring } from '../viewer/person/feelings.ts'
 import { figure, replace, type Figure, type Left } from '../viewer/person/figure.ts'
 import type { Near } from '../worker/near.ts'
 import { turnHead } from '../viewer/person/presence.ts'
@@ -61,6 +63,8 @@ export interface AddOptions extends Spot {
 }
 /** A place, somebody with an `at`, or an object of the scene. */
 export type Look = Target | THREE.Object3D
+/** What a face can show, from ease to tiredness. */
+export type Mood = 'calm' | 'smile' | 'grin' | 'laugh' | 'attention' | 'doubt' | 'worry' | 'tired'
 type Args<P> = Record<never, never> extends P ? [how?: P] : [how: P]
 
 /** What somebody was asked to become; `stop` ends the making of it when a newer wish comes. */
@@ -72,6 +76,7 @@ const HEAD = bone('head'), LONGEST = 5, KEPT = 3, isPerson = (who: PersonOptions
 /** What only `People` may do with a human. */
 const hidden = new WeakMap<Human, Body>()
 interface Body {
+  feel(mood: MoodName | null, amount: number): void
   readonly built: Built
   /** whether their clothes know how to move */
   readonly knows: boolean
@@ -93,7 +98,7 @@ interface Body {
   end(): void
 }
 
-let make!: (id: string, first: Ready, spot: Spot, from: Shared) => Human
+let make!: (id: string, first: Ready, spot: Spot, from: Shared, bring: Bring) => Human
 
 /** Somebody in the scene. `people.add` makes them. */
 export class Human {
@@ -115,8 +120,9 @@ export class Human {
   }
 
   static {
-    make = (id, first, spot, from) => {
+    make = (id, first, spot, from, bring) => {
       const human = new Human(id), here = new THREE.Vector3()
+      const feelings = createFeelings(bring, (why) => console.error(`"${id}" cannot move their face:`, why))
       let shown: Figure, dressed: Built, gaze: Gaze | undefined, rest: Point[], knows = false, handed = false
       /** the bones they were made on, while others are shown */
       let bones: Point[] | undefined
@@ -132,6 +138,7 @@ export class Human {
         get knows() { return knows },
         get free() { return free() },
         get exact() { return !bones },
+        feel: feelings.feel,
         empty: (then, signal) => new Promise((yes, no) => {
           const does = () => {
             signal.removeEventListener('abort', leaves)
@@ -152,7 +159,7 @@ export class Human {
           return shown.handOver()
         },
         wear({ person, clothes, built, figure: next, taught }) {
-          const old = shown, was = human.mind, same = handed && was.person.seed === person.seed
+          const old = shown, was = human.mind, still = was?.person.seed === person.seed, same = handed && still
           // clothes that were handed over go on as they moved before
           if (!same) knows = false
           human.taught = knows ? Promise.resolve() : taught
@@ -164,7 +171,9 @@ export class Human {
           const { head, measures } = built.whole
           rest = measures.rest as Point[]
           bones = undefined
-          if (!same) gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
+          if (!still) gaze = createGaze(person.seed, { eyes: [head.eyes[0], head.eyes[1]], pivot: [0, head.origin[1] - 0.01, head.origin[2] - 0.022] }, Math.max(0, person.age - 40) / 40)
+          // whoever was prepared was made without knowing what this face does
+          if (still && !same) next.goOn(old.face)
           shown = next
           dressed = built
           settle()
@@ -177,6 +186,7 @@ export class Human {
             human.object.add(next.object)
           }
           handed = false
+          feelings.wear(next, person, built.whole)
           body.draw(1, 0, undefined)
         },
         dye(clothes) {
@@ -200,13 +210,14 @@ export class Human {
           // the gaze thinks in the space of the resting head
           const seen = (at?: Vec3) => { if (!at) return undefined; const p = human.mind.inside(at); return rotate(back, [p[0] - from[0], p[1] - from[1], p[2] - from[2]]).map((v, k) => v + rest[HEAD][k]) as Point }
           const target = human.watched, at = target && (target instanceof THREE.Object3D ? (target.getWorldPosition(here).toArray() as Vec3) : placeOf(target)), viewer = camera && (camera.getWorldPosition(here).toArray() as Vec3)
-          const look = gaze!.advance(seconds, { viewer: seen(viewer), finger: seen(at) })
+          const look = gaze!.advance(seconds, { viewer: seen(viewer), finger: seen(at) }, feelings.advance(seconds))
           shown.pose({ ...pose, rotations: turnHead(pose.rotations, look.head) }, { belly: breath, ribs: breath })
           shown.look(look)
           shown.object.position.y = bones ? liftOf(bones, rest, pose) : 0
         },
         end() {
           human.removed = true
+          feelings.end()
           turn()
           human.mind.end()
           human.object.removeFromParent()
@@ -276,6 +287,18 @@ export class Human {
     }
     this.watched = at ?? undefined
   }
+  /**
+   * Shows on their face how they feel, from there on: `'calm'`, `'smile'`, `'grin'`, `'laugh'`, `'attention'`, `'doubt'`, `'worry'` or `'tired'`, from 0 to 1 strong. `null` gives the face back its rest.
+   * Their mouth is fitted for it once they are near, away from the page, which takes about a second, and again when their body changes meanwhile.
+   * Whoever is less than 560 pixels of the screen tall rests their face, and takes the feeling up again above 620. That is from head to feet, with what the picture cuts off.
+   * @example ana.feel('laugh', 0.8)
+   */
+  feel(mood: Mood | null, amount = 1): void {
+    void this.living
+    if (mood !== null && !Object.hasOwn(MOODS, mood)) throw new TypeError(`Nobody can feel "${String(mood)}". There are ${Object.keys(MOODS).join(', ')}, and null.`)
+    if (!(amount >= 0 && amount <= 1)) throw new TypeError(`How strong is a number from 0 to 1, and got ${String(amount)}.`)
+    hidden.get(this)!.feel(mood, amount)
+  }
   /** Puts them somewhere else at once, standing. Not with something in their hands: that has to be put down first. */
   place(spot: Spot): void { this.living.place({ at: spot.at ?? this.at, facing: spot.facing ?? this.facing }) }
   /** Stops walking and stands. */
@@ -287,8 +310,13 @@ function dye({ object }: Figure, person: Person, clothes: Clothes): void {
   for (const [i, part] of (['shirt', 'trousers'] as const).entries()) if (cloth[i]) colorCloth(cloth[i].material as THREE.MeshPhysicalNodeMaterial, clothes[part] ?? drawn[part])
 }
 
-/** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. */
-async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, onto?: { knows: boolean; left(): Left; puts(make: () => Ready): Promise<Ready> }): Promise<Ready> {
+interface Prepared {
+  onto?: { knows: boolean; left(): Left; puts(make: () => Ready): Promise<Ready> }
+  expected?: boolean
+  wants?(wanted: () => void): void
+}
+/** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. Whoever is only `expected` comes after all that somebody waits for, and `wants` is told how to say that they are waited for after all. */
+async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, { onto, expected, wants }: Prepared = {}): Promise<Ready> {
   // what the workers say before there is a figure is kept for it: one that takes the place of another may have to wait for empty hands
   let shown: Figure | undefined, hangs: Hung | undefined, blinks: Lids | undefined, moved: Moves | undefined, learnt = Promise.resolve(), dropped = false, done!: () => void, lie!: () => void
   const taught = new Promise<void>((yes) => (done = yes)), hung = new Promise<void>((yes) => (lie = yes))
@@ -320,7 +348,8 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
       lie()
       done()
     },
-  })
+  }, { expected })
+  wants?.(order.wanted)
   const stop = () => order.forget(), stopped = () => {
     order.forget()
     lie()
@@ -365,6 +394,8 @@ export class People {
   private readonly camera?: THREE.Camera
   /** Who was prepared and not yet used, the oldest first. */
   private readonly kept = new Map<string, Promise<Ready>>()
+  /** how to say that somebody waits for them now */
+  private readonly wants = new WeakMap<Promise<Ready>, () => void>()
   private readonly all = new Map<string, Human>()
   private readonly changes = new WeakMap<Human, Wish>()
   /** who is changed at once, whether the worker has still to be told how they are now, and whether it is answering */
@@ -432,7 +463,7 @@ export class People {
     }
     let human: Human
     try {
-      human = make(id, next, options, this.shop.movement)
+      human = make(id, next, options, this.shop.movement, this.shop.feel)
     } catch (error) {
       next.figure.dispose()
       throw error
@@ -466,7 +497,11 @@ export class People {
       let ready = this.kept.get(key)
       // asked for again, they are the last to go
       this.kept.delete(key)
-      ready ??= this.finish(prepared(this.shop, person, clothes, until), scene, sooner, until, (part, share) => tell(key, part, share))
+      if (!ready) {
+        let wanted = () => {}
+        ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, wants: (own) => void (wanted = own) }), scene, sooner, until, (part, share) => tell(key, part, share))
+        this.wants.set(ready, wanted)
+      }
       this.kept.set(key, ready)
       ready.catch(() => this.kept.get(key) === ready && this.kept.delete(key))
       for (const [old, one] of this.kept) {
@@ -542,7 +577,7 @@ export class People {
           wear(next)
           return next
         }, wish.stop.signal)
-        await prepared(this.shop, wish.person, wish.clothes, wish.stop.signal, { knows: body.knows, left: () => body.handOver(), puts })
+        await prepared(this.shop, wish.person, wish.clothes, wish.stop.signal, { onto: { knows: body.knows, left: () => body.handOver(), puts } })
       } else {
         const next = await this.ready(wish.person, wish.clothes, wish.stop.signal)
         await body.empty(() => wear(next), wish.stop.signal).catch((why) => {
@@ -623,7 +658,10 @@ export class People {
   private async ready(person: Person, clothes: Clothes, signal?: AbortSignal): Promise<Ready> {
     const key = keyOf(person, clothes), kept = this.kept.get(key)
     this.kept.delete(key)
-    if (kept) return kept
+    if (kept) {
+      this.wants.get(kept)?.()
+      return kept
+    }
     const next = await prepared(this.shop, person, clothes, signal)
     await next.hung
     if (signal?.aborted) {

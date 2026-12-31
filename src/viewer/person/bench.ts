@@ -22,10 +22,11 @@ let covered = true
 
 type Tell = (part: Progress['part'], share: number) => void
 
-async function stood(person: Person, painted: boolean, tell: Tell = () => {}): Promise<Stood> {
+/** `wants` is told how to say that somebody waits for them after all. */
+async function stood(person: Person, painted: boolean, { expected, wants, tell = () => {} }: { expected: boolean; wants(wanted: () => void): void; tell?: Tell }): Promise<Stood> {
   let shown: Figure | undefined, taught!: () => void
   const all = new Promise<void>((yes) => (taught = yes))
-  const built = await make(person, {
+  const order = make(person, {
     lids(lids) {
       shown!.learn(lids)
       if (painted) taught()
@@ -36,7 +37,9 @@ async function stood(person: Person, painted: boolean, tell: Tell = () => {}): P
     },
     // the clothes are fitted in every picture then, and look the same
     untaught: () => taught(),
-  }, painted).built
+  }, { painted, expected })
+  wants(order.wanted)
+  const built = await order.built
   shown = figure(built)
   if (covered && !painted) shown.prepare()
   covered = false
@@ -61,12 +64,24 @@ function seat(key: string, one: Promise<Stood>): void {
   }
 }
 
-/** Makes sure somebody is ready or on the way. */
-export function call(person: Person, painted = false, tell?: Tell): Promise<Stood> {
-  const key = keyOf(person, painted), one = bench.get(key) ?? stood(person, painted, tell)
+/** how to say that somebody waits for whoever was only expected */
+const wants = new WeakMap<Promise<Stood>, () => void>()
+function find(person: Person, painted: boolean, expected: boolean, tell?: Tell): Promise<Stood> {
+  const key = keyOf(person, painted)
+  let one = bench.get(key)
+  if (!one) {
+    let wanted = () => {}
+    one = stood(person, painted, { expected, wants: (own) => void (wanted = own), tell })
+    wants.set(one, wanted)
+  } else if (!expected) wants.get(one)?.()
   seat(key, one)
   return one
 }
+
+/** Makes sure somebody is ready or on the way, for whoever waits for them. */
+export const call = (person: Person, painted = false, tell?: Tell): Promise<Stood> => find(person, painted, false, tell)
+/** The same for somebody who may be asked for next: all that anybody waits for goes first. */
+export const expects = (person: Person): Promise<Stood> => find(person, false, true)
 
 /** Takes somebody from the bench, to stand on the stage from now on. */
 export async function take(person: Person, painted = false): Promise<Stood> {
@@ -77,8 +92,12 @@ export async function take(person: Person, painted = false): Promise<Stood> {
   return { built, figure }
 }
 
+/** how somebody looks whom nobody sees */
+const AHEAD: Parameters<Figure['look']>[0] = { head: { yaw: 0, pitch: 0, roll: 0 }, eyes: [{ yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0 }], shut: 0 }
 /** They leave the stage as they were made, and may come back to it. */
 export function leave(stood: Stood, painted = false): void {
   stood.figure.object.removeFromParent()
+  stood.figure.express({}, 0, { forehead: 0, frown: 0, eyes: 0, cheeks: 0 })
+  stood.figure.look(AHEAD)
   seat(keyOf(stood.built.person, painted), Promise.resolve(stood))
 }

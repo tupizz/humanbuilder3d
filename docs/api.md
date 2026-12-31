@@ -279,6 +279,20 @@ Eyes and head follow a target. `null` gives them back to the person.
 look(at: Look | null): void;
 ```
 
+#### human.feel
+
+Shows on their face how they feel, from there on: `'calm'`, `'smile'`, `'grin'`, `'laugh'`, `'attention'`, `'doubt'`, `'worry'` or `'tired'`, from 0 to 1 strong. `null` gives the face back its rest.
+Their mouth is fitted for it once they are near, away from the page, which takes about a second, and again when their body changes meanwhile.
+Whoever is less than 560 pixels of the screen tall rests their face, and takes the feeling up again above 620. That is from head to feet, with what the picture cuts off.
+
+```ts signature
+feel(mood: Mood | null, amount?: number): void;
+```
+
+```ts
+ana.feel('laugh', 0.8)
+```
+
 #### human.place
 
 Puts them somewhere else at once, standing. Not with something in their hands: that has to be put down first.
@@ -391,6 +405,14 @@ A place, somebody with an `at`, or an object of the scene.
 
 ```ts signature
 type Look = Target | THREE.Object3D;
+```
+
+### Mood
+
+What a face can show, from ease to tiredness.
+
+```ts signature
+type Mood = 'calm' | 'smile' | 'grin' | 'laugh' | 'attention' | 'doubt' | 'worry' | 'tired';
 ```
 
 ## What people do

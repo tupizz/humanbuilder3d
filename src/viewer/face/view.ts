@@ -53,8 +53,8 @@ export const view: View = {
       failed: (why) => panel.replaceChildren(`${say('O rosto não carregou')} (${why}).`),
     })
     // Read by src/viewer/face/shots.ts to report times and sizes.
-    Object.assign(window, { FACE: Object.assign(actor.report, { stage, store, life: actor.sight }) })
-    const sync = faceControls({ store, panel })
+    Object.assign(window, { FACE: Object.assign(actor.report, { stage, store, life: actor.sight, feel: actor.feel, settle: actor.settle }) })
+    const sync = faceControls({ store, panel, feel: actor.feel })
     const unsubscribe = store.subscribe((person) => {
       actor.ask(inRange(person))
       sync(person)

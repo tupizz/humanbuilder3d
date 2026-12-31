@@ -34,7 +34,7 @@ export function createStore(): PersonStore {
     clearTimeout(pending)
     pending = window.setTimeout(() => {
       const query = new URLSearchParams(toQuery(person))
-      for (const key of ['gl', 't', 'view', 'pose', 'az', 'focus', 'v', 'do', 'measure']) if (extra.has(key)) query.set(key, extra.get(key)!)
+      for (const key of ['gl', 't', 'view', 'pose', 'az', 'focus', 'v', 'do', 'mood', 'force', 'measure']) if (extra.has(key)) query.set(key, extra.get(key)!)
       const lang = new URLSearchParams(location.search).get('lang')
       if (lang) query.set('lang', lang)
       history.replaceState(null, '', `?${query}`)

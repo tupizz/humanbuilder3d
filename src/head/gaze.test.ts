@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createGaze, type Look, type Sight } from './gaze.ts'
+import { createGaze, type Feels, type Look, type Sight } from './gaze.ts'
 import type { V3 } from './math.ts'
 
 const face = { eyes: [[0.032, 1.62, 0.09], [-0.032, 1.62, 0.09]] as [V3, V3], pivot: [0, 1.58, 0] as V3 }
@@ -105,5 +105,37 @@ describe('a face that looks', () => {
         expect(eye.pitch).toBeGreaterThanOrEqual(-34)
       }
     }
+  })
+
+  describe('with an expression', () => {
+    const held = { yaw: 0, pitch: 0, roll: 0 }, play = (seed: number, felt: (t: number) => Feels | undefined, sight = alone) => {
+      const gaze = createGaze(seed, face), looks: (Look & { t: number })[] = []
+      for (let i = 1; i <= 6 * 120; i++) { const { head, eyes: [l, r], shut } = gaze.advance(1 / 120, sight(), felt(i / 120)); looks.push({ t: i / 120, head: { ...head }, eyes: [{ ...l }, { ...r }], shut }) }
+      return looks
+    }
+    it('one that asks for nothing changes nothing', () => expect(play(4, () => ({ head: held, aside: { yaw: 0, pitch: 0 }, blink: false }))).toEqual(play(4, () => undefined)))
+
+    it('the head is held differently and the eyes stay on what they look at', () => {
+      const plain = play(4, () => undefined), bent = play(4, () => ({ head: { yaw: -4, pitch: 3, roll: 5 }, aside: { yaw: 0, pitch: 0 }, blink: false }))
+      bent.forEach((l, i) => {
+        expect(l.head.roll - plain[i].head.roll).toBeCloseTo(5, 6)
+        expect(Math.abs(sideways(l) - sideways(plain[i]))).toBeLessThan(1.5)
+      })
+    })
+
+    it('a blink falls into the turn of the eyes, and not where a finger is followed', () => {
+      let fresh = 0
+      for (const seed of people) {
+        const looks = play(seed, (t) => ({ head: held, aside: t < 2 ? { yaw: 0, pitch: 0 } : { yaw: 12, pitch: 0 }, blink: Math.abs(t - 2) < 1e-9 })), at = looks.findIndex((l) => l.t >= 2)
+        const shut = (from: number, to: number) => looks.slice(at + from, at + to).some((l) => l.shut > 0.5)
+        // whoever blinked a moment ago does not blink twice
+        expect(shut(-72, 48)).toBe(true)
+        fresh += +shut(0, 48)
+        expect(sideways(looks[at + 60]) - sideways(looks[at - 1])).toBeGreaterThan(6)
+      }
+      expect(fresh).toBeGreaterThan(people.length / 2)
+      const finger = () => ({ viewer, finger: [0, 1.62, 0.4] as V3 }), after = (looks: Look[]) => sideways(looks[400])
+      expect(after(play(3, () => ({ head: held, aside: { yaw: 12, pitch: 0 }, blink: false }), finger))).toBeCloseTo(after(play(3, () => undefined, finger)), 6)
+    })
   })
 })

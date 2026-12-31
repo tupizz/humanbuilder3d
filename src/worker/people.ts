@@ -38,8 +38,8 @@ export type Lap = ReturnType<typeof lap>
 export interface Hung { pose: Pose; clothes: Float32Array }
 /** What a second worker needs of somebody to answer at once how they would look a little different. */
 export type Wearing = Pick<Made, 'person' | 'whole' | 'hair' | 'outfit'>
-/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. `fit` asks for the clothes of somebody almost as light and almost as heavy as they can be, once nobody waits for a person; with `now` a finger is waiting for them, and they come first. `sure` is how much of the ends counts, 0 to 1: they come in while somebody is looking. `feels` asks for the inside of the mouth of somebody who moves their face. */
-export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean } | { forget: number } | { hold: Wearing } | { fit: Person; id: number; now?: boolean } | { ends: Ends } | { near: Person; id: number; sure: number } | { feels: Person; at: Placed; id: number }
+/** `curves` are the addresses of the movement, when they are not beside this file. `painted` clothes cost nothing: they are a colour on the skin. `follows` opens the files of a worker that only answers `near`. `helper` leads to a worker that was told `helps`: it paints the hair and cuts the clothes, which are the same for everybody, while this one opens its files. `alone` says that there is no such worker after all. `fit` asks for the clothes of somebody almost as light and almost as heavy as they can be, once nobody waits for a person; with `now` a finger is waiting for them, and they come first. `sure` is how much of the ends counts, 0 to 1: they come in while somebody is looking. `feels` asks for the inside of the mouth of somebody who moves their face. Nobody waits yet for a person who is only `expected`, until they are `wanted`. */
+export type Asked = { files: Record<FileName, string>; curves?: Record<CurveFile, string>; follows?: boolean; helper?: MessagePort } | { helps: MessagePort } | { alone: true } | { make: Person; id: number; painted?: boolean; expected?: boolean } | { wanted: number } | { forget: number } | { hold: Wearing } | { fit: Person; id: number; now?: boolean } | { ends: Ends } | { near: Person; id: number; sure: number } | { feels: Person; at: Placed; id: number }
 /** `loaded` is the share of the files that has come, 0 to 1. `untaught` is said in place of `moves` when the movement could not be had. */
 export type Answer = { fixed: Fixed } | { atlas: Mips } | { levels: Onto[] } | { loaded: number } | { holds: true } | { id: number; near: Near } | { id: number; made: Made } | { id: number; hung: Hung } | { id: number; lids: Lids } | { muscles: Muscles } | { id: number; mouth: WornMouth } | { id: number; moves: Moves } | { id: number; untaught: true } | { id: number; lap: Lap } | { id: number; ends: Ends } | { id?: number; error: string }
 
@@ -120,23 +120,23 @@ async function open(files: Record<FileName, string>, follows = false, helper?: M
 }
 
 let shop: ReturnType<typeof open> | undefined
-const people: { id: number; person: Person; painted?: boolean }[] = [], later: { id: number; made: Pick<Made, 'person' | 'whole' | 'outfit'>; step: 'hung' | 'lids' | 'moves' | 'lap'; lay?: ReturnType<typeof lying> }[] = [], fits: { id: number; people: Person[]; done: Fitted[]; now?: boolean }[] = [], gone = new Set<number>(), feeling: { id: number; person: Person; at: Placed }[] = []
+const people: { id: number; person: Person; painted?: boolean; expected?: boolean }[] = [], later: { id: number; made: Pick<Made, 'person' | 'whole' | 'outfit'>; step: 'hung' | 'lids' | 'moves' | 'lap'; lay?: ReturnType<typeof lying> }[] = [], fits: { id: number; people: Person[]; done: Fitted[]; now?: boolean }[] = [], gone = new Set<number>(), feeling: { id: number; person: Person; at: Placed }[] = []
 let toldMuscles = false
 const breathe = () => new Promise((next) => setTimeout(next))
 let busy = false
 let given: Shared | undefined
 const movement = () => given ?? shared()
 
-/** Somebody new always comes first, but for the clothes of the one before, who cannot be shown until they hang, and for what a finger waits for; how lids and clothes move is learnt when nobody waits. */
+/** Somebody who is waited for comes first, but for the clothes of the one before, who cannot be shown until they hang, and for what a finger waits for. Then the mouth of somebody who stands there, whoever is only expected, and at last, when nobody waits, how lids and clothes move. */
 async function work(): Promise<void> {
   if (busy || !shop) return
   busy = true
   try {
     const { body, base, plan, folds, cut, told } = await shop
     for (;;) {
-      const feels = later[0]?.step === 'hung' || people.length || fits.some(({ now }) => now) ? undefined : feeling.shift()
+      const feels = later[0]?.step === 'hung' || fits.some(({ now }) => now) || people.some(({ expected }) => !expected) ? undefined : feeling.shift()
       if (feels) {
-        // whoever waits for somebody new does not wait for a mouth as well; the moves are the same for everybody, and are told before the first who needs them
+        // they are on the stage and were asked to smile, or it would have been forgotten. The moves are the same for everybody, and are told before the first who needs them
         if (!toldMuscles) { const all = muscles(base, plan); toldMuscles = true; answer({ muscles: all }, all) }
         try {
           const mouth = mouthOf(base, plan, feels.person, feels.at)
@@ -147,7 +147,7 @@ async function work(): Promise<void> {
         await breathe()
         continue
       }
-      const hangs = later[0]?.step === 'hung', fit = hangs ? undefined : (fits.find(({ now }) => now) ?? (people.length ? undefined : fits[0])), next = hangs || fit ? undefined : people.shift()
+      const hangs = later[0]?.step === 'hung', fit = hangs ? undefined : (fits.find(({ now }) => now) ?? (people.length ? undefined : fits[0])), next = hangs || fit ? undefined : people.splice(Math.max(0, people.findIndex(({ expected }) => !expected)), 1)[0]
       if (fit) {
         const person = fit.people[fit.done.length], shape = shapeWhole(body, base, plan, person)
         fit.done.push(fitted(person, shape, outfit(await cut(), shape.body, shape.measures)))
@@ -252,8 +252,14 @@ self.onmessage = ({ data }: MessageEvent<Asked>) => {
     paint()
     return
   } else if ('forget' in data) {
+    const mouth = feeling.findIndex((one) => one.id === data.forget)
+    if (mouth >= 0) return void feeling.splice(mouth, 1)
     if (people.some((p) => p.id === data.forget)) people.splice(people.findIndex((p) => p.id === data.forget), 1)
     else if (later.some((l) => l.id === data.forget)) gone.add(data.forget)
+    return
+  } else if ('wanted' in data) {
+    const one = people.find(({ id }) => id === data.wanted)
+    if (one) one.expected = false
     return
   } else if ('fit' in data) {
     const one: (typeof fits)[number] = fits.find(({ id }) => id === data.id) ?? { id: data.id, people: endsOf(data.fit), done: [] }
@@ -263,6 +269,6 @@ self.onmessage = ({ data }: MessageEvent<Asked>) => {
     one.now ||= data.now
     fits.push(one)
   } else if ('feels' in data) feeling.push({ id: data.id, person: data.feels, at: data.at })
-  else people.push({ id: data.id, person: data.make, painted: data.painted })
+  else people.push({ id: data.id, person: data.make, painted: data.painted, expected: data.expected })
   work().catch(() => {})
 }
