@@ -75,3 +75,10 @@ it('an expression that came with the address is still there after another person
   expect(fromLink(place.search).person.seed).toBe(store.get().seed)
   expect(wishOf(new URLSearchParams(place.search))).toEqual({ mood: 'laugh', amount: 0.8 })
 })
+
+it('a character edited in the studio opens in the same studio on reload', () => {
+  const { store, address } = open('?studio=1&view=face&s=4')
+  store.set({ age: 42 })
+  expect(new URLSearchParams(address()).get('studio')).toBe('1')
+  expect(fromLink(address()).person.age).toBe(42)
+})

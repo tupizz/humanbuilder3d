@@ -113,7 +113,13 @@ test('somebody who laughs goes on laughing in the body that was prepared for the
 })
 
 test('no mouth is fitted for somebody who is far away or out of the picture, until they are near and seen', { timeout: 240_000 }, async () => {
-  const { all, ana, made } = await somebody(), said = (what: string) => made.flatMap(({ said }) => said).filter((one) => one.what === what).length
+  const { all, ana, made } = await somebody()
+  // what is asked counts, for the answer may come long after
+  let asked = 0
+  for (const { worker } of made) {
+    const send = worker.postMessage.bind(worker) as (message: object, transfer?: Transferable[]) => void
+    worker.postMessage = ((message: object, transfer?: Transferable[]) => { asked += Number('feels' in message); send(message, transfer) }) as Worker['postMessage']
+  }
   const scene = new THREE.Scene().add(all.object), renderer = { getDrawingBufferSize: (to: THREE.Vector2) => to.set(1200, 900), getRenderTarget: () => null }, camera = new THREE.PerspectiveCamera(30, 4 / 3, 0.1, 100)
   /** what three.js asks of them in a picture */
   const picture = (away: number, aside = 0) => {
@@ -126,14 +132,22 @@ test('no mouth is fitted for somebody who is far away or out of the picture, unt
     ana.object.traverse((o) => { if (o instanceof THREE.LOD) o.update(camera) })
     if (!aside) ana.object.traverse((o) => { if (o instanceof THREE.Mesh) o.onBeforeRender(renderer as never, scene, camera, o.geometry, o.material as THREE.Material, null as never) })
   }
-  const pictures = async (away: number, aside?: number) => { for (let i = 0; i < 12; i++) picture(away, aside); await new Promise((next) => setTimeout(next, 1200)); picture(away, aside) }
+  const pictures = (away: number, aside?: number) => { for (let i = 0; i < 12; i++) picture(away, aside) }
   // asked before the first picture was taken
   ana.feel('laugh')
-  await pictures(3, 40)
-  expect(said('mouth'), 'out of the picture').toBe(0)
-  await pictures(14)
-  await pictures(14)
-  expect(said('mouth'), 'small in it').toBe(0)
-  await until(() => { picture(3); return said('mouth') === 1 })
+  pictures(3, 40)
+  expect(asked, 'out of the picture').toBe(0)
+  // their clothes learn to move meanwhile, which works them out once more and is nobody's look
+  await ana.ready
+  pictures(3, 40)
+  expect(asked, 'out of the picture, with clothes that have learnt').toBe(0)
+  await all.change(ana, { weight: 80 })
+  await ana.ready
+  pictures(3, 40)
+  expect(asked, 'out of the picture, in another body').toBe(0)
+  pictures(14)
+  expect(asked, 'small in it').toBe(0)
+  pictures(3)
+  expect(asked, 'near and seen').toBe(1)
   all.dispose()
 })

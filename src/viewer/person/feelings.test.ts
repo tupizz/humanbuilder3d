@@ -134,7 +134,7 @@ it('makes whom somebody waits for, then the last mouth when the ones before it w
   orders[0].forget()
   orders[1].forget()
   // somebody asked for them after all
-  sure.wanted()
+  sure.wanted(true)
   expect((await orders[2].feeling).mouth.parts.upper.positions.length).toBeGreaterThan(1000)
   expect(made.flatMap(({ said }) => said).filter(({ what }) => what === 'mouth').length).toBe(1)
   const [expected, wanted, added] = await Promise.all([maybe, sure, last].map(({ came }) => came)), order = made.flatMap(({ said }) => said).filter(({ what }) => what === 'mouth' || what === 'made').map(({ what, id }) => (what === 'mouth' ? what : id))

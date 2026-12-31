@@ -62,12 +62,30 @@ writeFileSync(join(dist, 'data/motion-sources.txt'), readFileSync(join(root, 'do
 chmodSync(join(dist, 'export-cli.js'), 0o755)
 mkdirSync(join(dist, 'maps'))
 for (const [key, map] of Object.entries(boneMaps())) writeFileSync(join(dist, 'maps', key + '.json'), JSON.stringify(map, null, 2) + '\n')
+// Keep the editor out of the engine graph and reuse the exact engine files in the package.
+await make({ builder: 'src/builder/index.ts' }, false, {
+  name: 'builder',
+  resolveId(id, importer) {
+    if (!importer?.includes('/src/builder/')) return
+    if (id === '../index.ts') return { id: './index.js', external: true }
+    if (id === '../three/index.ts') return { id: './three.js', external: true }
+  },
+})
+await make({ cast: 'src/character/cast/index.ts' }, false)
 for (const f of readdirSync(dist)) if (f.startsWith('worker') && /\bfrom\s*["']/.test(readFileSync(join(dist, f), 'utf8').slice(-2000))) throw new Error('the worker must stand alone')
 
 // ---- types: only the files that the entries reach
 const types = join(out, 'types')
 execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/library/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
 execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(root, 'tools/export/tsconfig.json'), '--outDir', types], { stdio: 'inherit' })
+// Extend the public entry points for this build only. Other writers may add entries to the shared config.
+const editorConfig = join(out, 'builder.tsconfig.json')
+writeFileSync(editorConfig, JSON.stringify({
+  extends: join(root, 'tools/library/tsconfig.json'), files: [join(root, 'src/builder/index.ts')], include: [],
+  compilerOptions: { typeRoots: [join(root, 'node_modules/@types'), join(root, 'node_modules')] },
+}))
+execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', editorConfig, '--outDir', types], { stdio: 'inherit' })
+rmSync(editorConfig)
 const kept = new Set<string>(), reach = (file: string) => {
   if (kept.has(file)) return
   kept.add(file)
@@ -80,6 +98,8 @@ reach(join(types, 'early.d.ts'))
 reach(join(types, 'three/index.d.ts'))
 reach(join(types, 'crowd/crowd.d.ts'))
 reach(join(types, 'export/index.d.ts'))
+reach(join(types, 'builder/index.d.ts'))
+reach(join(types, 'character/cast/index.d.ts'))
 const sweep = (dir: string) => {
   for (const f of readdirSync(dir)) {
     const path = join(dir, f)
@@ -93,6 +113,10 @@ sweep(types)
 // ---- for the editors of whoever writes a character by hand
 mkdirSync(join(out, 'schema'))
 writeFileSync(join(out, 'schema/character-1.json'), schemaText())
+// the cast once more as files, for whoever wants one of them to begin with
+const CAST = 'src/character/cast'
+mkdirSync(join(out, 'cast'))
+for (const f of readdirSync(join(root, CAST))) if (f.endsWith('.json')) copyFileSync(join(root, CAST, f), join(out, 'cast', f))
 
 // ---- what npm needs, taken from the one package.json
 const { name, version, description, keywords, repository, homepage, bugs, author, license, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
@@ -103,17 +127,20 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
     './export': { types: './types/export/index.d.ts', default: './dist/export.js' },
     './maps/*': './dist/maps/*',
     '.': { types: './types/index.d.ts', default: './dist/index.js' },
+    './builder': { types: './types/builder/index.d.ts', default: './dist/builder.js' },
     './three': { types: './types/three/index.d.ts', default: './dist/three.js' },
     './early': { types: './types/early.d.ts', default: './dist/early.js' },
     './crowd': { types: './types/crowd/crowd.d.ts', default: './dist/crowd.js' },
     './crowd/lists': { types: './types/crowd/lists.d.ts', default: './dist/crowd-lists.js' },
+    './cast': { types: './types/character/cast/index.d.ts', default: './dist/cast.js' },
+    './cast/*.json': './cast/*.json',
     './schema/*': './schema/*',
     './worker': './dist/worker.js',
     './data/*': './dist/data/*',
     './package.json': './package.json',
   },
   types: './types/index.d.ts', main: './dist/index.js', module: './dist/index.js',
-  files: ['dist', 'types', 'schema', 'licenses', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
+  files: ['dist', 'types', 'cast', 'schema', 'licenses', 'NOTICE', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt'],
   peerDependencies, peerDependenciesMeta,
 }, null, 2)}\n`)
 // the package has no docs folder, so its links lead to the repository
