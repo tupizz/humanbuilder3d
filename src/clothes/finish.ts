@@ -10,6 +10,9 @@ export const neckBones = ['neck_01', 'neck_02', 'head'].map(at)
 /** Weights in rest space survive skinning, including a turn as well as a nod. */
 export function neckFold({ shirt, long, rest }: Outfit) {
   const neck = rest[neckBones[0]], jaw = rest[neckBones[2]]
+  // The distance from the last neck joint to the skull varies independently of
+  // height. Leave room for the jaw on a short body with a long neck.
+  const excess = Math.max(0, jaw[1] - neck[1] - 0.067 - 0.05 * jaw[1])
   const band: number[] = []
   if (long) for (let v = 0; v < shirt.positions.length; v += 3) {
     const x = shirt.positions[v], y = shirt.positions[v + 1], z = shirt.positions[v + 2]
@@ -26,7 +29,8 @@ export function neckFold({ shirt, long, rest }: Outfit) {
     for (let i = 0; i < band.length; i += 4) {
       const v = band[i], amount = bow * band[i + 1]
       const ahead = smooth(0.004, 0.075, band[i + 3]) * smooth(-0.02, 0.055, band[i + 2] * x + band[i + 3] * z)
-      cloth[v + 1] -= amount * ahead * 0.032
+      const throat = band[i + 1] * smooth(0.018, 0.069, band[i + 3])
+      cloth[v + 1] -= amount * ahead * 0.032 + excess * throat * 1.24
       cloth[v + 2] += amount * ahead * 0.016 + turn * band[i + 1] * smooth(0.035, 0.081, band[i + 3]) * 0.003
       const dx = band[i + 2], dz = band[i + 3] - 0.012
       const nape = 0.006 * bow * smooth(0.055, -0.03, dz)
