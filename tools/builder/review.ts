@@ -146,8 +146,32 @@ try {
       await page.waitForFunction("window.SHOWN && !document.querySelector('#making')")
       const backend = await page.evaluate("!!window.FACE.stage.renderer.backend.isWebGLBackend")
       assert.ok(backend)
-      await shot(page, 'studio-gl')
-      observations.push({ viewport, backend: 'WebGL 2', path: new URL(page.url()).search })
+      // An opaque bottom sheet could hide the top of a WebGL canvas in Chromium.
+      // Compare the displayed forehead with the same frozen frame from the drawing buffer.
+      const frame = await page.evaluate(() => {
+        const { renderer, scene, camera } = (window as any).FACE.stage
+        renderer.setAnimationLoop(null)
+        renderer.render(scene, camera)
+        return renderer.domElement.toDataURL() as string
+      })
+      const screen = await shot(page, 'studio-gl')
+      const comparison = await page.evaluate(async (sources) => {
+        const rows = [220, 260, 283, 284, 285, 330]
+        const samples = await Promise.all(sources.map(async (src) => {
+          const image = new Image()
+          image.src = src
+          await image.decode()
+          const c = document.createElement('canvas')
+          c.width = innerWidth
+          c.height = innerHeight
+          const ctx = c.getContext('2d')!
+          ctx.drawImage(image, 0, 0, c.width, c.height)
+          return rows.map((y) => ctx.getImageData(195, y, 1, 1).data[0])
+        }))
+        return { rows, canvas: samples[0], screen: samples[1] }
+      }, [frame, 'data:image/png;base64,' + screen.toString('base64')])
+      observations.push({ viewport, backend: 'WebGL 2', path: new URL(page.url()).search, comparison })
+      assert.ok(comparison.canvas.every((value, i) => Math.abs(value - comparison.screen[i]) <= 3), JSON.stringify(comparison))
     }
     await page.close()
   }
