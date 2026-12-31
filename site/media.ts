@@ -38,12 +38,14 @@ async function cut(page: Page, few = false): Promise<Buffer> {
   await page.evaluate('STUDIO.ground()')
   return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)}, ${few})`) as string, 'base64')
 }
-const webp = (name: string, png: Buffer, quality = 82, finer = 1, edges = 95) => {
+/** `finer` times smaller than it was taken, with `edges` for the quality of what lets the ground through, and only the middle `wide` pixels of it. */
+const webp = (name: string, png: Buffer, quality = 82, finer = 1, edges = 95, wide?: number) => {
   const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), from = join(dir, 'a.png')
   writeFileSync(from, png)
   // a PNG says its size in its first bytes
-  const smaller = finer > 1 ? ['-resize', ...[16, 20].map((at) => String(png.readUInt32BE(at) / finer))] : []
-  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', ...smaller, '-alpha_q', String(edges), '-alpha_filter', 'best', from, '-o', join(out, name)])
+  const [width, height] = [16, 20].map((at) => png.readUInt32BE(at)), middle = wide ? ['-crop', (width - wide) / 2, 0, wide, height].map(String) : []
+  const smaller = finer > 1 ? ['-resize', ...[wide ?? width, height].map((size) => String(Math.round(size / finer)))] : []
+  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', ...middle, ...smaller, '-alpha_q', String(edges), '-alpha_filter', 'best', from, '-o', join(out, name)])
   rmSync(dir, { recursive: true })
 }
 /** Pictures of one width, one under the other. */
@@ -115,10 +117,13 @@ try {
       if (some.length && !some.includes(star)) continue
       const { id } = star, figure = await whole.evaluate(`STUDIO.star(${i})`) as object
       await whole.waitForTimeout(500)
-      webp(`cast-${id}.webp`, await cut(whole, true), 72, FINER, 100)
+      webp(`cast-${id}.webp`, await cut(whole, true), 60, 1680 / 660, 50)
       if (star === FIRST) writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
       await face.evaluate(`STUDIO.face(${i})`)
-      webp(`face-${id}.webp`, await cut(face, true), 70, FINER, 100)
+      const small = await cut(face, true)
+      webp(`face-${id}.webp`, small, 55, 2.5, 25)
+      // a phone has eight of them beside each other, each without the shoulders
+      webp(`face-${id}-narrow.webp`, small, 50, 2.5, 25, 450)
     }
     await whole.close()
     await face.close()

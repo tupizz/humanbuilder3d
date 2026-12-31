@@ -105,7 +105,7 @@ export function homePage(lang: Lang): string {
         </div>
         <div class="sheet">
           <div class="acts">${CAST.map((one) => `<a class="create of-${one.id}" href="${linkOf(one.character, lang).replaceAll('&', '&amp;')}">${w.create}</a>`).join('')}<a href="#use">${w.use}</a></div>
-          <fieldset class="cast"><legend class="said">${w.cast}</legend>${CAST.map((one) => `<label style="--own:${tonesOf(one.color).field}"><input class="said" type="radio" name="who" id="who-${one.id}" value="${one.id}" autocomplete="off"${one === FIRST ? ' checked' : ''} /><img src="/site/media/face-${one.id}.webp" alt="" width="450" height="260" /><span class="said">${escape(one.character.name!)}</span></label>`).join('')}</fieldset>
+          <fieldset class="cast"><legend class="said">${w.cast}</legend>${CAST.map((one) => `<label style="--own:${tonesOf(one.color).field}"><input class="said" type="radio" name="who" id="who-${one.id}" value="${one.id}" autocomplete="off"${one === FIRST ? ' checked' : ''} /><picture><source media="(max-width: 440px)" srcset="/site/media/face-${one.id}-narrow.webp" width="180" height="208" /><img src="/site/media/face-${one.id}.webp" alt="" width="360" height="208" /></picture><span class="said">${escape(one.character.name!)}</span></label>`).join('')}</fieldset>
           <div class="panel" role="group" aria-label="${w.change}" inert>
             ${slider('height', w.height, 1.4, 1.92, 0.01, person.height, `${number(person.height, 2)} m`)}
             ${slider('weight', w.weight, Math.ceil(light), Math.floor(heavy), 1, Math.round(weigh(person)), `${number(weigh(person), 0)} kg`)}

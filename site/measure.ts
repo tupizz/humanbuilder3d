@@ -125,7 +125,7 @@ try {
     }
     for (const [name, list] of [['first visit', firsts], ['second visit', seconds]] as const) {
       const m = (get: (v: (typeof firsts)[number]) => number) => median(list.map(get))
-      say(name, `| loading seen ${m((v) => v.first).toFixed(0)} ms | appears ${m((v) => v.appears).toFixed(0)} ms (${list.map((v) => v.appears.toFixed(0)).join(', ')})${process.env.VISITS ? ` | walks ${m((v) => v.walks).toFixed(0)} ms (${list.map((v) => v.walks.toFixed(0)).join(', ')})` : ''} | ${m((v) => v.mb).toFixed(2)} MB | parts end`, Object.keys(list[0].parts).map((p) => `${p} ${m((v) => v.parts[p])}`).join(', '), '| load', list.map((v) => v.load.toFixed(0)).join(', '))
+      say(name, `| loading seen ${m((v) => v.first).toFixed(0)} ms | appears ${m((v) => v.appears).toFixed(0)} ms (${list.map((v) => v.appears.toFixed(0)).join(', ')})${process.env.VISITS ? ` | walks ${m((v) => v.walks).toFixed(0)} ms (${list.map((v) => v.walks.toFixed(0)).join(', ')})` : ''} | ${m((v) => v.mb).toFixed(3)} MB | parts end`, Object.keys(list[0].parts).map((p) => `${p} ${m((v) => v.parts[p])}`).join(', '), '| load', list.map((v) => v.load.toFixed(0)).join(', '))
     }
   }
 } finally {

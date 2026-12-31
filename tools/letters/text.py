@@ -10,7 +10,8 @@ from fontTools.varLib.instancer import instantiateVariableFont
 path, to = sys.argv[1:3]
 font = instantiateVariableFont(TTFont(path), {'opsz': 16, 'wdth': 100, 'wght': 650})
 options = subset.Options()
-options.flavor, options.hinting, options.layout_features = 'woff2', False, ['kern', 'ccmp', 'locl', 'mark', 'tnum']
+# the distances between pairs of letters weigh more than a third of the file, and move nothing here by more than half a pixel
+options.flavor, options.hinting, options.layout_features = 'woff2', False, ['tnum']
 # who made it and under what license goes along
 options.name_IDs = [0, 1, 2, 13, 14]
 small = subset.Subsetter(options)

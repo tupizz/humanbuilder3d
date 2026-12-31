@@ -86,7 +86,7 @@ html:not(.moves) .panel { display: none; }
   .hero { --free: 76px; }
   .acts { right: var(--side); bottom: calc(100% + 12px); gap: 8px; }
   /* eight of them beside each other, each with all of their hair */
-  .cast img { bottom: 0; height: 88%; }
+  .cast img { bottom: -7%; height: 90%; }
   .acts a { flex: 1 1 auto; min-height: 52px; padding: 0 6px; font-size: clamp(12px, 3.8vw, 16px); }
 }
 @media (min-width: 700px) {
