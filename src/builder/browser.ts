@@ -185,6 +185,12 @@ try {
       assert.ok(character().person.age > 56)
       await shot('body')
       await tap('Face')
+      for (const label of ['Skin tone', 'Blush', 'Tan']) {
+        const slider = page.getByRole('slider', { name: label })
+        assert.match(await slider.getAttribute('aria-valuetext') ?? '', /%/)
+        assert.doesNotMatch(await slider.evaluate((node) => node.parentElement!.innerText), /%/)
+        assert.match(await slider.evaluate((node) => getComputedStyle(node).backgroundImage), /linear-gradient.*rgb/)
+      }
       await drag('Skin tone', 0.68)
       await shot('face')
       await tap('Hair')

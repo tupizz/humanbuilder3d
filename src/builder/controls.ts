@@ -1,4 +1,5 @@
 import { createCharacter, personOf, weigh, type Character } from '../index.ts'
+import { zoneColor } from '../skin/tone/tone.ts'
 import { catalog, editBody, palette, rangeOf, type Part } from './edit.ts'
 import { button, choices, element, icon, select } from './elements.ts'
 
@@ -27,6 +28,11 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
   function slider(key: string, read: () => number, change: (value: number) => Character, range: () => readonly number[], step: number, show: (n: number) => string) {
     const label = element('label', 'slider'), output = element('span', 'value'), input = element('input')
     input.type = 'range'
+    const pigment = key.startsWith('skin.') ? key.slice(5) : undefined
+    if (pigment) {
+      input.className = 'pigment'
+      output.hidden = true
+    }
     input.setAttribute('aria-label', say(key))
     label.append(element('span', '', say(key)), input, output)
     panel.append(label)
@@ -39,8 +45,19 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
       input.step = String(step)
       input.value = String(value)
       input.style.setProperty('--fill', `${100 * (value - min) / (max - min)}%`)
-      output.textContent = show(value)
-      input.setAttribute('aria-valuetext', output.textContent)
+      const text = show(value)
+      if (pigment) {
+        const { skin } = current().person
+        const swatch = (amount: number) => {
+          const rgb = zoneColor({ ...skin, [pigment]: amount }, 'face')
+          return `color(srgb-linear ${rgb.map((n) => n.toFixed(5)).join(' ')})`
+        }
+        // Sample the same nonlinear pigment curve used to paint the face.
+        const stops = Array.from({ length: 9 }, (_, i) => swatch(min + (max - min) * i / 8))
+        input.style.setProperty('--tones', `linear-gradient(to right,${stops.join(',')})`)
+        input.style.setProperty('--tone', swatch(value))
+      } else output.textContent = text
+      input.setAttribute('aria-valuetext', text)
     })
   }
 
