@@ -1,0 +1,158 @@
+import { bone } from '../body/skeleton.ts'
+import { rotate, rx, ry } from '../body/quat.ts'
+import type { CharacterMood } from '../character/character.ts'
+import { poser, type Base, type Expression } from '../head/base/face.ts'
+import { INNER, jawMoves } from '../head/base/mouth.ts'
+import { expressionOf, MOODS, type Mood } from '../head/moods.ts'
+import { smoothstep } from '../head/math.ts'
+import type { HairData } from '../hair/build.ts'
+import type { NeckPlan } from '../person/join.ts'
+import { vertexNormals } from '../person/part.ts'
+import type { Person } from '../person/person.ts'
+import { sub } from '../person/vec.ts'
+import { mouthOf, type Whole } from '../person/whole.ts'
+import { rootsOf } from '../render/faced.ts'
+import { ribbons, skinPaint } from './paint.ts'
+import type { Document, Surface } from './glb.ts'
+
+/** ARKit names use the wearer's left and right. A few controls combine several of the head's muscles. */
+function controls(): Record<string, Expression> {
+  const all: Record<string, Expression> = {
+    browInnerUp: { inner_brow_raiser_l: 1, inner_brow_raiser_r: 1 },
+    cheekPuff: { cheek_puff_l: 1, cheek_puff_r: 1 },
+    jawForward: { jaw_thrust: 1 }, jawLeft: { jaw_sideways_left: 1 }, jawRight: { jaw_sideways_right: 1 }, jawOpen: { jaw_drop: 1 },
+    mouthClose: { lips_toward: 1 }, mouthLeft: { mouth_left: 1 }, mouthRight: { mouth_right: 1 },
+    mouthFunnel: { lip_funneler_lb: 1, lip_funneler_lt: 1, lip_funneler_rb: 1, lip_funneler_rt: 1 },
+    mouthPucker: { lip_pucker_l: 1, lip_pucker_r: 1 },
+    mouthRollLower: { lip_suck_lb: 1, lip_suck_rb: 1 }, mouthRollUpper: { lip_suck_lt: 1, lip_suck_rt: 1 },
+    mouthShrugLower: { chin_raiser_b: 1 }, mouthShrugUpper: { chin_raiser_t: 1 }, tongueOut: { tongue_out: 1 },
+  }
+  for (const [suffix, side] of [['Left', 'l'], ['Right', 'r']]) {
+    const own = {
+      browDown: 'brow_lowerer', browOuterUp: 'outer_brow_raiser', cheekSquint: 'cheek_raiser',
+      eyeBlink: 'eyes_closed', eyeSquint: 'lid_tightener', eyeWide: 'upper_lid_raiser',
+      eyeLookDown: 'eyes_look_down', eyeLookUp: 'eyes_look_up',
+      eyeLookIn: side === 'l' ? 'eyes_look_right' : 'eyes_look_left', eyeLookOut: side === 'l' ? 'eyes_look_left' : 'eyes_look_right',
+      mouthDimple: 'dimpler', mouthFrown: 'lip_corner_depressor', mouthLowerDown: 'lower_lip_depressor',
+      mouthPress: 'lip_pressor', mouthSmile: 'lip_corner_puller', mouthStretch: 'lip_stretcher', mouthUpperUp: 'upper_lip_raiser', noseSneer: 'nose_wrinkler',
+    }
+    for (const [name, muscle] of Object.entries(own)) all[name + suffix] = { [muscle + '_' + side]: 1 }
+  }
+  return all
+}
+
+const shapes = controls(), names = Object.keys(shapes)
+function rigid(count: number, name: string) {
+  const skinIndex = new Uint16Array(count * 4), skinWeight = new Float32Array(count * 4)
+  for (let v = 0; v < count; v++) { skinIndex[4 * v] = bone(name); skinWeight[4 * v] = 1 }
+  return { skinIndex, skinWeight }
+}
+
+/** Transfer a face delta to the roots of the brows, lashes and beard. */
+function attach(skin: Float32Array, hair: HairData, part: 'brows' | 'lashes' | 'beard') {
+  const { positions: p, indices } = hair.parts[part], roots = rootsOf(p.length / 3, indices)
+  const cell = (v: number) => Math.floor(v / 0.006), key = (x: number, y: number, z: number) => x + y * 500 + z * 250000
+  const near = new Map<number, number[]>()
+  for (let i = 0; i < skin.length; i += 3) {
+    const k = key(cell(skin[i]), cell(skin[i + 1]), cell(skin[i + 2]))
+    if (!near.has(k)) near.set(k, [])
+    near.get(k)!.push(i)
+  }
+  const on = new Int32Array(roots.length).fill(-1)
+  roots.forEach((root, v) => {
+    if (root !== v) { on[v] = on[root]; return }
+    const i = v * 3, x = cell(p[i]), y = cell(p[i + 1]), z = cell(p[i + 2])
+    let best = 0.006 ** 2
+    for (let a = x - 1; a <= x + 1; a++) for (let b = y - 1; b <= y + 1; b++) for (let c = z - 1; c <= z + 1; c++) {
+      for (const q of near.get(key(a, b, c)) ?? []) {
+        const d = (p[i] - skin[q]) ** 2 + (p[i + 1] - skin[q + 1]) ** 2 + (p[i + 2] - skin[q + 2]) ** 2
+        if (d < best) { best = d; on[v] = q }
+      }
+    }
+  })
+  return (delta: Float32Array) => p.map((_, i) => {
+    const k = on[Math.floor(i / 3)]
+    return k < 0 ? 0 : delta[k + i % 3]
+  })
+}
+
+export function face(doc: Document, whole: Whole, base: Base, person: Person, plan: NeckPlan, indices: Uint32Array, offset: Float32Array,
+  hair: HairData, level: number, materials: { skin: number; eye: number; hair: number }, editable: boolean, mood?: CharacterMood) {
+  const { worn, size, head, parts } = whole
+  const make = poser(base, person), rest = make()
+  const asked = mood ? expressionOf(mood.name, mood.strength) : {}
+  const lids = mood && (MOODS[mood.name] as Mood).lids
+  if (lids) asked.eyes_closed_l = asked.eyes_closed_r = lids * mood!.strength * 0.5
+  const weights = Object.values(shapes).map(shape => {
+    const keys = Object.keys(shape)
+    return keys.reduce((s, k) => s + (asked[k] ?? 0), 0) / keys.length
+  })
+  const expressions = editable ? Object.values(shapes) : [asked]
+  const mouth = mouthOf(base, plan, person, { origin: head.origin, size }), jaw = jawMoves(base)
+  const positions = worn.positions.map((p, i) => p + offset[i])
+  mouth.lining.at.forEach((v, i) => { for (let k = 0; k < 3; k++) positions[3 * v + k] += mouth.lining.by[3 * i + k] })
+  const partsOfFace: Surface[] = []
+  function add(s: Surface, targets: Float32Array[]) {
+    if (editable) s.targets = targets
+    else if (mood) {
+      s.positions = s.positions.map((p, i) => p + targets[0][i])
+      if (!s.normals || s.indices === indices) s.normals = vertexNormals(s.positions, s.indices)
+    }
+    partsOfFace.push(s)
+  }
+  const change = (move: Expression) => {
+    const p = make(move).head.positions, delta = new Float32Array(positions.length)
+    plan.own.forEach((v, i) => {
+      for (let k = 0; k < 3; k++) delta[(plan.cut.length + i) * 3 + k] = size * (p[v * 3 + k] - rest.head.positions[v * 3 + k])
+    })
+    return delta
+  }
+  const deltas = expressions.map(change)
+  const skinIndex = plan.skinIndex.slice(), skinWeight = plan.skinWeight.slice()
+  // The jaw can also be turned by a skeleton-only player. Its share follows the head's own jaw drop.
+  const drop = editable ? deltas[names.indexOf('jawOpen')] : change(shapes.jawOpen)
+  for (let v = 0; v < positions.length / 3; v++) {
+    const share = smoothstep(0.002, 0.024, -drop[3 * v + 1])
+    if (share && skinIndex[4 * v] === bone('head') && skinWeight[4 * v] === 1) {
+      skinIndex[4 * v + 1] = bone('jaw')
+      skinWeight[4 * v + 1] = share
+      skinWeight[4 * v] = 1 - share
+    }
+  }
+  add({ positions, indices, normals: worn.normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }, deltas)
+  for (const part of INNER) {
+    const { positions, indices } = mouth.parts[part]
+    const color = part === 'gums' ? [0.26, 0.065, 0.05] : part === 'tongue' ? [0.23, 0.05, 0.047] : [0.62, 0.55, 0.45]
+    const bind = rigid(positions.length / 3, 'head')
+    for (let i = 0; i < positions.length; i += 3) if (jaw[part][i + 1] < -0.001) bind.skinIndex[i / 3 * 4] = bone('jaw')
+    const targets = expressions.map(move => {
+      if (move.tongue_out && part === 'tongue') return make(move).parts.tongue.positions.map((p, i) => (p - rest.parts.tongue.positions[i]) * size)
+      return jaw[part].map((d, i) => {
+        const lower = bind.skinIndex[Math.floor(i / 3) * 4] === bone('jaw')
+        const slide = i % 3 === 0 ? (move.jaw_sideways_left ?? 0) - (move.jaw_sideways_right ?? 0) : i % 3 === 2 ? move.jaw_thrust ?? 0 : 0
+        return size * (d * (move.jaw_drop ?? 0) + (lower ? 0.006 * slide : 0))
+      })
+    })
+    add({ positions, indices, ...bind, material: doc.material(part, 0.43, color) }, targets)
+  }
+  const eye = parts.cornea, bind = rigid(eye.positions.length / 3, 'eye_l'), uv = new Float32Array(eye.positions.length / 3 * 2)
+  const targets = expressions.map(() => new Float32Array(eye.positions.length))
+  for (let i = 0; i < eye.positions.length; i += 3) {
+    const left = eye.positions[i] > 0, side = left ? 'l' : 'r', centre = head.eyes[left ? 0 : 1]
+    const local = sub([eye.positions[i], eye.positions[i + 1], eye.positions[i + 2]], centre)
+    bind.skinIndex[i / 3 * 4] = bone('eye_' + side)
+    uv.set([0.5 + local[0] / (0.03 * size), 0.5 - local[1] / (0.03 * size)], i / 3 * 2)
+    expressions.forEach((move, j) => {
+      const yaw = (move['eyes_look_left_' + side] ?? 0) - (move['eyes_look_right_' + side] ?? 0)
+      const pitch = (move['eyes_look_down_' + side] ?? 0) - (move['eyes_look_up_' + side] ?? 0)
+      if (yaw || pitch) targets[j].set(sub(rotate(yaw ? ry(yaw * Math.PI / 6) : rx(pitch * Math.PI / 7.2), local), local), i)
+    })
+  }
+  add({ ...eye, ...bind, uv, material: materials.eye }, targets)
+  for (const part of ['brows', 'lashes', 'beard'] as const) {
+    if (!hair.parts[part].indices.length) continue
+    const r = ribbons(hair, part, level)
+    add({ ...r, material: materials.hair }, deltas.map(attach(worn.positions, hair, part)))
+  }
+  doc.mesh('face', partsOfFace, editable ? names : undefined, weights)
+}

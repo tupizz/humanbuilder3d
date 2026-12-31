@@ -1,0 +1,93 @@
+import { fold } from '../body/folds.ts'
+import { forward, skinMatrices } from '../body/pose.ts'
+import { grounded, POSES } from '../body/poses.ts'
+import { relax, relaxed } from '../body/relax.ts'
+import { restJoints } from '../body/rig.ts'
+import { MARK } from '../body/skin.ts'
+import { clothesOf, personOf, readCharacter, type Character } from '../character/character.ts'
+import type { MoveName } from '../character/lists.ts'
+import { facing, fitter } from '../clothes/moves.ts'
+import { outfit } from '../clothes/outfit.ts'
+import { buildHair } from '../hair/build.ts'
+import { reduced, thinned } from '../levels/thin.ts'
+import { neckMoves } from '../person/join.ts'
+import { vertexNormals } from '../person/part.ts'
+import { painted, shapeWhole, underHair } from '../person/whole.ts'
+import { assets, copyright, curve } from './data.ts'
+import { face } from './face.ts'
+import { document } from './glb.ts'
+import { boneMaps } from './maps.ts'
+import { motions, requested } from './motion.ts'
+import { complexion, hairMap, iris, linear, ribbons, skinPaint, weave } from './paint.ts'
+
+export { boneMaps, type BoneMap } from './maps.ts'
+
+const sizes = ['close', 'medium', 'far'] as const
+export interface ExportOptions {
+  size?: typeof sizes[number]
+  /** Include 52 editable ARKit targets. Otherwise the character's mood is baked into the mesh. */
+  expressions?: boolean
+  /** Extra clips besides the sheet's own move. Defaults to all eligible moves. */
+  moves?: readonly MoveName[]
+  /** A pose from the body studio for the first frame. */
+  pose?: 'stand' | 'armsUp'
+}
+
+/** Make a portable, self-contained character from a versioned sheet. */
+export async function exportGLB(source: Character | string, options: ExportOptions = {}) {
+  const character = readCharacter(source), moves = requested(character.move, options.moves)
+  const level = sizes.indexOf(options.size ?? 'close'), poseName = options.pose ?? 'stand'
+  if (level < 0) throw new RangeError('Size must be close, medium or far.')
+  if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')
+  const person = personOf(character), colors = clothesOf(character)
+  const { body: data, plan, cut, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
+  const shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape
+  const worn = outfit(cut, body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
+  const whole = painted(data, plan, person, shape, hair.strands.head)
+  const rest = restJoints(measures), clips = await motions(person, measures, moves, curve)
+  const pose = grounded(measures, POSES[poseName])
+  const doc = document(rest, pose, character.name ?? 'Character', copyright)
+  const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), weave()])
+  const materials = {
+    skin: doc.material('Skin', 0.58, undefined, doc.texture('Complexion', skin)),
+    eye: doc.material('Eyes', 0.23, undefined, doc.texture('Iris', eyes)),
+    hair: doc.material('Hair', 0.54, undefined, doc.texture('Strands', locks), true, true),
+  }
+  const fabric = doc.texture('Weave', cloth)
+  const world = forward(rest, pose), matrices = skinMatrices(rest, world)
+  const offset = fold(folds, world, scale, new Float32Array(body.positions.length))
+  relax(relaxed(body.positions, body.indices, rest, scale), body.positions, body.skinIndex, body.skinWeight, matrices, offset)
+  const positions = body.positions.map((v, i) => v + offset[i]), normals = vertexNormals(positions, body.indices)
+  const groups: number[][] = [[], [], []]
+  data.worn.mark.forEach((mark, t) => {
+    if (mark === MARK.hidden || plan.hidden[t] || worn.hidden[t]) return
+    const group = mark === MARK.shoe ? 1 : mark === MARK.sole ? 2 : 0
+    groups[group].push(body.indices[t * 3], body.indices[t * 3 + 1], body.indices[t * 3 + 2])
+  })
+  const [bare, shoes, sole] = groups.map(g => onto ? thinned(g, onto.body) : Uint32Array.from(g))
+  const surface = { positions, normals, skinIndex: body.skinIndex, skinWeight: body.skinWeight }
+  doc.mesh('skin', [{ ...surface, indices: bare, ...skinPaint(whole.paint.body, positions), material: materials.skin }])
+  doc.mesh('shoes', [
+    { ...surface, indices: shoes, material: doc.material('Shoes', 0.7, linear(colors.shoes)) },
+    { ...surface, indices: sole, material: doc.material('Soles', 0.8, linear(0xc9c6bf)) },
+  ])
+  const fitted = fitter(worn, body, measures)(pose, offset)
+  for (const key of ['shirt', 'trousers'] as const) {
+    const g = worn[key], shirt = key === 'shirt', name = shirt ? 'top' : 'bottom'
+    const full = shirt ? g.indices : worn.worn
+    const indices = level ? reduced(g, full, levels.slice(0, level).map(o => o[key]))[level - 1] : full
+    const positions = shirt ? fitted.subarray(0, g.positions.length) : fitted.subarray(worn.shirt.positions.length)
+    const normals = new Float32Array(positions.length), uv = new Float32Array(positions.length / 3 * 2)
+    facing(g)(positions, matrices, normals)
+    for (let i = 0; i < positions.length; i += 3) uv.set([(positions[i] + 0.45 * positions[i + 2]) * 28, positions[i + 1] * 28], i / 3 * 2)
+    doc.mesh(name, [{ ...g, positions, indices, normals, uv, material: doc.material(name, 0.91, linear(colors[key]), fabric, true) }])
+  }
+  doc.mesh('hair-head', [{ ...ribbons(hair, 'head', level), material: materials.hair }])
+  const delta = new Float32Array(whole.worn.positions.length)
+  neckMoves(plan, offset, 3, delta)
+  const head = plan.indices.filter((_, i) => !worn.hidden[plan.of[Math.floor(i / 3)]])
+  face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, delta, hair, level, materials, options.expressions ?? false, character.mood)
+  doc.clip({ name: poseName, poses: [pose, pose], metres: 0, sources: [] })
+  for (const clip of clips) doc.clip(clip)
+  return { glb: doc.finish(), credits, maps: boneMaps() }
+}
