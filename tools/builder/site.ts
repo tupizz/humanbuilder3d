@@ -1,4 +1,4 @@
-/** node tools/builder/site.ts bars|stalled|trip [dist]. Chromium on a phone-sized viewport. */
+/** node tools/builder/site.ts bars|stalled|signal|trip [dist]. Chromium on a phone-sized viewport. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -97,6 +97,33 @@ try {
     await retry.tap()
     await ready()
     observations.push({ blocked: 'head-1-*.bin', progress, silence, retry: 'rendered' })
+  } else if (mode === 'signal') {
+    await page.goto(site.base + '/demo?gl=1')
+    await ready()
+    // Hold the actual model requests until after the screenshot. The preview still draws.
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage, held: (() => void)[] = []
+      Worker.prototype.postMessage = function (...args: unknown[]) {
+        held.push(() => Reflect.apply(post, this, args))
+      }
+      Object.assign(window, { resume() {
+        Worker.prototype.postMessage = post
+        for (const send of held) send()
+        return held.length
+      } })
+    })
+    const stage = page.locator('main .stage')
+    await page.getByRole('button', { name: 'Randomize', exact: true }).tap()
+    await page.locator('canvas[aria-busy=true]').waitFor()
+    const delay = await stage.evaluate((el) => getComputedStyle(el, '::after').transitionDelay)
+    assert.equal(delay, '0.3s')
+    await page.waitForFunction((el) => getComputedStyle(el, '::after').opacity === '1', await stage.elementHandle())
+    await page.screenshot({ path: 'out/pr/updating.png' })
+    const held = await page.evaluate<number>('window.resume()')
+    assert.ok(held > 0)
+    await ready()
+    assert.equal(await stage.evaluate((el) => getComputedStyle(el, '::after').opacity), '0')
+    observations.push({ delay, held, resumed: true })
   } else if (film) {
     await page.goto(site.base + '/')
     await page.waitForFunction('window.SHOWN')
@@ -119,7 +146,7 @@ try {
     await page.screenshot({ path: 'out/pr/arrived.png' })
     await page.waitForTimeout(2400)
     observations.push({ home: 'existing Demo link with seed query supplied by the test', url, progress })
-  } else throw new Error('Choose bars, stalled or trip.')
+  } else throw new Error('Choose bars, stalled, signal or trip.')
   assert.deepEqual(errors, [])
   writeFileSync('out/pr/' + mode + '.json', JSON.stringify({ commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     chromium: browser.version(), command: 'node tools/builder/site.ts ' + mode, observations, errors }, null, 2) + '\n')
