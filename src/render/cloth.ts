@@ -451,11 +451,14 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (!share) stood = undefined
     }
     if (share) for (let i = 0; i < cloth.length; i++) cloth[i] += share * shift[i]
+    // Transfers and learning start from the fit. The finishing passes below
+    // belong to this picture only, even if the next pose is identical.
+    laid ??= new Float32Array(cloth.length)
+    laid.set(cloth)
     foldNeck(cloth, pose)
     opening?.(cloth.subarray(first))
     const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
     split?.(cloth.subarray(first), world.position as Vec3[], matrices)
-    laid = cloth
     for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
     live.set(creased(world.position as Vec3[]))
     shirt.move(cloth.subarray(0, first), matrices)
