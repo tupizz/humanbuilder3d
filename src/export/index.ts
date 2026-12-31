@@ -35,9 +35,13 @@ export interface ExportOptions {
   pose?: 'stand' | 'armsUp'
 }
 
-// The baked outfit implements only the three default pieces used by createCharacter.
-const outfitDefaults = new Map<string, string>((['top', 'bottom', 'shoes'] as const).map(place =>
-  [place, Object.keys(PIECES[place])[0]]))
+// Pin the three pieces the fitted mesh implements, regardless of their order in the catalog.
+const fittedPieces = { top: PIECES.top.tshirt, bottom: PIECES.bottom.trousers, shoes: PIECES.shoes.shoes }
+const implemented = new Map<string, string>()
+for (const place of Object.keys(fittedPieces) as (keyof typeof fittedPieces)[]) {
+  const entries = Object.entries(PIECES[place]).filter(([, piece]) => piece === fittedPieces[place])
+  if (entries.length === 1) implemented.set(place, entries[0][0])
+}
 
 /** Make a portable, self-contained character from a versioned sheet. */
 export async function exportGLB(source: Character | string, options: ExportOptions = {}) {
@@ -46,7 +50,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   if (level < 0) throw new RangeError('Size must be close, medium or far.')
   if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')
   for (const [place, garment] of Object.entries(character.clothes)) {
-    if (garment.piece !== outfitDefaults.get(place)) throw new RangeError(`The exporter does not know the garment "${garment.piece}" yet.`)
+    if (garment.piece !== implemented.get(place)) throw new RangeError(`The exporter does not know the garment "${garment.piece}" yet.`)
   }
   const person = personOf(character), colors = clothesOf(character)
   const { body: data, plan, cut, base, levels, folds, credits } = await assets(), onto = levels[level - 1]
