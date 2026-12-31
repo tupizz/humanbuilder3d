@@ -170,6 +170,6 @@ describe('a ball behind eight groups, at three moments each', () => {
   test('hardly any two of a group turn alike', () => {
     const pairs = all.flatMap((turns) => turns.flatMap((a, i) => turns.slice(0, i).map((b) => Math.abs(a.steps - b.steps) + Math.abs(a.late - b.late) / 0.15)))
     expect(pairs.length).toBeGreaterThan(40)
-    expect(pairs.filter((apart) => apart < 1).length / pairs.length).toBeLessThan(0.12)
+    expect(pairs.filter((apart) => apart < 1).length / pairs.length).toBeLessThan(0.07)
   })
 })
