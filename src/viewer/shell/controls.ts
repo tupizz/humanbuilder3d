@@ -51,6 +51,6 @@ export function choices(panel: HTMLElement, options: { id: string; label: string
   panel.append(row)
   // the chosen one is in sight from the start
   const chosen = buttons.find((b) => b.getAttribute('aria-pressed') === 'true')
-  if (chosen) row.scrollLeft = chosen.offsetLeft + chosen.offsetWidth / 2 - row.clientWidth / 2
+  if (chosen) row.scrollLeft = chosen.offsetLeft - row.offsetLeft + chosen.offsetWidth / 2 - row.clientWidth / 2
   return row
 }
