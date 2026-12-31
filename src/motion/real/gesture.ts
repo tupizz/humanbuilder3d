@@ -25,6 +25,9 @@ const bones = BONES.flatMap((n, i) => /^(clavicle|scapula|upperarm|lowerarm|hand
 const link = (k: keyof Arm) => k === 'elbow' ? 0.05 : k === 'flex' || k === 'abd' || k === 'rot' ? 0 : 0.1
 const bound = (k: keyof Arm, x: number) => {
   const [lo, hi] = LIMITS.arm[k], unit = k === 'fist' ? 1 : deg
+  // Use the smaller adult reference range where the rig also allows extreme poses.
+  if (k === 'pronation') return clamp(x, lo * deg, Math.min(hi, 82) * deg)
+  if (k === 'wrist') return clamp(x, Math.max(lo, -60) * deg, Math.min(hi, 60) * deg)
   return clamp(x, lo * unit, hi * unit)
 }
 function sample(take: Take, side: Side, t: number) {
