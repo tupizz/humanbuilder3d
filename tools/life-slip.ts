@@ -17,7 +17,8 @@ import { Wait } from '../src/life/wait.ts'
 import { Waiting } from '../src/life/waiting.ts'
 import { here } from '../src/motion/analyse.ts'
 import type { Vec3 } from '../src/person/vec.ts'
-import { figure, FOLDS } from './preview/subjects/learned.ts'
+import { onPage } from './life-clay.ts'
+import { FOLDS } from './preview/subjects/learned.ts'
 import { outfitOf } from './worn.ts'
 
 const both = (way: Way): Pick<Hold, 'l' | 'r'> => ({ l: { ...free(), [way]: 1 }, r: { ...free(), [way]: 1 } })
@@ -70,7 +71,7 @@ function follow(skin: Skin, at: World, side: Side, onto: RegExp) {
 
 /** Millimetres that each resting hand slides at most within any second, and in all, and when the first was. */
 export function slips(name: string, group: number, seconds: number, given?: Fit[]) {
-  const members = cast(group), figures = members.map((m) => figure(m.person)), skins = figures.map((f) => clothedSkin(f.joined, f.rest, FOLDS, f.body.scale, outfitOf(f)))
+  const members = cast(group), figures = members.map((m) => onPage(m.person)), skins = figures.map((f) => clothedSkin(f.joined, f.rest, FOLDS, f.body.scale, outfitOf(f)))
   const fits = given ?? unpack(readFileSync(new URL('../src/life/data/fits-1.bin', import.meta.url))).kept.map((k) => k.fit)
   return held(name, () => {
     const waiting = new Waiting(members, true, undefined, fits, here)

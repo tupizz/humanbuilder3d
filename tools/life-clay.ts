@@ -6,8 +6,13 @@ import { vertexNormals } from '../src/person/part.ts'
 import type { Outfit } from '../src/clothes/outfit.ts'
 import { fit, type Fit } from '../src/life/touch.ts'
 import type { Picture, PreviewMesh } from './preview/raster.ts'
-import { DATA, FOLDS, type Figure } from './preview/subjects/learned.ts'
+import type { Person } from '../src/person/person.ts'
+import { shaped } from './people.ts'
+import { DATA, figureIn, FOLDS, type Figure } from './preview/subjects/learned.ts'
 import type { Dressed } from './worn.ts'
+
+/** Somebody with the very body the page builds: two millimetres of difference in the skin are enough for their hands to lie another way. */
+export const onPage = (person: Person): Figure => figureIn(person, shaped(person).body)
 
 export const fitted = ({ joined, rest, body }: Figure, outfit: Outfit): Fit => fit(rest, clothedSkin(joined, rest, FOLDS, body.scale, outfit))
 

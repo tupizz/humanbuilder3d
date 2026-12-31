@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import { PEOPLE } from '../../tools/clothes/clay.ts'
 import { clothGap } from '../../tools/cloth-gap.ts'
-import { fitted } from '../../tools/life-clay.ts'
+import { fitted, onPage } from '../../tools/life-clay.ts'
 import { figure, FOLDS } from '../../tools/preview/subjects/learned.ts'
 import { forward, type World } from '../body/pose.ts'
 import { bone } from '../body/skeleton.ts'
@@ -31,7 +31,7 @@ const HOLDS = { hip: both('hip'), behind: both('behind'), cross: both('cross'), 
 export function kept() {
   const members = cast(0).map((m, i) => ({ ...m, person: fromQuery(PEOPLE[BODIES[i]]) }))
   const people = members.map((m) => {
-    const body = figure(m.person), outfit = outfitOf(body)
+    const body = onPage(m.person), outfit = outfitOf(body)
     return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03), rest: body.rest, near: measured(clothedSkin(body.joined, body.rest, FOLDS, body.body.scale, outfit)) }
   })
   test.each(Object.entries(HOLDS))('%s: nothing goes deeper than skin gives way, and a hand on the hip lies on it', (way, hold) => {
@@ -69,7 +69,7 @@ export function kept() {
 /** Holds that people take up by themselves, while they wait or in the middle of a turn. */
 export const arrives = (when: string, group: number, turns: number, from: number, to: number) => test(`a hand that arrives ${when} is in nothing once it is there`, () => {
   const members = cast(group), people = members.map((m) => {
-    const body = figure(m.person), outfit = outfitOf(body)
+    const body = onPage(m.person), outfit = outfitOf(body)
     return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
   })
   const waiting = new Waiting(members, true, undefined, people.map((p) => p.fit), here), deepest: Record<string, number> = {}
@@ -157,7 +157,7 @@ export const takenUp = (way: keyof typeof HOLDS) => test(`${way}: the people of 
   }
   own.anywhere = () => {}
   const behind = way === 'behind', members = behind ? [...cast(0), HEAVIEST] : cast(0), people = members.map((m) => {
-    const body = figure(m.person), outfit = outfitOf(body)
+    const body = onPage(m.person), outfit = outfitOf(body)
     return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03), rest: body.rest, chest: chestOf(body), near: behind ? measured(clothedSkin(body.joined, body.rest, FOLDS, body.body.scale, outfit)) : undefined }
   })
   const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0, back: 0, off: 0, leaving: 0, left: 0, over: -99, ahead: -99, down: -99, under: 0 })), EVERY = 2
@@ -210,7 +210,7 @@ export const fromTheChin = (top: 'l' | 'r') => test(`from the chin (${top}) to f
   }
   own.anywhere = () => {}
   const members = cast(0), people = members.map((m) => {
-    const body = figure(m.person), outfit = outfitOf(body)
+    const body = onPage(m.person), outfit = outfitOf(body)
     return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
   })
   const seen = members.map(() => ({ passing: 0, seconds: 0 })), EVERY = 2

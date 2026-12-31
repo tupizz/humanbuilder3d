@@ -11,11 +11,11 @@ import { Waiting } from '../src/life/waiting.ts'
 import { PEOPLE } from '../src/motion/scenarios.ts'
 import { createPerson } from '../src/person/person.ts'
 import { clothGap } from './cloth-gap.ts'
-import { clothed, fitted } from './life-clay.ts'
+import { clothed, fitted, onPage } from './life-clay.ts'
 import { writePng } from './preview/png.ts'
 import { render, type Picture } from './preview/raster.ts'
 import { label, sheet } from './preview/sheet.ts'
-import { DATA, figure, type Figure } from './preview/subjects/learned.ts'
+import { DATA, type Figure } from './preview/subjects/learned.ts'
 import { held } from './life-slip.ts'
 import { gaps, part } from './skin-gap.ts'
 import { outfitOf, wear } from './worn.ts'
@@ -32,7 +32,7 @@ const RESTS = 8
 
 function holds() {
   const people = [['medio', cast(0)[1].person], ['pesado', createPerson(1, PEOPLE.heavy)], ['mulher', cast(0)[2].person]] as const, members = cast(0).map((m, i) => ({ ...m, person: people[i][1] }))
-  const bodies = members.map(({ person }) => { const f = figure(person), outfit = outfitOf(f); return { f, outfit, fit: fitted(f, outfit), put: wear(f, outfit), gap: clothGap(f, outfit) } }), rows: Picture[][] = people.map(() => [])
+  const bodies = members.map(({ person }) => { const f = onPage(person), outfit = outfitOf(f); return { f, outfit, fit: fitted(f, outfit), put: wear(f, outfit), gap: clothGap(f, outfit) } }), rows: Picture[][] = people.map(() => [])
   for (const [what, way, side, azimuth, elevation] of VIEWS) held(way, () => {
     const waiting = new Waiting(members, true, undefined, bodies.map((b) => b.fit), here)
     for (let i = 0; i < RESTS * 60; i++) waiting.step()
@@ -52,7 +52,7 @@ function holds() {
 }
 
 function moving(group: number, seconds: number) {
-  const members = cast(group), bodies = members.map((m) => figure(m.person)), waiting = new Waiting(members, true, undefined, bodies.map((b) => fitted(b, outfitOf(b))), here)
+  const members = cast(group), bodies = members.map((m) => onPage(m.person)), waiting = new Waiting(members, true, undefined, bodies.map((b) => fitted(b, outfitOf(b))), here)
   const skins = bodies.map((f) => ({ l: [fore(f, 'l'), arm(f, 'r')], r: [fore(f, 'r'), arm(f, 'l')] }))
   const deep = members.map(() => [] as number[]), fast = members.map(() => 0)
   let near = Infinity
