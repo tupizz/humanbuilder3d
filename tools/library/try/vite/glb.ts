@@ -85,12 +85,14 @@ const iris = drawing(512, 512, (c) => {
   const mm = 512 / 26, disc = (r: number, colour: string) => { c.fillStyle = colour; c.beginPath(); c.arc(256, 256, r * mm, 0, 7); c.fill() }
   c.fillStyle = '#b5aca2'; c.fillRect(0, 0, 512, 512); disc(5.9, '#2a1c14'); disc(5.2, '#4d3020'); disc(3.2, '#5e3d28'); disc(1.8, '#050505')
 })
+// what is in the mouth has its colours only in the shader (src/render/mouth.ts)
+const INSIDE: Record<string, number> = { upper: 0xd4cbba, lower: 0xd4cbba, gums: 0xaa6761, tongue: 0xa2655f }
 for (const part of skull.children as THREE.Mesh[]) {
   const g = part.geometry.clone(), eye = part.name.startsWith('eye'), m = part.material as THREE.MeshPhysicalMaterial
   if (part.name === 'tear') continue
   if (eye) { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let v = 0; v < p.count; v++) uv.set([0.5 + (p.getX(v) * 1000) / 26, 0.5 - (p.getY(v) * 1000) / 26], v * 2); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)) }
   const white = eye && !(p => { p.computeBoundingBox(); return p.boundingBox!.min.z > -0.002 })(g)
-  const mesh = new THREE.Mesh(cut(g, 0, g.index!.count, false), eye ? plain(0xffffff, 0.12, { map: iris }) : plain(m.color, m.roughness, { transparent: m.transparent, opacity: m.opacity }))
+  const mesh = new THREE.Mesh(cut(g, 0, g.index!.count, false), eye ? plain(0xffffff, 0.12, { map: iris }) : plain(INSIDE[part.name] ?? m.color, part.name in INSIDE ? 0.4 : m.roughness, { transparent: m.transparent, opacity: m.opacity }))
   mesh.name = `${part.name}${white ? '-white' : ''}`; mesh.position.copy(part.position); mesh.scale.copy(part.scale); hung.add(mesh)
 }
 // ---- the walk: played by the library, read bone by bone, and cut where one double step meets the next
