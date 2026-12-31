@@ -105,11 +105,13 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     blood = lerp(blood, neck.blood, throat)
     melanin = lerp(melanin, neck.melanin, throat)
     const c = colour(melanin, blood)
-    if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - (0.1 + 0.15 * person.sex) * old))
+    // the red reaches into the corner, or its last point would stand there as a light one when the lips part
+    const pit = near(p, l.ch, 0.0022, 0.002, 0.004), shade = 1 - 0.3 * pit
+    if (fade[i] > 0 || pit > 0.02 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : Math.max(fade[i], 0.8 * pit)) * (1 - (0.1 + 0.15 * person.sex) * old))
     // Into the nose the light dies away slowly, blue before red. Between the lips it does so too, and at once where they come together at a corner.
     const aside = smoothstep(0.4, 0.75, ax / l.ch[0])
     const dark = smoothstep(0.12, 0.95, inNose[i]), within = zone === Region.mouth ? smoothstep(0.0003, lerp(0.007, 0.002, aside), behind[i]) : 0, wall = zone === Region.mouth ? lerp(0.85, 0.3, aside) : 1
-    out.color.set([c[0] * lerp(wall, 0.1, within) * lerp(1, 0.2, dark), c[1] * lerp(wall, 0.05, within) * lerp(1, 0.09, dark), c[2] * lerp(wall, 0.045, within) * lerp(1, 0.06, dark)], i * 3)
+    out.color.set([shade * c[0] * lerp(wall, 0.1, within) * lerp(1, 0.2, dark), shade * c[1] * lerp(wall, 0.05, within) * lerp(1, 0.09, dark), shade * c[2] * lerp(wall, 0.045, within) * lerp(1, 0.06, dark)], i * 3)
 
     // The join with the body is ruffled by its stitching, which is not a skin crease.
     const face = smoothstep(l.gn[1] - 0.05, l.gn[1] - 0.02, p[1])
