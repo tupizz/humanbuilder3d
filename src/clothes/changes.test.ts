@@ -48,6 +48,17 @@ test('a standing collar and trouser opening stay put through learning and weight
   } finally { people.dispose() }
 })
 
+test('the two layer materials survive an exact refit', async () => {
+  const people = await unseen()
+  try {
+    const human = await people.add(createCharacter({ person, clothes: { socks: { piece: HIGH }, shoes: { piece: TRAINER } } }))
+    const before = parts(human).slice(2).map((m) => m.material)
+    expect(before).toHaveLength(2)
+    await people.change(human, { weight: 69 })
+    expect(parts(human).slice(2).map((m, i) => m.material === before[i])).toEqual([true, true])
+  } finally { people.dispose() }
+})
+
 test('the boot follows the foot before the exact taller body arrives', async () => {
   const people = await unseen()
   try {

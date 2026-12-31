@@ -290,22 +290,13 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
   }
 }
 
-/** Separate layer meshes share the skeleton. Only anchored layers read the live displacement of the skin. */
-function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
-  const material = new ClothMaterial({ roughness: layer.slot === 'shoes' ? 0.88 : 0.92, side: THREE.DoubleSide })
-  material.specularIntensity = layer.slot === 'shoes' ? 0.18 : 0.36
-  const geometry = new THREE.BufferGeometry(), rest = layer.positions
-  const position = new THREE.BufferAttribute(rest.slice(), 3)
-  geometry.setAttribute('position', position)
-  geometry.setAttribute('rest', new THREE.BufferAttribute(rest, 3))
-  geometry.setAttribute('trim', new THREE.BufferAttribute(layer.trim, 3))
-  boned(geometry, layer.skinIndex, layer.skinWeight)
-  const stack = stacked(geometry, layerLevels(layer).map((list) => [list]))
-  const normal = new THREE.BufferAttribute(vertexNormals(rest, layer.lists[0]), 3)
-  geometry.setAttribute('normal', normal)
+function layerDye(slot: Layer['slot']) {
+  const material = new ClothMaterial({ roughness: slot === 'shoes' ? 0.88 : 0.92, side: THREE.DoubleSide })
+  material.specularIntensity = slot === 'shoes' ? 0.18 : 0.36
   const here = attribute<'vec3'>('rest', 'vec3'), trim = attribute<'vec3'>('trim', 'vec3')
-  const sock = layer.slot === 'socks'
-  const around = sock ? atan(trim.x, trim.y) : shoeAngle(here, uniform(footAxis(geometry, false)))
+  const sock = slot === 'socks'
+  const axis = uniform(0)
+  const around = sock ? atan(trim.x, trim.y) : shoeAngle(here, axis)
   const dyed = printed(material, material.print, around, sock ? 5 : 6, sock ? here.y.mul(1.6) : here.z.mul(2.4))
   const cap = smoothstep(0, 0.0015, trim.z).mul(smoothstep(0.15, 0.25, trim.z).oneMinus())
   const color = sock ? dyed : mix(dyed, dyed.mul(0.64), cap)
@@ -317,6 +308,22 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
   const rib = sock ? smoothstep(0.03, 0.032, trim.z).oneMinus() : float(0)
   material.colorNode = (sock ? mix(color, uniform(material.color), rib) : mix(color, vec3(0.98, 0.91, 0.78), trim.y).mul(trim.x)).mul(seam.oneMinus())
   material.receivedShadowPositionNode = offSurface()
+  return { material, axis }
+}
+
+/** Separate layer meshes share the skeleton. Only anchored layers read the live displacement of the skin. */
+function layerMesh(layer: Layer, skeleton: THREE.Skeleton, wear: Wardrobe) {
+  const { material, axis } = wear.dye(layer.slot)
+  const geometry = new THREE.BufferGeometry(), rest = layer.positions
+  const position = new THREE.BufferAttribute(rest.slice(), 3)
+  geometry.setAttribute('position', position)
+  geometry.setAttribute('rest', new THREE.BufferAttribute(rest, 3))
+  geometry.setAttribute('trim', new THREE.BufferAttribute(layer.trim, 3))
+  boned(geometry, layer.skinIndex, layer.skinWeight)
+  const stack = stacked(geometry, layerLevels(layer).map((list) => [list]))
+  const normal = new THREE.BufferAttribute(vertexNormals(rest, layer.lists[0]), 3)
+  geometry.setAttribute('normal', normal)
+  if (layer.slot === 'shoes') axis.value = footAxis(geometry, false)
   const mesh = new THREE.SkinnedMesh(geometry, material)
   mesh.name = layer.slot
   mesh.castShadow = mesh.receiveShadow = true
@@ -341,7 +348,7 @@ function layerMesh(layer: Layer, skeleton: THREE.Skeleton) {
       // Shoes hold their shape in a pose. Only the cut changes their size.
       if (layer.slot === 'shoes') fit(feet ??= shoeAnchors(rest, original), original, now)
     },
-    dispose() { geometry.dispose(); material.dispose() },
+    dispose() { geometry.dispose() },
   }
 }
 
@@ -353,18 +360,27 @@ const alike = (a: Pose, b: Pose) => turned(a, b, BENDING) < SAME
 const SWING = 0.5
 
 /** The cloth itself, with nobody in it: it outlives its meshes, so that the same person can be dressed anew without compiling a shader. */
-export interface Wardrobe { live: Living; materials: THREE.MeshPhysicalNodeMaterial[]; cut(worn: Outfit): void; dispose(): void }
+export interface Wardrobe {
+  live: Living
+  materials: THREE.MeshPhysicalNodeMaterial[]
+  dye(slot: Layer['slot']): ReturnType<typeof layerDye>
+  cut(worn: Outfit): void
+  dispose(): void
+}
 function wardrobe(colors: { shirt: number; trousers: number }, worn: Outfit): Wardrobe {
   const live = living(), folds = folded(live), leg = uniform(new THREE.Vector3()), materials = [woven(colors.shirt, folds.height, worn.long), woven(colors.trousers, broken(leg, live), worn.ankle[0] < 0, true)]
+  const dyes: Partial<Record<Layer['slot'], ReturnType<typeof layerDye>>> = {}
   materials[0].past = pastTrunk()
   return {
     live, materials,
+    dye: (slot) => dyes[slot] ??= layerDye(slot),
     cut({ relief, ankle }) {
       folds.set(relief)
       leg.value.set(...ankle)
     },
     dispose() {
       folds.dispose()
+      for (const dye of Object.values(dyes)) dye.material.dispose()
       for (const m of materials) m.dispose()
     },
   }
@@ -421,7 +437,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
   let share = 0, since: number | undefined, known: Moves | undefined, kept = false, laid: Float32Array | undefined, borrowed = false, hung: { pose: Pose; clothes: Float32Array } | undefined
   /** the pose they lay in when they learnt, while what is on the screen still comes from it */
   let stood: Pose | undefined
-  const layers = worn.layers.map((layer) => layerMesh(layer, skeleton)), follows = worn.layers.some((layer) => layer.from)
+  const layers = worn.layers.map((layer) => layerMesh(layer, skeleton, wear)), follows = worn.layers.some((layer) => layer.from)
   body.object.add(shirt.mesh, trousers.mesh, ...layers.map((l) => l.mesh))
   body.hide(worn.hidden)
   let base: Float32Array = lay, last: { pose: Pose; weights: Record<string, number> } | undefined, learnt: ((pose: Pose) => Float32Array) | undefined, apart = (_: Pose) => Infinity
