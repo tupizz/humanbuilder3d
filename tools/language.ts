@@ -32,7 +32,8 @@ const look = (page: Page) => page.evaluate(() => {
 const problems: string[] = []
 const open = async (query: string, page: Page) => {
   await page.goto(`${base}${query && '&'}${query}`)
-  await page.waitForFunction('window.PERSON === true', undefined, { timeout: 120000 })
+  // The model can be ready while a screenshot would still contain only the loading drawing.
+  await page.waitForFunction("window.PERSON === true && window.SHOWN && !document.querySelector('#making')", undefined, { timeout: 120000 })
 }
 const context = async () => {
   const made = await browser.newContext(sizes[size]), page = await made.newPage()
