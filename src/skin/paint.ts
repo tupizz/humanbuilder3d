@@ -107,14 +107,15 @@ export function paintSkin(head: Head, person: Person): SkinPaint {
     const c = colour(melanin, blood)
     if (fade[i] > 0 || zone === Region.mouth) for (let k = 0; k < 3; k++) c[k] = lerp(c[k], lipColour[k], (zone === Region.mouth ? 0.88 : fade[i]) * (1 - (0.1 + 0.15 * person.sex) * old))
     // Into the nose the light dies away slowly, blue before red.
-    const dark = smoothstep(0.12, 0.95, inNose[i]), deep = zone === Region.mouth ? lerp(0.85, 0.1, smoothstep(0.0005, 0.011, behind[i])) : 1
-    out.color.set([c[0] * deep * lerp(1, 0.2, dark), c[1] * deep * lerp(1, 0.09, dark), c[2] * deep * lerp(1, 0.06, dark)], i * 3)
+    const dark = smoothstep(0.12, 0.95, inNose[i]), within = zone === Region.mouth ? smoothstep(0.0005, 0.011, behind[i]) : 0, wall = zone === Region.mouth ? 0.85 : 1
+    out.color.set([c[0] * lerp(wall, 0.1, within) * lerp(1, 0.2, dark), c[1] * lerp(wall, 0.05, within) * lerp(1, 0.09, dark), c[2] * lerp(wall, 0.045, within) * lerp(1, 0.06, dark)], i * 3)
 
     // The join with the body is ruffled by its stitching, which is not a skin crease.
     const face = smoothstep(l.gn[1] - 0.05, l.gn[1] - 0.02, p[1])
     // where the lips meet they turn inwards, and the wet edge would catch the key as a white point
     const corner = 0.7 * near(p, [l.ch[0] - 0.002, l.ch[1], l.ch[2]], 0.005, 0.004, 0.01)
-    out.cavity[i] = Math.max(0.8 * dark, corner, Math.max(small[i] * closed * (1 - 0.6 * chin), 0.85 * bowl) * face)
+    // the wall of the cheek is wet, but there is no room before it to mirror
+    out.cavity[i] = Math.max(0.8 * dark, corner, smoothstep(0, 0.35, within), Math.max(small[i] * closed * (1 - 0.6 * chin), 0.85 * bowl) * face)
     out.thin[i] = ear ? 1 : 0.6 * near(p, wing, 0.007, 0.008, 0.01)
     out.lip[i] = 0.45 * fade[i] + (red ? 0.55 : 0) * near(p, [0, l.sto[1] + (l.ch[1] - l.sto[1]) * Math.min(1, ax / l.ch[0]) ** 2, p[2]], 1, 0.0032, 1)
 
