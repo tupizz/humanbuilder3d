@@ -199,12 +199,15 @@ function close(drawn: Record<Inner, Float32Array>, { hem }: Plan): void {
   }
 }
 
-/** The tongue of the model fills the mouth like a dome. It lies lower and leaves room beside it, with a furrow along its middle. */
+/** The tongue of the model fills the mouth like a dome that is split along its middle, a heart to whoever looks in. It lies lower, leaves room beside it and is round, with a shallow furrow that ends before the tip and before the back. */
 function lay(tongue: Float32Array, [, y, z]: V3): void {
   for (let p = 0; p < tongue.length; p += 3) {
     const x = tongue[p], back = z - tongue[p + 2], top = smoothstep(y - 0.012, y - 0.001, tongue[p + 1])
     tongue[p] = 0.82 * x
-    tongue[p + 1] -= top * (0.0035 + 0.0075 * smoothstep(0.022, 0.05, back) + 0.0016 * Math.exp(-((x / 0.0028) ** 2)) * smoothstep(0.02, 0.028, back))
+    const full = 0.0028 * Math.exp(-((x / 0.0055) ** 2)) * smoothstep(0.02, 0.048, back), furrow = 0.0007 * Math.exp(-((x / 0.0022) ** 2)) * smoothstep(0.024, 0.032, back) * smoothstep(0.048, 0.038, back)
+    const high = tongue[p + 1] + top * (full - 0.0035 - 0.0075 * smoothstep(0.022, 0.05, back)), roof = y - 0.0036 - 0.004 * Math.abs(tongue[p] / 0.0125) ** 2.6
+    // its back goes no higher than an arch, or it would be seen as a gable
+    tongue[p + 1] = roof - 0.0006 * Math.log1p(Math.exp((roof - high) / 0.0006)) - top * furrow
   }
 }
 
