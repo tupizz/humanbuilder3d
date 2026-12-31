@@ -10,6 +10,7 @@ import { here } from '../../src/motion/analyse.ts'
 import { CURVE_FILES, curves, move, type CurveFile } from '../../src/motion/moves.ts'
 import { createRig } from '../../src/motion/solver.ts'
 import { measure } from '../../src/person/measure.ts'
+import { headFollows } from '../../src/head/gaze.ts'
 import { sample } from './check.ts'
 
 // Without actor tracks we have speed along a normalised hand path, not
@@ -36,7 +37,7 @@ async function checkReach(file: GestureFile) {
   const m = move(rig, p, from), hand = bone('hand_l')
   let last = m.advance(1 / 60).world.position[hand]
   await m.command({ action: 'point', to: () => [2.4, 1.8, 4] })
-  const stop = Math.ceil((plan.headLead + plan.rise + 0.2) * 60), up: number[] = [], down: number[] = []
+  const stop = Math.ceil((headFollows(p.seed, Math.max(0, p.age - 40) / 40) + plan.headLead + plan.rise + 0.2) * 60), up: number[] = [], down: number[] = []
   for (let i = 0; i < stop + Math.ceil(plan.fall * 60); i++) {
     if (i === stop) m.command({ action: 'stop' })
     const at = m.advance(1 / 60).world.position[hand]

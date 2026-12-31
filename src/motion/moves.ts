@@ -13,6 +13,7 @@
 import { gesture, type Request } from './real/gesture.ts'
 import { readGesture, type Action } from './real/gestureFile.ts'
 import { wrap } from './real/legs.ts'
+import { headFollows } from '../head/gaze.ts'
 import type { Person } from '../person/person.ts'
 import type { Ask, Told } from './ask.ts'
 import { Mover, type Command, type Frame } from './mover.ts'
@@ -234,7 +235,8 @@ class Someone implements Moving {
   private start(c: Request) {
     const file = this.from.known?.gestures[c.action]
     if (!file) throw new Error('No source for ' + c.action)
-    const play = gesture(this.rig, this.person.seed, file.pieces, c, file.point)
+    const { seed, age } = this.person
+    const play = gesture(this.rig, seed, file.pieces, c, file.point, headFollows(seed, Math.max(0, age - 40) / 40))
     this.begin()
     if (c.action === 'wave' && c.speed !== undefined) this.people!.command({ action: 'walk', speed: c.speed })
     else if (c.action !== 'wave' || this.current.state !== 'walk') this.people!.command({ action: 'stop' })

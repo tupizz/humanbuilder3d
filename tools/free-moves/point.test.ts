@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { bone } from '../../src/body/skeleton.ts'
+import { headFollows } from '../../src/head/gaze.ts'
 import { inverse, rotate } from '../../src/body/quat.ts'
 import { readGesture } from '../../src/motion/real/gestureFile.ts'
 import { type PointMeasures, type Range, planPoint } from '../../src/motion/real/point.ts'
@@ -21,6 +22,8 @@ const point: PointMeasures = {
 const file = { source: 'Fixture', license: 'fixture.txt', pieces: [], point }
 const files = Object.fromEntries(CURVE_FILES.map(n => [n, n])) as Record<CurveFile, string>
 const rig = createRig(measure(subject))
+// A reach waits for the eyes and the head. Frames are counted from there.
+const gaze = headFollows(subject.seed), waits = Math.ceil(gaze * 60)
 
 test('a single point file contains either an aggregate or a calibrated presentation', () => {
   expect(readGesture('point', file).point).toEqual(point)
@@ -66,11 +69,11 @@ async function play(target: Vec3, stats = point) {
   const one = move(rig, subject, from), still = move(rig, subject, from)
   await one.command({ action: 'point', to: () => target })
   expect(asked.slice(3)).toEqual(['point.json'])
-  const frames = Array.from({ length: 110 }, (_, i) => {
-    if (i === 72) one.command({ action: 'stop' })
+  const frames = Array.from({ length: 110 + waits }, (_, i) => {
+    if (i === 72 + waits) one.command({ action: 'stop' })
     return { frame: one.advance(1 / 60), base: still.advance(1 / 60), live: one.gesturing }
   })
-  return frames
+  return frames.slice(waits)
 }
 
 test.each(['l', 'r'] as const)('aggregate-only pointing reaches the selected %s side and releases on its own clock', async side => {
@@ -81,7 +84,11 @@ test.each(['l', 'r'] as const)('aggregate-only pointing reaches the selected %s 
     return sign * (frame.angles.spine!.twist! - base.angles.spine!.twist!) / deg
   }
   expect(turn(10)).toBeCloseTo(0)
-  expect(turn(23)).toBeCloseTo(7 / 4, 6)
+  // After a lead of 0.2 s, just past the middle of the 0.4 s rise. The first half covers
+  // a quarter of the way and the second half the other three.
+  const rise = ((24 + waits) / 60 - gaze - 0.2) / 0.4
+  expect(rise).toBeGreaterThanOrEqual(0.5)
+  expect(turn(23)).toBeCloseTo(7 * (0.25 + 1.5 * (rise - 0.5)), 6)
   expect(turn(60)).toBeCloseTo(7)
   const { frame, base } = frames[60]
   const arm = frame.angles[side]!.arm!

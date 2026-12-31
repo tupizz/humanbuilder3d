@@ -657,7 +657,7 @@ All curve samples use the same percentile so progress stays monotone.
 
 | Field | Definition |
 | --- | --- |
-| `headLead` | Seconds from the start of the head turn to the start of the arm lift, zero or positive. The gaze controller adds its own eye and head motion. |
+| `headLead` | Seconds from the start of the head turn to the start of the arm lift, zero or positive. The gaze controller adds its own eye and head motion. With group measurements the head turn itself waits for the gaze: `headFollows` in `src/head/gaze.ts` gives the time that the eyes and then the head of that person take to react, from 0.22 s and longer after the age of 40. |
 | `rise` | Positive seconds from the start of the lift to the hold. The elbow and wrist follow the shoulder by 50 and 100 ms. |
 | `fall` | Positive seconds from release to rest. The order controls the length of the hold. |
 | `curve` | Cumulative hand travel divided by total travel during the rise, sampled at equal fractions of rise time. Integrate speed before normalising. Use at least two triples, start at all zeros, finish at all ones and never decrease in any column. The player interpolates linearly between triples. |

@@ -151,8 +151,9 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, 
   for (const k of ['wrist', 'deviation', 'pronation'] as const) arm[k] = bound(k, wrist[k])
 }
 
-/** Paired speakers share a turn clock but draw independently from the available gestures. */
-export function gesture(rig: Rig, seed: number, library: Take[], request: Request, data?: PointMeasures) {
+/** Paired speakers share a turn clock but draw independently from the available gestures.
+ * `gaze` is how long the eyes and head take to follow a new target. Measured reaches start there. */
+export function gesture(rig: Rig, seed: number, library: Take[], request: Request, data?: PointMeasures, gaze = 0) {
   const listens = library.filter(t => t.kind === 'listen')
   const takes = library.filter(t => t.kind === request.action)
   if (request.action === 'point' && !data) throw new Error('No pointing data')
@@ -186,7 +187,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
   let walking = false, time = 0, settling = 0
   const releaseTime = point?.fall ?? 0.7
-  const delay = point?.headLead ?? 0
+  const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
   return {
     get take() { return active() ? take?.id ?? 'point' : undefined },
     get done() { return released >= releaseTime },
@@ -228,7 +229,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       }
       // Selecting a response must not consume random numbers from the speaker's bag.
       const listener = !speaking() && listens.length && elapsed < duration ? listens[Math.floor(turn / 2) % listens.length] : undefined
-      if ((!active() && !listener) || (!measured && elapsed <= delay)) {
+      if ((!active() && !listener) || elapsed <= (measured ? cue : delay)) {
         previous = {}
         return base
       }
@@ -249,7 +250,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       let headTurn = 0
       if (measured) {
         const [x, , z] = sub(target!, base.com)
-        headTurn = wrap(Math.atan2(x, z) - base.heading) * point.headShare * fade * point.progress(elapsed / point.rise)
+        headTurn = wrap(Math.atan2(x, z) - base.heading) * point.headShare * fade * point.progress((elapsed - cue) / point.rise)
       }
       base = follow(rig, base, body, weight(0), mirror, request.action, point, headTurn)
       if (listener || t <= 0) return base
