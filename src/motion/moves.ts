@@ -234,7 +234,7 @@ class Someone implements Moving {
   private start(c: Request) {
     const file = this.from.known?.gestures[c.action]
     if (!file) throw new Error('No source for ' + c.action)
-    const play = gesture(this.rig, this.person.seed, file.pieces, c)
+    const play = gesture(this.rig, this.person.seed, file.pieces, c, file.point)
     this.begin()
     if (c.action === 'wave' && c.speed !== undefined) this.people!.command({ action: 'walk', speed: c.speed })
     else if (c.action !== 'wave' || this.current.state !== 'walk') this.people!.command({ action: 'stop' })
