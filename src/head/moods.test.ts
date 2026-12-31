@@ -1,14 +1,15 @@
 /** What the eyes show in an expression, over people whose eyes are more and less open. */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
+import { faceOf, PEOPLE } from '../../tools/faces/pupil.ts'
 import { createPerson } from '../person/person.ts'
 import { LID_REACH, LIDS, poser, prepareBase, type Expression } from './base/face.ts'
 import { unpack } from './base/file.ts'
 import { expressionOf, lidFall, MOODS } from './moods.ts'
 
 const base = prepareBase(await unpack(readFileSync(new URL('./data/head-1.bin', import.meta.url))))
-/** millimetres on somebody: half a pupil, half an iris, and from the middle of the eyeball to the iris */
-const PUPIL = 1.8, IRIS = 5.9, FAR = 13.1, DEG = Math.PI / 180
+/** millimetres on somebody: half an iris, and from the middle of the eyeball to the iris */
+const IRIS = 5.9, FAR = 13.1, DEG = Math.PI / 180
 
 /** Where the lids stand over the middle of the pupil, millimetres: the moves of the lids and of the face one on top of the other, as the page adds them up. `pitch` is that of the eye in its head. */
 function eye(seed: number, sex: 0 | 1, age: number, name: 'tired' | 'attention', pitch: number) {
@@ -24,15 +25,31 @@ function eye(seed: number, sex: 0 | 1, age: number, name: 'tired' | 'attention',
 }
 const people = [22, 35, 48, 60, 70, 82].flatMap((age, i) => ([0, 1] as const).map((sex) => [(i + 1) * 37, sex, age] as const))
 
-test('a tired lid rests on the pupil and leaves more than half of it, and no white lies under the iris', () => {
-  const eyes = people.map((who) => eye(...who, 'tired', -6))
-  for (const { upper, lower } of eyes) {
-    expect(upper).toBeGreaterThan(0)
-    expect(upper).toBeLessThan(PUPIL + 0.5)
-    expect(lower).toBeGreaterThan(-IRIS)
+/** a quarter of the people that tools/faces/eyes.ts goes through, with what a camera in front of them sees of each pupil */
+const faces = PEOPLE.slice(0, 24).map((one) => faceOf(createPerson(one.seed, one)))
+const middle = (all: number[]) => all.sort((a, b) => a - b)[all.length >> 1]
+
+test('worry leaves both eyes awake, and so does doubt the one it narrows, also under a heavy lid', () => {
+  for (const { whole, pupils } of faces) {
+    const who = JSON.stringify(whole.head.eyes[0]), rest = pupils(null), worry = pupils('worry'), [, doubt] = pupils('doubt'), [, tired] = pupils('tired')
+    for (const eye of [0, 1]) expect(worry[eye] / rest[eye], who).toBeGreaterThanOrEqual(0.8)
+    expect(doubt / rest[1], who).toBeGreaterThanOrEqual(0.6)
+    expect(doubt, who).toBeGreaterThanOrEqual(tired)
   }
-  expect(eyes.filter(({ upper }) => upper < PUPIL).length).toBeGreaterThan(people.length * 0.7)
-}, 60_000)
+}, 120_000)
+
+test('a brow that has room under it comes down as far as it was asked to', () => {
+  expect(faces.filter(({ brows }) => Math.min(...brows) === 1).length).toBeGreaterThan(faces.length / 3)
+  expect(faces.filter(({ brows }) => Math.max(...brows) < 1).length).toBeGreaterThan(2)
+})
+
+test('a tired lid rests on the pupil, and no white lies under the iris', () => {
+  const seen = faces.flatMap(({ pupils }) => pupils('tired'))
+  expect(Math.max(...seen)).toBeLessThan(0.8)
+  expect(middle(seen)).toBeGreaterThan(0.35)
+  expect(middle(seen)).toBeLessThan(0.6)
+  for (const who of people) expect(eye(...who, 'tired', -6).lower).toBeGreaterThan(-IRIS)
+}, 120_000)
 
 test('attention opens the eye without a white over the iris, or it is fright', () => {
   for (const who of people) expect(eye(...who, 'attention', 0).upper).toBeLessThan(IRIS + 0.2)

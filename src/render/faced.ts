@@ -70,8 +70,8 @@ function normals(at: Float32Array, faces: Uint16Array, count: number, out: Float
 }
 
 /** `indices` are the triangles of the worn skin, all of them, and `positions` its points at rest. */
-export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Array, positions: Float32Array, size: number): Faced {
-  const net = netOf(muscles, indices, positions.length / 3, lining.at), { points, corners, slot, faces, at } = net, { start, by, unit, rim, lids } = muscles, count = points.length
+export function faced(muscles: Muscles, { lining, brows }: WornMouth, indices: Uint32Array, positions: Float32Array, size: number): Faced {
+  const net = netOf(muscles, indices, positions.length / 3, lining.at), { points, corners, slot, faces, at } = net, { names, start, by, unit, rim, lids } = muscles, count = points.length, bears = names.map((name) => (name.startsWith('brow_lowerer') ? brows[name.endsWith('_l') ? 0 : 1] : 1))
   const from = new Float32Array(corners.length * 3), now = new Float32Array(from.length), move = new Float32Array(from.length), flat = new Float32Array(from.length), turned = new Float32Array(from.length), out = new Float32Array(count * 6), edge = new Float32Array(rim.length * 3)
   let scale = size, born = from, grid: Map<number, number[]> | undefined
   const read = (all: Float32Array) => {
@@ -84,7 +84,7 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
     mix(weights, shut = 0, lidded) {
       move.fill(0)
       for (let m = 0; m < unit.length; m++) {
-        const weight = weights[m] * unit[m] * scale
+        const weight = weights[m] * bears[m] * unit[m] * scale
         if (weight) for (let e = start[m]; e < start[m + 1]; e++) {
           const p = at[e] * 3, q = e * 3
           move[p] += weight * by[q], move[p + 1] += weight * by[q + 1], move[p + 2] += weight * by[q + 2]

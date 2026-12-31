@@ -22,7 +22,7 @@ export function turned([x, y, z]: V3, { yaw, pitch, roll = 0 }: Turn & { roll?: 
   const [y2, z2] = [y1 * Math.cos(b) - z * Math.sin(b), y1 * Math.sin(b) + z * Math.cos(b)]
   return [x1 * Math.cos(a) + z2 * Math.sin(a), y2, z2 * Math.cos(a) - x1 * Math.sin(a)]
 }
-function unturned([x, y, z]: V3, { yaw, pitch, roll }: Look['head']): V3 {
+export function unturned([x, y, z]: V3, { yaw, pitch, roll }: Look['head']): V3 {
   const [a, b, c] = [-yaw / DEG, pitch / DEG, -roll / DEG]
   const [x1, z1] = [x * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - x * Math.sin(a)]
   const [y2, z2] = [y * Math.cos(b) - z1 * Math.sin(b), y * Math.sin(b) + z1 * Math.cos(b)]

@@ -34,7 +34,7 @@ const PARTED = 0.00005
 /** The mouth goes with the lips when head and face change. */
 const placed = ({ muscles, mouth }: Feeling, from: Head, to: Head): Feeling => {
   const grow = to.size / from.size, a = from.head.landmarks.sto, b = to.head.landmarks.sto
-  return { muscles, mouth: { origin: [...to.head.origin] as V3, size: to.size, lining: { at: mouth.lining.at, by: mouth.lining.by.map((v) => v * grow) }, parts: Object.fromEntries(INNER.map((name) => [name, { ...mouth.parts[name], positions: mouth.parts[name].positions.map((v, i) => b[i % 3] + (v - a[i % 3]) * grow) }])) as Feeling['mouth']['parts'] } }
+  return { muscles, mouth: { ...mouth, origin: [...to.head.origin] as V3, size: to.size, lining: { at: mouth.lining.at, by: mouth.lining.by.map((v) => v * grow) }, parts: Object.fromEntries(INNER.map((name) => [name, { ...mouth.parts[name], positions: mouth.parts[name].positions.map((v, i) => b[i % 3] + (v - a[i % 3]) * grow) }])) as Feeling['mouth']['parts'] } }
 }
 
 export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear, lidded }: Stage) {
