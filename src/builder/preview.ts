@@ -40,20 +40,41 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     } else people.object.position.set(-x, 0, -z)
   }
 
-  function look() {
+  let framed: { height: number; seed: number; distance: number; aspect: number } | undefined
+  function look(reset = false) {
     if (!studio || !human) return
-    const h = human.shown.height
+    const { height: h, seed } = human.shown, { camera, controls } = studio
+    const aspect = canvas.clientWidth / canvas.clientHeight
+    const keep = !reset && framed?.seed === seed ? framed : undefined
+    if (keep && keep.height === h) return
+    // The stage also scales full-length portraits on a narrow resize, without a new look.
+    const fit = (aspect: number) => Math.max(1, 0.5 / aspect)
+    const direction = camera.position.clone().sub(controls.target)
+    const zoom = keep ? direction.length() / keep.distance * fit(keep.aspect) / fit(aspect) : 1
     if (close(part)) {
       const wide = part === 'hair'
-      const height = Math.max(wide ? 0.56 : 0.4, (wide ? 0.48 : 0.32) / studio.camera.aspect)
+      const height = Math.max(wide ? 0.56 : 0.4, (wide ? 0.48 : 0.32) / aspect)
       studio.look([0, h - (wide ? 0.1 : 0.13), 0.035], height, wide ? 24 : 3)
     } else studio.look([0, h * 0.535, 0], h * 1.24, part === 'move' ? 52 : 35)
+    const distance = controls.getDistance()
+    framed = { height: h, seed, distance, aspect }
+    if (keep) {
+      camera.position.copy(controls.target).add(direction.setLength(distance * zoom))
+      controls.update()
+    }
   }
 
+  let resizing = 0
   const resize = new ResizeObserver(() => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     if (starting) { starting = false; void start().catch(failed) }
-    else if (human) look()
+    else if (human && close(part)) {
+      // Let the stage update the projection first.
+      cancelAnimationFrame(resizing)
+      resizing = requestAnimationFrame(() => {
+        if (close(part) && canvas.clientWidth && canvas.clientHeight) look(true)
+      })
+    }
   })
   let starting = true
   resize.observe(canvas)
@@ -79,7 +100,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
       if (!stop.signal.aborted) onProgress?.({ part, share })
     }
     progress('files', 0)
-    const group = await People.create({ renderer: room.renderer, camera: room.camera,
+    const group = await People.create({ renderer: room.renderer, camera: room.camera, hold: true,
       progress: ({ share }) => progress('files', share * 0.3),
     })
     if (stop.signal.aborted) return group.dispose()
@@ -142,7 +163,6 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
       if (!human || id !== revision) return
       pending = false
       if (!same(human.character.move, current.move)) act(current)
-      look()
     }).catch((why) => {
       if (stop.signal.aborted || id !== revision) return
       pending = false
@@ -152,7 +172,13 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
   return {
     change,
     roll: () => roll.take(current),
-    focus(next: Part) { part = next; busy(); look() },
-    dispose() { resize.disconnect(); stop.abort(); release() },
+    focus(next: Part) {
+      if (part === next) return
+      const reset = close(next) || close(part) || part === 'move' || next === 'move'
+      part = next
+      busy()
+      if (reset) look(true)
+    },
+    dispose() { cancelAnimationFrame(resizing); resize.disconnect(); stop.abort(); release() },
   }
 }
