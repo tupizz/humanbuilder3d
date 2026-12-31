@@ -47,12 +47,18 @@ export function button(label: string, click: () => void, glyph?: Icon, text = tr
   return control
 }
 
-export function select(panel: HTMLElement, say: (key: string) => string, key: string, choices: string[], value: string, select: (name: string) => void) {
+export function select(panel: HTMLElement, say: (key: string) => string, key: string, choices: string[], value: string, select: (name: string) => void, unfinished?: string[]) {
   const row = element('label', 'select'), input = element('select')
   input.setAttribute('aria-label', say(key))
   for (const name of choices) {
     const label = key === 'Hair loss' ? (name === 'none' ? 'No loss' : name || 'By age') : name || 'none'
     input.add(new Option(say(label), name))
+  }
+  if (unfinished?.length) {
+    const group = element('optgroup')
+    group.label = say('Unfinished')
+    for (const name of unfinished) group.append(new Option(say(name), name))
+    input.append(group)
   }
   input.value = value
   input.onchange = () => select(input.value)

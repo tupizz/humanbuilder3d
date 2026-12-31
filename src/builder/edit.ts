@@ -1,5 +1,6 @@
+import { READY, STYLES, type Style, type StyleName } from '../hair/styles.ts'
 import { MOVES } from '../character/lists.ts'
-import { changePerson, characterSchema, createCharacter, describe, personOf, readCharacter, weightLimits, type Character, type CharacterMood, type CharacterMove, type Range } from '../index.ts'
+import { changePerson, characterSchema, createCharacter, describe, personOf, readCharacter, weightLimits, type Character, type CharacterHair, type CharacterMood, type CharacterMove, type Range } from '../index.ts'
 
 export const parts = ['body', 'face', 'hair', 'clothes', 'mood', 'move'] as const
 export type Part = typeof parts[number]
@@ -26,10 +27,29 @@ export const catalog = {
     options: Object.entries(move.options).map(([name, { range: [min, max], unit }]) => ({ name, min, max, unit })),
   })),
   moods: schema.mood.properties.name.enum as CharacterMood['name'][],
-  hair: { style: names('style'), type: names('type'), color: names('color'), beard: names('beard'), loss: names('loss') },
+  hair: { style: names('style') as CharacterHair['style'][], type: names('type'), color: names('color'), beard: names('beard'), loss: names('loss') },
   proportions: fields.map((f) => f.name).filter((name) => name.startsWith('proportions.')),
   skin: fields.map((f) => f.name).filter((name) => name.startsWith('skin.') && name !== 'skin.freckles'),
   nameLength: schema.name.maxLength,
+}
+
+const suits = (style: StyleName, type: CharacterHair['type']) => (STYLES[style] as Style).curls.includes(type)
+
+export function cutsFor({ type, style }: CharacterHair) {
+  const ready: string[] = [], unfinished: string[] = []
+  for (const name of catalog.hair.style) {
+    if (name !== 'bald' && name !== style && !suits(name, type)) continue
+    if (name === 'bald' || READY.has(name)) ready.push(name)
+    else unfinished.push(name)
+  }
+  return { ready, unfinished }
+}
+
+export function changeType(hair: CharacterHair, type: CharacterHair['type']): CharacterHair {
+  if (hair.style === 'bald' || suits(hair.style, type)) return { ...hair, type }
+  const length = STYLES[hair.style].cut
+  const ready = [...READY].filter((style) => suits(style, type))
+  return { ...hair, type, style: ready.find((name) => STYLES[name].cut === length) ?? ready[0], loss: 'none' }
 }
 
 export function rangeOf(character: Character, key: string): Range {
@@ -65,13 +85,17 @@ const seed = () => crypto.getRandomValues(new Uint32Array(1))[0]
 export function randomize(before: Character, chosen: readonly Part[]): Character {
   const all = parts.every((p) => chosen.includes(p))
   const drawn = createCharacter({ person: { seed: seed() } }), next = structuredClone(all ? drawn : before)
-  const { hair, origins, skin, seed: _seed, ...body } = drawn.person
+  const { hair: _hair, origins, skin, seed: _seed, ...body } = drawn.person
   if (chosen.includes('body')) Object.assign(next.person, body)
   if (chosen.includes('face')) Object.assign(next.person, { origins, skin })
-  if (chosen.includes('hair')) {
-    if (!all) next.person.hair = createCharacter({ person: { seed: seed(), sex: next.person.sex, age: next.person.age, skin: next.person.skin } }).person.hair
-    if (!all && next.person.hair.style !== 'bald') next.person.hair.loss = 'none'
-    if (next.person.hair.style === before.person.hair.style) next.person.hair.color = another(catalog.hair.color, before.person.hair.color) as typeof hair.color
+  if (!all && chosen.includes('hair')) {
+    const { sex, age, skin } = next.person
+    for (let i = 0; i < 8; i++) {
+      const { hair } = createCharacter({ person: { seed: i ? seed() : drawn.person.seed, sex, age, skin } }).person
+      next.person.hair = hair
+      if (hair.style !== before.person.hair.style || hair.color !== before.person.hair.color) break
+    }
+    if (next.person.hair.style !== 'bald') next.person.hair.loss = 'none'
   }
   if (chosen.includes('clothes')) for (const { name, pieces, optional } of catalog.places) {
     const worn = before.clothes[name], piece = another(optional ? ['', ...pieces] : pieces, worn?.piece)

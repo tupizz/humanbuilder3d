@@ -1,6 +1,6 @@
 import { createCharacter, personOf, weigh, type Character } from '../index.ts'
 import { zoneColor } from '../skin/tone/tone.ts'
-import { catalog, editBody, palette, rangeOf, type Part } from './edit.ts'
+import { catalog, changeType, cutsFor, editBody, palette, rangeOf, type Part } from './edit.ts'
 import { button, choices, element, icon, select } from './elements.ts'
 
 interface Editor {
@@ -94,16 +94,16 @@ export function controls(panel: HTMLElement, part: Part, { current, set, end, sa
         }, 'dice'))
         break
       case 'hair': {
-        const hair = person.hair
+        const hair = person.hair, cuts = cutsFor(hair)
         for (const [key, title] of [['style', 'Cut'], ['loss', 'Hair loss'], ['type', 'Hair type'], ['color', 'Color'], ['beard', 'Beard']] as const) {
           if (key === 'beard' && person.sex < 0.5) continue
-          const values = catalog.hair[key]
+          const values = key === 'style' ? cuts.ready : catalog.hair[key]
           select(panel, say, title, key === 'loss' ? ['', ...values] : values, hair[key] ?? '', (value) => {
-            const next = { ...hair, [key]: value || undefined }
+            const next = key === 'type' ? changeType(hair, value as typeof hair.type) : { ...hair, [key]: value || undefined }
             // The chosen cut must be visible even on a head that has lost its hair with age.
             if (key === 'style' && value !== 'bald') next.loss = 'none'
             set({ ...current(), person: { ...person, hair: next } })
-          })
+          }, key === 'style' ? cuts.unfinished : undefined)
         }
         break
       }

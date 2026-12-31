@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createCharacter, fromLink, readCharacter, toLink, weigh, personOf, type Character } from '../index.ts'
 import { MOVES, PIECES } from '../character/lists.ts'
 import { catalog, editBody, historyOf, parts, randomize, rangeOf } from './edit.ts'
@@ -76,4 +76,22 @@ it('a roll changes only the requested parts, even on unpicked bodies', () => {
   }
   expect(randomize(original, ['move', 'mood']).person).toEqual(original.person)
   expect(randomize(original, parts).person.seed).not.toBe(original.person.seed)
+})
+
+it('a repeated cut keeps the generated colour on a full roll and retries only a hair roll', () => {
+  const before = createCharacter({ person: { seed: 7 } })
+  const draw = vi.spyOn(crypto, 'getRandomValues').mockReturnValue(Uint32Array.of(7))
+  try {
+    expect(randomize(before, parts).person.hair).toEqual(before.person.hair)
+    draw.mockClear()
+    const repeated = randomize(before, ['hair']).person.hair
+    expect(repeated.color).toBe(before.person.hair.color)
+    expect(draw.mock.calls.length).toBeGreaterThan(1)
+    expect(draw.mock.calls.length).toBeLessThanOrEqual(10)
+    draw.mockReset().mockReturnValueOnce(Uint32Array.of(7)).mockReturnValue(Uint32Array.of(57))
+    const { sex, age, skin } = before.person
+    const hair = createCharacter({ person: { seed: 57, sex, age, skin } }).person.hair
+    expect(hair.style).not.toBe(before.person.hair.style)
+    expect(randomize(before, ['hair']).person.hair).toMatchObject({ color: hair.color, style: hair.style })
+  } finally { draw.mockRestore() }
 })
