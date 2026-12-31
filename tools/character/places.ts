@@ -81,7 +81,8 @@ function compared(one: Drawn[], other: Drawn[]) {
 
 if (what === 'look') {
   const site = await serve(join(to, 'site')), other = await serve(join(app, 'dist'))
-  const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] }), problems: string[] = []
+  const launch = () => chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] }), problems: string[] = []
+  let browser = await launch()
   const open = async (address: string): Promise<Page> => {
     // a new visitor each time: nothing is kept from the place before
     const page = await (await browser.newContext({ viewport: { width: 600, height: 900 }, deviceScaleFactor: 2 })).newPage()
@@ -120,12 +121,16 @@ if (what === 'look') {
       'mesh: page and package': compared(drawn as Drawn[], same as Drawn[]), 'mesh: package and reopened': compared(same as Drawn[], reopened as Drawn[]),
     }
     for (const p of [page, box, again]) await p.context().close()
-    if (move && character === marta) continue
-    const near = [await open(`${site.base}/demo?${link}&view=person&ui=0&t=2.5&focus=head`), await open(`${other.base}/?${link}&near`), await open(`${other.base}/?file=/${name}.json&near`)]
-    for (const [i, p] of near.entries()) {
-      await p.screenshot(shot(`near-${['page', 'package', 'reopened'][i]}`))
-      await p.context().close()
+    if (character !== marta) {
+      const near = [await open(`${site.base}/demo?${link}&view=person&ui=0&t=2.5&focus=head`), await open(`${other.base}/?${link}&near`), await open(`${other.base}/?file=/${name}.json&near`)]
+      for (const [i, p] of near.entries()) {
+        await p.screenshot(shot(`near-${['page', 'package', 'reopened'][i]}`))
+        await p.context().close()
+      }
     }
+    // about fifteen pages into one browser, closed ones included, Chromium stops giving out graphics devices: requestDevice never answers
+    await browser.close()
+    browser = await launch()
   }
   await browser.close()
   site.close()
