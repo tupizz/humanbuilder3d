@@ -43,6 +43,16 @@ test('a brow that has room under it comes down as far as it was asked to', () =>
   expect(faces.filter(({ brows }) => Math.max(...brows) < 1).length).toBeGreaterThan(2)
 })
 
+test('a tired lid stops before the eye looks shut, and comes all of its way where there is room', () => {
+  for (const { whole, pupils, lids } of faces) {
+    const who = JSON.stringify(whole.head.eyes[0]), rest = pupils(null), tired = pupils('tired')
+    for (const eye of [0, 1]) expect(tired[eye] / rest[eye], who).toBeGreaterThanOrEqual(0.25)
+    // whoever is held back shows no more than that asks for
+    if (lids < 1) expect(Math.min(...tired.map((v, eye) => v / rest[eye])), who).toBeLessThan(0.33)
+  }
+  expect(faces.filter(({ lids }) => lids === 1).length).toBeGreaterThan(faces.length / 2)
+}, 120_000)
+
 test('a tired lid rests on the pupil, and no white lies under the iris', () => {
   const seen = faces.flatMap(({ pupils }) => pupils('tired'))
   expect(Math.max(...seen)).toBeLessThan(0.8)

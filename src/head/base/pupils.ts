@@ -1,7 +1,7 @@
-/** How much of the pupils is seen past lids, the fold over them and the brow, and how far a brow may come down before that skin covers them. */
+/** How much of the pupils is seen past lids, the fold over them and the brow, and how far brows and lids may come down before that skin covers them. */
 import { turned, unturned, type Look } from '../gaze.ts'
 import type { V3 } from '../math.ts'
-import { expressionOf, MOODS, type Mood, type MoodName } from '../moods.ts'
+import { expressionOf, lidFall, MOODS, type Mood, type MoodName } from '../moods.ts'
 import { LID_REACH, LIDS, type Base, type Built, type Expression } from './face.ts'
 
 /** Millimetres: half a pupil as the cornea shows it, how finely it is looked at, and how far away skin may still come to lie in front of it. */
@@ -47,26 +47,45 @@ export function pupil(positions: ArrayLike<number>, faces: Uint32Array, eye: V3,
   return 1 - hid.reduce((sum, one) => sum + one, 0) / dots.length
 }
 
+/** How far brows and lids come down on somebody before the skin there covers the pupil, as shares of their way: the brows left first. */
+export interface Awake { brows: [number, number]; lids: number }
 /** The farthest a brow goes up instead, as a share of its way down: only where hardly any of the pupil shows at rest. */
 const UP = 0.6
-/** How much of its way down each brow goes, left first: all of it where the skin under it leaves as much of the pupil as the expression `keeps`, and less under a heavy lid, or worry and doubt look like sleep. */
-export function browsOf(base: Base, make: (expression?: Expression) => Built): [number, number] {
+/** The largest share, from `least` to `most`, that leaves enough in sight. */
+function farthest(sees: (much: number) => boolean, least: number, most: number): number {
+  if (sees(most)) return most
+  let from = least, to = most
+  for (let step = 0; step < 7; step++) { const half = (from + to) / 2; if (sees(half)) from = half; else to = half }
+  return from
+}
+/** All of the way where the skin leaves as much of the pupil as the expression `keeps`, and less where the lids are heavy, or worry, doubt and tiredness look like sleep. */
+export function awake(base: Base, make: (expression?: Expression) => Built): Awake {
   // the lids go with the eyes, which look at whoever is there while the head is held for an expression
-  const posed = (told: Mood, moves: Expression) => { const way = facing(told), out = { ...moves }, up = way.eye.pitch / LID_REACH.up; for (const [lid, by] of Object.entries(LIDS.up)) out[lid] = (out[lid] ?? 0) + up * by; return { way, head: make(out).head } }
-  const rest = posed({}, {}), { eyes } = rest.head, now = new Float32Array(rest.head.positions.length), faces = around(rest.head.positions, base.surfaces.skin.indices, eyes), goes: [number, number] = [1, 1]
+  const going = ({ eye: { pitch } }: ReturnType<typeof facing>): [Expression, number] => (pitch > 0 ? [LIDS.up, pitch / LID_REACH.up] : [LIDS.down, -pitch / LID_REACH.down])
+  const posed = (told: Mood, moves: Expression) => { const way = facing(told), out = { ...moves }, [lids, much] = going(way); for (const [lid, by] of Object.entries(lids)) out[lid] = (out[lid] ?? 0) + much * by; return { way, head: make(out).head } }
+  const rest = posed({}, {}), { eyes } = rest.head, now = new Float32Array(rest.head.positions.length), faces = around(rest.head.positions, base.surfaces.skin.indices, eyes), goes: Awake = { brows: [1, 1], lids: 1 }
   const shown = eyes.map((eye, i) => pupil(rest.head.positions, faces[i], eye, rest.way))
   for (const [name, told] of Object.entries(MOODS) as [MoodName, Mood][]) {
-    const moves = expressionOf(name), sides = ['l', 'r'].map((side) => `brow_lowerer_${side}`)
-    if (!told.keeps) continue
-    const { way, head: { positions: low } } = posed(told, moves), { head: { positions: high } } = posed(told, { ...moves, [sides[0]]: 0, [sides[1]]: 0 })
-    sides.forEach((side, eye) => {
-      if (!moves[side]) return
-      const sees = (much: number) => { for (let i = 0; i < now.length; i++) now[i] = high[i] + much * (low[i] - high[i]); return pupil(now, faces[eye], eyes[eye], way) >= told.keeps! * shown[eye] }
-      if (sees(goes[eye])) return
-      let from = -UP, to = goes[eye]
-      for (let step = 0; step < 7; step++) { const half = (from + to) / 2; if (sees(half)) from = half; else to = half }
-      goes[eye] = from
-    })
+    const { keeps, lids } = told, moves = expressionOf(name), sides = ['l', 'r'].map((side) => `brow_lowerer_${side}`)
+    if (!keeps) continue
+    const enough = (eye: number, way: ReturnType<typeof facing>) => pupil(now, faces[eye], eyes[eye], way) >= keeps * shown[eye]
+    if (sides.some((side) => moves[side])) {
+      const { way, head: { positions: low } } = posed(told, moves), { head: { positions: high } } = posed(told, { ...moves, [sides[0]]: 0, [sides[1]]: 0 })
+      sides.forEach((side, eye) => {
+        if (moves[side]) goes.brows[eye] = farthest((much) => { for (let i = 0; i < now.length; i++) now[i] = high[i] + much * (low[i] - high[i]); return enough(eye, way) }, -UP, goes.brows[eye])
+      })
+    }
+    if (lids) {
+      // as the page adds them up: half-way down a lid rides on the globe, and what is shut does not go with the eye as well
+      const way = facing(told), [look, much] = going(way), { positions: still, lashes, eyes: [[, middle]] } = make().head, open = (Math.max(...lashes[0].map((p) => p[1])) - middle) * 1000
+      const [face, shut, half, turned] = [moves, LIDS.shut, LIDS.half, look].map((pose) => make(pose).head.positions)
+      const sees = (goes: number) => {
+        const s = lidFall(lids, open, goes), h = 4 * s * (1 - s), t = much * (1 - s)
+        for (let i = 0; i < now.length; i++) now[i] = face[i] + (s - h / 2) * (shut[i] - still[i]) + h * (half[i] - still[i]) + t * (turned[i] - still[i])
+        return eyes.every((_, eye) => enough(eye, way))
+      }
+      goes.lids = farthest(sees, 0, goes.lids)
+    }
   }
   return goes
 }

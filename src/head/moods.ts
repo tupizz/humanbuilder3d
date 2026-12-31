@@ -10,7 +10,7 @@ export interface Mood {
   whole?: Expression
   /** how far the upper lids come down: at 1 they reach the middle of the pupil, however wide this person's eyes are */
   lids?: number
-  /** how much of the pupil it shows at rest an eye still shows when the brow over it comes down: under a heavy lid that brow goes only so far (base/pupils.ts) */
+  /** how much of the pupil it shows at rest an eye still shows when brow or lid come down: where the lids are heavy these go only so far (base/pupils.ts) */
   keeps?: number
   /** where the eyes go while nobody has them look at something, and how the head is held; degrees */
   gaze?: { yaw: number; pitch: number }
@@ -19,6 +19,8 @@ export interface Mood {
   lines?: { forehead?: number; frown?: number; eyes?: number; cheeks?: number }
 }
 
+/** the lids of who is tired, which come down farther than in any other expression */
+const DEEP = 0.72
 export const MOODS = {
   // at ease and well: the rest of this person, with a little life around eyes and mouth
   calm: { sides: { lip_corner_puller: [0.15, 0.12], cheek_raiser: 0.16, lid_tightener: 0.05 } },
@@ -32,7 +34,7 @@ export const MOODS = {
   doubt: { sides: { inner_brow_raiser: [0.5, 0], outer_brow_raiser: [1, 0], brow_lowerer: [0, 0.75], lid_tightener: [0.05, 0.4], upper_lid_raiser: [0.12, 0], lip_corner_depressor: [0.45, 0.6], lip_pressor: [0.2, 0.3] }, whole: { mouth_right: 0.15, chin_raiser_b: 0.35 }, keeps: 0.66, gaze: { yaw: 9, pitch: 1 }, head: { yaw: -4, pitch: -1, roll: -5 }, lines: { forehead: 0.55, frown: 0.4 } },
   worry: { sides: { inner_brow_raiser: [1.2, 1.08], brow_lowerer: [0.7, 0.8], lip_corner_depressor: [0.38, 0.5], lip_stretcher: [0.32, 0.46], lip_pressor: 0.3, upper_lid_raiser: 0.3 }, whole: { chin_raiser_b: 0.2 }, keeps: 0.83, head: { yaw: 0, pitch: -2, roll: 3 }, lines: { forehead: 0.7, frown: 0.9 } },
   // the lid rests on the pupil and the eye looks low, or it is sleep or a white under the iris
-  tired: { sides: { inner_brow_raiser: [0.3, 0.22], lip_corner_depressor: [0.42, 0.52] }, lids: 0.72, gaze: { yaw: -2, pitch: -10 }, head: { yaw: 0, pitch: -4, roll: -5 } },
+  tired: { sides: { inner_brow_raiser: [0.3, 0.22], lip_corner_depressor: [0.42, 0.52] }, lids: DEEP, keeps: 0.25, gaze: { yaw: -2, pitch: -10 }, head: { yaw: 0, pitch: -4, roll: -5 } },
 } satisfies Record<string, Mood>
 export type MoodName = keyof typeof MOODS
 
@@ -51,5 +53,5 @@ export function expressionOf(name: MoodName, amount = 1): Expression {
 
 /** Millimetres an upper lid has to go until the eye is shut. */
 export const LID_WAY = 9.5
-/** `lids` of an expression as a share of the way to a shut eye, for somebody whose lid stands `open` millimetres over the middle of the pupil. */
-export const lidFall = (lids: number, open: number) => (lids * open) / LID_WAY
+/** `lids` of an expression as a share of the way to a shut eye, for somebody whose lid stands `open` millimetres over the middle of the pupil. `goes` is how much of the deepest fall their lids take part in: less than all of it slows the lid down more the lower it is, so that it never stops short. */
+export const lidFall = (lids: number, open: number, goes = 1) => (lids && goes ? (lids * goes * open) / (goes + ((1 - goes) * lids) / DEEP) / LID_WAY : 0)

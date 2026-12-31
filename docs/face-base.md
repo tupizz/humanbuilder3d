@@ -194,9 +194,10 @@ All eight do a little more on one side than on the other, doubt most of all.
 Lids, eyes, head and skin take part as well.
 A tired lid comes down to rest on the pupil, by a share of how far it stands open in this person: the eye looks low as well, so no white shows under the iris.
 Counted past the skin that hangs in front of the eye, 45 % of the pupil stays in sight in the middle of 96 people and 70 % at the most (`tools/faces/eyes.ts`).
-In 67 of them one eye shows less than half, and in four men of 70 and more with heavy lids less than a tenth.
+In 67 of them one eye shows less than half.
+Heavy lids stop earlier, so that each eye still shows a quarter of what it shows at rest (`src/head/base/pupils.ts`): that holds back 11 of the 96, all men of 60 and more, by 1 to 25 % of the way.
 In worry and doubt it is the brow that comes down, and with it the skin over the eye.
-Under a heavy lid it stops where worry still leaves 83 % of what this pupil shows at rest, and doubt 66 % (`src/head/base/pupils.ts`): where there is room the brow goes all of its way.
+Under a heavy lid it stops where worry still leaves 83 % of what this pupil shows at rest, and doubt 66 %: where there is room the brow goes all of its way.
 The tips of the lashes go down with the fold that comes over them.
 In a blink the upper lid goes with the lower one of the same eye, wherever cheek and lid muscle have taken that, so each eye shuts in a laugh and none goes through in doubt.
 Light falls on the skin where lid and expression have taken it together: with the turns of the two simply added, a shut lid in doubt faced inwards and looked like a hole.

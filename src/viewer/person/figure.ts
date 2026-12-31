@@ -258,7 +258,7 @@ export function figure(built: Built, before?: Left): Figure {
     for (const mesh of moving.keys()) onLid(mesh, to)
   }
   /** a blink on top of what the expression has let the lids down, which goes by how wide this person's eyes are */
-  const down = (blinks: number) => blinks + lidFall(wanted.lids, openLid) * (1 - blinks)
+  const down = (blinks: number) => blinks + lidFall(wanted.lids, openLid, face?.lids) * (1 - blinks)
   const faceAt = () => {
     const changes = face?.show(wanted.moves, down(gazed?.shut ?? 0), stirred)
     stirred = false

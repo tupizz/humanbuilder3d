@@ -8,7 +8,7 @@ import { paintRoots } from '../hair/skin.ts'
 import type { Strand } from '../hair/strand.ts'
 import { headJoint, LIDS, poser, type Base, type Lid } from '../head/base/face.ts'
 import { fitMouth, type Mouth } from '../head/base/mouth.ts'
-import { browsOf } from '../head/base/pupils.ts'
+import { awake, type Awake } from '../head/base/pupils.ts'
 import type { Head } from '../head/head.ts'
 import { lerp, normalize, smoothstep, type V3 } from '../head/math.ts'
 import type { Part } from '../head/parts.ts'
@@ -234,14 +234,14 @@ export function lidMoves(base: Base, plan: NeckPlan, person: Person, { worn, hea
   }
 }
 
-/** What the face of one person needs to move: the inside of the mouth where the head is worn, and how far the brows may come down. */
-export interface WornMouth extends Placed { parts: Mouth['parts']; /** points of the worn skin that line the mouth, and how far each stands back */ lining: Mouth['lining']; /** how much of its way down each brow goes before the skin under it covers the pupil, left first */ brows: [number, number] }
+/** What the face of one person needs to move: the inside of the mouth where the head is worn, and how far brows and lids may come down. */
+export interface WornMouth extends Placed, Awake { parts: Mouth['parts']; /** points of the worn skin that line the mouth, and how far each stands back */ lining: Mouth['lining'] }
 /** Where the head of somebody is, and how much larger than the model. */
 export interface Placed { origin: V3; size: number }
 export function mouthOf(base: Base, plan: NeckPlan, person: Person, { origin, size }: Placed): WornMouth {
   const make = poser(base, person), rest = make(), { parts, lining } = fitMouth(base, rest), place = new Map(plan.own.map((v, i) => [v, plan.cut.length + i]))
   return {
-    origin, size, brows: browsOf(base, make),
+    origin, size, ...awake(base, make),
     parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, { ...part, positions: part.positions.map((v, i) => origin[i % 3] + (v - rest.head.origin[i % 3]) * size) }])) as Mouth['parts'],
     lining: { at: lining.at.map((v) => place.get(v)!), by: lining.by.map((v) => v * size) },
   }

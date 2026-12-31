@@ -64,6 +64,8 @@ export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear
   }
   const both = (moves: Expression, name: string) => Math.max(moves[`${name}_l`] ?? 0, moves[`${name}_r`] ?? 0)
   return {
+    /** how much of a deep fall the lids take part in */
+    lids: feeling.mouth.lids,
     /** The mouth takes its place, for a face that was made ready beside another one. */
     begin: dress,
     /** Says whether anything changed. `shut` is how far the lids are down: a lid that is shut is not held up as well. `stirred`: the lids have moved since. */
