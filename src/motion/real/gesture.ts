@@ -1,8 +1,8 @@
 /** Source-independent upper body player. Capture is unconfirmed for the Rocketbox takes.
  * The stride and the supporting feet remain those of the engine. All angles go through joints.ts. */
-import { localRotations, LIMITS, type Arm } from '../../body/joints.ts'
+import { localRotations, LIMITS, type Arm, type Trunk } from '../../body/joints.ts'
 import { forward } from '../../body/pose.ts'
-import { axisAngle, between, inverse, mul, rotate } from '../../body/quat.ts'
+import { axisAngle, between, inverse, mul, rotate, ry } from '../../body/quat.ts'
 import { bone, BONES } from '../../body/skeleton.ts'
 import { BODY_TABLE } from '../../person/bodyTable.ts'
 import { clamp, mix } from '../../person/person.ts'
@@ -43,13 +43,48 @@ function sample(take: Take, side: Side, t: number) {
   return arm
 }
 
-function put(rig: Rig, base: Frame, arms: Partial<Record<Side, Arm>>, index = 0): Frame {
+const spine = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'neck_02', 'head'].map(n => bone(n))
+
+function bodyAt(take: Take, t: number) {
+  const x = clamp(t, 0, 1) * (take.body.length - 1), a = Math.min(take.body.length - 2, Math.floor(x))
+  return take.body[a].map((v, j) => mix(v, take.body[a + 1][j], x - a))
+}
+
+/** Both samples are relative to the pelvis. Subtract the chest contribution before
+ * distributing the remainder over neck and head. The eye controller sees this pose. */
+function follow(rig: Rig, base: Frame, values: number[], weight: number, mirror: number, pointing: boolean): Frame {
+  const angles = { ...base.angles }
+  const add = (part: 'spine' | 'neck' | 'head', axis: keyof Trunk, delta: number) => {
+    const [low, high] = LIMITS[part][axis], before = base.angles[part]?.[axis] ?? 0
+    const after = clamp(before + delta, low * deg, high * deg)
+    angles[part] = { ...angles[part], [axis]: after }
+    return after - before
+  }
+  for (const [j, axis] of (['flex', 'side', 'twist'] as const).entries()) {
+    const w = weight * deg * (j === 0 ? 1 : mirror)
+    // Leave room for the pelvis to balance a step and for the eyes to track a target.
+    const scale = (x: number, gain: number, cap: number) => w * cap * Math.tanh(gain * x / (10 * cap))
+    const chest = add('spine', axis, scale(values[j], [0.6, 0.2, 0.65][j], [3.5, 1.3, 4][j]))
+    const head = scale(values[j + 3], pointing ? 0.12 : [0.65, 0.4, 0.5][j], pointing ? 4 : [9, 6, 10][j])
+    for (const part of ['neck', 'head'] as const) add(part, axis, (head - chest) / 2)
+  }
+  const changed = localRotations(rig.measures, angles), rotations = base.pose.rotations.slice()
+  for (const i of spine) rotations[i] = changed[i]
+  const pose = { ...base.pose, rotations }, world = forward(rig.rest, pose)
+  return { ...base, angles, pose, world, com: centreOfMass(rig, world) }
+}
+
+function put(rig: Rig, base: Frame, arms: Partial<Record<Side, Arm>>, index = 0, reach = 0): Frame {
   const angles = { ...base.angles }
   for (const side of SIDES) if (arms[side]) angles[side] = { ...angles[side], arm: arms[side] }
   const changed = localRotations(rig.measures, angles), rotations = base.pose.rotations.slice()
   for (const i of bones) if (arms[BONES[i].endsWith('_l') ? 'l' : 'r']) rotations[i] = changed[i]
   if (index > 0) {
     const s = arms.l ? 'l' : 'r'
+    // Swing the collarbone forwards without changing the solved upper arm direction.
+    const c = bone('clavicle_' + s), u = bone('upperarm_' + s), before = rotations[c]
+    rotations[c] = mul(ry(s === 'l' ? -reach : reach), before)
+    rotations[u] = mul(inverse(rotations[c]), before, rotations[u])
     BODY_TABLE.limbs[s].fingers.index.forEach(({ axis, bend }, j) => {
       const k = bone('index_0' + (j + 1) + '_' + s)
       // The other fingers close. Uncurl the index by the bend it already has at rest.
@@ -64,7 +99,7 @@ function put(rig: Rig, base: Frame, arms: Partial<Record<Side, Arm>>, index = 0)
 
 /** Redirect the presenter's reach in the frame of the chest. Close the last few degrees
  * at the wrist using the actual index bones, since their resting bend differs by joint. */
-function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm) {
+function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number) {
   const sign = s === 'l' ? 1 : -1
   const dir = rotate(inverse(base.world.rotation[bone('spine_03')]), normalize(sub(to, base.world.position[bone('upperarm_' + s)])))
   arm.elbow = clamp(arm.elbow! * 0.16, 8 * deg, 20 * deg)
@@ -72,7 +107,7 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm) {
   arm.abd = bound('abd', Math.asin(clamp(sign * dir[0], -1, 1)))
   arm.rot = arm.rot! * 0.25
   arm.fist = 0.8
-  const { world } = put(rig, base, { [s]: arm }, 1)
+  const { world } = put(rig, base, { [s]: arm }, 1, reach)
   const at = (k: string) => world.position[bone(k + '_' + s)]
   const correction = between(normalize(sub(at('index_03'), at('index_01'))), normalize(sub(to, at('index_01'))))
   const wrist = wristAngles(s, world.rotation[bone('lowerarm_' + s)], mul(correction, world.rotation[bone('hand_' + s)]))
@@ -81,6 +116,7 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm) {
 
 /** Paired speakers share a turn clock but draw independently from the available gestures. */
 export function gesture(rig: Rig, seed: number, library: Take[], request: Request) {
+  const listens = library.filter(t => t.kind === 'listen')
   const takes = library.filter(t => t.kind === request.action)
   if (!takes.length) throw new Error('No take for ' + request.action)
   // Retiming and redirecting a take can make a joint move faster than any of the inputs.
@@ -145,7 +181,9 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         if (speaking()) take = next()
         duration = length()
       }
-      if (!active() || elapsed <= delay) {
+      // Selecting a response must not consume random numbers from the speaker's bag.
+      const listener = !speaking() && elapsed < duration ? listens[Math.floor(turn / 2) % listens.length] : undefined
+      if ((!active() && !listener) || elapsed <= delay) {
         previous = {}
         return base
       }
@@ -157,12 +195,20 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       } else side = request.action === 'wave' ? request.side ?? 'r' : take.side
       const fade = released < 0 ? 1 : 1 - gentle(released / 0.7)
       const weight = (lag: number) => fade * gentle((t - lag) / (point ? 0.65 : 0.4)) * (point ? 1 : gentle((duration - t) / 0.48))
+      const body = bodyAt(listener ?? take, t / duration)
+      const mirror = request.action === 'talk' || side === take.side ? 1 : -1
+      base = follow(rig, base, body, weight(0), mirror, point)
+      if (listener) return base
+      const reach = point ? clamp(body[6] * 0.27, 0, 10) * deg * weight(0) : 0
       const arms: Partial<Record<Side, Arm>> = {}
       for (const s of SIDES) {
         if (request.action !== 'talk' && s !== side) continue
+        // Return all the way to this person's clothed resting arm between strokes.
+        const lift = request.action === 'talk' ? smooth((body[s === 'l' ? 7 : 8] - 100) / 200) : 1
+        if (!lift && !previous[s]) continue
         const goal = sample(take, request.action === 'talk' ? s : take.side, t / duration)
         const rest = base.angles[s]!.arm!, arm = { ...rest }
-        if (point) aim(rig, base, s, target!, goal)
+        if (point) aim(rig, base, s, target!, goal, reach)
         else {
           const { hip, waist, biacromial, hand } = rig.measures.breadth
           const room = Math.max(0, Math.max(hip, waist) - 0.8 * biacromial) / rig.measures.stature
@@ -188,15 +234,15 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
           }
         }
         for (const k of Object.keys(goal) as (keyof Arm)[]) {
-          const desired = bound(k, mix(rest[k] ?? 0, goal[k]!, weight(link(k))))
+          const desired = bound(k, mix(rest[k] ?? 0, goal[k]!, lift * weight(link(k))))
           const last = previous[s]?.[k] ?? rest[k] ?? 0
           const by = fastest[k] ? fastest[k] * dt * 1.45 : Infinity
           arm[k] = clamp(desired, last - by, last + by)
         }
-        arms[s] = arm
+        if (lift || channels.some(k => Math.abs(arm[k]! - (rest[k] ?? 0)) > 1e-7)) arms[s] = arm
       }
       previous = arms
-      return put(rig, base, arms, point ? weight(0.1) : 0)
+      return arms.l || arms.r ? put(rig, base, arms, point ? weight(0.1) : 0, reach) : base
     },
   }
 }

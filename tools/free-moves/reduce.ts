@@ -36,7 +36,7 @@ export function reduce(id: string, kind: Take['kind'], side: Side, frames: Sampl
 /** Time windows in the original takes, in seconds. Presentation stops at the extended arm. */
 const windows: [file: string, kind: Take['kind'], side: Side, start: number, end: number][] = [
   ['m_wave_01', 'wave', 'r', 0, 2.8], ['f_wave_01', 'wave', 'r', 0.3, 3.2],
-  ['m_gestic_presentation_left_01', 'point', 'l', 0.5, 2],
+  ['f_gestic_presentation_left_01', 'point', 'l', 2, 4],
   ['m_gestic_listen_neutral_03', 'listen', 'l', 2.5, 5.5],
   ['m_gestic_listen_neutral_03', 'listen', 'l', 5.6, 9.2],
   ['m_gestic_listen_neutral_03', 'listen', 'l', 11.9, 14.5],
@@ -70,7 +70,16 @@ if (import.meta.main) {
   const pieces = windows.map(([file, kind, side, a, b]) => {
     if (!takes.has(file)) takes.set(file, readArms(get(file), fps))
     const part = takes.get(file)!.slice(Math.round(a * fps), Math.round(b * fps) + 1)
-    return reduce(file + '@' + a, kind, side, part, fps)
+    const take = reduce(file + '@' + a, kind, side, part, fps)
+    if (kind === 'point') {
+      // The two left presentations have the same duration. One reaches forward
+      // with the arm, the other advances the collarbone and turns the chest.
+      const name = 'm_gestic_presentation_left_01'
+      const trunk = reduce(name + '@0', kind, side, readArms(get(name), fps).slice(0, part.length), fps)
+      take.id += '+' + trunk.id
+      take.body = trunk.body
+    }
+    return take
   })
   const data = { source: 'Microsoft Rocketbox', origin: 'Capture unconfirmed', license: 'LICENSE-Rocketbox.txt', pieces }
   writeFileSync('src/motion/real/data/rocketbox.json', JSON.stringify(data) + '\n')
