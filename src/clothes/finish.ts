@@ -25,6 +25,8 @@ export function neckFold({ shirt, long, rest }: Outfit) {
     const [x, y, z] = rotate(mul(...neckBones.map((k) => rotations[k])), [0, 0, 1])
     const turn = smooth(0.18, 0.52, Math.abs(x))
     const bow = smooth(0.015, 0.6, -y)
+    // Looking up from a deep squat compresses the neck against the fold.
+    const sideEase = 0.0045 + 0.002 * smooth(0.24, 0.6, y)
     const lift = shoulders.map((b) => smooth(0.008, 0.037, 1 - Math.abs(rotations[b][3])))
 
     for (let i = 0; i < band.length; i += 4) {
@@ -35,7 +37,7 @@ export function neckFold({ shirt, long, rest }: Outfit) {
       cloth[v + 2] += amount * ahead * 0.016 + turn * band[i + 1] * smooth(0.035, 0.081, band[i + 3]) * 0.003
       const dx = band[i + 2], dz = band[i + 3] - 0.012
       const nape = 0.006 * bow * smooth(0.055, -0.03, dz)
-      const ease = 0.0045 * smooth(0.025, 0.055, Math.abs(dx)) * smooth(0.055, 0.02, dz)
+      const ease = sideEase * smooth(0.025, 0.055, Math.abs(dx)) * smooth(0.055, 0.02, dz)
       // When a clavicle rises it also picks up the side of the collar.
       const raised = lift[+(dx < 0)]
       cloth[v + 1] += raised * 0.004 * band[i + 1] * smooth(0.04, 0.1, Math.abs(dx))
