@@ -1,4 +1,4 @@
-/** node tools/library/reference.ts : writes docs/api.md and docs/parameters.md from the code. reference.test.ts fails when they are out of date. */
+/** node tools/library/reference.ts : writes docs/api.md, docs/parameters.md and docs/character.md from the code. docs.test.ts fails when they are out of date. */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +7,9 @@ import { describe as fields, type Field } from '../../src/index.ts'
 import { BEARDS, CURLS, CUTS, LOSS_NAMES, SHADE_NAMES } from '../../src/hair/spec.ts'
 import { STYLE_NAMES } from '../../src/hair/styles.ts'
 import { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS } from '../../src/person/person.ts'
+import { MOVES, PIECES } from '../../src/character/lists.ts'
+import { FACE, FORMAT, VERSION } from '../../src/character/shape.ts'
+import { characterPage } from './character.ts'
 
 const root = join(import.meta.dirname, '../..')
 const NOTE = '<!-- Written by tools/library/reference.ts from the code. Change the comments in src and run it again. -->'
@@ -54,6 +57,9 @@ These are experimental, they work and still look rough: ${experimental.map((s) =
 `
 }
 
+/** What a character holds, and how to keep, send and read one. */
+export const character = () => characterPage(NOTE)
+
 // ---- the public entry, from the types that the package ships
 interface Part { name: string; kind: string; about: string; code: string; members: { about: string; code: string }[] }
 
@@ -77,7 +83,7 @@ function parts(file: string): Part[] {
     if (!found) { if (line.trim()) comment = ''; continue }
     const part: Part = { kind: found[1], name: found[2], about: comment, code: '', members: [] }, from = i
     comment = ''
-    if (/\{\s*$/.test(line)) while (lines[i] !== '}' && lines[i] !== '};') i++
+    if (/\{\s*$/.test(line)) while (!/^\}(.*;)?$/.test(lines[i])) i++
     else while (!lines[i].endsWith(';')) i++
     const body = lines.slice(from, i + 1)
     part.code = body.join('\n').replace(/^export (declare )?/, '')
@@ -123,14 +129,20 @@ const whole = (types: string, file: string) => [...parts(join(types, file)), ...
 const fence = (code: string, how = 'signature') => `\`\`\`ts${how ? ` ${how}` : ''}\n${code}\n\`\`\``
 const plain = (code: string) => spelled(code).replace(/\/\*\*[^]*?\*\/\n?/g, '').replace(/\n\s*\n/g, '\n').replace(/^ {4}/gm, '  ').replace(/\n\s+$/g, '\n')
 /** Names the code keeps in lists; the page spells them out, or sends the reader to the table where there are many. */
-const LISTS: Record<string, readonly string[]> = { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, CURLS, CUTS, BEARDS, LOSS_NAMES, SHADE_NAMES, STYLE_NAMES }
+const LISTS: Record<string, readonly string[]> = { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS, CURLS, CUTS, BEARDS, LOSS_NAMES, SHADE_NAMES, STYLE_NAMES, FACE }
 const oneOf = (names: readonly string[]) => names.map((n) => `'${n}'`).join(' | '), valuesOf = (name: string) => fields().person.find((f) => f.name === name)!.values!
-const spelled = (code: string) => code.replace(/\(typeof (\w+)\)\[number\]/g, (_, list: string) => oneOf(LISTS[list])).replace(/style\?: StyleName/, `style?: string`).replace(/color\?: Color;/, `color?: ${oneOf(valuesOf('hair.color'))};`).replace(/beard\?: Beard;/, `beard?: ${oneOf(valuesOf('hair.beard'))};`)
+const spelled = (code: string) => code.replace(/\(typeof (\w+)\)\[number\]/g, (_, list: string) => oneOf(LISTS[list])).replace('typeof FORMAT', `'${FORMAT}'`).replace('typeof VERSION', String(VERSION)).replace(/style\?: StyleName/, `style?: string`).replace(/color\?: Color;/, `color?: ${oneOf(valuesOf('hair.color'))};`).replace(/beard\?: Beard;/, `beard?: ${oneOf(valuesOf('hair.beard'))};`)
+/** Types that the code works out from its lists, as a reader would write them. */
+const WORKED_OUT: Record<string, string> = {
+  Garment: `type Garment<Place> =${Object.entries(PIECES).filter(([, pieces]) => Object.keys(pieces).length).map(([place, pieces]) => `\n  // ${place}\n  | ${Object.keys(pieces).map((piece) => `{ piece: '${piece}'; color: string }`).join(' | ')}`).join('')};`,
+  CharacterMove: `type CharacterMove =${Object.entries(MOVES).map(([name, { options }]) => `\n  | { name: '${name}'; ${Object.keys(options).map((key) => `${key}?: number`).join('; ')} }`).join('')};`,
+}
 const title = ({ code }: { code: string }) => code.match(/^(?:static |readonly |get )*(\w+)/)![1]
 
 /** What the examples call one of them. */
-const CALLED: Record<string, string> = { People: 'people', Human: 'human', Crowd: 'crowd', CrowdLists: 'lists', Someone: 'one' }
-function written(p: Part): string {
+const CALLED: Record<string, string> = { People: 'people', Human: 'human', Crowd: 'crowd', CrowdLists: 'lists', Someone: 'one', CharacterError: 'why' }
+function written(part: Part): string {
+  const p = { ...part, code: WORKED_OUT[part.name] ?? part.code }
   const { text, example } = told(p.about), head = [`### ${p.name}`, text, example && fence(example, '')]
   if (p.kind !== 'class') return [...head, fence(plain(p.kind === 'interface' && p.members.some((m) => m.about) ? p.code.replace(/\/\*\*([^]*?)\*\//g, (_, c: string) => `// ${words(`/**${c}*/`).split('@example')[0].trim().replace(/\n/g, ' ')}`) : p.code))].filter(Boolean).join('\n\n')
   return [...head, ...p.members.filter((m) => !m.code.startsWith('constructor')).flatMap((m) => {
@@ -140,32 +152,36 @@ function written(p: Part): string {
 }
 
 const CROWD = ['Crowd', 'CrowdOptions', 'JoinOptions', 'Move', 'PlayOptions', 'Someone', 'Box'], LISTS_OF_IT = ['CrowdLists', 'ListsOptions', 'Eye', 'openStreet', 'openCrowd', 'CrowdData', 'CrowdNet', 'Table', 'GLSL']
+const CHARACTER = ['createCharacter', 'readCharacter', 'writeCharacter', 'toLink', 'fromLink', 'personOf', 'clothesOf', 'characterSchema', 'CharacterError', 'Problem', 'Character', 'CharacterOptions', 'CharacterPerson', 'CharacterHair', 'CharacterClothes', 'Garment', 'CharacterMood', 'CharacterMove']
 const LATER = ['Actions', 'Action', 'Job', 'Doing', 'Spot', 'Target', 'Vec3', 'Flight', 'Load', 'Held']
 export function api(types: string): string {
   const draws = entry(types, 'three/index.d.ts'), record = entry(types, 'index.d.ts'), start = entry(types, 'early.d.ts').filter((p) => p.name === 'early'), one = (name: string) => [...draws, ...record, ...start].find((p) => p.name === name)!
-  const crowd = [...whole(types, 'crowd/crowd.d.ts'), ...whole(types, 'crowd/lists.d.ts')], ofCrowd = (name: string) => crowd.find((p) => p.name === name)!
+  const cast = whole(types, 'character/cast/index.d.ts'), crowd = [...whole(types, 'crowd/crowd.d.ts'), ...whole(types, 'crowd/lists.d.ts')], ofCrowd = (name: string) => crowd.find((p) => p.name === name)!
   const isThing = (p: Part) => p.kind === 'class' || p.kind === 'function' || p.kind === 'const', used = new Set<string>()
   const section = (name: string, list: Part[]) => { for (const p of list) used.add(p.name); return `## ${name}\n\n${list.map(written).join('\n\n')}` }
   const body = [
     section('People in a scene', ['People', 'Human', 'early', 'PeopleOptions', 'AddOptions', 'PrepareOptions', 'Progress', 'WorkshopOptions', 'Clothes', 'Look', 'Mood'].map(one)),
+    section('A character', CHARACTER.map(one)),
+    section('The cast', [...cast].sort((a, b) => +isThing(b) - +isThing(a))),
     section('What people do', LATER.map(one)),
     section('A studio', ['createStudio', 'StudioOptions', 'Studio', 'lamps', 'Lamps', 'room'].map(one)),
     section('A crowd', CROWD.map(ofCrowd)),
     section('The lists of a crowd', LISTS_OF_IT.map(ofCrowd)),
-    section('The record of a person', record.filter((p) => !LATER.includes(p.name)).sort((a, b) => +isThing(b) - +isThing(a))),
+    section('The record of a person', record.filter((p) => ![...LATER, ...CHARACTER].includes(p.name)).sort((a, b) => +isThing(b) - +isThing(a))),
   ]
-  const missing = [...draws, ...record, ...crowd].filter((p) => !used.has(p.name))
+  const missing = [...draws, ...record, ...crowd, ...cast].filter((p) => !used.has(p.name))
   if (missing.length) throw new Error(`no place in docs/api.md for ${missing.map((p) => p.name).join(', ')}`)
   return `# API
 
 ${NOTE}
 
-\`humanbuilder3d/three\` has everything on this page but \`early\` and the crowd.
+\`humanbuilder3d/three\` has everything on this page but \`early\`, the crowd and the cast.
 \`humanbuilder3d/early\` has only that, and does not load three.js.
 \`humanbuilder3d/crowd\` has the crowd and its lists, and \`humanbuilder3d/crowd/lists\` the lists alone, without three.js.
-\`humanbuilder3d\` has only the record of a person. It draws nothing and also runs in a worker or in Node.
+\`humanbuilder3d/cast\` has the cast, without three.js.
+\`humanbuilder3d\` has only characters and the record of a person. It draws nothing and also runs in a worker or in Node.
 
-The options of a person, with their ranges, are in [parameters.md](parameters.md).
+The options of a person, with their ranges, are in [parameters.md](parameters.md), and what a character holds is in [character.md](character.md).
 
 ${body.join('\n\n')}
 `
@@ -184,5 +200,6 @@ export function withTypes<T>(use: (types: string) => T): T {
 
 if (import.meta.main) {
   writeFileSync(join(root, 'docs/parameters.md'), parameters())
+  writeFileSync(join(root, 'docs/character.md'), character())
   writeFileSync(join(root, 'docs/api.md'), withTypes(api))
 }

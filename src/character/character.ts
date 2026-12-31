@@ -1,0 +1,114 @@
+/** A character: a person with a name, clothes, a mood and something to do, as one small file that the library, the builder and a game all read. Nothing here draws. */
+import { coloursOf, SHOES } from '../clothes/colors.ts'
+import { hairSpec } from '../hair/spec.ts'
+import type { MoodName } from '../head/moods.ts'
+import { createPerson, hairNamed, hairTold, isPerson, type HairOptions, type PersonOptions } from '../human/fields.ts'
+import type { Origins, Person, Posture, Proportions, Skin } from '../person/person.ts'
+import { fromQuery } from '../person/url.ts'
+import { checked, CharacterError, parsed, type Problem } from './check.ts'
+import { characterIn, habitsIn, linkOf } from './link.ts'
+import { MOVES, PIECES, type MoveName, type Place } from './lists.ts'
+import { schema } from './schema.ts'
+import { FACE, FORMAT, VERSION } from './shape.ts'
+
+export { CharacterError, type Problem }
+
+/** One garment: which piece, and its color as `#rrggbb`. */
+export type Garment<At extends Place = Place> = { [Name in keyof (typeof PIECES)[At]]: { piece: Name; color: string } }[keyof (typeof PIECES)[At]]
+/** One garment for each place of the body. Trunk, legs and feet are always dressed. */
+export interface CharacterClothes { top: Garment<'top'>; over?: Garment<'over'>; bottom: Garment<'bottom'>; socks?: Garment<'socks'>; shoes: Garment<'shoes'> }
+/** What a face shows, and how strongly, from 0 to 1. */
+export interface CharacterMood { name: MoodName; strength: number }
+/** What somebody goes on doing, such as `{ name: 'walk', speed: 1.3 }`. */
+export type CharacterMove = { [Name in MoveName]: { name: Name } & { [Option in keyof (typeof MOVES)[Name]['options']]?: number } }[MoveName]
+/** The hair of a character. `bald` is a style here, and nothing but `loss` may be left to the seed. */
+export interface CharacterHair { type: NonNullable<HairOptions['type']>; style: NonNullable<HairOptions['style']> | 'bald'; color: NonNullable<HairOptions['color']>; beard: NonNullable<HairOptions['beard']>; loss?: HairOptions['loss'] }
+/** The person of a character, with every value written out. docs/character.md has the ranges. */
+export interface CharacterPerson {
+  seed: number; sex: number; age: number; height: number; fat: number; muscle: number; fatPattern: number
+  proportions: Proportions; posture: Posture; skin: Skin; origins: Origins; hair: CharacterHair
+  /** set by hand; kept, but not drawn yet */
+  face?: Partial<Record<(typeof FACE)[number], number>>
+}
+/** A character as its file holds it. Make one with `createCharacter`, or read one with `readCharacter`. */
+export interface Character { format: typeof FORMAT; version: typeof VERSION; name?: string; person: CharacterPerson; clothes: CharacterClothes; mood?: CharacterMood; move?: CharacterMove }
+/** What `createCharacter` takes: a person and what is known about the rest. */
+export interface CharacterOptions {
+  name?: string
+  /** options as `people.add` takes them, the record of somebody, or the person of another character */
+  person: PersonOptions | Person | CharacterPerson
+  /** What you leave out, a garment or only its color, is as the seed draws it. */
+  clothes?: { [At in Place]?: Partial<Garment<At>> }
+  /** `strength` is 1 when left out. */
+  mood?: { name: MoodName; strength?: number }
+  move?: CharacterMove
+}
+
+const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`
+
+/** Everything with a name that the seed draws for this person is written out: another version of the library may draw something else. */
+function written(person: Person): CharacterPerson {
+  const { curl, style, shade, beard } = hairSpec(person), { seed, sex, age, height, fat, muscle, fatPattern, proportions, posture, skin, origins } = person
+  const { type, color, beard: worn, loss } = hairTold({ type: curl, colour: shade, beard, ...(person.hair.loss && { loss: person.hair.loss }) }), face = Object.fromEntries(FACE.filter((key) => Object.hasOwn(person.face, key)).map((key) => [key, person.face[key]]))
+  return {
+    seed, sex, age, height, fat, muscle, fatPattern, proportions, posture, skin, origins,
+    hair: { type: type!, style: style ?? 'bald', color: color!, beard: worn!, ...(loss && { loss }) },
+    ...(Object.keys(face).length && { face }),
+  }
+}
+
+/**
+ * Makes a character. Whatever the seed draws is written out, so that this stays the same person in later versions of the library.
+ * @example const ana = createCharacter({ name: 'Ana', person: { seed: 7, sex: 'female', height: 1.68 }, clothes: { top: { color: '#7a2e2e' } }, mood: { name: 'smile', strength: 0.6 } })
+ */
+export function createCharacter(options: CharacterOptions): Character {
+  const { person: who = {}, clothes = {}, mood, ...rest } = options, person = isPerson(who) ? written(who) : 'posture' in who ? (who as CharacterPerson) : written(createPerson(who as PersonOptions))
+  const { shirt, trousers } = coloursOf(person.seed), drawn: Partial<Record<Place, number>> = { top: shirt, bottom: trousers, shoes: SHOES }
+  const dress = (place: string, color: number) => { const own = (clothes as Record<string, unknown>)[place]; return typeof own === 'object' || own === undefined ? { piece: Object.keys(PIECES[place as Place])[0], color: hex(color), ...own } : own }
+  return checked({
+    format: FORMAT, version: VERSION, ...rest, person,
+    clothes: { ...clothes, ...Object.fromEntries(Object.entries(drawn).map(([place, color]) => [place, dress(place, color)])) },
+    ...(mood && { mood: { strength: 1, ...mood } }),
+  })
+}
+
+/**
+ * Reads a character from the text of its file, or from an object that came from somewhere. It gives back a new object, and throws a `CharacterError` with every problem when something in it is not known.
+ * @example const ana = readCharacter(await (await fetch('/ana.json')).text())
+ */
+export const readCharacter = (source: string | object): Character => (typeof source === 'string' ? parsed(source) : checked(source))
+
+/** The text of the file of a character. */
+export const writeCharacter = (character: Character): string => `${JSON.stringify(checked(character), null, 2)}\n`
+
+/**
+ * A whole character as the text of a web address, about 300 letters.
+ * @example const address = `https://example.com/play?${toLink(createCharacter({ person: { seed: 7 } }))}`
+ */
+export const toLink = (character: Character): string => linkOf(checked(character))
+
+/**
+ * Reads the character in an address, in what `toLink` wrote or in an older link of the demo. The rest of the address does not matter.
+ * @example const { name, person } = fromLink('?s=7&hr.style=bob')
+ */
+export function fromLink(address: string): Character {
+  const query = new URLSearchParams(address.trim().replace(/#.*$/s, '').replace(/^[^?]*\?/, '')), character = characterIn(query)
+  if (character) return character
+  if (!query.has('s')) throw new CharacterError([{ path: 'character', message: 'There is no character in this link.' }])
+  return createCharacter({ person: fromQuery(query.toString()), ...habitsIn(query) })
+}
+
+/**
+ * The record of the person of a character, for whatever takes a `Person`.
+ * @example const eva = createCharacter({ person: { seed: 8 } }), older = createCharacter({ ...eva, person: changePerson(personOf(eva), { age: 70 }) })
+ */
+export function personOf({ person }: Character): Person {
+  const { hair: { style, ...hair }, face, ...rest } = person, { type, colour, beard, loss } = hairNamed(hair)
+  return { ...structuredClone(rest), face: { ...face }, hair: { type, ...(style === 'bald' ? { length: style } : { style }), colour, beard, ...(loss && { loss }) }, eyes: {} }
+}
+
+/** The colors of the clothes of a character, as `people.prepare` and `people.change` take them. */
+export const clothesOf = ({ clothes: { top, bottom, shoes } }: Character): { shirt: string; trousers: string; shoes: string } => ({ shirt: top.color, trousers: bottom.color, shoes: shoes.color })
+
+/** The JSON Schema of a character file, as it also lies in the package at `humanbuilder3d/schema/character-1.json`. */
+export const characterSchema = (): Record<string, unknown> => structuredClone(schema())

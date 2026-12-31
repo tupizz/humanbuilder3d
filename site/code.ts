@@ -20,8 +20,13 @@ export function argument(person: Person, options?: PersonOptions): string {
 
 /** A whole file for an empty project. */
 export function program(person: Person, options?: PersonOptions, walks = false): string {
-  const who = argument(person, options), reads = who.startsWith('fromQuery')
-  return `import { createStudio, ${reads ? 'fromQuery, ' : ''}People }
+  const who = argument(person, options)
+  return written(who, who.startsWith('fromQuery') ? 'fromQuery' : undefined, walks ? "\nperson.do('walk')" : '')
+}
+/** The same for a whole character, by the text of their link: with their name, clothes, mood and what they do. */
+export const programOf = (link: string): string => written(`fromLink('${link}')`, 'fromLink')
+
+const written = (who: string, reads?: string, then = '') => `import { createStudio, ${reads ? `${reads}, ` : ''}People }
   from 'humanbuilder3d/three'
 
 const canvas =
@@ -34,7 +39,6 @@ const people = await People.create({
 studio.scene.add(people.object)
 studio.onFrame((ms) => people.update(ms))
 
-const person = await people.add(${who})${walks ? "\nperson.do('walk')" : ''}
+const person = await people.add(${who})${then}
 `
-}
 export { fromQuery }

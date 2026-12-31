@@ -29,7 +29,7 @@ All the files below may be used in a paid product.
 | `site/home/text.woff2` | not in it, but in the public page | [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), The Bricolage Grotesque Project Authors | One weight, with only the letters that the start needs, for its buttons and labels | OFL 1.1 | `bricolage-grotesque.txt` |
 | three.js | not in it, but in the public page | [three.js](https://github.com/mrdoob/three.js) | Nothing | MIT | `three.txt` |
 
-These data files are our own work and are under MIT: `src/motion/golden.json`, `tools/test-times.json`, `src/head/sculpt.ts`, `src/viewer/shell/first.webp`, `src/viewer/shell/share.jpg`.
+These data files are our own work and are under MIT: `src/motion/golden.json`, `tools/test-times.json`, `src/head/sculpt.ts`, `src/viewer/shell/first.webp`, `src/viewer/shell/share.jpg`, `src/character/samples/character-1.json`, `src/character/samples/drawn-1.json`, `src/character/cast/alma.json`, `src/character/cast/clara.json`, `src/character/cast/dario.json`, `src/character/cast/hugo.json`, `src/character/cast/iris.json`, `src/character/cast/lila.json`, `src/character/cast/nilo.json`, `src/character/cast/oscar.json`.
 
 The full texts are in `docs/licences` or beside the data, and in the folder `licenses` of the package.
 `THIRD_PARTY_NOTICES.txt` in the package and `licenses.html` on the page hold all of them in one file.

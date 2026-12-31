@@ -274,3 +274,27 @@ What does not fit the hand or weighs too much turns to `refused` in the same way
 The makers' files stay outside git, with their SHA-256 in `docs/`.
 Our reduced files are in git, made only by the tools in `tools/`, and each carries its format, source, version and notice.
 The core receives bytes and never fetches.
+
+## 13. The character file
+
+A character is one JSON object: `format`, `version`, `name`, `person`, `clothes`, `mood` and `move`.
+`src/character` owns it, needs no three.js, and is the only reader and writer of the file and of the link.
+The table in `src/character/shape.ts` and the lists in `src/character/lists.ts` make the types, the reader, the JSON Schema and [character.md](character.md). A new garment or move is added to a list and nowhere else.
+
+**What the version means.** `version` is 1. It goes up when something that a file already says comes to mean something else, or when a new field is required.
+A new name in a list leaves it alone, and so does a new optional field, as long as a file without it means the same as before.
+An older library says that a newer one may know the name or the field, and never leaves it out in silence.
+A version that is out there is read for good.
+
+**What the seed draws is part of the format.** A file has every value with a name. The shape of the face, the moles, the color of the eyes and the place of each hair still come from `person.seed`.
+What the seed draws for a character of version 1 never changes again.
+Whoever changes the draw of the face, the moles, the eyes or the hair changes the meaning of the format: that raises `version`, and the old drawing stays for the old files.
+`src/character/drawn.test.ts` keeps three people as they were drawn on 31 December 2026 and fails when one of them comes out different by more than about a tenth of a millimetre.
+
+**The link.** `character=1_...` holds the values in the order of `ORDER` in `src/character/link.ts`. A new value goes to the end of that list, whatever it belongs to.
+The older addresses, such as `?s=7&hr.style=bob&mood=smile`, stay readable.
+
+**What a move is.** `MOVES` has what somebody can go on doing by themselves, anywhere. Pointing at a place, taking a thing and climbing stairs need something of the world and stay in `human.do`.
+Each move names the recordings it is made of, and a test holds that to the engine. Their licences are in [SOURCES.md](SOURCES.md).
+
+**Strangers' files.** A file has a size limit, names nothing that could be fetched, and may hold no key that is not known. A name is shown as text, never as HTML.
