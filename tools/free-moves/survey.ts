@@ -1,0 +1,65 @@
+/** Whole gestures at 60 Hz. Keep timing, worst frame and camera-independent contact checks per order. */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { judge } from '../../src/motion/rules.ts'
+import { here } from '../../src/motion/analyse.ts'
+import { move } from '../../src/motion/moves.ts'
+import { createRig } from '../../src/motion/solver.ts'
+import { figure } from '../preview/subjects/learned.ts'
+import { findings, sample, starts } from './check.ts'
+import { sensor } from './clothing.ts'
+import type { Request } from '../../src/motion/real/gesture.ts'
+import type { Frame } from '../../src/motion/mover.ts'
+
+const stride = Number(process.env.EVERY ?? 24), dir = 'out/' + (stride ? 'dressed' : 'joints')
+const path = (i: number) => dir + '/' + i + '.json'
+const names = ['small', 'broad', 'walk', 'point', 'talk'] as const
+function survey(index: number) {
+  const p = sample[index], f = figure(p), rig = createRig(f.measures)
+  const dressed = stride ? sensor(f) : undefined
+  return starts.flatMap((start, n) => names.map(name => {
+    const one = move(rig, p, here), side = n % 2 ? 'l' : 'r'
+    const order: Request = name === 'talk' ? { action: 'talk' } : name === 'point' ? { action: 'point', to: () => [side === 'l' ? 2.3 : -2.3, 0.6 + (n % 5) * 0.45, 4] } :
+      { action: 'wave', side, width: name === 'small' ? 0 : 1, speed: name === 'walk' ? 1.31 : undefined }
+    const begin = Math.round(start * 60), stop = begin + (name === 'walk' ? 270 : name === 'talk' ? 247 : name === 'point' ? 110 : 150) + (n * 13 % 61)
+    const film: Frame[] = [], count = stop + (name === 'walk' ? 300 : 86)
+    const inside = { skin: 0, shirt: 0, trousers: 0 }, mm = { ...inside }, at = { ...inside }
+    let tested = 0
+    for (let i = 0; i < count; i++) {
+      if (i === begin) one.command(order)
+      if (i === stop) one.command({ action: 'stop' })
+      const frame = one.advance(1 / 60, { breath: { depth: 1, phase: (i / 240 + index / 24) % 1 } })
+      film.push(frame)
+      if (dressed && (i + n * 7) % stride === 0) {
+        const a = dressed(frame.world)
+        tested++
+        for (const k of ['skin', 'shirt', 'trousers'] as const) {
+          const value = Math.max(a[0][k], a[1][k])
+          if (value > 0) inside[k]++
+          if (value > mm[k]) mm[k] = value, at[k] = i
+        }
+      }
+    }
+    const checks = judge(rig, film.map(frame => ({ ...frame.world, angles: frame.angles })), { still: { end: true }, like: 'run' })
+    return { index, n, name, begin, stop, count, tested, inside, mm, at, checks, end: film.at(-1)!.state }
+  }))
+}
+mkdirSync(dir, { recursive: true })
+if (process.argv[2] !== 'summary') {
+  const i = Number(process.argv[2])
+  writeFileSync(path(i), JSON.stringify(survey(i)))
+  console.log('Checked', i)
+} else {
+  const rows: ReturnType<typeof survey> = sample.flatMap((_, i) => JSON.parse(readFileSync(path(i), 'utf8')))
+  const summary = names.map(name => {
+    const group = rows.filter(c => c.name === name), worst = findings(group)
+    const hands = (['skin', 'shirt', 'trousers'] as const).map(key => {
+      const row = group.reduce((a, b) => a.mm[key] > b.mm[key] ? a : b)
+      return { key, mm: row.mm[key], index: row.index, n: row.n, tick: row.at[key], hit: group.reduce((a, b) => a + b.inside[key], 0) }
+    })
+    const tested = group.reduce((a, b) => a + b.tested, 0)
+    console.log(name, group.length, tested, hands.map(h => [h.key, h.hit, h.mm.toFixed(2)]), worst.filter(w => w.failed).map(w => [w.check, w.failed, w.value.toFixed(2), w.at]))
+    return { name, count: group.length, tested, hands, worst, moving: group.filter(r => r.end !== 'stand').length }
+  })
+  writeFileSync('out/pr/gestures.json', JSON.stringify({ commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), node: process.version, fps: 60, stride, sample, summary, rows }))
+}
