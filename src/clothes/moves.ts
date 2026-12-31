@@ -71,7 +71,7 @@ function unbent(g: Garment, posed: Float32Array, matrices: Float64Array, out: Fl
 }
 
 /** The normals that the bones will turn into those of the cloth as it lies: mixed bones squeeze it in a deep bend, so its own normals without them would be wrong. With a `part` only its vertices get one, the same as without. */
-export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array, part?: Part) => void {
+export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array, out: Float32Array, part?: Part) => Float32Array {
   const posed = new Float32Array(g.positions.length), normals = new Float32Array(posed.length), m = new Float64Array(posed.length * 4), all = every(posed.length / 3), whole: Part = { drawn: all, faces: Uint32Array.from(g.indices), read: all }
   return (cloth, matrices, out, { drawn, faces, read } = whole) => {
     mixed(g, read, matrices, m)
@@ -94,6 +94,7 @@ export function facing(g: Garment): (cloth: Float32Array, matrices: Float64Array
       const v = drawn[i] * 3, at = v * 4, x = normals[v], y = normals[v + 1], z = normals[v + 2], l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
       back(m, at, l * x, l * y, l * z, out, v)
     }
+    return posed
   }
 }
 

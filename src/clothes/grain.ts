@@ -26,3 +26,39 @@ export function grainOf(g: Garment, rest: Vec3[], full: boolean) {
   }
   return out
 }
+
+/** Linear interpolation changes the slope of a stripe at each triangle edge.
+ * Fit one tangent plane per vertex to the lengthwise coordinate of the worn panel.
+ * The shader blends these planes with the exact values at the stitches. */
+export function grainPlanes(rest: Float32Array, grain: Float32Array) {
+  const n = rest.length / 3, values = new Float32Array(n), planes = new Float32Array(n * 4)
+  for (let v = 0; v < n; v++) values[v] = grain[4 * v + 2] > 0.5 ? grain[4 * v] : rest[3 * v + 1]
+  const fit = (posed: Float32Array, faces: Uint32Array) => {
+    planes.fill(0)
+    for (let t = 0; t < faces.length; t += 3) {
+      const a = faces[t], b = faces[t + 1], c = faces[t + 2]
+      if ((grain[4 * a + 2] > 0.5) !== (grain[4 * b + 2] > 0.5) || (grain[4 * a + 2] > 0.5) !== (grain[4 * c + 2] > 0.5)) continue
+      const x = posed[3 * b] - posed[3 * a], y = posed[3 * b + 1] - posed[3 * a + 1], z = posed[3 * b + 2] - posed[3 * a + 2]
+      const u = posed[3 * c] - posed[3 * a], v = posed[3 * c + 1] - posed[3 * a + 1], w = posed[3 * c + 2] - posed[3 * a + 2]
+      const ab = x * x + y * y + z * z, ac = u * u + v * v + w * w, dot = x * u + y * v + z * w
+      const area = Math.sqrt(Math.max(0, ab * ac - dot * dot))
+      if (area < 1e-9) continue
+      const db = values[b] - values[a], dc = values[c] - values[a]
+      const r = (ac * db - dot * dc) / area, s = (ab * dc - dot * db) / area
+      for (let i = t; i < t + 3; i++) {
+        const k = 4 * faces[i]
+        planes[k] += x * r + u * s
+        planes[k + 1] += y * r + v * s
+        planes[k + 2] += z * r + w * s
+        planes[k + 3] += area
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const k = 4 * i, total = planes[k + 3] || 1
+      let base = values[i]
+      for (let c = 0; c < 3; c++) base -= posed[3 * i + c] * (planes[k + c] /= total)
+      planes[k + 3] = base
+    }
+  }
+  return { planes, fit }
+}

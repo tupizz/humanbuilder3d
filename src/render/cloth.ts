@@ -1,12 +1,12 @@
 /** Shirt and trousers on a person: shaped on the processor when a pose bends them anew and carried by the bones until then, with folds, stitching and knit in the shading. */
 import * as THREE from 'three/webgpu'
-import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionLocal, positionView, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
 import { closeShirt, garmentLevels, layerLevels, reducedCloth } from '../clothes/levels.ts'
 import { PATTERNS, type PatternName } from '../character/lists.ts'
 import type { Layer } from '../clothes/footwear.ts'
 import { legOpening, neckBones, neckFold } from '../clothes/finish.ts'
-import { grainOf } from '../clothes/grain.ts'
+import { grainOf, grainPlanes } from '../clothes/grain.ts'
 import { vertexNormals } from '../person/part.ts'
 import { everyShare, type Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
@@ -135,8 +135,15 @@ function printed(material: THREE.MeshStandardNodeMaterial, style: ReturnType<typ
     const block = smoothstep(0.26, 0.264, v.div(0.425).fract()).mul(0.66)
     return broad.mul(style.equal(1).toFloat()).add(checks.mul(style.equal(2).toFloat())).add(block.mul(style.equal(3).toFloat()))
   }
-  const inked = bars(x, y)
-  const amount = sleeve ? mix(inked, bars(sleeve.y, sleeve.x), step(0.5, sleeve.z)).mul(plain.oneMinus()) : inked
+  let amount = bars(x, y)
+  if (sleeve) {
+    const panel = step(0.5, sleeve.z), length = mix(y, sleeve.x, panel)
+    const plane = attribute<'vec4'>('course', 'vec4')
+    const correction = plane.xyz.dot(positionLocal).add(plane.w).sub(length).mul(0.5).clamp(-0.002, 0.002)
+      .mul(smoothstep(0.06, 0.32, sleeve.z.sub(0.5).abs()))
+    const curved = length.add(correction)
+    amount = bars(mix(x, sleeve.y, panel), curved).mul(plain.oneMinus())
+  }
   const bright = ink.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
   const second = mix(ink.mul(0.48).add(vec3(0.53, 0.48, 0.4)), ink.mul(0.27), smoothstep(0.16, 0.42, bright))
   return mix(ink, second, amount)
@@ -148,7 +155,7 @@ export function printCloth(material: THREE.MeshPhysicalNodeMaterial, to: THREE.C
   if (material instanceof ClothMaterial) material.print.value = pattern ? PATTERNS.indexOf(pattern) + 1 : 0
 }
 
-function woven(color: number, height: Height): ClothMaterial {
+function woven(color: number, height: Height, legs = false): ClothMaterial {
   const material = new ClothMaterial({ roughness: 0.92, side: THREE.DoubleSide, sheen: 0.35, sheenRoughness: 0.55 })
   colorCloth(material, color)
   material.specularIntensity = 0.5
@@ -173,7 +180,10 @@ function woven(color: number, height: Height): ClothMaterial {
   const ridge = smoothstep(0.037, 0.045, edge).mul(cuff).mul(0.29)
   const turn = smoothstep(0.018, 0.022, edge).oneMinus().mul(material.turned)
   const shade = smoothstep(0, 0.004, edge.sub(0.021).abs()).oneMinus().mul(material.turned)
-  material.colorNode = printed(material, material.print, at.x, at.y, grain, band)
+  const middle = legs ? smoothstep(0.0023, 0.0038, at.x.abs()).oneMinus().mul(grain.w).mul(material.print.greaterThan(0).toFloat()) : float(0)
+  const stitch = middle.mul(stripe(at.y, 0.0042, 0.62)).mul(smoothstep(0.0001, 0.0009, at.x.abs().sub(0.002).abs()).oneMinus())
+  material.colorNode = printed(material, material.print, at.x, at.y, grain, band.max(middle))
+    .mul(float(1).sub(middle.mul(0.36)).add(stitch.mul(0.45)))
     .mul(float(1).sub(weave.mul(0.06)).sub(ribs.mul(0.21)).sub(ridge).sub(armhole.mul(0.29)).sub(turn.mul(0.18)).sub(shade.mul(0.23)))
   material.receivedShadowPositionNode = offSurface()
   // from inside, the cloth sees little but itself and the body
@@ -192,7 +202,14 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
   geometry.setAttribute('position', position)
   geometry.setAttribute('normal', normal)
   geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(g.positions), 3))
-  geometry.setAttribute('grain', new THREE.BufferAttribute(grainOf(g, wornBy.rest, g === wornBy.shirt && wornBy.long), 4))
+  const grain = grainOf(g, wornBy.rest, g === wornBy.shirt && wornBy.long)
+  if (g === wornBy.trousers) for (let v = 0; v < count; v++) {
+    grain[v * 4 + 3] = 0.8 * THREE.MathUtils.smoothstep(g.positions[3 * v + 1] - wornBy.trousers.fork, -0.018, 0.018)
+  }
+  geometry.setAttribute('grain', new THREE.BufferAttribute(grain, 4))
+  const course = grainPlanes(g.positions, grain)
+  const plane = new THREE.BufferAttribute(course.planes, 4).setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('course', plane)
   // distance to the hem, share of the trunk, and whether it is the outer side
   geometry.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => { const v = (i / 3) | 0; return i % 3 === 0 ? g.fromEdge[v] : i % 3 === 1 ? 1 - THREE.MathUtils.smoothstep(g.arm[v] ?? 0, 0.1, 0.5) : +(v < g.outer) }), 3))
   boned(geometry, g.skinIndex, g.skinWeight)
@@ -223,7 +240,11 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
     },
     move(cloth: Float32Array, matrices: Float64Array) {
       position.array.set(cloth)
-      now.face(cloth, matrices, normal.array as Float32Array, part)
+      const posed = now.face(cloth, matrices, normal.array as Float32Array, part)
+      if (material instanceof ClothMaterial && material.print.value) {
+        course.fit(posed, now.lists[level])
+        plane.needsUpdate = true
+      }
       position.needsUpdate = normal.needsUpdate = true
     },
   }
@@ -286,7 +307,7 @@ const SWING = 0.5
 /** The cloth itself, with nobody in it: it outlives its meshes, so that the same person can be dressed anew without compiling a shader. */
 export interface Wardrobe { live: Living; materials: THREE.MeshPhysicalNodeMaterial[]; cut(worn: Outfit): void; dispose(): void }
 function wardrobe(colors: { shirt: number; trousers: number }): Wardrobe {
-  const live = living(), folds = folded(live), leg = uniform(new THREE.Vector3()), materials = [woven(colors.shirt, folds.height), woven(colors.trousers, broken(leg, live))]
+  const live = living(), folds = folded(live), leg = uniform(new THREE.Vector3()), materials = [woven(colors.shirt, folds.height), woven(colors.trousers, broken(leg, live), true)]
   materials[0].past = pastTrunk()
   return {
     live, materials,
