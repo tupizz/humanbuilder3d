@@ -42,6 +42,13 @@ export interface Faced {
 /** How many points of the skin a hair listens to, and how far away the nearest may be, metres. */
 const HEARD = 4, NEAR = 0.008
 
+const cellAt = (v: number, k: number) => Math.floor(v / NEAR) + (k === 1 ? 400 : 200)
+function gridOf(points: Float32Array): Map<number, number[]> {
+  const cells = new Map<number, number[]>()
+  for (let i = 0; i < points.length; i += 3) { const at = cellAt(points[i], 0) + cellAt(points[i + 1], 1) * 1e3 + cellAt(points[i + 2], 2) * 1e6, cell = cells.get(at); cell ? cell.push(i / 3) : cells.set(at, [i / 3]) }
+  return cells
+}
+
 function normals(at: Float32Array, faces: Uint16Array, count: number, out: Float32Array): void {
   out.fill(0)
   for (let t = 0; t < faces.length; t += 3) {
@@ -62,7 +69,7 @@ function normals(at: Float32Array, faces: Uint16Array, count: number, out: Float
 export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Array, positions: Float32Array, size: number): Faced {
   const net = netOf(muscles, indices, positions.length / 3, lining.at), { points, corners, slot, faces, at } = net, { start, by, unit, rim } = muscles, count = points.length
   const from = new Float32Array(corners.length * 3), now = new Float32Array(from.length), move = new Float32Array(from.length), flat = new Float32Array(from.length), turned = new Float32Array(from.length), out = new Float32Array(count * 6), edge = new Float32Array(rim.length * 3)
-  let scale = size
+  let scale = size, grid: Map<number, number[]> | undefined
   const read = (all: Float32Array) => {
     corners.forEach((v, i) => { for (let k = 0; k < 3; k++) from[i * 3 + k] = all[v * 3 + k] })
     normals(from, faces, count, flat)
@@ -87,32 +94,41 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
     },
     rest(all, size) {
       scale = size
+      grid = undefined
       read(all)
     },
     carrier(positions, roots) {
-      const cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (Math.floor(x / NEAR) + 200) * 1e6 + (Math.floor(y / NEAR) + 400) * 1e3 + Math.floor(z / NEAR) + 200
-      for (let i = 0; i < from.length; i += 3) { const k = key(from[i], from[i + 1], from[i + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(i / 3) }
-      const own: number[] = [], held: number[] = [], place = new Map<number, number>(), on: number[] = [], share: number[] = []
+      grid ??= gridOf(from)
+      const own: number[] = [], held: number[] = [], place = new Int32Array(positions.length / 3).fill(-2), on: number[] = [], share: number[] = [], near = new Int32Array(HEARD + 1), away = new Float64Array(HEARD + 1)
       for (let v = 0; v < roots.length; v++) {
         const root = roots[v]
-        let held1 = place.get(root)
-        if (held1 === undefined) {
-          const [x, y, z] = positions.subarray(root * 3, root * 3 + 3), near: [number, number][] = []
-          const hear = (i: number, d: number) => {
-            let k = near.length
-            if (k > HEARD && d >= near[HEARD][1]) return
-            while (k && near[k - 1][1] > d) k--
-            near.splice(k, 0, [i, d])
-            if (near.length > HEARD + 1) near.pop()
+        if (place[root] === -2) {
+          const x = positions[root * 3], y = positions[root * 3 + 1], z = positions[root * 3 + 2], a = cellAt(x, 0), b = cellAt(y, 1), c = cellAt(z, 2)
+          let many = 0
+          for (let dz = -1; dz < 2; dz++) for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) {
+            const cell = grid.get(a + dx + (b + dy) * 1e3 + (c + dz) * 1e6)
+            if (cell) for (const i of cell) {
+              const d = Math.sqrt((from[i * 3] - x) ** 2 + (from[i * 3 + 1] - y) ** 2 + (from[i * 3 + 2] - z) ** 2)
+              if (many > HEARD && d >= away[HEARD]) continue
+              // the nearest first
+              let k = many > HEARD ? HEARD : many++
+              while (k && away[k - 1] > d) (away[k] = away[k - 1]), (near[k] = near[k - 1]), k--
+              ;(away[k] = d), (near[k] = i)
+            }
           }
-          for (let c = 0; c < 27; c++) for (const i of cells.get(key(x + ((c % 3) - 1) * NEAR, y + ((((c / 3) | 0) % 3) - 1) * NEAR, z + (((c / 9) | 0) - 1) * NEAR)) ?? []) hear(i, Math.sqrt((from[i * 3] - x) ** 2 + (from[i * 3 + 1] - y) ** 2 + (from[i * 3 + 2] - z) ** 2))
           // each by how much nearer it is than the first one left out, so that neighbours go alike
-          const far = Math.min(NEAR, near[HEARD]?.[1] ?? NEAR), heard = near.slice(0, HEARD).map(([i, d]): [number, number] => [i, (Math.max(0, far - d) / (d + 1e-5)) ** 2]), sum = heard.reduce((sum, [, w]) => sum + w, 0)
-          held1 = sum ? on.length / HEARD : -1
-          if (sum) for (let k = 0; k < HEARD; k++) on.push(heard[k]?.[0] ?? 0), share.push((heard[k]?.[1] ?? 0) / sum)
-          place.set(root, held1)
+          const far = many > HEARD ? Math.min(NEAR, away[HEARD]) : NEAR, first = share.length
+          let sum = 0
+          for (let k = 0; k < HEARD; k++) {
+            const w = k < many ? (Math.max(0, far - away[k]) / (away[k] + 1e-5)) ** 2 : 0
+            on.push(k < many ? near[k] : 0), share.push(w)
+            sum += w
+          }
+          if (sum) for (let k = first; k < first + HEARD; k++) share[k] /= sum
+          else on.length = share.length = first
+          place[root] = sum ? first / HEARD : -1
         }
-        if (held1 >= 0) own.push(v), held.push(held1)
+        if (place[root] >= 0) own.push(v), held.push(place[root])
       }
       const carried: Carried = { points: Uint32Array.from(own), by: new Float32Array(own.length * 3) }, hold = Uint32Array.from(held), ons = Uint16Array.from(on), shares = Float32Array.from(share), step = new Float32Array((on.length / HEARD) * 3)
       return {

@@ -47,7 +47,6 @@ export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear
     }
     jaw = 0
   }
-  dress()
   /** the lower row, its gum and the tongue hang on the jaw */
   const drop = (weight: number) => {
     if (weight === jaw) return
@@ -60,6 +59,8 @@ export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear
   }
   const both = (moves: Expression, name: string) => Math.max(moves[`${name}_l`] ?? 0, moves[`${name}_r`] ?? 0)
   return {
+    /** The mouth takes its place, for a face that was made ready beside another one. */
+    begin: dress,
     /** Says whether anything changed. `shut` is how far the lids are down: a lid that is shut is not held up as well. */
     show(moves: Expression, shut: number): boolean {
       const next = Float32Array.from(names, (name) => (moves[name] ?? 0) * (name.startsWith('upper_lid_raiser') ? 1 - shut : 1))
@@ -84,10 +85,12 @@ export function feels(feeling: Feeling, { indices, whole, now, skull, lips, wear
       hung.set(name, { carry, on })
       last = undefined
     },
-    /** All that hung on the skin is where it was. */
-    release() {
-      for (const { on } of hung.values()) on.carry()
-      hung.clear()
+    /** What hung on the skin is where it was: all of it, or only these. */
+    release(names = [...hung.keys()]) {
+      for (const name of names) {
+        hung.get(name)?.on.carry()
+        hung.delete(name)
+      }
       last = undefined
     },
     reshape(next: Head) {

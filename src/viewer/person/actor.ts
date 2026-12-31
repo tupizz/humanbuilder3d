@@ -46,7 +46,7 @@ export function createActor({ stage, finger = false, command, enter, failed }: O
       enter({ person, head: whole.head, figure: next, middle: middleOf(next, whole.head.origin), before: old?.person })
       shown = { figure: next, pace, person }
       Object.assign(report, { person, built, figure: next, felt: false })
-      if (mood) feel(person, { origin: whole.head.origin, size: whole.size }).then((feeling) => { if (shown?.figure === next) (next.feel(feeling), next.express(mood.moves, mood.lids), Object.assign(report, { felt: true })) }, (why) => failed(String(why)))
+      if (mood) feel(person, { origin: whole.head.origin, size: whole.size }).then((feeling) => { if (shown?.figure !== next) return; for (const _ of next.feeling(feeling)); next.express(mood.moves, mood.lids); Object.assign(report, { felt: true }) }, (why) => failed(String(why)))
       report.buildMs = built.buildMs
       report.hairMs = built.hairMs
       report.clothesMs = built.clothesMs

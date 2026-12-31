@@ -48,8 +48,8 @@ export interface Figure {
   learn(lids: Lids): void
   /** the same a little at a time: they move once the last piece is done */
   learning(lids: Lids): Generator<void, void>
-  /** From here on the face can move. `express` tells how much of each muscle, and how far the lids come down for it; it shows with the next `look`. */
-  feel(feeling: Feeling): void
+  /** From here on the face can move, once the last piece is done: what grows on the skin has to find where it stands, and that would hold up one picture. `express` tells how much of each muscle, and how far the lids come down for it; it shows with the next `look`. */
+  feeling(feeling: Feeling): Generator<void, void>
   express(moves: Expression, lids?: number): void
   /** makes the first squat or turn as cheap as the later ones, at the price of a moment now */
   prepare(): void
@@ -219,21 +219,24 @@ export function figure(built: Built, before?: Left): Figure {
     else if (stared) late = { ...stared, share: 1, blinks: false }
     taught = lids
     // they start from where the lids were before the face carried them
-    face?.release()
+    face?.release([...moving.keys()].map(({ name }) => name))
     head.learn(skin)
     for (const [mesh, moves] of parts) moving.set(mesh, lidMesh(mesh, moves))
-    hang()
+    for (const [mesh] of parts) onLid(mesh)
     shutBy = undefined
   }
   /** Brows, beard, lashes and what lies on the lids are held by the skin of the face. */
-  const hang = () => {
-    if (!face) return
+  const onLid = (mesh: THREE.Mesh, to = face) => to?.carry(mesh.name, mesh.name === 'hair-lashes' ? hair.parts.lashes : { positions: whole.parts[mesh.name].positions }, moving.get(mesh)!)
+  function* hang(to: ReturnType<typeof feels>): Generator<void, void> {
     if (!bends.brows) {
       const mesh = grown.object.getObjectByName('hair-brows') as THREE.Mesh | undefined, count = hair.parts.brows.positions.length / 3
       if (mesh) bends.brows = rooted(mesh, { on: new Uint16Array(count), share: new Float32Array(count) }, head.offset)
     }
-    for (const part of ['brows', 'beard'] as const) if (bends[part]) face.carry(part, hair.parts[part], bends[part])
-    for (const [mesh, lid] of moving) face.carry(mesh.name, mesh.name === 'hair-lashes' ? hair.parts.lashes : { positions: whole.parts[mesh.name].positions }, lid)
+    for (const part of ['brows', 'beard'] as const) if (bends[part]) {
+      to.carry(part, hair.parts[part], bends[part])
+      yield
+    }
+    for (const mesh of moving.keys()) onLid(mesh, to)
   }
   const faceAt = () => {
     if (!face?.show(wanted.moves, (gazed?.shut ?? 0) + wanted.lids * (1 - (gazed?.shut ?? 0)))) return
@@ -276,12 +279,17 @@ export function figure(built: Built, before?: Left): Figure {
   const learn = (lids: Lids) => void [...learning(lids)]
   // the lids go on as they did until the new ones are known
   if (before?.lids) learn(before.lids)
-  const feel = (feeling: Feeling, now = whole) => {
+  function* feeling(feeling: Feeling, now = whole): Generator<void, void> {
+    const next = feels(feeling, { indices: plan.indices, whole, now, skull, lips: look.lips, wear: head.face })
+    yield
+    yield* hang(next)
+    // until here the face went on with what it had
     face?.release()
-    face = feels(feeling, { indices: plan.indices, whole, now, skull, lips: look.lips, wear: head.face })
-    hang()
+    next.begin()
+    face = next
   }
-  if (before?.felt) feel(before.felt.at(whole))
+  // the same person goes on in the same picture
+  if (before?.felt) for (const _ of feeling(before.felt.at(whole)));
   return {
     object: body.object, level, body, skull, hair: grown.object,
     pose(pose, weights) {
@@ -294,7 +302,7 @@ export function figure(built: Built, before?: Left): Figure {
     },
     look: gaze,
     learn, learning,
-    feel: (feeling) => feel(feeling),
+    feeling: (all) => feeling(all),
     express: (moves, lids = 0) => void (wanted = { moves, lids }),
     prepare: () => dressed?.prepare(),
     hang: (hung) => dressed?.hang(hung),
