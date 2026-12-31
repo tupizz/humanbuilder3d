@@ -13,8 +13,7 @@ import { planNeck } from '../person/join.ts'
 
 async function bytes(url: URL) {
   if (url.protocol === 'file:' && typeof process !== 'undefined' && process.versions?.node) {
-    const fs = 'node:fs/promises'
-    return (await import(/* @vite-ignore */ fs) as typeof import('node:fs/promises')).readFile(url)
+    return process.getBuiltinModule('node:fs/promises').readFile(url)
   }
   const res = await fetch(url)
   if (!res.ok) throw new Error(`Could not read ${url.pathname} (HTTP ${res.status}).`)

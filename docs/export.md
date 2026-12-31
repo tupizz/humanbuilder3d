@@ -2,7 +2,8 @@
 
 Save a [character sheet](character.md) as `person.json`.
 In a project with the package installed, run the following command with Node.js.
-The examples use Node 26.
+The installed package needs Node 20.16 or later on the 20.x line, or Node 22.3 or later.
+The repository scripts use Node 26.
 
 ```sh
 npx --no-install humanbuilder3d-export person.json person.glb --size medium --expressions

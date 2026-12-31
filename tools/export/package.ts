@@ -3,12 +3,32 @@ import { deepStrictEqual, ok } from 'node:assert'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { rolldown } from 'rolldown'
 
 mkdirSync('out', { recursive: true })
 const dir = mkdtempSync(join(process.cwd(), 'out/consumer-')), pack = join(dir, 'node_modules/humanbuilder3d')
 try {
   execFileSync(process.execPath, ['tools/library/build.ts', pack], { stdio: ['ignore', 'ignore', 'inherit'] })
   const built = JSON.parse(readFileSync(join(pack, 'package.json'), 'utf8'))
+  const web = await rolldown({
+    input: join(pack, built.exports['./export'].default), platform: 'browser',
+    plugins: [{
+      name: 'browser-only',
+      resolveId(id) {
+        if (id.startsWith('node:')) throw new Error('Browser bundle imports ' + id)
+        return null
+      },
+    }],
+  })
+  try {
+    const { output } = await web.generate({ format: 'esm' })
+    // Rolldown preserves the Vite ignore comment on unresolved dynamic imports. Other bundlers still follow them.
+    for (const chunk of output) if (chunk.type === 'chunk') {
+      ok(!/\bimport\s*\(\s*(?:\/\*[^*]*\*\/\s*)?[`'"]node:/.test(chunk.code), 'Unresolved Node import in the browser bundle.')
+    }
+    ok(output.some(chunk => chunk.type === 'chunk' && chunk.exports.includes('exportGLB')))
+  } finally { await web.close() }
+  console.log('Bundled the installed export entry for the browser.')
   for (const file of ['run.json', 'acts.json', 'steps.json']) rmSync(join(pack, 'dist/data', file))
   writeFileSync(join(dir, 'example.ts'), `import { createCharacter, writeCharacter } from 'humanbuilder3d'
 import { exportGLB, boneMaps } from 'humanbuilder3d/export'
