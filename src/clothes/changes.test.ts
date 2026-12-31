@@ -3,7 +3,7 @@
 import type { SkinnedMesh } from 'three/webgpu'
 import { expect, test } from 'vitest'
 import { createCharacter } from '../character/character.ts'
-import { LONG, TRAINER } from '../character/lists.ts'
+import { BOOT, HIGH, LONG, SHORT, TRAINER } from '../character/lists.ts'
 import type { Human } from '../three/people.ts'
 import { unseen } from '../three/testing.ts'
 
@@ -45,5 +45,29 @@ test('a standing collar and trouser opening stay put through learning and weight
     people.step(0)
     const difference = apart(changed, lay(fresh))
     expect(Math.max(...difference), 'collar and hem in mm: ' + difference).toBeLessThan(6)
+  } finally { people.dispose() }
+})
+
+test('the boot follows the foot before the exact taller body arrives', async () => {
+  const people = await unseen()
+  try {
+    const human = await people.add(createCharacter({ person, clothes: { bottom: { piece: SHORT }, socks: { piece: HIGH }, shoes: { piece: BOOT } } }))
+    people.hold(human)
+    const length = () => {
+      const p = position(parts(human).find((m) => m.name === 'shoes')!)
+      const z = p.filter((_, i) => i % 3 === 2 && p[i - 2] > 0)
+      return 1000 * (Math.max(...z) - Math.min(...z))
+    }
+    const before = length()
+    let done = false, during = 0
+    const change = people.change(human, { height: 1.88 }).then(() => { done = true })
+    while (!done) {
+      people.step(0)
+      if (human.shown !== human.person) during = length()
+      await new Promise((next) => setTimeout(next, 8))
+    }
+    await change
+    expect(during).toBeGreaterThan(before + 15)
+    expect(Math.abs(during - length())).toBeLessThan(6)
   } finally { people.dispose() }
 })

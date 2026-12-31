@@ -3,7 +3,7 @@ import { LAST_SHAPE, SHOE_VERTICES } from '../body/shoe.ts'
 import type { JoinedPerson } from '../person/join.ts'
 import type { Vec3 } from '../person/vec.ts'
 import { fair, spaceEvenly } from './edges.ts'
-import { at, smooth, type Anchors } from './drape.ts'
+import { at, flat, smooth, type Anchors } from './drape.ts'
 
 export interface Layer {
   reduction?: 'ankles' | 'calves' | 'covered' | 'above'
@@ -226,4 +226,25 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     strip(-1, 1, 7, 7, 0.116, 0.0036, 1, boot ? 0.24 : 0.95)
   }
   return { slot: 'shoes', positions: Float32Array.from(positions), skinIndex: Uint16Array.from(bones), skinWeight: Float32Array.from(weights), trim: Float32Array.from(trims), lists: lists.map((idx) => Uint32Array.from(idx)) }
+}
+
+/** A height drag moves the padded shoe with the foot. Find the four
+ * nearest samples once, only if somebody actually drags this person. */
+export function shoeAnchors(shoe: Float32Array, body: Float32Array): Anchors {
+  const feet = [[], []] as number[][]
+  for (let i = 0; i < body.length; i += 3) if (body[i + 1] < 0.36) feet[+(body[i] < 0)].push(i)
+  return flat(Array.from({ length: shoe.length / 3 }, (_, v) => {
+    const i = v * 3, nearest: number[] = [], distance: number[] = []
+    for (const j of feet[+(shoe[i] < 0)]) {
+      const d = (shoe[i] - body[j]) ** 2 + (shoe[i + 1] - body[j + 1]) ** 2 + (shoe[i + 2] - body[j + 2]) ** 2
+      if (distance.length === 4 && d >= distance[3]) continue
+      let k = 0
+      while (k < distance.length && distance[k] < d) k++
+      distance.splice(k, 0, d)
+      nearest.splice(k, 0, j / 3)
+      if (distance.length > 4) { distance.pop(); nearest.pop() }
+    }
+    const weights = distance.map((d) => 1 / (d + 1e-8)), sum = weights.reduce((a, b) => a + b, 0)
+    return nearest.map((b, k) => [b, weights[k] / sum])
+  }))
 }
