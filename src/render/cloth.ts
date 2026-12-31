@@ -517,7 +517,10 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     const settling = since !== undefined
     /** how far this pose moves the cloth, endless where only a fit knows */
     const off = slack && last ? apart(pose) : Infinity
-    const waits = slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
+    // The fold follows three joints, each turning by at most the largest
+    // angle. A 15 cm reach includes the combined motion down to the collar.
+    const neck = last && worn.long ? turned(last.pose, pose, neckBones) : 0
+    const waits = neck * 0.15 < slack && slack > 0 && !bare && !!last && !settling && !start && (stood || off === Infinity ? turned(last.pose, pose, BENDING) * SWING : off) < slack
     // cloth that is fitted to the skin needs the skin of this very pose, and what it learnt does not, also while it is on its way there
     const folded = skin(off === Infinity && !waits ? 0 : slack)
     if (folded && follows) {
@@ -530,7 +533,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
       if (t === 1) since = undefined
     }
     if (waits) return folded
-    if (last && !bare && !settling && (!worn.long || turned(last.pose, pose, neckBones) < SAME) && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
+    if (last && !bare && !settling && neck < SAME && alike(last.pose, pose) && Object.keys(weights).every((k) => Math.abs(weights[k] - (last!.weights[k] ?? 0)) < BREATH)) return folded
     last = { pose: copied(pose), weights: { ...weights } }
     bare = false
     const cloth = learnt ? learnt(pose) : hung && turned(hung.pose, pose, BENDING) < HANGS ? (out.set(hung.clothes), out) : fitted(pose)
