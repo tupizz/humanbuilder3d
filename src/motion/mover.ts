@@ -275,7 +275,6 @@ export class Mover {
   private readonly feet: Record<Side, Foot>
   /** the latest committed step, struck or not */
   private last: Step
-  brake = LOSES
   private goal = { speed: 0, heading: 0, run: false, crouch: 0 }
   private after?: { speed: number; run: boolean }
   private com: [number, number]
@@ -465,7 +464,7 @@ export class Mover {
     const wantsRun = told && speedGoal > this.runSpeed * RUNS_FROM
     // speed changes by what a person gains or loses in one step
     const running = from.kind === 'run'
-    let speed = from.speed + clamp(speedGoal - from.speed, running ? -(speedGoal > 0 && !pending ? EASES_OFF * Math.sqrt(t.leg / 0.87) : this.brake) : -0.45, running ? 0.55 : 0.4)
+    let speed = from.speed + clamp(speedGoal - from.speed, running ? -(speedGoal > 0 && !pending ? EASES_OFF * Math.sqrt(t.leg / 0.87) : LOSES) : -0.45, running ? 0.55 : 0.4)
     // a run slows down over running steps until a walk can take over
     // and whoever wants to run stays in it, slow as they may be: they do not walk every other step
     const run = running ? wantsRun || from.speed > this.runSpeed * 0.9 : wantsRun && from.speed > this.runSpeed * RUNS_FROM
@@ -562,7 +561,7 @@ export class Mover {
     // one more step at this speed would leave too little
     const time = 0.39 * Math.sqrt(leg / 0.9)
     let far = 1.3 + from * time
-    for (let v = from; v > comfortable; ) far += (v = Math.max(comfortable, v - this.brake)) * time
+    for (let v = from; v > comfortable; ) far += (v = Math.max(comfortable, v - LOSES)) * time
     return far
   }
 

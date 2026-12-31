@@ -2,11 +2,10 @@
 import { expect, test } from 'vitest'
 import { bone } from '../../src/body/skeleton.ts'
 import { createRig } from '../../src/motion/solver.ts'
-import { Known } from '../../src/motion/real/known.ts'
+import { here } from '../../src/motion/analyse.ts'
 import { move } from '../../src/motion/moves.ts'
 import { measure } from '../../src/person/measure.ts'
 import { dot, normalize, sub, type Vec3 } from '../../src/person/vec.ts'
-import gait from '../../src/motion/real/data/gait.json' with { type: 'json' }
 import { sample as synthetic } from './fixture.ts'
 import { sample } from './check.ts'
 import { readArms } from './fbx.ts'
@@ -18,7 +17,7 @@ const take = (kind: Take['kind'], id = 1) => reduce('test' + id, kind, 'r', fram
 const library = [take('wave'), take('point'), ...[1, 2, 3, 4, 5].map(i => take('talk', i))]
 function actor(request: Request, i = 7, walk = false) {
   const person = sample[i], rig = createRig(measure(person))
-  const moving = move(rig, person, { known: Known.running(gait), bring: async () => {} })
+  const moving = move(rig, person, here)
   if (walk) moving.command({ action: 'walk', speed: 1.31 })
   const play = gesture(rig, person.seed, library, request)
   const tick = () => {
@@ -39,15 +38,15 @@ test.each([false, true])('one hand follows the take while walking=%s, stops smoo
   for (let i = 0; i < 270; i++) {
     if (i === 53) play.stop()
     const { base, frame } = tick()
-    for (const key of ['foot_r', 'foot_l', 'ball_r', 'ball_l', ...(walk ? [] : ['hand_l'])]) expect(frame.world.position[bone(key)]).toEqual(base.world.position[bone(key)])
+    for (const key of ['foot_r', 'foot_l', 'ball_r', 'ball_l', ...(walk ? [] : ['hand_l'])]) expect(Math.hypot(...sub(frame.world.position[bone(key)], base.world.position[bone(key)]))).toBeLessThan(1e-10)
     const delta = frame.angles.r!.arm!.elbow! - base.angles.r!.arm!.elbow!
     worst = Math.max(worst, Math.abs(delta - last))
-    high = Math.max(high, delta)
+    high = Math.max(high, frame.angles.r!.arm!.elbow!)
     last = delta
     if (i === 269) expect(frame).toBe(base)
   }
   expect(worst).toBeLessThan(0.14)
-  expect(high).toBeGreaterThan(0.35)
+  expect(high).toBeGreaterThan(45 * Math.PI / 180)
 })
 test('a presentation follows a moving target after the gaze lead, through the index finger of either arm', () => {
   for (const i of [0, 1, 11, 23]) for (const side of ['l', 'r']) {

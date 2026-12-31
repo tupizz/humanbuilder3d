@@ -12,9 +12,8 @@ import { turnHead } from '../../src/viewer/person/presence.ts'
 import { writePng } from '../preview/png.ts'
 import { sheet, label } from '../preview/sheet.ts'
 import { clay, DATA, figure } from '../preview/subjects/learned.ts'
-import { sample } from './check.ts'
+import { sample, subject as runner } from './check.ts'
 import { film, views } from './film.ts'
-import { runner } from './run.ts'
 
 const action = process.argv[2], still = process.argv[3] === 'sheet'
 const audit = process.argv[3] === 'contacts' ? (await import('./clothing.ts')).sensor : undefined

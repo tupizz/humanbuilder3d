@@ -335,7 +335,7 @@ export class People {
     if (still) {
       if (c.action === 'stop' && plays) return
       // a recorded start goes ahead first and then round in a bend: with stairs on their way they turn on the spot instead
-      if (this.known.lib.pieces.length && c.action === 'walk' && !(c.far !== undefined && c.far < NEAR) && this.clearFor(STARTS) && this.clearFor(STARTS, c.heading)) return this.setOff(c)
+      if (c.action === 'walk' && !(c.far !== undefined && c.far < NEAR) && this.clearFor(STARTS) && this.clearFor(STARTS, c.heading)) return this.setOff(c)
       if (plays) this.fresh()
       return this.pass(c)
     }
@@ -344,7 +344,7 @@ export class People {
       // up first, then off
       this.pass({ action: 'stop' })
       this.later.push(c)
-    } else if (this.known.lib.pieces.length && rests && (state === 'walk' || state === 'run') && this.frame.speed > SLOW && this.clearFor(state === 'run' ? 4 : 2.2, undefined, FEET)) {
+    } else if (rests && (state === 'walk' || state === 'run') && this.frame.speed > SLOW && this.clearFor(state === 'run' ? 4 : 2.2, undefined, FEET)) {
       this.waiting = true
       if (state === 'walk' && c.action === 'stop') this.pass({ action: 'walk', speed: this.frame.speed * BRAKE })
       if (c.action === 'crouch') this.later.push(c)
