@@ -12,7 +12,7 @@ const unit = (x: number, y: number, z: number) => {
   return [x / n, y / n, z / n]
 }
 
-export function lapFit(shirt: Tee, trousers: Legs, hem: number, rest: Vec3[]) {
+export function lapFit(shirt: Tee, trousers: Legs, hem: number, rest: Vec3[], short: boolean) {
   const lower = trousers.positions, upper = shirt.positions, hip = rest[left][1]
   const thigh = hip - rest[at('calf_l')][1], waist: number[] = [], inseam: number[] = []
   for (let i = 0; i < shirt.outer; i++) {
@@ -20,7 +20,7 @@ export function lapFit(shirt: Tee, trousers: Legs, hem: number, rest: Vec3[]) {
     const w = smooth(0.395, 0.165, y) * smooth(-0.046, 0.068, z) * smooth(0.4, 0.1, shirt.arm[i])
     if (w) waist.push(v, w, x * (1 - 0.06 * smooth(0.24, 0, y)), 0.128 + 0.43 * y, z + 0.019 * smooth(0.25, 0, y))
   }
-  for (let i = 0; i < trousers.outer; i++) {
+  for (let i = 0; short && i < trousers.outer; i++) {
     const v = 3 * i, y = lower[v + 1], x = Math.abs(lower[v])
     if (x > 0.15 || y < hip - thigh - 0.01) continue
     // The seam stays near the pelvis. Only the two panels on its sides follow the knees.
