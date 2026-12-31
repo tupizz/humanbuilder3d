@@ -13,10 +13,17 @@ const take = document.querySelector<HTMLButtonElement>('#take')!, home = documen
 // the page says its language only once it is there, and the loading speaks before
 document.documentElement.lang = locale() === 'pt-BR' ? 'pt-BR' : 'en'
 const portuguese = () => document.documentElement.lang === 'pt-BR'
+const toBuilder = () => {
+  const query = new URLSearchParams(location.search)
+  for (const key of ['view', 'studio', 'do', 't', 'ui', 'measure', 'prova', 'pose', 'focus', 'az', 'clay', 'v', 'turn', 'lado', 'n', 'roupa']) query.delete(key)
+  home.href = query.size ? '/demo?' + query : '/demo'
+}
+home.addEventListener('pointerdown', toBuilder)
+home.addEventListener('click', toBuilder)
 const name = () => {
   take.textContent = take.dataset.name = portuguese() ? 'Copiar código' : 'Copy code'
   home.textContent = portuguese() ? 'Construtor' : 'Builder'
-  home.href = portuguese() ? '/demo?lang=pt' : '/demo'
+  toBuilder()
 }
 new MutationObserver(name).observe(document.documentElement, { attributeFilter: ['lang'] })
 name()

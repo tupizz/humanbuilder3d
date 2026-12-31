@@ -7,7 +7,7 @@ import { basename } from 'node:path'
 import { chromium } from 'playwright'
 import { FIRST } from '../../site/home/first.ts'
 import { serve } from '../../site/serve.ts'
-import { createPerson, toQuery } from '../../src/index.ts'
+import { createPerson, fromLink, toQuery } from '../../src/index.ts'
 
 const mode = process.argv[2], viewport = { width: 390, height: 844 }, film = mode === 'trip'
 const folder = process.argv[3] ?? 'dist'
@@ -33,7 +33,7 @@ try {
   if (mode === 'bars') {
     for (const width of [320, 390]) for (const lang of ['en', 'pt']) {
       await page.setViewportSize({ width, height: 844 })
-      await page.goto(site.base + '/demo?lang=' + lang)
+      await page.goto(site.base + '/demo?gl=1&lang=' + lang)
       await page.locator('main .name').waitFor()
       const label = await page.locator('main .name').evaluate((input) => {
         const field = input as HTMLInputElement, style = getComputedStyle(field)
@@ -57,7 +57,13 @@ try {
       observations.push({ width, lang, rects, label })
       await page.screenshot({ path: `out/pr/bar-${width}-${lang}.png`, clip: { x: 0, y: 0, width, height: 105 } })
     }
+    await ready()
+    await page.locator('.name').fill('Luz')
+    await page.locator('.name').fill('Lua')
     await page.locator('nav .scenes').tap()
+    await page.waitForURL((u) => u.searchParams.get('view') === 'life')
+    const expected = fromLink(page.url())
+    assert.equal(expected.name, 'Lua')
     await page.waitForFunction('window.SHOWN')
     await page.locator('#tabs button[aria-pressed=true]').filter({ hasText: 'Vida' }).waitFor()
     await page.getByRole('button', { name: 'Movimento', exact: true }).tap()
@@ -67,6 +73,11 @@ try {
     await page.getByRole('link', { name: 'Construtor', exact: true }).tap()
     await ready()
     assert.equal(await page.locator('nav .scenes').textContent(), 'Cenas')
+    assert.deepEqual(fromLink(page.url()), expected)
+    const back = new URL(page.url()).searchParams
+    assert.equal(back.get('lang'), 'pt')
+    assert.equal(back.get('gl'), '1')
+    for (const key of ['view', 'studio', 'do']) assert.ok(!back.has(key))
     observations.push('Vida > Movimento > Subir > Construtor')
   } else if (mode === 'stalled') {
     await new Promise<void>((done) => slow.listen(0, '127.0.0.1', done))

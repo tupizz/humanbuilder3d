@@ -38,26 +38,36 @@ if (special || (invalid && !query.has('character'))) {
   const failed = loading.querySelector<HTMLElement>('.failed')!
   const said = loading.querySelector<HTMLElement>('.said')!
   if (portrait) loading.querySelectorAll('.none').forEach((node) => node.classList.remove('none'))
+  const address = (character: Character) => {
+    const url = new URLSearchParams(toLink(character)), here = new URLSearchParams(location.search)
+    for (const key of ['lang', 'gl', 'view']) if (here.has(key)) url.set(key, here.get(key)!)
+    return url
+  }
   let timer = 0, last = -Infinity
   const changed = (next: Character) => {
     introduce(next.name)
     clearTimeout(timer)
     // Limit address updates while the user drags a slider.
     const keep = () => {
-      const url = new URLSearchParams(toLink(next))
-      const here = new URLSearchParams(location.search)
-      for (const key of ['lang', 'gl', 'view']) if (here.has(key)) url.set(key, here.get(key)!)
-      history.replaceState(null, '', '?' + url)
+      history.replaceState(null, '', '?' + address(next))
       last = performance.now()
     }
     if (performance.now() - last > 120) keep()
     else timer = window.setTimeout(keep, 120)
   }
+  // A tap can come before the address catches up with the last slider change.
+  const toScenes = () => {
+    const url = address(builder.character)
+    url.set('view', 'life')
+    scenes.href = '/demo?' + url
+  }
+  scenes.addEventListener('pointerdown', toScenes)
+  scenes.addEventListener('click', toScenes)
   const translate = () => {
     const pt = locale() === 'pt-BR'
     builder.language = pt ? 'pt' : 'en'
     home.href = pt ? '/pt' : '/'
-    scenes.href = pt ? '/demo?view=life&lang=pt' : '/demo?view=life'
+    toScenes()
     scenes.textContent = pt ? 'Cenas' : 'Scenes'
     document.querySelector('.terms')!.textContent = pt ? 'Licenças' : 'Licenses'
     said.dataset.making = pt ? 'Fazendo uma pessoa' : 'Making a person'
