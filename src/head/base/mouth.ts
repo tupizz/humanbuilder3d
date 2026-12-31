@@ -138,8 +138,8 @@ function trim(upper: Float32Array, teeth: Tooth[]): void {
   }
 }
 
-/** How much of its width a canine keeps from the gum, where it fills its place, to the tip, which is soft; and how much shorter a lower one ends. */
-const CANINE: [at: number, upper: number, lower: number][] = [[0, 1, 1], [0.3, 1, 1], [0.5, 0.92, 0.95], [0.7, 0.8, 0.88], [0.85, 0.64, 0.78], [0.95, 0.43, 0.62], [1, 0.27, 0.48]], SHORTER = 0.0009
+/** How much of its width a canine keeps from the gum, where it fills its place, to the tip, which is soft; and how much of that tip is worn off, metres. */
+const CANINE: [at: number, upper: number, lower: number][] = [[0, 1, 1], [0.3, 1, 1], [0.5, 0.94, 0.95], [0.7, 0.88, 0.88], [0.85, 0.8, 0.8], [0.95, 0.68, 0.7], [1, 0.56, 0.6]], SHORTER = { upper: 0.0013, lower: 0.0013 }
 /** The model draws a canine as a round shield, wider than any incisor. `points` are those of the teeth as they are drawn. */
 function whittle(points: Float32Array, { canines, along }: Drawn, row: Row): void {
   for (const own of canines!) {
@@ -150,7 +150,7 @@ function whittle(points: Float32Array, { canines, along }: Drawn, row: Row): voi
       const s = along![i], k = Math.max(1, CANINE.findIndex(([at]) => at >= s)), [a, ...from] = CANINE[k - 1], [b, ...to] = CANINE[k], n = row === 'upper' ? 0 : 1
       const by = (points[i * 3] * ax + points[i * 3 + 2] * az - middle) * (from[n] + ((to[n] - from[n]) * (s - a)) / (b - a) - 1)
       points[i * 3] += by * ax, points[i * 3 + 2] += by * az
-      if (row === 'lower') points[i * 3 + 1] -= SHORTER * smoothstep(0.3, 1, s)
+      points[i * 3 + 1] += (n ? -1 : 1) * SHORTER[row] * smoothstep(0.62, 1, s)
     }
   }
 }
