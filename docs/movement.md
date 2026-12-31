@@ -574,3 +574,32 @@ During intervals of at least three samples with a toe within 3 mm of its lowest 
 That measures a toe joint, not the sole of a shoe.
 Dense keys, little high frequency noise and an almost identical cycle are consistent with baking and smoothing.
 None of those observations identifies how the original motion was made.
+
+### Running trial and decision
+
+`Known.running(gait)` builds a separate study with only the open walk and no recorded starts or stops.
+The stance and flight use the existing Fukuchi leg reduction.
+The measurements stop at 3.5 m/s.
+At 4.5 m/s we extrapolate contact time, roll and peak knee bend.
+The laboratory placed no arm markers in this study.
+We retime the measured CC0 walking arms, change the average bend and move the elbow back.
+These adjustments are ours.
+The comparison substitutes Rocketbox shoulder and elbow motion over the same legs and clock in a third view.
+It never puts a Rocketbox run into the product.
+
+`node tools/free-moves/run.ts` measures a 1.76 m person between seconds 7 and 10 at 60 frames/s and compares successive strides at 240 frames/s.
+
+| Requested m/s | Measured m/s | Steps/min | Stride m | Contact ms | Knee peak | Forward lean | Largest joint difference at seam |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2.5 | 2.43 | 163.6 | 1.78 | 269 | 96.0° | 6.7° | 0.32° |
+| 3.5 | 3.43 | 172.5 | 2.39 | 220 | 109.7° | 8.6° | 0.10° |
+| 4.5 | 4.44 | 181.5 | 2.93 | 185 | 118.5° | 8.6° | 0.45° |
+
+The fast trial misses the seam speed target at 0.17 m/s.
+Over the 480 starts in `tools/free-moves/check.ts`, the longest time from the stop command to standing was 6.20 s in the trial and 2.05 s in the current run.
+The maximum drift of a sole point while the planner marked it planted was 1.81 mm and 2.33 mm respectively.
+The independent floor test also counts toes that skim the ground.
+It found 21.46 mm and 21.47 mm respectively.
+Neither run passed all the transition checks.
+The trial stays separate.
+The public run and its existing terms are unchanged.
