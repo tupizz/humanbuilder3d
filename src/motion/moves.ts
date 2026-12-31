@@ -257,7 +257,6 @@ class Someone implements Moving {
   private face(frame: Frame) {
     const play = this.play, request = play?.request
     if (!play || request?.action !== 'point') return true
-    if (this.turning === undefined && !play.started && (frame.state !== 'stand' || frame.speed > 0.08)) return false
     const [x, , z] = request.to()
     const heading = Math.atan2(x - frame.com[0], z - frame.com[2])
     const angle = wrap(heading - frame.heading)
@@ -270,6 +269,9 @@ class Someone implements Moving {
       this.start(request)
     }
     if (beyond) {
+      // A forward reach can start during braking. Wait for the stop only
+      // when the feet need a new heading, then measure it again.
+      if (!play.started && this.turning === undefined && (frame.state !== 'stand' || frame.speed > 0.08)) return false
       if (this.turning === undefined || Math.abs(wrap(heading - this.turning)) > 15 * deg) {
         this.people!.command({ action: 'turn', heading })
         this.turning = heading
