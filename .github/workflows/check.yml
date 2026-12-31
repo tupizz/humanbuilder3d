@@ -35,6 +35,8 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      - name: Check the installed GLB exporter in Node and bundle it for browsers
+        run: node tools/export/package.ts
       # It takes less than two minutes, and once hung for sixteen. What hangs is stopped and tried once more; what fails twice fails here, with what it said.
       # The first half runs as root, so that a package manager that hangs can be stopped too and does not keep its lock.
       - name: Install the browser

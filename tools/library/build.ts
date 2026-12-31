@@ -5,6 +5,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { rolldown, type Plugin } from 'rolldown'
 import { filesOf, licenses, notices } from './notices.ts'
 import { chmodSync } from 'node:fs'
+import { freeFiles } from '../../src/export/licences.ts'
 import { boneMaps } from '../../src/export/maps.ts'
 import { schemaText } from './schema.ts'
 
@@ -125,6 +126,16 @@ for (const f of filesOf('src')) if (/\.(bin|json|pack)$/.test(f) && !told.includ
 mkdirSync(join(out, 'licenses'))
 for (const f of texts) copyFileSync(join(root, f), join(out, 'licenses', basename(f)))
 writeFileSync(join(out, 'THIRD_PARTY_NOTICES.txt'), notices(false))
+
+// Check the URLs that survived bundling, including shared chunks. Package data and licenses must travel with the code.
+for (const name of readdirSync(dist).filter(f => f.endsWith('.js'))) {
+  const code = readFileSync(join(dist, name), 'utf8')
+  for (const [, path] of code.matchAll(/new URL\(\s*["'`]([^"'`]+)["'`]\s*,\s*import\.meta\.url\s*\)/g)) {
+    const file = resolve(dist, path)
+    if (relative(out, file).startsWith('..') || !existsSync(file)) throw new Error(`${name} points outside the package or to a missing file: ${path}`)
+  }
+}
+if (!freeFiles(readFileSync(join(dist, 'data/motion-sources.txt'), 'utf8')).has('gait.json')) throw new Error('The export package has no CC0 row for gait.json.')
 
 const size = (dir: string): number => readdirSync(dir).reduce((n, f) => { const path = join(dir, f), s = statSync(path); if (s.isDirectory()) return n + size(path); console.log(`${(s.size / 1000).toFixed(0).padStart(6)} kB  ${relative(out, path)}`); return n + s.size }, 0)
 console.log(`${(size(out) / 1e6).toFixed(2)} MB in ${relative(root, out)}`)
