@@ -12,13 +12,14 @@ import { sensor } from './clothing.ts'
 import type { Request } from '../../src/motion/real/gesture.ts'
 import type { Frame } from '../../src/motion/mover.ts'
 
-const stride = Number(process.env.EVERY ?? 24), dir = 'out/' + (stride ? 'dressed' : 'joints')
+const dense = process.argv[2] === 'dense'
+const stride = dense ? 1 : Number(process.env.EVERY ?? 24), dir = 'out/' + (stride ? 'dressed' : 'joints')
 const path = (i: number) => dir + '/' + i + '.json'
 const names = ['small', 'broad', 'walk', 'point', 'talk'] as const
-function survey(index: number) {
+function survey(index: number, select?: { name: typeof names[number]; start: number }) {
   const p = sample[index], f = figure(p), rig = createRig(f.measures)
   const dressed = stride ? sensor(f) : undefined
-  return starts.flatMap((start, n) => names.map(name => {
+  return starts.flatMap((start, n) => names.filter(name => !select || (select.name === name && select.start === n)).map(name => {
     const one = move(rig, p, here), side = n % 2 ? 'l' : 'r'
     const order: Request = name === 'talk' ? { action: 'talk' } : name === 'point' ? { action: 'point', to: () => [side === 'l' ? 2.3 : -2.3, 0.6 + (n % 5) * 0.45, 4] } :
       { action: 'wave', side, width: name === 'small' ? 0 : 1, speed: name === 'walk' ? 1.31 : undefined }
@@ -62,7 +63,21 @@ function survey(index: number) {
   }))
 }
 mkdirSync(dir, { recursive: true })
-if (process.argv[2] !== 'summary') {
+if (dense) {
+  const cases = [
+    { index: 4, start: 8, name: 'small' }, { index: 23, start: 16, name: 'broad' },
+    { index: 5, start: 4, name: 'walk' }, { index: 19, start: 12, name: 'walk' },
+    { index: 13, start: 0, name: 'talk' }, { index: 16, start: 17, name: 'talk' },
+    { index: 0, start: 0, name: 'point' },
+  ] as const
+  const rows = cases.map(c => {
+    const [r] = survey(c.index, c)
+    const seconds = Object.fromEntries(Object.entries(r.inside).map(([k, v]) => [k, v / 60]))
+    console.log(r.index, r.name, r.mm, seconds, r.newHits)
+    return { ...r, seconds }
+  })
+  writeFileSync('out/pr/dense.json', JSON.stringify(rows, null, 2))
+} else if (process.argv[2] !== 'summary') {
   const i = Number(process.argv[2])
   writeFileSync(path(i), JSON.stringify(survey(i)))
   console.log('Checked', i)
