@@ -757,7 +757,7 @@ For people left out of the fit, half of the errors were within 1.5° and the RMS
 **People aim with the eye and the fingertip.**
 In the straight reaches the fingertip was 2.1° off the line from the eye to the target, with 1.0° to 4.1° for the middle 80% of the people (84 reaches, 19 people).
 The finger itself pointed 10.0° off the target (5.3° to 19.5°, 105 reaches, 22 people).
-It pointed 7.6° above it (-0.2° to 16.3°) and 4.1° towards the middle of the body (1.4° to 9.8°).
+It pointed 7.5° above it (-0.2° to 16.3°) and 4.1° towards the middle of the body (1.4° to 9.8°).
 Bath reports the eye position from the glasses (`CYCLOPS`).
 On our rig the solver uses the eye on the side of the pointing arm.
 It intersects the sight line with a sphere centred on the shoulder whose radius is the distance to the fingertip at the selected elbow bend.
