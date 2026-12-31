@@ -9,13 +9,13 @@ import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol
 
 export const teacher = { person: { seed: 31, age: 58, height: 1.51, sex: 0, hair: { style: 'bun', color: 'gray' } } } as const
 
-export async function session(t: TestContext, probe = false) {
+export async function session(t: TestContext, probe: boolean | 'no-links' = false) {
   const dir = await mkdtemp(join(tmpdir(), 'characters-')), root = join(dir, 'my sheets')
   await mkdir(root)
   const client = new Client({ name: 'studio-test', version: '1' })
   const transport = new StdioClientTransport({
     command: process.execPath, args: [
-      ...(probe ? ['--import', join(import.meta.dirname, 'probe.ts')] : []),
+      ...(probe ? ['--import', join(import.meta.dirname, probe === true ? 'probe.ts' : 'no-links.ts')] : []),
       join(import.meta.dirname, '../server.ts'), root,
     ],
     env: process.env as Record<string, string>,

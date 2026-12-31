@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
-import { link, lstat, open, rename, unlink } from 'node:fs/promises'
+import { copyFile, link, lstat, open, rename, unlink } from 'node:fs/promises'
 import { readCharacter } from '../src/index.ts'
 import { LONGEST } from '../src/character/check.ts'
 
@@ -74,7 +74,14 @@ export async function save(file: string, data: string | Buffer) {
       await rename(temp, file)
     } else {
       // Publish only if the name is still free.
-      await link(temp, file)
+      try {
+        await link(temp, file)
+      } catch (why) {
+        // Removable volumes such as exFAT may not support hard links.
+        const { code } = why as NodeJS.ErrnoException
+        if (!code || !['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS'].includes(code)) throw why
+        await copyFile(temp, file, constants.COPYFILE_EXCL)
+      }
       await unlink(temp)
     }
   } catch (why) {

@@ -76,3 +76,10 @@ test('a standing portrait after a walk waits for a blink to finish, even without
   }
   assert.deepEqual(eyes.filter((_, i) => i % 4 !== 1), seeds.flatMap(() => ['eyes 0 0', 'eyes 0 0', 'eyes 0 0']))
 })
+
+test('a photo returns the saved PNG on a volume without hard links', async (t) => {
+  const { root, ok, capture } = await session(t, 'no-links')
+  await writeFile(join(root, 'link-error'), 'ENOTSUP')
+  await ok('create', teacher)
+  await capture('photo', { view: 'face', file: 'card.png' }, 'card')
+})

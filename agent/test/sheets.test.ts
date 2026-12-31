@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmod, copyFile, link, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, link, readFile, readdir, rename, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -164,4 +164,21 @@ test('automatic seeds skip people opened, created or explicitly selected in the 
   await ok('open', { file })
   assert.equal(character(await ok('create')).person.seed, seed + 2)
   assert.equal(character(await ok('create')).person.seed, seed + 4)
+})
+
+test('volumes without hard links can save new sheets while protecting a competing file', async (t) => {
+  const { root, ok, error } = await session(t, 'no-links')
+  const original = character(await ok('create', teacher))
+  for (const code of ['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS']) {
+    await writeFile(join(root, 'link-error'), code)
+    const file = code + '.json'
+    await ok('save', { file })
+    assert.deepEqual(character(await ok('open', { file })), original)
+  }
+  await error(/save/i, 'save', { file: 'race.json' })
+  assert.equal(await readFile(join(root, 'race.json'), 'utf8'), 'claimed')
+  await writeFile(join(root, 'link-error'), 'EIO')
+  await error(/save/i, 'save', { file: 'failed.json' })
+  const names = await readdir(root)
+  assert(!names.includes('failed.json') && !names.some((file) => file.startsWith('.save-')))
 })
