@@ -31,8 +31,8 @@ function netOf(muscles: Muscles, indices: Uint32Array, count: number, lining: Ar
 
 export interface Faced {
   points: Uint32Array
-  /** How much of each muscle, and how far the lids are shut: a lid that comes down goes with the lower one, whatever the face does to that. Gives offset and normal of each point, 6 numbers, the same memory every time */
-  mix(weights: ArrayLike<number>, shut?: number): Float32Array
+  /** How much of each muscle, and how far the lids are shut: a lid that comes down goes with the lower one, whatever the face does to that. `lids` is what they add by themselves, offset and normal: light falls on where both together have taken the skin. Gives offset and normal of each point, 6 numbers, the same memory every time */
+  mix(weights: ArrayLike<number>, shut?: number, lids?: { points: Uint32Array; by: ArrayLike<number> }): Float32Array
   /** after the head took another shape */
   rest(positions: Float32Array, size: number): void
   /** What else hangs on this skin: `roots` is the point by which each of its points is held. `positions` are those it grew at, on the head as it was given first. */
@@ -81,7 +81,7 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
   read(positions)
   return {
     points,
-    mix(weights, shut = 0) {
+    mix(weights, shut = 0, lidded) {
       move.fill(0)
       for (let m = 0; m < unit.length; m++) {
         const weight = weights[m] * unit[m] * scale
@@ -96,7 +96,10 @@ export function faced(muscles: Muscles, { lining }: WornMouth, indices: Uint32Ar
       }
       for (let i = 0; i < lining.at.length; i++) for (let k = 0, p = slot[lining.at[i]] * 3; k < 3; k++) move[p + k] += lining.by[i * 3 + k]
       for (let i = 0; i < now.length; i++) now[i] = from[i] + move[i]
+      if (lidded) for (let i = 0, { points, by } = lidded; i < points.length; i++) { const p = slot[points[i]] * 3; if (p >= 0) now[p] += by[i * 6], now[p + 1] += by[i * 6 + 1], now[p + 2] += by[i * 6 + 2] }
       normals(now, faces, count, turned)
+      // the normals of the lids are added by themselves
+      if (lidded) for (let i = 0, { points, by } = lidded; i < points.length; i++) { const p = slot[points[i]] * 3; if (p >= 0) turned[p] -= by[i * 6 + 3], turned[p + 1] -= by[i * 6 + 4], turned[p + 2] -= by[i * 6 + 5] }
       for (let i = 0; i < count; i++) for (let k = 0, p = i * 3, q = i * 6; k < 3; k++) (out[q + k] = move[p + k]), (out[q + 3 + k] = turned[p + k] - flat[p + k])
       return out
     },

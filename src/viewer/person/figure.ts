@@ -122,13 +122,15 @@ export function figure(built: Built, before?: Left): Figure {
   const onLids = [...skull.children.filter((part) => !part.name.startsWith('eye')), grown.object.getObjectByName('hair-lashes')].filter((part) => part !== undefined) as THREE.Mesh[]
   for (const { geometry } of onLids) for (const name of ['position', 'normal']) geometry.setAttribute(name, (geometry.getAttribute(name) as THREE.BufferAttribute).clone())
   const moving = new Map<THREE.Mesh, ReturnType<typeof lidMesh>>()
-  let shutBy: number[] | undefined
+  let shutBy: number[] | undefined, stirred = false
   const blink = (weights: number[]) => {
     shutBy = weights
+    stirred = true
     head.shut(weights)
     for (const part of moving.values()) part.show(weights)
   }
-  let openLid = look.eyes.lid.value, size = whole.size
+  /** millimetres of the upper lid over the middle of the pupil: open, and as it is now without what the face does */
+  let openLid = look.eyes.lid.value, lidNow = openLid, size = whole.size
   const movesOf = ({ position, normal }: LidMoves) => names.map((lid) => ({ position: position[lid], normal: normal[lid] }))
   let taught: Lids | undefined, kept = false
   const seen = new THREE.Vector3(), held = sighting()
@@ -171,8 +173,8 @@ export function figure(built: Built, before?: Left): Figure {
     waits = { shape: false, lids: false, face: false }
     shown = true
     if (skin && doing) { const { pose, weights } = doing; shape((slack) => body.refine(pose, weights, slack)) }
-    if (moved) faceAt()
     if (lids && gazed) lidsAt(gazed)
+    if (moved) faceAt()
   }
   // Three.js asks this first of all, each time a camera looks through the scene: the version is right in that very picture, also after a cut and while nobody moves.
   const watch = new THREE.LOD()
@@ -250,7 +252,9 @@ export function figure(built: Built, before?: Left): Figure {
   /** a blink on top of what the expression has let the lids down, which goes by how wide this person's eyes are */
   const down = (blinks: number) => blinks + lidFall(wanted.lids, openLid) * (1 - blinks)
   const faceAt = () => {
-    if (!face?.show(wanted.moves, down(gazed?.shut ?? 0))) return
+    const changes = face?.show(wanted.moves, down(gazed?.shut ?? 0), stirred)
+    stirred = false
+    if (!face || !changes) return
     for (const mesh of inner) mesh.visible = face.open()
   }
   const gaze = ({ eyes: turns, shut: asked }: Look) => {
@@ -263,9 +267,11 @@ export function figure(built: Built, before?: Left): Figure {
       ball.position.z = z - 0.0016 * size * shut
     })
     gazed = { eyes: turns, shut }
+    // light falls on the skin where lids and face have taken it together
+    lidsAt(gazed)
     if (shown) faceAt()
     else waits.face = true
-    lidsAt(gazed)
+    if (taught && level.now < 2) look.eyes.lid.value = lidNow + (face?.raised() ?? 0)
   }
   const lidsAt = ({ eyes: turns, shut: blinks }: Pick<Look, 'eyes' | 'shut'>) => {
     const shut = face ? down(blinks) : blinks
@@ -284,7 +290,7 @@ export function figure(built: Built, before?: Left): Figure {
     }
     const next = names.map((lid) => weights[lid])
     if (next.some((weight, i) => weight !== shutBy?.[i])) shown ? blink(next) : (waits.lids = true)
-    look.eyes.lid.value = openLid + 3.5 * weights.up - 4.1 * weights.down - LID_WAY * shut + (face?.raised() ?? 0)
+    lidNow = openLid + 3.5 * weights.up - 4.1 * weights.down - LID_WAY * shut
   }
   const learn = (lids: Lids) => void [...learning(lids)]
   // the lids go on as they did until the new ones are known
@@ -300,7 +306,7 @@ export function figure(built: Built, before?: Left): Figure {
     return Promise.all(made).then(() => {}, () => {})
   }
   function* feeling(feeling: Feeling): Generator<Promise<void> | void, void> {
-    const next = (coming = feels(feeling, { indices: plan.indices, whole: first, now, skull, lips: look.lips, wear: head.face }))
+    const next = (coming = feels(feeling, { indices: plan.indices, whole: first, now, skull, lips: look.lips, wear: head.face, lidded: head.lidded }))
     yield
     yield* hang(next)
     yield warm()

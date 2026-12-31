@@ -10,7 +10,9 @@ import { refineNeck } from '../person/band.ts'
 import { planNeck } from '../person/join.ts'
 import { createPerson } from '../person/person.ts'
 import { lidMoves, mouthOf, shapeWhole } from '../person/whole.ts'
+import { vertexNormals } from '../person/part.ts'
 import { faced } from './faced.ts'
+import { lidded } from './lidded.ts'
 
 const read = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)))
 const base = prepareBase(await unpack(read('../head/data/head-1.bin'))), body = await readSkin(read('../body/data/person-2.bin')), plan = refineNeck(planNeck(await unpack(read('../person/data/neck-1.bin')), base.surfaces.skin, body), body), table = muscles(base, plan)
@@ -32,5 +34,19 @@ test.each([[412976, 0, 25], [892134, 1, 45], [185, 0, 82]] as const)('seed %i: a
       expect(Math.max(...gaps), `${mood}, eye ${eye}`).toBeLessThan(0.4)
       expect(Math.min(...gaps), `${mood}, eye ${eye}`).toBeGreaterThan(-0.4)
     }
+  }
+}, 60_000)
+
+test.each([['shut', 1], ['half shut', 0.5]] as const)('light falls on a lid that is %s as on the skin that is there, in every expression', (_, shut) => {
+  const person = createPerson(892134, { sex: 1, age: 45 }), whole = shapeWhole(body, base, plan, person), { position, normal } = lidMoves(base, plan, person, whole as never).skin, { positions, normals } = whole.worn
+  const names = Object.keys(position) as (keyof typeof position)[], lids = lidded(names.map((lid) => ({ position: position[lid], normal: normal[lid] }))), by = lids.mix(names.map((lid) => (lid === 'shut' ? shut : lid === 'half' ? 4 * shut * (1 - shut) : 0)))
+  const face = faced(table, mouthOf(base, plan, person, { origin: whole.head.origin, size: whole.size }), plan.indices, positions, whole.size)
+  for (const mood of Object.keys(MOODS) as MoodName[]) {
+    const moves = expressionOf(mood), more = face.mix(table.names.map((name) => moves[name] ?? 0), shut, { points: lids.points, by }), at = positions.slice(), told = normals.slice()
+    for (const [points, add] of [[lids.points, by], [face.points, more]] as const) points.forEach((v, i) => { for (let k = 0; k < 3; k++) (at[v * 3 + k] += add[i * 6 + k]), (told[v * 3 + k] += add[i * 6 + 3 + k]) })
+    const real = vertexNormals(at, plan.indices)
+    let most = 0
+    for (const v of table.lids.at) { const [a, b] = [told, real].map((all) => all.subarray(v * 3, v * 3 + 3)); most = Math.max(most, (Math.acos(Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / Math.hypot(...a) / Math.hypot(...b))) * 180) / Math.PI) }
+    expect(most, `${mood}, degrees`).toBeLessThan(5)
   }
 }, 60_000)
