@@ -54,6 +54,47 @@ TypeScript needs the type here, and it comes from the same package: `import type
 With `to: leo` Ana would walk into him, because people do not see each other, or walls and furniture.
 For a path around something, give them one place after the other.
 
+## Wave, point and talk
+
+To wave on the way to a place, give the walking order first.
+
+```ts
+ana.do('walk', { to: [0, 0, 4] })
+const greeting = ana.do('wave', { side: 'left', width: 0.6 })
+```
+
+Ana stops walking at the destination and keeps waving.
+The walk job ends as `'interrupted'` when the wave takes over.
+Call `greeting.stop()` to end the wave.
+Width ranges from 0 for a small wave to 1 for a broad one.
+You can also start a walk with `ana.do('wave', { speed: 1.3 })`.
+
+```ts
+const marker = { at: [2, 1.4, 3] as Vec3 }
+ana.do('point', { to: marker })
+```
+
+Move the marker by changing `marker.at`.
+Ana looks at the marker, raises one arm and turns her feet when it moves out of reach.
+While she points, the marker takes priority over `ana.look`.
+After a valid first position, a missing or non-finite coordinate leaves the previous position in effect until the target recovers.
+
+Use `ana.do('talk')` for an independent speaker.
+For a conversation, start both speakers together.
+
+```ts
+const rui = await people.add({ seed: 19 }, { at: [0, 0, 2], facing: Math.PI })
+ana.do('talk', { turn: 0 })
+rui.do('talk', { turn: 1 })
+```
+
+If either person changes, stop both conversation jobs and give both orders again on the same tick.
+A wave, a point and a conversation all continue until you stop or replace them.
+Their `done` promises stay pending while the gestures repeat or the person holds a point.
+
+Use `await people.bring('gesture')` to load all three gestures ahead of time.
+For just one, pass `'wave'`, `'point'` or `'talk'` to `people.bring`.
+
 ## Turn
 
 `turn` takes a place or a direction, and they turn on the spot:
