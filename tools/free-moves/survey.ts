@@ -67,7 +67,7 @@ if (dense) {
   const cases = [
     { index: 4, start: 8, name: 'small' }, { index: 23, start: 16, name: 'broad' },
     { index: 5, start: 4, name: 'walk' }, { index: 19, start: 12, name: 'walk' },
-    { index: 13, start: 0, name: 'talk' }, { index: 16, start: 17, name: 'talk' },
+    { index: 11, start: 9, name: 'talk' }, { index: 13, start: 0, name: 'talk' }, { index: 16, start: 17, name: 'talk' },
     { index: 0, start: 0, name: 'point' },
   ] as const
   const rows = cases.map(c => {
