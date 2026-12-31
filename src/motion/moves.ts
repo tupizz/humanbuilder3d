@@ -54,9 +54,7 @@ export interface Moving {
   readonly flights: readonly Flight[]
   readonly told: Told
   /** A promise only when curves have to come first: it ends when the order is obeyed or a newer one took its place, and rejects when they cannot be had. */
-  command(c: Command): Promise<void> | undefined
-  /** Directions from an ongoing walk to a destination. A greeting can share that walk. */
-  steer(c: Command): Promise<void> | undefined
+  command(c: Command, route?: 'walk' | 'run' | 'wave'): Promise<void> | undefined
   /**
    * Takes `thing` from the floor before the feet, or on to a shoulder when it is before the belly already. Somebody on their way stops first. Its place is written into it from then
    * on, for whoever draws it. `side` is the shoulder or the hand. The answer goes from `thinks`, while it is worked out, to `goes` and to `done` when they have it; `refused` comes
@@ -292,7 +290,7 @@ class Someone implements Moving {
       throw error
     }
   }
-  command(c: Command) {
+  command(c: Command, route?: 'walk' | 'run' | 'wave') {
     if (c.action === 'wave' || c.action === 'talk' || c.action === 'point') {
       this.drops()
       const updating = this.play?.update(c)
@@ -306,11 +304,13 @@ class Someone implements Moving {
       const ready = this.from.known?.gestures[c.action] ? void this.start(c) : this.load(c)
       return step ? Promise.all([step, ready]).then(() => {}) : ready
     }
-    this.release()
-    return this.steer(c)
+    // The last steps of a run are walked, but the order is still a run.
+    // Only a walk can hand its route to a wave, which then steers the feet.
+    if (route !== 'wave') this.release()
+    return this.steer(c, route)
   }
-  steer(c: Command) {
-    this.walking = c.action === 'walk'
+  private steer(c: Command, route?: 'walk' | 'run' | 'wave') {
+    this.walking = c.action === 'walk' && route !== 'run'
     if (c.action !== 'turn') this.drops()
     if (this.people) return this.people.command(c)
     if (c.action === 'stop') return void (this.wanted = undefined)

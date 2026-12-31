@@ -174,9 +174,9 @@ export class Mind {
   }
 
   /** An order whose curves cannot be had ends the job with the reason, and leaves nobody walking on. */
-  private tell(c: Command, route = false): void {
+  private tell(c: Command, route?: 'walk' | 'run' | 'wave'): void {
     const { mover } = this
-    const comes = route ? mover.steer(c) : mover.command(c)
+    const comes = mover.command(c, route)
     if (!comes) return
     this.coming++
     comes.finally(() => this.coming--).catch((why: Error) => {
@@ -244,7 +244,7 @@ export class Mind {
         if (how.heading !== undefined) throw new TypeError('Give `to` or `heading`, not both.')
         return (finish, fail) => {
           // A wave inherits this route. Its steering and arrival must not end the wave.
-          const say = (c: Command) => this.tell(c, this.job?.action === 'wave')
+          const say = (c: Command) => this.tell(c, this.job?.action === 'wave' ? 'wave' : action)
           const arrive = (why?: string) => {
             if (this.job?.action === 'wave') this.job.follow = undefined
             else if (why) fail(why)
