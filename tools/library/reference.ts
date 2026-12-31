@@ -7,7 +7,7 @@ import { describe as fields, type Field } from '../../src/index.ts'
 import { BEARDS, CURLS, CUTS, LOSS_NAMES, SHADE_NAMES } from '../../src/hair/spec.ts'
 import { STYLE_NAMES } from '../../src/hair/styles.ts'
 import { ORIGIN_KEYS, PROPORTION_KEYS, SKIN_KEYS } from '../../src/person/person.ts'
-import { MOVES, PIECES } from '../../src/character/lists.ts'
+import { MOVES, PATTERNS, PIECES } from '../../src/character/lists.ts'
 import { FACE, FORMAT, VERSION } from '../../src/character/shape.ts'
 import { characterPage } from './character.ts'
 
@@ -134,7 +134,7 @@ const oneOf = (names: readonly string[]) => names.map((n) => `'${n}'`).join(' | 
 const spelled = (code: string) => code.replace(/\(typeof (\w+)\)\[number\]/g, (_, list: string) => oneOf(LISTS[list])).replace('typeof FORMAT', `'${FORMAT}'`).replace('typeof VERSION', String(VERSION)).replace(/style\?: StyleName/, `style?: string`).replace(/color\?: Color;/, `color?: ${oneOf(valuesOf('hair.color'))};`).replace(/beard\?: Beard;/, `beard?: ${oneOf(valuesOf('hair.beard'))};`)
 /** Types that the code works out from its lists, as a reader would write them. */
 const WORKED_OUT: Record<string, string> = {
-  Garment: `type Garment<Place> =${Object.entries(PIECES).filter(([, pieces]) => Object.keys(pieces).length).map(([place, pieces]) => `\n  // ${place}\n  | ${Object.keys(pieces).map((piece) => `{ piece: '${piece}'; color: string }`).join(' | ')}`).join('')};`,
+  Garment: `type Garment<Place> =${Object.entries(PIECES).filter(([, pieces]) => Object.keys(pieces).length).map(([place, pieces]) => `\n  // ${place}\n  | ${Object.keys(pieces).map((piece) => `{ piece: '${piece}'; color: string; pattern?: ${oneOf(PATTERNS)} }`).join(' | ')}`).join('')};`,
   CharacterMove: `type CharacterMove =${Object.entries(MOVES).map(([name, { options }]) => `\n  | { name: '${name}'; ${Object.keys(options).map((key) => `${key}?: number`).join('; ')} }`).join('')};`,
 }
 const title = ({ code }: { code: string }) => code.match(/^(?:static |readonly |get )*(\w+)/)![1]

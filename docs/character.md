@@ -188,7 +188,9 @@ This is a whole file:
 
 ### The clothes
 
-Each place of the body takes one garment, with `piece` and `color`.
+Each slot takes one garment with a `piece` and a `color`.
+For a print, set `pattern` to one of `stripes`, `plaid`, `blocks`.
+Omit it for a solid color.
 
 | Place | Garments | May be left out |
 | --- | --- | --- |

@@ -91,9 +91,23 @@ const joao = await people.add({ seed: 12, sex: 'male', hair: { type: 'wavy', sty
 
 ## Clothes
 
-Everybody wears a shirt, trousers and closed shoes.
-You choose the colors, as `shirt`, `trousers` and `shoes`, in any form that three.js takes: `'#7a2e2e'`, `0x7a2e2e` or `'navy'`.
-There are no other garments yet.
+The default outfit is a T-shirt, trousers and closed shoes.
+Choose pieces, colors and patterns in the [character file](../character.md).
+
+```ts
+const outfit = createCharacter({
+  person: ana.person,
+  clothes: {
+    top: { piece: 'turtleneck', color: '#136766', pattern: 'stripes' },
+    bottom: { piece: 'shorts', color: '#334260', pattern: 'plaid' },
+    socks: { piece: 'knee', color: '#f1dfb6' },
+    shoes: { piece: 'boots', color: '#8e482b' },
+  },
+})
+await people.change(ana, {}, clothesOf(outfit))
+```
+
+To change just one color, set `shirt`, `trousers` or `shoes` to any color three.js accepts.
 
 In `people.add` the colors go into the second object, as `clothes`.
 In `people.change` they are the third argument:

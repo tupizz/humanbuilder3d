@@ -647,13 +647,13 @@ One garment, its color as `#rrggbb` and an optional pattern.
 ```ts signature
 type Garment<Place> =
   // top
-  | { piece: 'tshirt'; color: string } | { piece: 'turtleneck'; color: string }
+  | { piece: 'tshirt'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'turtleneck'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' }
   // bottom
-  | { piece: 'trousers'; color: string } | { piece: 'shorts'; color: string }
+  | { piece: 'trousers'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'shorts'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' }
   // socks
-  | { piece: 'ankle'; color: string } | { piece: 'knee'; color: string }
+  | { piece: 'ankle'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'knee'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' }
   // shoes
-  | { piece: 'shoes'; color: string } | { piece: 'sneakers'; color: string } | { piece: 'boots'; color: string };
+  | { piece: 'shoes'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'sneakers'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' } | { piece: 'boots'; color: string; pattern?: 'stripes' | 'plaid' | 'blocks' };
 ```
 
 ### CharacterMood

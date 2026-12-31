@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CharacterError, readCharacter, toLink, writeCharacter } from '../../src/index.ts'
 import { LONGEST } from '../../src/character/check.ts'
-import { COVERED, MOVES, PIECES } from '../../src/character/lists.ts'
+import { COVERED, MOVES, PATTERNS, PIECES } from '../../src/character/lists.ts'
 import { limits } from '../../src/person/person.ts'
 import { LONGEST_NAME, SHAPE, VERSION, type Fields, type Rule } from '../../src/character/shape.ts'
 
@@ -115,7 +115,9 @@ ${table(person as Fields, 'person.')}
 
 ### The clothes
 
-Each place of the body takes one garment, with \`piece\` and \`color\`.
+Each slot takes one garment with a \`piece\` and a \`color\`.
+For a print, set \`pattern\` to one of ${code(PATTERNS)}.
+Omit it for a solid color.
 
 | Place | Garments | May be left out |
 | --- | --- | --- |
