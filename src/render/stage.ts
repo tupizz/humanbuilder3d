@@ -113,7 +113,7 @@ export function room(renderer: THREE.WebGPURenderer): THREE.RenderTarget {
 }
 
 /** Metres from side to side and from near to far of what the shadow map holds. */
-const span = uniform(1), NEAR = 1, FAR = 12
+const NEAR = 1, FAR = 12
 
 /** A square of numbers from 0 to 1 in which near ones differ most: grain without lines. Each next number goes where the earlier ones are furthest. */
 const GRAIN = 48
@@ -140,7 +140,7 @@ function grain(): THREE.DataTexture {
  * A material that light travels in says how far red spreads there beyond green, `under`, metres. The same readings then lie further apart, and green and blue count the outer ones less:
  * their edge stays as wide as on any other material and the red one is wider. Where all readings agree the shade has no colour.
  */
-const windowShadow = (share: number, noise: THREE.Texture) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }, builder: THREE.NodeBuilder) => {
+const windowShadow = (share: number, noise: THREE.Texture, span: THREE.UniformNode<'float', number>) => Fn(({ depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: V3 }, builder: THREE.NodeBuilder) => {
   const { under } = builder.material as { under?: number }
   const pixel = screenCoordinate.xy.floor(), odd = pixel.mod(2).toVar()
   const own = texture(noise, pixel.div(2).floor().add(0.5).div(GRAIN)).level(float(0)).x.add(odd.x.mul(0.25)).add(odd.y.mul(0.5)).fract().toVar(), spin = own.mul(2 * Math.PI)
@@ -189,7 +189,8 @@ export function lamps(scene: THREE.Object3D, softness = 1): Lamps {
   shadow.mapSize.set(2048, 2048)
   shadow.camera.near = NEAR
   shadow.camera.far = FAR
-  shadow.filterNode = windowShadow(softness, noise) as unknown as typeof shadow.filterNode
+  const span = uniform(1)
+  shadow.filterNode = windowShadow(softness, noise, span) as unknown as typeof shadow.filterNode
   return {
     key,
     rim,

@@ -1,119 +1,129 @@
-/** Covers the demo until nothing in it can stop a picture any more, and gives the visitor the code of the person they made. The address holds that person whole, so the code is read from there. */
-import { program, programOf } from './code.ts'
-import { copy } from './copy.ts'
-import { fromLink, toLink } from '../src/index.ts'
-import { createMaking, steady } from './home/making.ts'
-import { prepareAll, uncovered } from '../src/viewer/shell/ready.ts'
-import { locale } from '../src/viewer/shell/language.ts'
+/** The page owns routing, language and history. The embedded builder has none of those side effects. */
+import './home/making.css'
+import { createMaking } from './home/making.ts'
+import { createCharacter, fromLink, toLink, type Character } from '../src/index.ts'
+import { habitsIn } from '../src/character/link.ts'
 import { shownAt } from '../src/viewer/shell/store.ts'
+import { introduce, languageButton, locale } from '../src/viewer/shell/language.ts'
+import { createBuilder, type Part } from '../src/builder/index.ts'
 
-const take = document.querySelector<HTMLButtonElement>('#take')!, home = document.querySelector<HTMLAnchorElement>('#home')!
-// the page says its language only once it is there, and the loading speaks before
-document.documentElement.lang = locale() === 'pt-BR' ? 'pt-BR' : 'en'
-const portuguese = () => document.documentElement.lang === 'pt-BR'
-const name = () => {
-  take.textContent = take.dataset.name = portuguese() ? 'Copiar código' : 'Copy code'
-  home.href = portuguese() ? '/pt' : '/'
-}
-new MutationObserver(name).observe(document.documentElement, { attributeFilter: ['lang'] })
-name()
-// the address follows the person a quarter of a second later
-take.addEventListener('click', () => setTimeout(async () => {
-  // written again and not repeated: a link comes from anybody, and this goes into somebody's code
-  const code = new URLSearchParams(location.search).has('character') ? programOf(toLink(fromLink(location.search))) : program(shownAt(location.search).person)
-  if (!(await copy(code, take))) show(code)
-}, 260))
-/** The code to be taken by hand, where the browser does not let the page copy it. */
-function show(code: string): void {
-  const dialog = document.createElement('dialog'), text = document.createElement('pre'), close = document.createElement('button')
-  dialog.id = 'code'
-  text.textContent = code
-  text.tabIndex = 0
-  close.textContent = portuguese() ? 'Fechar' : 'Close'
-  close.onclick = () => dialog.close()
-  dialog.onclose = () => dialog.remove()
-  dialog.append(text, close)
-  document.body.append(dialog)
-  dialog.showModal()
-  getSelection()!.selectAllChildren(text)
+const query = new URLSearchParams(location.search)
+const view = query.get('view'), action = query.get('do')
+const tools = document.querySelector<HTMLTemplateElement>('#tools')!
+const special = query.get('studio') === '1' || query.has('t') || query.get('ui') === '0' || query.has('measure') || query.has('prova') || query.has('pose')
+  || view === 'life' || action === 'up' || action === 'down' || query.has('focus') || query.has('az') || query.has('clay')
+
+function character(): Character {
+  if (query.has('character')) return { ...fromLink(location.search), ...habitsIn(query) }
+  const { person, mood, move } = shownAt(location.search)
+  return createCharacter({ person, mood, move: move ?? (view === 'move' && !action ? { name: 'walk' } : undefined) })
 }
 
-const cover = document.querySelector<HTMLElement>('#making')!
-if (cover && portuguese()) {
-  Object.assign(cover.querySelector<HTMLElement>('.said')!.dataset, { making: 'Fazendo uma pessoa', ready: 'A pessoa está pronta' })
-  cover.querySelector('.failed span')!.textContent = 'A pessoa 3D não carregou.'
-  cover.querySelector('.failed button')!.textContent = 'Tentar de novo'
+let first: Character | undefined, invalid: unknown
+if (!special) {
+  try { first = character() } catch (why) { invalid = why }
 }
-
-/** Whether the picture and the lines are those of who comes. site/demo.html takes the picture away for anybody else. */
-const theirs = !!document.querySelector('#poster')
-
-/** Milliseconds in which the cover goes, as in site/demo.css. */
-const FADE = 350
-/** Milliseconds that a tap on the tab Life may take before the loading shows. */
-const SOON = 250
-/** Whoever taps on Life before its three people are ready sees the same loading in front of the one who was there, below the tabs, until the three are drawn. */
-function coverLife(): void {
-  const stage = document.querySelector<HTMLElement>('#stage')!, tabs = stage.querySelector<HTMLElement>('#tabs')!, panel = document.querySelector<HTMLElement>('#panel')!
-  let end = () => {}
-  tabs.addEventListener('click', ({ target }) => {
-    const button = (target as Element).closest('button')
-    if (!button) return
-    end()
-    if (button.nextElementSibling) return
-    let changed = false
-    // the picture of the tab before leaves at the moment when somebody new is drawn; a tab that failed has only words, or gives its button back
-    const look = () => { if (changed && (!panel.firstElementChild || !stage.querySelector('.held:not(.gone)'))) end() }
-    const filled = new MutationObserver(() => { changed = true; look() }), drawn = new MutationObserver((seen) => (seen.some(({ target }) => target === tabs) ? end() : look()))
-    filled.observe(panel, { childList: true })
-    drawn.observe(stage, { childList: true, subtree: true, attributeFilter: ['class'] })
-    const later = setTimeout(() => {
-      // picture and lines are those of the first person, and others are coming: only the line that rises goes over the one who is there
-      cover.querySelectorAll('.clip, .shade, .bones').forEach((part) => part.classList.add('none'))
-      cover.classList.add('making')
-      stage.insertBefore(cover, tabs)
-      createMaking(cover).progress({ part: 'all', share: 0 })
-      void cover.offsetWidth
-      cover.classList.remove('over')
-    }, SOON)
-    end = () => {
-      clearTimeout(later)
-      filled.disconnect()
-      drawn.disconnect()
-      cover.classList.add('over')
-      end = () => {}
+// Old addresses could describe a person outside the character format. Keep drawing those exactly as they were.
+if (special || (invalid && !query.has('character'))) {
+  document.body.replaceChildren(tools.content)
+  if (!view) { query.set('view', 'person'); history.replaceState(null, '', '?' + query) }
+  await Promise.all([import('./demo-tools.ts'), import('../src/viewer/shell/main.ts')])
+} else {
+  // Only this first, full-length portrait belongs to the drawing prepared by the site.
+  const portrait = [...query.keys()].every((key) => key === 'lang' || key === 'gl' || (key === 'view' && view === 'person'))
+  const loading = tools.content.querySelector<HTMLElement>('#making')!
+  tools.remove()
+  const home = document.querySelector('nav a') as HTMLAnchorElement
+  const scenes = document.querySelector<HTMLAnchorElement>('.scenes')!
+  const failed = loading.querySelector<HTMLElement>('.failed')!
+  const said = loading.querySelector<HTMLElement>('.said')!
+  if (portrait) loading.querySelectorAll('.none').forEach((node) => node.classList.remove('none'))
+  const address = (character: Character) => {
+    const url = new URLSearchParams(toLink(character)), here = new URLSearchParams(location.search)
+    for (const key of ['lang', 'gl', 'view']) if (here.has(key)) url.set(key, here.get(key)!)
+    return url
+  }
+  let timer = 0, last = -Infinity
+  const changed = (next: Character) => {
+    introduce(next.name)
+    clearTimeout(timer)
+    // Limit address updates while the user drags a slider.
+    const keep = () => {
+      history.replaceState(null, '', '?' + address(next))
+      last = performance.now()
     }
+    if (performance.now() - last > 120) keep()
+    else timer = window.setTimeout(keep, 120)
+  }
+  // A tap can come before the address catches up with the last slider change.
+  const toScenes = () => {
+    const url = address(builder.character)
+    url.set('view', 'life')
+    scenes.href = '/demo?' + url
+  }
+  scenes.addEventListener('pointerdown', toScenes)
+  scenes.addEventListener('click', toScenes)
+  const translate = () => {
+    const pt = locale() === 'pt-BR'
+    builder.language = pt ? 'pt' : 'en'
+    home.href = pt ? '/pt' : '/'
+    toScenes()
+    scenes.textContent = pt ? 'Cenas' : 'Scenes'
+    document.querySelector('.terms')!.textContent = pt ? 'Licenças' : 'Licenses'
+    said.dataset.making = pt ? 'Fazendo uma pessoa' : 'Making a person'
+    said.dataset.ready = pt ? 'A pessoa está pronta' : 'The person is ready'
+    if (loading.classList.contains('making')) said.textContent = said.dataset.making
+    failed.querySelector('span')!.textContent = pt ? 'A pessoa 3D não carregou.' : 'The 3D person did not load.'
+    failed.querySelector('button')!.textContent = pt ? 'Tentar de novo' : 'Try again'
+    const close = document.querySelector('body > [role=alert] button')
+    if (close) close.textContent = pt ? 'Fechar' : 'Close'
+  }
+  languageButton(document.querySelector('nav button')!, translate)
+  introduce(first?.name)
+  const builder = createBuilder(document.querySelector('main')!, {
+    character: first, language: locale() === 'pt-BR' ? 'pt' : 'en', initialPart: view as Part, forceWebGL: query.get('gl') === '1',
+    loading, onChange: changed,
+    onLoadError: () => void fail(),
+    onProgress: ({ share }) => making.progress({ part: 'all', share }),
+    async onReady(studio) {
+      if (!failed.hidden) return
+      clearTimeout(finish)
+      Object.assign(window, { PERSONVIEW: { stage: studio }, PERSON: true })
+      if (loading.isConnected) {
+        await making.done()
+        loading.classList.remove('making')
+        await Promise.all(loading.querySelector('.bones')!.getAnimations().map((a) => a.finished.catch(() => {})))
+        if (!loading.isConnected) return
+        loading.addEventListener('transitionend', ({ target }) => { if (target === loading) loading.remove() })
+        loading.classList.add('over')
+        making.ended(true)
+      }
+      Object.assign(window, { SHOWN: performance.now() })
+      if (loading.isConnected) await new Promise((done) => setTimeout(done, 350))
+    },
   })
-}
-// pictures for tools show the page alone
-if (new URLSearchParams(location.search).has('t') || new URLSearchParams(location.search).get('ui') === '0') cover?.remove()
-else void open()
-
-/** Nothing waits for this: the page that it covers comes after it. */
-async function open(): Promise<void> {
-  const making = createMaking(cover), failed = cover.querySelector<HTMLElement>('.failed')!
-  // whoever waited this long sees the finished picture, not bones
-  setTimeout(() => void making.done(), 12_000)
-  try {
-    making.progress({ part: 'all', share: 0 })
-    await Promise.race([prepareAll(({ share }) => making.progress({ part: 'all', share })), making.patience()])
-    await steady(making.progress)
-    if (!theirs) cover.classList.remove('making')
+  const making = createMaking(loading)
+  const finish = portrait ? setTimeout(() => void making.done(), 12_000) : undefined
+  void making.patience().catch((why: Error) => fail(why.message))
+  async function fail(reason = '') {
+    if (!failed.hidden || !loading.isConnected || loading.classList.contains('over')) return
+    clearTimeout(finish)
     await making.done()
-    // nobody else is seen with the lines of the first person over them
-    if (!theirs) await Promise.all(cover.querySelector('.bones')!.getAnimations().map((end) => end.finished))
-    cover.classList.add('over')
-    // the person moves once the picture has gone, so that nobody is seen twice
-    setTimeout(uncovered, FADE)
-    cover.addEventListener('transitionend', ({ target }) => { if (target === cover && cover.classList.contains('over')) cover.remove() })
-    making.ended(true)
-    coverLife()
-    Object.assign(window, { SHOWN: performance.now() })
-  } catch (why) {
-    await making.done()
+    loading.classList.remove('making')
     making.ended(false)
-    failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
-    failed.hidden = false
+    failed.querySelector('.why')!.textContent = reason
     failed.querySelector('button')!.onclick = () => location.reload()
+    failed.hidden = false
+  }
+  translate()
+  if (invalid) {
+    const alert = document.createElement('div')
+    alert.setAttribute('role', 'alert')
+    alert.textContent = invalid instanceof Error ? invalid.message : String(invalid)
+    const close = document.createElement('button')
+    close.textContent = locale() === 'pt-BR' ? 'Fechar' : 'Close'
+    close.onclick = () => alert.remove()
+    alert.append(close)
+    document.querySelector('nav')!.after(alert)
   }
 }

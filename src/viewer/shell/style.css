@@ -13,8 +13,6 @@ body { position: relative; height: 100dvh; }
 /* the backdrop of src/render/light.ts, there before the first frame */
 #stage { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(85% calc(100dvh - var(--sheet)) at 50% calc((100dvh - var(--sheet)) * 0.36), #46423e, #2b2826); }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
-/* the first person as this page draws them, there before the page can; it stands exactly where they will */
-#poster { position: absolute; top: var(--tabs); left: 50%; height: calc(100% - var(--tabs) - var(--sheet)); aspect-ratio: 0.9; transform: translateX(-50%); pointer-events: none; transition: opacity 0.35s; }
 .held { pointer-events: none; transition: opacity 0.35s; }
 .gone { opacity: 0; }
 #tabs { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; padding: 0 8px; pointer-events: none; }
