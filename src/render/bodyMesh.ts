@@ -161,6 +161,11 @@ const WORN: Partial<Record<number, { color: number; roughness: number }>> = {
   [MARK.sole]: { color: 0xc9c6bf, roughness: 0.8 },
 }
 
+/** The materials of the body in their order; the first is skin. */
+const KINDS = [undefined, MARK.shirt, MARK.shorts, MARK.shoe, MARK.sole]
+/** which of them is the leather of the shoes */
+export const SHOE = KINDS.indexOf(MARK.shoe)
+
 /** Meters that seen skin folds for each radian of the joint that turns most: measured on dressed people who walk, turn, stop and crouch, 0.038 at most. */
 const CREASE = 0.0375
 /** Radians that the joint which turns most turns between two poses. */
@@ -181,15 +186,15 @@ export function skinMesh(joined: JoinedPerson, mark: Uint8Array, measures: Measu
   geometry.setAttribute('liveOffset', new THREE.InterleavedBufferAttribute(live, 3, 0))
   geometry.setAttribute('liveNormal', new THREE.InterleavedBufferAttribute(live, 3, 3))
 
-  const kinds = [undefined, MARK.shirt, MARK.shorts, MARK.shoe, MARK.sole], group = (k: number) => Math.max(0, kinds.indexOf(k as never))
-  const materials = kinds.map((k) => folding(new THREE.MeshStandardNodeMaterial(k === undefined ? CLAY : WORN[k])))
+  const group = (k: number) => Math.max(0, KINDS.indexOf(k as never))
+  const materials = KINDS.map((k) => folding(new THREE.MeshStandardNodeMaterial(k === undefined ? CLAY : WORN[k])))
   let show = (_: Level) => {}
   let masked: Uint8Array | null | undefined = null
   const hide = (mask?: Uint8Array) => {
     // sorting the triangles three times over takes milliseconds, and clothes hide again what was hidden for them
     if (mask === masked) return
     masked = mask
-    const { indices } = joined, sizes = kinds.map(() => 0), shown = (t: number) => mark[t] !== MARK.hidden && !mask?.[t]
+    const { indices } = joined, sizes = KINDS.map(() => 0), shown = (t: number) => mark[t] !== MARK.hidden && !mask?.[t]
     for (let t = 0; t < mark.length; t++) if (shown(t)) sizes[group(mark[t])] += 3
     const lists = sizes.map((n) => new Uint32Array(n)), next = sizes.map(() => 0)
     for (let t = 0; t < mark.length; t++) if (shown(t)) {

@@ -100,7 +100,7 @@ export function fromLink(address: string): Character {
 
 /**
  * The record of the person of a character, for whatever takes a `Person`.
- * @example const taller = createCharacter({ ...ana, person: changePerson(personOf(ana), { height: 1.8 }) })
+ * @example const eva = createCharacter({ person: { seed: 8 } }), older = createCharacter({ ...eva, person: changePerson(personOf(eva), { age: 70 }) })
  */
 export function personOf({ person }: Character): Person {
   const { hair: { style, ...hair }, face, ...rest } = person, { type, colour, beard, loss } = hairNamed(hair)

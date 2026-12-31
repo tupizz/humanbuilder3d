@@ -1,5 +1,7 @@
 /** People in a three.js scene: `People` makes and moves them, `Human` is one of them. */
 import * as THREE from 'three/webgpu'
+import { clothesOf, createCharacter, personOf, readCharacter, type Character, type CharacterMood, type CharacterMove } from '../character/character.ts'
+import { MOVES } from '../character/lists.ts'
 import type { Action, Actions, Doing, Flight, Held, Job, Spot, Target, Vec3 } from '../human/act.ts'
 import { changePerson, createPerson, isPerson, type PersonOptions } from '../human/fields.ts'
 import { Mind, placeOf, TICK } from '../human/mind.ts'
@@ -12,8 +14,8 @@ import { createGaze, type Gaze } from '../head/gaze.ts'
 import { MOODS, type MoodName } from '../head/moods.ts'
 import type { Person } from '../person/person.ts'
 import type { Vec3 as Point } from '../person/vec.ts'
-import { coloursOf } from '../clothes/colors.ts'
-import { colorCloth } from '../render/cloth.ts'
+import { coloursOf, SHOES } from '../clothes/colors.ts'
+import { dye } from '../render/dye.ts'
 import { hairSpec } from '../hair/spec.ts'
 import { createFeelings, type Bring } from '../viewer/person/feelings.ts'
 import { figure, replace, type Figure, type Left } from '../viewer/person/figure.ts'
@@ -54,7 +56,7 @@ export interface PrepareOptions {
   signal?: AbortSignal
 }
 /** Colors of the clothes. What you leave out is drawn from the seed. */
-export interface Clothes { shirt?: THREE.ColorRepresentation; trousers?: THREE.ColorRepresentation }
+export interface Clothes { shirt?: THREE.ColorRepresentation; trousers?: THREE.ColorRepresentation; shoes?: THREE.ColorRepresentation }
 export interface AddOptions extends Spot {
   /** Name to find this human by in `people.humans`. */
   id?: string
@@ -74,6 +76,13 @@ interface Wish { person: Person; clothes: Clothes; stop: AbortController }
 const REST = 140
 const HEAD = bone('head'), LONGEST = 5, KEPT = 3
 
+/** What of an order goes on by itself, wherever they are. */
+function moveOf(action: Action, how: { to?: unknown }): CharacterMove | undefined {
+  if (!Object.hasOwn(MOVES, action) || how.to !== undefined) return undefined
+  const name = action as CharacterMove['name'], options = Object.entries(how).filter(([key, value]) => Object.hasOwn(MOVES[name].options, key) && value !== undefined)
+  return { name, ...Object.fromEntries(options) }
+}
+
 /** What only `People` may do with a human. */
 const hidden = new WeakMap<Human, Body>()
 interface Body {
@@ -91,6 +100,8 @@ interface Body {
    *  What nobody waits for any more is forgotten at once. */
   empty<T>(then: () => T, signal: AbortSignal): Promise<T>
   wear(next: Ready): void
+  /** what they are called in their character */
+  call(name?: string): void
   /** other colors on the clothes they have */
   dye(clothes: Clothes): void
   /** the body they will have, as well as it can be told at once */
@@ -113,6 +124,10 @@ export class Human {
   private watched?: Look
   private removed = false
   private taught!: Promise<void>
+  private called?: string
+  private felt?: CharacterMood
+  /** the last order, and what of it a character can hold */
+  private going?: { job: Job; move?: CharacterMove }
 
   /** Humans are made by `people.add`. */
   private constructor(id: string) {
@@ -163,6 +178,7 @@ export class Human {
           const old = shown, was = human.mind, still = was?.person.seed === person.seed, same = handed && still
           // clothes that were handed over go on as they moved before
           if (!same) knows = false
+          if (!still) human.called = undefined
           human.taught = knows ? Promise.resolve() : taught
           void taught.then(() => { if (shown === next) knows = true })
           human.worn = { person, clothes }
@@ -190,9 +206,10 @@ export class Human {
           feelings.wear(next, person, built.whole)
           body.draw(1, 0, undefined)
         },
+        call(name) { human.called = name },
         dye(clothes) {
           human.worn = { ...human.worn, clothes }
-          dye(shown, human.person, clothes)
+          dye(shown.object, human.person.seed, clothes)
         },
         near(near, person) {
           shown.reshape(near, hairSpec(person).grey)
@@ -243,6 +260,18 @@ export class Human {
   get shown(): Person { return this.drawn }
   /** The colors that were asked for. */
   get clothes(): Clothes { return this.worn.clothes }
+  /**
+   * All of them as they are now, for a file or a link: their name, body, clothes, what their face shows and what they go on doing. Where they stand, and a walk to some place, belong to the scene.
+   * It throws a `CharacterError` for somebody made from a record with values that no character may have.
+   * @example localStorage.setItem('ana', writeCharacter(ana.character))
+   */
+  get character(): Character {
+    const { person, clothes } = this.worn, drawn = coloursOf(person.seed), color = (of: THREE.ColorRepresentation) => ({ color: `#${new THREE.Color(of).getHexString()}` })
+    return createCharacter({
+      name: this.called, person, mood: this.felt, move: this.going?.job.status === 'running' ? this.going.move : undefined,
+      clothes: { top: color(clothes.shirt ?? drawn.shirt), bottom: color(clothes.trousers ?? drawn.trousers), shoes: color(clothes.shoes ?? SHOES) },
+    })
+  }
   /** Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`. */
   get ready(): Promise<void> { return this.taught }
   /** Where they are now, on the floor between their feet, in the space of `people.object`. */
@@ -278,7 +307,11 @@ export class Human {
    * Tells them to do something, in place of what they were doing.
    * @example await ana.do('walk', { to: [2, 0, 3] }).done
    */
-  do<A extends Action>(action: A, ...[how]: Args<Actions[A]>): Job { return this.living.do(action, (how ?? {}) as Actions[A]) }
+  do<A extends Action>(action: A, ...[how]: Args<Actions[A]>): Job {
+    const given = (how ?? {}) as Actions[A], job = this.living.do(action, given)
+    if (job.status === 'running') this.going = { job, move: moveOf(action, given as { to?: unknown }) }
+    return job
+  }
   /** Eyes and head follow a target. `null` gives them back to the person. */
   look(at: Look | null): void {
     void this.living
@@ -298,6 +331,7 @@ export class Human {
     void this.living
     if (mood !== null && !Object.hasOwn(MOODS, mood)) throw new TypeError(`Nobody can feel "${String(mood)}". There are ${Object.keys(MOODS).join(', ')}, and null.`)
     if (!(amount >= 0 && amount <= 1)) throw new TypeError(`How strong is a number from 0 to 1, and got ${String(amount)}.`)
+    this.felt = mood ? { name: mood, strength: amount } : undefined
     hidden.get(this)!.feel(mood, amount)
   }
   /** Puts them somewhere else at once, standing. Not with something in their hands: that has to be put down first. */
@@ -305,12 +339,6 @@ export class Human {
   /** Stops walking and stands. */
   stop(): Job { return this.do('stop') }
 }
-/** Colors the cloth. What nobody named is as the seed drew it. */
-function dye({ object }: Figure, person: Person, clothes: Clothes): void {
-  const cloth = object.children.filter((o): o is THREE.SkinnedMesh => o instanceof THREE.SkinnedMesh && o.geometry.hasAttribute('rest') && o.geometry.hasAttribute('cut')), drawn = coloursOf(person.seed)
-  for (const [i, part] of (['shirt', 'trousers'] as const).entries()) if (cloth[i]) colorCloth(cloth[i].material as THREE.MeshPhysicalNodeMaterial, clothes[part] ?? drawn[part])
-}
-
 interface Prepared {
   onto?: { knows: boolean; left(): Left; puts(make: () => Ready): Promise<Ready> }
   expected?: boolean
@@ -371,7 +399,7 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
         stopped()
         dispose()
       }
-      dye(made, person, clothes)
+      dye(made.object, person.seed, clothes)
       shown = made
       if (blinks) learns(made, blinks)
       if (moved) goes(moved)
@@ -450,10 +478,18 @@ export class People {
 
   /**
    * Makes somebody and puts them in the scene. Without a `seed` everybody added is somebody else, in the same order every time.
+   * A character comes dressed, with their mood on their face, and begins what they do. `clothes` in the options goes before theirs.
    * @example const ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }, { at: [1, 0, 0] })
    */
-  async add(who: PersonOptions | Person = {}, options: AddOptions = {}): Promise<Human> {
+  async add(who: PersonOptions | Person | Character = {}, options: AddOptions = {}): Promise<Human> {
     this.open()
+    if ('format' in who || 'person' in who) {
+      const character = readCharacter(who), human = await this.add(personOf(character), { ...options, clothes: { ...clothesOf(character), ...options.clothes } }), { mood, move } = character
+      hidden.get(human)!.call(character.name)
+      if (mood) human.feel(mood.name, mood.strength)
+      if (move) { const { name, ...how } = move; human.do(name, how) }
+      return human
+    }
     const number = ++this.count, id = options.id ?? `human-${number}`
     if (this.all.has(id)) throw new Error(`There is already a human called "${id}".`)
     const person = isPerson(who) ? who : createPerson({ seed: number, ...who }), next = await this.ready(person, options.clothes ?? {}, options.signal)
