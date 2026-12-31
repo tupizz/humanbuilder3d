@@ -12,7 +12,8 @@ One row per source. Each session adds its own rows.
 | Eye, head and arm order in pointing, and how to measure the finger ray | [Combined gaze and pointing task](https://pubmed.ncbi.nlm.nih.gov/18060545/) and [Mayer et al., Modeling Distant Pointing](https://www.medien.ifi.lmu.de/pubdb/publications/pub/mayer2015modelingdistant/mayer2015modelingdistant.pdf), read 2026-12-31 | Sequence and measurement method only. Our own timing and angles. | [Movement targets](movement.md#targets-set-before-posing) |
 | Conversation, preparation, stroke, hold and retraction | [ter Bekke, Drijvers and Holler, Cognitive Science 48 (2024)](https://doi.org/10.1111/cogs.13140), [full text](https://pure.mpg.de/rest/items/item_3565972_2/component/file_3565973/content), read 2026-12-31 | Observations only. Our own gestures and distribution of turns. | [Movement targets](movement.md#targets-set-before-posing) |
 | Running trial, measured legs | [Fukuchi, Fukuchi and Duarte, Data Overview](https://pmc.ncbi.nlm.nih.gov/articles/PMC5426356/), checked 2026-12-31 | The authors describe the actual data as “a single compressed file that is made available under the CC-BY license” and link to [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). | Existing reduction in `src/motion/studies.ts` |
-| Animation candidates checked 2026-12-31 | [Mesh2Motion, export](https://mesh2motion.org/) and [its animation licence](https://support.mesh2motion.org/), [Microsoft Research on Rocketbox](https://www.microsoft.com/en-us/research/blog/microsoft-rocketbox-avatar-library-now-available-for-research-and-academic-use/) | Mesh2Motion says “Every skeleton, model, rig, and animation are CC0. Free for anything: commercial or personal.” Microsoft's announcement says “free research and academic use” for avatars. It does not establish a commercial grant for animation files. | No Rocketbox assets used. |
+| Rocketbox arm angles, checked 2026-12-31 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md) | “Permission is hereby granted, free of charge, to any person obtaining a copy”. The notice applies to the repository including its animation files. Capture unconfirmed. See the scope and checksums below. | `src/motion/real/data/rocketbox.json` |
+| Mesh2Motion, checked 2026-12-31 | [Project](https://mesh2motion.org/) and [CC0 1.0 dedication](https://github.com/Mesh2Motion/mesh2motion-app/blob/342da14956893dab0d2a4687588c2ce09f423e01/LICENSE-CC0.MD) | “All 3d models, blend files, rigs, animations”. The author says “the animations are hand-keyed”. | No assets used. |
 | Joint angles of running at 2.5 and 3.5 m/s, contact time, step period, rise of the body | Fukuchi, Fukuchi and Duarte, PeerJ 5:e3298 (2017); data set doi 10.6084/m9.figshare.4543435 | CC BY 4.0: the article, and the data in its DOI record (the page itself shows no licence) | `src/motion/studies.ts` |
 | Joint angles on stairs, risers 12, 14.6 and 16.2 cm | Reznick et al. 2021 (PMC8553836); data figshare 10.6084/m9.figshare.c.5175254 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/real/learned.ts` |
 | Walking speeds, stride, width, rise of the body by age; stair cadence | Lencioni, Carpinella, Rabuffetti, Marzegan and Ferrarin 2019 (PMC6897988); data figshare c.4494755 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/mover.ts` |
@@ -139,3 +140,31 @@ The other data files, in `src/body/data`, come from MHR (Apache 2.0).
 - Knees out or in: 500 knees of adults without complaints stand 1.9 degrees bowed in men and 0.8 in women, spread 2.4 and 2.1 (Bellemans and others 2012, Clinical Orthopaedics and Related Research 470, table 1). A degree is taken as 3.7 mm at the knee, and the model's own leg as the middle of both sexes.
 - Muscle on the tape: 6.1 kg of fat-free mass came with 501 mm2 more triceps (Bhasin and others 1996, New England Journal of Medicine 335). From that, 2.6 mm of upper arm a kilo, taken as 2 because the fat it replaces goes; chest 3.5 mm by the 9 cm of chest to 3 of arm between elite and novice bodybuilders (Sukwong and others 2022), less the fat again; forearm and calf 1 mm, guessed.
 - Guessed, drawn or chosen by eye: every shape in `tools/mhr/bones.ts`, `muscle.ts`, `hang.ts` and `legs.ts`; how strongly lean people show bone and trained ones muscle; that flesh starts to hang at 34.5 % fat in women and 23.5 % in men and hangs more with age; the spread of the calf's height (12 mm), of its shape (4.5 mm) and of the thigh to the front (6 mm); the wrist joint of the model 9 mm under the crease the survey measures from; hands of one size that differ by 2 % in girth.
+
+
+## Microsoft Rocketbox arm angles
+
+We read the skeleton animation channels from [Assets/Animations](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animations) on 2026-12-31.
+The revision was `0943055db6ec570bcef9f2c8b41c9e5467c808f9`.
+Microsoft lists 417 animations in its April 2022 release notes.
+The project's lead author at Microsoft [added that directory on 2022-03-26](https://github.com/microsoft/Microsoft-Rocketbox/commit/2dbf249c), after the move to MIT in 2020.
+The root MIT licence has no exclusion for the directory.
+That is the basis for using the files under MIT.
+The README mentions the avatars explicitly and [issue 24](https://github.com/microsoft/Microsoft-Rocketbox/issues/24) had no confirmation from Microsoft about the FBX files when checked.
+The project page does not say whether the movements were recorded from people.
+We treat their origin as unconfirmed.
+We keep selected arm angles and the Microsoft notice in `LICENSE-Rocketbox.txt`.
+No model or original clip is included.
+
+SHA-256 of the inputs to `tools/free-moves/reduce.ts` under `Assets/Animations/all_animations_max_motextr_static/`
+
+| File | SHA-256 |
+| --- | --- |
+| `m_wave_01.max.fbx` | `42ec91d2f077fe02321b2e929d878b10ec86936c3c43d11310001050a4d79c73` |
+| `f_wave_01.max.fbx` | `1a7461a5b44f258ac75b89e4885e692837d052dfb0070dfd7e79af86a8054b94` |
+| `f_gestic_presentation_left_01.max.fbx` | `e495702020e9b00f04881e6d6dd8ca4d2266fb777859ace8c8a40ac37eaf7602` |
+| `m_gestic_talk_neutral_01.max.fbx` | `4c2b9ff481a9538dafbbe7f6aa6ffd6b948b5d34bb16a1e2052e943bbbbd3cd8` |
+| `m_gestic_talk_neutral_02.max.fbx` | `873aa94a71685fe97df66df916dc5f90af1fece3a8cc5f398cccc4402a4afd90` |
+| `f_gestic_talk_neutral_01.max.fbx` | `fee2c764dcfac6f2edd85e73e11b1a13aac305372cbd657207d4c947b21a2476` |
+| `m_gestic_talk_neutral_03.max.fbx` | `e85f8ac01fd5464ba6a0c8971e5f665b234dc392f997dc29a9768385c4d5c2a4` |
+| `f_gestic_talk_neutral_03.max.fbx` | `f329f2be92e2c0acbf3b20650126088c851ad53d0a942abda3f855f8038f2249` |
