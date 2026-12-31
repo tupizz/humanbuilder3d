@@ -201,14 +201,7 @@ export class Human {
           shown = next
           dressed = built
           settle()
-          if (same) replace(human.object, old, next)
-          else {
-            if (old) {
-              human.object.remove(old.object)
-              old.dispose()
-            }
-            human.object.add(next.object)
-          }
+          replace(human.object, old, next)
           handed = false
           feelings.wear(next, person, built.whole)
           body.draw(1, 0, undefined)

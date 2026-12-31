@@ -1,7 +1,8 @@
 /** What a new body wears once the wait for the box is over. */
 import type { Mesh } from 'three/webgpu'
 import { expect, test } from 'vitest'
-import { weigh } from '../index.ts'
+import { clothesOf, createCharacter, weigh } from '../index.ts'
+import { unseen } from './testing.ts'
 import type { Human } from './people.ts'
 import { settled, somebody, steps, takes } from './testing-box.ts'
 
@@ -34,4 +35,21 @@ test('whoever waits for the box has the clothes of the new body as they learnt t
   expect(a).toHaveLength(2)
   for (const i of [0, 1]) expect(apart(a[i], b[i]), 'mm').toBeLessThan(3)
   all.dispose()
+})
+
+test('a new cut replaces the body immediately but frees the previous geometry after drawing', async () => {
+  const people = await unseen()
+  try {
+    const human = await people.add({ seed: 7 }), [old] = human.object.children
+    const shirt = old.getObjectsByProperty('isMesh', true).find(o => (o as Mesh).geometry.hasAttribute('cut')) as Mesh
+    let disposed = false
+    shirt.geometry.addEventListener('dispose', () => { disposed = true })
+    const next = createCharacter({ person: human.person, clothes: { top: { piece: 'turtleneck' } } })
+    await people.change(human, human.person, clothesOf(next))
+    expect(human.object.children).toHaveLength(1)
+    expect(old.parent).toBeNull()
+    expect(disposed).toBe(false)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    expect(disposed).toBe(true)
+  } finally { people.dispose() }
 })
