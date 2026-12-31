@@ -140,7 +140,15 @@ try {
   await page.getByRole('button', { name: 'Top #336b65' }).click()
   await ready()
   const dyed = await page.evaluate<typeof state>('snapshot()')
-  const report = { revision, browser: browser.version(), viewport, swaps, labels, heading, clipped, state, dyed, errors }
+  // Unlike a swatch, a color picker keeps the same panel alive for the whole gesture.
+  await page.getByLabel('Top · Color').fill('#ff0088')
+  await page.getByLabel('Bottom · Color').fill('#009988')
+  await ready()
+  const picked = await page.evaluate<typeof state>('snapshot()')
+  await select('Top').selectOption('tshirt')
+  await ready()
+  const changed = await page.evaluate<typeof state>('snapshot()')
+  const report = { revision, browser: browser.version(), viewport, swaps, labels, heading, clipped, state, dyed, picked, changed, errors }
   writeFileSync(dir + '/checks.json', JSON.stringify(report, null, 2) + '\n')
   assert.deepEqual(errors, [])
   test('the first draw uses prepared materials and reuses WebGL programs', () => {
@@ -162,6 +170,12 @@ try {
     assert.equal(heading, 'Calçados')
     assert(labels.en.includes('T-shirt'))
     for (const name of ['Camiseta', 'Gola alta', 'Calça', 'Bermuda', 'Cano curto', 'Até o joelho', 'Sapatos', 'Tênis', 'Botas']) assert(labels['pt-BR'].includes(name), name)
+  })
+  test('a new cut keeps the colors picked on this garment and the others', () => {
+    assert.equal(picked.shown.top.color, '#ff0088')
+    assert.equal(picked.shown.bottom.color, '#009988')
+    assert.deepEqual(changed.sheet, { ...picked.shown, top: { ...picked.shown.top, piece: 'tshirt' } })
+    assert.deepEqual(changed.shown, changed.sheet)
   })
 } finally {
   await browser.close()
