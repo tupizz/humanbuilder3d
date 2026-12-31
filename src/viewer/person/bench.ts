@@ -1,5 +1,5 @@
 /** People the page has ready: whoever left a tab, and whoever is likely to be asked for next. Nothing is made or compiled for them again. */
-import type { Person } from '../../person/person.ts'
+import type { Order } from '../../clothes/style.ts'
 import type { Stage } from '../../render/stage.ts'
 import { compiled, drawn } from '../../three/compiled.ts'
 import type { Progress } from '../../three/people.ts'
@@ -12,7 +12,7 @@ export interface Stood { built: Built; figure: Figure }
 /** The one of the tab before, the next two, and the three of the life tab. */
 const SEATS = 7
 const bench = new Map<string, Promise<Stood>>()
-const keyOf = (person: Person, painted: boolean) => JSON.stringify([person, painted])
+const keyOf = (person: Order, painted: boolean) => JSON.stringify([person, painted])
 let stage: Stage | undefined
 /** Everybody is compiled for this stage. */
 export const standOn = (on: Stage): void => void (stage = on)
@@ -23,7 +23,7 @@ let covered = true
 type Tell = (part: Progress['part'], share: number) => void
 
 /** `wants` is told how to say that somebody waits for them after all. */
-async function stood(person: Person, painted: boolean, { expected, wants, tell = () => {} }: { expected: boolean; wants(wanted: () => void): void; tell?: Tell }): Promise<Stood> {
+async function stood(person: Order, painted: boolean, { expected, wants, tell = () => {} }: { expected: boolean; wants(wanted: () => void): void; tell?: Tell }): Promise<Stood> {
   let shown: Figure | undefined, taught!: () => void
   const all = new Promise<void>((yes) => (taught = yes))
   const order = make(person, {
@@ -66,7 +66,7 @@ function seat(key: string, one: Promise<Stood>): void {
 
 /** how to say that somebody waits for whoever was only expected */
 const wants = new WeakMap<Promise<Stood>, () => void>()
-function find(person: Person, painted: boolean, expected: boolean, tell?: Tell): Promise<Stood> {
+function find(person: Order, painted: boolean, expected: boolean, tell?: Tell): Promise<Stood> {
   const key = keyOf(person, painted)
   let one = bench.get(key)
   if (!one) {
@@ -79,12 +79,12 @@ function find(person: Person, painted: boolean, expected: boolean, tell?: Tell):
 }
 
 /** Makes sure somebody is ready or on the way, for whoever waits for them. */
-export const call = (person: Person, painted = false, tell?: Tell): Promise<Stood> => find(person, painted, false, tell)
+export const call = (person: Order, painted = false, tell?: Tell): Promise<Stood> => find(person, painted, false, tell)
 /** The same for somebody who may be asked for next: all that anybody waits for goes first. */
-export const expects = (person: Person): Promise<Stood> => find(person, false, true)
+export const expects = (person: Order): Promise<Stood> => find(person, false, true)
 
 /** Takes somebody from the bench, to stand on the stage from now on. */
-export async function take(person: Person, painted = false): Promise<Stood> {
+export async function take(person: Order, painted = false): Promise<Stood> {
   const one = call(person, painted)
   bench.delete(keyOf(person, painted))
   const { built, figure } = await one

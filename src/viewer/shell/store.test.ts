@@ -75,3 +75,13 @@ it('an expression that came with the address is still there after another person
   expect(fromLink(place.search).person.seed).toBe(store.get().seed)
   expect(wishOf(new URLSearchParams(place.search))).toEqual({ mood: 'laugh', amount: 0.8 })
 })
+
+it('keeps the cut, socks and prints of a demo link through a change of age', () => {
+  const visitor = createCharacter({ person: { seed: 7 }, clothes: {
+    top: { piece: 'turtleneck', pattern: 'stripes' }, bottom: { piece: 'shorts', pattern: 'plaid' },
+    socks: { piece: 'knee' }, shoes: { piece: 'boots' },
+  } })
+  const { store, address } = open('?' + toLink(visitor))
+  store.set({ age: 40 })
+  expect(fromLink(address()).clothes).toEqual(visitor.clothes)
+})
