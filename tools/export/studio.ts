@@ -147,6 +147,54 @@ async function comparisons(mode: string) {
   for (const b of ['eye_l', 'eye_r']) eye.add(model.scene.getObjectByName(b)!.getWorldPosition(new THREE.Vector3()))
   eye.multiplyScalar(0.5)
   const head = model.scene.getObjectByName('head')!, turn = head.getWorldQuaternion(new THREE.Quaternion())
+  if (mode === 'blink') {
+    const target = new THREE.Vector3(...whole.head.eyes[0]).sub(new THREE.Vector3(...rest[BONES.indexOf('head')]))
+      .add(new THREE.Vector3(0, -0.001, 0.01)).applyQuaternion(turn).add(head.getWorldPosition(new THREE.Vector3()))
+    stage.reframe()
+    stage.look(target.toArray(), 0.4, 0)
+    camera.position.copy(target).add(new THREE.Vector3(0.03, -0.003, 0.12).applyQuaternion(turn))
+    camera.lookAt(target)
+    camera.fov = 13
+    camera.updateProjectionMatrix()
+    const header = 46
+    strip.height = header + 5 * height
+    ctx.fillStyle = '#202123'
+    ctx.fillRect(0, 0, strip.width, strip.height)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = 'bold 17px sans-serif'
+    ctx.textAlign = 'center'
+    for (const [i, title] of ['Page', 'Previous GLB', 'Current GLB'].entries()) ctx.fillText(title, (i + 0.5) * width, 29)
+    for (const [row, shut] of [0, 0.25, 0.5, 0.75, 1].entries()) {
+      const y = header + row * height
+      for (const [i, subject] of subjects.entries()) {
+        for (const s of subjects) s.visible = s === subject
+        if (i === 0) original.look({ head: { yaw: 0, pitch: 0, roll: 0 }, eyes: [{ yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0 }], shut })
+        else {
+          let changed = 0
+          subject.traverse(obj => {
+            const m = obj as THREE.Mesh
+            if (!m.morphTargetDictionary || !m.morphTargetInfluences) return
+            m.morphTargetInfluences.fill(0)
+            for (const name of ['eyeBlinkLeft', 'eyeBlinkRight']) {
+              const index = m.morphTargetDictionary[name]
+              if (index === undefined) throw new Error('Missing ' + name)
+              m.morphTargetInfluences[index] = shut
+              changed++
+            }
+          })
+          if (!changed) throw new Error('Use two editable GLBs for the blink comparison.')
+        }
+        renderer.render(scene, camera)
+        ctx.drawImage(renderer.domElement, i * width, y)
+      }
+      ctx.fillStyle = '#202123'
+      ctx.fillRect(9, y + 9, 60, 28)
+      ctx.fillStyle = '#ffffff'
+      ctx.fillText(shut * 100 + '%', 39, y + 29)
+    }
+    frames.blink = strip.toDataURL('image/png').split(',')[1]
+    return { frames, reference, rows: [], poses: {} }
+  }
   const mouth = new THREE.Vector3(...whole.head.landmarks.sto).sub(new THREE.Vector3(...rest[BONES.indexOf('head')]))
     .applyQuaternion(turn).add(head.getWorldPosition(new THREE.Vector3()))
   const frame = (view: string) => {

@@ -1,4 +1,4 @@
-/** node tools/export/compare.ts [names...] */
+/** node tools/export/compare.ts [--blink] [names...] */
 import { existsSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
@@ -13,7 +13,7 @@ try {
   try {
     for (const name of cases) {
       for (const dir of ['before', 'pr']) if (!existsSync('out/' + dir + '/' + name + '.glb')) throw new Error('Missing ' + dir + '/' + name + '.glb')
-      const page = await browser.newPage({ viewport: { width: 432, height: 600 } })
+      const page = await browser.newPage({ viewport: { width: 432, height: mode === 'blink' ? 230 : 600 } })
       const errors: string[] = []
       page.on('pageerror', e => { errors.push(e.message); console.error(e.stack) })
       page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0, 400)) })
