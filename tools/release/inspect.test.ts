@@ -26,6 +26,19 @@ describe('the package', () => {
   it('of today is well', () => expect(inspect(pack, root)).toEqual([]))
 
   it.each([
+    { other: './dist/export-cli.js' },
+    { 'humanbuilder3d-export': './dist/index.js' },
+    { 'humanbuilder3d-export': './dist/export-cli.js', extra: './dist/export-cli.js' },
+    './dist/export-cli.js',
+  ])('refuses another command or executable in bin %j', bin => {
+    expect(wrong('package.json', manifest({ bin }))).toContain('package.json')
+  })
+
+  it.each(['dist/maps/extra.json', 'dist/data/other.txt', 'dist/export-other.js'])('refuses %s', file => {
+    expect(wrong(file, '')).toContain(file)
+  })
+
+  it.each([
     ['a test', 'dist/body.test.js', ''], ['code that no door leads to', 'dist/extra.js', ''], ['a picture', 'dist/people.jpg', ''], ['a source', 'src/index.ts', ''], ['a map of the sources', 'dist/index.js.map', '{}'], ['settings', '.npmrc', ''], ['a note to ourselves', 'types/notes.md', ''],
     ['a picture inside the code', 'dist/index.js', 'x="data:image/png;base64,iVBORw0KGgo"'],
     ['a folder of a Mac', 'dist/index.js', '/Users/somebody/people'], ['a folder of Linux', 'types/index.d.ts', '// /home/runner/work/people'], ['a folder of Windows', 'dist/index.js', 'C:\\Users\\somebody'], ['this home', 'dist/cast.js', homedir()], ['a temporary folder', 'NOTICE', 'made in /private/var/folders/x'],
