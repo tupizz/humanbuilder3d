@@ -16,6 +16,8 @@ export interface Mouth { /** `along` is where on its tooth a point lies, 0 in th
 
 /** How deep under the skin they lie at the least, and how far before it they can stand and still be meant, metres. */
 const UNDER = 0.001, MOST = 0.006
+/** An upper tooth may stand before the lower lip. One that only just does would lie half in it, and goes behind it. */
+const BITTEN = UNDER + 0.0012
 /** By how much a row of teeth is made narrower and set back at the most. */
 const NARROW = 0.1, BACK = 0.003
 /** The maps of the skin: metres from one place to the next, how far they reach from the middle of the lips, and the sides they are seen from, in degrees. */
@@ -241,23 +243,23 @@ export function fitMouth(base: Base, { head, parts }: Built, poses = reaches()):
   const drop = { lower: dropped(base, surfaces.lower.vertices), gums: dropped(base, surfaces.gums.vertices) }
   const lining = new Float32Array(plan.lining.length * 3), now = new Float32Array(head.positions.length)
   const pushed = { upper: new Float32Array(upper.length), lower: new Float32Array(lower.length), gums: new Float32Array(gums.length) }
-  const emptyMap = (): SkinMap => ({ far: new Float32Array(ACROSS * HIGH), on: new Uint32Array(ACROSS * HIGH) }), maps = { upper: emptyMap(), lower: emptyMap() }
+  const emptyMap = (): SkinMap => ({ far: new Float32Array(ACROSS * HIGH), on: new Uint32Array(ACROSS * HIGH) }), maps = { upper: emptyMap(), lower: emptyMap(), bitten: emptyMap() }, skins = { ...plan.skins, bitten: { outer: new Uint32Array(), lips: plan.skins.lower.lips } }
   /** the way a point has to go to lie under the skin that is seen before it */
   const way = [0, 0, 0]
-  const out = (row: Row, x: number, y: number, z: number, c: number, s: number, level = true): number => {
+  const out = (row: Row | 'bitten', x: number, y: number, z: number, c: number, s: number, level = true): number => {
     // from the other side a tooth is rightly seen before the skin beyond the corner of the mouth
     if (x * s < -0.002) return 0
     const across = Math.round((x * c - (z - middle[2]) * s + WIDE) / STEP), up = Math.round((y - middle[1] + DOWN) / STEP)
     if (across < 0 || across >= ACROSS || up < 0 || up >= HIGH) return 0
     const map = maps[row], at = up * ACROSS + across, on = map.far[at], before = x * s + (z - middle[2]) * c - on
     if (on <= -1 || before < -0.004 || before > 0.01) return 0
-    const { outer, lips } = plan.skins[row], t = map.on[at], list = t < outer.length ? outer : lips, i = t < outer.length ? t : t - outer.length, p = list[i] * 3, q = list[i + 1] * 3, r = list[i + 2] * 3
+    const { outer, lips } = skins[row], t = map.on[at], list = t < outer.length ? outer : lips, i = t < outer.length ? t : t - outer.length, p = list[i] * 3, q = list[i + 1] * 3, r = list[i + 2] * 3
     const ux = now[q] - now[p], uy = now[q + 1] - now[p + 1], uz = now[q + 2] - now[p + 2], vx = now[r] - now[p], vy = now[r + 1] - now[p + 1], vz = now[r + 2] - now[p + 2]
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, long = Math.hypot(nx, ny, nz), facing = (nx * s + nz * c) / long
     // skin at the edge of the face is judged from another side
     if (facing < (level ? 0.3 : 0.08)) return 0
     const deep = before * facing + UNDER
-    if (deep <= 0 || deep > MOST) return 0
+    if (deep <= 0 || deep > (row === 'bitten' ? BITTEN : MOST)) return 0
     // what stands in the jaw goes in and never up or down
     const flat = Math.hypot(nx, nz), by = level ? deep / Math.max(0.5 * long, flat) / Math.max(0.5, flat / long) : deep / long
     way[0] = -by * nx, way[1] = level ? 0 : -by * ny, way[2] = -by * nz
@@ -285,17 +287,22 @@ export function fitMouth(base: Base, { head, parts }: Built, poses = reaches()):
       const a = (side * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a)
       for (const row of ['upper', 'lower'] as const) {
         const own = row === 'upper' ? upper : lower, bent = pushed[row], move = row === 'lower' ? drop.lower : undefined, { narrow, back } = set[row], at = (p: number, k: number) => own[p + k] * (k ? 1 : 1 - narrow) - (k === 2 ? back : 0) + bent[p + k] + (move ? jaw * move[p + k] : 0)
-        mapOf(now, plan.skins[row], middle, c, s, maps[row])
+        mapOf(now, skins[row], middle, c, s, maps[row])
+        const bites = row === 'upper' && !side
+        if (bites) mapOf(now, skins.bitten, middle, c, s, maps.bitten)
         // The whole row goes in with its gum, so that the teeth stay as they stand. What is left after that much is under the skin of a cheek, and only gives way there.
         let thin = narrow, deep = back
-        for (let p = 0; p < own.length; p += 3) if (out(row, at(p, 0), at(p, 1), at(p, 2), c, s)) {
+        for (let p = 0; p < own.length; p += 3) if (out(row, at(p, 0), at(p, 1), at(p, 2), c, s) || (bites && out('bitten', at(p, 0), at(p, 1), at(p, 2), c, s))) {
           if (Math.abs(own[p]) > 0.01) thin = Math.max(thin, narrow - way[0] / own[p])
           deep = Math.max(deep, back - way[2])
         }
         set[row] = { narrow: Math.min(NARROW, thin), back: Math.min(BACK, deep) }
         if (thin > NARROW || deep > BACK) {
           const { narrow, back } = set[row]
-          for (let p = 0; p < own.length; p += 3) if (out(row, own[p] * (1 - narrow) + bent[p] + (move ? jaw * move[p] : 0), at(p, 1), own[p + 2] - back + bent[p + 2] + (move ? jaw * move[p + 2] : 0), c, s)) for (let k = 0; k < 3; k++) bent[p + k] += way[k]
+          for (let p = 0; p < own.length; p += 3) {
+            const x = own[p] * (1 - narrow) + bent[p] + (move ? jaw * move[p] : 0), y = at(p, 1), z = own[p + 2] - back + bent[p + 2] + (move ? jaw * move[p + 2] : 0)
+            if (out(row, x, y, z, c, s) || (bites && out('bitten', x, y, z, c, s))) for (let k = 0; k < 3; k++) bent[p + k] += way[k]
+          }
         }
       }
       const gum = (p: number, low: number) => gums[p] * (1 - set[low ? 'lower' : 'upper'].narrow) + by[p] + jaw * drop.gums[p], ahead = (p: number, low: number) => gums[p] - set[low ? 'lower' : 'upper'].back + by[p] + jaw * drop.gums[p], high = (p: number) => gums[p] + by[p] + jaw * drop.gums[p]
