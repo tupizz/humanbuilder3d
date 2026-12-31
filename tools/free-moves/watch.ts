@@ -44,7 +44,7 @@ const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' 
     const at = { rotations: turnHead(pose.rotations, look.head), translation: [x, y, z - mind.at[2]] as Vec3 }
     const title = action === 'wave' ? i ? 'broad' : 'small' : action === 'talk' ? i ? 'b' : 'a' : action
     const { positions } = body.pose(at), normals = vertexNormals(positions, DATA.worn.indices)
-    const viewsOf = views(materials.map(m => ({ ...m, positions, normals })), p.height, 0, title, 252, 332)
+    const viewsOf = views(materials.map(m => ({ ...m, positions, normals })), p.height * (action === 'wave' ? 1.09 : 1), 0, title, action === 'walk' ? 308 : 252, 332)
     label(viewsOf[1], (tick / 60).toFixed(2), 8, 8, 2)
     return viewsOf
   }
