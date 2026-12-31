@@ -103,8 +103,9 @@ html:not(.moves) .panel { display: none; }
 .film :is(img, video) { width: 100%; }
 .film video { position: absolute; inset: 0; height: 100%; }
 .film.walk :is(img, video) { min-height: 62svh; object-fit: cover; }
-.range { position: relative; overflow: hidden; padding: clamp(24px, 4vw, 56px) var(--side) 0; background: var(--field); }
-.range .row { margin: -22% calc(var(--side) * -1) 0; overflow-x: auto; scrollbar-width: none; }
+.range { --above: clamp(24px, 4vw, 56px); position: relative; overflow: hidden; padding: var(--above) var(--side) 0; background: var(--field); }
+/* the heads go up into the word, and never out of the poster */
+.range .row { margin: max(-22%, -100% * var(--word) - var(--above)) calc(var(--side) * -1) 0; overflow-x: auto; scrollbar-width: none; }
 .range .row img { width: 100%; min-width: 900px; height: auto; margin-inline: auto; max-width: none; }
 
 /* ---- how to have them */
@@ -113,7 +114,7 @@ html:not(.moves) .panel { display: none; }
 .use .code { --code: #2a2420; align-content: start; }
 /* the longest line of the code has room on a phone */
 .use .code pre { padding-inline: clamp(16px, 4vw, 20px); font-size: clamp(11.5px, 3.2vw, 14px); }
-.ways { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 20px; }
+.ways { display: flex; flex-wrap: wrap; align-content: start; gap: 4px 28px; margin-top: 20px; }
 .ways a { display: inline-flex; align-items: center; min-height: 44px; }
 .license { padding: clamp(56px, 8vw, 112px) var(--side); background: var(--field); color: var(--text); }
 .license > div { margin-top: clamp(24px, 3vw, 40px); }

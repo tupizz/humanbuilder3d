@@ -64,7 +64,10 @@ const film = (one: Poster, lang: Lang) => {
   const { word, title } = one[lang], [file, still] = ['mp4', 'webp'].map((kind) => `/site/media/${one.id}-${lang}.${kind}`)
   return `<section class="film ${one.id}" style="${vars(tonesOf(one.color))}"><h2 class="said">${word}</h2><img src="${still}" alt="" width="${one.size[0]}" height="${one.size[1]}" loading="lazy" /><video src="${file}" width="${one.size[0]}" height="${one.size[1]}" muted loop playsinline preload="none" aria-label="${title}"></video></section>`
 }
-const range = (one: Poster, lang: Lang) => `<section class="range ${one.id}" style="${vars(tonesOf(one.color))}">${heading(one[lang].word, one[lang].title)}<div class="row"><img src="/site/media/${one.id}.webp" alt="" width="${one.size[0]}" height="${one.size[1]}" loading="lazy" /></div></section>`
+const range = (one: Poster, lang: Lang) => {
+  const { width, height } = drawing(one[lang].word)
+  return `<section class="range ${one.id}" style="${vars(tonesOf(one.color))};--word:${(height / width).toFixed(4)}">${heading(one[lang].word, one[lang].title)}<div class="row"><img src="/site/media/${one.id}.webp" alt="" width="${one.size[0]}" height="${one.size[1]}" loading="lazy" /></div></section>`
+}
 
 export function homePage(lang: Lang): string {
   const w = WORDS[lang], [first] = CAST, person = createPerson(first.character.person), f = figure(), number = (v: number, digits: number) => v.toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
@@ -96,7 +99,7 @@ export function homePage(lang: Lang): string {
           <div class="figure" aria-hidden="true">
             <img class="shade" src="${picture(first)}" alt="" />
             <svg class="bones" viewBox="0 0 ${f.width} ${f.height}"><path d="${f.bones}"/></svg>
-            <div class="clip"><div>${CAST.map((star, i) => `<img class="of-${idOf(star)}" src="${picture(star)}" alt="" width="${f.width}" height="${f.height}"${i ? ' loading="lazy"' : ''} />`).join('')}</div></div>
+            <div class="clip"><div>${CAST.map((star, i) => `<img class="of-${idOf(star)}" src="${picture(star)}" alt="" width="${f.width}" height="${f.height}" decoding="sync"${i ? ' loading="lazy"' : ''} />`).join('')}</div></div>
           </div>
           <canvas aria-label="${escape(first.character.name)}. ${nameOf(person, false, lang)}" role="img"></canvas>
         </div>
