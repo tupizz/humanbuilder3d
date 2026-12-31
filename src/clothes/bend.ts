@@ -18,7 +18,7 @@ export function lapFit(shirt: Tee, trousers: Legs, hem: number, rest: Vec3[], sh
   for (let i = 0; i < shirt.outer; i++) {
     const v = 3 * i, x = upper[v], y = upper[v + 1] - hem, z = upper[v + 2]
     const w = smooth(0.395, 0.165, y) * smooth(-0.046, 0.068, z) * smooth(0.4, 0.1, shirt.arm[i])
-    if (w) waist.push(v, w, x * (1 - 0.06 * smooth(0.24, 0, y)), 0.128 + 0.43 * y, z + 0.019 * smooth(0.25, 0, y))
+    if (w) waist.push(v, w, x * (1 - 0.06 * smooth(0.24, 0, y)), 0.128 + 0.43 * y, z + 0.019 * smooth(0.25, 0, y), Math.max(0, 0.2 - y) * smooth(0, 0.09, z))
   }
   for (let i = 0; short && i < trousers.outer; i++) {
     const v = 3 * i, y = lower[v + 1], x = Math.abs(lower[v])
@@ -37,10 +37,14 @@ export function lapFit(shirt: Tee, trousers: Legs, hem: number, rest: Vec3[], sh
       // the same belly crease used to turn the fabric inside out.
       const up = unit(-down[0], -down[1], -down[2])
       const front = unit(axis[1] * up[2] - axis[2] * up[1], axis[2] * up[0] - axis[0] * up[2], axis[0] * up[1] - axis[1] * up[0])
-      for (let i = 0; i < waist.length; i += 5) {
+      // The last rows reach along the thighs and fall towards the lap.
+      // Moving them along the torso normal would leave a horizontal ledge.
+      const lap = unit(thighs[0][0] + thighs[1][0], thighs[0][1] + thighs[1][1], thighs[0][2] + thighs[1][2])
+      for (let i = 0; i < waist.length; i += 6) {
         const v = waist[i], w = bend * waist[i + 1]
         for (let k = 0; k < 3; k++) {
           const target = origin[k] + axis[k] * waist[i + 2] + up[k] * waist[i + 3] + front[k] * waist[i + 4]
+            + (0.56 * lap[k] - (k === 1 ? 0.13 : 0)) * waist[i + 5]
           high[v + k] += w * (target - high[v + k])
         }
       }
