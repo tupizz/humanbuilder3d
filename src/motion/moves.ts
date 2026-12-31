@@ -150,6 +150,7 @@ class Someone implements Moving {
   }
   private play?: ReturnType<typeof gesture>
   private pending?: Request
+  private following?: ReturnType<typeof gesture>
   private shown?: Frame
   get gesturing() {
     return !!this.pending || !!this.play
@@ -211,6 +212,7 @@ class Someone implements Moving {
   }
   private release() {
     this.pending = undefined
+    this.following = undefined
     this.play?.stop()
   }
   private start(c: Request) {
@@ -221,7 +223,8 @@ class Someone implements Moving {
     if (c.action === 'wave' && c.speed !== undefined) this.people!.command({ action: 'walk', speed: c.speed })
     else if (c.action !== 'wave' || this.current.state !== 'walk') this.people!.command({ action: 'stop' })
     this.pending = undefined
-    this.play = play
+    if (this.play) this.following = play
+    else this.play = play
   }
   private async load(c: Request) {
     this.pending = c
@@ -266,7 +269,10 @@ class Someone implements Moving {
       if (follows) Object.assign(follows.is, follows.now)
       if (this.play) {
         this.shown = this.play.advance(f, dt)
-        if (this.play.done) this.play = undefined
+        if (this.play.done) {
+          this.play = this.following
+          this.following = undefined
+        }
       } else this.shown = undefined
       return this.shown ?? f
     }

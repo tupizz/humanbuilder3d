@@ -36,15 +36,15 @@ test('a missing or malformed source cannot produce a gesture', () => {
 test.each([false, true])('one hand follows the take while walking=%s, stops smoothly and leaves both feet alone', walk => {
   const { tick, play } = actor({ action: 'wave' }, 9, walk)
   let high = 0, last = 0, worst = 0
-  for (let i = 0; i < 165; i++) {
+  for (let i = 0; i < 210; i++) {
     if (i === 53) play.stop()
     const { base, frame } = tick()
-    for (const key of ['foot_r', 'foot_l', 'ball_r', 'ball_l', 'hand_l']) expect(frame.world.position[bone(key)]).toEqual(base.world.position[bone(key)])
+    for (const key of ['foot_r', 'foot_l', 'ball_r', 'ball_l', ...(walk ? [] : ['hand_l'])]) expect(frame.world.position[bone(key)]).toEqual(base.world.position[bone(key)])
     const delta = frame.angles.r!.arm!.elbow! - base.angles.r!.arm!.elbow!
     worst = Math.max(worst, Math.abs(delta - last))
     high = Math.max(high, delta)
     last = delta
-    if (i === 164) expect(frame).toBe(base)
+    if (i === 209) expect(frame).toBe(base)
   }
   expect(worst).toBeLessThan(0.14)
   expect(high).toBeGreaterThan(0.35)

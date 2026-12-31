@@ -71,3 +71,13 @@ test('the right hand rises while the feet walk and a stopped job releases the ha
   expect(job.status).toBe('interrupted')
   expect(end[bone('hand_r')][1]).toBeLessThan(0.6 * p.height)
 })
+
+test('interrupting a broad wave with a new gesture does not drop the hand in one tick', async () => {
+  const { shared } = from()
+  await shared.bring('gesture')
+  const mind = new Mind(p, m, {}, shared)
+  mind.do('wave', {})
+  const wrist = bone('hand_r'), up = ticks(mind, 84)[wrist]
+  mind.do('talk', {})
+  expect(Math.hypot(...sub(ticks(mind, 1)[wrist], up))).toBeLessThan(0.08)
+})

@@ -88,13 +88,29 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   let duration = length()
   const speaking = () => request.action !== 'talk' || request.turn === undefined || turn % 2 === request.turn
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
+  let walking = false, time = 0
+  const releaseTime = () => walking ? 2.2 : 0.7
   const delay = request.action === 'point' ? 0.2 : 0
   return {
     get take() { return active() ? take.id : undefined },
-    get done() { return released >= 0.7 },
+    get done() { return released >= releaseTime() },
     stop() { if (released < 0) released = 0 },
-    advance(base: Frame, dt: number) {
+    advance(input: Frame, dt: number) {
+      time += dt
+      if (request.action === 'wave' && (input.state === 'walk' || request.speed !== undefined)) walking = true
       if (released >= 0) released += dt
+      if (released >= releaseTime()) return input
+      let base = input
+      if (walking) {
+        // Keep the gait's swing and open the shoulders before the first passing step.
+        const hands: Partial<Record<Side, Arm>> = {}
+        const by = gentle(time / 0.24) * (released < 0 ? 1 : gentle((releaseTime() - released) / 0.62))
+        for (const s of SIDES) {
+          const a = input.angles[s]!.arm!
+          hands[s] = { ...a, abd: mix(a.abd!, Math.max(a.abd!, 16 * deg), by), rot: mix(a.rot!, Math.min(a.rot!, 5 * deg), by) }
+        }
+        base = put(rig, input, hands)
+      }
       if (released >= 0.7) return base
       elapsed += dt
       const gap = request.action === 'wave' ? 1.25 : 0.15
@@ -125,6 +141,13 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
           const low = 1 - smooth((goal.flex! + goal.elbow! - 40 * deg) / (45 * deg))
           goal.abd = Math.max(goal.abd!, (10 + 8 * low) * deg + room + hand / rig.measures.stature * low)
           goal.rot = Math.min(goal.rot!, mix(65, 3, low) * deg)
+          if (request.action === 'talk') {
+            // Bring a folded forearm in front of the shirt before turning it in.
+            const across = smooth((goal.elbow! - 30 * deg) / (45 * deg))
+            goal.flex = Math.max(goal.flex!, (-12 + 31 * across) * deg)
+            goal.rot = Math.min(goal.rot!, (4 + 23 * across) * deg)
+            goal.abd = Math.max(goal.abd!, 16 * deg + room)
+          }
           goal.fist = request.action === 'wave' ? 0 : 0.08
           if (request.action === 'wave') {
             // Narrow the same sweep, folding the elbow as the shoulder drops.
