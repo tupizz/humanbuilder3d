@@ -10,7 +10,10 @@
  * with the first order for them, or ahead of it with `from.bring`. Until they are here somebody stands. When they cannot be had
  * the order is refused with an error that names the address, and somebody stays as they are; the next order asks for them again.
  */
-import { wrap } from './real/legs.ts'
+import type { gesture, Request } from './real/gesture.ts'
+import type { Action } from './real/gestureFile.ts'
+import { deg, wrap } from './real/legs.ts'
+import { headFollows } from '../head/gaze.ts'
 import type { Person } from '../person/person.ts'
 import type { Ask, Told } from './ask.ts'
 import { Mover, type Command, type Frame } from './mover.ts'
@@ -28,7 +31,7 @@ import { checked, type Worn } from './worn.ts'
 export { CURVE_FILES }
 export type CurveFile = (typeof CURVE_FILES)[number]
 /** what can be asked for ahead: `walk` is also running, first steps and stops */
-export type Movement = 'walk' | 'stairs' | 'crouch'
+export type Movement = 'walk' | 'stairs' | 'crouch' | 'gesture' | Action
 export type Read = (url: string) => Promise<unknown>
 
 /** The curves everybody shares. */
@@ -46,11 +49,12 @@ export type { Thing, Wish }
 /** Somebody who can be told what to do. */
 export interface Moving {
   readonly current: Frame
+  readonly gesturing: boolean
   readonly time: number
   readonly flights: readonly Flight[]
   readonly told: Told
   /** A promise only when curves have to come first: it ends when the order is obeyed or a newer one took its place, and rejects when they cannot be had. */
-  command(c: Command): Promise<void> | undefined
+  command(c: Command, route?: 'walk' | 'run' | 'wave'): Promise<void> | undefined
   /**
    * Takes `thing` from the floor before the feet, or on to a shoulder when it is before the belly already. Somebody on their way stops first. Its place is written into it from then
    * on, for whoever draws it. `side` is the shoulder or the hand. The answer goes from `thinks`, while it is worked out, to `goes` and to `done` when they have it; `refused` comes
@@ -102,7 +106,21 @@ export function curves(files: Record<CurveFile, string>, read: Read = overNet): 
     },
     async bring(what) {
       const all = known ?? (await walk())
-      if (what !== 'walk') await all.need(what === 'stairs' ? 'stairs' : 'acts')
+      const load = async (action: Action) => {
+        if (all.gestures[action]) return
+        const name = `${action}.json` as const
+        const [data, player] = await Promise.all([get(name), import('./real/gesture.ts')])
+        try {
+          all.gestures[action] ??= player.readGesture(action, data)
+          all.gesture = player.gesture
+        } catch (error) {
+          got.delete(name)
+          throw error
+        }
+      }
+      if (what === 'gesture') await Promise.all([load('wave'), load('talk'), load('point')])
+      else if (what === 'wave' || what === 'talk' || what === 'point') await load(what)
+      else if (what !== 'walk') await all.need(what === 'stairs' ? 'stairs' : 'acts')
     },
   }
 }
@@ -118,6 +136,7 @@ class Someone implements Moving {
   private readonly rest: Mover
   private people?: People
   /** the order that waits for the curves of walking, and the way to face */
+  private walking = false
   private wanted?: Command
   private turned?: Command
   private facing?: number
@@ -145,8 +164,15 @@ class Someone implements Moving {
   private get now() {
     return this.people ?? this.rest
   }
+  private play?: ReturnType<typeof gesture>
+  private pending?: Request
+  private leaving: ReturnType<typeof gesture>[] = []
+  private shown?: Frame
+  get gesturing() {
+    return !!this.pending || !!this.play || this.leaving.some(g => !g.done)
+  }
   get current() {
-    return this.now.current
+    return this.shown ?? this.now.current
   }
   get time() {
     return this.now.time
@@ -171,8 +197,15 @@ class Someone implements Moving {
     if (this.people) {
       // what is known without the curves is said at once: too heavy, or on the stairs
       const now = ask(this.people)
-      if (this.from.known?.Doing || now.state === 'refused') return now
+      if (now.state === 'refused') return now
+      if (this.from.known?.Doing) {
+        this.walking = false
+        this.release()
+        return now
+      }
     }
+    this.walking = false
+    this.release()
     const is: Wish = { state: 'thinks' }, mine = (this.asked = { is })
     this.wanted = undefined
     this.from.bring('crouch').then(() => {
@@ -198,7 +231,93 @@ class Someone implements Moving {
   get has() {
     return this.people?.has
   }
-  command(c: Command) {
+  private turning?: { heading: number; wait: boolean }
+  private release() {
+    this.turning = undefined
+    this.pending = undefined
+    if (this.play) {
+      this.play.stop()
+      if (this.play.started) this.leaving.push(this.play)
+      this.play = undefined
+    }
+  }
+  private start(c: Request) {
+    const file = this.from.known?.gestures[c.action], player = this.from.known?.gesture
+    if (!file || !player) throw new Error('No source for ' + c.action)
+    const { seed, age } = this.person
+    const play = player(this.rig, seed, file.pieces, c, file.point, headFollows(seed, Math.max(0, age - 40) / 40))
+    this.begin()
+    this.pending = undefined
+    this.play = play
+  }
+  /** Recheck the bearing after braking and every time the feet land. A moving
+   * target can leave the reach before a hand has even been chosen. */
+  private face(frame: Frame, heading: number) {
+    const play = this.play, request = play?.request
+    if (!play || request?.action !== 'point') return true
+    const angle = wrap(heading - frame.heading)
+    if (this.turning && frame.state === 'stand' && Math.abs(wrap(this.turning.heading - frame.heading)) < 5 * deg) this.turning = undefined
+    const turn = this.turning
+    // The same arm keeps its reach through small oscillations at either edge.
+    const margin = play.side ? 3 : turn ? -8 : 0
+    const beyond = Math.abs(angle) > play.turnBeyond + margin * deg
+    const across = play.side && (play.side === 'l' ? angle : -angle) < -10 * deg
+    if (play.started && (beyond || across)) {
+      this.release()
+      this.start(request)
+      this.turning = turn
+    }
+    // A new target may already be in reach while the feet still have an
+    // order to turn away from it. Replace that order before lifting the arm.
+    const correction = turn ? Math.abs(wrap(heading - turn.heading)) : 0
+    const redirect = correction > 15 * deg
+    if (beyond || redirect) {
+      // A forward reach can start during braking. Wait for the stop only
+      // when the feet need a new heading, then measure it again.
+      if (!play.started && !turn && (frame.state !== 'stand' || frame.speed > 0.08)) return false
+      if (!turn || redirect) {
+        this.people!.command({ action: 'turn', heading })
+        // Wait for a reversal, not for every small correction during pursuit.
+        // A walking target can move on before the feet ever catch up.
+        this.turning = { heading, wait: !beyond && !play.started && correction > play.turnBeyond }
+      }
+      // Keep animating an existing reach when only the feet change course.
+      return this.play === play && play.started && !beyond
+    }
+    return !turn?.wait || play.started
+  }
+  private async load(c: Request) {
+    this.pending = c
+    try {
+      await this.from.bring(c.action)
+      if (this.pending === c) this.start(c)
+    } catch (error) {
+      if (this.pending !== c) return
+      this.pending = undefined
+      throw error
+    }
+  }
+  command(c: Command, route?: 'walk' | 'run' | 'wave') {
+    if (c.action === 'wave' || c.action === 'talk' || c.action === 'point') {
+      this.drops()
+      const updating = this.play?.update(c)
+      // A stride can still look like a walk after a stop, a crouch or a lift.
+      // Keep the requested pace, including when the first step has yet to start.
+      let step: Promise<void> | undefined
+      if (c.action === 'wave' && c.speed !== undefined) step = this.steer({ action: 'walk', speed: c.speed })
+      else if (!updating && (c.action !== 'wave' || !this.walking)) this.steer({ action: 'stop' })
+      if (updating) return step
+      this.release()
+      const ready = this.from.known?.gestures[c.action] ? void this.start(c) : this.load(c)
+      return step ? Promise.all([step, ready]).then(() => {}) : ready
+    }
+    // The last steps of a run are walked, but the order is still a run.
+    // Only a walk can hand its route to a wave, which then steers the feet.
+    if (route !== 'wave') this.release()
+    return this.steer(c, route)
+  }
+  private steer(c: Command, route?: 'walk' | 'run' | 'wave') {
+    this.walking = c.action === 'walk' && route !== 'run'
     if (c.action !== 'turn') this.drops()
     if (this.people) return this.people.command(c)
     if (c.action === 'stop') return void (this.wanted = undefined)
@@ -222,7 +341,15 @@ class Someone implements Moving {
     if (this.people) {
       const f = this.people.advance(dt, ask), { follows } = this
       if (follows) Object.assign(follows.is, follows.now)
-      return f
+      // New orders start on this tick. Blend over the outgoing pose as it settles.
+      const spot = this.play?.focus(f), ready = !spot || this.face(f, spot.heading)
+      let base = f
+      if (this.leaving.length) {
+        for (const previous of this.leaving) base = previous.advance(base, dt)
+        this.leaving = this.leaving.filter(g => !g.finished)
+      }
+      this.shown = ready && this.play ? this.play.advance(base, dt, spot) : base === f ? undefined : base
+      return this.shown ?? f
     }
     this.facing = ask?.face
     return this.rest.advance(dt, ask && { ...ask, face: undefined, lead: undefined })

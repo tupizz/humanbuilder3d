@@ -9,10 +9,14 @@ Besides its code, the library loads these files:
 | `dist/data/gait.json`, `run.json` and `steps.json` | 221 kB | How people walk, run, start and stop |
 | `dist/data/stairs.json` | 22 kB | How they climb and descend stairs |
 | `dist/data/acts.json` | 67 kB | How they crouch and get up |
+| `dist/data/wave.json` | 15.7 kB | Waving |
+| `dist/data/talk.json` | 106.6 kB | Talking and listening |
+| `dist/data/point.json` | 1.3 kB | Pointing |
 
-All of them come when `People.create` runs, except the last two.
-Those come with the first `do('stairs')` or `do('crouch')`, and the person stands until they are here.
-To have them sooner, call `people.bring('stairs')` or `people.bring('crouch')`.
+`People.create` loads the worker, body and head shapes, walking, running, starts and stops.
+Stairs, crouching and each gesture load on the first order that needs the file.
+To preload one, pass `'stairs'`, `'crouch'`, `'wave'`, `'talk'` or `'point'` to `people.bring`.
+`people.bring('gesture')` loads all three gestures together.
 
 Vite and Next.js find them by themselves and put them in your build.
 A build by Vite holds the worker twice. The browser loads one of the two: the other is for a library that comes from another address.
