@@ -97,6 +97,8 @@ const POSTERS: Record<string, { people: Stand[]; look: [at: [number, number, num
   hair: { people: row([['long', 'straight', 'female', 0.12], ['crop', 'straight', 'male', 0.3], ['afro', 'coily', 'female', 0.8], ['sidepart', 'straight', 'male', 0.2], ['bob', 'straight', 'female', 0.25], ['curlytop', 'curly', 'male', 0.5], ['cornrows', 'coily', 'female', 0.7], ['quiff', 'wavy', 'male', 0.1], ['pixie', 'wavy', 'female', 0.35], ['coilfade', 'coily', 'male', 0.85]].map(([style, type, sex, melanin], i) => ({ seed: 60 + i, sex, age: 22 + i * 2, height: 1.72, skin: { melanin }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.3), look: [null, 0.98, 0], mood: ['smile', 0.7] },
   skin: { people: row([[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'coilfade', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, height: 1.72, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.45, 1), look: [null, 0.82, 0], mood: ['smile', 0.8] },
 }
+/** Without these a browser guesses how the colors are written, and the film does not match its first picture and the page around it. */
+const COLOURS = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-color_range', 'tv']
 /** Seconds of each film, how tall its word is and where it begins. */
 const FILM: Record<string, { seconds: number; tall: number; top: number; moods?: [string, number][] }> = {
   walk: { seconds: 6.6, tall: 0.62, top: 0.1 },
@@ -186,7 +188,7 @@ try {
       await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
       writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), await page.screenshot())
     }
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-vf', `scale=iw/${FINER}:-1:flags=area`, '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-vf', `scale=iw/${FINER}:-1:flags=area:out_color_matrix=bt709:out_range=tv`, '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', ...COLOURS, '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
     webp(`${id}-${lang}.webp`, readFileSync(join(dir, '0000.png')), 82, FINER)
     rmSync(dir, { recursive: true })
     await page.close()
