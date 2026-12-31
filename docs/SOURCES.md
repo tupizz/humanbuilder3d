@@ -13,7 +13,7 @@ One row per source. Each session adds its own rows.
 | Conversation, preparation, stroke, hold and retraction | [ter Bekke, Drijvers and Holler, Cognitive Science 48 (2024)](https://doi.org/10.1111/cogs.13140), [full text](https://pure.mpg.de/rest/items/item_3565972_2/component/file_3565973/content), read 2026-12-31 | Observations only. We chose how to divide the turns. The arm motion comes from Rocketbox. | [Movement targets](movement.md#targets-set-before-posing) |
 | Rocketbox greetings, checked 2026-12-31 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md) | “Permission is hereby granted, free of charge, to any person obtaining a copy”. The notice applies to the repository including its animation files. Capture unconfirmed. See the scope and checksums below. | `src/motion/real/data/wave.json` |
 | Rocketbox conversation and listening, checked 2026-12-31 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md) | “Permission is hereby granted, free of charge, to any person obtaining a copy”. The notice applies to the repository including its animation files. Capture unconfirmed. See the scope and checksums below. | `src/motion/real/data/talk.json` |
-| Times, angles and course of the hand when 23 people point, checked 2026-12-31 | [Whiffing, Langlotz, Lutteroth, Sharma and Clarke, Dataset for "Understanding Freehand Cursorless Pointing Variability and Its Impact on Selection Performance"](https://doi.org/10.15125/BATH-01594), University of Bath Research Data Archive, 2025 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: group medians and ranges only. See the scope and checksums [below](#recordings-of-people). | `src/motion/real/data/point.json` |
+| Times, angles and course of the hand when 23 people point, checked 2026-12-31 | [Whiffing, Langlotz, Lutteroth, Sharma and Clarke, Dataset for "Understanding Freehand Cursorless Pointing Variability and Its Impact on Selection Performance"](https://doi.org/10.15125/BATH-01594), University of Bath Research Data Archive, 2025 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We kept group percentiles and a line fitted to chest rotation. See the scope and checksums [below](#recordings-of-people). | `src/motion/real/data/point.json` |
 | Mesh2Motion, checked 2026-12-31 | [Project](https://mesh2motion.org/) and [CC0 1.0 dedication](https://github.com/Mesh2Motion/mesh2motion-app/blob/342da14956893dab0d2a4687588c2ce09f423e01/LICENSE-CC0.MD) | “All 3d models, blend files, rigs, animations”. The author says “the animations are hand-keyed”. | No assets used. |
 | Joint angles of running at 2.5 and 3.5 m/s, contact time, step period, rise of the body | Fukuchi, Fukuchi and Duarte, PeerJ 5:e3298 (2017); data set doi 10.6084/m9.figshare.4543435 | CC BY 4.0: the article, and the data in its DOI record (the page itself shows no licence) | `src/motion/studies.ts` |
 | Joint angles on stairs, risers 12, 14.6 and 16.2 cm | Reznick et al. 2021 (PMC8553836); data figshare 10.6084/m9.figshare.c.5175254 | Article CC BY 4.0, data CC0 | `src/motion/studies.ts`, `src/motion/real/learned.ts` |
@@ -150,7 +150,12 @@ The recordings stay outside the repository.
 
 For `point.json` we read six trials of each of 23 people from the [Bath data set](https://doi.org/10.15125/BATH-01594), 138 files and an index.
 Age, gender and the original participant codes were removed before we opened them.
-Only the median and range of the group are in the project.
+We kept 123 reaches on the same side as the pointing arm.
+The file contains group percentiles and a regression of chest turn on target azimuth, with one median pair per person per column.
+The fingertip angle uses the 84 straight reaches with both a tracked eye position and an index tip.
+The index direction uses 105 straight reaches.
+See [How people point](movement.md#how-people-point) for the exclusions, units and fit.
+The original trials and individual curves stay on the Mac.
 The SHA-256 of the index is `16e2ef4575af608a37b3c57fe7ef12f02ba19a0c4bacb22364c59b541006a5a7`.
 The list of the 138 checksums, one line per file in the format of `shasum`, has the SHA-256 `6772e54fc97a36d16a88032a590b8c8bb7f3f2d1a058cdc51ab3647367512dd6`.
 
