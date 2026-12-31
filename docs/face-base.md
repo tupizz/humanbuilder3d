@@ -161,7 +161,7 @@ The page moves a face on the processor, in the same buffer as the lids.
 Brows, beard, moustache, lashes and what lies on the lids go with the skin at the root of each hair; only the jaw carries the lower teeth and the tongue.
 Whoever shows nothing has none of it: no table, no fitted mouth and no work in a picture.
 
-A mouth is fitted in the worker, away from the page, and whoever waits there for somebody new goes first.
+A mouth is fitted in the worker, away from the page, before the people that the page only expects.
 One that nobody waits for any more, because its owner left or became somebody else, is forgotten before it is made.
 Somebody may be made taller while their mouth is on its way.
 What grows on the skin still finds its root on the head as it was built, and the mouth is moved to where the lips are now.
