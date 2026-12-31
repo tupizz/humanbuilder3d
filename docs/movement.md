@@ -490,3 +490,37 @@ Hands stay within 5 mm of a box of 4 kg on eight people.
 Around one of 15 kg and 46 cm they are 6 to 7 mm off, and some fingers go up to 11 mm into it.
 A box that is too wide for the arms, or longer than 0.8 of the arm and meant for the shoulder, is refused before anybody moves, and the error says how large one may be.
 The page has no button for taking and carrying yet: `do('take')` of the library does it, and `tools/base-movimento` films it.
+
+## Standing gestures and the open running trial
+
+### Targets set before posing
+
+The studies describe real people.
+The times for our transitions and the angles for the gestures below are design targets unless attributed to a study.
+No source supplies a model, a skeleton or a face.
+
+| Action | Preparation | Stroke and hold | Release and support |
+| --- | --- | --- | --- |
+| Small wave | Raise one forearm in about 0.6 s. Start the shoulder, elbow and wrist 50 ms apart. | The open palm faces the other person at about shoulder height. Bend the elbow about 110°, sweep the forearm 6° each way and let the wrist follow. | Lower over about 0.65 s, with a pause before the next greeting. Both feet stay down at rest. |
+| Broad wave | Lift the elbow out to the side over 0.7 s. | Hand at eye level or higher, fingers up, 12° to 20° each way near 1 Hz. The chest follows by a few degrees. | Same release. On the move, keep the other arm swinging and let the walking engine place both feet. A reference walk at 1.31 m/s takes 117 steps/min, 1.35 m per stride and about 60% of the stride on each foot. |
+| Point | Look at the world target, turn the head, start the nearer arm about 0.2 s after the eyes. | Reach in about 0.65 s, elbow 8° to 20° short of straight. Keep the index finger extended as the others close. Aim the ray along the index finger within 5° for a target ahead. | Hold while asked. Retract over about 0.7 s. Turn the feet first if the target lies behind. Stand on both feet through the reach. |
+| Talk | Take about 0.5 s to bring a hand forward from rest. | Alternate irregular turns, about 2 to 5 s each. Vary the active hand, the number of beats, palm direction, width and height. Bend the elbow about 55° to 105°. A listener can nod. | Give the hands time to settle before the next turn. Keep both feet down and the weight between them. |
+| Run | Accelerate through walking steps. Cross near speed squared divided by gravity and leg length of 0.5. | At 2.5, 3.5 and 4.5 m/s aim for 162, 171 and 183 steps/min, strides of 1.86, 2.46 and 2.96 m and peak knee bends of 94°, 109° and 119°. Contact at the first two speeds lasts 263 and 221 ms. Aim for 7° of forward lean at 3.4 m/s. | Brake through shorter steps, walk out and settle. Compare the whole sequence with the current run, including the first and last footfalls. |
+
+Kendon's filmed greetings distinguish a near acknowledgement from a high lateral wave.
+Jouaiti's participants waved back to a robot with the arm supported, so 1 Hz is a starting point only.
+The order of the eyes, head and arm comes from the combined task in [the pointing study](https://pubmed.ncbi.nlm.nih.gov/18060545/).
+The phases of a gesture and the distinction between a gesture and its stroke come from [ter Bekke, Drijvers and Holler](https://doi.org/10.1111/cogs.13140).
+There is no speech track.
+For running, [Fukuchi, Fukuchi and Duarte](https://doi.org/10.7717/peerj.3298) measured the legs of 28 runners.
+Our existing reduction covers the first two speeds only.
+For trunk lean see [PubMed 25155651](https://pubmed.ncbi.nlm.nih.gov/25155651/).
+See [SOURCES.md](SOURCES.md) for the evidence and permissions.
+
+### What could fail
+
+Check both arms, the height of the wrist, palm direction, a bent index finger, a target on the wrong side of a rotated origin, a moving target, and an abrupt change of order.
+Look for both people taking the same turn or repeating a phrase in 30 seconds.
+Check planted feet, the wrists passing through a hip or the front of the shirt, collisions during release, joint limits, speed and sudden reversals.
+Include very short and tall bodies, large waists, different starting ticks, a stopped job and a job interrupted before the hand has risen.
+A run is only exportable if the accelerations, the steady gait and the stop are all independent of the restricted curves.
