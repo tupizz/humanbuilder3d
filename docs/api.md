@@ -39,10 +39,11 @@ const people = await People.create({ renderer, camera }); scene.add(people.objec
 #### people.bring
 
 Gets the data of a movement before the first order for it. Walking and running are here from the start.
-Without this the first `do('crouch')` or `do('stairs')` gets it, and the person stands until it is here.
+Use `'gesture'` for all three gestures or load `'wave'`, `'talk'` or `'point'` separately.
+The first order for a movement also loads any data it needs.
 
 ```ts signature
-bring(what: 'stairs' | 'crouch'): Promise<void>;
+bring(what: 'stairs' | 'crouch' | 'gesture' | 'wave' | 'talk' | 'point'): Promise<void>;
 ```
 
 ```ts
@@ -192,6 +193,7 @@ get clothes(): Clothes;
 #### human.character
 
 All of them as they are now, for a file or a link: their name, body, clothes, what their face shows and what they go on doing. Where they stand, and a walk to some place, belong to the scene.
+A wave keeps its width. Its hand and walking speed, the turn in a conversation and a pointing target belong to the scene.
 It throws a `CharacterError` for somebody made from a record with values that no character may have.
 
 ```ts signature
@@ -678,6 +680,8 @@ What somebody goes on doing, such as `{ name: 'walk', speed: 1.3 }`.
 type CharacterMove =
   | { name: 'walk'; speed?: number }
   | { name: 'run'; speed?: number }
+  | { name: 'wave'; width?: number }
+  | { name: 'talk';  }
   | { name: 'crouch'; depth?: number };
 ```
 
@@ -729,6 +733,20 @@ interface Actions {
       heading?: number;
       speed?: number;
   };
+  // Waves until stopped or replaced. Width goes from 0 (small) to 1 (broad). Give a walking speed in m/s or continue an existing walk. At the destination the feet stop and the wave continues.
+  wave: {
+      width?: number;
+      side?: 'left' | 'right';
+      speed?: number;
+  };
+  // Points until stopped or replaced. Reads the target in world coordinates on each tick and turns to follow it.
+  point: {
+      to: Target;
+  };
+  // Gestures while talking until stopped or replaced. Start two people together with turns 0 and 1 to let them take turns.
+  talk: {
+      turn?: number;
+  };
   // Turns on the spot toward a direction or a place.
   turn: {
       to: Target | number;
@@ -770,7 +788,7 @@ Something a person was told to do.
 interface Job {
   readonly action: Action;
   readonly status: 'running' | 'done' | 'interrupted';
-  // Resolves with how it ended, and never rejects. Walking in a direction and crouching only end when something else begins.
+  // Resolves with how the order ended and never rejects. Walking or running in a direction, crouching, waving, talking and pointing continue until stopped or replaced.
   readonly done: Promise<'done' | 'interrupted'>;
   // Why it could not be done: the files it needs did not come, and asking again asks for them again, or they could not get to the place. It ended as `'interrupted'`.
   readonly error?: Error;

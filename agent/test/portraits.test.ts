@@ -56,6 +56,19 @@ test('a PNG can replace a file and keep its permissions', async (t) => {
   assert.equal((await stat(path)).mode & 0o777, 0o640)
 })
 
+test('a default walking pose after a body photo waits for both eyes to open', async (t) => {
+  const { root, ok, capture } = await session(t, true)
+  await writeFile(join(root, 'eyes'), '')
+  const seeds = [32, 23]
+  for (const seed of seeds) {
+    await ok('create', { person: { seed } })
+    await capture('photo', { view: 'body' }, 'before-walk-' + seed)
+    await capture('photo', { view: 'pose', move: { name: 'walk' } }, 'default-walk-' + seed)
+  }
+  const events = await readFile(join(root, 'browser.log'), 'utf8')
+  assert.deepEqual(events.trim().split('\n').slice(2), seeds.flatMap(() => ['eyes 0 0', 'eyes 0 0']))
+})
+
 test('a standing portrait after a walk waits for a blink to finish, even without a mood', async (t) => {
   const { root, ok, capture } = await session(t, true)
   await writeFile(join(root, 'eyes'), '')
@@ -63,7 +76,7 @@ test('a standing portrait after a walk waits for a blink to finish, even without
   for (const seed of seeds) {
     await ok('create', { person: { seed } })
     await capture('photo', { view: 'body' }, 'body-' + seed)
-    await capture('photo', { view: 'pose', move: { name: 'walk' } }, 'walk-' + seed)
+    await capture('photo', { view: 'pose', move: { name: 'walk' }, seconds: 1.2 }, 'walk-' + seed)
     await capture('photo', { view: 'face' }, 'after-walk-' + seed)
     await capture('photo', { view: 'face' }, 'repeat-' + seed)
   }

@@ -110,6 +110,7 @@ const smooth = (t: number) => {
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 export type Command =
+  | import('./real/gesture.ts').Request
   /** `far` is how much way is left until they stop, metres; without it they go on */
   | { action: 'walk' | 'run'; speed?: number; heading?: number; far?: number }
   | { action: 'stop' }
@@ -1767,9 +1768,11 @@ export class Mover {
     const swings = Math.max(7 * deg, Math.asin(clamp(wide / (m.length.upperArm + m.length.forearm), 0, 0.6)) + 3 * deg)
     // standing they lie against shirt and trousers, which are widest a little below the elbow, and more to the side the hips have gone to under the shoulders
     const under = hipsUnder(this.frame?.world.position ?? this.rig.rest), aside = this.smoothed('hipsAside', under.hips, 5, dt), arm = m.girth.forearm / TAU
+    // A longer hand curls further around the trouser leg as the wrist comes to rest.
+    const curled = Math.max(CURLED, 0.56 * m.length.hand)
     const opens = (s: Side) => Math.max(
       ...(['waist', 'hip'] as const).map((n) => Math.atan((m.breadth[n] / 2 + DRESSED + arm - m.joints.shoulder[0] + signOf(s) * aside) / (WIDEST[n] * m.length.upperArm))),
-      Math.atan((this.smoothed(`thighOut_${s}`, under[s], 5, dt) + m.girth.thigh / TAU + CURLED) / (m.length.upperArm + m.length.forearm + m.length.hand / 2)),
+      Math.atan((this.smoothed(`thighOut_${s}`, under[s], 5, dt) + m.girth.thigh / TAU + curled) / (m.length.upperArm + m.length.forearm + m.length.hand / 2)),
     )
     const clears = Object.fromEntries((['l', 'r'] as const).map((s) => [s, mix(Math.max(5 * deg, opens(s)), swings, Math.max(walkness, crouch))])) as Record<Side, number>
     const out = {} as { l: ArmGoal; r: ArmGoal }

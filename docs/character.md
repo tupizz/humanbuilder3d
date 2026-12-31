@@ -245,9 +245,13 @@ Omit it for a solid color.
 | --- | --- | --- |
 | `walk` | Walks ahead. | `speed`: 0.2 to 2.5 m/s. Left out, this person walks and runs at their own pace. |
 | `run` | Runs ahead. | `speed`: 0.2 to 7 m/s. Left out, this person walks and runs at their own pace. |
+| `wave` | Greets with one hand. | `width`: 0 to 1. From a small wave to a broad one. |
+| `talk` | Gestures while speaking. |  |
 | `crouch` | Goes down and stays there. | `depth`: 0 to 1. How far down. Left out, all the way. |
 
 A move is something that a person can go on doing alone, anywhere.
+A character saves the width of a wave.
+Choose the waving hand and walking speed in your scene, along with each speaker's turn in a conversation.
 Pointing at a place, taking a thing and climbing stairs need something from your scene. Ask for them with `human.do`.
 
 ## What the seed still decides

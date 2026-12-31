@@ -11,22 +11,27 @@ import { steps } from './testing-box.ts'
 const pause = (ms = 4) => new Promise((next) => setTimeout(next, ms))
 
 test('the weight answers a finger that comes with the first person, while they still learn to move', { timeout: 240_000 }, async () => {
-  const made: Made[] = [], people = await unseen({ worker: threaded(made), hold: true }), ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }), said = (what: string) => made[0].said.filter((one) => one.what === what).length
+  const made: Made[] = [], began = performance.now(), people = await unseen({ worker: threaded(made), hold: true }), ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }), said = (what: string) => made[0].said.filter((one) => one.what === what).length
+  const long = performance.now() - began
+  // the two that make people, and the one that follows a finger: it opened its files meanwhile, so the first touch does not wait for them
+  expect(made).toHaveLength(3)
   people.hold(ana)
   // the page draws them before anybody can touch it
   await pause(300)
-  let over = false
-  const seen = new Set<number>()
-  for (let weight = 65; weight <= 90; weight++) {
-    void people.change(ana, { weight }).then(() => (over = weight === 90))
+  const seen = new Set<number>(), touch = (weight: number) => people.change(ana, { weight })
+  // The finger does not rest, so whatever is seen is an answer to it. A slow computer answers later and learns later: what counts is which of the two comes first, and not when.
+  // Whoever is made anew at each touch never learns. That is given up after twice the time that making them took; the answers need a fifth of it.
+  for (let i = 0, from = performance.now(); seen.size < 4 && !said('moves') && performance.now() - from < 2 * long; i++) {
+    void touch(65 + (i % 25))
     await pause(33)
     steps(people, 1 / 60)
     if (ana.shown !== ana.person) seen.add(Math.round(weigh(ana.shown)))
   }
+  expect(said('moves')).toBe(0)
+  expect(seen.size).toBe(4)
   // nobody else was made: what was seen came from the finger alone
   expect(said('made')).toBe(1)
-  expect(seen.size).toBeGreaterThan(3)
-  while (!over) await pause()
+  await touch(90)
   expect(weigh(ana.person)).toBeCloseTo(90, 1)
   expect(ana.shown).toBe(ana.person)
   await ana.ready

@@ -160,6 +160,8 @@ ${table(mood as Fields, 'mood.')}
 ${moves.join('\n')}
 
 A move is something that a person can go on doing alone, anywhere.
+A character saves the width of a wave.
+Choose the waving hand and walking speed in your scene, along with each speaker's turn in a conversation.
 Pointing at a place, taking a thing and climbing stairs need something from your scene. Ask for them with \`human.do\`.
 
 ## What the seed still decides
