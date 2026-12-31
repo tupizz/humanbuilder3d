@@ -168,3 +168,13 @@ SHA-256 of the inputs to `tools/free-moves/reduce.ts` under `Assets/Animations/a
 | `f_gestic_talk_neutral_01.max.fbx` | `fee2c764dcfac6f2edd85e73e11b1a13aac305372cbd657207d4c947b21a2476` |
 | `m_gestic_talk_neutral_03.max.fbx` | `e85f8ac01fd5464ba6a0c8971e5f665b234dc392f997dc29a9768385c4d5c2a4` |
 | `f_gestic_talk_neutral_03.max.fbx` | `f329f2be92e2c0acbf3b20650126088c851ad53d0a942abda3f855f8038f2249` |
+
+The comparison uses these additional files under `Assets/Animations/all_animations_max_motextr_xy/` from the same revision.
+They stay outside the distribution.
+
+| File | SHA-256 |
+| --- | --- |
+| `f_run_neutral.max.fbx` | `3665a15cc1fea263ffb642b22e0a12c7d3bc771fead869f8fec3959fbd584eeb` |
+| `f_run_neutral_02.max.fbx` | `e5336ac7542972c37c26bbbd0d754fc926e17c40bd2cb976dc01489fa2ccbcdd` |
+| `m_run_neutral.max.fbx` | `2f5647b86022ddbb702819ce939c7012e3636796fff93d1b979ea716a71dff5f` |
+| `m_run_neutral_02.max.fbx` | `b6475d8c5e2a437ef7763798bd485b36640f5ec7d1a11b254f40a5c1d722cad3` |
