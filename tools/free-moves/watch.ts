@@ -1,4 +1,5 @@
 /** Two fixed views of the same clock, from order to rest. The preview uses our learned skin in clay. */
+import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { forward } from '../../src/body/pose.ts'
 import { inverse, rotate } from '../../src/body/quat.ts'
@@ -18,6 +19,8 @@ import { film, views } from './film.ts'
 const name = process.argv[2], close = name === 'close'
 const action = close ? 'talk' : name, still = process.argv[3] === 'sheet'
 const audit = process.argv[3] === 'contacts' ? (await import('./clothing.ts')).sensor : undefined
+const checking = process.argv[3] === 'poses'
+const hashes: string[][] = []
 const traces: { seed: number; count: number; hits: { tick: number; hand: number; skin: number; shirt: number; trousers: number }[] }[] = []
 const live = action === 'talk' ? 30 : action === 'wave' ? 4 : action === 'walk' ? 7 : 4
 const end = 30 + live * 60, frames = end + (action === 'walk' ? 270 : 120)
@@ -44,6 +47,14 @@ const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' 
     const target = mind.pointing
     const finger = target && add(pivot, rotate(inverse(rotation[head]), sub(mind.inside(placeOf(target)), position[head])))
     const look = gaze.advance(1 / 60, { finger })
+    if (checking) {
+      // Hash every local joint, root translation and final gaze in binary, including signed zeros.
+      const numbers = [...pose.translation, ...pose.rotations.flat(), ...turnHead(pose.rotations, look.head).flat(),
+        ...look.eyes.flatMap(e => [e.yaw, e.pitch]), look.shut]
+      if (!numbers.every(Number.isFinite)) throw new Error('Invalid pose at ' + tick)
+      const sum = createHash('sha256').update(new Float64Array(numbers)).digest('hex')
+      ;(hashes[tick] ??= []).push(sum)
+    }
     if (check) {
       const world = forward(rest, { rotations: turnHead(pose.rotations, look.head), translation: pose.translation })
       check(world).forEach((depths, hand) => {
@@ -63,7 +74,12 @@ const actors = (action === 'talk' ? [sample[4], sample[13]] : action === 'wave' 
   }
 })
 const frame = (tick: number, show = true) => actors.flatMap(takes => takes(tick, show))
-if (audit) {
+if (checking) {
+  for (let i = 0; i < frames; i++) frame(i, false)
+  const path = process.argv[4] ?? 'out/pr'
+  mkdirSync(path, { recursive: true })
+  writeFileSync(path + '/' + action + '-poses.json', JSON.stringify({ action, fps: 60, hashes }))
+} else if (audit) {
   for (let i = 0; i < frames; i++) frame(i, false)
   mkdirSync('out/pr', { recursive: true })
   writeFileSync('out/pr/' + action + '-contacts.json', JSON.stringify({ action, fps: 60, traces }))
