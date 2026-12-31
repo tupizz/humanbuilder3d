@@ -252,11 +252,9 @@ class Someone implements Moving {
   }
   /** Recheck the bearing after braking and every time the feet land. A moving
    * target can leave the reach before a hand has even been chosen. */
-  private face(frame: Frame) {
+  private face(frame: Frame, heading: number) {
     const play = this.play, request = play?.request
     if (!play || request?.action !== 'point') return true
-    const [x, , z] = request.to()
-    const heading = Math.atan2(x - frame.com[0], z - frame.com[2])
     const angle = wrap(heading - frame.heading)
     // The same arm keeps its reach through small oscillations at either edge.
     const margin = play.side ? 3 : this.turning === undefined ? 0 : -8
@@ -338,13 +336,13 @@ class Someone implements Moving {
       const f = this.people.advance(dt, ask), { follows } = this
       if (follows) Object.assign(follows.is, follows.now)
       // New orders start on this tick. Blend over the outgoing pose as it settles.
-      const ready = this.face(f)
+      const spot = this.play?.focus(f), ready = !spot || this.face(f, spot.heading)
       let base = f
       if (this.leaving.length) {
         for (const previous of this.leaving) base = previous.advance(base, dt)
         this.leaving = this.leaving.filter(g => !g.finished)
       }
-      this.shown = ready && this.play ? this.play.advance(base, dt) : base === f ? undefined : base
+      this.shown = ready && this.play ? this.play.advance(base, dt, spot) : base === f ? undefined : base
       return this.shown ?? f
     }
     this.facing = ask?.face

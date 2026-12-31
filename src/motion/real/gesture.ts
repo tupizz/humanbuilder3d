@@ -247,8 +247,27 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   let opening = false, walking = 0, time = 0, settling = 0, direction = 0
   const releaseTime = point?.fall ?? 0.7
   const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
+  // Directly above or below, a few millimetres of sway can reverse the
+  // bearing. Aim ahead at the target's height until it clears the body.
+  let close = false
+  function focus(frame: Frame) {
+    if (request.action !== 'point' || released >= 0) return
+    const at = request.to(), [x, , z] = frame.com
+    // The planned centre between the feet stays put during a pivot. The
+    // centre of mass travels from one foot to the other by several centimetres.
+    const { l, r } = frame.step
+    const dx = at[0] - (l.cx + r.cx) / 2, dz = at[2] - (l.cz + r.cz) / 2
+    const radius = Math.hypot(dx, dz)
+    close = radius < (close ? 0.30 : 0.25)
+    if (close) {
+      const ahead: Vec3 = [x + 0.25 * Math.sin(frame.heading), at[1], z + 0.25 * Math.cos(frame.heading)]
+      return { at: ahead, heading: frame.heading }
+    }
+    const heading = radius < 0.5 ? Math.atan2(dx, dz) : Math.atan2(at[0] - x, at[2] - z)
+    return { at, heading }
+  }
   return {
-    turnBeyond,
+    focus, turnBeyond,
     get request() { return request },
     get side() { return side },
     // One link of preparation can be dropped without playing a stroke on the way out.
@@ -264,7 +283,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
     get done() { return released >= releaseTime },
     get finished() { return released >= releaseTime && (!walking || settling >= 1) },
     stop() { if (released < 0) released = 0 },
-    advance(input: Frame, dt: number) {
+    advance(input: Frame, dt: number, spot = focus(input)) {
       // Let a closed hand unfold with the outgoing grip. Pulling it open
       // again at the speed of the incoming wave doubles the angular speed.
       if (!time && request.action === 'wave') opening = (input.angles[request.side ?? 'r']?.arm?.fist ?? 0) > 0.5
@@ -294,9 +313,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       }
       if (released >= releaseTime) return base
       if (request.action === 'point' && !side) {
-        const [x, , z] = request.to()
-        const heading = Math.atan2(x - base.com[0], z - base.com[2])
-        if (Math.abs(wrap(heading - base.heading)) > turnBeyond) return base
+        if (!spot || Math.abs(wrap(spot.heading - base.heading)) > turnBeyond) return base
       }
       elapsed += dt
       const gap = request.action === 'wave' ? 1.25 : 0.15
@@ -314,10 +331,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       }
       const t = elapsed - delay
       if (request.action === 'point') {
-        if (released < 0) {
-          const p = request.to()
-          target = target ? lerp(target, p, 1 - Math.exp(-12 * dt)) : [...p]
-        }
+        if (spot) target = target ? lerp(target, spot.at, 1 - Math.exp(-12 * dt)) : [...spot.at]
         side ??= rotate(inverse(base.world.rotation[bone('spine_03')]), sub(target!, base.com))[0] >= 0 ? 'l' : 'r'
       } else side = request.action === 'wave' ? request.side ?? 'r' : take!.side
       const fade = released < 0 ? 1 : 1 - gentle(released / releaseTime)
