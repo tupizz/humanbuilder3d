@@ -1,0 +1,71 @@
+/** A face that is asked to show something: what comes with it, what stays when the body changes, and that nobody else pays for it. */
+import type { Mesh } from 'three/webgpu'
+import { expect, test } from 'vitest'
+import type { OnStage } from '../viewer/person/figure.ts'
+import type { Human } from './people.ts'
+import { somebody, steps } from './testing-box.ts'
+
+const part = (who: Human, name: string) => who.object.getObjectByName(name) as Mesh, points = (who: Human, name: string) => Float32Array.from(part(who, name).geometry.getAttribute('position').array)
+/** the farthest any point of a part went, metres */
+const went = (a: Float32Array, b: Float32Array) => { let far = 0; for (let i = 0; i < a.length; i += 3) far = Math.max(far, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])); return far }
+const until = async (is: () => boolean) => { while (!is()) await new Promise((next) => setTimeout(next, 5)) }
+
+test('somebody laughs, changes their weight meanwhile, and comes to rest', { timeout: 240_000 }, async () => {
+  const { all, ana, made } = await somebody(), said = (what: string) => made.flatMap(({ said }) => said).filter((one) => one.what === what).length
+  await ana.ready
+  steps(all, 1)
+  // who feels nothing has asked for nothing
+  expect([said('muscles'), said('mouth')]).toEqual([0, 0])
+  expect(() => ana.feel('happy' as never)).toThrow(/laugh/)
+  expect(() => ana.feel('laugh', 3)).toThrow(TypeError)
+
+  ana.feel('laugh')
+  const brows = points(ana, 'hair-brows')
+  await until(() => said('mouth') === 1)
+  await new Promise((next) => setTimeout(next, 20))
+  // a few pictures until all that grows on the face hangs on it
+  steps(all, 0.12)
+  const shut = points(ana, 'lower')
+  // the jaw needs a moment, and no picture on the way jumps
+  let was = shut, most = 0
+  steps(all, 2, () => { const now = points(ana, 'lower'); most = Math.max(most, went(was, now)); was = now })
+  expect(went(shut, was)).toBeGreaterThan(0.006)
+  expect(most).toBeLessThan(0.0015)
+  expect(went(brows, points(ana, 'hair-brows'))).toBeGreaterThan(0.0005)
+
+  // another body of the same person goes on laughing
+  const open = went(shut, was)
+  const change = all.change(ana, { weight: 80 })
+  let over = false
+  void change.then(() => (over = true))
+  await until(() => { all.step(1 / 60); return over })
+  await until(() => said('mouth') === 2)
+  await new Promise((next) => setTimeout(next, 20))
+  steps(all, 0.5)
+  const laughs = points(ana, 'lower')
+  // small in the picture they let go of it: nothing jumps in the picture in which the lighter version comes, and the teeth are drawn until the lips have met
+  const { level } = (globalThis as unknown as { ONSTAGE: OnStage }).ONSTAGE[7]
+  level.fixed = 1
+  most = 0
+  was = laughs
+  const drawn: number[] = []
+  steps(all, 2, () => { const now = points(ana, 'lower'); most = Math.max(most, went(was, now)); if (part(ana, 'lower').visible) drawn.push(went(now, laughs)); was = now })
+  expect(level.now).toBe(1)
+  expect(most).toBeLessThan(0.0015)
+  expect(went(laughs, was)).toBeGreaterThan(0.6 * open)
+  expect(Math.max(...drawn)).toBeGreaterThan(0.9 * went(laughs, was))
+  expect(part(ana, 'lower').visible).toBe(false)
+  // and near again they laugh as before
+  level.fixed = 0
+  steps(all, 2)
+  expect(went(laughs, points(ana, 'lower'))).toBeLessThan(0.003)
+
+  ana.feel(null)
+  steps(all, 3)
+  const rests = points(ana, 'lower')
+  expect(went(rests, laughs)).toBeGreaterThan(0.6 * open)
+  // and the jaw stands still then
+  steps(all, 0.5)
+  expect(went(rests, points(ana, 'lower'))).toBe(0)
+  all.dispose()
+})

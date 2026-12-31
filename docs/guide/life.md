@@ -16,7 +16,25 @@ Two people with the same seed share that rhythm, so give each a seed of their ow
 Right after they appear, the eyelids stay open: how they close is worked out in the worker once everybody who waits has been made.
 Somebody made ahead with [`prepare`](many.md) blinks from the start.
 
-People do not speak, gesture or show feelings yet.
+People do not speak or gesture yet.
+
+## Show a feeling
+
+```ts
+ana.feel('laugh', 0.8)
+```
+
+There are eight: `calm`, `smile`, `grin`, `laugh`, `attention`, `doubt`, `worry` and `tired`.
+The number says how strong it is, from 0 to 1.
+The face goes over into the next one by itself: the brow and the eye begin, the mouth follows, and its two sides do not arrive together.
+`null` gives the face back its rest:
+
+```ts
+ana.feel(null)
+```
+
+The first time, her mouth is fitted for it in the worker, which takes about a second.
+Whoever is small in the picture rests their face, and takes the feeling up again when they come near.
 
 ## The camera
 

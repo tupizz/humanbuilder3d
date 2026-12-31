@@ -16,7 +16,25 @@ Duas pessoas com a mesma seed têm o mesmo ritmo, então dê uma seed a cada uma
 Logo depois que elas aparecem, as pálpebras ficam abertas: o worker calcula como elas se fecham quando todos que estavam na fila já foram criados.
 Quem foi criado antes, com [`prepare`](many.md), pisca desde o começo.
 
-As pessoas ainda não falam, não gesticulam nem mostram sentimentos.
+As pessoas ainda não falam nem gesticulam.
+
+## Mostrar o que sente
+
+```ts
+ana.feel('laugh', 0.8)
+```
+
+São oito: `calm` (tranquilo), `smile` (sorriso leve), `grin` (sorriso aberto), `laugh` (riso), `attention` (atenção), `doubt` (dúvida), `worry` (preocupação) e `tired` (cansaço).
+O número diz a força, de 0 a 1.
+O rosto passa de uma para outra sozinho: a sobrancelha e o olho começam, a boca vem depois, e os dois lados não chegam juntos.
+`null` devolve o rosto ao repouso:
+
+```ts
+ana.feel(null)
+```
+
+Na primeira vez, a boca é ajustada fora da página, o que leva cerca de um segundo.
+Quem está pequeno na imagem descansa o rosto e retoma a expressão quando chega perto.
 
 ## A câmera
 

@@ -9,10 +9,12 @@ import { forward } from '../body/pose.ts'
 import { inverse, rotate } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import { createGaze, type Gaze } from '../head/gaze.ts'
+import { MOODS, type MoodName } from '../head/moods.ts'
 import type { Person } from '../person/person.ts'
 import type { Vec3 as Point } from '../person/vec.ts'
 import { colorCloth, coloursOf } from '../render/cloth.ts'
 import { hairSpec } from '../hair/spec.ts'
+import { createFeelings, type Bring } from '../viewer/person/feelings.ts'
 import { figure, replace, type Figure, type Left } from '../viewer/person/figure.ts'
 import type { Near } from '../worker/near.ts'
 import { turnHead } from '../viewer/person/presence.ts'
@@ -61,6 +63,8 @@ export interface AddOptions extends Spot {
 }
 /** A place, somebody with an `at`, or an object of the scene. */
 export type Look = Target | THREE.Object3D
+/** What a face can show, from ease to tiredness. */
+export type Mood = 'calm' | 'smile' | 'grin' | 'laugh' | 'attention' | 'doubt' | 'worry' | 'tired'
 type Args<P> = Record<never, never> extends P ? [how?: P] : [how: P]
 
 /** What somebody was asked to become; `stop` ends the making of it when a newer wish comes. */
@@ -72,6 +76,7 @@ const HEAD = bone('head'), LONGEST = 5, KEPT = 3, isPerson = (who: PersonOptions
 /** What only `People` may do with a human. */
 const hidden = new WeakMap<Human, Body>()
 interface Body {
+  feel(mood: MoodName | null, amount: number): void
   readonly built: Built
   /** whether their clothes know how to move */
   readonly knows: boolean
@@ -93,7 +98,7 @@ interface Body {
   end(): void
 }
 
-let make!: (id: string, first: Ready, spot: Spot, from: Shared) => Human
+let make!: (id: string, first: Ready, spot: Spot, from: Shared, bring: Bring) => Human
 
 /** Somebody in the scene. `people.add` makes them. */
 export class Human {
@@ -115,8 +120,9 @@ export class Human {
   }
 
   static {
-    make = (id, first, spot, from) => {
+    make = (id, first, spot, from, bring) => {
       const human = new Human(id), here = new THREE.Vector3()
+      const feelings = createFeelings(bring, (why) => console.error(`"${id}" cannot move their face:`, why))
       let shown: Figure, dressed: Built, gaze: Gaze | undefined, rest: Point[], knows = false, handed = false
       /** the bones they were made on, while others are shown */
       let bones: Point[] | undefined
@@ -132,6 +138,7 @@ export class Human {
         get knows() { return knows },
         get free() { return free() },
         get exact() { return !bones },
+        feel: feelings.feel,
         empty: (then, signal) => new Promise((yes, no) => {
           const does = () => {
             signal.removeEventListener('abort', leaves)
@@ -177,6 +184,7 @@ export class Human {
             human.object.add(next.object)
           }
           handed = false
+          feelings.wear(next, person, built.whole)
           body.draw(1, 0, undefined)
         },
         dye(clothes) {
@@ -200,13 +208,14 @@ export class Human {
           // the gaze thinks in the space of the resting head
           const seen = (at?: Vec3) => { if (!at) return undefined; const p = human.mind.inside(at); return rotate(back, [p[0] - from[0], p[1] - from[1], p[2] - from[2]]).map((v, k) => v + rest[HEAD][k]) as Point }
           const target = human.watched, at = target && (target instanceof THREE.Object3D ? (target.getWorldPosition(here).toArray() as Vec3) : placeOf(target)), viewer = camera && (camera.getWorldPosition(here).toArray() as Vec3)
-          const look = gaze!.advance(seconds, { viewer: seen(viewer), finger: seen(at) })
+          const look = gaze!.advance(seconds, { viewer: seen(viewer), finger: seen(at) }, feelings.advance(seconds))
           shown.pose({ ...pose, rotations: turnHead(pose.rotations, look.head) }, { belly: breath, ribs: breath })
           shown.look(look)
           shown.object.position.y = bones ? liftOf(bones, rest, pose) : 0
         },
         end() {
           human.removed = true
+          feelings.end()
           turn()
           human.mind.end()
           human.object.removeFromParent()
@@ -275,6 +284,17 @@ export class Human {
       if (!Array.isArray(place) || place.length !== 3 || !place.every(Number.isFinite)) throw new TypeError('look needs [x, y, z] in meters, somebody with an `at`, an Object3D, or null.')
     }
     this.watched = at ?? undefined
+  }
+  /**
+   * Shows on their face how they feel, from there on: `'calm'`, `'smile'`, `'grin'`, `'laugh'`, `'attention'`, `'doubt'`, `'worry'` or `'tired'`, from 0 to 1 strong. `null` gives the face back its rest.
+   * The first time their mouth is fitted for it, which takes about a second away from the page. Whoever is small in the picture rests their face.
+   * @example ana.feel('laugh', 0.8)
+   */
+  feel(mood: Mood | null, amount = 1): void {
+    void this.living
+    if (mood !== null && !Object.hasOwn(MOODS, mood)) throw new TypeError(`Nobody can feel "${String(mood)}". There are ${Object.keys(MOODS).join(', ')}, and null.`)
+    if (!(amount >= 0 && amount <= 1)) throw new TypeError(`How strong is a number from 0 to 1, and got ${String(amount)}.`)
+    hidden.get(this)!.feel(mood, amount)
   }
   /** Puts them somewhere else at once, standing. Not with something in their hands: that has to be put down first. */
   place(spot: Spot): void { this.living.place({ at: spot.at ?? this.at, facing: spot.facing ?? this.facing }) }
@@ -432,7 +452,7 @@ export class People {
     }
     let human: Human
     try {
-      human = make(id, next, options, this.shop.movement)
+      human = make(id, next, options, this.shop.movement, this.shop.feel)
     } catch (error) {
       next.figure.dispose()
       throw error

@@ -14,3 +14,4 @@ const ana = await people.add(
   { at: [-0.8, 0, -0.5] },
 )
 ana.do('walk', { to: [0.4, 0, 0.2] })
+ana.feel('smile', 0.6)
