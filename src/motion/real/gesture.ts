@@ -14,6 +14,8 @@ import { planPoint, type PointMeasures, type PointPlan } from './point.ts'
 import { wristAngles } from './hand.ts'
 import { deg, gentle, SIDES, smooth, wrap, type Side } from './legs.ts'
 
+export { readGesture } from './gestureFile.ts'
+
 /** Tenths of a degree, left then right. */
 export const channels = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation'] as const
 export interface Take {

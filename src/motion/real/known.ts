@@ -16,6 +16,7 @@ export class Known {
   readonly curves: Curves
   readonly lib: Library
   readonly gestures: Partial<Record<Action, GestureFile>> = {}
+  gesture?: typeof import('./gesture.ts').gesture
   Doing?: typeof Doing
   private readonly fetch?: Fetch
   private readonly asked: Partial<Record<keyof Fetch, Promise<void>>> = {}

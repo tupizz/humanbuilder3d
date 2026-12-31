@@ -10,8 +10,8 @@
  * with the first order for them, or ahead of it with `from.bring`. Until they are here somebody stands. When they cannot be had
  * the order is refused with an error that names the address, and somebody stays as they are; the next order asks for them again.
  */
-import { gesture, type Request } from './real/gesture.ts'
-import { readGesture, type Action } from './real/gestureFile.ts'
+import type { gesture, Request } from './real/gesture.ts'
+import type { Action } from './real/gestureFile.ts'
 import { wrap } from './real/legs.ts'
 import { headFollows } from '../head/gaze.ts'
 import type { Person } from '../person/person.ts'
@@ -109,9 +109,10 @@ export function curves(files: Record<CurveFile, string>, read: Read = overNet): 
       const load = async (action: Action) => {
         if (all.gestures[action]) return
         const name = `${action}.json` as const
-        const data = await get(name)
+        const [data, player] = await Promise.all([get(name), import('./real/gesture.ts')])
         try {
-          all.gestures[action] ??= readGesture(action, data)
+          all.gestures[action] ??= player.readGesture(action, data)
+          all.gesture = player.gesture
         } catch (error) {
           got.delete(name)
           throw error
@@ -233,10 +234,10 @@ class Someone implements Moving {
     }
   }
   private start(c: Request) {
-    const file = this.from.known?.gestures[c.action]
-    if (!file) throw new Error('No source for ' + c.action)
+    const file = this.from.known?.gestures[c.action], player = this.from.known?.gesture
+    if (!file || !player) throw new Error('No source for ' + c.action)
     const { seed, age } = this.person
-    const play = gesture(this.rig, seed, file.pieces, c, file.point, headFollows(seed, Math.max(0, age - 40) / 40))
+    const play = player(this.rig, seed, file.pieces, c, file.point, headFollows(seed, Math.max(0, age - 40) / 40))
     this.begin()
     if (c.action === 'wave' && c.speed !== undefined) this.people!.command({ action: 'walk', speed: c.speed })
     else if (c.action !== 'wave' || this.current.state !== 'walk') this.people!.command({ action: 'stop' })

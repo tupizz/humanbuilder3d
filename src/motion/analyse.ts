@@ -15,7 +15,7 @@ import type { Library } from './real/piece.ts'
 import wave from './real/data/wave.json' with { type: 'json' }
 import talk from './real/data/talk.json' with { type: 'json' }
 import point from './real/data/point.json' with { type: 'json' }
-import { readGesture } from './real/gestureFile.ts'
+import { gesture, readGesture } from './real/gesture.ts'
 import acts from './real/data/acts.json' with { type: 'json' }
 import gait from './real/data/gait.json' with { type: 'json' }
 import run from './real/data/run.json' with { type: 'json' }
@@ -48,6 +48,7 @@ export function legAngles(frame: Frame, side: 'l' | 'r') {
 
 /** Whoever moves as the page shows it: measured movement wherever there is some, our engine for the rest. */
 export const known = new Known(gait as Curves, run as Run, steps as Library).climb(stairs as Stairs).act({ lib: acts as Library, Doing })
+known.gesture = gesture
 known.gestures.wave = readGesture('wave', wave)
 known.gestures.talk = readGesture('talk', talk)
 known.gestures.point = readGesture('point', point)
