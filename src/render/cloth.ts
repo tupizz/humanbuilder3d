@@ -314,7 +314,7 @@ function sheet(g: Garment, wornBy: Outfit, indices: Uint32Array, material: THREE
         fibers.needsUpdate = true
       }
       if (material instanceof ClothMaterial && material.print.value) {
-        course.fit(posed, now.lists[level])
+        course.fit(posed, now.lists[level] ?? now.lists[0])
         plane.needsUpdate = true
       }
       position.needsUpdate = normal.needsUpdate = true

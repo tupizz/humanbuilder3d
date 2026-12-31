@@ -1,7 +1,8 @@
-/** Slack can leave a distant collar in the previous pose. */
+/** Slack can leave the collar in the old pose. A missing binary can leave
+ * the print without any triangles on which to measure its course. */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import type { BufferAttribute, SkinnedMesh } from 'three/webgpu'
+import type { BufferAttribute, SkinnedMesh, MeshPhysicalNodeMaterial } from 'three/webgpu'
 import { base, cut, data, folds, mark, plan } from '../../tools/levels/people.ts'
 import { grounded, POSES } from '../body/poses.ts'
 import { loadClothLevels } from '../clothes/levels.ts'
@@ -10,7 +11,7 @@ import { outfit } from '../clothes/outfit.ts'
 import { createPerson } from '../person/person.ts'
 import { shapeWhole } from '../person/whole.ts'
 import { skinMesh } from '../render/bodyMesh.ts'
-import { clothe } from '../render/cloth.ts'
+import { clothe, printCloth } from '../render/cloth.ts'
 import { patience } from '../render/levels.ts'
 import { readLevels } from './file.ts'
 
@@ -43,5 +44,13 @@ for (const [level, pixels] of [[1, 400], [2, 100]] as const) {
     figure.pose(nod(0.6), 0)
     const mm = distant.reduce((max, x, i) => Math.max(max, 1000 * Math.abs(x - position.array[i])), 0)
     expect(mm).toBeLessThanOrEqual(slack * 1000)
+  })
+  test('stripes still draw with no reduction maps at level ' + level, () => {
+    const { figure, shirt, nod } = dressed(false, [])
+    printCloth(shirt.material as MeshPhysicalNodeMaterial, '#326498', 'stripes')
+    figure.show(level)
+    figure.pose(nod(0), 0)
+    expect(shirt.geometry.drawRange.count).toBeGreaterThan(0)
+    expect(shirt.geometry.getAttribute('course').array.every(Number.isFinite)).toBe(true)
   })
 }
