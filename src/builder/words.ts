@@ -31,7 +31,8 @@ const portuguese: Record<string, string> = {
   top: 'Parte de cima', bottom: 'Parte de baixo', over: 'Sobreposição', socks: 'Meias', shoes: 'Calçados',
   Rest: 'Repouso', calm: 'Calma', smile: 'Sorriso', grin: 'Sorrisão', laugh: 'Riso', attention: 'Atenção',
   doubt: 'Dúvida', worry: 'Receio', tired: 'Cansaço', Strength: 'Força', Stand: 'Em pé', walk: 'Andar',
-  run: 'Correr', crouch: 'Agachar', speed: 'Velocidade', depth: 'Profundidade',
+  run: 'Correr', crouch: 'Agachar', wave: 'Acenar', talk: 'Conversar',
+  speed: 'Velocidade', depth: 'Profundidade', width: 'Amplitude',
 }
 export const words = (language: Language) => (key: string): string => {
   key = key.replace(/^proportions\./, '')

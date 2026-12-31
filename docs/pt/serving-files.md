@@ -9,10 +9,14 @@ Além do código, a biblioteca carrega estes arquivos:
 | `dist/data/gait.json`, `run.json` e `steps.json` | 221 kB | Como as pessoas andam, correm, começam e param |
 | `dist/data/stairs.json` | 22 kB | Como sobem e descem escadas |
 | `dist/data/acts.json` | 67 kB | Como agacham e levantam |
+| `dist/data/wave.json` | 15,7 kB | Acenar |
+| `dist/data/talk.json` | 106,6 kB | Conversar e ouvir |
+| `dist/data/point.json` | 1,3 kB | Apontar |
 
-Todos chegam quando `People.create` roda, menos os dois últimos.
-Esses chegam com o primeiro `do('stairs')` ou `do('crouch')`, e a pessoa fica de pé até eles estarem aqui.
-Para ter antes, chame `people.bring('stairs')` ou `people.bring('crouch')`.
+`People.create` carrega o worker, as formas, a marcha, a corrida e os passos de partida e de parada.
+Escadas, agachamento e cada gesto chegam com a primeira ordem que usa o arquivo.
+Para adiantar a carga, passe `'stairs'`, `'crouch'`, `'wave'`, `'talk'` ou `'point'` a `people.bring`.
+`people.bring('gesture')` carrega os três gestos de uma vez.
 
 O Vite e o Next.js encontram esses arquivos sozinhos e colocam todos no seu build.
 Um build do Vite contém o worker duas vezes. O navegador carrega um dos dois: o outro serve para uma biblioteca que vem de outro endereço.

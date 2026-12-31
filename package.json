@@ -13,7 +13,9 @@
     "builder:check": "node tools/builder/browser.ts",
     "shots": "node tools/shots.ts",
     "export": "node tools/export/cli.ts",
-    "library": "node tools/library/build.ts"
+    "library": "node tools/library/build.ts",
+    "release": "node tools/release/release.ts",
+    "release:rehearse": "node tools/release/rehearse.ts"
   },
   "dependencies": {
     "three": ">=0.187.0 <0.189.0"
@@ -32,5 +34,15 @@
     "three": ">=0.187.0 <0.189.0"
   },
   "description": "TypeScript library that makes 3D people for three.js: height, weight, age, face, hair and movement, all in the browser.",
-  "license": "SEE LICENSE IN LICENSE"
+  "keywords": ["three", "threejs", "webgpu", "webgl", "3d", "human", "people", "character", "character-creator", "avatar", "crowd", "animation", "procedural"],
+  "homepage": "https://humanbuilder3d.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tupizz/humanbuilder3d.git"
+  },
+  "bugs": "https://github.com/tupizz/humanbuilder3d/issues",
+  "license": "(MIT AND Apache-2.0 AND CC-BY-4.0 AND LicenseRef-CMU-Mocap)",
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -9,6 +9,7 @@ const ENGLISH: Record<string, string> = {
   // tabs
   Pessoa: 'Person', Corpo: 'Body', Rosto: 'Face', Movimento: 'Movement', Vida: 'Life',
   // buttons
+  Acenar: 'Wave', Conversar: 'Talk',
   Andar: 'Walk', Correr: 'Run', Agachar: 'Crouch', Subir: 'Upstairs', Descer: 'Downstairs', Parar: 'Stop', 'Em pé': 'Stand', 'Braços no alto': 'Arms up',
   'Outra pessoa': 'Another person', 'Outras três': 'Another three', Paradas: 'Still', Vivas: 'Alive', Depois: 'After', Copiar: 'Copy', Copiado: 'Copied',
   // sliders

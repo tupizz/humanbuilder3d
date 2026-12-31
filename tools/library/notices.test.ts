@@ -67,7 +67,7 @@ describe('the terms of what other people made', () => {
 
   it('say for CC BY who made it, where it is, where the license is and what we changed', () => {
     const credited = rows.filter((r) => /CC BY 4\.0/.test(r.terms))
-    expect(credited).toHaveLength(4)
+    expect(credited).toHaveLength(5)
     for (const r of credited) {
       expect(r.links.some((l) => l.startsWith('https://doi.org/')), r.file).toBe(true)
       expect(r.terms).toContain('https://creativecommons.org/licenses/by/4.0/')

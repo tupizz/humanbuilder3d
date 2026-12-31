@@ -41,9 +41,17 @@ function lids(t: number) {
   return t < 0.53 ? 0.08 * (1 - ease((t - 0.38) / 0.15)) : 0
 }
 
+/** How one person looks: the reach of the eyes alone, the share of the head, and the seconds before the eyes set off. */
+function habits(seed: number, old: number) {
+  const own = createRng(seed, 'gaze.own')
+  return { own, alone: own.range(6, 14), share: own.range(0.45, 0.75), late: own.range(0.15, 0.24) + 0.05 * old }
+}
+/** Seconds from something new to look at until the head follows the eyes, so that a gesture can wait for the gaze.
+ * The neck is a slow spring: its turn shows about 0.07 s after the eyes set off. */
+export const headFollows = (seed: number, old = 0) => habits(seed, old).late + 0.07
+
 export function createGaze(seed: number, face: Face, old = 0) {
-  const own = createRng(seed, 'gaze.own'), rest = createRng(seed, 'gaze.rest'), blink = createRng(seed, 'gaze.blink'), follow = createRng(seed, 'gaze.follow')
-  const alone = own.range(6, 14), share = own.range(0.45, 0.75), late = own.range(0.15, 0.24) + 0.05 * old
+  const { own, alone, share, late } = habits(seed, old), rest = createRng(seed, 'gaze.rest'), blink = createRng(seed, 'gaze.blink'), follow = createRng(seed, 'gaze.follow')
   const waves = Array.from({ length: 6 }, () => [own.range(0.05, 0.16) * 2 * Math.PI, own.range(0, 2 * Math.PI)])
   const between: V3 = [0, (face.eyes[0][1] + face.eyes[1][1]) / 2, (face.eyes[0][2] + face.eyes[1][2]) / 2]
 

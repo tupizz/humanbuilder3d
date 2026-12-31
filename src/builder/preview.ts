@@ -142,10 +142,12 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     if (first !== current) change(first, current)
   }
 
-  function act(character: Character) {
+  function act(character: Character, previous: Character['move']) {
     if (!human) return
     if (!character.move) { human.stop(); return }
     const { name, ...how } = character.move
+    // The sheet describes a standing wave. Changing its width keeps the same stroke.
+    if (name === 'wave' && previous?.name !== 'wave') human.stop()
     human.do(name, how)
   }
   function change(previous: Character, next: Character) {
@@ -153,7 +155,7 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     current = next
     if (!people || !human) return
     if (!same(previous.mood, next.mood)) human.feel(next.mood?.name ?? null, next.mood?.strength)
-    if (!same(previous.move, next.move)) act(next)
+    if (!same(previous.move, next.move)) act(next, previous.move)
     busy()
     if (same(previous.person, next.person) && same(previous.clothes, next.clothes)) return
     const id = ++revision
@@ -162,7 +164,8 @@ export function preview(canvas: HTMLCanvasElement, first: Character, initial: Pa
     void people.change(human, personOf(next), clothesOf(next)).then(() => {
       if (!human || id !== revision) return
       pending = false
-      if (!same(human.character.move, current.move)) act(current)
+      const shown = human.character.move
+      if (!same(shown, current.move)) act(current, shown)
     }).catch((why) => {
       if (stop.signal.aborted || id !== revision) return
       pending = false
