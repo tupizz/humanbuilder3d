@@ -8,7 +8,7 @@
     "build": "vite build",
     "check": "tsc --noEmit && vitest run",
     "preview": "node tools/preview/cli.ts",
-    "builder:check": "node src/builder/browser.ts",
+    "builder:check": "node tools/builder/browser.ts",
     "shots": "node tools/shots.ts",
     "library": "node tools/library/build.ts"
   },
