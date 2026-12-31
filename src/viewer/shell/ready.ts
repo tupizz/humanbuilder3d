@@ -1,7 +1,7 @@
 /** For whoever covers the page while it gets ready: the first person is made, compiled and seen; whoever may be asked for next is made while the page is used. */
 import type { Person } from '../../person/person.ts'
 import type { Progress } from '../../three/people.ts'
-import { call } from '../person/bench.ts'
+import { expects } from '../person/bench.ts'
 import { follow } from '../person/builder.ts'
 
 /** `made` ends when somebody stands on the stage, `first` when they are seen there; the others are who the tabs may ask for next. */
@@ -33,5 +33,5 @@ async function prepared(progress: (progress: Progress) => void): Promise<void> {
   progress({ part: 'upload', share: MADE })
   await first
   progress({ part: 'upload', share: 1 })
-  for (const person of await others) void call(person).catch(() => {})
+  for (const person of await others) void expects(person).catch(() => {})
 }

@@ -16,7 +16,28 @@ Two people with the same seed share that rhythm, so give each a seed of their ow
 Right after they appear, the eyelids stay open: how they close is worked out in the worker once everybody who waits has been made.
 Somebody made ahead with [`prepare`](many.md) blinks from the start.
 
-People do not speak, gesture or show feelings yet.
+People do not speak or gesture yet.
+
+## Show a feeling
+
+```ts
+ana.feel('laugh', 0.8)
+```
+
+There are eight: `calm`, `smile`, `grin`, `laugh`, `attention`, `doubt`, `worry` and `tired`.
+The number says how strong it is, from 0 to 1.
+The face goes over into the next one by itself: the brow and the eye begin, the mouth follows, and its two sides do not arrive together.
+`null` gives the face back its rest:
+
+```ts
+ana.feel(null)
+```
+
+The first time she is near, her mouth is fitted for it in the worker, which takes about a second.
+Below 560 pixels of the screen, from head to feet, a person rests their face, and above 620 they take the feeling up again.
+What the picture cuts off counts as well, so a portrait is always near enough.
+On a screen with two pixels to each CSS pixel that is 280 and 310 CSS pixels.
+If a smile does not show, bring the camera closer: `studio.look([0, 1.15, 0], 1.3)` shows her from the waist up.
 
 ## The camera
 

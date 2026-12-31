@@ -132,6 +132,7 @@ Teeth belong to the bone, so they are not bent for each expression.
 - **The lining** of the lips and cheeks goes in point by point. Its neighbours go along, 0.3 mm less for each millimetre that they are away, so that the inner side of the far lip has no steps.
 - **The wall behind each lip** stays out of the opening, or it would lie on the teeth as a bright flap beside the corners.
 - **Upper canines** ended up to 4 mm below the front teeth. Now they end level with them and taper to a worn tip, and the premolars behind them have worn cusps.
+- **Upper premolars** stood half under the gum, and from in front only a slanted corner of each was left, 0.55 of the canine high. The gum now rises over them and the first molar in an arch, and they show about 0.90 and 0.79 of its height; on people the crowns are 8.5 and 7.5 mm to 10 mm.
 - **An upper front tooth** may stand before the lower lip. One that only just does would lie half in it, and goes behind it.
 - **The tongue** filled the mouth like a dome that is split along its middle, a heart to whoever looks in. It lies lower, with room beside it, and is round, with a shallow furrow that ends before the tip.
 - **The corner of the mouth.** The red of a thin old lip turned inside out there, also at rest, and its dark lining lay before the skin. `tuck` in `src/head/base/face.ts` puts it back behind the skin.
@@ -143,15 +144,18 @@ Each half of the mouth is judged from the front and from its own side, for from 
 | in how many mouths, and how far at the worst | 48 women, before | 48 women, now | 48 men, before | 48 men, now |
 | --- | --- | --- | --- | --- |
 | smile, half | 1, 0.2 mm | 0 | 0 | 0 |
-| smile, full | 7, 1.0 mm | 0 | 0 | 0 |
+| smile, full | 12, 1.8 mm | 0 | 4, 1.1 mm | 0 |
 | grin, half | 6, 1.5 mm | 0 | 0 | 0 |
 | grin, full | 27, 4.0 mm | 0 | 9, 2.9 mm | 0 |
 | laugh, half | 10, 2.5 mm | 0 | 0 | 0 |
 | laugh, full | 24, 4.0 mm | 0 | 10, 4.0 mm | 0 |
-| doubt, full | 5, 0.8 mm | 0 | 0 | 0 |
-| any two at full strength | 48, 4.0 mm | 0 | 48, 4.0 mm | 0 |
+| any two at full strength | 47, 4.0 mm | 3, 2.6 mm | 37, 4.0 mm | 0 |
 
-In all the others (calm, attention, worry, tired) nothing came through before either.
+In all the others (calm, attention, doubt, worry, tired) nothing came through before either.
+Two at full strength is more than a face ever does, for one goes down while the other comes up.
+In the three women who are left it is a strip of 0.5 to 2 mm² at the edge of a lip.
+Followed through the real change from one expression to the other, both ways, no tooth shows in them, and of the wall of the mouth at most 0.31 mm² in one, for a moment.
+Setting the rows farther back for it moved the teeth of nearly everybody by up to 2.8 mm, so the fit stays as it is.
 
 ### On the page
 
@@ -159,8 +163,14 @@ The page moves a face on the processor, in the same buffer as the lids.
 `muscles` in `src/head/base/muscles.ts` cuts the moves that the expressions use out of the model once for everybody, and `src/render/faced.ts` adds them up for one person, together with the lining and the normals.
 Brows, beard, moustache, lashes and what lies on the lids go with the skin at the root of each hair; only the jaw carries the lower teeth and the tongue.
 Whoever shows nothing has none of it: no table, no fitted mouth and no work in a picture.
+Only the folds are there for everybody: they are terms in the one shader of the skin, at nothing for a face at rest.
 
-A mouth is fitted in the worker, away from the page, and whoever waits there for somebody new goes first.
+A mouth is fitted in the worker, away from the page, once its owner is seen from close by.
+It comes after everybody that somebody waits for and before those who are only expected: whom the page has on its bench, and whom `people.prepare` makes ahead.
+Another body of the same person needs another mouth, unless the face is at rest by then; the old one goes on until the new one is there.
+One that nobody waits for any more, because its owner left or became somebody else, is forgotten before it is made.
+Somebody may be made taller while their mouth is on its way.
+What grows on the skin still finds its root on the head as it was built, and the mouth is moved to where the lips are now.
 The page then finds where every hair of brows, beard and lashes stands on the skin, one part in each picture, and the face starts to move once all of them hang on it.
 `node tools/faces/moods-cost.ts` measures all of this.
 
@@ -172,6 +182,44 @@ So the back of the mouth is dark, an upper tooth is brighter at its edge than at
 What comes back from the walls is red, and as much as came in: with the lips just parted the molars disappear.
 The fold in which the lips end is finer than the map of shadows, so `src/skin/paint.ts` paints its shade.
 Teeth have a wet shine, a warm neck and an edge that lets some light through.
+
+Nobody sees any of it while the lips are shut, so it is not drawn then: its 7,480 triangles come with the first gap between the lips.
+All mouths share that one material, and each part tells it about the lips of its owner.
+Its program is made after the mouth has come and before the face starts to move, or the first smile would wait for it.
+
+## Eight expressions
+
+`src/head/moods.ts` holds them as amounts of the moves that the model knows: at ease, a light smile, an open smile, a laugh, attention, doubt, worry and tiredness.
+Each lies over the rest of its owner, so a mouth that is level or not at rest stays so in a smile, and nothing is drawn from the seed again.
+In all smiles the cheek and the lower lid come with the mouth, or it would be a mask.
+All eight do a little more on one side than on the other, doubt most of all.
+
+Lids, eyes, head and skin take part as well.
+A tired lid comes down to rest on the pupil, by a share of how far it stands open in this person: the eye looks low as well, so no white shows under the iris.
+Counted past the skin that hangs in front of the eye, 45 % of the pupil stays in sight in the middle of 96 people and 70 % at the most (`tools/faces/eyes.ts`).
+In 67 of them one eye shows less than half.
+Heavy lids stop earlier, so that each eye still shows a quarter of what it shows at rest (`src/head/base/pupils.ts`): that holds back 11 of the 96, all men of 60 and more, by 1 to 25 % of the way.
+In worry and doubt it is the brow that comes down, and with it the skin over the eye.
+Under a heavy lid it stops where worry still leaves 83 % of what this pupil shows at rest, and doubt 66 %: where there is room the brow goes all of its way.
+The tips of the lashes go down with the fold that comes over them.
+In a blink the upper lid goes with the lower one of the same eye, wherever cheek and lid muscle have taken that, so each eye shuts in a laugh and none goes through in doubt.
+Light falls on the skin where lid and expression have taken it together: with the turns of the two simply added, a shut lid in doubt faced inwards and looked like a hole.
+A doubtful eye goes aside unless there is a finger to follow, and the head tilts while the eyes stay on what they look at.
+The skin folds across the forehead, between the brows, beside the eyes and from the nose to the mouth by a number of its own, apart from the age: `folds` in `src/render/skin.ts`.
+Young skin folds less deeply than old skin, and what the years have folded stays.
+
+`src/head/acting.ts` takes a face from one expression to the next:
+
+- The brow and the eye begin, the cheek follows, then the corners of the mouth, and the jaw comes last.
+- A smile needs 0.60 s and its two sides differ by 0.17 s, a brow 0.74 s and 0.07 s. These were measured on people (Schmidt, Bhattacharya and Denlinger 2009, in [SOURCES.md](SOURCES.md)). The order was set by eye.
+- Every move sets off and arrives with the least jerk, and one that is called back half-way goes on from where it is, as fast as it was.
+- A blink falls into the turn of the eyes, or hides half of the other changes.
+- What is held gives a little of itself back and stirs by less than three hundredths.
+
+The lighter versions and the crowd rest their faces.
+Whoever becomes less than 560 pixels tall lets go of the expression over half a second, and takes it up again above 620, so the change of version shows no jump.
+
+`node tools/faces/moods.ts` takes pictures of them on our page, `node tools/faces/film.ts` films a face that goes from one to the next at sixty pictures a second, and `node tools/faces/moods-cost.ts` says what it costs.
 
 ## On the body
 

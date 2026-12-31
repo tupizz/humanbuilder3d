@@ -16,7 +16,28 @@ Duas pessoas com a mesma seed têm o mesmo ritmo, então dê uma seed a cada uma
 Logo depois que elas aparecem, as pálpebras ficam abertas: o worker calcula como elas se fecham quando todos que estavam na fila já foram criados.
 Quem foi criado antes, com [`prepare`](many.md), pisca desde o começo.
 
-As pessoas ainda não falam, não gesticulam nem mostram sentimentos.
+As pessoas ainda não falam nem gesticulam.
+
+## Mostrar o que sente
+
+```ts
+ana.feel('laugh', 0.8)
+```
+
+São oito: `calm` (tranquilo), `smile` (sorriso leve), `grin` (sorriso aberto), `laugh` (riso), `attention` (atenção), `doubt` (dúvida), `worry` (preocupação) e `tired` (cansaço).
+O número diz a força, de 0 a 1.
+O rosto passa de uma para outra sozinho: a sobrancelha e o olho começam, a boca vem depois, e os dois lados não chegam juntos.
+`null` devolve o rosto ao repouso:
+
+```ts
+ana.feel(null)
+```
+
+Na primeira vez em que ela está perto, a boca é ajustada fora da página, o que leva cerca de um segundo.
+Abaixo de 560 pixels da tela, da cabeça aos pés, a pessoa descansa o rosto, e acima de 620 ela retoma a expressão.
+O que a imagem corta também conta, então um retrato está sempre perto o bastante.
+Numa tela com dois pixels para cada pixel do CSS, isso dá 280 e 310 pixels do CSS.
+Se o sorriso não aparece, aproxime a câmera: `studio.look([0, 1.15, 0], 1.3)` mostra a pessoa da cintura para cima.
 
 ## A câmera
 

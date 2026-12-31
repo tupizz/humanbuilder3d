@@ -113,6 +113,8 @@ export function skinMaterial() {
   // Lines of age: the head frame's origin with how old the skin is, the outer corner of the left eye, what is this person's own.
   const frame = uniform(new THREE.Vector4()), corner = uniform(new THREE.Vector3()), own = uniform(new THREE.Vector4())
   const mouth = uniform(new THREE.Vector3())
+  // How deep an expression folds the skin now: forehead, between the brows, beside the eyes, and from the nose to the corner of the mouth. The wing of the left nostril and the left corner of the mouth, both from the origin of the head.
+  const folds = uniform(new THREE.Vector4()), wing = uniform(new THREE.Vector3(9, 9, 9)), lipEnd = uniform(new THREE.Vector3(9, 9, 9))
   // The left hand at rest: its wrist and the length of its palm, the way to the fingers and the way to the thumb. The right one mirrors it.
   const hand = { wrist: uniform(new THREE.Vector4(9, 9, 9, 1)), along: uniform(new THREE.Vector3(1, 0, 0)), across: uniform(new THREE.Vector3(0, 1, 0)) }
   const q = p.sub(frame.xyz), old = frame.w
@@ -160,7 +162,12 @@ export function skinMaterial() {
     .mul(smoothstep(-0.031, -0.024, from.x)).mul(smoothstep(0.006, -0.002, from.x)).mul(smoothstep(0.03, 0.05, q.z)).mul(0.14)
   const purse = groove(q.x.mul(2100).add(wander.mul(2)), 4).mul(smoothstep(0.0195, 0.016, q.y.sub(mouth.y).abs())).mul(smoothstep(0.024, 0.017, q.x.abs())).mul(smoothstep(0.05, 0.08, q.z)).mul(lip.oneMinus()).mul(0.1)
   const collar = groove(q.y.mul(310).add(q.x.mul(q.x).mul(500)).add(wander.mul(1.3)).add(own.x), 26).mul(smoothstep(-0.112, -0.122, q.y)).mul(smoothstep(-0.19, -0.17, q.y)).mul(smoothstep(0.075, 0.055, q.x.abs())).mul(smoothstep(-0.02, 0.03, q.z)).mul(0.8)
-  const lines = forehead.mul(own.z).add(crow.mul(own.w)).add(frown.mul(0.8)).add(under).add(purse.mul(smoothstep(0.45, 0.9, old))).add(collar).mul(broken).mul(smoothstep(0.05, 0.85, old))
+  // From above the wing of the nose around the corner of the mouth: a shallow bow, widest in the middle and gone at both ends.
+  const top = vec2(wing.x.add(0.0035), wing.y.add(0.003)), way = vec2(lipEnd.x.add(0.0085), lipEnd.y.sub(0.002)).sub(top), reached = vec2(q.x.abs(), q.y).sub(top), down = reached.dot(way).div(way.dot(way)), beside = reached.x.mul(way.y).sub(reached.y.mul(way.x)).div(way.length()).add(down.mul(down.oneMinus()).mul(0.012)).add(wander.mul(0.0006))
+  const cheek = smoothstep(0.0022, 0, beside.abs()).mul(smoothstep(0, 0.3, down)).mul(smoothstep(1.05, 0.7, down)).mul(smoothstep(0.04, 0.06, q.z))
+  // What the years have folded stays; an expression folds young skin less deeply than old.
+  const years = smoothstep(0.05, 0.85, old), now = (much: Float) => years.add(much.mul(years.mul(0.35).add(0.5)))
+  const lines = forehead.mul(own.z).mul(now(folds.x)).add(crow.mul(own.w).mul(now(folds.z))).add(frown.mul(0.8).mul(now(folds.y))).add(under.add(purse.mul(smoothstep(0.45, 0.9, old))).add(collar).mul(years)).add(cheek.mul(folds.w).mul(years.mul(0.4).add(0.45))).mul(broken)
   // The palm folds along three curves, which end before the wrist.
   const side = vec3(p.x.sign(), 1, 1), reach = p.mul(side).sub(hand.wrist.xyz).div(hand.wrist.w), onPalm = vec2(reach.dot(hand.along), reach.dot(hand.across)).add(wander.mul(0.012))
   const inside = smoothstep(0.15, 0.55, normalGeometry.mul(side).dot(hand.along.cross(hand.across))).mul(smoothstep(1.3, 1.2, reach.length()))
@@ -209,7 +216,7 @@ export function skinMaterial() {
   material.ior = 1.4
   material.aoNode = marks.z.mul(-0.6).add(1)
   return {
-    material, hair, moles, frame, corner, own, mouth,
+    material, hair, moles, frame, corner, own, mouth, folds, wing, lipEnd,
     /** where the hands are, from the joints of the body at rest */
     hold(rest: At[]) {
       const at = (name: string) => new THREE.Vector3(...rest[bone(name)]), wrist = at('hand_l'), along = at('middle_01_l').sub(wrist), across = at('index_01_l').sub(at('pinky_01_l'))

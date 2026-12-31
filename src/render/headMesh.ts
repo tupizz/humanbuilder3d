@@ -19,6 +19,8 @@ export interface HeadMesh {
   /** from here on the lids follow `shut`, which takes how much there is of each pose */
   learn(lids: Lidded): void
   shut(weights: number[]): void
+  /** what the lids add to the skin now, offset and normal of these points, 6 numbers each */
+  lidded(): { points: Uint32Array; by: Float32Array } | undefined
   /** from here on the moves of the face come on top of all that: offset and normal of these points, 6 numbers each; nothing takes them away */
   face(points?: Uint32Array, by?: Float32Array): void
   /** the same skin in another shape */
@@ -90,6 +92,7 @@ export function headMesh({ worn, body: joined }: Whole, plan: NeckPlan, body: Sk
       by = lids!.mix(weights)
       write(faced ? all : lids!.points)
     },
+    lidded: () => by && { points: lids!.points, by },
     face(points, by) {
       const had = faced
       faced = points && { points, by: by! }

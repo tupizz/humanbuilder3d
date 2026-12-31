@@ -27,7 +27,8 @@ for (const [seed, sex, age] of [[412976, 0, 25], [892134, 1, 45], [933054, 0, 80
   held = bytes(mouth.lining.at, mouth.lining.by, face.points, face.mix(table.names.map(() => 0)), ...Object.values(mouth.parts).flatMap(({ positions, indices, along }) => [positions, indices, ...(along ? [along] : [])]))
   const make = poser(base, person), rest = make().head.positions, own = new Map(plan.own.map((v, i) => [plan.cut.length + i, v])), left = new Set([...mouth.lining.at, ...plan.neck.map(({ vertex }) => vertex)])
   for (const name of Object.keys(MOODS) as MoodName[]) {
-    const moves = expressionOf(name), weights = table.names.map((move) => moves[move] ?? 0), exact = make(moves).head.positions
+    // the exact face has its brows only as far down as the page takes them
+    const moves = expressionOf(name), weights = table.names.map((move) => moves[move] ?? 0), exact = make({ ...moves, brow_lowerer_l: (moves.brow_lowerer_l ?? 0) * mouth.brows[0], brow_lowerer_r: (moves.brow_lowerer_r ?? 0) * mouth.brows[1] }).head.positions
     let by!: Float32Array
     for (let i = 0; i < 20; i++) { const [got, took] = timed(() => face.mix(weights)); (by = got), sums.push(took) }
     face.points.forEach((p, i) => { const v = own.get(p); if (v !== undefined && !left.has(p)) far = Math.max(far, Math.hypot(...[0, 1, 2].map((k) => by[i * 6 + k] - (exact[v * 3 + k] - rest[v * 3 + k]) * shape.size))) })

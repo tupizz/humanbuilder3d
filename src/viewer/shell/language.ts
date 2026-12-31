@@ -14,6 +14,8 @@ const ENGLISH: Record<string, string> = {
   // sliders
   Altura: 'Height', Peso: 'Weight', Gordura: 'Body fat', Músculo: 'Muscle', Sexo: 'Sex', Idade: 'Age', Velocidade: 'Speed', Pele: 'Skin', Mandíbula: 'Jaw', Nariz: 'Nose', Olhos: 'Eyes',
   mulher: 'woman', homem: 'man', meio: 'between', anos: 'years',
+  // how a face feels
+  Repouso: 'At rest', Tranquilo: 'At ease', 'Sorriso leve': 'Smile', 'Sorriso aberto': 'Grin', Riso: 'Laugh', Atenção: 'Attention', Dúvida: 'Doubt', Preocupação: 'Worry', Cansaço: 'Tired', Força: 'Strength',
   // hair
   'Tipo de cabelo': 'Hair type', Cor: 'Color', Corte: 'Cut', Careca: 'Bald',
   Liso: 'Straight', Ondulado: 'Wavy', Cacheado: 'Curly', Crespo: 'Coily',

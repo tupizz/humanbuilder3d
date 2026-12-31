@@ -68,6 +68,8 @@ One row per source. Each session adds its own rows.
 | What the years do to nose, lips, lids and eye opening | 84 Brazilian women, 20-40 against 41-65, tables read in full text through Europe PMC (PMC11552454) | CC BY 4.0 | `tools/gnm/steer.ts` |
 | Average ancestry in Brazil: 60 % European, 27 % African, 13 % Indigenous | Nunes et al. 2025, Science, doi 10.1126/science.adl3564; the three shares were read in FAPESP's news report, not in the paper | facts quoted | `src/person/person.ts` |
 | Top of the head to the chin and to the root of the nose | 1988 Anthropometric Survey of U.S. Army Personnel, NATICK/TR-89/044, headboard measures H30 and H37, 1,774 men and 2,208 women: 232.0 (SD 8.8) and 217.6 mm (8.5); 112.0 (6.9) and 105.3 mm (6.6) | US government work, https://archive.org/details/DTIC_ADA225094 | `src/head/base/own.ts` |
+| How long a smile and a raised brow take to come, and how far apart their two sides are: smile 0.600 s (SD 0.245) with 0.169 s between the sides, brow 0.738 s (SD 0.543) with 0.074 s, all of them spontaneous | Schmidt, Bhattacharya and Denlinger 2009, "Comparison of deliberate and spontaneous facial movement in smiles and eyebrow raises", J Nonverbal Behav 33, 35-45, https://pmc.ncbi.nlm.nih.gov/articles/PMC2843933/, table 1 | Published values; no text taken | `src/head/acting.ts` |
+| A move that sets off and arrives with the least jerk | Flash and Hogan 1985, "The coordination of arm movements", J Neurosci 5, 1688-1703; measured on arms, and taken over for the face | Published formula | `src/head/acting.ts` |
 | Shape of the head | GNM Head 4.0, Google | Apache 2.0, tongue MIT; see `docs/face-base.md` | `src/head/base`, `tools/gnm` |
 | Share of a breath that the ribs and the belly make room for, somebody standing: 58 % and 42 %. Our own mean of the published table: 56.4 % for the ribs in 10 men (SD 8.1) and 59.8 % in 10 women (SD 7.8), runners aged about 19 at rest without a mask; the two are too close to tell apart | "Respiratory pattern change in female and male runners by respiratory tract restriction using a respirator", PLOS ONE 2026, doi 10.1371/journal.pone.0353784; data at https://doi.org/10.5281/zenodo.18514937 | CC BY 4.0, paper and data | `src/body/breath.ts` |
 | Shape, joints, skin weights and pose folds of the learned body | MHR 1.2.2, Meta, github.com/facebookresearch/MHR | Apache 2.0, text and our changes in `docs/licences/mhr.txt` | `src/body/data`, `src/person/bodyTable.ts`, `src/body/skin.ts`, `src/body/folds.ts`, `tools/mhr` |
@@ -102,6 +104,7 @@ The other data files, in `src/body/data`, come from MHR (Apache 2.0).
 
 ## Assumptions of our own, not measurements
 
+- What each of the eight expressions does to a face, which part of it begins, how long head and lids take, the small stir of a face that is held, and how deep the skin folds (`src/head/moods.ts`, `src/head/acting.ts`, `src/render/skin.ts`): by eye.
 - In a crouch, how deep somebody goes, how far hips and trunk give way for the heels to stay down, and the hands on the thighs (`src/motion/real/acting.ts`).
 - How much somebody who stays down breathes and sways: about one degree of the back and up to a centimetre of the hips, by eye (`src/motion/real/acting.ts`).
 - Neck and head each take half of what the study measured for both together, because the solver shares a look evenly between them.
