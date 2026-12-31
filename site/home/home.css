@@ -74,11 +74,14 @@
 .panel :is(a, button):focus-visible { outline: 3px solid var(--on-ink); outline-offset: 3px; }
 /* nobody can be changed without the scene */
 html:not(.moves) .panel { display: none; }
-.failed { position: absolute; z-index: 2; left: var(--side); right: var(--side); top: calc(100svh - var(--band) - 190px); max-width: 520px; padding: 14px 18px; border-radius: 18px; background: #17120f; color: #fff; font-size: 16px; }
-.failed button { min-height: 44px; margin-left: 4px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; color: #17120f; }
+/* the build may put making.css after this file */
+.hero .failed { position: absolute; z-index: 2; left: var(--side); right: var(--side); top: calc(100svh - var(--band) - 190px); margin: 0; max-width: 520px; padding: 14px 18px; border-radius: 18px; background: #17120f; color: #fff; font-size: 16px; }
+.hero .failed button { min-height: 44px; margin-left: 4px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; color: #17120f; }
 
 @media (max-width: 699px) {
   .acts { right: var(--side); bottom: calc(100% + 12px); gap: 8px; }
+  /* eight of them beside each other, each with all of their hair */
+  .cast img { bottom: 0; height: 88%; }
   .acts a { flex: 1 1 auto; min-height: 52px; padding: 0 8px; font-size: 16px; }
 }
 @media (min-width: 700px) {

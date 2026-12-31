@@ -241,7 +241,9 @@ const tasks: [string, () => Promise<void>][] = [
     await page.locator('.failed:not([hidden])').waitFor({ timeout: 60_000 })
     await page.waitForTimeout(500)
     wrong.push(...(await page.evaluate(fits)).map((f) => `no scene: ${f}`))
-    if (!await page.locator('.figure .clip img').first().isVisible()) wrong.push('no scene: no picture')
+    const said = (await page.locator('.failed').boundingBox())!, buttons = (await page.locator('.acts').boundingBox())!
+    if (said.y < 844 * 0.4 || said.y + said.height > buttons.y || said.x < 0 || said.x + said.width > 390) wrong.push(`no scene: what went wrong is told at ${JSON.stringify(said)}`)
+    if (!await page.locator(`.figure .clip .of-${FIRST.id}`).isVisible()) wrong.push('no scene: no picture')
     await photo(page, 'no-scene')
     await context.close()
   }],
