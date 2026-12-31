@@ -118,3 +118,13 @@ test.each([0.77, 0.82])('a close reach leaves room for the whole finger at depth
   expect(distance(at('hand'), to) - rig.measures.length.hand).toBeGreaterThanOrEqual(0.089)
   expect(dot(finger, normalize(sub(to, at('index_03'))))).toBeGreaterThan(Math.cos(5 * deg))
 })
+
+test('the installed pointing file exposes all three hold angles as ranges', () => {
+  const installed = readGesture('point', JSON.parse(readFileSync(new URL('../../src/motion/real/data/point.json', import.meta.url), 'utf8')))
+  for (const key of ['elbow', 'clavicle', 'chest'] as const) {
+    const band = installed.point![key]
+    expect(band, key).toHaveLength(3)
+    expect(band[1]).toBeGreaterThanOrEqual(band[0])
+    expect(band[1]).toBeLessThanOrEqual(band[2])
+  }
+})

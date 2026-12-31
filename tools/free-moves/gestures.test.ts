@@ -10,7 +10,7 @@ import { sample as synthetic } from './fixture.ts'
 import { sample } from './check.ts'
 import { readArms } from './fbx.ts'
 import { gesture, type Request, type Take } from '../../src/motion/real/gesture.ts'
-import { reduce } from './reduce.ts'
+import { calibrate, reduce } from './reduce.ts'
 
 const frames = readArms(new TextEncoder().encode(synthetic(true)).buffer)
 const take = (kind: Take['kind'], id = 1) => reduce('test' + id, kind, 'r', frames, 30)
@@ -19,7 +19,7 @@ function actor(request: Request, i = 7, walk = false) {
   const person = sample[i], rig = createRig(measure(person))
   const moving = move(rig, person, here)
   if (walk) moving.command({ action: 'walk', speed: 1.31 })
-  const play = gesture(rig, person.seed, library, request, here.known!.gestures.point!.point)
+  const play = gesture(rig, person.seed, library, request, calibrate(library[1]))
   const tick = () => {
     const base = moving.advance(1 / 60)
     return { base, frame: play.advance(base, 1 / 60) }

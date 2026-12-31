@@ -10,7 +10,7 @@ import { createRng } from '../../person/rng.ts'
 import { add, distance, dot, lerp, normalize, scale, sub, type Vec3 } from '../../person/vec.ts'
 import type { Frame } from '../mover.ts'
 import { centreOfMass, type Rig } from '../solver.ts'
-import { planPoint, type PointData, type PointPlan } from './point.ts'
+import { planPoint, type PointMeasures, type PointPlan } from './point.ts'
 import { wristAngles } from './hand.ts'
 import { deg, gentle, SIDES, smooth, wrap, type Side } from './legs.ts'
 
@@ -69,12 +69,11 @@ function follow(rig: Rig, base: Frame, values: number[], weight: number, mirror:
     const w = weight * deg * (j === 0 ? 1 : mirror)
     // Leave room for the pelvis to balance a step and for the eyes to track a target.
     const scale = (x: number, gain: number, cap: number) => w * cap * Math.tanh(gain * x / (10 * cap))
-    const guide = point?.guide
-    const gain = j === 2 && guide ? guide.chestGain : [0.6, 0.2, 0.65][j]
-    const limit = [3.5, sideLimit, guide?.chestLimit ?? 4][j]
-    const chest = add('spine', axis, point?.held ? (j === 2 ? w * point.held.chest : 0) : scale(values[j], gain, limit))
-    const head = point?.held ? (j === 2 ? headTurn : 0) :
-      scale(values[j + 3], point?.headShare ?? [0.65, 0.4, 0.5][j], guide?.headLimit ?? [9, 6, 10][j])
+    const turn = point && axis === 'twist' ? w * point.chest(values[j]) :
+      scale(values[j] ?? 0, [0.6, 0.2, 0.65][j], [3.5, sideLimit, 4][j])
+    const chest = add('spine', axis, turn)
+    const head = point && !point.guide ? (axis === 'twist' ? headTurn : 0) :
+      scale(values[j + 3], point?.headShare ?? [0.65, 0.4, 0.5][j], point?.guide?.headLimit ?? [9, 6, 10][j])
     for (const part of ['neck', 'head'] as const) add(part, axis, (head - chest) / 2)
   }
   const changed = localRotations(rig.measures, angles), rotations = base.pose.rotations.slice()
@@ -120,14 +119,8 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, 
   const sign = s === 'l' ? 1 : -1
   const shoulder = base.world.position[bone('upperarm_' + s)]
   const dir = rotate(inverse(base.world.rotation[bone('spine_03')]), normalize(sub(to, shoulder)))
-  if (point.guide) {
-    const { elbowGain, elbowLimits, rotationGain } = point.guide
-    arm.elbow = clamp(arm.elbow! * elbowGain, elbowLimits[0] * deg, elbowLimits[1] * deg)
-    arm.rot = arm.rot! * rotationGain
-  } else {
-    arm.elbow = point.held!.elbow * deg
-    arm.rot = 0
-  }
+  arm.elbow = bound('elbow', point.elbow(arm.elbow ?? 0))
+  arm.rot = (arm.rot ?? 0) * (point.guide?.rotationGain ?? 0)
   const raise = Math.atan2(dir[2], -dir[1])
   arm.abd = bound('abd', Math.asin(clamp(sign * dir[0], -1, 1)))
   arm.fist = 0.8
@@ -139,7 +132,7 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, 
   const at = (k: string) => world.position[bone(k + '_' + s)]
   // The collarbone advances as the arm lifts. Check the resulting wrist
   // against the target, leaving room for the entire hand beyond the wrist.
-  if (point.held) {
+  if (!point.guide) {
     const room = rig.measures.length.hand + point.clearance
     for (let i = 0; i < 3; i++) {
       const a = distance(at('upperarm'), at('lowerarm')), b = distance(at('lowerarm'), at('hand'))
@@ -152,19 +145,20 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, 
     }
   }
   const finger = normalize(sub(at('index_03'), at('index_01')))
-  const correction = point.held ? alongFinger(at('hand'), at('index_01'), finger, sub(to, at('hand'))) :
+  const correction = !point.guide ? alongFinger(at('hand'), at('index_01'), finger, sub(to, at('hand'))) :
     between(finger, normalize(sub(to, at('index_01'))))
   const wrist = wristAngles(s, world.rotation[bone('lowerarm_' + s)], mul(correction, world.rotation[bone('hand_' + s)]))
   for (const k of ['wrist', 'deviation', 'pronation'] as const) arm[k] = bound(k, wrist[k])
 }
 
 /** Paired speakers share a turn clock but draw independently from the available gestures. */
-export function gesture(rig: Rig, seed: number, library: Take[], request: Request, data?: PointData) {
-  const point = request.action === 'point' && data ? planPoint(data, seed) : undefined
-  if (request.action === 'point' && !point) throw new Error('No pointing data')
+export function gesture(rig: Rig, seed: number, library: Take[], request: Request, data?: PointMeasures) {
   const listens = library.filter(t => t.kind === 'listen')
   const takes = library.filter(t => t.kind === request.action)
-  if (!takes.length && !point?.held) throw new Error('No take for ' + request.action)
+  if (request.action === 'point' && !data) throw new Error('No pointing data')
+  if (!takes.length && (request.action !== 'point' || data?.presentation)) throw new Error('No take for ' + request.action)
+  const point = request.action === 'point' && data ? planPoint(data, seed, takes[0]) : undefined
+  const measured = point && !point.guide
   // Retiming and redirecting a take can make a joint move faster than any of the inputs.
   // Compare with both arms across the whole action, before mirroring or narrowing a wave.
   const fastest: Arm = {}
@@ -233,8 +227,8 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         duration = length()
       }
       // Selecting a response must not consume random numbers from the speaker's bag.
-      const listener = !speaking() && elapsed < duration ? listens[Math.floor(turn / 2) % listens.length] : undefined
-      if ((!active() && !listener) || (!point?.held && elapsed <= delay)) {
+      const listener = !speaking() && listens.length && elapsed < duration ? listens[Math.floor(turn / 2) % listens.length] : undefined
+      if ((!active() && !listener) || (!measured && elapsed <= delay)) {
         previous = {}
         return base
       }
@@ -253,14 +247,13 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       // With group measurements the head starts first. Its turn is relative to the
       // pelvis. The eyes track the remaining angle in the resulting head frame.
       let headTurn = 0
-      if (point?.held) {
+      if (measured) {
         const [x, , z] = sub(target!, base.com)
         headTurn = wrap(Math.atan2(x, z) - base.heading) * point.headShare * fade * point.progress(elapsed / point.rise)
       }
       base = follow(rig, base, body, weight(0), mirror, request.action, point, headTurn)
       if (listener || t <= 0) return base
-      const swing = point?.guide ? clamp(body[6] * (point.guide.clavicleGain / 10), 0, point.guide.clavicleLimit) : point?.held?.clavicle ?? 0
-      const reach = swing * deg * weight(0)
+      const reach = point ? point.clavicle(body[6]) * deg * weight(0) : 0
       const arms: Partial<Record<Side, Arm>> = {}
       for (const s of SIDES) {
         if (request.action !== 'talk' && s !== side) continue

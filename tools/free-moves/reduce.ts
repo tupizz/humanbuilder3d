@@ -3,7 +3,7 @@ import { Euler, type Quaternion } from 'three'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { Presentation, Range } from '../../src/motion/real/point.ts'
+import { presentationHold, type PointMeasures, type Presentation, type Range } from '../../src/motion/real/point.ts'
 import { channels, type Take } from '../../src/motion/real/gesture.ts'
 import { deg, type Side } from '../../src/motion/real/legs.ts'
 import { readArms, type Sample } from './fbx.ts'
@@ -68,13 +68,17 @@ export function inputs(dir: string) {
 
 // Fixed animation choices from the presentation, not measured population ranges.
 const fixed = (v: number): Range => [v, v, v]
-const point: Presentation = {
-  headLead: fixed(0.42), rise: fixed(0.65), fall: fixed(0.7), curve: 'gentle',
-  headShare: fixed(0.12), clearance: fixed(0),
-  presentation: {
+export function calibrate(take: Take): PointMeasures {
+  const presentation: Presentation = {
     duration: 0.78, elbowGain: 0.16, elbowLimits: [8, 20], rotationGain: 0.25,
     clavicleGain: 2.7, clavicleLimit: 10, chestGain: 0.65, chestLimit: 4, headLimit: 4,
-  },
+  }
+  const hold = presentationHold(presentation, take)
+  return {
+    headLead: fixed(0.42), rise: fixed(0.65), fall: fixed(0.7), curve: 'gentle',
+    headShare: fixed(0.12), clearance: fixed(0), elbow: fixed(hold.elbow),
+    clavicle: fixed(hold.clavicle), chest: fixed(hold.chest), presentation,
+  }
 }
 
 if (import.meta.main) {
@@ -96,7 +100,7 @@ if (import.meta.main) {
   for (const action of ['wave', 'talk', 'point']) {
     const data = {
       source: 'Microsoft Rocketbox', origin: 'Capture unconfirmed', license: 'LICENSE-Rocketbox.txt',
-      point: action === 'point' ? point : undefined,
+      point: action === 'point' ? calibrate(pieces.find(t => t.kind === 'point')!) : undefined,
       pieces: pieces.filter(p => p.kind === action || (action === 'talk' && p.kind === 'listen')),
     }
     writeFileSync('src/motion/real/data/' + action + '.json', JSON.stringify(data) + '\n')
