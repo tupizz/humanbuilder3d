@@ -35,4 +35,6 @@
 .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 :root { --paper-line: #dedbd5; --on-paper: #1d1c1a; }
 /* the problems of a character stand one below the other */
-#making .why { white-space: pre-line; overflow-wrap: anywhere; }
+#making .why { display: block; max-height: 50dvh; margin: 4px 0 12px; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; }
+#making .why:empty { display: none; }
+#making .failed button { margin-left: 0; }

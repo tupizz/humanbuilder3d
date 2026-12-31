@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": { "noEmit": false, "declaration": true, "emitDeclarationOnly": true, "rootDir": "../../src", "stripInternal": true },
-  "include": ["../../src/index.ts", "../../src/early.ts", "../../src/three/index.ts", "../../src/crowd/crowd.ts"]
+  "include": ["../../src/index.ts", "../../src/early.ts", "../../src/three/index.ts", "../../src/crowd/crowd.ts", "../../src/character/cast/index.ts"]
 }

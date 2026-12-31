@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CharacterError, readCharacter, toLink, writeCharacter } from '../../src/index.ts'
+import { cast } from '../../src/character/cast/index.ts'
 import { LONGEST } from '../../src/character/check.ts'
 import { COVERED, MOVES, PIECES } from '../../src/character/lists.ts'
 import { limits } from '../../src/person/person.ts'
@@ -64,6 +65,31 @@ const human = await people.add(marta, { at: [1, 0, 0] })
 \`person\` takes the [options of a person](parameters.md), or the record of somebody.
 \`createCharacter\` works out the rest and writes every value into the character.
 \`people.add\` dresses them, puts their mood on their face and starts what they do.
+
+## The cast
+
+Eight characters come with the library, in an entry of their own:
+
+\`\`\`ts
+import { cast } from 'humanbuilder3d/cast'
+import { createStudio, People } from 'humanbuilder3d/three'
+
+const studio = await createStudio(document.querySelector('canvas')!)
+const people = await People.create({ renderer: studio.renderer, camera: studio.camera })
+studio.scene.add(people.object)
+studio.onFrame((ms) => people.update(ms))
+
+const { character, color, text } = cast.find(({ id }) => id === 'iris')!
+const iris = await people.add(character)
+Object.assign(document.body.style, { background: color, color: text })
+\`\`\`
+
+| Name | Age | Height | Hair | Mood | \`color\` |
+| --- | --- | --- | --- | --- | --- |
+${cast.map(({ id, color, character: { name, person, mood } }) => `| ${name} (\`${id}\`) | ${person.age} | ${person.height.toFixed(2)} m | \`${person.hair.style}\` | \`${mood!.name}\` | \`${color}\` |`).join('\n')}
+
+\`color\` is for the page around them, and \`text\` is dark or light, whichever reads well on it.
+The files are in the package too, such as \`humanbuilder3d/cast/iris.json\`, to begin a character of your own from.
 
 ## Save and open
 
