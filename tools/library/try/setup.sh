@@ -11,8 +11,8 @@ case "$to/" in "$repo"/*) echo 'The folder must lie outside the repository, or i
 cp -R "$here"/. "$to"; rm "$to/setup.sh"
 cd "$repo" && git ls-files --cached --others --exclude-standard examples | while read -r f; do mkdir -p "$to/$(dirname "$f")"; cp "$f" "$to/$f"; done
 npm run library && (cd dist-lib && npm pack --pack-destination "$to/pack") && mv "$to"/pack/humanbuilder3d-*.tgz "$to/pack/humanbuilder3d.tgz"
-# the examples ask for the released package; here they get the one just made, and nothing else in them changes
-for f in "$to"/examples/*/package.json; do sed -i.bak "s#https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz#file:$to/pack/humanbuilder3d.tgz#" "$f"; rm "$f.bak"; done
+# the examples ask npm for the latest version; here they get the one just made, and nothing else in them changes
+for f in "$to"/examples/*/package.json; do sed -i.bak "s#\"humanbuilder3d\": \"latest\"#\"humanbuilder3d\": \"file:$to/pack/humanbuilder3d.tgz\"#" "$f"; rm "$f.bak"; done
 node "$here/pages.ts" "$to/snippets"
 # each project by itself, all at the same time; a failure of any of them ends in an error
 one() { cd "$to/$1" && npm install --no-audit --no-fund --prefer-offline && case $1 in

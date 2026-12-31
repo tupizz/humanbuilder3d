@@ -4,10 +4,9 @@ humanbuilder3d is a package for the browser, written in TypeScript, and its type
 It needs three.js 0.187 or 0.188.
 
 ```sh
-npm install three@0.188 https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
+npm install humanbuilder3d three@0.188
 ```
 
-It is not on npm yet, so install it from this address and not by its name.
 Installing the repository itself, with `github:tupizz/humanbuilder3d`, does not work: it holds the sources, and the package is built from them.
 
 With TypeScript, also run `npm install -D @types/three@0.188`.

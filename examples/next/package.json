@@ -7,7 +7,7 @@
     "start": "next start"
   },
   "dependencies": {
-    "humanbuilder3d": "https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz",
+    "humanbuilder3d": "latest",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

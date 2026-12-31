@@ -13,11 +13,9 @@ mkdir people
 cd people
 npm init -y
 npm pkg set type=module
-npm install three@0.188 https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz
+npm install humanbuilder3d three@0.188
 npm install -D vite typescript @types/three@0.188
 ```
-
-The library is not on npm yet, which is why its address is so long.
 
 Now make four files in the folder `people`.
 The first is the page, `index.html`:

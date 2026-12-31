@@ -18,7 +18,7 @@ beforeAll(() => {
 }, 120_000)
 afterAll(() => rmSync(made, { recursive: true, force: true }))
 
-const PACKAGE = 'https://github.com/tupizz/humanbuilder3d/releases/latest/download/humanbuilder3d.tgz'
+const INSTALL = 'npm install humanbuilder3d three@0.188'
 const all = snippets(), of = (...langs: string[]) => all.filter((s) => langs.includes(s.lang)), examples = readdirSync(join(root, 'examples'), { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name)
 
 describe('the public pages', () => {
@@ -52,7 +52,7 @@ describe('the public pages', () => {
     for (const s of of('sh')) for (const line of s.code.split('\n')) {
       const run = line.match(/^npm run ([\w:-]+)/)?.[1], where = `${s.page}:${s.line} ${line}`
       if (run) expect(s.page.startsWith('examples/') ? { dev: '' } : scripts, where).toHaveProperty(run)
-      if (/^npm install .*humanbuilder3d/.test(line)) expect(line, where).toContain(PACKAGE)
+      if (/^npm install .*humanbuilder3d/.test(line)) expect(line, where).toBe(INSTALL)
     }
   })
 
@@ -89,7 +89,7 @@ describe('the examples', () => {
     for (const name of examples) {
       const { dependencies, scripts } = JSON.parse(read('examples', name, 'package.json')) as { dependencies: Record<string, string>; scripts: Record<string, string> }
       expect(list, name).toContain(`[${name}](${name})`)
-      expect(dependencies.humanbuilder3d, name).toBe(PACKAGE)
+      expect(dependencies.humanbuilder3d, name).toBe('latest')
       expect(dependencies.three, name).toMatch(/^\^0\.188\./)
       expect(Boolean(scripts.dev ?? scripts.start), name).toBe(true)
     }

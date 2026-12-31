@@ -15,4 +15,4 @@ npm run dev
 | [next](next) | A client component in Next.js |
 | [html](html) | One HTML file and no build tool. Start it with `npm start` |
 
-They install the library from the latest release on GitHub.
+They install the latest version of the library from npm.
