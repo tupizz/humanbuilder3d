@@ -7,12 +7,15 @@ import { createMaking, soon } from './making.ts'
 early()
 
 const root = document.documentElement, hero = document.querySelector<HTMLElement>('.hero')!, failed = hero.querySelector<HTMLElement>('.failed')!
-const making = createMaking(hero)
-
-const panel = hero.querySelector<HTMLElement>('.panel')!
+const making = createMaking(hero), panel = hero.querySelector<HTMLElement>('.panel')!
 /** Somebody who waited this long sees the finished picture. The living person takes its place whenever they come. */
 const LIMIT = 12_000
 const settle = () => root.classList.remove('making')
+
+addEventListener('scroll', () => root.classList.add('down'), { once: true, passive: true })
+// what the browser paints around the page goes along with the person
+const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!
+hero.addEventListener('change', () => (theme.content = getComputedStyle(root).getPropertyValue('--field')))
 
 // after the first picture is on the screen
 requestAnimationFrame(() => setTimeout(async () => {
@@ -38,11 +41,14 @@ requestAnimationFrame(() => setTimeout(async () => {
     await making.done()
     settle()
     making.ended(false)
-    failed.querySelector('.why')!.textContent = why instanceof Error ? why.message : ''
+    // the pictures of the cast still change, and what needs the scene goes
+    root.classList.remove('moves', 'shown', 'gone', 'changing')
     failed.hidden = false
     failed.querySelector('button')!.onclick = () => location.reload()
     console.error(why)
   }
+  // now the line is free: everybody of the cast is there before they are asked for
+  for (const image of hero.querySelectorAll<HTMLImageElement>('.figure img[loading]')) image.loading = 'eager'
 }))
 
 // films play while somebody can see them, and stand still for whoever asked for less movement

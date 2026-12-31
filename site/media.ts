@@ -1,13 +1,16 @@
 /**
- * node site/media.ts [first|bodies|...] : makes the pictures and films of the site from living people, with the library as it is now.
- * `first` is the person the start opens with and the bones they form from; run it again when that person, the light or the framing changes.
+ * node site/media.ts [cast|people|reel|body|age|hair|skin|walk|look|feel|demo|options|examples ...] : makes the pictures and films of the site from living people, with the library as it is now.
+ * `cast` is everybody the start can show, and the bones the one who opens the page forms from; run it again when the cast, the light or the framing changes. Names after it, as in `cast hugo clara`, are the only ones it takes then.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { createServer } from 'vite'
 import { createPerson, describe, weightLimits } from '../src/index.ts'
+import { CAST, FIRST } from './home/cast.ts'
+import { drawing } from './home/letters.ts'
+import { FILMS, RANGES } from './home/posters.ts'
 
 const wanted = process.argv.slice(2), wants = (name: string) => !wanted.length || wanted.includes(name)
 const out = join(import.meta.dirname, 'media')
@@ -15,6 +18,8 @@ mkdirSync(out, { recursive: true })
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 await server.listen()
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
+/** Pictures of people are taken this many times larger than they are kept: hair in front of a light word shows it through in points otherwise. */
+const FINER = 2
 const open = async (width: number, height: number, scale = 2): Promise<Page> => {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
   page.on('pageerror', (e) => console.error('page:', e.message))
@@ -23,7 +28,7 @@ const open = async (width: number, height: number, scale = 2): Promise<Page> => 
   return page
 }
 /** What stands before the ground, cut out of it: what differs between a dark and a light ground is ground. */
-async function cut(page: Page): Promise<Buffer> {
+async function cut(page: Page, few = false): Promise<Buffer> {
   const on = async (level: number) => {
     await page.evaluate(`STUDIO.ground(${level})`)
     await page.waitForTimeout(500)
@@ -31,12 +36,16 @@ async function cut(page: Page): Promise<Buffer> {
   }
   const dark = await on(0), light = await on(0.25)
   await page.evaluate('STUDIO.ground()')
-  return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)})`) as string, 'base64')
+  return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)}, ${few})`) as string, 'base64')
 }
-const webp = (name: string, png: Buffer, quality = 82) => {
+/** `finer` times smaller than it was taken, with `edges` for the quality of what lets the ground through, and only the middle `wide` pixels of it. */
+const webp = (name: string, png: Buffer, quality = 82, finer = 1, edges = 95, wide?: number) => {
   const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), from = join(dir, 'a.png')
   writeFileSync(from, png)
-  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', '-alpha_q', '60', from, '-o', join(out, name)])
+  // a PNG says its size in its first bytes
+  const [width, height] = [16, 20].map((at) => png.readUInt32BE(at)), middle = wide ? ['-crop', (width - wide) / 2, 0, wide, height].map(String) : []
+  const smaller = finer > 1 ? ['-resize', ...[wide ?? width, height].map((size) => String(Math.round(size / finer)))] : []
+  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', ...middle, ...smaller, '-alpha_q', String(edges), '-alpha_filter', 'best', from, '-o', join(out, name)])
   rmSync(dir, { recursive: true })
 }
 /** Pictures of one width, one under the other. */
@@ -67,65 +76,87 @@ const NEAR: Record<string, Near> = {
 }
 /** Metres from where somebody walks to at which they are photographed: in the middle of a step, and of the picture. */
 const STEP = 0.5
-/** `[options, x, facing]` for each person, then where the camera looks. */
-const SCENES: Record<string, { size: [number, number]; people: unknown[]; look: [number[], number, number] }> = {
-  bodies: {
-    size: [1440, 720],
-    people: [
-      [{ seed: 21, sex: 'female', height: 1.52, weight: 47, age: 71 }, -1.65],
-      [{ seed: 15, sex: 'male', height: 1.93, weight: 84, age: 27 }, -0.85],
-      [{ seed: 7, sex: 'female', height: 1.68, weight: 64 }, 0],
-      [{ seed: 33, sex: 'male', height: 1.74, weight: 118, age: 45 }, 0.9],
-      [{ seed: 5, sex: 'female', height: 1.8, weight: 72, age: 22 }, 1.75],
-    ],
-    look: [[0, 0.98, 0], 2.25, 0],
+/** People before the large words of the start. The words lie behind them on the page, so the pictures have no ground. `[options, x, clothes, z]` for each person, then where the camera looks, how many metres it shows and from which side. */
+type Stand = [who: object, x: number, clothes?: object, z?: number]
+const DRESS = [['#f4efe4', '#3a4a3c'], ['#2340d9', '#2d2c33'], ['#d8433b', '#404a63'], ['#f4c93a', '#27324f'], ['#2f7d6d', '#28282e'], ['#20222b', '#c9b896'], ['#ff7d6b', '#20304a'], ['#5a35c9', '#c9b896'], ['#8fc7e8', '#2c2f45'], ['#e8e2d4', '#5a3a2e']].map(([shirt, trousers]) => ({ shirt, trousers }))
+/** Where shoulders would touch, every second person stands a little behind. */
+const row = (list: object[], apart: number, dress = 0): Stand[] => list.map((who, i) => [who, (i - (list.length - 1) / 2) * apart, DRESS[(i + dress) % DRESS.length], apart < 0.5 && i % 2 ? -0.24 : 0])
+const POSTERS: Record<string, { people: Stand[]; look: [at: [number, number, number] | null, height: number, side: number]; mood?: [string, number] }> = {
+  body: {
+    people: row([
+      { seed: 1020, sex: 'female', age: 24, height: 1.55, weight: 50, origins: { eastAsia: 1 }, skin: { melanin: 0.2 }, hair: { style: 'bob', type: 'straight', color: 'black' } },
+      { seed: 927, sex: 'male', age: 31, height: 1.9, weight: 86, origins: { africa: 1 }, skin: { melanin: 0.8 }, hair: { style: 'coilfade', type: 'coily', loss: 'none', beard: 'stubble' } },
+      { seed: 947, sex: 'female', age: 66, height: 1.58, weight: 66, origins: { europe: 1 }, skin: { melanin: 0.08 }, hair: { style: 'pixie', type: 'wavy', color: 'gray' } },
+      { seed: 1007, sex: 'male', age: 45, height: 1.78, weight: 112, origins: { westAsia: 1 }, skin: { melanin: 0.38 }, hair: { style: 'quiff', type: 'straight', color: 'darkbrown', loss: 'none', beard: 'stubble' } },
+      { seed: 21, sex: 'female', age: 71, height: 1.4, weight: 44, origins: { americas: 1 }, skin: { melanin: 0.45 }, hair: { style: 'pixie', type: 'straight', color: 'gray' } },
+      { seed: 1047, sex: 'male', age: 23, height: 2.08, weight: 98, origins: { africa: 1, europe: 1 }, skin: { melanin: 0.55 }, hair: { style: 'curlytop', type: 'curly', color: 'black', loss: 'none', beard: 'none' } },
+      { seed: 980, sex: 'female', age: 35, height: 1.74, weight: 84, origins: { africa: 1 }, skin: { melanin: 0.75 }, hair: { style: 'afro', type: 'coily', color: 'black' } },
+      { seed: 967, sex: 'male', age: 57, height: 1.7, weight: 72, origins: { eastAsia: 1 }, skin: { melanin: 0.28 }, hair: { style: 'sidepart', type: 'wavy', color: 'gray', loss: 'none', beard: 'none' } },
+    ], 0.7),
+    look: [[0, 1.04, 0], 2.26, 0],
   },
-  clothes: {
-    size: [1440, 720],
-    people: [['#7a2e2e', '#2c2c30'], ['#d9d2c3', '#3b4a5c'], ['#2f4a3c', '#b9a88a'], ['#31415e', '#22211f']].map(([shirt, trousers], i) => [{ seed: 40 + i * 3, hair: { style: ['bob', 'crop', 'afro', 'sidepart'][i] }, sex: i % 2 ? 'male' : 'female' }, -1.05 + i * 0.7, { shirt, trousers }]),
-    look: [[0, 1.12, 0], 1.45, 0],
-  },
+  age: { people: row([22, 45, 75].map((age) => ({ seed: 980, sex: 'female', age, height: 1.72, weight: 68, origins: { africa: 1, europe: 1 }, skin: { melanin: 0.5 }, hair: { style: 'curlycrop', type: 'curly', color: age > 60 ? 'gray' : 'black' } })), 0.46).map(([who, x, , z]) => [who, x, { shirt: '#f4c93a', trousers: '#27324f' }, z]), look: [null, 0.62, 0], mood: ['smile', 0.8] },
+  hair: { people: row([['long', 'straight', 'female', 0.12], ['crop', 'straight', 'male', 0.3], ['afro', 'coily', 'female', 0.8], ['sidepart', 'straight', 'male', 0.2], ['bob', 'straight', 'female', 0.25], ['curlytop', 'curly', 'male', 0.5], ['cornrows', 'coily', 'female', 0.7], ['quiff', 'wavy', 'male', 0.1], ['pixie', 'wavy', 'female', 0.35], ['coilfade', 'coily', 'male', 0.85]].map(([style, type, sex, melanin], i) => ({ seed: 60 + i, sex, age: 22 + i * 2, height: 1.72, skin: { melanin }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.3), look: [null, 0.98, 0], mood: ['smile', 0.7] },
+  skin: { people: row([[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'coilfade', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, height: 1.72, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type, loss: 'none', beard: 'none' } })), 0.45, 1), look: [null, 0.82, 0], mood: ['smile', 0.8] },
 }
-const FACES = [
-  { seed: 7, sex: 'female', height: 1.68, weight: 64 }, { seed: 118, sex: 'male', age: 68, origins: { africa: 1 }, hair: { style: 'coils', type: 'coily', color: 'gray' } }, { seed: 52, sex: 'female', age: 24, origins: { eastAsia: 1 }, hair: { style: 'bob', type: 'straight' } }, { seed: 91, sex: 'male', age: 36, origins: { americas: 1, europe: 1 }, hair: { style: 'curlytop', type: 'curly' } },
-]
-const AGES = [22, 45, 75].map((age) => ({ seed: 7, sex: 'female', height: 1.68, weight: 64, age, hair: { style: 'bob', type: 'straight' } }))
-const SKINS = [[0.03, 'europe', 'sidepart', 'straight'], [0.2, 'eastAsia', 'bob', 'straight'], [0.42, 'americas', 'crop', 'straight'], [0.68, 'westAsia', 'pixie', 'wavy'], [0.95, 'africa', 'coilfade', 'coily']].map(([melanin, origin, style, type], i) => ({ seed: 80 + i, age: 30, sex: i % 2 ? 'female' : 'male', skin: { melanin }, origins: { [origin]: 1 }, hair: { style, type } }))
-const TYPE: Record<string, string> = { long: 'straight', crop: 'straight', sidepart: 'straight', quiff: 'wavy', curlytop: 'curly', pixie: 'straight', curlycrop: 'curly', afro: 'coily', bob: 'straight', cornrows: 'coily' }
-const HAIR = ['long', 'crop', 'sidepart', 'quiff', 'curlytop', 'pixie', 'curlycrop', 'afro', 'bob', 'cornrows']
-
-/** Who may stand on the start: three of each kind to choose from, drawn into out/cover and never into the site. */
-const COVER = ([
-  ['female', 28, 'bob', 'straight', { eastAsia: 1 }, 0.3], ['male', 34, 'curlytop', 'curly', { africa: 1, europe: 1 }, 0.62], ['female', 61, 'pixie', 'wavy', { europe: 1 }, 0.06],
-  ['male', 42, 'sidepart', 'straight', { westAsia: 1 }, 0.38], ['female', 24, 'afro', 'coily', { africa: 1 }, 0.92], ['male', 53, 'crop', 'straight', { americas: 1 }, 0.5],
-] as const).flatMap(([sex, age, style, type, origins, melanin], kind) => [0, 1, 2].map((n) => ({ seed: 300 + kind * 10 + n, sex, age, origins, skin: { melanin }, hair: { style, type } })))
+/** Without these a browser guesses how the colors are written, and the film does not match its first picture and the page around it. */
+const COLOURS = 'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
+/** Seconds of each film, how tall its word is and where it begins. */
+const FILM: Record<string, { seconds: number; tall: number; top: number; moods?: [string, number][] }> = {
+  walk: { seconds: 6.6, tall: 0.62, top: 0.1 },
+  look: { seconds: 6, tall: 0.5, top: 0.08 },
+  feel: { seconds: 7.5, tall: 0.5, top: 0.08, moods: [['smile', 1], ['laugh', 0.9], ['doubt', 1], ['worry', 0.9], ['calm', 1]] },
+}
 
 try {
-  if (wanted.includes('cover')) {
-    const dir = join(import.meta.dirname, '../out/cover'), page = await open(480, 600)
-    mkdirSync(dir, { recursive: true })
-    for (const who of COVER) {
-      await page.evaluate(`STUDIO.head(${JSON.stringify(who)}, 18, 0.68)`)
-      for (const whole of [false, true]) {
-        await page.evaluate(`STUDIO.view(${whole})`)
-        await page.waitForTimeout(900)
-        await page.screenshot({ path: join(dir, `${who.seed}-${whole ? 'whole' : 'chest'}.png`) })
-      }
+  // everybody of the start: whole and at rest for the moment before they come alive, and their face for the row
+  if (wants('cast')) {
+    const whole = await open(420, 800, 2 * FINER), face = await open(450, 260, FINER)
+    const some = CAST.filter(({ id }) => wanted.includes(id))
+    for (const [i, star] of CAST.entries()) {
+      if (some.length && !some.includes(star)) continue
+      const { id } = star, figure = await whole.evaluate(`STUDIO.star(${i})`) as object
+      await whole.waitForTimeout(500)
+      webp(`cast-${id}.webp`, await cut(whole, true), 60, 1680 / 660, 50)
+      if (star === FIRST) writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
+      await face.evaluate(`STUDIO.face(${i})`)
+      const small = await cut(face, true)
+      webp(`face-${id}.webp`, small, 55, 2.5, 25)
+      // a phone has eight of them beside each other, each without the shoulders
+      webp(`face-${id}-narrow.webp`, small, 50, 2.5, 25, 450)
     }
-    writeFileSync(join(dir, 'people.json'), JSON.stringify(COVER, null, 1))
+    await whole.close()
+    await face.close()
+  }
+  // the picture of the README: rows of four, each in front of their own name
+  if (wants('people')) {
+    const page = await open(500, 640, 1.6 * FINER), rows: Buffer[] = [], across = CAST.length > 4 ? 4 : CAST.length
+    for (let from = 0; from < CAST.length; from += across) {
+      const row: Buffer[] = []
+      for (const [i, { color, character }] of CAST.slice(from, from + across).entries()) {
+        await page.evaluate(`STUDIO.portrait(${from + i}, ${JSON.stringify({ color, word: drawing(character.name!), tall: 0.52, top: 0.07 })})`)
+        row.push(await page.screenshot())
+      }
+      rows.push(beside(row))
+    }
+    const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), from = join(dir, 'a.png')
+    writeFileSync(from, stack(rows))
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', from, '-vf', `scale=iw/${FINER}:-1:flags=area`, '-q:v', '3', join(import.meta.dirname, '../docs/people.jpg')])
+    rmSync(dir, { recursive: true })
     await page.close()
   }
-  if (wants('first')) {
-    const page = await open(600, 660)
-    const figure = await page.evaluate('STUDIO.first()') as object
-    await page.waitForTimeout(800)
-    webp('first.webp', await cut(page), 90)
-    if (process.argv.includes('others')) for (const seed of [12, 21, 33, 5, 118, 52]) {
-      await page.evaluate(`STUDIO.other(${seed})`)
-      await page.waitForTimeout(900)
-      webp(`other-${seed}.webp`, await cut(page), 60)
+  // the film of the README, small enough for GitHub to show it
+  if (wants('reel')) {
+    const page = await open(960, 540, FINER), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 20, frames = Math.round(3 * 3.2 * FPS)
+    await page.evaluate(`STUDIO.reel(${JSON.stringify(CAST.slice(0, 3).map(({ color, character }) => ({ color, word: drawing(character.name!), tall: 0.82, top: 0.09 })))})`)
+    for (let i = 0; i < frames; i++) {
+      await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
+      writeFileSync(join(dir, `${String(i).padStart(4, '0')}-large.png`), await page.screenshot())
     }
-    writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-i', join(dir, '%04d-large.png'), '-vf', `scale=iw/${FINER}:-1:flags=area`, '-start_number', '0', join(dir, '%04d.png')])
+    // every picture is whole: the ones that only say what changed leave spots behind on clothes
+    execFileSync('img2webp', ['-loop', '0', '-kmin', '0', '-kmax', '1', '-lossy', '-q', '80', '-m', '6', '-d', String(1000 / FPS), ...Array.from({ length: frames }, (_, i) => join(dir, `${String(i).padStart(4, '0')}.png`)), '-o', join(import.meta.dirname, '../docs/film.webp')])
+    rmSync(dir, { recursive: true })
     await page.close()
   }
   if (wants('demo')) {
@@ -138,32 +169,34 @@ try {
     writeFileSync(join(import.meta.dirname, 'demo-figure.json'), `${JSON.stringify(await page.evaluate(`import('/site/bones.ts').then(({ bonesOf }) => bonesOf(PERSONVIEW.stage.scene, PERSONVIEW.stage.camera, document.querySelector('canvas'), ${JSON.stringify(FREE)}))`), null, 2)}\n`)
     await page.close()
   }
-  for (const [name, { size, people, look }] of Object.entries(SCENES)) if (wants(name)) {
-    const page = await open(...size)
-    await page.evaluate(`STUDIO.stand(${JSON.stringify(people)}, ${JSON.stringify(look)})`)
-    await page.waitForTimeout(2500)
-    webp(`${name}.webp`, await page.screenshot())
+  for (const { id, size: [width, height] } of RANGES) if (wants(id)) {
+    const page = await open(width / 2, height / 2, 2 * FINER), { people, look, mood } = POSTERS[id]
+    await page.evaluate(`STUDIO.stand(${JSON.stringify(people)}, ${JSON.stringify(look)}, ${JSON.stringify(mood)})`)
+    await page.waitForTimeout(500)
+    webp(`${id}.webp`, await cut(page), 76, FINER)
     await page.close()
   }
-  for (const [name, list, names] of [['face', FACES, [1, 2, 3, 4]], ['age', AGES, [22, 45, 75]], ['skin', SKINS, [1, 2, 3, 4, 5]], ['hair', HAIR.map((style, i) => ({ seed: 60 + i, hair: { style, type: TYPE[style] }, age: 22 + i * 2 })), HAIR]] as const) if (wants(name)) {
-    const page = await open(480, 600)
-    for (const [i, who] of list.entries()) {
-      await page.evaluate(`STUDIO.head(${JSON.stringify(who)}, ${name === 'hair' ? 34 : 18}, ${name === 'hair' ? 0.42 : 0.36})`)
-      await page.waitForTimeout(1500)
-      webp(`${name}-${names[i]}.webp`, await page.screenshot(), 80)
+  for (const { id, color, size, ...told } of FILMS) for (const lang of ['en', 'pt'] as const) if (wants(id) || wanted.includes(`${id}-${lang}`)) {
+    const { seconds, moods, ...place } = FILM[id], page = await open(size[0], size[1], FINER), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 30, frames = Math.round(seconds * FPS)
+    page.on('console', (m) => m.type() === 'log' && console.log(m.text()))
+    await page.evaluate(`STUDIO.film(${JSON.stringify(id)}, ${JSON.stringify({ color, word: drawing(told[lang].word), ...place })})`)
+    if (moods) for (const [mood, amount] of moods) {
+      // every mouth is fitted once before the film, and then again in a moment
+      await page.evaluate(`STUDIO.feel('${mood}', ${amount})`)
+      await page.waitForTimeout(1200)
     }
-    await page.close()
-  }
-  for (const [name, size, seconds] of [['walk', [960, 720], 4], ['look', [720, 720], 6]] as const) if (wants(name)) {
-    const page = await open(size[0], size[1], 1.5), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 30
-    await page.evaluate(`STUDIO.film(${JSON.stringify(name)})`)
     // every picture is asked for by its time, so the film is smooth however busy this computer is
-    for (let i = 0; i < seconds * FPS; i++) {
+    for (let i = 0; i < frames; i++) {
+      if (moods && i % Math.round(frames / moods.length) === 0) {
+        const [mood, amount] = moods[Math.min(moods.length - 1, Math.floor((i / frames) * moods.length))]
+        await page.evaluate(`STUDIO.feel('${mood}', ${amount})`)
+        await page.waitForTimeout(1200)
+      }
       await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
       writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), await page.screenshot())
     }
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-c:v', 'libx264', '-crf', '25', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', join(out, `${name}.mp4`)])
-    webp(`${name}.webp`, execFileSync('cat', [join(dir, '0000.png')], { maxBuffer: 1e8 }))
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-vf', `scale=iw/${FINER}:-1:flags=area:out_color_matrix=bt709:out_range=tv,${COLOURS}`, '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
+    webp(`${id}-${lang}.webp`, readFileSync(join(dir, '0000.png')), 82, FINER)
     rmSync(dir, { recursive: true })
     await page.close()
   }

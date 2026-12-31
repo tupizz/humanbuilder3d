@@ -61,7 +61,8 @@ export function site(): Plugin {
     config: (_, { command }) => ({
       appType: 'mpa',
       resolve: { alias: [{ find: /^humanbuilder3d\/early$/, replacement: join(root, 'src/early.ts') }, { find: /^humanbuilder3d\/three$/, replacement: join(root, 'src/three/index.ts') }, { find: /^humanbuilder3d$/, replacement: join(root, 'src/index.ts') }] },
-      ...(command === 'build' && { build: { rolldownOptions: { input: [...ids.keys()] } } }),
+      // a picture in the text of a page comes again with every visit
+      ...(command === 'build' && { build: { assetsInlineLimit: (file: string) => (file.endsWith('.webp') ? false : undefined), rolldownOptions: { input: [...ids.keys()] } } }),
     }),
     resolveId: (id) => (ids.has(id) ? id : undefined),
     load(id) {

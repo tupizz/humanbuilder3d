@@ -127,7 +127,7 @@ writeFileSync(join(out, 'package.json'), `${JSON.stringify({
   peerDependencies, peerDependenciesMeta, publishConfig,
 }, null, 2)}\n`)
 // the package has no docs folder, so its links lead to the repository
-writeFileSync(join(out, 'README.md'), readFileSync(join(root, 'README.md'), 'utf8').replace(/\]\((?!https?:|#)([^)]+)\)/g, (_, to: string) => `](https://github.com/tupizz/humanbuilder3d/${/\.(jpg|png)$/.test(to) ? 'raw' : 'blob'}/main/${to})`))
+writeFileSync(join(out, 'README.md'), readFileSync(join(root, 'README.md'), 'utf8').replace(/\]\((?!https?:|#)([^)]+)\)/g, (_, to: string) => `](https://github.com/tupizz/humanbuilder3d/${/\.(jpg|png|webp)$/.test(to) ? 'raw' : 'blob'}/main/${to})`))
 for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY.md']) copyFileSync(join(root, f), join(out, f))
 
 // ---- the terms of what others made: every text once by itself, and all in one file

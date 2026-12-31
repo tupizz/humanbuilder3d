@@ -26,14 +26,16 @@ Object.assign(window, { STEPS: steps })
 
 export function createMaking(hero: HTMLElement) {
   const style = getComputedStyle(hero), top = Number(style.getPropertyValue('--top')), feet = Number(style.getPropertyValue('--feet'))
-  const clip = hero.querySelector<HTMLElement>('.clip')!, image = clip.firstElementChild as HTMLElement, line = hero.querySelector<HTMLElement>('.line')!
+  // what rises: a window that comes up, and what is seen through it, which stays where it is
+  const moved = [...hero.querySelectorAll<HTMLElement>('.clip')].flatMap((clip): [HTMLElement, number][] => [[clip, 1], [clip.firstElementChild as HTMLElement, -1]]), line = hero.querySelector<HTMLElement>('.line')
+  if (line) moved.push([line, 1])
   let ended = false, reached = 0, heard = performance.now()
   const slide = (share: number, ms: number, course = 'cubic-bezier(0.2, 0.6, 0.3, 1)') => {
     if (calm.matches) return
     const at = (feet + (top - feet) * share) * 100
-    for (const [element, y] of [[clip, at], [image, -at], [line, at]] as const) {
+    for (const [element, way] of moved) {
       element.style.transition = ms ? `transform ${ms}ms ${course}, opacity 0.4s` : 'none'
-      element.style.transform = `translateY(${y}%)`
+      element.style.transform = `translateY(${at * way}%)`
     }
   }
   /** On toward the end of a part, of which `share` is done. */
@@ -42,7 +44,7 @@ export function createMaking(hero: HTMLElement) {
     slide(now + (to - now) * 0.94, LONG, slowing(Math.max(300, usual * (1 - share))))
   }
   slide(0, 0)
-  void clip.offsetWidth
+  void hero.offsetWidth
   go('files', 0)
   const said = hero.querySelector<HTMLElement>('.said')!
   said.textContent = said.dataset.making!
