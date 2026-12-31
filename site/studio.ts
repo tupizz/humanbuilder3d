@@ -8,6 +8,8 @@ import { FRAME, meet, PICTURE } from './home/scene.ts'
 import { between, lightOf, tonesOf } from './home/tones.ts'
 
 const studio = await createStudio(document.querySelector('canvas')!), { scene, camera, renderer } = studio
+// the studio stops at two pixels to one, and pictures are taken larger than they are shown
+renderer.setPixelRatio(devicePixelRatio)
 const people = await People.create({ renderer, camera })
 scene.add(people.object)
 let time: number | undefined, still = false

@@ -18,6 +18,8 @@ mkdirSync(out, { recursive: true })
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 await server.listen()
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--enable-gpu'] })
+/** Pictures of people are taken this many times larger than they are kept: hair in front of a light word shows it through in points otherwise. */
+const FINER = 2
 const open = async (width: number, height: number, scale = 2): Promise<Page> => {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
   page.on('pageerror', (e) => console.error('page:', e.message))
@@ -36,10 +38,12 @@ async function cut(page: Page): Promise<Buffer> {
   await page.evaluate('STUDIO.ground()')
   return Buffer.from(await page.evaluate(`STUDIO.cut(${JSON.stringify(dark)}, ${JSON.stringify(light)})`) as string, 'base64')
 }
-const webp = (name: string, png: Buffer, quality = 82) => {
+const webp = (name: string, png: Buffer, quality = 82, finer = 1) => {
   const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), from = join(dir, 'a.png')
   writeFileSync(from, png)
-  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', '-alpha_q', '95', from, '-o', join(out, name)])
+  // a PNG says its size in its first bytes
+  const smaller = finer > 1 ? ['-resize', ...[16, 20].map((at) => String(png.readUInt32BE(at) / finer))] : []
+  execFileSync('cwebp', ['-quiet', '-q', String(quality), '-m', '6', ...smaller, '-alpha_q', '95', from, '-o', join(out, name)])
   rmSync(dir, { recursive: true })
 }
 /** Pictures of one width, one under the other. */
@@ -103,21 +107,21 @@ const FILM: Record<string, { seconds: number; tall: number; top: number; moods?:
 try {
   // everybody of the start: whole and at rest for the moment before they come alive, and their face for the row
   if (wants('cast')) {
-    const whole = await open(420, 800), face = await open(450, 260, 1)
+    const whole = await open(420, 800, 2 * FINER), face = await open(450, 260, FINER)
     for (const [i, star] of CAST.entries()) {
       const id = idOf(star), figure = await whole.evaluate(`STUDIO.star(${i})`) as object
       await whole.waitForTimeout(500)
-      webp(`cast-${id}.webp`, await cut(whole), 80)
+      webp(`cast-${id}.webp`, await cut(whole), 80, FINER)
       if (!i) writeFileSync(join(import.meta.dirname, 'home/figure.json'), `${JSON.stringify(figure, null, 2)}\n`)
       await face.evaluate(`STUDIO.face(${i})`)
-      webp(`face-${id}.webp`, await cut(face), 78)
+      webp(`face-${id}.webp`, await cut(face), 78, FINER)
     }
     await whole.close()
     await face.close()
   }
   // the picture of the README: rows of four, each in front of their own name
   if (wants('people')) {
-    const page = await open(500, 640, 1.6), rows: Buffer[] = [], across = CAST.length > 4 ? 4 : CAST.length
+    const page = await open(500, 640, 1.6 * FINER), rows: Buffer[] = [], across = CAST.length > 4 ? 4 : CAST.length
     for (let from = 0; from < CAST.length; from += across) {
       const row: Buffer[] = []
       for (const [i, { color, character }] of CAST.slice(from, from + across).entries()) {
@@ -128,18 +132,19 @@ try {
     }
     const dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), from = join(dir, 'a.png')
     writeFileSync(from, stack(rows))
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', from, '-q:v', '3', join(import.meta.dirname, '../docs/people.jpg')])
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', from, '-vf', `scale=iw/${FINER}:-1:flags=area`, '-q:v', '3', join(import.meta.dirname, '../docs/people.jpg')])
     rmSync(dir, { recursive: true })
     await page.close()
   }
   // the film of the README, small enough for GitHub to show it
   if (wants('reel')) {
-    const page = await open(960, 540, 1), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 20, frames = Math.round(3 * 3.2 * FPS)
+    const page = await open(960, 540, FINER), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 20, frames = Math.round(3 * 3.2 * FPS)
     await page.evaluate(`STUDIO.reel(${JSON.stringify(CAST.slice(0, 3).map(({ color, character }) => ({ color, word: drawing(character.name), tall: 0.82, top: 0.09 })))})`)
     for (let i = 0; i < frames; i++) {
       await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
-      writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), await page.screenshot())
+      writeFileSync(join(dir, `${String(i).padStart(4, '0')}-large.png`), await page.screenshot())
     }
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-i', join(dir, '%04d-large.png'), '-vf', `scale=iw/${FINER}:-1:flags=area`, '-start_number', '0', join(dir, '%04d.png')])
     // every picture is whole: the ones that only say what changed leave spots behind on clothes
     execFileSync('img2webp', ['-loop', '0', '-kmin', '0', '-kmax', '1', '-lossy', '-q', '80', '-m', '6', '-d', String(1000 / FPS), ...Array.from({ length: frames }, (_, i) => join(dir, `${String(i).padStart(4, '0')}.png`)), '-o', join(import.meta.dirname, '../docs/film.webp')])
     rmSync(dir, { recursive: true })
@@ -156,14 +161,14 @@ try {
     await page.close()
   }
   for (const { id, size: [width, height] } of RANGES) if (wants(id)) {
-    const page = await open(width / 2, height / 2), { people, look, mood } = POSTERS[id]
+    const page = await open(width / 2, height / 2, 2 * FINER), { people, look, mood } = POSTERS[id]
     await page.evaluate(`STUDIO.stand(${JSON.stringify(people)}, ${JSON.stringify(look)}, ${JSON.stringify(mood)})`)
     await page.waitForTimeout(500)
-    webp(`${id}.webp`, await cut(page), 76)
+    webp(`${id}.webp`, await cut(page), 76, FINER)
     await page.close()
   }
   for (const { id, color, size, ...told } of FILMS) for (const lang of ['en', 'pt'] as const) if (wants(id) || wanted.includes(`${id}-${lang}`)) {
-    const { seconds, moods, ...place } = FILM[id], page = await open(size[0], size[1], 1), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 30, frames = Math.round(seconds * FPS)
+    const { seconds, moods, ...place } = FILM[id], page = await open(size[0], size[1], FINER), dir = mkdtempSync(join(import.meta.dirname, '../out/media-')), FPS = 30, frames = Math.round(seconds * FPS)
     page.on('console', (m) => m.type() === 'log' && console.log(m.text()))
     await page.evaluate(`STUDIO.film(${JSON.stringify(id)}, ${JSON.stringify({ color, word: drawing(told[lang].word), ...place })})`)
     if (moods) for (const [mood, amount] of moods) {
@@ -181,8 +186,8 @@ try {
       await page.evaluate(`STUDIO.at(${(i * 1000) / FPS})`)
       writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), await page.screenshot())
     }
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
-    webp(`${id}-${lang}.webp`, readFileSync(join(dir, '0000.png')))
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(dir, '%04d.png'), '-vf', `scale=iw/${FINER}:-1:flags=area`, '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, `${id}-${lang}.mp4`)])
+    webp(`${id}-${lang}.webp`, readFileSync(join(dir, '0000.png')), 82, FINER)
     rmSync(dir, { recursive: true })
     await page.close()
   }
