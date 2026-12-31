@@ -1,5 +1,5 @@
 /**
- * How far a hand that rests on something slides over it: node tools/life-slip.ts [hip|cross|face] [group] [seconds]
+ * How far a hand that rests on something slides over it: node tools/life-slip.ts [hip|face] [group] [seconds]
  * When the hand has come to rest, the place nearest to its palm of what it lies on, clothes or bare skin, is remembered, and the palm is followed as seen from there.
  */
 import { readFileSync } from 'node:fs'
@@ -23,7 +23,7 @@ import { outfitOf } from './worn.ts'
 
 const both = (way: Way): Pick<Hold, 'l' | 'r'> => ({ l: { ...free(), [way]: 1 }, r: { ...free(), [way]: 1 } })
 /** Every hold in which a hand rests on the body, kept for as long as somebody looks. */
-export const HOLDS: Record<string, Pick<Hold, 'l' | 'r'>> = { hip: both('hip'), cross: both('cross'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
+export const HOLDS: Record<string, Pick<Hold, 'l' | 'r'>> = { hip: both('hip'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
 /** seconds before a hand has surely come to rest, and between two looks */
 const SETTLED = 5, LOOK = 0.1
 /** points that make a place */

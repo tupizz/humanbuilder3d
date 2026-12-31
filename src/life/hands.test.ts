@@ -15,6 +15,7 @@ import { skinOf } from './skin.ts'
 import { version } from '../../tools/life-fits.ts'
 import { shaped } from '../../tools/people.ts'
 import { DIGITS } from '../body/learnedJoints.ts'
+import { inverse, rotate } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import { long, less } from './shape.ts'
 import { fit, WAYS, type Way } from './touch.ts'
@@ -78,7 +79,7 @@ test('whoever gets their hands first rests them first, without a jump', () => {
   expect(most).toBeLessThan(3.7 / 60)
 }, 180_000)
 
-const HOLDS: Record<string, [Way, Way]> = { hip: ['hip', 'hip'], cross: ['cross', 'cross'], face: ['face', 'cross'] }
+const HOLDS: Record<string, [Way, Way]> = { hip: ['hip', 'hip'], face: ['face', 'cross'] }
 /** millimetres that a hand goes in a sixtieth of a second at most: at rest, and on its way, where recorded hands go up to 1.6 m/s; and of a fist that a digit closes meanwhile, a whole one in a fifth of a second */
 const STILL = 2, WENT = 30, CLOSED = 1 / 12
 
@@ -92,9 +93,12 @@ test.each(Object.entries(HOLDS))('%s: what is learned of a body while its hands 
   try {
     const waiting = new Waiting([first], true, undefined, [before], here), [p] = waiting.people
     const now = () => {
-      const { position } = p.frame.world, chest = position[bone('spine_03')], { l, r } = p.frame.angles
+      const { position, rotation } = p.frame.world, { l, r } = p.frame.angles, from = (n: string, on: string) => less(position[bone(n)], position[bone(on)]), on = (n: string, on: string) => rotate(inverse(rotation[bone(on)]), from(n, on))
+      const at = SIDES.flatMap((s) => [`hand_${s}`, `middle_03_${s}`].map((n) => from(n, 'spine_03')))
       return {
-        at: SIDES.flatMap((s) => [`hand_${s}`, `middle_03_${s}`].map((n) => less(position[bone(n)], chest))),
+        at,
+        // the fingers at the chin go along with the head, and the wrist goes round them; the hand under the elbow goes with that arm
+        held: left === 'face' ? [on('middle_03_l', 'head'), on('hand_r', 'upperarm_l'), on('middle_03_r', 'upperarm_l')] : at,
         closed: [l!.arm!, r!.arm!].flatMap((arm) => DIGITS.map((d) => (arm.fist ?? 0) + (arm[d] ?? 0))),
       }
     }
@@ -108,9 +112,9 @@ test.each(Object.entries(HOLDS))('%s: what is learned of a body while its hands 
     for (let i = 0; i < 40 * 60 && back < 3 * 60; i++) {
       if (i === 60) p.life!.hands(FIT)
       waiting.step()
-      const is = now(), still = rests(), step = Math.max(...is.at.map((v, k) => long(less(v, was.at[k])) * 1000))
-      if (still && resting) seen.still = Math.max(seen.still, step)
-      else seen.went = Math.max(seen.went, step)
+      const is = now(), still = rests(), step = (of: 'at' | 'held') => Math.max(...is[of].map((v, k) => long(less(v, was[of][k])) * 1000))
+      if (still && resting) seen.still = Math.max(seen.still, step('held'))
+      else seen.went = Math.max(seen.went, step('at'))
       seen.closed = Math.max(seen.closed, ...is.closed.map((v, k) => Math.abs(v - was.closed[k])))
       if (i > 60 && !p.life!['wait'].holding) hung++
       if (hung && still) back++

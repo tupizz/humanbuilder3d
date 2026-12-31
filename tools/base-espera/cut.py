@@ -75,6 +75,24 @@ def candidates(rec, lively):
     return out
 
 
+def propped(pieces):
+    """Nobody folds their arms yet, and a chin with a hand under the elbow was only recorded out of folded arms and back to them: those pieces keep it and their trunk, head and weight, and before and after it both arms hang as in the middle of the pieces that hang."""
+    hanging = [p for p in pieces if p['from'] == p['to'] == 'hang' and all(way == '' for s in 'lr' for way, _ in p['holds'][s])]
+    still = {k: int(np.median(np.concatenate([p['curves'][KEYS.index(k)] for p in hanging]))) for k in KEYS if k[:2] in ('l ', 'r ')}
+    out = []
+    for p in pieces:
+        if 'crossed' not in (p['from'], p['to']):
+            out.append(p)
+            continue
+        ways = {s: [way for way, _ in p['holds'][s]] for s in 'lr'}
+        for s, o in (('l', 'r'), ('r', 'l')):
+            if ways[s] == ['cross', 'face', 'cross'] and ways[o] == ['cross']:
+                (_, up), (_, down) = p['holds'][s][1:]
+                holds = {s: [['', 0], ['face', up], ['', down]], o: [['', 0], ['cross', up], ['', down]]}
+                out.append({**p, 'from': 'hang', 'to': 'hang', 'holds': {k: holds[k] for k in 'lr'}, 'curves': [[still[k]] * len(c) if k in still else c for k, c in zip(KEYS, p['curves'])]})
+    return out
+
+
 def choose(found):
     kept = []
     ways = sorted({(c['from'], c['to']) for c in found})
@@ -109,8 +127,8 @@ if __name__ == '__main__':
     for c in kept:
         rows = [np.round(c['curves'][k][c['i']:c['j'] + 1:EVERY] * (100 if k in ('left', 'ahead') else 1)).astype(int).tolist() for k in KEYS]
         pieces.append({'from': c['from'], 'to': c['to'], 'lively': min(2, int(c['lively'] * 3)), 'holds': holds(c['names'], c['i'], c['j'], c['from'], c['to']), 'curves': rows})
-    # nobody has their hands behind the back or together in front yet: `docs/life.md` says why
-    pieces = [p for p in pieces if not {'behind', 'front'} & {p['from'], p['to'], *(way for s in 'lr' for way, _ in p['holds'][s])}]
+    # nobody has their hands behind the back, together in front or their arms folded yet: `docs/life.md` says why
+    pieces = propped([p for p in pieces if not {'behind', 'front'} & {p['from'], p['to'], *(way for s in 'lr' for way, _ in p['holds'][s])}])
     json.dump({'every': EVERY / RATE, 'keys': KEYS, 'pieces': pieces}, open(sys.argv[1] if len(sys.argv) > 1 else 'src/life/waits.json', 'w'), separators=(',', ':'))
     print(len(found), 'found,', len(kept), 'cut and', len(pieces), 'kept from', len({c['who'] for c in kept}), 'people,', round(sum(c['took'] for c in kept) / RATE), 's')
     for way in sorted({(c['from'], c['to']) for c in kept}):

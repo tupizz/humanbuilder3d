@@ -1,8 +1,8 @@
 /**
- * node tools/life-record.ts <wait|turn|hip|cross|face|beside> [group 0-7 or bodies] [seconds]
+ * node tools/life-record.ts <wait|turn|hip|face|beside> [group 0-7 or bodies] [seconds]
  *   wait     nothing happens
  *   turn     a ball rolls behind them after a second
- *   hip      everybody keeps both hands on the hips the whole time; arms folded with `cross`,
+ *   hip      everybody keeps both hands on the hips the whole time, or
  *            a hand at the chin over the other arm with `face`, both arms hanging with `beside`
  * `bodies` is a lean, an average and a heavy person instead of a group.
  * Judges the finished bodies in the clothes they wear and adds one line to out/life/records.jsonl: commit, group, seeds, seconds, what came out, and the command that gives the same again.
@@ -25,7 +25,7 @@ import { outfitOf, wear } from './worn.ts'
 const INTO = 3, OFF = 8
 const [kind = 'wait', group = '0', seconds = '20'] = process.argv.slice(2), SIDES = ['l', 'r'] as const
 const HELD: Record<string, Pick<Hold, 'l' | 'r'>> = {
-  ...Object.fromEntries((['hip', 'cross'] as const).map((w) => [w, { l: { ...free(), [w]: 1 }, r: { ...free(), [w]: 1 } }])),
+  hip: { l: { ...free(), hip: 1 }, r: { ...free(), hip: 1 } },
   face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } }, beside: { l: free(), r: free() },
 }
 if (!['wait', 'turn', ...Object.keys(HELD)].includes(kind)) throw new Error(`no scenario called ${kind}`)

@@ -9,7 +9,7 @@ const rui = await people.add({ seed: 8 }, { at: [0.6, 0, 0.2], facing: -0.3 })
 const group = await people.idle([ana, rui], { watch: ball }) // ball: an Object3D of yours
 ```
 
-They stand, shift their weight and fold their arms; when `ball` moves, each notices in their own time, looks, and turns if it goes behind them.
+They stand, shift their weight and put a hand on the hip or at the chin; when `ball` moves, each notices in their own time, looks, and turns if it goes behind them.
 `idle` resolves once everybody's hands are fitted to their body and clothes.
 
 | Option | What it is | Left out |
@@ -48,5 +48,5 @@ Speaking, sitting, pointing, walking to the object, a glance at the camera, choo
 
 - `Waiting` knows one ball. It has to take a list of places, in the space of `people.object`, and tell their speed over several ticks.
 - A group has to step once a tick inside `people.step`, in place of its members, with the mover each already has.
-- Leaving needs a soft way out, since the wait lies over the engine's pose. First test: `ana.do('walk')` with folded arms.
+- Leaving needs a soft way out, since the wait lies over the engine's pose. First test: `ana.do('walk')` with a hand at the chin.
 - 0.6 m is a guess: the groups that were measured stand 0.8 m apart or more.

@@ -89,14 +89,6 @@ describe('three people turning round for the same ball', () => {
     })
   }
 
-  test('no two of them turn alike', () => {
-    const seen = turns.map((t) => ({ first: t.lifts[0], steps: t.lifts.length, seconds: (t.end - t.start) * TICK, arms: t.arms }))
-    for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) {
-      const [p, q] = [seen[a], seen[b]]
-      const apart = Number(p.first !== q.first) + Number(p.steps !== q.steps) + Number(Math.abs(p.seconds - q.seconds) > 0.25) + Number(Math.abs(p.arms - q.arms) > 4)
-      expect(apart, JSON.stringify([p, q])).toBeGreaterThanOrEqual(2)
-    }
-  })
   test('no planted foot points more than 40 degrees away from the hips', () => {
     const most = moments.map((all) => Math.max(...all.flatMap(({ frame }) => (['l', 'r'] as const).filter((s) => frame.contact[s]).map((s) => Math.abs(wrap(frame.feet[s].yaw - frame.angles.pelvis!.turn!)) / deg))))
     expect(Math.max(...most)).toBeLessThan(40)

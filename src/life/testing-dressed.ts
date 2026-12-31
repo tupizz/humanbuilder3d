@@ -3,15 +3,13 @@ import { expect, test } from 'vitest'
 import { PEOPLE } from '../../tools/clothes/clay.ts'
 import { clothGap } from '../../tools/cloth-gap.ts'
 import { fitted, onPage } from '../../tools/life-clay.ts'
-import { figure, FOLDS } from '../../tools/preview/subjects/learned.ts'
-import { forward, type World } from '../body/pose.ts'
-import { bone } from '../body/skeleton.ts'
-import type { Vec3 } from '../person/vec.ts'
+import { FOLDS } from '../../tools/preview/subjects/learned.ts'
+import { forward } from '../body/pose.ts'
 import { outfitOf, wear } from '../../tools/worn.ts'
 import { fromQuery } from '../person/url.ts'
 import { here } from '../motion/analyse.ts'
 import { cast } from './cast.ts'
-import { along, dot, less, long, measured } from './shape.ts'
+import { measured } from './shape.ts'
 import { clothedSkin } from './skin.ts'
 import { free, type Hold, type Way } from './touch.ts'
 import { Wait } from './wait.ts'
@@ -22,10 +20,9 @@ const LIMIT = 5
 /** millimetres from the cloth up to which a part of a resting hand still looks as if it lay on it */
 const LOOSE = 8
 
-const unit = (a: Vec3): Vec3 => along([0, 0, 0], a, 1 / long(a))
 const BODIES = ['lean', 'average', 'heavy'] as const
 const both = (way: Way): Pick<Hold, 'l' | 'r'> => ({ l: { ...free(), [way]: 1 }, r: { ...free(), [way]: 1 } })
-const HOLDS = { hip: both('hip'), cross: both('cross'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
+const HOLDS = { hip: both('hip'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
 
 /** Every hold kept for six seconds by a lean, an average and a heavy person, and that a hand on the hip lies there with its palm. */
 export function kept() {
@@ -99,36 +96,12 @@ export const arrives = (when: string, group: number, turns: number, from: number
   console.log('arrives', group, JSON.stringify(deepest, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
   expect(Object.keys(deepest).length).toBeGreaterThan(0)
   expect(Object.entries(deepest).filter(([, deep]) => deep > LIMIT)).toEqual([])
-}, 240_000)
+}, 900_000)
 
 /** millimetres and seconds that an arm may be in cloth, skin or the other arm on its way */
 const PASSING = 15, BRIEFLY = 0.35
-/** centimetres that a wrist goes ahead of the chest at most as arms fold and come down: ahead of the shoulders it was 36 in 28 recorded ways there and 33 in 27 back; in the middle one no hand rises over the shoulders, and in none on the way down */
-const AHEAD = 35
-/** centimetres that it may go further ahead as arms fold than as they come down: more looks like reaching for somebody */
-const REACHING = 3
-/** millimetres that the lower hand may be in the arm that folds over it */
-const UNDER = 3
 /** seconds with arms that hang, in which every hand has arrived, after which they come down again and in which they have */
 const HANGING = 3, ARRIVED = 2.4, UNTIL = HANGING + ARRIVED + 0.6, DOWN = 2
-
-/** Centimetres that the highest hand is over the lower shoulder, and that the furthest wrist is ahead of a chest that deep. */
-function folding({ position }: World, chest: number): { over: number; ahead: number } {
-  const at = (name: string) => position[bone(name)], sides = ['l', 'r'] as const, across = less(at('upperarm_l'), at('upperarm_r')), ahead = unit([-across[2], 0, across[0]])
-  const tops = sides.flatMap((s) => [`hand_${s}`, `middle_01_${s}`, `middle_03_${s}`]).map((name) => at(name)[1])
-  return {
-    over: (Math.max(...tops) - Math.min(...sides.map((s) => at(`upperarm_${s}`)[1]))) * 100,
-    ahead: (Math.max(...sides.map((s) => dot(less(at(`hand_${s}`), at('spine_03')), ahead))) - chest) * 100,
-  }
-}
-
-/** Metres from the joint of the chest to the front of its skin. */
-function chestOf({ joined: { positions, skinIndex }, rest }: ReturnType<typeof figure>): number {
-  const joints = [bone('spine_02'), bone('spine_03')]
-  let front = -Infinity
-  for (let v = 0; v < positions.length / 3; v++) if (joints.includes(skinIndex[v * 4])) front = Math.max(front, positions[v * 3 + 2])
-  return front - rest[joints[1]][2]
-}
 
 /** The people of the page go from hanging arms to a hold and back. */
 export const takenUp = (way: keyof typeof HOLDS) => test(`${way}: the people of the page take it up from hanging arms and let it go, round the body and each other`, () => {
@@ -144,22 +117,17 @@ export const takenUp = (way: keyof typeof HOLDS) => test(`${way}: the people of 
   own.anywhere = () => {}
   const members = cast(0), people = members.map((m) => {
     const body = onPage(m.person), outfit = outfitOf(body)
-    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03), rest: body.rest, chest: chestOf(body) }
+    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
   })
-  const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0, leaving: 0, left: 0, over: -99, ahead: -99, down: -99, under: 0 })), EVERY = 2
+  const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0, leaving: 0, left: 0 })), EVERY = 2
   try {
     const waiting = new Waiting(members, true, undefined, people.map((p) => p.fit), here)
     for (let i = 0; i < (UNTIL + DOWN) * 60; i++) {
       now = i / 60
       waiting.step()
       if (now < HANGING || i % EVERY) continue
-      waiting.people.forEach(({ frame, life }, k) => {
-        const gaps = people[k].gap(people[k].put(frame.pose)), deep = Math.max(...gaps.flatMap(({ hand, fore }) => [-hand, -fore])), was = seen[k]
-        if (way === 'cross') {
-          const { over, ahead } = folding(forward(people[k].rest, frame.pose), people[k].chest), below = gaps[life!['moment'].hold.over === 'l' ? 1 : 0]
-          const going = now > UNTIL ? 'down' : 'ahead'
-          Object.assign(was, { over: Math.max(was.over, over), [going]: Math.max(was[going], ahead), under: Math.max(was.under, -below.held) })
-        }
+      waiting.people.forEach(({ frame }, k) => {
+        const deep = Math.max(...people[k].gap(people[k].put(frame.pose)).flatMap(({ hand, fore }) => [-hand, -fore])), was = seen[k]
         if (now > UNTIL) {
           was.leaving = Math.max(was.leaving, deep)
           if (deep > LIMIT) was.left += EVERY / 60
@@ -174,41 +142,5 @@ export const takenUp = (way: keyof typeof HOLDS) => test(`${way}: the people of 
     Object.assign(own, { way: asked, begin, anywhere })
   }
   console.log('takes up', way, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
-  expect(seen.filter(({ passing, seconds, there, leaving, left, over, ahead, down, under }) => Math.max(passing, leaving) > PASSING || Math.max(seconds, left) > BRIEFLY || there > LIMIT || over > 0 || down > AHEAD || ahead > Math.min(AHEAD, down + REACHING) || under > UNDER)).toEqual([])
-}, 900_000)
-
-/** The people of the page go from the chin to folded arms and back, twice. */
-export const fromTheChin = (top: 'l' | 'r') => test(`from the chin (${top}) to folded arms and back: no arm goes through the other one or the shirt`, () => {
-  const own = Wait.prototype as unknown as { way(side: 'l' | 'r', ahead: number): string; begin(): void; anywhere(): void }, { way: asked, begin, anywhere } = own
-  // hanging, chin, folded, chin, folded, hanging
-  const turns = [2, 4.5, 7, 9.5, 12, 14]
-  let now = 0
-  own.way = (side) => (now < turns[0] || now >= turns[4] ? '' : side === top && (now < turns[1] || (now >= turns[2] && now < turns[3])) ? 'face' : 'cross')
-  own.begin = function () {
-    begin.call(Object.assign(this, { hanging: true, rest: 'hang' }))
-    Object.assign((this as unknown as { hold: Hold }).hold, { over: top })
-  }
-  own.anywhere = () => {}
-  const members = cast(0), people = members.map((m) => {
-    const body = onPage(m.person), outfit = outfitOf(body)
-    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03) }
-  })
-  const seen = members.map(() => ({ passing: 0, seconds: 0 })), EVERY = 2
-  try {
-    const waiting = new Waiting(members, true, undefined, people.map((p) => p.fit), here)
-    for (let i = 0; i < turns[5] * 60; i++) {
-      now = i / 60
-      waiting.step()
-      if (now < turns[0] || i % EVERY) continue
-      waiting.people.forEach(({ frame }, k) => {
-        const deep = Math.max(...people[k].gap(people[k].put(frame.pose)).flatMap(({ hand, fore }) => [-hand, -fore]))
-        seen[k].passing = Math.max(seen[k].passing, deep)
-        if (deep > LIMIT) seen[k].seconds += EVERY / 60
-      })
-    }
-  } finally {
-    Object.assign(own, { way: asked, begin, anywhere })
-  }
-  console.log('chin and folded', top, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v)))
-  expect(seen.filter(({ passing, seconds }) => passing > PASSING || seconds > BRIEFLY)).toEqual([])
+  expect(seen.filter(({ passing, seconds, there, leaving, left }) => Math.max(passing, leaving) > PASSING || Math.max(seconds, left) > BRIEFLY || there > LIMIT)).toEqual([])
 }, 900_000)

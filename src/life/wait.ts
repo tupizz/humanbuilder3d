@@ -2,12 +2,12 @@
 import type { Arm } from '../body/joints.ts'
 import { createChance, deg, Soft, type Chance } from './chance.ts'
 import type { Side } from '../motion/mover.ts'
-import type { Person } from '../person/person.ts'
+import { clamp, type Person } from '../person/person.ts'
 import type { Upper } from './lay.ts'
 import { free, WAYS, type Hold, type Way } from './touch.ts'
 import waits from './waits.json' with { type: 'json' }
 
-export type Rest = 'hang' | 'crossed' | 'hips' | 'hip l' | 'hip r'
+export type Rest = 'hang' | 'hips' | 'hip l' | 'hip r'
 /** `lively`: from the calm, the middle or the restless third of the fifty people, 0 to 2. `holds`: what each hand lies on, nothing being '', and from which sample on */
 interface Piece { from: Rest; to: Rest; lively: number; holds: Record<Side, [Way | '', number][]>; curves: number[][] }
 interface Library { every: number; keys: string[]; pieces: Piece[] }
@@ -17,7 +17,7 @@ export interface Moment { left: number; ahead: number; hips: number; upper: Uppe
 const LIBRARY = waits as unknown as Library
 const SIDES = ['l', 'r'] as const
 const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
-const SAY: Record<Rest, string> = { hang: 'hanging', crossed: 'folded', hips: 'on the hips', 'hip l': 'on the left hip', 'hip r': 'on the right hip' }
+const SAY: Record<Rest, string> = { hang: 'hanging', hips: 'on the hips', 'hip l': 'on the left hip', 'hip r': 'on the right hip' }
 /** seconds a pose left behind takes to be forgotten: trunk and weight, and arms */
 const SETTLE = 1.6, ARMS = 1.1
 /** seconds the recorded arms are softened over */
@@ -37,10 +37,8 @@ const STAYS = [
   [0.7, 1.3, 1.8, 2.3, 3.1, 5, 7, 10, 14.4, 22.8, 60],
   [0.7, 1.1, 1.6, 2.2, 3.2, 4.8, 6.6, 9.6, 13.8, 24.9, 60],
 ]
-/** of folded arms, how far the one on top is there when the other sets out, and how far it still is when the other leaves */
-const LEADS = 0.2, LETS_GO = 0.95
-/** samples within which two hands leave together */
-const TOGETHER = 8
+/** how much longer than that they mean to be left, since the pieces bring changes of their own: with it 24 groups change as often as the recordings */
+const LONGER = 1.4
 /** how much less somebody likes to rest as the person beside them does */
 const SAME = 3
 /** degrees the trunk moves with one arm, half of what the recorded trunks do in such a change, which the pieces have already */
@@ -84,30 +82,9 @@ const wayAt = (piece: Piece, mirrored: boolean, side: Side, i: number): Way | ''
   return way
 }
 
-/**
- * The arm on top of folded arms is the one that goes last and leaves first. Which one a piece needs on top:
- * a side, nothing when it does not matter, and `false` when it needs both, or both hands at the face.
- */
-function onTop(piece: Piece, mirrored: boolean): Side | undefined | false {
-  const last = piece.curves[0].length - 1
-  let top: Side | undefined
-  for (let i = 0; i <= last; i++) {
-    const now = SIDES.map((s) => wayAt(piece, mirrored, s, i))
-    if (now[0] === 'face' && now[1] === 'face') return false
-    for (const s of SIDES) {
-      const crossed = (side: Side, at: number) => wayAt(piece, mirrored, side, Math.min(last, Math.max(0, at))) === 'cross'
-      if (crossed(s, i) || !crossed(other(s), i)) continue
-      // alone out of the fold for longer than the two would leave or come together
-      const leaves = i > 0 && crossed(s, i - 1) && crossed(other(s), i + TOGETHER), comes = i < last && crossed(s, i + 1) && crossed(other(s), i - TOGETHER)
-      if (!leaves && !comes) continue
-      if (top && top !== s) return false
-      top = s
-    }
-  }
-  return top
-}
-/** how much longer the arm on top takes to fold, since it goes round the other */
-const ROUNDABOUT = 1.3
+/** The side of the hand that goes to the chin: that arm is over the one that props it. */
+const chinOf = ({ holds }: Piece, mirrored: boolean) => SIDES.find((s) => holds[mirrored ? other(s) : s].some(([way]) => way === 'face'))
+
 /** seconds two hands need between them for one change, and seconds that make a place on the way a rest of its own */
 const CHANGE = 0.8, REST = 2.5
 /**
@@ -127,7 +104,6 @@ const halfway = (piece: Piece) => {
   return false
 }
 const PIECES = LIBRARY.pieces.filter((p) => !halfway(p))
-const TOPS = new Map(PIECES.map((p) => [p, [onTop(p, false), onTop(p, true)]]))
 
 export class Wait {
   rest: Rest = 'hang'
@@ -153,8 +129,6 @@ export class Wait {
   private dt = 1 / 60
   /** seconds a hand takes from one place to another: 0.7 to 0.9 in the middle of the recordings, more in the old (our choice) */
   private readonly travel: number
-  /** the arm this person puts on top when they fold them: nearly everybody always the same */
-  private readonly habit: Side
   private readonly hold: Hold = { l: free(), r: free(), over: 'l' }
   /** how fast the piece goes on: nearly not at all while somebody beside is moving and this person was about to */
   private readonly flow = new Soft(1, 0.6)
@@ -180,12 +154,9 @@ export class Wait {
     this.lively = this.old ? draw.range(0.05, 0.25) : draw.range(0.3, 0.85)
     const like = () => 0.35 + 1.3 * draw.next() ** 2
     const hip = like()
-    this.fond = { hang: 0.7 + like(), crossed: like(), hips: hip, 'hip l': hip * 0.7, 'hip r': hip * 0.7 }
+    this.fond = { hang: 0.7 + like(), hips: hip, 'hip l': hip * 0.7, 'hip r': hip * 0.7 }
     this.swap = mirror(library.keys)
     this.travel = draw.range(0.75, 0.95) + (this.old ? 0.2 : 0)
-    this.habit = this.hold.over = draw.chance(0.5) ? 'l' : 'r'
-    const starts = (['hang', 'hang', 'crossed'] as const).filter((r) => r === 'hang' || !beside.includes(r))
-    this.rest = starts[Math.floor(draw.next() * starts.length)]
     this.last = this.before = library.keys.map(() => 0)
     this.begin()
   }
@@ -245,7 +216,7 @@ export class Wait {
   /** How long both arms are left alone this time. */
   private long(): number {
     const row = STAYS[Math.min(2, Math.floor(this.lively * 3))], at = this.draw.range(0, 10), i = Math.min(9, Math.floor(at))
-    return row[i] + (row[i + 1] - row[i]) * (at - i)
+    return (row[i] + (row[i + 1] - row[i]) * (at - i)) * LONGER
   }
 
   private get length() {
@@ -272,14 +243,10 @@ export class Wait {
   /** `free`: only what leaves the hands alone. */
   private next(first = false, free = false): void {
     const { library, draw, rest, seen } = this
-    // with the arms joined, the one on top stays on top
-    const joined = SIDES.some((s) => this.hold[s].cross > 0)
     let best: { piece: Piece; mirrored: boolean } | undefined, top = -Infinity
     for (const piece of PIECES) for (const mirrored of [false, true]) {
       const from = mirrored ? turned(piece.from) : piece.from, to = mirrored ? turned(piece.to) : piece.to
       if (from !== rest || seen.includes(piece) || (free && !bare(piece)) || (this.hanging && !limp(piece))) continue
-      const over = TOPS.get(piece)![Number(mirrored)]
-      if (over === false || (over && !first && joined && over !== this.hold.over)) continue
       const same = this.beside.filter((r) => r === to).length * (to === 'hang' ? SAME / 4 : SAME)
       // how far the arms and the trunk would have to jump
       const jump = first ? 0 : library.keys.reduce((s, k, i) => s + ((this.value(piece, mirrored, i, 0) - this.last[i]) * (k === 'left' || / rot$/.test(k) ? 0.5 : 1)) ** 2, 0) ** 0.5
@@ -299,7 +266,7 @@ export class Wait {
     this.mirrored = best.mirrored
     this.from = rest
     this.rest = best.mirrored ? turned(best.piece.to) : best.piece.to
-    if (first || !joined) this.hold.over = TOPS.get(best.piece)![Number(best.mirrored)] || this.habit
+    this.hold.over = chinOf(best.piece, best.mirrored) ?? this.hold.over
     this.pace = draw.range(0.85, 1.08)
     this.time = 0
     seen.push(best.piece)
@@ -361,15 +328,12 @@ export class Wait {
 
   /** The hands on their way to what the piece has them lie on. */
   private reach(dt: number): void {
-    const { hold, travel } = this, under = other(hold.over), over = hold[hold.over], below = hold[under], ahead = travel / 2
+    const { hold, travel } = this, ahead = travel / 2
     for (const s of SIDES) for (const w of WAYS) {
       let to = Number(this.way(s, ahead) === w)
-      // to be folded, the arm on top is across first and the other comes in under it; that one stays until the one on top has let go
-      if (w === 'cross' && s === under && !below[w] && this.way(hold.over, ahead) === w && over[w] < LEADS) to = 0
-      if (w === 'cross' && s === under && !to && below[w] > 0.9 && over[w] > LETS_GO && this.way(hold.over, ahead) !== w) to = 1
       // a hand goes under an elbow once that arm is up
       if (w === 'cross' && !hold[s].cross && this.way(other(s), ahead) === 'face' && hold[other(s)].face < 0.6) to = 0
-      hold[s][w] = to ? Math.min(1, hold[s][w] + dt / (w === 'cross' && s === hold.over ? travel * ROUNDABOUT : travel)) : Math.max(0, hold[s][w] - dt / travel)
+      hold[s][w] = clamp(hold[s][w] + (to ? dt : -dt) / travel, 0, 1)
     }
   }
 }

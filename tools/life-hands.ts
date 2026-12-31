@@ -26,7 +26,7 @@ const fore = (f: Figure, s: string) => part(f.joined, indices, new RegExp(`^(low
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b), 60)
 
 /** What is seen of each hold: its name, the hold, the hand in the middle, from where. */
-const VIEWS = [['bracos cruzados', 'cross', 'l', -30, 6], ['mao de baixo', 'cross', 'r', 40, 6], ['apoiado', 'face', 'r', 25, -4], ['queixo', 'face', 'l', 20, 6], ['quadril', 'hip', 'l', 45, 6]] as const
+const VIEWS = [['apoiado', 'face', 'r', 25, -4], ['queixo', 'face', 'l', 20, 6], ['quadril', 'hip', 'l', 45, 6]] as const
 /** seconds after which every hand has long come to rest */
 const RESTS = 8
 

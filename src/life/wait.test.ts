@@ -30,17 +30,6 @@ const at = (f: Frame, name: string) => f.world.position[bone(name)] as Vec3
 const less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const bend = (f: Frame, s: 'l' | 'r') => f.angles[s]!.arm!.elbow! / deg
 
-/** Metres between the forearms where they cross, with a sign that changes only when one goes through the other. */
-function over(f: Frame): number | undefined {
-  const a = at(f, 'lowerarm_l'), c = at(f, 'lowerarm_r'), u = less(at(f, 'hand_l'), a), v = less(at(f, 'hand_r'), c), w = less(c, a)
-  const n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], size = Math.hypot(...n)
-  if (size < 1e-4) return undefined
-  const cross = (p: Vec3, q: Vec3) => ((p[1] * q[2] - p[2] * q[1]) * n[0] + (p[2] * q[0] - p[0] * q[2]) * n[1] + (p[0] * q[1] - p[1] * q[0]) * n[2]) / size ** 2
-  const s = cross(w, v), t = cross(w, u)
-  if (s < 0.1 || s > 0.95 || t < 0.1 || t > 0.95) return undefined
-  return -(w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / size
-}
-
 describe.each([0, 1, 2])('three people of group %i', (number) => {
   const fits = cast(number).map((m) => hands(m.person)), waiting = new Waiting(cast(number), true, undefined, fits, here)
   const seen: Frame[][] = waiting.people.map(() => [])
@@ -61,22 +50,6 @@ describe.each([0, 1, 2])('three people of group %i', (number) => {
   test('no two of them lift a foot at the same moment', () => {
     const lifts = seen.map((frames) => frames.flatMap((f, i) => (i && (['l', 'r'] as const).some((s) => frames[i - 1].contact[s] && !f.contact[s]) ? [i / 60] : [])))
     for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) for (const x of lifts[a]) for (const y of lifts[b]) expect(Math.abs(x - y)).toBeGreaterThan(0.4)
-  })
-  test('folded forearms do not pass through each other', () => {
-    const thin: number[] = []
-    for (const frames of seen) {
-      let before: number | undefined
-      for (const f of frames) {
-        const now = over(f)
-        // on the other side a tick later, both times clearly crossed
-        if (before !== undefined && now !== undefined) expect(before * now > 0 || Math.abs(before - now) < 0.004).toBe(true)
-        if (now !== undefined) thin.push(Math.abs(now))
-        before = now
-      }
-    }
-    // a forearm is 7 cm thick; soft on soft they come closer for a moment
-    const close = thin.filter((v) => v < 0.045).length / Math.max(1, thin.length)
-    expect(close, `closest ${Math.min(...thin)}`).toBeLessThan(0.05)
   })
   test('no hand goes through trunk or hips on its way', () => {
     seen.forEach((frames, k) => {
