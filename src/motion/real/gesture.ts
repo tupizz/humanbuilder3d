@@ -217,7 +217,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
     }
   }
   let previous: Partial<Record<Side, Arm>> = {}
-  const rng = createRng(seed, 'gesture.takes'), clock = createRng(76, 'gesture.turn')
+  const rng = createRng(seed, 'gesture.takes'), clock = createRng(request.action === 'talk' && request.turn === undefined ? seed : 76, 'gesture.turn')
   const bag: Take[] = []
   let last: Take | undefined
   function next() {
@@ -236,6 +236,14 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   const cue = measured ? gaze : 0, delay = cue + (point?.headLead ?? 0)
   return {
     turnBeyond,
+    get started() { return !!side || walking },
+    update(next: Request) {
+      if (next.action !== request.action) return false
+      if (next.action === 'wave' && request.action === 'wave' && (next.side ?? 'r') !== (request.side ?? 'r')) return false
+      if (next.action === 'talk' && request.action === 'talk' && next.turn !== request.turn) return false
+      request = next
+      return true
+    },
     get take() { return active() ? take?.id ?? 'point' : undefined },
     get done() { return released >= releaseTime },
     get finished() { return released >= releaseTime && (!walking || settling >= 1) },
@@ -282,9 +290,11 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
       }
       const t = elapsed - delay
       if (request.action === 'point') {
-        const p = request.to()
-        target = target ? lerp(target, p, 1 - Math.exp(-12 * dt)) : p
-        side ??= rotate(inverse(base.world.rotation[bone('spine_03')]), sub(target, base.com))[0] >= 0 ? 'l' : 'r'
+        if (released < 0) {
+          const p = request.to()
+          target = target ? lerp(target, p, 1 - Math.exp(-12 * dt)) : [...p]
+        }
+        side ??= rotate(inverse(base.world.rotation[bone('spine_03')]), sub(target!, base.com))[0] >= 0 ? 'l' : 'r'
       } else side = request.action === 'wave' ? request.side ?? 'r' : take!.side
       const fade = released < 0 ? 1 : 1 - gentle(released / releaseTime)
       const weight = (lag: number) => fade * (point ? point.progress((t - lag) / point.rise) :

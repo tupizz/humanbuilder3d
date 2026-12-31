@@ -174,9 +174,9 @@ export class Mind {
   }
 
   /** An order whose curves cannot be had ends the job with the reason, and leaves nobody walking on. */
-  private tell(c: Command): void {
+  private tell(c: Command, route = false): void {
     const { mover } = this
-    const comes = mover.command(c)
+    const comes = route ? mover.steer(c) : mover.command(c)
     if (!comes) return
     this.coming++
     comes.finally(() => this.coming--).catch((why: Error) => {
@@ -243,6 +243,13 @@ export class Mind {
         const read = track(to)
         if (how.heading !== undefined) throw new TypeError('Give `to` or `heading`, not both.')
         return (finish, fail) => {
+          // A wave inherits this route. Its steering and arrival must not end the wave.
+          const say = (c: Command) => this.tell(c, this.job?.action === 'wave')
+          const arrive = (why?: string) => {
+            if (this.job?.action === 'wave') this.job.follow = undefined
+            else if (why) fail(why)
+            else finish()
+          }
           let phase: 'stand' | 'turn' | 'go' | 'stop' = 'stand', top = how.speed ?? 0, tries = 0, asked = 0, since = 0, idle = 0, calm = CALM, spot = read()
           const [still, each] = COASTS
           const turn = (way: number) => { phase = 'turn'; asked = way; since = 0; say({ action: 'stop' }); say({ action: 'turn', heading: way }) }
@@ -253,9 +260,9 @@ export class Mind {
             const way = heading(goal), aside = Math.abs(wrap(way - facing)), down = contact.l && contact.r, stands = state === 'stand' && down
             // whoever takes something, puts it down or comes up again is at work, and not stuck
             idle = state === 'stand' && speed < RESTS && far > MISSED && !this.coming ? idle + 1 : 0
-            if (idle > STUCK) return say({ action: 'stop' }), fail(`They did not get to [${goal.map((v) => v.toFixed(2)).join(', ')}].`)
+            if (idle > STUCK) return say({ action: 'stop' }), arrive(`They did not get to [${goal.map((v) => v.toFixed(2)).join(', ')}].`)
             if (phase === 'stop') {
-              if (down && speed < RESTS && calm >= CALM && (far < MISSED || tries >= TRIES)) return finish()
+              if (down && speed < RESTS && calm >= CALM && (far < MISSED || tries >= TRIES)) return arrive()
               if (!stands || speed >= RESTS || far < MISSED) return
               tries++
               phase = 'stand'
@@ -291,7 +298,8 @@ export class Mind {
         number(how.width, 'width', 0, 1)
         number(how.speed, 'speed', 0.2, 2.5)
         if (how.side !== undefined && how.side !== 'left' && how.side !== 'right') throw new TypeError('Choose the left or right hand.')
-        return () => { say({ action, width: how.width, speed: how.speed, side: how.side === 'left' ? 'l' : 'r' }); return undefined }
+        const follow = how.speed === undefined && (this.job?.action === 'walk' || this.job?.action === 'wave') ? this.job.follow : undefined
+        return () => { say({ action, width: how.width, speed: how.speed, side: how.side === 'left' ? 'l' : 'r' }); return follow }
       }
       case 'talk':
         if (how.turn !== undefined && how.turn !== 0 && how.turn !== 1) throw new TypeError('Choose turn 0 or 1.')

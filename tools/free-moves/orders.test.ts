@@ -148,3 +148,14 @@ test('a conversation source with only speaking takes leaves the listener at rest
   idle.command({ action: 'stop' })
   for (let i = 0; i < 100; i++) expect(listener.advance(1 / 60).pose).toEqual(idle.advance(1 / 60).pose)
 })
+
+test('a wave keeps the walk asked for even before its first step and while the source loads', async () => {
+  for (const preload of ['wave', 'walk', undefined] as const) {
+    const { shared } = from()
+    if (preload) await shared.bring(preload)
+    const one = move(rig, p, shared)
+    await Promise.all([one.command({ action: 'walk', speed: 1.45 }), one.command({ action: 'wave' })])
+    for (let i = 0; i < 225; i++) one.advance(1 / 60)
+    expect.soft(one.current.com[2], String(preload)).toBeGreaterThan(3)
+  }
+})

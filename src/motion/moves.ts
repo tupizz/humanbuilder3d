@@ -55,6 +55,8 @@ export interface Moving {
   readonly told: Told
   /** A promise only when curves have to come first: it ends when the order is obeyed or a newer one took its place, and rejects when they cannot be had. */
   command(c: Command): Promise<void> | undefined
+  /** Directions from an ongoing walk to a destination. A greeting can share that walk. */
+  steer(c: Command): Promise<void> | undefined
   /**
    * Takes `thing` from the floor before the feet, or on to a shoulder when it is before the belly already. Somebody on their way stops first. Its place is written into it from then
    * on, for whoever draws it. `side` is the shoulder or the hand. The answer goes from `thinks`, while it is worked out, to `goes` and to `done` when they have it; `refused` comes
@@ -136,6 +138,7 @@ class Someone implements Moving {
   private readonly rest: Mover
   private people?: People
   /** the order that waits for the curves of walking, and the way to face */
+  private walking = false
   private wanted?: Command
   private turned?: Command
   private facing?: number
@@ -197,9 +200,14 @@ class Someone implements Moving {
       // what is known without the curves is said at once: too heavy, or on the stairs
       const now = ask(this.people)
       if (now.state === 'refused') return now
-      this.release()
-      if (this.from.known?.Doing) return now
+      if (this.from.known?.Doing) {
+        this.walking = false
+        this.release()
+        return now
+      }
     }
+    this.walking = false
+    this.release()
     const is: Wish = { state: 'thinks' }, mine = (this.asked = { is })
     this.wanted = undefined
     this.from.bring('crouch').then(() => {
@@ -229,7 +237,7 @@ class Someone implements Moving {
     this.pending = undefined
     if (this.play) {
       this.play.stop()
-      this.leaving.push(this.play)
+      if (this.play.started) this.leaving.push(this.play)
       this.play = undefined
     }
   }
@@ -239,8 +247,6 @@ class Someone implements Moving {
     const { seed, age } = this.person
     const play = player(this.rig, seed, file.pieces, c, file.point, headFollows(seed, Math.max(0, age - 40) / 40))
     this.begin()
-    if (c.action === 'wave' && c.speed !== undefined) this.people!.command({ action: 'walk', speed: c.speed })
-    else if (c.action !== 'wave' || this.current.state !== 'walk') this.people!.command({ action: 'stop' })
     if (c.action === 'point') {
       const [x, , z] = c.to(), f = this.current
       const heading = Math.atan2(x - f.com[0], z - f.com[2])
@@ -261,12 +267,24 @@ class Someone implements Moving {
     }
   }
   command(c: Command) {
-    this.release()
     if (c.action === 'wave' || c.action === 'talk' || c.action === 'point') {
       this.drops()
-      this.wanted = undefined
-      return this.from.known?.gestures[c.action] ? void this.start(c) : this.load(c)
+      const updating = this.play?.update(c)
+      // A stride can still look like a walk after a stop, a crouch or a lift.
+      // Keep the requested pace, including when the first step has yet to start.
+      let step: Promise<void> | undefined
+      if (c.action === 'wave' && c.speed !== undefined) step = this.steer({ action: 'walk', speed: c.speed })
+      else if (!updating && (c.action !== 'wave' || !this.walking)) this.steer({ action: 'stop' })
+      if (updating) return step
+      this.release()
+      const ready = this.from.known?.gestures[c.action] ? void this.start(c) : this.load(c)
+      return step ? Promise.all([step, ready]).then(() => {}) : ready
     }
+    this.release()
+    return this.steer(c)
+  }
+  steer(c: Command) {
+    this.walking = c.action === 'walk'
     if (c.action !== 'turn') this.drops()
     if (this.people) return this.people.command(c)
     if (c.action === 'stop') return void (this.wanted = undefined)

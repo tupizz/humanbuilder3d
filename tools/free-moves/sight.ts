@@ -33,7 +33,7 @@ export function fingertip({ joined, rest }: Figure, side: Side) {
   return (positions: Float32Array) => at(positions, vertex)
 }
 
-function viewer({ rest, person }: Figure) {
+export function viewer({ rest, person }: Pick<Figure, 'rest' | 'person'>) {
   const pivot = rest[head]
   const gaze = createGaze(person.seed, { pivot, eyes: [rest[bone('eye_l')], rest[bone('eye_r')]] }, Math.max(0, person.age - 40) / 40)
   return (pose: Pose, to?: Vec3) => {
