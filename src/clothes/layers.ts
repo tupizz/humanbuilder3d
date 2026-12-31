@@ -1,9 +1,9 @@
-/** What each layer covers is decided once on the reference body, before any skin or fabric is sent to the renderer. */
+/** Sock cuts are shared. A boot worn against bare skin covers a different part of each shin. */
 import { LAST_SHAPE, level, SHOE_VERTICES } from '../body/shoe.ts'
 import { cut, rings, whole, type Pattern } from './cut.ts'
 import { at, sew, smooth, under, type Body } from './drape.ts'
 import { fair, spaceEvenly } from './edges.ts'
-import { footwear, type Layer } from './footwear.ts'
+import { footwear, shaftHeight, type Layer } from './footwear.ts'
 import type { Style } from './style.ts'
 
 export interface Layers {
@@ -26,9 +26,18 @@ export function layers({ joined, rest }: Body, style: Style): Layers {
     const hose = cut(region, (a) => a.reduce((s, [v, w]) => s + w * (p[v * 3 + 1] - from(v)), 0))
     pattern = cut(hose, (a) => top - a.reduce((s, [v, w]) => s + w * p[v * 3 + 1], 0))
   }
-  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - 0.009 : boot ? shaft - 0.008 : 0)
+  const covered = (v: number) => v >= first ? style.shoe !== 'plain' : p[v * 3 + 1] < (sock ? top - 0.009 : boot && !style.short ? shaft - 0.008 : 0)
   const hidden = Uint8Array.from({ length: indices.length / 3 }, (_, t) => +(covered(indices[3 * t]) && covered(indices[3 * t + 1]) && covered(indices[3 * t + 2])))
   return { style, sock: pattern, hidden }
+}
+
+export function layerMask({ style, sock, hidden }: Layers, { joined, rest }: Body) {
+  if (style.shoe !== 'boot' || !style.short || sock) return hidden
+  const { positions, indices } = joined
+  const left = shaftHeight(positions, rest, 1, true) - 0.015
+  const right = shaftHeight(positions, rest, -1, true) - 0.015
+  const inside = (v: number) => positions[v * 3 + 1] < (positions[v * 3] > 0 ? left : right)
+  return hidden.map((h, t) => h || +(inside(indices[3 * t]) && inside(indices[3 * t + 1]) && inside(indices[3 * t + 2])))
 }
 
 function stockings(pattern: Pattern, body: Body, style: Style): Layer {

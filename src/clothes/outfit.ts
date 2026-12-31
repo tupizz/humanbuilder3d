@@ -8,7 +8,7 @@ import type { Vec3 } from '../person/vec.ts'
 import { ARM, at, everyShare, smooth, type Body, type Garment } from './drape.ts'
 import type { Layer } from './footwear.ts'
 import { lapFit, restOnLap, shortsFall } from './bend.ts'
-import { dressLayers, type Layers } from './layers.ts'
+import { dressLayers, layerMask, type Layers } from './layers.ts'
 import { unroll, type Live, type Relief } from './relief.ts'
 import { balls, bent, clear, flexed, gathered, hung, lifted, onLap, raised, resting, rider, taut, tucked, yielding, atOnce, type Ball } from './ride.ts'
 import { drapeShirt, shirtPattern, type Shirt, type Tee } from './shirt.ts'
@@ -53,7 +53,8 @@ export function outfit(cut: Cut, joined: JoinedPerson, measures: Measures): Outf
   for (let i = 1; i < shirt.outer * 3; i += 3) top = Math.max(top, shirt.positions[i])
   for (let i = 1; i < trousers.outer * 3; i += 3) low = Math.min(low, trousers.positions[i])
   const layers = cut.layers ? dressLayers(cut.layers, body) : []
-  return { layers, long: cut.shirt.long, shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [(cut.short ?? cut.snug) ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden: shirt.hidden.map((h, t) => h | trousers.hidden[t] | (cut.layers?.hidden[t] ?? 0)), neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1], rest: body.rest }
+  const covered = cut.layers && layerMask(cut.layers, body)
+  return { layers, long: cut.shirt.long, shirt, trousers, relief: unroll(shirt.folds, hem, top), ankle: [(cut.short ?? cut.snug) ? -9 : low, foot[2], foot[0]], worn: trousers.indices.filter((_, i) => !under[(i / 3) | 0]), hidden: shirt.hidden.map((h, t) => h | trousers.hidden[t] | (covered?.[t] ?? 0)), neck: cut.shirt.edge.neck, hips: body.rest[at('thigh_l')][1], rest: body.rest }
 }
 
 /** How far the shin leans over the foot, about 0.16 for one who stands. */

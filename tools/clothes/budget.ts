@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import type { SkinnedMesh } from 'three/webgpu'
 import { MARK } from '../../src/body/skin.ts'
 import { SHOE_VERTICES } from '../../src/body/shoe.ts'
-import { dressLayers } from '../../src/clothes/layers.ts'
+import { dressLayers, layerMask } from '../../src/clothes/layers.ts'
 import { loadClothLevels } from '../../src/clothes/levels.ts'
 import { patterns } from '../../src/clothes/middle.ts'
 import { outfit } from '../../src/clothes/outfit.ts'
@@ -26,9 +26,9 @@ for (const id of process.argv[2]?.split(',').map(Number) ?? bodies.map((_, i) =>
   for (const start of [0, 9, 18, 27]) {
     const worn = outfit(design(styleOf(sample(id, start).clothes)), body, measures)
     for (const j of outfits.slice(start, start + 9).keys()) {
-      const style = styleOf(sample(id, start + j).clothes), extras = design(style).layers
+      const style = styleOf(sample(id, start + j).clothes), extras = design(style).layers, mask = extras && layerMask(extras, fitting)
       const layers = extras ? dressLayers(extras, fitting) : []
-      const hidden = worn.hidden.map((h, t) => h | plan.hidden[t] | (extras?.hidden[t] ?? 0))
+      const hidden = worn.hidden.map((h, t) => h | plan.hidden[t] | (mask?.[t] ?? 0))
       const bare = skinMesh(body, mark.map((m) => m === MARK.shirt || m === MARK.shorts ? MARK.body : m), measures, folds, scale, {}, levels.map((l) => l.body), [], hidden)
       bare.mesh.geometry.deleteAttribute('uv')
       const dressed = clothe(bare, { ...worn, layers, hidden }, body, measures, undefined, undefined, levels)

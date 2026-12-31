@@ -9,7 +9,7 @@ import { MARK } from '../../src/body/skin.ts'
 import { separate, underShorts } from '../../src/clothes/bend.ts'
 import { at, everyShare } from '../../src/clothes/drape.ts'
 import { legOpening, neckFold } from '../../src/clothes/finish.ts'
-import { dressLayers } from '../../src/clothes/layers.ts'
+import { dressLayers, layerMask } from '../../src/clothes/layers.ts'
 import { closeShirt, layerLevels, loadClothLevels } from '../../src/clothes/levels.ts'
 import { patterns } from '../../src/clothes/middle.ts'
 import { fitter, learning, moving } from '../../src/clothes/moves.ts'
@@ -70,8 +70,8 @@ function measure(id: number) {
     })
     const low = indices(worn.worn, (t) => worn.worn[3 * t] < trousers.outer && worn.worn[3 * t + 1] < trousers.outer && worn.worn[3 * t + 2] < trousers.outer)
     const pairs = outfits.slice(start, start + 9).map((_, j) => {
-      const style = styleOf(sample(id, start + j).clothes), extras = design(style).layers
-      const leg = indices(body.indices, (t) => !hidden[t] && !extras?.hidden[t] && mark[t] !== MARK.hidden && body.indices[t * 3] < data.count && body.positions[3 * body.indices[t * 3] + 1] < knee)
+      const style = styleOf(sample(id, start + j).clothes), extras = design(style).layers, mask = extras && layerMask(extras, fitting)
+      const leg = indices(body.indices, (t) => !hidden[t] && !mask?.[t] && mark[t] !== MARK.hidden && body.indices[t * 3] < data.count && body.positions[3 * body.indices[t * 3] + 1] < knee)
       const layers = extras ? dressLayers(extras, fitting).map((l) => {
         const list = layerLevels(l)[0]
         // Only the upper covers the foot. Ignore the lining, laces and underside of the sole.

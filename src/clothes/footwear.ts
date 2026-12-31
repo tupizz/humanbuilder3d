@@ -23,6 +23,15 @@ type Point = [x: number, y: number, z: number, shin: number]
 const mix = (a: number, b: number, w: number) => a + (b - a) * w
 const between = (a: Point, b: Point, w: number) => a.map((v, k) => mix(v, b[k], w)) as Point
 
+// Each shaft is sized from the same last as its upper, including on a
+// wearer whose foot length and leg length vary in opposite directions.
+export function shaftHeight(skin: Float32Array, rest: Vec3[], side: number, short: boolean) {
+  const { sole, ring, toe } = LAST_SHAPE
+  const heel = (skin.length / 3 - (side > 0 ? 2 : 1) * SHOE_VERTICES + sole * ring) * 3 + 2
+  const size = (skin[heel + toe * 3] - skin[heel]) / 0.275
+  return rest[at(side > 0 ? 'foot_l' : 'foot_r')][1] + (short ? 0.106 : 0.048) * size
+}
+
 /** The boot runs under a long trouser leg. Only the lower part of its shaft can show there. */
 export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: boolean, short: boolean): Layer {
   const positions: number[] = [], bones: number[] = [], weights: number[] = [], trims: number[] = [], lists: number[][] = [[], [], []]
@@ -46,7 +55,7 @@ export function footwear({ positions: skin }: JoinedPerson, rest: Vec3[], boot: 
     }
     // Work from the actual shoe on this foot. Keep the sole at the same ground contact as the foot solver.
     const around = ring
-    const ankle = rest[foot], height = ankle[1] + (short ? 0.106 : 0.048) * size
+    const ankle = rest[foot], height = shaftHeight(skin, rest, side, short)
     // Fit the top to the actual calf. A shoe opening projected upwards gapes behind the leg.
     const section: number[] = []
     if (boot) for (let v = 0; v < skin.length - 6 * SHOE_VERTICES; v += 3) {
