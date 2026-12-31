@@ -46,6 +46,7 @@ button:has(>svg:only-child) { padding: 0 }
 button:disabled { cursor: default; opacity: .38 }
 button:enabled:active { transform: scale(.96) }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.builder:focus { outline: none }
 .bar { padding: 6px 10px 6px var(--pad); display: flex; align-items: center; gap: 2px; color: white; overflow: auto; scrollbar-width: none }
 .bar :focus-visible { outline-color: currentColor }
 .bar button { background: transparent; flex-shrink: 0 }

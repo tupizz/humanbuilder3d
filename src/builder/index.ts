@@ -64,9 +64,12 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   const root = element('div', 'builder'), header = element('div', 'bar'), stage = element('div', 'stage')
   root.lang = language === 'en' ? 'en' : 'pt-BR'
   root.dir = 'ltr'
+  root.tabIndex = -1
+  const focus = () => root.focus({ preventScroll: true })
   const canvas = element('canvas')
   canvas.setAttribute('aria-label', say('3D preview'))
   canvas.setAttribute('role', 'img')
+  canvas.onpointerdown = focus
   const loading = element('div', 'loading', say('Loading'))
   loading.setAttribute('role', 'status')
   stage.append(canvas, loading)
@@ -137,8 +140,13 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
 
   function end() {
     edits.end()
+    historyButtons()
+  }
+  function historyButtons() {
+    const active = shadow.activeElement
     undo.disabled = !edits.canUndo
     redo.disabled = !edits.canRedo
+    if ((active === undo && undo.disabled) || (active === redo && redo.disabled)) focus()
   }
   function publish(before: Character, group?: string) {
     const next = current()
@@ -146,8 +154,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     if (group !== 'name') name.value = next.name ?? ''
     if (group) fields.update()
     else fields.refresh()
-    undo.disabled = !edits.canUndo
-    redo.disabled = !edits.canRedo
+    historyButtons()
     options.loading?.remove()
     view.change(before, next)
     options.onChange?.(structuredClone(next))

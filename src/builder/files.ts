@@ -28,20 +28,23 @@ export function files(root: HTMLElement, editor: HTMLElement, { key, current, sa
   input.hidden = sheet.hidden = status.hidden = true
   status.setAttribute('role', 'status')
   let timer: number | undefined, reader: FileReader | undefined, gone = false
+  const focused = () => (root.getRootNode() as ShadowRoot).activeElement
   const close = () => {
+    const inside = focused()
     sheet.hidden = true
     editor.hidden = false
     trigger.setAttribute('aria-expanded', 'false')
-    trigger.focus({ preventScroll: true })
+    if (inside) trigger.focus({ preventScroll: true })
     body.replaceChildren()
   }
   const cancel = button(say('Close'), close, 'close', false)
   const show = (...nodes: HTMLElement[]) => {
+    const inside = focused()
     body.replaceChildren(...nodes)
     sheet.hidden = false
     editor.hidden = true
     trigger.setAttribute('aria-expanded', 'true')
-    cancel.focus({ preventScroll: true })
+    if (inside) cancel.focus({ preventScroll: true })
   }
   const error = (why: unknown) => {
     if (gone) return
