@@ -1093,7 +1093,7 @@ export class People {
     this.clear.watch(solved, dt, this.frame.speed)
     if (laden) look.hands = laden.hold(solved, this.middle(solved), this.source === this.walking ? this.walking.frame().heading : this.facing(), dt)
     if (look.hands) {
-      solved = this.doing!.grip(solved, look.hands)
+      solved = this.doing!.grip(solved, look.hands, this.frame.pose, dt)
     }
     const left = look.hands?.l, right = look.hands?.r
     const kneeSupport = Math.max(left?.over ? left.weight : 0, right?.over ? right.weight : 0)
