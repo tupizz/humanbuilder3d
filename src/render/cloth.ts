@@ -517,8 +517,8 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     laid ??= new Float32Array(cloth.length)
     laid.set(cloth)
     foldNeck(cloth, pose)
-    opening?.(cloth.subarray(first))
     const world = forward(measures.rest as Vec3[], pose), matrices = skinMatrices(measures.rest as Vec3[], world)
+    opening?.(cloth.subarray(first), world.position as Vec3[])
     split?.(cloth.subarray(first), world.position as Vec3[], matrices)
     for (let i = 0; i < cloth.length; i++) moved[i] = cloth[i] - base[i]
     live.set(creased(world.position as Vec3[]))

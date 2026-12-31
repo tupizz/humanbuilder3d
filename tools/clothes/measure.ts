@@ -117,7 +117,7 @@ function measure(id: number) {
         if (process.env.FORK) console.log('fork', id, name, frame, fork.mm, fork.where)
       }
       const over = ruler(top), below = ruler(legs)
-      const padded = start % 18 === 0 ? ruler({ ...legs, paired: true, positions: points(opening(buffer.slice(first)), trousers.skinIndex, trousers.skinWeight) }) : below
+      const padded = start % 18 === 0 ? ruler({ ...legs, paired: true, positions: points(opening(buffer.slice(first), world.position as Vec3[]), trousers.skinIndex, trousers.skinWeight) }) : below
       const pantsLeg = start % 18 === 0 ? ruler({ ...legs, paired: true }) : below
       const face = { positions: head, rest: shape.worn.positions, indices: neckIndex }
       const trim = { ...top, indices: fullShirt }

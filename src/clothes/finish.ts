@@ -1,4 +1,5 @@
 /** The learned poses do not include head motion. The ribbed fold yields to the chin after the rest of the shirt has settled. */
+import type { Vec3 } from '../person/vec.ts'
 import type { Pose } from '../body/pose.ts'
 import { mul, rotate } from '../body/quat.ts'
 import { at, smooth } from './drape.ts'
@@ -45,15 +46,35 @@ export function neckFold({ shirt, long, rest }: Outfit) {
 /** A padded tongue and counter take more room than the original low shoe. Let the trouser leg out at the hem. */
 export function legOpening({ trousers, rest, ankle }: Outfit) {
   const extra = new Float32Array(trousers.positions.length), p = trousers.positions
+  const inside = new Float32Array(p.length / 3)
+  const leftFoot = at('foot_l'), rightFoot = at('foot_r'), leftKnee = at('calf_l'), rightKnee = at('calf_r')
+  function distance(a: Vec3, b: Vec3, c: Vec3) {
+    const x = c[0] - b[0], y = c[1] - b[1], z = c[2] - b[2]
+    const u = a[0] - b[0], v = a[1] - b[1], w = a[2] - b[2]
+    const t = Math.min(1, Math.max(0, (x * u + y * v + z * w) / (x * x + y * y + z * z)))
+    return Math.hypot(u - t * x, v - t * y, w - t * z)
+  }
   for (let v = 0; v < p.length; v += 3) {
     if (p[v + 1] > ankle[0] + 0.4) continue
     const axis = rest[at(p[v] > 0 ? 'foot_l' : 'foot_r')], x = p[v] - axis[0], z = p[v + 2] - axis[2]
     const ease = smooth(ankle[0] + 0.4, ankle[0] + 0.025, p[v + 1]) / (Math.hypot(x, z) || 1)
+    if (x * p[v] < 0) {
+      const h = p[v + 1] - ankle[0]
+      inside[v / 3] = Math.sign(p[v]) * Math.min(1, Math.abs(x) / 0.045) * smooth(0.36, 0.26, h) * (0.009 + 0.008 * smooth(0.054, 0.107, h))
+    }
     extra[v] = x * ease * 0.011
     extra[v + 2] = z * ease * (z > 0 ? 0.03 : 0.011)
   }
-  return (leg: Float32Array) => {
+  return (leg: Float32Array, joints?: Vec3[]) => {
     for (let i = 0; i < leg.length; i++) leg[i] += extra[i]
+    if (joints) {
+      // The loose inner panels flatten when one ankle passes the other
+      // shin. Leave the front, the outside and the standing fit unchanged.
+      const a = joints[leftFoot], b = joints[rightFoot]
+      const gap = Math.min(distance(a, b, joints[rightKnee]), distance(b, a, joints[leftKnee]))
+      const pass = smooth(0.225, 0.16, gap) * smooth(0.01, 0.065, Math.hypot(a[1] - b[1], a[2] - b[2]))
+      if (pass) for (let i = 0; i < inside.length; i++) leg[i * 3] += inside[i] * pass
+    }
     return leg
   }
 }
