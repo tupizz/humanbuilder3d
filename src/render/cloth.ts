@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { atan, attribute, faceDirection, float, Fn, mix, normalView, normalViewGeometry, positionView, smoothstep, step, texture, uniform, vec2 } from 'three/tsl'
 import { copied, forward, skinMatrices, type Pose } from '../body/pose.ts'
+import { garmentLevels } from '../clothes/levels.ts'
 import type { Garment } from '../clothes/drape.ts'
 import { BENDING, facing, fitter, moving, partOf, type Moves, type Part } from '../clothes/moves.ts'
 import { creased, tailoring, type Outfit } from '../clothes/outfit.ts'
@@ -221,7 +222,8 @@ export interface Clothed extends SkinMesh {
 export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measures: Measures, colors = { shirt: SHIRTS[0], trousers: TROUSERS[0] }, before?: Tailored, levels: Onto[] = []): Clothed {
   const wear = before?.wardrobe ?? wardrobe(colors), { live, materials } = wear
   wear.cut(worn)
-  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton, levels.map((l) => l.shirt)), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton, levels.map((l) => l.trousers))
+  const maps = garmentLevels(worn, levels)
+  const { skeleton } = body.mesh, shirt = sheet(worn.shirt, worn.shirt.indices, materials[0], skeleton, maps.shirt), trousers = sheet(worn.trousers, worn.worn, materials[1], skeleton, maps.trousers)
   // the body may be reshaped in place later on, and the clothes were cut for this one
   const cutFor = { joined: { ...joined, positions: joined.positions.slice(), normals: joined.normals.slice() }, measures: { ...measures, rest: measures.rest?.map((p) => [...p]) } as Measures }
   let fit: ReturnType<typeof fitter> | undefined
@@ -265,6 +267,7 @@ export function clothe(body: SkinMesh, worn: Outfit, joined: JoinedPerson, measu
     }
   }
   // the same cloth on another body moves as it did until it has learnt better
+  if (before && before.cut.length !== lay.length) before = undefined
   if (before?.moves) {
     borrowed = true
     learn({ ...before.moves, mean: before.moves.mean.map((v, i) => v + lay[i] - before.cut[i]) })

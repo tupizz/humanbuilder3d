@@ -5,13 +5,15 @@
 import type { CurveFile } from '../motion/moves.ts'
 import type { Range } from '../person/person.ts'
 
+export const LONG = 'turtleneck', SHORT = 'shorts', LOW = 'ankle', HIGH = 'knee', TRAINER = 'sneakers', BOOT = 'boots'
+
 /** Garments by the place of the body they take. One place has one garment, and a place without any takes none yet. */
 export const PIECES = {
-  top: { tshirt: 'A T-shirt.', turtleneck: 'A folded collar and long sleeves.' },
+  top: { tshirt: 'A T-shirt.', [LONG]: 'A folded collar and long sleeves.' },
   over: {},
-  bottom: { trousers: 'Long trousers.', shorts: 'Shorts ending above the knee.' },
-  socks: { ankle: 'Ankle socks.', knee: 'Socks ending below the knee.' },
-  shoes: { shoes: 'Closed shoes.', sneakers: 'Low lace-up sneakers.', boots: 'Lace-up boots.' },
+  bottom: { trousers: 'Long trousers.', [SHORT]: 'Shorts ending above the knee.' },
+  socks: { [LOW]: 'Ankle socks.', [HIGH]: 'Socks ending below the knee.' },
+  shoes: { shoes: 'Closed shoes.', [TRAINER]: 'Low lace-up sneakers.', [BOOT]: 'Lace-up boots.' },
 } as const satisfies Record<string, Record<string, string>>
 
 export const PATTERNS = ['stripes', 'plaid', 'blocks'] as const
