@@ -36,7 +36,8 @@ const ON_SHOULDER = 0.8
 const SHORTEST = 25
 /** how often the wrist is placed again for the way the hand really turned */
 const ROUNDS = 4
-const DRAPED = BONES.flatMap((name, i) => /^(index|middle|ring|pinky)_0/.test(name) ? [i] : [])
+const drapedBones = (side: Side) => BONES.flatMap((name, i) => /^(index|middle|ring|pinky)_0/.test(name) && name.endsWith('_' + side) ? [i] : [])
+const DRAPED = { l: drapedBones('l'), r: drapedBones('r') }
 
 /** Who does it, and how they stand as they begin. */
 export interface Doer { age: number; odd: number; calm: number; lead: number; prints: Record<Side, Stand>; heading: number; level: number; walk: Gait; ease: { body: Body; feet: Record<Side, Stand>; free: Side }; body: Body; leg: number; shape: FootShape; worn?: Worn; lifts: Lifts }
@@ -205,12 +206,13 @@ export class Doing {
 
   /** While the knee straightens, contact can move from one phalanx to the next
    * in a tick. Once the feet take over, leave from the last actual bend. */
-  easeFingers(solved: Solved, previous: Pose, dt: number, leaving: Pose | undefined, elapsed: number): Solved {
+  easeFingers(solved: Solved, previous: Pose, dt: number, leaving: Pose | undefined, elapsed: number, hands?: Partial<Record<Side, Hold>>): Solved {
     const release = smooth(elapsed / 0.2)
     if (leaving && release === 1) return solved
     const { pose } = solved, limit = 270 * deg * dt, threshold = Math.cos(limit / 2)
     let changed = false
-    for (const k of DRAPED) {
+    // When picking up a small object only the free hand rests on a knee.
+    for (const side of SIDES) if (leaving || hands?.[side]?.over) for (const k of DRAPED[side]) {
       const from = previous.rotations[k], goal = pose.rotations[k]
       const to = leaving ? turned(leaving.rotations[k], goal, release) : goal
       const dot = Math.abs(from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3])

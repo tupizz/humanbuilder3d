@@ -1095,8 +1095,8 @@ export class People {
     if (look.hands) {
       solved = this.doing!.grip(solved, look.hands)
     }
-    if (this.fromKnees || this.acting?.piece.kind === 'crouch')
-      solved = this.doing!.easeFingers(solved, this.frame.pose, dt, this.fromKnees, this.t)
+    if (this.fromKnees || look.hands?.l?.over || look.hands?.r?.over)
+      solved = this.doing!.easeFingers(solved, this.frame.pose, dt, this.fromKnees, this.t, look.hands)
     // what comes next takes the arms over from where they are, not from where they would hang; the tick in which a hand comes or goes is no jump of its arm, only another way to tell it
     for (const s of SIDES) {
       const holds = !!look.hands?.[s]?.weight, changes = holds !== this.holds[s]
