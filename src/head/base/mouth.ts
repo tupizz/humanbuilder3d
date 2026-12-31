@@ -30,7 +30,7 @@ type Row = 'upper' | 'lower'
 interface Tooth { points: number[]; /** where along the row, metres to the left, and how far forward, on the average head */ x: number; z: number }
 interface Drawn { indices: Uint32Array; along?: Float32Array; canines?: number[][]; premolars?: number[][]; /** the points of each tooth as they are drawn, and what has become of each point of the model */ made?: number[][]; now?: number[]; /** makes the points of these triangles from those of the model */ from?: Matrix }
 /** What is the same in every mouth. */
-interface Plan { teeth: Record<Row, Tooth[]>; drawn: Record<Inner, Drawn>; lowGum: Uint8Array; /** the skin over each row, and the red of its lip */ skins: Record<Row, { outer: Uint32Array; lips: Uint32Array }>; lining: number[]; rim: number[]; /** the wall behind the edge of each lip: which of the lining, how much it listens, and how far it stays off that edge */ shelf: { i: number; v: number; low: boolean; much: number; under: number }[]; points: Uint32Array; /** where the edge of the gum meets a tooth: the point of the gum, the row, its tooth, and which of the points drawn it is */ hem: { gum: number; row: Row; own: number[]; point: number }[]; liningNear: number[][]; /** points and middles of edges, as pairs of places in the gums and in the lining, -1 for what does not go in */ gumEdges: Uint16Array; liningEdges: Int32Array }
+interface Plan { teeth: Record<Row, Tooth[]>; drawn: Record<Inner, Drawn>; lowGum: Uint8Array; /** the skin over each row, and the red of its lip */ skins: Record<Row, { outer: Uint32Array; lips: Uint32Array }>; lining: number[]; rim: number[]; /** the wall behind the edge of each lip: which of the lining, how much it listens, and how far it stays off that edge */ shelf: { i: number; v: number; low: boolean; much: number; under: number }[]; points: Uint32Array; /** where the edge of the gum meets a tooth: the point of the gum, the row, its tooth, and which of the points drawn it is */ hem: { gum: number; row: Row; own: number[]; point: number }[]; /** the neighbours of each point of the lining, and how far off they are */ liningNear: [number, number][][]; /** points and middles of edges, as pairs of places in the gums and in the lining, -1 for what does not go in */ gumEdges: Uint16Array; liningEdges: Int32Array }
 const plans = new WeakMap<Base, Plan>()
 /** How far behind the edge of a lip its wall stays out of sight, metres along the skin. */
 const SHELF = 0.011
@@ -132,7 +132,7 @@ function planOf(base: Base): Plan {
     gumEdges: Uint16Array.from([...Array.from(gums.vertices, (_, i) => [i, i]), ...edgesOf(gums.indices)].flat()),
     liningEdges: Int32Array.from([...lining.map((v) => [v, v]), ...edgesOf(skin.indices, (a, b) => inside.has(a) || inside.has(b))].flatMap(([a, b]) => [a, b, place.get(a) ?? -1, place.get(b) ?? -1])),
     rim, shelf, points: Uint32Array.from(used), 
-    liningNear: lining.map((v) => around[v].filter((w) => inside.has(w))),
+    liningNear: lining.map((v) => around[v].filter((w) => inside.has(w)).map((w) => [place.get(w)!, Math.hypot(...[0, 1, 2].map((k) => at('skin', v, k) - at('skin', w, k)))])),
     hem, drawn: { ...drawn, gums: { indices: gums.indices }, tongue: { indices: surfaces.tongue.indices } },
   }
   plans.set(base, made)
@@ -358,14 +358,25 @@ function yieldTogether(row: Float32Array, rowBy: Float32Array, teeth: Tooth[], g
   for (const i of own) gumsBy.set(at(gums[i * 3], gums[i * 3 + 1], gums[i * 3 + 2]), i * 3)
 }
 
-/** Where a point has gone in, those around it go along most of the way: no dents, and none comes back out. */
-function spread(by: Float32Array, near: number[][]): void {
-  for (let pass = 0; pass < 6; pass++) {
-    const was = by.slice(), size = (v: number) => Math.hypot(was[v * 3], was[v * 3 + 1], was[v * 3 + 2])
+/** How much less a neighbour goes in, for each metre that it is away. */
+const SLOPE = 0.3
+/** Where a point has gone in, those around it go along, a little less with each step: no dents and no steps, and none comes back out. */
+function spread(by: Float32Array, near: [number, number][][]): void {
+  const size = Float32Array.from(near, (_, v) => Math.hypot(by[v * 3], by[v * 3 + 1], by[v * 3 + 2])), least = size.slice(), line = [...near.keys()].filter((v) => size[v] > 0)
+  for (const v of line) for (const [w, far] of near[v]) {
+    const long = size[v] - SLOPE * far
+    if (long <= size[w] + 1e-6) continue
+    for (let k = 0; k < 3; k++) by[w * 3 + k] = (by[v * 3 + k] * long) / size[v]
+    size[w] = long
+    line.push(w)
+  }
+  // then they are evened out, and each keeps at least what it needs
+  for (let pass = 0; pass < 4; pass++) {
+    const was = by.slice()
     near.forEach((around, v) => {
-      if (!around.length) return
-      const mean = [0, 1, 2].map((k) => around.reduce((sum, w) => sum + was[w * 3 + k], 0) / around.length)
-      if (Math.hypot(...mean) > size(v)) by.set(mean, v * 3)
+      if (!around.length || !size[v]) return
+      const mean = [0, 1, 2].map((k) => (was[v * 3 + k] + around.reduce((sum, [w]) => sum + was[w * 3 + k], 0) / around.length) / 2), long = Math.hypot(...mean)
+      if (long > 0) by.set(mean.map((m) => m * Math.max(1, least[v] / long)), v * 3)
     })
   }
 }
