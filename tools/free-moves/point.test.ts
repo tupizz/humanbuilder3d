@@ -27,7 +27,7 @@ const gaze = headFollows(subject.seed), waits = Math.ceil(gaze * 60)
 
 test('a single point file contains either an aggregate or a calibrated presentation', () => {
   expect(readGesture('point', file).point).toEqual(point)
-  for (const part of [{ eyeError: fixed(-1) }, { chestLine: null }, { chestLine: { min: 60, max: 1, slope: 1, intercept: 0 } },
+  for (const part of [{ index: { up: 2 } }, { eyeError: fixed(-1) }, { chestLine: null }, { chestLine: { min: 60, max: 1, slope: 1, intercept: 0 } },
     { chestLine: { min: 1, max: 30, slope: NaN, intercept: 0 } }, { headLead: [1, 0, 2] }, { fall: [1, 2] }, { clearance: fixed(-1) },
     { elbow: fixed(NaN) }, { chest: undefined }, { rise: fixed(0) }, { headShare: fixed(1.5) },
     { curve: [fixed(0), fixed(0.8)] }, { curve: [fixed(0), fixed(0.8), fixed(0.2), fixed(1)] },

@@ -151,5 +151,9 @@ export function summary(trials: { person: string; measures: Measures }[]): Point
       intercept: Number(line(0).toFixed(2)), slope: Number((line(1) - line(0)).toFixed(4)),
     },
     eyeError: of(m => m.elbow < FOLDED ? m.fromEye : undefined, 1),
+    index: {
+      up: of(m => m.elbow < FOLDED ? m.fingerUp : undefined, 1)[1],
+      out: of(m => m.elbow < FOLDED ? m.fingerOut : undefined, 1)[1],
+    },
   }
 }

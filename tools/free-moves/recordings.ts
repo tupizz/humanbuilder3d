@@ -73,8 +73,9 @@ function reaching({ column, hand, rise, head, elbow = 0 }: Reach) {
   }
   // Put the fingertip two degrees below the line from the glasses to the target.
   const side = hand[0], offset = 2 * Math.PI / 180
-  header.push('CYCLOPS_X', 'CYCLOPS_Y', 'CYCLOPS_Z', ...['X', 'Y', 'Z'].map(k => `${side}H_${side}IndexTip ${k}`))
-  for (const row of rows) row.push(0, 0, 1500, goal[2] / 3, goal[0] / 3, 1500 - 2000 / 3 * Math.tan(offset))
+  header.push('CYCLOPS_X', 'CYCLOPS_Y', 'CYCLOPS_Z', ...['IndexTip', 'HandIn'].flatMap(n => ['X', 'Y', 'Z'].map(k => `${side}H_${side}${n} ${k}`)))
+  const height = 1500 - 2000 / 3 * Math.tan(offset)
+  for (const row of rows) row.push(0, 0, 1500, goal[2] / 3, goal[0] / 3, height, goal[2] / 4, goal[0] / 4, height)
   const phase = (a: number, b: number) => [Math.round(a * 100), Math.round(b * 100)]
   return {
     text: [header.join(), ...rows.map(r => r.join())].join('\n'),

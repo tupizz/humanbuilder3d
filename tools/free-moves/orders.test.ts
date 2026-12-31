@@ -45,8 +45,8 @@ test('point uses world coordinates even after placing someone, then gives the ga
   const mind = new Mind(p, m, { at: [3, 1, 2], facing: Math.PI / 2 }, shared)
   const to: Vec3 = [7, 2.2, 0], job = mind.do('point', { to })
   expect(mind.pointing).toEqual(to)
-  const at = ticks(mind, 90), tip = at[bone('index_03_l')], start = at[bone('index_01_l')]
-  expect(dot(normalize(sub(tip, start)), normalize(sub(mind.inside(to), tip)))).toBeGreaterThan(Math.cos(5 * Math.PI / 180))
+  const at = ticks(mind, 90), tip = at[bone('index_03_l')], start = at[bone('eye_l')]
+  expect(dot(normalize(sub(tip, start)), normalize(sub(mind.inside(to), start)))).toBeGreaterThan(Math.cos(5 * Math.PI / 180))
   const stop = mind.do('stop', {})
   expect(job.status).toBe('interrupted')
   expect(mind.pointing).toBeUndefined()

@@ -71,4 +71,5 @@ test('a recording that is not the one we checked is refused', () => {
 test('the exported fit tracks the two distinct columns, with level chests and a two-degree miss', () => {
   expect(point.point!.chestLine).toEqual({ min: 35, max: 70, intercept: 0, slope: 0 })
   expect(point.point!.eyeError).toEqual([2, 2, 2])
+  expect(point.point!.index).toEqual({ up: -1, out: 0 })
 })

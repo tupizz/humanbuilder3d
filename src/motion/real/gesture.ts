@@ -1,7 +1,7 @@
 /** Source-independent upper body player. Capture is unconfirmed for the Rocketbox takes.
  * The stride and the supporting feet remain those of the engine. All angles go through joints.ts. */
 import { localRotations, LIMITS, type Arm, type Trunk } from '../../body/joints.ts'
-import { forward } from '../../body/pose.ts'
+import { forward, type World } from '../../body/pose.ts'
 import { axisAngle, between, inverse, mul, rotate, ry } from '../../body/quat.ts'
 import { bone, BONES } from '../../body/skeleton.ts'
 import { BODY_TABLE } from '../../person/bodyTable.ts'
@@ -114,6 +114,48 @@ function alongFinger(wrist: Vec3, knuckle: Vec3, forward: Vec3, target: Vec3) {
   return between(normalize(add(across, scale(forward, along))), normalize(target))
 }
 
+function turnWrist(s: Side, arm: Arm, world: World, correction: ReturnType<typeof between>) {
+  const wrist = wristAngles(s, world.rotation[bone('lowerarm_' + s)], mul(correction, world.rotation[bone('hand_' + s)]))
+  for (const k of ['wrist', 'deviation', 'pronation'] as const) arm[k] = bound(k, wrist[k])
+}
+
+/** Intersect the line of sight with the sphere swept out by the fingertip.
+ * The distance is set by the person's elbow bend, not by the distant target. */
+function sight(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, first: World,
+  { miss, up, out }: NonNullable<PointPlan['sight']>) {
+  const sign = s === 'l' ? 1 : -1
+  const eye = base.world.position[bone('eye_' + s)]
+  const [x, y, z] = sub(to, eye), yaw = Math.atan2(x, z), pitch = Math.atan2(y, Math.hypot(x, z))
+  const direction = (a: number, b: number): Vec3 => [Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)]
+  // Bath reports the magnitude of the miss. Keep the target visible above the fingertip.
+  // When looking up the gaze overlay lifts the eyes. Fade that margin from the
+  // typical onset of head pitch (8 degrees) to the upward eye limit (24).
+  const line = direction(yaw, pitch - miss * deg * (1 - smooth((pitch / deg - 8) / 16)))
+  // Median index orientation relative to the target in the straight reaches.
+  const finger = direction(yaw + sign * out * deg, pitch + up * deg)
+  const chest = inverse(base.world.rotation[bone('spine_03')])
+  const elevation = (v: Vec3) => Math.atan2(v[2], -v[1])
+  const opening = (v: Vec3) => Math.asin(clamp(sign * v[0], -1, 1))
+  arm.wrist = arm.deviation = arm.pronation = 0
+  for (let i = 0; i < 4; i++) {
+    const world = i ? put(rig, base, { [s]: arm }, 1, reach).world : first
+    const at = (k: string) => world.position[bone(k + '_' + s)]
+    const shoulder = at('upperarm'), v = sub(shoulder, eye), along = dot(line, v)
+    // Same distal length estimate as the hand contact solver.
+    const tip = add(at('index_03'), scale(sub(at('index_03'), at('index_02')), 0.8))
+    const radius = distance(tip, shoulder)
+    const far = along + Math.sqrt(Math.max(0, radius ** 2 - dot(v, v) + along ** 2))
+    const want = rotate(chest, normalize(sub(scale(line, far), v)))
+    const actual = rotate(chest, normalize(sub(tip, shoulder)))
+    arm.flex = bound('flex', arm.flex! + wrap(elevation(want) - elevation(actual)))
+    arm.abd = bound('abd', arm.abd! + opening(want) - opening(actual))
+    if (i === 1) {
+      const correction = between(normalize(sub(at('index_03'), at('index_01'))), finger)
+      turnWrist(s, arm, world, correction)
+    }
+  }
+}
+
 /** Close the last few degrees at the wrist using the actual index bones. */
 function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, point: PointPlan) {
   const sign = s === 'l' ? 1 : -1
@@ -133,7 +175,8 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, 
   // The collarbone advances as the arm lifts. Check the resulting wrist
   // against the target, leaving room for the entire hand beyond the wrist.
   if (!point.guide) {
-    const room = rig.measures.length.hand + point.clearance
+    // Allow a fingertip pad beyond the nominal length when aiming at a near object.
+    const room = rig.measures.length.hand * (point.sight ? 1.1 : 1) + point.clearance
     for (let i = 0; i < 3; i++) {
       const a = distance(at('upperarm'), at('lowerarm')), b = distance(at('lowerarm'), at('hand'))
       const chord = Math.max(0, distance(at('upperarm'), to) - room)
@@ -144,11 +187,11 @@ function aim(rig: Rig, base: Frame, s: Side, to: Vec3, arm: Arm, reach: number, 
       world = solve()
     }
   }
+  if (point.sight) return sight(rig, base, s, to, arm, reach, world, point.sight)
   const finger = normalize(sub(at('index_03'), at('index_01')))
   const correction = !point.guide ? alongFinger(at('hand'), at('index_01'), finger, sub(to, at('hand'))) :
     between(finger, normalize(sub(to, at('index_01'))))
-  const wrist = wristAngles(s, world.rotation[bone('lowerarm_' + s)], mul(correction, world.rotation[bone('hand_' + s)]))
-  for (const k of ['wrist', 'deviation', 'pronation'] as const) arm[k] = bound(k, wrist[k])
+  turnWrist(s, arm, world, correction)
 }
 
 /** Paired speakers share a turn clock but draw independently from the available gestures.
@@ -160,7 +203,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   if (!takes.length && (request.action !== 'point' || data?.presentation)) throw new Error('No take for ' + request.action)
   const point = request.action === 'point' && data ? planPoint(data, seed, takes[0]) : undefined
   const measured = point && !point.guide
-  const turnBeyond = data?.chestLine ? data.chestLine.max * deg : 1.15
+  const turnBeyond = Math.max(1.15, (data?.chestLine?.max ?? 0) * deg)
   // Retiming and redirecting a take can make a joint move faster than any of the inputs.
   // Compare with both arms across the whole action, before mirroring or narrowing a wave.
   const fastest: Arm = {}

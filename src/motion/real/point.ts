@@ -18,6 +18,7 @@ export interface PointMeasures {
   chest: Range
   chestLine?: { min: number; max: number; intercept: number; slope: number }
   eyeError?: Range
+  index?: { up: number; out: number }
   presentation?: Presentation
 }
 
@@ -43,6 +44,7 @@ export function validPoint(data: PointMeasures | undefined, clips: number) {
   if (!data || !range(data.headLead, 0) || !range(data.rise, 0) || !range(data.fall, 0) ||
     !data.rise[0] || !data.fall[0] || !range(data.headShare, 0, 1) || !range(data.clearance, 0)) return false
   if (!range(data.elbow, 0, 145) || !range(data.clavicle, -90, 90) || !range(data.chest, -45, 45)) return false
+  if ('index' in data && (!data.index || ![data.index.up, data.index.out].every(n => Number.isFinite(n) && Math.abs(n) <= 90))) return false
   if ('eyeError' in data && !range(data.eyeError!, 0, 90)) return false
   if ('chestLine' in data) {
     const line = data.chestLine
@@ -101,7 +103,7 @@ export function planPoint(data: PointMeasures, seed: number, take?: Take) {
   return {
     headLead: sample(data.headLead, 'headLead'), rise, fall: sample(data.fall, 'fall'), progress,
     clearance: sample(data.clearance, 'clearance'), headShare: sample(data.headShare, 'headShare'),
-    eyeError: data.eyeError?.[1],
+    sight: data.eyeError && { miss: data.eyeError[1], up: data.index?.up ?? 0, out: data.index?.out ?? 0 },
     guide, duration: guide?.duration ?? rise,
     elbow: (radians: number) => elbow * deg + (guide ? elbowOf(guide, radians) : 0),
     clavicle: (x: number) => clavicle + (guide ? shoulderOf(guide, x) : 0),
