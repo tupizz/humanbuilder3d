@@ -1,4 +1,4 @@
-import { changePerson, characterSchema, createCharacter, personOf, readCharacter, type Character, type PersonOptions } from '../src/index.ts'
+import { changePerson, characterSchema, createCharacter, createPerson, personOf, readCharacter, type Character, type PersonOptions } from '../src/index.ts'
 import { RequestError } from './files.ts'
 
 export type Args = Record<string, unknown>
@@ -32,16 +32,35 @@ export function edit(current: Character, args: Args): Character {
   return readCharacter(next)
 }
 
-export function create(args: Args, seed: number): Character {
+function draw(options: PersonOptions, nextSeed: () => number): Character {
+  if (options.seed !== undefined) return createCharacter({ person: options })
+  let first: RangeError | undefined
+  for (let attempt = 0; attempt <= 50; attempt++) {
+    const person = { ...options, seed: nextSeed() }
+    try {
+      return createCharacter({ person })
+    } catch (why) {
+      if (!(why instanceof RangeError) || options.weight === undefined || options.height !== undefined) throw why
+      if (!first) {
+        // Only retry if the same draw works without the weight.
+        createPerson({ ...person, weight: undefined })
+        first = why
+      }
+    }
+  }
+  throw first
+}
+
+export function create(args: Args, nextSeed: () => number): Character {
   const given = args.person === undefined ? {} : args.person
   if (!object(given)) throw new RequestError('person takes an object, for example {"seed":7}.')
   // Draw defaults with the actual body options. Posture, face and bald belong
   // to the sheet, not to PersonOptions. The final read checks those fields too.
-  const options: Args = { seed, ...given }
+  const options = { ...given }
   delete options.posture
   delete options.face
   if (object(options.hair) && options.hair.style === 'bald') options.hair = { ...options.hair, style: undefined }
-  const base = createCharacter({ person: options as PersonOptions })
+  const base = draw(options as PersonOptions, nextSeed)
   const { weight, ...patch } = given
   return edit(base, { ...args, person: { ...patch, sex: base.person.sex } })
 }

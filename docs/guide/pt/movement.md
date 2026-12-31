@@ -54,6 +54,48 @@ O TypeScript precisa do tipo aqui, e ele vem do mesmo pacote: `import type { Vec
 Com `to: leo`, Ana esbarraria nele, porque as pessoas não enxergam umas às outras, nem paredes ou móveis.
 Para contornar alguma coisa, dê um lugar depois do outro.
 
+## Acenar, apontar e conversar
+
+Para acenar a caminho de um lugar, dê primeiro a ordem de andar.
+
+```ts
+ana.do('walk', { to: [0, 0, 4] })
+const greeting = ana.do('wave', { side: 'left', width: 0.6 })
+```
+
+Ao chegar, Ana para de andar e continua acenando.
+Se Ana estiver correndo (`run`), um aceno sem velocidade cancela a corrida e ela freia, mesmo que já esteja andando nos últimos metros.
+Quando começa o aceno, a tarefa de andar termina com `'interrupted'`.
+Para encerrar o aceno, chame `greeting.stop()`.
+A amplitude (`width`) vai de 0 para um aceno discreto a 1 para um aceno amplo.
+Com `ana.do('wave', { speed: 1.3 })`, Ana já sai andando e acenando.
+
+```ts
+const marker = { at: [2, 1.4, 3] as Vec3 }
+ana.do('point', { to: marker })
+```
+
+Para mover o alvo, mude `marker.at`.
+Ana olha para o alvo, levanta um braço e vira os pés quando ele sai do alcance.
+Enquanto aponta, Ana olha para o alvo mesmo que `ana.look` indique outro lugar.
+Depois da primeira posição válida, se uma coordenada faltar ou deixar de ser um número finito, Ana usa a última posição válida até receber outra.
+
+Para uma pessoa gesticular enquanto fala, use `ana.do('talk')`.
+Para duas pessoas se alternarem, dê as duas ordens ao mesmo tempo.
+
+```ts
+const rui = await people.add({ seed: 19 }, { at: [0, 0, 2], facing: Math.PI })
+ana.do('talk', { turn: 0 })
+rui.do('talk', { turn: 1 })
+```
+
+Se trocar uma das pessoas, interrompa as duas tarefas e dê as duas ordens de novo no mesmo passo da simulação.
+Acenar, apontar e conversar continuam até você interromper a tarefa ou dar outra ordem.
+Enquanto o gesto se repete ou a pessoa mantém o braço apontado, a promessa `done` fica pendente.
+
+Use `await people.bring('gesture')` para carregar os três gestos de uma vez.
+Para carregar só um, passe `'wave'`, `'point'` ou `'talk'` a `people.bring`.
+
 ## Virar
 
 `turn` recebe um lugar ou uma direção, e a pessoa vira sem sair do lugar:

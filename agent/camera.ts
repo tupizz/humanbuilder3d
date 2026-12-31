@@ -91,8 +91,9 @@ export async function capture(character: Character, args: Args, play: boolean, r
   if (typeof seconds !== 'number' || !(seconds >= 0 && seconds <= 4)) throw new RequestError('seconds takes a number from 0 to 4.')
   const file = args.file === undefined ? undefined : await filename(args.file, 'png')
   const times = play ? Array.from({ length: frames }, (_, i) => start + 0.3 * i) : [view === 'pose' ? seconds : 0]
+  const waitForEyes = !play && args.seconds === undefined
   // The name is never needed by the renderer.
-  const shots = times.map((time) => ({ character: { ...character, name: undefined }, view: view as View, seconds: time }))
+  const shots = times.map((time) => ({ character: { ...character, name: undefined }, view: view as View, seconds: time, waitForEyes }))
   const signal = AbortSignal.any([request, AbortSignal.timeout(90_000)])
   const cancel = () => void close()
   signal.throwIfAborted()

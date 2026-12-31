@@ -1,4 +1,5 @@
 /** What everybody shares: the curves of the gaits and the recorded pieces. What few people do comes when somebody first does it. */
+import type { Action, GestureFile } from './gestureFile.ts'
 import type { Doing } from './doing.ts'
 import type { Curves } from './gait.ts'
 import type { Library } from './piece.ts'
@@ -14,6 +15,8 @@ export interface Fetch { stairs(): Promise<Stairs>; acts(): Promise<Acts> }
 export class Known {
   readonly curves: Curves
   readonly lib: Library
+  readonly gestures: Partial<Record<Action, GestureFile>> = {}
+  gesture?: typeof import('./gesture.ts').gesture
   Doing?: typeof Doing
   private readonly fetch?: Fetch
   private readonly asked: Partial<Record<keyof Fetch, Promise<void>>> = {}
