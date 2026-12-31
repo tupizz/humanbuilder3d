@@ -7,11 +7,15 @@ declare global {
   interface Window { take(shot: Shot): Promise<void> }
 }
 
-const studio = await createStudio(document.querySelector('canvas')!, { forceWebGL: true })
+const canvas = document.querySelector('canvas')!
+const studio = await createStudio(canvas, { forceWebGL: true })
 const { renderer, camera, scene } = studio
 // Keep the studio's lighting and contact shadows. Draw only on demand.
 const draw = renderer.getAnimationLoop()!
 await renderer.setAnimationLoop(null)
+// A change of pixel density clears the backing buffer even when the canvas
+// keeps the same CSS size. The studio is idle between shots, so repaint it.
+new MutationObserver(() => draw(performance.now())).observe(canvas, { attributeFilter: ['width', 'height'] })
 
 // Human.ready covers clothes and lids. The mouth arrives separately, on
 // demand. Wait for that worker message before posing an expressive face.
