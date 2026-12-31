@@ -47,6 +47,8 @@ requestAnimationFrame(() => setTimeout(async () => {
     failed.querySelector('button')!.onclick = () => location.reload()
     console.error(why)
   }
+  // now the line is free: everybody of the cast is there before they are asked for
+  for (const image of hero.querySelectorAll<HTMLImageElement>('.figure img[loading]')) image.loading = 'eager'
 }))
 
 // films play while somebody can see them, and stand still for whoever asked for less movement
