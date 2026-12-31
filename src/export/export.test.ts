@@ -22,6 +22,14 @@ test('a restricted request fails before building a person, even when a free move
   await expect(exportGLB({ ...who, version: 3 } as never)).rejects.toHaveProperty('problems')
 })
 
+test('a move with free data still needs a dedicated exporter', async () => {
+  const moves = MOVES as Record<string, unknown>
+  moves.future = { data: ['gait.json'], options: {} }
+  try {
+    await expect(exportGLB(who, { moves: ['future' as MoveName] }).then(() => undefined)).rejects.toThrow(/exporter.*does not know.*future/i)
+  } finally { delete moves.future }
+})
+
 interface Node { name: string; children?: number[]; translation: number[]; rotation: [number, number, number, number] }
 interface Mesh { name: string; primitives: {indices: number; attributes: Record<string, number>; targets?: { POSITION: number }[]}[]; extras?: { targetNames: string[] } }
 interface Data {
@@ -43,7 +51,8 @@ function parse(file: Uint8Array): Data {
 }
 
 test('a self-contained file keeps the measured pose, credits, textures and real facial movement', async () => {
-  const { glb, credits } = await exportGLB(writeCharacter(who), { expressions: true })
+  const { glb, credits, skipped } = await exportGLB(writeCharacter(who), { expressions: true })
+  for (const name of ['run', 'crouch']) expect(skipped).toContainEqual({ name, reason: expect.stringMatching(/CMU.*json/) })
   const data = parse(glb)
   for (const text of [credits, data.asset.copyright]) for (const term of ['GNM Head', 'Google', 'MHR', 'Meta', 'Apache']) expect(text).toContain(term)
   expect(credits).toContain('END OF TERMS AND CONDITIONS')

@@ -37,7 +37,7 @@ export interface ExportOptions {
 
 /** Make a portable, self-contained character from a versioned sheet. */
 export async function exportGLB(source: Character | string, options: ExportOptions = {}) {
-  const character = readCharacter(source), moves = requested(await allowed(), character.move, options.moves)
+  const character = readCharacter(source), { selections, skipped } = requested(await allowed(), character.move, options.moves)
   const level = sizes.indexOf(options.size ?? 'close'), poseName = options.pose ?? 'stand'
   if (level < 0) throw new RangeError('Size must be close, medium or far.')
   if (poseName !== 'stand' && poseName !== 'armsUp') throw new RangeError('Pose must be stand or armsUp.')
@@ -46,7 +46,7 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const shape = shapeWhole(data, base, plan, person), { body, measures, scale } = shape
   const worn = outfit(cut, body, measures), hair = buildHair(person, shape.head, underHair(plan, shape, worn))
   const whole = painted(data, plan, person, shape, hair.strands.head)
-  const rest = restJoints(measures), clips = await motions(person, measures, moves, curve)
+  const rest = restJoints(measures), clips = await motions(person, measures, selections, curve)
   const pose = grounded(measures, POSES[poseName])
   const doc = document(rest, pose, character.name ?? 'Character', copyright)
   const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), weave()])
@@ -101,5 +101,5 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   await face(doc, whole, base, person, plan, onto ? thinned(head, onto.head) : head, delta, hair, level, materials, options.expressions ?? false, character.mood)
   doc.clip({ name: poseName, poses: [pose, pose], metres: 0, sources: [] })
   for (const clip of clips) doc.clip(clip)
-  return { glb: doc.finish(), credits, maps: boneMaps() }
+  return { glb: doc.finish(), credits, maps: boneMaps(), skipped }
 }

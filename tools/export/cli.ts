@@ -16,7 +16,7 @@ async function main() {
   if (positionals.length !== 2 || !/\.glb$/i.test(output)) throw new Error(usage)
   const stem = output.slice(0, -4)
   const moves = values.moves === 'none' ? [] : values.moves?.split(',')
-  const { glb, credits, maps } = await exportGLB(await readFile(input, 'utf8'), {
+  const { glb, credits, maps, skipped } = await exportGLB(await readFile(input, 'utf8'), {
     size: values.size as ExportOptions['size'], expressions: values.expressions, moves: moves as ExportOptions['moves'], pose: values.pose as ExportOptions['pose'],
   })
   const files = new Map<string, string | Uint8Array>([[stem + '.credits.txt', credits]])
@@ -24,6 +24,7 @@ async function main() {
   files.set(output, glb)
   if ([...files.keys()].some(f => resolve(f) === resolve(input))) throw new Error('Choose another output name. It would overwrite the character file.')
   for (const [path, bytes] of files) await writeFile(path, bytes)
+  for (const { name, reason } of skipped) console.error(`Skipped "${name}". ${reason}`)
   console.log(`${output} (${glb.byteLength} bytes), ${stem}.credits.txt and four bone maps`)
 }
 main().catch(error => {

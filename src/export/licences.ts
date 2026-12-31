@@ -18,24 +18,25 @@ export function freeFiles(table: string) {
 export interface Selection { move: CharacterMove; files: CurveFile[] }
 
 /** Only the continuous walk is exported. Its start and stop belong to People, one layer above Learned. */
-export function requested(allowed: Set<string>, move?: CharacterMove, names?: readonly MoveName[]): Selection[] {
+export function requested(allowed: Set<string>, move?: CharacterMove, names?: readonly MoveName[]) {
   const all = new Map<MoveName, CharacterMove>()
   if (move) all.set(move.name, move)
   for (const name of names ?? Object.keys(MOVES) as MoveName[]) if (!all.has(name)) all.set(name, { name })
-  const selections: Selection[] = []
+  const selections: Selection[] = [], skipped: { name: MoveName; reason: string }[] = []
   for (const item of all.values()) {
     const name = item.name
     if (!Object.hasOwn(MOVES, name)) throw new RangeError(`Unknown move "${name}".`)
     const files = MOVES[name].data.filter(f => !(name === 'walk' && f === 'steps.json'))
-    // The engine reads the neutral gait before any command.
-    if (name !== 'walk' && !files.includes('gait.json')) files.push('gait.json')
-    const blocked = files.find(f => !allowed.has(f) || restricted.has(f))
+    const blocked = files.find(f => restricted.has(f)) ?? files.find(f => !allowed.has(f))
     if (blocked) {
-      if (!names && move?.name !== name) continue
-      if (restricted.has(blocked)) throw new RangeError(`Cannot export "${name}". The CMU licence for ${blocked} forbids reselling motion data, even converted to an animation track. Choose a free move or remove the move from the character.`)
-      throw new RangeError(`No export licence for ${blocked} in "${name}".`)
+      const reason = restricted.has(blocked)
+        ? `The CMU license for ${blocked} forbids reselling motion data, even converted to an animation track.`
+        : `No export license for ${blocked}.`
+      if (names || move?.name === name) throw new RangeError(`Cannot export "${name}". ${reason} Choose a free move or remove the move from the character.`)
+      skipped.push({ name, reason })
+      continue
     }
     selections.push({ move: item, files })
   }
-  return selections
+  return { selections, skipped }
 }

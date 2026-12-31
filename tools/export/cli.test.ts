@@ -17,6 +17,9 @@ test('the terminal works offline, refuses CMU clips and writes the model, credit
     const made = run('--size', 'far', '--moves', 'none')
     expect(made.stderr).toBe('')
     expect(made.status).toBe(0)
+    const normal = run('--size', 'far')
+    expect(normal.status).toBe(0)
+    for (const name of ['run', 'crouch']) expect(normal.stderr).toMatch(new RegExp(name + '.*CMU'))
     expect(readFileSync(join(dir, 'person.glb')).subarray(0, 4).toString()).toBe('glTF')
     expect(readFileSync(join(dir, 'person.credits.txt'), 'utf8')).toContain('Apache License')
     for (const key of ['blender', 'unity', 'unreal', 'godot']) {

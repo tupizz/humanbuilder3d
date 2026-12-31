@@ -15,7 +15,7 @@ test('the entire walk is possible with only gait.json, even at the limits', asyn
   const person = personOf(who), m = measure(person)
   for (const speed of [0.2, 2.5]) {
     const opened: string[] = []
-    const [clip] = await motions(person, m, requested(await allowed(), { name: 'walk', speed }, []), async name => {
+    const [clip] = await motions(person, m, requested(await allowed(), { name: 'walk', speed }, []).selections, async name => {
       opened.push(name)
       if (name !== 'gait.json') throw new Error(name)
       const { readFile } = await import('node:fs/promises')
@@ -69,7 +69,7 @@ test('closing the loop preserves ground speed through the right foot roll', asyn
         if (start && ground.length > 1) break
       }
     }
-    const [clip] = await motions(person, m, requested(await allowed(), { name: 'walk', speed }, []), curve)
+    const [clip] = await motions(person, m, requested(await allowed(), { name: 'walk', speed }, []).selections, curve)
     const saved = clip.poses.map((pose, i) => forward(rest, pose).position[toe][2] + clip.metres * i / (clip.poses.length - 1))
     expect(saved).toHaveLength(ground.length)
     // At high speeds the foot lifts before the end of the stride. Compare the two peaks during contact.

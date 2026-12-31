@@ -55,7 +55,7 @@ model.scene.traverse(obj => {
 })
 const mixer = new THREE.AnimationMixer(model.scene)
 const lay = lying(worn, shape.body, measures, folds, whole.scale)
-const [walk] = await motions(person, measures, requested(await allowed(), sheet.move?.name === 'walk' ? sheet.move : { name: 'walk' }, []), curve)
+const [walk] = await motions(person, measures, requested(await allowed(), sheet.move?.name === 'walk' ? sheet.move : { name: 'walk' }, []).selections, curve)
 const pause = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 async function show(picture: string, exported: boolean) {
   const name = picture === 'walk' || picture === 'armsUp' ? picture : 'stand'

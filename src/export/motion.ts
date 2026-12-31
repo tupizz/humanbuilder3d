@@ -1,6 +1,4 @@
 import { copied, type Pose } from '../body/pose.ts'
-import type { CharacterMove } from '../character/character.ts'
-import { curves, CURVE_FILES, move as createMotion } from '../motion/moves.ts'
 import type { Selection } from './licences.ts'
 import type { CurveFile } from '../motion/moves.ts'
 import { drawOf, type Curves } from '../motion/real/gait.ts'
@@ -35,33 +33,10 @@ function closeLoop(poses: Pose[]) {
 
 type Read = (file: CurveFile) => Promise<Curves>
 
-/** Other actions use the engine's command interface. Even its eager loader only receives approved files. */
-async function action(person: Person, m: Measures, move: CharacterMove, files: CurveFile[], read: Read): Promise<Clip> {
-  const gait = await read('gait.json')
-  const addresses = Object.fromEntries(CURVE_FILES.map(f => [f, f])) as Record<CurveFile, string>
-  const from = curves(addresses, async key => {
-    if (key === 'gait.json') return gait
-    if (key === 'run.json') return { run: gait.walk }
-    if (key === 'steps.json') return { names: [], pieces: [] }
-    const file = files.find(f => f === key)
-    if (!file) throw new Error(`Undeclared curve ${key} in ${move.name}.`)
-    return read(file)
-  })
-  await from.bring('walk')
-  const actor = createMotion(createRig(m), person, from)
-  const { name, ...how } = move
-  await actor.command({ action: name, ...how })
-  const poses = Array.from({ length: 4 * RATE + 1 }, () => copied(actor.advance(1 / RATE).pose))
-  return { name, poses, metres: 0, sources: files }
-}
-
 export async function motions(person: Person, m: Measures, moves: Selection[], read: Read) {
   const clips: Clip[] = []
   for (const { move, files } of moves) {
-    if (move.name !== 'walk') {
-      clips.push(await action(person, m, move, files, read))
-      continue
-    }
+    if (move.name !== 'walk') throw new RangeError(`The exporter does not know the move "${move.name}" yet.`)
     if (files.length !== 1 || files[0] !== 'gait.json') throw new Error('The sources of the walk have changed.')
     const gait = await read(files[0])
     // Learned evaluates both slots before mixing them. Fill both with CC0 walking data.

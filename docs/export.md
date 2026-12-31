@@ -25,7 +25,7 @@ const character = createCharacter({
   mood: { name: 'smile', strength: 0.6 },
   move: { name: 'walk', speed: 1.2 },
 })
-const { glb, credits, maps } = await exportGLB(character, {
+const { glb, credits, maps, skipped } = await exportGLB(character, {
   size: 'medium',
   expressions: true,
 })
@@ -69,7 +69,9 @@ It bypasses the recorded starts and stops and never reads the CMU curves.
 A request for `run` or `crouch` fails before writing any files.
 The CMU terms prohibit reselling motion data even after conversion, and a glTF animation track contains converted data.
 Stairs need a flight in the scene and have no standalone move in the sheet.
-For a new eligible command in `MOVES`, the exporter records the first four seconds.
+The default export reports moves excluded by license in `skipped` and on the terminal's standard error stream.
+Each entry contains the move's `name` and the `reason` it was skipped.
+A free move needs its own recording logic before the exporter can accept it.
 
 Keep the credits with the model when you distribute it.
 The GLB carries the notices for the adapted MHR body and GNM Head.
