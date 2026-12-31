@@ -201,7 +201,11 @@ export class Human {
           shown = next
           dressed = built
           settle()
-          replace(human.object, old, next)
+          // A hidden tab may never draw the next two pictures that release the old figure.
+          if (old && globalThis.document?.hidden) {
+            human.object.remove(old.object).add(next.object)
+            old.dispose()
+          } else replace(human.object, old, next)
           handed = false
           feelings.wear(next, person, built.whole)
           body.draw(1, 0, undefined)

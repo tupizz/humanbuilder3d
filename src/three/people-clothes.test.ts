@@ -1,6 +1,6 @@
 /** What a new body wears once the wait for the box is over. */
 import type { Mesh } from 'three/webgpu'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { clothesOf, createCharacter, weigh } from '../index.ts'
 import { unseen } from './testing.ts'
 import type { Human } from './people.ts'
@@ -37,7 +37,7 @@ test('whoever waits for the box has the clothes of the new body as they learnt t
   all.dispose()
 })
 
-test('a new cut replaces the body immediately but frees the previous geometry after drawing', async () => {
+test.each([false, true])('a new cut frees the old geometry after drawing unless the page is hidden (%s)', async (hidden) => {
   const people = await unseen()
   try {
     const human = await people.add({ seed: 7 }), [old] = human.object.children
@@ -45,11 +45,12 @@ test('a new cut replaces the body immediately but frees the previous geometry af
     let disposed = false
     shirt.geometry.addEventListener('dispose', () => { disposed = true })
     const next = createCharacter({ person: human.person, clothes: { top: { piece: 'turtleneck' } } })
+    vi.stubGlobal('document', { hidden })
     await people.change(human, human.person, clothesOf(next))
     expect(human.object.children).toHaveLength(1)
     expect(old.parent).toBeNull()
-    expect(disposed).toBe(false)
+    expect(disposed).toBe(hidden)
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     expect(disposed).toBe(true)
-  } finally { people.dispose() }
+  } finally { vi.unstubAllGlobals(); people.dispose() }
 })
