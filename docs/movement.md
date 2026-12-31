@@ -809,7 +809,7 @@ At 1.5 s we measured the angle between two rays from the same eye, one through t
 With the gaze overlay applied, the median fell from 15.26° to 2.08°.
 The maximum fell from 19.37° to 3.09°.
 The index axis itself missed by a median 9.41°.
-Elbow bend ranged from 5.07° to 20.35°, wrist bend from -12.55° to -5.79° and wrist deviation from -8.47° to 6.60°.
+Elbow bend ranged from 5.07° to 20.35°, wrist bend from -12.55° to -5.79° and wrist deviation from -8.47° to 6.59°.
 `sh tools/free-moves/pair.sh` uses the same sensor on this branch and on `d92eed7730`, which already includes the gaze delay.
 `sh tools/free-moves/aim-film.sh` then shows four clothed people at 60 Hz.
 In the rear view the white ring marks the closest point on the sight line and the gold dot marks the fingertip.
@@ -821,7 +821,7 @@ From 1.2 s until 4 s, the largest error of either eye after applying the gaze co
 At 1.5 s the chest faced 0.22° to 4.08° away from the pointing side relative to the pelvis.
 
 We also checked the fingertip on all 24 bodies while moving the target and at the hold for five other targets.
-The largest miss was 2.82° on the moving target, 2.37° at floor level, 3.76° overhead, 3.44° far to the side and 2.28° near the centre.
+The largest miss was 2.81° on the moving target, 2.36° at floor level, 3.75° overhead, 3.43° far to the side and 2.27° near the centre.
 At the near target, 0.77 m ahead and 0.32 m to one side, the miss stayed below 2.22°.
 The tip remained at least 13 mm short of the target in distance from the eye.
 
