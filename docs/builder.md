@@ -1,0 +1,101 @@
+# Character builder
+
+Mount the editor in any element with a width and height.
+It brings its own 3D preview, controls and file menu.
+The rest of the page receives a [character](character.md) whenever someone makes a change.
+
+## Add the editor
+
+[Install the package and three.js](install.md), then run this in the browser.
+
+```ts
+import { createCharacter, fromLink } from 'humanbuilder3d'
+import { createBuilder } from 'humanbuilder3d/builder'
+
+const host = document.createElement('div')
+host.style.height = '80dvh'
+document.body.append(host)
+
+const editor = createBuilder(host, {
+  character: createCharacter({ name: 'Rosa', person: { seed: 82 } }),
+  onChange(character) {
+    document.title = character.name ?? 'Character builder'
+  },
+})
+
+if (new URLSearchParams(location.search).has('character')) {
+  editor.open(fromLink(location.href))
+}
+```
+
+The editor returns immediately.
+It starts drawing when the element has room and follows changes to its size.
+Call `editor.dispose()` before removing the element, including when a component unmounts.
+You can mount another editor there or run several on the same page.
+
+See the [standalone example](../examples/builder) and [React component](../examples/react-three-fiber/builder.tsx).
+For React, run the example and open `/builder.html`.
+
+## Read or replace a character
+
+`editor.character` gives you a copy of the current file as an object.
+You can pass it to `people.add` in a scene, serialize it with `writeCharacter` or keep it for later.
+
+`editor.open(character)` accepts that object or the JSON text of a file.
+It returns `true` on success.
+If the file has errors, the editor shows the reader's message as text, returns `false` and keeps the previous character and undo history.
+Opening a different character is one undo step.
+
+## Options
+
+| Option | Effect |
+| --- | --- |
+| `character` | A validated initial character, or one made from seed 7 if omitted. |
+| `onChange` | Receives a fresh copy for each change, including undo, redo and each step of a drag. |
+| `onReady` | Runs once when the preview has drawn its first character. |
+| `parts` | An array of tabs in display order. Choose at least one of `body`, `face`, `hair`, `clothes`, `mood`, `move`. All six appear by default. |
+| `initialPart` | The first tab to show. Defaults to the first visible tab. |
+| `language` | English (`en`, the default) or Brazilian Portuguese (`pt` or `pt-BR`). |
+| `storageKey` | Key for saving on this device. Use different keys for separate slots. Defaults to `humanbuilder3d:character`. |
+| `forceWebGL` | Use WebGL 2 even if WebGPU is available. |
+
+## Controls and files
+
+Tap the name to edit it.
+Drag the person to turn them and pinch to zoom.
+Face, hair and mood bring the camera close.
+A drag on a slider counts as one step for undo.
+Use Ctrl+Z or Command+Z to undo, and add Shift to redo.
+Ctrl+Y works too.
+
+The die rolls all visible parts.
+**Randomize** changes only the open part.
+**New face** changes the blend of facial features and keeps the skin tone.
+The current head model leaves the individual face fields in the file untouched.
+A file always holds the whole character, including hidden parts.
+
+**File** saves or opens a JSON file.
+You can also drop a file into the editor.
+**Save on device** uses local storage on this site.
+**Copy link** copies the current page address with the character as its query.
+Read it with `fromLink` when your page opens, as in the example.
+**Copy code** provides a small program for a page with a canvas.
+If the browser blocks clipboard access, you can copy the selected text by hand.
+
+## Match the page
+
+Set these CSS variables on the element that holds the editor.
+The controls live in a shadow tree, so page styles for buttons, sliders and canvases stay outside it.
+
+```css
+.character-editor {
+  height: 640px;
+  --hb-paper: #faf9f6;
+  --hb-ink: #232320;
+  --hb-accent: #315d51;
+  --hb-on-accent: white;
+  --hb-radius: 14px;
+}
+```
+
+The controls sit below the preview in narrow elements and beside it from 700 CSS pixels wide.
