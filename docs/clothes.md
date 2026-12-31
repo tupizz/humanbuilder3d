@@ -48,7 +48,9 @@ Changing a cut sends a new fitting order to the worker.
 The reference body fixes the cuts and vertex order.
 The wearer's skin, joint positions and normals determine the shape.
 The shirt hangs over the waistband.
-The front panel shortens in a deep bend and the two trouser legs move with their own thighs.
+In a deep bend the front hem settles along the thighs.
+Each trouser leg moves with its own thigh.
+The inner panels flatten as one ankle swings past the other shin.
 A moving plane between them leaves room for two hems where the thighs touch.
 The collar follows the neck and yields to the chin during a nod.
 An inner thigh can extend across the other thigh in the rest pose.
@@ -62,13 +64,20 @@ A boot hides a short sock completely.
 The closed shoe supplies the last for the new uppers, outsoles and lining.
 The tongue, stays and crossed laces follow the surface of the instep and bend with the ball of the foot.
 Every layer uses the same skeleton.
+During a height drag the four extremes of each sole move the entire upper, including the laces.
+The exact refit reuses the materials for each slot.
+The pose buffer holds the fit before collar, hem and leg adjustments so these changes apply once per frame.
 
 The shader computes stripes, plaid and color blocks from the dye and the dimensions of the panel at rest.
-The sleeve and trunk meet at a seam with independent coordinates.
+The shader filters each side of the armhole separately.
+For plaid, the mesh stores offsets from the limb axis.
+Each pixel computes the angle around that axis, so the checks continue around the side of a leg without a discontinuity inside a triangle.
 A tangent plane per stitch smooths the lengthwise coordinate across triangle edges.
 Fine threads fade to their average as the screen footprint grows.
 The reduced meshes use the same coordinates as the close ones.
-After changing a cut, run `node tools/clothes/levels.ts` to rebuild the collapse maps.
+Run `node tools/levels/bake.ts` after changing the plain cut to regenerate the signed maps in `levels-1.bin`.
+Run `node tools/clothes/levels.ts` after changing the extra cuts.
+The workshop loads those maps when it receives a long sleeve, shorts or socks.
 The separate crowd renderer still bakes its own outfits.
 
 ## Reproducing the checks
@@ -81,11 +90,13 @@ The studio uses Playwright and the film encoder uses FFmpeg.
 mkdir -p out/pr
 bash tools/clothes/baseline.sh
 node tools/clothes/measure.ts 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 out/final
-HEAD_TEST=1 node tools/clothes/measure.ts 12,13,14,15 out/head-final
+HEAD_TEST=1 node tools/clothes/measure.ts 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 out/head-final
+node tools/clothes/running.ts > out/pr/stride.csv
 node tools/clothes/report.ts out/final
 node tools/clothes/feet.ts
 node tools/clothes/foot-edges.ts
 node tools/clothes/budget.ts
+SO_NA_FOTO=0 node tools/clothes/review.ts
 SO_NA_FOTO=0 node tools/clothes/photos.ts
 sh tools/clothes/sheet.sh
 SO_NA_FOTO=0 WORST=out/final node tools/clothes/photos.ts
@@ -109,6 +120,10 @@ A standing observation counts as a single sample.
 The report counts time over the limit and the longest consecutive run per outfit and action.
 The head test adds a turn and twelve increments of flexion.
 The film samples motion independently at 60 Hz.
+The running check samples one second at 60 Hz on five heavy bodies.
+For each pair of lower-leg triangles it projects the points onto the face normals and the cross products of edge pairs when bounding boxes alone do not establish enough separation.
+A positive result gives a lower bound on the gap in millimeters.
+The last four columns use the penetration ruler for each shoe and sock under the trousers.
 
 The edge ruler compares each boundary point with a cubic through points 10 and 20 mm along the edge on either side.
 It measures the rendered close mesh after vertex reduction.
