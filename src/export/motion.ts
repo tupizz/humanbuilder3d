@@ -8,21 +8,26 @@ import { Learned } from '../motion/real/learned.ts'
 import { createRig } from '../motion/solver.ts'
 import type { Measures } from '../person/measure.ts'
 import type { Person } from '../person/person.ts'
-import { lerp } from '../person/vec.ts'
+import { inverse, mul, type Quat } from '../body/quat.ts'
+import { add, scale, sub } from '../person/vec.ts'
 
 export const RATE = 60
 export interface Clip { name: string; poses: Pose[]; metres: number; sources: CurveFile[] }
 
+/** Correct only the mismatch over the seam. Blending whole poses would slow the stride as the planted foot rolls. */
 function closeLoop(poses: Pose[]) {
-  const last = poses.length - 1, start = last - Math.min(10, Math.floor(last / 4))
+  const last = poses.length - 1, start = Math.max(0, last - 20)
+  const offset = sub(poses[0].translation, poses[last].translation)
+  const turns = poses[0].rotations.map((q, b) => mul(q, inverse(poses[last].rotations[b])))
   for (let i = start + 1; i < last; i++) {
-    const p = poses[i], t = ((i - start) / (last - start)) ** 2
-    p.translation = lerp(p.translation, poses[0].translation, t)
-    p.rotations.forEach((q, b) => {
-      const to = poses[0].rotations[b], sign = q.reduce((s, v, k) => s + v * to[k], 0) < 0 ? -1 : 1
-      for (let k = 0; k < 4; k++) q[k] += (sign * to[k] - q[k]) * t
-      const length = Math.hypot(...q)
-      for (let k = 0; k < 4; k++) q[k] /= length
+    const p = poses[i], u = (i - start) / (last - start), t = u * u * (3 - 2 * u)
+    p.translation = add(p.translation, scale(offset, t))
+    p.rotations = p.rotations.map((q, b) => {
+      const [x, y, z, w] = turns[b], a = w < 0 ? -t : t
+      const partial: Quat = [x * a, y * a, z * a, 1 - t + w * a]
+      const length = Math.hypot(...partial)
+      for (let k = 0; k < 4; k++) partial[k] /= length
+      return mul(partial, q)
     })
   }
   poses[last] = copied(poses[0])

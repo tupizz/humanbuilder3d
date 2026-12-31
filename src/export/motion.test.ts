@@ -45,3 +45,38 @@ test('target slots name bones that actually exist', () => {
     expect(Object.values(map).every(n => BONES.includes(n))).toBe(true)
   }
 })
+
+test('closing the loop preserves ground speed through the right foot roll', async () => {
+  const { Learned } = await import('../motion/real/learned.ts')
+  const { drawOf } = await import('../motion/real/gait.ts')
+  const { createRig } = await import('../motion/solver.ts')
+  const { curve } = await import('./data.ts')
+  const { RATE } = await import('./motion.ts')
+  const gait = await curve('gait.json')
+  for (const [seed, height, speed] of [[41, 1.65, 1.2], [7, 2.05, 1.4], [9, 1.45, 1.4], [41, 1.65, 2.5]]) {
+    const person = personOf(createCharacter({ person: { seed, height, sex: seed === 7 ? 'male' : 'female' } }))
+    const m = measure(person), rest = restJoints(m), toe = bone('ball_r')
+    const original = new Learned(createRig(m), person, { ...gait, run: gait.walk }, drawOf(seed))
+    original.command({ action: 'walk', speed })
+    const ground: number[] = [], stance: boolean[] = []
+    let down = false
+    for (let i = 0; i < 14 * RATE; i++) {
+      const frame = original.advance(1 / RATE), start = frame.contact.l && !down
+      down = frame.contact.l
+      if (i >= 4 * RATE && (start || ground.length)) {
+        stance.push(frame.contact.r)
+        ground.push(forward(rest, frame.pose).position[toe][2])
+        if (start && ground.length > 1) break
+      }
+    }
+    const [clip] = await motions(person, m, requested(await allowed(), { name: 'walk', speed }, []), curve)
+    const saved = clip.poses.map((pose, i) => forward(rest, pose).position[toe][2] + clip.metres * i / (clip.poses.length - 1))
+    expect(saved).toHaveLength(ground.length)
+    // At high speeds the foot lifts before the end of the stride. Compare the two peaks during contact.
+    const speeds = (z: number[]) => z.slice(1).map((v, i) => stance[i] && stance[i + 1] ? (v - z[i]) * RATE : 0).slice(-11)
+    const raw = speeds(ground), exported = speeds(saved)
+    const peak = (v: number[]) => Math.max(...v.map(Math.abs))
+    expect(peak(exported), height + ' m at ' + speed + ' m/s').toBeLessThan(peak(raw) + 0.15)
+    if (speed < 2) expect(peak(exported.map((v, i) => v - raw[i]))).toBeLessThan(0.1)
+  }
+}, 30_000)
