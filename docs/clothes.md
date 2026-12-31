@@ -51,6 +51,9 @@ The shirt hangs over the waistband.
 The front panel shortens in a deep bend and the two trouser legs move with their own thighs.
 A moving plane between them leaves room for two hems where the thighs touch.
 The collar follows the neck and yields to the chin during a nod.
+An inner thigh can extend across the other thigh in the rest pose.
+At the shorts opening, soft contact moves those skin points in the displayed copy of the position buffer.
+It preserves the triangles below the hem, the source body, its measurements and the live fold buffer.
 The skin mesh has no extra attributes.
 
 Socks use the calf triangles and their skin offsets.
@@ -95,6 +98,7 @@ It looks for the outer panel along the inner surface normal within 20 mm.
 A positive depth means the inner sample lies beyond that panel.
 A negative value gives clearance, with -20 as the search limit.
 A potential breakthrough must be visible from at least one of eight azimuths at two elevations.
+For the two legs of the shorts, disjoint intervals on a common lateral axis prove separation even when a normal on the folded edge points backwards.
 The test checks model space, before GPU weight quantization and shading.
 It can miss a very small intersection between samples or between camera directions.
 The studio pictures and the film cover those gaps in part.
@@ -109,4 +113,5 @@ The edge ruler compares each boundary point with a cubic through points 10 and 2
 It measures the rendered close mesh after vertex reduction.
 The sock and shoe limit is 0.75 mm.
 The budget includes vertex and index buffers for the three levels, the shared shoe storage and the fold map.
-It excludes driver overhead, temporary CPU fitting data, the rest of the body and hair.
+The last column lists the shorts contact copy on the CPU separately.
+The budget excludes driver overhead, temporary CPU fitting data, the rest of the body and hair.

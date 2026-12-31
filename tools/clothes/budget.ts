@@ -43,11 +43,13 @@ for (const id of process.argv[2]?.split(',').map(Number) ?? bodies.map((_, i) =>
         if (!!shoe !== (style.shoe === 'plain')) throw new Error('Wrong shoe visibility')
         return (shoe + clothes.reduce((n, g) => n + g.drawRange.count, 0)) / 3
       })
-      numbers.push([id, start + j, ...triangles, bytes, shared + shoeIndices, WIDE * HIGH * 4, bytes + shared + shoeIndices + WIDE * HIGH * 4])
+      // The display copy for contact under the shorts replaces the skin's existing GPU buffer.
+      const contact = bare.mesh.geometry.getAttribute('position').array === body.positions ? 0 : body.positions.byteLength
+      numbers.push([id, start + j, ...triangles, bytes, shared + shoeIndices, WIDE * HIGH * 4, bytes + shared + shoeIndices + WIDE * HIGH * 4, contact])
       dressed.dispose()
     }
   }
   console.log(id, 'maxima', ...[2, 3, 4, 8].map((k) => Math.max(...numbers.filter((r) => r[0] === id).map((r) => r[k]))))
 }
-writeFileSync(process.argv[3] ?? 'out/pr/budget.csv', ['body,outfit,close,normal,far,mesh_bytes,shared_shoe_bytes,fold_map_bytes,total_bytes', ...numbers.map((r) => r.join(',')), ''].join('\n'))
+writeFileSync(process.argv[3] ?? 'out/pr/budget.csv', ['body,outfit,close,normal,far,mesh_bytes,shared_shoe_bytes,fold_map_bytes,total_bytes,cpu_contact_bytes', ...numbers.map((r) => r.join(',')), ''].join('\n'))
 if (numbers.some((r) => r[2] > 20000 || r[3] > 6000)) process.exitCode = 1
