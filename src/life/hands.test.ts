@@ -78,7 +78,7 @@ test('whoever gets their hands first rests them first, without a jump', () => {
   expect(most).toBeLessThan(3.7 / 60)
 }, 180_000)
 
-const HOLDS: Record<string, [Way, Way]> = { hip: ['hip', 'hip'], behind: ['behind', 'behind'], cross: ['cross', 'cross'], face: ['face', 'cross'] }
+const HOLDS: Record<string, [Way, Way]> = { hip: ['hip', 'hip'], cross: ['cross', 'cross'], face: ['face', 'cross'] }
 /** millimetres that a hand goes in a sixtieth of a second at most: at rest, and on its way, where recorded hands go up to 1.6 m/s; and of a fist that a digit closes meanwhile, a whole one in a fifth of a second */
 const STILL = 2, WENT = 30, CLOSED = 1 / 12
 

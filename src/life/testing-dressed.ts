@@ -25,7 +25,7 @@ const LOOSE = 8
 const unit = (a: Vec3): Vec3 => along([0, 0, 0], a, 1 / long(a))
 const BODIES = ['lean', 'average', 'heavy'] as const
 const both = (way: Way): Pick<Hold, 'l' | 'r'> => ({ l: { ...free(), [way]: 1 }, r: { ...free(), [way]: 1 } })
-const HOLDS = { hip: both('hip'), behind: both('behind'), cross: both('cross'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
+const HOLDS = { hip: both('hip'), cross: both('cross'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
 
 /** Every hold kept for six seconds by a lean, an average and a heavy person, and that a hand on the hip lies there with its palm. */
 export function kept() {
@@ -103,28 +103,14 @@ export const arrives = (when: string, group: number, turns: number, from: number
 
 /** millimetres and seconds that an arm may be in cloth, skin or the other arm on its way */
 const PASSING = 15, BRIEFLY = 0.35
-/** millimetres that a hand behind the back may stay off it: held by the other one, it lies there by its forearm */
-const OFF = 10
 /** centimetres that a wrist goes ahead of the chest at most as arms fold and come down: ahead of the shoulders it was 36 in 28 recorded ways there and 33 in 27 back; in the middle one no hand rises over the shoulders, and in none on the way down */
 const AHEAD = 35
 /** centimetres that it may go further ahead as arms fold than as they come down: more looks like reaching for somebody */
 const REACHING = 3
 /** millimetres that the lower hand may be in the arm that folds over it */
 const UNDER = 3
-/** degrees that an upper arm goes back from the line of the trunk at most, in 19 recorded ways behind the back */
-const BACK = 43
 /** seconds with arms that hang, in which every hand has arrived, after which they come down again and in which they have */
 const HANGING = 3, ARRIVED = 2.4, UNTIL = HANGING + ARRIVED + 0.6, DOWN = 2
-
-/** The heaviest of the people of a thousand groups: 142 kg. */
-const HEAVIEST = { ...cast(838)[2], spot: { x: 1.6, z: -0.6, turn: 0 } }
-
-/** Degrees that an upper arm points back from the line between neck and pelvis, as seen from the side the hips face. */
-function backward({ position }: World, side: 'l' | 'r'): number {
-  const from = (a: string, b: string) => less(position[bone(a)], position[bone(b)]), up = unit(from('neck_01', 'pelvis')), [x, , z] = from('thigh_l', 'thigh_r'), across: Vec3 = [-z, 0, x]
-  const ahead = unit(less(across, along([0, 0, 0], up, dot(across, up)))), arm = from(`lowerarm_${side}`, `upperarm_${side}`)
-  return (Math.atan2(-dot(arm, ahead), -dot(arm, up)) * 180) / Math.PI
-}
 
 /** Centimetres that the highest hand is over the lower shoulder, and that the furthest wrist is ahead of a chest that deep. */
 function folding({ position }: World, chest: number): { over: number; ahead: number } {
@@ -156,11 +142,11 @@ export const takenUp = (way: keyof typeof HOLDS) => test(`${way}: the people of 
     begin.call(Object.assign(this, { hanging: true, rest: 'hang' }))
   }
   own.anywhere = () => {}
-  const behind = way === 'behind', members = behind ? [...cast(0), HEAVIEST] : cast(0), people = members.map((m) => {
+  const members = cast(0), people = members.map((m) => {
     const body = onPage(m.person), outfit = outfitOf(body)
-    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03), rest: body.rest, chest: chestOf(body), near: behind ? measured(clothedSkin(body.joined, body.rest, FOLDS, body.body.scale, outfit)) : undefined }
+    return { fit: fitted(body, outfit), put: wear(body, outfit), gap: clothGap(body, outfit, 0.03), rest: body.rest, chest: chestOf(body) }
   })
-  const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0, back: 0, off: 0, leaving: 0, left: 0, over: -99, ahead: -99, down: -99, under: 0 })), EVERY = 2
+  const seen = members.map(() => ({ passing: 0, seconds: 0, there: 0, leaving: 0, left: 0, over: -99, ahead: -99, down: -99, under: 0 })), EVERY = 2
   try {
     const waiting = new Waiting(members, true, undefined, people.map((p) => p.fit), here)
     for (let i = 0; i < (UNTIL + DOWN) * 60; i++) {
@@ -182,19 +168,13 @@ export const takenUp = (way: keyof typeof HOLDS) => test(`${way}: the people of 
         was.passing = Math.max(was.passing, deep)
         if (deep > LIMIT) was.seconds += EVERY / 60
         if (now > HANGING + ARRIVED) was.there = Math.max(was.there, deep)
-        const { near, rest } = people[k]
-        if (!near) return
-        const world = forward(rest, frame.pose)
-        was.back = Math.max(was.back, backward(world, 'l'), backward(world, 'r'))
-        // one hand lies on the back and holds the other
-        if (now > HANGING + ARRIVED) was.off = Math.max(was.off, Math.min(near(world, 'l').hand, near(world, 'r').hand) * 1000)
       })
     }
   } finally {
     Object.assign(own, { way: asked, begin, anywhere })
   }
   console.log('takes up', way, JSON.stringify(seen, (_, v) => (typeof v === 'number' ? Number(v.toFixed(1)) : v)))
-  expect(seen.filter(({ passing, seconds, there, back, off, leaving, left, over, ahead, down, under }) => Math.max(passing, leaving) > PASSING || Math.max(seconds, left) > BRIEFLY || there > LIMIT || back > BACK || off > OFF || over > 0 || down > AHEAD || ahead > Math.min(AHEAD, down + REACHING) || under > UNDER)).toEqual([])
+  expect(seen.filter(({ passing, seconds, there, leaving, left, over, ahead, down, under }) => Math.max(passing, leaving) > PASSING || Math.max(seconds, left) > BRIEFLY || there > LIMIT || over > 0 || down > AHEAD || ahead > Math.min(AHEAD, down + REACHING) || under > UNDER)).toEqual([])
 }, 900_000)
 
 /** The people of the page go from the chin to folded arms and back, twice. */

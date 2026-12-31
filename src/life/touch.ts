@@ -5,7 +5,7 @@
 import { LIMITS, trunkRotation, type Arm } from '../body/joints.ts'
 import { DIGITS, learnedRotations } from '../body/learnedJoints.ts'
 import { forward, type World } from '../body/pose.ts'
-import { IDENTITY, inverse, rotate, type Quat } from '../body/quat.ts'
+import { IDENTITY, type Quat } from '../body/quat.ts'
 import { bone } from '../body/skeleton.ts'
 import type { Side } from '../motion/mover.ts'
 import type { Vec3 } from '../person/vec.ts'
@@ -14,14 +14,14 @@ import { laid, linear } from './palm.ts'
 import { along, AWAY, carriedBy, clamp, contact, dot, elbowed, ELBOWS, FORE, FOREARMS, HAND, less, long, QUARTER, formOf, measured, middleOf, patchOf, plus, Shape, type Ball, type Carrier, type Form, type Gaps, type Limb, type Reach, type Trunk } from './shape.ts'
 import type { Skin } from './skin.ts'
 
-/** what a hand can lie on: the other arm, the hip, the chin, and the other hand in front or behind */
-export const WAYS = ['cross', 'hip', 'face', 'front', 'behind'] as const
+/** what a hand can lie on: the other arm, the hip, the chin, and the other hand in front */
+export const WAYS = ['cross', 'hip', 'face', 'front'] as const
 export type Way = (typeof WAYS)[number]
 /** How far a hand is on its way to each of them, 0 to 1. */
 export type Held = Record<Way, number>
 /** `over`: the arm or hand that lies on the other one. */
 export interface Hold { l: Held; r: Held; over: Side }
-export const free = (): Held => ({ cross: 0, hip: 0, face: 0, front: 0, behind: 0 })
+export const free = (): Held => ({ cross: 0, hip: 0, face: 0, front: 0 })
 
 const PARTS = ['flex', 'abd', 'rot', 'elbow', 'pronation', 'wrist', 'deviation', 'fist'] as const
 const N = PARTS.length
@@ -58,7 +58,7 @@ const RESTED = 2
 const PINNING = 3, HALVINGS = 3, LIGHT = 0.05, UPPER_LIGHT = 0.5
 /** how much a forearm that comes into the shirt asks for room while its hand holds the other arm, against a hand that stays */
 const YIELDING = 0.3
-/** metres that a forearm behind the back may lie in the hand under it */
+/** metres that a forearm folded over the other one may lie in the hand under it */
 const WEIGHING = 0.002
 /** how much a hand asks to be held as it was too, for every tenth of a metre: on the trunk or an upper arm, at a chin that nods, and under an elbow that turns in it */
 const TURNED = 1, TURNING = 0.1, BEARING = 0.2
@@ -68,8 +68,8 @@ const LONG = 60
 const SOON = 25
 /** metres a second that a hand goes out and in with the cloth under it: at rest, where the cloth is further than `BURIED` from where it was, and on its way there; and the most it does */
 const LIFTING = 0.004, SURFACING = 0.01, ARRIVING = 0.06, BURIED = 0.003, LIFT = 0.015
-/** metres from where a hand rests at which it begins to be put there, for a wrist that comes into the other hand behind the back, and at which it is */
-const FROM = 0.1, FROM_BEHIND = 0.2, UPON = 0.03
+/** metres from where a hand rests at which it begins to be put there, and at which it is */
+const FROM = 0.1, UPON = 0.03
 /** seconds in which it is */
 const SETTLING = 0.25
 /** how much of the way to what is worked out an arm goes in a tick, how much firmer than its joints a hand that rests stays, and how far into the room it keeps from the body an arm on its way may come for that, metres */
@@ -78,12 +78,8 @@ const SOFTLY = 0.35, STAYS = 1e5, DEEPER = 0.015
 const CAUGHT_FOR = 0.4, REACHES = 0.4
 /** seconds in which arms that have just come to rest find their elbows, and how fast they do at first */
 const FINDING = 0.6, QUICK = 20
-/** metres from a hand behind the back in which it closes round the wrist that comes into it, and up to which that is there; and metres further out of the palm that the wrist first comes to */
-const CLOSES = 0.06, INSIDE = 0.005, OUTSIDE = 0.06
-/** seconds in which that hand closes or opens, and those in which arms go over to what is newly known of their body */
-const CLOSING = 0.25, HANDED = 0.6
-/** degrees that an upper arm goes back from the line of the trunk on its way behind it: 35 in one of ten recorded ways, 43 at most; the body that moves adds to it */
-const BACK = 34
+/** seconds in which arms go over to what is newly known of their body */
+const HANDED = 0.6
 /** how much more firmly a hand on the trunk is put on its place than it is held as it was; with a hand at the chin that would pull elbow and hand apart */
 const PLACED = 4
 /** how much more an arm holds on to the pose solved for its body than while that is solved: else it creeps along the cloth to where the round forms are wrong */
@@ -109,18 +105,12 @@ export const ROUND: [string, number][] = [
   ...(['l', 'r'] as const).flatMap((s): [string, number][] => [[`upperarm_${s}`, 0.06], [`lowerarm_${s}`, 0.045], [`hand_${s}`, 0.035], [`middle_01_${s}`, 0.03], [`middle_03_${s}`, 0.015], [`thigh_${s}`, 0.1]]),
   ['spine_03', 0.15], ['spine_01', 0.14], ['pelvis', 0.15],
 ]
-/** beside the hip, degrees: where an arm passes on its way to the back or from it, and from which part of that way on its elbow bends */
-const BESIDE = [-24, 14, 40, 20], BENDS_AT = 0.4
-/** degrees that it swings further back in between, and with a hand to go past that is there already */
-const ROUND_HIP = 8, BEYOND = 10
 /** as arms fold, the part of its way by which each forearm is turned in and by which its elbow is bent, first of the arm on top and then of the one below; and how far ahead that on top swings in between, degrees */
 const TURNED_BY = [0.75, 0.5], BENT_BY = [0.6, 0.75], SWINGS = 4
 /** seconds in which they change to the way out, where all of an arm goes down at once */
 const UNFOLDS = 0.1
 /** from a hand at the chin to folded arms and back: from which part of the way on, and for how much of it, what each arm changes goes on, first of the arm that was at the chin: its turn, its elbow, the rest. The hand under the elbow has to be out of the way before its own arm bends, else it goes through the other */
 const FROM_CHIN = { turn: [[0.4, 0.6], [0, 0.6]], elbow: [[0, 0.5], [0.4, 0.6]], rest: [[0, 0.6], [0.2, 0.6]] }
-/** metres past the middle of the back that a fingertip goes */
-const ACROSS = 0.09
 /** metres above the chin that the first knuckle may be */
 const UNDER = 0.01
 /** where the hand lies on the other upper arm, from the shoulder down */
@@ -143,16 +133,12 @@ const REST = 0.0025, MOST = 0.02
 const GIVE = 0.001
 /** how far the thumb under an elbow may be stretched out, and the metres that each further one has to win */
 const SPREADS = [0, 0.25, 0.5, 0.75, 1], SPREADING = 5e-4
-/** how far the thumb round a wrist behind the back may be laid towards the index, of a stretched one */
-const TUCKS = [0, -0.15, -0.3, -0.45, -0.6]
 /** radians that legs and trunk are moved to see what the cloth does, and metres that it goes over them at most */
 const MOVED = 0.13, SLIDES = 0.025
 /** What legs and trunk do in people who stand and wait, for how fingers follow the cloth, radians: own leg out, forward and turned inwards, the other leg, then twist, side and bend of the trunk. First what they do together, the weight on either leg and the pelvis turned either way over the feet, then each alone, which counts for less. */
 const TOGETHER = [[0.33, 0, 0, -0.18, 0, 0, 0, -0.11, 0], [-0.18, 0, 0, 0.33, 0, 0, 0, 0.11, 0], [0, 0, 0.2, 0, 0, -0.42, 0.4, 0, 0], [0, 0, -0.42, 0, 0, 0.2, -0.4, 0, 0]], ALONE = [0.35, 0.35, 0.4, 0.35, 0.35, 0.4, 0.45, 0.15, 0.12], COUNTS = 0.3
 /** the steps in which each is done, every how many of them the fingers are looked at, and how little a rule may say for nothing */
 const WALKED = 6, LOOKED = 3, PLAIN = 1e-3
-/** metres that the thumb round a wrist behind the back stays off it, since that wrist bends in the hand */
-const BEND = 0.006
 /** of a fist: how much digits are closed and opened to see what that does to their tips, and the most that they follow the cloth, straighter and more closed; and metres that a whole fist brings a tip nearer at least */
 const CLOSED = 0.05, FOLLOWED = [-0.3, 0.2], NEARING = 0.05
 /** radians that an arm is bent and turned to see what the skin of its elbow does */
@@ -186,9 +172,8 @@ const BONY = 0.005
 /** radians the head of whoever thinks with a hand at the chin looks aside and down, and a leg goes in or out, while a body is measured, and how a back stands meanwhile: how far back, and how much of that lean it takes up */
 const LOOKS = [-0.15, 0.25], NOD = 0.12, ASIDE = 0.17, STANDS = { flex: -0.07, side: 0.65 }
 /** the holds that lie on the trunk: what covers it is measured in each */
-const LYING = ['hip', 'behind', 'cross'] as const
-const ON_TRUNK = new Set<string>(['hip', 'back'])
-const CHEST = bone('spine_03'), PELVIS = bone('pelvis'), NECK = bone('neck_01')
+const LYING = ['hip', 'cross'] as const
+const CHEST = bone('spine_03')
 const SIGN = [1, -1] as const, SIDES = ['l', 'r'] as const
 
 /** the pieces of the hand that are asked against the trunk: the ones that stick out */
@@ -230,7 +215,6 @@ const START = {
   under: [36, 4, 74, 111, -10, 16, -4, 22], over: [50, 3, 84, 98, 4, 10, 8, 12],
   hip: [-21, 39, 45, 104, 8, -23, 0, 20], face: [51, 0, 34, 132, -2, 4, 0, 64], prop: [44, -10, 86, 62, -85, 46, 0, 35],
   frontUnder: [15, 6, 62, 44, 11, 8, 0, 32], frontOver: [20, 3, 64, 59, 10, 10, 4, 50],
-  behindUnder: [-24, 14, 76, 90, 14, 0, 4, 22], behindOver: [-27, 8, 78, 70, 18, -4, -12, 32],
 }
 /** degrees more in each elbow to start from: the search goes downhill only, and the best of these is kept */
 const TRIES = [[0, 0], [10, 0], [0, 10], [-10, 0], [0, -10], [10, 10]]
@@ -248,37 +232,27 @@ const dots = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0
 const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b))
 
 /** The body in one tick, and what the arms are near enough to for their skin to matter: the same during one search. */
-interface Scene { trunk: Trunk; chest: Quat; hold: Hold; arms: boolean; hands: boolean; head: boolean[]; near: Ball[]; press: number[][]; lie: number[]; open: number; rested: number[] }
+interface Scene { trunk: Trunk; chest: Quat; hold: Hold; arms: boolean; hands: boolean; head: boolean[]; near: Ball[]; press: number[][]; lie: number[]; rested: number[] }
 /** What is wrong with a pose, in millimetres: what each arm has with the body, and the two with each other. */
 interface Tried { limbs: Limb[]; own: number[][]; both: number[] }
 
-/** Radians. Pairs by the side that lies on top: arms folded, a hand at the chin over a folded arm, hands together in front and behind. */
-type Holds = { hip: Pair; face: Pair } & Record<'folded' | 'propped' | 'front' | 'behind', Record<Side, Pair>>
+/** Radians. Pairs by the side that lies on top: arms folded, a hand at the chin over a folded arm, hands together in front. */
+type Holds = { hip: Pair; face: Pair } & Record<'folded' | 'propped' | 'front', Record<Side, Pair>>
 /** What covers the trunk under a hand that lies on it, and what the round forms have to say between the two for the hand to lie as it should. */
 interface Worn { reach: Reach; lie: number }
 type Gap = (world: World, side: Side) => Gaps
-/** The holds in which one hand closes round the other arm: its wrist behind the back, its elbow under a chin, its upper arm in folded arms. */
-const CLASPS = ['behind', 'propped', 'folded'] as const
+/** The holds in which one hand closes round the other arm: its elbow under a chin, its upper arm in folded arms. */
+const CLASPS = ['propped', 'folded'] as const
 /** How closed each of `DIGITS` is round that arm, and how far the round forms then say the fingertips are from it. */
 interface Clasp { closed: number[]; tips: number[] }
 /** Where a resting hand is, of a left one: the point of it that touches, as the hand and as what carries it see that, two directions of the hand as seen from there, and for one on the trunk how much each bone carries the place there, the way off the cloth and how far off it is, and how far that cloth goes over the bones as `Shape.posture` changes, or the skin of an elbow as `elbowOf` does; under an elbow how its skin goes with the two halves of the arm. */
 interface Pin { touch: Vec3; at: Vec3; ways: Vec3[]; from?: number[]; off?: { way: Vec3; gap: number }; slides?: { posture: number[]; by: Vec3[] }; bend?: [upper: number, turned: number] }
-/** The hands that rest: on the hip, folded on top and below, behind with the wrist held and next to the body, under an elbow, at the chin. */
-const PINS = ['hip', 'over', 'under', 'held', 'back', 'prop', 'chin'] as const
+/** The hands that rest: on the hip, folded on top and below, under an elbow, at the chin. */
+const PINS = ['hip', 'over', 'under', 'prop', 'chin'] as const
 type Pinned = (typeof PINS)[number]
 type Arms = Pick<Limb, 'upper' | 'fore' | 'hand' | 'pronation'>
 /** Where a resting hand has to go, how far it has got there and how much it asks to be held as it was. */
 interface Rest { name: Pinned; touch: Vec3; at: Vec3; ways: Vec3[]; share: number; turned: number; off?: { way: Vec3; gap: number } }
-/** How far the trunk, from neck to pelvis, points ahead of where an arm hangs from the chest. */
-function leaning({ position, rotation }: World): number {
-  const [, y, z] = rotate(inverse(rotation[CHEST]), less(position[PELVIS], position[NECK]))
-  return Math.atan2(z, -y)
-}
-/** A place in the palm of an arm, so much further out of it. */
-function outOf(p: Vec3, { hand }: Arms, sign: number, by: number): Vec3 {
-  const way = less(hand.out([-sign, 0, 0]), hand.out([0, 0, 0]))
-  return plus(p, along([0, 0, 0], way, by / long(way)))
-}
 /** Metres that each elbow, first that of the arm on top, is nearer to the shirt than the round forms say. */
 type Elbows = Record<(typeof LYING)[number] | 'propped', [number, number]>
 /** Legs and trunk away from how somebody stands, radians. */
@@ -298,7 +272,7 @@ function said(posture: number[], was: number[]): number[] {
   return [...by, ...by.map((v) => v * v)]
 }
 /** What one body has to know once: its skin in numbers, and its arms in every hold. Plain, so that another thread can work it out. */
-export interface Fit { form: Form; holds: Holds; worn?: Record<(typeof LYING)[number], Worn>; clasps?: Record<(typeof CLASPS)[number], Clasp>; grasp?: number; fore?: number; prop?: [number, number]; spare?: { cross: number; propped: number }; flat?: Arm; pins?: Record<Pinned, Pin>; elbows?: Elbows; spread?: number; tuck?: number; below?: number[]; follows?: Follows }
+export interface Fit { form: Form; holds: Holds; worn?: Record<(typeof LYING)[number], Worn>; clasps?: Record<(typeof CLASPS)[number], Clasp>; grasp?: number; fore?: number; prop?: [number, number]; spare?: { cross: number; propped: number }; flat?: Arm; pins?: Record<Pinned, Pin>; elbows?: Elbows; spread?: number; below?: number[]; follows?: Follows }
 
 export function fit(rest: Vec3[], skin: Skin): Fit {
   const form = formOf(rest, skin), first = { form, holds: new Touch({ form, holds: {} as Holds }).solve() }, covered = new Touch(first).covers(skin)
@@ -309,7 +283,6 @@ export function fit(rest: Vec3[], skin: Skin): Fit {
     const worn = new Touch(known).lying(gap)
     known = { form, holds: new Touch({ ...known, worn }).nearer(), worn }
   }
-  known = { ...known, worn: new Touch(known).lying(gap, ['behind']) }
   const arm = measured(skin, 'arm')
   known = { ...known, ...new Touch(known).folding(arm) }
   // how the forearm below lies on the cloth moves the hand on top, and that the forearm
@@ -325,15 +298,14 @@ export function fit(rest: Vec3[], skin: Skin): Fit {
   }
   // a hand that holds the other arm closes round it last, digit by digit
   const done = new Touch(known)
-  known = { ...known, clasps: { behind: done.clasped('behind', arm), propped: done.clasped('propped', arm), folded: done.clasped('folded', arm) } }
+  known = { ...known, clasps: { propped: done.clasped('propped', arm), folded: done.clasped('folded', arm) } }
   // the hands on the hips are laid there by their palms, and every hand that rests stays where it is
   const flat = laid(skin, rest, form.waist, (arm, digits) => done.posed(arm, digits), gap)
-  const { pins, spread } = new Touch(known).under(done.pinned(flat.arm, skin, gap), arm), head = measured(skin, 'head')
+  const { pins, spread } = new Touch(known).under(done.pinned(flat.arm, skin), arm), head = measured(skin, 'head')
   // one step of it moves the wrist, and that the fingers
   for (let i = 0; i < 3; i++) pins.chin = new Touch({ ...known, pins }).chinned(head)
   const last: Fit = { ...known, flat: flat.digits, holds: { ...known.holds, hip: [flat.arm, flat.arm] }, pins, spread, below: done.flattened(gap), elbows: done.elbowed(measured(skin, 'trunk', ELBOWS)) }
-  const laidOn = new Touch(last)
-  return { ...last, follows: laidOn.following(gap), tuck: laidOn.tucked(arm) }
+  return { ...last, follows: new Touch(last).following(gap) }
 }
 
 export class Touch {
@@ -355,8 +327,6 @@ export class Touch {
   private readonly elbows: Fit['elbows']
   /** how far the thumb under an elbow is stretched out */
   private readonly spread: number
-  /** how far the thumb round a wrist behind the back is laid towards the index */
-  private readonly tuck: number
   /** how much each digit of the hand below in folded arms opens for it to lie on the shirt, of a fist */
   private readonly below: number[]
   private readonly follows: Fit['follows']
@@ -365,7 +335,7 @@ export class Touch {
   private found: number[] = new Array(2 * N).fill(0)
   private pace: number[] = new Array(2 * N).fill(0)
 
-  constructor({ form, holds, worn, clasps, grasp = -PRESSED_PALM / 2, fore = FOREARM, prop = [0, 0], spare = { cross: 0, propped: 0 }, flat = {}, pins, elbows, spread = 0, tuck = 0, below = DIGITS.map(() => 0), follows }: Fit) {
+  constructor({ form, holds, worn, clasps, grasp = -PRESSED_PALM / 2, fore = FOREARM, prop = [0, 0], spare = { cross: 0, propped: 0 }, flat = {}, pins, elbows, spread = 0, below = DIGITS.map(() => 0), follows }: Fit) {
     this.shape = new Shape(form)
     this.holds = holds
     this.worn = worn
@@ -378,7 +348,6 @@ export class Touch {
     this.pins = pins
     this.elbows = elbows
     this.spread = spread
-    this.tuck = tuck
     this.below = below
     this.follows = follows
   }
@@ -407,17 +376,16 @@ export class Touch {
       // the hand at the chin lies there as it does alone, and the other arm is laid under it later
       propped: { l: [face, prop], r: [prop, face] },
       front: pair(START.frontOver, START.frontUnder, 'front', 'front'),
-      behind: pair(START.behindOver, START.behindUnder, 'behind', 'behind'),
     }
   }
 
   private pairOf(way: (typeof LYING)[number] | 'propped'): { q: number[]; hold: Hold } {
-    const { hip, folded, behind, propped } = this.holds, [l, r] = { hip, behind: behind.l, cross: folded.l, propped: propped.l }[way], [left, right] = way === 'propped' ? ['face', 'cross'] : [way, way]
+    const { hip, folded, propped } = this.holds, [l, r] = { hip, cross: folded.l, propped: propped.l }[way], [left, right] = way === 'propped' ? ['face', 'cross'] : [way, way]
     return { q: [...l, ...r], hold: { l: { ...free(), [left]: 1 }, r: { ...free(), [right]: 1 }, over: 'l' } }
   }
 
   /** Standing on either leg in a hold on the trunk, with the arms gone along; with the hands on the hips, whose bones they feel most, on both too. With a hand at the chin, looking about as people then do. */
-  private standing(way: (typeof LYING)[number] | 'propped', leans = { hip: [-ASIDE, 0, ASIDE], behind: [-ASIDE, ASIDE], cross: [-ASIDE, ASIDE], propped: LOOKS }[way]): Standing[] {
+  private standing(way: (typeof LYING)[number] | 'propped', leans = { hip: [-ASIDE, 0, ASIDE], cross: [-ASIDE, ASIDE], propped: LOOKS }[way]): Standing[] {
     const { rest } = this.shape.form, { q: from, hold } = this.pairOf(way)
     return leans.map((by) => {
       const [lean, look] = way === 'propped' ? [0, { flex: NOD / 2, twist: by / 2 }] : [by, {}]
@@ -437,7 +405,7 @@ export class Touch {
     const worn = (way: (typeof LYING)[number]) => {
       return { reach: this.shape.reachIn(skin, this.standing(way).map((s) => s.world)), lie: LIE }
     }
-    return { hip: worn('hip'), behind: worn('behind'), cross: worn('cross') }
+    return { hip: worn('hip'), cross: worn('cross') }
   }
 
   /** The same, put right by how far the hands really are. */
@@ -487,12 +455,6 @@ export class Touch {
     }).filter((v) => v !== undefined)
   }
 
-  /** How far the thumb of the hand that holds a wrist behind the back is laid towards the index, for a trunk that moves not to press the wrist against it. */
-  tucked(gap: Gap): number {
-    const [still] = this.standing('behind', [0]), poses = TOGETHER.flatMap((way) => this.walked(way, still))
-    return TUCKS.map((tuck) => ({ tuck, deep: Math.max(SOFT, ...poses.map(({ scene, q, moved }) => { const { ends, middles, roots } = gap(still.stand(q, { ...this.clasping(scene, q, 1), stretch: tuck }, 1, moved), 'r'); return -Math.min(ends[0], middles[0], roots[0]) })) })).reduce((a, b) => (b.deep < a.deep - SPREADING ? b : a)).tuck
-  }
-
   /** What the digits of a hand on the hip do for the cloth under them to move: the palm goes along with it, and every tip stays as near as it was. */
   following(gap: Gap): Follows {
     const [{ stand, hold }] = this.standing('hip', [0]), [arm] = this.holds.hip, flat = [...arm, ...arm], tips = (world: World) => { const { ends, middles } = gap(world, 'l'); return ends.map((v, k) => Math.min(v, middles[k])) }
@@ -512,23 +474,21 @@ export class Touch {
   }
 
   /** Where every resting hand is once its arms are as they are lived in. */
-  pinned(hip: number[], skin: Skin, gap: Gap): Required<Fit>['pins'] {
+  pinned(hip: number[], skin: Skin): Required<Fit>['pins'] {
     const of = (way: (typeof LYING)[number] | 'propped') => {
       const [{ world, q: from, hold, stand }] = this.standing(way, [0]), q = way === 'hip' ? [...hip, ...hip] : from, scene = this.scene(way === 'hip' ? stand(q) : world, q, hold), limbs = [0, 1].map((i) => this.limb(scene, q, i))
       return (name: Pinned, i: number): Pin => {
         const flip = (p: Vec3): Vec3 => [p[0] * SIGN[i], p[1], p[2]], { hand } = limbs[i], here = way === 'hip' ? stand(q) : world
         // the hand under an elbow turns about the skin that touches, and nothing slides there
-        const touch = name === 'prop' ? contact(skin, here, SIDES[i], FOREARMS[SIDES[1 - i]]) : this.nearestTo(name, limbs[i], limbs[1 - i]).at, from = ON_TRUNK.has(name) ? carriedBy(skin, here, touch, i) : undefined
+        const touch = name === 'prop' ? contact(skin, here, SIDES[i], FOREARMS[SIDES[1 - i]]) : this.nearestTo(name, limbs[i], limbs[1 - i]).at, from = name === 'hip' ? carriedBy(skin, here, touch, i) : undefined
         const bend = name === 'prop' ? elbowed(skin, patchOf(skin, here, touch, FOREARMS[SIDES[1 - i]])) : undefined, { place, turn } = this.carrier(scene, name, i, limbs[1 - i], from, bend)
         const slides = from ? this.slides(skin, patchOf(skin, here, touch), from, i, (moved) => stand(q, {}, 1, moved)) : bend && this.skins(skin, patchOf(skin, here, touch, FOREARMS[SIDES[1 - i]]), bend, i, hold, q, stand)
-        const off = from && this.offTrunk(scene, limbs[i], (d) => flip(seen(turn, d))), at = flip(seen(place, touch)), out =
-          // the round forms leave a hand on the back up to a centimetre off the shirt
-          name === 'back' ? clamp(REST - gap(here, SIDES[i]).hand, -MOST, MOST) : name === 'hip' ? SPARED : 0
+        const off = from && this.offTrunk(scene, limbs[i], (d) => flip(seen(turn, d))), at = flip(seen(place, touch)), out = name === 'hip' ? SPARED : 0
         return { ...(bend && { bend }), ...(slides && { slides }), touch: flip(hand.local(touch)), at: off ? along(at, plus(at, off.way), out) : at, ways: held(hand).map((d) => flip(seen(turn, d))), ...(off && { from, off: { way: off.way, gap: off.gap + out } }) }
       }
     }
-    const hips = of('hip'), folded = of('cross'), behind = of('behind'), propped = of('propped')
-    return { hip: hips('hip', 0), over: folded('over', 0), under: folded('under', 1), held: behind('held', 0), back: behind('back', 1), prop: propped('prop', 1), chin: propped('chin', 0) }
+    const hips = of('hip'), folded = of('cross'), propped = of('propped')
+    return { hip: hips('hip', 0), over: folded('over', 0), under: folded('under', 1), prop: propped('prop', 1), chin: propped('chin', 0) }
   }
 
   /** How far the cloth under a hand goes over what carries it when legs and trunk move. */
@@ -604,14 +564,14 @@ export class Touch {
         return Math.max(real, said) < AWAY ? Math.min(MOST, said - real) : 0
       }))) as [number, number]
     }
-    return { hip: of('hip'), behind: of('behind'), cross: of('cross'), propped: of('propped') }
+    return { hip: of('hip'), cross: of('cross'), propped: of('propped') }
   }
 
   /** The same in the hold an arm is in. */
   private elbow(hold: Hold, i: number): number {
     if (!this.elbows) return 0
-    const { hip, behind, cross, propped } = this.elbows, own = hold[SIDES[i]], prop = touching(hold[SIDES[1 - i]].face), k = hold.over === SIDES[i] ? 0 : 1
-    return touching(own.hip) * hip[0] + touching(own.behind) * behind[k] + touching(own.face) * propped[0] + touching(own.cross) * mix(cross[k], propped[1], prop)
+    const { hip, cross, propped } = this.elbows, own = hold[SIDES[i]], prop = touching(hold[SIDES[1 - i]].face), k = hold.over === SIDES[i] ? 0 : 1
+    return touching(own.hip) * hip[0] + touching(own.face) * propped[0] + touching(own.cross) * mix(cross[k], propped[1], prop)
   }
 
   /** Metres that the round forms have the flat of a hand off the trunk. */
@@ -633,12 +593,11 @@ export class Touch {
     return balls.filter((_, k) => k >= ARM && !BEYOND_KNUCKLES.includes(k)).reduce((a, b) => (gap(b) < gap(a) ? b : a))
   }
 
-  /** What a resting hand goes along with, and what it turns with: its place on the trunk, the head, or the upper arm, the elbow or the hand of the other arm. */
+  /** What a resting hand goes along with, and what it turns with: its place on the trunk, the head, or the upper arm or the elbow of the other arm. */
   private carrier({ trunk }: Scene, name: Pinned, i: number, other: Arms, from?: number[], bend?: [number, number]): { place: Carrier; turn: Carrier } {
     const around = (place: Carrier) => ({ place, turn: ((p) => less(place(p), place([0, 0, 0]))) as Carrier }), [, , , chest] = trunk.spine
     if (from) return around(this.shape.carrier(trunk, from, i))
     if (name === 'over') return around((p) => other.upper.out(p))
-    if (name === 'held') return around((p) => other.hand.out(p))
     // the arm below goes behind the one on top, and both hang from the chest
     if (name === 'under') return around((p) => chest.out(p))
     if (name === 'chin') return { place: (p) => trunk.head.out(p), turn: around((p) => chest.out(p)).turn }
@@ -651,12 +610,12 @@ export class Touch {
   private rest(scene: Scene, i: number, other: () => Arms): Rest | undefined {
     if (!this.pins) return
     const { hold } = scene, own = hold[SIDES[i]], away = hold[SIDES[1 - i]], top = hold.over === SIDES[i]
-    const shares: Partial<Record<Pinned, number>> = { hip: touching(own.hip), chin: touching(own.face), [top ? 'over' : 'under']: touching(own.cross) * touching(away.cross), [top ? 'held' : 'back']: touching(own.behind) * touching(away.behind), prop: touching(own.cross) * touching(away.face) }
+    const shares: Partial<Record<Pinned, number>> = { hip: touching(own.hip), chin: touching(own.face), [top ? 'over' : 'under']: touching(own.cross) * touching(away.cross), prop: touching(own.cross) * touching(away.face) }
     const name = PINS.reduce((a, b) => ((shares[b] ?? 0) > (shares[a] ?? 0) ? b : a)), share = Math.min(1, shares[name] ?? 0)
     if (!share) return
     const { touch, at, ways, from, off, slides, bend } = this.pins[name], flip = ([x, y, z]: Vec3): Vec3 => [x * SIGN[i], y, z], { place, turn } = this.carrier(scene, name, i, from || name === 'chin' ? (undefined as never) : other(), from, bend)
     const says = slides ? said(bend ? elbowOf(other()) : this.shape.posture(scene.trunk, i), slides.posture) : [], slid = [0, 1, 2].map((c) => (slides ? slides.by.reduce((s, by, k) => s + by[c] * says[k], 0) : 0)) as Vec3, far = long(slid), here = plus(at, along([0, 0, 0], slid, Math.min(1, SLIDES / (far || 1)))), out = off ? dot(less(here, at), off.way) : 0
-    return { name, touch: flip(touch), at: name === 'held' && scene.rested[i] < 1 ? outOf(place(flip(here)), other(), SIGN[1 - i], OUTSIDE * (1 - scene.rested[i])) : place(flip(here)), ways: ways.map((d) => turn(flip(d))), share, turned: name === 'chin' ? TURNING : name === 'prop' ? BEARING : TURNED, ...(off && { off: { way: turn(flip(off.way)), gap: off.gap + out - (name === 'hip' ? clamp(this.followed(scene, i, DIGITS.length), -GOES, GOES) : 0) } }) }
+    return { name, touch: flip(touch), at: place(flip(here)), ways: ways.map((d) => turn(flip(d))), share, turned: name === 'chin' ? TURNING : name === 'prop' ? BEARING : TURNED, ...(off && { off: { way: turn(flip(off.way)), gap: off.gap + out - (name === 'hip' ? clamp(this.followed(scene, i, DIGITS.length), -GOES, GOES) : 0) } }) }
   }
 
   /** Millimetres that a hand is from where it rests, and that it is turned away from how it lay. */
@@ -664,7 +623,7 @@ export class Touch {
     return [...less(hand.out(touch), at).map((d) => d * 1000 * firm), ...held(hand).flatMap((d, k) => less(d, ways[k]).map((d) => d * 100 * turned))]
   }
 
-  /** Millimetres that the forearm of a hand holding the other wrist, or folded over the other arm, is too deep in that other hand: a trunk that turns brings it there. */
+  /** Millimetres that a forearm folded over the other one is too deep in that other hand: a trunk that turns brings it there. */
   private pressed(limbs: Limb[], i: number): number[] {
     return limbs[1 - i].balls.slice(ARM).map(({ at, radius }) => Math.max(0, radius - WEIGHING - this.shape.fromArm(limbs[i], at)) * 1000)
   }
@@ -695,7 +654,7 @@ export class Touch {
     const off = (q: number[]) => {
       const { limbs, rests } = at(q)
       // on the way there it is asked to be as far as it has got
-      return arms.flatMap((i, a) => [...this.unplaced(limbs[i], rests[i]!, i).map((v, k) => v - from[a][k]), ...this.into(scene, limbs[i], i).map((v) => v * 1000 * (rests[i]!.off ? 1 : YIELDING)), ...(['held', 'over'].includes(rests[i]!.name) ? this.pressed(limbs, i) : [])])
+      return arms.flatMap((i, a) => [...this.unplaced(limbs[i], rests[i]!, i).map((v, k) => v - from[a][k]), ...this.into(scene, limbs[i], i).map((v) => v * 1000 * (rests[i]!.off ? 1 : YIELDING)), ...(rests[i]!.name === 'over' ? this.pressed(limbs, i) : [])])
     }
     const q0 = q, cost = (q: number[], e: number[]) => dots(e, e) + joints.reduce((s, j, k) => s + light[k] * ((q[j] - q0[j]) / deg) ** 2, 0)
     let now = q, e = off(now)
@@ -723,15 +682,9 @@ export class Touch {
   }
 
   /** A hand is put on its place only once it is beside it, 0 to 1: from further off the way there leads through whatever is between. */
-  private near({ hand }: Limb, { name, touch, at }: Rest, i: number): number {
-    const from = (name === 'held' ? FROM_BEHIND : FROM) + REACHES * Math.max(0, this.late[i] - CAUGHT_FOR)
+  private near({ hand }: Limb, { touch, at }: Rest, i: number): number {
+    const from = FROM + REACHES * Math.max(0, this.late[i] - CAUGHT_FOR)
     return clamp((from - long(less(hand.out(touch), at))) / (FROM - UPON), 0, 1)
-  }
-
-  /** How far the wrist still is from the hand behind the back that is to hold it, 0 to 1: that one is open for it, and closes once it is there. */
-  private opened(scene: Scene, q: number[]): number {
-    const top = scene.hold.over === 'l' ? 0 : 1, limbs = [0, 1].map((i) => this.limb(scene, q, i)), rest = this.rest(scene, top, () => limbs[1 - top])
-    return rest?.name === 'held' ? clamp(Math.max((long(less(limbs[top].hand.out(rest.touch), rest.at)) - INSIDE) / CLOSES, 1 - scene.rested[top]), 0, 1) : 1
   }
 
   /** Where a hand rests, as far out as the cloth is now. */
@@ -819,7 +772,6 @@ export class Touch {
       open = open.map((v, k) => (meets[k] ? v : closed[k]))
       shut = shut.map((v, k) => (meets[k] ? closed[k] : v))
     }
-    if (way === 'behind') while (thumb < ROUND_WRIST && at([thumb, ...open.slice(1)]).ends[0] < BEND) thumb += 0.05
     const closed = [thumb, ...open.slice(1)], others = closed.filter((_, i) => i && met[i]), loose = others.length ? others.reduce((x, y) => x + y) / others.length + EVEN / 2 : LOOSE
     // no finger bends alone: one that would have to stays short of the arm, and one that passes the arm by goes with the others
     let even = closed.map((v, i) => (met[i] ? v : loose))
@@ -840,12 +792,12 @@ export class Touch {
 
   /** The digits of an arm that holds the other one: they follow it as it moves in the hand. */
   private clasping(scene: Scene, q: number[], i: number): Arm {
-    const { hold } = scene, own = hold[SIDES[i]], other = hold[SIDES[1 - i]], behind = hold.over === SIDES[i] ? 0 : touching(own.behind) * touching(other.behind) * (1 - ease(this.open)), propped = touching(own.cross) * touching(other.face)
-    const folded = hold.over === SIDES[i] ? touching(own.cross) * touching(other.cross) : 0, share = Math.max(behind, propped, folded)
-    const clasp = this.clasps?.[share === behind ? 'behind' : share === propped ? 'propped' : 'folded']
+    const { hold } = scene, own = hold[SIDES[i]], other = hold[SIDES[1 - i]], propped = touching(own.cross) * touching(other.face)
+    const folded = hold.over === SIDES[i] ? touching(own.cross) * touching(other.cross) : 0, share = Math.max(propped, folded)
+    const clasp = this.clasps?.[share === propped ? 'propped' : 'folded']
     if (!clasp || !share) return {}
     const tips = this.tips(this.limb(scene, q, i), this.limb(scene, q, 1 - i)), closed = clasp.closed.map((v, d) => v + (d ? clamp((tips[d - 1] - clasp.tips[d - 1] - ROOMY * propped) / TRAVEL, -0.3, 0.03) : 0))
-    return { ...digits(closed, q[i * N + FIST] / QUARTER, share), ...(propped ? { stretch: propped * this.spread } : behind && { stretch: behind * this.tuck }) }
+    return { ...digits(closed, q[i * N + FIST] / QUARTER, share), ...(propped && { stretch: propped * this.spread }) }
   }
 
   /** What the rule of a hand on the hip says for one digit, or after them for the palm. */
@@ -874,11 +826,11 @@ export class Touch {
   /** The holds on the trunk once more, from where they are. */
   nearer(): Holds {
     const { rest } = this.shape.form, world: World = { position: rest, rotation: rest.map(() => IDENTITY) }
-    const [hip, behind, folded] = LYING.map((way): Pair => {
+    const [hip, folded] = LYING.map((way): Pair => {
       const { q: from, hold } = this.pairOf(way), { q } = this.settle(this.scene(world, from, hold), from, from, ALL, 12, 0.35)
       return [q.slice(0, N), q.slice(N)]
     })
-    return { ...this.holds, hip: [hip[0], hip[0]], folded: { l: folded, r: [folded[1], folded[0]] }, behind: { l: behind, r: [behind[1], behind[0]] } }
+    return { ...this.holds, hip: [hip[0], hip[0]], folded: { l: folded, r: [folded[1], folded[0]] } }
   }
 
   /** what somebody else's arms were moved by in the tick before */
@@ -891,8 +843,6 @@ export class Touch {
   private late = [0, 0]
   /** seconds that every hand has rested */
   private rested = FINDING
-  /** how far the hand is open that is to hold the other wrist behind the back, 0 to 1 */
-  private open = 0
   /** how far the arm on top was folded in the tick before, and how much it is on its way out, 0 to 1 */
   private folded = 0
   private unfolding = 0
@@ -913,7 +863,6 @@ export class Touch {
     this.pace.fill(0)
     this.lift.fill(0)
     this.rested = FINDING
-    this.open = 0
     this.last = undefined
     this.taken = undefined
   }
@@ -936,7 +885,7 @@ export class Touch {
 
   private scene(world: World, q: number[], hold: Hold, near: Ball[] = []): Scene {
     const { worn } = this, held = worn ? LYING.flatMap((way) => { const share = ease(Math.max(hold.l[way], hold.r[way])); return share ? [{ reach: worn[way].reach, share, mirrored: hold.over === 'r' }] : [] }) : []
-    const scene: Scene = { trunk: this.shape.covered(this.shape.trunkOf(world), held), chest: world.rotation[CHEST], hold, arms: true, hands: true, head: [q[3] > 55 * deg, q[N + 3] > 55 * deg], near, press: [[], []], lie: [0, 1].map((i) => this.lie(hold, i)), open: 0, rested: [1, 1] }
+    const scene: Scene = { trunk: this.shape.covered(this.shape.trunkOf(world), held), chest: world.rotation[CHEST], hold, arms: true, hands: true, head: [q[3] > 55 * deg, q[N + 3] > 55 * deg], near, press: [[], []], lie: [0, 1].map((i) => this.lie(hold, i)), rested: [1, 1] }
     const [a, b] = [this.limb(scene, q, 0), this.limb(scene, q, 1)]
     scene.rested = [a, b].map((limb, i) => { const rest = this.rest(scene, i, () => [a, b][1 - i]); return rest ? rest.share * this.near(limb, rest, i) : 0 })
     // a hand goes under an elbow once the other one is at the chin: before that the elbow is still on its way
@@ -955,20 +904,20 @@ export class Touch {
   private apart(scene: Scene, limbs: Limb[]): number[] {
     const out: number[] = [], { shape } = this
     if (!scene.arms) return out
-    const { l, r } = scene.hold, behind = BONY * touching(l.behind) * touching(r.behind)
+    const { l, r } = scene.hold
     for (const i of [0, 1]) {
       // on its way there a hand under an elbow does not hold it yet
-      const other = limbs[1 - i], prop = touching(scene.hold[SIDES[i]].cross) * touching(scene.hold[SIDES[1 - i]].face) * (this.last ? scene.rested[i] : 1), folded = scene.hold.over === SIDES[i] ? touching(l.cross) * touching(r.cross) : 0, bony = Math.max(behind, PRESSED_PALM * prop, Math.max(PRESSED_PALM, BONY - this.grasp) * folded) - this.spare.propped * prop - (scene.hold.over === SIDES[i] ? 0 : this.spare.cross * touching(l.cross) * touching(r.cross))
+      const other = limbs[1 - i], prop = touching(scene.hold[SIDES[i]].cross) * touching(scene.hold[SIDES[1 - i]].face) * (this.last ? scene.rested[i] : 1), folded = scene.hold.over === SIDES[i] ? touching(l.cross) * touching(r.cross) : 0, bony = Math.max(PRESSED_PALM * prop, Math.max(PRESSED_PALM, BONY - this.grasp) * folded) - this.spare.propped * prop - (scene.hold.over === SIDES[i] ? 0 : this.spare.cross * touching(l.cross) * touching(r.cross))
       for (let k = scene.hands ? 0 : ARM; k < limbs[i].balls.length; k++) {
         const { at, radius } = limbs[i].balls[k]
         // round an elbow or an upper arm the digits close by themselves in the end
-        out.push(shape.fromArm(other, at, scene.open) - radius + (k < ARM ? 0 : THUMB.includes(k) ? bony * (1 - folded) : bony) + (BEYOND_KNUCKLES.includes(k) ? Math.max(prop, THUMB.includes(k) ? 0 : folded) : 0))
+        out.push(shape.fromArm(other, at) - radius + (k < ARM ? 0 : THUMB.includes(k) ? bony * (1 - folded) : bony) + (BEYOND_KNUCKLES.includes(k) ? Math.max(prop, THUMB.includes(k) ? 0 : folded) : 0))
       }
       out.push(...shape.forearms(limbs[i], other))
     }
     if (scene.hands) for (let a = ARM; a < limbs[0].balls.length; a++) {
       const { at, radius } = limbs[0].balls[a]
-      out.push(shape.fromHand(limbs[1], at) - radius - SPARE + behind)
+      out.push(shape.fromHand(limbs[1], at) - radius - SPARE)
     }
     return out
   }
@@ -996,7 +945,7 @@ export class Touch {
     if (scene.head[i]) for (let k = ARM - 1; k < balls.length; k++) push(Math.min(0, shape.fromHead(trunk, balls[k].at) - balls[k].radius - CHIN))
     for (const other of scene.near) for (const k of OTHERS) push(Math.min(0, long(less(balls[k].at, other.at)) - balls[k].radius - other.radius - APART))
     const near = clamp(least([...hand, ...press]), -0.02, 0.15), palm = clamp(hand[0], 0, 0.15)
-    const hip = touching(own.hip), cross = touching(own.cross), behind = touching(own.behind), over = hold.over === SIDES[i]
+    const hip = touching(own.hip), cross = touching(own.cross), over = hold.over === SIDES[i]
     if (hip) {
       push(near, 2 * hip)
       for (const k of [0, 2, 5]) push(clamp(hand[k], 0, 0.15), 0.25 * hip)
@@ -1015,10 +964,6 @@ export class Touch {
     const top = over ? cross * touching(other.cross) : 0
     if (top) for (const k of [0, 1]) push(clamp(fore[k], 0, 0.15), RIBS * top)
     if (top) push(Math.max(0, this.ahead(trunk, limb) - AHEAD), RAISED * top)
-    // seen from ahead, no fingertip looks out on the other side
-    if (behind) push(Math.max(0, -limb.sign * shape.atRest(trunk, balls[ARM + HAND.middle].at)[0] - ACROSS), 0.6 * behind)
-    const back = behind * (over ? 1 - touching(other.behind) : 1)
-    if (back) push(near, 2 * back)
     const chin = own.face ? this.rest(scene, i, () => limb) : undefined
     if (chin) for (const d of this.unrested(limb.hand, chin)) push(d / 1000, RESTED * chin.share)
     if (own.face) {
@@ -1076,15 +1021,14 @@ export class Touch {
       push(1 - dot(fingers, out) / long(out), 0.08 * prop)
       push(1 - dot(less(hand.out([-sign, 0, 0]), limbs[i].wrist), up) / long(up), 0.1 * prop)
     }
-    const front = touching(l.front) * touching(r.front), behind = touching(l.behind) * touching(r.behind)
+    const front = touching(l.front) * touching(r.front)
     // hanging joined, the hands come to where the trousers close
     if (front) push(shape.atRest(scene.trunk, b.balls[ARM].at)[1] - shape.form.waist + 0.14, 0.12 * front)
-    // in front the hand on top holds the other wrist, behind the one next to the body does
-    for (const [limb, held, share, firmly] of [[a, b, front, 0.6], [b, a, behind, 3]] as const) {
-      if (!share) continue
-      const wrist = held.balls[ARM - 1], palm = limb.balls[ARM]
-      push(Math.max(0, long(less(palm.at, wrist.at)) - palm.radius - wrist.radius), firmly * share)
-      grip(limb, wrist.at, (p) => Math.min(shape.fromArm(held, p), shape.fromHand(held, p)), share)
+    // the hand on top holds the other wrist
+    if (front) {
+      const wrist = b.balls[ARM - 1], palm = a.balls[ARM]
+      push(Math.max(0, long(less(palm.at, wrist.at)) - palm.radius - wrist.radius), 0.6 * front)
+      grip(a, wrist.at, (p) => Math.min(shape.fromArm(b, p), shape.fromHand(b, p)), front)
     }
     return out
   }
@@ -1145,7 +1089,7 @@ export class Touch {
 
   /** The recorded arms on their way to and from the holds of this body. */
   private wish(own: number[], hold: Hold): number[] {
-    const { folded, hip, face, propped, front, behind } = this.holds
+    const { folded, hip, face, propped, front } = this.holds
     return own.map((v, i) => {
       const s = i < N ? 0 : 1, side = SIDES[s], away = SIDES[1 - s], k = i % N, me = hold[side], other = hold[away], over = hold.over === side
       if (this.chin) {
@@ -1154,19 +1098,15 @@ export class Touch {
       }
       // both forearms are across the belly before the upper arms come up: the other way about, they reach out ahead
       const folds = !other.cross ? me.cross : me.cross / (k === 2 ? TURNED_BY[over ? 0 : 1] : k === 3 ? BENT_BY[over ? 0 : 1] : 1), fold = mix(folds, me.cross, this.unfolding)
-      const share = WAYS.map((w) => ease(w === 'cross' ? fold : w === 'behind' && k === 3 ? (me.behind - BENDS_AT) / (1 - BENDS_AT) : me[w])), sum = share.reduce((a, b) => a + b), all = Math.max(1, sum)
+      const share = WAYS.map((w) => ease(w === 'cross' ? fold : me[w])), sum = share.reduce((a, b) => a + b), all = Math.max(1, sum)
       const at = [
         mix(mix(folded[away][s][k], folded[hold.over][s][k], ease(other.cross)), propped[away][s][k], ease(other.face)),
         hip[s][k],
         mix(face[s][k], propped[side][s][k], ease(other.cross)),
         front[hold.over][s][k],
-        behind[hold.over][s][k] * (k === FIST && !over ? 1 - ease(this.open) : 1),
       ]
-      const wide = (w: Way) => 4 * ease(me[w]) * (1 - ease(me[w])), swung = ease(me.cross), round = over && k === 0 ? 14 * deg * (wide('front') - wide('behind')) + SWINGS * (1 - this.unfolding) * deg * 6.75 * swung * swung * (1 - swung) : 0
-      const straight = (v * (all - sum) + at.reduce((t, a, w) => t + a * share[w], 0)) / all + round
-      // the straight way between back and front goes through the body
-      const back = ease(me.behind), second = over ? ease(other.behind) : 0, beside = back * (1 - back) * mix(4, 6.75 * (1 - back), second)
-      return (k < BESIDE.length ? mix(straight, BESIDE[k] * deg, beside) : straight) - (k ? 0 : (over ? BEYOND : ROUND_HIP) * deg * 6.75 * back * back * (1 - back))
+      const wide = (w: Way) => 4 * ease(me[w]) * (1 - ease(me[w])), swung = ease(me.cross), round = over && k === 0 ? 14 * deg * wide('front') + SWINGS * (1 - this.unfolding) * deg * 6.75 * swung * swung * (1 - swung) : 0
+      return (v * (all - sum) + at.reduce((t, a, w) => t + a * share[w], 0)) / all + round
     })
   }
 
@@ -1181,8 +1121,6 @@ export class Touch {
     scene.rested = this.put = scene.rested.map((share, i) => (this.last ? Math.min(share, this.put[i] + dt / SETTLING) : share))
     // what an arm went round on its way is behind it when it arrives: held on to, it leaves the elbow in the other arm for seconds
     const coming = (i: number) => (scene.rested[i < N ? 0 : 1] < 1 ? (1 - scene.rested[i < N ? 0 : 1]) ** 2 : 1)
-    // only on the way: worked out at rest, the hands find each other better without
-    scene.open = touching(hold.l.behind) * touching(hold.r.behind)
     const resting = SIDES.every((s, i) => scene.rested[i] === 1 || WAYS.every((w) => !hold[s][w])) && scene.rested.some((v) => v)
     // between chin and folded arms the way is known to be clear, and a search would take the hand to the wrong side of the other arm
     if (this.chin) this.found.fill(0)
@@ -1208,11 +1146,8 @@ export class Touch {
       this.pace[i] = clamp(pushed, -FASTEST, FASTEST)
       return v + this.pace[i] * dt
     })
-    const back = hold.l.behind || hold.r.behind ? leaning(world) - BACK * deg : -Infinity
-    const slow = this.slower(wish.map((v, i) => clamp(v + this.kept[i], i % N ? low(i) : Math.max(low(i), back), high(i))), SWIFT * dt), out = this.clear(scene, slow), settled = Math.min(...scene.rested), apart = settled < 1 ? this.part(scene, out) : out
+    const slow = this.slower(wish.map((v, i) => clamp(v + this.kept[i], low(i), high(i))), SWIFT * dt), out = this.clear(scene, slow), settled = Math.min(...scene.rested), apart = settled < 1 ? this.part(scene, out) : out
     const q = this.yielding(scene, this.slower(this.pin(scene, apart.map((v, i) => mix(v, out[i], settled)), dt), PARTING * dt))
-    const open = this.opened(scene, q)
-    this.open = this.last ? clamp(open, this.open - dt / CLOSING, this.open + dt / CLOSING) : open
     this.last = q
     this.kept = q.map((v, i) => v - wish[i])
     const shown = this.handed(this.calmed(scene, q, dt), dt)

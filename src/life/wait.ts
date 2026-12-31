@@ -7,7 +7,7 @@ import type { Upper } from './lay.ts'
 import { free, WAYS, type Hold, type Way } from './touch.ts'
 import waits from './waits.json' with { type: 'json' }
 
-export type Rest = 'hang' | 'crossed' | 'behind' | 'front' | 'hips' | 'hip l' | 'hip r'
+export type Rest = 'hang' | 'crossed' | 'front' | 'hips' | 'hip l' | 'hip r'
 /** `lively`: from the calm, the middle or the restless third of the fifty people, 0 to 2. `holds`: what each hand lies on, nothing being '', and from which sample on */
 interface Piece { from: Rest; to: Rest; lively: number; holds: Record<Side, [Way | '', number][]>; curves: number[][] }
 interface Library { every: number; keys: string[]; pieces: Piece[] }
@@ -17,7 +17,7 @@ export interface Moment { left: number; ahead: number; hips: number; upper: Uppe
 const LIBRARY = waits as unknown as Library
 const SIDES = ['l', 'r'] as const
 const other = (s: Side): Side => (s === 'l' ? 'r' : 'l')
-const SAY: Record<Rest, string> = { hang: 'hanging', crossed: 'folded', behind: 'behind the back', front: 'held in front', hips: 'on the hips', 'hip l': 'on the left hip', 'hip r': 'on the right hip' }
+const SAY: Record<Rest, string> = { hang: 'hanging', crossed: 'folded', front: 'held in front', hips: 'on the hips', 'hip l': 'on the left hip', 'hip r': 'on the right hip' }
 /** seconds a pose left behind takes to be forgotten: trunk and weight, and arms */
 const SETTLE = 1.6, ARMS = 1.1
 /** seconds the recorded arms are softened over */
@@ -38,7 +38,7 @@ const STAYS = [
   [0.7, 1.1, 1.6, 2.2, 3.2, 4.8, 6.6, 9.6, 13.8, 24.9, 60],
 ]
 /** the holds of two hands */
-const PAIRS: Way[] = ['cross', 'front', 'behind']
+const PAIRS: Way[] = ['cross', 'front']
 /** of folded arms, how far the one on top is there when the other sets out, and how far it still is when the other leaves */
 const LEADS = 0.2, LETS_GO = 0.95
 /** samples within which two hands leave together */
@@ -113,7 +113,7 @@ const ROUNDABOUT = 1.3
 /** seconds two hands need between them for one change, and seconds that make a place on the way a rest of its own */
 const CHANGE = 0.8, REST = 2.5
 /**
- * A change that stops halfway: one hand alone where it takes two, in the air or behind the back, or a place on the way
+ * A change that stops halfway: one hand alone where it takes two, in the air, or a place on the way
  * left again before it was a rest. A hand at the face is there for a moment by nature.
  */
 const halfway = (piece: Piece) => {
@@ -129,8 +129,6 @@ const halfway = (piece: Piece) => {
   return false
 }
 const PIECES = LIBRARY.pieces.filter((p) => !halfway(p))
-/** Every recorded way behind the back and out again stops halfway, so these two follow each other with the change made by `touch.ts` (our choice). */
-const joins = (a: Rest, b: Rest) => (a === 'behind' && b === 'hang') || (a === 'hang' && b === 'behind')
 const TOPS = new Map(PIECES.map((p) => [p, [onTop(p, false), onTop(p, true)]]))
 
 export class Wait {
@@ -184,11 +182,11 @@ export class Wait {
     this.lively = this.old ? draw.range(0.05, 0.25) : draw.range(0.3, 0.85)
     const like = () => 0.35 + 1.3 * draw.next() ** 2
     const hip = like()
-    this.fond = { hang: 0.7 + like(), crossed: like(), behind: like(), front: like(), hips: hip, 'hip l': hip * 0.7, 'hip r': hip * 0.7 }
+    this.fond = { hang: 0.7 + like(), crossed: like(), front: like(), hips: hip, 'hip l': hip * 0.7, 'hip r': hip * 0.7 }
     this.swap = mirror(library.keys)
     this.travel = draw.range(0.75, 0.95) + (this.old ? 0.2 : 0)
     this.habit = this.hold.over = draw.chance(0.5) ? 'l' : 'r'
-    const starts = (['hang', 'hang', 'crossed', 'behind', 'front'] as const).filter((r) => r === 'hang' || !beside.includes(r))
+    const starts = (['hang', 'hang', 'crossed', 'front'] as const).filter((r) => r === 'hang' || !beside.includes(r))
     this.rest = starts[Math.floor(draw.next() * starts.length)]
     this.last = this.before = library.keys.map(() => 0)
     this.begin()
@@ -281,7 +279,7 @@ export class Wait {
     let best: { piece: Piece; mirrored: boolean } | undefined, top = -Infinity
     for (const piece of PIECES) for (const mirrored of [false, true]) {
       const from = mirrored ? turned(piece.from) : piece.from, to = mirrored ? turned(piece.to) : piece.to
-      if ((from !== rest && !joins(rest, from)) || seen.includes(piece) || (free && !bare(piece)) || (this.hanging && !limp(piece))) continue
+      if (from !== rest || seen.includes(piece) || (free && !bare(piece)) || (this.hanging && !limp(piece))) continue
       const over = TOPS.get(piece)![Number(mirrored)]
       if (over === false || (over && !first && joined && over !== this.hold.over)) continue
       const same = this.beside.filter((r) => r === to).length * (to === 'hang' ? SAME / 4 : SAME)
@@ -349,12 +347,12 @@ export class Wait {
     const leg = keys.indexOf('left'), share = (t: number) => this.sample(this.time + t)[leg] + this.left[leg].gap
     const steady = this.time + STEP < this.length && [0, 0.5, 1, 1.5, STEP].every((t) => (c.left > 50 ? share(t) > 70 : share(t) < 30))
     const arm = (s: Side): Arm => Object.fromEntries((['flex', 'abd', 'rot', 'elbow'] as const).map((k) => [k, this.follow[s][k].step(c[`${s} ${k}`] * deg, dt)]))
-    // the trunk goes along with an arm on its way: that shoulder forward for what is ahead, back for what is behind
+    // the trunk goes along with an arm on its way: that shoulder forward for what is ahead, back for the hip
     let flex = 0, twist = 0
     for (const s of SIDES) for (const w of WAYS) {
       const go = 4 * this.hold[s][w] * (1 - this.hold[s][w])
       flex = Math.max(flex, go)
-      twist += go * (s === 'l' ? -1 : 1) * (w === 'behind' || w === 'hip' ? -1 : 1)
+      twist += go * (s === 'l' ? -1 : 1) * (w === 'hip' ? -1 : 1)
     }
     const head = held(c['head yaw']), over = CHEST * Math.tanh((c['head yaw'] - head) / CHEST)
     return {
@@ -375,9 +373,6 @@ export class Wait {
       if (PAIRS.includes(w) && s === under && !to && below[w] > 0.9 && over[w] > (w === 'cross' ? LETS_GO : 0.5) && this.way(hold.over, ahead) !== w) to = 1
       // a hand goes under an elbow once that arm is up
       if (w === 'cross' && !hold[s].cross && this.way(other(s), ahead) === 'face' && hold[other(s)].face < 0.6) to = 0
-      // from the back the hand comes round the hip before it goes anywhere else, and the same way there
-      if (w !== 'behind' && hold[s].behind > 0.3) to = 0
-      if (w === 'behind' && !hold[s].behind && WAYS.some((o) => o !== w && hold[s][o] > 0.3)) to = 0
       hold[s][w] = to ? Math.min(1, hold[s][w] + dt / (w === 'cross' && s === hold.over ? travel * ROUNDABOUT : travel)) : Math.max(0, hold[s][w] - dt / travel)
     }
   }

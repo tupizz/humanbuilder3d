@@ -1,5 +1,5 @@
 /**
- * How far a hand that rests on something slides over it: node tools/life-slip.ts [hip|behind|cross|face] [group] [seconds]
+ * How far a hand that rests on something slides over it: node tools/life-slip.ts [hip|cross|face] [group] [seconds]
  * When the hand has come to rest, the place nearest to its palm of what it lies on, clothes or bare skin, is remembered, and the palm is followed as seen from there.
  */
 import { readFileSync } from 'node:fs'
@@ -22,15 +22,15 @@ import { FOLDS } from './preview/subjects/learned.ts'
 import { outfitOf } from './worn.ts'
 
 const both = (way: Way): Pick<Hold, 'l' | 'r'> => ({ l: { ...free(), [way]: 1 }, r: { ...free(), [way]: 1 } })
-/** Every hold in which a hand rests on the body, kept for as long as somebody looks. Behind the back the left hand holds the wrist of the right one, which lies on the back. */
-export const HOLDS: Record<string, Pick<Hold, 'l' | 'r'>> = { hip: both('hip'), behind: both('behind'), cross: both('cross'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
+/** Every hold in which a hand rests on the body, kept for as long as somebody looks. */
+export const HOLDS: Record<string, Pick<Hold, 'l' | 'r'>> = { hip: both('hip'), cross: both('cross'), face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } } }
 /** seconds before a hand has surely come to rest, and between two looks */
 const SETTLED = 5, LOOK = 0.1
 /** points that make a place */
 const PATCH = 12
 
 /** Does something with everybody held in one hold; `over` is the arm on top, for everybody the same or each their own. */
-export function held<T>(name: string, act: () => T, over: 'l' | 'r' | undefined = name === 'face' || name === 'behind' ? 'l' : undefined): T {
+export function held<T>(name: string, act: () => T, over: 'l' | 'r' | undefined = name === 'face' ? 'l' : undefined): T {
   const step = Wait.prototype.step
   Wait.prototype.step = function (...given) {
     const moment = step.apply(this, given)
@@ -79,7 +79,7 @@ export function slips(name: string, group: number, seconds: number, given?: Fit[
     const world = (k: number) => forward(figures[k].rest, waiting.people[k].frame.pose)
     const hands = members.flatMap((m, k) => SIDES.filter((s) => name !== 'face' || s === 'r').map((side) => {
       const other = side === 'l' ? 'r' : 'l', arm = `(upperarm|lowerarm|hand).*_${other}`, trunk = '(pelvis|spine|hip_half|thigh)'
-      return { who: `${m.id} ${name} ${side}`, k, seen: follow(skins[k], world(k), side, new RegExp(`^(${name === 'hip' || (name === 'behind' && side === 'r') ? trunk : arm})`)), path: [] as Vec3[] }
+      return { who: `${m.id} ${name} ${side}`, k, seen: follow(skins[k], world(k), side, new RegExp(`^(${name === 'hip' ? trunk : arm})`)), path: [] as Vec3[] }
     }))
     for (let i = 0; i < seconds * 60; i++) {
       if (i % (LOOK * 60) === 0) for (const h of hands) h.path.push(h.seen(world(h.k)))

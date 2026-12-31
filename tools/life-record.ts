@@ -1,8 +1,8 @@
 /**
- * node tools/life-record.ts <wait|turn|behind|hip|cross|face|beside> [group 0-7 or bodies] [seconds]
+ * node tools/life-record.ts <wait|turn|hip|cross|face|beside> [group 0-7 or bodies] [seconds]
  *   wait     nothing happens
  *   turn     a ball rolls behind them after a second
- *   behind   everybody keeps both hands behind the back the whole time; on the hips with `hip`, arms folded with `cross`,
+ *   hip      everybody keeps both hands on the hips the whole time; arms folded with `cross`,
  *            a hand at the chin over the other arm with `face`, both arms hanging with `beside`
  * `bodies` is a lean, an average and a heavy person instead of a group.
  * Judges the finished bodies in the clothes they wear and adds one line to out/life/records.jsonl: commit, group, seeds, seconds, what came out, and the command that gives the same again.
@@ -25,7 +25,7 @@ import { outfitOf, wear } from './worn.ts'
 const INTO = 3, OFF = 8
 const [kind = 'wait', group = '0', seconds = '20'] = process.argv.slice(2), SIDES = ['l', 'r'] as const
 const HELD: Record<string, Pick<Hold, 'l' | 'r'>> = {
-  ...Object.fromEntries((['behind', 'hip', 'cross'] as const).map((w) => [w, { l: { ...free(), [w]: 1 }, r: { ...free(), [w]: 1 } }])),
+  ...Object.fromEntries((['hip', 'cross'] as const).map((w) => [w, { l: { ...free(), [w]: 1 }, r: { ...free(), [w]: 1 } }])),
   face: { l: { ...free(), face: 1 }, r: { ...free(), cross: 1 } }, beside: { l: free(), r: free() },
 }
 if (!['wait', 'turn', ...Object.keys(HELD)].includes(kind)) throw new Error(`no scenario called ${kind}`)
@@ -59,9 +59,8 @@ for (let i = 0; i < Number(seconds) * 60; i++) {
     const { hold } = life!['moment'], full = SIDES.map((s) => WAYS.find((w) => hold[s][w] > 0.99) ?? '')
     clothes[k].gap(clothes[k].put(frame.pose)).forEach((g, n) => {
       // at rest: there for half a second already, and the other hand too where one holds the other
-      const way = full[n] === lately[k][n] && (full[n] === full[1 - n] || !['front', 'behind'].includes(full[n])) ? full[n] : '', under = hold.over !== SIDES[n]
-      // behind, the hand below lies on the back; the one on top hangs from it by the wrist, as both do in front
-      seen[k][n].push({ hand: g.hand, on: g.on, fore: g.fore, off: way === 'behind' && under ? g.worn : way === 'behind' || way === 'front' ? g.held : g.hand, at: i / 60, way })
+      const way = full[n] === lately[k][n] && (full[n] === full[1 - n] || full[n] !== 'front') ? full[n] : ''
+      seen[k][n].push({ hand: g.hand, on: g.on, fore: g.fore, off: way === 'front' ? g.held : g.hand, at: i / 60, way })
     })
     lately[k] = full
   })
