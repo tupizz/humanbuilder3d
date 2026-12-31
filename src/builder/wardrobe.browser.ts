@@ -126,6 +126,10 @@ try {
     }
   }
   const heading = await page.locator('.select span').last().textContent()
+  const socks = await select('Meias').locator('option[value=""]').textContent()
+  await page.getByRole('button', { name: 'Cabelo', exact: true }).click()
+  const beard = await select('Barba').locator('option[value=none]').textContent()
+  await page.getByRole('button', { name: 'Roupa', exact: true }).click()
   await page.evaluate('editor.language = "en"')
   // Pick the first cut again before the canceled preparation has settled.
   await page.locator('.panel').evaluate(panel => {
@@ -148,7 +152,7 @@ try {
   await select('Top').selectOption('tshirt')
   await ready()
   const changed = await page.evaluate<typeof state>('snapshot()')
-  const report = { revision, browser: browser.version(), viewport, swaps, labels, heading, clipped, state, dyed, picked, changed, errors }
+  const report = { revision, browser: browser.version(), viewport, swaps, labels, heading, socks, beard, clipped, state, dyed, picked, changed, errors }
   writeFileSync(dir + '/checks.json', JSON.stringify(report, null, 2) + '\n')
   assert.deepEqual(errors, [])
   test('the first draw uses prepared materials and reuses WebGL programs', () => {
@@ -176,6 +180,9 @@ try {
     assert.equal(picked.shown.bottom.color, '#009988')
     assert.deepEqual(changed.sheet, { ...picked.shown, top: { ...picked.shown.top, piece: 'tshirt' } })
     assert.deepEqual(changed.shown, changed.sheet)
+  })
+  test('the empty options agree with Meias and Barba in Portuguese', () => {
+    assert.deepEqual([socks, beard], ['Nenhuma', 'Nenhuma'])
   })
 } finally {
   await browser.close()
