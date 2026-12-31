@@ -10,7 +10,8 @@
  * with the first order for them, or ahead of it with `from.bring`. Until they are here somebody stands. When they cannot be had
  * the order is refused with an error that names the address, and somebody stays as they are; the next order asks for them again.
  */
-import { gesture, type Request, type Take } from './real/gesture.ts'
+import { gesture, type Request } from './real/gesture.ts'
+import { readGesture, type Action } from './real/gestureFile.ts'
 import { wrap } from './real/legs.ts'
 import type { Person } from '../person/person.ts'
 import type { Ask, Told } from './ask.ts'
@@ -29,7 +30,7 @@ import { checked, type Worn } from './worn.ts'
 export { CURVE_FILES }
 export type CurveFile = (typeof CURVE_FILES)[number]
 /** what can be asked for ahead: `walk` is also running, first steps and stops */
-export type Movement = 'walk' | 'stairs' | 'crouch' | 'gesture'
+export type Movement = 'walk' | 'stairs' | 'crouch' | 'gesture' | Action
 export type Read = (url: string) => Promise<unknown>
 
 /** The curves everybody shares. */
@@ -104,7 +105,19 @@ export function curves(files: Record<CurveFile, string>, read: Read = overNet): 
     },
     async bring(what) {
       const all = known ?? (await walk())
-      if (what === 'gesture') all.gestures ??= (await get<{ pieces: Take[] }>('rocketbox.json')).pieces
+      const load = async (action: Action) => {
+        if (all.gestures[action]) return
+        const name = `${action}.json` as const
+        const data = await get(name)
+        try {
+          all.gestures[action] ??= readGesture(action, data)
+        } catch (error) {
+          got.delete(name)
+          throw error
+        }
+      }
+      if (what === 'gesture') await Promise.all([load('wave'), load('talk'), load('point')])
+      else if (what === 'wave' || what === 'talk' || what === 'point') await load(what)
       else if (what !== 'walk') await all.need(what === 'stairs' ? 'stairs' : 'acts')
     },
   }
@@ -219,9 +232,9 @@ class Someone implements Moving {
     }
   }
   private start(c: Request) {
-    const takes = this.from.known?.gestures
-    if (!takes) throw new Error('No gestures loaded')
-    const play = gesture(this.rig, this.person.seed, takes, c)
+    const file = this.from.known?.gestures[c.action]
+    if (!file) throw new Error('No source for ' + c.action)
+    const play = gesture(this.rig, this.person.seed, file.pieces, c)
     this.begin()
     if (c.action === 'wave' && c.speed !== undefined) this.people!.command({ action: 'walk', speed: c.speed })
     else if (c.action !== 'wave' || this.current.state !== 'walk') this.people!.command({ action: 'stop' })
@@ -236,7 +249,7 @@ class Someone implements Moving {
   private async load(c: Request) {
     this.pending = c
     try {
-      await this.from.bring('gesture')
+      await this.from.bring(c.action)
       if (this.pending === c) this.start(c)
     } catch (error) {
       if (this.pending !== c) return
@@ -249,7 +262,7 @@ class Someone implements Moving {
     if (c.action === 'wave' || c.action === 'talk' || c.action === 'point') {
       this.drops()
       this.wanted = undefined
-      return this.from.known?.gestures ? void this.start(c) : this.load(c)
+      return this.from.known?.gestures[c.action] ? void this.start(c) : this.load(c)
     }
     if (c.action !== 'turn') this.drops()
     if (this.people) return this.people.command(c)

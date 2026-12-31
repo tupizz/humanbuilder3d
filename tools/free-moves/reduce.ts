@@ -81,6 +81,11 @@ if (import.meta.main) {
     }
     return take
   })
-  const data = { source: 'Microsoft Rocketbox', origin: 'Capture unconfirmed', license: 'LICENSE-Rocketbox.txt', pieces }
-  writeFileSync('src/motion/real/data/rocketbox.json', JSON.stringify(data) + '\n')
+  for (const action of ['wave', 'talk', 'point']) {
+    const data = {
+      source: 'Microsoft Rocketbox', origin: 'Capture unconfirmed', license: 'LICENSE-Rocketbox.txt',
+      pieces: pieces.filter(p => p.kind === action || (action === 'talk' && p.kind === 'listen')),
+    }
+    writeFileSync('src/motion/real/data/' + action + '.json', JSON.stringify(data) + '\n')
+  }
 }

@@ -24,15 +24,17 @@ function ticks(mind: Mind, n: number) {
   return forward(rig.rest, mind.pose(1).pose).position
 }
 
-test('wave and talk share a lazy file, a superseded order stays cancelled', async () => {
+test('each source loads once on demand and a superseded order stays cancelled', async () => {
   const { asked, shared } = from()
   await shared.bring('walk')
-  expect(asked).not.toContain('rocketbox.json')
+  expect(asked).toEqual(['gait.json', 'run.json', 'steps.json'])
   const a = move(rig, p, shared), b = move(rig, p, shared)
   const first = a.command({ action: 'wave' })
   a.command({ action: 'stop' })
   await Promise.all([first, b.command({ action: 'talk' })])
-  expect(asked.filter(n => n.endsWith('rocketbox.json'))).toHaveLength(1)
+  expect(asked.slice(3).sort()).toEqual(['talk.json', 'wave.json'])
+  await Promise.all([shared.bring('gesture'), shared.bring('gesture')])
+  expect(asked.slice(3).sort()).toEqual(['point.json', 'talk.json', 'wave.json'])
   expect(a.gesturing).toBe(false)
   expect(b.gesturing).toBe(true)
 })
@@ -102,4 +104,34 @@ test('reading a gesture a second time without advancing its clock keeps a valid 
   const held = one.advance(0)
   expect(held.pose.rotations.flat().every(Number.isFinite)).toBe(true)
   expect(Number.isFinite(held.angles.r!.arm!.fist)).toBe(true)
+})
+
+test('a failed conversation download does not block a greeting and the next order retries', async () => {
+  let attempts = 0
+  const shared = curves(files, async n => {
+    if (n === 'talk.json' && !attempts++) throw new Error('Offline')
+    return JSON.parse(readFileSync(new URL('../../src/motion/real/data/' + n, import.meta.url), 'utf8'))
+  })
+  await shared.bring('walk')
+  const a = move(rig, p, shared)
+  await a.command({ action: 'wave' })
+  expect(attempts).toBe(0)
+  await expect(a.command({ action: 'talk' })).rejects.toThrow(/talk.json.*Offline/)
+  await a.command({ action: 'talk' })
+  expect(attempts).toBe(2)
+  expect(a.gesturing).toBe(true)
+})
+
+test('a source with no licence, a wrong gesture or an incomplete row never reaches the player', async () => {
+  const source = JSON.parse(readFileSync(new URL('../../src/motion/real/data/wave.json', import.meta.url), 'utf8'))
+  for (const broken of [{ ...source, license: '' }, { ...source, source: '' }, { ...source, pieces: [] },
+    { ...source, pieces: [{ ...source.pieces[0], kind: 'listen' }] },
+    { ...source, pieces: [{ ...source.pieces[0], rows: [[0]] }] }]) {
+    const shared = curves(files, async n => n === 'wave.json' ? broken :
+      JSON.parse(readFileSync(new URL('../../src/motion/real/data/' + n, import.meta.url), 'utf8')))
+    await shared.bring('walk')
+    const a = move(rig, p, shared)
+    await expect(a.command({ action: 'wave' })).rejects.toThrow(/wave.json/)
+    expect(a.gesturing).toBe(false)
+  }
 })

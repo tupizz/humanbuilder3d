@@ -11,7 +11,7 @@ const orders: Request[] = [{ action: 'wave', width: 0 }, { action: 'wave', width
 for (const order of orders) test('entry and exit respect the measured joint speeds of ' + order.action + ('width' in order ? ' ' + order.width : ''), () => {
   const limit = channels.map((_, j) => {
     let high = 0
-    for (const take of here.known!.gestures!) if (take.kind === order.action) {
+    for (const take of here.known!.gestures[order.action]!.pieces) if (take.kind === order.action) {
       for (let i = 1; i < take.rows.length; i++) for (const k of [j, j + channels.length]) high = Math.max(high, Math.abs(take.rows[i][k] - take.rows[i - 1][k]) * take.fps / 10)
     }
     return high
