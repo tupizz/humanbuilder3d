@@ -4,7 +4,7 @@ import { controls } from './controls.ts'
 import { catalog, historyOf, parts, randomize, type Part } from './edit.ts'
 import { button, element, icon } from './elements.ts'
 import { files } from './files.ts'
-import { preview } from './preview.ts'
+import type { preview } from './preview.ts'
 import { style } from './style.ts'
 import { words, type Language } from './words.ts'
 
@@ -23,6 +23,8 @@ export interface BuilderOptions {
   loading?: HTMLElement
   /** Progress of the initial preview, from 0 to 1 across files, model, materials and upload. */
   onProgress?(progress: Progress): void
+  /** Handle a failed initial preview in the host's loading element. */
+  onLoadError?(error: unknown): void
   /** The person stays still until the host finishes revealing the studio. */
   onReady?(studio: Studio): void | Promise<void>
   /** Key for the explicit save and open actions on this device. */
@@ -83,6 +85,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   canvas.setAttribute('aria-label', say('3D preview'))
   canvas.setAttribute('role', 'img')
   canvas.onpointerdown = focus
+  canvas.setAttribute('aria-busy', 'true')
   const loading = element('div', 'loading', say('Loading'))
   loading.setAttribute('role', 'status')
   stage.append(canvas, loading)
@@ -100,7 +103,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   name.value = current().name ?? ''
   const undo = button(say('Undo'), () => step(false), 'undo', false)
   const redo = button(say('Redo'), () => step(true), 'redo', false)
-  const all = button(say('Randomize all'), () => set(view.roll()), 'dice', false)
+  const all = button(say('Randomize all'), () => set(view?.roll() ?? randomize(current(), available)), 'dice', false)
   const roll = button(say('Randomize'), () => set(randomize(current(), [part])), 'random')
   heading.append(title, roll)
   editor.append(tabs, heading, panel)
@@ -113,27 +116,37 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   shadow.append(element('style', '', style), root)
   parent.append(host)
 
-  function start(): ReturnType<typeof preview> {
-    const unlock = () => { header.inert = sheet.inert = false }
+  let view: ReturnType<typeof preview> | undefined, disposed = false
+  const unlock = () => { header.inert = sheet.inert = false }
+  function failed(why: unknown) {
+    if (disposed) return
+    if (options.loading?.isConnected && options.onLoadError) {
+      options.onLoadError(why)
+      return
+    }
+    unlock()
+    loading.hidden = false
+    options.loading?.remove()
+    loading.replaceChildren(button(say('Try again'), () => {
+      view?.dispose()
+      view = undefined
+      actions.close()
+      loading.textContent = say('Loading')
+      void start().catch(failed)
+    }))
+    actions.error(why)
+  }
+  async function start() {
     header.inert = sheet.inert = !!options.onReady && !!options.loading?.isConnected
-    return preview(canvas, current(), part, {
+    const { preview } = await import('./preview.ts')
+    if (disposed) return
+    view = preview(canvas, current(), part, {
       parts: available, forceWebGL: options.forceWebGL,
       onProgress: options.onProgress,
       onReady: options.onReady && (async (studio) => { await options.onReady!(studio); unlock() }),
-    }, (why) => {
-      unlock()
-      loading.hidden = false
-      options.loading?.remove()
-      loading.replaceChildren(button(say('Try again'), () => {
-        view.dispose()
-        actions.close()
-        loading.textContent = say('Loading')
-        view = start()
-      }))
-      actions.error(why)
-    })
+    }, failed)
   }
-  let view = start()
+  void start().catch(failed)
   const panelEditor = { current, say, set, end }
   let fields: ReturnType<typeof controls>
   function select(next: Part) {
@@ -145,7 +158,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     panel.replaceChildren()
     panel.scrollTop = 0
     fields = controls(panel, part, panelEditor)
-    view.focus(part)
+    view?.focus(part)
   }
   for (const key of available) tabs.append(button(say(key), () => select(key), key))
   tabs.hidden = available.length === 1
@@ -170,7 +183,7 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
     else fields.refresh()
     historyButtons()
     options.loading?.remove()
-    view.change(before, next)
+    view?.change(before, next)
     options.onChange?.(structuredClone(next))
   }
   function set(next: Character, group?: string) {
@@ -210,6 +223,6 @@ function mount(parent: HTMLElement, options: BuilderOptions): Builder {
   return {
     get character() { return structuredClone(current()) },
     open,
-    dispose() { actions.dispose(); view.dispose(); host.remove() },
+    dispose() { disposed = true; actions.dispose(); view?.dispose(); host.remove() },
   }
 }

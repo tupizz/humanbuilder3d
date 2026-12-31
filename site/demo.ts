@@ -5,7 +5,7 @@ import { createCharacter, fromLink, toLink, type Character } from '../src/index.
 import { habitsIn } from '../src/character/link.ts'
 import { shownAt } from '../src/viewer/shell/store.ts'
 import { introduce, languageButton, locale } from '../src/viewer/shell/language.ts'
-import type { Builder, Part } from '../src/builder/index.ts'
+import { createBuilder, type Builder, type Part } from '../src/builder/index.ts'
 
 const query = new URLSearchParams(location.search)
 const view = query.get('view'), action = query.get('do')
@@ -33,7 +33,6 @@ if (special || (invalid && !query.has('character'))) {
   const matches = [...query.keys()].every((key) => key === 'lang' || key === 'gl' || (key === 'view' && view === 'person'))
   const cover = tools.content.querySelector<HTMLElement>('#making')!
   tools.remove()
-  const { createBuilder } = await import('../src/builder/index.ts')
   const home = document.querySelector('nav a') as HTMLAnchorElement
   let builder: Builder
   let timer = 0, last = -Infinity
@@ -72,6 +71,7 @@ if (special || (invalid && !query.has('character'))) {
     builder = createBuilder(document.querySelector('main')!, {
       character, language: pt ? 'pt' : 'en', initialPart: view as Part, forceWebGL: query.get('gl') === '1',
       loading, onChange: changed,
+      onLoadError: () => void fail(),
       onProgress: ({ share }) => making.progress({ part: 'all', share }),
       async onReady(studio) {
         if (!failed.hidden) return
@@ -92,15 +92,17 @@ if (special || (invalid && !query.has('character'))) {
     })
     const making = createMaking(loading)
     const finish = portrait ? setTimeout(() => void making.done(), 12_000) : undefined
-    void making.patience().catch(async (why: Error) => {
+    void making.patience().catch((why: Error) => fail(why.message))
+    async function fail(reason = '') {
       if (!loading.isConnected || loading.classList.contains('over')) return
+      clearTimeout(finish)
       await making.done()
       loading.classList.remove('making')
       making.ended(false)
-      failed.querySelector('.why')!.textContent = why.message
+      failed.querySelector('.why')!.textContent = reason
       failed.querySelector('button')!.onclick = () => location.reload()
       failed.hidden = false
-    })
+    }
   }
   languageButton(document.querySelector('nav button')!, start)
   start()

@@ -29,7 +29,7 @@ const editor = createBuilder(host, {
 document.title = editor.character.name ?? 'Character builder'
 ```
 
-The editor returns immediately.
+The editor mounts the controls immediately and loads the 3D preview in the background.
 It starts drawing when the element has room and follows changes to its size.
 Call `editor.dispose()` before removing the element, including when a component unmounts.
 You can mount another editor there or run several on the same page.
@@ -56,6 +56,7 @@ Opening a different character is one undo step.
 | `onChange` | Receives a fresh copy for each change, including undo, redo and each step of a drag. |
 | `loading` | Your own element in place of the spinner. Style it on the page and remove it in `onReady`. When both are supplied the controls wait for the reveal. |
 | `onProgress({ part, share })` | Tracks the first preview from 0 to 1. The stages are `files`, `person`, `materials` and `upload`. Background preparation does not restart it. |
+| `onLoadError(error)` | Show your own retry action while your `loading` element is still on the page. Otherwise the editor shows its own error. |
 | `onReady(studio)` | Runs once when the preview has drawn its first character. Return a promise to hold the pose during a transition. |
 | `parts` | An array of tabs in display order. Choose at least one of `body`, `face`, `hair`, `clothes`, `mood`, `move`. All six appear by default. |
 | `initialPart` | The first tab to show. Defaults to the first visible tab. |
