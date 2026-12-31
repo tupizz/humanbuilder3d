@@ -6,7 +6,7 @@ import { createCharacter, toLink, type Character, type Person } from '../../src/
 import { cast } from '../../src/character/cast/index.ts'
 
 export { cast as CAST, type CastMember } from '../../src/character/cast/index.ts'
-export const FIRST = cast.find(({ id }) => id === 'iris')!
+export const FIRST = cast.find(({ id }) => id === 'lila')!
 /** What the sliders can say about somebody. Whoever has said nothing is as in their file. */
 export type Said = Partial<Record<'height' | 'weight' | 'age', number>>
 
