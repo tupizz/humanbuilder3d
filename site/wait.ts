@@ -5,7 +5,7 @@ import type { Browser, Page } from 'playwright'
 
 /** Pixels of the page that the head, the feet and the sides may be apart. */
 const APART = 2
-/** Pixels of the page between the outlines, in all but the furthest twentieth of the rows. */
+/** Pixels of the page between the outlines: in all but the furthest twentieth of the rows, and in most rows of the head, where the ends of curls are soft in the picture and sharp in the scene. */
 const OUTLINE = 2
 /** How far the colours may be apart, of 255: over the whole person, and in the head alone, where hair and face change. A phone held upright shows the picture at the size it was made for; elsewhere it is made larger or smaller, which costs sharpness. */
 const COLOUR = { upright: { whole: 3, head: 6.6 }, other: { whole: 7, head: 12 } }
@@ -51,11 +51,16 @@ async function compare({ drawing, living, lines, wide }: { drawing: string; livi
       rows.push(row)
     }
     const filled = rows.map((_, y) => y).filter((y) => rows[y][1] >= rows[y][0])
-    return { data, width, height, there, rows, box: { head: filled[0], feet: filled.at(-1)!, left: Math.min(...rows.map((r) => r[0])), right: Math.max(...rows.map((r) => r[1])) } }
+    // one curl that stands up is not the crown yet
+    const crown = filled.find((y) => there.subarray(y * width, (y + 1) * width).reduce((sum, one) => sum + one, 0) >= 3 * wide)
+    return { data, width, height, there, rows, box: { head: crown ?? NaN, feet: filled.at(-1)!, left: Math.min(...rows.map((r) => r[0])), right: Math.max(...rows.map((r) => r[1])) } }
   }
   const [a, b, l] = [await read(drawing), await read(living), await read(lines)], { width, height } = b
   const apart = Object.fromEntries((Object.keys(b.box) as (keyof typeof b.box)[]).map((side) => [side, (a.box[side] - b.box[side]) / wide]))
-  const gaps = b.rows.flatMap((row, y) => (row[1] < row[0] || a.rows[y][1] < a.rows[y][0] ? [] : [Math.max(Math.abs(row[0] - a.rows[y][0]), Math.abs(row[1] - a.rows[y][1])) / wide])).sort((p, q) => p - q)
+  const under = b.box.head + (b.box.feet - b.box.head) * 0.2, gaps = (all: number, from: number, to: number) => {
+    const found = b.rows.flatMap((row, y) => (y < from || y >= to || row[1] < row[0] || a.rows[y][1] < a.rows[y][0] ? [] : [Math.max(Math.abs(row[0] - a.rows[y][0]), Math.abs(row[1] - a.rows[y][1])) / wide])).sort((p, q) => p - q)
+    return found[Math.floor(found.length * all)] ?? Infinity
+  }
   const colours = (to: number) => {
     let sum = 0, count = 0
     for (let y = b.box.head; y < to; y++) for (let x = 0; x < width; x++) {
@@ -69,7 +74,7 @@ async function compare({ drawing, living, lines, wide }: { drawing: string; livi
   let beside = 0, all = 0
   const near = Math.round(2 * wide), held = (x: number, y: number) => { for (let v = -near; v <= near; v += near) for (let u = -near; u <= near; u += near) if (b.there[(y + v) * width + x + u]) return true; return false }
   for (let y = near; y < height - near; y++) for (let x = near; x < width - near; x++) if (l.there[y * width + x]) all++, held(x, y) || beside++
-  return { apart, outline: gaps[Math.floor(gaps.length * 0.95)] ?? Infinity, whole: colours(b.box.feet), head: colours(b.box.head + (b.box.feet - b.box.head) * 0.14), beside: all ? beside / all : 1, under: Math.abs(l.box.head - b.box.head) / (b.box.feet - b.box.head) }
+  return { apart, outline: Math.max(gaps(0.5, 0, under), gaps(0.95, under, height)), whole: colours(b.box.feet), head: colours(b.box.head + (b.box.feet - b.box.head) * 0.14), beside: all ? beside / all : 1, under: Math.abs(l.box.head - b.box.head) / (b.box.feet - b.box.head) }
 }
 
 /** All side by side, or without a graphics card one after the other: two pages that draw at once leave neither time for a picture. */
