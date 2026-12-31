@@ -144,30 +144,35 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
   let duration = length()
   const speaking = () => request.action !== 'talk' || request.turn === undefined || turn % 2 === request.turn
   const active = () => speaking() && (request.action === 'point' || elapsed < duration)
-  let walking = false, time = 0
-  const releaseTime = () => walking ? 3.25 : 0.7
+  let walking = false, time = 0, settling = 0
+  const releaseTime = 0.7
   const delay = request.action === 'point' ? 0.42 : 0
   return {
     get take() { return active() ? take.id : undefined },
-    get done() { return released >= releaseTime() },
+    get done() { return released >= releaseTime },
+    get finished() { return released >= releaseTime && (!walking || settling >= 1) },
     stop() { if (released < 0) released = 0 },
     advance(input: Frame, dt: number) {
       time += dt
       if (request.action === 'wave' && (input.state === 'walk' || request.speed !== undefined)) walking = true
       if (released >= 0) released += dt
-      if (released >= releaseTime()) return input
+      if (released >= releaseTime && !walking) return input
       let base = input
       if (walking) {
         // Keep the gait's swing and open the shoulders before the first passing step.
         const hands: Partial<Record<Side, Arm>> = {}
-        const by = gentle(time / 0.24) * (released < 0 ? 1 : gentle((releaseTime() - released) / 0.62))
+        // A braking step can outlast the wave. Protect the fingers through footfall
+        // without extending the command or delaying the next gesture.
+        if (released >= releaseTime && (settling || (input.state === 'stand' && input.speed < 0.05) || released > 2.4)) settling += dt
+        if (settling >= 1) return input
+        const by = gentle(time / 0.24) * gentle(1 - settling)
         for (const s of SIDES) {
           const a = input.angles[s]!.arm!
           hands[s] = { ...a, abd: mix(a.abd!, Math.max(a.abd!, 16 * deg), by), rot: mix(a.rot!, Math.min(a.rot!, 5 * deg), by) }
         }
         base = put(rig, input, hands)
       }
-      if (released >= 0.7) return base
+      if (released >= releaseTime) return base
       if (request.action === 'point' && !side) {
         const [x, , z] = request.to()
         const heading = Math.atan2(x - base.com[0], z - base.com[2])
@@ -193,7 +198,7 @@ export function gesture(rig: Rig, seed: number, library: Take[], request: Reques
         target = target ? lerp(target, p, 1 - Math.exp(-12 * dt)) : p
         side ??= rotate(inverse(base.world.rotation[bone('spine_03')]), sub(target, base.com))[0] >= 0 ? 'l' : 'r'
       } else side = request.action === 'wave' ? request.side ?? 'r' : take.side
-      const fade = released < 0 ? 1 : 1 - gentle(released / 0.7)
+      const fade = released < 0 ? 1 : 1 - gentle(released / releaseTime)
       const weight = (lag: number) => fade * gentle((t - lag) / (point ? 0.65 : 0.4)) * (point ? 1 : gentle((duration - t) / 0.48))
       const body = bodyAt(listener ?? take, t / duration)
       const mirror = request.action === 'talk' || side === take.side ? 1 : -1

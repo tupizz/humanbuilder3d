@@ -150,10 +150,10 @@ class Someone implements Moving {
   }
   private play?: ReturnType<typeof gesture>
   private pending?: Request
-  private following?: ReturnType<typeof gesture>
+  private leaving: ReturnType<typeof gesture>[] = []
   private shown?: Frame
   get gesturing() {
-    return !!this.pending || !!this.play
+    return !!this.pending || !!this.play || this.leaving.some(g => !g.done)
   }
   get current() {
     return this.shown ?? this.now.current
@@ -212,8 +212,11 @@ class Someone implements Moving {
   }
   private release() {
     this.pending = undefined
-    this.following = undefined
-    this.play?.stop()
+    if (this.play) {
+      this.play.stop()
+      this.leaving.push(this.play)
+      this.play = undefined
+    }
   }
   private start(c: Request) {
     const takes = this.from.known?.gestures
@@ -228,8 +231,7 @@ class Someone implements Moving {
       if (Math.abs(wrap(heading - f.heading)) > 1.15) this.people!.command({ action: 'turn', heading })
     }
     this.pending = undefined
-    if (this.play) this.following = play
-    else this.play = play
+    this.play = play
   }
   private async load(c: Request) {
     this.pending = c
@@ -272,13 +274,13 @@ class Someone implements Moving {
     if (this.people) {
       const f = this.people.advance(dt, ask), { follows } = this
       if (follows) Object.assign(follows.is, follows.now)
-      if (this.play) {
-        this.shown = this.play.advance(f, dt)
-        if (this.play.done) {
-          this.play = this.following
-          this.following = undefined
-        }
-      } else this.shown = undefined
+      // New orders start on this tick. Blend over the outgoing pose as it settles.
+      let base = f
+      if (this.leaving.length) {
+        for (const previous of this.leaving) base = previous.advance(base, dt)
+        this.leaving = this.leaving.filter(g => !g.finished)
+      }
+      this.shown = this.play ? this.play.advance(base, dt) : base === f ? undefined : base
       return this.shown ?? f
     }
     this.facing = ask?.face
