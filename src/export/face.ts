@@ -123,11 +123,26 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   const skin: Surface = { positions, indices, normals: worn.normals, skinIndex, skinWeight, material: materials.skin, ...skinPaint(whole.paint.head, positions, head.origin) }
   const brow = await brows(doc, hair, head.origin, skin, level)
   add(skin, deltas)
-  if (brow) add(brow, deltas)
+  if (brow) {
+    brow.normals = skin.normals
+    add(brow, deltas)
+  }
+  // Keep the face continuous at the lip edge but suppress light reflected inside the cheeks.
+  const inside = new Set(mouth.lining.at), lining: number[] = [], outside: number[] = []
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2]
+    const row = +inside.has(a) + +inside.has(b) + +inside.has(c) >= 2 ? lining : outside
+    row.push(a, b, c)
+  }
+  skin.indices = Uint32Array.from(outside)
+  if (lining.length) partsOfFace.push({
+    ...skin, indices: Uint32Array.from(lining), color: undefined, uv: undefined,
+    material: doc.material('Lining', 1, [0.065, 0.009, 0.007], undefined, { specular: 0 }),
+  })
   for (const part of INNER) {
     const { positions, indices } = mouth.parts[part]
     const flesh = part === 'gums' || part === 'tongue'
-    const color = flesh ? [0.18, 0.028, 0.02] : [0.39, 0.33, 0.26]
+    const color = part === 'tongue' ? [0.27, 0.068, 0.055] : flesh ? [0.4, 0.135, 0.12] : [0.66, 0.6, 0.49]
     const shade = positions.map((_, i) => {
       const p = i - i % 3, depth = head.landmarks.sto[2] - positions[p + 2], side = Math.abs(positions[p])
       return (flesh ? 0.31 : 0.035) + (flesh ? 0.69 : 0.965) * smoothstep(0.025, 0.002, depth) * smoothstep(0.035, 0.012, side)
@@ -142,7 +157,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
         return size * (d * (move.jaw_drop ?? 0) + (lower ? 0.006 * slide : 0))
       })
     })
-    add({ positions, indices, ...bind, color: shade, material: doc.material(part, flesh ? 0.95 : 0.73, color) }, targets)
+    add({ positions, indices, ...bind, color: shade, material: doc.material(part, flesh ? 0.95 : 0.73, color, undefined, { specular: flesh ? 0 : 0.3 }) }, targets)
   }
   const eye = parts.cornea, bind = rigid(eye.positions.length / 3, 'eye_l'), uv = new Float32Array(eye.positions.length / 3 * 2)
   const targets = expressions.map(() => new Float32Array(eye.positions.length))
