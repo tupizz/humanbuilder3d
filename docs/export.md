@@ -90,11 +90,25 @@ Use the destination's rest pose tools to align another rig's axes and limb angle
 | Program | File | Steps |
 | --- | --- | --- |
 | Blender | `person.blender.json` | Import the GLB through File > Import > glTF 2.0. Select the armature and choose the action in the Action Editor. A script that expects `.L` and `.R` can look up each source bone by the corresponding key. |
-| Godot | `person.godot.json` | Open Advanced Import Settings and select the skeleton. Under Retarget, create a BoneMap with SkeletonProfileHumanoid. Fill its slots from the JSON, reimport, then play the clip in AnimationPlayer. |
+| Godot | `person.godot.json` | Apply the [import settings](#import-in-godot-452) below. Open Advanced Import Settings and assign the BoneMap under Skeleton > Retarget. Reimport and play a clip in AnimationPlayer. |
 | Unity | `person.unity.json` | Import through a glTF importer that exposes a skinned hierarchy. Build a Humanoid avatar, assign HumanBodyBones slots from the map, then check the T-pose in Configure. |
 | Unreal | `person.unreal.json` | Import a skeletal mesh. In an IK Rig, set the pelvis as retarget root and build chains using the UE4 mannequin names in the map. Align the poses in IK Retargeter. |
 
-Godot can set up the map in a script.
+Keep helpers and twist bones in the skeleton even when a target has no slot for them.
+
+### Import in Godot 4.5.2
+
+1. Copy [character.gd](../tools/export/godot/character.gd) into your Godot project.
+   Select the GLB in the FileSystem dock and assign the script under Import > Import Script.
+   It restores the initial expression, the specular factors and the second UV set for hems.
+2. Under Meshes, turn off Ensure Tangents.
+   The GLB already supplies tangents for the hems.
+   Generating them for untextured mouth parts can produce UV errors.
+3. Under Animation, set FPS to 60 and turn off Remove Immutable Tracks.
+   Otherwise, switching from `walk` to `stand` can leave joints in the walking pose.
+   Click Reimport.
+4. To retarget other animations, create a BoneMap with SkeletonProfileHumanoid.
+   The following script fills its slots from the JSON.
 
 ```text
 var slots = JSON.parse_string(FileAccess.get_file_as_string("res://person.godot.json"))
@@ -105,8 +119,11 @@ for slot in slots:
 ResourceSaver.save(map, "res://person.tres")
 ```
 
-Assign `person.tres` as the BoneMap in the import settings.
-Keep helpers and twist bones in the skeleton even when a target has no slot for them.
+Assign `person.tres` as the BoneMap in Advanced Import Settings and reimport.
+
+The [import check](../tools/export/godot/check.gd) uses the Godot editor build to load the GLB directly.
+It calls `document.generate_scene(state, 60.0, false, false)` to keep the constant tracks and applies `character.gd` to the returned scene.
+In a game, use the reimported scene so the editor script can stay out of the build.
 
 ## What changes in the picture
 
@@ -155,14 +172,19 @@ The tools write validation reports, paired studio pictures and joint references 
 The left image is the page's figure and the right image is the GLB loaded by three.js.
 Use a clean proof folder for each run.
 
-With Blender 4.5 LTS and Godot 4.5 on the path, run the import checks from the repository root.
+With Blender and Godot 4.5.2 on the path, run the import checks from the repository root.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python tools/export/blender.py -- out/pr
 godot --path tools/export/godot --script check.gd -- "$PWD/out/pr"
 ```
 
-Godot needs a display to take the pictures.
-The scripts import each GLB, render the poses with camera references and write per-joint distances in millimeters to `blender.json` and `godot.json`.
+Add `--headless` to the Godot command for data checks without pictures.
+The scripts import each GLB and write per-joint distances in millimeters to `blender.json` and `godot.json`.
 They report an error for a difference over 1 mm.
-The Godot check also binds a native arm animation through the humanoid map and measures how far the hand moves.
+
+We tested 16 files in Godot 4.5.2 on Linux with the editor importer and GLTFDocument.
+The runtime check verified all 97 joints, the animation tracks, the return from `walk` to `stand` and the 52 shapes on editable faces.
+It also checked the initial expression, moved both lids and the jaw, and played a native arm animation through the 56-slot humanoid map.
+We inspected the poses in Forward+ with Vulkan software rendering.
+We have not tested Unity or Unreal.
