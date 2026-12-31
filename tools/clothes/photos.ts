@@ -48,10 +48,13 @@ for (const [name, frame, y, wide, angle] of [['walk', 28, 0.91, 1.98, 22], ['cro
 }
 for (const [name, i, outfit, action, frame, y, angle] of [
   ['waist3', 3, 27, 'crouch', 16, 0.68, 5], ['waist1', 1, 9, 'crouch', 17, 0.68, 14],
+  ['jaw16', 16, 34, 'run', 25, 1.225, 45], ['back0', 0, 0, 'run', 29, 0.77, 150],
+  ['cross13', 13, 27, 'walk', 25, 0.5, 86], ['cross0', 0, 27, 'walk', 28, 0.46, 0],
+  ['cross11', 11, 27, 'walk', 29, 0.52, 0], ['cross15', 15, 27, 'walk', 36, 0.55, 179],
   ['arm7', 7, 0, 'raise', 10, 1.53, -18], ['cuff7', 7, 6, 'run', 34, 0.27, 20],
 ] as const) if (selected(name)) {
   const take = film(i).find((r) => r.name === action && r.frame === frame)!
-  shots[name] = { who: [sample(i, outfit, true)], pose: take.pose, aim: [0, y, 0.09], wide: 0.84, angle, level: 0 }
+  shots[name] = { who: [sample(i, outfit, true)], pose: take.pose, aim: [0, y, name === 'back0' ? -0.12 : 0.045], wide: name.startsWith('cross') || name === 'jaw16' ? 0.46 : 0.84, angle, level: 0 }
 }
 const worst = process.env.WORST
 if (worst) {
