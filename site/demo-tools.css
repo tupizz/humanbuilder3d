@@ -26,7 +26,7 @@
 #making.over { opacity: 0; pointer-events: none; }
 /* after a tap it stands in front of the people alone: whoever was there stays in sight, and the tabs and the controls in reach */
 #stage #making { position: absolute; z-index: auto; background: none; pointer-events: none; }
-/* exactly where #poster and the living person are: between the tabs and the sheet */
+/* where the living person stands: between the tabs and the sheet */
 #making .figure { top: var(--tabs); height: calc(100% - var(--tabs) - var(--sheet)); }
 /* whoever asked for less movement sees no line rise, so the one who was there steps back */
 @media (prefers-reduced-motion: reduce) { #stage #making { background: rgb(43 40 38 / 0.5); } }

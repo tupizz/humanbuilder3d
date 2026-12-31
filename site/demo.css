@@ -7,6 +7,7 @@ body:has(> main) {
 nav { display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(14px,5vw,26px); border-bottom: 1px solid #ffffff1a }
 nav a, nav button { display: flex; align-items: center; color: inherit; min-height: 44px; padding: 0; text-decoration: none; cursor: pointer }
 nav a { font-size: 16px; font-weight: 720; letter-spacing: -.6px }
+nav .terms { margin-left: auto; margin-right: clamp(12px,4vw,24px); font: inherit; letter-spacing: 0 }
 nav button { font: inherit; background: transparent; border: none }
 nav :hover { text-decoration: underline; text-underline-offset: 3px }
 body:has(> [role=alert]) { grid-template-rows: auto auto minmax(0,1fr) }

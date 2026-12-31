@@ -51,6 +51,7 @@ if (special || (invalid && !query.has('character'))) {
     const character = builder?.character ?? first
     builder?.dispose()
     home.href = pt ? '/pt' : '/'
+    document.querySelector('.terms')!.textContent = pt ? 'Licenças' : 'Licenses'
     introduce(character?.name)
     builder = createBuilder(document.querySelector('main')!, {
       character, language: pt ? 'pt' : 'en', initialPart: view as Part, forceWebGL: query.get('gl') === '1',
