@@ -349,6 +349,20 @@ interface Prepared {
   sooner?: boolean
   wants?(wanted: Order['wanted']): void
 }
+
+/** One listener for all the waits in a request. A scene's signal can outlive many figures. */
+function interruptible(signal?: AbortSignal, stop?: () => void) {
+  let release = () => {}
+  const aborted = signal && new Promise<never>((_, reject) => {
+    const leave = () => { stop?.(); reject(signal.reason) }
+    if (signal.aborted) return leave()
+    signal.addEventListener('abort', leave, { once: true })
+    release = () => signal.removeEventListener('abort', leave)
+  })
+  const wait = <T>(work: Promise<T>) => aborted ? Promise.race([work, aborted]) : work
+  return { wait, release }
+}
+
 /** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. Whoever is only `expected` comes after all that somebody waits for, and `wants` is told how to say that they are waited for after all, or no more. */
 async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, { onto, expected, sooner, wants }: Prepared = {}): Promise<Ready> {
   // what the workers say before there is a figure is kept for it: one that takes the place of another may have to wait for empty hands
@@ -384,14 +398,13 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
     },
   }, { expected, sooner })
   wants?.(order.wanted)
-  const stop = () => order.forget(), stopped = () => {
+  const { wait, release } = interruptible(signal, order.forget)
+  const stopped = () => {
     order.forget()
     lie()
     done()
   }
-  signal?.addEventListener('abort', stop, { once: true })
   try {
-    const given = signal && new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true })), wait = <T>(what: Promise<T>) => (given ? Promise.race([what, given]) : what)
     const built = await wait(order.built)
     // clothes that never learnt to move cannot be taken over by the next ones
     if (onto && !onto.knows) await wait(hung)
@@ -412,7 +425,7 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
     }
     return onto ? await wait(onto.puts(make)) : make()
   } finally {
-    signal?.removeEventListener('abort', stop)
+    release()
   }
 }
 

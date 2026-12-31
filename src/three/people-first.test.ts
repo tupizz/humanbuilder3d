@@ -3,12 +3,22 @@
  * What could go wrong: the weight does nothing until the exact body is made, because the worker that follows a finger is not ready; the answer comes, but later there is none, or the exact body never does;
  * somebody else who was made ahead comes only when they have learnt all, and so later than whoever was not.
  */
+import { getEventListeners } from 'node:events'
 import { expect, test } from 'vitest'
 import { createPerson, weigh } from '../index.ts'
 import { threaded, unseen, type Made } from './testing.ts'
 import { steps } from './testing-box.ts'
 
 const pause = (ms = 4) => new Promise((next) => setTimeout(next, ms))
+
+// A long-lived signal must not keep an entire figure alive through a completed request.
+test('adding someone releases all abort listeners as soon as they stand there', async () => {
+  const people = await unseen(), { signal } = new AbortController()
+  try {
+    await people.add({ seed: 7 }, { signal })
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0)
+  } finally { people.dispose() }
+})
 
 test('the weight answers a finger that comes with the first person, while they still learn to move', { timeout: 240_000 }, async () => {
   const made: Made[] = [], began = performance.now(), people = await unseen({ worker: threaded(made), hold: true }), ana = await people.add({ seed: 7, sex: 'female', height: 1.68, weight: 64 }), said = (what: string) => made[0].said.filter((one) => one.what === what).length
