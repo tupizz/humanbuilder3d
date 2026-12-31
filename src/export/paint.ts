@@ -1,7 +1,7 @@
 import { ATLAS_COLUMNS, lockAtlas } from '../hair/atlas.ts'
 import type { HairData } from '../hair/build.ts'
 import { Column, isFlat, isRope } from '../hair/strand.ts'
-import { greyOf } from '../hair/color.ts'
+import { greyOf, toneOf } from '../hair/color.ts'
 import { drawnAt, farOf, type Part } from '../hair/far.ts'
 import { clamp, smoothstep } from '../head/math.ts'
 import type { Person } from '../person/person.ts'
@@ -95,6 +95,52 @@ export function weave() {
 
 let atlas: ReturnType<typeof lockAtlas> | undefined
 const ink: (Promise<Uint8Array> | undefined)[] = []
+// Extend strand color under transparent pixels before mipmapping. Find the closest
+// opaque x on each row, then the lower envelope of squared distances along y.
+function extendLocks(rgba: Uint8Array, width: number, height: number) {
+  const nearest = new Int32Array(width * height).fill(-1)
+  for (let c = 0; c < ATLAS_COLUMNS; c++) {
+    const start = Math.round(c * width / ATLAS_COLUMNS), end = Math.round((c + 1) * width / ATLAS_COLUMNS)
+    for (let y = 0; y < height; y++) {
+      const row = width * y
+      let found = -1
+      for (let x = start; x < end; x++) {
+        if (rgba[4 * (row + x) + 3]) found = x
+        nearest[row + x] = found
+      }
+      found = -1
+      for (let x = end - 1; x >= start; x--) {
+        if (rgba[4 * (row + x) + 3]) found = x
+        const left = nearest[row + x]
+        if (found >= 0 && (left < 0 || found - x < x - left)) nearest[row + x] = found
+      }
+    }
+  }
+  const rows = new Int32Array(height), from = new Float64Array(height), cost = new Int32Array(height)
+  for (let x = 0; x < width; x++) {
+    let count = 0
+    for (let y = 0; y < height; y++) {
+      const nx = nearest[y * width + x]
+      if (nx < 0) continue
+      cost[y] = (x - nx) ** 2 + y ** 2
+      while (count) {
+        const prev = rows[count - 1]
+        from[count] = (cost[y] - cost[prev]) / (2 * (y - prev))
+        if (from[count] > from[count - 1]) break
+        count--
+      }
+      if (!count) from[0] = -Infinity
+      rows[count++] = y
+    }
+    if (!count) continue
+    for (let y = 0, k = 0; y < height; y++) {
+      while (k + 1 < count && from[k + 1] < y) k++
+      const i = 4 * (y * width + x), row = rows[k] * width
+      if (!rgba[i + 3]) rgba[i] = rgba[i + 1] = rgba[i + 2] = rgba[4 * (row + nearest[row + x])]
+    }
+  }
+}
+
 export function hairMap(level: number) {
   if (ink[level]) return ink[level]
   const { width: original, height, data } = (atlas ??= lockAtlas()).levels[level]
@@ -105,6 +151,7 @@ export function hairMap(level: number) {
     rgba[j] = rgba[j + 1] = rgba[j + 2] = c
     rgba[j + 3] = byte(data[i] * 1.05)
   }
+  extendLocks(rgba, width, height)
   return ink[level] = png(width, height, rgba)
 }
 
@@ -114,7 +161,7 @@ export function ribbons(hair: HairData, part: Part, level: number) {
   const { positions: p, tangents: t, mass, hair: h, skinIndex, skinWeight } = r
   const positions = p.slice(), normals = new Float32Array(p.length), color = normals.slice(), uv = new Float32Array(p.length / 3 * 2)
   // A fixed card loses light between strands, especially in dark hair pulled straight.
-  const gain = hair.spec.curl === 'straight' ? 1.4 : 1.25
+  const dark = hair.spec.curl === 'straight' ? 1.4 : 1.25
   const grey = greyOf(part, hair.spec, hair.spec.grey)
   for (let i = 0; i < p.length / 3; i++) {
     const a = i * 3, b = i * 4, tangent: Vec3 = [t[a], t[a + 1], t[a + 2]], out: Vec3 = [mass[b], mass[b + 1], mass[b + 2]]
@@ -126,6 +173,7 @@ export function ribbons(hair: HairData, part: Part, level: number) {
     const width = Math.abs(h[b]) * (isRope(column) ? 1 : part === 'brows' ? 1.7 * wide : wide)
     const white = part === 'beard' ? hair.colors.grizzle : hair.colors.white
     const tone = mass[b + 3] < grey ? white : hair.colors[part]
+    const gain = dark + (1.7 - dark) * smoothstep(0.08, 0.36, toneOf(tone))
     for (let k = 0; k < 3; k++) {
       positions[a + k] += (across[k] + roll * turn[k]) * width * side
       normals[a + k] = out[k] + (curled ? 0.36 : 0.12) * across[k] * (side - roll)

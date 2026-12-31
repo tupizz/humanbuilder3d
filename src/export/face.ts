@@ -92,7 +92,7 @@ function expressionNormals(positions: Float32Array, indices: Uint32Array, deltas
 }
 
 export async function face(doc: Document, whole: Whole, base: Base, person: Person, plan: NeckPlan, indices: Uint32Array, offset: Float32Array,
-  hair: HairData, level: number, materials: { skin: number; eye: number; hair: number }, editable: boolean, mood?: CharacterMood) {
+  hair: HairData, level: number, materials: { skin: number; eye: number; hair: () => number }, editable: boolean, mood?: CharacterMood) {
   const { worn, size, head, parts } = whole
   const make = poser(base, person), rest = make()
   const asked = mood ? expressionOf(mood.name, mood.strength) : {}
@@ -191,7 +191,7 @@ export async function face(doc: Document, whole: Whole, base: Base, person: Pers
   for (const part of ['lashes', 'beard'] as const) {
     if (!hair.parts[part].indices.length) continue
     const r = ribbons(hair, part, level)
-    add({ ...r, material: materials.hair }, deltas.map(attach(worn.positions, hair, part)))
+    add({ ...r, material: materials.hair() }, deltas.map(attach(worn.positions, hair, part)))
   }
   doc.mesh('face', partsOfFace, editable ? names : undefined, weights)
 }

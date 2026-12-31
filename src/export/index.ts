@@ -50,10 +50,12 @@ export async function exportGLB(source: Character | string, options: ExportOptio
   const pose = grounded(measures, POSES[poseName])
   const doc = document(rest, pose, character.name ?? 'Character', copyright)
   const [skin, eyes, locks, cloth] = await Promise.all([complexion(whole, level), iris(person, level), hairMap(level), weave()])
+  const strands = doc.texture('Strands', locks), specular = hair.spec.curl === 'straight' ? 0.55 : 0.42
+  let short: number | undefined
   const materials = {
     skin: doc.material('Skin', 0.58, undefined, doc.texture('Complexion', skin), { specular: 0.65 }),
     eye: doc.material('Eyes', 0.35, undefined, doc.texture('Iris', eyes), { specular: 0.15 }),
-    hair: doc.material('Hair', 0.83, undefined, doc.texture('Strands', locks), { cutoff: 0.32, specular: hair.spec.curl === 'straight' ? 0.55 : 0.42 }),
+    hair: () => short ??= doc.material('Hair', 0.83, undefined, strands, { cutoff: 0.32, specular }),
   }
   const fabric = doc.texture('Weave', cloth), normalMap = doc.texture('Hem', await seamMap(), true)
   const world = forward(rest, pose), matrices = skinMatrices(rest, world)
@@ -88,7 +90,11 @@ export async function exportGLB(source: Character | string, options: ExportOptio
     const seam = seamCoordinates(positions, normals, indices, g.fromEdge)
     doc.mesh(name, [{ ...g, positions, indices, normals, uv, ...seam, material: doc.material(name, 0.91, linear(colors[key]), fabric, { doubleSided: true, normalMap }) }])
   }
-  doc.mesh('hair-head', [{ ...ribbons(hair, 'head', level), material: materials.hair }])
+  const crown = ribbons(hair, 'head', level)
+  if (crown.indices.length) {
+    const material = hair.spec.cut === 'long' ? doc.material('Long hair', 0.83, undefined, strands, { cutoff: 0.12, specular }) : materials.hair()
+    doc.mesh('hair-head', [{ ...crown, material }])
+  }
   const delta = new Float32Array(whole.worn.positions.length)
   neckMoves(plan, offset, 3, delta)
   const head = plan.indices.filter((_, i) => !worn.hidden[plan.of[Math.floor(i / 3)]])
