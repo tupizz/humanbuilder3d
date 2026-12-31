@@ -1,0 +1,146 @@
+# godot --path tools/export/godot --script check.gd -- /absolute/path/to/out/pr
+extends SceneTree
+
+var directory: String
+var results := {}
+var failed := false
+
+func _initialize() -> void:
+    directory = OS.get_cmdline_user_args()[0]
+    run.call_deferred()
+
+func read(path: String) -> Dictionary:
+    return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+func check(ok: bool, reason: String) -> bool:
+    if not ok:
+        failed = true
+        push_error(reason)
+    return ok
+
+func vector(a: Array) -> Vector3:
+    return Vector3(a[0], a[1], a[2])
+
+func capture(path: String) -> void:
+    await process_frame
+    await RenderingServer.frame_post_draw
+    var picture := root.get_texture().get_image()
+    check(picture.save_png(path) == OK, "Cannot save " + path)
+
+func profile_for(stem: String, skeleton: Skeleton3D) -> BoneMap:
+    var map := BoneMap.new()
+    map.profile = SkeletonProfileHumanoid.new()
+    var slots := read(stem + ".godot.json")
+    for slot in slots:
+        var joint: String = slots[slot]
+        if not check(map.profile.find_bone(slot) >= 0 and skeleton.find_bone(joint) >= 0, "Missing " + slot + " or " + joint):
+            continue
+        map.set_skeleton_bone_name(slot, joint)
+        check(map.get_skeleton_bone_name(slot) == joint, "Mapping failed for " + slot)
+    check(map.profile.bone_size == slots.size(), "Incomplete SkeletonProfileHumanoid")
+    return map
+
+# A native Godot rotation track authored against a profile slot. Resolve the target through the saved BoneMap.
+func animate(map: BoneMap, skeleton: Skeleton3D, player: AnimationPlayer, stem: String) -> void:
+    player.stop(true)
+    var clip := Animation.new()
+    clip.length = 1.0
+    var track := clip.add_track(Animation.TYPE_ROTATION_3D)
+    var joint := map.get_skeleton_bone_name(&"LeftUpperArm")
+    var arm := skeleton.find_bone(joint)
+    var hand := skeleton.find_bone(map.get_skeleton_bone_name(&"LeftHand"))
+    var before := skeleton.get_bone_global_pose(hand).origin
+    var base := player.get_node(player.root_node)
+    clip.track_set_path(track, NodePath(str(base.get_path_to(skeleton)) + ":" + str(joint)))
+    var rest := skeleton.get_bone_pose_rotation(arm)
+    clip.rotation_track_insert_key(track, 0.0, rest)
+    clip.rotation_track_insert_key(track, 1.0, Quaternion(Vector3.BACK, 1.4) * rest)
+    var library := AnimationLibrary.new()
+    library.add_animation(&"lift", clip)
+    player.add_animation_library(&"native", library)
+    player.play(&"native/lift")
+    player.advance(0.8)
+    player.pause()
+    skeleton.force_update_all_bone_transforms()
+    var travel := skeleton.get_bone_global_pose(hand).origin.distance_to(before)
+    check(travel > 0.1, "Godot did not move the mapped hand")
+    results["native"] = {"slot": "LeftUpperArm", "joint": joint, "handMM": travel * 1000}
+    await capture(stem + "-native.godot.png")
+
+func render(model: Node, skeleton: Skeleton3D, player: AnimationPlayer, path: String, map: BoneMap) -> void:
+    var wanted := read(path)
+    var folder := Node3D.new()
+    root.add_child(folder)
+    var view: Dictionary = wanted.camera
+    var q: Array = view.quaternion
+    var camera := Camera3D.new()
+    folder.add_child(camera)
+    camera.fov = view.fov
+    camera.global_transform = Transform3D(Basis(Quaternion(q[0], q[1], q[2], q[3])), vector(view.position))
+    camera.make_current()
+    var env := Environment.new()
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color(0.24, 0.22, 0.21)
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color(0.5, 0.48, 0.46)
+    camera.environment = env
+    for spec in wanted.lights:
+        var sun := DirectionalLight3D.new()
+        folder.add_child(sun)
+        sun.look_at(-vector(spec.direction), Vector3.UP)
+        sun.light_color = Color(spec.color[0], spec.color[1], spec.color[2]).linear_to_srgb()
+        sun.light_energy = spec.power
+        sun.shadow_enabled = true
+    player.play(wanted.name)
+    player.seek(wanted.step / 60.0, true)
+    player.pause()
+    skeleton.force_update_all_bone_transforms()
+    var delta := {}
+    var worst := 0.0
+    for joint in wanted.positions:
+        var id := skeleton.find_bone(joint)
+        if not check(id >= 0, "No bone " + joint):
+            continue
+        var p := skeleton.global_transform * skeleton.get_bone_global_pose(id).origin
+        var mm := p.distance_to(vector(wanted.positions[joint])) * 1000
+        delta[joint] = mm
+        worst = maxf(worst, mm)
+    results[path.get_file()] = {"maxMM": worst, "jointsMM": delta, "model": model.name}
+    check(worst < 1.0, "A joint differs by over 1 mm in " + path)
+    await capture(path.replace(".joints.json", ".godot.png"))
+    if path.ends_with("/stand-stand.joints.json"):
+        await animate(map, skeleton, player, directory.path_join("stand"))
+    folder.free()
+
+func run() -> void:
+    var files := DirAccess.get_files_at(directory)
+    for file in files:
+        if not file.ends_with(".glb"):
+            continue
+        var doc := GLTFDocument.new()
+        var state := GLTFState.new()
+        var stem := directory.path_join(file.get_basename())
+        if not check(doc.append_from_file(stem + ".glb", state) == OK, "Failed to read " + file):
+            continue
+        var model := doc.generate_scene(state)
+        root.add_child(model)
+        var bones := model.find_children("*", "Skeleton3D", true, false)
+        var players := model.find_children("*", "AnimationPlayer", true, false)
+        if not check(bones.size() == 1 and players.size() == 1, "Check skeleton and animation in " + file):
+            model.free()
+            continue
+        var skeleton: Skeleton3D = bones[0]
+        var player: AnimationPlayer = players[0]
+        var map := profile_for(stem, skeleton)
+        var meshes := model.find_children("*", "MeshInstance3D", true, false)
+        check(meshes.size() > 0, "No meshes in " + file)
+        results[file] = {"bones": skeleton.get_bone_count(), "meshes": meshes.size(), "tracks": player.get_animation_list()}
+        for other in files:
+            if other.begins_with(file.get_basename() + "-") and other.ends_with(".joints.json"):
+                await render(model, skeleton, player, directory.path_join(other), map)
+        model.free()
+        var report := FileAccess.open(directory.path_join("godot.json"), FileAccess.WRITE)
+        report.store_string(JSON.stringify(results, "  "))
+        report.close()
+    check(results.has("native"), "No Godot animation check")
+    quit(1 if failed else 0)

@@ -16,6 +16,7 @@ import { muscles } from '../../src/head/base/muscles.ts'
 import { MOODS, expressionOf, type Mood } from '../../src/head/moods.ts'
 import { LAID, lidMoves, mouthOf, painted, rootOn, shapeWhole, underHair } from '../../src/person/whole.ts'
 import { dye } from '../../src/render/dye.ts'
+import { KEY, RIM, towards } from '../../src/render/light.ts'
 import { createStage } from '../../src/render/stage.ts'
 import { figure } from '../../src/viewer/person/figure.ts'
 
@@ -78,6 +79,7 @@ async function show(picture: string, exported: boolean) {
   await pause()
   return {
     name, step, maxMM: Math.max(...delta), positions: Object.fromEntries(BONES.map((b, i) => [b, world.position[i]])),
+    lights: [KEY, RIM].map(lamp => ({ direction: towards(lamp), color: new THREE.Color(lamp.color).toArray(), power: lamp.intensity })),
     camera: { position: stage.camera.position.toArray(), quaternion: stage.camera.quaternion.toArray(), fov: stage.camera.fov },
   }
 }
