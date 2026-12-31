@@ -1,0 +1,70 @@
+{
+  "format": "humanbuilder3d",
+  "version": 1,
+  "name": "Alma",
+  "person": {
+    "seed": 4005,
+    "sex": 0,
+    "age": 80,
+    "height": 1.5,
+    "fat": 0.372,
+    "muscle": 14.793,
+    "fatPattern": 0.31,
+    "proportions": {
+      "legs": -0.99,
+      "arms": 0.19,
+      "shoulders": 0.52,
+      "hips": -0.38,
+      "neck": -0.66,
+      "hands": -0.34,
+      "feet": 1.6,
+      "head": 0.19
+    },
+    "posture": {
+      "back": 0.02,
+      "pelvis": 0.99,
+      "head": 0.41
+    },
+    "skin": {
+      "melanin": 0.14,
+      "blood": 0.37,
+      "tan": 0.36,
+      "freckles": 0.12
+    },
+    "origins": {
+      "europe": 0.8,
+      "africa": 0,
+      "americas": 0,
+      "eastAsia": 0,
+      "westAsia": 0.2
+    },
+    "hair": {
+      "type": "wavy",
+      "style": "bun",
+      "color": "gray",
+      "beard": "none"
+    }
+  },
+  "clothes": {
+    "top": {
+      "piece": "tshirt",
+      "color": "#6f5a9c"
+    },
+    "bottom": {
+      "piece": "trousers",
+      "color": "#5a5f69"
+    },
+    "shoes": {
+      "piece": "shoes",
+      "color": "#6b3b36"
+    }
+  },
+  "mood": {
+    "name": "calm",
+    "strength": 1
+  },
+  "move": {
+    "name": "walk",
+    "speed": 0.7
+  }
+}

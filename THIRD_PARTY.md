@@ -30,7 +30,7 @@ All the files below may be used in a paid product.
 | `tools/skin/cie.ts` | not in it | CIE 1931 observer and illuminant D65 | Every tenth nanometer from 400 to 700, rounded | CC BY-SA 4.0, this file alone | in the file |
 | three.js | not in it, but in the public page | [three.js](https://github.com/mrdoob/three.js) | Nothing | MIT | `three.txt` |
 
-These data files are our own work and are under MIT: `src/motion/golden.json`, `tools/test-times.json`, `src/head/sculpt.ts`, `src/viewer/shell/first.webp`, `src/viewer/shell/share.jpg`, `src/character/samples/character-1.json`, `src/character/samples/drawn-1.json`.
+These data files are our own work and are under MIT: `src/motion/golden.json`, `tools/test-times.json`, `src/head/sculpt.ts`, `src/viewer/shell/share.jpg`, `src/character/samples/character-1.json`, `src/character/samples/drawn-1.json`, `src/character/cast/alma.json`, `src/character/cast/clara.json`, `src/character/cast/dario.json`, `src/character/cast/hugo.json`, `src/character/cast/iris.json`, `src/character/cast/lila.json`, `src/character/cast/nilo.json`, `src/character/cast/oscar.json`.
 
 The full texts are in `docs/licences` or beside the data, and in the folder `licenses` of the package.
 `THIRD_PARTY_NOTICES.txt` in the package and `licenses.html` on the page hold all of them in one file.

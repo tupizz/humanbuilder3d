@@ -25,7 +25,7 @@ import { compiled, drawn } from './compiled.ts'
 import type { WorkshopOptions } from './options.ts'
 import type { Hung, Lids } from '../worker/people.ts'
 import type { Moves } from '../clothes/moves.ts'
-import { HELP, workshop, type Built, type Workshop } from './workshop.ts'
+import { HELP, workshop, type Built, type Order, type Workshop } from './workshop.ts'
 
 export interface PeopleOptions extends WorkshopOptions {
   /** The renderer that draws the scene. It must be a WebGPURenderer, which also runs on WebGL 2. */
@@ -34,6 +34,8 @@ export interface PeopleOptions extends WorkshopOptions {
   camera?: THREE.Camera
   /** Told how far the files are. */
   progress?: (progress: Progress) => void
+  /** Somebody will be held as soon as they are there: the worker for `people.hold` gets ready while the first person is made, so that the first touch is answered. */
+  hold?: boolean
 }
 /** How far something is that takes a while. */
 export interface Progress {
@@ -272,7 +274,7 @@ export class Human {
       clothes: { top: color(clothes.shirt ?? drawn.shirt), bottom: color(clothes.trousers ?? drawn.trousers), shoes: color(clothes.shoes ?? SHOES) },
     })
   }
-  /** Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`. */
+  /** Waits until their clothes and lids move as they will from then on. That is so from the start for whoever was prepared without `sooner`, unless they were asked for before they were ready. */
   get ready(): Promise<void> { return this.taught }
   /** Where they are now, on the floor between their feet, in the space of `people.object`. */
   get at(): Vec3 { return this.mind.at }
@@ -342,10 +344,11 @@ export class Human {
 interface Prepared {
   onto?: { knows: boolean; left(): Left; puts(make: () => Ready): Promise<Ready> }
   expected?: boolean
-  wants?(wanted: () => void): void
+  sooner?: boolean
+  wants?(wanted: Order['wanted']): void
 }
-/** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. Whoever is only `expected` comes after all that somebody waits for, and `wants` is told how to say that they are waited for after all. */
-async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, { onto, expected, wants }: Prepared = {}): Promise<Ready> {
+/** `onto` gives what a figure that is there already leaves to this one, once this one can take its place, and `puts` it there when it may. `hung` waits until the clothes hang as they do on who stands, `taught` until lids and clothes move as they will from then on. Whoever is only `expected` comes after all that somebody waits for, and `wants` is told how to say that they are waited for after all, or no more. */
+async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal?: AbortSignal, { onto, expected, sooner, wants }: Prepared = {}): Promise<Ready> {
   // what the workers say before there is a figure is kept for it: one that takes the place of another may have to wait for empty hands
   let shown: Figure | undefined, hangs: Hung | undefined, blinks: Lids | undefined, moved: Moves | undefined, learnt = Promise.resolve(), dropped = false, done!: () => void, lie!: () => void
   const taught = new Promise<void>((yes) => (done = yes)), hung = new Promise<void>((yes) => (lie = yes))
@@ -377,7 +380,7 @@ async function prepared(shop: Workshop, person: Person, clothes: Clothes, signal
       lie()
       done()
     },
-  }, { expected })
+  }, { expected, sooner })
   wants?.(order.wanted)
   const stop = () => order.forget(), stopped = () => {
     order.forget()
@@ -423,8 +426,8 @@ export class People {
   private readonly camera?: THREE.Camera
   /** Who was prepared and not yet used, the oldest first. */
   private readonly kept = new Map<string, Promise<Ready>>()
-  /** how to say that somebody waits for them now */
-  private readonly wants = new WeakMap<Promise<Ready>, () => void>()
+  /** how to say whether somebody waits for them now */
+  private readonly wants = new WeakMap<Promise<Ready>, Order['wanted']>()
   private readonly all = new Map<string, Human>()
   private readonly changes = new WeakMap<Human, Wish>()
   /** who is changed at once, whether the worker has still to be told how they are now, and whether it is answering */
@@ -438,7 +441,7 @@ export class People {
   private readonly end = new AbortController()
 
   private constructor(options: PeopleOptions) {
-    this.shop = workshop(options, options.progress && ((share) => options.progress!({ part: 'files', share })), () => { if (this.held) void this.trail(this.held) })
+    this.shop = workshop(options, options.progress && ((share) => options.progress!({ part: 'files', share })), () => { if (this.held) void this.trail(this.held) }, options.hold)
     this.renderer = options.renderer
     this.camera = options.camera
     this.object.name = 'people'
@@ -535,9 +538,11 @@ export class People {
       // asked for again, they are the last to go
       this.kept.delete(key)
       if (!ready) {
-        let wanted = () => {}
-        ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, wants: (own) => void (wanted = own) }), scene, sooner, until, (part, share) => tell(key, part, share))
-        this.wants.set(ready, wanted)
+        let wanted: Order['wanted'] = () => {}, now!: () => void
+        // whoever is asked for meanwhile learns while they are shown, as somebody new does
+        const asked = new Promise<void>((yes) => (now = yes))
+        ready = this.finish(prepared(this.shop, person, clothes, until, { expected: true, sooner, wants: (own) => void (wanted = own) }), scene, sooner ? Promise.resolve() : asked, until, (part, share) => tell(key, part, share))
+        this.wants.set(ready, (yes) => { wanted(yes); if (yes) now() })
       }
       this.kept.set(key, ready)
       ready.catch(() => this.kept.get(key) === ready && this.kept.delete(key))
@@ -555,7 +560,7 @@ export class People {
 
   /**
    * Gets one human ready to follow a finger: from then on `change` shows about how they will look within a few hundredths of a second, and the exact body once the finger rests.
-   * Hair, skin and clothes only go along until then. It takes a worker of its own, and one human at a time.
+   * Hair, skin and clothes only go along until then. It takes a worker of its own, which needs about half a second to open its files unless `People.create` was told `hold`, and one human at a time.
    * @example people.hold(ana); addEventListener('pointermove', (e) => people.change(ana, { weight: 55 + e.clientX / 40 }))
    */
   hold(human: Human): void {
@@ -696,8 +701,20 @@ export class People {
     const key = keyOf(person, clothes), kept = this.kept.get(key)
     this.kept.delete(key)
     if (kept) {
-      this.wants.get(kept)?.()
-      return kept
+      const wants = this.wants.get(kept)
+      wants?.(true)
+      let leaves = () => {}
+      // whoever nobody waits for any more goes back to where they were, behind those who are waited for
+      const gone = new Promise<never>((_, no) => { leaves = () => { this.kept.set(key, kept); wants?.(false); no(signal!.reason) } })
+      gone.catch(() => {})
+      signal?.addEventListener('abort', leaves, { once: true })
+      try {
+        const next = await Promise.race([kept, gone])
+        signal?.throwIfAborted()
+        return next
+      } finally {
+        signal?.removeEventListener('abort', leaves)
+      }
     }
     const next = await prepared(this.shop, person, clothes, signal)
     await next.hung
@@ -708,14 +725,14 @@ export class People {
     return next
   }
 
-  /** Waits until nothing about them is left to do when they are shown. */
-  private async finish(making: Promise<Ready>, scene: THREE.Scene | undefined, sooner: boolean, signal: AbortSignal, tell: (part: Progress['part'], share: number) => void): Promise<Ready> {
+  /** Waits until nothing about them is left to do when they are shown. From `sooner` on what they learn is left. */
+  private async finish(making: Promise<Ready>, scene: THREE.Scene | undefined, sooner: Promise<void>, signal: AbortSignal, tell: (part: Progress['part'], share: number) => void): Promise<Ready> {
     const ready = await making, { object } = ready.figure
     signal.addEventListener('abort', ready.stop, { once: true })
     try {
       signal.throwIfAborted()
       tell('person', 0.4)
-      if (!sooner) await ready.taught
+      await Promise.race([ready.taught, sooner])
       signal.throwIfAborted()
       tell('person', 0.6)
       // the clothes find how they hang while the materials are compiled

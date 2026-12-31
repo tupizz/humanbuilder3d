@@ -1,0 +1,70 @@
+{
+  "format": "humanbuilder3d",
+  "version": 1,
+  "name": "Dario",
+  "person": {
+    "seed": 8007,
+    "sex": 1,
+    "age": 51,
+    "height": 1.66,
+    "fat": 0.212,
+    "muscle": 18.307,
+    "fatPattern": 0.75,
+    "proportions": {
+      "legs": 0.66,
+      "arms": -0.71,
+      "shoulders": -0.79,
+      "hips": 0.38,
+      "neck": -0.06,
+      "hands": -0.79,
+      "feet": 0.35,
+      "head": 0.64
+    },
+    "posture": {
+      "back": -0.35,
+      "pelvis": 0.35,
+      "head": 0.34
+    },
+    "skin": {
+      "melanin": 0.5,
+      "blood": 0.58,
+      "tan": 0.18,
+      "freckles": 0.16
+    },
+    "origins": {
+      "europe": 0.15,
+      "africa": 0,
+      "americas": 0.85,
+      "eastAsia": 0,
+      "westAsia": 0
+    },
+    "hair": {
+      "type": "straight",
+      "style": "slickback",
+      "color": "black",
+      "beard": "mustache"
+    }
+  },
+  "clothes": {
+    "top": {
+      "piece": "tshirt",
+      "color": "#b4541f"
+    },
+    "bottom": {
+      "piece": "trousers",
+      "color": "#2f3437"
+    },
+    "shoes": {
+      "piece": "shoes",
+      "color": "#7b6a55"
+    }
+  },
+  "mood": {
+    "name": "attention",
+    "strength": 0.6
+  },
+  "move": {
+    "name": "walk",
+    "speed": 1.1
+  }
+}
