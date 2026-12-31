@@ -34,7 +34,7 @@ try {
     })
     return (await page.screenshot({ clip })).toString('base64')
   }
-  // As in tools/first.ts, only the ground changes between these pictures. Its share gives the transparency.
+  // Only the ground changes between these pictures. Its share gives the transparency.
   const dark = await on(0), light = await on(0.25)
   const data = await page.evaluate(async ([a, b]) => {
     const read = async (png: string) => {

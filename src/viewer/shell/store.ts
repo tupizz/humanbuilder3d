@@ -20,7 +20,7 @@ export interface PersonStore extends Readonly<Omit<Shown, 'person'>> {
   subscribe(listener: (person: Person) => void): () => void
 }
 
-/** who an address without a person shows; src/viewer/shell/first.webp is their picture, drawn by tools/first.ts */
+/** who an address without a person shows; site/demo-first.webp is their picture, drawn by site/demo-first.ts */
 const FIRST = 's=7&hr.style=brushed&hr.beard=none&hr.loss=none'
 /** What stays in the address beside the character. */
 const BESIDE = ['gl', 't', 'view', 'pose', 'az', 'focus', 'v', 'measure', 'studio']
